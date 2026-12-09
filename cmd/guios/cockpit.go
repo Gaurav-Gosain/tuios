@@ -119,7 +119,6 @@ type cockpit struct {
 	kind                string
 	groupBy             string
 	marks               map[string]bool
-	recap               ckRecapView
 	tab                 string
 	picked              string
 	chosen              map[string]string

@@ -4,7 +4,6 @@ import (
 	"log"
 	"math"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -36,8 +35,6 @@ type CkEditView struct {
 	Complete bool
 	Left     int
 }
-
-func ckEditTool(tool string) bool { return slices.Contains(integration.EditTools, tool) }
 
 func ckIsEdit(it daemonclient.AttentionItem) bool {
 	return ckHeld(it) && it.Kind == daemonclient.AttentionApproval && it.HeldEdit

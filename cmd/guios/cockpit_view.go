@@ -523,22 +523,6 @@ func attemptChip(c *ui.Context, pal *palette, letter string) {
 	})
 }
 
-func ckLine2Spans(pal *palette, verb, rest string, stopped, needs bool) []ui.Span {
-	var out []ui.Span
-	if verb != "" {
-		col := pal.text
-		if needs {
-			col = pal.attnText
-		}
-		out = append(out, ui.Span{Text: verb + " ", Color: col, Weight: wMedium})
-	}
-	col := pal.textMuted
-	if stopped {
-		col = pal.textFaint
-	}
-	return append(out, ui.Span{Text: rest, Color: col})
-}
-
 func (a *App) ckRowMenu(m *ui.Menu, r ckRow) {
 	ck := &a.ck
 	if r.agent >= 0 {
@@ -802,130 +786,6 @@ func (a *App) runChord(id chordID) {
 	}
 }
 
-func (a *App) cockpitHints(c *ui.Context, pal *palette) {
-	room := a.side.rowW - 28 - 100
-	ui.Row(c).Height(hRow).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, 14).Clip().Children(func() {
-		hint := func(k, what string) {
-			need := natural(c, k, fsCaption, wMedium) + 10 + 6 + natural(c, what, fsSmall, 0) + sp3
-			if need > room {
-				room = -1
-				return
-			}
-			room -= need
-			if k == "" {
-				ui.Text(c, what).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine()
-				return
-			}
-			keyHint(c, pal, k, what)
-		}
-		if d := c.Now().Sub(a.ck.nothingAt); d < 1500*time.Millisecond && a.ck.view == viewAgents {
-			c.After(1500*time.Millisecond - d)
-			msg := locales.CockpitNothingWaits()
-			switch {
-			case a.ck.nothingQuestion:
-				msg = locales.CockpitQuestionTypeReply()
-			case a.ck.nothingOff:
-				msg = locales.CockpitApprovalsFirst()
-			}
-			ui.Text(c, msg).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine()
-			return
-		}
-		if a.ck.question != nil && a.ck.view == viewAgents {
-			a.ckQuestionLine(c, pal)
-			return
-		}
-		if b := a.ck.tabs.board; a.ck.view == viewBoard && b != nil && b.ask != "" {
-			t, _ := b.card(b.ask)
-			ag, _ := a.ckSelectedAgent()
-			ui.Text(c, locales.CockpitAskGive(t.Title, ag.Name)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			keyHint(c, pal, "↵", locales.CockpitGiveWord())
-			keyHint(c, pal, "Esc", locales.CommonCancel())
-			return
-		}
-		switch {
-		case a.ck.view == viewBoard:
-			hint("← →", locales.CockpitHintColumns())
-			hint(chordName(chCardLeft)+" "+chordName(chCardRight), locales.CockpitHintMoveCard())
-			hint(chordName(chClaim), locales.CockpitHintClaim())
-			hint(chordName(chNewAgent), locales.CockpitHintNewAgent())
-			hint("", locales.CockpitTypeToAddCard())
-			hint("Esc", locales.CockpitHintList())
-		case a.ck.view == viewMail && a.ck.reply.box.FocusWithin(c):
-			hint("↵", locales.CockpitHintSend())
-			hint("Esc", locales.CockpitHintBack())
-		case a.ck.view == viewMail:
-			hint("↑ ↓", locales.CockpitHintMove())
-			hint("", locales.CockpitTypeToReply())
-			hint("Esc", locales.CockpitHintList())
-		case a.ck.reply.box.FocusWithin(c):
-			hint("↵", locales.CockpitHintSend())
-			hint("⇧↵", locales.CockpitHintNewLine())
-			if ag, d, ok := a.ckDraftWaiting(); ok && d != nil && a.ckCardWaits(ag) {
-				hint(keyName("CmdOrCtrl+Enter"), locales.CockpitHintQueue())
-			} else if ok {
-				hint(keyName("CmdOrCtrl+Enter"), locales.CockpitHintSendNow())
-			}
-			hint("Esc", locales.CockpitHintList())
-		case a.ck.stacked && a.ck.stackFocus:
-			hint("Esc", locales.CockpitHintBack())
-			hint(chordName(chAllow), locales.CockpitHintAllow())
-			hint("", locales.CockpitTypeToReply())
-		case a.ck.stacked:
-			hint("↵", locales.CockpitHintOpen())
-			hint("→", locales.CockpitHintDetails())
-		default:
-			a.ckAllHints(hint)
-		}
-		ui.Spacer(c)
-		if a.ck.narrow {
-			return
-		}
-		n := 0
-		for _, ag := range a.ck.agents {
-			if ag.Window != "" {
-				n++
-			}
-		}
-		ui.Text(c, locales.CockpitAgentCount(n)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
-	})
-}
-
-func (a *App) ckAllHints(hint func(k, what string)) {
-	r, ok := a.ckSelected()
-	item := ok && r.item != nil
-	question := item && ckIsQuestion(*r.item)
-	answerable := item && ckAnswerable(*r.item) && !question
-	allows := item && a.ckCardAllows(*r.item)
-	if ag, _, waiting := a.ckDraftWaiting(); waiting && a.ckCardWaits(ag) {
-		hint(chordName(chAllow), locales.CockpitHintQueue())
-	} else if waiting {
-		hint(chordName(chAllow), locales.CockpitHintSendNow())
-	} else if allows {
-		hint(chordName(chAllow), locales.CockpitHintAllow())
-	}
-	if answerable {
-		if a.ckCanReject() {
-			hint(chordName(chReject), locales.CockpitHintReject())
-		}
-	}
-	if a.ckOnAgent() {
-		hint("↵", locales.CockpitHintOpen())
-		hint("", locales.CockpitTypeToReply())
-	}
-	if ag, ok := a.ckSelectedAgent(); ok && (ag.Settled || ag.State != "working") {
-		hint(chordName(chSettle), locales.CockpitHintSettle())
-	}
-	if item && !ckHeld(*r.item) && !question {
-		hint(chordName(chSnooze), locales.CockpitHintSnooze())
-	}
-	hint(chordName(chNewAgent), locales.CockpitHintNewAgent())
-	hint(chordName(chFilter), locales.CockpitHintFilter())
-	hint(chordName(chMark), locales.CockpitHintMark())
-	if a.ckOnAgent() {
-		hint(chordName(chTabPrev)+" "+chordName(chTabNext), locales.CockpitHintTabs())
-	}
-}
-
 func (a *App) agentsRow(c *ui.Context, pal *palette) {
 	on := a.ck.open
 	row := ui.Row(c.Key("agents-row")).Height(36).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rControl).
@@ -1058,23 +918,6 @@ func (a *App) ownListKey(c *ui.Context, col ui.Element) bool {
 		return true
 	}
 	return false
-}
-
-func (ck *cockpit) agentHarnesses() int {
-	var first string
-	for _, ag := range ck.agents {
-		switch {
-		case ag.Harness == "" || ag.Harness == first:
-		case first == "":
-			first = ag.Harness
-		default:
-			return 2
-		}
-	}
-	if first == "" {
-		return 0
-	}
-	return 1
 }
 
 func (ck *cockpit) harnessesShown() int {

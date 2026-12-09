@@ -174,24 +174,6 @@ func (a *App) ckDraftWaiting() (client.Agent, *ckDraft, bool) {
 	return ag, d, true
 }
 
-func (a *App) ckQuestionLine(c *ui.Context, pal *palette) {
-	q := a.ck.question
-	if q == nil {
-		return
-	}
-	before, after, _ := strings.Cut(q.ask, ckTarget)
-	spans := []ui.Span{{Text: before, Color: pal.text, Weight: wMedium}}
-	t := ui.Span{Text: q.target, Color: pal.text, Weight: wMedium}
-	if q.mono {
-		t.Font = a.termFamily()
-		t.Weight = 0
-	}
-	spans = append(spans, t, ui.Span{Text: after, Color: pal.text, Weight: wMedium})
-	ui.RichText(c, spans...).FontSize(fsSmall).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-	keyHint(c, pal, "↵", q.word)
-	keyHint(c, pal, "Esc", locales.CommonCancel())
-}
-
 func ckIsQuestion(it daemonclient.AttentionItem) bool {
 	return it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk
 }

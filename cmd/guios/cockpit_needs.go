@@ -13,29 +13,6 @@ type ckNeed = appui.Need
 
 func (ck *cockpit) needs() []ckNeed { return appui.Needs(ck.agents, ck.items) }
 
-func (a *App) needsCount() int {
-	if a.ck.loaded {
-		return len(a.ck.needs())
-	}
-	n := 0
-	for _, s := range a.st.Sessions {
-		if h := a.hostOf(s.ID); h.remote() {
-			continue
-		}
-		for _, p := range s.Panes {
-			if p.Status == proto.Waiting || p.Status == proto.Failed {
-				n++
-			}
-		}
-		for _, p := range s.Others {
-			if p.Status == proto.Waiting || p.Status == proto.Failed {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 func (ck *cockpit) needAgents() map[int]bool {
 	set := map[int]bool{}
 	for _, n := range ck.needs() {

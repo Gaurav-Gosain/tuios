@@ -22,12 +22,6 @@ func railDot(c *ui.Context, pal *palette, st proto.Status) {
 
 func dotted(st proto.Status) bool { return st == proto.Waiting || st == proto.Failed }
 
-func agentIcon(c *ui.Context, pal *palette, harness string) {
-	ui.Row(c).Size(20, 20).Radius(rRow).Background(pal.chip).Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Icon(c, harnessIcon(harness)).Size(12, 12).TextColor(pal.textMuted)
-	})
-}
-
 func (a *App) agentPaneRow(c *ui.Context, pal *palette, s *proto.Session, ag client.Agent, need *ckNeed, focused bool) {
 	it := a.ckItemOf(ag)
 	if need != nil {
@@ -96,22 +90,6 @@ func (a *App) sessionLine2(s *proto.Session, g *proto.GitInfo) string {
 		return h.name + " · " + where
 	}
 	return where
-}
-
-func (a *App) sessionState(s *proto.Session) proto.Status {
-	st := s.Status
-	for i := range s.Panes {
-		switch s.Panes[i].Status {
-		case proto.Waiting:
-			return proto.Waiting
-		case proto.Failed:
-			st = proto.Failed
-		}
-	}
-	if a.sessionNeeds(s) > 0 {
-		return proto.Waiting
-	}
-	return st
 }
 
 func needMark(c *ui.Context, pal *palette, size float32) ui.Element {

@@ -13,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -95,25 +94,6 @@ func (a *App) ckTabFor(r ckRow) string {
 		return ck.picked
 	}
 	return tabThread
-}
-
-func (a *App) ckStatePill(pal *palette, ag client.Agent, it *daemonclient.AttentionItem) (string, ui.Color) {
-	st, unread := a.ckShownStatus(ag, it)
-	switch {
-	case st == proto.Waiting:
-		return locales.StatusNeedsYou(), pal.attnText
-	case st == proto.Working:
-		return locales.StatusWorking(), pal.work
-	case st == proto.Failed:
-		return locales.StatusFailed(), pal.dangerText
-	case ckSilent(ag) && st == proto.Idle && !unread:
-		return locales.StatusWorking(), pal.textMuted
-	case unread:
-		return locales.CockpitToReview(), pal.done
-	case st == statusDone:
-		return locales.StatusDone(), pal.textMuted
-	}
-	return locales.CockpitIdle(), pal.textMuted
 }
 
 func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
@@ -804,13 +784,6 @@ func ckSource(src string) string {
 	return src
 }
 
-func ckButtonOrder(opts []string) []string {
-	rank := map[string]int{"deny": 0, "once": 1, "always": 2, "reason": 3}
-	out := slices.Clone(opts)
-	slices.SortStableFunc(out, func(x, y string) int { return rank[x] - rank[y] })
-	return out
-}
-
 func ckSessionScope(scope []string) bool {
 	if len(scope) == 0 {
 		return false
@@ -821,38 +794,6 @@ func ckSessionScope(scope []string) bool {
 		}
 	}
 	return true
-}
-
-func capButton(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
-	b := ui.ButtonBase(c.Key(key)).Height(hControl).Padding(0, sp3, 0, sp3).Gap(sp2).Radius(rControl).AlignItems(ui.Center).Shrink(0).Label(label)
-	if keys != "" {
-		b.Tooltip(label + " (" + keys + ")")
-	}
-	bg, fg := pal.control, pal.text
-	if primary {
-		bg, fg = pal.accentFill, pal.accentInk
-	}
-	switch {
-	case b.Pressed() && primary:
-		bg = awayFrom(bg, fg, roles.PressStep)
-	case b.Pressed():
-		bg = pressedQuiet(pal).Over(bg)
-	case b.Hovered() && primary:
-		bg = awayFrom(bg, fg, roles.HoverStep)
-	case b.Hovered():
-		bg = pal.controlHover
-	}
-	face(b, pal, b.AnimateColor("bg", bg, ui.Animation{Duration: dPress})).TextColor(fg)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(fsBody).FontWeight(wMedium).SingleLine()
-		if keys != "" {
-			ui.Row(c).Height(hKbd).MinWidth(hKbd).Padding(0, 5).Radius(rChip).Background(fg.Alpha(0.12)).Shrink(0).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, keys).FontSize(fsCaption).FontWeight(wMedium).TextColor(hintOn(fg, bg)).SingleLine()
-			})
-		}
-	})
-	return b.Clicked()
 }
 
 func ghostButton(c *ui.Context, key, label string, pal *palette) bool {
@@ -876,10 +817,6 @@ func (a *App) ckCardOpensPane(it daemonclient.AttentionItem) bool {
 	}
 	pk := a.ck.peek
 	return len(a.ckOptions(it, pk)) == 0 && (pk == nil || !pk.loading)
-}
-
-func (a *App) ckCardAllows(it daemonclient.AttentionItem) bool {
-	return ckAnswerable(it) && !ckIsQuestion(it) && slices.Contains(a.ckOptions(it, a.ck.peek), "once")
 }
 
 func ckPromptKey(it daemonclient.AttentionItem) string {

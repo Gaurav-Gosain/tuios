@@ -5,12 +5,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/mygo/ui/chart"
 
-	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -43,32 +41,6 @@ func sparkline(c *ui.Context, key string, s series, top float32, col ui.Color, w
 	return box
 }
 
-func trendline(c *ui.Context, pal *palette, key string, s series, top float32, w, h float32) ui.Element {
-	box := ui.Box(c.Key(key)).Size(w, h).Shrink(0).Unselectable()
-	if top <= 0 && len(s) > 0 {
-		top = slices.Max(s) * 4 / 3
-	}
-	top = max(top, 1e-6)
-	n := len(s)
-	xs := make([]float32, n)
-	ys := make([]float32, n)
-	for i, v := range s {
-		xs[i] = float32(i) / float32(max(n-1, 1))
-		ys[i] = min(v/top, 1)*0.85 + 0.08
-	}
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, pal.textFaint.Alpha(0.5))
-		switch {
-		case n == 1:
-			p.Line(r.X, chart.Y(r, ys[0]), r.X+r.W, chart.Y(r, ys[0]), 1.25, pal.textMuted)
-		case n > 1:
-			p.FillPath(chart.Area(r, xs, nil, ys, chart.CurveMonotone), pal.textMuted.Alpha(0.12))
-			p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 1.25, pal.textMuted)
-		}
-	})
-	return box
-}
-
 func moves(s series) bool {
 	if len(s) < 3 {
 		return false
@@ -82,68 +54,6 @@ func meter(c *ui.Context, pal *palette, frac float64, col ui.Color, w float32) {
 	ui.Box(c).Size(w, 5).Shrink(0).Radius(rChip).Background(pal.divider).Children(func() {
 		ui.Box(c).Width(w * float32(frac)).Height(5).Radius(rChip).Background(col)
 	})
-}
-
-func shows(s series, top float32) bool {
-	if !moves(s) {
-		return false
-	}
-	return top <= 0 || (slices.Max(s)-slices.Min(s))/top >= 0.08
-}
-
-func usageFigure(c *ui.Context, pal *palette, key, label string, s series, top float32, figure string) {
-	ui.Row(c.Key(key)).Gap(7).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
-		if shows(s, top) {
-			trendline(c, pal, "spark", s, top, 32, 14)
-		}
-		ui.Text(c, figure).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum").SingleLine()
-	})
-}
-
-func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
-	var pu *paneUsage
-	if u := a.usage; u != nil && ag.Host == "" {
-		pu = u.panes[usageKey(ag.Session, ag.Window)]
-	}
-	ctx, hasCtx := metaPercent(ag.Meta["context"])
-	cost, _ := ag.Meta["cost"].(string)
-	cost = agentCost(strings.TrimSpace(cost))
-	if pu == nil && !hasCtx && cost == "" {
-		return
-	}
-	ui.Row(c.Key("usage")).GapX(18).GapY(6).AlignItems(ui.Center).Margin(6, 0, 0, 0).Wrap().Children(func() {
-		if pu != nil {
-			usageFigure(c, pal, "cpu", locales.UsageCPU(), pu.cpu, 100, cpuText(pu.cpuNow))
-			usageFigure(c, pal, "mem", locales.UsageMemory(), pu.mem, max(256, slices.Max(append(series{0}, pu.mem...))), bytesText(pu.rss))
-		}
-		if hasCtx {
-			col := pal.textMuted
-			if ctx >= 80 {
-				col = pal.attention
-			}
-			ui.Row(c.Key("ctx")).Gap(7).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.UsageContext()).FontSize(fsSmall).TextColor(pal.textFaint)
-				meter(c, pal, ctx/100, col, 44)
-				ui.Text(c, strconv.Itoa(int(ctx+0.5))+"%").FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
-			})
-		}
-		if cost != "" {
-			ui.Row(c.Key("cost")).Gap(7).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.UsageCost()).FontSize(fsSmall).TextColor(pal.textFaint)
-				ui.Text(c, cost).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
-			})
-		}
-	})
-}
-
-func metaPercent(v any) (float64, bool) {
-	s, ok := v.(string)
-	if !ok {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(s), "%"), 64)
-	return f, err == nil
 }
 
 func (a *App) toggleUsage() {
