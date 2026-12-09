@@ -226,7 +226,7 @@ func (a *App) view(c *ui.Context) {
 	a.paletteView(c, pal)
 	a.navigatorView(c, pal)
 	a.gotoView(c, pal)
-	a.warmPalette(c)
+	a.warmPalette(c, pal)
 	a.helpView(c, pal)
 	a.transfersView(c, pal)
 	a.sidebarKeysView(c)

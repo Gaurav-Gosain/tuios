@@ -30,6 +30,8 @@ var tuiosSrc tuiosSource
 
 var omarchyGen atomic.Uint64
 
+var omarchyHere = sync.OnceValue(theme.OmarchyInstalled)
+
 func init() {
 	tuiosSrc.file[0], tuiosSrc.file[1] = readTuiosFile()
 }
@@ -60,7 +62,7 @@ func (s *tuiosSource) resolve(dark bool) string {
 	if l := pick(1); !dark && l != "" {
 		id = l
 	}
-	if theme.FollowsOmarchy(id) {
+	if id == theme.OmarchyID || id == "" && omarchyHere() {
 		id = theme.OmarchyID
 	}
 	if id == theme.NoneID {
@@ -232,7 +234,7 @@ func (a *App) followTuiosTheme() {
 			}
 		}()
 	}
-	if theme.OmarchyInstalled() {
+	if omarchyHere() {
 		if w, err := swatch.Watch(theme.OmarchySource()); err == nil {
 			go func() {
 				for p := range w.Changes() {
