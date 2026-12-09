@@ -130,82 +130,69 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	if ck.tab == "" {
 		ck.tab = tabThread
 	}
-	pad := a.ckSide(24)
+	pad := a.ckSide(28)
 	if ck.stacked {
 		pad = 14
 	}
-	ui.Column(c).Shrink(0).Padding(14, pad, 0, pad).Gap(4).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).MinHeight(hControlSm).Children(func() {
-			if ck.stacked {
-				iconButton(c, "ck-back", chevronLeftIcon, a.tip(locales.CockpitBack(), ""), pal, func() { ck.stackFocus = false })
-			}
-			ui.Icon(c, harnessIcon(ag.Harness)).Size(16, 16).TextColor(pal.textMuted).Shrink(0)
-			if l := a.ckAttemptLetter(ag); l != "" {
-				attemptChip(c, pal, l)
-			}
-			name := oneLine(c, a.ckAgentName(ag), fsTitle, wMedium).TextColor(pal.text).Cursor(ui.CursorPointer)
-			pointerTooltip(c, name, "ck-name", locales.CockpitOpenPane())
-			if name.Clicked() && ag.Window != "" {
-				a.goToAgent(ag)
-			}
-			if !ck.narrow && ag.Harness != "" {
-				ui.Text(c, harnessName(ag.Harness)).FontSize(fsBody).TextColor(pal.textMuted).SingleLine().Shrink(0)
-				if m, ok := ag.Meta["model"].(string); ok && m != "" {
-					oneLine(c, "· "+m, fsBody, 0).TextColor(pal.textFaint).Shrink(2)
-				}
-			}
-			ui.Spacer(c)
-			word, col := a.ckStatePill(pal, ag, r.item)
-			ground, ink := ui.Transparent, col
-			if st, _ := ckStatus(ag, r.item); st == proto.Waiting {
-				ink = pal.attnText
-			}
-			chip(c, pal, ground, ink, func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(ink).Shrink(0)
-				ui.Text(c, word).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
-			}).Shrink(0)
-			if a.ckHasSiblings(ag) && !ck.narrow {
-				if sizedButton(c, "ck-compare", locales.CockpitCompare(), "", false, hControlSm, rControl, pal) {
-					a.openCompare()
-				}
-			}
-			switch {
-			case ag.Window == "":
-			case r.item != nil && a.ckCardOpensPane(*r.item):
-			case ck.narrow:
-				iconButton(c, "ck-open", openFileIcon, locales.CockpitOpenPane()+" (↵)", pal, func() { a.goToAgent(ag) })
-			default:
-				cap := "↵"
-				if ck.cardShown || ck.reply.box.FocusWithin(c) {
-					cap = ""
-				}
-				if sizedButton(c, "ck-open", locales.CockpitOpenPane(), cap, false, hControlSm, rControl, pal) {
+	ui.Row(c.Key("ck-focus-head")).Shrink(0).Height(64).Padding(0, 16, 0, pad).Gap(10).AlignItems(ui.Center).Children(func() {
+		if ck.stacked {
+			iconButton(c, "ck-back", chevronLeftIcon, a.tip(locales.CockpitBack(), ""), pal, func() { ck.stackFocus = false })
+		}
+		brandTile(c, ag.Harness, 24).Tooltip(harnessName(ag.Harness))
+		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				name := oneLine(c, a.ckAgentName(ag), fsTitle, wMedium).TextColor(pal.text).Cursor(ui.CursorPointer)
+				pointerTooltip(c, name, "ck-name", locales.CockpitOpenPane())
+				if name.Clicked() && ag.Window != "" {
 					a.goToAgent(ag)
 				}
+				if l := a.ckAttemptLetter(ag); l != "" {
+					attemptChip(c, pal, l)
+				}
+			})
+			where := []string{ag.Session}
+			if ag.Host != "" {
+				where[0] = locales.BulkOnHost(ag.Session, ag.Host)
 			}
+			if ag.Harness != "" {
+				where = append(where, harnessName(ag.Harness))
+			}
+			if ag.Cwd != "" {
+				where = append(where, a.local().shortDir(ag.Cwd))
+			}
+			if ckSourceShown(ag.Source) {
+				where = append(where, locales.CockpitStateFrom(ckSource(ag.Source)))
+			}
+			oneLine(c, strings.Join(where, " · "), fsSmall, 0).TextColor(pal.textFaint)
 		})
-		var where []string
-		where = append(where, ag.Session)
-		if ag.Workspace > 0 {
-			where = append(where, locales.CockpitWorkspace(ag.Workspace))
-		}
-		if ag.Cwd != "" {
-			where = append(where, a.local().shortDir(ag.Cwd))
-		}
-		if ckSourceShown(ag.Source) {
-			where = append(where, locales.CockpitStateFrom(ckSource(ag.Source)))
-		}
-		oneLine(c, strings.Join(where, " · "), fsSmall, 0).TextColor(pal.textFaint)
-		a.agentUsage(c, pal, ag)
 		tabs := ui.Row(c)
 		if ck.narrow {
-			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(0)
+			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(1)
 		}
-		tabs.Gap(2).Margin(10, 0, 0, 0).FocusGroup(ui.Horizontal).Children(func() {
+		tabs.Gap(2).Shrink(0).FocusGroup(ui.Horizontal).Children(func() {
 			for _, t := range ckTabOrder {
+				if t == tabMail && ck.tab != tabMail {
+					continue
+				}
 				a.ckTab(c, pal, t, ag)
 			}
 		})
+		if a.ckHasSiblings(ag) && !ck.narrow {
+			if sizedButton(c, "ck-compare", locales.CockpitCompare(), "", false, 28, rControl, pal) {
+				a.openCompare()
+			}
+		}
+		switch {
+		case ag.Window == "":
+		case r.item != nil && a.ckCardOpensPane(*r.item):
+		case ck.narrow:
+			iconButton(c, "ck-open", openFileIcon, locales.CockpitOpenPane()+" (↵)", pal, func() { a.goToAgent(ag) })
+		default:
+			ui.Box(c).Width(6).Shrink(0)
+			if sizedButton(c, "ck-open", locales.CockpitOpenPane(), "", false, 28, rControl, pal) {
+				a.goToAgent(ag)
+			}
+		}
 	})
 	ck.cardShown = r.item != nil && ckAnswerable(*r.item)
 	ck.tabMin = ckTabMinH
@@ -273,7 +260,7 @@ const (
 
 func (a *App) ckTab(c *ui.Context, pal *palette, t string, ag client.Agent) {
 	on := a.ck.tab == t
-	b := ui.ButtonBase(c.Key("tab-"+t)).Height(hControl).Padding(0, 11).Gap(6).AlignItems(ui.Center).Shrink(0).Radius(rControl).Label(ckTabTitle(t))
+	b := ui.ButtonBase(c.Key("tab-"+t)).Height(28).Padding(0, 11).Gap(6).AlignItems(ui.Center).Shrink(0).Radius(7).Label(ckTabTitle(t))
 	switch {
 	case b.Pressed():
 		b.Background(pressedQuiet(pal))
@@ -343,65 +330,54 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 	question := !held && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
-	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 10, a.ckSide(24)).Padding(14, 16).Gap(10).Radius(rCard).
+	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(20), 0, a.ckSide(20)).Padding(16, 16, 14, 16).Gap(0).Radius(rCard).
 		Background(pal.popover)
 	raised(card, pal)
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			needDot(c, pal, 8)
-			verb, rest := ckLine2(ag, &it)
-			if question {
-				oneLine(c, locales.CockpitNameAsks(ag.Name), fsBody, wSemibold).TextColor(pal.text)
-				ui.Text(c, ago(it.Since/int64(time.Millisecond), now)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
-			} else if tool, path, ok := ckAsk(it.Summary); ok && (ckIsEdit(it) || ckEditTool(tool)) {
-				title, folder, size := a.ckEditTitle(it, tool, path, ag.Cwd)
-				oneLine(c, title, fsBody, wSemibold).TextColor(pal.text).Shrink(1)
-				if folder != "" {
-					oneLine(c, folder, fsSmall, 0).TextColor(pal.textFaint).Shrink(3).Tooltip(path)
-				}
-				if size != "" {
-					ui.Text(c, size).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
-				}
-				ui.Text(c, "·").FontSize(fsSmall).TextColor(pal.textFaint).Shrink(0)
-				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(4)
-			} else if tool, _, ok := ckAsk(it.Summary); ok {
-				ui.Text(c, tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
-				ui.Text(c, "·").FontSize(fsSmall).TextColor(pal.textFaint).Shrink(0)
-				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
-			} else if it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan {
-				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsBody, wSemibold).TextColor(pal.text)
-			} else {
-				oneLine(c, verb+"?", fsBody, wSemibold).TextColor(pal.text)
-				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
-			}
+			needDot(c, pal, 7)
+			ui.Text(c, locales.CockpitWaitingForYou()).FontSize(fsBody).TextColor(pal.textMuted).SingleLine().Shrink(0)
 			ui.Spacer(c)
 			if risky {
 				chip(c, pal, pal.danger.Alpha(roles.DangerTagTint), pal.dangerTag, func() {
 					ui.Text(c, locales.CockpitRisky()).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
 				}).Shrink(0)
 			}
-			_ = rest
+			if i, n := a.ckNeedIndex(it); n > 1 {
+				ui.Text(c, locales.CockpitNofM(strconv.Itoa(i), strconv.Itoa(n))).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
+			}
 		})
-		target := it.Summary
-		if _, t, ok := ckAsk(target); ok {
-			target = t
+		title, target := barAsk(it, pk)
+		switch {
+		case question:
+			title = locales.CockpitNameAsks(ag.Name)
+			target = it.Summary
+			if _, t, ok := ckAsk(target); ok {
+				target = t
+			}
+		case ckIsEdit(it):
+			if tool, path, ok := ckAsk(it.Summary); ok {
+				title, _, _ = a.ckEditTitle(it, tool, path, ag.Cwd)
+			}
 		}
+		if title == "" {
+			title = locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now))
+		}
+		ui.Text(c, title).FontSize(18).LineHeight(24.0/18).FontWeight(wSemibold).TextColor(pal.text).MaxLines(2).Margin(10, 0, 0, 0)
 		mono := a.termFamily()
-		if ckIsEdit(it) {
-			a.ckEditBlock(c, pal, it)
-		} else if a.ckEndedEdit(c, pal, it) {
-		} else if !held && pk != nil && len(pk.lines) > 0 && (!question || len(pk.actions) > 0) {
-			ui.Column(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(8, 12).Gap(1).Clip().Children(func() {
+		switch {
+		case ckIsEdit(it):
+			ui.Column(c).Margin(10, 0, 0, 0).Children(func() { a.ckEditBlock(c, pal, it) })
+		case a.ckEndedEdit(c, pal, it):
+		case question && target != "":
+			ui.Text(c, target).FontSize(fsProse).LineHeight(21.0/fsProse).TextColor(pal.text).MaxLines(6).Selectable().Margin(4, 0, 0, 0)
+		case target != "":
+			ui.Text(c, target).Font(mono).FontSize(13).LineHeight(20.0/13).TextColor(pal.textMuted).MaxLines(6).Selectable().Margin(4, 0, 0, 0)
+		case !held && pk != nil && len(pk.lines) > 0:
+			ui.Column(c).Margin(10, 0, 0, 0).Radius(rControl).Background(ckCodeBg(pal)).Padding(8, 12).Gap(1).Clip().Children(func() {
 				for _, l := range pk.lines {
 					ui.Text(c, l).Font(mono).FontSize(fsCode).TextColor(pal.text).SingleLine()
 				}
-			})
-		} else if target != "" && question {
-			ui.Text(c, target).FontSize(fsProse).LineHeight(22.0 / fsProse).TextColor(pal.text).MaxLines(6).Selectable()
-		} else if tool, _, _ := ckAsk(it.Summary); target != "" && !ckEditTool(tool) {
-			ui.Row(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(8, 12).Gap(8).Children(func() {
-				ui.Text(c, "$").Font(mono).FontSize(fsCode).TextColor(pal.textFaint).Shrink(0)
-				ui.Text(c, target).Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).MaxLines(6).Selectable()
 			})
 		}
 		rules := it.Risk
@@ -445,7 +421,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 				a.moveKeys("card")
 			}
 		}
-		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Margin(14, 0, 0, 0).Children(func() {
 			opts := a.ckOptions(it, pk)
 			if question && (pk == nil || len(pk.actions) == 0) {
 				opts = nil
@@ -472,10 +448,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 			if q := ck.question; q != nil && q.item == key {
 				asked = q.decision
 			}
-			for _, o := range ckButtonOrder(opts) {
-				if o == "reason" {
-					continue
-				}
+			pill := func(o string) {
 				primary, keys := o == "once" && !risky, a.ckDecisionKey(o)
 				fade := float32(1)
 				switch {
@@ -485,23 +458,28 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 					primary, fade = false, 0.55
 				}
 				ui.Row(c).Opacity(fade).Children(func() {
-					words := ckDecisionWords(o)
+					words := ckPillWords(o)
 					if o == "always" && ckSessionScope(it.AlwaysScope) {
 						words = locales.CockpitAllowSession()
 					}
-					if capButton(c, "ans-"+o, words, keys, primary, pal) {
+					if pillButton(c, "ans-"+o, words, keys, primary, pal) {
 						a.ckAnswer(o)
 						a.moveKeys("card")
 					}
 				})
+			}
+			for _, o := range []string{"deny", "always"} {
+				if slices.Contains(opts, o) {
+					pill(o)
+				}
 			}
 			if reasonInRow && ghostButton(c, "ans-reason", ckDecisionWords("reason"), pal) {
 				a.ckAnswer("reason")
 				a.moveKeys("card")
 			}
 			ui.Spacer(c)
-			if !held && len(opts) > 0 {
-				oneLine(c, locales.CockpitScreenPrompt(), fsSmall, 0).TextColor(pal.textFaint)
+			if slices.Contains(opts, "once") {
+				pill("once")
 			}
 		})
 	})
@@ -920,4 +898,53 @@ func (a *App) ckNoteHeld(it daemonclient.AttentionItem) {
 
 func (a *App) ckHoldEnded(it daemonclient.AttentionItem) bool {
 	return !ckHeld(it) && a.ck.wasHeld[ckPromptKey(it)]
+}
+
+func (a *App) ckNeedIndex(it daemonclient.AttentionItem) (int, int) {
+	needs := a.ck.needs()
+	for i, n := range needs {
+		if n.Item != nil && n.Item.ID == it.ID {
+			return i + 1, len(needs)
+		}
+	}
+	return 0, len(needs)
+}
+
+func ckPillWords(d string) string {
+	switch d {
+	case "once":
+		return locales.NoteAllow()
+	case "deny":
+		return locales.NoteDeny()
+	}
+	return ckDecisionWords(d)
+}
+
+func pillButton(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
+	b := ui.ButtonBase(c.Key(key)).Height(30).Padding(0, 13).Gap(8).Radius(15).AlignItems(ui.Center).Shrink(0).Label(label)
+	if keys != "" {
+		b.Tooltip(label + " (" + keys + ")")
+	}
+	bg, fg := pal.control, pal.text
+	if primary {
+		bg, fg = pal.primBg, pal.primFg
+	}
+	switch {
+	case b.Pressed() && primary:
+		bg = awayFrom(bg, fg, roles.PressStep)
+	case b.Pressed():
+		bg = pressedQuiet(pal).Over(bg)
+	case b.Hovered() && primary:
+		bg = awayFrom(bg, fg, roles.HoverStep)
+	case b.Hovered():
+		bg = pal.controlHover
+	}
+	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: dPress})).TextColor(fg)
+	b.Children(func() {
+		ui.Text(c, label).FontSize(fsBody).SingleLine()
+		if keys != "" {
+			ui.Text(c, keys).FontSize(11).FontWeight(wMedium).TextColor(fg.Alpha(0.55)).SingleLine()
+		}
+	})
+	return b.Clicked()
 }

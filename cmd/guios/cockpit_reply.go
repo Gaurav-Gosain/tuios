@@ -96,7 +96,7 @@ func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	if r.full {
 		col.Grow(1).MinHeight(0)
 	}
-	col.Margin(0, a.ckSide(24), 12, a.ckSide(24)).Gap(8).Children(func() {
+	col.Margin(10, a.ckSide(20), 20, a.ckSide(20)).Gap(8).Children(func() {
 		cardWaits := a.ckCardWaits(ag)
 		queued := r.queued[ag.Key()]
 		if len(queued) == 0 {
@@ -140,12 +140,16 @@ func (a *App) queuedRows(c *ui.Context, pal *palette, ag client.Agent, queued []
 
 func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDraft) {
 	r := &a.ck.reply
-	box := ui.Column(c.Key("reply-box")).Radius(rCard).Padding(10, 12, 8, 12).Gap(8).Background(pal.rowHover)
+	open := r.full || r.box.FocusWithin(c) || strings.TrimSpace(d.text) != "" || len(d.images) > 0 || r.asMail[ag.Key()]
+	box := ui.Column(c.Key("reply-box")).Radius(22).Padding(0, 6, 0, 16).MinHeight(44).Justify(ui.Center).Gap(8).Background(pal.rowHover)
+	if open {
+		box.Radius(16).Padding(10, 6, 8, 16)
+	}
 	if r.full {
 		box.Grow(1).MinHeight(0)
 	}
 	if r.box.FocusWithin(c) {
-		ring(box.Background(pal.chip), pal.edgeHigh)
+		ring(box, pal.edgeHigh)
 	}
 	if files := box.DroppedFiles(); len(files) > 0 {
 		a.addImageFiles(d, files)
@@ -155,26 +159,28 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 	}
 	box.Children(func() {
 		mail := r.asMail[ag.Key()]
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.CockpitSendAs()).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
-			ui.Row(c).Gap(2).Padding(2).Radius(rControl).Background(pal.chip).Shrink(0).Children(func() {
-				a.sendAsChip(c, pal, ag, false, locales.CockpitSendAsPrompt())
-				a.sendAsChip(c, pal, ag, true, locales.CockpitSendAsMail())
-			})
-			ui.Spacer(c)
-			note := locales.CockpitNextTurn()
-			if r, ok := a.ckSelected(); ok && r.item != nil && ckHeld(*r.item) &&
-				(r.item.Kind == daemonclient.AttentionApproval || r.item.Kind == daemonclient.AttentionPlan) {
-				note = locales.CockpitWaitsAtPromptShort()
-			}
-			if mail {
-				note = locales.CockpitMailInbox(ag.Name)
-				if m := a.ck.tabs.mail; m != nil && m.replyTo != 0 {
-					note = locales.CockpitMailReplyTo(ag.Name)
+		if open {
+			ui.Row(c.Key("send-as")).Gap(6).AlignItems(ui.Center).Padding(0, 10, 0, 0).Children(func() {
+				ui.Text(c, locales.CockpitSendAs()).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
+				ui.Row(c).Gap(2).Padding(2).Radius(rControl).Background(pal.chip).Shrink(0).Children(func() {
+					a.sendAsChip(c, pal, ag, false, locales.CockpitSendAsPrompt())
+					a.sendAsChip(c, pal, ag, true, locales.CockpitSendAsMail())
+				})
+				ui.Spacer(c)
+				note := locales.CockpitNextTurn()
+				if r, ok := a.ckSelected(); ok && r.item != nil && ckHeld(*r.item) &&
+					(r.item.Kind == daemonclient.AttentionApproval || r.item.Kind == daemonclient.AttentionPlan) {
+					note = locales.CockpitWaitsAtPromptShort()
 				}
-			}
-			oneLine(c, note, fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
-		})
+				if mail {
+					note = locales.CockpitMailInbox(ag.Name)
+					if m := a.ck.tabs.mail; m != nil && m.replyTo != 0 {
+						note = locales.CockpitMailReplyTo(ag.Name)
+					}
+				}
+				oneLine(c, note, fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
+			})
+		}
 		if len(d.images) > 0 {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
 				for i := range d.images {
@@ -183,11 +189,38 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 			})
 		}
 		r.boxAgent, r.boxDraft, r.boxMail = ag, d, mail
-		in := ui.TextAreaBase(c.Key("text-"+ag.Key()), &d.text).Bind(&r.box).Lines(2, a.replyRows(8)).
-			FontSize(fsProse).LineHeight(1.5).TextColor(pal.text).Placeholder(locales.CockpitReplyPlaceholder()).PlaceholderColor(pal.textMuted).ReadOnly(d.sending)
-		if r.full {
-			in.Lines(2, config.ReplyRowsMax).Grow(1).MinHeight(0)
+		hint := locales.CockpitReplyPlaceholder()
+		if a.ckCardWaits(ag) {
+			hint = locales.CockpitTellInstead(ag.Name)
 		}
+		var in ui.Element
+		ui.Row(c.Key("input-row")).Gap(12).AlignItems(ui.Center).Children(func() {
+			in = ui.TextAreaBase(c.Key("text-"+ag.Key()), &d.text).Bind(&r.box).Lines(1, a.replyRows(8)).Grow(1).MinWidth(0).
+				FontSize(fsBody).LineHeight(1.5).TextColor(pal.text).Placeholder(hint).PlaceholderColor(pal.textFaint).ReadOnly(d.sending)
+			if r.full {
+				in.Lines(2, config.ReplyRowsMax).MinHeight(0)
+			}
+			clip := ui.ButtonBase(c.Key("clip")).Size(28, 28).Radius(14).Center().Shrink(0).TextColor(pal.textFaint).
+				Label(locales.CockpitPasteImage()).Tooltip(locales.CockpitPasteImage() + " (" + keyName("CmdOrCtrl+V") + ")")
+			if clip.Hovered() {
+				clip.TextColor(pal.text)
+			}
+			clip.Children(func() { ui.Icon(c, lucideClip).Size(16, 16) })
+			if clip.Clicked() {
+				a.pasteImageInto(d)
+			}
+			send := ui.ButtonBase(c.Key("send-round")).Size(32, 32).Radius(16).Center().Shrink(0).Background(pal.control).TextColor(pal.textMuted).
+				Label(locales.CockpitSend()).Tooltip(locales.CockpitSend() + " (↵)")
+			if strings.TrimSpace(d.text) != "" || len(d.images) > 0 {
+				send.Background(pal.primBg).TextColor(pal.primFg)
+			} else if send.Hovered() {
+				send.Background(pal.controlHover)
+			}
+			send.Children(func() { ui.Icon(c, lucideArrowUp).Size(16, 16) })
+			if send.Clicked() {
+				a.sendBox(ag, d, mail)
+			}
+		})
 		if in.Shortcut(ui.Alt, ui.KeyM) {
 			r.full = !r.full
 			c.Invalidate()
@@ -220,7 +253,10 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 			}
 			return took
 		})
-		ui.Row(c).Gap(sp3).AlignItems(ui.Center).Children(func() {
+		if !open {
+			return
+		}
+		ui.Row(c.Key("reply-hints")).Gap(sp3).AlignItems(ui.Center).Padding(0, 10, 0, 0).Children(func() {
 			ui.Row(c).Gap(sp3).AlignItems(ui.Center).Grow(1).MinWidth(0).Clip().Children(func() {
 				keyHint(c, pal, keyName("CmdOrCtrl+V"), locales.CockpitHintImage())
 				keyHint(c, pal, "⇧↵", locales.CockpitHintNewLine())
@@ -232,15 +268,6 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 					keyHint(c, pal, keyName("CmdOrCtrl+Enter"), locales.CockpitHintSendNow())
 				}
 			})
-			keys, primary := "↵", true
-			if a.ck.question != nil {
-				keys, primary = "", false
-			} else if !a.ck.reply.box.FocusWithin(c) {
-				keys = ""
-			}
-			if sizedButton(c, "send", locales.CockpitSend(), keys, primary, hControlSm, rControl, pal) {
-				a.sendBox(ag, d, mail)
-			}
 		})
 	})
 }

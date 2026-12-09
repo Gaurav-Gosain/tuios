@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,6 +74,7 @@ type ckItem struct {
 	e     transcriptview.Entry
 	calls []transcriptview.Entry
 	res   *transcriptview.Entry
+	ress  []*transcriptview.Entry
 	md    []markdown.Block
 	label bool
 	run   []ckItem
@@ -291,9 +293,13 @@ func buildItems(entries []transcriptview.Entry, more bool, mdc map[string][]mark
 				}
 			}
 		}
+		if it.kind == ckItemTools {
+			it.ress = []*transcriptview.Entry{it.res}
+		}
 		if it.kind == ckItemTools && len(items) > 0 {
 			if prev := &items[len(items)-1]; prev.kind == ckItemTools {
 				prev.calls = append(prev.calls, e)
+				prev.ress = append(prev.ress, it.res)
 				continue
 			}
 		}
@@ -486,10 +492,14 @@ func (a *App) threadView(c *ui.Context, pal *palette, ag client.Agent) {
 	mono := a.termFamily()
 	list := ui.List(c.Key("thread-"+threadKey(ag)), &th.list, len(th.items))
 	th.scroll.track(c, list).Grow(1).MinHeight(0).Padding(18, a.ckSide(28), 22, a.ckSide(28)).Gap(14).Selectable().CopyData(copyThread).
-		Rows(func(r ui.ListRow) { a.itemView(r.Context, pal, th, &th.items[r.Index], mono) })
+		Rows(func(r ui.ListRow) {
+			ui.Column(r.Context).MaxWidth(ckThreadMaxW).Children(func() { a.itemView(r.Context, pal, th, &th.items[r.Index], mono) })
+		})
 }
 
 const ckCardGap = 16
+
+const ckThreadMaxW = 704
 
 var threadIcon = icon(`<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/>`)
 
@@ -509,13 +519,9 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			}
 		})
 	case ckItemUser:
-		ui.Column(c).AlignItems(ui.End).Gap(4).Children(func() {
-			ui.Row(c).Gap(6).Children(func() {
-				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
-				ui.Text(c, clock(it.at)).FontSize(fsSmall).TextColor(pal.textFaint)
-			})
-			ui.Text(c, it.e.Text).FontSize(fsProse).LineHeight(1.55).TextColor(pal.text).MaxWidthPercent(82).
-				Padding(10, 14).Radius(14, 14, 4, 14).Background(pal.accent.Alpha(0.16))
+		ui.Column(c).AlignItems(ui.End).Children(func() {
+			ui.Text(c, it.e.Text).FontSize(fsProse).LineHeight(20.0/fsProse).TextColor(pal.text).MaxWidthPercent(82).MaxWidth(520).
+				Padding(10, 14).Radius(14).Background(pal.chip).Tooltip(locales.CockpitYou() + " · " + clock(it.at))
 		})
 	case ckItemImage:
 		a.imageItem(c, pal, th, it)
@@ -621,6 +627,18 @@ func callStatus(it *ckItem) string {
 }
 
 func (a *App) toolsItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
+	if len(it.calls) <= ckStepsMax {
+		ui.Column(c).Gap(2).Children(func() {
+			for i, e := range it.calls {
+				var res *transcriptview.Entry
+				if i < len(it.ress) {
+					res = it.ress[i]
+				}
+				a.stepRow(c, pal, th, e, res, mono)
+			}
+		})
+		return
+	}
 	counts := map[string]int{}
 	var order []string
 	var targets []string
@@ -729,28 +747,24 @@ const ckEditLines = 12
 func (a *App) editItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
 	d := it.e.Diff
 	open := !th.shut[it.key]
-	ui.Column(c).Radius(rControl).Background(ckCodeBg(pal)).Clip().Children(func() {
-		row := ui.Row(c.Key("h")).Gap(8).AlignItems(ui.Center).Padding(8, 12).Cursor(ui.CursorPointer).Unselectable()
+	ui.Column(c).Radius(10).Background(pal.rowHover).Padding(0, 0, 4, 0).Clip().Children(func() {
+		row := ui.Row(c.Key("h")).Gap(6).AlignItems(ui.Center).Padding(10, 12, 6, 12).Cursor(ui.CursorPointer).Unselectable()
 		if row.Clicked() {
 			c.Invalidate()
 			th.shut[it.key] = open
 		}
 		row.Children(func() {
-			ic := chevronIcon
-			if open {
-				ic = chevronDownIcon
-			}
-			ui.Icon(c, ic).Size(12, 12).TextColor(pal.textFaint)
-			ui.Text(c, it.e.Tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
-			ckPathText(c, d.File, th.agent.Cwd).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-			added, removed := a.diffColorsFor(pal)
+			ckPathText(c, d.File, th.agent.Cwd).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(it.e.Tool + " " + d.File)
 			if d.Added > 0 {
-				ui.Text(c, fmt.Sprint("+", d.Added)).Font(mono).FontSize(fsSmall).TextColor(added)
+				ui.Text(c, fmt.Sprint("+", d.Added)).FontSize(fsSmall).TextColor(pal.done).Shrink(0)
 			}
 			if d.Removed > 0 {
-				ui.Text(c, fmt.Sprint("−", d.Removed)).Font(mono).FontSize(fsSmall).TextColor(removed)
+				ui.Text(c, fmt.Sprint("−", d.Removed)).FontSize(fsSmall).TextColor(pal.danger).Shrink(0)
 			}
-			statusMark(c, pal, callStatus(it))
+			ui.Spacer(c)
+			if s := callStatus(it); s == transcriptview.StatusError || s == transcriptview.StatusRunning {
+				statusMark(c, pal, s)
+			}
 		})
 		if open {
 			a.diffView(c, pal, d, th.open[it.key+"+all"], mono)
@@ -1097,4 +1111,50 @@ func ckPathText(c *ui.Context, target, cwd string) ui.Element {
 		t.Tooltip(target)
 	}
 	return t
+}
+
+const ckStepsMax = 6
+
+var ckFoundRe = regexp.MustCompile(`^Found (\d+) (?:files?|matches?)`)
+
+func (a *App) stepRow(c *ui.Context, pal *palette, th *ckThread, e transcriptview.Entry, res *transcriptview.Entry, mono string) {
+	status := e.Status
+	if res != nil {
+		status = res.Status
+	}
+	tool, target := e.Tool, ckRelPath(e.Target, th.agent.Cwd)
+	switch tool {
+	case "Grep", "Glob", "Search":
+		tool = locales.CockpitStepSearch()
+		if target != "" && !strings.ContainsAny(target, "/\"") {
+			target = "\"" + target + "\""
+		}
+	}
+	result := ""
+	if res != nil && status != transcriptview.StatusError {
+		text := strings.TrimSpace(res.Text)
+		if m := ckFoundRe.FindStringSubmatch(text); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			result = locales.CockpitStepFiles(n)
+		} else if e.Tool == "Read" && text != "" && !res.Truncated {
+			result = locales.CockpitStepLines(strings.Count(text, "\n") + 1)
+		}
+	}
+	ui.Row(c).Height(26).Gap(9).AlignItems(ui.Center).Children(func() {
+		switch status {
+		case transcriptview.StatusError:
+			ui.Icon(c, lucideClose).Size(13, 13).TextColor(pal.danger).Shrink(0)
+		case transcriptview.StatusRunning:
+			ui.Row(c).Size(13, 13).Center().Shrink(0).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(pal.accent)
+			})
+		default:
+			ui.Icon(c, checkIcon).Size(13, 13).TextColor(pal.textFaint).Shrink(0)
+		}
+		ui.Text(c, tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
+		ui.Text(c, target).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1).Tooltip(e.Target)
+		if result != "" {
+			ui.Text(c, result).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
+		}
+	})
 }

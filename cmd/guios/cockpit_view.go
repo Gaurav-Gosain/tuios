@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -19,12 +20,12 @@ import (
 )
 
 const (
-	ckFleetW      = 316
+	ckFleetW      = 360
 	ckFleetMinW   = 236
 	ckStackBelow  = 680
 	ckNarrowBelow = 440
 	ckSideW       = 268
-	ckRowH        = hRow2
+	ckRowH        = 57
 	ckRowH1       = 30
 )
 
@@ -103,7 +104,9 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 	card := ui.Column(c.Key("cockpit")).Grow(1).MinHeight(0).Clip()
 	ck.cardRect = card.Bounds()
 	card.Children(func() {
-		a.cockpitHeader(c, pal, bar, shown)
+		if shown < 0.5 {
+			a.cockpitHeader(c, pal, bar, shown)
+		}
 		empty := ck.loaded && len(ck.rows) == 0
 		body := ui.Row(c.Key("ck-body")).Grow(1).MinHeight(0).Gap(cardGap).AlignItems(ui.Stretch)
 		body.Children(func() {
@@ -111,12 +114,14 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 			case viewBoard:
 				a.cockpitFleet(c, pal, 0, false)
 				ckPane(ui.Column(c.Key("ck-board")).Grow(1).MinWidth(0).AlignItems(ui.Stretch), pal).Children(func() {
+					a.ckListHead(c, pal)
 					a.boardView(c, pal, "")
 				})
 				return
 			case viewMail:
 				a.cockpitFleet(c, pal, 0, false)
 				ckPane(ui.Column(c.Key("ck-mail")).Grow(1).MinWidth(0).AlignItems(ui.Stretch), pal).Children(func() {
+					a.ckListHead(c, pal)
 					a.humanMailView(c, pal)
 				})
 				return
@@ -143,13 +148,7 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 			fc.Children(func() {
 				a.cockpitFocus(c, pal)
 			})
-			if cw > 1080 {
-				a.cockpitSide(c, pal)
-			}
 		})
-		if !empty || ck.view != viewAgents {
-			a.cockpitHints(c, pal)
-		}
 		a.lightbox(c, pal)
 	})
 }
@@ -269,6 +268,7 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 	}
 	ckPane(col, pal)
 	col.Children(func() {
+		a.ckListHead(c, pal)
 		if !ck.loaded {
 			ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
 			return
@@ -278,7 +278,7 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 			return
 		}
 		a.ckBulkBar(c, pal)
-		ui.Scroll(c.Key("rows")).Grow(1).Padding(8, 8, 12, 8).Children(func() {
+		ui.Scroll(c.Key("rows")).Grow(1).Padding(0, 8, 12, 8).Children(func() {
 			for _, r := range ck.rows {
 				switch r.kind {
 				case ckRowHead:
@@ -305,31 +305,24 @@ func (a *App) cockpitEmpty(c *ui.Context, pal *palette) {
 
 func (a *App) ckHead(c *ui.Context, pal *palette, r ckRow) {
 	ck := &a.ck
-	row := ui.Row(c.Key(r.key)).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(rRow).Margin(6, 0, 0, 0).Cursor(ui.CursorPointer)
+	row := ui.Row(c.Key(r.key)).Padding(16, 10, 6, 10).Gap(6).AlignItems(ui.Center).Radius(rRow).Cursor(ui.CursorPointer)
 	if r.key == ck.sel {
-		chosen(row.Background(pal.rowSelected), pal)
-	} else if row.Hovered() {
-		row.Background(pal.rowHover)
+		row.Background(pal.rowSelected)
 	}
 	if row.Clicked() {
 		c.Invalidate()
 		a.ckToggleFold(r.group)
 	}
 	row.Children(func() {
-		ic := chevronDownIcon
-		if r.folded {
-			ic = chevronIcon
-		}
-		ui.Icon(c, ic).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
 		title := ckGroupTitle(r.group)
 		if r.group == ckIdle && a.ckIdleAllDone() {
 			title = locales.CockpitGroupDone()
 		}
-		t := oneLine(c, title, fsSmall, wMedium).TextColor(pal.textMuted)
-		if r.group == ckNeeds {
-			t.TextColor(pal.attnText)
+		oneLine(c, title, fsBody, wMedium).TextColor(pal.textMuted)
+		ui.Text(c, itoa(r.count)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
+		if r.folded {
+			ui.Icon(c, chevronIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
 		}
-		ui.Text(c, itoa(r.count)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
 	})
 }
 
@@ -434,21 +427,18 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	if ckSilent(ag) && r.item == nil {
 		c.After(time.Second)
 	}
-	h := float32(ckRowH)
 	sel := r.key == ck.sel
-	row := ui.Row(c.Key(r.key)).Height(h).Padding(0, 10, 0, 8).Gap(10).AlignItems(ui.Center).Radius(rControl).Margin(0, 0, 1, 0)
-	keysRing(row, sel && ck.fleetFocus.FocusWithin(c) && ck.lightbox == nil && !a.keysOwned(), pal, rControl)
-	if pal.dark {
-		row.Border(1, ui.Transparent)
-	}
+	row := ui.Row(c.Key(r.key)).Height(ckRowH).Padding(9, 10, 9, 10).Gap(12).AlignItems(ui.Start).Radius(ckRowR).Margin(0, 0, 1, 0)
+	keysRing(row, sel && ck.fleetFocus.FocusWithin(c) && ck.lightbox == nil && !a.keysOwned(), pal, ckRowR)
 	marked := a.ckMarked(r)
 	bg := ui.Transparent
+	selBg := pal.rowSelected
+	if !pal.dark {
+		selBg = pal.chip
+	}
 	switch {
-	case sel && ck.fleetFocus.FocusWithin(c):
-		bg = pal.rowSelected
-		chosen(row, pal)
 	case sel:
-		bg = pal.rowSelected.Alpha(0.6)
+		bg = selBg
 	case marked:
 		bg = pal.accent.Alpha(0.10)
 	case row.Hovered():
@@ -476,38 +466,27 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 		since = r.item.Since / int64(time.Millisecond)
 	}
 	age := ago(since, c.Now())
-	weight := wMedium
-	if unread || r.group == ckNeeds {
-		weight = wMedium
-	}
 	letter := a.ckAttemptLetter(ag)
-	room := ck.fleetW - 16 - 18 - 2 - 14 - 4*7 - natural(c, age, fsSmall, 0) - natural(c, name, fsBody, weight)
-	if letter != "" {
-		room -= attemptChipW + 7
+	line2 := func(text string, col ui.Color) {
+		ui.Text(c, text).FontSize(fsBody).LineHeight(18.0/fsBody).TextColor(col).SingleLine().Ellipsis("…").MinWidth(0).Margin(2, 0, 0, 0)
 	}
-	harnessW := 12 + 4 + natural(c, harnessName(harness), fsSmall, 0)
-	showHarness := room >= harnessW && harness != "" && ck.manyHarness
 	row.Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+		if marked {
+			ui.Row(c).Size(24, 24).Shrink(0).Margin(1, 0, 0, 0).Center().Children(func() {
+				ui.Icon(c, checkIcon).Size(16, 16).TextColor(pal.accentText).Label(locales.BulkMarkedRow())
+			})
+		} else {
+			brandTile(c, harness, 24).Margin(1, 0, 0, 0).Tooltip(harnessName(harness))
+		}
+		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-				if marked {
-					ui.Icon(c, checkIcon).Size(14, 14).TextColor(pal.accentText).Shrink(0).Label(locales.BulkMarkedRow())
-				} else {
-					ckMark(c, pal, st, unread, 14)
-				}
+				oneLine(c, name, fsRowName, wMedium).TextColor(pal.text)
 				if letter != "" {
 					attemptChip(c, pal, letter)
 				}
-				oneLine(c, name, fsBody, weight).TextColor(pal.text)
-				if ck.manyHarness || harness == "" {
-					ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-						ic := ui.Icon(c, harnessIcon(harness)).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
-						if showHarness {
-							ui.Text(c, harnessName(harness)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
-						} else if harness != "" {
-							ic.Tooltip(harnessName(harness))
-						}
-					})
+				smallDot(c, pal, st, 7)
+				if unread && st != proto.Waiting && st != proto.Failed {
+					ui.Box(c).Size(7, 7).Radius(3.5).Background(pal.accent).Shrink(0).Label(locales.StatusUnread())
 				}
 				ui.Spacer(c)
 				ui.Text(c, age).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
@@ -515,12 +494,21 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 			if verb == "" && rest == "" && ag.Message == "" {
 				rest = ck.spawnTasks[ag.Name]
 			}
-			if verb != "" || rest != "" {
-				ui.RichText(c, ckLine2Spans(pal, verb, flat(rest), ckStopped(ag, r.item), r.item != nil)...).FontSize(fsSmall).SingleLine().Ellipsis("…").MinWidth(0).Margin(0, 0, 0, 21)
-			} else if ckSilent(ag) && ag.StateAt > 0 {
-				ui.Text(c, locales.CockpitNoReportFor(ckSilentFor(ag, c.Now()))).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Margin(0, 0, 0, 21)
-			} else {
-				ui.Text(c, locales.CockpitNoActivity()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Margin(0, 0, 0, 21)
+			switch {
+			case r.item != nil && ckIsQuestion(*r.item) && rest != "":
+				line2(flat(rest), pal.textMuted)
+			case r.item != nil && verb != "":
+				line2(verb+": "+flat(rest), pal.textMuted)
+			case verb != "" || rest != "":
+				col := pal.textMuted
+				if ckStopped(ag, r.item) {
+					col = pal.textFaint
+				}
+				line2(strings.TrimSpace(verb+" "+flat(rest)), col)
+			case ckSilent(ag) && ag.StateAt > 0:
+				line2(locales.CockpitNoReportFor(ckSilentFor(ag, c.Now())), pal.textFaint)
+			default:
+				line2(locales.CockpitNoActivity(), pal.textFaint)
 			}
 		})
 	})
@@ -939,9 +927,8 @@ func (a *App) ckAllHints(hint func(k, what string)) {
 }
 
 func (a *App) agentsRow(c *ui.Context, pal *palette) {
-	waiting := a.needsCount()
 	on := a.ck.open
-	row := ui.Row(c.Key("agents-row")).Height(rowH).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rRow).Margin(0, 0, 6, 0).
+	row := ui.Row(c.Key("agents-row")).Height(36).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rControl).
 		Label(locales.ActionAgents()).Cursor(ui.CursorPointer)
 	if pal.dark {
 		row.Border(1, ui.Transparent)
@@ -958,17 +945,19 @@ func (a *App) agentsRow(c *ui.Context, pal *palette) {
 		a.toggleCockpit()
 	}
 	row.Children(func() {
-		ui.Icon(c, agentsIcon).Size(16, 16).TextColor(pal.textMuted).Shrink(0)
+		ui.Icon(c, tillyFace).Size(17, 17).TextColor(pal.textMuted).Shrink(0)
 		oneLine(c, locales.ActionAgents(), fsBody, wMedium).TextColor(pal.text)
 		ui.Spacer(c)
-		if waiting > 0 {
-			quietCount(c, waiting, pal)
+		if n := a.localAgents(); n > 0 && !row.Hovered() {
+			ui.Text(c, strconv.Itoa(n)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
+		}
+		if !row.Hovered() {
+			a.ck.newHover = false
+			return
 		}
 		nb := ui.ButtonBase(c.Key("agents-new")).Size(22, 22).Radius(rRow).Center().Shrink(0).
 			Label(locales.CockpitNewAgent()).Tooltip(a.tip(locales.CockpitNewAgent(), "agents.new"))
-		if !row.Hovered() && !nb.Hovered() {
-			nb.Opacity(0)
-		} else if nb.Hovered() {
+		if nb.Hovered() {
 			nb.Background(pal.rowHover)
 		}
 		a.ck.newHover = nb.Hovered()
