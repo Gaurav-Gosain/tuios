@@ -3001,7 +3001,9 @@ Response:
 ```
 
 A window that runs a program other than its shell has `foreground_cmd`, the
-program's name. It is omitted at a shell prompt.
+program's name. It is omitted at a shell prompt. A window with an agent in it
+has `agent_harness`, the harness id (`claude-code`), which names the agent
+even when `foreground_cmd` names a wrapper that started it, such as a sandbox.
 
 A window whose process runs on another machine also has `host`. While the link
 to it is lost and the pane is being reattached, it has `host_link:

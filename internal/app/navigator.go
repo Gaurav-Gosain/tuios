@@ -45,6 +45,7 @@ type navPane struct {
 	Workspace   int
 	Focused     bool
 	AgentState  string
+	Harness     string
 	Cmdline     string
 	DoneSeen    bool
 	Subagents   int
@@ -82,7 +83,7 @@ func (s *navSession) keepAgentMarks(from *navSession) {
 		p := &s.Panes[i]
 		for j := range from.Panes {
 			if c := &from.Panes[j]; c.ID == p.ID {
-				p.AgentState, p.DoneSeen, p.Subagents = c.AgentState, c.DoneSeen, c.Subagents
+				p.AgentState, p.Harness, p.DoneSeen, p.Subagents = c.AgentState, c.Harness, c.DoneSeen, c.Subagents
 				break
 			}
 		}
@@ -265,6 +266,7 @@ func (m *OS) navigatorSessions() []navSession {
 				Name:       w.Title,
 				Workspace:  w.Workspace,
 				AgentState: w.AgentState,
+				Harness:    w.Harness,
 				DoneSeen:   w.DoneSeen,
 				Subagents:  w.Subagents,
 			})
@@ -330,6 +332,7 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Workspace:  w.Workspace,
 			Focused:    i == m.FocusedWindow,
 			AgentState: state,
+			Harness:    w.AgentHarness,
 			DoneSeen:   seen,
 			Subagents:  w.AgentSubagents,
 		})
@@ -593,6 +596,7 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 			Workspace  int    `json:"workspace"`
 			Scratch    bool   `json:"scratch"`
 			AgentState string `json:"agent_state"`
+			Harness    string `json:"agent_harness"`
 		} `json:"windows"`
 	}
 	if jsonx.Unmarshal(raw, &list) != nil {
@@ -610,7 +614,7 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 		}
 		s.Panes = append(s.Panes, navPane{
 			ID: w.ID, Name: w.Display, Title: w.Title, Cwd: w.Cwd, Command: w.Command, Cmdline: w.Cmdline,
-			Workspace: w.Workspace, Focused: w.ID == list.Focused, AgentState: state,
+			Workspace: w.Workspace, Focused: w.ID == list.Focused, AgentState: state, Harness: w.Harness,
 		})
 	}
 	s.Count = len(s.Panes)

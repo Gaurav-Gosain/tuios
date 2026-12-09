@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -503,6 +504,9 @@ func navPaneLabel(p *navPane) (label string, byFolder, quiet bool) {
 }
 
 func navPaneCommand(s *navSession, p *navPane) string {
+	if p.Harness != "" {
+		return printableTitle(harness.BundledCommand(p.Harness))
+	}
 	cmd := printableTitle(p.Command)
 	if cmd == "" && p.AgentState == "" {
 		cmd = printableTitle(s.Shell)

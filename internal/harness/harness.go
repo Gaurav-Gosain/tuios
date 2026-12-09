@@ -110,6 +110,9 @@ func PackageNamed(token, name string) bool { return harness.PackageNamed(token, 
 // BundledCanonical is harness.BundledCanonical.
 func BundledCanonical(name string) (string, bool) { return harness.BundledCanonical(name) }
 
+// BundledCommand is harness.BundledCommand.
+func BundledCommand(id string) string { return harness.BundledCommand(id) }
+
 // Describe is harness.Describe.
 func Describe(p ProcInfo) ProcReport { return harness.Describe(p) }
 

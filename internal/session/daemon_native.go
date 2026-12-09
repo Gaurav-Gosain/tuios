@@ -385,6 +385,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.AgentStateAt != 0 {
 		info["agent_state_at"] = w.AgentStateAt
 	}
+	if w.AgentHarness != "" {
+		info["agent_harness"] = w.AgentHarness
+	}
 	if w.AgentReason != "" {
 		info["agent_reason"] = w.AgentReason
 	}
