@@ -836,22 +836,24 @@ const (
 func (a *App) warmPalette(c *ui.Context, pal *palette) {
 	w := &a.palWarm
 	if a.pal.open {
-		w.at = c.Now().Add(paletteWarmClosed - paletteWarmAfter)
+		w.at, w.closed = c.Now(), true
 		return
 	}
-	if !a.loaded {
+	if !a.loaded || w.done && !w.closed {
 		return
 	}
-	if w.at.IsZero() || w.rev != a.rev {
-		w.at, w.rev = c.Now(), a.rev
+	if w.at.IsZero() {
+		w.at = c.Now()
 	}
-	if pc := &a.palCache; pc.ok && pc.key == (paletteKey{rev: a.rev, selected: a.selected, convs: a.pal.convRev}) {
+	wait := paletteWarmAfter
+	if w.closed {
+		wait = paletteWarmClosed
+	}
+	if d := c.Now().Sub(w.at); d < wait {
+		c.After(wait - d)
 		return
 	}
-	if d := c.Now().Sub(w.at); d < paletteWarmAfter {
-		c.After(paletteWarmAfter - d)
-		return
-	}
+	w.closed = false
 	kept := a.pal
 	a.pal = paletteState{convs: kept.convs, convRev: kept.convRev}
 	items, titleW := a.paletteList(c)

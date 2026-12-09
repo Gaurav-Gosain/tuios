@@ -156,9 +156,9 @@ type App struct {
 	cardBox    map[string]ui.Rect
 	guesses    map[string]*splitGuess
 	palWarm    struct {
-		at   time.Time
-		rev  uint64
-		done bool
+		at     time.Time
+		done   bool
+		closed bool
 	}
 	palCache                  paletteCache
 	rev                       uint64
