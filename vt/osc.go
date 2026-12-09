@@ -236,9 +236,6 @@ func (e *Emulator) handleTextSizing(data []byte) {
 	}
 }
 
-// handlePaletteColor reads OSC 4, which xterm lets carry any number of
-// index;spec pairs. Each pair is set or answered in order, and a pair whose
-// index is not 0 to 255 is skipped.
 func (e *Emulator) handlePaletteColor(data []byte) {
 	parts := bytes.Split(data, []byte{';'})
 	for i := 1; i+1 < len(parts); i += 2 {
