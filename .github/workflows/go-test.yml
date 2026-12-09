@@ -393,8 +393,13 @@ jobs:
         run: |
           curl -fsSL -o "$RUNNER_TEMP/conpty.nupkg" \
             https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.25.260930003/microsoft.windows.console.conpty.1.25.260930003.nupkg
-          unzip -j -d "$RUNNER_TEMP/conpty" "$RUNNER_TEMP/conpty.nupkg" \
-            runtimes/win-x64/native/conpty.dll build/native/runtimes/x64/OpenConsole.exe
+          # The windows-2025 image of 2026-12-07 has no unzip. A .nupkg is a zip
+          # file, and Expand-Archive reads only the .zip extension.
+          cp "$RUNNER_TEMP/conpty.nupkg" "$RUNNER_TEMP/conpty.zip"
+          pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$RUNNER_TEMP/conpty.zip' -DestinationPath '$RUNNER_TEMP/conpty-pkg'"
+          mkdir -p "$RUNNER_TEMP/conpty"
+          cp "$RUNNER_TEMP/conpty-pkg/runtimes/win-x64/native/conpty.dll" \
+            "$RUNNER_TEMP/conpty-pkg/build/native/runtimes/x64/OpenConsole.exe" "$RUNNER_TEMP/conpty/"
           echo "TUIOS_E2E_CONPTY_DIR=$RUNNER_TEMP/conpty" >> "$GITHUB_ENV"
 
       - name: Test the conpty.dll lookup and fallback
