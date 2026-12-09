@@ -7,6 +7,31 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Equal-width columns under the columns tiling scheme
+
+With `appearance.tiling_scheme = "columns"`, every new pane is a full-height
+column and the columns are the same width.
+`TestColumnsSchemeKeepsEqualWidthColumns` opens four panes, stacks a fifth in a
+column, opens a sixth from inside the stack, closes the leftmost column, a
+stacked pane and the rightmost column, and then forces a side-by-side split of
+a column. It reads the placed panes back from the daemon after each step.
+
+Run on 2026-12-08 on macOS:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `InsertWindow` splits the focused leaf under the scheme, with no append at the root | `TestColumnsSchemeKeepsEqualWidthColumns` | "a pane opened from inside a stack should be a full-height column: got 3 full-height panes, want 4" and "five columns should be equal widths, got a spread of 25 to 50" | caught |
+| `RemoveWindow` does not call `equalizeColumnsIfScheme` | `TestColumnsSchemeKeepsEqualWidthColumns` | "closing the leftmost column should leave four equal columns, got a spread of 40 to 80" | caught |
+| `splitLeaf` does not call `equalizeColumnsIfScheme` | `TestColumnsSchemeKeepsEqualWidthColumns` | "a forced side-by-side split of a column: window ... is 33 wide, want 50±1 (equal columns)" | caught |
+
+The first version of the test closed only the pane opened last, which is the
+rightmost column, and never forced a side-by-side split. It passed with the
+second and the third change. It now closes the leftmost column and forces the
+split.
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run 'TestColumnsScheme' .`.
+
 ## Whole names of cut rail rows and dock entries
 
 A rail row or a dock entry whose name does not fit ends it with an ellipsis.

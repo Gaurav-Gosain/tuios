@@ -29,15 +29,16 @@ func TestNewWorkspaceStartsWithTheConfiguredScheme(t *testing.T) {
 	}
 }
 
-// TestCycleTilingSchemeStepsThroughAllFour: cycle_tiling_scheme walks spiral,
-// longest_side, alternate, smart_split, and back to spiral, matching
+// TestCycleTilingSchemeStepsThroughAll: cycle_tiling_scheme walks spiral,
+// longest_side, alternate, smart_split, columns, and back to spiral, matching
 // config.TilingSchemes. It does nothing when tiling is off.
-func TestCycleTilingSchemeStepsThroughAllFour(t *testing.T) {
+func TestCycleTilingSchemeStepsThroughAll(t *testing.T) {
 	m := splitOS(t)
 	want := []layout.AutoScheme{
 		layout.SchemeLongestSide,
 		layout.SchemeAlternate,
 		layout.SchemeSmartSplit,
+		layout.SchemeColumns,
 		layout.SchemeSpiral,
 	}
 	for i, w := range want {

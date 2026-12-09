@@ -498,6 +498,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"set_tiling_scheme_longest_side": "palette row, user binding",
 	"set_tiling_scheme_alternate":    "palette row, user binding",
 	"set_tiling_scheme_smart_split":  "palette row, user binding",
+	"set_tiling_scheme_columns":      "palette row, user binding",
 
 	"set_master_position_left":   "palette row, user binding",
 	"set_master_position_right":  "palette row, user binding",

@@ -848,6 +848,9 @@ const (
 	// TilingSchemeSmartSplit picks the axis from the target window's aspect
 	// ratio, falling back to depth parity when neither side dominates.
 	TilingSchemeSmartSplit = "smart_split"
+	// TilingSchemeColumns makes every auto-inserted window a new full-height
+	// column on the right and keeps all columns the same width.
+	TilingSchemeColumns = "columns"
 )
 
 // TilingSchemes lists the valid values for appearance.tiling_scheme, in the
@@ -857,6 +860,7 @@ var TilingSchemes = []string{
 	TilingSchemeLongestSide,
 	TilingSchemeAlternate,
 	TilingSchemeSmartSplit,
+	TilingSchemeColumns,
 }
 
 // Zen-mode policies. See AppearanceConfig.ZenMode.

@@ -677,6 +677,8 @@ func TilingSchemeLabel(scheme string) string {
 		return "alternate"
 	case config.TilingSchemeSmartSplit:
 		return "smart split"
+	case config.TilingSchemeColumns:
+		return "columns"
 	default:
 		return scheme
 	}

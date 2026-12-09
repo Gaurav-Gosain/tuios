@@ -904,7 +904,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `copy_mode_first_nonblank` | Copy mode: go to the first nonblank character of the line |
 |  | `copy_mode_top` | Copy mode: go to the first line |
 |  | `cycle_layout` | Cycle the layout: BSP, master-stack, scrolling |
-|  | `cycle_tiling_scheme` | Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split |
+|  | `cycle_tiling_scheme` | Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split, columns |
 |  | `dispatch_pause` | Pause all task dispatch |
 |  | `dispatch_resume` | Start task dispatch again |
 |  | `edit_theme` | Edit the current theme |
@@ -985,6 +985,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `set_master_position_top` | Put the master panes at the top |
 |  | `set_session_accent` | Session color |
 |  | `set_tiling_scheme_alternate` | Set the workspace's tiling scheme to alternate |
+|  | `set_tiling_scheme_columns` | Set the workspace's tiling scheme to columns |
 |  | `set_tiling_scheme_longest_side` | Set the workspace's tiling scheme to longest side |
 |  | `set_tiling_scheme_smart_split` | Set the workspace's tiling scheme to smart split |
 |  | `set_tiling_scheme_spiral` | Set the workspace's tiling scheme to spiral |

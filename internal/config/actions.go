@@ -377,11 +377,12 @@ var actionTable = [...]ActionSpec{
 	{Name: "preselect_right", Desc: "Preselect right for next window", GUI: true},
 	{Name: "preselect_up", Desc: "Preselect up for next window", GUI: true},
 	{Name: "preselect_down", Desc: "Preselect down for next window", GUI: true},
-	{Name: "cycle_tiling_scheme", Desc: "Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split", GUI: true},
+	{Name: "cycle_tiling_scheme", Desc: "Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split, columns", GUI: true},
 	{Name: "set_tiling_scheme_spiral", Desc: "Set the workspace's tiling scheme to spiral", GUI: true},
 	{Name: "set_tiling_scheme_longest_side", Desc: "Set the workspace's tiling scheme to longest side", GUI: true},
 	{Name: "set_tiling_scheme_alternate", Desc: "Set the workspace's tiling scheme to alternate", GUI: true},
 	{Name: "set_tiling_scheme_smart_split", Desc: "Set the workspace's tiling scheme to smart split", GUI: true},
+	{Name: "set_tiling_scheme_columns", Desc: "Set the workspace's tiling scheme to columns", GUI: true},
 
 	{Name: "cycle_master_position", Desc: "Move the master panes to the next side: left, right, top, bottom, center", GUI: true},
 	{Name: "set_master_position_left", Desc: "Put the master panes on the left", GUI: true},

@@ -316,6 +316,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Bind:     "set_tiling_scheme_smart_split",
 		},
 		{
+			Name:     "Set tiling scheme: columns",
+			Category: "Layout",
+			Bind:     "set_tiling_scheme_columns",
+		},
+		{
 			Name:     "Cycle master position",
 			Category: "Layout",
 			Bind:     "cycle_master_position",

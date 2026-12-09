@@ -43,6 +43,7 @@ var paletteActions = map[string]string{
 	"Set tiling scheme: longest side":            "set_tiling_scheme_longest_side",
 	"Set tiling scheme: alternate":               "set_tiling_scheme_alternate",
 	"Set tiling scheme: smart split":             "set_tiling_scheme_smart_split",
+	"Set tiling scheme: columns":                 "set_tiling_scheme_columns",
 	"Cycle master position":                      "cycle_master_position",
 	"Set master position: left":                  "set_master_position_left",
 	"Set master position: right":                 "set_master_position_right",
