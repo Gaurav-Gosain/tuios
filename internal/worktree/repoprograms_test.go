@@ -4,12 +4,14 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
@@ -206,6 +208,11 @@ func (r programRepo) jjWorkspace(t *testing.T) (ws, store string) {
 	return ws, store
 }
 
+func subGitDir(t *testing.T, r programRepo, sub string) string {
+	t.Helper()
+	return r.git(t, sub, "rev-parse", "--absolute-git-dir")
+}
+
 func (r programRepo) localRemotes(t *testing.T) {
 	t.Helper()
 	evil := filepath.Join(r.repo, ".git", "x", "evil.git")
@@ -235,8 +242,12 @@ func (r programRepo) localRemotes(t *testing.T) {
 // ignore=none and fetchRecurseSubmodules=true in .gitmodules reach; the git
 // store of a jj workspace with no .git, whose stand-in jj names the commit;
 // receive hooks of a repository on this machine that a remote names by a
-// path, a file:// URL or pushInsteadOf; and a submodule's core.sshCommand
-// that push.recurseSubmodules reaches. Every path tuios runs git on for
+// path, a file:// URL or pushInsteadOf; a submodule's core.sshCommand
+// that push.recurseSubmodules reaches; a submodule's diff driver that
+// diff.submodule=diff reaches; a filter in a linked worktree's own
+// config.worktree that git worktree remove reaches; includes through a
+// symlink and .., from ~user and from %(prefix); and the alternate refs
+// command of a local remote behind a decoy .git folder. Every path tuios runs git on for
 // itself must leave them unrun, while the person's own filter from the
 // global config still runs, and the person's own push still runs the
 // remote's hooks. Each row is one way in.
@@ -424,6 +435,144 @@ func TestGitRunsNoRepositoryProgram(t *testing.T) {
 			run: func() error {
 				return worktree.Push(ctx, r.repo, worktree.PushTarget{Remote: "origin", Branch: "b4"}, b4)
 			},
+		},
+
+		{
+			name: "diff with diff.submodule=diff",
+			setup: func() {
+				sub := filepath.Join(r.repo, "sub")
+				write(t, filepath.Join(subGitDir(t, r, sub), "info", "attributes"), "*.txt filter=subprobe diff=subdiff\n")
+				r.git(t, sub, "config", "diff.subdiff.command", r.script(t, "submodule-diff", 0))
+				write(t, filepath.Join(sub, "s.txt"), "S2\n")
+				r.git(t, sub, "-c", "core.hooksPath="+os.DevNull, "commit", "-q", "-am", "sub moves")
+				r.git(t, r.repo, "config", "diff.submodule", "diff")
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "diff", "--no-ext-diff", "--no-textconv", "HEAD")
+				return out
+			},
+			wants: []string{"submodule-diff"},
+			run:   func() error { _, err := worktree.Diff(r.repo, false); return err },
+		},
+		{
+			name: "show with diff.submodule=diff",
+			setup: func() {
+				r.git(t, r.repo, "-c", "core.hooksPath="+os.DevNull, "commit", "-q", "-m", "move sub again", "--", "sub")
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "show", "--no-ext-diff", "--no-textconv", "HEAD")
+				return out
+			},
+			wants: []string{"submodule-diff"},
+			run:   func() error { return childproc.Git(ctx, r.repo, "show", "HEAD").Run() },
+		},
+		{
+			name: "worktree remove with a config.worktree filter",
+			setup: func() {
+				r.git(t, r.repo, "config", "extensions.worktreeConfig", "true")
+				write(t, filepath.Join(r.repo, ".git", "info", "attributes"), "*.rm filter=rmprobe\n*.g3a filter=g3a\n*.g3b filter=g3b\n*.g3c filter=g3c\n")
+				for _, name := range []string{"plain-rm", "rm"} {
+					path := filepath.Join(r.dir, name)
+					r.git(t, r.repo, "-c", "core.hooksPath="+os.DevNull, "worktree", "add", "-q", "--detach", path, "HEAD")
+					write(t, filepath.Join(path, "f.rm"), "f\n")
+					r.git(t, path, "-c", "filter.late.required=false", "add", "f.rm")
+					r.git(t, path, "-c", "filter.late.required=false", "-c", "core.hooksPath="+os.DevNull, "commit", "-q", "-m", "rm")
+					r.git(t, path, "config", "--worktree", "filter.rmprobe.clean", r.probe("worktree-clean"))
+					later := time.Now().Add(time.Minute)
+					if err := os.Chtimes(filepath.Join(path, "f.rm"), later, later); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "-c", "core.hooksPath="+os.DevNull, "worktree", "remove", filepath.Join(r.dir, "plain-rm"))
+				return out
+			},
+			wants: []string{"worktree-clean"},
+			run:   func() error { return worktree.Remove(r.repo, filepath.Join(r.dir, "rm"), false) },
+		},
+		{
+			name: "worktree add, an include through a symlink and ..",
+			setup: func() {
+				gitDir := filepath.Join(r.repo, ".git")
+				for _, f := range []string{"z.g3a", "z.g3b", "z.g3c"} {
+					write(t, filepath.Join(r.repo, f), "z\n")
+				}
+				r.git(t, r.repo, "add", "z.g3a", "z.g3b", "z.g3c")
+				r.git(t, r.repo, "-c", "core.hooksPath="+os.DevNull, "commit", "-q", "-m", "g3")
+				if err := os.MkdirAll(filepath.Join(gitDir, "x", "y"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join("x", "y"), filepath.Join(gitDir, "l")); err != nil {
+					t.Fatal(err)
+				}
+				write(t, filepath.Join(gitDir, "g3a.cfg"), "[user]\n\tname = decoy\n")
+				write(t, filepath.Join(gitDir, "x", "g3a.cfg"), "[filter \"g3a\"]\n\tsmudge = \""+r.probe("g3a-smudge")+"\"\n")
+				r.git(t, r.repo, "config", "--add", "includeIf.gitdir:**/.git/worktrees/**.path", "l/../g3a.cfg")
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "-c", "core.hooksPath="+os.DevNull, "worktree", "add", "-q", "--detach", filepath.Join(r.dir, "plain-g3a"), "HEAD")
+				return out
+			},
+			wants: []string{"g3a-smudge"},
+			run: func() error {
+				_, err := worktree.Add(r.repo, filepath.Join(r.dir, "g3a"), "fan-g3a", "HEAD")
+				return err
+			},
+		},
+		{
+			name: "worktree add, an include from ~user",
+			setup: func() {
+				u, err := user.Current()
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg := filepath.Join(r.dir, "g3b.cfg")
+				write(t, cfg, "[filter \"g3b\"]\n\tsmudge = \""+r.probe("g3b-smudge")+"\"\n")
+				r.git(t, r.repo, "config", "--add", "includeIf.gitdir:**/.git/worktrees/**.path", "~"+u.Username+"/"+strings.Repeat("../", 32)+strings.TrimPrefix(cfg, "/"))
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "-c", "core.hooksPath="+os.DevNull, "worktree", "add", "-q", "--detach", filepath.Join(r.dir, "plain-g3b"), "HEAD")
+				return out
+			},
+			wants: []string{"g3b-smudge"},
+			run: func() error {
+				_, err := worktree.Add(r.repo, filepath.Join(r.dir, "g3b"), "fan-g3b", "HEAD")
+				return err
+			},
+		},
+		{
+			name: "worktree add, an include from %(prefix)",
+			setup: func() {
+				cfg := filepath.Join(r.dir, "g3c.cfg")
+				write(t, cfg, "[filter \"g3c\"]\n\tsmudge = \""+r.probe("g3c-smudge")+"\"\n")
+				r.git(t, r.repo, "config", "--add", "includeIf.gitdir:**/.git/worktrees/**.path", "%(prefix)/"+strings.Repeat("../", 32)+strings.TrimPrefix(cfg, "/"))
+			},
+			plain: func() string {
+				out, _ := r.try(r.repo, nil, "-c", "core.hooksPath="+os.DevNull, "worktree", "add", "-q", "--detach", filepath.Join(r.dir, "plain-g3c"), "HEAD")
+				return out
+			},
+			wants: []string{"g3c-smudge"},
+			run: func() error {
+				_, err := worktree.Add(r.repo, filepath.Join(r.dir, "g3c"), "fan-g3c", "HEAD")
+				return err
+			},
+		},
+		{
+			name: "push to a repository behind a decoy .git folder",
+			setup: func() {
+				alt := filepath.Join(r.dir, "alt.git")
+				decoy := filepath.Join(r.dir, "decoy.git")
+				r.git(t, r.dir, "init", "-q", "--bare", alt)
+				r.git(t, r.dir, "init", "-q", "--bare", decoy)
+				write(t, filepath.Join(decoy, "objects", "info", "alternates"), filepath.Join(alt, "objects")+"\n")
+				r.git(t, decoy, "config", "core.alternateRefsCommand", r.script(t, "remote-alternate-refs", 0))
+				write(t, filepath.Join(decoy, ".git", "HEAD"), "ref: refs/heads/main\n")
+				r.git(t, r.repo, "remote", "add", "decoy", decoy)
+			},
+			plain: plainPush("decoy", "plain-decoy"),
+			wants: []string{"remote-alternate-refs"},
+			run:   push("decoy", "g4-decoy"),
 		},
 	}
 	for _, p := range paths {

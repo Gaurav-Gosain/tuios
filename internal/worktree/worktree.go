@@ -22,6 +22,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -416,12 +417,16 @@ func Remove(repoRoot, path string, force bool) error {
 	if gitstate.Find(path).JJ {
 		return jjRemove(path, force)
 	}
-	args := []string{"worktree", "remove"}
 	if force {
-		args = append(args, "--force")
+		_, err := run(repoRoot, "worktree", "remove", "--force", path)
+		return err
 	}
-	args = append(args, path)
-	_, err := run(repoRoot, args...)
+	var others []string
+	if _, err := os.Stat(path); err == nil {
+		others = []string{path}
+	}
+	ctx := context.Background()
+	_, err := output(ctx, childproc.GitWith(ctx, repoRoot, others, "worktree", "remove", path), nil, "worktree")
 	return err
 }
 
@@ -494,19 +499,23 @@ func runEnv(dir string, env []string, args ...string) (string, error) {
 func runGit(ctx context.Context, dir string, env []string, stdin io.Reader, args ...string) (string, error) {
 	cmd := childproc.GitAt(ctx, dir, gitstate.Find(dir).GitEnv(), args...)
 	cmd.Env = append(cmd.Env, env...)
+	return output(ctx, cmd, stdin, args[0])
+}
+
+func output(ctx context.Context, cmd *exec.Cmd, stdin io.Reader, verb string) (string, error) {
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return "", errfmt.Errorf("git %s: %w", args[0], ctx.Err())
+			return "", errfmt.Errorf("git %s: %w", verb, ctx.Err())
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", errfmt.Errorf("git %s: %s", args[0], msg)
+		return "", errfmt.Errorf("git %s: %s", verb, msg)
 	}
 	return stdout.String(), nil
 }
