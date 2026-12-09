@@ -22608,8 +22608,8 @@ While a pane writes faster than the client parses, its output writer holds
 the pane lock almost all the time. The frame draws the last frame of that
 pane instead of waiting for the lock. `TestRailFileDragFollowsPointer`, round
 "the terminal carries the drag past flooding panes", drags a file across nine
-such panes and one streaming pane, and checks that the label reaches the last
-pointer cell within 1s of the stream.
+such panes and one streaming pane. It reads the block profile of the client
+and checks that no frame waits for the lock of a pane during the stream.
 
 Run on 2026-12-09 on Linux, on a shared machine with a load average of 11 to 25:
 
@@ -22618,6 +22618,15 @@ Run on 2026-12-09 on Linux, on a shared machine with a load average of 11 to 25:
 | A pane with new output has no frame to draw while it is locked, so the render waits for the lock (main before the fix) | `TestRailFileDragFollowsPointer`, flooding round | "after the stream the label reached the last cell after 2.961236706s" and "after 4.254568627s", both over the 1s limit (the runs used 500ms) | caught |
 
 With the fix the same round took 173 ms, 200 ms and 652 ms.
+
+The round now checks the block profile of the client. Run on 2026-12-09 on
+Linux, on 4 cores of a shared machine with a load average of 38 to 53:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `LastFrame` reports no frame, so the render waits for the lock (main before the fix) | `TestRailFileDragFollowsPointer`, flooding round | "during the stream the frame waited 151 times for the lock of a pane, want 0", 151 to 1075 times, 20 of 20 runs failed | caught |
+
+With the fix the frame waited 0 times in 20 of 20 runs.
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRailFileDragFollowsPointer$/flooding' .`.

@@ -46,9 +46,18 @@ import (
 // of a build in every pane of a fleet. In the flooding round each prints as
 // fast as its shell can, faster than the client parses, so the output writer
 // of each pane holds the pane lock almost all the time. The busy round allows
-// the label 250 ms to reach the last cell, and the flooding round 1 s,
-// because a shared runner leaves the client short of CPU there. Both rule out
-// a label that falls seconds behind and report the trail.
+// the label 250 ms to reach the last cell.
+//
+// The flooding round fills every core of a 4-core runner: nine shells, and the
+// daemon and the client parse all of their output. There the label trails by
+// the CPU the runner leaves the event loop, so its latency is a sample of the
+// load, not of the client. In 33 CI runs the trail max reached 1.3 s and the
+// burst took up to 3.6 s. On a shared machine at a load of 50 the fixed and
+// the broken client overlapped on every latency. The round asserts what the
+// client controls instead: during the stream no frame waits for the lock of a
+// pane, read from the block profile of the client. The fixed client waited 0
+// times in 60 runs, the broken one 99 to 1166 times in each of 60 runs. The
+// label must still reach the last cell, within 30 s, and the trail is reported.
 //
 // NEGATIVE CONTROL: see NEGATIVE_CONTROLS.md, "A rail file drag follows the
 // pointer" and "A pane under an output flood does not hold up the frame".
@@ -112,7 +121,7 @@ func TestRailFileDragFollowsPointer(t *testing.T) {
 		case loadBusy:
 			sub, round, slack = "the terminal carries the drag past busy panes", "terminal-busy", 250*time.Millisecond
 		case loadFlood:
-			sub, round, slack = "the terminal carries the drag past flooding panes", "terminal-flood", time.Second
+			sub, round = "the terminal carries the drag past flooding panes", "terminal-flood"
 		}
 		t.Run(sub, func(t *testing.T) {
 			requireReal(t, "the emulated terminal side of the bridge")
@@ -120,8 +129,12 @@ func TestRailFileDragFollowsPointer(t *testing.T) {
 			var term *tuitest.Terminal
 			var base, session string
 			var left, right winRect
+			var pprofAddr string
+			if load == loadFlood {
+				pprofAddr = fmt.Sprintf("127.0.0.1:%d", freePort(t))
+			}
 			if load != loadNone {
-				term, base, session, left, right = dndBoardSized(t, deskConfig, 250, 70)
+				term, base, session, left, right = dndBoardSized(t, deskConfig, 250, 70, pprofAddr)
 			} else {
 				term, base, session, left, right = dndBoardEnv(t, deskConfig, nil)
 			}
@@ -173,7 +186,7 @@ func TestRailFileDragFollowsPointer(t *testing.T) {
 				}
 				pause(t, "space the moves as a hand does", mouseGap)
 			}
-			followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: move, round: round, slack: slack})
+			followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: move, round: round, slack: slack, pprof: pprofAddr})
 			if err := term.Type(osc72("t=m:x=-1:y=-1") + osc72("t=e:x=4:y=1")); err != nil {
 				t.Fatal(err)
 			}
@@ -276,6 +289,7 @@ type followRig struct {
 	report           func(x, y int) string
 	round            string
 	slack            time.Duration
+	pprof            string
 }
 
 func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
@@ -328,6 +342,10 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 		c, r, ok := label(s)
 		return c - dx, r - dy, ok
 	}
+	reach := 5 * time.Second
+	if rig.pprof != "" {
+		reach = 30 * time.Second
+	}
 	settle := func(x, y int, from time.Time) time.Duration {
 		t.Helper()
 		var at time.Time
@@ -337,13 +355,13 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 				return true
 			}
 			return false
-		}, time.Until(from.Add(5*time.Second))); err == nil {
+		}, time.Until(from.Add(reach))); err == nil {
 			return at.Sub(from)
 		}
 		frame("stuck")
 		px, py, _ := pointerOf(term.Screen())
-		t.Errorf("the label never reached the pointer at (%d,%d) in 5s, it shows (%d,%d):\n%s", x, y, px, py, term.Snapshot())
-		return 5 * time.Second
+		t.Errorf("the label never reached the pointer at (%d,%d) in %v, it shows (%d,%d):\n%s", x, y, reach, px, py, term.Snapshot())
+		return reach
 	}
 	pid := term.Pid()
 	period := time.Second / 60
@@ -374,6 +392,10 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	}
 	var trail []time.Duration
 	sent := make([]time.Time, streamN)
+	var waits0 int
+	if rig.pprof != "" {
+		waits0 = renderLockWaits(t, rig.pprof)
+	}
 	c0 = cpuTicks(pid)
 	ts := time.Now()
 	pace := time.NewTicker(gap)
@@ -395,6 +417,10 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	streamLatency := settle(last[0], last[1], sent[streamN-1])
 	streamSecs := time.Since(ts).Seconds()
 	streamCPU := time.Duration(cpuTicks(pid)-c0) * 10 * time.Millisecond
+	lockWaits := -1
+	if rig.pprof != "" {
+		lockWaits = renderLockWaits(t, rig.pprof) - waits0
+	}
 	frame("settled")
 
 	slices.Sort(trail)
@@ -417,6 +443,7 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 		"stream_trail_max_ms": msOf(pct(1)),
 		"stream_samples":      len(trail),
 		"stream_cpu_ms_per_s": msOf(streamCPU) / streamSecs,
+		"stream_lock_waits":   lockWaits,
 	}
 	if b, err := json.MarshalIndent(report, "", "  "); err == nil {
 		_ = os.WriteFile(filepath.Join(art, "follow.json"), b, 0o644)
@@ -425,6 +452,13 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 		rig.round, burstN, msOf(burstLatency), msOf(burstCPU))
 	t.Logf("PERF drag-follow/%s: stream of %d reports every %v, trail p50 %.1f p90 %.1f max %.1f ms (%d samples), the label at the last cell after %.1f ms, CPU %.0f ms/s",
 		rig.round, streamN, gap, msOf(pct(0.5)), msOf(pct(0.9)), msOf(pct(1)), len(trail), msOf(streamLatency), msOf(streamCPU)/streamSecs)
+	if lockWaits >= 0 {
+		t.Logf("PERF drag-follow/%s: during the stream the frame waited %d times for the lock of a pane", rig.round, lockWaits)
+		if lockWaits > 0 {
+			t.Errorf("during the stream the frame waited %d times for the lock of a pane, want 0", lockWaits)
+		}
+		return
+	}
 
 	if rig.slack > 0 {
 		if streamLatency > rig.slack {
@@ -476,13 +510,17 @@ func startBusyPanes(t *testing.T, base, session string, load paneLoad) {
 	pause(t, "the busy panes fill with output", time.Second)
 }
 
-func dndBoardSized(t *testing.T, config string, cols, rows int) (term *tuitest.Terminal, base, session string, left, right winRect) {
+func dndBoardSized(t *testing.T, config string, cols, rows int, pprofAddr string) (term *tuitest.Terminal, base, session string, left, right winRect) {
 	t.Helper()
 	session = "e2e-dnd"
 	base = t.TempDir()
 	writeConfig(t, base, config)
 	out := &lockedBuffer{}
-	term = startIn(t, base, startOpts{cols: cols, rows: rows, args: []string{"new", session}, env: []string{"TUIOS_CELL_SIZE=8x16"}, out: out})
+	args := []string{"new", session}
+	if pprofAddr != "" {
+		args = append(args, "--pprof", pprofAddr)
+	}
+	term = startIn(t, base, startOpts{cols: cols, rows: rows, args: args, env: []string{"TUIOS_CELL_SIZE=8x16"}, out: out})
 	dndHostOut.Store(term, out)
 	killDaemon(t, base)
 	waitBoot(t, term)
@@ -496,4 +534,25 @@ func dndBoardSized(t *testing.T, config string, cols, rows int) (term *tuitest.T
 	}
 	enterTerminalMode(t, term)
 	return term, base, session, left, right
+}
+
+func renderLockWaits(t *testing.T, addr string) int {
+	t.Helper()
+	body, err := httpGet("http://" + addr + "/debug/pprof/block?debug=1")
+	if err != nil {
+		t.Fatalf("read the block profile of the client: %v", err)
+	}
+	n := 0
+	for rec := range strings.SplitSeq(body, "\n\n") {
+		if !strings.Contains(rec, "RWMutex).RLock") || !strings.Contains(rec, "app.(*OS).renderTerminal") {
+			continue
+		}
+		for line := range strings.SplitSeq(rec, "\n") {
+			var cycles, count int64
+			if _, err := fmt.Sscanf(line, "%d %d @", &cycles, &count); err == nil {
+				n += int(count)
+			}
+		}
+	}
+	return n
 }
