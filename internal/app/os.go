@@ -466,6 +466,7 @@ type OS struct {
 	screensaver            screensaverState
 	spotlight              spotlightState
 	motion                 motionState
+	welcome                welcomeMemo
 
 	shake                 shakeState
 	celebration           celebrationState
