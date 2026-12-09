@@ -16501,6 +16501,23 @@ Run on 2026-11-08 on macOS (arm64). The branch passes both.
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestStreamPaneTypesABurstOfInputInOrder|TestStreamPaneLeaseBehindBlockedInput)$' -v .`.
 
+## TestStreamPaneTypesABurstOfInputInOrder (the burst waits for raw mode)
+
+The test waited for READING, which the shell's echo of the typed command line
+also shows. The burst could then reach the pane before `stty raw` ran. A
+terminal in line mode holds 1024 bytes on macOS and drops the rest, so the
+test failed on macOS about 4 runs in 10, always from key 204 (byte 1020). On
+Linux the line buffer holds 4096 bytes and the 3000-byte burst fits. The
+marker is now printed with a split format, so only the program prints it.
+
+Run on 2026-12-09 on macOS (arm64). Main fails 11 of 26 runs. The branch
+passes 20 of 20.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A frame cap of 4 again (`paneInputFrames = 4`) | "94 of the burst's frames were refused", "the program read 2530 bytes", 3 of 3 | **caught** |
+| The old marker, with `sleep 1` before `stty raw` | "the program read 1024 bytes, want the 3000 bytes", 3 of 3 | **caught** |
+
 ## TestDeclaredStickyMenuStaysOpenUntilAnUnboundKey (the held menu stays shown)
 
 State machine plan M2. A sticky menu that stays open after its key ran keeps
