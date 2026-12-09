@@ -155,6 +155,11 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 		fx.action = action
 		return
 	}
+	if action == config.ActionCopyModeAppend && cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
+		appendSelection(cm, grid, fx, s)
+		fx.action = action
+		return
+	}
 	if cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
 		if action == copyModeUnbound {
 			cm.PendingCount = 0

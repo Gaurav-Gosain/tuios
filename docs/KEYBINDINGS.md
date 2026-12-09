@@ -2185,6 +2185,7 @@ goes to line 10.
 | `copy_mode_matching_bracket` | `%` |
 | `copy_mode_prompt_previous`, `copy_mode_prompt_next` | `[`, `]` |
 | `copy_mode_set_mark`, `copy_mode_jump_mark` | `m`, `'` `` ` `` |
+| `copy_mode_append` | `a` |
 | `copy_mode_repeat_char_search`, `copy_mode_repeat_char_search_back` | `;`, `,` |
 
 `0`, `^`, `$`, `w`, `b`, `Ctrl+B` and `gg` are fixed keys. They do what

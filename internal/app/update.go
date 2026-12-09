@@ -2093,6 +2093,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handlePasteBufferSaveFailed(msg)
 		return m, nil
 
+	case PasteBufferAppendedMsg:
+		return m, m.handlePasteBufferAppended(msg)
+
 	case PasteBufferFetchedMsg:
 		cmd := m.handlePasteBufferFetched(msg)
 		if msg.held {

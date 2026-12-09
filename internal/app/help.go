@@ -589,6 +589,7 @@ var copyModeMotionRows = []struct {
 	{actions: []string{config.ActionCopyModeMatchingBracket}, desc: "Matching bracket"},
 	{actions: []string{config.ActionCopyModePromptPrevious, config.ActionCopyModePromptNext}, desc: "Previous/next prompt (OSC 133)"},
 	{actions: []string{config.ActionCopyModeSetMark, config.ActionCopyModeJumpMark}, desc: "Set a mark, go to a mark (then a letter)"},
+	{actions: []string{config.ActionCopyModeAppend}, desc: "Add the selection to the newest paste buffer"},
 	{actions: []string{config.ActionCopyModeRepeatCharSearch, config.ActionCopyModeRepeatCharSearchBack}, desc: "Repeat the last f/F/t/T forward/back"},
 }
 

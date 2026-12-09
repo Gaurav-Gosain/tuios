@@ -431,6 +431,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | Keys | Action | Description |
 |---|---|---|
 | `A` | `copy_mode_all_panes` | Copy mode: go to multi copy mode on the multifocus set |
+| `a` | `copy_mode_append` | Copy mode: add the selection to the newest paste buffer |
 | `B` | `copy_mode_big_word_backward` | Copy mode: move backward a word, words split only at spaces |
 | `E` | `copy_mode_big_word_end` | Copy mode: move to the end of the word, words split only at spaces |
 | `W` | `copy_mode_big_word_forward` | Copy mode: move forward a word, words split only at spaces |

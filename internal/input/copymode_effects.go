@@ -23,6 +23,8 @@ type copyModeEffects struct {
 	editScrollback       bool
 	openHints            bool
 	key                  string
+	appendText           string
+	appendLine           bool
 }
 
 func (fx *copyModeEffects) keyOf(msg tea.KeyPressMsg) string {
@@ -102,6 +104,9 @@ func (fx *copyModeEffects) apply(o *app.OS, window *terminal.Window) (*app.OS, t
 	if fx.openHints && o != nil {
 		o.OpenHints()
 	}
+	if fx.appendText != "" && o != nil {
+		cmd = tea.Batch(cmd, o.AppendToNewestBuffer(fx.appendText, fx.appendLine))
+	}
 	return o, cmd
 }
 
@@ -124,8 +129,12 @@ func (fx *copyModeEffects) applyOver(o *app.OS, end func()) (*app.OS, tea.Cmd) {
 	for _, n := range fx.notifications {
 		o.ShowNotification(n.message, n.notyType, n.duration)
 	}
+	var cmd tea.Cmd
 	if fx.setClipboard {
-		return o, fx.clipboardCmd(o)
+		cmd = fx.clipboardCmd(o)
 	}
-	return o, nil
+	if fx.appendText != "" {
+		cmd = tea.Batch(cmd, o.AppendToNewestBuffer(fx.appendText, fx.appendLine))
+	}
+	return o, cmd
 }

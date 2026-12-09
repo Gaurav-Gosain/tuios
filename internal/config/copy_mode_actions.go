@@ -101,6 +101,11 @@ const (
 	ActionCopyModeJumpMark = "copy_mode_jump_mark"
 )
 
+// ActionCopyModeAppend adds the selection to the end of the newest paste
+// buffer, and puts the whole buffer on the clipboard. A line selection added
+// to a buffer with no newline at its end starts on a new line.
+const ActionCopyModeAppend = "copy_mode_append"
+
 // ActionCopyModeExit leaves copy mode and gives the pane the keyboard back,
 // as q and esc do. From a selection it copies the selection first, as y
 // does. It is on enter by default, as tmux's copy-mode-vi has it (issue
@@ -288,5 +293,6 @@ func getDefaultCopyModeKeybinds() map[string][]string {
 		ActionCopyModePromptNext:           {"]"},
 		ActionCopyModeSetMark:              {"m"},
 		ActionCopyModeJumpMark:             {"'", "`"},
+		ActionCopyModeAppend:               {"a"},
 	}
 }

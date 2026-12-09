@@ -446,6 +446,7 @@ var actionTable = [...]ActionSpec{
 	{Name: ActionCopyModePromptNext, Desc: "Copy mode: go to the next prompt", Run: RunMotion},
 	{Name: ActionCopyModeSetMark, Desc: "Copy mode: set a mark at the cursor", Run: RunView},
 	{Name: ActionCopyModeJumpMark, Desc: "Copy mode: go to a mark", Run: RunView},
+	{Name: ActionCopyModeAppend, Desc: "Copy mode: add the selection to the newest paste buffer", Run: RunView},
 	{Name: ActionCopyModeLeft, Desc: "Copy mode: move left", Run: RunMotion},
 	{Name: ActionCopyModeRight, Desc: "Copy mode: move right", Run: RunMotion},
 	{Name: ActionCopyModeUp, Desc: "Copy mode: move up", Run: RunMotion},

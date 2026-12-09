@@ -22664,3 +22664,12 @@ TestCopyModeMarks (e2e/tui/copy_mode_marks_test.go). Run 2026-12-09 on Linux (am
 | --- | --- |
 | the binary of the parent commit, with no mark actions | "keybinds list does not have copy_mode_set_mark" |
 | takeMarkChar returns before it moves the cursor | "` a after G copied \"$\", want \"one\"" |
+
+## Append to the newest paste buffer
+
+TestCopyModeAppendsToTheLastBuffer (e2e/tui/copy_mode_append_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no append action | "keybinds list does not have copy_mode_append" |
+| AppendToNewestBuffer makes a new buffer and does not read the newest one | "V a on the second line copied \"second part\", want \"first part\nsecond part\"" |
