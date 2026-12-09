@@ -22,6 +22,7 @@ const (
 	paneOriginUnreadable = "its process could not be read"
 	paneOriginChanged    = "the process that connected has exited"
 	paneOriginPlugin     = "it runs in a plugin's process session"
+	paneOriginGroup      = "it runs in a process group or session that this daemon started"
 )
 
 func (d *Daemon) pinPeer(cs *connState) {
@@ -74,6 +75,9 @@ func (d *Daemon) paneOriginWith(pid int, env procinfo.Env, envOK bool) (bool, st
 	}
 	if walk.broken {
 		return true, paneOriginUnreadable
+	}
+	if d.inDaemonGroup(pid) {
+		return true, paneOriginGroup
 	}
 	for _, name := range []string{envvars.PaneID, envvars.WindowID} {
 		if id, ok := env.Get(name); envOK && ok && id != "" && d.holdsWindow(id) {

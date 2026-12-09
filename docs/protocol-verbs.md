@@ -1396,7 +1396,7 @@ Give a pane on a machine the paths of files on this machine. For this machine th
 
 ### `exec`
 
-Run one shell line on this machine and return its stdout, its stderr and how it ended. No window is opened. The line runs under sh -c (cmd /c on Windows) in a process group of its own, with no stdin and the daemon's environment less the pane, session and agent variables of the command that started the daemon, as a pane gets it. The group is stopped at the timeout, when the caller goes away, and when the daemon stops. Each stream keeps its last 1 MiB. At most 8 run at once. Over a link it needs open, as new-window does.
+Run one shell line on this machine and return its stdout, its stderr and how it ended. No window is opened. The line runs under sh -c (cmd /c on Windows) in a process group of its own, with no stdin and the daemon's environment less the pane, session and agent variables of the command that started the daemon, as a pane gets it. The group is stopped when the line returns, at the timeout, when the caller goes away, and when the daemon stops. So a process that the line starts in the background stops when the line returns. Each stream keeps its last 1 MiB. At most 8 run at once. Over a link it needs open, as new-window does.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|

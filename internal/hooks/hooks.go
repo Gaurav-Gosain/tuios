@@ -480,6 +480,7 @@ func (m *Manager) executeHook(cmdStr string, ctx Context, timeout time.Duration)
 	if err == nil {
 		defer forget()
 		err = cmd.Wait()
+		childproc.KillGroup(cmd)
 	}
 	res := hookResult{duration: time.Since(start), stderr: tail.String()}
 	if timeout > 0 && errors.Is(cctx.Err(), context.DeadlineExceeded) {

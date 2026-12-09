@@ -111,7 +111,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 		case <-ctx.Done():
 		}
 	}()
-	res := runExecLine(ctx, p.Line, dir, timeout)
+	res := d.runExecLine(ctx, p.Line, dir, timeout)
 
 	who := "this machine"
 	if cs.viaLink {
@@ -125,7 +125,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 	return res, nil
 }
 
-func runExecLine(ctx context.Context, line, dir string, timeout time.Duration) execResult {
+func (d *Daemon) runExecLine(ctx context.Context, line, dir string, timeout time.Duration) execResult {
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var cmd *exec.Cmd
@@ -141,7 +141,12 @@ func runExecLine(ctx context.Context, line, dir string, timeout time.Duration) e
 	stdout, stderr := &execTail{max: execMaxOutput}, &execTail{max: execMaxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	start := time.Now()
-	err := cmd.Run()
+	err := d.startExecGroup(cmd)
+	if err == nil {
+		err = cmd.Wait()
+		childproc.KillGroup(cmd)
+		d.forgetExecGroup(cmd.Process.Pid)
+	}
 	res := execResult{
 		Stdout: stdout.bytes(), Stderr: stderr.bytes(),
 		StdoutDropped: stdout.dropped, StderrDropped: stderr.dropped,

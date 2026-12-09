@@ -165,6 +165,8 @@ type Daemon struct {
 	hookProc      func(pid int) (ppid int, start uint64, ok bool)
 	selfPID       int
 	sharedProcess bool
+	execGroupsMu  sync.Mutex
+	execGroups    map[int]struct{}
 
 	protocolPanes sync.Map
 	acpVersion    atomic.Int32

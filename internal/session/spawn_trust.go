@@ -2,6 +2,7 @@ package session
 
 import (
 	"os"
+	"os/exec"
 
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
@@ -50,7 +51,55 @@ func (d *Daemon) startedByDaemon(cs *connState) bool {
 		start = cs.peerStart
 	}
 	w := d.spawnRootOf(cs.peerPID, start, true)
-	return w.found && (w.root.kind == spawnDaemon || w.root.kind == spawnHook)
+	return (w.found && (w.root.kind == spawnDaemon || w.root.kind == spawnHook)) || d.inDaemonGroup(cs.peerPID)
+}
+
+func (d *Daemon) startExecGroup(cmd *exec.Cmd) error {
+	d.execGroupsMu.Lock()
+	defer d.execGroupsMu.Unlock()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if d.execGroups == nil {
+		d.execGroups = make(map[int]struct{})
+	}
+	d.execGroups[cmd.Process.Pid] = struct{}{}
+	return nil
+}
+
+func (d *Daemon) forgetExecGroup(pgid int) {
+	d.execGroupsMu.Lock()
+	delete(d.execGroups, pgid)
+	d.execGroupsMu.Unlock()
+}
+
+func (d *Daemon) inDaemonGroup(pid int) bool {
+	if d.sharedProcess || pid <= 0 {
+		return false
+	}
+	pgid, sid, ok := procGroupOf(pid)
+	if !ok {
+		return false
+	}
+	d.execGroupsMu.Lock()
+	_, isExec := d.execGroups[pgid]
+	d.execGroupsMu.Unlock()
+	if isExec {
+		return true
+	}
+	hookStart := d.hookStarts
+	if hookStart == nil {
+		hookStart = d.hooks.HookStart
+	}
+	if _, ok := hookStart(pgid); ok {
+		return true
+	}
+	self := d.selfPID
+	selfPgid, selfSid, ok := procGroupOf(self)
+	if !ok {
+		return false
+	}
+	return (selfPgid == self && pgid == self) || (selfSid == self && sid == self)
 }
 
 func (d *Daemon) spawnRootOf(pid int, start uint64, nearest bool) spawnWalk {

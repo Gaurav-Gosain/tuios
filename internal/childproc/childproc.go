@@ -49,3 +49,8 @@ func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd 
 // outlive its deadline through them. A no-op where there are no process
 // groups. cmd must come from CommandContext for the context to apply.
 func OwnGroup(cmd *exec.Cmd) { ownGroup(cmd) }
+
+// KillGroup ends what is left of the group OwnGroup gave cmd, once cmd has
+// returned, so a process the command left in the background stops with it.
+// A no-op for a command without a group of its own.
+func KillGroup(cmd *exec.Cmd) { killGroup(cmd) }
