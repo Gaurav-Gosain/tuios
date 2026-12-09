@@ -9,6 +9,7 @@ type tickStats struct {
 	Ticks         uint64
 	Work          uint64
 	Render        uint64
+	Composed      uint64
 	Motion        uint64
 	Rail          uint64
 	TickerWakes   uint64
@@ -35,8 +36,8 @@ func (m *OS) DumpTickStats() {
 		return
 	}
 	st := m.tickStats
-	_ = os.WriteFile(path, fmt.Appendf(nil, "ticks=%d work=%d render=%d rail=%d motion=%d tickerWakes=%d tickerSleeps=%d agentsTicks=%d cockpit=%d filesGitReads=%d\n",
-		st.Ticks, st.Work, st.Render, st.Rail, st.Motion, st.TickerWakes, st.TickerSleeps, st.AgentsTicks, st.Cockpit, st.FilesGitReads), 0o600)
+	_ = os.WriteFile(path, fmt.Appendf(nil, "ticks=%d work=%d render=%d composed=%d rail=%d motion=%d tickerWakes=%d tickerSleeps=%d agentsTicks=%d cockpit=%d filesGitReads=%d\n",
+		st.Ticks, st.Work, st.Render, st.Composed, st.Rail, st.Motion, st.TickerWakes, st.TickerSleeps, st.AgentsTicks, st.Cockpit, st.FilesGitReads), 0o600)
 }
 
 type tickStatsDumpMsg struct{}

@@ -12900,6 +12900,22 @@ bridge on a 300 by 80 screen with two panes full of coloured text. It sends
 at which the drag label first stands at each move or a later one. It fails
 when the p95 of that delay is over 50 ms.
 
+The test now counts the frames the client composes during the burst, read
+with SIGUSR1 from `TUIOS_STATS_FILE`. It fails when the count is over 1.5
+frames per frame period of the burst, plus 10. The p95 of the delay has a
+ceiling of 500 ms. The fixed p95 of 50 ms failed in about one run in three on
+two loaded cores, and once in CI at 52 ms.
+
+Run on 2026-12-09 on Linux, on 2 cores shared with two spinning shells, with
+a load average of 15 to 22. Each control ran 6 times:
+
+| Change | Frames composed | p95 | Failure | Verdict |
+| --- | --- | --- | --- | --- |
+| None (main) | 102 to 112 (117 to 119 with no neighbour) | 38 to 67 ms | none, 9 of 9 passed | pass |
+| No `budgetPointerMotion` call in `handleHostDnD` | 2003 to 2005 | 2.8 to 3.7 s | frame limit, ceiling and rate, 6 of 6 | **caught** |
+| No `tea.RawMsg` case in `handleMsg` | 425 to 649 | 0.52 to 0.97 s | frame limit and ceiling, 6 of 6 | **caught** |
+| A 20 ms sleep in `renderDnDLabel` | 67 to 76 | 1.24 to 1.41 s | ceiling, 6 of 6 | **caught** |
+
 | Build | Moves a second | p50 | p95 | Max | Result |
 | --- | --- | --- | --- | --- | --- |
 | main at 0f70148b7 | 532 (the client stopped reading its input) | 429.6 ms | 1090.5 ms | 1272.5 ms | **caught** |

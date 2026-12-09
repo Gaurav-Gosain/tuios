@@ -799,6 +799,7 @@ func (m *OS) View() tea.View {
 		if !ok {
 			return false
 		}
+		m.tickStats.Composed++
 		if content != m.cachedViewContent {
 			composed = true
 			if m.PostRenderWriter != nil {

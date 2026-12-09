@@ -16,20 +16,34 @@ import (
 // TestDnDOverlayFollowsAFastDrag drives a drag from the terminal's side of
 // the desktop bridge at about 1000 moves a second, the rate a fast hand gives
 // on a high-rate mouse, and measures how long each move takes to show on the
-// client's screen: the drag label must stand at the newest position within a
-// few frames and never trail behind through a queue of old ones.
+// client's screen: the drag label must stand at the newest position and never
+// trail behind through a queue of old ones.
+//
+// The main check is the number of frames the client composes during the
+// burst, read from its counters with SIGUSR1. The motion budget allows one
+// frame per frame period, whatever the moves. A client that composes a frame
+// for each move, or for each answer to the terminal, composes hundreds to
+// thousands more. That count does not depend on the load of the runner.
+//
+// The latency is reported, and its p95 only has a wide ceiling. On a shared
+// runner it is a sample of the load: in CI it reached 52 ms with a fixed
+// client, and on two cores shared with a busy neighbour it reached 700 ms. A
+// fixed p95 of 50 ms failed there about one run in three. The ceiling still
+// catches a label that waits in the draw path, which composes few frames.
 //
 // How this could pass wrongly, written down first:
 //   - the label could be found at a stale spot that happens to match a later
 //     move. Every move goes to its own cell, so a label position names exactly
 //     one move.
-//   - the moves could arrive slower than intended, which hides a backlog. The
-//     test records the send times and fails when the burst ran under 500 a
-//     second. A client that falls behind stops reading its input, which slows
-//     the sender too, so a slow burst counts as the backlog it is when the
-//     latency is over budget as well.
+//   - the moves could arrive slower than intended, which hides a backlog and
+//     composes fewer frames. The test records the send times and fails when
+//     the burst ran under 500 a second. A client that falls behind stops
+//     reading its input, which slows the sender too.
 //   - the last move alone could be measured. Every move is measured: a move is
 //     shown by the first frame that shows it or any later move.
+//   - the frame limit could grow with a slow client. It grows with the time
+//     from the first count to the last, and a client that composes a frame per
+//     move composes more frames than that time allows.
 //
 // Negative control: on main before the fix, every move composed a whole
 // frame and the label fell seconds behind. See NEGATIVE_CONTROLS.md.
@@ -118,6 +132,11 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 		}, 60*time.Second)
 	}()
 
+	pid := term.Pid()
+	stats := filepath.Join(base, "tickstats")
+	f0 := sampleIdle(t, pid, stats).stats["composed"]
+	t0 := time.Now()
+	c0 := cpuTicks(pid)
 	pace := time.NewTicker(time.Millisecond)
 	defer pace.Stop()
 	start := time.Now()
@@ -132,6 +151,13 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 	}
 	sendTook := time.Since(start)
 	err := <-done
+	cpu := time.Duration(cpuTicks(pid)-c0) * 10 * time.Millisecond
+	var composed uint64
+	if err == nil {
+		composed = sampleIdle(t, pid, stats).stats["composed"] - f0
+	}
+	window := time.Since(t0)
+	frameLimit := uint64(window/dndFramePeriod)*3/2 + 10
 	rate := float64(n) / sendTook.Seconds()
 
 	mu.Lock()
@@ -150,8 +176,8 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 	}
 	slices.Sort(lat)
 	p50, p95, worst := lat[len(lat)/2], lat[len(lat)*95/100], lat[len(lat)-1]
-	report := fmt.Sprintf("moves=%d rate=%.0f/s sent_in=%s frames_seen=%d p50=%s p95=%s max=%s\n",
-		n, rate, sendTook.Round(time.Millisecond), len(shown), p50.Round(100*time.Microsecond), p95.Round(100*time.Microsecond), worst.Round(100*time.Microsecond))
+	report := fmt.Sprintf("moves=%d rate=%.0f/s sent_in=%s frames_seen=%d composed=%d p50=%s p95=%s max=%s cpu=%s\n",
+		n, rate, sendTook.Round(time.Millisecond), len(shown), composed, p50.Round(100*time.Microsecond), p95.Round(100*time.Microsecond), worst.Round(100*time.Microsecond), cpu)
 	t.Log(report)
 	dir := artifactDir(t)
 	_ = os.WriteFile(filepath.Join(dir, "latency.txt"), []byte(report), 0o644)
@@ -159,15 +185,21 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the label never reached the last move: %v", err)
 	}
-	if p95 <= dndLagBudget && rate < 500 {
-		t.Fatalf("the moves went out at %.0f a second, too slow to load the client", rate)
+	if rate < 500 {
+		t.Errorf("the moves went out at %.0f a second, want at least 500: the client stopped reading its input", rate)
 	}
-	if p95 > dndLagBudget {
-		t.Errorf("the drag label trails the pointer: p95 %s from a move to the frame that shows it, want at most %s (p50 %s, max %s)", p95, dndLagBudget, p50, worst)
+	if composed > frameLimit {
+		t.Errorf("the client composed %d frames for %d moves in %s, want at most %d: it draws a frame for each move", composed, n, window.Round(time.Millisecond), frameLimit)
+	}
+	if p95 > dndLagCeiling {
+		t.Errorf("the drag label trails the pointer: p95 %s from a move to the frame that shows it, want at most %s (p50 %s, max %s)", p95, dndLagCeiling, p50, worst)
 	}
 }
 
-const dndLagBudget = 50 * time.Millisecond
+const (
+	dndFramePeriod = time.Second / 60
+	dndLagCeiling  = 500 * time.Millisecond
+)
 
 const busyPane = "for i in $(seq 1 120); do printf '\\033[3%dm%03d %s\\033[0m\\n' $((i % 7 + 1)) $i 'the quick brown fox jumps over the lazy dog, the quick brown fox jumps over the lazy dog, again and again'; done; echo BUSY''READY"
 
@@ -177,7 +209,7 @@ func dndBigBoard(t *testing.T) (term *tuitest.Terminal, base, session string, le
 	base = t.TempDir()
 	writeConfig(t, base, deskConfig)
 	out := &lockedBuffer{}
-	term = startIn(t, base, startOpts{cols: 300, rows: 80, args: []string{"new", session}, env: []string{"TUIOS_CELL_SIZE=8x16"}, out: out})
+	term = startIn(t, base, startOpts{cols: 300, rows: 80, args: []string{"new", session}, env: []string{"TUIOS_CELL_SIZE=8x16", "TUIOS_STATS_FILE=" + filepath.Join(base, "tickstats")}, out: out})
 	dndHostOut.Store(term, out)
 	killDaemon(t, base)
 	waitBoot(t, term)
