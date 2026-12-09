@@ -263,6 +263,8 @@
   "setLanguageSystem": "システム",
   "setTranslucent": "半透明のウインドウ",
   "setTranslucentDetail": "ウインドウの背景からデスクトップが透けて見えます。",
+  "setReduceMotion": "アニメーションを減らす",
+  "setReduceMotionDetail": "変更をアニメーションなしですぐに表示します。macOS の「視差効果を減らす」設定でも同じです。",
   "setDimUnfocused": "フォーカスのないターミナルを暗くする",
   "setDimUnfocusedDetail": "セッションに複数のペインがあるとき、使用中でないターミナルが薄くなります。",
   "setBackground": "テーマ",

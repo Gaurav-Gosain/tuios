@@ -262,7 +262,10 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	if dim < 1 {
 		card.Opacity(dim)
 	}
-	paned(card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: dFade})), pal)
+	if !motionStill {
+		bg = card.AnimateColor("bg", bg, motionFocus)
+	}
+	paned(card.Background(bg), pal)
 	if b := a.paneRef("card-" + p.ID).Bounds(c); b.W > 0 {
 		if a.cardBox == nil {
 			a.cardBox = map[string]ui.Rect{}
@@ -315,7 +318,7 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		}
 		if multi && !p.Browser() && a.set.DimUnfocused {
 			v := ui.Box(c.Key("veil")).Absolute().Top(paneHeaderH(top)).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)
-			v.Opacity(v.Animate("on", b2f(!focused), dFade))
+			v.Opacity(v.Animate("on", b2f(!focused), motionFocus.Duration))
 		}
 		if zone != zoneNone {
 			a.dropPreview(c, pal, p.ID, zone)
@@ -324,8 +327,10 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			ui.Box(c.Key("mf-edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.accent.Alpha(0.55))
 		}
 	})
-	if multi && focused && !pal.dark {
-		card.Shadow(0, 1, 2, 0, pal.cardShadow).Shadow(0, 1, 6, 0, pal.cardShadow2)
+	if !pal.dark {
+		if k := card.Animate("lift", b2f(multi && focused), motionFocus.Duration); k > 0 {
+			card.Shadow(0, 1, 2, 0, pal.cardShadow.Alpha(k)).Shadow(0, 1, 6, 0, pal.cardShadow2.Alpha(k))
+		}
 	}
 
 	if k := card.AnimateTo("drag", b2f(dragging), motionQuick); k > 0 {
@@ -543,7 +548,11 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			if multi && focused {
 				titleColor = pal.accentText
 			}
-			name := oneLine(c, title, fsBody, wMedium).TextColor(titleColor)
+			name := oneLine(c, title, fsBody, wMedium)
+			if !motionStill {
+				titleColor = name.AnimateColor("focus", titleColor, motionFocus)
+			}
+			name.TextColor(titleColor)
 			if plan.sized {
 				name.Width(plan.titleW).Shrink(0)
 			} else {

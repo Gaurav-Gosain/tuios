@@ -348,7 +348,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 	raised(card, pal)
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(pal.attention).Shrink(0)
+			needDot(c, pal, 8)
 			verb, rest := ckLine2(ag, &it)
 			if question {
 				oneLine(c, locales.CockpitNameAsks(ag.Name), fsBody, wSemibold).TextColor(pal.text)
