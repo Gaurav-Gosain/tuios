@@ -53,20 +53,22 @@ type sideSlide struct {
 const sideLead = 8 * time.Millisecond
 
 func (a *App) resizing(now time.Time) bool {
-	return !a.resizedAt.IsZero() && now.Sub(a.resizedAt) < resizeHold
+	return !a.resizedAt.IsZero() && now.Sub(a.resizedAt) < time.Duration(winHold.Load())
 }
 
 func (a *App) wakeAfterResize() {
+	d := time.Duration(winHold.Load()) + 10*time.Millisecond
 	if a.resizeEnd == nil {
-		a.resizeEnd = time.AfterFunc(resizeHold+10*time.Millisecond, func() { a.update(func() {}) })
+		a.resizeEnd = time.AfterFunc(d, func() { a.update(func() {}) })
 		return
 	}
-	a.resizeEnd.Reset(resizeHold + 10*time.Millisecond)
+	a.resizeEnd.Reset(d)
 }
 
 const (
-	resizeQuiet = 250 * time.Millisecond
-	resizeHold  = 120 * time.Millisecond
+	resizeQuiet   = 250 * time.Millisecond
+	resizeHold    = 120 * time.Millisecond
+	resizeHoldMax = 500 * time.Millisecond
 )
 
 func (s *sideSlide) step(c *ui.Context, target, w float32) float32 {
@@ -161,8 +163,13 @@ func (a *App) view(c *ui.Context) {
 	if ws := [2]float32{winW0, winH0}; ws != a.winSeen {
 		if a.winSeen[0] > 0 {
 			a.winGrew = [2]float32{ws[0] - a.winSeen[0], ws[1] - a.winSeen[1]}
-			a.resizedAt = c.Now()
-			holdLeases(resizeHold)
+			now, hold := c.Now(), resizeHold
+			if gap := now.Sub(a.resizedAt); !a.resizedAt.IsZero() && gap < resizeHoldMax {
+				hold = min(max(hold, 2*gap), resizeHoldMax)
+			}
+			winHold.Store(int64(hold))
+			a.resizedAt = now
+			holdLeases(hold)
 			a.wakeAfterResize()
 		}
 		a.winSeen = ws

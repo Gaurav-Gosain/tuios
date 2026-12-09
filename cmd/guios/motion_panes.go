@@ -113,7 +113,7 @@ func (g *gated) ResizePixels(cols, rows, cellW, cellH int) error {
 	noteCell(cellW, cellH)
 	l := [4]int{cols, rows, cellW, cellH}
 	if winResizing.Load() {
-		holdLeases(resizeHold)
+		holdLeases(time.Duration(winHold.Load()))
 	}
 	if heldLease(g, l, !tilesMoving.Load() || winResizing.Load()) {
 		return nil

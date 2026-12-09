@@ -29,7 +29,10 @@ var cellPx struct {
 
 var tilesMoving atomic.Bool
 
-var winResizing atomic.Bool
+var (
+	winResizing atomic.Bool
+	winHold     atomic.Int64
+)
 
 func noteCell(w, h int) {
 	if w <= 0 || h <= 0 {
