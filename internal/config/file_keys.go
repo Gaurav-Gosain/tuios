@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -345,6 +346,10 @@ var fileKeysSkipped = map[string]string{
 
 // FileKeys returns every file key, with the defaults that DefaultConfig sets.
 func FileKeys() []FileKey {
+	return slices.Clone(fileKeysWithDefaults())
+}
+
+var fileKeysWithDefaults = sync.OnceValue(func() []FileKey {
 	def := DefaultConfig()
 	out := slices.Clone(fileKeys)
 	for i, k := range out {
@@ -353,7 +358,7 @@ func FileKeys() []FileKey {
 		}
 	}
 	return out
-}
+})
 
 // IsFileKey reports whether path is a file key, or a key inside a table that
 // is one.
