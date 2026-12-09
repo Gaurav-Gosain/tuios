@@ -178,5 +178,5 @@ tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c h1:m+C3s5IrDnVpmIjkR/fMbPRbr9
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/trp v0.0.0-20261209002531-5c797aff89cf h1:K73lGzUyGguPmsQid6x5Gd2bWmtouZ4plMVN1sjoElQ=
 tuios.dev/trp v0.0.0-20261209002531-5c797aff89cf/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
-tuios.dev/vt v0.3.4-0.20261209195538-361aeccc32c0 h1:DC0Bju3uqwDd5Kew7nLRleIiM63b59G21kHKHdoiXsg=
-tuios.dev/vt v0.3.4-0.20261209195538-361aeccc32c0/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
+tuios.dev/vt v0.3.4-0.20261209204245-35de57c51a43 h1:R5J5FdjnkLhm+WUFMFG4/HVpwoYknkXxAMitFJIfPuc=
+tuios.dev/vt v0.3.4-0.20261209204245-35de57c51a43/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
