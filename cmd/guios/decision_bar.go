@@ -32,21 +32,22 @@ func (a *App) barLift(body ui.Element, t *terminal.Terminal, deciding bool) floa
 }
 
 type ckBarWait struct {
-	window, key, decision string
+	host, window, key, decision string
 }
 
 func (a *App) decisionItem(p *proto.Pane) (daemonclient.AttentionItem, client.Agent, bool) {
-	if p.Status != proto.Waiting || !a.ck.loaded || a.hostOf(p.ID).remote() {
+	if p.Status != proto.Waiting || !a.ck.loaded {
 		return daemonclient.AttentionItem{}, client.Agent{}, false
 	}
+	host := a.hostOf(p.ID).name
 	for _, it := range a.ck.items {
-		if it.Window != p.ID || !ckAnswerable(it) || ckIsQuestion(it) {
+		if it.Window != p.ID || !strings.EqualFold(it.Host, host) || !a.ckAnswerable(it) || ckIsQuestion(it) {
 			continue
 		}
 		if _, done := a.ck.answered[it.ID]; done {
 			break
 		}
-		return it, client.Agent{Session: it.Session, Window: it.Window, Name: it.Name}, true
+		return it, client.Agent{Session: it.Session, Window: it.Window, Name: it.Name, Host: it.Host}, true
 	}
 	return daemonclient.AttentionItem{}, client.Agent{}, false
 }
@@ -63,7 +64,7 @@ func (a *App) decisionBar(c *ui.Context, pal *palette, p *proto.Pane, focused bo
 		a.ckFetchPeek(ag, it)
 	}
 	pk := ck.peek
-	if pk != nil && pk.window != p.ID {
+	if !pk.of(it.Host, p.ID) {
 		pk = nil
 	}
 	opts := a.ckOptions(it, pk)
@@ -142,7 +143,7 @@ func (a *App) barKey(id string, mods ui.Modifiers, key ui.Key) bool {
 		return false
 	}
 	pk := a.ck.peek
-	if pk != nil && pk.window != id {
+	if !pk.of(it.Host, id) {
 		pk = nil
 	}
 	opts := a.ckOptions(it, pk)
@@ -217,8 +218,8 @@ func inkButton(c *ui.Context, key, label, keys string, primary bool, pal *palett
 func (a *App) barDecide(it daemonclient.AttentionItem, ag client.Agent, decision string) {
 	ck := &a.ck
 	if !ckHeld(it) {
-		if pk := ck.peek; pk == nil || pk.window != ag.Window || pk.loading {
-			ck.barWait = ckBarWait{window: ag.Window, key: ckShownKey(it), decision: decision}
+		if pk := ck.peek; !pk.of(it.Host, ag.Window) || pk.loading {
+			ck.barWait = ckBarWait{host: it.Host, window: ag.Window, key: ckShownKey(it), decision: decision}
 			a.ckFetchPeek(ag, it)
 			return
 		}
@@ -229,15 +230,15 @@ func (a *App) barDecide(it daemonclient.AttentionItem, ag client.Agent, decision
 	ck.fromBar = false
 }
 
-func (a *App) barPeeked(window string) {
+func (a *App) barPeeked(host, window string) {
 	w := a.ck.barWait
-	if w.window == "" || w.window != window {
+	if w.window == "" || w.window != window || !strings.EqualFold(w.host, host) {
 		return
 	}
 	a.ck.barWait = ckBarWait{}
 	for _, it := range a.ck.items {
-		if it.Window == window && ckShownKey(it) == w.key {
-			a.barDecide(it, client.Agent{Session: it.Session, Window: it.Window, Name: it.Name}, w.decision)
+		if it.Window == window && strings.EqualFold(it.Host, host) && ckShownKey(it) == w.key {
+			a.barDecide(it, client.Agent{Session: it.Session, Window: it.Window, Name: it.Name, Host: it.Host}, w.decision)
 			return
 		}
 	}

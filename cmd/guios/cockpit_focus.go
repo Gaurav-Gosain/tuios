@@ -174,7 +174,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			}
 		}
 	})
-	ck.cardShown = r.item != nil && ckAnswerable(*r.item)
+	ck.cardShown = r.item != nil && a.ckAnswerable(*r.item)
 	ck.tabMin = ckTabMinH
 	if r.item != nil && ckIsEdit(*r.item) {
 		ck.tabMin = ckTabMinEdit
@@ -203,7 +203,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			a.threadView(c, pal, ag)
 		}
 	})
-	card := r.item != nil && ckAnswerable(*r.item)
+	card := r.item != nil && a.ckAnswerable(*r.item)
 	if !card && ck.tab != tabThread && ck.tab != tabMail {
 		return
 	}
@@ -267,10 +267,10 @@ func ckHeld(it daemonclient.AttentionItem) bool {
 	return (it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan) && it.RequestID != ""
 }
 
-func ckAnswerable(it daemonclient.AttentionItem) bool {
+func (a *App) ckAnswerable(it daemonclient.AttentionItem) bool {
 	switch it.Kind {
 	case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion:
-		return it.Host == ""
+		return a.ckClientOf(it.Host) != nil
 	}
 	return false
 }
@@ -281,12 +281,17 @@ func ckShownKey(it daemonclient.AttentionItem) string {
 }
 
 type ckPeek struct {
-	window, promptID string
-	lines            []string
-	actions          []string
-	risk             []string
-	loading          bool
-	at               time.Time
+	host, window string
+	promptID     string
+	lines        []string
+	actions      []string
+	risk         []string
+	loading      bool
+	at           time.Time
+}
+
+func (pk *ckPeek) of(host, window string) bool {
+	return pk != nil && pk.window == window && strings.EqualFold(pk.host, host)
 }
 
 func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daemonclient.AttentionItem) {
@@ -528,11 +533,11 @@ func (a *App) ckDecisionKey(d string) string {
 
 func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 	ck := &a.ck
-	cl := a.cockpitClient()
-	if cl == nil || ck.peek != nil && ck.peek.window == ag.Window && (ck.peek.loading || ck.peek.at.After(time.Unix(0, it.Since))) {
+	cl := a.ckClientOf(it.Host)
+	if cl == nil || ck.peek.of(it.Host, ag.Window) && (ck.peek.loading || ck.peek.at.After(time.Unix(0, it.Since))) {
 		return
 	}
-	pk := &ckPeek{window: ag.Window, loading: true, at: time.Now()}
+	pk := &ckPeek{host: it.Host, window: ag.Window, loading: true, at: time.Now()}
 	ck.peek = pk
 	go func() {
 		var out struct {
@@ -545,7 +550,7 @@ func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 		err := cl.VerbInto("peek-prompt", map[string]any{"session": ag.Session, "window": ag.Window}, false, &out)
 		a.update(func() {
 			pk.loading = false
-			defer a.barPeeked(pk.window)
+			defer a.barPeeked(pk.host, pk.window)
 			if err != nil {
 				return
 			}
@@ -567,13 +572,13 @@ func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 func (a *App) ckAnswer(decision string) bool {
 	ck := &a.ck
 	r, ok := a.ckSelected()
-	if !ok || r.item == nil || !ckAnswerable(*r.item) {
+	if !ok || r.item == nil || !a.ckAnswerable(*r.item) {
 		return false
 	}
 	it := *r.item
 	ag := ck.rowAgent(r)
 	if r.agent < 0 {
-		ag = client.Agent{Session: it.Session, Window: it.Window, Name: it.Name}
+		ag = client.Agent{Session: it.Session, Window: it.Window, Name: it.Name, Host: it.Host}
 	}
 	if ck.shown.key != ckShownKey(it) {
 		return true
@@ -591,7 +596,7 @@ func (a *App) ckDecide(it daemonclient.AttentionItem, ag client.Agent, decision 
 	if !ckHeld(it) {
 		pk := ck.peek
 		switch {
-		case pk == nil || pk.window != ag.Window || pk.loading:
+		case !pk.of(it.Host, ag.Window) || pk.loading:
 			a.ckPromptToast(locales.CockpitReadingPrompt())
 			return
 		case !slices.Contains(a.ckOptions(it, pk), decision):
@@ -628,7 +633,7 @@ func (a *App) ckOpenReason() {
 }
 
 func (a *App) ckSend(it daemonclient.AttentionItem, ag client.Agent, decision, message string) {
-	cl := a.cockpitClient()
+	cl := a.ckClientOf(it.Host)
 	if cl == nil {
 		return
 	}
@@ -659,7 +664,7 @@ func (a *App) ckSend(it daemonclient.AttentionItem, ag client.Agent, decision, m
 		verb = "respond"
 		action := map[string]string{"once": "approve", "always": "approve_always", "deny": "deny"}[decision]
 		p = map[string]any{"session": ag.Session, "window": ag.Window, "action": action, "timeout": 3000}
-		if pk := a.ck.peek; pk != nil && pk.window == ag.Window {
+		if pk := a.ck.peek; pk.of(it.Host, ag.Window) {
 			if pk.promptID != "" {
 				p["prompt_id"] = pk.promptID
 			}
@@ -675,7 +680,10 @@ func (a *App) ckSend(it daemonclient.AttentionItem, ag client.Agent, decision, m
 		a.update(func() {
 			if err != nil {
 				delete(a.ck.answered, it.ID)
-				_, toast := ckAnswerOutcome(verb, name, decision, nil, err)
+				toast := ckGrantError(err, it.Host)
+				if toast == "" {
+					_, toast = ckAnswerOutcome(verb, name, decision, nil, err)
+				}
 				a.toast(toast)
 				a.ck.peek = nil
 				a.refreshCockpit()
@@ -747,7 +755,19 @@ func (a *App) ckCanReject() bool {
 		return false
 	}
 	pk := a.ck.peek
-	return pk != nil && pk.window == it.Window && !pk.loading && slices.Contains(pk.actions, "deny")
+	return pk.of(it.Host, it.Window) && !pk.loading && slices.Contains(pk.actions, "deny")
+}
+
+func ckGrantError(err error, host string) string {
+	var ve *session.VerbCallError
+	if host == "" || !errors.As(err, &ve) || ve.Code != session.ErrVerbForbidden || ve.Hint == nil || len(ve.Hint.Missing) == 0 {
+		return ""
+	}
+	quoted := make([]string, 0, len(ve.Hint.Missing))
+	for _, c := range ve.Hint.Missing {
+		quoted = append(quoted, strconv.Quote(c))
+	}
+	return locales.CockpitAnswerNeedsGrant(host, strings.Join(quoted, ", "), ve.Hint.Table)
 }
 
 func ckAnswerError(err error) string {
@@ -812,7 +832,7 @@ func ghostButton(c *ui.Context, key, label string, pal *palette) bool {
 }
 
 func (a *App) ckCardOpensPane(it daemonclient.AttentionItem) bool {
-	if !ckAnswerable(it) || ckIsQuestion(it) {
+	if !a.ckAnswerable(it) || ckIsQuestion(it) {
 		return false
 	}
 	pk := a.ck.peek
