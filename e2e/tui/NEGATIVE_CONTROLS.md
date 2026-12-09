@@ -22687,3 +22687,14 @@ TestCopyModeAppendsToTheLastBuffer (e2e/tui/copy_mode_append_test.go). Run 2026-
 The recording folder and the screens are under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScreenRecording' -v .`.
+
+## Ctrl+C prompt during a copy's progress
+
+TestCopyOnATerminalAsksAndKeepsRunning (e2e/tui/file_copy_pane_test.go). Run 2026-12-09 on Linux (amd64), with 3 busy loops on the test's cores.
+
+The control holds a draw after its pause check until a Ctrl+C sets the pause, then writes the block 20 ms later. This forces the order that CI saw.
+
+| Control | Caught by |
+| --- | --- |
+| the parent commit, with the forced order | 1 of 3 runs: "the pane never showed [\"Cancel the copy, or keep it running? [c/k]\"]", the block drawn over the prompt |
+| the fix, with the same forced order | not caught, 3 of 3 runs pass: the pause waits for the draw |
