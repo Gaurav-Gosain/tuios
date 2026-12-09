@@ -175,11 +175,22 @@ try {
     el.dispatchEvent(new KeyboardEvent('keydown', init));
     el.dispatchEvent(new KeyboardEvent('keyup', init));
   });
+  // tuios reads every key with its text (keyboard flags 8 and 16) in window
+  // mode and after the leader, and not in terminal mode. The page encodes
+  // Option and 7 by the flags webterm holds, and webterm reads the change
+  // from tuios's output after the mode event. On a slow runner the key went
+  // out as the chord, and the terminal mode binding for opt+7 ran. So each
+  // key waits for the flags of its mode.
+  const macFlags = (all, what) => macPage.waitForFunction((all) => {
+    const flags = window.webterm.keyboardProtocol?.flags ?? 0;
+    return ((flags & 24) === 24) === all;
+  }, all, { timeout: 10000 }).catch(() => fail(what));
   await macPage.locator('#terminal').click();
   await macPage.keyboard.press('n');
   await macEvent('window.open', '() => true', 'n did not open a window on the Mac page');
   await macPage.keyboard.press('i');
   await macEvent('mode', "(e) => e.data.to === 'terminal'", 'i did not enter terminal mode on the Mac page');
+  await macFlags(false, 'in terminal mode tuios still read every key with its text');
   await macPage.keyboard.type('echo x');
   await germanPipe();
   await macPage.keyboard.type('y');
@@ -187,6 +198,7 @@ try {
   await macEvent('shell.command', "(e) => e.data.line === 'echo x|y'", 'Option and 7 on a German layout did not type | into the shell');
   await macPage.keyboard.press('Control+b');
   await macEvent('prefix', "(e) => e.data.to === 'prefix'", 'no leader on the Mac page');
+  await macFlags(true, 'after the leader tuios did not read every key with its text');
   await germanPipe();
   await macEvent('window.open', '() => true', 'the leader, then Option and 7 on a German layout did not split');
   await macPage.close();
