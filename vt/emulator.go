@@ -1108,6 +1108,10 @@ func (e *Emulator) Resize(width int, height int) {
 		return
 	}
 
+	open, wasOpen := e.OpenCluster()
+	if wasOpen {
+		e.grapheme = e.grapheme[:0]
+	}
 	e.openGrapheme = openGrapheme{}
 	e.parkedX = -1
 
@@ -1154,10 +1158,31 @@ func (e *Emulator) Resize(width int, height int) {
 	phantom := e.atPhantom && (reflowMain && e.scr == main || x == width-1)
 	e.setCursor(x, y)
 	e.atPhantom = phantom
+	if wasOpen {
+		e.reopenClusterAtCursor(open)
+	}
 
 	if e.isModeSet(ansi.ModeInBandResize) {
 		e.sendInBandResize()
 	}
+}
+
+func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
+	x, y := e.scr.CursorPosition()
+	x -= open.Width
+	if e.atPhantom {
+		x++
+	}
+	c := e.scr.CellAt(x, y)
+	if x < 0 || c == nil || c.Content != open.Text || c.Width != open.Width {
+		return
+	}
+	open.X, open.Y = x, y
+	open.Left, open.Right = 0, e.Width()
+	if r := e.scr.ScrollRegion(); x >= r.Min.X && x < r.Max.X {
+		open.Left, open.Right = r.Min.X, r.Max.X
+	}
+	e.RestoreOpenCluster(open)
 }
 
 func (e *Emulator) reflowMain(width, height int) {
