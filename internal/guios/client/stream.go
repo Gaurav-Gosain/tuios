@@ -118,7 +118,7 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	if window == sid {
 		window = ""
 	}
-	params := map[string]any{"session_id": sid, "session": name, "fit": true, "yield": true, "repaint_on_resize": true, "row_ids": true}
+	params := map[string]any{"session_id": sid, "session": name, "fit": true, "yield": true, "repaint_on_resize": true, "row_ids": true, "draws_holds": true}
 	if window != "" {
 		params["window"] = window
 	}
@@ -168,7 +168,7 @@ func openPane(host string, params map[string]any) (*session.PaneStream, session.
 	return ps, reply, renew, nil
 }
 
-var optionalPaneParams = []string{"repaint_on_resize", "yield", "row_ids"}
+var optionalPaneParams = []string{"repaint_on_resize", "yield", "row_ids", "draws_holds"}
 
 func refusedParam(err error) string {
 	if err == nil {

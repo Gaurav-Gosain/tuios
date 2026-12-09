@@ -64,6 +64,7 @@ type paneStream struct {
 	repaint      bool
 	keep         bool
 	viewer       bool
+	drawsHolds   bool
 	owner        string
 	cellW, cellH int
 	shown        byte
@@ -97,6 +98,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 		CellHeight int           `json:"cell_height"`
 		Viewer     *ViewerReport `json:"viewer"`
 		RowIDs     bool          `json:"row_ids"`
+		DrawsHolds bool          `json:"draws_holds"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -132,7 +134,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	}
 	win := state.Windows[idx]
 	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
-		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), owner: d.viewerOwner(cs, p.Yield)}
+		fit: p.Fit || p.Yield, yield: p.Yield, drawsHolds: p.DrawsHolds, repaint: p.Repaint, rowIDs: p.RowIDs, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), owner: d.viewerOwner(cs, p.Yield)}
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
@@ -842,7 +844,7 @@ func (ps *paneStream) setShownLocked(v byte) {
 		ps.d.setViewerFocus(home, ps.subID, ps.window)
 	}
 	if ps.d.mayActAsHuman(ps.cs) {
-		home.noteViewerLooked(ps.window, moved)
+		home.noteViewerLooked(ps.window, moved && !ps.drawsHolds)
 	}
 }
 

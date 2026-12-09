@@ -1828,6 +1828,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "yield", Type: "bool"},
 				{Name: "repaint_on_resize", Type: "bool", Default: "false"},
 				{Name: "row_ids", Type: "bool", Default: "false"},
+				{Name: "draws_holds", Type: "bool", Default: "false"},
 				{Name: "cell_width", Type: "int"},
 				{Name: "cell_height", Type: "int"},
 				{Name: "viewer", Type: "object"},

@@ -6019,6 +6019,7 @@ The connection stays open after the reply.
 | `yield` | bool |  |  | A fit lease that yields to a TUI client. On the local socket it lasts until the stream closes. |
 | `repaint_on_resize` | bool |  | `false` | On a resize send an S snapshot in place of R. |
 | `row_ids` | bool |  | `false` | Send the H frame, the id of the snapshot's first history row for pane-history, before each S. |
+| `draws_holds` | bool |  | `false` | The client draws a held approval of the pane itself. Its F frame with 2 does not end the hold, so the person can answer it on the pane. |
 | `cell_width` | int |  |  | Viewer cell width in pixels, for a fit lease. |
 | `cell_height` | int |  |  | Viewer cell height in pixels. |
 | `viewer` | object |  |  | The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries from the newest viewer's report. |
