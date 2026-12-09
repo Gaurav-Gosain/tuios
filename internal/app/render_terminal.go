@@ -112,6 +112,7 @@ func cacheRender(window *terminal.Window, content string, cols, rows, dim int) {
 	window.CachedContent = content
 	window.CachedContentCols, window.CachedContentRows = cols, rows
 	window.SetCachedContentDim(dim)
+	window.KeepLastFrame(content, cols, rows, dim)
 	if window.Terminal == nil || !window.Terminal.IsSyncActive() {
 		window.SyncHoldContent = content
 	}
@@ -221,6 +222,13 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 				traceRender(window, isFocused, inTerminalMode, entryDirty, "shed-locked", window.CachedContent)
 			}
 			return window.CachedContent
+		}
+		if last, cols, rows, ok := window.LastFrame(dim); ok {
+			window.RenderedCols, window.RenderedRows = cols, rows
+			if renderTraceEnabled {
+				traceRender(window, isFocused, inTerminalMode, entryDirty, "shed-last-frame", last)
+			}
+			return last
 		}
 		window.RLockIO()
 	}

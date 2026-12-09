@@ -173,6 +173,7 @@ type Window struct {
 	// rectangle can never be read against a frame it does not describe.
 	CachedContentCols, CachedContentRows int
 	cachedContentDim                     int
+	lastFrame                            lastFrame
 	// CachedCursor is what this window's cursor was the last time the render
 	// loop could read it outside a synchronized update: where it is, whether it
 	// is hidden, and the shape the guest asked for. Reading the live one needs
@@ -949,3 +950,29 @@ func (w *Window) ProcessElsewhere() bool { return w.hostElsewhere.Load() }
 
 // SearchQuery is the search text.
 func (cm *CopyMode) SearchQuery() string { return cm.Search.String() }
+
+type lastFrame struct {
+	content    string
+	cols, rows int
+	dim        int
+	w, h       int
+}
+
+// KeepLastFrame records content as the last frame of the pane, rendered at
+// dim, with the display geometry cols by rows. MarkContentDirty keeps it.
+// While the output writer holds the I/O lock, the compositor draws this frame
+// instead of waiting for the lock, so a pane under an output flood cannot hold
+// up the frame and the pointer.
+func (w *Window) KeepLastFrame(content string, cols, rows, dim int) {
+	w.lastFrame = lastFrame{content: content, cols: cols, rows: rows, dim: dim, w: w.ContentWidth(), h: w.ContentHeight()}
+}
+
+// LastFrame returns the last frame of the pane and its display geometry, if
+// it was rendered at dim and the pane still has the same size.
+func (w *Window) LastFrame(dim int) (content string, cols, rows int, ok bool) {
+	f := w.lastFrame
+	if f.content == "" || f.dim != dim || f.w != w.ContentWidth() || f.h != w.ContentHeight() {
+		return "", 0, 0, false
+	}
+	return f.content, f.cols, f.rows, true
+}

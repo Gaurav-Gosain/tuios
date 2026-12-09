@@ -40,8 +40,18 @@ import (
 // calibrated against a pointer at rest, so the test does not depend on the
 // label layout. PERF lines report the latency, the trail and the client CPU.
 //
+// Two more rounds drag on a 250x70 client past ten busy panes: nine that
+// print output and one that streams a few words at a time, as an agent does.
+// In the busy round each of the nine prints 500 lines every 50 ms, the output
+// of a build in every pane of a fleet. In the flooding round each prints as
+// fast as its shell can, faster than the client parses, so the output writer
+// of each pane holds the pane lock almost all the time. The busy round allows
+// the label 250 ms to reach the last cell, and the flooding round 1 s,
+// because a shared runner leaves the client short of CPU there. Both rule out
+// a label that falls seconds behind and report the trail.
+//
 // NEGATIVE CONTROL: see NEGATIVE_CONTROLS.md, "A rail file drag follows the
-// pointer".
+// pointer" and "A pane under an output flood does not hold up the frame".
 func TestRailFileDragFollowsPointer(t *testing.T) {
 	const name = "follow-me.txt"
 	fixture := func(t *testing.T) string {
@@ -96,60 +106,79 @@ func TestRailFileDragFollowsPointer(t *testing.T) {
 		followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: motion, round: "tuios"})
 	})
 
-	t.Run("the terminal carries the drag", func(t *testing.T) {
-		requireReal(t, "the emulated terminal side of the bridge")
-		dir := fixture(t)
-		term, base, session, left, right := dndBoardEnv(t, deskConfig, nil)
-		for _, p := range []winRect{left, right} {
-			runInPane(t, base, session, p, cdHere(dir), "listed")
+	for _, load := range []paneLoad{loadNone, loadBusy, loadFlood} {
+		sub, round, slack := "the terminal carries the drag", "terminal", time.Duration(0)
+		switch load {
+		case loadBusy:
+			sub, round, slack = "the terminal carries the drag past busy panes", "terminal-busy", 250*time.Millisecond
+		case loadFlood:
+			sub, round, slack = "the terminal carries the drag past flooding panes", "terminal-flood", time.Second
 		}
-		if out, err := tuiosCLI(t, base, "run-command", "-s", session, "Action", "prefix_toggle_sidebar"); err != nil {
-			t.Fatalf("open the rail: %v\n%s", err, out)
-		}
-		if err := term.WaitForText(name, uiTimeout); err != nil {
-			t.Fatalf("the files section never listed %s: %v\n%s", name, err, term.Snapshot())
-		}
-		waitHostWrote(t, term, osc72("t=q"), "the probe")
-		if err := term.Type(osc72("t=q")); err != nil {
-			t.Fatal(err)
-		}
-		waitHostWrote(t, term, "\x1b]72;t=o:x=1", "the registration")
-		railCol, railRow, ok := findOnGrid(term.Screen(), name)
-		if !ok {
-			t.Fatalf("no row for %s:\n%s", name, term.Snapshot())
-		}
-		mousePress(t, term, railCol, railRow, tuitest.MouseLeft, 0)
-		for _, dx := range []int{2, 5, 8} {
-			mouseMotion(t, term, railCol+dx, railRow, tuitest.MouseLeft, 0)
-		}
-		hx := railCol + 8
-		if err := term.Type(osc72(fmt.Sprintf("t=o:x=%d:y=%d:X=%d:Y=%d", hx, railRow, hx*8, railRow*16))); err != nil {
-			t.Fatal(err)
-		}
-		waitHostWrote(t, term, osc72("t=P:x=-1"), "the drag start")
-		move := func(x, y int) string {
-			return osc72(fmt.Sprintf("t=m:x=%d:y=%d:X=%d:Y=%d:o=1;text/uri-list text/plain", x, y, x*8, y*16))
-		}
-		if err := term.Type(osc72("t=E;OK")); err != nil {
-			t.Fatal(err)
-		}
-		cols, rows := term.Screen().Size()
-		area := dragArea{lo: cols / 3, hi: cols - 70, top: 4, bottom: rows - 8}
-		if railCol > cols/2 {
-			area.lo, area.hi = 6, cols/2-30
-		}
-		restX, restY := area.rest()
-		for i := 1; i <= 4; i++ {
-			if err := term.Type(move(hx+(restX-hx)*i/4, railRow+(restY-railRow)*i/4)); err != nil {
+		t.Run(sub, func(t *testing.T) {
+			requireReal(t, "the emulated terminal side of the bridge")
+			dir := fixture(t)
+			var term *tuitest.Terminal
+			var base, session string
+			var left, right winRect
+			if load != loadNone {
+				term, base, session, left, right = dndBoardSized(t, deskConfig, 250, 70)
+			} else {
+				term, base, session, left, right = dndBoardEnv(t, deskConfig, nil)
+			}
+			for _, p := range []winRect{left, right} {
+				runInPane(t, base, session, p, cdHere(dir), "listed")
+			}
+			if load != loadNone {
+				startBusyPanes(t, base, session, load)
+			}
+			if out, err := tuiosCLI(t, base, "run-command", "-s", session, "Action", "prefix_toggle_sidebar"); err != nil {
+				t.Fatalf("open the rail: %v\n%s", err, out)
+			}
+			if err := term.WaitForText(name, uiTimeout); err != nil {
+				t.Fatalf("the files section never listed %s: %v\n%s", name, err, term.Snapshot())
+			}
+			waitHostWrote(t, term, osc72("t=q"), "the probe")
+			if err := term.Type(osc72("t=q")); err != nil {
 				t.Fatal(err)
 			}
-			pause(t, "space the moves as a hand does", mouseGap)
-		}
-		followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: move, round: "terminal"})
-		if err := term.Type(osc72("t=m:x=-1:y=-1") + osc72("t=e:x=4:y=1")); err != nil {
-			t.Fatal(err)
-		}
-	})
+			waitHostWrote(t, term, "\x1b]72;t=o:x=1", "the registration")
+			railCol, railRow, ok := findOnGrid(term.Screen(), name)
+			if !ok {
+				t.Fatalf("no row for %s:\n%s", name, term.Snapshot())
+			}
+			mousePress(t, term, railCol, railRow, tuitest.MouseLeft, 0)
+			for _, dx := range []int{2, 5, 8} {
+				mouseMotion(t, term, railCol+dx, railRow, tuitest.MouseLeft, 0)
+			}
+			hx := railCol + 8
+			if err := term.Type(osc72(fmt.Sprintf("t=o:x=%d:y=%d:X=%d:Y=%d", hx, railRow, hx*8, railRow*16))); err != nil {
+				t.Fatal(err)
+			}
+			waitHostWrote(t, term, osc72("t=P:x=-1"), "the drag start")
+			move := func(x, y int) string {
+				return osc72(fmt.Sprintf("t=m:x=%d:y=%d:X=%d:Y=%d:o=1;text/uri-list text/plain", x, y, x*8, y*16))
+			}
+			if err := term.Type(osc72("t=E;OK")); err != nil {
+				t.Fatal(err)
+			}
+			cols, rows := term.Screen().Size()
+			area := dragArea{lo: cols / 3, hi: cols - 70, top: 4, bottom: rows - 8}
+			if railCol > cols/2 {
+				area.lo, area.hi = 6, cols/2-30
+			}
+			restX, restY := area.rest()
+			for i := 1; i <= 4; i++ {
+				if err := term.Type(move(hx+(restX-hx)*i/4, railRow+(restY-railRow)*i/4)); err != nil {
+					t.Fatal(err)
+				}
+				pause(t, "space the moves as a hand does", mouseGap)
+			}
+			followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: move, round: round, slack: slack})
+			if err := term.Type(osc72("t=m:x=-1:y=-1") + osc72("t=e:x=4:y=1")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 // TestHeldPaneDropZoneFollowsPointer carries pane C of a BSP board from its
@@ -246,6 +275,7 @@ type followRig struct {
 	area             dragArea
 	report           func(x, y int) string
 	round            string
+	slack            time.Duration
 }
 
 func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
@@ -396,6 +426,12 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	t.Logf("PERF drag-follow/%s: stream of %d reports every %v, trail p50 %.1f p90 %.1f max %.1f ms (%d samples), the label at the last cell after %.1f ms, CPU %.0f ms/s",
 		rig.round, streamN, gap, msOf(pct(0.5)), msOf(pct(0.9)), msOf(pct(1)), len(trail), msOf(streamLatency), msOf(streamCPU)/streamSecs)
 
+	if rig.slack > 0 {
+		if streamLatency > rig.slack {
+			t.Errorf("after the stream the label reached the last cell after %v, over %v", streamLatency, rig.slack)
+		}
+		return
+	}
 	if limit := 6 * period; burstLatency > limit {
 		t.Errorf("after a burst of %d reports the label reached the last cell after %v, over %v", burstN, burstLatency, limit)
 	}
@@ -408,3 +444,56 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 }
 
 func msOf(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+
+const busyFlood = "while :; do awk 'BEGIN{for(i=0;i<500;i++)printf \"\\033[3%dm%06d the quick brown fox jumps over the lazy dog, again and again\\033[0m\\n\", i%7+1, i}'; sleep 0.05; done"
+
+const hardFlood = "i=0; while :; do i=$((i+1)); printf '\\033[3%dm%06d %s\\033[0m\\n' $((i % 7 + 1)) $i 'the quick brown fox jumps over the lazy dog, again and again'; done"
+
+const agentStream = "while :; do for w in reading the file and planning the next small step; do printf '%s ' $w; sleep 0.01; done; echo; done"
+
+type paneLoad int
+
+const (
+	loadNone paneLoad = iota
+	loadBusy
+	loadFlood
+)
+
+func startBusyPanes(t *testing.T, base, session string, load paneLoad) {
+	t.Helper()
+	for i := range 10 {
+		cmd := busyFlood
+		switch {
+		case i == 9:
+			cmd = agentStream
+		case load == loadFlood:
+			cmd = hardFlood
+		}
+		if out, err := tuiosCLI(t, base, "new-window", "-s", session, "--no-focus", fmt.Sprintf("busy%d", i), "--", "sh", "-c", cmd); err != nil {
+			t.Fatalf("open busy pane %d: %v\n%s", i, err, out)
+		}
+	}
+	pause(t, "the busy panes fill with output", time.Second)
+}
+
+func dndBoardSized(t *testing.T, config string, cols, rows int) (term *tuitest.Terminal, base, session string, left, right winRect) {
+	t.Helper()
+	session = "e2e-dnd"
+	base = t.TempDir()
+	writeConfig(t, base, config)
+	out := &lockedBuffer{}
+	term = startIn(t, base, startOpts{cols: cols, rows: rows, args: []string{"new", session}, env: []string{"TUIOS_CELL_SIZE=8x16"}, out: out})
+	dndHostOut.Store(term, out)
+	killDaemon(t, base)
+	waitBoot(t, term)
+	newWindow(t, term)
+	newWindow(t, term)
+	waitWindowCount(t, term, 2, "dnd board setup")
+	rects := waitForSettledGeometryIn(t, base, session, 2)
+	left, right = rects[0], rects[1]
+	if right.X < left.X {
+		left, right = right, left
+	}
+	enterTerminalMode(t, term)
+	return term, base, session, left, right
+}
