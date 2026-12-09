@@ -733,7 +733,7 @@ func (a *App) zoomChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.P
 
 func (a *App) stateChip(c *ui.Context, pal *palette, p *proto.Pane, multi bool, plan headerPlan) {
 	msg, weight := stateText(p)
-	if msg == "" {
+	if _, _, ok := a.decisionItem(p); msg == "" || ok {
 		return
 	}
 	bg, fg := pal.chip, pal.textMuted
@@ -923,6 +923,9 @@ func (a *App) planHeader(c *ui.Context, p *proto.Pane, title, dir string, showDi
 		folderN = natural(c, dir, fsSmall, 0) + 1
 	}
 	msg, weight := stateText(p)
+	if _, _, ok := a.decisionItem(p); ok {
+		msg = ""
+	}
 	stateCap := float32(240)
 	if p.Status == proto.Waiting {
 		stateCap = 320
@@ -1024,7 +1027,12 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 		a.ensureTerm(p.ID)
 		e = a.terms[p.ID]
 	}
-	ui.Box(c.Key("body")).Grow(1).MinHeight(0).Children(func() {
+	body := ui.Box(c.Key("body")).Grow(1).MinHeight(0)
+	_, _, deciding := a.decisionItem(p)
+	if deciding {
+		body.Clip()
+	}
+	body.Children(func() {
 		switch {
 		case e != nil && e.term != nil && a.cm != nil && a.cm.pane == p.ID:
 			a.copyView(c, pal)
@@ -1033,7 +1041,13 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 				auditPane(p.ID, "live", e.term)
 			}
 			ref := a.paneRef(p.ID)
-			terminal.View(c.Key("term"), e.term).Fill().Bind(ref)
+			view := terminal.View(c.Key("term"), e.term).Fill().Bind(ref)
+			if lift := a.barLift(body, e.term, deciding); lift > 0 {
+				view.Translate(0, -lift)
+			}
+			if deciding {
+				a.decisionBar(c, pal, p, p.ID == a.focusOf(s))
+			}
 			if a.labelsShown() {
 				a.paneLabel(c, pal, s, p.ID)
 			}

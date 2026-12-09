@@ -107,6 +107,8 @@ type cockpit struct {
 	rows                []ckRow
 	sel                 string
 	selAgt              string
+	fromBar             bool
+	barWait             ckBarWait
 	placed              map[string]ckPlaced
 	agentsAt            time.Time
 	pushed              map[string]ckPushed
@@ -855,7 +857,7 @@ func (a *App) ckAnswered(it daemonclient.AttentionItem, ag client.Agent) {
 	ck.answered[it.ID] = ckAnsweredItem{agent: key, at: time.Now()}
 	a.ckKeepAnswered()
 	ck.advance = ""
-	if next != nil {
+	if next != nil && !ck.fromBar {
 		a.ckSelect(nextRow)
 	}
 }

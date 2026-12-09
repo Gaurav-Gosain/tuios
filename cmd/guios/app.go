@@ -883,7 +883,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		OnKeyEvent: func(ev ui.InputEvent) bool {
 			mods, key := ev.Mods, ev.Key
 			a.keyAt, a.keyPane = time.Now(), id
-			if a.ownKey(id, ev) || a.keyDown(id, mods, key) {
+			if a.barKey(id, mods, key) || a.ownKey(id, ev) || a.keyDown(id, mods, key) {
 				return true
 			}
 			a.mirrorKey(id, mods, key)
