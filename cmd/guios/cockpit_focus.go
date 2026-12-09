@@ -587,6 +587,7 @@ func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 		err := cl.VerbInto("peek-prompt", map[string]any{"session": ag.Session, "window": ag.Window}, false, &out)
 		a.update(func() {
 			pk.loading = false
+			defer a.barPeeked(pk.window)
 			if err != nil {
 				return
 			}
@@ -616,7 +617,6 @@ func (a *App) ckAnswer(decision string) bool {
 	if r.agent < 0 {
 		ag = client.Agent{Session: it.Session, Window: it.Window, Name: it.Name}
 	}
-	now := time.Now()
 	if ck.shown.key != ckShownKey(it) {
 		return true
 	}
@@ -624,15 +624,21 @@ func (a *App) ckAnswer(decision string) bool {
 		a.ckOpenReason()
 		return true
 	}
+	a.ckDecide(it, ag, decision)
+	return true
+}
+
+func (a *App) ckDecide(it daemonclient.AttentionItem, ag client.Agent, decision string) {
+	ck := &a.ck
 	if !ckHeld(it) {
 		pk := ck.peek
 		switch {
 		case pk == nil || pk.window != ag.Window || pk.loading:
 			a.ckPromptToast(locales.CockpitReadingPrompt())
-			return true
+			return
 		case !slices.Contains(a.ckOptions(it, pk), decision):
 			a.ckPromptToast(locales.CockpitAnswerInPane())
-			return true
+			return
 		}
 	}
 	rules := it.Risk
@@ -640,16 +646,15 @@ func (a *App) ckAnswer(decision string) bool {
 		rules = ck.peek.risk
 	}
 	if (decision == "once" || decision == "always") && len(rules) > 0 && !ck.confirmed {
-		key := ckShownKey(it)
+		key, now := ckShownKey(it), time.Now()
 		armed := ck.armed.decision == decision && ck.armed.item == key && now.Sub(ck.armed.at) <= ckRiskWindow
 		if !armed {
 			ck.armed = ckArmed{decision: decision, item: key, at: now}
-			return true
+			return
 		}
 		ck.armed = ckArmed{}
 	}
 	a.ckSend(it, ag, decision, "")
-	return true
 }
 
 func (a *App) ckOpenReason() {
