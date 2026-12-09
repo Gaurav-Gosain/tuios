@@ -219,20 +219,20 @@ func TestWebPushContentFree(t *testing.T) {
 	if open.Headers["Urgency"] != "high" || open.Headers["Ttl"] != "3600" {
 		t.Errorf("content-free open headers %v", open.Headers)
 	}
-	items, verr := ctl.call(t, "list-attention", nil)
-	if verr != nil {
-		t.Fatal(verr)
-	}
 	var reqID string
-	for _, it := range items["items"].([]any) {
-		m := it.(map[string]any)
-		if m["id"] == open.Payload["id"] {
-			reqID, _ = m["request_id"].(string)
+	waitUntil(t, "a held approval under the pushed id", uiTimeout, func() (bool, string) {
+		items, verr := ctl.call(t, "list-attention", nil)
+		if verr != nil {
+			return false, verr.String()
 		}
-	}
-	if reqID == "" {
-		t.Fatalf("no held approval under the pushed id %v", open.Payload["id"])
-	}
+		for _, it := range items["items"].([]any) {
+			m := it.(map[string]any)
+			if m["id"] == open.Payload["id"] {
+				reqID, _ = m["request_id"].(string)
+			}
+		}
+		return reqID != "", fmt.Sprintf("no held approval under the pushed id %v: %v", open.Payload["id"], items["items"])
+	})
 	if _, verr := ctl.call(t, "reply-approval", map[string]any{"request_id": reqID, "decision": "deny", "human_nonce": nonce}); verr != nil {
 		t.Fatalf("reply-approval: %v", verr)
 	}
