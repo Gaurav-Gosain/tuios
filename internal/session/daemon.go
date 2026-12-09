@@ -78,6 +78,7 @@ type Daemon struct {
 	peerBudget     *memBudget
 	openConns      atomic.Int64
 	openLinkConns  atomic.Int64
+	openHerdrConns atomic.Int64
 	openPeerConns  atomic.Int64
 	peerConnsMu    sync.Mutex
 	peerConns      map[peerConnKey]int

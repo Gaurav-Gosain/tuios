@@ -28,6 +28,10 @@ const herdrRefusedRead = 4 << 10
 
 const herdrIOTimeout = 2 * time.Second
 
+const maxHerdrConnections = maxConnections
+
+const errHerdrConnections = "the herdr socket has too many connections open. Close some and try again"
+
 const herdrSeqMax = 4096
 
 // HerdrSocketPath is the socket tuios accepts herdr's pane state protocol on,
@@ -216,8 +220,28 @@ func (d *Daemon) acceptHerdrLoop(l net.Listener) {
 			log.Printf("Accept error on the herdr protocol socket: %v", err)
 			continue
 		}
-		go d.serveHerdr(conn)
+		if !d.admitConnectionWith(conn, &d.openHerdrConns, maxHerdrConnections, d.refuseHerdr) {
+			continue
+		}
+		go func() {
+			defer d.openHerdrConns.Add(-1)
+			d.serveHerdr(conn)
+		}()
 	}
+}
+
+func (d *Daemon) refuseHerdr(conn net.Conn) {
+	if d.refusalsTold.Add(1) > maxRefusalsTold {
+		d.refusalsTold.Add(-1)
+		_ = conn.Close()
+		return
+	}
+	go func() {
+		defer d.refusalsTold.Add(-1)
+		defer func() { _ = conn.Close() }()
+		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+		writeHerdr(conn, "", nil, "rate_limited", errHerdrConnections)
+	}()
 }
 
 func (d *Daemon) serveHerdr(conn net.Conn) {

@@ -165,11 +165,15 @@ const errTooManyConnections = "The tuios daemon has too many connections. Close 
 var ErrTooManyConnections = daemonclient.ErrTooManyConnections
 
 func (d *Daemon) admitConnection(conn net.Conn, open *atomic.Int64, limit int64) bool {
+	return d.admitConnectionWith(conn, open, limit, d.refuseConnection)
+}
+
+func (d *Daemon) admitConnectionWith(conn net.Conn, open *atomic.Int64, limit int64, refuse func(net.Conn)) bool {
 	if open.Add(1) <= limit {
 		return true
 	}
 	open.Add(-1)
-	d.refuseConnection(conn)
+	refuse(conn)
 	n := d.connRefusals.Add(1)
 	now := time.Now().UnixNano()
 	last := d.connRefusedLog.Load()

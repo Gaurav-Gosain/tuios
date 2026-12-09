@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"net"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,6 +203,64 @@ func TestHerdrConnectionsPerCallerAreCapped(t *testing.T) {
 	for herdrCode(herdrDial(t, sp, "ping", nil)) != "" {
 		if time.Now().After(deadline) {
 			t.Fatal("the count did not come back down after the connections closed")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestTheHerdrSocketServesAtMostItsConnectionCap: the herdr socket placed a
+// caller only after it accepted the connection, and it accepted every
+// connection. A refused caller still held a goroutine and a read buffer until
+// its deadline, so a process could hold connections without bound. The
+// socket serves at most maxHerdrConnections at once, and answers the rest
+// at once.
+func TestTheHerdrSocketServesAtMostItsConnectionCap(t *testing.T) {
+	_, sp := startTestDaemon(t)
+	n := maxHerdrConnections + 32
+	conns := make([]net.Conn, 0, n)
+	t.Cleanup(func() {
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	})
+	for i := range n {
+		c, err := net.DialTimeout("unix", HerdrSocketPath(sp), 3*time.Second)
+		if err != nil {
+			t.Fatalf("setup: dial %d of %d: %v", i+1, n, err)
+		}
+		conns = append(conns, c)
+	}
+	until := time.Now().Add(herdrIOTimeout / 2)
+	var open, answered atomic.Int64
+	var wg sync.WaitGroup
+	for _, c := range conns {
+		wg.Go(func() {
+			_ = c.SetReadDeadline(until)
+			line, err := bufio.NewReader(c).ReadString('\n')
+			var ne net.Error
+			switch {
+			case errors.As(err, &ne) && ne.Timeout():
+				open.Add(1)
+			case strings.Contains(line, "rate_limited"):
+				answered.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if open.Load() > maxHerdrConnections {
+		t.Fatalf("ASSERTION: the herdr socket serves %d connections at once, want at most %d", open.Load(), maxHerdrConnections)
+	}
+	if answered.Load() == 0 {
+		t.Errorf("ASSERTION: no connection over the cap was answered rate_limited")
+	}
+	for _, c := range conns {
+		_ = c.Close()
+	}
+	conns = nil
+	deadline := time.Now().Add(20 * time.Second)
+	for herdrCode(herdrDial(t, sp, "ping", nil)) != "" {
+		if time.Now().After(deadline) {
+			t.Fatal("the herdr socket did not serve again after the connections closed")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
