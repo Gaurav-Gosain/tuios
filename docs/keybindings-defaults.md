@@ -451,6 +451,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `pgup` | `copy_mode_page_up` | Copy mode: move up a page |
 | `}` | `copy_mode_paragraph_down` | Copy mode: go to the blank line below the paragraph |
 | `{` | `copy_mode_paragraph_up` | Copy mode: go to the blank line above the paragraph |
+| `]` | `copy_mode_prompt_next` | Copy mode: go to the next prompt |
+| `[` | `copy_mode_prompt_previous` | Copy mode: go to the previous prompt |
 | `;` | `copy_mode_repeat_char_search` | Copy mode: repeat the last f, F, t or T |
 | `,` | `copy_mode_repeat_char_search_back` | Copy mode: repeat the last f, F, t or T the other way |
 | `l`, `right` | `copy_mode_right` | Copy mode: move right |

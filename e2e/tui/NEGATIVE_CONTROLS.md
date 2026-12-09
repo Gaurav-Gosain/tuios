@@ -22646,3 +22646,12 @@ TestWheelBurstDrawsOncePerFrame (e2e/tui/wheel_burst_test.go). Run on 2026-12-09
 | Control | Caught by |
 | --- | --- |
 | upstream main: a wheel event does not take the pointer frame budget (`budgetPointerMotion`) | "a burst of 20 wheel notches drew 15 to 19 frames in the pane and copy mode cases. The fix draws 2 to 4 frames. In all four cases the burst does what 20 single notches do, on main and with the fix: 59 lines of scroll in a pane and in copy mode, and 60 wheel reports in a pane that asked for the mouse |
+
+## Jump to a prompt in copy mode
+
+TestCopyModeJumpsToPrompts (e2e/tui/copy_mode_prompt_jump_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no prompt actions | "keybinds list does not have copy_mode_prompt_previous" |
+| moveToPrompt returns at once | "[ from the third prompt copied \"$ p-three\", want \"$ p-two\"" |

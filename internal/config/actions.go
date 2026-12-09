@@ -442,6 +442,8 @@ var actionTable = [...]ActionSpec{
 	{Name: ActionCopyModeTillChar, Desc: "Copy mode: go to the cell before the next character that you type", Run: RunView},
 	{Name: ActionCopyModeTillCharBack, Desc: "Copy mode: go to the cell after the previous character that you type", Run: RunView},
 	{Name: ActionCopyModeTop, Desc: "Copy mode: go to the first line", Run: RunMotion},
+	{Name: ActionCopyModePromptPrevious, Desc: "Copy mode: go to the previous prompt", Run: RunMotion},
+	{Name: ActionCopyModePromptNext, Desc: "Copy mode: go to the next prompt", Run: RunMotion},
 	{Name: ActionCopyModeLeft, Desc: "Copy mode: move left", Run: RunMotion},
 	{Name: ActionCopyModeRight, Desc: "Copy mode: move right", Run: RunMotion},
 	{Name: ActionCopyModeUp, Desc: "Copy mode: move up", Run: RunMotion},

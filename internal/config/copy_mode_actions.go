@@ -84,6 +84,15 @@ const (
 	ActionCopyModeTop            = "copy_mode_top"
 )
 
+// ActionCopyModePromptPrevious and ActionCopyModePromptNext move the cursor
+// to the start of the previous or next prompt that the shell marked with
+// OSC 133. A count moves that many prompts. In a view with no marks they do
+// nothing.
+const (
+	ActionCopyModePromptPrevious = "copy_mode_prompt_previous"
+	ActionCopyModePromptNext     = "copy_mode_prompt_next"
+)
+
 // ActionCopyModeExit leaves copy mode and gives the pane the keyboard back,
 // as q and esc do. From a selection it copies the selection first, as y
 // does. It is on enter by default, as tmux's copy-mode-vi has it (issue
@@ -267,5 +276,7 @@ func getDefaultCopyModeKeybinds() map[string][]string {
 		ActionCopyModeFindCharBack:         {"F"},
 		ActionCopyModeTillChar:             {"t"},
 		ActionCopyModeTillCharBack:         {"T"},
+		ActionCopyModePromptPrevious:       {"["},
+		ActionCopyModePromptNext:           {"]"},
 	}
 }

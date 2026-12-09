@@ -2183,6 +2183,7 @@ goes to line 10.
 | `copy_mode_screen_top`, `copy_mode_screen_middle`, `copy_mode_screen_bottom` | `H`, `M`, `L` |
 | `copy_mode_paragraph_up`, `copy_mode_paragraph_down` | `{`, `}` |
 | `copy_mode_matching_bracket` | `%` |
+| `copy_mode_prompt_previous`, `copy_mode_prompt_next` | `[`, `]` |
 | `copy_mode_repeat_char_search`, `copy_mode_repeat_char_search_back` | `;`, `,` |
 
 `0`, `^`, `$`, `w`, `b`, `Ctrl+B` and `gg` are fixed keys. They do what

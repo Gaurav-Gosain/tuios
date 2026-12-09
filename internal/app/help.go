@@ -587,6 +587,7 @@ var copyModeMotionRows = []struct {
 	{actions: []string{config.ActionCopyModeScreenTop, config.ActionCopyModeScreenMiddle, config.ActionCopyModeScreenBottom}, desc: "Top/middle/bottom of the view"},
 	{actions: []string{config.ActionCopyModeParagraphUp, config.ActionCopyModeParagraphDown}, desc: "Paragraph up/down"},
 	{actions: []string{config.ActionCopyModeMatchingBracket}, desc: "Matching bracket"},
+	{actions: []string{config.ActionCopyModePromptPrevious, config.ActionCopyModePromptNext}, desc: "Previous/next prompt (OSC 133)"},
 	{actions: []string{config.ActionCopyModeRepeatCharSearch, config.ActionCopyModeRepeatCharSearchBack}, desc: "Repeat the last f/F/t/T forward/back"},
 }
 
