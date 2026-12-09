@@ -1393,6 +1393,7 @@
   },
   "cockpitYou": "You",
   "cockpitAnswerInPane": "guios cannot read this prompt on the screen. Open the pane to answer it.",
+  "cockpitBarUnread": "guios cannot read this prompt on the screen.",
   "cockpitHoldEnded": "The hold ended. Answer it in the pane.",
   "cockpitAllowTool": "Allow {tool}",
   "cockpitQuestion": "Answer the agent",

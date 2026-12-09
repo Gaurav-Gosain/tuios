@@ -6411,6 +6411,10 @@
         "description": "Send the H frame, the id of the snapshot's first history row for pane-history, before each S."
       },
       {
+        "name": "draws_holds",
+        "description": "The client draws a held approval of the pane itself. Its F frame with 2 does not end the hold, so the person can answer it on the pane."
+      },
+      {
         "name": "cell_width",
         "description": "Viewer cell width in pixels, for a fit lease."
       },

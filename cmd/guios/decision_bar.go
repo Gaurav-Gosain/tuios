@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	hDecisionBar = 50
-	barInset     = 12
+	hDecisionBar   = 50
+	barInset       = 12
+	barRoomForKeys = 440
 )
 
 func (a *App) barLift(body ui.Element, t *terminal.Terminal, deciding bool) float32 {
@@ -81,12 +82,13 @@ func (a *App) decisionBar(c *ui.Context, pal *palette, p *proto.Pane, focused bo
 	if verb == "" {
 		verb = locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now))
 	}
+	narrow := a.cardBox[p.ID].W > 0 && a.cardBox[p.ID].W < barRoomForKeys
 	bar := ui.Row(c.Key("decision")).Absolute().Left(barInset).Right(barInset).Bottom(barInset).Height(hDecisionBar).Padding(0, 9, 0, 16).Gap(10).
 		Radius(rPane).AlignItems(ui.Center).Background(pal.popover).Transition(openMotion())
 	raised(bar, pal)
 	bar.Children(func() {
 		needDot(c, pal, 7)
-		oneLine(c, verb, fsBody, wMedium).TextColor(pal.text).Shrink(0)
+		oneLine(c, verb, fsBody, wMedium).TextColor(pal.text).Shrink(0.25)
 		switch {
 		case armed:
 			oneLine(c, locales.CockpitClickAgain(), fsSmall, wMedium).TextColor(pal.text).Grow(1).Shrink(1)
@@ -97,14 +99,14 @@ func (a *App) decisionBar(c *ui.Context, pal *palette, p *proto.Pane, focused bo
 		}
 		switch {
 		case unread:
-			oneLine(c, locales.CockpitAnswerInPane(), fsSmall, 0).TextColor(pal.textFaint).Shrink(0)
+			oneLine(c, locales.CockpitBarUnread(), fsSmall, 0).TextColor(pal.textFaint)
 		default:
 			for _, o := range []string{"deny", "once"} {
 				if !slices.Contains(opts, o) {
 					continue
 				}
 				keys := ""
-				if focused {
+				if focused && !narrow {
 					keys = a.ckDecisionKey(o)
 				}
 				words := locales.NoteDeny()

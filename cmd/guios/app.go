@@ -148,14 +148,15 @@ type App struct {
 		session, split string
 		ratio          float64
 	}
-	fdrag      floatDrag
-	mdrag      masterDrag
-	floatHere  map[string]bool
-	splitting  map[string]bool
-	splitQueue map[string][]func()
-	cardBox    map[string]ui.Rect
-	guesses    map[string]*splitGuess
-	palWarm    struct {
+	fdrag        floatDrag
+	mdrag        masterDrag
+	floatHere    map[string]bool
+	splitting    map[string]bool
+	splitQueue   map[string][]func()
+	cardBox      map[string]ui.Rect
+	relayoutAsks int
+	guesses      map[string]*splitGuess
+	palWarm      struct {
 		at     time.Time
 		done   bool
 		closed bool

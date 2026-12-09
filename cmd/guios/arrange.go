@@ -40,6 +40,7 @@ func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	key := "arrange-" + s.ID
 	area := ui.Box(c.Key(key)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Clip().Bind(a.paneRef(key))
 	b := a.paneRef(key).Bounds(c)
+	a.relayoutOnResize(area, b)
 	floats := map[string]bool{}
 	for _, id := range ar.Float {
 		floats[id] = true

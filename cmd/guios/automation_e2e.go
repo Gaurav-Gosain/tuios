@@ -158,6 +158,12 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
+					if sc.Text() == "relayouts" {
+						got := make(chan int, 1)
+						a.update(func() { got <- a.relayoutAsks })
+						conn.Write([]byte(strconv.Itoa(<-got) + "\n"))
+						continue
+					}
 					if sc.Text() == "confirm" {
 						a.update(func() {
 							a.confirm = &confirmation{open: true, title: "Probe", detail: "A dialog the probe opened.", action: "OK", run: func() {}}

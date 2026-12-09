@@ -598,7 +598,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			}
 		})
 		if plan.controls {
-			a.paneControls(c, pal, s, p, !dragging, multi)
+			a.paneControls(c, pal, s, p, !dragging, multi, plan.closeOnly)
 		}
 		if top && right {
 			a.controlsRoom(c, 8)
@@ -696,19 +696,23 @@ func (a *App) stripRoom(c *ui.Context, s *proto.Session, pane string) (room floa
 	return float32(math.Round(float64(w * (1 - a.chrome.shown)))), compact
 }
 
-func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, show, multi bool) {
+func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, show, multi, closeOnly bool) {
 	ctl := ui.Row(c.Key("controls")).Gap(0).AlignItems(ui.Center).Shrink(0)
 	if !show {
 		ctl.Invisible()
 	}
 	ctl.Opacity(ctl.Animate("shown", b2f(show), dHoverOut)).Children(func() {
-		iconButtonS(c, "split-r", lucideSplit, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, 15, func() { a.splitPane(s, p.ID, "right") })
+		if !closeOnly || !multi {
+			iconButtonS(c, "split-r", lucideSplit, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, 15, func() { a.splitPane(s, p.ID, "right") })
+		}
 		if multi {
 			sid, pid := s.ID, p.ID
 			zoom := func() { a.defer_(func() { a.zoomPane(a.session(sid), pid) }) }
-			if s.Zoomed == p.ID {
+			switch {
+			case closeOnly:
+			case s.Zoomed == p.ID:
 				iconButtonS(c, "zoom", unzoomIcon, a.tip(locales.PaneShowAll(), "pane.zoom"), pal, 15, zoom)
-			} else {
+			default:
 				iconButtonS(c, "zoom", lucideZoom, a.tip(locales.ActionZoomPane(), "pane.zoom"), pal, 15, zoom)
 			}
 			iconButtonS(c, "close", lucideClose, a.tip(locales.PaneClose(), "pane.close"), pal, 15, func() { a.defer_(func() { a.closePane(a.session(sid), pid, true) }) })
@@ -804,6 +808,7 @@ type headerPlan struct {
 	state, git, gitCompact, process, controls bool
 	noTitle                                   bool
 	noShowRight                               bool
+	closeOnly                                 bool
 }
 
 const headerEnd = 12
@@ -976,10 +981,14 @@ func (a *App) planHeader(c *ui.Context, p *proto.Pane, title, dir string, showDi
 	plan := headerPlan{sized: true}
 	room := w - pad - headerEnd - (14 + sp2 + sp2) - 2*sp2
 	plan.controls = w >= 260
-	if plan.controls {
-		room -= paneControlsW(multi)
-	}
 	room -= a.cornerW(corner)
+	if plan.controls {
+		full := paneControlsW(multi)
+		if multi && room-full < min(titleN, titleKeep) {
+			plan.closeOnly, full = true, hControl
+		}
+		room -= full
+	}
 	if corner && room < 0 && !a.rightShown() {
 		plan.noShowRight = true
 		room += hControl + sp2
@@ -1233,6 +1242,9 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 					a.focus = map[string]string{}
 				}
 				a.focus[ns.ID] = ns.Focus
+				if z := cur.PaneByID(cur.Zoomed); z != nil && ns.Focus != "" && z.ID != ns.Focus && cur.PaneByID(ns.Focus) != nil {
+					a.zoomPane(cur, ns.Focus)
+				}
 				a.ensureTerm(ns.Focus)
 				a.touch(ns.Focus)
 				if !a.isBrowser(ns.Focus) {
