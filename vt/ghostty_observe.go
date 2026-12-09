@@ -602,9 +602,6 @@ func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
 	if !ok {
 		return
 	}
-	// The fresh line goes in through the same steps as a CR LF from the
-	// program, so the markers move with a scroll. libghostty then sees the
-	// cursor in the first column and does nothing more for the OSC.
 	if cx, _ := t.term.CursorX(); cmd.freshLine && cx != 0 {
 		t.forward([]byte{'\r'})
 		t.observeCtrl('\n')
