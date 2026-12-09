@@ -500,13 +500,12 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 				cancelCopies(ctl, fl)
 				continue
 			}
-			fl.paused.Store(true)
-			fl.clear()
+			fl.pause()
 			if keepOrCancel(sigs) {
 				_, _ = fmt.Fprintln(os.Stderr, "The copy goes on in the daemon. Follow it with: tuios transfers")
 				return exitStatusError(code)
 			}
-			fl.paused.Store(false)
+			fl.resume()
 			cancelCopies(ctl, fl)
 		case <-timeoutC:
 			fl.mu.Lock()
@@ -615,8 +614,6 @@ func keepOrCancel(sigs <-chan os.Signal) bool {
 
 func askConflicts(fl *follower, r copyRow) bool {
 	answered := false
-	fl.paused.Store(true)
-	defer func() { fl.paused.Store(false) }()
 	cancel := func(why string) bool {
 		_, _ = fmt.Fprintln(os.Stderr)
 		_, _ = fmt.Fprintln(os.Stderr, why)

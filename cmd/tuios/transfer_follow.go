@@ -177,6 +177,7 @@ type follower struct {
 	asked     map[string]bool
 	said      map[string]bool
 	ratesEMA  map[string]float64
+	screen    sync.Mutex
 	paused    atomic.Bool
 	pal       chromekit.Palette
 	width     int
@@ -540,8 +541,10 @@ func (f *follower) answerConflicts() {
 	}
 	f.mu.Unlock()
 	for _, r := range waiting {
-		f.clear()
-		if f.ask(r) {
+		f.pause()
+		answered := f.ask(r)
+		f.resume()
+		if answered {
 			if raw, err := f.ctl.Call("transfer-list", map[string]any{"id": r.ID}); err == nil {
 				var out struct {
 					Transfers []copyRow `json:"transfers"`
@@ -553,6 +556,15 @@ func (f *follower) answerConflicts() {
 		}
 	}
 }
+
+func (f *follower) pause() {
+	f.screen.Lock()
+	defer f.screen.Unlock()
+	f.paused.Store(true)
+	f.clear()
+}
+
+func (f *follower) resume() { f.paused.Store(false) }
 
 func (f *follower) clear() {
 	if f.out != outTerminal || f.drawn == 0 {
@@ -569,7 +581,12 @@ func (f *follower) clear() {
 }
 
 func (f *follower) draw(final bool) {
-	if f.out != outTerminal || f.paused.Load() {
+	if f.out != outTerminal {
+		return
+	}
+	f.screen.Lock()
+	defer f.screen.Unlock()
+	if f.paused.Load() {
 		return
 	}
 	if final {
