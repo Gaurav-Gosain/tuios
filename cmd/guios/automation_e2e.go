@@ -158,6 +158,16 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
+					if sc.Text() == "layout" {
+						got := make(chan []byte, 1)
+						a.update(func() {
+							line, _ := json.Marshal(map[string]any{"win": a.winSeen, "sidebar": a.sidebarShown(), "crowded": a.panesCrowded,
+								"narrowed": a.narrowed, "slide": a.sidebarSlide.cur, "relayouts": a.relayoutAsks})
+							got <- line
+						})
+						conn.Write(append(<-got, '\n'))
+						continue
+					}
 					if sc.Text() == "relayouts" {
 						got := make(chan int, 1)
 						a.update(func() { got <- a.relayoutAsks })

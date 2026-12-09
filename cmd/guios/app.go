@@ -175,6 +175,8 @@ type App struct {
 	paintScale                float32
 	screenScale               float32
 	winSeen, winGrew          [2]float32
+	resizedAt                 time.Time
+	resizeEnd                 *time.Timer
 	panesCrowded, crowdedLast bool
 	narrowed                  map[string]bool
 	early                     map[string][]byte

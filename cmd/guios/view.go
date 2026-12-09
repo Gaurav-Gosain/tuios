@@ -52,6 +52,23 @@ type sideSlide struct {
 
 const sideLead = 8 * time.Millisecond
 
+func (a *App) resizing(now time.Time) bool {
+	return !a.resizedAt.IsZero() && now.Sub(a.resizedAt) < resizeHold
+}
+
+func (a *App) wakeAfterResize() {
+	if a.resizeEnd == nil {
+		a.resizeEnd = time.AfterFunc(resizeHold+10*time.Millisecond, func() { a.update(func() {}) })
+		return
+	}
+	a.resizeEnd.Reset(resizeHold + 10*time.Millisecond)
+}
+
+const (
+	resizeQuiet = 250 * time.Millisecond
+	resizeHold  = 120 * time.Millisecond
+)
+
 func (s *sideSlide) step(c *ui.Context, target, w float32) float32 {
 	now := c.Now()
 	switch {
@@ -144,9 +161,16 @@ func (a *App) view(c *ui.Context) {
 	if ws := [2]float32{winW0, winH0}; ws != a.winSeen {
 		if a.winSeen[0] > 0 {
 			a.winGrew = [2]float32{ws[0] - a.winSeen[0], ws[1] - a.winSeen[1]}
+			a.resizedAt = c.Now()
+			holdLeases(resizeHold)
+			a.wakeAfterResize()
 		}
 		a.winSeen = ws
 		c.AnimationFrame()
+	}
+	winResizing.Store(a.resizing(c.Now()))
+	if !a.resizedAt.IsZero() && c.Now().Sub(a.resizedAt) < resizeQuiet {
+		c.DisableAnimations()
 	}
 	a.leftCrowded = winW0 > 0 && (winW0 < narrowWindow || a.panesCrowded)
 	a.crowdedLast, a.panesCrowded = a.panesCrowded, false

@@ -29,6 +29,8 @@ var cellPx struct {
 
 var tilesMoving atomic.Bool
 
+var winResizing atomic.Bool
+
 func noteCell(w, h int) {
 	if w <= 0 || h <= 0 {
 		return
@@ -147,7 +149,7 @@ func (a *App) attachedEnd(id string, g *gated) {
 
 func (a *App) stateEndGrids(s *proto.Session) {
 	m := &a.lease
-	if s == nil || s.ID != a.selected {
+	if s == nil || s.ID != a.selected || winResizing.Load() {
 		return
 	}
 	area, ok := m.area[s.ID]
