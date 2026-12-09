@@ -24,6 +24,8 @@ import (
 
 const herdrMaxRequest = 1 << 20
 
+const herdrRefusedRead = 4 << 10
+
 const herdrIOTimeout = 2 * time.Second
 
 const herdrSeqMax = 4096
@@ -228,13 +230,13 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 	_ = conn.SetDeadline(time.Now().Add(herdrIOTimeout))
 	cs := &connState{conn: conn, clientID: "herdr-" + newClientID(), done: make(chan struct{}), peerPID: procinfo.PeerPID(conn)}
 	if !d.herdrConns.take(cs.peerPID, herdrConnsPerCaller) {
-		writeHerdr(conn, herdrRequestID(conn), nil, "rate_limited", "this process has too many connections open on the herdr socket. Close some and try again")
+		writeHerdr(conn, herdrRefusedID(conn), nil, "rate_limited", "this process has too many connections open on the herdr socket. Close some and try again")
 		return
 	}
 	defer d.herdrConns.give(cs.peerPID)
 	d.pinPeer(cs)
 	release, ok := d.admitPeerWith(cs, func(why string) {
-		writeHerdr(conn, herdrRequestID(conn), nil, "rate_limited", why)
+		writeHerdr(conn, herdrRefusedID(conn), nil, "rate_limited", why)
 	})
 	if !ok {
 		return
@@ -275,8 +277,8 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 	writeHerdr(conn, req.ID, result, code, msg)
 }
 
-func herdrRequestID(conn net.Conn) string {
-	line, _ := bufio.NewReaderSize(io.LimitReader(conn, herdrMaxRequest), 4096).ReadBytes('\n')
+func herdrRefusedID(conn net.Conn) string {
+	line, _ := bufio.NewReaderSize(io.LimitReader(conn, herdrRefusedRead), herdrRefusedRead).ReadBytes('\n')
 	var idOnly struct {
 		ID string `json:"id"`
 	}

@@ -104,7 +104,11 @@ func runHolders(t *testing.T, d *Daemon, sess *Session, window, sock string, hol
 	for i := range holders {
 		cmds = append(cmds, helperCommand(t, sock, filepath.Join(dir, fmt.Sprintf("h%d", i)), "hold", fmt.Sprintf("%d|%s|%s", each, first, want))+" &")
 	}
-	runInPane(t, d, sess, window, strings.Join(cmds, " "))
+	script := filepath.Join(dir, "holders.sh")
+	if err := os.WriteFile(script, []byte(strings.Join(cmds, "\n")+"\nwait\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runInPane(t, d, sess, window, "sh "+script)
 	total := 0
 	for i := range holders {
 		n, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, filepath.Join(dir, fmt.Sprintf("h%d", i)))))
