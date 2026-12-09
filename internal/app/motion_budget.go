@@ -1,8 +1,11 @@
 package app
 
 import (
+	"runtime"
 	"sync/atomic"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 type frameWrittenClock struct {
@@ -31,11 +34,69 @@ func (m *OS) motionBudgetFrom() time.Time {
 	return from
 }
 
-func (m *OS) budgetPointerMotion(now time.Time) {
+const motionSettleMax = 100 * time.Millisecond
+
+type motionSettle struct {
+	gen      uint64
+	inflight bool
+	since    time.Time
+}
+
+type motionSettleMsg struct{ gen uint64 }
+
+func (m *OS) budgetPointerMotion(now time.Time) tea.Cmd {
 	if now.Sub(m.motionBudgetFrom()) < m.framePeriod() {
 		m.renderSkipped = true
 		m.pointerMotionPending = true
-		return
+		m.motionSettle.gen++
+		return nil
 	}
-	m.lastInteractionRender = now
+	if m.renderSkipped {
+		return nil
+	}
+	m.renderSkipped = true
+	m.pointerMotionPending = true
+	m.motionSettle.gen++
+	return m.settleMotion(now)
+}
+
+func (m *OS) settleMotion(now time.Time) tea.Cmd {
+	s := &m.motionSettle
+	if s.inflight {
+		return nil
+	}
+	s.inflight = true
+	if s.since.IsZero() {
+		s.since = now
+	}
+	gen := s.gen
+	return func() tea.Msg {
+		runtime.Gosched()
+		return motionSettleMsg{gen: gen}
+	}
+}
+
+func (m *OS) handleMotionSettle(msg motionSettleMsg, now time.Time) tea.Cmd {
+	s := &m.motionSettle
+	s.inflight = false
+	m.renderSkipped = true
+	if !m.pointerMotionPending {
+		s.since = time.Time{}
+		return nil
+	}
+	if msg.gen != s.gen && now.Sub(s.since) < motionSettleMax {
+		return m.settleMotion(now)
+	}
+	s.since = time.Time{}
+	m.renderSkipped = false
+	m.holdInputFrame()
+	_, _, due := m.takePaneOutput(now)
+	return due
+}
+
+func (m *OS) tickPointerMotion(now time.Time) tea.Cmd {
+	if !m.pointerMotionPending {
+		return nil
+	}
+	return m.settleMotion(now)
 }

@@ -163,9 +163,23 @@ func TestSpotlightMouseMotionIsThrottled(t *testing.T) {
 
 	next, _ := m.Update(tea.MouseMotionMsg{X: 10, Y: 5})
 	m = next.(*OS)
-	if m.renderSkipped {
-		t.Fatal("the first move was skipped; there was no budget to spend yet")
+	if !m.renderSkipped || !m.motionSettle.inflight {
+		t.Fatal("the first move composed at once; it must wait for the reports queued behind it")
 	}
+	first := motionSettleMsg{gen: m.motionSettle.gen}
+	next, _ = m.Update(tea.MouseMotionMsg{X: 10, Y: 6})
+	m = next.(*OS)
+	next, _ = m.Update(first)
+	m = next.(*OS)
+	if !m.renderSkipped || !m.motionSettle.inflight {
+		t.Fatal("a move queued behind the first was drawn twice; the settle must wait for the newest move")
+	}
+	next, _ = m.Update(motionSettleMsg{gen: m.motionSettle.gen})
+	m = next.(*OS)
+	if m.renderSkipped {
+		t.Fatal("the settle of the newest move did not draw it")
+	}
+	m.View()
 	next, _ = m.Update(tea.MouseMotionMsg{X: 11, Y: 5})
 	m = next.(*OS)
 	if !m.renderSkipped {

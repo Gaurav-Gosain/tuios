@@ -195,7 +195,7 @@ func (m *OS) paneFrameWait(now time.Time) time.Duration {
 }
 
 func (m *OS) takePaneOutput(now time.Time) (open, changed bool, due tea.Cmd) {
-	if m.frameNotShown() {
+	if m.frameNotShown() || m.motionSettle.inflight {
 		return false, false, nil
 	}
 	if wait := m.paneFrameWait(now); wait > 0 {

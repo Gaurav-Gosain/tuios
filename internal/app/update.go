@@ -993,8 +993,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if c, ok := m.handleHostProgramStatusMsg(msg); ok {
 		return m, c
 	}
-	if m.handleHostDnD(msg) {
-		return m, nil
+	if handled, cmd := m.handleHostDnD(msg); handled {
+		return m, cmd
 	}
 	if _, ok := msg.(tea.RawMsg); ok {
 		m.renderSkipped = true
@@ -1277,6 +1277,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case motionFrameMsg:
 		return m, m.handleMotionFrame(msg)
 
+	case motionSettleMsg:
+		return m, m.handleMotionSettle(msg, time.Now())
+
 	case ckHoldMsg:
 		m.cockpitSettleHold(time.Now())
 		return m, nil
@@ -1339,10 +1342,13 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		whichKey := m.whichKeyDue(time.Now())
 
+		if settle := m.tickPointerMotion(time.Time(msg)); settle != nil {
+			cmds = append(cmds, settle)
+		}
+
 		needsRender := hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
-			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed ||
-			m.pointerMotionPending
+			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed
 		if !needsRender {
 			m.renderSkipped = true
 			return m, tea.Batch(cmds...)
@@ -1895,7 +1901,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		switch msg.(type) {
 		case tea.MouseMotionMsg, tea.MouseWheelMsg:
-			m.budgetPointerMotion(time.Now())
+			if settle := m.budgetPointerMotion(time.Now()); settle != nil {
+				cmd = tea.Batch(cmd, settle)
+			}
 		}
 		m.holdInputFrame()
 		return newModel, cmd

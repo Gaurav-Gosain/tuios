@@ -77,30 +77,31 @@ func (m *OS) DnDHostClear() string {
 	return string(dnd.Command{Type: 'A'}.Encode()) + string(dnd.Command{Type: 'o', X: 2}.Encode())
 }
 
-func (m *OS) handleHostDnD(msg tea.Msg) bool {
+func (m *OS) handleHostDnD(msg tea.Msg) (bool, tea.Cmd) {
 	ev, ok := msg.(uv.UnknownOscEvent)
 	if !ok {
-		return false
+		return false, nil
 	}
 	body, ok := strings.CutPrefix(string(ev), "\x1b]72;")
 	if !ok {
-		return false
+		return false, nil
 	}
 	body = strings.TrimSuffix(strings.TrimSuffix(body, "\x1b\\"), "\x07")
 	if cmd, ok := dnd.Parse([]byte(body)); ok {
 		if cmd.Type != 'q' && !m.dndHost.registered {
 			dndLog("host sent %s with the bridge down. tuios ignores it", dndFmt(cmd))
-			return true
+			return true, nil
 		}
 		if cmd, ok := m.dndHost.asm.Add(cmd); ok {
 			dndLog("host recv %s", dndFmt(cmd))
 			m.onHostDnD(cmd)
 			if cmd.Type == 'm' {
-				m.budgetPointerMotion(time.Now())
+				m.renderSkipped = false
+				return true, m.budgetPointerMotion(time.Now())
 			}
 		}
 	}
-	return true
+	return true, nil
 }
 
 func (m *OS) onHostDnD(cmd dnd.Command) {

@@ -478,6 +478,7 @@ type OS struct {
 	frameWritten          frameWrittenClock
 	frameShown            func() bool
 	pointerMotionPending  bool
+	motionSettle          motionSettle
 	viewportResizing      bool
 	viewportResizeGen     uint64
 	viewportResizeAt      time.Time
