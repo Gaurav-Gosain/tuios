@@ -214,6 +214,40 @@ func TestBundledArchiveMatchesFiles(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Fatalf("names_gen.go does not match the manifests; run go generate ./harness\ngot  %v\nwant %v", got, want)
 	}
+
+	wantCmd := map[string]string{}
+	for _, p := range paths {
+		m, err := parseManifest(p, mustRead(t, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCmd[m.ID] = m.Command()
+	}
+	gotCmd := map[string]string{}
+	for i, e := range bundledCommandTable {
+		if i > 0 && bundledCommandTable[i-1].id >= e.id {
+			t.Fatalf("names_gen.go's command table is not sorted at %q; run go generate ./harness", e.id)
+		}
+		gotCmd[e.id] = e.command
+	}
+	if !maps.Equal(gotCmd, wantCmd) {
+		t.Fatalf("names_gen.go's command table does not match the manifests; run go generate ./harness\ngot  %v\nwant %v", gotCmd, wantCmd)
+	}
+}
+
+func TestBundledCommand(t *testing.T) {
+	for id, want := range map[string]string{
+		"claude-code": "claude",
+		"gemini-cli":  "gemini",
+		"antigravity": "agy",
+		"codex":       "codex",
+		"no-such":     "no-such",
+		"":            "",
+	} {
+		if got := BundledCommand(id); got != want {
+			t.Errorf("BundledCommand(%q) = %q, want %q", id, got, want)
+		}
+	}
 }
 
 func mustRead(t *testing.T, path string) []byte {

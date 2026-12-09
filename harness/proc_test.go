@@ -145,3 +145,21 @@ func TestIdentify(t *testing.T) {
 		}
 	}
 }
+
+// TestWrapsSandbox: an agent started under a sandbox wrapper runs as its
+// child, so the wrapper is read through like any other launcher.
+func TestWrapsSandbox(t *testing.T) {
+	for _, p := range []ProcInfo{
+		{Comm: "nono", Argv: []string{"nono", "run", "--", "claude"}},
+		{Comm: "sandbox-exec", Exe: "/usr/bin/sandbox-exec"},
+		{Comm: "bwrap", Exe: "/usr/bin/bwrap"},
+		{Comm: "firejail", Exe: "/usr/bin/firejail"},
+	} {
+		if !p.Wraps() {
+			t.Errorf("%s: Wraps() = false, want true", p.Comm)
+		}
+	}
+	if (ProcInfo{Comm: "vim", Exe: "/usr/bin/vim"}).Wraps() {
+		t.Error("vim: Wraps() = true, want false")
+	}
+}

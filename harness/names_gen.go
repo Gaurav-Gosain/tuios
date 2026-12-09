@@ -52,3 +52,34 @@ var bundledNameTable = [...]struct{ name, id string }{
 	{"vibe-cli", "vibe"},
 	{"vibe-rs", "vibe"},
 }
+
+// bundledCommandTable is every bundled manifest's id, sorted, with the program
+// name that starts it. See BundledCommand.
+var bundledCommandTable = [...]struct{ id, command string }{
+	{"aider", "aider"},
+	{"amp", "amp"},
+	{"antigravity", "agy"},
+	{"claude-code", "claude"},
+	{"cline", "cline"},
+	{"codex", "codex"},
+	{"copilot", "copilot"},
+	{"crush", "crush"},
+	{"cursor-agent", "cursor-agent"},
+	{"devin", "devin"},
+	{"droid", "droid"},
+	{"gemini-cli", "gemini"},
+	{"goose", "goose"},
+	{"grok", "grok"},
+	{"hermes", "hermes"},
+	{"kilo", "kilo"},
+	{"kimi", "kimi"},
+	{"kiro", "kiro-cli"},
+	{"letta", "letta"},
+	{"maki", "maki"},
+	{"omp", "omp"},
+	{"opencode", "opencode"},
+	{"pi", "pi"},
+	{"qoder", "qoder"},
+	{"qwen", "qwen"},
+	{"vibe", "vibe"},
+}

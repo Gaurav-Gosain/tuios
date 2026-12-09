@@ -184,6 +184,20 @@ func BundledCanonical(name string) (string, bool) {
 	return bundledNameTable[i].id, true
 }
 
+// BundledCommand is the program name that starts the bundled harness id, as
+// Manifest.Command gives it ("claude" for "claude-code"), read from the table
+// go generate writes. An id no bundled manifest has comes back unchanged, and
+// an empty one as "".
+func BundledCommand(id string) string {
+	i, found := slices.BinarySearchFunc(bundledCommandTable[:], id, func(e struct{ id, command string }, n string) int {
+		return strings.Compare(e.id, n)
+	})
+	if !found {
+		return id
+	}
+	return bundledCommandTable[i].command
+}
+
 // IDs lists the harness ids the registry knows, in lookup order.
 func (r *Registry) IDs() []string {
 	out := make([]string, 0, len(r.manifests))

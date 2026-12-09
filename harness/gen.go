@@ -2,8 +2,9 @@
 
 // gen.go packs manifests/*.toml into manifests.tar.gz, the archive the harness
 // package embeds, and writes names_gen.go, every bundled harness id and alias
-// as static data, so a name resolves without reading the archive. Run it after
-// editing a bundled manifest:
+// as static data, with the program name that starts each harness, so a name
+// resolves without reading the archive. Run it after editing a bundled
+// manifest:
 //
 //	go generate ./harness
 //
@@ -75,7 +76,9 @@ func main() {
 
 func writeNames(paths []string) {
 	type entry struct{ name, id string }
+	type command struct{ id, command string }
 	var ids, aliases []entry
+	var commands []command
 	for _, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -84,12 +87,17 @@ func writeNames(paths []string) {
 		var m struct {
 			ID      string   `toml:"id"`
 			Aliases []string `toml:"aliases"`
+			Detect  struct {
+				Comm  []string `toml:"comm"`
+				Argv0 []string `toml:"argv0"`
+			} `toml:"detect"`
 		}
 		if err := toml.Unmarshal(data, &m); err != nil {
 			log.Fatalf("%s: %v", p, err)
 		}
 		id := strings.TrimSpace(m.ID)
 		ids = append(ids, entry{id, id})
+		commands = append(commands, command{id, firstName(id, m.Detect.Argv0, m.Detect.Comm)})
 		for _, a := range m.Aliases {
 			if a = strings.ToLower(strings.TrimSpace(a)); a != "" && a != id {
 				aliases = append(aliases, entry{a, id})
@@ -114,6 +122,14 @@ func writeNames(paths []string) {
 	for _, e := range table {
 		fmt.Fprintf(&b, "\t{%q, %q},\n", e.name, e.id)
 	}
+	b.WriteString("}\n\n")
+	slices.SortFunc(commands, func(a, b command) int { return cmp.Compare(a.id, b.id) })
+	b.WriteString("// bundledCommandTable is every bundled manifest's id, sorted, with the program\n")
+	b.WriteString("// name that starts it. See BundledCommand.\n")
+	b.WriteString("var bundledCommandTable = [...]struct{ id, command string }{\n")
+	for _, c := range commands {
+		fmt.Fprintf(&b, "\t{%q, %q},\n", c.id, c.command)
+	}
 	b.WriteString("}\n")
 	src, err := format.Source(b.Bytes())
 	if err != nil {
@@ -122,4 +138,15 @@ func writeNames(paths []string) {
 	if err := os.WriteFile("names_gen.go", src, 0o644); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func firstName(id string, lists ...[]string) string {
+	for _, list := range lists {
+		for _, v := range list {
+			if v = strings.ToLower(strings.TrimSpace(v)); v != "" {
+				return v
+			}
+		}
+	}
+	return id
 }

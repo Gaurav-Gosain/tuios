@@ -77,6 +77,7 @@ var launchers = map[string]struct{}{
 	"npm": {}, "npm exec": {}, "corepack": {}, "pipx": {},
 	"mise": {}, "asdf": {}, "volta": {}, "rtx": {},
 	"nix": {}, "nix-shell": {}, "direnv": {},
+	"nono": {}, "sandbox-exec": {}, "bwrap": {}, "firejail": {},
 }
 
 // IsLauncher reports whether a base name is a resident launcher.
