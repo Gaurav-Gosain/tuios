@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui/markdown/parser"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -28,6 +29,7 @@ type lookMD struct {
 	viewH  float32
 	dark   bool
 	inner  markdown.Options
+	flows  map[string]preview.Flow
 }
 
 func (a *App) startMD(l *fileLook) {
@@ -51,7 +53,7 @@ func (a *App) startMD(l *fileLook) {
 				m.err = lookErrText(err)
 				return
 			}
-			m.src = detabFences(strings.ToValidUTF8(string(data), "\uFFFD"))
+			m.src = preview.HTMLIslands(detabFences(strings.ToValidUTF8(string(data), "\uFFFD")))
 			if html {
 				m.src = htmlSrc
 			}
@@ -212,6 +214,13 @@ func docImages(dir string) func(url string) (ui.ImageSource, error) {
 		d = parent
 	}
 	return func(url string) (ui.ImageSource, error) {
+		if strings.HasPrefix(url, "https://") {
+			p, svg, err := preview.FetchImage(context.Background(), url, webImageDir())
+			if err != nil {
+				return nil, err
+			}
+			return imageAt(p, svg)
+		}
 		if strings.Contains(url, "://") || strings.HasPrefix(url, "data:") || strings.HasPrefix(url, "//") {
 			return nil, errors.New("web images do not load")
 		}
@@ -226,22 +235,35 @@ func docImages(dir string) func(url string) (ui.ImageSource, error) {
 		if rel, err := filepath.Rel(root, p); err != nil || strings.HasPrefix(rel, "..") {
 			return nil, errors.New("the image is outside the document's folder")
 		}
-		if strings.EqualFold(filepath.Ext(p), ".svg") {
-			data, err := readCapped(p, 4<<20)
-			if err != nil {
-				return nil, err
-			}
-			return ui.ParseSVG(data)
-		}
-		pic, err := preview.DecodeImage(context.Background(), p, 2048)
+		return imageAt(p, strings.EqualFold(filepath.Ext(p), ".svg"))
+	}
+}
+
+func imageAt(p string, svg bool) (ui.ImageSource, error) {
+	if svg {
+		data, err := readCapped(p, 4<<20)
 		if err != nil {
 			return nil, err
 		}
-		if pic.Img != nil {
-			return packBitmap(pic.Img)
-		}
-		return bitmapOf(pic)
+		return ui.ParseSVG(data)
 	}
+	pic, err := preview.DecodeImage(context.Background(), p, 2048)
+	if err != nil {
+		return nil, err
+	}
+	if pic.Img != nil {
+		return packBitmap(pic.Img)
+	}
+	return bitmapOf(pic)
+}
+
+func webImageDir() string {
+	if os.Getenv("GUIOS_HOME") == "" {
+		if base, err := os.UserCacheDir(); err == nil {
+			return filepath.Join(base, proto.Name(), "web-images")
+		}
+	}
+	return filepath.Join(proto.Dir(), "web-images")
 }
 
 func alertTitle(kind string) string {
@@ -332,56 +354,128 @@ func alertIcon(kind string) *ui.SVG {
 	return alertNote
 }
 
-var (
-	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	htmlImg     = regexp.MustCompile(`(?i)<img\s[^>]*?src\s*=\s*["']([^"']+)["'][^>]*>`)
-	htmlAlt     = regexp.MustCompile(`(?i)\balt\s*=\s*["']([^"']*)["']`)
-	htmlWidth   = regexp.MustCompile(`(?i)\bwidth\s*=\s*["']?(\d+)`)
-	htmlCenter  = regexp.MustCompile(`(?i)<(p|div|h[1-6])[^>]*\balign\s*=\s*["']?center`)
-	htmlTag     = regexp.MustCompile(`(?s)<[^>]+>`)
-	htmlDrop    = regexp.MustCompile(`(?is)<(script|style)\b.*?</(script|style)>`)
-)
-
-func (a *App) mdHTML(c *ui.Context, pal *palette, m *lookMD, html string) {
-	html = htmlDrop.ReplaceAllString(htmlComment.ReplaceAllString(html, ""), "")
-	center := htmlCenter.MatchString(html)
-	align := ui.Start
-	if center {
-		align = ui.Center
-	}
-	imgs := htmlImg.FindAllStringSubmatchIndex(html, -1)
-	ui.Column(c.Key("html")).Gap(8).AlignItems(align).Children(func() {
-		if len(imgs) > 0 {
-			ui.Row(c.Key("imgs")).Gap(6).Wrap().Justify(align).Children(func() {
-				for k, loc := range imgs {
-					tag := html[loc[0]:loc[1]]
-					src := html[loc[2]:loc[3]]
-					alt := ""
-					if mt := htmlAlt.FindStringSubmatch(tag); mt != nil {
-						alt = mt[1]
-					}
-					w := float32(0)
-					if mt := htmlWidth.FindStringSubmatch(tag); mt != nil {
-						if n, err := strconv.Atoi(mt[1]); err == nil {
-							w = float32(n)
-						}
-					}
-					a.mdPicture(c.Key(k), pal, m, src, alt, w)
-				}
-			})
+func (a *App) mdHTML(c *ui.Context, pal *palette, m *lookMD, src string) {
+	fl, ok := m.flows[src]
+	if !ok {
+		if m.flows == nil {
+			m.flows = map[string]preview.Flow{}
 		}
-		text := strings.TrimSpace(htmlTag.ReplaceAllString(html, " "))
-		text = strings.Join(strings.Fields(text), " ")
-		if text != "" {
-			t := ui.Text(c, text).FontSize(14).TextColor(pal.text).LineHeight(1.6)
-			if center {
-				t.TextAlign(ui.Center)
-			}
+		fl = preview.ParseFlow(src)
+		m.flows[src] = fl
+	}
+	ui.Column(c.Key("html")).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		for i, ln := range fl.Lines {
+			a.flowLine(c.Key(i), pal, m, ln)
 		}
 	})
 }
 
-func (a *App) mdPicture(c *ui.Context, pal *palette, m *lookMD, src, alt string, w float32) {
+var flowHeadings = [6]float32{2, 1.5, 1.25, 1.05, 0.95, 0.9}
+
+func (a *App) flowLine(c *ui.Context, pal *palette, m *lookMD, ln preview.FlowLine) {
+	justify := ui.Start
+	if ln.Center {
+		justify = ui.Center
+	}
+	size, weight := float32(14), 400
+	if ln.Heading > 0 {
+		size, weight = 14*flowHeadings[ln.Heading-1], 600
+	}
+	if ln.Summary {
+		weight = wMedium
+	}
+	ui.Row(c).Wrap().Gap(6).Justify(justify).AlignItems(ui.Center).Children(func() {
+		var spans []ui.Span
+		flush := func() {
+			if len(spans) == 0 {
+				return
+			}
+			t := ui.RichText(c, spans...).LineHeight(1.6).MaxWidthPercent(100).MinWidth(0)
+			if ln.Center {
+				t.TextAlign(ui.Center)
+			}
+			spans = nil
+		}
+		for k, it := range ln.Items {
+			switch {
+			case it.Pic != nil:
+				flush()
+				a.flowPic(c.Key(k), pal, m, it)
+			case strings.TrimSpace(it.Text) == "":
+			case it.Link != "":
+				flush()
+				href := it.Link
+				b := ui.ButtonBase(c.Key(k)).Tooltip(href)
+				b.Children(func() {
+					ui.Text(c, strings.TrimSpace(it.Text)).FontSize(size).FontWeight(weight).TextColor(pal.accent)
+				})
+				if b.Clicked() && m.opts.OnLink != nil {
+					m.opts.OnLink(href)
+				}
+			default:
+				sp := ui.Span{Text: it.Text, Size: size, Weight: weight, Italic: it.Italic, Color: pal.text}
+				if it.Bold {
+					sp.Weight = 600
+				}
+				if it.Code {
+					sp.Font, sp.Size, sp.Background, sp.Radius = a.termFamily(), size*0.86, pal.chip, 4
+				}
+				if ln.Summary {
+					sp.Color = pal.textMuted
+				}
+				spans = append(spans, sp)
+			}
+		}
+		flush()
+	})
+}
+
+func (a *App) flowPic(c *ui.Context, pal *palette, m *lookMD, it preview.FlowItem) {
+	pic := it.Pic
+	src := pic.Source(pal.dark)
+	if src == "" {
+		return
+	}
+	p := a.mdPic(m, src)
+	if p.img == nil {
+		switch {
+		case !p.done && pic.Width > 0 && pic.Height > 0:
+			ui.Box(c).Width(pic.Width).Height(pic.Height).MaxWidthPercent(100).Radius(rChip).Background(pal.chip)
+		case pic.Alt != "":
+			ui.Text(c, pic.Alt).FontSize(fsSmall).TextColor(pal.textFaint).Padding(2, 8).Background(pal.chip).Radius(rChip).SingleLine().Ellipsis("…").MaxWidth(320)
+		}
+		return
+	}
+	box := ui.ButtonBase(c.Key("pic")).MaxWidthPercent(100)
+	if it.Link != "" {
+		box.Tooltip(it.Link)
+		if box.Clicked() && m.opts.OnLink != nil {
+			m.opts.OnLink(it.Link)
+		}
+	}
+	iw, ih := ui.ImageSize(p.img)
+	if pic.WidthPct > 0 {
+		box.WidthPercent(pic.WidthPct)
+	}
+	box.Children(func() {
+		el := ui.Image(c, p.img).MaxWidthPercent(100)
+		if iw <= 0 || ih <= 0 {
+			return
+		}
+		switch {
+		case pic.WidthPct > 0:
+			el.WidthPercent(100).AspectRatio(iw / ih)
+		case pic.Width > 0:
+			el.Width(pic.Width).AspectRatio(iw / ih)
+		case pic.Height > 0:
+			el.Width(pic.Height * iw / ih).AspectRatio(iw / ih)
+		default:
+			el.Width(iw).AspectRatio(iw / ih)
+		}
+	})
+}
+
+func (a *App) mdPic(m *lookMD, src string) *mdPic {
 	pics := mdPics(m)
 	p, ok := pics[src]
 	if !ok {
@@ -393,21 +487,7 @@ func (a *App) mdPicture(c *ui.Context, pal *palette, m *lookMD, src, alt string,
 			a.update(func() { p.img, p.err, p.done = img, err, true })
 		}()
 	}
-	if p.img == nil {
-		label := alt
-		if label == "" {
-			label = filepath.Base(src)
-		}
-		ui.Text(c, "["+label+"]").FontSize(fsSmall).TextColor(pal.textFaint).Padding(2, 6).Background(pal.chip).Radius(rChip).SingleLine()
-		return
-	}
-	el := ui.Image(c, p.img)
-	if iw, ih := ui.ImageSize(p.img); iw > 0 && ih > 0 {
-		if w == 0 {
-			w = iw
-		}
-		el.Width(w).AspectRatio(iw / ih).MaxWidthPercent(100)
-	}
+	return p
 }
 
 type mdPic struct {
