@@ -556,12 +556,24 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 func (m *OS) tickNeedsWork() bool {
 	return m.tickAtFrameRate() || len(m.Notifications) > 0 ||
 		len(m.pendingAgentAlerts) > 0 || m.programAlertHeld() || m.pointerMotionPending ||
-		m.cockpitHoldDue(time.Now()) || m.tickPolledWork()
+		m.cockpitHoldDue(time.Now()) || m.whichKeyWaits() || m.tickPolledWork()
 }
 
 func (m *OS) tickAtFrameRate() bool {
-	return m.InteractionMode || m.HasActiveAnimations() || m.PrefixActive || m.ScriptMode ||
+	return m.HasActiveAnimations() || m.ScriptMode ||
 		m.SidebarMarqueeActive() || m.TooltipPending() || m.sidebarTitlePending
+}
+
+func (m *OS) whichKeyWaits() bool {
+	return m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && !m.whichKeyTicked.Equal(m.LastPrefixTime)
+}
+
+func (m *OS) whichKeyDue(now time.Time) bool {
+	if !m.whichKeyWaits() || now.Sub(m.LastPrefixTime) <= m.Settings.WhichKeyDelay() {
+		return false
+	}
+	m.whichKeyTicked = m.LastPrefixTime
+	return true
 }
 
 func (m *OS) tickPolledWork() bool {
@@ -1293,7 +1305,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		hadAnimations := m.HasActiveAnimations()
 		m.UpdateAnimations()
 
+		held := m.Dragging || m.Resizing
 		m.endGestureWithoutButton()
+		gestureEnded := held && !m.Dragging && !m.Resizing
 
 		m.releaseStaleAnnounceHold()
 
@@ -1322,7 +1336,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.markZenDirty()
 		}
 
-		needsRender := hadAnimations || hasAnimations || m.InteractionMode || m.PrefixActive ||
+		whichKey := m.whichKeyDue(time.Now())
+
+		needsRender := hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
 			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed ||
 			m.pointerMotionPending
@@ -1330,7 +1346,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.renderSkipped = true
 			return m, tea.Batch(cmds...)
 		}
-		m.quietFrame = !(hadAnimations || hasAnimations || m.InteractionMode || m.PrefixActive ||
+		m.quietFrame = !(hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
 			railTitleChanged || zenCrossed || m.pointerMotionPending)
 		m.renderSkipped = false

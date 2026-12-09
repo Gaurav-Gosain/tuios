@@ -64,6 +64,8 @@ type idleBudget struct {
 
 const idleRuntimeSwitches = 200
 
+const heldGestureTicks = 110
+
 // TestIdleCostStaysLow is the idle-cost regression guard for the whole program:
 // one client, three idle shells. Over a 10s idle window the client must write
 // almost nothing, and it must not wake for nothing: the maintenance ticks, the
@@ -98,6 +100,20 @@ func TestIdleCostStaysLow(t *testing.T) {
 			tickerWakes: 1,
 			ctxsw:       800,
 		}, writeLate, sawLateOutput)
+	})
+	t.Run("pane held by its title bar", func(t *testing.T) {
+		var col, row int
+		runIdleWindowOpts(t, "[startup]\ndaemon = true\ntiled = true\n", startOpts{daemonDefault: true}, idleBudget{
+			wire:  idleWireBudget,
+			ticks: heldGestureTicks,
+			work:  heldGestureTicks,
+			ctxsw: 1200,
+		}, func(t *testing.T, term *tuitest.Terminal, base string) {
+			pane := waitForSettledGeometry(t, base, 3)[0]
+			col, row = dragTitle(t, term, pane, 6, 4)
+		}, func(t *testing.T, term *tuitest.Terminal, _ *wireRecorder) {
+			mouseRelease(t, term, col, row, tuitest.MouseLeft, 0)
+		})
 	})
 	t.Run("tml surface", func(t *testing.T) {
 		runIdleWindowOpts(t, "", startOpts{daemonDefault: true}, idleBudget{

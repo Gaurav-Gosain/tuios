@@ -329,6 +329,7 @@ type OS struct {
 	// or the tuios menu key), SubMenuNone when none is.
 	SubMenu        SubMenu
 	LastPrefixTime time.Time // Time when prefix was activated
+	whichKeyTicked time.Time
 	// LockHeld is true while lock mode keeps a menu open after a repeatable
 	// action, until esc. See lock_mode.go.
 	LockHeld               bool
