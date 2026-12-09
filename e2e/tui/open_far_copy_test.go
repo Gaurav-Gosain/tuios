@@ -156,6 +156,7 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	var want []string
 	open := func(name string) {
 		t.Helper()
+		railLists(t, term, "the note of the last open stayed", nil, []string{"Opened a read-only copy of "})
 		col, row, ok := findOnGrid(term.Screen(), name)
 		if !ok {
 			t.Fatalf("no %s row:\n%s", name, term.Snapshot())
