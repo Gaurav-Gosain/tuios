@@ -43,4 +43,4 @@ replace tuios.dev/harness v0.0.0-20261202034920-56563e6b865f => ./harness
 
 replace tuios.dev/vt v0.3.4-0.20261208023801-8626d272568c => ./vt
 
-replace tuios.dev/trp v0.0.0-20261208192311-1d2f0ee51570 => ./trp
+replace tuios.dev/trp v0.0.0-20261209002531-5c797aff89cf => ./trp
