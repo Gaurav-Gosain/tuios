@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -14,6 +15,9 @@ func init() {
 		return
 	}
 	qaPlace = func(o mygo.WindowOptions) mygo.WindowOptions {
+		if o.StateKey != "" {
+			fmt.Sscanf(os.Getenv("GUIOS_QA_SIZE"), "%dx%d", &o.Width, &o.Height)
+		}
 		o.Position = &mygo.Point{X: 4000, Y: 60}
 		o.Hidden = true
 		o.Opacity = 0.01
