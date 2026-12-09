@@ -48,7 +48,7 @@ require (
 	tuios.dev/harness v0.0.0-20261202034920-56563e6b865f
 	tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843
-	tuios.dev/progresume v0.0.0-20261130094044-7fef5c828482
+	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261130094043-32eb69752abb
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe

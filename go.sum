@@ -181,8 +181,8 @@ tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62 h1:8jN6IDT+v6iBJjzzqMBt0XQd/
 tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62/go.mod h1:9ngW6Aum7lUnULK7z8tuf/+RYdle8fkAp069hpZ0eQc=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 h1:iWGn0NejDw4K8p9lakughFooPirRcTqIxxIAfJW9teY=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843/go.mod h1:YNjGUvsZUCEfRcs27dMp8Y09OYHMj7ahPdXN8jzXiKc=
-tuios.dev/progresume v0.0.0-20261130094044-7fef5c828482 h1:YlQpEDKY7w15J2qcb5dxrO+csuldUbDUbCL3IYAIfsM=
-tuios.dev/progresume v0.0.0-20261130094044-7fef5c828482/go.mod h1:vO5H3cT8ARr3mx0ruc+0WzjVZJUuoBU7DrjYiXAZq0o=
+tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
+tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8/go.mod h1:vO5H3cT8ARr3mx0ruc+0WzjVZJUuoBU7DrjYiXAZq0o=
 tuios.dev/progstatus v0.1.2-0.20261130094043-32eb69752abb h1:W2nfnH3vdfwd2aUf0/5efCSUL3D0euEKXLqn+RUjtv4=
 tuios.dev/progstatus v0.1.2-0.20261130094043-32eb69752abb/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
