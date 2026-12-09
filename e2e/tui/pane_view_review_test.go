@@ -67,7 +67,7 @@ func TestPaneViewTheme(t *testing.T) {
 				t.Fatalf("pane-view never drew the prompt: %q", ft.output())
 			}
 			pvSend(t, base, "pvt-"+tc.name, win,
-				`bash -c 'stty -echo; printf "\033]11;?\007"; IFS= read -rs -t 2 -d $'"'"'\a'"'"' x; printf "\033[c"; IFS= read -rs -t 2 -d c y; stty echo; echo "B""G=${x#*rgb:}=GB D""A=${y}=AD"'`)
+				`bash -c 'stty -echo; printf "\033]11;?\007"; IFS= read -rs -t 2 -d $'"'"'\a'"'"' x; printf "\033[c"; IFS= read -rs -t 2 -d c y; stty echo; echo "B""G=${x#*rgb:}=GB D""A=${y#*\?}=AD"'`)
 			m, ok := ft.waitFor(regexp.MustCompile(`BG=[^=]*=GB DA=[^=]*=AD`), shellTimeout)
 			if !ok {
 				t.Fatalf("the pane never printed its answers: %q", ft.output())
@@ -231,6 +231,14 @@ func TestPaneViewFilter(t *testing.T) {
 		{"DECRQCRA", `\033[1;1;1;1;5;5*y`, false, ""},
 		{"DA1", `\033[c`, false, ""},
 		{"unterminated OSC then text", `\033]0;no end\033[31mSEEN\033[0m`, true, "SEEN"},
+		{"CPR with an extra parameter", `\033[6;1n`, false, ""},
+		{"CPR with a NUL inside", `\033[6\000n`, true, "\x00"},
+		{"OSC 52 read with a NUL in the number", `\033]5\0002;c;?\007`, false, ""},
+		{"OSC 52 read with data after the ?", `\033]52;c;?x\007`, false, ""},
+		{"DECRQSS with a parameter", `\033P0\$qm\033\\`, false, ""},
+		{"DECID", `\033Z`, false, ""},
+		{"C1 CSI as UTF-8", `\302\2336n`, true, "6n"},
+		{"colours and cursor moves", `\033[1;38;5;196mRED\033[0m\033[2C\033[?25h`, true, "\x1b[1;38;5;196mRED\x1b[0m\x1b[2C\x1b[?25h"},
 	}
 	for i, c := range cases {
 		open, closeM := fmt.Sprintf("<<%02d", i), fmt.Sprintf("%02d>>", i)

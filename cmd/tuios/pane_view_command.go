@@ -650,14 +650,15 @@ func (v *paneView) size() (int, int) {
 }
 
 func (v *paneView) pumpInput() {
-	if len(v.pending) > 0 {
-		_ = v.current().Input(v.pending)
+	var f inputFilter
+	if out := f.Write(v.pending); len(out) > 0 {
+		_ = v.current().Input(out)
 	}
-	for b := range v.keys {
+	forwardKeys(&f, v.keys, func(b []byte) {
 		if err := v.current().Input(b); err != nil {
 			time.Sleep(50 * time.Millisecond)
 		}
-	}
+	})
 	v.sigs <- paneViewHangup
 }
 

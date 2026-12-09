@@ -2,27 +2,28 @@ package main
 
 import (
 	"bytes"
-	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi/parser"
 )
 
 type queryFilter struct {
 	dropStatus bool
-	state      filterState
-	head       []byte
-	esc        bool
+	state      parser.State
+	mode       filterMode
+	seq        []byte
+	scratch    []byte
+	strEsc     bool
+	u          utf8Run
 }
 
-type filterState int
+type filterMode uint8
 
 const (
-	fsGround filterState = iota
-	fsEsc
-	fsCSI
-	fsString
-	fsPass
-	fsDrop
-	fsCSIDrop
+	modeHold filterMode = iota
+	modePass
+	modeDrop
 )
 
 const stringHeadMax = 256
@@ -38,148 +39,259 @@ const (
 	can = 0x18
 	sub = 0x1a
 	bel = 0x07
+	enq = 0x05
+)
+
+var (
+	statusHead = []byte("\x1b]7501;")
+	stTerm     = []byte{esc, '\\'}
+	belTerm    = []byte{bel}
+	replaced   = []byte("\uFFFD")
 )
 
 func (f *queryFilter) Write(b []byte) []byte {
 	out := make([]byte, 0, len(b)+16)
-	for i := range b {
-		c := b[i]
-		switch f.state {
-		case fsGround:
-			if c == esc {
-				f.state = fsEsc
-				f.head = append(f.head[:0], c)
-				continue
-			}
-			out = append(out, c)
-		case fsEsc:
-			switch c {
-			case '[':
-				f.head = append(f.head, c)
-				f.state = fsCSI
-			case ']', 'P', '_':
-				f.head = append(f.head, c)
-				f.state = fsString
-				f.esc = false
-			case esc:
-			default:
-				out = append(out, f.head...)
-				out = append(out, c)
-				f.head = f.head[:0]
-				f.state = fsGround
-			}
-		case fsCSI, fsCSIDrop:
-			switch {
-			case c == esc:
-				f.head = append(f.head[:0], c)
-				f.state = fsEsc
-			case c == can || c == sub:
-				out = append(out, c)
-				f.head = f.head[:0]
-				f.state = fsGround
-			case f.state == fsCSIDrop:
-				if c >= 0x40 && c <= 0x7e {
-					f.state = fsGround
-				}
-			case c >= 0x40 && c <= 0x7e:
-				f.head = append(f.head, c)
-				if !isCSIRequest(f.head) {
-					out = append(out, f.head...)
-				}
-				f.head = f.head[:0]
-				f.state = fsGround
-			default:
-				f.head = append(f.head, c)
-				if len(f.head) > csiMax {
-					f.head = f.head[:0]
-					f.state = fsCSIDrop
-				}
-			}
-		case fsString, fsPass, fsDrop:
-			out = f.stringByte(out, c)
-		}
+	for _, c := range b {
+		out = f.step(out, c)
 	}
 	return out
+}
+
+func (f *queryFilter) atGround() bool {
+	return f.state == parser.GroundState && f.u.need == 0
+}
+
+func (f *queryFilter) reset() {
+	f.state = parser.GroundState
+	f.mode = modeHold
+	f.seq = f.seq[:0]
+	f.strEsc = false
+}
+
+func isStringState(st parser.State) bool {
+	switch st {
+	case parser.OscStringState, parser.DcsStringState, parser.ApcStringState,
+		parser.SosStringState, parser.PmStringState:
+		return true
+	}
+	return false
+}
+
+func (f *queryFilter) step(out []byte, c byte) []byte {
+	if isStringState(f.state) {
+		return f.stringByte(out, c)
+	}
+	if c >= utf8.RuneSelf {
+		if f.state != parser.GroundState {
+			f.reset()
+		}
+		return f.u.feed(out, c)
+	}
+	out = f.u.flush(out)
+	next, action := parser.Table.Transition(f.state, c)
+	switch action {
+	case parser.PrintAction:
+		return append(out, c)
+	case parser.ExecuteAction:
+		if next == parser.GroundState && f.state != parser.GroundState {
+			f.reset()
+		}
+		if c != enq {
+			out = append(out, c)
+		}
+		return out
+	case parser.ClearAction:
+		if c == esc {
+			f.reset()
+			f.state = parser.EscapeState
+			f.seq = append(f.seq, esc)
+			return out
+		}
+		f.state = next
+		f.hold(c)
+		return out
+	case parser.CollectAction, parser.ParamAction, parser.PrefixAction:
+		f.state = next
+		f.hold(c)
+		return out
+	case parser.DispatchAction:
+		f.seq = append(f.seq, c)
+		if f.mode != modeDrop && !isRequest(f.seq) {
+			out = append(out, f.seq...)
+		}
+		f.reset()
+		return out
+	case parser.StartAction:
+		f.state = next
+		f.seq = append(f.seq, c)
+		switch {
+		case f.mode == modeDrop || next == parser.SosStringState || next == parser.PmStringState:
+			f.mode = modeDrop
+			f.seq = f.seq[:0]
+		case next == parser.DcsStringState:
+			if isDCSRequest(f.seq) {
+				f.mode = modeDrop
+			} else {
+				out = append(out, f.seq...)
+				f.mode = modePass
+			}
+			f.seq = f.seq[:0]
+		}
+		return out
+	case parser.PutAction:
+		f.state = next
+		f.mode = modeDrop
+		f.seq = f.seq[:0]
+		return out
+	}
+	privateLate := (f.state == parser.CsiParamState || f.state == parser.DcsParamState) && c >= 0x3c && c <= 0x3f
+	if privateLate || (next == parser.GroundState && f.state != parser.GroundState) {
+		f.mode = modeDrop
+		f.seq = f.seq[:0]
+	}
+	return out
+}
+
+func (f *queryFilter) hold(c byte) {
+	if f.mode == modeDrop {
+		return
+	}
+	f.seq = append(f.seq, c)
+	if len(f.seq) > csiMax {
+		f.seq = f.seq[:0]
+		f.mode = modeDrop
+	}
 }
 
 func (f *queryFilter) stringByte(out []byte, c byte) []byte {
-	if f.esc {
-		f.esc = false
+	if f.strEsc {
+		f.strEsc = false
+		out = f.endString(out, stTerm)
 		if c == '\\' {
-			switch f.state {
-			case fsString:
-				f.head = append(f.head, esc, c)
-				if keep, seq := decideString(f.head); keep {
-					out = append(out, seq...)
-				}
-			case fsPass:
-				out = append(out, esc, c)
-			}
-			f.head = f.head[:0]
-			f.state = fsGround
 			return out
 		}
-		if f.state == fsPass {
-			out = append(out, esc, '\\')
-		}
-		f.head = append(f.head[:0], esc)
-		f.state = fsEsc
-		return f.Write2(out, c)
+		f.state = parser.EscapeState
+		f.seq = append(f.seq, esc)
+		return f.step(out, c)
 	}
-	switch c {
-	case esc:
-		f.esc = true
+	switch {
+	case c == esc:
+		f.strEsc = true
 		return out
-	case bel:
-		switch f.state {
-		case fsString:
-			f.head = append(f.head, c)
-			if keep, seq := decideString(f.head); keep {
-				out = append(out, seq...)
-			}
-		case fsPass:
+	case c == can || c == sub:
+		if f.mode == modePass {
 			out = append(out, c)
 		}
-		f.head = f.head[:0]
-		f.state = fsGround
+		f.u = utf8Run{}
+		f.reset()
 		return out
-	case can, sub:
-		if f.state == fsPass {
-			out = append(out, c)
-		}
-		f.head = f.head[:0]
-		f.state = fsGround
+	case c == bel && f.state == parser.OscStringState:
+		return f.endString(out, belTerm)
+	case c >= utf8.RuneSelf:
+		f.scratch = f.u.feed(f.scratch[:0], c)
+	case c < 0x20 || c == 0x7f:
 		return out
+	default:
+		f.scratch = append(f.u.flush(f.scratch[:0]), c)
 	}
-	switch f.state {
-	case fsPass:
-		return append(out, c)
-	case fsDrop:
-		return out
-	}
-	f.head = append(f.head, c)
-	if f.dropStatus && bytes.Equal(f.head, []byte("\x1b]7501;")) {
-		f.state = fsDrop
-		f.head = f.head[:0]
-		return out
-	}
-	if decided, keep, seq := decideEarly(f.head); decided {
-		if keep {
-			out = append(out, seq...)
-			f.state = fsPass
-		} else {
-			f.state = fsDrop
-		}
-		f.head = f.head[:0]
-	} else if len(f.head) > stringHeadMax && (f.head[1] != ']' || len(f.head) > oscHoldMax) {
-		f.head = f.head[:0]
-		f.state = fsDrop
+	for _, d := range f.scratch {
+		out = f.put(out, d)
 	}
 	return out
 }
 
-func (f *queryFilter) Write2(out []byte, c byte) []byte {
-	return append(out, f.Write([]byte{c})...)
+func (f *queryFilter) put(out []byte, d byte) []byte {
+	switch f.mode {
+	case modePass:
+		return append(out, d)
+	case modeDrop:
+		return out
+	}
+	f.seq = append(f.seq, d)
+	if f.dropStatus && bytes.Equal(f.seq, statusHead) {
+		f.mode = modeDrop
+		f.seq = f.seq[:0]
+		return out
+	}
+	var decided, keep bool
+	emit := f.seq
+	if f.state == parser.OscStringState {
+		decided, keep = decideOSC(f.seq[2:])
+	} else {
+		decided, keep, emit = decideAPC(f.seq)
+	}
+	switch {
+	case decided && keep:
+		out = append(out, emit...)
+		f.mode = modePass
+		f.seq = f.seq[:0]
+	case decided:
+		f.mode = modeDrop
+		f.seq = f.seq[:0]
+	case len(f.seq) > oscHoldMax, f.state != parser.OscStringState && len(f.seq) > stringHeadMax:
+		f.mode = modeDrop
+		f.seq = f.seq[:0]
+	}
+	return out
+}
+
+func (f *queryFilter) endString(out, term []byte) []byte {
+	f.scratch = f.u.flush(f.scratch[:0])
+	for _, d := range f.scratch {
+		out = f.put(out, d)
+	}
+	switch f.mode {
+	case modePass:
+		out = append(out, term...)
+	case modeHold:
+		if keep, seq := f.decideEnd(); keep {
+			out = append(out, seq...)
+			out = append(out, term...)
+		}
+	}
+	f.reset()
+	return out
+}
+
+func (f *queryFilter) decideEnd() (bool, []byte) {
+	body := f.seq[2:]
+	if f.state == parser.OscStringState {
+		if decided, keep := decideOSC(body); decided {
+			return keep, f.seq
+		}
+		return !isOSCQuery(string(body)), f.seq
+	}
+	if bytes.HasPrefix(body, []byte("tsp")) {
+		return false, nil
+	}
+	if len(body) > 0 && body[0] == 'G' {
+		return kittyCommand(body[1:], nil)
+	}
+	return true, f.seq
+}
+
+func isRequest(seq []byte) bool {
+	if seq[1] == '[' {
+		return isCSIRequest(seq)
+	}
+	return len(seq) == 2 && seq[1] == 'Z'
+}
+
+func isDCSRequest(seq []byte) bool {
+	final := seq[len(seq)-1]
+	var inter []byte
+	for _, c := range seq[2 : len(seq)-1] {
+		if c >= 0x20 && c <= 0x2f {
+			inter = append(inter, c)
+		}
+	}
+	switch string(inter) {
+	case "$":
+		return final == 'q'
+	case "+":
+		return final == 'q' || final == 'Q'
+	}
+	return false
 }
 
 func isCSIRequest(seq []byte) bool {
@@ -191,103 +303,46 @@ func isCSIRequest(seq []byte) bool {
 		body = body[1:]
 	}
 	params, inter := body, ""
-	for j, c := range body {
-		if c >= 0x20 && c <= 0x2f {
-			params, inter = body[:j], string(body[j:])
-			break
-		}
+	if j := bytes.IndexFunc(body, func(r rune) bool { return r >= 0x20 && r <= 0x2f }); j >= 0 {
+		params, inter = body[:j], string(body[j:])
 	}
-	nums := strings.Split(string(params), ";")
-	for i, n := range nums {
-		nums[i] = trimZeros(n)
-	}
-	p := strings.Join(nums, ";")
-	first := nums[0]
-	switch {
-	case final == 'c' && inter == "":
-		return (prefix == 0 || prefix == '>' || prefix == '=') && (p == "" || p == "0")
-	case final == 'n' && inter == "":
-		if prefix == 0 {
-			return p == "5" || p == "6"
-		}
-		return prefix == '?' && isNumber(p)
-	case final == 'q' && inter == "":
-		return prefix == '>' && (p == "" || p == "0")
-	case final == 'p' && inter == "$":
-		return (prefix == 0 || prefix == '?') && isNumber(p)
-	case final == 'u' && inter == "":
-		return prefix == '?' && p == ""
-	case final == 'S' && inter == "":
-		return prefix == '?' && len(nums) >= 2 && isNumber(nums[0])
-	case final == 'm' && inter == "":
-		return prefix == '?' && isNumber(p)
-	case final == 't' && inter == "" && prefix == 0:
-		switch first {
-		case "11", "13", "14", "15", "16", "18", "19", "20", "21":
+	first, _, _ := strings.Cut(string(params), ";")
+	first, _, _ = strings.Cut(first, ":")
+	first = trimZeros(first)
+	switch inter {
+	case "":
+		switch final {
+		case 'c':
 			return true
+		case 'n':
+			return prefix == 0 || prefix == '?'
+		case 'q':
+			return prefix == '>'
+		case 'u', 'S', 'm':
+			return prefix == '?'
+		case 'x':
+			return prefix == 0
+		case 't':
+			switch first {
+			case "11", "13", "14", "15", "16", "18", "19", "20", "21":
+				return prefix == 0
+			}
 		}
-	case final == 'x' && inter == "" && prefix == 0:
-		return p == "" || p == "0" || p == "1"
-	case final == 'w' && inter == "$":
-		return prefix == 0 && (p == "1" || p == "2")
-	case final == 'u' && inter == "$":
-		return prefix == 0
-	case final == 'y' && inter == "*":
-		return prefix == 0
-	case final == 'v' && inter == "\"":
-		return prefix == 0
-	case final == 'u' && inter == "&":
-		return prefix == 0
+	case "$":
+		return final == 'p' || final == 'w' || final == 'u'
+	case "*":
+		return final == 'y'
+	case "\"":
+		return final == 'v'
+	case "&":
+		return final == 'u'
+	case "#":
+		return final == 'R'
 	}
 	return false
 }
 
-func isNumber(s string) bool {
-	if s == "" {
-		return false
-	}
-	_, err := strconv.Atoi(s)
-	return err == nil
-}
-
-func decideEarly(seq []byte) (decided, keep bool, out []byte) {
-	if len(seq) < 3 {
-		return false, false, nil
-	}
-	body := seq[2:]
-	switch seq[1] {
-	case ']':
-		return decideOSCEarly(seq)
-	case 'P':
-		if len(body) < 2 {
-			return false, false, nil
-		}
-		if bytes.HasPrefix(body, []byte("+q")) || bytes.HasPrefix(body, []byte("$q")) {
-			return true, false, nil
-		}
-		return true, true, seq
-	case '_':
-		if len(body) < 3 && bytes.HasPrefix([]byte("tsp"), body) {
-			return false, false, nil
-		}
-		if bytes.HasPrefix(body, []byte("tsp")) {
-			return true, false, nil
-		}
-		if body[0] != 'G' {
-			return true, true, seq
-		}
-		semi := bytes.IndexByte(body, ';')
-		if semi < 0 {
-			return false, false, nil
-		}
-		keep, out := kittyCommand(body[1:semi], body[semi:])
-		return true, keep, out
-	}
-	return false, false, nil
-}
-
-func decideOSCEarly(seq []byte) (decided, keep bool, out []byte) {
-	body := seq[2:]
+func decideOSC(body []byte) (decided, keep bool) {
 	semi := bytes.IndexByte(body, ';')
 	num := body
 	if semi >= 0 {
@@ -295,26 +350,45 @@ func decideOSCEarly(seq []byte) (decided, keep bool, out []byte) {
 	}
 	for _, c := range num {
 		if c < '0' || c > '9' {
-			return true, true, seq
+			return true, false
 		}
+	}
+	if len(num) > oscNumberMax {
+		return true, false
 	}
 	if semi < 0 {
-		if len(num) > oscNumberMax {
-			return true, false, nil
-		}
-		return false, false, nil
+		return false, false
 	}
 	switch trimZeros(string(num)) {
-	case "4", "5", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "21":
-		return false, false, nil
+	case "4", "5", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "21", "22", "50":
+		return false, false
 	case "52":
 		_, data, ok := bytes.Cut(body[semi+1:], []byte(";"))
-		if !ok || len(data) == 0 || (data[0] == '?' && len(data) == 1) {
-			return false, false, nil
+		if !ok || len(data) == 0 {
+			return false, false
 		}
+		return true, data[0] != '?'
+	}
+	return true, true
+}
+
+func decideAPC(seq []byte) (decided, keep bool, out []byte) {
+	body := seq[2:]
+	if len(body) < 3 && bytes.HasPrefix([]byte("tsp"), body) {
+		return false, false, nil
+	}
+	if bytes.HasPrefix(body, []byte("tsp")) {
+		return true, false, nil
+	}
+	if body[0] != 'G' {
 		return true, true, seq
 	}
-	return true, true, seq
+	semi := bytes.IndexByte(body, ';')
+	if semi < 0 {
+		return false, false, nil
+	}
+	keep, out = kittyCommand(body[1:semi], body[semi:])
+	return true, keep, out
 }
 
 func trimZeros(s string) string {
@@ -323,34 +397,6 @@ func trimZeros(s string) string {
 		return "0"
 	}
 	return t
-}
-
-func decideString(seq []byte) (bool, []byte) {
-	end := len(seq) - 1
-	if seq[end] == '\\' {
-		end--
-	}
-	body := seq[2:end]
-	switch seq[1] {
-	case ']':
-		if isOSCQuery(string(body)) {
-			return false, nil
-		}
-		return true, seq
-	case '_':
-		if bytes.HasPrefix(body, []byte("tsp")) {
-			return false, nil
-		}
-		if len(body) > 0 && body[0] == 'G' {
-			keep, out := kittyCommand(body[1:], seq[end:])
-			return keep, out
-		}
-	case 'P':
-		if bytes.HasPrefix(body, []byte("+q")) || bytes.HasPrefix(body, []byte("$q")) {
-			return false, nil
-		}
-	}
-	return true, seq
 }
 
 func kittyCommand(keys, rest []byte) (bool, []byte) {
@@ -380,25 +426,77 @@ func isOSCQuery(body string) bool {
 	case "4", "5":
 		parts := strings.Split(args, ";")
 		for i := 1; i < len(parts); i += 2 {
-			if parts[i] == "?" {
+			if strings.HasPrefix(parts[i], "?") {
 				return true
 			}
 		}
-	case "10", "11", "12", "13", "14", "15", "16", "17", "18", "19":
+	case "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "22", "50":
 		for p := range strings.SplitSeq(args, ";") {
-			if p == "?" {
+			if strings.HasPrefix(p, "?") {
 				return true
 			}
 		}
 	case "21":
 		for kv := range strings.SplitSeq(args, ";") {
-			if strings.HasSuffix(kv, "=?") || kv == "?" {
+			_, v, _ := strings.Cut(kv, "=")
+			if strings.HasPrefix(kv, "?") || strings.HasPrefix(v, "?") {
 				return true
 			}
 		}
 	case "52":
 		_, data, _ := strings.Cut(args, ";")
-		return data == "?"
+		return data == "" || strings.HasPrefix(data, "?")
 	}
 	return false
+}
+
+type utf8Run struct {
+	buf  [utf8.UTFMax]byte
+	n    int
+	need int
+}
+
+func (u *utf8Run) feed(dst []byte, c byte) []byte {
+	if u.need > 0 {
+		if c&0xc0 == 0x80 {
+			u.buf[u.n] = c
+			u.n++
+			if u.n < u.need {
+				return dst
+			}
+			n := u.n
+			u.n, u.need = 0, 0
+			r, size := utf8.DecodeRune(u.buf[:n])
+			switch {
+			case r == utf8.RuneError && size <= 1:
+				return append(dst, replaced...)
+			case r >= 0x80 && r <= 0x9f:
+				return dst
+			}
+			return append(dst, u.buf[:n]...)
+		}
+		dst = u.flush(dst)
+	}
+	var w int
+	switch {
+	case c >= 0xc2 && c <= 0xdf:
+		w = 2
+	case c >= 0xe0 && c <= 0xef:
+		w = 3
+	case c >= 0xf0 && c <= 0xf4:
+		w = 4
+	default:
+		return append(dst, replaced...)
+	}
+	u.buf[0] = c
+	u.n, u.need = 1, w
+	return dst
+}
+
+func (u *utf8Run) flush(dst []byte) []byte {
+	if u.need == 0 {
+		return dst
+	}
+	u.n, u.need = 0, 0
+	return append(dst, replaced...)
 }

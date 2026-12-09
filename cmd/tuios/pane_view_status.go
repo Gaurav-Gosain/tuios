@@ -79,7 +79,7 @@ func (v *paneView) writeOut(b []byte) {
 	defer v.outMu.Unlock()
 	_, _ = v.out.Write(b)
 	if len(b) > 0 {
-		v.between = v.filter.state == fsGround && !v.filter.esc && !endsMidRune(b)
+		v.between = v.filter.atGround() && !endsMidRune(b)
 	}
 	v.flushStatusLocked()
 }
