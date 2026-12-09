@@ -82,6 +82,13 @@ type FederationSession struct {
 	// Agents are the session's agent panes, which the agents view draws as
 	// rows of their own. Empty from a daemon that does not send them.
 	Agents []FederationAgent
+	// Dir, Branch and AgentTitle say where the session is, as the attached
+	// machine's own listing does: the focused pane's directory, the git
+	// branch there and the title of the first agent pane. The rail labels an
+	// unnamed session with them. Empty from a daemon that does not send them.
+	Dir        string
+	Branch     string
+	AgentTitle string
 }
 
 // FederationAgent is one agent pane of a session on another machine, as the
@@ -180,6 +187,9 @@ func refreshFederationCmd() tea.Cmd {
 					Global       bool              `json:"global"`
 					AgentState   string            `json:"agent_state"`
 					Agents       []FederationAgent `json:"agents"`
+					Dir          string            `json:"dir"`
+					Branch       string            `json:"branch"`
+					AgentTitle   string            `json:"agent_title"`
 				} `json:"sessions"`
 			} `json:"hosts"`
 		}
@@ -225,6 +235,9 @@ func refreshFederationCmd() tea.Cmd {
 					Global:       s.Global,
 					AgentState:   s.AgentState,
 					Agents:       s.Agents,
+					Dir:          s.Dir,
+					Branch:       s.Branch,
+					AgentTitle:   s.AgentTitle,
 				})
 			}
 			msg.Snapshot.Hosts = append(msg.Snapshot.Hosts, fh)
@@ -295,14 +308,11 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 		sessions := orderByKey(h.Sessions, func(s FederationSession) string { return s.Name },
 			m.sidebarSessionOrderFor(h.Name))
 		for _, s := range sessions {
-			title := s.Name
-			if s.DisplayName != "" {
-				title = s.DisplayName
-			}
 			out = append(out, sessiontree.Node{
 				Kind:        sessiontree.KindSession,
 				ID:          hostNodeID(h.Name) + ":" + s.Name,
-				Title:       title,
+				Title:       federationSessionTitle(s),
+				Branch:      s.Branch,
 				Host:        h.Name,
 				WindowCount: s.WindowCount,
 				Attached:    s.Attached,
@@ -311,6 +321,21 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 		}
 	}
 	return append(out, m.rexGroupNodes()...)
+}
+
+func federationSessionTitle(s FederationSession) string {
+	if s.DisplayName != "" {
+		return s.DisplayName
+	}
+	if session.IsGeneratedSessionName(s.Name) {
+		if s.AgentTitle != "" {
+			return s.AgentTitle
+		}
+		if s.Dir != "" {
+			return s.Dir
+		}
+	}
+	return s.Name
 }
 
 func (m *OS) hostAttention(host string) (blocked int, worst string) {

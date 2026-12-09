@@ -61,6 +61,9 @@ type remoteSessionRow struct {
 	Created      int64             `json:"created,omitempty"`
 	AgentState   string            `json:"agent_state,omitempty"`
 	Agents       []remoteAgentPane `json:"agents,omitempty"`
+	Dir          string            `json:"dir,omitempty"`
+	Branch       string            `json:"branch,omitempty"`
+	AgentTitle   string            `json:"agent_title,omitempty"`
 }
 
 type remoteAgentPane struct {
@@ -96,14 +99,16 @@ func plausibleWindowID(id string) bool {
 	return true
 }
 
+func clipRemoteText(s string) string {
+	if len(s) <= remoteAgentTextMax {
+		return s
+	}
+	return strings.ToValidUTF8(s[:remoteAgentTextMax], "")
+}
+
 func agentPanes(windows []WindowSummary) []remoteAgentPane {
 	var out []remoteAgentPane
-	clip := func(s string) string {
-		if len(s) <= remoteAgentTextMax {
-			return s
-		}
-		return strings.ToValidUTF8(s[:remoteAgentTextMax], "")
-	}
+	clip := clipRemoteText
 	for _, w := range windows {
 		if w.AgentState == "" || !plausibleWindowID(w.ID) {
 			continue
@@ -347,6 +352,9 @@ func sessionRowsOut(in []remoteSessionListRow) []remoteSessionRow {
 		}
 		left -= len(agents)
 		r.remoteSessionRow.Agents = agents
+		r.remoteSessionRow.Dir = clipRemoteText(r.remoteSessionRow.Dir)
+		r.remoteSessionRow.Branch = clipRemoteText(r.remoteSessionRow.Branch)
+		r.remoteSessionRow.AgentTitle = clipRemoteText(SessionAgentTitle(r.Windows))
 		rows = append(rows, r.remoteSessionRow)
 	}
 	return rows
@@ -595,6 +603,9 @@ func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 			LastActive:   s.LastActive,
 			Created:      s.Created,
 			AgentState:   rollUpAgentState(s.Windows),
+			Dir:          s.Dir,
+			Branch:       s.Branch,
+			AgentTitle:   SessionAgentTitle(s.Windows),
 		})
 	}
 	return out
