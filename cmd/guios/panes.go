@@ -665,8 +665,8 @@ func (a *App) cornerW(corner bool) float32 {
 	if !a.rightShown() {
 		w += hControl + sp2
 	}
-	if ownControls && a.win != nil {
-		w += max(controlsW+6+sp2-a.side.barW, 0)
+	if ownControls && a.win != nil && controlsW() > 0 {
+		w += max(controlsW()+6+sp2-a.side.barW, 0)
 	}
 	return w
 }

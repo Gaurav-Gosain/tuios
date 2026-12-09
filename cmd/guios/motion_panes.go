@@ -112,7 +112,10 @@ func flushLeases() {
 func (g *gated) ResizePixels(cols, rows, cellW, cellH int) error {
 	noteCell(cellW, cellH)
 	l := [4]int{cols, rows, cellW, cellH}
-	if heldLease(g, l, !tilesMoving.Load()) {
+	if winResizing.Load() {
+		holdLeases(time.Duration(winHold.Load()))
+	}
+	if heldLease(g, l, !tilesMoving.Load() || winResizing.Load()) {
 		return nil
 	}
 	leaseHold.mu.Lock()

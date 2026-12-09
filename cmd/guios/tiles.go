@@ -313,7 +313,7 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 			a.learnTiles(c, s.ID, target, ew, eh, right)
 		}
 		a.lease.restBefore = !moving
-		if !a.side.sliding && a.slides[s.ID] == nil {
+		if !a.side.sliding && a.slides[s.ID] == nil && !a.resizing(c.Now()) {
 			a.sendEndGrids(s.ID, target, ew, eh, right)
 		}
 	}
