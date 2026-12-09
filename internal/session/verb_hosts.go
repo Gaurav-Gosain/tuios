@@ -576,6 +576,9 @@ func federationErrorText(err error) (string, string) {
 	if errors.Is(err, federation.ErrUnknownHost) {
 		return err.Error(), ErrVerbUnknownHost
 	}
+	if ue, ok := errors.AsType[*federation.UnreachableError](err); ok && ue.Refused {
+		return err.Error(), ErrVerbForbidden
+	}
 	return err.Error(), ErrVerbHostUnreachable
 }
 

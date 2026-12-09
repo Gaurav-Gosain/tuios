@@ -128,8 +128,11 @@ func TestAHostOverTRP(t *testing.T) {
 // What it must do, and how each check could pass wrongly:
 //   - The TRP server refuses the link and logs the pinned name. A refusal for
 //     another reason (no link at all) would not log it.
-//   - tuios cp of a file to the far home does not end with exit 0. A copy to a
-//     host that is not up waits for it, so a deadline ends the copy.
+//   - tuios hosts says that the host refused the link, and names the pinned
+//     name. A host that is down for another reason would not name it.
+//   - tuios cp of a file to the far home stops at once with that reason. A
+//     copy to a host that is only down waits for it, so a deadline catches a
+//     copy that waits.
 //   - The file is not on the far machine. A cp that reports a failure after
 //     it wrote the file would pass the exit check alone.
 //
@@ -180,22 +183,17 @@ func TestAPinnedKeyLinksOnlyAsItsHost(t *testing.T) {
 	if err := os.WriteFile(src, []byte("not for phone\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The hub probes the host once the pin is kept. With the fix the TRP server
-	// refuses that link and logs why. Without it the host comes up.
+	// The hub probes the host once the pin is kept. With the fix the host
+	// refuses that link, and the listing says so and why. Without it the host
+	// comes up.
 	var listing string
-	waitUntil(t, "the TRP server refused the link, or build came up", 30*time.Second, func() (bool, string) {
-		if strings.Contains(trpReadLog(srv.log), "may only link as phone") {
-			return true, ""
-		}
+	waitUntil(t, "the listing named the refused link, or build came up", 30*time.Second, func() (bool, string) {
 		listing, _ = tuiosCLI(t, base, "hosts")
-		return strings.Contains(listing, "build") && strings.Contains(listing, " up "), listing
+		return strings.Contains(listing, "refused this link") || strings.Contains(listing, " up "), listing
 	})
-	listing, _ = tuiosCLI(t, base, "hosts")
 	fmt.Fprintf(&report, "$ tuios hosts\n%s\n", listing)
 
-	// A copy to a host that is not up waits for the host, so a refused link
-	// shows as a copy that does not end. The deadline ends it.
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, tuiosBin, "cp", "--json", src, "build:~/")
 	cmd.Dir = workDirIn(t, base)
@@ -205,10 +203,19 @@ func TestAPinnedKeyLinksOnlyAsItsHost(t *testing.T) {
 	if err == nil {
 		t.Fatalf("ASSERTION: a key pinned to phone copied a file to the far home as another machine\n%s", out)
 	}
+	if !strings.Contains(listing, "refused this link") || !strings.Contains(listing, "only as phone") {
+		t.Fatalf("ASSERTION: the listing does not say that the host refused the link, and why:\n%s", listing)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("ASSERTION: cp waited for a host that refused the link, and did not stop:\n%s", out)
+	}
+	if !strings.Contains(string(out), "only as phone") {
+		t.Fatalf("ASSERTION: cp stopped without the reason the host gave:\n%s", out)
+	}
 	if _, err := os.Stat(filepath.Join(farHome(remote), "secret.txt")); err == nil {
 		t.Fatalf("ASSERTION: cp failed, but the file is on the far machine")
 	}
-	if log := trpReadLog(srv.log); !strings.Contains(log, "may only link as phone") {
+	if log := trpReadLog(srv.log); !strings.Contains(log, "only as phone") {
 		t.Fatalf("ASSERTION: cp failed, but the TRP server log does not name the pin:\n%s", log)
 	}
 }

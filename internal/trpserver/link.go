@@ -7,7 +7,6 @@ import (
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -40,10 +39,10 @@ func (cs *clientSession) linkPeerAllowed(claimed string) error {
 		return nil
 	}
 	if tuiosession.ValidLinkPeerName(cs.peer) != nil {
-		return errfmt.Errorf("this key may not link over TRP: its authorized_keys command names no machine")
+		return &federation.LinkRefusal{Reason: "The key of this machine names no machine on the host, so the host refuses links over TRP."}
 	}
 	if claimed != "" && claimed != cs.peer {
-		return errfmt.Errorf("this key may only link as %s, and the link names itself %s", cs.peer, claimed)
+		return &federation.LinkRefusal{Reason: "The host lets the key of this machine link only as " + cs.peer + ", and this machine links as " + claimed + "."}
 	}
 	return nil
 }
