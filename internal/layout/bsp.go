@@ -793,7 +793,10 @@ func findLeafInSubtree(node *TileNode) *TileNode {
 	return findLeafInSubtree(node.Right)
 }
 
-// RotateSplit toggles the split direction at the parent of the given window
+// RotateSplit toggles the split direction at the parent of the given window.
+// Under SchemeColumns that split may hold a column share such as 3/4, so a
+// split rotated to top/bottom is set to halves, and the columns are made equal
+// again either way.
 func (t *BSPTree) RotateSplit(windowID int) {
 	node := t.WindowToNode[windowID]
 	if node == nil || node.Parent == nil {
@@ -806,6 +809,17 @@ func (t *BSPTree) RotateSplit(windowID int) {
 	} else {
 		parent.SplitType = SplitVertical
 	}
+	t.rebalanceRotatedColumns(parent)
+}
+
+func (t *BSPTree) rebalanceRotatedColumns(rotated *TileNode) {
+	if t.AutoScheme != SchemeColumns {
+		return
+	}
+	if rotated.SplitType == SplitHorizontal {
+		rotated.SplitRatio = 0.5
+	}
+	t.EqualizeColumns()
 }
 
 // SwapWindows swaps the positions of two windows in the tree

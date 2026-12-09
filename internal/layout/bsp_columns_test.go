@@ -290,6 +290,52 @@ func TestColumns_AdoptedOnATreeAnotherSchemeBuilt(t *testing.T) {
 	}
 }
 
+// TestColumns_RotateSplitRebalances: a column's split holds a share such as
+// 3/4, which as a top/bottom split would leave a strip a quarter of the screen
+// tall. Rotating to top/bottom halves the stack and the columns left are
+// equal; rotating back makes every pane an equal column again. Under spiral
+// the same rotate keeps the ratio the split had.
+func TestColumns_RotateSplitRebalances(t *testing.T) {
+	bounds := layout.Rect{X: 0, Y: 0, W: 300, H: 60}
+	tree := columnsTree(4, bounds, 0)
+
+	tree.RotateSplit(4)
+	rects := tree.ApplyLayout(bounds, 0)
+	if rects[4].W != bounds.W || rects[4].H != bounds.H/2 {
+		t.Errorf("after rotate: the rotated pane is %v, want the bottom half of the screen", rects[4])
+	}
+	for _, id := range []int{1, 2, 3} {
+		if w := rects[id].W; w < 99 || w > 101 {
+			t.Errorf("after rotate: window %d is %d wide, want 100±1 (%v)", id, w, rects)
+		}
+	}
+
+	tree.RotateSplit(4)
+	assertEqualColumns(t, columnsOf(tree, bounds, 0), bounds, 0, "after rotating back")
+
+	inner := columnsTree(4, bounds, 0)
+	inner.RotateSplit(2)
+	rects = inner.ApplyLayout(bounds, 0)
+	if rects[1].H != rects[2].H || rects[1].W != rects[2].W {
+		t.Errorf("after rotating an inner split: the stacked panes are %v and %v, want equal halves of a column", rects[1], rects[2])
+	}
+	for _, id := range []int{1, 3, 4} {
+		if w := rects[id].W; w < 99 || w > 101 {
+			t.Errorf("after rotating an inner split: window %d is %d wide, want 100±1 for three columns (%v)", id, w, rects)
+		}
+	}
+
+	spiral := layout.NewBSPTree()
+	spiral.AutoScheme = layout.SchemeSpiral
+	spiral.InsertWindow(1, 0, layout.SplitNone, 0, bounds, 0)
+	spiral.InsertWindow(2, 1, layout.SplitNone, 0, bounds, 0)
+	spiral.Root.SplitRatio = 0.75
+	spiral.RotateSplit(2)
+	if spiral.Root.SplitRatio != 0.75 {
+		t.Errorf("spiral: rotate changed the ratio to %v, want 0.75", spiral.Root.SplitRatio)
+	}
+}
+
 // TestColumns_OtherSchemesUnaffected: under each of the other four schemes an
 // insert splits the focused pane and leaves every ratio where it was, and a
 // remove does the same. The columns scheme runs through the same steps as the
