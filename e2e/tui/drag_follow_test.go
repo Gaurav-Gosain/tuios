@@ -143,7 +143,7 @@ func TestRailFileDragFollowsPointer(t *testing.T) {
 			if err := term.Type(move(hx+(restX-hx)*i/4, railRow+(restY-railRow)*i/4)); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(mouseGap)
+			pause(t, "space the moves as a hand does", mouseGap)
 		}
 		followPointer(t, term, followRig{name: name, railCol: railCol, railRow: railRow, area: area, report: move, round: "terminal"})
 		if err := term.Type(osc72("t=m:x=-1:y=-1") + osc72("t=e:x=4:y=1")); err != nil {
@@ -206,19 +206,17 @@ func TestHeldPaneDropZoneFollowsPointer(t *testing.T) {
 	t0 := time.Now()
 	mouseMotionNoWait(t, term, x, y)
 	var shown, moved time.Duration
-	for shown == 0 || moved == 0 {
-		s := term.Screen()
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		if moved == 0 && cornerAt(s, held.X, held.Y) {
 			moved = time.Since(t0)
 		}
 		if shown == 0 && changed(s) {
 			shown = time.Since(t0)
 		}
-		if time.Since(t0) > 5*time.Second {
-			saveArtifact(t, term, art, "2-no-zone")
-			t.Fatalf("within 5s of the move the held pane moved after %v and the zone showed after %v:\n%s", moved, shown, term.Snapshot())
-		}
-		time.Sleep(500 * time.Microsecond)
+		return shown != 0 && moved != 0
+	}, 5*time.Second); err != nil {
+		saveArtifact(t, term, art, "2-no-zone")
+		t.Fatalf("within 5s of the move the held pane moved after %v and the zone showed after %v:\n%s", moved, shown, term.Snapshot())
 	}
 	saveArtifact(t, term, art, "2-zone-shown")
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "2-zone-shown")
@@ -302,12 +300,15 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	}
 	settle := func(x, y int, from time.Time) time.Duration {
 		t.Helper()
-		deadline := from.Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			if px, py, ok := pointerOf(term.Screen()); ok && px == x && py == y {
-				return time.Since(from)
+		var at time.Time
+		if err := term.WaitFor(func(s tuitest.Screen) bool {
+			if px, py, ok := pointerOf(s); ok && px == x && py == y {
+				at = time.Now()
+				return true
 			}
-			time.Sleep(500 * time.Microsecond)
+			return false
+		}, time.Until(from.Add(5*time.Second))); err == nil {
+			return at.Sub(from)
 		}
 		frame("stuck")
 		px, py, _ := pointerOf(term.Screen())
@@ -345,6 +346,8 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	sent := make([]time.Time, streamN)
 	c0 = cpuTicks(pid)
 	ts := time.Now()
+	pace := time.NewTicker(gap)
+	defer pace.Stop()
 	for i, p := range path {
 		sent[i] = time.Now()
 		send(rig.report(p[0], p[1]))
@@ -356,7 +359,7 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 		if i == streamN/2 {
 			frame("mid-stream")
 		}
-		time.Sleep(gap)
+		<-pace.C
 	}
 	last := path[streamN-1]
 	streamLatency := settle(last[0], last[1], sent[streamN-1])
