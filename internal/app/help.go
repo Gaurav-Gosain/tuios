@@ -918,6 +918,11 @@ func helpTabLabel(name string) string {
 	return name
 }
 
+func (m *OS) renderHelpPanel() (string, overlay.Geometry, []overlayRowHit) {
+	content, geo := m.RenderHelpMenu()
+	return content, geo, nil
+}
+
 // RenderHelpMenu renders the keybindings overlay on the shared panel grammar.
 func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	categories := m.HelpCategories()

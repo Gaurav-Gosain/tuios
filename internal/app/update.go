@@ -774,6 +774,7 @@ type foreignSessionsChangedMsg struct{}
 // one somebody writes. One comparison, once, is the whole cost, and it answers
 // nil without allocating for a client whose rail has no files section.
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.noteStateChange(msg)
 	defer m.settleNest()
 	defer m.settleWindowModeOff()
 	if _, ok := msg.(flushMsg); ok {

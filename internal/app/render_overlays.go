@@ -155,7 +155,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowCommandPalette {
-		content, geo, rows := m.renderCommandPalette()
+		content, geo, rows := m.fadingPanel("palette", m.renderCommandPalette)
 		layers = m.placeOverlayPanel(layers, "palette", content, geo, rows)
 	}
 
@@ -216,7 +216,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowSettings {
-		content, geo, rows := m.renderSettings()
+		content, geo, rows := m.fadingPanel("settings", m.renderSettings)
 		layers = m.placeOverlayPanel(layers, "settings", content, geo, rows)
 	}
 
@@ -385,7 +385,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowHelp {
-		content, geo := m.RenderHelpMenu()
+		content, geo, _ := m.fadingPanel("help", m.renderHelpPanel)
 		layers = m.placeOverlayPanel(layers, "help", content, geo, nil)
 	}
 
