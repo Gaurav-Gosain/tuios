@@ -27,6 +27,7 @@ type paletteState struct {
 	list        ui.ListState
 	reveal      bool
 	convs       []hostConversation
+	convRev     int
 	only        bool
 	gen         int
 	custom      []paletteItem
@@ -59,7 +60,7 @@ type paletteItem struct {
 var paletteDanger = map[string]bool{"app.quitAll": true, "session.close": true}
 
 func (a *App) openPalette() {
-	a.pal = paletteState{open: true, reveal: true, gen: a.pal.gen + 1, list: a.pal.list}
+	a.pal = paletteState{open: true, reveal: true, gen: a.pal.gen + 1, list: a.pal.list, convs: a.pal.convs, convRev: a.pal.convRev}
 	a.loadConversations()
 	a.loadPlugins()
 }
@@ -85,10 +86,14 @@ func (a *App) loadConversations() {
 				if a.pal.gen != gen || !a.pal.open {
 					return
 				}
+				convs := slices.DeleteFunc(slices.Clone(a.pal.convs), func(o hostConversation) bool { return o.host == h || !slices.Contains(a.hosts, o.host) })
 				for _, cv := range list {
-					a.pal.convs = append(a.pal.convs, hostConversation{h, cv})
+					convs = append(convs, hostConversation{h, cv})
 				}
-				slices.SortStableFunc(a.pal.convs, func(x, y hostConversation) int { return cmp.Compare(y.Updated, x.Updated) })
+				slices.SortStableFunc(convs, func(x, y hostConversation) int { return cmp.Compare(y.Updated, x.Updated) })
+				if !slices.Equal(convs, a.pal.convs) {
+					a.pal.convs, a.pal.convRev = convs, a.pal.convRev+1
+				}
 			})
 		}()
 	}
@@ -494,6 +499,136 @@ func (a *App) paletteRanked() []paletteItem {
 	return items
 }
 
+type paletteKey struct {
+	rev      uint64
+	query    string
+	selected string
+	convs    int
+	only     bool
+}
+
+type paletteCache struct {
+	key    paletteKey
+	items  []paletteItem
+	titleW float32
+	ok     bool
+}
+
+func (a *App) paletteList(c *ui.Context) ([]paletteItem, float32) {
+	if a.pal.custom != nil {
+		items := a.paletteRanked()
+		return items, paletteTitleW(c, items)
+	}
+	k := paletteKey{rev: a.rev, query: a.pal.query, selected: a.selected, convs: a.pal.convRev, only: a.pal.only}
+	pc := &a.palCache
+	if !pc.ok || pc.key != k {
+		pc.items = a.paletteRanked()
+		pc.titleW = paletteTitleW(c, pc.items)
+		pc.key, pc.ok = k, true
+	}
+	return pc.items, pc.titleW
+}
+
+func paletteTitleW(c *ui.Context, items []paletteItem) float32 {
+	w := float32(0)
+	for i := range min(len(items), 60) {
+		w = max(w, natural(c, items[i].title, fsBody, 0)+1)
+	}
+	return w
+}
+
+func (a *App) paletteResults(c *ui.Context, pal *palette, items []paletteItem, titleW float32, ls *ui.ListState, reveal bool, chosen *func()) ui.Element {
+	type palRow struct{ head, item int }
+	rows := make([]palRow, 0, len(items)+len(paletteGroups))
+	lastKind := -1
+	chosenRow := 0
+	for i := range items {
+		kind := items[i].kind()
+		if kind != lastKind && a.pal.query == "" && !a.pal.only && a.pal.custom == nil {
+			rows = append(rows, palRow{head: kind, item: -1})
+		}
+		lastKind = kind
+		if i == a.pal.index {
+			chosenRow = len(rows)
+		}
+		rows = append(rows, palRow{head: -1, item: i})
+	}
+	if reveal {
+		if a.pal.index == 0 {
+			ls.ScrollTo(0, ui.Start)
+		} else {
+			ls.ScrollIntoView(chosenRow)
+		}
+	}
+	return ui.List(c.Key("results"), ls, len(rows), func(r int) {
+		if h := rows[r].head; h >= 0 {
+			ui.Text(c, paletteGroups[h]()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textFaint).
+				SingleLine().Padding(10, 10, 4, 10)
+			return
+		}
+		i := rows[r].item
+		it := items[i]
+		kind := it.kind()
+		row := ui.Row(c.Key(i)).Height(hRow+2).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(rRow)
+		if i == a.pal.index {
+			row.Background(paletteSel(pal))
+		} else if row.Hovered() {
+			row.Background(pal.rowHover)
+		}
+		if row.Clicked() {
+			*chosen = it.run
+		}
+		if it.menu != nil {
+			row.ContextMenu(it.menu)
+		}
+		row.Children(func() {
+			switch kind {
+			case paletteSession:
+				if dotted(it.session.Status) {
+					statusIcon(c, pal, proto.Idle, false, 14)
+				} else {
+					statusIcon(c, pal, it.session.Status, it.session.Unread, 14)
+				}
+			case palettePane:
+				if st, _, _ := a.paneMark(it.pane); dotted(st) {
+					ui.Icon(c, programIcon(it.pane)).Size(14, 14).TextColor(pal.textFaint)
+				} else {
+					a.paneIcon(c, pal, it.pane, 14)
+				}
+			case paletteConversation:
+				ui.Icon(c, programIcon(&proto.Pane{Agent: it.conv.Agent})).Size(14, 14).TextColor(pal.textFaint)
+			default:
+				ui.Box(c).Size(14, 14).Shrink(0)
+			}
+			col := pal.text
+			if len(it.hits) > 0 {
+				col = pal.textMuted
+			}
+			if it.danger {
+				col = pal.dangerText
+			}
+			ui.Row(c).Width(titleW).Shrink(1).MinWidth(48).Gap(sp2).AlignItems(ui.Center).Children(func() {
+				ui.RichText(c, paletteSpans(it.title, it.hits, pal)...).FontSize(fsBody).TextColor(col).
+					SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+				switch {
+				case kind == paletteSession:
+					railDot(c, pal, it.session.Status)
+				case kind == palettePane:
+					st, _, _ := a.paneMark(it.pane)
+					railDot(c, pal, st)
+				}
+			})
+			oneLine(c, it.detail, fsSmall, 0).TextColor(pal.textFaint).Shrink(4).MaxWidthPercent(45)
+			ui.Spacer(c)
+			for _, k := range it.keys {
+				if k != "" {
+					kbd(c, pal, k)
+				}
+			}
+		})
+	})
+}
+
 func (a *App) paletteStep(d, n int) {
 	if n == 0 {
 		return
@@ -514,8 +649,7 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 	if !a.pal.open {
 		return
 	}
-	ranked := a.pal.query
-	items := a.paletteRanked()
+	items, titleW := a.paletteList(c)
 	a.pal.index = min(max(a.pal.index, 0), max(len(items)-1, 0))
 
 	var chosen func()
@@ -556,8 +690,8 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 				a.paletteStep(-palettePage, len(items))
 			}
 			if a.sheetInput("palette", in) || in.Submitted() || c.Shortcut(0, ui.KeyEnter) {
-				if a.pal.query != ranked {
-					items = a.paletteRanked()
+				if again, _ := a.paletteList(c); len(again) != len(items) || len(again) > 0 && &again[0] != &items[0] {
+					items = again
 					a.pal.index = min(max(a.pal.index, 0), max(len(items)-1, 0))
 				}
 				if len(items) > 0 {
@@ -566,107 +700,15 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			}
 		})
 		ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
-		type palRow struct{ head, item int }
-		rows := make([]palRow, 0, len(items)+len(paletteGroups))
-		lastKind := -1
-		chosenRow := 0
-		for i := range items {
-			kind := items[i].kind()
-			if kind != lastKind && a.pal.query == "" && !a.pal.only && a.pal.custom == nil {
-				rows = append(rows, palRow{head: kind, item: -1})
-			}
-			lastKind = kind
-			if i == a.pal.index {
-				chosenRow = len(rows)
-			}
-			rows = append(rows, palRow{head: -1, item: i})
-		}
-		ls := &a.pal.list
-		if a.pal.reveal {
-			if a.pal.index == 0 {
-				ls.ScrollTo(0, ui.Start)
-			} else {
-				ls.ScrollIntoView(chosenRow)
-			}
-		}
 		rowW := width - 2*6 - 2*10
-		titleW := float32(0)
-		for i := range min(len(items), 60) {
-			titleW = max(titleW, natural(c, items[i].title, fsBody, 0)+1)
-		}
 		titleW = min(titleW, rowW*0.4)
+		reveal := a.pal.reveal
 		a.pal.reveal = false
 		if len(items) == 0 {
 			ui.Text(c, none).FontSize(fsBody).TextColor(pal.textFaint).Padding(18, 18).LineHeight(1.4).MaxLines(3)
 			return
 		}
-		list := ui.List(c.Key("results"), ls, len(rows), func(r int) {
-			if h := rows[r].head; h >= 0 {
-				ui.Text(c, paletteGroups[h]()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textFaint).
-					SingleLine().Padding(10, 10, 4, 10)
-				return
-			}
-			i := rows[r].item
-			it := items[i]
-			kind := it.kind()
-			row := ui.Row(c.Key(i)).Height(hRow+2).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(rRow)
-			if i == a.pal.index {
-				row.Background(paletteSel(pal))
-			} else if row.Hovered() {
-				row.Background(pal.rowHover)
-			}
-			if row.Clicked() {
-				chosen = it.run
-			}
-			if it.menu != nil {
-				row.ContextMenu(it.menu)
-			}
-			row.Children(func() {
-				switch kind {
-				case paletteSession:
-					if dotted(it.session.Status) {
-						statusIcon(c, pal, proto.Idle, false, 14)
-					} else {
-						statusIcon(c, pal, it.session.Status, it.session.Unread, 14)
-					}
-				case palettePane:
-					if st, _, _ := a.paneMark(it.pane); dotted(st) {
-						ui.Icon(c, programIcon(it.pane)).Size(14, 14).TextColor(pal.textFaint)
-					} else {
-						a.paneIcon(c, pal, it.pane, 14)
-					}
-				case paletteConversation:
-					ui.Icon(c, programIcon(&proto.Pane{Agent: it.conv.Agent})).Size(14, 14).TextColor(pal.textFaint)
-				default:
-					ui.Box(c).Size(14, 14).Shrink(0)
-				}
-				col := pal.text
-				if len(it.hits) > 0 {
-					col = pal.textMuted
-				}
-				if it.danger {
-					col = pal.dangerText
-				}
-				ui.Row(c).Width(titleW).Shrink(1).MinWidth(48).Gap(sp2).AlignItems(ui.Center).Children(func() {
-					ui.RichText(c, paletteSpans(it.title, it.hits, pal)...).FontSize(fsBody).TextColor(col).
-						SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
-					switch {
-					case kind == paletteSession:
-						railDot(c, pal, it.session.Status)
-					case kind == palettePane:
-						st, _, _ := a.paneMark(it.pane)
-						railDot(c, pal, st)
-					}
-				})
-				oneLine(c, it.detail, fsSmall, 0).TextColor(pal.textFaint).Shrink(4).MaxWidthPercent(45)
-				ui.Spacer(c)
-				for _, k := range it.keys {
-					if k != "" {
-						kbd(c, pal, k)
-					}
-				}
-			})
-		})
+		list := a.paletteResults(c, pal, items, titleW, &a.pal.list, reveal, &chosen)
 		a.pal.scroll.track(c, list).Grow(1).MinHeight(0).Padding(6, 6, 18, 6)
 		ui.Box(c.Key("foot-fade")).Absolute().Left(0).Right(0).Bottom(0).Height(12).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, From: pal.popover.Alpha(0), To: pal.popover})
@@ -786,18 +828,50 @@ func (a *App) shortcuts(c *ui.Context) {
 	}
 }
 
-const paletteWarmAfter = 1500 * time.Millisecond
+const (
+	paletteWarmAfter  = 1500 * time.Millisecond
+	paletteWarmClosed = 400 * time.Millisecond
+)
 
-func (a *App) warmPalette(c *ui.Context) {
+func (a *App) warmPalette(c *ui.Context, pal *palette) {
 	w := &a.palWarm
-	if w.done || !a.loaded || a.pal.open {
+	if a.pal.open {
+		w.at, w.closed = c.Now(), true
+		return
+	}
+	if !a.loaded || w.done && !w.closed {
 		return
 	}
 	if w.at.IsZero() {
 		w.at = c.Now()
 	}
-	if d := c.Now().Sub(w.at); d < paletteWarmAfter {
-		c.After(paletteWarmAfter - d)
+	wait := paletteWarmAfter
+	if w.closed {
+		wait = paletteWarmClosed
+	}
+	if d := c.Now().Sub(w.at); d < wait {
+		c.After(wait - d)
+		return
+	}
+	w.closed = false
+	kept := a.pal
+	a.pal = paletteState{convs: kept.convs, convRev: kept.convRev}
+	items, titleW := a.paletteList(c)
+	if !w.done && len(items) > 0 {
+		ww, wh := c.Size()
+		width := float32(paletteW)
+		if ww > 0 {
+			width = min(width, ww-2*sp4)
+		}
+		var ls ui.ListState
+		var none func()
+		ui.Box(c.Key("palette-warm")).Absolute().Top(0).Left(0).Width(width).Height(min(480, wh*0.7)).
+			Opacity(0.002).PassThrough().Children(func() {
+			a.paletteResults(c, pal, items, min(titleW, (width-32)*0.4), &ls, false, &none).Grow(1).Padding(6)
+		})
+	}
+	a.pal = kept
+	if w.done {
 		return
 	}
 	w.done = true
@@ -810,7 +884,7 @@ func (a *App) warmPalette(c *ui.Context) {
 	for _, g := range paletteGroups {
 		measure(g(), fsSmall, wMedium)
 	}
-	for i, it := range a.paletteItems() {
+	for i, it := range items {
 		if i == 24 {
 			break
 		}

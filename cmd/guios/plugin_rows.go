@@ -90,7 +90,7 @@ func (a *App) loadPlugins() {
 			return
 		}
 		rows := pluginRowsOf(l)
-		a.update(func() { a.plugins = rows })
+		a.update(func() { a.plugins, a.rev = rows, a.rev+1 })
 	}()
 }
 

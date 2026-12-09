@@ -242,6 +242,7 @@ func (a *App) applyHosts(reps []client.HostReport, load client.HostReport) {
 	}
 	a.hosts = keep
 	a.hostsKnown = true
+	a.rev++
 	first := map[string]string{}
 	for _, h := range keep[1:] {
 		h.alias = ""

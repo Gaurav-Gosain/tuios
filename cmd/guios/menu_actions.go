@@ -236,10 +236,21 @@ func configKeyOf(accel string) string {
 	return strings.Join(parts, "+")
 }
 
+var glyphMemo sync.Map
+
 func glyphs(accel string) string {
 	if accel == "" {
 		return ""
 	}
+	if g, ok := glyphMemo.Load(accel); ok {
+		return g.(string)
+	}
+	g := glyphsOf(accel)
+	glyphMemo.Store(accel, g)
+	return g
+}
+
+func glyphsOf(accel string) string {
 	parts := strings.Split(accel, "+")
 	key := parts[len(parts)-1]
 	if key == "" && len(parts) > 1 {
@@ -274,17 +285,24 @@ func glyphs(accel string) string {
 	if cmd {
 		b.WriteString("⌘")
 	}
-	names := map[string]string{
-		"enter": "↵", "return": "↵", "tab": "⇥", "space": "Space", "backspace": "⌫", "delete": "⌦",
-		"escape": "⎋", "esc": "⎋", "up": "↑", "down": "↓", "left": "←", "right": "→",
-		"home": "⇱", "end": "⇲", "pageup": "⇞", "pagedown": "⇟", "plus": "+",
-	}
-	if n, ok := names[strings.ToLower(key)]; ok {
+	if n, ok := keyGlyphs[strings.ToLower(key)]; ok {
 		b.WriteString(n)
 	} else {
 		b.WriteString(strings.ToUpper(key))
 	}
 	return b.String()
+}
+
+var keyGlyphs = map[string]string{
+	"enter": "↵", "return": "↵", "tab": "⇥", "space": "Space", "backspace": "⌫", "delete": "⌦",
+	"escape": "⎋", "esc": "⎋", "up": "↑", "down": "↓", "left": "←", "right": "→",
+	"home": "⇱", "end": "⇲", "pageup": "⇞", "pagedown": "⇟", "plus": "+",
+}
+
+var keyWords = map[string]string{
+	"enter": "Enter", "return": "Enter", "tab": "Tab", "space": "Space", "backspace": "Backspace", "delete": "Del",
+	"escape": "Esc", "esc": "Esc", "up": "↑", "down": "↓", "left": "←", "right": "→",
+	"home": "Home", "end": "End", "pageup": "PgUp", "pagedown": "PgDn", "plus": "+",
 }
 
 func words(mods []string, key string) string {
@@ -316,12 +334,7 @@ func words(mods []string, key string) string {
 	if shift {
 		out = append(out, "Shift")
 	}
-	names := map[string]string{
-		"enter": "Enter", "return": "Enter", "tab": "Tab", "space": "Space", "backspace": "Backspace", "delete": "Del",
-		"escape": "Esc", "esc": "Esc", "up": "↑", "down": "↓", "left": "←", "right": "→",
-		"home": "Home", "end": "End", "pageup": "PgUp", "pagedown": "PgDn", "plus": "+",
-	}
-	if n, ok := names[strings.ToLower(key)]; ok {
+	if n, ok := keyWords[strings.ToLower(key)]; ok {
 		key = n
 	} else {
 		key = strings.ToUpper(key)

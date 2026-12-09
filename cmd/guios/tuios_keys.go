@@ -66,6 +66,7 @@ func (a *App) loadKeys() {
 	if leader == "" {
 		leader = "ctrl+b"
 	}
+	a.rev++
 	tk.reg = config.NewKeybindRegistry(cfg)
 	tk.copyPipes = cfg.Keybindings.CopyPipes()
 	tk.copyCommand = strings.TrimSpace(cfg.Appearance.Selection.CopyCommand)

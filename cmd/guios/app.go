@@ -156,9 +156,12 @@ type App struct {
 	cardBox    map[string]ui.Rect
 	guesses    map[string]*splitGuess
 	palWarm    struct {
-		at   time.Time
-		done bool
+		at     time.Time
+		done   bool
+		closed bool
 	}
+	palCache                  paletteCache
+	rev                       uint64
 	sidebarSlide              sideSlide
 	cmdAt                     time.Time
 	wantFocus                 string
@@ -304,6 +307,7 @@ func (a *App) loadPrefs() {
 }
 
 func (a *App) savePrefs() {
+	a.rev++
 	a.prefs.Selected = a.selected
 	b, err := json.MarshalIndent(a.prefs, "", "  ")
 	if err != nil {
@@ -378,6 +382,7 @@ func (a *App) event(h *host, cl *client.Client, m proto.Message) {
 }
 
 func (a *App) setState(h *host, st proto.State) {
+	a.rev++
 	first, hostFirst := !a.loaded, !h.loaded
 	h.loaded = true
 	if st.Conversations != h.convGen || hostFirst {
@@ -946,6 +951,7 @@ func (a *App) zoom(steps int, reset bool) {
 func (a *App) applySettings(s settings.Settings) { a.apply(s, true) }
 
 func (a *App) apply(s settings.Settings, save bool) {
+	a.rev++
 	old := a.applied
 	a.set, a.applied = s, s.Clone()
 	if save {
