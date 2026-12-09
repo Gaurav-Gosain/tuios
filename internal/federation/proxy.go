@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
+
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 // ServeProxyFor is the remote end of a link: what `tuios stdio-proxy` runs.
@@ -56,6 +58,9 @@ func serveStream(s *Stream, dial func(StreamOpen) (net.Conn, error)) {
 
 	conn, err := dial(s.open)
 	if err != nil {
+		if r, ok := errors.AsType[*LinkRefusal](err); ok {
+			writeRefusal(s, r)
+		}
 		return
 	}
 	defer func() { _ = conn.Close() }()
@@ -105,6 +110,27 @@ func serveHalfClose(s *Stream, conn net.Conn) {
 	}
 	<-done
 	_ = s.Close()
+}
+
+// LinkRefusalCode is the error code of the line the remote end of a link
+// writes on a stream it refuses with a LinkRefusal.
+const LinkRefusalCode = "link_refused"
+
+// LinkRefusal is a dial error that the remote end of a link reports to the hub
+// before it closes the stream, so the hub can say why the host refused it.
+// Reason is plain text a person on the hub reads.
+type LinkRefusal struct{ Reason string }
+
+func (e *LinkRefusal) Error() string { return e.Reason }
+
+// writeRefusal writes the refusal as a verb error line. The hub's first call
+// on a link is hello, which reads it as the answer.
+func writeRefusal(s *Stream, r *LinkRefusal) {
+	line, err := jsonx.Marshal(map[string]any{"error": RemoteError{Code: LinkRefusalCode, Message: r.Reason}})
+	if err != nil {
+		return
+	}
+	_, _ = s.Write(append(line, '\n'))
 }
 
 type rwc struct {

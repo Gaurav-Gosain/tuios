@@ -113,6 +113,7 @@ type link struct {
 	reason          string
 	detail          string
 	failure         SSHFailure
+	refused         bool
 	approvalURL     string
 	approvalRefused bool
 	shake           Handshake
@@ -177,12 +178,19 @@ func (l *link) setUnreachable(reason, detail string) {
 }
 
 func (l *link) setFailure(status Status, reason, detail string, failure SSHFailure) {
+	l.setState(status, reason, detail, failure, false)
+}
+
+// setState records the link's state. refused marks a host that answered and
+// refused the link, so a connection to it fails at once instead of waiting.
+func (l *link) setState(status Status, reason, detail string, failure SSHFailure, refused bool) {
 	l.mu.Lock()
 	changed := l.status != status
 	l.status = status
 	l.reason = reason
 	l.detail = detail
 	l.failure = failure
+	l.refused = refused
 	if status != StatusApproval {
 		l.approvalURL = ""
 		l.approvalRefused = false
@@ -548,7 +556,7 @@ preamble:
 		l.mu.Lock()
 		l.shake = shake
 		l.mu.Unlock()
-		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, tr.Diagnostic())))
+		l.setState(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, tr.Diagnostic())), "", verr.refused)
 		closeAll()
 		<-muxDone
 		return false
@@ -766,9 +774,10 @@ func (l *link) askWaiting(ctx context.Context) {
 }
 
 type handshakeError struct {
-	status Status
-	reason string
-	detail string
+	status  Status
+	reason  string
+	detail  string
+	refused bool
 }
 
 func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handshakeError) {
@@ -782,6 +791,12 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 		switch {
 		case errors.As(err, &rerr) && rerr.Code == "unknown_verb":
 			return Handshake{}, nil
+		case errors.As(err, &rerr) && rerr.Code == LinkRefusalCode:
+			return Handshake{}, &handshakeError{
+				status:  StatusUnreachable,
+				reason:  "The host refused this link. " + rerr.Message,
+				refused: true,
+			}
 		case errors.As(err, &rerr) && rerr.Code == "protocol_mismatch":
 			return Handshake{}, &handshakeError{
 				status: StatusIncompatible,
@@ -891,10 +906,10 @@ func (l *link) controlStreamFailed(failed *caller) {
 
 func (l *link) openConnection(info StreamOpen) (*Stream, error) {
 	l.mu.Lock()
-	m, status, reason := l.mux, l.status, l.reason
+	m, status, reason, refused := l.mux, l.status, l.reason, l.refused
 	l.mu.Unlock()
 	if m == nil {
-		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
+		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason, Refused: refused}
 	}
 	if !info.Bulk {
 		info.Window = true
@@ -932,9 +947,15 @@ type UnreachableError struct {
 	Host   string
 	Status Status
 	Reason string
+	// Refused is a host that answered and refused the link. Trying again
+	// does not help until the config on the host changes.
+	Refused bool
 }
 
 func (e *UnreachableError) Error() string {
+	if e.Refused {
+		return fmt.Sprintf("host %s: %s", e.Host, e.Reason)
+	}
 	if e.Reason != "" {
 		return fmt.Sprintf("host %s is %s. %s", e.Host, e.Status, e.Reason)
 	}

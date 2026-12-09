@@ -778,7 +778,7 @@ func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*ho
 	rw, err := d.federation.OpenConnectionAs(octx, host, federation.StreamOpen{Bulk: bulk})
 	if err != nil {
 		msg, code := federationErrorText(err)
-		if code == ErrVerbUnknownHost {
+		if code == ErrVerbUnknownHost || code == ErrVerbForbidden {
 			return nil, &VerbCallError{Code: code, Message: msg}
 		}
 		return nil, &VerbCallError{Code: ErrVerbHostUnreachable, Message: msg}
