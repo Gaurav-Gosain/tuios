@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -240,13 +242,20 @@ func (r *interactRig) profile() {
 	name := strings.NewReplacer("/", "_", "TestPerfInteract_", "").Replace(r.t.Name())
 	go func() {
 		defer close(done)
-		body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/profile?seconds=%d", r.addr, secs))
+		client := &http.Client{Timeout: time.Duration(secs+15) * time.Second}
+		resp, err := client.Get(fmt.Sprintf("http://%s/debug/pprof/profile?seconds=%d", r.addr, secs))
+		if err != nil {
+			r.t.Logf("profile: %v", err)
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
 		if err != nil {
 			r.t.Logf("profile: %v", err)
 			return
 		}
 		_ = os.MkdirAll(dir, 0o755)
-		_ = os.WriteFile(filepath.Join(dir, name+".pprof"), []byte(body), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, name+".pprof"), body, 0o644)
 	}()
 	r.t.Cleanup(func() { <-done })
 }
