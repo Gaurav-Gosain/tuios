@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
+
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 // TestRailFileDragFollowsPointer measures how far the drag label of a files
@@ -440,6 +444,7 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 		"stream_latency_ms":   msOf(streamLatency),
 		"stream_trail_p50_ms": msOf(pct(0.5)),
 		"stream_trail_p90_ms": msOf(pct(0.9)),
+		"stream_trail_p95_ms": msOf(pct(0.95)),
 		"stream_trail_max_ms": msOf(pct(1)),
 		"stream_samples":      len(trail),
 		"stream_cpu_ms_per_s": msOf(streamCPU) / streamSecs,
@@ -450,8 +455,8 @@ func followPointer(t *testing.T, term *tuitest.Terminal, rig followRig) {
 	}
 	t.Logf("PERF drag-follow/%s: burst of %d reports, the label at the last cell after %.1f ms, %.0f ms CPU",
 		rig.round, burstN, msOf(burstLatency), msOf(burstCPU))
-	t.Logf("PERF drag-follow/%s: stream of %d reports every %v, trail p50 %.1f p90 %.1f max %.1f ms (%d samples), the label at the last cell after %.1f ms, CPU %.0f ms/s",
-		rig.round, streamN, gap, msOf(pct(0.5)), msOf(pct(0.9)), msOf(pct(1)), len(trail), msOf(streamLatency), msOf(streamCPU)/streamSecs)
+	t.Logf("PERF drag-follow/%s: stream of %d reports every %v, trail p50 %.1f p90 %.1f p95 %.1f max %.1f ms (%d samples), the label at the last cell after %.1f ms, CPU %.0f ms/s",
+		rig.round, streamN, gap, msOf(pct(0.5)), msOf(pct(0.9)), msOf(pct(0.95)), msOf(pct(1)), len(trail), msOf(streamLatency), msOf(streamCPU)/streamSecs)
 	if lockWaits >= 0 {
 		t.Logf("PERF drag-follow/%s: during the stream the frame waited %d times for the lock of a pane", rig.round, lockWaits)
 		if lockWaits > 0 {
@@ -536,6 +541,8 @@ func dndBoardSized(t *testing.T, config string, cols, rows int, pprofAddr string
 	return term, base, session, left, right
 }
 
+var paneReadLock = "\t" + runtime.FuncForPC(reflect.ValueOf((*terminal.Window).RLockIO).Pointer()).Name() + "+"
+
 func renderLockWaits(t *testing.T, addr string) int {
 	t.Helper()
 	body, err := httpGet("http://" + addr + "/debug/pprof/block?debug=1")
@@ -544,7 +551,7 @@ func renderLockWaits(t *testing.T, addr string) int {
 	}
 	n := 0
 	for rec := range strings.SplitSeq(body, "\n\n") {
-		if !strings.Contains(rec, "RWMutex).RLock") || !strings.Contains(rec, "app.(*OS).renderTerminal") {
+		if !strings.Contains(rec, paneReadLock) {
 			continue
 		}
 		for line := range strings.SplitSeq(rec, "\n") {
