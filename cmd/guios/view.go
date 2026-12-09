@@ -103,6 +103,7 @@ func (a *App) view(c *ui.Context) {
 		defer func() { a.debugFrame(time.Since(t0)) }()
 	}
 	motionStill = a.stillWindow(c) || c.Preferences().ReduceMotion
+	a.notePulse(c)
 	agoDue = time.Time{}
 	if auditFrame != nil {
 		defer auditFrame(a, c)

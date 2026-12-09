@@ -160,7 +160,11 @@ type App struct {
 		done   bool
 		closed bool
 	}
-	palCache                  paletteCache
+	palCache paletteCache
+	need     struct {
+		key bool
+		n   int
+	}
 	rev                       uint64
 	sidebarSlide              sideSlide
 	cmdAt                     time.Time
