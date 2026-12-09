@@ -361,11 +361,6 @@ func writeReviewArtifact(t *testing.T, name, body string) {
 	}
 }
 
-// spRawCat starts cat in raw mode in the pane, writing what it reads to
-// path, and returns once the terminal is in raw mode. The marker is printed
-// with a split format, so the shell's echo of the typed line does not show
-// it: input sent before stty raw runs meets a terminal in line mode, which
-// holds 1024 bytes on macOS and drops the rest.
 func spRawCat(t *testing.T, ctl *linkStream, window, path string) {
 	t.Helper()
 	spType(t, ctl, window, "stty raw -echo; printf 'READ%sING\\n' ''; cat > "+path+"\n")
