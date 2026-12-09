@@ -190,7 +190,7 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 		}
 		r.boxAgent, r.boxDraft, r.boxMail = ag, d, mail
 		hint := locales.CockpitReplyPlaceholder()
-		if a.ckCardWaits(ag) {
+		if a.ckCardWaits(ag) && !a.ckCardAsks(ag) {
 			hint = locales.CockpitTellInstead(ag.Name)
 		}
 		var in ui.Element
@@ -359,6 +359,15 @@ func (a *App) ckCardWaits(ag client.Agent) bool {
 		}
 		switch it.Kind {
 		case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion, daemonclient.AttentionAsk:
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) ckCardAsks(ag client.Agent) bool {
+	for _, it := range a.ck.items {
+		if it.Session == ag.Session && it.Window == ag.Window && it.Host == ag.Host && ckIsQuestion(it) {
 			return true
 		}
 	}

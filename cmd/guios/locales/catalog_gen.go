@@ -6876,11 +6876,11 @@ func (msgs Messages) CockpitApprovalsTurnOn() string {
 	return Catalog.Format(msgs.locale, "cockpitApprovalsTurnOn", nil)
 }
 
-// CockpitApprovalsOn says "Approvals are on. The next prompt shows here with Allow and Reject."
+// CockpitApprovalsOn says "Approvals are on. The next prompt shows here with Allow and Deny."
 // in the language the app shows.
 func CockpitApprovalsOn() string { return In(i18n.Locale()).CockpitApprovalsOn() }
 
-// CockpitApprovalsOn says "Approvals are on. The next prompt shows here with Allow and Reject."
+// CockpitApprovalsOn says "Approvals are on. The next prompt shows here with Allow and Deny."
 // in the language of msgs.
 func (msgs Messages) CockpitApprovalsOn() string {
 	return Catalog.Format(msgs.locale, "cockpitApprovalsOn", nil)
@@ -7590,31 +7590,31 @@ func (msgs Messages) CockpitPlan() string {
 	return Catalog.Format(msgs.locale, "cockpitPlan", nil)
 }
 
-// CockpitReasonPlaceholder says "Type the reason, then press Enter to reject"
+// CockpitReasonPlaceholder says "Type the reason, then press Enter to deny"
 // in the language the app shows.
 func CockpitReasonPlaceholder() string { return In(i18n.Locale()).CockpitReasonPlaceholder() }
 
-// CockpitReasonPlaceholder says "Type the reason, then press Enter to reject"
+// CockpitReasonPlaceholder says "Type the reason, then press Enter to deny"
 // in the language of msgs.
 func (msgs Messages) CockpitReasonPlaceholder() string {
 	return Catalog.Format(msgs.locale, "cockpitReasonPlaceholder", nil)
 }
 
-// CockpitReject says "Reject"
+// CockpitReject says "Deny"
 // in the language the app shows.
 func CockpitReject() string { return In(i18n.Locale()).CockpitReject() }
 
-// CockpitReject says "Reject"
+// CockpitReject says "Deny"
 // in the language of msgs.
 func (msgs Messages) CockpitReject() string {
 	return Catalog.Format(msgs.locale, "cockpitReject", nil)
 }
 
-// CockpitRejectWhy says "Reject and say why"
+// CockpitRejectWhy says "Deny and say why"
 // in the language the app shows.
 func CockpitRejectWhy() string { return In(i18n.Locale()).CockpitRejectWhy() }
 
-// CockpitRejectWhy says "Reject and say why"
+// CockpitRejectWhy says "Deny and say why"
 // in the language of msgs.
 func (msgs Messages) CockpitRejectWhy() string {
 	return Catalog.Format(msgs.locale, "cockpitRejectWhy", nil)
@@ -13494,11 +13494,11 @@ func (msgs Messages) SetApprovalsRow() string {
 	return Catalog.Format(msgs.locale, "setApprovalsRow", nil)
 }
 
-// SetApprovalsDetail says "A prompt waits in Agents until you allow or reject it, for up to 2 minutes. Then Claude Code asks in its pane. tuios …"
+// SetApprovalsDetail says "A prompt waits in Agents until you allow or deny it, for up to 2 minutes. Then Claude Code asks in its pane. tuios sa…"
 // in the language the app shows.
 func SetApprovalsDetail() string { return In(i18n.Locale()).SetApprovalsDetail() }
 
-// SetApprovalsDetail says "A prompt waits in Agents until you allow or reject it, for up to 2 minutes. Then Claude Code asks in its pane. tuios …"
+// SetApprovalsDetail says "A prompt waits in Agents until you allow or deny it, for up to 2 minutes. Then Claude Code asks in its pane. tuios sa…"
 // in the language of msgs.
 func (msgs Messages) SetApprovalsDetail() string {
 	return Catalog.Format(msgs.locale, "setApprovalsDetail", nil)
@@ -13612,21 +13612,21 @@ func (msgs Messages) CockpitAskAllowAlways(target string) string {
 	return Catalog.Format(msgs.locale, "cockpitAskAllowAlways", map[string]any{"target": target})
 }
 
-// CockpitAskReject says "Reject {target}?"
+// CockpitAskReject says "Deny {target}?"
 // in the language the app shows.
 func CockpitAskReject(target string) string { return In(i18n.Locale()).CockpitAskReject(target) }
 
-// CockpitAskReject says "Reject {target}?"
+// CockpitAskReject says "Deny {target}?"
 // in the language of msgs.
 func (msgs Messages) CockpitAskReject(target string) string {
 	return Catalog.Format(msgs.locale, "cockpitAskReject", map[string]any{"target": target})
 }
 
-// CockpitAskRejectWhy says "Reject {target} with this reason?"
+// CockpitAskRejectWhy says "Deny {target} with this reason?"
 // in the language the app shows.
 func CockpitAskRejectWhy(target string) string { return In(i18n.Locale()).CockpitAskRejectWhy(target) }
 
-// CockpitAskRejectWhy says "Reject {target} with this reason?"
+// CockpitAskRejectWhy says "Deny {target} with this reason?"
 // in the language of msgs.
 func (msgs Messages) CockpitAskRejectWhy(target string) string {
 	return Catalog.Format(msgs.locale, "cockpitAskRejectWhy", map[string]any{"target": target})
