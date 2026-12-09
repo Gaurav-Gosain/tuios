@@ -2474,9 +2474,18 @@ func clampPercent(v, lo, hi, fallback int) int {
 // A launcher such as Rex runs tuios actions --json at its own start, where a
 // new config.toml in the person's folder would be a surprise.
 func LoadExistingUserConfig() (*UserConfig, error) {
-	if _, err := xdg.SearchConfigFile("tuios/config.toml"); configurePath() != "" && err == nil {
-		return nil, nil
+	configPath := configurePath()
+
+	if configPath == "" {
+		if _, err := xdg.SearchConfigFile("tuios/config.toml"); err != nil {
+			return nil, nil
+		}
+	} else {
+		if _, err := xdg.SearchConfigFile(configPath); err != nil {
+			return nil, nil
+		}
 	}
+
 	return LoadUserConfig()
 }
 
