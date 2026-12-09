@@ -93,6 +93,14 @@ const (
 	ActionCopyModePromptNext     = "copy_mode_prompt_next"
 )
 
+// ActionCopyModeSetMark waits for a letter and keeps the cursor position
+// under it. ActionCopyModeJumpMark waits for a letter and moves the cursor
+// back to that position. The marks of a pane last while the pane lives.
+const (
+	ActionCopyModeSetMark  = "copy_mode_set_mark"
+	ActionCopyModeJumpMark = "copy_mode_jump_mark"
+)
+
 // ActionCopyModeExit leaves copy mode and gives the pane the keyboard back,
 // as q and esc do. From a selection it copies the selection first, as y
 // does. It is on enter by default, as tmux's copy-mode-vi has it (issue
@@ -278,5 +286,7 @@ func getDefaultCopyModeKeybinds() map[string][]string {
 		ActionCopyModeTillCharBack:         {"T"},
 		ActionCopyModePromptPrevious:       {"["},
 		ActionCopyModePromptNext:           {"]"},
+		ActionCopyModeSetMark:              {"m"},
+		ActionCopyModeJumpMark:             {"'", "`"},
 	}
 }

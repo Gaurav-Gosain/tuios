@@ -199,6 +199,11 @@ func runCopyModeAction(action string, cm *terminal.CopyMode, grid terminal.CopyG
 		fx.action = action
 		return true
 	}
+	if action == config.ActionCopyModeSetMark || action == config.ActionCopyModeJumpMark {
+		armMark(cm, action == config.ActionCopyModeJumpMark, fx)
+		fx.action = action
+		return true
+	}
 	if !runCopyMotion(action, cm, grid, fx) {
 		return false
 	}
@@ -210,7 +215,7 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	keyStr := msg.String()
 
 	if waitingForChar(cm) {
-		takeSearchChar(keyStr, cm, grid, fx)
+		takeSearchChar(keyStr, cm, grid, fx, s)
 		return
 	}
 	keyStr = fx.keyOf(msg)
@@ -375,7 +380,7 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	keyStr := msg.String()
 
 	if waitingForChar(cm) {
-		takeSearchChar(keyStr, cm, grid, fx)
+		takeSearchChar(keyStr, cm, grid, fx, s)
 		return
 	}
 	keyStr = fx.keyOf(msg)

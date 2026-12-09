@@ -539,6 +539,10 @@ const (
 	CopyPendingG
 	// CopyPendingChar waits for the character after f, F, t or T.
 	CopyPendingChar
+	// CopyPendingSetMark waits for the letter of a mark to set.
+	CopyPendingSetMark
+	// CopyPendingJumpMark waits for the letter of a mark to go to.
+	CopyPendingJumpMark
 )
 
 // CopyMode holds all state for vim-style copy/scrollback mode
@@ -581,6 +585,9 @@ type CopyMode struct {
 	LastCharSearch     rune // Last searched character
 	LastCharSearchDir  int  // 1 for forward (f/t), -1 for backward (F/T)
 	LastCharSearchTill bool // true for till (t/T), false for find (f/F)
+
+	// Marks are the positions set with m, by letter, in absolute coordinates.
+	Marks map[rune]Position
 
 	// Count prefix (e.g., 10j means move down 10 times)
 	PendingCount   int       // Accumulated count (0 means no count)

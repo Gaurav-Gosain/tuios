@@ -443,6 +443,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `F` | `copy_mode_find_char_back` | Copy mode: go to the previous character that you type |
 | `ctrl+d` | `copy_mode_half_page_down` | Copy mode: move down half a page |
 | `ctrl+u` | `copy_mode_half_page_up` | Copy mode: move up half a page |
+| `'`, ``` | `copy_mode_jump_mark` | Copy mode: go to a mark |
 | `h`, `left` | `copy_mode_left` | Copy mode: move left |
 | `end` | `copy_mode_line_end` | Copy mode: go to the last nonblank character of the line |
 | `home` | `copy_mode_line_start` | Copy mode: go to the start of the line |
@@ -466,6 +467,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `v` | `copy_mode_select` | Copy mode: select by character |
 | `ctrl+v` | `copy_mode_select_block` | Copy mode: select a block |
 | `V` | `copy_mode_select_line` | Copy mode: select by line |
+| `m` | `copy_mode_set_mark` | Copy mode: set a mark at the cursor |
 | `O` | `copy_mode_single_pane` | Multi copy mode: keep copy mode on the focused pane only |
 | `o` | `copy_mode_swap_ends` | Copy mode: go to the other end of the selection |
 | `i` | `copy_mode_terminal` | Copy mode: leave copy mode and go to terminal mode |

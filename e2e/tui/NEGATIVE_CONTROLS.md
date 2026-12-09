@@ -22655,3 +22655,12 @@ TestCopyModeJumpsToPrompts (e2e/tui/copy_mode_prompt_jump_test.go). Run 2026-12-
 | --- | --- |
 | the binary of the parent commit, with no prompt actions | "keybinds list does not have copy_mode_prompt_previous" |
 | moveToPrompt returns at once | "[ from the third prompt copied \"$ p-three\", want \"$ p-two\"" |
+
+## Marks in copy mode
+
+TestCopyModeMarks (e2e/tui/copy_mode_marks_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no mark actions | "keybinds list does not have copy_mode_set_mark" |
+| takeMarkChar returns before it moves the cursor | "` a after G copied \"$\", want \"one\"" |
