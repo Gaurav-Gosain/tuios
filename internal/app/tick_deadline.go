@@ -163,9 +163,10 @@ func (m *OS) railReadsDue(at func(time.Time)) {
 	}
 }
 
-// PointerMotionPending reports whether a pointer move is waiting for the
-// maintenance tick to draw it, because it arrived inside the frame budget of
-// the last frame. See the motion budget in update.go.
+// PointerMotionPending reports whether a pointer move is not drawn yet. A
+// settle draws it once the input queued behind it is read. A move inside the
+// frame budget of the last frame waits for the maintenance tick to send that
+// settle. See motion_budget.go.
 func (m *OS) PointerMotionPending() bool {
 	return m.pointerMotionPending
 }

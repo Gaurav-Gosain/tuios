@@ -47,6 +47,7 @@ func hoverOS(t *testing.T) *app.OS {
 func frameLines(m *app.OS) []string {
 	if m.PointerMotionPending() {
 		_, _ = m.Update(app.TickerMsg(time.Now()))
+		m.SettlePointerMotion()
 	}
 	return strings.Split(m.View().Content, "\n")
 }

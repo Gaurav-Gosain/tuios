@@ -81,9 +81,14 @@ func TestResizeMotionRendersAreBoundedAndKeepFinalFrame(t *testing.T) {
 
 // TestResizeInteractionTickFlushesSkippedMotion checks the other half of the
 // contract: a motion event that was coalesced away is still guaranteed to reach
-// the screen, because the interaction tick forces a render while a drag is live.
-// Without that, a pointer that stops moving would leave the layout stale until
-// the user nudged it again.
+// the screen, because the interaction tick settles the pending motion while a
+// drag is live. Without that, a pointer that stops moving would leave the
+// layout stale until the user nudged it again.
+//
+// The tick does not compose by itself. It sends a settle through the program's
+// message queue, so the move is drawn at the newest position once the queue
+// drains. There is no program here, so the test delivers the settle the way the
+// program loop does.
 func TestResizeInteractionTickFlushesSkippedMotion(t *testing.T) {
 	app.SetInputHandler(HandleInput)
 
@@ -92,8 +97,10 @@ func TestResizeInteractionTickFlushesSkippedMotion(t *testing.T) {
 	_ = m.View()
 
 	_, _ = m.Update(motionAt(startX-1, startY))
+	m.SettlePointerMotion()
 	afterFirst := m.View().Content
 	_, _ = m.Update(motionAt(startX-2, startY))
+	m.SettlePointerMotion()
 	afterSecond := m.View().Content
 
 	if afterSecond != afterFirst {
@@ -101,6 +108,7 @@ func TestResizeInteractionTickFlushesSkippedMotion(t *testing.T) {
 	}
 
 	_, _ = m.Update(app.TickerMsg(time.Now()))
+	m.SettlePointerMotion()
 	if afterTick := m.View().Content; afterTick == afterSecond {
 		t.Fatal("interaction tick did not compose the coalesced motion; " +
 			"a paused pointer would leave the layout stale")
@@ -131,6 +139,7 @@ func TestSharedBorderResizeSettlesAtRelease(t *testing.T) {
 		_, _ = m.Update(motionAt(startX-i, startY))
 		if i%4 == 0 {
 			_, _ = m.Update(app.TickerMsg(time.Now()))
+			m.SettlePointerMotion()
 		}
 		midDrag = m.View().Content
 	}

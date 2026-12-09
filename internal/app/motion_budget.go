@@ -94,6 +94,15 @@ func (m *OS) handleMotionSettle(msg motionSettleMsg, now time.Time) tea.Cmd {
 	return due
 }
 
+// SettlePointerMotion delivers the settle that a pointer move sent, as the
+// program loop does once it has read the input queued behind the move. A
+// caller that drives Update without a program calls it to see the move drawn.
+func (m *OS) SettlePointerMotion() {
+	if m.motionSettle.inflight {
+		m.Update(motionSettleMsg{gen: m.motionSettle.gen})
+	}
+}
+
 func (m *OS) tickPointerMotion(now time.Time) tea.Cmd {
 	if !m.pointerMotionPending {
 		return nil
