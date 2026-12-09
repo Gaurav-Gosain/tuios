@@ -1361,7 +1361,7 @@ func DefaultConfig() *UserConfig {
 	cfg := &UserConfig{
 		Motion: MotionConfig{
 			Workspace: WorkspaceTransitionSlide, WorkspaceMs: new(WorkspaceTransitionMsDefault),
-			Layout: MotionSwitchOn, LayoutMs: new(int(DefaultAnimationDuration.Milliseconds())),
+			Layout: MotionSwitchOn, LayoutMs: new(int(LayoutAnimationDuration.Milliseconds())),
 			Zoom: MotionSwitchOn, ZoomMs: new(int(FastAnimationDuration.Milliseconds())),
 			Overlays: MotionSwitchOn, OverlaysMs: new(int(OverlayFadeDuration.Milliseconds())),
 			Sidebar: MotionSwitchOn,

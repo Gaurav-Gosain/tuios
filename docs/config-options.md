@@ -355,7 +355,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="motion.confetti"></a>`motion.confetti` | string | `on` | The confetti burst: on or off. It needs appearance.motion = "full" Values: `on`, `off`. |
 | <a id="motion.copy"></a>`motion.copy` | string | `on` | A sweep crosses the cells a copy took: on or off Values: `on`, `off`. |
 | <a id="motion.layout"></a>`motion.layout` | string | `on` | Panes slide when they open, close, split, swap, snap, minimize or restore: on or off Values: `on`, `off`. |
-| <a id="motion.layout_ms"></a>`motion.layout_ms` | int | `300` | Milliseconds the layout motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
+| <a id="motion.layout_ms"></a>`motion.layout_ms` | int | `200` | Milliseconds the layout motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
 | <a id="motion.overlays"></a>`motion.overlays` | string | `on` | A palette or dialog fades in as it opens: on or off. It needs appearance.motion = "full" and truecolor Values: `on`, `off`. |
 | <a id="motion.overlays_ms"></a>`motion.overlays_ms` | int | `120` | Milliseconds the overlays motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
 | <a id="motion.scroll"></a>`motion.scroll` | string | `on` | The scrolling layout slides when the view moves: on or off Values: `on`, `off`. |

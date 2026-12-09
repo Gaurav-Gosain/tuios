@@ -32,6 +32,10 @@ const (
 	// DefaultAnimationDuration is the standard animation duration for minimize/restore operations
 	DefaultAnimationDuration = 300 * time.Millisecond
 
+	// LayoutAnimationDuration is the default length of the layout motion: a
+	// pane that opens, closes, splits, minimizes or restores.
+	LayoutAnimationDuration = 200 * time.Millisecond
+
 	// FastAnimationDuration is the duration for snapping and window swapping animations
 	FastAnimationDuration = 200 * time.Millisecond
 
@@ -395,12 +399,11 @@ func (s *Settings) GetScrollColumnMax() int {
 // layout: the layout motion's length, or 0 when it may not run, so the change
 // is instant.
 func (s *Settings) GetAnimationDuration() time.Duration {
-	return s.MotionLength(AspectLayout, DefaultAnimationDuration)
+	return s.MotionLength(AspectLayout, LayoutAnimationDuration)
 }
 
 // GetFastAnimationDuration is GetAnimationDuration for snapping and swapping.
-// It is two thirds of the layout length, which is the built-in 200ms against
-// 300ms.
+// It is two thirds of the layout length.
 func (s *Settings) GetFastAnimationDuration() time.Duration {
 	return s.GetAnimationDuration() * 2 / 3
 }

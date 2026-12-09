@@ -908,7 +908,7 @@ These options are in the [option reference](config-options.md): [`motion.workspa
 
 `workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `<name>_ms`,
 the length in milliseconds at speed 100, from 0 to 1000. 0 is a cut. The
-defaults are 200 for `workspace` and `zoom`, 300 for `layout` and `scroll`, and
+defaults are 200 for `workspace`, `zoom` and `layout`, 300 for `scroll`, and
 120 for `overlays`. `layout` also sets the snap and swap length, which is
 two thirds of `layout_ms`.
 
@@ -4523,7 +4523,7 @@ The `[motion]` table turns each motion on or off by itself and sets how long it 
 
 These options are in the [option reference](config-options.md): [`motion.workspace`](config-options.md#motion.workspace), [`motion.layout`](config-options.md#motion.layout), [`motion.zoom`](config-options.md#motion.zoom), [`motion.overlays`](config-options.md#motion.overlays), [`motion.sidebar`](config-options.md#motion.sidebar), [`motion.scroll`](config-options.md#motion.scroll), [`motion.copy`](config-options.md#motion.copy), [`motion.confetti`](config-options.md#motion.confetti).
 
-`workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `NAME_ms`, the length in milliseconds at speed 100, from 0 to 1000. `0` is a cut. The defaults are 200 for `workspace` and `zoom`, 300 for `layout` and `scroll`, and 120 for `overlays`. `layout_ms` also sets the snap and swap length, which is two thirds of it.
+`workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `NAME_ms`, the length in milliseconds at speed 100, from 0 to 1000. `0` is a cut. The defaults are 200 for `workspace`, `zoom` and `layout`, 300 for `scroll`, and 120 for `overlays`. `layout_ms` also sets the snap and swap length, which is two thirds of it.
 
 ```toml
 [motion]
