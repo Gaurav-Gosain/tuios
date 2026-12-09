@@ -319,7 +319,7 @@ check_vet() {
 check_lint() {
 	# The whole of each changed package, not only the changed lines: a change
 	# to one function can raise a finding at its callers.
-	local mod rc=0 p args=(run --timeout 20m)
+	local mod rc=0 p args=(run --timeout 20m --allow-serial-runners)
 	# The root e2e folder is behind the e2e build tag, and the lint workflow
 	# does not read it either (see scripts/ci-changes.sh). vet covers it.
 	e2e_root_changed && [ "$changed" = 1 ] && echo "lint: leaving out ./e2e, which is behind the e2e build tag and not in the lint workflow; vet covers it"

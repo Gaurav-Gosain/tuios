@@ -405,8 +405,8 @@ lint:
     #!/usr/bin/env bash
     set -euo pipefail
     cd {{ quote(root) }}
-    {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 20m
-    for dir in progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp; do (cd "$dir" && {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 10m); done
+    {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 20m --allow-serial-runners
+    for dir in progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp; do (cd "$dir" && {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 10m --allow-serial-runners); done
     for goos in $(grep -v '^#' scripts/platforms.txt); do
         echo "go vet ($goos)"
         GOOS=$goos {{ NICE }} {{ TASKSET }} go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/...
