@@ -350,6 +350,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.Host != "" {
 		info["host"] = w.Host
 	}
+	if w.Popup {
+		info["popup"] = true
+	}
 	if w.ForegroundCmd != "" {
 		info["foreground_cmd"] = w.ForegroundCmd
 	}

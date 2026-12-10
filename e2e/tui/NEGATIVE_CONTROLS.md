@@ -22794,3 +22794,28 @@ median echo was 0.15 ms after a quiet spell and 0.21 ms 10 ms after a burst.
 ```sh
 just e2e '^TestStreamPaneBatchesABurst$' -v
 ```
+## Move a workspace to another session in the navigator
+
+`TestNavigatorMovesAWorkspaceToAnotherSession` in `navigator_move_test.go` (issue #2309). It marks a named workspace of `home` with three panes, one minimized, and presses `p` on the header of `work`. The preview must say the workspace lands as a new workspace 2 of `work` before `p` is pressed. After the move all three panes are on workspace 2 of `work`, its two own panes are still alone on workspace 1, `home` keeps none of them, and `work` names workspace 2 `Build`. `u` puts the panes and the name back in `home`.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The landing workspace of a workspace dropped on a session is the workspace that session shows, not its first free one | "the preview never said where it lands" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorMovesAWorkspaceToAnotherSession$' -v .`.
+
+## Undo of a workspace that was closed up
+
+`TestNavigatorUndoKeepsTheWorkspaceAfterIt` in `navigator_move_test.go` (issue #2309). `home` has workspace 2 `Alpha` and workspace 3 `Beta`. Moving workspace 2 to `work` makes the daemon close workspace 3 up into 2, with its name. The undo must put `Alpha` back on 2 and `Beta` on 3, as two workspaces.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The undo moves the panes back to workspace 2 by number, as before the restore | "alpha1 is on workspace 2 and beta1 on 2, want 2 and 3 with no merge" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorUndoKeepsTheWorkspaceAfterIt$' -v .`.
