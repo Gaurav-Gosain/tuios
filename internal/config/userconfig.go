@@ -3507,7 +3507,14 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, fillCopyModeDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)...)
 	fillMapDefaults(cfg.Keybindings.Review, defaultCfg.Keybindings.Review)
-	fillMapDefaults(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
+	guiYield := fillMapDefaultsYielding(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
+	for i := range guiYield {
+		guiYield[i].Section = SectionGUI
+	}
+	sortx.SortFunc(guiYield, func(a, b YieldedDefault) int {
+		return cmp.Compare(a.Action+"\x00"+a.Key, b.Action+"\x00"+b.Key)
+	})
+	cfg.YieldedDefaults = append(cfg.YieldedDefaults, guiYield...)
 
 	var dropped []RetiredKeybind
 	for _, section := range keybindSectionPairs(cfg, defaultCfg) {
