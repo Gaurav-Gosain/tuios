@@ -295,6 +295,22 @@ func PasteOne(cwd, src string, move bool, renamed *int) (string, error) {
 
 const maxRenames = 1000
 
+// RenameNoReplace renames src to dst and never replaces an entry at dst. When
+// dst exists, the error matches fs.ErrExist.
+func RenameNoReplace(src, dst string) error { return renameNoReplace(src, dst) }
+
+// MoveNoReplace moves src to dst and never replaces an entry at dst. When dst
+// exists, the error matches fs.ErrExist. Across disks it copies the whole tree
+// and removes src only after the copy is complete.
+func MoveNoReplace(src, dst string) error {
+	crossDevice := false
+	err := pasteTo(src, dst, true, &crossDevice)
+	if errors.Is(err, errDstTaken) {
+		return &os.LinkError{Op: "rename", Old: src, New: dst, Err: fs.ErrExist}
+	}
+	return err
+}
+
 func pasteTo(src, dst string, move bool, crossDevice *bool) error {
 	if !move {
 		return copyTree(src, dst)

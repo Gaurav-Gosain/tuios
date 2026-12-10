@@ -2,11 +2,11 @@ package app
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -494,6 +494,8 @@ func (m *OS) FilesUndo() tea.Cmd {
 	return func() tea.Msg { return undoFilesChange(u) }
 }
 
+var beforeUndoMove func(dst string)
+
 func undoFilesChange(u filesUndo) filesOpMsg {
 	msg := filesOpMsg{undone: true}
 	for i, p := range u.pairs {
@@ -506,17 +508,15 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 			msg.warn = "A new " + filepath.Base(p[0]) + " is there now, so tuios left the old one where it is."
 			continue
 		}
+		if beforeUndoMove != nil {
+			beforeUndoMove(p[0])
+		}
 		var err error
 		switch u.kind {
 		case "rename", "move":
-			err = os.Rename(p[1], p[0])
-			if errors.Is(err, syscall.EXDEV) {
-				if err = fileops.CopyTree(p[1], p[0]); err == nil {
-					err = os.RemoveAll(p[1])
-				}
-			}
+			err = fileops.MoveNoReplace(p[1], p[0])
 		case "trash":
-			if err = os.Rename(p[1], p[0]); err == nil && i < len(u.info) {
+			if err = fileops.RenameNoReplace(p[1], p[0]); err == nil && i < len(u.info) {
 				_ = os.Remove(u.info[i])
 			}
 		case "mkdir":
@@ -525,6 +525,10 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 				msg.warn = filepath.Base(p[0]) + " is not empty now, so tuios left it."
 				continue
 			}
+		}
+		if errors.Is(err, fs.ErrExist) {
+			msg.warn = "A new " + filepath.Base(p[0]) + " is there now, so tuios left the old one where it is."
+			continue
 		}
 		if err != nil {
 			msg.warn = "tuios could not undo it: " + fileops.Explain(err)
