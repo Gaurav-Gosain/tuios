@@ -76,7 +76,7 @@ func TestTheRailReadsMachinesAsHeadings(t *testing.T) {
 	writeHierarchyConfig(t, base, tuiosBin, tuiosBin, 28)
 	env := []string{"TUIOS_SSH=" + ssh}
 
-	if out, err := tuiosCLI(t, remote, "new", "session-0", "--detach"); err != nil {
+	if out, err := tuiosCLI(t, remote, "new", "far-api", "--detach"); err != nil {
 		t.Fatalf("create the far session: %v\n%s", err, out)
 	}
 
@@ -85,15 +85,15 @@ func TestTheRailReadsMachinesAsHeadings(t *testing.T) {
 	toggleSidebarViaPalette(t, term)
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return railRowOf(s, hostOpen+" oci") >= 0 && railRowOf(s, "session-0") >= 0
+		return railRowOf(s, hostOpen+" oci") >= 0 && railRowOf(s, "far-api") >= 0
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the rail never drew the far machine's group: %v\n%s", err, term.Snapshot())
 	}
 
 	s := term.Screen()
 	head := railRowOf(s, hostOpen+" oci")
-	row := railRowOf(s, "session-0")
-	headCol, rowCol := nameColOf(s, head, "oci"), nameColOf(s, row, "session-0")
+	row := railRowOf(s, "far-api")
+	headCol, rowCol := nameColOf(s, head, "oci"), nameColOf(s, row, "far-api")
 
 	if headCol != railNameCol {
 		t.Errorf("ASSERTION: the machine's name starts at column %d, want the rail's own name column %d\n%s",
@@ -114,7 +114,7 @@ func TestTheRailReadsMachinesAsHeadings(t *testing.T) {
 		t.Errorf("ASSERTION: the machine's heading carries no rule, so nothing tells it from a session row\n%s",
 			term.Snapshot())
 	}
-	if ruledAfter(s, row, rowCol+len("session-0")) {
+	if ruledAfter(s, row, rowCol+len("far-api")) {
 		t.Errorf("ASSERTION: a session row carries a heading's rule\n%s", term.Snapshot())
 	}
 
@@ -154,7 +154,7 @@ func TestTheRailReadsMachinesAsHeadings(t *testing.T) {
 
 	mouseClick(t, term, 3, head, tuitest.MouseLeft, 0)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return railRowOf(s, hostShut+" oci") >= 0 && railRowOf(s, "session-0") < 0
+		return railRowOf(s, hostShut+" oci") >= 0 && railRowOf(s, "far-api") < 0
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the click never folded the machine's group: %v\n%s", err, term.Snapshot())
 	}
@@ -175,7 +175,7 @@ func TestTheNarrowRailKeepsTheStep(t *testing.T) {
 	writeHierarchyConfig(t, base, tuiosBin, tuiosBin, railNarrowWidth)
 	env := []string{"TUIOS_SSH=" + ssh}
 
-	if out, err := tuiosCLI(t, remote, "new", "session-0", "--detach"); err != nil {
+	if out, err := tuiosCLI(t, remote, "new", "far-api", "--detach"); err != nil {
 		t.Fatalf("create the far session: %v\n%s", err, out)
 	}
 	term := startIn(t, base, startOpts{args: []string{"new", "tuios"}, env: env})
@@ -183,8 +183,8 @@ func TestTheNarrowRailKeepsTheStep(t *testing.T) {
 	toggleSidebarViaPalette(t, term)
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		h, r := railRowOf(s, hostOpen+" oci"), railRowOf(s, "session-0")
-		return h >= 0 && r >= 0 && nameColOf(s, r, "session-0") == nameColOf(s, h, "oci")+2
+		h, r := railRowOf(s, hostOpen+" oci"), railRowOf(s, "far-api")
+		return h >= 0 && r >= 0 && nameColOf(s, r, "far-api") == nameColOf(s, h, "oci")+2
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the narrow rail lost the step under the machine: %v\n%s", err, term.Snapshot())
 	}
