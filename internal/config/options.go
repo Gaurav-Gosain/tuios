@@ -482,6 +482,56 @@ var optionSpecs = []Option{
 		Color:       true,
 	},
 	{
+		Path: "appearance.chrome.accent", Type: OptionString, Section: "appearance",
+		Description: "The main chrome colour: the logo, the selected row and the window mode button. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.accent_bright", Type: OptionString, Section: "appearance",
+		Description: "The second accent: the focused border in window mode. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.success", Type: OptionString, Section: "appearance",
+		Description: "The terminal mode button, the focused border in terminal mode and success notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.warning", Type: OptionString, Section: "appearance",
+		Description: "The copy mode button and warning notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.error", Type: OptionString, Section: "appearance",
+		Description: "Error notifications and alert text. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.info", Type: OptionString, Section: "appearance",
+		Description: "Info notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.surface", Type: OptionString, Section: "appearance",
+		Description: "The fill of every dialog. The other ground steps follow it. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.canvas", Type: OptionString, Section: "appearance",
+		Description: "The darkest ground step. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.panel", Type: OptionString, Section: "appearance",
+		Description: "The outer band of a dialog and the selected row. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
+		Path: "appearance.chrome.card", Type: OptionString, Section: "appearance",
+		Description: "Inset chips and input fields. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+		Color:       true,
+	},
+	{
 		Path: "appearance.window_title_format", Type: OptionString, Section: "appearance",
 		Description: "Title template accepting {title}, {index} and {cwd}",
 	},

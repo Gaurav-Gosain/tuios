@@ -107,17 +107,84 @@ func registerChrome(id string, c *Chrome) {
 	chromeRegistry.byID[id] = c
 }
 
-// CurrentChrome is the chrome the active theme names, or nil when it names
-// none, which is every built-in theme and every file written without a chrome
-// object.
+// CurrentChrome is the chrome the active theme names, with the roles the
+// config sets in [appearance.chrome] on top, or nil when neither names one.
+// The config roles apply with no theme too: then a slot name is the
+// terminal's own slot.
 func CurrentChrome() *Chrome {
 	t := Current()
-	if t == nil {
-		return nil
+	var base *Chrome
+	if t != nil {
+		chromeRegistry.RLock()
+		base = chromeRegistry.byID[t.ID]
+		chromeRegistry.RUnlock()
 	}
-	chromeRegistry.RLock()
-	defer chromeRegistry.RUnlock()
-	return chromeRegistry.byID[t.ID]
+	return chromeWithOverrides(t, base)
+}
+
+var chromeOverrides struct {
+	sync.Mutex
+	raw  chromeRaw
+	set  bool
+	gen  uint64
+	memo struct {
+		tint *tint.Tint
+		base *Chrome
+		gen  uint64
+		out  *Chrome
+		ok   bool
+	}
+}
+
+// SetChromeOverrides sets the chrome roles the config names, keyed by role
+// name (accent, accent_bright, surface, ...), each in any form a theme file's
+// chrome object takes. An empty value leaves that role to the theme. A role
+// name that is not settable is ignored; the config validator has said why.
+func SetChromeOverrides(roles map[string]string) {
+	var raw chromeRaw
+	set := false
+	for r := RoleAccent; r <= roleLastSettable; r++ {
+		if v := strings.TrimSpace(roles[r.String()]); v != "" {
+			raw[r], set = v, true
+		}
+	}
+	chromeOverrides.Lock()
+	changed := raw != chromeOverrides.raw
+	if changed {
+		chromeOverrides.raw, chromeOverrides.set = raw, set
+		chromeOverrides.gen++
+	}
+	chromeOverrides.Unlock()
+	if changed {
+		generation.Add(1)
+	}
+}
+
+func chromeWithOverrides(t *tint.Tint, base *Chrome) *Chrome {
+	o := &chromeOverrides
+	o.Lock()
+	defer o.Unlock()
+	if !o.set {
+		return base
+	}
+	if m := &o.memo; m.ok && m.tint == t && m.base == base && m.gen == o.gen {
+		return m.out
+	}
+	raw := chromeRawOf(base)
+	for r, v := range o.raw {
+		if v != "" {
+			raw[r] = v
+		}
+	}
+	if t == nil && raw[RoleAccentBright] == "" && raw[RoleAccent] != "" {
+		raw[RoleAccentBright] = RoleAccent.String()
+	}
+	out, err := buildChrome(raw, t)
+	if err != nil {
+		out = base
+	}
+	o.memo.tint, o.memo.base, o.memo.gen, o.memo.out, o.memo.ok = t, base, o.gen, out, true
+	return out
 }
 
 type chromeRaw [roleLastSettable + 1]string
@@ -196,7 +263,10 @@ func chromeRole(r Role, specs *[roleLastSettable + 1]ColorSpec, t *tint.Tint, pa
 
 func chromeSlot(i int, t *tint.Tint) color.Color {
 	if t == nil {
-		return nil
+		if i < 0 || i > 15 {
+			return nil
+		}
+		return slotColor(i, Depth())
 	}
 	switch i {
 	case slotFg:

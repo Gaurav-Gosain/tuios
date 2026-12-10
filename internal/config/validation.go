@@ -499,6 +499,9 @@ func validateBorderColors(cfg *UserConfig, result *ValidationResult) {
 		"border_unfocused_color", a.BorderUnfocusedColor)
 	warnColours(result, "appearance", "Overlay frames keep their default colour",
 		"overlay_border_color", a.OverlayBorderColor)
+	for _, r := range a.Chrome.Roles() {
+		warnColours(result, "appearance.chrome", "The role uses the theme colour", r[0], r[1])
+	}
 	if a.BorderFocusedGradient == "" {
 		return
 	}

@@ -138,6 +138,15 @@ func (m *OS) applyBorderColors() {
 	m.MarkAllDirty()
 }
 
+func (m *OS) applyChromeColors() {
+	var roles map[string]string
+	if m.UserConfig != nil {
+		roles = m.UserConfig.Appearance.ChromeOverrides()
+	}
+	theme.SetChromeOverrides(roles)
+	m.MarkAllDirty()
+}
+
 func (m *OS) persistSettings() tea.Cmd {
 	if m.UserConfig == nil {
 		return nil
@@ -283,6 +292,16 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.border_unfocused_color"),
 			opt("appearance.border_focused_gradient"),
 			opt("appearance.border_gradient_angle"),
+			opt("appearance.chrome.accent"),
+			opt("appearance.chrome.accent_bright"),
+			opt("appearance.chrome.success"),
+			opt("appearance.chrome.warning"),
+			opt("appearance.chrome.error"),
+			opt("appearance.chrome.info"),
+			opt("appearance.chrome.surface"),
+			opt("appearance.chrome.canvas"),
+			opt("appearance.chrome.panel"),
+			opt("appearance.chrome.card"),
 			custom("appearance.gap", m.paneGapItem()),
 			opt("appearance.tiling_scheme"),
 			opt("appearance.drop_preview"),

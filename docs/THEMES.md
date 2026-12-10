@@ -589,7 +589,10 @@ the panes:
 ```
 
 Every field is optional, and one you leave out derives exactly as it did before,
-so a theme written without a `chrome` object renders identically:
+so a theme written without a `chrome` object renders identically.
+`[appearance.chrome]` in the config sets the same ten roles, with or without a
+theme, and wins over the theme. See
+[CONFIGURATION.md](CONFIGURATION.md#chrome-colours).
 
 | Field | What it colors | Derived from when absent |
 |---|---|---|

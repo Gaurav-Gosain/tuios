@@ -80,6 +80,76 @@
       "color": true
     },
     {
+      "path": "appearance.chrome.accent",
+      "type": "string",
+      "description": "The main chrome colour: the logo, the selected row and the window mode button. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.accent_bright",
+      "type": "string",
+      "description": "The second accent: the focused border in window mode. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.canvas",
+      "type": "string",
+      "description": "The darkest ground step. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.card",
+      "type": "string",
+      "description": "Inset chips and input fields. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.error",
+      "type": "string",
+      "description": "Error notifications and alert text. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.info",
+      "type": "string",
+      "description": "Info notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.panel",
+      "type": "string",
+      "description": "The outer band of a dialog and the selected row. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.success",
+      "type": "string",
+      "description": "The terminal mode button, the focused border in terminal mode and success notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.surface",
+      "type": "string",
+      "description": "The fill of every dialog. The other ground steps follow it. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "appearance.chrome.warning",
+      "type": "string",
+      "description": "The copy mode button and warning notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+      "default": "",
+      "color": true
+    },
+    {
       "path": "appearance.clock_format",
       "type": "string",
       "description": "Go time layout the clock is drawn with, e.g. 15:04 or Mon 3:04PM",

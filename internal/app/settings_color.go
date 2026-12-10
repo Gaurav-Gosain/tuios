@@ -62,6 +62,106 @@ var colorSettings = []colorSetting{
 		},
 	},
 	{
+		Path:  "appearance.chrome.accent",
+		Label: "Chrome accent",
+		Desc:  "The main chrome colour: the logo, the selected row and the window mode button",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Accent
+		},
+	},
+	{
+		Path:  "appearance.chrome.accent_bright",
+		Label: "Chrome bright accent",
+		Desc:  "The second accent: the focused border in window mode",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().AccentBright
+		},
+	},
+	{
+		Path:  "appearance.chrome.success",
+		Label: "Chrome success",
+		Desc:  "The terminal mode button, the focused border in terminal mode and success notifications",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Success
+		},
+	},
+	{
+		Path:  "appearance.chrome.warning",
+		Label: "Chrome warning",
+		Desc:  "The copy mode button and warning notifications",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Warning
+		},
+	},
+	{
+		Path:  "appearance.chrome.error",
+		Label: "Chrome error",
+		Desc:  "Error notifications and alert text",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Warn
+		},
+	},
+	{
+		Path:  "appearance.chrome.info",
+		Label: "Chrome info",
+		Desc:  "Info notifications",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Info
+		},
+	},
+	{
+		Path:  "appearance.chrome.surface",
+		Label: "Chrome surface",
+		Desc:  "The fill of every dialog. The other ground steps follow it",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Surface
+		},
+	},
+	{
+		Path:  "appearance.chrome.canvas",
+		Label: "Chrome canvas",
+		Desc:  "The darkest ground step",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Canvas
+		},
+	},
+	{
+		Path:  "appearance.chrome.panel",
+		Label: "Chrome panel",
+		Desc:  "The outer band of a dialog and the selected row",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Panel
+		},
+	},
+	{
+		Path:  "appearance.chrome.card",
+		Label: "Chrome card",
+		Desc:  "Inset chips and input fields",
+		Unset: "(theme)",
+		apply: func(m *OS, _ string) { m.applyChromeColors() },
+		effective: func(color.Color, *config.Settings) color.Color {
+			return theme.UI().Card
+		},
+	},
+	{
 		Path:  "appearance.overlay_border_color",
 		Label: "Overlay frame color",
 		Desc:  "Colour of every overlay's frame: dialogs, framed panels and which-key",

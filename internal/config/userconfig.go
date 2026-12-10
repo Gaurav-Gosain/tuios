@@ -645,21 +645,24 @@ type AppearanceConfig struct {
 	BorderFocusedGradient string `toml:"border_focused_gradient"`
 	// BorderGradientAngle is the gradient's direction in degrees.
 	BorderGradientAngle  *int   `toml:"border_gradient_angle"`
-	BorderUnfocusedColor string `toml:"border_unfocused_color"`  // Hex color for unfocused pane border (e.g., "#585b70")
-	WindowTitleFormat    string `toml:"window_title_format"`     // Format string for window titles: {title}, {index}, {cwd}
-	HostTitle            string `toml:"host_title"`              // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}
-	ZoomMaxWidth         int    `toml:"zoom_max_width"`          // Max width in cells for zoom mode (0 = fullscreen, e.g. 120 centers at 120 cols)
-	NiriReverseScroll    bool   `toml:"niri_reverse_scroll"`     // Reverse mouse scroll direction in niri scrolling mode (default: false)
-	SearchMaxMatches     int    `toml:"copy_search_max_matches"` // Matches one copy mode search keeps (default: 1000, min: 100, max: 100000)
-	MultiCopyDim         int    `toml:"multi_copy_dim"`          // Percent a pane multi copy mode parked is dimmed (default: 45, min: 0, max: 90)
-	IdleFPS              int    `toml:"idle_fps"`                // Polls per second while nothing is moving (default: 10, min: 1, max: 60)
-	WhichKeyDelayMS      int    `toml:"whichkey_delay_ms"`       // Milliseconds after the leader before which-key opens (default: 500, min: 0, max: 5000)
-	TooltipDelayMS       int    `toml:"tooltip_delay_ms"`        // Milliseconds the pointer rests on a control before its tooltip shows (default: 350, min: 0, max: 5000)
-	ZenRevealMS          int    `toml:"zen_reveal_ms"`           // Milliseconds the pointer sits still before zen mode (mouse) hides the borders (default: 2000, min: 200, max: 30000)
-	ChordTimeoutMS       int    `toml:"chord_timeout_ms"`        // Milliseconds the first key of a two-key chord (gg) waits for the second (default: 500, min: 100, max: 3000)
-	PastePreviewMS       int    `toml:"paste_preview_ms"`        // Milliseconds the paste card stays up (default: 6000, min: 500, max: 60000)
-	NiriScrollCells      int    `toml:"niri_scroll_cells"`       // Cells the niri viewport moves per mouse wheel event (default: 8, min: 1, max: 200)
-	NiriScrollSnap       bool   `toml:"niri_scroll_snap"`        // Snap the strip to the nearest column when a wheel or a drag stops (default: false)
+	BorderUnfocusedColor string `toml:"border_unfocused_color"` // Hex color for unfocused pane border (e.g., "#585b70")
+	// Chrome sets the chrome roles a theme file's chrome object sets, with or
+	// without a theme. Each one wins over the theme's.
+	Chrome            ChromeConfig `toml:"chrome"`
+	WindowTitleFormat string       `toml:"window_title_format"`     // Format string for window titles: {title}, {index}, {cwd}
+	HostTitle         string       `toml:"host_title"`              // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}
+	ZoomMaxWidth      int          `toml:"zoom_max_width"`          // Max width in cells for zoom mode (0 = fullscreen, e.g. 120 centers at 120 cols)
+	NiriReverseScroll bool         `toml:"niri_reverse_scroll"`     // Reverse mouse scroll direction in niri scrolling mode (default: false)
+	SearchMaxMatches  int          `toml:"copy_search_max_matches"` // Matches one copy mode search keeps (default: 1000, min: 100, max: 100000)
+	MultiCopyDim      int          `toml:"multi_copy_dim"`          // Percent a pane multi copy mode parked is dimmed (default: 45, min: 0, max: 90)
+	IdleFPS           int          `toml:"idle_fps"`                // Polls per second while nothing is moving (default: 10, min: 1, max: 60)
+	WhichKeyDelayMS   int          `toml:"whichkey_delay_ms"`       // Milliseconds after the leader before which-key opens (default: 500, min: 0, max: 5000)
+	TooltipDelayMS    int          `toml:"tooltip_delay_ms"`        // Milliseconds the pointer rests on a control before its tooltip shows (default: 350, min: 0, max: 5000)
+	ZenRevealMS       int          `toml:"zen_reveal_ms"`           // Milliseconds the pointer sits still before zen mode (mouse) hides the borders (default: 2000, min: 200, max: 30000)
+	ChordTimeoutMS    int          `toml:"chord_timeout_ms"`        // Milliseconds the first key of a two-key chord (gg) waits for the second (default: 500, min: 100, max: 3000)
+	PastePreviewMS    int          `toml:"paste_preview_ms"`        // Milliseconds the paste card stays up (default: 6000, min: 500, max: 60000)
+	NiriScrollCells   int          `toml:"niri_scroll_cells"`       // Cells the niri viewport moves per mouse wheel event (default: 8, min: 1, max: 200)
+	NiriScrollSnap    bool         `toml:"niri_scroll_snap"`        // Snap the strip to the nearest column when a wheel or a drag stops (default: false)
 	// PrefixRepeatTime is how long the prefix stays armed after a repeatable
 	// prefix command, in milliseconds, so ctrl+b then left left left walks
 	// three columns. Zero turns it off. This is tmux's repeat-time.
@@ -3104,6 +3107,7 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	}
 
 	theme.SetBorderOverrides(cfg.Appearance.BorderOverrides())
+	theme.SetChromeOverrides(cfg.Appearance.ChromeOverrides())
 	s.BorderGradientAngle = DefaultBorderGradientAngle
 	if a := cfg.Appearance.BorderGradientAngle; a != nil {
 		s.BorderGradientAngle = ((*a % 360) + 360) % 360
@@ -3801,6 +3805,41 @@ func GetConfigPath() (string, error) {
 
 // BorderOverrides are the border colour keys of a, as the theme package takes
 // them.
+// ChromeConfig is [appearance.chrome]: the chrome roles, each a colour in any
+// form a theme file's chrome object takes. Empty leaves the role to the theme.
+type ChromeConfig struct {
+	Accent       string `toml:"accent"`
+	AccentBright string `toml:"accent_bright"`
+	Success      string `toml:"success"`
+	Warning      string `toml:"warning"`
+	Error        string `toml:"error"`
+	Info         string `toml:"info"`
+	Surface      string `toml:"surface"`
+	Canvas       string `toml:"canvas"`
+	Panel        string `toml:"panel"`
+	Card         string `toml:"card"`
+}
+
+// Roles lists the roles as role name and value, in a fixed order.
+func (c *ChromeConfig) Roles() [][2]string {
+	return [][2]string{
+		{"accent", c.Accent}, {"accent_bright", c.AccentBright}, {"success", c.Success},
+		{"warning", c.Warning}, {"error", c.Error}, {"info", c.Info},
+		{"surface", c.Surface}, {"canvas", c.Canvas}, {"panel", c.Panel}, {"card", c.Card},
+	}
+}
+
+// ChromeOverrides is the role map theme.SetChromeOverrides takes.
+func (a *AppearanceConfig) ChromeOverrides() map[string]string {
+	out := map[string]string{}
+	for _, r := range a.Chrome.Roles() {
+		if r[1] != "" {
+			out[r[0]] = r[1]
+		}
+	}
+	return out
+}
+
 func (a *AppearanceConfig) BorderOverrides() theme.BorderOverrides {
 	return theme.BorderOverrides{
 		Focused:         a.BorderFocusedColor,

@@ -130,10 +130,10 @@ func currentUIKey() uiKey {
 	if t := Current(); t != nil {
 		k.tint = t
 		k.colours = [6]*tint.Color{t.BrightBlue, t.BrightCyan, t.BrightRed, t.BrightGreen, t.Yellow, t.Bg}
-		k.chrome = CurrentChrome()
 	} else {
 		k.host = hostInForce()
 	}
+	k.chrome = CurrentChrome()
 	return k
 }
 
@@ -226,41 +226,40 @@ func buildUIOn(d chromekit.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) 
 		p.Success = t.BrightGreen
 		p.Info = t.BrightBlue
 		p.Warning = t.Yellow
-
-		if c := ch; c != nil {
-			if c.Accent != nil {
-				p.Accent, p.Selected, p.Info = c.Accent, c.Accent, c.Accent
-			}
-			if c.AccentBright != nil {
-				p.AccentBright = c.AccentBright
-			}
-			if c.Success != nil {
-				p.Success = c.Success
-			}
-			if c.Warning != nil {
-				p.Warning = c.Warning
-			}
-			if c.Error != nil {
-				p.Warn = c.Error
-			}
-			if c.Info != nil {
-				p.Info = c.Info
-			}
-			if c.Canvas != nil {
-				p.Canvas, customRamp = c.Canvas, true
-			}
-			if c.Panel != nil {
-				p.Panel, p.RowSel, customRamp = c.Panel, c.Panel, true
-			}
-			if c.Surface != nil {
-				p.Surface, customRamp = c.Surface, true
-				p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
-			}
-			if c.Card != nil {
-				p.Card, customRamp = c.Card, true
-			}
-			p.Attention, p.Busy = c.Furniture(RoleAttention), c.Furniture(RoleBusy)
+	}
+	if c := ch; c != nil {
+		if c.Accent != nil {
+			p.Accent, p.Selected, p.Info = c.Accent, c.Accent, c.Accent
 		}
+		if c.AccentBright != nil {
+			p.AccentBright = c.AccentBright
+		}
+		if c.Success != nil {
+			p.Success = c.Success
+		}
+		if c.Warning != nil {
+			p.Warning = c.Warning
+		}
+		if c.Error != nil {
+			p.Warn = c.Error
+		}
+		if c.Info != nil {
+			p.Info = c.Info
+		}
+		if c.Canvas != nil {
+			p.Canvas, customRamp = c.Canvas, true
+		}
+		if c.Panel != nil {
+			p.Panel, p.RowSel, customRamp = c.Panel, c.Panel, true
+		}
+		if c.Surface != nil {
+			p.Surface, customRamp = c.Surface, true
+			p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
+		}
+		if c.Card != nil {
+			p.Card, customRamp = c.Card, true
+		}
+		p.Attention, p.Busy = c.Furniture(RoleAttention), c.Furniture(RoleBusy)
 	}
 
 	light := false

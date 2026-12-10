@@ -388,7 +388,7 @@ func bordersOn(hostBg color.Color) borderSet {
 	if c := focusedOverride(borderFocusedWindow); c != nil {
 		b.window, wFixed = c, true
 	} else if t == nil {
-		b.window = slotAt16(14, hostBorderInk(chromekit.Color("#AFFFFF"), hostBg))
+		b.window = slotAt16(14, hostBorderInk(chromeOr(func(c *Chrome) color.Color { return c.AccentBright }, chromekit.Color("#AFFFFF")), hostBg))
 	} else {
 		b.window = slotAt16(14, borderInk(chromeOr(func(c *Chrome) color.Color { return c.AccentBright }, t.BrightCyan)))
 	}
@@ -398,7 +398,7 @@ func bordersOn(hostBg color.Color) borderSet {
 	case Depth() == chromekit.Depth16:
 		b.terminal = chromekit.Slot(10)
 	case t == nil:
-		b.terminal = hostBorderInk(chromekit.Color("#AAFFAA"), hostBg)
+		b.terminal = hostBorderInk(chromeOr(func(c *Chrome) color.Color { return c.Success }, chromekit.Color("#AAFFAA")), hostBg)
 	default:
 		b.terminal = borderInk(chromeOr(func(c *Chrome) color.Color { return c.Success }, t.BrightGreen))
 	}
@@ -659,7 +659,7 @@ func hostBorderInk(c, hostBg color.Color) color.Color {
 func DockColorWindow() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(12, chromekit.Color("#5c5cff"))
+		return slotAt16(12, chromeOr(func(c *Chrome) color.Color { return c.Accent }, chromekit.Color("#5c5cff")))
 	}
 	return slotAt16(12, chromeOr(func(c *Chrome) color.Color { return c.Accent }, t.BrightBlue))
 }
@@ -668,7 +668,7 @@ func DockColorWindow() color.Color {
 func DockColorTerminal() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(10, chromekit.Color("#7aa2f7"))
+		return slotAt16(10, chromeOr(func(c *Chrome) color.Color { return c.Success }, chromekit.Color("#7aa2f7")))
 	}
 	return slotAt16(10, chromeOr(func(c *Chrome) color.Color { return c.Success }, t.BrightGreen))
 }
@@ -676,12 +676,12 @@ func DockColorTerminal() color.Color {
 // DockColorCopy returns the dock indicator color for copy mode: the theme's
 // border.copy, else its warning.
 func DockColorCopy() color.Color {
-	t := Current()
-	if t == nil {
-		return slotAt16(3, chromekit.Color("#e0af68"))
-	}
 	if c := chromeFurniture(RoleBorderCopy); c != nil {
 		return c
+	}
+	t := Current()
+	if t == nil {
+		return slotAt16(3, chromeOr(func(c *Chrome) color.Color { return c.Warning }, chromekit.Color("#e0af68")))
 	}
 	return slotAt16(3, chromeOr(func(c *Chrome) color.Color { return c.Warning }, t.Yellow))
 }
@@ -723,7 +723,7 @@ func furnitureRole(r Role) color.Color {
 func NotificationError() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(1, chromekit.Color("#dc2626"))
+		return slotAt16(1, chromeOr(func(c *Chrome) color.Color { return c.Error }, chromekit.Color("#dc2626")))
 	}
 	return slotAt16(1, chromeOr(func(c *Chrome) color.Color { return c.Error }, t.Red))
 }
@@ -732,7 +732,7 @@ func NotificationError() color.Color {
 func NotificationWarning() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(3, chromekit.Color("#d97706"))
+		return slotAt16(3, chromeOr(func(c *Chrome) color.Color { return c.Warning }, chromekit.Color("#d97706")))
 	}
 	return slotAt16(3, chromeOr(func(c *Chrome) color.Color { return c.Warning }, t.Yellow))
 }
@@ -741,7 +741,7 @@ func NotificationWarning() color.Color {
 func NotificationSuccess() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(2, chromekit.Color("#16a34a"))
+		return slotAt16(2, chromeOr(func(c *Chrome) color.Color { return c.Success }, chromekit.Color("#16a34a")))
 	}
 	return slotAt16(2, chromeOr(func(c *Chrome) color.Color { return c.Success }, t.Green))
 }
@@ -750,7 +750,7 @@ func NotificationSuccess() color.Color {
 func NotificationInfo() color.Color {
 	t := Current()
 	if t == nil {
-		return slotAt16(4, chromekit.Color("#2563eb"))
+		return slotAt16(4, chromeOr(func(c *Chrome) color.Color { return c.Info }, chromekit.Color("#2563eb")))
 	}
 	return slotAt16(4, chromeOr(func(c *Chrome) color.Color { return c.Info }, t.Blue))
 }

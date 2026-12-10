@@ -1974,6 +1974,33 @@ border_gradient_angle = 45
 - A colour value can name a slot or a role, such as `"accent accent_bright"`,
   so the gradient follows the theme.
 
+## Chrome colours
+
+`[appearance.chrome]` sets the colours of the tuios chrome: the mode button,
+the path picker, the dialogs and the notifications. The keys are the roles of a
+theme file's `chrome` object. They work with a theme and with no theme.
+
+These options are in the [option reference](config-options.md): [`appearance.chrome.accent`](config-options.md#appearance.chrome.accent), [`appearance.chrome.accent_bright`](config-options.md#appearance.chrome.accent_bright), [`appearance.chrome.success`](config-options.md#appearance.chrome.success), [`appearance.chrome.warning`](config-options.md#appearance.chrome.warning), [`appearance.chrome.error`](config-options.md#appearance.chrome.error), [`appearance.chrome.info`](config-options.md#appearance.chrome.info), [`appearance.chrome.surface`](config-options.md#appearance.chrome.surface), [`appearance.chrome.canvas`](config-options.md#appearance.chrome.canvas), [`appearance.chrome.panel`](config-options.md#appearance.chrome.panel), [`appearance.chrome.card`](config-options.md#appearance.chrome.card).
+
+```toml
+[appearance]
+theme = "none"
+
+[appearance.chrome]
+accent = "#ff00aa"
+success = "bright_green"
+```
+
+- A role that you set wins over the theme's colour for that role.
+- A value is a colour in any form from [Colour values](#colour-values): hex, an
+  ANSI number, a slot name, a CharmTone name, or another role.
+- With no theme, a slot name is the slot of your terminal's palette.
+- With no theme, `accent_bright` follows `accent` when you do not set it.
+- At 16 colours the chrome uses the slots of your terminal's palette, and
+  these keys have no effect.
+- [THEMES.md](THEMES.md#chrome-colors) tells what each role colours.
+- The settings page has a row for each role, in the Appearance section.
+
 ## Dialog and panel borders
 
 The small dialogs, such as rename, confirm and new space, draw their frame in the pane border style, [`appearance.border_style`](config-options.md#appearance.border_style). The larger panels, such as the command palette, the switchers, the Agents view and the settings page, have no frame unless [`appearance.frame_panels`](config-options.md#appearance.frame_panels) is on. Then they take the same frame.
