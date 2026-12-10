@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -41,6 +42,23 @@ func (m *OS) sidebarPanel() (string, int) {
 
 var railTimeNow = time.Now
 
+var railPaneTitle = (*terminal.Window).Title
+
+func (m *OS) paneTitle(w *terminal.Window) string {
+	if m.railNow.IsZero() {
+		return railPaneTitle(w)
+	}
+	if t, ok := m.railTitles[w.ID]; ok {
+		return t
+	}
+	t := railPaneTitle(w)
+	if m.railTitles == nil {
+		m.railTitles = make(map[string]string, len(m.Windows))
+	}
+	m.railTitles[w.ID] = t
+	return t
+}
+
 func (m *OS) railClock() time.Time {
 	if m.railNow.IsZero() {
 		return railTimeNow()
@@ -50,7 +68,10 @@ func (m *OS) railClock() time.Time {
 
 func (m *OS) sidebarPanelLines() ([]string, int) {
 	m.railNow = railTimeNow()
-	defer func() { m.railNow = time.Time{} }()
+	defer func() {
+		m.railNow = time.Time{}
+		clear(m.railTitles)
+	}()
 	animating := m.SidebarMarqueeKey != "" || m.SidebarDrag.Dragging
 	var ext railGens
 	if railCheckPath != "" {

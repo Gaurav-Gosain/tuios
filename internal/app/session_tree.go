@@ -15,10 +15,14 @@ import (
 )
 
 func windowRowTitle(w *terminal.Window) string {
+	return windowRowTitleOf(w, w.Title())
+}
+
+func windowRowTitleOf(w *terminal.Window, title string) string {
 	if label, ok := tmlRailLabel(w); ok {
 		return label
 	}
-	return railWindowLabel(w.CustomName, w.AgentHarness, w.ForegroundCmd, w.Title())
+	return railWindowLabel(w.CustomName, w.AgentHarness, w.ForegroundCmd, title)
 }
 
 func railWindowLabel(customName, harnessID, foregroundCmd, title string) string {

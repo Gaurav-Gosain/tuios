@@ -1417,6 +1417,7 @@ type OS struct {
 	zoomCanvasNow           zoomCanvas
 	sidebarCache            sidebarRenderCache
 	railNow                 time.Time
+	railTitles              map[string]string
 	secondarySidebarCache   sidebarRenderCache
 	secondarySidebarHits    []sidebarRowHit
 	secondaryRailView       secondaryRailView
