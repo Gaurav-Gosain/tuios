@@ -138,7 +138,7 @@ func (m *OS) attachedAgentTitle() string {
 		if w == nil || w.AgentHarness == "" || hiddenFromLists(w) {
 			continue
 		}
-		title, program := w.Title(), w.ForegroundCmd
+		title, program := m.paneTitle(w), w.ForegroundCmd
 		if w.CustomName != "" {
 			title, program = w.CustomName, ""
 		}

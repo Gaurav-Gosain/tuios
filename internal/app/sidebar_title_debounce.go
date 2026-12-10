@@ -19,7 +19,7 @@ func (m *OS) railTitleShown(w *terminal.Window) string {
 	if e, ok := m.sidebarTitles[w.ID]; ok {
 		return e.shown
 	}
-	return windowRowTitle(w)
+	return windowRowTitleOf(w, m.paneTitle(w))
 }
 
 func (m *OS) updateRailTitles() (changed bool) {
