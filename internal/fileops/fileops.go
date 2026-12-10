@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -52,6 +53,13 @@ func Create(cwd, raw string) (string, error) {
 	return "New file " + clean, nil
 }
 
+// Rename renames oldName to newName in the folder cwd and never replaces an
+// entry at newName, even one that appears after the check. Linux uses
+// renameat2 with RENAME_NOREPLACE, macOS renamex_np with RENAME_EXCL, Windows
+// MoveFileEx without MOVEFILE_REPLACE_EXISTING, and other systems a hard link
+// and a remove. A folder can not be hard linked and some filesystems have no
+// hard links, so there the fallback is a check and a rename, which a name that
+// appears in between can still beat. The technique follows spf13/fileflow.
 func Rename(cwd, oldName, newName string) (string, error) {
 	newName = strings.TrimSpace(newName)
 	if newName == "" {
@@ -79,7 +87,13 @@ func Rename(cwd, oldName, newName string) (string, error) {
 			return "", err
 		}
 	}
-	if err := os.Rename(src, dst); err != nil {
+	if beforePublish != nil {
+		beforePublish(dst)
+	}
+	if err := renameNoReplace(src, dst); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return "", errfmt.Errorf("destination already exists: %s", clean)
+		}
 		return "", err
 	}
 	return "Renamed " + oldName + " to " + clean, nil
@@ -117,7 +131,29 @@ func Delete(paths []string) (int, error) {
 	return ok, firstErr
 }
 
+// CopyTree copies src to dst and never replaces an entry at dst. A regular
+// file goes to a temporary file in the destination folder first, and takes
+// its name only when its data is on disk, so a failed copy leaves no partial
+// file. When the copy fails, CopyTree removes what it made. The data copy is
+// io.Copy, so Linux still uses copy_file_range.
 func CopyTree(src, dst string) error {
+	err := copyTree(src, dst)
+	if errors.Is(err, errDstTaken) {
+		return &os.PathError{Op: "copy", Path: dst, Err: fs.ErrExist}
+	}
+	return err
+}
+
+var errDstTaken = errors.New("destination taken")
+
+var beforePublish func(dst string)
+
+var copyContents = func(dst, src *os.File) error {
+	_, err := io.Copy(dst, src)
+	return err
+}
+
+func copyTree(src, dst string) error {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -128,37 +164,77 @@ func CopyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		return os.Symlink(target, dst)
+		return taken(os.Symlink(target, dst))
 	case info.IsDir():
 		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil {
-			return err
+			return taken(err)
 		}
-		entries, err := os.ReadDir(src)
-		if err != nil {
+		if err := copyChildren(src, dst); err != nil {
+			_ = os.RemoveAll(dst)
 			return err
-		}
-		for _, e := range entries {
-			if err := CopyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
-				return err
-			}
 		}
 		return nil
 	case info.Mode().IsRegular():
-		in, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = in.Close() }()
-		out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
-		if err != nil {
-			return err
-		}
-		defer func() { _ = out.Close() }()
-		_, err = io.Copy(out, in)
-		return err
+		return copyFile(src, dst, info)
 	default:
 		return errfmt.Errorf("cannot copy special file: %s", src)
 	}
+}
+
+func copyChildren(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := CopyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyFile(src, dst string, info fs.FileInfo) (err error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".tuios-copy-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err = copyContents(tmp, in); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Chmod(info.Mode().Perm()); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	_ = os.Chtimes(tmpName, time.Time{}, info.ModTime())
+	if beforePublish != nil {
+		beforePublish(dst)
+	}
+	return taken(renameNoReplace(tmpName, dst))
+}
+
+func taken(err error) error {
+	if errors.Is(err, fs.ErrExist) {
+		return errDstTaken
+	}
+	return err
 }
 
 type Clipboard struct {
@@ -186,32 +262,57 @@ func Paste(cwd string, clip Clipboard) (done, renamed int, err error) {
 }
 
 // PasteOne copies or moves src into the folder cwd under a free name, and
-// counts a renamed copy in renamed. It answers where the copy landed.
+// counts a renamed copy in renamed. It answers where the copy landed. When a
+// name is taken between the check and the rename, it tries the next free
+// name, so it never replaces a file.
 func PasteOne(cwd, src string, move bool, renamed *int) (string, error) {
 	if withinTree(src, cwd) {
 		return "", errfmt.Errorf("%s: cannot paste a folder into itself", filepath.Base(src))
 	}
-	dst := filepath.Join(cwd, filepath.Base(src))
-	unique, err := uniqueLocalDst(dst)
-	if err != nil {
-		return "", err
-	}
-	if unique != dst {
-		*renamed++
-		dst = unique
-	}
-	if !move {
-		return dst, CopyTree(src, dst)
-	}
-	if err := os.Rename(src, dst); err == nil {
+	base := filepath.Join(cwd, filepath.Base(src))
+	crossDevice := false
+	for i := range maxRenames {
+		dst := numbered(base, i)
+		if _, err := os.Lstat(dst); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		err := pasteTo(src, dst, move, &crossDevice)
+		if errors.Is(err, errDstTaken) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if i > 0 {
+			*renamed++
+		}
 		return dst, nil
-	} else if !errors.Is(err, syscall.EXDEV) {
-		return "", err
 	}
-	if err := CopyTree(src, dst); err != nil {
-		return "", err
+	return "", errfmt.Errorf("%s: %d renames exhausted", base, maxRenames)
+}
+
+const maxRenames = 1000
+
+func pasteTo(src, dst string, move bool, crossDevice *bool) error {
+	if !move {
+		return copyTree(src, dst)
 	}
-	return dst, os.RemoveAll(src)
+	if !*crossDevice {
+		if beforePublish != nil {
+			beforePublish(dst)
+		}
+		err := renameNoReplace(src, dst)
+		if !isCrossDevice(err) {
+			return taken(err)
+		}
+		*crossDevice = true
+	}
+	if err := copyTree(src, dst); err != nil {
+		return err
+	}
+	return os.RemoveAll(src)
 }
 
 func withinTree(src, dir string) bool {
@@ -223,25 +324,21 @@ func withinTree(src, dir string) bool {
 	return strings.HasPrefix(dir, src+string(os.PathSeparator))
 }
 
-func uniqueLocalDst(dst string) (string, error) {
-	if _, err := os.Lstat(dst); err != nil {
-		if os.IsNotExist(err) {
-			return dst, nil
-		}
-		return "", err
+func numbered(base string, i int) string {
+	if i == 0 {
+		return base
 	}
-	ext := filepath.Ext(dst)
-	stem := dst[:len(dst)-len(ext)]
-	for i := 1; i < 1000; i++ {
-		cand := fmt.Sprintf("%s (%d)%s", stem, i, ext)
-		if _, err := os.Lstat(cand); err != nil {
-			if os.IsNotExist(err) {
-				return cand, nil
-			}
-			return "", err
-		}
+	ext := filepath.Ext(base)
+	return fmt.Sprintf("%s (%d)%s", base[:len(base)-len(ext)], i, ext)
+}
+
+func checkThenRename(src, dst string) error {
+	if _, err := os.Lstat(dst); err == nil {
+		return &os.LinkError{Op: "rename", Old: src, New: dst, Err: fs.ErrExist}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
-	return "", errfmt.Errorf("%s: 1000 renames exhausted", dst)
+	return os.Rename(src, dst)
 }
 
 func Explain(err error) string {
