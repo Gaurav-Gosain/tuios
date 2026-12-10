@@ -1,0 +1,19 @@
+# Nightly FuzzModel corpus entry 761efe4acd7c3d94. Nine panes under shared
+# borders in a 60x20 host leave a 1x1 tile at (59,17); the ninth pane splits it
+# and the split landed on row 18, the dock's rule, outside the tiling area. The
+# divider drawn there sat under the dock's "─", so the cell read as a glyph
+# outside the "double" style.
+new-pane
+new-pane
+setting 2 3
+shared-borders
+zoom
+shared-borders
+new-pane
+resize 60 20
+chord "4"
+zoom
+new-pane
+new-pane
+shared-borders
+new-pane

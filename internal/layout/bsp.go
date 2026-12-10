@@ -940,7 +940,9 @@ type SplitLine struct {
 // CollectSplits returns all separator line positions for shared border rendering.
 // Must be called with the same bounds and gap used for ApplyLayout: a divider
 // is drawn in the cell the layout reserved for it, so with nothing reserved
-// there is no divider and any line would land on a cell a pane owns.
+// there is no divider and any line would land on a cell a pane owns. A tile too
+// small to reserve a divider cell inside itself yields no line either: the cell
+// past its edge belongs to a neighbour or to the chrome around the layout.
 func (t *BSPTree) CollectSplits(bounds Rect, gap int) []SplitLine {
 	var splits []SplitLine
 	if t.Root == nil || gap <= 0 {
@@ -958,16 +960,18 @@ func (t *BSPTree) collectSplitsRecursive(node *TileNode, bounds Rect, splits *[]
 	leftBounds, rightBounds := childBounds(node, bounds, gap)
 
 	if node.SplitType == SplitVertical {
-		*splits = append(*splits, SplitLine{
-			Vertical: true,
-			Pos:      bounds.X + leftBounds.W,
-			From:     bounds.Y,
-			To:       bounds.Y + bounds.H - 1,
-		})
-	} else {
+		if pos := bounds.X + leftBounds.W; pos < bounds.X+bounds.W {
+			*splits = append(*splits, SplitLine{
+				Vertical: true,
+				Pos:      pos,
+				From:     bounds.Y,
+				To:       bounds.Y + bounds.H - 1,
+			})
+		}
+	} else if pos := bounds.Y + leftBounds.H; pos < bounds.Y+bounds.H {
 		*splits = append(*splits, SplitLine{
 			Vertical: false,
-			Pos:      bounds.Y + leftBounds.H,
+			Pos:      pos,
 			From:     bounds.X,
 			To:       bounds.X + bounds.W - 1,
 		})
