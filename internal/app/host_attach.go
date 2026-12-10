@@ -197,8 +197,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	old := m.DaemonClient
 	if old != nil {
 		m.UnwireDaemonClient(old)
-		_ = old.Detach()
-		_ = old.Close()
+		go old.DetachAndClose()
 	}
 
 	savedWidth, savedHeight := m.Width, m.Height

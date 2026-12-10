@@ -656,6 +656,21 @@ func (c *TUIClient) SwitchSession(targetName string, width, height int) (*Sessio
 
 var errDetachUnconfirmed = errors.New("detach timeout")
 
+// DetachAndClose detaches, waits for the daemon to confirm, and closes the
+// connection. The daemon handles a connection's frames in order, so the
+// confirmation means every frame sent before it was handled, such as the
+// result of a routed command. Closing at once could lose that frame: a
+// daemon write that fails on the closed socket drops the connection before
+// its reader gets to the frame.
+func (c *TUIClient) DetachAndClose() {
+	if c.readLoopRunning {
+		_ = c.detachForSwitch()
+	} else {
+		_ = c.Detach()
+	}
+	_ = c.Close()
+}
+
 func (c *TUIClient) detachForSwitch() error {
 	detachMsg, err := NewMessage(MsgDetach, nil)
 	if err != nil {
