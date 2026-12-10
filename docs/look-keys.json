@@ -769,6 +769,13 @@
       "default": "0"
     },
     {
+      "path": "appearance.zoom_peek_columns",
+      "type": "int",
+      "description": "Cells of a neighbouring pane kept visible on the left and right of a zoomed pane when zoom_size is below 100. It wins over zoom_size, up to a quarter of the screen on each side. 0 keeps no peek.",
+      "default": "5",
+      "max": 50
+    },
+    {
       "path": "appearance.zoom_size",
       "type": "int",
       "description": "How much of the screen a zoomed pane takes, as a percent. Below 100 the layout around it stays visible at the edges.",

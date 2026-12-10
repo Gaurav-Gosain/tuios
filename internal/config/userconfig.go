@@ -716,6 +716,7 @@ type AppearanceConfig struct {
 	// built-in 33, 50, 55, 67, 90 and 100.
 	ScrollColumnPresets []int  `toml:"scroll_column_presets,omitempty"` // Widths scroll_cycle_width steps through, percent of the screen (default: built-in presets)
 	ZoomSize            int    `toml:"zoom_size"`                       // How much of the screen a zoomed pane takes, percent (default: 95)
+	ZoomPeekColumns     int    `toml:"zoom_peek_columns"`               // Columns of a neighbour kept visible on each side of a zoomed pane (default: 5, 0 for no guaranteed peek)
 	PanelPadding        int    `toml:"panel_padding"`                   // Columns of surface padding inside every overlay panel (default: 2)
 	ClockFormat         string `toml:"clock_format"`                    // Go time layout the clock overlay is drawn with (default: 15:04)
 	DimUnfocused        int    `toml:"dim_unfocused"`                   // Percent an unfocused pane's content is carried toward its own ground (default: 0)
@@ -1430,6 +1431,7 @@ func DefaultConfig() *UserConfig {
 			ScrollColumnWidth:        ScrollColumnWidthDefault,
 			ScrollColumnMax:          ScrollColumnWidthMax,
 			ZoomSize:                 ZoomSizeDefault,
+			ZoomPeekColumns:          ZoomPeekColumnsDefault,
 			AnimationSpeed:           AnimationSpeedDefault,
 			ThemeTransition:          ThemeTransitionNone,
 			ConfirmClose:             ConfirmCloseNever,

@@ -381,6 +381,26 @@ func (s *Settings) GetZoomSize() int {
 	return s.ZoomSize
 }
 
+// The least a neighbour shows on each side of a zoomed pane, in cells, and
+// the range appearance.zoom_peek_columns may hold. The default is five: about
+// three percent per side on a 160-column screen, so a neighbour reads as a
+// pane rather than a stray line. Cells, not a percent, so the peek does not
+// swing with the terminal width.
+const (
+	ZoomPeekColumnsMax     = 50
+	ZoomPeekColumnsDefault = 5
+)
+
+// GetZoomPeekColumns is the least a neighbour shows on each side of a zoomed
+// pane, in cells. Zero is a real value (no peek), so only a value
+// outside the range reads as the default.
+func (s *Settings) GetZoomPeekColumns() int {
+	if s.ZoomPeekColumns < 0 || s.ZoomPeekColumns > ZoomPeekColumnsMax {
+		return ZoomPeekColumnsDefault
+	}
+	return s.ZoomPeekColumns
+}
+
 // GetScrollColumnMax is the highest a scrolling column's width may be set to,
 // as a percent of the screen.
 //

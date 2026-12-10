@@ -81,6 +81,7 @@ var lookKeys = []string{
 	"appearance.master_ratio",
 	"appearance.scroll_column_width",
 	"appearance.zoom_size",
+	"appearance.zoom_peek_columns",
 	"appearance.zoom_max_width",
 	"appearance.motion",
 	"appearance.animation_speed",

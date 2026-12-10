@@ -199,6 +199,7 @@ var settingLabels = map[string]string{
 	"appearance.sidebar.subagent_hide_finished": "Hide finished subagents after",
 	"appearance.dock_workspace_tab_format":      "Workspace tab format",
 	"appearance.zoom_size":                      "Zoom size",
+	"appearance.zoom_peek_columns":              "Zoom peek columns",
 	"appearance.animation_speed":                "Animation speed",
 	"appearance.theme_transition":               "Theme transition",
 	"appearance.theme_transition_duration":      "Theme transition time (ms)",

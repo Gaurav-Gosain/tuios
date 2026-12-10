@@ -28,7 +28,7 @@ func (m *OS) newPaneBox(placing *terminal.Window) (w, h int, tiled, ok bool) {
 			if id, mapped := m.WindowToBSPID[placing.ID]; mapped && sl != nil && sl.HasWindow(id) {
 				preview := *sl
 				m.applyScrollingGeometry(&preview)
-				preview.ZoomedCol, preview.ZoomProportion = -1, 0
+				preview.ZoomedCol, preview.ZoomProportion, preview.ZoomPeek = -1, 0, 0
 				r := preview.ComputePositions(m.ScrollingViewWidth(), m.PaneHeight(), m.PaneTop())[id]
 				return r.W, r.H, tiled, r.W > 0 && r.H > 0
 			}
