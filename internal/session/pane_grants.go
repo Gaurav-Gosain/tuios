@@ -753,10 +753,14 @@ func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, para
 		return s
 	}
 	window := str("window")
-	if window == "" && (verb == "send-text" || verb == "send-keys" || verb == "run") && pa.inPane() {
-		return nil, typingNeedsWindow(verb)
-	}
 	sess := d.findTargetSession(cs, str("session"))
+	pinSelf := false
+	if window == "" && (verb == "send-text" || verb == "send-keys" || verb == "run") && pa.inPane() {
+		if verb == "run" || sess == nil || !focusedOn(sess.GetState(), pa.window) {
+			return nil, typingNeedsWindow(verb)
+		}
+		window, pinSelf = pa.window, true
+	}
 	if sess == nil {
 		return params, nil
 	}
@@ -791,7 +795,7 @@ func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, para
 		LogBasic("Pane %s refused %s: window %s is on needs_input", shortWindowID(pa.window), verb, shortWindowID(target.ID))
 		return nil, verr
 	}
-	if pa.grants.Has(GrantAdmin) {
+	if pa.grants.Has(GrantAdmin) && !pinSelf {
 		return params, nil
 	}
 	raw, _ := jsonx.Marshal(target.ID)
@@ -943,8 +947,16 @@ func typingNeedsWindow(verb string) *verbError {
 		Param:   "window",
 		Verb:    "list-windows",
 		Command: "tuios list-windows",
-		Detail:  "Nothing was typed. Name the pane with -w: its name, its id, or its index from list-windows.",
+		Detail:  "This pane does not have the focus. Nothing was typed. Name the pane with -w: its name, its id, or its index from list-windows.",
 	})
+}
+
+func focusedOn(state *SessionState, id string) bool {
+	if state == nil {
+		return false
+	}
+	got, err := focusedWindowID(state)
+	return err == nil && got == id
 }
 
 func typingBlocked(verb string, pa *paneAuth, target WindowState, session string, allowBlocked bool) *verbError {

@@ -22882,3 +22882,12 @@ Run on 2026-12-10 over origin/main (ce51db557) with the change not yet committed
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | guios forwards its terminal's answers | the `daemonAnswered` check taken out of `Stream.Write` in `internal/guios/client/stream.go` | "the pane read 2 DA1 answers, want 1", "the client's CPR answer reached the pane after the daemon's" | **caught** |
+## A focused pane types into itself without -w
+
+`TestAFocusedPaneSendsTextToItselfWithoutAWindow` (`pane_typing_focused_self_test.go`) focuses a probe pane. The probe runs `send-text` with no `-w`, as a person does at the prompt they look at. The call must exit 0 and the text must reach the probe. A pane without the focus stays refused, which `TestAPaneTypesOnlyWhereItAimsAndNotIntoAPrompt` still checks.
+
+Run on 2026-12-10 against origin/main (ce51db557) with the change to `holdTypingTarget` taken out.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A pane without -w is refused even when it has the focus | `holdTypingTarget` in `internal/session/pane_grants.go` from origin/main | "send-text without -w from the focused pane was refused" (`exit=1`, "send-text from a pane needs a window") | **caught** |

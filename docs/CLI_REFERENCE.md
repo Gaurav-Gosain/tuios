@@ -1801,8 +1801,8 @@ attached and whichever window has the focus. Without `-w` they go to the
 attached client as if the person pressed them, which drives the window manager
 or the focused window; with no client attached they go to the focused window.
 
-From inside a pane, `-w` is required. A pane does not send keys into a pane
-that waits on a prompt (`needs_input`). To answer that prompt, pass
+From inside a pane, `-w` is required unless that pane has the focus. A pane
+does not send keys into a pane that waits on a prompt (`needs_input`). To answer that prompt, pass
 `--allow-blocked`. It also needs the `respond` grant. You, outside every pane,
 are held to neither rule.
 
@@ -1889,8 +1889,9 @@ Nothing in the argument is interpreted, so spaces, quotes and punctuation
 arrive as typed. A trailing newline is the Enter that runs the line, which
 makes this one call where `send-keys` needs two.
 
-From inside a pane, `-w` is required, and a pane does not type into a pane on
-`needs_input` without `--allow-blocked`, as for `send-keys`.
+From inside a pane, `-w` is required unless that pane has the focus. A pane
+does not type into a pane on `needs_input` without `--allow-blocked`, as for
+`send-keys`.
 
 **Usage:**
 ```bash

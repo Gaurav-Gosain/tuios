@@ -584,7 +584,7 @@ func newSendTextCommand() *cobra.Command {
 Nothing in the argument is interpreted: spaces, quotes and punctuation arrive
 as typed. End the text with a newline to run it as a command.
 
-From inside a pane, -w is required. A pane does not type into a pane that
+From inside a pane, -w is required unless that pane has the focus. A pane does not type into a pane that
 waits on a prompt (needs_input). To answer that prompt, pass --allow-blocked.
 It also needs the respond grant.`,
 		Example: `  # Run a command in the focused pane

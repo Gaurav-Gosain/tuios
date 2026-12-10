@@ -431,8 +431,8 @@ attached and whichever window has the focus. Without -w they go to the attached
 client as if the person pressed them, which drives the window manager or the
 focused window. With no client attached they go to the focused window.
 
-From inside a pane, -w is required. A pane does not send keys into a pane
-that waits on a prompt (needs_input). To answer that prompt, pass
+From inside a pane, -w is required unless that pane has the focus. A pane
+does not send keys into a pane that waits on a prompt (needs_input). To answer that prompt, pass
 --allow-blocked. It also needs the respond grant.
 
 To type text, use send-text. send-keys splits its argument on spaces and commas,
