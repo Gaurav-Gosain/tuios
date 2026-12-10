@@ -19,6 +19,7 @@ internal/session/mail_grant.go
 internal/session/manager.go
 internal/session/own_tree.go
 internal/session/pane_grants.go
+internal/session/pane_log.go
 internal/session/pane_record.go
 internal/session/plugin_grants.go
 internal/session/session.go

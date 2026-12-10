@@ -752,11 +752,6 @@ func pipeVerbs() map[string]verbEntry {
 	}
 }
 
-// pipeCommandLinkRefusal refuses the command form of pipe-pane over a link
-// that may not start processes here. The verb's static link need is files,
-// which covers the file forms; the command form runs /bin/sh -c on this
-// machine, so it needs open, and write too when its output is typed into
-// the pane.
 func (d *Daemon) pipeCommandLinkRefusal(cs *connState, command string, input bool) *verbError {
 	if command == "" || cs == nil || !cs.viaLink {
 		return nil
