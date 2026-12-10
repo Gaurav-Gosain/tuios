@@ -384,18 +384,27 @@ on a prompt needs allow_blocked. -/
 def typingBlocked (pa : PaneAuth) (verb : String) (t : Target) (target : Pane) : Bool :=
   paneTypingVerb verb && !t.allowBlocked && target.id != pa.window && target.needsInput
 
-/-- holdTypingTarget. -/
+/-- A send-text or send-keys without a window from the pane that has the
+focus of its target session: holdTypingTarget pins it to the caller's own
+window. -/
+def State.typingPin (s : State) (pa : PaneAuth) (verb : String) (t : Target) : Bool :=
+  t.window == "" && (verb == "send-text" || verb == "send-keys") &&
+    (match s.targetSession pa t.session with | some x => x.focused == pa.window | none => false)
+
+/-- holdTypingTarget. A send-text or send-keys without a window goes to the
+caller's own window when that window has the focus, even for admin. Otherwise
+a send-text, send-keys or run without a window is invalid. -/
 def State.holdTyping (s : State) (pa : PaneAuth) (verb : String) (t : Target) : Except Refusal Target :=
-  if t.window = "" ∧ verb ∈ ["send-text", "send-keys", "run"] then .error .invalid
+  if t.window = "" ∧ verb ∈ ["send-text", "send-keys", "run"] ∧ s.typingPin pa verb t = false then .error .invalid
   else match s.targetSession pa t.session with
     | none => .ok t
     | some sess =>
-      match s.paneIn? sess.name (if t.window = "" then sess.focused else t.window) with
+      match s.paneIn? sess.name (if s.typingPin pa verb t then pa.window else if t.window = "" then sess.focused else t.window) with
       | none => .ok t
       | some target =>
         if s.typingRefused pa target then .error .forbidden
         else if typingBlocked pa verb t target then .error .blocked
-        else if pa.grants.admin then .ok t
+        else if pa.grants.admin && !s.typingPin pa verb t then .ok t
         else .ok { t with window := target.id }
 
 /-- A session the call names that is not the pane's own, or that does not

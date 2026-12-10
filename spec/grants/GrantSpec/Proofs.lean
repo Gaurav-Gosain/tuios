@@ -589,6 +589,12 @@ theorem set_grants_gives_no_more {s : State} {c : Caller} {pa : PaneAuth} {t : T
 /-- holdTyping lets a call of a pane without admin through to another pane
 in a named session only when that pane holds nothing the caller does not and
 is not on a prompt, or the caller holds respond. -/
+theorem typingPin_window {s : State} {pa : PaneAuth} {v : String} {t : Target}
+    (h : s.typingPin pa v t = true) : t.window = "" := by
+  unfold State.typingPin at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  exact h.1.1
+
 theorem holdTyping_target {s : State} {pa : PaneAuth} {v : String} {t t' : Target} {sess : Session} {w : Pane}
     (hn : pa.grants.admin = false) (h : s.holdTyping pa v t = .ok t') (hs : t.session ≠ "")
     (hss : s.session? t.session = some sess) (hw : s.paneIn? sess.name t'.window = some w)
@@ -601,7 +607,11 @@ theorem holdTyping_target {s : State} {pa : PaneAuth} {v : String} {t t' : Targe
     split at h
     · rename_i hnone
       cases h
-      simp only [hne, ↓reduceIte] at hnone
+      have hp : s.typingPin pa v t = false := by
+        cases hpin : s.typingPin pa v t
+        · rfl
+        · exact absurd (typingPin_window hpin) hne
+      simp only [hp, hne, Bool.false_eq_true, ↓reduceIte] at hnone
       rw [hnone] at hw; cases hw
     · rename_i target ht
       split at h
@@ -609,7 +619,7 @@ theorem holdTyping_target {s : State} {pa : PaneAuth} {v : String} {t t' : Targe
       · rename_i href
         split at h
         · cases h
-        · simp only [hn, Bool.false_eq_true, ↓reduceIte] at h
+        · simp only [hn, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
           cases h
           have e1 := (paneIn?_id ht).1
           simp only at hw
