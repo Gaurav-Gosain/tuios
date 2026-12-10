@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,6 +79,14 @@ func runNewWindow(o newWindowOptions) error {
 		return err
 	}
 	defer func() { _ = client.Close() }()
+
+	if o.newWorkspace {
+		ws, err := firstEmptyWorkspace(client.Call, o.session)
+		if err != nil {
+			return reportVerbError(err, o.jsonOut)
+		}
+		o.workspace = ws
+	}
 
 	params := map[string]any{
 		"session":   o.session,
@@ -165,12 +174,52 @@ func runNewWindow(o newWindowOptions) error {
 		fmt.Println(res.WindowID)
 		return nil
 	}
+	line := shortWindowID(res.WindowID) + "  " + res.Name
 	if res.Host != "" {
-		fmt.Printf("%s  %s  on %s\n", shortWindowID(res.WindowID), res.Name, res.Host)
-		return nil
+		line += "  on " + res.Host
 	}
-	fmt.Printf("%s  %s\n", shortWindowID(res.WindowID), res.Name)
+	if o.newWorkspace {
+		line += fmt.Sprintf("  workspace %d", o.workspace)
+	}
+	fmt.Println(line)
 	return nil
+}
+
+func parseWorkspaceArg(s string) (int, bool, error) {
+	switch s = strings.TrimSpace(s); s {
+	case "":
+		return 0, false, nil
+	case "new":
+		return 0, true, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 0, false, errfmt.Errorf("--workspace takes a workspace number or new, not %q", s)
+	}
+	return n, false, nil
+}
+
+func firstEmptyWorkspace(call func(string, any) (json.RawMessage, error), sessionName string) (int, error) {
+	raw, err := call("list-workspaces", map[string]any{"session": sessionName})
+	if err != nil {
+		return 0, explainVerbError("list-workspaces", err)
+	}
+	var list struct {
+		Workspaces []struct {
+			Workspace   int  `json:"workspace"`
+			WindowCount int  `json:"window_count"`
+			Current     bool `json:"current"`
+		} `json:"workspaces"`
+	}
+	if err := jsonx.Unmarshal(raw, &list); err != nil {
+		return 0, errfmt.Errorf("could not read the workspaces: %w", err)
+	}
+	for _, w := range list.Workspaces {
+		if w.WindowCount == 0 && !w.Current {
+			return w.Workspace, nil
+		}
+	}
+	return 0, errors.New("every workspace has windows. Close the windows on one workspace, then try again")
 }
 
 func staleNewWindowParam(err error) bool {

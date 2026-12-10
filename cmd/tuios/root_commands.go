@@ -610,7 +610,7 @@ It also needs the respond grant.`,
 
 func newNewWindowCommand() *cobra.Command {
 	var newWindowSession string
-	var newWindowWorkspace int
+	var newWindowWorkspace string
 	var newWindowCwd string
 	var newWindowNoFocus bool
 	var newWindowHost string
@@ -637,7 +637,8 @@ when the program exits, unless you add --keep-open. Put -- before a command that
 tuios reads them as its own flags: tuios new-window log -- git log --oneline.
 
 --workspace picks the workspace, --cwd sets the starting directory, and
---no-focus leaves the focus where it is. Run in a pane without --cwd, the
+--no-focus leaves the focus where it is. --workspace new opens the window on
+the first empty workspace, as the + button does, and prints its number. Run in a pane without --cwd, the
 window starts in the directory you run the command from. Outside a pane it
 starts in the focused pane's directory.
 
@@ -692,6 +693,10 @@ window as one line with its uri.`,
   # Open a pane on workspace 2, in a directory, without taking the focus
   tuios new-window tests --workspace 2 --cwd /src/api --no-focus
 
+  # Open a pane on the first empty workspace, then add a second pane there
+  ws=$(tuios new-window editor --workspace new --json | jq -r .workspace)
+  tuios new-window logs --workspace "$ws"
+
   # Capture the new window's id for scripting
   id=$(tuios new-window docs --cwd ~/src/docs --no-focus --print-id)
   tuios new-window --json | jq -r .window_id
@@ -713,6 +718,10 @@ window as one line with its uri.`,
 				name = args[0]
 				command = args[1:]
 			}
+			workspace, newWorkspace, err := parseWorkspaceArg(newWindowWorkspace)
+			if err != nil {
+				return err
+			}
 			if newWindowRexBlock != "" && newWindowRex == "" {
 				newWindowRex = "local"
 			}
@@ -730,7 +739,7 @@ window as one line with its uri.`,
 				}
 			}
 			return runNewWindow(newWindowOptions{
-				session: newWindowSession, name: name, workspace: newWindowWorkspace, cwd: newWindowCwd,
+				session: newWindowSession, name: name, workspace: workspace, newWorkspace: newWorkspace, cwd: newWindowCwd,
 				focus: !newWindowNoFocus, command: command, host: newWindowHost, grants: newWindowGrants,
 				kind: newWindowKind, uri: newWindowURI, jsonOut: newWindowJSON, printID: newWindowPrintID,
 				keepOpen: newWindowKeepOpen, wait: newWindowWait, timeout: newWindowTimeout,
@@ -739,7 +748,7 @@ window as one line with its uri.`,
 		},
 	}
 	addSessionFlag(newWindowCmd, &newWindowSession)
-	newWindowCmd.Flags().IntVar(&newWindowWorkspace, "workspace", 0, "Workspace to open the window on (default: the calling pane's workspace, else the one the session shows)")
+	newWindowCmd.Flags().StringVar(&newWindowWorkspace, "workspace", "", "Workspace to open the window on: a number, or new for the first empty one (default: the calling pane's workspace, else the one the session shows)")
 	newWindowCmd.Flags().StringVar(&newWindowCwd, "cwd", "", "Directory to start the shell in (default: the calling pane's, else the focused pane's)")
 	newWindowCmd.Flags().BoolVar(&newWindowNoFocus, "no-focus", false, "Leave the focus where it is")
 	newWindowCmd.Flags().StringVar(&newWindowHost, "host", "", "Run the window's process on this machine from the [hosts] table (default: this machine)")
@@ -756,6 +765,7 @@ window as one line with its uri.`,
 	newWindowCmd.Flags().StringVar(&newWindowShellIntegration, "shell-integration", "", "Prompt marks in this pane's shell: auto or off (default: [shell] integration)")
 	newWindowCmd.MarkFlagsMutuallyExclusive("json", "print-id")
 	newWindowCmd.MarkFlagsMutuallyExclusive("wait", "print-id")
+	_ = newWindowCmd.RegisterFlagCompletionFunc("workspace", cobra.FixedCompletions([]string{"new"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = newWindowCmd.RegisterFlagCompletionFunc("host", completeHostNames)
 	_ = newWindowCmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
 	_ = newWindowCmd.RegisterFlagCompletionFunc("shell-integration", cobra.FixedCompletions(config.ShellIntegrationModes, cobra.ShellCompDirectiveNoFileComp))

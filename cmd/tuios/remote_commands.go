@@ -145,6 +145,7 @@ func verbErrorJSON(err error) map[string]any {
 type newWindowOptions struct {
 	session, name    string
 	workspace        int
+	newWorkspace     bool
 	cwd              string
 	focus            bool
 	command          []string

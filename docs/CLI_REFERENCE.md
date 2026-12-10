@@ -1991,7 +1991,7 @@ command that has flags of its own, or tuios reads them as its own flags:
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
-- `--workspace <n>`: Workspace to open the window on (default: the calling pane's workspace, else the one the session shows)
+- `--workspace <n|new>`: Workspace to open the window on (default: the calling pane's workspace, else the one the session shows). `new` picks the first empty workspace, as the `+` button does
 - `--cwd <dir>`: Directory to start the shell in (default: your directory when you run it in a pane, else the focused pane's)
 - `--no-focus`: Leave the focus where it is
 - `--host <name>`: Run the window's process on this machine from the `[hosts]` table (default: this machine)
@@ -2015,6 +2015,12 @@ a1b2c3d4  build
 That id prefix, and the name, are what `-w` accepts everywhere else. With
 `--print-id` the output is the full id alone, for `id=$(tuios new-window build --print-id)`.
 
+With `--workspace new`, the line ends with the workspace that tuios used:
+
+```
+a1b2c3d4  build  workspace 3
+```
+
 **Examples:**
 ```bash
 # Open an unnamed window
@@ -2024,6 +2030,10 @@ tuios new-window
 tuios new-window build
 tuios send-text -w build 'go build ./...
 '
+
+# Open a window on the first empty workspace, then add a second window there
+ws=$(tuios new-window editor --workspace new --json | jq -r .workspace)
+tuios new-window logs --workspace "$ws"
 
 # Run the tests beside you, and read the output if they fail
 tuios new-window tests --no-focus --keep-open --wait -- go test ./... ||
