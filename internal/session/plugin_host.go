@@ -42,6 +42,8 @@ type pluginHost struct {
 	cells      map[string]map[string]PluginCell
 	uiCount    map[string]int
 	uiStart    time.Time
+	cellPush   *time.Timer
+	pushMu     sync.Mutex
 	fresh      *herdrTranslator
 	eventSeq   atomic.Uint64
 }

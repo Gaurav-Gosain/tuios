@@ -3693,7 +3693,7 @@ Pick the machine for a new agent, this one or a linked one, and say why. A machi
 
 ### `plugin-cell`
 
-Set or clear one dock cell of the calling plugin. Only a process of a native plugin that holds the ui grant may call it, and the manifest must name the cell in [[cell]]. The daemon keeps the text until the plugin changes it or stops. At most 8 changes a second for one plugin.
+Set or clear one dock cell of the calling plugin. Only a process of a native plugin that holds the ui grant may call it, and the manifest must name the cell in [[cell]]. The daemon keeps the text until the plugin changes it or stops. The dock shows at most 8 changes a second for one plugin. A later change shows when that second ends.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -3734,7 +3734,7 @@ Ask the person whether a process inside a pane may make a change to which plugin
 
 ### `plugin-notify`
 
-Show the person a notification under the calling plugin's name. Only a process of a native plugin that holds the ui grant may call it. At most 8 changes a second for one plugin, shared with plugin-cell.
+Show the person a notification under the calling plugin's name. Only a process of a native plugin that holds the ui grant may call it. At most 8 a second for one plugin, shared with the changes of plugin-cell.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|

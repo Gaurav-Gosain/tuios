@@ -3407,7 +3407,7 @@
     ]
   },
   "plugin-cell": {
-    "description": "Set or clear one dock cell of the calling plugin. Only a process of a native plugin that holds the ui grant may call it, and the manifest must name the cell in [[cell]]. The daemon keeps the text until the plugin changes it or stops. At most 8 changes a second for one plugin.",
+    "description": "Set or clear one dock cell of the calling plugin. Only a process of a native plugin that holds the ui grant may call it, and the manifest must name the cell in [[cell]]. The daemon keeps the text until the plugin changes it or stops. The dock shows at most 8 changes a second for one plugin. A later change shows when that second ends.",
     "params": [
       {
         "name": "id",
@@ -3441,7 +3441,7 @@
     ]
   },
   "plugin-notify": {
-    "description": "Show the person a notification under the calling plugin's name. Only a process of a native plugin that holds the ui grant may call it. At most 8 changes a second for one plugin, shared with plugin-cell.",
+    "description": "Show the person a notification under the calling plugin's name. Only a process of a native plugin that holds the ui grant may call it. At most 8 a second for one plugin, shared with the changes of plugin-cell.",
     "params": [
       {
         "name": "text",

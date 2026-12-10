@@ -112,14 +112,33 @@ func (d *Daemon) verbPluginCell(cs *connState, params json.RawMessage) (any, *ve
 	if _, ok := plugin.Pane(p.Pane); p.Pane != "" && !ok {
 		return nil, invalidParam("pane", "the manifest of "+plugin.PluginID+" has no pane with the id "+echoName(p.Pane))
 	}
-	if verr := d.plugins.admitUI(plugin.PluginID); verr != nil {
-		return nil, verr
-	}
 	cell := PluginCell{Plugin: plugin.PluginID, ID: p.ID, Side: plugin.Cells[i].Side, Text: p.Text, Action: p.Action, Pane: p.Pane}
 	if d.plugins.setCell(cell) {
-		d.pushPluginCells()
+		d.pushCellsSoon(plugin.PluginID)
 	}
 	return map[string]any{"type": "plugin_cell", "id": p.ID}, nil
+}
+
+func (d *Daemon) pushCellsSoon(id string) {
+	h := d.plugins
+	if h.admitUI(id) == nil {
+		d.pushPluginCells()
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cellPush != nil {
+		return
+	}
+	wait := max(time.Second-time.Since(h.uiStart), 0)
+	h.cellPush = time.AfterFunc(wait, func() {
+		h.mu.Lock()
+		h.cellPush = nil
+		h.mu.Unlock()
+		if d.ctx.Err() == nil {
+			d.pushPluginCells()
+		}
+	})
 }
 
 func (d *Daemon) verbPluginNotify(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -201,6 +220,8 @@ func (h *pluginHost) cellList() []PluginCell {
 }
 
 func (d *Daemon) pushPluginCells() {
+	d.plugins.pushMu.Lock()
+	defer d.plugins.pushMu.Unlock()
 	d.broadcastPluginUI(&PluginUIPayload{Cells: d.plugins.cellList()})
 }
 
