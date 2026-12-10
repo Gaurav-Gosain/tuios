@@ -43,4 +43,4 @@ replace tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 => ./progresume
 
 replace tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de => ./progstatus
 
-replace tuios.dev/vt v0.3.4-0.20261209235947-3d16867a7a58 => ./vt
+replace tuios.dev/vt v0.3.4-0.20261210002648-a759ff3917f8 => ./vt
