@@ -261,13 +261,8 @@ func (e *Emulator) extendOpenGrapheme() {
 		x, y := ox, oy
 		if x+width >= right {
 			e.parkedX, e.parkedY = x, y
-			if e.autoWrapMode() {
-				e.atPhantom = true
-				x = right - 1
-			} else {
-				e.atPhantom = false
-				x += width
-			}
+			e.atPhantom = e.autoWrapMode()
+			x = right - 1
 		} else {
 			e.parkedX = -1
 			e.atPhantom = false

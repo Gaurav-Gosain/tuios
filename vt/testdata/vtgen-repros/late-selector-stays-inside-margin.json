@@ -1,0 +1,69 @@
+{
+  "why": "split equivalence: with DECAWM off and a DECSLRM right margin inside the screen, an emoji presentation selector arriving in a later write widened the cluster before the margin and left the cursor one column past it, so the next cluster drew outside the margin (was corpus entry FuzzEmulatorSplitEquivalence/96565681d7e95345, reduced)",
+  "split_seed": 14306889741483376292,
+  "script": [
+    {
+      "Kind": "margin",
+      "Bytes": "\u001b7\u001b[?69h\u001b[47;0s\u001b[98;86r",
+      "Desc": "DECSC save cursor, then enable DECLRMM, then DECSLRM left and right margins 47 and 0, then DECSTBM top and bottom margins 98 and 86",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "margin",
+      "Bytes": "\u001b7\u001b[?69h\u001b[0;13s\u001b[10;112r\u001b8",
+      "Desc": "DECSC save cursor, then enable DECLRMM, then DECSLRM left and right margins 0 and 13, then DECSTBM top and bottom margins 10 and 112, then DECRC restore cursor",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "mode",
+      "Bytes": "\u001b[l",
+      "Desc": "reset SGR mouse encoding (reduced from \\e[?1006l)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "dcs",
+      "Bytes": "\u001bP2q\"1;1;79;3#114$-$-\u001b\\",
+      "Desc": "sixel image with raster attributes",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "mode",
+      "Bytes": "\u001b[?7l",
+      "Desc": "reset DECAWM autowrap",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "csi",
+      "Bytes": "\u001b[;64;85`",
+      "Desc": "HPA column position (params ;64;85;46) (reduced from \\e[;64;85;46`)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "sgr",
+      "Bytes": "\u001b[4:3m",
+      "Desc": "SGR bold then curly underline (reduced from \\e[1;4:3m)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "؀b؀b؀b؀b؀b؀b؀b",
+      "Desc": "a prepend character before an ASCII base x7",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "☝️☝️☝️☝️",
+      "Desc": "a hand with an emoji presentation selector x4",
+      "Cols": 0,
+      "Rows": 0
+    }
+  ]
+}
