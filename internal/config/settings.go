@@ -266,6 +266,9 @@ type Settings struct {
 	// SidebarShowCounts draws the window count on each session row.
 	SidebarShowCounts bool `opt:"appearance.sidebar.show_counts,keep"`
 
+	// SidebarFilesButton draws the files button at the foot of the rail.
+	SidebarFilesButton bool `opt:"appearance.sidebar.files_button,keep"`
+
 	// SidebarShowNumbers draws the switch number ahead of each session name.
 	// Off by default: the quiet rail is the default, and the people who want
 	// the numbers set show_numbers in [appearance.sidebar].
@@ -1121,6 +1124,7 @@ func DefaultSettings() Settings {
 		SidebarWidth:                SidebarDefaultWidth,
 		SidebarShowGlyphs:           true,
 		SidebarShowCounts:           true,
+		SidebarFilesButton:          true,
 		SidebarShowNumbers:          false,
 		SidebarMarquee:              true,
 		SidebarPeekEnabled:          true,

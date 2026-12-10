@@ -2140,7 +2140,7 @@ func (m *OS) sidebarFooter(variant, cw int, pal chromekit.Palette,
 		filesX = max(cw-1-sidebarFilesLabelW, 1)
 	}
 	filesEnd := filesX + sidebarFilesLabelW
-	if filesEnd < facing-1 || filesX > facing+stepW {
+	if m.Settings.SidebarFilesButton && (filesEnd < facing-1 || filesX > facing+stepW) {
 		items = append(items, placed{
 			sidebarFooterZone{Kind: sidebarRowFiles, Line: line, X0: filesX, X1: filesEnd},
 			sidebarFilesLabel,

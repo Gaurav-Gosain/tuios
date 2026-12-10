@@ -1122,6 +1122,11 @@ var optionSpecs = []Option{
 		Default:     "true",
 	},
 	{
+		Path: "appearance.sidebar.files_button", Type: OptionBool, Section: "sidebar",
+		Description: "Show the files button at the foot of the rail. Off hides it. File search and folder links still open the files section",
+		Default:     "true",
+	},
+	{
 		Path: "appearance.sidebar.show_numbers", Type: OptionBool, Section: "sidebar",
 		Description: "Show the switch number ahead of each session name",
 		Default:     "false",

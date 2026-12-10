@@ -207,6 +207,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.file_drag"></a>`appearance.sidebar.file_drag` | bool | `true` | Drag a row of the files section into a pane to paste its path |
 | <a id="appearance.sidebar.file_icon_colors"></a>`appearance.sidebar.file_icon_colors` | bool | `true` | Draw each file icon in its file type's own colour |
 | <a id="appearance.sidebar.file_icons"></a>`appearance.sidebar.file_icons` | bool | `true` | Draw a nerd font icon per file type in the files section |
+| <a id="appearance.sidebar.files_button"></a>`appearance.sidebar.files_button` | bool | `true` | Show the files button at the foot of the rail. Off hides it. File search and folder links still open the files section |
 | <a id="appearance.sidebar.files_git_status"></a>`appearance.sidebar.files_git_status` | bool | `true` | Mark the files that git sees as changed in the files section. A letter shows at the right of the row: M modified, A added, U untracked, D deleted, R renamed, C conflict. A folder that holds a changed file shows a dot. |
 | <a id="appearance.sidebar.files_style"></a>`appearance.sidebar.files_style` | string | `list` | How the files section draws: list shows one folder at a time, tree opens folders in place under one root Values: `list`, `tree`. |
 | <a id="appearance.sidebar.folder_click"></a>`appearance.sidebar.folder_click` | string | `navigate` | What a click on a folder row does Values: `navigate`, `cd`, `both`. |

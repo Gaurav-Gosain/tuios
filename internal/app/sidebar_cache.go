@@ -129,6 +129,7 @@ func (m *OS) sidebarSignature() uint64 {
 	mixB(m.sidebarSplit.Active)
 	mixB(m.Settings.SidebarShowGlyphs)
 	mixB(m.Settings.SidebarShowCounts)
+	mixB(m.Settings.SidebarFilesButton)
 	mixU(m.AgentMail.Gen)
 	mixU(m.Inbox.Gen)
 	mixB(m.Inbox.Live)

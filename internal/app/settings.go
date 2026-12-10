@@ -361,6 +361,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.sidebar.density"),
 			opt("appearance.sidebar.show_glyphs"),
 			opt("appearance.sidebar.show_counts"),
+			opt("appearance.sidebar.files_button"),
 			opt("appearance.sidebar.show_numbers"),
 			opt("appearance.sidebar.file_icons"),
 			opt("appearance.sidebar.file_icon_colors"),
