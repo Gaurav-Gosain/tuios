@@ -51,6 +51,13 @@ var titleCases = []titleCase{
 	{"hermes", "✓ hermes", "idle"},
 	{"hermes", "hermes", "none"},
 
+	{"omh", "Hermes · idle", "idle"},
+	{"omh", "Fix the build · running", "working"},
+	{"omh", "Review · waiting on you", "needs_input"},
+	{"omh", "running · notes", "none"},
+	{"omh", "waiting on you", "none"},
+	{"omh", "idle", "none"},
+
 	{"kiro", "◐ kiro: fixing the build", "working"},
 	{"kiro", "kiro", "none"},
 
