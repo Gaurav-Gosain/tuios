@@ -107,6 +107,9 @@ func (m *OS) CancelWindowDrag() bool {
 // CancelPointerGesture abandons whatever gesture the pointer holds a pane by,
 // a move or a resize, and reports whether there was one. A press of any button
 // while a pane is held calls it, so the pointer holds one gesture at a time.
+// A workspace switch calls it too: the held pane stays on the workspace it
+// came from, and a move left running there ended on a later motion with the
+// pane still marked as manipulated, so it stopped drawing new output.
 func (m *OS) CancelPointerGesture() bool {
 	return m.CancelWindowDrag() || m.CancelWindowResize()
 }

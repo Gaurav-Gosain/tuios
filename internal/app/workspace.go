@@ -209,7 +209,7 @@ func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 	if workspace == m.CurrentWorkspace {
 		return
 	}
-	m.CancelWindowResize()
+	m.CancelPointerGesture()
 	m.CloseHints()
 	m.ClosePaneLabels()
 

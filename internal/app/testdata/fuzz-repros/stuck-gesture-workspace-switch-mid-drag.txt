@@ -1,0 +1,10 @@
+# A press that grabbed a pane, a switch to an empty workspace with the button
+# still held, then a motion and the release. The switch cancelled a resize in
+# flight but not a move, the motion found no focused pane and dropped the drag
+# flags by hand, and the release had no gesture left to end: the pane kept
+# IsBeingManipulated and stopped drawing new output. The switch now cancels
+# either gesture. Found by the nightly Fuzz workflow (FuzzModel).
+press 29 13 1
+workspace 0
+motion 0 0 1
+release 0 0 1
