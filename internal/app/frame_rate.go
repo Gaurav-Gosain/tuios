@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"reflect"
-	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -21,7 +20,6 @@ type frameRate struct {
 	detecting, detected bool
 	idle                bool
 	lastFrame           time.Time
-	burst               *atomic.Bool
 	lastCompose         time.Time
 	dueArmed            bool
 	lastAnswered        time.Time
@@ -51,22 +49,18 @@ type frameDueMsg struct{}
 
 const idleTickerAfter = 500 * time.Millisecond
 
-const (
-	wakeTick  = time.Millisecond
-	wakeBurst = 4 * time.Millisecond
-)
-
 type displayRateMsg struct{ hz int }
 
 // BindProgram ties the model to the program that runs it, which is what lets
-// the frame rate change while it runs. Call it after tea.NewProgram and before
-// Run.
+// the frame rate follow the session's max_fps. Call it after tea.NewProgram and
+// before Run.
 //
-// Bubble Tea fixes its frame ticker at NewProgram and clamps it to 120. Here
-// the ticker is set to the session's NormalFPS past that clamp, and again each
-// time NormalFPS changes: a config reload, the settings row, or the display
-// rate arriving for "auto". Before this, raising max_fps took effect only at
-// the next start.
+// Bubble Tea clamps its frame rate to 120 at NewProgram and reads it when its
+// renderer starts. Here the rate is set to the session's NormalFPS past that
+// clamp, and again each time NormalFPS changes: a config reload, the settings
+// row, or the display rate arriving for "auto". A change while the program
+// runs takes effect when the renderer starts again, after a suspend or an
+// exec. The pane frame pacing reads NormalFPS directly and follows at once.
 func (m *OS) BindProgram(p *tea.Program) {
 	announceSettleProbes()
 	m.frameRate.program = p
@@ -93,17 +87,6 @@ func (m *OS) idleFrameTicker(now time.Time) {
 	if fr.idle || fr.program == nil || now.Sub(fr.lastFrame) < idleTickerAfter {
 		return
 	}
-	ticker := programTicker(fr.program)
-	if ticker == nil {
-		fr.idle = true
-		return
-	}
-	if fr.burst != nil {
-		fr.burst.Store(true)
-		fr.burst = nil
-	}
-	ticker.Stop()
-	sendTick(ticker)
 	fr.idle = true
 	m.tickStats.TickerSleeps++
 	memtrim.Request()
@@ -140,24 +123,7 @@ func (m *OS) noteFrame() {
 		return
 	}
 	fr.idle = false
-	fps := fr.applied
-	if !setProgramFPS(fr.program, fps) {
-		return
-	}
 	m.tickStats.TickerWakes++
-	ticker := programTicker(fr.program)
-	if ticker == nil {
-		fr.idle = true
-		return
-	}
-	ticker.Reset(wakeTick)
-	cancel := new(atomic.Bool)
-	fr.burst = cancel
-	time.AfterFunc(wakeBurst, func() {
-		if !cancel.Load() {
-			ticker.Reset(time.Second / time.Duration(fps))
-		}
-	})
 }
 
 func (m *OS) setPaneFrameInterval() {
@@ -256,22 +222,7 @@ func (m *OS) handleFlush() {
 		m.screen.Commit()
 	}
 	m.answerSettleProbes()
-	if !m.frameRate.kickWanted && !m.frameRate.idle {
-		return
-	}
 	m.frameRate.kickWanted = false
-	if ticker := programTicker(m.frameRate.program); ticker != nil {
-		sendTick(ticker)
-	}
-}
-
-func sendTick(ticker *time.Ticker) {
-	// #nosec G103 - a timer channel is a buffered chan time.Time; its
-	ch := *(*chan time.Time)(unsafe.Pointer(&ticker.C))
-	select {
-	case ch <- time.Now():
-	default:
-	}
 }
 
 func (m *OS) detectsDisplay() bool {
@@ -318,17 +269,5 @@ func setProgramFPS(p *tea.Program, fps int) bool {
 	}
 	// #nosec G103 - the field's own address, checked above to be an int.
 	*(*int)(unsafe.Pointer(rate.UnsafeAddr())) = fps
-	if ticker := programTicker(p); ticker != nil {
-		ticker.Reset(time.Second / time.Duration(fps))
-	}
 	return true
-}
-
-func programTicker(p *tea.Program) *time.Ticker {
-	tick := reflect.ValueOf(p).Elem().FieldByName("ticker")
-	if !tick.IsValid() || tick.Type() != reflect.TypeFor[*time.Ticker]() {
-		return nil
-	}
-	// #nosec G103 - the field's own address, checked above to be a *time.Ticker.
-	return *(**time.Ticker)(unsafe.Pointer(tick.UnsafeAddr()))
 }

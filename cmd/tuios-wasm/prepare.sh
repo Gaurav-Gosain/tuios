@@ -2,20 +2,15 @@
 # Prepares the module setup for a js/wasm build without touching go.mod, and
 # prints the path of the modfile to pass to go build with -modfile.
 #
-# Two dependencies do not compile for js/wasm as released, so this copies each
+# One dependency does not compile for js/wasm as released, so this copies it
 # out of the module cache into .wasm-build/ and patches the copy:
 #
-#   charm.land/bubbletea/v2  has TTY and signal files for unix and windows
-#                            only. The copy gets stubs/bubbletea_tty_js.go.in
-#                            as tty_js.go. Upstream: charmbracelet/bubbletea
-#                            issue 1410. Drop this half once a release builds
-#                            for js.
 #   github.com/creack/pty    (under xpty) has no js files, so its unix files
 #                            are picked up and fail on missing ioctls. The copy
 #                            treats js the way it treats windows: every call
 #                            reports ErrUnsupported. The browser build never
 #                            opens a pty (panes run on internal/webshell), so
-#                            nothing reaches those calls. Drop this half once
+#                            nothing reaches those calls. Drop this once
 #                            creack/pty or xpty builds for js.
 #
 # go.mod and go.sum are never changed: the replace directives go into a copy,
@@ -42,14 +37,8 @@ done
 
 # go list -m prints an empty directory for a module that is not in the module
 # cache yet, which is the case on a cold cache such as a fresh CI runner, so
-# the two modules copied below are downloaded first.
-go mod download -modfile "$out/go.wasm.mod" charm.land/bubbletea/v2 github.com/creack/pty
-
-bt=$(go list -modfile "$out/go.wasm.mod" -m -f '{{.Dir}}' charm.land/bubbletea/v2)
-rm -rf "$out/bubbletea"
-cp -R "$bt" "$out/bubbletea"
-chmod -R u+w "$out/bubbletea"
-cp "$here/stubs/bubbletea_tty_js.go.in" "$out/bubbletea/tty_js.go"
+# the module copied below is downloaded first.
+go mod download -modfile "$out/go.wasm.mod" github.com/creack/pty
 
 pty=$(go list -modfile "$out/go.wasm.mod" -m -f '{{.Dir}}' github.com/creack/pty)
 rm -rf "$out/pty"
@@ -66,6 +55,5 @@ rm -f "$out"/pty/*.bak
 cp "$out/pty/start_windows.go" "$out/pty/start_js.go"
 
 # -modfile resolves relative replace paths against the main module root.
-printf 'replace charm.land/bubbletea/v2 => ./.wasm-build/bubbletea\n' >>"$out/go.wasm.mod"
 printf 'replace github.com/creack/pty => ./.wasm-build/pty\n' >>"$out/go.wasm.mod"
 echo "$out/go.wasm.mod"

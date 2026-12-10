@@ -107,7 +107,7 @@ func TestIdleCostStaysLow(t *testing.T) {
 			wire:  idleWireBudget,
 			ticks: heldGestureTicks,
 			work:  heldGestureTicks,
-			ctxsw: 1200,
+			ctxsw: 2000,
 		}, func(t *testing.T, term *tuitest.Terminal, base string) {
 			pane := waitForSettledGeometry(t, base, 3)[0]
 			col, row = dragTitle(t, term, pane, 6, 4)
@@ -142,7 +142,7 @@ func TestIdleCostStaysLow(t *testing.T) {
 	t.Run("agent spinner in a watched pane", func(t *testing.T) {
 		runIdleWindowOpts(t, idleAgentTitleConfig, startOpts{daemonDefault: true}, idleBudget{
 			wire:  idleWireBudget,
-			ctxsw: 2000,
+			ctxsw: 3000,
 		}, watchedAgentSpinning, nil)
 	})
 	t.Run("live review", func(t *testing.T) {
@@ -546,8 +546,10 @@ func runIdleWindowOpts(t *testing.T, config string, o startOpts, budget idleBudg
 	}
 	start := sampleIdle(t, pid, statsPath)
 	before := wire.n.Load()
+	cpuBefore := procTicks(t, pid)
 	time.Sleep(idleWindow)
 	idleBytes := wire.n.Load() - before
+	cpuTicks := procTicks(t, pid) - cpuBefore
 	end := sampleIdle(t, pid, statsPath)
 
 	got := idleBudget{
@@ -560,8 +562,8 @@ func runIdleWindowOpts(t *testing.T, config string, o startOpts, budget idleBudg
 	if start.ctxsw >= 0 && end.ctxsw >= 0 {
 		got.ctxsw = end.ctxsw - start.ctxsw
 	}
-	t.Logf("idle window %v: wire=%dB ticks=%d work=%d tickerWakes=%d ctxsw=%d renders=%d",
-		idleWindow, got.wire, got.ticks, got.work, got.tickerWakes, got.ctxsw, end.stats["render"]-start.stats["render"])
+	t.Logf("idle window %v: wire=%dB ticks=%d work=%d tickerWakes=%d ctxsw=%d renders=%d cpu=%dms",
+		idleWindow, got.wire, got.ticks, got.work, got.tickerWakes, got.ctxsw, end.stats["render"]-start.stats["render"], cpuTicks*10)
 
 	var over []string
 	if got.wire > budget.wire {

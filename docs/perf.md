@@ -4204,13 +4204,15 @@ palette, which was a third of the client's CPU in the first profile.
 - `takePaneOutput`: frames for pane output are spaced one period apart for
   the whole client, and a held frame comes as a `frameDueMsg`. Output that
   answers a key, a paste, a click or a wheel step is not held.
-- `kickFlush`, `flushCmd`: when the frame or the cursor changed, one value is
-  sent on Bubble Tea's ticker channel, so a composed frame is written at once.
-  It is sent when `flushMsg` reaches `Update`, after Bubble Tea has stored the
-  frame. A first version sent it on a 100 us timer from `View`, which could
-  fire before the store: the renderer then wrote the frame before, and a typed
-  key waited a whole tick (p99 17 to 24 ms). `TestKickFlushWritesTheFrame`
-  fails on a Bubble Tea release where the channel no longer works.
+- `kickFlush`, `flushCmd`: when the frame or the cursor changed, `Update`
+  returns `flushCmd`, and the next `Update` commits the frame. Since Bubble
+  Tea 2.3.0 the renderer draws a changed view at once, so a composed frame is
+  written without a wait for the next tick. Before 2.3.0, tuios sent one value
+  on Bubble Tea's ticker channel when `flushMsg` reached `Update`. A first
+  version sent it on a 100 us timer from `View`, which could fire before the
+  store: the renderer then wrote the frame before, and a typed key waited a
+  whole tick (p99 17 to 24 ms). `TestAChangedViewIsWrittenAtOnce` fails on a
+  Bubble Tea release that draws a changed view only on the next tick.
 - Every visible pane with output is drawn in each frame. Unfocused panes were
   drawn on every third pass, which made them uneven once passes were bounded.
 - A pane far behind its output is drawn every two frames, not every 250 ms,
@@ -7101,3 +7103,49 @@ Headless Chromium without a GPU, 1400x900, three runs each:
 
 With a GPU (`--gpu`) the page keeps WebGL: key to screen p95 16 ms, 5 ms of
 main thread per typed frame.
+
+## 2026-12 Bubble Tea 2.3.0 parks its own frame ticker
+
+Bubble Tea 2.1.2 stops its frame ticker after half a second with nothing to
+draw. Bubble Tea 2.3.0 draws a changed view at once. The ticker is now a
+local variable of the renderer, so tuios cannot stop it or send it a value.
+
+### What changed
+
+- `idleFrameTicker` and `noteFrame` keep only the idle state, the counters
+  and the heap release. Bubble Tea parks and restarts the ticker itself.
+- `handleFlush` sends nothing to the ticker. The renderer draws a changed
+  view when `Update` returns, and it writes a raw write, a clipboard set or
+  a query on its next tick.
+- `setProgramFPS` still lifts the 120 clamp. A change while the program runs
+  takes effect when the renderer starts again.
+- A client that draws its own frames (`WithOwnScreen`) runs Bubble Tea with no
+  renderer. Each message still wakes the renderer goroutine, and the wake
+  restarts a parked ticker for one tick. That is about two more context
+  switches for each message.
+
+### Numbers
+
+`TestIdleCostStaysLow`, client context switches over the 10 s window, four
+runs each (one for clock off) on Linux at a load average of 25 to 33. Client CPU stayed at 0 to
+70 ms in each window, at the 10 ms resolution of the counter.
+
+| Window | 2.1.1 | 2.3.0 |
+|---|---|---|
+| clock off | 7 | 8 |
+| clock on | 148 to 237 | 218 to 276 |
+| pane held by its title bar | 695 to 732 | 1351 to 1371 |
+| minimized TML surface | 123 to 207 | 456 to 600 |
+| agent spinner in a watched pane | 662 to 875 | 1324 to 1590 |
+
+The budgets of the held pane and the spinner went from 1200 to 2000 and from
+2000 to 3000.
+
+`TestRailFileDragFollowsPointer`, flooding round, four runs each at the same
+load. The frame waited 0 times for the lock of a pane in every run.
+
+| | 2.1.1 | 2.3.0 |
+|---|---|---|
+| stream trail p50 | 358 to 1021 ms | 81 to 182 ms |
+| stream trail p95 | 699 to 2945 ms | 232 to 1378 ms |
+| client CPU during the stream | 326 to 583 ms/s | 664 to 943 ms/s |

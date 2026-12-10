@@ -16,8 +16,7 @@ import (
 // that its API does not promise: an unexported int field fps that the frame
 // ticker starts from, which NewProgram clamps to 120. A release that renames it
 // would leave every max_fps above 120 drawing at 120 again, with nothing else
-// failing, so this is the test that notices. The same holds for the ticker
-// field a change while running resets.
+// failing, so this is the test that notices.
 func TestSetProgramFPS(t *testing.T) {
 	p := tea.NewProgram(nil, tea.WithFPS(240), tea.WithInput(strings.NewReader("")), tea.WithOutput(io.Discard))
 	fps := reflect.ValueOf(p).Elem().FieldByName("fps")
@@ -26,9 +25,6 @@ func TestSetProgramFPS(t *testing.T) {
 	}
 	if got := fps.Int(); got != 120 {
 		t.Fatalf("NewProgram left fps at %d for WithFPS(240); the clamp moved, so re-check MaxFPSCap and setProgramFPS", got)
-	}
-	if tick := reflect.ValueOf(p).Elem().FieldByName("ticker"); !tick.IsValid() || tick.Type() != reflect.TypeFor[*time.Ticker]() {
-		t.Fatal("tea.Program has no *time.Ticker field ticker; a max_fps change would wait for the next start")
 	}
 	if !setProgramFPS(p, 240) {
 		t.Fatal("setProgramFPS did not reach the fps field")
@@ -68,12 +64,13 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// TestKickFlushWritesTheFrame pins what kickFlush assumes about Bubble Tea:
-// that one value sent on the frame ticker's channel makes the renderer write
-// the current view at once, with the ticker running and with it stopped. A
-// release that renders some other way would leave every frame waiting for the
-// next tick again, with nothing else failing.
-func TestKickFlushWritesTheFrame(t *testing.T) {
+// TestAChangedViewIsWrittenAtOnce pins what kickFlush assumes about Bubble
+// Tea: a view that changed is written as soon as Update returns, not on the
+// next tick of the frame ticker, also after the ticker stopped for an idle
+// program. The frame rate is 1, so a frame that waited for a tick would take
+// up to a second. A release that renders some other way would leave every
+// frame waiting for the next tick again, with nothing else failing.
+func TestAChangedViewIsWrittenAtOnce(t *testing.T) {
 	in, inW := io.Pipe()
 	defer func() { _ = inW.Close() }()
 	out := &syncBuffer{}
@@ -100,39 +97,15 @@ func TestKickFlushWritesTheFrame(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	ticker := programTicker(p)
-	if ticker == nil {
-		t.Fatal("tea.Program has no ticker after its first frame")
-	}
-	time.Sleep(50 * time.Millisecond)
-	p.Send("kicked-frame")
-	time.Sleep(20 * time.Millisecond)
-	start := time.Now()
-	sendTick(ticker)
-	for !strings.Contains(out.String(), "kicked-frame") {
-		if time.Since(start) > 300*time.Millisecond {
-			t.Fatalf("one value on the ticker's channel did not write the frame within %v; output so far %q",
-				time.Since(start), out.String())
+	for _, text := range []string{"first-change", "after-idle"} {
+		time.Sleep(1500 * time.Millisecond)
+		start := time.Now()
+		p.Send(text)
+		for !strings.Contains(out.String(), text) {
+			if time.Since(start) > 300*time.Millisecond {
+				t.Fatalf("the changed view %q was not written within %v; output so far %q", text, time.Since(start), out.String())
+			}
+			time.Sleep(time.Millisecond)
 		}
-		time.Sleep(time.Millisecond)
-	}
-
-	if !setProgramFPS(p, 100) {
-		t.Fatal("setProgramFPS did not reach the fps field")
-	}
-	ticker.Stop()
-	time.Sleep(50 * time.Millisecond)
-	p.Send("stopped-frame")
-	time.Sleep(200 * time.Millisecond)
-	if strings.Contains(out.String(), "stopped-frame") {
-		t.Fatal("the frame went out with the ticker stopped and nothing sent; the test cannot tell a kick from a tick")
-	}
-	start = time.Now()
-	sendTick(ticker)
-	for !strings.Contains(out.String(), "stopped-frame") {
-		if time.Since(start) > 300*time.Millisecond {
-			t.Fatalf("one value on a stopped ticker's channel did not write the frame within %v", time.Since(start))
-		}
-		time.Sleep(time.Millisecond)
 	}
 }
