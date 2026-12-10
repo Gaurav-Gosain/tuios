@@ -327,7 +327,7 @@
     {
       "path": "appearance.host_title",
       "type": "string",
-      "description": "Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}. Empty sets no title",
+      "description": "Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}, and environment variables as $NAME or ${NAME}. Empty sets no title",
       "default": ""
     },
     {

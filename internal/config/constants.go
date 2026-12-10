@@ -2,6 +2,7 @@
 package config
 
 import (
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -609,9 +610,71 @@ func (s *Settings) FormatScreenshotTitle(format, title string, index int, cwd st
 
 // FormatHostTitle expands HostTitle for the focused window: the placeholders of
 // FormatWindowTitle, plus {session} (the session's name) and {workspace} (the
-// workspace's name, or its number).
+// workspace's name, or its number). $NAME and ${NAME} are environment
+// variables of the tuios process, read before the placeholders.
 func (s *Settings) FormatHostTitle(title string, index int, cwd, session, workspace string) string {
-	return expandTitle(s.HostTitle, title, index, cwd, "{session}", session, "{workspace}", workspace)
+	return expandTitle(ExpandTitleEnv(s.HostTitle, os.LookupEnv), title, index, cwd, "{session}", session, "{workspace}", workspace)
+}
+
+// ExpandTitleEnv replaces $NAME and ${NAME} in format with the value lookup
+// gives. An unset variable is empty, except HOST and HOSTNAME, which fall back
+// to the machine's host name, since shells often keep them unexported. $$ is
+// one $. A $ that starts no name is kept as written.
+func ExpandTitleEnv(format string, lookup func(string) (string, bool)) string {
+	if !strings.Contains(format, "$") {
+		return format
+	}
+	var b strings.Builder
+	for i := 0; i < len(format); i++ {
+		if format[i] != '$' || i+1 == len(format) {
+			b.WriteByte(format[i])
+			continue
+		}
+		rest := format[i+1:]
+		if rest[0] == '$' {
+			b.WriteByte('$')
+			i++
+			continue
+		}
+		name, width := "", 0
+		if rest[0] == '{' {
+			if end := strings.IndexByte(rest, '}'); end > 1 && envNameLen(rest[1:end]) == end-1 {
+				name, width = rest[1:end], end+1
+			}
+		} else if n := envNameLen(rest); n > 0 {
+			name, width = rest[:n], n
+		}
+		if name == "" {
+			b.WriteByte('$')
+			continue
+		}
+		b.WriteString(titleEnvValue(name, lookup))
+		i += width
+	}
+	return b.String()
+}
+
+func envNameLen(s string) int {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || i > 0 && c >= '0' && c <= '9' {
+			continue
+		}
+		return i
+	}
+	return len(s)
+}
+
+func titleEnvValue(name string, lookup func(string) (string, bool)) string {
+	if v, ok := lookup(name); ok && v != "" {
+		return v
+	}
+	if name == "HOST" || name == "HOSTNAME" {
+		if h, err := os.Hostname(); err == nil {
+			return h
+		}
+	}
+	return ""
 }
 
 func expandTitle(format, title string, index int, cwd string, extra ...string) string {

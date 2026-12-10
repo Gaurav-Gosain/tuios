@@ -1900,10 +1900,14 @@ is attached, it clears the title it set, as a client does when it detaches.
 | `{cwd}` | the pane's working directory |
 | `{session}` | the session's name as the rail shows it, its display name if it has one, or `tuios` without a daemon |
 | `{workspace}` | the workspace's name, else the name its active pane gave with OSC 1, else its number. With a scratch group open, the workspace it is shown over |
+| `$NAME` or `${NAME}` | the environment variable `NAME` of the tuios client. An unset variable is empty. `$HOST` and `$HOSTNAME` are the machine's host name when they are not set. `$$` is one `$` |
 
 ```toml
 [appearance]
 host_title = "{title} · {session}"
+
+# The machine's host name before the pane title
+# host_title = "$HOST: {title}"
 ```
 
 With no focused pane on the workspace in view, the title is the session's
@@ -4698,10 +4702,11 @@ Any other `{...}` produces a validation warning and is drawn as written.
 | `{cwd}` | The pane's working directory |
 | `{session}` | The session's name as the rail shows it. Without a daemon, `tuios` |
 | `{workspace}` | The workspace's name, or its number. With a scratch group open, the workspace that it shows over |
+| `$NAME` or `${NAME}` | The environment variable `NAME` of the tuios client. An unset variable is empty. `$HOST` and `$HOSTNAME` are the host name of the machine when they are not set. `$$` is one `$` |
 
 ```toml
 [appearance]
-host_title = "{title} · {session}"
+host_title = "$HOST: {title} · {session}"
 ```
 
 - With no focused pane on the workspace in view, the title is the session's name.

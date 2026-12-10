@@ -75,7 +75,8 @@ func holdHostTitle(t *testing.T, wire *syncBuffer, want string, d time.Duration,
 // changes live, and with the session's name when no pane is focused. A title
 // a tool sets through herdr's terminal title set wins until it is cleared. A
 // pane name or a working directory holding an OSC 2 reaches the host without
-// it.
+// it. $NAME and ${NAME} in the template are the client's environment
+// variables.
 //
 // The artifact is osc2.txt in the test's artifact directory: every title the
 // client wrote, one per line, in order. The negative controls are in
@@ -92,7 +93,7 @@ func TestHostTitleFollowsFocusedPane(t *testing.T) {
 	cli("new-window", "second", "-s", "home", "--no-focus")
 
 	var wire syncBuffer
-	term := attachIn(t, base, "home", startOpts{out: &wire})
+	term := attachIn(t, base, "home", startOpts{out: &wire, env: []string{"TUIOS_E2E_TITLE_VAR=lab"}})
 	t.Cleanup(func() {
 		saveArtifact(t, term, artifactDir(t), "host-title")
 		saveHostTitles(t, &wire)
@@ -137,6 +138,11 @@ func TestHostTitleFollowsFocusedPane(t *testing.T) {
 	cli("set-session-name", "demo", "-s", "home")
 	cli("set-config", "appearance.host_title", "{session}:{workspace}")
 	waitForHostTitle(t, &wire, "demo:1", "a session with a display name")
+
+	cli("set-config", "appearance.host_title", "$TUIOS_E2E_TITLE_VAR ${TUIOS_E2E_TITLE_VAR}:{workspace} $$ $TUIOS_E2E_UNSET.")
+	waitForHostTitle(t, &wire, "lab lab:1 $ .", "environment variables in the template")
+	cli("set-config", "appearance.host_title", "{session}:{workspace}")
+	waitForHostTitle(t, &wire, "demo:1", "the template without variables again")
 
 	toggleScratch(t, term)
 	if err := term.WaitForText("scratch", uiTimeout); err != nil {

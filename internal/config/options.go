@@ -537,7 +537,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.host_title", Type: OptionString, Section: "appearance",
-		Description: "Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}. Empty sets no title",
+		Description: "Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}, and environment variables as $NAME or ${NAME}. Empty sets no title",
 	},
 	{
 		Path: "appearance.zoom_max_width", Type: OptionInt, Section: "appearance",

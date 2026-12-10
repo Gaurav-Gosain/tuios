@@ -650,7 +650,7 @@ type AppearanceConfig struct {
 	// without a theme. Each one wins over the theme's.
 	Chrome            ChromeConfig `toml:"chrome"`
 	WindowTitleFormat string       `toml:"window_title_format"`     // Format string for window titles: {title}, {index}, {cwd}
-	HostTitle         string       `toml:"host_title"`              // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}
+	HostTitle         string       `toml:"host_title"`              // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}, $VAR
 	ZoomMaxWidth      int          `toml:"zoom_max_width"`          // Max width in cells for zoom mode (0 = fullscreen, e.g. 120 centers at 120 cols)
 	NiriReverseScroll bool         `toml:"niri_reverse_scroll"`     // Reverse mouse scroll direction in niri scrolling mode (default: false)
 	SearchMaxMatches  int          `toml:"copy_search_max_matches"` // Matches one copy mode search keeps (default: 1000, min: 100, max: 100000)

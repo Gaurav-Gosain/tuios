@@ -368,9 +368,9 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 			Message: fmt.Sprintf("'%s' is not a duration such as 120ms, or 0. tuios reads it as %s", cfg.Appearance.DropPreviewDelay, DefaultDropPreviewDelay),
 		})
 	}
-	validateTitleFormat("appearance", "window_title_format", cfg.Appearance.WindowTitleFormat, knownTitlePlaceholders, result)
-	validateTitleFormat("appearance", "host_title", cfg.Appearance.HostTitle, knownHostTitlePlaceholders, result)
-	validateTitleFormat("screenshot", "title_format", cfg.Screenshot.TitleFormat, knownTitlePlaceholders, result)
+	validateTitleFormat("appearance", "window_title_format", cfg.Appearance.WindowTitleFormat, knownTitlePlaceholders, false, result)
+	validateTitleFormat("appearance", "host_title", cfg.Appearance.HostTitle, knownHostTitlePlaceholders, true, result)
+	validateTitleFormat("screenshot", "title_format", cfg.Screenshot.TitleFormat, knownTitlePlaceholders, false, result)
 	validateGlyphSet(cfg, result)
 	validateOmarchyTheme(cfg, result)
 	validateClockFormat(cfg.Appearance.ClockFormat, result)
@@ -618,9 +618,10 @@ var knownHostTitlePlaceholders = append(slices.Clone(knownTitlePlaceholders), "{
 
 var titlePlaceholderPattern = lazyre.New(`\{[^{}]*\}`)
 
-func validateTitleFormat(field, key, format string, allowed []string, result *ValidationResult) {
-	for _, placeholder := range titlePlaceholderPattern().FindAllString(format, -1) {
-		if slices.Contains(allowed, placeholder) {
+func validateTitleFormat(field, key, format string, allowed []string, env bool, result *ValidationResult) {
+	for _, at := range titlePlaceholderPattern().FindAllStringIndex(format, -1) {
+		placeholder := format[at[0]:at[1]]
+		if slices.Contains(allowed, placeholder) || env && at[0] > 0 && format[at[0]-1] == '$' {
 			continue
 		}
 		result.Warnings = append(result.Warnings, ValidationError{
