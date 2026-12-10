@@ -43,6 +43,14 @@ func writeRemoteConfig(t *testing.T, remote, body string) {
 	}
 }
 
+func applyRemoteConfig(t *testing.T, remote, body string) {
+	t.Helper()
+	writeRemoteConfig(t, remote, body)
+	if out, err := tuiosCLI(t, remote, "config", "apply"); err != nil {
+		t.Fatalf("apply build's config: %v\n%s", err, out)
+	}
+}
+
 func cutTheLink(t *testing.T, gate string) {
 	t.Helper()
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {

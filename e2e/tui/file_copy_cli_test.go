@@ -474,17 +474,8 @@ func TestCopyExitCodes(t *testing.T) {
 		t.Fatalf("ASSERTION: the copy never said it was waiting: %s", r.Stdout)
 	}
 
-	writeRemoteConfig(t, remote, "[hosts.\"*\"]\n")
-	waitForHostListing(t, base, func(s string) bool { return strings.Contains(s, "build") && strings.Contains(s, "up") }, "build did not come back up")
-	deadline := time.Now().Add(20 * time.Second)
-	var home cpRun
-	for {
-		home = runTuios(t, base, "cp", "--conflict", "replace", small, "build:~/rootless.txt")
-		if home.Code == 4 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	applyRemoteConfig(t, remote, "[hosts.\"*\"]\n")
+	home := runTuios(t, base, "cp", "--conflict", "replace", small, "build:~/rootless.txt")
 	expect("4 outside build's write roots", home, 4)
 	if !strings.Contains(home.Stderr, "files_roots") || !strings.Contains(home.Stderr, "Downloads/tuios") {
 		t.Fatalf("ASSERTION: the refusal does not say where build lets it write and how to allow more: %s", home.Stderr)
@@ -497,17 +488,8 @@ func TestCopyExitCodes(t *testing.T) {
 		t.Fatalf("ASSERTION: build: did not put the file in build's receive folder: %q %v", got, err)
 	}
 
-	writeRemoteConfig(t, remote, "[hosts.\"*\"]\nallow = [\"list\"]\n")
-	waitForHostListing(t, base, func(s string) bool { return strings.Contains(s, "build") && strings.Contains(s, "up") }, "build did not come back up")
-	deadline = time.Now().Add(20 * time.Second)
-	var refused cpRun
-	for {
-		refused = runTuios(t, base, "cp", "--conflict", "replace", small, "build:")
-		if refused.Code == 4 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	applyRemoteConfig(t, remote, "[hosts.\"*\"]\nallow = [\"list\"]\n")
+	refused := runTuios(t, base, "cp", "--conflict", "replace", small, "build:")
 	expect("4 refused by the link policy", refused, 4)
 	if !strings.Contains(refused.Stderr, "refused") || !strings.Contains(refused.Stderr, "decision") {
 		t.Fatalf("ASSERTION: the refusal does not say why: %s", refused.Stderr)
