@@ -146,10 +146,16 @@ func TestRiskInWorktree(t *testing.T) {
 // clip: here the test's own directory, named after this test. A worktree
 // directory named for a branch such as fix/issue-1234-handle-long-names is
 // one too. The rule read the path with the stars as a whole one.
+//
+// The subtest name makes the run 32 characters or more on its own. The
+// random number t.TempDir adds can be as short as one digit, and the run
+// was cut below the redaction length when it was.
 func TestRiskInWorktreeRedacted(t *testing.T) {
-	base, root, panes := riskWorktree(t)
-	checkInsideMarks(t, base, root, panes, true)
-	saveRiskItems(t, base, "risk-in-worktree-redacted-items.json")
+	t.Run("key0123456", func(t *testing.T) {
+		base, root, panes := riskWorktree(t)
+		checkInsideMarks(t, base, root, panes, true)
+		saveRiskItems(t, base, "risk-in-worktree-redacted-items.json")
+	})
 }
 
 // TestRiskLinkedRoot is the Edit of a file inside a worktree tuios made, from
