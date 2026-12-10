@@ -74,6 +74,8 @@ type Stream struct {
 	theme    *session.ViewerReport
 
 	hist history
+
+	replies replyGuard
 }
 
 const leaseRenew = 10 * time.Second
@@ -262,6 +264,7 @@ func (s *Stream) Read(p []byte) (int, error) {
 		case session.PaneFrameOutput:
 			if len(payload) > 8 {
 				outputRead(len(payload) - 8)
+				s.replies.output(payload[8:])
 				cw, ch := s.CellSize()
 				s.buf = s.sixel.convert(payload[8:], cw, ch)
 			}
@@ -365,6 +368,9 @@ func (s *Stream) reopen() bool {
 
 // Write sends what the terminal encoded from keys, paste and the mouse.
 func (s *Stream) Write(p []byte) (int, error) {
+	if s.replies.daemonAnswered(p) {
+		return len(p), nil
+	}
 	for off := 0; off < len(p); off += session.PaneStreamMaxInput {
 		end := min(off+session.PaneStreamMaxInput, len(p))
 		if s.lost.Load() {

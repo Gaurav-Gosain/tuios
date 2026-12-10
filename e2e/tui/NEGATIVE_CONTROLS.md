@@ -22873,3 +22873,12 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImage
 | A change of the waiting plugins is an event | the `publishPluginUI` call cut from `notePluginAsks` | `TestPluginUIEventForThePersonsClient`: "after the allow the plugin-ui event still lists a plugin, or none came" | **caught** |
 | A presence with dialogs counts as a client that shows them | the presence clause cut from `dialogClients` | `TestPanePluginConfirmShownByAPresence`: "the install did not wait for the presence's dialog" | **caught** |
 | A presence without dialogs does not count, and an answer without upgrade_dialog is refused | in the test | checked on every run | **in the test** |
+## guios sends no second answer to a query
+
+`TestGuiosSendsNoSecondAnswerToAQuery` (`guios_query_replies_test.go`) runs a pane that asks for DA1 and the cursor position. The daemon's emulator answers both. The guios client, in a child process with no window, then writes what the view's terminal writes: its own DA1 and CPR answers, Shift+F3 and KEY. The pane must read one DA1 answer, the daemon's CPR, Shift+F3 and KEY.
+
+Run on 2026-12-10 over origin/main (ce51db557) with the change not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| guios forwards its terminal's answers | the `daemonAnswered` check taken out of `Stream.Write` in `internal/guios/client/stream.go` | "the pane read 2 DA1 answers, want 1", "the client's CPR answer reached the pane after the daemon's" | **caught** |
