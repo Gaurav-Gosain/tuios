@@ -2,7 +2,7 @@ module github.com/Gaurav-Gosain/tuios/e2e/tui
 
 go 1.27.3
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.1.1
@@ -16,10 +16,10 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3
 	github.com/spf13/pflag v1.1.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/trp v0.0.0-20261210131641-aac2141bce02
 	tuios.dev/vt v0.3.4-0.20261210002648-a759ff3917f8
@@ -66,9 +66,9 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
 	golang.org/x/image v0.48.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506 // indirect
 	tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62 // indirect

@@ -2,12 +2,12 @@ module github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile
 
 go 1.27.3
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261207192317-8e4b89bfb79b
 	github.com/Gaurav-Gosain/tuios v0.0.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.61.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261210131641-aac2141bce02
 	tuios.dev/vt v0.3.4-0.20261210002648-a759ff3917f8
@@ -58,13 +58,13 @@ require (
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
 	golang.org/x/image v0.48.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/harness v0.0.0-20261202034920-56563e6b865f // indirect
+	tuios.dev/harness v0.0.0-20261210182415-24060ff74506 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 // indirect
