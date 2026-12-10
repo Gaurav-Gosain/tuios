@@ -26,8 +26,10 @@
 #   cross      go build for every OS in scripts/platforms.txt
 #   deadcode   unreachable functions (report)
 #   commits    scripts/commit-check.sh on the branch's commits, with --changed
-#   tests      go test on the changed packages, with --changed (e2e/tui is
-#              left out: just e2e runs it)
+#   tests      go test on the changed packages and on the packages of the
+#              same module whose tests reach them, with --changed (e2e/tui
+#              is left out: just e2e runs it). CHECK_REVDEPS=direct or off
+#              narrows the second set.
 #   sleeps     TestNoNewBareSleeps against the merge base, with --changed,
 #              when the branch changed an e2e/tui test file
 #
@@ -174,6 +176,58 @@ with_files() {
 		while read -r dir; do
 			[ -n "$dir" ] && echo ".${dir#"$abs"}"
 		done | sort -u
+}
+
+# with_revdeps MODULE reads package patterns of MODULE on stdin and prints
+# them together with every package of MODULE whose tests reach one of them: a
+# package that imports a changed package directly or through other packages
+# of the module, or whose test files import such a package. A change to
+# internal/app breaks the internal/input tests, which drive internal/app from
+# outside, so those tests run too. CHECK_REVDEPS=direct stops at the packages
+# whose code or tests import a changed package directly, and
+# CHECK_REVDEPS=off keeps the changed packages only.
+with_revdeps() {
+	local mod=$1 abs p
+	mapfile -t p
+	[ ${#p[@]} -eq 0 ] && return 0
+	if [ "${CHECK_REVDEPS:-all}" = off ]; then
+		printf '%s\n' "${p[@]}"
+		return 0
+	fi
+	abs=$(cd "$mod" && pwd)
+	{
+		printf 'C\t%s\n' "${p[@]}"
+		(cd "$mod" && go list -e -f '{{.Dir}}	{{.ImportPath}}	{{join .Imports " "}}	{{join .TestImports " "}} {{join .XTestImports " "}}' ./... 2>/dev/null) |
+			sed "s|^$abs|.|; s|^|P\t|"
+	} | awk -F'\t' -v mode="${CHECK_REVDEPS:-all}" '
+		$1 == "C" { want[$2] = 1; next }
+		{
+			dir[$3] = $2
+			if ($2 in want) { hit[$3] = 1; q[++n] = $3 }
+			m = split($4, a, " ")
+			for (i = 1; i <= m; i++) rev[a[i]] = rev[a[i]] " " $3
+			tests[$3] = $5
+		}
+		END {
+			# Packages whose code imports a changed package, through other
+			# packages of the module unless mode is direct.
+			for (h = 1; h <= n; h++) {
+				m = split(rev[q[h]], a, " ")
+				for (i = 1; i <= m; i++) {
+					if (a[i] in hit) continue
+					hit[a[i]] = 1
+					if (mode != "direct") q[++n] = a[i]
+					else direct[a[i]] = 1
+				}
+			}
+			# Packages whose tests import one of those.
+			for (ip in tests) {
+				m = split(tests[ip], a, " ")
+				for (i = 1; i <= m; i++) if ((a[i] in hit) && !(a[i] in direct)) { out[ip] = 1; break }
+			}
+			for (ip in hit) out[ip] = 1
+			for (ip in out) print dir[ip]
+		}' | sort -u
 }
 
 # e2e_root_changed reports whether the scope reaches the root e2e folder.
@@ -492,7 +546,7 @@ check_tests() {
 	local mod rc=0 p
 	for mod in "${modules[@]}"; do
 		[ "$mod" = e2e/tui ] && continue
-		mapfile -t p < <(pkgs "$mod")
+		mapfile -t p < <(pkgs "$mod" | with_revdeps "$mod")
 		[ ${#p[@]} -eq 0 ] && continue
 		(cd "$mod" && go test -count=1 "${p[@]}") || rc=1
 	done
