@@ -4,6 +4,7 @@ import "tuios.dev/tml"
 
 type expansion struct {
 	left int
+	cut  bool
 }
 
 func newExpansion(lim *tml.Limits) *expansion {
@@ -16,6 +17,7 @@ func newExpansion(lim *tml.Limits) *expansion {
 
 func (e *expansion) Take(n int) bool {
 	if n < 0 || n > e.left {
+		e.cut = true
 		return false
 	}
 	e.left -= n
@@ -23,3 +25,5 @@ func (e *expansion) Take(n int) bool {
 }
 
 func (e *expansion) Left() int { return e.left }
+
+func (e *expansion) Cut() bool { return e.cut }

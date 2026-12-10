@@ -712,6 +712,33 @@ func TestFrameBudget(t *testing.T) {
 	}
 }
 
+// TestCutExpansionRebuildsWhole: when each and list ran out of expansion
+// budget, which items survive depends on document order, so a click on
+// one list redraws as a full build does. Before, the clicked list was
+// rebuilt alone with a fresh budget and showed items a full build cuts.
+func TestCutExpansionRebuildsWhole(t *testing.T) {
+	doc, problems, err := tml.Check([]byte(`<tml version="1"><state>{"a": [1, 2, 3], "b": ["x", "y", "z"]}</state>
+<col>
+  <list items="state.a"><text>a{item}</text></list>
+  <list items="state.b" select="single"><text>b{item}</text></list>
+</col></tml>`), nil)
+	if err != nil {
+		t.Fatalf("%v %v", err, problems)
+	}
+	s, err := New(doc, &Options{Limits: &tml.Limits{Each: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	screenHas(t, s.Render(20, 6), "bx")
+	if _, err := s.Mouse(Mouse{X: 3, Y: 3, Button: MouseLeft}); err != nil {
+		t.Fatal(err)
+	}
+	sameAsFresh(t, s, 20, 6)
+	if got := strings.Join(rows(s.Render(20, 6)), "\n"); strings.Contains(got, "by") {
+		t.Fatalf("the cut list shows an item past the expansion limit:\n%s", got)
+	}
+}
+
 // TestFocusBelowTheFold: tab reaches a button that a scroll hides and
 // brings it into view; after a wheel scroll hides it again, enter still
 // presses it. Before, the hidden button left the focus order, so focus

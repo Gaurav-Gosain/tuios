@@ -478,6 +478,11 @@ func (s *Surface) rebuildDirty() bool {
 	if len(targets) == 0 {
 		return false
 	}
+	if s.exp.Cut() {
+		s.rebuildAll()
+		s.full = true
+		return true
+	}
 	for i, b := range targets {
 		for b.kind == listItem && b.parent != nil {
 			b = b.parent
@@ -492,6 +497,10 @@ func (s *Surface) rebuildDirty() bool {
 		}
 		s.rebuild(b)
 		done[b] = true
+	}
+	if s.exp.Cut() {
+		s.rebuildAll()
+		s.full = true
 	}
 	return true
 }
