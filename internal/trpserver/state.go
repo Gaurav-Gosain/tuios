@@ -265,7 +265,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 	errc := make(chan error, 1)
 	go func() {
-		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }})
+		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
 	}()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()

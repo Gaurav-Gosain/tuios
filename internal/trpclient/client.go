@@ -207,7 +207,7 @@ func (c *Client) connect(ctx context.Context) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	var caps uint64
+	caps := uint64(session.CapOutputAcks)
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
 	}

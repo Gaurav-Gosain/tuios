@@ -216,6 +216,7 @@ func (b *bridge) readPane(st transport.Stream) {
 	if resynced {
 		b.askForFrame(po.Pane)
 	}
+	po.InputAck = func(seq uint64) { b.ackInput(po.Pane, seq) }
 	var refSeq uint64
 	refN := 0
 	po.Ref = func(ref session.ImageRef) {
@@ -278,6 +279,15 @@ func (b *bridge) askForFrame(pane string) {
 		return
 	}
 	_ = b.out.Add(trplink.Message{Data: buf.Bytes()})
+}
+
+func (b *bridge) ackInput(pane string, seq uint64) {
+	b.mu.Lock()
+	lane := b.inputs[pane]
+	b.mu.Unlock()
+	if lane != nil {
+		lane.log.Ack(seq)
+	}
 }
 
 func (b *bridge) holdFor(name string) (uint64, bool) {
