@@ -3038,6 +3038,7 @@ func buildVerbRegistry() map[string]verbEntry {
 	maps.Copy(table, portVerbs())
 	maps.Copy(table, receiptVerbs())
 	maps.Copy(table, holdVerbs())
+	maps.Copy(table, hostSwitchVerbs())
 	maps.Copy(table, trpVerbs())
 	maps.Copy(table, trpTokenVerbs())
 	maps.Copy(table, rexVerbs())

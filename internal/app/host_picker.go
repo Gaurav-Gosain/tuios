@@ -41,6 +41,9 @@ type HostPickerItem struct {
 }
 
 func (m *OS) buildHostPickerItems() []HostPickerItem {
+	if m.HostPickerPurpose == HostPickerSwitch {
+		return m.hostSwitchItems()
+	}
 	if m.HostPickerPurpose == HostPickerNewWindow && m.AttachedHost != "" {
 		return m.attachedWindowItems()
 	}
@@ -153,6 +156,9 @@ const (
 	// HostPickerFilesSide shows the chosen machine on a side of the Files
 	// view.
 	HostPickerFilesSide
+	// HostPickerSwitch disconnects, connects, mutes or unmutes the chosen
+	// machine.
+	HostPickerSwitch
 )
 
 // OpenNewSessionPicker asks which machine a new session should be made on.
@@ -215,6 +221,9 @@ func (m *OS) ChooseHost(item HostPickerItem) tea.Cmd {
 		return m.ChooseHostForNewSession(item)
 	case HostPickerFilesSide:
 		return m.ChooseHostForFilesSide(item)
+	case HostPickerSwitch:
+		m.CloseHostPicker()
+		return m.HostSwitch(item.Name, m.hostSwitchKind)
 	}
 	return m.ChooseHostForNewWindow(item)
 }

@@ -225,6 +225,7 @@ func (d *Daemon) verbListHosts(cs *connState, _ json.RawMessage) (any, *verbErro
 	for i := range reports {
 		reports[i].Events, reports[i].EventsNote = d.fleet.mode(reports[i].Host)
 		reports[i].Queued = d.outbox.count(reports[i].Host)
+		reports[i].Muted = d.attention.hostMuted(reports[i].Host)
 		if cs != nil && cs.viaLink {
 			reports[i].ApprovalURL = ""
 			reports[i].ApprovalRefused = false

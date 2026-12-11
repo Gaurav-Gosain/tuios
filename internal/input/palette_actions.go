@@ -8,6 +8,15 @@ import (
 )
 
 func (d *ActionDispatcher) registerPaletteHandlers() {
+	for _, sw := range [][2]string{{"host_disconnect", "disconnect"}, {"host_connect", "connect"}, {"host_mute", "mute"}, {"host_unmute", "unmute"}} {
+		d.Register(sw[0], func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+			if host := o.TakeMenuSession(); host != "" {
+				return o, o.HostSwitch(host, sw[1])
+			}
+			o.OpenHostSwitchPicker(sw[1])
+			return o, nil
+		})
+	}
 	d.Register("new_window_on_host", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.OpenHostPicker()
 		return o, nil

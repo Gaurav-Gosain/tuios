@@ -16,7 +16,7 @@ func (m *OS) renderHostPicker() (string, overlay.Geometry, []overlayRowHit) {
 	m.hostList.Fit(len(filtered), listOverlayRows)
 
 	return m.renderListOverlay(listOverlay{
-		Title:      hostPickerTitle(m.HostPickerPurpose),
+		Title:      m.hostPickerTitle(),
 		Width:      hostPickerWidth,
 		MaxVisible: 10,
 		Search:     true,
@@ -48,8 +48,10 @@ func (m *OS) renderHostPicker() (string, overlay.Geometry, []overlayRowHit) {
 	})
 }
 
-func hostPickerTitle(p HostPickerPurpose) string {
-	switch p {
+func (m *OS) hostPickerTitle() string {
+	switch m.HostPickerPurpose {
+	case HostPickerSwitch:
+		return hostSwitchTitle(m.hostSwitchKind)
 	case HostPickerNewSession:
 		return "New session on"
 	case HostPickerFilesSide:

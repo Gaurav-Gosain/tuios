@@ -31,6 +31,10 @@ const (
 	glyphCut      = ""
 	glyphUp       = ""
 	glyphDown     = ""
+	glyphUnlink   = "󰌙"
+	glyphLink     = "󰌘"
+	glyphMute     = "󰂛"
+	glyphUnmute   = "󰂚"
 )
 
 // OpenContextMenu opens the context menu for whatever is under the screen cell
@@ -281,7 +285,14 @@ func (m *OS) machineMenu(host string) (string, []ContextMenuItem) {
 	if title == "" {
 		title = "Machine"
 	}
-	return title, m.menu("machine", is(first, mfFirst)|is(last, mfLast)|is(host == federation.LocalHostName && m.DaemonRestartAvailable(), mfRestart))
+	far, off, muted := false, false, false
+	for _, h := range m.FederationHosts {
+		if h.Name == host && host != federation.LocalHostName {
+			far, off, muted = true, h.Status == string(federation.StatusDisconnected), h.Muted
+		}
+	}
+	return title, m.menu("machine", is(first, mfFirst)|is(last, mfLast)|is(host == federation.LocalHostName && m.DaemonRestartAvailable(), mfRestart)|
+		is(far, mfHostFar)|is(off, mfHostOff)|is(muted, mfHostMuted))
 }
 
 func (m *OS) fileRowMenu(t fileMenuTarget) (string, []ContextMenuItem) {

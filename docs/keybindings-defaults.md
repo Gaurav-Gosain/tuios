@@ -914,6 +914,10 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `edit_theme` | Edit the current theme |
 |  | `hints_all_panes` | Label the text on all panes to copy it |
 |  | `hold_window_mode` | Hold for window management mode |
+|  | `host_connect` | Open the link to a machine that you disconnected |
+|  | `host_disconnect` | Close the link to a machine until you connect it again |
+|  | `host_mute` | Keep a machine's finished and errored agents out of the Inbox |
+|  | `host_unmute` | Show all of a machine's rows in the Inbox again |
 |  | `join_marked_down` | Join the marked pane below this one |
 |  | `join_marked_left` | Join the marked pane left of this one |
 |  | `join_marked_right` | Join the marked pane right of this one |

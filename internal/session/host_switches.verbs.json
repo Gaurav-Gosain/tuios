@@ -1,0 +1,84 @@
+{
+  "disconnect-host": {
+    "description": "Close the link to one host and keep it closed until connect-host. Nothing dials the host, and its row in list-hosts says disconnected. The host stays in the [hosts] table. The state is kept across a daemon restart.",
+    "params": [
+      {
+        "name": "host",
+        "description": "A host by name from the [hosts] config table."
+      }
+    ],
+    "returns": [
+      {
+        "name": "host",
+        "description": "The host."
+      },
+      {
+        "name": "status",
+        "description": "The link state after the call: disconnected."
+      },
+      {
+        "name": "muted",
+        "description": "True when the Inbox keeps the host's finished, errored and mail rows out."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"disconnect-host\",\"params\":{\"host\":\"build\"}}"
+    ]
+  },
+  "connect-host": {
+    "description": "Open the link to a host that disconnect-host closed. The link dials at once. A host that is not disconnected keeps its link.",
+    "params": [
+      {
+        "name": "host",
+        "description": "A host by name from the [hosts] config table."
+      }
+    ],
+    "returns": [
+      {
+        "name": "host",
+        "description": "The host."
+      },
+      {
+        "name": "status",
+        "description": "The link state when the call was made."
+      },
+      {
+        "name": "muted",
+        "description": "True when the Inbox keeps the host's finished, errored and mail rows out."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"connect-host\",\"params\":{\"host\":\"build\"}}"
+    ]
+  },
+  "mute-host": {
+    "description": "Mute or unmute one host in the Inbox. A muted host stays linked. Its finished, errored, resume and mail rows stay out of the Inbox and its counts. Approvals, plans and questions still come through. The state is kept across a daemon restart.",
+    "params": [
+      {
+        "name": "host",
+        "description": "A host by name from the [hosts] config table."
+      },
+      {
+        "name": "muted",
+        "description": "True to mute the host, false to unmute it."
+      }
+    ],
+    "returns": [
+      {
+        "name": "host",
+        "description": "The host."
+      },
+      {
+        "name": "status",
+        "description": "The link state when the call was made."
+      },
+      {
+        "name": "muted",
+        "description": "True when the host is muted after the call."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"mute-host\",\"params\":{\"host\":\"build\",\"muted\":true}}"
+    ]
+  }
+}

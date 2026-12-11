@@ -1209,6 +1209,27 @@ any session is, but where it is held says nothing about where its panes run.
 Turn the group off with `global_session = false` in the config. Sessions that
 already exist stay listed.
 
+## Switching a Host Off
+
+Two switches act on one host and leave the `[hosts]` table as it is. The
+daemon keeps both, so they work with a config file you cannot edit, and they
+stay after a daemon restart.
+
+| Switch | What it does |
+|---|---|
+| Disconnect | Closes the link and does not dial the host again. The rail shows the host as disconnected. Windows on the host lose their link, and mail for it waits here. |
+| Mute | Keeps the link. The finished, errored and mail rows of the host's agents stay out of the Inbox, its counts and its badge. Approvals, plans and questions still come through. |
+
+Use the host's menu on the rail (right-click its row), the command palette
+("Disconnect a machine", "Mute a machine in the Inbox"), or a command:
+
+```bash
+tuios hosts disconnect build
+tuios hosts connect build
+tuios hosts mute build
+tuios hosts unmute build
+```
+
 ## Keeping Hosts on One Version
 
 `tuios hosts sync` installs the tuios version of this machine on every host in

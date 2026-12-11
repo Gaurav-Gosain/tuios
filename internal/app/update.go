@@ -1712,6 +1712,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case hostRetryMsg:
 		return m, m.applyHostRetry(msg)
 
+	case hostSwitchMsg:
+		return m, m.applyHostSwitch(msg)
+
 	case NewWindowOnHostMsg:
 		m.ApplyNewWindowOnHost(msg)
 		return m, nil

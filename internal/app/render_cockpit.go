@@ -870,8 +870,25 @@ func (m *OS) CockpitScope(host string) {
 		}
 		m.setInboxSelector(sel)
 	}
+	st.ck.machine = host
+	m.saveSidebarState()
 	st.ck.scroll, st.ck.follow = 0, true
 	m.cockpitTouchRows()
+}
+
+func (m *OS) applyMachineScope() {
+	host := m.Inbox.ck.machine
+	if host == "" || m.ckScope() == host {
+		return
+	}
+	home, _ := os.UserHomeDir()
+	if sel, err := session.ParseSelector("host:"+host, home); err == nil {
+		m.setInboxSelector(sel)
+	}
+}
+
+func (m *OS) ckMachineScoped() bool {
+	return m.Inbox.ck.machine != "" && m.ckScope() == m.Inbox.ck.machine
 }
 
 func (m *OS) ckRowMark(l ckLook, r ckRow, e sidebarAgentEntry) (string, color.Color) {

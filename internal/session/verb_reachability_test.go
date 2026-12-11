@@ -93,6 +93,9 @@ var exampleOutcomes = map[string]exampleOutcome{
 
 	"open-host-connection#0": {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
 	"retry-host#0":           {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
+	"disconnect-host#0":      {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
+	"connect-host#0":         {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
+	"mute-host#0":            {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
 	"list-attention#3":       {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
 
 	"resize-pane#0":       {errCode: ErrVerbUnknownPane, why: "the example's pane id is a literal, not one this daemon handed out"},

@@ -46,6 +46,7 @@ type sidebarStateFile struct {
 	AgentsCardPreviewWidth int                 `json:"agents_card_preview_width,omitempty"`
 	AgentsSideHidden       bool                `json:"agents_side_hidden,omitempty"`
 	AgentsGroup            string              `json:"agents_group,omitempty"`
+	AgentsMachine          string              `json:"agents_machine,omitempty"`
 	HostsOrder             []string            `json:"hosts_order,omitempty"`
 	HostsCollapsed         []string            `json:"hosts_collapsed,omitempty"`
 	HostSessionOrder       map[string][]string `json:"host_session_order,omitempty"`
@@ -94,6 +95,8 @@ func (m *OS) loadSidebarState() {
 	m.Inbox.ck.listWidth = max(st.AgentsListWidth, 0)
 	m.Inbox.ck.kb.pv.width = max(st.AgentsCardPreviewWidth, 0)
 	m.Inbox.ck.sideHidden = st.AgentsSideHidden
+	m.Inbox.ck.machine = st.AgentsMachine
+	m.applyMachineScope()
 	switch st.AgentsGroup {
 	case ckGroupSession, ckGroupMachine, ckGroupProject:
 		m.Inbox.ck.groupBy = st.AgentsGroup
@@ -202,6 +205,7 @@ func (m *OS) saveSidebarState() {
 		AgentsCardPreviewWidth: m.Inbox.ck.kb.pv.width,
 		AgentsSideHidden:       m.Inbox.ck.sideHidden,
 		AgentsGroup:            m.Inbox.ck.groupBy,
+		AgentsMachine:          m.Inbox.ck.machine,
 		AgentNoticesDismissed:  collapsedRepoList(m.agentNoticesDismissed),
 		MachineOffersNever:     collapsedRepoList(m.machineOffersNever),
 		Collapsed:              m.SidebarCollapsed,

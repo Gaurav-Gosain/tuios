@@ -9,7 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
-type menuFact uint32
+type menuFact uint64
 
 const (
 	mfSelection menuFact = 1 << iota
@@ -43,6 +43,9 @@ const (
 	mfFarMenu
 	mfLocked
 	mfReadOnly
+	mfHostFar
+	mfHostOff
+	mfHostMuted
 )
 
 func is(c bool, v menuFact) menuFact {
@@ -144,6 +147,11 @@ var (
 	menuMachineRows = []menuRow{
 		{action: "reorder_up", icon: glyphUp, label: "Move up", dim: rowCond{all: mfFirst}},
 		{action: "reorder_down", icon: glyphDown, label: "Move down", dim: rowCond{all: mfLast}},
+		{action: config.MenuSeparator, show: rowCond{all: mfHostFar}},
+		{action: "host_disconnect", icon: glyphUnlink, label: "Disconnect", show: rowCond{all: mfHostFar, none: mfHostOff}},
+		{action: "host_connect", icon: glyphLink, label: "Connect", show: rowCond{all: mfHostFar | mfHostOff}},
+		{action: "host_mute", icon: glyphMute, label: "Mute in the Inbox", show: rowCond{all: mfHostFar, none: mfHostMuted}},
+		{action: "host_unmute", icon: glyphUnmute, label: "Unmute in the Inbox", show: rowCond{all: mfHostFar | mfHostMuted}},
 		{action: config.MenuSeparator, show: rowCond{all: mfRestart}},
 		{action: "restart_daemon", icon: glyphRestore, label: "Restart the daemon", show: rowCond{all: mfRestart}},
 	}

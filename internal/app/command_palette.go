@@ -682,6 +682,28 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Disconnect a machine",
+			Also:     "Detach a host",
+			Bind:     "host_disconnect",
+			Category: "Session",
+		},
+		{
+			Name:     "Connect a machine",
+			Also:     "Reattach a host",
+			Bind:     "host_connect",
+			Category: "Session",
+		},
+		{
+			Name:     "Mute a machine in the Inbox",
+			Bind:     "host_mute",
+			Category: "Session",
+		},
+		{
+			Name:     "Unmute a machine in the Inbox",
+			Bind:     "host_unmute",
+			Category: "Session",
+		},
+		{
 			Name:     "Agents: open mailbox",
 			Bind:     "open_mailbox",
 			Category: paletteCategoryAgents,

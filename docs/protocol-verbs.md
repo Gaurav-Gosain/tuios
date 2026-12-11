@@ -41,11 +41,13 @@ It also has more about the verbs that need it.
 - [`close-workspace`](#close-workspace)
 - [`command-history`](#command-history)
 - [`compare-fan`](#compare-fan)
+- [`connect-host`](#connect-host)
 - [`daemon-upgrade`](#daemon-upgrade)
 - [`delegate`](#delegate)
 - [`delete-buffer`](#delete-buffer)
 - [`detach-client`](#detach-client)
 - [`detach-task`](#detach-task)
+- [`disconnect-host`](#disconnect-host)
 - [`dismiss-attention`](#dismiss-attention)
 - [`display-env`](#display-env)
 - [`drop-files`](#drop-files)
@@ -122,6 +124,7 @@ It also has more about the verbs that need it.
 - [`mark-attention`](#mark-attention)
 - [`mark-recording`](#mark-recording)
 - [`move-window`](#move-window)
+- [`mute-host`](#mute-host)
 - [`new-session`](#new-session)
 - [`new-window`](#new-window)
 - [`new-worktree`](#new-worktree)
@@ -1150,6 +1153,24 @@ Compare the attempts of a fan: one row per sibling session with its branch, agen
 {"id":1,"verb":"compare-fan","params":{"session":"api-fan-retry-1"}}
 ```
 
+### `connect-host`
+
+Open the link to a host that disconnect-host closed. The link dials at once. A host that is not disconnected keeps its link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `host` | string | yes |  | A host by name from the [hosts] config table. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `host` | string | The host. |
+| `status` | string | The link state when the call was made. |
+| `muted` | bool | True when the Inbox keeps the host's finished, errored and mail rows out. |
+
+```json
+{"id":1,"verb":"connect-host","params":{"host":"build"}}
+```
+
 ### `daemon-upgrade`
 
 Upgrade the daemon live to another tuios binary. Every pane's process keeps running, with the same pid, terminal and screen, and the daemon keeps its pid. The binary is run once first and must say it reads this daemon's state; a refusal changes nothing. The call answers once every pane is stopped and written down. Then every client is told and dropped, and the daemon execs the binary in place. Call hello until instance changes: its upgrade field says what the handoff measured, and has fallback set when the new binary could not take the panes and the binary that was running took them back, and recovered too when the new image died first and the handoff's keeper started that binary under a new pid. Refused on Windows, while a pane runs on another machine or here for another machine, while a fan check, a capturing popup, a hook or a plugin command runs, and to a plugin or over a link, whatever its grants. From a caller inside a pane it first asks the person in a dialog on every attached client, naming the binary's full path, its version and the pane, and blocks for up to 60 s: only Yes, pressed at a client, lets it go on, and anything else is forbidden.
@@ -1291,6 +1312,24 @@ Take an attachment off a task card. Its file goes when no card names it. A pane 
 
 ```json
 {"id":1,"verb":"detach-task","params":{"session":"work","id":"t1","name":"after.png"}}
+```
+
+### `disconnect-host`
+
+Close the link to one host and keep it closed until connect-host. Nothing dials the host, and its row in list-hosts says disconnected. The host stays in the [hosts] table. The state is kept across a daemon restart.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `host` | string | yes |  | A host by name from the [hosts] config table. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `host` | string | The host. |
+| `status` | string | The link state after the call: disconnected. |
+| `muted` | bool | True when the Inbox keeps the host's finished, errored and mail rows out. |
+
+```json
+{"id":1,"verb":"disconnect-host","params":{"host":"build"}}
 ```
 
 ### `dismiss-attention`
@@ -3072,6 +3111,25 @@ Move a window to another workspace, or with to_session to another session, or wi
 
 ```json
 {"id":1,"verb":"move-window","params":{"session":"work","window":"review","beside":"build","side":"down","ratio":30}}
+```
+
+### `mute-host`
+
+Mute or unmute one host in the Inbox. A muted host stays linked. Its finished, errored, resume and mail rows stay out of the Inbox and its counts. Approvals, plans and questions still come through. The state is kept across a daemon restart.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `host` | string | yes |  | A host by name from the [hosts] config table. |
+| `muted` | bool |  | `true` | True to mute the host, false to unmute it. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `host` | string | The host. |
+| `status` | string | The link state when the call was made. |
+| `muted` | bool | True when the host is muted after the call. |
+
+```json
+{"id":1,"verb":"mute-host","params":{"host":"build","muted":true}}
 ```
 
 ### `new-session`

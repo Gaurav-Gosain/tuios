@@ -195,6 +195,9 @@ type HostReport struct {
 	// link was down when they were sent. The daemon fills it; the link layer
 	// knows nothing of mail.
 	Queued int `json:"queued,omitempty"`
+	// Muted says the Inbox keeps this host's finished, errored and mail rows
+	// out. The daemon fills it; the link layer knows nothing of the Inbox.
+	Muted bool `json:"muted,omitempty"`
 }
 
 // Up reports whether this host can be asked anything right now.
@@ -222,6 +225,7 @@ type Manager struct {
 	mu    sync.Mutex
 	table *Table
 	links map[string]*supervised
+	off   map[string]bool
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -262,7 +266,7 @@ func (m *Manager) Start(ctx context.Context) {
 	m.ctx, m.cancel = context.WithCancel(ctx)
 	for _, name := range m.table.Names() {
 		h, err := m.table.Lookup(name)
-		if err != nil {
+		if err != nil || m.off[name] {
 			continue
 		}
 		m.startLink(h)
@@ -330,6 +334,7 @@ func (m *Manager) SetTable(t *Table) TableChange {
 		switch {
 		case err != nil:
 			change.Removed = append(change.Removed, name)
+			delete(m.off, name)
 		case sameHost(prev, next):
 			continue
 		default:
@@ -352,7 +357,7 @@ func (m *Manager) SetTable(t *Table) TableChange {
 	if m.started {
 		for _, name := range append(append([]string{}, change.Added...), change.Redialed...) {
 			h, err := t.Lookup(name)
-			if err != nil {
+			if err != nil || m.off[name] {
 				continue
 			}
 			m.startLink(h)
@@ -480,11 +485,7 @@ func (m *Manager) Reports(ctx context.Context) []HostReport {
 	for _, name := range names {
 		l := m.link(name)
 		if l == nil {
-			out = append(out, HostReport{
-				Host:   name,
-				Status: StatusConnecting,
-				Reason: "The link is not started.",
-			})
+			out = append(out, m.unlinkedReport(name))
 			continue
 		}
 		select {
@@ -501,6 +502,9 @@ func (m *Manager) Reports(ctx context.Context) []HostReport {
 func (m *Manager) Report(host string) (HostReport, bool) {
 	l := m.link(host)
 	if l == nil {
+		if m.Disconnected(host) {
+			return m.unlinkedReport(host), true
+		}
 		return HostReport{}, false
 	}
 	return l.report(), true
@@ -514,7 +518,7 @@ func (m *Manager) Call(ctx context.Context, host, verb string, params any) (json
 	}
 	l := m.link(host)
 	if l == nil {
-		return nil, &UnreachableError{Host: host, Status: StatusConnecting, Reason: "The link is not started."}
+		return nil, m.unlinkedError(host)
 	}
 	select {
 	case <-l.settled:
@@ -546,7 +550,7 @@ func (m *Manager) OpenConnectionAs(ctx context.Context, host string, info Stream
 	}
 	l := m.link(host)
 	if l == nil {
-		return nil, &UnreachableError{Host: host, Status: StatusConnecting, Reason: "The link is not started."}
+		return nil, m.unlinkedError(host)
 	}
 	select {
 	case <-l.settled:
@@ -581,7 +585,7 @@ func (m *Manager) CallAll(ctx context.Context, verb string, params any) []Answer
 				}
 				a.Report = l.report()
 			} else {
-				a.Report = HostReport{Host: name, Status: StatusConnecting}
+				a.Report = m.unlinkedReport(name)
 			}
 			if a.Report.Status != StatusUp {
 				a.Err = &UnreachableError{Host: name, Status: a.Report.Status, Reason: a.Report.Reason}

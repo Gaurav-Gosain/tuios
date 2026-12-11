@@ -277,8 +277,10 @@ type attentionStore struct {
 	askSettled      map[string]askOutcome
 	askSettledOrder []string
 
-	hostItems  map[string]*AttentionItem
-	hostHidden map[string]uint64
+	hostItems      map[string]*AttentionItem
+	hostHidden     map[string]uint64
+	hostMutedItems map[string]AttentionItem
+	muted          map[string]bool
 
 	snoozed       map[string]*AttentionItem
 	snoozedKey    map[string]string
@@ -301,13 +303,15 @@ type attentionStore struct {
 
 func newAttentionStore(publish func(streamEvent), currentSeq func() uint64) *attentionStore {
 	return &attentionStore{
-		items:      make(map[string]*AttentionItem),
-		byKey:      make(map[string]string),
-		hostItems:  make(map[string]*AttentionItem),
-		hostHidden: make(map[string]uint64),
-		publish:    publish,
-		currentSeq: currentSeq,
-		now:        time.Now,
+		items:          make(map[string]*AttentionItem),
+		byKey:          make(map[string]string),
+		hostItems:      make(map[string]*AttentionItem),
+		hostHidden:     make(map[string]uint64),
+		hostMutedItems: make(map[string]AttentionItem),
+		muted:          make(map[string]bool),
+		publish:        publish,
+		currentSeq:     currentSeq,
+		now:            time.Now,
 	}
 }
 

@@ -125,6 +125,7 @@ func (m *OS) cockpitShowAll() {
 	st := &m.Inbox
 	ck := &st.ck
 	m.setInboxSelector(nil)
+	m.applyMachineScope()
 	st.Filter, st.agents.query, ck.needsOnly, ck.chip = "", "", false, 0
 	ck.scroll, ck.follow = 0, true
 	m.cockpitTouchRows()
@@ -161,7 +162,7 @@ func (m *OS) cockpitEscapeStep() (ckEscStep, string) {
 
 func (m *OS) cockpitNarrowed() bool {
 	st := &m.Inbox
-	return st.Select != "" || st.Filter != "" || st.agents.query != "" || st.ck.needsOnly || st.ck.chip > 0
+	return (st.Select != "" && !m.ckMachineScoped()) || st.Filter != "" || st.agents.query != "" || st.ck.needsOnly || st.ck.chip > 0
 }
 
 func (m *OS) cockpitSearched() bool {

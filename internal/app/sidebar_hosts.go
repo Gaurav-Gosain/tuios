@@ -55,6 +55,8 @@ type FederationHost struct {
 	// LoadOK says Load1 was read: false when the machine reads no load.
 	LoadOK    bool
 	RTTMillis int64
+	// Muted says the Inbox keeps the machine's finished and errored rows out.
+	Muted bool
 }
 
 // FederationSession is one session on another machine, as that machine
@@ -220,7 +222,7 @@ func refreshFederationCmd() tea.Cmd {
 			if h.Host != federation.LocalHostName {
 				msg.Configured++
 			}
-			fh := FederationHost{Name: h.Host, Status: h.Status, Reason: h.Reason, LastOK: lastOK[h.Host], Queued: queued[h.Host], ApprovalURL: signIn[h.Host], ApprovalRefused: signInRefused[h.Host]}
+			fh := FederationHost{Name: h.Host, Status: h.Status, Reason: h.Reason, LastOK: lastOK[h.Host], Queued: queued[h.Host], ApprovalURL: signIn[h.Host], ApprovalRefused: signInRefused[h.Host], Muted: loads[h.Host].Muted}
 			if r := loads[h.Host]; r.Cores > 0 {
 				fh.Cores, fh.Load1, fh.RTTMillis, fh.LoadOK = r.Cores, r.Load1, r.RTTMillis, r.LoadKnown()
 			}
@@ -725,6 +727,8 @@ func hostStatusLabel(status string) string {
 		return "reconnecting"
 	case federation.StatusApproval:
 		return "sign in"
+	case federation.StatusDisconnected:
+		return "disconnected"
 	default:
 		return "offline"
 	}
@@ -733,7 +737,7 @@ func hostStatusLabel(status string) string {
 func hostDownLabel(status string, lastOK int64, now time.Time) string {
 	label := hostStatusLabel(status)
 	switch federation.Status(status) {
-	case federation.StatusNoDaemon, federation.StatusNoBinary, federation.StatusIncompatible, federation.StatusConnecting, federation.StatusApproval:
+	case federation.StatusNoDaemon, federation.StatusNoBinary, federation.StatusIncompatible, federation.StatusConnecting, federation.StatusApproval, federation.StatusDisconnected:
 		return label
 	}
 	if lastOK > 0 {

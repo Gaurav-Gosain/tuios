@@ -507,6 +507,10 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"set_master_position_center": "palette row, user binding",
 
 	"new_window_on_host":         "palette row, user binding",
+	"host_disconnect":            "palette row, rail machine menu row",
+	"host_connect":               "palette row, rail machine menu row",
+	"host_mute":                  "palette row, rail machine menu row",
+	"host_unmute":                "palette row, rail machine menu row",
 	"toggle_shared_borders":      "palette row, user binding",
 	"next_saved_layout":          "palette row, user binding",
 	"prev_saved_layout":          "palette row, user binding",

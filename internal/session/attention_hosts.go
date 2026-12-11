@@ -100,6 +100,11 @@ func (a *attentionStore) hostReplace(host string, items []AttentionItem) {
 			delete(a.hostHidden, id)
 		}
 	}
+	for id := range a.hostMutedItems {
+		if hostOfItemID(id) == host && !keep[id] {
+			delete(a.hostMutedItems, id)
+		}
+	}
 }
 
 func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
@@ -124,6 +129,7 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 			a.dropHostSnoozedLocked(it.ID, reason)
 			return
 		}
+		delete(a.hostMutedItems, it.ID)
 		cur, ok := a.hostItems[it.ID]
 		if !ok {
 			delete(a.hostHidden, it.ID)
@@ -141,6 +147,9 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 }
 
 func (a *attentionStore) upsertHostLocked(it AttentionItem, fromListing bool) {
+	if a.muteHostItemLocked(it) {
+		return
+	}
 	if hidden, ok := a.hostHidden[it.ID]; ok {
 		if it.remoteSeq <= hidden {
 			return
@@ -252,6 +261,11 @@ func (a *attentionStore) hostDrop(host, reason string) {
 	for id := range a.hostHidden {
 		if hostOfItemID(id) == host {
 			delete(a.hostHidden, id)
+		}
+	}
+	for id := range a.hostMutedItems {
+		if hostOfItemID(id) == host {
+			delete(a.hostMutedItems, id)
 		}
 	}
 }

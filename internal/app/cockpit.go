@@ -91,6 +91,7 @@ func (ck *cockpitState) cursorOn(r ckRow, list []sidebarAgentEntry) bool {
 }
 
 type cockpitState struct {
+	machine                      string
 	hostPal                      ckHostPal
 	region                       ckRegion
 	regionBox                    [ckRegions]ckRegionBox

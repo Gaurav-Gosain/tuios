@@ -290,6 +290,10 @@ var actionTable = [...]ActionSpec{
 
 	{Name: "reorder_up", Desc: "Rail: move this session or machine up"},
 	{Name: "reorder_down", Desc: "Rail: move this session or machine down"},
+	{Name: "host_disconnect", Desc: "Close the link to a machine until you connect it again"},
+	{Name: "host_connect", Desc: "Open the link to a machine that you disconnected"},
+	{Name: "host_mute", Desc: "Keep a machine's finished and errored agents out of the Inbox"},
+	{Name: "host_unmute", Desc: "Show all of a machine's rows in the Inbox again"},
 
 	{Name: "new_window", Desc: "New window", GUI: true, Mobile: MobileButton{Label: "new", Order: 1}, Aliases: []Action{"prefix_new_window", "window_prefix_new"}},
 	{Name: "new_window_ssh", Desc: "New window that runs the focused pane's ssh"},

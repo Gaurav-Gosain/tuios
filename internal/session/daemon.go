@@ -111,6 +111,7 @@ type Daemon struct {
 	auto                 autoState
 	hostDial             federation.Dialer
 	fleet                *hostFleet
+	hostSwitchesMu       sync.Mutex
 	federationMu         sync.Mutex
 	federationProblems   []string
 	hostsWatcher         *config.Watcher
@@ -1212,6 +1213,7 @@ func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
 
 func (d *Daemon) serve() {
 	if d.federation != nil {
+		d.loadHostSwitches()
 		d.federation.Start(d.ctx)
 	}
 	d.transfers.load()

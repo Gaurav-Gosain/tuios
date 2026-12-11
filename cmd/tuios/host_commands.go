@@ -26,6 +26,7 @@ type hostReport struct {
 	Host          string  `json:"host"`
 	Addr          string  `json:"addr"`
 	Status        string  `json:"status"`
+	Muted         bool    `json:"muted"`
 	Reason        string  `json:"reason"`
 	Detail        string  `json:"detail"`
 	Fix           string  `json:"fix"`
@@ -185,6 +186,9 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 		fmt.Fprintf(w, "%s: %s\n", h.Host, note)
 	}
 	for _, h := range res.Hosts {
+		if h.Muted {
+			fmt.Fprintf(w, "%s: muted in the Inbox. Only its questions and approvals come through. Run 'tuios hosts unmute %s' to see all of it.\n", h.Host, h.Host)
+		}
 		if h.Queued > 0 {
 			fmt.Fprintf(w, "%s: %s here for the link. The Inbox shows %s. Dismiss the item there to discard %s.\n", h.Host, plural.Count(h.Queued, "message")+" "+plural.Word(h.Queued, "waits", "wait"), plural.Word(h.Queued, "it", "them"), plural.Word(h.Queued, "it", "them"))
 		}

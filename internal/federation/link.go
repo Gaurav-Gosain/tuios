@@ -57,6 +57,9 @@ const (
 	// the URL. The dial keeps the connection open, so the link comes up as
 	// soon as the person approves. See sshgate.go.
 	StatusApproval Status = GateTailscaleCheck
+	// StatusDisconnected means the person closed the link with tuios hosts
+	// disconnect. Nothing dials the host until they connect it again.
+	StatusDisconnected Status = "disconnected"
 )
 
 // Handshake is what a remote daemon reported about itself. The field names

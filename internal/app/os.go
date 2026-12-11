@@ -1087,6 +1087,7 @@ type OS struct {
 	// a session. The list and the keys are the same; only the title and what
 	// enter does differ. See host_picker.go.
 	HostPickerPurpose HostPickerPurpose
+	hostSwitchKind    string
 	hostList          listnav.State
 	// HostPickerItems is the list as it stood when the picker opened. It is
 	// held rather than rebuilt per keystroke so the rows cannot move under the

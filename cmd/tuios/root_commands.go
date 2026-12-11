@@ -2323,6 +2323,7 @@ it found. Add --command to 'tuios hosts add' to run a given binary instead.`,
 	}
 	addJSONFlag(hostsCmd, &hostsJSON)
 	hostsCmd.AddCommand(newHostsSubcommands()...)
+	hostsCmd.AddCommand(newHostSwitchCommands()...)
 	return hostsCmd
 }
 
