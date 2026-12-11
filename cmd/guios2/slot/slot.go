@@ -80,12 +80,8 @@ func FuncFor(kind string) Func {
 }
 
 var (
-	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
-	tile   = s.Of(s.Width(18), s.Height(18), s.Radius(5), s.NoShrink(true))
-	title  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true))
-	dir    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
-	body   = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
-	note   = s.Of(s.FontSize(12))
+	body = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))
+	note = s.Of(s.FontSize(12))
 )
 
 // Placeholder shows the pane's header and an empty body. It stands in for
@@ -96,14 +92,5 @@ func Placeholder(p Pane) {
 		ui.Column().Style(body).Children(func() {
 			ui.Text(p.Process).Style(note, s.TextColor(theme.Text4))
 		})
-	})
-}
-
-// Header shows the v3 pane header: the tile, the title and the folder.
-func Header(p Pane) {
-	ui.Row().Style(header).Children(func() {
-		ui.Box().Style(tile, s.Background(theme.Fill2))
-		ui.Text(p.Title).Style(title, s.TextColor(theme.Text))
-		ui.Text(p.Dir).Style(dir, s.TextColor(theme.Text3))
 	})
 }
