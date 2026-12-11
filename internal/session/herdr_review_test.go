@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net"
@@ -194,6 +195,16 @@ func TestHerdrConnectionsPerCallerAreCapped(t *testing.T) {
 	}
 	if code := herdrCode(herdrDial(t, sp, "ping", nil)); code != "rate_limited" {
 		t.Errorf("connection %d answered %q, want rate_limited", herdrConnsPerCaller+1, code)
+	}
+	long, err := net.Dial("unix", HerdrSocketPath(sp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = long.Close() }()
+	go func() { _, _ = long.Write(bytes.Repeat([]byte("x"), 64<<10)) }()
+	_ = long.SetReadDeadline(time.Now().Add(herdrIOTimeout / 2))
+	if line, _ := bufio.NewReader(long).ReadString('\n'); !strings.Contains(line, "rate_limited") {
+		t.Errorf("ASSERTION: a refused caller that sent 64 KiB with no line end got %q before the read deadline, want rate_limited after a short read", line)
 	}
 	for _, c := range held {
 		_ = c.Close()
