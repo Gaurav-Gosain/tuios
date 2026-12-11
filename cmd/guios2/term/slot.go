@@ -1,6 +1,8 @@
 package term
 
 import (
+	"maps"
+
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -17,6 +19,8 @@ type Panes struct {
 	keys Keys
 	m    map[string]*Pane
 
+	multi *ui.Signal[map[string]string]
+
 	// Hooks are what the panes ask of the app. Set them before a pane
 	// shows.
 	Hooks Hooks
@@ -29,7 +33,8 @@ type Panes struct {
 // NewPanes returns the panes of the daemon dial names. keys sees the keys
 // typed in each, and may be nil.
 func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
-	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{}}
+	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{},
+		multi: ui.NewSignalFunc[map[string]string](nil, maps.Equal)}
 }
 
 // Pane returns the pane id, made on first use.
@@ -39,6 +44,7 @@ func (ps *Panes) Pane(id string) *Pane {
 		p = New(id, ps.dial, ps.set)
 		p.Keys = ps.keys
 		p.hooks = &ps.Hooks
+		p.group = ps
 		ps.m[id] = p
 	}
 	return p
@@ -67,6 +73,12 @@ var body = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 // terminal takes the focus when the pane has its session's focus.
 func (ps *Panes) Slot(sp slot.Pane) {
 	p := ps.Pane(sp.ID)
+	id := sp.ID
+	sp.Multifocus = func() bool { return ps.Multifocused(id) }
+	if sp.Session != nil {
+		session := sp.Session.ID
+		sp.ToggleMultifocus = func() { ps.ToggleMultifocus(session, id) }
+	}
 	ui.Column().Style(fill).Children(func() {
 		slot.Header(sp)
 		ui.Box().Style(body).Children(func() {
