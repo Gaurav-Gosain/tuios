@@ -1,0 +1,130 @@
+// guios2 is the desktop app of tuios rebuilt on MyGo 1.0: a client of the
+// tuios daemon that shows its sessions and their panes in one window. It
+// lives beside guios until it replaces it.
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+func main() {
+	proto.IsDev = mygo.IsDev
+	if err := serverscope.ApplyEnv(); err != nil {
+		fmt.Fprintf(os.Stderr, "guios2: %v.\n", err)
+		os.Exit(1)
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
+		fmt.Println("guios2", client.Version)
+		return
+	}
+	if tuios := findTuios(); tuios != "" {
+		cli.Tuios = tuios
+		client.StartDaemon = func() error { return startDaemon(tuios) }
+	}
+	mygo.App.SetName("guios2")
+	if runtime.GOOS == "linux" && os.Getenv("MYGO_GPU") == "" {
+		os.Setenv("MYGO_GPU", "0")
+	}
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+	pr := prefs.Load()
+	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
+	st := store.New(nil)
+	sh := shell.New(st, shell.Options{})
+	var win *mygo.Window
+	mygo.App.OnSecondInstance(func([]string, string) {
+		if win != nil {
+			win.Show()
+			win.Focus()
+		}
+	})
+	mygo.App.WhenReady(func() {
+		win = mygo.NewWindow(mygo.WindowOptions{
+			Title:         "guios",
+			Width:         1440,
+			Height:        900,
+			MinWidth:      640,
+			MinHeight:     400,
+			TitleBarStyle: mygo.TitleBarHidden,
+			Content: ui.View(func() {
+				pr.Apply()
+				sh.View()
+				connect(ui.Current(), st)
+			}),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func connect(c *ui.Context, st *store.Store) {
+	go func() {
+		wait := time.Second
+		for {
+			cl, err := client.Connect(false)
+			if err != nil {
+				c.Post(func() { st.Conn.Set(store.Conn{Phase: store.Lost, Err: err.Error()}) })
+				time.Sleep(wait)
+				wait = min(wait*2, 30*time.Second)
+				continue
+			}
+			wait = time.Second
+			cl.OnEvent(func(m proto.Message) { c.Post(func() { st.Event(m) }) })
+			c.Post(func() {
+				st.SetCommander(cl)
+				st.Conn.Set(store.Conn{Phase: store.Connected})
+			})
+			cl.Go("subscribe", nil, nil)
+			<-cl.Done()
+			c.Post(func() {
+				st.SetCommander(nil)
+				st.Conn.Set(store.Conn{Phase: store.Lost})
+			})
+			time.Sleep(wait)
+		}
+	}()
+}
+
+func findTuios() string {
+	if p := os.Getenv("GUIOS_TUIOS"); p != "" {
+		return p
+	}
+	if p, err := exec.LookPath("tuios"); err == nil {
+		return p
+	}
+	return ""
+}
+
+func startDaemon(tuios string) error {
+	if err := session.CheckSocketEnv(); err != nil {
+		return err
+	}
+	if session.IsDaemonRunning() {
+		return nil
+	}
+	out, err := exec.Command(tuios, "start-server").CombinedOutput()
+	if err != nil && !session.IsDaemonRunning() {
+		return fmt.Errorf("the tuios daemon did not start: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}

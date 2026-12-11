@@ -251,6 +251,16 @@ gui *args:
     fi
     exec tuios-gui "$@"
 
+# guios rebuilt on MyGo 1.0, beside guios until it replaces it
+[group('daemon')]
+guios2 *args:
+    {{ NICE }} {{ TASKSET }} go run ./cmd/guios2 "$@"
+
+# Run the guios2 unit and Tester tests
+[group('test')]
+test-guios2 *args:
+    {{ NICE }} {{ TASKSET }} go test ./cmd/guios2/... "$@"
+
 # ---------------------------------------------------------------- test
 
 # Run the unit tests of every module
