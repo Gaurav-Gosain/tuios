@@ -514,10 +514,6 @@ func pprofHeapHeld(addr string) (uint64, error) {
 
 var gridSlabSites = []string{"/vt.(*grid).allocSlab+", "/vt.(*grid).loadPlan+"}
 
-// pprofHeldIn is the live heap at addr allocated directly by a function
-// whose frame holds one of sites, from the heap profile after a GC. Start
-// the process with GODEBUG=memprofilerate=4096 so every allocation of a few
-// KiB or more is in the profile and the sum is close to exact.
 func pprofHeldIn(addr string, sites []string) (uint64, error) {
 	body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/heap?gc=1&debug=1", addr))
 	if err != nil {
