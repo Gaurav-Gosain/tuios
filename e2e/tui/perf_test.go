@@ -512,6 +512,50 @@ func pprofHeapHeld(addr string) (uint64, error) {
 	return strconv.ParseUint(m[1], 10, 64)
 }
 
+var gridSlabSites = []string{"/vt.(*grid).allocSlab+", "/vt.(*grid).loadPlan+"}
+
+// pprofHeldIn is the live heap at addr allocated directly by a function
+// whose frame holds one of sites, from the heap profile after a GC. Start
+// the process with GODEBUG=memprofilerate=4096 so every allocation of a few
+// KiB or more is in the profile and the sum is close to exact.
+func pprofHeldIn(addr string, sites []string) (uint64, error) {
+	body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/heap?gc=1&debug=1", addr))
+	if err != nil {
+		return 0, err
+	}
+	var total, bytes uint64
+	match, top := false, false
+	flush := func() {
+		if match {
+			total += bytes
+		}
+		bytes, match, top = 0, false, true
+	}
+	for line := range strings.Lines(body) {
+		switch {
+		case strings.HasPrefix(line, "#"):
+			if !top {
+				continue
+			}
+			for _, site := range sites {
+				match = match || strings.Contains(line, site)
+			}
+			top = strings.Contains(line, "\truntime.")
+		case strings.Contains(line, " @ "):
+			flush()
+			var objs uint64
+			if _, err := fmt.Sscanf(line, "%d: %d", &objs, &bytes); err != nil {
+				bytes = 0
+			}
+		}
+	}
+	flush()
+	if !strings.Contains(body, "heap profile:") {
+		return 0, fmt.Errorf("no heap profile at %s", addr)
+	}
+	return total, nil
+}
+
 func startDaemonWithPprof(t *testing.T, base string) string {
 	t.Helper()
 	env := os.Environ()

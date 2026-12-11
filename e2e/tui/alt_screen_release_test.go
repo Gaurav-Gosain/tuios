@@ -12,7 +12,9 @@ import (
 // which nothing reads until the next program clears it. The daemon's cleanup
 // sweep drops it. Two daemons get the same panes and run the same program;
 // one sweeps every second, the other not within the test. The one that
-// sweeps must hold less heap by at least half a screen of cells per pane.
+// sweeps must hold fewer bytes in vt grid slabs, by at least nine tenths of
+// a screen of cells per pane. The heap profile gives those bytes by the
+// function that allocated them, so other allocations do not blur them.
 // After the sweep, a resize and a new full-screen program must draw exactly
 // as on the daemon that kept the grid: the program's text where it put it
 // and nothing left from the program before, also after a sweep that ran
@@ -95,6 +97,7 @@ func TestAltScreenReleasedBySweep(t *testing.T) {
 		}
 	}
 
+	t.Setenv("GODEBUG", "memprofilerate=4096")
 	swept, held := start("1"), start("3600")
 	for _, d := range []daemon{swept, held} {
 		resize(d, width)
@@ -102,20 +105,20 @@ func TestAltScreenReleasedBySweep(t *testing.T) {
 	}
 	time.Sleep(3 * time.Second)
 
-	sweptHeap, err := pprofHeapHeld(swept.addr)
+	sweptGrid, err := pprofHeldIn(swept.addr, gridSlabSites)
 	if err != nil {
-		t.Fatalf("heap of the sweeping daemon: %v", err)
+		t.Fatalf("grid cells of the sweeping daemon: %v", err)
 	}
-	heldHeap, err := pprofHeapHeld(held.addr)
+	heldGrid, err := pprofHeldIn(held.addr, gridSlabSites)
 	if err != nil {
-		t.Fatalf("heap of the other daemon: %v", err)
+		t.Fatalf("grid cells of the other daemon: %v", err)
 	}
-	released := int64(heldHeap) - int64(sweptHeap)
-	want := int64(panes * width * height * cellLen / 2)
-	t.Logf("daemon heap after %d panes at %dx%d left a full-screen program: %d KiB without a sweep, %d KiB with one (%d KiB released, %d KiB/pane)",
-		panes, width, height, heldHeap/1024, sweptHeap/1024, released/1024, released/1024/panes)
+	released := int64(heldGrid) - int64(sweptGrid)
+	want := int64(panes * width * height * cellLen * 9 / 10)
+	t.Logf("vt grid cells after %d panes at %dx%d left a full-screen program: %d KiB without a sweep, %d KiB with one (%d KiB released, %d KiB/pane)",
+		panes, width, height, heldGrid/1024, sweptGrid/1024, released/1024, released/1024/panes)
 	if released < want {
-		t.Fatalf("ASSERTION: the sweep released %d KiB of heap across %d panes, want at least %d KiB (half a %dx%d screen of cells per pane)",
+		t.Fatalf("ASSERTION: the sweep released %d KiB of grid cells across %d panes, want at least %d KiB (nine tenths of a %dx%d screen of cells per pane)",
 			released/1024, panes, want/1024, width, height)
 	}
 

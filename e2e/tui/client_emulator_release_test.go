@@ -17,7 +17,9 @@ import (
 // the same panes, the same text, the same resizes and the same program; one
 // releases every second, the other not within the test. The one that
 // releases must hold less heap by at least half a pane of cells per pane for
-// the reflow scratch, and by a quarter more for the alternate screen. After
+// the reflow scratch. For the alternate screen it must hold fewer bytes in vt
+// grid slabs, by half a pane of cells per pane: the heap profile
+// gives those bytes by the function that allocated them. After
 // the releases, a resize, a full-screen program and the shell it returns to
 // must draw exactly as on the client that kept its buffers.
 //
@@ -63,7 +65,7 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		term := startIn(t, base, startOpts{
 			cols: cols, rows: rows,
 			args: []string{"new", "mem", "--pprof", addr},
-			env:  []string{"TUIOS_CLEANUP_SECONDS=" + releaseSeconds},
+			env:  []string{"TUIOS_CLEANUP_SECONDS=" + releaseSeconds, "GODEBUG=memprofilerate=4096"},
 		})
 		waitBoot(t, term)
 		for i := 1; i <= panes; i++ {
@@ -101,6 +103,14 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		n, err := pprofHeapHeld(c.addr)
 		if err != nil {
 			t.Fatalf("heap of the %s client: %v", c.name, err)
+		}
+		return int64(n)
+	}
+	grid := func(c *client) int64 {
+		t.Helper()
+		n, err := pprofHeldIn(c.addr, gridSlabSites)
+		if err != nil {
+			t.Fatalf("grid cells of the %s client: %v", c.name, err)
 		}
 		return int64(n)
 	}
@@ -142,6 +152,7 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 	}
 	time.Sleep(3 * time.Second)
 	scratch := heap(kept) - heap(released)
+	gridBefore := grid(kept) - grid(released)
 	t.Logf("client heap after %d panes resized three times: %d KiB more on the client that kept its buffers (%d KiB/pane)",
 		panes, scratch/1024, scratch/1024/panes)
 	if scratch < want {
@@ -153,8 +164,8 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		run(c, fullScreen, "ALT2DONE")
 	}
 	time.Sleep(3 * time.Second)
-	alt := heap(kept) - heap(released) - scratch
-	t.Logf("client heap after %d panes left a full-screen program: %d KiB more on the client that kept its buffers (%d KiB/pane)",
+	alt := grid(kept) - grid(released) - gridBefore
+	t.Logf("vt grid cells after %d panes left a full-screen program: %d KiB more on the client that kept its buffers (%d KiB/pane)",
 		panes, alt/1024, alt/1024/panes)
 	if altWant := int64(panes * (cols / 2) * (rows / 2) * altCellLen / 2); alt < altWant {
 		t.Fatalf("ASSERTION: the client released %d KiB of alternate screen across %d panes, want at least %d KiB (half a %dx%d pane of compact cells per pane)",
