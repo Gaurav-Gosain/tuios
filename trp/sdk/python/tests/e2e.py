@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end checks of the Python SDK, run by e2e/tui/trp_python_test.go.
 
-    e2e.py reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
+    e2e.py reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE [--liar-target URI --liar-pin PIN]
     e2e.py tuios     --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
 
 "reference" runs against a server made of the Go session layer of tuios.dev/trp.
@@ -26,10 +26,18 @@ from tuios_trp import (  # noqa: E402
     NotAuthorized,
     PinMismatch,
     VerbError,
+    ProtocolError,
     load_key,
+    parse_pin,
 )
+from tuios_trp.client import check_node  # noqa: E402
+from tuios_trp.transport import pin_of_node  # noqa: E402
 
 WRONG_PIN = "SHA256:" + "A" * 43
+
+# The public key of RFC 8032 section 7.1, test 1, and the pin of that node id.
+RFC8032_NODE = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+RFC8032_PIN = "SHA256:BuP9j9opu2CrWVV95h7bCuzbIxE0vjDnW0Vfjht5L6k"
 
 
 class Check(Exception):
@@ -58,6 +66,21 @@ def want(cond: bool, what: str) -> None:
         raise Check(what)
 
 
+def node_checks(run: Run, a, c: Client) -> None:
+    want(len(c.node) == 32, f"the Welcome gave a node id of {len(c.node)} bytes")
+    want(pin_of_node(c.node) == parse_pin(a.pin), "the node id does not give the pin")
+    want(check_node(RFC8032_NODE, parse_pin(RFC8032_PIN)) == RFC8032_NODE, "the node id of RFC 8032 does not give its pin")
+    want(check_node(b"", parse_pin(a.pin)) == b"", "an empty node id was not taken as none")
+    for node, pin, err in ((RFC8032_NODE, parse_pin(a.pin), PinMismatch), (RFC8032_NODE[:31], parse_pin(RFC8032_PIN), ProtocolError)):
+        try:
+            check_node(node, pin)
+        except err:
+            pass
+        else:
+            raise Check(f"check_node took a node id of {len(node)} bytes for another pin")
+    run.ok("node id", node=c.node.hex())
+
+
 async def refusals(run: Run, a) -> None:
     try:
         c = await Client.connect(a.target, pin=WRONG_PIN, signers=[load_key(a.key)], timeout=15)
@@ -73,6 +96,15 @@ async def refusals(run: Run, a) -> None:
     else:
         await c.close()
         raise Check("a key that is not in authorized_keys was let in")
+    if a.liar_target:
+        try:
+            c = await Client.connect(a.liar_target, pin=a.liar_pin, signers=[load_key(a.key)], timeout=15)
+        except PinMismatch as e:
+            want("node id" in str(e), f"the refusal does not name the node id: {e}")
+            run.ok("node id that gives another pin", error=str(e))
+        else:
+            await c.close()
+            raise Check("a Welcome whose node id gives another pin was taken")
 
 
 async def reference(run: Run, a) -> None:
@@ -81,6 +113,7 @@ async def reference(run: Run, a) -> None:
     run.note("connected", session=c.session_id.hex(), principal=c.principal, resumed=c.resumed)
     want(len(c.session_id) == 16 and c.principal.startswith("SHA256:"), "the Welcome has no session id or principal")
     want(not c.resumed, "a new session says it resumed")
+    node_checks(run, a, c)
 
     params = {"n": 7, "text": "h\xe9llo", "list": [1, 2]}
     got = await c.call("echo", params)
@@ -148,6 +181,7 @@ async def reference(run: Run, a) -> None:
 async def against_tuios(run: Run, a) -> None:
     c = await Client.connect(a.target, pin=a.pin, signers=[load_key(a.key)])
     run.note("connected", session=c.session_id.hex(), principal=c.principal, target_session=c.session)
+    node_checks(run, a, c)
     sessions = await c.call("list-sessions")
     names = [s.get("name") for s in sessions.get("sessions", [])]
     want("work" in names, f"list-sessions gave {names}")
@@ -190,6 +224,8 @@ async def main() -> int:
     ap.add_argument("--key", required=True)
     ap.add_argument("--stranger-key", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--liar-target", help="a server whose Welcome names another node id")
+    ap.add_argument("--liar-pin")
     a = ap.parse_args()
     run = Run(a.out)
     try:

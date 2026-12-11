@@ -104,11 +104,19 @@ func (p *refPeer) logText() string {
 	return strings.Join(p.log, "\n")
 }
 
-func startRefPeer(t *testing.T, authorizedKeys string) *refPeer {
+func startRefPeer(t *testing.T, authorizedKeys string, liar bool) *refPeer {
 	t.Helper()
 	id, err := transport.GenerateIdentity()
 	if err != nil {
 		t.Fatal(err)
+	}
+	node := id.Node()
+	if liar {
+		other, err := transport.GenerateIdentity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		node = other.Node()
 	}
 	ln, err := transport.Listen("127.0.0.1:0", id, transport.ListenOptions{})
 	if err != nil {
@@ -117,7 +125,7 @@ func startRefPeer(t *testing.T, authorizedKeys string) *refPeer {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); _ = ln.Close() })
 	p := &refPeer{pin: id.Pin().String(), addr: ln.Addr().String(), rings: map[string]*session.OutputRing{}, inputs: map[string]*session.InputState{}}
-	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey()}
+	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey(), Node: node}
 	go func() {
 		for {
 			c, err := ln.Accept(ctx)
@@ -281,15 +289,17 @@ func pyEnv() []string {
 func TestTRPPythonSDKAgainstTheGoSession(t *testing.T) {
 	py := trpPython(t)
 	key, stranger, authorized := pySDKKeys(t)
-	peer := startRefPeer(t, authorized)
+	peer := startRefPeer(t, authorized, false)
+	liar := startRefPeer(t, authorized, true)
 	art := filepath.Join(artifactDir(t), "python-sdk-reference.json")
 	out, err := runPySDK(t, py, pyEnv(), "tests/e2e.py", "reference",
-		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art)
+		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art,
+		"--liar-target", "tuios://"+liar.addr, "--liar-pin", liar.pin)
 	t.Logf("SDK run:\n%s", out)
 	if err != nil {
 		t.Fatalf("ASSERTION: the Python SDK failed against the Go session layer: %v\nserver log:\n%s", err, peer.logText())
 	}
-	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS resume", "PASS wrong pin", "PASS unknown key"} {
+	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS resume", "PASS wrong pin", "PASS unknown key", "PASS node id", "PASS node id that gives another pin"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("ASSERTION: the SDK run has no %q line\nserver log:\n%s", want, peer.logText())
 		}
@@ -337,7 +347,7 @@ func TestTRPPythonSDKAgainstTuios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the Python SDK failed against tuios: %v\nserver log:\n%s", err, trpReadLog(srv.log))
 	}
-	for _, want := range []string{"PASS sessions", "PASS stream-pane", "PASS daemon error", "PASS events", "PASS wrong pin", "PASS unknown key"} {
+	for _, want := range []string{"PASS node id", "PASS sessions", "PASS stream-pane", "PASS daemon error", "PASS events", "PASS wrong pin", "PASS unknown key"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("ASSERTION: the SDK run has no %q line", want)
 		}

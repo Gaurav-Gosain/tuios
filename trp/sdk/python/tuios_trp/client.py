@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import hmac
 import json
 import time
 from collections.abc import AsyncIterator, Sequence
@@ -35,7 +36,7 @@ from .messages import (
 )
 from .panes import InputLog, InputStream, PaneOutput, PaneStream
 from .sshsig import Signer, default_signers, fingerprint, sign_proof
-from .transport import DEFAULT_PORT, Connection, ConnectionClosed, dial, parse_pin
+from .transport import DEFAULT_PORT, Connection, ConnectionClosed, PinMismatch, dial, parse_pin, pin_of_node
 
 VERSION = "0.1.0"
 BUILD = "tuios-trp-python/" + VERSION
@@ -77,6 +78,22 @@ class VerbError(Exception):
         if isinstance(self.result, dict):
             return self.result.get("code")
         return None
+
+
+def check_node(node: bytes, pin: bytes) -> bytes:
+    """Check Welcome.node against the pin that the transport checked.
+
+    Returns the node id, or b"" when the server sent none. Raises
+    ProtocolError for a node id that is not 32 bytes and PinMismatch for one
+    that gives another pin (section 5.2 of the spec).
+    """
+    if not node:
+        return b""
+    if len(node) != 32:
+        raise ProtocolError("the server sent a node id that is not 32 bytes")
+    if not hmac.compare_digest(pin_of_node(node), pin):
+        raise PinMismatch("the node id in Welcome does not match the server key")
+    return node
 
 
 def parse_target(target: str) -> tuple[str, int, str]:
@@ -127,7 +144,11 @@ class Client:
         self.resumed = False
         self.caps = 0
         self.principal = ""
+        # node is the server's node id from Welcome, checked against the pin.
+        # Empty when the server sent none.
+        self.node = b""
         self.key_fingerprint = ""
+        self._pin = b""
         self.rtt: float | None = None
         self._stack = contextlib.AsyncExitStack()
         self._ids = itertools.count(1)
@@ -169,6 +190,7 @@ class Client:
         if not signers:
             raise NotAuthorized("no SSH key to prove: start ssh-agent or give a key")
         c._closed = asyncio.get_running_loop().create_future()
+        c._pin = raw_pin
         try:
             c.conn = await dial(c.host, c.port, raw_pin, stream_handler=c._on_stream, stack=c._stack)
             await asyncio.wait_for(c._handshake(signers, build, caps, resume_token, panes), timeout)
@@ -220,6 +242,11 @@ class Client:
                     wel = Welcome.decode(f.body)
                     if len(wel.session_id) != 16:
                         raise ProtocolError("the server sent a session id that is not 16 bytes")
+                    try:
+                        self.node = check_node(wel.node, self._pin)
+                    except (ProtocolError, PinMismatch) as e:
+                        self.conn.close_with(CODE_PROTOCOL, str(e))
+                        raise
                     self.session_id = wel.session_id
                     self.resume_token = wel.resume_token
                     self.resumed = wel.resumed

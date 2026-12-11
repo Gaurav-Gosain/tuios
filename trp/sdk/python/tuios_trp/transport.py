@@ -64,6 +64,15 @@ def pin_of_spki(spki_der: bytes) -> bytes:
     return hashlib.sha256(spki_der).digest()
 
 
+# The DER SubjectPublicKeyInfo of an Ed25519 key is this prefix and the key.
+ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
+
+
+def pin_of_node(node: bytes) -> bytes:
+    """The pin of a node id: the 32-byte Ed25519 key of a server."""
+    return pin_of_spki(ED25519_SPKI_PREFIX + node)
+
+
 _patched = False
 
 
