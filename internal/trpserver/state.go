@@ -48,6 +48,8 @@ type paneView struct {
 	resized bool
 	inState bool
 	notify  chan struct{}
+	imageAt uint64
+	image   bool
 }
 
 func newPaneView(id uint64, pane string, ring *session.OutputRing) *paneView {
@@ -81,6 +83,13 @@ func (v *paneView) write(data []byte) {
 	v.wakeLocked()
 }
 
+func (v *paneView) noteImage() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.imageAt, v.image = v.ring.End(), true
+	v.wakeLocked()
+}
+
 func (v *paneView) resize(w, h int) {
 	if w <= 0 || h <= 0 {
 		return
@@ -88,7 +97,7 @@ func (v *paneView) resize(w, h int) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.term == nil {
-		v.term = vt.NewWithScrollback(w, h, 1)
+		v.term = newViewTerm(w, h)
 	} else if v.term.Width() == w && v.term.Height() == h {
 		return
 	} else {
@@ -105,7 +114,7 @@ func (v *paneView) prime(st *tuiosession.TerminalState) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.term == nil || v.term.Width() != st.Width || v.term.Height() != st.Height {
-		v.term = vt.NewWithScrollback(st.Width, st.Height, 1)
+		v.term = newViewTerm(st.Width, st.Height)
 	}
 	if err := snapshot.Apply(v.term, st); err != nil {
 		v.term = nil
@@ -132,7 +141,7 @@ func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Durat
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	end := v.ring.End()
-	if v.term == nil || end-v.ackOut < stateLagBytes {
+	if v.term == nil || end-v.ackOut < stateLagBytes || v.image && v.imageAt >= v.ackOut {
 		return false, 0
 	}
 	limit := minRTT + stateLagSlack
@@ -191,7 +200,9 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 		return false, false
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- session.ServePaneOutputReplay(ctx, st, v.pane, v.ring, from, replay) }()
+	go func() {
+		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }})
+	}()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
@@ -351,6 +362,14 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		case <-timer.C:
 		}
 	}
+}
+
+func newViewTerm(w, h int) vt.Terminal {
+	t := vt.NewWithScrollback(w, h, 1)
+	if d, ok := t.(interface{ DiscardScrollback() }); ok {
+		d.DiscardScrollback()
+	}
+	return t
 }
 
 func keyframe(t vt.Terminal) []byte {

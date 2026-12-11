@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tuios.dev/trp/frame"
@@ -187,6 +188,16 @@ type Inbox struct {
 	mu       sync.Mutex
 	received uint64
 	part     []byte
+	wake     chan struct{}
+}
+
+func (in *Inbox) woken() <-chan struct{} {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.wake == nil {
+		in.wake = make(chan struct{}, 1)
+	}
+	return in.wake
 }
 
 // Received is the highest seq taken.
@@ -206,6 +217,12 @@ func (in *Inbox) take(f *msg.Attach) (Message, bool, error) {
 		return Message{}, false, ErrBadSeq
 	}
 	in.received = f.Seq
+	if in.wake != nil {
+		select {
+		case in.wake <- struct{}{}:
+		default:
+		}
+	}
 	in.part = append(in.part, f.Data...)
 	if f.More {
 		return Message{}, false, nil
@@ -215,7 +232,11 @@ func (in *Inbox) take(f *msg.Attach) (Message, bool, error) {
 	return m, true, nil
 }
 
-const ackEvery = 100 * time.Millisecond
+const (
+	ackEvery  = 100 * time.Millisecond
+	ackIdle   = time.Second
+	ackFrames = 8
+)
 
 // Run carries the attach on st until st or ctx ends. Each side first sends
 // the highest seq it got, then every frame of out after the seq the peer
@@ -230,12 +251,17 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 	})
 	defer stop()
 	var wmu sync.Mutex
+	var acked atomic.Uint64
 	w := frame.NewWriter(st)
 	send := func(f *msg.Attach) error {
 		wmu.Lock()
 		defer wmu.Unlock()
 		f.Ack = in.Received()
-		return w.WriteFrame(frame.TypeAttach, f.AppendProto(nil))
+		if err := w.WriteFrame(frame.TypeAttach, f.AppendProto(nil)); err != nil {
+			return err
+		}
+		acked.Store(f.Ack)
+		return nil
 	}
 	if err := send(&msg.Attach{}); err != nil {
 		return err
@@ -248,7 +274,7 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 	out.Ack(first.Ack)
 	errc := make(chan error, 3)
 	go func() { errc <- writeLoop(ctx, out, first.Ack, send) }()
-	go func() { errc <- ackLoop(ctx, in, send) }()
+	go func() { errc <- ackLoop(ctx, in, &acked, send) }()
 	go func() {
 		for {
 			f, err := readAttach(r)
@@ -347,21 +373,44 @@ func writeLoop(ctx context.Context, out *Outbox, sent uint64, send func(*msg.Att
 	}
 }
 
-func ackLoop(ctx context.Context, in *Inbox, send func(*msg.Attach) error) error {
-	t := time.NewTicker(ackEvery)
+func ackLoop(ctx context.Context, in *Inbox, acked *atomic.Uint64, send func(*msg.Attach) error) error {
+	wake := in.woken()
+	t := time.NewTimer(ackEvery)
+	t.Stop()
 	defer t.Stop()
-	acked := in.Received()
+	var since time.Time
 	for {
+		got := in.Received()
+		if got == acked.Load() {
+			since = time.Time{}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-wake:
+			}
+			continue
+		}
+		if since.IsZero() {
+			since = time.Now()
+		}
+		due := since.Add(ackIdle)
+		if got-acked.Load() >= ackFrames {
+			due = since.Add(ackEvery)
+		}
+		t.Reset(time.Until(due))
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-wake:
+			t.Stop()
+			continue
 		case <-t.C:
 		}
-		if got := in.Received(); got != acked {
+		if in.Received() != acked.Load() {
 			if err := send(&msg.Attach{}); err != nil {
 				return err
 			}
-			acked = got
 		}
+		since = time.Time{}
 	}
 }

@@ -348,6 +348,12 @@ func TestTRPCarriesAFullClient(t *testing.T) {
 		t.Fatalf("ASSERTION: input after the resume never reached the far shell: %v\n%s", err, term.Snapshot())
 	}
 	alive(t, term, "after a cut and a resume over TRP")
+
+	_ = term.Close()
+	waitUntil(t, "the server kept the attach of a client that stopped", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		return strings.Contains(log, "an attach ended: the client ended the attach"), log
+	})
 }
 
 // TestTRPRefusals checks what TRP refuses: a server that is not turned on, a
