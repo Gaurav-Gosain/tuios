@@ -12,7 +12,7 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-const tlsHandshakeTimeout = 10 * time.Second
+const tlsHandshakeTimeout = 3 * time.Second
 
 // Listener accepts TRP connections on one port, over UDP for QUIC and over
 // TCP for the fallback carrier.
@@ -184,6 +184,7 @@ func (l *Listener) acceptTCP() {
 			cancel()
 			if err != nil || tc.ConnectionState().NegotiatedProtocol != ALPN {
 				_ = nc.Close()
+				t.fail()
 				t.end(false)
 				return
 			}

@@ -20,6 +20,13 @@ const (
 
 const newHostShare = 4
 
+const knownShare = 4
+
+const (
+	knownFor     = 7 * 24 * time.Hour
+	gateMaxKnown = 1024
+)
+
 const (
 	failBurst    = 8
 	failWindow   = time.Minute
@@ -66,6 +73,7 @@ type gate struct {
 	mu    sync.Mutex
 	total int
 	hosts map[string]*hostState
+	known map[string]time.Time
 }
 
 func newGate(max, perHost int) *gate {
@@ -75,7 +83,7 @@ func newGate(max, perHost int) *gate {
 	if perHost <= 0 {
 		perHost = DefaultMaxPendingPerHost
 	}
-	return &gate{max: max, perHost: perHost, now: time.Now, hosts: map[string]*hostState{}}
+	return &gate{max: max, perHost: perHost, now: time.Now, hosts: map[string]*hostState{}, known: map[string]time.Time{}}
 }
 
 func hostKey(a net.Addr) string {
@@ -117,6 +125,9 @@ func (g *gate) enter(a net.Addr) *ticket {
 	if g.total >= g.max || h != nil && h.pending >= g.perHost {
 		return nil
 	}
+	if seen, ok := g.known[key]; (!ok || now.Sub(seen) > knownFor) && g.total >= g.max-g.max/knownShare {
+		return nil
+	}
 	if h != nil && h.pending > 0 && g.total >= g.max-g.max/newHostShare {
 		return nil
 	}
@@ -138,6 +149,20 @@ func (g *gate) pruneLocked(now time.Time) {
 			delete(g.hosts, k)
 		}
 	}
+}
+
+func (g *gate) rememberLocked(key string) {
+	now := g.now()
+	if _, ok := g.known[key]; !ok && len(g.known) >= gateMaxKnown {
+		oldest, at := "", now
+		for k, seen := range g.known {
+			if seen.Before(at) {
+				oldest, at = k, seen
+			}
+		}
+		delete(g.known, oldest)
+	}
+	g.known[key] = now
 }
 
 type ticket struct {
@@ -162,6 +187,7 @@ func (t *ticket) end(admitted bool) {
 		h.pending--
 		if admitted {
 			h.fails = 0
+			g.rememberLocked(t.key)
 		}
 		if h.pending == 0 && h.fails == 0 {
 			delete(g.hosts, t.key)
