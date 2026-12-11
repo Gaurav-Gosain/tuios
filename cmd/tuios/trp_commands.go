@@ -489,13 +489,19 @@ func trpHostTarget(host string, hc config.HostConfig, o connectOptions) (trpclie
 	addr := pinAddr(hc, o.addr, trpclient.DefaultPort)
 	h, p, err := net.SplitHostPort(addr)
 	if err != nil {
-		return t, transport.Pin{}, err
+		h, p = strings.Trim(addr, "[]"), strconv.Itoa(trpclient.DefaultPort)
 	}
 	t.Host = h
 	t.Port, _ = strconv.Atoi(p)
 	if o.pin != "" {
 		pin, err := transport.ParsePin(o.pin)
-		return t, pin, err
+		if err != nil {
+			return t, pin, err
+		}
+		if err := trpclient.SavePin(t.Addr(), pin); err != nil {
+			return t, pin, err
+		}
+		return t, pin, nil
 	}
 	pin, ok, err := trpclient.LookupPin(t.Addr())
 	if err != nil {

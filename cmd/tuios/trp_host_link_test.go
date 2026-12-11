@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
+	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
 func TestThePinIsKeptWhereTheLinkLooks(t *testing.T) {
@@ -37,7 +38,6 @@ func TestThePinIsKeptWhereTheLinkLooks(t *testing.T) {
 }
 
 func TestConnectByNameUsesTheKeptPinOfATRPHost(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	path, err := config.GetConfigPath()
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +60,21 @@ func TestConnectByNameUsesTheKeptPinOfATRPHost(t *testing.T) {
 		t.Fatalf("ASSERTION: tuios connect build gave %s %v %v, want build:7878 with the kept pin", tg.Addr(), got, err)
 	}
 	other := transport.PinOf([]byte("another key"))
+	if _, _, err := bootstrapPin("build", connectOptions{pin: other.String()}); err == nil {
+		t.Fatal("ASSERTION: --pin replaced the kept pin of another key")
+	}
+	if err := os.Remove(filepath.Join(trpinfo.Dir(), "known_pins")); err != nil {
+		t.Fatal(err)
+	}
 	if _, got, err := bootstrapPin("build", connectOptions{pin: other.String()}); err != nil || got != other {
 		t.Fatalf("ASSERTION: --pin was not used: %v %v", got, err)
+	}
+	if kept, ok, _ := trpclient.LookupPin("build:7878"); !ok || kept != other {
+		t.Fatalf("ASSERTION: the pin given with --pin was not kept for the link: %v %v", kept, ok)
+	}
+	tg, _, err = bootstrapPin("build", connectOptions{addr: "build.example.net", pin: other.String()})
+	if err != nil || tg.Addr() != "build.example.net:7878" {
+		t.Fatalf("ASSERTION: --addr without a port gave %s %v, want build.example.net:7878", tg.Addr(), err)
 	}
 }
 
