@@ -3,6 +3,8 @@ package session
 import (
 	"bytes"
 	"encoding/gob"
+	"errors"
+	"reflect"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -14,6 +16,13 @@ const wireCodecGobTagged byte = 2
 const reqIDLen = 8
 
 func encodePayload(v any) ([]byte, error) {
+	if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
+		data, err := gp.encode(v)
+		if err != nil {
+			return nil, errfmt.Errorf("gob encode: %w", err)
+		}
+		return data, nil
+	}
 	var buf bytes.Buffer
 	enc := gob.NewEncoder(&buf)
 	if err := enc.Encode(v); err != nil {
@@ -55,6 +64,13 @@ func decodePayload(data []byte, v any) error {
 	}
 	if err := checkGobNesting(data); err != nil {
 		return errfmt.Errorf("gob decode: %w", err)
+	}
+	if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
+		if err := gp.decode(data, v); err == nil {
+			return nil
+		} else if !errors.Is(err, errGobPrefixMiss) {
+			return errfmt.Errorf("gob decode: %w", err)
+		}
 	}
 	dec := gob.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(v); err != nil {
