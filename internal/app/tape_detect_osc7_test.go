@@ -56,6 +56,16 @@ func TestTapeIgnoresAFolderTheShellIsNotIn(t *testing.T) {
 		}
 	})
 
+	t.Run("a pane of a daemon on another machine", func(t *testing.T) {
+		m, dir := trusted(t, config.TapeAutorunAuto)
+		t.Chdir(dir)
+		m.AttachedHost = "build-box"
+		drive(t, m, "focused", "file://localhost"+dir)
+		if m.ScriptMode {
+			t.Fatalf("ASSERTION: a pane of a daemon on another machine announced %s and the local trusted tape there played", dir)
+		}
+	})
+
 	t.Run("shell really there", func(t *testing.T) {
 		m, dir := trusted(t, config.TapeAutorunAuto)
 		t.Chdir(dir)

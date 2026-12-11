@@ -115,7 +115,7 @@ func (m *OS) onCwdChange(msg CwdChangedMsg) tea.Cmd {
 	}
 
 	m.tapeDetect.seenWin, m.tapeDetect.seenDir = msg.WindowID, dir
-	if cwdIsSpoofed(focused.ShellPgid, dir) {
+	if !m.paneIsLocal(focused) || cwdIsSpoofed(focused.ShellPgid, dir) {
 		return nil
 	}
 	return m.scheduleTapeDetect(dir)
