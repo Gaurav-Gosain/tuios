@@ -90,10 +90,6 @@ func TestGobPrefixSkipsInterfaces(t *testing.T) {
 	}
 }
 
-// The budget: a state push of 20 windows encodes and decodes with a fixed,
-// small number of allocations. A new encoder per message takes about 90, and
-// a new decoder with the nesting scan about 2300. The scan alone takes about
-// 106 of the decode's allocations.
 func extraTypeDefs(t testing.TB, i int) []byte {
 	t.Helper()
 	typ := reflect.StructOf([]reflect.StructField{
@@ -171,6 +167,10 @@ func TestGobPrefixTableIsBounded(t *testing.T) {
 	}
 }
 
+// The budget: a state push of 20 windows encodes and decodes with a fixed,
+// small number of allocations. A new encoder per message takes about 90, and
+// a new decoder with the nesting scan about 2300. The scan alone takes about
+// 106 of the decode's allocations.
 func TestGobPrefixAllocBudget(t *testing.T) {
 	st := prefixTestState()
 	data, _ := encodePayload(st)
