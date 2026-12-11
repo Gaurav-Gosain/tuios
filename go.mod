@@ -55,7 +55,7 @@ require (
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5
 	tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c
 	tuios.dev/trp v0.0.0-20261211041737-90edebb14acf
-	tuios.dev/vt v0.3.4-0.20261211053201-3a5d58ff8583
+	tuios.dev/vt v0.3.4-0.20261211061340-cb23e2240324
 )
 
 require (
