@@ -14,7 +14,11 @@ type Palette struct {
 	Dark bool
 
 	Sidebar      Color // under the sidebar where no material shows
+	Pane         Color // panels that hold lists, details and settings
+	Raised       Color // dialogs, the decision bar and its card, popovers
+	Well         Color // inputs and command wells inside a pane or raised
 	Text         Color
+	Text4        Color // counts and decoration only
 	TextMuted    Color // project headers, times
 	TextFaint    Color // counts, hints
 	RowHover     Color
@@ -70,6 +74,7 @@ type Palette struct {
 	// "risky" tag), at 5:1 on it, the floor the state pills keep.
 	DangerTag  Color
 	Accent     Color
+	AccentSoft Color // the accent's tint under a selected icon tile
 	AccentText Color // the accent as text on its own 16 % chip
 	// accentFill is the accent as a control's fill (the primary button,
 	// the selected item of a menu, a selected chip), and accentInk the

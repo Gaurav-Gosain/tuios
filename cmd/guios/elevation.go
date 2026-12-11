@@ -10,16 +10,16 @@ import (
 
 func raised(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return ring(e, pal.edgeHigh)
+		return ring(e, pal.edgeHigh).Shadow(0, 12, 32, -12, ui.RGBA(0, 0, 0, 0.7))
 	}
-	return shadowSm(e)
+	return e.Shadow(0, 12, 32, -12, ui.RGBA(30, 30, 50, 0.18)).Shadow(0, 0, 0, 1, ui.RGBA(25, 25, 36, 0.09))
 }
 
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return ring(e, pal.edge)
 	}
-	return e.Border(0.5, hairline(pal)).InsetShadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.063))
+	return shadowSm(e)
 }
 
 func hairline(pal *palette) ui.Color {
@@ -40,18 +40,12 @@ func menu(e ui.Element, pal *palette) ui.Element {
 	return floating(e.Background(pal.popover), pal)
 }
 
-func floating(e ui.Element, pal *palette) ui.Element {
-	if pal.dark {
-		return ring(e, pal.edgeHigh)
-	}
-	return e.Shadow(0, 24, 60, -16, ui.RGBA(20, 20, 30, 0.22)).Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.06))
-}
+func floating(e ui.Element, pal *palette) ui.Element { return raised(e, pal) }
 
 func ring(e ui.Element, c ui.Color) ui.Element { return e.InsetShadow(0, 0, 0, 1, c) }
 
 func shadowSm(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 2, 0, ui.RGBA(20, 20, 30, 0.06)).Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10)).
-		Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.05))
+	return e.Shadow(0, 1, 2, 0, ui.RGBA(25, 25, 36, 0.06)).Shadow(0, 0, 0, 1, ui.RGBA(25, 25, 36, 0.09))
 }
 
 func face(e ui.Element, _ *palette, bg ui.Color) ui.Element { return e.Background(bg) }
@@ -103,7 +97,7 @@ func kindButtonEl(c *ui.Context, key, label, keys string, kind int, height, radi
 	case btnPrimary:
 		bg, fg = pal.primBg, pal.primFg
 	case btnDanger:
-		bg, fg = pal.dangerFill, ui.Hex("#ffffff")
+		bg, fg = ui.Transparent, pal.dangerText
 	}
 	switch {
 	case b.Pressed() && kind == btnPrimary:
@@ -111,7 +105,7 @@ func kindButtonEl(c *ui.Context, key, label, keys string, kind int, height, radi
 	case b.Pressed():
 		bg = bg.Mix(ui.Hex("#000000"), 0.08)
 	case b.Hovered() && kind == btnDanger:
-		bg = bg.Mix(ui.Hex("#000000"), 0.08)
+		bg = pal.dangerText.Alpha(0.1)
 	case b.Hovered() && kind == btnPrimary:
 		bg = awayFrom(bg, fg, roles.HoverStep)
 	case b.Hovered() && kind != btnSecondary:
@@ -123,7 +117,7 @@ func kindButtonEl(c *ui.Context, key, label, keys string, kind int, height, radi
 	b.Children(func() {
 		ui.Text(c, label).FontSize(fsBody).FontWeight(wMedium).SingleLine()
 		if keys != "" {
-			ui.Text(c, keys).FontSize(fsSmall).TextColor(hintOn(fg, bg)).SingleLine()
+			ui.Text(c, keys).FontSize(fsCaption).FontWeight(wMedium).TextColor(hintOn(fg, bg)).SingleLine()
 		}
 	})
 	return b.Clicked()

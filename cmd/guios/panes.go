@@ -325,18 +325,12 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			a.dropPreview(c, pal, p.ID, zone)
 		}
 		if multi && focused {
-			ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.focusLine)
+			ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).InsetShadow(0, 0, 0, 1, pal.edgeHigh)
 		}
 		if a.mf[p.ID] && !focused {
 			ui.Box(c.Key("mf-edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.accent.Alpha(0.55))
 		}
-		if p.Status == proto.Waiting {
-			ui.Box(c.Key("need-ring")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(2, pal.attention)
-		}
 	})
-	if multi && focused && !pal.dark {
-		card.Shadow(0, 1, 2, 0, pal.cardShadow).Shadow(0, 1, 6, 0, pal.cardShadow2)
-	}
 
 	if k := card.AnimateTo("drag", b2f(dragging), motionQuick); k > 0 {
 		card.Cache().Opacity(1-0.6*k).Scale(1-0.015*k, 1-0.015*k)

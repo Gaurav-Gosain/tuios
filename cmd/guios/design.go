@@ -51,7 +51,7 @@ const (
 	rChip    = 4
 	rRow     = 6
 	rControl = 8
-	rPane    = 12
+	rPane    = 10
 	rCard    = 14
 	rSheet   = 18
 )

@@ -120,23 +120,22 @@ func fromColor(c color.Color) Color {
 	return RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 }
 
-// Look is the roles of a terminal theme on design v2, with its accent and
+// Look is the roles of a terminal theme on design v3, with its accent and
 // the window's ground. Only the pane keeps the theme's colours: the chrome
-// takes the theme background's hue at a chroma of at most
-// appui.MaxChromeChroma.
+// takes the theme background's hue inside design v3's chroma band.
 func Look(th *Term) (p *Palette, accent, ground Color) {
 	p = V2(th.Background, th.Foreground)
 	return p, p.Accent, V2Ground(th.Background)
 }
 
 // Tilly is guios's own look, light or dark, where tuios names no theme:
-// design v2's tokens for the chrome and the pane, and Tilly's own colours
-// for the terminal palette.
+// design v3's tokens (Dusk) for the chrome and the pane, and Tilly's own
+// colours for the terminal palette.
 func Tilly(dark bool) (th *Term, p *Palette, ground Color) {
-	t := appui.Light
+	t := appui.DuskLight
 	ansi := tillyLightANSI
 	if dark {
-		t, ansi = appui.Dark, tillyDarkANSI
+		t, ansi = appui.Dusk, tillyDarkANSI
 	}
 	pane, text, accent := stdColor(t.Pane), stdColor(t.Text), stdColor(t.Accent)
 	th = &Term{Foreground: text, Background: pane, Cursor: accent, CursorText: pane, SelectionText: text}

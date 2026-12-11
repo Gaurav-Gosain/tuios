@@ -13,7 +13,11 @@ type palette struct {
 	dark bool
 
 	sidebar      ui.Color
+	pane         ui.Color
+	raised       ui.Color
+	well         ui.Color
 	text         ui.Color
+	text4        ui.Color
 	textMuted    ui.Color
 	textFaint    ui.Color
 	rowHover     ui.Color
@@ -49,6 +53,7 @@ type palette struct {
 	dangerFill            ui.Color
 	dangerTag             ui.Color
 	accent                ui.Color
+	accentSoft            ui.Color
 	accentText            ui.Color
 	accentFill, accentInk ui.Color
 	attnFill, attnInk     ui.Color
@@ -65,7 +70,11 @@ func fromRoles(r *roles.Palette) *palette {
 	return &palette{
 		dark:         r.Dark,
 		sidebar:      toUI(r.Sidebar),
+		pane:         toUI(r.Pane),
+		raised:       toUI(r.Raised),
+		well:         toUI(r.Well),
 		text:         toUI(r.Text),
+		text4:        toUI(r.Text4),
 		textMuted:    toUI(r.TextMuted),
 		textFaint:    toUI(r.TextFaint),
 		rowHover:     toUI(r.RowHover),
@@ -99,6 +108,7 @@ func fromRoles(r *roles.Palette) *palette {
 		dangerFill:   toUI(r.DangerFill),
 		dangerTag:    toUI(r.DangerTag),
 		accent:       toUI(r.Accent),
+		accentSoft:   toUI(r.AccentSoft),
 		accentText:   toUI(r.AccentText),
 		accentFill:   toUI(r.AccentFill),
 		accentInk:    toUI(r.AccentInk),
