@@ -105,10 +105,11 @@ func (id *Identity) Pin() Pin { return id.pin }
 
 func (id *Identity) serverTLS() *tls.Config {
 	return &tls.Config{
-		Certificates: []tls.Certificate{id.cert},
-		NextProtos:   []string{ALPN},
-		MinVersion:   tls.VersionTLS13,
-		ClientAuth:   tls.NoClientCert,
+		Certificates:     []tls.Certificate{id.cert},
+		NextProtos:       []string{ALPN},
+		MinVersion:       tls.VersionTLS13,
+		ClientAuth:       tls.NoClientCert,
+		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519},
 	}
 }
 
@@ -117,6 +118,7 @@ func clientTLS(pin Pin, serverName string, cache tls.ClientSessionCache) *tls.Co
 		ServerName:         serverName,
 		NextProtos:         []string{ALPN},
 		MinVersion:         tls.VersionTLS13,
+		CurvePreferences:   []tls.CurveID{tls.X25519MLKEM768},
 		InsecureSkipVerify: true, //nolint:gosec // the server key is pinned in VerifyConnection
 		ClientSessionCache: cache,
 		VerifyConnection: func(cs tls.ConnectionState) error {
