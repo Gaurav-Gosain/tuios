@@ -3,6 +3,7 @@ package x11fwd
 import (
 	"bufio"
 	"io"
+	"net"
 )
 
 // FarConfig is what the far side needs to answer an offer.
@@ -18,6 +19,25 @@ type FarConfig struct {
 	// Publish is called with the display once it listens, and with nil when
 	// it closes.
 	Publish func(*Display)
+	// Reserve, when set, asks a long-lived process for a display number it
+	// keeps bound across link drops. release ends the loan. On an error the
+	// display takes the first free number for this offer only.
+	Reserve func() (number int, listeners []net.Listener, release func(), err error)
+}
+
+func listenFor(cfg FarConfig, cookie []byte) (*Display, func(), error) {
+	if cfg.Reserve != nil {
+		if n, ls, release, err := cfg.Reserve(); err == nil {
+			d, err := ListenOn(n, ls, cfg.AuthPath, cookie, cfg.Open)
+			if err != nil {
+				release()
+				return nil, nil, err
+			}
+			return d, release, nil
+		}
+	}
+	d, err := Listen(cfg.AuthPath, cookie, cfg.Open)
+	return d, func() {}, err
 }
 
 // ServeOffer answers one offer stream on the far side. It holds the display
@@ -37,11 +57,12 @@ func ServeOffer(offer io.ReadWriteCloser, cfg FarConfig) {
 			return
 		}
 	}
-	d, err := Listen(cfg.AuthPath, o.Cookie, cfg.Open)
+	d, release, err := listenFor(cfg, o.Cookie)
 	if err != nil {
 		_ = WriteAnswer(offer, Answer{Error: "this machine could not open an X display: " + err.Error()})
 		return
 	}
+	defer release()
 	defer d.Close()
 	if cfg.Publish != nil {
 		cfg.Publish(d)

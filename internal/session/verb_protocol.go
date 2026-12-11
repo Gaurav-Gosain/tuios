@@ -1008,11 +1008,13 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "closes", Type: "string"},
 				{Name: "x11_display", Type: "string"},
 				{Name: "x11_authority", Type: "string"},
+				{Name: "x11_hold", Type: "bool"},
 			},
 			returns: []verbParam{
 				{Name: "peer", Type: "string"},
 				{Name: "close_token", Type: "string"},
 				{Name: "x11", Type: "bool"},
+				{Name: "x11_number", Type: "int"},
 			},
 			handler: (*Daemon).verbLinkPeer,
 		},

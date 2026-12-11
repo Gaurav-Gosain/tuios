@@ -2401,12 +2401,14 @@ The connection stays open after the reply.
 | `closes` | string |  |  | The close_token of another link connection. The far side closed that connection's stream on purpose, so a size lease it holds ends at once and does not wait for a viewer to come back. |
 | `x11_display` | string |  |  | The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability. |
 | `x11_authority` | string |  |  | The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY. |
+| `x11_hold` | bool |  |  | Ask for the X display this machine keeps for the peer. The daemon sends the display listeners after the reply and keeps the number while the connection stays open. When the connection closes, it refuses X connections to the number until the next link or until hosted_grace ends. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `peer` | string | The name the connection is held to. |
 | `close_token` | string | The token stdio-proxy sends back as closes when the far side closes this connection's stream on purpose. |
 | `x11` | bool | The peer may forward X11 to this machine: it has the x11 capability. |
+| `x11_number` | int | The X display number this machine keeps for the peer, with x11_hold. Zero when it keeps none. |
 
 ```json
 {"id":1,"verb":"link-peer","params":{"peer":"laptop"}}

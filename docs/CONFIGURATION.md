@@ -5830,7 +5830,8 @@ forward_x11 = true
 ```
 
 - The link opens a display on the host, such as `localhost:10.0`. A pane that you open on the host after the link is up gets `DISPLAY` and `XAUTHORITY` for it.
-- The host listens on its loopback address only. It takes the first free display from 10, as sshd does, and closes it when the link drops.
+- The host listens on its loopback address only. It takes the first free display from 10, as sshd does.
+- When the link drops, the host keeps the display number and refuses each X connection to it. The redial gets the same number, so a pane that outlived the drop shows its X programs again. The host releases the number after `hosted_grace`.
 - The host gets a fake cookie. This machine checks it on each X connection and uses the real cookie for its own X server. The real cookie never leaves this machine.
 - `forward_x11` alone forwards in untrusted mode, as `ssh -X` does. tuios asks your X server for an untrusted cookie with `xauth`, so a program on the host cannot read other windows. This needs `xauth` on this machine.
 - Some programs do not work in untrusted mode. Set `forward_x11_trusted = true` to forward with your own cookie, as `ssh -Y` does. A program on the host can then read your screen and your keys. Use it only for a host that you trust.

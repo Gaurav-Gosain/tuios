@@ -1856,6 +1856,10 @@
       {
         "name": "x11_authority",
         "description": "The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY."
+      },
+      {
+        "name": "x11_hold",
+        "description": "Ask for the X display this machine keeps for the peer. The daemon sends the display listeners after the reply and keeps the number while the connection stays open. When the connection closes, it refuses X connections to the number until the next link or until hosted_grace ends."
       }
     ],
     "returns": [
@@ -1870,6 +1874,10 @@
       {
         "name": "x11",
         "description": "The peer may forward X11 to this machine: it has the x11 capability."
+      },
+      {
+        "name": "x11_number",
+        "description": "The X display number this machine keeps for the peer, with x11_hold. Zero when it keeps none."
       }
     ],
     "examples": [

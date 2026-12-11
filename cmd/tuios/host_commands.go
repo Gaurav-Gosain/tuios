@@ -469,6 +469,9 @@ func runStdioProxy(pinnedPeer, pairID string) error {
 				Allowed:  func() error { return session.LinkX11Allowed(socketPath, from, pinnedPeer, pairID) },
 				Open:     openBack,
 				Publish:  func(d *x11fwd.Display) { x11.Store(d) },
+				Reserve: func() (int, []net.Listener, func(), error) {
+					return session.LinkX11Reserve(socketPath, from, pinnedPeer, pairID)
+				},
 			})
 		},
 	})

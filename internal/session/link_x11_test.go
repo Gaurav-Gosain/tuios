@@ -1,8 +1,11 @@
 package session
 
 import (
+	"net"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
@@ -44,6 +47,74 @@ func TestDialForLinkX11IsAccepted(t *testing.T) {
 		t.Fatalf("ASSERTION: a link connection that names its X11 display was refused: %v", err)
 	}
 	_ = conn.Close()
+}
+
+func TestLinkX11ReserveKeepsTheNumberAcrossALinkDrop(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.SetLinkPolicies(map[string]config.HostConfig{"desk": {Allow: []string{"x11"}, HostedGrace: "300ms"}})
+	n, ls, release, err := LinkX11Reserve(sp, federation.StreamOpen{From: "desk"}, "", "")
+	if err != nil {
+		t.Fatalf("ASSERTION: the daemon kept no X display: %v", err)
+	}
+	addr := "127.0.0.1:" + strconv.Itoa(6000+n)
+	for _, l := range ls {
+		_ = l.Close()
+	}
+	release()
+	time.Sleep(50 * time.Millisecond)
+	if l, err := net.Listen("tcp4", addr); err == nil {
+		_ = l.Close()
+		t.Fatalf("ASSERTION: %s was free right after the link dropped", addr)
+	}
+
+	n2, ls, release, err := LinkX11Reserve(sp, federation.StreamOpen{From: "desk"}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n2 != n {
+		t.Fatalf("ASSERTION: the redial got display %d, want %d", n2, n)
+	}
+	for _, l := range ls {
+		_ = l.Close()
+	}
+	release()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		l, err := net.Listen("tcp4", addr)
+		if err == nil {
+			_ = l.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the daemon still holds %s after the grace: %v", addr, err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestLinkX11ReserveCarriesThePairID: a paired device gets its kept X
+// display only with the pair id of its table.
+func TestLinkX11ReserveCarriesThePairID(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"x11"}, Pair: "PAIRING"}})
+	_, ls, release, err := LinkX11Reserve(sp, federation.StreamOpen{From: "laptop"}, "phone", "PAIRING")
+	if err != nil {
+		t.Fatalf("ASSERTION: the paired device got no X display: %v", err)
+	}
+	for _, l := range ls {
+		_ = l.Close()
+	}
+	release()
+	for _, pair := range []string{"", "OTHER"} {
+		if _, ls, release, err := LinkX11Reserve(sp, federation.StreamOpen{From: "laptop"}, "phone", pair); err == nil {
+			for _, l := range ls {
+				_ = l.Close()
+			}
+			release()
+			t.Errorf("ASSERTION: pair id %q got the X display of the table of another pairing", pair)
+		}
+	}
 }
 
 func TestValidX11Env(t *testing.T) {

@@ -329,6 +329,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		Closes      string `json:"closes"`
 		X11Display  string `json:"x11_display"`
 		X11Auth     string `json:"x11_authority"`
+		X11Hold     bool   `json:"x11_hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -364,7 +365,21 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		cs.mu.Unlock()
 	}
 	LogBasic("Link %s names its peer %q (pinned %v)", cs.clientID, peer, p.Pinned)
-	return map[string]any{"type": "link_peer", "peer": peer, "close_token": token, "x11": x11}, nil
+	out := map[string]any{"type": "link_peer", "peer": peer, "close_token": token, "x11": x11}
+	if x11 && p.X11Hold {
+		key := LinkX11AuthPath(d.manager.SocketPath(), peer)
+		number, gen, err := d.takeX11Hold(key)
+		if err != nil {
+			LogBasic("Link %s: could not keep an X display: %v", cs.clientID, err)
+			return out, nil
+		}
+		grace := d.linkPolicy(cs).HostedGrace
+		out["x11_number"] = number
+		cs.mu.Lock()
+		cs.takeover = func(br *bufio.Reader) { d.serveX11Hold(cs, br, key, gen, grace) }
+		cs.mu.Unlock()
+	}
+	return out, nil
 }
 
 func (d *Daemon) noteLinkClosedOnPurpose(token string) {

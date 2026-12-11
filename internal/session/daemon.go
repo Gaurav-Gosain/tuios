@@ -38,6 +38,9 @@ type Daemon struct {
 	sigCh       chan os.Signal
 	execRunning atomic.Int32
 
+	x11HoldsMu sync.Mutex
+	x11Holds   map[string]*x11Hold
+
 	manager            *Manager
 	tml                tmlHost
 	artifacts          artifactLog

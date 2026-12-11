@@ -41,19 +41,22 @@ func Listen(authPath string, cookie []byte, open func() (io.ReadWriteCloser, err
 	if len(cookie) == 0 {
 		return nil, errors.New("no cookie to write")
 	}
-	d := &Display{authPath: authPath, open: open, sem: make(chan struct{}, maxConns)}
-	for n := FirstDisplay; n < lastDisplay; n++ {
-		ls, err := listenLoopback(6000 + n)
-		if err != nil {
-			continue
-		}
-		d.number, d.listeners = n, ls
-		break
+	n, ls, err := bindFirstFree()
+	if err != nil {
+		return nil, err
 	}
-	if d.listeners == nil {
-		return nil, errors.New("no free X display number between 10 and 999")
+	return ListenOn(n, ls, authPath, cookie, open)
+}
+
+// ListenOn is Listen on listeners that already hold display number, as a
+// Held display sends them. It takes the listeners: Close closes them.
+func ListenOn(number int, listeners []net.Listener, authPath string, cookie []byte, open func() (io.ReadWriteCloser, error)) (*Display, error) {
+	d := &Display{number: number, listeners: listeners, authPath: authPath, open: open, sem: make(chan struct{}, maxConns)}
+	if len(cookie) == 0 {
+		d.closeListeners()
+		return nil, errors.New("no cookie to write")
 	}
-	if err := writeAuthFile(authPath, strconv.Itoa(d.number), cookie); err != nil {
+	if err := writeAuthFile(authPath, strconv.Itoa(number), cookie); err != nil {
 		d.closeListeners()
 		return nil, err
 	}
@@ -61,6 +64,15 @@ func Listen(authPath string, cookie []byte, open func() (io.ReadWriteCloser, err
 		d.wg.Go(func() { d.accept(l) })
 	}
 	return d, nil
+}
+
+func bindFirstFree() (int, []net.Listener, error) {
+	for n := FirstDisplay; n < lastDisplay; n++ {
+		if ls, err := listenLoopback(6000 + n); err == nil {
+			return n, ls, nil
+		}
+	}
+	return 0, nil, errors.New("no free X display number between 10 and 999")
 }
 
 func listenLoopback(port int) ([]net.Listener, error) {

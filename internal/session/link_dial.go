@@ -121,6 +121,7 @@ func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority str
 type linkPeerReply struct {
 	CloseToken string `json:"close_token"`
 	X11        *bool  `json:"x11"`
+	X11Number  int    `json:"x11_number"`
 }
 
 func linkHandshake(conn net.Conn, params map[string]any) (linkPeerReply, *verbError, error) {
