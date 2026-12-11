@@ -20,10 +20,24 @@ func curveOf(t *testing.T, c Conn) tls.CurveID {
 	return 0
 }
 
-// GODEBUG=tlsmlkem=0 takes the hybrid out of Go's default key exchanges, so
-// this test fails on a side that leaves CurvePreferences at the default.
+// Go's default already offers the hybrid, so the handshake alone cannot show
+// that the pin is there. TestTLSConfigsPinTheHybrid checks the pin itself.
+// GODEBUG=tlsmlkem=0 is no help: before Go 1.27 it also drops an explicit
+// X25519MLKEM768 preference, and trp supports Go 1.26.
+func TestTLSConfigsPinTheHybrid(t *testing.T) {
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := id.serverTLS().CurvePreferences; len(got) == 0 || got[0] != tls.X25519MLKEM768 {
+		t.Fatalf("server curve preferences = %v, want X25519MLKEM768 first", got)
+	}
+	if got := clientTLS(id.Pin(), "x", nil).CurvePreferences; len(got) != 1 || got[0] != tls.X25519MLKEM768 {
+		t.Fatalf("client curve preferences = %v, want only X25519MLKEM768", got)
+	}
+}
+
 func TestE2EKeyExchangeIsHybridPostQuantum(t *testing.T) {
-	t.Setenv("GODEBUG", "tlsmlkem=0")
 	for _, cr := range carriers() {
 		t.Run(cr.name, func(t *testing.T) {
 			s := startEcho(t, ListenOptions{})
