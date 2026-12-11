@@ -17,7 +17,7 @@
   },
   "scripts": {
     "check": "tsc -p tsconfig.json",
-    "test": "node --test 'test/*.test.ts'",
+    "test": "node --test \"test/*.test.ts\"",
     "gen": "node tools/gen-messages.ts ../../proto/tuios.proto src/messages.ts",
     "gen:check": "node tools/gen-messages.ts --check ../../proto/tuios.proto src/messages.ts"
   },
