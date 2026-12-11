@@ -63,6 +63,25 @@ func startCookieXvfb(t *testing.T) xServer {
 	return xServer{display: display, auth: auth}
 }
 
+// untrustedWorks checks that the X server takes an untrusted cookie it made
+// itself, without tuios in the way. An X server without the SECURITY
+// extension cannot, and the untrusted mode then has nothing to test.
+func untrustedWorks(t *testing.T, x xServer) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "untrusted")
+	gen := exec.Command("xauth", "-f", path, "generate", x.display, "MIT-MAGIC-COOKIE-1", "untrusted", "timeout", "1260")
+	gen.Env = append(os.Environ(), "XAUTHORITY="+x.auth, "DISPLAY="+x.display)
+	out, err := gen.CombinedOutput()
+	list, _ := exec.Command("xauth", "-f", path, "list").CombinedOutput()
+	probe := exec.Command("xdpyinfo", "-display", x.display)
+	probe.Env = append(os.Environ(), "XAUTHORITY="+path)
+	pout, perr := probe.CombinedOutput()
+	t.Logf("xauth generate: %v %s; list: %s; xdpyinfo with it: %v %.200s", err, out, list, perr, pout)
+	if err != nil || perr != nil {
+		t.Skip("this X server does not take its own untrusted cookie")
+	}
+}
+
 type x11Rig struct {
 	base, remote string
 	env          []string
@@ -149,6 +168,9 @@ func TestX11ForwardingShowsAFarProgramOnThisDisplay(t *testing.T) {
 		{"trusted", "forward_x11 = true\nforward_x11_trusted = true\n", "On (trusted)"},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
+			if mode.name == "untrusted" {
+				untrustedWorks(t, x)
+			}
 			r := startX11Rig(t, x, mode.extra, "")
 			waitForHostListing(t, r.base, func(s string) bool { return strings.Contains(s, "X11 forwarding: "+mode.state) },
 				"the hub never reported X11 forwarding "+mode.state)
