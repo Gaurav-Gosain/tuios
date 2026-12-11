@@ -46,6 +46,8 @@ func resolveConfiguredHost(name string) (federation.Host, error) {
 		Command:        entry.Command,
 		SSHOptions:     entry.SSHOptions,
 		TailscaleLogin: entry.TailscaleLogin,
+		Transport:      entry.Transport,
+		TRPAddr:        entry.TRPAddr,
 	}})
 	if len(problems) > 0 {
 		return federation.Host{}, problems[0]

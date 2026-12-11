@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
+	"strings"
 	"sync"
 
 	"tuios.dev/trp/frame"
@@ -57,6 +59,60 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	}
 	return &linkConn{streamConn: streamConn{Stream: st, conn: conn}}, nil
 }
+
+// LinkAddr is the TRP server of a host link: TRPAddr, or else the machine
+// of Addr without its user. The port is DefaultPort when the address names
+// none.
+func LinkAddr(h federation.Host) string {
+	addr := h.TRPAddr
+	if addr == "" {
+		addr = h.Addr
+		if i := strings.LastIndex(addr, "@"); i >= 0 {
+			addr = addr[i+1:]
+		}
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		addr = net.JoinHostPort(strings.Trim(addr, "[]"), strconv.Itoa(DefaultPort))
+	}
+	return addr
+}
+
+// DialLink opens the TRP link of a host whose transport is trp, with the
+// pin kept for its server and the SSH keys of ssh-agent and ~/.ssh.
+func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, error) {
+	addr := LinkAddr(h)
+	pin, ok, err := LookupPin(addr)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, errfmt.Errorf("no TRP pin is kept for %s. Run 'tuios connect %s' once to keep it", addr, h.Name)
+	}
+	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon"})
+	if err != nil {
+		return nil, err
+	}
+	return hostLink{c}, nil
+}
+
+type hostLink struct{ c *Client }
+
+func (l hostLink) OpenStream(ctx context.Context, info federation.StreamOpen) (io.ReadWriteCloser, error) {
+	return l.c.OpenLink(ctx, info)
+}
+
+func (l hostLink) Done() <-chan struct{} { return l.c.ctx.Done() }
+
+func (l hostLink) Err() error {
+	l.c.mu.Lock()
+	defer l.c.mu.Unlock()
+	if l.c.err == ErrClosed {
+		return nil
+	}
+	return l.c.err
+}
+
+func (l hostLink) Close() error { return l.c.Close() }
 
 // ErrLinkRefused reports a link stream the server did not take.
 var ErrLinkRefused = errors.New("the TRP server refused the link stream")

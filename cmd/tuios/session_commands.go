@@ -25,6 +25,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 )
@@ -1063,6 +1064,7 @@ func foregroundDaemonConfig() *session.DaemonConfig {
 		daemonCfg = session.DaemonConfigFromUser(nil)
 	}
 	daemonCfg.Version = version
+	daemonCfg.HostDialStreams = trpclient.DialLink
 	daemonCfg.HandoffArgs = func(fd int) []string {
 		stopCPUProfile()
 		return handoffArgs(fd)

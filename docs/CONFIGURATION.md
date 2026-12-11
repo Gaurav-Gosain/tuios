@@ -4428,6 +4428,22 @@ shows and opens a sign-in link only on `login.tailscale.com`,
 exactly. Anything on the host can print the banner that carries the link. See
 [Tailscale SSH check mode](SESSIONS.md#tailscale-ssh-check-mode).
 
+`transport = "trp"` makes the link use TRP in place of ssh. The host must run
+a TRP server (`tuios server --listen :7878`). The link connects to
+`trp_addr`, or to the machine of `addr` on port 7878 when `trp_addr` is
+not set. Write `trp_addr` when `addr` is an ssh_config alias. The link
+checks the server key against a pin that it keeps. Run `tuios connect NAME`
+once over the ssh link to keep the pin. The link signs in with the keys of
+your ssh agent and `~/.ssh`. The host must list one of them in its
+`authorized_keys`. A host with no pin, or with a server key that does not
+match the pin, is unreachable. The link does not fall back to ssh.
+
+```toml
+[hosts.build]
+addr = "me@build"
+transport = "trp"
+```
+
 ## Applying changes
 
 TUIOS watches the file. A save is applied about 200 ms later, with no restart. The command palette also has a **Reload Config** entry.

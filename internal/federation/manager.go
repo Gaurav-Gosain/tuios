@@ -13,6 +13,9 @@ import (
 type Options struct {
 	// Dial opens the transport to a host. Zero means SSHDialer("ssh").
 	Dial Dialer
+	// DialStreams opens the link of a host whose transport is trp. Nil
+	// reports such a host as unreachable.
+	DialStreams StreamDialer
 	// ClientName and ClientVersion identify this hub in the remote daemon's
 	// log and in its handshake.
 	ClientName    string
@@ -116,9 +119,11 @@ func (o Options) withDefaults() Options {
 // list-hosts verb serialises and the shape the client's sidebar reads, so the
 // CLI and the rail can never disagree about what a host's state is.
 type HostReport struct {
-	Host   string `json:"host"`
-	Addr   string `json:"addr"`
-	Status Status `json:"status"`
+	Host string `json:"host"`
+	Addr string `json:"addr"`
+	// Transport is ssh or trp.
+	Transport string `json:"transport,omitempty"`
+	Status    Status `json:"status"`
 	// Reason is one plain sentence a user reads.
 	Reason string `json:"reason,omitempty"`
 	// Detail is the underlying message, usually ssh's own. It comes from
@@ -385,7 +390,7 @@ func SameHost(a, b Host) bool {
 }
 
 func sameHost(a, b Host) bool {
-	if a.Addr != b.Addr || a.Command != b.Command || a.ConnectTimeout != b.ConnectTimeout {
+	if a.Addr != b.Addr || a.Command != b.Command || a.ConnectTimeout != b.ConnectTimeout || a.Transport != b.Transport || a.TRPAddr != b.TRPAddr {
 		return false
 	}
 	if a.ForwardX11 != b.ForwardX11 || a.ForwardX11Trusted != b.ForwardX11Trusted || a.X11Display != b.X11Display {

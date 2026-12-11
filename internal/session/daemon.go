@@ -110,6 +110,7 @@ type Daemon struct {
 	dispatch             dispatchStore
 	auto                 autoState
 	hostDial             federation.Dialer
+	hostDialStreams      federation.StreamDialer
 	fleet                *hostFleet
 	hostSwitchesMu       sync.Mutex
 	federationMu         sync.Mutex
@@ -602,6 +603,9 @@ type DaemonConfig struct {
 	// test sets it to reach a second daemon in the same process without an ssh
 	// server.
 	HostDial federation.Dialer
+	// HostDialStreams opens the link of a host whose transport is trp.
+	// Nil reports such a host as unreachable.
+	HostDialStreams federation.StreamDialer
 	// PaneLogDir, PaneLogMaxMB and PaneLogKeep are [daemon] pane_log_dir,
 	// pane_log_max_mb and pane_log_keep: the folder, the file size and the
 	// number of full files of a pane log whose caller names none.
@@ -824,6 +828,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetPaneLogDefaults(cfg.PaneLogDir, cfg.PaneLogMaxMB, cfg.PaneLogKeep)
 	d.plugins = newPluginHost(d, cfg.Plugins)
 	d.hostDial = cfg.HostDial
+	d.hostDialStreams = cfg.HostDialStreams
 	d.fleet = newHostFleet(d)
 	d.setupFederation(cfg.Hosts)
 
@@ -842,6 +847,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 	}
 	d.federation = federation.New(table, federation.Options{
 		Dial:            dial,
+		DialStreams:     d.hostDialStreams,
 		ClientName:      "tuios-daemon",
 		ClientVersion:   d.version,
 		VerbProtocol:    VerbProtocolVersion,

@@ -114,6 +114,8 @@ func HostsFromConfig(cfg *config.UserConfig) []federation.Host {
 			ForwardX11:        h.ForwardX11,
 			ForwardX11Trusted: h.ForwardX11Trusted,
 			X11Display:        h.X11Display,
+			Transport:         h.Transport,
+			TRPAddr:           h.TRPAddr,
 		})
 	}
 	return out

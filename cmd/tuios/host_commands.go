@@ -25,6 +25,7 @@ import (
 type hostReport struct {
 	Host          string  `json:"host"`
 	Addr          string  `json:"addr"`
+	Transport     string  `json:"transport"`
 	Status        string  `json:"status"`
 	Muted         bool    `json:"muted"`
 	Reason        string  `json:"reason"`
@@ -102,9 +103,13 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 				load += ", " + strconv.FormatInt(h.RTTMillis, 10) + " ms"
 			}
 		}
+		addr := h.Addr
+		if h.Transport == federation.TransportTRP {
+			addr += " (trp)"
+		}
 		rows = append(rows, []string{
 			h.Host,
-			h.Addr,
+			addr,
 			hostStatusWord(h.Status),
 			version,
 			protocol,

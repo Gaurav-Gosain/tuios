@@ -33,6 +33,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 	"github.com/charmbracelet/x/term"
 )
 
@@ -75,6 +76,7 @@ func run(tuiosPath string) error {
 	cfg.Foreground = term.IsTerminal(os.Stderr.Fd())
 	cfg.ToolBinary = func() (string, error) { return tool, toolErr }
 	cfg.HandoffRefusal = handoffRefusal
+	cfg.HostDialStreams = trpclient.DialLink
 	session.InstallDaemonLogging(cfg.Foreground, cfg.LogFile)
 	hooks.SetVerbose(session.GetDebugLevel() >= session.DebugBasic)
 	if toolErr != nil {

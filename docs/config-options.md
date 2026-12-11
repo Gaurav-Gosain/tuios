@@ -591,6 +591,8 @@ The description of a table names its keys.
 | <a id="hosts.NAME.connect_timeout"></a>`hosts.NAME.connect_timeout` | int | `10` | The seconds one dial may take before the host counts as unreachable. 0 uses the default. |
 | <a id="hosts.NAME.command"></a>`hosts.NAME.command` | string | empty | The tuios binary on the host. Empty finds it on the PATH, at the usual install paths, or through a login shell. |
 | <a id="hosts.NAME.ssh_options"></a>`hosts.NAME.ssh_options` | list | `[]` | More ssh arguments, put before the address. tuios accepts only safe options. -A forwards your ssh agent to the host. |
+| <a id="hosts.NAME.transport"></a>`hosts.NAME.transport` | string | `ssh` | How the link reaches the machine. trp needs a TRP server on the machine. Run tuios connect NAME once to keep its pin. Values: `ssh`, `trp`. |
+| <a id="hosts.NAME.trp_addr"></a>`hosts.NAME.trp_addr` | string | empty | The TRP server of the machine, as host or host:port. Empty uses the machine of addr and port 7878. |
 | <a id="hosts.NAME.repos_root"></a>`hosts.NAME.repos_root` | string | empty | The folder on the host that holds its checkouts, such as ~/src. fan --host, worktree new --host and start-agent look there for a repository by its origin URL. |
 | <a id="hosts.NAME.tailscale_login"></a>`hosts.NAME.tailscale_login` | string | empty | The origin of a Headscale server that sends the Tailscale SSH check of this host. tuios shows a sign-in link only for the Tailscale origins and this one. |
 | <a id="hosts.NAME.forward_x11"></a>`hosts.NAME.forward_x11` | bool | `false` | Show X11 programs from panes on the host on this display, like ssh -X. The host must allow x11 for this machine. |

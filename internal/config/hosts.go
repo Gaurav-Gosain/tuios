@@ -41,6 +41,13 @@ type HostConfig struct {
 	// X11Display is the display to forward to. Empty uses DISPLAY of the
 	// daemon on this machine.
 	X11Display string `toml:"x11_display,omitempty"`
+	// Transport is how the link reaches the host: "ssh", the default, or
+	// "trp". A trp host needs a TRP server on the host and its pin, which
+	// tuios connect keeps.
+	Transport string `toml:"transport,omitempty"`
+	// TRPAddr is the TRP server of the host, as host or host:port. Empty
+	// takes the machine of addr and port 7878.
+	TRPAddr string `toml:"trp_addr,omitempty"`
 
 	// Allow is the capabilities the machine gets, from LinkCapabilities. Nil
 	// inherits [hosts."*"] and then DefaultLinkAllow; an empty list allows
