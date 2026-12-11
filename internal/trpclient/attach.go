@@ -194,8 +194,10 @@ func (b *bridge) readPane(st transport.Stream) {
 	p.gen++
 	gen := p.gen
 	var skip uint64
+	resynced := false
 	switch {
 	case po.Replay != nil:
+		resynced = p.shown != nil
 		p.buf, p.jumps = nil, nil
 		p.paint = append(p.paint, po.Replay...)
 		p.recv, p.delivered = po.Seq, po.Seq
@@ -211,6 +213,9 @@ func (b *bridge) readPane(st transport.Stream) {
 		skip = p.recv - po.Seq
 	}
 	b.mu.Unlock()
+	if resynced {
+		b.askForFrame(po.Pane)
+	}
 	var refSeq uint64
 	refN := 0
 	po.Ref = func(ref session.ImageRef) {
@@ -261,6 +266,18 @@ func (b *bridge) readPane(st transport.Stream) {
 			return
 		}
 	}
+}
+
+func (b *bridge) askForFrame(pane string) {
+	m, err := tuiosession.NewMessage(tuiosession.MsgPTYLag, &tuiosession.PTYLagPayload{PTYID: pane})
+	if err != nil {
+		return
+	}
+	var buf bytes.Buffer
+	if tuiosession.WriteMessage(&buf, m) != nil {
+		return
+	}
+	_ = b.out.Add(trplink.Message{Data: buf.Bytes()})
 }
 
 func (b *bridge) holdFor(name string) (uint64, bool) {

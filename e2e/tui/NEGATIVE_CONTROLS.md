@@ -22356,6 +22356,20 @@ The fourth control is not caught because it is not the only way in. A client tha
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPStateSync' .
+```
+
+`TestTRPFloodKeepsTheHistory` (`trp_state_test.go`) connects `tuios connect` to a TRP server with no link limits. The far shell prints 200,000 numbered lines. The server must log that the pane floods and that it caught up. After the flood, the client copy mode must show the lines just above the screen, which screen state skipped.
+
+Run on 2026-12-11 on Linux (amd64), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client asks for no frame after screen state | the `askForFrame` call in `readPane` in `internal/trpclient/attach.go` removed | "forty rows up does not show the lines just above the screen" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPFloodKeepsTheHistory$' .
+```
+
 ## Copy the last command output
 
 Each control changed one line, built the binary, and ran
