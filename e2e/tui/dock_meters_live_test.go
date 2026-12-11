@@ -70,14 +70,16 @@ func TestDockMetersFollowLiveSettings(t *testing.T) {
 				if err := term.SendKeys(tuitest.Esc); err != nil {
 					t.Fatalf("clear search: %v", err)
 				}
-				if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
+				if err := term.WaitFor(func(s tuitest.Screen) bool {
+					return settingsOpen(s) && strings.Contains(s.Text(), "/ search")
+				}, uiTimeout); err != nil {
 					t.Fatalf("search did not clear: %v\n%s", err, term.Snapshot())
 				}
 				if err := term.SendKeys(tuitest.Esc); err != nil {
 					t.Fatalf("close settings: %v", err)
 				}
 				if err := term.WaitFor(func(s tuitest.Screen) bool {
-					return !strings.Contains(s.Text(), "Focused border color")
+					return !settingsOpen(s)
 				}, uiTimeout); err != nil {
 					t.Fatalf("settings did not close: %v\n%s", err, term.Snapshot())
 				}

@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -36,8 +37,23 @@ func findRow(s tuitest.Screen, text string) int {
 	return -1
 }
 
+func revealSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
+	t.Helper()
+	shown := func(s tuitest.Screen) bool { return findRow(s, label) >= 0 }
+	for range 160 {
+		if shown(term.Screen()) {
+			return
+		}
+		if err := term.SendKeys(tuitest.Down); err != nil {
+			t.Fatalf("move down to %q: %v", label, err)
+		}
+		_ = term.WaitFor(shown, 150*time.Millisecond)
+	}
+}
+
 func clickSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
 	t.Helper()
+	revealSettingsRow(t, term, label)
 	s := term.Screen()
 	row := findRow(s, label)
 	if row < 0 {
@@ -50,19 +66,38 @@ func clickSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
 	mouseClick(t, term, col+2, row, tuitest.MouseLeft, 0)
 }
 
+// settingsOpen reports whether the settings page is on screen. It reads the
+// footer that every tab draws, so a row added to a tab does not change it.
+func settingsOpen(s tuitest.Screen) bool {
+	text := s.Text()
+	return strings.Contains(text, "tab section") && strings.Contains(text, "esc close")
+}
+
+func waitSettingsOpen(t *testing.T, term *tuitest.Terminal) {
+	t.Helper()
+	if err := term.WaitFor(settingsOpen, uiTimeout); err != nil {
+		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
+	}
+}
+
+func waitSettingsClosed(t *testing.T, term *tuitest.Terminal) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !settingsOpen(s) }, uiTimeout); err != nil {
+		t.Fatalf("the settings page never closed: %v\n%s", err, term.Snapshot())
+	}
+}
+
 func openSettings(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Focused border color")
+		return !settingsOpen(s)
 	}, uiTimeout); err != nil {
 		t.Fatalf("the settings panel from the last step is still open: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(",", "1"); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
-		t.Fatalf("the settings panel never showed the colour rows: %v\n%s", err, term.Snapshot())
-	}
+	waitSettingsOpen(t, term)
 }
 
 // TestColourPickerRecolorsTheBorderOnScreen walks the whole affordance: a click

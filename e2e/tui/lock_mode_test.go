@@ -505,9 +505,7 @@ func TestWindowModeOffKeepsTheClientInThePane(t *testing.T) {
 	typed("echo clicked4", "after a click on a title bar")
 
 	send(tuitest.Ctrl('b'), ",")
-	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
-		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
-	}
+	waitSettingsOpen(t, term)
 	send("/", "window mode")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		row := selectedSettingsRow(s, "Window mode")
@@ -525,7 +523,7 @@ func TestWindowModeOffKeepsTheClientInThePane(t *testing.T) {
 	}
 	send(tuitest.Esc, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Focused border color")
+		return !settingsOpen(s)
 	}, uiTimeout); err != nil {
 		t.Fatalf("the settings page never closed: %v\n%s", err, term.Snapshot())
 	}

@@ -75,7 +75,7 @@ func TestSettingsSearchChangesARowAndListsWrap(t *testing.T) {
 		t.Fatalf("esc: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "confirm quit") && strings.Contains(s.Text(), "Focused border color") &&
+		return !strings.Contains(s.Text(), "confirm quit") && settingsOpen(s) &&
 			selectedSettingsRow(s, "Agent features") != ""
 	}, uiTimeout); err != nil {
 		t.Fatalf("the first esc did not clear the search back to the Appearance tab, on Agent features: %v\n%s", err, term.Snapshot())
@@ -85,7 +85,7 @@ func TestSettingsSearchChangesARowAndListsWrap(t *testing.T) {
 		t.Fatalf("esc: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Focused border color")
+		return !settingsOpen(s)
 	}, uiTimeout); err != nil {
 		t.Fatalf("the second esc did not close the page: %v\n%s", err, term.Snapshot())
 	}

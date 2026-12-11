@@ -18,9 +18,7 @@ func TestSettingsShowsTRPLimits(t *testing.T) {
 	if err := term.SendKeys(","); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
-		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
-	}
+	waitSettingsOpen(t, term)
 	if err := term.SendKeys("/"); err != nil {
 		t.Fatalf("open the search: %v", err)
 	}

@@ -22,9 +22,7 @@ func TestProfileFromSettingsAndThePalette(t *testing.T) {
 	if err := term.SendKeys(","); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
-		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
-	}
+	waitSettingsOpen(t, term)
 	if err := term.SendKeys("/", "simple controls"); err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -47,7 +45,7 @@ func TestProfileFromSettingsAndThePalette(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		_, rows := s.Size()
-		return strings.Contains(s.Line(rows-1), "Menu") && !strings.Contains(s.Text(), "Focused border color")
+		return strings.Contains(s.Line(rows-1), "Menu") && !settingsOpen(s)
 	}, uiTimeout); err != nil {
 		t.Fatalf("the Simple dock never came up: %v\n%s", err, term.Snapshot())
 	}
