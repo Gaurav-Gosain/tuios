@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tuios.dev/trp/frame"
@@ -237,20 +238,26 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 	})
 	defer stop()
 	var wmu sync.Mutex
+	var acked atomic.Uint64
 	w := frame.NewWriter(st)
 	send := func(f *msg.Attach) error {
 		wmu.Lock()
 		defer wmu.Unlock()
 		f.Ack = in.Received()
-		return w.WriteFrame(frame.TypeAttach, f.AppendProto(nil))
+		if err := w.WriteFrame(frame.TypeAttach, f.AppendProto(nil)); err != nil {
+			return err
+		}
+		acked.Store(f.Ack)
+		return nil
 	}
+	got := make(chan struct{}, 1)
 	if err := send(&msg.Attach{}); err != nil {
 		return err
 	}
 	r := frame.NewReader(st)
 	errc := make(chan error, 3)
 	go func() { errc <- writeLoop(ctx, out, out.Acked(), send) }()
-	go func() { errc <- ackLoop(ctx, in, send) }()
+	go func() { errc <- ackLoop(ctx, in, &acked, got, send) }()
 	go func() {
 		for {
 			f, err := readAttach(r)
@@ -266,6 +273,10 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			if err != nil {
 				errc <- err
 				return
+			}
+			select {
+			case got <- struct{}{}:
+			default:
 			}
 			if whole {
 				if err := deliver(m); err != nil {
@@ -349,21 +360,30 @@ func writeLoop(ctx context.Context, out *Outbox, sent uint64, send func(*msg.Att
 	}
 }
 
-func ackLoop(ctx context.Context, in *Inbox, send func(*msg.Attach) error) error {
-	t := time.NewTicker(ackEvery)
+func ackLoop(ctx context.Context, in *Inbox, acked *atomic.Uint64, got <-chan struct{}, send func(*msg.Attach) error) error {
+	t := time.NewTimer(ackEvery)
+	t.Stop()
 	defer t.Stop()
-	acked := in.Received()
 	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-got:
+		}
+		t.Reset(ackEvery)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-t.C:
 		}
-		if got := in.Received(); got != acked {
+		select {
+		case <-got:
+		default:
+		}
+		if in.Received() != acked.Load() {
 			if err := send(&msg.Attach{}); err != nil {
 				return err
 			}
-			acked = got
 		}
 	}
 }
