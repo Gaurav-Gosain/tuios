@@ -356,3 +356,29 @@ func TestServeOfferHoldsTheDisplayWhileTheStreamLives(t *testing.T) {
 		t.Error("the Xauthority file outlived the offer stream")
 	}
 }
+
+func TestHubRenewsAnUntrustedCookieAfterItsTimeout(t *testing.T) {
+	x := startFakeX(t)
+	h := testHub(t, x, []byte("first-cookie-16b"))
+	clock := time.Unix(1000, 0)
+	gens := 0
+	h.now = func() time.Time { return clock }
+	h.gen = func() ([]byte, error) { gens++; return []byte("fresh-cookie-16b"), nil }
+	h.idleSince = clock
+
+	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
+	clock = clock.Add(UntrustedTimeout / 2)
+	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
+	if gens != 0 {
+		t.Fatalf("the cookie was renewed %d times inside its timeout", gens)
+	}
+	clock = clock.Add(UntrustedTimeout + time.Second)
+	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
+	if gens != 1 {
+		t.Fatalf("the cookie was renewed %d times after its timeout, want 1", gens)
+	}
+	s := x.setups()
+	if len(s) != 3 || string(s[1].data) != "first-cookie-16b" || string(s[2].data) != "fresh-cookie-16b" {
+		t.Fatalf("the server saw %q %q %q", s[0].data, s[1].data, s[2].data)
+	}
+}

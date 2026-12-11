@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -31,7 +33,20 @@ type Hub struct {
 
 	refusedOnce sync.Once
 	refused     atomic.Int64
+
+	gen       func() ([]byte, error)
+	now       func() time.Time
+	mu        sync.Mutex
+	active    int
+	idleSince time.Time
 }
+
+// UntrustedTimeout is how long the X server keeps an untrusted cookie with
+// no client on it, as ssh's ForwardX11Timeout. A connection after that gets
+// a new cookie.
+const UntrustedTimeout = 20 * time.Minute
+
+const untrustedSlack = time.Minute
 
 // ErrNoDisplay reports a hub with no X server to forward to.
 var ErrNoDisplay = errors.New("this machine has no X display: DISPLAY is not set for the tuios daemon")
@@ -60,10 +75,13 @@ func NewHub(display, xauthority string, trusted bool) (*Hub, error) {
 		h.real = trustedCookie(t, xauthority)
 		return h, nil
 	}
-	h.real, err = untrustedCookie(display, xauthority)
+	h.gen = func() ([]byte, error) { return untrustedCookie(display, xauthority) }
+	h.now = time.Now
+	h.real, err = h.gen()
 	if err != nil {
 		return nil, err
 	}
+	h.idleSince = h.now()
 	return h, nil
 }
 
@@ -104,7 +122,8 @@ func untrustedCookie(display, xauthority string) ([]byte, error) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "auth")
-	cmd := childproc.Command(xauth, "-q", "-f", path, "generate", display, MagicCookie, "untrusted", "timeout", "0")
+	timeout := strconv.Itoa(int((UntrustedTimeout + untrustedSlack).Seconds()))
+	cmd := childproc.Command(xauth, "-q", "-f", path, "generate", display, MagicCookie, "untrusted", "timeout", timeout)
 	cmd.Env = append(os.Environ(), "DISPLAY="+display, "XAUTHORITY="+xauthority)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, errfmt.Errorf("xauth could not make an untrusted cookie for %s: %s", display, bytes.TrimSpace(out))
@@ -143,14 +162,21 @@ func (h *Hub) Serve(stream io.ReadWriteCloser) {
 		_, _ = stream.Write(refusal(req, "X11 forwarding: wrong authorization"))
 		return
 	}
+	real, err := h.acquire()
+	if err != nil {
+		h.logf("X11 forwarding could not renew the untrusted cookie: %v", err)
+		_, _ = stream.Write(refusal(req, "X11 forwarding: no cookie for the display on the other machine"))
+		return
+	}
+	defer h.release()
 	conn, err := h.target.Dial()
 	if err != nil {
 		_, _ = stream.Write(refusal(req, "X11 forwarding: the display on the other machine does not answer"))
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	if h.real != nil {
-		req.name, req.data = MagicCookie, h.real
+	if real != nil {
+		req.name, req.data = MagicCookie, real
 	} else {
 		req.name, req.data = "", nil
 	}
@@ -158,6 +184,29 @@ func (h *Hub) Serve(stream io.ReadWriteCloser) {
 		return
 	}
 	pipe(stream, conn)
+}
+
+func (h *Hub) acquire() ([]byte, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.gen != nil && h.active == 0 && h.now().Sub(h.idleSince) > UntrustedTimeout {
+		c, err := h.gen()
+		if err != nil {
+			return nil, err
+		}
+		h.real = c
+	}
+	h.active++
+	return h.real, nil
+}
+
+func (h *Hub) release() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.active--
+	if h.active == 0 && h.now != nil {
+		h.idleSince = h.now()
+	}
 }
 
 func (h *Hub) logf(format string, args ...any) {
