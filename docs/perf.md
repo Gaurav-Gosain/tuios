@@ -7279,6 +7279,51 @@ side, and `tuios attach` draws it on the far side for the others.
   link: the screen stayed at one line for 4 minutes. `589f4c8fc` on main
   fixed this.
 
+## 2026-12 TRP pins the hybrid post-quantum key exchange
+
+The TRP client now offers only `X25519MLKEM768`. The server picks it when
+a client offers it, and takes plain X25519 from a client that has no ML-KEM.
+Go 1.27 already picked `X25519MLKEM768` by default, so the session keys
+were hybrid before this change too. The default also sent a P-384 key
+share, and `GODEBUG=tlsmlkem=0` turned the hybrid off. The pin removes
+both.
+
+### Measurement conditions
+
+i7-10700, Linux 7.3.4, Go 1.27.5. Before is main at `81a4261da`. After is
+the same commit with the pin. The machine ran other jobs at the same time.
+
+### Handshake bytes on loopback
+
+A probe dials a TRP listener through a relay that counts the bytes. One
+new connection, with no session ticket. "Classical" is X25519 alone on
+both sides, for comparison.
+
+| Key exchange | TCP up | TCP down | QUIC up | QUIC down |
+|---|---|---|---|---|
+| classical, X25519 | 331 B | 760 B | 2,560 B in 2 packets | 1,597 B in 2 packets |
+| before, Go default | 1,628 B | 1,848 B | 3,840 B in 3 packets | 2,234 B in 3 packets |
+| after, pinned hybrid | 1,515 B | 1,848 B | 3,840 B in 3 packets | 2,233 B in 3 packets |
+
+The hybrid adds 1,184 B to the ClientHello and 1,088 B to the ServerHello.
+QUIC pads each client Initial packet to 1,200 B, so the larger ClientHello
+takes 3 packets in place of 2. The pin drops the P-384 share, 113 B on TCP.
+It does not change the count of QUIC packets.
+
+### Time to the first screen
+
+wanbench, `ONLY=trp`, profiles `lan` and `rtt50`. Median of 4 connects in
+ms, with the range.
+
+| Client | LAN | 50 ms |
+|---|---|---|
+| trp, before | 61 (42 to 66) | 488 (410 to 493) |
+| trp, after | 65 (40 to 82) | 375 (361 to 391) |
+
+The pin adds no round trip. The two runs differ by less than the range of
+the first table in "2026-12 TRP on an impaired link" (361 to 517 ms on the
+50 ms link), so the difference is load on the machine.
+
 ## 2026-12 the TRP image cutter is linear in the size of an APC
 
 The TRP server takes kitty images out of pane output (`imageCut` in
