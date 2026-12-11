@@ -609,6 +609,9 @@ func runTRPCopy(args []string) error {
 		return err
 	}
 	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
+	if !up && tr.Path != "" {
+		fmt.Printf("The copy is at %s.\n", tr.Path)
+	}
 	return nil
 }
 

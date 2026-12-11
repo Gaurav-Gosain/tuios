@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -73,13 +74,7 @@ func (c *Client) Get(ctx context.Context, src, dst string, progress trplink.Prog
 		}
 		select {
 		case s := <-ch:
-			return trplink.ReceiveFile(ctx, s, func(o *msg.TransferOffer) (string, error) {
-				wd, err := os.Getwd()
-				if err != nil {
-					return "", err
-				}
-				return trplink.TargetPath(dst, o.Name, wd)
-			}, progress)
+			return trplink.ReceiveFile(ctx, s, getTarget(src, dst), progress)
 		case <-ctx.Done():
 			c.unexpect(id)
 			return trplink.Result{}, ctx.Err()
@@ -88,6 +83,21 @@ func (c *Client) Get(ctx context.Context, src, dst string, progress trplink.Prog
 			return trplink.Result{}, &trplink.LinkError{Err: errors.New("the server did not open the transfer stream")}
 		}
 	})
+}
+
+func getTarget(src, dst string) trplink.Resolve {
+	return func(*msg.TransferOffer) (string, error) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		return trplink.TargetPath(dst, remoteBase(src), wd)
+	}
+}
+
+func remoteBase(src string) string {
+	src = strings.TrimRight(src, `/\`)
+	return src[strings.LastIndexAny(src, `/\`)+1:]
 }
 
 func (c *Client) retry(ctx context.Context, progress trplink.Progress, try func(trplink.Progress) (trplink.Result, error)) (Transfer, error) {

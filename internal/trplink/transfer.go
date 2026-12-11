@@ -286,7 +286,7 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 		return res, fail(w, offer.Transfer, errors.New(why))
 	}
 	if offer.Mode != 0 {
-		_ = part.f.Chmod(fs.FileMode(offer.Mode).Perm())
+		_ = part.f.Chmod(fs.FileMode(offer.Mode).Perm() &^ (fs.FileMode(processUmask) | 0o022))
 	}
 	if err := part.f.Close(); err != nil {
 		return res, fail(w, offer.Transfer, err)
