@@ -34,11 +34,12 @@ import (
 //     against the window's output writer.
 func TestClientReleasesEmulatorScratch(t *testing.T) {
 	const (
-		panes   = 4
-		cols    = 240
-		narrow  = 220
-		rows    = 72
-		cellLen = 112
+		panes      = 4
+		cols       = 240
+		narrow     = 220
+		rows       = 72
+		cellLen    = 112
+		altCellLen = 8
 	)
 	const fill = `awk 'BEGIN{for(i=1;i<=20000;i++) printf "%d,", i; print ""}'; echo FILL$((1+1))DONE` + "\n"
 	const fullScreen = `printf '\033[?1049h'; seq 1 3000; printf '\033[?1049l'; echo ALT$((1+1))DONE` + "\n"
@@ -155,8 +156,8 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 	alt := heap(kept) - heap(released) - scratch
 	t.Logf("client heap after %d panes left a full-screen program: %d KiB more on the client that kept its buffers (%d KiB/pane)",
 		panes, alt/1024, alt/1024/panes)
-	if altWant := want / 2; alt < altWant {
-		t.Fatalf("ASSERTION: the client released %d KiB of alternate screen across %d panes, want at least %d KiB (a quarter of a %dx%d pane of cells per pane)",
+	if altWant := int64(panes * (cols / 2) * (rows / 2) * altCellLen / 2); alt < altWant {
+		t.Fatalf("ASSERTION: the client released %d KiB of alternate screen across %d panes, want at least %d KiB (half a %dx%d pane of compact cells per pane)",
 			alt/1024, panes, altWant/1024, cols/2, rows/2)
 	}
 

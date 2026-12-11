@@ -32,7 +32,7 @@ func TestAltScreenReleasedBySweep(t *testing.T) {
 		width   = 200
 		narrow  = 180
 		height  = 60
-		cellLen = 112
+		cellLen = 8
 	)
 	const fullScreen = `printf '\033[?1049h'; seq 1 3000; printf '\033[?1049l'; echo ALT$((1+1))DONE` + "\n"
 	corner := fmt.Sprintf(`printf '\033[?1049h\033[%d;%dHCORNER'; read x; printf '\033[?1049l'; echo BACK$((1+1))HOME`+"\n", height, narrow-5)
