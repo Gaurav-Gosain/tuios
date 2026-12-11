@@ -26,6 +26,7 @@ func quicConfig() *quic.Config {
 type quicConn struct {
 	c      *quic.Conn
 	ticket *ticket
+	probe  *stallProbe
 
 	mu   sync.Mutex
 	tr   *quic.Transport
@@ -38,7 +39,7 @@ func (q *quicConn) OpenStream(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, mapQUICErr(err)
 	}
-	return quicStream{s}, nil
+	return quicStream{s, q.probe}, nil
 }
 
 func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
@@ -46,7 +47,7 @@ func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, mapQUICErr(err)
 	}
-	return quicStream{s}, nil
+	return quicStream{s, q.probe}, nil
 }
 
 func (q *quicConn) admit() { q.ticket.end(true) }
@@ -55,8 +56,12 @@ func (q *quicConn) fail()  { q.ticket.fail() }
 func (q *quicConn) SendDatagram(b []byte) error { return mapQUICErr(q.c.SendDatagram(b)) }
 
 func (q *quicConn) ReceiveDatagram(ctx context.Context) ([]byte, error) {
-	b, err := q.c.ReceiveDatagram(ctx)
-	return b, mapQUICErr(err)
+	for {
+		b, err := q.c.ReceiveDatagram(ctx)
+		if err != nil || len(b) > 0 {
+			return b, mapQUICErr(err)
+		}
+	}
 }
 
 func (q *quicConn) NativeDatagrams() bool {
@@ -84,6 +89,7 @@ func (q *quicConn) ExportKeyingMaterial(label string, context []byte, length int
 
 func (q *quicConn) CloseWithError(code uint64, msg string) error {
 	err := q.c.CloseWithError(quic.ApplicationErrorCode(code), msg)
+	q.probe.stop()
 	q.mu.Lock()
 	trs := append(q.olds, q.tr)
 	q.olds, q.tr = nil, nil
@@ -143,7 +149,10 @@ func mapQUICErr(err error) error {
 	return err
 }
 
-type quicStream struct{ s *quic.Stream }
+type quicStream struct {
+	s     *quic.Stream
+	probe *stallProbe
+}
 
 func (s quicStream) Read(p []byte) (int, error) {
 	n, err := s.s.Read(p)
@@ -152,6 +161,9 @@ func (s quicStream) Read(p []byte) (int, error) {
 
 func (s quicStream) Write(p []byte) (int, error) {
 	n, err := s.s.Write(p)
+	if n > 0 {
+		s.probe.wrote()
+	}
 	return n, mapQUICErr(err)
 }
 
@@ -186,5 +198,5 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 		_ = tr.Close()
 		return nil, err
 	}
-	return &quicConn{c: c, tr: tr, udp: udp}, nil
+	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c)}, nil
 }

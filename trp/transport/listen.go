@@ -160,7 +160,7 @@ func (l *Listener) acceptQUIC() {
 			continue
 		}
 		t.releaseOnClose(c.Context())
-		l.deliver(&quicConn{c: c, ticket: t})
+		l.deliver(&quicConn{c: c, ticket: t, probe: newStallProbe(c)})
 	}
 }
 
