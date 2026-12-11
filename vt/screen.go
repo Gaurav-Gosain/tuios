@@ -414,13 +414,28 @@ func (s *screen) ScrollUp(n int) {
 	if !s.rotateWholeScreenUp(n, save) {
 		if save {
 			for i := 0; i < n && i < scroll.Dy(); i++ {
-				s.scrollback.PushLine(s.buf.withTail(scroll.Min.Y+i, extractLine(s.buf, scroll.Min.Y+i, width)))
-				s.scrollback.markNewest(s.buf.wrap[scroll.Min.Y+i])
+				s.pushScrollback(scroll.Min.Y+i, width)
 			}
 		}
 		s.deleteLine(n, !save)
 	}
 	s.setCursor(x, y, false)
+}
+
+func (s *screen) pushScrollback(y, width int) {
+	row := s.buf.rows[y]
+	switch {
+	case row == nil:
+		s.scrollback.PushBlankLine(width)
+	case len(row) < width:
+		s.scrollback.PushLine(s.buf.withTail(y, extractLine(s.buf, y, width)))
+	case len(s.buf.rowTail(y)) > 0:
+		s.scrollback.PushLine(s.buf.withTail(y, row))
+	default:
+		s.scrollback.pushTrimmed(row, s.buf.ext[y], s.buf.wrap[y])
+		return
+	}
+	s.scrollback.markNewest(s.buf.wrap[y])
 }
 
 func (s *screen) rotateWholeScreenUp(n int, save bool) bool {

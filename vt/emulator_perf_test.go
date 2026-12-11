@@ -140,6 +140,18 @@ func BenchmarkEmulatorScrollFill(b *testing.B) {
 func BenchmarkEmulatorScrollThroughput(b *testing.B) {
 	line := []byte(strings.Repeat("output line with some length to it ", 5) + "\r\n")
 
+	b.Run("region-from-top", func(b *testing.B) {
+		emu := vt.NewEmulator(perfCols, perfRows)
+		emu.SetScrollbackMaxLines(10000)
+		_, _ = fmt.Fprintf(emu, "\x1b[1;%dr\x1b[%d;1H", perfRows-1, perfRows-1)
+		b.ReportAllocs()
+		b.SetBytes(int64(len(line)))
+		b.ResetTimer()
+		for b.Loop() {
+			_, _ = emu.Write(line)
+		}
+	})
+
 	b.Run("with-scrollback", func(b *testing.B) {
 		emu := vt.NewEmulator(perfCols, perfRows)
 		emu.SetScrollbackMaxLines(10000)
