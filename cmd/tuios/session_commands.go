@@ -341,6 +341,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		client.StartDir, _ = os.Getwd()
 	}
 	width, height := hostTerminalSize()
+	if host == "" && connectedRemote != "" {
+		client.EarlyAttach = &session.EarlyAttach{Name: sessionName, CreateNew: createNew}
+	}
 
 	var wait *hostWait
 	if host == "" {

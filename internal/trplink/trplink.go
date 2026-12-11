@@ -162,6 +162,13 @@ func (o *Outbox) Close(err error) {
 	}
 }
 
+// Acked is the highest seq the peer acknowledged.
+func (o *Outbox) Acked() uint64 {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.acked
+}
+
 // Pending is the count of frames the peer has not acknowledged.
 func (o *Outbox) Pending() int {
 	o.mu.Lock()
@@ -241,13 +248,8 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 		return err
 	}
 	r := frame.NewReader(st)
-	first, err := readAttach(r)
-	if err != nil {
-		return err
-	}
-	out.Ack(first.Ack)
 	errc := make(chan error, 3)
-	go func() { errc <- writeLoop(ctx, out, first.Ack, send) }()
+	go func() { errc <- writeLoop(ctx, out, out.Acked(), send) }()
 	go func() { errc <- ackLoop(ctx, in, send) }()
 	go func() {
 		for {

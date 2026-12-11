@@ -55,6 +55,10 @@ type TUIClient struct {
 	// daemon that says hello and then stalls must not hold it past that.
 	// AttachSession clears it.
 	AttachDeadline time.Time
+	// EarlyAttach, when set, is sent right after the Hello of the next
+	// handshake. See EarlyAttach.
+	EarlyAttach *EarlyAttach
+	earlySent   *earlyAttachSent
 	// OnHostLinked, when set, is called by ConnectThroughHost once this
 	// machine's daemon has opened the connection to the host, before the
 	// hello to the host's daemon. The attach command uses it to say which
@@ -365,6 +369,17 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 	if err := c.send(msg); err != nil {
 		return err
 	}
+	if ea := c.EarlyAttach; ea != nil {
+		c.EarlyAttach = nil
+		am, err := c.attachMessage(ea.Name, ea.CreateNew, width, height)
+		if err != nil {
+			return err
+		}
+		if err := c.send(am); err != nil {
+			return err
+		}
+		c.earlySent = &earlyAttachSent{EarlyAttach: *ea, width: width, height: height}
+	}
 
 	resp, err := c.recv()
 	if err != nil {
@@ -438,37 +453,31 @@ func (c *TUIClient) BuildMismatch() (clientBuild, daemonBuild string) {
 // AttachSession attaches to a session (creates if createNew is true).
 // Returns the session state for restoration.
 func (c *TUIClient) AttachSession(name string, createNew bool, width, height int) (*SessionState, error) {
-	probe := c.nestProbe
-	msg, err := NewMessage(MsgAttach, &AttachPayload{
-		SessionName:   name,
-		CreateNew:     createNew,
-		Width:         width,
-		Height:        height,
-		Reserve:       c.OwnLayoutReserve(),
-		Served:        c.Served,
-		AllowNested:   c.AllowNested,
-		NestProbe:     probe,
-		ViewOnly:      c.viewOnly(),
-		UpgradeDialog: c.UpgradeDialog,
-		PluginDialog:  c.PluginDialog,
-		Passive:       c.Passive,
-		Cwd:           c.StartDir,
-		DetachOthers:  c.DetachOthers,
-		Reconnect:     c.Reconnect,
-	})
-	if err != nil {
-		return nil, err
+	early := c.earlySent
+	c.earlySent = nil
+	if early != nil && (early.Name != name || early.CreateNew != createNew || early.width != width || early.height != height) {
+		return nil, errfmt.Errorf("attach: session %q differs from the attach sent with the handshake (%q)", name, early.Name)
+	}
+	var msg *Message
+	if early == nil {
+		var err error
+		if msg, err = c.attachMessage(name, createNew, width, height); err != nil {
+			return nil, err
+		}
 	}
 	c.DetachOthers = false
 
 	deadline := c.AttachDeadline
 	c.AttachDeadline = time.Time{}
 
-	if err := c.send(msg); err != nil {
-		return nil, err
+	if msg != nil {
+		if err := c.send(msg); err != nil {
+			return nil, err
+		}
 	}
 
 	var resp *Message
+	var err error
 	if deadline.IsZero() {
 		resp, err = c.recv()
 	} else {
@@ -490,6 +499,40 @@ func (c *TUIClient) AttachSession(name string, createNew bool, width, height int
 	default:
 		return nil, errfmt.Errorf("unexpected response: %d", resp.Type)
 	}
+}
+
+// EarlyAttach is an attach that the client sends right after its Hello,
+// without a wait for the Welcome. Over a slow link it saves a round trip.
+// AttachSession must then be called with the same session.
+type EarlyAttach struct {
+	Name      string
+	CreateNew bool
+}
+
+type earlyAttachSent struct {
+	EarlyAttach
+	width, height int
+}
+
+func (c *TUIClient) attachMessage(name string, createNew bool, width, height int) (*Message, error) {
+	probe := c.nestProbe
+	return NewMessage(MsgAttach, &AttachPayload{
+		SessionName:   name,
+		CreateNew:     createNew,
+		Width:         width,
+		Height:        height,
+		Reserve:       c.OwnLayoutReserve(),
+		Served:        c.Served,
+		AllowNested:   c.AllowNested,
+		NestProbe:     probe,
+		ViewOnly:      c.viewOnly(),
+		UpgradeDialog: c.UpgradeDialog,
+		PluginDialog:  c.PluginDialog,
+		Passive:       c.Passive,
+		Cwd:           c.StartDir,
+		DetachOthers:  c.DetachOthers,
+		Reconnect:     c.Reconnect,
+	})
 }
 
 func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
