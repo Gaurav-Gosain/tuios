@@ -135,6 +135,7 @@ func TestSharedBorderDragKeepsFocusedSeparatorHighlighted(t *testing.T) {
 	const steps = 24
 	for i := 1; i <= steps; i++ {
 		_, _ = m.Update(motionAt(startX-i, startY))
+		m.SettlePointerMotion()
 		_, _ = m.Update(app.PTYDataMsg{})
 
 		frame := m.View().Content
