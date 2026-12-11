@@ -38,7 +38,7 @@ var (
 // first wait times out ("no command time after prefix t m").
 func TestTimeMarksShowWhenCommandsAndTurnsRan(t *testing.T) {
 	rc := filepath.Join(t.TempDir(), "markedrc")
-	if err := os.WriteFile(rc, []byte(markedRC+"echo BASH$((40+2))READY\n"), 0o644); err != nil {
+	if err := os.WriteFile(rc, []byte(markedRC+"printf '\\033[H\\033[2J'\necho BASH$((40+2))READY\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	term, base := attachClientBaseOut(t, nil)
