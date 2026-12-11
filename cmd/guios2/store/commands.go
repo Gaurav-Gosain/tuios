@@ -84,6 +84,13 @@ func (st *Store) ClosePane(pane string) {
 }
 
 // MovePane moves a pane of a session to the workspace n.
+// SetBuffer keeps text as the newest paste buffer of session.
+func (st *Store) SetBuffer(session, text string) {
+	if text != "" {
+		st.send("verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}})
+	}
+}
+
 func (st *Store) MovePane(session, pane string, n int) {
 	st.send("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n})
 }

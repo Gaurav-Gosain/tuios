@@ -175,7 +175,7 @@ func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 		r.arm(pane)
 		return true
 	}
-	if typesText(mods, key) {
+	if TypesText(mods, key) {
 		return false
 	}
 	if !ok {

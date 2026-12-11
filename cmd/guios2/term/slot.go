@@ -17,6 +17,10 @@ type Panes struct {
 	keys Keys
 	m    map[string]*Pane
 
+	// Hooks are what the panes ask of the app. Set them before a pane
+	// shows.
+	Hooks Hooks
+
 	// Gone reports whether the pane id has left the daemon. A slot that
 	// ends for a gone pane frees the pane. Nil keeps every pane.
 	Gone func(id string) bool
@@ -34,6 +38,7 @@ func (ps *Panes) Pane(id string) *Pane {
 	if p == nil {
 		p = New(id, ps.dial, ps.set)
 		p.Keys = ps.keys
+		p.hooks = &ps.Hooks
 		ps.m[id] = p
 	}
 	return p
