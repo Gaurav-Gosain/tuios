@@ -7324,6 +7324,126 @@ The pin adds no round trip. The two runs differ by less than the range of
 the first table in "2026-12 TRP on an impaired link" (361 to 517 ms on the
 50 ms link), so the difference is load on the machine.
 
+## 2026-12 TRP defaults: screen state and prediction
+
+`tuios connect` now turns on screen state (`--state-sync`) and predictive
+echo (`--predict on`) by default. This section measures the cost of that
+default before and after the work that made it cheaper. The harness is
+`e2e/tui/wanbench`, the same as in "2026-12 TRP on an impaired link".
+
+### Measurement conditions
+
+i7-10700, Linux 7.3.4, Go 1.27.4. Before: main at `81a4261da`. After: this
+change on the same commit. Each side builds its own tuios binary,
+so the daemon and `tuios attach` of ssh and mosh also change between the
+two runs. Compare clients inside one run. One run for each client and
+profile, through the shared build queue at nice 19 on cores 0-7, with other
+jobs on the machine. ET did not start on this machine in either run.
+
+```sh
+ET=path/to/et/build e2e/tui/wanbench/run.sh OUT .dev/tuios
+```
+
+### Where the cost went
+
+Profiles of both ends during typing and the flood showed these causes:
+
+- The VT copied each line that a scroll region moved to scrollback, about
+  24 KB per line feed. The daemon, the server view, the client and the
+  predictor each paid it.
+- The bench connects 4 times. The server kept the attach of each client
+  that exited, so it fed the flood to 4 attaches.
+- Each key changed the last-active time of the session, and the session
+  listing went to the client again every 3 s.
+- Each key cost about 4 packets down: the echo, an input ack, an output
+  ack and a bare attach ack, each in its own packet.
+
+### CPU and bytes, 50 ms link
+
+The same columns as above. Before:
+
+| Client | Near CPU, s | Far CPU, s | Total, s | Bytes down while typing |
+|---|---|---|---|---|
+| ssh | 0.03 | 3.56 | 3.59 | 16,516 |
+| mosh | 0.13 | 3.75 | 3.88 | 23,021 |
+| trp | 2.33 | 1.89 | 4.22 | 49,175 |
+| trp-state | 2.56 | 5.02 | 7.58 | 58,060 |
+| trp-predict | 3.94 | 2.25 | 6.19 | 47,968 |
+| trp-both | 3.26 | 4.53 | 7.79 | 51,568 |
+
+After:
+
+| Client | Near CPU, s | Far CPU, s | Total, s | Bytes down while typing |
+|---|---|---|---|---|
+| ssh | 0.04 | 1.63 | 1.67 | 16,928 |
+| mosh | 0.10 | 1.44 | 1.54 | 21,606 |
+| trp | 1.37 | 0.80 | 2.17 | 15,809 |
+| trp-state | 1.02 | 0.58 | 1.60 | 21,950 |
+| trp-predict | 1.53 | 0.77 | 2.30 | 15,309 |
+| trp-both | 1.52 | 0.86 | 2.38 | 21,200 |
+
+### trp-both against mosh on every link
+
+Total CPU in s and bytes down while typing.
+
+| Link | trp-both CPU before | trp-both CPU after | mosh CPU after | trp-both bytes before | trp-both bytes after | mosh bytes after |
+|---|---|---|---|---|---|---|
+| LAN | 9.62 | 2.50 | 1.92 | 52,851 | 21,798 | 23,359 |
+| 50 ms | 7.79 | 2.38 | 1.54 | 51,568 | 21,200 | 21,606 |
+| 150 ms, 1 % | 5.23 | 1.21 | 1.32 | 52,541 | 23,349 | 23,208 |
+| 300 ms, 3 %, jitter | 5.83 | 1.35 | 1.53 | 51,776 | 24,168 | 11,689 |
+
+### After, every client
+
+| Link | Client | Connect p50 | Key p50 | Key p95 | Key p50, flood | Key p95, flood | Flood to screen | MB down, flood | Recovery | CPU near | CPU far | CPU total |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| lan | mosh | 471 ms (390 to 620) | 12.5 ms | 25.6 ms | 101.3 ms | 228.9 ms | 8.4 s | 0.07 | - | 0.12 s | 1.80 s | 1.92 s |
+| lan | ssh | 388 ms (192 to 461) | 2.6 ms | 10.0 ms | 13.1 ms | 58.9 ms | 8.2 s | 0.53 | - | 0.05 s | 1.92 s | 1.97 s |
+| lan | trp-both | 71 ms (56 to 76) | 2.7 ms | 7.2 ms | 11.1 ms | 28.8 ms | 8.2 s | 4.25 | - | 1.51 s | 0.99 s | 2.50 s |
+| lan | trp-predict | 72 ms (56 to 73) | 4.1 ms | 9.4 ms | 14.4 ms | 22.9 ms | 8.1 s | 4.24 | - | 1.62 s | 0.89 s | 2.51 s |
+| lan | trp-state | 84 ms (72 to 87) | 3.4 ms | 8.5 ms | 14.8 ms | 21.7 ms | 8.1 s | 4.24 | - | 1.43 s | 0.99 s | 2.42 s |
+| lan | trp | 93 ms (81 to 122) | 3.9 ms | 8.1 ms | 15.7 ms | 22.9 ms | 8.1 s | 4.24 | - | 1.60 s | 0.99 s | 2.59 s |
+| rtt50 | mosh | 1252 ms (1097 to 2323) | 65.9 ms | 348.8 ms | 103.5 ms | 653.6 ms | 8.1 s | 0.06 | - | 0.10 s | 1.44 s | 1.54 s |
+| rtt50 | ssh | 986 ms (810 to 1898) | 54.5 ms | 146.1 ms | 62.3 ms | 71.5 ms | 8.3 s | 0.55 | - | 0.04 s | 1.63 s | 1.67 s |
+| rtt50 | trp-both | 388 ms (356 to 389) | 2.4 ms | 5.3 ms | 65.0 ms | 79.5 ms | 8.1 s | 4.24 | - | 1.52 s | 0.86 s | 2.38 s |
+| rtt50 | trp-predict | 385 ms (363 to 387) | 2.3 ms | 6.1 ms | 63.6 ms | 81.4 ms | 8.0 s | 4.23 | - | 1.53 s | 0.77 s | 2.30 s |
+| rtt50 | trp-state | 419 ms (385 to 449) | 53.6 ms | 57.1 ms | 65.2 ms | 72.8 ms | 8.1 s | 4.24 | - | 1.02 s | 0.58 s | 1.60 s |
+| rtt50 | trp | 439 ms (420 to 492) | 54.8 ms | 61.8 ms | 69.5 ms | 80.7 ms | 8.2 s | 4.23 | - | 1.37 s | 0.80 s | 2.17 s |
+| rtt150 | mosh | 2360 ms (2237 to 2629) | 190.1 ms | 214.1 ms | 209.3 ms | 380.6 ms | 8.2 s | 0.04 | - | 0.07 s | 1.25 s | 1.32 s |
+| rtt150 | ssh | 2203 ms (1958 to 2618) | 153.1 ms | 155.2 ms | 171.8 ms | 350.6 ms | 8.2 s | 0.51 | - | 0.02 s | 1.41 s | 1.43 s |
+| rtt150 | trp-both | 1018 ms (994 to 1069) | 1.7 ms | 4.4 ms | 283.5 ms | 470.0 ms | 8.2 s | 0.11 | - | 0.58 s | 0.63 s | 1.21 s |
+| rtt150 | trp-predict | 1023 ms (1001 to 1409) | 1.7 ms | 2.1 ms | 1395.5 ms | 1395.5 ms | 12.2 s | 2.15 | - | 0.66 s | 0.48 s | 1.14 s |
+| rtt150 | trp-state | 1106 ms (1014 to 1436) | 153.7 ms | 162.5 ms | 282.1 ms | 316.9 ms | 8.3 s | 0.14 | - | 0.61 s | 0.83 s | 1.44 s |
+| rtt150 | trp | 998 ms (992 to 1180) | 153.6 ms | 155.3 ms | 2091.4 ms | 2091.4 ms | 14.5 s | 2.23 | - | 0.75 s | 0.71 s | 1.46 s |
+| rtt300 | mosh | 5666 ms (4128 to 6373) | 1.4 ms | 48.1 ms | 461.0 ms | 948.6 ms | 8.1 s | 0.02 | - | 0.04 s | 1.49 s | 1.53 s |
+| rtt300 | ssh | 5278 ms (3897 to 5304) | 303.8 ms | 332.5 ms | 9502.7 ms | 9502.7 ms | 16.2 s | 0.51 | - | 0.01 s | 1.27 s | 1.28 s |
+| rtt300 | trp-both | 2240 ms (2001 to 2548) | 1.7 ms | 6.8 ms | 408.9 ms | 1094.5 ms | 8.2 s | 0.05 | - | 0.68 s | 0.67 s | 1.35 s |
+| rtt300 | trp-predict | 1981 ms (1919 to 2290) | 1.7 ms | 2.7 ms | - | - | 33.1 s | 1.48 | - | 0.74 s | 0.58 s | 1.32 s |
+| rtt300 | trp-state | 2303 ms (1936 to 2739) | 323.3 ms | 341.4 ms | 426.4 ms | 804.9 ms | 8.6 s | 0.09 | - | 0.52 s | 0.76 s | 1.28 s |
+| rtt300 | trp | 2972 ms (2288 to 2993) | 319.2 ms | 340.6 ms | - | - | 29.1 s | 1.55 | - | 0.53 s | 0.47 s | 1.00 s |
+| outage | mosh | 988 ms (962 to 1563) | - | - | - | - | - | - | 0.7, 0.6, 0.2 s | 0.05 s | 0.08 s | 0.13 s |
+| outage | ssh | 874 ms (843 to 2638) | - | - | - | - | - | - | 0.9, 0.8, 0.8 s | 0.00 s | 0.10 s | 0.10 s |
+| outage | trp-both | 489 ms (403 to 638) | - | - | - | - | - | - | 0.8, 2.0, 2.0 s | 0.15 s | 0.06 s | 0.21 s |
+| outage | trp-predict | 425 ms (394 to 457) | - | - | - | - | - | - | 0.8, 2.0, 2.0 s | 0.12 s | 0.03 s | 0.15 s |
+| outage | trp-state | 559 ms (493 to 587) | - | - | - | - | - | - | 0.7, 2.0, 2.0 s | 0.17 s | 0.09 s | 0.26 s |
+| outage | trp | 503 ms (366 to 2955) | - | - | - | - | - | - | 0.8, 2.0, 2.0 s | 0.10 s | 0.07 s | 0.17 s |
+
+### Reading
+
+- trp-both uses 69 to 77 % less CPU than before on every link, and 53 to
+  59 % fewer bytes while a person types.
+- On the 150 ms and 300 ms links trp-both uses less CPU than mosh. On the
+  LAN and the 50 ms link it uses 1.3 to 1.6 times the CPU of mosh. CPU
+  differs by up to 0.4 s between runs of the same build.
+- trp-both sends fewer bytes than mosh while a person types on the LAN and
+  the 50 ms link, and the same on the 150 ms link. On the 300 ms link mosh
+  sends half: it sends fewer, larger updates when the round trip is long.
+- A key shows in 1.7 to 2.7 ms p50 with trp-both on every link. During the
+  flood its keys take 65 ms p50 on the 50 ms link, 284 ms on the 150 ms
+  link and 409 ms on the 300 ms link. The p95 on the 300 ms link was
+  1095 ms in this run and 646 ms in a second run (before: 652 ms).
+- Recovery after an outage does not change: 2.0 s in two of three outages.
+
 ## 2026-12 the TRP image cutter is linear in the size of an APC
 
 The TRP server takes kitty images out of pane output (`imageCut` in
