@@ -31,8 +31,10 @@ type Hub struct {
 	// side that keeps trying cannot fill the log.
 	Logf func(format string, args ...any)
 
-	refusedOnce sync.Once
-	refused     atomic.Int64
+	refusedOnce  sync.Once
+	noCookieOnce sync.Once
+	dialOnce     sync.Once
+	refused      atomic.Int64
 
 	gen       func() ([]byte, error)
 	now       func() time.Time
@@ -171,6 +173,9 @@ func (h *Hub) Serve(stream io.ReadWriteCloser) {
 	defer h.release()
 	conn, err := h.target.Dial()
 	if err != nil {
+		h.dialOnce.Do(func() {
+			h.logf("X11 forwarding could not reach the display %s: %v. Later failures are not logged.", h.display, err)
+		})
 		_, _ = stream.Write(refusal(req, "X11 forwarding: the display on the other machine does not answer"))
 		return
 	}
@@ -178,6 +183,9 @@ func (h *Hub) Serve(stream io.ReadWriteCloser) {
 	if real != nil {
 		req.name, req.data = MagicCookie, real
 	} else {
+		h.noCookieOnce.Do(func() {
+			h.logf("X11 forwarding found no cookie for the display %s. X clients connect without authorization.", h.display)
+		})
 		req.name, req.data = "", nil
 	}
 	if _, err := conn.Write(req.encode()); err != nil {

@@ -63,9 +63,6 @@ func startCookieXvfb(t *testing.T) xServer {
 	return xServer{display: display, auth: auth}
 }
 
-// untrustedWorks checks that the X server takes an untrusted cookie it made
-// itself, without tuios in the way. An X server without the SECURITY
-// extension cannot, and the untrusted mode then has nothing to test.
 func untrustedWorks(t *testing.T, x xServer) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "untrusted")
