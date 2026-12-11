@@ -2,7 +2,8 @@
 # run.sh OUT TUIOS [PROFILE...]: runs every client of wanbench on each link
 # profile and writes one folder of results per profile to OUT, then a table.
 #
-# Profiles: lan, rtt50, rtt150, rtt300, outage. The default is all five.
+# Profiles: lan, rtt50, rtt150, rtt300, outage, idle. The default is all
+# but idle.
 # The far machine is a network namespace with its own tuios daemon, a TRP
 # server, sshd, and etserver when ET is set, on 10.9.0.2. The clients run on
 # 10.9.0.1. Both namespaces live in a user namespace with its own pid and
@@ -41,6 +42,7 @@ rtt50) DELAY=25ms ;;
 rtt150) DELAY=75ms LOSS=0.01 ;;
 rtt300) DELAY=150ms JITTER=20ms LOSS=0.03 ;;
 outage) DELAY=25ms PHASES=outage ;;
+idle) DELAY=25ms PHASES=idle ;;
 *)
 	echo "unknown profile $P" >&2
 	exit 2

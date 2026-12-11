@@ -351,6 +351,7 @@ type Result struct {
 	FloodBytes   int       `json:"flood_bytes"`
 	Flood        Stats     `json:"flood_link"`
 	RecoveryMs   []float64 `json:"recovery_ms"`
+	Idle         *Idle     `json:"idle,omitempty"`
 	NearCPUms    float64   `json:"near_cpu_ms"`
 	FarCPUms     float64   `json:"far_cpu_ms"`
 	Final        string    `json:"final_screen"`
@@ -394,8 +395,53 @@ func procs() map[int]proc {
 	return out
 }
 
-func cpu(root int, far string) (near, farT int64) {
+type Idle struct {
+	Seconds      float64 `json:"seconds"`
+	NearSwitches int64   `json:"near_switches"`
+	FarSwitches  int64   `json:"far_switches"`
+	NearCPUms    float64 `json:"near_cpu_ms"`
+	FarCPUms     float64 `json:"far_cpu_ms"`
+}
+
+func switches(pid int) int64 {
+	tasks, _ := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	var n int64
+	for _, t := range tasks {
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/status", pid, t.Name()))
+		if err != nil {
+			continue
+		}
+		for line := range strings.SplitSeq(string(b), "\n") {
+			k, v, ok := strings.Cut(line, ":")
+			if ok && (k == "voluntary_ctxt_switches" || k == "nonvoluntary_ctxt_switches") {
+				c, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+				n += c
+			}
+		}
+	}
+	return n
+}
+
+func idleCost(root int, far string, skip int) (nearSw, farSw, nearT, farT int64) {
 	ps := procs()
+	in := tree(ps, root)
+	for pid, p := range ps {
+		switch {
+		case pid == skip:
+		case in[pid]:
+			nearSw += switches(pid)
+			nearT += p.ticks
+		default:
+			if l, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/net", pid)); err == nil && l == far {
+				farSw += switches(pid)
+				farT += p.ticks
+			}
+		}
+	}
+	return
+}
+
+func tree(ps map[int]proc, root int) map[int]bool {
 	in := map[int]bool{root: true}
 	for changed := true; changed; {
 		changed = false
@@ -406,6 +452,12 @@ func cpu(root int, far string) (near, farT int64) {
 			}
 		}
 	}
+	return in
+}
+
+func cpu(root int, far string) (near, farT int64) {
+	ps := procs()
+	in := tree(ps, root)
 	for pid, p := range ps {
 		if in[pid] {
 			near += p.ticks
@@ -439,7 +491,8 @@ func runMain(args []string) {
 	ready := fs.String("ready", "WANBENCH-READY", "text in the pane that shows the first screen")
 	cleanup := fs.String("cleanup", "", "shell command to run after each client exits")
 	connects := fs.Int("connects", 3, "extra connects for the time to the first screen")
-	phases := fs.String("phases", "type,flood", "phases to run: type, flood, outage")
+	phases := fs.String("phases", "type,flood", "phases to run: idle, type, flood, outage")
+	idleDur := fs.Duration("idle", 30*time.Second, "length of the idle phase")
 	keysPerLine := fs.Int("keys", 50, "keys per line")
 	lines := fs.Int("lines", 2, "lines of keys")
 	floodRate := fs.Int("flood-rate", 500_000, "bytes per second of the flood")
@@ -506,6 +559,23 @@ func runMain(args []string) {
 	}
 	has := func(p string) bool { return strings.Contains(","+*phases+",", ","+p+",") }
 	rng := rand.New(rand.NewPCG(7, 7))
+	if has("idle") {
+		step("idle")
+		send("clear\r")
+		time.Sleep(3 * time.Second)
+		ns0, fs0, nt0, ft0 := idleCost(t.Pid(), farNS, *linkPid)
+		t0 := time.Now()
+		time.Sleep(*idleDur)
+		ns1, fs1, nt1, ft1 := idleCost(t.Pid(), farNS, *linkPid)
+		res.Idle = &Idle{
+			Seconds:      time.Since(t0).Seconds(),
+			NearSwitches: ns1 - ns0,
+			FarSwitches:  fs1 - fs0,
+			NearCPUms:    float64(nt1-nt0) * 1000 / clkTck,
+			FarCPUms:     float64(ft1-ft0) * 1000 / clkTck,
+		}
+		step("idle: %d near and %d far switches in %.0f s", res.Idle.NearSwitches, res.Idle.FarSwitches, res.Idle.Seconds)
+	}
 	if has("type") {
 		step("type")
 		send("clear\r")
@@ -651,6 +721,7 @@ func reportMain(dirs []string) {
 		}
 		return fmt.Sprintf("%.1f ms", pct(v, p))
 	}
+	var idle []string
 	for _, d := range dirs {
 		files, _ := filepath.Glob(filepath.Join(d, "*.json"))
 		slices.Sort(files)
@@ -677,6 +748,18 @@ func reportMain(dirs []string) {
 			fmt.Printf("| %s | %s | %.0f ms (%.0f to %.0f) | %s | %s | %s | %s | %s | %s | %s | %.2f s | %.2f s | %.2f s |\n",
 				link, r.Name, pct(r.ConnectMs, 50), lo, hi, ms(r.Keys, 50), ms(r.Keys, 95),
 				ms(r.FloodKeys, 50), ms(r.FloodKeys, 95), flood, mb, rec, r.NearCPUms/1000, r.FarCPUms/1000, (r.NearCPUms+r.FarCPUms)/1000)
+			if r.Idle != nil {
+				idle = append(idle, fmt.Sprintf("| %s | %s | %.0f s | %.1f | %.1f | %.0f ms | %.0f ms |",
+					link, r.Name, r.Idle.Seconds, float64(r.Idle.NearSwitches)/r.Idle.Seconds, float64(r.Idle.FarSwitches)/r.Idle.Seconds, r.Idle.NearCPUms, r.Idle.FarCPUms))
+			}
+		}
+	}
+	if len(idle) > 0 {
+		fmt.Println()
+		fmt.Println("| Link | Client | Idle | Switches/s near | Switches/s far | CPU near | CPU far |")
+		fmt.Println("|---|---|---|---|---|---|---|")
+		for _, l := range idle {
+			fmt.Println(l)
 		}
 	}
 }
