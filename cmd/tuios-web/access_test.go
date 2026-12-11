@@ -278,7 +278,7 @@ func TestNetworkBindNeedsAPassword(t *testing.T) {
 
 	for name, f := range map[string]webAccessFlags{
 		"random password": {host: "0.0.0.0", port: "7681", randomPassword: true},
-		"no-auth":         {host: "192.168.1.20", port: "7681", noAuth: true},
+		"no-auth":         {host: "192.168.1.20", port: "7681", noAuth: true, tls: true},
 	} {
 		if _, err := planWebAccess(&bytes.Buffer{}, f); err != nil {
 			t.Errorf("%s: refused: %v", name, err)
@@ -312,7 +312,7 @@ func TestNoAuthRefusedOnWildcardBind(t *testing.T) {
 
 	for name, f := range map[string]webAccessFlags{
 		"loopback no-auth":     {host: "127.0.0.1", port: "7681", noAuth: true},
-		"LAN address no-auth":  {host: "192.168.1.20", port: "7681", noAuth: true},
+		"LAN address no-auth":  {host: "192.168.1.20", port: "7681", noAuth: true, tls: true},
 		"wildcard random pass": {host: "0.0.0.0", port: "7681", randomPassword: true},
 	} {
 		if _, err := planWebAccess(&bytes.Buffer{}, f); err != nil {
@@ -326,6 +326,33 @@ func TestNoAuthRefusedOnWildcardBind(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "--no-auth") {
 		t.Errorf("the menu for 0.0.0.0 offers --no-auth:\n%s", out.String())
+	}
+}
+
+// TestNoAuthOnANetworkAddressNeedsTLS: sip checks the Host header only for a
+// loopback or wildcard bind. On a LAN address with --no-auth, a web page that
+// points its own name at that address passed the check and opened a shell.
+// Over TLS the browser refuses the certificate for that name, so the page
+// cannot connect.
+func TestNoAuthOnANetworkAddressNeedsTLS(t *testing.T) {
+	t.Setenv(webPasswordEnv, "")
+	for _, host := range []string{"192.168.1.20", "10.0.0.5", "fe80::1", "box.lan"} {
+		_, err := planWebAccess(&bytes.Buffer{}, webAccessFlags{host: host, port: "7681", noAuth: true, tlsArgs: " --insecure"})
+		if !errors.Is(err, errNoAuthPlainNetwork) {
+			t.Errorf("ASSERTION: --host %s --no-auth with no TLS: got %v, want a refusal", host, err)
+			continue
+		}
+		for _, want := range []string{"--auto-tls", "--random-password"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("--host %s --no-auth: the refusal does not name %s: %v", host, want, err)
+			}
+		}
+		if _, err := planWebAccess(&bytes.Buffer{}, webAccessFlags{host: host, port: "7681", noAuth: true, tls: true}); err != nil {
+			t.Errorf("--host %s --no-auth with TLS: refused: %v", host, err)
+		}
+	}
+	if _, err := planWebAccess(&bytes.Buffer{}, webAccessFlags{host: "127.0.0.1", port: "7681", noAuth: true}); err != nil {
+		t.Errorf("--host 127.0.0.1 --no-auth: refused: %v", err)
 	}
 }
 

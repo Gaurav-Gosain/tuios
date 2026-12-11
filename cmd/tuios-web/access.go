@@ -46,6 +46,8 @@ var errNoAuthWildcard = errors.New("refusing --no-auth on an address that listen
 
 var errNoWebAuth = errors.New("refusing to serve with no password")
 
+var errNoAuthPlainNetwork = errors.New("refusing --no-auth without TLS on a network address")
+
 func planWebAccess(w io.Writer, f webAccessFlags) (*webAccess, error) {
 	a := &webAccess{user: f.user}
 	if a.user == "" {
@@ -92,6 +94,10 @@ func planWebAccess(w io.Writer, f webAccessFlags) (*webAccess, error) {
 	}
 
 	loopback := isLoopbackHost(f.host)
+	if f.noAuth && !loopback && !f.tls {
+		return nil, fmt.Errorf("%w, such as %s. A web page can point its own name at this address and then open a shell. Add --auto-tls, or set a password with --random-password or --password-file",
+			errNoAuthPlainNetwork, f.host)
+	}
 	a.loopback = loopback
 	if len(f.allowHosts) > 0 {
 		if err := checkAllowHosts(f, a.password != ""); err != nil {
