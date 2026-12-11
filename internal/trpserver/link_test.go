@@ -155,11 +155,12 @@ func refused(t *testing.T, c net.Conn, want string) {
 //     it must be refused, and the daemon must see no new link connection.
 func TestLinkStreamsHoldTheirKeys(t *testing.T) {
 	d := startFakeDaemon(t)
-	plain, link, other, restricted := newSigner(t), newSigner(t), newSigner(t), newSigner(t)
+	plain, link, other, restricted, shell := newSigner(t), newSigner(t), newSigner(t), newSigner(t), newSigner(t)
 	dir := t.TempDir()
 	keys := filepath.Join(dir, "authorized_keys")
 	body := keyLine("", plain) +
-		keyLine(`command="/usr/local/bin/tuios stdio-proxy --as laptop",restrict`, link) +
+		keyLine(`command="'/opt/My Apps/tuios' stdio-proxy --as laptop",restrict`, link) +
+		keyLine(`command="sh -c tuios stdio-proxy --as laptop",restrict`, shell) +
 		keyLine(`command="bash",restrict`, other) +
 		keyLine("restrict", restricted)
 	if err := os.WriteFile(keys, []byte(body), 0o600); err != nil {
@@ -242,7 +243,7 @@ func TestLinkStreamsHoldTheirKeys(t *testing.T) {
 		t.Fatalf("ASSERTION: a link-only key reached the main socket %d times", n)
 	}
 
-	for name, s := range map[string]ssh.Signer{"another forced command": other, "restrict with no command": restricted} {
+	for name, s := range map[string]ssh.Signer{"another forced command": other, "restrict with no command": restricted, "a shell around the proxy": shell} {
 		if _, err := dial(trpclient.Options{Signers: []ssh.Signer{s}}); err == nil {
 			t.Fatalf("ASSERTION: a key with %s connected", name)
 		}

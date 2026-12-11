@@ -35,18 +35,11 @@ func (a linkAuth) Authorize(key ssh.PublicKey, remote net.Addr) (session.Princip
 }
 
 func linkCommand(cmd string) (string, bool) {
-	f := strings.Fields(cmd)
-	i := -1
-	for j, w := range f {
-		if w == "stdio-proxy" {
-			i = j
-			break
-		}
-	}
-	if i < 1 || path.Base(f[i-1]) != "tuios" {
+	argv, ok := shellWords(cmd)
+	if !ok || len(argv) < 2 || path.Base(argv[0]) != "tuios" || argv[1] != "stdio-proxy" {
 		return "", false
 	}
-	rest := f[i+1:]
+	rest := argv[2:]
 	var name string
 	switch {
 	case len(rest) == 0:
@@ -62,6 +55,66 @@ func linkCommand(cmd string) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+func shellWords(s string) ([]string, bool) {
+	var (
+		words  []string
+		cur    strings.Builder
+		inWord bool
+	)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t':
+			if inWord {
+				words = append(words, cur.String())
+				cur.Reset()
+				inWord = false
+			}
+		case c == '\'':
+			end := strings.IndexByte(s[i+1:], '\'')
+			if end < 0 {
+				return nil, false
+			}
+			cur.WriteString(s[i+1 : i+1+end])
+			i += end + 1
+			inWord = true
+		case c == '"':
+			i++
+			for ; i < len(s) && s[i] != '"'; i++ {
+				switch {
+				case s[i] == '$' || s[i] == '`':
+					return nil, false
+				case s[i] == '\\' && i+1 < len(s) && strings.IndexByte("\"\\", s[i+1]) >= 0:
+					i++
+				case s[i] == '\\':
+					return nil, false
+				}
+				cur.WriteByte(s[i])
+			}
+			if i == len(s) {
+				return nil, false
+			}
+			inWord = true
+		case c == '\\':
+			if i+1 == len(s) || s[i+1] < 0x20 || s[i+1] == 0x7f {
+				return nil, false
+			}
+			i++
+			cur.WriteByte(s[i])
+			inWord = true
+		case c < 0x20 || c == 0x7f || strings.IndexByte("|&;<>()$`*?[]{}~#!", c) >= 0:
+			return nil, false
+		default:
+			cur.WriteByte(c)
+			inWord = true
+		}
+	}
+	if inWord {
+		words = append(words, cur.String())
+	}
+	return words, true
 }
 
 func (cs *clientSession) linkRefusal(fam frame.Family) string {
@@ -101,10 +154,14 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		st.Abort(session.CodeOK)
 	})
 	defer stop()
-	relayLink(st, conn, lo.HalfClose)
+	var out io.Writer = st
+	if lo.Bulk {
+		out = session.PaceStream(st, lc.pacer)
+	}
+	relayLink(st, out, conn, lo.HalfClose)
 }
 
-func relayLink(st transport.Stream, conn net.Conn, halfClose bool) {
+func relayLink(st transport.Stream, out io.Writer, conn net.Conn, halfClose bool) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -120,11 +177,14 @@ func relayLink(st transport.Stream, conn net.Conn, halfClose bool) {
 		}
 		_ = conn.Close()
 	}()
-	_, err := io.Copy(st, conn)
-	if err == nil {
-		_ = st.CloseWrite()
-	} else {
+	_, err := io.Copy(out, conn)
+	switch {
+	case err != nil:
 		st.Abort(session.CodeOK)
+	case halfClose:
+		_ = st.CloseWrite()
+	default:
+		_ = st.Close()
 	}
 	<-done
 	_ = conn.Close()
