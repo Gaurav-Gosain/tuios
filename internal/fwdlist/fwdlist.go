@@ -116,11 +116,18 @@ func List(dir string) []Record {
 	if dir == "" {
 		return nil
 	}
-	socks, _ := filepath.Glob(filepath.Join(dir, "*.sock"))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var out []Record
-	for _, s := range socks {
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".sock") {
+			continue
+		}
+		s := filepath.Join(dir, entry.Name())
 		wg.Go(func() {
 			rec, err := read(s)
 			if err != nil {

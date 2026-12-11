@@ -36,3 +36,24 @@ func TestListAfterStopDropsTheForward(t *testing.T) {
 		cancel()
 	}
 }
+
+func TestListInLiteralDirectory(t *testing.T) {
+	dir, err := os.MkdirTemp("", "fwd[")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	want := Record{Host: "build", Port: 5173, Local: 40000, PID: os.Getpid()}
+	unlist, err := Serve(ctx, dir, want, cancel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlist()
+
+	recs := List(dir)
+	if len(recs) != 1 || recs[0].Host != want.Host || recs[0].Local != want.Local {
+		t.Fatalf("List(%q) = %+v, want the running forward %s:%d", dir, recs, want.Host, want.Local)
+	}
+}
