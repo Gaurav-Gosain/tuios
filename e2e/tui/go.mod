@@ -29,7 +29,6 @@ require (
 	charm.land/lipgloss/v2 v2.1.1 // indirect
 	charm.land/ssh v0.4.3 // indirect
 	charm.land/tone v0.2.0 // indirect
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3 // indirect
 	github.com/Gaurav-Gosain/tuiffects v0.7.1 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be // indirect
@@ -46,7 +45,6 @@ require (
 	github.com/epilande/go-devicons v0.0.0-20250505162540-0661cab71a28 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
-	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/lrstanley/bubbletint/v2 v2.0.2 // indirect
 	github.com/lrstanley/go-nf v0.0.0-20261113000353-c3e5e7061bf4 // indirect
