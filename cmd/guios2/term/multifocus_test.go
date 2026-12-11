@@ -48,7 +48,7 @@ func TestMultifocusMirrorsTyping(t *testing.T) {
 	tt.Type("z")
 	tt.Type("ls")
 	tt.Key(0, ui.KeyEnter)
-	settle(tt, func() bool { return links["b"].sent() == "ls\r" })
+	settle(tt, func() bool { return links["a"].sent() == "ls\r" && links["b"].sent() == "ls\r" })
 	if a, b, c := links["a"].sent(), links["b"].sent(), links["c"].sent(); a != "ls\r" || b != "ls\r" || c != "" {
 		t.Errorf("a got %q, b got %q, c got %q; want \"ls\\r\", \"ls\\r\" and nothing", a, b, c)
 	}
