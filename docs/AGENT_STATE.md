@@ -3969,8 +3969,8 @@ an id a pane reported from being read by any shell as anything but one
 argument: the command is built from the manifest and the stored id only, and
 nothing from the old command line, its prompt or its environment is replayed.
 
-A pane that ran on another machine comes back on this one without its id,
-since the conversation is on that machine.
+A pane that ran on another machine comes back without its id. It opens a
+new shell on that machine, and the conversation stays there.
 
 #### Kept flags
 

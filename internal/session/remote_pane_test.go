@@ -356,20 +356,15 @@ func waitForPaneText(t *testing.T, pty *PTY, want string, budget time.Duration) 
 	return last
 }
 
-// TestARestoredWindowStopsClaimingAnotherMachine.
+// TestARestoredWindowStaysOnItsMachine.
 //
-// Resurrection respawns a shell on this machine from saved state. It does not
-// dial a host, and it runs at daemon start when no link is up yet, so a window
-// whose process used to be elsewhere comes back here.
+// Resurrection runs at daemon start, before any link is up. A window whose
+// process ran on build must not come back as a local shell that wears build's
+// name. It keeps its host and its folder, and its pane waits for the link.
 //
-// The record has to say so. The frame marks a pane with the machine its shell
-// runs on, and the whole value of that mark is that it is believed: a restored
-// pane still labelled with another machine is a local shell wearing a remote
-// machine's name, which is worse than no mark at all.
-//
-// Negative control: without the reset in restoreSession the restored window
-// still reports the host and this fails.
-func TestARestoredWindowStopsClaimingAnotherMachine(t *testing.T) {
+// Negative control: with the old reset in restoreSession, which cleared the
+// host and the folder, the restored window reports no host and this fails.
+func TestARestoredWindowStaysOnItsMachine(t *testing.T) {
 	d, _ := startTestDaemon(t)
 
 	state := &SessionState{
@@ -394,11 +389,18 @@ func TestARestoredWindowStopsClaimingAnotherMachine(t *testing.T) {
 	if len(windows) != 1 {
 		t.Fatalf("the restored session has %d windows, want 1", len(windows))
 	}
-	if got := windows[0].Host; got != "" {
-		t.Errorf("a window restored on this machine still says its process is on %q", got)
+	if got := windows[0].Host; got != "build" {
+		t.Errorf("the restored window says its process is on %q, want build", got)
 	}
-	if got := windows[0].Cwd; got == "/srv/only-on-the-build-box" {
-		t.Errorf("the restored shell was started in the other machine's directory: %q", got)
+	if got := windows[0].Cwd; got != "/srv/only-on-the-build-box" {
+		t.Errorf("the restored window lost its folder on build: %q", got)
+	}
+	pty := sess.GetPTY(windows[0].PTYID)
+	if pty == nil {
+		t.Fatal("the restored window has no pane")
+	}
+	if _, remote := pty.pty.(*remotePane); !remote {
+		t.Errorf("the restored window runs a %T, want a pane on build", pty.pty)
 	}
 }
 

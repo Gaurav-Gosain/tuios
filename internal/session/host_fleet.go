@@ -177,6 +177,9 @@ func (f *hostFleet) onStatus(host string, status federation.Status) {
 	}
 	if status == federation.StatusUp {
 		f.d.outbox.kick(host)
+		for _, s := range f.d.manager.AllSessions() {
+			s.WakeWaitingPanes(host)
+		}
 	}
 	if f.d.outbox.count(host) > 0 {
 		f.d.outbox.noteAttention(host)

@@ -59,6 +59,8 @@ type remotePane struct {
 	xpixel, ypixel int
 	pixels         bool
 	kitty          *kittyLinkNear
+	kittyToken     string
+	wait           *remoteWait
 
 	out      []paneOut
 	outBytes int
@@ -131,6 +133,7 @@ func openRemotePane(ctx context.Context, fed paneFederation, host string, spec h
 		p.grace = time.Duration(opened.Grace) * time.Second
 	}
 	if token := opened.KittyMediaToken; token != "" {
+		p.kittyToken = token
 		p.kitty = &kittyLinkNear{fetch: func(id string) (io.ReadCloser, int64, error) {
 			return p.fetchKittyMedium(token, id)
 		}}
@@ -220,6 +223,12 @@ func (p *remotePane) readRaw(b []byte) (int, error) {
 		br, pending := p.br, p.pendingErr
 		p.pendingErr = nil
 		p.mu.Unlock()
+		if br == nil {
+			if n, err := p.readWaiting(b); n > 0 || err != nil {
+				return n, err
+			}
+			continue
+		}
 		err := pending
 		if err == nil {
 			var n int
@@ -256,6 +265,10 @@ func (p *remotePane) Write(b []byte) (int, error) {
 	if err := p.refuseLocked(); err != nil {
 		p.mu.Unlock()
 		return 0, err
+	}
+	if p.br == nil {
+		p.mu.Unlock()
+		return 0, errPaneWaiting
 	}
 	if p.link != "" {
 		p.mu.Unlock()
@@ -394,6 +407,9 @@ func (p *remotePane) SetWinsize(width, height, xpixel, ypixel int) error {
 	if err := p.refuseLocked(); err != nil {
 		return err
 	}
+	if p.br == nil {
+		return nil
+	}
 	p.queueSizeLocked(paneOut{width: width, height: height, xpixel: xpixel, ypixel: ypixel})
 	return nil
 }
@@ -459,6 +475,9 @@ func (p *remotePane) Close() error {
 	p.mu.Unlock()
 	if p.resumeToken != "" && p.fed != nil {
 		go p.closeFar()
+	}
+	if stream == nil {
+		return nil
 	}
 	return stream.Close()
 }
@@ -633,21 +652,7 @@ func (s *Session) openRemotePaneFor(windowID, host string, width, height int, cw
 	if fed == nil {
 		return nil, errfmt.Errorf("this daemon has no links, so a window cannot be put on %s. Add it to the [hosts] table in the config", host)
 	}
-	spec := hostedPaneSpec{
-		Width:   width,
-		Height:  height,
-		Cwd:     cwd,
-		Command: command,
-		Session: s.Name(),
-	}
-	if s.onRemotePane != nil {
-		spec.Window = windowID
-	}
-	spec.Resumable = true
-	spec.KittyMedia = true
-	if s.config != nil {
-		spec.Term, spec.ColorTerm = s.config.Term, s.config.ColorTerm
-	}
+	spec := s.hostedSpec(windowID, width, height, cwd, command)
 	ctx, cancel := context.WithTimeout(context.Background(), remotePaneOpenBudget)
 	defer cancel()
 	p, err := openRemotePane(ctx, fed, host, spec)
@@ -666,7 +671,7 @@ func (p *remotePane) Foreground() (foregroundInfo, bool) {
 	info, running := p.fg, p.fgRunning
 	asked, closed, inflight := p.fgAt, p.closed, p.fgInflight
 	stale := time.Since(asked) > remotePaneAgentTTL
-	if !closed && stale && !inflight {
+	if !closed && stale && !inflight && p.id != "" {
 		p.fgInflight = true
 		go p.refreshForeground()
 	}
@@ -715,7 +720,7 @@ func (p *remotePane) Cwd() (string, bool) {
 	p.mu.Lock()
 	cwd, asked, closed, inflight := p.cwd, p.cwdAt, p.closed, p.cwdInflight
 	stale := time.Since(asked) > remotePaneCwdTTL
-	if !closed && stale && !inflight {
+	if !closed && stale && !inflight && p.id != "" {
 		p.cwdInflight = true
 		go p.refreshCwd()
 	}
@@ -726,7 +731,7 @@ func (p *remotePane) Cwd() (string, bool) {
 func (p *remotePane) askCwd() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || p.cwdInflight {
+	if p.closed || p.cwdInflight || p.id == "" {
 		return
 	}
 	p.cwdInflight = true

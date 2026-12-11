@@ -881,8 +881,9 @@ What comes back:
 - The scratch terminal's history. Other popups do not come back, so their
   history is not saved.
 
-A pane that ran on another machine through `[hosts]` comes back as a shell on
-this machine, without history. That machine keeps its own copy.
+A pane that ran on another machine through `[hosts]` comes back without
+history. That machine keeps its own copy. See
+[After a daemon restart](#after-a-daemon-restart).
 
 Copy mode, search and hints reach the restored lines like any other history.
 An agent pane keeps its resume offer. The resumed agent starts under the
@@ -1016,6 +1017,22 @@ processes are.
 A pane whose shell is elsewhere says so on its title bar, as `build:name`. This
 is not optional: two panes side by side are otherwise identical, and the same
 typed line is a different act depending on which machine answers it.
+
+### After a daemon restart
+
+A restored window that ran on another machine stays on that machine. The
+daemon restores it before the link to the machine is up, so the window waits:
+
+- Its title bar says `[waiting] build:name`.
+- The pane says that the window ran on `build` and opens there again when the
+  link is up. While the link stays down, the pane shows the last error.
+- When the link comes up, a new shell starts on `build` in the folder the
+  window had. The pane says that the link is up.
+- Keys typed while the window waits are not sent.
+
+When `build` is no longer in the `[hosts]` table, the window does not open.
+Its title bar says `[ended] build:name`, and the pane says why. Close it, or
+add the machine again and open a new window.
 
 ### Agents in a pane on another machine
 

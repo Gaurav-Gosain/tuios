@@ -2011,6 +2011,7 @@ type ptySpawn struct {
 	command               []string
 	env                   []string
 	host                  string
+	waitHost              bool
 	restored              *restoreSpec
 	onExit                func(ptyID string)
 	stdout                *os.File
@@ -2081,7 +2082,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		cmd         *exec.Cmd
 		err         error
 	)
-	if sp.host != "" {
+	if sp.waitHost {
+		ptyInstance = s.waitingRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd)
+	} else if sp.host != "" {
 		ptyInstance, err = s.openRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd, sp.command)
 		if err != nil {
 			cancel()

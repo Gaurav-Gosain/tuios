@@ -163,9 +163,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		ptyHeight := max(w.Height-2, 1)
 
 		if w.Host != "" {
-			debugLog("[DEBUG] restored window %s ran on %s; it comes back on this machine", shortID(w.ID), w.Host)
-			w.Host = ""
-			w.Cwd = ""
+			w.Kind, w.URI = "", ""
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
@@ -179,9 +177,12 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		sess.noteStartDir(w.ID, w.StartDir)
 		var pty *PTY
 		var err error
-		if w.Kind != "" && w.Kind != "terminal" {
+		switch {
+		case w.Host != "":
+			pty, err = sess.restoreRemotePTY(w.ID, w.Host, ptyWidth, ptyHeight, w.Cwd, w.Workspace, onExit)
+		case w.Kind != "" && w.Kind != "terminal":
 			pty, err = sess.restorePlaceholderPTY(w.ID, ptyWidth, ptyHeight, w.Cwd, w.Kind, w.URI, w.Workspace, onExit)
-		} else {
+		default:
 			pty, err = sess.restorePTYWithGrants(w.ID, ptyWidth, ptyHeight, w.Cwd, savedGrants(w.Grants), history[w.ID], w.Workspace, onExit)
 		}
 		if err != nil {
