@@ -17,8 +17,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-
-	"github.com/Gaurav-Gosain/mygo"
 )
 
 // Version changes whenever the protocol changes in a way the other side
@@ -801,11 +799,16 @@ func Home() string {
 	return h
 }
 
+// IsDev reports whether this is a development build. The default reads
+// MYGO_ENV. An app sets it to its UI toolkit's check, which also knows about
+// production builds, before it reads Name, Dir or the listen port.
+var IsDev = func() bool { return os.Getenv("MYGO_ENV") != "production" }
+
 // Name names kero's directories: "kero", or "kero-dev" for a development
 // build, so that it runs a daemon, sessions and settings of its own beside
 // the installed Kero.
 func Name() string {
-	if mygo.IsDev() {
+	if IsDev() {
 		return "guios-dev"
 	}
 	return "guios"
