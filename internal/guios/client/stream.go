@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"maps"
 	"os"
@@ -14,9 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/plugins/terminal"
-	"github.com/Gaurav-Gosain/mygo/ui"
-
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
@@ -25,7 +23,7 @@ import (
 )
 
 // Stream is a pane's terminal stream: an io.ReadWriteCloser for the terminal
-// plugin's Conn, with ResizePixels and UseTheme. It is the daemon's
+// plugin's Conn, with ResizePixels and UseColors. It is the daemon's
 // stream-pane: a snapshot of the pane with up to 500 rows of history, then
 // the pane's output as the program wrote it, resizes in band.
 //
@@ -480,19 +478,25 @@ func (s *Stream) CellSize() (w, h int) {
 	return s.lease[2], s.lease[3]
 }
 
-// UseTheme tells the daemon the colours the view shows, so a program that
+// Colors are the colours a view shows a terminal in.
+type Colors struct {
+	Background, Foreground color.RGBA
+	Palette                []color.RGBA
+}
+
+// UseColors tells the daemon the colours the view shows, so a program that
 // asks the terminal for them (OSC 10, 11 and 4) gets this view's while no
 // TUI client shows the session.
-func (s *Stream) UseTheme(th *terminal.Theme) error {
-	if th == nil || s.renew {
+func (s *Stream) UseColors(c Colors) error {
+	if s.renew {
 		return nil
 	}
-	hex := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
-	pal := make([]string, len(th.Palette))
-	for i, c := range th.Palette {
-		pal[i] = hex(c)
+	hex := func(c color.RGBA) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+	pal := make([]string, len(c.Palette))
+	for i, p := range c.Palette {
+		pal[i] = hex(p)
 	}
-	r := session.ViewerReport{Bg: hex(th.Background), Fg: hex(th.Foreground), Palette: strings.Join(pal, ",")}
+	r := session.ViewerReport{Bg: hex(c.Background), Fg: hex(c.Foreground), Palette: strings.Join(pal, ",")}
 	s.leaseMu.Lock()
 	s.theme = &r
 	s.leaseMu.Unlock()

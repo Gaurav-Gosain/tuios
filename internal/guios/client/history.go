@@ -5,11 +5,19 @@ import (
 	"math"
 	"sync"
 
-	"github.com/Gaurav-Gosain/mygo/plugins/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 const historyFetch = 1000
+
+// HistoryHolder is the terminal that FetchHistory adds rows to.
+type HistoryHolder interface {
+	// PrependHistory adds rows, as the daemon encodes them, above the
+	// oldest row the terminal holds.
+	PrependHistory(rows []byte) (int, error)
+	// HistoryRows is the number of history rows the terminal holds.
+	HistoryRows() int
+}
 
 type history struct {
 	mu         sync.Mutex
@@ -50,7 +58,7 @@ func (h *history) written() {
 // daemon gives row ids and has older rows. The terminal calls for it as
 // its view nears the top (terminal.Options.OnNearTop). It blocks on the
 // daemon: call it on a goroutine of its own.
-func (s *Stream) FetchHistory(t *terminal.Terminal) {
+func (s *Stream) FetchHistory(t HistoryHolder) {
 	h := &s.hist
 	h.mu.Lock()
 	if t == nil || !h.ok || h.done || h.busy || h.unwritten {
@@ -91,7 +99,7 @@ func (s *Stream) FetchHistory(t *terminal.Terminal) {
 	}
 }
 
-func (s *Stream) heldOldest(t *terminal.Terminal) int64 {
+func (s *Stream) heldOldest(t HistoryHolder) int64 {
 	n := t.HistoryRows()
 	if n == 0 {
 		return 0

@@ -29,6 +29,7 @@ import (
 )
 
 func main() {
+	proto.IsDev = mygo.IsDev
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
 		fmt.Println("guios", client.Version)
 		return

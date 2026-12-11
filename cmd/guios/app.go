@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"log"
 	"net/url"
 	"os"
@@ -721,6 +722,18 @@ func (a *App) dropTerm(id string) {
 		a.find.pane = ""
 	}
 	a.lru = slices.DeleteFunc(a.lru, func(x string) bool { return x == id })
+}
+
+func (g *gated) UseTheme(th *terminal.Theme) error {
+	if th == nil {
+		return nil
+	}
+	rgba := func(c ui.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, c.A} }
+	pal := make([]color.RGBA, len(th.Palette))
+	for i, c := range th.Palette {
+		pal[i] = rgba(c)
+	}
+	return g.UseColors(client.Colors{Background: rgba(th.Background), Foreground: rgba(th.Foreground), Palette: pal})
 }
 
 type gated struct {

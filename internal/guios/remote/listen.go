@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 // Listen is one of kerod's network listeners, as the configuration's
@@ -57,7 +57,7 @@ func ParseListen(s string) (Listen, error) {
 // DefaultPort, or the next for a development build, whose kerod then
 // listens beside the installed Kero's on the same machine.
 func ListenPort() string {
-	if mygo.IsDev() {
+	if proto.IsDev() {
 		return "7374"
 	}
 	return DefaultPort
