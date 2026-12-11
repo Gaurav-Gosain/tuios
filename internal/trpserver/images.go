@@ -256,6 +256,7 @@ func (s *imageStore) drop(ref session.ImageRef) {
 
 func (a *attachment) cutImages(pane string, data []byte) {
 	ring := a.ring(pane)
+	v := a.view(pane)
 	a.mu.Lock()
 	cut := a.cuts[pane]
 	if cut == nil {
@@ -264,7 +265,11 @@ func (a *attachment) cutImages(pane string, data []byte) {
 	}
 	a.mu.Unlock()
 	cut.feed(data, func(b []byte) {
-		if len(b) > 0 {
+		switch {
+		case len(b) == 0:
+		case v != nil:
+			v.write(b)
+		default:
 			_, _ = ring.Write(b)
 		}
 	}, func(keys string, img []byte) bool {
@@ -274,6 +279,9 @@ func (a *attachment) cutImages(pane string, data []byte) {
 			return false
 		}
 		ring.AddRef(imageRef(pane, keys, hash))
+		if v != nil {
+			v.noteImage()
+		}
 		return true
 	})
 }

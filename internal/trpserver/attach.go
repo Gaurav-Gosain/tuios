@@ -37,6 +37,7 @@ type attachment struct {
 	rings     map[string]*session.OutputRing
 	views     map[string]*paneView
 	cuts      map[string]*imageCut
+	acks      map[string]*heldAcks
 	lc        *linkConn
 	stateSync bool
 
@@ -104,6 +105,7 @@ func (a *attachment) ended() bool {
 
 func (a *attachment) close(err error) {
 	a.once.Do(func() {
+		a.cs.s.cfg.Logf("trp: an attach ended: %v", err)
 		a.err = err
 		close(a.done)
 		a.out.Close(err)
@@ -226,16 +228,13 @@ func (a *attachment) readDaemon() {
 		if m.Type == tuiosession.MsgPTYOutput {
 			pane, data, err := tuiosession.ParseBinaryPTYMessage(m.Payload)
 			if err == nil {
+				a.flushAcks(pane)
 				r := a.ring(pane)
 				if r == nil {
 					a.close(errAttachMemory)
 					return
 				}
-				if v := a.view(pane); v != nil {
-					v.write(data)
-				} else {
-					a.cutImages(pane, data)
-				}
+				a.cutImages(pane, data)
 			}
 			continue
 		}
@@ -341,11 +340,14 @@ func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st tra
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
 	}
-	err = session.ServeInput(lc.ctx, st, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
+	h := &heldAcks{Stream: st}
+	a.holdAcks(pane, h)
+	defer a.dropAcks(pane, h)
+	err = session.ServeInput(lc.ctx, h, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
 	if err != nil && !errors.Is(err, io.EOF) && lc.ctx.Err() == nil {
 		cs.s.cfg.Logf("trp: the input of pane %s ended: %v", pane, err)
 		st.Abort(session.CodeOK)
 		return
 	}
-	_ = st.Close()
+	_ = h.Close()
 }

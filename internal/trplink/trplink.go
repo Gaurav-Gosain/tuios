@@ -223,7 +223,11 @@ func (in *Inbox) take(f *msg.Attach) (Message, bool, error) {
 	return m, true, nil
 }
 
-const ackEvery = 100 * time.Millisecond
+const (
+	ackEvery  = 100 * time.Millisecond
+	ackIdle   = time.Second
+	ackFrames = 8
+)
 
 // Run carries the attach on st until st or ctx ends. Each side first sends
 // the highest seq it got, then every frame of out after the seq the peer
@@ -364,26 +368,39 @@ func ackLoop(ctx context.Context, in *Inbox, acked *atomic.Uint64, got <-chan st
 	t := time.NewTimer(ackEvery)
 	t.Stop()
 	defer t.Stop()
+	var since time.Time
 	for {
+		n := in.Received()
+		if n == acked.Load() {
+			since = time.Time{}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-got:
+			}
+			continue
+		}
+		if since.IsZero() {
+			since = time.Now()
+		}
+		due := since.Add(ackIdle)
+		if n-acked.Load() >= ackFrames {
+			due = since.Add(ackEvery)
+		}
+		t.Reset(time.Until(due))
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-got:
-		}
-		t.Reset(ackEvery)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
+			t.Stop()
+			continue
 		case <-t.C:
-		}
-		select {
-		case <-got:
-		default:
 		}
 		if in.Received() != acked.Load() {
 			if err := send(&msg.Attach{}); err != nil {
 				return err
 			}
 		}
+		since = time.Time{}
 	}
 }

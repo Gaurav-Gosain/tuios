@@ -69,6 +69,7 @@ type paneState struct {
 	shownSeq uint64
 	ackSeq   uint64
 	ackAt    time.Time
+	ackOut   uint64
 	ackTimer *time.Timer
 }
 
@@ -93,7 +94,8 @@ type bridge struct {
 	panes     map[string]*paneState
 	inputs    map[string]*inputLane
 	conn      transport.Conn
-	attachSt  transport.Stream
+	attachSt  *detachStream
+	attachEnd chan struct{}
 	ended     bool
 	err       error
 	gaps      int
@@ -154,10 +156,13 @@ func (b *bridge) runAttach(conn transport.Conn) {
 	if err != nil {
 		return
 	}
+	end := make(chan struct{})
+	defer close(end)
+	ds := &detachStream{Stream: st}
 	b.mu.Lock()
-	b.attachSt = st
+	b.attachSt, b.attachEnd = ds, end
 	b.mu.Unlock()
-	err = trplink.Run(conn.Context(), st, b.out, &b.in, b.deliver)
+	err = trplink.Run(conn.Context(), ds, b.out, &b.in, b.deliver)
 	if pe, ok := errors.AsType[*trplink.PeerError](err); ok {
 		b.end(pe)
 		return
@@ -267,6 +272,13 @@ func (b *bridge) holdFor(name string) (uint64, bool) {
 	return 0, false
 }
 
+func (b *bridge) pumpFailedLocked(err error) {
+	if errors.Is(err, io.ErrClosedPipe) {
+		return
+	}
+	b.endLocked(err)
+}
+
 func (b *bridge) pump() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -279,7 +291,7 @@ func (b *bridge) pump() {
 				err := b.writeMessage(m.Pane, m.Data)
 				b.mu.Lock()
 				if err != nil {
-					b.endLocked(err)
+					b.pumpFailedLocked(err)
 					return
 				}
 				b.cond.Broadcast()
@@ -295,7 +307,7 @@ func (b *bridge) pump() {
 				err := b.writePane(name, data)
 				b.mu.Lock()
 				if err != nil {
-					b.endLocked(err)
+					b.pumpFailedLocked(err)
 					return
 				}
 				wrote = true
@@ -316,7 +328,7 @@ func (b *bridge) pump() {
 				err := writeImage(b.remote, name, ins.keys, img)
 				b.mu.Lock()
 				if err != nil {
-					b.endLocked(err)
+					b.pumpFailedLocked(err)
 					return
 				}
 				wrote = true
@@ -348,7 +360,7 @@ func (b *bridge) pump() {
 			err := b.writePane(name, data)
 			b.mu.Lock()
 			if err != nil {
-				b.endLocked(err)
+				b.pumpFailedLocked(err)
 				return
 			}
 			wrote = true
@@ -453,21 +465,66 @@ func (b *bridge) watchInput(conn transport.Conn, pane string, lane *inputLane, s
 }
 
 func (b *bridge) finish() {
-	deadline := time.Now().Add(2 * time.Second)
-	for b.out.Pending() > 0 && time.Now().Before(deadline) {
+	now := time.Now()
+	b.detach(now.Add(time.Second), now.Add(2*time.Second))
+	b.end(io.EOF)
+}
+
+func (b *bridge) detach(flushBy, endBy time.Time) {
+	for b.out.Pending() > 0 && time.Now().Before(flushBy) {
 		select {
 		case <-b.c.ctx.Done():
-			deadline = time.Now()
-		case <-time.After(20 * time.Millisecond):
+			return
+		case <-time.After(10 * time.Millisecond):
 		}
 	}
 	b.mu.Lock()
-	st := b.attachSt
+	st, end := b.attachSt, b.attachEnd
 	b.mu.Unlock()
-	if st != nil {
-		_ = st.CloseWrite()
+	if st == nil {
+		return
 	}
-	b.end(io.EOF)
+	_ = st.CloseWrite()
+	t := time.NewTimer(time.Until(endBy))
+	defer t.Stop()
+	select {
+	case <-end:
+	case <-t.C:
+		return
+	case <-b.c.ctx.Done():
+		return
+	}
+	st.drain(endBy)
+}
+
+type detachStream struct {
+	transport.Stream
+	mu     sync.Mutex
+	shut   bool
+	drain1 sync.Once
+}
+
+func (s *detachStream) drain(by time.Time) {
+	s.drain1.Do(func() {
+		_ = s.SetReadDeadline(by)
+		_, _ = io.Copy(io.Discard, s.Stream)
+	})
+}
+
+func (s *detachStream) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.shut {
+		return len(p), nil
+	}
+	return s.Stream.Write(p)
+}
+
+func (s *detachStream) CloseWrite() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shut = true
+	return s.Stream.CloseWrite()
 }
 
 func (b *bridge) end(err error) {

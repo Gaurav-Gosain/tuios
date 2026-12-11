@@ -134,7 +134,7 @@ func (b *bridge) writeMessage(pane string, data []byte) error {
 			if m.ParsePayload(&p) == nil && p.Width > 0 && p.Height > 0 {
 				pre = pr.clear(pre)
 				if pr.term == nil {
-					pr.term = vt.NewWithScrollback(p.Width, p.Height, 1)
+					pr.term = newPredictTerm(p.Width, p.Height)
 				} else {
 					pr.term.Resize(p.Width, p.Height)
 				}
@@ -143,7 +143,7 @@ func (b *bridge) writeMessage(pane string, data []byte) error {
 			var p tuiosession.TerminalStatePayload
 			if m.ParsePayload(&p) == nil && p.State != nil && p.State.Width > 0 && p.State.Height > 0 {
 				pre = pr.clear(pre)
-				pr.term = vt.NewWithScrollback(p.State.Width, p.State.Height, 1)
+				pr.term = newPredictTerm(p.State.Width, p.State.Height)
 				if snapshot.Apply(pr.term, p.State) != nil {
 					pr.term = nil
 				}
@@ -401,6 +401,14 @@ func (pr *predictor) paintCell(out []byte, x, y int) []byte {
 		return append(out, ' ')
 	}
 	return append(out, c.Content...)
+}
+
+func newPredictTerm(w, h int) vt.Terminal {
+	t := vt.NewWithScrollback(w, h, 1)
+	if d, ok := t.(interface{ DiscardScrollback() }); ok {
+		d.DiscardScrollback()
+	}
+	return t
 }
 
 func cupBytes(b []byte, x, y int) []byte {
