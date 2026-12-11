@@ -25,8 +25,11 @@ func (e *Emulator) handleOsc(cmd int, data []byte) {
 }
 
 func sanitiseTitle(b []byte) string {
+	if len(b) > MaxTitleBytes+utf8.UTFMax {
+		b = b[:MaxTitleBytes+utf8.UTFMax]
+	}
 	if utf8.Valid(b) {
-		return string(b)
+		return ClampTitle(string(b))
 	}
 	var out strings.Builder
 	out.Grow(len(b))
@@ -37,7 +40,7 @@ func sanitiseTitle(b []byte) string {
 		}
 		b = b[size:]
 	}
-	return out.String()
+	return ClampTitle(out.String())
 }
 
 func (e *Emulator) handleTitle(cmd int, data []byte) {
@@ -341,11 +344,7 @@ func (e *Emulator) handleHyperlink(cmd int, data []byte) {
 		return
 	}
 
-	e.scr.cur.Link.Params = LinkParams(string(parts[1]))
-	e.scr.cur.Link.URL = LinkURI(string(parts[2]))
-	if e.scr.cur.Link.URL == "" {
-		e.scr.cur.Link = uv.Link{}
-	}
+	e.scr.cur.Link = CellLink(string(parts[2]), string(parts[1]))
 }
 
 // StripControls returns s without C0 controls, DEL, C1 controls (as raw bytes
@@ -398,6 +397,18 @@ func LinkURI(s string) string { return hostLinkURI(StripControls(s)) }
 // printable ASCII, and ';', which would end them, is percent-encoded rather
 // than dropped, so id=链 and id=接 stay two ids.
 func LinkParams(s string) string { return hostLinkParams(StripControls(s)) }
+
+// CellLink is the link a cell keeps for an OSC 8 address and its parameters,
+// made safe with LinkURI and LinkParams. An empty address, or an address or
+// parameters longer than MaxHostLinkURI, is no link: every cell of the link
+// holds it, and a snapshot carries it once for each run of cells.
+func CellLink(uri, params string) uv.Link {
+	u, p := LinkURI(uri), LinkParams(params)
+	if u == "" || len(u) > MaxHostLinkURI || len(p) > MaxHostLinkURI {
+		return uv.Link{}
+	}
+	return uv.Link{URL: u, Params: p}
+}
 
 // MaxHostLinkURI is the longest address written to the host in an OSC 8, in
 // bytes as written. It is VTE's limit, and the one the scrollback ring keeps

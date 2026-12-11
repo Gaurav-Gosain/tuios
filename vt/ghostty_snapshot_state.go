@@ -70,7 +70,7 @@ func (t *GhosttyTerminal) observeTitleStack(params []byte) {
 		}
 		entry := savedTitle{
 			icon: t.iconName, hasIcon: which != 2,
-			title: title, hasTitle: which != 1,
+			title: ClampTitle(title), hasTitle: which != 1,
 			explicitIcon: t.explicitIcon,
 		}
 		if len(t.titleStack) >= maxTitleStack {
@@ -147,6 +147,7 @@ func (t *GhosttyTerminal) Titles() Titles {
 	var out Titles
 	if !t.closed.Load() {
 		out.Title, _ = t.term.Title()
+		out.Title = ClampTitle(out.Title)
 	}
 	out.Icon, out.ExplicitIcon = t.iconName, t.explicitIcon
 	for _, s := range t.titleStack {

@@ -1,6 +1,25 @@
 package vt
 
+import "unicode/utf8"
+
 const maxTitleStack = 10
+
+// MaxTitleBytes is the longest window title or icon name the emulator keeps,
+// in bytes. A program can send a title of megabytes in one OSC, and the
+// title and every entry of the title stack go into each snapshot of the pane.
+const MaxTitleBytes = 4096
+
+// ClampTitle cuts s to at most MaxTitleBytes, at a rune boundary.
+func ClampTitle(s string) string {
+	if len(s) <= MaxTitleBytes {
+		return s
+	}
+	n := MaxTitleBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
 
 type savedTitle struct {
 	icon, title       string
