@@ -56,6 +56,7 @@ type popState struct {
 	shownAt   time.Time
 	lastTitle string
 	lastNeed  int
+	tray      trayInbox
 }
 
 type popEntry struct {
@@ -140,9 +141,7 @@ func (a *App) trayChanged() {
 		a.pop.lastNeed = mark
 		a.setTrayIcon()
 	}
-	if runtime.GOOS == "linux" {
-		a.tray.SetMenu(a.trayMenu())
-	}
+	a.syncTrayInbox()
 	if a.pop.win != nil && a.pop.win.IsVisible() {
 		a.pop.win.Update(func() { a.fitPopover() })
 	}
