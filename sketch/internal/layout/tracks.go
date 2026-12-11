@@ -6,6 +6,11 @@ import (
 )
 
 func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool) {
+	rows, ok, _ := plainTracksWork(seq, from, to, LO, HI, track)
+	return rows, ok
+}
+
+func plainTracksWork(seq []int, from, to, LO, HI []float64, track []int) (int, bool, int) {
 	const exact = 1 << 40
 	n := len(seq)
 	ends := make([]float64, 0, 2*n)
@@ -13,7 +18,7 @@ func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool)
 	tos := make([]float64, 0, n)
 	for _, k := range seq {
 		if !(math.Abs(from[k]) < exact && math.Abs(to[k]) < exact) || !(LO[k] < HI[k]-IN_LINE) {
-			return 0, false
+			return 0, false, 0
 		}
 		ends = append(ends, LO[k], HI[k]-IN_LINE)
 		froms = append(froms, from[k])
@@ -25,7 +30,7 @@ func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool)
 	for _, vs := range [2][]float64{froms, tos} {
 		for i := 1; i < len(vs); i++ {
 			if math.Abs(vs[i]-vs[i-1]) < IN_LINE {
-				return 0, false
+				return 0, false, 0
 			}
 		}
 	}
@@ -40,7 +45,9 @@ func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool)
 	fromTracks := make([][]int32, len(froms))
 	toTracks := make([][]int32, len(tos))
 	var scratch []coverRun
+	work := 0
 	at := func(tr, x int32) (coverRun, bool) {
+		work++
 		r := runs[tr]
 		j, _ := slices.BinarySearchFunc(r, x, func(c coverRun, x int32) int { return int(c.b - x - 1) })
 		if j == len(r) || r[j].a > x {
@@ -66,6 +73,7 @@ func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool)
 		}
 		a, b := fromTracks[f], toTracks[t]
 		for len(a)+len(b) > 0 {
+			work++
 			var tr int32
 			if len(b) == 0 || (len(a) > 0 && a[0] <= b[0]) {
 				tr, a = a[0], a[1:]
@@ -90,13 +98,15 @@ func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool)
 				free.add(s, cells, best)
 			}
 		} else {
+			work += len(runs[best])
 			runs[best], scratch = cover(runs[best], scratch, l, s, f, t, cells, best, free)
 		}
 		track[k] = int(best)
+		work += len(fromTracks[f]) + len(toTracks[t]) + 1
 		fromTracks[f] = insertSorted(fromTracks[f], best)
 		toTracks[t] = insertSorted(toTracks[t], best)
 	}
-	return int(rows), true
+	return int(rows), true, work + free.work
 }
 
 func distinct(vs []float64) []float64 {
@@ -191,6 +201,7 @@ type freeRuns struct {
 	nodes  []freeNode
 	unused []int32
 	seed   uint32
+	work   int
 }
 
 type freeNode struct {
@@ -225,6 +236,7 @@ func (h *freeRuns) lowest(l, s int32, holds func(tr int32) bool) int32 {
 		}
 	}
 	for tr := int32((node - h.size) * trackBlock); ; tr++ {
+		h.work++
 		if holds(tr) {
 			return tr
 		}
@@ -234,6 +246,7 @@ func (h *freeRuns) lowest(l, s int32, holds func(tr int32) bool) int32 {
 func (h *freeRuns) reach(x, l int32) int32 {
 	best := int32(-1)
 	for x != 0 {
+		h.work++
 		n := &h.nodes[x]
 		if n.a <= l {
 			best = max(best, n.b)
@@ -292,6 +305,7 @@ func (h *freeRuns) pull(x int32) {
 }
 
 func (h *freeRuns) split(x, a, tr int32) (int32, int32) {
+	h.work++
 	if x == 0 {
 		return 0, 0
 	}
@@ -308,6 +322,7 @@ func (h *freeRuns) split(x, a, tr int32) (int32, int32) {
 }
 
 func (h *freeRuns) join(l, r int32) int32 {
+	h.work++
 	if l == 0 {
 		return r
 	}
@@ -325,6 +340,7 @@ func (h *freeRuns) join(l, r int32) int32 {
 }
 
 func (h *freeRuns) insert(x, n int32) int32 {
+	h.work++
 	if x == 0 {
 		return n
 	}
@@ -344,6 +360,7 @@ func (h *freeRuns) insert(x, n int32) int32 {
 }
 
 func (h *freeRuns) delete(x, a, tr int32) int32 {
+	h.work++
 	if x == 0 {
 		return 0
 	}
