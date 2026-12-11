@@ -154,18 +154,27 @@ func (p *rwc) Close() error                { return nil }
 func readPreamble(br *bufio.Reader) (preambleNote, error) {
 	var note preambleNote
 	read := 0
+	var line []byte
 	for {
-		line, err := br.ReadString('\n')
-		read += len(line)
-		line = trimCR(line)
-		if line == LinkPreamble {
+		chunk, err := br.ReadSlice('\n')
+		read += len(chunk)
+		if len(line)+len(chunk) <= preambleScanLimit {
+			line = append(line, chunk...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			if read > preambleScanLimit {
+				note.noteLine(trimCR(string(line)))
+				return note, ErrNoPreamble
+			}
+			continue
+		}
+		text := trimCR(string(line))
+		line = line[:0]
+		if text == LinkPreamble {
 			return note, nil
 		}
-		note.noteLine(line)
-		if err != nil {
-			return note, ErrNoPreamble
-		}
-		if read > preambleScanLimit {
+		note.noteLine(text)
+		if err != nil || read > preambleScanLimit {
 			return note, ErrNoPreamble
 		}
 	}
