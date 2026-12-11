@@ -663,7 +663,7 @@ func TestAPaneThatNeverRanAnAgentKeepsItsState(t *testing.T) {
 // that output raises sees no new text and leaves the pane quiet; the one the
 // settle look runs after the emulator has caught up takes it back to working.
 func TestAgentResumesFromABurstTheEmulatorAppliedLate(t *testing.T) {
-	sess, id := bareSessionWithWindow(t)
+	sess, id := bareSessionWithSilentWindow(t)
 	ptyID := ptyIDOfWindow(t, sess, id)
 	agent := newAgentMatcher(nil)
 	running := fakeResolver(map[string]fakeProc{ptyID: {foregroundInfo{comm: "claude", argv: []string{"claude"}}, true}})
