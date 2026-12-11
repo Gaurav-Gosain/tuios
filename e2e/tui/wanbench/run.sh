@@ -173,12 +173,16 @@ if [ -n "${ET:-}" ]; then
 else
 	echo "et: ET not set, skipped" | tee -a "$D/summary.txt"
 fi
-run trp "$TUIOS" connect --pin "$PIN" tuios://10.9.0.2:7878/@S
+# Each TRP client gives both flags, so a row means the same on a build where
+# state sync and prediction are on by default and on one where they are off.
 help=$("$TUIOS" connect --help 2>&1 || true)
 if [[ $help == *--state-sync* ]]; then
-	run trp-state "$TUIOS" connect --state-sync --pin "$PIN" tuios://10.9.0.2:7878/@S
-	run trp-predict "$TUIOS" connect --predict on --pin "$PIN" tuios://10.9.0.2:7878/@S
+	run trp "$TUIOS" connect --state-sync=false --predict off --pin "$PIN" tuios://10.9.0.2:7878/@S
+	run trp-state "$TUIOS" connect --state-sync --predict off --pin "$PIN" tuios://10.9.0.2:7878/@S
+	run trp-predict "$TUIOS" connect --state-sync=false --predict on --pin "$PIN" tuios://10.9.0.2:7878/@S
 	run trp-both "$TUIOS" connect --state-sync --predict on --pin "$PIN" tuios://10.9.0.2:7878/@S
+else
+	run trp "$TUIOS" connect --pin "$PIN" tuios://10.9.0.2:7878/@S
 fi
 env "${RENV[@]}" "$TUIOS" kill-server >/dev/null 2>&1 || true
 cp /tmp/link.json "$D/link.json"

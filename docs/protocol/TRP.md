@@ -45,8 +45,9 @@ RFC 2119 and RFC 8174, when they are in capitals.
 ### 1.3. What version 1 builds
 
 The Go module `tuios.dev/trp` implements sections 2 to 5, 7.1, 7.2, 7.4,
-10 and 11. Its package `state` holds the screen model of section 7.3. tuios
-implements section 7.3 behind the `--state-sync` flag of `tuios connect`.
+10 and 11. Its package `state` holds the screen model of section 7.3.
+`tuios connect` implements section 7.3. It is on by default, and
+`--state-sync=false` turns it off.
 Sections 6, 7.5, 8 and 9 describe messages that the schema holds, but no
 peer sends them yet. They can change before a peer uses them. The same is
 true of reach (caps bit 1): sections 2.5 and 4.4, the node id of section
@@ -656,8 +657,8 @@ A client shows the newest screen on a slow link, and it does not get every
 byte. Scrollback that went past during screen state is not sent.
 
 Predictive echo is a client feature and needs no frame. The tuios client
-can draw a typed key before the echo comes back (`tuios connect
---predict`). It underlines a key that the server did not echo yet. It
+draws a typed key before the echo comes back when the round trip is longer
+than 30 ms (`tuios connect --predict`, on by default). It underlines a key that the server did not echo yet. It
 removes a key that the server did not echo in time.
 
 ### 7.4. Input
