@@ -1,6 +1,9 @@
 package store
 
 import (
+	"encoding/json"
+	"errors"
+
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
@@ -90,6 +93,25 @@ func (st *Store) PasteBuffer(session, pane string, done func(error)) {
 	if st.cmd != nil {
 		st.cmd.Go("verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
 	}
+}
+
+// Capture reads the text of pane with the commands the shell marked
+// (verb capture-pane), the last commands of them and lines of text. done
+// hears the daemon's answer on another goroutine.
+func (st *Store) Capture(session, pane string, commands, lines int, done func(raw json.RawMessage, err error)) {
+	c, ok := st.cmd.(interface {
+		Call(method string, params, out any) error
+	})
+	if !ok {
+		done(nil, errors.New("not connected"))
+		return
+	}
+	go func() {
+		var raw json.RawMessage
+		err := c.Call("verb", proto.VerbParams{Verb: "capture-pane", Session: session,
+			Args: map[string]any{"window": pane, "commands": commands, "lines": lines}}, &raw)
+		done(raw, err)
+	}()
 }
 
 // SetBuffer keeps text as the newest paste buffer of session.

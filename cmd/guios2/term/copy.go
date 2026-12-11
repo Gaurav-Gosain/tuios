@@ -38,6 +38,9 @@ type Hooks struct {
 	Open func(id, link string) bool
 	// PasteBuffer pastes the newest paste buffer into the pane id.
 	PasteBuffer func(id string)
+	// Capture reads the text of the pane id with its commands, as the
+	// daemon's capture-pane gives it, and calls done on the UI goroutine.
+	Capture func(id string, done func(raw []byte, err error))
 }
 
 func (p *Pane) notify(text string) {

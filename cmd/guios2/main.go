@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -83,6 +84,17 @@ func main() {
 			if err != nil {
 				c.Post(func() { toasts.Show(locales.KeysNoBuffer()) })
 			}
+		})
+	}
+	panes.Hooks.Capture = func(id string, done func([]byte, error)) {
+		p := st.Pane(id)
+		if p == nil {
+			done(nil, nil)
+			return
+		}
+		c := ui.Current()
+		st.Capture(p.Session, id, 200, 20000, func(raw json.RawMessage, err error) {
+			c.Post(func() { done(raw, err) })
 		})
 	}
 	panes.Hooks.Buffer = func(id, text string) {
