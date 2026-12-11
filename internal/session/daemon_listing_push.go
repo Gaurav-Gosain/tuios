@@ -72,6 +72,7 @@ func (d *Daemon) listingNotifier() {
 
 func listingForPush(sessions []SessionInfo) []SessionInfo {
 	for i := range sessions {
+		sessions[i].LastActive = 0
 		for j := range sessions[i].Windows {
 			w := &sessions[i].Windows[j]
 			w.Title = harness.TrimTitleMarks(w.Title)
