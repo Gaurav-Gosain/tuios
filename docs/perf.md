@@ -7412,6 +7412,76 @@ final build has no probe, only the heartbeats. A probe timer starts only
 after a write, and stops at the first check when the peer answered: two
 checks for each 15 s heartbeat on each side.
 
+## 2026-12 TRP while idle, and the TCP carrier after an outage
+
+An idle attach over TRP woke both sides many times a second. Two timers
+ran with nothing to do:
+
+- `trplink` sent acks from a 100 ms ticker on each side of each attach.
+- The TCP carrier sent RTT pings from a 200 ms ticker on each connection.
+
+Now each timer starts only when there is work: a frame to ack or a write
+to time. The before and after builds below also differ in the token check
+of the TRP server. It ran every second, also with no token session. Main
+has since moved it into the timer for held sessions.
+
+The TCP carrier also recovered slowly after an outage. The kernel doubles
+the retransmission timeout for each retry that gets no answer, so the
+next retry after a 10 s outage could be seconds away. A probe from user
+space cannot help on TCP, because it waits in the socket behind the lost
+segment. The carrier now sets `TCP_THIN_LINEAR_TIMEOUTS` and caps the
+timeout with `TCP_RTO_MAX_MS` at 1 s (Linux 6.15 and later).
+
+### Measurement conditions
+
+i7-10700, Linux 7.3.4, Go 1.27.5, `e2e/tui/wanbench` on the 50 ms link.
+Before is `85602b413`. After is the same commit with these changes. The
+machine ran other jobs at the same time.
+
+```sh
+ONLY="local trp" e2e/tui/wanbench/run.sh OUT .dev/tuios idle idle5 idle-tcp
+OUTAGES=10 ONLY=trp e2e/tui/wanbench/run.sh OUT .dev/tuios outage-tcp
+```
+
+### Cost while idle
+
+60 s with an idle shell. Context switches per second of the client and of
+every process on the far side, and CPU in the 60 s. `idle5` holds five
+attaches at once. `idle-tcp` drops UDP, so TRP runs on TCP. `local` is a
+plain `tuios attach` to the far daemon, with no network.
+
+| Profile | Client | Before, switches/s near / far | After, switches/s near / far | CPU before, near / far | CPU after, near / far |
+|---|---|---|---|---|---|
+| idle | trp | 86.3 / 96.2 | 22.9 / 22.3 | 90 / 130 ms | 20 / 20 ms |
+| idle5 | trp | 425.3 / 357.6 | 100.4 / 71.8 | 510 / 350 ms | 100 / 50 ms |
+| idle-tcp | trp | 111.1 / 110.7 | 26.8 / 42.0 | 100 / 120 ms | 90 / 260 ms |
+| idle | local | | 1.2 / 3.7 | | 0 / 0 ms |
+| idle5 | local | | 24.9 / 4.5 | | 70 / 20 ms |
+
+Runs of the same build differ by up to half. A second after run of
+`idle-tcp` gave 28.2 / 29.9 switches/s and 50 / 70 ms. A TRP server with
+no client went from about 4.5 to 0.2 switches/s.
+
+A Go execution trace of 25 s of idle on each side shows no TRP timer
+other than the 15 s QUIC keepalive and the 15 s heartbeat. TRP still costs
+about 20 switches/s on each side more than `local`. Most of them are on
+the runtime monitor thread (sysmon), and no goroutine in the trace
+accounts for them. The TCP carrier has the same gap, so QUIC is not the
+cause.
+
+### Recovery after a 10 s outage on TCP
+
+Time from the end of the outage to the output of a command typed during
+it, 10 outages for each build.
+
+| Build | Recovery, s |
+|---|---|
+| before | 0.80, 1.67, 11.01, 4.31, 1.06, 0.85, 0.82, 7.93, 0.79, 0.82 |
+| after | 0.79, 1.03, 1.05, 0.87, 1.45, 0.84, 0.87, 0.88, 1.00, 0.77 |
+
+The median stays near 0.85 s. The worst case goes from 11.0 s to 1.45 s.
+On QUIC, recovery stays at 0.1 s.
+
 ## 2026-12 the TRP image cutter is linear in the size of an APC
 
 The TRP server takes kitty images out of pane output (`imageCut` in
