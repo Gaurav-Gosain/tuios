@@ -122,9 +122,10 @@ type muxConn struct {
 	ticket   *ticket
 	admitted atomic.Bool
 
-	wrote     atomic.Bool
+	pingArmed atomic.Bool
 	bulkWrote atomic.Bool
 	pingMu    sync.Mutex
+	pingTimer *time.Timer
 	pingAt    time.Time
 	pingSeq   uint64
 	srtt      time.Duration
@@ -156,33 +157,39 @@ func newMuxConn(nc net.Conn, tc *tls.Conn, client bool) *muxConn {
 	}
 	go m.readLoop()
 	go m.controlLoop()
-	go m.pingLoop()
 	return m
 }
 
-func (m *muxConn) pingLoop() {
-	t := time.NewTicker(muxPingEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-m.done:
-			return
-		case <-t.C:
-		}
-		if !m.wrote.Swap(false) {
-			continue
-		}
-		m.pingMu.Lock()
-		if !m.pingAt.IsZero() {
-			m.pingMu.Unlock()
-			continue
-		}
-		m.pingSeq++
-		m.pingAt = time.Now()
-		seq := m.pingSeq
-		m.pingMu.Unlock()
-		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, seq))
+func (m *muxConn) armPing() {
+	if !m.pingArmed.CompareAndSwap(false, true) {
+		return
 	}
+	m.pingMu.Lock()
+	defer m.pingMu.Unlock()
+	if m.pingTimer == nil {
+		m.pingTimer = time.AfterFunc(muxPingEvery, m.ping)
+		return
+	}
+	m.pingTimer.Reset(muxPingEvery)
+}
+
+func (m *muxConn) ping() {
+	m.pingArmed.Store(false)
+	select {
+	case <-m.done:
+		return
+	default:
+	}
+	m.pingMu.Lock()
+	if !m.pingAt.IsZero() {
+		m.pingMu.Unlock()
+		return
+	}
+	m.pingSeq++
+	m.pingAt = time.Now()
+	seq := m.pingSeq
+	m.pingMu.Unlock()
+	m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, seq))
 }
 
 func (m *muxConn) pong(payload []byte) {
@@ -270,6 +277,11 @@ func (m *muxConn) shutdown(cause error) {
 		}
 		m.mu.Unlock()
 		close(m.done)
+		m.pingMu.Lock()
+		if m.pingTimer != nil {
+			m.pingTimer.Stop()
+		}
+		m.pingMu.Unlock()
 		m.cancel(cause)
 		_ = m.nc.Close()
 		for _, s := range streams {
@@ -308,7 +320,7 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) error {
 		return err
 	}
 	if b[0] == byte(muxData) {
-		m.wrote.Store(true)
+		m.armPing()
 		if !urgent {
 			m.bulkWrote.Store(true)
 		}
