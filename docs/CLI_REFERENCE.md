@@ -2923,8 +2923,9 @@ that shell cannot take safely is refused, and nothing is typed. For example,
 - `--cwd <dir>`: With `--host`, the folder to run in on that machine
 
 **Exit status:** the command's own. When the shell sent no status, run says so
-on stderr and exits `0`. A refusal exits `1`: `not_at_prompt` when a command is
-already running in the pane or another `run` there has not ended,
+on stderr and exits `1`. A refusal exits `1`: `not_at_prompt` when a command is
+already running in the pane, another `run` there has not ended, or a program
+other than the shell holds the terminal,
 `no_shell_integration` when its shell sends no marks. Nothing is typed in
 either case. A shell that marks its prompts and not its commands (bash before
 4.4 with the `tuios doctor shell` lines, which ignores their PS0) is found out by the first `run` in the

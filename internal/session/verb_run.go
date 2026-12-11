@@ -310,6 +310,11 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 			Detail:  "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.",
 		})
 	}
+	if foregroundIsGroup && !shellAtPrompt(pty) {
+		return nil, hintedVerbError(ErrVerbNotAtPrompt, "a program other than the shell holds the terminal in window "+echoName(windowLabelFor(w)), &VerbHint{
+			Detail: "Nothing was typed. Wait for the program to end, then run again, or run in another pane.",
+		})
+	}
 	if len(p.Args) > 0 {
 		line, verr := runArgsLine(pty, p.Args)
 		if verr != nil {

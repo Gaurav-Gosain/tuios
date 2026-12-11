@@ -253,6 +253,9 @@ func (p *PTY) ShellFacts() ShellFacts {
 }
 
 func (p *PTY) noteShellMark(m vt.SemanticMarker) {
+	if m.Type == vt.MarkerCommandFinished && foregroundIsGroup && p.runClaim.Load() && !shellAtPrompt(p) {
+		return
+	}
 	mc := markContext{cwd: p.place.announcedCwd()}
 	if p.marks != nil {
 		mc.origin = p.marks.Trimmed()

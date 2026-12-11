@@ -102,7 +102,7 @@ func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
 	}
 	if res.ExitCode == nil {
 		fmt.Fprintln(errs, "tuios: the shell reported no exit status for this command")
-		return nil
+		return &statusError{code: 1}
 	}
 	if *res.ExitCode != 0 {
 		return &statusError{code: *res.ExitCode}
@@ -130,12 +130,15 @@ From inside a pane, -w is required. Without it the command would go to the
 pane the person has in focus.
 
 It types only at a prompt. A pane already running a command is refused with
-not_at_prompt, and nothing is typed. One word after -- is the command line as
-written: put a whole line with pipes, ; or && in quotes. Several words are
-quoted one by one for the shell at the prompt, so each word reaches the
-command as one argument. A word that shell cannot take safely is refused, and
-nothing is typed. For example, -- sh -c 'echo hi; exit 7' runs sh, and the
-pane's shell stays open.
+not_at_prompt, and nothing is typed. A pane where a program other than the
+shell holds the terminal is refused the same way. One word after -- is the
+command line as written: put a whole line with pipes, ; or && in quotes.
+Several words are quoted one by one for the shell at the prompt, so each word
+reaches the command as one argument. A word that shell cannot take safely is
+refused, and nothing is typed. For example, -- sh -c 'echo hi; exit 7' runs sh,
+and the pane's shell stays open.
+
+When the shell reports no exit status, run exits 1.
 
 A timeout does not stop the command. The error names the wait-for command that
 picks it up where run left off.
