@@ -883,8 +883,20 @@ func confirmPerson() error {
 		_, err = client.CallWithTimeout("attach-presence", nil, 5*time.Second)
 		_ = client.Close()
 		if err != nil {
-			return errfmt.Errorf("only you, from a terminal outside tuios, can approve a plugin. The daemon said: %w", err)
+			return errfmt.Errorf("only you, from a terminal outside tuios, can approve a plugin. The daemon said: %s", printableText(err.Error()))
 		}
 	}
 	return nil
+}
+
+func printableText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return -1
+		}
+		return r
+	}, s)
 }

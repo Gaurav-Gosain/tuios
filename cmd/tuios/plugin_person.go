@@ -4,6 +4,7 @@ package main
 
 import (
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -19,11 +20,22 @@ func liveDaemonSockets() []string {
 			bases = append(bases, filepath.Clean(b))
 		}
 	}
+	uid := os.Getuid()
 	var live []string
 	for _, base := range bases {
+		if !sockpath.PrivateDir(base, uid) {
+			continue
+		}
 		cands := []string{filepath.Join(base, "tuios.sock")}
-		named, _ := filepath.Glob(filepath.Join(base, serverscope.SocketDirName, "*", "tuios.sock"))
-		for _, sock := range append(cands, named...) {
+		if servers := filepath.Join(base, serverscope.SocketDirName); sockpath.PrivateDir(servers, uid) {
+			named, _ := filepath.Glob(filepath.Join(servers, "*", "tuios.sock"))
+			for _, sock := range named {
+				if sockpath.PrivateDir(filepath.Dir(sock), uid) {
+					cands = append(cands, sock)
+				}
+			}
+		}
+		for _, sock := range cands {
 			if conn, err := net.DialTimeout("unix", sock, time.Second); err == nil {
 				_ = conn.Close()
 				live = append(live, sock)
