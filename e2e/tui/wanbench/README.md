@@ -35,12 +35,12 @@ The far namespace runs a tuios daemon, `tuios server`, `sshd` and `etserver` on 
 | ssh | `ssh HOST "script -qfec 'tuios attach S' /dev/null"` |
 | mosh | `mosh HOST -- tuios attach S` |
 | et | `et --command "tuios attach S" HOST` |
-| trp | `tuios connect --pin PIN tuios://HOST/S` |
-| trp-state | `tuios connect --state-sync --pin PIN tuios://HOST/S` |
-| trp-predict | `tuios connect --predict on --pin PIN tuios://HOST/S` |
+| trp | `tuios connect --state-sync=false --predict off --pin PIN tuios://HOST/S` |
+| trp-state | `tuios connect --state-sync --predict off --pin PIN tuios://HOST/S` |
+| trp-predict | `tuios connect --state-sync=false --predict on --pin PIN tuios://HOST/S` |
 | trp-both | `tuios connect --state-sync --predict on --pin PIN tuios://HOST/S` |
 
-The last three run only when `tuios connect --help` shows `--state-sync`. sshd runs as a plain user, so it cannot make a pty. ssh runs with no pty and `script` makes the far pty. mosh gets an ssh that drops `-tt`, and mosh-server makes its own pty. mosh and ET run with their default settings.
+trp-both is what `tuios connect` does with no flags. The last three run only when `tuios connect --help` shows `--state-sync`. A build without that flag runs trp with no flags. sshd runs as a plain user, so it cannot make a pty. ssh runs with no pty and `script` makes the far pty. mosh gets an ssh that drops `-tt`, and mosh-server makes its own pty. mosh and ET run with their default settings.
 
 ## What it measures
 

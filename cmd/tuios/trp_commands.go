@@ -181,7 +181,12 @@ The client proves an SSH key from ssh-agent or ~/.ssh. Its public key must be
 in ~/.ssh/authorized_keys on the server.
 
 After a lost connection, the client connects again and the session goes on.
-Pane output that came while the link was down is sent then.`,
+Pane output that came while the link was down is sent then.
+
+On a slow link, a pane that falls behind shows its newest screen in place of
+every byte of its output. Typed text shows before the server echoes it, with
+an underline until the echo comes. Use --state-sync=false and --predict off
+to turn these off.`,
 		Example: `  # The first time: get the pin over the SSH link of build
   tuios connect build
 
@@ -194,8 +199,8 @@ Pane output that came while the link was down is sent then.`,
   # Send one verb and print its result
   tuios connect tuios://buildbox --call list-sessions
 
-  # Try screen state and predictive echo on a slow link
-  tuios connect --state-sync --predict on tuios://buildbox/work
+  # Send every byte of output and show only what the server echoes
+  tuios connect --state-sync=false --predict off tuios://buildbox/work
 
   # Connect by the node id of a server that you reached before
   tuios connect tuios://NODE/work`,
@@ -213,8 +218,8 @@ Pane output that came while the link was down is sent then.`,
 	f.StringVar(&o.params, "params", "", "Params of the --call verb, as a JSON object")
 	f.IntVar(&o.count, "count", 0, "With --call subscribe: stop after this many events (default: run until Ctrl+C)")
 	f.StringVar(&o.logPath, "log", "", "Append a line to this file for each lost and each new connection")
-	f.BoolVar(&o.stateSync, "state-sync", false, "Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)")
-	f.StringVar(&o.predict, "predict", "off", "Show typed text before the server echoes it, underlined until it does: off, on, or always (experimental)")
+	f.BoolVar(&o.stateSync, "state-sync", true, "Show the newest screen of a pane that falls behind, in place of every byte of its output. --state-sync=false turns it off")
+	f.StringVar(&o.predict, "predict", "on", "Show typed text before the server echoes it, underlined until it does: off, on (when the round trip is over 30 ms), or always")
 	f.StringVar(&o.tokenFile, "token-file", "", "Read an agent token from this file and give it in place of an SSH key (or set TUIOS_TRP_TOKEN)")
 	registerInterfaceFlags(cmd)
 	return cmd
@@ -257,6 +262,7 @@ func runConnect(arg string, o connectOptions) error {
 		return err
 	}
 	defer func() { _ = client.Close() }()
+	defer closeOnHangup(client)()
 	if save {
 		if err := trpclient.SavePin(target.Addr(), pin); err != nil {
 			return err
@@ -289,6 +295,24 @@ func runConnect(arg string, o connectOptions) error {
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
 	return runDaemonSessionOn("", target.Session, target.Session != "")
+}
+
+func closeOnHangup(client *trpclient.Client) func() {
+	hup := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	signal.Notify(hup, syscall.SIGHUP)
+	go func() {
+		select {
+		case <-hup:
+			_ = client.Close()
+			os.Exit(signalExitCode(syscall.SIGHUP))
+		case <-done:
+		}
+	}()
+	return func() {
+		signal.Stop(hup)
+		close(done)
+	}
 }
 
 func keepNode(client *trpclient.Client, addr string) error {
