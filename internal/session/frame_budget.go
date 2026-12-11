@@ -234,6 +234,7 @@ const errPanesConnections = "Programs in panes already hold every connection to 
 type peerConnKey struct {
 	window string
 	tty    int64
+	group  int
 	pid    int
 }
 
@@ -284,6 +285,9 @@ func (d *Daemon) peerConnKeyOf(cs *connState) peerConnKey {
 	}
 	if _, tty, _, ok := d.procLink()(cs.peerPID); ok && tty != 0 {
 		return peerConnKey{tty: tty}
+	}
+	if pgid, ok := peerGroupOf(cs.peerPID); ok {
+		return peerConnKey{group: pgid}
 	}
 	return peerConnKey{pid: cs.peerPID}
 }

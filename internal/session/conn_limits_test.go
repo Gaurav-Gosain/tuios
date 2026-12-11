@@ -4,6 +4,7 @@ package session
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -118,6 +119,49 @@ func runHolders(t *testing.T, d *Daemon, sess *Session, window, sock string, hol
 		total += n
 	}
 	return total
+}
+
+// TestAnExecLineHoldsAtMostOneShareOfHerdrStreams: the children of an exec
+// line are live, in no pane and on no terminal, so each pid was its own
+// share, and one line that starts many helpers took the connections kept
+// for every pane. The children of one exec line share its process group, and
+// that group must draw on one share.
+func TestAnExecLineHoldsAtMostOneShareOfHerdrStreams(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "exec-herdr")
+	dir := t.TempDir()
+	sub := `{"id":"1","method":"events.subscribe","params":{"subscriptions":[{"type":"workspace.created"}]}}` + "\n"
+	const holders = 10
+	var cmds []string
+	for i := range holders {
+		cmds = append(cmds, helperCommand(t, HerdrSocketPath(sp), filepath.Join(dir, fmt.Sprintf("h%d", i)), "hold", fmt.Sprintf("%d|%s|%s", herdrStreamsPerCaller, sub, "subscription_started"))+" &")
+	}
+	script := filepath.Join(dir, "holders.sh")
+	if err := os.WriteFile(script, []byte(strings.Join(cmds, "\n")+"\nwait\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runExecLine(ctx, "sh "+script, dir, time.Minute)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	total := 0
+	for i := range holders {
+		n, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, filepath.Join(dir, fmt.Sprintf("h%d", i)))))
+		if err != nil {
+			t.Fatalf("holder %d: %v", i, err)
+		}
+		total += n
+	}
+	if total == 0 {
+		t.Fatal("setup: the exec line was served no event stream")
+	}
+	if total > maxConnsPerPane {
+		t.Fatalf("ASSERTION: one exec line holds %d herdr event streams, want at most %d", total, maxConnsPerPane)
+	}
 }
 
 // TestAPaneHoldsAtMostItsShareOfHerdrStreams: every herdr event stream
