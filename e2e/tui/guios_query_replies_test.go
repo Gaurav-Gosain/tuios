@@ -19,16 +19,20 @@ const queryRepliesProbe = `#!/usr/bin/env bash
 out=$1
 until [ -e "$out/go" ]; do sleep 0.05; done
 exec python3 -I -c '
-import os, sys, time, tty, select
+import os, re, sys, time, tty, select
 out = sys.argv[1]
 tty.setraw(0)
 os.write(1, b"\x1b[c\x1b[6n")
 got = b""
 t0 = time.time()
+answered = False
 while b"KEY" not in got and time.time() - t0 < 20:
     r, _, _ = select.select([0], [], [], 0.1)
     if r:
         got += os.read(0, 4096)
+    if not answered and re.search(rb"\x1b\[(?!9;9R|1;2R)\d+;\d+R", got):
+        answered = True
+        open(out + "/answered", "wb").close()
 open(out + "/got", "wb").write(got)
 time.sleep(600)
 ' "$out"
@@ -150,10 +154,23 @@ func guiosQueryRepliesChild(arg string) {
 		out = append(out, buf[:n]...)
 	}
 	fmt.Fprintf(os.Stderr, "the stream showed %q\n", out)
-	for _, p := range []string{"\x1b[?62;22c", "\x1b[9;9R", "\x1b[1;2R", "KEY"} {
-		if _, err := s.Write([]byte(p)); err != nil {
-			fail("write %q: %v", p, err)
+	write := func(ps ...string) {
+		for _, p := range ps {
+			if _, err := s.Write([]byte(p)); err != nil {
+				fail("write %q: %v", p, err)
+			}
 		}
 	}
+	write("\x1b[?62;22c", "\x1b[9;9R")
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		if _, err := os.Stat(filepath.Join(dir, "answered")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			fail("the pane never read the daemon's cursor report")
+		}
+		<-time.After(20 * time.Millisecond)
+	}
+	write("\x1b[1;2R", "KEY")
 	<-time.After(30 * time.Second)
 }
