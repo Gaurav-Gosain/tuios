@@ -68,6 +68,25 @@ func main() {
 	keys.StoreActions(router, st)
 	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
 	panes.Gone = func(id string) bool { return st.Pane(id) == nil }
+	router.Handle(func(a keys.Action) {
+		sess := st.Session(st.Selected.Peek())
+		if p := st.Pane(a.Pane); p != nil {
+			sess = st.Session(p.Session)
+		}
+		if sess == nil {
+			return
+		}
+		switch a.Name {
+		case "toggle_multifocus_active":
+			if id := sess.Focus.Peek(); id != "" {
+				panes.ToggleMultifocus(sess.ID, id)
+			}
+		case "toggle_multifocus_all":
+			panes.MultifocusAll(sess.ID, sess.Panes.Peek())
+		default:
+			panes.ClearMultifocus()
+		}
+	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
 	panes.Hooks.Notify = toasts.Show
 	panes.Hooks.Shell = func(id string) string {
 		if p := st.Pane(id); p != nil {
