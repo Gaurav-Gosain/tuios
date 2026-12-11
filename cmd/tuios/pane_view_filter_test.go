@@ -56,6 +56,9 @@ func TestPaneViewFilterLetsNoRequestThrough(t *testing.T) {
 		{"an OSC 50 read", "\x1b]50;?\a", ""},
 		{"XTREPORTCOLORS", "\x1b[#R", ""},
 		{"a CPR with a private byte after the parameter", "\x1b[6=n", ""},
+		{"S8C1T", "\x1b G", ""},
+		{"an ANSI conformance level", "\x1b L\x1b M\x1b N", ""},
+		{"DECSCL with 8-bit controls", "\x1b[62;0\"p", ""},
 	}
 	for _, c := range refused {
 		for _, chunk := range []int{1 << 20, 1, 7} {

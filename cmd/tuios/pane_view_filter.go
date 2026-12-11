@@ -274,6 +274,9 @@ func isRequest(seq []byte) bool {
 	if seq[1] == '[' {
 		return isCSIRequest(seq)
 	}
+	if len(seq) == 3 && seq[1] == ' ' {
+		return strings.IndexByte("GLMN", seq[2]) >= 0
+	}
 	return len(seq) == 2 && seq[1] == 'Z'
 }
 
@@ -333,7 +336,7 @@ func isCSIRequest(seq []byte) bool {
 	case "*":
 		return final == 'y'
 	case "\"":
-		return final == 'v'
+		return final == 'v' || final == 'p'
 	case "&":
 		return final == 'u'
 	case "#":
