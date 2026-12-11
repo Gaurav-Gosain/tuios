@@ -66,8 +66,6 @@ func clickSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
 	mouseClick(t, term, col+2, row, tuitest.MouseLeft, 0)
 }
 
-// settingsOpen reports whether the settings page is on screen. It reads the
-// footer that every tab draws, so a row added to a tab does not change it.
 func settingsOpen(s tuitest.Screen) bool {
 	text := s.Text()
 	return strings.Contains(text, "tab section") && strings.Contains(text, "esc close")
