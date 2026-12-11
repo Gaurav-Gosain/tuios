@@ -3,8 +3,10 @@ package session
 import (
 	"net"
 	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 // RemoteDaemon takes the place of the local socket for the connections this
@@ -42,6 +44,25 @@ func (c *TUIClient) connectRemote(r *RemoteDaemon, version string, width, height
 		return err
 	}
 	return nil
+}
+
+func dialHub() (net.Conn, error) {
+	if r := remoteDaemon.Load(); r != nil {
+		conn, err := r.Verb()
+		if err != nil {
+			return nil, errfmt.Errorf("failed to connect to %s: %w", r.Name, err)
+		}
+		return conn, nil
+	}
+	socketPath, err := GetSocketPath()
+	if err != nil {
+		return nil, errfmt.Errorf("failed to get socket path: %w", err)
+	}
+	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	if err != nil {
+		return nil, errfmt.Errorf("failed to connect to daemon: %w", err)
+	}
+	return conn, nil
 }
 
 func dialRemoteVerbClient(r *RemoteDaemon, clientVersion string) (*VerbClient, error) {

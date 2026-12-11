@@ -117,13 +117,9 @@ func DialVerbClientThroughHost(host, clientVersion string) (*VerbClient, HostCon
 }
 
 func dialVerbClientThroughHost(host, clientVersion string, params map[string]any) (*VerbClient, HostConnectionInfo, error) {
-	socketPath, err := GetSocketPath()
+	conn, err := dialHub()
 	if err != nil {
-		return nil, HostConnectionInfo{}, errfmt.Errorf("failed to get socket path: %w", err)
-	}
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
-	if err != nil {
-		return nil, HostConnectionInfo{}, errfmt.Errorf("failed to connect to daemon: %w", err)
+		return nil, HostConnectionInfo{}, err
 	}
 	br := bufio.NewReader(conn)
 	c := daemonclient.New(conn, br)
