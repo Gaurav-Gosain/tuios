@@ -35,14 +35,16 @@ type Action struct {
 
 // Options connect the router to the app.
 type Options struct {
-	// Run runs an action, in the key's event. Required.
+	// Run runs an action no handler takes (Handle), in the key's event.
+	// Nil leaves such keys with no effect.
 	Run func(Action)
 	// Send sends bytes to a pane, as the leader typed twice.
 	Send func(pane string, b []byte)
 	// Notify shows a short message to the user.
 	Notify func(text string)
 	// Supports tells whether Run does an action, for the card to show
-	// only the keys that do something. Nil shows every key.
+	// only the keys that do something. Nil shows the keys of the actions
+	// handlers take and those the router runs itself.
 	Supports func(action string) bool
 	// Now is the clock, for tests. Nil is time.Now.
 	Now func() time.Time
@@ -66,6 +68,7 @@ type Router struct {
 	at *ui.Signal[string]
 
 	opts     Options
+	handlers map[string]func(Action)
 	cfg      *config.UserConfig
 	reg      *config.KeybindRegistry
 	leader   string
@@ -88,6 +91,7 @@ func New(cfg *config.UserConfig, o Options) *Router {
 		Nest:      ui.NewSignal(false),
 		at:        ui.NewSignal(""),
 		opts:      o,
+		handlers:  map[string]func(Action){},
 	}
 	r.Load(cfg)
 	return r
@@ -110,6 +114,33 @@ func (r *Router) Load(cfg *config.UserConfig) {
 	if r.nestExit == "" {
 		r.nestExit = config.DefaultNestExitKey
 	}
+}
+
+// Handle has fn run the actions names, in the key's event.
+func (r *Router) Handle(fn func(Action), names ...string) {
+	for _, n := range names {
+		r.handlers[n] = fn
+	}
+}
+
+func (r *Router) supports(action string) bool {
+	if r.opts.Supports != nil {
+		return r.opts.Supports(action)
+	}
+	if to, ok := aliases[action]; ok {
+		action = to
+	}
+	if _, ok := subMenus[action]; ok || r.handlers[action] != nil {
+		return true
+	}
+	if _, ok := config.MenuNameOf(action); ok {
+		return true
+	}
+	switch action {
+	case "nest", "display_panes", "send_prefix":
+		return true
+	}
+	return false
 }
 
 // Leader returns the leader key in the config's words.
@@ -353,7 +384,13 @@ func (r *Router) run(a Action) {
 	case strings.HasSuffix(a.Name, "_prefix_cancel") || a.Name == "prefix_exit_mode":
 		return
 	}
-	r.opts.Run(a)
+	if h := r.handlers[a.Name]; h != nil {
+		h(a)
+		return
+	}
+	if r.opts.Run != nil {
+		r.opts.Run(a)
+	}
 }
 
 var aliases = map[string]string{
