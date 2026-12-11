@@ -1844,6 +1844,14 @@
       {
         "name": "closes",
         "description": "The close_token of another link connection. The far side closed that connection's stream on purpose, so a size lease it holds ends at once and does not wait for a viewer to come back."
+      },
+      {
+        "name": "x11_display",
+        "description": "The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability."
+      },
+      {
+        "name": "x11_authority",
+        "description": "The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY."
       }
     ],
     "returns": [
@@ -1854,6 +1862,10 @@
       {
         "name": "close_token",
         "description": "The token stdio-proxy sends back as closes when the far side closes this connection's stream on purpose."
+      },
+      {
+        "name": "x11",
+        "description": "The peer may forward X11 to this machine: it has the x11 capability."
       }
     ],
     "examples": [

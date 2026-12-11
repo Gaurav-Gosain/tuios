@@ -2359,11 +2359,14 @@ The connection stays open after the reply.
 | `pinned` | bool |  |  | The name came from stdio-proxy --as on this machine, not from the hub. |
 | `ssh_auth_sock` | string |  |  | The SSH_AUTH_SOCK stdio-proxy runs with: the agent the link's ssh forwards. A client attached through the link uses it for ssh_agent = "follow". |
 | `closes` | string |  |  | The close_token of another link connection. The far side closed that connection's stream on purpose, so a size lease it holds ends at once and does not wait for a viewer to come back. |
+| `x11_display` | string |  |  | The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability. |
+| `x11_authority` | string |  |  | The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `peer` | string | The name the connection is held to. |
 | `close_token` | string | The token stdio-proxy sends back as closes when the far side closes this connection's stream on purpose. |
+| `x11` | bool | The peer may forward X11 to this machine: it has the x11 capability. |
 
 ```json
 {"id":1,"verb":"link-peer","params":{"peer":"laptop"}}

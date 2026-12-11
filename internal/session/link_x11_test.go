@@ -33,6 +33,19 @@ func TestLinkX11AllowedFollowsThePolicy(t *testing.T) {
 	}
 }
 
+// TestDialForLinkX11IsAccepted: the daemon takes the X11 display that
+// stdio-proxy names in link-peer. A refused parameter would fail every
+// stream of a link that forwards X11.
+func TestDialForLinkX11IsAccepted(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "work")
+	conn, err := DialForLinkX11(sp, federation.StreamOpen{From: "laptop"}, "", "localhost:10.0", "/run/user/1/tuios/x11-laptop.auth")
+	if err != nil {
+		t.Fatalf("ASSERTION: a link connection that names its X11 display was refused: %v", err)
+	}
+	_ = conn.Close()
+}
+
 func TestValidX11Env(t *testing.T) {
 	ok := [][2]string{{"localhost:10.0", "/run/user/1/tuios/x11-a.auth"}}
 	bad := [][2]string{

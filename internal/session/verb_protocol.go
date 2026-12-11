@@ -1004,10 +1004,13 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "pinned", Type: "bool"},
 				{Name: "ssh_auth_sock", Type: "string"},
 				{Name: "closes", Type: "string"},
+				{Name: "x11_display", Type: "string"},
+				{Name: "x11_authority", Type: "string"},
 			},
 			returns: []verbParam{
 				{Name: "peer", Type: "string"},
 				{Name: "close_token", Type: "string"},
+				{Name: "x11", Type: "bool"},
 			},
 			handler: (*Daemon).verbLinkPeer,
 		},

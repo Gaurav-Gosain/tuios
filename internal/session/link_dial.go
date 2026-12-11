@@ -109,7 +109,7 @@ func dialLinkSocket(path, peer string, pinned bool, agent, display, xauthority s
 
 type linkPeerReply struct {
 	CloseToken string `json:"close_token"`
-	X11        bool   `json:"x11"`
+	X11        *bool  `json:"x11"`
 }
 
 func linkHandshake(conn net.Conn, params map[string]any) (linkPeerReply, *verbError, error) {
@@ -240,7 +240,9 @@ func LinkX11Allowed(socketPath string, offer federation.StreamOpen, pinnedPeer s
 		return errors.New("the tuios daemon on this machine did not answer")
 	case verr != nil:
 		return errors.New(verr.Message)
-	case !reply.X11:
+	case reply.X11 == nil:
+		return errors.New("the tuios daemon on this machine is too old to forward X11. Restart it with 'tuios kill-server'")
+	case !*reply.X11:
 		return errfmt.Errorf("this machine does not allow x11 for %s. Add x11 to allow in [hosts.%s] on this machine", cmp.Or(peer, "the other machine"), cmp.Or(peer, "NAME"))
 	}
 	return nil
