@@ -34,27 +34,58 @@ func (a linkAuth) Authorize(key ssh.PublicKey, remote net.Addr) (session.Princip
 	return p, nil
 }
 
-func linkCommand(cmd string) (string, bool) {
+type linkKey struct {
+	peer, pair string
+}
+
+func linkCommand(cmd string) (linkKey, bool) {
 	argv, ok := shellWords(cmd)
 	if !ok || len(argv) < 2 || path.Base(argv[0]) != "tuios" || argv[1] != "stdio-proxy" {
-		return "", false
+		return linkKey{}, false
 	}
-	rest := argv[2:]
-	var name string
-	switch {
-	case len(rest) == 0:
-		return "", true
-	case len(rest) == 2 && rest[0] == "--as":
-		name = rest[1]
-	case len(rest) == 1 && strings.HasPrefix(rest[0], "--as="):
-		name = strings.TrimPrefix(rest[0], "--as=")
-	default:
-		return "", false
+	var k linkKey
+	seen := map[string]bool{}
+	for rest := argv[2:]; len(rest) > 0; {
+		flag, value, inline := strings.Cut(rest[0], "=")
+		rest = rest[1:]
+		if !inline {
+			if len(rest) == 0 {
+				return linkKey{}, false
+			}
+			value, rest = rest[0], rest[1:]
+		}
+		if seen[flag] {
+			return linkKey{}, false
+		}
+		seen[flag] = true
+		switch flag {
+		case "--as":
+			k.peer = value
+		case "--pair":
+			k.pair = value
+		default:
+			return linkKey{}, false
+		}
 	}
-	if tuiosession.ValidLinkPeerName(name) != nil {
-		return "", false
+	if seen["--as"] && tuiosession.ValidLinkPeerName(k.peer) != nil {
+		return linkKey{}, false
 	}
-	return name, true
+	if seen["--pair"] && (!seen["--as"] || !validPairID(k.pair)) {
+		return linkKey{}, false
+	}
+	return k, true
+}
+
+func validPairID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 func shellWords(s string) ([]string, bool) {
@@ -138,7 +169,7 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		return
 	}
 	defer cs.q.giveConn()
-	conn, err := tuiosession.DialForLink(cs.s.cfg.SocketPath, lo, cs.linkPeer)
+	conn, err := tuiosession.DialForLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

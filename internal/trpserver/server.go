@@ -445,6 +445,7 @@ type clientSession struct {
 	token     *tokenScope
 	linkOnly  bool
 	linkPeer  string
+	linkPair  string
 	q         *quota
 	verbs     *verbPool
 
@@ -465,7 +466,8 @@ type inputKey struct {
 func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
 	cs := &clientSession{s: s, principal: p, token: scopeOf(p), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
 	if p.Command != "" {
-		cs.linkPeer, _ = linkCommand(p.Command)
+		k, _ := linkCommand(p.Command)
+		cs.linkPeer, cs.linkPair = k.peer, k.pair
 		cs.linkOnly = true
 	}
 	cs.verbs = newVerbPool(cs.dial)

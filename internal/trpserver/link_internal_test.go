@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -46,11 +47,23 @@ func TestLinkCommandReadsTheShellQuoting(t *testing.T) {
 		{"tuios stdio-proxy --as ../x", "", false},
 		{"/usr/bin/tuios-other stdio-proxy", "", false},
 		{"bash", "", false},
+		{"/usr/local/bin/tuios stdio-proxy --as phone --pair ABCDEFGHIJKLMNOPQRSTUVWXYZ", "phone", true},
+		{"tuios stdio-proxy --pair ABC234 --as phone", "phone", true},
+		{"tuios stdio-proxy --as=phone --pair=ABC234", "phone", true},
+		{"tuios stdio-proxy --as phone --pair", "", false},
+		{"tuios stdio-proxy --pair ABC234", "", false},
+		{"tuios stdio-proxy --as phone --pair a/b", "", false},
+		{"tuios stdio-proxy --as phone --pair ''", "", false},
+		{"tuios stdio-proxy --as phone --as laptop", "", false},
+		{"tuios stdio-proxy --as phone --pair A --pair B", "", false},
 	}
 	for _, c := range cases {
-		name, ok := linkCommand(c.cmd)
-		if ok != c.ok || name != c.name {
-			t.Errorf("ASSERTION: linkCommand(%q) = %q, %v, want %q, %v", c.cmd, name, ok, c.name, c.ok)
+		k, ok := linkCommand(c.cmd)
+		if ok != c.ok || k.peer != c.name {
+			t.Errorf("ASSERTION: linkCommand(%q) = %q, %v, want %q, %v", c.cmd, k.peer, ok, c.name, c.ok)
+		}
+		if ok && strings.Contains(c.cmd, "--pair") && !strings.HasSuffix(c.cmd, k.pair) && !strings.Contains(c.cmd, " "+k.pair+" ") {
+			t.Errorf("ASSERTION: linkCommand(%q) read the pair id %q", c.cmd, k.pair)
 		}
 	}
 }
