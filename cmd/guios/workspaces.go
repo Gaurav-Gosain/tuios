@@ -159,20 +159,40 @@ func workspaceName(w proto.Workspace) string {
 	return strconv.Itoa(w.N)
 }
 
-func (a *App) workspaceBar(c *ui.Context, pal *palette, s *proto.Session) {
-	selected := s.ID == a.selected
-	if len(s.Workspaces) < 2 && !selected || len(s.Workspaces) == 0 {
+const stageBarH = 44
+
+func (a *App) stageBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session) {
+	h := a.hostOf(s.ID)
+	ui.Row(c.Key("stage-bar")).Height(stageBarH).Shrink(0).AlignItems(ui.Center).Gap(sp2).Padding(0, 0, 0, a.chrome.headerPad).DragWindow().Children(func() {
+		if shown < 0.5 {
+			a.sidebarButtons(c, pal, bar, shown, s, false, false)
+		}
+		oneLine(c, a.railTitle(s, false), fsTitle, wSemibold).TextColor(pal.text).Shrink(0).MaxWidth(280)
+		ui.Text(c, machineName(h)).FontSize(fsBody).TextColor(pal.textFaint).SingleLine().Shrink(0)
+		if g := sessionGit(s); g != nil {
+			if b := branchName(g); b != "" {
+				ui.Row(c.Key("stage-branch")).Gap(5).AlignItems(ui.Center).MinWidth(0).Shrink(1).Margin(0, 0, 0, 4).Children(func() {
+					ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
+					oneLine(c, b, fsBody, 0).TextColor(pal.textFaint)
+				})
+			}
+		}
+		ui.Spacer(c)
+		a.workspaceTabs(c, pal, s)
+		a.showRightButton(c, pal)
+		a.controlsRoom(c, 0)
+	})
+}
+
+func (a *App) workspaceTabs(c *ui.Context, pal *palette, s *proto.Session) {
+	if len(s.Workspaces) == 0 {
 		return
 	}
-	inset := float32(rowInset - 8)
-	if pal.dark {
-		inset++
-	}
-	ui.Row(c.Key("ws-"+s.ID)).Height(hRow-4).Padding(0, 10, 2, inset).Gap(2).AlignItems(ui.Center).Margin(0, 0, 2, 0).Children(func() {
+	ui.Row(c.Key("ws-tabs")).Height(30).Padding(0, 3).Gap(2).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Margin(0, 6, 0, 0).Children(func() {
 		for _, w := range s.Workspaces {
 			a.workspacePill(c, pal, s, w)
 		}
-		if selected && freeWorkspace(s) > 0 {
+		if freeWorkspace(s) > 0 {
 			a.newWorkspaceButton(c, pal, s)
 		}
 	})
@@ -180,7 +200,7 @@ func (a *App) workspaceBar(c *ui.Context, pal *palette, s *proto.Session) {
 
 func (a *App) newWorkspaceButton(c *ui.Context, pal *palette, s *proto.Session) {
 	sid := s.ID
-	b := ui.ButtonBase(c.Key("ws-new")).Size(22, 22).Radius(rRow).Center().TextColor(pal.textFaint).Label(locales.WorkspaceNew())
+	b := ui.ButtonBase(c.Key("ws-new")).Size(26, 24).Radius(rRow).Center().TextColor(pal.textFaint).Label(locales.WorkspaceNew())
 	pointerTooltip(c, b, "ws-new-tip", locales.WorkspaceNewTip())
 	if d, ok := ui.DragOver[paneDrag](b); ok && d.session == sid {
 		b.Background(pal.rowSelected).Border(1, pal.accent).TextColor(pal.text)
@@ -204,7 +224,7 @@ func (a *App) newWorkspaceButton(c *ui.Context, pal *palette, s *proto.Session) 
 func (a *App) workspacePill(c *ui.Context, pal *palette, s *proto.Session, w proto.Workspace) {
 	cur := w.N == s.Workspace
 	sid, n := s.ID, w.N
-	pill := ui.Row(c.Key("ws-"+strconv.Itoa(w.N))).Height(22).MinWidth(26).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Justify(ui.Center)
+	pill := ui.Row(c.Key("ws-"+strconv.Itoa(w.N))).Height(24).MinWidth(28).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Justify(ui.Center)
 	over := false
 	if d, ok := ui.DragOver[paneDrag](pill); ok && d.session == sid && !cur {
 		over = true
@@ -218,10 +238,8 @@ func (a *App) workspacePill(c *ui.Context, pal *palette, s *proto.Session, w pro
 	switch {
 	case over:
 		bg, fg = pal.rowSelected, pal.text
-	case cur && !pal.dark:
-		bg, fg = pal.accent.Alpha(0.16), pal.accentText
 	case cur:
-		bg, fg = pal.rowSelected, pal.text
+		bg, fg = pal.raised, pal.text
 	case pill.Hovered():
 		bg, fg = pal.rowHover, pal.text
 	}

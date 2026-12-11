@@ -400,7 +400,7 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 				a.motion.width[id] = w
 			}
 			a.motion.placed[id] = true
-			top, left := t.y < eps, t.x < eps
+			top, left := t.y < eps && !a.stageShown, t.x < eps
 			edgeRight := t.x+t.w > 1-eps && right
 			wrap.Children(func() {
 				a.paneCard(c, pal, bar, shown, s, p, top, left, edgeRight, multi)

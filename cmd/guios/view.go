@@ -738,7 +738,6 @@ func (a *App) sessionRowIn(c *ui.Context, pal *palette, s *proto.Session, n *int
 			}
 		}
 	})
-	a.workspaceBar(c, pal, s)
 	if detailed || block {
 		a.railRows(c, pal, s)
 	}
@@ -1077,8 +1076,11 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	if s != nil {
 		h = a.hostOf(s.ID)
 	}
+	a.stageShown = false
 	if s := a.workSession(); s != nil {
 		s = a.shownSession(c, s)
+		a.stageShown = true
+		a.stageBar(c, pal, bar, shown, s)
 		v := a.viewOf(s)
 		if v == nil {
 			a.panes(c, pal, bar, shown, s, true)

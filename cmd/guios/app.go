@@ -157,6 +157,7 @@ type App struct {
 	splitting  map[string]bool
 	splitQueue map[string][]func()
 	cardBox    map[string]ui.Rect
+	stageShown bool
 	guesses    map[string]*splitGuess
 	palWarm    struct {
 		at   time.Time

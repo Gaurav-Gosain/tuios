@@ -1386,14 +1386,7 @@ func otherWorkspacePanes(s *proto.Session) bool {
 
 func (a *App) emptyWorkspace(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session) {
 	card := paned(ui.Column(c.Key("ws-empty")).Grow(1).MinHeight(0).Radius(rPane).Background(pal.card), pal).Clip().Bind(a.paneRef("card-ws-empty"))
-	strip, compact := a.stripRoom(c, s, "ws-empty")
 	card.Children(func() {
-		ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, a.chrome.headerPad+strip).DragWindow().Children(func() {
-			a.sidebarButtons(c, pal, bar, shown, s, strip > 0, compact)
-			oneLine(c, s.DisplayName(a.set.SessionName), fsBody, wSemibold).TextColor(pal.text)
-			ui.Spacer(c)
-			a.controlsRoom(c, 0)
-		})
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			emptyBlock(c, pal, terminalIcon, locales.WorkspaceEmptyTitle(s.Workspace), locales.WorkspaceEmptyDetail(), false, func() {
 				if button(c, "ws-empty-new", locales.WorkspaceNewPane(), a.keys("pane.new"), true, pal) {

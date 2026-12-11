@@ -178,7 +178,7 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 		a.arrangedWidth(p.ID, b, w)
 		floating(wrap.Radius(rPane).Background(pal.card), pal)
 	}
-	top := r.Y == box.Y && !float
+	top := r.Y == box.Y && !float && !a.stageShown
 	left := r.X == box.X && !float
 	edgeRight := r.X+r.W == box.X+box.W && !float && right
 	wrap.Children(func() {
