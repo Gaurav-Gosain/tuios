@@ -22922,3 +22922,22 @@ Run on 2026-12-10 against origin/main (ce51db557) with the change to `holdTyping
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | A pane without -w is refused even when it has the focus | `holdTypingTarget` in `internal/session/pane_grants.go` from origin/main | "send-text without -w from the focused pane was refused" (`exit=1`, "send-text from a pane needs a window") | **caught** |
+## The New task sheet of a client attached through a host
+
+`TestTheTaskSheetFilesOnTheAttachedHost` (`task_capture_attached_host_test.go`) attaches a client on this machine to session `far` on alpha through a host link, while this machine has a session `far` too. The focused pane on alpha is in a checkout of `git@example.com:acme/api.git`. The test files a card with `ctrl+b +` and checks the sheet names `acme/api` and offers no machine, that the card is on far on alpha with that project, and that this machine's `far` and `home` hold no card. It then moves the client to this machine's `far` from the rail and checks a card filed there stays on this machine. `TestTheTaskSheetStartsTheAgentOnTheAttachedHost` puts a fake claude on the PATH of the daemons and not of the client, files a card with `ctrl+enter` on the attached client, and checks the sheet offers claude and the agent started in far on alpha holds the card. `TestTheTaskSheetReadsAgainWhenTheClientMoves` files a card from a client on this machine's `far` (in a folder with no repository) without a move, then opens the sheet again, writes a draft, and moves the client to far on alpha with `tuios switch-session -s far alpha:far`. It checks the first `enter` after the move files no card and says `Moved to far on alpha.`, that the sheet then shows alpha's `acme/api`, the draft and no machine, and that the second `enter` files the card on far on alpha with project `example.com/acme/api`, while this machine's `far` keeps only the card filed before the move.
+
+Run on 2026-12-11 on Linux (go1.27.5, pure-Go backend), over origin/main at 7789b6506.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main, no fix | build of main with the tests | `TestTheTaskSheetFilesOnTheAttachedHost`: "the sheet on alpha never named the project of alpha's focused pane", the sheet shows `None, this session` and `This machine`; `TestTheTaskSheetStartsTheAgentOnTheAttachedHost`: "the sheet on alpha never offered claude, which is installed on alpha", the sheet shows `none installed` | **caught** |
+| Card sent to this machine | `taskCaptureFile` calls `inboxCaller` again, the rest of the fix kept | `TestTheTaskSheetFilesOnTheAttachedHost`: "waiting for the first card's toast", the sheet says "The card was not added: human_nonce does not belong to a client attached right now"; `TestTheTaskSheetStartsTheAgentOnTheAttachedHost`: "waiting for the start toast", the sheet says "The card was not added: session far not found (session_not_found)" | **caught** |
+| Machines offered while attached | the `AttachedHost` check at the top of `tcMachineValues` removed | `TestTheTaskSheetFilesOnTheAttachedHost`: "ASSERTION: the sheet on alpha offers this machine's linked machines", the sheet shows `‹ This machine ›` | **caught** |
+| No guard for a move | the host and session check at the top of `taskCaptureFile` removed, `tcLoad` kept for `OpenTaskCapture` | `TestTheTaskSheetReadsAgainWhenTheClientMoves`: "ASSERTION: the first enter after the move did not read the sheet's choices again", alpha's `far` holds `{"id":"t1","title":"Card after the move","project":""}` | **caught** |
+
+This machine's daemon refuses the card of the same-named session because the attach nonce the sheet sends is alpha's.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestTheTaskSheet(FilesOnTheAttachedHost|StartsTheAgentOnTheAttachedHost|ReadsAgainWhenTheClientMoves)$' -v .
+```
