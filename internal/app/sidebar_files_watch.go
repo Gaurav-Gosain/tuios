@@ -150,6 +150,7 @@ func (fw *fileWatcher) retarget(target fileWatchSpec, ch chan struct{}) {
 	if target.remote != nil {
 		if err := target.remote.WatchDir(target.origin, dir); err == nil {
 			fw.dir, fw.remote = dir, target.remote
+			fw.rereadOnce(ch)
 		}
 		return
 	}
@@ -164,6 +165,15 @@ func (fw *fileWatcher) retarget(target fileWatchSpec, ch chan struct{}) {
 		return
 	}
 	fw.w, fw.dir = w, dir
+	fw.rereadOnce(ch)
+}
+
+func (fw *fileWatcher) rereadOnce(ch chan struct{}) {
+	fw.markRootDirty()
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 func (m *OS) stopFileWatch() {
