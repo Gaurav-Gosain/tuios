@@ -1,0 +1,58 @@
+package session
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+)
+
+// TestLinkX11AllowedFollowsThePolicy: the far daemon lets a peer forward X11
+// only with the x11 capability, on by default, and a pinned name wins over
+// the name the hub gave.
+func TestLinkX11AllowedFollowsThePolicy(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.SetLinkPolicies(map[string]config.HostConfig{
+		"laptop": {Allow: []string{"list", "open"}},
+		"desk":   {Allow: []string{"list", "x11"}},
+	})
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "laptop"}, ""); err == nil {
+		t.Error("ASSERTION: a peer without x11 in allow may forward X11")
+	} else if !strings.Contains(err.Error(), "x11") || !strings.Contains(err.Error(), "laptop") {
+		t.Errorf("the refusal %q does not name x11 and the peer", err)
+	}
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, ""); err != nil {
+		t.Errorf("a peer with x11 was refused: %v", err)
+	}
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, "laptop"); err == nil {
+		t.Error("ASSERTION: the hub's name won over the pinned one")
+	}
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "other"}, ""); err != nil {
+		t.Errorf("a peer with the default policy was refused: %v", err)
+	}
+}
+
+func TestValidX11Env(t *testing.T) {
+	ok := [][2]string{{"localhost:10.0", "/run/user/1/tuios/x11-a.auth"}}
+	bad := [][2]string{
+		{"", "/x"},
+		{":0", "/x"},
+		{"evil:10.0", "/x"},
+		{"localhost:10.0", "relative"},
+		{"localhost:10.0", "/x\ny"},
+	}
+	for _, c := range ok {
+		if !validX11Env(c[0], c[1]) {
+			t.Errorf("%q %q was refused", c[0], c[1])
+		}
+	}
+	for _, c := range bad {
+		if validX11Env(c[0], c[1]) {
+			t.Errorf("ASSERTION: %q %q was taken", c[0], c[1])
+		}
+	}
+	if p := LinkX11AuthPath("/run/tuios/s.sock", "../evil"); !strings.HasSuffix(p, "/x11-link.auth") {
+		t.Errorf("a bad peer name gave the path %q", p)
+	}
+}

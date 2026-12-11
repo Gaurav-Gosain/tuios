@@ -4245,10 +4245,12 @@ allow = ["list", "mail"]
 | `write` | Change what is here: type into panes, `run` a line at a prompt, close and move windows, set options, layouts and names, report agent state, and attach. The person at a client attached over the link may also dismiss, snooze and settle Inbox items. Also read a worktree's work out with `bundle-worktree` (`tuios worktree pull`), since a machine that may type into a shell here can read those files already. |
 | `respond` | Answer for the person: prompts, held approvals, `ask-human` questions, and passing on held mail. A dismiss of a held approval or an `ask-human` question needs it too, because the dismiss ends the question. Also type into a pane that waits on a prompt, from a pane on the other machine. The person on the other machine, outside every pane, needs only `write` for that. |
 | `transcripts` | Read the conversation of an agent here, from the person's own client attached over the link. The client must send the nonce of its attach: an agent in a pane, a link the other machine did not vouch for, and a caller with no nonce are refused. `respond` includes it. |
+| `x11` | Show programs that run in its panes here on its own X display, when it sets `forward_x11`. Each X program then connects to the display of that machine. See [Show X11 programs from a host](#show-x11-programs-from-a-host). |
 | `files` | Read and write files here with the file verbs: a file's bytes, copies in and out (`transfer-start` on the other machine), new folders, moves and removes. It is apart from `write`, so you can stop one machine's copies and keep its typing. A write that arrives over the link lands only in the folders of `files_roots` (the receive folder unless you add more, see below), and the drop folder for dropped files, never in `~/.ssh`, `~/.gnupg`, credentials, shell start files, login items or tuios's own config, whatever `allow` and `files_roots` say. A read never returns keys or credentials. It also lets a window here that the other machine draws show kitty images that a program names by path (`kitten icat --transfer-mode=file`): this machine reads the file under the same read rules and `files_read_roots`, and sends the bytes. See [protocol.md](protocol.md#files-and-transfers). |
 
-With no table, a machine may `list`, `mail`, `open`, `write`, `files` and
-`transcripts`. `respond` is opt-in. Relaying on to this machine's own hosts needs the five capabilities a
+With no table, a machine may `list`, `mail`, `open`, `write`, `files`,
+`transcripts` and `x11`. `respond` is opt-in. A table that sets `allow`
+without `x11` refuses X11 forwarding to that machine. Relaying on to this machine's own hosts needs the five capabilities a
 link had before `files` (`list`, `mail`, `open`, `write`, `respond`), because
 the next machine sees the relay as coming from this one; a table written for an
 older tuios that allows those five still relays. A copy this machine runs for
@@ -5798,6 +5800,27 @@ ssh_options = ["-J", "bastion", "-o", "ServerAliveInterval=30"]
 > **Upgrading from v0.8.0.** After the upgrade, look in the Inbox or run `tuios hosts`. A host with a refused option is dropped. Move the option, such as `ProxyCommand` or `LocalForward`, into `~/.ssh/config`. Keep port forwards in `~/.ssh/config` too.
 
 The daemon runs ssh with `BatchMode` on, so a link never asks for a password or about a host key. Run ssh to the host once by hand to accept its key.
+
+### Show X11 programs from a host
+
+A pane on a host has no `DISPLAY` by default, so an X11 program such as `xclock` fails there. Set `forward_x11` to show these programs on the display of this machine, as `ssh -X` does.
+
+```toml
+[hosts.build]
+addr = "gaurav@buildbox"
+forward_x11 = true
+```
+
+- The link opens a display on the host, such as `localhost:10.0`. A pane that you open on the host after the link is up gets `DISPLAY` and `XAUTHORITY` for it.
+- The host listens on its loopback address only. It takes the first free display from 10, as sshd does, and closes it when the link drops.
+- The host gets a fake cookie. This machine checks it on each X connection and uses the real cookie for its own X server. The real cookie never leaves this machine.
+- `forward_x11` alone forwards in untrusted mode, as `ssh -X` does. tuios asks your X server for an untrusted cookie with `xauth`, so a program on the host cannot read other windows. This needs `xauth` on this machine.
+- Some programs do not work in untrusted mode. Set `forward_x11_trusted = true` to forward with your own cookie, as `ssh -Y` does. A program on the host can then read your screen and your keys. Use it only for a host that you trust.
+- The display is the one of the tuios daemon on this machine. A daemon with no display uses the display of a client that it follows. Set `x11_display`, such as `":0"`, to name another display. On macOS with XQuartz, the `DISPLAY` path of XQuartz works.
+- The host must allow `x11` for this machine. It does by default. A host table on the host with an `allow` list that does not include `x11` refuses.
+- `tuios hosts` shows the state, such as `X11 forwarding: On (untrusted)`, or why it is off.
+
+These options are in the [option reference](config-options.md): [`hosts.NAME.forward_x11`](config-options.md#hosts.NAME.forward_x11), [`hosts.NAME.forward_x11_trusted`](config-options.md#hosts.NAME.forward_x11_trusted), [`hosts.NAME.x11_display`](config-options.md#hosts.NAME.x11_display).
 
 ### Files over a link
 

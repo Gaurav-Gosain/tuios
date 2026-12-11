@@ -125,10 +125,22 @@ func cacheableRemotePath(p string) bool {
 type preambleNote struct {
 	command string
 	missing bool
+	x11     bool
 }
+
+const (
+	linkCapPrefix = "TUIOS-LINK-CAP "
+	linkCapX11    = "x11"
+)
 
 func (n *preambleNote) noteLine(line string) {
 	switch {
+	case strings.HasPrefix(line, linkCapPrefix):
+		for c := range strings.FieldsSeq(strings.TrimPrefix(line, linkCapPrefix)) {
+			if c == linkCapX11 {
+				n.x11 = true
+			}
+		}
 	case line == linkNoCommand:
 		n.missing = true
 	case strings.HasPrefix(line, linkCommandPrefix):

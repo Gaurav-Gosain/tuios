@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
@@ -17,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/x11fwd"
 	"golang.org/x/term"
 )
 
@@ -35,6 +37,7 @@ type hostReport struct {
 	LastTry       int64   `json:"last_try"`
 	Drops         int     `json:"drops"`
 	DropReason    string  `json:"drop_reason"`
+	X11           string  `json:"x11"`
 	Stalls        int     `json:"stalls"`
 	Events        string  `json:"events"`
 	EventsNote    string  `json:"events_note"`
@@ -162,6 +165,12 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 		}
 		if h.Stalls > 0 {
 			fmt.Fprintf(w, "%s: a stream stopped being read %s. The link stayed up.\n", h.Host, timesWord(h.Stalls))
+		}
+	}
+
+	for _, h := range res.Hosts {
+		if h.X11 != "" {
+			fmt.Fprintf(w, "%s: X11 forwarding: %s\n", h.Host, h.X11)
 		}
 	}
 
@@ -415,8 +424,23 @@ func runStdioProxy(pinnedPeer string) error {
 	if err != nil {
 		return err
 	}
-	return federation.ServeProxyFor(os.Stdin, os.Stdout, func(open federation.StreamOpen) (net.Conn, error) {
-		return session.DialForLink(socketPath, open, pinnedPeer)
+	var x11 atomic.Pointer[x11fwd.Display]
+	return federation.ServeProxy(os.Stdin, os.Stdout, federation.ProxyConfig{
+		Dial: func(open federation.StreamOpen) (net.Conn, error) {
+			if d := x11.Load(); d != nil {
+				display, auth := d.Env()
+				return session.DialForLinkX11(socketPath, open, pinnedPeer, display, auth)
+			}
+			return session.DialForLink(socketPath, open, pinnedPeer)
+		},
+		X11: func(offer *federation.Stream, from federation.StreamOpen, openBack func() (io.ReadWriteCloser, error)) {
+			x11fwd.ServeOffer(offer, x11fwd.FarConfig{
+				AuthPath: session.LinkX11AuthPath(socketPath, cmp.Or(pinnedPeer, from.From)),
+				Allowed:  func() error { return session.LinkX11Allowed(socketPath, from, pinnedPeer) },
+				Open:     openBack,
+				Publish:  func(d *x11fwd.Display) { x11.Store(d) },
+			})
+		},
 	})
 }
 

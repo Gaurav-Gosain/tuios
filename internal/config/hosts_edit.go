@@ -303,6 +303,17 @@ func renderHostBlock(name string, h HostConfig) string {
 		b.WriteString(tomlString(h.TailscaleLogin))
 		b.WriteString("\n")
 	}
+	if h.ForwardX11 {
+		b.WriteString("forward_x11 = true\n")
+	}
+	if h.ForwardX11Trusted {
+		b.WriteString("forward_x11_trusted = true\n")
+	}
+	if h.X11Display != "" {
+		b.WriteString("x11_display = ")
+		b.WriteString(tomlString(h.X11Display))
+		b.WriteString("\n")
+	}
 	if h.Allow != nil {
 		parts := make([]string, 0, len(h.Allow))
 		for _, c := range h.Allow {

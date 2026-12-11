@@ -45,6 +45,15 @@ type StreamOpen struct {
 	// A proxy that predates it ignores it and sends no frameHalfOK, and the
 	// opener then closes the whole stream instead of half of it.
 	HalfClose bool `json:"half_close,omitempty"`
+	// X11Offer marks the stream the hub opens once per link to offer X11
+	// forwarding. It carries the offer and the answer (see internal/x11fwd)
+	// and stays open while forwarding is on. A proxy that does not say it
+	// forwards X11 in its preamble is never sent one.
+	X11Offer bool `json:"x11_offer,omitempty"`
+	// X11 marks a stream the far side opens toward the hub for one X client
+	// connection. It is the only stream the far side may open, and the hub
+	// takes it only after its offer was answered.
+	X11 bool `json:"x11,omitempty"`
 }
 
 const maxStreamOpenPayload = 1024

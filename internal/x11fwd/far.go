@@ -1,0 +1,147 @@
+package x11fwd
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"syscall"
+)
+
+// Display offsets, as sshd uses them: the first display tried is 10, so a
+// real X server on :0 to :9 is never shadowed.
+const (
+	FirstDisplay = 10
+	lastDisplay  = 1000
+	maxConns     = 64
+)
+
+// Display is the far end: a loopback X display whose connections go to the
+// hub.
+type Display struct {
+	number    int
+	listeners []net.Listener
+	authPath  string
+	open      func() (io.ReadWriteCloser, error)
+
+	sem  chan struct{}
+	once sync.Once
+	wg   sync.WaitGroup
+}
+
+// Listen opens the first free display from FirstDisplay on loopback, writes
+// cookie into a private Xauthority file at authPath, and sends each
+// connection to open. authPath's directory must already be private to the
+// user.
+func Listen(authPath string, cookie []byte, open func() (io.ReadWriteCloser, error)) (*Display, error) {
+	if len(cookie) == 0 {
+		return nil, errors.New("no cookie to write")
+	}
+	d := &Display{authPath: authPath, open: open, sem: make(chan struct{}, maxConns)}
+	for n := FirstDisplay; n < lastDisplay; n++ {
+		ls, err := listenLoopback(6000 + n)
+		if err != nil {
+			continue
+		}
+		d.number, d.listeners = n, ls
+		break
+	}
+	if d.listeners == nil {
+		return nil, errors.New("no free X display number between 10 and 999")
+	}
+	if err := writeAuthFile(authPath, strconv.Itoa(d.number), cookie); err != nil {
+		d.closeListeners()
+		return nil, err
+	}
+	for _, l := range d.listeners {
+		d.wg.Go(func() { d.accept(l) })
+	}
+	return d, nil
+}
+
+func listenLoopback(port int) ([]net.Listener, error) {
+	v4, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	v6, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+	if err != nil {
+		if errors.Is(err, syscall.EADDRINUSE) {
+			_ = v4.Close()
+			return nil, err
+		}
+		return []net.Listener{v4}, nil
+	}
+	return []net.Listener{v4, v6}, nil
+}
+
+func writeAuthFile(path, number string, cookie []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".x11-auth-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	err = WriteAuthority(tmp, []AuthEntry{{Family: familyWild, Number: number, Name: MagicCookie, Data: cookie}})
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// Number is the display number.
+func (d *Display) Number() int { return d.number }
+
+// Env is DISPLAY and XAUTHORITY for a program that should use this display.
+func (d *Display) Env() (display, authority string) {
+	return fmt.Sprintf("localhost:%d.0", d.number), d.authPath
+}
+
+func (d *Display) accept(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case d.sem <- struct{}{}:
+		default:
+			_ = c.Close()
+			continue
+		}
+		d.wg.Go(func() {
+			defer func() { <-d.sem }()
+			s, err := d.open()
+			if err != nil {
+				_ = c.Close()
+				return
+			}
+			pipe(c, s)
+		})
+	}
+}
+
+func (d *Display) closeListeners() {
+	for _, l := range d.listeners {
+		_ = l.Close()
+	}
+}
+
+// Close stops listening and removes the Xauthority file. Connections already
+// open end when the carrier closes their streams.
+func (d *Display) Close() {
+	d.once.Do(func() {
+		d.closeListeners()
+		_ = os.Remove(d.authPath)
+	})
+}

@@ -302,6 +302,8 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		Pinned      bool   `json:"pinned"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		Closes      string `json:"closes"`
+		X11Display  string `json:"x11_display"`
+		X11Auth     string `json:"x11_authority"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -317,8 +319,8 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		return nil, invalidParam("peer", "a peer name accepts only letters, digits, dot, dash and underscore")
 	}
 	cs.mu.Lock()
-	defer cs.mu.Unlock()
 	if cs.linkPeerSet || cs.linkServed {
+		cs.mu.Unlock()
 		return nil, newVerbError(ErrVerbForbidden, "this connection has already named its peer or been used, and a link connection names it once, first")
 	}
 	cs.linkPeerSet = true
@@ -327,8 +329,16 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }
+	token := cs.linkCloseToken
+	cs.mu.Unlock()
+	x11 := d.linkPolicy(cs).Allows(config.LinkAllowX11)
+	if x11 && validX11Env(p.X11Display, p.X11Auth) {
+		cs.mu.Lock()
+		cs.linkX11Display, cs.linkX11Auth = p.X11Display, p.X11Auth
+		cs.mu.Unlock()
+	}
 	LogBasic("Link %s names its peer %q (pinned %v)", cs.clientID, peer, p.Pinned)
-	return map[string]any{"type": "link_peer", "peer": peer, "close_token": cs.linkCloseToken}, nil
+	return map[string]any{"type": "link_peer", "peer": peer, "close_token": token, "x11": x11}, nil
 }
 
 func (d *Daemon) noteLinkClosedOnPurpose(token string) {

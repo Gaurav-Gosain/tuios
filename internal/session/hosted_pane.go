@@ -97,7 +97,7 @@ const (
 	hostedPaneMaxDim = 10000
 )
 
-func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration) (*hostedPane, error) {
+func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, extraEnv []string) (*hostedPane, error) {
 	width, height := clampHostedDim(spec.Width), clampHostedDim(spec.Height)
 
 	shell := spec.Shell
@@ -113,7 +113,7 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration) (*
 		hp.window = spec.Window
 		hp.callsToken = newHostedCallsToken()
 	}
-	env := hostedPaneEnv(d, spec, hp)
+	env := append(hostedPaneEnv(d, spec, hp), extraEnv...)
 
 	pty, cmd, err := ptyspawn.Spawn(width, height, func() *exec.Cmd {
 		var cmd *exec.Cmd

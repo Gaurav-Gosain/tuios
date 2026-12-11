@@ -58,6 +58,17 @@ type Host struct {
 	// sets it for its own run, so one Tailscale SSH approval covers them all.
 	// The caller owns the path and stops the master with StopSharingArgs.
 	ControlPath string
+	// ForwardX11 offers X11 forwarding to the host once the link is up, so a
+	// program in a pane there shows on this machine's display. Off by
+	// default. See internal/x11fwd.
+	ForwardX11 bool
+	// ForwardX11Trusted forwards with the person's own X cookie, like
+	// ssh -Y. Without it the link asks the X server for an untrusted cookie,
+	// like ssh -X.
+	ForwardX11Trusted bool
+	// X11Display is the display to forward to. Empty uses DISPLAY of the
+	// daemon.
+	X11Display string
 
 	fresh bool
 }

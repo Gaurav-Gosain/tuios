@@ -47,10 +47,14 @@ const (
 	// vouch for, and a caller with no nonce stay refused. respond includes
 	// it, so a table written before it existed keeps what it had.
 	LinkAllowTranscripts = "transcripts"
+	// LinkAllowX11 lets the machine show programs that run in its panes
+	// here on its own display, when it asks with forward_x11. Each X client
+	// then reaches the display of that machine.
+	LinkAllowX11 = "x11"
 )
 
 // LinkCapabilities is every capability, in the order they are documented.
-var LinkCapabilities = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowWrite, LinkAllowRespond, LinkAllowFiles, LinkAllowTranscripts}
+var LinkCapabilities = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowWrite, LinkAllowRespond, LinkAllowFiles, LinkAllowTranscripts, LinkAllowX11}
 
 // LinkRelayCapabilities is what a machine needs to relay through this one to
 // its hosts: every capability there was before files. A table written for
@@ -76,6 +80,8 @@ func LinkCapabilityWords(c string) string {
 		return "read and write files"
 	case LinkAllowTranscripts:
 		return "read agent conversations"
+	case LinkAllowX11:
+		return "show programs on its own display"
 	}
 	return c
 }
@@ -87,7 +93,9 @@ func LinkCapabilityWords(c string) string {
 // its writes to the receive folder unless files_roots says more.
 // transcripts is on: the person's own client attached over the link reads
 // the conversation of an agent there, as it does on this machine.
-var DefaultLinkAllow = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowWrite, LinkAllowFiles, LinkAllowTranscripts}
+// x11 is on: forwarding starts only when the other machine asks for it with
+// forward_x11, as ssh -X does with a server that allows it.
+var DefaultLinkAllow = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowWrite, LinkAllowFiles, LinkAllowTranscripts, LinkAllowX11}
 
 // DefaultHostedGrace is how long a pane run here for another machine outlives
 // a dropped link when nothing says otherwise.

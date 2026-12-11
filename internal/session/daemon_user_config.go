@@ -105,12 +105,15 @@ func HostsFromConfig(cfg *config.UserConfig) []federation.Host {
 			continue
 		}
 		out = append(out, federation.Host{
-			Name:           name,
-			Addr:           h.Addr,
-			ConnectTimeout: time.Duration(h.ConnectTimeout) * time.Second,
-			Command:        h.Command,
-			SSHOptions:     h.SSHOptions,
-			TailscaleLogin: h.TailscaleLogin,
+			Name:              name,
+			Addr:              h.Addr,
+			ConnectTimeout:    time.Duration(h.ConnectTimeout) * time.Second,
+			Command:           h.Command,
+			SSHOptions:        h.SSHOptions,
+			TailscaleLogin:    h.TailscaleLogin,
+			ForwardX11:        h.ForwardX11,
+			ForwardX11Trusted: h.ForwardX11Trusted,
+			X11Display:        h.X11Display,
 		})
 	}
 	return out

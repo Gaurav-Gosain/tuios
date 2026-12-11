@@ -30,7 +30,7 @@ func (d *Daemon) verbOpenPane(cs *connState, params json.RawMessage) (any, *verb
 	if spec.Resumable {
 		grace = d.linkPolicy(cs).HostedGrace
 	}
-	hp, err := d.registerHostedPane(spec, grace)
+	hp, err := d.registerHostedPane(spec, grace, linkX11Env(cs))
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not start a pane on this machine: "+err.Error())
 	}

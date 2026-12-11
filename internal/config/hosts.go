@@ -31,6 +31,16 @@ type HostConfig struct {
 	// and on this one, because the banner that carries the link can be
 	// printed by anything on the host.
 	TailscaleLogin string `toml:"tailscale_login,omitempty"`
+	// ForwardX11 shows X11 programs that run in a pane on the host on this
+	// machine's display, like ssh -X. Off by default. The host must allow
+	// x11 for this machine.
+	ForwardX11 bool `toml:"forward_x11,omitempty"`
+	// ForwardX11Trusted forwards with the person's own X cookie, like
+	// ssh -Y, instead of an untrusted one.
+	ForwardX11Trusted bool `toml:"forward_x11_trusted,omitempty"`
+	// X11Display is the display to forward to. Empty uses DISPLAY of the
+	// daemon on this machine.
+	X11Display string `toml:"x11_display,omitempty"`
 
 	// Allow is the capabilities the machine gets, from LinkCapabilities. Nil
 	// inherits [hosts."*"] and then DefaultLinkAllow; an empty list allows

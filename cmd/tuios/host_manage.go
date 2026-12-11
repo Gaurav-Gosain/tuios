@@ -186,15 +186,18 @@ func runHostAdd(name, addr string, flags hostAddFlags) error {
 	prev, replaced := existing[name]
 
 	entry := config.HostConfig{
-		Addr:           addr,
-		Command:        flags.command,
-		ConnectTimeout: flags.timeout,
-		SSHOptions:     flags.sshOptions,
-		ReposRoot:      flags.reposRoot,
-		TailscaleLogin: prev.TailscaleLogin,
-		Allow:          prev.Allow,
-		HoldMail:       prev.HoldMail,
-		HostedGrace:    prev.HostedGrace,
+		Addr:              addr,
+		Command:           flags.command,
+		ConnectTimeout:    flags.timeout,
+		SSHOptions:        flags.sshOptions,
+		ReposRoot:         flags.reposRoot,
+		TailscaleLogin:    prev.TailscaleLogin,
+		ForwardX11:        prev.ForwardX11,
+		ForwardX11Trusted: prev.ForwardX11Trusted,
+		X11Display:        prev.X11Display,
+		Allow:             prev.Allow,
+		HoldMail:          prev.HoldMail,
+		HostedGrace:       prev.HostedGrace,
 	}
 	if entry.ReposRoot == "" {
 		entry.ReposRoot = prev.ReposRoot

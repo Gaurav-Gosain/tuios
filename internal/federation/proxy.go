@@ -25,7 +25,26 @@ import (
 // stdio-proxy uses it to dial the link-human socket for a stream the hub
 // vouched for. See StreamOpen.
 func ServeProxyFor(in io.Reader, out io.Writer, dial func(StreamOpen) (net.Conn, error)) error {
-	if _, err := io.WriteString(out, LinkPreamble+"\n"); err != nil {
+	return ServeProxy(in, out, ProxyConfig{Dial: dial})
+}
+
+// ProxyConfig is what the remote end of a link does with each stream.
+type ProxyConfig struct {
+	// Dial connects a stream to the local daemon. See ServeProxyFor.
+	Dial func(StreamOpen) (net.Conn, error)
+	// X11, when set, answers the hub's X11 offer stream. openBack opens one
+	// stream toward the hub for an X client connection. When it is nil the
+	// proxy does not say it forwards X11, and an offer stream is closed.
+	X11 func(offer *Stream, from StreamOpen, openBack func() (io.ReadWriteCloser, error))
+}
+
+// ServeProxy is ServeProxyFor with the options of cfg.
+func ServeProxy(in io.Reader, out io.Writer, cfg ProxyConfig) error {
+	head := LinkPreamble + "\n"
+	if cfg.X11 != nil {
+		head = linkCapPrefix + linkCapX11 + "\n" + head
+	}
+	if _, err := io.WriteString(out, head); err != nil {
 		return err
 	}
 	if f, ok := out.(interface{ Sync() error }); ok {
@@ -34,7 +53,23 @@ func ServeProxyFor(in io.Reader, out io.Writer, dial func(StreamOpen) (net.Conn,
 
 	pipe := &rwc{r: in, w: out}
 	m := newMux(pipe, nil, answererFirstID)
-	m.accept = func(s *Stream) { serveStream(s, dial) }
+	openBack := func() (io.ReadWriteCloser, error) {
+		return m.open(connectionStallLimit, StreamOpen{X11: true, Window: true})
+	}
+	m.accept = func(s *Stream) {
+		switch {
+		case s.open.X11:
+			_ = s.Close()
+		case s.open.X11Offer:
+			if cfg.X11 == nil {
+				_ = s.Close()
+				return
+			}
+			cfg.X11(s, s.open, openBack)
+		default:
+			serveStream(s, cfg.Dial)
+		}
+	}
 
 	err := m.run()
 	m.stop(err)

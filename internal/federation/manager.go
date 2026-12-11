@@ -17,6 +17,10 @@ type Options struct {
 	// log and in its handshake.
 	ClientName    string
 	ClientVersion string
+	// X11Display returns the X display and Xauthority file a host with
+	// forward_x11 forwards to, when the host names none. Nil uses DISPLAY and
+	// XAUTHORITY of this process.
+	X11Display func() (display, xauthority string)
 	// Self is the name this machine gives for itself on every stream it
 	// opens, in StreamOpen.From. The machine at the other end resolves its
 	// link policy for this one from it. Empty sends none.
@@ -159,6 +163,9 @@ type HostReport struct {
 	// fields are the only thing that tells them apart.
 	Drops      int    `json:"drops,omitempty"`
 	DropReason string `json:"drop_reason,omitempty"`
+	// X11 says how X11 forwarding to the host stands, one plain sentence.
+	// Empty when the host does not ask for it.
+	X11 string `json:"x11,omitempty"`
 	// Cores, Load1, MemPct and AgentsWorking are the far machine's load
 	// from the last hello on the link, at LoadAt (Unix seconds). RTTMillis
 	// is that hello's round trip. All are absent until a hello carried a
@@ -374,6 +381,9 @@ func SameHost(a, b Host) bool {
 
 func sameHost(a, b Host) bool {
 	if a.Addr != b.Addr || a.Command != b.Command || a.ConnectTimeout != b.ConnectTimeout {
+		return false
+	}
+	if a.ForwardX11 != b.ForwardX11 || a.ForwardX11Trusted != b.ForwardX11Trusted || a.X11Display != b.X11Display {
 		return false
 	}
 	if len(a.SSHOptions) != len(b.SSHOptions) {

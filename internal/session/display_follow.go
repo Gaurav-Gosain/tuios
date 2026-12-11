@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,6 +58,23 @@ type displayFollow struct {
 	bySession map[string][]displayCandidate
 	target    map[string]string
 	stopped   bool
+}
+
+func (d *Daemon) x11ForwardDisplay() (string, string) {
+	if v := os.Getenv("DISPLAY"); v != "" {
+		return v, os.Getenv("XAUTHORITY")
+	}
+	d.display.mu.Lock()
+	defer d.display.mu.Unlock()
+	ids := slices.Sorted(maps.Keys(d.display.bySession))
+	for _, id := range ids {
+		for _, c := range d.display.bySession[id] {
+			if c.shown.x11 != "" {
+				return c.shown.x11, c.shown.xauth
+			}
+		}
+	}
+	return "", ""
 }
 
 func daemonHasDisplay() bool {

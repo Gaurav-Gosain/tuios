@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/Gaurav-Gosain/tuios/internal/x11fwd"
 )
 
 // Status is what the hub currently knows about one host.
@@ -131,6 +132,10 @@ type link struct {
 	ctrl     *caller
 	mux      linkStreams
 	tearDown func()
+
+	x11      *x11fwd.Hub
+	x11State string
+	x11Stray sync.Once
 
 	resolved string
 	command  string
@@ -284,6 +289,7 @@ func (l *link) report() HostReport {
 		Drops:           l.drops,
 		DropReason:      l.dropReason,
 		Stalls:          l.stalls,
+		X11:             l.x11State,
 	}
 	if !l.loadAt.IsZero() {
 		r.Cores, r.Load1, r.MemPct, r.AgentsWorking = l.load.Cores, l.load.Load1, l.load.MemPct, l.load.Working
@@ -511,7 +517,7 @@ preamble:
 	}
 	l.mu.Unlock()
 
-	m := newMuxRW(br, tr, tr, nil, dialerFirstID)
+	m := newMuxRW(br, tr, tr, l.acceptFromHost, dialerFirstID)
 	m.stallLimit = l.opts.stallLimit
 	m.self = l.opts.Self
 	m.onStall = func(id uint32) {
@@ -522,10 +528,14 @@ preamble:
 		l.logf("host %s: a stream stopped being read and was dropped. The link is still up. Streams dropped so far: %d.", l.host.Name, count)
 	}
 	go func() { _ = m.run() }()
-	return l.serve(ctx, m, closed, closeAll, tr.Diagnostic, func(err error) (string, string) { return lossCause(tr, err) })
+	x11Off := ""
+	if !note.x11 {
+		x11Off = "Off. tuios on the host is too old to forward X11."
+	}
+	return l.serve(ctx, m, x11Off, closed, closeAll, tr.Diagnostic, func(err error) (string, string) { return lossCause(tr, err) })
 }
 
-func (l *link) serve(ctx context.Context, m linkStreams, closed <-chan struct{}, closeAll func(), diag func() string, loss func(error) (string, string)) bool {
+func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <-chan struct{}, closeAll func(), diag func() string, loss func(error) (string, string)) bool {
 	muxDone := m.Done()
 	ctrl, err := m.openStream(0, StreamOpen{})
 	if err != nil {
@@ -562,6 +572,9 @@ func (l *link) serve(ctx context.Context, m linkStreams, closed <-chan struct{},
 	l.mux = m
 	l.tearDown = closeAll
 	l.mu.Unlock()
+	if l.host.ForwardX11 {
+		l.offerX11(ctx, m, x11Off)
+	}
 	l.set(StatusUp, "The host is answering.", "")
 	select {
 	case <-l.probe:
@@ -580,6 +593,10 @@ func (l *link) serve(ctx context.Context, m linkStreams, closed <-chan struct{},
 	l.mux = nil
 	l.tearDown = nil
 	l.ctrlFailures = 0
+	l.x11 = nil
+	if l.x11State != "" {
+		l.x11State = "Off while the link is down."
+	}
 	l.mu.Unlock()
 	closeAll()
 	<-muxDone
