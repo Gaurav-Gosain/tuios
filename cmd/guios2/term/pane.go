@@ -1,0 +1,191 @@
+// Package term is the terminal pane of guios2: a daemon pane's stream
+// shown in a terminal view, with its history, resize and end.
+package term
+
+import (
+	"io"
+	"sync"
+
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+)
+
+// State is where a pane's stream is.
+type State uint8
+
+const (
+	// Attaching: the stream is opening.
+	Attaching State = iota
+	// Live: the terminal shows the pane.
+	Live
+	// Failed: the stream did not open; Err says why.
+	Failed
+	// Ended: the pane's program ended or its window closed.
+	Ended
+)
+
+// Pane is one daemon pane shown in a terminal. It outlives the views that
+// show it: a layout change that mounts its view again keeps the terminal
+// and the stream.
+type Pane struct {
+	ID string
+
+	State *ui.Signal[State]
+	Err   *ui.Signal[string]
+	Title *ui.Signal[string]
+
+	term *ui.Signal[*terminal.Terminal]
+	set  settings.Settings
+	open func() (link, error)
+	once sync.Once
+	link link
+}
+
+type link interface {
+	io.ReadWriteCloser
+	start(resized func(cols, rows int), history func(ids bool)) (cols, rows int)
+	fetchHistory(t client.HistoryHolder)
+	clear() error
+	gone() <-chan struct{}
+}
+
+type daemonLink struct{ *client.Stream }
+
+func (d daemonLink) start(resized func(cols, rows int), history func(ids bool)) (int, int) {
+	d.OnResized, d.OnHistory = resized, history
+	return d.Welcome.Cols, d.Welcome.Rows
+}
+
+func (d daemonLink) fetchHistory(t client.HistoryHolder) { d.FetchHistory(t) }
+func (d daemonLink) clear() error                        { return d.Clear(proto.ClearScreen) }
+func (d daemonLink) gone() <-chan struct{}               { return d.Gone }
+
+// New makes the pane for id on the daemon dial names. It attaches when a
+// view first shows it.
+func New(id string, dial client.Dialer, set settings.Settings) *Pane {
+	return &Pane{
+		ID: id, set: set,
+		open: func() (link, error) {
+			s, err := client.AttachVia(dial, id)
+			if err != nil {
+				return nil, err
+			}
+			return daemonLink{s}, nil
+		},
+		State: ui.NewSignal(Attaching),
+		Err:   ui.NewSignal(""),
+		Title: ui.NewSignal(""),
+		term:  ui.NewSignal[*terminal.Terminal](nil),
+	}
+}
+
+// Terminal returns the pane's terminal, nil until it attached. It tracks.
+func (p *Pane) Terminal() *terminal.Terminal { return p.term.Get() }
+
+// Close ends the stream and frees the terminal.
+func (p *Pane) Close() {
+	if t := p.term.Peek(); t != nil {
+		t.Close()
+	}
+	if p.link != nil {
+		p.link.Close()
+	}
+}
+
+var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+
+// View shows the pane: the terminal once attached, else a line that says
+// where the stream is.
+func (p *Pane) View() ui.Element {
+	c := ui.Current()
+	p.once.Do(func() { go p.attach(c) })
+	box := ui.Box().Style(fill)
+	box.Children(func() {
+		ui.Dynamic(func() {
+			t := p.term.Get()
+			if t == nil {
+				ui.Text(func() string { return stateText(p.State.Get(), p.Err.Get()) }).
+					Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				return
+			}
+			terminal.View(t).Style(fill).Focus()
+		})
+	})
+	return box
+}
+
+func stateText(st State, err string) string {
+	switch st {
+	case Failed:
+		return "Cannot open the pane: " + err
+	case Ended:
+		return "The pane ended."
+	}
+	return "Opening the pane."
+}
+
+type gate struct {
+	link
+	ready chan struct{}
+}
+
+func (g *gate) Read(b []byte) (int, error) {
+	<-g.ready
+	return g.link.Read(b)
+}
+
+func (g *gate) ResizePixels(cols, rows, cellW, cellH int) error {
+	if r, ok := g.link.(interface {
+		ResizePixels(cols, rows, cellW, cellH int) error
+	}); ok {
+		return r.ResizePixels(cols, rows, cellW, cellH)
+	}
+	return nil
+}
+
+var _ io.ReadWriteCloser = (*gate)(nil)
+
+func (p *Pane) attach(c *ui.Context) {
+	l, err := p.open()
+	if err != nil {
+		c.Post(func() { p.Err.Set(err.Error()); p.State.Set(Failed) })
+		return
+	}
+	g := &gate{link: l, ready: make(chan struct{})}
+	o := options(p.set)
+	o.Conn = g
+	var t *terminal.Terminal
+	o.OnTitle = func(title string) { c.Post(func() { p.Title.Set(title) }) }
+	o.OnNearTop = func() {
+		if t != nil {
+			go l.fetchHistory(t)
+		}
+	}
+	o.OnClear = func(terminal.Clear) bool {
+		go func() { _ = l.clear() }()
+		return true
+	}
+	t, err = terminal.New(o)
+	if err != nil {
+		l.Close()
+		c.Post(func() { p.Err.Set(err.Error()); p.State.Set(Failed) })
+		return
+	}
+	cols, rows := l.start(t.Resize, func(ids bool) { t.SetScrollback(p.set.PaneScrollback(ids)) })
+	t.Resize(cols, rows)
+	close(g.ready)
+	go func() {
+		<-l.gone()
+		c.Post(func() { p.State.Set(Ended) })
+	}()
+	c.Post(func() {
+		p.link = l
+		p.term.Set(t)
+		p.State.Set(Live)
+	})
+}
