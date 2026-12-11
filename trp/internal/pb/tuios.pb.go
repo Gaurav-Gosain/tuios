@@ -373,7 +373,7 @@ type StreamOpen struct {
 	// the graphics family and the forward id for the forward family.
 	Transfer uint64 `protobuf:"varint,3,opt,name=transfer,proto3" json:"transfer,omitempty"`
 	// link is what the hub says about a link stream (the link and link-bulk
-	// families): a JSON object with the optional keys human, from, window and
+	// families): a JSON object with the optional keys human, from and
 	// half_close. At most 192 bytes. Empty for every other family.
 	Link          []byte `protobuf:"bytes,4,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields

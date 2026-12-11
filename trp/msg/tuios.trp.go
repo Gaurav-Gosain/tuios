@@ -251,7 +251,7 @@ type StreamOpen struct {
 	// the graphics family and the forward id for the forward family.
 	Transfer uint64
 	// link is what the hub says about a link stream (the link and link-bulk
-	// families): a JSON object with the optional keys human, from, window and
+	// families): a JSON object with the optional keys human, from and
 	// half_close. At most 192 bytes. Empty for every other family.
 	Link    []byte
 	aliased bool

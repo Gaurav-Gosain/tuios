@@ -187,45 +187,39 @@ func waitSteady(t *testing.T, sh *linkshim.Shim, p *Pacer, limit time.Duration) 
 	waitFor(t, "the bottleneck queue did not drain after the pacer left startup", func() bool { return queueDrained(sh, limit, from) })
 }
 
-func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echoRun {
+func keysUnderBulk(t *testing.T, quic, bulk, paced, accepted bool, dur time.Duration) echoRun {
 	t.Helper()
 	prof := linkshim.Profile{Delay: 25 * time.Millisecond, Rate: 20e6, Queue: 50 * time.Millisecond}
 	c, s, sh := pairShim(t, quic, prof)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var p *Pacer
+	if bulk && paced {
+		p = NewPacer(s.RTTStats)
+	}
+	fill := func(st io.Writer) {
+		chunk := make([]byte, 16<<10)
+		for ctx.Err() == nil {
+			if _, err := st.Write(chunk); err != nil {
+				return
+			}
+		}
+	}
 	go func() {
 		for {
-			_, st, err := AcceptStream(ctx, s)
+			open, st, err := AcceptStream(ctx, s)
 			if err != nil {
 				return
+			}
+			if frame.Family(open.Family) == frame.FamilyLinkBulk {
+				go fill(PaceStream(st, p))
+				continue
 			}
 			go func() { _, _ = io.Copy(st, st) }()
 		}
 	}()
-	var p *Pacer
-	if bulk {
-		if paced {
-			p = NewPacer(s.RTTStats)
-		}
-		go func() {
-			st, err := OpenStream(ctx, s, StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: 1}, p)
-			if err != nil {
-				return
-			}
-			chunk := make([]byte, 16<<10)
-			for ctx.Err() == nil {
-				if _, err := st.Write(chunk); err != nil {
-					return
-				}
-			}
-		}()
-	}
 	var got atomic.Int64
-	go func() {
-		_, st, err := AcceptStream(ctx, c)
-		if err != nil {
-			return
-		}
+	drain := func(st io.Reader) {
 		buf := make([]byte, 64<<10)
 		for {
 			n, err := st.Read(buf)
@@ -234,7 +228,32 @@ func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echo
 				return
 			}
 		}
-	}()
+	}
+	switch {
+	case bulk && accepted:
+		go func() {
+			st, err := OpenStream(ctx, c, StreamOpen{Family: uint32(frame.FamilyLinkBulk)}, nil)
+			if err != nil {
+				return
+			}
+			drain(st)
+		}()
+	case bulk:
+		go func() {
+			st, err := OpenStream(ctx, s, StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: 1}, p)
+			if err != nil {
+				return
+			}
+			fill(st)
+		}()
+		go func() {
+			_, st, err := AcceptStream(ctx, c)
+			if err != nil {
+				return
+			}
+			drain(st)
+		}()
+	}
 	in, err := OpenStream(ctx, c, StreamOpen{Family: uint32(frame.FamilyInput), Pane: "p"}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -308,15 +327,28 @@ func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	}
 	for _, quic := range []bool{true, false} {
 		t.Run(map[bool]string{true: "quic", false: "tcp"}[quic], func(t *testing.T) {
-			pacedKeysFast(t, quic)
+			pacedKeysFast(t, quic, false)
 		})
 	}
 }
 
-func pacedKeysFast(t *testing.T, quic bool) {
+// A host link stream of the bulk family is opened by the client, and the
+// server paces what it writes back. The same bound holds for that direction.
+func TestE2EPacedAcceptedBulkKeepsKeystrokesFast(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a timing test of 40 seconds")
+	}
+	for _, quic := range []bool{true, false} {
+		t.Run(map[bool]string{true: "quic", false: "tcp"}[quic], func(t *testing.T) {
+			pacedKeysFast(t, quic, true)
+		})
+	}
+}
+
+func pacedKeysFast(t *testing.T, quic, accepted bool) {
 	const dur = 6 * time.Second
-	unpaced := keysUnderBulk(t, quic, true, false, dur)
-	paced := keysUnderBulk(t, quic, true, true, dur)
+	unpaced := keysUnderBulk(t, quic, true, false, accepted, dur)
+	paced := keysUnderBulk(t, quic, true, true, accepted, dur)
 	t.Logf("keystroke p95: unpaced %v, paced %v", unpaced.p95, paced.p95)
 	t.Logf("bottleneck wait p50: unpaced %v, paced %v", unpaced.queue50, paced.queue50)
 	t.Logf("bottleneck wait p95: unpaced %v, paced %v", unpaced.queue95, paced.queue95)

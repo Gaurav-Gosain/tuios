@@ -48,10 +48,20 @@ func OpenStream(ctx context.Context, c transport.Conn, open StreamOpen, p *Pacer
 		st.Abort(CodeProtocol)
 		return nil, err
 	}
-	if fam.Bulk() && p != nil {
-		return &pacedStream{Stream: st, p: p}, nil
+	if !fam.Bulk() {
+		return st, nil
 	}
-	return st, nil
+	return PaceStream(st, p), nil
+}
+
+// PaceStream returns st with its writes paced by p, in chunks small enough
+// that the pacer can space them. A nil p returns st as it is. The server uses
+// it on a bulk stream the client opened, because only the writer can pace.
+func PaceStream(st transport.Stream, p *Pacer) transport.Stream {
+	if p == nil {
+		return st
+	}
+	return &pacedStream{Stream: st, p: p}
 }
 
 // AcceptStream waits for the peer's next stream and reads its StreamOpen
