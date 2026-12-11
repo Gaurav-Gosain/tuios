@@ -6,30 +6,64 @@ import (
 	"testing"
 )
 
-// TestAPathForAnUnknownProgramReadsBackInFishAndPOSIX: a pane on another
+// TestAPathForAnUnknownProgramReadsBackInEveryShell: a pane on another
 // machine at a shell prompt reports no foreground program, and the program
-// is unknown. fish reads \' and \\ inside single quotes as escapes, so the
-// POSIX form of a name that holds them ends the quote early in fish. A
-// pasted path for an unknown program must read back as the name in both.
-func TestAPathForAnUnknownProgramReadsBackInFishAndPOSIX(t *testing.T) {
-	name := "/tmp/qq\\'; echo ran; echo \\'"
-	text, refusal := quoteDropPath(pasteDialectOf(""), name)
-	if refusal != "" {
-		t.Fatalf("setup: the name was refused: %s", refusal)
+// is unknown. fish reads \' and \\ inside single quotes as escapes, and
+// nushell has no escape for a quote inside single quotes, so the POSIX form
+// of a name with a quote or a backslash ran part of the name as commands in
+// one of them. A pasted path for an unknown program must read back as the
+// name in fish, POSIX sh and nushell, or not be pasted.
+func TestAPathForAnUnknownProgramReadsBackInEveryShell(t *testing.T) {
+	type shell struct {
+		bin  string
+		args func(text string) []string
 	}
-	for _, shell := range []string{"fish", "sh"} {
-		bin, err := exec.LookPath(shell)
+	var shells []shell
+	for _, s := range []struct {
+		name string
+		args func(text string) []string
+	}{
+		{"sh", func(text string) []string { return []string{"-c", "printf '%s' " + text} }},
+		{"fish", func(text string) []string { return []string{"--no-config", "-c", "printf '%s' " + text} }},
+		{"nu", func(text string) []string { return []string{"-n", "-c", "print -n " + text} }},
+	} {
+		bin, err := exec.LookPath(s.name)
 		if err != nil {
-			t.Logf("%s is not installed", shell)
+			t.Logf("%s is not installed", s.name)
 			continue
 		}
-		args := []string{"-c", "printf '%s' " + text}
-		if shell == "fish" {
-			args = append([]string{"--no-config"}, args...)
+		shells = append(shells, shell{bin, s.args})
+	}
+	if len(shells) < 2 {
+		t.Skip("fewer than two of sh, fish and nu are installed")
+	}
+	pasted := map[string]bool{
+		"/tmp/plain.txt":                 true,
+		"/tmp/two words.txt":             true,
+		"/tmp/it's here.txt":             true,
+		"/tmp/a\\b; echo ran":            true,
+		"/tmp/qq\\'; echo ran; echo \\'": true,
+		"/tmp/x'; echo ran; '":           true,
+		"/tmp/x' $(echo ran) '":          false,
+		"/tmp/dir\\":                     true,
+		"/tmp/x\\\\'; echo ran #":        true,
+		"/tmp/q\"; echo ran; \"":         true,
+		"/tmp/x' `echo ran` '":           false,
+		"/tmp/x'!!'":                     false,
+	}
+	for name, want := range pasted {
+		text, refusal := quoteDropPath(pasteDialectOf(""), name)
+		if refusal != "" {
+			if want {
+				t.Errorf("a plain name %q was refused: %s", name, refusal)
+			}
+			continue
 		}
-		out, err := exec.Command(bin, args...).CombinedOutput()
-		if err != nil || string(out) != name {
-			t.Errorf("ASSERTION: %s read the pasted %q back as %q (%v), want %q", shell, text, strings.TrimSpace(string(out)), err, name)
+		for _, sh := range shells {
+			out, err := exec.Command(sh.bin, sh.args(text)...).CombinedOutput()
+			if err != nil || string(out) != name {
+				t.Errorf("ASSERTION: %s read the pasted %s back as %q (%v), want %q", sh.bin, text, strings.TrimSpace(string(out)), err, name)
+			}
 		}
 	}
 }

@@ -405,8 +405,8 @@ func quoteDropPath(d pasteDialect, path string) (text, refusal string) {
 		}
 		return `"` + path + `"`, ""
 	case dialectUnknown:
-		if !pastePathIsWindows(path) && (strings.Contains(path, `\\`) || strings.Contains(path, `\'`) || strings.HasSuffix(path, `\`)) {
-			return quoteOutsideSingles(path), ""
+		if !pastePathIsWindows(path) {
+			return quoteForAnyShell(path)
 		}
 	case dialectCsh:
 		if strings.ContainsRune(path, '!') {
@@ -416,29 +416,19 @@ func quoteDropPath(d pasteDialect, path string) (text, refusal string) {
 	return pastePathText(path), ""
 }
 
-func quoteOutsideSingles(path string) string {
-	var b strings.Builder
-	run := 0
-	for i := 0; i < len(path); i++ {
-		c := path[i]
-		if c != '\'' && c != '\\' {
-			continue
-		}
-		if i > run {
-			b.WriteByte('\'')
-			b.WriteString(path[run:i])
-			b.WriteByte('\'')
-		}
-		b.WriteByte('\\')
-		b.WriteByte(c)
-		run = i + 1
+const pastePathRefusalUnknown = "The name holds quotes or a backslash that shells read in different ways. tuios does not know the program in this pane and does not paste it."
+
+func quoteForAnyShell(path string) (text, refusal string) {
+	if bareWord(path, "") {
+		return path, ""
 	}
-	if run < len(path) {
-		b.WriteByte('\'')
-		b.WriteString(path[run:])
-		b.WriteByte('\'')
+	if !strings.Contains(path, "'") && !strings.Contains(path, `\\`) && !strings.HasSuffix(path, `\`) {
+		return "'" + path + "'", ""
 	}
-	return b.String()
+	if !strings.ContainsAny(path, "$`!") {
+		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path) + `"`, ""
+	}
+	return "", pastePathRefusalUnknown
 }
 
 const posixBare = "+:@%,="
