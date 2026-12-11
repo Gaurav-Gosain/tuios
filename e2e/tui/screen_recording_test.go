@@ -46,7 +46,9 @@ import (
 //     the test fails at "marks.json names".
 func TestScreenRecordingWritesFramesACastAndMarks(t *testing.T) {
 	const cols, rows = 110, 32
-	term, base := start(t, startOpts{cols: cols, rows: rows, args: []string{"new", "e2e-screenrec"}})
+	base := t.TempDir()
+	writeConfig(t, base, "[notifications]\nduration = 60\n\n[appearance]\nclock_format = \"2006\"\n")
+	term := startIn(t, base, startOpts{cols: cols, rows: rows, args: []string{"new", "e2e-screenrec"}})
 	killDaemon(t, base)
 	waitBoot(t, term)
 	newWindow(t, term)
