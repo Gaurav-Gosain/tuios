@@ -160,8 +160,8 @@ tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 h1:lLq7riBHBS4354E+KIIpgelwopqh
 tuios.dev/acp v0.0.0-20261130094043-6ac74451a826/go.mod h1:G4Fh5G1rF22PhcsoVn8D4spw7iH4jpbmMt2Vi9XUCXA=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506 h1:6hZTaflyZb0D4mwfqE2gbzh4vWfroODKT1IgQtzimIQ=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
-tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62 h1:8jN6IDT+v6iBJjzzqMBt0XQd/vT3TPgvofpRdVIA/X0=
-tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62/go.mod h1:9ngW6Aum7lUnULK7z8tuf/+RYdle8fkAp069hpZ0eQc=
+tuios.dev/loom v0.2.3-0.20261211054630-8ca6ff9ecd12 h1:F3OClykMZlPGHSqMXYzt0SPQCspbx1+Ry6QzRWdNmdE=
+tuios.dev/loom v0.2.3-0.20261211054630-8ca6ff9ecd12/go.mod h1:9ngW6Aum7lUnULK7z8tuf/+RYdle8fkAp069hpZ0eQc=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 h1:iWGn0NejDw4K8p9lakughFooPirRcTqIxxIAfJW9teY=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843/go.mod h1:YNjGUvsZUCEfRcs27dMp8Y09OYHMj7ahPdXN8jzXiKc=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
