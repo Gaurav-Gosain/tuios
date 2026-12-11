@@ -103,6 +103,32 @@ func KeyString(mods ui.Modifiers, key ui.Key) (string, bool) {
 	return b.String(), true
 }
 
+// Input returns the bytes a terminal program gets for a key press, or nil
+// for one with Super or with no bytes. A key that types text gives the
+// bytes of its chord, as Ctrl+C gives 0x03.
+func Input(mods ui.Modifiers, key ui.Key) []byte {
+	if mods&ui.Super != 0 {
+		return nil
+	}
+	if mods == 0 {
+		return []byte(plainInput[key])
+	}
+	if mods == ui.Shift && key == ui.KeyTab {
+		return []byte("\x1b[Z")
+	}
+	if k, ok := KeyString(mods, key); ok {
+		return keyBytes(k)
+	}
+	return nil
+}
+
+var plainInput = map[ui.Key]string{
+	ui.KeyEnter: "\r", ui.KeyTab: "\t", ui.KeyBackspace: "\x7f", ui.KeyEscape: "\x1b",
+	ui.KeyUp: "\x1b[A", ui.KeyDown: "\x1b[B", ui.KeyRight: "\x1b[C", ui.KeyLeft: "\x1b[D",
+	ui.KeyHome: "\x1b[H", ui.KeyEnd: "\x1b[F", ui.KeyDelete: "\x1b[3~", ui.KeyInsert: "\x1b[2~",
+	ui.KeyPageUp: "\x1b[5~", ui.KeyPageDown: "\x1b[6~",
+}
+
 // TypesText reports whether a key press types text: a letter, a sign or
 // space, with no modifier but Shift.
 func TypesText(mods ui.Modifiers, key ui.Key) bool {

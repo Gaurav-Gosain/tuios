@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/transfer"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
@@ -59,6 +60,7 @@ type Pane struct {
 	waiting string
 
 	hooks *Hooks
+	group *Panes
 	ctx   *ui.Context
 	view  ui.Element
 	set   settings.Settings
@@ -233,12 +235,10 @@ func (p *Pane) attach(c *ui.Context) {
 			go l.fetchHistory(t)
 		}
 	}
-	if k := p.Keys; k != nil {
-		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return p.barKey(mods, key) || k.Key(p.ID, mods, key) }
-		o.OnText = func(text string) bool { return k.Text(p.ID, text) }
-	}
+	o.OnKey = p.onKey
+	o.OnText = p.onText
 	o.OnSearch = func(st terminal.SearchStatus) { p.found.Set(st) }
-	o.OnPaste = p.pasteImage
+	o.OnPaste = p.onPaste
 	o.OpenLink = func(link string) bool {
 		return p.hooks != nil && p.hooks.Open != nil && p.hooks.Open(p.ID, link)
 	}
@@ -264,4 +264,38 @@ func (p *Pane) attach(c *ui.Context) {
 		p.term.Set(t)
 		p.State.Set(Live)
 	})
+}
+
+func (p *Pane) woke() bool {
+	return p.hooks != nil && p.hooks.Wake != nil && p.hooks.Wake()
+}
+
+func (p *Pane) onKey(mods ui.Modifiers, key ui.Key) bool {
+	if p.woke() || p.barKey(mods, key) || p.Keys != nil && p.Keys.Key(p.ID, mods, key) {
+		return true
+	}
+	if p.group != nil {
+		p.group.mirrorKey(p.ID, mods, key)
+	}
+	return false
+}
+
+func (p *Pane) onText(text string) bool {
+	if p.woke() || p.Keys != nil && p.Keys.Text(p.ID, text) {
+		return true
+	}
+	if p.group != nil {
+		p.group.mirrorText(p.ID, text)
+	}
+	return false
+}
+
+func (p *Pane) onPaste(d transfer.Data) bool {
+	if p.woke() || p.pasteImage(d) {
+		return true
+	}
+	if p.group != nil {
+		p.group.mirrorPaste(p.ID, d)
+	}
+	return false
 }

@@ -2,6 +2,7 @@ package slot
 
 import (
 	"embed"
+	"runtime"
 	"strconv"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -60,6 +61,7 @@ var (
 	dir    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
 	gap    = s.Of(s.Grow(1), s.MinWidth(0))
 
+	chip       = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Background(theme.AccentSoft), s.Radius(6), s.Padding(2, 8), s.SingleLine(true), s.NoShrink(true))
 	exitedText = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
 
 	prompt   = s.Of(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
@@ -82,7 +84,16 @@ var (
 func Header(p Pane) {
 	hovered := ui.NewSignal(false)
 	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 })
-	ui.Row().Style(header).OnHover(hovered.Set).Children(func() {
+	c := ui.Current()
+	row := ui.Row().Style(header).OnHover(hovered.Set)
+	if p.ToggleMultifocus != nil {
+		row.OnClick(func() {
+			if c.Modifiers() == ui.Cmd|ui.Shift {
+				p.ToggleMultifocus()
+			}
+		})
+	}
+	row.Children(func() {
 		tile(p)
 		ui.Text(p.Title).Style(title, s.TextColor(func() s.Color {
 			if multi.Get() && !p.Focused.Get() {
@@ -93,10 +104,16 @@ func Header(p Pane) {
 		ui.Text(p.Dir).Style(dir, s.TextColor(theme.Text3))
 		ui.Box().Style(gap)
 		exited := ui.NewMemo(func() bool { return p.Status.Get() == proto.Exited })
-		ui.Show(exited.Get, func() {
-			ui.Text(func() string { return locales.PaneExited(strconv.Itoa(p.Data.Get().ExitCode)) }).Style(exitedText)
-			ui.Show(func() bool { return !multi.Get() && !hovered.Get() }, func() {
-				paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) })
+		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
+		ui.Show(func() bool { return exited.Get() || mf.Get() }, func() {
+			ui.Show(mf.Get, func() {
+				ui.Text(locales.MultifocusChip()).Style(chip).Tooltip(locales.MultifocusChipTip(multifocusClick()))
+			})
+			ui.Show(exited.Get, func() {
+				ui.Text(func() string { return locales.PaneExited(strconv.Itoa(p.Data.Get().ExitCode)) }).Style(exitedText)
+				ui.Show(func() bool { return !multi.Get() && !hovered.Get() }, func() {
+					paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) })
+				})
 			})
 		})
 		ui.Show(func() bool { return hovered.Get() || p.Focused.Get() && multi.Get() }, func() {
@@ -167,4 +184,11 @@ func paneButton(icon *ui.SVG, label string, fn func()) {
 	ui.ButtonBase().Style(button).Label(label).Tooltip(label).OnClick(fn).Children(func() {
 		ui.Icon(icon).Style(buttonIcon)
 	})
+}
+
+func multifocusClick() string {
+	if runtime.GOOS == "darwin" {
+		return "⇧⌘-click"
+	}
+	return "Ctrl+Shift+click"
 }

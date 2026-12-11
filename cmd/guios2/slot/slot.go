@@ -32,6 +32,13 @@ type Pane struct {
 	// layout and the window size. The slot fills it: read it only for
 	// what depends on the size, such as the terminal grid.
 	Rect ui.Reader[layout.Rect]
+	// Multifocus tells whether the pane is in the multifocus set, the
+	// panes that take what is typed in the focused one. Nil means never.
+	Multifocus func() bool
+	// ToggleMultifocus puts the pane in the multifocus set or takes it
+	// out, on Ctrl+Shift+click (Cmd+Shift on macOS) on the header. Nil
+	// leaves the click alone.
+	ToggleMultifocus func()
 }
 
 // Func makes the content of a pane's slot in the current parent, which

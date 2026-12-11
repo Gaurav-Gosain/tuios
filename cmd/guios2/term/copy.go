@@ -45,6 +45,9 @@ type Hooks struct {
 	// Inbox is the daemon's Inbox. A pane whose agent waits on an
 	// approval shows a decision bar from it. Nil shows none.
 	Inbox *inbox.Inbox
+	// Wake ends the screensaver when it shows, and reports whether it
+	// did. A key, text or paste that ends it does not reach the pane.
+	Wake func() bool
 }
 
 func (p *Pane) notify(text string) {
