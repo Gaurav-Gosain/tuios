@@ -140,3 +140,28 @@ func (s *Server) watchToken(lc *linkConn, id session.SessionID, ts *tokenScope) 
 		}
 	}
 }
+
+func (s *Server) watchKey(lc *linkConn, id session.SessionID, cs *clientSession) {
+	t := time.NewTicker(s.tokenEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-lc.ctx.Done():
+			return
+		case <-t.C:
+		}
+		p, err := s.scfg.Authorizer.Authorize(cs.principal.Key, lc.c.RemoteAddr())
+		if err == nil && samePrincipal(cs.principal, p) {
+			continue
+		}
+		s.cfg.Logf("trp: the authorized_keys line of key %s changed or went away: the session ends", cs.principal.Fingerprint)
+		s.mu.Lock()
+		if s.sessions[id] == cs {
+			delete(s.sessions, id)
+		}
+		s.mu.Unlock()
+		_ = lc.c.CloseWithError(session.CodeNotAuthorized, "the authorized_keys line of this key changed")
+		cs.end()
+		return
+	}
+}

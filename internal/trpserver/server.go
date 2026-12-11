@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -181,7 +182,11 @@ func (s *Server) holds(id session.SessionID, p session.Principal) bool {
 	s.mu.Lock()
 	cs := s.sessions[id]
 	s.mu.Unlock()
-	return cs != nil && cs.principal.Fingerprint == p.Fingerprint && (cs.token == nil) == (p.Token == "")
+	return cs != nil && samePrincipal(cs.principal, p)
+}
+
+func samePrincipal(a, b session.Principal) bool {
+	return a.Fingerprint == b.Fingerprint && a.Token == b.Token && a.Command == b.Command && slices.Equal(a.Scopes, b.Scopes)
 }
 
 func (s *Server) kickReap() {
@@ -253,7 +258,7 @@ func (s *Server) session(ss *session.ServerSession) (*clientSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if cs := s.sessions[ss.ID]; cs != nil {
-		if (cs.token == nil) == (ss.Principal.Token == "") {
+		if samePrincipal(cs.principal, ss.Principal) {
 			return cs, nil
 		}
 		go cs.end()
@@ -330,6 +335,8 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 	defer cs.disconnected(lc)
 	if cs.token != nil {
 		go s.watchToken(lc, ss.ID, cs.token)
+	} else {
+		go s.watchKey(lc, ss.ID, cs)
 	}
 	go s.acceptStreams(lc, cs)
 	if lc.stateSync {

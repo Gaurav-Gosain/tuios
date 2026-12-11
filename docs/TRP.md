@@ -140,9 +140,17 @@ attacker cannot use it on a different connection.
 does not accept these lines:
 
 - a line with an option other than `no-agent-forwarding`,
-  `no-x11-forwarding` or `no-user-rc`. Thus a key with `command=` or
-  `from=` cannot connect over TRP.
+  `no-x11-forwarding` or `no-user-rc`, except a link-only line. Thus a key
+  with `from=` or another `command=` cannot connect over TRP.
+- a line with `restrict`, `no-pty` or `no-port-forwarding` and no
+  `command=`.
 - an SSH certificate.
+
+A link-only line has `command="tuios stdio-proxy --as NAME"`, and it can
+also have `restrict`, `no-pty` and `no-port-forwarding`. A key on a
+link-only line can open host link streams and nothing more. When
+the line of a key changes or goes away, the server ends each session of that
+key. The client then connects again with what the new line allows.
 
 **What a client can do.** The server runs no verb before the client proves
 its key. After that, the client can do what the user can do in a tuios
