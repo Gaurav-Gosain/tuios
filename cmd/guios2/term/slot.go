@@ -1,0 +1,81 @@
+package term
+
+import (
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+)
+
+// Panes keeps a Pane per daemon pane, so that a pane keeps its terminal
+// and stream when its slot is made again, as on a session switch.
+type Panes struct {
+	dial client.Dialer
+	set  settings.Settings
+	keys Keys
+	m    map[string]*Pane
+
+	// Gone reports whether the pane id has left the daemon. A slot that
+	// ends for a gone pane frees the pane. Nil keeps every pane.
+	Gone func(id string) bool
+}
+
+// NewPanes returns the panes of the daemon dial names. keys sees the keys
+// typed in each, and may be nil.
+func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
+	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{}}
+}
+
+// Pane returns the pane id, made on first use.
+func (ps *Panes) Pane(id string) *Pane {
+	p := ps.m[id]
+	if p == nil {
+		p = New(id, ps.dial, ps.set)
+		p.Keys = ps.keys
+		ps.m[id] = p
+	}
+	return p
+}
+
+// Send sends bytes to the program of the pane id, if it shows.
+func (ps *Panes) Send(id string, b []byte) {
+	if p := ps.m[id]; p != nil {
+		if t := p.term.Peek(); t != nil {
+			t.Send(b)
+		}
+	}
+}
+
+// Forget closes the pane id and frees its terminal.
+func (ps *Panes) Forget(id string) {
+	if p := ps.m[id]; p != nil {
+		p.Close()
+		delete(ps.m, id)
+	}
+}
+
+var body = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+
+// Slot makes a terminal pane's slot: the v3 header over the terminal. The
+// terminal takes the focus when the pane has its session's focus.
+func (ps *Panes) Slot(sp slot.Pane) {
+	p := ps.Pane(sp.ID)
+	ui.Column().Style(fill).Children(func() {
+		slot.Header(sp)
+		ui.Box().Style(body).Children(func() {
+			p.show(sp.Focused.Peek)
+		})
+	})
+	ui.OnCleanup(func() {
+		if ps.Gone != nil && ps.Gone(sp.ID) {
+			ps.Forget(sp.ID)
+		}
+	})
+	ui.Watch(sp.Focused.Get, func(on, _ bool) {
+		if on {
+			p.Focus()
+		}
+	})
+}

@@ -44,6 +44,7 @@ type Pane struct {
 	Keys Keys
 
 	term *ui.Signal[*terminal.Terminal]
+	view ui.Element
 	set  settings.Settings
 	open func() (link, error)
 	once sync.Once
@@ -110,8 +111,17 @@ func (p *Pane) Close() {
 var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 
 // View shows the pane: the terminal once attached, else a line that says
-// where the stream is.
-func (p *Pane) View() ui.Element {
+// where the stream is. The terminal takes the focus as it shows.
+func (p *Pane) View() ui.Element { return p.show(func() bool { return true }) }
+
+// Focus gives the pane's terminal the keyboard focus.
+func (p *Pane) Focus() {
+	if p.view != (ui.Element{}) {
+		p.view.Focus()
+	}
+}
+
+func (p *Pane) show(focus func() bool) ui.Element {
 	c := ui.Current()
 	p.once.Do(func() { go p.attach(c) })
 	box := ui.Box().Style(fill)
@@ -123,7 +133,10 @@ func (p *Pane) View() ui.Element {
 					Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				return
 			}
-			terminal.View(t).Style(fill).Focus()
+			p.view = terminal.View(t).Style(fill)
+			if focus() {
+				p.view.Focus()
+			}
 		})
 	})
 	return box

@@ -98,15 +98,13 @@ func (r *Router) groups(menu string) []config.KeybindingGroup {
 	}
 	var out []config.KeybindingGroup
 	for _, g := range config.PrefixMenuGroups(r.reg, menu, config.MenuState{Daemon: true, Minimized: -1}) {
-		if r.opts.Supports != nil {
-			kept := g.Bindings[:0:0]
-			for _, b := range g.Bindings {
-				if r.opts.Supports(b.Action) {
-					kept = append(kept, b)
-				}
+		kept := g.Bindings[:0:0]
+		for _, b := range g.Bindings {
+			if r.supports(b.Action) {
+				kept = append(kept, b)
 			}
-			g.Bindings = kept
 		}
+		g.Bindings = kept
 		if len(g.Bindings) == 0 {
 			continue
 		}
