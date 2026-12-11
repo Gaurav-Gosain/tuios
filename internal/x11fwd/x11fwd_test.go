@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -175,6 +176,23 @@ func testHub(t *testing.T, x *fakeX, real []byte) *Hub {
 		t.Fatal(err)
 	}
 	return &Hub{target: target, display: x.display, real: real, fake: bytes.Repeat([]byte{7}, 16), trusted: true}
+}
+
+func waitIdle(t *testing.T, h *Hub) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		h.mu.Lock()
+		active := h.active
+		h.mu.Unlock()
+		if active == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the hub still holds %d connections", active)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func roundTrip(t *testing.T, h *Hub, setup []byte) []byte {
@@ -360,22 +378,25 @@ func TestServeOfferHoldsTheDisplayWhileTheStreamLives(t *testing.T) {
 func TestHubRenewsAnUntrustedCookieAfterItsTimeout(t *testing.T) {
 	x := startFakeX(t)
 	h := testHub(t, x, []byte("first-cookie-16b"))
-	clock := time.Unix(1000, 0)
-	gens := 0
-	h.now = func() time.Time { return clock }
-	h.gen = func() ([]byte, error) { gens++; return []byte("fresh-cookie-16b"), nil }
-	h.idleSince = clock
+	var clock atomic.Int64
+	clock.Store(time.Unix(1000, 0).UnixNano())
+	var gens atomic.Int32
+	h.now = func() time.Time { return time.Unix(0, clock.Load()) }
+	h.gen = func() ([]byte, error) { gens.Add(1); return []byte("fresh-cookie-16b"), nil }
+	h.idleSince = h.now()
 
 	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
-	clock = clock.Add(UntrustedTimeout / 2)
+	waitIdle(t, h)
+	clock.Add(int64(UntrustedTimeout / 2))
 	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
-	if gens != 0 {
-		t.Fatalf("the cookie was renewed %d times inside its timeout", gens)
+	waitIdle(t, h)
+	if n := gens.Load(); n != 0 {
+		t.Fatalf("the cookie was renewed %d times inside its timeout", n)
 	}
-	clock = clock.Add(UntrustedTimeout + time.Second)
+	clock.Add(int64(UntrustedTimeout + time.Second))
 	roundTrip(t, h, setupBytes('l', MagicCookie, h.fake))
-	if gens != 1 {
-		t.Fatalf("the cookie was renewed %d times after its timeout, want 1", gens)
+	if n := gens.Load(); n != 1 {
+		t.Fatalf("the cookie was renewed %d times after its timeout, want 1", n)
 	}
 	s := x.setups()
 	if len(s) != 3 || string(s[1].data) != "first-cookie-16b" || string(s[2].data) != "fresh-cookie-16b" {
