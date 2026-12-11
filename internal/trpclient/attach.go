@@ -484,6 +484,7 @@ func (b *bridge) detach(flushBy, endBy time.Time) {
 	if st == nil {
 		return
 	}
+	_ = st.SetWriteDeadline(endBy)
 	_ = st.CloseWrite()
 	t := time.NewTimer(time.Until(endBy))
 	defer t.Stop()
@@ -515,10 +516,12 @@ func (s *detachStream) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.shut {
-		return len(p), nil
+		return 0, errDetached
 	}
 	return s.Stream.Write(p)
 }
+
+var errDetached = errors.New("trp: the attach is closing")
 
 func (s *detachStream) CloseWrite() error {
 	s.mu.Lock()
