@@ -247,9 +247,6 @@ func (a *App) divider(c *ui.Context, pal *palette, s *proto.Session, l *proto.La
 func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, top, left, right, multi bool) {
 	focused := p.ID == a.focusOf(s)
 	bg := pal.card
-	if multi && !focused && !p.Browser() && a.set.DimUnfocused && !(a.floatHere[p.ID] && s.Arrange != nil) {
-		bg = pal.cardDim
-	}
 	dim := float32(1)
 	if a.spotlight && multi && !focused {
 		dim = 0.28
@@ -318,7 +315,7 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			a.stackRows(c, pal, s, p, false)
 		}
 		if multi && !p.Browser() && a.set.DimUnfocused {
-			v := ui.Box(c.Key("veil")).Absolute().Top(paneHeaderH(top)).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)
+			v := ui.Box(c.Key("veil")).Absolute().Top(paneHeaderH(top)).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.card.Alpha(0.18))
 			v.Opacity(v.Animate("on", b2f(!focused), dFade))
 		}
 		if zone != zoneNone {
@@ -554,10 +551,10 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 				return
 			}
 			titleColor := pal.text
-			if multi && focused {
-				titleColor = pal.accentText
+			if multi && !focused {
+				titleColor = pal.textMuted
 			}
-			name := oneLine(c, title, fsBody, wSemibold).TextColor(titleColor)
+			name := oneLine(c, title, fsBody, wMedium).TextColor(titleColor)
 			if plan.sized {
 				name.Width(plan.titleW).Shrink(0)
 			} else {
@@ -567,7 +564,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 				if !hostOf.remote() {
 					cut := startCut(c, dir, fsSmall, plan.folderW)
 					ui.Box(c.Key("folder")).Width(plan.folderW).Shrink(0).Clip().Children(func() {
-						t := ui.Text(c, cut).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine()
+						t := ui.Text(c, cut).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
 						if cut != dir {
 							t.Tooltip(dir)
 						}
@@ -606,14 +603,13 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			a.controlsRoom(c, 8)
 		}
 		if plan.controls {
-			show := hovered && !dragging
+			show := (hovered || focused && multi) && !dragging
 			strip := ui.Row(c.Key("controls-over")).Absolute().Top(0).Bottom(0).Right(headerEnd + a.cornerW(top && right)).AlignItems(ui.Center)
 			if !show {
 				strip.PassThrough()
 			}
 			strip.Opacity(strip.Animate("shown", b2f(show), dHoverOut)).Children(func() {
-				ui.Row(c.Key("controls-strip")).Radius(rControl).Padding(1).Background(pal.popover).Border(1, pal.kbdBorder).
-					Shadow(0, 1, 3, 0, pal.cardShadow).Children(func() {
+				ui.Row(c.Key("controls-strip")).Radius(rControl).Padding(1).Background(pal.card).Children(func() {
 					a.paneControls(c, pal, s, p, show, multi)
 				})
 			})
@@ -639,6 +635,10 @@ func (a *App) paneMark(p *proto.Pane) (st proto.Status, unread, mark bool) {
 
 func (a *App) paneIcon(c *ui.Context, pal *palette, p *proto.Pane, size float32) {
 	if st, unread, mark := a.paneMark(p); mark {
+		if h := a.paneHarness(p); h != "" {
+			agentTile(c, pal, h, size+2, ckTileDot(pal, st, unread))
+			return
+		}
 		statusIconP(c, pal, st, unread, p.Progress, size)
 		return
 	}
@@ -797,11 +797,24 @@ type headerPlan struct {
 
 const headerEnd = 12
 
+const paneHeadH = 38
+
 func paneHeaderH(top bool) float32 {
 	if top {
 		return headerH
 	}
-	return hRow
+	return paneHeadH
+}
+
+func (a *App) paneHarness(p *proto.Pane) string {
+	if a.ck.loaded && !a.hostOf(p.ID).remote() {
+		for _, ag := range a.ck.agents {
+			if ag.Host == "" && ag.Window == p.ID {
+				return ag.Harness
+			}
+		}
+	}
+	return p.Agent
 }
 
 func sharedPlace(s *proto.Session) (dir, branch string) {
