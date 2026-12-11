@@ -28,6 +28,7 @@ type fakeTerm struct {
 	scan int
 	opts fakeTermOpts
 	done chan struct{}
+	read chan struct{}
 	err  error
 	hold atomic.Bool
 }
@@ -68,8 +69,8 @@ func startFakeTerm(t *testing.T, base string, cols, rows int, opts fakeTermOpts,
 	if err := p.Start(cmd); err != nil {
 		t.Fatalf("start pane-view: %v", err)
 	}
-	ft := &fakeTerm{t: t, pty: p, cmd: cmd, opts: opts, done: make(chan struct{})}
-	go ft.read()
+	ft := &fakeTerm{t: t, pty: p, cmd: cmd, opts: opts, done: make(chan struct{}), read: make(chan struct{})}
+	go ft.readAll()
 	go func() {
 		ft.err = xpty.WaitProcess(context.Background(), cmd)
 		close(ft.done)
@@ -86,7 +87,8 @@ func startFakeTerm(t *testing.T, base string, cols, rows int, opts fakeTermOpts,
 	return ft
 }
 
-func (ft *fakeTerm) read() {
+func (ft *fakeTerm) readAll() {
+	defer close(ft.read)
 	buf := make([]byte, 32<<10)
 	for {
 		for ft.hold.Load() {
@@ -171,6 +173,13 @@ func (ft *fakeTerm) exitCode(timeout time.Duration) (int, bool) {
 	case <-ft.done:
 	case <-time.After(timeout):
 		return 0, false
+	}
+	if up, ok := ft.pty.(*xpty.UnixPty); ok {
+		_ = up.Slave().Close()
+		select {
+		case <-ft.read:
+		case <-time.After(timeout):
+		}
 	}
 	if ft.err == nil {
 		return 0, true
