@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import struct
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -295,7 +296,7 @@ class InputLog:
     def __init__(self) -> None:
         self.next_seq = 1
         self.acked = 0
-        self.held: list[Input] = []
+        self.held: deque[Input] = deque()
         self._bytes = 0
         self._changed = asyncio.Event()
 
@@ -314,8 +315,8 @@ class InputLog:
         if seq <= self.acked:
             return
         self.acked = seq
-        self.held = [i for i in self.held if i.seq > seq]
-        self._bytes = sum(len(i.data) for i in self.held)
+        while self.held and self.held[0].seq <= seq:
+            self._bytes -= len(self.held.popleft().data)
         self._changed.set()
         self._changed = asyncio.Event()
 
@@ -327,8 +328,9 @@ class InputStream:
         self.log = log
         self._r = reader
         self._w = writer
-        for inp in log.held:
-            writer.write(frame.encode(Type.INPUT, inp.encode()))
+        held = b"".join(frame.encode(Type.INPUT, inp.encode()) for inp in log.held)
+        if held:
+            writer.write(held)
         self.done = asyncio.ensure_future(self._read_acks())
 
     async def _read_acks(self) -> None:
