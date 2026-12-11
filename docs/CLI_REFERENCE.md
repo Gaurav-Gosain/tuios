@@ -6484,8 +6484,8 @@ tuios connect HOST
 - `--params <json>`: Params of the `--call` verb
 - `--count <n>`: With `--call subscribe`, stop after this many events
 - `--log <file>`: Append a line to this file for each lost and each new connection
-- `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)
-- `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does (experimental). `on` shows it when the round trip is longer than 30 ms
+- `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output. On by default. `--state-sync=false` turns it off
+- `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does. The default is `on`, which shows it when the round trip is longer than 30 ms. `off` turns it off
 - `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
