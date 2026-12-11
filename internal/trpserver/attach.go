@@ -86,7 +86,7 @@ func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Strea
 	a.connected(lc)
 	err = trplink.Run(lc.ctx, st, a.out, &a.in, a.toDaemon)
 	switch {
-	case errors.Is(err, io.EOF):
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		a.close(errors.New("the client ended the attach"))
 		_ = st.Close()
 	case a.ended():
