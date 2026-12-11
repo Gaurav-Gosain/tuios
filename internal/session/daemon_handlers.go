@@ -34,6 +34,7 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	if protocolMismatch(payload.Protocol) {
 		LogBasic("Client %s refused: speaks protocol %d, this daemon serves %d..%d",
 			cs.clientID, peerProtocol(payload.Protocol), MinProtocolVersion, ProtocolVersion)
+		cs.refused = true
 		return d.replyError(cs, msg, ErrCodeInvalidMessage, clientProtocolRefusal(d.version, &payload))
 	}
 

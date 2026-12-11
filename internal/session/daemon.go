@@ -312,6 +312,7 @@ type connState struct {
 	conn     net.Conn
 	clientID string
 	hello    *HelloPayload
+	refused  bool
 	features FeatureSet
 	done     chan struct{}
 	doneOnce sync.Once
@@ -1746,6 +1747,9 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 		}
 
 		d.serveMessage(cs, msg, release)
+		if cs.refused {
+			return
+		}
 	}
 }
 
