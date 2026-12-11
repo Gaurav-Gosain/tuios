@@ -212,7 +212,9 @@ func (w *Window) tellGuest(termWidth, termHeight int) {
 			ypixel = termHeight * w.CellPixelHeight
 		}
 		_ = ptyspawn.SetWinsize(w.Pty, termWidth, termHeight, xpixel, ypixel)
-		w.TriggerRedraw()
+		if !w.ShellAtPrompt() {
+			w.TriggerRedraw()
+		}
 	} else if w.DaemonMode && w.DaemonResizeFunc != nil {
 		if err := w.DaemonResizeFunc(termWidth, termHeight); err != nil {
 			_ = err
