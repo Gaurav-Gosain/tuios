@@ -125,10 +125,14 @@ func (g *gate) enter(a net.Addr) *ticket {
 	if g.total >= g.max || h != nil && h.pending >= g.perHost {
 		return nil
 	}
-	if seen, ok := g.known[key]; (!ok || now.Sub(seen) > knownFor) && g.total >= g.max-g.max/knownShare {
+	reserve := 0
+	if seen, ok := g.known[key]; !ok || now.Sub(seen) > knownFor {
+		reserve = g.max / knownShare
+	}
+	if g.total >= g.max-reserve {
 		return nil
 	}
-	if h != nil && h.pending > 0 && g.total >= g.max-g.max/newHostShare {
+	if h != nil && h.pending > 0 && g.total >= g.max-reserve-g.max/newHostShare {
 		return nil
 	}
 	if h == nil {
