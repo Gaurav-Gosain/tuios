@@ -1,6 +1,7 @@
 package term
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -8,12 +9,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 )
 
 func slotPane(id string, focused *ui.Signal[bool]) slot.Pane {
 	return slot.Pane{
-		Pane:    &store.Pane{ID: id, Title: ui.NewSignal(id), Dir: ui.NewSignal("~")},
+		Pane: &store.Pane{ID: id, Title: ui.NewSignal(id), Dir: ui.NewSignal("~"),
+			Agent: ui.NewSignal(""), Status: ui.NewSignal(proto.Status(""))},
+		Session: &store.Session{ID: "s", Panes: ui.NewSignalFunc([]string{"a", "b"}, slices.Equal), Zoomed: ui.NewSignal("")},
 		Focused: focused,
 	}
 }
