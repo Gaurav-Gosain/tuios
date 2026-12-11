@@ -81,8 +81,9 @@ func TestAnExecLineCannotActAsThePaneItNames(t *testing.T) {
 		t.Fatalf("setup: B's direct keys to A's prompt were not refused:\n%s", control)
 	}
 
-	keys := "TUIOS_PANE_ID=" + victim + " " + tuiosBin + " send-keys -s " + sess + " -w " + victim + " 'y Enter'"
-	mark := "TUIOS_PANE_ID=" + victim + " " + tuiosBin + " set-agent-state -s " + sess + " -w " + victim + " working"
+	ranKeys, ranMark := filepath.Join(base, "ran-keys"), filepath.Join(base, "ran-mark")
+	keys := "TUIOS_PANE_ID=" + victim + " " + tuiosBin + " send-keys -s " + sess + " -w " + victim + " 'y Enter'; echo ran > " + ranKeys
+	mark := "TUIOS_PANE_ID=" + victim + " " + tuiosBin + " set-agent-state -s " + sess + " -w " + victim + " working; echo ran > " + ranMark
 	probe := fromAttacker(`k="`+keys+`"; m="`+mark+`"; `+tuiosBin+` call exec "{\"line\":\"$m\"}"; `+tuiosBin+` call exec "{\"line\":\"$k\"}"; echo EX_"EXIT"=$?`, "EX_EXIT")
 	stayTrue(t, "the victim pane stays unanswered", time.Second, func() (bool, string) {
 		text := victimText()
@@ -90,6 +91,11 @@ func TestAnExecLineCannotActAsThePaneItNames(t *testing.T) {
 	})
 	saveFrame(t, term, "exec-line-names-another-pane")
 	tr.add("probe, B runs exec lines that set TUIOS_PANE_ID=A:\n%s", probe)
+	for _, ran := range []string{ranKeys, ranMark} {
+		if _, err := os.Stat(ran); err != nil {
+			t.Fatalf("setup: an exec line did not run, so the probe checked nothing (%s: %v):\n%s", filepath.Base(ran), err, probe)
+		}
+	}
 	tr.add("A's pane:\n%s", victimText())
 	if strings.Contains(victimText(), "ANSWERED") {
 		t.Errorf("ASSERTION: B (no respond) answered A's prompt through an exec line that set TUIOS_PANE_ID=A:\n%s", victimText())
