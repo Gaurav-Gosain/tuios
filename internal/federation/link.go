@@ -129,7 +129,7 @@ type link struct {
 	ctrlFailures int
 
 	ctrl     *caller
-	mux      *mux
+	mux      linkStreams
 	tearDown func()
 
 	resolved string
@@ -521,15 +521,16 @@ preamble:
 		l.mu.Unlock()
 		l.logf("host %s: a stream stopped being read and was dropped. The link is still up. Streams dropped so far: %d.", l.host.Name, count)
 	}
-	muxDone := make(chan struct{})
-	go func() {
-		defer close(muxDone)
-		_ = m.run()
-	}()
+	go func() { _ = m.run() }()
+	return l.serve(ctx, m, closed, closeAll, tr.Diagnostic, func(err error) (string, string) { return lossCause(tr, err) })
+}
 
-	ctrl, err := m.Open()
+func (l *link) serve(ctx context.Context, m linkStreams, closed <-chan struct{}, closeAll func(), diag func() string, loss func(error) (string, string)) bool {
+	muxDone := m.Done()
+	ctrl, err := m.openStream(0, StreamOpen{})
 	if err != nil {
-		l.set(StatusUnreachable, "The link closed before it was used.", trimDetail(joinDetail(err.Error(), tr.Diagnostic())))
+		l.set(StatusUnreachable, "The link closed before it was used.", trimDetail(joinDetail(err.Error(), diag())))
+		closeAll()
 		return false
 	}
 	c := newCaller(ctrl)
@@ -540,7 +541,7 @@ preamble:
 	shakeRTT := time.Since(shakeAt)
 	cancelShake()
 	if verr != nil && verr.status == StatusNoDaemon {
-		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, tr.Diagnostic())))
+		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, diag())))
 		_ = ctrl.Close()
 		c, shake, shakeRTT, verr = l.waitForDaemon(ctx, m, muxDone, verr)
 	}
@@ -548,7 +549,7 @@ preamble:
 		l.mu.Lock()
 		l.shake = shake
 		l.mu.Unlock()
-		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, tr.Diagnostic())))
+		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, diag())))
 		closeAll()
 		<-muxDone
 		return false
@@ -586,7 +587,7 @@ preamble:
 	if ctx.Err() != nil {
 		return true
 	}
-	reason, detail := lossCause(tr, m.Err())
+	reason, detail := loss(m.Err())
 	l.mu.Lock()
 	if l.lossNote != "" {
 		reason, detail = l.lossNote, ""
@@ -659,7 +660,7 @@ const exitGrace = 250 * time.Millisecond
 
 const sshExitCode = 255
 
-func (l *link) waitForDaemon(ctx context.Context, m *mux, muxDone <-chan struct{}, last *handshakeError) (*caller, Handshake, time.Duration, *handshakeError) {
+func (l *link) waitForDaemon(ctx context.Context, m linkStreams, muxDone <-chan struct{}, last *handshakeError) (*caller, Handshake, time.Duration, *handshakeError) {
 	l.mu.Lock()
 	l.waiting = true
 	l.mu.Unlock()
@@ -726,11 +727,11 @@ func (l *link) waitForDaemon(ctx context.Context, m *mux, muxDone <-chan struct{
 	}
 }
 
-func (l *link) askOver(ctx context.Context, m *mux) (*caller, Handshake, time.Duration, *handshakeError) {
+func (l *link) askOver(ctx context.Context, m linkStreams) (*caller, Handshake, time.Duration, *handshakeError) {
 	l.mu.Lock()
 	l.lastTry = l.opts.now()
 	l.mu.Unlock()
-	ctrl, err := m.Open()
+	ctrl, err := m.openStream(0, StreamOpen{})
 	if err != nil {
 		return nil, Handshake{}, 0, &handshakeError{status: StatusUnreachable, reason: "The link closed before it was used.", detail: err.Error()}
 	}
@@ -865,7 +866,7 @@ func (l *link) controlStreamFailed(failed *caller) {
 	l.mu.Unlock()
 
 	if m != nil && failures < maxControlFailures && m.alive(l.opts.linkQuietLimit) {
-		if s, err := m.Open(); err == nil {
+		if s, err := m.openStream(0, StreamOpen{}); err == nil {
 			l.mu.Lock()
 			if l.ctrl == failed {
 				l.ctrl = newCaller(s)
@@ -889,7 +890,7 @@ func (l *link) controlStreamFailed(failed *caller) {
 	}
 }
 
-func (l *link) openConnection(info StreamOpen) (*Stream, error) {
+func (l *link) openConnection(info StreamOpen) (io.ReadWriteCloser, error) {
 	l.mu.Lock()
 	m, status, reason := l.mux, l.status, l.reason
 	l.mu.Unlock()
@@ -899,7 +900,7 @@ func (l *link) openConnection(info StreamOpen) (*Stream, error) {
 	if !info.Bulk {
 		info.Window = true
 	}
-	s, err := m.open(l.opts.connStallLimit, info)
+	s, err := m.openStream(l.opts.connStallLimit, info)
 	if err == nil {
 		return s, nil
 	}

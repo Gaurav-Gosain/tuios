@@ -120,6 +120,23 @@ func (m *mux) Err() error {
 
 func (m *mux) Open() (*Stream, error) { return m.open(0, StreamOpen{}) }
 
+type linkStreams interface {
+	openStream(stall time.Duration, info StreamOpen) (io.ReadWriteCloser, error)
+	Done() <-chan struct{}
+	Err() error
+	alive(quiet time.Duration) bool
+	readSince(start int64) bool
+	quietCheckIn(interval time.Duration) time.Duration
+}
+
+func (m *mux) openStream(stall time.Duration, info StreamOpen) (io.ReadWriteCloser, error) {
+	s, err := m.open(stall, info)
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
 func (m *mux) OpenWithStall(stall time.Duration) (*Stream, error) {
 	return m.open(stall, StreamOpen{})
 }

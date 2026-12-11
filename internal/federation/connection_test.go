@@ -156,7 +156,7 @@ func TestAStalledConnectionWithoutAWindowIsDropped(t *testing.T) {
 	}
 	l := m.link("build")
 	l.mu.Lock()
-	mx := l.mux
+	mx := l.mux.(*mux)
 	l.mu.Unlock()
 	conn, err := mx.OpenWithStall(200 * time.Millisecond)
 	if err != nil {

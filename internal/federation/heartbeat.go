@@ -54,7 +54,7 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	return max(left, time.Second)
 }
 
-func (l *link) heartbeat(ctx context.Context, m *mux, closed <-chan struct{}, tearDown func()) {
+func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struct{}, tearDown func()) {
 	var p pinger
 	defer p.close()
 	clock := newSleepWatch()
@@ -127,7 +127,7 @@ type pinger struct {
 	c  *caller
 }
 
-func (p *pinger) ping(ctx context.Context, m *mux, timeout time.Duration) (bool, *Load, string, time.Duration, MailHeld) {
+func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration) (bool, *Load, string, time.Duration, MailHeld) {
 	type answer struct {
 		ok      bool
 		load    *Load
@@ -143,7 +143,7 @@ func (p *pinger) ping(ctx context.Context, m *mux, timeout time.Duration) (bool,
 		}
 		defer p.mu.Unlock()
 		if p.c == nil {
-			s, err := m.Open()
+			s, err := m.openStream(0, StreamOpen{})
 			if err != nil {
 				done <- answer{}
 				return
