@@ -7586,6 +7586,16 @@ func (msgs Messages) HostInstallDetail(host string) string {
 	return Catalog.Format(msgs.locale, "hostInstallDetail", map[string]any{"host": host})
 }
 
+// LinkRefused says "guios opens only web and mail links, not {scheme} ones"
+// in the language the app shows.
+func LinkRefused(scheme string) string { return In(i18n.Locale()).LinkRefused(scheme) }
+
+// LinkRefused says "guios opens only web and mail links, not {scheme} ones"
+// in the language of msgs.
+func (msgs Messages) LinkRefused(scheme string) string {
+	return Catalog.Format(msgs.locale, "linkRefused", map[string]any{"scheme": scheme})
+}
+
 // HostLinkRefused says "guios opens only web links of {host}, not {scheme} ones"
 // in the language the app shows.
 func HostLinkRefused(host string, scheme string) string {

@@ -1234,6 +1234,14 @@
       }
     }
   },
+  "linkRefused": "guios opens only web and mail links, not {scheme} ones",
+  "@linkRefused": {
+    "placeholders": {
+      "scheme": {
+        "type": "String"
+      }
+    }
+  },
   "hostLinkRefused": "guios opens only web links of {host}, not {scheme} ones",
   "@hostLinkRefused": {
     "placeholders": {

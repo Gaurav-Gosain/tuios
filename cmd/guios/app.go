@@ -31,6 +31,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+	"github.com/Gaurav-Gosain/tuios/internal/hints"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -1169,15 +1170,44 @@ func (a *App) openLink(id, link string) bool {
 		a.openRemotePath(h, id, link)
 		return true
 	}
+	scheme := linkScheme(link)
 	if strings.Contains(link, "://") {
-		return false
+		return a.openSchemeLink(id, link, scheme)
 	}
-	path := a.resolvePath(id, link)
-	if path == "" {
-		return false
+	if path := a.resolvePath(id, link); path != "" {
+		a.openPath(path)
+		return true
 	}
-	a.openPath(path)
+	if scheme != "" {
+		return a.openSchemeLink(id, link, scheme)
+	}
+	return false
+}
+
+func (a *App) openSchemeLink(id, link, scheme string) bool {
+	switch {
+	case scheme == "file":
+		u, err := url.Parse(link)
+		if err != nil {
+			return true
+		}
+		if path := a.resolvePath(id, u.Path); path != "" {
+			a.openPath(path)
+		}
+	case hints.OpenableScheme(link):
+		a.openExternal(link)
+	default:
+		a.toast(locales.LinkRefused(scheme))
+	}
 	return true
+}
+
+func linkScheme(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || len(u.Scheme) < 2 || u.Opaque != "" && strings.Trim(u.Opaque, "0123456789:") == "" {
+		return ""
+	}
+	return strings.ToLower(u.Scheme)
 }
 
 func (a *App) resolvePath(id, link string) string {
