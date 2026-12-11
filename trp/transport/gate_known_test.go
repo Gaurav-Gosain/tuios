@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -53,5 +54,40 @@ func TestAKnownClientIsForgottenAfterAWeek(t *testing.T) {
 	now = now.Add(knownFor + time.Minute)
 	if g.enter(tcpFrom("192.0.2.1")) != nil {
 		t.Errorf("a client last seen more than a week ago took the known share")
+	}
+}
+
+func TestAStalledTLSHandshakeCountsAsAFailure(t *testing.T) {
+	old := tlsHandshakeTimeout
+	tlsHandshakeTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { tlsHandshakeTimeout = old })
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := Listen("127.0.0.1:0", id, ListenOptions{NoQUIC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Shutdown() }()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(c); err != nil {
+		t.Fatalf("the listener did not close a connection that sent nothing: %v", err)
+	}
+	fails := 0
+	for end := time.Now().Add(5 * time.Second); fails == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		ln.gate.mu.Lock()
+		if h := ln.gate.hosts[hostKey(c.LocalAddr())]; h != nil {
+			fails = h.fails
+		}
+		ln.gate.mu.Unlock()
+	}
+	if fails != 1 {
+		t.Fatalf("ASSERTION: a stalled handshake counts %d failures for its address, want 1", fails)
 	}
 }

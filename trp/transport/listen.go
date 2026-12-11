@@ -12,7 +12,7 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-const tlsHandshakeTimeout = 3 * time.Second
+var tlsHandshakeTimeout = 3 * time.Second
 
 // Listener accepts TRP connections on one port, over UDP for QUIC and over
 // TCP for the fallback carrier.
