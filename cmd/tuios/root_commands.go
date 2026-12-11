@@ -94,7 +94,8 @@ func newResurrectCommand() *cobra.Command {
 With no argument, the command lists the sessions saved on disk. A session that
 the daemon holds now is marked live. With a session name, the daemon restores
 that session and the command attaches to it. Each window gets a new shell in
-its saved working directory.
+its saved working directory. A window that ran on another machine gets its
+new shell on that machine when the link to it is up.
 
 The daemon restores every saved session when it starts. Use this command when
 the daemon was started with --no-restore, or to bring back one session.`,
