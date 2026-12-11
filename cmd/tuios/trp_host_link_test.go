@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
-	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
 func TestThePinIsKeptWhereTheLinkLooks(t *testing.T) {
@@ -49,32 +48,23 @@ func TestConnectByNameUsesTheKeptPinOfATRPHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	pin := transport.PinOf([]byte("the server key"))
-	if _, _, err := bootstrapPin("build", connectOptions{}); err == nil {
+	if _, _, _, err := connectTarget("build", connectOptions{}); err == nil {
 		t.Fatal("ASSERTION: a TRP host with no kept pin connected")
 	}
 	if err := trpclient.SavePin("build:7878", pin); err != nil {
 		t.Fatal(err)
 	}
-	tg, got, err := bootstrapPin("build", connectOptions{})
-	if err != nil || got != pin || tg.Addr() != "build:7878" {
-		t.Fatalf("ASSERTION: tuios connect build gave %s %v %v, want build:7878 with the kept pin", tg.Addr(), got, err)
+	tg, got, save, err := connectTarget("build", connectOptions{})
+	if err != nil || got != pin || save || tg.Addr() != "build:7878" {
+		t.Fatalf("ASSERTION: tuios connect build gave %s %v save=%v %v, want build:7878 with the kept pin", tg.Addr(), got, save, err)
 	}
 	other := transport.PinOf([]byte("another key"))
-	if _, _, err := bootstrapPin("build", connectOptions{pin: other.String()}); err == nil {
-		t.Fatal("ASSERTION: --pin replaced the kept pin of another key")
+	tg, got, save, err = connectTarget("build", connectOptions{addr: "build.example.net", pin: other.String()})
+	if err != nil || got != other || !save || tg.Addr() != "build.example.net:7878" {
+		t.Fatalf("ASSERTION: --pin with --addr gave %s %v save=%v %v, want build.example.net:7878 with the given pin, kept after the dial", tg.Addr(), got, save, err)
 	}
-	if err := os.Remove(filepath.Join(trpinfo.Dir(), "known_pins")); err != nil {
-		t.Fatal(err)
-	}
-	if _, got, err := bootstrapPin("build", connectOptions{pin: other.String()}); err != nil || got != other {
-		t.Fatalf("ASSERTION: --pin was not used: %v %v", got, err)
-	}
-	if kept, ok, _ := trpclient.LookupPin("build:7878"); !ok || kept != other {
-		t.Fatalf("ASSERTION: the pin given with --pin was not kept for the link: %v %v", kept, ok)
-	}
-	tg, _, err = bootstrapPin("build", connectOptions{addr: "build.example.net", pin: other.String()})
-	if err != nil || tg.Addr() != "build.example.net:7878" {
-		t.Fatalf("ASSERTION: --addr without a port gave %s %v, want build.example.net:7878", tg.Addr(), err)
+	if kept, ok, _ := trpclient.LookupPin("build.example.net:7878"); ok {
+		t.Fatalf("ASSERTION: the pin given with --pin was kept before the dial checked it: %v", kept)
 	}
 }
 
