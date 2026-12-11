@@ -149,7 +149,7 @@ async def reference(run: Run, a) -> None:
     want(po.seq == len(buf), f"the pane offset is {po.seq}, want {len(buf)}")
     run.ok("pane output and input", output=buf.decode(), seq=po.seq, acked=inp.log.acked)
 
-    # The server pings every 200 ms and ends a session that is silent for two
+    # The server pings every 500 ms and ends a session that is silent for two
     # intervals. The client pings every 15 s, so only its Pongs keep the session.
     await asyncio.sleep(1.5)
     got = await c.call("echo", {"after": "sleep"})

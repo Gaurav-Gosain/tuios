@@ -22057,7 +22057,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPResum
 
 ## The Python SDK of TRP
 
-`TestTRPPythonSDKAgainstTheGoSession` (`trp_python_test.go`) runs a TRP server made of the Go session layer in the test, and drives `trp/sdk/python/tests/e2e.py` against it: verbs and a verb error, events, a pane-output stream and an input stream with acks, 1.5 s of server pings every 200 ms, a resume with the token and the pane offset, a wrong pin and an unknown key. `TestTRPPythonSDKAgainstTuios` runs the example and the same script against `tuios server --listen` and a daemon: list-sessions, list-windows, stream-pane with input, a daemon error code, a window-created event, a wrong pin and an unknown key. Each run writes a JSON transcript to the artifact folder. `TUIOS_TRP_SDK` points the tests at a broken copy of the SDK.
+`TestTRPPythonSDKAgainstTheGoSession` (`trp_python_test.go`) runs a TRP server made of the Go session layer in the test, and drives `trp/sdk/python/tests/e2e.py` against it: verbs and a verb error, events, a pane-output stream and an input stream with acks, 1.5 s of server pings every 500 ms, a resume with the token and the pane offset, a full input log, a wrong pin and an unknown key. `TestTRPPythonSDKAgainstTuios` runs the example and the same script against `tuios server --listen` and a daemon: list-sessions, list-windows, stream-pane with input, a daemon error code, a window-created event, a wrong pin and an unknown key. Each run writes a JSON transcript to the artifact folder. `TUIOS_TRP_SDK` points the tests at a broken copy of the SDK.
 
 Run on 2026-12-08 on Linux (Python 3.14, aioquic 1.9.3).
 
