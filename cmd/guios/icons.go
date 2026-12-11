@@ -24,6 +24,8 @@ func icon(shapes string) *ui.SVG {
 
 var (
 	sidebarIcon      = glyph("f7-sidebar-left")
+	promptIcon       = icon(`<path d="M3 4.5 6.5 8 3 11.5M8.5 12H13"/>`)
+	tillyHeadIcon    = icon(`<rect x="2" y="5" width="12" height="9" rx="2.6"/><path d="M5.6 5 4.4 2.3M10.4 5l1.2-2.7"/><path d="M5.8 9.6h1.2M9 9.6h1.2"/>`)
 	sidebarRightIcon = glyph("f7-sidebar-right")
 	fileIcon         = glyph("f7-doc")
 	newFileIcon      = glyph("f7-doc-badge-plus")

@@ -1956,46 +1956,6 @@ func (msgs Messages) SettingsTitle() string {
 	return Catalog.Format(msgs.locale, "settingsTitle", nil)
 }
 
-// FooterNeedsYou says "{count, plural, one {# session needs you} other {# sessions need you}}"
-// in the language the app shows.
-func FooterNeedsYou(count int) string { return In(i18n.Locale()).FooterNeedsYou(count) }
-
-// FooterNeedsYou says "{count, plural, one {# session needs you} other {# sessions need you}}"
-// in the language of msgs.
-func (msgs Messages) FooterNeedsYou(count int) string {
-	return Catalog.Format(msgs.locale, "footerNeedsYou", map[string]any{"count": count})
-}
-
-// FooterWorking says "{count, plural, one {# session working} other {# sessions working}}"
-// in the language the app shows.
-func FooterWorking(count int) string { return In(i18n.Locale()).FooterWorking(count) }
-
-// FooterWorking says "{count, plural, one {# session working} other {# sessions working}}"
-// in the language of msgs.
-func (msgs Messages) FooterWorking(count int) string {
-	return Catalog.Format(msgs.locale, "footerWorking", map[string]any{"count": count})
-}
-
-// FooterDone says "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}"
-// in the language the app shows.
-func FooterDone(count int) string { return In(i18n.Locale()).FooterDone(count) }
-
-// FooterDone says "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}"
-// in the language of msgs.
-func (msgs Messages) FooterDone(count int) string {
-	return Catalog.Format(msgs.locale, "footerDone", map[string]any{"count": count})
-}
-
-// FooterGoToIt says "Go to it"
-// in the language the app shows.
-func FooterGoToIt() string { return In(i18n.Locale()).FooterGoToIt() }
-
-// FooterGoToIt says "Go to it"
-// in the language of msgs.
-func (msgs Messages) FooterGoToIt() string {
-	return Catalog.Format(msgs.locale, "footerGoToIt", nil)
-}
-
 // FooterServiceTip says "Sessions run in the tuios daemon, in the background: they keep running when you quit guios."
 // in the language the app shows.
 func FooterServiceTip() string { return In(i18n.Locale()).FooterServiceTip() }
@@ -14580,6 +14540,16 @@ func SidebarAgentTip() string { return In(i18n.Locale()).SidebarAgentTip() }
 // in the language of msgs.
 func (msgs Messages) SidebarAgentTip() string {
 	return Catalog.Format(msgs.locale, "sidebarAgentTip", nil)
+}
+
+// SidebarAndMore says "and {count} more"
+// in the language the app shows.
+func SidebarAndMore(count int) string { return In(i18n.Locale()).SidebarAndMore(count) }
+
+// SidebarAndMore says "and {count} more"
+// in the language of msgs.
+func (msgs Messages) SidebarAndMore(count int) string {
+	return Catalog.Format(msgs.locale, "sidebarAndMore", map[string]any{"count": count})
 }
 
 // CockpitSourceStall says "the screen, no report for 30 s"

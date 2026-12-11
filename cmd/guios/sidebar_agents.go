@@ -60,6 +60,14 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 	if need != nil {
 		it = need.Item
 	}
+	if a.set.SidebarRows == "compact" {
+		st, unread := a.ckShownStatus(ag, it)
+		if need != nil && st != proto.Failed {
+			st, unread = proto.Waiting, true
+		}
+		a.agentLine(c, pal, ag, st, unread)
+		return
+	}
 	row := ui.Row(c.Key("ag-"+ag.Window)).Height(sbAgentH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
 		Cursor(ui.CursorPointer).Label(ag.Name)
 	if row.Hovered() {
@@ -124,6 +132,32 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 				a.agentFigures(c, pal, ag)
 			})
 		})
+	})
+}
+
+func (a *App) agentLine(c *ui.Context, pal *palette, ag client.Agent, st proto.Status, unread bool) {
+	row := ui.Row(c.Key("ag-"+ag.Window)).Height(sbLineH).Padding(0, 10, 0, sbLineInset).Gap(8).AlignItems(ui.Center).Radius(rRow).
+		Cursor(ui.CursorPointer).Label(ag.Name)
+	if row.Hovered() {
+		row.Background(pal.rowHover)
+	}
+	if row.DoubleClicked() {
+		a.goToAgent(ag)
+	} else if row.Clicked() {
+		c.Invalidate()
+		a.showInCockpit(ag.Key())
+	}
+	pointerTooltip(c, row, "ag-tip-"+ag.Window, locales.SidebarAgentTip())
+	row.Children(func() {
+		agentTile(c, pal, ag.Harness, 16, ckTileDot(pal, st, unread))
+		oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsBody, wMedium).TextColor(pal.text)
+		ui.Spacer(c)
+		switch st {
+		case proto.Waiting:
+			ui.Text(c, locales.StatusNeedsYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine().Shrink(0)
+		case proto.Failed:
+			ui.Text(c, locales.StatusFailed()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.dangerText).SingleLine().Shrink(0)
+		}
 	})
 }
 

@@ -122,10 +122,3 @@ func sessionGit(s *proto.Session) *proto.GitInfo {
 	}
 	return nil
 }
-
-func offBranch(g *proto.GitInfo) string {
-	if g == nil || g.Default == "" || g.Branch == g.Default {
-		return ""
-	}
-	return branchName(g)
-}

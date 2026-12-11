@@ -1069,7 +1069,7 @@ func (a *App) ckAllHints(hint func(k, what string)) {
 func (a *App) agentsRow(c *ui.Context, pal *palette) {
 	waiting := a.needsCount()
 	on := a.ck.open
-	row := ui.Row(c.Key("agents-row")).Height(rowH).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rRow).Margin(0, 0, 6, 0).
+	row := ui.Row(c.Key("agents-row")).Height(rowH).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rRow).
 		Label(locales.ActionAgents()).Cursor(ui.CursorPointer)
 	if pal.dark {
 		row.Border(1, ui.Transparent)
@@ -1086,11 +1086,16 @@ func (a *App) agentsRow(c *ui.Context, pal *palette) {
 		a.toggleCockpit()
 	}
 	row.Children(func() {
-		ui.Icon(c, agentsIcon).Size(16, 16).TextColor(pal.textMuted).Shrink(0)
+		ui.Box(c.Key("agents-icon")).Size(16, 16).Shrink(0).Children(func() {
+			ui.Icon(c, tillyHeadIcon).Size(16, 16).TextColor(pal.textMuted)
+			if waiting > 0 {
+				ui.Box(c).Absolute().Top(-1).Right(-1).Size(6, 6).Radius(3).Background(pal.attention)
+			}
+		})
 		oneLine(c, locales.ActionAgents(), fsBody, wMedium).TextColor(pal.text)
 		ui.Spacer(c)
 		if waiting > 0 {
-			countBadge(c, waiting, pal.attnFill, pal.attnInk)
+			countBadge(c, waiting, pal.attnSoft, pal.attnText)
 		}
 		nb := ui.ButtonBase(c.Key("agents-new")).Size(22, 22).Radius(rRow).Center().Shrink(0).
 			Label(locales.CockpitNewAgent()).Tooltip(a.tip(locales.CockpitNewAgent(), "agents.new"))

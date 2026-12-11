@@ -17,7 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-var railDefaultOrder = []string{"agents", "sessions", "files"}
+var railDefaultOrder = []string{"agents", "files", "sessions"}
 
 func railOrder(src string) []string {
 	if strings.TrimSpace(src) == "" || src == config.SidebarDefaultSections {
@@ -48,7 +48,6 @@ func (a *App) railSections(c *ui.Context, pal *palette) {
 		switch name {
 		case "agents":
 			a.agentsRow(c, pal)
-			a.needsSection(c, pal)
 		case "sessions":
 			if local := a.local(); local.loaded {
 				for _, g := range a.hostGroups(local) {

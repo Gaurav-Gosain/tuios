@@ -179,7 +179,7 @@ func Default() Settings {
 	return Settings{
 		NewSessionDir:   "current",
 		SessionName:     proto.NameFocused,
-		SidebarRows:     "detailed",
+		SidebarRows:     "compact",
 		ConfirmClose:    true,
 		TuiosKeys:       true,
 		KeepHistory:     true,

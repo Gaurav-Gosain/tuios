@@ -255,31 +255,6 @@
   "sessionCopyDirectory": "Copy directory",
   "sessionRevealIn": "Reveal in {app}",
   "settingsTitle": "Settings",
-  "footerNeedsYou": "{count, plural, one {# session needs you} other {# sessions need you}}",
-  "@footerNeedsYou": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerWorking": "{count, plural, one {# session working} other {# sessions working}}",
-  "@footerWorking": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerDone": "{count, plural, one {# session done, unseen} other {# sessions done, unseen}}",
-  "@footerDone": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "footerGoToIt": "Go to it",
   "footerServiceTip": "Sessions run in the tuios daemon, in the background: they keep running when you quit guios.",
   "statusConnecting": "Connecting…",
   "statusConnectingLabel": "Connecting",
@@ -2417,6 +2392,14 @@
     }
   },
   "sidebarAgentTip": "Click to show it in Agents. Double-click to open its pane.",
+  "sidebarAndMore": "and {count} more",
+  "@sidebarAndMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cockpitSourceStall": "the screen, no report for 30 s",
   "cockpitSourceScreen": "the screen",
   "cockpitSourceOsc": "an escape sequence",

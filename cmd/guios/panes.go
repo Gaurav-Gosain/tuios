@@ -741,12 +741,12 @@ func (a *App) stateChip(c *ui.Context, pal *palette, p *proto.Pane, multi bool, 
 	if msg == "" {
 		return
 	}
-	bg, fg := pal.chip, pal.textMuted
+	bg, fg := ui.Transparent, pal.textFaint
 	switch p.Status {
 	case proto.Waiting:
-		bg, fg = pal.attnFill, pal.attnInk
+		fg = pal.attnText
 	case proto.Failed, proto.Exited:
-		bg, fg = pal.danger.Alpha(0.1), pal.dangerText
+		fg = pal.dangerText
 	case proto.Working:
 		msg = ago(p.Since, c.Now())
 		if p.Progress >= 0 {
@@ -763,9 +763,9 @@ func (a *App) stateChip(c *ui.Context, pal *palette, p *proto.Pane, multi bool, 
 	}
 	ch := chip(c, pal, bg, fg, func() {
 		if verb, rest := paneNeedWords(p); p.Status == proto.Waiting && verb != "" {
-			oneLine(c, verb, fsSmall, wSemibold).Shrink(0)
+			oneLine(c, verb, fsSmall, wMedium).Shrink(0)
 			if rest != "" {
-				oneLine(c, rest, fsSmall, wRegular)
+				oneLine(c, rest, fsSmall, wRegular).TextColor(pal.textFaint)
 			}
 			return
 		}

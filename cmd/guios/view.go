@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -397,7 +399,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 			ui.Spacer(c)
 		}
 		iconButton(c, "hide-sidebar", sidebarIcon, a.tip(locales.SidebarHide(), "sidebar.toggle"), pal, a.toggleSidebar)
-		iconButton(c, "new-session", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 	})
 	ui.Column(c.Key("sessions-wrap")).Grow(1).MinHeight(0).Children(func() {
 		ui.Scroll(c.Key("sessions")).Grow(1).MinHeight(0).Padding(0, 10, railFoot, 10).DragWindow().Children(func() {
@@ -406,7 +407,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 			if a.set.SessionHistory {
 				a.endedSections(c, pal)
 			}
-			a.newSessionRow(c, pal)
 		})
 	})
 	ui.Box(c.Key("rail-foot-line")).Height(1).Shrink(0).Background(hairline(pal))
@@ -431,7 +431,7 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	}
 	top := float32(18)
 	if gi == 0 {
-		top = 2
+		top = 12
 	}
 	inset := float32(rowInset)
 	if pal.dark {
@@ -449,6 +449,9 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	hdr.ContextMenu(func(m *ui.Menu) {
 		if m.Item(locales.ActionNewSession()).Chosen() {
 			a.newSessionOn(g.host, id)
+		}
+		if m.Item(locales.ActionOpenProject()).Chosen() {
+			a.openProjectOn(g.host)
 		}
 		label := locales.SidebarCollapse()
 		if collapsed {
@@ -498,11 +501,10 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 			}
 			return
 		}
-		oneLine(c, g.project.Name, fsSmall, wMedium).TextColor(pal.textMuted)
+		oneLine(c, g.project.Name, fsSmall, wMedium).TextColor(pal.textFaint)
 		if g.host.remote() {
 			a.hostTag(c, pal, g.host)
 		}
-		ui.Textf(c, "%d", len(g.sessions)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
 		chev := ui.Icon(c, chevronIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
 		turn := chev.AnimateTo("turn", 90*(1-b2f(collapsed)), ui.Snappy)
 		chev.Rotate(turn).Opacity(chev.Animate("shown", b2f(hovered || collapsed), dHoverOut))
@@ -513,8 +515,8 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 		if needs > 0 && collapsed {
 			ui.Text(c, locales.SidebarNeedsYou(needs)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).FontFeatures("tnum").SingleLine().Shrink(0)
 		}
-		if hovered {
-			b := ui.ButtonBase(c.Key("add")).Size(20, 20).Radius(rRow).Center().Shrink(0).TextColor(pal.textMuted).Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
+		{
+			b := ui.ButtonBase(c.Key("add")).Size(20, 20).Radius(rRow).Center().Shrink(0).TextColor(pal.textFaint).Label(locales.NewSessionIn(g.project.Name)).Tooltip(a.tip(locales.ActionNewSession(), "session.new"))
 			if b.Hovered() {
 				b.Background(pal.rowHover).TextColor(pal.text)
 			}
@@ -539,6 +541,16 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 }
 
 func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, nested bool) {
+	if a.set.SidebarRows == "compact" && s.ID == a.selected && !(a.ck.open && a.loaded) {
+		ui.Column(c.Key("blk-"+s.ID)).Radius(rPane).Background(pal.rowSelected).Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).Children(func() {
+			a.sessionRowIn(c, pal, s, n, nested, true)
+		})
+		return
+	}
+	a.sessionRowIn(c, pal, s, n, nested, false)
+}
+
+func (a *App) sessionRowIn(c *ui.Context, pal *palette, s *proto.Session, n *int, nested, block bool) {
 	*n++
 	index := *n
 	selected := s.ID == a.selected
@@ -562,6 +574,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		row.Border(1.5, pal.accent)
 	}
 	switch {
+	case block:
 	case lit:
 		bg = pal.rowSelected
 		chosen(row, pal)
@@ -624,7 +637,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				attemptChip(c, pal, letter)
 			}
 			weight := wMedium
-			if s.Unread || lit {
+			if s.Unread || lit && detailed {
 				weight = wSemibold
 			}
 			if nested && room > 0 && natural(c, full, fsBody, weight) > room {
@@ -709,20 +722,26 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				})
 			})
 		} else {
+			a.layoutGlyph(c, pal, s, 16)
 			if nested {
 				ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textMuted).Shrink(0)
 			}
 			name(0)
-			if b := offBranch(g); b != "" {
-				ui.Text(c, b).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(3).MinWidth(24).MaxWidth(120)
+			if h := a.hostOf(s.ID); h.remote() {
+				ui.Text(c, h.name).FontSize(fsSmall).TextColor(pal.text4).SingleLine().Ellipsis("…").Shrink(3).MinWidth(24).MaxWidth(120)
 			}
 			ui.Spacer(c)
-			when()
-			mark()
+			if index <= 9 && a.cmdHeld(c) {
+				when()
+			} else if np := len(s.Panes); np > 0 {
+				ui.Text(c, strconv.Itoa(np)).FontSize(fsSmall).TextColor(pal.text4).FontFeatures("tnum").SingleLine().Shrink(0)
+			}
 		}
 	})
 	a.workspaceBar(c, pal, s)
-	a.railRows(c, pal, s)
+	if detailed || block {
+		a.railRows(c, pal, s)
+	}
 }
 
 func (a *App) renameStarted(c *ui.Context) bool {
@@ -793,80 +812,80 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 }
 
 func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
-	ui.Row(c).Height(36).Shrink(0).Padding(0, 12, 4, 12).Gap(2).AlignItems(ui.Center).DragWindow().Children(func() {
-		iconButton(c, "open-project", folderIcon, a.tip(locales.ActionOpenProject(), "project.open"), pal, a.openProject)
-		iconButton(c, "palette", searchIcon, a.tip(locales.ActionGoToSession(), "palette.open"), pal, a.openPalette)
-		iconButton(c, "settings", gearIcon, a.tip(locales.SettingsTitle(), "settings.open"), pal, func() { a.openSettings("") })
+	ui.Row(c).Height(44).Shrink(0).Padding(0, 10, 4, 10).Gap(2).AlignItems(ui.Center).DragWindow().Children(func() {
+		a.machineButton(c, pal)
+		ui.Spacer(c)
+		if a.local().conn == connReady && a.daemonStale() {
+			a.restartChip(c, pal)
+		}
 		usageTip := locales.UsageShow()
 		if a.usageOpen {
 			usageTip = locales.UsageHide()
 		}
 		iconButton(c, "usage", usageIcon, usageTip, pal, a.toggleUsage)
-		ui.Spacer(c)
-		switch a.local().conn {
-		case connReady:
-			if a.daemonStale() {
-				a.restartChip(c, pal)
-			}
-			waiting := func(s *proto.Session) bool { return s.Status == proto.Waiting }
-			working := func(s *proto.Session) bool { return s.Status == proto.Working }
-			done := func(s *proto.Session) bool { return s.Status == proto.Idle && s.Unread }
-			if len(a.sbNeeds) == 0 {
-				a.footerChip(c, pal, proto.Waiting, false, waiting, pal.attnText, locales.FooterNeedsYou, a.tip(locales.FooterGoToIt(), "session.attention"), a.jumpToAttention)
-			}
-			a.footerChip(c, pal, proto.Working, false, working, pal.textMuted, locales.FooterWorking, locales.FooterGoToIt(), nil)
-			a.footerChip(c, pal, proto.Idle, true, done, pal.textMuted, locales.FooterDone, locales.FooterGoToIt(), nil)
-		case connConnecting:
-			a.footerNote(c, pal, pal.textFaint, locales.StatusConnecting())
-		default:
-			a.footerNote(c, pal, pal.danger, locales.StatusDisconnected())
-		}
+		iconButton(c, "settings", gearIcon, a.tip(locales.SettingsTitle(), "settings.open"), pal, func() { a.openSettings("") })
 	})
 }
 
-func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bool, is func(*proto.Session) bool, fg ui.Color, say func(int) string, hint string, jump func()) {
-	n := 0
-	for i := range a.st.Sessions {
-		if h := a.hostOf(a.st.Sessions[i].ID); h.remote() && h.conn != connReady {
-			continue
-		}
-		if is(&a.st.Sessions[i]) {
-			n++
-		}
+func (a *App) machineButton(c *ui.Context, pal *palette) {
+	h := a.local()
+	dot, state := pal.done, ""
+	switch h.conn {
+	case connReady:
+	case connConnecting:
+		dot, state = pal.textFaint, locales.StatusConnecting()
+	default:
+		dot, state = pal.danger, locales.StatusDisconnected()
 	}
-	words := ""
-	if n > 0 {
-		words = say(n)
+	name := machineName(h)
+	tip := name
+	if state != "" {
+		tip += " · " + state
 	}
-	if st == proto.Waiting && a.ck.loaded {
-		agents := a.needsCount()
-		if agents > 0 {
-			if words != "" {
-				words = locales.FooterAgentsNeedYou(agents) + " · " + words
-			} else {
-				words = locales.FooterAgentsNeedYou(agents)
-			}
-		}
-		n = agents
-	}
-	if n == 0 {
-		return
-	}
-	b := ui.ButtonBase(c.Key("chip-"+string(st))).Height(hControlSm).Padding(0, 8, 0, 6).Gap(5).Radius(rRow).AlignItems(ui.Center).
-		Label(words).Tooltip(words + " · " + hint)
+	b := ui.ButtonBase(c.Key("machine")).Height(hControl).Padding(0, 8).Gap(8).Radius(rControl).AlignItems(ui.Center).Shrink(1).MinWidth(0).
+		Label(name).Tooltip(tip)
 	if b.Hovered() {
 		b.Background(pal.rowHover)
 	}
-	b.Children(func() {
-		statusIcon(c, pal, st, unread, 12)
-		ui.Textf(c, "%d", n).FontSize(fsSmall).FontWeight(wMedium).TextColor(fg).FontFeatures("tnum")
-	})
 	if b.Clicked() {
-		if jump == nil {
-			jump = func() { a.jumpTo(is) }
-		}
-		jump()
+		c.Invalidate()
+		a.openSettings("hosts")
 	}
+	b.ContextMenu(func(m *ui.Menu) {
+		for _, o := range a.hosts {
+			if o.remote() {
+				m.Submenu(o.name, func(m *ui.Menu) { a.hostMenu(m, o) })
+			}
+		}
+	})
+	b.Children(func() {
+		ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0)
+		oneLine(c, name, fsBody, wMedium).TextColor(pal.text)
+		if more := len(a.hosts) - 1; more > 0 {
+			ui.Text(c, locales.SidebarAndMore(more)).FontSize(fsBody).TextColor(pal.textFaint).SingleLine().Shrink(0)
+		}
+		if state != "" {
+			ui.Text(c, state).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0)
+		}
+		ui.Icon(c, chevronIcon).Size(12, 12).TextColor(pal.textFaint).Rotate(90).Shrink(0)
+	})
+}
+
+func machineName(h *host) string {
+	if h.remote() {
+		return h.name
+	}
+	name := h.info.Hostname
+	if name == "" {
+		name, _ = os.Hostname()
+	}
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		name = name[:i]
+	}
+	if name == "" {
+		return h.label()
+	}
+	return name
 }
 
 func (a *App) restartChip(c *ui.Context, pal *palette) {
@@ -882,14 +901,6 @@ func (a *App) restartChip(c *ui.Context, pal *palette) {
 	if b.Clicked() {
 		a.offerRestart()
 	}
-}
-
-func (a *App) footerNote(c *ui.Context, pal *palette, dot ui.Color, label string) {
-	ui.Row(c).Gap(7).Padding(0, 6).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-		ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().
-			Tooltip(locales.FooterServiceTip())
-	})
 }
 
 func ago(ms int64, now time.Time) string {
