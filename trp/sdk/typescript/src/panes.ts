@@ -317,8 +317,9 @@ export class InputLog {
   ack(seq: bigint): void {
     if (seq <= this.acked) return;
     this.acked = seq;
-    this.held = this.held.filter((i) => i.seq > seq);
-    this.bytes = this.held.reduce((n, i) => n + i.data.length, 0);
+    let n = 0;
+    while (n < this.held.length && this.held[n]!.seq <= seq) this.bytes -= this.held[n++]!.data.length;
+    if (n > 0) this.held.splice(0, n);
     this.changed();
   }
 
