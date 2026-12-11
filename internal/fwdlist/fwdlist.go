@@ -87,7 +87,10 @@ func Serve(ctx context.Context, dir string, rec Record, stop func()) (func(), er
 			if err != nil {
 				return
 			}
-			go answer(c, line, stop)
+			go answer(c, line, func() {
+				done()
+				stop()
+			})
 		}
 	}()
 	return done, nil
@@ -103,8 +106,8 @@ func answer(c net.Conn, line []byte, stop func()) {
 	if err != nil || strings.TrimSpace(word) != stopWord {
 		return
 	}
-	_, _ = c.Write([]byte("ok\n"))
 	stop()
+	_, _ = c.Write([]byte("ok\n"))
 }
 
 // List reads the forwards that run now, by host, then port. It removes the
@@ -172,7 +175,8 @@ func read(sock string) (Record, error) {
 	return rec, nil
 }
 
-// Stop asks the forward on sock to stop and waits for its answer.
+// Stop asks the forward on sock to stop and waits for its answer. The forward
+// leaves the list before it answers, so a List after Stop does not show it.
 func Stop(sock string) error {
 	c, err := net.DialTimeout("unix", sock, dialTimeout)
 	if err != nil {
