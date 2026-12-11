@@ -143,8 +143,8 @@ func missingLines(far, near string) []string {
 //   - The flood is 2.8 MB at 2 Mbit/s: about 11 s of bytes. The bytes that
 //     cross the link are counted at the link, so a client that got every
 //     byte fails the byte check however fast it drew.
-//   - The server logs that the pane fell behind and caught up, so the check
-//     cannot pass on a flood that never filled the link.
+//   - The server logs that it sent the pane as screen state and caught up,
+//     so the check cannot pass on a flood that the server sent as bytes.
 //   - The screen is the far pane's: every line the far daemon captures is on
 //     the client screen in order. A stale screen, or one drawn from a lost
 //     diff, misses the last lines.
@@ -159,7 +159,7 @@ func missingLines(far, near string) []string {
 //     the test fails at "the client screen is not the far screen".
 //   - with applyState in internal/trpclient/state.go returning at once, the
 //     client never acks a state, and the test fails at "the server never
-//     logged that the pane fell behind and caught up".
+//     logged that the pane went to screen state and caught up".
 func TestTRPStateSyncShowsTheNewestScreen(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")
 	base := t.TempDir()
@@ -188,9 +188,9 @@ func TestTRPStateSyncShowsTheNewestScreen(t *testing.T) {
 	if got > flood/2 {
 		t.Fatalf("ASSERTION: the client got the whole flood: %d bytes crossed the link for a flood of %d\n%s", got, flood, trpReadLog(srv.log))
 	}
-	waitUntil(t, "the server never logged that the pane fell behind and caught up", uiTimeout, func() (bool, string) {
+	waitUntil(t, "the server never logged that the pane went to screen state and caught up", uiTimeout, func() (bool, string) {
 		log := trpReadLog(srv.log)
-		return strings.Contains(log, "fell behind, sending screen state") && strings.Contains(log, "caught up, sending output"), log
+		return strings.Contains(log, "sending screen state") && strings.Contains(log, "caught up, sending output"), log
 	})
 	waitUntil(t, "the client screen is not the far screen", uiTimeout, func() (bool, string) {
 		far, _ := tuiosCLI(t, remote, "capture-pane", "-s", "work")
@@ -211,6 +211,84 @@ func TestTRPStateSyncShowsTheNewestScreen(t *testing.T) {
 		"seconds_to_final": took.Seconds(),
 		"link":             "25 ms each way, 2 Mbit/s each way, 100 ms queue",
 	}, term.Snapshot())
+}
+
+// TestTRPFloodKeepsTheHistory floods a pane over TRP on localhost, a link
+// that keeps up with the flood. The server must send the flood as screen
+// state, and copy mode on the client must then show the lines just above the
+// screen in order, as on a local attach.
+//
+// What it must do, and how each check could pass wrongly:
+//   - The flood is about 2.2 MB. The server must log that the pane floods,
+//     so the check cannot pass on a flood that went as bytes, which keeps
+//     every line in the history of the client.
+//   - Screen state skips the lines that scroll past between two states.
+//     Forty rows up from the bottom must show five lines in order from the
+//     last 200 of the flood. A client that kept the history of the states
+//     shows lines from thousands of lines before the end there.
+//   - Output after the flood flows as bytes: the echo of a command shows.
+//
+// NEGATIVE CONTROL (e2e/tui/NEGATIVE_CONTROLS.md, "TRP screen state"):
+//   - with the call of askForFrame in internal/trpclient/attach.go taken
+//     out, the test fails at "forty rows up does not show the lines just
+//     above the screen".
+func TestTRPFloodKeepsTheHistory(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	writeConfig(t, base, copyCursorConfig+"[appearance]\nscrollback_lines = 300000\n")
+	remote := remoteMachine(t)
+	killDaemon(t, base)
+	trpAuthorize(t, remote, trpKey(t, base))
+	if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+		t.Fatalf("create the far session: %v: %s", err, out)
+	}
+	srv := startTRPServer(t, remote)
+	clientLog := filepath.Join(t.TempDir(), "client.log")
+	opts := startOpts{cols: 100, rows: 30, args: []string{"connect", "--pin", srv.pin, srv.uri("/work"), "--log", clientLog}}
+	opts.env = append(append([]string{}, copyColorOpts.env...), "SSH_AUTH_SOCK=")
+	term := startIn(t, base, opts)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "╰──")
+	}, bootTimeout); err != nil {
+		t.Fatalf("ASSERTION: the client never drew the far session: %v\n%s\n%s", err, term.Snapshot(), trpReadLog(clientLog))
+	}
+	if err := term.SendKeys("seq -f 'HIST%g' 1 200000; echo FLOOD''END\r"); err != nil {
+		t.Fatalf("type the flood: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		text := s.Text()
+		return hasHistRun(text, 199998, 200000) && strings.Contains(text, "FLOODEND")
+	}, 60*time.Second); err != nil {
+		t.Fatalf("ASSERTION: the pane does not end with the last lines and the end marker\n%s\n%s", term.Snapshot(), trpReadLog(srv.log))
+	}
+	waitUntil(t, "the server never logged that the pane floods and caught up", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		return strings.Contains(log, "floods, sending screen state") && strings.Contains(log, "caught up, sending output"), log
+	})
+	if err := term.SendKeys("echo AFTER-$((1+1))\r"); err != nil {
+		t.Fatalf("type after the flood: %v", err)
+	}
+	if err := term.WaitForText("AFTER-2", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: output after screen state never showed: %v\n%s", err, term.Snapshot())
+	}
+	enterCopyModeHere(t, term, "copy mode on the flooded pane")
+	ups := make([]any, 40)
+	for i := range ups {
+		ups[i] = "k"
+	}
+	sendKeys(t, term, ups...)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		text := s.Text()
+		for from := 199800; from <= 199980; from++ {
+			if hasHistRun(text, from, from+4) {
+				return true
+			}
+		}
+		return false
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: forty rows up does not show the lines just above the screen\n%s", term.Snapshot())
+	}
+	trpStateArtifact(t, "trp-flood-history", map[string]any{"link": "localhost"}, term.Snapshot())
 }
 
 func cellOnCursorRow(s tuitest.Screen, ch string) (found, underline bool) {

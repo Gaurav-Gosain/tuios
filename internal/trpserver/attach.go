@@ -329,6 +329,9 @@ func (a *attachment) toDaemon(m trplink.Message) error {
 }
 
 func (a *attachment) writeInput(pane string, data []byte) error {
+	if v := a.view(pane); v != nil {
+		v.kick()
+	}
 	a.wmu.Lock()
 	defer a.wmu.Unlock()
 	return tuiosession.WritePTYInput(a.daemon.conn, pane, data)
