@@ -15,9 +15,13 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -50,6 +54,16 @@ func main() {
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
 	sh := shell.New(st, shell.Options{})
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		log.Printf("guios2: %v", err)
+	}
+	var panes *term.Panes
+	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }})
+	keys.StoreActions(router, st)
+	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
+	panes.Gone = func(id string) bool { return st.Pane(id) == nil }
+	slot.Register(slot.Terminal, panes.Slot)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
@@ -68,6 +82,7 @@ func main() {
 			Content: ui.View(func() {
 				pr.Apply()
 				sh.View()
+				keys.Card(router)
 				connect(ui.Current(), st)
 			}),
 		})

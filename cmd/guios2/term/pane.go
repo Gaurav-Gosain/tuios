@@ -39,11 +39,22 @@ type Pane struct {
 	Err   *ui.Signal[string]
 	Title *ui.Signal[string]
 
+	// Keys sees the keys and text typed in the pane before the program
+	// in it. Set it before the pane shows.
+	Keys Keys
+
 	term *ui.Signal[*terminal.Terminal]
+	view ui.Element
 	set  settings.Settings
 	open func() (link, error)
 	once sync.Once
 	link link
+}
+
+// Keys takes keys and text typed in a pane, as the tuios key router.
+type Keys interface {
+	Key(pane string, mods ui.Modifiers, key ui.Key) bool
+	Text(pane, text string) bool
 }
 
 type link interface {
@@ -100,8 +111,17 @@ func (p *Pane) Close() {
 var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 
 // View shows the pane: the terminal once attached, else a line that says
-// where the stream is.
-func (p *Pane) View() ui.Element {
+// where the stream is. The terminal takes the focus as it shows.
+func (p *Pane) View() ui.Element { return p.show(func() bool { return true }) }
+
+// Focus gives the pane's terminal the keyboard focus.
+func (p *Pane) Focus() {
+	if p.view != (ui.Element{}) {
+		p.view.Focus()
+	}
+}
+
+func (p *Pane) show(focus func() bool) ui.Element {
 	c := ui.Current()
 	p.once.Do(func() { go p.attach(c) })
 	box := ui.Box().Style(fill)
@@ -113,7 +133,10 @@ func (p *Pane) View() ui.Element {
 					Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				return
 			}
-			terminal.View(t).Style(fill).Focus()
+			p.view = terminal.View(t).Style(fill)
+			if focus() {
+				p.view.Focus()
+			}
 		})
 	})
 	return box
@@ -165,6 +188,10 @@ func (p *Pane) attach(c *ui.Context) {
 		if t != nil {
 			go l.fetchHistory(t)
 		}
+	}
+	if k := p.Keys; k != nil {
+		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return k.Key(p.ID, mods, key) }
+		o.OnText = func(text string) bool { return k.Text(p.ID, text) }
 	}
 	o.OnClear = func(terminal.Clear) bool {
 		go func() { _ = l.clear() }()

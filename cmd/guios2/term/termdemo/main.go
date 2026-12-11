@@ -5,18 +5,24 @@
 package main
 
 import (
+	"bufio"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	_ "net/http/pprof"
 	"os"
+	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 	_ "github.com/Gaurav-Gosain/mygo/v2/plugins/automation"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
@@ -45,6 +51,21 @@ func main() {
 	set := settings.Load()
 	mygo.App.WhenReady(func() {
 		p := term.New(*id, client.Local{NoStart: true}, set)
+		last := ui.NewSignal("")
+		cfg, err := config.LoadUserConfig()
+		if err != nil {
+			log.Print(err)
+		}
+		r := keys.New(cfg, keys.Options{
+			Run:      func(a keys.Action) { last.Set(a.Name) },
+			Send:     func(_ string, b []byte) { p.Terminal().Send(b) },
+			Notify:   func(text string) { last.Set(text) },
+			Supports: keys.Supports(keys.MainActions),
+		})
+		p.Keys = r
+		if path := os.Getenv("TERMDEMO_PROBE"); path != "" {
+			go probe(path, p)
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title: "guios2 terminal", Width: 960, Height: 600,
 			Content: ui.View(func() {
@@ -61,12 +82,45 @@ func main() {
 							}
 							return s.Fill
 						}))
+					ui.Text(last).Style(s.Position(s.Absolute), s.Left(20), s.Bottom(16), s.FontSize(12),
+						s.TextColor(s.LightDark(s.Hex("#6d6d79"), s.Hex("#878896"))))
 				})
+				keys.Card(r)
 			}),
 		})
 		win.OnClosed(func() { p.Close(); c.Close() })
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func probe(path string, p *term.Pane) {
+	_ = os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer conn.Close()
+			sc := bufio.NewScanner(conn)
+			for sc.Scan() {
+				text, ok := strings.CutPrefix(sc.Text(), "count ")
+				if !ok {
+					continue
+				}
+				n := 0
+				if t := p.Terminal(); t != nil {
+					n = strings.Count(t.Text(), text)
+				}
+				fmt.Fprintln(conn, n)
+			}
+		}()
 	}
 }
