@@ -8534,6 +8534,16 @@ func (msgs Messages) CockpitFailedPill() string {
 	return Catalog.Format(msgs.locale, "cockpitFailedPill", nil)
 }
 
+// CockpitFilterAll says "All"
+// in the language the app shows.
+func CockpitFilterAll() string { return In(i18n.Locale()).CockpitFilterAll() }
+
+// CockpitFilterAll says "All"
+// in the language of msgs.
+func (msgs Messages) CockpitFilterAll() string {
+	return Catalog.Format(msgs.locale, "cockpitFilterAll", nil)
+}
+
 // CockpitGroupNeeds says "Needs you"
 // in the language the app shows.
 func CockpitGroupNeeds() string { return In(i18n.Locale()).CockpitGroupNeeds() }

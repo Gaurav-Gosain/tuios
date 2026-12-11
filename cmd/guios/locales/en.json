@@ -1419,6 +1419,7 @@
   "cockpitEmptyDetail": "Run claude, codex or another agent in any pane. tuios finds it and shows it here.",
   "cockpitFailed": "Failed",
   "cockpitFailedPill": "failed",
+  "cockpitFilterAll": "All",
   "cockpitGroupNeeds": "Needs you",
   "cockpitGroupReview": "Ready for review",
   "cockpitGroupWorking": "Working",

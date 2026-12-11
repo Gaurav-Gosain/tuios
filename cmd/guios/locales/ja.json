@@ -661,6 +661,7 @@
   "cockpitEmptyDetail": "任意のペインで claude や codex などのエージェントを実行してください。tuios が見つけてここに表示します。",
   "cockpitFailed": "失敗",
   "cockpitFailedPill": "失敗",
+  "cockpitFilterAll": "すべて",
   "cockpitGroupNeeds": "要対応",
   "cockpitGroupReview": "確認待ち",
   "cockpitGroupWorking": "作業中",

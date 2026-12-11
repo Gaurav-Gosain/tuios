@@ -117,6 +117,8 @@ type cockpit struct {
 	folded              map[int]bool
 	opened              map[int]bool
 	needsOnly           bool
+	workingOnly         bool
+	groupN              [ckGroups]int
 	kind                string
 	groupBy             string
 	marks               map[string]bool
@@ -449,7 +451,8 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 				items = append(items, r)
 			}
 		}
-		if len(items) == 0 || ck.needsOnly && g != ckNeeds {
+		ck.groupN[g] = len(items)
+		if len(items) == 0 || ck.needsOnly && g != ckNeeds || ck.workingOnly && g != ckWorking {
 			continue
 		}
 		if g == ckNeeds {

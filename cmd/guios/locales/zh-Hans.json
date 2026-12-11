@@ -661,6 +661,7 @@
   "cockpitEmptyDetail": "在任意窗格中运行 claude、codex 或其他代理。tuios 会找到它并显示在这里。",
   "cockpitFailed": "失败",
   "cockpitFailedPill": "失败",
+  "cockpitFilterAll": "全部",
   "cockpitGroupNeeds": "需要你",
   "cockpitGroupReview": "待查看",
   "cockpitGroupWorking": "工作中",

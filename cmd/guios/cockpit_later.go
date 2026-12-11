@@ -16,7 +16,7 @@ func jsonUnmarshal(raw []byte, out any) error { return json.Unmarshal(raw, out) 
 
 func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 	ag, ok := a.ckSelectedAgent()
-	ui.Column(c.Key("side")).Width(ckSideW).Shrink(0).Gap(10).Padding(16, 16).Background(ckGround(pal)).Children(func() {
+	ui.Column(c.Key("side")).Width(ckSideW).Shrink(0).Gap(10).Padding(16, 16).Children(func() {
 		if !ok {
 			return
 		}

@@ -15,8 +15,8 @@ import (
 // the New agent label first, so that New agent and close stay in the
 // window at every width.
 //
-// How this could pass wrongly: the header could drop the counts at every
-// width. At 1100 the count labels must still show.
+// How this could pass wrongly: the header could drop the New agent label
+// at every width. At 1100 the label must still show.
 func TestAgentsHeaderKeepsNewAgentAndClose(t *testing.T) {
 	for _, w := range []int{1100, 800, 560} {
 		t.Run(fmt.Sprint(w), func(t *testing.T) {
@@ -56,8 +56,8 @@ func TestAgentsHeaderKeepsNewAgentAndClose(t *testing.T) {
 					t.Errorf("ASSERTION: at %d wide %q ends at %.0f, past the window", w, label, r.X+r.W)
 				}
 			}
-			if w == 1100 && !tester.HasText(locales.CockpitCountWorking()) {
-				t.Errorf("at 1100 wide the header lost its count labels: %q", tester.Texts())
+			if w == 1100 && !tester.HasText(locales.CockpitNewAgent()) {
+				t.Errorf("at 1100 wide the header lost the New agent label: %q", tester.Texts())
 			}
 		})
 	}

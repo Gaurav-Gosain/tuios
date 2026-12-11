@@ -60,13 +60,13 @@ func (a *App) ckViewButton(c *ui.Context, pal *palette, v int, label string, n i
 	}
 	pointerTooltip(c, b, "view-tip-"+label, tip)
 	b.Children(func() {
-		col := pal.textMuted
+		col := pal.textFaint
 		if on {
 			col = pal.text
 		}
 		ui.Text(c, label).FontSize(fsBody).FontWeight(wMedium).TextColor(col).SingleLine()
 		if n > 0 {
-			countBadge(c, n, pal.attnFill, pal.attnInk)
+			countBadge(c, n, pal.attnSoft, pal.attnText)
 		}
 	})
 	if b.Clicked() {
