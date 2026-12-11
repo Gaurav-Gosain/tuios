@@ -12,6 +12,15 @@ The script needs `unshare`, `nsenter`, `ip`, `sshd`, `ssh-keygen` and `script`. 
 
 The script writes one folder for each profile to OUT, and `OUT/report.md` with one row for each client and profile. Each folder holds a JSON file for each client with every sample and the final screen, `summary.txt`, `commands.txt` with the exact command of each client, and `run.log`.
 
+## Host links
+
+`HOSTS=1` runs a host link bench in place of the clients. A near daemon gets one host, the far machine, over ssh and then over TRP. The bench measures:
+
+- open: the time from the start of the near daemon to the host reported up, five times. `none` is the same start with no host.
+- list: one `tuios ls --all-hosts` with the link up, ten times.
+
+The bench fails when the host does not come up, or when `ls` does not list the far session. Then it gives the far daemon a host, and checks that `tuios connect --call list-host-sessions` shows that host to a TRP client. The times go to `hosts.txt` and `summary.txt`.
+
 ## Profiles
 
 | Profile | Round trip | Jitter, each way | Loss, each way | Rate, each way | Phases |

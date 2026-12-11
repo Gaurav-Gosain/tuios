@@ -167,6 +167,59 @@ run() {
 	env "${RENV[@]}" "$TUIOS" kill-session "$s" >/dev/null 2>&1 || true
 	sleep 2
 }
+# HOSTS=1 times the host link of a near daemon to the far machine, over ssh
+# and over TRP, instead of the clients. open is from the start of the near
+# daemon to the host reported up, and none is the same start with no host.
+# list is one 'tuios ls --all-hosts' with the link up.
+hosts_bench() {
+	local cfg="$C/XDG_CONFIG_HOME/tuios/config.toml" sshw="$D/ssh-link.sh" via i t0 t1 ok out
+	printf '#!/bin/sh\nexec ssh -F %s "$@"\n' "$D/ssh_config" >"$sshw"
+	chmod +x "$sshw"
+	mkdir -p "$(dirname "$cfg")" "$C/XDG_STATE_HOME/tuios/trp"
+	printf '10.9.0.2:7878 %s\n' "$PIN" >"$C/XDG_STATE_HOME/tuios/trp/known_pins"
+	near() { env "${CENV[@]}" TUIOS_SSH="$sshw" "$TUIOS" "$@"; }
+	ms() { echo $((($(date +%s%N) - $1) / 1000000)); }
+	for via in none ssh trp; do
+		if [ "$via" = none ]; then
+			: >"$cfg"
+		else
+			printf '[hosts.far]\naddr = "10.9.0.2"\ncommand = "env %s %s"\ntransport = "%s"\n' "${RENV[*]}" "$TUIOS" "$via" >"$cfg"
+		fi
+		for i in 1 2 3 4 5; do
+			near kill-session hb >/dev/null 2>&1 || true
+			near kill-server >/dev/null 2>&1 || true
+			t0=$(date +%s%N)
+			near new hb --detach >/dev/null
+			ok=
+			for _ in $(seq 1500); do
+				if [ "$via" = none ] || near hosts --json 2>/dev/null | grep -q '"status": *"up"'; then ok=1; break; fi
+				sleep 0.01
+			done
+			[ -n "$ok" ] || { echo "hosts $via: the host never came up" | tee -a "$D/summary.txt"; near hosts >>"$D/run.log" 2>&1; exit 1; }
+			echo "open $via $(ms "$t0")" >>"$D/hosts.txt"
+		done
+		[ "$via" = none ] && continue
+		for i in $(seq 10); do
+			t0=$(date +%s%N)
+			out=$(near ls --all-hosts 2>&1)
+			echo "list $via $(ms "$t0")" >>"$D/hosts.txt"
+			[[ $out == *base* ]] || { echo "hosts $via: ls --all-hosts did not list the far session" | tee -a "$D/summary.txt"; echo "$out" >>"$D/run.log"; exit 1; }
+		done
+		near hosts >>"$D/hosts-$via.txt" 2>&1
+	done
+	near kill-session hb >/dev/null 2>&1 || true
+	near kill-server >/dev/null 2>&1 || true
+	env "${RENV[@]}" "$TUIOS" hosts add elsewhere 10.9.0.99 >/dev/null
+	out=$(env "${CENV[@]}" "$TUIOS" connect --pin "$PIN" tuios://10.9.0.2:7878 --call list-host-sessions 2>&1)
+	[[ $out == *elsewhere* ]] || { echo "hosts: a TRP client does not see the hosts of the far daemon" | tee -a "$D/summary.txt"; echo "$out" >>"$D/run.log"; exit 1; }
+	echo "far hosts: a TRP client sees the far host elsewhere" | tee -a "$D/summary.txt"
+	awk '{k=$1" "$2; v[k]=v[k]" "$3} END {for (k in v) print k":"v[k]}' "$D/hosts.txt" | sort | tee -a "$D/summary.txt"
+}
+if [ -n "${HOSTS:-}" ]; then
+	hosts_bench
+	env "${RENV[@]}" "$TUIOS" kill-server >/dev/null 2>&1 || true
+	exit 0
+fi
 # NEGATIVE=1 runs only a client that never shows a key, to show that the
 # bench fails when no key comes back.
 if [ -n "${NEGATIVE:-}" ]; then
