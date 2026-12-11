@@ -2,8 +2,13 @@
 # run.sh OUT TUIOS [PROFILE...]: runs every client of wanbench on each link
 # profile and writes one folder of results per profile to OUT, then a table.
 #
-# Profiles: lan, rtt50, rtt150, rtt300, outage, idle. The default is all
-# but idle.
+# Profiles: lan, rtt50, rtt150, rtt300, outage, idle, idle5, outage-tcp,
+# idle-tcp. The default is the first five. idle5 holds five attaches at
+# once. The -tcp profiles drop every UDP packet, so TRP runs on its TCP
+# carrier and mosh is skipped. The idle profiles also run local, a plain
+# tuios attach to the far daemon, as the cost with no network. IDLE sets
+# the length of the idle phase, 60s by default. OUTAGES sets the count of
+# outages, 3 by default.
 # The far machine is a network namespace with its own tuios daemon, a TRP
 # server, sshd, and etserver when ET is set, on 10.9.0.2. The clients run on
 # 10.9.0.1. Both namespaces live in a user namespace with its own pid and
@@ -36,6 +41,8 @@ JITTER=0
 LOSS=0
 RATE=10e6
 PHASES=type,flood
+ATTACHES=1
+NOUDP=
 case $P in
 lan) DELAY=0s RATE=0 ;;
 rtt50) DELAY=25ms ;;
@@ -43,6 +50,9 @@ rtt150) DELAY=75ms LOSS=0.01 ;;
 rtt300) DELAY=150ms JITTER=20ms LOSS=0.03 ;;
 outage) DELAY=25ms PHASES=outage ;;
 idle) DELAY=25ms PHASES=idle ;;
+idle5) DELAY=25ms PHASES=idle ATTACHES=5 ;;
+outage-tcp) DELAY=25ms PHASES=outage NOUDP=1 ;;
+idle-tcp) DELAY=25ms PHASES=idle NOUDP=1 ;;
 *)
 	echo "unknown profile $P" >&2
 	exit 2
@@ -59,7 +69,7 @@ unshare -n --keep-caps sleep infinity &
 HOLD=$!
 NS=/proc/$HOLD/ns/net
 sleep 0.2
-"$OUT/wanbench" link -ns "$NS" -delay "$DELAY" -jitter "$JITTER" -loss "$LOSS" -rate "$RATE" -outage 10s -stats /tmp/link.json &
+"$OUT/wanbench" link -ns "$NS" -delay "$DELAY" -jitter "$JITTER" -loss "$LOSS" -rate "$RATE" -outage 10s -stats /tmp/link.json ${NOUDP:+-no-udp} &
 LINK=$!
 sleep 1
 FAR="nsenter --net=$NS"
@@ -151,7 +161,7 @@ run() {
 	for a in "$@"; do args+=("${a//@S/$s}"); done
 	echo "== $name: ${args[*]}" >>"$D/commands.txt"
 	env "${CENV[@]}" "$OUT/wanbench" run -name "$name" -stats /tmp/link.json -out "$D/$name.json" \
-		-ns "$NS" -link "$LINK" -phases "$PHASES" -flood-bin "$OUT/wanbench" \
+		-ns "$NS" -link "$LINK" -phases "$PHASES" -attaches "$ATTACHES" -idle "${IDLE:-60s}" -outages "${OUTAGES:-3}" -flood-bin "$OUT/wanbench" \
 		-cleanup 'pkill -x mosh-server; pkill -x etterminal; pkill -x script; true' \
 		-- "${args[@]}" 2>>"$D/run.log" | tee -a "$D/summary.txt" || echo "$name: failed" | tee -a "$D/summary.txt"
 	env "${RENV[@]}" "$TUIOS" kill-session "$s" >/dev/null 2>&1 || true
@@ -163,8 +173,13 @@ if [ -n "${NEGATIVE:-}" ]; then
 	run noecho sh -c 'echo WANBENCH-READY; stty -echo; exec cat >/dev/null' @S
 	exit 0
 fi
+case $P in
+idle*) run local env "${RENV[@]}" "$TUIOS" attach @S ;;
+esac
 run ssh "$D/ssh-attach.sh" @S
-if command -v mosh >/dev/null && command -v mosh-server >/dev/null; then
+if [ -n "$NOUDP" ]; then
+	echo "mosh: needs UDP, skipped" | tee -a "$D/summary.txt"
+elif command -v mosh >/dev/null && command -v mosh-server >/dev/null; then
 	run mosh mosh --ssh="$D/ssh-notty.sh" 10.9.0.2 -- $REMOTE @S
 else
 	echo "mosh: not installed, skipped" | tee -a "$D/summary.txt"

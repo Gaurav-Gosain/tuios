@@ -32,6 +32,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -106,6 +107,7 @@ func linkMain(args []string) {
 	queue := fs.Duration("queue", 100*time.Millisecond, "drop-tail queue at the rate limit")
 	outage := fs.Duration("outage", 10*time.Second, "length of the outage that SIGUSR1 starts")
 	statsPath := fs.String("stats", "", "file for the counters")
+	noUDP := fs.Bool("no-udp", false, "drop every UDP packet, so TRP falls back to TCP")
 	_ = fs.Parse(args)
 
 	runtime.LockOSThread()
@@ -176,6 +178,9 @@ func linkMain(args []string) {
 			n, err := from.Read(buf)
 			if err != nil {
 				log.Fatalf("read tun: %v", err)
+			}
+			if *noUDP && n >= 20 && buf[0]>>4 == 4 && buf[9] == unix.IPPROTO_UDP {
+				continue
 			}
 			now := time.Now()
 			if down(now) || rng.Float64() < *loss {
@@ -396,6 +401,7 @@ func procs() map[int]proc {
 }
 
 type Idle struct {
+	Attaches     int     `json:"attaches"`
 	Seconds      float64 `json:"seconds"`
 	NearSwitches int64   `json:"near_switches"`
 	FarSwitches  int64   `json:"far_switches"`
@@ -422,9 +428,12 @@ func switches(pid int) int64 {
 	return n
 }
 
-func idleCost(root int, far string, skip int) (nearSw, farSw, nearT, farT int64) {
+func idleCost(roots []int, far string, skip int) (nearSw, farSw, nearT, farT int64) {
 	ps := procs()
-	in := tree(ps, root)
+	in := map[int]bool{}
+	for _, r := range roots {
+		maps.Copy(in, tree(ps, r))
+	}
 	for pid, p := range ps {
 		switch {
 		case pid == skip:
@@ -493,6 +502,7 @@ func runMain(args []string) {
 	connects := fs.Int("connects", 3, "extra connects for the time to the first screen")
 	phases := fs.String("phases", "type,flood", "phases to run: idle, type, flood, outage")
 	idleDur := fs.Duration("idle", 30*time.Second, "length of the idle phase")
+	attaches := fs.Int("attaches", 1, "clients attached at once in the idle phase")
 	keysPerLine := fs.Int("keys", 50, "keys per line")
 	lines := fs.Int("lines", 2, "lines of keys")
 	floodRate := fs.Int("flood-rate", 500_000, "bytes per second of the flood")
@@ -561,13 +571,20 @@ func runMain(args []string) {
 	rng := rand.New(rand.NewPCG(7, 7))
 	if has("idle") {
 		step("idle")
+		roots := []int{t.Pid()}
+		for range *attaches - 1 {
+			x, _ := start()
+			defer func() { _ = x.Close() }()
+			roots = append(roots, x.Pid())
+		}
 		send("clear\r")
 		time.Sleep(3 * time.Second)
-		ns0, fs0, nt0, ft0 := idleCost(t.Pid(), farNS, *linkPid)
+		ns0, fs0, nt0, ft0 := idleCost(roots, farNS, *linkPid)
 		t0 := time.Now()
 		time.Sleep(*idleDur)
-		ns1, fs1, nt1, ft1 := idleCost(t.Pid(), farNS, *linkPid)
+		ns1, fs1, nt1, ft1 := idleCost(roots, farNS, *linkPid)
 		res.Idle = &Idle{
+			Attaches:     len(roots),
 			Seconds:      time.Since(t0).Seconds(),
 			NearSwitches: ns1 - ns0,
 			FarSwitches:  fs1 - fs0,
@@ -749,15 +766,15 @@ func reportMain(dirs []string) {
 				link, r.Name, pct(r.ConnectMs, 50), lo, hi, ms(r.Keys, 50), ms(r.Keys, 95),
 				ms(r.FloodKeys, 50), ms(r.FloodKeys, 95), flood, mb, rec, r.NearCPUms/1000, r.FarCPUms/1000, (r.NearCPUms+r.FarCPUms)/1000)
 			if r.Idle != nil {
-				idle = append(idle, fmt.Sprintf("| %s | %s | %.0f s | %.1f | %.1f | %.0f ms | %.0f ms |",
-					link, r.Name, r.Idle.Seconds, float64(r.Idle.NearSwitches)/r.Idle.Seconds, float64(r.Idle.FarSwitches)/r.Idle.Seconds, r.Idle.NearCPUms, r.Idle.FarCPUms))
+				idle = append(idle, fmt.Sprintf("| %s | %s | %d | %.0f s | %.1f | %.1f | %.0f ms | %.0f ms |",
+					link, r.Name, max(r.Idle.Attaches, 1), r.Idle.Seconds, float64(r.Idle.NearSwitches)/r.Idle.Seconds, float64(r.Idle.FarSwitches)/r.Idle.Seconds, r.Idle.NearCPUms, r.Idle.FarCPUms))
 			}
 		}
 	}
 	if len(idle) > 0 {
 		fmt.Println()
-		fmt.Println("| Link | Client | Idle | Switches/s near | Switches/s far | CPU near | CPU far |")
-		fmt.Println("|---|---|---|---|---|---|---|")
+		fmt.Println("| Link | Client | Attaches | Idle | Switches/s near | Switches/s far | CPU near | CPU far |")
+		fmt.Println("|---|---|---|---|---|---|---|---|")
 		for _, l := range idle {
 			fmt.Println(l)
 		}
