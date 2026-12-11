@@ -7324,6 +7324,94 @@ The pin adds no round trip. The two runs differ by less than the range of
 the first table in "2026-12 TRP on an impaired link" (361 to 517 ms on the
 50 ms link), so the difference is load on the machine.
 
+## 2026-12 TRP recovery after an outage and connect round trips
+
+Two fixes to `tuios connect`, measured with `e2e/tui/wanbench` as in the
+section before. Before is main at `81a4261da`. After is the same main with
+the fixes. Both runs used the same harness, which now has an `idle` profile.
+
+```sh
+ONLY="mosh trp trp-state trp-predict trp-both" e2e/tui/wanbench/run.sh OUT .dev/tuios rtt50 outage idle
+```
+
+### Recovery after a 10 s outage
+
+50 ms link. Time from the end of the outage to the output of a command
+that was typed during the outage.
+
+| Client | Before, s (3 outages) | After, s (3 outages) |
+|---|---|---|
+| mosh | 0.2, 0.2, 0.9 | 0.3, 1.0, 0.5 |
+| trp | 0.8, 2.0, 2.0 | 0.1, 0.1, 0.1 |
+| trp-state | 0.9, 2.0, 2.0 | 0.1, 0.1, 0.2 |
+| trp-predict | 0.8, 2.0, 2.0 | 0.1, 0.1, 0.1 |
+| trp-both | 0.8, 2.0, 2.0 | 0.1, 0.1, 0.1 |
+
+The cause was the QUIC probe timeout. QUIC doubles it for each probe that
+gets no answer. Keys typed 2 s into the outage put the next probe of the
+client about 5 s after the end of the outage. The 2.0 s was the 15 s
+heartbeat on the control stream, which came first. Now each side that
+wrote and heard nothing for two round trips sends an empty QUIC datagram
+every half round trip, and one more when it hears the peer again. The
+answer lets QUIC send the lost data again at once. In 48 outages on the
+final build, recovery took 107 to 156 ms.
+
+### Time to the first screen
+
+Median of 4 connects in ms, with the range, on the 50 ms link.
+
+| Client | Before | After |
+|---|---|---|
+| mosh | 1524 (1170 to 14338) | 1210 (1040 to 1404) |
+| trp | 475 (365 to 482) | 334 (295 to 473) |
+| trp-state | 393 (361 to 457) | 344 (256 to 652) |
+| trp-predict | 486 (397 to 491) | 284 (251 to 299) |
+| trp-both | 463 (373 to 651) | 282 (260 to 317) |
+
+A QUIC trace (qlog) of one connect gives the round trips. Times are from
+the start of the client process.
+
+| Round trip | Before | After |
+|---|---|---|
+| 1 | QUIC handshake, 3 to 58 ms | QUIC handshake, 2 to 62 ms |
+| 2 | Key proof to Welcome, 58 to 112 ms | Key proof to Welcome, 62 to 115 ms |
+| 3 | Attach stream open, 124 to 174 ms | Hello and Attach to Welcome and Attached, 131 to 190 ms |
+| 4 | Hello to Welcome, 175 to 228 ms | Terminal state of the pane, 195 to 254 ms |
+| 5 | Attach to Attached, 228 to 281 ms | |
+| 6 | Terminal state of the pane, 291 to 344 ms | |
+
+The output of the pane came at 345 ms before and at 254 ms after. Two round trips are
+gone:
+
+- The attach stream waited for the first frame of the server before it
+  sent anything. Now it sends at once. The peer drops a frame it already
+  has, so after a resume a frame can go twice but arrives once.
+- The client sent its Attach only after the Welcome came back. Now
+  `tuios connect` sends the Attach right after the Hello.
+
+The key proof stays after the TLS handshake. It signs a TLS exporter, so
+it cannot go in 0-RTT data, and no new data goes in 0-RTT.
+
+### Cost while idle
+
+A client on the 50 ms link with an idle shell for 30 s. Context switches
+per second of the client and of every process on the far side, which is a
+count of wakeups, and CPU.
+
+| Client | Before, switches/s near / far | After, switches/s near / far | CPU before, near / far | CPU after, near / far |
+|---|---|---|---|---|
+| mosh | 0.8 / 18.1 | 0.7 / 26.6 | 0 / 40 ms | 0 / 50 ms |
+| trp | 65.1 / 77.5 | 71.4 / 75.8 | 30 / 40 ms | 40 / 40 ms |
+| trp-state | 65.6 / 75.6 | 70.2 / 81.1 | 30 / 20 ms | 20 / 20 ms |
+| trp-predict | 67.4 / 76.0 | 77.1 / 86.3 | 20 / 40 ms | 40 / 20 ms |
+| trp-both | 69.8 / 80.6 | 70.8 / 80.2 | 20 / 30 ms | 30 / 20 ms |
+
+The spread between runs is as large as the change: mosh far goes from 15
+to 27 between runs of the same build. A QUIC trace of 26 s of idle on the
+final build has no probe, only the heartbeats. A probe timer starts only
+after a write, and stops at the first check when the peer answered: two
+checks for each 15 s heartbeat on each side.
+
 ## 2026-12 the TRP image cutter is linear in the size of an APC
 
 The TRP server takes kitty images out of pane output (`imageCut` in
