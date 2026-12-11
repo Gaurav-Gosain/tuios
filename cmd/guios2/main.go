@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
@@ -97,6 +98,11 @@ func main() {
 			c.Post(func() { done(raw, err) })
 		})
 	}
+	var uiCtx *ui.Context
+	ib := inbox.New(func(fn func()) { uiCtx.Post(fn) })
+	ib.Notify = toasts.Show
+	st.Listen(ib.Event)
+	panes.Hooks.Inbox = ib
 	panes.Hooks.Buffer = func(id, text string) {
 		if p := st.Pane(id); p != nil {
 			st.SetBuffer(p.Session, text)
@@ -129,7 +135,8 @@ func main() {
 				sh.View()
 				keys.Card(router)
 				toasts.View()
-				connect(ui.Current(), st)
+				uiCtx = ui.Current()
+				connect(uiCtx, st, ib)
 			}),
 		})
 	})
@@ -138,7 +145,7 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, st *store.Store) {
+func connect(c *ui.Context, st *store.Store, ib *inbox.Inbox) {
 	go func() {
 		wait := time.Second
 		for {
@@ -154,12 +161,14 @@ func connect(c *ui.Context, st *store.Store) {
 			c.Post(func() {
 				st.SetCommander(cl)
 				st.Conn.Set(store.Conn{Phase: store.Connected})
+				ib.SetSource(cl)
 			})
 			cl.Go("subscribe", nil, nil)
 			<-cl.Done()
 			c.Post(func() {
 				st.SetCommander(nil)
 				st.Conn.Set(store.Conn{Phase: store.Lost})
+				ib.SetSource(nil)
 			})
 			time.Sleep(wait)
 		}

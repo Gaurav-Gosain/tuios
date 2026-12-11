@@ -20,7 +20,7 @@ type copyRig struct {
 	shown []string
 }
 
-func newCopyRig(t *testing.T) *copyRig {
+func newCopyRig(t *testing.T, before ...func(*copyRig)) *copyRig {
 	t.Helper()
 	loadLib(t)
 	k := &copyRig{l: newFakeLink()}
@@ -32,6 +32,9 @@ func newCopyRig(t *testing.T) *copyRig {
 	ps.Actions(r, func() string { return "p1" })
 	k.p = ps.Pane("p1")
 	k.p.open = func() (link, error) { return k.l, nil }
+	for _, fn := range before {
+		fn(k)
+	}
 	k.tt = ui.NewTester(func() { k.p.View() }, 600, 300)
 	k.tt.Frame()
 	if !settle(k.tt, func() bool { return k.p.State.Peek() == Live }) {

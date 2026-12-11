@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 )
 
 // Ways to start copy mode (Pane.Copy).
@@ -41,6 +42,9 @@ type Hooks struct {
 	// Capture reads the text of the pane id with its commands, as the
 	// daemon's capture-pane gives it, and calls done on the UI goroutine.
 	Capture func(id string, done func(raw []byte, err error))
+	// Inbox is the daemon's Inbox. A pane whose agent waits on an
+	// approval shows a decision bar from it. Nil shows none.
+	Inbox *inbox.Inbox
 }
 
 func (p *Pane) notify(text string) {
