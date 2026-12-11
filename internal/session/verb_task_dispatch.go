@@ -69,18 +69,44 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	pa := d.paneAuthority(cs)
+	if pa != nil && pa.grants.Has(GrantAdmin) {
+		pa = nil
+	}
+	var reach []string
+	if pa != nil {
+		if own := d.sessionHoldingWindow(pa.window); own != nil {
+			if proj, _ := projectParam("project", FolderProject(own.windowCwd(pa.window))); proj != "" {
+				reach = append(reach, proj)
+			}
+		}
+	}
 	if p.Project == "" && p.Window != "" {
 		sess, verr := d.resolveVerbSession(cs, p.Session)
 		if verr != nil {
 			return nil, verr
 		}
 		p.Project = FolderProject(sess.windowCwd(p.Window))
+		if proj, _ := projectParam("project", p.Project); proj != "" {
+			reach = append(reach, proj)
+		}
 	}
 	board, _, verr := d.dispatchBoardParam(cs, p, false)
 	if verr != nil {
 		return nil, verr
 	}
 	st := d.dispatch.status(board, time.Now())
+	if pa != nil {
+		if st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
+			return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
+		}
+		st.Boards = slices.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
+			if row.Session != "" {
+				return !d.sessionInScope(pa.session, row.Session)
+			}
+			return !slices.Contains(reach, row.Project)
+		})
+	}
 	d.autoStatus(&st)
 	st.Type = "task_dispatch"
 	return st, nil

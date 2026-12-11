@@ -25,6 +25,7 @@ type artifactRec struct {
 	id, kind, title string
 	at              time.Time
 	window          string
+	session         string
 	target          string
 	open            bool
 	reason          string
@@ -65,6 +66,17 @@ func (l *artifactLog) add(rec *artifactRec) {
 	}
 }
 
+func (l *artifactLog) sessionOf(window string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, r := range l.byWindow[window] {
+		if r.session != "" {
+			return r.session
+		}
+	}
+	return ""
+}
+
 func (l *artifactLog) update(window, id string, fn func(*artifactRec)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -77,11 +89,15 @@ func (l *artifactLog) update(window, id string, fn func(*artifactRec)) {
 }
 
 func (d *Daemon) recordTMLOpened(s *tmlSurface, target string) {
-	if s.caller == "" || d.sessionHoldingWindow(s.caller) == nil {
+	if s.caller == "" {
+		return
+	}
+	sess := d.sessionHoldingWindow(s.caller)
+	if sess == nil {
 		return
 	}
 	d.artifacts.add(&artifactRec{id: s.id, kind: ArtifactTML, title: s.title, at: time.Now(), window: s.caller,
-		target: target, open: true})
+		session: sess.Name(), target: target, open: true})
 }
 
 func (d *Daemon) recordTMLClosed(s *tmlSurface) {
@@ -101,7 +117,7 @@ func (d *Daemon) recordScreenshot(cs *connState, path, format string) {
 		return
 	}
 	d.artifacts.add(&artifactRec{id: "shot-" + newTMLSurfaceID()[4:], kind: ArtifactScreenshot, title: filepath.Base(path),
-		at: time.Now(), window: ref.Window, path: path, format: format})
+		at: time.Now(), window: ref.Window, session: ref.Session, path: path, format: format})
 }
 
 func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -118,8 +134,15 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 		if !pa.grants.Has(GrantRead) {
 			return nil, grantForbidden("artifact-list", pa, "artifact-list for another pane needs the read grant")
 		}
-		if sess := d.sessionHoldingWindow(p.Window); sess != nil && !d.sessionInScope(pa.session, sess.Name()) {
-			return nil, grantForbidden("artifact-list", pa, "the pane is in session "+echoName(sess.Name())+", which is not the pane's own session or in its fan group")
+		owner := d.artifacts.sessionOf(p.Window)
+		if sess := d.sessionHoldingWindow(p.Window); sess != nil {
+			owner = sess.Name()
+		}
+		if owner == "" {
+			return nil, grantForbidden("artifact-list", pa, "the pane is gone, and its session is not known")
+		}
+		if !d.sessionInScope(pa.session, owner) {
+			return nil, grantForbidden("artifact-list", pa, "the pane is in session "+echoName(owner)+", which is not the pane's own session or in its fan group")
 		}
 	}
 	d.artifacts.mu.Lock()
