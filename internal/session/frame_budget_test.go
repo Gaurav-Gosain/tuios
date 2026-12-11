@@ -545,7 +545,7 @@ func TestLargeWritesIntoAReadingPaneQueue(t *testing.T) {
 	_ = makeSessionWithWindow(t, d, "q")
 	setup := dialVerb(t, sock)
 	got := result(t, callP(setup, t, "new-window", map[string]any{
-		"session": "q", "command": []string{"cat"}, "focus": false,
+		"session": "q", "command": []string{"sh", "-c", "stty raw -echo && exec cat"}, "focus": false,
 	}))
 	window, _ := got["window_id"].(string)
 	text := strings.Repeat(strings.Repeat("c", 79)+"\n", (1<<20)/80)
