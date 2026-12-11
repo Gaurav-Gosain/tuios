@@ -452,7 +452,7 @@ func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGri
 		return nil, nil
 	}
 	t.scanner.flushOut()
-	marks := t.semanticMarkers.Markers()
+	marks := t.semanticMarkers.All()
 	refs := make([]*gh.TrackedGridRef, len(marks))
 	for i, m := range marks {
 		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(m.AbsLine)})

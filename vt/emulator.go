@@ -1197,7 +1197,7 @@ func (e *Emulator) reflowMain(width, height int) {
 	var points []*reflowPoint
 	prompt := -1
 	if e.semanticMarkers != nil {
-		marks = e.semanticMarkers.Markers()
+		marks = e.semanticMarkers.All()
 		points = make([]*reflowPoint, len(marks))
 		backing := make([]reflowPoint, len(marks))
 		start, typing := -1, false

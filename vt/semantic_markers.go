@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -20,7 +21,19 @@ const (
 	MarkerCommandExecuted SemanticMarkerType = 'C'
 	// MarkerCommandFinished is 'D': command finished (exit code available)
 	MarkerCommandFinished SemanticMarkerType = 'D'
+	// MarkerAgentPrompt is a time mark, not an OSC 133 one: an agent's turn
+	// started (the person sent a prompt). The daemon adds it from agent hooks
+	// at the cursor's line. Markers and Len leave time marks out, so code that
+	// reads shell commands never sees them. All includes them.
+	MarkerAgentPrompt SemanticMarkerType = 'P'
+	// MarkerAgentDone is a time mark: an agent's turn finished.
+	MarkerAgentDone SemanticMarkerType = 'S'
 )
+
+// IsShell reports whether t is one of the four OSC 133 marks.
+func (t SemanticMarkerType) IsShell() bool {
+	return t >= MarkerPromptStart && t <= MarkerCommandFinished
+}
 
 // SemanticMarker represents a single OSC 133 marker captured from the terminal.
 type SemanticMarker struct {
@@ -29,6 +42,9 @@ type SemanticMarker struct {
 	Col          int                // cursor X (column) at time of emission
 	ExitCode     int                // only meaningful for 'D', -1 = unknown
 	CapturedText string             // command text captured at C-marker time (before output)
+	// At is when the mark was recorded, in unix milliseconds. Add stamps it
+	// when it is zero. It is what the time marks view shows.
+	At int64
 }
 
 // SemanticMarkerList is a thread-safe, bounded list of semantic markers.
@@ -79,15 +95,31 @@ func (l *SemanticMarkerList) Add(m SemanticMarker) {
 		markers = markers[trim:]
 	}
 	m.AbsLine += l.trimmed
+	if m.At == 0 {
+		m.At = time.Now().UnixMilli()
+	}
 	l.setMarkersLocked(append(markers, m))
 }
 
-// Markers returns a copy of all markers.
+// Markers returns a copy of the OSC 133 markers, without the agent time marks.
 func (l *SemanticMarkerList) Markers() []SemanticMarker {
+	return l.copyMarkers(false)
+}
+
+// All returns a copy of every marker, the agent time marks included. A
+// reflow reads and replaces this list, so the time marks move with the text.
+func (l *SemanticMarkerList) All() []SemanticMarker {
+	return l.copyMarkers(true)
+}
+
+func (l *SemanticMarkerList) copyMarkers(all bool) []SemanticMarker {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	out := make([]SemanticMarker, 0, len(l.markers))
 	for _, m := range l.markers {
+		if !all && !m.Type.IsShell() {
+			continue
+		}
 		if m.AbsLine -= l.trimmed; m.AbsLine >= 0 {
 			out = append(out, m)
 		}
@@ -114,13 +146,13 @@ func (l *SemanticMarkerList) Trimmed() int {
 	return l.trimmed
 }
 
-// Len returns the number of markers.
+// Len returns the number of OSC 133 markers.
 func (l *SemanticMarkerList) Len() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := 0
 	for i := range l.markers {
-		if l.markers[i].AbsLine >= l.trimmed {
+		if l.markers[i].AbsLine >= l.trimmed && l.markers[i].Type.IsShell() {
 			n++
 		}
 	}
