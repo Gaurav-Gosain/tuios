@@ -68,6 +68,27 @@ To send one verb and print its result:
 tuios connect tuios://buildbox --call list-sessions
 ```
 
+## Lost connections
+
+When the connection drops, the server keeps the session. The client connects
+again and resumes it, also after a laptop sleeps for a night. The server
+keeps a session with no connection for 24 hours by default. To change the
+time, start the server with `--hold`:
+
+```bash
+tuios server --listen :7878 --hold 168h
+```
+
+Or set `trp_hold_minutes` in the `[daemon]` table of the config. A hold of 0
+keeps the session until the server stops. A held session uses no CPU while
+it waits. Its memory is the pane output that the server keeps for the
+resume, at most `trp_attach_memory_mb` for each key.
+
+While a client is cut off, the server tells the daemon that the client is
+away. A `send-keys` or another verb on the server then acts on the session
+and does not wait for the client. When the client resumes, it shows the
+current screen.
+
 ## Security model
 
 The server and the client each prove a key.
@@ -174,7 +195,9 @@ bring them back.
 
 **Resume.** After a lost connection, the client sends a resume token. The
 token works only with the key or the agent token that got it, and only after
-the client proves that key or gives that agent token again.
+the client proves that key or gives that agent token again. The proof is
+bound to the new connection, so a copy of an earlier connection cannot
+resume the session. The token works only while the server holds the session.
 
 ## Apps
 
@@ -201,6 +224,9 @@ past that stays in the output.
 - The host links, the rail and the host menus of tuios still use SSH.
 - A client attaches to one machine. The client does not see the hosts of
   that machine.
-- While a client is cut off and its session is held, a `send-keys` on the
-  server can wait for that client.
-- The server ends a session that has no connection for 10 minutes.
+- The server keeps a session with no connection for 24 hours by default.
+  After that time, the client gets a new session. Set the time with
+  `tuios server --hold` or with `daemon.trp_hold_minutes`. A hold of 0 keeps
+  the session until the server stops.
+- The server keeps the session only in memory. A restart of the server ends
+  every session that it holds.

@@ -312,7 +312,7 @@ func (d *Daemon) findTUIClient(sessionID string) *connState {
 	var person, viewer pick
 	for _, cs := range d.clients {
 		cs.mu.Lock()
-		match := cs.sessionID == sessionID && cs.isTUIClient && cs.attached && !cs.passive
+		match := cs.sessionID == sessionID && cs.isTUIClient && cs.attached && !cs.passive && !cs.away
 		input, seq, viewOnly := cs.lastActivity, cs.attachSeq, cs.viewOnly
 		cs.mu.Unlock()
 		if !match {

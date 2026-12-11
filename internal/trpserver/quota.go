@@ -55,6 +55,7 @@ var (
 	errTooManyVerbs    = errors.New("this key runs too many verbs at the same time. Wait for a reply, then send the verb again")
 	errTooManyConns    = errors.New("this key holds too many connections to the daemon. Close an attach or an events stream, then try again")
 	errTooManyAttaches = errors.New("this key holds too many attaches. Close one, then try again")
+	errSessionGone     = errors.New("the server ended the session while the client resumed it. Connect again for a new session")
 )
 
 type quota struct {

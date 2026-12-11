@@ -27,6 +27,7 @@ import (
 
 func newServerCommand() *cobra.Command {
 	var listen, authorizedKeys string
+	var hold time.Duration
 	cmd := &cobra.Command{
 		Use:   "server --listen ADDR",
 		Short: "Serve this machine's daemon over TRP (experimental)",
@@ -41,23 +42,39 @@ key. A client proves an SSH key of the user: the server accepts the keys in
 ~/.ssh/authorized_keys, or in the file --authorized-keys names. The server
 key is made on the first run and kept in the state folder of tuios.
 
+When the link to a client drops, the server keeps the session for 24 hours,
+so the client can resume it. Set the time with --hold or with
+daemon.trp_hold_minutes. A hold of 0 keeps the session until the server stops.
+A program on this machine never waits for a client that is cut off.
+
 Run it outside a tuios pane, for example as a service. The daemon treats the
 calls of a process in a pane as calls from that pane.`,
 		Example: `  # Serve on port 7878
   tuios server --listen :7878
 
+  # Keep a session with no connection for a week
+  tuios server --listen :7878 --hold 168h
+
   # Print the pin of the server key
   tuios server pin`,
 		Args: cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			if listen == "" {
 				return errors.New("TRP is off by default. Give --listen ADDR, such as --listen :7878, to turn it on")
 			}
-			return runTRPServer(listen, authorizedKeys)
+			if hold < 0 {
+				return errors.New("--hold must be 0 or more, such as --hold 24h. A hold of 0 keeps a session until the server stops")
+			}
+			h := time.Duration(-1)
+			if cmd.Flags().Changed("hold") {
+				h = hold
+			}
+			return runTRPServer(listen, authorizedKeys, h)
 		},
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", "Address to listen on, such as :7878")
 	cmd.Flags().StringVar(&authorizedKeys, "authorized-keys", "", "File of the SSH keys that may connect (default ~/.ssh/authorized_keys)")
+	cmd.Flags().DurationVar(&hold, "hold", 0, "How long to keep a session with no connection, such as 24h. 0 keeps it until the server stops (default daemon.trp_hold_minutes, 24h)")
 	cmd.AddCommand(newServerTokenCommand())
 	cmd.AddCommand(&cobra.Command{
 		Use:   "pin",
@@ -74,7 +91,7 @@ calls of a process in a pane as calls from that pane.`,
 	return cmd
 }
 
-func runTRPServer(listen, authorizedKeys string) error {
+func runTRPServer(listen, authorizedKeys string, hold time.Duration) error {
 	if err := ensureDaemon(); err != nil {
 		return err
 	}
@@ -86,7 +103,14 @@ func runTRPServer(listen, authorizedKeys string) error {
 	if err != nil {
 		uc = config.DefaultConfig()
 	}
+	if hold < 0 {
+		hold = time.Duration(config.IntValue(uc, "daemon.trp_hold_minutes")) * time.Minute
+	}
+	if hold == 0 {
+		hold = -1
+	}
 	srv, err := trpserver.New(trpserver.Config{
+		Hold:           hold,
 		Listen:         listen,
 		AuthorizedKeys: authorizedKeys,
 		SocketPath:     socketPath,

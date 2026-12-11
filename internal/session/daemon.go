@@ -362,6 +362,7 @@ type connState struct {
 	upgradeDialog  bool
 	pluginDialog   bool
 	passive        bool
+	away           bool
 
 	verbCall inflightVerb
 
@@ -1792,6 +1793,8 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handleWatchDir(cs, msg)
 	case MsgClientFocus:
 		return d.handleClientFocus(cs, msg)
+	case MsgClientAway:
+		return d.handleClientAway(cs, msg)
 	case MsgClientGraphics:
 		return d.handleClientGraphics(cs, msg)
 	case MsgClientActivity:

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 
 	"tuios.dev/trp/frame"
@@ -40,6 +41,11 @@ type attachment struct {
 	stateSync bool
 
 	images imageStore
+
+	awayMu   sync.Mutex
+	awayOK   bool
+	away     bool
+	awaySent bool
 
 	once sync.Once
 	done chan struct{}
@@ -117,14 +123,48 @@ func (a *attachment) close(err error) {
 
 func (a *attachment) connected(lc *linkConn) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if a.lc == lc {
+		a.mu.Unlock()
 		return
 	}
 	a.lc = lc
 	for pane, ring := range a.rings {
 		a.servePane(lc, pane, ring, lc.panes[trplink.PaneKey(a.id, pane)])
 	}
+	a.mu.Unlock()
+	a.setAway(false)
+}
+
+func (a *attachment) setAway(away bool) {
+	a.awayMu.Lock()
+	defer a.awayMu.Unlock()
+	a.away = away
+	a.flushAwayLocked()
+}
+
+func (a *attachment) flushAwayLocked() {
+	if !a.awayOK || a.away == a.awaySent || a.ended() {
+		return
+	}
+	m, err := tuiosession.NewMessage(tuiosession.MsgClientAway, &tuiosession.ClientAwayPayload{Away: a.away})
+	if err != nil {
+		return
+	}
+	a.wmu.Lock()
+	err = tuiosession.WriteMessage(a.daemon.conn, m)
+	a.wmu.Unlock()
+	if err == nil {
+		a.awaySent = a.away
+	}
+}
+
+func (a *attachment) welcomed(m *tuiosession.Message) {
+	var w tuiosession.WelcomePayload
+	if m.ParsePayload(&w) != nil || !slices.Contains(w.Features, string(tuiosession.FeatureClientAway)) {
+		return
+	}
+	a.awayOK = true
+	a.flushAwayLocked()
 }
 
 func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
@@ -198,6 +238,11 @@ func (a *attachment) readDaemon() {
 				}
 			}
 			continue
+		}
+		if m.Type == tuiosession.MsgWelcome {
+			a.awayMu.Lock()
+			a.welcomed(m)
+			a.awayMu.Unlock()
 		}
 		var at uint64
 		pane := paneOf(m)

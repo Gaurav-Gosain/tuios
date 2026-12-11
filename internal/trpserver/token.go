@@ -1,7 +1,6 @@
 package trpserver
 
 import (
-	"context"
 	"errors"
 	"net"
 	"slices"
@@ -138,35 +137,6 @@ func (s *Server) watchToken(lc *linkConn, id session.SessionID, ts *tokenScope) 
 				cs.end()
 			}
 			return
-		}
-	}
-}
-
-func (s *Server) reapTokens(ctx context.Context) {
-	t := time.NewTicker(s.tokenEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		now := time.Now()
-		var ended []*clientSession
-		s.mu.Lock()
-		for id, cs := range s.sessions {
-			if cs.token == nil || cs.idleSince(now) == 0 {
-				continue
-			}
-			if _, err := s.tokens.Live(cs.token.id, now); err != nil {
-				s.cfg.Logf("trp: agent token %s no longer works (%v): its detached session ends", cs.token.id, err)
-				delete(s.sessions, id)
-				ended = append(ended, cs)
-			}
-		}
-		s.mu.Unlock()
-		for _, cs := range ended {
-			cs.end()
 		}
 	}
 }

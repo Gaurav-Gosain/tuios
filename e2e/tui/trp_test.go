@@ -22,6 +22,7 @@ type trpServer struct {
 	pin  string
 	node string
 	port int
+	pid  int
 	log  string
 }
 
@@ -80,14 +81,14 @@ func trpCLI(t *testing.T, base string, extra []string, args ...string) (string, 
 	return string(out), err
 }
 
-func startTRPServer(t *testing.T, base string) trpServer {
+func startTRPServer(t *testing.T, base string, args ...string) trpServer {
 	t.Helper()
 	logPath := filepath.Join(t.TempDir(), "trp-server.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		t.Fatalf("create the server log: %v", err)
 	}
-	cmd := exec.Command(tuiosBin, "server", "--listen", "127.0.0.1:0")
+	cmd := exec.Command(tuiosBin, append([]string{"server", "--listen", "127.0.0.1:0"}, args...)...)
 	cmd.Dir = workDirIn(t, base)
 	cmd.Env = trpEnv(base)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
@@ -129,11 +130,12 @@ func (s *trpServer) UnmarshalJSON(b []byte) error {
 		Pin  string `json:"pin"`
 		Node string `json:"node"`
 		Port int    `json:"port"`
+		PID  int    `json:"pid"`
 	}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	s.pin, s.node, s.port = v.Pin, v.Node, v.Port
+	s.pin, s.node, s.port, s.pid = v.Pin, v.Node, v.Port, v.PID
 	return nil
 }
 

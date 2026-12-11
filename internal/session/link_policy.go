@@ -92,6 +92,7 @@ var msgCapabilities = map[MessageType]linkCaps{
 	MsgPTYLag:            {config.LinkAllowList},
 	MsgPTYFrameDrawn:     {config.LinkAllowList},
 	MsgPTYGraphicsTaken:  {config.LinkAllowList},
+	MsgClientAway:        {config.LinkAllowList},
 	MsgReadDir:           {config.LinkAllowList},
 	MsgWatchDir:          {config.LinkAllowList},
 	MsgGetLogs:           {config.LinkAllowList},

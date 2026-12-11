@@ -22013,6 +22013,17 @@ Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637
 
 The third control is not caught because it is not a loss. With no offset, the server serves the pane from the start of its ring, and the client drops the bytes it already has. The offsets save the resend, they do not hold the order.
 
+`TestTRPSendKeysDoesNotWaitForACutOffClient` cuts a full client over TRP, then types 1000 lines into the far session with `send-keys` on the far machine. Each call must return in 3 s, the far pane must show the last line while the client is cut off, and the client must show the final screen after the resume. After the resume, `send-keys` must go to the client again. `TestTRPServerEndsASessionAfterTheHold` runs the server with `--hold 2s`, cuts the client past the hold, and checks that the client gets a new session in place of a resume. It also checks that a negative `--hold` is refused.
+
+Run on 2026-12-11 on Linux (go1.27.5), real backend, with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The daemon does not mark the client away | the knob `client_away=off` on every process | "send-keys waited for the cut-off client", after 10 s with "timed out waiting for the attached client" | **caught** |
+| The handshake resumes a session the server ended | `Held` dropped from the `session.ServerConfig` in `internal/trpserver/server.go` | the server refuses the resumed session, the client tries again forever, "the client never connected again" | **caught** |
+
+`TestTRPHoldCost` measures one held session. It runs only with `TUIOS_TRP_HOLD_COST` set to the seconds to measure, and writes `trp-hold-cost` under `TUIOS_E2E_FRAMES`.
+
 `TestTRPKeepsTheNodeAndConnectsByIt` connects once by address and pin, reads `known_nodes`, then connects by `tuios://NODE/`. It checks that an unknown node id and a node id with a port are refused, and that `--forget` on the node drops the node and the pin. The artifact is `trp-node.txt` under `TUIOS_E2E_FRAMES`.
 
 Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with the changes not yet committed.

@@ -402,6 +402,10 @@ type DaemonConfig struct {
 	// TRPAttachMemoryMB is the most memory, in MiB, that the TRP attaches of
 	// one SSH key may use for output the client did not take yet.
 	TRPAttachMemoryMB int `toml:"trp_attach_memory_mb"`
+	// TRPHoldMinutes is how long the TRP server keeps a session with no
+	// connection, so its client can resume it. Zero keeps it until the
+	// server stops.
+	TRPHoldMinutes int `toml:"trp_hold_minutes"`
 	// ReconnectSeconds is how long a client waits for a restarted daemon
 	// before it gives up. Zero uses 15.
 	ReconnectSeconds int `toml:"reconnect_seconds"`
@@ -1511,6 +1515,7 @@ func DefaultConfig() *UserConfig {
 			TRPMaxDaemonConns:           64,
 			TRPMaxAttaches:              16,
 			TRPAttachMemoryMB:           256,
+			TRPHoldMinutes:              1440,
 		},
 		Startup: StartupConfig{
 			OpenDefaultWindow:   false,

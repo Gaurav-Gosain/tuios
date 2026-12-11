@@ -1524,6 +1524,11 @@ var optionSpecs = []Option{
 		Min:         16, Max: 65536, Zero: ZeroIsDefault,
 	},
 	{
+		Path: "daemon.trp_hold_minutes", Type: OptionInt, Section: "daemon",
+		Description: "Minutes the TRP server keeps a session with no connection, so that its client can resume it. 0 keeps the session until the server stops. The TRP server reads this value when it starts",
+		Min:         0, Max: 525600,
+	},
+	{
 		Path: "daemon.reconnect_seconds", Type: OptionInt, Section: "daemon",
 		Description: "Seconds a client waits for a restarted daemon before it gives up. 0 uses 15",
 		Min:         0, Max: 300, Zero: ZeroIsDefault,

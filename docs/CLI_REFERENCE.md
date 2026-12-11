@@ -6438,7 +6438,7 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 
 **Usage:**
 ```bash
-tuios server --listen ADDR [--authorized-keys FILE]
+tuios server --listen ADDR [--authorized-keys FILE] [--hold DURATION]
 tuios server pin
 tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
 tuios server token list
@@ -6448,6 +6448,7 @@ tuios server token revoke ID
 **Flags:**
 - `--listen <addr>`: Address to listen on, such as `:7878`. Without it, the command does not start
 - `--authorized-keys <file>`: File of the SSH keys that may connect. The default is `~/.ssh/authorized_keys`
+- `--hold <duration>`: How long to keep a session with no connection, such as `24h`. 0 keeps it until the server stops. The default is `daemon.trp_hold_minutes`, 24 hours
 
 `tuios server pin` prints the pin of the server key, for a client that gets
 the pin by hand.

@@ -42,9 +42,14 @@ const (
 	// pane while every client that paces it has a frame its terminal has not
 	// taken. See graphics_backpressure.go.
 	FeatureGraphicsHold Feature = "graphics-hold"
+	// FeatureClientAway: the daemon reads MsgClientAway and routes no
+	// command to a client that is away. A relay such as the TRP server reads
+	// it from the welcome. It needs nothing from the client, so a client may
+	// leave it out of its hello. See client_away.go.
+	FeatureClientAway Feature = "client-away"
 )
 
-var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold}
+var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway}
 
 func featureOn(f Feature) bool {
 	switch f {
@@ -56,6 +61,8 @@ func featureOn(f Feature) bool {
 		return featureOn(FeaturePTYFrames) && testknob.String("pty_frame_acks") != "off"
 	case FeatureGraphicsHold:
 		return testknob.String("graphics_hold") != "off"
+	case FeatureClientAway:
+		return testknob.String("client_away") != "off"
 	}
 	return true
 }

@@ -662,6 +662,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("daemon.trp_max_daemon_conns"),
 			opt("daemon.trp_max_attaches"),
 			opt("daemon.trp_attach_memory_mb"),
+			opt("daemon.trp_hold_minutes"),
 			opt("rex.list"),
 			opt("rex.bridge"),
 			opt("rex.server"),

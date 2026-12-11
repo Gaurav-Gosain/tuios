@@ -43,9 +43,10 @@ type Config struct {
 	SocketPath string
 	// Logf, when set, gets one line for each connection and each failure.
 	Logf func(format string, args ...any)
-	// DetachGrace is how long the server keeps the state of a session after
-	// its connection is lost, for a resume. Zero means 10 minutes.
-	DetachGrace time.Duration
+	// Hold is how long the server keeps the state of a session after its
+	// connection is lost, for a resume. Zero means DefaultHold. A negative
+	// value keeps it until the server stops.
+	Hold time.Duration
 	// Tokens is the store of the agent tokens the server takes. Nil means
 	// the store of this user, which tuios server token manages.
 	Tokens *trptoken.Store
@@ -56,6 +57,7 @@ type Config struct {
 // Server serves one daemon over TRP.
 type Server struct {
 	cfg      Config
+	kick     chan struct{}
 	id       *transport.Identity
 	ln       *transport.Listener
 	scfg     *session.ServerConfig
@@ -76,8 +78,8 @@ const (
 
 // New loads the server key, or makes it on the first run, and listens.
 func New(cfg Config) (*Server, error) {
-	if cfg.DetachGrace == 0 {
-		cfg.DetachGrace = 10 * time.Minute
+	if cfg.Hold == 0 {
+		cfg.Hold = DefaultHold
 	}
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
@@ -111,6 +113,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{
 		cfg:      cfg,
+		kick:     make(chan struct{}, 1),
 		id:       id,
 		ln:       ln,
 		interval: testknob.Millis("trp_beat"),
@@ -122,7 +125,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Node: id.Node()}
 	return s, nil
 }
 
@@ -148,9 +151,6 @@ func (s *Server) Info() trpinfo.Info {
 // every connection.
 func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
-	if s.tokens != nil {
-		go s.reapTokens(ctx)
-	}
 	defer func() {
 		_ = s.ln.Shutdown()
 		s.mu.Lock()
@@ -171,24 +171,82 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 }
 
+// DefaultHold is how long the server keeps a session with no connection
+// when Config.Hold is zero. A laptop that sleeps for a night resumes.
+const DefaultHold = 24 * time.Hour
+
+const resumeTokenTTL = 100 * 365 * 24 * time.Hour
+
+func (s *Server) holds(id session.SessionID, p session.Principal) bool {
+	s.mu.Lock()
+	cs := s.sessions[id]
+	s.mu.Unlock()
+	return cs != nil && cs.principal.Fingerprint == p.Fingerprint && (cs.token == nil) == (p.Token == "")
+}
+
+func (s *Server) kickReap() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
 func (s *Server) reap(ctx context.Context) {
-	t := time.NewTicker(time.Minute)
-	defer t.Stop()
+	t := time.NewTimer(time.Hour)
+	t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
+		case <-s.kick:
 		case <-t.C:
 		}
-		s.mu.Lock()
-		for id, cs := range s.sessions {
-			if cs.idleSince(time.Now()) > s.cfg.DetachGrace {
-				cs.end()
-				delete(s.sessions, id)
-			}
+		t.Stop()
+		if next := s.reapHeld(time.Now()); next > 0 {
+			t.Reset(next)
 		}
-		s.mu.Unlock()
 	}
+}
+
+func (s *Server) reapHeld(now time.Time) time.Duration {
+	var ended []*clientSession
+	var next time.Duration
+	soonest := func(d time.Duration) {
+		if next == 0 || d < next {
+			next = d
+		}
+	}
+	s.mu.Lock()
+	for id, cs := range s.sessions {
+		idle, held := cs.detachedFor(now)
+		if !held {
+			continue
+		}
+		if s.cfg.Hold > 0 && idle >= s.cfg.Hold {
+			s.cfg.Logf("trp: ended a session of key %s held for %s with no connection", cs.principal.Fingerprint, s.cfg.Hold)
+			delete(s.sessions, id)
+			ended = append(ended, cs)
+			continue
+		}
+		if cs.token != nil && s.tokens != nil {
+			if _, err := s.tokens.Live(cs.token.id, now); err != nil {
+				s.cfg.Logf("trp: agent token %s no longer works (%v): its detached session ends", cs.token.id, err)
+				delete(s.sessions, id)
+				ended = append(ended, cs)
+				continue
+			}
+			soonest(s.tokenEvery)
+		}
+		if s.cfg.Hold > 0 {
+			soonest(s.cfg.Hold - idle)
+		}
+	}
+	s.mu.Unlock()
+	for _, cs := range ended {
+		cs.end()
+	}
+	return next
 }
 
 func (s *Server) session(ss *session.ServerSession) (*clientSession, error) {
@@ -200,6 +258,8 @@ func (s *Server) session(ss *session.ServerSession) (*clientSession, error) {
 		}
 		go cs.end()
 		delete(s.sessions, ss.ID)
+	} else if ss.Resumed {
+		return nil, errSessionGone
 	}
 	fp := ss.Principal.Fingerprint
 	n := 0
@@ -419,11 +479,21 @@ func (cs *clientSession) connected(lc *linkConn) {
 
 func (cs *clientSession) disconnected(lc *linkConn) {
 	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	if cs.current == lc {
-		cs.current = nil
-		cs.lost = time.Now()
+	if cs.current != lc {
+		cs.mu.Unlock()
+		return
 	}
+	cs.current = nil
+	cs.lost = time.Now()
+	attaches := make([]*attachment, 0, len(cs.attaches))
+	for _, a := range cs.attaches {
+		attaches = append(attaches, a)
+	}
+	cs.mu.Unlock()
+	for _, a := range attaches {
+		a.setAway(true)
+	}
+	cs.s.kickReap()
 }
 
 func (cs *clientSession) detachedFor(now time.Time) (time.Duration, bool) {
@@ -433,15 +503,6 @@ func (cs *clientSession) detachedFor(now time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	return now.Sub(cs.lost), true
-}
-
-func (cs *clientSession) idleSince(now time.Time) time.Duration {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	if cs.current != nil {
-		return 0
-	}
-	return now.Sub(cs.lost)
 }
 
 func (cs *clientSession) end() {

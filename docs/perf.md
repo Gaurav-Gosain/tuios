@@ -7303,3 +7303,33 @@ at most 3 times the cost per byte at 1 MiB, best of 3 runs each. The old
 cutter fails it at 3.7 times. `TestImageCutReadSizes` holds the output
 to the same text and images for reads of 1 to 4096 bytes.
 `BenchmarkImageCutUnterminated8MiB` measures the 8 MiB case.
+
+## 2026-12 a held TRP session costs no timer
+
+The TRP server keeps a session with no connection for a resume. Before this
+change it kept a session for 10 minutes, checked the held sessions on a
+one-minute ticker, and checked agent tokens on a one-second ticker that ran
+for the whole life of the server. The hold is now 24 hours by default and 0
+means forever. One timer runs only while a session is held: it fires when
+the next hold ends, or each second while an agent token session is held.
+
+`TestTRPHoldCost` attaches a full client, cuts it with the `trp_cut` and
+`trp_hold` knobs, waits 30 s, and reads `/proc` of the server over 600 s.
+Both binaries ran at the same time on one machine (i7-10700, Linux 7.3.4,
+go1.27.5), through the shared build queue at nice 10 on cores 0-7.
+
+| Over 600 s, one held session | before (main, `0dc1d2b46`) | after |
+|---|---|---|
+| Context switches, all threads | 3107 (5.2/s) | 316 (0.5/s) |
+| CPU time | 0.12 s | 0.12 s |
+| RSS at the start / end | 4.0 / 18.1 MiB | 3.0 / 20.0 MiB |
+| RSS with the client attached | 43.0 MiB | 42.3 MiB |
+
+The RSS falls when the client goes, and then grows as the Go runtime touches
+its heap again in each forced GC. Both binaries show the same curve. The
+memory a held session can keep is its pane rings and unacknowledged attach
+messages, at most `daemon.trp_attach_memory_mb` for each key.
+
+```sh
+TUIOS_TRP_HOLD_COST=600 just e2e '^TestTRPHoldCost$' -v
+```

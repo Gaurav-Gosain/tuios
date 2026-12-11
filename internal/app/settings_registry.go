@@ -25,6 +25,7 @@ var settingLabels = map[string]string{
 	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",
 	"daemon.trp_max_attaches":             "TRP attaches per key",
 	"daemon.trp_attach_memory_mb":         "TRP attach memory per key",
+	"daemon.trp_hold_minutes":             "TRP session hold",
 	"recording.fps":                       "Frames a second",
 	"recording.directory":                 "Recording folder",
 	"recording.frames":                    "PNG frames",

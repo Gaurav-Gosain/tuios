@@ -236,6 +236,11 @@ const (
 	// graphics_backpressure.go.
 	MsgPTYGraphicsMark
 	MsgPTYGraphicsTaken
+	// MsgClientAway says the client behind a relayed connection is cut off
+	// from the relay, or is back (ClientAwayPayload). The TRP server sends it
+	// when the link to its client drops and when the client resumes, only to
+	// a daemon that listed FeatureClientAway. See client_away.go.
+	MsgClientAway
 
 	msgTypeEnd
 )
