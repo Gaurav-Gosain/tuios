@@ -63,7 +63,7 @@ func (l *link) attemptStreams(ctx context.Context) bool {
 	defer cancel()
 	sl, err := l.opts.DialStreams(dialCtx, h)
 	if err != nil {
-		l.setUnreachable("The host did not answer over TRP.", trimDetail(err.Error()))
+		l.setFailure(StatusUnreachable, "The host did not answer over TRP.", trimDetail(err.Error()), "")
 		return false
 	}
 	closed := make(chan struct{})

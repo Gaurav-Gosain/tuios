@@ -279,6 +279,16 @@ func renderHostBlock(name string, h HostConfig) string {
 		b.WriteString(tomlString(h.Command))
 		b.WriteString("\n")
 	}
+	if h.Transport != "" {
+		b.WriteString("transport = ")
+		b.WriteString(tomlString(h.Transport))
+		b.WriteString("\n")
+	}
+	if h.TRPAddr != "" {
+		b.WriteString("trp_addr = ")
+		b.WriteString(tomlString(h.TRPAddr))
+		b.WriteString("\n")
+	}
 	if h.ConnectTimeout > 0 {
 		b.WriteString("connect_timeout = ")
 		b.WriteString(strconv.Itoa(h.ConnectTimeout))

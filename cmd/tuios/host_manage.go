@@ -198,6 +198,8 @@ func runHostAdd(name, addr string, flags hostAddFlags) error {
 		Allow:             prev.Allow,
 		HoldMail:          prev.HoldMail,
 		HostedGrace:       prev.HostedGrace,
+		Transport:         prev.Transport,
+		TRPAddr:           prev.TRPAddr,
 	}
 	if entry.ReposRoot == "" {
 		entry.ReposRoot = prev.ReposRoot

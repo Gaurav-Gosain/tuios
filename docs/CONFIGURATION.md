@@ -4431,9 +4431,11 @@ exactly. Anything on the host can print the banner that carries the link. See
 `transport = "trp"` makes the link use TRP in place of ssh. The host must run
 a TRP server (`tuios server --listen :7878`). The link connects to
 `trp_addr`, or to the machine of `addr` on port 7878 when `trp_addr` is
-not set. Write `trp_addr` when `addr` is an ssh_config alias. The link
-checks the server key against a pin that it keeps. Run `tuios connect NAME`
-once over the ssh link to keep the pin. The link signs in with the keys of
+not set. A port in `addr` is the ssh port, and the link does not use it.
+Write `trp_addr` when `addr` is an ssh_config alias, or when the server
+listens on another port. The link checks the server key against a pin that
+it keeps. Keep the pin before you set `transport = "trp"`: run
+`tuios connect NAME` once while the host links over ssh. The link signs in with the keys of
 your ssh agent and `~/.ssh`. The host must list one of them in its
 `authorized_keys`. A host with no pin, or with a server key that does not
 match the pin, is unreachable. The link does not fall back to ssh.

@@ -20,6 +20,10 @@ type RemoteDaemon struct {
 	Attach func() (net.Conn, error)
 	// Verb opens a connection for the JSON verb protocol.
 	Verb func() (net.Conn, error)
+	// Daemon opens a plain connection to the daemon, like one to its
+	// socket. It carries the verbs that hold the connection after their
+	// reply, such as open-host-connection.
+	Daemon func() (net.Conn, error)
 }
 
 var remoteDaemon atomic.Pointer[RemoteDaemon]
@@ -48,7 +52,10 @@ func (c *TUIClient) connectRemote(r *RemoteDaemon, version string, width, height
 
 func dialHub() (net.Conn, error) {
 	if r := remoteDaemon.Load(); r != nil {
-		conn, err := r.Verb()
+		if r.Daemon == nil {
+			return nil, errfmt.Errorf("%s cannot open a host connection", r.Name)
+		}
+		conn, err := r.Daemon()
 		if err != nil {
 			return nil, errfmt.Errorf("failed to connect to %s: %w", r.Name, err)
 		}

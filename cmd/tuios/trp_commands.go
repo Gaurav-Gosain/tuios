@@ -17,7 +17,9 @@ import (
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
@@ -285,6 +287,11 @@ func runConnect(arg string, o connectOptions) error {
 		Name:   name,
 		Attach: client.Attach,
 		Verb:   func() (net.Conn, error) { return client.VerbConn(), nil },
+		Daemon: func() (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return client.Open(ctx, daemonclient.OpenOptions{})
+		},
 	})
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
@@ -423,6 +430,10 @@ func pinFor(addr string) (transport.Pin, error) {
 
 func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pin, error) {
 	var t trpclient.Target
+	hc, inTable := hostConfig(host)
+	if inTable && hc.Transport == federation.TransportTRP {
+		return t, transport.Pin{}, errfmt.Errorf("%s links over TRP, so it cannot give the pin of its TRP server. Set transport = \"ssh\" for %s, run 'tuios connect %s', then set transport = \"trp\" again", host, host, host)
+	}
 	if err := ensureDaemon(); err != nil {
 		return t, transport.Pin{}, err
 	}
@@ -450,12 +461,12 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	if err != nil {
 		return t, pin, err
 	}
-	addr := o.addr
-	if addr == "" {
-		addr, err = hostAddress(host)
-		if err != nil {
-			return t, pin, err
-		}
+	if o.addr == "" && (!inTable || hc.Addr == "") {
+		return t, pin, errfmt.Errorf("%s is not in the [hosts] table. Give the server with --addr HOST[:PORT]", host)
+	}
+	addr := pinAddr(hc, o.addr, res.Port)
+	if o.addr == "" && hc.TRPAddr == "" && res.Port != trpclient.DefaultPort {
+		fmt.Printf("The TRP server of %s listens on port %d. Set trp_addr = %q in [hosts.%s] before you set transport = \"trp\".\n", host, res.Port, addr, host)
 	}
 	h, p, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -473,20 +484,23 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	return t, pin, nil
 }
 
-func hostAddress(host string) (string, error) {
+func pinAddr(hc config.HostConfig, given string, port int) string {
+	switch {
+	case given != "":
+		return given
+	case hc.TRPAddr != "":
+		return trpclient.LinkAddr(federation.Host{Addr: hc.Addr, TRPAddr: hc.TRPAddr})
+	}
+	return net.JoinHostPort(trpclient.LinkMachine(hc.Addr), strconv.Itoa(port))
+}
+
+func hostConfig(host string) (config.HostConfig, bool) {
 	cfg, err := config.LoadUserConfig()
 	if err != nil {
-		return "", err
+		return config.HostConfig{}, false
 	}
 	h, ok := cfg.Hosts[host]
-	if !ok || h.Addr == "" {
-		return "", errfmt.Errorf("%s is not in the [hosts] table. Give the server with --addr HOST[:PORT]", host)
-	}
-	addr := h.Addr
-	if i := strings.LastIndex(addr, "@"); i >= 0 {
-		addr = addr[i+1:]
-	}
-	return addr, nil
+	return h, ok
 }
 
 var connectedRemote string

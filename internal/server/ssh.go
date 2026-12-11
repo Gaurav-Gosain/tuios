@@ -29,6 +29,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 )
 
 // SSHServerConfig holds configuration for the SSH server.
@@ -106,6 +107,7 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 
 	if !cfg.Ephemeral {
 		daemonCfg := session.DaemonConfigFromUser(userConfig)
+		daemonCfg.HostDialStreams = trpclient.DialLink
 		if err := session.EnsureDaemonRunningWith(cfg.Version, daemonCfg); err != nil {
 			log.Printf("Warning: Failed to start daemon, falling back to ephemeral mode: %v", err)
 			cfg.Ephemeral = true

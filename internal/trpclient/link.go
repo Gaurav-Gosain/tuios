@@ -60,21 +60,29 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	return &linkConn{streamConn: streamConn{Stream: st, conn: conn}}, nil
 }
 
-// LinkAddr is the TRP server of a host link: TRPAddr, or else the machine
-// of Addr without its user. The port is DefaultPort when the address names
-// none.
+// LinkAddr is the TRP server of a host link: TRPAddr, with DefaultPort when
+// it names no port, or else the machine of Addr on DefaultPort. A port in
+// Addr is the SSH port, so it is dropped.
 func LinkAddr(h federation.Host) string {
-	addr := h.TRPAddr
-	if addr == "" {
-		addr = h.Addr
-		if i := strings.LastIndex(addr, "@"); i >= 0 {
-			addr = addr[i+1:]
+	if h.TRPAddr != "" {
+		if _, _, err := net.SplitHostPort(h.TRPAddr); err == nil {
+			return h.TRPAddr
 		}
+		return net.JoinHostPort(strings.Trim(h.TRPAddr, "[]"), strconv.Itoa(DefaultPort))
 	}
-	if _, _, err := net.SplitHostPort(addr); err != nil {
-		addr = net.JoinHostPort(strings.Trim(addr, "[]"), strconv.Itoa(DefaultPort))
+	return net.JoinHostPort(LinkMachine(h.Addr), strconv.Itoa(DefaultPort))
+}
+
+// LinkMachine is the machine of an SSH address such as me@build:2222: the
+// address without its user and its port.
+func LinkMachine(addr string) string {
+	if i := strings.LastIndex(addr, "@"); i >= 0 {
+		addr = addr[i+1:]
 	}
-	return addr
+	if h, _, err := net.SplitHostPort(addr); err == nil {
+		return h
+	}
+	return strings.Trim(addr, "[]")
 }
 
 // DialLink opens the TRP link of a host whose transport is trp, with the
@@ -86,9 +94,9 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 		return nil, err
 	}
 	if !ok {
-		return nil, errfmt.Errorf("no TRP pin is kept for %s. Run 'tuios connect %s' once to keep it", addr, h.Name)
+		return nil, errfmt.Errorf("no TRP pin is kept for %s. Set transport = \"ssh\" for %s, run 'tuios connect %s' to keep the pin, then set transport = \"trp\" again", addr, h.Name, h.Name)
 	}
-	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon"})
+	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", Once: true})
 	if err != nil {
 		return nil, err
 	}

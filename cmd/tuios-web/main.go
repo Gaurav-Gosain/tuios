@@ -28,6 +28,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/spf13/cobra"
 	"tuios.dev/vt"
@@ -404,7 +405,9 @@ func (p *programStart) Init() tea.Cmd {
 }
 
 func daemonConfigFrom(userConfig *config.UserConfig) *session.DaemonConfig {
-	return session.DaemonConfigFromUser(userConfig)
+	cfg := session.DaemonConfigFromUser(userConfig)
+	cfg.HostDialStreams = trpclient.DialLink
+	return cfg
 }
 
 func isLoopbackHost(host string) bool { return netutil.IsLoopbackHost(host) }

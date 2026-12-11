@@ -52,6 +52,10 @@ type Options struct {
 	StateSync bool
 	// Predict sets predictive echo. Experimental and off by default.
 	Predict Predict
+	// Once makes the client give up when it loses its connection, in place
+	// of connecting again. A host link sets it, because the link connects
+	// again itself and counts each drop.
+	Once bool
 }
 
 // ErrClosed reports a call on a closed Client.
@@ -257,6 +261,14 @@ func (c *Client) supervise() {
 		c.mu.Unlock()
 		why := c.waitLost(conn, ctl, cut)
 		if c.ctx.Err() != nil {
+			return
+		}
+		if c.opts.Once {
+			_ = conn.CloseWithError(session.CodeOK, "")
+			if why == nil {
+				why = errors.New("the server closed the connection")
+			}
+			c.fail(errfmt.Errorf("lost the TRP connection to %s: %w", c.opts.Addr, why))
 			return
 		}
 		c.mu.Lock()
