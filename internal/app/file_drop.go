@@ -351,8 +351,6 @@ const (
 
 func pasteDialectOf(program string) pasteDialect {
 	switch strings.TrimSuffix(program, ".exe") {
-	case "":
-		return dialectPOSIX
 	case "fish":
 		return dialectFish
 	case "nu", "nushell":
