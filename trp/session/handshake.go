@@ -75,6 +75,11 @@ type EarlyFunc func(ctx context.Context, tok Token, v *Verb) ([]byte, error)
 // on in Welcome only when the client asked for it in Hello.
 const CapStateSync = 1
 
+// CapOutputAcks is the caps bit of input acks on the pane output: the server
+// may put an InputAck on the pane-output stream, just before the output that
+// follows the input (section 7.4). The ack and the echo then go in one packet.
+const CapOutputAcks = 4
+
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer

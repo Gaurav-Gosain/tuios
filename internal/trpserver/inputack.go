@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 )
 
@@ -70,8 +71,43 @@ func (a *attachment) dropAcks(pane string, h *heldAcks) {
 func (a *attachment) flushAcks(pane string) {
 	a.mu.Lock()
 	h := a.acks[pane]
+	carried := a.lc != nil && a.lc.outputAcks
 	a.mu.Unlock()
-	if h != nil {
+	if h != nil && !carried {
 		h.flush()
 	}
+}
+
+func (a *attachment) outputAcks(lc *linkConn, pane string) func() (uint64, bool) {
+	if !lc.outputAcks {
+		return nil
+	}
+	in := a.cs.inputState(a.id, pane)
+	var carried uint64
+	return func() (uint64, bool) {
+		seq := a.carryAck(pane, in)
+		if seq <= carried {
+			return 0, false
+		}
+		carried = seq
+		return seq, true
+	}
+}
+
+func (a *attachment) carryAck(pane string, in *session.InputState) uint64 {
+	a.mu.Lock()
+	h := a.acks[pane]
+	a.mu.Unlock()
+	if h == nil {
+		return in.Applied()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seq := in.Applied()
+	h.buf = h.buf[:0]
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+	return seq
 }

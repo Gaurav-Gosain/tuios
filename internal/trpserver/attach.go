@@ -180,7 +180,7 @@ func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRi
 			if err != nil {
 				return
 			}
-			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }})
+			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
 			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
 				_ = st.Close()
 				return
