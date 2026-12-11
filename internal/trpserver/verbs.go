@@ -202,6 +202,8 @@ func (p *verbPool) call(name string, params []byte) *msg.VerbResult {
 func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 	var res *msg.VerbResult
 	switch {
+	case cs.linkOnly:
+		res = &msg.VerbResult{Error: "this key may open host link streams only, so the server does not run verbs for it"}
 	case v.Name == "subscribe":
 		res = cs.subscribe(lc, v)
 	case v.Name == GetVerb && cs.token.streamRefusal(frame.FamilyTransfer) != "":

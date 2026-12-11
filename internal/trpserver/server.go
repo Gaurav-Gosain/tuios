@@ -99,7 +99,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	var tokenKey session.TokenKey
 	copy(tokenKey[:], tk)
-	auth := &session.AuthorizedKeys{Path: cfg.AuthorizedKeys}
+	auth := &session.AuthorizedKeys{Path: cfg.AuthorizedKeys, Commands: true}
 	if auth.Path == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -125,7 +125,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Node: id.Node()}
 	return s, nil
 }
 
@@ -379,6 +379,10 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 			refuse(st, session.CodeNotAuthorized, why)
 			continue
 		}
+		if why := cs.linkRefusal(frame.Family(open.Family)); why != "" {
+			refuse(st, session.CodeNotAuthorized, why)
+			continue
+		}
 		switch frame.Family(open.Family) {
 		case frame.FamilyAttach:
 			go cs.serveAttach(lc, open.Transfer, st)
@@ -388,6 +392,8 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 			go cs.receiveFile(lc, open.Transfer, st)
 		case frame.FamilyDaemon:
 			go cs.serveDaemon(lc, st)
+		case frame.FamilyLink, frame.FamilyLinkBulk:
+			go cs.serveLink(lc, open, st)
 		default:
 			refuse(st, session.CodeNotAllowed, "the server does not take a stream of family "+frame.Family(open.Family).String()+" from a client")
 		}
@@ -436,6 +442,8 @@ type clientSession struct {
 	s         *Server
 	principal session.Principal
 	token     *tokenScope
+	linkOnly  bool
+	linkPeer  string
 	q         *quota
 	verbs     *verbPool
 
@@ -455,6 +463,10 @@ type inputKey struct {
 
 func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
 	cs := &clientSession{s: s, principal: p, token: scopeOf(p), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	if p.Command != "" {
+		cs.linkPeer, _ = linkCommand(p.Command)
+		cs.linkOnly = true
+	}
 	cs.verbs = newVerbPool(cs.dial)
 	q.addPool(cs.verbs)
 	return cs
