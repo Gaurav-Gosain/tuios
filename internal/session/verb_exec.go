@@ -136,7 +136,7 @@ func (d *Daemon) runExecLine(ctx context.Context, line, dir string, timeout time
 	}
 	cmd.Dir = dir
 	cmd.Env = guestenv.DaemonChild()
-	childproc.OwnGroup(cmd)
+	execOwnSession(cmd)
 	cmd.WaitDelay = execWaitDelay
 	stdout, stderr := &execTail{max: execMaxOutput}, &execTail{max: execMaxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -144,7 +144,7 @@ func (d *Daemon) runExecLine(ctx context.Context, line, dir string, timeout time
 	err := d.startExecGroup(cmd)
 	if err == nil {
 		err = cmd.Wait()
-		childproc.KillGroup(cmd)
+		killSession(cmd.Process.Pid)
 		d.forgetExecGroup(cmd.Process.Pid)
 	}
 	res := execResult{

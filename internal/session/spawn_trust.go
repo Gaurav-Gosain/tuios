@@ -83,6 +83,9 @@ func (d *Daemon) inDaemonGroup(pid int) bool {
 	}
 	d.execGroupsMu.Lock()
 	_, isExec := d.execGroups[pgid]
+	if _, ok := d.execGroups[sid]; ok {
+		isExec = true
+	}
 	d.execGroupsMu.Unlock()
 	if isExec {
 		return true

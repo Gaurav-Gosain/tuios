@@ -134,7 +134,9 @@ after-new-worktree = 'cp "$TUIOS_WORKTREE_REPO_ROOT/.env" .'
 ```
 
 Each command has 60 seconds. tuios stops a command that runs longer, and the
-programs it started. With a list of commands, they run in order, and the first
+programs it started. When a command ends, tuios also stops the programs it
+left in the background. To keep a program running, start it in a window of
+the session. With a list of commands, they run in order, and the first
 one that fails stops the rest. When a command fails or runs out of time, tuios
 keeps the worktree and the session and opens the first window. The rail, `tuios
 worktree new` and `tuios fan` show the exit code and the last lines of the
