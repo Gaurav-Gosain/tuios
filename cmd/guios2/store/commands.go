@@ -67,3 +67,23 @@ func (st *Store) SetMasterShare(session string, m layout.Master, share float64) 
 	}
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "master.ratio", Ratio: ratio})
 }
+
+// Split makes a pane beside pane in direction: right, down, left or up, or
+// "" for the daemon's choice. An empty pane splits the session's focus.
+func (st *Store) Split(session, pane, direction string) {
+	at := pane
+	if at == "" {
+		at = session
+	}
+	st.send("split", proto.CreateParams{Split: at, Direction: direction})
+}
+
+// ClosePane closes a pane and ends its program.
+func (st *Store) ClosePane(pane string) {
+	st.send("pane.close", proto.IDParams{ID: pane})
+}
+
+// MovePane moves a pane of a session to the workspace n.
+func (st *Store) MovePane(session, pane string, n int) {
+	st.send("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n})
+}
