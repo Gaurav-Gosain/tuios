@@ -227,6 +227,7 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	tuneTCP(nc)
 	tc := tls.Client(nc, cfg)
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()

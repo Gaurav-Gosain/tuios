@@ -176,6 +176,7 @@ func (l *Listener) acceptTCP() {
 			_ = nc.Close()
 			continue
 		}
+		tuneTCP(nc)
 		go func() {
 			tc := tls.Server(nc, cfg)
 			ctx, cancel := context.WithTimeout(context.Background(), tlsHandshakeTimeout)
