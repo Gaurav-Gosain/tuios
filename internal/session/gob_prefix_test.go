@@ -3,7 +3,9 @@ package session
 import (
 	"bytes"
 	"encoding/gob"
+	"fmt"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -92,6 +94,83 @@ func TestGobPrefixSkipsInterfaces(t *testing.T) {
 // small number of allocations. A new encoder per message takes about 90, and
 // a new decoder with the nesting scan about 2300. The scan alone takes about
 // 106 of the decode's allocations.
+func extraTypeDefs(t testing.TB, i int) []byte {
+	t.Helper()
+	typ := reflect.StructOf([]reflect.StructField{
+		{Name: fmt.Sprintf("F%d", i), Type: reflect.TypeFor[[]map[string][]int64]()},
+		{Name: fmt.Sprintf("G%d", i), Type: reflect.TypeFor[string]()},
+	})
+	var buf bytes.Buffer
+	enc := gob.NewEncoder(&buf)
+	zero := reflect.New(typ).Interface()
+	if err := enc.Encode(zero); err != nil {
+		t.Fatal(err)
+	}
+	first := bytes.Clone(buf.Bytes())
+	buf.Reset()
+	if err := enc.Encode(zero); err != nil {
+		t.Fatal(err)
+	}
+	return first[:len(first)-buf.Len()]
+}
+
+// A peer that puts type definitions of its own between the kept ones and
+// the value must not grow the kept decoder: each such payload goes through
+// a new decoder, and the heap stays flat over thousands of them.
+func TestGobPrefixPeerTypesKeepMemoryFlat(t *testing.T) {
+	st := prefixTestState()
+	gp := gobPrefixFor(reflect.TypeOf(st))
+	if gp == nil {
+		t.Fatal("SessionState has no kept decoder")
+	}
+	value := bytes.Clone(gp.first[len(gp.defs):])
+	const n = 3000
+	payloads := make([][]byte, n)
+	for i := range payloads {
+		p := append(bytes.Clone(gp.defs), extraTypeDefs(t, i)...)
+		payloads[i] = append(p, value...)
+	}
+	heap := func() uint64 {
+		runtime.GC()
+		var ms runtime.MemStats
+		runtime.ReadMemStats(&ms)
+		return ms.HeapAlloc
+	}
+	var back SessionState
+	_ = decodePayload(payloads[0], &back)
+	before := heap()
+	for _, p := range payloads {
+		if gp.decode(p, &back) != errGobPrefixMiss {
+			t.Fatal("the kept decoder took a payload with extra type definitions")
+		}
+		back = SessionState{}
+		if err := decodePayload(p, &back); err != nil {
+			t.Fatalf("a payload a new decoder reads failed: %v", err)
+		}
+	}
+	grew := int64(heap()) - int64(before)
+	t.Logf("heap grew %d bytes over %d payloads with new type definitions", grew, n)
+	if grew > 256<<10 {
+		t.Fatalf("heap grew %d bytes over %d payloads, want under 256 KiB", grew, n)
+	}
+	if err := decodePayload(gp.first, &back); err != nil {
+		t.Fatalf("the kept decoder no longer reads our own payload: %v", err)
+	}
+}
+
+func TestGobPrefixTableIsBounded(t *testing.T) {
+	if gobPrefixKinds.Load() > gobPrefixMaxTypes {
+		t.Fatalf("%d kept types, want at most %d", gobPrefixKinds.Load(), gobPrefixMaxTypes)
+	}
+	for i := range 2 * gobPrefixMaxTypes {
+		typ := reflect.PointerTo(reflect.StructOf([]reflect.StructField{{Name: fmt.Sprintf("B%d", i), Type: reflect.TypeFor[int]()}}))
+		gobPrefixFor(typ)
+	}
+	if got := gobPrefixKinds.Load(); got > gobPrefixMaxTypes {
+		t.Fatalf("%d kept types after asking for %d, want at most %d", got, 2*gobPrefixMaxTypes, gobPrefixMaxTypes)
+	}
+}
+
 func TestGobPrefixAllocBudget(t *testing.T) {
 	st := prefixTestState()
 	data, _ := encodePayload(st)

@@ -7,23 +7,37 @@ import (
 	"io"
 	"reflect"
 	"sync"
+	"sync/atomic"
 )
 
 type gobPrefix struct {
-	mu     sync.Mutex
-	defs   []byte
-	enc    *gob.Encoder
-	encBuf bytes.Buffer
-	dec    *gob.Decoder
-	decIn  gobInput
+	mu      sync.Mutex
+	defs    []byte
+	first   []byte
+	valueID int
+	elem    reflect.Type
+	broken  bool
+	enc     *gob.Encoder
+	encBuf  bytes.Buffer
+	dec     *gob.Decoder
+	decIn   gobInput
 }
 
-var gobPrefixes sync.Map
+var (
+	gobPrefixes    sync.Map
+	gobPrefixKinds atomic.Int32
+)
+
+const gobPrefixMaxTypes = 128
 
 func gobPrefixFor(t reflect.Type) *gobPrefix {
 	if p, ok := gobPrefixes.Load(t); ok {
 		gp, _ := p.(*gobPrefix)
 		return gp
+	}
+	if gobPrefixKinds.Add(1) > gobPrefixMaxTypes {
+		gobPrefixKinds.Add(-1)
+		return nil
 	}
 	gp := newGobPrefix(t)
 	p, _ := gobPrefixes.LoadOrStore(t, gp)
@@ -50,15 +64,43 @@ func newGobPrefix(t reflect.Type) *gobPrefix {
 	if len(value) >= len(first) || !bytes.HasSuffix(first, value) {
 		return nil
 	}
+	id, ok := gobMessageTypeID(value)
+	if !ok || id <= 0 {
+		return nil
+	}
 	gp.defs = first[:len(first)-len(value)]
+	gp.first, gp.valueID, gp.elem = first, id, t.Elem()
 	gp.encBuf.Reset()
-
-	gp.dec = gob.NewDecoder(&gp.decIn)
-	gp.decIn.b = first
-	if err := gp.dec.Decode(reflect.New(t.Elem()).Interface()); err != nil || len(gp.decIn.b) != 0 {
+	if gp.resetDecoder() != nil {
 		return nil
 	}
 	return gp
+}
+
+func (gp *gobPrefix) resetDecoder() error {
+	gp.dec = gob.NewDecoder(&gp.decIn)
+	gp.decIn.b = gp.first
+	err := gp.dec.Decode(reflect.New(gp.elem).Interface())
+	if err == nil && len(gp.decIn.b) != 0 {
+		err = errors.New("gob payload has bytes after its value")
+	}
+	gp.decIn.b = nil
+	return err
+}
+
+func gobMessageTypeID(b []byte) (int, bool) {
+	s := &gobScan{data: b, lim: len(b)}
+	if _, err := s.uint(); err != nil {
+		return 0, false
+	}
+	u, err := s.uint()
+	if err != nil {
+		return 0, false
+	}
+	if u&1 != 0 {
+		return int(^(u >> 1)), true
+	}
+	return int(u >> 1), true
 }
 
 func (gp *gobPrefix) encode(v any) ([]byte, error) {
@@ -87,6 +129,15 @@ func (gp *gobPrefix) decode(data []byte, v any) error {
 		return errGobPrefixMiss
 	}
 	gp.mu.Lock()
+	broken := gp.broken
+	gp.mu.Unlock()
+	if broken {
+		return errGobPrefixMiss
+	}
+	if id, ok := gobMessageTypeID(data[len(gp.defs):]); !ok || id != gp.valueID {
+		return errGobPrefixMiss
+	}
+	gp.mu.Lock()
 	defer gp.mu.Unlock()
 	gp.decIn.b = data[len(gp.defs):]
 	err := gp.dec.Decode(v)
@@ -95,7 +146,7 @@ func (gp *gobPrefix) decode(data []byte, v any) error {
 	}
 	gp.decIn.b = nil
 	if err != nil {
-		gobPrefixes.Delete(reflect.TypeOf(v))
+		gp.broken = gp.resetDecoder() != nil
 	}
 	return err
 }
