@@ -520,6 +520,7 @@ type OS struct {
 	windowButtonHover      string
 	linkHover              PaneLink
 	linkHoverOn            bool
+	timeMarks              timeMarksState
 	kittyPosMap            map[string]*WindowPositionInfo
 	kittyPosBacking        []WindowPositionInfo
 	kittyChrome            []cellRect

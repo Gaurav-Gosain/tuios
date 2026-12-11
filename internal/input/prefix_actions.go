@@ -56,6 +56,9 @@ func (d *ActionDispatcher) registerPrefixHandlers() {
 		return o, o.CopyLastCommandOutput()
 	})
 	d.Register(config.ActionTogglePaneLog, handleTogglePaneLog)
+	d.Register(config.ActionToggleTimeMarks, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.ToggleTimeMarks()
+	})
 	d.Register("hints_all_panes", handleOpenHintsAllPanes)
 	d.Register("open_path_here", handleOpenPathHints)
 	d.Register("display_panes", handleDisplayPanes)

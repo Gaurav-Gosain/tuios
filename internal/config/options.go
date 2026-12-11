@@ -272,6 +272,10 @@ var optionSpecs = []Option{
 		Flag:        "hide-scrollbar",
 	},
 	{
+		Path: "appearance.time_marks", Type: OptionBool, Section: "appearance",
+		Description: "Show when each command ran and each agent turn started and finished, at the right edge of each pane",
+	},
+	{
 		Path: "appearance.scrollback_lines", Type: OptionInt, Section: "appearance",
 		Description: "Lines each pane keeps in its scrollback. A pane takes the value when it is made. The daemon reads it when it starts",
 		Min:         100, Max: 1000000,

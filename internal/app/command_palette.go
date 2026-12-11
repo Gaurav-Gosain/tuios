@@ -542,6 +542,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Clipboard",
 		},
 		{
+			Name:     "Time marks: show when commands and agent turns ran",
+			Also:     "Timestamps",
+			Bind:     config.ActionToggleTimeMarks,
+			Category: "Window",
+		},
+		{
 			Name:     "Pane log: write this pane to a file, or stop the log",
 			Bind:     config.ActionTogglePaneLog,
 			Category: "Window",

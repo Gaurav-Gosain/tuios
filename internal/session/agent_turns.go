@@ -1,6 +1,10 @@
 package session
 
-import "time"
+import (
+	"time"
+
+	"tuios.dev/vt"
+)
 
 const agentMinTurn = 5 * time.Second
 
@@ -32,6 +36,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 					s.agentTurns = make(map[string]agentTurn)
 				}
 				s.agentTurns[w.ID] = agentTurn{since: now}
+				s.timeMarkSoon(w.PTYID, vt.MarkerAgentPrompt, now)
 			}
 		case prev.agentState == AgentStateWorking && agentStateFinishes(w.AgentState):
 			since := turn.since
@@ -45,6 +50,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			if w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn) {
 				w.CompletionSeq++
 			}
+			s.timeMarkSoon(w.PTYID, vt.MarkerAgentDone, now)
 			delete(s.agentTurns, w.ID)
 		case w.AgentState == AgentStateDone && s.agentClaims[w.ID].source == AgentSourceProgram:
 			w.CompletionSeq++
@@ -147,4 +153,15 @@ func (s *Session) withWindowState(windowID string, fn func(w WindowState, found 
 		}
 	}
 	fn(WindowState{}, false)
+}
+
+func (s *Session) timeMarkSoon(ptyID string, t vt.SemanticMarkerType, nowNano int64) {
+	if ptyID == "" {
+		return
+	}
+	go func() {
+		if p := s.GetPTY(ptyID); p != nil {
+			p.addTimeMark(t, nowNano/1e6)
+		}
+	}()
 }

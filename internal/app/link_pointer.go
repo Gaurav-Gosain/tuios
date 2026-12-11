@@ -91,8 +91,10 @@ func (m *OS) TrackLinkPointer(x, y int) {
 		m.AnyOverlayOpen() || m.ContextMenuActive() || m.PathPickerOpen() ||
 		m.SidebarBandContains(x, y) || m.InDockBand(y) {
 		m.clearLinkHover()
+		m.TimeMarkHoverAt(-1, -1)
 		return
 	}
+	m.TimeMarkHoverAt(x, y)
 	if m.LinkHoverAt(x, y) {
 		m.SetPointerShape(PointerPointer)
 	}

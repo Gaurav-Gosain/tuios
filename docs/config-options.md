@@ -138,6 +138,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.theme_transition"></a>`appearance.theme_transition` | string | `none` | How tuios shows a theme change: none, circle (the new theme grows from the middle of the screen) or fade Values: `none`, `circle`, `fade`. |
 | <a id="appearance.theme_transition_duration"></a>`appearance.theme_transition_duration` | int | `450` | Milliseconds a theme transition takes at animation speed 100 Range: 100 to 2000. |
 | <a id="appearance.tiling_scheme"></a>`appearance.tiling_scheme` | string | `spiral` | BSP scheme a workspace inserts new windows with the first time it is tiled. A workspace already tiled keeps its own scheme. Values: `spiral`, `longest_side`, `alternate`, `smart_split`, `columns`. |
+| <a id="appearance.time_marks"></a>`appearance.time_marks` | bool | `false` | Show when each command ran and each agent turn started and finished, at the right edge of each pane |
 | <a id="appearance.tooltip_delay_ms"></a>`appearance.tooltip_delay_ms` | int | `350` | Milliseconds the pointer rests on a control before its tooltip shows. 0 shows it at once. Range: 0 to 5000. |
 | <a id="appearance.whichkey_delay_ms"></a>`appearance.whichkey_delay_ms` | int | `500` | Milliseconds after the leader key before the which-key panel opens. 0 opens it at once. Range: 0 to 5000. |
 | <a id="appearance.whichkey_enabled"></a>`appearance.whichkey_enabled` | bool | `true` | Show the which-key popup after the leader key |

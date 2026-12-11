@@ -77,6 +77,7 @@ var windowMenuRows = []menuRow{
 	{parts: []menuPart{{"split_horizontal", "Split down"}}, desc: "Split down"},
 	{parts: []menuPart{{"prefix_fullscreen", "Toggle zoom"}}, desc: "Toggle zoom"},
 	{parts: []menuPart{{ActionTogglePaneLog, "Pane log"}}, desc: "Pane log"},
+	{parts: []menuPart{{ActionToggleTimeMarks, "Time marks"}}, desc: "Time marks"},
 	{parts: []menuPart{{"ports_picker", "Ports"}}, desc: "Ports"},
 	{parts: []menuPart{{"terminal_focus_left", "Focus pane left"}, {"focus_down", "Focus pane down"}, {"focus_up", "Focus pane up"}, {"terminal_focus_right", "Focus pane right"}}, desc: "Focus pane"},
 	{parts: []menuPart{{"swap_left", "Swap pane left"}, {"swap_down", "Swap pane down"}, {"swap_up", "Swap pane up"}, {"swap_right", "Swap pane right"}}, desc: "Swap pane"},

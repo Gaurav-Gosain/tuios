@@ -67,6 +67,7 @@ var settingLabels = map[string]string{
 	"appearance.border_gradient_angle":    "Gradient angle",
 	"appearance.hide_clock":               "Clock in the badge",
 	"appearance.hide_scrollbar":           "Scrollbar",
+	"appearance.time_marks":               "Time marks",
 	"appearance.hide_window_buttons":      "Window buttons",
 	"appearance.scrollbar.style":          "Scrollbar style",
 	"appearance.show_clock":               "Clock",

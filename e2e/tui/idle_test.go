@@ -115,6 +115,13 @@ func TestIdleCostStaysLow(t *testing.T) {
 			mouseRelease(t, term, col, row, tuitest.MouseLeft, 0)
 		})
 	})
+	t.Run("time marks on", func(t *testing.T) {
+		runIdleWindowOpts(t, "[startup]\ndaemon = true\n\n[appearance]\ntime_marks = true\n", startOpts{daemonDefault: true}, idleBudget{
+			wire:   idleWireBudget,
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
+		}, nil, nil)
+	})
 	t.Run("tml surface", func(t *testing.T) {
 		runIdleWindowOpts(t, "", startOpts{daemonDefault: true}, idleBudget{
 			wire:  idleWireBudget,

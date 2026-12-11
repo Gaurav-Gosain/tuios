@@ -602,6 +602,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b t K` | `swap_up` | Swap up |
 | `ctrl+b t o` | `toggle_pane_log` | Log the focused pane to a file, or stop its log |
 | `ctrl+b t t` | `toggle_tiling` | Toggle tiling mode |
+| `ctrl+b t m` | `toggle_time_marks` | Show or hide when commands and agent turns ran |
 | `ctrl+b t f` | `window_prefix_float` | Float or tile the pane |
 | `ctrl+b t r` | `window_prefix_rename` | Rename window |
 

@@ -258,6 +258,12 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		if m.LinkHoverActive() || m.PointerOverLink(paneX, paneY) {
 			return msg
 		}
+		if m.TimeMarkHoverActive() {
+			return msg
+		}
+		if _, ok := m.timeLabelAt(paneX, paneY); ok {
+			return msg
+		}
 	}
 
 	if m.ShowScrollbackBrowser {

@@ -803,6 +803,15 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		msg = TickerMsg(dt.at)
 	}
 	model, cmd := m.update(msg)
+	switch tm := msg.(type) {
+	case timeMarksMsg:
+		cmd = tea.Batch(cmd, m.handleTimeMarksMsg(tm))
+	case timeMarksRetryMsg:
+		cmd = tea.Batch(cmd, m.handleTimeMarksRetry(tm))
+	}
+	if m.Settings.TimeMarks {
+		cmd = tea.Batch(cmd, m.timeMarksRefresh())
+	}
 	m.machineSheetAfter()
 	m.syncAskpass()
 	if qc := m.quickLookPicture(); qc != nil {

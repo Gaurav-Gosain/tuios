@@ -238,6 +238,7 @@ It also has more about the verbs that need it.
 - [`swap-window`](#swap-window)
 - [`switch-session`](#switch-session)
 - [`take-hold`](#take-hold)
+- [`time-marks`](#time-marks)
 - [`tml-close`](#tml-close)
 - [`tml-get`](#tml-get)
 - [`tml-input`](#tml-input)
@@ -6252,6 +6253,25 @@ Take a named hold that every session of this daemon sees, such as a quiet window
 
 ```json
 {"id":1,"verb":"take-hold","params":{"name":"quiet-window","reason":"timing gates run","ttl":14400000}}
+```
+
+### `time-marks`
+
+List the time marks of one pane: the OSC 133 command marks and the agent turn marks, each with the time the daemon recorded it. The time marks view and tuios time-marks read it. A pane keeps up to 10,000 marks, and the verb returns the newest 2000.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The session of the pane. Omit for the most recently active session. |
+| `window` | string | yes |  | The pane, by window id or name. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `marks` | []object | One entry per mark, oldest first: type (A prompt, B input, C command started, D command finished, P agent turn started, S agent turn finished), row (the history row of the mark, counted from the oldest row the pane keeps), at (when the daemon recorded it, Unix ms) and exit (on a D mark, when the shell sent a status). |
+| `scrollback` | int | How many history rows the pane holds now. A client that holds fewer rows moves each row by the difference. |
+| `alt_screen` | bool | True while a full-screen program uses the pane. The rows then belong to the normal screen underneath. |
+
+```json
+{"id":1,"verb":"time-marks","params":{"session":"work","window":"build"}}
 ```
 
 ### `tml-close`

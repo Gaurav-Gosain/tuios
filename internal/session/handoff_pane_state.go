@@ -85,7 +85,7 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	}
 	if p.marks != nil {
 		origin = p.marks.Trimmed()
-		for _, m := range p.marks.Markers() {
+		for _, m := range p.marks.All() {
 			if m.AbsLine -= dropped; m.AbsLine >= 0 {
 				live.Marks = append(live.Marks, m)
 			}

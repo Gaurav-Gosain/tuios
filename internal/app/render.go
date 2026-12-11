@@ -267,6 +267,8 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 		}
 	}
 
+	layers = append(layers, m.renderTimeMarks()...)
+
 	paneLayers := len(layers)
 
 	if render {
@@ -295,6 +297,10 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 		}
 
 		if label := m.renderLinkLabel(); label != nil {
+			layers = append(layers, label)
+		}
+
+		if label := m.renderTimeMarkLabel(); label != nil {
 			layers = append(layers, label)
 		}
 

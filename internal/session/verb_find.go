@@ -406,6 +406,20 @@ func findVerbs() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbSearchPanes,
 		},
+		"time-marks": {
+			scope: scopeRead,
+			link:  needList,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string", Required: true},
+			},
+			returns: []verbParam{
+				{Name: "marks", Type: "[]object"},
+				{Name: "scrollback", Type: "int"},
+				{Name: "alt_screen", Type: "bool"},
+			},
+			handler: (*Daemon).verbTimeMarks,
+		},
 		"command-history": {
 			scope: scopeRead,
 			link:  needList,

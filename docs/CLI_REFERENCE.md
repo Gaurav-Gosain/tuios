@@ -2315,6 +2315,33 @@ tuios clear-history
 tuios clear-history -w build --screen
 ```
 
+### `tuios time-marks`
+
+Show when the commands and agent turns of a pane ran. A shell with shell
+integration (OSC 133) marks each command, and the daemon records the time of
+each mark. An agent hook marks the start and the end of each agent turn. Each
+line shows the row, the time, the duration and the exit code. A prompt where
+no command ran has no line. See [TIME_MARKS.md](TIME_MARKS.md).
+
+**Usage:**
+```bash
+tuios time-marks [flags]
+```
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: the session of this pane, else the most recently active)
+- `-w, --window <window>`: Target window by name or ID (default: the focused pane)
+- `--json`: Output the result as JSON
+
+**Examples:**
+```bash
+# Show the times of the focused pane
+tuios time-marks
+
+# Show the times of the pane named build as JSON
+tuios time-marks -w build --json
+```
+
 ### `tuios record-pane`
 
 Record a pane to an asciicast v2 file (`.cast`) that `asciinema play`, `agg`,

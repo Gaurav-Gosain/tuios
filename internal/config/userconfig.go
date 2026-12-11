@@ -598,6 +598,7 @@ type AppearanceConfig struct {
 	WindowButtonStyle        string                  `toml:"window_button_style"`          // Window control style: pill, dots (default: dots)
 	WindowButtonPosition     string                  `toml:"window_button_position"`       // Which end of the title bar the window controls sit on: right, left (default: left)
 	HideScrollbar            bool                    `toml:"hide_scrollbar"`               // Hide the window scrollbar thumb on the border
+	TimeMarks                bool                    `toml:"time_marks"`                   // Show command and agent turn times on each pane
 	ScrollbackLines          int                     `toml:"scrollback_lines"`             // Number of lines to keep in scrollback buffer (default: 10000, min: 100, max: 1000000)
 	ScrollbackKeepOnClear    *bool                   `toml:"scrollback_keep_on_clear"`     // Keep the scrollback when a program sends ED 3, as clear does (default: true)
 	ScrollLines              int                     `toml:"scroll_lines"`                 // Lines scrolled per mouse wheel notch (default: 3, min: 1, max: 50)
@@ -1717,6 +1718,7 @@ func DefaultConfig() *UserConfig {
 				"toggle_tiling":        {"t"},
 				"window_prefix_float":  {"f"},
 				ActionTogglePaneLog:    {"o"},
+				ActionToggleTimeMarks:  {"m"},
 				"ports_picker":         {"P"},
 				"prefix_cancel":        {"esc"},
 				"swap_left":            {"H"},
@@ -3549,6 +3551,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 
 var yieldingDefaults = map[string]bool{
 	ActionTogglePaneLog:    true,
+	ActionToggleTimeMarks:  true,
 	"hints":                true,
 	"toggle_scratch":       true,
 	"pick_path":            true,

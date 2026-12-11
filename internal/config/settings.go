@@ -570,6 +570,11 @@ type Settings struct {
 	// Set via --hide-scrollbar flag or appearance.hide_scrollbar config
 	HideScrollbar bool `opt:"appearance.hide_scrollbar"`
 
+	// TimeMarks shows when each command ran and each agent turn started and
+	// finished, at the right edge of each pane. The toggle_time_marks key
+	// turns it on and off for the running client.
+	TimeMarks bool `opt:"appearance.time_marks"`
+
 	// WindowTitlePosition controls where window titles are displayed
 	// Options: bottom, top, hidden
 	// Set via --window-title-position flag or appearance.window_title_position config

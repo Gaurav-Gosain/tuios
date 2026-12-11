@@ -282,6 +282,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.window_button_style"),
 			opt("appearance.window_button_position"),
 			opt("appearance.hide_scrollbar"),
+			opt("appearance.time_marks"),
 			opt("appearance.scrollbar.style"),
 			opt("appearance.scrollbar.tint"),
 			opt("appearance.scrollbar.thumb"),
