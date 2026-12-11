@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -15,12 +16,14 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/toast"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
@@ -59,10 +62,52 @@ func main() {
 		log.Printf("guios2: %v", err)
 	}
 	var panes *term.Panes
-	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }})
+	toasts := toast.New()
+	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }, Notify: toasts.Show})
 	keys.StoreActions(router, st)
 	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
 	panes.Gone = func(id string) bool { return st.Pane(id) == nil }
+	panes.Hooks.Notify = toasts.Show
+	panes.Hooks.Shell = func(id string) string {
+		if p := st.Pane(id); p != nil {
+			return p.Data.Peek().Shell
+		}
+		return ""
+	}
+	panes.Hooks.PasteBuffer = func(id string) {
+		p := st.Pane(id)
+		if p == nil {
+			return
+		}
+		c := ui.Current()
+		st.PasteBuffer(p.Session, id, func(err error) {
+			if err != nil {
+				c.Post(func() { toasts.Show(locales.KeysNoBuffer()) })
+			}
+		})
+	}
+	panes.Hooks.Capture = func(id string, done func([]byte, error)) {
+		p := st.Pane(id)
+		if p == nil {
+			done(nil, nil)
+			return
+		}
+		c := ui.Current()
+		st.Capture(p.Session, id, 200, 20000, func(raw json.RawMessage, err error) {
+			c.Post(func() { done(raw, err) })
+		})
+	}
+	panes.Hooks.Buffer = func(id, text string) {
+		if p := st.Pane(id); p != nil {
+			st.SetBuffer(p.Session, text)
+		}
+	}
+	panes.Actions(router, func() string {
+		if s := st.Session(st.Selected.Peek()); s != nil {
+			return s.Focus.Peek()
+		}
+		return ""
+	})
 	slot.Register(slot.Terminal, panes.Slot)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
@@ -83,6 +128,7 @@ func main() {
 				pr.Apply()
 				sh.View()
 				keys.Card(router)
+				toasts.View()
 				connect(ui.Current(), st)
 			}),
 		})
