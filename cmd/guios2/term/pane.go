@@ -55,6 +55,9 @@ type Pane struct {
 	findQuery *ui.Signal[string]
 	found     *ui.Signal[terminal.SearchStatus]
 
+	armed   *ui.Signal[string]
+	waiting string
+
 	hooks *Hooks
 	ctx   *ui.Context
 	view  ui.Element
@@ -110,6 +113,7 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		history:    ui.NewSignal[*scrollback](nil),
 		historyVer: ui.NewSignal(0),
 
+		armed:     ui.NewSignal(""),
 		finding:   ui.NewSignal(false),
 		findAgain: ui.NewSignal(0),
 		findQuery: ui.NewSignal(""),
@@ -147,30 +151,39 @@ func (p *Pane) show(focus func() bool) ui.Element {
 	c := ui.Current()
 	p.ctx = c
 	p.once.Do(func() { go p.attach(c) })
-	box := ui.Box().Style(fill)
+	box := ui.Box().Style(fill, s.Overflow(s.Clip))
 	box.Children(func() {
-		ui.Dynamic(func() {
-			t := p.term.Get()
-			if t == nil {
-				ui.Text(func() string { return stateText(p.State.Get(), p.Err.Get()) }).
-					Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				return
-			}
-			if m := p.copy.Get(); m != nil {
-				p.view = p.copyView(c, t, m)
-			} else {
-				p.view = terminal.View(t).Style(fill)
-			}
-			if focus() {
-				p.view.Focus()
-			}
+		ui.Box().Style(liftBox, s.Top(func() float32 { return -p.lift() }), s.Bottom(p.lift)).Children(func() {
+			p.body(c, focus)
 		})
+		p.decisionBar()
 		p.scrollbackDialog()
 		ui.Show(func() bool { return p.finding.Get() && p.term.Get() != nil && p.copy.Get() == nil }, func() {
 			p.findBar(p.term.Peek())
 		})
 	})
 	return box
+}
+
+var liftBox = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0))
+
+func (p *Pane) body(c *ui.Context, focus func() bool) {
+	ui.Dynamic(func() {
+		t := p.term.Get()
+		if t == nil {
+			ui.Text(func() string { return stateText(p.State.Get(), p.Err.Get()) }).
+				Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			return
+		}
+		if m := p.copy.Get(); m != nil {
+			p.view = p.copyView(c, t, m)
+		} else {
+			p.view = terminal.View(t).Style(fill)
+		}
+		if focus() {
+			p.view.Focus()
+		}
+	})
 }
 
 func stateText(st State, err string) string {
@@ -221,7 +234,7 @@ func (p *Pane) attach(c *ui.Context) {
 		}
 	}
 	if k := p.Keys; k != nil {
-		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return k.Key(p.ID, mods, key) }
+		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return p.barKey(mods, key) || k.Key(p.ID, mods, key) }
 		o.OnText = func(text string) bool { return k.Text(p.ID, text) }
 	}
 	o.OnSearch = func(st terminal.SearchStatus) { p.found.Set(st) }

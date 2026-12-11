@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
@@ -119,6 +120,11 @@ func main() {
 			c.Post(func() { done(raw, err) })
 		})
 	}
+	var uiCtx *ui.Context
+	ib := inbox.New(func(fn func()) { uiCtx.Post(fn) })
+	ib.Notify = toasts.Show
+	st.Listen(ib.Event)
+	panes.Hooks.Inbox = ib
 	panes.Hooks.Buffer = func(id, text string) {
 		if p := st.Pane(id); p != nil {
 			st.SetBuffer(p.Session, text)
@@ -154,7 +160,8 @@ func main() {
 				nv.View()
 				keys.Card(router)
 				toasts.View()
-				connect(ui.Current(), st, hm, tm)
+				uiCtx = ui.Current()
+				connect(uiCtx, st, hm, tm, ib)
 			}),
 		})
 	})
@@ -163,7 +170,7 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model) {
+func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model, ib *inbox.Inbox) {
 	go func() {
 		wait := time.Second
 		for {
@@ -181,6 +188,7 @@ func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Mode
 				st.Conn.Set(store.Conn{Phase: store.Connected})
 				hm.Attach(c, cl)
 				tm.Attach(c, cl)
+				ib.SetSource(cl)
 			})
 			cl.Go("subscribe", nil, nil)
 			cl.WatchHosts(hm.Refresh)
@@ -191,6 +199,7 @@ func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Mode
 				st.Conn.Set(store.Conn{Phase: store.Lost})
 				hm.Detach()
 				tm.Detach()
+				ib.SetSource(nil)
 			})
 			time.Sleep(wait)
 		}
