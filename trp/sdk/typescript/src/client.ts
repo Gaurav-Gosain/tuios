@@ -8,14 +8,14 @@
 
 import { FrameReader, Family, Type, encode as encodeFrame } from "./frame.ts";
 import type { Frame } from "./frame.ts";
-import { ConnectionClosed } from "./carrier.ts";
+import { ConnectionClosed, PinMismatch } from "./carrier.ts";
 import type { Conn, Stream } from "./carrier.ts";
 import {
   Auth, AuthResult, Error as ErrorMsg, Event, Hello, PaneSeq, Ping, Pong, StreamOpen, Verb, VerbResult, Welcome,
 } from "./messages.ts";
 import { fingerprint, signProof } from "./sshsig.ts";
 import type { Signer } from "./sshsig.ts";
-import { fromUTF8, utf8 } from "./bytes.ts";
+import { concat, fromUTF8, sha256, utf8 } from "./bytes.ts";
 import { Queue, TimeoutError, withTimeout } from "./queue.ts";
 import { InputLog, InputStream, PaneOutput, PaneStream } from "./panes.ts";
 
@@ -35,6 +35,30 @@ export const CODE_PROTOCOL = 1;
 export const CODE_NOT_AUTHORIZED = 2;
 export const CODE_TIMEOUT = 3;
 export const CODE_NOT_ALLOWED = 4;
+
+/** The DER SubjectPublicKeyInfo of an Ed25519 key is this prefix and the key. */
+const ED25519_SPKI_PREFIX = new Uint8Array([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
+
+/** The pin of a node id: the 32-byte Ed25519 key of a server. */
+export function pinOfNode(node: Uint8Array): Promise<Uint8Array> {
+  return sha256(concat(ED25519_SPKI_PREFIX, node));
+}
+
+/**
+ * Check Welcome.node against the pin that the carrier checked (section 5.2
+ * of the spec). Returns the node id, or an empty array when the server sent
+ * none. Throws ProtocolError for a node id that is not 32 bytes and
+ * PinMismatch for one that gives another pin.
+ */
+export async function checkNode(node: Uint8Array, pin: Uint8Array): Promise<Uint8Array> {
+  if (node.length === 0) return node;
+  if (node.length !== 32) throw new ProtocolError("the server sent a node id that is not 32 bytes");
+  const got = await pinOfNode(node);
+  if (got.length !== pin.length || got.some((b, i) => b !== pin[i])) {
+    throw new PinMismatch("the node id in Welcome does not match the server key");
+  }
+  return node;
+}
 
 /** The server broke the session protocol. */
 export class ProtocolError extends ConnectionClosed {
@@ -80,6 +104,12 @@ export interface SessionOptions {
   signers: Signer[];
   /** The session part of the target, such as work in tuios://host/work. */
   session?: string;
+  /**
+   * The 32-byte pin that the carrier checked. With it, the client refuses a
+   * Welcome whose node id gives another pin. Without it, the client takes no
+   * node id.
+   */
+  pin?: Uint8Array;
   build?: string;
   caps?: bigint;
   /** The resume token of an earlier Welcome, for a resume (section 7.2). */
@@ -144,6 +174,8 @@ export class Client {
   resumed = false;
   caps = 0n;
   principal = "";
+  /** The server's node id from Welcome, checked against the pin. Empty when the server sent none. */
+  node: Uint8Array = new Uint8Array(0);
   keyFingerprint = "";
   /** The round trip of the last heartbeat, in milliseconds. */
   rttMs: number | undefined;
@@ -231,6 +263,14 @@ export class Client {
         if (f.type === Type.WELCOME) {
           const wel = Welcome.decode(f.body);
           if (wel.sessionId.length !== 16) throw new ProtocolError("the server sent a session id that is not 16 bytes");
+          if (opts.pin) {
+            try {
+              this.node = await checkNode(wel.node, opts.pin);
+            } catch (e) {
+              this.conn.close(CODE_PROTOCOL, (e as Error).message);
+              throw e;
+            }
+          }
           this.sessionId = wel.sessionId;
           this.resumeToken = wel.resumeToken;
           this.resumed = wel.resumed;

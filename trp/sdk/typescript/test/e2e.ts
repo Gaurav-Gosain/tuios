@@ -1,6 +1,6 @@
 // End-to-end checks of the TypeScript SDK, run by e2e/tui/trp_typescript_test.go.
 //
-//   node test/e2e.ts reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
+//   node test/e2e.ts reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE [--liar-target URI --liar-pin PIN]
 //   node test/e2e.ts tuios     --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
 //
 // "reference" runs against a server made of the Go session layer of
@@ -11,7 +11,7 @@
 
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { NotAuthorized, PinMismatch, VerbError, connect, fromUTF8, loadKey, toHex } from "../src/node.ts";
+import { NotAuthorized, PinMismatch, VerbError, connect, fromUTF8, loadKey, parsePin, pinOfNode, toHex } from "../src/node.ts";
 import type { Client, PaneOutput } from "../src/node.ts";
 
 const WRONG_PIN = "SHA256:" + "A".repeat(43);
@@ -47,11 +47,19 @@ const { positionals, values: a } = parseArgs({
     key: { type: "string" },
     "stranger-key": { type: "string" },
     out: { type: "string" },
+    "liar-target": { type: "string" },
+    "liar-pin": { type: "string" },
   },
 });
 const mode = positionals[0];
 const target = a.target!;
 const pin = a.pin!;
+
+async function nodeChecks(c: Client): Promise<void> {
+  want(c.node.length === 32, "the Welcome gave a node id of " + c.node.length + " bytes");
+  want(toHex(await pinOfNode(c.node)) === toHex(parsePin(pin)), "the node id does not give the pin");
+  ok("node id", { node: c.node });
+}
 
 async function refusals(): Promise<void> {
   try {
@@ -69,6 +77,17 @@ async function refusals(): Promise<void> {
   } catch (e) {
     if (!(e instanceof NotAuthorized)) throw e;
     ok("unknown key", { error: e.message });
+  }
+  if (a["liar-target"]) {
+    try {
+      const c = await connect(a["liar-target"], { pin: a["liar-pin"]!, signers: [loadKey(a.key!)], timeoutMs: 15_000 });
+      c.close();
+      throw new Check("a Welcome whose node id gives another pin was taken");
+    } catch (e) {
+      if (!(e instanceof PinMismatch)) throw e;
+      want(e.message.includes("node id"), "the refusal does not name the node id: " + e.message);
+      ok("node id that gives another pin", { error: e.message });
+    }
   }
 }
 
@@ -88,6 +107,7 @@ async function reference(): Promise<void> {
   note("connected", { session: c.sessionId, principal: c.principal, resumed: c.resumed });
   want(c.sessionId.length === 16 && c.principal.startsWith("SHA256:"), "the Welcome has no session id or principal");
   want(c.principal === c.keyFingerprint, "the principal " + c.principal + " is not the key " + c.keyFingerprint);
+  await nodeChecks(c);
   want(!c.resumed, "a new session says it resumed");
 
   const params = { n: 7, text: "h\xe9llo", list: [1, 2] };
@@ -167,6 +187,7 @@ async function reference(): Promise<void> {
 async function againstTuios(): Promise<void> {
   const c = await connect(target, { pin, signers: [loadKey(a.key!)] });
   note("connected", { session: c.sessionId, principal: c.principal, target_session: c.session });
+  await nodeChecks(c);
   const sessions = await c.call("list-sessions");
   const names = (sessions.sessions ?? []).map((s: { name?: string }) => s.name);
   want(names.includes("work"), "list-sessions gave " + JSON.stringify(names));

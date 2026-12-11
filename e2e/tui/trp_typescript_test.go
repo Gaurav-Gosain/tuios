@@ -114,11 +114,19 @@ func (p *tsRefPeer) logText() string {
 	return strings.Join(p.log, "\n")
 }
 
-func startTSRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenOptions) *tsRefPeer {
+func startTSRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenOptions, liar bool) *tsRefPeer {
 	t.Helper()
 	id, err := transport.GenerateIdentity()
 	if err != nil {
 		t.Fatal(err)
+	}
+	node := id.Node()
+	if liar {
+		other, err := transport.GenerateIdentity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		node = other.Node()
 	}
 	ln, err := transport.Listen("127.0.0.1:0", id, opts)
 	if err != nil {
@@ -127,7 +135,7 @@ func startTSRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenOp
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); _ = ln.Close() })
 	p := &tsRefPeer{pin: id.Pin().String(), addr: ln.Addr().String(), rings: map[string]*session.OutputRing{}, inputs: map[string]*session.InputState{}}
-	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey()}
+	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey(), Node: node}
 	go func() {
 		for {
 			c, err := ln.Accept(ctx)
@@ -308,15 +316,17 @@ func TestTRPTypeScriptSDKConformance(t *testing.T) {
 func TestTRPTypeScriptSDKAgainstTheGoSession(t *testing.T) {
 	node := trpNode(t)
 	key, stranger, authorized := tsSDKKeys(t)
-	peer := startTSRefPeer(t, authorized, transport.ListenOptions{NoQUIC: true})
+	peer := startTSRefPeer(t, authorized, transport.ListenOptions{NoQUIC: true}, false)
+	liar := startTSRefPeer(t, authorized, transport.ListenOptions{NoQUIC: true}, true)
 	art := filepath.Join(artifactDir(t), "typescript-sdk-reference.json")
 	out, err := runTSSDK(t, node, trpSDKEnv(), "test/e2e.ts", "reference",
-		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art)
+		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art,
+		"--liar-target", "tuios://"+liar.addr, "--liar-pin", liar.pin)
 	t.Logf("SDK run:\n%s", out)
 	if err != nil {
 		t.Fatalf("ASSERTION: the TypeScript SDK failed against the Go session layer: %v\nserver log:\n%s", err, peer.logText())
 	}
-	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS flow control", "PASS resume", "PASS wrong pin", "PASS unknown key"} {
+	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS flow control", "PASS resume", "PASS wrong pin", "PASS unknown key", "PASS node id", "PASS node id that gives another pin"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("ASSERTION: the SDK run has no %q line\nserver log:\n%s", want, peer.logText())
 		}
@@ -364,7 +374,7 @@ func TestTRPTypeScriptSDKAgainstTuios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the TypeScript SDK failed against tuios: %v\nserver log:\n%s", err, trpReadLog(srv.log))
 	}
-	for _, want := range []string{"PASS sessions", "PASS stream-pane", "PASS daemon error", "PASS events", "PASS wrong pin", "PASS unknown key"} {
+	for _, want := range []string{"PASS node id", "PASS sessions", "PASS stream-pane", "PASS daemon error", "PASS events", "PASS wrong pin", "PASS unknown key"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("ASSERTION: the SDK run has no %q line", want)
 		}

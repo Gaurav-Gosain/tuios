@@ -26,7 +26,7 @@ export function parseTarget(target: string): { host: string; port: number; sessi
 }
 
 /** Options of connect: the session options, the pin, and the keys. */
-export interface ConnectOptions extends Omit<SessionOptions, "signers" | "session"> {
+export interface ConnectOptions extends Omit<SessionOptions, "signers" | "session" | "pin"> {
   /** The pin of the server key, SHA256: and 43 base64 characters. */
   pin: string | Uint8Array;
   /** The keys to prove. Default: the keys of ssh-agent and the default key files. */
@@ -42,5 +42,5 @@ export async function connect(target: string, opts: ConnectOptions): Promise<Cli
   const pin = typeof opts.pin === "string" ? parsePin(opts.pin) : opts.pin;
   const signers = opts.signers ?? (await defaultSigners());
   const conn = await dialTCP(host, port, pin, { timeoutMs: opts.timeoutMs });
-  return Client.start(conn, { ...opts, signers, session });
+  return Client.start(conn, { ...opts, pin, signers, session });
 }
