@@ -1,0 +1,286 @@
+package copymode
+
+import (
+	"math"
+	"strings"
+	"unicode"
+
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+)
+
+// Look is how copy mode shows its rows: the terminal's font, the height of
+// a row and the room around the rows.
+type Look struct {
+	Font       terminal.Font
+	RowHeight  float32
+	PadX, PadY float32
+}
+
+func (l Look) cellWidth() float32 {
+	size := l.Font.Size
+	if size == 0 {
+		size = 13
+	}
+	return float32(math.Ceil(float64(size * 0.6)))
+}
+
+var (
+	box    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip))
+	status = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.Padding(0, 2))
+	chip   = s.Of(s.Padding(2, 8), s.Radius(6), s.Background(theme.AccentSoft), s.TextColor(theme.AccentText),
+		s.FontSize(11), s.FontWeight(s.Semibold), s.SingleLine(true), s.NoShrink(true))
+	note  = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
+	where = s.Of(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
+)
+
+type client struct {
+	m    *Mode
+	done func(Effect)
+}
+
+func (c client) InsertText(text string, _ bool, _, _ int) { c.done(c.m.Text(text)) }
+func (client) Compose(string, int, bool, int, int)        {}
+func (client) EndComposition()                            {}
+func (client) TextInputState() ui.TextInputState          { return ui.TextInputState{} }
+
+// View shows m in the current parent and takes the keys typed in it. rows
+// is how many rows fit. done hears each key's effect, after the view
+// shows it.
+func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
+	ver := ui.NewSignal(0)
+	after := func(e Effect) {
+		ver.Set(ver.Peek() + 1)
+		if done != nil {
+			done(e)
+		}
+	}
+	ui.Watch(rows, func(n, _ int) {
+		m.SetShown(n)
+		ver.Set(ver.Peek() + 1)
+	})
+	rowH := look.RowHeight
+	cellW := look.cellWidth()
+	el := ui.Column().Style(box, s.Padding(look.PadY, look.PadX)).Label(locales.CopyModeLabel())
+	el.TextClient(client{m, after})
+	el.OnKey(func(k ui.KeyEvent) bool {
+		if keys.TypesText(k.Mods, k.Key) {
+			return false
+		}
+		if name, ok := keys.KeyString(k.Mods, k.Key); ok {
+			after(m.Key(name))
+		}
+		return true
+	})
+	pressed := false
+	el.OnPointer(func(p ui.PointerEvent) {
+		switch {
+		case p.Kind == ui.PointerPress && p.Button == 0:
+			pressed = true
+		case p.Kind == ui.PointerMove && pressed:
+		default:
+			pressed = pressed && p.Kind != ui.PointerRelease && p.Kind != ui.PointerCancel
+			return
+		}
+		y := int(math.Floor(float64((p.Y - look.PadY) / rowH)))
+		x := int(math.Floor(float64((p.X - look.PadX) / cellW)))
+		m.Point(y, x, p.Kind == ui.PointerMove)
+		after(Effect{})
+	})
+	c := ui.Current()
+	el.Children(func() {
+		ui.Dynamic(func() {
+			ver.Get()
+			dark := c.Theme().Dark
+			th := terminal.LightTheme()
+			if dark {
+				th = terminal.DarkTheme()
+			}
+			m.restyle(th, dark)
+			light, darkPal := theme.Palettes(theme.Hue.Get())
+			pal := &light
+			if dark {
+				pal = &darkPal
+			}
+			rowStyle := s.Of(s.Font(look.Font.Family), s.FontSize(look.Font.Size), s.Height(rowH), s.NoShrink(true), s.SingleLine(true))
+			for y := m.top; y < min(m.top+m.shown, len(m.rows)); y++ {
+				ui.Spans(m.rowSpans(y, th, pal)).Style(rowStyle)
+			}
+			ui.Spacer()
+			ui.Row().Style(status, s.Height(rowH+6)).Children(func() {
+				ui.Text(m.modeName()).Style(chip)
+				switch {
+				case m.searching:
+					prompt := "/"
+					if m.back {
+						prompt = "?"
+					}
+					ui.Text(prompt+m.editing+"▏").Style(s.Font(look.Font.Family), s.FontSize(12.5), s.TextColor(theme.Text))
+				case m.message != "":
+					ui.Text(m.message).Style(note)
+				}
+				ui.Spacer()
+				ui.Text(locales.CopyModeWhere(m.cy+1, len(m.rows), m.cx+1)).Style(where)
+			})
+		})
+	})
+	return el
+}
+
+func (m *Mode) modeName() string {
+	switch m.visual {
+	case visualChar:
+		return locales.CopyModeVisual()
+	case visualLine:
+		return locales.CopyModeVisualLine()
+	case visualBlock:
+		return locales.CopyModeVisualBlock()
+	}
+	if m.hints != nil {
+		return locales.CopyModeHints()
+	}
+	return locales.CopyModeNormal()
+}
+
+func (m *Mode) hits(row []rune) []bool {
+	q := []rune(m.query)
+	hit := make([]bool, len(row)+1)
+	if len(q) == 0 {
+		return hit
+	}
+	fold := strings.ToLower(m.query) == m.query
+	for x := 0; x+len(q) <= len(row); x++ {
+		ok := true
+		for i, r := range q {
+			ch := row[x+i]
+			if fold {
+				ch = unicode.ToLower(ch)
+			}
+			if ch != r {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			for i := range q {
+				hit[x+i] = true
+			}
+		}
+	}
+	return hit
+}
+
+const (
+	plain = iota
+	found
+	picked
+	cursor
+)
+
+func (m *Mode) rowSpans(y int, th *terminal.Theme, pal *theme.Palette) []ui.Span {
+	row := m.rows[y]
+	if m.hints != nil {
+		return m.hintSpans(y, th, pal)
+	}
+	looks := [...][]s.Attr{
+		found:  {s.Background(pal.NeedSoft)},
+		cursor: {s.Background(pal.Accent), s.TextColor(pal.AccentInk)},
+	}
+	from, to, sel := m.span(y)
+	hit := m.hits(row)
+	selBg, selFg := th.Selection, th.SelectionText
+	if selBg == (s.Color{}) {
+		selBg = th.Foreground.Alpha(0.33)
+	}
+	pickedLook := []s.Attr{s.Background(selBg)}
+	if selFg != (s.Color{}) {
+		pickedLook = append(pickedLook, s.TextColor(selFg))
+	}
+	kind := func(x int) int {
+		switch {
+		case y == m.cy && x == m.cx:
+			return cursor
+		case sel && x >= from && x < to:
+			return picked
+		case x < len(row) && hit[x]:
+			return found
+		}
+		return plain
+	}
+	var rowSt []cellStyle
+	if y < len(m.styles) {
+		rowSt = m.styles[y]
+	}
+	cell := func(x int) cellStyle {
+		if x < len(rowSt) {
+			return rowSt[x]
+		}
+		return cellStyle{}
+	}
+	n := len(row)
+	if y == m.cy {
+		n = max(n, m.cx+1)
+	}
+	var spans []ui.Span
+	for x := 0; x < n; {
+		k, cs := kind(x), cell(x)
+		end := x + 1
+		for end < n && kind(end) == k && cell(end) == cs {
+			end++
+		}
+		var b strings.Builder
+		for i := x; i < end; i++ {
+			if i < len(row) {
+				b.WriteRune(row[i])
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		over := looks[k]
+		if k == picked {
+			over = pickedLook
+		}
+		spans = append(spans, cs.span(b.String(), th.Foreground, th.Background, over...))
+		x = end
+	}
+	if len(spans) == 0 {
+		spans = []ui.Span{{Text: " "}}
+	}
+	return spans
+}
+
+func (m *Mode) hintSpans(y int, th *terminal.Theme, pal *theme.Palette) []ui.Span {
+	row := m.rows[y]
+	base := s.TextColor(th.Foreground)
+	var spans []ui.Span
+	x := 0
+	for _, h := range m.hints {
+		if h.y != y {
+			continue
+		}
+		if h.x > x {
+			spans = append(spans, ui.Span{Text: string(row[x:h.x]), Style: base})
+		}
+		if strings.HasPrefix(h.label, m.typed) {
+			n := min(len(h.label), h.n)
+			spans = append(spans,
+				ui.Span{Text: h.label[:n], Style: s.Of(s.Background(pal.Accent), s.TextColor(pal.AccentInk), s.FontWeight(s.Bold))},
+				ui.Span{Text: string(row[h.x+n : h.x+h.n]), Style: s.Of(base, s.Background(pal.NeedSoft))})
+		} else {
+			spans = append(spans, ui.Span{Text: string(row[h.x : h.x+h.n]), Style: base})
+		}
+		x = h.x + h.n
+	}
+	if x < len(row) {
+		spans = append(spans, ui.Span{Text: string(row[x:]), Style: base})
+	}
+	if len(spans) == 0 {
+		spans = []ui.Span{{Text: " "}}
+	}
+	return spans
+}

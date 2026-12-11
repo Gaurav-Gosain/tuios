@@ -10,6 +10,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
@@ -43,12 +44,14 @@ type Pane struct {
 	// in it. Set it before the pane shows.
 	Keys Keys
 
-	term *ui.Signal[*terminal.Terminal]
-	view ui.Element
-	set  settings.Settings
-	open func() (link, error)
-	once sync.Once
-	link link
+	term  *ui.Signal[*terminal.Terminal]
+	copy  *ui.Signal[*copymode.Mode]
+	hooks *Hooks
+	view  ui.Element
+	set   settings.Settings
+	open  func() (link, error)
+	once  sync.Once
+	link  link
 }
 
 // Keys takes keys and text typed in a pane, as the tuios key router.
@@ -92,6 +95,7 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		Err:   ui.NewSignal(""),
 		Title: ui.NewSignal(""),
 		term:  ui.NewSignal[*terminal.Terminal](nil),
+		copy:  ui.NewSignal[*copymode.Mode](nil),
 	}
 }
 
@@ -133,7 +137,11 @@ func (p *Pane) show(focus func() bool) ui.Element {
 					Style(s.Margin(14), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				return
 			}
-			p.view = terminal.View(t).Style(fill)
+			if m := p.copy.Get(); m != nil {
+				p.view = p.copyView(c, t, m)
+			} else {
+				p.view = terminal.View(t).Style(fill)
+			}
 			if focus() {
 				p.view.Focus()
 			}

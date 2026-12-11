@@ -103,7 +103,9 @@ func KeyString(mods ui.Modifiers, key ui.Key) (string, bool) {
 	return b.String(), true
 }
 
-func typesText(mods ui.Modifiers, key ui.Key) bool {
+// TypesText reports whether a key press types text: a letter, a sign or
+// space, with no modifier but Shift.
+func TypesText(mods ui.Modifiers, key ui.Key) bool {
 	if mods&^ui.Shift != 0 {
 		return false
 	}
