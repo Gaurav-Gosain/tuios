@@ -39,17 +39,17 @@ type paneView struct {
 	key  string
 	ring *session.OutputRing
 
-	mu      sync.Mutex
-	term    vt.Terminal
-	marks   []outMark
-	lastOut time.Time
-	ackOut  uint64
-	ackSeq  uint64
-	resized bool
-	inState bool
-	notify  chan struct{}
-	imageAt uint64
-	image   bool
+	mu       sync.Mutex
+	term     vt.Terminal
+	marks    []outMark
+	lastOut  time.Time
+	ackOut   uint64
+	ackSeq   uint64
+	resized  bool
+	inState  bool
+	notify   chan struct{}
+	cutAt    uint64
+	cutFrame []byte
 }
 
 func newPaneView(id uint64, pane string, ring *session.OutputRing) *paneView {
@@ -86,8 +86,17 @@ func (v *paneView) write(data []byte) {
 func (v *paneView) noteImage() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.imageAt, v.image = v.ring.End(), true
+	if v.term != nil && v.cutFrame == nil {
+		v.cutAt, v.cutFrame = v.ring.End(), keyframe(v.term)
+	}
 	v.wakeLocked()
+}
+
+func (v *paneView) cutLocked() (uint64, []byte) {
+	if v.cutFrame != nil && v.cutAt < v.ring.Start() {
+		v.cutFrame = nil
+	}
+	return v.cutAt, v.cutFrame
 }
 
 func (v *paneView) resize(w, h int) {
@@ -134,6 +143,9 @@ func (v *paneView) ack(a *msg.PaneStateAck) {
 	if a.Seq > v.ackSeq {
 		v.ackSeq = a.Seq
 	}
+	if v.cutFrame != nil && v.ackOut > v.cutAt {
+		v.cutFrame = nil
+	}
 	v.wakeLocked()
 }
 
@@ -141,7 +153,7 @@ func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Durat
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	end := v.ring.End()
-	if v.term == nil || end-v.ackOut < stateLagBytes || v.image && v.imageAt >= v.ackOut {
+	if v.term == nil || end-v.ackOut < stateLagBytes || v.cutFrame != nil {
 		return false, 0
 	}
 	limit := minRTT + stateLagSlack
@@ -155,6 +167,16 @@ func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Durat
 		}
 	}
 	return false, 0
+}
+
+func (v *paneView) enterState() (uint64, []byte, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if at, rp := v.cutLocked(); rp != nil {
+		return at, rp, false
+	}
+	v.inState = true
+	return 0, nil, true
 }
 
 func (v *paneView) setInState(on bool) {
@@ -174,11 +196,16 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 			if !ok {
 				return
 			}
-			inState = behind
-			if !inState {
+			if !behind {
 				return
 			}
-			v.setInState(true)
+			at, rp, on := v.enterState()
+			if !on {
+				from, replay = at, rp
+				a.cs.s.cfg.Logf("trp: pane %s holds an image the client has not seen, sending output from %d", v.pane, at)
+				continue
+			}
+			inState = true
 			a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
 			continue
 		}
@@ -265,6 +292,10 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		quiet := max(srtt, 200*time.Millisecond)
 
 		v.mu.Lock()
+		if at, rp := v.cutLocked(); rp != nil {
+			v.mu.Unlock()
+			return at, rp, true
+		}
 		wake := v.notify
 		if s := sent[v.ackSeq]; s != nil && v.ackSeq > baseSeq {
 			base, baseSeq, progressAt = s, v.ackSeq, now
