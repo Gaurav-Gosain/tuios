@@ -4,7 +4,7 @@ package session
 
 import (
 	"bufio"
-	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func holdConnections(sock, out, args string) {
@@ -124,43 +126,68 @@ func runHolders(t *testing.T, d *Daemon, sess *Session, window, sock string, hol
 // TestAnExecLineHoldsAtMostOneShareOfHerdrStreams: the children of an exec
 // line are live, in no pane and on no terminal, so each pid was its own
 // share, and one line that starts many helpers took the connections kept
-// for every pane. The children of one exec line share its process group, and
-// that group must draw on one share.
+// for every pane. Keyed by process group, a line that ran set -m still gave
+// each job a share of its own. Every child of one exec line must draw on one
+// share.
 func TestAnExecLineHoldsAtMostOneShareOfHerdrStreams(t *testing.T) {
 	skipWithoutPeerPID(t)
-	d, sp := startTestDaemon(t)
-	makeSessionWithWindow(t, d, "exec-herdr")
-	dir := t.TempDir()
-	sub := `{"id":"1","method":"events.subscribe","params":{"subscriptions":[{"type":"workspace.created"}]}}` + "\n"
-	const holders = 10
-	var cmds []string
-	for i := range holders {
-		cmds = append(cmds, helperCommand(t, HerdrSocketPath(sp), filepath.Join(dir, fmt.Sprintf("h%d", i)), "hold", fmt.Sprintf("%d|%s|%s", herdrStreamsPerCaller, sub, "subscription_started"))+" &")
-	}
-	script := filepath.Join(dir, "holders.sh")
-	if err := os.WriteFile(script, []byte(strings.Join(cmds, "\n")+"\nwait\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		runExecLine(ctx, "sh "+script, dir, time.Minute)
-	}()
-	t.Cleanup(func() { cancel(); <-done })
-	total := 0
-	for i := range holders {
-		n, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, filepath.Join(dir, fmt.Sprintf("h%d", i)))))
-		if err != nil {
-			t.Fatalf("holder %d: %v", i, err)
+	for _, jobs := range []string{"", "set -m"} {
+		name := "jobs in the line's group"
+		if jobs != "" {
+			name = "jobs under set -m"
 		}
-		total += n
-	}
-	if total == 0 {
-		t.Fatal("setup: the exec line was served no event stream")
-	}
-	if total > maxConnsPerPane {
-		t.Fatalf("ASSERTION: one exec line holds %d herdr event streams, want at most %d", total, maxConnsPerPane)
+		t.Run(name, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			makeSessionWithWindow(t, d, "exec-herdr")
+			dir := t.TempDir()
+			sub := `{"id":"1","method":"events.subscribe","params":{"subscriptions":[{"type":"workspace.created"}]}}` + "\n"
+			const holders = 10
+			lines := []string{
+				"echo $$ > " + filepath.Join(dir, "pid"),
+				"while [ ! -e " + filepath.Join(dir, "go") + " ]; do sleep 0.05; done",
+				jobs,
+			}
+			for i := range holders {
+				lines = append(lines, helperCommand(t, HerdrSocketPath(sp), filepath.Join(dir, fmt.Sprintf("h%d", i)), "hold", fmt.Sprintf("%d|%s|%s", herdrStreamsPerCaller, sub, "subscription_started"))+" &")
+			}
+			script := filepath.Join(dir, "holders.sh")
+			if err := os.WriteFile(script, []byte(strings.Join(append(lines, "wait"), "\n")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			req, err := json.Marshal(map[string]any{"id": 1, "verb": "exec", "params": map[string]any{"line": "sh " + script, "cwd": dir, "timeout_ms": 60_000}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			vc := dialVerb(t, sp)
+			vc.send(t, string(req))
+			shell, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, filepath.Join(dir, "pid"))))
+			if err != nil {
+				t.Fatalf("exec shell pid: %v", err)
+			}
+			own, _ := unix.Getsid(0)
+			if sid, err := unix.Getsid(shell); err != nil {
+				t.Fatalf("exec shell session: %v", err)
+			} else if jobs != "" && sid == own {
+				t.Skip("exec lines run in the daemon's session on this tree, so set -m jobs are not one share here")
+			}
+			if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			total := 0
+			for i := range holders {
+				n, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, filepath.Join(dir, fmt.Sprintf("h%d", i)))))
+				if err != nil {
+					t.Fatalf("holder %d: %v", i, err)
+				}
+				total += n
+			}
+			if total == 0 {
+				t.Fatal("setup: the exec line was served no event stream")
+			}
+			if total > maxConnsPerPane {
+				t.Fatalf("ASSERTION: one exec line holds %d herdr event streams, want at most %d", total, maxConnsPerPane)
+			}
+		})
 	}
 }
 
