@@ -46,14 +46,14 @@ require (
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
-	tuios.dev/loom v0.2.3-0.20261211054630-8ca6ff9ecd12
+	tuios.dev/loom v0.2.3-0.20261211133020-edc17a142abe
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5
-	tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c
+	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
 	tuios.dev/trp v0.0.0-20261211090036-59f754ed98f0
 	tuios.dev/vt v0.3.4-0.20261211115319-838ed833632a
 )
