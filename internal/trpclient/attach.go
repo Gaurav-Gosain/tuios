@@ -28,6 +28,8 @@ const maxPaneBuf = 4 << 20
 
 const outputChunk = 32 << 10
 
+const activityEvery = time.Second
+
 // Attach opens an attach of a full tuios client and returns the connection
 // the client speaks the attach protocol on, as on the local socket. Pane
 // output and input go on streams of their own. The attach goes on after a
@@ -400,6 +402,7 @@ func (b *bridge) pump() {
 }
 
 func (b *bridge) readLocal() {
+	var activityAt time.Time
 	for {
 		m, err := tuiosession.ReadMessage(b.remote)
 		if err != nil {
@@ -412,6 +415,13 @@ func (b *bridge) readLocal() {
 				b.input(pane, data)
 				continue
 			}
+		}
+		if m.Type == tuiosession.MsgClientActivity {
+			now := time.Now()
+			if now.Sub(activityAt) < activityEvery {
+				continue
+			}
+			activityAt = now
 		}
 		var buf bytes.Buffer
 		if err := tuiosession.WriteMessage(&buf, m); err != nil {
