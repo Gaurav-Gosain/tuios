@@ -83,7 +83,12 @@ type ServerConfig struct {
 	TokenKey *TokenKey
 	// TokenTTL overrides TokenTTL when not zero.
 	TokenTTL time.Duration
-	Caps     uint64
+	// Held, when set, says whether the server still holds the session a
+	// valid resume token names, for the principal that proved itself. A
+	// resume of a session it does not hold gets a new session, as with no
+	// token. Nil takes every valid token.
+	Held func(SessionID, Principal) bool
+	Caps uint64
 	// EarlyVerbs names the verbs a client may send before it proves its key,
 	// with a valid resume token. EarlyVerb answers them. Nil means
 	// DefaultEarlyVerbs. A verb on this list is open to anyone who holds a
@@ -273,7 +278,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 			}
 			transport.Admit(c)
 			sess.Principal = p
-			if tokOK && tok.BoundToPrincipal(p) {
+			if tokOK && tok.BoundToPrincipal(p) && (cfg.Held == nil || cfg.Held(tok.Session, p)) {
 				sess.ID, sess.Resumed = tok.Session, true
 			} else {
 				sess.ID = NewSessionID()

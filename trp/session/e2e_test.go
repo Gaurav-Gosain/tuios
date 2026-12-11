@@ -298,6 +298,37 @@ func TestE2EResumeTokenIsBoundToTheKey(t *testing.T) {
 	}
 }
 
+func TestE2EResumeNeedsAHeldSession(t *testing.T) {
+	alice := newSigner(t)
+	var held atomic.Bool
+	held.Store(true)
+	cfg := &ServerConfig{
+		Authorizer: authorizedFile(t, keyLine(alice, "alice")),
+		TokenKey:   NewTokenKey(),
+		Held:       func(SessionID, Principal) bool { return held.Load() },
+	}
+	r := newRig(t, cfg, false)
+	first, err := Handshake(ctx10(t), r.dial(t, true), &ClientConfig{Signers: []ssh.Signer{alice}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.next(t)
+	for _, want := range []bool{true, false} {
+		held.Store(want)
+		cs, err := Handshake(ctx10(t), r.dial(t, true), &ClientConfig{Signers: []ssh.Signer{alice}, ResumeToken: first.ResumeToken})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := r.next(t)
+		if res.err != nil {
+			t.Fatal(res.err)
+		}
+		if cs.Resumed != want || res.s.Resumed != want || (cs.ID == first.ID) != want {
+			t.Fatalf("held=%v: resumed=%v same id=%v", want, cs.Resumed, cs.ID == first.ID)
+		}
+	}
+}
+
 func TestE2EEarlyDataCarriesOnlyReadOnlyVerbs(t *testing.T) {
 	alice := newSigner(t)
 	served := make(chan string, 16)

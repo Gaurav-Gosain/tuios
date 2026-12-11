@@ -558,7 +558,8 @@ To resume, a client opens a new connection. In Hello, it sends the
 last byte that it holds for each pane.
 
 - When the token is valid and bound to the key or the agent token that the
-  client proves, the server continues the session. `Welcome.session_id` is the earlier id and
+  client proves, and the server still holds the session, the server
+  continues the session. `Welcome.session_id` is the earlier id and
   `Welcome.resumed` is true.
 - Otherwise the server starts a new session. It does not send an error.
 - For each pane, the server sends the bytes after the offset of the client
@@ -572,8 +573,12 @@ last byte that it holds for each pane.
 A resume token is opaque to the client. The server MUST bind it to the key
 or the agent token of the client and to the session, and MUST protect it
 from changes, for example with an HMAC. An agent token is bound by its id,
-so the server MUST NOT use an id again. A token SHOULD expire after at most
-24 hours. Each Welcome gives a new token. A token alone does not open a
+so the server MUST NOT use an id again. The server MUST NOT resume a session
+that it no longer holds, so a token never outlives the session it names. A
+server that resumes every valid token SHOULD give it an expiry of at most 24
+hours. A server that checks that it still holds the session MAY give a later
+expiry, so a session it holds for longer can still resume. Each Welcome gives
+a new token. A token alone does not open a
 session: the client must prove its key or give its agent token again on each
 connection, and the server takes the scopes of the agent token from that
 check, not from the session.
