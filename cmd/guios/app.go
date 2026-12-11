@@ -112,7 +112,7 @@ type App struct {
 
 	win     *mygo.Window
 	winOpen bool
-	tray    *mygo.Tray
+	tray    trayIcon
 
 	hosts        []*host
 	hostsWatch   atomic.Int64

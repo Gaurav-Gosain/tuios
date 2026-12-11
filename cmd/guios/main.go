@@ -85,6 +85,7 @@ func runApp() {
 			}
 			if a.tray != nil {
 				a.tray.SetMenu(a.trayMenu())
+				a.syncTrayInbox()
 			}
 		})
 	})

@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo"
 	"github.com/Gaurav-Gosain/mygo/plugins/updater"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -19,6 +20,15 @@ var trayTemplate []byte
 
 //go:embed icons/tray.png
 var trayColor []byte
+
+type trayIcon interface {
+	SetTitle(title string)
+	SetIcon(png []byte, template bool) error
+	SetMenu(m *mygo.Menu)
+	Dark() bool
+	Bounds() mygo.Rectangle
+	Destroy()
+}
 
 func showsTray(s settings.Settings) bool {
 	return runtime.GOOS != "darwin" || s.AppIcon != "dock"
@@ -97,51 +107,186 @@ func (a *App) trayMenu() *mygo.Menu {
 	}...))
 }
 
+const (
+	trayInboxShown = 8
+	trayInboxSlots = 2 * trayInboxShown
+)
+
+type trayInbox struct {
+	slots     [trayInboxSlots]traySlot
+	openInbox *mygo.MenuItem
+	sep       *mygo.MenuItem
+	listed    bool
+	gen       uint64
+}
+
+type traySlot struct {
+	item, allow, deny *mygo.MenuItem
+	key               string
+	label             string
+	freed             uint64
+	canAllow, canDeny bool
+}
+
+func (s *traySlot) show(label string, allow, deny bool) {
+	if label != s.label {
+		s.label = label
+		s.item.SetLabel(label)
+	}
+	if allow != s.canAllow {
+		s.canAllow = allow
+		s.allow.SetVisible(allow)
+	}
+	if deny != s.canDeny {
+		s.canDeny = deny
+		s.deny.SetVisible(deny)
+	}
+}
+
+func trayOffers(it daemonclient.AttentionItem, decision string) bool {
+	if it.RequestID == "" || !slices.Contains(it.Options, decision) {
+		return false
+	}
+	return decision == "deny" || len(it.Risk) == 0
+}
+
 func (a *App) trayInboxItems() []*mygo.MenuItem {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
+	ti := &a.pop.tray
+	*ti = trayInbox{}
 	var out []*mygo.MenuItem
+	for i := range ti.slots {
+		s := &ti.slots[i]
+		s.allow = &mygo.MenuItem{Label: locales.NoteAllow(), Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.trayClick(s, "once")) }}
+		s.deny = &mygo.MenuItem{Label: locales.NoteDeny(), Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.trayClick(s, "deny")) }}
+		open := &mygo.MenuItem{Label: locales.NoteOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.trayClick(s, "")) }}
+		s.item = &mygo.MenuItem{Hidden: true, Submenu: []*mygo.MenuItem{s.allow, s.deny, open}}
+		out = append(out, s.item)
+	}
+	ti.openInbox = &mygo.MenuItem{Label: locales.PopOpenInbox(), Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) {
+		a.update(func() {
+			a.showWindow()
+			if !a.ck.open {
+				a.toggleCockpit()
+			}
+		})
+	}}
+	ti.sep = mygo.Separator()
+	ti.sep.Hidden = true
+	return append(out, ti.openInbox, ti.sep)
+}
+
+func (a *App) trayClick(s *traySlot, decision string) func() {
+	key := s.key
+	return func() {
+		e, ok := a.trayTarget(key, decision)
+		if decision == "" {
+			a.showWindow()
+			if ok {
+				a.goToAgent(e.agent)
+			}
+			return
+		}
+		if !ok {
+			return
+		}
+		if trayAnswer != nil {
+			trayAnswer(a, e, decision)
+			return
+		}
+		a.popAnswer(e, decision)
+	}
+}
+
+var trayAnswer func(a *App, e popEntry, decision string)
+
+func (a *App) trayTarget(key, decision string) (popEntry, bool) {
+	if key == "" {
+		return popEntry{}, false
+	}
+	for _, e := range a.popEntries() {
+		if e.key != key || e.group != popNeeds || e.item == nil {
+			continue
+		}
+		if decision != "" && !trayOffers(*e.item, decision) {
+			return popEntry{}, false
+		}
+		it := *e.item
+		e.item = &it
+		return e, true
+	}
+	return popEntry{}, false
+}
+
+func (a *App) syncTrayInbox() {
+	ti := &a.pop.tray
+	if ti.openInbox == nil {
+		return
+	}
+	ti.gen++
+	want := map[string]popEntry{}
+	var order []string
 	for _, e := range a.popEntries() {
 		if e.group != popNeeds || e.item == nil {
 			continue
 		}
-		if len(out) == 8 {
+		if len(order) == trayInboxShown {
 			break
 		}
-		e := e
-		it := *e.item
+		want[e.key] = e
+		order = append(order, e.key)
+	}
+	held := map[string]bool{}
+	for i := range ti.slots {
+		s := &ti.slots[i]
+		if s.key == "" {
+			continue
+		}
+		if _, ok := want[s.key]; ok {
+			held[s.key] = true
+			continue
+		}
+		s.key, s.freed = "", ti.gen
+		s.item.SetVisible(false)
+	}
+	for _, key := range order {
+		if held[key] {
+			continue
+		}
+		free := -1
+		for i := range ti.slots {
+			s := &ti.slots[i]
+			if s.key == "" && (free < 0 || s.freed < ti.slots[free].freed) {
+				free = i
+			}
+		}
+		if free < 0 {
+			continue
+		}
+		s := &ti.slots[free]
+		s.key = key
+		s.item.SetVisible(true)
+	}
+	for i := range ti.slots {
+		s := &ti.slots[i]
+		if s.key == "" {
+			continue
+		}
+		it := *want[s.key].item
 		name := it.Name
 		if name == "" {
 			name = it.Session
 		}
-		sub := []*mygo.MenuItem{}
-		if it.RequestID != "" && len(it.Risk) == 0 && slices.Contains(it.Options, "once") {
-			sub = append(sub, &mygo.MenuItem{Label: locales.NoteAllow(), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(func() { a.popAnswer(e, "once") }) }})
-		}
-		if it.RequestID != "" && slices.Contains(it.Options, "deny") {
-			sub = append(sub, &mygo.MenuItem{Label: locales.NoteDeny(), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(func() { a.popAnswer(e, "deny") }) }})
-		}
-		sub = append(sub, &mygo.MenuItem{Label: locales.NoteOpen(), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.update(func() {
-				a.showWindow()
-				a.goToAgent(e.agent)
-			})
-		}})
 		title, _ := popTitle(it)
-		out = append(out, &mygo.MenuItem{Label: name + ": " + ckClipMiddle(title, 48), Submenu: sub})
+		s.show(name+": "+ckClipMiddle(title, 48), trayOffers(it, "once"), trayOffers(it, "deny"))
 	}
-	if len(out) > 0 {
-		out = append(out, &mygo.MenuItem{Label: locales.PopOpenInbox(), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.update(func() {
-				a.showWindow()
-				if !a.ck.open {
-					a.toggleCockpit()
-				}
-			})
-		}}, mygo.Separator())
+	if listed := len(order) > 0; listed != ti.listed {
+		ti.listed = listed
+		ti.openInbox.SetVisible(listed)
+		ti.sep.SetVisible(listed)
 	}
-	return out
 }
 
 func (a *App) showWindow() {
