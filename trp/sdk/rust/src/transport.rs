@@ -38,7 +38,17 @@ impl Pin {
     pub fn of_spki(spki: &[u8]) -> Pin {
         Pin(Sha256::digest(spki).into())
     }
+
+    /// The pin of a node id: the 32-byte Ed25519 key of a server.
+    pub fn of_node(node: &[u8]) -> Pin {
+        let mut spki = ED25519_SPKI_PREFIX.to_vec();
+        spki.extend_from_slice(node);
+        Pin::of_spki(&spki)
+    }
 }
+
+/// The DER SubjectPublicKeyInfo of an Ed25519 key is this prefix and the key.
+const ED25519_SPKI_PREFIX: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
 
 impl FromStr for Pin {
     type Err = Error;

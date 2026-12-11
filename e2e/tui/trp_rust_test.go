@@ -103,11 +103,19 @@ func (p *trpRefPeer) logText() string {
 	return strings.Join(p.log, "\n")
 }
 
-func startTRPRefPeer(t *testing.T, authorizedKeys string) *trpRefPeer {
+func startTRPRefPeer(t *testing.T, authorizedKeys string, liar bool) *trpRefPeer {
 	t.Helper()
 	id, err := transport.GenerateIdentity()
 	if err != nil {
 		t.Fatal(err)
+	}
+	node := id.Node()
+	if liar {
+		other, err := transport.GenerateIdentity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		node = other.Node()
 	}
 	ln, err := transport.Listen("127.0.0.1:0", id, transport.ListenOptions{})
 	if err != nil {
@@ -116,7 +124,7 @@ func startTRPRefPeer(t *testing.T, authorizedKeys string) *trpRefPeer {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); _ = ln.Close() })
 	p := &trpRefPeer{pin: id.Pin().String(), addr: ln.Addr().String(), rings: map[string]*session.OutputRing{}, inputs: map[string]*session.InputState{}}
-	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey()}
+	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey(), Node: node}
 	go func() {
 		for {
 			c, err := ln.Accept(ctx)
@@ -290,15 +298,17 @@ func wantPassLines(t *testing.T, out string, lines []string, log func() string) 
 func TestTRPRustSDKAgainstTheGoSession(t *testing.T) {
 	bins := rustSDK(t)
 	key, stranger, authorized := trpSDKKeys(t)
-	peer := startTRPRefPeer(t, authorized)
+	peer := startTRPRefPeer(t, authorized, false)
+	liar := startTRPRefPeer(t, authorized, true)
 	art := filepath.Join(artifactDir(t), "rust-sdk-reference.json")
 	out, err := runRustSDK(t, filepath.Join(bins, "e2e"), "reference",
-		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art)
+		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art,
+		"--liar-target", "tuios://"+liar.addr, "--liar-pin", liar.pin)
 	t.Logf("SDK run:\n%s", out)
 	if err != nil {
 		t.Fatalf("ASSERTION: the Rust SDK failed against the Go session layer: %v\nserver log:\n%s", err, peer.logText())
 	}
-	wantPassLines(t, out, []string{"verbs", "events", "pane output and input", "heartbeat", "resume after a cut", "wrong pin", "unknown key"}, peer.logText)
+	wantPassLines(t, out, []string{"verbs", "events", "pane output and input", "heartbeat", "resume after a cut", "wrong pin", "unknown key", "node id", "node id that gives another pin"}, peer.logText)
 	log := peer.logText()
 	if !strings.Contains(log, "resumed=true") || !strings.Contains(log, `input p1 "hello from rust"`) {
 		t.Fatalf("ASSERTION: the server did not see the resume or the input:\n%s", log)
@@ -348,7 +358,7 @@ func TestTRPRustSDKAgainstTuios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the Rust SDK failed against tuios: %v\nserver log:\n%s", err, logOf())
 	}
-	wantPassLines(t, out, []string{"sessions", "attach and type", "daemon error", "events", "resume after a cut", "wrong pin", "unknown key"}, logOf)
+	wantPassLines(t, out, []string{"node id", "sessions", "attach and type", "daemon error", "events", "resume after a cut", "wrong pin", "unknown key"}, logOf)
 	if log := logOf(); !strings.Contains(log, "resumed session") {
 		t.Fatalf("ASSERTION: the server log has no resumed session:\n%s", log)
 	}

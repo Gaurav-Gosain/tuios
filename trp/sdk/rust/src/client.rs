@@ -161,6 +161,7 @@ struct Inner {
     resumed: bool,
     caps: u64,
     principal: String,
+    node: Vec<u8>,
     key_fingerprint: String,
     verb_timeout: Duration,
     ctl: tokio::sync::Mutex<quinn::SendStream>,
@@ -265,6 +266,7 @@ impl Client {
             resumed: wel.resumed,
             caps: wel.caps,
             principal: wel.principal,
+            node: wel.node,
             key_fingerprint: fp,
             verb_timeout: opts.verb_timeout,
             ctl: tokio::sync::Mutex::new(ctl_w),
@@ -326,6 +328,12 @@ impl Client {
     /// The fingerprint of the key the server accepted, as the server says it.
     pub fn principal(&self) -> &str {
         &self.inner.principal
+    }
+
+    /// The server's node id from Welcome, checked against the pin. Empty when
+    /// the server sent none.
+    pub fn node(&self) -> &[u8] {
+        &self.inner.node
     }
 
     /// The fingerprint of the key this client proved.
@@ -602,10 +610,17 @@ async fn handshake(conn: &quinn::Connection, signers: &[Arc<dyn Signer>], opts: 
                 break;
             }
             if f.is(FrameType::WELCOME) {
-                let wel: Welcome = f.decode()?;
+                let mut wel: Welcome = f.decode()?;
                 if wel.session_id.len() != 16 {
                     conn.close((ErrorCode::PROTOCOL as u32).into(), b"a session id that is not 16 bytes");
                     return Err(Error::Protocol("the server sent a session id that is not 16 bytes".into()));
+                }
+                match check_node(&wel.node, &opts.pin) {
+                    Ok(node) => wel.node = node,
+                    Err(e) => {
+                        conn.close((ErrorCode::PROTOCOL as u32).into(), e.to_string().as_bytes());
+                        return Err(e);
+                    }
                 }
                 let fp = sshsig::fingerprint(signer.public_blob());
                 return Ok((w, r, wel, fp));
@@ -619,6 +634,23 @@ async fn handshake(conn: &quinn::Connection, signers: &[Arc<dyn Signer>], opts: 
     }
     let why = refusals.last().cloned().unwrap_or_else(|| "no key was tried".into());
     Err(Error::NotAuthorized(format!("the server accepted none of the keys: {why}")))
+}
+
+/// Checks Welcome.node against the pin that the transport checked (section
+/// 5.2 of the spec). Returns the node id, or an empty one when the server sent
+/// none. A node id that is not 32 bytes is [Error::Protocol], one that gives
+/// another pin is [Error::PinMismatch].
+pub fn check_node(node: &[u8], pin: &Pin) -> Result<Vec<u8>> {
+    if node.is_empty() {
+        return Ok(Vec::new());
+    }
+    if node.len() != 32 {
+        return Err(Error::Protocol("the server sent a node id that is not 32 bytes".into()));
+    }
+    if Pin::of_node(node) != *pin {
+        return Err(Error::PinMismatch("the node id in Welcome does not match the server key".into()));
+    }
+    Ok(node.to_vec())
 }
 
 async fn handshake_closed(conn: &quinn::Connection) -> Error {

@@ -13,7 +13,7 @@ pub mod sshsig;
 pub mod transport;
 pub mod wire;
 
-pub use client::{parse_target, Client, ConnectOptions, EventStream};
+pub use client::{check_node, parse_target, Client, ConnectOptions, EventStream};
 pub use error::{Error, Result};
 pub use panes::{InputLog, InputStream, PaneFrame, PaneOutput, PaneStream, StreamPaneOptions};
 pub use sshsig::{agent_signers, default_signers, load_key, load_key_with_passphrase, Signer};

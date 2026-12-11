@@ -1,7 +1,7 @@
 //! End-to-end checks of the Rust SDK, run by e2e/tui/trp_rust_test.go.
 //!
 //! ```sh
-//! e2e reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
+//! e2e reference --target URI --pin PIN --key KEY --stranger-key KEY --out FILE [--liar-target URI --liar-pin PIN]
 //! e2e tuios     --target URI --pin PIN --key KEY --stranger-key KEY --out FILE
 //! ```
 //!
@@ -140,12 +140,15 @@ struct Args {
     key: String,
     stranger_key: String,
     out: String,
+    /// A server whose Welcome names another node id, and its pin.
+    liar: Option<(String, Pin)>,
 }
 
 fn parse_args() -> Args {
     let mut it = std::env::args().skip(1);
     let mode = it.next().unwrap_or_default();
     let (mut target, mut pin, mut key, mut stranger, mut out) = (None, None, None, None, None);
+    let (mut liar_target, mut liar_pin) = (None, None);
     while let Some(a) = it.next() {
         let v = it.next();
         match a.as_str() {
@@ -154,6 +157,8 @@ fn parse_args() -> Args {
             "--key" => key = v,
             "--stranger-key" => stranger = v,
             "--out" => out = v,
+            "--liar-target" => liar_target = v,
+            "--liar-pin" => liar_pin = v,
             _ => {}
         }
     }
@@ -172,6 +177,7 @@ fn parse_args() -> Args {
         key,
         stranger_key,
         out,
+        liar: liar_target.zip(liar_pin.map(|p| p.parse().expect("a pin"))),
     }
 }
 
@@ -234,6 +240,28 @@ async fn refusals(run: &mut Run, a: &Args) -> Result<(), Check> {
             return Err(Check("a key that is not in authorized_keys was let in".into()));
         }
     }
+    if let Some((target, pin)) = &a.liar {
+        let mut o = opts(a, &a.key)?;
+        o.pin = *pin;
+        match Client::connect(target, o).await {
+            Err(Error::PinMismatch(m)) => {
+                want!(m.contains("node id"), "the refusal does not name the node id: {m}");
+                run.ok("node id that gives another pin", json!({ "error": m }));
+            }
+            Err(e) => return Err(Check(format!("a node id that gives another pin gave {e:?}, want PinMismatch"))),
+            Ok(c) => {
+                c.close().await;
+                return Err(Check("a Welcome whose node id gives another pin was taken".into()));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn node_checks(run: &mut Run, a: &Args, c: &Client) -> Result<(), Check> {
+    want!(c.node().len() == 32, "the Welcome gave a node id of {} bytes", c.node().len());
+    want!(Pin::of_node(c.node()) == a.pin, "the node id does not give the pin");
+    run.ok("node id", json!({ "node": hex(c.node()) }));
     Ok(())
 }
 
@@ -254,6 +282,7 @@ async fn reference(run: &mut Run, a: &Args) -> Result<(), Check> {
         "the Welcome has no session id or principal"
     );
     want!(!c.resumed(), "a new session says it resumed");
+    node_checks(run, a, &c)?;
     want!(
         c.principal() == c.key_fingerprint(),
         "the principal {} is not the key {}",
@@ -387,6 +416,7 @@ async fn against_tuios(run: &mut Run, a: &Args) -> Result<(), Check> {
         "connected",
         json!({ "session": hex(c.session_id()), "principal": c.principal(), "target_session": c.session() }),
     );
+    node_checks(run, a, &c)?;
     let sessions = c.call("list-sessions", None).await?;
     let names: Vec<String> = sessions["sessions"]
         .as_array()
