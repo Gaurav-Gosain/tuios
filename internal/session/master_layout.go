@@ -65,9 +65,10 @@ func (s *Session) RestoreMasterLayouts(saved map[int]MasterLayoutState) {
 		return
 	}
 	_ = s.mutateState(func(state *SessionState) error {
+		exists := state.existingWorkspaces()
 		next := make(map[int]MasterLayoutState, len(saved))
 		for ws, st := range saved {
-			if checkMasterLayout(state, ws, st) == nil && len(next) < maxMasterLayouts {
+			if checkMasterLayout(state, ws, st) == nil && exists[ws] && len(next) < maxMasterLayouts {
 				next[ws] = st
 			}
 		}

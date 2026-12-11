@@ -285,6 +285,11 @@ func (s *Session) noteWorkspacesLocked() bool {
 			delete(accents, ws)
 			st.WorkspaceAccents = accents
 		}
+		if _, ok := st.WorkspaceMasterLayout[ws]; ok {
+			layouts := maps.Clone(st.WorkspaceMasterLayout)
+			delete(layouts, ws)
+			st.WorkspaceMasterLayout = layouts
+		}
 		if s.selfEmptied[ws] {
 			if s.gaps == nil {
 				s.gaps = make(map[int]bool)

@@ -97,6 +97,11 @@ func (m *OS) adoptWorkspaceMasterLayout(state *session.SessionState) bool {
 		return false
 	}
 	before := m.masterLayoutFor(m.CurrentWorkspace)
+	for ws := range m.WorkspaceMasterLayout {
+		if _, ok := state.WorkspaceMasterLayout[ws]; !ok {
+			delete(m.masterSeeded, ws)
+		}
+	}
 	m.WorkspaceMasterLayout = maps.Clone(state.WorkspaceMasterLayout)
 	return m.masterLayoutFor(m.CurrentWorkspace) != before
 }
