@@ -51,13 +51,19 @@ type taskCapture struct {
 	stage     int
 	agents    []spawnAgent
 	agent     int
+	agentsErr string
 	machines  []string
 	machine   int
 	notice    string
 	gen       uint64
+	host      string
+	session   string
 }
 
 func (m *OS) tcMachineValues() []string {
+	if m.AttachedHost != "" {
+		return nil
+	}
 	var hosts []string
 	for _, h := range m.FederationHosts {
 		if h.Name != federation.LocalHostName && h.Name != "" {
@@ -108,11 +114,22 @@ func (m *OS) OpenTaskCapture() tea.Cmd {
 		s = &taskCapture{ed: composer.New(composer.Options{MaxRows: tcTaskRows, Placeholder: "What is the task? The first line is its title.", Images: true})}
 	}
 	m.taskCapture, m.taskCaptureClosed = s, false
+	s.field, s.notice = tcTask, ""
+	return m.tcLoad(s)
+}
+
+func (m *OS) tcLoad(s *taskCapture) tea.Cmd {
 	m.tcOpenGen++
-	s.field, s.notice, s.gen = tcTask, "", m.tcOpenGen
+	if s.host != m.AttachedHost {
+		s.agents = nil
+	}
+	if s.host != m.AttachedHost || s.session != m.SessionName {
+		s.noProject = false
+	}
+	s.gen, s.host, s.session, s.agentsErr = m.tcOpenGen, m.AttachedHost, m.SessionName, ""
 	s.ed.SetPreviewer(m.replyPreviewer())
 	c := m.newReplyMentions("", "")
-	if !m.BrowserClient && (!m.RemoteClient || m.SSHIsLoopback) {
+	if !m.BrowserClient && (!m.RemoteClient || m.SSHIsLoopback) && m.AttachedHost == "" {
 		c.dir = m.spawnFolder()
 	}
 	s.ed.SetCompleter(c)
@@ -126,7 +143,11 @@ func (m *OS) OpenTaskCapture() tea.Cmd {
 	if i := slices.Index(s.machines, picked); i >= 0 && s.machines != nil && picked != "" {
 		s.machine = i
 	}
-	return tea.Batch(tcAgentsCmd(s.gen), tcProjectCmd(s.gen, c.dir))
+	project := tcProjectCmd(s.gen, c.dir)
+	if m.AttachedHost != "" {
+		project = m.tcHostProjectCmd(s.gen)
+	}
+	return tea.Batch(m.tcAgentsCmd(s.gen), project)
 }
 
 func (m *OS) tcOpening(gen uint64) *taskCapture {
@@ -137,8 +158,9 @@ func (m *OS) tcOpening(gen uint64) *taskCapture {
 }
 
 type tcProjectMsg struct {
-	gen uint64
-	url string
+	gen  uint64
+	host string
+	url  string
 }
 
 func tcProjectCmd(gen uint64, dir string) tea.Cmd {
@@ -154,8 +176,24 @@ func tcProjectCmd(gen uint64, dir string) tea.Cmd {
 	}
 }
 
+func (m *OS) tcHostProjectCmd(gen uint64) tea.Cmd {
+	w := m.GetFocusedWindow()
+	if w == nil {
+		return nil
+	}
+	call, host, params := m.inboxActCaller(), m.AttachedHost, map[string]any{"session": m.SessionName, "window": w.ID}
+	return func() tea.Msg {
+		var st session.DispatchStatus
+		raw, err := call("get-task-dispatch", params, 5*time.Second)
+		if err != nil || jsonx.Unmarshal(raw, &st) != nil || st.Board == nil {
+			return tcProjectMsg{gen: gen, host: host}
+		}
+		return tcProjectMsg{gen: gen, host: host, url: st.Board.Project}
+	}
+}
+
 func (m *OS) applyTCProject(msg tcProjectMsg) {
-	if s := m.tcOpening(msg.gen); s != nil {
+	if s := m.tcOpening(msg.gen); s != nil && msg.host == m.AttachedHost {
 		s.project = msg.url
 	}
 }
@@ -173,26 +211,55 @@ func (s *taskCapture) projectLabel() string {
 
 type tcAgentsMsg struct {
 	gen    uint64
+	host   string
 	agents []spawnAgent
+	err    error
 }
 
-func tcAgentsCmd(gen uint64) tea.Cmd {
+func (m *OS) tcAgentsCmd(gen uint64) tea.Cmd {
+	var there inboxVerbCall
+	host := m.AttachedHost
+	if host != "" {
+		there = m.inboxActCaller()
+	}
 	return func() tea.Msg {
 		info := spawnInfoCmd(0, "")().(spawnInfoMsg)
+		installed := func(a spawnAgent) bool { return a.installed }
+		if there != nil {
+			var res struct {
+				Agents []session.AgentReadiness `json:"agents"`
+			}
+			raw, err := there("agent-readiness", map[string]any{}, spawnReadyTimeout)
+			if err == nil {
+				err = jsonx.Unmarshal(raw, &res)
+			}
+			if err != nil {
+				return tcAgentsMsg{gen: gen, host: host, err: err}
+			}
+			ready := map[string]bool{}
+			for _, a := range res.Agents {
+				ready[a.Harness] = a.Installed
+			}
+			installed = func(a spawnAgent) bool { return ready[a.id] }
+		}
 		var out []spawnAgent
 		for _, a := range info.agents {
-			if a.installed {
+			if installed(a) {
 				out = append(out, a)
 			}
 		}
-		return tcAgentsMsg{gen: gen, agents: out}
+		return tcAgentsMsg{gen: gen, host: host, agents: out}
 	}
 }
 
 func (m *OS) applyTCAgents(msg tcAgentsMsg) {
 	s := m.tcOpening(msg.gen)
-	if s == nil {
+	if s == nil || msg.host != m.AttachedHost {
 		return
+	}
+	s.agentsErr = ""
+	if msg.err != nil {
+		s.agentsErr = tcVerbMessage(msg.err)
 	}
 	cur := ""
 	if s.agent < len(s.agents) {
@@ -324,6 +391,11 @@ type tcStartedMsg struct {
 
 func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 	s := m.taskCapture
+	if s.host != m.AttachedHost || s.session != m.SessionName {
+		load := m.tcLoad(s)
+		s.notice = "Moved to " + printableTitle(m.SessionName) + " on " + cmp.Or(printableTitle(m.AttachedHost), "this machine") + ". The choices were read again: check them and press enter again."
+		return load
+	}
 	parts, ok := s.ed.SubmitParts()
 	if !ok {
 		s.field = tcTask
@@ -337,8 +409,11 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 	case len(title) > tcTitleMax:
 		s.notice, s.field = "The first line is the title, and it is longer than 200 bytes. Put the rest on the next line.", tcTask
 		return nil
+	case start && len(s.agents) == 0 && s.agentsErr != "":
+		s.notice, s.field = "The agents on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" could not be read: "+s.agentsErr, tcAgent
+		return nil
 	case start && len(s.agents) == 0:
-		s.notice, s.field = "No agent is installed on this machine to start.", tcAgent
+		s.notice, s.field = "No agent is installed on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" to start.", tcAgent
 		return nil
 	}
 	sess := m.SessionName
@@ -364,7 +439,7 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 		agent = s.agents[s.agent]
 		m.Inbox.ck.spawnLast = agent.id
 	}
-	call, nonce := m.inboxCaller(), m.inboxNonce()
+	call, nonce := m.inboxActCaller(), m.inboxNonce()
 	local := m.AttachedHost == ""
 	build := ""
 	if m.DaemonClient != nil {
