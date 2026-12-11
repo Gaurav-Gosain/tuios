@@ -2,10 +2,13 @@ package trplink
 
 import (
 	"context"
+	"io"
 	"testing"
 	"time"
 
 	"tuios.dev/trp/frame"
+	"tuios.dev/trp/msg"
+	"tuios.dev/trp/transport"
 )
 
 // TestRunSendsBeforeThePeerAnswers checks that an attach does not wait a
@@ -38,9 +41,10 @@ func TestRunSendsBeforeThePeerAnswers(t *testing.T) {
 	}
 }
 
-// TestRunResumeDeliversEachMessageOnce cuts an attach before the peer's ack
-// comes, so the next Run sends again what the peer already has. The peer
-// must take each message once and in order.
+// TestRunResumeDeliversEachMessageOnce loses the second message in a cut:
+// the peer gets only the first frame of the first link. The next Run must
+// send the second message again, and the peer must take each message once
+// and in order.
 func TestRunResumeDeliversEachMessageOnce(t *testing.T) {
 	out := NewOutbox(1 << 20)
 	var aIn, bIn Inbox
@@ -50,11 +54,15 @@ func TestRunResumeDeliversEachMessageOnce(t *testing.T) {
 		got <- string(m.Data)
 		return nil
 	}
-	run := func() (cancel func()) {
+	run := func(hold bool) (cancel func()) {
 		a, b := streamPair(t)
+		var bs transport.Stream = b
+		if hold {
+			bs = holdAfterFirst(t, b)
+		}
 		ctx, c := context.WithCancel(context.Background())
 		go func() { _ = Run(ctx, a, out, &aIn, func(Message) error { return nil }) }()
-		go func() { _ = Run(ctx, b, bOut, &bIn, deliver) }()
+		go func() { _ = Run(ctx, bs, bOut, &bIn, deliver) }()
 		return func() {
 			c()
 			_ = a.Close()
@@ -76,21 +84,23 @@ func TestRunResumeDeliversEachMessageOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cut := run()
-	if next() != "one" || next() != "two" {
-		t.Fatal("the first link did not deliver one and two")
+	cut := run(true)
+	if s := next(); s != "one" {
+		t.Fatalf("the first link delivered %q, want one", s)
 	}
 	cut()
-	if out.Acked() == 2 {
-		t.Log("the ack came before the cut; the resend case did not run")
+	if bIn.Received() != 1 {
+		t.Fatalf("after the cut the peer has seq %d, want 1", bIn.Received())
 	}
 	if err := out.Add(Message{Data: []byte("three")}); err != nil {
 		t.Fatal(err)
 	}
-	cut = run()
+	cut = run(false)
 	defer cut()
-	if s := next(); s != "three" {
-		t.Fatalf("after the resume the peer took %q, want three", s)
+	for _, want := range []string{"two", "three"} {
+		if s := next(); s != want {
+			t.Fatalf("after the resume the peer took %q, want %s", s, want)
+		}
 	}
 	select {
 	case s := <-got:
@@ -100,4 +110,35 @@ func TestRunResumeDeliversEachMessageOnce(t *testing.T) {
 	if bIn.Received() != 3 {
 		t.Fatalf("peer received seq %d, want 3", bIn.Received())
 	}
+}
+
+type heldStream struct {
+	tcpStream
+	r *io.PipeReader
+}
+
+func (s heldStream) Read(p []byte) (int, error) { return s.r.Read(p) }
+
+func holdAfterFirst(t *testing.T, s tcpStream) transport.Stream {
+	t.Helper()
+	pr, pw := io.Pipe()
+	go func() {
+		r := frame.NewReader(s)
+		w := frame.NewWriter(pw)
+		for {
+			f, err := r.Next()
+			if err != nil {
+				_ = pw.CloseWithError(err)
+				return
+			}
+			var a msg.Attach
+			if f.Type == frame.TypeAttach && a.Unmarshal(f.Body) == nil && a.Seq > 1 {
+				continue
+			}
+			if err := w.WriteFrame(f.Type, f.Body); err != nil {
+				return
+			}
+		}
+	}()
+	return heldStream{tcpStream: s, r: pr}
 }
