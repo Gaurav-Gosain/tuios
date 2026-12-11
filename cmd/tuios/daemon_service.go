@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
@@ -223,6 +224,10 @@ func startDaemonThroughService() bool {
 	}
 	if st := service.Get(name); st.Binary != "" && !sameFile(st.Binary, mustExecutable()) {
 		fmt.Fprintf(os.Stderr, "The service %s runs %s, not this tuios. tuios starts the daemon without the service. To change the service, run: tuios daemon install-service\n", name, st.Binary)
+		return false
+	}
+	if missing := service.GroupsMissing(); len(missing) > 0 {
+		fmt.Fprintf(os.Stderr, "The service manager started before you joined these groups: %s. tuios starts the daemon without the service, so new panes get these groups. After the next reboot, the service starts the daemon again.\n", strings.Join(missing, ", "))
 		return false
 	}
 	if err := service.Start(name); err != nil {

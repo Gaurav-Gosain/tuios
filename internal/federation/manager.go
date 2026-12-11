@@ -159,6 +159,10 @@ type HostReport struct {
 	// handshake fact, not a live count; a listing that needs the live set calls
 	// Sessions on the manager.
 	Sessions int `json:"sessions,omitempty"`
+	// GroupsMissing names the groups the user on the host is in now that the
+	// host's daemon lacks: new panes there do not get them. It comes from the
+	// last hello on the link.
+	GroupsMissing []string `json:"groups_missing,omitempty"`
 	// LastOK and LastTry are Unix seconds, zero for never.
 	LastOK  int64 `json:"last_ok,omitempty"`
 	LastTry int64 `json:"last_try,omitempty"`

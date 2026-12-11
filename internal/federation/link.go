@@ -75,6 +75,29 @@ type Handshake struct {
 	// Load is the far machine's load as its hello said it, nil from a
 	// daemon too old to say.
 	Load *Load `json:"load,omitempty"`
+	// GroupsMissing names the groups the far user is in now that the far
+	// daemon lacks, so new panes there lack them too. Empty when none are
+	// missing, and from a daemon too old to say.
+	GroupsMissing []string `json:"groups_missing,omitempty"`
+}
+
+const (
+	maxGroupsMissing   = 32
+	maxGroupNameLength = 64
+)
+
+func boundedGroups(in []string) []string {
+	var out []string
+	for _, g := range in {
+		if len(out) == maxGroupsMissing {
+			break
+		}
+		if g == "" || len(g) > maxGroupNameLength || strings.Trim(g, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != "" {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // Load is how busy a machine is, as its daemon's hello says it.
@@ -219,6 +242,12 @@ func (l *link) noteHello(load *Load, rtt time.Duration) {
 	l.mu.Unlock()
 }
 
+func (l *link) noteGroups(groups []string) {
+	l.mu.Lock()
+	l.shake.GroupsMissing = boundedGroups(groups)
+	l.mu.Unlock()
+}
+
 func (l *link) noteVersion(v string) {
 	if v == "" {
 		return
@@ -289,6 +318,7 @@ func (l *link) report() HostReport {
 		PID:             l.shake.PID,
 		Instance:        l.shake.Instance,
 		Sessions:        l.shake.Sessions,
+		GroupsMissing:   l.shake.GroupsMissing,
 		Command:         l.command,
 		Drops:           l.drops,
 		DropReason:      l.dropReason,
@@ -840,6 +870,7 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 			detail: err.Error(),
 		}
 	}
+	shake.GroupsMissing = boundedGroups(shake.GroupsMissing)
 	if shake.Protocol > 0 {
 		if shake.Protocol < opts.MinVerbProtocol || shake.MinProtocol > opts.VerbProtocol {
 			return shake, &handshakeError{

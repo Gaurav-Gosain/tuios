@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
@@ -23,31 +24,32 @@ import (
 )
 
 type hostReport struct {
-	Host          string  `json:"host"`
-	Addr          string  `json:"addr"`
-	Transport     string  `json:"transport"`
-	Status        string  `json:"status"`
-	Muted         bool    `json:"muted"`
-	Reason        string  `json:"reason"`
-	Detail        string  `json:"detail"`
-	Fix           string  `json:"fix"`
-	DaemonVersion string  `json:"daemon_version"`
-	Protocol      int     `json:"protocol"`
-	MinProtocol   int     `json:"min_protocol"`
-	Sessions      int     `json:"sessions"`
-	LastOK        int64   `json:"last_ok"`
-	LastTry       int64   `json:"last_try"`
-	Drops         int     `json:"drops"`
-	DropReason    string  `json:"drop_reason"`
-	X11           string  `json:"x11"`
-	Stalls        int     `json:"stalls"`
-	Events        string  `json:"events"`
-	EventsNote    string  `json:"events_note"`
-	Queued        int     `json:"queued"`
-	Cores         int     `json:"cores"`
-	Load1         float64 `json:"load1"`
-	LoadOK        *bool   `json:"load_ok"`
-	RTTMillis     int64   `json:"rtt_ms"`
+	Host          string   `json:"host"`
+	Addr          string   `json:"addr"`
+	Transport     string   `json:"transport"`
+	Status        string   `json:"status"`
+	Muted         bool     `json:"muted"`
+	Reason        string   `json:"reason"`
+	Detail        string   `json:"detail"`
+	Fix           string   `json:"fix"`
+	DaemonVersion string   `json:"daemon_version"`
+	Protocol      int      `json:"protocol"`
+	MinProtocol   int      `json:"min_protocol"`
+	Sessions      int      `json:"sessions"`
+	LastOK        int64    `json:"last_ok"`
+	LastTry       int64    `json:"last_try"`
+	Drops         int      `json:"drops"`
+	DropReason    string   `json:"drop_reason"`
+	X11           string   `json:"x11"`
+	Stalls        int      `json:"stalls"`
+	Events        string   `json:"events"`
+	EventsNote    string   `json:"events_note"`
+	Queued        int      `json:"queued"`
+	Cores         int      `json:"cores"`
+	Load1         float64  `json:"load1"`
+	LoadOK        *bool    `json:"load_ok"`
+	RTTMillis     int64    `json:"rtt_ms"`
+	GroupsMissing []string `json:"groups_missing"`
 }
 
 func runListHosts(jsonOutput bool) error {
@@ -175,6 +177,12 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 	}
 
 	for _, h := range res.Hosts {
+		if len(h.GroupsMissing) > 0 {
+			fmt.Fprint(w, groupsMissingNote(h.Host, h.GroupsMissing))
+		}
+	}
+
+	for _, h := range res.Hosts {
 		if h.X11 != "" {
 			fmt.Fprintf(w, "%s: X11 forwarding: %s\n", h.Host, h.X11)
 		}
@@ -200,6 +208,19 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 	}
 	printConfigProblems(w, res.ConfigProblems)
 	return nil
+}
+
+func groupsMissingNote(host string, groups []string) string {
+	return fmt.Sprintf("%[1]s: you joined %[2]s after the daemon on %[1]s started. New panes on %[1]s do not get %[3]s.\n"+
+		"  To fix this, log in to %[1]s again and run: tuios restart-server. This stops the programs in its panes.\n",
+		host, groupList(groups), plural.Word(len(groups), "this group", "these groups"))
+}
+
+func groupList(groups []string) string {
+	if len(groups) == 1 {
+		return "the group " + groups[0]
+	}
+	return "the groups " + strings.Join(groups, ", ")
 }
 
 func printConfigProblems(w io.Writer, problems []string) {

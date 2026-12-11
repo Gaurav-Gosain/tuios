@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/logingroups"
 )
 
 // VerbProtocolVersion is the version of the JSON verb protocol. It is reported
@@ -3462,6 +3463,9 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 	}
 	if st := d.lastHandoff.Load(); st != nil {
 		res["upgrade"] = st
+	}
+	if missing := logingroups.Missing(); len(missing) > 0 {
+		res["groups_missing"] = missing
 	}
 	return res, nil
 }

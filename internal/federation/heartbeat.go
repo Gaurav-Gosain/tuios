@@ -83,11 +83,13 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			}
 		}
 		start := time.Now().UnixNano()
-		ok, load, version, rtt, held := p.ping(ctx, m, l.opts.HeartbeatTimeout)
-		l.noteHello(load, rtt)
-		l.noteVersion(version)
+		a := p.ping(ctx, m, l.opts.HeartbeatTimeout)
+		ok := a.ok
+		l.noteHello(a.load, a.rtt)
+		l.noteVersion(a.version)
 		if ok {
-			l.noteMailHeld(held)
+			l.noteMailHeld(a.held)
+			l.noteGroups(a.groups)
 		}
 		if ok || m.readSince(start) {
 			misses = 0
@@ -127,25 +129,27 @@ type pinger struct {
 	c  *caller
 }
 
-func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration) (bool, *Load, string, time.Duration, MailHeld) {
-	type answer struct {
-		ok      bool
-		load    *Load
-		version string
-		rtt     time.Duration
-		held    MailHeld
-	}
-	done := make(chan answer, 1)
+type pingAnswer struct {
+	ok      bool
+	load    *Load
+	version string
+	rtt     time.Duration
+	held    MailHeld
+	groups  []string
+}
+
+func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration) pingAnswer {
+	done := make(chan pingAnswer, 1)
 	go func() {
 		if !p.mu.TryLock() {
-			done <- answer{}
+			done <- pingAnswer{}
 			return
 		}
 		defer p.mu.Unlock()
 		if p.c == nil {
 			s, err := m.openStream(0, StreamOpen{})
 			if err != nil {
-				done <- answer{}
+				done <- pingAnswer{}
 				return
 			}
 			p.c = newCaller(s)
@@ -156,30 +160,32 @@ func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration)
 		raw, err := p.c.call(callCtx, "hello", nil)
 		var remote *RemoteError
 		if err == nil || errors.As(err, &remote) {
-			a := answer{ok: true, rtt: time.Since(at)}
+			a := pingAnswer{ok: true, rtt: time.Since(at)}
 			var shake struct {
 				Load    *Load    `json:"load"`
 				Version string   `json:"daemon_version"`
 				Held    MailHeld `json:"mail_waiting"`
+				Groups  []string `json:"groups_missing"`
 			}
 			if err == nil && jsonx.Unmarshal(raw, &shake) == nil {
 				a.load, a.version = shake.Load, shake.Version
 				a.held = shake.Held.bounded()
+				a.groups = shake.Groups
 			}
 			done <- a
 			return
 		}
 		_ = p.c.rw.Close()
 		p.c = nil
-		done <- answer{}
+		done <- pingAnswer{}
 	}()
 	t := time.NewTimer(timeout + time.Second)
 	defer t.Stop()
 	select {
 	case a := <-done:
-		return a.ok, a.load, a.version, a.rtt, a.held
+		return a
 	case <-t.C:
-		return false, nil, "", 0, MailHeld{}
+		return pingAnswer{}
 	}
 }
 

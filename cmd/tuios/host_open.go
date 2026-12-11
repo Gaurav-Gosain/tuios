@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -139,6 +140,14 @@ func explainHostConnectError(host string, err error) error {
 		}
 	}
 	if shake, ok := errors.AsType[*session.HostHandshakeError](err); ok {
+		if daemonclient.IsConnectionGone(shake.Err) {
+			return &diagnosticError{
+				What:  "tuios on " + host + " closed the connection before it answered.",
+				Cause: "the daemon on " + host + " stopped, or it ended the connection.",
+				Fix:   "run 'tuios hosts' to see the link. To start the daemon on " + host + ", run 'tuios hosts sync " + host + " --start'.",
+				Err:   err,
+			}
+		}
 		return &diagnosticError{
 			What:  shake.Error(),
 			Cause: "the link to " + host + " is up and its tuios cannot serve this client.",
