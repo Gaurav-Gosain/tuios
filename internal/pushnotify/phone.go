@@ -138,7 +138,7 @@ func Decrypt(k *PhoneKey, body []byte) ([]byte, error) {
 // distributor handed it over: as it came, or base64 encoded, as ntfy hands a
 // binary body over.
 func DecodeBody(msg []byte) []byte {
-	if len(msg) >= saltLen+5+p256PointLen && msg[saltLen+4] == p256PointLen {
+	if len(msg) >= saltLen+5+p256PointLen && msg[saltLen+4] == p256PointLen && msg[saltLen+5] == 4 {
 		return msg
 	}
 	s := strings.TrimSpace(string(msg))
