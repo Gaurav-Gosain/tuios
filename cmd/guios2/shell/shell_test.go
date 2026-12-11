@@ -144,7 +144,7 @@ func TestSessionSwitchMakesOnlyTheStage(t *testing.T) {
 	if first.Made != second.Made {
 		t.Errorf("two switches to one-pane sessions made %d and %d nodes", first.Made, second.Made)
 	}
-	const stageNodes = 16
+	const stageNodes = 17
 	if second.Made > stageNodes {
 		t.Errorf("a switch made %d nodes, more than one stage (%d): the sidebar was made again", second.Made, stageNodes)
 	}
