@@ -98,12 +98,14 @@ const (
 	FamilyAttach     Family = 8  // the attach of a full tuios client, both ways
 	FamilyDaemon     Family = 9  // one connection to the daemon socket, both ways
 	FamilyPaneState  Family = 10 // one pane's screen state, server to client
+	FamilyLink       Family = 11 // one stream of a host link, both ways
+	FamilyLinkBulk   Family = 12 // one stream of a host link, the bulk lane
 )
 
 var familyNames = map[Family]string{
 	FamilyControl: "control", FamilyEvents: "events", FamilyPaneOutput: "pane-output",
 	FamilyInput: "input", FamilyGraphics: "graphics", FamilyTransfer: "transfer", FamilyForward: "forward", FamilyAttach: "attach",
-	FamilyDaemon: "daemon", FamilyPaneState: "pane-state",
+	FamilyDaemon: "daemon", FamilyPaneState: "pane-state", FamilyLink: "link", FamilyLinkBulk: "link-bulk",
 }
 
 // Known reports whether f is a family of TRP version 1. A receiver refuses a
@@ -115,7 +117,7 @@ func (f Family) Known() bool {
 
 // Bulk reports whether streams of family f go in the paced bulk lane.
 func (f Family) Bulk() bool {
-	return f == FamilyGraphics || f == FamilyTransfer || f == FamilyForward
+	return f == FamilyGraphics || f == FamilyTransfer || f == FamilyForward || f == FamilyLinkBulk
 }
 
 // String returns the name of f.

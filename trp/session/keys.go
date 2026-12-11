@@ -36,6 +36,12 @@ type Principal struct {
 	// them meaning. An agent token with no scope is refused: it would grant
 	// nothing. At most 64 scopes of 1 to 64 bytes. Empty for an SSH key.
 	Scopes []string
+	// Command is the forced command of the authorized_keys line that
+	// matched, from its command="..." option. Empty for a line without one
+	// and for an agent token. Only an AuthorizedKeys with Commands set
+	// returns it, and the server application must then hold the client to
+	// what the command allows.
+	Command string
 }
 
 // Authorizer decides whether a key may use the server. The server asks it
@@ -73,6 +79,12 @@ var allowedKeyOptions = map[string]bool{
 // It reads the file again when its size or time changes.
 type AuthorizedKeys struct {
 	Path string
+	// Commands takes a line with a command="..." option, and with the
+	// restrict, no-pty and no-port-forwarding options that go with it, and
+	// puts the command in Principal.Command. Without it, such a line is
+	// skipped, because the server would give the key more than the line
+	// allows.
+	Commands bool
 
 	mu    sync.Mutex
 	stamp string
@@ -82,11 +94,18 @@ type AuthorizedKeys struct {
 type authorizedKey struct {
 	blob    []byte
 	comment string
+	command string
+}
+
+var commandKeyOptions = map[string]bool{
+	"restrict":           true,
+	"no-pty":             true,
+	"no-port-forwarding": true,
 }
 
 const maxAuthorizedKeys = 1 << 20
 
-func parseAuthorizedKeys(data []byte) []authorizedKey {
+func parseAuthorizedKeys(data []byte, commands bool) []authorizedKey {
 	var out []authorizedKey
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 4096), 64<<10)
@@ -102,18 +121,55 @@ func parseAuthorizedKeys(data []byte) []authorizedKey {
 		if _, isCert := pub.(*ssh.Certificate); isCert {
 			continue
 		}
-		ok := true
-		for _, o := range opts {
-			if !allowedKeyOptions[strings.ToLower(o)] {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			out = append(out, authorizedKey{blob: pub.Marshal(), comment: comment})
+		if k, ok := lineOptions(opts, commands); ok {
+			k.blob, k.comment = pub.Marshal(), comment
+			out = append(out, k)
 		}
 	}
 	return out
+}
+
+func lineOptions(opts []string, commands bool) (authorizedKey, bool) {
+	var k authorizedKey
+	var extra, seen bool
+	for _, o := range opts {
+		lo := strings.ToLower(o)
+		switch {
+		case allowedKeyOptions[lo]:
+		case commands && commandKeyOptions[lo]:
+			extra = true
+		case commands && strings.HasPrefix(lo, "command="):
+			if seen {
+				return k, false
+			}
+			cmd, ok := unquoteOption(o[len("command="):])
+			if !ok || cmd == "" {
+				return k, false
+			}
+			k.command, seen = cmd, true
+		default:
+			return k, false
+		}
+	}
+	if extra && !seen {
+		return k, false
+	}
+	return k, true
+}
+
+func unquoteOption(v string) (string, bool) {
+	if len(v) < 2 || v[0] != '"' || v[len(v)-1] != '"' {
+		return "", false
+	}
+	v = v[1 : len(v)-1]
+	var b strings.Builder
+	for i := 0; i < len(v); i++ {
+		if v[i] == '\\' && i+1 < len(v) && v[i+1] == '"' {
+			i++
+		}
+		b.WriteByte(v[i])
+	}
+	return b.String(), true
 }
 
 func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
@@ -134,7 +190,7 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.keys, a.stamp = parseAuthorizedKeys(data), stamp
+	a.keys, a.stamp = parseAuthorizedKeys(data, a.Commands), stamp
 	return a.keys, nil
 }
 
@@ -147,7 +203,7 @@ func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, er
 	blob := key.Marshal()
 	for _, k := range keys {
 		if subtle.ConstantTimeCompare(k.blob, blob) == 1 {
-			return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment}, nil
+			return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment, Command: k.command}, nil
 		}
 	}
 	return Principal{}, ErrNotAuthorized

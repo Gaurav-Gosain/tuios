@@ -154,13 +154,20 @@ type StreamOpen struct {
 	Family   uint32
 	Pane     string
 	Transfer uint64
+	// Link is what the hub says about a link stream, as JSON. At most
+	// MaxLinkOpen bytes.
+	Link []byte
 }
+
+// MaxLinkOpen is the longest StreamOpen.Link.
+const MaxLinkOpen = 192
 
 // Append encodes m.
 func (m *StreamOpen) Append(b []byte) []byte {
 	b = appendVarintField(b, 1, uint64(m.Family))
 	b = appendStringField(b, 2, m.Pane)
-	return appendVarintField(b, 3, m.Transfer)
+	b = appendVarintField(b, 3, m.Transfer)
+	return appendBytesField(b, 4, m.Link)
 }
 
 // Decode reads m from a frame body.
@@ -179,6 +186,8 @@ func (m *StreamOpen) Decode(b []byte) error {
 			m.Pane, err = f.str(maxPaneID)
 		case 3:
 			m.Transfer, err = f.varint()
+		case 4:
+			m.Link, err = f.bytes(MaxLinkOpen)
 		}
 		return err
 	})

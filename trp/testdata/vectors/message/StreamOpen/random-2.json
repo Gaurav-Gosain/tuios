@@ -3,7 +3,11 @@
   "name": "random-2",
   "message": "StreamOpen",
   "input": "random-2.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "18ffffffffffffffffff0122021b5b",
+  "canonical_hex": "18ffffffffffffffffff0122021b5b",
+  "value": {
+    "link": "G1s=",
+    "transfer": "18446744073709551615"
+  },
   "note": "random field values, fields in number order"
 }

@@ -142,6 +142,8 @@ const (
 	FamilyAttach      Family = 8
 	FamilyDaemon      Family = 9
 	FamilyPaneState   Family = 10
+	FamilyLink        Family = 11
+	FamilyLinkBulk    Family = 12
 )
 
 // String returns the schema name of x, or its number for a value the
@@ -170,6 +172,10 @@ func (x Family) String() string {
 		return "FAMILY_DAEMON"
 	case 10:
 		return "FAMILY_PANE_STATE"
+	case 11:
+		return "FAMILY_LINK"
+	case 12:
+		return "FAMILY_LINK_BULK"
 	}
 	return strconv.Itoa(int(x))
 }
@@ -244,6 +250,11 @@ type StreamOpen struct {
 	// transfer is the transfer id for the transfer family, the image id for
 	// the graphics family and the forward id for the forward family.
 	Transfer uint64
+	// link is what the hub says about a link stream (the link and link-bulk
+	// families): a JSON object with the optional keys human, from, window and
+	// half_close. At most 192 bytes. Empty for every other family.
+	Link    []byte
+	aliased bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -257,6 +268,12 @@ func (m *StreamOpen) Reset() {
 	m.Family = 0
 	m.Pane = ""
 	m.Transfer = 0
+	if m.aliased {
+		m.Link = nil
+	} else {
+		m.Link = m.Link[:0]
+	}
+	m.aliased = false
 }
 
 // ProtoSize returns the length of the encoded message.
@@ -269,6 +286,9 @@ func (m *StreamOpen) ProtoSize() (n int) {
 	}
 	if m.Transfer != 0 {
 		n += 1 + wire.SizeVarint(m.Transfer)
+	}
+	if len(m.Link) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Link))
 	}
 	return n
 }
@@ -287,6 +307,9 @@ func (m *StreamOpen) AppendProto(b []byte) []byte {
 		b = append(b, 0x18)
 		b = wire.AppendVarint(b, m.Transfer)
 	}
+	if len(m.Link) > 0 {
+		b = wire.AppendBytes(append(b, 0x22), m.Link)
+	}
 	return b
 }
 
@@ -303,6 +326,7 @@ func (m *StreamOpen) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, fa
 func (m *StreamOpen) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
 
 func (m *StreamOpen) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
 	for len(b) > 0 {
 		num, typ, n := wire.ConsumeTag(b)
 		if n < 0 {
@@ -340,6 +364,17 @@ func (m *StreamOpen) merge(b []byte, alias bool) error {
 			}
 			m.Transfer = v
 			b = b[n:]
+		case num == 4 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Link = v
+			} else {
+				m.Link = append(m.Link[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {

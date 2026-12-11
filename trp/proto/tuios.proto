@@ -67,6 +67,8 @@ enum Family {
   FAMILY_ATTACH = 8;
   FAMILY_DAEMON = 9;
   FAMILY_PANE_STATE = 10;
+  FAMILY_LINK = 11;
+  FAMILY_LINK_BULK = 12;
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +83,10 @@ message StreamOpen {
   // transfer is the transfer id for the transfer family, the image id for
   // the graphics family and the forward id for the forward family.
   uint64 transfer = 3;
+  // link is what the hub says about a link stream (the link and link-bulk
+  // families): a JSON object with the optional keys human, from, window and
+  // half_close. At most 192 bytes. Empty for every other family.
+  bytes link = 4;
 }
 
 // ErrorCode says why a stream or a connection ends. A connection close

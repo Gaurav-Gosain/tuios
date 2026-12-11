@@ -157,6 +157,7 @@
     "message/PaneState/scroll-diff.json",
     "message/PaneStateAck/ack-state.json",
     "message/PaneStateAck/ack-output.json",
+    "message/StreamOpen/link-open.json",
     "message/PaneOutputHeader/replay.json",
     "message/Hello/reach-hello.json",
     "message/Welcome/reach-welcome.json",

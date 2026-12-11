@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "link-open",
+  "message": "StreamOpen",
+  "input": "link-open.bin",
+  "input_hex": "080b220e7b2266726f6d223a22687562227d",
+  "canonical_hex": "080b220e7b2266726f6d223a22687562227d",
+  "value": {
+    "family": "FAMILY_LINK",
+    "link": "eyJmcm9tIjoiaHViIn0="
+  },
+  "note": "a host link stream that names the hub in link"
+}

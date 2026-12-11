@@ -34,7 +34,8 @@ func FuzzAuthorizedKeys(f *testing.F) {
 	f.Add([]byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBk0d5u2dH9H7vYkO8a9lYkM2W2YlYhZr1kS3sYH1e8U a@b\n"))
 	f.Add([]byte("command=\"x\" ssh-ed25519 AAAA a\ncert-authority ssh-rsa AAAA\n#c\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_ = parseAuthorizedKeys(data)
+		_ = parseAuthorizedKeys(data, false)
+		_ = parseAuthorizedKeys(data, true)
 	})
 }
 
@@ -150,13 +151,15 @@ func FuzzReadOpen(f *testing.F) {
 	ok, _ := frame.Append(nil, frame.TypeStreamOpen, (&StreamOpen{Family: 3, Pane: "p"}).Append(nil))
 	f.Add(ok)
 	f.Add([]byte{0x01, 0x80, 0x00})
+	link, _ := frame.Append(nil, frame.TypeStreamOpen, (&StreamOpen{Family: 11, Link: []byte(`{"from":"hub"}`)}).Append(nil))
+	f.Add(link)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		open, err := readOpen(bytes.NewReader(b))
 		if err != nil {
 			return
 		}
 		again, err := readOpen(bytes.NewReader(mustAppendOpen(t, open)))
-		if err != nil || again != open {
+		if err != nil || again.Family != open.Family || again.Pane != open.Pane || again.Transfer != open.Transfer || !bytes.Equal(again.Link, open.Link) {
 			t.Fatalf("round trip: %+v became %+v (%v)", open, again, err)
 		}
 	})

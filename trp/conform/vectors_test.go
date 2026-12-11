@@ -99,6 +99,7 @@ func build(t *testing.T) []vectorFile {
 		{"scroll-diff", "PaneState", "a diff that scrolls two rows and writes the bottom row", `{"pane":"1f:%7","base_seq":"4096","new_seq":"4200","cursor":{"x":2,"y":23},"styles":[{}],"rows":[{"y":23,"runs":[{"text":"$ "}]}],"cols":80,"rows_total":24,"scrolled":2}`},
 		{"ack-state", "PaneStateAck", "the client holds the state at seq", `{"pane":"1f:%7","seq":"4200"}`},
 		{"ack-output", "PaneStateAck", "the client holds the pane output up to output", `{"pane":"1f:%7","output":"70000"}`},
+		{"link-open", "StreamOpen", "a host link stream that names the hub in link", `{"family":"FAMILY_LINK","link":"eyJmcm9tIjoiaHViIn0="}`},
 		{"replay", "PaneOutputHeader", "a header with a replay of the screen at seq", `{"pane":"%7","seq":"4200","replay":"G2MbWzFt"}`},
 		{"reach-hello", "Hello", "a Hello with caps bit 1 and a client relay key (the RFC 8032 test 2 public key)", `{"version":"1","caps":"3","build":"tuios v0.14.0","relay_key":"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="}`},
 		{"reach-welcome", "Welcome", "a Welcome with a node id (the RFC 8032 test 1 public key), one relay and a ticket, which this codec does not read", `{"session_id":"ABEiM0RVZneImaq7zN3u/w==","caps":"3","principal":"SHA256:abc","node":"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=","relays":["https://relay.example.net/tuios/relay"],"relay_ticket":"AddamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1EaPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0ZgwAAAAAZ6GywKurq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="}`},

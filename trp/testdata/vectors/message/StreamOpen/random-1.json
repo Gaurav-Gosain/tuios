@@ -3,9 +3,10 @@
   "name": "random-1",
   "message": "StreamOpen",
   "input": "random-1.bin",
-  "input_hex": "188080808008",
-  "canonical_hex": "188080808008",
+  "input_hex": "18808080800822011b",
+  "canonical_hex": "18808080800822011b",
   "value": {
+    "link": "Gw==",
     "transfer": "2147483648"
   },
   "note": "random field values, fields in number order"

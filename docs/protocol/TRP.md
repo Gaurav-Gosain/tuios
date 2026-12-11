@@ -261,8 +261,10 @@ the receiver MUST get it in 10 seconds.
 | attach | 8 | client | both | `transfer` holds the attach id |
 | daemon | 9 | client | both | none |
 | pane-state | 10 | server | server to client | `pane` |
+| link | 11 | client | both | `link` holds the hub's statement |
+| link-bulk | 12 | client | both | `link` holds the hub's statement |
 
-Graphics, transfer and forward streams are the bulk lane (section 10).
+Graphics, transfer, forward and link-bulk streams are the bulk lane (section 10).
 
 A pane-state stream carries PaneState frames that are too large for a
 datagram (section 7.3). The server opens a new one for each large state
@@ -271,6 +273,19 @@ and closes it after the frame.
 A daemon stream carries the bytes of one connection to the daemon's local
 socket, both ways, after its StreamOpen. An app speaks the verb protocol of
 that socket on it. A daemon stream ends with its connection and does not
+resume.
+
+A link stream carries one stream of a host link: the bytes of one
+connection to the daemon, made the way `tuios stdio-proxy` makes it for a
+stream of an SSH link. `link` is a JSON object of at most 192 bytes with
+the optional keys `human` (bool), `from` (the name the hub gives for
+itself) and `half_close` (bool). A link-bulk stream is the same and carries
+file bytes. The first frame from the server on a link stream is Error. The
+code OK says that the server took the stream, and the daemon bytes follow.
+Another code is a refusal, and the server closes the stream. The client
+can write before the answer comes, so a link stream costs no round trip.
+With `half_close`, each end passes on a close of its write side as a FIN
+and keeps reading. A link stream ends with its connection and does not
 resume.
 
 ### 4.2. The control stream
@@ -428,6 +443,16 @@ The server MUST check the signature. It MUST then check that the key is
 allowed, for example in an OpenSSH `authorized_keys` file. When either
 check fails, it sends AuthResult with `ok` false and a reason in
 `message`.
+
+A server MUST NOT give a key more than its `authorized_keys` line allows.
+The tuios server skips a line with an option other than
+`no-agent-forwarding`, `no-x11-forwarding` and `no-user-rc`, with one
+exception. A line with `command="... tuios stdio-proxy [--as NAME]"`, and
+`restrict`, `no-pty` or `no-port-forwarding`, allows link and link-bulk
+streams only. The server refuses every verb and every other family of such
+a key. With `--as NAME`, the daemon takes NAME as the hub and ignores
+`from`. A key with any other forced command cannot connect. An agent
+token cannot open a link stream.
 
 #### 5.3.1. Agent tokens
 

@@ -3,12 +3,11 @@
   "name": "random-3",
   "message": "StreamOpen",
   "input": "random-3.bin",
-  "input_hex": "08011208366463646166643718ffffffffffffffffff01",
-  "canonical_hex": "08011208366463646166643718ffffffffffffffffff01",
+  "input_hex": "12010022031b5b6d",
+  "canonical_hex": "12010022031b5b6d",
   "value": {
-    "family": "FAMILY_CONTROL",
-    "pane": "6dcdafd7",
-    "transfer": "18446744073709551615"
+    "link": "G1tt",
+    "pane": "\u0000"
   },
   "note": "random field values, fields in number order"
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -93,7 +94,7 @@ func TestE2EStreamFamiliesAreRouted(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got != want {
+				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("got %+v, want %+v", got, want)
 				}
 				b := make([]byte, 1)

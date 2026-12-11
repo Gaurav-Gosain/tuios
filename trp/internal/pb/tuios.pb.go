@@ -184,6 +184,8 @@ const (
 	Family_FAMILY_ATTACH      Family = 8
 	Family_FAMILY_DAEMON      Family = 9
 	Family_FAMILY_PANE_STATE  Family = 10
+	Family_FAMILY_LINK        Family = 11
+	Family_FAMILY_LINK_BULK   Family = 12
 )
 
 // Enum value maps for Family.
@@ -200,6 +202,8 @@ var (
 		8:  "FAMILY_ATTACH",
 		9:  "FAMILY_DAEMON",
 		10: "FAMILY_PANE_STATE",
+		11: "FAMILY_LINK",
+		12: "FAMILY_LINK_BULK",
 	}
 	Family_value = map[string]int32{
 		"FAMILY_UNSPECIFIED": 0,
@@ -213,6 +217,8 @@ var (
 		"FAMILY_ATTACH":      8,
 		"FAMILY_DAEMON":      9,
 		"FAMILY_PANE_STATE":  10,
+		"FAMILY_LINK":        11,
+		"FAMILY_LINK_BULK":   12,
 	}
 )
 
@@ -365,7 +371,11 @@ type StreamOpen struct {
 	Pane string `protobuf:"bytes,2,opt,name=pane,proto3" json:"pane,omitempty"`
 	// transfer is the transfer id for the transfer family, the image id for
 	// the graphics family and the forward id for the forward family.
-	Transfer      uint64 `protobuf:"varint,3,opt,name=transfer,proto3" json:"transfer,omitempty"`
+	Transfer uint64 `protobuf:"varint,3,opt,name=transfer,proto3" json:"transfer,omitempty"`
+	// link is what the hub says about a link stream (the link and link-bulk
+	// families): a JSON object with the optional keys human, from, window and
+	// half_close. At most 192 bytes. Empty for every other family.
+	Link          []byte `protobuf:"bytes,4,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -419,6 +429,13 @@ func (x *StreamOpen) GetTransfer() uint64 {
 		return x.Transfer
 	}
 	return 0
+}
+
+func (x *StreamOpen) GetLink() []byte {
+	if x != nil {
+		return x.Link
+	}
+	return nil
 }
 
 // Error ends a stream, or the connection when it is on the control stream.
@@ -3201,12 +3218,13 @@ var File_tuios_proto protoreflect.FileDescriptor
 
 const file_tuios_proto_rawDesc = "" +
 	"\n" +
-	"\vtuios.proto\x12\ftuios.trp.v1\"j\n" +
+	"\vtuios.proto\x12\ftuios.trp.v1\"~\n" +
 	"\n" +
 	"StreamOpen\x12,\n" +
 	"\x06family\x18\x01 \x01(\x0e2\x14.tuios.trp.v1.FamilyR\x06family\x12\x12\n" +
 	"\x04pane\x18\x02 \x01(\tR\x04pane\x12\x1a\n" +
-	"\btransfer\x18\x03 \x01(\x04R\btransfer\"N\n" +
+	"\btransfer\x18\x03 \x01(\x04R\btransfer\x12\x12\n" +
+	"\x04link\x18\x04 \x01(\fR\x04link\"N\n" +
 	"\x05Error\x12+\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x17.tuios.trp.v1.ErrorCodeR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\",\n" +
@@ -3450,7 +3468,7 @@ const file_tuios_proto_rawDesc = "" +
 	"\x1aFRAME_TYPE_TRANSFER_ACCEPT\x109\x12\x1d\n" +
 	"\x19FRAME_TYPE_TRANSFER_CHUNK\x10:\x12\x1b\n" +
 	"\x17FRAME_TYPE_TRANSFER_END\x10;\x12\x14\n" +
-	"\x10FRAME_TYPE_AGENT\x10@*\xec\x01\n" +
+	"\x10FRAME_TYPE_AGENT\x10@*\x93\x02\n" +
 	"\x06Family\x12\x16\n" +
 	"\x12FAMILY_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eFAMILY_CONTROL\x10\x01\x12\x11\n" +
@@ -3463,7 +3481,9 @@ const file_tuios_proto_rawDesc = "" +
 	"\rFAMILY_ATTACH\x10\b\x12\x11\n" +
 	"\rFAMILY_DAEMON\x10\t\x12\x15\n" +
 	"\x11FAMILY_PANE_STATE\x10\n" +
-	"*\x8a\x01\n" +
+	"\x12\x0f\n" +
+	"\vFAMILY_LINK\x10\v\x12\x14\n" +
+	"\x10FAMILY_LINK_BULK\x10\f*\x8a\x01\n" +
 	"\tErrorCode\x12\x11\n" +
 	"\rERROR_CODE_OK\x10\x00\x12\x17\n" +
 	"\x13ERROR_CODE_PROTOCOL\x10\x01\x12\x1d\n" +
