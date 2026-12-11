@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"tuios.dev/trp/transport"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
@@ -31,6 +33,35 @@ func TestThePinIsKeptWhereTheLinkLooks(t *testing.T) {
 	}
 	if got := trpclient.LinkAddr(federation.Host{Addr: "me@build:2222"}); got != "build:7878" {
 		t.Errorf("ASSERTION: a link to me@build:2222 dials %s, want build:7878", got)
+	}
+}
+
+func TestConnectByNameUsesTheKeptPinOfATRPHost(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path, err := config.GetConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.SetHostInFile(path, "build", config.HostConfig{Addr: "me@build:2222", Transport: "trp"}); err != nil {
+		t.Fatal(err)
+	}
+	pin := transport.PinOf([]byte("the server key"))
+	if _, _, err := bootstrapPin("build", connectOptions{}); err == nil {
+		t.Fatal("ASSERTION: a TRP host with no kept pin connected")
+	}
+	if err := trpclient.SavePin("build:7878", pin); err != nil {
+		t.Fatal(err)
+	}
+	tg, got, err := bootstrapPin("build", connectOptions{})
+	if err != nil || got != pin || tg.Addr() != "build:7878" {
+		t.Fatalf("ASSERTION: tuios connect build gave %s %v %v, want build:7878 with the kept pin", tg.Addr(), got, err)
+	}
+	other := transport.PinOf([]byte("another key"))
+	if _, got, err := bootstrapPin("build", connectOptions{pin: other.String()}); err != nil || got != other {
+		t.Fatalf("ASSERTION: --pin was not used: %v %v", got, err)
 	}
 }
 

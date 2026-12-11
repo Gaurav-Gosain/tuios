@@ -432,7 +432,7 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	var t trpclient.Target
 	hc, inTable := hostConfig(host)
 	if inTable && hc.Transport == federation.TransportTRP {
-		return t, transport.Pin{}, errfmt.Errorf("%s links over TRP, so it cannot give the pin of its TRP server. Set transport = \"ssh\" for %s, run 'tuios connect %s', then set transport = \"trp\" again", host, host, host)
+		return trpHostTarget(host, hc, o)
 	}
 	if err := ensureDaemon(); err != nil {
 		return t, transport.Pin{}, err
@@ -481,6 +481,29 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 		return t, pin, err
 	}
 	fmt.Printf("Kept the pin of %s for %s: %s\n", host, t.Addr(), pin)
+	return t, pin, nil
+}
+
+func trpHostTarget(host string, hc config.HostConfig, o connectOptions) (trpclient.Target, transport.Pin, error) {
+	var t trpclient.Target
+	addr := pinAddr(hc, o.addr, trpclient.DefaultPort)
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return t, transport.Pin{}, err
+	}
+	t.Host = h
+	t.Port, _ = strconv.Atoi(p)
+	if o.pin != "" {
+		pin, err := transport.ParsePin(o.pin)
+		return t, pin, err
+	}
+	pin, ok, err := trpclient.LookupPin(t.Addr())
+	if err != nil {
+		return t, pin, err
+	}
+	if !ok {
+		return t, pin, errfmt.Errorf("no TRP pin is kept for %s, and %s links over TRP, so it cannot give the pin. Give it with --pin (run 'tuios server pin' on %s), or set transport = \"ssh\" for %s, run 'tuios connect %s', then set transport = \"trp\" again", t.Addr(), host, host, host, host)
+	}
 	return t, pin, nil
 }
 
