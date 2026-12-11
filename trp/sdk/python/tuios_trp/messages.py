@@ -15,6 +15,7 @@ class FrameType(IntEnum):
     FRAME_TYPE_ERROR = 2
     FRAME_TYPE_PING = 3
     FRAME_TYPE_PONG = 4
+    FRAME_TYPE_PATHS = 5
     FRAME_TYPE_HELLO = 8
     FRAME_TYPE_WELCOME = 9
     FRAME_TYPE_AUTH = 10
@@ -53,6 +54,8 @@ class Family(IntEnum):
     FAMILY_ATTACH = 8
     FAMILY_DAEMON = 9
     FAMILY_PANE_STATE = 10
+    FAMILY_LINK = 11
+    FAMILY_LINK_BULK = 12
 
 
 class ErrorCode(IntEnum):
@@ -63,10 +66,19 @@ class ErrorCode(IntEnum):
     ERROR_CODE_NOT_ALLOWED = 4
 
 
+class CandidateKind(IntEnum):
+    CANDIDATE_KIND_UNSPECIFIED = 0
+    CANDIDATE_KIND_LOCAL = 1
+    CANDIDATE_KIND_REFLEXIVE = 2
+    CANDIDATE_KIND_OBSERVED = 3
+    CANDIDATE_KIND_MAPPED = 4
+
+
 ENUMS: dict[str, dict[str, int]] = {
-    'FrameType': {'FRAME_TYPE_UNSPECIFIED': 0, 'FRAME_TYPE_STREAM_OPEN': 1, 'FRAME_TYPE_ERROR': 2, 'FRAME_TYPE_PING': 3, 'FRAME_TYPE_PONG': 4, 'FRAME_TYPE_HELLO': 8, 'FRAME_TYPE_WELCOME': 9, 'FRAME_TYPE_AUTH': 10, 'FRAME_TYPE_AUTH_RESULT': 11, 'FRAME_TYPE_VERB': 16, 'FRAME_TYPE_VERB_RESULT': 17, 'FRAME_TYPE_EVENT': 18, 'FRAME_TYPE_ATTACH': 19, 'FRAME_TYPE_PANE_OUTPUT_HEADER': 32, 'FRAME_TYPE_PANE_OUTPUT': 33, 'FRAME_TYPE_PANE_STATE': 34, 'FRAME_TYPE_PANE_STATE_ACK': 35, 'FRAME_TYPE_INPUT': 36, 'FRAME_TYPE_INPUT_ACK': 37, 'FRAME_TYPE_PRESENCE': 38, 'FRAME_TYPE_IMAGE_BEGIN': 48, 'FRAME_TYPE_IMAGE_CHUNK': 49, 'FRAME_TYPE_IMAGE_REF': 50, 'FRAME_TYPE_IMAGE_HAVE': 51, 'FRAME_TYPE_TRANSFER_OFFER': 56, 'FRAME_TYPE_TRANSFER_ACCEPT': 57, 'FRAME_TYPE_TRANSFER_CHUNK': 58, 'FRAME_TYPE_TRANSFER_END': 59, 'FRAME_TYPE_AGENT': 64},
-    'Family': {'FAMILY_UNSPECIFIED': 0, 'FAMILY_CONTROL': 1, 'FAMILY_EVENTS': 2, 'FAMILY_PANE_OUTPUT': 3, 'FAMILY_INPUT': 4, 'FAMILY_GRAPHICS': 5, 'FAMILY_TRANSFER': 6, 'FAMILY_FORWARD': 7, 'FAMILY_ATTACH': 8, 'FAMILY_DAEMON': 9, 'FAMILY_PANE_STATE': 10},
+    'FrameType': {'FRAME_TYPE_UNSPECIFIED': 0, 'FRAME_TYPE_STREAM_OPEN': 1, 'FRAME_TYPE_ERROR': 2, 'FRAME_TYPE_PING': 3, 'FRAME_TYPE_PONG': 4, 'FRAME_TYPE_PATHS': 5, 'FRAME_TYPE_HELLO': 8, 'FRAME_TYPE_WELCOME': 9, 'FRAME_TYPE_AUTH': 10, 'FRAME_TYPE_AUTH_RESULT': 11, 'FRAME_TYPE_VERB': 16, 'FRAME_TYPE_VERB_RESULT': 17, 'FRAME_TYPE_EVENT': 18, 'FRAME_TYPE_ATTACH': 19, 'FRAME_TYPE_PANE_OUTPUT_HEADER': 32, 'FRAME_TYPE_PANE_OUTPUT': 33, 'FRAME_TYPE_PANE_STATE': 34, 'FRAME_TYPE_PANE_STATE_ACK': 35, 'FRAME_TYPE_INPUT': 36, 'FRAME_TYPE_INPUT_ACK': 37, 'FRAME_TYPE_PRESENCE': 38, 'FRAME_TYPE_IMAGE_BEGIN': 48, 'FRAME_TYPE_IMAGE_CHUNK': 49, 'FRAME_TYPE_IMAGE_REF': 50, 'FRAME_TYPE_IMAGE_HAVE': 51, 'FRAME_TYPE_TRANSFER_OFFER': 56, 'FRAME_TYPE_TRANSFER_ACCEPT': 57, 'FRAME_TYPE_TRANSFER_CHUNK': 58, 'FRAME_TYPE_TRANSFER_END': 59, 'FRAME_TYPE_AGENT': 64},
+    'Family': {'FAMILY_UNSPECIFIED': 0, 'FAMILY_CONTROL': 1, 'FAMILY_EVENTS': 2, 'FAMILY_PANE_OUTPUT': 3, 'FAMILY_INPUT': 4, 'FAMILY_GRAPHICS': 5, 'FAMILY_TRANSFER': 6, 'FAMILY_FORWARD': 7, 'FAMILY_ATTACH': 8, 'FAMILY_DAEMON': 9, 'FAMILY_PANE_STATE': 10, 'FAMILY_LINK': 11, 'FAMILY_LINK_BULK': 12},
     'ErrorCode': {'ERROR_CODE_OK': 0, 'ERROR_CODE_PROTOCOL': 1, 'ERROR_CODE_NOT_AUTHORIZED': 2, 'ERROR_CODE_TIMEOUT': 3, 'ERROR_CODE_NOT_ALLOWED': 4},
+    'CandidateKind': {'CANDIDATE_KIND_UNSPECIFIED': 0, 'CANDIDATE_KIND_LOCAL': 1, 'CANDIDATE_KIND_REFLEXIVE': 2, 'CANDIDATE_KIND_OBSERVED': 3, 'CANDIDATE_KIND_MAPPED': 4},
 }
 
 
@@ -78,10 +90,12 @@ class StreamOpen(Message):
         Field(1, 'family', 'enum', False, 'Family', 'family'),
         Field(2, 'pane', 'string', False, 'string', 'pane'),
         Field(3, 'transfer', 'uint64', False, 'uint64', 'transfer'),
+        Field(4, 'link', 'bytes', False, 'bytes', 'link'),
     )
     family: int = 0
     pane: str = ""
     transfer: int = 0
+    link: bytes = b""
 
 
 @dataclass(eq=True, slots=True)
@@ -142,12 +156,14 @@ class Hello(Message):
         Field(3, 'resume_token', 'bytes', False, 'bytes', 'resume_token'),
         Field(4, 'panes', 'message', True, 'PaneSeq', 'panes'),
         Field(5, 'build', 'string', False, 'string', 'build'),
+        Field(6, 'relay_key', 'bytes', False, 'bytes', 'relay_key'),
     )
     version: int = 0
     caps: int = 0
     resume_token: bytes = b""
     panes: list[PaneSeq] = field(default_factory=list)
     build: str = ""
+    relay_key: bytes = b""
 
 
 @dataclass(eq=True, slots=True)
@@ -160,12 +176,20 @@ class Welcome(Message):
         Field(3, 'caps', 'uint64', False, 'uint64', 'caps'),
         Field(4, 'resumed', 'bool', False, 'bool', 'resumed'),
         Field(5, 'principal', 'string', False, 'string', 'principal'),
+        Field(6, 'scopes', 'string', True, 'string', 'scopes'),
+        Field(7, 'node', 'bytes', False, 'bytes', 'node'),
+        Field(8, 'relays', 'string', True, 'string', 'relays'),
+        Field(9, 'relay_ticket', 'bytes', False, 'bytes', 'relay_ticket'),
     )
     session_id: bytes = b""
     resume_token: bytes = b""
     caps: int = 0
     resumed: bool = False
     principal: str = ""
+    scopes: list[str] = field(default_factory=list)
+    node: bytes = b""
+    relays: list[str] = field(default_factory=list)
+    relay_ticket: bytes = b""
 
 
 @dataclass(eq=True, slots=True)
@@ -174,8 +198,10 @@ class Auth(Message):
     FRAME_TYPE: ClassVar[int | None] = 10
     FIELDS: ClassVar[tuple[Field, ...]] = (
         Field(1, 'sig', 'bytes', False, 'bytes', 'sig'),
+        Field(2, 'token', 'bytes', False, 'bytes', 'token'),
     )
     sig: bytes = b""
+    token: bytes = b""
 
 
 @dataclass(eq=True, slots=True)
@@ -188,6 +214,32 @@ class AuthResult(Message):
     )
     ok: bool = False
     message: str = ""
+
+
+@dataclass(eq=True, slots=True)
+class Candidate(Message):
+    NAME: ClassVar[str] = 'Candidate'
+    FRAME_TYPE: ClassVar[int | None] = None
+    FIELDS: ClassVar[tuple[Field, ...]] = (
+        Field(1, 'ip', 'bytes', False, 'bytes', 'ip'),
+        Field(2, 'port', 'uint32', False, 'uint32', 'port'),
+        Field(3, 'kind', 'enum', False, 'CandidateKind', 'kind'),
+    )
+    ip: bytes = b""
+    port: int = 0
+    kind: int = 0
+
+
+@dataclass(eq=True, slots=True)
+class Paths(Message):
+    NAME: ClassVar[str] = 'Paths'
+    FRAME_TYPE: ClassVar[int | None] = 5
+    FIELDS: ClassVar[tuple[Field, ...]] = (
+        Field(1, 'generation', 'uint64', False, 'uint64', 'generation'),
+        Field(2, 'candidates', 'message', True, 'Candidate', 'candidates'),
+    )
+    generation: int = 0
+    candidates: list[Candidate] = field(default_factory=list)
 
 
 @dataclass(eq=True, slots=True)
@@ -476,6 +528,7 @@ class ImageRef(Message):
         Field(5, 'placement_id', 'uint32', False, 'uint32', 'placement_id'),
         Field(6, 'cols', 'uint32', False, 'uint32', 'cols'),
         Field(7, 'rows', 'uint32', False, 'uint32', 'rows'),
+        Field(8, 'keys', 'string', False, 'string', 'keys'),
     )
     pane: str = ""
     hash: bytes = b""
@@ -484,6 +537,7 @@ class ImageRef(Message):
     placement_id: int = 0
     cols: int = 0
     rows: int = 0
+    keys: str = ""
 
 
 @dataclass(eq=True, slots=True)
@@ -668,6 +722,8 @@ MESSAGES: dict[str, type[Message]] = {
     'Welcome': Welcome,
     'Auth': Auth,
     'AuthResult': AuthResult,
+    'Candidate': Candidate,
+    'Paths': Paths,
     'Verb': Verb,
     'VerbResult': VerbResult,
     'Event': Event,
@@ -702,6 +758,7 @@ BY_FRAME_TYPE: dict[int, type[Message]] = {
     2: Error,
     3: Ping,
     4: Pong,
+    5: Paths,
     8: Hello,
     9: Welcome,
     10: Auth,
