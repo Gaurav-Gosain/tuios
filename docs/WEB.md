@@ -46,6 +46,10 @@ tuios-web --host 0.0.0.0 --auto-tls --password-file ~/.config/tuios/web-password
   addresses also listen on this machine. tuios-web checks the Host header only
   on a loopback host, so a web page in your browser can open a shell (DNS
   rebinding). Give `--no-auth` the address of one interface, or set a password.
+- On the address of one interface, `--no-auth` needs TLS (`--auto-tls`, or
+  `--cert` and `--key`). Without TLS, a web page can point its own name at
+  that address and open a shell. With TLS, the browser refuses the certificate
+  for that name.
 - tuios-web finds the address of a `--host` name once and binds that address.
   The rules above apply to the address, not to the name. tuios-web refuses a
   name that has both loopback and other addresses.

@@ -7554,9 +7554,9 @@ mkdir -p ~/.config/tuios
 tuios-web --host 0.0.0.0 --port 7681 --cert tuios-cert.pem --key tuios-key.pem \
   --password-file ~/.config/tuios/web-password
 
-# Same, on a network you trust, with nothing encrypted and no password.
-# --no-auth needs the address of one interface. It does not work with 0.0.0.0
-tuios-web --host 192.168.1.20 --port 7681 --insecure --no-auth
+# Same, on a network you trust, with no password. --no-auth needs the
+# address of one interface and TLS. It does not work with 0.0.0.0
+tuios-web --host 192.168.1.20 --port 7681 --auto-tls --no-auth
 
 # Start in read-only mode (view only)
 tuios-web --read-only --random-password

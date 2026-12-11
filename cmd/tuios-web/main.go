@@ -115,9 +115,9 @@ Browser:
   # Same, with a certificate and a password you already have
   tuios-web --host 0.0.0.0 --cert cert.pem --key key.pem --password-file ~/.config/tuios/web-password
 
-  # Same, on a network you trust, with nothing encrypted and no password.
-  # --no-auth needs the address of one interface. It does not work with 0.0.0.0
-  tuios-web --host 192.168.1.20 --insecure --no-auth
+  # Same, on a network you trust, with no password. --no-auth needs the
+  # address of one interface and TLS. It does not work with 0.0.0.0
+  tuios-web --host 192.168.1.20 --auto-tls --no-auth
 
   # Behind a reverse proxy on this machine that sends its own host name.
   # --allow-host needs a password or --no-auth
