@@ -12,7 +12,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
-const ackEvery = 20 * time.Millisecond
+const (
+	ackEvery = 20 * time.Millisecond
+	ackBytes = 4 << 10
+	ackIdle  = time.Second
+)
 
 const maxStates = 32
 
@@ -120,13 +124,17 @@ func (b *bridge) noteOutputLocked(name string, p *paneState) {
 	if !b.stateSync {
 		return
 	}
+	gap := ackEvery
+	if p.recv-p.ackOut < ackBytes {
+		gap = ackIdle
+	}
 	since := time.Since(p.ackAt)
-	if since >= ackEvery {
+	if since >= gap {
 		b.sendAckLocked(name, p)
 		return
 	}
 	if p.ackTimer == nil {
-		p.ackTimer = time.AfterFunc(ackEvery-since, func() {
+		p.ackTimer = time.AfterFunc(gap-since, func() {
 			b.mu.Lock()
 			defer b.mu.Unlock()
 			p.ackTimer = nil
@@ -142,7 +150,7 @@ func (b *bridge) sendAckLocked(name string, p *paneState) {
 	if conn == nil || !b.stateSync {
 		return
 	}
-	p.ackAt = time.Now()
+	p.ackAt, p.ackOut = time.Now(), p.recv
 	ack := msg.PaneStateAck{Pane: trplink.PaneKey(b.id, name), Seq: p.ackSeq, Output: p.recv}
 	fr, err := frame.Append(nil, frame.TypePaneStateAck, ack.AppendProto(nil))
 	if err == nil {

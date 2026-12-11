@@ -47,10 +47,11 @@ type Options struct {
 	// Logf, when set, gets one line for each lost and each new connection.
 	Logf func(format string, args ...any)
 	// StateSync asks the server for screen state: a pane that falls behind
-	// shows its newest screen instead of every byte of its output.
-	// Experimental and off by default.
+	// shows its newest screen instead of every byte of its output. tuios
+	// connect sets it unless --state-sync=false.
 	StateSync bool
-	// Predict sets predictive echo. Experimental and off by default.
+	// Predict sets predictive echo. tuios connect sets PredictOn unless
+	// --predict says otherwise.
 	Predict Predict
 }
 
@@ -129,21 +130,32 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	return c, nil
 }
 
-// Close ends the session.
+// Close ends the session. It first ends each attach on the server, and
+// waits for that at most a short time on a slow or lost link.
 func (c *Client) Close() error {
-	c.mu.Lock()
-	conn := c.conn
-	if c.err == nil {
-		c.err = ErrClosed
-	}
-	c.mu.Unlock()
-	c.cancel()
 	c.pmu.Lock()
 	bridges := make([]*bridge, 0, len(c.bridges))
 	for _, b := range c.bridges {
 		bridges = append(bridges, b)
 	}
 	c.pmu.Unlock()
+	c.mu.Lock()
+	conn := c.conn
+	if c.err == nil {
+		c.err = ErrClosed
+	}
+	c.mu.Unlock()
+	if conn != nil && len(bridges) > 0 {
+		rtt := conn.RTTStats().Smoothed
+		flushBy := time.Now().Add(min(rtt+100*time.Millisecond, 500*time.Millisecond))
+		endBy := flushBy.Add(min(2*rtt+200*time.Millisecond, time.Second))
+		var wg sync.WaitGroup
+		for _, b := range bridges {
+			wg.Go(func() { b.detach(flushBy, endBy) })
+		}
+		wg.Wait()
+	}
+	c.cancel()
 	for _, b := range bridges {
 		b.end(ErrClosed)
 	}
