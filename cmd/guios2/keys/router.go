@@ -169,6 +169,9 @@ func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 		return false
 	}
 	if !r.live() {
+		if ok && k != r.leader && r.guiKey(pane, k) {
+			return true
+		}
 		if !ok || k != r.leader {
 			return false
 		}
@@ -182,6 +185,21 @@ func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 		return !r.Repeating.Peek()
 	}
 	return r.step(k)
+}
+
+func (r *Router) guiKey(pane, k string) bool {
+	if r.reg == nil {
+		return false
+	}
+	act := r.reg.Action(config.TableGUI, k)
+	if to, ok := aliases[act]; ok {
+		act = to
+	}
+	if act == "" || r.handlers[act] == nil {
+		return false
+	}
+	r.run(Action{Name: act, Pane: pane})
+	return true
 }
 
 // Text takes text typed in a pane's terminal (terminal.Options.OnText)
@@ -221,6 +239,10 @@ func (r *Router) WindowKey(mods ui.Modifiers, key ui.Key) bool {
 	}
 	return r.step(k)
 }
+
+// Do runs the action name on pane, as its key would, for a menu or a
+// button. An empty pane is the focused one.
+func (r *Router) Do(name, pane string) { r.run(Action{Name: name, Pane: pane}) }
 
 // Cancel stops waiting for a key.
 func (r *Router) Cancel() { r.disarm() }

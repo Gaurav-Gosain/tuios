@@ -44,9 +44,16 @@ type Pane struct {
 	// in it. Set it before the pane shows.
 	Keys Keys
 
-	term  *ui.Signal[*terminal.Terminal]
-	copy  *ui.Signal[*copymode.Mode]
+	term *ui.Signal[*terminal.Terminal]
+	copy *ui.Signal[*copymode.Mode]
+
+	finding   *ui.Signal[bool]
+	findAgain *ui.Signal[int]
+	findQuery *ui.Signal[string]
+	found     *ui.Signal[terminal.SearchStatus]
+
 	hooks *Hooks
+	ctx   *ui.Context
 	view  ui.Element
 	set   settings.Settings
 	open  func() (link, error)
@@ -96,6 +103,11 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		Title: ui.NewSignal(""),
 		term:  ui.NewSignal[*terminal.Terminal](nil),
 		copy:  ui.NewSignal[*copymode.Mode](nil),
+
+		finding:   ui.NewSignal(false),
+		findAgain: ui.NewSignal(0),
+		findQuery: ui.NewSignal(""),
+		found:     ui.NewSignal(terminal.SearchStatus{}),
 	}
 }
 
@@ -127,6 +139,7 @@ func (p *Pane) Focus() {
 
 func (p *Pane) show(focus func() bool) ui.Element {
 	c := ui.Current()
+	p.ctx = c
 	p.once.Do(func() { go p.attach(c) })
 	box := ui.Box().Style(fill)
 	box.Children(func() {
@@ -145,6 +158,9 @@ func (p *Pane) show(focus func() bool) ui.Element {
 			if focus() {
 				p.view.Focus()
 			}
+		})
+		ui.Show(func() bool { return p.finding.Get() && p.term.Get() != nil && p.copy.Get() == nil }, func() {
+			p.findBar(p.term.Peek())
 		})
 	})
 	return box
@@ -200,6 +216,11 @@ func (p *Pane) attach(c *ui.Context) {
 	if k := p.Keys; k != nil {
 		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return k.Key(p.ID, mods, key) }
 		o.OnText = func(text string) bool { return k.Text(p.ID, text) }
+	}
+	o.OnSearch = func(st terminal.SearchStatus) { p.found.Set(st) }
+	o.OnPaste = p.pasteImage
+	o.OpenLink = func(link string) bool {
+		return p.hooks != nil && p.hooks.Open != nil && p.hooks.Open(p.ID, link)
 	}
 	o.OnClear = func(terminal.Clear) bool {
 		go func() { _ = l.clear() }()

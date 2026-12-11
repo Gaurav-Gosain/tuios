@@ -12,6 +12,7 @@ import (
 )
 
 type copyRig struct {
+	r     *keys.Router
 	tt    *ui.Tester
 	p     *Pane
 	l     *fakeLink
@@ -23,9 +24,10 @@ func newCopyRig(t *testing.T) *copyRig {
 	loadLib(t)
 	k := &copyRig{l: newFakeLink()}
 	r := keys.New(nil, keys.Options{Send: func(_ string, b []byte) { k.p.Terminal().Send(b) }})
+	k.r = r
 	ps := NewPanes(client.Local{NoStart: true}, settings.Default(), r)
 	ps.Hooks.Notify = func(s string) { k.shown = append(k.shown, s) }
-	ps.CopyActions(r, func() string { return "p1" })
+	ps.Actions(r, func() string { return "p1" })
 	k.p = ps.Pane("p1")
 	k.p.open = func() (link, error) { return k.l, nil }
 	k.tt = ui.NewTester(func() { k.p.View() }, 600, 300)

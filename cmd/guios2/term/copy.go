@@ -10,8 +10,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // Ways to start copy mode (Pane.Copy).
@@ -31,35 +29,15 @@ type Hooks struct {
 	// Translate maps a key typed in copy mode to the copy mode key of the
 	// action the user bound it to.
 	Translate func(k string) (string, bool)
-}
-
-var copyNative = map[string]string{
-	config.ActionCopyModeExit:         "q",
-	config.ActionCopyModeWordForward:  "w",
-	config.ActionCopyModeWordBackward: "b",
-}
-
-// CopyActions has r start copy mode (the leader and [), hints and the
-// copy mode search on
-// the pane the action names, or on focused() when it names none. It also
-// maps copy mode keys through r.
-func (ps *Panes) CopyActions(r *keys.Router, focused func() string) {
-	ps.Hooks.Translate = func(k string) (string, bool) { return r.ViewKey(config.TableCopyMode, k, copyNative) }
-	start := func(kind string) func(keys.Action) {
-		return func(a keys.Action) {
-			id := a.Pane
-			if id == "" {
-				id = focused()
-			}
-			if p := ps.m[id]; p != nil {
-				p.Copy(kind)
-			}
-		}
-	}
-	r.Handle(start(CopyMode), "prefix_selection")
-	r.Handle(start(CopyHints), config.ActionHints)
-	r.Handle(start(CopySearch), config.ActionCopyModeSearchForward)
-	r.Handle(start(CopySearchBack), config.ActionCopyModeSearchBackward)
+	// Shell is the path of the shell of the pane id, which quotes pasted
+	// paths.
+	Shell func(id string) string
+	// Open opens a link or a path printed in the pane id, a click with
+	// Ctrl or Cmd, and reports whether it did. A URL it leaves opens in
+	// the browser.
+	Open func(id, link string) bool
+	// PasteBuffer pastes the newest paste buffer into the pane id.
+	PasteBuffer func(id string)
 }
 
 func (p *Pane) notify(text string) {

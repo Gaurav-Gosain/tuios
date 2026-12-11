@@ -83,6 +83,14 @@ func (st *Store) ClosePane(pane string) {
 	st.send("pane.close", proto.IDParams{ID: pane})
 }
 
+// PasteBuffer pastes the newest paste buffer of session into pane. done
+// hears the daemon's answer on another goroutine, and may be nil.
+func (st *Store) PasteBuffer(session, pane string, done func(error)) {
+	if st.cmd != nil {
+		st.cmd.Go("verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
+	}
+}
+
 // SetBuffer keeps text as the newest paste buffer of session.
 func (st *Store) SetBuffer(session, text string) {
 	if text != "" {
