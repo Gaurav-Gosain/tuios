@@ -39,11 +39,21 @@ type Pane struct {
 	Err   *ui.Signal[string]
 	Title *ui.Signal[string]
 
+	// Keys sees the keys and text typed in the pane before the program
+	// in it. Set it before the pane shows.
+	Keys Keys
+
 	term *ui.Signal[*terminal.Terminal]
 	set  settings.Settings
 	open func() (link, error)
 	once sync.Once
 	link link
+}
+
+// Keys takes keys and text typed in a pane, as the tuios key router.
+type Keys interface {
+	Key(pane string, mods ui.Modifiers, key ui.Key) bool
+	Text(pane, text string) bool
 }
 
 type link interface {
@@ -165,6 +175,10 @@ func (p *Pane) attach(c *ui.Context) {
 		if t != nil {
 			go l.fetchHistory(t)
 		}
+	}
+	if k := p.Keys; k != nil {
+		o.OnKey = func(mods ui.Modifiers, key ui.Key) bool { return k.Key(p.ID, mods, key) }
+		o.OnText = func(text string) bool { return k.Text(p.ID, text) }
 	}
 	o.OnClear = func(terminal.Clear) bool {
 		go func() { _ = l.clear() }()

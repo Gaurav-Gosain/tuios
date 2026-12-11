@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 type fakeLink struct {
 	r       *io.PipeReader
 	out     *io.PipeWriter
+	mu      sync.Mutex
 	in      strings.Builder
 	ended   chan struct{}
 	resized func(cols, rows int)
@@ -28,9 +30,20 @@ func newFakeLink() *fakeLink {
 	return &fakeLink{r: r, out: w, ended: make(chan struct{})}
 }
 
-func (f *fakeLink) Read(b []byte) (int, error)  { return f.r.Read(b) }
-func (f *fakeLink) Write(b []byte) (int, error) { f.in.Write(b); return len(b), nil }
-func (f *fakeLink) Close() error                { f.r.Close(); return nil }
+func (f *fakeLink) Read(b []byte) (int, error) { return f.r.Read(b) }
+func (f *fakeLink) Write(b []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.in.Write(b)
+	return len(b), nil
+}
+
+func (f *fakeLink) sent() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.in.String()
+}
+func (f *fakeLink) Close() error { f.r.Close(); return nil }
 func (f *fakeLink) start(resized func(int, int), _ func(bool)) (int, int) {
 	f.resized = resized
 	return 40, 10
