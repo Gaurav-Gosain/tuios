@@ -21,6 +21,21 @@ func bareSessionWithWindow(t *testing.T) (*Session, string) {
 	return sess, win.ID
 }
 
+func bareSessionWithSilentWindow(t *testing.T) (*Session, string) {
+	t.Helper()
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	sess, err := NewSession("stall", &SessionConfig{}, 80, 24)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	win, err := sess.AddDaemonWindowWith(NewWindowOptions{Title: "Window", Command: []string{"cat"}, Focus: true}, nil)
+	if err != nil {
+		t.Fatalf("AddDaemonWindowWith: %v", err)
+	}
+	t.Cleanup(sess.Stop)
+	return sess, win.ID
+}
+
 func agentStateOf(t *testing.T, sess *Session, windowID string) AgentState {
 	t.Helper()
 	for _, w := range sess.GetState().Windows {
