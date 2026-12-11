@@ -174,6 +174,7 @@ type Daemon struct {
 	protocolPanes sync.Map
 	acpVersion    atomic.Int32
 	toolBin       func() (string, error)
+	paneJob       *paneJob
 
 	stash         *stashStore
 	transfers     *transferManager
@@ -1313,6 +1314,7 @@ func (d *Daemon) Run() error {
 	InstallDaemonLogging(d.foreground, d.logFile)
 	LogBasic("Daemon %s starting (pid %d, log level %s)", d.version, os.Getpid(), GetDebugLevel())
 
+	d.paneJob = holdChildrenInJob()
 	if err := d.Start(); err != nil {
 		return err
 	}
