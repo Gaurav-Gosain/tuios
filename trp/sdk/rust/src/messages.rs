@@ -16,6 +16,7 @@ impl FrameType {
     pub const ERROR: i32 = 2;
     pub const PING: i32 = 3;
     pub const PONG: i32 = 4;
+    pub const PATHS: i32 = 5;
     pub const HELLO: i32 = 8;
     pub const WELCOME: i32 = 9;
     pub const AUTH: i32 = 10;
@@ -41,7 +42,7 @@ impl FrameType {
     pub const TRANSFER_END: i32 = 59;
     pub const AGENT: i32 = 64;
     /// The names of the values, as the proto3 JSON mapping writes them.
-    pub const NAMES: &'static [(&'static str, i32)] = &[("FRAME_TYPE_UNSPECIFIED", 0), ("FRAME_TYPE_STREAM_OPEN", 1), ("FRAME_TYPE_ERROR", 2), ("FRAME_TYPE_PING", 3), ("FRAME_TYPE_PONG", 4), ("FRAME_TYPE_HELLO", 8), ("FRAME_TYPE_WELCOME", 9), ("FRAME_TYPE_AUTH", 10), ("FRAME_TYPE_AUTH_RESULT", 11), ("FRAME_TYPE_VERB", 16), ("FRAME_TYPE_VERB_RESULT", 17), ("FRAME_TYPE_EVENT", 18), ("FRAME_TYPE_ATTACH", 19), ("FRAME_TYPE_PANE_OUTPUT_HEADER", 32), ("FRAME_TYPE_PANE_OUTPUT", 33), ("FRAME_TYPE_PANE_STATE", 34), ("FRAME_TYPE_PANE_STATE_ACK", 35), ("FRAME_TYPE_INPUT", 36), ("FRAME_TYPE_INPUT_ACK", 37), ("FRAME_TYPE_PRESENCE", 38), ("FRAME_TYPE_IMAGE_BEGIN", 48), ("FRAME_TYPE_IMAGE_CHUNK", 49), ("FRAME_TYPE_IMAGE_REF", 50), ("FRAME_TYPE_IMAGE_HAVE", 51), ("FRAME_TYPE_TRANSFER_OFFER", 56), ("FRAME_TYPE_TRANSFER_ACCEPT", 57), ("FRAME_TYPE_TRANSFER_CHUNK", 58), ("FRAME_TYPE_TRANSFER_END", 59), ("FRAME_TYPE_AGENT", 64), ];
+    pub const NAMES: &'static [(&'static str, i32)] = &[("FRAME_TYPE_UNSPECIFIED", 0), ("FRAME_TYPE_STREAM_OPEN", 1), ("FRAME_TYPE_ERROR", 2), ("FRAME_TYPE_PING", 3), ("FRAME_TYPE_PONG", 4), ("FRAME_TYPE_PATHS", 5), ("FRAME_TYPE_HELLO", 8), ("FRAME_TYPE_WELCOME", 9), ("FRAME_TYPE_AUTH", 10), ("FRAME_TYPE_AUTH_RESULT", 11), ("FRAME_TYPE_VERB", 16), ("FRAME_TYPE_VERB_RESULT", 17), ("FRAME_TYPE_EVENT", 18), ("FRAME_TYPE_ATTACH", 19), ("FRAME_TYPE_PANE_OUTPUT_HEADER", 32), ("FRAME_TYPE_PANE_OUTPUT", 33), ("FRAME_TYPE_PANE_STATE", 34), ("FRAME_TYPE_PANE_STATE_ACK", 35), ("FRAME_TYPE_INPUT", 36), ("FRAME_TYPE_INPUT_ACK", 37), ("FRAME_TYPE_PRESENCE", 38), ("FRAME_TYPE_IMAGE_BEGIN", 48), ("FRAME_TYPE_IMAGE_CHUNK", 49), ("FRAME_TYPE_IMAGE_REF", 50), ("FRAME_TYPE_IMAGE_HAVE", 51), ("FRAME_TYPE_TRANSFER_OFFER", 56), ("FRAME_TYPE_TRANSFER_ACCEPT", 57), ("FRAME_TYPE_TRANSFER_CHUNK", 58), ("FRAME_TYPE_TRANSFER_END", 59), ("FRAME_TYPE_AGENT", 64), ];
 }
 
 /// The values of the enum Family.
@@ -60,8 +61,10 @@ impl Family {
     pub const ATTACH: i32 = 8;
     pub const DAEMON: i32 = 9;
     pub const PANE_STATE: i32 = 10;
+    pub const LINK: i32 = 11;
+    pub const LINK_BULK: i32 = 12;
     /// The names of the values, as the proto3 JSON mapping writes them.
-    pub const NAMES: &'static [(&'static str, i32)] = &[("FAMILY_UNSPECIFIED", 0), ("FAMILY_CONTROL", 1), ("FAMILY_EVENTS", 2), ("FAMILY_PANE_OUTPUT", 3), ("FAMILY_INPUT", 4), ("FAMILY_GRAPHICS", 5), ("FAMILY_TRANSFER", 6), ("FAMILY_FORWARD", 7), ("FAMILY_ATTACH", 8), ("FAMILY_DAEMON", 9), ("FAMILY_PANE_STATE", 10), ];
+    pub const NAMES: &'static [(&'static str, i32)] = &[("FAMILY_UNSPECIFIED", 0), ("FAMILY_CONTROL", 1), ("FAMILY_EVENTS", 2), ("FAMILY_PANE_OUTPUT", 3), ("FAMILY_INPUT", 4), ("FAMILY_GRAPHICS", 5), ("FAMILY_TRANSFER", 6), ("FAMILY_FORWARD", 7), ("FAMILY_ATTACH", 8), ("FAMILY_DAEMON", 9), ("FAMILY_PANE_STATE", 10), ("FAMILY_LINK", 11), ("FAMILY_LINK_BULK", 12), ];
 }
 
 /// The values of the enum ErrorCode.
@@ -78,6 +81,20 @@ impl ErrorCode {
     pub const NAMES: &'static [(&'static str, i32)] = &[("ERROR_CODE_OK", 0), ("ERROR_CODE_PROTOCOL", 1), ("ERROR_CODE_NOT_AUTHORIZED", 2), ("ERROR_CODE_TIMEOUT", 3), ("ERROR_CODE_NOT_ALLOWED", 4), ];
 }
 
+/// The values of the enum CandidateKind.
+#[derive(Clone, Copy, Debug)]
+pub struct CandidateKind;
+
+impl CandidateKind {
+    pub const UNSPECIFIED: i32 = 0;
+    pub const LOCAL: i32 = 1;
+    pub const REFLEXIVE: i32 = 2;
+    pub const OBSERVED: i32 = 3;
+    pub const MAPPED: i32 = 4;
+    /// The names of the values, as the proto3 JSON mapping writes them.
+    pub const NAMES: &'static [(&'static str, i32)] = &[("CANDIDATE_KIND_UNSPECIFIED", 0), ("CANDIDATE_KIND_LOCAL", 1), ("CANDIDATE_KIND_REFLEXIVE", 2), ("CANDIDATE_KIND_OBSERVED", 3), ("CANDIDATE_KIND_MAPPED", 4), ];
+}
+
 /// The message StreamOpen of the schema.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreamOpen {
@@ -85,6 +102,7 @@ pub struct StreamOpen {
     pub family: i32,
     pub pane: String,
     pub transfer: u64,
+    pub link: Vec<u8>,
 }
 
 impl Message for StreamOpen {
@@ -95,6 +113,7 @@ impl Message for StreamOpen {
         wire::put::<kinds::Int32>(b, 1, &self.family);
         wire::put::<kinds::Str>(b, 2, &self.pane);
         wire::put::<kinds::Uint64>(b, 3, &self.transfer);
+        wire::put::<kinds::Bytes>(b, 4, &self.link);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -103,6 +122,7 @@ impl Message for StreamOpen {
             (1, wt) if wt == <kinds::Int32 as Kind>::WT => self.family = <kinds::Int32 as Kind>::get(r)?,
             (2, wt) if wt == <kinds::Str as Kind>::WT => self.pane = <kinds::Str as Kind>::get(r)?,
             (3, wt) if wt == <kinds::Uint64 as Kind>::WT => self.transfer = <kinds::Uint64 as Kind>::get(r)?,
+            (4, wt) if wt == <kinds::Bytes as Kind>::WT => self.link = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -119,16 +139,20 @@ impl Message for StreamOpen {
         if !<kinds::Uint64 as Kind>::is_default(&self.transfer) {
             out.insert("transfer".into(), <kinds::Uint64 as Kind>::to_json(&self.transfer));
         }
+        if !<kinds::Bytes as Kind>::is_default(&self.link) {
+            out.insert("link".into(), <kinds::Bytes as Kind>::to_json(&self.link));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("StreamOpen", v, &["family", "pane", "transfer"])? {
+        for (i, x) in wire::json_fields("StreamOpen", v, &["family", "pane", "transfer", "link"])? {
             match i {
                 0 => m.family = kinds::enum_from_json(x, Family::NAMES).map_err(|e| format!("StreamOpen.family: {e}"))?,
                 1 => m.pane = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("StreamOpen.pane: {e}"))?,
                 2 => m.transfer = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("StreamOpen.transfer: {e}"))?,
+                3 => m.link = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("StreamOpen.link: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -137,6 +161,7 @@ impl Message for StreamOpen {
 
     fn check_limits(&self) -> Result<(), DecodeError> {
         wire::limit("StreamOpen", "pane", self.pane.len(), 64)?;
+        wire::limit("StreamOpen", "link", self.link.len(), 192)?;
         Ok(())
     }
 }
@@ -367,6 +392,7 @@ pub struct Hello {
     pub resume_token: Vec<u8>,
     pub panes: Vec<PaneSeq>,
     pub build: String,
+    pub relay_key: Vec<u8>,
 }
 
 impl Message for Hello {
@@ -381,6 +407,7 @@ impl Message for Hello {
             wire::put_message(b, 4, m);
         }
         wire::put::<kinds::Str>(b, 5, &self.build);
+        wire::put::<kinds::Bytes>(b, 6, &self.relay_key);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -391,6 +418,7 @@ impl Message for Hello {
             (3, wt) if wt == <kinds::Bytes as Kind>::WT => self.resume_token = <kinds::Bytes as Kind>::get(r)?,
             (4, wire::BYTES) => self.panes.push(wire::get_message(r, depth)?),
             (5, wt) if wt == <kinds::Str as Kind>::WT => self.build = <kinds::Str as Kind>::get(r)?,
+            (6, wt) if wt == <kinds::Bytes as Kind>::WT => self.relay_key = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -413,12 +441,15 @@ impl Message for Hello {
         if !<kinds::Str as Kind>::is_default(&self.build) {
             out.insert("build".into(), <kinds::Str as Kind>::to_json(&self.build));
         }
+        if !<kinds::Bytes as Kind>::is_default(&self.relay_key) {
+            out.insert("relay_key".into(), <kinds::Bytes as Kind>::to_json(&self.relay_key));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("Hello", v, &["version", "caps", "resume_token", "panes", "build"])? {
+        for (i, x) in wire::json_fields("Hello", v, &["version", "caps", "resume_token", "panes", "build", "relay_key"])? {
             match i {
                 0 => m.version = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("Hello.version: {e}"))?,
                 1 => m.caps = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("Hello.caps: {e}"))?,
@@ -429,6 +460,7 @@ impl Message for Hello {
                     }
                 }
                 4 => m.build = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("Hello.build: {e}"))?,
+                5 => m.relay_key = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Hello.relay_key: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -454,6 +486,10 @@ pub struct Welcome {
     pub caps: u64,
     pub resumed: bool,
     pub principal: String,
+    pub scopes: Vec<String>,
+    pub node: Vec<u8>,
+    pub relays: Vec<String>,
+    pub relay_ticket: Vec<u8>,
 }
 
 impl Message for Welcome {
@@ -466,6 +502,10 @@ impl Message for Welcome {
         wire::put::<kinds::Uint64>(b, 3, &self.caps);
         wire::put::<kinds::Bool>(b, 4, &self.resumed);
         wire::put::<kinds::Str>(b, 5, &self.principal);
+        wire::put_repeated::<kinds::Str>(b, 6, &self.scopes);
+        wire::put::<kinds::Bytes>(b, 7, &self.node);
+        wire::put_repeated::<kinds::Str>(b, 8, &self.relays);
+        wire::put::<kinds::Bytes>(b, 9, &self.relay_ticket);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -476,6 +516,12 @@ impl Message for Welcome {
             (3, wt) if wt == <kinds::Uint64 as Kind>::WT => self.caps = <kinds::Uint64 as Kind>::get(r)?,
             (4, wt) if wt == <kinds::Bool as Kind>::WT => self.resumed = <kinds::Bool as Kind>::get(r)?,
             (5, wt) if wt == <kinds::Str as Kind>::WT => self.principal = <kinds::Str as Kind>::get(r)?,
+            (6, wt) if wt == <kinds::Str as Kind>::WT => self.scopes.push(<kinds::Str as Kind>::get(r)?),
+            (6, wire::BYTES) => wire::get_packed::<kinds::Str>(r, &mut self.scopes)?,
+            (7, wt) if wt == <kinds::Bytes as Kind>::WT => self.node = <kinds::Bytes as Kind>::get(r)?,
+            (8, wt) if wt == <kinds::Str as Kind>::WT => self.relays.push(<kinds::Str as Kind>::get(r)?),
+            (8, wire::BYTES) => wire::get_packed::<kinds::Str>(r, &mut self.relays)?,
+            (9, wt) if wt == <kinds::Bytes as Kind>::WT => self.relay_ticket = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -498,18 +544,42 @@ impl Message for Welcome {
         if !<kinds::Str as Kind>::is_default(&self.principal) {
             out.insert("principal".into(), <kinds::Str as Kind>::to_json(&self.principal));
         }
+        if !self.scopes.is_empty() {
+            out.insert("scopes".into(), Value::Array(self.scopes.iter().map(|x| <kinds::Str as Kind>::to_json(x)).collect()));
+        }
+        if !<kinds::Bytes as Kind>::is_default(&self.node) {
+            out.insert("node".into(), <kinds::Bytes as Kind>::to_json(&self.node));
+        }
+        if !self.relays.is_empty() {
+            out.insert("relays".into(), Value::Array(self.relays.iter().map(|x| <kinds::Str as Kind>::to_json(x)).collect()));
+        }
+        if !<kinds::Bytes as Kind>::is_default(&self.relay_ticket) {
+            out.insert("relay_ticket".into(), <kinds::Bytes as Kind>::to_json(&self.relay_ticket));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("Welcome", v, &["session_id", "resume_token", "caps", "resumed", "principal"])? {
+        for (i, x) in wire::json_fields("Welcome", v, &["session_id", "resume_token", "caps", "resumed", "principal", "scopes", "node", "relays", "relay_ticket"])? {
             match i {
                 0 => m.session_id = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Welcome.session_id: {e}"))?,
                 1 => m.resume_token = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Welcome.resume_token: {e}"))?,
                 2 => m.caps = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("Welcome.caps: {e}"))?,
                 3 => m.resumed = <kinds::Bool as Kind>::from_json(x).map_err(|e| format!("Welcome.resumed: {e}"))?,
                 4 => m.principal = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("Welcome.principal: {e}"))?,
+                5 => {
+                    for e in wire::json_list("scopes", x)? {
+                        m.scopes.push(<kinds::Str as Kind>::from_json(e).map_err(|e| format!("Welcome.scopes: {e}"))?);
+                    }
+                }
+                6 => m.node = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Welcome.node: {e}"))?,
+                7 => {
+                    for e in wire::json_list("relays", x)? {
+                        m.relays.push(<kinds::Str as Kind>::from_json(e).map_err(|e| format!("Welcome.relays: {e}"))?);
+                    }
+                }
+                8 => m.relay_ticket = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Welcome.relay_ticket: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -517,6 +587,7 @@ impl Message for Welcome {
     }
 
     fn check_limits(&self) -> Result<(), DecodeError> {
+        wire::limit("Welcome", "scopes", self.scopes.len(), 64)?;
         Ok(())
     }
 }
@@ -525,6 +596,7 @@ impl Message for Welcome {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Auth {
     pub sig: Vec<u8>,
+    pub token: Vec<u8>,
 }
 
 impl Message for Auth {
@@ -533,12 +605,14 @@ impl Message for Auth {
 
     fn encode_to(&self, b: &mut Vec<u8>) {
         wire::put::<kinds::Bytes>(b, 1, &self.sig);
+        wire::put::<kinds::Bytes>(b, 2, &self.token);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
         let _ = depth;
         match (num, wt) {
             (1, wt) if wt == <kinds::Bytes as Kind>::WT => self.sig = <kinds::Bytes as Kind>::get(r)?,
+            (2, wt) if wt == <kinds::Bytes as Kind>::WT => self.token = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -549,14 +623,18 @@ impl Message for Auth {
         if !<kinds::Bytes as Kind>::is_default(&self.sig) {
             out.insert("sig".into(), <kinds::Bytes as Kind>::to_json(&self.sig));
         }
+        if !<kinds::Bytes as Kind>::is_default(&self.token) {
+            out.insert("token".into(), <kinds::Bytes as Kind>::to_json(&self.token));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("Auth", v, &["sig"])? {
+        for (i, x) in wire::json_fields("Auth", v, &["sig", "token"])? {
             match i {
                 0 => m.sig = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Auth.sig: {e}"))?,
+                1 => m.token = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Auth.token: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -565,6 +643,7 @@ impl Message for Auth {
 
     fn check_limits(&self) -> Result<(), DecodeError> {
         wire::limit("Auth", "sig", self.sig.len(), 16384)?;
+        wire::limit("Auth", "token", self.token.len(), 256)?;
         Ok(())
     }
 }
@@ -620,6 +699,131 @@ impl Message for AuthResult {
 
     fn check_limits(&self) -> Result<(), DecodeError> {
         wire::limit("AuthResult", "message", self.message.len(), 1024)?;
+        Ok(())
+    }
+}
+
+/// The message Candidate of the schema.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Candidate {
+    pub ip: Vec<u8>,
+    pub port: u32,
+    /// A value of CandidateKind.
+    pub kind: i32,
+}
+
+impl Message for Candidate {
+    const NAME: &'static str = "Candidate";
+    const FRAME_TYPE: Option<u64> = None;
+
+    fn encode_to(&self, b: &mut Vec<u8>) {
+        wire::put::<kinds::Bytes>(b, 1, &self.ip);
+        wire::put::<kinds::Uint32>(b, 2, &self.port);
+        wire::put::<kinds::Int32>(b, 3, &self.kind);
+    }
+
+    fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
+        let _ = depth;
+        match (num, wt) {
+            (1, wt) if wt == <kinds::Bytes as Kind>::WT => self.ip = <kinds::Bytes as Kind>::get(r)?,
+            (2, wt) if wt == <kinds::Uint32 as Kind>::WT => self.port = <kinds::Uint32 as Kind>::get(r)?,
+            (3, wt) if wt == <kinds::Int32 as Kind>::WT => self.kind = <kinds::Int32 as Kind>::get(r)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        if !<kinds::Bytes as Kind>::is_default(&self.ip) {
+            out.insert("ip".into(), <kinds::Bytes as Kind>::to_json(&self.ip));
+        }
+        if !<kinds::Uint32 as Kind>::is_default(&self.port) {
+            out.insert("port".into(), <kinds::Uint32 as Kind>::to_json(&self.port));
+        }
+        if !<kinds::Int32 as Kind>::is_default(&self.kind) {
+            out.insert("kind".into(), kinds::enum_to_json(*&self.kind, CandidateKind::NAMES));
+        }
+        Value::Object(out)
+    }
+
+    fn from_json(v: &Value) -> Result<Self, String> {
+        let mut m = Self::default();
+        for (i, x) in wire::json_fields("Candidate", v, &["ip", "port", "kind"])? {
+            match i {
+                0 => m.ip = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("Candidate.ip: {e}"))?,
+                1 => m.port = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("Candidate.port: {e}"))?,
+                2 => m.kind = kinds::enum_from_json(x, CandidateKind::NAMES).map_err(|e| format!("Candidate.kind: {e}"))?,
+                _ => unreachable!(),
+            }
+        }
+        Ok(m)
+    }
+
+    fn check_limits(&self) -> Result<(), DecodeError> {
+        Ok(())
+    }
+}
+
+/// The message Paths of the schema.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Paths {
+    pub generation: u64,
+    pub candidates: Vec<Candidate>,
+}
+
+impl Message for Paths {
+    const NAME: &'static str = "Paths";
+    const FRAME_TYPE: Option<u64> = Some(5);
+
+    fn encode_to(&self, b: &mut Vec<u8>) {
+        wire::put::<kinds::Uint64>(b, 1, &self.generation);
+        for m in &self.candidates {
+            wire::put_message(b, 2, m);
+        }
+    }
+
+    fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
+        let _ = depth;
+        match (num, wt) {
+            (1, wt) if wt == <kinds::Uint64 as Kind>::WT => self.generation = <kinds::Uint64 as Kind>::get(r)?,
+            (2, wire::BYTES) => self.candidates.push(wire::get_message(r, depth)?),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        if !<kinds::Uint64 as Kind>::is_default(&self.generation) {
+            out.insert("generation".into(), <kinds::Uint64 as Kind>::to_json(&self.generation));
+        }
+        if !self.candidates.is_empty() {
+            out.insert("candidates".into(), Value::Array(self.candidates.iter().map(|x| x.to_json()).collect()));
+        }
+        Value::Object(out)
+    }
+
+    fn from_json(v: &Value) -> Result<Self, String> {
+        let mut m = Self::default();
+        for (i, x) in wire::json_fields("Paths", v, &["generation", "candidates"])? {
+            match i {
+                0 => m.generation = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("Paths.generation: {e}"))?,
+                1 => {
+                    for e in wire::json_list("candidates", x)? {
+                        m.candidates.push(Candidate::from_json(e).map_err(|e| format!("Paths.candidates: {e}"))?);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(m)
+    }
+
+    fn check_limits(&self) -> Result<(), DecodeError> {
+        for m in &self.candidates {
+            m.check_limits()?;
+        }
         Ok(())
     }
 }
@@ -1831,6 +2035,7 @@ pub struct ImageRef {
     pub placement_id: u32,
     pub cols: u32,
     pub rows: u32,
+    pub keys: String,
 }
 
 impl Message for ImageRef {
@@ -1845,6 +2050,7 @@ impl Message for ImageRef {
         wire::put::<kinds::Uint32>(b, 5, &self.placement_id);
         wire::put::<kinds::Uint32>(b, 6, &self.cols);
         wire::put::<kinds::Uint32>(b, 7, &self.rows);
+        wire::put::<kinds::Str>(b, 8, &self.keys);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -1857,6 +2063,7 @@ impl Message for ImageRef {
             (5, wt) if wt == <kinds::Uint32 as Kind>::WT => self.placement_id = <kinds::Uint32 as Kind>::get(r)?,
             (6, wt) if wt == <kinds::Uint32 as Kind>::WT => self.cols = <kinds::Uint32 as Kind>::get(r)?,
             (7, wt) if wt == <kinds::Uint32 as Kind>::WT => self.rows = <kinds::Uint32 as Kind>::get(r)?,
+            (8, wt) if wt == <kinds::Str as Kind>::WT => self.keys = <kinds::Str as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -1885,12 +2092,15 @@ impl Message for ImageRef {
         if !<kinds::Uint32 as Kind>::is_default(&self.rows) {
             out.insert("rows".into(), <kinds::Uint32 as Kind>::to_json(&self.rows));
         }
+        if !<kinds::Str as Kind>::is_default(&self.keys) {
+            out.insert("keys".into(), <kinds::Str as Kind>::to_json(&self.keys));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("ImageRef", v, &["pane", "hash", "seq", "image_id", "placement_id", "cols", "rows"])? {
+        for (i, x) in wire::json_fields("ImageRef", v, &["pane", "hash", "seq", "image_id", "placement_id", "cols", "rows", "keys"])? {
             match i {
                 0 => m.pane = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("ImageRef.pane: {e}"))?,
                 1 => m.hash = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("ImageRef.hash: {e}"))?,
@@ -1899,6 +2109,7 @@ impl Message for ImageRef {
                 4 => m.placement_id = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ImageRef.placement_id: {e}"))?,
                 5 => m.cols = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ImageRef.cols: {e}"))?,
                 6 => m.rows = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ImageRef.rows: {e}"))?,
+                7 => m.keys = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("ImageRef.keys: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -2663,7 +2874,7 @@ impl Message for Agent {
 }
 
 /// The names of every message of the schema.
-pub const MESSAGE_NAMES: &[&str] = &["StreamOpen", "Error", "Ping", "Pong", "PaneSeq", "Hello", "Welcome", "Auth", "AuthResult", "Verb", "VerbResult", "Event", "Attach", "PaneOutputHeader", "Style", "Run", "Row", "Cursor", "PaneState", "PaneStateAck", "Input", "InputAck", "Presence", "ImageBegin", "ImageChunk", "ImageRef", "ImageHave", "TransferOffer", "TransferAccept", "TransferChunk", "TransferEnd", "AgentState", "AgentStart", "Approval", "Mail", "Agent", ];
+pub const MESSAGE_NAMES: &[&str] = &["StreamOpen", "Error", "Ping", "Pong", "PaneSeq", "Hello", "Welcome", "Auth", "AuthResult", "Candidate", "Paths", "Verb", "VerbResult", "Event", "Attach", "PaneOutputHeader", "Style", "Run", "Row", "Cursor", "PaneState", "PaneStateAck", "Input", "InputAck", "Presence", "ImageBegin", "ImageChunk", "ImageRef", "ImageHave", "TransferOffer", "TransferAccept", "TransferChunk", "TransferEnd", "AgentState", "AgentStart", "Approval", "Mail", "Agent", ];
 
 /// Calls the visitor with the message type of the schema name name.
 pub fn with_message<V: Visitor>(name: &str, v: V) -> Option<V::Out> {
@@ -2677,6 +2888,8 @@ pub fn with_message<V: Visitor>(name: &str, v: V) -> Option<V::Out> {
         "Welcome" => Some(v.visit::<Welcome>()),
         "Auth" => Some(v.visit::<Auth>()),
         "AuthResult" => Some(v.visit::<AuthResult>()),
+        "Candidate" => Some(v.visit::<Candidate>()),
+        "Paths" => Some(v.visit::<Paths>()),
         "Verb" => Some(v.visit::<Verb>()),
         "VerbResult" => Some(v.visit::<VerbResult>()),
         "Event" => Some(v.visit::<Event>()),

@@ -516,6 +516,7 @@ impl Client {
                 family: Family::INPUT,
                 pane: pane.to_string(),
                 transfer: attach,
+                ..Default::default()
             })
             .await?;
         InputStream::open(s, r, log).await
@@ -568,6 +569,7 @@ async fn handshake(conn: &quinn::Connection, signers: &[Arc<dyn Signer>], opts: 
         resume_token: opts.resume_token.clone(),
         panes: opts.panes.iter().map(|(p, s)| PaneSeq { pane: p.clone(), seq: *s }).collect(),
         build: opts.build.clone(),
+        ..Default::default()
     };
     let mut first = frame::encode_message(&StreamOpen {
         family: Family::CONTROL,
@@ -579,9 +581,12 @@ async fn handshake(conn: &quinn::Connection, signers: &[Arc<dyn Signer>], opts: 
     let mut refusals: Vec<String> = Vec::new();
     for signer in signers.iter().take(MAX_AUTH_TRIES) {
         let proof = sshsig::sign_proof(signer.as_ref(), &msg).await?;
-        w.write_all(&frame::encode_message(&Auth { sig: proof }))
-            .await
-            .map_err(|e| Error::Io(e.to_string()))?;
+        w.write_all(&frame::encode_message(&Auth {
+            sig: proof,
+            ..Default::default()
+        }))
+        .await
+        .map_err(|e| Error::Io(e.to_string()))?;
         loop {
             let f = match frame::read(&mut r).await {
                 Ok(Some(f)) => f,
