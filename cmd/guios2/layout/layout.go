@@ -1,0 +1,243 @@
+// Package layout places the panes of a session on the stage. It is plain Go:
+// it reads the daemon's split tree or arrangement and the stage size, and
+// returns a rectangle per pane, the split bars a drag moves and the order
+// panes stack in. The shell reads it through one memo per session.
+package layout
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+// Rect is a rectangle in DIPs.
+type Rect struct{ X, Y, W, H float32 }
+
+// Input is what a layout depends on.
+type Input struct {
+	// Tree is the split tree of a bsp workspace, nil for one pane alone.
+	Tree *proto.Layout
+	// Panes are the panes the workspace shows, in the daemon's order.
+	Panes []string
+	// Focus is the pane the user was in last; Zoomed the pane that fills
+	// the stage, or "".
+	Focus, Zoomed string
+	// Arrange places the panes of every layout but bsp, and the panes
+	// that float over any layout. Nil for a bsp workspace with no float.
+	Arrange *proto.Arrange
+	// W and H are the stage size. Gap is the room between two panes and
+	// Outer the room between the panes and the stage edge.
+	W, H, Gap, Outer float32
+}
+
+// Split is a bar between the two sides of a split, which a drag moves.
+type Split struct {
+	// Path names the split in the tree: "" for the root, then "a" or "b"
+	// for each step down.
+	Path string
+	// Row tells a split of side by side panes, so the bar is upright.
+	Row bool
+	// Ratio is the share of the first side, Span the size in DIPs that
+	// a ratio of 1 takes: a drag of d DIPs adds d/Span.
+	Ratio float64
+	Span  float32
+	// A and B are the first panes of each side, which the daemon's
+	// split.ratio op names the split by.
+	A, B string
+	Bar  Rect
+}
+
+// Master is the bar between the masters and the stack of a master-stack
+// layout.
+type Master struct {
+	Vertical, Before bool
+	// Share is the masters' share of the box, Span the size in DIPs of
+	// the box along the drag.
+	Share float64
+	Span  float32
+	Bar   Rect
+}
+
+// Result is a laid out workspace.
+type Result struct {
+	// Rects holds a rectangle for each pane shown. A pane of the
+	// workspace with no rectangle is hidden, as under a zoomed pane.
+	Rects map[string]Rect
+	// Order is the paint order: tiled panes first, floating panes after
+	// in the daemon's order, top last.
+	Order  []string
+	Splits []Split
+	Master *Master
+}
+
+// Equal tells whether two results place every pane and bar alike.
+func (r Result) Equal(o Result) bool {
+	if !maps.Equal(r.Rects, o.Rects) || !slices.Equal(r.Order, o.Order) || !slices.Equal(r.Splits, o.Splits) {
+		return false
+	}
+	if (r.Master == nil) != (o.Master == nil) {
+		return false
+	}
+	return r.Master == nil || *r.Master == *o.Master
+}
+
+// Ratio limits a split ratio to the room the daemon allows.
+func Ratio(r float64) float64 { return min(max(r, 0.12), 0.88) }
+
+// Compute lays out in.
+func Compute(in Input) Result {
+	res := Result{Rects: map[string]Rect{}}
+	if in.W <= 0 || in.H <= 0 {
+		return res
+	}
+	g := in.Gap / 2
+	area := Rect{in.Outer - g, in.Outer - g, in.W - 2*in.Outer + in.Gap, in.H - 2*in.Outer + in.Gap}
+	if area.W <= 0 || area.H <= 0 {
+		return res
+	}
+	inset := func(r Rect) Rect {
+		return Rect{r.X + g, r.Y + g, max(r.W-in.Gap, 0), max(r.H-in.Gap, 0)}
+	}
+	if in.Zoomed != "" && slices.Contains(in.Panes, in.Zoomed) {
+		res.Rects[in.Zoomed] = inset(area)
+		res.Order = []string{in.Zoomed}
+		return res
+	}
+	var float []string
+	if ar := in.Arrange; ar != nil && len(ar.Rects) > 0 && ar.Box.W > 0 && ar.Box.H > 0 {
+		sx, sy := area.W/float32(ar.Box.W), area.H/float32(ar.Box.H)
+		cell := func(c session.ArrangeRect) Rect {
+			return Rect{area.X + float32(c.X-ar.Box.X)*sx, area.Y + float32(c.Y-ar.Box.Y)*sy, float32(c.W) * sx, float32(c.H) * sy}
+		}
+		floats := map[string]bool{}
+		for _, id := range ar.Float {
+			floats[id] = true
+		}
+		for _, id := range in.Panes {
+			if c, ok := ar.Rects[id]; ok && !floats[id] {
+				res.Rects[id] = inset(cell(c))
+				res.Order = append(res.Order, id)
+			}
+		}
+		for _, id := range ar.Float {
+			if c, ok := ar.Rects[id]; ok && slices.Contains(in.Panes, id) {
+				res.Rects[id] = inset(cell(c))
+				float = append(float, id)
+			}
+		}
+		if m := ar.Master; m != nil && len(res.Order) > 1 {
+			res.Master = masterBar(m, ar.Box, area, in.Gap)
+		}
+		if len(res.Order) > 0 || in.Tree == nil {
+			res.Order = append(res.Order, float...)
+			return res
+		}
+	}
+	switch {
+	case in.Tree != nil && !in.Tree.Leaf() && len(in.Panes) > 1:
+		tile(in.Tree, area, "", in, inset, &res)
+	case len(in.Panes) > 0:
+		id := in.Focus
+		if !slices.Contains(in.Panes, id) {
+			id = in.Panes[0]
+		}
+		res.Rects[id] = inset(area)
+		res.Order = append(res.Order, id)
+	}
+	res.Order = append(res.Order, float...)
+	return res
+}
+
+func tile(l *proto.Layout, r Rect, path string, in Input, inset func(Rect) Rect, res *Result) {
+	if l.Leaf() {
+		if slices.Contains(in.Panes, l.Pane) {
+			res.Rects[l.Pane] = inset(r)
+			res.Order = append(res.Order, l.Pane)
+		}
+		return
+	}
+	ratio := l.Ratio
+	if ratio <= 0 || ratio >= 1 {
+		ratio = 0.5
+	}
+	ra, rb := r, r
+	sp := Split{Path: path, Row: l.Row, Ratio: ratio}
+	if l.Row {
+		ra.W = r.W * float32(ratio)
+		rb.X, rb.W = r.X+ra.W, r.W-ra.W
+		sp.Span = r.W
+		sp.Bar = Rect{rb.X - in.Gap/2, r.Y + in.Gap/2, in.Gap, max(r.H-in.Gap, 0)}
+	} else {
+		ra.H = r.H * float32(ratio)
+		rb.Y, rb.H = r.Y+ra.H, r.H-ra.H
+		sp.Span = r.H
+		sp.Bar = Rect{r.X + in.Gap/2, rb.Y - in.Gap/2, max(r.W-in.Gap, 0), in.Gap}
+	}
+	if pa, pb := l.A.Panes(), l.B.Panes(); len(pa) > 0 && len(pb) > 0 {
+		sp.A, sp.B = pa[0], pb[0]
+	}
+	res.Splits = append(res.Splits, sp)
+	tile(l.A, ra, path+"a", in, inset, res)
+	tile(l.B, rb, path+"b", in, inset, res)
+}
+
+func masterBar(m *session.MasterLine, box session.ArrangeRect, area Rect, gap float32) *Master {
+	out := &Master{Vertical: m.Vertical, Before: m.Before}
+	if m.Vertical {
+		if box.W <= 0 {
+			return nil
+		}
+		at := area.X + float32(m.At-box.X)*area.W/float32(box.W)
+		out.Span = area.W
+		out.Share = float64(at-area.X) / float64(area.W)
+		out.Bar = Rect{at - gap/2, area.Y + gap/2, gap, max(area.H-gap, 0)}
+	} else {
+		if box.H <= 0 {
+			return nil
+		}
+		at := area.Y + float32(m.At-box.Y)*area.H/float32(box.H)
+		out.Span = area.H
+		out.Share = float64(at-area.Y) / float64(area.H)
+		out.Bar = Rect{area.X + gap/2, at - gap/2, max(area.W-gap, 0), gap}
+	}
+	if !m.Before {
+		out.Share = 1 - out.Share
+	}
+	return out
+}
+
+// WithRatio returns a copy of tree with the split at path set to ratio.
+func WithRatio(tree *proto.Layout, path string, ratio float64) *proto.Layout {
+	if tree == nil {
+		return nil
+	}
+	out := tree.Clone()
+	n := out
+	for _, c := range path {
+		if n == nil || n.Leaf() {
+			return out
+		}
+		if c == 'a' {
+			n = n.A
+		} else {
+			n = n.B
+		}
+	}
+	if n != nil && !n.Leaf() {
+		n.Ratio = Ratio(ratio)
+	}
+	return out
+}
+
+// SameTree tells whether two trees split alike, ratios included.
+func SameTree(a, b *proto.Layout) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Pane != b.Pane || a.Row != b.Row || a.Ratio != b.Ratio {
+		return false
+	}
+	return SameTree(a.A, b.A) && SameTree(a.B, b.B)
+}
