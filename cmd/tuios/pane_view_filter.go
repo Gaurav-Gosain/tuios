@@ -277,6 +277,9 @@ func isRequest(seq []byte) bool {
 	if len(seq) == 3 && seq[1] == ' ' {
 		return strings.IndexByte("GLMN", seq[2]) >= 0
 	}
+	if len(seq) == 3 && seq[1] == '%' {
+		return true
+	}
 	return len(seq) == 2 && seq[1] == 'Z'
 }
 

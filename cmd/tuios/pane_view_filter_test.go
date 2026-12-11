@@ -59,6 +59,7 @@ func TestPaneViewFilterLetsNoRequestThrough(t *testing.T) {
 		{"S8C1T", "\x1b G", ""},
 		{"an ANSI conformance level", "\x1b L\x1b M\x1b N", ""},
 		{"DECSCL with 8-bit controls", "\x1b[62;0\"p", ""},
+		{"a switch out of UTF-8 before a C1 CSI in a letter", "\x1b%@ě6n", "ě6n"},
 	}
 	for _, c := range refused {
 		for _, chunk := range []int{1 << 20, 1, 7} {
