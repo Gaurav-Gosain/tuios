@@ -47,6 +47,9 @@ type Pane struct {
 	term *ui.Signal[*terminal.Terminal]
 	copy *ui.Signal[*copymode.Mode]
 
+	history    *ui.Signal[*scrollback]
+	historyVer *ui.Signal[int]
+
 	finding   *ui.Signal[bool]
 	findAgain *ui.Signal[int]
 	findQuery *ui.Signal[string]
@@ -104,6 +107,9 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		term:  ui.NewSignal[*terminal.Terminal](nil),
 		copy:  ui.NewSignal[*copymode.Mode](nil),
 
+		history:    ui.NewSignal[*scrollback](nil),
+		historyVer: ui.NewSignal(0),
+
 		finding:   ui.NewSignal(false),
 		findAgain: ui.NewSignal(0),
 		findQuery: ui.NewSignal(""),
@@ -159,6 +165,7 @@ func (p *Pane) show(focus func() bool) ui.Element {
 				p.view.Focus()
 			}
 		})
+		p.scrollbackDialog()
 		ui.Show(func() bool { return p.finding.Get() && p.term.Get() != nil && p.copy.Get() == nil }, func() {
 			p.findBar(p.term.Peek())
 		})

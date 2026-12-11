@@ -35,6 +35,7 @@ func (ps *Panes) Actions(r *keys.Router, focused func() string) {
 	r.Handle(copyOn(CopyHints), config.ActionHints)
 	r.Handle(copyOn(CopySearch), config.ActionCopyModeSearchForward)
 	r.Handle(copyOn(CopySearchBack), config.ActionCopyModeSearchBackward)
+	r.Handle(on((*Pane).Scrollback), "prefix_scrollback")
 	r.Handle(on((*Pane).Find), "gui_find")
 	r.Handle(on(func(p *Pane) { p.FindStep(false) }), "gui_find_next")
 	r.Handle(on(func(p *Pane) { p.FindStep(true) }), "gui_find_prev")
