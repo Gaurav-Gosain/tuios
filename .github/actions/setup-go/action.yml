@@ -66,3 +66,16 @@ runs:
         restore-keys: |
           go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-
           go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-
+
+    # The module proxy sometimes drops a stream (HTTP/2 INTERNAL). go test then
+    # fails in setup with no test run. Fetch the modules first and retry, so
+    # a dropped stream costs a few seconds instead of the job.
+    - shell: bash
+      run: |
+        cd "$(dirname "${{ inputs.go-version-file }}")"
+        for i in 1 2 3 4; do
+          go mod download && exit 0
+          echo "go mod download failed (try $i), trying again in $((i * 5)) s"
+          sleep $((i * 5))
+        done
+        go mod download
