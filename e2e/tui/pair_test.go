@@ -1025,14 +1025,14 @@ func TestPairedKeyOpensOnlyTheLink(t *testing.T) {
 	}
 	first := make(chan string, 1)
 	go func() {
-		line, _ := bufio.NewReader(stdout).ReadString('\n')
+		line, _ := readLinkPreamble(bufio.NewReader(stdout))
 		first <- line
 		_, _ = io.Copy(io.Discard, stdout)
 	}()
 	select {
 	case line := <-first:
 		tr.add("ssh 'echo NOT-FORCED' printed first: %q", line)
-		if strings.TrimSpace(line) != "TUIOS-LINK 1" {
+		if line != linkPreamble {
 			t.Errorf("ASSERTION: the key ran %q, not the link\nssh: %s", line, sshErr.String())
 		}
 	case <-time.After(20 * time.Second):

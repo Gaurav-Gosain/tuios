@@ -98,7 +98,7 @@ func (p *pairedLink) sshLogsIn(t *testing.T) (bool, string) {
 	}
 	first := make(chan string, 1)
 	go func() {
-		line, _ := bufio.NewReader(stdout).ReadString('\n')
+		line, _ := readLinkPreamble(bufio.NewReader(stdout))
 		first <- line
 		_, _ = io.Copy(io.Discard, stdout)
 	}()
@@ -110,7 +110,7 @@ func (p *pairedLink) sshLogsIn(t *testing.T) (bool, string) {
 	_ = stdin.Close()
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
-	return strings.TrimSpace(line) == "TUIOS-LINK 1", line + sshErr.String()
+	return line == linkPreamble, line + sshErr.String()
 }
 
 const pinnedRefusal = "has no [hosts.phone] table"

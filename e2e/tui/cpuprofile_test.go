@@ -229,7 +229,11 @@ func TestCPUProfileWrittenByLongRunningCommands(t *testing.T) {
 		{"stdio-proxy", false, func(*testing.T) func(*testing.T, string, ...string) {
 			return func(t *testing.T, base string, extra ...string) {
 				_, stdin, lines, done := launch(t, base, append([]string{"stdio-proxy"}, extra...)...)
-				if line := firstLine(t, lines, "tuios stdio-proxy"); line != "TUIOS-LINK 1" {
+				line := firstLine(t, lines, "tuios stdio-proxy")
+				for isLinkCapLine(line) {
+					line = firstLine(t, lines, "tuios stdio-proxy")
+				}
+				if line != linkPreamble {
 					t.Fatalf("tuios stdio-proxy printed %q first, not its link preamble", line)
 				}
 				_ = stdin.Close()

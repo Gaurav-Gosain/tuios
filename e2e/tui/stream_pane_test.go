@@ -415,8 +415,8 @@ func startLinkAs(t *testing.T, base, as string) *phoneLink {
 		_ = cmd.Wait()
 	})
 	br := bufio.NewReader(out)
-	line, err := br.ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "TUIOS-LINK 1" {
+	line, err := readLinkPreamble(br)
+	if err != nil || line != linkPreamble {
 		t.Fatalf("stdio-proxy preamble: %q %v", line, err)
 	}
 	l := &phoneLink{cmd: cmd, in: in, next: 1, stream: map[uint32]*linkStream{}}
@@ -972,4 +972,19 @@ func spWaitPaneSize(t *testing.T, link *phoneLink, tr *spTranscript, window stri
 		c, r := int(reply["cols"].(float64)), int(reply["rows"].(float64))
 		return c == cols && r == rows, fmt.Sprintf("the pane is %dx%d", c, r)
 	})
+}
+
+const linkPreamble = "TUIOS-LINK 1"
+
+func isLinkCapLine(line string) bool {
+	return strings.HasPrefix(line, "TUIOS-LINK-CAP ")
+}
+
+func readLinkPreamble(br *bufio.Reader) (string, error) {
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil || !isLinkCapLine(line) {
+			return strings.TrimSpace(line), err
+		}
+	}
 }

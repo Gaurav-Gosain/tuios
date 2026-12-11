@@ -15,6 +15,10 @@ import (
 // lines until it sees this one, so noise ahead of the proxy is discarded and
 // noise that never ends is reported as "this host did not answer as a tuios
 // link" instead of as a framing failure.
+//
+// A proxy may write capability lines ("TUIOS-LINK-CAP x11") before this one.
+// They go before it, never after or inside it, so a reader of any version
+// that skips lines up to the preamble keeps working.
 const LinkPreamble = "TUIOS-LINK 1"
 
 const preambleScanLimit = 8 << 10
