@@ -28,7 +28,7 @@ var (
 	barQuestion = s.Of(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 	barTarget   = s.Of(s.FontSize(12.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 	barNote     = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
-	barArmed    = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.SingleLine(true), s.Shrink(1))
+	barArmed    = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.Wrap(true), s.MaxLines(2), s.LineHeight(1.25), s.Shrink(1), s.MinWidth(0))
 	barGap      = s.Of(s.Grow(1), s.MinWidth(0))
 	barButton   = s.Of(s.Height(30), s.Padding(0, 12), s.Gap(8), s.Radius(8), s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true))
 	barDeny     = s.Of(s.Background(theme.Fill2), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -97,12 +97,15 @@ func (p *Pane) decisionBar() {
 				if q == "" {
 					q = locales.CockpitAllowTool(it.Name) + "?"
 				}
-				ui.Text(q).Style(barQuestion)
 				switch {
 				case p.armed.Get() != "":
-					ui.Text(locales.CockpitClickAgain()).Style(barArmed)
+					warn := locales.CockpitClickAgain()
+					ui.Text(warn).Style(barArmed).Tooltip(warn)
 				case target != "":
+					ui.Text(q).Style(barQuestion)
 					ui.Text(target).Style(barTarget, s.Font(Font(p.set).Family)).Tooltip(target)
+				default:
+					ui.Text(q).Style(barQuestion)
 				}
 				ui.Box().Style(barGap)
 				opts := inbox.Options(it, pk)
