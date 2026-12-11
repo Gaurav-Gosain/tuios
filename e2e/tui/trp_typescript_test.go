@@ -166,7 +166,7 @@ func (p *tsRefPeer) serve(ctx context.Context, c transport.Conn, cfg *session.Se
 		return
 	}
 	p.logf("session %x resumed=%v key=%s carrier=%s", ss.ID[:4], ss.Resumed, ss.Principal.Fingerprint, c.Kind())
-	ctl := session.ServerControl(ss, 200*time.Millisecond)
+	ctl := session.ServerControl(ss, 500*time.Millisecond)
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {

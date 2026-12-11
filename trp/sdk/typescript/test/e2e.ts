@@ -144,7 +144,7 @@ async function reference(): Promise<void> {
   want(po.seq === BigInt(new TextEncoder().encode(buf).length), "the pane offset is " + po.seq);
   ok("pane output and input", { output: buf, seq: po.seq, acked: inp.log.acked });
 
-  // The server pings every 200 ms and ends a session that is silent for two
+  // The server pings every 500 ms and ends a session that is silent for two
   // intervals. The client pings every 15 s, so only its Pongs keep the session.
   await new Promise((r) => setTimeout(r, 1500));
   const after = await c.call("echo", { after: "sleep" });
