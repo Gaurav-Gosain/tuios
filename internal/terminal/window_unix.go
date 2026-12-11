@@ -10,8 +10,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// TriggerRedraw ensures terminal applications properly respond to resize.
-// This sends SIGWINCH signal to notify applications of the size change.
+// TriggerRedraw sends the pane's shell a SIGWINCH by hand.
+//
+// A winsize write that changes the struct already makes the kernel signal the
+// terminal's foreground process group. While a job holds the foreground, that
+// group is the job's, and the shell learns the size only from this signal:
+// fish reads $COLUMNS stale in the rest of the command line without it.
+// While the shell holds the foreground, the kernel has already signalled it,
+// and a second signal that arrives after the shell ran its handler for the
+// first is a second WINCH trap and a second prompt redraw for one resize. So
+// a resize calls it only when ShellAtPrompt is false.
 func (w *Window) TriggerRedraw() {
 	if w.Cmd == nil || w.Cmd.Process == nil {
 		return
