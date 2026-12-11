@@ -777,7 +777,15 @@ agent starts: `This machine` (the default), `Any machine` (the machine with
 the most room, as [Any machine](CLI_REFERENCE.md#any-machine) picks it), or
 one linked machine. On another machine the agent's pane holds the card here
 over that machine's link back. `tab` steps through them and the
-arrows change one.
+arrows change one. On a client attached to a session on a linked machine
+(`tuios attach --host`), the card goes to that session on that machine:
+`Project` is read from the focused pane's folder there, `Agent to start`
+lists the agents installed there, the agent starts there, and the sheet has
+no `Machine`. If the agents there cannot be read, `Agent to start` says
+`not known`. If the client moves to another session or machine while the
+sheet is open, the next `enter` adds nothing: the sheet reads its choices
+again where the client is now, keeps the draft, and says so; check them and
+press `enter` again.
 `enter` adds the card and closes. `ctrl+enter` adds it and starts the agent on
 it, which holds the card from the start; with Plan first it starts in the
 agent's own plan mode where it has one. `esc` closes and keeps the draft for
