@@ -103,7 +103,7 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 		}
 	}
 	if udp != nil {
-		tr := &quic.Transport{Conn: udp}
+		tr := &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return l.gate.busy() }}
 		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
 		if err != nil {
 			_ = tr.Close()

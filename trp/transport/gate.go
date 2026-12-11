@@ -151,6 +151,12 @@ func (g *gate) pruneLocked(now time.Time) {
 	}
 }
 
+func (g *gate) busy() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.total >= g.max/2
+}
+
 func (g *gate) rememberLocked(key string) {
 	now := g.now()
 	if _, ok := g.known[key]; !ok && len(g.known) >= gateMaxKnown {
