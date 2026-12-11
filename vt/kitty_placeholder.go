@@ -248,6 +248,11 @@ func (e *Emulator) placeDroppedPlaceholder(content string, pen *uv.Style, x, y i
 		return
 	}
 	prev := e.kittyDropped
+	if prev.set && prev.x == x && prev.y == y {
+		prev = e.kittyDroppedLeft
+	} else {
+		e.kittyDroppedLeft = prev
+	}
 	e.kittyDropped = kittyDroppedCell{x: x, y: y, id: id, set: true}
 	if prev.set && prev.y == y && prev.x == x-1 && prev.id&0xffffff == id&0xffffff {
 		return

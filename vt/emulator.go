@@ -112,6 +112,7 @@ type Emulator struct {
 	kittyPlaceholderMode   KittyPlaceholderMode
 	kittyPlaceholderMemo   kittyPlaceholderMemo
 	kittyDropped           kittyDroppedCell
+	kittyDroppedLeft       kittyDroppedCell
 
 	sixelPassthroughFunc SixelPassthroughFunc
 	sixelAdvertised      func() bool
