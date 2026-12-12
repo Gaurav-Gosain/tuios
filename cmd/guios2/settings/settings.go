@@ -108,6 +108,7 @@ type Window struct {
 	lists    *ui.Signal[int]
 	machines *ui.Signal[[]Machine]
 	rec      *ui.Signal[target]
+	kbScope  *ui.Signal[string]
 	kb       *kbCache
 	edit     *themeEdit
 	post     func(func())
@@ -147,7 +148,7 @@ func New(d Deps) *Window {
 		d.Notify = func(string) {}
 	}
 	w := &Window{d: d, Page: ui.NewSignal("general"), Query: ui.NewSignal(""), SaveDelay: 300 * time.Millisecond, asker: dialog.NewAsker(), service: ui.NewSignal(""),
-		conf: ui.NewSignal[*config.UserConfig](nil), rec: ui.NewSignal(target{}), kb: &kbCache{}, edit: newThemeEdit(),
+		conf: ui.NewSignal[*config.UserConfig](nil), rec: ui.NewSignal(target{}), kbScope: ui.NewSignal(""), kb: &kbCache{}, edit: newThemeEdit(),
 		skills: ui.NewSignalFunc[[]Skill](nil, slices.Equal), lists: ui.NewSignal(0), machines: ui.NewSignalFunc[[]Machine](nil, slices.Equal)}
 	w.loadConf()
 	return w
@@ -181,6 +182,7 @@ func (w *Window) Open(page string) {
 		w.flush()
 		w.win = nil
 		w.Query.Set("")
+		w.release()
 	})
 }
 
@@ -249,6 +251,7 @@ type shown struct {
 	conf        *config.UserConfig
 	lists       int
 	ads         bool
+	scope       string
 }
 
 // View is the content of the window. Call it in a window's view.
@@ -284,7 +287,7 @@ func (w *Window) View() {
 		ui.Column().Style(card).Children(func() {
 			ui.ScrollView().Style(scroll).Children(func() {
 				ui.DynamicOn(func() shown {
-					return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds}
+					return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds, w.kbScope.Get()}
 				}, func(k shown) {
 					p := find(k.page)
 					if p == nil {

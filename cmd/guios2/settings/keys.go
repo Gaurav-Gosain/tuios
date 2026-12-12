@@ -72,11 +72,55 @@ func (w *Window) kbData() *kbCache {
 	return k
 }
 
+const keysOf = "Show the keys of"
+
+func (k *kbCache) picks() []opt[string] {
+	var out []opt[string]
+	for _, sc := range k.scopes {
+		if slices.ContainsFunc(k.rows, func(r kbRow) bool { return r.scope == sc.ID }) {
+			out = append(out, opt[string]{sc.ID, sc.Name})
+		}
+	}
+	return out
+}
+
+func (w *Window) release() {
+	w.kb = &kbCache{}
+	w.skills.Set(nil)
+	w.machines.Set(nil)
+	w.rec.Set(target{})
+	w.edit.draft = nil
+	w.edit.open.Set(false)
+}
+
 func keys(w *Window) []group {
 	out := []group{{rows: []row{{label: locales.SetTuiosKeys(), detail: locales.SetTuiosKeysDetail(), words: "prefix leader",
 		control: toggle(w, locales.SetTuiosKeys(), func(s *settings.Settings) *bool { return &s.TuiosKeys })}}}}
 	k := w.kbData()
+	all := w.Query.Peek() != ""
+	picks := k.picks()
+	if len(picks) == 0 {
+		return out
+	}
+	cur := w.kbScope.Peek()
+	if !slices.ContainsFunc(picks, func(o opt[string]) bool { return o.v == cur }) {
+		cur = picks[0].v
+	}
+	if !all {
+		out = append(out, group{rows: []row{{label: keysOf, words: "scope mode", control: func() {
+			sel := ui.NewSignal(cur)
+			ui.Watch(sel.Get, func(v, _ string) {
+				if v != w.kbScope.Peek() {
+					w.kbScope.Set(v)
+				}
+			})
+			chooseSig(sel, keysOf, func() []opt[string] { return picks })
+		}}}})
+	}
 	for _, sc := range k.scopes {
+		if !all && sc.ID != cur {
+			continue
+		}
 		var rows []row
 		for _, r := range k.rows {
 			if r.scope != sc.ID {
