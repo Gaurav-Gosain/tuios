@@ -100,7 +100,7 @@ func (r *Router) groups(menu string) []config.KeybindingGroup {
 	for _, g := range config.PrefixMenuGroups(r.reg, menu, config.MenuState{Daemon: true, Minimized: -1}) {
 		kept := g.Bindings[:0:0]
 		for _, b := range g.Bindings {
-			if r.supports(b.Action) {
+			if r.Handles(b.Action) {
 				kept = append(kept, b)
 			}
 		}

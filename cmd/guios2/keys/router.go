@@ -123,7 +123,9 @@ func (r *Router) Handle(fn func(Action), names ...string) {
 	}
 }
 
-func (r *Router) supports(action string) bool {
+// Handles reports whether the router runs the action named action: a
+// handler, a menu or one of its own.
+func (r *Router) Handles(action string) bool {
 	if r.opts.Supports != nil {
 		return r.opts.Supports(action)
 	}
