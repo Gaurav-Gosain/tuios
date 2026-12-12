@@ -142,7 +142,7 @@ func (a *App) keycastView(c *ui.Context, pal *palette) {
 	}
 	c.After(keycastFor - now.Sub(a.cast.keys[0].at))
 	ui.Overlay(c.Key("keycast"), func() {
-		ui.Row(c.Key("keycast-row")).Absolute().Left(0).Right(0).Bottom(sp6).Justify(ui.Center).PassThrough().Children(func() {
+		ui.Row(c.Key("keycast-row")).Absolute().Left(0).Right(sp6).Bottom(sp6).Justify(ui.End).PassThrough().Children(func() {
 			bar := floating(ui.Row(c.Key("keycast-bar")).Padding(6).Gap(6).Radius(rCard).Background(pal.popover).AlignItems(ui.Center), pal)
 			bar.Label(locales.ShowKeysLabel()).PassThrough()
 			bar.Children(func() {
