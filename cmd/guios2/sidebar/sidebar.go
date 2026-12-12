@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -61,6 +62,9 @@ type Options struct {
 	// Dock is the dock section of the settings. Its custom components
 	// show as cells above the footer. Nil or an empty section shows none.
 	Dock func() config.DockConfig
+	// Hosts are the linked machines. They show under the sessions, and
+	// the footer counts them. Nil shows this machine only.
+	Hosts *hosts.Model
 }
 
 // Sidebar is the sidebar's state.
@@ -107,6 +111,7 @@ var (
 	machine  = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Shrink(1), s.MinWidth(0),
 		s.Hover(s.Background(s.Palette.SurfacePressed)))
 	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
+	machMore = s.Of(s.FontSize(13), s.SingleLine(true), s.NoShrink(true))
 	machName = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
 	chevron  = s.Of(s.Width(12), s.Height(12), s.NoShrink(true))
 	hover    = s.Hover(s.Background(s.Palette.SurfacePressed))
@@ -228,6 +233,11 @@ func (sb *Sidebar) footer() {
 					return theme.Text4()
 				}))
 				ui.Text(sb.o.Machine).Style(machName, s.TextColor(theme.Text))
+				if h := sb.o.Hosts; h != nil {
+					ui.Show(func() bool { return len(h.Reports.Get()) > 0 }, func() {
+						ui.Text(func() string { return locales.SidebarAndMore(len(h.Reports.Get())) }).Style(machMore, s.TextColor(theme.Text3))
+					})
+				}
 				ui.Icon(chevronIcon).Style(chevron, s.TextColor(theme.Text3))
 			})
 		ui.Box().Style(s.Grow(1))
