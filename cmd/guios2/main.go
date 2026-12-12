@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
@@ -55,7 +56,7 @@ func main() {
 		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 	})
-	sh := shell.New(st, shell.Options{Sidebar: sb.View})
+	sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
