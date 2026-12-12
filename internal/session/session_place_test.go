@@ -189,6 +189,7 @@ func TestGitBranchAgreesWithGitInit(t *testing.T) {
 //     the two slashes in front of the server is lost.
 //   - A decoded control character (%00, %1b, %0a) reaches the rail or a
 //     command. A plain non-ASCII name must still pass.
+//   - A long far host of invalid UTF-8 comes back as an empty host.
 func TestParseCwdOnEachOS(t *testing.T) {
 	local := func(h string) bool {
 		h = strings.ToLower(h)
@@ -232,6 +233,9 @@ func TestParseCwdOnEachOS(t *testing.T) {
 		{"windows", "file:///C:/x%0a", "", "", false},
 		{"linux", "file:///home/u/caf%C3%A9", "/home/u/café", "", true},
 		{"linux", "", "", "", false},
+		{"linux", "file://" + strings.Repeat("\xae", 300) + "/A:", "A:", "\uFFFD", true},
+		{"linux", "file://\xae/home/x", "/home/x", "\uFFFD", true},
+		{"linux", "file://" + strings.Repeat("a", 300) + "/home/x", "/home/x", strings.Repeat("a", 256), true},
 	}
 	for _, c := range cases {
 		path, host, ok := parseCwdFor(c.raw, c.goos, local)

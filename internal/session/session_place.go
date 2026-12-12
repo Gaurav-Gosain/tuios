@@ -208,7 +208,7 @@ func parseCwdFor(raw, goos string, isLocal func(string) bool) (dir, host string,
 		return "", "", false
 	}
 	if !isLocal(h) {
-		return cleanSlashPath(p), ClampDisplayText(h), true
+		return cleanSlashPath(p), ClampDisplayText(strings.ToValidUTF8(h, "\uFFFD")), true
 	}
 	dir, ok = winpath.ForOS(p, goos)
 	return dir, "", ok
