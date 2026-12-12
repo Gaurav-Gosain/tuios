@@ -277,6 +277,10 @@ func htmlImageWords(m string) string {
 }
 
 func imageWords(alt string) string {
+	return "\\[Image: " + strings.NewReplacer("[", "\\[", "]", "\\]", "`", "\\`", "\\", "\\\\").Replace(imageAlt(alt)) + "\\]"
+}
+
+func imageAlt(alt string) string {
 	alt = strings.Join(strings.Fields(alt), " ")
 	if alt == "" {
 		alt = "image"
@@ -288,7 +292,7 @@ func imageWords(alt string) string {
 		}
 		alt = strings.TrimRight(cut, " ,.;:") + "…"
 	}
-	return "\\[Image: " + strings.NewReplacer("[", "\\[", "]", "\\]").Replace(alt) + "\\]"
+	return alt
 }
 
 func tagStart(c byte) bool {

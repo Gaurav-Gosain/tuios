@@ -59,6 +59,9 @@ func TestAnImageInCodeShowsAsWritten(t *testing.T) {
 		{"[![a](b)](u)", false, "{[Image: a]->u} / "},
 		{"![*b*](c)", false, "[Image: b] / "},
 		{"![a](b.png)", true, "<image>a / "},
+		{"![`]`]()", false, "[Image: «]»] / "},
+		{"![a `[b]` c](d)", false, "[Image: a «[b]» c] / "},
+		{"<img alt=\"`]`\">", false, "[Image: `]`] / "},
 	} {
 		if got := shown(c.src, c.images); got != c.want {
 			t.Errorf("%q (images %v) shows %q, want %q", c.src, c.images, got, c.want)

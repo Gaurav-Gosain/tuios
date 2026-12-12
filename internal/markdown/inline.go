@@ -165,7 +165,9 @@ func (p *inline) parse(s string, st Style, url string, depth int) {
 				p.linkWork += read
 				if ok && c == '!' {
 					p.flush(st, url)
-					p.parse(imageWords(s[open+1:end]), st, url, depth+1)
+					p.buf.WriteString("[Image: ")
+					p.parse(imageAlt(s[open+1:end]), st, url, depth+1)
+					p.buf.WriteString("]")
 					p.flush(st, url)
 					i = next
 					continue
