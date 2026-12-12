@@ -526,29 +526,83 @@ func truncateMeasured(line string, width int) (string, int) {
 	if width <= 0 {
 		return "", 0
 	}
-	out := ansi.Truncate(line, width, "")
+	out := keepCells(line, width)
 	got := ansi.StringWidth(out)
 	for target := width; got > width && target > 0; {
 		target--
-		out = ansi.Truncate(line, target, "")
+		out = keepCells(line, target)
 		got = ansi.StringWidth(out)
 	}
 	return out, got
 }
 
+func keepCells(line string, n int) string {
+	if ansi.StringWidth(line) <= n {
+		return line
+	}
+	var b strings.Builder
+	b.Grow(len(line))
+	pos, seq := 0, 0
+	cut := false
+	pstate := parser.GroundState
+	i := 0
+	for i < len(line) {
+		c := line[i]
+		state, action := parser.Table.Transition(pstate, c)
+		if action != parser.PrintAction && state != parser.Utf8State {
+			if pstate == parser.GroundState {
+				seq = i
+			}
+			pstate = state
+			i++
+			if state == parser.GroundState && (!cut || action != parser.ExecuteAction) {
+				b.WriteString(line[seq:i])
+			}
+			continue
+		}
+		var size, width int
+		if c < 0x80 && (i+1 == len(line) || line[i+1] < 0x80) {
+			size, width = 1, 1
+		} else {
+			cluster, w := ansi.FirstGraphemeCluster(line[i:], ansi.GraphemeWidth)
+			size, width = max(len(cluster), 1), w
+		}
+		if !cut && pos+width <= n {
+			if pstate != parser.GroundState {
+				b.WriteString(line[seq:i])
+			}
+			b.WriteString(line[i : i+size])
+			pos += width
+		} else {
+			cut = true
+		}
+		pstate = parser.GroundState
+		i += size
+	}
+	if pstate != parser.GroundState {
+		b.WriteString(line[seq:])
+	}
+	return b.String()
+}
+
 func skipCells(line string, n int) string {
 	var b strings.Builder
 	b.Grow(len(line) + len(sgrReset))
-	pos := 0
+	pos, seq := 0, 0
 	pstate := parser.GroundState
 	i := 0
 	for i < len(line) && pos < n {
 		c := line[i]
 		state, action := parser.Table.Transition(pstate, c)
 		if action != parser.PrintAction && state != parser.Utf8State {
-			b.WriteByte(c)
+			if pstate == parser.GroundState {
+				seq = i
+			}
 			pstate = state
 			i++
+			if state == parser.GroundState {
+				b.WriteString(line[seq:i])
+			}
 			continue
 		}
 		pstate = parser.GroundState
@@ -566,6 +620,9 @@ func skipCells(line string, n int) string {
 			}
 		}
 		pos += width
+	}
+	if pstate != parser.GroundState {
+		i = seq
 	}
 	b.WriteString(line[i:])
 	b.WriteString(sgrReset)

@@ -1,0 +1,6 @@
+go test fuzz v1
+string("00000000\x1bѧ0000000Ɉ000000")
+int(-22)
+int(30)
+int(231)
+int(57)
