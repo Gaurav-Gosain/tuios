@@ -2,11 +2,13 @@ package look
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,7 +64,166 @@ func fixtures(t *testing.T) string {
 		big.WriteByte('\n')
 	}
 	write("big.log", []byte(big.String()))
+	write("doc.pdf", makePDF(12))
 	return dir
+}
+
+func makePDF(pages int) []byte {
+	var b bytes.Buffer
+	var offs []int
+	obj := func(body string) {
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", len(offs), body)
+	}
+	b.WriteString("%PDF-1.4\n")
+	kids := make([]string, pages)
+	for i := range pages {
+		kids[i] = fmt.Sprintf("%d 0 R", 4+2*i)
+	}
+	obj("<< /Type /Catalog /Pages 2 0 R >>")
+	obj(fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), pages))
+	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+	for i := range pages {
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R /Resources << /Font << /F1 3 0 R >> >> >>", 5+2*i))
+		text := fmt.Sprintf("BT /F1 36 Tf 72 700 Td (Page %d) Tj ET\nBT /F1 12 Tf 72 660 Td (A test document for quick look.) Tj ET\n0.2 0.4 0.8 rg 72 400 468 200 re f\n", i+1)
+		obj(fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(text), text))
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(offs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offs)+1, xref)
+	return b.Bytes()
+}
+
+func needPoppler(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("pdftoppm"); err != nil {
+		t.Skip("pdftoppm is not installed")
+	}
+}
+
+func waitFor(t *testing.T, tt *ui.Tester, what string, ok func() bool) {
+	t.Helper()
+	for range 400 {
+		if ok() {
+			return
+		}
+		tt.Advance(20 * time.Millisecond)
+		tt.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s: %q", what, tt.Texts())
+}
+
+func pagesDrawn(p *Panel) int {
+	l := p.cur.Peek()
+	if l == nil || l.pd == nil {
+		return 0
+	}
+	n := 0
+	for _, pic := range l.pd.pics {
+		if pic.src.Peek() != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func mediaFixtures(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	run := func(args ...string) {
+		cmd := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg: %v: %s", err, out)
+		}
+	}
+	run("-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=10", "-f", "lavfi", "-i", "sine=duration=4",
+		"-c:v", "mpeg4", "-c:a", "aac", "-shortest", filepath.Join(dir, "clip.mp4"))
+	run("-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-ac", "1", "-metadata", "title=Test tone",
+		"-metadata", "artist=Quick Look", filepath.Join(dir, "tone.mp3"))
+}
+
+func TestVideoShowsFramesAndSeeks(t *testing.T) {
+	dir := fixtures(t)
+	mediaFixtures(t, dir)
+	tt, p := panelTester(t, true, 1440, 900)
+	defer tt.Close()
+	open(tt, p, filepath.Join(dir, "clip.mp4"))
+	fm := func() *filmView { return p.cur.Peek().fm }
+	waitFor(t, tt, "the first frame", func() bool { return fm() != nil && fm().frame.Peek() != nil })
+	for _, want := range []string{"320 × 240", "Sound: AAC", "0:04"} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q: %q", want, tt.Texts())
+		}
+	}
+	first := fm().at.Peek()
+	before := tt.Stats()
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyRight)
+	waitFor(t, tt, "a later frame", func() bool { return fm().at.Peek() > first })
+	if made := tt.Stats().Made - before.Made; made > 0 {
+		t.Errorf("a seek made %d nodes", made)
+	}
+	tt.Key(0, ui.KeyT)
+	waitFor(t, tt, "the strip", func() bool { return fm().pics[stripFrames-1].Peek() != nil })
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}
+
+func TestAudioShowsTags(t *testing.T) {
+	dir := fixtures(t)
+	mediaFixtures(t, dir)
+	tt, p := panelTester(t, true, 1440, 900)
+	defer tt.Close()
+	open(tt, p, filepath.Join(dir, "tone.mp3"))
+	waitFor(t, tt, "the tags", func() bool { return tt.HasText("Test tone") })
+	for _, want := range []string{"Quick Look", "Mono", "MP3", "0:03"} {
+		if !tt.HasText(want) {
+			t.Errorf("no %q: %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestPDFDrawsPagesInView(t *testing.T) {
+	needPoppler(t)
+	dir := fixtures(t)
+	tt, p := panelTester(t, true, 1440, 900)
+	defer tt.Close()
+	open(tt, p, filepath.Join(dir, "doc.pdf"))
+	waitFor(t, tt, "the first page", func() bool { return pagesDrawn(p) > 0 })
+	if !tt.HasText("Page 1 of 12") {
+		t.Fatalf("no page count: %q", tt.Texts())
+	}
+	if pd := p.cur.Peek().pd; len(pd.pics) > 4 {
+		t.Errorf("%d pages drawn for one page in view", len(pd.pics))
+	}
+	before := tt.Stats()
+	tt.Scroll(ui.Point{X: 1100, Y: 500}, 0, 2400)
+	settle(tt)
+	waitFor(t, tt, "a later page", func() bool { return !tt.HasText("Page 1 of 12") })
+	if made := tt.Stats().Made - before.Made; made > 40 {
+		t.Errorf("a scroll made %d nodes", made)
+	}
+	before = tt.Stats()
+	for _, k := range []ui.Key{ui.KeyEqual, ui.KeyMinus, ui.Key0, ui.KeyZ} {
+		tt.Key(0, k)
+		tt.Frame()
+	}
+	if made := tt.Stats().Made - before.Made; made > 40 {
+		t.Errorf("a zoom made %d nodes", made)
+	}
+	tt.Key(0, ui.KeyEnd)
+	settle(tt)
+	waitFor(t, tt, "the last page", func() bool { return tt.HasText("Page 12 of 12") })
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
 }
 
 func panelTester(t *testing.T, dark bool, w, h float32) (*ui.Tester, *Panel) {
@@ -211,12 +372,28 @@ func TestFrames(t *testing.T) {
 	dir := fixtures(t)
 	readme, _ := filepath.Abs("../../../README.md")
 	files := map[string]string{"image": filepath.Join(dir, "photo.png"), "markdown": readme, "code": filepath.Join(dir, "main.go"), "hex": filepath.Join(dir, "blob.bin")}
+	if _, err := exec.LookPath("pdftoppm"); err == nil {
+		files["pdf"] = filepath.Join(dir, "doc.pdf")
+	}
+	if _, err := exec.LookPath("ffmpeg"); err == nil {
+		mediaFixtures(t, dir)
+		files["video"] = filepath.Join(dir, "clip.mp4")
+		files["audio"] = filepath.Join(dir, "tone.mp3")
+	}
 	for name, path := range files {
 		for _, dark := range []bool{true, false} {
 			tt, p := panelTester(t, dark, 1440, 900)
 			tt.SetScale(2)
 			open(tt, p, path)
 			settle(tt)
+			if name == "pdf" {
+				waitFor(t, tt, "the first page", func() bool { return pagesDrawn(p) > 1 })
+			}
+			if name == "video" {
+				tt.Key(0, ui.KeyT)
+				waitFor(t, tt, "the strip", func() bool { return p.cur.Peek().fm.pics[stripFrames-1].Peek() != nil })
+				settle(tt)
+			}
 			suffix := "-light.png"
 			if dark {
 				suffix = "-dark.png"

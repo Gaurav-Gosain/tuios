@@ -65,6 +65,8 @@ type Look struct {
 	big  *bigView
 	hex  *hexView
 	md   *mdView
+	pd   *pdfView
+	fm   *filmView
 }
 
 // Open starts to read the file at path and returns its Look. Call it in a
@@ -117,6 +119,9 @@ func (l *Look) Close() {
 	if l.img != nil {
 		l.img.close()
 	}
+	if l.pd != nil {
+		l.pd.close()
+	}
 }
 
 // Kind is what the file is. It is Unknown until the Look has read the
@@ -129,6 +134,10 @@ func (l *Look) start() {
 		l.bigState()
 	case l.kind == preview.Image, l.kind == preview.Animation, l.kind == preview.SVG:
 		l.image()
+	case l.kind == preview.PDF:
+		l.pdf()
+	case l.kind == preview.Video, l.kind == preview.Audio:
+		l.film()
 	}
 }
 
@@ -310,6 +319,10 @@ func (l *Look) body(v viewKind) {
 		l.imageBody()
 	case preview.Markdown, preview.HTML:
 		l.mdBody()
+	case preview.PDF:
+		l.pdfBody()
+	case preview.Video, preview.Audio:
+		l.filmBody()
 	default:
 		l.hexBody()
 	}

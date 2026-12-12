@@ -122,6 +122,14 @@ func button(label, tip func() string, fn func()) {
 	})
 }
 
+func glyph[V ui.StringValue](text V, tip func() string, fn func()) {
+	b := ui.Row().Style(iconButton, s.MinWidth(28), s.Hover(s.Background(s.Palette.Surface)))
+	b.Label(tip).Tooltip(tip).Role(ui.RoleButton).KeepFocus().OnClick(fn)
+	b.Children(func() {
+		ui.Text(text).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true))
+	})
+}
+
 func hints() {
 	ui.Row().Style(hintRow).Children(func() {
 		hint := func(keys, what string) {
@@ -156,7 +164,16 @@ func (p *Panel) key(l *Look, k ui.KeyEvent) bool {
 // Key runs the keys of the view that shows: zoom and play. It reports
 // whether it took the key.
 func (l *Look) Key(k ui.KeyEvent) bool {
-	if !l.detected.Peek() || l.current(l.view.Peek()) != viewOwn || l.img == nil {
+	if !l.detected.Peek() || l.current(l.view.Peek()) != viewOwn {
+		return false
+	}
+	if l.pd != nil {
+		return l.pd.key(k)
+	}
+	if l.fm != nil {
+		return l.fm.key(k)
+	}
+	if l.img == nil {
 		return false
 	}
 	switch k.Key {
