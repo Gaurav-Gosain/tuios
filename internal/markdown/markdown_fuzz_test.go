@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -8,9 +9,10 @@ import (
 
 // FuzzParse reads arbitrary text as an agent's message. Parse and Inline
 // must not panic, every rune a run shows must come from the input (a soft
-// break shows as a space), the blocks hold no more than the input (tabs and
-// invalid bytes aside), a table holds at most maxTableCells cells, and a text
-// at the size bound reads well inside a frame's budget.
+// break shows as a space, and an image shows as its placeholder words, see
+// imageWords), the blocks hold no more than the input (tabs and invalid bytes
+// aside), a table holds at most maxTableCells cells, and a text at the size
+// bound reads well inside a frame's budget.
 func FuzzParse(f *testing.F) {
 	for _, seed := range []string{
 		"**Navigate & understand**\n- Read `vt/`, `tml/`\n- [x] done\n\n1. one\n   - two\n",
@@ -21,6 +23,9 @@ func FuzzParse(f *testing.F) {
 		strings.Repeat("*a _b [c `d ", 400),
 		strings.Repeat("> - ", 50) + "deep",
 		"~~~\nunclosed fence",
+		"a ![x](y) b, and ![a long alt text that runs well past the forty runes it may keep](z)",
+		"<img alt=\"pic\"> and <a href=\"u\"><img alt=\"q\"></a>",
+		"<img alt=\"*b* and `c`\"> <img alt=\"*yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy* zz\">",
 		"[[Done]] ok\n- [[Failed: 3 tests]] `[[Done]]`\n[[" + strings.Repeat("x", 40) + "]] [[open \\[[Done]] [[ Done ]]\n",
 		strings.Repeat("|a", 4000) + "\n" + strings.Repeat("|-", 4000) + "\n" + strings.Repeat("|\n", 8000),
 		"|a|b|\n|-|-|\n" + strings.Repeat("|\n", 16000),
@@ -52,8 +57,9 @@ func FuzzParse(f *testing.F) {
 					size += len(s)
 				}
 				for _, s := range texts {
+					open := false
 					for _, r := range Inline(s) {
-						for _, c := range r.Text {
+						for _, c := range withoutImageWords(r.Text, &open) {
 							if c != ' ' && c != '\n' && !strings.ContainsRune(src, c) && c != '�' {
 								t.Fatalf("run %q shows %q, which the input does not hold", r.Text, c)
 							}
@@ -71,4 +77,22 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("reading %d bytes took %v", len(src), d)
 		}
 	})
+}
+
+var imagePlaceholder = regexp.MustCompile(`\[Image: ([^\]]*?)\x{2026}?\]`)
+
+func withoutImageWords(s string, open *bool) string {
+	if *open {
+		if i := strings.IndexByte(s, ']'); i >= 0 {
+			s = strings.TrimSuffix(s[:i], "\u2026") + s[i+1:]
+			*open = false
+		}
+	}
+	s = strings.ReplaceAll(s, "[Image: image]", "")
+	s = imagePlaceholder.ReplaceAllString(s, "$1")
+	if strings.Contains(s, "[Image: ") {
+		s = strings.ReplaceAll(s, "[Image: ", "")
+		*open = true
+	}
+	return s
 }
