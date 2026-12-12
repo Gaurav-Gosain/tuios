@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -22,7 +23,7 @@ func mockState() *proto.State {
 		return proto.Pane{ID: id, Title: title, Process: title, Shell: "zsh", Dir: dir, Status: proto.Idle}
 	}
 	web := proto.Session{ID: "web", Name: "web", Project: "devbox", Workspace: 1, Focus: "w1",
-		Workspaces: []proto.Workspace{{N: 1, Panes: 3}, {N: 2, Panes: 1}},
+		Workspaces: []proto.Workspace{{N: 1, Panes: 3}, {N: 2, Panes: 1, Name: "logs", Status: proto.Working}},
 		Panes:      []proto.Pane{p("w1", "auth-refresh", "/src/web"), p("w2", "go test", "/src/web"), p("w3", "tail -f api.log", "/src/web/logs")},
 		Layout: &proto.Layout{Row: true, Ratio: 0.6, A: &proto.Layout{Pane: "w1"},
 			B: &proto.Layout{Ratio: 0.5, A: &proto.Layout{Pane: "w2"}, B: &proto.Layout{Pane: "w3"}}}}
@@ -82,7 +83,7 @@ func TestFrames(t *testing.T) {
 			}
 			return ""
 		}})
-		sh := shell.New(st, shell.Options{Sidebar: sb.View})
+		sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 		tt := ui.NewTesterWith(func() {
 			ui.Current().Root().Style(s.Font(frameFont))
 			sh.View()
