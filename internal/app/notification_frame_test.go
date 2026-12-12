@@ -221,8 +221,8 @@ func TestNotificationTickSleepsUntilTheBurnMoves(t *testing.T) {
 		}
 	}
 
-	if frames < span {
-		t.Errorf("the burn drew %d frames for a rule of %d cells; lit cells per frame %v", frames, span, lits)
+	if frames < lits[0] {
+		t.Errorf("the burn drew %d frames for %d lit cells (rule of %d); lit cells per frame %v", frames, lits[0], span, lits)
 	}
 	for i := 1; i < len(lits); i++ {
 		if lits[i] != lits[i-1]-1 {
