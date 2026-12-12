@@ -57,6 +57,9 @@ func main() {
 	if runtime.GOOS == "linux" && os.Getenv("MYGO_GPU") == "" {
 		os.Setenv("MYGO_GPU", "0")
 	}
+	if runtime.GOOS == "linux" && os.Getenv("MYGO_TEXT_GAMMA") == "" {
+		os.Setenv("MYGO_TEXT_GAMMA", "2.2")
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
