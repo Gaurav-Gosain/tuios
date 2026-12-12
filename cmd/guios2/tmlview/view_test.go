@@ -1,8 +1,11 @@
 package tmlview
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -121,6 +124,7 @@ func TestDrawsWhatLoomDraws(t *testing.T) {
     <badge role="warning">three running</badge>
   </col>
 </tml>`,
+		"data": dataDoc,
 		"kv": `<tml version="1" title="Release">
   <state>{"tag": "v0.12.2", "date": "2026-11-09"}</state>
   <kv>
@@ -164,7 +168,158 @@ func TestDrawsWhatLoomDraws(t *testing.T) {
 			if strings.Contains(got, "hidden words") {
 				t.Error("guios2 drew a node whose if is false")
 			}
+			if strings.Contains(got, "other tab words") {
+				t.Error("guios2 drew a tab that is not open")
+			}
 		})
+	}
+}
+
+const dataDoc = `<tml version="1" title="Tests">
+  <state>{"tab": "fail", "rows": [{"pkg": "session", "ms": 2210}, {"pkg": "app", "ms": 840}, {"pkg": "vt", "ms": 120}],
+    "tree": [{"label": "internal", "children": [{"label": "session"}, {"label": "app"}]}, {"label": "vt"}], "names": ["alpha", "beta"]}</state>
+  <col gap="1">
+    <tabs value="state.tab">
+      <tab id="fail" title="Failures">
+        <table rows="state.rows" sort="ms:desc">
+          <column field="pkg" title="Package"/>
+          <column field="ms" title="Time" format="value / 1000"/>
+        </table>
+      </tab>
+      <tab id="other" title="Other"><text>other tab words</text></tab>
+    </tabs>
+    <tree items="state.tree" open="1"/>
+    <list items="state.names" as="name"><text>name {name}</text></list>
+    <toast role="success">Saved</toast>
+    <split ratio="0.4"><text>left side</text><text>right side</text></split>
+    <modal title="Confirm" open="true"><text>modal body</text></modal>
+  </col>
+</tml>`
+
+const chartDoc = `<tml version="1" title="Charts">
+  <state>{"days": [{"d": "Mon", "runs": 12, "fail": 2}, {"d": "Tue", "runs": 18, "fail": 1}, {"d": "Wed", "runs": 9, "fail": 4}, {"d": "Thu", "runs": 22, "fail": 0}, {"d": "Fri", "runs": 15, "fail": 3}],
+    "lat": [12, 14, 13, 19, 22, 18, 25, 21, 17, 15, 16, 14],
+    "langs": [{"k": "Go", "v": 62}, {"k": "TS", "v": 21}, {"k": "Shell", "v": 9}, {"k": "Other", "v": 8}],
+    "heat": [{"x": "Mon", "y": "api", "v": 3}, {"x": "Tue", "y": "api", "v": 7}, {"x": "Mon", "y": "web", "v": 1}, {"x": "Tue", "y": "web", "v": 9}],
+    "cpu": 64}</state>
+  <col gap="2">
+    <grid cols="2" gap="2">
+      <card><bar title="Runs per day" data="state.days" x="d" y="runs"/></card>
+      <card><line title="Runs and failures" data="state.days" x="d" y="runs,fail" axis="true"/></card>
+      <card><area title="Latency" data="state.lat"/></card>
+      <card><pie title="Languages" data="state.langs" label="k" v="v" style="donut"/></card>
+      <card><histogram title="Latency spread" values="state.lat" bins="6"/></card>
+      <card><heatmap title="Load" data="state.heat" x="x" y="y" v="v"/></card>
+    </grid>
+    <row gap="3"><sparkline title="p50" values="state.lat"/><gauge title="CPU" value="{state.cpu}" label="cpu"/></row>
+  </col>
+</tml>`
+
+func TestChartsDraw(t *testing.T) {
+	f, _ := surface(t, chartDoc)
+	tt, _, _ := tester(t, f, true, 900, 900)
+	defer tt.Close()
+	wait(t, tt, "the charts", func() bool { return tt.HasExactText("Runs per day") })
+	for _, want := range []string{"Runs and failures", "Latency", "Languages", "Go 62%", "Latency spread", "Load", "p50", "14", "CPU", "64%", "runs", "fail"} {
+		if !tt.HasExactText(want) {
+			t.Errorf("no %q in %q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("cannot show") {
+		t.Errorf("a chart did not draw: %q", tt.Texts())
+	}
+}
+
+func TestDataViewsActAsLoom(t *testing.T) {
+	f, _ := surface(t, `<tml version="1">
+  <state>{"tab": "a", "rows": [{"pkg": "b-pkg", "ms": 1}, {"pkg": "a-pkg", "ms": 2}], "names": ["one", "two"]}</state>
+  <col gap="1">
+    <tabs value="state.tab">
+      <tab id="a" title="First"><table rows="state.rows"><column field="pkg" title="Package"/><column field="ms" title="Time"/></table></tab>
+      <tab id="b" title="Second"><text>second open</text></tab>
+    </tabs>
+    <list items="state.names" as="name" select="single" on-select="emit('picked', event.value)"><text>pick {name}</text></list>
+  </col>
+</tml>`)
+	tt, _, _ := tester(t, f, true, 800, 600)
+	defer tt.Close()
+	wait(t, tt, "the table", func() bool { return tt.HasExactText("b-pkg") })
+	order := func() string {
+		var out []string
+		for _, x := range tt.Texts() {
+			if strings.HasSuffix(x, "-pkg") {
+				out = append(out, x)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	if got := order(); got != "b-pkg,a-pkg" {
+		t.Fatalf("the rows start as %s, want b-pkg,a-pkg", got)
+	}
+	click := func(what string) {
+		t.Helper()
+		if err := tt.Click(what); err != nil {
+			t.Fatalf("click %q: %v (%q)", what, err, tt.Texts())
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	click("Package")
+	if got := order(); got != "a-pkg,b-pkg" {
+		t.Errorf("after a click on the header the rows are %s, want a-pkg,b-pkg", got)
+	}
+	click("Package ↑")
+	if got := order(); got != "b-pkg,a-pkg" {
+		t.Errorf("after a second click the rows are %s, want b-pkg,a-pkg", got)
+	}
+	click("Second")
+	wait(t, tt, "the second tab", func() bool { return tt.HasText("second open") })
+	click("pick two")
+	wait(t, tt, "the inputs", func() bool {
+		raw, _ := json.Marshal(f.inputs())
+		return strings.Contains(string(raw), `"path":"/tab"`) && strings.Contains(string(raw), `"name":"picked"`)
+	})
+}
+
+func TestMediaDraws(t *testing.T) {
+	var buf bytes.Buffer
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	for i := range img.Pix {
+		img.Pix[i] = []byte{200, 0, 0, 255}[i%4]
+	}
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	src := `<tml version="1"><col gap="2"><image alt="Red box" src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(buf.Bytes()) + `"/>
+  <image alt="Broken" src="data:image/png;base64,AAAA"/>
+  <mermaid>graph LR
+  A[Build] --> B[Test]</mermaid></col></tml>`
+	f, _ := surface(t, src)
+	tt, v, _ := tester(t, f, true, 700, 600)
+	defer tt.Close()
+	done := func() bool {
+		if len(v.medias) < 3 {
+			return false
+		}
+		for _, m := range v.medias {
+			if m.busy || m.bm == nil && m.err == "" {
+				return false
+			}
+		}
+		return true
+	}
+	wait(t, tt, "the media", done)
+	var bms, errs int
+	for _, m := range v.medias {
+		if m.bm != nil {
+			bms++
+		}
+		if m.err != "" {
+			errs++
+		}
+	}
+	if bms != 2 || errs != 1 || !tt.HasText("guios cannot read this image.") {
+		t.Fatalf("%d pictures and %d errors, want 2 and 1: %q", bms, errs, tt.Texts())
 	}
 }
 
@@ -274,28 +429,33 @@ func TestFrames(t *testing.T) {
     </card>
   </col>
 </tml>`
-	for _, dark := range []bool{true, false} {
-		f, _ := surface(t, src)
-		tt, _, _ := tester(t, f, dark, 900, 640)
-		tt.SetScale(2)
-		wait(t, tt, "the surface", func() bool { return tt.HasExactText("Deploy") })
-		tt.MoveTo(ui.Point{X: 880, Y: 10})
-		for range 10 {
-			tt.Advance(20 * time.Millisecond)
-			tt.Frame()
+	for _, page := range []struct {
+		name, src string
+		h         float32
+	}{{"tml", src, 640}, {"tml-data", dataDoc, 640}, {"tml-charts", chartDoc, 900}} {
+		for _, dark := range []bool{true, false} {
+			f, _ := surface(t, page.src)
+			tt, _, _ := tester(t, f, dark, 900, page.h)
+			tt.SetScale(2)
+			wait(t, tt, "the surface", func() bool { return len(tt.Texts()) > 3 })
+			tt.MoveTo(ui.Point{X: 880, Y: 10})
+			for range 10 {
+				tt.Advance(20 * time.Millisecond)
+				tt.Frame()
+			}
+			name := page.name + "-light.png"
+			if dark {
+				name = page.name + "-dark.png"
+			}
+			fh, err := os.Create(filepath.Join(out, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(fh, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+			fh.Close()
+			tt.Close()
 		}
-		name := "tml-light.png"
-		if dark {
-			name = "tml-dark.png"
-		}
-		fh, err := os.Create(filepath.Join(out, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := png.Encode(fh, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-		fh.Close()
-		tt.Close()
 	}
 }
