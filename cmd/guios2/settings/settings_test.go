@@ -280,6 +280,25 @@ func TestSettingsFrame(t *testing.T) {
 	}
 }
 
+func TestKeysShowOneScope(t *testing.T) {
+	r := setup(t, "keys")
+	r.tt.Frame()
+	if !r.tt.HasText("Open the command palette") || r.tt.HasText("Close window") {
+		t.Fatal("the page does not show only the global keys")
+	}
+	if err := r.tt.Click("Global"); err != nil {
+		t.Fatal(err)
+	}
+	r.tt.Frame()
+	if err := r.tt.Click("Window mode"); err != nil {
+		t.Fatal(err)
+	}
+	r.tt.Frame()
+	if r.tt.HasText("Open the command palette") || !r.tt.HasText("Close window") {
+		t.Fatal("the picker does not show the window mode keys")
+	}
+}
+
 func TestAKeyIsRecordedAndPutBack(t *testing.T) {
 	r := setup(t, "keys")
 	var row kbRow
@@ -292,6 +311,7 @@ func TestAKeyIsRecordedAndPutBack(t *testing.T) {
 	if row.action == "" {
 		t.Fatal("no window shortcut to change")
 	}
+	r.w.kbScope.Set(row.scope)
 	r.w.rec.Set(target{row.scope, row.section, row.action, row.keys[0], false})
 	r.tt.Frame()
 	if !r.tt.HasText(locales.SetTypeShortcut()) {
