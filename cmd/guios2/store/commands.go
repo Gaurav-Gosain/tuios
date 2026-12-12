@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"errors"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -23,22 +22,22 @@ func (st *Store) FocusPane(session, pane string) {
 	if s := st.sessions[session]; s != nil {
 		s.Focus.Set(pane)
 	}
-	st.send("focus", proto.FocusParams{Session: session, Pane: pane})
+	st.sendThen("focus", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // Zoom has the pane fill the stage, or its tile again when it does.
 func (st *Store) Zoom(session, pane string) {
-	st.send("zoom", proto.FocusParams{Session: session, Pane: pane})
+	st.sendThen("zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // ShowWorkspace shows the workspace n of a session.
 func (st *Store) ShowWorkspace(session string, n int) {
-	st.send("workspace", proto.WorkspaceParams{Session: session, Workspace: n})
+	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
 }
 
 // Arrange runs a layout op of the daemon (proto.ArrangeParams names them).
 func (st *Store) Arrange(p proto.ArrangeParams) {
-	st.send("arrange", p)
+	st.sendThen("arrange", p, nil)
 }
 
 // DragSplit moves the split at path of a session's tree to ratio while a
@@ -78,20 +77,18 @@ func (st *Store) Split(session, pane, direction string) {
 	if at == "" {
 		at = session
 	}
-	st.send("split", proto.CreateParams{Split: at, Direction: direction})
+	st.sendThen("split", proto.CreateParams{Split: at, Direction: direction}, nil)
 }
 
 // ClosePane closes a pane and ends its program.
 func (st *Store) ClosePane(pane string) {
-	st.send("pane.close", proto.IDParams{ID: pane})
+	st.sendThen("pane.close", proto.IDParams{ID: pane}, nil)
 }
 
 // PasteBuffer pastes the newest paste buffer of session into pane. done
 // hears the daemon's answer on another goroutine, and may be nil.
 func (st *Store) PasteBuffer(session, pane string, done func(error)) {
-	if st.cmd != nil {
-		st.cmd.Go("verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
-	}
+	st.sendThen("verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
 }
 
 // Capture reads the text of pane with the commands the shell marked
@@ -102,7 +99,7 @@ func (st *Store) Capture(session, pane string, commands, lines int, done func(ra
 		Call(method string, params, out any) error
 	})
 	if !ok {
-		done(nil, errors.New("not connected"))
+		done(nil, errNotConnected)
 		return
 	}
 	go func() {
@@ -116,11 +113,11 @@ func (st *Store) Capture(session, pane string, commands, lines int, done func(ra
 // SetBuffer keeps text as the newest paste buffer of session.
 func (st *Store) SetBuffer(session, text string) {
 	if text != "" {
-		st.send("verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}})
+		st.sendThen("verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}}, nil)
 	}
 }
 
 // MovePane moves a pane of a session to the workspace n.
 func (st *Store) MovePane(session, pane string, n int) {
-	st.send("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n})
+	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
 }

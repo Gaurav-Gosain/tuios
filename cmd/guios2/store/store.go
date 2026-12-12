@@ -264,15 +264,11 @@ func applyPane(r *Pane, p *proto.Pane) {
 	r.Data.Set(*p)
 }
 
-func (st *Store) send(method string, params any) {
-	st.sendThen(method, params, nil)
-}
-
 func (st *Store) reportView() {
 	id := st.Selected.Peek()
 	if st.cmd == nil || st.viewSent != nil && *st.viewSent == id {
 		return
 	}
 	st.viewSent = &id
-	st.send("view", proto.ViewParams{ID: id})
+	st.sendThen("view", proto.ViewParams{ID: id}, nil)
 }
