@@ -68,8 +68,9 @@ func (st *Store) NewSession(after string) {
 }
 
 // RenameWorkspace names the workspace n of a session. An empty name
-// clears it, so the workspace shows its number.
-func (st *Store) RenameWorkspace(session string, n int, name string) {
+// clears it, so the workspace shows its number. done hears the answer
+// and may be nil.
+func (st *Store) RenameWorkspace(session string, n int, name string, done func(error)) {
 	if s := st.sessions[session]; s != nil {
 		ws := slices.Clone(s.Workspaces.Peek())
 		for i := range ws {
@@ -79,7 +80,7 @@ func (st *Store) RenameWorkspace(session string, n int, name string) {
 		}
 		s.Workspaces.Set(ws)
 	}
-	st.send("workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name})
+	st.sendThen("workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
 }
 
 // RestorePane brings a minimized pane back to its session's layout.
@@ -106,12 +107,6 @@ func (st *Store) ExpectNew() {
 // Commander returns what the store sends its commands to, nil while the
 // app is not connected.
 func (st *Store) Commander() Commander { return st.cmd }
-
-// RenameWorkspace names workspace n of the session id. An empty name
-// gives it its number back.
-func (st *Store) RenameWorkspace(id string, n int, name string, done func(error)) {
-	st.sendThen("workspace.rename", proto.NameWorkspaceParams{Session: id, Workspace: n, Name: name}, done)
-}
 
 func (st *Store) showCreated(ids []string) {
 	if st.creating == nil {

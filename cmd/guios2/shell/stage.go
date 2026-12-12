@@ -19,9 +19,13 @@ var (
 	pill       = s.Of(s.Radius(1.5))
 )
 
-func stage(st *store.Store, size func() ui.Size) {
+func stage(st *store.Store, size func() ui.Size, start func()) {
 	ui.DynamicOn(st.Selected.Get, func(id string) {
 		sess := st.Session(id)
+		if sess == nil && start != nil {
+			ui.Show(func() bool { return st.Conn.Get().Phase == store.Connected }, start)
+			return
+		}
 		if sess == nil {
 			ui.Column().Style(empty, s.TextColor(theme.Text3)).Children(func() {
 				ui.Text(func() string {

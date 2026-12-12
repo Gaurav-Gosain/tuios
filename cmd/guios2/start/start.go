@@ -1,0 +1,151 @@
+// Package start is what guios2 shows to help a user begin: the start
+// screen of an empty window, the tour of the first keys, and the list of
+// keys.
+package start
+
+import (
+	"embed"
+	"sync"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+)
+
+//go:embed icons/*.svg
+var iconFiles embed.FS
+
+func icon(name string) *ui.SVG {
+	b, err := iconFiles.ReadFile("icons/" + name + ".svg")
+	if err != nil {
+		panic(err)
+	}
+	return ui.MustParseSVG(b)
+}
+
+var (
+	iconTilly  = icon("tilly")
+	iconPlus   = icon("lucide-plus")
+	iconServer = icon("lucide-server")
+	iconSearch = icon("lucide-search")
+	iconClose  = icon("lucide-x")
+)
+
+// Deps are what the start screen, the tour and the keys list need.
+type Deps struct {
+	// Reg runs the actions of the buttons.
+	Reg *actions.Registry
+	// Config returns the tuios config, for the keys. It may return nil.
+	Config func() *config.UserConfig
+}
+
+// Start holds the state of the tour and of the keys list.
+type Start struct {
+	d Deps
+	// Step is the step of the tour shown, -1 when the tour is closed.
+	Step *ui.Signal[int]
+	// Help tells whether the keys list shows.
+	Help  *ui.Signal[bool]
+	query *ui.Signal[string]
+}
+
+// New returns the start screen, the tour and the keys list over d. It
+// watches the actions d.Reg runs, for the tour.
+func New(d Deps) *Start {
+	st := &Start{d: d, Step: ui.NewSignal(-1), Help: ui.NewSignal(false), query: ui.NewSignal("")}
+	d.Reg.Ran = st.saw
+	return st
+}
+
+var (
+	entriesOnce sync.Once
+	entries     map[string]actions.Entry
+)
+
+func entry(id string) actions.Entry {
+	entriesOnce.Do(func() {
+		entries = map[string]actions.Entry{}
+		for _, e := range actions.Catalog() {
+			entries[e.ID] = e
+		}
+	})
+	if e, ok := entries[id]; ok {
+		return e
+	}
+	return actions.Entry{ID: id, Title: actions.TitleOf(id)}
+}
+
+func (st *Start) run(id string) { st.d.Reg.Run(entry(id)) }
+
+func (st *Start) keys(id string) string {
+	cfg := st.d.Config()
+	if cfg == nil {
+		return ""
+	}
+	w, lead := actions.Keys(nil, cfg, entry(id))
+	if w != "" {
+		return w
+	}
+	return lead
+}
+
+var (
+	screen   = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(0))
+	mascot   = s.Of(s.Width(112), s.Height(112), s.MarginBottom(10))
+	title    = s.Of(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+	sub      = s.Of(s.FontSize(13.5), s.TextColor(theme.Text2), s.MarginTop(6))
+	buttons  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.MarginTop(22))
+	hints    = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.MarginTop(28), s.Align(s.Center))
+	hintRow  = s.Of(s.Direction(s.Horizontal), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer))
+	keyCap   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.TextColor(theme.Text3), s.SingleLine(true))
+	hintText = s.Of(s.FontSize(13), s.TextColor(theme.Text3))
+	btn      = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 14), s.Gap(8), s.Radius(8), s.Align(s.Center),
+		s.FontSize(13.5), s.FontWeight(s.Medium), s.NoShrink(true), s.Cursor(s.CursorPointer))
+	btnIcon = s.Of(s.Width(15), s.Height(15))
+	btnKey  = s.Of(s.FontSize(11.5), s.Opacity(0.65), s.SingleLine(true))
+)
+
+// Screen shows the start screen: the mascot, what to do, a button for a
+// new session and one to connect a machine, and the first keys.
+func (st *Start) Screen() {
+	ui.Column().Style(screen).Children(func() {
+		ui.Image(iconTilly).Style(mascot)
+		ui.Text("No session is open").Style(title)
+		ui.Text("Start a session, or open one from the list.").Style(sub)
+		ui.Row().Style(buttons).Children(func() {
+			st.button("New session", iconPlus, st.keys("session.new"), true, func() { st.run("session.new") })
+			st.button("Connect to a machine", iconServer, "", false, func() { st.run("host.add") })
+		})
+		ui.Row().Style(hints).Children(func() {
+			st.hint("palette.open", "Search")
+			st.hint("agents.toggle", "Agents")
+			st.hint("settings.open", "Settings")
+		})
+	})
+}
+
+func (st *Start) button(label string, ic *ui.SVG, keys string, primary bool, fn func()) {
+	fill, ink := s.Of(s.Background(theme.Fill2), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfaceHover))), theme.Text
+	if primary {
+		fill, ink = s.Of(s.Background(theme.Accent), s.TextColor(theme.AccentInk), s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))), theme.AccentInk
+	}
+	ui.ButtonBase().Style(btn, fill).Label(label).OnClick(fn).Children(func() {
+		ui.Icon(ic).Style(btnIcon, s.TextColor(ink))
+		ui.Text(label).Style(s.SingleLine(true))
+		if keys != "" {
+			ui.Text(keys).Style(btnKey)
+		}
+	})
+}
+
+func (st *Start) hint(id, label string) {
+	ui.Row().Style(hintRow).Role(ui.RoleButton).Label(label).OnClick(func() { st.run(id) }).Children(func() {
+		if k := st.keys(id); k != "" {
+			ui.Text(k).Style(keyCap)
+		}
+		ui.Text(label).Style(hintText)
+	})
+}

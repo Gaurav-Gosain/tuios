@@ -7,6 +7,9 @@ type Registry struct {
 	// Missing runs for an entry nothing runs, as to tell the user. Nil
 	// does nothing.
 	Missing func(e Entry)
+	// Ran, when not nil, is told the id of each entry Run runs, as for a
+	// tour that waits for the user to try a key.
+	Ran func(id string)
 }
 
 // NewRegistry returns a registry with no handlers.
@@ -28,9 +31,18 @@ func (r *Registry) Runs(e Entry) bool {
 func (r *Registry) Run(e Entry) {
 	if fn := r.fns[e.ID]; fn != nil {
 		fn()
+		r.Saw(e.ID)
 		return
 	}
 	if r.Missing != nil {
 		r.Missing(e)
+	}
+}
+
+// Saw tells Ran that the entry id ran by another way than Run, as a key
+// that opens the palette itself.
+func (r *Registry) Saw(id string) {
+	if r != nil && r.Ran != nil && id != "" {
+		r.Ran(id)
 	}
 }

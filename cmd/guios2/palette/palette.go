@@ -109,6 +109,7 @@ type Palette struct {
 }
 
 type spec struct {
+	id       string
 	action   string
 	defaults []string
 	width    float32
@@ -131,7 +132,7 @@ type spec struct {
 func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) *Palette {
 	p := newPicker(st, reg, cfg)
 	p.spec = spec{
-		action: "command_palette", defaults: []string{"mod+shift+p"}, width: Width,
+		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: Width,
 		label: locales.PaletteLabel, hint: locales.PalettePlaceholder, none: locales.PaletteNoMatches,
 		groups: []func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteCommands},
 		items:  p.Items,
@@ -414,7 +415,10 @@ func (p *Palette) View() {
 	}
 	for _, k := range keys {
 		if sc, err := ui.ParseKeyShortcut(actions.Accelerator(k)); err == nil && sc.Key != 0 {
-			ui.Shortcut(sc.Mods, sc.Key, p.Show)
+			ui.Shortcut(sc.Mods, sc.Key, func() {
+				p.Show()
+				p.reg.Saw(sp.id)
+			})
 		}
 	}
 	win := ui.Current().Size()

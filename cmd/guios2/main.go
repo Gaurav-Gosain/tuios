@@ -79,7 +79,8 @@ func main() {
 			return config.DockConfig{}
 		},
 	})
-	sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
+	var ch *chrome
+	sh := shell.New(st, shell.Options{Sidebar: sb.View, Empty: func() { ch.start.Screen() }, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 	nv := navigator.New(st, navigator.Options{})
 	cfg, err := config.LoadUserConfig()
 	if err != nil {
@@ -161,7 +162,7 @@ func main() {
 		return ""
 	})
 	slot.Register(slot.Terminal, panes.Slot)
-	ch := newChrome(st, sh, pr, cfg)
+	ch = newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {

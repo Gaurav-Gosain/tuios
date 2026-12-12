@@ -239,7 +239,7 @@ func renameInput(st *store.Store, sess *store.Session, w proto.Workspace, renami
 		done = true
 		if keep {
 			if name := strings.TrimSpace(buf.Peek()); name != w.Name {
-				st.RenameWorkspace(sess.ID, w.N, name)
+				st.RenameWorkspace(sess.ID, w.N, name, nil)
 			}
 		}
 		if renaming.Peek() == w.N {

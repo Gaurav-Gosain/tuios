@@ -21,6 +21,9 @@ type Options struct {
 	// Workspaces makes the workspace control of the top bar. Nil shows a
 	// plain button per workspace.
 	Workspaces func(st *store.Store)
+	// Empty makes the stage when no session is open and the daemon is
+	// connected. Nil shows a line of text.
+	Empty func()
 }
 
 // Shell is the state of the window's chrome.
@@ -86,7 +89,7 @@ func (sh *Shell) View() {
 			ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 				ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
 			})
-			stage(sh.Store, stageSize)
+			stage(sh.Store, stageSize, sh.opts.Empty)
 		})
 	})
 }
