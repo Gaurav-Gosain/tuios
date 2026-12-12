@@ -298,21 +298,24 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			a.defer_(func() { a.movePane(sid, d.pane, target, drop) })
 		}
 	}
+	if z := a.gestureZone(c, s, p); z != zoneNone {
+		zone = z
+	}
 	if zone != zoneNone {
 		a.lastZone = zone
 	}
 
-	dragging := false
+	dragging := a.gestureMoving(s, p)
 	card.Children(func() {
 		if p.Browser() {
 			dragging = a.paneBrowser(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
 		} else if p.Surface != "" {
-			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered) || dragging
 			a.stackRows(c, pal, s, p, true)
 			a.paneTML(c, pal, p)
 			a.stackRows(c, pal, s, p, false)
 		} else {
-			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered) || dragging
 			a.stackRows(c, pal, s, p, true)
 			a.paneTerminal(c, pal, s, p)
 			a.stackRows(c, pal, s, p, false)
@@ -1038,7 +1041,7 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 				auditPane(p.ID, "live", e.term)
 			}
 			ref := a.paneRef(p.ID)
-			terminal.View(c.Key("term"), e.term).Fill().Bind(ref)
+			terminal.View(c.Key("term"), e.term).Fill().Bind(ref).Children(func() { a.gestureLayer(c, s, p, e) })
 			if a.labelsShown() {
 				a.paneLabel(c, pal, s, p.ID)
 			}

@@ -55,6 +55,9 @@ type Settings struct {
 	// HintsOpen is the tuios config's hints.open: whether a hint label
 	// typed with Ctrl or Cmd opens its link or path.
 	HintsOpen bool `json:"-"`
+	// AltDrag is the tuios config's appearance.alt_drag: whether Alt and a
+	// drag move a pane.
+	AltDrag bool `json:"-"`
 	// ShowKeys and ShowKeyCount are debug.show_key_events and
 	// debug.show_key_count in the same file: the keycast of recent keys
 	// and how many keys it keeps (zero keeps the default).
@@ -182,6 +185,7 @@ func Default() Settings {
 		SidebarRows:     "compact",
 		ConfirmClose:    true,
 		TuiosKeys:       true,
+		AltDrag:         true,
 		KeepHistory:     true,
 		ResumeAgents:    "ask",
 		QuitConfirm:     true,

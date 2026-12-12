@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -67,6 +68,7 @@ func (a *App) helpRows() []helpRow {
 	for _, ch := range ckChords {
 		rows = append(rows, helpRow{ag, chordName(ch.id), chordWords(ch.id)})
 	}
+	rows = append(rows, mouseRows()...)
 	for _, act := range menuActions {
 		k := a.keys(act.id)
 		if k == "" {
@@ -84,6 +86,23 @@ func (a *App) helpRows() []helpRow {
 		}
 	}
 	return rows
+}
+
+func mouseRows() []helpRow {
+	g := locales.KeysMouseGroup()
+	multi := "ctrl+shift+click"
+	if runtime.GOOS == "darwin" {
+		multi = "cmd+shift+click"
+	}
+	return []helpRow{
+		{g, "drag title bar", locales.KeysMouseTitleDrag()},
+		{g, "alt+drag", locales.KeysMouseAltDrag()},
+		{g, "alt+right-drag", locales.KeysMouseAltRightDrag()},
+		{g, "ctrl+drag", locales.KeysMouseCtrlDrag()},
+		{g, multi, locales.KeysMouseMultiSelect()},
+		{g, "drag pane border", locales.KeysMouseBorderDrag()},
+		{g, "ctrl/shift+right-click", locales.KeysMouseMenu()},
+	}
 }
 
 func paneWords(b config.Keybinding) string {
