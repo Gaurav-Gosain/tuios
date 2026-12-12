@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -139,6 +140,49 @@ func TestTilingToggleOnAnotherWorkspaceKeepsRestingBorders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestSharedBordersChangedOnAnotherWorkspaceRetilesACustomLayout pins the
+// switch back to a workspace whose panes a person resized, after shared
+// borders changed while it was off screen. The switch skipped the retile of a
+// custom workspace whose panes still filled the box, so the panes kept the
+// separator gap of the old border mode, and settleBorderMode only flipped
+// their borders. With shared borders turned on, the divider landed in the
+// first column of the right-hand pane.
+func TestSharedBordersChangedOnAnotherWorkspaceRetilesACustomLayout(t *testing.T) {
+	for _, layoutName := range []string{"bsp", "master-stack"} {
+		for _, shared := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/shared-%t-to-%t", layoutName, shared, !shared), func(t *testing.T) {
+				m := twoWorkspaceOS(t, shared)
+				if layoutName == "master-stack" {
+					m.EnableMasterStackLayout()
+				}
+				left, right := m.Windows[0], m.Windows[1]
+				m.AdjustTilingNeighbors(left, left.X, left.Y, 40, left.Height)
+				if !m.WorkspaceHasCustom[1] || left.Width != 40 {
+					t.Fatalf("the resize left custom=%v and a %d-column left pane, want true and 40", m.WorkspaceHasCustom[1], left.Width)
+				}
+
+				m.SwitchToWorkspace(2)
+				m.SetSharedBordersSetting(!shared)
+				m.SwitchToWorkspace(1)
+
+				if left.Width < 39 || left.Width > 41 {
+					t.Errorf("left pane %d columns wide, want the custom 40 give or take the divider", left.Width)
+				}
+				gap := right.X - (left.X + left.Width)
+				if gap != m.separatorGap() {
+					t.Errorf("panes %d columns apart, want the separator gap %d (left %d+%d, right at %d)",
+						gap, m.separatorGap(), left.X, left.Width, right.X)
+				}
+				for _, w := range []*terminal.Window{left, right} {
+					if w.Tiled != !shared {
+						t.Errorf("%s Tiled=%v with shared borders %v", w.ID, w.Tiled, !shared)
+					}
+				}
+			})
+		}
 	}
 }
 

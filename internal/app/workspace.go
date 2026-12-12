@@ -302,7 +302,7 @@ func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 		}
 	}
 
-	if m.AutoTiling && (!m.WorkspaceHasCustom[workspace] || m.tiledLayoutStale()) {
+	if m.AutoTiling && (!m.WorkspaceHasCustom[workspace] || m.tiledLayoutStale() || m.borderModeStale(workspace)) {
 		m.LogInfo("Auto-tiling workspace %d (no custom layout)", workspace)
 		m.arriving = true
 		m.TileVisibleWorkspaceWindows()
@@ -352,6 +352,19 @@ func (m *OS) settleBorderMode(workspace int) {
 		}
 		w.SetTiled(m.panesBorderless())
 	}
+}
+
+func (m *OS) borderModeStale(workspace int) bool {
+	if m.UseScrollingLayout {
+		return false
+	}
+	borderless := m.panesBorderless()
+	for _, w := range m.tilablePanes(workspace) {
+		if w.Tiled != borderless {
+			return true
+		}
+	}
+	return false
 }
 
 // MoveWindowToWorkspace moves a window to the specified workspace without changing focus.

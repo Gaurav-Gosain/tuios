@@ -1,0 +1,12 @@
+# FuzzModel corpus entry 08ef43aacd4e9bbe. A drag on a pane's corner marks
+# workspace 1 as custom; shared borders are turned on while workspace 9 is
+# shown. The switch back skipped the retile, because the panes still filled the
+# box, and only flipped their borders off. The panes kept the old geometry with
+# no column for the divider, so the divider covered the first column of the
+# right-hand pane at (60,0).
+sidebar
+press 0 0 2
+release 2 12 2
+workspace 0
+shared-borders
+workspace 1
