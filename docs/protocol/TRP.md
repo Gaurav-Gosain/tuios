@@ -402,6 +402,7 @@ The client sends steps 1 and 2 together, with no wait for the server.
   |---|---|---|
   | 0 | 1 | Screen state (section 7.3) |
   | 1 | 2 | Reach: relay and direct paths (sections 2.5 and 4.4) |
+  | 2 | 4 | Input acks on the pane output (section 7.4) |
 - `Hello.build` names the client, such as its tuios version.
 - `Hello.relay_key` is the 32-byte node id of the client on a relay. It
   is empty when the client uses no relay. It is not the SSH key of the
@@ -563,8 +564,9 @@ is at most 32 KiB.
 `seq` is the offset of a byte in the output of the pane, from the start of
 the pane. `PaneOutputHeader.seq` is the offset of the first byte of the
 next PaneOutput frame. The client adds the length of each PaneOutput body to
-know the offset of the next one. A client skips other frame types on this
-stream.
+know the offset of the next one. With caps bit 2, an InputAck frame can come
+before a PaneOutput frame (section 7.4). A client skips other frame types on
+this stream.
 
 The server keeps the newest output of each pane in a ring. When a client
 falls so far behind that the ring drops bytes that the server did not send,
@@ -675,6 +677,12 @@ session, from 1.
   ends the stream. It never drops input silently.
 - After each Input, the server sends InputAck with the highest `seq` that
   it wrote.
+- With caps bit 2 in Hello and in Welcome, the server MAY send that
+  InputAck on the pane-output stream of the pane, in the same write as the
+  next PaneOutput frame. The echo of a key and its ack then go in one
+  packet. The server then MAY skip the InputAck on the input stream that
+  this one covers. When no output follows within 50 ms, the server sends
+  the InputAck on the input stream.
 - The client keeps each Input until an InputAck covers it. On a new input
   stream, it first sends all Input frames that it still keeps.
 

@@ -28,6 +28,8 @@ const maxPaneBuf = 4 << 20
 
 const outputChunk = 32 << 10
 
+const activityEvery = time.Second
+
 // Attach opens an attach of a full tuios client and returns the connection
 // the client speaks the attach protocol on, as on the local socket. Pane
 // output and input go on streams of their own. The attach goes on after a
@@ -194,8 +196,10 @@ func (b *bridge) readPane(st transport.Stream) {
 	p.gen++
 	gen := p.gen
 	var skip uint64
+	resynced := false
 	switch {
 	case po.Replay != nil:
+		resynced = p.shown != nil
 		p.buf, p.jumps = nil, nil
 		p.paint = append(p.paint, po.Replay...)
 		p.recv, p.delivered = po.Seq, po.Seq
@@ -211,6 +215,10 @@ func (b *bridge) readPane(st transport.Stream) {
 		skip = p.recv - po.Seq
 	}
 	b.mu.Unlock()
+	if resynced {
+		b.askForFrame(po.Pane)
+	}
+	po.InputAck = func(seq uint64) { b.ackInput(po.Pane, seq) }
 	var refSeq uint64
 	refN := 0
 	po.Ref = func(ref session.ImageRef) {
@@ -260,6 +268,27 @@ func (b *bridge) readPane(st transport.Stream) {
 		if err != nil {
 			return
 		}
+	}
+}
+
+func (b *bridge) askForFrame(pane string) {
+	m, err := tuiosession.NewMessage(tuiosession.MsgPTYLag, &tuiosession.PTYLagPayload{PTYID: pane})
+	if err != nil {
+		return
+	}
+	var buf bytes.Buffer
+	if tuiosession.WriteMessage(&buf, m) != nil {
+		return
+	}
+	_ = b.out.Add(trplink.Message{Data: buf.Bytes()})
+}
+
+func (b *bridge) ackInput(pane string, seq uint64) {
+	b.mu.Lock()
+	lane := b.inputs[pane]
+	b.mu.Unlock()
+	if lane != nil {
+		lane.log.Ack(seq)
 	}
 }
 
@@ -373,6 +402,7 @@ func (b *bridge) pump() {
 }
 
 func (b *bridge) readLocal() {
+	var activityAt time.Time
 	for {
 		m, err := tuiosession.ReadMessage(b.remote)
 		if err != nil {
@@ -385,6 +415,13 @@ func (b *bridge) readLocal() {
 				b.input(pane, data)
 				continue
 			}
+		}
+		if m.Type == tuiosession.MsgClientActivity {
+			now := time.Now()
+			if now.Sub(activityAt) < activityEvery {
+				continue
+			}
+			activityAt = now
 		}
 		var buf bytes.Buffer
 		if err := tuiosession.WriteMessage(&buf, m); err != nil {

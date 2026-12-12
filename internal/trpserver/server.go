@@ -125,7 +125,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks, Node: id.Node()}
 	return s, nil
 }
 
@@ -325,7 +325,7 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
 	if cs.token != nil {
@@ -430,12 +430,13 @@ func refuse(st transport.Stream, code uint64, why string) {
 }
 
 type linkConn struct {
-	c         transport.Conn
-	ctx       context.Context
-	ctl       *session.Control
-	pacer     *session.Pacer
-	panes     map[string]uint64
-	stateSync bool
+	c          transport.Conn
+	ctx        context.Context
+	ctl        *session.Control
+	pacer      *session.Pacer
+	panes      map[string]uint64
+	stateSync  bool
+	outputAcks bool
 }
 
 type clientSession struct {

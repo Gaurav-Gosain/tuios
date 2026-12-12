@@ -195,6 +195,10 @@ type PaneOutputServe struct {
 	// it goes on the stream, so the server can send the image bytes the
 	// client does not hold.
 	Ref func(ImageRef)
+	// InputAck, when set, is called before each PaneOutput frame. When it
+	// returns true, an InputAck with that seq goes on the stream in the same
+	// write as the frame (caps bit 2).
+	InputAck func() (uint64, bool)
 }
 
 // ServePaneOutputRefs is ServePaneOutputReplay that also sends the image
@@ -223,7 +227,7 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 			done++
 		}
 		if len(data) > 0 {
-			if err := w.WriteFrame(frame.TypePaneOutput, data); err != nil {
+			if err := writeOutput(st, w, s.InputAck, data); err != nil {
 				return err
 			}
 			at += uint64(len(data))
@@ -241,6 +245,23 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 			return ErrOutputOverrun
 		}
 	}
+}
+
+func writeOutput(st transport.Stream, w *frame.Writer, ack func() (uint64, bool), data []byte) error {
+	if ack != nil {
+		if seq, ok := ack(); ok {
+			b, err := frame.Append(nil, frame.TypeInputAck, (&InputAck{Seq: seq}).Append(nil))
+			if err == nil {
+				b, err = frame.Append(b, frame.TypePaneOutput, data)
+			}
+			if err != nil {
+				return err
+			}
+			_, err = st.Write(b)
+			return err
+		}
+	}
+	return w.WriteFrame(frame.TypePaneOutput, data)
 }
 
 // ErrOutputOverrun reports a client that fell so far behind that the ring
@@ -265,7 +286,10 @@ type PaneOutput struct {
 	// offset of the reference. Read returns no bytes past a reference before
 	// it calls Ref.
 	Ref func(ImageRef)
-	buf []byte
+	// InputAck, when set, is called with the seq of each InputAck on the
+	// stream (caps bit 2).
+	InputAck func(uint64)
+	buf      []byte
 }
 
 // ReadPaneOutput reads the header of a pane output stream.
@@ -295,6 +319,14 @@ func (p *PaneOutput) Read(b []byte) (int, error) {
 				return 0, ErrProtocol
 			}
 			p.Ref(ref)
+			continue
+		}
+		if f.Type == frame.TypeInputAck && p.InputAck != nil {
+			var a InputAck
+			if a.Decode(f.Body) != nil {
+				return 0, ErrProtocol
+			}
+			p.InputAck(a.Seq)
 			continue
 		}
 		if f.Type != frame.TypePaneOutput {

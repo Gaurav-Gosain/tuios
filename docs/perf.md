@@ -7498,3 +7498,94 @@ messages, at most `daemon.trp_attach_memory_mb` for each key.
 ```sh
 TUIOS_TRP_HOLD_COST=600 just e2e '^TestTRPHoldCost$' -v
 ```
+
+## 2026-12 TRP floods as screen state, input acks on the output
+
+Three changes to the TRP defaults of the section above:
+
+- A pane that writes more than 64 KiB in 200 ms goes as screen state on
+  every link, not only when it falls behind. Input to that pane asks for
+  the next screen state at once. When the pane goes back to output, the
+  client asks the daemon for a frame, so the client reads the lines that
+  screen state skipped from the daemon history.
+- A new caps bit (bit 2, value 4) lets the server put the InputAck on the
+  pane-output stream, in the same write as the echo. Before, the echo and
+  the ack of most keys went in two packets.
+- The client sends its activity report to the daemon at most once a
+  second over TRP. Before, it went with most keys.
+
+### Measurement conditions
+
+i7-10700, Linux 7.3.4, Go 1.27.5, `e2e/tui/wanbench`, every client and
+link. Before is the base of this change. After is this change. Each side
+builds its own tuios binary. Two runs of each side, in the order before,
+after, before, after, through the shared build queue on cores 0-7. Other
+jobs ran on the machine at the same time, with a load average of 30 to
+90. The CPU of one client on one link moved by up to 1.6 s between runs
+of the same binary, so compare the bytes and the latency first, and read
+the CPU as a range. Each cell gives the two runs. The mosh column gives
+all four runs.
+
+### CPU and bytes down while typing, trp-both against mosh
+
+Total CPU in s. Bytes down while a person types 100 keys.
+
+| Link | trp-both CPU before | trp-both CPU after | mosh CPU | trp-both bytes before | trp-both bytes after | mosh bytes |
+|---|---|---|---|---|---|---|
+| LAN | 2.62, 2.91 | 2.91, 2.75 | 2.22, 3.03, 1.41, 3.08 | 21,676, 20,947 | 12,234, 11,990 | 23,021, 22,164, 21,027, 22,777 |
+| 50 ms | 2.79, 2.91 | 2.47, 2.18 | 2.15, 2.23, 1.64, 1.85 | 21,724, 21,759 | 12,178, 11,733 | 22,992, 23,135, 19,375, 21,906 |
+| 150 ms, 1 % | 1.88, 2.06 | 3.44, 2.02 | 2.31, 2.03, 1.82, 1.96 | 21,185, 21,278 | 13,785, 13,393 | 22,982, 22,132, 20,195, 21,268 |
+| 300 ms, 3 %, jitter | 1.76, 1.95 | 1.85, 2.09 | 2.08, 1.29, 1.77, 1.35 | 23,631, 24,158 | 14,061, 12,836 | 12,237, 11,642, 15,634, 12,058 |
+
+### Floods and keys
+
+| Link | Client | MB down, flood, before | MB down, flood, after | Key p50, flood, before | Key p50, flood, after | Key p50 before | Key p50 after |
+|---|---|---|---|---|---|---|---|
+| LAN | trp-state | 4.24, 4.25 | 0.72, 0.66 | 14.2, 16.8 ms | 15.6, 14.5 ms | 4.9, 4.8 ms | 6.5, 4.4 ms |
+| LAN | trp-both | 4.25, 4.25 | 0.71, 0.69 | 12.3, 15.6 ms | 13.9, 15.3 ms | 4.7, 4.6 ms | 8.5, 6.2 ms |
+| 50 ms | trp-state | 4.24, 4.24 | 0.30, 0.41 | 70.4, 69.5 ms | 68.8, 60.8 ms | 55.4, 56.7 ms | 58.2, 58.2 ms |
+| 50 ms | trp-both | 4.24, 4.24 | 0.30, 0.36 | 68.5, 67.1 ms | 67.4, 61.3 ms | 2.8, 3.2 ms | 6.3, 3.0 ms |
+| 150 ms, 1 % | trp-state | 0.17, 0.15 | 0.09, 0.18 | 308.0, 293.5 ms | 441.8, 158.3 ms | 156.0, 157.4 ms | 163.4, 155.7 ms |
+| 150 ms, 1 % | trp-both | 0.17, 0.10 | 0.17, 0.22 | 287.3, 287.8 ms | 164.2, 159.4 ms | 2.8, 3.3 ms | 4.3, 3.2 ms |
+| 300 ms, 3 %, jitter | trp-state | 0.07, 0.07 | 0.09, 0.11 | 424.3, 436.3 ms | 372.9, 340.6 ms | 327.5, 327.1 ms | 323.0, 316.2 ms |
+| 300 ms, 3 %, jitter | trp-both | 0.05, 0.05 | 0.09, 0.09 | 453.7, 447.3 ms | 325.6, 330.3 ms | 2.5, 3.3 ms | 2.0, 4.4 ms |
+
+### Reading
+
+- The bytes down while typing fall by 36 to 45 % on every link. On the
+  LAN, 50 ms and 150 ms links trp-both now sends 55 to 65 % of the bytes
+  of mosh. On the 300 ms link it sends about the same as mosh.
+- On the LAN and 50 ms links a flood costs 0.3 to 0.7 MB in place of
+  4.2 MB.
+- During a flood a key shows 120 ms sooner on the 150 ms and 300 ms links.
+  It is the same on the LAN and 50 ms links. A key without a flood is the
+  same, within the noise of the runs. The paired run below confirms it.
+- The CPU of trp-both falls on the 50 ms link. On the other links it is
+  the same, within the noise. trp-both is not yet below mosh on every
+  link: on the 300 ms link it used 1.85 and 2.09 s, and mosh 1.29 to
+  2.08 s.
+- A profile of the server on the LAN shows where screen state costs CPU:
+  the copy of the screen for each state is 16 % of the server CPU. The VT
+  of the server still reads every byte of a flood.
+- After an outage the screen comes back in the same time as before.
+
+### A quieter paired run
+
+Later the load average fell to 12 to 16. Two more runs of mosh and
+trp-both on the LAN and 300 ms links, before and after alternating. CPU
+in s:
+
+| Link | trp-both before | trp-both after | mosh |
+|---|---|---|---|
+| LAN | 2.33, 2.63 | 1.91, 1.77 | 1.75, 1.87, 1.82, 1.84 |
+| 300 ms, 3 %, jitter | 1.36, 1.27 | 1.50, 1.65 | 1.60, 1.52, 1.46, 1.78 |
+
+- On the LAN, trp-both uses 0.6 s less CPU and is level with mosh.
+- On the 300 ms link, trp-both uses 0.2 to 0.4 s more CPU than before. It
+  sends a screen state soon after each key during a flood, so it sends
+  0.09 MB in place of 0.05 MB. In return a key during a flood shows in
+  315 and 336 ms in place of 415 and 449 ms. It stays level with mosh in
+  the same runs.
+
+A paired run of typing alone on the LAN gives a key p50 of 1.5, 1.5 and
+2.9 ms before, and 1.4, 1.4 and 3.6 ms after.

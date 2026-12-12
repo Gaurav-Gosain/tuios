@@ -27,6 +27,10 @@ const (
 	stateLagSlack    = 150 * time.Millisecond
 	stateMaxDatagram = 1000
 	maxMarks         = 1024
+	floodWindow      = 200 * time.Millisecond
+	floodBytes       = 64 << 10
+	kickFor          = 15 * time.Millisecond
+	kickInterval     = 3 * time.Millisecond
 )
 
 type outMark struct {
@@ -50,6 +54,11 @@ type paneView struct {
 	notify   chan struct{}
 	cutAt    uint64
 	cutFrame []byte
+
+	rateAt    time.Time
+	rateBytes int
+	flood     bool
+	kickAt    time.Time
 }
 
 func newPaneView(id uint64, pane string, ring *session.OutputRing) *paneView {
@@ -67,6 +76,11 @@ func (v *paneView) write(data []byte) {
 	_, _ = v.ring.Write(data)
 	now := time.Now()
 	v.lastOut = now
+	if now.Sub(v.rateAt) >= floodWindow {
+		v.rateAt, v.rateBytes = now, 0
+	}
+	v.rateBytes += len(data)
+	v.flood = v.rateBytes >= floodBytes
 	end := v.ring.End()
 	if n := len(v.marks); n > 0 && now.Sub(v.marks[n-1].at) < 5*time.Millisecond {
 		v.marks[n-1].end = end
@@ -149,10 +163,29 @@ func (v *paneView) ack(a *msg.PaneStateAck) {
 	v.wakeLocked()
 }
 
+func (v *paneView) kick() {
+	v.mu.Lock()
+	v.kickAt = time.Now()
+	v.mu.Unlock()
+}
+
+func (v *paneView) flooding(now time.Time) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.floodingLocked(now)
+}
+
+func (v *paneView) floodingLocked(now time.Time) bool {
+	return v.flood && now.Sub(v.lastOut) < floodWindow
+}
+
 func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Duration) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	end := v.ring.End()
+	if v.term != nil && v.floodingLocked(now) && v.cutFrame == nil {
+		return true, 0
+	}
 	if v.term == nil || end-v.ackOut < stateLagBytes || v.cutFrame != nil {
 		return false, 0
 	}
@@ -206,7 +239,11 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 				continue
 			}
 			inState = true
-			a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
+			if v.flooding(time.Now()) {
+				a.cs.s.cfg.Logf("trp: pane %s floods, sending screen state", v.pane)
+			} else {
+				a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
+			}
 			continue
 		}
 		at, rp, ok := v.serveState(lc, a)
@@ -228,7 +265,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 	errc := make(chan error, 1)
 	go func() {
-		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }})
+		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
 	}()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
@@ -310,6 +347,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		}
 		end := v.ring.End()
 		quietFor := now.Sub(v.lastOut)
+		kicked := now.Sub(v.kickAt) < kickFor
 		cur := last
 		if v.term == nil {
 			v.mu.Unlock()
@@ -339,6 +377,8 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		waitAck := last != nil && (baseSeq != lastSeq || base != last)
 		var due time.Duration
 		switch {
+		case changed && kicked:
+			due = kickInterval - now.Sub(lastAt)
 		case changed && !bigInFlight:
 			due = interval - now.Sub(lastAt)
 		case waitAck:
