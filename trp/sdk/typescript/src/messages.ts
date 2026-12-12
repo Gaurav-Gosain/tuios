@@ -9,6 +9,7 @@ export const FrameType = {
   FRAME_TYPE_ERROR: 2,
   FRAME_TYPE_PING: 3,
   FRAME_TYPE_PONG: 4,
+  FRAME_TYPE_PATHS: 5,
   FRAME_TYPE_HELLO: 8,
   FRAME_TYPE_WELCOME: 9,
   FRAME_TYPE_AUTH: 10,
@@ -47,6 +48,8 @@ export const Family = {
   FAMILY_ATTACH: 8,
   FAMILY_DAEMON: 9,
   FAMILY_PANE_STATE: 10,
+  FAMILY_LINK: 11,
+  FAMILY_LINK_BULK: 12,
 } as const;
 
 export const ErrorCode = {
@@ -57,23 +60,34 @@ export const ErrorCode = {
   ERROR_CODE_NOT_ALLOWED: 4,
 } as const;
 
+export const CandidateKind = {
+  CANDIDATE_KIND_UNSPECIFIED: 0,
+  CANDIDATE_KIND_LOCAL: 1,
+  CANDIDATE_KIND_REFLEXIVE: 2,
+  CANDIDATE_KIND_OBSERVED: 3,
+  CANDIDATE_KIND_MAPPED: 4,
+} as const;
+
 /** The values of every enum of the schema, by enum name and value name. */
 export const ENUMS: Record<string, Record<string, number>> = {
   FrameType,
   Family,
   ErrorCode,
+  CandidateKind,
 };
 
 export interface StreamOpen {
   family: number;
   pane: string;
   transfer: bigint;
+  link: Uint8Array;
 }
 
 export const StreamOpen: MessageType<StreamOpen> = defineMessage<StreamOpen>("StreamOpen", 1, [
   field(1, "family", "family", "enum", false, "Family"),
   field(2, "pane", "pane", "string", false, ""),
   field(3, "transfer", "transfer", "uint64", false, ""),
+  field(4, "link", "link", "bytes", false, ""),
 ]);
 
 export interface Error {
@@ -122,6 +136,7 @@ export interface Hello {
   resumeToken: Uint8Array;
   panes: PaneSeq[];
   build: string;
+  relayKey: Uint8Array;
 }
 
 export const Hello: MessageType<Hello> = defineMessage<Hello>("Hello", 8, [
@@ -130,6 +145,7 @@ export const Hello: MessageType<Hello> = defineMessage<Hello>("Hello", 8, [
   field(3, "resume_token", "resumeToken", "bytes", false, ""),
   field(4, "panes", "panes", "message", true, "PaneSeq"),
   field(5, "build", "build", "string", false, ""),
+  field(6, "relay_key", "relayKey", "bytes", false, ""),
 ]);
 
 export interface Welcome {
@@ -138,6 +154,10 @@ export interface Welcome {
   caps: bigint;
   resumed: boolean;
   principal: string;
+  scopes: string[];
+  node: Uint8Array;
+  relays: string[];
+  relayTicket: Uint8Array;
 }
 
 export const Welcome: MessageType<Welcome> = defineMessage<Welcome>("Welcome", 9, [
@@ -146,14 +166,20 @@ export const Welcome: MessageType<Welcome> = defineMessage<Welcome>("Welcome", 9
   field(3, "caps", "caps", "uint64", false, ""),
   field(4, "resumed", "resumed", "bool", false, ""),
   field(5, "principal", "principal", "string", false, ""),
+  field(6, "scopes", "scopes", "string", true, ""),
+  field(7, "node", "node", "bytes", false, ""),
+  field(8, "relays", "relays", "string", true, ""),
+  field(9, "relay_ticket", "relayTicket", "bytes", false, ""),
 ]);
 
 export interface Auth {
   sig: Uint8Array;
+  token: Uint8Array;
 }
 
 export const Auth: MessageType<Auth> = defineMessage<Auth>("Auth", 10, [
   field(1, "sig", "sig", "bytes", false, ""),
+  field(2, "token", "token", "bytes", false, ""),
 ]);
 
 export interface AuthResult {
@@ -164,6 +190,28 @@ export interface AuthResult {
 export const AuthResult: MessageType<AuthResult> = defineMessage<AuthResult>("AuthResult", 11, [
   field(1, "ok", "ok", "bool", false, ""),
   field(2, "message", "message", "string", false, ""),
+]);
+
+export interface Candidate {
+  ip: Uint8Array;
+  port: number;
+  kind: number;
+}
+
+export const Candidate: MessageType<Candidate> = defineMessage<Candidate>("Candidate", undefined, [
+  field(1, "ip", "ip", "bytes", false, ""),
+  field(2, "port", "port", "uint32", false, ""),
+  field(3, "kind", "kind", "enum", false, "CandidateKind"),
+]);
+
+export interface Paths {
+  generation: bigint;
+  candidates: Candidate[];
+}
+
+export const Paths: MessageType<Paths> = defineMessage<Paths>("Paths", 5, [
+  field(1, "generation", "generation", "uint64", false, ""),
+  field(2, "candidates", "candidates", "message", true, "Candidate"),
 ]);
 
 export interface Verb {
@@ -416,6 +464,7 @@ export interface ImageRef {
   placementId: number;
   cols: number;
   rows: number;
+  keys: string;
 }
 
 export const ImageRef: MessageType<ImageRef> = defineMessage<ImageRef>("ImageRef", 50, [
@@ -426,6 +475,7 @@ export const ImageRef: MessageType<ImageRef> = defineMessage<ImageRef>("ImageRef
   field(5, "placement_id", "placementId", "uint32", false, ""),
   field(6, "cols", "cols", "uint32", false, ""),
   field(7, "rows", "rows", "uint32", false, ""),
+  field(8, "keys", "keys", "string", false, ""),
 ]);
 
 export interface ImageHave {
@@ -586,6 +636,7 @@ export const BY_FRAME_TYPE: ReadonlyMap<number, MessageType<unknown>> = new Map<
   [2, Error as MessageType<unknown>],
   [3, Ping as MessageType<unknown>],
   [4, Pong as MessageType<unknown>],
+  [5, Paths as MessageType<unknown>],
   [8, Hello as MessageType<unknown>],
   [9, Welcome as MessageType<unknown>],
   [10, Auth as MessageType<unknown>],
