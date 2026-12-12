@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
@@ -56,10 +57,12 @@ func main() {
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
 	hm := hosts.NewModel()
+	tm := transfers.NewModel()
 	sb := sidebar.New(st, sidebar.Options{
-		Hosts:    hm,
-		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
-		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+		Hosts:     hm,
+		Transfers: tm,
+		Sections:  ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
+		Custom:    ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
 			if set := pr.Settings.Get(); set.DockCells {
 				return set.Dock
@@ -88,7 +91,7 @@ func main() {
 				menu.Apply()
 				sh.View()
 				dialog.Toasts()
-				connect(ui.Current(), st, hm)
+				connect(ui.Current(), st, hm, tm)
 			}),
 		})
 	})
@@ -97,7 +100,7 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, st *store.Store, hm *hosts.Model) {
+func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model) {
 	go func() {
 		wait := time.Second
 		for {
@@ -114,14 +117,17 @@ func connect(c *ui.Context, st *store.Store, hm *hosts.Model) {
 				st.SetCommander(cl)
 				st.Conn.Set(store.Conn{Phase: store.Connected})
 				hm.Attach(c, cl)
+				tm.Attach(c, cl)
 			})
 			cl.Go("subscribe", nil, nil)
 			cl.WatchHosts(hm.Refresh)
+			cl.WatchTransfers(tm.Refresh)
 			<-cl.Done()
 			c.Post(func() {
 				st.SetCommander(nil)
 				st.Conn.Set(store.Conn{Phase: store.Lost})
 				hm.Detach()
+				tm.Detach()
 			})
 			time.Sleep(wait)
 		}

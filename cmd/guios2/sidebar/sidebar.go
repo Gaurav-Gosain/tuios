@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -65,6 +66,9 @@ type Options struct {
 	// Hosts are the linked machines. They show under the sessions, and
 	// the footer counts them. Nil shows this machine only.
 	Hosts *hosts.Model
+	// Transfers are the copies between machines. The newest show above
+	// the dock cells. Nil shows none.
+	Transfers *transfers.Model
 }
 
 // Sidebar is the sidebar's state.
@@ -124,6 +128,9 @@ func (sb *Sidebar) View(*store.Store) {
 		sb.searchRow()
 		sb.sections()
 		ui.Box().Style(hairline, s.Background(theme.Line))
+		if sb.o.Transfers != nil {
+			transfers.Section(sb.o.Transfers)
+		}
 		sb.dockCells()
 		sb.footer()
 	})
