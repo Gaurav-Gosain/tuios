@@ -170,7 +170,7 @@ tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 h1:LD3EKHVjTcyB7P+E0WkHnNw
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e h1:8L4aNaNW1goLVNNgLYLzT71aRXNx5wzfP/9JQ5yXHMY=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/trp v0.0.0-20261211180559-1c059b670900 h1:iNeRxpRStm1ZWlsc6gaCm4fTS1iFVJ3Hq+spAHgjNYw=
-tuios.dev/trp v0.0.0-20261211180559-1c059b670900/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
+tuios.dev/trp v0.0.0-20261212012441-3bf52f066da6 h1:cNQkSF4YzYntvoePBFxEXOJ9+4aJOGUEyYM5+7OJWwg=
+tuios.dev/trp v0.0.0-20261212012441-3bf52f066da6/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/vt v0.3.4-0.20261212003340-5fad7e3651d9 h1:Sd4ld1/efYZy3cd41o59hAIj+6gY8Zjy4yly+GwWhBE=
 tuios.dev/vt v0.3.4-0.20261212003340-5fad7e3651d9/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=

@@ -37,10 +37,10 @@ replace tuios.dev/harness v0.0.0-20261210182415-24060ff74506 => ./harness
 
 replace tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e => ./tml
 
-replace tuios.dev/trp v0.0.0-20261211180559-1c059b670900 => ./trp
-
 replace tuios.dev/vt v0.3.4-0.20261212003340-5fad7e3651d9 => ./vt
 
 replace tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 => ./loom
 
 replace tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd => ./sketch
+
+replace tuios.dev/trp v0.0.0-20261212012441-3bf52f066da6 => ./trp
