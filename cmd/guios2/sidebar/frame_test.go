@@ -10,6 +10,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
@@ -85,7 +86,8 @@ func TestFrames(t *testing.T) {
 				"pods": {Command: "printf '3 pods'"},
 			}, "custom/cpu", "custom/git", "custom/pods")
 		}
-		sb := New(st, Options{Machine: "devbox", AgentList: agents, Dock: dock, Key: func(a string) string {
+		hm := hosts.NewModel()
+		sb := New(st, Options{Machine: "devbox", AgentList: agents, Dock: dock, Hosts: hm, Key: func(a string) string {
 			if a == "palette.open" {
 				return "⌘K"
 			}
@@ -95,10 +97,11 @@ func TestFrames(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			ui.Current().Root().Style(s.Font(frameFont))
 			sh.View()
+			hm.Attach(ui.Current(), frameHosts{})
 		}, 1440, 900, ui.TesterOptions{Dark: dark, Now: time.Now()})
 		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: 52})
 		tt.SetScale(2)
-		waitFor(tt, func() bool { return tt.HasText("3 pods") && tt.HasText("cpu 12%") })
+		waitFor(tt, func() bool { return tt.HasText("3 pods") && tt.HasText("cpu 12%") && tt.HasText("build-01") })
 		name := "sidebar-light.png"
 		if dark {
 			name = "sidebar-dark.png"
@@ -114,3 +117,11 @@ func TestFrames(t *testing.T) {
 		tt.Close()
 	}
 }
+
+type frameHosts struct{}
+
+func (frameHosts) Hosts() ([]client.HostReport, client.HostReport, error) {
+	return []client.HostReport{{Host: "build-01", Addr: "ci@build-01", Status: client.HostUp, DaemonVersion: "0.12.0", Cores: 16, Load1: 3.2, RTTMillis: 12, Sessions: 1}}, client.HostReport{}, nil
+}
+
+func (frameHosts) RetryHost(string) error { return nil }
