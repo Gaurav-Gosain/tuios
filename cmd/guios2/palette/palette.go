@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"embed"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -58,18 +59,27 @@ type Item struct {
 	// Title and Detail are what the row says; Window and Leader its key
 	// hints.
 	Title, Detail, Window, Leader string
-	// Off marks an entry nothing in guios2 runs yet.
-	Off, Danger bool
-	Status      proto.Status
-	words       string
-	run         func()
-	score       int
-	hits        []int
+	// Trail is the text at the end of the row, TrailColor its colour
+	// (Text4 when nil).
+	Trail      string
+	TrailColor func() s.Color
+	// Off marks an entry nothing in guios2 runs yet; Current the
+	// session, workspace or pane the window shows.
+	Off, Danger, Current bool
+	Status               proto.Status
+	// NoDot drops the status column, for rows that have no status.
+	NoDot         bool
+	words         string
+	run           func()
+	score         int
+	hits          []int
+	rename, close func()
 }
 
 type row struct {
-	head string
-	it   *Item
+	head  string
+	count int
+	it    *Item
 }
 
 func (r row) key() string {
@@ -86,27 +96,63 @@ type Palette struct {
 	Query      *ui.Signal[string]
 	// Chosen is the key of the row Enter runs.
 	Chosen *ui.Signal[string]
+	// Closing is the key of the session a first Ctrl+D marked, which a
+	// second one closes.
+	Closing *ui.Signal[string]
 
 	st     *store.Store
 	reg    *actions.Registry
 	config func() *config.UserConfig
 	keys   *config.KeybindRegistry
 	list   *ui.ListElement[row, string]
+	spec   spec
+}
+
+type spec struct {
+	action   string
+	defaults []string
+	width    float32
+	label    func() string
+	hint     func() string
+	none     func() string
+	groups   []func() string
+	counts   bool
+	items    func() []*Item
+	filter   func(q string) (kind int, only bool, rest string)
+	make     func(q string) (string, bool)
+	makeRun  func(name string)
+	foot     func(it *Item) [][2]string
+	keys     func(ev ui.KeyEvent, it *Item) bool
 }
 
 // New returns a closed palette over the store that runs entries through
 // reg. config returns the tuios config, for the key hints and the
 // commands; it may return nil.
 func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) *Palette {
+	p := newPicker(st, reg, cfg)
+	p.spec = spec{
+		action: "command_palette", defaults: []string{"mod+shift+p"}, width: Width,
+		label: locales.PaletteLabel, hint: locales.PalettePlaceholder, none: locales.PaletteNoMatches,
+		groups: []func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteCommands},
+		items:  p.Items,
+	}
+	return p
+}
+
+func newPicker(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) *Palette {
 	return &Palette{
-		Open: ui.NewSignal(false), Wide: ui.NewSignal(false), Query: ui.NewSignal(""), Chosen: ui.NewSignal(""),
+		Open: ui.NewSignal(false), Wide: ui.NewSignal(false), Query: ui.NewSignal(""), Chosen: ui.NewSignal(""), Closing: ui.NewSignal(""),
 		st: st, reg: reg, config: cfg,
 	}
 }
 
 // Show opens the palette, from a handler.
-func (p *Palette) Show() {
-	p.Query.Set("")
+func (p *Palette) Show() { p.ShowWith("") }
+
+// ShowWith opens the palette with a query typed, from a handler.
+func (p *Palette) ShowWith(q string) {
+	p.Query.Set(q)
+	p.Closing.Set("")
 	p.Open.Set(true)
 }
 
@@ -189,8 +235,6 @@ func (p *Palette) Items() []*Item {
 	return slices.Concat(items, on, off)
 }
 
-var groups = [...]func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteCommands}
-
 func match(m *fuzzy.Matcher, query string, it *Item) (int, []int, bool) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -227,15 +271,17 @@ func startsWord(text, t string) bool {
 	return false
 }
 
-// Rank returns the rows for a query: with no query, the items in groups
-// under their headings; with one, the items that match, best first.
-func Rank(items []*Item, query string) []row {
+func (sp *spec) rank(items []*Item, query string) []row {
 	var m fuzzy.Matcher
-	var rows []row
-	q := strings.TrimSpace(query)
-	last := -1
+	kind, only, q := 0, false, strings.TrimSpace(query)
+	if sp.filter != nil {
+		kind, only, q = sp.filter(query)
+	}
 	var hits []*Item
 	for _, it := range items {
+		if only && it.Kind != kind {
+			continue
+		}
 		sc, h, ok := match(&m, q, it)
 		if !ok {
 			continue
@@ -247,15 +293,31 @@ func Rank(items []*Item, query string) []row {
 		hits = append(hits, it)
 	}
 	if q != "" {
-		slices.SortStableFunc(hits, func(a, b *Item) int { return cmp.Compare(b.score, a.score) })
-		for _, it := range hits {
-			rows = append(rows, row{it: it})
+		slices.SortStableFunc(hits, func(a, b *Item) int {
+			if sp.counts && a.Kind != b.Kind {
+				return cmp.Compare(a.Kind, b.Kind)
+			}
+			return cmp.Compare(b.score, a.score)
+		})
+		if !sp.counts {
+			rows := make([]row, 0, len(hits))
+			for _, it := range hits {
+				rows = append(rows, row{it: it})
+			}
+			return rows
 		}
-		return rows
 	}
-	for _, it := range hits {
+	var rows []row
+	last := -1
+	for i, it := range hits {
 		if it.Kind != last {
-			rows = append(rows, row{head: groups[it.Kind]()})
+			n := 0
+			for _, o := range hits[i:] {
+				if o.Kind == it.Kind {
+					n++
+				}
+			}
+			rows = append(rows, row{head: sp.groups[it.Kind](), count: n})
 			last = it.Kind
 		}
 		rows = append(rows, row{it: it})
@@ -264,17 +326,24 @@ func Rank(items []*Item, query string) []row {
 }
 
 func firstOn(rows []row) string {
+	first := ""
 	for _, r := range rows {
-		if r.it != nil && !r.it.Off {
+		if r.it == nil || r.it.Off {
+			continue
+		}
+		if !r.it.Current {
 			return r.it.Key
 		}
+		if first == "" {
+			first = r.it.Key
+		}
 	}
-	return ""
+	return first
 }
 
 var (
 	scrim = s.Of(s.Background(theme.Scrim), s.Justify(s.Start))
-	panel = s.Of(s.Width(Width), s.MaxWidth(s.Percent(92)), s.Radius(14), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
+	panel = s.Of(s.MaxWidth(s.Percent(92)), s.Radius(14), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
 		s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Spread: -12, Color: s.RGBA(0, 0, 0, 0.7)}), s.Overflow(s.Clip), s.TextColor(theme.Text))
 	search = s.Of(s.Direction(s.Horizontal), s.Height(52), s.Padding(0, 18), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
@@ -286,6 +355,9 @@ var (
 	keyCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.TextColor(theme.Text2),
 		s.SingleLine(true), s.NoShrink(true))
 	dot   = s.Of(s.Width(8), s.Height(8), s.Radius(4))
+	trail = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true))
+	foot  = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 18), s.Gap(14), s.Align(s.Center), s.NoShrink(true),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line), s.FontSize(12), s.TextColor(theme.Text3))
 	empty = s.Of(s.Padding(18), s.FontSize(13), s.TextColor(theme.Text3))
 )
 
@@ -333,10 +405,10 @@ func spans(text string, hits []int) []ui.Span {
 
 // View makes the palette and its keys. Call it once in the window's view.
 func (p *Palette) View() {
-	cfg := p.config()
-	keys := []string{"mod+shift+p"}
-	if cfg != nil {
-		if k := cfg.Keybindings.GUI["command_palette"]; len(k) > 0 {
+	sp := &p.spec
+	keys := sp.defaults
+	if cfg := p.config(); cfg != nil && sp.action != "" {
+		if k := cfg.Keybindings.GUI[sp.action]; len(k) > 0 {
 			keys = k
 		}
 	}
@@ -348,24 +420,33 @@ func (p *Palette) View() {
 	win := ui.Current().Size()
 	ui.DialogBase(p.Open, func(backdrop, pn ui.Element) {
 		backdrop.Style(scrim, s.PaddingTop(func() float32 { return max(win.Get().Height*0.12, 40) }))
-		pn.Style(panel).Label(locales.PaletteLabel())
+		pn.Style(panel, s.Width(sp.width)).Label(sp.label())
 		p.body()
 	})
 }
 
 func (p *Palette) body() {
-	items := p.Items()
-	rows := ui.NewMemoFunc(func() []row { return Rank(items, p.Query.Get()) }, nil)
-	ui.Watch(func() string { return p.Query.Get() }, func(string, string) { p.Chosen.Set(firstOn(rows.Peek())) })
+	sp := &p.spec
+	items := sp.items()
+	rows := ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
+	ui.Watch(func() string { return p.Query.Get() }, func(string, string) {
+		p.Chosen.Set(firstOn(rows.Peek()))
+		p.Closing.Set("")
+	})
 	chosen := ui.NewSelector[string](p.Chosen)
 	ui.Row().Style(search).Children(func() {
 		ui.Icon(searchIcon).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
-		in := ui.TextInputBase(p.Query).Placeholder(locales.PalettePlaceholder())
-		in.Style(input).Label(locales.PaletteLabel()).FocusRing(false).AutoFocus()
+		in := ui.TextInputBase(p.Query).Placeholder(sp.hint())
+		in.Style(input).Label(sp.hint()).FocusRing(false).AutoFocus()
 		in.OnKey(func(ev ui.KeyEvent) bool { return p.key(ev, rows.Peek()) })
 	})
 	ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
-		ui.Text(locales.PaletteNoMatches()).Style(empty)
+		ui.Text(func() string {
+			if name, ok := p.makes(); ok {
+				return locales.GotoMakeSession(name)
+			}
+			return sp.none()
+		}).Style(empty)
 	})
 	height := func() float32 {
 		h := float32(12)
@@ -386,7 +467,12 @@ func (p *Palette) body() {
 	}
 	p.list = ui.List(rows, row.key, func(r row, _ ui.ListRow) {
 		if r.it == nil {
-			ui.Text(r.head).Style(headBox)
+			ui.Row().Style(headBox, s.Direction(s.Horizontal), s.Gap(6)).Children(func() {
+				ui.Text(r.head)
+				if sp.counts {
+					ui.Text(strconv.Itoa(r.count)).Style(s.TextColor(theme.Text4), s.FontWeight(s.Regular))
+				}
+			})
 			return
 		}
 		it := r.it
@@ -412,7 +498,7 @@ func (p *Palette) body() {
 		}
 		el.Children(func() {
 			ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if c := statusColor(it.Status); c != nil {
+				if c := statusColor(it.Status); c != nil && !it.NoDot {
 					ui.Box().Style(dot, s.Background(c))
 				}
 			})
@@ -425,13 +511,68 @@ func (p *Palette) body() {
 				ui.Text(it.Detail).Style(detail)
 			}
 			ui.Box().Style(s.Grow(1))
+			if it.close != nil || it.Current || it.Trail != "" {
+				p.trail(it)
+			}
 			for _, k := range []string{it.Window, it.Leader} {
 				if k != "" {
 					ui.Text(k).Style(keyCap)
 				}
 			}
 		})
-	}).Style(s.Height(height), s.Padding(6, 6, 6, 6), s.NoShrink(true)).Label(locales.PaletteLabel())
+	}).Style(s.Height(height), s.Padding(6, 6, 6, 6), s.NoShrink(true)).Label(sp.label())
+	if sp.foot != nil {
+		p.foot(rows)
+	}
+}
+
+func (p *Palette) trail(it *Item) {
+	ui.Text(func() string {
+		switch {
+		case it.close != nil && p.Closing.Get() == it.Key:
+			return locales.GotoCloseAgain(actions.Chord("ctrl+d"))
+		case it.Current:
+			return locales.GotoCurrent()
+		}
+		return it.Trail
+	}).Style(trail, s.TextColor(func() s.Color {
+		switch {
+		case it.close != nil && p.Closing.Get() == it.Key:
+			return theme.Err()
+		case !it.Current && it.TrailColor != nil:
+			return it.TrailColor()
+		}
+		return theme.Text4()
+	}))
+}
+
+func (p *Palette) foot(rows *ui.Memo[[]row]) {
+	ui.Row().Style(foot).Children(func() {
+		ui.DynamicOn(func() string { return p.Chosen.Get() }, func(key string) {
+			for _, h := range p.spec.foot(p.item(rows.Peek(), key)) {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Text(h[0]).Style(keyCap)
+					ui.Text(h[1])
+				})
+			}
+		})
+	})
+}
+
+func (p *Palette) item(rows []row, key string) *Item {
+	for _, r := range rows {
+		if r.it != nil && r.it.Key == key {
+			return r.it
+		}
+	}
+	return nil
+}
+
+func (p *Palette) makes() (string, bool) {
+	if p.spec.make == nil {
+		return "", false
+	}
+	return p.spec.make(p.Query.Get())
 }
 
 func (p *Palette) choose(it *Item) {
@@ -456,12 +597,14 @@ func (p *Palette) key(ev ui.KeyEvent, rows []row) bool {
 	case ev.Key == ui.KeyPageUp:
 		step = -page
 	case ev.Key == ui.KeyEnter:
-		for _, r := range rows {
-			if r.it != nil && r.it.Key == p.Chosen.Peek() {
-				p.choose(r.it)
-				break
-			}
+		if name, ok := p.makes(); ok && len(rows) == 0 {
+			p.Open.Set(false)
+			p.spec.makeRun(name)
+			return true
 		}
+		p.choose(p.item(rows, p.Chosen.Peek()))
+		return true
+	case p.spec.keys != nil && p.spec.keys(ev, p.item(rows, p.Chosen.Peek())):
 		return true
 	default:
 		return false
@@ -487,6 +630,7 @@ func (p *Palette) key(ev ui.KeyEvent, rows []row) bool {
 	}
 	i := on[n]
 	p.Chosen.Set(rows[i].it.Key)
+	p.Closing.Set("")
 	if p.list != nil {
 		if first, last := p.list.Visible(); i <= first || i >= last {
 			align := s.End
