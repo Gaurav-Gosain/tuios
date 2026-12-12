@@ -51,12 +51,13 @@ func main() {
 	pr := prefs.Load()
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
-	sh := shell.New(st, shell.Options{})
+	var ch *chrome
+	sh := shell.New(st, shell.Options{Empty: func() { ch.start.Screen() }})
 	cfg, err := config.LoadUserConfig()
 	if err != nil {
 		log.Printf("guios2: %v", err)
 	}
-	ch := newChrome(st, sh, pr, cfg)
+	ch = newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {

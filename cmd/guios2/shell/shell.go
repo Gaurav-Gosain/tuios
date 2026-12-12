@@ -18,6 +18,9 @@ import (
 type Options struct {
 	// Sidebar makes the sidebar's content. Nil shows the session list.
 	Sidebar func(st *store.Store)
+	// Empty makes the stage when no session is open and the daemon is
+	// connected. Nil shows a line of text.
+	Empty func()
 }
 
 // Shell is the state of the window's chrome.
@@ -83,7 +86,7 @@ func (sh *Shell) View() {
 			ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 				ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
 			})
-			stage(sh.Store, stageSize)
+			stage(sh.Store, stageSize, sh.opts.Empty)
 		})
 	})
 }

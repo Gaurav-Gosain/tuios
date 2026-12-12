@@ -11,6 +11,7 @@ import (
 	setwin "github.com/Gaurav-Gosain/tuios/cmd/guios2/settings"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/spawn"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/start"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
@@ -23,6 +24,7 @@ type chrome struct {
 	gotoP   *palette.Palette
 	spawn   *spawn.Sheet
 	prefs   *setwin.Window
+	start   *start.Start
 	shell   *actions.Handlers
 	cfg     *config.UserConfig
 	ctx     *ui.Context
@@ -41,6 +43,9 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 			}
 		},
 	})
+	c.start = start.New(start.Deps{Reg: c.reg, Config: conf})
+	c.reg.Handle(c.start.StartTour, "learn.tour")
+	c.reg.Handle(c.start.OpenHelp, "help.keys", "help")
 	c.reg.Missing = func(e actions.Entry) { c.notify(e.Title + " is not available in guios2 yet.") }
 	c.shell = actions.NewHandlers(c.reg, actions.Deps{
 		Store: st, Ask: c.asker.Ask, Notify: c.notify, Sidebar: sh.SidebarShown, Settings: pr.Settings,
@@ -71,6 +76,8 @@ func (c *chrome) View() {
 	c.palette.View()
 	c.gotoP.View()
 	c.spawn.View()
+	c.start.TourView()
+	c.start.HelpView()
 	c.asker.View()
 	dialog.Toasts()
 }
