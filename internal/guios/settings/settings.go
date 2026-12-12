@@ -78,6 +78,7 @@ type Settings struct {
 	Appearance string `json:"appearance"` // "system", "light" or "dark"
 	Language   string `json:"language"`   // "system", or one of Languages
 	Vibrancy   bool   `json:"vibrancy"`   // the window's material under the wash
+	Accent     string `json:"accent"`     // the colour of focus and the primary button: one of Accents
 
 	// Terminal
 	FontFamily   string  `json:"fontFamily"` // "" the font kero carries; "monospace" the system's
@@ -193,6 +194,7 @@ func Default() Settings {
 		Appearance:      "system",
 		Language:        "system",
 		Vibrancy:        true,
+		Accent:          "violet",
 		DimUnfocused:    true,
 		FontSize:        13,
 		LineHeight:      1.0,
@@ -236,6 +238,9 @@ var Languages = []string{"en", "ja", "zh-Hans"}
 // AppIcons are where the app's icon shows on macOS: the Dock and the menu
 // bar, the Dock alone, or the menu bar alone.
 var AppIcons = []string{"dock-and-menubar", "dock", "menubar"}
+
+// Accents are the colours the app's accent can take, the first its own.
+var Accents = []string{"violet", "blue", "teal", "green", "orange", "pink"}
 
 // KeroThemes are kero's themes: the wash each shows under the window's
 // cards, and its name in the configuration.
@@ -442,6 +447,7 @@ func (s *Settings) normalize() {
 	oneOf(&s.DiffLayout, d.DiffLayout, "auto", "unified", "split")
 	oneOf(&s.WorktreeBase, d.WorktreeBase, "default", "current")
 	oneOf(&s.AppIcon, d.AppIcon, AppIcons...)
+	oneOf(&s.Accent, d.Accent, Accents...)
 	if s.FontSize < 8 || s.FontSize > 36 {
 		s.FontSize = d.FontSize
 	}
