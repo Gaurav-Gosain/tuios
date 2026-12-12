@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
@@ -68,6 +69,7 @@ func main() {
 			Content: ui.View(func() {
 				pr.Apply()
 				sh.View()
+				dialog.Toasts()
 				connect(ui.Current(), st)
 			}),
 		})
