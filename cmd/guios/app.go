@@ -153,6 +153,7 @@ type App struct {
 		ratio          float64
 	}
 	fdrag      floatDrag
+	gest       paneGesture
 	mdrag      masterDrag
 	floatHere  map[string]bool
 	splitting  map[string]bool
