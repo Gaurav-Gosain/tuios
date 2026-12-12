@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
@@ -68,7 +69,11 @@ func main() {
 	st := store.New(nil)
 	hm := hosts.NewModel()
 	tm := transfers.NewModel()
+	var ch *chrome
 	sb := sidebar.New(st, sidebar.Options{
+		Search:    func() { ch.palette.Show() },
+		Settings:  func(page string) { ch.prefs.Open(page) },
+		Notify:    func(text string) { ch.notify(text) },
 		Hosts:     hm,
 		Transfers: tm,
 		Sections:  ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
@@ -80,7 +85,6 @@ func main() {
 			return config.DockConfig{}
 		},
 	})
-	var ch *chrome
 	sh := shell.New(st, shell.Options{Sidebar: sb.View, Empty: func() { ch.start.Screen() }, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 	nv := navigator.New(st, navigator.Options{})
 	cfg, err := config.LoadUserConfig()
@@ -164,6 +168,7 @@ func main() {
 	})
 	slot.Register(slot.Terminal, panes.Slot)
 	ch = newChrome(st, sh, pr, cfg)
+	routeEntries(ch.reg, router, st)
 	var win *mygo.Window
 	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return win }, Settings: pr.Settings}))
 	mygo.App.OnSecondInstance(func([]string, string) {
@@ -259,4 +264,28 @@ func startDaemon(tuios string) error {
 		return fmt.Errorf("the tuios daemon did not start: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func routeEntries(reg *actions.Registry, router *keys.Router, st *store.Store) {
+	for _, e := range actions.Catalog() {
+		if e.Action == "" {
+			continue
+		}
+		if reg.Runs(e) {
+			if !router.Handles(e.Action) {
+				router.Handle(func(keys.Action) { reg.Run(e) }, e.Action)
+			}
+			continue
+		}
+		if !router.Handles(e.Action) {
+			continue
+		}
+		reg.Handle(func() {
+			pane := ""
+			if s := st.Session(st.Selected.Peek()); s != nil {
+				pane = s.Focus.Peek()
+			}
+			router.Do(e.Action, pane)
+		}, e.ID)
+	}
 }
