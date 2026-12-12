@@ -26,6 +26,7 @@ func FuzzParse(f *testing.F) {
 		"a ![x](y) b, and ![a long alt text that runs well past the forty runes it may keep](z)",
 		"<img alt=\"pic\"> and <a href=\"u\"><img alt=\"q\"></a>",
 		"<img alt=\"*b* and `c`\"> <img alt=\"*yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy* zz\">",
+		"<img alt=\"a]bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\">",
 		"[[Done]] ok\n- [[Failed: 3 tests]] `[[Done]]`\n[[" + strings.Repeat("x", 40) + "]] [[open \\[[Done]] [[ Done ]]\n",
 		strings.Repeat("|a", 4000) + "\n" + strings.Repeat("|-", 4000) + "\n" + strings.Repeat("|\n", 8000),
 		"|a|b|\n|-|-|\n" + strings.Repeat("|\n", 16000),
@@ -90,6 +91,7 @@ func withoutImageWords(s string, open *bool) string {
 	}
 	s = strings.ReplaceAll(s, "[Image: image]", "")
 	s = imagePlaceholder.ReplaceAllString(s, "$1")
+	s = strings.ReplaceAll(s, "\u2026]", "]")
 	if strings.Contains(s, "[Image: ") {
 		s = strings.ReplaceAll(s, "[Image: ", "")
 		*open = true
