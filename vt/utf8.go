@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"bytes"
 	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -102,14 +103,30 @@ func (e *Emulator) flushGrapheme() {
 }
 
 func (e *Emulator) renderGraphemeBuffer() {
-	method := ansi.GraphemeWidth
 	buf := e.grapheme
 	var run clusterRun
 	for len(buf) > 0 {
-		cluster, width := ansi.FirstGraphemeCluster(buf, method)
+		cluster, width := firstPrintCluster(buf)
 		e.handleGrapheme(run.str(e, buf, len(cluster)), width)
 		buf = buf[len(cluster):]
 	}
+}
+
+var variationSelector16 = utf8.AppendRune(nil, 0xfe0f)
+
+func firstPrintCluster(buf []byte) ([]byte, int) {
+	cluster, width := ansi.FirstGraphemeCluster(buf, ansi.GraphemeWidth)
+	if width != 0 && (width != 2 || len(cluster) <= 4 || !bytes.Contains(cluster, variationSelector16)) {
+		return cluster, width
+	}
+	_, n := utf8.DecodeRune(cluster)
+	if n == len(cluster) || width != 0 && !bytes.HasPrefix(cluster[n:], variationSelector16) {
+		return cluster, width
+	}
+	if _, w := ansi.FirstGraphemeCluster(cluster[:n], ansi.GraphemeWidth); w == 0 {
+		return cluster[:n], 0
+	}
+	return cluster, width
 }
 
 const clusterTableLen = 1024
@@ -173,12 +190,11 @@ func (e *Emulator) flushGraphemeAtWriteEnd() {
 		return
 	}
 
-	method := ansi.GraphemeWidth
 	buf := e.grapheme
 	var run clusterRun
 	var open string
 	for len(buf) > 0 {
-		raw, width := ansi.FirstGraphemeCluster(buf, method)
+		raw, width := firstPrintCluster(buf)
 		cluster := run.str(e, buf, len(raw))
 		res := e.handleGrapheme(cluster, width)
 		buf = buf[len(raw):]
