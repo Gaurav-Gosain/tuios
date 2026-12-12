@@ -69,10 +69,7 @@ func parseKittyCommand(data []byte, headerOnly, owned bool) (*KittyCommand, erro
 			cmd.RawPayload = string(dataPart)
 		}
 		if kittyHasPNGHead(cmd) {
-			n := min(len(dataPart), 44) / 4 * 4
-			if head, err := DecodeKittyPayload(dataPart[:n]); err == nil {
-				cmd.pngHead = head
-			}
+			cmd.pngHead = kittyPNGHead(dataPart)
 		}
 		switch {
 		case kittyHeaderNamesObject(cmd, dataPart):
@@ -105,14 +102,37 @@ func parseKittyCommand(data []byte, headerOnly, owned bool) (*KittyCommand, erro
 				cmd.FilePath = string(decoded)
 			default:
 				cmd.Data = decoded
-				if kittyHasPNGHead(cmd) {
-					cmd.pngHead = decoded[:min(len(decoded), 33)]
-				}
 			}
+		}
+		if kittyHasPNGHead(cmd) {
+			cmd.pngHead = kittyPNGHead(dataPart)
 		}
 	}
 
 	return cmd, nil
+}
+
+func kittyPNGHead(payload []byte) []byte {
+	var head []byte
+	var chunk [44]byte
+	for end := 0; len(head) < 33 && end < len(payload); {
+		n := 0
+		for ; end < len(payload) && n < len(chunk); end++ {
+			if c := payload[end]; c != '\n' && c != '\r' {
+				chunk[n] = c
+				n++
+			}
+		}
+		part, err := DecodeKittyPayload(chunk[:n])
+		if err != nil {
+			return nil
+		}
+		head = append(head, part...)
+	}
+	if len(head) == 0 {
+		return nil
+	}
+	return head[:min(len(head), 33)]
 }
 
 func kittyHasPNGHead(cmd *KittyCommand) bool {
