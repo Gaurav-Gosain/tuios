@@ -34,6 +34,8 @@ func FuzzKittyHeader(f *testing.F) {
 		"a=d,d=a",
 		";",
 		"a=a,i=1,c=2;",
+		"f=100;AA",
+		"a=T,q=2,i=7,f=100;" + strings.Repeat("A", 44) + "!",
 	} {
 		f.Add([]byte(s))
 	}
