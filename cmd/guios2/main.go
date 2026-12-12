@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
@@ -54,7 +55,9 @@ func main() {
 	pr := prefs.Load()
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
+	hm := hosts.NewModel()
 	sb := sidebar.New(st, sidebar.Options{
+		Hosts:    hm,
 		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
@@ -85,7 +88,7 @@ func main() {
 				menu.Apply()
 				sh.View()
 				dialog.Toasts()
-				connect(ui.Current(), st)
+				connect(ui.Current(), st, hm)
 			}),
 		})
 	})
@@ -94,7 +97,7 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, st *store.Store) {
+func connect(c *ui.Context, st *store.Store, hm *hosts.Model) {
 	go func() {
 		wait := time.Second
 		for {
@@ -110,12 +113,15 @@ func connect(c *ui.Context, st *store.Store) {
 			c.Post(func() {
 				st.SetCommander(cl)
 				st.Conn.Set(store.Conn{Phase: store.Connected})
+				hm.Attach(c, cl)
 			})
 			cl.Go("subscribe", nil, nil)
+			cl.WatchHosts(hm.Refresh)
 			<-cl.Done()
 			c.Post(func() {
 				st.SetCommander(nil)
 				st.Conn.Set(store.Conn{Phase: store.Lost})
+				hm.Detach()
 			})
 			time.Sleep(wait)
 		}

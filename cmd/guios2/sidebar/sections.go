@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
@@ -71,6 +72,9 @@ func (sb *Sidebar) sections() {
 			case SectionSessions:
 				sb.sessionsHeader()
 				sb.sessionList()
+				if sb.o.Hosts != nil {
+					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }})
+				}
 			case SectionCustom:
 				sb.customSection()
 			}
