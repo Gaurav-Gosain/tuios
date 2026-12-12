@@ -15304,6 +15304,86 @@ func (msgs Messages) KeysListMove() string {
 	return Catalog.Format(msgs.locale, "keysListMove", nil)
 }
 
+// KeysMouseGroup says "guios · Mouse"
+// in the language the app shows.
+func KeysMouseGroup() string { return In(i18n.Locale()).KeysMouseGroup() }
+
+// KeysMouseGroup says "guios · Mouse"
+// in the language of msgs.
+func (msgs Messages) KeysMouseGroup() string {
+	return Catalog.Format(msgs.locale, "keysMouseGroup", nil)
+}
+
+// KeysMouseTitleDrag says "Move a pane"
+// in the language the app shows.
+func KeysMouseTitleDrag() string { return In(i18n.Locale()).KeysMouseTitleDrag() }
+
+// KeysMouseTitleDrag says "Move a pane"
+// in the language of msgs.
+func (msgs Messages) KeysMouseTitleDrag() string {
+	return Catalog.Format(msgs.locale, "keysMouseTitleDrag", nil)
+}
+
+// KeysMouseAltDrag says "Move a pane, also over a program that uses the mouse"
+// in the language the app shows.
+func KeysMouseAltDrag() string { return In(i18n.Locale()).KeysMouseAltDrag() }
+
+// KeysMouseAltDrag says "Move a pane, also over a program that uses the mouse"
+// in the language of msgs.
+func (msgs Messages) KeysMouseAltDrag() string {
+	return Catalog.Format(msgs.locale, "keysMouseAltDrag", nil)
+}
+
+// KeysMouseAltRightDrag says "Resize a pane from the nearest corner. Never opens the menu"
+// in the language the app shows.
+func KeysMouseAltRightDrag() string { return In(i18n.Locale()).KeysMouseAltRightDrag() }
+
+// KeysMouseAltRightDrag says "Resize a pane from the nearest corner. Never opens the menu"
+// in the language of msgs.
+func (msgs Messages) KeysMouseAltRightDrag() string {
+	return Catalog.Format(msgs.locale, "keysMouseAltRightDrag", nil)
+}
+
+// KeysMouseCtrlDrag says "Move a pane. The pane drops when you release ctrl"
+// in the language the app shows.
+func KeysMouseCtrlDrag() string { return In(i18n.Locale()).KeysMouseCtrlDrag() }
+
+// KeysMouseCtrlDrag says "Move a pane. The pane drops when you release ctrl"
+// in the language of msgs.
+func (msgs Messages) KeysMouseCtrlDrag() string {
+	return Catalog.Format(msgs.locale, "keysMouseCtrlDrag", nil)
+}
+
+// KeysMouseMultiSelect says "Add a pane to multi-select, or remove it"
+// in the language the app shows.
+func KeysMouseMultiSelect() string { return In(i18n.Locale()).KeysMouseMultiSelect() }
+
+// KeysMouseMultiSelect says "Add a pane to multi-select, or remove it"
+// in the language of msgs.
+func (msgs Messages) KeysMouseMultiSelect() string {
+	return Catalog.Format(msgs.locale, "keysMouseMultiSelect", nil)
+}
+
+// KeysMouseBorderDrag says "Resize one edge: a divider or a floating side"
+// in the language the app shows.
+func KeysMouseBorderDrag() string { return In(i18n.Locale()).KeysMouseBorderDrag() }
+
+// KeysMouseBorderDrag says "Resize one edge: a divider or a floating side"
+// in the language of msgs.
+func (msgs Messages) KeysMouseBorderDrag() string {
+	return Catalog.Format(msgs.locale, "keysMouseBorderDrag", nil)
+}
+
+// KeysMouseMenu says "Pane menu, also over a program that uses the mouse"
+// in the language the app shows.
+func KeysMouseMenu() string { return In(i18n.Locale()).KeysMouseMenu() }
+
+// KeysMouseMenu says "Pane menu, also over a program that uses the mouse"
+// in the language of msgs.
+func (msgs Messages) KeysMouseMenu() string {
+	return Catalog.Format(msgs.locale, "keysMouseMenu", nil)
+}
+
 // KeysUndoSettle says "Take back the last settle"
 // in the language the app shows.
 func KeysUndoSettle() string { return In(i18n.Locale()).KeysUndoSettle() }

@@ -14,6 +14,7 @@ func tuiosHeld(dst *settings.Settings, src settings.Settings) {
 	dst.RailSections, dst.RailCustom, dst.RailPane = src.RailSections, src.RailCustom, src.RailPane
 	dst.Dock = src.Dock
 	dst.MultiFormat = src.MultiFormat
+	dst.AltDrag = src.AltDrag
 	dst.ShowKeys, dst.ShowKeyCount = src.ShowKeys, src.ShowKeyCount
 	dst.SaverOn, dst.SaverIdle, dst.SaverEffect, dst.SaverBusy = src.SaverOn, src.SaverIdle, src.SaverEffect, src.SaverBusy
 }
@@ -43,6 +44,7 @@ func tuiosFromConfig(s *settings.Settings, cfg *config.UserConfig) {
 	s.ReplyRows = cfg.Agents.ReplyRowsOr(0)
 	s.Dock = cfg.Dock
 	s.HintsOpen = cfg.Hints.OpenEnabled()
+	s.AltDrag = cfg.Appearance.AltDrag == nil || *cfg.Appearance.AltDrag
 	s.MultiFormat = config.MultiCopyFormatPlain
 	if slices.Contains(config.MultiCopyFormats, cfg.Appearance.Selection.MultiFormat) {
 		s.MultiFormat = cfg.Appearance.Selection.MultiFormat

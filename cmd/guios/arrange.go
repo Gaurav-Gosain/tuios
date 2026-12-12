@@ -210,7 +210,13 @@ func (d *floatDrag) rect(box proto.Rect, b ui.Rect) (x, y, w, h float32) {
 	if d.edges&edgeBottom != 0 {
 		h = max(h+d.dy, minH)
 	}
-	return x, y, w, h
+	if x < 0 {
+		x, w = 0, w+x
+	}
+	if y < 0 {
+		y, h = 0, h+y
+	}
+	return x, y, min(w, b.W-x), min(h, b.H-y)
 }
 
 func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session, p *proto.Pane, edges int) bool {
@@ -234,28 +240,31 @@ func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session
 		d.dy += dy
 		return true
 	case mine && !e.Pressed():
-		b := a.paneRef("arrange-" + s.ID).Bounds(c)
-		box := s.Arrange.Box
-		x, y, w, h := d.rect(box, b)
-		cells := cellRect(box, b, x, y, w, h)
-		params := proto.ArrangeParams{Session: s.ID, Op: "rect", Pane: p.ID, Rect: &cells}
-		if edges == 0 {
-			at := cellRect(box, b, d.px, d.py, 0, 0)
-			params.At = &at
-		}
-		if edges == 0 {
-			r := layout.IntoView(layout.Rect{X: cells.X, Y: cells.Y, W: cells.W, H: cells.H}, layout.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H})
-			cells.X, cells.Y = r.X, r.Y
-		}
-		s.Arrange.Rects[p.ID] = cells
-		if r := snapped(s, params); r != nil {
-			s.Arrange.Rects[p.ID] = *r
-		}
-		*d = floatDrag{}
-		a.call(s.ID, "arrange", params, nil)
+		a.dropFloat(c, s, p)
 		return true
 	}
 	return mine
+}
+
+func (a *App) dropFloat(c *ui.Context, s *proto.Session, p *proto.Pane) {
+	d := &a.fdrag
+	b := a.paneRef("arrange-" + s.ID).Bounds(c)
+	box := s.Arrange.Box
+	x, y, w, h := d.rect(box, b)
+	cells := cellRect(box, b, x, y, w, h)
+	params := proto.ArrangeParams{Session: s.ID, Op: "rect", Pane: p.ID, Rect: &cells}
+	if d.edges == 0 {
+		at := cellRect(box, b, d.px, d.py, 0, 0)
+		params.At = &at
+		r := layout.IntoView(layout.Rect{X: cells.X, Y: cells.Y, W: cells.W, H: cells.H}, layout.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H})
+		cells.X, cells.Y = r.X, r.Y
+	}
+	s.Arrange.Rects[p.ID] = cells
+	if r := snapped(s, params); r != nil {
+		s.Arrange.Rects[p.ID] = *r
+	}
+	*d = floatDrag{}
+	a.call(s.ID, "arrange", params, nil)
 }
 
 func snapped(s *proto.Session, params proto.ArrangeParams) *proto.Rect {
