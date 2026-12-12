@@ -43,4 +43,4 @@ replace tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 => ./loom
 
 replace tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd => ./sketch
 
-replace tuios.dev/trp v0.0.0-20261212023627-9e6568c6485c => ./trp
+replace tuios.dev/trp v0.0.0-20261212030046-7463cd11fb92 => ./trp
