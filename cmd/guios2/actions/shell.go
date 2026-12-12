@@ -3,6 +3,7 @@ package actions
 import (
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -30,8 +31,10 @@ type Deps struct {
 	// Config returns the tuios config, Reload reads it again.
 	Config func() *config.UserConfig
 	Reload func()
-	// Palette opens the command palette.
+	// Palette opens the command palette, Goto the goto picker with a
+	// query typed.
 	Palette func()
+	Goto    func(query string)
 	// Quit quits the app, RestartDaemon starts the tuios daemon again.
 	Quit          func()
 	RestartDaemon func() error
@@ -94,6 +97,11 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.quitAll, "app.quitAll")
 	r.Handle(sh.endAndQuit, "kill_session_quit")
 	r.Handle(sh.rename, "session.rename", "rename_session")
+	if sh.d.Goto != nil {
+		r.Handle(func() { sh.d.Goto("") }, "goto_picker")
+		r.Handle(func() { sh.d.Goto("# ") }, "prefix_session_switcher")
+		r.Handle(func() { sh.d.Goto("! ") }, "prefix_workspace_switcher")
+	}
 	r.Handle(sh.restartDaemon, "restart_daemon")
 	r.Handle(func() {
 		if sh.d.Reload != nil {
@@ -312,11 +320,18 @@ func (sh *Handlers) endAndQuit() {
 }
 
 func (sh *Handlers) rename() {
-	s := sh.cur()
+	if s := sh.cur(); s != nil {
+		sh.RenameSession(s.ID)
+	}
+}
+
+// RenameSession asks for a new name of the session id.
+func (sh *Handlers) RenameSession(id string) {
+	s := sh.d.Store.Session(id)
 	if s == nil {
 		return
 	}
-	id, old := s.ID, s.Name.Peek()
+	old := s.Name.Peek()
 	sh.d.Ask(dialog.Ask{
 		Title: "Rename the session " + old + "?", Subtitle: s.Project.Peek(),
 		Action: "Rename", Value: old, Placeholder: old,
@@ -326,6 +341,49 @@ func (sh *Handlers) rename() {
 			}
 		},
 	})
+}
+
+// RenameWorkspace asks for a name of workspace n of the session id. An
+// empty name gives the workspace its number back.
+func (sh *Handlers) RenameWorkspace(id string, n int) {
+	s := sh.d.Store.Session(id)
+	if s == nil {
+		return
+	}
+	cur := ""
+	for _, w := range s.Workspaces.Peek() {
+		if w.N == n {
+			cur = w.Name
+		}
+	}
+	sh.d.Ask(dialog.Ask{
+		Title: locales.PromptRenameWorkspace(strconv.Itoa(n)), Subtitle: s.Name.Peek(), Detail: locales.PromptRenameWorkspaceDetail(),
+		Action: "Rename", Value: cur, Placeholder: strconv.Itoa(n),
+		RunText: func(name string) {
+			if name = strings.TrimSpace(name); name != cur {
+				sh.d.Store.RenameWorkspace(id, n, name, sh.after(locales.PromptRenameWorkspace(strconv.Itoa(n))))
+			}
+		},
+	})
+}
+
+// NewSession makes a session named name ("" for a name the daemon picks)
+// next to the session shown, in its project. Where it starts follows the
+// new-session-directory setting. The stage shows it once the daemon
+// reports it.
+func (sh *Handlers) NewSession(name string) {
+	p := proto.CreateParams{Name: name}
+	if s := sh.cur(); s != nil {
+		d := s.Data.Peek()
+		p.Project, p.After, p.Cols, p.Rows = d.Project, s.ID, d.Cols, d.Rows
+		if sh.d.Settings.Peek().NewSessionDir == "current" {
+			p.Dir = d.WorkDir()
+		}
+	}
+	if sh.d.Settings.Peek().NewSessionDir == "home" || p.Project == "" {
+		p.Dir = proto.Home()
+	}
+	sh.d.Store.CreateSession(p, sh.after(locales.ActionNewSession()))
 }
 
 func (sh *Handlers) restartDaemon() {

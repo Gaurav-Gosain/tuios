@@ -59,6 +59,7 @@ type Store struct {
 	dragging  map[string]bool
 	viewSent  *string
 	chose     bool
+	creating  map[string]bool
 }
 
 // Session is a session's record.
@@ -195,6 +196,7 @@ func (st *Store) Apply(s *proto.State) {
 		st.Selected.Set(sel)
 		st.reportView()
 	}
+	st.showCreated(ids)
 }
 
 func newSession(id string) *Session {

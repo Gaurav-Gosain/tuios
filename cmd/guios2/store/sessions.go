@@ -36,6 +36,35 @@ func (st *Store) RenameSession(id, name string, done func(error)) {
 	}
 }
 
+// CreateSession asks the daemon for a new session. The stage shows the
+// first session the daemon reports after it.
+func (st *Store) CreateSession(p proto.CreateParams, done func(error)) {
+	st.creating = map[string]bool{}
+	for _, id := range st.Sessions.Peek() {
+		st.creating[id] = true
+	}
+	st.sendThen("create", p, done)
+}
+
+// RenameWorkspace names workspace n of the session id. An empty name
+// gives it its number back.
+func (st *Store) RenameWorkspace(id string, n int, name string, done func(error)) {
+	st.sendThen("workspace.rename", proto.NameWorkspaceParams{Session: id, Workspace: n, Name: name}, done)
+}
+
+func (st *Store) showCreated(ids []string) {
+	if st.creating == nil {
+		return
+	}
+	for _, id := range ids {
+		if !st.creating[id] {
+			st.creating = nil
+			st.Select(id)
+			return
+		}
+	}
+}
+
 // RestartPane starts the program of a pane again.
 func (st *Store) RestartPane(pane string, done func(error)) {
 	st.sendThen("restart", proto.IDParams{ID: pane}, done)
