@@ -56,6 +56,7 @@ true of reach (caps bit 1): sections 2.5 and 4.4, the node id of section
 The Python SDK in `trp/sdk/python` implements sections 2.1, 2.2, 3 to 5,
 6.1, 6.2, 7.1, 7.2, 7.4 and 10. It does not implement the TCP fallback of
 section 2.3 or screen state.
+
 The Rust SDK in `trp/sdk/rust` implements sections 2.1, 2.2, 3 to 5, 6.1,
 6.2, 7.1, 7.2, 7.4 and 10. It does not implement the TCP fallback of section
 2.3 or screen state.
