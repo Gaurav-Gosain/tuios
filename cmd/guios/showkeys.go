@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
@@ -24,8 +25,9 @@ type castKey struct {
 }
 
 type keycast struct {
-	on   *bool
-	keys []castKey
+	on      *bool
+	keys    []castKey
+	keyText bool
 }
 
 func (a *App) keycastOn() bool {
@@ -57,13 +59,35 @@ func (a *App) seeInput(ev ui.InputEvent) {
 		return
 	}
 	a.saver.last = time.Now()
-	if ev.Kind != ui.InputKeyDown || !a.keycastOn() {
+	if !a.keycastOn() {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputText:
+		if a.cast.keyText {
+			a.cast.keyText = false
+			return
+		}
+		for _, r := range ev.Text {
+			if mods, key, ok := castText(r); ok {
+				a.castKey(mods, key, false)
+			}
+		}
+		return
+	case ui.InputKeyDown:
+	default:
 		return
 	}
 	mods, key, ok := castName(ev.Mods, ev.Key)
 	if !ok {
 		return
 	}
+	a.cast.keyText = ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) == 0 && (key == "Space" || len([]rune(key)) == 1)
+	chord, _ := keyString(ev.Mods, ev.Key)
+	a.castKey(mods, key, chord != "" && chord == a.tk.leader)
+}
+
+func (a *App) castKey(mods []string, key string, leader bool) {
 	now := time.Now()
 	if n := len(a.cast.keys); n > 0 {
 		last := &a.cast.keys[n-1]
@@ -74,8 +98,7 @@ func (a *App) seeInput(ev ui.InputEvent) {
 			return
 		}
 	}
-	chord, _ := keyString(ev.Mods, ev.Key)
-	a.cast.keys = append(a.cast.keys, castKey{mods: mods, key: key, count: 1, at: now, leader: chord != "" && chord == a.tk.leader})
+	a.cast.keys = append(a.cast.keys, castKey{mods: mods, key: key, count: 1, at: now, leader: leader})
 	if extra := len(a.cast.keys) - a.keycastCount(); extra > 0 {
 		a.cast.keys = slices.Delete(a.cast.keys, 0, extra)
 	}
@@ -86,6 +109,22 @@ var castKeyNames = map[ui.Key]string{
 	ui.KeyEnter: "Enter", ui.KeyEscape: "Esc", ui.KeyTab: "Tab", ui.KeyBackspace: "Backspace",
 	ui.KeyDelete: "Delete", ui.KeyUp: "↑", ui.KeyDown: "↓", ui.KeyLeft: "←", ui.KeyRight: "→",
 	ui.KeyHome: "Home", ui.KeyEnd: "End", ui.KeyPageUp: "PgUp", ui.KeyPageDown: "PgDn", ui.KeySpace: "Space",
+}
+
+func castText(r rune) ([]string, string, bool) {
+	switch {
+	case r == ' ':
+		return nil, "Space", true
+	case unicode.IsControl(r):
+		return nil, "", false
+	case unicode.IsUpper(r):
+		shift := "Shift"
+		if runtime.GOOS == "darwin" {
+			shift = "⇧"
+		}
+		return []string{shift}, string(r), true
+	}
+	return nil, strings.ToUpper(string(r)), true
 }
 
 func castName(mods ui.Modifiers, key ui.Key) ([]string, string, bool) {
