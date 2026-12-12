@@ -29,7 +29,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/toast"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -85,8 +84,13 @@ func main() {
 		log.Printf("guios2: %v", err)
 	}
 	var panes *term.Panes
-	toasts := toast.New()
-	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }, Notify: toasts.Show})
+	var uiCtx *ui.Context
+	notify := func(text string) {
+		if uiCtx != nil {
+			uiCtx.Toast(text)
+		}
+	}
+	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }, Notify: notify})
 	keys.StoreActions(router, st)
 	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
 	panes.Gone = func(id string) bool { return st.Pane(id) == nil }
@@ -109,7 +113,7 @@ func main() {
 			panes.ClearMultifocus()
 		}
 	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
-	panes.Hooks.Notify = toasts.Show
+	panes.Hooks.Notify = notify
 	panes.Hooks.Shell = func(id string) string {
 		if p := st.Pane(id); p != nil {
 			return p.Data.Peek().Shell
@@ -124,7 +128,7 @@ func main() {
 		c := ui.Current()
 		st.PasteBuffer(p.Session, id, func(err error) {
 			if err != nil {
-				c.Post(func() { toasts.Show(locales.KeysNoBuffer()) })
+				c.Post(func() { notify(locales.KeysNoBuffer()) })
 			}
 		})
 	}
@@ -139,9 +143,8 @@ func main() {
 			c.Post(func() { done(raw, err) })
 		})
 	}
-	var uiCtx *ui.Context
 	ib := inbox.New(func(fn func()) { uiCtx.Post(fn) })
-	ib.Notify = toasts.Show
+	ib.Notify = notify
 	st.Listen(ib.Event)
 	panes.Hooks.Inbox = ib
 	panes.Hooks.Buffer = func(id, text string) {
@@ -182,7 +185,6 @@ func main() {
 				dialog.Toasts()
 				nv.View()
 				keys.Card(router)
-				toasts.View()
 				uiCtx = ui.Current()
 				connect(uiCtx, st, hm, tm, ib)
 			}),
