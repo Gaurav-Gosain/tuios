@@ -28,6 +28,7 @@ type lookMD struct {
 	viewH  float32
 	dark   bool
 	inner  markdown.Options
+	trees  map[string]*hNode
 }
 
 func (a *App) startMD(l *fileLook) {
@@ -51,7 +52,7 @@ func (a *App) startMD(l *fileLook) {
 				m.err = lookErrText(err)
 				return
 			}
-			m.src = detabFences(strings.ToValidUTF8(string(data), "\uFFFD"))
+			m.src = mergeHTMLBlocks(detabFences(strings.ToValidUTF8(string(data), "\uFFFD")))
 			if html {
 				m.src = htmlSrc
 			}
@@ -330,102 +331,6 @@ func alertIcon(kind string) *ui.SVG {
 		return alertCaution
 	}
 	return alertNote
-}
-
-var (
-	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	htmlImg     = regexp.MustCompile(`(?i)<img\s[^>]*?src\s*=\s*["']([^"']+)["'][^>]*>`)
-	htmlAlt     = regexp.MustCompile(`(?i)\balt\s*=\s*["']([^"']*)["']`)
-	htmlWidth   = regexp.MustCompile(`(?i)\bwidth\s*=\s*["']?(\d+)`)
-	htmlCenter  = regexp.MustCompile(`(?i)<(p|div|h[1-6])[^>]*\balign\s*=\s*["']?center`)
-	htmlTag     = regexp.MustCompile(`(?s)<[^>]+>`)
-	htmlDrop    = regexp.MustCompile(`(?is)<(script|style)\b.*?</(script|style)>`)
-)
-
-func (a *App) mdHTML(c *ui.Context, pal *palette, m *lookMD, html string) {
-	html = htmlDrop.ReplaceAllString(htmlComment.ReplaceAllString(html, ""), "")
-	center := htmlCenter.MatchString(html)
-	align := ui.Start
-	if center {
-		align = ui.Center
-	}
-	imgs := htmlImg.FindAllStringSubmatchIndex(html, -1)
-	ui.Column(c.Key("html")).Gap(8).AlignItems(align).Children(func() {
-		if len(imgs) > 0 {
-			ui.Row(c.Key("imgs")).Gap(6).Wrap().Justify(align).Children(func() {
-				for k, loc := range imgs {
-					tag := html[loc[0]:loc[1]]
-					src := html[loc[2]:loc[3]]
-					alt := ""
-					if mt := htmlAlt.FindStringSubmatch(tag); mt != nil {
-						alt = mt[1]
-					}
-					w := float32(0)
-					if mt := htmlWidth.FindStringSubmatch(tag); mt != nil {
-						if n, err := strconv.Atoi(mt[1]); err == nil {
-							w = float32(n)
-						}
-					}
-					a.mdPicture(c.Key(k), pal, m, src, alt, w)
-				}
-			})
-		}
-		text := strings.TrimSpace(htmlTag.ReplaceAllString(html, " "))
-		text = strings.Join(strings.Fields(text), " ")
-		if text != "" {
-			t := ui.Text(c, text).FontSize(14).TextColor(pal.text).LineHeight(1.6)
-			if center {
-				t.TextAlign(ui.Center)
-			}
-		}
-	})
-}
-
-func (a *App) mdPicture(c *ui.Context, pal *palette, m *lookMD, src, alt string, w float32) {
-	pics := mdPics(m)
-	p, ok := pics[src]
-	if !ok {
-		p = &mdPic{}
-		pics[src] = p
-		load := m.opts.LoadImage
-		go func() {
-			img, err := load(src)
-			a.update(func() { p.img, p.err, p.done = img, err, true })
-		}()
-	}
-	if p.img == nil {
-		label := alt
-		if label == "" {
-			label = filepath.Base(src)
-		}
-		ui.Text(c, "["+label+"]").FontSize(fsSmall).TextColor(pal.textFaint).Padding(2, 6).Background(pal.chip).Radius(rChip).SingleLine()
-		return
-	}
-	el := ui.Image(c, p.img)
-	if iw, ih := ui.ImageSize(p.img); iw > 0 && ih > 0 {
-		if w == 0 {
-			w = iw
-		}
-		el.Width(w).AspectRatio(iw / ih).MaxWidthPercent(100)
-	}
-}
-
-type mdPic struct {
-	img  ui.ImageSource
-	err  error
-	done bool
-}
-
-var mdPicsOf = map[*lookMD]map[string]*mdPic{}
-
-func mdPics(m *lookMD) map[string]*mdPic {
-	if mdPicsOf[m] == nil {
-		if len(mdPicsOf) > 8 {
-			clear(mdPicsOf)
-		}
-		mdPicsOf[m] = map[string]*mdPic{}
-	}
-	return mdPicsOf[m]
 }
 
 const (
