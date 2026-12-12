@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
@@ -74,6 +75,7 @@ func main() {
 			TitleBarStyle: mygo.TitleBarHidden,
 			Content: ui.View(func() {
 				pr.Apply()
+				menu.Apply()
 				sh.View()
 				dialog.Toasts()
 				connect(ui.Current(), st)
