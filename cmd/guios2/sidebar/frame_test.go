@@ -5,12 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -68,7 +71,12 @@ func TestFrames(t *testing.T) {
 		st := store.New(&fakeDaemon{})
 		st.Conn.Set(store.Conn{Phase: store.Connected})
 		st.Apply(mockState())
-		sb := New(st, Options{Machine: "devbox", Key: func(a string) string {
+		start := time.Now().Add(-42 * time.Second).UnixNano()
+		agents := ui.NewSignalFunc([]client.Agent{{Window: "w1", Session: "web", Name: "auth-refresh", Harness: "claude", SubagentList: []daemonclient.SubagentInfo{
+			{ID: "x", Type: "Explore", Description: "find the token check", State: "running", StartedAt: start},
+			{ID: "y", Type: "Explore", Description: "read the refresh tests", State: "done", StartedAt: start, EndedAt: start + int64(18*time.Second)},
+		}}}, nil)
+		sb := New(st, Options{Machine: "devbox", AgentList: agents, Key: func(a string) string {
 			if a == "palette.open" {
 				return "⌘K"
 			}
@@ -78,7 +86,7 @@ func TestFrames(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			ui.Current().Root().Style(s.Font(frameFont))
 			sh.View()
-		}, 1440, 900, ui.TesterOptions{Dark: dark})
+		}, 1440, 900, ui.TesterOptions{Dark: dark, Now: time.Now()})
 		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: 52})
 		tt.SetScale(2)
 		tt.Frame()

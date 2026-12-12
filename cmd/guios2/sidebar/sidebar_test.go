@@ -380,8 +380,8 @@ func TestGlyphFallsBackToAGridWhenTilesGetThin(t *testing.T) {
 		ids[i] = fmt.Sprintf("p%d", i)
 	}
 	var tree *proto.Layout
-	for i := len(ids) - 1; i >= 0; i-- {
-		leaf := &proto.Layout{Pane: ids[i]}
+	for i, id := range slices.Backward(ids) {
+		leaf := &proto.Layout{Pane: id}
 		if tree == nil {
 			tree = leaf
 			continue
