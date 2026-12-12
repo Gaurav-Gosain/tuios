@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // Options says how a text is read.
@@ -186,15 +187,15 @@ func cleanHTML(s string, opt Options) string {
 		}
 		return htmlImageWords(m)
 	})
+	tags := rx().htmlTag.FindAllStringIndex(s, -1)
+	marker := inlineMarkers(s, tags)
+	k := -1
 	return rx().htmlTag.ReplaceAllStringFunc(s, func(m string) string {
+		k++
 		closing := strings.HasPrefix(m, "</")
-		name := strings.TrimPrefix(strings.TrimPrefix(m, "</"), "<")
-		if i := strings.IndexAny(name, " \t\n/>"); i >= 0 {
-			name = name[:i]
-		}
-		name = strings.ToLower(name)
-		if md, ok := htmlInline[name]; ok {
-			return md
+		name := htmlTagName(m)
+		if _, ok := htmlInline[name]; ok {
+			return marker[k]
 		}
 		switch name {
 		case "br":
@@ -215,6 +216,45 @@ func cleanHTML(s string, opt Options) string {
 		}
 		return ""
 	})
+}
+
+func htmlTagName(m string) string {
+	name := strings.TrimPrefix(strings.TrimPrefix(m, "</"), "<")
+	if i := strings.IndexAny(name, " \t\n/>"); i >= 0 {
+		name = name[:i]
+	}
+	return strings.ToLower(name)
+}
+
+func inlineMarkers(s string, tags [][]int) []string {
+	marker := make([]string, len(tags))
+	open := map[string][]int{}
+	for k, t := range tags {
+		m := s[t[0]:t[1]]
+		md, ok := htmlInline[htmlTagName(m)]
+		if !ok {
+			continue
+		}
+		if strings.IndexFunc(m, unicode.IsSpace) < 0 {
+			marker[k] = m
+		}
+		if !strings.HasPrefix(m, "</") {
+			open[md] = append(open[md], k)
+			continue
+		}
+		o := open[md]
+		if len(o) == 0 {
+			continue
+		}
+		a := o[len(o)-1]
+		open[md] = o[:len(o)-1]
+		if tags[a][1] == t[0] {
+			marker[a], marker[k] = "", ""
+		} else {
+			marker[a], marker[k] = md, md
+		}
+	}
+	return marker
 }
 
 func alert(text string) (kind, rest string) {
