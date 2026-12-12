@@ -121,3 +121,8 @@ func (st *Store) SetBuffer(session, text string) {
 func (st *Store) MovePane(session, pane string, n int) {
 	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
 }
+
+// SetPage tells the daemon the page a browser pane shows.
+func (st *Store) SetPage(pane, url, title string) {
+	st.sendThen("pane.page", proto.PageParams{ID: pane, URL: url, Title: title}, nil)
+}

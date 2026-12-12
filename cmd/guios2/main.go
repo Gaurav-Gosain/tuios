@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
@@ -164,6 +165,7 @@ func main() {
 	slot.Register(slot.Terminal, panes.Slot)
 	ch = newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
+	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return win }, Settings: pr.Settings}))
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
 			win.Show()
