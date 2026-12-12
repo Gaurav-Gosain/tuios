@@ -338,7 +338,7 @@ func parseTarLine(line string) (ArchiveEntry, bool) {
 		return ArchiveEntry{}, false
 	}
 	size, err := strconv.ParseInt(f[4], 10, 64)
-	if err != nil {
+	if err != nil || size < 0 {
 		return ArchiveEntry{}, false
 	}
 	rest := line
