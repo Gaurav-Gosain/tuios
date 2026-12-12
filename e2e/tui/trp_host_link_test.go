@@ -23,6 +23,11 @@ type hostState struct {
 }
 
 func trpHostRig(t *testing.T, pin func(trpServer) string, knobs string) (near string, env []string, sshMark string) {
+	near, env, sshMark, _ = trpHostRigServer(t, pin, knobs)
+	return near, env, sshMark
+}
+
+func trpHostRigServer(t *testing.T, pin func(trpServer) string, knobs string) (near string, env []string, sshMark string, srv trpServer) {
 	t.Helper()
 	requireReal(t, "a near daemon linked to a far daemon over TRP")
 	near = t.TempDir()
@@ -32,7 +37,7 @@ func trpHostRig(t *testing.T, pin func(trpServer) string, knobs string) (near st
 	if out, err := tuiosCLI(t, far, "new", "work", "--detach"); err != nil {
 		t.Fatalf("create the far session: %v: %s", err, out)
 	}
-	srv := startTRPServer(t, far)
+	srv = startTRPServer(t, far)
 	addr := "127.0.0.1:" + strconv.Itoa(srv.port)
 
 	dir := filepath.Join(xdgDir(near, "XDG_CONFIG_HOME"), "tuios")
@@ -47,8 +52,10 @@ func trpHostRig(t *testing.T, pin func(trpServer) string, knobs string) (near st
 	if err := os.MkdirAll(pins, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(pins, "known_pins"), []byte(addr+" "+pin(srv)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if p := pin(srv); p != "" {
+		if err := os.WriteFile(filepath.Join(pins, "known_pins"), []byte(addr+" "+p+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	sshMark = filepath.Join(t.TempDir(), "ssh-ran")
@@ -63,7 +70,7 @@ func trpHostRig(t *testing.T, pin func(trpServer) string, knobs string) (near st
 	if out, err := trpCLI(t, near, env, "new", "here", "--detach"); err != nil {
 		t.Fatalf("start the near daemon: %v: %s", err, out)
 	}
-	return near, env, sshMark
+	return near, env, sshMark, srv
 }
 
 func farHost(t *testing.T, near string, env []string) (hostState, string) {
@@ -162,5 +169,38 @@ func TestTRPHostLinkComesBackAfterADrop(t *testing.T) {
 		t.Fatal("ASSERTION: the cut file is still there, so no TRP connection read it")
 	}
 	listsWork("ASSERTION: tuios ls --all-hosts did not list the far session after the link came back")
+	noSSH(t, mark)
+}
+
+// TestTRPHostConnectKeepsOnlyAProvenPin connects by name to a host that links
+// over TRP and has no kept pin, first with a wrong pin and then with the
+// right one. Only the pin the server proved may be kept, and a connect with
+// no pin must then work.
+//
+// How it could pass wrongly, and what holds each case:
+//   - The wrong pin could be kept and still let the right one in: the pins
+//     file must not name the address after the wrong pin.
+//   - The right pin could connect once without being kept: the last connect
+//     gives no pin and must still list the far session.
+func TestTRPHostConnectKeepsOnlyAProvenPin(t *testing.T) {
+	near, env, mark, srv := trpHostRigServer(t, func(trpServer) string { return "" }, "")
+	addr := "127.0.0.1:" + strconv.Itoa(srv.port)
+	pins := filepath.Join(xdgDir(near, "XDG_STATE_HOME"), "tuios", "trp", "known_pins")
+	wrong := transport.PinOf([]byte("another key")).String()
+	if out, err := trpCLI(t, near, env, "connect", "far", "--pin", wrong, "--call", "list-sessions"); err == nil {
+		t.Fatalf("ASSERTION: tuios connect far with a wrong pin worked:\n%s", out)
+	}
+	if b, _ := os.ReadFile(pins); strings.Contains(string(b), addr) {
+		t.Fatalf("ASSERTION: a wrong pin was kept:\n%s", b)
+	}
+	if out, err := trpCLI(t, near, env, "connect", "far", "--pin", srv.pin, "--call", "list-sessions"); err != nil || !strings.Contains(out, "work") {
+		t.Fatalf("ASSERTION: tuios connect far with the right pin did not list the far session: %v\n%s", err, out)
+	}
+	if b, _ := os.ReadFile(pins); !strings.Contains(string(b), addr+" "+srv.pin) {
+		t.Fatalf("ASSERTION: the proven pin was not kept for %s:\n%s", addr, b)
+	}
+	if out, err := trpCLI(t, near, env, "connect", "far", "--call", "list-sessions"); err != nil || !strings.Contains(out, "work") {
+		t.Fatalf("ASSERTION: tuios connect far with the kept pin did not list the far session: %v\n%s", err, out)
+	}
 	noSSH(t, mark)
 }
