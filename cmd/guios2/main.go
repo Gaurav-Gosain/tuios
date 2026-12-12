@@ -55,6 +55,12 @@ func main() {
 	sb := sidebar.New(st, sidebar.Options{
 		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+		Dock: func() config.DockConfig {
+			if set := pr.Settings.Get(); set.DockCells {
+				return set.Dock
+			}
+			return config.DockConfig{}
+		},
 	})
 	sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 	var win *mygo.Window
