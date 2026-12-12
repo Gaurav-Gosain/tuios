@@ -1,10 +1,12 @@
 package settings
 
 import (
+	"encoding/json"
 	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 )
 
@@ -22,11 +25,15 @@ type rig struct {
 	w     *Window
 	set   *ui.Signal[settings.Settings]
 	saved []settings.Settings
+	conf  *config.UserConfig
+	ran   [][]string
+	posts chan func()
 }
 
 func setup(t *testing.T, page string) *rig {
 	t.Helper()
-	r := &rig{set: ui.NewSignalFunc(settings.Default(), func(a, b settings.Settings) bool { return reflect.DeepEqual(a, b) })}
+	r := &rig{set: ui.NewSignalFunc(settings.Default(), func(a, b settings.Settings) bool { return reflect.DeepEqual(a, b) }), conf: config.DefaultConfig()}
+	posts := make(chan func(), 64)
 	r.w = New(Deps{
 		Settings:   r.set,
 		Save:       func(v settings.Settings) error { r.saved = append(r.saved, v); return nil },
@@ -35,14 +42,30 @@ func setup(t *testing.T, page string) *rig {
 		Open:       func(string) error { return nil },
 		AtLogin:    func() bool { return false },
 		SetAtLogin: func(bool) error { return nil },
+		LoadConfig: func() (*config.UserConfig, error) {
+			b, err := json.Marshal(r.conf)
+			if err != nil {
+				return nil, err
+			}
+			var c config.UserConfig
+			return &c, json.Unmarshal(b, &c)
+		},
+		SaveConfig: func(c *config.UserConfig) error { r.conf = c; return nil },
+		Skills: func() []Skill {
+			return []Skill{{Agent: "claude-code", Name: "Claude Code", Dir: "/x", State: "missing"}}
+		},
+		Machines: func() []Machine { return []Machine{{Name: "box", Addr: "me@box", Status: "up"}} },
+		Run:      func(args ...string) error { r.ran = append(r.ran, args); return nil },
 	})
 	r.w.SaveDelay = 0
 	r.w.Page.Set(page)
+	r.posts = posts
 	r.tt = ui.NewTester(func() {
 		theme.Apply()
 		menu.Apply()
 		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
 		r.w.View()
+		r.w.post = func(fn func()) { posts <- fn }
 	}, 1000, 1500)
 	t.Cleanup(r.tt.Close)
 	t.Cleanup(func() {
@@ -51,7 +74,21 @@ func setup(t *testing.T, page string) *rig {
 		}
 	})
 	r.tt.Frame()
+	r.drain()
 	return r
+}
+
+func (r *rig) drain() {
+	for range 50 {
+		select {
+		case fn := <-r.posts:
+			fn()
+			continue
+		case <-time.After(30 * time.Millisecond):
+		}
+		break
+	}
+	r.tt.Frame()
 }
 
 func (r *rig) click(t *testing.T, label string) {
@@ -213,9 +250,16 @@ func TestSettingsFrame(t *testing.T) {
 	if dir == "" {
 		t.Skip("GUIOS2_FRAMES is not set")
 	}
-	for _, page := range []string{"appearance", "terminal"} {
+	for _, page := range []string{"appearance", "terminal", "keys", "machines", "editor"} {
 		for _, dark := range []bool{true, false} {
 			r := setup(t, page)
+			if page == "editor" {
+				r.w.Page.Set("appearance")
+				v := r.set.Peek().Clone()
+				v.DarkTheme, v.LightTheme = "tokyo_night", "catppuccin_latte"
+				r.set.Set(v)
+				r.w.EditTheme(dark)
+			}
 			r.tt.Resize(1000, 680)
 			r.tt.SetScale(2)
 			r.tt.SetDark(dark)
@@ -233,5 +277,138 @@ func TestSettingsFrame(t *testing.T) {
 			}
 			f.Close()
 		}
+	}
+}
+
+func TestAKeyIsRecordedAndPutBack(t *testing.T) {
+	r := setup(t, "keys")
+	var row kbRow
+	for _, k := range r.w.kbData().rows {
+		if k.section == config.SectionGUI && k.editable && len(k.keys) > 0 {
+			row = k
+			break
+		}
+	}
+	if row.action == "" {
+		t.Fatal("no window shortcut to change")
+	}
+	r.w.rec.Set(target{row.scope, row.section, row.action, row.keys[0], false})
+	r.tt.Frame()
+	if !r.tt.HasText(locales.SetTypeShortcut()) {
+		t.Fatal("no recorder shows")
+	}
+	r.tt.Key(ui.Ctrl|ui.Alt, ui.KeyK)
+	r.tt.Frame()
+	got := r.conf.Keybindings.GUI[row.action]
+	if !slices.Contains(got, config.ModToken+"+alt+k") && !slices.Contains(got, "super+ctrl+alt+k") && !slices.Contains(got, "ctrl+alt+k") {
+		t.Fatalf("keys of %s = %v, want the new key", row.action, got)
+	}
+	if slices.Contains(got, row.keys[0]) {
+		t.Fatalf("the old key %q stays: %v", row.keys[0], got)
+	}
+	r.click(t, "Use the default")
+	if got := r.conf.Keybindings.GUI[row.action]; !slices.Equal(got, row.keys) {
+		t.Fatalf("after the default: %v, want %v", got, row.keys)
+	}
+}
+
+func TestAWindowShortcutNeedsAModifier(t *testing.T) {
+	if k, ok := spell(config.SectionGUI, 0, ui.KeyK); !ok || k != "" {
+		t.Fatalf("a bare K for the window = %q, %v; want none", k, ok)
+	}
+	if k, _ := spell("normal", ui.Shift, ui.KeyK); k != "K" {
+		t.Fatalf("Shift+K in tuios = %q, want K", k)
+	}
+	if k, _ := spell("normal", ui.Ctrl, ui.KeyB); k != "ctrl+b" {
+		t.Fatalf("Ctrl+B in tuios = %q", k)
+	}
+}
+
+func TestTuiosSettingsGoToTheConfig(t *testing.T) {
+	r := setup(t, "general")
+	r.click(t, locales.SetKeepHistory())
+	if p := r.conf.Daemon.PersistScrollback; p == nil || *p {
+		t.Fatalf("persist_scrollback = %v, want false", p)
+	}
+	r.w.Page.Set("agents")
+	r.tt.Frame()
+	r.click(t, locales.SetApprovalsRow())
+	if !slices.Contains(r.conf.Agents.Approvals.Enabled, "claude-code") {
+		t.Fatalf("approvals = %v", r.conf.Agents.Approvals.Enabled)
+	}
+	if !r.tt.HasText("Claude Code") {
+		t.Fatal("the integrations are missing")
+	}
+}
+
+func TestEnvironmentAddAndRemove(t *testing.T) {
+	r := setup(t, "shell")
+	if err := r.tt.Focus("NAME=value"); err != nil {
+		t.Fatal(err)
+	}
+	r.tt.Type("FOO=bar")
+	r.tt.Key(0, ui.KeyEnter)
+	r.tt.Frame()
+	if got := r.last(t).Env; !slices.Equal(got, []string{"FOO=bar"}) {
+		t.Fatalf("env = %v", got)
+	}
+	r.click(t, locales.CommonRemove())
+	if got := r.last(t).Env; len(got) != 0 {
+		t.Fatalf("env after remove = %v", got)
+	}
+}
+
+func TestAdLists(t *testing.T) {
+	r := setup(t, "browser")
+	if !r.tt.HasText("EasyList") {
+		t.Fatal("no lists while ad blocking is on")
+	}
+	r.click(t, "EasyList")
+	if slices.Contains(r.last(t).AdLists, "easylist") {
+		t.Fatal("easylist stays on")
+	}
+	r.click(t, locales.SetBlockAds())
+	if r.tt.HasText("EasyList") {
+		t.Fatal("lists show while ad blocking is off")
+	}
+}
+
+func TestMachines(t *testing.T) {
+	r := setup(t, "machines")
+	if !r.tt.HasText("box") {
+		t.Fatal("the machine is missing")
+	}
+	if err := r.tt.Focus(locales.SetHostAddressPlaceholder()); err != nil {
+		t.Fatal(err)
+	}
+	r.tt.Type("me@devbox.lan")
+	r.tt.Key(0, ui.KeyEnter)
+	r.drain()
+	if len(r.ran) != 1 || !slices.Equal(r.ran[0], []string{"hosts", "add", "devbox", "me@devbox.lan"}) {
+		t.Fatalf("ran %v", r.ran)
+	}
+}
+
+func TestThemeEditorSaves(t *testing.T) {
+	r := setup(t, "appearance")
+	v := r.set.Peek().Clone()
+	v.DarkTheme = "tokyo_night"
+	r.set.Set(v)
+	r.w.EditTheme(true)
+	r.tt.Frame()
+	if !r.tt.HasText(locales.ThemeEditBase("Tokyo Night")) {
+		t.Fatal("the editor does not show")
+	}
+	e := r.w.edit
+	e.id.Set("my_night")
+	e.hex[1].Set("#101020")
+	r.tt.Frame()
+	r.w.saveTheme()
+	r.tt.Frame()
+	if n := e.notice.Peek(); n != "" {
+		t.Fatalf("save failed: %s", n)
+	}
+	if got := r.set.Peek().DarkTheme; got != "my_night" {
+		t.Fatalf("dark theme = %q, want my_night", got)
 	}
 }
