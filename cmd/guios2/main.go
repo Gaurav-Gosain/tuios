@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
@@ -58,6 +57,11 @@ func main() {
 		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 	})
 	sh := shell.New(st, shell.Options{Sidebar: sb.View})
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		log.Printf("guios2: %v", err)
+	}
+	ch := newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
@@ -77,7 +81,7 @@ func main() {
 				pr.Apply()
 				menu.Apply()
 				sh.View()
-				dialog.Toasts()
+				ch.View()
 				connect(ui.Current(), st)
 			}),
 		})

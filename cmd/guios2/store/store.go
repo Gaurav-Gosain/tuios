@@ -263,9 +263,7 @@ func applyPane(r *Pane, p *proto.Pane) {
 }
 
 func (st *Store) send(method string, params any) {
-	if st.cmd != nil {
-		st.cmd.Go(method, params, nil)
-	}
+	st.sendThen(method, params, nil)
 }
 
 func (st *Store) reportView() {
