@@ -102,7 +102,7 @@ func setup(t *testing.T) *rig {
 	r.reg = reg
 	h := actions.NewHandlers(reg, actions.Deps{Store: r.st, Ask: r.asker.Ask, Notify: func(t string) { r.toast = append(r.toast, t) },
 		Sidebar: sh.SidebarShown, Settings: r.set, Config: func() *config.UserConfig { return cfg }, Palette: r.pal.Show,
-		Goto: func(q string) { r.gt.ShowWith(q) }, Quit: func() {}, Post: func(fn func()) { fn() }})
+		Goto: func(q string) { r.gt.ShowWith(q) }, NewAgent: func() {}, Quit: func() {}, Post: func(fn func()) { fn() }})
 	r.gt = NewGoto(r.st, func() *config.UserConfig { return cfg }, GotoDeps{
 		RenameSession: h.RenameSession, RenameWorkspace: h.RenameWorkspace, NewSession: h.NewSession})
 	r.tt = ui.NewTester(func() {

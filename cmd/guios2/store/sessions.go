@@ -39,12 +39,22 @@ func (st *Store) RenameSession(id, name string, done func(error)) {
 // CreateSession asks the daemon for a new session. The stage shows the
 // first session the daemon reports after it.
 func (st *Store) CreateSession(p proto.CreateParams, done func(error)) {
+	st.ExpectNew()
+	st.sendThen("create", p, done)
+}
+
+// ExpectNew has the stage show the next session the daemon reports, as
+// one a verb is about to make.
+func (st *Store) ExpectNew() {
 	st.creating = map[string]bool{}
 	for _, id := range st.Sessions.Peek() {
 		st.creating[id] = true
 	}
-	st.sendThen("create", p, done)
 }
+
+// Commander returns what the store sends its commands to, nil while the
+// app is not connected.
+func (st *Store) Commander() Commander { return st.cmd }
 
 // RenameWorkspace names workspace n of the session id. An empty name
 // gives it its number back.
