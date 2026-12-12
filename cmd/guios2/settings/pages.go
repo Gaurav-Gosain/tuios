@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menus"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -21,6 +22,11 @@ var pages = []page{
 	{id: "general", title: locales.PageGeneral, sub: "How sessions start, and how guios starts.", icon: icon("settings"), groups: general},
 	{id: "appearance", title: locales.PageAppearance, sub: "How guios looks. Terminal colours come from the theme.", icon: icon("layers"), groups: appearance},
 	{id: "terminal", title: locales.PageTerminal, sub: "The text, the cursor and the input of the terminal panes.", icon: icon("terminal"), groups: terminal},
+	{id: "keys", title: locales.PageKeyboard, sub: "The shortcuts of the window and the keys of tuios. Click a key to change it.", icon: icon("keyboard"), groups: keys},
+	{id: "agents", title: locales.PageAgents, sub: "How guios works with the coding agents in your sessions.", icon: icon("message-square"), groups: agents},
+	{id: "machines", title: func() string { return "Machines" }, sub: "The other machines that the tuios daemon links over ssh.", icon: icon("server"), groups: machines},
+	{id: "shell", title: locales.PageShell, sub: "The shell, the history and the environment of new panes.", icon: icon("square-terminal"), groups: shellPage},
+	{id: "browser", title: locales.PageBrowser, sub: "Browser panes.", icon: icon("globe"), groups: browser},
 	{id: "notifications", title: locales.PageNotifications, sub: "When and how guios tells you about a session.", icon: icon("bell"), groups: notifications},
 	{id: "git", title: locales.SetGit, sub: "Branches, changes and worktrees of the repositories that sessions use.", icon: icon("folder"), groups: git},
 	{id: "advanced", title: locales.PageAdvanced, sub: "The config file, the tuios daemon and the data of guios.", icon: icon("ellipsis"), groups: advanced},
@@ -42,6 +48,23 @@ func general(w *Window) []group {
 		{label: locales.SetAskBeforeClosing(), detail: locales.SetAskBeforeClosingDetail(), control: toggle(w, locales.SetAskBeforeClosing(), func(s *settings.Settings) *bool { return &s.ConfirmClose })},
 		{label: locales.SetSessionHistory(), detail: locales.SetSessionHistoryDetail(), control: toggle(w, locales.SetSessionHistory(), func(s *settings.Settings) *bool { return &s.SessionHistory })},
 	}
+	sessions = append(sessions,
+		row{label: locales.SetKeepHistory(), detail: locales.SetKeepHistoryDetail(), words: "scrollback restart", control: confToggle(w, locales.SetKeepHistory(),
+			func(c *config.UserConfig) bool {
+				return c == nil || c.Daemon.PersistScrollback == nil || *c.Daemon.PersistScrollback
+			},
+			func(c *config.UserConfig, on bool) { c.Daemon.PersistScrollback = &on })},
+		row{label: locales.SetResumeAgents(), detail: locales.SetResumeAgentsDetail(), control: confChoose(w, locales.SetResumeAgents(),
+			func(c *config.UserConfig) string {
+				if c != nil && (c.Daemon.ResumeAgents == "auto" || c.Daemon.ResumeAgents == "off") {
+					return c.Daemon.ResumeAgents
+				}
+				return "ask"
+			},
+			func(c *config.UserConfig, v string) { c.Daemon.ResumeAgents = v },
+			func() []opt[string] {
+				return opts([]string{"ask", "auto", "off"}, locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff())
+			})})
 	startup := []row{{label: locales.SetOpenAtLogin(), control: w.loginSwitch}}
 	if mac {
 		startup = append(startup, row{label: locales.SetAppIcon(), detail: locales.SetAppIconDetail(), control: choose(w, locales.SetAppIcon(), func(s *settings.Settings) *string { return &s.AppIcon },
@@ -70,6 +93,10 @@ func appearance(w *Window) []group {
 	return []group{
 		{title: locales.SetBackground(), words: "colours colors dark light", head: w.themeCards},
 		{title: "Accent", words: "colour color focus selection button", head: w.accentDots},
+		{title: locales.ThemeEditTitle(), words: "colours colors palette", rows: []row{
+			{label: locales.SetDarkWindows(), control: button(locales.ThemeEdit(), func() { w.EditTheme(true) })},
+			{label: locales.SetLightWindows(), control: button(locales.ThemeEdit(), func() { w.EditTheme(false) })},
+		}},
 		{rows: []row{
 			{label: locales.SetAppearance(), words: "mode", control: segments(w, locales.SetAppearance(), func(s *settings.Settings) *string { return &s.Appearance },
 				[]string{"system", "light", "dark"}, locales.SetThemeSystem(), locales.SetThemeLight(), locales.SetThemeDark())},
@@ -77,7 +104,72 @@ func appearance(w *Window) []group {
 			{label: locales.SetTranslucent(), detail: locales.SetTranslucentDetail(), control: toggle(w, locales.SetTranslucent(), func(s *settings.Settings) *bool { return &s.Vibrancy })},
 			{label: locales.SetDimUnfocused(), detail: locales.SetDimUnfocusedDetail(), control: toggle(w, locales.SetDimUnfocused(), func(s *settings.Settings) *bool { return &s.DimUnfocused })},
 		}},
+		{title: locales.SetSaverGroup(), detail: locales.SetSaverGroupDetail(), rows: []row{
+			{label: locales.SetSaverOn(), control: confToggle(w, locales.SetSaverOn(),
+				func(c *config.UserConfig) bool { return c != nil && c.Screensaver.IsEnabled() },
+				func(c *config.UserConfig, on bool) { c.Screensaver.Enabled = &on })},
+			{label: locales.SetSaverIdle(), control: confChoose(w, locales.SetSaverIdle(),
+				func(c *config.UserConfig) int {
+					if c == nil {
+						return 0
+					}
+					return c.Screensaver.IdleDelayMinutes()
+				},
+				func(c *config.UserConfig, n int) { c.Screensaver.IdleMinutes = n }, saverMinutes)},
+			{label: locales.SetSaverEffect(), control: confChoose(w, locales.SetSaverEffect(),
+				func(c *config.UserConfig) string {
+					if c == nil {
+						return config.ScreensaverRandomEffect
+					}
+					return c.Screensaver.EffectName()
+				},
+				func(c *config.UserConfig, v string) { c.Screensaver.Effect = v }, saverEffects)},
+			{label: locales.SetSaverBusy(), detail: locales.SetSaverBusyDetail(), control: confToggle(w, locales.SetSaverBusy(),
+				func(c *config.UserConfig) bool { return c != nil && c.Screensaver.RunsWhileBusy() },
+				func(c *config.UserConfig, on bool) { c.Screensaver.WhileBusy = &on })},
+		}},
+		{title: locales.SetShowKeysGroup(), detail: locales.SetShowKeysGroupDetail(), words: "keycast recording", rows: []row{
+			{label: locales.SetShowKeys(), control: confToggle(w, locales.SetShowKeys(),
+				func(c *config.UserConfig) bool { return c != nil && c.Debug.ShowKeyEvents },
+				func(c *config.UserConfig, on bool) { c.Debug.ShowKeyEvents = on })},
+			{label: locales.SetShowKeyCount(), control: confChoose(w, locales.SetShowKeyCount(),
+				func(c *config.UserConfig) int {
+					if c == nil || c.Debug.ShowKeyCount == 0 {
+						return 5
+					}
+					return c.Debug.ShowKeyCount
+				},
+				func(c *config.UserConfig, n int) { c.Debug.ShowKeyCount = n }, keyCounts)},
+		}},
 	}
+}
+
+func saverMinutes() []opt[int] {
+	var out []opt[int]
+	for _, n := range []int{1, 2, 5, 10, 15, 30, 60} {
+		out = append(out, opt[int]{n, locales.SetSaverIdleMinutes(n)})
+	}
+	return out
+}
+
+func saverEffects() []opt[string] {
+	var out []opt[string]
+	for _, e := range config.ScreensaverEffects {
+		label := e
+		if e == config.ScreensaverRandomEffect {
+			label = locales.SetSaverEffectRandom()
+		}
+		out = append(out, opt[string]{e, label})
+	}
+	return out
+}
+
+func keyCounts() []opt[int] {
+	var out []opt[int]
+	for _, n := range []int{3, 5, 8, 12, 20} {
+		out = append(out, opt[int]{n, strconv.Itoa(n)})
+	}
+	return out
 }
 
 var languageNames = map[string]string{"en": "English", "ja": "日本語", "zh-Hans": "简体中文"}

@@ -35,6 +35,11 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 	c.spawn = spawn.New(spawn.Deps{Store: st, Notify: c.notify, Post: func(fn func()) { c.ctx.Post(fn) }})
 	c.prefs = setwin.New(setwin.Deps{
 		Settings: pr.Settings, TuiosTheme: pr.TuiosTheme.Peek, Notify: c.notify, RestartDaemon: cli.RestartDaemon,
+		Reload: func() {
+			if cfg, err := config.LoadUserConfig(); err == nil {
+				c.cfg = cfg
+			}
+		},
 	})
 	c.reg.Missing = func(e actions.Entry) { c.notify(e.Title + " is not available in guios2 yet.") }
 	c.shell = actions.NewHandlers(c.reg, actions.Deps{

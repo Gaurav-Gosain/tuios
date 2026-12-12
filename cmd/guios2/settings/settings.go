@@ -10,6 +10,7 @@ package settings
 import (
 	"embed"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 )
 
@@ -75,6 +77,16 @@ type Deps struct {
 	// Nil for the system's.
 	AtLogin    func() bool
 	SetAtLogin func(bool) error
+	// LoadConfig and SaveConfig read and write the tuios config. Nil for
+	// the user's config.toml. Reload runs after a save.
+	// Skills and Machines read the agent integrations and the linked
+	// machines, Run runs the tuios command. Nil for the real ones.
+	Skills     func() []Skill
+	Machines   func() []Machine
+	Run        func(args ...string) error
+	LoadConfig func() (*config.UserConfig, error)
+	SaveConfig func(*config.UserConfig) error
+	Reload     func()
 }
 
 // Window is the settings window.
@@ -88,10 +100,17 @@ type Window struct {
 	// a slider writes once when it stops. Zero writes at once.
 	SaveDelay time.Duration
 
-	asker   *dialog.Asker
-	win     *mygo.Window
-	service *ui.Signal[string]
-	post    func(func())
+	asker    *dialog.Asker
+	win      *mygo.Window
+	service  *ui.Signal[string]
+	conf     *ui.Signal[*config.UserConfig]
+	skills   *ui.Signal[[]Skill]
+	lists    *ui.Signal[int]
+	machines *ui.Signal[[]Machine]
+	rec      *ui.Signal[target]
+	kb       *kbCache
+	edit     *themeEdit
+	post     func(func())
 
 	mu      sync.Mutex
 	pending *settings.Settings
@@ -109,6 +128,15 @@ func New(d Deps) *Window {
 	if d.Open == nil {
 		d.Open = mygo.Shell.OpenPath
 	}
+	if d.LoadConfig == nil {
+		d.LoadConfig = config.LoadUserConfig
+	}
+	if d.SaveConfig == nil {
+		d.SaveConfig = func(c *config.UserConfig) error {
+			_, err := config.SaveUserConfig(c)
+			return err
+		}
+	}
 	if d.AtLogin == nil {
 		d.AtLogin = mygo.App.OpenAtLogin
 	}
@@ -118,7 +146,11 @@ func New(d Deps) *Window {
 	if d.Notify == nil {
 		d.Notify = func(string) {}
 	}
-	return &Window{d: d, Page: ui.NewSignal("general"), Query: ui.NewSignal(""), SaveDelay: 300 * time.Millisecond, asker: dialog.NewAsker(), service: ui.NewSignal("")}
+	w := &Window{d: d, Page: ui.NewSignal("general"), Query: ui.NewSignal(""), SaveDelay: 300 * time.Millisecond, asker: dialog.NewAsker(), service: ui.NewSignal(""),
+		conf: ui.NewSignal[*config.UserConfig](nil), rec: ui.NewSignal(target{}), kb: &kbCache{}, edit: newThemeEdit(),
+		skills: ui.NewSignalFunc[[]Skill](nil, slices.Equal), lists: ui.NewSignal(0), machines: ui.NewSignalFunc[[]Machine](nil, slices.Equal)}
+	w.loadConf()
+	return w
 }
 
 // Open shows the window at page, "" for the page it showed last. Call it
@@ -127,6 +159,7 @@ func (w *Window) Open(page string) {
 	if page != "" && find(page) != nil {
 		w.Page.Set(page)
 	}
+	w.loadConf()
 	if w.win != nil {
 		w.win.Show()
 		w.win.Focus()
@@ -211,17 +244,29 @@ var (
 	pageSub   = s.Of(s.FontSize(13), s.TextColor(theme.Text2), s.Margin(4, 0, 0, 0))
 )
 
+type shown struct {
+	page, query string
+	conf        *config.UserConfig
+	lists       int
+	ads         bool
+}
+
 // View is the content of the window. Call it in a window's view.
 func (w *Window) View() {
 	ctx := ui.Current()
 	w.post = ctx.Post
 	w.refreshService()
+	w.refreshSkills()
+	w.refreshMachines()
 	esc := func() {
-		if w.Query.Peek() != "" {
+		switch {
+		case w.rec.Peek() != target{}:
+			w.rec.Set(target{})
+		case w.Query.Peek() != "":
 			w.Query.Set("")
-			return
+		default:
+			w.close()
 		}
-		w.close()
 	}
 	ctx.Root().OnShortcut(0, ui.KeyEscape, esc)
 	ctx.Root().OnShortcut(ui.Cmd, ui.KeyW, w.close)
@@ -238,8 +283,10 @@ func (w *Window) View() {
 		})
 		ui.Column().Style(card).Children(func() {
 			ui.ScrollView().Style(scroll).Children(func() {
-				ui.DynamicOn(func() [2]string { return [2]string{w.shownPage(), w.Query.Get()} }, func(k [2]string) {
-					p := find(k[0])
+				ui.DynamicOn(func() shown {
+					return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds}
+				}, func(k shown) {
+					p := find(k.page)
 					if p == nil {
 						return
 					}
@@ -250,7 +297,7 @@ func (w *Window) View() {
 								ui.Text(p.sub).Style(pageSub)
 							}
 						})
-						for _, g := range matching(p.groups(w), k[1]) {
+						for _, g := range matching(p.groups(w), k.query) {
 							w.group(g)
 						}
 					})
@@ -259,6 +306,7 @@ func (w *Window) View() {
 		})
 	})
 	w.asker.View()
+	w.editorView()
 	dialog.Toasts()
 }
 
