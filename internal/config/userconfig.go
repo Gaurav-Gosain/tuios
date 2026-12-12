@@ -2578,7 +2578,11 @@ func ParseUserConfig(data []byte) (*UserConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	if seeded, ok := seedDefaults(data, cfg); ok {
+	raw, err := parseLayer(data)
+	if err != nil {
+		return nil, errfmt.Errorf("failed to parse config file: %w", err)
+	}
+	if seeded, ok := seedDefaults(raw, cfg); ok {
 		if again, err := parseUserConfigOnce(seeded); err == nil {
 			cfg = again
 		}
@@ -2654,13 +2658,9 @@ var seedTables = sync.OnceValues(func() (map[string]any, [][]string) {
 	return out, paths
 })
 
-func seedDefaults(data []byte, parsed *UserConfig) ([]byte, bool) {
+func seedDefaults(raw map[string]any, parsed *UserConfig) ([]byte, bool) {
 	tables, paths := seedTables()
 	if tables == nil || len(paths) == 0 {
-		return nil, false
-	}
-	raw, err := parseLayer(data)
-	if err != nil {
 		return nil, false
 	}
 	gotData, err := MarshalUserConfig(parsed)
