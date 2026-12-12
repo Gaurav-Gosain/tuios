@@ -58,6 +58,9 @@ type Options struct {
 	SubagentView func() config.SidebarSubagentView
 	// Notify shows a short message.
 	Notify func(text string)
+	// Dock is the dock section of the settings. Its custom components
+	// show as cells above the footer. Nil or an empty section shows none.
+	Dock func() config.DockConfig
 }
 
 // Sidebar is the sidebar's state.
@@ -116,6 +119,7 @@ func (sb *Sidebar) View(*store.Store) {
 		sb.searchRow()
 		sb.sections()
 		ui.Box().Style(hairline, s.Background(theme.Line))
+		sb.dockCells()
 		sb.footer()
 	})
 	sb.closeDialog()
