@@ -55,7 +55,7 @@ require (
 	tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
-	tuios.dev/trp v0.0.0-20261212015156-46001c1154a7
+	tuios.dev/trp v0.0.0-20261212023627-9e6568c6485c
 	tuios.dev/vt v0.3.4-0.20261212003340-5fad7e3651d9
 )
 
