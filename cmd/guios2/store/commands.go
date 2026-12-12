@@ -67,3 +67,8 @@ func (st *Store) SetMasterShare(session string, m layout.Master, share float64) 
 	}
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "master.ratio", Ratio: ratio})
 }
+
+// SetPage tells the daemon the page a browser pane shows.
+func (st *Store) SetPage(pane, url, title string) {
+	st.send("pane.page", proto.PageParams{ID: pane, URL: url, Title: title})
+}
