@@ -145,7 +145,7 @@ func (sb *Sidebar) renameInput(sess *store.Session) {
 		}
 		done = true
 		if keep {
-			sb.st.Rename(id, strings.TrimSpace(buf.Peek()))
+			sb.st.Rename(id, strings.TrimSpace(buf.Peek()), nil)
 		}
 		if sb.renaming.Peek() == id {
 			sb.renaming.Set("")

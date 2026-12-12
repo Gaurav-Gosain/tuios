@@ -14,6 +14,11 @@ type Ask struct {
 	Destroy bool
 	// Run runs the action.
 	Run func()
+	// RunText, when set, makes the question ask for a line of text,
+	// Value at first, and runs with what the user typed. Enter runs it.
+	RunText func(text string)
+	// Value and Placeholder fill the text field of RunText.
+	Value, Placeholder string
 }
 
 // Asker shows one question at a time. Make it once per window and call
@@ -46,6 +51,12 @@ func (a *Asker) View() {
 		}
 		f := Frame{Icon: q.Icon, Title: q.Title, Subtitle: q.Subtitle}
 		b := &Button{Label: q.Action, Keys: "↵", Run: q.Run}
+		var text *ui.Signal[string]
+		if q.RunText != nil {
+			text = ui.NewSignal(q.Value)
+			b.Run = func() { q.RunText(text.Peek()) }
+			f.FocusBody = true
+		}
 		if q.Destroy {
 			b.Keys = ""
 			f.Danger = b
@@ -53,8 +64,15 @@ func (a *Asker) View() {
 			f.Primary = b
 		}
 		var body func()
-		if q.Detail != "" {
-			body = func() { ui.Text(q.Detail).Style(textStyle) }
+		if q.Detail != "" || text != nil {
+			body = func() {
+				if q.Detail != "" {
+					ui.Text(q.Detail).Style(textStyle)
+				}
+				if text != nil {
+					Input(text, q.Placeholder, true).Label(q.Title)
+				}
+			}
 		}
 		Show(open, f, body)
 	})

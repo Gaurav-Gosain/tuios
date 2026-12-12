@@ -17,7 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
@@ -162,6 +161,7 @@ func main() {
 		return ""
 	})
 	slot.Register(slot.Terminal, panes.Slot)
+	ch := newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
@@ -185,9 +185,9 @@ func main() {
 					return [2]string{l, d}
 				}, func(ids, _ [2]string) { panes.SetThemes(term.Themes(ids[0], ids[1])) })
 				sh.View()
-				dialog.Toasts()
 				nv.View()
 				keys.Card(router)
+				ch.View()
 				uiCtx = ui.Current()
 				connect(uiCtx, st, hm, tm, ib)
 			}),
