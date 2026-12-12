@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -77,7 +78,14 @@ func TestFrames(t *testing.T) {
 			{ID: "x", Type: "Explore", Description: "find the token check", State: "running", StartedAt: start},
 			{ID: "y", Type: "Explore", Description: "read the refresh tests", State: "done", StartedAt: start, EndedAt: start + int64(18*time.Second)},
 		}}}, nil)
-		sb := New(st, Options{Machine: "devbox", AgentList: agents, Key: func(a string) string {
+		dock := func() config.DockConfig {
+			return dockWith(map[string]config.DockCustomConfig{
+				"cpu":  {Command: "printf 'cpu 12%%'"},
+				"git":  {Command: "printf 'main +2'", OnClick: "true"},
+				"pods": {Command: "printf '3 pods'"},
+			}, "custom/cpu", "custom/git", "custom/pods")
+		}
+		sb := New(st, Options{Machine: "devbox", AgentList: agents, Dock: dock, Key: func(a string) string {
 			if a == "palette.open" {
 				return "⌘K"
 			}
@@ -90,7 +98,7 @@ func TestFrames(t *testing.T) {
 		}, 1440, 900, ui.TesterOptions{Dark: dark, Now: time.Now()})
 		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: 52})
 		tt.SetScale(2)
-		tt.Frame()
+		waitFor(tt, func() bool { return tt.HasText("3 pods") && tt.HasText("cpu 12%") })
 		name := "sidebar-light.png"
 		if dark {
 			name = "sidebar-dark.png"
