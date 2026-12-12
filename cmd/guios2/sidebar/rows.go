@@ -255,7 +255,10 @@ func (sb *Sidebar) closeDialog() {
 
 func (sb *Sidebar) paneRows(sess *store.Session) {
 	ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-		sb.paneRow(sess, id)
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			sb.paneRow(sess, id)
+			sb.subagentRows(id)
+		})
 	})
 	sb.minimizedRows(sess)
 }

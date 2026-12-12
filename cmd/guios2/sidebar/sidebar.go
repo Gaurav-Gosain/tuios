@@ -18,6 +18,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -43,6 +45,19 @@ type Options struct {
 	Key func(action string) string
 	// Machine is the name of this machine. Empty reads the host name.
 	Machine string
+	// Sections is appearance.sidebar.sections, the order of the sections.
+	// Nil stacks agents, files, sessions.
+	Sections ui.Reader[string]
+	// Custom is the custom section's command, which shows when Sections
+	// names it.
+	Custom ui.Reader[config.SidebarCustomConfig]
+	// AgentList is every agent of every session, for the subagent rows
+	// under an agent's pane.
+	AgentList ui.Reader[[]client.Agent]
+	// SubagentView is how subagent rows show. Nil takes the defaults.
+	SubagentView func() config.SidebarSubagentView
+	// Notify shows a short message.
+	Notify func(text string)
 }
 
 // Sidebar is the sidebar's state.
@@ -51,6 +66,7 @@ type Sidebar struct {
 	o        Options
 	renaming *ui.Signal[string]
 	closing  *ui.Signal[string]
+	subOpen  map[string]*ui.Signal[bool]
 }
 
 // New returns a sidebar over st.
@@ -58,7 +74,7 @@ func New(st *store.Store, o Options) *Sidebar {
 	if o.Machine == "" {
 		o.Machine = shortHost()
 	}
-	return &Sidebar{st: st, o: o, renaming: ui.NewSignal(""), closing: ui.NewSignal("")}
+	return &Sidebar{st: st, o: o, renaming: ui.NewSignal(""), closing: ui.NewSignal(""), subOpen: map[string]*ui.Signal[bool]{}}
 }
 
 func shortHost() string {
@@ -98,9 +114,7 @@ var (
 func (sb *Sidebar) View(*store.Store) {
 	ui.Column().Style(column).Children(func() {
 		sb.searchRow()
-		sb.navRows()
-		sb.sessionsHeader()
-		sb.sessionList()
+		sb.sections()
 		ui.Box().Style(hairline, s.Background(theme.Line))
 		sb.footer()
 	})
@@ -120,7 +134,7 @@ func (sb *Sidebar) searchRow() {
 		})
 }
 
-func (sb *Sidebar) navRows() {
+func (sb *Sidebar) agentsRow() {
 	needs := ui.NewMemo(func() int { return needCount(sb.st) })
 	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(locales.CockpitTitle()).
 		OnClick(func() { call(sb.o.Agents) }).
@@ -131,6 +145,9 @@ func (sb *Sidebar) navRows() {
 				ui.Text(func() string { return strconv.Itoa(needs.Get()) }).Style(badge, s.Background(theme.NeedSoft), s.TextColor(theme.Need))
 			})
 		})
+}
+
+func (sb *Sidebar) filesRow() {
 	open := sb.o.FilesOpen
 	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {

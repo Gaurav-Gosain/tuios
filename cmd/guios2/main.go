@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -50,7 +51,10 @@ func main() {
 	pr := prefs.Load()
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
-	sb := sidebar.New(st, sidebar.Options{})
+	sb := sidebar.New(st, sidebar.Options{
+		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
+		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+	})
 	sh := shell.New(st, shell.Options{Sidebar: sb.View})
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
