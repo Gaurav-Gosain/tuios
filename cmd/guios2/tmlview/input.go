@@ -143,7 +143,7 @@ func (r *draw) textOf(n *tml.Node, vars map[string]any) string {
 	return strings.TrimSpace(b.String())
 }
 
-func label(text string) {
+func fieldLabel(text string) {
 	ui.Text(text).Style(s.FontSize(fsSmall), s.TextColor(theme.Text3))
 }
 
@@ -238,7 +238,7 @@ func (r *draw) input(n *tml.Node, ptr string, vars map[string]any) {
 		f := r.form
 		ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() {
 			if text != "" {
-				label(text)
+				fieldLabel(text)
 			}
 			field := s.Of(s.FontSize(fsBody), s.Padding(6, 8), s.Radius(7), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line),
 				s.Width(s.Fill), s.TextColor(theme.Text))
@@ -277,7 +277,7 @@ func (r *draw) input(n *tml.Node, ptr string, vars map[string]any) {
 		sel := ui.NewSignal(max(slices.Index(ids, cur), 0))
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			if text != "" {
-				label(text)
+				fieldLabel(text)
 			}
 			if len(ids) > 0 {
 				ui.Row().Children(func() { ui.Segmented(sel, labels...).Disabled(disabled) })

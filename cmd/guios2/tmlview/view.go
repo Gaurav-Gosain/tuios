@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -13,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"tuios.dev/loom"
+	"tuios.dev/plot"
 	"tuios.dev/tml"
 )
 
@@ -73,6 +75,9 @@ type View struct {
 	expr      map[string]*tml.Expr
 	acts      map[string][]tml.Action
 	text      map[string]*ui.Signal[string]
+	toasts    map[string]time.Time
+	maps      map[string]*plot.Grid
+	medias    map[string]*media
 	focusKey  string
 }
 
@@ -86,7 +91,7 @@ func New(o Options) *View {
 	}
 	return &View{o: o, lv: loom.NewView(), rev: ui.NewSignal(0), err: ui.NewSignal(""), title: ui.NewSignal(""), closed: ui.NewSignal(false),
 		ask: ui.NewSignal[*ask](nil), confirmed: map[string]bool{}, tmpl: map[string]*tml.Template{}, expr: map[string]*tml.Expr{},
-		acts: map[string][]tml.Action{}, text: map[string]*ui.Signal[string]{}}
+		acts: map[string][]tml.Action{}, text: map[string]*ui.Signal[string]{}, toasts: map[string]time.Time{}, medias: map[string]*media{}}
 }
 
 // Title is the surface's title. It is reactive.
@@ -451,6 +456,14 @@ func (r *draw) node(n *tml.Node, ptr string, vars map[string]any) {
 		})
 	case "form", "button", "checkbox", "toggle", "input", "textarea", "select", "slider":
 		r.input(n, ptr, vars)
+	case "list", "table", "tree", "tabs", "modal", "toast", "split":
+		r.dataNode(n, ptr, vars)
+	case "bar", "line", "area", "sparkline", "gauge", "histogram", "heatmap", "map", "pie":
+		r.chart(n, ptr, vars)
+	case "image":
+		r.image(n, ptr, vars)
+	case "mermaid":
+		r.mermaid(n)
 	default:
 		ui.Text("guios cannot show "+n.Type+" here yet.").Style(s.FontSize(fsSmall), s.TextColor(theme.Text4))
 	}
