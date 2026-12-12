@@ -70,7 +70,7 @@ func runTSSDK(t *testing.T, node string, env []string, script string, args ...st
 	return string(out), err
 }
 
-type trpRefPeer struct {
+type tsRefPeer struct {
 	pin  string
 	addr string
 
@@ -80,7 +80,7 @@ type trpRefPeer struct {
 	log    []string
 }
 
-func (p *trpRefPeer) ring(pane string) *session.OutputRing {
+func (p *tsRefPeer) ring(pane string) *session.OutputRing {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	r := p.rings[pane]
@@ -91,7 +91,7 @@ func (p *trpRefPeer) ring(pane string) *session.OutputRing {
 	return r
 }
 
-func (p *trpRefPeer) input(pane string) *session.InputState {
+func (p *tsRefPeer) input(pane string) *session.InputState {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := p.inputs[pane]
@@ -102,19 +102,19 @@ func (p *trpRefPeer) input(pane string) *session.InputState {
 	return s
 }
 
-func (p *trpRefPeer) logf(format string, args ...any) {
+func (p *tsRefPeer) logf(format string, args ...any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.log = append(p.log, time.Now().Format("15:04:05.000")+" "+fmt.Sprintf(format, args...))
 }
 
-func (p *trpRefPeer) logText() string {
+func (p *tsRefPeer) logText() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return strings.Join(p.log, "\n")
 }
 
-func startTRPRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenOptions) *trpRefPeer {
+func startTSRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenOptions) *tsRefPeer {
 	t.Helper()
 	id, err := transport.GenerateIdentity()
 	if err != nil {
@@ -126,7 +126,7 @@ func startTRPRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenO
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); _ = ln.Close() })
-	p := &trpRefPeer{pin: id.Pin().String(), addr: ln.Addr().String(), rings: map[string]*session.OutputRing{}, inputs: map[string]*session.InputState{}}
+	p := &tsRefPeer{pin: id.Pin().String(), addr: ln.Addr().String(), rings: map[string]*session.OutputRing{}, inputs: map[string]*session.InputState{}}
 	cfg := &session.ServerConfig{Authorizer: &session.AuthorizedKeys{Path: authorizedKeys}, TokenKey: session.NewTokenKey()}
 	go func() {
 		for {
@@ -140,7 +140,7 @@ func startTRPRefPeer(t *testing.T, authorizedKeys string, opts transport.ListenO
 	return p
 }
 
-func (p *trpRefPeer) servePane(ctx context.Context, c transport.Conn, pane string, from uint64) {
+func (p *tsRefPeer) servePane(ctx context.Context, c transport.Conn, pane string, from uint64) {
 	st, err := session.OpenStream(ctx, c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane}, nil)
 	if err != nil {
 		p.logf("open pane-output %s: %v", pane, err)
@@ -151,7 +151,7 @@ func (p *trpRefPeer) servePane(ctx context.Context, c transport.Conn, pane strin
 	_ = st.Close()
 }
 
-func (p *trpRefPeer) serve(ctx context.Context, c transport.Conn, cfg *session.ServerConfig) {
+func (p *tsRefPeer) serve(ctx context.Context, c transport.Conn, cfg *session.ServerConfig) {
 	ss, err := session.Accept(ctx, c, cfg)
 	if err != nil {
 		p.logf("refused: %v", err)
@@ -252,7 +252,7 @@ func (p *trpRefPeer) serve(ctx context.Context, c transport.Conn, cfg *session.S
 	}
 }
 
-func trpSDKKeys(t *testing.T) (key, stranger, authorized string) {
+func tsSDKKeys(t *testing.T) (key, stranger, authorized string) {
 	t.Helper()
 	dir := t.TempDir()
 	gen := func(name string) string {
@@ -307,8 +307,8 @@ func TestTRPTypeScriptSDKConformance(t *testing.T) {
 // an unknown key.
 func TestTRPTypeScriptSDKAgainstTheGoSession(t *testing.T) {
 	node := trpNode(t)
-	key, stranger, authorized := trpSDKKeys(t)
-	peer := startTRPRefPeer(t, authorized, transport.ListenOptions{NoQUIC: true})
+	key, stranger, authorized := tsSDKKeys(t)
+	peer := startTSRefPeer(t, authorized, transport.ListenOptions{NoQUIC: true})
 	art := filepath.Join(artifactDir(t), "typescript-sdk-reference.json")
 	out, err := runTSSDK(t, node, trpSDKEnv(), "test/e2e.ts", "reference",
 		"--target", "tuios://"+peer.addr, "--pin", peer.pin, "--key", key, "--stranger-key", stranger, "--out", art)
@@ -337,7 +337,7 @@ func TestTRPTypeScriptSDKAgainstTuios(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	killDaemon(t, base)
-	key, stranger, _ := trpSDKKeys(t)
+	key, stranger, _ := tsSDKKeys(t)
 	pub, err := os.ReadFile(key + ".pub")
 	if err != nil {
 		t.Fatal(err)
