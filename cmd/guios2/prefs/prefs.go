@@ -26,25 +26,29 @@ type Prefs struct {
 	// TuiosTheme is the theme of the tuios config, for a setting of
 	// "tuios": the dark one and the light one ("" for the dark one).
 	TuiosTheme *ui.Signal[[2]string]
+	// Dock is the dock section of the tuios config, for the dock cells.
+	Dock *ui.Signal[config.DockConfig]
 }
 
 // Load reads the settings file and the tuios theme.
 func Load() *Prefs {
+	t, d := readTuios()
 	return &Prefs{
 		Settings:   ui.NewSignalFunc(settings.Load(), func(a, b settings.Settings) bool { return reflect.DeepEqual(a, b) }),
-		TuiosTheme: ui.NewSignal(readTuiosTheme()),
+		TuiosTheme: ui.NewSignal(t),
+		Dock:       ui.NewSignalFunc(d, func(a, b config.DockConfig) bool { return reflect.DeepEqual(a, b) }),
 	}
 }
 
-func readTuiosTheme() [2]string {
+func readTuios() ([2]string, config.DockConfig) {
 	if _, err := config.GetConfigPath(); err != nil {
-		return [2]string{}
+		return [2]string{}, config.DockConfig{}
 	}
 	cfg, err := config.LoadUserConfig()
 	if err != nil {
-		return [2]string{}
+		return [2]string{}, config.DockConfig{}
 	}
-	return [2]string{cfg.Appearance.Theme, cfg.Appearance.ThemeLight}
+	return [2]string{cfg.Appearance.Theme, cfg.Appearance.ThemeLight}, cfg.Dock
 }
 
 // Apply follows the settings in the current window: the appearance and the
@@ -79,8 +83,11 @@ func (p *Prefs) Apply() {
 	})
 	if path, err := config.GetConfigPath(); err == nil {
 		go watch(ctx, filepath.Dir(path), func() {
-			t := readTuiosTheme()
-			c.Post(func() { p.TuiosTheme.Set(t) })
+			t, d := readTuios()
+			c.Post(func() {
+				p.TuiosTheme.Set(t)
+				p.Dock.Set(d)
+			})
 		})
 	}
 }

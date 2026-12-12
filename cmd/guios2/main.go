@@ -74,8 +74,8 @@ func main() {
 		Sections:  ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:    ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
-			if set := pr.Settings.Get(); set.DockCells {
-				return set.Dock
+			if pr.Settings.Get().DockCells {
+				return pr.Dock.Get()
 			}
 			return config.DockConfig{}
 		},
