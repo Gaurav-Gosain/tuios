@@ -18,6 +18,7 @@ type chrome struct {
 	reg     *actions.Registry
 	asker   *dialog.Asker
 	palette *palette.Palette
+	gotoP   *palette.Palette
 	shell   *actions.Handlers
 	cfg     *config.UserConfig
 	ctx     *ui.Context
@@ -36,8 +37,11 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 				c.cfg = cfg
 			}
 		},
-		Palette: c.palette.Show, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
+		Palette: c.palette.Show, Goto: func(q string) { c.gotoP.ShowWith(q) }, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
 		Post: func(fn func()) { c.ctx.Post(fn) },
+	})
+	c.gotoP = palette.NewGoto(st, conf, palette.GotoDeps{
+		RenameSession: c.shell.RenameSession, RenameWorkspace: c.shell.RenameWorkspace, NewSession: c.shell.NewSession,
 	})
 	return c
 }
@@ -52,6 +56,7 @@ func (c *chrome) View() {
 	c.ctx = ui.Current()
 	c.shell.View()
 	c.palette.View()
+	c.gotoP.View()
 	c.asker.View()
 	dialog.Toasts()
 }

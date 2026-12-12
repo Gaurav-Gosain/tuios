@@ -96,6 +96,10 @@ var IDActions = []string{
 }
 
 // SwitchActions are the tuios actions main guios runs in its key switch.
+// GotoActions open the goto picker: everything, the sessions only, the
+// workspaces only.
+var GotoActions = []string{"goto_picker", "prefix_session_switcher", "prefix_workspace_switcher"}
+
 var SwitchActions = []string{
 	"new_window", "close_window", "next_window", "prev_window", "terminal_next_window", "terminal_prev_window",
 	"toggle_zoom", "minimize_window", "restore_all", "rename_session", "restart_daemon", "reload_config", "send_prefix",
@@ -230,6 +234,9 @@ func Catalog() []Entry {
 	}
 	for _, a := range slices.Concat(IDActions, SwitchActions) {
 		add(Entry{ID: a, Action: a})
+	}
+	for _, a := range GotoActions {
+		add(Entry{ID: a, Action: a, Area: Shell, Title: config.ActionDescriptions[a]})
 	}
 	for n := 1; n <= 9; n++ {
 		add(Entry{ID: "switch_session_" + itoa(n), Action: "switch_session_" + itoa(n), Area: Shell,

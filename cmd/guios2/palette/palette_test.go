@@ -60,7 +60,7 @@ func state() *proto.State {
 		ss := proto.Session{ID: id, Name: fmt.Sprintf("session %d", i), Project: "devbox", Workspace: 1,
 			Workspaces: []proto.Workspace{{N: 1, Panes: 1}, {N: 2, Panes: 1}}}
 		if i == 0 {
-			ss.Panes = []proto.Pane{{ID: "a", Title: "auth refresh", Process: "claude", Status: proto.Waiting}, {ID: "b", Title: "go test", Process: "zsh"}}
+			ss.Panes = []proto.Pane{{ID: "a", Title: "auth refresh", Process: "claude", Agent: "claude", Status: proto.Waiting}, {ID: "b", Title: "go test", Process: "zsh"}}
 			ss.Layout = &proto.Layout{Row: true, Ratio: 0.5, A: &proto.Layout{Pane: "a"}, B: &proto.Layout{Pane: "b"}}
 			ss.Focus = "a"
 			ss.Status = proto.Waiting
@@ -79,6 +79,8 @@ type rig struct {
 	st    *store.Store
 	d     *fakeDaemon
 	pal   *Palette
+	gt    *Palette
+	reg   *actions.Registry
 	asker *dialog.Asker
 	toast []string
 	set   *ui.Signal[settings.Settings]
@@ -97,13 +99,17 @@ func setup(t *testing.T) *rig {
 	r.pal = New(r.st, reg, func() *config.UserConfig { return cfg })
 	r.set = ui.NewSignalFunc(settings.Default(), func(a, b settings.Settings) bool { return false })
 	reg.Missing = func(e actions.Entry) { r.toast = append(r.toast, e.Title) }
+	r.reg = reg
 	h := actions.NewHandlers(reg, actions.Deps{Store: r.st, Ask: r.asker.Ask, Notify: func(t string) { r.toast = append(r.toast, t) },
 		Sidebar: sh.SidebarShown, Settings: r.set, Config: func() *config.UserConfig { return cfg }, Palette: r.pal.Show,
-		Quit: func() {}, Post: func(fn func()) { fn() }})
+		Goto: func(q string) { r.gt.ShowWith(q) }, Quit: func() {}, Post: func(fn func()) { fn() }})
+	r.gt = NewGoto(r.st, func() *config.UserConfig { return cfg }, GotoDeps{
+		RenameSession: h.RenameSession, RenameWorkspace: h.RenameWorkspace, NewSession: h.NewSession})
 	r.tt = ui.NewTester(func() {
 		sh.View()
 		h.View()
 		r.pal.View()
+		r.gt.View()
 		r.asker.View()
 	}, 1440, 900)
 	t.Cleanup(r.tt.Close)
