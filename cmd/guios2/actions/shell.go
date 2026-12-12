@@ -1,0 +1,416 @@
+package actions
+
+import (
+	"os/exec"
+	"slices"
+	"strings"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+)
+
+// Deps are what the shell's handlers act on.
+type Deps struct {
+	Store *store.Store
+	// Ask shows a question (dialog.Asker.Ask).
+	Ask func(dialog.Ask)
+	// Notify shows a short message.
+	Notify func(text string)
+	// Sidebar tells whether the sidebar shows.
+	Sidebar *ui.Signal[bool]
+	// Settings is the settings file. A change is saved.
+	Settings *ui.Signal[settings.Settings]
+	// Config returns the tuios config, Reload reads it again.
+	Config func() *config.UserConfig
+	Reload func()
+	// Palette opens the command palette.
+	Palette func()
+	// Quit quits the app, RestartDaemon starts the tuios daemon again.
+	Quit          func()
+	RestartDaemon func() error
+	// Post runs fn on the main thread, from another goroutine.
+	Post func(fn func())
+}
+
+// Handlers are the handlers of the shell: sessions, the panes and
+// layouts of the stage, workspaces, text size, the settings toggles and
+// the commands of the config. View keeps what they follow, as the session
+// shown last: call it once in the window's view.
+type Handlers struct {
+	d    Deps
+	last string
+}
+
+// NewHandlers registers the shell's handlers in r.
+func NewHandlers(r *Registry, d Deps) *Handlers {
+	sh := &Handlers{d: d}
+	sh.register(r)
+	return sh
+}
+
+// View follows the session the stage shows, for last_session.
+func (sh *Handlers) View() {
+	ui.Watch(sh.d.Store.Selected.Get, func(id, prev string) {
+		if prev != "" && prev != id {
+			sh.last = prev
+		}
+	})
+}
+
+func (sh *Handlers) cur() *store.Session {
+	st := sh.d.Store
+	return st.Session(st.Selected.Peek())
+}
+
+func (sh *Handlers) with(fn func(s *store.Session, focus string)) func() {
+	return func() {
+		if s := sh.cur(); s != nil {
+			fn(s, s.Focus.Peek())
+		}
+	}
+}
+
+func (sh *Handlers) after(what string) func(error) {
+	return func(err error) {
+		if err != nil && sh.d.Post != nil {
+			sh.d.Post(func() { sh.d.Notify(what + ": " + err.Error()) })
+		}
+	}
+}
+
+func (sh *Handlers) register(r *Registry) {
+	st := sh.d.Store
+	r.Handle(func() { sh.d.Palette() }, "palette.open")
+	r.Handle(sh.stepSession(1), "session.next")
+	r.Handle(sh.stepSession(-1), "session.previous")
+	r.Handle(sh.with(func(s *store.Session, _ string) { sh.closeSession(s, true) }), "session.close", "kill_session_next")
+	r.Handle(sh.quitAll, "app.quitAll")
+	r.Handle(sh.endAndQuit, "kill_session_quit")
+	r.Handle(sh.rename, "session.rename", "rename_session")
+	r.Handle(sh.restartDaemon, "restart_daemon")
+	r.Handle(func() {
+		if sh.d.Reload != nil {
+			sh.d.Reload()
+		}
+		sh.d.Notify("The tuios config is read again.")
+	}, "reload_config")
+	r.Handle(func() {
+		if sh.last == "" || st.Session(sh.last) == nil {
+			sh.d.Notify(locales.KeysNoLastSession())
+			return
+		}
+		st.Select(sh.last)
+	}, "last_session")
+	r.Handle(func() { sh.d.Sidebar.Set(!sh.d.Sidebar.Peek()) }, "sidebar.toggle")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f != "" && len(s.Panes.Peek()) > 1 {
+			st.Zoom(s.ID, f)
+		}
+	}), "pane.zoom", "toggle_zoom")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f != "" {
+			st.RestartPane(f, sh.after(locales.ActionRestartPane()))
+		}
+	}), "pane.restart")
+	r.Handle(sh.cyclePane(1), "pane.next", "next_window", "terminal_next_window")
+	r.Handle(sh.cyclePane(-1), "pane.previous", "prev_window", "terminal_prev_window")
+	for _, dir := range []string{"left", "right", "up", "down"} {
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			if l := s.Layout.Peek(); l != nil && s.Zoomed.Peek() == "" {
+				if n := l.Neighbor(f, dir); n != "" {
+					st.FocusPane(s.ID, n)
+				}
+			}
+		}), "pane."+dir)
+	}
+	arrange := func(op string, set func(p *proto.ArrangeParams)) func() {
+		return sh.with(func(s *store.Session, f string) {
+			p := proto.ArrangeParams{Session: s.ID, Op: op, Pane: f}
+			if set != nil {
+				set(&p)
+			}
+			st.Arrange(p)
+		})
+	}
+	for id, mode := range map[string]string{"layout.bsp": "bsp", "layout.master": "master-stack", "layout.scrolling": "scrolling", "layout.floating": "floating"} {
+		r.Handle(arrange("mode", func(p *proto.ArrangeParams) { p.Mode = mode }), id)
+	}
+	for id, op := range map[string]string{"layout.next": "next", "layout.tiling": "tiling", "layout.rotate": "rotate",
+		"layout.equalize": "equalize", "layout.float": "float", "minimize_window": "minimize", "restore_all": "restore"} {
+		r.Handle(arrange(op, nil), id)
+	}
+	for _, id := range []string{"layout.master.position", "layout.master.add", "layout.master.remove", "layout.master.swap",
+		"layout.scroll.width", "layout.scroll.max", "layout.scroll.consume", "layout.scroll.expel",
+		"layout.scroll.moveLeft", "layout.scroll.moveRight"} {
+		r.Handle(arrange(strings.TrimPrefix(id, "layout."), nil), id)
+	}
+	for _, id := range []string{"layout.snap.left", "layout.snap.right", "layout.snap.full", "layout.snap.unsnap"} {
+		snap := arrange("snap", func(p *proto.ArrangeParams) { p.Mode = strings.TrimPrefix(id, "layout.snap.") })
+		r.Handle(func() {
+			if s := sh.cur(); s != nil && s.LayoutMode.Peek() != "floating" {
+				sh.d.Notify(locales.LayoutSnapNeedsFloating())
+				return
+			}
+			snap()
+		}, id)
+	}
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		if s.LayoutMode.Peek() == "master-stack" {
+			if ids := s.Panes.Peek(); len(ids) > 0 {
+				st.FocusPane(s.ID, ids[0])
+			}
+		}
+	}), "layout.master.focus")
+	r.Handle(sh.stepWorkspace(1), "workspace.next")
+	r.Handle(sh.stepWorkspace(-1), "workspace.previous")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		for n := 1; n <= 9; n++ {
+			used := slices.ContainsFunc(s.Workspaces.Peek(), func(w proto.Workspace) bool { return w.N == n && w.Panes > 0 })
+			if !used && n != s.Workspace.Peek() {
+				st.ShowWorkspace(s.ID, n)
+				return
+			}
+		}
+	}), "workspace.new")
+	for n := 1; n <= 9; n++ {
+		r.Handle(sh.with(func(s *store.Session, _ string) { st.ShowWorkspace(s.ID, n) }), "workspace."+itoa(n), "switch_workspace_"+itoa(n))
+		r.Handle(func() {
+			if ids := st.Sessions.Peek(); n <= len(ids) {
+				st.Select(ids[n-1])
+			}
+		}, "switch_session_"+itoa(n))
+	}
+	r.Handle(sh.textSize(1), "text.bigger")
+	r.Handle(sh.textSize(-1), "text.smaller")
+	r.Handle(sh.textSize(0), "text.reset")
+	r.Handle(func() {
+		s := sh.d.Settings.Peek().Clone()
+		s.FocusFollowsMouse = !s.FocusFollowsMouse
+		sh.save(s)
+		if s.FocusFollowsMouse {
+			sh.d.Notify(locales.KeysFocusFollowsMouseOn())
+		} else {
+			sh.d.Notify(locales.KeysFocusFollowsMouseOff())
+		}
+	}, "toggle_focus_follows_mouse")
+	if sh.d.Config != nil {
+		for _, e := range Commands(sh.d.Config()) {
+			r.Handle(func() { sh.runCommand(e.Action) }, e.ID)
+		}
+	}
+}
+
+func (sh *Handlers) save(s settings.Settings) {
+	sh.d.Settings.Set(s)
+	if err := settings.Save(s); err != nil {
+		sh.d.Notify(locales.ToastSaveSettingsFailed(err.Error()))
+	}
+}
+
+func (sh *Handlers) textSize(step int) func() {
+	return func() {
+		s := sh.d.Settings.Peek().Clone()
+		if step == 0 {
+			s.FontSize = settings.Default().FontSize
+		} else {
+			s.FontSize = min(max(s.FontSize+float32(step), 8), 36)
+		}
+		if s.FontSize != sh.d.Settings.Peek().FontSize {
+			sh.save(s)
+		}
+	}
+}
+
+func (sh *Handlers) stepSession(d int) func() {
+	return func() {
+		st := sh.d.Store
+		ids := st.Sessions.Peek()
+		if len(ids) < 2 {
+			return
+		}
+		i := max(slices.Index(ids, st.Selected.Peek()), 0)
+		st.Select(ids[(i+d+len(ids))%len(ids)])
+	}
+}
+
+func (sh *Handlers) cyclePane(d int) func() {
+	return sh.with(func(s *store.Session, f string) {
+		ids := s.Panes.Peek()
+		if len(ids) < 2 {
+			return
+		}
+		i := max(slices.Index(ids, f), 0)
+		sh.d.Store.FocusPane(s.ID, ids[(i+d+len(ids))%len(ids)])
+	})
+}
+
+func (sh *Handlers) stepWorkspace(d int) func() {
+	return sh.with(func(s *store.Session, _ string) {
+		ws := s.Workspaces.Peek()
+		i := slices.IndexFunc(ws, func(w proto.Workspace) bool { return w.N == s.Workspace.Peek() })
+		if i < 0 || len(ws) < 2 {
+			return
+		}
+		sh.d.Store.ShowWorkspace(s.ID, ws[(i+d+len(ws))%len(ws)].N)
+	})
+}
+
+func busy(s *store.Session) bool {
+	switch s.Status.Peek() {
+	case proto.Working, proto.Waiting:
+		return true
+	}
+	return false
+}
+
+func (sh *Handlers) closeSession(s *store.Session, ask bool) {
+	id := s.ID
+	if ask && sh.d.Settings.Peek().ConfirmClose && busy(s) {
+		sh.d.Ask(dialog.Ask{
+			Icon:  dialog.IconTrash,
+			Title: locales.ConfirmCloseTitle(s.Name.Peek()), Detail: locales.ConfirmCloseSessionDetail(s.Data.Peek().Process),
+			Action: locales.ActionCloseSession(), Destroy: true,
+			Run: func() { sh.d.Store.CloseSession(id) },
+		})
+		return
+	}
+	sh.d.Store.CloseSession(id)
+}
+
+func (sh *Handlers) quitAll() {
+	n := len(sh.d.Store.Sessions.Peek())
+	sh.d.Ask(dialog.Ask{
+		Icon:  dialog.IconClose,
+		Title: locales.ConfirmQuitAllTitle(), Detail: locales.ConfirmQuitAllDetail(n),
+		Action: locales.ConfirmQuitAllAction(), Destroy: true,
+		Run: func() { sh.d.Store.Shutdown(func(error) { sh.d.Post(sh.d.Quit) }) },
+	})
+}
+
+func (sh *Handlers) endAndQuit() {
+	s := sh.cur()
+	if s == nil {
+		return
+	}
+	id := s.ID
+	sh.d.Ask(dialog.Ask{
+		Icon:  dialog.IconClose,
+		Title: locales.KeysEndAndQuitTitle(s.Name.Peek()), Detail: locales.KeysEndAndQuitDetail(),
+		Action: locales.KeysEndAndQuitAction(), Destroy: true,
+		Run: func() {
+			sh.d.Store.CloseSession(id)
+			sh.d.Quit()
+		},
+	})
+}
+
+func (sh *Handlers) rename() {
+	s := sh.cur()
+	if s == nil {
+		return
+	}
+	id, old := s.ID, s.Name.Peek()
+	sh.d.Ask(dialog.Ask{
+		Title: "Rename the session " + old + "?", Subtitle: s.Project.Peek(),
+		Action: "Rename", Value: old, Placeholder: old,
+		RunText: func(name string) {
+			if name = strings.TrimSpace(name); name != "" && name != old {
+				sh.d.Store.RenameSession(id, name, sh.after(locales.ActionRenameSession()))
+			}
+		},
+	})
+}
+
+func (sh *Handlers) restartDaemon() {
+	sh.d.Ask(dialog.Ask{
+		Icon:  dialog.IconWarn,
+		Title: locales.ConfirmRestartServiceTitle(), Detail: locales.PaletteRestartServiceDetail(),
+		Action: locales.CommonRestartService(),
+		Run: func() {
+			if sh.d.RestartDaemon == nil {
+				return
+			}
+			go func() {
+				if err := sh.d.RestartDaemon(); err != nil {
+					sh.d.Post(func() { sh.d.Notify(err.Error()) })
+				}
+			}()
+		},
+	})
+}
+
+func commandArgv(line, session, pane, dir string) []string {
+	argv := []string{"env", envvars.Session + "=" + session, "TUIOS_ACTIVE_PANE_CWD=" + dir}
+	if pane != "" {
+		argv = append(argv, "TUIOS_ACTIVE_PANE_ID="+pane)
+	}
+	return append(argv, "/bin/sh", "-c", line)
+}
+
+func (sh *Handlers) runCommand(action string) {
+	cfg := sh.d.Config()
+	if cfg == nil {
+		return
+	}
+	c, ok := cfg.Keybindings.CommandFor(action)
+	if !ok {
+		return
+	}
+	s := sh.cur()
+	if s == nil {
+		sh.d.Notify(locales.LauncherNoSession())
+		return
+	}
+	focus := s.Focus.Peek()
+	dir := ""
+	if p := sh.d.Store.Pane(focus); p != nil {
+		d := p.Data.Peek()
+		dir = d.WorkDir()
+	}
+	name, label, line := s.Name.Peek(), c.Label(), strings.TrimSpace(c.Command)
+	fail := func(err error) {
+		if err != nil {
+			sh.d.Post(func() { sh.d.Notify(locales.CommandEntryFailed(label, err.Error())) })
+		}
+	}
+	popup := func(group string, withCmd bool) {
+		for _, id := range s.Panes.Peek() {
+			if p := sh.d.Store.Pane(id); p != nil && p.Data.Peek().ScratchName == group {
+				sh.d.Store.FocusPane(s.ID, id)
+				return
+			}
+		}
+		args := map[string]any{"name": label, "scratch": true, "scratch_name": group, "width": c.WidthSpec(), "height": c.HeightSpec(), "cwd": dir}
+		if withCmd {
+			args["command"] = commandArgv(line, name, focus, dir)
+		}
+		sh.d.Store.Verb(s.ID, "popup", args, fail)
+	}
+	switch c.ResolvedType() {
+	case config.CommandTypePane:
+		sh.d.Store.Verb(s.ID, "new-window", map[string]any{"name": label, "command": commandArgv(line, name, focus, dir), "cwd": dir}, fail)
+	case config.CommandTypeScratch:
+		popup(c.ResolvedName(), line != "")
+	case config.CommandTypeShell:
+		cmd := exec.Command("/bin/sh", "-c", line)
+		cmd.Env = append(cmd.Environ(), envvars.Session+"="+name, "TUIOS_ACTIVE_PANE_CWD="+dir, "TUIOS_ACTIVE_PANE_ID="+focus)
+		cmd.Dir = dir
+		if err := cmd.Start(); err != nil {
+			sh.d.Notify(locales.CommandEntryFailed(label, err.Error()))
+			return
+		}
+		go func() { _ = cmd.Wait() }()
+		sh.d.Notify(locales.CommandEntryRan(label))
+	case config.CommandTypePluginAction:
+		sh.d.Notify("Plugin actions are not available in guios2 yet.")
+	default:
+		popup("popup-"+c.ResolvedName(), true)
+	}
+}

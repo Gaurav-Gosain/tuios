@@ -15,11 +15,11 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -52,6 +52,11 @@ func main() {
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	st := store.New(nil)
 	sh := shell.New(st, shell.Options{})
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		log.Printf("guios2: %v", err)
+	}
+	ch := newChrome(st, sh, pr, cfg)
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
@@ -71,7 +76,7 @@ func main() {
 				pr.Apply()
 				menu.Apply()
 				sh.View()
-				dialog.Toasts()
+				ch.View()
 				connect(ui.Current(), st)
 			}),
 		})
