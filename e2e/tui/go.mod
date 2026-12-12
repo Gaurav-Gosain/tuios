@@ -69,11 +69,11 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506 // indirect
-	tuios.dev/loom v0.2.3-0.20261211133020-edc17a142abe // indirect
+	tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 // indirect
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
-	tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe // indirect
+	tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd // indirect
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 // indirect
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e // indirect
 )

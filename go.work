@@ -27,8 +27,6 @@ replace tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 => ./plot
 
 replace tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 => ./shot
 
-replace tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe => ./sketch
-
 replace tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 => ./swatch
 
 replace tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 => ./progresume
@@ -37,10 +35,12 @@ replace tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de => ./progstatu
 
 replace tuios.dev/harness v0.0.0-20261210182415-24060ff74506 => ./harness
 
-replace tuios.dev/loom v0.2.3-0.20261211133020-edc17a142abe => ./loom
-
 replace tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e => ./tml
 
 replace tuios.dev/trp v0.0.0-20261211180559-1c059b670900 => ./trp
 
 replace tuios.dev/vt v0.3.4-0.20261212003340-5fad7e3651d9 => ./vt
+
+replace tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 => ./loom
+
+replace tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd => ./sketch

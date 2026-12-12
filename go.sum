@@ -179,8 +179,8 @@ tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 h1:lLq7riBHBS4354E+KIIpgelwopqh
 tuios.dev/acp v0.0.0-20261130094043-6ac74451a826/go.mod h1:G4Fh5G1rF22PhcsoVn8D4spw7iH4jpbmMt2Vi9XUCXA=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506 h1:6hZTaflyZb0D4mwfqE2gbzh4vWfroODKT1IgQtzimIQ=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
-tuios.dev/loom v0.2.3-0.20261211133020-edc17a142abe h1:KVcbnwxQ2oYlczE1MMsJbx7MnvZhOeWKp7lHCg9m5U0=
-tuios.dev/loom v0.2.3-0.20261211133020-edc17a142abe/go.mod h1:Zi6L+WkLXohf4RqWvx/RAuxAxGdJxE6erHnAliwVSfM=
+tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 h1:zS3zs2zWSaHOAivFP5BrXfBWp6JPNn6TWm6ZPlIupq8=
+tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68/go.mod h1:Lgcrf03gW/m42sQnLRVBcnDtlGsDjDVFeM3mTh6fkPw=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 h1:iWGn0NejDw4K8p9lakughFooPirRcTqIxxIAfJW9teY=
 tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843/go.mod h1:YNjGUvsZUCEfRcs27dMp8Y09OYHMj7ahPdXN8jzXiKc=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
@@ -189,8 +189,8 @@ tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de h1:ZmotFjBOzKKq/1rF/wu
 tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe h1:pV003vHktVL5OKl6J+IUk52vkwlo9g8L1BIL0CSPTHY=
-tuios.dev/sketch v0.4.1-0.20261130094054-daf6adf5b5fe/go.mod h1:jKG3f62XdtC5FL+k4b574CzO0D7yx4ZbutiATbQDN9Y=
+tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd h1:/S7UkGSTylqJzV5CyBAovmcvWOvvbZ8MYFrN8CTq4GM=
+tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd/go.mod h1:jKG3f62XdtC5FL+k4b574CzO0D7yx4ZbutiATbQDN9Y=
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 h1:LD3EKHVjTcyB7P+E0WkHnNwGK/94O32bG+mllxb52lA=
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e h1:8L4aNaNW1goLVNNgLYLzT71aRXNx5wzfP/9JQ5yXHMY=
