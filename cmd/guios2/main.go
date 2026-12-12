@@ -174,6 +174,10 @@ func main() {
 			Content: ui.View(func() {
 				pr.Apply()
 				menu.Apply()
+				ui.Watch(func() [2]string {
+					l, d := pr.ThemeIDs()
+					return [2]string{l, d}
+				}, func(ids, _ [2]string) { panes.SetThemes(term.Themes(ids[0], ids[1])) })
 				sh.View()
 				dialog.Toasts()
 				nv.View()

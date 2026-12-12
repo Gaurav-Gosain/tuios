@@ -65,8 +65,11 @@ type Pane struct {
 	view  ui.Element
 	set   settings.Settings
 	open  func() (link, error)
-	once  sync.Once
-	link  link
+
+	themeMu     sync.Mutex
+	light, dark *terminal.Theme
+	once        sync.Once
+	link        link
 }
 
 // Keys takes keys and text typed in a pane, as the tuios key router.
@@ -227,6 +230,7 @@ func (p *Pane) attach(c *ui.Context) {
 	}
 	g := &gate{link: l, ready: make(chan struct{})}
 	o := options(p.set)
+	o.Theme, o.DarkTheme = p.themes()
 	o.Conn = g
 	var t *terminal.Terminal
 	o.OnTitle = func(title string) { c.Post(func() { p.Title.Set(title) }) }
@@ -251,6 +255,9 @@ func (p *Pane) attach(c *ui.Context) {
 		l.Close()
 		c.Post(func() { p.Err.Set(err.Error()); p.State.Set(Failed) })
 		return
+	}
+	if light, dark := p.themes(); light != o.Theme || dark != o.DarkTheme {
+		t.SetTheme(light, dark)
 	}
 	cols, rows := l.start(t.Resize, func(ids bool) { t.SetScrollback(p.set.PaneScrollback(ids)) })
 	t.Resize(cols, rows)

@@ -79,11 +79,27 @@ func (p *Prefs) Apply() {
 }
 
 func (p *Prefs) darkThemeID() string {
-	id := p.Settings.Get().DarkTheme
-	if id == "" || id == "tuios" {
-		id = p.TuiosTheme.Get()[0]
+	_, dark := p.ThemeIDs()
+	return dark
+}
+
+// ThemeIDs returns the ids of the tuios themes of the light and the dark
+// appearance: those the settings pick, or the tuios config's where they
+// pick "tuios" or none. The config's dark theme serves both where it sets
+// no light one.
+func (p *Prefs) ThemeIDs() (light, dark string) {
+	set, cfg := p.Settings.Get(), p.TuiosTheme.Get()
+	pick := func(id, tuios string) string {
+		if id == "" || id == "tuios" {
+			return tuios
+		}
+		return id
 	}
-	return id
+	cfgLight := cfg[1]
+	if cfgLight == "" {
+		cfgLight = cfg[0]
+	}
+	return pick(set.LightTheme, cfgLight), pick(set.DarkTheme, cfg[0])
 }
 
 func watch(ctx context.Context, dir string, changed func()) {

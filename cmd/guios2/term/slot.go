@@ -3,6 +3,7 @@ package term
 import (
 	"maps"
 
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -20,6 +21,8 @@ type Panes struct {
 	m    map[string]*Pane
 
 	multi *ui.Signal[map[string]string]
+
+	light, dark *terminal.Theme
 
 	// Hooks are what the panes ask of the app. Set them before a pane
 	// shows.
@@ -42,6 +45,7 @@ func (ps *Panes) Pane(id string) *Pane {
 	p := ps.m[id]
 	if p == nil {
 		p = New(id, ps.dial, ps.set)
+		p.light, p.dark = ps.light, ps.dark
 		p.Keys = ps.keys
 		p.hooks = &ps.Hooks
 		p.group = ps
