@@ -16,5 +16,6 @@ It also includes or links:
   resources/fonts/OFL.txt.
 - The icons in icons/: Framework7 Icons (MIT), Meteor Icons (MIT),
   Octicons (MIT), Lucide (ISC), Simple Icons (CC0; the logos are their
-  owners' trademarks) and Pierre Icons (MIT, icons/files/LICENSE.md). See
+  owners' trademarks) and Pierre Icons (MIT,
+  internal/guios/fileicons/svg/LICENSE.md). See
   icons/README.md.

@@ -7,8 +7,8 @@
 - `octicon-*.svg`: [Octicons](https://primer.style/octicons) (MIT, © GitHub), for what Framework7 has no icon of, as a file's diff.
 - `lucide-*.svg`: [Lucide](https://lucide.dev) (ISC, © Lucide Contributors), with a heavier stroke than Iconify serves (`stroke-width`), as SF Symbols' semibold: 2.5 for `chevrons-up-down`, 3 for `check`.
 
-- `files/`: [Pierre Icons](https://diffs.com/icons) (MIT, © The Pierre Computer Company, `files/LICENSE.md`), the file and folder icons of the Files and Changes trees: the complete theme, in its colors for the light appearance (`*_light.svg`) and the dark one. `go run ./scripts/fileicons <checkout>` brings them from a checkout of [pierrecomputer/vscode-icons](https://github.com/pierrecomputer/vscode-icons) built with `node scripts/build-icon-theme.mjs`, with the names and extensions they are for (`fileicons_gen.go`).
+- The file and folder icons of the Files and Changes trees are in `internal/guios/fileicons`: [Pierre Icons](https://diffs.com/icons) (MIT, © The Pierre Computer Company, `internal/guios/fileicons/svg/LICENSE.md`), the complete theme, in its colors for the light appearance (`*_light.svg`) and the dark one, with the names and extensions they are for (`theme_gen.go`). They come from [pierrecomputer/vscode-icons](https://github.com/pierrecomputer/vscode-icons), built with `node scripts/build-icon-theme.mjs`.
 
-All but `files/` as [Iconify](https://iconify.design) serves them: `https://api.iconify.design/f7/<name>.svg`.
+All as [Iconify](https://iconify.design) serves them: `https://api.iconify.design/f7/<name>.svg`.
 
 `tray-template.png` is the frog of the app's icon (`resources/icon.png`) as a silhouette of its green, without the dark outline, black on transparent for macOS to tint in the menu bar, with its eyes, mouth and paws cut out of it: 14 points tall, centered in 18×18 points, at 2×. `tray.png` is the app's icon at 64×64, for the notification area of Windows and Linux.
