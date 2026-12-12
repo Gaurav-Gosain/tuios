@@ -35,6 +35,8 @@ type Deps struct {
 	// query typed.
 	Palette func()
 	Goto    func(query string)
+	// NewAgent opens the new agent dialog.
+	NewAgent func()
 	// Quit quits the app, RestartDaemon starts the tuios daemon again.
 	Quit          func()
 	RestartDaemon func() error
@@ -97,6 +99,12 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.quitAll, "app.quitAll")
 	r.Handle(sh.endAndQuit, "kill_session_quit")
 	r.Handle(sh.rename, "session.rename", "rename_session")
+	r.Handle(func() { sh.NewSession("") }, "session.new", "new_session")
+	r.Handle(sh.NewHomeSession, "session.newHome")
+	r.Handle(sh.NewWorktreeSession, "session.newWorktree")
+	if sh.d.NewAgent != nil {
+		r.Handle(sh.d.NewAgent, "agents.new", "new_agent")
+	}
 	if sh.d.Goto != nil {
 		r.Handle(func() { sh.d.Goto("") }, "goto_picker")
 		r.Handle(func() { sh.d.Goto("# ") }, "prefix_session_switcher")
@@ -365,6 +373,42 @@ func (sh *Handlers) RenameWorkspace(id string, n int) {
 			}
 		},
 	})
+}
+
+// NewWorktreeSession asks for a branch and makes a session in a new git
+// worktree of the folder of the session shown.
+func (sh *Handlers) NewWorktreeSession() {
+	s := sh.cur()
+	if s == nil {
+		sh.d.Notify(locales.SpawnNoRepo())
+		return
+	}
+	d := s.Data.Peek()
+	p := proto.CreateParams{Project: d.Project, After: s.ID, Dir: d.WorkDir(), Cols: d.Cols, Rows: d.Rows}
+	detail := locales.WorktreeDetailDefault()
+	if sh.d.Settings.Peek().WorktreeBase == "current" {
+		p.Base, detail = "HEAD", locales.WorktreeDetailCurrent()
+	}
+	sh.d.Ask(dialog.Ask{
+		Icon: dialog.IconPlus, Title: locales.WorktreeTitle(), Subtitle: s.Name.Peek(), Detail: detail,
+		Action: locales.WorktreeCreate(), Placeholder: locales.WorktreeBranch(),
+		RunText: func(branch string) {
+			if branch = strings.TrimSpace(branch); branch != "" {
+				p.Worktree = branch
+				sh.d.Store.CreateSession(p, sh.after(locales.ActionNewSessionWorktree()))
+			}
+		},
+	})
+}
+
+// NewHomeSession makes a session in the home folder.
+func (sh *Handlers) NewHomeSession() {
+	p := proto.CreateParams{Dir: proto.Home()}
+	if s := sh.cur(); s != nil {
+		d := s.Data.Peek()
+		p.Project, p.After, p.Cols, p.Rows = d.Project, s.ID, d.Cols, d.Rows
+	}
+	sh.d.Store.CreateSession(p, sh.after(locales.ActionNewSessionHome()))
 }
 
 // NewSession makes a session named name ("" for a name the daemon picks)

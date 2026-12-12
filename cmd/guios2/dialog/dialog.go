@@ -62,6 +62,9 @@ type Button struct {
 	// Disabled, when not nil, tells whether the button is off, as a typed
 	// confirmation that does not match yet.
 	Disabled func() bool
+	// Keep leaves the dialog open: Run closes it when it is done, as a
+	// form that checks its fields first.
+	Keep bool
 }
 
 // Frame is what a dialog shows around its content.
@@ -122,7 +125,9 @@ func Show(open *ui.Signal[bool], f Frame, body func()) {
 				if b.Disabled != nil && b.Disabled() {
 					return
 				}
-				open.Set(false)
+				if !b.Keep {
+					open.Set(false)
+				}
 				if b.Run != nil {
 					b.Run()
 				}
@@ -145,6 +150,9 @@ func Show(open *ui.Signal[bool], f Frame, body func()) {
 			cancel := f.Cancel
 			if cancel == "" {
 				cancel = "Not now"
+			}
+			if f.Primary != nil && f.Primary.Keys == "" {
+				f.Primary.Keys = "↵"
 			}
 			c := SecondaryButton(cancel, "Esc", func() { open.Set(false) })
 			if f.Primary == nil {
