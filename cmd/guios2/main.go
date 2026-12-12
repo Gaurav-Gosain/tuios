@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
@@ -71,6 +72,7 @@ func main() {
 		},
 	})
 	sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
+	nv := navigator.New(st, navigator.Options{})
 	var win *mygo.Window
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if win != nil {
@@ -91,6 +93,7 @@ func main() {
 				menu.Apply()
 				sh.View()
 				dialog.Toasts()
+				nv.View()
 				connect(ui.Current(), st, hm, tm)
 			}),
 		})
