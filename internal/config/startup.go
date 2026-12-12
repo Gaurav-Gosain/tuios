@@ -17,9 +17,9 @@ func EffectiveDefault(opt Option) string {
 	if opt.Path != "startup.tiled" && opt.Path != "startup.daemon" {
 		return opt.Default
 	}
-	path, err := xdg.SearchConfigFile("tuios/config.toml")
-	if err != nil {
-		return opt.Default
+	path := configurePath()
+	if path == "" {
+		path, _ = xdg.SearchConfigFile("tuios/config.toml")
 	}
 	data, err := ReadConfigFile(path)
 	if err != nil {
