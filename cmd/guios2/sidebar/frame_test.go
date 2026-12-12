@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -87,7 +88,8 @@ func TestFrames(t *testing.T) {
 			}, "custom/cpu", "custom/git", "custom/pods")
 		}
 		hm := hosts.NewModel()
-		sb := New(st, Options{Machine: "devbox", AgentList: agents, Dock: dock, Hosts: hm, Key: func(a string) string {
+		tm := transfers.NewModel()
+		sb := New(st, Options{Machine: "devbox", AgentList: agents, Dock: dock, Hosts: hm, Transfers: tm, Key: func(a string) string {
 			if a == "palette.open" {
 				return "⌘K"
 			}
@@ -98,10 +100,13 @@ func TestFrames(t *testing.T) {
 			ui.Current().Root().Style(s.Font(frameFont))
 			sh.View()
 			hm.Attach(ui.Current(), frameHosts{})
+			tm.Attach(ui.Current(), frameTransfers{})
 		}, 1440, 900, ui.TesterOptions{Dark: dark, Now: time.Now()})
 		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: 52})
 		tt.SetScale(2)
-		waitFor(tt, func() bool { return tt.HasText("3 pods") && tt.HasText("cpu 12%") && tt.HasText("build-01") })
+		waitFor(tt, func() bool {
+			return tt.HasText("3 pods") && tt.HasText("cpu 12%") && tt.HasText("build-01") && tt.HasText("results.parquet")
+		})
 		name := "sidebar-light.png"
 		if dark {
 			name = "sidebar-dark.png"
@@ -125,3 +130,20 @@ func (frameHosts) Hosts() ([]client.HostReport, client.HostReport, error) {
 }
 
 func (frameHosts) RetryHost(string) error { return nil }
+
+type frameTransfers struct{}
+
+func (frameTransfers) Transfers() ([]client.Transfer, error) {
+	return []client.Transfer{
+		{ID: "t1", Name: "results.parquet", Dst: client.Endpoint{Host: "build-01"}, State: "running", Created: 2, Done: 62, Size: 100},
+		{ID: "t2", Name: "notes.md", State: "done", Created: 1, Done: 4, Size: 4},
+	}, nil
+}
+
+func (frameTransfers) StartTransfer(client.Endpoint, client.Endpoint) (client.Transfer, error) {
+	return client.Transfer{}, nil
+}
+
+func (frameTransfers) CancelTransfer(string) error { return nil }
+
+func (frameTransfers) ClearTransfers() error { return nil }
