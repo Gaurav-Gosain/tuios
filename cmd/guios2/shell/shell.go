@@ -18,6 +18,9 @@ import (
 type Options struct {
 	// Sidebar makes the sidebar's content. Nil shows the session list.
 	Sidebar func(st *store.Store)
+	// Workspaces makes the workspace control of the top bar. Nil shows a
+	// plain button per workspace.
+	Workspaces func(st *store.Store)
 }
 
 // Shell is the state of the window's chrome.
@@ -128,6 +131,10 @@ func (sh *Shell) topBar() {
 		ui.Text(read(func(s *store.Session) string { return s.Name.Get() })).Style(nameText, s.TextColor(theme.Text))
 		ui.Text(read(func(s *store.Session) string { return s.Project.Get() })).Style(metaText, s.TextColor(theme.Text3))
 		ui.Box().Style(s.Grow(1))
+		if sh.opts.Workspaces != nil {
+			sh.opts.Workspaces(st)
+			return
+		}
 		ui.Row().Style(segments, s.Background(theme.Fill)).Hidden(func() bool { return len(spaces.Get()) < 2 }).Children(func() {
 			ui.For(spaces, func(w proto.Workspace) int { return w.N }, func(w proto.Workspace) {
 				n := w.N

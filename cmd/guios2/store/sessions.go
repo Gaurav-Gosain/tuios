@@ -67,6 +67,21 @@ func (st *Store) NewSession(after string) {
 	st.send("create", p)
 }
 
+// RenameWorkspace names the workspace n of a session. An empty name
+// clears it, so the workspace shows its number.
+func (st *Store) RenameWorkspace(session string, n int, name string) {
+	if s := st.sessions[session]; s != nil {
+		ws := slices.Clone(s.Workspaces.Peek())
+		for i := range ws {
+			if ws[i].N == n {
+				ws[i].Name = name
+			}
+		}
+		s.Workspaces.Set(ws)
+	}
+	st.send("workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name})
+}
+
 // RestorePane brings a minimized pane back to its session's layout.
 func (st *Store) RestorePane(session, pane string) {
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "restore", Pane: pane})
