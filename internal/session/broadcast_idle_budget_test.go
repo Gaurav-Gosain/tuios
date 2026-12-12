@@ -37,7 +37,9 @@ func unwatchedSession(t *testing.T, d *Daemon, name string) *Session {
 // each call one change above the last so none returns early, and holds the
 // publish to the budget above. Allocations are read from runtime.MemStats, not
 // testing.AllocsPerRun, because the budget is in bytes as well as
-// allocations; MemStats also counts the daemon's background goroutines, so
+// allocations. MemStats counts every goroutine in the test binary, and in a
+// full package run goroutines left by earlier tests allocate beside the
+// publishes, so the measure runs at GOMAXPROCS 1, as AllocsPerRun does, and
 // the lowest of 5 runs is the one compared.
 //
 // It could pass wrongly in three ways, and each has a row:
@@ -66,6 +68,7 @@ func TestBroadcastToAnUnwatchedSessionIsNotEncoded(t *testing.T) {
 		snap := sess.GetState()
 
 		const runs, publishes = 5, 50
+		defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 		next := snap.changeSeq
 		var bestAllocs, bestBytes uint64
 		for r := range runs {
