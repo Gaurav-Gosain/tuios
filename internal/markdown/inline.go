@@ -160,9 +160,16 @@ func (p *inline) parse(s string, st Style, url string, depth int) {
 			if c == '!' {
 				open++
 			}
-			if url == "" && depth < maxDepth && p.linkWork < linkWorkMax {
+			if (url == "" || c == '!') && depth < maxDepth && p.linkWork < linkWorkMax {
 				end, dest, next, read, ok := link(s, open)
 				p.linkWork += read
+				if ok && c == '!' {
+					p.flush(st, url)
+					p.parse(imageWords(s[open+1:end]), st, url, depth+1)
+					p.flush(st, url)
+					i = next
+					continue
+				}
 				if ok {
 					p.flush(st, url)
 					text := s[open+1 : end]

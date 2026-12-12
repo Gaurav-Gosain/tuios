@@ -26,7 +26,7 @@ type Options struct {
 }
 
 type htmlExprs struct {
-	htmlComment, htmlDropped, htmlDetails, htmlLink, htmlIndent, htmlImage, htmlAlt, htmlSrc, htmlPicture, htmlSource, htmlSrcset, htmlMedia, htmlType, htmlHeading, htmlTag, refDefLine, noteDefLine, noteMark, refFull, alertLine, imageMark, imageLine *regexp.Regexp
+	htmlComment, htmlDropped, htmlDetails, htmlLink, htmlIndent, htmlImage, htmlAlt, htmlSrc, htmlPicture, htmlSource, htmlSrcset, htmlMedia, htmlType, htmlHeading, htmlTag, refDefLine, noteDefLine, noteMark, refFull, alertLine, imageLine *regexp.Regexp
 }
 
 var rx = sync.OnceValue(func() *htmlExprs {
@@ -51,7 +51,6 @@ var rx = sync.OnceValue(func() *htmlExprs {
 		noteMark:    regexp.MustCompile(`\[\^([^\]\s]+)\]`),
 		refFull:     regexp.MustCompile(`\[([^\[\]]+)\]\[([^\[\]]*)\]`),
 		alertLine:   regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`),
-		imageMark:   regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`),
 		imageLine:   regexp.MustCompile(`^!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)$`),
 	}
 })
@@ -112,9 +111,6 @@ func clean(src string, opt Options) string {
 				return "\\[" + strconv.Itoa(seen[id]) + "\\]"
 			})
 		}
-	}
-	for i := 0; i < len(parts); i += 2 {
-		parts[i] = plainImages(parts[i], opt.Images)
 	}
 	out := strings.Join(parts, "")
 	if len(order) > 0 {
@@ -392,23 +388,4 @@ func Drawable(src, typ string) bool {
 		return true
 	}
 	return false
-}
-
-func plainImages(s string, keep bool) string {
-	if !strings.Contains(s, "![") {
-		return s
-	}
-	if keep {
-		lines := strings.SplitAfter(s, "\n")
-		for i, l := range lines {
-			if body := strings.TrimSpace(l); rx().imageLine.MatchString(body) {
-				continue
-			}
-			lines[i] = plainImages(l, false)
-		}
-		return strings.Join(lines, "")
-	}
-	return rx().imageMark.ReplaceAllStringFunc(s, func(m string) string {
-		return imageWords(rx().imageMark.FindStringSubmatch(m)[1])
-	})
 }
