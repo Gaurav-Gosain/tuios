@@ -35,6 +35,9 @@ type Deps struct {
 	// query typed.
 	Palette func()
 	Goto    func(query string)
+	// OpenSettings opens the settings window at a page, "" for the last
+	// one.
+	OpenSettings func(page string)
 	// NewAgent opens the new agent dialog.
 	NewAgent func()
 	// Quit quits the app, RestartDaemon starts the tuios daemon again.
@@ -93,6 +96,9 @@ func (sh *Handlers) after(what string) func(error) {
 func (sh *Handlers) register(r *Registry) {
 	st := sh.d.Store
 	r.Handle(func() { sh.d.Palette() }, "palette.open")
+	if sh.d.OpenSettings != nil {
+		r.Handle(func() { sh.d.OpenSettings("") }, "settings.open")
+	}
 	r.Handle(sh.stepSession(1), "session.next")
 	r.Handle(sh.stepSession(-1), "session.previous")
 	r.Handle(sh.with(func(s *store.Session, _ string) { sh.closeSession(s, true) }), "session.close", "kill_session_next")

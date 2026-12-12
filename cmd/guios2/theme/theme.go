@@ -43,10 +43,13 @@ type Palette struct {
 type tok struct {
 	l, c, h, a float32
 	chrome     bool
+	accent     bool
 }
 
 func chrome(l, c, a float32) tok   { return tok{l: l, c: c, a: a, chrome: true} }
 func fixed(l, c, h, a float32) tok { return tok{l: l, c: c, h: h, a: a} }
+
+func tint(l, c, dh, a float32) tok { return tok{l: l, c: c, h: dh, a: a, accent: true} }
 
 type spec struct {
 	base, pane, raised, well, fill, fill2, sel, line, line2,
@@ -58,8 +61,8 @@ var darkSpec = spec{
 	base: chrome(0.18, 0.019, 1), pane: chrome(0.218, 0.024, 1), raised: chrome(0.258, 0.026, 1), well: chrome(0.198, 0.022, 1),
 	fill: fixed(1, 0, 0, 0.06), fill2: fixed(1, 0, 0, 0.10), sel: fixed(1, 0, 0, 0.065), line: fixed(1, 0, 0, 0.07), line2: fixed(1, 0, 0, 0.12),
 	text: chrome(0.95, 0.006, 1), text2: chrome(0.77, 0.018, 1), text3: chrome(0.63, 0.022, 1), text4: chrome(0.46, 0.022, 1),
-	accent: fixed(0.76, 0.12, 296, 1), accentInk: fixed(0.2, 0.04, 292, 1), accentSoft: fixed(0.76, 0.12, 296, 0.14), accentText: fixed(0.82, 0.1, 296, 1),
-	need: fixed(0.8, 0.115, 58, 1), needSoft: fixed(0.8, 0.115, 58, 0.12), work: fixed(0.76, 0.12, 296, 1),
+	accent: tint(0.76, 0.12, 0, 1), accentInk: tint(0.2, 0.04, -4, 1), accentSoft: tint(0.76, 0.12, 0, 0.14), accentText: tint(0.82, 0.1, 0, 1),
+	need: fixed(0.8, 0.115, 58, 1), needSoft: fixed(0.8, 0.115, 58, 0.12), work: tint(0.76, 0.12, 0, 1),
 	err: fixed(0.7, 0.16, 18, 1), ok: fixed(0.8, 0.13, 152, 1), scrim: chrome(0.1, 0.02, 0.55),
 }
 
@@ -67,15 +70,18 @@ var lightSpec = spec{
 	base: chrome(0.965, 0.006, 1), pane: fixed(1, 0, 0, 1), raised: fixed(1, 0, 0, 1), well: chrome(0.975, 0.005, 1),
 	fill: chrome(0.25, 0.03, 0.05), fill2: chrome(0.25, 0.03, 0.08), sel: chrome(0.25, 0.03, 0.06), line: chrome(0.25, 0.03, 0.09), line2: chrome(0.25, 0.03, 0.14),
 	text: chrome(0.22, 0.02, 1), text2: chrome(0.45, 0.02, 1), text3: chrome(0.54, 0.018, 1), text4: chrome(0.7, 0.015, 1),
-	accent: fixed(0.56, 0.17, 292, 1), accentInk: fixed(1, 0, 0, 1), accentSoft: fixed(0.56, 0.17, 292, 0.10), accentText: fixed(0.5, 0.17, 292, 1),
-	need: fixed(0.58, 0.14, 50, 1), needSoft: fixed(0.7, 0.14, 52, 0.12), work: fixed(0.56, 0.17, 292, 1),
+	accent: tint(0.56, 0.17, -4, 1), accentInk: fixed(1, 0, 0, 1), accentSoft: tint(0.56, 0.17, -4, 0.10), accentText: tint(0.5, 0.17, -4, 1),
+	need: fixed(0.58, 0.14, 50, 1), needSoft: fixed(0.7, 0.14, 52, 0.12), work: tint(0.56, 0.17, -4, 1),
 	err: fixed(0.58, 0.19, 22, 1), ok: fixed(0.6, 0.13, 152, 1), scrim: chrome(0.3, 0.03, 0.22),
 }
 
-func (t tok) color(hue float32) s.Color {
+func (t tok) color(hue, accent float32) s.Color {
 	h := t.h
-	if t.chrome {
+	switch {
+	case t.chrome:
 		h = hue
+	case t.accent:
+		h = accent + t.h
 	}
 	c := s.Oklch(t.l, t.c, h).SRGB()
 	if t.a < 1 {
@@ -84,14 +90,14 @@ func (t tok) color(hue float32) s.Color {
 	return c
 }
 
-func (sp *spec) palette(hue float32) Palette {
+func (sp *spec) palette(hue, accent float32) Palette {
 	return Palette{
-		Base: sp.base.color(hue), Pane: sp.pane.color(hue), Raised: sp.raised.color(hue), Well: sp.well.color(hue),
-		Fill: sp.fill.color(hue), Fill2: sp.fill2.color(hue), Sel: sp.sel.color(hue), Line: sp.line.color(hue), Line2: sp.line2.color(hue),
-		Text: sp.text.color(hue), Text2: sp.text2.color(hue), Text3: sp.text3.color(hue), Text4: sp.text4.color(hue),
-		Accent: sp.accent.color(hue), AccentInk: sp.accentInk.color(hue), AccentSoft: sp.accentSoft.color(hue), AccentText: sp.accentText.color(hue),
-		Need: sp.need.color(hue), NeedSoft: sp.needSoft.color(hue), Work: sp.work.color(hue), Err: sp.err.color(hue), Ok: sp.ok.color(hue),
-		Scrim: sp.scrim.color(hue),
+		Base: sp.base.color(hue, accent), Pane: sp.pane.color(hue, accent), Raised: sp.raised.color(hue, accent), Well: sp.well.color(hue, accent),
+		Fill: sp.fill.color(hue, accent), Fill2: sp.fill2.color(hue, accent), Sel: sp.sel.color(hue, accent), Line: sp.line.color(hue, accent), Line2: sp.line2.color(hue, accent),
+		Text: sp.text.color(hue, accent), Text2: sp.text2.color(hue, accent), Text3: sp.text3.color(hue, accent), Text4: sp.text4.color(hue, accent),
+		Accent: sp.accent.color(hue, accent), AccentInk: sp.accentInk.color(hue, accent), AccentSoft: sp.accentSoft.color(hue, accent), AccentText: sp.accentText.color(hue, accent),
+		Need: sp.need.color(hue, accent), NeedSoft: sp.needSoft.color(hue, accent), Work: sp.work.color(hue, accent), Err: sp.err.color(hue, accent), Ok: sp.ok.color(hue, accent),
+		Scrim: sp.scrim.color(hue, accent),
 	}
 }
 
@@ -99,17 +105,23 @@ type pair struct{ light, dark Palette }
 
 var (
 	cacheMu sync.Mutex
-	cache   = map[float32]*pair{}
+	cache   = map[[2]float32]*pair{}
 )
 
-// Palettes returns the light and dark palettes of a chrome hue.
-func Palettes(hue float32) (light, dark Palette) {
+// Palettes returns the light and dark palettes of a chrome hue, with the
+// accent the window shows.
+func Palettes(hue float32) (light, dark Palette) { return PalettesOf(hue, AccentHue.Peek()) }
+
+// PalettesOf returns the light and dark palettes of a chrome hue and an
+// accent hue.
+func PalettesOf(hue, accent float32) (light, dark Palette) {
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
-	p := cache[hue]
+	k := [2]float32{hue, accent}
+	p := cache[k]
 	if p == nil {
-		p = &pair{lightSpec.palette(hue), darkSpec.palette(hue)}
-		cache[hue] = p
+		p = &pair{lightSpec.palette(hue, accent), darkSpec.palette(hue, accent)}
+		cache[k] = p
 	}
 	return p.light, p.dark
 }
@@ -137,12 +149,27 @@ func UITheme(p Palette, dark bool) *ui.Theme {
 // Hue is the chrome hue the windows show. Set it in a handler.
 var Hue = ui.NewSignal[float32](DefaultHue)
 
-// Apply sets the themes of the current window from the hue, and again as
-// the hue changes. Call it once in the window's view.
+// DefaultAccent is the hue of the violet accent.
+const DefaultAccent = 296
+
+// AccentHue is the hue of the accent the windows show. Set it in a handler.
+var AccentHue = ui.NewSignal[float32](DefaultAccent)
+
+// Accents are the hues of the accents settings.Accents names.
+var Accents = map[string]float32{"violet": DefaultAccent, "blue": 255, "teal": 195, "green": 150, "orange": 55, "pink": 350}
+
+// AccentOf returns the accent colour of a hue, in the light and the dark
+// appearance, for a swatch.
+func AccentOf(hue float32) (light, dark s.Color) {
+	return lightSpec.accent.color(0, hue), darkSpec.accent.color(0, hue)
+}
+
+// Apply sets the themes of the current window from the hues, and again as
+// they change. Call it once in the window's view.
 func Apply() {
 	c := ui.Current()
-	ui.Watch(Hue.Get, func(h, _ float32) {
-		l, d := Palettes(h)
+	ui.Watch(func() [2]float32 { return [2]float32{Hue.Get(), AccentHue.Get()} }, func(h, _ [2]float32) {
+		l, d := PalettesOf(h[0], h[1])
 		c.SetThemes(UITheme(l, false), UITheme(d, true))
 	})
 }
@@ -175,7 +202,7 @@ func HueOf(c s.Color) (float32, bool) {
 
 func token(pick func(*Palette) s.Color) func() s.Color {
 	return func() s.Color {
-		l, d := Palettes(Hue.Get())
+		l, d := PalettesOf(Hue.Get(), AccentHue.Get())
 		return s.LightDark(pick(&l), pick(&d))
 	}
 }

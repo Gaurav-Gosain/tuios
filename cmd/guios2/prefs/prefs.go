@@ -55,6 +55,13 @@ func (p *Prefs) Apply() {
 	ui.Watch(func() string { return p.Settings.Get().Appearance }, func(a, _ string) {
 		mygo.Theme.SetSource(mygo.ThemeSource(a))
 	})
+	ui.Watch(func() string { return p.Settings.Get().Accent }, func(a, _ string) {
+		h, ok := theme.Accents[a]
+		if !ok {
+			h = theme.DefaultAccent
+		}
+		theme.AccentHue.Set(h)
+	})
 	ui.Watch(func() string { return p.darkThemeID() }, func(id, _ string) {
 		h := float32(theme.DefaultHue)
 		if t, ok := roles.FromTheme(id); ok {

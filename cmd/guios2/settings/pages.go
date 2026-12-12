@@ -1,0 +1,275 @@
+package settings
+
+import (
+	"runtime"
+	"slices"
+	"strconv"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menus"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+var mac = runtime.GOOS == "darwin"
+
+var pages = []page{
+	{id: "general", title: locales.PageGeneral, sub: "How sessions start, and how guios starts.", icon: icon("settings"), groups: general},
+	{id: "appearance", title: locales.PageAppearance, sub: "How guios looks. Terminal colours come from the theme.", icon: icon("layers"), groups: appearance},
+	{id: "terminal", title: locales.PageTerminal, sub: "The text, the cursor and the input of the terminal panes.", icon: icon("terminal"), groups: terminal},
+	{id: "notifications", title: locales.PageNotifications, sub: "When and how guios tells you about a session.", icon: icon("bell"), groups: notifications},
+	{id: "git", title: locales.SetGit, sub: "Branches, changes and worktrees of the repositories that sessions use.", icon: icon("folder"), groups: git},
+	{id: "advanced", title: locales.PageAdvanced, sub: "The config file, the tuios daemon and the data of guios.", icon: icon("ellipsis"), groups: advanced},
+}
+
+func general(w *Window) []group {
+	sessions := []row{
+		{label: locales.SetNewSessionsStartIn(), control: choose(w, locales.SetNewSessionsStartIn(), func(s *settings.Settings) *string { return &s.NewSessionDir },
+			func() []opt[string] {
+				return opts([]string{"current", "project", "home"}, locales.SetDirCurrent(), locales.SetDirProject(), locales.SetDirHome())
+			})},
+		{label: locales.SetSessionName(), detail: locales.SetSessionNameDetail(), control: choose(w, locales.SetSessionName(), func(s *settings.Settings) *string { return &s.SessionName },
+			func() []opt[string] {
+				return opts([]string{proto.NameFocused, proto.NameLead, proto.NameFolder}, locales.SetNameFocused(), locales.SetNameLead(), locales.SetNameFolder())
+			})},
+		{label: locales.SetSidebarRows(), detail: locales.SetSidebarRowsDetail(), control: segments(w, locales.SetSidebarRows(), func(s *settings.Settings) *string { return &s.SidebarRows },
+			[]string{"detailed", "compact"}, locales.SetRowsDetailed(), locales.SetRowsCompact())},
+		{label: locales.SetFocusFollowsMouse(), detail: locales.SetFocusFollowsMouseDetail(), control: toggle(w, locales.SetFocusFollowsMouse(), func(s *settings.Settings) *bool { return &s.FocusFollowsMouse })},
+		{label: locales.SetAskBeforeClosing(), detail: locales.SetAskBeforeClosingDetail(), control: toggle(w, locales.SetAskBeforeClosing(), func(s *settings.Settings) *bool { return &s.ConfirmClose })},
+		{label: locales.SetSessionHistory(), detail: locales.SetSessionHistoryDetail(), control: toggle(w, locales.SetSessionHistory(), func(s *settings.Settings) *bool { return &s.SessionHistory })},
+	}
+	startup := []row{{label: locales.SetOpenAtLogin(), control: w.loginSwitch}}
+	if mac {
+		startup = append(startup, row{label: locales.SetAppIcon(), detail: locales.SetAppIconDetail(), control: choose(w, locales.SetAppIcon(), func(s *settings.Settings) *string { return &s.AppIcon },
+			func() []opt[string] {
+				return opts(settings.AppIcons, locales.SetAppIconBoth(), locales.SetAppIconDock(), locales.SetAppIconMenuBar())
+			})})
+	}
+	return []group{{title: locales.SetSessions(), rows: sessions}, {title: locales.SetStartup(), rows: startup}}
+}
+
+func (w *Window) loginSwitch() {
+	on := ui.NewSignal(w.d.AtLogin())
+	ui.Watch(on.Get, func(v, _ bool) {
+		if v == w.d.AtLogin() {
+			return
+		}
+		if err := w.d.SetAtLogin(v); err != nil {
+			w.d.Notify(locales.SetLoginFailed(err.Error()))
+			on.Set(!v)
+		}
+	})
+	ui.Switch(on, "").Label(locales.SetOpenAtLogin())
+}
+
+func appearance(w *Window) []group {
+	return []group{
+		{title: locales.SetBackground(), words: "colours colors dark light", head: w.themeCards},
+		{title: "Accent", words: "colour color focus selection button", head: w.accentDots},
+		{rows: []row{
+			{label: locales.SetAppearance(), words: "mode", control: segments(w, locales.SetAppearance(), func(s *settings.Settings) *string { return &s.Appearance },
+				[]string{"system", "light", "dark"}, locales.SetThemeSystem(), locales.SetThemeLight(), locales.SetThemeDark())},
+			{label: locales.SetLanguage(), control: choose(w, locales.SetLanguage(), func(s *settings.Settings) *string { return &s.Language }, languages)},
+			{label: locales.SetTranslucent(), detail: locales.SetTranslucentDetail(), control: toggle(w, locales.SetTranslucent(), func(s *settings.Settings) *bool { return &s.Vibrancy })},
+			{label: locales.SetDimUnfocused(), detail: locales.SetDimUnfocusedDetail(), control: toggle(w, locales.SetDimUnfocused(), func(s *settings.Settings) *bool { return &s.DimUnfocused })},
+		}},
+	}
+}
+
+var languageNames = map[string]string{"en": "English", "ja": "日本語", "zh-Hans": "简体中文"}
+
+func languages() []opt[string] {
+	out := []opt[string]{{"system", locales.SetLanguageSystem()}}
+	for _, l := range settings.Languages {
+		out = append(out, opt[string]{l, languageNames[l]})
+	}
+	return out
+}
+
+func terminal(w *Window) []group {
+	text := []row{
+		{label: locales.SetFont(), detail: locales.SetFontDetail(), words: "family monospace", control: choose(w, locales.SetFont(), func(s *settings.Settings) *string { return &s.FontFamily }, w.fonts)},
+		{label: locales.SetSize(), words: "font", control: choose(w, locales.SetSize(), func(s *settings.Settings) *float32 { return &s.FontSize }, w.sizes)},
+		{label: locales.SetLineHeight(), detail: locales.SetLineHeightDetail(), control: slide(w, locales.SetLineHeight(), func(s *settings.Settings) *float32 { return &s.LineHeight },
+			1, 2, 0.05, func(v float32) string { return strconv.FormatFloat(float64(v), 'f', 2, 32) + "×" })},
+		{label: locales.SetWeight(), words: "font bold", control: choose(w, locales.SetWeight(), func(s *settings.Settings) *int { return &s.FontWeight }, weights)},
+		{label: locales.SetLigatures(), detail: locales.SetLigaturesDetail(), control: toggle(w, locales.SetLigatures(), func(s *settings.Settings) *bool { return &s.Ligatures })},
+		{label: locales.SetThicken(), detail: locales.SetThickenDetail(), control: toggle(w, locales.SetThicken(), func(s *settings.Settings) *bool { return &s.Thicken })},
+	}
+	cursor := []row{
+		{label: locales.SetShape(), detail: locales.SetShapeDetail(), control: segments(w, locales.SetShape(), func(s *settings.Settings) *string { return &s.Cursor },
+			[]string{"block", "bar", "underline"}, locales.SetCursorBlock(), locales.SetCursorBar(), locales.SetCursorUnderline())},
+		{label: locales.SetBlink(), control: toggle(w, locales.SetBlink(), func(s *settings.Settings) *bool { return &s.CursorBlink })},
+	}
+	var input []row
+	if mac {
+		input = append(input, row{label: locales.SetOptionMeta(), detail: locales.SetOptionMetaDetail(), control: toggle(w, locales.SetOptionMeta(), func(s *settings.Settings) *bool { return &s.OptionAsAlt })})
+	}
+	input = append(input,
+		row{label: locales.SetCopyOnSelect(), detail: locales.SetCopyOnSelectDetail(), control: toggle(w, locales.SetCopyOnSelect(), func(s *settings.Settings) *bool { return &s.CopyOnSelect })},
+		row{label: locales.SetRightClick(), control: choose(w, locales.SetRightClick(), func(s *settings.Settings) *string { return &s.RightClick }, func() []opt[string] {
+			return opts([]string{"menu", "paste", "copyOrPaste"}, locales.SetRightClickMenu(), locales.SetRightClickPaste(), locales.SetRightClickCopyOrPaste())
+		})},
+		row{label: locales.SetClipboardRead(), detail: locales.SetClipboardReadDetail(), words: "osc 52", control: choose(w, locales.SetClipboardRead(), func(s *settings.Settings) *string { return &s.Clipboard }, func() []opt[string] {
+			return opts([]string{"ask", "allow", "deny"}, locales.SetAsk(), locales.SetAllow(), locales.SetDeny())
+		})},
+	)
+	scrolling := []row{
+		{label: locales.SetWheelScroll(), detail: locales.SetWheelScrollDetail(), words: "mouse", control: choose(w, locales.SetWheelScroll(), func(s *settings.Settings) *float32 { return &s.ScrollDiscrete }, wheelRows)},
+		{label: locales.SetTrackpadScroll(), detail: locales.SetTrackpadScrollDetail(), control: slide(w, locales.SetTrackpadScroll(), func(s *settings.Settings) *float32 { return &s.ScrollPrecision },
+			0.25, 4, 0.25, func(v float32) string { return num(v) + "×" })},
+	}
+	return []group{
+		{title: locales.SetText(), rows: text},
+		{title: locales.SetCursor(), rows: cursor},
+		{title: locales.SetInput(), rows: input},
+		{title: locales.SetScrolling(), rows: scrolling},
+	}
+}
+
+// Font is the font guios carries, which a FontFamily of "" names.
+const Font = "JetBrains Mono"
+
+func (w *Window) fonts() []opt[string] {
+	out := []opt[string]{{"", Font}, {"monospace", locales.SetFontSystem()}}
+	seen := map[string]bool{"": true, "monospace": true, Font: true}
+	add := func(name string) {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, opt[string]{name, name})
+		}
+	}
+	add(w.d.Settings.Peek().FontFamily)
+	for _, f := range ui.FontFamilies() {
+		if f.Monospaced {
+			add(f.Name)
+		}
+	}
+	return out
+}
+
+func (w *Window) sizes() []opt[float32] {
+	sizes := []float32{10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28}
+	if cur := w.d.Settings.Peek().FontSize; !slices.Contains(sizes, cur) {
+		sizes = append(sizes, cur)
+		slices.Sort(sizes)
+	}
+	out := make([]opt[float32], len(sizes))
+	for i, v := range sizes {
+		out[i] = opt[float32]{v, num(v)}
+	}
+	return out
+}
+
+func weights() []opt[int] {
+	return []opt[int]{{300, locales.SetWeightLight()}, {400, locales.SetWeightRegular()}, {500, locales.SetWeightMedium()}, {600, locales.SetWeightSemibold()}}
+}
+
+func wheelRows() []opt[float32] {
+	var out []opt[float32]
+	for _, n := range []int{1, 2, 3, 4, 5, 8} {
+		out = append(out, opt[float32]{float32(n), locales.SetScrollRows(n)})
+	}
+	return out
+}
+
+func notifications(w *Window) []group {
+	when := []row{
+		{label: locales.SetNotifyWaiting(), detail: locales.SetNotifyWaitingDetail(), control: toggle(w, locales.SetNotifyWaiting(), func(s *settings.Settings) *bool { return &s.NotifyWaiting })},
+		{label: locales.SetNotifyDone(), detail: locales.SetNotifyDoneDetail(), control: toggle(w, locales.SetNotifyDone(), func(s *settings.Settings) *bool { return &s.NotifyDone })},
+		{label: locales.SetNotifyFailed(), detail: locales.SetNotifyFailedDetail(), control: toggle(w, locales.SetNotifyFailed(), func(s *settings.Settings) *bool { return &s.NotifyFailed })},
+	}
+	how := []row{{label: locales.SetPlaySound(), control: toggle(w, locales.SetPlaySound(), func(s *settings.Settings) *bool { return &s.NotifySound })}}
+	if mac {
+		how = append(how,
+			row{label: locales.SetDockBadge(), detail: locales.SetDockBadgeDetail(), control: toggle(w, locales.SetDockBadge(), func(s *settings.Settings) *bool { return &s.DockBadge })},
+			row{label: locales.SetDockBounce(), detail: locales.SetDockBounceDetail(), control: toggle(w, locales.SetDockBounce(), func(s *settings.Settings) *bool { return &s.BounceDock })})
+	}
+	how = append(how, row{label: locales.SetTrayCounts(), detail: locales.SetTrayCountsDetail(), control: toggle(w, locales.SetTrayCounts(), func(s *settings.Settings) *bool { return &s.TrayCounts })})
+	return []group{{title: locales.SetNotifyWhen(), rows: when}, {title: locales.SetHow(), rows: how}}
+}
+
+func git(w *Window) []group {
+	return []group{{title: locales.SetGit(), detail: locales.SetGitDetail(), rows: []row{
+		{label: locales.SetGitStatus(), detail: locales.SetGitStatusDetail(), control: toggle(w, locales.SetGitStatus(), func(s *settings.Settings) *bool { return &s.GitStatus })},
+		{label: locales.SetDiffLayout(), detail: locales.SetDiffLayoutDetail(), control: choose(w, locales.SetDiffLayout(), func(s *settings.Settings) *string { return &s.DiffLayout }, func() []opt[string] {
+			return opts([]string{"auto", "unified", "split"}, locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit())
+		})},
+		{label: "New worktrees branch from", words: "worktree base", control: choose(w, "New worktrees branch from", func(s *settings.Settings) *string { return &s.WorktreeBase }, func() []opt[string] {
+			return opts([]string{"default", "current"}, "The default branch", "The branch you are on")
+		})},
+	}}}
+}
+
+func advanced(w *Window) []group {
+	fm := menus.FileManager()
+	conf := settings.Path()
+	log := session.DefaultDaemonLogPath()
+	restart := w.askRestart
+	if w.d.RestartDaemon == nil {
+		restart = nil
+	}
+	return []group{
+		{title: locales.SetConfiguration(), detail: locales.SetConfigurationDetail(), rows: []row{
+			{label: locales.SetConfigFile(), detail: proto.ShortDir(conf), mono: true, control: func() {
+				button(locales.CommonShowIn(fm), func() { w.ensureConfig(); w.d.Reveal(conf) })()
+				button(locales.CommonOpen(), func() { w.ensureConfig(); w.open(conf) })()
+			}},
+		}},
+		{title: locales.SetBackgroundService(), detail: locales.SetBackgroundServiceDetail(), words: "daemon service", rows: []row{
+			{label: locales.SetDaemonStatus(), detail: w.Service(), control: func() {
+				if restart != nil {
+					button(locales.CommonRestart(), restart)()
+				}
+			}},
+			{label: locales.SetLog(), detail: proto.ShortDir(log), mono: true, control: button(locales.CommonShow(), func() { w.d.Reveal(log) })},
+		}},
+		{title: locales.SetData(), detail: locales.SetDataDetail(), rows: []row{
+			{label: locales.SetFolder(), detail: proto.ShortDir(proto.Dir()), mono: true, control: button(locales.CommonShowIn(fm), func() { w.open(proto.Dir()) })},
+			{label: locales.SetReset(), detail: locales.SetResetDetail(), control: button(locales.SetResetButton(), w.askReset)},
+		}},
+	}
+}
+
+func (w *Window) open(path string) {
+	if err := w.d.Open(path); err != nil {
+		w.d.Notify(err.Error())
+	}
+}
+
+func (w *Window) ensureConfig() {
+	if !exists(settings.Path()) {
+		w.save(w.d.Settings.Peek())
+	}
+}
+
+func (w *Window) askRestart() {
+	w.asker.Ask(dialog.Ask{
+		Icon: dialog.IconWarn, Title: locales.ConfirmRestartServiceTitle(), Detail: locales.RestartServiceDetail(),
+		Action: locales.CommonRestart(), Destroy: true,
+		Run: func() {
+			if err := w.d.RestartDaemon(); err != nil {
+				w.d.Notify(err.Error())
+			}
+			w.refreshService()
+		},
+	})
+}
+
+func (w *Window) askReset() {
+	w.asker.Ask(dialog.Ask{
+		Icon: dialog.IconWarn, Title: locales.SetResetTitle(), Detail: locales.SetResetConfirmDetail(),
+		Action: locales.SetResetAction(), Destroy: true,
+		Run: func() {
+			w.update(func(s *settings.Settings) {
+				hosts := s.Hosts
+				*s = settings.Default()
+				s.Hosts = hosts
+			})
+		},
+	})
+}

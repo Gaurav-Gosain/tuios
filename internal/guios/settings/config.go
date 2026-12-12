@@ -110,6 +110,7 @@ var keys = []key{
 
 	choiceKey("window-theme", "the app's appearance", func(s *Settings) *string { return &s.Appearance }, "system", "light", "dark"),
 	choiceKey("language", "the language of the app. system follows the language of the system", func(s *Settings) *string { return &s.Language }, append([]string{"system"}, Languages...)...),
+	choiceKey("accent", "the colour of focus, selection and the main button", func(s *Settings) *string { return &s.Accent }, Accents...),
 	boolKey("window-translucent", "let the desktop show through the window", func(s *Settings) *bool { return &s.Vibrancy }),
 
 	stringKey("font-family", "the font of the terminals. Empty is JetBrainsMono Nerd Font Mono, which guios carries. monospace is the monospace font of the system. A font that is missing or not monospaced falls back to the font guios carries", func(s *Settings) *string { return &s.FontFamily }),
