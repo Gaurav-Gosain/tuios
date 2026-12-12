@@ -170,7 +170,14 @@ func cleanHTML(s string, opt Options) string {
 	s = rx().htmlPicture.ReplaceAllStringFunc(s, func(m string) string { return picture(m, opt.Dark) })
 	s = rx().htmlLink.ReplaceAllStringFunc(s, func(m string) string {
 		g := rx().htmlLink.FindStringSubmatch(m)
-		return "[" + rx().htmlImage.ReplaceAllStringFunc(g[2], htmlImageWords) + "](" + g[1] + ")"
+		text := rx().htmlImage.ReplaceAllStringFunc(g[2], htmlImageWords)
+		if plain := rx().htmlTag.ReplaceAllString(text, ""); strings.TrimSpace(plain) == "" {
+			if lineTag.MatchString(text) {
+				return text
+			}
+			return plain
+		}
+		return "[" + text + "](" + linkAddress(strings.Trim(g[1], " \t\n\f\r")) + ")"
 	})
 	s = rx().htmlHeading.ReplaceAllStringFunc(s, func(m string) string {
 		g := rx().htmlHeading.FindStringSubmatch(m)
@@ -286,6 +293,45 @@ func imageWords(alt string) string {
 		alt = strings.TrimRight(cut, " ,.;:") + "…"
 	}
 	return "\\[Image: " + strings.NewReplacer("[", "\\[", "]", "\\]").Replace(alt) + "\\]"
+}
+
+func tagStart(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '/' || c == '!' || c == '?'
+}
+
+var lineTag = regexp.MustCompile(`(?i)</?(br|hr)\b`)
+
+func linkAddress(u string) string {
+	var b strings.Builder
+	for i := 0; i < len(u); i++ {
+		c := u[i]
+		switch {
+		case c <= ' ',
+			c == '\\' && i+1 == len(u) && (len(u)-len(strings.TrimRight(u, `\`)))%2 == 1,
+			c == '`',
+			c == '<' && (i == 0 || i+1 < len(u) && tagStart(u[i+1])):
+			fmt.Fprintf(&b, "%%%02X", c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	out := b.String()
+	depth, balanced := 0, true
+	for i := 0; i < len(out); i++ {
+		switch out[i] {
+		case '\\':
+			i++
+		case '(':
+			depth++
+		case ')':
+			depth--
+			balanced = balanced && depth >= 0
+		}
+	}
+	if !balanced || depth != 0 {
+		out = strings.NewReplacer("(", "%28", ")", "%29").Replace(out)
+	}
+	return out
 }
 
 const imageWordsMax = 40
