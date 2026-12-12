@@ -127,7 +127,14 @@ func SafeName(name string) string {
 		for cut > 0 && !utf8.RuneStart(name[cut]) {
 			cut--
 		}
-		name = name[:cut] + ext
+		base := strings.TrimRight(name[:cut], " .")
+		if strings.Trim(base, ". ") == "" {
+			base = "file"
+		}
+		name = base + ext
+		if stem, _, _ := strings.Cut(name, "."); slices.Contains(windowsReserved, strings.ToUpper(stem)) {
+			name = "_" + name
+		}
 	}
 	return name
 }
