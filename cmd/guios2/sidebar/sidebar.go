@@ -1,0 +1,240 @@
+// Package sidebar is the left column of guios2: search, the Agents and
+// Files entries, the sessions with a layout glyph each, the panes of the
+// shown session, and the machine and settings at the foot.
+//
+// The session list is a ui.List keyed by session id: it makes only the
+// rows in view, and a change to one session repaints or rebinds that row
+// alone. Every row reads the store's signals and calls its commands.
+package sidebar
+
+import (
+	"os"
+	"strconv"
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+)
+
+// Options connect the sidebar to the parts of the app other streams own.
+// Each may be nil: its entry then does nothing, or does the plain thing
+// the store can do alone.
+type Options struct {
+	// Search opens the command palette.
+	Search func()
+	// Agents opens the agents view; Files the files panel, and FilesOpen
+	// tells whether it shows.
+	Agents    func()
+	Files     func()
+	FilesOpen ui.Reader[bool]
+	// NewSession starts a session. Nil starts one with the store, after
+	// the shown session.
+	NewSession func()
+	// Settings opens the settings on a page ("" for the first, "hosts"
+	// for the machines).
+	Settings func(page string)
+	// Key returns the key of a tuios action as the user binds it, for a
+	// hint, "" for none.
+	Key func(action string) string
+	// Machine is the name of this machine. Empty reads the host name.
+	Machine string
+}
+
+// Sidebar is the sidebar's state.
+type Sidebar struct {
+	st       *store.Store
+	o        Options
+	renaming *ui.Signal[string]
+	closing  *ui.Signal[string]
+}
+
+// New returns a sidebar over st.
+func New(st *store.Store, o Options) *Sidebar {
+	if o.Machine == "" {
+		o.Machine = shortHost()
+	}
+	return &Sidebar{st: st, o: o, renaming: ui.NewSignal(""), closing: ui.NewSignal("")}
+}
+
+func shortHost() string {
+	name, _ := os.Hostname()
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		name = name[:i]
+	}
+	return name
+}
+
+var (
+	column    = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	search    = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.NoShrink(true), s.Margin(0, 0, 10, 0))
+	searchTxt = s.Of(s.FontSize(13), s.Grow(1), s.SingleLine(true))
+	keyHint   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true))
+	nav       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.NoShrink(true))
+	navIcon   = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
+	navText   = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
+	badge     = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
+	section   = s.Of(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 0, 0), s.Align(s.Center), s.NoShrink(true))
+	secText   = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
+	iconBtn   = s.Of(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
+	btnIcon  = s.Of(s.Width(15), s.Height(15))
+	foot     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Padding(4, 0, 0, 0), s.Gap(2), s.Align(s.Center), s.NoShrink(true))
+	hairline = s.Of(s.Height(1), s.Margin(0, -8), s.NoShrink(true))
+	machine  = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Shrink(1), s.MinWidth(0),
+		s.Hover(s.Background(s.Palette.SurfacePressed)))
+	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
+	machName = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
+	chevron  = s.Of(s.Width(12), s.Height(12), s.NoShrink(true))
+	hover    = s.Hover(s.Background(s.Palette.SurfacePressed))
+)
+
+// View makes the sidebar's content in the current parent. Pass it as
+// shell.Options.Sidebar.
+func (sb *Sidebar) View(*store.Store) {
+	ui.Column().Style(column).Children(func() {
+		sb.searchRow()
+		sb.navRows()
+		sb.sessionsHeader()
+		sb.sessionList()
+		ui.Box().Style(hairline, s.Background(theme.Line))
+		sb.footer()
+	})
+	sb.closeDialog()
+}
+
+func (sb *Sidebar) searchRow() {
+	ui.Row().Style(search, s.Background(theme.Fill), hover, s.Cursor(s.CursorPointer)).
+		Role(ui.RoleButton).Label(locales.CommonSearch()).
+		OnClick(func() { call(sb.o.Search) }).
+		Children(func() {
+			ui.Icon(searchIcon).Style(navIcon, s.Width(14), s.Height(14), s.TextColor(theme.Text3))
+			ui.Text(locales.CommonSearch()).Style(searchTxt, s.TextColor(theme.Text3))
+			if k := sb.key("palette.open"); k != "" {
+				ui.Text(k).Style(keyHint, s.TextColor(theme.Text4))
+			}
+		})
+}
+
+func (sb *Sidebar) navRows() {
+	needs := ui.NewMemo(func() int { return needCount(sb.st) })
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(locales.CockpitTitle()).
+		OnClick(func() { call(sb.o.Agents) }).
+		Children(func() {
+			ui.Icon(agentsIcon).Style(navIcon, s.TextColor(theme.Text2))
+			ui.Text(locales.CockpitTitle()).Style(navText, s.TextColor(theme.Text))
+			ui.Show(func() bool { return needs.Get() > 0 }, func() {
+				ui.Text(func() string { return strconv.Itoa(needs.Get()) }).Style(badge, s.Background(theme.NeedSoft), s.TextColor(theme.Need))
+			})
+		})
+	open := sb.o.FilesOpen
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+		if open != nil && open.Get() {
+			return theme.Sel()
+		}
+		return s.Transparent
+	})).Role(ui.RoleButton).Label(locales.SideFiles()).
+		OnClick(func() { call(sb.o.Files) }).
+		Children(func() {
+			ui.Icon(folderIcon).Style(navIcon, s.TextColor(theme.Text2))
+			ui.Text(locales.SideFiles()).Style(navText, s.TextColor(theme.Text))
+		})
+}
+
+func needCount(st *store.Store) int {
+	n := 0
+	for _, id := range st.Sessions.Get() {
+		sess := st.Session(id)
+		if sess == nil {
+			continue
+		}
+		for _, pid := range sess.Panes.Get() {
+			if p := st.Pane(pid); p != nil && p.Status.Get() == proto.Waiting {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (sb *Sidebar) sessionsHeader() {
+	ui.Row().Style(section).Children(func() {
+		ui.Text(locales.PaletteSessions()).Style(secText, s.TextColor(theme.Text3))
+		tip := locales.ActionNewSession()
+		if k := sb.key("session.new"); k != "" {
+			tip += " (" + k + ")"
+		}
+		ui.Box().Style(iconBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.ActionNewSession()).Tooltip(tip).
+			OnClick(sb.newSession).
+			Children(func() { ui.Icon(plusIcon).Style(btnIcon) })
+	})
+}
+
+func (sb *Sidebar) newSession() {
+	if sb.o.NewSession != nil {
+		sb.o.NewSession()
+		return
+	}
+	sb.st.NewSession(sb.st.Selected.Peek())
+}
+
+func (sb *Sidebar) footer() {
+	conn := sb.st.Conn
+	ui.Row().Style(foot).DragWindow().Children(func() {
+		ui.Row().Style(machine, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(sb.o.Machine).
+			Tooltip(func() string {
+				switch conn.Get().Phase {
+				case store.Connecting:
+					return sb.o.Machine + " · " + locales.StatusConnecting()
+				case store.Lost:
+					return sb.o.Machine + " · " + locales.StatusDisconnected()
+				}
+				return sb.o.Machine
+			}).
+			OnClick(func() { sb.settings("hosts") }).
+			Children(func() {
+				ui.Box().Style(dot, s.Background(func() s.Color {
+					switch conn.Get().Phase {
+					case store.Connected:
+						return theme.Ok()
+					case store.Lost:
+						return theme.Err()
+					}
+					return theme.Text4()
+				}))
+				ui.Text(sb.o.Machine).Style(machName, s.TextColor(theme.Text))
+				ui.Icon(chevronIcon).Style(chevron, s.TextColor(theme.Text3))
+			})
+		ui.Box().Style(s.Grow(1))
+		tip := locales.SettingsTitle()
+		if k := sb.key("settings.open"); k != "" {
+			tip += " (" + k + ")"
+		}
+		ui.Box().Style(iconBtn, s.Width(30), s.Height(30), s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.SettingsTitle()).Tooltip(tip).
+			OnClick(func() { sb.settings("") }).
+			Children(func() { ui.Icon(gearIcon).Style(btnIcon, s.Width(16), s.Height(16)) })
+	})
+}
+
+func (sb *Sidebar) settings(page string) {
+	if sb.o.Settings != nil {
+		sb.o.Settings(page)
+	}
+}
+
+func (sb *Sidebar) key(action string) string {
+	if sb.o.Key == nil {
+		return ""
+	}
+	return sb.o.Key(action)
+}
+
+func call(fn func()) {
+	if fn != nil {
+		fn()
+	}
+}
