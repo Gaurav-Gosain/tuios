@@ -17,7 +17,7 @@ func startSubscribeDaemon(t *testing.T) *session.VerbClient {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	xdg.Reload()
 
-	d := session.NewDaemon(&session.DaemonConfig{Version: "test", DisableAutoRestore: true})
+	d := session.NewDaemon(&session.DaemonConfig{Version: "test", DisableAutoRestore: true, SharedProcess: true})
 	if err := d.Start(); err != nil {
 		t.Fatalf("daemon Start: %v", err)
 	}
