@@ -1261,6 +1261,8 @@ type OS struct {
 	askpass             askpassState
 	prompt              promptState
 	pressingTapeKeys    bool
+	tapeDrove           bool
+	remoteDrove         bool
 	runningScriptAction bool
 	hooksWaitTold       bool
 	fileClip            fileops.Clipboard

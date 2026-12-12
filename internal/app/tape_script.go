@@ -88,6 +88,7 @@ func (m *OS) PressKeys(keys []string) error {
 	defer func() { m.ScriptMode = wasScript }()
 	wasPressing := m.pressingTapeKeys
 	m.pressingTapeKeys = true
+	m.tapeDrove = true
 	defer func() { m.pressingTapeKeys = wasPressing }()
 	for _, msg := range msgs {
 		_, cmd := handler(msg, m)

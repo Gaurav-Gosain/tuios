@@ -862,6 +862,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.applyScrollAnchors()
 	switch {
 	case isRemoteKey(msg):
+		m.remoteDrove = true
 		prev := m.ProcessingRemoteKeys
 		m.ProcessingRemoteKeys = true
 		defer func() { m.ProcessingRemoteKeys = prev }()
@@ -871,6 +872,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if isPersonInput(msg) {
 		m.commandFocusMoved = false
+		m.tapeDrove, m.remoteDrove = false, false
 	} else if _, routed := msg.(RemoteCommandMsg); routed || m.ProcessingRemoteKeys {
 		before := m.focusedWindowID()
 		m.commandDriving = true

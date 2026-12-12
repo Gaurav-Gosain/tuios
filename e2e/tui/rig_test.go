@@ -210,6 +210,22 @@ func TestRigTapeOpensTheAgentThread(t *testing.T) {
 			if strings.Contains(term.Screen().Text(), answer) {
 				t.Fatalf("ASSERTION: a tape outside a rig read the conversation\n%s", term.Snapshot())
 			}
+			const later = "The rig agent wrote this later"
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.WriteString(atRecord("second", later) + "\n")
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			stayTrue(t, "the thread a tape opened reads nothing when the agent writes more", 2*time.Second, func() (bool, string) {
+				s := term.Screen().Text()
+				return !strings.Contains(s, answer) && !strings.Contains(s, later), s
+			})
 			saveArtifact(t, term, artifactDir(t), "rig-thread-off")
 		})
 	}

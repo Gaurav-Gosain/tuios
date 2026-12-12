@@ -91,7 +91,7 @@ func (m *OS) inboxNonce() string {
 }
 
 func (m *OS) notThePersonsKey() bool {
-	return m.ProcessingRemoteKeys || (m.pressingTapeKeys && !m.inRig())
+	return m.ProcessingRemoteKeys || m.remoteDrove || ((m.pressingTapeKeys || m.tapeDrove) && !m.inRig())
 }
 
 var rigClient = os.Getenv("TUIOS_RIG") == "1"
