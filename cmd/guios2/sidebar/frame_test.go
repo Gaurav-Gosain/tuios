@@ -1,0 +1,99 @@
+package sidebar
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+)
+
+func mockState() *proto.State {
+	p := func(id, title, dir string) proto.Pane {
+		return proto.Pane{ID: id, Title: title, Process: title, Shell: "zsh", Dir: dir, Status: proto.Idle}
+	}
+	web := proto.Session{ID: "web", Name: "web", Project: "devbox", Workspace: 1, Focus: "w1",
+		Workspaces: []proto.Workspace{{N: 1, Panes: 3}, {N: 2, Panes: 1}},
+		Panes:      []proto.Pane{p("w1", "auth-refresh", "/src/web"), p("w2", "go test", "/src/web"), p("w3", "tail -f api.log", "/src/web/logs")},
+		Layout: &proto.Layout{Row: true, Ratio: 0.6, A: &proto.Layout{Pane: "w1"},
+			B: &proto.Layout{Ratio: 0.5, A: &proto.Layout{Pane: "w2"}, B: &proto.Layout{Pane: "w3"}}}}
+	web.Panes[0].Agent, web.Panes[0].Status = "claude", proto.Waiting
+	api := proto.Session{ID: "api", Name: "api", Project: "devbox", Workspace: 1,
+		Panes:  []proto.Pane{p("a1", "claude", "/src/api"), p("a2", "zsh", "/src/api")},
+		Layout: &proto.Layout{Row: true, Ratio: 0.5, A: &proto.Layout{Pane: "a1"}, B: &proto.Layout{Pane: "a2"}}}
+	api.Panes[0].Agent, api.Panes[0].Status = "claude", proto.Working
+	tuios := proto.Session{ID: "tuios", Name: "tuios", Project: "laptop", Workspace: 1,
+		Panes:  []proto.Pane{p("t1", "nvim", "/dev/tuios"), p("t2", "zsh", "/dev/tuios")},
+		Layout: &proto.Layout{Row: true, Ratio: 0.5, A: &proto.Layout{Pane: "t1"}, B: &proto.Layout{Pane: "t2"}}}
+	infra := proto.Session{ID: "infra", Name: "infra", Project: "build-01", Workspace: 1, Panes: []proto.Pane{p("i1", "terraform", "/infra")}}
+	infra.Panes[0].Status = proto.Failed
+	dot := proto.Session{ID: "dotfiles", Name: "dotfiles", Project: "laptop", Workspace: 1, Panes: []proto.Pane{p("d1", "zsh", "/dotfiles")}}
+	st := &proto.State{Viewed: "web"}
+	for _, ss := range []proto.Session{web, api, tuios, infra, dot} {
+		ss.Pane = ss.Panes[0]
+		st.Sessions = append(st.Sessions, ss)
+	}
+	return st
+}
+
+const frameFont = "JetBrainsMono NFM"
+
+func registerFrameFont(t *testing.T) {
+	for _, w := range []string{"Regular", "Medium", "SemiBold", "Bold"} {
+		b, err := os.ReadFile("/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-" + w + ".ttf")
+		if err != nil {
+			t.Skipf("no frame font: %v", err)
+		}
+		if err := ui.RegisterFont(b, frameFont); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestFrames writes the window at 2x, dark and light, to the folder
+// GUIOS2_FRAMES names, for a side by side look with the mocks.
+func TestFrames(t *testing.T) {
+	dir := os.Getenv("GUIOS2_FRAMES")
+	if dir == "" {
+		t.Skip("GUIOS2_FRAMES is not set")
+	}
+	registerFrameFont(t)
+	for _, dark := range []bool{true, false} {
+		st := store.New(&fakeDaemon{})
+		st.Conn.Set(store.Conn{Phase: store.Connected})
+		st.Apply(mockState())
+		sb := New(st, Options{Machine: "devbox", Key: func(a string) string {
+			if a == "palette.open" {
+				return "⌘K"
+			}
+			return ""
+		}})
+		sh := shell.New(st, shell.Options{Sidebar: sb.View})
+		tt := ui.NewTesterWith(func() {
+			ui.Current().Root().Style(s.Font(frameFont))
+			sh.View()
+		}, 1440, 900, ui.TesterOptions{Dark: dark})
+		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: 52})
+		tt.SetScale(2)
+		tt.Frame()
+		name := "sidebar-light.png"
+		if dark {
+			name = "sidebar-dark.png"
+		}
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		tt.Close()
+	}
+}
