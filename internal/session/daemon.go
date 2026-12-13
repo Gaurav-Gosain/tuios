@@ -1238,11 +1238,11 @@ func (d *Daemon) serve() {
 
 	go d.handleSignals()
 	d.startAccepting()
-	go d.cleanupLoop()
-	go d.stallMonitor()
-	go d.silentMonitor()
-	go d.agentMonitor()
-	go d.listingNotifier()
+	d.goTracked(d.cleanupLoop)
+	d.goTracked(d.stallMonitor)
+	d.goTracked(d.silentMonitor)
+	d.goTracked(d.agentMonitor)
+	d.goTracked(d.listingNotifier)
 	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }
 
