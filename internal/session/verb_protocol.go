@@ -1853,6 +1853,20 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbStreamPane,
 		},
+		"report-viewer": {
+			scope: scopeRead,
+			link:  needList,
+			params: []verbParam{
+				sessionParam,
+				windowParam,
+				{Name: "viewer", Type: "object"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+			},
+			handler: (*Daemon).verbReportViewer,
+		},
 		"pane-history": {
 			scope: scopeRead,
 			link:  needList,

@@ -52,6 +52,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 	"stream-pane": {"session": tS, "session_id": tD, "window": tP, "from_seq": tI, "boot_id": tI, "lease_cols": tI,
 		"lease_rows": tI, "fit": tI, "yield": tI, "repaint_on_resize": tI, "row_ids": tI, "cell_width": tI,
 		"cell_height": tI, "viewer": tI},
+	"report-viewer": {"session": tS, "window": tP, "viewer": tI},
 	"wait-for": {"condition": tI, "session": tS, "window": tP, "any_session": tX, "pattern": tI, "source": tI, "new": tI,
 		"idle": tI, "until": tI, "thread": tI, "command_seq": tI, "timeout": tI, "select": tX, "under": tX, "every": tI,
 		"name": tX, "pid": tX, "path": tX},
