@@ -52,6 +52,14 @@ the pane. Ctrl-C and every other key reach the program in the pane. Close
 this terminal, or end pane-view with a signal, to stop viewing. The pane and
 its session keep running.
 
+A TML window, such as tuios tml show --pane opens, shows a surface rather
+than a program. pane-view draws the surface as tuios draws it, in your tuios
+theme, at the size of this terminal, and gives it your keys, clicks and
+pastes. In a popup, an esc the surface does not use closes it. Run inside a
+tuios pane, pane-view draws the surface but gives it no input, and its last
+line says so. A TML window on another machine (-s HOST:SESSION) shows its
+placeholder instead.
+
 pane-view does not attach. With --size follow (the default), the pane takes
 this terminal's size while no tuios client shows the session; with several
 viewers, the largest. When the last viewer leaves, the pane goes back to its
@@ -87,8 +95,8 @@ When pane-view shows a pane, it first writes the pane's history, up to
 --history rows, into this terminal's scrollback.
 
 Exit status: the status of the pane's program, 128 plus the signal that
-ended it, 3 when the pane's window closed with its program still running,
-and 1 for an error.`,
+ended it, 3 when the pane's window closed with its program still running
+or its TML surface closed, and 1 for an error.`,
 		Example: `  # Show the pane named build of the session work
   tuios pane-view -s work -w build
 
@@ -255,6 +263,9 @@ func runPaneView(o paneViewOptions) error {
 	in, out := os.Stdin, os.Stdout
 	if !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
 		return errfmt.Errorf("pane-view needs a terminal on its input and output")
+	}
+	if win, ok := paneViewTMLTarget(o); ok {
+		return runTMLPaneView(o, win)
 	}
 	v := &paneView{host: o.host, session: o.session, window: o.window, follow: o.follow, own: o.own, history: o.history, rex: o.rex, rexBin: o.rexBin, in: in, out: out}
 	v.cols, v.rows = v.termSize()
