@@ -55,6 +55,12 @@ type farPathRig struct {
 func newFarPathRig(t *testing.T, farPolicy, clientConfig string) *farPathRig {
 	t.Helper()
 	r := &farPathRig{base: t.TempDir(), remote: remoteMachine(t)}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the near daemon's %s", daemonLogTail(r.base, 80))
+			t.Logf("the far daemon's %s", daemonLogTail(r.remote, 80))
+		}
+	})
 	if farPolicy != "" {
 		writeRemoteConfig(t, r.remote, farPolicy)
 	}
