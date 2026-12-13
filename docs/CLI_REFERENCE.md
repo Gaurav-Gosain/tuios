@@ -4515,6 +4515,15 @@ session's clients do not change. The daemon answers the requests a program
 sends to its terminal, so `pane-view` keeps them from the outer terminal,
 which would answer them a second time.
 
+A TML window, such as `tuios tml show --pane` opens, shows a surface rather
+than a program. `pane-view` draws the surface as tuios draws it, in your
+tuios theme, at the size of this terminal, and gives it your keys, clicks and
+pastes over `tml-input`. It reads the surface with `tml-get` and follows it
+with the `tml-surface` events. In a popup, an esc the surface does not use
+closes it. Run inside a tuios pane, `pane-view` draws the surface but gives
+it no input, and its last line says so. A TML window on another machine
+(`-s HOST:SESSION`) shows its placeholder instead.
+
 With `--size follow` (the default), the pane takes this terminal's size while
 no tuios client shows the session. With several viewers, the largest decides.
 When the last viewer leaves, the pane goes back to its own size. While a
@@ -4562,7 +4571,8 @@ the scrollback of this terminal, up to `--history` rows. See
 Exit status:
 - the status of the pane's program when it exits
 - 128 plus the signal that ended the pane's program, or ended `pane-view`
-- 3 when the pane's window closes while its program runs
+- 3 when the pane's window closes while its program runs, or its TML surface
+  closes
 - 1 for an error, such as a pane or session that does not exist
 
 **Flags:**

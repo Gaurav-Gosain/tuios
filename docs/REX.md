@@ -142,8 +142,9 @@ pane. It also lists the agents, the workspaces and the panes.
 `tuios_open_pane` lists the tuios panes on this machine. The pane you pick
 shows in a new Rex split beside the focused block. The split runs
 `tuios pane-view`, so the pane gets Rex's scrollback and selection, and its
-agent state shows in Rex. Close the split, and the pane keeps running in
-tuios.
+agent state shows in Rex. A TML pane, such as `tuios tml show --pane` opens,
+shows its surface, and takes your keys and clicks. Close the split, and the
+pane keeps running in tuios.
 
 The list also has one row "All panes of SESSION" for each session. Pick it
 to show each pane of that session, as `tuios_mirror_session` does.
