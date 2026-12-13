@@ -53,6 +53,9 @@ type gfxSeg struct {
 	follows bool
 
 	pins bool
+
+	file bool
+	span int
 }
 
 const (
@@ -97,9 +100,12 @@ type gfxScanner struct {
 	frameContinues bool
 	cmdQuery       bool
 	otherQuery     bool
+	fileCmd        bool
 }
 
 const maxCUP = 16
+
+const maxFileCmd = 4096
 
 func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
 	buf := data
@@ -136,9 +142,14 @@ func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
 	endCmd := func(at int) {
 		s.state = gfxGround
 		if !s.cmdFrame {
+			if s.fileCmd {
+				emit(at)
+				s.fileCmd = false
+			}
 			s.closeSpan(base + int64(at))
 			return
 		}
+		s.fileCmd = false
 		cur.last = s.cmdLast
 		emit(at)
 		cur.frame = false
@@ -206,6 +217,18 @@ func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
 			}
 			k := i + j
 			keys := buf[cmdStart+3 : k]
+			s.fileCmd = false
+			if !s.inFrame && !s.otherChunk && fileTransmitKeys(keys) {
+				if bytes.Contains(buf[k:], []byte("\x1b\\")) {
+					s.fileCmd = true
+				} else if len(buf)-cmdStart <= maxFileCmd {
+					emit(cmdStart)
+					s.carry = append([]byte(nil), buf[cmdStart:]...)
+					s.state = gfxGround
+					s.keepTail(buf[:cmdStart])
+					return segs, saw
+				}
+			}
 			s.classify(keys)
 			if !s.cmdQuery {
 				saw = true
@@ -229,9 +252,14 @@ func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
 				}
 				cur.id, cur.alt, cur.moves, cur.keep = s.frameID, s.frameAlt, s.frameMoves, s.frameKeep
 				cur.key = s.frameKey
+				cur.file = s.fileCmd
 				s.inFrame = true
 			} else {
+				if s.fileCmd {
+					emit(cmdStart)
+				}
 				cur.pins = true
+				cur.file = s.fileCmd
 			}
 			if buf[k] == ';' {
 				i = k + 1
@@ -434,6 +462,24 @@ func (s *gfxScanner) classify(keys []byte) {
 	}
 }
 
+func fileTransmitKeys(keys []byte) bool {
+	action, medium, more := byte('t'), byte('d'), false
+	for kv := range bytes.SplitSeq(keys, []byte{','}) {
+		if len(kv) < 3 || kv[1] != '=' {
+			continue
+		}
+		switch kv[0] {
+		case 'a':
+			action = kv[2]
+		case 't':
+			medium = kv[2]
+		case 'm':
+			more = string(kv[2:]) == "1"
+		}
+	}
+	return (action == 't' || action == 'T') && (medium == 's' || medium == 't' || medium == 'f') && !more
+}
+
 func idless(f, older *queuedFrame) bool {
 	return f.id == 0 && older.id == 0 && f.key != "" && f.follows && f.key == older.key && f.alt == older.alt
 }
@@ -458,7 +504,11 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 		}
 		b := sg.b
 		plain := false
-		if start := sg.end - int64(len(b)); start < sub.seen {
+		n := len(b)
+		if sg.span > 0 {
+			n = sg.span
+		}
+		if start := sg.end - int64(n); start < sub.seen {
 			b = b[sub.seen-start:]
 			if sg.frame {
 				plain = true
@@ -479,7 +529,7 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 					continue
 				}
 				sub.skipSpan = false
-				if start := sg.end - int64(len(b)); end > start {
+				if start := sg.end - int64(n); end > start && sg.span == 0 {
 					b = b[end-start:]
 				}
 			}

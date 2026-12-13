@@ -807,6 +807,7 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub.frames.Store(frames)
 	sub.acks.Store(acks)
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
+	sub.mediaReader.Store(mediaReaderFor(cs))
 	cs.mu.Lock()
 	if s, claimed := cs.ptySubscriptions[payload.PTYID]; claimed && s == nil {
 		cs.ptySubscriptions[payload.PTYID] = sub

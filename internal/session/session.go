@@ -3583,6 +3583,7 @@ type ptySubscriber struct {
 	gfxHold           atomic.Bool
 	gfxSent, gfxTaken atomic.Uint64
 	gfxWake           chan struct{}
+	mediaReader       atomic.Int32
 
 	seen      int64
 	skipFrame bool
@@ -4705,6 +4706,13 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
 	}
 	if saw {
 		p.graphicsAt.Store(time.Now().UnixNano())
+	}
+	if fan := p.fanOutMedia(segs); fan != nil {
+		for clientID, sub := range p.subscribers {
+			p.route(clientID, sub, fan.segsFor(sub, segs))
+		}
+		fan.finish()
+		return
 	}
 	for clientID, sub := range p.subscribers {
 		p.route(clientID, sub, segs)
