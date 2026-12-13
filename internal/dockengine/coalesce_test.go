@@ -84,6 +84,7 @@ func TestDockEngineDropsAnIntervalMidRun(t *testing.T) {
 	}
 	engine := New([]*Component{comp}, nil)
 	t.Cleanup(engine.Stop)
+	comp = engine.comps[comp.Name]
 	engine.Start()
 
 	deadline := time.Now().Add(5 * time.Second)

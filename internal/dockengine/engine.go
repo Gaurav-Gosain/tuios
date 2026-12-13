@@ -153,10 +153,11 @@ func New(comps []*Component, folder func(RailContext) string) *Engine {
 		cancel:   cancel,
 		eventDue: map[string]time.Time{},
 	}
-	for _, c := range comps {
-		if _, dup := e.comps[c.Name]; dup {
+	for _, in := range comps {
+		if _, dup := e.comps[in.Name]; dup {
 			continue
 		}
+		c := new(*in)
 		if c.Refresh.Kind == config.DockRefreshPush {
 			c.revive = make(chan struct{}, 1)
 		}
