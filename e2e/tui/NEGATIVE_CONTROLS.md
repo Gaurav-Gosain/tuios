@@ -214,6 +214,30 @@ in a real Rex server. With the bridge off, a tuios minimize leaves the
 block tiled. With it on, it floats, minimizes and restores a pane in tuios
 and a block in Rex, and checks the other side each time. It checks that a
 pane put back into the tiling has its block back in its old place.
+
+## Rex bridge popups
+
+`TestRexBridgePopups` (`rex_bridge_popups_test.go`) opens a tuios split in
+a real Rex server with no tuios client attached. With the bridge off,
+`tuios popup` is refused with the needs-an-attached-client error and Rex
+gets no floating layer. With it on, `tuios popup --wait` opens a floating
+layer whose block runs `tuios pane-view` on the popup (the popup pane's
+`rex_blocks` names the block), a line sent to the block reaches the popup's
+command, `--wait` returns and the layer closes. `tuios tml show --wait`
+shows its document in a layer and returns the button's value, and a popup
+whose Rex block is closed closes too.
+
+Written on 2026-12-13; not run yet, as the sandbox it was written in refuses
+unix-socket connects:
+
+| Change | Test | Expected failure | Verdict |
+| --- | --- | --- | --- |
+| `[rex] bridge = false` | `TestRexBridgePopups`, first step | the popup is refused with the needs-an-attached-client error | checked in every run |
+| `rexDrawsPopups` returns false | `TestRexBridgePopups` | `tuios popup` is refused, the popup never shows in a layer | not run |
+| `openPopup` returns before `NewLayer` | `TestRexBridgePopups` | `the popup in a floating Rex layer shown by pane-view` | not run |
+| `closePopup` keeps the blocks | `TestRexBridgePopups` | `the popup's layer closed once its command ended` | not run |
+| `popupBlockClosed` does not close the window | `TestRexBridgePopups` | `tuios popup --wait after its Rex block closed never returned` | not run |
+
 ## Rex bridge theme
 
 `TestRexBridgeTheme` (`rex_bridge_theme_test.go`) runs a real Rex server and

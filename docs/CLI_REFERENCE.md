@@ -2080,7 +2080,11 @@ The pane closes when the command exits. Nothing re-parses the arguments after
 `--`, so nothing needs quoting. This is how a picker becomes an overlay: run
 fzf, gum or any other full-screen program in it.
 
-It needs an attached client, because a popup is a thing on a screen. The pane is
+It needs an attached client, because a popup is a thing on a screen. With the
+Rex bridge on (`[rex] bridge = true`) and no client attached, a Rex block
+that shows a pane of the session counts as one: the popup opens in a floating
+Rex layer that runs `tuios pane-view` on it, and the layer closes with the
+popup. See [REX.md](REX.md#popups). The pane is
 not tiled, it is not in the window cycle, and it cannot be minimized.
 
 The popup writes to its own screen, not to this command's output. With
@@ -7045,7 +7049,9 @@ tuios tml render FILE [--width N] [--height N] [--state JSON] [--tab ID] [--ansi
 FILE is a TML text or TML JSON file, or `-` for standard input.
 
 `tml show` checks the document, opens it and prints the surface id and the
-window id. A popup floats over the panes and needs an attached client. Press
+window id. A popup floats over the panes and needs an attached client, or the
+Rex bridge and a Rex block that shows the session, which opens the popup in a
+floating Rex layer as it does for `tuios popup`. Press
 `esc` to close it, unless the document uses `esc`. A pane (`--pane`) is tiled
 like any pane.
 

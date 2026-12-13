@@ -134,3 +134,36 @@ func (c *Control) MoveBlock(b Block, a Anchor, wait time.Duration) error {
 	_, err := c.CallWithin("session.move_block", args, wait)
 	return err
 }
+
+// LayoutBlock is one block of a layout that Rex starts: its flavor, the
+// label it shows, and the options its creator takes, such as a command.
+type LayoutBlock struct {
+	Flavor  string `json:"flavor"`
+	Label   string `json:"label,omitempty"`
+	Options any    `json:"options,omitempty"`
+}
+
+// NewLayer starts block in a new floating layer at bounds (x, y, w, h as
+// parts of the window) in front of the window, the session's active window
+// when windowID is empty. It returns the layer and the blocks it holds.
+func (c *Control) NewLayer(sessionID, windowID string, bounds [4]float64, focus bool, block LayoutBlock, wait time.Duration) (string, []string, error) {
+	type layout struct {
+		Block LayoutBlock `json:"block"`
+	}
+	raw, err := c.CallWithin("session.new_layer", struct {
+		SessionID string     `json:"session_id"`
+		WindowID  string     `json:"window_id,omitempty"`
+		Bounds    [4]float64 `json:"bounds"`
+		Focus     bool       `json:"focus"`
+		Layout    layout     `json:"layout"`
+	}{sessionID, windowID, bounds, focus, layout{block}}, wait)
+	if err != nil {
+		return "", nil, err
+	}
+	var res struct {
+		LayerID  string   `json:"layer_id"`
+		BlockIDs []string `json:"block_ids"`
+	}
+	err = jsonx.Unmarshal(raw, &res)
+	return res.LayerID, res.BlockIDs, err
+}
