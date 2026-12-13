@@ -180,7 +180,7 @@ func TestReadOnlyGrantRefusesTypingAndMail(t *testing.T) {
 // them, as it reaches set-agent-state, or every hook event pays a refused
 // call and a start of tuios agent-hook.
 func TestAPaneReportsThroughTheVerbsThatNameNoPane(t *testing.T) {
-	d, sp, a1, _, _ := scopeFixture(t)
+	d, sp, a1, a2, b1 := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 	verbs := []string{"agent-hook-event", "agent-statusline-event"}
 	for _, verb := range verbs {
@@ -199,6 +199,15 @@ func TestAPaneReportsThroughTheVerbsThatNameNoPane(t *testing.T) {
 			if msg, _ := e["message"].(string); !strings.Contains(msg, "harness") {
 				t.Errorf("grants %v: %s did not reach its handler: %s", grants, verb, msg)
 			}
+		}
+	}
+
+	setStrict(d, "read")
+	c := dialVerb(t, sp)
+	for _, env := range []map[string]any{{"TUIOS_PANE_ID": a2}, {"TUIOS_SESSION": "b", "TUIOS_PANE_ID": b1}} {
+		resp := callP(c, t, "agent-hook-event", map[string]any{"harness": "claude-code", "event": "Stop", "env": env})
+		if code := errCode(t, resp); code != ErrVerbInvalidParams {
+			t.Errorf("env %v named another pane and answered %s, want invalid_params", env, code)
 		}
 	}
 }
