@@ -30,6 +30,7 @@ type fakeFS struct {
 	order   []string
 	bases   []string
 	reverts []proto.GitWriteParams
+	delay   time.Duration
 }
 
 func (f *fakeFS) Call(method string, params, out any) error {
@@ -48,6 +49,11 @@ func (f *fakeFS) Call(method string, params, out any) error {
 		}
 		return nil
 	case "git.file":
+		if f.delay > 0 {
+			f.mu.Unlock()
+			time.Sleep(f.delay)
+			f.mu.Lock()
+		}
 		p := params.(proto.GitParams)
 		c := f.files[p.Path]
 		if c == nil {
@@ -179,11 +185,22 @@ func TestBaseChipReadsAgain(t *testing.T) {
 	})
 }
 
+func loaded(v *View) bool {
+	n := 0
+	for _, sf := range v.files {
+		if strings.HasPrefix(sf.state.Peek(), "ready:") {
+			n++
+		}
+	}
+	return n == 2
+}
+
 func TestRevertWritesTheFileBack(t *testing.T) {
 	fs := fixture()
+	fs.delay = 60 * time.Millisecond
 	tt, v, _ := tester(t, fs, true, true)
 	defer tt.Close()
-	wait(t, tt, "the diffs", func() bool { return len(v.rows.Peek()) == 5 && tt.HasExactText("app.go") })
+	wait(t, tt, "the diffs", func() bool { return len(v.rows.Peek()) == 5 && loaded(v) })
 	tt.MoveTo(ui.Point{X: 700, Y: 331})
 	wait(t, tt, "the hunk buttons", func() bool { return tt.HasExactText("Revert") })
 	if err := tt.Click("Revert"); err != nil {
@@ -250,7 +267,7 @@ func TestFrames(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		tt, v, _ := tester(t, fixture(), true, dark)
 		tt.SetScale(2)
-		wait(t, tt, "the diffs", func() bool { return len(v.rows.Peek()) == 5 && tt.HasExactText("app.go") })
+		wait(t, tt, "the diffs", func() bool { return len(v.rows.Peek()) == 5 && loaded(v) })
 		tt.MoveTo(ui.Point{X: 700, Y: 331})
 		for range 20 {
 			tt.Advance(20 * time.Millisecond)
