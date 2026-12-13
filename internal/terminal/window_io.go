@@ -235,19 +235,9 @@ func (w *Window) outputWriter() {
 		w.writesBegun.Add(1)
 		for off := 0; off < len(data) || off == 0; off += maxVTChunk {
 			end := min(off+maxVTChunk, len(data))
-			w.ioMu.Lock()
-			t = w.Terminal
-			if w.outputEpoch.Load() != epoch {
-				w.ioMu.Unlock()
-				break
-			}
-			if t != nil && end > off {
-				w.streamChunk.Store(true)
-				_, _ = t.Write(data[off:end])
-				w.streamChunk.Store(false)
-			}
-			w.ioMu.Unlock()
-			if t == nil {
+			var stale bool
+			t, stale = w.writeChunk(epoch, data[off:end])
+			if stale || t == nil {
 				break
 			}
 		}
@@ -268,6 +258,21 @@ func (w *Window) outputWriter() {
 			after()
 		}
 	}
+}
+
+func (w *Window) writeChunk(epoch uint64, p []byte) (t vt.Terminal, stale bool) {
+	w.ioMu.Lock()
+	defer w.ioMu.Unlock()
+	t = w.Terminal
+	if w.outputEpoch.Load() != epoch {
+		return t, true
+	}
+	if t != nil && len(p) > 0 {
+		w.streamChunk.Store(true)
+		defer w.streamChunk.Store(false)
+		_, _ = t.Write(p)
+	}
+	return t, false
 }
 
 // SetFrameInterval sets the shortest interval between two render signals from
