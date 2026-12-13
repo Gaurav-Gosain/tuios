@@ -297,6 +297,10 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 			if err := w.WriteFrame(frame.TypeWelcome, wel.Append(nil)); err != nil {
 				return nil, CodeProtocol, err
 			}
+			if !stop() {
+				return nil, CodeTimeout, context.DeadlineExceeded
+			}
+			_ = st.SetReadDeadline(time.Time{})
 			return sess, CodeOK, nil
 		default:
 			return nil, CodeProtocol, ErrProtocol

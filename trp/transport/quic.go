@@ -11,9 +11,12 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
+const initialPacketSize = 1232
+
 func quicConfig() *quic.Config {
 	return &quic.Config{
 		HandshakeIdleTimeout:  3 * time.Second,
+		InitialPacketSize:     initialPacketSize,
 		MaxIdleTimeout:        IdleTimeout,
 		KeepAlivePeriod:       KeepAlive,
 		MaxIncomingStreams:    MaxStreams,
