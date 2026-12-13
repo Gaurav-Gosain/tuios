@@ -3,6 +3,7 @@ package look
 import (
 	"bytes"
 	"image/gif"
+	"io"
 	"os"
 	"strconv"
 
@@ -87,21 +88,19 @@ func (l *Look) image() *imageView {
 			c.Post(func() { im.err.Set(ErrText(err)) })
 			return
 		}
-		var player *ui.VideoPlayer
+		var dec ui.VideoDecoder
 		frames := 1
 		if pic.Format == "gif" {
 			if g, err := gif.DecodeAll(bytes.NewReader(pic.Data)); err == nil && len(g.Image) > 1 &&
 				int64(g.Config.Width)*int64(g.Config.Height)*int64(len(g.Image)) <= gifMemMax {
 				frames = len(g.Image)
 				if d, err := ui.NewGIFDecoder(pic.Data); err == nil {
-					if p, err := ui.NewVideoPlayer(d); err == nil {
-						player = p.SetLoop(true)
-					}
+					dec = d
 				}
 			}
 		}
 		var bm *ui.Bitmap
-		if player == nil {
+		if dec == nil {
 			if pic.Data != nil {
 				bm, err = ui.DecodeBitmap(pic.Data)
 			} else {
@@ -114,10 +113,19 @@ func (l *Look) image() *imageView {
 		}
 		c.Post(func() {
 			if ctx.Err() != nil {
-				if player != nil {
-					player.Close()
+				if cl, ok := dec.(io.Closer); ok {
+					_ = cl.Close()
 				}
 				return
+			}
+			var player *ui.VideoPlayer
+			if dec != nil {
+				if p, err := ui.NewVideoPlayer(dec); err == nil {
+					player = p.SetLoop(true)
+				} else if bm, err = ui.DecodeBitmap(pic.Data); err != nil {
+					im.err.Set("The picture could not be read.")
+					return
+				}
 			}
 			im.player, im.frames, im.w, im.h = player, frames, pic.W, pic.H
 			if bm != nil {
