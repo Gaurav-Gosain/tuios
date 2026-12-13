@@ -40,6 +40,7 @@ type rexBridge struct {
 	done    chan struct{}
 	kick    chan struct{}
 	restore atomic.Bool
+	layers  atomic.Bool
 }
 
 // SetRexBridge applies [rex] bridge and [rex] server. The bridge holds one
@@ -47,8 +48,8 @@ type rexBridge struct {
 // tuios pane in step with it: focus and zoom both ways, and the block label
 // as the pane name with the agent state. A block is in its map only while a
 // pane-view in it reports the block id and the block sits in a Rex window.
-// It never opens, closes or moves a pane or a block, and it dials again with
-// backoff when the server goes. Turning the bridge off gives each block the
+// It opens a floating layer for a popup that no client draws and closes it
+// with the popup, and it dials again with backoff when the server goes. Turning the bridge off gives each block the
 // label it had before the bridge wrote one.
 func (d *Daemon) SetRexBridge(on bool, target string) {
 	d.rex.mu.Lock()
@@ -154,7 +155,7 @@ func (b *rexBridge) connect() error {
 	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels(),
 		modes: map[rexPaneKey]rexMode{}, anchors: map[string]rexclient.Anchor{},
 		tabs: map[string]*rexLabel{}, tabEcho: map[string]string{}, rects: map[rexPaneKey]rexRect{}, prevRects: map[rexPaneKey]rexRect{},
-		painted: map[string]string{}, tried: map[string]string{}}
+		painted: map[string]string{}, tried: map[string]string{}, popups: map[rexPaneKey]rexPopup{}}
 	if err := l.load(); err != nil {
 		return err
 	}
@@ -163,6 +164,8 @@ func (b *rexBridge) connect() error {
 	} else {
 		log.Printf("[REX] The bridge is connected to %s, Rex API revision %d.", ep, rev)
 	}
+	b.layers.Store(ctl.Supports("session.new_layer"))
+	defer b.layers.Store(false)
 	return l.serve()
 }
 
@@ -200,6 +203,7 @@ type rexLink struct {
 	colorsID  string
 	tried     map[string]string
 	imported  string
+	popups    map[rexPaneKey]rexPopup
 }
 
 func (l *rexLink) load() error {
@@ -223,7 +227,7 @@ func (l *rexLink) serve() error {
 	sub := d.events.subscribe(eventFilter{types: map[string]bool{
 		EventWindowFocused: true, EventLayoutChanged: true, EventAgentState: true, EventAgentSeen: true,
 		EventWindowRetitled: true, EventWindowClosed: true, EventSessionClosed: true, EventSessionCreated: true,
-		EventWorkspaceRenamed: true, EventWindowMoved: true,
+		EventWorkspaceRenamed: true, EventWindowMoved: true, EventWindowCreated: true,
 	}}, maxEventQueue)
 	defer d.events.unsubscribe(sub)
 	defer close(l.cs.done)
@@ -445,6 +449,7 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 			delete(l.anchors, p.BlockID)
 			delete(l.painted, p.BlockID)
 			l.forgetOrig(p.BlockID)
+			l.popupBlockClosed(p.BlockID)
 		}
 	case "client_connected":
 		l.paint()
@@ -532,9 +537,12 @@ func (l *rexLink) tuiosEvent(ev streamEvent) {
 		for _, block := range l.blocksOf(rexPaneKey{sess, ev.Window}) {
 			l.relabel(block)
 		}
+	case EventWindowCreated:
+		l.openPopup(sess, ev.Window)
 	case EventWindowClosed:
 		delete(l.zoomed, rexPaneKey{sess, ev.Window})
 		delete(l.modes, rexPaneKey{sess, ev.Window})
+		l.closePopup(rexPaneKey{sess, ev.Window})
 	}
 }
 

@@ -52,6 +52,10 @@ func (d *Daemon) verbAttachPresence(cs *connState, params json.RawMessage) (any,
 }
 
 func (d *Daemon) hasPopupViewer(sess *Session) bool {
+	return d.clientDrawsPopups(sess) || d.rexDrawsPopups(sess)
+}
+
+func (d *Daemon) clientDrawsPopups(sess *Session) bool {
 	if d.hasTUIClient(sess) {
 		return true
 	}

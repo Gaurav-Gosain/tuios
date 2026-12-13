@@ -715,8 +715,8 @@ The daemon reads the change at once. A daemon restart keeps the setting.
 | | You restore the pane, or put a floating pane back into the tiling. The block goes back beside the block it was beside. |
 
 The bridge changes only the blocks that run `tuios pane-view`. It never
-opens or closes a pane or a block. It moves a block only to copy a swap, a
-float or a minimize from the other side.
+opens or closes a pane, and it opens and closes a block only for a popup. It
+moves a block only to copy a swap, a float or a minimize from the other side.
 
 A tab follows a workspace only when each of its tuios blocks shows a pane
 of the same tuios session and workspace.
@@ -750,8 +750,30 @@ daemon upgrade. A plain Rex shell keeps its label.
 switch and the swap in both directions. It also checks that a swap does not
 swap back. `e2e/tui/rex_bridge_layers_test.go` checks the float, the
 minimize and the return to the tiling in both directions, and that a block
-goes back to its old place. What the Mac app draws
+goes back to its old place. `e2e/tui/rex_bridge_popups_test.go` checks
+that a popup is refused with the bridge off, and with it on opens in a
+floating layer that takes typing, returns `--wait` and closes with the
+popup, for `tuios popup` and `tuios tml show`. What the Mac app draws
 for the labels was not checked there, since that server has no app.
+
+### Popups
+
+With no tuios client attached to a session, `tuios popup` and
+`tuios tml show --popup` refuse, because nothing draws the popup. With the bridge on,
+a Rex block that shows a pane of the session is enough. The bridge then
+opens the popup in a floating Rex layer, centred in the Rex tab of the block
+that shows the pane focused before the popup, or else of any block that
+shows the session. The layer has the size the popup asks for, as a part of
+the session's size, and one block that runs `tuios pane-view` on the popup,
+labelled with the popup's name. It takes the focus.
+
+What you type in the block reaches the popup's command, and a TML popup
+draws its document there. When the popup closes, because its command ended
+or the surface closed, the bridge closes the block. When you close the
+block in Rex, the bridge closes the popup. `--wait` and `--capture-stdout`
+work as with a client. A scratch popup, and any popup in a session that a
+client shows, stay as they were. This needs a Rex server with
+`session.new_layer` and API revision 26 or newer.
 
 ## Hosts, fans, layouts and a corner view
 
