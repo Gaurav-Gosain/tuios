@@ -122,19 +122,37 @@ func tmlParam(a tmlPaneAction, name string) string {
 	return t
 }
 
-func (m *OS) tmlActionSession(a tmlPaneAction) string {
-	return cmp.Or(tmlParam(a, "session"), m.SessionName)
+func tmlSessionOf(a tmlPaneAction, current string) string {
+	return cmp.Or(tmlParam(a, "session"), current)
+}
+
+type tmlPaneRef struct {
+	ID, Name, Kind string
+}
+
+func (m *OS) tmlPanes() []tmlPaneRef {
+	panes := make([]tmlPaneRef, 0, len(m.Windows))
+	for _, w := range m.Windows {
+		if w != nil {
+			panes = append(panes, tmlPaneRef{ID: w.ID, Name: w.CustomName, Kind: w.Kind})
+		}
+	}
+	return panes
 }
 
 func (m *OS) tmlResolve(a tmlPaneAction) (tmlPaneAction, string) {
+	return tmlResolveIn(a, m.SessionName, m.tmlPanes())
+}
+
+func tmlResolveIn(a tmlPaneAction, current string, panes []tmlPaneRef) (tmlPaneAction, string) {
 	params := map[string]any{}
 	maps.Copy(params, a.Params)
-	params["session"] = m.tmlActionSession(a)
+	params["session"] = tmlSessionOf(a, current)
 	a = tmlPaneAction{Verb: a.Verb, Params: params}
 	if a.Verb != "send-text" {
 		return a, ""
 	}
-	if m.tmlActionSession(a) != m.SessionName {
+	if tmlSessionOf(a, current) != current {
 		return a, "pane in another session"
 	}
 	win := tmlParam(a, "window")
@@ -144,31 +162,35 @@ func (m *OS) tmlResolve(a tmlPaneAction) (tmlPaneAction, string) {
 	if _, err := strconv.Atoi(win); err == nil {
 		return a, "name the pane, not a number"
 	}
-	var found *terminal.Window
-	for _, w := range m.Windows {
-		if w == nil || w.Kind == session.WindowKindTML {
+	found := ""
+	for _, p := range panes {
+		if p.Kind == session.WindowKindTML {
 			continue
 		}
-		if w.ID == win || w.CustomName == win || (len(win) >= 8 && strings.HasPrefix(w.ID, win)) {
-			if found != nil && found != w {
+		if p.ID == win || p.Name == win || (len(win) >= 8 && strings.HasPrefix(p.ID, win)) {
+			if found != "" && found != p.ID {
 				return a, "two panes match " + tmlQuote(win)
 			}
-			found = w
+			found = p.ID
 		}
 	}
-	if found == nil {
+	if found == "" {
 		return a, "no pane " + tmlQuote(win)
 	}
-	params["window"] = found.ID
+	params["window"] = found
 	return a, ""
 }
 
 func (m *OS) tmlConfirmKey(a tmlPaneAction) string {
+	return tmlConfirmKeyIn(a, m.SessionName)
+}
+
+func tmlConfirmKeyIn(a tmlPaneAction, current string) string {
 	if a.Verb == "new-window" {
-		raw, _ := jsonx.Marshal(map[string]any{"command": a.Params["command"], "cwd": a.Params["cwd"], "name": a.Params["name"], "session": m.tmlActionSession(a)})
+		raw, _ := jsonx.Marshal(map[string]any{"command": a.Params["command"], "cwd": a.Params["cwd"], "name": a.Params["name"], "session": tmlSessionOf(a, current)})
 		return a.Verb + "\x00" + string(raw)
 	}
-	return a.Verb + "\x00" + m.tmlActionSession(a) + "\x00" + tmlParam(a, "window")
+	return a.Verb + "\x00" + tmlSessionOf(a, current) + "\x00" + tmlParam(a, "window")
 }
 
 func tmlAsks(a tmlPaneAction) bool {
@@ -211,7 +233,11 @@ func tmlWrap(text string, w int) []string {
 }
 
 func (m *OS) tmlQuestion(a tmlPaneAction, w int) []string {
-	sess := tmlQuote(m.tmlActionSession(a))
+	return tmlQuestionIn(a, m.SessionName, func(id string) string { return tmlWindowLabel(m, id) }, w)
+}
+
+func tmlQuestionIn(a tmlPaneAction, current string, label func(string) string, w int) []string {
+	sess := tmlQuote(tmlSessionOf(a, current))
 	if a.Verb == "new-window" {
 		lines := tmlWrap("Let this surface run this in a new window in "+sess+"?", w)
 		if cmdText := tmlCommandText(a); cmdText != "" {
@@ -227,7 +253,7 @@ func (m *OS) tmlQuestion(a tmlPaneAction, w int) []string {
 		}
 		return append(lines, "y yes  n no")
 	}
-	where := sess + "/" + tmlWindowLabel(m, tmlParam(a, "window"))
+	where := sess + "/" + label(tmlParam(a, "window"))
 	text := "Let this surface type into pane " + where + "?"
 	if ansi.StringWidth(text)+13 <= w {
 		return []string{text + " y yes  n no"}
@@ -258,14 +284,18 @@ func tmlQuestionFits(n, h int) bool {
 const tmlTooSmall = "Make this pane bigger to see the whole question."
 
 func tmlWindowLabel(m *OS, id string) string {
-	for _, w := range m.Windows {
-		if w != nil && w.ID == id {
+	return tmlPaneLabel(m.tmlPanes(), id)
+}
+
+func tmlPaneLabel(panes []tmlPaneRef, id string) string {
+	for _, p := range panes {
+		if p.ID == id {
 			short := id
 			if len(short) > 8 {
 				short = short[:8]
 			}
-			if w.CustomName != "" {
-				return w.CustomName + " (" + short + ")"
+			if p.Name != "" {
+				return p.Name + " (" + short + ")"
 			}
 			return short
 		}
@@ -398,13 +428,9 @@ func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
 		}
 	}
 	if len(p.Ops) > 0 && len(p.State) == 0 {
-		if v != nil && v.surface != nil && p.DocVersion == v.docVersion && p.Version == v.version+1 {
-			lim := tml.PersonLimits()
-			if ops, err := tml.DecodePatch(p.Ops, &lim); err == nil && v.surface.Patch(ops) == nil {
-				v.version = p.Version
-				m.markTMLDirty(p.Surface)
-				return true
-			}
+		if v != nil && tmlPatch(v, p) {
+			m.markTMLDirty(p.Surface)
+			return true
 		}
 		if v == nil || !v.refreshing {
 			if v != nil {
@@ -432,18 +458,7 @@ func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
 		}
 		v.doc = doc
 	}
-	doc := v.doc.Clone()
-	if len(p.State) > 0 {
-		doc.SetAttr("state", tml.Value{Kind: tml.KindObject, Raw: json.RawMessage(p.State)})
-	}
-	if v.surface == nil {
-		s, err := loom.New(doc, &loom.Options{Palette: m.tmlPalette(), Ground: loom.GroundNone, Limits: new(tml.PersonLimits())})
-		if err != nil {
-			clientLog("TML surface %s: %v", p.Surface, err)
-			return false
-		}
-		v.surface, v.palKey = s, m.tmlPaletteKey()
-	} else if err := v.surface.Replace(doc, false); err != nil {
+	if err := tmlMount(v, p.State, m.tmlPalette, m.tmlPaletteKey()); err != nil {
 		clientLog("TML surface %s: %v", p.Surface, err)
 		return false
 	}
@@ -456,6 +471,35 @@ func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
 	v.content = ""
 	m.markTMLDirty(p.Surface)
 	return true
+}
+
+func tmlPatch(v *tmlView, p *session.TMLSurfacePayload) bool {
+	if v.surface == nil || p.DocVersion != v.docVersion || p.Version != v.version+1 {
+		return false
+	}
+	lim := tml.PersonLimits()
+	ops, err := tml.DecodePatch(p.Ops, &lim)
+	if err != nil || v.surface.Patch(ops) != nil {
+		return false
+	}
+	v.version = p.Version
+	return true
+}
+
+func tmlMount(v *tmlView, state json.RawMessage, palette func() *loom.Palette, palKey string) error {
+	doc := v.doc.Clone()
+	if len(state) > 0 {
+		doc.SetAttr("state", tml.Value{Kind: tml.KindObject, Raw: state})
+	}
+	if v.surface != nil {
+		return v.surface.Replace(doc, false)
+	}
+	s, err := loom.New(doc, &loom.Options{Palette: palette(), Ground: loom.GroundNone, Limits: new(tml.PersonLimits())})
+	if err != nil {
+		return err
+	}
+	v.surface, v.palKey = s, palKey
+	return nil
 }
 
 // DrawsTML reports whether this client draws w as a TML surface: a window of
@@ -507,22 +551,28 @@ func (m *OS) tmlRefresh(id string) tea.Cmd {
 			m.queueTMLCmd(func() tea.Msg { return tmlRefreshFailedMsg{id: id} })
 			return nil
 		}
-		var res struct {
-			WindowID   string          `json:"window_id"`
-			Title      string          `json:"title"`
-			Owner      string          `json:"owner"`
-			Version    uint64          `json:"version"`
-			DocVersion uint64          `json:"doc_version"`
-			Doc        json.RawMessage `json:"doc"`
-			State      json.RawMessage `json:"state"`
+		if p := tmlGetPayload(id, raw); p != nil {
+			m.queueTMLSurface(p)
 		}
-		if jsonx.Unmarshal(raw, &res) != nil {
-			return nil
-		}
-		m.queueTMLSurface(&session.TMLSurfacePayload{Surface: id, WindowID: res.WindowID, Title: res.Title, Owner: res.Owner,
-			Version: res.Version, DocVersion: res.DocVersion, Doc: res.Doc, State: res.State})
 		return nil
 	}
+}
+
+func tmlGetPayload(id string, raw json.RawMessage) *session.TMLSurfacePayload {
+	var res struct {
+		WindowID   string          `json:"window_id"`
+		Title      string          `json:"title"`
+		Owner      string          `json:"owner"`
+		Version    uint64          `json:"version"`
+		DocVersion uint64          `json:"doc_version"`
+		Doc        json.RawMessage `json:"doc"`
+		State      json.RawMessage `json:"state"`
+	}
+	if jsonx.Unmarshal(raw, &res) != nil {
+		return nil
+	}
+	return &session.TMLSurfacePayload{Surface: id, WindowID: res.WindowID, Title: res.Title, Owner: res.Owner,
+		Version: res.Version, DocVersion: res.DocVersion, Doc: res.Doc, State: res.State}
 }
 
 type tmlRefreshFailedMsg struct{ id string }
@@ -601,13 +651,16 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 }
 
 func (m *OS) tmlConfirmLine(v *tmlView, w int) string {
+	return tmlConfirmText(m.tmlQuestion(*v.confirm, w))
+}
+
+func tmlConfirmText(lines []string) string {
 	pal := theme.UI()
 	ask := lipgloss.NewStyle().Foreground(pal.Warning).Bold(true)
 	plain := lipgloss.NewStyle().Foreground(pal.Fg)
 	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Bold(true)
 	dim := lipgloss.NewStyle().Foreground(pal.FgDim)
 	keys := key.Render("y") + dim.Render(" yes  ") + key.Render("n") + dim.Render(" no")
-	lines := m.tmlQuestion(*v.confirm, w)
 	var out []string
 	for i, l := range lines {
 		switch {
@@ -730,9 +783,27 @@ func (m *OS) TMLMouse(w *terminal.Window, ev uv.MouseEvent) {
 	if v == nil || v.surface == nil {
 		return
 	}
-	mouse := ev.Mouse()
 	dx, dy, _, _ := m.tmlInset(w)
-	lm := loom.Mouse{X: mouse.X - dx, Y: mouse.Y - dy}
+	action := loom.Press
+	switch ev.(type) {
+	case uv.MouseReleaseEvent:
+		action = loom.Release
+	case uv.MouseMotionEvent:
+		action = loom.Motion
+	}
+	lm := tmlLoomMouse(ev.Mouse(), action, dx, dy)
+	if v.confirm != nil {
+		return
+	}
+	res, err := v.surface.Mouse(lm)
+	if err != nil {
+		clientLog("TML surface %s: mouse: %v", v.id, err)
+	}
+	m.queueTMLCmd(m.tmlResult(w, v, res))
+}
+
+func tmlLoomMouse(mouse uv.Mouse, action loom.MouseAction, dx, dy int) loom.Mouse {
+	lm := loom.Mouse{X: mouse.X - dx, Y: mouse.Y - dy, Action: action}
 	switch mouse.Button {
 	case uv.MouseLeft:
 		lm.Button = loom.MouseLeft
@@ -745,20 +816,7 @@ func (m *OS) TMLMouse(w *terminal.Window, ev uv.MouseEvent) {
 	case uv.MouseWheelDown:
 		lm.Button = loom.WheelDown
 	}
-	switch ev.(type) {
-	case uv.MouseReleaseEvent:
-		lm.Action = loom.Release
-	case uv.MouseMotionEvent:
-		lm.Action = loom.Motion
-	}
-	if v.confirm != nil {
-		return
-	}
-	res, err := v.surface.Mouse(lm)
-	if err != nil {
-		clientLog("TML surface %s: mouse: %v", v.id, err)
-	}
-	m.queueTMLCmd(m.tmlResult(w, v, res))
+	return lm
 }
 
 func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd {
@@ -766,56 +824,78 @@ func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd 
 		m.tmlRepaint(w, v)
 	}
 	roomW, roomH := m.tmlRoom(w, v)
-	var cmds []tea.Cmd
-	ops := tmlStateOps(v.surface.State(), res.Changed)
-	closing, hasValue := false, false
-	var value any
-	var events []tmlEmit
-	var actions []tmlPaneAction
+	r, cmds, asked := tmlEffects(osTMLHost{m}, v, res, roomW, roomH)
+	if asked {
+		m.tmlRepaint(w, v)
+	}
+	view, flush := tmlViewChange(v, res.View)
+	if flush != nil {
+		cmds = append(cmds, flush)
+	}
+	r.view = view
+	if r.sends() {
+		cmds = append(cmds, m.tmlInput(v, r))
+	}
+	return tea.Batch(cmds...)
+}
+
+type tmlHost interface {
+	resolve(a tmlPaneAction) (tmlPaneAction, string)
+	question(a tmlPaneAction, w int) []string
+	confirmKey(a tmlPaneAction) string
+	warn(text string)
+	copy(text string) tea.Cmd
+}
+
+type osTMLHost struct{ m *OS }
+
+func (h osTMLHost) resolve(a tmlPaneAction) (tmlPaneAction, string) { return h.m.tmlResolve(a) }
+func (h osTMLHost) question(a tmlPaneAction, w int) []string        { return h.m.tmlQuestion(a, w) }
+func (h osTMLHost) confirmKey(a tmlPaneAction) string               { return h.m.tmlConfirmKey(a) }
+func (h osTMLHost) copy(text string) tea.Cmd                        { return h.m.CopyToClipboard(text) }
+func (h osTMLHost) warn(text string) {
+	h.m.ShowNotification(text, "warning", h.m.Settings.NotificationDuration)
+}
+
+func tmlEffects(h tmlHost, v *tmlView, res loom.Result, roomW, roomH int) (r tmlInputReq, cmds []tea.Cmd, asked bool) {
+	r.ops = tmlStateOps(v.surface.State(), res.Changed)
 	for _, e := range res.Effects {
 		switch e.Action {
 		case "pane":
 			a := tmlPaneAction{Verb: e.Name}
 			a.Params, _ = e.Value.(map[string]any)
-			a, why := m.tmlResolve(a)
+			a, why := h.resolve(a)
 			if why != "" {
-				m.ShowNotification("Not run: "+why+".", "warning", m.Settings.NotificationDuration)
+				h.warn("Not run: " + why + ".")
 				continue
 			}
-			if tmlAsks(a) && !tmlQuestionFits(len(m.tmlQuestion(a, roomW)), roomH) {
-				m.ShowNotification("The surface's command is too long to show here, so tuios does not run it.", "warning", m.Settings.NotificationDuration)
+			if tmlAsks(a) && !tmlQuestionFits(len(h.question(a, roomW)), roomH) {
+				h.warn("The surface's command is too long to show here, so tuios does not run it.")
 				continue
 			}
-			if tmlAsks(a) && !v.confirmed[m.tmlConfirmKey(a)] {
+			if tmlAsks(a) && !v.confirmed[h.confirmKey(a)] {
 				v.confirm = &a
-				m.tmlRepaint(w, v)
+				asked = true
 				continue
 			}
-			actions = append(actions, a)
+			r.actions = append(r.actions, a)
 		case "emit":
-			events = append(events, tmlEmit{Name: e.Name, Value: e.Value})
+			r.events = append(r.events, tmlEmit{Name: e.Name, Value: e.Value})
 		case "close":
-			if !closing {
-				closing, value, hasValue = true, e.Value, true
+			if !r.closing {
+				r.closing, r.value, r.hasValue = true, e.Value, true
 			}
 		case "copy":
-			cmds = append(cmds, m.CopyToClipboard(tml.Stringify(e.Value)))
+			cmds = append(cmds, h.copy(tml.Stringify(e.Value)))
 		default:
 			clientLog("TML surface %s: %s is not carried out yet", v.id, e.Action)
 		}
 	}
-	if len(actions) > tmlActionsPerPress {
-		m.ShowNotification(fmt.Sprintf("One press can run at most %d pane actions. Nothing ran.", tmlActionsPerPress), "warning", m.Settings.NotificationDuration)
-		actions = nil
+	if len(r.actions) > tmlActionsPerPress {
+		h.warn(fmt.Sprintf("One press can run at most %d pane actions. Nothing ran.", tmlActionsPerPress))
+		r.actions = nil
 	}
-	view, flush := m.tmlViewChange(v, res.View)
-	if flush != nil {
-		cmds = append(cmds, flush)
-	}
-	if len(ops) > 0 || closing || len(events) > 0 || len(actions) > 0 || view != nil {
-		cmds = append(cmds, m.tmlInput(v, tmlInputReq{ops: ops, events: events, actions: actions, closing: closing, value: value, hasValue: hasValue, view: view}))
-	}
-	return tea.Batch(cmds...)
+	return r, cmds, asked
 }
 
 const tmlViewGap = 250 * time.Millisecond
@@ -823,7 +903,7 @@ const tmlViewGap = 250 * time.Millisecond
 // TMLViewFlushMsg sends a view change that waited for tmlViewGap.
 type TMLViewFlushMsg struct{ id string }
 
-func (m *OS) tmlViewChange(v *tmlView, changed bool) (json.RawMessage, tea.Cmd) {
+func tmlViewChange(v *tmlView, changed bool) (json.RawMessage, tea.Cmd) {
 	if (!changed && !v.viewDue) || v.surface == nil {
 		return nil, nil
 	}
@@ -852,7 +932,7 @@ func (m *OS) handleTMLViewFlush(id string) tea.Cmd {
 		return nil
 	}
 	v.viewAt = time.Time{}
-	raw, _ := m.tmlViewChange(v, true)
+	raw, _ := tmlViewChange(v, true)
 	if raw == nil {
 		return nil
 	}
@@ -960,21 +1040,12 @@ type tmlInputReq struct {
 	view     json.RawMessage
 }
 
-type tmlPaneAction struct {
-	Verb   string         `json:"verb"`
-	Params map[string]any `json:"params"`
+func (r tmlInputReq) sends() bool {
+	return len(r.ops) > 0 || r.closing || len(r.events) > 0 || len(r.actions) > 0 || r.view != nil
 }
 
-// TMLActionFailedMsg says the daemon refused a pane() action of a surface.
-type TMLActionFailedMsg struct{ Text string }
-
-func (m *OS) tmlInput(v *tmlView, r tmlInputReq) tea.Cmd {
-	nonce, ok := m.tmlNonce()
-	if !ok {
-		return nil
-	}
-	call := m.tmlCaller()
-	params := map[string]any{"surface": v.id, "human_nonce": nonce}
+func (r tmlInputReq) params(surface, nonce string) map[string]any {
+	params := map[string]any{"surface": surface, "human_nonce": nonce}
 	if len(r.ops) > 0 {
 		params["ops"] = r.ops
 	}
@@ -997,6 +1068,44 @@ func (m *OS) tmlInput(v *tmlView, r tmlInputReq) tea.Cmd {
 			params["value"] = json.RawMessage(raw)
 		}
 	}
+	return params
+}
+
+func tmlInputAck(raw json.RawMessage) (version uint64, failed string, ok bool) {
+	var res struct {
+		Version uint64 `json:"version"`
+		Actions []struct {
+			Verb  string `json:"verb"`
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		} `json:"actions"`
+	}
+	if jsonx.Unmarshal(raw, &res) != nil {
+		return 0, "", false
+	}
+	for _, a := range res.Actions {
+		if !a.OK {
+			return res.Version, "The surface could not run " + a.Verb + ": " + a.Error, true
+		}
+	}
+	return res.Version, "", true
+}
+
+type tmlPaneAction struct {
+	Verb   string         `json:"verb"`
+	Params map[string]any `json:"params"`
+}
+
+// TMLActionFailedMsg says the daemon refused a pane() action of a surface.
+type TMLActionFailedMsg struct{ Text string }
+
+func (m *OS) tmlInput(v *tmlView, r tmlInputReq) tea.Cmd {
+	nonce, ok := m.tmlNonce()
+	if !ok {
+		return nil
+	}
+	call := m.tmlCaller()
+	params := r.params(v.id, nonce)
 	done := make(chan struct{})
 	m.tml.mu.Lock()
 	v.inflight++
@@ -1008,19 +1117,16 @@ func (m *OS) tmlInput(v *tmlView, r tmlInputReq) tea.Cmd {
 			<-prev
 		}
 		raw, err := call("tml-input", params, tmlInputTimeout)
-		var res struct {
-			Version uint64 `json:"version"`
-			Actions []struct {
-				Verb  string `json:"verb"`
-				OK    bool   `json:"ok"`
-				Error string `json:"error"`
-			} `json:"actions"`
+		var version uint64
+		var failed string
+		parsed := false
+		if err == nil {
+			version, failed, parsed = tmlInputAck(raw)
 		}
-		parsed := err == nil && jsonx.Unmarshal(raw, &res) == nil
 		close(done)
 		m.tml.mu.Lock()
-		if parsed && res.Version > v.acked {
-			v.acked = res.Version
+		if parsed && version > v.acked {
+			v.acked = version
 		}
 		v.inflight--
 		m.tml.mu.Unlock()
@@ -1029,12 +1135,8 @@ func (m *OS) tmlInput(v *tmlView, r tmlInputReq) tea.Cmd {
 			clientLog("TML surface %s: tml-input: %v", v.id, err)
 			return TMLInputFailedMsg{Text: "The surface could not send what you did: " + err.Error()}
 		}
-		if parsed {
-			for _, a := range res.Actions {
-				if !a.OK {
-					return TMLActionFailedMsg{Text: "The surface could not run " + a.Verb + ": " + a.Error}
-				}
-			}
+		if failed != "" {
+			return TMLActionFailedMsg{Text: failed}
 		}
 		return nil
 	}
