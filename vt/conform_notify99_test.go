@@ -65,6 +65,11 @@ func TestConform_KittyNotifications(t *testing.T) {
 		{"held back until done", []string{"\x1b]99;i=8:d=0;Wait" + st}, nil, ""},
 		{"a reset drops a held notification", []string{"\x1b]99;i=5:d=0;Old" + st, "\x1bc", "\x1b]99;i=5;New" + st},
 			[]note99{{"New", ""}}, ""},
+		{"a new note keeps an open one writable", []string{"\x1b]99;d=0;a" + st, "\x1b]99;i=1;b" + st, "\x1b]99;d=0;c" + st},
+			[]note99{{"b", ""}}, ""},
+		{"a done note in the middle keeps later ones writable", []string{"\x1b]99;i=1:d=0;a" + st, "\x1b]99;i=2:d=0;b" + st,
+			"\x1b]99;i=3:d=0;c" + st, "\x1b]99;i=2;B" + st, "\x1b]99;i=3:p=body;C" + st, "\x1b]99;i=1;A" + st},
+			[]note99{{"bB", ""}, {"c", "C"}, {"aA", ""}}, ""},
 		{"controls in base64 text are removed", []string{"\x1b]99;e=1;ZG9uZQcbWzJK" + st}, []note99{{"done[2J", ""}}, ""},
 	}
 	for _, c := range cases {

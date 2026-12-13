@@ -2,6 +2,7 @@ package vt
 
 import (
 	"encoding/base64"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +14,7 @@ const (
 )
 
 type kittyNotes struct {
-	pending []kittyNote
+	pending []*kittyNote
 }
 
 type kittyNote struct {
@@ -79,20 +80,21 @@ func (k *kittyNotes) handle(data []byte) (reply, title, body string, show bool) 
 func (k *kittyNotes) note(id string) *kittyNote {
 	for i := range k.pending {
 		if k.pending[i].id == id {
-			return &k.pending[i]
+			return k.pending[i]
 		}
 	}
 	if len(k.pending) >= maxKittyNotifyPending {
-		k.pending = k.pending[1:]
+		k.pending = slices.Delete(k.pending, 0, 1)
 	}
-	k.pending = append(k.pending, kittyNote{id: id})
-	return &k.pending[len(k.pending)-1]
+	n := &kittyNote{id: id}
+	k.pending = append(k.pending, n)
+	return n
 }
 
 func (k *kittyNotes) drop(id string) {
 	for i := range k.pending {
 		if k.pending[i].id == id {
-			k.pending = append(k.pending[:i], k.pending[i+1:]...)
+			k.pending = slices.Delete(k.pending, i, i+1)
 			return
 		}
 	}

@@ -55,6 +55,7 @@ var fuzzSeeds = []string{
 	"\x1b]52;c;aGVsbG8=\x07",
 	"\x1b]133;A\x07prompt\x1b]133;B\x07cmd\x1b]133;C\x07out\x1b]133;D;0\x07",
 	"\x1b]66;s=2;big\x1b\\",
+	"\x1b]99;d=0;a\x1b\\\x1b]99;i=1;b\x1b\\\x1b]99;d=0;c\x1b\\",
 	"\x1b]" + strings.Repeat("9", 4096) + ";x\x07",
 	"\x1b]0;" + strings.Repeat("A", 100000),
 	"\x1bP+q544e\x1b\\",
