@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 )
 
 type rig struct {
+	mu    sync.Mutex
 	tt    *ui.Tester
 	w     *Window
 	set   *ui.Signal[settings.Settings]
@@ -35,8 +37,13 @@ func setup(t *testing.T, page string) *rig {
 	r := &rig{set: ui.NewSignalFunc(settings.Default(), func(a, b settings.Settings) bool { return reflect.DeepEqual(a, b) }), conf: config.DefaultConfig()}
 	posts := make(chan func(), 64)
 	r.w = New(Deps{
-		Settings:   r.set,
-		Save:       func(v settings.Settings) error { r.saved = append(r.saved, v); return nil },
+		Settings: r.set,
+		Save: func(v settings.Settings) error {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.saved = append(r.saved, v)
+			return nil
+		},
 		Service:    func() string { return "Running" },
 		Reveal:     func(string) {},
 		Open:       func(string) error { return nil },
@@ -231,14 +238,17 @@ func TestSavesWaitForTheLastChange(t *testing.T) {
 	for _, size := range []float32{14, 15, 16} {
 		r.w.update(func(s *settings.Settings) { s.FontSize = size })
 	}
-	if len(r.saved) != 0 {
-		t.Fatalf("saved %d times before the delay", len(r.saved))
+	r.mu.Lock()
+	early := len(r.saved)
+	r.mu.Unlock()
+	if early != 0 {
+		t.Fatalf("saved %d times before the delay", early)
 	}
 	time.Sleep(60 * time.Millisecond)
-	r.w.mu.Lock()
-	n := len(r.saved)
-	r.w.mu.Unlock()
-	if n != 1 || r.saved[0].FontSize != 16 {
+	r.mu.Lock()
+	saved := slices.Clone(r.saved)
+	r.mu.Unlock()
+	if n := len(saved); n != 1 || saved[0].FontSize != 16 {
 		t.Fatalf("saved %d times, want once with 16", n)
 	}
 }
