@@ -421,6 +421,9 @@ type connState struct {
 	presenceSession string
 	drawsPopups     bool
 
+	viewerSess   *Session
+	viewerReport ViewerReport
+
 	hostFocus hostFocus
 
 	width   int
@@ -1643,6 +1646,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 
 		cs.closeDone()
 		cs.stopDirWatch()
+		d.dropConnViewer(cs)
 		cs.mu.Lock()
 		sub := cs.eventSub
 		cs.eventSub = nil

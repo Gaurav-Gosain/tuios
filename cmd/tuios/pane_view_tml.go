@@ -79,6 +79,8 @@ func paneViewTMLTarget(o paneViewOptions) (paneViewTMLWindow, bool) {
 
 type tmlPaneConn struct {
 	session string
+	window  string
+	viewer  *session.ViewerReport
 	mu      sync.Mutex
 	client  *session.VerbClient
 	nonce   string
@@ -91,6 +93,9 @@ func (c *tmlPaneConn) dialLocked() error {
 		return err
 	}
 	c.client, c.nonce = client, ""
+	if c.viewer != nil {
+		_, _ = client.CallWithTimeout("report-viewer", map[string]any{"session": c.session, "window": c.window, "viewer": c.viewer}, paneViewTMLLookup)
+	}
 	if c.noInput != "" {
 		return nil
 	}
@@ -231,7 +236,7 @@ func runTMLPaneView(o paneViewOptions, win paneViewTMLWindow) error {
 	if err != nil {
 		return err
 	}
-	conn := &tmlPaneConn{session: win.session}
+	conn := &tmlPaneConn{session: win.session, window: win.id, viewer: &session.ViewerReport{RexBlock: v.rex.block}}
 	defer conn.close()
 	conn.mu.Lock()
 	err = conn.dialLocked()

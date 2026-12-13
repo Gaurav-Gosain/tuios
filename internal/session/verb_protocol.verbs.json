@@ -6486,6 +6486,36 @@
       "{\"id\":1,\"verb\":\"stream-pane\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"from_seq\":48211,\"boot_id\":\"<from the last reply>\",\"lease_cols\":45,\"lease_rows\":20}}"
     ]
   },
+  "report-viewer": {
+    "description": "Report the terminal a viewer shows a pane in, without streaming the pane, for a viewer that draws the pane itself, such as pane-view on a TML pane. The report holds while the connection stays open, and a second call replaces it. It is the report stream-pane takes as viewer: while no TUI client shows the session, the daemon answers the session's panes from the newest report that has colours, and the Rex bridge reads rex_block to find the Rex block that shows the pane.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "window",
+        "description": "The pane the viewer shows: a window id or name."
+      },
+      {
+        "name": "viewer",
+        "description": "The terminal the viewer draws in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool), and rex_block, the Rex block it is. Omit it to drop the report this connection made."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The pane's session."
+      },
+      {
+        "name": "window",
+        "description": "The pane's window id."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"report-viewer\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"viewer\":{\"rex_block\":\"block:01a2\"}}}"
+    ]
+  },
   "subscribe": {
     "description": "Open a long-lived event stream on this connection. Without after_seq, events start at the moment of subscription. With after_seq, the stream first replays the retained events after that seq, so a reconnecting subscriber gets what it missed, and sends a gap marker with a reason when it cannot.",
     "params": [

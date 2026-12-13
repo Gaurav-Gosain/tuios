@@ -170,6 +170,7 @@ It also has more about the verbs that need it.
 - [`reply-history`](#reply-history)
 - [`report-agent-activity`](#report-agent-activity)
 - [`report-program-status`](#report-program-status)
+- [`report-viewer`](#report-viewer)
 - [`request-approval`](#request-approval)
 - [`resize`](#resize)
 - [`resize-pane`](#resize-pane)
@@ -4357,6 +4358,25 @@ Apply one OSC 7501 report (the Program Status Protocol) to a pane, as if the pan
 
 ```json
 {"id":1,"verb":"report-program-status","params":{"session":"work","report":"state=done:app=build:msg=QnVpbHQ="}}
+```
+
+### `report-viewer`
+
+Report the terminal a viewer shows a pane in, without streaming the pane, for a viewer that draws the pane itself, such as pane-view on a TML pane. The report holds while the connection stays open, and a second call replaces it. It is the report stream-pane takes as viewer: while no TUI client shows the session, the daemon answers the session's panes from the newest report that has colours, and the Rex bridge reads rex_block to find the Rex block that shows the pane.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | The pane the viewer shows: a window id or name. |
+| `viewer` | object |  |  | The terminal the viewer draws in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool), and rex_block, the Rex block it is. Omit it to drop the report this connection made. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The pane's session. |
+| `window` | string | The pane's window id. |
+
+```json
+{"id":1,"verb":"report-viewer","params":{"session":"work","window":"build","viewer":{"rex_block":"block:01a2"}}}
 ```
 
 ### `request-approval`

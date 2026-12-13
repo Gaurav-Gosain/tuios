@@ -1,6 +1,8 @@
 package session
 
 import (
+	"encoding/json"
+	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -71,6 +73,12 @@ func (s *Session) applyViewers() {
 		return
 	}
 	newest := s.viewers.by[s.viewers.order[len(s.viewers.order)-1]]
+	for _, h := range slices.Backward(s.viewers.order) {
+		if r := s.viewers.by[h]; r.Bg != "" || r.Fg != "" || r.Palette != "" {
+			newest = r
+			break
+		}
+	}
 	kitty, sixel := false, false
 	for _, r := range s.viewers.by {
 		kitty = kitty || r.Kitty
@@ -95,5 +103,52 @@ func (s *Session) noteTUIClients(n int) {
 	}
 	if n == 0 {
 		s.applyViewers()
+	}
+}
+
+func (d *Daemon) verbReportViewer(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Session string        `json:"session"`
+		Window  string        `json:"window"`
+		Viewer  *ViewerReport `json:"viewer"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if cs == nil {
+		return nil, newVerbError(ErrVerbForbidden, "report-viewer needs a connection")
+	}
+	if p.Window == "" {
+		return nil, invalidParam("window", "report-viewer needs window: the id or name of the pane the viewer shows.")
+	}
+	sess, verr := d.resolveVerbSession(cs, p.Session)
+	if verr != nil {
+		return nil, verr
+	}
+	state := sess.GetState()
+	idx, err := findWindowStateIndex(state.Windows, p.Window)
+	if err != nil {
+		return nil, mapResolveErr(err, sess)
+	}
+	window := state.Windows[idx].ID
+	d.dropConnViewer(cs)
+	if p.Viewer != nil {
+		cs.mu.Lock()
+		cs.viewerSess, cs.viewerReport = sess, *p.Viewer
+		cs.mu.Unlock()
+		sess.addViewer(cs.clientID, window, *p.Viewer)
+		d.rexViewersChanged(*p.Viewer)
+	}
+	return map[string]any{"type": "viewer", "session": sess.Name(), "window": window}, nil
+}
+
+func (d *Daemon) dropConnViewer(cs *connState) {
+	cs.mu.Lock()
+	sess, r := cs.viewerSess, cs.viewerReport
+	cs.viewerSess, cs.viewerReport = nil, ViewerReport{}
+	cs.mu.Unlock()
+	if sess != nil {
+		sess.removeViewer(cs.clientID)
+		d.rexViewersChanged(r)
 	}
 }
