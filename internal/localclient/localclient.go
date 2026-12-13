@@ -21,6 +21,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
 )
@@ -170,6 +171,7 @@ type Client struct {
 	Program *tea.Program
 
 	out   io.Writer
+	term  Terminal
 	ended func()
 }
 
@@ -196,12 +198,36 @@ func New(t Terminal, opts app.OSOptions, state *session.SessionState) *Client {
 	p := tea.NewProgram(m, append(append(app.ProgramOptions(popts...), tea.WithOutput(prw.Output())), topts...)...)
 	m.BindProgram(p)
 	started(p)
-	return &Client{OS: m, Program: p, out: out, ended: ended}
+	return &Client{OS: m, Program: p, out: out, term: t, ended: ended}
 }
 
 // Run runs the program until it ends.
 func (c *Client) Run() (tea.Model, error) {
+	if _, ok := c.term.(*stdio); ok {
+		defer quietStdLog()()
+	}
 	return c.Program.Run()
+}
+
+func quietStdLog() (restore func()) {
+	if log.Writer() != os.Stderr {
+		return func() {}
+	}
+	var f *os.File
+	if debuglog.Enabled() {
+		f, _ = debuglog.Open(debuglog.Path)
+	}
+	if f != nil {
+		log.SetOutput(f)
+	} else {
+		log.SetOutput(io.Discard)
+	}
+	return func() {
+		log.SetOutput(os.Stderr)
+		if f != nil {
+			_ = f.Close()
+		}
+	}
 }
 
 // Close puts the terminal's screen back once the program has ended, and stops
