@@ -22990,3 +22990,14 @@ Run on 2026-12-08 on macOS:
 | A full input log drops its oldest input | `InputLog::add` in `panes.rs` pops the front in place of `Error::InputFull` (run on 2026-12-08 on macOS) | `Io("sending stopped by peer: error 0")`, and the server logs a protocol error for the pane | caught |
 
 Repeat with `just trp-rust`, with the change in place.
+
+## A tiled pane meets the rail on every client
+
+Run on 2026-12-13 on Linux. The tests are in `rail_gap_test.go`. Two clients of one session use rails of 30 and 22 columns, at the same 120x40 size, with the pane tiled. The session lays the pane out around the 30-column rail. Each test reads the blank columns between the pane's border and the rail rule on the pane's top row. The control is the fix removed: `GetSidebarWidth` draws the rail at the client's own width.
+
+| Control | Test that fails | Verdict |
+| --- | --- | --- |
+| The rail draws at the client's own width, not the width the session keeps on its edge | `TestRailFillsTheSharedReserve/right` and `/left` ("the client with the narrower rail: gap 8") | **caught** |
+| The positive half: the fixed build | none | **guard** |
+
+`TestRailGapStaysClosedWhenTheRailMoves` passes on both builds. It guards one client that hides, shows and drags its rail with the pane tiled, which was not broken.

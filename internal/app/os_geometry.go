@@ -289,6 +289,13 @@ func (m *OS) GetRenderWidth() int {
 // below SidebarMinPaneFloor columns, so the sidebar can never squeeze the panes
 // to nothing. If the floor would be violated it steps down to a narrower variant
 // first, then hides.
+//
+// A shown rail then widens to the columns the panes leave free on its edge.
+// The session lays its panes out around the widest rail of all its clients
+// (see paneReserve), so a client with a narrower rail would otherwise show
+// blank columns between its rail and the panes. OwnLayoutReserve still sends
+// the client's own width, so the rail narrows again once no client asks for
+// the wider reserve.
 func (m *OS) GetSidebarWidth() int {
 	if f := m.railStandalone; f != nil {
 		return f.width
@@ -296,7 +303,18 @@ func (m *OS) GetSidebarWidth() int {
 	if m.sidebarDrawing {
 		return m.sidebarDrawingWidth
 	}
-	return m.sidebarWidthFor(m.sidebarPreferredWidth())
+	return m.railFill(m.sidebarWidthFor(m.sidebarPreferredWidth()), m.legacySidebarEdge())
+}
+
+func (m *OS) railFill(w int, edge sidebarEdge) int {
+	if w <= 0 {
+		return w
+	}
+	r := m.viewReserve()
+	if edge == sidebarRight {
+		return max(w, r.Right)
+	}
+	return max(w, r.Left)
 }
 
 func (m *OS) sidebarPreferredWidth() int {
@@ -325,6 +343,14 @@ func (m *OS) sidebarWidthFor(prefer int) int {
 }
 
 func (m *OS) secondarySidebarWidth() int {
+	edge := sidebarLeft
+	if m.legacySidebarEdge() == sidebarLeft {
+		edge = sidebarRight
+	}
+	return m.railFill(m.secondarySidebarOwnWidth(), edge)
+}
+
+func (m *OS) secondarySidebarOwnWidth() int {
 	if m.NoRail || m.UserConfig == nil {
 		return 0
 	}
@@ -390,7 +416,7 @@ func sidebarResponsiveWidth(prefer, rw int) int {
 // any client and leaves no blank band on another client's screen.
 func (m *OS) OwnLayoutReserve() session.LayoutReserve {
 	var r session.LayoutReserve
-	secondary := m.secondarySidebarWidth()
+	secondary := m.secondarySidebarOwnWidth()
 	if m.legacySidebarEdge() == sidebarLeft {
 		r.Right = secondary
 	} else {
@@ -438,8 +464,7 @@ func (m *OS) paneReserve() session.LayoutReserve {
 
 // GetLeftMargin returns the columns reserved on the left before any pane is
 // placed: the session's agreed chrome reserve, never less than this client's own
-// sidebar. The rail itself still draws at GetSidebarWidth; any agreed columns
-// beyond it are left blank.
+// sidebar. A rail on that edge draws across all of it (see GetSidebarWidth).
 func (m *OS) GetLeftMargin() int {
 	return m.clampReserve(m.paneReserve().Left, m.GetLayoutWidth())
 }
