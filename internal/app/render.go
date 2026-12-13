@@ -581,6 +581,9 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 }
 
 func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
+	if m.Settings.TimeMarks {
+		return nil, false
+	}
 	return m.loneWindow(false)
 }
 
