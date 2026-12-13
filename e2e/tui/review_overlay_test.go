@@ -39,17 +39,16 @@ func waitTurnStartSnapshot(t *testing.T, base, path string) {
 	if real, err := filepath.EvalSymlinks(path); err == nil && real != path {
 		roots = append(roots, real)
 	}
-	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
 	waitUntil(t, "the turn start of "+path+" is looked at", uiTimeout, func() (bool, string) {
-		b, _ := os.ReadFile(daemonLog)
-		for l := range strings.SplitSeq(string(b), "\n") {
+		b, _ := tuiosCLI(t, base, "logs", "--all")
+		for l := range strings.SplitSeq(b, "\n") {
 			for _, root := range roots {
 				if strings.Contains(l, "Turn start of window") && strings.Contains(l, " in "+root+":") {
 					return true, ""
 				}
 			}
 		}
-		return false, string(b)
+		return false, b
 	})
 }
 
