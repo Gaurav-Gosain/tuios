@@ -25,7 +25,7 @@ type overlayPanelHit struct {
 	Rows    []overlayRowHit
 }
 
-var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindIntegrationAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
+var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
 
 type overlayGate struct {
 	kind string
@@ -66,6 +66,7 @@ func (m *OS) eachOverlayGate(yield func(kind string, open bool) bool) {
 		{"worktreeprompt", m.WorktreePromptOpen()},
 		{overlayKindPluginApproval, m.PluginApprovalOpen()},
 		{overlayKindIntegrationAsk, m.IntegrationAskOpen()},
+		{overlayKindSimpleAsk, m.SimpleAskOpen()},
 		{overlayKindMachineSheet, m.MachineSheetOpen()},
 		{overlayKindTaskCapture, m.TaskCaptureOpen()},
 		{overlayKindUpgradeConfirm, m.UpgradeConfirmOpen()},

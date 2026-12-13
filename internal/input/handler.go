@@ -436,6 +436,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.IntegrationAskOpen() {
 		return o, o.IntegrationAskKey(msg.String())
 	}
+	if o.SimpleAskOpen() {
+		return o, o.SimpleAskKey(msg.String())
+	}
 
 	if o.CopyDialogOpen() {
 		return handleCopyDialogInput(msg, o)

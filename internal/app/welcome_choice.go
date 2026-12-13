@@ -114,7 +114,9 @@ func (m *OS) WelcomeChoiceKey(key string) (tea.Cmd, bool) {
 
 type welcomeSavedMsg struct {
 	title string
+	note  string
 	err   error
+	wrote bool
 }
 
 // ChooseWelcome takes the answer at index i of the screen's order. Keyboard
@@ -152,10 +154,22 @@ func (m *OS) ChooseWelcome(i int) tea.Cmd {
 
 // SetProfile writes profile = name to the config file and reloads it, so the
 // profile applies now. Keyboard is the default, so it takes the line out.
-// The Settings row, the palette and the welcome question use it.
+// The Settings row, the palette and the welcome question use it. Before
+// Simple goes on, it looks for keys in the config file that win over the
+// Simple values, and asks about them.
 func (m *OS) SetProfile(name string) tea.Cmd {
 	if m.UserConfig == nil || m.ConfigReadOnly {
 		m.ShowNotification("This client cannot change the config file.", "warning", m.Settings.NotificationWarningDuration)
+		return nil
+	}
+	if name == config.ProfileSimple {
+		return m.turnOnSimple()
+	}
+	return m.writeProfile(name, nil, "")
+}
+
+func (m *OS) writeProfile(name string, remove []config.ProfileOverride, note string) tea.Cmd {
+	if m.UserConfig == nil || m.ConfigReadOnly {
 		return nil
 	}
 	title := "Keyboard controls"
@@ -170,9 +184,31 @@ func (m *OS) SetProfile(name string) tea.Cmd {
 		return nil
 	}
 	write = m.queueSettingsSave(write)
+	var drop func() (config.WriteNote, error)
+	if len(remove) > 0 {
+		drop = m.queueSettingsSave(func() (config.WriteNote, error) {
+			path, err := config.GetConfigPath()
+			if err != nil {
+				return config.WriteNote{}, err
+			}
+			return config.RemoveConfigKeys(path, remove)
+		})
+	}
 	return func() tea.Msg {
-		_, err := write()
-		return welcomeSavedMsg{title: title, err: err}
+		if _, err := write(); err != nil {
+			return welcomeSavedMsg{title: title, err: err}
+		}
+		if drop == nil {
+			return welcomeSavedMsg{title: title, note: note}
+		}
+		wn, err := drop()
+		if err != nil {
+			return welcomeSavedMsg{title: title, err: err, wrote: true}
+		}
+		if msg := wn.Message(); msg != "" {
+			note += " " + msg
+		}
+		return welcomeSavedMsg{title: title, note: note}
 	}
 }
 
@@ -192,11 +228,19 @@ func (m *OS) profileItem() settingItem {
 }
 
 func (m *OS) handleWelcomeSaved(msg welcomeSavedMsg) tea.Cmd {
+	if msg.wrote {
+		m.ShowNotification(msg.title+" are on. tuios could not remove your settings: "+msg.err.Error(), "warning", 0)
+		return m.ReloadConfigFromDisk()
+	}
 	if msg.err != nil {
 		config.RewindSave(m.UserConfig, msg.err)
 		m.ShowNotification("The choice was not saved: "+msg.err.Error(), "error", 0)
 		return nil
 	}
-	m.ShowNotification(msg.title+" are on. Change them in Settings, under Behavior.", "success", m.Settings.NotificationWarningDuration)
+	note := msg.note
+	if note == "" {
+		note = msg.title + " are on."
+	}
+	m.ShowNotification(note+" Change them in Settings, under Behavior.", "success", m.Settings.NotificationWarningDuration)
 	return m.ReloadConfigFromDisk()
 }

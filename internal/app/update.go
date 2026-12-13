@@ -2542,6 +2542,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case welcomeSavedMsg:
 		return m, m.handleWelcomeSaved(msg)
+	case simpleOverridesMsg:
+		return m, m.handleSimpleOverrides(msg)
 
 	case configWatchMsg:
 		_, cmd := m.Update(msg.msg)
