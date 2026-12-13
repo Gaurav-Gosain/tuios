@@ -112,10 +112,11 @@ func (m *OS) handleHostReconnectTick(msg hostReconnectTickMsg) tea.Cmd {
 	caps := m.clientCapabilities()
 	reserve := m.ownLayoutReserveForReconnect()
 	agent, kind := "", ""
+	display := session.ClientDisplay{}
 	termType, colorTerm := "", ""
 	served, viewOnly, upgradeDialog, pluginDialog := false, false, false, false
 	if m.DaemonClient != nil {
-		agent = m.DaemonClient.SSHAuthSock
+		agent, display = m.DaemonClient.SSHAuthSock, m.DaemonClient.Display
 		termType, colorTerm = m.DaemonClient.Term, m.DaemonClient.ColorTerm
 		kind, served, viewOnly = m.DaemonClient.Kind, m.DaemonClient.Served, m.DaemonClient.ViewOnly
 		upgradeDialog, pluginDialog = m.DaemonClient.UpgradeDialog, m.DaemonClient.PluginDialog
@@ -124,7 +125,7 @@ func (m *OS) handleHostReconnectTick(msg hostReconnectTickMsg) tea.Cmd {
 		client := session.NewTUIClient()
 		client.SetOwnLayoutReserve(reserve)
 		client.Reconnect = true
-		client.SSHAuthSock = agent
+		client.SSHAuthSock, client.Display = agent, display
 		client.Term, client.ColorTerm = termType, colorTerm
 		client.Kind, client.Served, client.ViewOnly = kind, served, viewOnly
 		client.UpgradeDialog, client.PluginDialog = upgradeDialog, pluginDialog

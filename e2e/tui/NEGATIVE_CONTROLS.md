@@ -5943,8 +5943,9 @@ The controls were run on 2026-10-12 on branch `fix/one-daemon-per-user`.
 
 `TestDisplayFollowsTheLocalClient`, `TestDisplayFollowReachesTheDesktopFromANewPane`,
 `TestDisplayFollowIgnoresAHostLinkClient`,
-`TestDisplayFollowLeavesADaemonWithADisplayAlone` and
-`TestDisplayFollowReachesAPaneStartedBeforeAnyClient` start daemons with no
+`TestDisplayFollowLeavesADaemonWithADisplayAlone`,
+`TestDisplayFollowReachesAPaneStartedBeforeAnyClient` and
+`TestDisplayFollowsTheClientBackFromAHost` start daemons with no
 `WAYLAND_DISPLAY` or `DISPLAY`, as a host link over ssh starts them. Fake
 Wayland and X11 servers answer each connection with a token, and a probe in a
 pane reads the token through the variables it was started with.
@@ -5963,6 +5964,7 @@ pane reads the token through the variables it was started with.
 | A leave does not move the link | `notifyClientLeft`: the `displayForget` call cut | `TestDisplayFollowsTheLocalClient` ("after the only client with a display left e2e-display-other: ... want (no link)") | **caught** |
 | A pane started before any client gets no link | `display_follow.go` as on main | `TestDisplayFollowReachesAPaneStartedBeforeAnyClient` ("a pane started before any client has WAYLAND_DISPLAY \"\", want the link ...") | **caught** |
 | An X11 client takes the link from a Wayland client | `relinkDisplayLocked` points at the newest client, not the newest with a Wayland socket | `TestDisplayFollowReachesAPaneStartedBeforeAnyClient` ("with a Wayland and an X11 client the display is map[DISPLAY::6125], want the link and :6125") | **caught** |
+| A switch back from a host drops the display | `hostDial` and the host reconnect as on main: the new local connection gets no `Display` | `TestDisplayFollowsTheClientBackFromAHost` ("after the client came back from the host: ... no such file or directory") | **caught** |
 ## A stale resume offer
 
 `TestResumeOfferClosesWhenAPaneRunsTheConversation` restarts a daemon with three

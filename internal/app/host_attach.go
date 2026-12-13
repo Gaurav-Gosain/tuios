@@ -47,6 +47,7 @@ type hostDial struct {
 	width, height               int
 	caps                        *session.ClientCapabilities
 	sshAuthSock                 string
+	display                     session.ClientDisplay
 	term, colorTerm             string
 	kind                        string
 	served, viewOnly            bool
@@ -59,6 +60,7 @@ func (m *OS) hostDialFor(host, name string, create, global bool) hostDial {
 		reserve:     m.DaemonClient.OwnLayoutReserve(),
 		version:     m.DaemonClient.ClientVersion(),
 		sshAuthSock: m.DaemonClient.SSHAuthSock,
+		display:     m.DaemonClient.Display,
 		term:        m.DaemonClient.Term, colorTerm: m.DaemonClient.ColorTerm,
 		kind:          m.DaemonClient.Kind,
 		served:        m.DaemonClient.Served,
@@ -75,6 +77,7 @@ func (d hostDial) open() (*session.TUIClient, *session.SessionState, error) {
 	client.SetOwnLayoutReserve(d.reserve)
 	client.StartDir = d.cwd
 	client.SSHAuthSock = d.sshAuthSock
+	client.Display = d.display
 	client.Term, client.ColorTerm = d.term, d.colorTerm
 	client.Kind, client.Served, client.ViewOnly = d.kind, d.served, d.viewOnly
 	client.UpgradeDialog, client.PluginDialog = d.upgradeDialog, d.pluginDialog
