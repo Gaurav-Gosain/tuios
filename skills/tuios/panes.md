@@ -411,7 +411,12 @@ what that command printed, and exits with its status:
 tuios run -s work -w build --timeout 600000 -- go test ./...
 echo "tests exited $?"
 tuios run -s work -w build --json -- make lint    # exit_code, output, duration_ms
+tuios run -s work -w build -- 'make && make test'  # one word: the shell parses it
 ```
+
+Several words after `--` are quoted one by one, so each word reaches the
+command as one argument. Put a line with pipes, `;` or `&&` in quotes as one
+word.
 
 tuios turns the marks on in the bash 4.4+ and zsh panes it starts, unless
 `[shell] integration` is `off` or the pane was opened with

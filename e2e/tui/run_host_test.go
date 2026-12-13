@@ -89,7 +89,7 @@ func TestRunOnAHostPrintsItsOutputAndExitsWithItsStatus(t *testing.T) {
 
 	t.Run("streams", func(t *testing.T) {
 		out, errs, code := runSplit(t, base, env, "run", "--host", "build", "--",
-			"printf", "to-stdout;", "printf", "to-stderr", ">&2;", "exit", "3")
+			"printf to-stdout; printf to-stderr >&2; exit 3")
 		if out != "to-stdout" || errs != "to-stderr" || code != 3 {
 			dumpLinkLogs(t, base, remote)
 			t.Fatalf("ASSERTION: run --host printed stdout %q and stderr %q and exited %d; want to-stdout, to-stderr and 3", out, errs, code)
@@ -97,7 +97,7 @@ func TestRunOnAHostPrintsItsOutputAndExitsWithItsStatus(t *testing.T) {
 	})
 
 	t.Run("where", func(t *testing.T) {
-		out, errs, code := runSplit(t, base, env, "run", "--host", "build", "--", "printf", "%s", "\"$XDG_STATE_HOME\"")
+		out, errs, code := runSplit(t, base, env, "run", "--host", "build", "--", "printf %s \"$XDG_STATE_HOME\"")
 		if code != 0 || out != xdgDir(remote, "XDG_STATE_HOME") {
 			t.Fatalf("ASSERTION: the command did not run on build: it printed %q (stderr %q, exit %d), want %q",
 				out, errs, code, xdgDir(remote, "XDG_STATE_HOME"))

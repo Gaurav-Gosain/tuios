@@ -25,7 +25,7 @@ type runResult struct {
 }
 
 func runInPane(sessionName, windowTarget string, args []string, timeout, lines int, jsonOutput bool) error {
-	command := strings.Join(args, " ")
+	command := runLine(args)
 	if strings.TrimSpace(command) == "" {
 		return errors.New("run needs a command line, e.g. tuios run -w build -- go test ./...") //nolint:staticcheck // ST1005: the string ends in the ./... package pattern, not a full stop
 	}
@@ -58,6 +58,32 @@ func runInPane(sessionName, windowTarget string, args []string, timeout, lines i
 		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	return printRunResult(os.Stdout, os.Stderr, raw)
+}
+
+func runLine(args []string) string {
+	if len(args) == 1 {
+		return args[0]
+	}
+	words := make([]string, len(args))
+	for i, a := range args {
+		words[i] = shellWord(a)
+	}
+	return strings.Join(words, " ")
+}
+
+func shellWord(s string) string {
+	if s != "" && strings.IndexFunc(s, func(r rune) bool { return !plainShellRune(r) }) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func plainShellRune(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	}
+	return strings.ContainsRune("-_./:=+,@%^", r)
 }
 
 func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
@@ -101,9 +127,10 @@ From inside a pane, -w is required. Without it the command would go to the
 pane the person has in focus.
 
 It types only at a prompt. A pane already running a command is refused with
-not_at_prompt, and nothing is typed. The words after -- are joined with spaces
-into one line that the shell parses, so quote for the shell as you would when
-typing it.
+not_at_prompt, and nothing is typed. One word after -- is the command line as
+written: put a whole line with pipes, ; or && in quotes. Several words are
+quoted one by one, so each word reaches the command as one argument. For
+example, -- sh -c 'echo hi; exit 7' runs sh, and the pane's shell stays open.
 
 A timeout does not stop the command. The error names the wait-for command that
 picks it up where run left off.

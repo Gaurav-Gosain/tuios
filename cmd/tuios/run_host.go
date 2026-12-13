@@ -28,7 +28,7 @@ type execResult struct {
 const runTimedOutStatus = 124
 
 func runLineOnHost(host, cwd string, args []string, timeout, lines int, jsonOutput bool) error {
-	line := strings.Join(args, " ")
+	line := runLine(args)
 	if strings.TrimSpace(line) == "" {
 		return errors.New("run needs a command line, e.g. tuios run --host build -- uname -a")
 	}

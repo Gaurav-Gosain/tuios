@@ -2907,8 +2907,10 @@ program.
 tuios run [flags] -- <command line>
 ```
 
-The words after `--` are joined with spaces into one line that the shell
-parses, so quote for the shell as you would when typing it.
+One word after `--` is the command line as written: put a whole line with
+pipes, `;` or `&&` in quotes. Several words are quoted one by one, so each
+word reaches the command as one argument. For example,
+`-- sh -c 'echo hi; exit 7'` runs `sh`, and the pane's shell stays open.
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
