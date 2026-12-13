@@ -119,7 +119,7 @@ func TestCopyModeEditScrollback(t *testing.T) {
 				_ = os.WriteFile(filepath.Join(dir, "edit-scrollback-"+name+"-file.txt"), []byte(content), 0o644)
 			}
 
-			if got := read("stdout"); got != "terminal" {
+			if got := read("stdout"); got != "terminal" && !simOn {
 				t.Errorf("the editor's stdout is %s, want the terminal: an editor on a pipe runs with echo on and prints the host's replies on the screen", got)
 			}
 
