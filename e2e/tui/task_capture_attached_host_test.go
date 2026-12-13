@@ -151,7 +151,7 @@ func TestTheTaskSheetFilesOnTheAttachedHost(t *testing.T) {
 //     is read back on alpha and must be a window of far there.
 func TestTheTaskSheetStartsTheAgentOnTheAttachedHost(t *testing.T) {
 	requireReal(t, "the agent's program is found on the PATH of alpha's daemon, a process of its own")
-	clientPath := os.Getenv("PATH")
+	clientPath := agentFreePath(filepath.SplitList(os.Getenv("PATH"))...)
 	fake := t.TempDir()
 	mark, argv, prompt := filepath.Join(fake, "signed-in"), filepath.Join(fake, "argv"), filepath.Join(fake, "prompt")
 	if err := os.WriteFile(mark, nil, 0o600); err != nil {
