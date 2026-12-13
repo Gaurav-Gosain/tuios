@@ -532,6 +532,9 @@ type OS struct {
 	stopConfigWatch   func()
 	omarchyChanges    <-chan swatch.Palette
 	stopOmarchyFollow func()
+
+	emulatorFaultsSeen uint64
+
 	// Client is where the person looking at this screen is sitting. The
 	// booleans around it are what it implies, kept because they are what the
 	// code reads and what the tests set. See ClientKind.

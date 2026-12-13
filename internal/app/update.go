@@ -1020,6 +1020,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.handleSidebarSessionEvent(msg)
 	case PTYDataMsg:
 		listen := listenPTYDataUntil(m.stopSignal(), m.PTYDataChan)
+		m.primeFaultedPanes()
 		open, changed, due := m.takePaneOutput(time.Now())
 		gesture := m.InteractionMode || m.Dragging || m.Resizing
 		m.renderSkipped = !changed && !(open && gesture)

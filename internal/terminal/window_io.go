@@ -1,12 +1,14 @@
 package terminal
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"log"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
@@ -15,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"tuios.dev/vt"
 )
 
@@ -270,10 +273,47 @@ func (w *Window) writeChunk(epoch uint64, p []byte) (t vt.Terminal, stale bool) 
 	if t != nil && len(p) > 0 {
 		w.streamChunk.Store(true)
 		defer w.streamChunk.Store(false)
-		_, _ = t.Write(p)
+		if fault, stack := feedEmulator(t, p); fault != nil {
+			w.emulatorFailed(t, fault, stack)
+		}
 	}
 	return t, false
 }
+
+var vtTestPanic = []byte(testknob.String("client_vt_panic"))
+
+var emulatorReset = []byte("\x18\x1bc")
+
+var emulatorFaults atomic.Uint64
+
+// EmulatorFaults reports how many emulator panics this process recovered.
+func EmulatorFaults() uint64 { return emulatorFaults.Load() }
+
+func feedEmulator(t vt.Terminal, p []byte) (fault any, stack []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			fault, stack = r, debug.Stack()
+		}
+	}()
+	if len(vtTestPanic) > 0 && bytes.Contains(p, vtTestPanic) {
+		panic("vt_panic: a chunk held the marker")
+	}
+	_, _ = t.Write(p)
+	return nil, nil
+}
+
+func (w *Window) emulatorFailed(t vt.Terminal, fault any, stack []byte) {
+	log.Printf("window %s: the terminal emulator panicked: %v\n%s", w.ID, fault, stack)
+	if again, _ := feedEmulator(t, emulatorReset); again != nil {
+		log.Printf("window %s: the terminal emulator did not reset: %v", w.ID, again)
+	}
+	w.emulatorFault.Store(true)
+	emulatorFaults.Add(1)
+}
+
+// TakeEmulatorFault reports whether the pane's emulator panicked since the
+// last call, and clears the mark.
+func (w *Window) TakeEmulatorFault() bool { return w.emulatorFault.Swap(false) }
 
 // SetFrameInterval sets the shortest interval between two render signals from
 // this pane: one frame at the frame rate of the client that owns it. A value

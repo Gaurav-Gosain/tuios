@@ -325,6 +325,8 @@ type Window struct {
 	drawnReport atomic.Pointer[func(seq int64)]
 	drawnSeq    atomic.Int64
 
+	emulatorFault atomic.Bool
+
 	outputEpoch atomic.Uint64
 
 	writesBegun, writesNoted atomic.Uint64
