@@ -110,15 +110,18 @@ func (d *Daemon) relayHostConnection(cs *connState, br *bufio.Reader, remote io.
 	_ = conn.SetWriteDeadline(time.Time{})
 
 	done := make(chan struct{})
+	var clientLeft atomic.Bool
 	go func() {
 		defer close(done)
 		_, _ = io.Copy(remote, &usedReader{r: br, every: time.Second, used: onInput})
+		clientLeft.Store(true)
 		_ = remote.Close()
 	}()
 	go func() {
 		select {
 		case <-d.ctx.Done():
 		case <-cs.done:
+			clientLeft.Store(true)
 		case <-done:
 			return
 		}
@@ -126,13 +129,24 @@ func (d *Daemon) relayHostConnection(cs *connState, br *bufio.Reader, remote io.
 		_ = conn.Close()
 	}()
 	_, cerr := io.Copy(conn, remote)
-	if errors.Is(cerr, federation.ErrStreamStalled) {
-		LogBasic("Client %s stopped reading its connection to a host for too long and the stream was dropped. The link is still up.", cs.clientID)
-	} else if cerr != nil {
-		LogBasic("Client %s lost its connection to a host: %v", cs.clientID, cerr)
+	if note := relayLossNote(cs.clientID, cerr, clientLeft.Load()); note != "" {
+		LogBasic("%s", note)
 	}
 	_ = conn.Close()
 	<-done
+}
+
+func relayLossNote(clientID string, err error, clientLeft bool) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, federation.ErrStreamStalled):
+		return "Client " + clientID + " stopped reading its connection to a host for too long and the stream was dropped. The link is still up."
+	case clientLeft:
+		return ""
+	default:
+		return "Client " + clientID + " lost its connection to a host: " + err.Error()
+	}
 }
 
 type usedReader struct {
