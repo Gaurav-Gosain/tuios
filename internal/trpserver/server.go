@@ -107,7 +107,7 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
+	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{NoQUIC: testknob.String("trp_no_quic") == "1"})
 	if err != nil {
 		return nil, err
 	}

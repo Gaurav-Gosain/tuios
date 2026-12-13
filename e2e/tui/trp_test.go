@@ -24,6 +24,7 @@ type trpServer struct {
 	port int
 	pid  int
 	log  string
+	base string
 }
 
 func (s trpServer) uri(path string) string {
@@ -83,6 +84,11 @@ func trpCLI(t *testing.T, base string, extra []string, args ...string) (string, 
 
 func startTRPServer(t *testing.T, base string, args ...string) trpServer {
 	t.Helper()
+	return startTRPServerEnv(t, base, nil, args...)
+}
+
+func startTRPServerEnv(t *testing.T, base string, env []string, args ...string) trpServer {
+	t.Helper()
 	logPath := filepath.Join(t.TempDir(), "trp-server.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
@@ -90,7 +96,7 @@ func startTRPServer(t *testing.T, base string, args ...string) trpServer {
 	}
 	cmd := exec.Command(tuiosBin, append([]string{"server", "--listen", "127.0.0.1:0"}, args...)...)
 	cmd.Dir = workDirIn(t, base)
-	cmd.Env = trpEnv(base)
+	cmd.Env = trpEnv(base, env...)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start tuios server: %v", err)
@@ -121,7 +127,7 @@ func startTRPServer(t *testing.T, base string, args ...string) trpServer {
 		}
 		return true, ""
 	})
-	s.log = logPath
+	s.log, s.base = logPath, base
 	return s
 }
 

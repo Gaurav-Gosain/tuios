@@ -37,7 +37,11 @@ func trpHostRigServer(t *testing.T, pin func(trpServer) string, knobs string) (n
 	if out, err := tuiosCLI(t, far, "new", "work", "--detach"); err != nil {
 		t.Fatalf("create the far session: %v: %s", err, out)
 	}
-	srv = startTRPServer(t, far)
+	var serverEnv []string
+	if knobs != "" {
+		serverEnv = []string{testknob.Env + "=" + knobs}
+	}
+	srv = startTRPServerEnv(t, far, serverEnv)
 	addr := "127.0.0.1:" + strconv.Itoa(srv.port)
 
 	dir := filepath.Join(xdgDir(near, "XDG_CONFIG_HOME"), "tuios")
