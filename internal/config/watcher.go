@@ -18,6 +18,11 @@ import (
 
 const configDebounce = 200 * time.Millisecond
 
+const (
+	configSettle = 200 * time.Millisecond
+	emptySettle  = time.Second
+)
+
 var relinkUnseen = runtime.GOOS == "darwin" || runtime.GOOS == "dragonfly" ||
 	strings.HasSuffix(runtime.GOOS, "bsd")
 
@@ -80,6 +85,7 @@ type Watcher struct {
 
 	mu            sync.Mutex
 	debounceTimer *time.Timer
+	gen           uint64
 	lastHashes    map[string][sha256.Size]byte
 	selfSeen      uint64
 	applyAsked    bool
@@ -366,7 +372,50 @@ func (cw *Watcher) arm() {
 	if cw.debounceTimer != nil {
 		cw.debounceTimer.Stop()
 	}
+	cw.gen++
 	cw.debounceTimer = time.AfterFunc(configDebounce, cw.reload)
+}
+
+func (cw *Watcher) settle(gen uint64, sums map[string][sha256.Size]byte, wait time.Duration) bool {
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-cw.stopCh:
+		return false
+	case <-t.C:
+	}
+	cw.mu.Lock()
+	moved := cw.gen != gen
+	cw.mu.Unlock()
+	if moved {
+		return false
+	}
+	if sums == nil {
+		return true
+	}
+	if lc, err := LoadLayered(cw.path); err != nil || !maps.Equal(layerHashes(lc), sums) {
+		cw.arm()
+		return false
+	}
+	return true
+}
+
+func (cw *Watcher) settleFor(lc *LayeredConfig) time.Duration {
+	for _, l := range lc.Layers {
+		if l.Path == cw.path && len(strings.TrimSpace(string(l.Data))) == 0 {
+			return emptySettle
+		}
+	}
+	return configSettle
+}
+
+func (cw *Watcher) askAgain(asked bool) {
+	if !asked {
+		return
+	}
+	cw.mu.Lock()
+	cw.applyAsked = true
+	cw.mu.Unlock()
 }
 
 func (cw *Watcher) reload() {
@@ -376,6 +425,9 @@ func (cw *Watcher) reload() {
 	default:
 	}
 
+	cw.mu.Lock()
+	gen := cw.gen
+	cw.mu.Unlock()
 	newest := lastSelfWrite()
 	lc, err := LoadLayered(cw.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -386,7 +438,11 @@ func (cw *Watcher) reload() {
 	cw.applyAsked = false
 	cw.mu.Unlock()
 	if err != nil {
-		cw.callback(nil, err)
+		if cw.settle(gen, nil, configSettle) {
+			cw.callback(nil, err)
+		} else {
+			cw.askAgain(asked)
+		}
 		return
 	}
 	cw.follow(lc)
@@ -402,6 +458,10 @@ func (cw *Watcher) reload() {
 		cw.lastHashes = sums
 		cw.selfSeen = max(cw.selfSeen, seen)
 		cw.mu.Unlock()
+		return
+	}
+	if !cw.settle(gen, sums, cw.settleFor(lc)) {
+		cw.askAgain(asked)
 		return
 	}
 
