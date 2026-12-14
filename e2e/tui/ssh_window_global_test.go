@@ -47,9 +47,7 @@ func TestSSHWindowInAGlobalSessionRunsTheSSH(t *testing.T) {
 	if withFollow == string(data) {
 		withFollow += "\n" + follow
 	}
-	if err := os.WriteFile(cfg, []byte(withFollow), 0o600); err != nil {
-		t.Fatalf("write this machine's config: %v", err)
-	}
+	saveConfigLikeAnEditor(t, f.here, withFollow)
 	for _, args := range [][]string{
 		{"new", "global", "--global"},
 		{"new-window", "local", "-s", "global"},
