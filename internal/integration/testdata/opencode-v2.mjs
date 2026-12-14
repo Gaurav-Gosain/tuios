@@ -42,6 +42,8 @@ let stopped = false;
 const replies = [];
 let route = { type: "session", sessionID: "ses_main" };
 let pending = [{ id: "frm_existing", sessionID: "ses_main", title: "Already waiting" }];
+let pendingPermissions = [];
+let permissionChecks = 0;
 let status = "idle";
 const ctx = {
   ui: { router: { current: () => route } },
@@ -60,7 +62,13 @@ const ctx = {
       },
     },
   },
-  client: { permission: { reply: async (input) => { replies.push(input); } } },
+  client: { permission: {
+    list: async () => {
+      permissionChecks++;
+      return pendingPermissions;
+    },
+    reply: async (input) => { replies.push(input); },
+  } },
 };
 const stop = await mod.default.setup(ctx);
 assert.equal(typeof listener, "function");
@@ -107,18 +115,27 @@ const event = { type: "permission.asked", data: {
   source: { type: "tool", messageID: "msg_test", id: "call_read" },
 } };
 const batchStart = reports.length;
-listener({ details: { ...event, data: { ...event.data, id: "per_batched" } } });
-listener({ details: { type: "permission.replied", data: { sessionID: "ses_main", requestID: "per_batched", reply: "once" } } });
-await until(() => reports.slice(batchStart).filter((r) => r.hook_event_name?.startsWith("permission.")).length === 2);
-assert.deepEqual(reports.slice(batchStart).filter((r) => r.hook_event_name?.startsWith("permission.")).map((r) => r.hook_event_name), ["permission.asked", "permission.replied"]);
+await listener({ details: { ...event, data: { ...event.data, id: "per_autoaccepted" } } });
+await listener({ details: { type: "permission.replied", data: { sessionID: "ses_main", requestID: "per_autoaccepted", reply: "once" } } });
+await listener({ details: { ...event, data: { ...event.data, id: "per_already_resolved" } } });
 await listener({ details: { ...event, data: { ...event.data, sessionID: "ses_other" } } });
-await delay(50);
-assert.equal(replies.length, 0, "another pane's permission must not be answered");
+await until(() => permissionChecks > 0);
+assert.equal(permissionChecks, 1, "only the active session's unresolved event needs a server check");
+assert(!reports.slice(batchStart).some((r) => r.hook_event_name?.startsWith("permission.")),
+  "auto-accepted and already resolved requests must not reach the Inbox");
+assert.equal(replies.length, 0);
+
+pendingPermissions = [event.data];
 await listener({ details: event });
 await until(() => replies.length > 0);
-assert.deepEqual(replies, [{ sessionID: "ses_main", requestID: "per_read", reply: "once" }]);
+assert.deepEqual(replies, [{ sessionID: "ses_main", requestID: "per_read", decision: "once", message: undefined }]);
+await listener({ details: { type: "permission.replied", data: { sessionID: "ses_main", requestID: "per_read", reply: "once" } } });
+await until(() => reports.slice(batchStart).some((r) => r.hook_event_name === "permission.replied"));
+assert.deepEqual(reports.slice(batchStart).filter((r) => r.hook_event_name?.startsWith("permission.")).map((r) => r.hook_event_name),
+  ["permission.asked", "permission.replied"], "a pending human approval still opens and closes normally");
 await listener({ details: { ...event, data: { ...event.data, id: "per_disposed" } } });
 stop();
 assert.equal(stopped, true, "unload must unsubscribe");
-await delay(100);
+await delay(600);
+assert.equal(permissionChecks, 2, "unload must cancel pending checks");
 assert.equal(replies.length, 1, "unload must not send an outstanding answer");
