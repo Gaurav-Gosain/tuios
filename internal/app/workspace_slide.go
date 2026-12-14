@@ -25,6 +25,8 @@ type workspaceSlide struct {
 	from, to   int
 	start      time.Time
 	dur        time.Duration
+	frame      time.Duration
+	shown      time.Duration
 	at         float64
 	area       image.Rectangle
 	old, spare *uv.Buffer
@@ -39,6 +41,7 @@ func (s *workspaceSlide) running() bool { return s.old != nil }
 func (s *workspaceSlide) end() {
 	s.old, s.spare = nil, nil
 	s.start = time.Time{}
+	s.shown = 0
 	s.fade = false
 }
 
@@ -48,15 +51,23 @@ func slideEase(p float64) float64 {
 	return 1 - q*q*q
 }
 
-func (s *workspaceSlide) progress(now time.Time) (float64, bool) {
+func (s *workspaceSlide) progress() (float64, bool) {
 	if s.dur <= 0 {
 		return 1, true
 	}
-	p := float64(now.Sub(s.start)) / float64(s.dur)
+	p := float64(s.shown) / float64(s.dur)
 	if p >= 1 {
 		return 1, true
 	}
 	return s.at + (1-s.at)*slideEase(p), false
+}
+
+func (s *workspaceSlide) advance(now time.Time) {
+	el := now.Sub(s.start)
+	if s.frame > 0 {
+		el = (el + s.frame/2).Truncate(s.frame) + s.frame
+	}
+	s.shown = max(s.shown, el)
 }
 
 func (m *OS) slideFrameInterval() time.Duration {
@@ -135,7 +146,7 @@ func (m *OS) beginWorkspaceSlide(from, to int) {
 	at := 0.0
 	mixed := false
 	if s.running() {
-		e, done := s.progress(now)
+		e, done := s.progress()
 		switch {
 		case done || area != s.area:
 		case to == s.from && from == s.to:
@@ -150,8 +161,9 @@ func (m *OS) beginWorkspaceSlide(from, to int) {
 	}
 	s.dir, s.from, s.to = dir, from, to
 	s.fade = m.Settings.WorkspaceTransitionStyle() == config.WorkspaceTransitionFade
-	s.start, s.at, s.area = now, at, area
+	s.start, s.at, s.area, s.frame, s.shown = now, at, area, m.slideFrameInterval(), 0
 	s.dur = time.Duration(float64(m.slideDur()) * (1 - at))
+	s.advance(now)
 	m.renderSkipped = false
 }
 
@@ -191,12 +203,12 @@ type slideFrame struct {
 	isFade    bool
 }
 
-func (m *OS) slideAt(now time.Time) (slideFrame, bool) {
+func (m *OS) slideAt() (slideFrame, bool) {
 	s := &m.wsSlide
 	if !s.running() || s.still {
 		return slideFrame{}, false
 	}
-	e, done := s.progress(now)
+	e, done := s.progress()
 	if done || m.slideArea() != s.area {
 		s.end()
 		return slideFrame{}, false
@@ -260,7 +272,8 @@ func (m *OS) expireWorkspaceSlide(now time.Time) bool {
 	if !s.running() {
 		return false
 	}
-	if now.Sub(s.start) >= s.dur {
+	s.advance(now)
+	if _, done := s.progress(); done {
 		s.end()
 	}
 	return true

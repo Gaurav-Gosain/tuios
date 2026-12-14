@@ -149,7 +149,7 @@ func BenchmarkWorkspaceSlideFrame(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
-			m.wsSlide.start = time.Now().Add(-time.Hour / 5)
+			m.wsSlide.shown = time.Hour / 5
 			flood(b, m)
 			_ = string(m.composeView())
 		}
@@ -172,7 +172,7 @@ func BenchmarkWorkspaceSlideFrame(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
-			m.wsSlide.start = time.Now().Add(-time.Hour / 5)
+			m.wsSlide.shown = time.Hour / 5
 			flood(b, m)
 			_ = string(m.composeView())
 		}

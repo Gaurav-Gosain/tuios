@@ -218,7 +218,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	ordered = append(ordered, composedLayer{bounds: image.Rect(0, 0, 0, 1)})
 	now := time.Now()
 	view := m.sessionView
-	slide, sliding := m.slideAt(now)
+	slide, sliding := m.slideAt()
 	if sliding {
 		if !view.on {
 			view = sessionView{on: true, clip: slide.area}
