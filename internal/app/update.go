@@ -2556,7 +2556,6 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case ThemeFilesReloadedMsg:
 		m.UpdateAllWindowThemes()
-		m.MarkAllDirty()
 		if len(msg.Problems) > 0 {
 			for _, p := range msg.Problems {
 				m.LogWarn("Theme: %s", p)

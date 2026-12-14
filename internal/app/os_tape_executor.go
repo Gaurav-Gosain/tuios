@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"image/color"
 	"regexp"
 	"slices"
 	"strconv"
@@ -906,27 +905,8 @@ func (m *OS) SetTheme(themeName string) error {
 	if err := theme.Initialize(themeName); err != nil {
 		return errfmt.Errorf("failed to set theme: %w", err)
 	}
-
-	for _, w := range m.Windows {
-		if w != nil && w.Terminal != nil {
-			w.LockIO()
-			if fg, _, cur, pal, ok := theme.EmulatorColors(); ok {
-				w.Terminal.SetThemeColors(
-					fg,
-					nil,
-					cur,
-					pal,
-				)
-			} else {
-				w.Terminal.SetThemeColors(nil, nil, nil, [16]color.Color{})
-			}
-			w.UnlockIO()
-			w.InvalidateCache()
-		}
-	}
-
+	m.UpdateAllWindowThemes()
 	m.ShowNotification(fmt.Sprintf("Theme: %s", themeName), "info", m.Settings.NotificationDuration)
-	m.MarkAllDirty()
 	return nil
 }
 

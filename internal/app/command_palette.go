@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -60,12 +59,8 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 	}
 	cfg.KeepHolds(m.UserConfig)
 	m.reloadHooks(cfg, byPerson)
-	themeBefore := theme.Generation()
 	config.ApplyAppearanceConfig(m.overrides.Config(cfg), &m.Settings)
 	m.ListKeys = config.ListKeymap(cfg)
-	if theme.Generation() != themeBefore {
-		m.UpdateAllWindowThemes()
-	}
 	m.detectDisplayRate(true)
 	m.keepSessionSidebar(false)
 	m.applyAppearanceLive(true)

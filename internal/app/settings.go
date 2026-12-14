@@ -84,6 +84,7 @@ func clampInt(v, lo, hi int) int {
 }
 
 func (m *OS) applyAppearanceLive(retile bool) {
+	m.followThemeChange()
 	m.applyFrameRate()
 	m.detectDisplayRate(false)
 	m.adoptConfigPaneGeometry()
@@ -126,7 +127,6 @@ func (m *OS) applyTheme(name string) {
 		_ = theme.Initialize(name)
 	}
 	m.UpdateAllWindowThemes()
-	m.MarkAllDirty()
 }
 
 func (m *OS) applyBorderColors() {

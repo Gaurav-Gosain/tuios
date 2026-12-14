@@ -127,7 +127,6 @@ func (m *OS) applyOmarchyPalette(p swatch.Palette) {
 		}
 	}
 	m.UpdateAllWindowThemes()
-	m.MarkAllDirty()
 	m.syncReportColors()
 	m.SyncStateToDaemon()
 }

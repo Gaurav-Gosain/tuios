@@ -724,6 +724,7 @@ type OS struct {
 	ScrollColumnWidth       int
 	lastConfigSharedBorders bool
 	lastConfigPaneGap       int
+	paneThemeGen            uint64
 	lastConfigScrollWidth   int
 	// WorkspaceMasterLayout is each workspace's master-stack shape, for the
 	// workspaces somebody changed at run time. See master_layout.go.

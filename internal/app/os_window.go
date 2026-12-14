@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/ui"
 )
 
@@ -727,13 +728,23 @@ func (m *OS) maybeEnterPendingTerminalMode() {
 	m.EnterTerminalMode()
 }
 
-// UpdateAllWindowThemes updates the terminal colors for all windows when the theme changes
+// UpdateAllWindowThemes pushes the active theme's palette into every pane and
+// marks the screen for a redraw. Every theme change ends here, directly or
+// through followThemeChange.
 func (m *OS) UpdateAllWindowThemes() {
 	m.LogInfo("Updating terminal colors for all windows after theme change")
+	m.paneThemeGen = theme.Generation()
 	for _, window := range m.Windows {
 		if window != nil {
 			window.UpdateThemeColors()
 		}
+	}
+	m.MarkAllDirty()
+}
+
+func (m *OS) followThemeChange() {
+	if theme.Generation() != m.paneThemeGen {
+		m.UpdateAllWindowThemes()
 	}
 }
 
