@@ -255,7 +255,7 @@ var targets = []*Target{
 		},
 	},
 	{
-		ID: OpenCode, Name: "opencode", Binary: "opencode", Version: 7, Reports: ReportsState,
+		ID: OpenCode, Name: "opencode", Binary: "opencode", Version: 8, Reports: ReportsState,
 		Source:    "https://opencode.ai/v2/docs/cli/plugins (V2 CLI plugin; V1 server entrypoint requires 1.18.29+)",
 		ConfigDir: func(e Env) string { return e.xdgConfig("opencode") },
 		File:      filepath.Join("plugins", "tuios-agent-state.js"),
