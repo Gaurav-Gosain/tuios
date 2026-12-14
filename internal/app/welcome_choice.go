@@ -1,12 +1,14 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -31,6 +33,18 @@ func (m *OS) welcomeChoices() []welcomeChoice {
 	return []welcomeChoice{welcomeSimple, welcomeKeyboard, welcomeTmux}
 }
 
+func welcomeUI() chromekit.Palette {
+	ui := theme.UI()
+	if ui.Depth == chromekit.Depth16 {
+		return ui
+	}
+	ground := theme.RailGround()
+	for _, ink := range []*color.Color{&ui.Accent, &ui.AccentBright, &ui.Fg, &ui.FgDim} {
+		*ink = theme.Readable(*ink, ground)
+	}
+	return ui
+}
+
 type welcomeChoiceHit struct {
 	Y, X0, X1 int
 	Choice    int
@@ -43,7 +57,7 @@ func (m *OS) WelcomeQuestionShown() bool {
 }
 
 func (m *OS) welcomeQuestionLines(width int) []string {
-	ui := theme.UI()
+	ui := welcomeUI()
 	lines := []string{
 		lipgloss.NewStyle().Foreground(ui.Fg).Bold(true).Render("How do you want to use tuios?"),
 		lipgloss.NewStyle().Foreground(ui.FgDim).Render("Pick one. You can change it later in Settings."),

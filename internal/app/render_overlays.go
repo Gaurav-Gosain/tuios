@@ -688,7 +688,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	avail := contentW - boxCols
 	availRows := max(contentH-boxRows, 1)
 
-	ui := theme.UI()
+	ui := welcomeUI()
 	titleText := asciiArt
 	if avail < artCols || availRows < 12 {
 		titleText = "TUIOS"
