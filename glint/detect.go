@@ -129,6 +129,16 @@ func byExt(ext string) Lang {
 		return langLua
 	case "pl", "pm", "t", "perl":
 		return langPerl
+	case "html", "htm", "xhtml", "shtml", "xht":
+		return langHTML
+	case "xml", "svg", "plist", "xsd", "xsl", "xslt", "rss", "atom", "csproj", "fsproj", "vbproj", "props", "targets", "resx", "xaml", "wsdl", "storyboard", "xib", "kml", "gpx", "opml", "nuspec", "iml", "xliff", "xlf", "dtd":
+		return langXML
+	case "vue":
+		return langVue
+	case "templ":
+		return langTempl
+	case "tmpl", "gotmpl", "gohtml", "tpl":
+		return langGoTmpl
 	case "dockerfile", "containerfile":
 		return langDocker
 	case "mk", "mak", "make":
@@ -280,6 +290,12 @@ func byFileName(name string) Lang {
 func byFirstLine(line string) Lang {
 	if strings.HasPrefix(line, "#!") {
 		return byShebang(line[2:])
+	}
+	if strings.HasPrefix(line, "<?xml") {
+		return langXML
+	}
+	if hasFold(line, "<!doctype html") || hasFold(line, "<html") {
+		return langHTML
 	}
 	return 0
 }

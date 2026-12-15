@@ -104,6 +104,11 @@ const (
 	langSystemd
 	langDiff
 	langSession
+	langHTML
+	langXML
+	langVue
+	langTempl
+	langGoTmpl
 	langCount
 )
 
@@ -140,7 +145,7 @@ func init() {
 		langGLSL:          {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec},
 		langHLSL:          {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec},
 		langSolidity:      {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec},
-		langProto:         {name: "protobuf", aliases: "proto", scan: scanCode, code: &protoSpec},
+		langProto:         {name: "protobuf", aliases: "proto protocol_buffer protocol-buffer", scan: scanCode, code: &protoSpec},
 		langZig:           {name: "zig", scan: scanCode, code: &zigSpec},
 		langPHP:           {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec},
 		langRuby:          {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec},
@@ -198,6 +203,11 @@ func init() {
 		langSystemd:       {name: "systemd", aliases: "unit", scan: scanConf, conf: confINI},
 		langDiff:          {name: "diff", aliases: "udiff patch", scan: scanDiff},
 		langSession:       {name: "console", aliases: "bash-session shell-session sh-session", scan: scanSession},
+		langHTML:          {name: "html", aliases: "htm xhtml", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript},
+		langXML:           {name: "xml", aliases: "svg plist xsd xsl xslt rss atom", scan: scanMarkup},
+		langVue:           {name: "vue", scan: scanMarkup, conf: mkEmbed | mkInterp, embed: langTypeScript},
+		langTempl:         {name: "templ", scan: scanCode, code: &templSpec},
+		langGoTmpl:        {name: "go-text-template", aliases: "gotmpl go-template gotemplate tmpl", scan: scanTmpl},
 	}
 }
 

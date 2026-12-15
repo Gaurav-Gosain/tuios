@@ -348,3 +348,12 @@ var perlSpec = codeSpec{
 		{c: NameBuiltin, words: "print printf say open close chomp chop push pop shift unshift splice split join keys values each exists delete defined length substr index sprintf sort reverse map grep ref bless scalar warn local lc uc"},
 	},
 }
+
+// templ is Go with elements where a value may start.
+var templSpec = codeSpec{
+	flags: goSpec.flags | fJSX,
+	line:  slashLine,
+	block: cBlock,
+	strs:  goSpec.strs,
+	kw:    append(append([]kwGroup{}, goSpec.kw...), kwGroup{c: KeywordDeclaration, words: "templ css script", role: roleFunc}),
+}
