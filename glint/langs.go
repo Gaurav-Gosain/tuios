@@ -32,6 +32,26 @@ const (
 	langYAML
 	langTOML
 	langMarkdown
+	langC
+	langCpp
+	langObjC
+	langCSharp
+	langJava
+	langKotlin
+	langScala
+	langSwift
+	langDart
+	langGroovy
+	langD
+	langGLSL
+	langHLSL
+	langSolidity
+	langProto
+	langZig
+	langPHP
+	langRuby
+	langLua
+	langPerl
 	langCount
 )
 
@@ -54,6 +74,26 @@ func init() {
 		langYAML:       {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML},
 		langTOML:       {name: "toml", scan: scanConf, conf: confTOML},
 		langMarkdown:   {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
+		langC:          {name: "c", aliases: "h", scan: scanCode, code: &cSpec},
+		langCpp:        {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec},
+		langObjC:       {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec},
+		langCSharp:     {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec},
+		langJava:       {name: "java", scan: scanCode, code: &javaSpec},
+		langKotlin:     {name: "kotlin", aliases: "kt kts", scan: scanCode, code: &kotlinSpec},
+		langScala:      {name: "scala", aliases: "sc sbt", scan: scanCode, code: &scalaSpec},
+		langSwift:      {name: "swift", scan: scanCode, code: &swiftSpec},
+		langDart:       {name: "dart", scan: scanCode, code: &dartSpec},
+		langGroovy:     {name: "groovy", aliases: "gradle gvy", scan: scanCode, code: &groovySpec},
+		langD:          {name: "d", scan: scanCode, code: &dSpec},
+		langGLSL:       {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec},
+		langHLSL:       {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec},
+		langSolidity:   {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec},
+		langProto:      {name: "protobuf", aliases: "proto", scan: scanCode, code: &protoSpec},
+		langZig:        {name: "zig", scan: scanCode, code: &zigSpec},
+		langPHP:        {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec},
+		langRuby:       {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec},
+		langLua:        {name: "lua", aliases: "luau", scan: scanCode, code: &luaSpec},
+		langPerl:       {name: "perl", aliases: "pl pm perl5", scan: scanCode, code: &perlSpec},
 	}
 }
 

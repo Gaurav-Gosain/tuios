@@ -86,6 +86,46 @@ func byExt(ext string) Lang {
 		return langTOML
 	case "md", "mkd", "mkdn", "markdown", "mdx", "mdown":
 		return langMarkdown
+	case "c", "h":
+		return langC
+	case "cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ino", "ipp", "tpp", "inl", "cu", "cuh":
+		return langCpp
+	case "m", "mm":
+		return langObjC
+	case "cs", "csx":
+		return langCSharp
+	case "java":
+		return langJava
+	case "kt", "kts":
+		return langKotlin
+	case "scala", "sc", "sbt":
+		return langScala
+	case "swift":
+		return langSwift
+	case "dart":
+		return langDart
+	case "groovy", "gradle", "gvy", "jenkinsfile":
+		return langGroovy
+	case "d", "di":
+		return langD
+	case "glsl", "vert", "frag", "geom", "comp", "tesc", "tese":
+		return langGLSL
+	case "hlsl", "hlsli", "fx", "fxh":
+		return langHLSL
+	case "sol":
+		return langSolidity
+	case "proto":
+		return langProto
+	case "zig", "zon":
+		return langZig
+	case "php", "php3", "php4", "php5", "php8", "phtml":
+		return langPHP
+	case "rb", "rake", "gemspec", "ru", "rbw", "podspec", "thor", "jbuilder":
+		return langRuby
+	case "lua", "luau", "rockspec":
+		return langLua
+	case "pl", "pm", "t", "perl":
+		return langPerl
 	}
 	return 0
 }
@@ -105,6 +145,13 @@ func byFileName(name string) Lang {
 		return langYAML
 	case "BUILD", "BUILD.bazel", "WORKSPACE", "MODULE.bazel", "Tiltfile", "SConstruct", "SConscript":
 		return langPython
+	case "Gemfile", "Rakefile", "Guardfile", "Podfile", "Brewfile", "Vagrantfile", "Fastfile", "Appfile", "Dangerfile", ".pryrc", ".irbrc", "Gemfile.lock":
+		if name == "Gemfile.lock" {
+			return 0
+		}
+		return langRuby
+	case "Jenkinsfile":
+		return langGroovy
 	case ".babelrc", ".eslintrc", ".prettierrc", "composer.lock", ".jshintrc":
 		return langJSON
 	}
@@ -148,6 +195,16 @@ func byShebang(s string) Lang {
 		return langJavaScript
 	case "deno", "bun", "ts-node", "tsx":
 		return langTypeScript
+	case "ruby", "jruby", "rbx":
+		return langRuby
+	case "perl":
+		return langPerl
+	case "php":
+		return langPHP
+	case "lua", "luajit":
+		return langLua
+	case "groovy":
+		return langGroovy
 	}
 	return 0
 }

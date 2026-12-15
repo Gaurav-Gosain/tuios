@@ -79,13 +79,19 @@ type codeSpec struct {
 	lineStr  string // a marker that starts a string to the end of the line
 	memberKw string // keywords that stay keywords after a dot, such as Rust's await
 
-	lazy  lazyKw
-	init_ bool
+	lazy lazyKw
+	kwt  atomic.Pointer[kwTable]
+	// The byte tables live on the heap from first use, so a language
+	// that is never scanned costs only its spec in the binary.
+	*codeTab
+}
+
+// codeTab holds the byte tables setup builds from a codeSpec.
+type codeTab struct {
 	act   [256]uint8
 	act0  [256]uint8 // the action of a special byte with no special meaning
 	idc   [256]bool  // identifier bytes after the first
-	kwt   atomic.Pointer[kwTable]
-	affix [256]bool // bytes after a name that make it a string prefix
+	affix [256]bool  // bytes after a name that make it a string prefix
 	// slowAfter: bytes after a name that need step: string prefixes, extra
 	// identifier bytes, a macro ! or a symbol :
 	slowAfter  [256]bool
@@ -136,6 +142,7 @@ func (sp *codeSpec) table() *kwTable {
 }
 
 func (sp *codeSpec) setup() {
+	sp.codeTab = new(codeTab)
 	ops := sp.ops
 	if ops == "" {
 		ops = "+-*/%=&|^!<>~?"
@@ -186,7 +193,7 @@ func (sp *codeSpec) setup() {
 	for _, m := range sp.line {
 		// One opener of one or two bytes per first byte; anything else
 		// goes through special.
-		if openers[m[0]] == 1 && len(m) <= 2 {
+		if openers[m[0]] == 1 && len(m) <= 2 && (sp.flags&fLuaLong == 0 || m[0] != '-') {
 			sp.lineFirst[m[0]] = true
 			if len(m) == 2 {
 				sp.line2[m[0]] = m[1]
@@ -249,7 +256,6 @@ func (sp *codeSpec) setup() {
 	if sp.flags&fPercentLit != 0 {
 		special('%')
 	}
-	sp.init_ = true
 }
 
 func (sp *codeSpec) isIdent(c byte) bool { return sp.idc[c] }
@@ -291,6 +297,9 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 	} else if len(s) > 1 && s[0] == '#' && s[1] == '!' && !hasAt(s, 0, "#![") {
 		c.emit(len(s), CommentHashbang)
 		i = len(s)
+	} else if sp.flags&fRubyDoc != 0 && hasAt(s, 0, "=begin") {
+		c.emit(len(s), CommentMultiline)
+		c.mode, i = mRubyDoc, len(s)
 	}
 	if i < len(s) {
 		c.code(i, 0)
@@ -705,6 +714,12 @@ func (c *cs) unpark() (toks []Token, cur Class, curEnd, lastEnd int) {
 func (c *cs) special(i int) int {
 	s, sp := c.s, c.sp
 	b := s[i]
+	if sp.flags&fLuaLong != 0 && b == '-' && hasAt(s, i, "--[") {
+		if lvl, ok := luaOpen(s, i+2); ok {
+			c.emit(i+2, CommentMultiline)
+			return c.luaLong(i+2+lvl+2, lvl, true)
+		}
+	}
 	for _, m := range sp.line {
 		if sp.lineFirst[b] && hasAt(s, i, m) {
 			cls := sp.lineCls
@@ -713,12 +728,6 @@ func (c *cs) special(i int) int {
 			}
 			c.emit(len(s), cls)
 			return len(s)
-		}
-	}
-	if sp.flags&fLuaLong != 0 && b == '-' && hasAt(s, i, "--[") {
-		if lvl, ok := luaOpen(s, i+2); ok {
-			c.emit(i+2, CommentMultiline)
-			return c.luaLong(i+2+lvl+2, lvl, true)
 		}
 	}
 	for p, bp := range sp.block {
