@@ -23,7 +23,6 @@ type benchFile struct {
 	lines []string
 }
 
-// loadBench reads the files GLINT_BENCH names, a glob.
 func loadBench(b testing.TB) (fs []benchFile, lines, size int) {
 	glob := os.Getenv("GLINT_BENCH")
 	if glob == "" {
@@ -155,9 +154,6 @@ func wideRuns(line string, toks []Token) []Token {
 	return toks
 }
 
-// bitmapRuns classes eight bytes at a time into word, space and other bytes,
-// finds the class changes as a bit mask and writes one token per run into
-// out. The tail is one overlapping load shifted down, so no byte loop runs.
 func bitmapRuns(line string, out *[256]Token) int {
 	n := len(line)
 	if n == 0 {

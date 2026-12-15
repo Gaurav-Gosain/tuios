@@ -49,7 +49,6 @@ func TestTextParallel(t *testing.T) {
 	}
 }
 
-// benchText joins the GLINT_BENCH files into one text.
 func benchText(glob string) (Lang, string) {
 	paths, _ := filepath.Glob(glob)
 	var b strings.Builder
@@ -70,7 +69,6 @@ func benchText(glob string) (Lang, string) {
 	return l, b.String()
 }
 
-// firstLines returns the first n lines of text, repeating it as needed.
 func firstLines(text string, n int) string {
 	var b strings.Builder
 	for k := 0; k < n; {

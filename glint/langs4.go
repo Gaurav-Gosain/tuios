@@ -1,7 +1,5 @@
 package glint
 
-// Languages on the shared scanners: config files, build files and Lisp.
-
 var dockerSpec = codeSpec{
 	flags: fDollarVar,
 	ci:    true,
@@ -83,10 +81,11 @@ var scssSpec = codeSpec{
 }
 
 var nginxSpec = codeSpec{
-	flags: fDollarVar,
-	line:  []string{"#"},
-	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
-	extra: "-.",
+	firstCls: Keyword,
+	flags:    fDollarVar | fCmdFirst,
+	line:     []string{"#"},
+	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
+	extra:    "-.",
 	kw: []kwGroup{
 		{c: Keyword, words: "http server location upstream events stream map types if return rewrite include listen server_name root index alias try_files proxy_pass proxy_set_header fastcgi_pass add_header set error_page access_log error_log worker_processes worker_connections ssl_certificate ssl_certificate_key gzip keepalive_timeout client_max_body_size user pid"},
 		{c: KeywordConstant, words: "on off", role: roleValue},

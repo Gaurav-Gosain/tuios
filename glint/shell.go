@@ -1,10 +1,8 @@
 package glint
 
-// The shell scanner reads bash, zsh, fish and other shells.
-
 type shellSpec struct {
 	fish bool
-	ps   bool // PowerShell: $var, -op words, # and <# #> comments
+	ps   bool
 	kw   []kwGroup
 	lazy lazyKw
 }
@@ -26,17 +24,17 @@ const (
 	shCode = iota
 	shDQ
 	shSQ
-	shHeredoc // aux: delimiter hash; bit 4 indent, bit 5 raw
+	shHeredoc
 	shANSI
 	shBack
-	shCont = 1 << 8 // the line before ended with a backslash in code
+	shCont = 1 << 8
 )
 
 type shx struct {
 	lx
 	sp    *shellSpec
 	kw    *kwTable
-	cmd   bool // the next word is in command position
+	cmd   bool
 	role  uint8
 	mode  uint16
 	aux   uint32
@@ -71,7 +69,7 @@ func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (S
 		x.emit(len(s), CommentHashbang)
 		i = len(s)
 	}
-	i = x.code(i, 0)
+	x.code(i, 0)
 	x.emit(len(s), Text)
 	if x.mode == shCode {
 		if x.hdSet {
@@ -94,8 +92,6 @@ func isShellMeta(b byte) bool {
 	return false
 }
 
-// code scans shell code from i. With stop set, it returns at an unmatched
-// stop byte, for a command substitution.
 func (x *shx) code(i int, stop byte) int {
 	s := x.s
 	depth := 0
@@ -134,7 +130,7 @@ func (x *shx) code(i int, stop byte) int {
 				i++
 				continue
 			}
-			e := min(i+2, len(s))
+			e := escEnd(s, i)
 			x.emitHot(e, StringEscape)
 			i = e
 		case b == '<' && hasAt(s, i, "<<") && !hasAt(s, i, "<<<") && !x.sp.fish:
@@ -277,8 +273,6 @@ func (x *shx) word(i int) int {
 	return j
 }
 
-// varClass is the class of a variable name: ALL_CAPS names read as
-// constants.
 func varClass(w string) Class {
 	if allCaps(w) || (len(w) == 1 && isUpper(w[0])) {
 		return NameConstant
@@ -307,8 +301,6 @@ func allDigits(w string) bool {
 	return w != ""
 }
 
-// dollar reads a $ expansion at i. In a string, a command substitution
-// that the line does not close ends at the line end.
 func (x *shx) dollar(i int, inStr bool) int {
 	s := x.s
 	j := i + 1
@@ -350,7 +342,6 @@ func (x *shx) dollar(i int, inStr bool) int {
 	return j
 }
 
-// braceVar reads a ${...} expansion at i.
 func (x *shx) braceVar(i int) int {
 	s := x.s
 	x.emit(i+2, Punctuation)
@@ -398,7 +389,6 @@ func (x *shx) braceVar(i int) int {
 	return k
 }
 
-// sub reads the body of a command substitution from i to its ).
 func (x *shx) sub(i int, inStr bool) int {
 	if x.depth >= 8 {
 		return i
@@ -436,7 +426,7 @@ func (x *shx) dq(i int) int {
 			return j + 1
 		case '\\':
 			x.emit(j, StringDouble)
-			e := min(j+2, len(s))
+			e := escEnd(s, j)
 			x.emit(e, StringEscape)
 			j = e
 			continue
@@ -455,9 +445,6 @@ func (x *shx) dq(i int) int {
 				x.mode = mode
 			}
 			continue
-		}
-		if x.sp.fish && s[j] == '(' {
-			// fish expands no command in quotes.
 		}
 		j++
 	}
@@ -488,7 +475,7 @@ func (x *shx) ansi(i int) int {
 	for j := i; j < len(s); j++ {
 		if s[j] == '\\' {
 			x.emit(j, StringSingle)
-			e := min(j+2, len(s))
+			e := escEnd(s, j)
 			x.emit(e, StringEscape)
 			j = e - 1
 			continue

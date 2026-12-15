@@ -1,9 +1,5 @@
 package glint
 
-// The markup scanner reads HTML, XML and Vue. Script and style elements
-// embed JavaScript and CSS. The markup mode is kept in the outer part of
-// the state, and an embedded scanner's state in the mode and aux parts.
-
 const (
 	mkText = iota
 	mkTag
@@ -16,14 +12,13 @@ const (
 	mkStyle
 )
 
-// The markup flags, in langDef.conf.
 const (
-	mkEmbed  = 1 << iota // script and style elements embed code
-	mkInterp             // {{ }} holds an expression (Vue)
+	mkEmbed = 1 << iota
+	mkInterp
 )
 
-const mkScriptTag = 1 << 4 // in mkTag: the open tag is a script element
-const mkStyleTag = 1 << 5  // in mkTag: the open tag is a style element
+const mkScriptTag = 1 << 4
+const mkStyleTag = 1 << 5
 
 func scanMarkup(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	x := lx{s: s, toks: toks}
@@ -87,7 +82,6 @@ func scanMarkup(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	return mkState(inner.mode(), m, 0, inner.aux()), x.toks
 }
 
-// markupText scans text up to a tag, a comment or an entity.
 func markupText(x *lx, l *langDef, i int, m *uint16) int {
 	s := x.s
 	j := i
@@ -162,7 +156,6 @@ func markupText(x *lx, l *langDef, i int, m *uint16) int {
 	return e
 }
 
-// markupTag scans the attributes of an open tag, up to its >.
 func markupTag(x *lx, i int, m *uint16) int {
 	s := x.s
 	b := s[i]
@@ -233,7 +226,6 @@ func indexByteAt(s string, i int, b byte) int {
 	return -1
 }
 
-// indexFold is indexAt for an ASCII sub, ignoring case.
 func indexFold(s string, i int, sub string) int {
 	for j := i; j+len(sub) <= len(s); j++ {
 		if s[j] == '<' && hasFold(s[j:j+len(sub)], sub) {

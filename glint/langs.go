@@ -2,22 +2,19 @@ package glint
 
 type scanFunc func(l *langDef, st State, s string, toks []Token) (State, []Token)
 
-// langDef is one language: its name, its aliases, its scanner and the
-// scanner's data.
 type langDef struct {
 	name    string
 	aliases string
 	scan    scanFunc
-	nested  scanFunc // scan inside another language's region; scan if nil
+	nested  scanFunc
 	code    *codeSpec
 	shell   *shellSpec
-	conf    uint8  // the config format, for scanConf
-	embed   Lang   // the language a markup scanner embeds
-	exts    string // file extensions, lower case, space separated
-	files   string // file names, space separated
+	conf    uint8
+	embed   Lang
+	exts    string
+	files   string
 }
 
-// The languages, in the order of the langs table.
 const (
 	langNone Lang = iota
 	langGo
@@ -114,8 +111,6 @@ const (
 	langCount
 )
 
-// langs is langTable. Scanners reach the table through it, so that the
-// table can be static data with no initialization cycle.
 var langs *[langCount]langDef
 
 func init() { langs = &langTable }

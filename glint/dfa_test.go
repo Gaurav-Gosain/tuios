@@ -2,10 +2,6 @@ package glint
 
 import "testing"
 
-// A prototype of a table driven lexer for the C family, to measure the
-// cost of the architecture: one class load and one transition load per
-// byte, and a branch free token write.
-
 const (
 	dcOther = iota
 	dcIdent
@@ -21,7 +17,7 @@ const (
 )
 
 const (
-	dsPunct = iota // after punctuation or at the start
+	dsPunct = iota
 	dsIdent
 	dsNum
 	dsSpace
@@ -39,7 +35,7 @@ const (
 )
 
 var dfaClass [256]uint8
-var dfaNext [dsCount * 16]uint8 // bit 7: the byte starts a new token
+var dfaNext [dsCount * 16]uint8
 
 func init() {
 	for c := 0; c < 256; c++ {
@@ -67,16 +63,15 @@ func init() {
 	}
 	const nw = 0x80
 	set := func(s, c int, n uint8) { dfaNext[s*16+c] = n }
-	// From any code state, a byte starts the state of its class.
 	code := []int{dsPunct, dsIdent, dsNum, dsSpace, dsOp, dsStrEnd}
 	for _, s := range code {
-		set(s, dcOther, nw|dsPunct)
+		set(s, dcOther, nw+dsPunct)
 		set(s, dcIdent, nw|dsIdent)
 		set(s, dcDigit, nw|dsNum)
 		set(s, dcSpace, nw|dsSpace)
 		set(s, dcDQ, nw|dsStr)
 		set(s, dcSQ, nw|dsChr)
-		set(s, dcBack, nw|dsPunct)
+		set(s, dcBack, nw+dsPunct)
 		set(s, dcSlash, nw|dsSlash)
 		set(s, dcStar, nw|dsOp)
 		set(s, dcOp, nw|dsOp)
@@ -108,8 +103,6 @@ func init() {
 	set(dsBlockStar, dcSlash, dsStrEnd)
 }
 
-// dfaLine lexes one line from state st into toks and returns the end state.
-// Each byte writes a token slot; the count moves only where a token starts.
 func dfaLine(st uint8, s string, toks []Token) (uint8, int) {
 	n := 0
 	toks = toks[:len(s)+1]

@@ -31,8 +31,6 @@ func TestKwTables(t *testing.T) {
 			if got != ok || (ok && e.c != c) {
 				t.Errorf("%s: find(%q) = %v %v, want %v %v", name, w, e.c, got, c, ok)
 			}
-			// The same word inside a longer line, so the eight-byte load
-			// path runs too.
 			s := "(" + w + ")........"
 			e, got = tab.findAt(s, 1, 1+len(w))
 			if got != ok || (ok && e.c != c) {

@@ -25,10 +25,9 @@ var corpus = func() string {
 type file struct {
 	lang, path string
 	lines      []string
-	ref        [][]byte // coarse class per byte, 0 where not scored
+	ref        [][]byte
 }
 
-// Coarse classes: what a reader tells apart on screen.
 const (
 	cPlain = '_'
 	cKw    = 'K'
@@ -105,10 +104,6 @@ func loadRef(path string, lines []string) [][]byte {
 	return ref
 }
 
-// refClass maps a tree-sitter capture to a coarse class. Lower case marks
-// a lenient class: 'p' property, 'k' keyword or operator, 'i' keyword or
-// preproc, 'c' type or function, 'v' builtin variable, 'u' url, 'm' macro
-// constant, 'y' keyword or type.
 func refClass(name string) byte {
 	switch {
 	case strings.HasPrefix(name, "keyword.directive"), name == "preproc", name == "define":

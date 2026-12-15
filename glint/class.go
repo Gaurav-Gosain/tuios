@@ -109,7 +109,6 @@ const cssNames = "" +
 	"c" + "ch" + "cm" + "cp" + "cpf" + "c1" + "cs" +
 	"g" + "gd" + "ge" + "gr" + "gh" + "gi" + "go" + "gp" + "gs" + "gu" + "gt" + "gl"
 
-// cssEnd holds the end of each class's name in cssNames.
 var cssEnd = [classCount]uint16{
 	0, 3, 4,
 	5, 7, 9, 11, 13, 15, 17,

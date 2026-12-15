@@ -2,16 +2,13 @@ package glint
 
 import "sync"
 
-// lx is the work state of one line scan.
 type lx struct {
 	s    string
 	toks []Token
-	base int // offset of s in the line the tokens describe
-	end  int // end of the last token, in s
+	base int
+	end  int
 }
 
-// emit adds the run from the last token's end to end, of class c. Runs of
-// one class merge.
 func (x *lx) emit(end int, c Class) {
 	if end <= x.end {
 		return
@@ -31,7 +28,6 @@ func (x *lx) emit(end int, c Class) {
 	x.push(t)
 }
 
-// emitHot is emit for the hottest loops, small enough to inline.
 func (x *lx) emitHot(end int, c Class) {
 	if end <= x.end {
 		return
@@ -45,59 +41,31 @@ func (x *lx) emitHot(end int, c Class) {
 	x.toks = append(x.toks, t)
 }
 
-// push appends t. It stays out of line, so the many inlined emit calls
-// do not each carry a copy of append's growth path.
-//
 //go:noinline
 func (x *lx) push(t Token) { x.toks = append(x.toks, t) }
 
-// space adds the blanks from the last token's end to end. They join the
-// token before them when it is adjacent and draws no background, so a line
-// has fewer tokens and draws the same.
-func (x *lx) space(end int) {
-	if n := len(x.toks); n > 0 {
-		t := x.toks[n-1]
-		if c := t.Class(); c > Error && c < Generic && t.End() == x.end+x.base {
-			x.toks[n-1] = tok(end+x.base, c)
-			x.end = end
-			return
-		}
-	}
-	x.emit(end, Text)
-}
-
-// text emits a Text run to end.
-func (x *lx) text(end int) { x.emit(end, Text) }
-
-// keyword tables
-
 type kwEnt struct {
-	k8   uint64 // the first eight bytes, lower case in a ci table
+	k8   uint64
 	off  uint16
 	n    uint8
 	c    Class
 	role uint8
 }
 
-// Roles of a keyword: the name after it is a function or a type.
 const (
 	roleFunc = 1 + iota
 	roleType
-	roleValue // a keyword that ends an expression, such as true or this
+	roleValue
 )
 
-// kwTable is an open hash table of words in one string slab.
 type kwTable struct {
 	slab  string
 	ents  []kwEnt
 	mask  uint32
 	ci    bool
-	first [256]bool // bytes a word starts with
-	lens  uint64    // bit n: a word of n bytes
+	first [256]bool
+	lens  uint64
 
-	// A perfect hash of the words: slot pkey(k8, n) holds the only word
-	// that can match. pmul is 0 when the table has none, such as a case
-	// blind table.
 	pents  []kwEnt
 	pmul   uint64
 	pshift uint8
@@ -105,12 +73,10 @@ type kwTable struct {
 
 const phi64 = 0x9E3779B97F4A7C15
 
-// pslot is the perfect hash slot of a word with key k8 and length n.
 func (t *kwTable) pslot(k8 uint64, n int) uint64 {
 	return ((k8 ^ uint64(n)*phi64) * t.pmul) >> t.pshift
 }
 
-// perfect finds a multiplier that gives every word its own slot.
 func (t *kwTable) perfect() {
 	var words []kwEnt
 	for _, e := range t.ents {
@@ -129,7 +95,6 @@ func (t *kwTable) perfect() {
 	for ; bitsN <= 14; bitsN++ {
 		size := 1 << bitsN
 		for try := 0; try < 4000; try++ {
-			// splitmix64
 			seed += phi64
 			z := seed
 			z = (z ^ z>>30) * 0xBF58476D1CE4E5B9
@@ -155,11 +120,6 @@ func (t *kwTable) perfect() {
 	t.pmul = 0
 }
 
-const fnvOff, fnvPrime = 2166136261, 16777619
-
-// hashWord hashes a word from its length and three of its bytes. A
-// keyword table compares the whole word after the probe, so the hash only
-// spreads words over the table.
 func hashWord(s string, ci bool) uint32 {
 	n := len(s)
 	if n == 0 {
@@ -172,7 +132,6 @@ func hashWord(s string, ci bool) uint32 {
 	return (uint32(n)*0x9E3779B1 ^ uint32(a)*0x85EBCA77 ^ uint32(b)*0xC2B2AE3D ^ uint32(c)*0x27D4EB2F) >> 8
 }
 
-// kwGroup is a class and its words, separated by spaces.
 type kwGroup struct {
 	words string
 	c     Class
@@ -254,13 +213,10 @@ func fields(s string) func(func(string) bool) {
 	}
 }
 
-// find returns the entry of w, whose hash is h.
 func (t *kwTable) find(w string) (kwEnt, bool) {
 	return t.findAt(w, 0, len(w))
 }
 
-// wordKey packs the first eight bytes of s[i:j] into a uint64, low byte
-// first. With ci set, letters are lower case.
 func wordKey(s string, i, j int, ci bool) uint64 {
 	n := j - i
 	var v uint64
@@ -280,8 +236,6 @@ func wordKey(s string, i, j int, ci bool) uint64 {
 	return v
 }
 
-// findAt looks up the word s[i:j]. A word whose length or first byte no
-// keyword has costs two loads.
 func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 	n := j - i
 	if t == nil || n <= 0 || n >= 64 || t.lens&(1<<n) == 0 || !t.first[s[i]] {
@@ -315,7 +269,6 @@ func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 	}
 }
 
-// lookup returns the class of w, or Text when w is not in the table.
 func (t *kwTable) lookup(w string) Class {
 	e, _ := t.find(w)
 	return e.c
@@ -337,7 +290,6 @@ func equalFold(a, b string) bool {
 	return true
 }
 
-// lazyKw builds a keyword table on first use.
 type lazyKw struct {
 	once sync.Once
 	t    *kwTable
@@ -356,7 +308,6 @@ func isWord(c byte) bool  { return isAlpha(c) || isDigit(c) || c == '_' || c >= 
 func isUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
 func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
 
-// skipSpace returns the first index at or after i that is not a space.
 func skipSpace(s string, i int) int {
 	for i < len(s) && isSpace(s[i]) {
 		i++
@@ -364,12 +315,14 @@ func skipSpace(s string, i int) int {
 	return i
 }
 
-// hasAt reports whether s holds p at i.
 func hasAt(s string, i int, p string) bool {
 	return len(s)-i >= len(p) && s[i:i+len(p)] == p
 }
 
-// hasAtFold is hasAt that ignores ASCII case.
-func hasAtFold(s string, i int, p string) bool {
-	return len(s)-i >= len(p) && equalFold(s[i:i+len(p)], p)
+func escEnd(s string, i int) int {
+	e := min(i+2, len(s))
+	for e < len(s) && s[e]&0xC0 == 0x80 {
+		e++
+	}
+	return e
 }

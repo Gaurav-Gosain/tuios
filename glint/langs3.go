@@ -1,7 +1,5 @@
 package glint
 
-// More languages on the code scanner, as data.
-
 var crystalSpec = codeSpec{
 	flags: rubySpec.flags&^(fRubyDoc|fPercentLit) | fCharLit,
 	line:  []string{"#"},
@@ -74,12 +72,14 @@ var elmSpec = codeSpec{
 }
 
 var ocamlSpec = codeSpec{
-	flags: fCharLit | fCapsType,
+	flags: fCharLit | fCapsType | fTypeAfterColon | fCmdFirst,
 	block: []blockPair{{open: "(*", close: "*)", nest: true}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
 	kw: []kwGroup{
-		{c: Keyword, words: "and as assert begin class constraint do done downto else end exception external for fun function functor if in include inherit initializer lazy let match method module mutable new nonrec object of open private rec sig struct then to try type val virtual when while with"},
+		{c: Keyword, words: "and as assert begin class constraint do done downto else end exception external for fun function functor if in include inherit initializer lazy match method module mutable new nonrec object of open private rec sig struct then to try val virtual when while with"},
+		{c: Keyword, words: "let", role: roleFunc},
+		{c: Keyword, words: "type", role: roleType},
 		{c: OperatorWord, words: "asr land lor lsl lsr lxor mod or not"},
 		{c: KeywordType, words: "int float bool char string unit list array option ref exn bytes"},
 		{c: KeywordConstant, words: "true false", role: roleValue},

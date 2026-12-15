@@ -1,7 +1,5 @@
 package glint
 
-// Go text templates: plain text with {{ }} actions.
-
 var goTmplSpec = codeSpec{
 	flags: fDollarVar,
 	block: []blockPair{{open: "/*", close: "*/"}},
@@ -33,7 +31,7 @@ func scanTmpl(l *langDef, st State, s string, toks []Token) (State, []Token) {
 				i++
 			}
 			x.emit(i, CommentPreproc)
-			in, inner = true, State{}
+			inner = State{}
 		}
 		j := i
 		for {
@@ -61,7 +59,6 @@ func scanTmpl(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	return State{}, x.toks
 }
 
-// inString reports whether s ends inside a double-quoted string.
 func inString(s string) bool {
 	in := false
 	for k := 0; k < len(s); k++ {

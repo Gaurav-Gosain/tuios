@@ -1,7 +1,5 @@
 package glint
 
-// jsx reads a JSX element that starts at i, where a value may start. It
-// returns i when the < does not open an element.
 func (c *cs) jsx(i int) int {
 	s := c.s
 	if i+1 >= len(s) {
@@ -12,7 +10,6 @@ func (c *cs) jsx(i int) int {
 		return i
 	}
 	if b != '>' {
-		// "<T," and "<T extends" are type parameters, not elements.
 		j := i + 1
 		for j < len(s) && (isWord(s[j]) || s[j] == '.' || s[j] == '-' || s[j] == ':') {
 			j++
@@ -37,8 +34,6 @@ func (c *cs) tagName(i int) int {
 	return j
 }
 
-// jsxRun scans JSX from i with depth open elements, inside a tag when
-// inTag is set. It returns where code starts again.
 func (c *cs) jsxRun(i, depth int, inTag bool) int {
 	s := c.s
 	for i < len(s) {

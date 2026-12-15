@@ -45,7 +45,6 @@ func (l Lang) appendText(st State, text string, d *Doc) State {
 	return st
 }
 
-// minChunk is the fewest bytes a worker of TextParallel takes.
 const minChunk = 32 << 10
 
 // TextParallel scans text like Text with up to workers goroutines. It
@@ -62,7 +61,6 @@ func (l Lang) TextParallel(st State, text string, d *Doc, workers int) (State, i
 	if n <= 1 {
 		return l.Text(st, text, d), 0
 	}
-	// Chunk bounds at line starts.
 	bounds := make([]int, 0, n+1)
 	bounds = append(bounds, 0)
 	for k := 1; k < n; k++ {
@@ -87,7 +85,6 @@ func (l Lang) TextParallel(st State, text string, d *Doc, workers int) (State, i
 		}(k)
 	}
 	wg.Wait()
-	// Fix up in order and join.
 	redo := 0
 	cur := ends[0]
 	for k := 1; k < len(parts); k++ {
@@ -127,7 +124,6 @@ func (l Lang) TextParallel(st State, text string, d *Doc, workers int) (State, i
 	return cur, redo
 }
 
-// replace sets the tokens of line i.
 func (d *Doc) replace(i int, toks []Token) {
 	a, b := int(d.Lines[i]), int(d.Lines[i+1])
 	delta := len(toks) - (b - a)

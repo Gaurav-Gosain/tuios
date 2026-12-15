@@ -1,11 +1,8 @@
 package glint
 
-// The Markdown scanner. A fenced code block is scanned by the language its
-// info string names.
-
 const (
-	mdFence   = 0x8000 // outer: in a fence; bits 1-14 fence length, bit 0 tilde
-	mdComment = 0x4000 // outer: in an HTML comment
+	mdFence   = 0x8000
+	mdComment = 0x4000
 )
 
 func scanMarkdown(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -15,8 +12,6 @@ func scanMarkdown(l *langDef, st State, s string, toks []Token) (State, []Token)
 	return st, x.toks
 }
 
-// scanMarkdownNested is Markdown inside another language's region. It keeps
-// its own state in mode and does not scan fenced code.
 func scanMarkdownNested(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	in := mkState(0, st.mode(), 0, 0)
 	x := lx{s: s, toks: toks}
@@ -190,7 +185,6 @@ func mdTask(x *lx, i int) int {
 	return i
 }
 
-// mdInline scans inline marks from i to the line end.
 func mdInline(x *lx, i int) {
 	s := x.s
 	for i < len(s) {
@@ -254,7 +248,6 @@ func mdInline(x *lx, i int) {
 				continue
 			}
 		}
-		// Plain text runs to the next byte that may open a span.
 		j := i + 1
 		for j < len(s) && !mdOpens(s[j]) {
 			j++
@@ -276,8 +269,6 @@ func isPunctByte(b byte) bool {
 	return b > ' ' && b < 0x7F && !isWord(b)
 }
 
-// closeRun returns the index after the next run of exactly n bytes b at or
-// after i, or 0.
 func closeRun(s string, i int, b byte, n int) int {
 	for j := i; j < len(s); j++ {
 		if s[j] == '\\' && b != '`' {

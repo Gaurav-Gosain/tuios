@@ -53,11 +53,9 @@ github.com/Gaurav-Gosain/tuios/internal/pushnotify
 # Read once per theme load: the Omarchy theme and a terminal's colour scheme.
 tuios.dev/swatch/omarchy
 tuios.dev/swatch/termconfig
-# The tape autorun trust store, the alert sound cue, and the syntax
-# definitions the review looks up once per file.
+# The tape autorun trust store and the alert sound cue.
 github.com/Gaurav-Gosain/tuios/internal/tape/trust
 github.com/Gaurav-Gosain/tuios/internal/sound
-github.com/Gaurav-Gosain/tuios/internal/diffview/lexers
 # The test knobs: read once, then by holds a test sets.
 github.com/Gaurav-Gosain/tuios/internal/testknob
 github.com/Gaurav-Gosain/tuios/plugins
@@ -75,11 +73,6 @@ github.com/Gaurav-Gosain/tuios/internal/transcriptview
 # when the connection opens.
 github.com/pires/go-proxyproto
 
-# Syntax highlighting: a code block, a diff or a file is lexed once when it
-# is read or laid out, and its spans are kept (thread cards, the review's
-# hunks, quick look, the board's card preview). No frame lexes.
-github.com/alecthomas/chroma/v2/...
-github.com/dlclark/regexp2/v2/...
 
 # Mermaid parse and layout: a diagram is drawn once per source and width and
 # kept. tuios.dev/sketch/raster is left out: tuios mermaid --live draws its
@@ -92,11 +85,10 @@ github.com/Gaurav-Gosain/tuios/internal/mermaid
 # Standard packages run on request only: the --pprof server, the tar archives
 # of the bundled skills, harness manifests and release assets, read once, and
 # the archive listing of a file preview; the help templates of the command
-# line; and the XML a syntax definition is read from, once per file.
+# line.
 runtime/pprof
 archive/tar
 text/template/...
-encoding/xml
 # The HTTP client and its TLS, on request only: the release lookup, phone
 # notices, an opencode transcript read, the look gallery, and the private key
 # parse of an SSH key (crypto/x509). net/http also has the type check of a

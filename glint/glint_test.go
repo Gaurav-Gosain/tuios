@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// dump renders src as [class text] runs, one line per source line.
 func dump(l Lang, src string) string {
 	var b strings.Builder
 	var st State
@@ -46,7 +45,6 @@ func TestDump(t *testing.T) {
 	t.Logf("lang %s\n%s", l.Name(), dump(l, src))
 }
 
-// checkLine fails when toks do not cover line in order on rune boundaries.
 func checkLine(t testing.TB, l Lang, line string, toks []Token) {
 	t.Helper()
 	prev := 0

@@ -1,7 +1,5 @@
 package glint
 
-// The config scanner reads data formats: JSON, YAML, TOML, INI and kin.
-
 const (
 	confJSON = iota + 1
 	confYAML
@@ -25,8 +23,6 @@ func scanConf(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	x.emit(len(s), Text)
 	return st, x.toks
 }
-
-// JSON, with the comments of JSONC.
 
 func scanJSON(x *lx, st State) State {
 	s := x.s
@@ -90,7 +86,6 @@ func scanJSON(x *lx, st State) State {
 	return State{}
 }
 
-// retag gives class c to the last token, which starts at i.
 func retag(x *lx, i int, c Class) {
 	n := len(x.toks)
 	if n == 0 {
@@ -101,7 +96,6 @@ func retag(x *lx, i int, c Class) {
 		start = x.toks[n-2].End()
 	}
 	if start != i+x.base {
-		// The token merged into an earlier one: split it.
 		end := x.toks[n-1].End()
 		x.toks[n-1] = tok(i+x.base, x.toks[n-1].Class())
 		x.toks = append(x.toks, tok(end, c))
@@ -110,7 +104,6 @@ func retag(x *lx, i int, c Class) {
 	x.toks[n-1] = tok(x.toks[n-1].End(), c)
 }
 
-// quoted reads a string at i that closes with q, with backslash escapes.
 func quoted(x *lx, i int, q byte, c Class) int {
 	s := x.s
 	for j := i + 1; j < len(s); j++ {
@@ -127,8 +120,6 @@ func quoted(x *lx, i int, q byte, c Class) int {
 	return len(s)
 }
 
-// blockEnd reads a comment to its close from i. It returns -1 when the line
-// ends first.
 func blockEnd(x *lx, i int, close string, c Class) int {
 	s := x.s
 	for j := i; j+len(close) <= len(s); j++ {
@@ -141,17 +132,10 @@ func blockEnd(x *lx, i int, close string, c Class) int {
 	return -1
 }
 
-// YAML.
-
-// YAML keeps its own state in outer: bit 0 marks a block scalar, the
-// bits above hold the indent of its parent. sub is the language of the
-// block, and mode and aux hold that language's state.
 const (
 	yBlock = 1
 )
 
-// yamlEmbed returns the language of the value of key: a GitHub Actions
-// run step is shell.
 func yamlEmbed(key string) Lang {
 	if key == "run" {
 		return langBash
@@ -200,7 +184,6 @@ func scanYAML(x *lx, st State) State {
 		i = skipSpace(s, i+1)
 		x.emit(i, Text)
 	}
-	// A key.
 	var embed Lang
 	if k := yamlKey(s, i); k > i {
 		embed = yamlEmbed(s[i:k])
@@ -228,11 +211,7 @@ func scanYAML(x *lx, st State) State {
 	return st
 }
 
-// scanNested scans s, which starts at base in the line, with the language
-// def, inside another language's region.
 func scanNested(def *langDef, st State, s string, toks []Token, base int) (State, []Token) {
-	// The nested scanner starts on an empty slice, so it never merges its
-	// first token into the outer scanner's last one, whose end is not in s.
 	n := len(toks)
 	var out State
 	var sub []Token
@@ -247,7 +226,6 @@ func scanNested(def *langDef, st State, s string, toks []Token, base int) (State
 	return mkState(out.mode(), 0, 0, out.aux()), append(toks[:n], sub...)
 }
 
-// yamlKey returns the end of a key at i, before its colon, or i.
 func yamlKey(s string, i int) int {
 	if i >= len(s) {
 		return i
@@ -393,11 +371,9 @@ func yamlScalar(v string) Class {
 	return Literal
 }
 
-// TOML.
-
 const (
-	tStr3  = 1 // in """; aux 0, or ''' with aux 1
-	tArray = 2 // in an array; aux: its depth
+	tStr3  = 1
+	tArray = 2
 )
 
 func scanTOML(x *lx, st State) State {
@@ -558,7 +534,6 @@ func scanTOML(x *lx, st State) State {
 	return State{}
 }
 
-// depthBrace reports whether s has an open { that no } closes.
 func depthBrace(s string) bool {
 	d := 0
 	for i := 0; i < len(s); i++ {
@@ -576,7 +551,6 @@ func depthBrace(s string) bool {
 	return d > 0
 }
 
-// strEnd3 returns the index after the close q, or -1.
 func strEnd3(s string, i int, q string, esc bool) int {
 	for j := i; j+len(q) <= len(s); j++ {
 		if esc && s[j] == '\\' {
@@ -593,8 +567,6 @@ func strEnd3(s string, i int, q string, esc bool) int {
 	}
 	return -1
 }
-
-// INI, systemd units, properties and .env files.
 
 func scanINI(x *lx, st State, props bool) State {
 	s := x.s

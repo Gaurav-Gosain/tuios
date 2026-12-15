@@ -5,55 +5,53 @@ import (
 	"sync/atomic"
 )
 
-// The code scanner reads the C family and most other programming languages.
-// A codeSpec gives each language's comments, strings, words and quirks.
-
 const (
-	fCall           uint64 = 1 << iota // a name before ( is a function
-	fCapsType                          // a name that starts upper case is a type
-	fCapsConst                         // an ALL_CAPS name is a constant
-	fPreproc                           // # first on a line starts a directive
-	fDecorator                         // @name is a decorator
-	fAtVar                             // @name is an instance variable
-	fDollarVar                         // $name is a variable
-	fRegex                             // /re/ where a value may start
-	fRustAttr                          // #[...] is an attribute
-	fLifetime                          // 'a with no closing quote is a label
-	fMacroBang                         // name! is a macro
-	fSymbol                            // :name is a symbol
-	fHeredoc                           // <<ID, <<~ID, <<-ID heredocs
-	fPHPHeredoc                        // <<<ID heredocs
-	fCharLit                           // 'x' is a character
-	fLuaLong                           // [[ ]] strings and --[[ ]] comments
-	fCppRaw                            // R"d( )d" raw strings
-	fRustRaw                           // r#" "# raw strings
-	fSwiftRaw                          // #" "# raw strings
-	fRubyDoc                           // =begin and =end
-	fKeySym                            // name: is a symbol (Ruby, Elixir)
-	fCapsCall                          // fCall only for names that start lower case
-	fDollarCall                        // $ starts a name (JavaScript)
-	fJSX                               // <Tag> where a value may start
-	fPercentLit                        // %w( ) and friends (Ruby)
-	fPerlQuote                         // q( ) qq( ) qw( ) m// s/// (Perl)
-	fTypeAfterColon                    // the name after : is a type
-	fNoCallSpace                       // fCall needs ( right after the name
-	fGoTypes                           // Go: names in type positions are types
-	fCmtFirst                          // a line comment opens only first on a line (Vim)
-	fBackslashCmd                      // \\name is a command (TeX)
-	fCmdFirst                          // a name first on a line is a function (a command)
-	fLispCall                          // a name right after ( is a function
-	fLowerConst                        // a lower case name that is not a call is a constant (Erlang atoms)
+	fCall uint64 = 1 << iota
+	fCapsType
+	fCapsConst
+	fPreproc
+	fDecorator
+	fAtVar
+	fDollarVar
+	fRegex
+	fRustAttr
+	fLifetime
+	fMacroBang
+	fSymbol
+	fHeredoc
+	fPHPHeredoc
+	fCharLit
+	fLuaLong
+	fCppRaw
+	fRustRaw
+	fSwiftRaw
+	fRubyDoc
+	fKeySym
+	fCapsCall
+	fDollarCall
+	fJSX
+	fPercentLit
+	fPerlQuote
+	fTypeAfterColon
+	fNoCallSpace
+	fGoTypes
+	fCmtFirst
+	fBackslashCmd
+	fCmdFirst
+	fLispCall
+	fLowerConst
+	fNoMemberCall
 )
 
 const (
-	sRaw         uint8 = 1 << iota // no escapes
-	sMulti                         // may span lines
-	sDouble                        // a doubled closer is an escaped closer
-	sDollar                        // ${...} and $name interpolation
-	sHash                          // #{...} interpolation
-	sParen                         // \(...) interpolation
-	sBrace                         // {...} interpolation, {{ is an escape
-	sDollarBrace                   // ${...} only
+	sRaw uint8 = 1 << iota
+	sMulti
+	sDouble
+	sDollar
+	sHash
+	sParen
+	sBrace
+	sDollarBrace
 )
 
 type blockPair struct {
@@ -70,49 +68,43 @@ type strKind struct {
 
 type codeSpec struct {
 	flags    uint64
-	line     []string // line comment openers
-	lineCls  Class    // class of a line comment, CommentSingle if 0
+	line     []string
+	lineCls  Class
 	block    []blockPair
 	strs     []strKind
-	prefixes string // words that may prefix a string, such as "r b f rb"
+	prefixes string
 	kw       []kwGroup
 	ci       bool
-	extra    string // identifier bytes besides letters, digits and _
-	startX   string // identifier start bytes besides letters and _
-	ops      string // operator bytes; the default set when empty
-	punct    string // punctuation bytes; the default set when empty
-	lineStr  string // a marker that starts a string to the end of the line
-	memberKw string // keywords that stay keywords after a dot, such as Rust's await
+	extra    string
+	startX   string
+	ops      string
+	punct    string
+	lineStr  string
+	memberKw string
 	sigils   []sigil
+	firstCls Class
 
 	lazy lazyKw
 	kwt  atomic.Pointer[kwTable]
-	// The byte tables live on the heap from first use, so a language
-	// that is never scanned costs only its spec in the binary.
 	*codeTab
 }
 
-// sigil is a byte that makes the name after it one token of cls. With
-// first, only at the start of a line.
 type sigil struct {
 	b     byte
 	cls   Class
 	first bool
 }
 
-// codeTab holds the byte tables setup builds from a codeSpec.
 type codeTab struct {
-	act   [256]uint8
-	act0  [256]uint8 // the action of a special byte with no special meaning
-	idc   [256]bool  // identifier bytes after the first
-	affix [256]bool  // bytes after a name that make it a string prefix
-	// slowAfter: bytes after a name that need step: string prefixes, extra
-	// identifier bytes, a macro ! or a symbol :
+	act        [256]uint8
+	act0       [256]uint8
+	idc        [256]bool
+	affix      [256]bool
 	slowAfter  [256]bool
-	lineFirst  [256]bool // first bytes of line comment openers
+	lineFirst  [256]bool
 	blockFirst [256]bool
 	strFirst   [256]bool
-	nameFlags  uint64 // the flags name needs
+	nameFlags  uint64
 }
 
 const (
@@ -127,19 +119,18 @@ const (
 
 const (
 	mCode     = 0
-	mStr      = 1 << 12 // low 6 bits: kind, bits 6-7: prefix flags
-	mBlock    = 2 << 12 // bits 8-11: pair, low 8 bits: depth
-	mHeredoc  = 3 << 12 // aux: delimiter hash; bit 0 indent, bit 1 raw, bit 2 php
-	mHashRaw  = 4 << 12 // aux: hash count; bit 0 swift
-	mLuaStr   = 5 << 12 // aux: level
-	mLuaCmt   = 6 << 12 // aux: level
-	mCppRaw   = 7 << 12 // aux: delimiter hash
+	mStr      = 1 << 12
+	mBlock    = 2 << 12
+	mHeredoc  = 3 << 12
+	mHashRaw  = 4 << 12
+	mLuaStr   = 5 << 12
+	mLuaCmt   = 6 << 12
+	mCppRaw   = 7 << 12
 	mRubyDoc  = 8 << 12
-	mJSX      = 9 << 12 // bit 11: in a tag, low bits: open elements
+	mJSX      = 9 << 12
 	mTypeMask = 0xF << 12
 )
 
-// prefix flags kept in a string mode
 const (
 	pRaw    = 1 << 6
 	pInterp = 2 << 6
@@ -194,7 +185,7 @@ func (sp *codeSpec) setup() {
 	if sp.prefixes != "" {
 		sp.affix['"'], sp.affix['\''], sp.affix['#'] = true, true, true
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall)
 	sp.slowAfter = sp.affix
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
@@ -268,24 +259,23 @@ func (sp *codeSpec) setup() {
 
 func (sp *codeSpec) isIdent(c byte) bool { return sp.idc[c] }
 
-// cs is one line scan of the code scanner.
 type cs struct {
 	lx
 	sp     *codeSpec
 	kw     *kwTable
 	mode   uint16
 	aux    uint32
-	val    bool  // the last token ends a value, so / divides
-	role   uint8 // role of the last keyword, for the next name
-	depth  int   // recursion depth of interpolation
-	depth0 int   // bracket depth inside the innermost interpolation
+	val    bool
+	role   uint8
+	depth  int
+	depth0 int
 	hd     uint32
 	hdf    uint16
 	hdSet  bool
-	tnext  bool // fGoTypes: the next name is in a type position
-	pname  int  // fGoTypes: end of the last plain name, plus one
-	pclose int  // fGoTypes: end of the last ), plus one
-	sig    int8 // fGoTypes: 1 when the line holds a signature, -1 when not
+	tnext  bool
+	pname  int
+	pclose int
+	sig    int8
 }
 
 func scanCode(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -322,8 +312,6 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 	return st.withModeAux(c.mode, c.aux), c.toks
 }
 
-// resume continues the construct open at the start of the line and
-// returns where code starts again.
 func (c *cs) resume() int {
 	s := c.s
 	switch c.mode & mTypeMask {
@@ -366,13 +354,6 @@ func (c *cs) resume() int {
 	return 0
 }
 
-// code scans code from i. With stop set it returns at an unmatched stop
-// byte, which it does not consume, so interpolation ends there.
-//
-// The inner loop handles blanks, plain names, punctuation and operators
-// with no calls, so the open token and the scanner state stay in
-// registers. Any other token leaves it for step, which runs between park
-// and unpark.
 func (c *cs) code(i int, stop byte) int {
 	s, sp := c.s, c.sp
 	saved := c.depth0
@@ -406,7 +387,6 @@ func (c *cs) code(i int, stop byte) int {
 					break fast
 				}
 				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.first[b] && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
-					// A keyword candidate: one perfect hash probe.
 					if kw.pmul == 0 || len(s) < 8 || (i > 0 && s[i-1] == '.') {
 						break fast
 					}
@@ -451,7 +431,7 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameFunction
 				case r == roleType:
 					cls = NameClass
-				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)):
+				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)) && (flags&fNoMemberCall == 0 || i == 0 || s[i-1] != '.'):
 					cls = NameFunction
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
@@ -461,8 +441,6 @@ func (c *cs) code(i int, stop byte) int {
 					j++
 				}
 				if cur > Error && cur < Generic && curEnd > lastEnd {
-					// Blanks join the token before them when it draws no
-					// background.
 					curEnd = j
 					i = j
 					continue
@@ -492,7 +470,6 @@ func (c *cs) code(i int, stop byte) int {
 			default:
 				break fast
 			}
-			// Emit s[i:j] as cls: extend the open token or close it.
 			if cls != cur {
 				if curEnd > lastEnd {
 					toks = append(toks, tok(curEnd+c.base, cur))
@@ -522,8 +499,6 @@ func (c *cs) code(i int, stop byte) int {
 	return i
 }
 
-// step scans one token at i with the general rules and returns its end,
-// or -1 at an unmatched stop byte.
 func (c *cs) step(i int, stop byte) int {
 	s, sp := c.s, c.sp
 	b := s[i]
@@ -614,8 +589,6 @@ func (c *cs) number(i int) int {
 	return j
 }
 
-// keyword looks s[i:j] up in the keyword table. A name after a dot is a
-// member, not a keyword, unless it is the language's member keyword.
 func (c *cs) keyword(i, j int) (kwEnt, bool) {
 	s := c.s
 	if i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && (c.sp.memberKw == "" || s[i:j] != c.sp.memberKw) {
@@ -624,8 +597,6 @@ func (c *cs) keyword(i, j int) (kwEnt, bool) {
 	return c.kw.findAt(s, i, j)
 }
 
-// name classes the name s[i:j] that is no keyword, after a keyword with
-// role r. It may extend the name, as for a Rust macro!.
 func (c *cs) name(i, j int, r uint8) (Class, int) {
 	s, flags := c.s, c.sp.flags
 	member := i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.')
@@ -657,12 +628,15 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 	case flags&fLispCall != 0 && i > 0 && s[i-1] == '(':
 		return NameFunction, j
 	case flags&fCmdFirst != 0 && i == skipSpace(s, 0):
+		if c.sp.firstCls != Text {
+			return c.sp.firstCls, j
+		}
 		return NameFunction, j
 	case flags&fMacroBang != 0 && j < len(s) && s[j] == '!' && (j+1 >= len(s) || s[j+1] != '='):
 		return NameFunctionMagic, j + 1
 	case flags&fKeySym != 0 && j < len(s) && s[j] == ':' && (j+1 >= len(s) || s[j+1] != ':') && !member:
 		return StringSymbol, j + 1
-	case flags&fCall != 0 && j < len(s) && s[j] == '(' && (flags&fCapsCall == 0 || !isUpper(s[i])):
+	case flags&fCall != 0 && j < len(s) && s[j] == '(' && (flags&fCapsCall == 0 || !isUpper(s[i])) && (flags&fNoMemberCall == 0 || !member):
 		return NameFunction, j
 	case flags&fCapsConst != 0 && allCaps(s[i:j]):
 		return NameConstant, j
@@ -677,8 +651,6 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 	return Text, j
 }
 
-// identEnd continues an identifier at j through the language's extra
-// identifier bytes, such as $ in JavaScript.
 func (c *cs) identEnd(j int) int {
 	s, idc := c.s, &c.sp.idc
 	for j < len(s) && idc[s[j]] {
@@ -687,8 +659,6 @@ func (c *cs) identEnd(j int) int {
 	return j
 }
 
-// stopAt tracks bracket depth for an interpolation that ends at stop, and
-// reports whether b is the unmatched stop byte.
 func (c *cs) stopAt(b, stop byte) bool {
 	switch b {
 	case '{', '(', '[':
@@ -702,7 +672,6 @@ func (c *cs) stopAt(b, stop byte) bool {
 	return false
 }
 
-// park writes the open token to c, for a method that emits with c.emit.
 func (c *cs) park(toks []Token, cur Class, curEnd, lastEnd int) {
 	if curEnd > lastEnd {
 		toks = append(toks, tok(curEnd+c.base, cur))
@@ -710,8 +679,6 @@ func (c *cs) park(toks []Token, cur Class, curEnd, lastEnd int) {
 	c.toks, c.end = toks, curEnd
 }
 
-// unpark takes the last token back as the open token, if it ends where
-// the scan is.
 func (c *cs) unpark() (toks []Token, cur Class, curEnd, lastEnd int) {
 	toks, curEnd = c.toks, c.end
 	cur, lastEnd = Text, curEnd
@@ -726,8 +693,6 @@ func (c *cs) unpark() (toks []Token, cur Class, curEnd, lastEnd int) {
 	return
 }
 
-// special handles a byte that may start a comment, a string or a sigil.
-// It returns i when the byte is plain.
 func (c *cs) special(i int) int {
 	s, sp := c.s, c.sp
 	b := s[i]
@@ -998,8 +963,6 @@ func blockCls(bp blockPair) Class {
 	return CommentMultiline
 }
 
-// matchClose returns the index after the close byte that matches the open
-// byte at i, or len(s).
 func matchClose(s string, i int, open, close byte) int {
 	d := 0
 	for j := i; j < len(s); j++ {
@@ -1021,8 +984,6 @@ func matchClose(s string, i int, open, close byte) int {
 	return len(s)
 }
 
-// regexEnd returns the index after the closing delimiter of a regex body
-// that starts at i, or 0 when the line has none.
 func regexEnd(s string, i int, delim byte) int {
 	if i >= len(s) || s[i] == ' ' || s[i] == delim {
 		return 0
@@ -1045,7 +1006,6 @@ func regexEnd(s string, i int, delim byte) int {
 	return 0
 }
 
-// charEnd returns the index after a character literal at i, or 0.
 func charEnd(s string, i int) int {
 	j := i + 1
 	if j >= len(s) {
@@ -1146,7 +1106,6 @@ func (c *cs) blockCmt(i, p, depth int) int {
 	return len(s)
 }
 
-// preproc reads a C preprocessor directive at i.
 func (c *cs) preproc(i int) int {
 	s := c.s
 	j := skipSpace(s, i+1)
@@ -1187,8 +1146,6 @@ func (c *cs) preproc(i int) int {
 	return k
 }
 
-// goCand is the cheap test before goType: whether s[i:j] may be in a type
-// position at all.
 func goCand(s string, i, j int, tnext bool, pname, pclose int) bool {
 	if tnext || (j < len(s) && s[j] == '{') {
 		return true
@@ -1209,8 +1166,6 @@ func goCand(s string, i, j int, tnext bool, pname, pclose int) bool {
 	return false
 }
 
-// goType reports whether the Go name s[i:j] is in a type position, and
-// whether it is a package name whose qualified name is the type.
 func (c *cs) goType(i, j int, tnext, member bool, pname, pclose int) (isType, pkg bool) {
 	s := c.s
 	if j < len(s) && s[j] == '(' {
@@ -1240,7 +1195,6 @@ func (c *cs) goType(i, j int, tnext, member bool, pname, pclose int) (isType, pk
 		typ = true
 	}
 	if !typ && !member && i > 1 {
-		// ") Name" after a signature, and "name Type" in a declaration.
 		k := i - 1
 		for k > 0 && s[k] == '*' {
 			k--
@@ -1266,7 +1220,6 @@ func (c *cs) goType(i, j int, tnext, member bool, pname, pclose int) (isType, pk
 	return true, false
 }
 
-// inSig reports whether the line holds a func signature.
 func (c *cs) inSig() bool {
 	if c.sig == 0 {
 		s := c.s
@@ -1277,25 +1230,6 @@ func (c *cs) inSig() bool {
 		}
 	}
 	return c.sig > 0
-}
-
-func (sp *codeSpec) isIdentX(b byte) bool {
-	for i := 0; i < len(sp.extra); i++ {
-		if sp.extra[i] == b {
-			return true
-		}
-	}
-	return false
-}
-
-// callNext reports whether ( follows j, after spaces when the language
-// allows them.
-func (c *cs) callNext(j int) bool {
-	s := c.s
-	if j < len(s) && s[j] == '(' {
-		return true
-	}
-	return false
 }
 
 func allCaps(w string) bool {
@@ -1325,7 +1259,6 @@ func hasWord(list, w string) bool {
 	return false
 }
 
-// prefixed reads a string with a prefix word s[i:j].
 func (c *cs) prefixed(i, j int) int {
 	s, sp := c.s, c.sp
 	word := s[i:j]
@@ -1386,7 +1319,6 @@ func (c *cs) prefixed(i, j int) int {
 	return j
 }
 
-// str scans the body of strs[k] from i. f holds prefix flags.
 func (c *cs) str(i, k int, f uint8) int {
 	s := c.s
 	sk := c.sp.strs[k]
@@ -1470,7 +1402,6 @@ func (c *cs) str(i, k int, f uint8) int {
 	return len(s)
 }
 
-// strTo scans a simple string to the close byte.
 func (c *cs) strTo(i int, close byte, cls Class) int {
 	s := c.s
 	for j := i; j < len(s); j++ {
@@ -1487,8 +1418,6 @@ func (c *cs) strTo(i int, close byte, cls Class) int {
 	return len(s)
 }
 
-// interp scans an interpolation whose opener spans [o, i) and whose code
-// ends at close.
 func (c *cs) interp(o, i int, close byte) int {
 	c.emit(i, StringInterpol)
 	if c.depth >= 8 {
@@ -1555,8 +1484,6 @@ func (c *cs) cppRaw(i int, h uint32) int {
 	return len(s)
 }
 
-// heredocOpen reads a heredoc delimiter at i, after the << marker. f
-// holds the heredoc flags. It returns 0 when there is no delimiter.
 func (c *cs) heredocOpen(i int, f uint16) int {
 	s := c.s
 	j := i
@@ -1610,8 +1537,6 @@ func (c *cs) heredocLine() int {
 	c.emit(len(s), StringHeredoc)
 	return len(s)
 }
-
-// number reads a number literal at i.
 
 func scanNumber(s string, i int) (int, Class) {
 	j := i

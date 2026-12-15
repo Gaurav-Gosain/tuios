@@ -13,7 +13,6 @@ import (
 	"tuios.dev/glint"
 )
 
-// best runs f n times and returns the fastest run.
 func best(n int, f func()) time.Duration {
 	b := time.Duration(1 << 62)
 	for range n {
@@ -107,9 +106,6 @@ func TestLatency(t *testing.T) {
 		row += " " + us(best(n, func() { glintRun(gl, lines) }))
 		var d glint.Doc
 		row += " " + us(best(n, func() { gl.TextParallel(glint.State{}, text, &d, 8) })) + " |"
-		// A growing block: chroma has no line state, so each frame
-		// tokenises the block again. crayon and glint keep the state at
-		// the last line and scan only the new line.
 		blk := lines[:grow]
 		var csum, ksum, gsum, clast, klast, glast time.Duration
 		ks := crayon.NewScanner(kl)
@@ -124,8 +120,6 @@ func TestLatency(t *testing.T) {
 			ksum += klast
 			gsum += glast
 		}
-		// The incremental sums are one scan of the block, best of 5, so
-		// a preempted frame does not count.
 		ksum = best(5, func() { crayonRun(kl, blk) })
 		gsum = best(5, func() { glintRun(gl, blk) })
 		_, _ = klast, glast

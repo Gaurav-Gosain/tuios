@@ -45,26 +45,21 @@ func Spans(toks []Token) iter.Seq2[int, Token] {
 // State is the scanner state at the start of a line. The zero State is the
 // start of a file. States are small, copied by value and comparable with ==.
 type State struct {
-	v uint64 // mode in bits 0-15, outer 16-31, sub 32-39, aux 40-63
+	v uint64
 }
 
-// mkState packs a state. aux keeps its low 24 bits.
 func mkState(mode, outer uint16, sub Lang, aux uint32) State {
 	return State{uint64(mode) | uint64(outer)<<16 | uint64(sub)<<32 | uint64(aux&auxMask)<<40}
 }
 
 const auxMask = 1<<24 - 1
 
-// mode is the scanner's own construct open at the end of the line.
 func (s State) mode() uint16 { return uint16(s.v) }
 
-// outer is the state of a markup scanner around an embedded language.
 func (s State) outer() uint16 { return uint16(s.v >> 16) }
 
-// sub is the embedded language, if any.
 func (s State) sub() Lang { return Lang(s.v >> 32) }
 
-// aux is extra data for mode, such as a heredoc delimiter hash.
 func (s State) aux() uint32 { return uint32(s.v >> 40) }
 
 func (s State) withModeAux(mode uint16, aux uint32) State {
@@ -103,8 +98,6 @@ func (l Lang) Line(st State, line string, toks []Token) (State, []Token) {
 	if line == "" && st == (State{}) {
 		return st, toks
 	}
-	// The scanner starts on an empty slice, so it never merges into a token
-	// of an earlier line. It writes into toks' spare capacity.
 	d := &langs[l]
 	n := len(toks)
 	if n == 0 {

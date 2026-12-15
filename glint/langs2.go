@@ -1,8 +1,5 @@
 package glint
 
-// The long tail: languages that run on a shared family scanner and differ
-// only in their spec. Each one costs its spec and its keyword text.
-
 const cFamily = fCall | fCharLit | fPreproc
 
 const cKwBase = "break case continue default do else for goto if return switch while sizeof"
@@ -120,7 +117,7 @@ var kotlinSpec = codeSpec{
 }
 
 var scalaSpec = codeSpec{
-	flags:    fCall | fCharLit | fDecorator | fCapsType | fCapsCall,
+	flags:    fCall | fCharLit | fDecorator | fCapsType | fCapsCall | fNoMemberCall,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
@@ -354,7 +351,6 @@ var perlSpec = codeSpec{
 	},
 }
 
-// templ is Go with elements where a value may start.
 var templSpec = codeSpec{
 	flags: fCall | fCharLit | fGoTypes | fJSX,
 	line:  []string{"//"},
