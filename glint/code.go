@@ -1385,6 +1385,9 @@ func (c *cs) str(i, k int, f uint8) int {
 			if e > len(s) {
 				e = len(s)
 			}
+			for e < len(s) && s[e]&0xC0 == 0x80 {
+				e++
+			}
 			c.emit(e, StringEscape)
 			j = e
 			continue
