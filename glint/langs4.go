@@ -5,8 +5,8 @@ package glint
 var dockerSpec = codeSpec{
 	flags: fDollarVar,
 	ci:    true,
-	line:  hashLine,
-	strs:  dsqStrs,
+	line:  []string{"#"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
 		{c: Keyword, words: "from as run cmd label maintainer expose env add copy entrypoint volume user workdir arg onbuild stopsignal healthcheck shell"},
 	},
@@ -14,8 +14,8 @@ var dockerSpec = codeSpec{
 
 var makeSpec = codeSpec{
 	flags: fDollarVar,
-	line:  hashLine,
-	strs:  dsqStrs,
+	line:  []string{"#"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	extra: "-.",
 	kw: []kwGroup{
 		{c: Keyword, words: "ifeq ifneq ifdef ifndef else endif include -include sinclude define endef export unexport override vpath private"},
@@ -26,7 +26,7 @@ var makeSpec = codeSpec{
 var batchSpec = codeSpec{
 	ci:    true,
 	line:  []string{"::"},
-	strs:  dqStr,
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "-",
 	kw: []kwGroup{
 		{c: CommentSingle, words: "rem"},
@@ -37,13 +37,13 @@ var batchSpec = codeSpec{
 
 var sedSpec = codeSpec{
 	flags: fRegex,
-	line:  hashLine,
-	strs:  dsqStrs,
+	line:  []string{"#"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 }
 
 var clojureSpec = codeSpec{
 	flags:  fSymbol | fCharLit,
-	line:   semiLine,
+	line:   []string{";"},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String, flags: sMulti}},
 	extra:  "-?!*+<>=/.'",
 	startX: "*+!-?<>=/&.",
@@ -56,34 +56,35 @@ var clojureSpec = codeSpec{
 	},
 }
 
-var cssKw = []kwGroup{
-	{c: Keyword, words: "!important"},
-	{c: KeywordConstant, words: "auto none inherit initial unset revert transparent currentColor solid dashed dotted block inline flex grid absolute relative fixed sticky hidden visible bold normal center left right top bottom", role: roleValue},
-}
-
 var cssSpec = codeSpec{
 	flags:  fCall | fDecorator,
-	block:  cBlock,
-	strs:   dsqStrs,
+	block:  []blockPair{{open: "/*", close: "*/"}},
+	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	extra:  "-",
 	startX: "-",
-	kw:     cssKw,
+	kw: []kwGroup{
+		{c: Keyword, words: "!important"},
+		{c: KeywordConstant, words: "auto none inherit initial unset revert transparent currentColor solid dashed dotted block inline flex grid absolute relative fixed sticky hidden visible bold normal center left right top bottom", role: roleValue},
+	},
 }
 
 var scssSpec = codeSpec{
 	flags:  fCall | fDecorator | fDollarVar,
-	line:   slashLine,
-	block:  cBlock,
+	line:   []string{"//"},
+	block:  []blockPair{{open: "/*", close: "*/"}},
 	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sHash}, {open: "'", close: "'", cls: StringSingle, flags: sHash}},
 	extra:  "-",
 	startX: "-",
-	kw:     cssKw,
+	kw: []kwGroup{
+		{c: Keyword, words: "!important"},
+		{c: KeywordConstant, words: "auto none inherit initial unset revert transparent currentColor solid dashed dotted block inline flex grid absolute relative fixed sticky hidden visible bold normal center left right top bottom", role: roleValue},
+	},
 }
 
 var nginxSpec = codeSpec{
 	flags: fDollarVar,
-	line:  hashLine,
-	strs:  dsqStrs,
+	line:  []string{"#"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	extra: "-.",
 	kw: []kwGroup{
 		{c: Keyword, words: "http server location upstream events stream map types if return rewrite include listen server_name root index alias try_files proxy_pass proxy_set_header fastcgi_pass add_header set error_page access_log error_log worker_processes worker_connections ssl_certificate ssl_certificate_key gzip keepalive_timeout client_max_body_size user pid"},
@@ -93,7 +94,7 @@ var nginxSpec = codeSpec{
 
 var texSpec = codeSpec{
 	flags: fBackslashCmd,
-	line:  pctLine,
+	line:  []string{"%"},
 	ops:   "&^_~=",
 	punct: "()[]{},;.:",
 	strs:  []strKind{{open: "$$", close: "$$", cls: StringOther, flags: sMulti | sRaw}, {open: "$", close: "$", cls: StringOther, flags: sRaw}},
@@ -101,9 +102,9 @@ var texSpec = codeSpec{
 
 var typstSpec = codeSpec{
 	flags:  fCall,
-	line:   slashLine,
-	block:  cBlock,
-	strs:   dqStr,
+	line:   []string{"//"},
+	block:  []blockPair{{open: "/*", close: "*/"}},
+	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	startX: "#",
 	extra:  "-",
 	kw: []kwGroup{

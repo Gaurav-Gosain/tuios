@@ -254,9 +254,22 @@ func mdInline(x *lx, i int) {
 				continue
 			}
 		}
-		x.emit(i+1, Text)
-		i++
+		// Plain text runs to the next byte that may open a span.
+		j := i + 1
+		for j < len(s) && !mdOpens(s[j]) {
+			j++
+		}
+		x.emit(j, Text)
+		i = j
 	}
+}
+
+func mdOpens(b byte) bool {
+	switch b {
+	case '\\', '`', '*', '_', '~', '[', '!', '<':
+		return true
+	}
+	return false
 }
 
 func isPunctByte(b byte) bool {

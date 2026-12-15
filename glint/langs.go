@@ -11,8 +11,10 @@ type langDef struct {
 	nested  scanFunc // scan inside another language's region; scan if nil
 	code    *codeSpec
 	shell   *shellSpec
-	conf    uint8 // the config format, for scanConf
-	embed   Lang  // the language a markup scanner embeds
+	conf    uint8  // the config format, for scanConf
+	embed   Lang   // the language a markup scanner embeds
+	exts    string // file extensions, lower case, space separated
+	files   string // file names, space separated
 }
 
 // The languages, in the order of the langs table.
@@ -112,114 +114,111 @@ const (
 	langCount
 )
 
-var langs [langCount]langDef
+// langs is langTable. Scanners reach the table through it, so that the
+// table can be static data with no initialization cycle.
+var langs *[langCount]langDef
 
-func init() {
-	langs = [langCount]langDef{
-		langNone:          {name: "text"},
-		langGo:            {name: "go", aliases: "golang", scan: scanCode, code: &goSpec},
-		langRust:          {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec},
-		langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec},
-		langJavaScript:    {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec},
-		langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec},
-		langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec},
-		langTSX:           {name: "tsx", scan: scanCode, code: &tsxSpec},
-		langBash:          {name: "bash", aliases: "sh shell ksh shellscript", scan: scanShell, shell: &bashSpec},
-		langZsh:           {name: "zsh", scan: scanShell, shell: &bashSpec},
-		langFish:          {name: "fish", scan: scanShell, shell: &fishSpec},
-		langJSON:          {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON},
-		langYAML:          {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML},
-		langTOML:          {name: "toml", scan: scanConf, conf: confTOML},
-		langMarkdown:      {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
-		langC:             {name: "c", aliases: "h", scan: scanCode, code: &cSpec},
-		langCpp:           {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec},
-		langObjC:          {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec},
-		langCSharp:        {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec},
-		langJava:          {name: "java", scan: scanCode, code: &javaSpec},
-		langKotlin:        {name: "kotlin", aliases: "kt kts", scan: scanCode, code: &kotlinSpec},
-		langScala:         {name: "scala", aliases: "sc sbt", scan: scanCode, code: &scalaSpec},
-		langSwift:         {name: "swift", scan: scanCode, code: &swiftSpec},
-		langDart:          {name: "dart", scan: scanCode, code: &dartSpec},
-		langGroovy:        {name: "groovy", aliases: "gradle gvy", scan: scanCode, code: &groovySpec},
-		langD:             {name: "d", scan: scanCode, code: &dSpec},
-		langGLSL:          {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec},
-		langHLSL:          {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec},
-		langSolidity:      {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec},
-		langProto:         {name: "protobuf", aliases: "proto protocol_buffer protocol-buffer", scan: scanCode, code: &protoSpec},
-		langZig:           {name: "zig", scan: scanCode, code: &zigSpec},
-		langPHP:           {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec},
-		langRuby:          {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec},
-		langLua:           {name: "lua", aliases: "luau", scan: scanCode, code: &luaSpec},
-		langPerl:          {name: "perl", aliases: "pl pm perl5", scan: scanCode, code: &perlSpec},
-		langCrystal:       {name: "crystal", aliases: "cr", scan: scanCode, code: &crystalSpec},
-		langElixir:        {name: "elixir", aliases: "ex exs", scan: scanCode, code: &elixirSpec},
-		langErlang:        {name: "erlang", aliases: "erl hrl", scan: scanCode, code: &erlangSpec},
-		langHaskell:       {name: "haskell", aliases: "hs", scan: scanCode, code: &haskellSpec},
-		langElm:           {name: "elm", scan: scanCode, code: &elmSpec},
-		langOCaml:         {name: "ocaml", aliases: "ml mli", scan: scanCode, code: &ocamlSpec},
-		langFSharp:        {name: "fsharp", aliases: "f# fs", scan: scanCode, code: &fsharpSpec},
-		langGleam:         {name: "gleam", scan: scanCode, code: &gleamSpec},
-		langOdin:          {name: "odin", scan: scanCode, code: &odinSpec},
-		langV:             {name: "v", aliases: "vlang", scan: scanCode, code: &vSpec},
-		langCue:           {name: "cue", scan: scanCode, code: &cueSpec},
-		langJsonnet:       {name: "jsonnet", aliases: "libsonnet", scan: scanCode, code: &jsonnetSpec},
-		langKDL:           {name: "kdl", scan: scanCode, code: &kdlSpec},
-		langGraphQL:       {name: "graphql", aliases: "gql", scan: scanCode, code: &graphqlSpec},
-		langThrift:        {name: "thrift", scan: scanCode, code: &thriftSpec},
-		langJulia:         {name: "julia", aliases: "jl", scan: scanCode, code: &juliaSpec},
-		langNim:           {name: "nim", aliases: "nimrod", scan: scanCode, code: &nimSpec},
-		langR:             {name: "r", aliases: "splus s", scan: scanCode, code: &rSpec},
-		langMatlab:        {name: "matlab", aliases: "octave", scan: scanCode, code: &matlabSpec},
-		langNix:           {name: "nix", aliases: "nixos", scan: scanCode, code: &nixSpec},
-		langHCL:           {name: "hcl", scan: scanCode, code: &hclSpec},
-		langTerraform:     {name: "terraform", aliases: "tf tofu opentofu", scan: scanCode, code: &hclSpec},
-		langRego:          {name: "rego", scan: scanCode, code: &regoSpec},
-		langSQL:           {name: "sql", aliases: "mysql postgresql psql sqlite plsql tsql", scan: scanCode, code: &sqlSpec},
-		langVerilog:       {name: "verilog", scan: scanCode, code: &verilogSpec},
-		langSystemVerilog: {name: "systemverilog", aliases: "sv", scan: scanCode, code: &svSpec},
-		langVHDL:          {name: "vhdl", scan: scanCode, code: &vhdlSpec},
-		langFortran:       {name: "fortran", aliases: "f90", scan: scanCode, code: &fortranSpec},
-		langNASM:          {name: "nasm", aliases: "asm", scan: scanCode, code: &nasmSpec},
-		langTcl:           {name: "tcl", scan: scanCode, code: &tclSpec},
-		langPowerShell:    {name: "powershell", aliases: "posh ps1 pwsh", scan: scanCode, code: &powershellSpec},
-		langAwk:           {name: "awk", aliases: "gawk mawk nawk", scan: scanCode, code: &awkSpec},
-		langVHS:           {name: "vhs", aliases: "tape", scan: scanCode, code: &vhsSpec},
-		langVim:           {name: "viml", aliases: "vim vimscript", scan: scanCode, code: &vimSpec},
-		langMeson:         {name: "meson", scan: scanCode, code: &mesonSpec},
-		langCMake:         {name: "cmake", scan: scanCode, code: &cmakeSpec},
-		langDocker:        {name: "docker", aliases: "dockerfile containerfile", scan: scanCode, code: &dockerSpec},
-		langMake:          {name: "makefile", aliases: "make mf bsdmake gnumake", scan: scanCode, code: &makeSpec},
-		langBatch:         {name: "batchfile", aliases: "bat cmd batch dosbatch winbatch", scan: scanCode, code: &batchSpec},
-		langSed:           {name: "sed", aliases: "gsed ssed", scan: scanCode, code: &sedSpec},
-		langClojure:       {name: "clojure", aliases: "clj cljs cljc edn", scan: scanCode, code: &clojureSpec},
-		langCSS:           {name: "css", scan: scanCode, code: &cssSpec},
-		langSCSS:          {name: "scss", scan: scanCode, code: &scssSpec},
-		langSass:          {name: "sass", scan: scanCode, code: &scssSpec},
-		langNginx:         {name: "nginx", aliases: "nginx_configuration_file nginxconf", scan: scanCode, code: &nginxSpec},
-		langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec},
-		langTypst:         {name: "typst", aliases: "typ", scan: scanCode, code: &typstSpec},
-		langINI:           {name: "ini", aliases: "cfg dosini", scan: scanConf, conf: confINI},
-		langProperties:    {name: "properties", aliases: "java-properties", scan: scanConf, conf: confProps},
-		langSystemd:       {name: "systemd", aliases: "unit", scan: scanConf, conf: confINI},
-		langDiff:          {name: "diff", aliases: "udiff patch", scan: scanDiff},
-		langSession:       {name: "console", aliases: "bash-session shell-session sh-session", scan: scanSession},
-		langHTML:          {name: "html", aliases: "htm xhtml", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript},
-		langXML:           {name: "xml", aliases: "svg plist xsd xsl xslt rss atom", scan: scanMarkup},
-		langVue:           {name: "vue", scan: scanMarkup, conf: mkEmbed | mkInterp, embed: langTypeScript},
-		langTempl:         {name: "templ", scan: scanCode, code: &templSpec},
-		langGoTmpl:        {name: "go-text-template", aliases: "gotmpl go-template gotemplate tmpl", scan: scanTmpl},
-	}
+func init() { langs = &langTable }
+
+var langTable = [langCount]langDef{
+	langNone:          {name: "text"},
+	langGo:            {name: "go", aliases: "golang", scan: scanCode, code: &goSpec, exts: "go"},
+	langRust:          {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec, exts: "rs"},
+	langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec, exts: "py pyw pyi py3 bzl star gyp sconscript tac", files: "BUILD BUILD.bazel WORKSPACE MODULE.bazel Tiltfile SConstruct SConscript"},
+	langJavaScript:    {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec, exts: "js mjs cjs"},
+	langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec, exts: "ts mts cts"},
+	langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec, exts: "jsx"},
+	langTSX:           {name: "tsx", scan: scanCode, code: &tsxSpec, exts: "tsx"},
+	langBash:          {name: "bash", aliases: "sh shell ksh shellscript", scan: scanShell, shell: &bashSpec, exts: "sh bash ksh ebuild eclass exheres-0 exlib bats command", files: ".bashrc .bash_profile .bash_login .bash_logout .profile bashrc PKGBUILD APKBUILD .envrc"},
+	langZsh:           {name: "zsh", scan: scanShell, shell: &bashSpec, exts: "zsh zsh-theme", files: ".zshrc .zshenv .zprofile .zlogin .zlogout zshrc"},
+	langFish:          {name: "fish", scan: scanShell, shell: &fishSpec, exts: "fish"},
+	langJSON:          {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON, exts: "json jsonc json5 jsonl ndjson geojson avsc webmanifest har ipynb", files: ".babelrc .eslintrc .prettierrc composer.lock .jshintrc flake.lock"},
+	langYAML:          {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML, exts: "yaml yml", files: ".clang-format .clang-tidy .gemrc"},
+	langTOML:          {name: "toml", scan: scanConf, conf: confTOML, exts: "toml", files: "Cargo.lock Pipfile poetry.lock uv.lock"},
+	langMarkdown:      {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested, exts: "md mkd mkdn markdown mdx mdown"},
+	langC:             {name: "c", aliases: "h", scan: scanCode, code: &cSpec, exts: "c h"},
+	langCpp:           {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec, exts: "cpp cc cxx c++ hpp hh hxx h++ ino ipp tpp inl cu cuh"},
+	langObjC:          {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec, exts: "m mm"},
+	langCSharp:        {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec, exts: "cs csx"},
+	langJava:          {name: "java", scan: scanCode, code: &javaSpec, exts: "java"},
+	langKotlin:        {name: "kotlin", aliases: "kt kts", scan: scanCode, code: &kotlinSpec, exts: "kt kts"},
+	langScala:         {name: "scala", aliases: "sc sbt", scan: scanCode, code: &scalaSpec, exts: "scala sc sbt"},
+	langSwift:         {name: "swift", scan: scanCode, code: &swiftSpec, exts: "swift"},
+	langDart:          {name: "dart", scan: scanCode, code: &dartSpec, exts: "dart"},
+	langGroovy:        {name: "groovy", aliases: "gradle gvy", scan: scanCode, code: &groovySpec, exts: "groovy gradle gvy jenkinsfile", files: "Jenkinsfile"},
+	langD:             {name: "d", scan: scanCode, code: &dSpec, exts: "d di"},
+	langGLSL:          {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec, exts: "glsl vert frag geom comp tesc tese"},
+	langHLSL:          {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec, exts: "hlsl hlsli fx fxh"},
+	langSolidity:      {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec, exts: "sol"},
+	langProto:         {name: "protobuf", aliases: "proto protocol_buffer protocol-buffer", scan: scanCode, code: &protoSpec, exts: "proto"},
+	langZig:           {name: "zig", scan: scanCode, code: &zigSpec, exts: "zig zon"},
+	langPHP:           {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec, exts: "php php3 php4 php5 php8 phtml"},
+	langRuby:          {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec, exts: "rb rake gemspec ru rbw podspec thor jbuilder", files: "Gemfile Rakefile Guardfile Podfile Brewfile Vagrantfile Fastfile Appfile Dangerfile .pryrc .irbrc"},
+	langLua:           {name: "lua", aliases: "luau", scan: scanCode, code: &luaSpec, exts: "lua luau rockspec"},
+	langPerl:          {name: "perl", aliases: "pl pm perl5", scan: scanCode, code: &perlSpec, exts: "pl pm t perl"},
+	langCrystal:       {name: "crystal", aliases: "cr", scan: scanCode, code: &crystalSpec, exts: "cr"},
+	langElixir:        {name: "elixir", aliases: "ex exs", scan: scanCode, code: &elixirSpec, exts: "ex exs", files: "mix.lock"},
+	langErlang:        {name: "erlang", aliases: "erl hrl", scan: scanCode, code: &erlangSpec, exts: "erl hrl es escript", files: "rebar.config sys.config"},
+	langHaskell:       {name: "haskell", aliases: "hs", scan: scanCode, code: &haskellSpec, exts: "hs lhs"},
+	langElm:           {name: "elm", scan: scanCode, code: &elmSpec, exts: "elm"},
+	langOCaml:         {name: "ocaml", aliases: "ml mli", scan: scanCode, code: &ocamlSpec, exts: "ml mli mll mly"},
+	langFSharp:        {name: "fsharp", aliases: "f# fs", scan: scanCode, code: &fsharpSpec, exts: "fs fsi fsx"},
+	langGleam:         {name: "gleam", scan: scanCode, code: &gleamSpec, exts: "gleam"},
+	langOdin:          {name: "odin", scan: scanCode, code: &odinSpec, exts: "odin"},
+	langV:             {name: "v", aliases: "vlang", scan: scanCode, code: &vSpec, exts: "v vsh"},
+	langCue:           {name: "cue", scan: scanCode, code: &cueSpec, exts: "cue"},
+	langJsonnet:       {name: "jsonnet", aliases: "libsonnet", scan: scanCode, code: &jsonnetSpec, exts: "jsonnet libsonnet"},
+	langKDL:           {name: "kdl", scan: scanCode, code: &kdlSpec, exts: "kdl"},
+	langGraphQL:       {name: "graphql", aliases: "gql", scan: scanCode, code: &graphqlSpec, exts: "graphql graphqls gql"},
+	langThrift:        {name: "thrift", scan: scanCode, code: &thriftSpec, exts: "thrift"},
+	langJulia:         {name: "julia", aliases: "jl", scan: scanCode, code: &juliaSpec, exts: "jl"},
+	langNim:           {name: "nim", aliases: "nimrod", scan: scanCode, code: &nimSpec, exts: "nim nims nimble"},
+	langR:             {name: "r", aliases: "splus s", scan: scanCode, code: &rSpec, exts: "r rprofile"},
+	langMatlab:        {name: "matlab", aliases: "octave", scan: scanCode, code: &matlabSpec},
+	langNix:           {name: "nix", aliases: "nixos", scan: scanCode, code: &nixSpec, exts: "nix"},
+	langHCL:           {name: "hcl", scan: scanCode, code: &hclSpec, exts: "hcl nomad"},
+	langTerraform:     {name: "terraform", aliases: "tf tofu opentofu", scan: scanCode, code: &hclSpec, exts: "tf tfvars tofu"},
+	langRego:          {name: "rego", scan: scanCode, code: &regoSpec, exts: "rego"},
+	langSQL:           {name: "sql", aliases: "mysql postgresql psql sqlite plsql tsql", scan: scanCode, code: &sqlSpec, exts: "sql psql ddl"},
+	langVerilog:       {name: "verilog", scan: scanCode, code: &verilogSpec, exts: "vh"},
+	langSystemVerilog: {name: "systemverilog", aliases: "sv", scan: scanCode, code: &svSpec, exts: "sv svh"},
+	langVHDL:          {name: "vhdl", scan: scanCode, code: &vhdlSpec, exts: "vhd vhdl"},
+	langFortran:       {name: "fortran", aliases: "f90", scan: scanCode, code: &fortranSpec, exts: "f90 f95 f03 f08 f for ftn"},
+	langNASM:          {name: "nasm", aliases: "asm", scan: scanCode, code: &nasmSpec, exts: "asm nasm"},
+	langTcl:           {name: "tcl", scan: scanCode, code: &tclSpec, exts: "tcl tk"},
+	langPowerShell:    {name: "powershell", aliases: "posh ps1 pwsh", scan: scanCode, code: &powershellSpec, exts: "ps1 psm1 psd1"},
+	langAwk:           {name: "awk", aliases: "gawk mawk nawk", scan: scanCode, code: &awkSpec, exts: "awk"},
+	langVHS:           {name: "vhs", aliases: "tape", scan: scanCode, code: &vhsSpec, exts: "tape"},
+	langVim:           {name: "viml", aliases: "vim vimscript", scan: scanCode, code: &vimSpec, exts: "vim vimrc", files: ".vimrc _vimrc .gvimrc .exrc"},
+	langMeson:         {name: "meson", scan: scanCode, code: &mesonSpec, files: "meson.build meson_options.txt meson.options"},
+	langCMake:         {name: "cmake", scan: scanCode, code: &cmakeSpec, exts: "cmake", files: "CMakeLists.txt"},
+	langDocker:        {name: "docker", aliases: "dockerfile containerfile", scan: scanCode, code: &dockerSpec, exts: "dockerfile containerfile", files: "Dockerfile Containerfile dockerfile"},
+	langMake:          {name: "makefile", aliases: "make mf bsdmake gnumake", scan: scanCode, code: &makeSpec, exts: "mk mak make", files: "Makefile makefile GNUmakefile BSDmakefile"},
+	langBatch:         {name: "batchfile", aliases: "bat cmd batch dosbatch winbatch", scan: scanCode, code: &batchSpec, exts: "bat cmd"},
+	langSed:           {name: "sed", aliases: "gsed ssed", scan: scanCode, code: &sedSpec, exts: "sed"},
+	langClojure:       {name: "clojure", aliases: "clj cljs cljc edn", scan: scanCode, code: &clojureSpec, exts: "clj cljs cljc edn"},
+	langCSS:           {name: "css", scan: scanCode, code: &cssSpec, exts: "css"},
+	langSCSS:          {name: "scss", scan: scanCode, code: &scssSpec, exts: "scss"},
+	langSass:          {name: "sass", scan: scanCode, code: &scssSpec, exts: "sass"},
+	langNginx:         {name: "nginx", aliases: "nginx_configuration_file nginxconf", scan: scanCode, code: &nginxSpec, files: "nginx.conf"},
+	langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec, exts: "tex aux toc sty cls ltx bib"},
+	langTypst:         {name: "typst", aliases: "typ", scan: scanCode, code: &typstSpec, exts: "typ"},
+	langINI:           {name: "ini", aliases: "cfg dosini", scan: scanConf, conf: confINI, exts: "ini cfg inf gitconfig editorconfig desktop pylintrc", files: ".gitconfig .editorconfig setup.cfg tox.ini .npmrc .pypirc .coveragerc .flake8"},
+	langProperties:    {name: "properties", aliases: "java-properties", scan: scanConf, conf: confProps, exts: "properties"},
+	langSystemd:       {name: "systemd", aliases: "unit", scan: scanConf, conf: confINI, exts: "service socket device mount automount swap target path timer slice scope network netdev link container volume pod kube"},
+	langDiff:          {name: "diff", aliases: "udiff patch", scan: scanDiff, exts: "diff patch rej"},
+	langSession:       {name: "console", aliases: "bash-session shell-session sh-session", scan: scanSession, exts: "sh-session shell-session"},
+	langHTML:          {name: "html", aliases: "htm xhtml", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, exts: "html htm xhtml shtml xht"},
+	langXML:           {name: "xml", aliases: "svg plist xsd xsl xslt rss atom", scan: scanMarkup, exts: "xml svg plist xsd xsl xslt rss atom csproj fsproj vbproj props targets resx xaml wsdl storyboard xib kml gpx opml nuspec iml xliff xlf dtd"},
+	langVue:           {name: "vue", scan: scanMarkup, conf: mkEmbed | mkInterp, embed: langTypeScript, exts: "vue"},
+	langTempl:         {name: "templ", scan: scanCode, code: &templSpec, exts: "templ"},
+	langGoTmpl:        {name: "go-text-template", aliases: "gotmpl go-template gotemplate tmpl", scan: scanTmpl, exts: "tmpl gotmpl gohtml tpl"},
 }
-
-var cBlock = []blockPair{{open: "/*", close: "*/"}}
-var cNestBlock = []blockPair{{open: "/*", close: "*/", nest: true}}
-var slashLine = []string{"//"}
-var hashLine = []string{"#"}
 
 var goSpec = codeSpec{
 	flags: fCall | fCharLit | fGoTypes,
-	line:  slashLine,
-	block: cBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
 		{open: "\"", close: "\"", cls: StringDouble},
 		{open: "`", close: "`", cls: String, flags: sRaw | sMulti},
@@ -240,8 +239,8 @@ var goSpec = codeSpec{
 var rustSpec = codeSpec{
 	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall,
 	memberKw: "await",
-	line:     slashLine,
-	block:    cNestBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	prefixes: "r b br c cr",
 	strs: []strKind{
 		{open: "\"", close: "\"", cls: StringDouble, flags: sMulti},
@@ -260,11 +259,11 @@ var rustSpec = codeSpec{
 	},
 }
 
-var pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
+const pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
 
 var pythonSpec = codeSpec{
 	flags:    fCall | fDecorator | fCapsConst,
-	line:     hashLine,
+	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
 		{open: `"""`, close: `"""`, cls: StringDouble, flags: sMulti},
@@ -285,7 +284,13 @@ var pythonSpec = codeSpec{
 	},
 }
 
-var jsKw = []kwGroup{
+const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall
+
+var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
+	{open: "\"", close: "\"", cls: StringDouble},
+	{open: "'", close: "'", cls: StringSingle},
+	{open: "`", close: "`", cls: StringBacktick, flags: sMulti | sDollarBrace},
+}, kw: []kwGroup{
 	{c: Keyword, words: "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"},
 	{c: KeywordDeclaration, words: "var let const"},
 	{c: KeywordDeclaration, words: "function", role: roleFunc},
@@ -294,23 +299,52 @@ var jsKw = []kwGroup{
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
 	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
-}
-
-var tsKw = append(append([]kwGroup{}, jsKw...),
-	kwGroup{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
-	kwGroup{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
-	kwGroup{c: KeywordType, words: "any string number boolean void never unknown object bigint symbol"},
-)
-
-var jsStrs = []strKind{
+}, startX: "$", extra: "$"}
+var tsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},
 	{open: "'", close: "'", cls: StringSingle},
 	{open: "`", close: "`", cls: StringBacktick, flags: sMulti | sDollarBrace},
-}
-
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall
-
-var jsSpec = codeSpec{flags: jsFlags, line: slashLine, block: cBlock, strs: jsStrs, kw: jsKw, startX: "$", extra: "$"}
-var tsSpec = codeSpec{flags: jsFlags, line: slashLine, block: cBlock, strs: jsStrs, kw: tsKw, startX: "$", extra: "$"}
-var jsxSpec = codeSpec{flags: jsFlags | fJSX, line: slashLine, block: cBlock, strs: jsStrs, kw: jsKw, startX: "$", extra: "$"}
-var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: slashLine, block: cBlock, strs: jsStrs, kw: tsKw, startX: "$", extra: "$"}
+}, kw: []kwGroup{
+	{c: Keyword, words: "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"},
+	{c: KeywordDeclaration, words: "var let const"},
+	{c: KeywordDeclaration, words: "function", role: roleFunc},
+	{c: KeywordDeclaration, words: "class extends", role: roleType},
+	{c: KeywordNamespace, words: "import export from"},
+	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
+	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
+	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
+	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
+	{c: KeywordType, words: "any string number boolean void never unknown object bigint symbol"},
+}, startX: "$", extra: "$"}
+var jsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
+	{open: "\"", close: "\"", cls: StringDouble},
+	{open: "'", close: "'", cls: StringSingle},
+	{open: "`", close: "`", cls: StringBacktick, flags: sMulti | sDollarBrace},
+}, kw: []kwGroup{
+	{c: Keyword, words: "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"},
+	{c: KeywordDeclaration, words: "var let const"},
+	{c: KeywordDeclaration, words: "function", role: roleFunc},
+	{c: KeywordDeclaration, words: "class extends", role: roleType},
+	{c: KeywordNamespace, words: "import export from"},
+	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
+	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
+}, startX: "$", extra: "$"}
+var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
+	{open: "\"", close: "\"", cls: StringDouble},
+	{open: "'", close: "'", cls: StringSingle},
+	{open: "`", close: "`", cls: StringBacktick, flags: sMulti | sDollarBrace},
+}, kw: []kwGroup{
+	{c: Keyword, words: "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"},
+	{c: KeywordDeclaration, words: "var let const"},
+	{c: KeywordDeclaration, words: "function", role: roleFunc},
+	{c: KeywordDeclaration, words: "class extends", role: roleType},
+	{c: KeywordNamespace, words: "import export from"},
+	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
+	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
+	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
+	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
+	{c: KeywordType, words: "any string number boolean void never unknown object bigint symbol"},
+}, startX: "$", extra: "$"}

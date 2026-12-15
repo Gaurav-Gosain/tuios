@@ -3,20 +3,17 @@ package glint
 // The long tail: languages that run on a shared family scanner and differ
 // only in their spec. Each one costs its spec and its keyword text.
 
-var dashLine = []string{"--"}
-var cStrs = []strKind{
-	{open: "\"", close: "\"", cls: StringDouble},
-}
-
 const cFamily = fCall | fCharLit | fPreproc
 
-var cKwBase = "break case continue default do else for goto if return switch while sizeof"
+const cKwBase = "break case continue default do else for goto if return switch while sizeof"
 
 var cSpec = codeSpec{
 	flags: cFamily | fCapsConst,
-	line:  slashLine,
-	block: cBlock,
-	strs:  cStrs,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+	},
 	kw: []kwGroup{
 		{c: Keyword, words: cKwBase + " _Alignas _Alignof _Generic _Static_assert _Noreturn _Atomic"},
 		{c: KeywordReserved, words: "auto const extern inline register restrict static typedef volatile"},
@@ -27,10 +24,12 @@ var cSpec = codeSpec{
 }
 
 var cppSpec = codeSpec{
-	flags:    cFamily | fCppRaw | fCapsConst,
-	line:     slashLine,
-	block:    cBlock,
-	strs:     cStrs,
+	flags: cFamily | fCppRaw | fCapsConst,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+	},
 	prefixes: "L u U u8 R LR uR UR u8R",
 	kw: []kwGroup{
 		{c: Keyword, words: cKwBase + " catch try throw new delete co_await co_return co_yield alignas alignof asm static_assert static_cast dynamic_cast const_cast reinterpret_cast typeid requires noexcept decltype operator"},
@@ -44,10 +43,12 @@ var cppSpec = codeSpec{
 }
 
 var objcSpec = codeSpec{
-	flags:    cFamily | fCapsType,
-	line:     slashLine,
-	block:    cBlock,
-	strs:     cStrs,
+	flags: cFamily | fCapsType,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+	},
 	prefixes: "@",
 	kw: []kwGroup{
 		{c: Keyword, words: cKwBase + " @try @catch @finally @throw @synchronized @autoreleasepool @selector @encode @protocol in"},
@@ -62,8 +63,8 @@ var objcSpec = codeSpec{
 
 var csSpec = codeSpec{
 	flags:    fCall | fCharLit | fPreproc | fCapsType,
-	line:     slashLine,
-	block:    cBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/"}},
 	prefixes: "@ $ $@ @$",
 	startX:   "@",
 	strs: []strKind{
@@ -81,12 +82,12 @@ var csSpec = codeSpec{
 	},
 }
 
-var javaKw = "assert break case catch continue default do else finally for if instanceof new return switch throw try while yield"
+const javaKw = "assert break case catch continue default do else finally for if instanceof new return switch throw try while yield"
 
 var javaSpec = codeSpec{
 	flags: fCall | fCharLit | fDecorator | fCapsType | fCapsConst | fCapsCall,
-	line:  slashLine,
-	block: cBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti},
 		{open: "\"", close: "\"", cls: String},
@@ -104,8 +105,8 @@ var javaSpec = codeSpec{
 
 var kotlinSpec = codeSpec{
 	flags: fCall | fCharLit | fDecorator | fCapsType | fCapsConst | fCapsCall,
-	line:  slashLine,
-	block: cNestBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw | sDollar}, {open: "\"", close: "\"", cls: String, flags: sDollar}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as break continue do else for if in is return throw try catch finally when while by get set where"},
@@ -120,8 +121,8 @@ var kotlinSpec = codeSpec{
 
 var scalaSpec = codeSpec{
 	flags:    fCall | fCharLit | fDecorator | fCapsType | fCapsCall,
-	line:     slashLine,
-	block:    cNestBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
 	prefixes: "s f raw",
 	kw: []kwGroup{
@@ -137,8 +138,8 @@ var scalaSpec = codeSpec{
 
 var swiftSpec = codeSpec{
 	flags: fCall | fDecorator | fSwiftRaw | fCapsType | fCapsCall,
-	line:  slashLine,
-	block: cNestBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sParen}, {open: "\"", close: "\"", cls: String, flags: sParen}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as break case catch continue default defer do else fallthrough for guard if in is repeat return rethrows switch throw throws try where while async await some any"},
@@ -153,8 +154,8 @@ var swiftSpec = codeSpec{
 
 var dartSpec = codeSpec{
 	flags:    fCall | fDecorator | fCapsType | fCapsCall,
-	line:     slashLine,
-	block:    cNestBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	prefixes: "r",
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: StringDouble, flags: sMulti | sDollar},
@@ -175,8 +176,8 @@ var dartSpec = codeSpec{
 
 var groovySpec = codeSpec{
 	flags: fCall | fDecorator | fCapsType | fCapsCall | fRegex,
-	line:  slashLine,
-	block: cBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: StringDouble, flags: sMulti | sDollar},
 		{open: "'''", close: "'''", cls: StringSingle, flags: sMulti | sRaw},
@@ -196,7 +197,7 @@ var groovySpec = codeSpec{
 
 var dSpec = codeSpec{
 	flags:    fCall | fCharLit | fDecorator | fCapsType,
-	line:     slashLine,
+	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/"}, {open: "/+", close: "+/", nest: true}},
 	prefixes: "r q x",
 	strs:     []strKind{{open: "\"", close: "\"", cls: String, flags: sMulti}, {open: "`", close: "`", cls: StringBacktick, flags: sMulti | sRaw}},
@@ -213,9 +214,11 @@ var dSpec = codeSpec{
 
 var glslSpec = codeSpec{
 	flags: cFamily,
-	line:  slashLine,
-	block: cBlock,
-	strs:  cStrs,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+	},
 	kw: []kwGroup{
 		{c: Keyword, words: "break case continue default discard do else for if return switch while"},
 		{c: KeywordReserved, words: "attribute const uniform varying buffer shared coherent volatile restrict readonly writeonly centroid flat smooth noperspective patch sample in out inout layout invariant precise lowp mediump highp precision subroutine"},
@@ -228,9 +231,11 @@ var glslSpec = codeSpec{
 
 var hlslSpec = codeSpec{
 	flags: cFamily,
-	line:  slashLine,
-	block: cBlock,
-	strs:  cStrs,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+	},
 	kw: []kwGroup{
 		{c: Keyword, words: "break case continue default discard do else for if return switch while"},
 		{c: KeywordReserved, words: "const extern static uniform volatile inline shared groupshared nointerpolation precise in out inout row_major column_major register packoffset linear centroid noperspective sample globallycoherent"},
@@ -242,8 +247,8 @@ var hlslSpec = codeSpec{
 
 var soliditySpec = codeSpec{
 	flags:    fCall | fCapsType,
-	line:     slashLine,
-	block:    cBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/"}},
 	prefixes: "hex unicode",
 	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
@@ -260,8 +265,8 @@ var soliditySpec = codeSpec{
 
 var protoSpec = codeSpec{
 	flags: fCapsType,
-	line:  slashLine,
-	block: cBlock,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
 		{c: Keyword, words: "returns stream to max reserved optional repeated required oneof extensions extend option weak public default json_name"},
@@ -274,7 +279,7 @@ var protoSpec = codeSpec{
 
 var zigSpec = codeSpec{
 	flags:   fCall | fCharLit | fCapsType,
-	line:    slashLine,
+	line:    []string{"//"},
 	lineStr: "\\\\",
 	strs:    []strKind{{open: "\"", close: "\"", cls: String}},
 	startX:  "@",
@@ -291,7 +296,7 @@ var zigSpec = codeSpec{
 var phpSpec = codeSpec{
 	flags: fCall | fDollarVar | fPHPHeredoc | fCapsType | fCapsCall,
 	line:  []string{"//", "#"},
-	block: cBlock,
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sDollar}, {open: "'", close: "'", cls: StringSingle, flags: sMulti}, {open: "`", close: "`", cls: StringBacktick, flags: sMulti}},
 	ci:    true,
 	kw: []kwGroup{
@@ -308,7 +313,7 @@ var phpSpec = codeSpec{
 
 var rubySpec = codeSpec{
 	flags: fCall | fNoCallSpace | fAtVar | fDollarVar | fSymbol | fKeySym | fHeredoc | fRegex | fRubyDoc | fPercentLit | fCapsType,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sHash}, {open: "'", close: "'", cls: StringSingle, flags: sMulti}, {open: "`", close: "`", cls: StringBacktick, flags: sMulti | sHash}},
 	extra: "?!",
 	kw: []kwGroup{
@@ -323,7 +328,7 @@ var rubySpec = codeSpec{
 
 var luaSpec = codeSpec{
 	flags: fCall | fLuaLong,
-	line:  dashLine,
+	line:  []string{"--"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}, {open: "`", close: "`", cls: StringBacktick, flags: sBrace}},
 	ops:   "+-*/%^#&~|<>=",
 	punct: "()[]{},;.:",
@@ -339,7 +344,7 @@ var luaSpec = codeSpec{
 
 var perlSpec = codeSpec{
 	flags: fCall | fDollarVar | fHeredoc | fRegex | fPerlQuote,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sDollar}, {open: "'", close: "'", cls: StringSingle, flags: sMulti}, {open: "`", close: "`", cls: StringBacktick, flags: sMulti}},
 	kw: []kwGroup{
 		{c: Keyword, words: "continue do else elsif for foreach goto if last next redo return unless until while given when default and or not xor eq ne lt gt le ge cmp die eval exit wantarray"},
@@ -351,9 +356,23 @@ var perlSpec = codeSpec{
 
 // templ is Go with elements where a value may start.
 var templSpec = codeSpec{
-	flags: goSpec.flags | fJSX,
-	line:  slashLine,
-	block: cBlock,
-	strs:  goSpec.strs,
-	kw:    append(append([]kwGroup{}, goSpec.kw...), kwGroup{c: KeywordDeclaration, words: "templ css script", role: roleFunc}),
+	flags: fCall | fCharLit | fGoTypes | fJSX,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+		{open: "`", close: "`", cls: String, flags: sRaw | sMulti},
+	},
+	kw: []kwGroup{
+		{c: Keyword, words: "break case continue default defer else fallthrough for go goto if range return select switch"},
+		{c: KeywordDeclaration, words: "chan const interface struct var"},
+		{c: KeywordType, words: "map"},
+		{c: KeywordDeclaration, words: "func", role: roleFunc},
+		{c: KeywordDeclaration, words: "type", role: roleType},
+		{c: KeywordNamespace, words: "import package"},
+		{c: KeywordConstant, words: "true false iota nil", role: roleValue},
+		{c: KeywordType, words: "uint uint8 uint16 uint32 uint64 int int8 int16 int32 int64 float32 float64 complex64 complex128 byte rune string bool error uintptr any comparable"},
+		{c: NameBuiltin, words: "append cap clear close complex copy delete imag len make max min new panic print println real recover"},
+		{c: KeywordDeclaration, words: "templ css script", role: roleFunc},
+	},
 }

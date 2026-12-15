@@ -104,48 +104,48 @@ func (x *shx) code(i int, stop byte) int {
 		switch {
 		case isSpace(b):
 			j := skipSpace(s, i)
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			i = j
 		case b == '#' && (i == 0 || isSpace(s[i-1]) || s[i-1] == ';' || s[i-1] == '('):
 			if x.sp.ps && hasAt(s, i, "#>") {
-				x.emit(i+2, CommentMultiline)
+				x.emitHot(i+2, CommentMultiline)
 				i += 2
 				continue
 			}
-			x.emit(len(s), CommentSingle)
+			x.emitHot(len(s), CommentSingle)
 			return len(s)
 		case b == '"':
-			x.emit(i+1, StringDouble)
+			x.emitHot(i+1, StringDouble)
 			i = x.dq(i + 1)
 			x.cmd = false
 		case b == '\'':
-			x.emit(i+1, StringSingle)
+			x.emitHot(i+1, StringSingle)
 			i = x.sq(i + 1)
 			x.cmd = false
 		case b == '`':
-			x.emit(i+1, StringBacktick)
+			x.emitHot(i+1, StringBacktick)
 			i = x.back(i + 1)
 		case b == '$':
 			i = x.dollar(i, false)
 			x.cmd = false
 		case b == '\\':
 			if i+1 == len(s) {
-				x.emit(i+1, Text)
+				x.emitHot(i+1, Text)
 				i++
 				continue
 			}
 			e := min(i+2, len(s))
-			x.emit(e, StringEscape)
+			x.emitHot(e, StringEscape)
 			i = e
 		case b == '<' && hasAt(s, i, "<<") && !hasAt(s, i, "<<<") && !x.sp.fish:
 			if j := x.heredocOpen(i); j > i {
 				i = j
 				continue
 			}
-			x.emit(i+2, Operator)
+			x.emitHot(i+2, Operator)
 			i += 2
 		case b == '(' && x.sp.fish:
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			x.cmd = true
 			i++
 			if stop != 0 {
@@ -158,14 +158,14 @@ func (x *shx) code(i int, stop byte) int {
 			if depth > 0 {
 				depth--
 			}
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			x.cmd = b == '}'
 			i++
 		case b == '(' || b == '{':
 			if stop != 0 {
 				depth++
 			}
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			x.cmd = true
 			i++
 		case b == ';' || b == '|' || b == '&':
@@ -173,7 +173,7 @@ func (x *shx) code(i int, stop byte) int {
 			for j < len(s) && (s[j] == ';' || s[j] == '|' || s[j] == '&') {
 				j++
 			}
-			x.emit(j, Operator)
+			x.emitHot(j, Operator)
 			x.cmd = true
 			x.role = 0
 			i = j
@@ -182,7 +182,7 @@ func (x *shx) code(i int, stop byte) int {
 			for j < len(s) && (s[j] == '<' || s[j] == '>' || s[j] == '&' || s[j] == '|' || s[j] == '=') {
 				j++
 			}
-			x.emit(j, Operator)
+			x.emitHot(j, Operator)
 			i = j
 		default:
 			i = x.word(i)
@@ -201,35 +201,35 @@ func (x *shx) word(i int) int {
 		j++
 	}
 	if j == i {
-		x.emit(i+1, Text)
+		x.emitHot(i+1, Text)
 		return i + 1
 	}
 	w := s[i:j]
 	role := x.role
 	x.role = 0
 	if x.cmd && j < len(s) && s[j] == '=' && validName(w) {
-		x.emit(j, varClass(w))
-		x.emit(j+1, Operator)
+		x.emitHot(j, varClass(w))
+		x.emitHot(j+1, Operator)
 		k := j + 1
 		for k < len(s) && !isShellMeta(s[k]) {
 			k++
 		}
-		x.emit(k, String)
+		x.emitHot(k, String)
 		return k
 	}
 	if role == roleType {
 		x.role = roleType
-		x.emit(j, varClass(w))
+		x.emitHot(j, varClass(w))
 		return j
 	}
 	if role == roleFunc {
-		x.emit(j, NameFunction)
+		x.emitHot(j, NameFunction)
 		x.cmd = false
 		return j
 	}
 	if x.cmd {
 		if e, ok := x.kw.find(w); ok {
-			x.emit(j, e.c)
+			x.emitHot(j, e.c)
 			x.role = e.role
 			if e.c == NameBuiltin {
 				x.cmd = false
@@ -245,35 +245,35 @@ func (x *shx) word(i int) int {
 		}
 		k := skipSpace(s, j)
 		if hasAt(s, k, "()") {
-			x.emit(j, NameFunction)
+			x.emitHot(j, NameFunction)
 			x.cmd = false
 			return j
 		}
 		if x.sp.ps && w[0] == '-' {
-			x.emit(j, OperatorWord)
+			x.emitHot(j, OperatorWord)
 			return j
 		}
 		x.cmd = false
 		if w == "[" || w == "[[" || w == "]" || w == "]]" {
-			x.emit(j, Punctuation)
+			x.emitHot(j, Punctuation)
 			return j
 		}
-		x.emit(j, NameFunction)
+		x.emitHot(j, NameFunction)
 		return j
 	}
 	if allDigits(w) {
-		x.emit(j, NumberInteger)
+		x.emitHot(j, NumberInteger)
 		return j
 	}
 	if x.sp.ps && w[0] == '-' && len(w) > 1 && isAlpha(w[1]) {
-		x.emit(j, OperatorWord)
+		x.emitHot(j, OperatorWord)
 		return j
 	}
 	if x.sp.fish && (w == "end" || w == "else" || w == "and" || w == "or" || w == "not") && i == skipSpace(s, 0) {
-		x.emit(j, Keyword)
+		x.emitHot(j, Keyword)
 		return j
 	}
-	x.emit(j, Text)
+	x.emitHot(j, Text)
 	return j
 }
 

@@ -4,7 +4,7 @@ package glint
 
 var goTmplSpec = codeSpec{
 	flags: fDollarVar,
-	block: cBlock,
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "`", close: "`", cls: StringBacktick, flags: sRaw | sMulti}},
 	kw: []kwGroup{
 		{c: Keyword, words: "if else end range with define template block break continue"},

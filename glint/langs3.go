@@ -2,15 +2,9 @@ package glint
 
 // More languages on the code scanner, as data.
 
-var semiLine = []string{";"}
-var pctLine = []string{"%"}
-var dqStr = []strKind{{open: "\"", close: "\"", cls: StringDouble}}
-var dsqStrs = []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}}
-var mlNest = []blockPair{{open: "(*", close: "*)", nest: true}}
-
 var crystalSpec = codeSpec{
 	flags: rubySpec.flags&^(fRubyDoc|fPercentLit) | fCharLit,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sHash}, {open: "`", close: "`", cls: StringBacktick, flags: sMulti | sHash}},
 	extra: "?!",
 	kw: []kwGroup{
@@ -25,7 +19,7 @@ var crystalSpec = codeSpec{
 
 var elixirSpec = codeSpec{
 	flags: fCall | fNoCallSpace | fAtVar | fSymbol | fKeySym | fCapsType,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: StringDoc, flags: sMulti | sHash},
 		{open: "'''", close: "'''", cls: StringDoc, flags: sMulti | sHash},
@@ -45,8 +39,8 @@ var elixirSpec = codeSpec{
 
 var erlangSpec = codeSpec{
 	flags: fCall | fCapsType,
-	line:  pctLine,
-	strs:  dqStr,
+	line:  []string{"%"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	kw: []kwGroup{
 		{c: Keyword, words: "after begin case catch cond end fun if let maybe of query receive try when else"},
 		{c: OperatorWord, words: "and andalso band bnot bor bsl bsr bxor div not or orelse rem xor"},
@@ -55,23 +49,21 @@ var erlangSpec = codeSpec{
 	},
 }
 
-var haskellKw = []kwGroup{
-	{c: KeywordReserved, words: "case class data default deriving do else family forall foreign if import in infix infixl infixr instance let mdo module newtype of proc qualified rec then type where hiding as"},
-	{c: KeywordConstant, words: "True False Nothing Just Left Right LT EQ GT", role: roleValue},
-}
-
 var haskellSpec = codeSpec{
 	flags: fCharLit | fCapsType,
-	line:  dashLine,
+	line:  []string{"--"},
 	block: []blockPair{{open: "{-", close: "-}", nest: true}},
-	strs:  dqStr,
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
-	kw:    haskellKw,
+	kw: []kwGroup{
+		{c: KeywordReserved, words: "case class data default deriving do else family forall foreign if import in infix infixl infixr instance let mdo module newtype of proc qualified rec then type where hiding as"},
+		{c: KeywordConstant, words: "True False Nothing Just Left Right LT EQ GT", role: roleValue},
+	},
 }
 
 var elmSpec = codeSpec{
 	flags: fCharLit | fCapsType,
-	line:  dashLine,
+	line:  []string{"--"},
 	block: []blockPair{{open: "{-", close: "-}", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti}, {open: "\"", close: "\"", cls: String}},
 	kw: []kwGroup{
@@ -82,8 +74,8 @@ var elmSpec = codeSpec{
 
 var ocamlSpec = codeSpec{
 	flags: fCharLit | fCapsType,
-	block: mlNest,
-	strs:  dqStr,
+	block: []blockPair{{open: "(*", close: "*)", nest: true}},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
 	kw: []kwGroup{
 		{c: Keyword, words: "and as assert begin class constraint do done downto else end exception external for fun function functor if in include inherit initializer lazy let match method module mutable new nonrec object of open private rec sig struct then to try type val virtual when while with"},
@@ -95,8 +87,8 @@ var ocamlSpec = codeSpec{
 
 var fsharpSpec = codeSpec{
 	flags:    fCall | fCharLit | fCapsType | fPreproc,
-	line:     slashLine,
-	block:    mlNest,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "(*", close: "*)", nest: true}},
 	prefixes: "@ $ $@ @$",
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String, flags: sMulti}},
 	extra:    "'",
@@ -109,7 +101,7 @@ var fsharpSpec = codeSpec{
 
 var gleamSpec = codeSpec{
 	flags: fCall | fCapsType | fDecorator,
-	line:  slashLine,
+	line:  []string{"//"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as assert case const echo if let panic todo use opaque pub"},
@@ -122,8 +114,8 @@ var gleamSpec = codeSpec{
 
 var odinSpec = codeSpec{
 	flags:  fCall | fCharLit | fCapsType,
-	line:   slashLine,
-	block:  cNestBlock,
+	line:   []string{"//"},
+	block:  []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String}, {open: "`", close: "`", cls: StringBacktick, flags: sRaw | sMulti}},
 	startX: "#@",
 	kw: []kwGroup{
@@ -135,8 +127,8 @@ var odinSpec = codeSpec{
 
 var vSpec = codeSpec{
 	flags:    fCall | fCharLit | fCapsType,
-	line:     slashLine,
-	block:    cNestBlock,
+	line:     []string{"//"},
+	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sDollarBrace}, {open: "'", close: "'", cls: StringSingle, flags: sDollarBrace}},
 	prefixes: "r c",
 	kw: []kwGroup{
@@ -149,7 +141,7 @@ var vSpec = codeSpec{
 
 var cueSpec = codeSpec{
 	flags: fCapsType,
-	line:  slashLine,
+	line:  []string{"//"},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti}, {open: "\"", close: "\"", cls: String}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
 		{c: Keyword, words: "for if in let package import"},
@@ -161,7 +153,7 @@ var cueSpec = codeSpec{
 var jsonnetSpec = codeSpec{
 	flags: fCall,
 	line:  []string{"//", "#"},
-	block: cBlock,
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "|||", close: "|||", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
 		{c: Keyword, words: "assert else error for function if import importstr importbin in local tailstrict then"},
@@ -171,16 +163,16 @@ var jsonnetSpec = codeSpec{
 }
 
 var kdlSpec = codeSpec{
-	line:  slashLine,
-	block: cNestBlock,
-	strs:  dqStr,
+	line:  []string{"//"},
+	block: []blockPair{{open: "/*", close: "*/", nest: true}},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "-.",
 	kw:    []kwGroup{{c: KeywordConstant, words: "true false null", role: roleValue}},
 }
 
 var graphqlSpec = codeSpec{
 	flags: fCapsType | fDollarVar | fDecorator,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: StringDoc, flags: sMulti}, {open: "\"", close: "\"", cls: String}},
 	kw: []kwGroup{
 		{c: Keyword, words: "query mutation subscription fragment on extend schema implements repeatable directive"},
@@ -193,8 +185,8 @@ var graphqlSpec = codeSpec{
 var thriftSpec = codeSpec{
 	flags: fCapsType,
 	line:  []string{"//", "#"},
-	block: cBlock,
-	strs:  dsqStrs,
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
 		{c: Keyword, words: "namespace include cpp_include required optional oneway throws extends void"},
 		{c: KeywordDeclaration, words: "struct union exception enum service typedef const senum", role: roleType},
@@ -205,7 +197,7 @@ var thriftSpec = codeSpec{
 
 var juliaSpec = codeSpec{
 	flags: fCall | fNoCallSpace | fCharLit | fCapsType | fDecorator | fSymbol,
-	line:  hashLine,
+	line:  []string{"#"},
 	block: []blockPair{{open: "#=", close: "=#", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sDollar}, {open: "\"", close: "\"", cls: String, flags: sDollar}, {open: "`", close: "`", cls: StringBacktick, flags: sDollar}},
 	extra: "!",
@@ -220,7 +212,7 @@ var juliaSpec = codeSpec{
 
 var nimSpec = codeSpec{
 	flags:    fCall | fCharLit | fCapsType,
-	line:     hashLine,
+	line:     []string{"#"},
 	block:    []blockPair{{open: "#[", close: "]#", nest: true}},
 	prefixes: "r R",
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
@@ -235,7 +227,7 @@ var nimSpec = codeSpec{
 
 var rSpec = codeSpec{
 	flags: fCall,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti}, {open: "'", close: "'", cls: StringSingle, flags: sMulti}, {open: "`", close: "`", cls: StringBacktick}},
 	extra: ".",
 	kw: []kwGroup{
@@ -247,7 +239,7 @@ var rSpec = codeSpec{
 
 var matlabSpec = codeSpec{
 	flags: fCall,
-	line:  pctLine,
+	line:  []string{"%"},
 	block: []blockPair{{open: "%{", close: "%}"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: String, flags: sDouble}},
 	kw: []kwGroup{
@@ -259,8 +251,8 @@ var matlabSpec = codeSpec{
 
 var nixSpec = codeSpec{
 	flags: fCall,
-	line:  hashLine,
-	block: cBlock,
+	line:  []string{"#"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "''", close: "''", cls: StringDouble, flags: sMulti | sDollarBrace}, {open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sDollarBrace}},
 	extra: "-'",
 	kw: []kwGroup{
@@ -273,7 +265,7 @@ var nixSpec = codeSpec{
 var hclSpec = codeSpec{
 	flags: fHeredoc,
 	line:  []string{"#", "//"},
-	block: cBlock,
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sDollarBrace}},
 	extra: "-",
 	kw: []kwGroup{
@@ -286,7 +278,7 @@ var hclSpec = codeSpec{
 
 var regoSpec = codeSpec{
 	flags: fCall,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "`", close: "`", cls: StringBacktick, flags: sRaw}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as default else every if in not some with contains"},
@@ -298,8 +290,8 @@ var regoSpec = codeSpec{
 
 var sqlSpec = codeSpec{
 	ci:    true,
-	line:  dashLine,
-	block: cBlock,
+	line:  []string{"--"},
+	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "'", close: "'", cls: StringSingle, flags: sMulti | sDouble}, {open: "\"", close: "\"", cls: StringDouble}, {open: "`", close: "`", cls: StringBacktick}},
 	kw: []kwGroup{
 		{c: Keyword, words: "add all alter and any as asc begin between by case cascade check column commit constraint create cross database default delete desc distinct drop else end exists explain foreign from full function grant group having if in index inner insert intersect into is join key left like limit not null offset on or order outer primary procedure references replace returning revoke right rollback schema select set table then to transaction trigger truncate union unique update using values view when where with recursive over partition window"},
@@ -308,22 +300,22 @@ var sqlSpec = codeSpec{
 	},
 }
 
-var verilogKw = "always always_comb always_ff always_latch and assign automatic begin case casex casez default defparam disable else end endcase endfunction endgenerate endmodule endprimitive endspecify endtable endtask for forever fork function generate genvar if initial inout input join localparam module negedge nor not or output parameter posedge primitive reg repeat specify supply0 supply1 table task tri wait wand while wire wor xor"
+const verilogKw = "always always_comb always_ff always_latch and assign automatic begin case casex casez default defparam disable else end endcase endfunction endgenerate endmodule endprimitive endspecify endtable endtask for forever fork function generate genvar if initial inout input join localparam module negedge nor not or output parameter posedge primitive reg repeat specify supply0 supply1 table task tri wait wand while wire wor xor"
 
 var verilogSpec = codeSpec{
 	flags:  fCall | fPreproc,
-	line:   slashLine,
-	block:  cBlock,
-	strs:   dqStr,
+	line:   []string{"//"},
+	block:  []blockPair{{open: "/*", close: "*/"}},
+	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	startX: "$`",
 	kw:     []kwGroup{{c: Keyword, words: verilogKw}, {c: KeywordType, words: "integer real time realtime logic bit byte shortint int longint signed unsigned"}},
 }
 
 var svSpec = codeSpec{
 	flags:  fCall | fPreproc,
-	line:   slashLine,
-	block:  cBlock,
-	strs:   dqStr,
+	line:   []string{"//"},
+	block:  []blockPair{{open: "/*", close: "*/"}},
+	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	startX: "$`",
 	kw: []kwGroup{
 		{c: Keyword, words: verilogKw + " assert assume class constraint cover covergroup endclass endgroup endinterface endpackage endprogram enum extends import interface modport package program property rand randc return sequence static struct typedef union unique virtual void"},
@@ -333,9 +325,9 @@ var svSpec = codeSpec{
 
 var vhdlSpec = codeSpec{
 	ci:    true,
-	line:  dashLine,
-	block: cBlock,
-	strs:  dqStr,
+	line:  []string{"--"},
+	block: []blockPair{{open: "/*", close: "*/"}},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	kw: []kwGroup{
 		{c: Keyword, words: "abs access after alias all and architecture array assert attribute begin block body buffer bus case component configuration constant disconnect downto else elsif end entity exit file for function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package port postponed procedure process pure range record register reject rem report return rol ror select severity signal shared sla sll sra srl subtype then to transport type unaffected units until use variable wait when while with xnor xor"},
 		{c: KeywordType, words: "bit bit_vector boolean character integer natural positive real std_logic std_logic_vector std_ulogic signed unsigned string time"},
@@ -357,7 +349,7 @@ var fortranSpec = codeSpec{
 
 var nasmSpec = codeSpec{
 	ci:     true,
-	line:   semiLine,
+	line:   []string{";"},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String}, {open: "'", close: "'", cls: String}, {open: "`", close: "`", cls: String}},
 	startX: ".%$",
 	kw: []kwGroup{
@@ -369,7 +361,7 @@ var nasmSpec = codeSpec{
 
 var tclSpec = codeSpec{
 	flags: fDollarVar,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti}},
 	kw: []kwGroup{
 		{c: Keyword, words: "after append array break catch cd close concat continue else elseif error eval exec exit expr for foreach format gets glob global if incr info join lappend lindex linsert list llength lrange lreplace lsearch lsort namespace open package puts pwd regexp regsub rename return scan set source split string switch then trace unset update uplevel upvar variable vwait while"},
@@ -380,7 +372,7 @@ var tclSpec = codeSpec{
 var powershellSpec = codeSpec{
 	flags: fCall | fDollarVar | fCapsType,
 	ci:    true,
-	line:  hashLine,
+	line:  []string{"#"},
 	block: []blockPair{{open: "<#", close: "#>"}},
 	strs:  []strKind{{open: "@\"", close: "\"@", cls: StringHeredoc, flags: sMulti | sDollar}, {open: "@'", close: "'@", cls: StringHeredoc, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sDollar}, {open: "'", close: "'", cls: StringSingle, flags: sMulti | sRaw | sDouble}},
 	extra: "-",
@@ -394,8 +386,8 @@ var powershellSpec = codeSpec{
 
 var awkSpec = codeSpec{
 	flags: fCall | fRegex | fDollarVar,
-	line:  hashLine,
-	strs:  dqStr,
+	line:  []string{"#"},
+	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	kw: []kwGroup{
 		{c: Keyword, words: "BEGIN END BEGINFILE ENDFILE if else while for do break continue next nextfile exit return delete in getline print printf"},
 		{c: KeywordDeclaration, words: "function func", role: roleFunc},
@@ -404,7 +396,7 @@ var awkSpec = codeSpec{
 }
 
 var vhsSpec = codeSpec{
-	line: hashLine,
+	line: []string{"#"},
 	strs: []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}, {open: "`", close: "`", cls: StringBacktick}},
 	kw: []kwGroup{
 		{c: Keyword, words: "Output Set Type Sleep Hide Show Require Source Screenshot Copy Paste Env Wait Backspace Down Enter Escape Left Right Space Tab Up PageUp PageDown Ctrl Alt Shift"},
@@ -425,7 +417,7 @@ var vimSpec = codeSpec{
 
 var mesonSpec = codeSpec{
 	flags: fCall,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "'''", close: "'''", cls: String, flags: sMulti}, {open: "'", close: "'", cls: String}},
 	kw: []kwGroup{
 		{c: Keyword, words: "if elif else endif foreach endforeach break continue"},
@@ -438,7 +430,7 @@ var mesonSpec = codeSpec{
 var cmakeSpec = codeSpec{
 	flags: fCall | fLuaLong,
 	ci:    true,
-	line:  hashLine,
+	line:  []string{"#"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti | sDollarBrace}},
 	kw: []kwGroup{
 		{c: Keyword, words: "if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro return break continue"},

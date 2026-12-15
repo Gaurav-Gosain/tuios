@@ -42,7 +42,7 @@ func scanJSON(x *lx, st State) State {
 		switch {
 		case isSpace(b):
 			j := skipSpace(s, i)
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			i = j
 		case b == '"' || b == '\'':
 			j := quoted(x, i, b, StringDouble)
@@ -51,7 +51,7 @@ func scanJSON(x *lx, st State) State {
 			}
 			i = j
 		case hasAt(s, i, "//"):
-			x.emit(len(s), CommentSingle)
+			x.emitHot(len(s), CommentSingle)
 			return State{}
 		case hasAt(s, i, "/*"):
 			i = blockEnd(x, i+2, "*/", CommentMultiline)
@@ -64,7 +64,7 @@ func scanJSON(x *lx, st State) State {
 				j++
 			}
 			j, cls := scanNumber(s, j)
-			x.emit(j, cls)
+			x.emitHot(j, cls)
 			i = j
 		case isAlpha(b):
 			j := i
@@ -73,17 +73,17 @@ func scanJSON(x *lx, st State) State {
 			}
 			switch s[i:j] {
 			case "true", "false", "null", "NaN", "Infinity":
-				x.emit(j, KeywordConstant)
+				x.emitHot(j, KeywordConstant)
 			default:
 				if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
-					x.emit(j, NameTag)
+					x.emitHot(j, NameTag)
 				} else {
-					x.emit(j, Text)
+					x.emitHot(j, Text)
 				}
 			}
 			i = j
 		default:
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 		}
 	}
@@ -410,14 +410,14 @@ func scanTOML(x *lx, st State) State {
 		}
 		j := strEnd3(s, 0, q, st.aux() == 0)
 		if j < 0 {
-			x.emit(len(s), String)
+			x.emitHot(len(s), String)
 			return st
 		}
-		x.emit(j, String)
+		x.emitHot(j, String)
 		i = j
 	}
 	i = skipSpace(s, i)
-	x.emit(i, Text)
+	x.emitHot(i, Text)
 	arr := 0
 	if st.mode() == tArray {
 		arr = int(st.aux())
@@ -427,7 +427,7 @@ func scanTOML(x *lx, st State) State {
 		for i < len(s) && s[i] == '[' {
 			i++
 		}
-		x.emit(i, Punctuation)
+		x.emitHot(i, Punctuation)
 		for i < len(s) && s[i] != ']' && s[i] != '#' {
 			j := i
 			if s[i] == '"' || s[i] == '\'' {
@@ -436,10 +436,10 @@ func scanTOML(x *lx, st State) State {
 				for j < len(s) && s[j] != '.' && s[j] != ']' && s[j] != '#' && s[j] != '"' {
 					j++
 				}
-				x.emit(j, NameTag)
+				x.emitHot(j, NameTag)
 			}
 			if j < len(s) && s[j] == '.' {
-				x.emit(j+1, Punctuation)
+				x.emitHot(j+1, Punctuation)
 				j++
 			}
 			i = j
@@ -447,7 +447,7 @@ func scanTOML(x *lx, st State) State {
 		for i < len(s) && s[i] == ']' {
 			i++
 		}
-		x.emit(i, Punctuation)
+		x.emitHot(i, Punctuation)
 		key = false
 	}
 	for i < len(s) {
@@ -455,13 +455,13 @@ func scanTOML(x *lx, st State) State {
 		switch {
 		case isSpace(b):
 			j := skipSpace(s, i)
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			i = j
 		case b == '#':
-			x.emit(len(s), CommentSingle)
+			x.emitHot(len(s), CommentSingle)
 			i = len(s)
 		case b == '=':
-			x.emit(i+1, Operator)
+			x.emitHot(i+1, Operator)
 			key = false
 			i++
 		case b == '"' || b == '\'':
@@ -469,14 +469,14 @@ func scanTOML(x *lx, st State) State {
 				q := s[i : i+3]
 				j := strEnd3(s, i+3, q, b == '"')
 				if j < 0 {
-					x.emit(len(s), String)
+					x.emitHot(len(s), String)
 					aux := uint32(0)
 					if b == '\'' {
 						aux = 1
 					}
 					return mkState(tStr3, 0, 0, aux)
 				}
-				x.emit(j, String)
+				x.emitHot(j, String)
 				i = j
 				continue
 			}
@@ -490,7 +490,7 @@ func scanTOML(x *lx, st State) State {
 			for j < len(s) && (isWord(s[j]) || s[j] == '-') {
 				j++
 			}
-			x.emit(j, NameAttribute)
+			x.emitHot(j, NameAttribute)
 			i = j
 		case isDigit(b) || ((b == '-' || b == '+') && i+1 < len(s) && isDigit(s[i+1])):
 			j := i
@@ -499,7 +499,7 @@ func scanTOML(x *lx, st State) State {
 			}
 			v := s[i:j]
 			if len(v) >= 10 && v[4] == '-' && isDigit(v[0]) || len(v) >= 8 && v[2] == ':' {
-				x.emit(j, LiteralDate)
+				x.emitHot(j, LiteralDate)
 			} else {
 				k := i
 				if b == '-' || b == '+' {
@@ -509,7 +509,7 @@ func scanTOML(x *lx, st State) State {
 				if e < j {
 					e, cls = j, Number
 				}
-				x.emit(e, cls)
+				x.emitHot(e, cls)
 				j = e
 			}
 			i = j
@@ -520,35 +520,35 @@ func scanTOML(x *lx, st State) State {
 			}
 			switch s[i:j] {
 			case "true", "false":
-				x.emit(j, KeywordConstant)
+				x.emitHot(j, KeywordConstant)
 			case "inf", "nan":
-				x.emit(j, NumberFloat)
+				x.emitHot(j, NumberFloat)
 			default:
-				x.emit(j, Text)
+				x.emitHot(j, Text)
 			}
 			i = j
 		case b == '{':
 			key = true
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 		case b == ',':
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 			if depthBrace(s[:i]) {
 				key = true
 			}
 		case b == '[':
 			arr++
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 		case b == ']':
 			if arr > 0 {
 				arr--
 			}
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 		default:
-			x.emit(i+1, Punctuation)
+			x.emitHot(i+1, Punctuation)
 			i++
 		}
 	}

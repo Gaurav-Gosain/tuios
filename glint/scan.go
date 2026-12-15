@@ -18,12 +18,38 @@ func (x *lx) emit(end int, c Class) {
 	}
 	x.end = end
 	t := tok(end+x.base, c)
+	n := len(x.toks)
+	if n > 0 && Class(x.toks[n-1]) == c {
+		x.toks[n-1] = t
+		return
+	}
+	if n < cap(x.toks) {
+		x.toks = x.toks[:n+1]
+		x.toks[n] = t
+		return
+	}
+	x.push(t)
+}
+
+// emitHot is emit for the hottest loops, small enough to inline.
+func (x *lx) emitHot(end int, c Class) {
+	if end <= x.end {
+		return
+	}
+	x.end = end
+	t := tok(end+x.base, c)
 	if n := len(x.toks); n > 0 && Class(x.toks[n-1]) == c {
 		x.toks[n-1] = t
 		return
 	}
 	x.toks = append(x.toks, t)
 }
+
+// push appends t. It stays out of line, so the many inlined emit calls
+// do not each carry a copy of append's growth path.
+//
+//go:noinline
+func (x *lx) push(t Token) { x.toks = append(x.toks, t) }
 
 // space adds the blanks from the last token's end to end. They join the
 // token before them when it is adjacent and draws no background, so a line
@@ -148,8 +174,8 @@ func hashWord(s string, ci bool) uint32 {
 
 // kwGroup is a class and its words, separated by spaces.
 type kwGroup struct {
-	c     Class
 	words string
+	c     Class
 	role  uint8
 }
 
