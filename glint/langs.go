@@ -1,0 +1,167 @@
+package glint
+
+type scanFunc func(l *langDef, st State, s string, toks []Token) (State, []Token)
+
+// langDef is one language: its name, its aliases, its scanner and the
+// scanner's data.
+type langDef struct {
+	name    string
+	aliases string
+	scan    scanFunc
+	nested  scanFunc // scan inside another language's region; scan if nil
+	code    *codeSpec
+	shell   *shellSpec
+	conf    uint8 // the config format, for scanConf
+	embed   Lang  // the language a markup scanner embeds
+}
+
+// The languages, in the order of the langs table.
+const (
+	langNone Lang = iota
+	langGo
+	langRust
+	langPython
+	langJavaScript
+	langTypeScript
+	langJSX
+	langTSX
+	langBash
+	langZsh
+	langFish
+	langJSON
+	langYAML
+	langTOML
+	langMarkdown
+	langCount
+)
+
+var langs [langCount]langDef
+
+func init() {
+	langs = [langCount]langDef{
+		langNone:       {name: "text"},
+		langGo:         {name: "go", aliases: "golang", scan: scanCode, code: &goSpec},
+		langRust:       {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec},
+		langPython:     {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec},
+		langJavaScript: {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec},
+		langTypeScript: {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec},
+		langJSX:        {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec},
+		langTSX:        {name: "tsx", scan: scanCode, code: &tsxSpec},
+		langBash:       {name: "bash", aliases: "sh shell ksh console shellscript", scan: scanShell, shell: &bashSpec},
+		langZsh:        {name: "zsh", scan: scanShell, shell: &bashSpec},
+		langFish:       {name: "fish", scan: scanShell, shell: &fishSpec},
+		langJSON:       {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON},
+		langYAML:       {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML},
+		langTOML:       {name: "toml", scan: scanConf, conf: confTOML},
+		langMarkdown:   {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
+	}
+	for i := range langs {
+		if sp := langs[i].code; sp != nil && !sp.init_ {
+			sp.setup()
+		}
+	}
+}
+
+var cBlock = []blockPair{{open: "/*", close: "*/"}}
+var cNestBlock = []blockPair{{open: "/*", close: "*/", nest: true}}
+var slashLine = []string{"//"}
+var hashLine = []string{"#"}
+
+var goSpec = codeSpec{
+	flags: fCall | fCharLit | fGoTypes,
+	line:  slashLine,
+	block: cBlock,
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble},
+		{open: "`", close: "`", cls: String, flags: sRaw | sMulti},
+	},
+	kw: []kwGroup{
+		{c: Keyword, words: "break case continue default defer else fallthrough for go goto if range return select switch"},
+		{c: KeywordDeclaration, words: "chan const interface struct var"},
+		{c: KeywordType, words: "map"},
+		{c: KeywordDeclaration, words: "func", role: roleFunc},
+		{c: KeywordDeclaration, words: "type", role: roleType},
+		{c: KeywordNamespace, words: "import package"},
+		{c: KeywordConstant, words: "true false iota nil", role: roleValue},
+		{c: KeywordType, words: "uint uint8 uint16 uint32 uint64 int int8 int16 int32 int64 float32 float64 complex64 complex128 byte rune string bool error uintptr any comparable"},
+		{c: NameBuiltin, words: "append cap clear close complex copy delete imag len make max min new panic print println real recover"},
+	},
+}
+
+var rustSpec = codeSpec{
+	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall,
+	memberKw: "await",
+	line:     slashLine,
+	block:    cNestBlock,
+	prefixes: "r b br c cr",
+	strs: []strKind{
+		{open: "\"", close: "\"", cls: StringDouble, flags: sMulti},
+	},
+	kw: []kwGroup{
+		{c: Keyword, words: "as async await break continue else for if in loop match move return unsafe where while yield dyn ref box try"},
+		{c: KeywordDeclaration, words: "const let mut pub static extern macro_rules"},
+		{c: KeywordDeclaration, words: "fn", role: roleFunc},
+		{c: KeywordDeclaration, words: "struct enum trait type union impl mod", role: roleType},
+		{c: KeywordNamespace, words: "use crate super"},
+		{c: Keyword, words: "self Self", role: roleValue},
+		{c: KeywordConstant, words: "true false", role: roleValue},
+		{c: KeywordType, words: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str"},
+		{c: NameBuiltin, words: "Box Vec String Option Result drop"},
+		{c: NameConstant, words: "Some None Ok Err", role: roleValue},
+	},
+}
+
+var pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
+
+var pythonSpec = codeSpec{
+	flags:    fCall | fDecorator | fCapsConst,
+	line:     hashLine,
+	prefixes: pyPrefixes,
+	strs: []strKind{
+		{open: `"""`, close: `"""`, cls: StringDouble, flags: sMulti},
+		{open: "'''", close: "'''", cls: StringSingle, flags: sMulti},
+		{open: "\"", close: "\"", cls: StringDouble},
+		{open: "'", close: "'", cls: StringSingle},
+	},
+	kw: []kwGroup{
+		{c: Keyword, words: "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise return try while with yield match case as print exec"},
+		{c: Keyword, words: "def", role: roleFunc},
+		{c: Keyword, words: "class", role: roleType},
+		{c: KeywordNamespace, words: "import from"},
+		{c: OperatorWord, words: "and or not in is"},
+		{c: KeywordConstant, words: "True False None", role: roleValue},
+		{c: NameBuiltinPseudo, words: "self cls", role: roleValue},
+		{c: NameBuiltin, words: "abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__ NotImplemented Ellipsis __name__ __file__"},
+		{c: NameException, words: "ArithmeticError AssertionError AttributeError BaseException BlockingIOError BrokenPipeError BufferError ConnectionError EOFError Exception FileExistsError FileNotFoundError FloatingPointError GeneratorExit ImportError IndentationError IndexError InterruptedError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotImplementedError OSError OverflowError PermissionError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeError ValueError Warning DeprecationWarning UserWarning ZeroDivisionError"},
+	},
+}
+
+var jsKw = []kwGroup{
+	{c: Keyword, words: "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"},
+	{c: KeywordDeclaration, words: "var let const"},
+	{c: KeywordDeclaration, words: "function", role: roleFunc},
+	{c: KeywordDeclaration, words: "class extends", role: roleType},
+	{c: KeywordNamespace, words: "import export from"},
+	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
+	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
+}
+
+var tsKw = append(append([]kwGroup{}, jsKw...),
+	kwGroup{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
+	kwGroup{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
+	kwGroup{c: KeywordType, words: "any string number boolean void never unknown object bigint symbol"},
+)
+
+var jsStrs = []strKind{
+	{open: "\"", close: "\"", cls: StringDouble},
+	{open: "'", close: "'", cls: StringSingle},
+	{open: "`", close: "`", cls: StringBacktick, flags: sMulti | sDollarBrace},
+}
+
+const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall
+
+var jsSpec = codeSpec{flags: jsFlags, line: slashLine, block: cBlock, strs: jsStrs, kw: jsKw, startX: "$", extra: "$"}
+var tsSpec = codeSpec{flags: jsFlags, line: slashLine, block: cBlock, strs: jsStrs, kw: tsKw, startX: "$", extra: "$"}
+var jsxSpec = codeSpec{flags: jsFlags | fJSX, line: slashLine, block: cBlock, strs: jsStrs, kw: jsKw, startX: "$", extra: "$"}
+var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: slashLine, block: cBlock, strs: jsStrs, kw: tsKw, startX: "$", extra: "$"}

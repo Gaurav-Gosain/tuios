@@ -1,0 +1,95 @@
+// Package glint highlights source code one line at a time.
+//
+// A Lang scans a line from a State and appends the line's tokens to a slice
+// the caller owns. The State it returns is the state at the start of the
+// next line. A caller that keeps the State of each line start can scan again
+// from any line, and stop once the new State at a line start equals the old
+// one.
+//
+// glint uses no regular expressions and no packages outside the standard
+// library. In steady state a line costs no allocation.
+package glint
+
+import "iter"
+
+// Token is one run of a Class in a line. It packs the run's end, in bytes of
+// the line, with its class. A token starts where the one before it ends, and
+// the first token starts at 0, so the tokens of a line cover it with no gaps.
+type Token uint32
+
+// MaxLine is the longest line glint scans. A longer line is one Text token
+// up to MaxLine.
+const MaxLine = 1<<24 - 1
+
+func tok(end int, c Class) Token { return Token(uint32(end)<<8 | uint32(c)) }
+
+// End returns the byte offset in the line where t ends.
+func (t Token) End() int { return int(t >> 8) }
+
+// Class returns the class of t.
+func (t Token) Class() Class { return Class(t) }
+
+// Spans yields each token with the offset where it starts.
+func Spans(toks []Token) iter.Seq2[int, Token] {
+	return func(yield func(int, Token) bool) {
+		start := 0
+		for _, t := range toks {
+			if !yield(start, t) {
+				return
+			}
+			start = t.End()
+		}
+	}
+}
+
+// State is the scanner state at the start of a line. The zero State is the
+// start of a file. States are small, copied by value and comparable with ==.
+type State struct {
+	mode  uint16
+	outer uint16
+	sub   Lang
+	_     uint8
+	aux   uint32
+}
+
+// Lang is a language glint scans. The zero Lang is no language: it gives
+// each line one Text token.
+type Lang uint8
+
+// Name returns the language's name, such as "go" or "typescript".
+func (l Lang) Name() string {
+	if int(l) >= len(langs) {
+		return ""
+	}
+	return langs[l].name
+}
+
+// Line scans one line, which must not hold a newline, from the state st. It
+// appends the line's tokens to toks and returns the state at the start of
+// the next line.
+func (l Lang) Line(st State, line string, toks []Token) (State, []Token) {
+	if len(line) > MaxLine {
+		line = line[:MaxLine]
+	}
+	if l == 0 || int(l) >= len(langs) {
+		if line != "" {
+			toks = append(toks, tok(len(line), Text))
+		}
+		return State{}, toks
+	}
+	if line == "" && st == (State{}) {
+		return st, toks
+	}
+	return langs[l].scan(&langs[l], st, line, toks)
+}
+
+// Langs yields every language glint knows.
+func Langs() iter.Seq[Lang] {
+	return func(yield func(Lang) bool) {
+		for i := 1; i < len(langs); i++ {
+			if !yield(Lang(i)) {
+				return
+			}
+		}
+	}
+}
