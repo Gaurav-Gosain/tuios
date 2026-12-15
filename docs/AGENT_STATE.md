@@ -3422,7 +3422,8 @@ Answering a prompt is acting as the person: it approves a tool call. So
   config file, and the caller is a process the kernel names that runs outside
   every pane: a shell in another terminal, or a script the person runs. The
   grant is off by default, and it cannot be switched with `set-option`, since
-  any pane can call that verb.
+  any pane can call that verb. A connection that the TRP server holds to an
+  agent token is never such a caller. It answers as a pane with the same grants.
 - Or the caller is a pane the person gave the `respond` grant (see
   [What a pane may do](#what-a-pane-may-do)), answering a pane in its own
   session, in its fan group when it also holds `fan`, or anywhere when it also

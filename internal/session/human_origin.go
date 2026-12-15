@@ -167,7 +167,7 @@ func (d *Daemon) mayActAsHuman(cs *connState) bool {
 	if cs.viaLink && !cs.linkHuman {
 		return false
 	}
-	if cs.pluginBound.Load() != nil {
+	if cs.pluginBound.Load() != nil || cs.tokenBound.Load() != nil {
 		return false
 	}
 	return !d.connFromPane(cs)
