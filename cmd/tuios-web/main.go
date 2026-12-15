@@ -325,6 +325,14 @@ func runWebServer() error {
 
 	installStripTouch(&sipConfig)
 
+	hold, err := access.holdWebTransport(sipConfig)
+	if err != nil {
+		log.Printf("Warning: cannot hold the WebTransport port: %v", err)
+	} else if hold != nil {
+		defer func() { _ = hold.Close() }()
+		log.Printf("WebTransport is off because the server has a password. Browsers use WebSocket.")
+	}
+
 	server := sip.NewServer(sipConfig)
 
 	mode := "daemon"

@@ -39,6 +39,13 @@ func startAccessServer(t *testing.T, access *webAccess) string {
 	cfg.Host = "127.0.0.1"
 	cfg.Port = port
 	access.apply(&cfg)
+	hold, err := access.holdWebTransport(cfg)
+	if err != nil {
+		t.Fatalf("hold the WebTransport port: %v", err)
+	}
+	if hold != nil {
+		t.Cleanup(func() { _ = hold.Close() })
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
