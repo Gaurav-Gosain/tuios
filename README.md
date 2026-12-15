@@ -400,6 +400,16 @@ The `justfile` holds the other dev commands, and `just` lists them. See
 
 tuios is free and built by one person. If it helps you, you can buy Tilly a coffee on [Ko-fi](https://ko-fi.com/gauravgosain).
 
+### Supporters
+
+Thank you to everyone who keeps tuios going.
+
+**Sponsors:** ElZorro
+
+**Daily drivers:** sladi, aBI
+
+**Coffee club and one-time supporters:** n 1 L, louranicas, Joe, Dennis Roberts, Nikhil Kapila, Jacob Sabella, and three supporters who stayed anonymous.
+
 ## Star History
 
 [![Star History Chart](https://raw.githubusercontent.com/Gaurav-Gosain/tuios/star-history/star-history.svg)](https://github.com/Gaurav-Gosain/tuios/stargazers)
