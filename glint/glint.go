@@ -103,11 +103,26 @@ func (l Lang) Line(st State, line string, toks []Token) (State, []Token) {
 	if line == "" && st == (State{}) {
 		return st, toks
 	}
+	// The scanner starts on an empty slice, so it never merges into a token
+	// of an earlier line. It writes into toks' spare capacity.
 	d := &langs[l]
-	if d.code != nil {
-		return scanCodeSpec(d.code, st, line, toks, 0)
+	n := len(toks)
+	if n == 0 {
+		if d.code != nil {
+			return scanCodeSpec(d.code, st, line, toks, 0)
+		}
+		return d.scan(d, st, line, toks)
 	}
-	return d.scan(d, st, line, toks)
+	var sub []Token
+	if d.code != nil {
+		st, sub = scanCodeSpec(d.code, st, line, toks[n:], 0)
+	} else {
+		st, sub = d.scan(d, st, line, toks[n:])
+	}
+	if len(sub) > 0 && n < cap(toks) && &toks[:n+1][n] == &sub[0] {
+		return st, toks[:n+len(sub)]
+	}
+	return st, append(toks, sub...)
 }
 
 // Langs yields every language glint knows.

@@ -74,27 +74,32 @@ Cycles per line on the Go corpus (28 bytes and about 5 tokens per line):
 
 ## Decision
 
-1. **A table DFA per family is stage 1.** Each family's spec (comments, string
-   kinds, escapes, char literals, number shapes) compiles at first use into a
-   byte class table and a transition table. The loop does two loads per byte,
-   writes a token slot every byte, and moves the token count only when the
-   transition says a token starts. No branch depends on the data except the
-   loop exit and a rarely taken escape bit.
-2. **Escape states hand off to scalar code** for constructs a DFA cannot hold
-   cheaply: raw strings with custom delimiters, heredocs, interpolation with
-   nesting, regex literals, JSX, sigils. The scalar code returns to the DFA at
-   the end of the construct, as the ghostty CSI fast path does in reverse.
-3. **Stage 2 walks the tokens, not the bytes.** It maps DFA states to classes,
-   looks up identifiers in the perfect hash, and applies context rules (calls,
-   Go type positions, roles after keywords) by looking at neighbouring tokens.
-   It merges equal neighbours.
-4. **Whole text runs** (`Lang.Text`) carry the state in a register across lines
-   and keep a sparse state checkpoint, as syntect does, so an edit rescans from
-   the nearest checkpoint until the end state matches, as VS Code does.
-5. **Data layout** stays: one uint32 per token (end << 8 | class), one uint64
+The per-family scalar scanner stays. The measured floors leave too little
+room for a rewrite: a table DFA alone costs 280 to 335 cycles per line, and
+598 with keyword lookup. The current scanner costs 440 to 1500 cycles per
+line on the corpus. The gap is in per-line setup, calls that spill registers,
+and special-case checks, so the work goes there instead.
+
+1. **One scanner per family, hot state in locals.** The code scanner keeps the
+   open token, the token slice and the position in registers, and parks them
+   in a struct only around rare constructs (strings, comments, sigils).
+2. **Words eight bytes at a time.** Identifier ends use SWAR loads with an
+   overlapped tail. Keywords resolve through a perfect hash on the first eight
+   bytes, the length and a prefilter on the first byte and the length.
+3. **Blanks fold into the token before them** when that token draws no
+   background, which cuts the token count by a fifth to a third.
+4. **Whole text** (`Lang.Text`) scans line by line and keeps the state at each
+   line start. `Lang.TextParallel` splits a large text into chunks at line
+   starts, scans each chunk from the zero state on its own goroutine, then
+   checks each chunk start against the true state from the chunk before. It
+   rescans lines only until the state agrees again, so a wrong guess costs a
+   few lines, not a chunk.
+5. **Viewport first.** A caller that shows a long file scans the lines on
+   screen first. The line API makes that free: the state at the top of the
+   file is the zero state.
+6. **Data layout** stays: one uint32 per token (end << 8 | class), one uint64
    State per line start.
 
-The SWAR bitmask route (simdjson, simdzone, Accelerated-Zig-Parser) reached the
-same floor as the DFA in our measurement, with more code per language and the
-comment and string interplay still scalar. It stays an option for identifier
-and blank skipping inside the DFA loop.
+The DFA and bitmap prototypes stay in the tests as floor benchmarks. Assembly for
+the run walk was rejected: it would need one kernel per family and per
+architecture, and the measured gain over the scalar walk was under 1.6x.
