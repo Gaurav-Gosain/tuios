@@ -38,6 +38,7 @@ const (
 	fTypeAfterColon                    // the name after : is a type
 	fNoCallSpace                       // fCall needs ( right after the name
 	fGoTypes                           // Go: names in type positions are types
+	fCmtFirst                          // a line comment opens only first on a line (Vim)
 )
 
 const (
@@ -96,7 +97,6 @@ type codeTab struct {
 	// identifier bytes, a macro ! or a symbol :
 	slowAfter  [256]bool
 	lineFirst  [256]bool // first bytes of line comment openers
-	line2      [256]byte // the second byte of a two-byte line comment opener
 	blockFirst [256]bool
 	strFirst   [256]bool
 	nameFlags  uint32 // the flags name needs
@@ -186,19 +186,8 @@ func (sp *codeSpec) setup() {
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
-	var openers [256]int
 	for _, m := range sp.line {
-		openers[m[0]]++
-	}
-	for _, m := range sp.line {
-		// One opener of one or two bytes per first byte; anything else
-		// goes through special.
-		if openers[m[0]] == 1 && len(m) <= 2 && (sp.flags&fLuaLong == 0 || m[0] != '-') {
-			sp.lineFirst[m[0]] = true
-			if len(m) == 2 {
-				sp.line2[m[0]] = m[1]
-			}
-		}
+		sp.lineFirst[m[0]] = true
 	}
 	for _, bp := range sp.block {
 		sp.blockFirst[bp.open[0]] = true
@@ -720,20 +709,20 @@ func (c *cs) special(i int) int {
 			return c.luaLong(i+2+lvl+2, lvl, true)
 		}
 	}
+	for p, bp := range sp.block {
+		if sp.blockFirst[b] && hasAt(s, i, bp.open) {
+			c.emit(i+len(bp.open), blockCls(bp))
+			return c.blockCmt(i+len(bp.open), p, 1)
+		}
+	}
 	for _, m := range sp.line {
-		if sp.lineFirst[b] && hasAt(s, i, m) {
+		if sp.lineFirst[b] && hasAt(s, i, m) && (sp.flags&fCmtFirst == 0 || i == skipSpace(s, 0)) {
 			cls := sp.lineCls
 			if cls == Text {
 				cls = CommentSingle
 			}
 			c.emit(len(s), cls)
 			return len(s)
-		}
-	}
-	for p, bp := range sp.block {
-		if sp.blockFirst[b] && hasAt(s, i, bp.open) {
-			c.emit(i+len(bp.open), blockCls(bp))
-			return c.blockCmt(i+len(bp.open), p, 1)
 		}
 	}
 	if sp.lineStr != "" && hasAt(s, i, sp.lineStr) {

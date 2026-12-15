@@ -52,6 +52,42 @@ const (
 	langRuby
 	langLua
 	langPerl
+	langCrystal
+	langElixir
+	langErlang
+	langHaskell
+	langElm
+	langOCaml
+	langFSharp
+	langGleam
+	langOdin
+	langV
+	langCue
+	langJsonnet
+	langKDL
+	langGraphQL
+	langThrift
+	langJulia
+	langNim
+	langR
+	langMatlab
+	langNix
+	langHCL
+	langTerraform
+	langRego
+	langSQL
+	langVerilog
+	langSystemVerilog
+	langVHDL
+	langFortran
+	langNASM
+	langTcl
+	langPowerShell
+	langAwk
+	langVHS
+	langVim
+	langMeson
+	langCMake
 	langCount
 )
 
@@ -59,41 +95,77 @@ var langs [langCount]langDef
 
 func init() {
 	langs = [langCount]langDef{
-		langNone:       {name: "text"},
-		langGo:         {name: "go", aliases: "golang", scan: scanCode, code: &goSpec},
-		langRust:       {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec},
-		langPython:     {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec},
-		langJavaScript: {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec},
-		langTypeScript: {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec},
-		langJSX:        {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec},
-		langTSX:        {name: "tsx", scan: scanCode, code: &tsxSpec},
-		langBash:       {name: "bash", aliases: "sh shell ksh console shellscript", scan: scanShell, shell: &bashSpec},
-		langZsh:        {name: "zsh", scan: scanShell, shell: &bashSpec},
-		langFish:       {name: "fish", scan: scanShell, shell: &fishSpec},
-		langJSON:       {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON},
-		langYAML:       {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML},
-		langTOML:       {name: "toml", scan: scanConf, conf: confTOML},
-		langMarkdown:   {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
-		langC:          {name: "c", aliases: "h", scan: scanCode, code: &cSpec},
-		langCpp:        {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec},
-		langObjC:       {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec},
-		langCSharp:     {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec},
-		langJava:       {name: "java", scan: scanCode, code: &javaSpec},
-		langKotlin:     {name: "kotlin", aliases: "kt kts", scan: scanCode, code: &kotlinSpec},
-		langScala:      {name: "scala", aliases: "sc sbt", scan: scanCode, code: &scalaSpec},
-		langSwift:      {name: "swift", scan: scanCode, code: &swiftSpec},
-		langDart:       {name: "dart", scan: scanCode, code: &dartSpec},
-		langGroovy:     {name: "groovy", aliases: "gradle gvy", scan: scanCode, code: &groovySpec},
-		langD:          {name: "d", scan: scanCode, code: &dSpec},
-		langGLSL:       {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec},
-		langHLSL:       {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec},
-		langSolidity:   {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec},
-		langProto:      {name: "protobuf", aliases: "proto", scan: scanCode, code: &protoSpec},
-		langZig:        {name: "zig", scan: scanCode, code: &zigSpec},
-		langPHP:        {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec},
-		langRuby:       {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec},
-		langLua:        {name: "lua", aliases: "luau", scan: scanCode, code: &luaSpec},
-		langPerl:       {name: "perl", aliases: "pl pm perl5", scan: scanCode, code: &perlSpec},
+		langNone:          {name: "text"},
+		langGo:            {name: "go", aliases: "golang", scan: scanCode, code: &goSpec},
+		langRust:          {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec},
+		langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec},
+		langJavaScript:    {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec},
+		langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec},
+		langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec},
+		langTSX:           {name: "tsx", scan: scanCode, code: &tsxSpec},
+		langBash:          {name: "bash", aliases: "sh shell ksh console shellscript", scan: scanShell, shell: &bashSpec},
+		langZsh:           {name: "zsh", scan: scanShell, shell: &bashSpec},
+		langFish:          {name: "fish", scan: scanShell, shell: &fishSpec},
+		langJSON:          {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON},
+		langYAML:          {name: "yaml", aliases: "yml", scan: scanConf, conf: confYAML},
+		langTOML:          {name: "toml", scan: scanConf, conf: confTOML},
+		langMarkdown:      {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
+		langC:             {name: "c", aliases: "h", scan: scanCode, code: &cSpec},
+		langCpp:           {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec},
+		langObjC:          {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec},
+		langCSharp:        {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec},
+		langJava:          {name: "java", scan: scanCode, code: &javaSpec},
+		langKotlin:        {name: "kotlin", aliases: "kt kts", scan: scanCode, code: &kotlinSpec},
+		langScala:         {name: "scala", aliases: "sc sbt", scan: scanCode, code: &scalaSpec},
+		langSwift:         {name: "swift", scan: scanCode, code: &swiftSpec},
+		langDart:          {name: "dart", scan: scanCode, code: &dartSpec},
+		langGroovy:        {name: "groovy", aliases: "gradle gvy", scan: scanCode, code: &groovySpec},
+		langD:             {name: "d", scan: scanCode, code: &dSpec},
+		langGLSL:          {name: "glsl", aliases: "vert frag geom comp tesc tese", scan: scanCode, code: &glslSpec},
+		langHLSL:          {name: "hlsl", aliases: "fx fxh hlsli", scan: scanCode, code: &hlslSpec},
+		langSolidity:      {name: "solidity", aliases: "sol", scan: scanCode, code: &soliditySpec},
+		langProto:         {name: "protobuf", aliases: "proto", scan: scanCode, code: &protoSpec},
+		langZig:           {name: "zig", scan: scanCode, code: &zigSpec},
+		langPHP:           {name: "php", aliases: "php3 php4 php5 php8 phtml", scan: scanCode, code: &phpSpec},
+		langRuby:          {name: "ruby", aliases: "rb duby gemspec rake", scan: scanCode, code: &rubySpec},
+		langLua:           {name: "lua", aliases: "luau", scan: scanCode, code: &luaSpec},
+		langPerl:          {name: "perl", aliases: "pl pm perl5", scan: scanCode, code: &perlSpec},
+		langCrystal:       {name: "crystal", aliases: "cr", scan: scanCode, code: &crystalSpec},
+		langElixir:        {name: "elixir", aliases: "ex exs", scan: scanCode, code: &elixirSpec},
+		langErlang:        {name: "erlang", aliases: "erl hrl", scan: scanCode, code: &erlangSpec},
+		langHaskell:       {name: "haskell", aliases: "hs", scan: scanCode, code: &haskellSpec},
+		langElm:           {name: "elm", scan: scanCode, code: &elmSpec},
+		langOCaml:         {name: "ocaml", aliases: "ml mli", scan: scanCode, code: &ocamlSpec},
+		langFSharp:        {name: "fsharp", aliases: "f# fs", scan: scanCode, code: &fsharpSpec},
+		langGleam:         {name: "gleam", scan: scanCode, code: &gleamSpec},
+		langOdin:          {name: "odin", scan: scanCode, code: &odinSpec},
+		langV:             {name: "v", aliases: "vlang", scan: scanCode, code: &vSpec},
+		langCue:           {name: "cue", scan: scanCode, code: &cueSpec},
+		langJsonnet:       {name: "jsonnet", aliases: "libsonnet", scan: scanCode, code: &jsonnetSpec},
+		langKDL:           {name: "kdl", scan: scanCode, code: &kdlSpec},
+		langGraphQL:       {name: "graphql", aliases: "gql", scan: scanCode, code: &graphqlSpec},
+		langThrift:        {name: "thrift", scan: scanCode, code: &thriftSpec},
+		langJulia:         {name: "julia", aliases: "jl", scan: scanCode, code: &juliaSpec},
+		langNim:           {name: "nim", aliases: "nimrod", scan: scanCode, code: &nimSpec},
+		langR:             {name: "r", aliases: "splus s", scan: scanCode, code: &rSpec},
+		langMatlab:        {name: "matlab", aliases: "octave", scan: scanCode, code: &matlabSpec},
+		langNix:           {name: "nix", aliases: "nixos", scan: scanCode, code: &nixSpec},
+		langHCL:           {name: "hcl", scan: scanCode, code: &hclSpec},
+		langTerraform:     {name: "terraform", aliases: "tf tofu opentofu", scan: scanCode, code: &hclSpec},
+		langRego:          {name: "rego", scan: scanCode, code: &regoSpec},
+		langSQL:           {name: "sql", aliases: "mysql postgresql psql sqlite plsql tsql", scan: scanCode, code: &sqlSpec},
+		langVerilog:       {name: "verilog", scan: scanCode, code: &verilogSpec},
+		langSystemVerilog: {name: "systemverilog", aliases: "sv", scan: scanCode, code: &svSpec},
+		langVHDL:          {name: "vhdl", scan: scanCode, code: &vhdlSpec},
+		langFortran:       {name: "fortran", aliases: "f90", scan: scanCode, code: &fortranSpec},
+		langNASM:          {name: "nasm", aliases: "asm", scan: scanCode, code: &nasmSpec},
+		langTcl:           {name: "tcl", scan: scanCode, code: &tclSpec},
+		langPowerShell:    {name: "powershell", aliases: "posh ps1 pwsh", scan: scanCode, code: &powershellSpec},
+		langAwk:           {name: "awk", aliases: "gawk mawk nawk", scan: scanCode, code: &awkSpec},
+		langVHS:           {name: "vhs", aliases: "tape", scan: scanCode, code: &vhsSpec},
+		langVim:           {name: "viml", aliases: "vim vimscript", scan: scanCode, code: &vimSpec},
+		langMeson:         {name: "meson", scan: scanCode, code: &mesonSpec},
+		langCMake:         {name: "cmake", scan: scanCode, code: &cmakeSpec},
 	}
 }
 

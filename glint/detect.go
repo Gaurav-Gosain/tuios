@@ -126,6 +126,74 @@ func byExt(ext string) Lang {
 		return langLua
 	case "pl", "pm", "t", "perl":
 		return langPerl
+	case "cr":
+		return langCrystal
+	case "ex", "exs":
+		return langElixir
+	case "erl", "hrl", "es", "escript":
+		return langErlang
+	case "hs", "lhs":
+		return langHaskell
+	case "elm":
+		return langElm
+	case "ml", "mli", "mll", "mly":
+		return langOCaml
+	case "fs", "fsi", "fsx":
+		return langFSharp
+	case "gleam":
+		return langGleam
+	case "odin":
+		return langOdin
+	case "v", "vsh":
+		return langV
+	case "cue":
+		return langCue
+	case "jsonnet", "libsonnet":
+		return langJsonnet
+	case "kdl":
+		return langKDL
+	case "graphql", "graphqls", "gql":
+		return langGraphQL
+	case "thrift":
+		return langThrift
+	case "jl":
+		return langJulia
+	case "nim", "nims", "nimble":
+		return langNim
+	case "r", "rprofile":
+		return langR
+	case "nix":
+		return langNix
+	case "hcl", "nomad":
+		return langHCL
+	case "tf", "tfvars", "tofu":
+		return langTerraform
+	case "rego":
+		return langRego
+	case "sql", "psql", "ddl":
+		return langSQL
+	case "vh":
+		return langVerilog
+	case "sv", "svh":
+		return langSystemVerilog
+	case "vhd", "vhdl":
+		return langVHDL
+	case "f90", "f95", "f03", "f08", "f", "for", "ftn":
+		return langFortran
+	case "asm", "nasm":
+		return langNASM
+	case "tcl", "tk":
+		return langTcl
+	case "ps1", "psm1", "psd1":
+		return langPowerShell
+	case "awk":
+		return langAwk
+	case "tape":
+		return langVHS
+	case "vim", "vimrc":
+		return langVim
+	case "cmake":
+		return langCMake
 	}
 	return 0
 }
@@ -152,6 +220,16 @@ func byFileName(name string) Lang {
 		return langRuby
 	case "Jenkinsfile":
 		return langGroovy
+	case "meson.build", "meson_options.txt", "meson.options":
+		return langMeson
+	case "CMakeLists.txt":
+		return langCMake
+	case ".vimrc", "_vimrc", ".gvimrc", ".exrc":
+		return langVim
+	case "rebar.config", "sys.config":
+		return langErlang
+	case "mix.lock":
+		return langElixir
 	case ".babelrc", ".eslintrc", ".prettierrc", "composer.lock", ".jshintrc":
 		return langJSON
 	}
@@ -199,6 +277,20 @@ func byShebang(s string) Lang {
 		return langRuby
 	case "perl":
 		return langPerl
+	case "elixir":
+		return langElixir
+	case "escript":
+		return langErlang
+	case "julia":
+		return langJulia
+	case "Rscript":
+		return langR
+	case "awk", "gawk", "mawk", "nawk":
+		return langAwk
+	case "tclsh", "wish":
+		return langTcl
+	case "pwsh":
+		return langPowerShell
 	case "php":
 		return langPHP
 	case "lua", "luajit":
