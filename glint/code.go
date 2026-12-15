@@ -9,7 +9,7 @@ import (
 // A codeSpec gives each language's comments, strings, words and quirks.
 
 const (
-	fCall           uint32 = 1 << iota // a name before ( is a function
+	fCall           uint64 = 1 << iota // a name before ( is a function
 	fCapsType                          // a name that starts upper case is a type
 	fCapsConst                         // an ALL_CAPS name is a constant
 	fPreproc                           // # first on a line starts a directive
@@ -40,6 +40,9 @@ const (
 	fGoTypes                           // Go: names in type positions are types
 	fCmtFirst                          // a line comment opens only first on a line (Vim)
 	fBackslashCmd                      // \\name is a command (TeX)
+	fCmdFirst                          // a name first on a line is a function (a command)
+	fLispCall                          // a name right after ( is a function
+	fLowerConst                        // a lower case name that is not a call is a constant (Erlang atoms)
 )
 
 const (
@@ -66,7 +69,7 @@ type strKind struct {
 }
 
 type codeSpec struct {
-	flags    uint32
+	flags    uint64
 	line     []string // line comment openers
 	lineCls  Class    // class of a line comment, CommentSingle if 0
 	block    []blockPair
@@ -80,12 +83,21 @@ type codeSpec struct {
 	punct    string // punctuation bytes; the default set when empty
 	lineStr  string // a marker that starts a string to the end of the line
 	memberKw string // keywords that stay keywords after a dot, such as Rust's await
+	sigils   []sigil
 
 	lazy lazyKw
 	kwt  atomic.Pointer[kwTable]
 	// The byte tables live on the heap from first use, so a language
 	// that is never scanned costs only its spec in the binary.
 	*codeTab
+}
+
+// sigil is a byte that makes the name after it one token of cls. With
+// first, only at the start of a line.
+type sigil struct {
+	b     byte
+	cls   Class
+	first bool
 }
 
 // codeTab holds the byte tables setup builds from a codeSpec.
@@ -100,7 +112,7 @@ type codeTab struct {
 	lineFirst  [256]bool // first bytes of line comment openers
 	blockFirst [256]bool
 	strFirst   [256]bool
-	nameFlags  uint32 // the flags name needs
+	nameFlags  uint64 // the flags name needs
 }
 
 const (
@@ -182,7 +194,7 @@ func (sp *codeSpec) setup() {
 	if sp.prefixes != "" {
 		sp.affix['"'], sp.affix['\''], sp.affix['#'] = true, true, true
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst)
 	sp.slowAfter = sp.affix
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
@@ -221,6 +233,9 @@ func (sp *codeSpec) setup() {
 	}
 	if sp.lineStr != "" {
 		special(sp.lineStr[0])
+	}
+	for _, sg := range sp.sigils {
+		special(sg.b)
 	}
 	special('#')
 	special('\'')
@@ -416,7 +431,7 @@ func (c *cs) code(i int, stop byte) int {
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fCapsConst != 0 && isUpper(b) {
+				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst) != 0 {
 					break fast
 				}
 				r := role
@@ -639,6 +654,10 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return NameFunction, j
 	case r == roleType:
 		return NameClass, j
+	case flags&fLispCall != 0 && i > 0 && s[i-1] == '(':
+		return NameFunction, j
+	case flags&fCmdFirst != 0 && i == skipSpace(s, 0):
+		return NameFunction, j
 	case flags&fMacroBang != 0 && j < len(s) && s[j] == '!' && (j+1 >= len(s) || s[j+1] != '='):
 		return NameFunctionMagic, j + 1
 	case flags&fKeySym != 0 && j < len(s) && s[j] == ':' && (j+1 >= len(s) || s[j+1] != ':') && !member:
@@ -649,6 +668,11 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return NameConstant, j
 	case flags&fCapsType != 0 && isUpper(s[i]):
 		return NameClass, j
+	case flags&fLowerConst != 0 && isLower(s[i]):
+		if j+1 < len(s) && s[j] == '/' && isDigit(s[j+1]) {
+			return NameFunction, j
+		}
+		return NameConstant, j
 	}
 	return Text, j
 }
@@ -740,6 +764,14 @@ func (c *cs) special(i int) int {
 			return c.str(i+len(sk.open), k, 0)
 		}
 	}
+	for _, sg := range sp.sigils {
+		if b == sg.b && (!sg.first || i == 0) && i+1 < len(s) && (isAlpha(s[i+1]) || s[i+1] == '_') {
+			j := c.identEnd(i + 2)
+			c.emit(j, sg.cls)
+			c.val = true
+			return j
+		}
+	}
 	switch b {
 	case '\\':
 		if sp.flags&fBackslashCmd != 0 {
@@ -816,6 +848,11 @@ func (c *cs) special(i int) int {
 		k := j
 		for k < len(s) && sp.isIdent(s[k]) {
 			k++
+		}
+		if k > j && k+1 < len(s) && s[k] == ':' && isAlpha(s[k+1]) {
+			c.emit(c.identEnd(k+1), NameBuiltin)
+			c.val = true
+			return c.identEnd(k + 1)
 		}
 		if k > j || j > i+1 {
 			c.emit(k, NameVariable)

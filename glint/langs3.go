@@ -38,9 +38,10 @@ var elixirSpec = codeSpec{
 }
 
 var erlangSpec = codeSpec{
-	flags: fCall | fCapsType,
-	line:  []string{"%"},
-	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
+	flags:  fCall | fLowerConst,
+	sigils: []sigil{{b: '?', cls: CommentPreproc}, {b: '#', cls: NameClass}, {b: '-', cls: CommentPreproc, first: true}},
+	line:   []string{"%"},
+	strs:   []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	kw: []kwGroup{
 		{c: Keyword, words: "after begin case catch cond end fun if let maybe of query receive try when else"},
 		{c: OperatorWord, words: "and andalso band bnot bor bsl bsr bxor div not or orelse rem xor"},
@@ -50,14 +51,14 @@ var erlangSpec = codeSpec{
 }
 
 var haskellSpec = codeSpec{
-	flags: fCharLit | fCapsType,
+	flags: fCharLit | fCapsType | fCmdFirst,
 	line:  []string{"--"},
 	block: []blockPair{{open: "{-", close: "-}", nest: true}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
 	kw: []kwGroup{
 		{c: KeywordReserved, words: "case class data default deriving do else family forall foreign if import in infix infixl infixr instance let mdo module newtype of proc qualified rec then type where hiding as"},
-		{c: KeywordConstant, words: "True False Nothing Just Left Right LT EQ GT", role: roleValue},
+		{c: KeywordConstant, words: "True False Nothing Just Left Right LT EQ GT otherwise", role: roleValue},
 	},
 }
 
@@ -370,7 +371,7 @@ var tclSpec = codeSpec{
 }
 
 var powershellSpec = codeSpec{
-	flags: fCall | fDollarVar | fCapsType,
+	flags: fCall | fDollarVar | fCmdFirst,
 	ci:    true,
 	line:  []string{"#"},
 	block: []blockPair{{open: "<#", close: "#>"}},

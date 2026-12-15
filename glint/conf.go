@@ -653,14 +653,8 @@ func scanINI(x *lx, st State, props bool) State {
 		switch {
 		case v[0] == '"' || v[0] == '\'':
 			quoted(x, k, v[0], String)
-		case v == "true" || v == "false" || v == "yes" || v == "no" || v == "on" || v == "off":
-			x.emit(len(s), KeywordConstant)
 		default:
-			if e, cls := scanNumber(s, k); isDigit(v[0]) && e == len(s) {
-				x.emit(e, cls)
-			} else {
-				x.emit(len(s), String)
-			}
+			x.emit(len(s), String)
 		}
 	}
 	if s[len(s)-1] == '\\' {

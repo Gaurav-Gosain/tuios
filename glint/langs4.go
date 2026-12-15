@@ -42,7 +42,7 @@ var sedSpec = codeSpec{
 }
 
 var clojureSpec = codeSpec{
-	flags:  fSymbol | fCharLit,
+	flags:  fSymbol | fCharLit | fLispCall,
 	line:   []string{";"},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String, flags: sMulti}},
 	extra:  "-?!*+<>=/.'",
@@ -50,7 +50,8 @@ var clojureSpec = codeSpec{
 	ops:    "@^~#'`",
 	punct:  "()[]{},",
 	kw: []kwGroup{
-		{c: Keyword, words: "def defn defn- defmacro defmulti defmethod defprotocol defrecord deftype defonce fn fn* let letfn loop recur if if-not when when-not when-let if-let cond condp case do doseq dotimes for try catch finally throw quote var ns require import use binding and or not -> ->> some-> as-> doto new set!"},
+		{c: Keyword, words: "defn defn- defmacro defmulti", role: roleFunc},
+		{c: Keyword, words: "def defmethod defprotocol defrecord deftype defonce fn fn* let letfn loop recur if if-not when when-not when-let if-let cond condp case do doseq dotimes for try catch finally throw quote var ns require import use binding and or not -> ->> some-> as-> doto new set!"},
 		{c: KeywordConstant, words: "true false nil", role: roleValue},
 		{c: NameBuiltin, words: "map filter reduce first rest cons conj assoc dissoc get get-in update update-in str println print count seq vec vector list hash-map keys vals apply partial comp identity atom swap! reset! deref"},
 	},
