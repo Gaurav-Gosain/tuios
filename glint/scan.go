@@ -68,6 +68,65 @@ type kwTable struct {
 	ci    bool
 	first [256]bool // bytes a word starts with
 	lens  uint64    // bit n: a word of n bytes
+
+	// A perfect hash of the words: slot pkey(k8, n) holds the only word
+	// that can match. pmul is 0 when the table has none, such as a case
+	// blind table.
+	pents  []kwEnt
+	pmul   uint64
+	pshift uint8
+}
+
+const phi64 = 0x9E3779B97F4A7C15
+
+// pslot is the perfect hash slot of a word with key k8 and length n.
+func (t *kwTable) pslot(k8 uint64, n int) uint64 {
+	return ((k8 ^ uint64(n)*phi64) * t.pmul) >> t.pshift
+}
+
+// perfect finds a multiplier that gives every word its own slot.
+func (t *kwTable) perfect() {
+	var words []kwEnt
+	for _, e := range t.ents {
+		if e.n != 0 {
+			words = append(words, e)
+		}
+	}
+	if t.ci || len(words) == 0 {
+		return
+	}
+	bitsN := 4
+	for 1<<bitsN < 2*len(words) {
+		bitsN++
+	}
+	seed := uint64(0x2545F4914F6CDD1D)
+	for ; bitsN <= 14; bitsN++ {
+		size := 1 << bitsN
+		for try := 0; try < 4000; try++ {
+			// splitmix64
+			seed += phi64
+			z := seed
+			z = (z ^ z>>30) * 0xBF58476D1CE4E5B9
+			z = (z ^ z>>27) * 0x94D049BB133111EB
+			t.pmul = (z ^ z>>31) | 1
+			t.pshift = uint8(64 - bitsN)
+			ents := make([]kwEnt, size)
+			ok := true
+			for _, w := range words {
+				h := t.pslot(w.k8, int(w.n))
+				if ents[h].n != 0 {
+					ok = false
+					break
+				}
+				ents[h] = w
+			}
+			if ok {
+				t.pents = ents
+				return
+			}
+		}
+	}
+	t.pmul = 0
 }
 
 const fnvOff, fnvPrime = 2166136261, 16777619
@@ -84,7 +143,7 @@ func hashWord(s string, ci bool) uint32 {
 	if ci {
 		a, b, c = a|0x20, b|0x20, c|0x20
 	}
-	return (uint32(n)*0x9E3779B1 ^ uint32(a)*0x85EBCA77 ^ uint32(b)*0xC2B2AE3D ^ uint32(c)*0x27D4EB2F) >> 7
+	return (uint32(n)*0x9E3779B1 ^ uint32(a)*0x85EBCA77 ^ uint32(b)*0xC2B2AE3D ^ uint32(c)*0x27D4EB2F) >> 8
 }
 
 // kwGroup is a class and its words, separated by spaces.
@@ -137,6 +196,7 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 		}
 	}
 	t.slab = string(slab)
+	t.perfect()
 	return t
 }
 
@@ -203,6 +263,13 @@ func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 	}
 	w := s[i:j]
 	k8 := wordKey(s, i, j, t.ci)
+	if t.pmul != 0 {
+		e := t.pents[t.pslot(k8, n)]
+		if int(e.n) == n && e.k8 == k8 && (n <= 8 || t.slab[int(e.off)+8:int(e.off)+n] == w[8:]) {
+			return e, true
+		}
+		return kwEnt{}, false
+	}
 	h := hashWord(w, t.ci) & t.mask
 	for {
 		e := t.ents[h]

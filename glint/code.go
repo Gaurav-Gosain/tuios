@@ -1,5 +1,10 @@
 package glint
 
+import (
+	"math/bits"
+	"sync/atomic"
+)
+
 // The code scanner reads the C family and most other programming languages.
 // A codeSpec gives each language's comments, strings, words and quirks.
 
@@ -77,7 +82,14 @@ type codeSpec struct {
 	lazy  lazyKw
 	init_ bool
 	act   [256]uint8
-	idc   [256]bool // identifier bytes after the first
+	act0  [256]uint8 // the action of a special byte with no special meaning
+	idc   [256]bool  // identifier bytes after the first
+	kwt   atomic.Pointer[kwTable]
+	affix [256]bool // bytes after a name that make it a string prefix
+	// slowAfter: bytes after a name that need step: string prefixes, extra
+	// identifier bytes, a macro ! or a symbol :
+	slowAfter [256]bool
+	nameFlags uint32 // the flags name needs
 }
 
 const (
@@ -114,6 +126,7 @@ func (sp *codeSpec) table() *kwTable {
 	sp.lazy.once.Do(func() {
 		sp.setup()
 		sp.lazy.t = buildKw(sp.kw, sp.ci)
+		sp.kwt.Store(sp.lazy.t)
 	})
 	return sp.lazy.t
 }
@@ -152,6 +165,21 @@ func (sp *codeSpec) setup() {
 	}
 	for i := 0; i < len(sp.extra); i++ {
 		sp.idc[sp.extra[i]] = true
+	}
+	sp.act0 = sp.act
+	if sp.prefixes != "" {
+		sp.affix['"'], sp.affix['\''], sp.affix['#'] = true, true, true
+	}
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall)
+	sp.slowAfter = sp.affix
+	for i := 0; i < len(sp.extra); i++ {
+		sp.slowAfter[sp.extra[i]] = true
+	}
+	if sp.flags&fMacroBang != 0 {
+		sp.slowAfter['!'] = true
+	}
+	if sp.flags&fKeySym != 0 {
+		sp.slowAfter[':'] = true
 	}
 	special := func(c byte) {
 		if sp.act[c] != aIdent {
@@ -209,6 +237,7 @@ type cs struct {
 	val    bool  // the last token ends a value, so / divides
 	role   uint8 // role of the last keyword, for the next name
 	depth  int   // recursion depth of interpolation
+	depth0 int   // bracket depth inside the innermost interpolation
 	hd     uint32
 	hdf    uint16
 	hdSet  bool
@@ -223,22 +252,30 @@ func scanCode(l *langDef, st State, s string, toks []Token) (State, []Token) {
 }
 
 func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (State, []Token) {
-	c := cs{lx: lx{s: s, toks: toks, base: base}, sp: sp, kw: sp.table(), mode: st.mode, aux: st.aux}
-	i := c.resume()
-	if i == 0 && st.mode == 0 && hasAt(s, 0, "#!") && !hasAt(s, 0, "#![") {
+	kw := sp.kwt.Load()
+	if kw == nil {
+		kw = sp.table()
+	}
+	c := cs{lx: lx{s: s, toks: toks, base: base}, sp: sp, kw: kw}
+	i := 0
+	if m := st.mode(); m != mCode {
+		c.mode, c.aux = m, st.aux()
+		i = c.resume()
+	} else if len(s) > 1 && s[0] == '#' && s[1] == '!' && !hasAt(s, 0, "#![") {
 		c.emit(len(s), CommentHashbang)
 		i = len(s)
 	}
-	i = c.code(i, 0)
+	if i < len(s) {
+		c.code(i, 0)
+	}
 	c.emit(len(s), Text)
 	if c.hdSet && c.mode == mCode {
 		c.mode, c.aux = mHeredoc|c.hdf, c.hd
 	}
-	st.mode, st.aux = c.mode, c.aux
 	if c.mode == mCode {
-		st.aux = 0
+		return st.withModeAux(0, 0), c.toks
 	}
-	return st, c.toks
+	return st.withModeAux(c.mode, c.aux), c.toks
 }
 
 // resume continues the construct open at the start of the line and
@@ -287,121 +324,352 @@ func (c *cs) resume() int {
 
 // code scans code from i. With stop set it returns at an unmatched stop
 // byte, which it does not consume, so interpolation ends there.
+//
+// The inner loop handles blanks, plain names, punctuation and operators
+// with no calls, so the open token and the scanner state stay in
+// registers. Any other token leaves it for step, which runs between park
+// and unpark.
 func (c *cs) code(i int, stop byte) int {
 	s, sp := c.s, c.sp
-	depth := 0
+	saved := c.depth0
+	c.depth0 = 0
+	val, role := c.val, c.role
+	toks, cur, curEnd, lastEnd := c.unpark()
 	for i < len(s) {
-		b := s[i]
-		switch sp.act[b] {
-		case aSpace:
+	fast:
+		for i < len(s) {
+			b := s[i]
 			j := i + 1
-			for j < len(s) && isSpace(s[j]) {
-				j++
-			}
-			c.space(j)
-			i = j
-			continue
-		case aIdent:
-			i = c.ident(i)
-			continue
-		case aDigit:
-			i = c.number(i)
-			continue
-		case aPunct:
-			if stop != 0 {
-				switch b {
-				case '{', '(', '[':
-					depth++
-				case '}', ')', ']':
-					if depth == 0 && b == stop {
-						return i
+			var cls Class
+			switch sp.act[b] {
+			case aIdent:
+				for j+8 <= len(s) {
+					if m := ^identBytes(load8(s, j)) & hi8; m != 0 {
+						j += bits.TrailingZeros64(m) >> 3
+						goto word
 					}
-					depth--
+					j += 8
 				}
-			}
-			if b == '.' && i+1 < len(s) && isDigit(s[i+1]) && !c.val {
-				i = c.number(i)
-				continue
-			}
-			if b == ':' && i+1 < len(s) && s[i+1] == '=' {
-				c.emit(i+2, Operator)
-				c.val, c.role = false, 0
-				i += 2
-				continue
-			}
-			c.emit(i+1, Punctuation)
-			c.val = b == ')' || b == ']' || b == '}'
-			if b != '.' {
-				c.role = 0
-			}
-			if b == ')' {
-				c.pclose = i + 2
-			}
-			i++
-			continue
-		case aOp:
-			c.emit(i+1, Operator)
-			c.val = false
-			c.role = 0
-			i++
-			continue
-		case aSpecial:
-			if j := c.special(i); j > i {
-				i = j
-				continue
-			}
-			if stop != 0 {
-				switch b {
-				case '{', '(', '[':
-					depth++
-				case '}', ')', ']':
-					if depth == 0 && b == stop {
-						return i
+				for j < len(s) && isWord(s[j]) {
+					j++
+				}
+			word:
+				var nb byte
+				if j < len(s) {
+					nb = s[j]
+				}
+				if sp.slowAfter[nb] {
+					break fast
+				}
+				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.first[b] && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
+					// A keyword candidate: one perfect hash probe.
+					if kw.pmul == 0 || len(s) < 8 || (i > 0 && s[i-1] == '.') {
+						break fast
 					}
-					depth--
+					n := j - i
+					var k uint64
+					if i+8 <= len(s) {
+						k = load8(s, i)
+					} else {
+						k = load8(s, len(s)-8) >> (uint(i+8-len(s)) * 8)
+					}
+					if n < 8 {
+						k &= 1<<(uint(n)*8) - 1
+					}
+					e := &kw.pents[kw.pslot(k, n)]
+					if int(e.n) == n && e.k8 == k {
+						if n > 8 {
+							break fast
+						}
+						cls, role = e.c, e.role
+						val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
+						break
+					}
 				}
-			}
-			cls := Text
-			switch {
-			case sp.act0(b) == aOp:
+				flags := sp.nameFlags
+				if flags&fGoTypes != 0 && goCand(s, i, j, c.tnext, c.pname, c.pclose) {
+					break fast
+				}
+				if flags&fCapsConst != 0 && isUpper(b) {
+					break fast
+				}
+				r := role
+				val, role = true, 0
+				if flags&fGoTypes != 0 {
+					c.tnext = false
+					if r == 0 && nb != '(' {
+						c.pname = j + 1
+					}
+				}
+				switch {
+				case r == roleFunc:
+					cls = NameFunction
+				case r == roleType:
+					cls = NameClass
+				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)):
+					cls = NameFunction
+				case flags&fCapsType != 0 && isUpper(b):
+					cls = NameClass
+				}
+			case aSpace:
+				for j < len(s) && isSpace(s[j]) {
+					j++
+				}
+				if cur > Error && cur < Generic && curEnd > lastEnd {
+					// Blanks join the token before them when it draws no
+					// background.
+					curEnd = j
+					i = j
+					continue
+				}
+			case aPunct:
+				if stop != 0 || (b == '.' && j < len(s) && isDigit(s[j]) && !val) {
+					break fast
+				}
+				if b == ':' && j < len(s) && s[j] == '=' {
+					j++
+					cls = Operator
+					val, role = false, 0
+					break
+				}
+				cls = Punctuation
+				val = b == ')' || b == ']' || b == '}'
+				if b != '.' {
+					role = 0
+				}
+				if b == ')' {
+					c.pclose = i + 2
+				}
+			case aOp:
 				cls = Operator
-			case sp.act0(b) == aPunct:
-				cls = Punctuation
-			case b == '.':
-				cls = Punctuation
+				val, role = false, 0
+			case aOther:
+			default:
+				break fast
 			}
-			c.emit(i+1, cls)
-			c.val = b == ')' || b == ']' || b == '}'
-			i++
-			continue
+			// Emit s[i:j] as cls: extend the open token or close it.
+			if cls != cur {
+				if curEnd > lastEnd {
+					toks = append(toks, tok(curEnd+c.base, cur))
+					lastEnd = curEnd
+				}
+				cur = cls
+			}
+			curEnd = j
+			i = j
 		}
-		c.emit(i+1, Text)
-		i++
+		if i >= len(s) {
+			break
+		}
+		c.park(toks, cur, curEnd, lastEnd)
+		c.val, c.role = val, role
+		k := c.step(i, stop)
+		if k < 0 {
+			c.depth0 = saved
+			return i
+		}
+		toks, cur, curEnd, lastEnd = c.unpark()
+		val, role = c.val, c.role
+		i = k
 	}
+	c.park(toks, cur, curEnd, lastEnd)
+	c.val, c.role, c.depth0 = val, role, saved
 	return i
 }
 
-// act0 is the action b would have with no special meaning.
-func (sp *codeSpec) act0(b byte) uint8 {
-	ops := sp.ops
-	if ops == "" {
-		ops = "+-*/%=&|^!<>~?"
+// step scans one token at i with the general rules and returns its end,
+// or -1 at an unmatched stop byte.
+func (c *cs) step(i int, stop byte) int {
+	s, sp := c.s, c.sp
+	b := s[i]
+	j := i + 1
+	switch sp.act[b] {
+	case aIdent:
+		j = c.identEnd(j)
+		if j < len(s) && sp.affix[s[j]] && hasWord(sp.prefixes, s[i:j]) {
+			if k := c.prefixed(i, j); k > j {
+				return k
+			}
+		}
+		r := c.role
+		c.role = 0
+		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.first[b] {
+			if e, ok := c.keyword(i, j); ok {
+				c.emit(j, e.c)
+				c.role = e.role
+				c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
+				return j
+			}
+		}
+		c.val = true
+		cls := Text
+		if sp.nameFlags != 0 {
+			cls, j = c.name(i, j, r)
+		} else if r == roleFunc {
+			cls = NameFunction
+		} else if r == roleType {
+			cls = NameClass
+		}
+		c.emit(j, cls)
+		return j
+	case aPunct:
+		if stop != 0 && c.stopAt(b, stop) {
+			return -1
+		}
+		if b == '.' && j < len(s) && isDigit(s[j]) && !c.val {
+			return c.number(i)
+		}
+		if b == ':' && j < len(s) && s[j] == '=' {
+			c.emit(i+2, Operator)
+			c.val, c.role = false, 0
+			return i + 2
+		}
+		c.emit(j, Punctuation)
+		c.val = b == ')' || b == ']' || b == '}'
+		if b != '.' {
+			c.role = 0
+		}
+		if b == ')' {
+			c.pclose = i + 2
+		}
+		return j
+	case aDigit:
+		return c.number(i)
+	case aSpecial:
+		if k := c.special(i); k > i {
+			return k
+		}
+		if stop != 0 && c.stopAt(b, stop) {
+			return -1
+		}
+		cls := Text
+		switch sp.act0[b] {
+		case aOp:
+			cls = Operator
+		case aPunct:
+			cls = Punctuation
+		default:
+			if b == '.' {
+				cls = Punctuation
+			}
+		}
+		c.emit(j, cls)
+		c.val = b == ')' || b == ']' || b == '}'
+		return j
 	}
-	for i := 0; i < len(ops); i++ {
-		if ops[i] == b {
-			return aOp
+	c.emit(j, Text)
+	return j
+}
+
+func (c *cs) number(i int) int {
+	j, cls := scanNumber(c.s, i)
+	c.emit(j, cls)
+	c.val = true
+	c.role = 0
+	return j
+}
+
+// keyword looks s[i:j] up in the keyword table. A name after a dot is a
+// member, not a keyword, unless it is the language's member keyword.
+func (c *cs) keyword(i, j int) (kwEnt, bool) {
+	s := c.s
+	if i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && (c.sp.memberKw == "" || s[i:j] != c.sp.memberKw) {
+		return kwEnt{}, false
+	}
+	return c.kw.findAt(s, i, j)
+}
+
+// name classes the name s[i:j] that is no keyword, after a keyword with
+// role r. It may extend the name, as for a Rust macro!.
+func (c *cs) name(i, j int, r uint8) (Class, int) {
+	s, flags := c.s, c.sp.flags
+	member := i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.')
+	if flags&fGoTypes != 0 {
+		if goCand(s, i, j, c.tnext, c.pname, c.pclose) {
+			tn := c.tnext
+			c.tnext = false
+			if t, keep := c.goType(i, j, tn, member, c.pname, c.pclose); t {
+				if keep {
+					c.tnext = true
+					return Text, j
+				}
+				if r == 0 {
+					c.pname = j + 1
+					return NameClass, j
+				}
+			}
+		}
+		c.tnext = false
+		if r == 0 && !(j < len(s) && s[j] == '(') {
+			c.pname = j + 1
 		}
 	}
-	punct := sp.punct
-	if punct == "" {
-		punct = "()[]{},;.:"
+	switch {
+	case r == roleFunc:
+		return NameFunction, j
+	case r == roleType:
+		return NameClass, j
+	case flags&fMacroBang != 0 && j < len(s) && s[j] == '!' && (j+1 >= len(s) || s[j+1] != '='):
+		return NameFunctionMagic, j + 1
+	case flags&fKeySym != 0 && j < len(s) && s[j] == ':' && (j+1 >= len(s) || s[j+1] != ':') && !member:
+		return StringSymbol, j + 1
+	case flags&fCall != 0 && j < len(s) && s[j] == '(' && (flags&fCapsCall == 0 || !isUpper(s[i])):
+		return NameFunction, j
+	case flags&fCapsConst != 0 && allCaps(s[i:j]):
+		return NameConstant, j
+	case flags&fCapsType != 0 && isUpper(s[i]):
+		return NameClass, j
 	}
-	for i := 0; i < len(punct); i++ {
-		if punct[i] == b {
-			return aPunct
+	return Text, j
+}
+
+// identEnd continues an identifier at j through the language's extra
+// identifier bytes, such as $ in JavaScript.
+func (c *cs) identEnd(j int) int {
+	s, idc := c.s, &c.sp.idc
+	for j < len(s) && idc[s[j]] {
+		j++
+	}
+	return j
+}
+
+// stopAt tracks bracket depth for an interpolation that ends at stop, and
+// reports whether b is the unmatched stop byte.
+func (c *cs) stopAt(b, stop byte) bool {
+	switch b {
+	case '{', '(', '[':
+		c.depth0++
+	case '}', ')', ']':
+		if c.depth0 == 0 && b == stop {
+			return true
+		}
+		c.depth0--
+	}
+	return false
+}
+
+// park writes the open token to c, for a method that emits with c.emit.
+func (c *cs) park(toks []Token, cur Class, curEnd, lastEnd int) {
+	if curEnd > lastEnd {
+		toks = append(toks, tok(curEnd+c.base, cur))
+	}
+	c.toks, c.end = toks, curEnd
+}
+
+// unpark takes the last token back as the open token, if it ends where
+// the scan is.
+func (c *cs) unpark() (toks []Token, cur Class, curEnd, lastEnd int) {
+	toks, curEnd = c.toks, c.end
+	cur, lastEnd = Text, curEnd
+	if k := len(toks); k > 0 && toks[k-1].End() == curEnd+c.base {
+		cur = toks[k-1].Class()
+		toks = toks[:k-1]
+		lastEnd = -c.base
+		if k > 1 {
+			lastEnd = toks[k-2].End() - c.base
 		}
 	}
-	return aOther
+	return
 }
 
 // special handles a byte that may start a comment, a string or a sigil.
@@ -840,83 +1108,10 @@ func (c *cs) preproc(i int) int {
 	return k
 }
 
-func (c *cs) ident(i int) int {
-	s, sp := c.s, c.sp
-	j := wordEnd(s, i+1)
-	for j < len(s) && sp.idc[s[j]] {
-		j = wordEnd(s, j+1)
-	}
-	word := s[i:j]
-	// A string prefix such as r, b, f or u8.
-	if j < len(s) && (s[j] == '"' || s[j] == '\'' || s[j] == '#') && sp.prefixes != "" && hasWord(sp.prefixes, word) {
-		if k := c.prefixed(i, j); k > j {
-			return k
-		}
-	}
-	member := i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.')
-	role := c.role
-	c.role = 0
-	if !member || (sp.memberKw != "" && word == sp.memberKw) {
-		if n := j - i; n < 64 && c.kw.lens&(1<<n) != 0 && c.kw.first[s[i]] {
-			if e, ok := c.kw.findAt(s, i, j); ok {
-				c.emit(j, e.c)
-				c.role = e.role
-				c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
-				return j
-			}
-		}
-	}
-	c.val = true
-	cls := Text
-	if sp.flags&fGoTypes != 0 && c.goCand(i, j) {
-		tnext := c.tnext
-		c.tnext = false
-		if t, keep := c.goType(i, j, tnext, member); t {
-			if keep {
-				c.tnext = true
-				c.emit(j, Text)
-				return j
-			}
-			if role == 0 {
-				c.emit(j, NameClass)
-				c.pname = j + 1
-				return j
-			}
-		}
-	}
-	if sp.flags&fGoTypes != 0 {
-		c.tnext = false
-		if role == 0 && !(j < len(s) && s[j] == '(') {
-			c.pname = j + 1
-		}
-	}
-	switch {
-	case role == roleFunc:
-		cls = NameFunction
-	case role == roleType:
-		cls = NameClass
-	case sp.flags&fMacroBang != 0 && j < len(s) && s[j] == '!' && (j+1 >= len(s) || s[j+1] != '='):
-		c.emit(j+1, NameFunctionMagic)
-		return j + 1
-	case sp.flags&fKeySym != 0 && j < len(s) && s[j] == ':' && (j+1 >= len(s) || s[j+1] != ':') && !member:
-		c.emit(j+1, StringSymbol)
-		return j + 1
-	case sp.flags&fCall != 0 && c.callNext(j) && (sp.flags&fCapsCall == 0 || !isUpper(word[0])):
-		cls = NameFunction
-	case sp.flags&fCapsConst != 0 && allCaps(word):
-		cls = NameConstant
-	case sp.flags&fCapsType != 0 && isUpper(word[0]):
-		cls = NameClass
-	}
-	c.emit(j, cls)
-	return j
-}
-
 // goCand is the cheap test before goType: whether s[i:j] may be in a type
 // position at all.
-func (c *cs) goCand(i, j int) bool {
-	s := c.s
-	if c.tnext || (j < len(s) && s[j] == '{') {
+func goCand(s string, i, j int, tnext bool, pname, pclose int) bool {
+	if tnext || (j < len(s) && s[j] == '{') {
 		return true
 	}
 	if i == 0 || (j < len(s) && s[j] == '(') {
@@ -930,14 +1125,14 @@ func (c *cs) goCand(i, j int) bool {
 		for e > 0 && isSpace(s[e-1]) {
 			e--
 		}
-		return e+1 == c.pname || e+1 == c.pclose
+		return e+1 == pname || e+1 == pclose
 	}
 	return false
 }
 
 // goType reports whether the Go name s[i:j] is in a type position, and
 // whether it is a package name whose qualified name is the type.
-func (c *cs) goType(i, j int, tnext, member bool) (isType, pkg bool) {
+func (c *cs) goType(i, j int, tnext, member bool, pname, pclose int) (isType, pkg bool) {
 	s := c.s
 	if j < len(s) && s[j] == '(' {
 		return false, false
@@ -976,9 +1171,9 @@ func (c *cs) goType(i, j int, tnext, member bool) (isType, pkg bool) {
 			for e > 0 && isSpace(s[e-1]) {
 				e--
 			}
-			if e > 0 && e+1 == c.pname {
+			if e > 0 && e+1 == pname {
 				typ = true
-			} else if e > 0 && e+1 == c.pclose && c.inSig() {
+			} else if e > 0 && e+1 == pclose && c.inSig() {
 				typ = true
 			}
 		}
@@ -1335,13 +1530,6 @@ func (c *cs) heredocLine() int {
 }
 
 // number reads a number literal at i.
-func (c *cs) number(i int) int {
-	j, cls := scanNumber(c.s, i)
-	c.emit(j, cls)
-	c.val = true
-	c.role = 0
-	return j
-}
 
 func scanNumber(s string, i int) (int, Class) {
 	j := i

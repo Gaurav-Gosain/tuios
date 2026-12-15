@@ -51,7 +51,7 @@ func scanShell(l *langDef, st State, s string, toks []Token) (State, []Token) {
 }
 
 func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (State, []Token) {
-	x := shx{lx: lx{s: s, toks: toks, base: base}, sp: sp, kw: sp.lazy.get(sp.kw, false), cmd: st.mode&shCont == 0, mode: st.mode &^ shCont, aux: st.aux}
+	x := shx{lx: lx{s: s, toks: toks, base: base}, sp: sp, kw: sp.lazy.get(sp.kw, false), cmd: st.mode()&shCont == 0, mode: st.mode() &^ shCont, aux: st.aux()}
 	i := 0
 	switch x.mode & 0xF {
 	case shDQ:
@@ -67,7 +67,7 @@ func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (S
 	default:
 		x.mode = shCode
 	}
-	if i == 0 && st.mode == 0 && hasAt(s, 0, "#!") {
+	if i == 0 && st.mode() == 0 && hasAt(s, 0, "#!") {
 		x.emit(len(s), CommentHashbang)
 		i = len(s)
 	}
@@ -83,7 +83,7 @@ func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (S
 			}
 		}
 	}
-	return State{mode: x.mode, aux: x.aux}, x.toks
+	return mkState(x.mode, 0, 0, x.aux), x.toks
 }
 
 func isShellMeta(b byte) bool {

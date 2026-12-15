@@ -18,11 +18,11 @@ func scanMarkdown(l *langDef, st State, s string, toks []Token) (State, []Token)
 // scanMarkdownNested is Markdown inside another language's region. It keeps
 // its own state in mode and does not scan fenced code.
 func scanMarkdownNested(l *langDef, st State, s string, toks []Token) (State, []Token) {
-	in := State{outer: st.mode}
+	in := mkState(0, st.mode(), 0, 0)
 	x := lx{s: s, toks: toks}
 	out := mdLine(&x, in)
 	x.emit(len(s), Text)
-	return State{mode: out.outer}, x.toks
+	return mkState(out.outer(), 0, 0, 0), x.toks
 }
 
 func fenceAt(s string, i int) (n int, ch byte) {
@@ -42,10 +42,10 @@ func fenceAt(s string, i int) (n int, ch byte) {
 
 func mdLine(x *lx, st State) State {
 	s := x.s
-	if st.outer&mdFence != 0 {
-		flen := int(st.outer>>1) & 0x3FFF
+	if st.outer()&mdFence != 0 {
+		flen := int(st.outer()>>1) & 0x3FFF
 		ch := byte('`')
-		if st.outer&1 != 0 {
+		if st.outer()&1 != 0 {
 			ch = '~'
 		}
 		i := skipSpace(s, 0)
@@ -54,12 +54,12 @@ func mdLine(x *lx, st State) State {
 			x.emit(len(s), StringBacktick)
 			return State{}
 		}
-		inner := st.sub
+		inner := st.sub()
 		if inner == 0 || int(inner) >= len(langs) {
 			x.emit(len(s), String)
 			return st
 		}
-		in := State{mode: st.mode, aux: st.aux}
+		in := mkState(st.mode(), 0, 0, st.aux())
 		def := &langs[inner]
 		var out State
 		if def.nested != nil {
@@ -71,10 +71,10 @@ func mdLine(x *lx, st State) State {
 		if len(x.toks) > 0 {
 			x.end = x.toks[len(x.toks)-1].End() - x.base
 		}
-		st.mode, st.aux = out.mode, out.aux
+		st = st.withModeAux(out.mode(), out.aux())
 		return st
 	}
-	if st.outer&mdComment != 0 {
+	if st.outer()&mdComment != 0 {
 		if j := blockEnd(x, 0, "-->", CommentMultiline); j < 0 {
 			return st
 		} else {
@@ -103,7 +103,7 @@ func mdLine(x *lx, st State) State {
 			if ch == '~' {
 				o |= 1
 			}
-			return State{outer: o, sub: lang}
+			return mkState(0, o, lang, 0)
 		}
 	}
 	switch b := s[i]; {
@@ -156,7 +156,7 @@ func mdLine(x *lx, st State) State {
 	}
 	if hasAt(s, i, "<!--") {
 		if j := blockEnd(x, i+4, "-->", CommentMultiline); j < 0 {
-			return State{outer: mdComment}
+			return mkState(0, mdComment, 0, 0)
 		} else {
 			i = j
 		}

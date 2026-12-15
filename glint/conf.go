@@ -31,7 +31,7 @@ func scanConf(l *langDef, st State, s string, toks []Token) (State, []Token) {
 func scanJSON(x *lx, st State) State {
 	s := x.s
 	i := 0
-	if st.mode == 1 {
+	if st.mode() == 1 {
 		i = blockEnd(x, 0, "*/", CommentMultiline)
 		if i < 0 {
 			return st
@@ -56,7 +56,7 @@ func scanJSON(x *lx, st State) State {
 		case hasAt(s, i, "/*"):
 			i = blockEnd(x, i+2, "*/", CommentMultiline)
 			if i < 0 {
-				return State{mode: 1}
+				return mkState(1, 0, 0, 0)
 			}
 		case isDigit(b) || (b == '-' && i+1 < len(s) && isDigit(s[i+1])):
 			j := i
@@ -170,14 +170,14 @@ func indentOf(s string) int {
 func scanYAML(x *lx, st State) State {
 	s := x.s
 	ind := indentOf(s)
-	if st.outer&yBlock != 0 {
-		if ind == len(s) || ind > int(st.outer>>1) {
-			if st.sub != 0 && int(st.sub) < len(langs) {
-				in := State{mode: st.mode, aux: st.aux}
-				def := &langs[st.sub]
+	if st.outer()&yBlock != 0 {
+		if ind == len(s) || ind > int(st.outer()>>1) {
+			if st.sub() != 0 && int(st.sub()) < len(langs) {
+				in := mkState(st.mode(), 0, 0, st.aux())
+				def := &langs[st.sub()]
 				out, toks := scanNested(def, in, s, x.toks, x.base)
 				x.toks, x.end = toks, len(s)
-				st.mode, st.aux = out.mode, out.aux
+				st = st.withModeAux(out.mode(), out.aux())
 				return st
 			}
 			x.emit(len(s), String)
@@ -222,8 +222,8 @@ func scanYAML(x *lx, st State) State {
 		}
 	}
 	st = yamlValue(x, i, ind)
-	if st.outer&yBlock != 0 {
-		st.sub = embed
+	if st.outer()&yBlock != 0 {
+		st = st.withSub(embed)
 	}
 	return st
 }
@@ -243,7 +243,7 @@ func scanNested(def *langDef, st State, s string, toks []Token, base int) (State
 			toks[k] = tok(toks[k].End()+base, toks[k].Class())
 		}
 	}
-	return State{mode: out.mode, aux: out.aux}, toks
+	return mkState(out.mode(), 0, 0, out.aux()), toks
 }
 
 // yamlKey returns the end of a key at i, before its colon, or i.
@@ -337,7 +337,7 @@ func yamlValue(x *lx, i, ind int) State {
 				if k < len(s) {
 					x.emit(len(s), CommentSingle)
 				}
-				return State{outer: uint16(yBlock | min(ind, 0x7FFF)<<1)}
+				return mkState(0, uint16(yBlock|min(ind, 0x7FFF)<<1), 0, 0)
 			}
 			i = j
 		case b == '[' || b == '{':
@@ -402,12 +402,12 @@ const (
 func scanTOML(x *lx, st State) State {
 	s := x.s
 	i := 0
-	if st.mode == tStr3 {
+	if st.mode() == tStr3 {
 		q := "\"\"\""
-		if st.aux == 1 {
+		if st.aux() == 1 {
 			q = "'''"
 		}
-		j := strEnd3(s, 0, q, st.aux == 0)
+		j := strEnd3(s, 0, q, st.aux() == 0)
 		if j < 0 {
 			x.emit(len(s), String)
 			return st
@@ -418,11 +418,11 @@ func scanTOML(x *lx, st State) State {
 	i = skipSpace(s, i)
 	x.emit(i, Text)
 	arr := 0
-	if st.mode == tArray {
-		arr = int(st.aux)
+	if st.mode() == tArray {
+		arr = int(st.aux())
 	}
 	key := arr == 0
-	if i < len(s) && s[i] == '[' && arr == 0 && st.mode == 0 {
+	if i < len(s) && s[i] == '[' && arr == 0 && st.mode() == 0 {
 		for i < len(s) && s[i] == '[' {
 			i++
 		}
@@ -473,7 +473,7 @@ func scanTOML(x *lx, st State) State {
 					if b == '\'' {
 						aux = 1
 					}
-					return State{mode: tStr3, aux: aux}
+					return mkState(tStr3, 0, 0, aux)
 				}
 				x.emit(j, String)
 				i = j
@@ -552,7 +552,7 @@ func scanTOML(x *lx, st State) State {
 		}
 	}
 	if arr > 0 {
-		return State{mode: tArray, aux: uint32(min(arr, 255))}
+		return mkState(tArray, 0, 0, uint32(min(arr, 255)))
 	}
 	return State{}
 }
@@ -615,12 +615,12 @@ func scanINI(x *lx, st State, props bool) State {
 			return State{}
 		}
 	case '[':
-		if !props && st.mode == 0 {
+		if !props && st.mode() == 0 {
 			x.emit(len(s), Keyword)
 			return State{}
 		}
 	}
-	if st.mode == 1 {
+	if st.mode() == 1 {
 		x.emit(len(s), String)
 		if s[len(s)-1] == '\\' {
 			return st
@@ -663,7 +663,7 @@ func scanINI(x *lx, st State, props bool) State {
 		}
 	}
 	if s[len(s)-1] == '\\' {
-		return State{mode: 1}
+		return mkState(1, 0, 0, 0)
 	}
 	return State{}
 }
