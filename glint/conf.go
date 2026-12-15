@@ -231,19 +231,20 @@ func scanYAML(x *lx, st State) State {
 // scanNested scans s, which starts at base in the line, with the language
 // def, inside another language's region.
 func scanNested(def *langDef, st State, s string, toks []Token, base int) (State, []Token) {
+	// The nested scanner starts on an empty slice, so it never merges its
+	// first token into the outer scanner's last one, whose end is not in s.
 	n := len(toks)
 	var out State
+	var sub []Token
 	if def.nested != nil {
-		out, toks = def.nested(def, st, s, toks)
+		out, sub = def.nested(def, st, s, toks[n:])
 	} else {
-		out, toks = def.scan(def, st, s, toks)
+		out, sub = def.scan(def, st, s, toks[n:])
 	}
-	if base != 0 {
-		for k := n; k < len(toks); k++ {
-			toks[k] = tok(toks[k].End()+base, toks[k].Class())
-		}
+	for k := range sub {
+		sub[k] = tok(sub[k].End()+base, sub[k].Class())
 	}
-	return mkState(out.mode(), 0, 0, out.aux()), toks
+	return mkState(out.mode(), 0, 0, out.aux()), append(toks[:n], sub...)
 }
 
 // yamlKey returns the end of a key at i, before its colon, or i.

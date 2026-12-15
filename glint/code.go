@@ -88,8 +88,12 @@ type codeSpec struct {
 	affix [256]bool // bytes after a name that make it a string prefix
 	// slowAfter: bytes after a name that need step: string prefixes, extra
 	// identifier bytes, a macro ! or a symbol :
-	slowAfter [256]bool
-	nameFlags uint32 // the flags name needs
+	slowAfter  [256]bool
+	lineFirst  [256]bool // first bytes of line comment openers
+	line2      [256]byte // the second byte of a two-byte line comment opener
+	blockFirst [256]bool
+	strFirst   [256]bool
+	nameFlags  uint32 // the flags name needs
 }
 
 const (
@@ -172,6 +176,29 @@ func (sp *codeSpec) setup() {
 	}
 	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall)
 	sp.slowAfter = sp.affix
+	if sp.lineCls == Text {
+		sp.lineCls = CommentSingle
+	}
+	var openers [256]int
+	for _, m := range sp.line {
+		openers[m[0]]++
+	}
+	for _, m := range sp.line {
+		// One opener of one or two bytes per first byte; anything else
+		// goes through special.
+		if openers[m[0]] == 1 && len(m) <= 2 {
+			sp.lineFirst[m[0]] = true
+			if len(m) == 2 {
+				sp.line2[m[0]] = m[1]
+			}
+		}
+	}
+	for _, bp := range sp.block {
+		sp.blockFirst[bp.open[0]] = true
+	}
+	for _, k := range sp.strs {
+		sp.strFirst[k.open[0]] = true
+	}
 	for i := 0; i < len(sp.extra); i++ {
 		sp.slowAfter[sp.extra[i]] = true
 	}
@@ -387,14 +414,15 @@ func (c *cs) code(i int, stop byte) int {
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fGoTypes != 0 && goCand(s, i, j, c.tnext, c.pname, c.pclose) {
-					break fast
-				}
 				if flags&fCapsConst != 0 && isUpper(b) {
 					break fast
 				}
 				r := role
 				val, role = true, 0
+				if flags&fGoTypes != 0 && goCand(s, i, j, c.tnext, c.pname, c.pclose) {
+					cls, j = c.name(i, j, r)
+					break
+				}
 				if flags&fGoTypes != 0 {
 					c.tnext = false
 					if r == 0 && nb != '(' {
@@ -678,7 +706,7 @@ func (c *cs) special(i int) int {
 	s, sp := c.s, c.sp
 	b := s[i]
 	for _, m := range sp.line {
-		if hasAt(s, i, m) {
+		if sp.lineFirst[b] && hasAt(s, i, m) {
 			cls := sp.lineCls
 			if cls == Text {
 				cls = CommentSingle
@@ -694,7 +722,7 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for p, bp := range sp.block {
-		if hasAt(s, i, bp.open) {
+		if sp.blockFirst[b] && hasAt(s, i, bp.open) {
 			c.emit(i+len(bp.open), blockCls(bp))
 			return c.blockCmt(i+len(bp.open), p, 1)
 		}
@@ -704,7 +732,7 @@ func (c *cs) special(i int) int {
 		return len(s)
 	}
 	for k, sk := range sp.strs {
-		if hasAt(s, i, sk.open) {
+		if sp.strFirst[b] && hasAt(s, i, sk.open) {
 			c.emit(i+len(sk.open), sk.cls)
 			c.val = true
 			return c.str(i+len(sk.open), k, 0)
