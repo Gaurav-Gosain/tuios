@@ -118,6 +118,8 @@ build_proxy() {
 		stage=$(mktemp -d)
 		mkdir -p "$stage/$module@$version" "$out/$module/@v"
 		git archive "$commit" "$dir" | tar -x -C "$stage/$module@$version" --strip-components=1
+		# The module zip leaves out every folder with a go.mod of its own.
+		find "$stage/$module@$version" -mindepth 2 -name go.mod -printf '%h\0' | xargs -0 -r rm -rf
 		(cd "$stage" && zip -q -r -D -X "$out/$module/@v/$version.zip" "$module@$version")
 		git show "$commit:$dir/go.mod" >"$out/$module/@v/$version.mod"
 		printf '{"Version":"%s","Time":"%s"}\n' "$version" \

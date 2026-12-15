@@ -93,6 +93,8 @@ jobs:
             targets: FuzzParse
           - pkg: progresume
             targets: FuzzParse
+          - pkg: glint
+            targets: FuzzLines FuzzSWAR
           - pkg: trp/frame
             targets: FuzzParse FuzzReader FuzzRoundTrip
           - pkg: trp/transport
