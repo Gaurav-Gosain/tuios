@@ -46,11 +46,7 @@ func Slot(o SlotOptions) slot.Func {
 				if w == nil {
 					return nil, errors.New("the window is not open")
 				}
-				wv, err := w.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{DevTools: mygo.DevToolsEnabled, UserAgentSuffix: userAgent(), ContentRules: rules}})
-				if err != nil {
-					return nil, err
-				}
-				return Native(wv), nil
+				return NewPage(w, rules)
 			},
 			Tell:  func(url, title string) { st.SetPage(id, url, title) },
 			Icons: icons,

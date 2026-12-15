@@ -223,8 +223,16 @@ func fetchFavicon(urls []string) (string, []byte, ui.ImageSource) {
 	return "", nil, nil
 }
 
+const (
+	maxFaviconBytes = 1 << 20
+	maxFaviconSide  = 1024
+)
+
 func getFavicon(u string) ([]byte, error) {
 	if rest, ok := strings.CutPrefix(u, "data:"); ok {
+		if len(rest) > 2*maxFaviconBytes {
+			return nil, errors.New("data URL too long")
+		}
 		meta, payload, ok := strings.Cut(rest, ",")
 		if !ok {
 			return nil, errors.New("bad data URL")
@@ -249,7 +257,13 @@ func getFavicon(u string) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, errors.New(res.Status)
 	}
-	return io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	return io.ReadAll(io.LimitReader(res.Body, maxFaviconBytes))
+}
+
+func faviconFits(data []byte) bool {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return err == nil && cfg.Width > 0 && cfg.Height > 0 &&
+		cfg.Width <= maxFaviconSide && cfg.Height <= maxFaviconSide
 }
 
 func decodeFavicon(data []byte) ui.ImageSource {
@@ -261,6 +275,9 @@ func decodeFavicon(data []byte) ui.ImageSource {
 		if s, err := ui.ParseSVG(data); err == nil {
 			return s
 		}
+		return nil
+	}
+	if !faviconFits(data) {
 		return nil
 	}
 	if b, err := ui.DecodeBitmap(data); err == nil {
@@ -308,6 +325,9 @@ func decodeICO(data []byte) image.Image {
 	}
 	pic := data[off : off+size]
 	if bytes.HasPrefix(pic, []byte("\x89PNG")) {
+		if !faviconFits(pic) {
+			return nil
+		}
 		img, _, err := image.Decode(bytes.NewReader(pic))
 		if err != nil {
 			return nil

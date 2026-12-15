@@ -12,13 +12,17 @@ const BlankURL = "about:blank"
 // BrowserURL makes what the user typed in a browser's address bar, or gave
 // kero split --url, a URL to load: one with a scheme stays; a host, as
 // "localhost:3000" or "example.com/docs", gets http for a local one and
-// https for another; anything else is searched for. "" is BlankURL.
+// https for another; anything else is searched for. "" is BlankURL, and so
+// is a file: URL: a local page could read other local files.
 func BrowserURL(text string) string {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return BlankURL
 	}
 	if u, ok := address(text); ok {
+		if LocalFileURL(u) {
+			return BlankURL
+		}
 		return u
 	}
 	return "https://www.google.com/search?q=" + url.QueryEscape(text)
@@ -52,6 +56,22 @@ func address(text string) (string, bool) {
 		return "https://" + text, true
 	}
 	return "", false
+}
+
+// LocalFileURL reports whether raw is a file: URL, or the source view of
+// one.
+func LocalFileURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "file":
+		return true
+	case "view-source":
+		return LocalFileURL(u.Opaque)
+	}
+	return false
 }
 
 func hasScheme(text string) bool {
