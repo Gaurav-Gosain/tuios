@@ -4,46 +4,46 @@ package glint
 // A codeSpec gives each language's comments, strings, words and quirks.
 
 const (
-	fCall      uint32 = 1 << iota // a name before ( is a function
-	fCapsType                     // a name that starts upper case is a type
-	fCapsConst                    // an ALL_CAPS name is a constant
-	fPreproc                      // # first on a line starts a directive
-	fDecorator                    // @name is a decorator
-	fAtVar                        // @name is an instance variable
-	fDollarVar                    // $name is a variable
-	fRegex                        // /re/ where a value may start
-	fRustAttr                     // #[...] is an attribute
-	fLifetime                     // 'a with no closing quote is a label
-	fMacroBang                    // name! is a macro
-	fSymbol                       // :name is a symbol
-	fHeredoc                      // <<ID, <<~ID, <<-ID heredocs
-	fPHPHeredoc                   // <<<ID heredocs
-	fCharLit                      // 'x' is a character
-	fLuaLong                      // [[ ]] strings and --[[ ]] comments
-	fCppRaw                       // R"d( )d" raw strings
-	fRustRaw                      // r#" "# raw strings
-	fSwiftRaw                     // #" "# raw strings
-	fRubyDoc                      // =begin and =end
-	fKeySym                       // name: is a symbol (Ruby, Elixir)
-	fCapsCall                     // fCall only for names that start lower case
-	fDollarCall                   // $ starts a name (JavaScript)
-	fJSX                          // <Tag> where a value may start
-	fPercentLit                   // %w( ) and friends (Ruby)
-	fPerlQuote                    // q( ) qq( ) qw( ) m// s/// (Perl)
-	fTypeAfterColon               // the name after : is a type
-	fNoCallSpace                  // fCall needs ( right after the name
-	fGoTypes                      // Go: names in type positions are types
+	fCall           uint32 = 1 << iota // a name before ( is a function
+	fCapsType                          // a name that starts upper case is a type
+	fCapsConst                         // an ALL_CAPS name is a constant
+	fPreproc                           // # first on a line starts a directive
+	fDecorator                         // @name is a decorator
+	fAtVar                             // @name is an instance variable
+	fDollarVar                         // $name is a variable
+	fRegex                             // /re/ where a value may start
+	fRustAttr                          // #[...] is an attribute
+	fLifetime                          // 'a with no closing quote is a label
+	fMacroBang                         // name! is a macro
+	fSymbol                            // :name is a symbol
+	fHeredoc                           // <<ID, <<~ID, <<-ID heredocs
+	fPHPHeredoc                        // <<<ID heredocs
+	fCharLit                           // 'x' is a character
+	fLuaLong                           // [[ ]] strings and --[[ ]] comments
+	fCppRaw                            // R"d( )d" raw strings
+	fRustRaw                           // r#" "# raw strings
+	fSwiftRaw                          // #" "# raw strings
+	fRubyDoc                           // =begin and =end
+	fKeySym                            // name: is a symbol (Ruby, Elixir)
+	fCapsCall                          // fCall only for names that start lower case
+	fDollarCall                        // $ starts a name (JavaScript)
+	fJSX                               // <Tag> where a value may start
+	fPercentLit                        // %w( ) and friends (Ruby)
+	fPerlQuote                         // q( ) qq( ) qw( ) m// s/// (Perl)
+	fTypeAfterColon                    // the name after : is a type
+	fNoCallSpace                       // fCall needs ( right after the name
+	fGoTypes                           // Go: names in type positions are types
 )
 
 const (
-	sRaw      uint8 = 1 << iota // no escapes
-	sMulti                      // may span lines
-	sDouble                     // a doubled closer is an escaped closer
-	sDollar                     // ${...} and $name interpolation
-	sHash                       // #{...} interpolation
-	sParen                      // \(...) interpolation
-	sBrace                      // {...} interpolation, {{ is an escape
-	sDollarBrace                // ${...} only
+	sRaw         uint8 = 1 << iota // no escapes
+	sMulti                         // may span lines
+	sDouble                        // a doubled closer is an escaped closer
+	sDollar                        // ${...} and $name interpolation
+	sHash                          // #{...} interpolation
+	sParen                         // \(...) interpolation
+	sBrace                         // {...} interpolation, {{ is an escape
+	sDollarBrace                   // ${...} only
 )
 
 type blockPair struct {
@@ -111,7 +111,11 @@ const (
 )
 
 func (sp *codeSpec) table() *kwTable {
-	return sp.lazy.get(sp.kw, sp.ci)
+	sp.lazy.once.Do(func() {
+		sp.setup()
+		sp.lazy.t = buildKw(sp.kw, sp.ci)
+	})
+	return sp.lazy.t
 }
 
 func (sp *codeSpec) setup() {
@@ -198,20 +202,20 @@ func (sp *codeSpec) isIdent(c byte) bool { return sp.idc[c] }
 // cs is one line scan of the code scanner.
 type cs struct {
 	lx
-	sp    *codeSpec
-	kw    *kwTable
-	mode  uint16
-	aux   uint32
-	val   bool  // the last token ends a value, so / divides
-	role  uint8 // role of the last keyword, for the next name
-	depth int   // recursion depth of interpolation
-	hd    uint32
-	hdf   uint16
-	hdSet bool
-	tnext bool // fGoTypes: the next name is in a type position
-	pname int  // fGoTypes: end of the last plain name, plus one
-	pclose int // fGoTypes: end of the last ), plus one
-	sig   int8 // fGoTypes: 1 when the line holds a signature, -1 when not
+	sp     *codeSpec
+	kw     *kwTable
+	mode   uint16
+	aux    uint32
+	val    bool  // the last token ends a value, so / divides
+	role   uint8 // role of the last keyword, for the next name
+	depth  int   // recursion depth of interpolation
+	hd     uint32
+	hdf    uint16
+	hdSet  bool
+	tnext  bool // fGoTypes: the next name is in a type position
+	pname  int  // fGoTypes: end of the last plain name, plus one
+	pclose int  // fGoTypes: end of the last ), plus one
+	sig    int8 // fGoTypes: 1 when the line holds a signature, -1 when not
 }
 
 func scanCode(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -294,7 +298,7 @@ func (c *cs) code(i int, stop byte) int {
 			for j < len(s) && isSpace(s[j]) {
 				j++
 			}
-			c.emit(j, Text)
+			c.space(j)
 			i = j
 			continue
 		case aIdent:
@@ -838,9 +842,9 @@ func (c *cs) preproc(i int) int {
 
 func (c *cs) ident(i int) int {
 	s, sp := c.s, c.sp
-	j := i + 1
+	j := wordEnd(s, i+1)
 	for j < len(s) && sp.idc[s[j]] {
-		j++
+		j = wordEnd(s, j+1)
 	}
 	word := s[i:j]
 	// A string prefix such as r, b, f or u8.
@@ -853,11 +857,13 @@ func (c *cs) ident(i int) int {
 	role := c.role
 	c.role = 0
 	if !member || (sp.memberKw != "" && word == sp.memberKw) {
-		if e, ok := c.kw.find(word, hashWord(word, sp.ci)); ok {
-			c.emit(j, e.c)
-			c.role = e.role
-			c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
-			return j
+		if n := j - i; n < 64 && c.kw.lens&(1<<n) != 0 && c.kw.first[s[i]] {
+			if e, ok := c.kw.findAt(s, i, j); ok {
+				c.emit(j, e.c)
+				c.role = e.role
+				c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
+				return j
+			}
 		}
 	}
 	c.val = true

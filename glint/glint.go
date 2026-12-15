@@ -80,7 +80,11 @@ func (l Lang) Line(st State, line string, toks []Token) (State, []Token) {
 	if line == "" && st == (State{}) {
 		return st, toks
 	}
-	return langs[l].scan(&langs[l], st, line, toks)
+	d := &langs[l]
+	if d.code != nil {
+		return scanCodeSpec(d.code, st, line, toks, 0)
+	}
+	return d.scan(d, st, line, toks)
 }
 
 // Langs yields every language glint knows.

@@ -1,0 +1,5 @@
+*.test
+*.prof
+*.out
+/bench/go.work
+/bench/go.work.sum

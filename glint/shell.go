@@ -34,16 +34,16 @@ const (
 
 type shx struct {
 	lx
-	sp     *shellSpec
-	kw     *kwTable
-	cmd    bool // the next word is in command position
-	role   uint8
-	mode   uint16
-	aux    uint32
-	hd     uint32
-	hdf    uint16
-	hdSet  bool
-	depth  int
+	sp    *shellSpec
+	kw    *kwTable
+	cmd   bool // the next word is in command position
+	role  uint8
+	mode  uint16
+	aux   uint32
+	hd    uint32
+	hdf   uint16
+	hdSet bool
+	depth int
 }
 
 func scanShell(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -228,7 +228,7 @@ func (x *shx) word(i int) int {
 		return j
 	}
 	if x.cmd {
-		if e, ok := x.kw.find(w, hashWord(w, false)); ok {
+		if e, ok := x.kw.find(w); ok {
 			x.emit(j, e.c)
 			x.role = e.role
 			if e.c == NameBuiltin {

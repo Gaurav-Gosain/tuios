@@ -25,12 +25,28 @@ func (x *lx) emit(end int, c Class) {
 	x.toks = append(x.toks, t)
 }
 
+// space adds the blanks from the last token's end to end. They join the
+// token before them when it is adjacent and draws no background, so a line
+// has fewer tokens and draws the same.
+func (x *lx) space(end int) {
+	if n := len(x.toks); n > 0 {
+		t := x.toks[n-1]
+		if c := t.Class(); c > Error && c < Generic && t.End() == x.end+x.base {
+			x.toks[n-1] = tok(end+x.base, c)
+			x.end = end
+			return
+		}
+	}
+	x.emit(end, Text)
+}
+
 // text emits a Text run to end.
 func (x *lx) text(end int) { x.emit(end, Text) }
 
 // keyword tables
 
 type kwEnt struct {
+	k8   uint64 // the first eight bytes, lower case in a ci table
 	off  uint16
 	n    uint8
 	c    Class
@@ -108,7 +124,7 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 			for t.ents[i].n != 0 {
 				i = (i + 1) & t.mask
 			}
-			t.ents[i] = kwEnt{off: uint16(len(slab)), n: uint8(len(w)), c: g.c, role: g.role}
+			t.ents[i] = kwEnt{k8: wordKey(w, 0, len(w), ci), off: uint16(len(slab)), n: uint8(len(w)), c: g.c, role: g.role}
 			slab = append(slab, w...)
 			t.first[w[0]] = true
 			if ci {
@@ -153,29 +169,62 @@ func fields(s string) func(func(string) bool) {
 }
 
 // find returns the entry of w, whose hash is h.
-func (t *kwTable) find(w string, h uint32) (kwEnt, bool) {
-	if t == nil || len(w) >= 64 || len(t.ents) == 0 || t.lens&(1<<len(w)) == 0 || !t.first[w[0]] {
+func (t *kwTable) find(w string) (kwEnt, bool) {
+	return t.findAt(w, 0, len(w))
+}
+
+// wordKey packs the first eight bytes of s[i:j] into a uint64, low byte
+// first. With ci set, letters are lower case.
+func wordKey(s string, i, j int, ci bool) uint64 {
+	n := j - i
+	var v uint64
+	if i+8 <= len(s) {
+		v = load8(s, i)
+		if n < 8 {
+			v &= 1<<(uint(n)*8) - 1
+		}
+	} else {
+		for k := min(n, 8) - 1; k >= 0; k-- {
+			v = v<<8 | uint64(s[i+k])
+		}
+	}
+	if ci {
+		v |= rangeBytes((v&lw8)|lo8*0x20, 'a', 'z') >> 2 &^ (v & hi8 >> 2)
+	}
+	return v
+}
+
+// findAt looks up the word s[i:j]. A word whose length or first byte no
+// keyword has costs two loads.
+func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
+	n := j - i
+	if t == nil || n <= 0 || n >= 64 || t.lens&(1<<n) == 0 || !t.first[s[i]] {
 		return kwEnt{}, false
 	}
-	i := h & t.mask
+	w := s[i:j]
+	k8 := wordKey(s, i, j, t.ci)
+	h := hashWord(w, t.ci) & t.mask
 	for {
-		e := t.ents[i]
+		e := t.ents[h]
 		if e.n == 0 {
 			return kwEnt{}, false
 		}
-		if int(e.n) == len(w) {
-			k := t.slab[e.off : int(e.off)+int(e.n)]
-			if k == w || (t.ci && equalFold(k, w)) {
+		if int(e.n) == n && e.k8 == k8 {
+			if n <= 8 {
+				return e, true
+			}
+			k := t.slab[e.off : int(e.off)+n]
+			if k[8:] == w[8:] || (t.ci && equalFold(k[8:], w[8:])) {
 				return e, true
 			}
 		}
-		i = (i + 1) & t.mask
+		h = (h + 1) & t.mask
 	}
 }
 
 // lookup returns the class of w, or Text when w is not in the table.
 func (t *kwTable) lookup(w string) Class {
-	e, _ := t.find(w, hashWord(w, t != nil && t.ci))
+	e, _ := t.find(w)
 	return e.c
 }
 

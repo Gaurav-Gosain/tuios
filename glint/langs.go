@@ -55,11 +55,6 @@ func init() {
 		langTOML:       {name: "toml", scan: scanConf, conf: confTOML},
 		langMarkdown:   {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested},
 	}
-	for i := range langs {
-		if sp := langs[i].code; sp != nil && !sp.init_ {
-			sp.setup()
-		}
-	}
 }
 
 var cBlock = []blockPair{{open: "/*", close: "*/"}}
