@@ -49,6 +49,18 @@ func (c *cs) jsxRun(i, depth int, inTag bool) int {
 				j := skipSpace(s, i)
 				c.emit(j, Text)
 				i = j
+			case hasAt(s, i, "//"):
+				c.emit(len(s), CommentSingle)
+				i = len(s)
+			case hasAt(s, i, "/*"):
+				j := indexAt(s, i+2, "*/")
+				if j < 0 {
+					j = len(s)
+				} else {
+					j += 2
+				}
+				c.emit(j, CommentMultiline)
+				i = j
 			case hasAt(s, i, "/>"):
 				c.emit(i+2, Punctuation)
 				i += 2
