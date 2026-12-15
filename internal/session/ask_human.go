@@ -83,8 +83,8 @@ func (a *attentionStore) openAsk(it AttentionItem, waiting bool) (*askHold, erro
 	if (it.Window == "" && outside >= askMaxOutside) || secrets >= askMaxSecrets {
 		return nil, errAskTooMany
 	}
-	if len(a.items) >= attentionMaxItems {
-		a.evictOldestLocked()
+	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+		return nil, errAskTooMany
 	}
 	if a.asks == nil {
 		a.asks = make(map[string]*askHold)

@@ -103,6 +103,8 @@ const (
 
 const attentionMaxItems = 1024
 
+const attentionMailPerSender = 32
+
 const attentionMaxSummary = 160
 
 const attentionSaveDelay = 500 * time.Millisecond
@@ -418,8 +420,8 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	if a.wakeOnChangeLocked(key, next) {
 		return
 	}
-	if len(a.items) >= attentionMaxItems {
-		a.evictOldestLocked()
+	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+		return
 	}
 	a.nextID++
 	a.rev++
@@ -492,7 +494,15 @@ func (a *attentionStore) closeKeyLocked(key, reason string) {
 	}
 }
 
-func (a *attentionStore) evictOldestLocked() {
+func attentionWaits(kind string) bool {
+	switch kind {
+	case AttentionApproval, AttentionPlan, AttentionQuestion, AttentionAsk:
+		return true
+	}
+	return false
+}
+
+func (a *attentionStore) evictOldestLocked() bool {
 	first := func(it, than *AttentionItem) bool {
 		itDone, thanDone := it.Kind == AttentionFinished, than.Kind == AttentionFinished
 		if itDone != thanDone {
@@ -502,13 +512,27 @@ func (a *attentionStore) evictOldestLocked() {
 	}
 	var victim *AttentionItem
 	for _, it := range a.items {
+		if attentionWaits(it.Kind) {
+			continue
+		}
 		if victim == nil || first(it, victim) {
 			victim = it
 		}
 	}
-	if victim != nil {
-		a.closeLocked(victim.ID, AttentionClosedEvicted)
+	if victim == nil {
+		return false
 	}
+	return a.closeLocked(victim.ID, AttentionClosedEvicted)
+}
+
+func (a *attentionStore) openMailFromLocked(window string) int {
+	n := 0
+	for _, it := range a.items {
+		if it.Kind == AttentionMail && it.Window == window {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *attentionStore) noteSessionEvent(sessionName string, ev SessionEvent) {
@@ -837,6 +861,8 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 		if it.HeldID == 0 {
 			it.HeldID, it.HeldFor = cur.HeldID, cur.HeldFor
 		}
+	} else if !msg.Held && it.Window != "" && a.openMailFromLocked(it.Window) >= attentionMailPerSender {
+		return
 	}
 	a.upsertLocked(it)
 }
