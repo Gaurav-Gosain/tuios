@@ -9,6 +9,7 @@
 package trptoken
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -228,14 +229,14 @@ func hashOf(secret []byte) string {
 // DefaultPath is the token file of this user.
 func DefaultPath() string { return filepath.Join(trpinfo.Dir(), "tokens.json") }
 
-// Store is the token file. It reads the file again when its size or time
-// changes. Only the daemon writes it.
+// Store is the token file. It reads the file on each load and parses it
+// again when its bytes change. Only the daemon writes it.
 type Store struct {
 	Path string
 
-	stamp string
-	recs  []Record
-	err   error
+	raw  []byte
+	recs []Record
+	err  error
 }
 
 var writeMu sync.Mutex
@@ -250,24 +251,19 @@ type file struct {
 }
 
 func (s *Store) load() ([]Record, error) {
-	st, err := os.Stat(s.Path)
+	data, err := os.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		s.stamp, s.recs, s.err = "", nil, nil
+		s.raw, s.recs, s.err = nil, nil, nil
 		return nil, nil
 	}
 	if err != nil {
+		s.raw = nil
 		return nil, ErrStore
 	}
-	stamp := st.ModTime().String() + "/" + strconv.FormatInt(st.Size(), 10)
-	if stamp == s.stamp {
+	if s.raw != nil && bytes.Equal(data, s.raw) {
 		return s.recs, s.err
 	}
-	s.stamp = stamp
-	data, err := os.ReadFile(s.Path)
-	if err != nil {
-		s.recs, s.err = nil, ErrStore
-		return nil, ErrStore
-	}
+	s.raw = data
 	var f file
 	if err := jsonx.Unmarshal(data, &f); err != nil {
 		s.recs, s.err = nil, ErrStore
@@ -285,7 +281,7 @@ func (s *Store) save(recs []Record) error {
 	if err := atomicfile.WritePrivate(s.Path, data, true); err != nil {
 		return err
 	}
-	s.stamp = ""
+	s.raw = nil
 	return nil
 }
 

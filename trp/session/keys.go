@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -86,9 +85,9 @@ type AuthorizedKeys struct {
 	// allows.
 	Commands bool
 
-	mu    sync.Mutex
-	stamp string
-	keys  []authorizedKey
+	mu   sync.Mutex
+	raw  []byte
+	keys []authorizedKey
 }
 
 type authorizedKey struct {
@@ -177,12 +176,6 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	stamp := st.ModTime().String() + "/" + strconv.FormatInt(st.Size(), 10)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if stamp == a.stamp {
-		return a.keys, nil
-	}
 	if st.Size() > maxAuthorizedKeys {
 		return nil, errors.New("trp: authorized_keys is too large")
 	}
@@ -190,7 +183,12 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.keys, a.stamp = parseAuthorizedKeys(data, a.Commands), stamp
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.raw != nil && bytes.Equal(data, a.raw) {
+		return a.keys, nil
+	}
+	a.keys, a.raw = parseAuthorizedKeys(data, a.Commands), data
 	return a.keys, nil
 }
 
