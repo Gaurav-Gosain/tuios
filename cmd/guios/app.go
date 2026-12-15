@@ -227,13 +227,7 @@ type App struct {
 	pdlg         pluginDialogs
 	wtAsk        *worktreeAsk
 	endedAll     bool
-	skillMissing bool
-	integ        struct {
-		missing map[string]bool
-		at      time.Time
-		reading bool
-	}
-	skillsAt     time.Time
+	integ        skillCache
 	sideDrag     float32
 	pendingToast string
 	lastToast    string

@@ -1066,18 +1066,8 @@ func detab(runs []ui.Span) []ui.Span {
 }
 
 func (a *App) integrationMissing(c *ui.Context, harness string) bool {
-	in := &a.integ
-	if now := c.Now(); !in.reading && now.Sub(in.at) > 30*time.Second {
-		in.at, in.reading = now, true
-		go func() {
-			missing := map[string]bool{}
-			for _, st := range cli.SkillStates() {
-				missing[st.Agent] = st.State == "missing"
-			}
-			a.update(func() { in.missing, in.reading = missing, false })
-		}()
-	}
-	return in.missing[harness]
+	states, _ := a.skillStates(c.Now())
+	return slices.ContainsFunc(states, func(st cli.SkillState) bool { return st.Agent == harness && st.State == "missing" })
 }
 
 func ckRelPath(target, cwd string) string {

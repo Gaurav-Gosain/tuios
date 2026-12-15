@@ -223,11 +223,8 @@ func (a *App) forgetConversation(h *host, cv proto.Conversation) {
 }
 
 func (a *App) skillHint(c *ui.Context, pal *palette) {
-	if now := c.Now(); now.Sub(a.skillsAt) > 30*time.Second {
-		a.skillsAt = now
-		a.skillMissing = !slices.ContainsFunc(cli.SkillStates(), func(st cli.SkillState) bool { return st.State != "missing" })
-	}
-	if !a.skillMissing {
+	states, read := a.skillStates(c.Now())
+	if !read || slices.ContainsFunc(states, func(st cli.SkillState) bool { return st.State != "missing" }) {
 		return
 	}
 	hint := ui.Row(c.Key("ended-hint")).Margin(18, 0, 3, 0).Padding(6, 6, 6, rowInset).Radius(rRow)
