@@ -46,4 +46,4 @@ replace tuios.dev/vt v0.3.4-0.20261214000454-eedf52f63c37 => ./vt
 
 replace tuios.dev/trp v0.0.0-20261214000612-e85a480b7957 => ./trp
 
-replace tuios.dev/glint v0.0.0-20261215230004-9ff34da4c9d5 => ./glint
+replace tuios.dev/glint v0.0.0-20261215235037-3dbde5c8b68a => ./glint
