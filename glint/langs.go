@@ -88,6 +88,22 @@ const (
 	langVim
 	langMeson
 	langCMake
+	langDocker
+	langMake
+	langBatch
+	langSed
+	langClojure
+	langCSS
+	langSCSS
+	langSass
+	langNginx
+	langTeX
+	langTypst
+	langINI
+	langProperties
+	langSystemd
+	langDiff
+	langSession
 	langCount
 )
 
@@ -103,7 +119,7 @@ func init() {
 		langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec},
 		langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec},
 		langTSX:           {name: "tsx", scan: scanCode, code: &tsxSpec},
-		langBash:          {name: "bash", aliases: "sh shell ksh console shellscript", scan: scanShell, shell: &bashSpec},
+		langBash:          {name: "bash", aliases: "sh shell ksh shellscript", scan: scanShell, shell: &bashSpec},
 		langZsh:           {name: "zsh", scan: scanShell, shell: &bashSpec},
 		langFish:          {name: "fish", scan: scanShell, shell: &fishSpec},
 		langJSON:          {name: "json", aliases: "jsonc json5 jsonl ndjson", scan: scanConf, conf: confJSON},
@@ -166,6 +182,22 @@ func init() {
 		langVim:           {name: "viml", aliases: "vim vimscript", scan: scanCode, code: &vimSpec},
 		langMeson:         {name: "meson", scan: scanCode, code: &mesonSpec},
 		langCMake:         {name: "cmake", scan: scanCode, code: &cmakeSpec},
+		langDocker:        {name: "docker", aliases: "dockerfile containerfile", scan: scanCode, code: &dockerSpec},
+		langMake:          {name: "makefile", aliases: "make mf bsdmake gnumake", scan: scanCode, code: &makeSpec},
+		langBatch:         {name: "batchfile", aliases: "bat cmd batch dosbatch winbatch", scan: scanCode, code: &batchSpec},
+		langSed:           {name: "sed", aliases: "gsed ssed", scan: scanCode, code: &sedSpec},
+		langClojure:       {name: "clojure", aliases: "clj cljs cljc edn", scan: scanCode, code: &clojureSpec},
+		langCSS:           {name: "css", scan: scanCode, code: &cssSpec},
+		langSCSS:          {name: "scss", scan: scanCode, code: &scssSpec},
+		langSass:          {name: "sass", scan: scanCode, code: &scssSpec},
+		langNginx:         {name: "nginx", aliases: "nginx_configuration_file nginxconf", scan: scanCode, code: &nginxSpec},
+		langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec},
+		langTypst:         {name: "typst", aliases: "typ", scan: scanCode, code: &typstSpec},
+		langINI:           {name: "ini", aliases: "cfg dosini", scan: scanConf, conf: confINI},
+		langProperties:    {name: "properties", aliases: "java-properties", scan: scanConf, conf: confProps},
+		langSystemd:       {name: "systemd", aliases: "unit", scan: scanConf, conf: confINI},
+		langDiff:          {name: "diff", aliases: "udiff patch", scan: scanDiff},
+		langSession:       {name: "console", aliases: "bash-session shell-session sh-session", scan: scanSession},
 	}
 }
 

@@ -39,6 +39,7 @@ const (
 	fNoCallSpace                       // fCall needs ( right after the name
 	fGoTypes                           // Go: names in type positions are types
 	fCmtFirst                          // a line comment opens only first on a line (Vim)
+	fBackslashCmd                      // \\name is a command (TeX)
 )
 
 const (
@@ -244,6 +245,9 @@ func (sp *codeSpec) setup() {
 	}
 	if sp.flags&fPercentLit != 0 {
 		special('%')
+	}
+	if sp.flags&fBackslashCmd != 0 {
+		special('\\')
 	}
 }
 
@@ -737,6 +741,18 @@ func (c *cs) special(i int) int {
 		}
 	}
 	switch b {
+	case '\\':
+		if sp.flags&fBackslashCmd != 0 {
+			j := i + 1
+			if j < len(s) && !isWord(s[j]) {
+				j++
+			}
+			for j < len(s) && isAlpha(s[j]) {
+				j++
+			}
+			c.emit(j, Keyword)
+			return j
+		}
 	case '#':
 		if sp.flags&fPreproc != 0 && i == skipSpace(s, 0) {
 			return c.preproc(i)

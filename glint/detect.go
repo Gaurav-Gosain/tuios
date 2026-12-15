@@ -38,6 +38,9 @@ func Detect(name, firstLine string) Lang {
 	if l := byFileName(name); l != 0 {
 		return l
 	}
+	if hasAt(name, 0, "Dockerfile.") || hasAt(name, 0, "Containerfile.") {
+		return langDocker
+	}
 	if dot := strings.LastIndexByte(name, '.'); dot >= 0 {
 		var buf [16]byte
 		ext := name[dot+1:]
@@ -126,6 +129,36 @@ func byExt(ext string) Lang {
 		return langLua
 	case "pl", "pm", "t", "perl":
 		return langPerl
+	case "dockerfile", "containerfile":
+		return langDocker
+	case "mk", "mak", "make":
+		return langMake
+	case "bat", "cmd":
+		return langBatch
+	case "sed":
+		return langSed
+	case "clj", "cljs", "cljc", "edn":
+		return langClojure
+	case "css":
+		return langCSS
+	case "scss":
+		return langSCSS
+	case "sass":
+		return langSass
+	case "tex", "aux", "toc", "sty", "cls", "ltx", "bib":
+		return langTeX
+	case "typ":
+		return langTypst
+	case "ini", "cfg", "inf", "gitconfig", "editorconfig", "desktop", "pylintrc":
+		return langINI
+	case "properties":
+		return langProperties
+	case "service", "socket", "device", "mount", "automount", "swap", "target", "path", "timer", "slice", "scope", "network", "netdev", "link", "container", "volume", "pod", "kube":
+		return langSystemd
+	case "diff", "patch", "rej":
+		return langDiff
+	case "sh-session", "shell-session":
+		return langSession
 	case "cr":
 		return langCrystal
 	case "ex", "exs":
@@ -220,6 +253,14 @@ func byFileName(name string) Lang {
 		return langRuby
 	case "Jenkinsfile":
 		return langGroovy
+	case "Dockerfile", "Containerfile", "dockerfile":
+		return langDocker
+	case "Makefile", "makefile", "GNUmakefile", "BSDmakefile":
+		return langMake
+	case "nginx.conf":
+		return langNginx
+	case ".gitconfig", ".editorconfig", "setup.cfg", "tox.ini", ".npmrc", ".pypirc", ".coveragerc", ".flake8":
+		return langINI
 	case "meson.build", "meson_options.txt", "meson.options":
 		return langMeson
 	case "CMakeLists.txt":
@@ -261,6 +302,10 @@ func byShebang(s string) Lang {
 		prog = prog[:len(prog)-1]
 	}
 	switch prog {
+	case "make", "gmake":
+		return langMake
+	case "sed", "gsed":
+		return langSed
 	case "sh", "bash", "dash", "ksh", "mksh", "ash":
 		return langBash
 	case "zsh":
