@@ -57,15 +57,21 @@ func scanTo(s string, i, pos, limit int) (int, int, int) {
 	return len(s), pos, last
 }
 
-// appendEscapes appends every escape sequence in s to b and drops the rest.
+// appendEscapes appends every terminated escape sequence in s to b and drops
+// the rest. A sequence without a terminator would read differently next to
+// the other kept sequences, so it goes too.
 func appendEscapes(b *strings.Builder, s string) {
 	for {
 		k := strings.IndexByte(s, 0x1b)
 		if k < 0 {
 			return
 		}
-		n := escLen(s, k)
-		b.WriteString(s[k : k+n])
+		n := escScan(s, k)
+		if n > 0 {
+			b.WriteString(s[k : k+n])
+		} else {
+			n = -n
+		}
 		s = s[k+n:]
 	}
 }
@@ -77,8 +83,12 @@ func escapesLen(s string) int {
 		if k < 0 {
 			return t
 		}
-		n := escLen(s, k)
-		t += n
+		n := escScan(s, k)
+		if n > 0 {
+			t += n
+		} else {
+			n = -n
+		}
 		s = s[k+n:]
 	}
 }

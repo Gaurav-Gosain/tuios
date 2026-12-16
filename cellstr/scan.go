@@ -74,6 +74,17 @@ func PrintableASCII(s string) int { return asciiEnd(s, 0) }
 // UTF-8 lead byte ends a sequence that cannot hold text. An unterminated
 // sequence runs to the end of s.
 func escLen(s string, i int) int {
+	n := escScan(s, i)
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// escScan is escLen with a sign: the length is negative when the sequence
+// has no terminator of its own and ends where the next byte or the string
+// ends. Such a sequence reads differently when other bytes follow it.
+func escScan(s string, i int) int {
 	j := i + 1
 	// Escape and escape-intermediate states.
 	inter := false
@@ -81,7 +92,7 @@ func escLen(s string, i int) int {
 		c := s[j]
 		switch {
 		case c == 0x1b:
-			return j - i
+			return -(j - i)
 		case c == 0x18 || c == 0x1a:
 			return j + 1 - i
 		case c < 0x20 || c == 0x7f:
@@ -92,7 +103,7 @@ func escLen(s string, i int) int {
 			j++
 			continue
 		case reenter(c):
-			return j - i
+			return -(j - i)
 		case c >= 0x80:
 			return j + 1 - i
 		case inter:
@@ -108,7 +119,7 @@ func escLen(s string, i int) int {
 		}
 		return j + 1 - i
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 func csiLen(s string, i, j int) int {
@@ -117,7 +128,7 @@ func csiLen(s string, i, j int) int {
 		c := s[j]
 		switch {
 		case c == 0x1b:
-			return j - i
+			return -(j - i)
 		case c == 0x18 || c == 0x1a:
 			return j + 1 - i
 		case c < 0x20 || c == 0x7f:
@@ -130,13 +141,13 @@ func csiLen(s string, i, j int) int {
 		case c <= 0x7e:
 			return j + 1 - i
 		case reenter(c):
-			return j - i
+			return -(j - i)
 		default:
 			return j + 1 - i
 		}
 		j++
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 func oscLen(s string, i, j int) int {
@@ -148,11 +159,11 @@ func oscLen(s string, i, j int) int {
 			if j+1 < len(s) && s[j+1] == '\\' {
 				return j + 2 - i
 			}
-			return j - i
+			return -(j - i)
 		}
 		j++
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 func dcsLen(s string, i, j int) int {
@@ -170,7 +181,7 @@ func dcsLen(s string, i, j int) int {
 			j++
 			return dcsString(s, i, j)
 		case c == 0x1b, reenter(c):
-			return j - i
+			return -(j - i)
 		case c >= 0x80:
 			return j + 1 - i
 		case c >= 0x40 && c <= 0x7e:
@@ -185,7 +196,7 @@ func dcsLen(s string, i, j int) int {
 		}
 		j++
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 // dcsString runs to ST, CAN or SUB and takes any other byte.
@@ -198,11 +209,11 @@ func dcsString(s string, i, j int) int {
 			if j+1 < len(s) && s[j+1] == '\\' {
 				return j + 2 - i
 			}
-			return j - i
+			return -(j - i)
 		}
 		j++
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 func sosLen(s string, i, j int) int {
@@ -215,15 +226,15 @@ func sosLen(s string, i, j int) int {
 			if j+1 < len(s) && s[j+1] == '\\' {
 				return j + 2 - i
 			}
-			return j - i
+			return -(j - i)
 		case reenter(c):
-			return j - i
+			return -(j - i)
 		case c >= 0x80:
 			return j + 1 - i
 		}
 		j++
 	}
-	return len(s) - i
+	return -(len(s) - i)
 }
 
 // reenter reports whether byte c, met inside a sequence, ends it and starts
@@ -237,17 +248,18 @@ func reenter(c byte) bool {
 // or more that cannot start UTF-8: a C1 control, which can open a CSI, DCS,
 // OSC or SOS/PM/APC sequence, or a stray byte that x/ansi ignores.
 func c1Len(s string) int {
+	n := 1
 	switch s[0] {
 	case 0x9b:
-		return csiLen(s, 0, 1)
+		n = csiLen(s, 0, 1)
 	case 0x90:
-		return dcsLen(s, 0, 1)
+		n = dcsLen(s, 0, 1)
 	case 0x9d:
-		return oscLen(s, 0, 1)
+		n = oscLen(s, 0, 1)
 	case 0x98, 0x9e, 0x9f:
-		return sosLen(s, 0, 1)
+		n = sosLen(s, 0, 1)
 	}
-	return 1
+	return max(n, -n)
 }
 
 // cluster returns the size and width of the grapheme cluster at the start of
