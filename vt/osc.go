@@ -512,11 +512,11 @@ func (e *Emulator) handleNotify777(data []byte) bool {
 }
 
 func (e *Emulator) handleNotify99(data []byte) bool {
-	reply, title, body, show := e.notes99.handle(data)
+	reply, title, body, show, unfocused := e.notes99.handle(data)
 	if reply != "" {
 		_, _ = io.WriteString(e.pipe, "\x1b]"+reply+oscReplyEnd(e.parser.oscBEL))
 	}
-	if show && e.cb.Notify != nil {
+	if show && e.cb.Notify != nil && !(unfocused && e.cb.Focused != nil && e.cb.Focused()) {
 		e.cb.Notify(title, body)
 	}
 	return true

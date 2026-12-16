@@ -454,13 +454,13 @@ func (t *GhosttyTerminal) handleOSC(number int, payload []byte) bool {
 		t.handleTextSizingOSC(payload)
 		return false
 	case 99:
-		reply, title, body, show := t.notes99.handle(payload)
+		reply, title, body, show, unfocused := t.notes99.handle(payload)
 		if reply != "" {
 			_, _ = t.pipe.Write([]byte("\x1b]" + reply + oscReplyEnd(t.scanner.oscBEL)))
 		}
 		if show {
 			t.queue(func(cb Callbacks) {
-				if cb.Notify != nil {
+				if cb.Notify != nil && !(unfocused && cb.Focused != nil && cb.Focused()) {
 					cb.Notify(title, body)
 				}
 			})

@@ -87,6 +87,11 @@ type Callbacks struct {
 	// via OSC 9, OSC 777, or OSC 99.
 	Notify func(title, body string)
 
+	// Focused reports whether the person is looking at this terminal. An OSC
+	// 99 notification sent with o=unfocused is dropped while it returns true.
+	// Leave it nil to show every notification.
+	Focused func() bool
+
 	// Progress callback. Called when a guest app reports its progress via the
 	// OSC 9;4 sequence. percent is 0 for the states that carry no percentage.
 	Progress func(state ProgressState, percent int)
