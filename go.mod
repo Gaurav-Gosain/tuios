@@ -46,7 +46,7 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
-	tuios.dev/glint v0.0.0-20261216030250-7c821d38cb83
+	tuios.dev/glint v0.0.0-20261216030758-20709fa6af92
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
 	tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843
