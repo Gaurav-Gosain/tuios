@@ -305,6 +305,10 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 	} else if sp.flags&fRubyDoc != 0 && hasAt(s, 0, "=begin") {
 		c.emit(len(s), CommentMultiline)
 		c.mode, i = mRubyDoc, len(s)
+	} else if base == 0 && len(s) > 0 && isSpace(s[0]) {
+		if k := skipSpace(s, 0); k < len(s) {
+			c.end, i = k, k
+		}
 	}
 	if i < len(s) {
 		c.code(i, 0)

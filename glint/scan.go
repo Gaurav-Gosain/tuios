@@ -67,7 +67,7 @@ type kwTable struct {
 	disp  []uint16
 	pmul  uint64
 	lens  uint64
-	first [4]uint64
+	first [256]bool
 	mask  uint32
 	hsh   uint8
 	bsh   uint8
@@ -91,7 +91,7 @@ func (t *kwTable) pslot(x uint64) uint32 {
 	return (uint32(h>>t.hsh) + uint32(t.disp[h>>t.bsh])) & t.mask
 }
 
-func (t *kwTable) hasFirst(b byte) bool { return t.first[b>>6]&(1<<(b&63)) != 0 }
+func (t *kwTable) hasFirst(b byte) bool { return t.first[b] }
 
 func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 	n := len(words)
@@ -239,7 +239,7 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 			slab = append(slab, w...)
 			for _, b := range [...]byte{w[0], w[0] | 0x20, w[0] &^ 0x20} {
 				if b == w[0] || ci {
-					t.first[b>>6] |= 1 << (b & 63)
+					t.first[b] = true
 				}
 			}
 			if len(w) < 64 {
