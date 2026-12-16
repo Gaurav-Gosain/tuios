@@ -100,8 +100,15 @@ func TestCockpitChangesTabGetsTheFocus(t *testing.T) {
 	}
 	waitUntil(t, "the fake agent's own turn ends", 20*time.Second, func() (bool, string) {
 		pane, _ := tuiosCLI(t, base, "capture-pane", "-s", sess)
-		wins, _ := tuiosCLI(t, base, "list-windows", "-s", sess)
-		return strings.Contains(pane, "GOT: ") && !strings.Contains(wins, "working"), pane + "\n" + wins
+		wins, _ := tuiosCLI(t, base, "list-windows", "-s", sess, "--json")
+		var listed struct {
+			Windows []struct {
+				AgentState string `json:"agent_state"`
+			} `json:"windows"`
+		}
+		_ = json.Unmarshal([]byte(wins), &listed)
+		done := len(listed.Windows) == 1 && listed.Windows[0].AgentState == "done"
+		return strings.Contains(pane, "GOT: ") && done, pane + "\n" + wins
 	})
 	for _, args := range [][]string{
 		{"set-agent-state", "working", "-s", sess, "-w", "0", "--harness", "claude-code"},
