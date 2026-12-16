@@ -22,6 +22,9 @@ type pacerLink struct {
 	queueSum   float64
 	queueTicks int
 	nsamples   int
+	sentSum    float64
+
+	noise func(n int) time.Duration
 }
 
 func newPacerLink(rate float64, base, feed time.Duration) *pacerLink {
@@ -47,6 +50,9 @@ func (l *pacerLink) run(d time.Duration) {
 			if l.slow() {
 				rtt += l.slowAdd
 			}
+			if l.noise != nil {
+				rtt += l.noise(l.nsamples)
+			}
 			l.st.Latest = rtt
 			if l.st.Min == 0 || rtt < l.st.Min {
 				l.st.Min = rtt
@@ -71,6 +77,7 @@ func (l *pacerLink) run(d time.Duration) {
 			for p.tokens >= chunk {
 				p.tokens -= chunk
 				p.sent += chunk
+				l.sentSum += chunk
 				l.queue += chunk
 			}
 			p.blocked = true
@@ -135,6 +142,37 @@ func TestPacerFindsTheLinkOnEachFeed(t *testing.T) {
 				t.Fatalf("rate %.0f KB/s is far from the %d KB/s link", st.Rate/1024, link>>10)
 			}
 		})
+	}
+}
+
+// On a loaded machine each round trip sample runs a few milliseconds late,
+// because the scheduler runs the endpoints late. On the TCP carrier a round
+// holds one ping sample, so now and then two rounds in a row read over the
+// queue target with no queue on the path. A cut from such rounds is noise.
+// The pacer must climb back to the link after it: a knee set by noise must
+// not hold the lane at a fraction of the link for the rest of the transfer.
+func TestPacerNoisySamplesKeepTheLink(t *testing.T) {
+	const link = 2.5e6
+	l := newPacerLink(link, 50*time.Millisecond, 50*time.Millisecond)
+	l.st.Every = 50 * time.Millisecond
+	seed := uint32(1)
+	l.noise = func(int) time.Duration {
+		seed = seed*1664525 + 1013904223
+		return time.Duration(seed>>8%9000) * time.Microsecond
+	}
+	l.run(10 * time.Second)
+	l.sentSum, l.queueSum, l.queueTicks = 0, 0, 0
+	const window = 30 * time.Second
+	l.run(window)
+	st := l.p.Stats()
+	got := l.sentSum / window.Seconds()
+	t.Logf("goodput %.0f KB/s, link %.0f KB/s, cuts %d, knee %.0f KB/s, peak %.0f KB/s, mean queue %v",
+		got/1024, link/1024, st.Cuts, l.p.capEst/1024, l.p.peak/1024, l.meanQueue())
+	if got < 0.7*link {
+		t.Fatalf("the pacer held the lane at %.0f%% of the link on noisy samples", 100*got/link)
+	}
+	if q := l.meanQueue(); q > 25*time.Millisecond {
+		t.Fatalf("a standing queue of %v", q)
 	}
 }
 

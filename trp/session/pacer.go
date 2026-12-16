@@ -56,6 +56,12 @@ import (
 //     stall.
 //   - A cut from a round with a late timer does not end startup. The sender
 //     stalled, so the round proves nothing about the path.
+//   - A weak round whose queue is at most twice the target does not set the
+//     knee or lower the peak. On a loaded machine the scheduler runs each end
+//     a few milliseconds late, and the TCP carrier's one ping per round shows
+//     that as a small queue. Two such rounds in a row still cut the rate, but
+//     a knee from them would hold the lane at 1% growth below the link, and
+//     each later cut from noise would lower it again.
 const (
 	PacerShare        = 0.7
 	PacerGrow         = 1.08
@@ -217,6 +223,7 @@ func (p *Pacer) step(now time.Time) {
 	trusted := limited && p.late <= target
 	stalled := p.late > target
 	weak := p.samples < pacerQueueSamples
+	marginal := weak && p.roundMin-p.minRTT <= 2*target
 	p.round, p.sent, p.blocked, p.roundMin, p.samples, p.late = now, 0, false, 0, 0, 0
 	if queued {
 		p.queuedN++
@@ -245,7 +252,7 @@ func (p *Pacer) step(now time.Time) {
 			base = min(base, p.goodput)
 		}
 		p.rate = PacerShare * base
-		if p.goodput > 0 && trusted && !p.draining {
+		if p.goodput > 0 && trusted && !p.draining && !marginal {
 			p.capEst = p.goodput
 			if p.goodput < pacerNearCap*p.peak {
 				p.peak = p.goodput
