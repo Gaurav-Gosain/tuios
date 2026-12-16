@@ -1,0 +1,294 @@
+// Package cellstr measures, cuts and wraps terminal text in cells.
+//
+// Every function reads ANSI escape sequences as zero-width tokens and keeps
+// them, so a cut string keeps its colours and closes its hyperlinks. Width is
+// counted per grapheme cluster with the same tables and rules as
+// charmbracelet/x/ansi StringWidth (GraphemeWidth method), so the numbers
+// match what Lip Gloss and Ultraviolet measure. Printable ASCII takes a fast
+// path that checks eight bytes at a time.
+package cellstr
+
+import (
+	"github.com/clipperhouse/uax29/v2/graphemes"
+)
+
+// Kind is the kind of one token of a terminal string.
+type Kind uint8
+
+const (
+	// Text is one grapheme cluster that the terminal prints.
+	Text Kind = iota
+	// Escape is one escape sequence: CSI, OSC, DCS, APC, PM, SOS or a
+	// two-byte ESC sequence. It has no width.
+	Escape
+	// Control is one C0 control byte or DEL. It has no width.
+	Control
+)
+
+const (
+	lo01 = 0x0101010101010101
+	lo20 = 0x2020202020202020
+	hi80 = 0x8080808080808080
+)
+
+func load64(s string, i int) uint64 {
+	_ = s[i+7]
+	return uint64(s[i]) | uint64(s[i+1])<<8 | uint64(s[i+2])<<16 | uint64(s[i+3])<<24 |
+		uint64(s[i+4])<<32 | uint64(s[i+5])<<40 | uint64(s[i+6])<<48 | uint64(s[i+7])<<56
+}
+
+// asciiEnd returns the end of the run of printable ASCII bytes that starts
+// at i. Each byte of the run is one cell. When the run is followed by a
+// non-ASCII byte, the last ASCII byte is left out, because a combining mark
+// can join it into one cluster.
+func asciiEnd(s string, i int) int {
+	j := i
+	for j+8 <= len(s) {
+		x := load64(s, j)
+		// A byte below 0x20 borrows, a byte of 0x7f or more sets the high
+		// bit after the add, and any byte of 0x80 or more has it set. A
+		// borrow or carry only spreads from a byte that already fails.
+		if ((x-lo20)|(x+lo01)|x)&hi80 != 0 {
+			break
+		}
+		j += 8
+	}
+	for j < len(s) && s[j] >= 0x20 && s[j] < 0x7f {
+		j++
+	}
+	if j > i && j < len(s) && s[j] >= 0x80 {
+		j--
+	}
+	return j
+}
+
+// PrintableASCII returns the length of the leading run of s that is printable
+// ASCII and that a following combining mark cannot change. Each byte of that
+// prefix is one cell.
+func PrintableASCII(s string) int { return asciiEnd(s, 0) }
+
+// escLen returns the length of the escape sequence that starts at s[i], which
+// is ESC. It follows the VT500 parser that charmbracelet/x/ansi uses, so
+// malformed sequences measure the same: a C0 control inside a sequence runs
+// without ending it, CAN and SUB end it, another ESC starts a new one, and a
+// UTF-8 lead byte ends a sequence that cannot hold text. An unterminated
+// sequence runs to the end of s.
+func escLen(s string, i int) int {
+	j := i + 1
+	// Escape and escape-intermediate states.
+	inter := false
+	for j < len(s) {
+		c := s[j]
+		switch {
+		case c == 0x1b:
+			return j - i
+		case c == 0x18 || c == 0x1a:
+			return j + 1 - i
+		case c < 0x20 || c == 0x7f:
+			j++
+			continue
+		case c <= 0x2f:
+			inter = true
+			j++
+			continue
+		case c >= 0xc2 && c <= 0xf4:
+			return j - i
+		case c >= 0x80:
+			return j + 1 - i
+		case inter:
+			return j + 1 - i
+		case c == '[':
+			return csiLen(s, i, j+1)
+		case c == ']':
+			return oscLen(s, i, j+1)
+		case c == 'P':
+			return dcsLen(s, i, j+1)
+		case c == 'X' || c == '^' || c == '_':
+			return sosLen(s, i, j+1)
+		}
+		return j + 1 - i
+	}
+	return len(s) - i
+}
+
+func csiLen(s string, i, j int) int {
+	inter := false
+	for j < len(s) {
+		c := s[j]
+		switch {
+		case c == 0x1b:
+			return j - i
+		case c == 0x18 || c == 0x1a:
+			return j + 1 - i
+		case c < 0x20 || c == 0x7f:
+		case c <= 0x2f:
+			inter = true
+		case c <= 0x3f:
+			if inter {
+				return j + 1 - i
+			}
+		case c <= 0x7e:
+			return j + 1 - i
+		case c >= 0xc2 && c <= 0xf4:
+			return j - i
+		default:
+			return j + 1 - i
+		}
+		j++
+	}
+	return len(s) - i
+}
+
+func oscLen(s string, i, j int) int {
+	for j < len(s) {
+		switch s[j] {
+		case 0x07, 0x18, 0x1a:
+			return j + 1 - i
+		case 0x1b:
+			if j+1 < len(s) && s[j+1] == '\\' {
+				return j + 2 - i
+			}
+			return j - i
+		}
+		j++
+	}
+	return len(s) - i
+}
+
+func dcsLen(s string, i, j int) int {
+	// Entry, parameter and intermediate states: a final byte starts the
+	// data string.
+	for j < len(s) {
+		c := s[j]
+		if c == 0x1b || c == 0x18 || c == 0x1a || c >= 0x80 {
+			if c >= 0xc2 && c <= 0xf4 || c == 0x1b {
+				return j - i
+			}
+			return j + 1 - i
+		}
+		j++
+		if c >= 0x40 && c <= 0x7e || c >= 0x08 && c <= 0x0d {
+			break
+		}
+	}
+	// The data string runs to ST, CAN or SUB and takes any other byte.
+	for j < len(s) {
+		switch s[j] {
+		case 0x18, 0x1a:
+			return j + 1 - i
+		case 0x1b:
+			if j+1 < len(s) && s[j+1] == '\\' {
+				return j + 2 - i
+			}
+			return j - i
+		}
+		j++
+	}
+	return len(s) - i
+}
+
+func sosLen(s string, i, j int) int {
+	for j < len(s) {
+		c := s[j]
+		switch {
+		case c == 0x18 || c == 0x1a:
+			return j + 1 - i
+		case c == 0x1b:
+			if j+1 < len(s) && s[j+1] == '\\' {
+				return j + 2 - i
+			}
+			return j - i
+		case c >= 0xc2 && c <= 0xf4:
+			return j - i
+		case c >= 0x80:
+			return j + 1 - i
+		}
+		j++
+	}
+	return len(s) - i
+}
+
+// cluster returns the size and width of the grapheme cluster at the start of
+// s, which is not empty and does not start with a control byte.
+func cluster(s string) (int, int) {
+	if len(s) == 1 || s[1] < 0x80 {
+		if s[0] < 0x80 {
+			return 1, asciiWidth(s[0])
+		}
+	}
+	g := graphemes.FromString(s).First()
+	return len(g), ClusterWidth(g)
+}
+
+// Next returns the first token of s: its size in bytes, its width in cells
+// and its kind. Next of an empty string is (0, 0, Text).
+func Next(s string) (size, width int, kind Kind) {
+	if s == "" {
+		return 0, 0, Text
+	}
+	switch c := s[0]; {
+	case c == 0x1b:
+		return escLen(s, 0), 0, Escape
+	case c < 0x20 || c == 0x7f:
+		return 1, 0, Control
+	}
+	n, w := cluster(s)
+	return n, w, Text
+}
+
+// Width returns the width of s in cells. Escape sequences and control bytes
+// count as zero. It does not split lines: a newline is a control byte.
+func Width(s string) int {
+	w := 0
+	for i := 0; i < len(s); {
+		if j := asciiEnd(s, i); j > i {
+			w += j - i
+			i = j
+			continue
+		}
+		switch c := s[i]; {
+		case c == 0x1b:
+			i += escLen(s, i)
+		case c < 0x20 || c == 0x7f:
+			i++
+		default:
+			n, cw := cluster(s[i:])
+			w += cw
+			i += n
+		}
+	}
+	return w
+}
+
+// ClusterWidth returns the width of one grapheme cluster g in cells: 0, 1
+// or 2.
+func ClusterWidth(g string) int {
+	if len(g) == 0 {
+		return 0
+	}
+	if len(g) == 1 {
+		return asciiWidth(g[0])
+	}
+	if g[0] <= 0x1f {
+		return 0
+	}
+	p, sz := lookup(g)
+	prop := property(p)
+	if prop != _Wide && sz > 0 && len(g) >= sz+3 && g[sz] == 0xef && g[sz+1] == 0xb8 && g[sz+2] == 0x8f {
+		prop = _Wide // VS16 asks for emoji presentation.
+	}
+	switch prop {
+	case _Zero_Width:
+		return 0
+	case _Wide:
+		return 2
+	}
+	return 1
+}
+
+func asciiWidth(b byte) int {
+	if b <= 0x1f || b == 0x7f {
+		return 0
+	}
+	return 1
+}

@@ -5,6 +5,9 @@ toolchain go1.27.5
 use (
 	.
 	./acp
+	./cell
+	./cell/bench
+	./cellstr
 	./e2e/tui
 	./glint
 	./harness
@@ -21,6 +24,10 @@ use (
 	./trp
 	./vt
 )
+
+replace tuios.dev/cell v0.0.0 => ./cell
+
+replace tuios.dev/cellstr v0.0.0 => ./cellstr
 
 replace tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 => ./acp
 
