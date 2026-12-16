@@ -251,7 +251,11 @@ func (a *attachment) readDaemon() {
 				a.close(errAttachMemory)
 				return
 			}
-			at = r.End()
+			if m.Type == tuiosession.MsgPTYFrame || m.Type == tuiosession.MsgTerminalState {
+				at = r.AddMark()
+			} else {
+				at = r.End()
+			}
 			if v := a.view(pane); v != nil {
 				feedView(v, m)
 			}

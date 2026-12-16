@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,6 +66,12 @@ type paneState struct {
 	paint      []byte
 	inserts    []imageInsert
 	refsAtRecv int
+
+	marks       []uint64
+	marksAtRecv int
+	early       []uint64
+	markTimer   *time.Timer
+	markGen     uint64
 
 	states   map[uint64]*state.Screen
 	shown    *state.Screen
@@ -204,6 +211,7 @@ func (b *bridge) readPane(st transport.Stream) {
 		p.paint = append(p.paint, po.Replay...)
 		p.recv, p.delivered = po.Seq, po.Seq
 		p.shown, p.shownSeq, p.states = nil, 0, nil
+		p.marks, p.marksAtRecv, p.early = nil, 0, nil
 		b.cond.Broadcast()
 	case po.Seq > p.recv:
 		p.jumps = append(p.jumps, jump{at: p.recv, to: po.Seq})
@@ -211,6 +219,7 @@ func (b *bridge) readPane(st transport.Stream) {
 		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
 		p.recv = po.Seq
 		p.refsAtRecv = 0
+		p.marksAtRecv = 0
 	}
 	b.mu.Unlock()
 	if resynced {
@@ -236,6 +245,24 @@ func (b *bridge) readPane(st transport.Stream) {
 		p.inserts = append(p.inserts, imageInsert{at: ref.Seq, hash: string(ref.Hash), keys: ref.Keys})
 		b.cond.Broadcast()
 	}
+	var markSeq uint64
+	markN := 0
+	po.Mark = func(seq uint64) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if p.gen != gen || seq < p.recv {
+			return
+		}
+		if seq != markSeq {
+			markSeq, markN = seq, 0
+		}
+		markN++
+		if markN <= p.marksAtRecv {
+			return
+		}
+		p.marksAtRecv++
+		b.addMarkLocked(po.Pane, p, seq)
+	}
 	buf := make([]byte, outputChunk)
 	for {
 		n, err := po.Read(buf)
@@ -256,6 +283,8 @@ func (b *bridge) readPane(st transport.Stream) {
 			b.noteOutputLocked(po.Pane, p)
 			if len(data) > 0 {
 				p.refsAtRecv = 0
+				p.marksAtRecv = 0
+				p.early = slices.DeleteFunc(p.early, func(seq uint64) bool { return seq < p.recv })
 			}
 			b.cond.Broadcast()
 			for len(p.buf) > maxPaneBuf && p.gen == gen && !b.ended {
@@ -306,6 +335,71 @@ func (b *bridge) pumpFailedLocked(err error) {
 	b.endLocked(err)
 }
 
+func replacesScreen(data []byte) bool {
+	if len(data) < 5 {
+		return false
+	}
+	t := tuiosession.MessageType(data[4])
+	return t == tuiosession.MsgPTYFrame || t == tuiosession.MsgTerminalState
+}
+
+var markWait = time.Second
+
+func (b *bridge) addMarkLocked(name string, p *paneState, seq uint64) {
+	if i := slices.Index(p.early, seq); i >= 0 {
+		p.early = slices.Delete(p.early, i, i+1)
+		return
+	}
+	p.marks = append(p.marks, seq)
+	b.armMarkLocked(name, p)
+	b.cond.Broadcast()
+}
+
+func (b *bridge) armMarkLocked(name string, p *paneState) {
+	if p.markTimer != nil || len(p.marks) == 0 {
+		return
+	}
+	at := p.marks[0]
+	p.markGen++
+	g := p.markGen
+	p.markTimer = time.AfterFunc(markWait, func() { b.markExpired(name, p, g, at) })
+}
+
+func (b *bridge) markExpired(name string, p *paneState, g, at uint64) {
+	b.mu.Lock()
+	if p.markGen != g || p.markTimer == nil {
+		b.mu.Unlock()
+		return
+	}
+	p.markTimer = nil
+	if b.ended || len(p.marks) == 0 || p.marks[0] != at {
+		b.armMarkLocked(name, p)
+		b.mu.Unlock()
+		return
+	}
+	p.marks = nil
+	b.cond.Broadcast()
+	b.mu.Unlock()
+	b.c.opts.Logf("trp: no screen state came for the output of pane %s at %d", name, at)
+	b.askForFrame(name)
+}
+
+func (b *bridge) screenAtLocked(name string, p *paneState, seq uint64) {
+	i := slices.Index(p.marks, seq)
+	if i < 0 {
+		if seq >= p.recv {
+			p.early = append(p.early, seq)
+		}
+		return
+	}
+	p.marks = slices.Delete(p.marks, i, i+1)
+	if i == 0 && p.markTimer != nil {
+		p.markTimer.Stop()
+		p.markTimer = nil
+		b.armMarkLocked(name, p)
+	}
+}
+
 func (b *bridge) pump() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -314,6 +408,14 @@ func (b *bridge) pump() {
 			m := b.queue[0]
 			if m.Pane == "" || b.pane(m.Pane).delivered >= m.PaneSeq {
 				b.queue = b.queue[1:]
+				if m.Pane != "" && replacesScreen(m.Data) {
+					p := b.pane(m.Pane)
+					b.screenAtLocked(m.Pane, p, m.PaneSeq)
+					if p.delivered > m.PaneSeq {
+						b.cond.Broadcast()
+						continue
+					}
+				}
 				b.mu.Unlock()
 				err := b.writeMessage(m.Pane, m.Data)
 				b.mu.Lock()
@@ -344,6 +446,9 @@ func (b *bridge) pump() {
 				p.delivered = p.jumps[0].to
 				p.jumps = p.jumps[1:]
 			}
+			for len(p.marks) > 0 && p.marks[0] < p.delivered {
+				p.marks = p.marks[1:]
+			}
 			if len(p.inserts) > 0 && p.inserts[0].at <= p.delivered {
 				ins := p.inserts[0]
 				img, ok := b.c.images.get(ins.hash)
@@ -367,6 +472,9 @@ func (b *bridge) pump() {
 			}
 			if len(p.inserts) > 0 {
 				limit = min(limit, p.inserts[0].at-p.delivered)
+			}
+			if len(p.marks) > 0 {
+				limit = min(limit, p.marks[0]-p.delivered)
 			}
 			if hold, ok := b.holdFor(name); ok {
 				if hold <= p.delivered {
