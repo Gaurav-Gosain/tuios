@@ -32,7 +32,15 @@ func tmlWindowParts(w *terminal.Window) (owner, title string, ok bool) {
 	if w == nil || w.Kind != session.WindowKindTML {
 		return "", "", false
 	}
-	return tmlNameParts(w.CustomName)
+	owner, title, ok = tmlNameParts(w.CustomName)
+	if !ok {
+		return "", "", false
+	}
+	owner = printableTitle(owner)
+	if owner == "" {
+		return "", "", false
+	}
+	return owner, printableTitle(title), true
 }
 
 func tmlRailLabel(w *terminal.Window) (string, bool) {
