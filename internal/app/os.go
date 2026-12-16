@@ -361,6 +361,7 @@ type OS struct {
 	recentMessages         []messageEntry
 	notifHoverAt           time.Time
 	notifHoldSpent         bool
+	notifClock             func() time.Time
 	wrapCache              [wrapCacheSize]wrapCacheEntry
 	wrapCacheNext          int
 	Notifications          []Notification // Active notifications

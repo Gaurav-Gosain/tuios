@@ -288,7 +288,7 @@ func (m *OS) CleanupNotifications() bool {
 		return false
 	}
 
-	now := time.Now()
+	now := m.notifNow()
 	active := m.Notifications[:0]
 	for _, notif := range m.Notifications {
 		if !notif.NotificationExpired(now) {

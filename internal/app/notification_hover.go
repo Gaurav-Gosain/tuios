@@ -34,6 +34,9 @@ func (m *OS) notifNow() time.Time {
 	if m.notifPaused() {
 		return m.notifHoverAt
 	}
+	if m.notifClock != nil {
+		return m.notifClock()
+	}
 	return time.Now()
 }
 

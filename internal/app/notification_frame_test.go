@@ -177,12 +177,13 @@ func TestNotificationTickComposesOnlyWhenTheBurnMoves(t *testing.T) {
 // thirty cells wide moves five times a second, and a tick at the frame rate
 // woke the client sixty to two hundred and forty times a second for it.
 //
-// The clock is the messages' own: each step ages them by the wait the tick
-// would sleep, so the run covers one whole message life in tick-sized steps.
-// Every cell of the burn must still reach the screen.
+// The clock is the test's own: each step moves it by the wait the tick would
+// sleep, so the run covers one whole message life in tick-sized steps whatever
+// the wall clock does in between. Every cell of the burn must still reach the
+// screen.
 //
 // Negative control: making notifTickWait return m.framePeriod() fails the
-// tick budget (360 ticks for 6 s at 60 frames a second).
+// tick budget (121 ticks for a 2 s message at 60 frames a second).
 func TestNotificationTickSleepsUntilTheBurnMoves(t *testing.T) {
 	win := newTestWindow(t, "notif-wait-0001", 60, 34)
 	m := newTestOS(win)
@@ -190,7 +191,9 @@ func TestNotificationTickSleepsUntilTheBurnMoves(t *testing.T) {
 	m.Settings.NormalFPS = 60
 
 	m.ShowNotification("attached to the session", "info", m.Settings.NotificationDuration)
-	_, _ = m.Update(TickerMsg(time.Now()))
+	now := m.Notifications[0].StartTime
+	m.notifClock = func() time.Time { return now }
+	_, _ = m.Update(TickerMsg(now))
 	m.View()
 	span := m.notifDrawn.span
 	if span < 2 {
@@ -204,13 +207,11 @@ func TestNotificationTickSleepsUntilTheBurnMoves(t *testing.T) {
 		if slept > 2*duration {
 			t.Fatalf("the message outlived %v of ticks", slept)
 		}
-		wait := m.notifTickWait(time.Now())
+		wait := m.notifTickWait(now)
 		slept += wait
-		for i := range m.Notifications {
-			m.Notifications[i].StartTime = m.Notifications[i].StartTime.Add(-wait)
-		}
+		now = now.Add(wait)
 		ticks++
-		_, _ = m.Update(TickerMsg(time.Now()))
+		_, _ = m.Update(TickerMsg(now))
 		if m.renderSkipped {
 			continue
 		}
