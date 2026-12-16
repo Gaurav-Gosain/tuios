@@ -32,6 +32,9 @@ func (kp *KittyPassthrough) OnWindowMove(windowID string, newX, newY, contentOff
 		}
 
 		relativeY := p.AbsoluteLine - viewportTop
+		if p.PlacedOnAltScreen {
+			relativeY = p.AbsoluteLine + scrollOffset
+		}
 		p.HostX = newX + contentOffsetX + p.GuestX
 		p.HostY = newY + contentOffsetY + relativeY
 

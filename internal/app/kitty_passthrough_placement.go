@@ -180,6 +180,9 @@ func (kp *KittyPassthrough) RefreshAllPlacements(getAllWindows func() map[string
 		}
 
 		viewportTop := info.ScreenTop - info.ScrollOffset
+		if info.IsAltScreen {
+			viewportTop = -info.ScrollOffset
+		}
 		viewportWidth, viewportHeight := paneContentCells(info)
 
 		blockers := kp.occludersAboveInto(kp.occluderScratch[:0], info.WindowZ, allWindows, windowID)
@@ -192,7 +195,7 @@ func (kp *KittyPassthrough) RefreshAllPlacements(getAllWindows func() map[string
 
 		for key, p := range placements {
 			hostID := key.host
-			if key.slot != 0 && p.AbsoluteLine+max(p.Rows, 1) <= info.HistoryStart {
+			if key.slot != 0 && !p.PlacedOnAltScreen && p.AbsoluteLine+max(p.Rows, 1) <= info.HistoryStart {
 				kp.evictPlacement(windowID, key)
 				continue
 			}

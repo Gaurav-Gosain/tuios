@@ -74,6 +74,9 @@ func (kp *KittyPassthrough) ForwardCommand(
 		}
 	}()
 
+	if isAltScreen {
+		screenTop = 0
+	}
 	kittyPassthroughLog("ForwardCommand: action=%c, enabled=%v, imageID=%d, windowID=%s, win=(%d,%d), size=(%d,%d), cursor=(%d,%d), screenTop=%d, altScreen=%v",
 		cmd.Action, kp.enabled, cmd.ImageID, windowID[:min(8, len(windowID))], windowX, windowY, contentCols, contentRows, cursorX, cursorY, screenTop, isAltScreen)
 
