@@ -69,10 +69,6 @@ type Look struct {
 	fm   *filmView
 }
 
-// Open starts to read the file at path and returns its Look. Call it in a
-// view or a handler of the window that shows it.
-func Open(path string, o Options) *Look { return openIn(ui.Current(), path, o) }
-
 func openIn(c *ui.Context, path string, o Options) *Look {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &Look{

@@ -131,22 +131,6 @@ func letter(i int) string { return string(rune('A' + i%26)) }
 
 func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// Event reads the attempts again when sess is one of them or the judge,
-// and the person is not in the middle of a step.
-func (v *View) Event(sess string) {
-	r := v.res.Peek()
-	if v.loading.Peek() || v.busy.Peek() != "" || v.armed.Peek() != "" || r == nil {
-		return
-	}
-	ours := sess == v.judge
-	for _, a := range r.Rows {
-		ours = ours || a.Session == sess
-	}
-	if ours {
-		v.fetch()
-	}
-}
-
 func (v *View) fetch() {
 	v.gen++
 	v.loading.Set(true)

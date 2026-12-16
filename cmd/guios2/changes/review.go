@@ -42,14 +42,6 @@ func NewEditReview(body integration.EditBody, mono string, size float32) *EditRe
 	return &EditReview{body: body, mono: mono, size: size, left: ui.NewSignal(-1), done: ui.NewSignal(false)}
 }
 
-// Complete reports whether every line was in view at the current width. It
-// is reactive.
-func (r *EditReview) Complete() bool { return r.done.Get() }
-
-// Left is how many lines were not in view yet, -1 before the first layout.
-// It is reactive.
-func (r *EditReview) Left() int { return r.left.Get() }
-
 func (r *EditReview) rowH() float32 { return float32(math.Round(float64(r.size) * 1.5)) }
 
 // View shows the lines. It fills its parent.

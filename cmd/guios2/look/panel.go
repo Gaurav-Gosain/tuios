@@ -44,9 +44,6 @@ func (p *Panel) Close() {
 	p.full.Set(false)
 }
 
-// Current returns the Look the panel shows, or nil.
-func (p *Panel) Current() *Look { return p.cur.Get() }
-
 // ToggleFull lets the panel fill the stage, or puts it back beside the
 // panes.
 func (p *Panel) ToggleFull() { p.full.Update(func(f bool) bool { return !f }) }

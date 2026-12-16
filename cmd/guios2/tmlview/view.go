@@ -94,9 +94,6 @@ func New(o Options) *View {
 		acts: map[string][]tml.Action{}, text: map[string]*ui.Signal[string]{}, toasts: map[string]time.Time{}, medias: map[string]*media{}}
 }
 
-// Title is the surface's title. It is reactive.
-func (v *View) Title() string { return v.title.Get() }
-
 func (v *View) bump() { v.rev.Set(v.rev.Peek() + 1) }
 
 func (v *View) fetch() {
