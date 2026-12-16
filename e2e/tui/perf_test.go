@@ -53,13 +53,6 @@ func report(t *testing.T, d dist, what string) {
 	t.Log(d.Line(what))
 }
 
-func round(d time.Duration) time.Duration {
-	if d < time.Millisecond {
-		return d.Round(10 * time.Microsecond)
-	}
-	return d.Round(100 * time.Microsecond)
-}
-
 func waitTextAt(t *testing.T, term *tuitest.Terminal, start time.Time, substr string, timeout time.Duration) time.Duration {
 	t.Helper()
 	if err := term.WaitForText(substr, timeout); err != nil {

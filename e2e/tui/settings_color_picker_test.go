@@ -78,13 +78,6 @@ func waitSettingsOpen(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
-func waitSettingsClosed(t *testing.T, term *tuitest.Terminal) {
-	t.Helper()
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !settingsOpen(s) }, uiTimeout); err != nil {
-		t.Fatalf("the settings page never closed: %v\n%s", err, term.Snapshot())
-	}
-}
-
 func openSettings(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {

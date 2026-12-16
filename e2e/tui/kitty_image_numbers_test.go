@@ -340,16 +340,6 @@ func hostIDBySize(t *testing.T, cmds []numberedCmd, w, h int) int {
 	return id
 }
 
-func lastNaming(cmds []numberedCmd, id int) numberedCmd {
-	var last numberedCmd
-	for _, c := range cmds {
-		if a := c.keys["a"]; c.num("i") == id && (a == "p" || a == "d" || a == "T") {
-			last = c
-		}
-	}
-	return last
-}
-
 type numberedCmd struct {
 	keys     map[string]string
 	w, h     int

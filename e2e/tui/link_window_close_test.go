@@ -1,7 +1,6 @@
 package tuie2e
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,27 +16,6 @@ func victimShortID(t *testing.T, full string) string {
 		t.Fatalf("new-window --print-id printed %q, no short id in it", full)
 	}
 	return id[:8]
-}
-
-func sessionWindowIDs(t *testing.T, base, session string) []string {
-	t.Helper()
-	out, err := tuiosCLI(t, base, "list-windows", "-s", session, "--json")
-	if err != nil {
-		t.Fatalf("list-windows: %v\n%s", err, out)
-	}
-	var listing struct {
-		Windows []struct {
-			ID string `json:"id"`
-		} `json:"windows"`
-	}
-	if err := json.Unmarshal([]byte(out), &listing); err != nil {
-		t.Fatalf("list-windows JSON: %v\n%s", err, out)
-	}
-	ids := make([]string, 0, len(listing.Windows))
-	for _, w := range listing.Windows {
-		ids = append(ids, w.ID)
-	}
-	return ids
 }
 
 func waitVictimGone(t *testing.T, term *tuitest.Terminal) {

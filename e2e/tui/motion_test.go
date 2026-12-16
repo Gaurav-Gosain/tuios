@@ -376,12 +376,6 @@ func (h *hostTape) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (h *hostTape) len() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.b.Len()
-}
-
 func (h *hostTape) mark(t failer, term *tuitest.Terminal) int {
 	t.Helper()
 	read, _ := term.Progress()

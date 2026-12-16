@@ -165,18 +165,6 @@ func (a *rexApp) note(s string) {
 	a.mu.Unlock()
 }
 
-func (a *rexApp) questions() []rexQuestion {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]rexQuestion(nil), a.asked...)
-}
-
-func (a *rexApp) setAnswer(f func(q rexQuestion) map[string]any) {
-	a.mu.Lock()
-	a.answer = f
-	a.mu.Unlock()
-}
-
 func pickRow(id string) map[string]any { return map[string]any{"ids": []string{id}} }
 func typeText(s string) map[string]any { return map[string]any{"text": s} }
 func cancelQuestion() map[string]any   { return map[string]any{"cancelled": true} }

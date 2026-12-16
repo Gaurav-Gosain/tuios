@@ -728,15 +728,6 @@ func gridCellAfter(s tuitest.Screen, row, col int, want string) int {
 	return -1
 }
 
-func gridCellBefore(s tuitest.Screen, row, col int, want string) int {
-	for c := col - 1; c >= 0; c-- {
-		if s.Cell(c, row).Content == want {
-			return c
-		}
-	}
-	return -1
-}
-
 type dropShell struct {
 	name                    string
 	start, ready, readyMark string
