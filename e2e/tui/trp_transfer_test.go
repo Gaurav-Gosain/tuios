@@ -111,18 +111,20 @@ func TestTRPResumesACutCopy(t *testing.T) {
 	if parts := trpPartFiles(t, farHome); len(parts) != 0 {
 		t.Fatalf("ASSERTION: the far machine kept the bytes of a finished transfer: %v", parts)
 	}
-	if log := trpReadLog(srv.log); !strings.Contains(log, "kept for a resume") || !strings.Contains(log, "resumed at byte") {
-		t.Fatalf("ASSERTION: the server did not keep the cut bytes and resume from them:\n%s", log)
-	}
+	waitUntil(t, "the server never logged that it kept the cut bytes and resumed from them", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		return strings.Contains(log, "kept for a resume") && strings.Contains(log, "resumed at byte"), log
+	})
 
 	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/up.bin"))
 	record("cp big.bin far:/up.bin again", out)
 	if err != nil || !strings.Contains(out, "Nothing to copy") {
 		t.Fatalf("ASSERTION: a second copy of the same file sent the bytes again: %v: %s", err, out)
 	}
-	if log := trpReadLog(srv.log); !strings.Contains(log, "holds the same bytes") {
-		t.Fatalf("ASSERTION: the server did not see that it holds the file:\n%s", log)
-	}
+	waitUntil(t, "the server never logged that it holds the file", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		return strings.Contains(log, "holds the same bytes"), log
+	})
 
 	downDir := t.TempDir()
 	down := filepath.Join(downDir, "down.bin")
