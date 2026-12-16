@@ -1,0 +1,538 @@
+package cell
+
+import (
+	"bytes"
+	"hash/maphash"
+	"math/bits"
+	"strconv"
+	"unsafe"
+)
+
+// Caps are the terminal features an Encoder may use.
+type Caps uint16
+
+const (
+	// CapECH allows ECH (CSI n X) to erase runs of blanks.
+	CapECH Caps = 1 << iota
+	// CapREP allows REP (CSI n b) to repeat a character.
+	CapREP
+	// CapScroll allows scroll regions (DECSTBM) with SU and SD.
+	CapScroll
+	// CapSync wraps each frame in synchronized output (mode 2026).
+	CapSync
+	// CapHyperlinks writes OSC 8 hyperlinks. Without it links are dropped.
+	CapHyperlinks
+	// CapUnderlineStyles writes curly, dotted, dashed and double underlines
+	// and underline colours. Without it every underline is single.
+	CapUnderlineStyles
+	// CapBCE says erases fill with the current background colour.
+	CapBCE
+)
+
+// DefaultCaps is what xterm-compatible terminals from the last years have.
+const DefaultCaps = CapECH | CapREP | CapScroll | CapSync | CapHyperlinks | CapUnderlineStyles | CapBCE
+
+// Cursor is where the terminal cursor goes after a frame.
+type Cursor struct {
+	X, Y    int
+	Visible bool
+}
+
+// Encoder turns buffers into terminal output. It keeps a copy of what the
+// terminal shows and writes only the difference. An Encoder is for one
+// terminal and is not safe for concurrent use.
+type Encoder struct {
+	Caps Caps
+
+	front *Buffer
+	tab   *Table
+	gen   uint32
+
+	pen     uint16
+	penLink uint32
+	penOK   bool
+	cx, cy  int
+	shown   int8 // cursor: -1 unknown, 0 hidden, 1 shown
+
+	check  []uint64
+	params []byte
+	alt    []byte
+
+	seed    maphash.Seed
+	oldHash []uint64
+	newHash []uint64
+	oldnum  []int
+	hashtab []hashEntry
+}
+
+// NewEncoder returns an encoder for a terminal with caps. Its first frame
+// clears the screen and draws everything.
+func NewEncoder(caps Caps) *Encoder {
+	return &Encoder{Caps: caps, cx: -1, cy: -1, shown: -1, seed: maphash.MakeSeed()}
+}
+
+// Invalidate makes the next frame clear the screen and draw everything, for
+// example after the terminal was resized or written to by someone else.
+func (e *Encoder) Invalidate() {
+	e.front = nil
+	e.penOK = false
+	e.cx, e.cy = -1, -1
+	e.shown = -1
+}
+
+// Front returns the encoder's copy of the screen. Do not change it.
+func (e *Encoder) Front() *Buffer { return e.front }
+
+// Encode appends to dst the bytes that change the screen into next and put
+// the cursor at cur, and returns the extended slice. It reads the dirty rows
+// of next and clears them. When nothing changed it appends nothing.
+func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
+	full := e.front == nil || e.front.W != next.W || e.front.H != next.H ||
+		e.tab != next.Tab || e.gen != next.Tab.gen
+	if !full && next.DirtyRows() == 0 && e.cursorDone(cur) {
+		return dst
+	}
+	start := len(dst)
+	sync := e.Caps&CapSync != 0
+	if sync {
+		dst = append(dst, "\x1b[?2026h"...)
+	}
+	body := len(dst)
+	shown, hid := e.shown, false
+	if !sync && e.shown != 0 {
+		dst = append(dst, "\x1b[?25l"...)
+		e.shown, hid = 0, true
+	}
+	mark := len(dst)
+	scrolled := false
+	e.newHash = e.newHash[:0]
+	if full {
+		e.tab, e.gen = next.Tab, next.Tab.gen
+		if e.front == nil || e.front.W != next.W || e.front.H != next.H {
+			e.front = NewBuffer(next.W, next.H, next.Tab)
+		} else {
+			e.front.Tab = next.Tab
+			e.front.Fill(Rect{0, 0, next.W, next.H}, Blank)
+		}
+		e.penOK = false
+		dst = e.setPen(dst, 0)
+		dst = append(dst, "\x1b[H\x1b[2J"...)
+		e.cx, e.cy = 0, 0
+		e.oldHash = e.oldHash[:0]
+		e.check = append(e.check[:0], next.Dirty...)
+		for i := range e.check {
+			e.check[i] = ^uint64(0)
+		}
+	} else {
+		e.check = append(e.check[:0], next.Dirty...)
+		if e.Caps&CapScroll != 0 && next.DirtyRows()*4 >= next.H && next.H > 2 {
+			dst = e.scrollOptimize(dst, next)
+			scrolled = true
+		}
+	}
+	for wi, w := range e.check {
+		for w != 0 {
+			b := w & -w
+			y := wi*64 + bitIndex(b)
+			w ^= b
+			if y >= next.H {
+				break
+			}
+			dst = e.line(dst, next, y)
+		}
+	}
+	next.ClearDirty()
+	if len(e.newHash) == next.H && scrolled {
+		e.oldHash, e.newHash = e.newHash, e.oldHash[:0]
+	} else if len(dst) > mark {
+		e.oldHash = e.oldHash[:0]
+	}
+	if hid && len(dst) == mark {
+		// Nothing changed on screen: take the hide back.
+		dst = dst[:body]
+		e.shown = shown
+	}
+	dst = e.placeCursor(dst, cur)
+	if len(dst) == body {
+		return dst[:start]
+	}
+	if sync {
+		dst = append(dst, "\x1b[?2026l"...)
+	}
+	return dst
+}
+
+func bitIndex(b uint64) int { return bits.TrailingZeros64(b) }
+
+func (e *Encoder) cursorDone(cur Cursor) bool {
+	if cur.Visible {
+		return e.shown == 1 && e.cx == cur.X && e.cy == cur.Y
+	}
+	return e.shown == 0
+}
+
+func (e *Encoder) placeCursor(dst []byte, cur Cursor) []byte {
+	if !cur.Visible {
+		if e.shown != 0 {
+			dst = append(dst, "\x1b[?25l"...)
+			e.shown = 0
+		}
+		return dst
+	}
+	if cur.X >= 0 && cur.Y >= 0 && cur.X < e.front.W && cur.Y < e.front.H {
+		dst = e.move(dst, cur.X, cur.Y)
+	}
+	if e.shown != 1 {
+		dst = append(dst, "\x1b[?25h"...)
+		e.shown = 1
+	}
+	return dst
+}
+
+// cells64 returns a row as words, one per cell.
+func cells64(row []Cell) []uint64 {
+	if len(row) == 0 {
+		return nil
+	}
+	return unsafe.Slice((*uint64)(unsafe.Pointer(&row[0])), len(row))
+}
+
+// line writes the difference between the front row y and next's row y.
+func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
+	old, nw := e.front.Row(y), next.Row(y)
+	if bytes.Equal(rowBytes(old), rowBytes(nw)) {
+		return dst
+	}
+	ow, nwd := cells64(old), cells64(nw)
+	w := len(nw)
+	x0 := 0
+	for x0 < w && ow[x0] == nwd[x0] {
+		x0++
+	}
+	x1 := w - 1
+	for x1 > x0 && ow[x1] == nwd[x1] {
+		x1--
+	}
+	for x0 > 0 && (nw[x0].Width == 0 || old[x0].Width == 0) {
+		x0--
+	}
+	for x1+1 < w && (nw[x1+1].Width == 0 || old[x1+1].Width == 0) {
+		x1++
+	}
+	if nw[x1].Width == 2 && x1+1 < w {
+		x1++
+	}
+
+	// A run of one erasable blank at the end of the row is an erase to the
+	// end of the line.
+	end, el := x1, false
+	if last := nw[w-1]; last.IsBlank() && e.canErase(last.Style) {
+		t := w - 1
+		for t > x0 && nwd[t-1] == nwd[w-1] {
+			t--
+		}
+		if t <= x1 && x1-t+1 > 3 {
+			end, el = t-1, true
+		}
+	}
+
+	for x := x0; x <= end; {
+		c := nw[x]
+		if c.Width == 0 {
+			x++
+			continue
+		}
+		if nwd[x] == ow[x] {
+			r := 1
+			for x+r <= end && nwd[x+r] == ow[x+r] {
+				r++
+			}
+			if e.cx == x && e.cy == y && r <= 4 && e.plainRun(nw[x:x+r]) {
+				for _, c := range nw[x : x+r] {
+					dst = append(dst, byte(c.Rune))
+				}
+				e.cx += r
+			}
+			x += r
+			continue
+		}
+		// A run of one erasable blank: ECH.
+		if e.Caps&CapECH != 0 && c.IsBlank() && e.canErase(c.Style) {
+			r := 1
+			for x+r <= end && nwd[x+r] == nwd[x] {
+				r++
+			}
+			if r >= 8 {
+				dst = e.move(dst, x, y)
+				dst = e.setPen(dst, c.Style)
+				dst = append(dst, "\x1b["...)
+				dst = strconv.AppendInt(dst, int64(r), 10)
+				dst = append(dst, 'X')
+				x += r
+				continue
+			}
+		}
+		// A run of one narrow character: REP.
+		if e.Caps&CapREP != 0 && c.Flags == 0 && c.Width == 1 && c.Rune >= 0x20 {
+			r := 1
+			for x+r <= end && nwd[x+r] == nwd[x] {
+				r++
+			}
+			n := runeLen(c.Rune)
+			if (r-1)*n > 4+digits(r-1) {
+				dst = e.move(dst, x, y)
+				dst = e.setPen(dst, c.Style)
+				dst = appendRune(dst, rune(c.Rune))
+				dst = append(dst, "\x1b["...)
+				dst = strconv.AppendInt(dst, int64(r-1), 10)
+				dst = append(dst, 'b')
+				e.advance(r, w)
+				x += r
+				continue
+			}
+		}
+		dst = e.move(dst, x, y)
+		dst = e.setPen(dst, c.Style)
+		dst = next.appendText(dst, c)
+		e.advance(int(c.Width), w)
+		x += int(c.Width)
+	}
+	if el {
+		dst = e.move(dst, end+1, y)
+		dst = e.setPen(dst, nw[w-1].Style)
+		dst = append(dst, "\x1b[K"...)
+	}
+	copy(old, nw)
+	return dst
+}
+
+// advance moves the known cursor n columns right. At the right margin the
+// terminal holds a pending wrap, so the column becomes unknown.
+func (e *Encoder) advance(n, w int) {
+	e.cx += n
+	if e.cx >= w {
+		e.cx = -1
+	}
+}
+
+// plainRun reports whether every cell of run is a narrow ASCII character in
+// the pen's style, so writing it again moves the cursor as cheaply as a
+// cursor move.
+func (e *Encoder) plainRun(run []Cell) bool {
+	if !e.penOK {
+		return false
+	}
+	for _, c := range run {
+		if c.Flags != 0 || c.Width != 1 || c.Rune >= 0x80 || c.Rune < 0x20 || c.Style != e.pen {
+			return false
+		}
+	}
+	return true
+}
+
+// canErase reports whether an erase in style s leaves blanks that look like
+// blanks in s.
+func (e *Encoder) canErase(s uint16) bool {
+	st := e.tab.style(s)
+	if !st.erasable() {
+		return false
+	}
+	return st.Bg == 0 || e.Caps&CapBCE != 0
+}
+
+func runeLen(r uint32) int {
+	switch {
+	case r < 0x80:
+		return 1
+	case r < 0x800:
+		return 2
+	case r < 0x10000:
+		return 3
+	}
+	return 4
+}
+
+func digits(n int) int {
+	d := 1
+	for n >= 10 {
+		n /= 10
+		d++
+	}
+	return d
+}
+
+// setPen sets the terminal's style to id with the fewest bytes.
+func (e *Encoder) setPen(dst []byte, id uint16) []byte {
+	if e.penOK && e.pen == id {
+		return dst
+	}
+	to := e.tab.style(id)
+	styled := e.Caps&CapUnderlineStyles != 0
+	full := fullParams(e.alt[:0], to, styled)
+	e.alt = full
+	if e.penOK {
+		from := e.tab.style(e.pen)
+		delta := deltaParams(e.params[:0], from, to, styled)
+		e.params = delta
+		if len(delta) <= len(full)+2 {
+			if len(delta) > 0 {
+				dst = append(dst, "\x1b["...)
+				dst = append(dst, delta...)
+				dst = append(dst, 'm')
+			}
+			goto link
+		}
+	}
+	if len(full) == 0 {
+		dst = append(dst, "\x1b[m"...)
+	} else {
+		dst = append(dst, "\x1b[0;"...)
+		dst = append(dst, full...)
+		dst = append(dst, 'm')
+	}
+link:
+	link := to.Link
+	if e.Caps&CapHyperlinks == 0 {
+		link = 0
+	}
+	if link != e.penLink || !e.penOK && link != 0 {
+		if link == 0 {
+			dst = append(dst, "\x1b]8;;\x1b\\"...)
+		} else {
+			l := e.tab.LinkOf(link)
+			dst = append(dst, "\x1b]8;"...)
+			if l.ID != "" {
+				dst = append(dst, "id="...)
+				dst = append(dst, l.ID...)
+			}
+			dst = append(dst, ';')
+			dst = append(dst, l.URI...)
+			dst = append(dst, "\x1b\\"...)
+		}
+		e.penLink = link
+	}
+	e.pen, e.penOK = id, true
+	return dst
+}
+
+// move moves the cursor to x, y with the fewest bytes.
+func (e *Encoder) move(dst []byte, x, y int) []byte {
+	if e.cx == x && e.cy == y {
+		return dst
+	}
+	// Absolute: CUP.
+	best, how := cupCost(x, y), 0
+	if e.cy >= 0 {
+		dy := y - e.cy
+		v := vCost(dy)
+		if e.cx >= 0 {
+			if c := v + hCost(e.cx, x); c < best {
+				best, how = c, 1
+			}
+		}
+		if dy >= 0 {
+			// CR, then LF for each row down, then forward from column 0.
+			if c := 1 + dy + hCost(0, x); c < best {
+				best, how = c, 2
+			}
+		}
+	}
+	switch how {
+	case 0:
+		dst = append(dst, "\x1b["...)
+		if x == 0 && y == 0 {
+			dst = append(dst, 'H')
+			break
+		}
+		dst = strconv.AppendInt(dst, int64(y+1), 10)
+		if x > 0 {
+			dst = append(dst, ';')
+			dst = strconv.AppendInt(dst, int64(x+1), 10)
+		}
+		dst = append(dst, 'H')
+	case 1:
+		dst = appendV(dst, y-e.cy)
+		dst = appendH(dst, e.cx, x)
+	case 2:
+		dst = append(dst, '\r')
+		for range y - e.cy {
+			dst = append(dst, '\n')
+		}
+		dst = appendH(dst, 0, x)
+	}
+	e.cx, e.cy = x, y
+	return dst
+}
+
+func cupCost(x, y int) int {
+	if x == 0 && y == 0 {
+		return 3
+	}
+	c := 3 + digits(y+1)
+	if x > 0 {
+		c += 1 + digits(x+1)
+	}
+	return c
+}
+
+func csiCost(n int) int {
+	if n == 1 {
+		return 3
+	}
+	return 3 + digits(n)
+}
+
+func vCost(dy int) int {
+	switch {
+	case dy == 0:
+		return 0
+	case dy < 0:
+		return csiCost(-dy)
+	}
+	return csiCost(dy)
+}
+
+func hCost(from, to int) int {
+	switch {
+	case to == from:
+		return 0
+	case to > from:
+		return csiCost(to - from)
+	}
+	return min(from-to, csiCost(from-to))
+}
+
+func appendCSI(dst []byte, n int, final byte) []byte {
+	dst = append(dst, "\x1b["...)
+	if n != 1 {
+		dst = strconv.AppendInt(dst, int64(n), 10)
+	}
+	return append(dst, final)
+}
+
+func appendV(dst []byte, dy int) []byte {
+	switch {
+	case dy < 0:
+		return appendCSI(dst, -dy, 'A')
+	case dy > 0:
+		return appendCSI(dst, dy, 'B')
+	}
+	return dst
+}
+
+func appendH(dst []byte, from, to int) []byte {
+	switch {
+	case to > from:
+		return appendCSI(dst, to-from, 'C')
+	case to < from:
+		n := from - to
+		if n <= csiCost(n) {
+			for range n {
+				dst = append(dst, '\b')
+			}
+			return dst
+		}
+		return appendCSI(dst, n, 'D')
+	}
+	return dst
+}
