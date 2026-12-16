@@ -576,6 +576,13 @@ know the offset of the next one. With caps bit 2, an InputAck frame can come
 before a PaneOutput frame (section 7.4). A client skips other frame types on
 this stream.
 
+A PaneOutput frame with an empty body is a mark at the offset of the next
+byte. A mark takes no bytes. The server sends a mark where an Attach message
+for the pane has that offset in `pane_seq` and replaces the screen of the
+pane. The client holds the output after the mark until it has handled that
+message. A client that does not use marks skips the empty frame. A new
+stream does not send again a mark at its first offset.
+
 The server keeps the newest output of each pane in a ring. When a client
 falls so far behind that the ring drops bytes that the server did not send,
 the server ends the stream. It then opens a new pane-output stream for the

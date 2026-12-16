@@ -13,9 +13,9 @@ import (
 // output since it started. A client that comes back after a lost link names
 // the offset it holds, and the ring sends what it missed.
 //
-// The ring also keeps image references by offset (AddRef). A reference takes
-// no bytes in the ring, and it is dropped once the ring drops the bytes before
-// it.
+// The ring also keeps image references (AddRef) and marks (AddMark) by
+// offset. They take no bytes in the ring, and each is dropped once the ring
+// drops the bytes before it.
 type OutputRing struct {
 	mu    sync.Mutex
 	buf   []byte
@@ -80,11 +80,25 @@ func (r *OutputRing) AddRef(ref ImageRef) {
 	r.mu.Unlock()
 }
 
+// AddMark puts a mark at the end of the ring and returns its offset. A pane
+// output stream sends it as an empty PaneOutput frame at that offset. A
+// client reads it with PaneOutput.Mark, in order with the bytes. A client that
+// does not read marks skips the empty frame.
+func (r *OutputRing) AddMark() uint64 {
+	r.mu.Lock()
+	at := r.end
+	r.refs = append(r.refs, ImageRef{Seq: at, mark: true})
+	close(r.ready)
+	r.ready = make(chan struct{})
+	r.mu.Unlock()
+	return at
+}
+
 func (r *OutputRing) dropRefsLocked() {
 	start := r.startLocked()
 	n := 0
 	for n < len(r.refs) && r.refs[n].Seq < start {
-		if r.Dropped != nil {
+		if r.Dropped != nil && !r.refs[n].mark {
 			r.Dropped(r.refs[n])
 		}
 		n++
@@ -216,8 +230,18 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 		return err
 	}
 	done := 0
+	first := true
 	for {
 		for _, ref := range refs {
+			if ref.mark {
+				if !first {
+					if err := w.WriteFrame(frame.TypePaneOutput, nil); err != nil {
+						return err
+					}
+				}
+				done++
+				continue
+			}
 			if s.Ref != nil {
 				s.Ref(ref)
 			}
@@ -226,6 +250,7 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 			}
 			done++
 		}
+		first = false
 		if len(data) > 0 {
 			if err := writeOutput(st, w, s.InputAck, data); err != nil {
 				return err
@@ -289,7 +314,10 @@ type PaneOutput struct {
 	// InputAck, when set, is called with the seq of each InputAck on the
 	// stream (caps bit 2).
 	InputAck func(uint64)
-	buf      []byte
+	// Mark, when set, is called with the offset of each mark (an empty
+	// PaneOutput frame, see OutputRing.AddMark), when Seq is that offset.
+	Mark func(uint64)
+	buf  []byte
 }
 
 // ReadPaneOutput reads the header of a pane output stream.
@@ -330,6 +358,12 @@ func (p *PaneOutput) Read(b []byte) (int, error) {
 			continue
 		}
 		if f.Type != frame.TypePaneOutput {
+			continue
+		}
+		if len(f.Body) == 0 {
+			if p.Mark != nil {
+				p.Mark(p.Seq)
+			}
 			continue
 		}
 		p.buf = append(p.buf[:0], f.Body...)

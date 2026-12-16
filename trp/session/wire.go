@@ -690,6 +690,7 @@ type ImageRef struct {
 	Cols        uint32
 	Rows        uint32
 	Keys        string
+	mark        bool
 }
 
 // Append encodes m.
