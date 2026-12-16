@@ -485,6 +485,9 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			return nil
 		}
 		if pty := session.GetPTY(ptyID); pty != nil {
+			if data = pasteForPane(data, pty.BracketedPasteOn()); len(data) == 0 {
+				return nil
+			}
 			debugLog("[DEBUG] Writing %d bytes to PTY %s", len(data), shortID(ptyID))
 			if _, err := pty.Write(data); errors.Is(err, errPaneInputBusy) {
 				_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")

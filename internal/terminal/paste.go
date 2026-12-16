@@ -12,10 +12,11 @@ func SanitizePaste(text string) string { return vt.SanitizePaste(text) }
 
 // PastePayload is the bytes a paste of text sends to this window's
 // application: the text without control characters, wrapped in the bracketed
-// paste delimiters when the application turned bracketed paste on.
+// paste delimiters when the application turned bracketed paste on. With
+// FramePastes the delimiters are always there, and the daemon decides.
 func (w *Window) PastePayload(text string) []byte {
 	text = SanitizePaste(text)
-	if w != nil && w.Terminal != nil && w.Terminal.BracketedPasteEnabled() {
+	if w != nil && (w.FramePastes || w.Terminal != nil && w.Terminal.BracketedPasteEnabled()) {
 		return []byte(bracketedPasteStart + text + bracketedPasteEnd)
 	}
 	return []byte(text)

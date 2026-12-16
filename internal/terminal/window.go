@@ -279,9 +279,12 @@ type Window struct {
 	// Vim-style copy mode
 	CopyMode *CopyMode // Copy mode state (nil when not active)
 	// Daemon session support
-	PTYID             string                   // ID of daemon-managed PTY (empty for local PTYs)
-	DaemonMode        bool                     // True when PTY is managed by daemon
-	DaemonWriteFunc   func([]byte) error       // Callback for sending input to daemon PTY
+	PTYID           string             // ID of daemon-managed PTY (empty for local PTYs)
+	DaemonMode      bool               // True when PTY is managed by daemon
+	DaemonWriteFunc func([]byte) error // Callback for sending input to daemon PTY
+	// FramePastes makes every paste go in bracketed paste markers, for a
+	// daemon that takes them off when the pane has the mode off.
+	FramePastes       bool
 	DaemonResizeFunc  func(w, h int) error     // Callback for resizing daemon PTY
 	DaemonCloseFunc   func()                   // Callback when window is closed (to notify daemon)
 	OnProcessExit     func()                   // Callback when PTY process exits (to close window)

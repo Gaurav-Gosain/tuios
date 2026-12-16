@@ -47,9 +47,16 @@ const (
 	// it from the welcome. It needs nothing from the client, so a client may
 	// leave it out of its hello. See client_away.go.
 	FeatureClientAway Feature = "client-away"
+	// FeaturePasteFrames: the client sends every host paste inside bracketed
+	// paste markers, and the daemon takes the markers off when the pane has
+	// bracketed paste off at the moment it writes. The daemon reads the
+	// pane's mode from its own emulator, which is ahead of the client's copy,
+	// so a paste that lands right as a shell prompt turns the mode on is not
+	// typed into the shell. See pasteForPane.
+	FeaturePasteFrames Feature = "paste-frames"
 )
 
-var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway}
+var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway, FeaturePasteFrames}
 
 func featureOn(f Feature) bool {
 	switch f {
@@ -63,6 +70,8 @@ func featureOn(f Feature) bool {
 		return testknob.String("graphics_hold") != "off"
 	case FeatureClientAway:
 		return testknob.String("client_away") != "off"
+	case FeaturePasteFrames:
+		return testknob.String("paste_frames") != "off"
 	}
 	return true
 }
