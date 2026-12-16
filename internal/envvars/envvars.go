@@ -148,6 +148,8 @@ var All = []Var{
 	{"TUIOS_STATS_FILE", Debug, "A file the client writes its tick and render counts to, when it gets SIGUSR1 and at exit.", "internal/app/tick_stats.go"},
 	{"TUIOS_SUBAGENT_FADE_SECONDS", Timing, "Seconds a finished subagent stays on its agent's row.", "internal/session/agent_subagents.go"},
 	{"TUIOS_TAPE_AUTORUN", Setting, "off, ask or auto: what to do with a project tape. It wins over [tape] autorun. For CI and demos.", "internal/app/tape_detect.go"},
+	{"TUIOS_TEST_CAST_DIR", Test, "A folder for the cast a failed apptest or e2e test writes. Each cast is an asciicast v3 file to play from the failure.", "internal/testcast/keep.go"},
+	{"TUIOS_TEST_CAST_LIMIT", Test, "The most bytes of a test's timeline that a failed test keeps in its cast. The default is 4 MiB.", "internal/testcast/testcast.go"},
 	{"TUIOS_TEST_ISOLATED", Test, "Marks a process that a test run started.", "internal/testutil"},
 	{"TUIOS_TEST_KNOBS", Test, "The test suites' switches, as comma-separated name=value pairs.", "internal/testknob/testknob.go"},
 	{"TUIOS_TML_LINK_LEGACY", Test, "Set to 1 for the older way a TML surface is linked.", "internal/session/tml_surface.go"},

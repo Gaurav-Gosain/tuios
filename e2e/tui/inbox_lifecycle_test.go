@@ -120,6 +120,7 @@ func TestNextFinishedWalksUnseenTurns(t *testing.T) {
 
 func waitText(t *testing.T, term *tuitest.Terminal, what string, want ...string) {
 	t.Helper()
+	end := castWait(t, what, uiTimeout)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		for _, w := range want {
@@ -129,8 +130,10 @@ func waitText(t *testing.T, term *tuitest.Terminal, what string, want ...string)
 		}
 		return true
 	}, uiTimeout); err != nil {
+		end("timeout", "waiting for "+what)
 		t.Fatalf("waiting for %s: %v\n%s", what, err, term.Snapshot())
 	}
+	end("satisfied", "")
 }
 
 // TestRailMarksAFinishedTurnUnread: a finished turn the person dismissed from

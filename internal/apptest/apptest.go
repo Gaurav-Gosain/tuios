@@ -9,6 +9,9 @@
 // passing while the model's internals are rearranged, and fails when what a
 // person sees changes.
 //
+// A test that fails writes a cast of the run (package testcast): every frame
+// it read, every input it sent, and the screen when it failed.
+//
 // Only tests import this package. The model, the theme and the input handler
 // are process globals, so tests that use it do not run in parallel.
 package apptest
@@ -38,6 +41,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/input"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/testcast"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -85,11 +89,15 @@ type Fixture struct {
 	// M is the model. A test reads from it what the screen cannot show (the
 	// layout mode, whether tiling is on) and never writes to it: a state the
 	// test sets by hand is one no person or daemon can produce.
-	M      *app.OS
-	w, h   int
-	screen *vt.Emulator
-	pushes int
+	M         *app.OS
+	w, h      int
+	screen    *vt.Emulator
+	pushes    int
+	cast      *testcast.Recorder
+	lastFrame string
 }
+
+const castPace = 400 * time.Millisecond
 
 // New builds a client model the way an attached client starts: the model is
 // made, the host reports its size, and the client attaches to the session,
@@ -142,6 +150,8 @@ func New(t testing.TB, opts ...Option) *Fixture {
 		app.SetInputHandler(nil)
 		theme.SetColorProfile(prevProfile)
 	})
+	f.cast = testcast.New(s.w, s.h, testcast.Paced(castPace))
+	t.Cleanup(f.keepCast)
 
 	f.attach(s)
 	return f
@@ -184,8 +194,20 @@ func (f *Fixture) attach(s *setup) {
 	f.Send(tea.WindowSizeMsg{Width: s.w, Height: s.h})
 }
 
+func (f *Fixture) keepCast() {
+	f.t.Helper()
+	if f.t.Failed() {
+		f.draw()
+		if f.cast.Failures() == 0 {
+			f.cast.Fail("the test failed on this screen; the test log has the message")
+		}
+	}
+	testcast.Keep(f.t, f.cast, "", "")
+}
+
 func (f *Fixture) push(state *session.SessionState) {
 	f.t.Helper()
+	f.cast.Mark("daemon push")
 	f.pushes++
 	state.Version = f.pushes
 	f.Send(app.StateSyncMsg{State: state})
@@ -300,6 +322,7 @@ func (f *Fixture) run(cmd tea.Cmd, depth int) {
 func (f *Fixture) Keys(names ...string) {
 	f.t.Helper()
 	for _, name := range names {
+		f.cast.Sent(testcast.InputNote{Action: "key", Key: name})
 		f.Send(keyPress(name))
 	}
 }
@@ -307,6 +330,7 @@ func (f *Fixture) Keys(names ...string) {
 // Type types text one character at a time.
 func (f *Fixture) Type(text string) {
 	f.t.Helper()
+	f.cast.Sent(testcast.InputNote{Action: "type", Text: text})
 	for _, r := range text {
 		f.Send(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
@@ -316,6 +340,7 @@ func (f *Fixture) Type(text string) {
 // run one. It fails the test when no action has the name.
 func (f *Fixture) Action(name string) {
 	f.t.Helper()
+	f.cast.Mark("action " + name)
 	handled, cmd := input.RunActionByName(name, f.M)
 	if !handled {
 		f.t.Fatalf("apptest: no action named %q", name)
@@ -326,10 +351,11 @@ func (f *Fixture) Action(name string) {
 // Wheel turns the wheel at a cell, down for a positive dy.
 func (f *Fixture) Wheel(x, y, dy int) {
 	f.t.Helper()
-	button := tea.MouseWheelDown
+	button, name := tea.MouseWheelDown, "wheel_down"
 	if dy < 0 {
-		button, dy = tea.MouseWheelUp, -dy
+		button, name, dy = tea.MouseWheelUp, "wheel_up", -dy
 	}
+	f.cast.Sent(testcast.InputNote{Action: "wheel", Button: name, At: &testcast.Cell{Row: y, Col: x}, Count: dy})
 	for range dy {
 		f.Send(tea.MouseWheelMsg(tea.Mouse{X: x, Y: y, Button: button}))
 	}
@@ -393,8 +419,13 @@ func (f *Fixture) draw() *vt.Emulator {
 		}
 		fmt.Fprintf(&b, "\x1b[%d;1H\x1b[0m%s", y+1, line)
 	}
-	if _, err := f.screen.Write([]byte(b.String())); err != nil {
+	frame := b.String()
+	if _, err := f.screen.Write([]byte(frame)); err != nil {
 		f.t.Fatalf("apptest: write frame: %v", err)
+	}
+	if frame != f.lastFrame {
+		f.lastFrame = frame
+		f.cast.Frame(frame)
 	}
 	return f.screen
 }
@@ -532,6 +563,7 @@ func finishKey(msg tea.KeyPressMsg, name string) tea.KeyPressMsg {
 // Click is a left button press and release at a cell.
 func (f *Fixture) Click(x, y int) {
 	f.t.Helper()
+	f.cast.Sent(testcast.InputNote{Action: "click", Button: "left", At: &testcast.Cell{Row: y, Col: x}})
 	m := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}
 	f.Send(tea.MouseClickMsg(m))
 	f.Send(tea.MouseReleaseMsg(m))
@@ -545,6 +577,7 @@ func (f *Fixture) Click(x, y int) {
 // message, so a motion that is not held back is drawn before the tick.
 func (f *Fixture) Hover(x, y int) {
 	f.t.Helper()
+	f.cast.Sent(testcast.InputNote{Action: "mouse", Mouse: "motion", Button: "none", At: &testcast.Cell{Row: y, Col: x}})
 	f.Send(tea.MouseMotionMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseNone}))
 	f.frame()
 	f.Send(app.TickerMsg(time.Now()))
@@ -554,6 +587,7 @@ func (f *Fixture) Hover(x, y int) {
 // and lets go there, as a selection or a move is made.
 func (f *Fixture) Drag(x0, y0, x1, y1 int) {
 	f.t.Helper()
+	f.cast.Sent(testcast.InputNote{Action: "drag", Button: "left", At: &testcast.Cell{Row: y0, Col: x0}, To: &testcast.Cell{Row: y1, Col: x1}})
 	f.Send(tea.MouseClickMsg(tea.Mouse{X: x0, Y: y0, Button: tea.MouseLeft}))
 	f.Send(tea.MouseMotionMsg(tea.Mouse{X: x1, Y: y1, Button: tea.MouseLeft}))
 	f.Send(tea.MouseReleaseMsg(tea.Mouse{X: x1, Y: y1, Button: tea.MouseLeft}))

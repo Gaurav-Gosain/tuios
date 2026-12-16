@@ -88,6 +88,7 @@ func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 func sendKeys(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	for _, k := range keys {
+		castKey(t, term, k)
 		if err := term.SendKeys(k); err != nil {
 			t.Fatalf("press %q: %v", k, err)
 		}

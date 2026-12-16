@@ -44,13 +44,16 @@ func waitUntil(t failer, what string, timeout time.Duration, probe func() (done 
 	start := time.Now()
 	deadline := start.Add(timeout)
 	pace := newPollPace(pollMax)
+	end := castWait(t, what, timeout)
 	var state string
 	for {
 		var done bool
 		if done, state = probe(); done {
+			end("satisfied", "")
 			return
 		}
 		if !time.Now().Before(deadline) {
+			end("timeout", "ASSERTION: "+what)
 			t.Fatalf("ASSERTION: %s\nwaited %s, the last state was:\n%s", what, time.Since(start).Round(time.Millisecond), state)
 		}
 		pace.waitUntil(deadline)

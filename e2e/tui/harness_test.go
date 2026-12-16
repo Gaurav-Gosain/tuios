@@ -378,18 +378,16 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	if clientDir == "" {
 		clientDir = workDirIn(t, base)
 	}
+	tee := newCastTee(cols, rows, logFile, o.out)
 	opts := []tuitest.Option{
 		tuitest.WithSize(cols, rows),
 		tuitest.WithTerm("xterm-256color"),
 		tuitest.WithEnv(env...),
-		tuitest.WithLog(logFile),
 		tuitest.WithDir(clientDir),
 		tuitest.WithSixel(),
 		tuitest.WithCellSize(hostCellSize(o.env)),
 	}
-	if o.out != nil {
-		opts = append(opts, tuitest.WithOutputMirror(o.out))
-	}
+	opts = append(opts, tee.options()...)
 	opts = append(opts, traceOptions(t)...)
 	var term *tuitest.Terminal
 	if simOn {
@@ -402,6 +400,7 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 		marks = simSettleMarksOf(term)
 	}
 	traceClient(t, term)
+	recordCast(t, tee, term)
 	clientStarts.Store(term, clientStart{at: time.Now(), events: eventsLog, marks: marks})
 	clientBases.Store(term, base)
 	return term
