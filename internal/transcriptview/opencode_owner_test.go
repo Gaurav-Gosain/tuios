@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -117,6 +118,40 @@ func TestProcNetOwner(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := procNetOwner(bytes.NewReader([]byte(procNetHeader+c.table)), fixtureConn, c.uid); got != c.want {
 				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestProcNetOwnerWaitsForTheAccept: an established row that the listener
+// has not accepted yet has inode 0, and older kernels print uid 0 for it
+// whoever listens. A daemon that runs as root read that row as its own and
+// sent the password to another user's listener.
+func TestProcNetOwnerWaitsForTheAccept(t *testing.T) {
+	withInode := func(row, inode string) string {
+		f := strings.Fields(row)
+		f[9] = inode
+		return "   " + strings.Join(f, " ") + "\n"
+	}
+	listener := procNetRow("0100007F:C0DE", "00000000:0000", "0A", 1001)
+	client := procNetRow("0100007F:C822", "0100007F:C0DE", "01", 0)
+	queued := withInode(procNetRow("0100007F:C0DE", "0100007F:C822", "01", 0), "0")
+	queuedOwn := withInode(procNetRow("0100007F:C0DE", "0100007F:C822", "01", 1000), "0")
+	synRecv := withInode(procNetRow("0100007F:C0DE", "0100007F:C822", "03", 1000), "0")
+	cases := []struct {
+		name  string
+		table string
+		uid   int
+		want  owner
+	}{
+		{"queued, read by root", listener + client + queued, 0, ownerNone},
+		{"queued, with this user's uid", queuedOwn, 1000, ownerNone},
+		{"not finished, as the kernel prints it", synRecv, 1000, ownerMine},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := procNetOwner(bytes.NewReader([]byte(procNetHeader+c.table)), fixtureConn, c.uid); got != c.want {
+				t.Fatalf("ASSERTION: got %v, want %v", got, c.want)
 			}
 		})
 	}

@@ -36,6 +36,9 @@ func procNetOwner(r io.Reader, c serverSide, uid int) owner {
 		if (fields[1] != local[0] && fields[1] != local[1]) || (fields[2] != remote[0] && fields[2] != remote[1]) {
 			continue
 		}
+		if fields[3] == "01" && (len(fields) < 10 || fields[9] == "0") {
+			continue
+		}
 		if fields[7] != want {
 			return ownerOther
 		}
