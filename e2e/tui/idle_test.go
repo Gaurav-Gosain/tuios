@@ -625,8 +625,9 @@ func clipboardAtIdle(t *testing.T, term *tuitest.Terminal, wire *wireRecorder) {
 		delay   = 3 * time.Second
 		payload = "aWRsZS1jbGlw"
 	)
+	stamp := filepath.Join(t.TempDir(), "made")
 	enterTerminalMode(t, term)
-	typeLine(t, term, fmt.Sprintf(`sleep %d; printf '\033]52;c;%s\007'`, int(delay.Seconds()), payload))
+	typeLine(t, term, fmt.Sprintf(`sleep %d; : > '%s'; printf '\033]52;c;%s\007'`, int(delay.Seconds()), stamp, payload))
 	typed := time.Now()
 	if err := term.SendKeys(tuitest.Ctrl('b'), "w", "2"); err != nil {
 		t.Fatalf("switch to workspace 2: %v", err)
@@ -637,15 +638,23 @@ func clipboardAtIdle(t *testing.T, term *tuitest.Terminal, wire *wireRecorder) {
 	if wire.contains(payload) {
 		t.Fatal("the clipboard write went out before the pane made it")
 	}
-	deadline := typed.Add(delay + time.Second)
+	deadline := typed.Add(delay + uiTimeout)
 	for !wire.contains(payload) {
+		if fi, err := os.Stat(stamp); err == nil {
+			deadline = fi.ModTime().Add(time.Second)
+		}
 		if time.Now().After(deadline) {
 			t.Fatalf("a hidden pane's clipboard write did not reach the terminal within 1s of the pane making it, "+
 				"with the client idle\n%s", term.Snapshot())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Logf("the clipboard write reached the terminal %v after the command was typed", time.Since(typed).Round(time.Millisecond))
+	made := typed
+	if fi, err := os.Stat(stamp); err == nil {
+		made = fi.ModTime()
+	}
+	t.Logf("the clipboard write reached the terminal %v after the command was typed, %v after the pane made it",
+		time.Since(typed).Round(time.Millisecond), time.Since(made).Round(time.Millisecond))
 }
 
 const (
