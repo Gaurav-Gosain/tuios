@@ -67,8 +67,10 @@ Hand-written scanners, one per family, driven by per-language data:
 - one-offs: CSS/SCSS/Sass, diff, TeX, Go templates.
 
 Keywords sit in one string slab per language. A table hashes the
-identifier while the scanner reads it, so a lookup costs one probe and
-one compare. A language builds its table on first use, in microseconds.
+identifier while the scanner reads it. A two-level perfect hash gives each
+keyword its own slot, with about one slot per keyword, so a lookup costs one
+displacement read, one probe and one compare. A language builds its table on
+first use, in microseconds.
 
 Detection uses a sorted table of extensions and file names, then the shebang
 interpreter, then first-line marks (`<?xml`, `<!DOCTYPE`, modelines).

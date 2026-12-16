@@ -1,6 +1,9 @@
 package glint
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 type lx struct {
 	s    string
@@ -60,64 +63,133 @@ const (
 
 type kwTable struct {
 	slab  string
-	ents  []kwEnt
-	mask  uint32
-	ci    bool
-	first [256]bool
+	pents []kwEnt
+	disp  []uint16
+	pmul  uint64
 	lens  uint64
-
-	pents  []kwEnt
-	pmul   uint64
-	pshift uint8
+	first [4]uint64
+	mask  uint32
+	hsh   uint8
+	bsh   uint8
+	ci    bool
 }
 
 const phi64 = 0x9E3779B97F4A7C15
 
-func (t *kwTable) pslot(k8 uint64, n int) uint64 {
-	return ((k8 ^ uint64(n)*phi64) * t.pmul) >> t.pshift
+func kwHash(k8 uint64, s string, j, n int, ci bool) uint64 {
+	k8 ^= uint64(n) * phi64
+	if n > 8 {
+		k8 ^= wordKey(s, j-8, j, ci) * kwTail
+	}
+	return k8
 }
 
-func (t *kwTable) perfect() {
-	var words []kwEnt
-	for _, e := range t.ents {
-		if e.n != 0 {
-			words = append(words, e)
-		}
-	}
-	if t.ci || len(words) == 0 {
-		return
-	}
-	bitsN := 4
-	for 1<<bitsN < 2*len(words) {
-		bitsN++
+const kwTail = 0xD6E8FEB86659FD93
+
+func (t *kwTable) pslot(x uint64) uint32 {
+	h := x * t.pmul
+	return (uint32(h>>t.hsh) + uint32(t.disp[h>>t.bsh])) & t.mask
+}
+
+func (t *kwTable) hasFirst(b byte) bool { return t.first[b>>6]&(1<<(b&63)) != 0 }
+
+func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
+	n := len(words)
+	mbits := 1
+	for 1<<mbits < n {
+		mbits++
 	}
 	seed := uint64(0x2545F4914F6CDD1D)
-	for ; bitsN <= 14; bitsN++ {
-		size := 1 << bitsN
-		for try := 0; try < 4000; try++ {
+	hs := make([]uint64, n)
+	for ; ; mbits++ {
+		if mbits > 20 {
+			panic("glint: two keywords share a hash key")
+		}
+		m := 1 << mbits
+		rbits := max(mbits-2, 0)
+		r := 1 << rbits
+		t.mask = uint32(m - 1)
+		t.bsh = uint8(64 - rbits)
+		t.hsh = uint8(64 - rbits - mbits)
+		cnt := make([]int32, r+1)
+		order := make([]int32, n)
+		used := make([]uint64, (m+63)/64)
+		disp := make([]uint16, r)
+		for try := 0; try < 64; try++ {
 			seed += phi64
 			z := seed
 			z = (z ^ z>>30) * 0xBF58476D1CE4E5B9
 			z = (z ^ z>>27) * 0x94D049BB133111EB
 			t.pmul = (z ^ z>>31) | 1
-			t.pshift = uint8(64 - bitsN)
-			ents := make([]kwEnt, size)
+			clear(cnt)
+			clear(used)
+			for i := range words {
+				hs[i] = keys[i] * t.pmul
+				cnt[(hs[i]>>t.bsh)+1]++
+			}
+			for b := 1; b <= r; b++ {
+				cnt[b] += cnt[b-1]
+			}
+			pos := append([]int32(nil), cnt[:r]...)
+			for i := range words {
+				b := hs[i] >> t.bsh
+				order[pos[b]] = int32(i)
+				pos[b]++
+			}
+			bks := make([]int32, r)
+			for b := range bks {
+				bks[b] = int32(b)
+			}
+			size := func(b int32) int32 { return cnt[b+1] - cnt[b] }
+			slices.SortStableFunc(bks, func(a, b int32) int { return int(size(b) - size(a)) })
 			ok := true
-			for _, w := range words {
-				h := t.pslot(w.k8, int(w.n))
-				if ents[h].n != 0 {
+			for _, b := range bks {
+				mem := order[cnt[b]:cnt[b+1]]
+				if len(mem) == 0 {
+					break
+				}
+				found := false
+				for d := 0; d < m && d < 1<<16; d++ {
+					good := true
+					for k, i := range mem {
+						s := (uint32(hs[i]>>t.hsh) + uint32(d)) & t.mask
+						if used[s>>6]&(1<<(s&63)) != 0 {
+							good = false
+						}
+						for _, i2 := range mem[:k] {
+							if (uint32(hs[i2]>>t.hsh)+uint32(d))&t.mask == s {
+								good = false
+							}
+						}
+						if !good {
+							break
+						}
+					}
+					if good {
+						for _, i := range mem {
+							s := (uint32(hs[i]>>t.hsh) + uint32(d)) & t.mask
+							used[s>>6] |= 1 << (s & 63)
+						}
+						disp[b] = uint16(d)
+						found = true
+						break
+					}
+				}
+				if !found {
 					ok = false
 					break
 				}
-				ents[h] = w
 			}
 			if ok {
-				t.pents = ents
+				t.disp = disp
+				t.pents = make([]kwEnt, m)
+				for i, w := range words {
+					t.pents[(uint32(hs[i]>>t.hsh)+uint32(disp[hs[i]>>t.bsh]))&t.mask] = w
+				}
 				return
 			}
 		}
 	}
-	t.pmul = 0
 }
 
 func hashWord(s string, ci bool) uint32 {
@@ -139,20 +211,17 @@ type kwGroup struct {
 }
 
 func buildKw(groups []kwGroup, ci bool) *kwTable {
-	n := 0
-	size := 0
+	n, size := 0, 0
 	for _, g := range groups {
 		for w := range fields(g.words) {
 			n++
 			size += len(w)
 		}
 	}
-	tsize := 16
-	for tsize < n*2 {
-		tsize <<= 1
-	}
-	t := &kwTable{ents: make([]kwEnt, tsize), mask: uint32(tsize - 1), ci: ci}
+	t := &kwTable{ci: ci}
 	slab := make([]byte, 0, size)
+	words := make([]kwEnt, 0, n)
+	keys := make([]uint64, 0, n)
 	seen := make(map[string]bool, n)
 	for _, g := range groups {
 		for w := range fields(g.words) {
@@ -164,16 +233,14 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 				continue
 			}
 			seen[key] = true
-			i := hashWord(w, ci) & t.mask
-			for t.ents[i].n != 0 {
-				i = (i + 1) & t.mask
-			}
-			t.ents[i] = kwEnt{k8: wordKey(w, 0, len(w), ci), off: uint16(len(slab)), n: uint8(len(w)), c: g.c, role: g.role}
+			k8 := wordKey(w, 0, len(w), ci)
+			keys = append(keys, kwHash(k8, w, len(w), len(w), ci))
+			words = append(words, kwEnt{k8: k8, off: uint16(len(slab)), n: uint8(len(w)), c: g.c, role: g.role})
 			slab = append(slab, w...)
-			t.first[w[0]] = true
-			if ci {
-				t.first[w[0]|0x20] = true
-				t.first[w[0]&^0x20] = true
+			for _, b := range [...]byte{w[0], w[0] | 0x20, w[0] &^ 0x20} {
+				if b == w[0] || ci {
+					t.first[b>>6] |= 1 << (b & 63)
+				}
 			}
 			if len(w) < 64 {
 				t.lens |= 1 << len(w)
@@ -181,7 +248,9 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 		}
 	}
 	t.slab = string(slab)
-	t.perfect()
+	if len(words) > 0 {
+		t.perfect(words, keys)
+	}
 	return t
 }
 
@@ -238,35 +307,21 @@ func wordKey(s string, i, j int, ci bool) uint64 {
 
 func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 	n := j - i
-	if t == nil || n <= 0 || n >= 64 || t.lens&(1<<n) == 0 || !t.first[s[i]] {
+	if t == nil || n <= 0 || n >= 64 || t.lens&(1<<n) == 0 || !t.hasFirst(s[i]) {
 		return kwEnt{}, false
 	}
-	w := s[i:j]
 	k8 := wordKey(s, i, j, t.ci)
-	if t.pmul != 0 {
-		e := t.pents[t.pslot(k8, n)]
-		if int(e.n) == n && e.k8 == k8 && (n <= 8 || t.slab[int(e.off)+8:int(e.off)+n] == w[8:]) {
-			return e, true
-		}
+	e := t.pents[t.pslot(kwHash(k8, s, j, n, t.ci))]
+	if int(e.n) != n || e.k8 != k8 {
 		return kwEnt{}, false
 	}
-	h := hashWord(w, t.ci) & t.mask
-	for {
-		e := t.ents[h]
-		if e.n == 0 {
+	if n > 8 {
+		k, w := t.slab[int(e.off)+8:int(e.off)+n], s[i+8:j]
+		if k != w && !(t.ci && equalFold(k, w)) {
 			return kwEnt{}, false
 		}
-		if int(e.n) == n && e.k8 == k8 {
-			if n <= 8 {
-				return e, true
-			}
-			k := t.slab[e.off : int(e.off)+n]
-			if k[8:] == w[8:] || (t.ci && equalFold(k[8:], w[8:])) {
-				return e, true
-			}
-		}
-		h = (h + 1) & t.mask
 	}
+	return e, true
 }
 
 func (t *kwTable) lookup(w string) Class {

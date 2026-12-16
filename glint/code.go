@@ -96,16 +96,20 @@ type sigil struct {
 }
 
 type codeTab struct {
-	act        [256]uint8
-	act0       [256]uint8
-	idc        [256]bool
-	affix      [256]bool
-	slowAfter  [256]bool
-	lineFirst  [256]bool
-	blockFirst [256]bool
-	strFirst   [256]bool
-	nameFlags  uint64
+	act       [256]uint8
+	act0      [256]uint8
+	cb        [256]uint8
+	nameFlags uint64
 }
+
+const (
+	cbIdent uint8 = 1 << iota
+	cbAffix
+	cbSlowAfter
+	cbLineFirst
+	cbBlockFirst
+	cbStrFirst
+)
 
 const (
 	aOther uint8 = iota
@@ -176,37 +180,40 @@ func (sp *codeSpec) setup() {
 		sp.act[sp.startX[i]] = aIdent
 	}
 	for c := 0; c < 256; c++ {
-		sp.idc[c] = isWord(byte(c))
+		if isWord(byte(c)) {
+			sp.cb[c] |= cbIdent
+		}
 	}
 	for i := 0; i < len(sp.extra); i++ {
-		sp.idc[sp.extra[i]] = true
+		sp.cb[sp.extra[i]] |= cbIdent
 	}
 	sp.act0 = sp.act
 	if sp.prefixes != "" {
-		sp.affix['"'], sp.affix['\''], sp.affix['#'] = true, true, true
+		for _, b := range [...]byte{'"', '\'', '#'} {
+			sp.cb[b] |= cbAffix | cbSlowAfter
+		}
 	}
 	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall)
-	sp.slowAfter = sp.affix
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
 	for _, m := range sp.line {
-		sp.lineFirst[m[0]] = true
+		sp.cb[m[0]] |= cbLineFirst
 	}
 	for _, bp := range sp.block {
-		sp.blockFirst[bp.open[0]] = true
+		sp.cb[bp.open[0]] |= cbBlockFirst
 	}
 	for _, k := range sp.strs {
-		sp.strFirst[k.open[0]] = true
+		sp.cb[k.open[0]] |= cbStrFirst
 	}
 	for i := 0; i < len(sp.extra); i++ {
-		sp.slowAfter[sp.extra[i]] = true
+		sp.cb[sp.extra[i]] |= cbSlowAfter
 	}
 	if sp.flags&fMacroBang != 0 {
-		sp.slowAfter['!'] = true
+		sp.cb['!'] |= cbSlowAfter
 	}
 	if sp.flags&fKeySym != 0 {
-		sp.slowAfter[':'] = true
+		sp.cb[':'] |= cbSlowAfter
 	}
 	special := func(c byte) {
 		if sp.act[c] != aIdent {
@@ -257,7 +264,7 @@ func (sp *codeSpec) setup() {
 	}
 }
 
-func (sp *codeSpec) isIdent(c byte) bool { return sp.idc[c] }
+func (sp *codeSpec) isIdent(c byte) bool { return sp.cb[c]&cbIdent != 0 }
 
 type cs struct {
 	lx
@@ -383,11 +390,11 @@ func (c *cs) code(i int, stop byte) int {
 				if j < len(s) {
 					nb = s[j]
 				}
-				if sp.slowAfter[nb] {
+				if sp.cb[nb]&cbSlowAfter != 0 {
 					break fast
 				}
-				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.first[b] && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
-					if kw.pmul == 0 || len(s) < 8 || (i > 0 && s[i-1] == '.') {
+				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.hasFirst(b) && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
+					if kw.ci || len(s) < 8 || (i > 0 && s[i-1] == '.') {
 						break fast
 					}
 					n := j - i
@@ -400,7 +407,11 @@ func (c *cs) code(i int, stop byte) int {
 					if n < 8 {
 						k &= 1<<(uint(n)*8) - 1
 					}
-					e := &kw.pents[kw.pslot(k, n)]
+					x := k ^ uint64(n)*phi64
+					if n > 8 {
+						x ^= load8(s, j-8) * kwTail
+					}
+					e := &kw.pents[kw.pslot(x)]
 					if int(e.n) == n && e.k8 == k {
 						if n > 8 {
 							break fast
@@ -506,14 +517,14 @@ func (c *cs) step(i int, stop byte) int {
 	switch sp.act[b] {
 	case aIdent:
 		j = c.identEnd(j)
-		if j < len(s) && sp.affix[s[j]] && hasWord(sp.prefixes, s[i:j]) {
+		if j < len(s) && sp.cb[s[j]]&cbAffix != 0 && hasWord(sp.prefixes, s[i:j]) {
 			if k := c.prefixed(i, j); k > j {
 				return k
 			}
 		}
 		r := c.role
 		c.role = 0
-		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.first[b] {
+		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.hasFirst(b) {
 			if e, ok := c.keyword(i, j); ok {
 				c.emit(j, e.c)
 				c.role = e.role
@@ -652,8 +663,8 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 }
 
 func (c *cs) identEnd(j int) int {
-	s, idc := c.s, &c.sp.idc
-	for j < len(s) && idc[s[j]] {
+	s, cb := c.s, &c.sp.cb
+	for j < len(s) && cb[s[j]]&cbIdent != 0 {
 		j++
 	}
 	return j
@@ -703,13 +714,13 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for p, bp := range sp.block {
-		if sp.blockFirst[b] && hasAt(s, i, bp.open) {
+		if sp.cb[b]&cbBlockFirst != 0 && hasAt(s, i, bp.open) {
 			c.emit(i+len(bp.open), blockCls(bp))
 			return c.blockCmt(i+len(bp.open), p, 1)
 		}
 	}
 	for _, m := range sp.line {
-		if sp.lineFirst[b] && hasAt(s, i, m) && (sp.flags&fCmtFirst == 0 || i == skipSpace(s, 0)) {
+		if sp.cb[b]&cbLineFirst != 0 && hasAt(s, i, m) && (sp.flags&fCmtFirst == 0 || i == skipSpace(s, 0)) {
 			cls := sp.lineCls
 			if cls == Text {
 				cls = CommentSingle
@@ -723,7 +734,7 @@ func (c *cs) special(i int) int {
 		return len(s)
 	}
 	for k, sk := range sp.strs {
-		if sp.strFirst[b] && hasAt(s, i, sk.open) {
+		if sp.cb[b]&cbStrFirst != 0 && hasAt(s, i, sk.open) {
 			c.emit(i+len(sk.open), sk.cls)
 			c.val = true
 			return c.str(i+len(sk.open), k, 0)

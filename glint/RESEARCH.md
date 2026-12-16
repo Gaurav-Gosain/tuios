@@ -84,8 +84,8 @@ and special-case checks, so the work goes there instead.
    open token, the token slice and the position in registers, and parks them
    in a struct only around rare constructs (strings, comments, sigils).
 2. **Words eight bytes at a time.** Identifier ends use SWAR loads with an
-   overlapped tail. Keywords resolve through a perfect hash on the first eight
-   bytes, the length and a prefilter on the first byte and the length.
+   overlapped tail. Keywords resolve through a two-level perfect hash on the first
+   eight bytes, the last eight, the length and a prefilter on the first byte and the length.
 3. **Blanks fold into the token before them** when that token draws no
    background, which cuts the token count by a fifth to a third.
 4. **Whole text** (`Lang.Text`) scans line by line and keeps the state at each
