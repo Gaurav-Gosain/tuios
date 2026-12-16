@@ -176,7 +176,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return tea.ResumeMsg{}
 	}
 	if _, ok := msg.(tea.SuspendMsg); ok && m.screen != nil {
-		m.screen.Release()
+		m.releaseScreen()
 	}
 
 	mm, ok := msg.(tea.MouseMotionMsg)

@@ -1030,7 +1030,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, listen
 
 	case screenReleaseMsg:
-		m.screen.Release()
+		m.releaseScreen()
 		return m, nil
 
 	case screenBackMsg:

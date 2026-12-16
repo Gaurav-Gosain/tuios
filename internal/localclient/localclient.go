@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
+	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
 )
@@ -56,12 +57,21 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 	}
 	env := os.Environ()
 	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin})
+	var topts []tea.ProgramOption
+	in, err := hostinput.New(os.Stdin, hostinput.DefaultLimits)
+	if err == nil {
+		m.UseHostInput(in)
+		topts = append(topts, tea.WithInput(in.File()))
+	}
 	stop := func() {}
-	return []app.ProgramOption{app.WithOwnScreen(true), app.WithStartSize(w, h)}, nil,
+	return []app.ProgramOption{app.WithOwnScreen(true), app.WithStartSize(w, h)}, topts,
 		func(p *tea.Program) { stop = m.WatchScreenResize(p.Send) },
 		func() {
 			stop()
 			m.CloseScreen()
+			if in != nil {
+				in.Close()
+			}
 		}
 }
 
