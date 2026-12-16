@@ -29,6 +29,7 @@ type motionState struct {
 	drawn   time.Time
 
 	scrim   cellShade
+	shadow  cellShade
 	fade    cellShade
 	shimmer cellShade
 
@@ -270,6 +271,15 @@ func (m *OS) applyFade(canvas *frameCanvas, id string, bounds image.Rectangle, n
 			}
 		}
 	}
+}
+
+func (s *cellShade) setDesat(d float64) {
+	if s.desat == d {
+		return
+	}
+	s.desat = d
+	clear(s.blend)
+	s.run.have = false
 }
 
 func (s *cellShade) setToward(c color.Color) {

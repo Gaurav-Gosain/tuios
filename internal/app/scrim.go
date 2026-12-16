@@ -105,6 +105,7 @@ func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
 	s := &m.motion.scrim
 	if !faintOnly {
 		s.setToward(m.scrimToward())
+		s.setDesat(scrimDesat(dim))
 		s.syncGround()
 		s.syncLevels(dim)
 		s.run.have = false
@@ -127,6 +128,88 @@ func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
 			}
 		}
 	}
+}
+
+func scrimDesat(dim int) float64 {
+	return float64(min(dim*5/2, scrimDesatMax)) / 100
+}
+
+const (
+	scrimDesatMax  = 90
+	shadowDim      = 45
+	shadowDimLight = 14
+)
+
+func (m *OS) dropShadow(canvas *frameCanvas, r image.Rectangle) {
+	area := canvas.Bounds()
+	if r.Empty() || theme.Depth() == chromekit.Depth16 || r.Max.X >= area.Max.X && r.Max.Y >= area.Max.Y {
+		return
+	}
+	if r.Dx() >= area.Dx() && r.Dy() >= area.Dy()-1 {
+		return
+	}
+	s := &m.motion.shadow
+	s.noFaint = true
+	s.syncGround()
+	if m.scrimToward() != nil {
+		s.syncLevels(shadowDimLight)
+	} else {
+		s.syncLevels(shadowDim)
+	}
+	s.run.have = false
+	const level = config.SpotlightLevels - 1
+	x := r.Max.X
+	if x < area.Max.X {
+		for y := max(r.Min.Y, area.Min.Y); y < min(r.Max.Y, area.Max.Y); y++ {
+			if y == r.Min.Y {
+				s.halfShadow(canvas.Lines[y], x, "▄", level)
+				continue
+			}
+			cell := &canvas.Lines[y][x]
+			if cell.Content == "" || vt.IsKittyPlaceholder(cell.Content) {
+				continue
+			}
+			s.dimCell(cell, level)
+		}
+	}
+	if y := r.Max.Y; y < area.Max.Y {
+		line := canvas.Lines[y]
+		for x := max(r.Min.X+1, area.Min.X); x <= min(r.Max.X, area.Max.X-1); x++ {
+			s.halfShadow(line, x, "▀", level)
+		}
+	}
+}
+
+func (s *cellShade) halfShadow(line []uv.Cell, x int, glyph string, level uint8) {
+	if x < 0 || x >= len(line) {
+		return
+	}
+	cell := &line[x]
+	ground := cell.Style.Bg
+	if isNilColor(ground) {
+		ground = s.groundBg
+	}
+	if vt.IsKittyPlaceholder(cell.Content) || !s.dimmable(ground) {
+		return
+	}
+	if cell.Content == "" {
+		for lead := x - 1; lead >= 0; lead-- {
+			if line[lead].Content != "" {
+				if line[lead].Width > 1 {
+					line[lead].Content, line[lead].Width = " ", 1
+				}
+				break
+			}
+		}
+	} else if cell.Width > 1 {
+		for i := x + 1; i < min(x+cell.Width, len(line)); i++ {
+			line[i].Content, line[i].Width = " ", 1
+		}
+	}
+	bg := cell.Style.Bg
+	fg := s.blendCached(ground, level, s.levels[level])
+	*cell = uv.Cell{Content: glyph, Width: 1}
+	cell.Style.Fg, cell.Style.Bg = fg, bg
 }
 
 func faintIsInvisible(cell *uv.Cell) bool {

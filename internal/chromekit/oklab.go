@@ -126,6 +126,15 @@ func Vivid(c color.Color, l, maxChroma float64) color.Color {
 	return lab{v.l, ua * lo, ub * lo}.rgba()
 }
 
+// Desaturate takes t of c's chroma away in OKLab, with lightness and hue kept.
+// t at 0 is c, t at 1 is the grey of the same lightness.
+func Desaturate(c color.Color, t float64) color.Color {
+	v := toLab(c)
+	k := 1 - math.Max(0, math.Min(1, t))
+	v.a, v.b = v.a*k, v.b*k
+	return v.rgba()
+}
+
 // Lightness is c's OKLab lightness, 0 for black and 1 for white.
 func Lightness(c color.Color) float64 { return toLab(c).l }
 

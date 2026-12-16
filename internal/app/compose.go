@@ -340,6 +340,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			drawPane(cl.layer.GetID())
 			if chromeScrim && dialogScrim && cl.layer.GetID() == popup {
 				m.scrimDialogGround(canvas, at.Intersect(view.clip), popupDim)
+				m.dropShadow(canvas, at.Intersect(view.clip))
 			}
 			if m.gradient.on && m.gradientLayer(cl.layer.GetID()) {
 				m.applyBorderGradient(canvas, at.Intersect(view.clip), image.Pt(view.dx, view.dy))
@@ -370,18 +371,23 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			m.applyScrim(canvas, popupDim)
 			scrimmed, chromeScrim = true, true
 		}
+		shadowed := false
 		if !scrimmed && m.Settings.ModalDim > 0 && scrimBehind(cl.layer.GetID()) {
 			m.drawImageSymbols(canvas)
 			m.applyScrim(canvas, m.Settings.ModalDim)
-			scrimmed = true
+			scrimmed, shadowed = true, true
 		}
 		m.drawComposedLayer(canvas, cl, painted, &grounds, area)
+		if shadowed {
+			m.dropShadow(canvas, cl.bounds)
+		}
 		drawPane(cl.layer.GetID())
 		if chromeScrim && scrimmedChrome(cl.layer.GetID()) {
 			m.applyScrimIn(canvas, cl.bounds, popupDim)
 		}
 		if chromeScrim && dialogScrim && cl.layer.GetID() == popup {
 			m.scrimDialogGround(canvas, cl.bounds, popupDim)
+			m.dropShadow(canvas, cl.bounds)
 		}
 		if m.gradient.on && m.gradientLayer(cl.layer.GetID()) {
 			m.applyBorderGradient(canvas, cl.bounds, image.Point{})

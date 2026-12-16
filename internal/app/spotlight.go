@@ -8,6 +8,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -44,6 +45,7 @@ type spotlightState struct {
 type cellShade struct {
 	toward  color.Color
 	noFaint bool
+	desat   float64
 
 	groundFg, groundBg color.Color
 	groundTheme        uint64
@@ -259,7 +261,11 @@ func (s *cellShade) blendCached(src color.Color, level uint8, t float64) color.C
 	if toward == nil {
 		toward = spotlightDark
 	}
-	c := blendColors(src, toward, t)
+	from := src
+	if s.desat > 0 {
+		from = chromekit.Desaturate(src, s.desat)
+	}
+	c := blendColors(from, toward, t)
 	if s.blend == nil {
 		s.blend = make(map[spotBlendKey]color.Color, 256)
 	} else if len(s.blend) >= spotlightCacheMax {
