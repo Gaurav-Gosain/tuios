@@ -624,6 +624,7 @@ func clipboardAtIdle(t *testing.T, term *tuitest.Terminal, wire *wireRecorder) {
 	const (
 		delay   = 3 * time.Second
 		payload = "aWRsZS1jbGlw"
+		write   = "\x1b]52;c;" + payload
 	)
 	stamp := filepath.Join(t.TempDir(), "made")
 	enterTerminalMode(t, term)
@@ -635,11 +636,11 @@ func clipboardAtIdle(t *testing.T, term *tuitest.Terminal, wire *wireRecorder) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 0 }, uiTimeout); err != nil {
 		t.Fatalf("workspace 2 never showed: %v\n%s", err, term.Snapshot())
 	}
-	if wire.contains(payload) {
+	if wire.contains(write) {
 		t.Fatal("the clipboard write went out before the pane made it")
 	}
 	deadline := typed.Add(delay + uiTimeout)
-	for !wire.contains(payload) {
+	for !wire.contains(write) {
 		if fi, err := os.Stat(stamp); err == nil {
 			deadline = fi.ModTime().Add(time.Second)
 		}
