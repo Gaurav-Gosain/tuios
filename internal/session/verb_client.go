@@ -31,13 +31,6 @@ func VerbNotSent(err error) bool { return daemonclient.VerbNotSent(err) }
 // "" otherwise.
 func VerbErrCode(err error) string { return daemonclient.VerbErrCode(err) }
 
-// NewVerbClientConn speaks the verb protocol on conn, a connection to a
-// daemon that the caller opened another way than through this machine's
-// socket. See daemonclient.NewConn.
-func NewVerbClientConn(conn net.Conn, clientVersion string) (*VerbClient, error) {
-	return daemonclient.NewConn(conn, clientVersion)
-}
-
 // DialVerbClient connects to the running daemon's socket for JSON verb calls,
 // without announcing a client version.
 func DialVerbClient() (*VerbClient, error) {

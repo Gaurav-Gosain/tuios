@@ -154,12 +154,3 @@ func (t *Term) styled(s uv.Style, r Run) Run {
 	r.Underline = s.Underline != uv.UnderlineNone
 	return r
 }
-
-// Fit is the size in cells that a view of w by h fits with cells of cellW
-// by cellH, at least one by one.
-func Fit(w, h, cellW, cellH float32) (cols, rows int) {
-	if cellW <= 0 || cellH <= 0 {
-		return 1, 1
-	}
-	return max(1, int(w/cellW)), max(1, int(h/cellH))
-}
