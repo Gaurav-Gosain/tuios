@@ -55,7 +55,7 @@ func highlight(l glint.Lang, lines []string) [][]Span {
 		var spans []Span
 		start := 0
 		for _, t := range toks {
-			spans = addSpan(spans, start, t.End(), classOf(t.Class()))
+			spans = addSpan(spans, start, wordEnd(line, start, t), classOf(t.Class()))
 			start = t.End()
 		}
 		out[i] = spans
@@ -113,19 +113,30 @@ func Tokens(path string, lines []string, skipLine int) [][]Token {
 		var row []Token
 		start := 0
 		for _, t := range toks {
-			end := t.End()
-			if class := t.Class().CSS(); class != "" {
+			end := wordEnd(line, start, t)
+			if class := t.Class().CSS(); class != "" && end > start {
 				if n := len(row); n > 0 && row[n-1].Class == class && row[n-1].End == start {
 					row[n-1].End = end
 				} else {
 					row = append(row, Token{Start: start, End: end, Class: class})
 				}
 			}
-			start = end
+			start = t.End()
 		}
 		out[i] = row
 	}
 	return out
+}
+
+func wordEnd(line string, start int, t glint.Token) int {
+	end := t.End()
+	if cat := t.Class().Category(); cat == glint.Comment || cat == glint.String {
+		return end
+	}
+	for end > start && (line[end-1] == ' ' || line[end-1] == '\t') {
+		end--
+	}
+	return end
 }
 
 func addSpan(spans []Span, start, end int, class Class) []Span {
