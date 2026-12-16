@@ -62,10 +62,13 @@ func decodePayload(data []byte, v any) error {
 	if len(data) == 0 {
 		return nil
 	}
-	if err := checkGobNesting(data); err != nil {
-		return errfmt.Errorf("gob decode: %w", err)
+	gp := gobPrefixFor(reflect.TypeOf(v))
+	if gp == nil || !gp.boundedDefs(data) {
+		if err := checkGobNesting(data); err != nil {
+			return errfmt.Errorf("gob decode: %w", err)
+		}
 	}
-	if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
+	if gp != nil {
 		if err := gp.decode(data, v); err == nil {
 			return nil
 		} else if !errors.Is(err, errGobPrefixMiss) {

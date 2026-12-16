@@ -11,17 +11,30 @@ import (
 )
 
 type gobPrefix struct {
-	mu      sync.Mutex
-	defs    []byte
-	first   []byte
-	valueID int
-	elem    reflect.Type
-	broken  bool
-	enc     *gob.Encoder
-	encBuf  bytes.Buffer
-	dec     *gob.Decoder
-	decIn   gobInput
+	mu       sync.Mutex
+	defs     []byte
+	first    []byte
+	valueID  int
+	elem     reflect.Type
+	broken   bool
+	enc      *gob.Encoder
+	encBuf   bytes.Buffer
+	dec      *gob.Decoder
+	decIn    gobInput
+	peers    [gobPeerMax]*gobPeer
+	peerNext int
+	bounded  bool
 }
+
+type gobPeer struct {
+	defs    []byte
+	valueID int
+	bounded bool
+	dec     *gob.Decoder
+	in      gobInput
+}
+
+const gobPeerMax = 4
 
 var (
 	gobPrefixes    sync.Map
@@ -70,6 +83,7 @@ func newGobPrefix(t reflect.Type) *gobPrefix {
 	}
 	gp.defs = first[:len(first)-len(value)]
 	gp.first, gp.valueID, gp.elem = first, id, t.Elem()
+	gp.bounded = gobBounded(first)
 	gp.encBuf.Reset()
 	if gp.resetDecoder() != nil {
 		return nil
@@ -125,8 +139,11 @@ const gobKeepMax = 64 << 10
 var errGobPrefixMiss = errors.New("gob payload does not start with the kept definitions")
 
 func (gp *gobPrefix) decode(data []byte, v any) error {
-	if len(data) > gobKeepMax || !bytes.HasPrefix(data, gp.defs) {
+	if len(data) > gobKeepMax {
 		return errGobPrefixMiss
+	}
+	if !bytes.HasPrefix(data, gp.defs) {
+		return gp.decodePeer(data, v)
 	}
 	gp.mu.Lock()
 	broken := gp.broken
@@ -149,6 +166,94 @@ func (gp *gobPrefix) decode(data []byte, v any) error {
 		gp.broken = gp.resetDecoder() != nil
 	}
 	return err
+}
+
+func (gp *gobPrefix) decodePeer(data []byte, v any) error {
+	n, id, ok := gobSplitDefs(data)
+	if !ok || n == 0 {
+		return errGobPrefixMiss
+	}
+	defs := data[:n]
+	gp.mu.Lock()
+	defer gp.mu.Unlock()
+	for i, p := range gp.peers {
+		if p == nil || p.valueID != id || !bytes.Equal(p.defs, defs) {
+			continue
+		}
+		p.in.b = data[n:]
+		err := p.dec.Decode(v)
+		if err == nil && len(p.in.b) != 0 {
+			err = errors.New("gob payload has bytes after its value")
+		}
+		p.in.b = nil
+		if err != nil {
+			gp.peers[i] = nil
+		}
+		return err
+	}
+	p := &gobPeer{defs: bytes.Clone(defs), valueID: id, bounded: gobBounded(data)}
+	p.dec = gob.NewDecoder(&p.in)
+	p.in.b = data
+	err := p.dec.Decode(v)
+	if err == nil && len(p.in.b) != 0 {
+		err = errors.New("gob payload has bytes after its value")
+	}
+	p.in.b = nil
+	if err != nil {
+		return err
+	}
+	gp.peers[gp.peerNext] = p
+	gp.peerNext = (gp.peerNext + 1) % gobPeerMax
+	return nil
+}
+
+func gobBounded(data []byte) bool {
+	s := &gobScan{data: data}
+	id, err := s.typeSequence(false)
+	return err == nil && s.boundedByType(id)
+}
+
+func (gp *gobPrefix) boundedDefs(data []byte) bool {
+	if len(data) > gobKeepMax {
+		return false
+	}
+	n, id, ok := gobSplitDefs(data)
+	if !ok {
+		return false
+	}
+	defs := data[:n]
+	gp.mu.Lock()
+	defer gp.mu.Unlock()
+	if id == gp.valueID && bytes.Equal(defs, gp.defs) {
+		return gp.bounded
+	}
+	for _, p := range gp.peers {
+		if p != nil && p.valueID == id && bytes.Equal(p.defs, defs) {
+			return p.bounded
+		}
+	}
+	return false
+}
+
+func gobSplitDefs(b []byte) (int, int, bool) {
+	pos := 0
+	for pos < len(b) {
+		s := &gobScan{data: b[pos:], lim: len(b) - pos}
+		size, err := s.uint()
+		if err != nil || size > uint64(len(b)-pos-s.pos) {
+			return 0, 0, false
+		}
+		id, ok := gobMessageTypeID(b[pos:])
+		if !ok {
+			return 0, 0, false
+		}
+		end := pos + s.pos + int(size)
+		if id > 0 {
+			return pos, id, end == len(b)
+		}
+		pos = end
+	}
+	return 0, 0, false
 }
 
 type gobInput struct{ b []byte }
