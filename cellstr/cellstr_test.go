@@ -32,7 +32,9 @@ func TestWidth(t *testing.T) {
 		{"\x1bPq#0;2;0;0;0\x1b\\x", 1},
 		{"\x1b_Gf=100;AAAA\x1b\\", 0},
 		{"\x1b(Bx", 1},
-		{"\xff", 1},
+		{"\xff", 0},
+		{"a\x9b31mb", 2},
+		{"\x1b]本x", 1},
 	} {
 		if got := Width(c.s); got != c.w {
 			t.Errorf("Width(%q) = %d, want %d", c.s, got, c.w)
@@ -177,10 +179,10 @@ func FuzzCut(f *testing.F) {
 		if w != gw {
 			t.Fatalf("CutMeasured(%q, %d, %q) = %q, width %d, says %d", s, n, tail, got, w, gw)
 		}
-		if n > 0 && w > n {
+		if valid && n > 0 && w > n {
 			t.Fatalf("Cut(%q, %d, %q) = %q, width %d", s, n, tail, got, w)
 		}
-		if Width(s) <= n && got != s {
+		if n > 0 && Width(s) <= n && got != s {
 			t.Fatalf("Cut(%q, %d) changed a fitting string to %q", s, n, got)
 		}
 		l := CutLeft(s, n, tail)

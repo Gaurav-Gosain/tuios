@@ -91,7 +91,7 @@ func escLen(s string, i int) int {
 			inter = true
 			j++
 			continue
-		case c >= 0xc2 && c <= 0xf4:
+		case reenter(c):
 			return j - i
 		case c >= 0x80:
 			return j + 1 - i
@@ -129,7 +129,7 @@ func csiLen(s string, i, j int) int {
 			}
 		case c <= 0x7e:
 			return j + 1 - i
-		case c >= 0xc2 && c <= 0xf4:
+		case reenter(c):
 			return j - i
 		default:
 			return j + 1 - i
@@ -156,25 +156,32 @@ func oscLen(s string, i, j int) int {
 }
 
 func dcsLen(s string, i, j int) int {
-	// Entry, parameter and intermediate states. A final byte starts the
-	// data string. In the entry state, ESC and BS to CR start it too.
-	entry := true
+	// Entry, parameter and intermediate states, as in x/ansi. A final byte
+	// starts the data string, and so does a parameter byte after an
+	// intermediate. In the entry state, ESC and BS to CR start it too.
+	const entry, param, inter = 0, 1, 2
+	state := entry
 	for j < len(s) {
 		c := s[j]
 		switch {
 		case c == 0x18 || c == 0x1a:
 			return j + 1 - i
-		case entry && (c == 0x1b || c >= 0x08 && c <= 0x0d):
+		case state == entry && (c == 0x1b || c >= 0x08 && c <= 0x0d):
 			j++
 			return dcsString(s, i, j)
-		case c == 0x1b, c >= 0xc2 && c <= 0xf4:
+		case c == 0x1b, reenter(c):
 			return j - i
 		case c >= 0x80:
 			return j + 1 - i
 		case c >= 0x40 && c <= 0x7e:
 			return dcsString(s, i, j+1)
-		case c >= 0x20 && c <= 0x3f:
-			entry = false
+		case c >= 0x30 && c <= 0x3f:
+			if state == inter {
+				return dcsString(s, i, j+1)
+			}
+			state = param
+		case c >= 0x20 && c <= 0x2f:
+			state = inter
 		}
 		j++
 	}
@@ -209,7 +216,7 @@ func sosLen(s string, i, j int) int {
 				return j + 2 - i
 			}
 			return j - i
-		case c >= 0xc2 && c <= 0xf4:
+		case reenter(c):
 			return j - i
 		case c >= 0x80:
 			return j + 1 - i
@@ -219,6 +226,30 @@ func sosLen(s string, i, j int) int {
 	return len(s) - i
 }
 
+// reenter reports whether byte c, met inside a sequence, ends it and starts
+// over in the ground state: a C1 control or a UTF-8 lead byte. x/ansi acts on
+// these in every state except the OSC and DCS data strings.
+func reenter(c byte) bool {
+	return c >= 0x80 && c <= 0x9f || c >= 0xc2 && c <= 0xf4
+}
+
+// c1Len returns the length of the zero-width token at s[0], a byte of 0x80
+// or more that cannot start UTF-8: a C1 control, which can open a CSI, DCS,
+// OSC or SOS/PM/APC sequence, or a stray byte that x/ansi ignores.
+func c1Len(s string) int {
+	switch s[0] {
+	case 0x9b:
+		return csiLen(s, 0, 1)
+	case 0x90:
+		return dcsLen(s, 0, 1)
+	case 0x9d:
+		return oscLen(s, 0, 1)
+	case 0x98, 0x9e, 0x9f:
+		return sosLen(s, 0, 1)
+	}
+	return 1
+}
+
 // cluster returns the size and width of the grapheme cluster at the start of
 // s, which is not empty and does not start with a control byte.
 func cluster(s string) (int, int) {
@@ -226,6 +257,9 @@ func cluster(s string) (int, int) {
 		if s[0] < 0x80 {
 			return 1, asciiWidth(s[0])
 		}
+	}
+	if c := s[0]; c >= 0x80 && (c < 0xc2 || c > 0xf4) {
+		return c1Len(s), 0
 	}
 	g := graphemes.FromString(s).First()
 	return len(g), ClusterWidth(g)
@@ -242,6 +276,9 @@ func Next(s string) (size, width int, kind Kind) {
 		return escLen(s, 0), 0, Escape
 	case c < 0x20 || c == 0x7f:
 		return 1, 0, Control
+	}
+	if c := s[0]; c >= 0x80 && (c < 0xc2 || c > 0xf4) {
+		return c1Len(s), 0, Control
 	}
 	n, w := cluster(s)
 	return n, w, Text

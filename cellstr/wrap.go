@@ -26,7 +26,9 @@ func Wrap(s string, n int, o WrapOptions) []string {
 		switch {
 		case c == '\n':
 			w.flushWord()
-			w.endLine(w.trailEnd(i))
+			end := w.trailEnd(i)
+			w.endLine(end)
+			w.carry(w.s[end:i])
 			i++
 			w.startLine(i)
 		case c == 0x1b:
@@ -78,6 +80,7 @@ func Wrap(s string, n int, o WrapOptions) []string {
 					end = w.spaceStart
 				}
 				w.endLine(end)
+				w.carry(w.s[end:w.wordStart])
 				w.lineStart = w.wordStart
 				w.prefix = w.st.prefix()
 				w.lineW, w.spaceW, w.spaceStart = 0, 0, -1
@@ -115,11 +118,15 @@ func (w *wrapper) startLine(i int) {
 }
 
 // flushWord puts the pending spaces and word on the line. The caller made
-// sure they fit.
+// sure they fit. A word of escapes and controls only has no width: the
+// spaces stay pending, and the escapes become part of the space run, so a
+// break there still drops the spaces.
 func (w *wrapper) flushWord() {
 	if w.wordStart >= 0 {
-		w.lineW += w.spaceW + w.wordW
-		w.spaceStart, w.spaceW = -1, 0
+		if w.wordW > 0 || w.spaceStart < 0 {
+			w.lineW += w.spaceW + w.wordW
+			w.spaceStart, w.spaceW = -1, 0
+		}
 		w.wordStart, w.wordW = -1, 0
 	}
 }
@@ -135,6 +142,7 @@ func (w *wrapper) flushWordBreaking() {
 		}
 		ws := w.wordStart
 		w.endLine(end)
+		w.carry(w.s[end:ws])
 		w.lineStart = ws
 		w.prefix = w.st.prefix()
 	}
@@ -155,16 +163,7 @@ func (w *wrapper) trailEnd(i int) int {
 // endLine ends the line at byte end of s and adds it to the lines.
 func (w *wrapper) endLine(end int) {
 	body := w.s[w.lineStart:end]
-	for k := 0; ; {
-		j := strings.IndexByte(body[k:], 0x1b)
-		if j < 0 {
-			break
-		}
-		k += j
-		n := escLen(body, k)
-		w.st.apply(body[k : k+n])
-		k += n
-	}
+	w.carry(body)
 	suffix := w.st.suffix()
 	if w.prefix == "" && suffix == "" {
 		w.lines = append(w.lines, body)
@@ -176,6 +175,21 @@ func (w *wrapper) endLine(end int) {
 	b.WriteString(body)
 	b.WriteString(suffix)
 	w.lines = append(w.lines, b.String())
+}
+
+// carry applies the escapes in s to the style state. Dropped spaces between
+// lines can hold escapes, and their effect carries to the next line.
+func (w *wrapper) carry(s string) {
+	for k := 0; ; {
+		j := strings.IndexByte(s[k:], 0x1b)
+		if j < 0 {
+			return
+		}
+		k += j
+		n := escLen(s, k)
+		w.st.apply(s[k : k+n])
+		k += n
+	}
 }
 
 // sgrState follows the colours and hyperlink that are open at a point of a

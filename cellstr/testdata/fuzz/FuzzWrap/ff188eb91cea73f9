@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0000 \x00")
+int(104)
+bool(false)

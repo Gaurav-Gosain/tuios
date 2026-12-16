@@ -3,6 +3,7 @@ package cellstr
 import (
 	"iter"
 	"strings"
+	"unicode/utf8"
 )
 
 // fitTail returns the tail to use for a cut to n cells and its width. A tail
@@ -21,31 +22,39 @@ func fitTail(tail string, n int) (string, int) {
 // scanTo walks s from byte i at column pos and returns the byte index of the
 // first printable token that would end past limit, with the column there. It
 // returns len(s) when every token fits.
-func scanTo(s string, i, pos, limit int) (int, int) {
+func scanTo(s string, i, pos, limit int) (int, int, int) {
+	last := i
 	for i < len(s) {
 		if j := asciiEnd(s, i); j > i {
 			if pos+(j-i) > limit {
-				return i + (limit - pos), limit
+				if e := i + (limit - pos); e > i {
+					return e, limit, e - 1
+				}
+				return i, pos, last
 			}
 			pos += j - i
 			i = j
+			last = j - 1
 			continue
 		}
 		switch c := s[i]; {
 		case c == 0x1b:
+			last = i
 			i += csiFast(s, i)
 		case c < 0x20 || c == 0x7f:
+			last = i
 			i++
 		default:
 			n, w := cluster(s[i:])
 			if pos+w > limit {
-				return i, pos
+				return i, pos, last
 			}
+			last = i
 			pos += w
 			i += n
 		}
 	}
-	return len(s), pos
+	return len(s), pos, last
 }
 
 // appendEscapes appends every escape sequence in s to b and drops the rest.
@@ -119,11 +128,11 @@ func CutMeasured(s string, n int, tail string) (string, int) {
 		return "", 0
 	}
 	tail, tw := fitTail(tail, n)
-	cut, cw := scanTo(s, 0, 0, n-tw)
+	cut, cw, last := scanTo(s, 0, 0, n-tw)
 	if cut == len(s) {
 		return s, cw
 	}
-	if end, w := scanTo(s, cut, cw, n); end == len(s) {
+	if end, w, _ := scanTo(s, cut, cw, n); end == len(s) {
 		return s, w
 	}
 	var b strings.Builder
@@ -133,16 +142,34 @@ func CutMeasured(s string, n int, tail string) (string, int) {
 	b.WriteString(tail)
 	appendEscapes(&b, rest)
 	out := b.String()
-	if tail != "" && tail[0] >= 0x80 {
+	lo, hi := min(max(cut-4, 0), last), min(cut+4, len(s))
+	if PrintableASCII(tail) < len(tail) || hasHigh(s[lo:hi]) {
 		// A tail that starts with a combining mark or a variation selector
-		// joins the last cluster and can change its width.
-		w := Width(out)
+		// joins the last cluster and can change its width. Invalid UTF-8
+		// measures by the bytes around it, and those change at the cut.
+		// In valid UTF-8, width adds up at token starts, so only the last
+		// token before the cut and what follows it are measured again.
+		var w int
+		if utf8.ValidString(s[lo:hi]) && utf8.ValidString(tail) {
+			w = cw - Width(s[last:cut]) + Width(out[last:])
+		} else {
+			w = Width(out)
+		}
 		if w > n && n-tw > 0 {
 			return CutMeasured(s[:cut], n-1, tail)
 		}
 		return out, w
 	}
 	return out, cw + tw
+}
+
+func hasHigh(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
 }
 
 // CutLeft returns s with cells dropped from the start so that at most n
@@ -186,7 +213,7 @@ func CutMiddle(s string, n int, mid string) string {
 	keep := n - mw
 	left := (keep + 1) / 2
 	right := keep - left
-	a, apos := scanTo(s, 0, 0, left)
+	a, apos, _ := scanTo(s, 0, 0, left)
 	i := skipTo(s, a, apos, total-right)
 	var b strings.Builder
 	drop := s[a:i]

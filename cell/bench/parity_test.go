@@ -58,6 +58,7 @@ func corpus(t testing.TB) map[string][]string {
 		c["displaywidth "+f] = lines(t, dwTestdata+f)
 	}
 	c["random mixed with escapes"] = randomMixed(200000)
+	c["random with 8-bit controls"] = random8bit(200000)
 	return c
 }
 
@@ -104,7 +105,7 @@ func graphemeBreakTest(t testing.TB) []string {
 }
 
 var pieces = []string{
-	"a", "hello ", "x", " ", "日本", "語", "テキスト", "é", "e\u0301", "\u0301", "\u200D", "\uFE0F",
+	"a", "hello ", "x", " ", "日本", "語", "テキスト", "e\u0301", "e\u0301", "\u0301", "\u200D", "\uFE0F",
 	"👍", "🏽", "👨‍👩‍👧", "🇯", "🇵", "❤", "\t", "\n", "\r", "\x7f", "\x00",
 	"\x1b[31m", "\x1b[m", "\x1b[1;38;2;10;20;30m", "\x1b[38:5:200m", "\x1b]8;;https://e.x\x1b\\", "\x1b]8;;\x07",
 	"\x1b]0;title\x07", "\x1bP1$r\x1b\\", "\x1b_Ga=T\x1b\\", "\x1b(B", "\x1b7", "\x1b",
@@ -163,4 +164,27 @@ func FuzzWidthParity(f *testing.F) {
 			t.Fatalf("Width(%q) = %d, ansi.StringWidth = %d", s, b, a)
 		}
 	})
+}
+
+// random8bit joins pieces that hold C1 controls, stray bytes of 0x80 and
+// more, and UTF-8 text inside strings, so 8-bit sequences and their ends are
+// measured the same way as x/ansi measures them.
+func random8bit(n int) []string {
+	pieces := []string{"a", " ", "本", "é", "😀", "\x9b31m", "\x9b3", "\x9d0;t\x07",
+		"\x9d8;;u\x9c", "\x90q\x9c", "\x98x\x9c", "\x1b]本\x07", "\x1bP0p本\x1b\\", "\x1bX本", "\x1b[", "\x1bP",
+		"\x1b", "\x9c", "\x18", "\x07"}
+	for b := 0x80; b <= 0xff; b++ {
+		pieces = append(pieces, string([]byte{byte(b)}))
+	}
+	r := rand.New(rand.NewPCG(8, 8))
+	out := make([]string, n)
+	var b strings.Builder
+	for i := range out {
+		b.Reset()
+		for k := r.IntN(8) + 1; k > 0; k-- {
+			b.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		out[i] = b.String()
+	}
+	return out
 }

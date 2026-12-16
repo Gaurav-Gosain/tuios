@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0\xa5\x9c00\x9e\x1b")
+int(5)
+string("000\xed0")

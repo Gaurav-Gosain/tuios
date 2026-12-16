@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0\x8d\xf0\x91\xcc\xcc\xcc\xcc\xcc\xcc0\xcc\u200d👧0")
+int(5)
+string("")

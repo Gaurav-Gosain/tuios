@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\x1b")
+int(0)
+string("0")

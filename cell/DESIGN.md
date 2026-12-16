@@ -163,6 +163,40 @@ number of frames after their last use. A View-string app that redraws the same
 strings each frame pays one map lookup and a blit per string after the first
 frame. This is the bridge for Lip Gloss output and Bubble Tea child views.
 
+## Decisions made while building
+
+- The encoder owns the terminal between frames. It does not reset the pen or
+  move the cursor home at the end of a frame, so the next frame starts from
+  where this one stopped. Call `Invalidate` after anything else writes to
+  the terminal.
+- An erase (EL, ECH) is used for a blank whose style only shows its
+  background: no reverse, underline, strikethrough, overline, conceal or
+  link. Bold, faint, italic and blink do not show on a blank. With
+  `CapBCE` off, only blanks on the default background are erased.
+- A frame where the dirty rows turn out unchanged writes nothing, not even
+  the synchronized-output pair.
+- Scroll detection runs only when a quarter of the rows or more are dirty. A
+  spinner frame never pays for row hashes.
+- Ultraviolet repaints every row that holds a wide or ambiguous character on
+  each frame ("drift" rows), in case the terminal measures it differently.
+  This encoder does not: the width tables are the same as the terminal's in
+  the cases tuios cares about, and the replay tests check the result.
+- Invalid UTF-8 measures the way `ansi.StringWidth` measures it, which
+  depends on the bytes that follow. The width limits of `Cut` and `Wrap`
+  hold for valid UTF-8.
+
+## Tests
+
+- `bench/replay_test.go` feeds the encoder output for random frame
+  sequences (text, wide characters, clusters, fills, scrolled regions, parsed
+  SGR and links, all cap sets) into the tuios VT emulator and compares the
+  screen with the buffer after every frame. `FuzzEncodeReplay` does the
+  same with fuzzed seeds and caps.
+- `bench/frames_test.go` `TestFramesAgree` draws the benchmark frames
+  through Ultraviolet and through this package and checks that both
+  emulator screens match.
+- `FuzzParse` checks that no input breaks a wide character pair.
+
 ## Not in this package
 
 Layout, borders, widgets, input and terminal capability detection. The
