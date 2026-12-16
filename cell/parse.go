@@ -50,8 +50,6 @@ type sgrKey struct {
 	seq  string
 }
 
-// applyEscape returns the style after escape sequence seq, starting from
-// style id from.
 func (t *Table) applyEscape(from uint16, seq string) uint16 {
 	isSGR := len(seq) >= 3 && seq[1] == '[' && seq[len(seq)-1] == 'm'
 	isLink := strings.HasPrefix(seq, "\x1b]8;")
@@ -101,15 +99,11 @@ func (t *Table) parseLink(seq string) uint32 {
 	return t.Link(uri, id)
 }
 
-// sgrParams walks SGR parameters. A parameter is a number with optional
-// colon sub-parameters.
 type sgrParams struct {
 	s string
 	i int
 }
 
-// next returns the next number and whether it ended in a colon. Missing
-// numbers are 0.
 func (p *sgrParams) next() (n int, colon, ok bool) {
 	if p.i > len(p.s) {
 		return 0, false, false
@@ -132,8 +126,6 @@ func (p *sgrParams) next() (n int, colon, ok bool) {
 	return n, false, true
 }
 
-// applySGR changes st by the parameters ps. It reports false for a private
-// or intermediate form that is not plain SGR.
 func applySGR(st *Style, ps string) bool {
 	for i := 0; i < len(ps); i++ {
 		if c := ps[i]; c < '0' || c > ';' {
@@ -221,8 +213,6 @@ func applySGR(st *Style, ps string) bool {
 	}
 }
 
-// extColor reads the rest of an extended colour: 5;n, 2;r;g;b, or the colon
-// forms 5:n, 2:r:g:b and 2::r:g:b (with a colour space id).
 func (p *sgrParams) extColor(colon bool) Color {
 	kind, more, ok := p.next()
 	if !ok {

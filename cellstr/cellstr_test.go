@@ -171,8 +171,6 @@ func FuzzCut(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string, n int, tail string) {
 		n %= 200
-		// Invalid UTF-8 measures by context, as in ansi.StringWidth, so
-		// the cell limit is only promised for valid text.
 		valid := utf8.ValidString(s) && utf8.ValidString(tail)
 		got, gw := CutMeasured(s, n, tail)
 		w := Width(got)
@@ -214,7 +212,6 @@ func FuzzWrap(f *testing.F) {
 			w := Width(l)
 			total += w
 			if w > n {
-				// Only a lone wide cluster may overflow a line of one cell.
 				if n != 1 || w != 2 {
 					t.Fatalf("Wrap(%q, %d, %v) line %q width %d", s, n, hard, l, w)
 				}

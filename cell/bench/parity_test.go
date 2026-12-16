@@ -13,7 +13,6 @@ import (
 	"tuios.dev/cellstr"
 )
 
-// corpus returns named groups of strings for the width parity test.
 func corpus(t testing.TB) map[string][]string {
 	c := map[string][]string{}
 	var single, vs16, comb, zwj []string
@@ -77,11 +76,12 @@ func lines(t testing.TB, path string) []string {
 	for sc.Scan() {
 		out = append(out, sc.Text())
 	}
+	if err := sc.Err(); err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
 	return out
 }
 
-// graphemeBreakTest reads the Unicode test file in vt/testdata and returns
-// every test string, joined.
 func graphemeBreakTest(t testing.TB) []string {
 	var out []string
 	for _, l := range lines(t, "../../vt/testdata/unicode/GraphemeBreakTest.txt") {
@@ -112,7 +112,6 @@ var pieces = []string{
 	"\xc2\x9b", "\u00a0", "\u00ad", "\u3000", "\uff21", "\u0e01\u0e33", "\u1100\u1161\u11a8",
 }
 
-// randomMixed returns n strings of valid UTF-8 built from pieces.
 func randomMixed(n int) []string {
 	rng := rand.New(rand.NewPCG(1, 2))
 	out := make([]string, n)
@@ -166,9 +165,6 @@ func FuzzWidthParity(f *testing.F) {
 	})
 }
 
-// random8bit joins pieces that hold C1 controls, stray bytes of 0x80 and
-// more, and UTF-8 text inside strings, so 8-bit sequences and their ends are
-// measured the same way as x/ansi measures them.
 func random8bit(n int) []string {
 	pieces := []string{"a", " ", "本", "é", "😀", "\x9b31m", "\x9b3", "\x9d0;t\x07",
 		"\x9d8;;u\x9c", "\x90q\x9c", "\x98x\x9c", "\x1b]本\x07", "\x1bP0p本\x1b\\", "\x1bX本", "\x1b[", "\x1bP",

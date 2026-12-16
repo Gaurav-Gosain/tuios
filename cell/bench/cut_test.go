@@ -15,8 +15,6 @@ type copyFn struct {
 	cut  func(s string, n int) string
 }
 
-// The truncate copies in tuios today, each asked to fit s into n cells with
-// an ellipsis where it takes one.
 var copies = []copyFn{
 	{"app truncateMeasured", func(s string, n int) string { o, _ := appTruncateMeasured(s, n); return o }},
 	{"overlay.Truncate", overlayTruncate},
@@ -48,7 +46,6 @@ var cutCases = []cutCase{
 	{"fits exactly", "hello", 5},
 }
 
-// problems lists what is wrong with out as a cut of s to n cells.
 func problems(s, out string, n int) string {
 	var p []string
 	if w := ansi.StringWidth(out); w > n {
@@ -82,7 +79,7 @@ func TestCutDifferences(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("| Case |")
 	for _, c := range copies {
-		b.WriteString(" " + c.name + " |")
+		fmt.Fprintf(&b, " %s |", c.name)
 	}
 	b.WriteString("\n|---|")
 	for range copies {
@@ -90,14 +87,14 @@ func TestCutDifferences(t *testing.T) {
 	}
 	b.WriteString("\n")
 	for _, cc := range cutCases {
-		b.WriteString("| " + cc.name + " |")
+		fmt.Fprintf(&b, "| %s |", cc.name)
 		for _, c := range copies {
 			out := c.cut(cc.s, cc.n)
 			p := problems(cc.s, out, cc.n)
 			if p == "" {
 				p = "ok"
 			}
-			b.WriteString(" " + p + " |")
+			fmt.Fprintf(&b, " %s |", p)
 			if c.name == "cellstr.Cut" && p != "ok" {
 				t.Errorf("%s: cellstr.Cut(%q, %d) = %q: %s", cc.name, cc.s, cc.n, out, p)
 			}

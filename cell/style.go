@@ -65,8 +65,6 @@ type Style struct {
 	Link uint32
 }
 
-// erasable reports whether a blank in this style looks the same as what an
-// erase in this style leaves: only the background shows.
 func (s *Style) erasable() bool {
 	return s.Attrs&(Reverse|Overline|Strikethrough|Conceal) == 0 && s.Underline == 0 && s.Link == 0
 }

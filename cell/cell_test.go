@@ -32,12 +32,12 @@ func TestSetStringAndWide(t *testing.T) {
 	if got := b.String(); got != "ab日本語cd\n" {
 		t.Fatalf("got %q", got)
 	}
-	b.SetString(3, 0, "x", 0) // over the right half of 日
+	b.SetString(3, 0, "x", 0)
 	checkWide(t, b)
 	if got := strings.Split(b.String(), "\n")[0]; got != "ab x本語cd" {
 		t.Fatalf("got %q", got)
 	}
-	b.SetString(8, 1, "日本", 0) // the second one does not fit
+	b.SetString(8, 1, "日本", 0)
 	checkWide(t, b)
 	if got := strings.Split(b.String(), "\n")[1]; got != "        日" {
 		t.Fatalf("got %q", got)
@@ -89,7 +89,7 @@ func TestBlitRemap(t *testing.T) {
 	red := src.Tab.Style(Style{Fg: ANSI(1)})
 	src.SetString(0, 0, "a👍🏽日b", red)
 	dst := NewBuffer(6, 2, nil)
-	dst.Tab.Style(Style{Fg: ANSI(2)}) // so ids differ
+	dst.Tab.Style(Style{Fg: ANSI(2)})
 	src.Blit(dst, 0, 0, Rect{0, 0, 6, 1})
 	if got := strings.Split(dst.String(), "\n")[0]; got != "a👍🏽日b" {
 		t.Fatalf("got %q", got)
@@ -97,7 +97,6 @@ func TestBlitRemap(t *testing.T) {
 	if st := dst.Tab.StyleOf(dst.At(0, 0).Style); st.Fg != ANSI(1) {
 		t.Fatalf("style not remapped: %+v", st)
 	}
-	// Clip through the middle of the wide characters.
 	src.Blit(dst, 0, 1, Rect{2, 0, 3, 1})
 	checkWide(t, dst)
 }
@@ -110,7 +109,7 @@ func TestEncodeNothingChanged(t *testing.T) {
 	if len(out) == 0 {
 		t.Fatal("first frame wrote nothing")
 	}
-	b.SetString(0, 0, "hello", 0) // the same text: dirty, unchanged
+	b.SetString(0, 0, "hello", 0)
 	if out := e.Encode(nil, b, Cursor{}); len(out) != 0 {
 		t.Fatalf("unchanged frame wrote %q", out)
 	}
@@ -168,7 +167,7 @@ func TestDiffRows(t *testing.T) {
 	a, b := NewBuffer(10, 3, tab), NewBuffer(10, 3, tab)
 	b.ClearDirty()
 	b.SetString(2, 1, "xy", 0)
-	b.SetString(0, 2, " ", 0) // dirty, unchanged
+	b.SetString(0, 2, " ", 0)
 	var got [][3]int
 	b.DiffRows(a, func(y, x0, x1 int) { got = append(got, [3]int{y, x0, x1}) })
 	if len(got) != 1 || got[0] != [3]int{1, 2, 3} {

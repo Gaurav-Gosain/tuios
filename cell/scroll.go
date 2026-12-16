@@ -5,11 +5,6 @@ import (
 	"strconv"
 )
 
-// Scroll detection is the ncurses hashmap algorithm as Ultraviolet carries
-// it: hash each row of the old and new screen, pair rows whose hash is
-// unique in both, grow the pairs into hunks, drop hunks that cost more to
-// move than to draw, then scroll each hunk with a scroll region.
-
 type hashEntry struct {
 	value              uint64
 	oldcount, newcount int
@@ -21,7 +16,7 @@ const newIndex = -1
 func (e *Encoder) rowHash(row []Cell) uint64 {
 	h := maphash.Bytes(e.seed, rowBytes(row))
 	if h == 0 {
-		h = 1 // 0 marks an empty slot in the table
+		h = 1
 	}
 	return h
 }
@@ -44,7 +39,6 @@ func (e *Encoder) scrollOptimize(dst []byte, next *Buffer) []byte {
 	}
 	e.updateHashmap(next)
 
-	// Pass 1: top to bottom, hunks that move up.
 	for i := 0; i < h; {
 		for i < h && (e.oldnum[i] == newIndex || e.oldnum[i] <= i) {
 			i++
@@ -60,7 +54,6 @@ func (e *Encoder) scrollOptimize(dst []byte, next *Buffer) []byte {
 		}
 		dst = e.scrolln(dst, shift, start, i-1+shift)
 	}
-	// Pass 2: bottom to top, hunks that move down.
 	for i := h - 1; i >= 0; {
 		for i >= 0 && (e.oldnum[i] == newIndex || e.oldnum[i] >= i) {
 			i--
@@ -116,8 +109,6 @@ func (e *Encoder) updateHashmap(next *Buffer) {
 		}
 	}
 	e.growHunks(next)
-	// Drop hunks that could not grow, and hunks that move too far for
-	// their size: they destroy more than they carry.
 	for i := 0; i < h; {
 		for i < h && e.oldnum[i] == newIndex {
 			i++
@@ -203,8 +194,6 @@ func (e *Encoder) growHunks(next *Buffer) {
 	}
 }
 
-// costEffective reports whether moving old row from to row to costs no
-// more than drawing both in place.
 func (e *Encoder) costEffective(next *Buffer, from, to int, blank bool) bool {
 	if from == to {
 		return false
@@ -251,8 +240,6 @@ func blankCost(b []Cell) int {
 	return n
 }
 
-// scrolln scrolls rows top to bot of the screen up by n (down when n is
-// negative) and makes the front copy match.
 func (e *Encoder) scrolln(dst []byte, n, top, bot int) []byte {
 	h := e.front.H
 	if n == 0 || top < 0 || bot >= h || bot-top+1 <= abs(n) {
@@ -274,7 +261,6 @@ func (e *Encoder) scrolln(dst []byte, n, top, bot int) []byte {
 	}
 	if region {
 		dst = append(dst, "\x1b[r"...)
-		// DECSTBM homes the cursor.
 		e.cx, e.cy = -1, -1
 	}
 	e.shiftFront(n, top, bot)

@@ -2,8 +2,6 @@ package cell
 
 import "strconv"
 
-// appendColor appends the SGR parameters for colour c as base 30 (fg), 40
-// (bg) or 50 (underline colour, 58 and 59).
 func appendColor(p []byte, c Color, base int) []byte {
 	kind := uint32(c) & kindMask
 	v := uint32(c) &^ kindMask
@@ -57,7 +55,6 @@ func appendUnderline(p []byte, u Underline, styled bool) []byte {
 	return append(p, '4', ':', byte('0'+u))
 }
 
-// fullParams appends the parameters that set s from a reset.
 func fullParams(p []byte, s *Style, styled bool) []byte {
 	for _, a := range attrOn {
 		if s.Attrs&a.a != 0 {
@@ -79,12 +76,9 @@ func fullParams(p []byte, s *Style, styled bool) []byte {
 	return p
 }
 
-// deltaParams appends the parameters that change from into to without a
-// reset.
 func deltaParams(p []byte, from, to *Style, styled bool) []byte {
 	off := from.Attrs &^ to.Attrs
 	on := to.Attrs &^ from.Attrs
-	// 22 turns off bold and faint together, 25 both blinks.
 	if off&(Bold|Faint) != 0 {
 		p = append(sep(p), "22"...)
 		on |= to.Attrs & (Bold | Faint)

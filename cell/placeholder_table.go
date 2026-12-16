@@ -1,8 +1,5 @@
 package cell
 
-// diacritics are the row and column marks of kitty image placeholders, in
-// order: mark i means row or column i. From the kitty graphics protocol
-// (rowcolumn-diacritics.txt), as charmbracelet/x/ansi/kitty lists them.
 var diacritics = [...]rune{
 	'\u0305',
 	'\u030D',

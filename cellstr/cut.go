@@ -6,8 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// fitTail returns the tail to use for a cut to n cells and its width. A tail
-// wider than n is dropped.
 func fitTail(tail string, n int) (string, int) {
 	if tail == "" {
 		return "", 0
@@ -19,9 +17,6 @@ func fitTail(tail string, n int) (string, int) {
 	return tail, tw
 }
 
-// scanTo walks s from byte i at column pos and returns the byte index of the
-// first printable token that would end past limit, with the column there. It
-// returns len(s) when every token fits.
 func scanTo(s string, i, pos, limit int) (int, int, int) {
 	last := i
 	for i < len(s) {
@@ -57,9 +52,6 @@ func scanTo(s string, i, pos, limit int) (int, int, int) {
 	return len(s), pos, last
 }
 
-// appendEscapes appends every terminated escape sequence in s to b and drops
-// the rest. A sequence without a terminator would read differently next to
-// the other kept sequences, so it goes too.
 func appendEscapes(b *strings.Builder, s string) {
 	for {
 		k := strings.IndexByte(s, 0x1b)
@@ -93,9 +85,6 @@ func escapesLen(s string) int {
 	}
 }
 
-// skipTo walks s from byte i at column pos and returns the byte index of the
-// first printable token that starts at or after column skip. A wide character
-// that straddles skip is skipped.
 func skipTo(s string, i, pos, skip int) int {
 	for i < len(s) && pos < skip {
 		if j := asciiEnd(s, i); j > i {
@@ -154,11 +143,6 @@ func CutMeasured(s string, n int, tail string) (string, int) {
 	out := b.String()
 	lo, hi := min(max(cut-4, 0), last), min(cut+4, len(s))
 	if PrintableASCII(tail) < len(tail) || hasHigh(s[lo:hi]) {
-		// A tail that starts with a combining mark or a variation selector
-		// joins the last cluster and can change its width. Invalid UTF-8
-		// measures by the bytes around it, and those change at the cut.
-		// In valid UTF-8, width adds up at token starts, so only the last
-		// token before the cut and what follows it are measured again.
 		var w int
 		if utf8.ValidString(s[lo:hi]) && utf8.ValidString(tail) {
 			w = cw - Width(s[last:cut]) + Width(out[last:])

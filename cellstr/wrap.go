@@ -63,7 +63,6 @@ func Wrap(s string, n int, o WrapOptions) []string {
 				continue
 			}
 			if w.wordW+cw > n && w.wordW > 0 {
-				// The word alone is wider than a line: break it here.
 				w.flushWordBreaking()
 				w.endLine(i)
 				w.startLine(i)
@@ -74,7 +73,6 @@ func Wrap(s string, n int, o WrapOptions) []string {
 			w.wordW += cw
 			i += size
 			if w.lineW+w.spaceW+w.wordW > n && w.lineW+w.spaceW > 0 {
-				// The word moves to the next line; the spaces before it go.
 				end := w.wordStart
 				if w.spaceStart >= 0 {
 					end = w.spaceStart
@@ -117,10 +115,6 @@ func (w *wrapper) startLine(i int) {
 	w.wordStart, w.wordW = -1, 0
 }
 
-// flushWord puts the pending spaces and word on the line. The caller made
-// sure they fit. A word of escapes and controls only has no width: the
-// spaces stay pending, and the escapes become part of the space run, so a
-// break there still drops the spaces.
 func (w *wrapper) flushWord() {
 	if w.wordStart >= 0 {
 		if w.wordW > 0 || w.spaceStart < 0 {
@@ -131,9 +125,6 @@ func (w *wrapper) flushWord() {
 	}
 }
 
-// flushWordBreaking puts the word on the line when the line is empty, or
-// ends the line before the word otherwise, so the word starts a line of its
-// own and breaks at the limit.
 func (w *wrapper) flushWordBreaking() {
 	if w.lineW+w.spaceW > 0 && w.wordStart >= 0 {
 		end := w.wordStart
@@ -151,8 +142,6 @@ func (w *wrapper) flushWordBreaking() {
 	w.wordStart, w.wordW = -1, 0
 }
 
-// trailEnd returns where a line that ends at byte i ends once trailing
-// spaces that do not fit are dropped.
 func (w *wrapper) trailEnd(i int) int {
 	if w.wordStart < 0 && w.spaceStart >= 0 && w.lineW+w.spaceW > w.n {
 		return w.spaceStart
@@ -160,7 +149,6 @@ func (w *wrapper) trailEnd(i int) int {
 	return i
 }
 
-// endLine ends the line at byte end of s and adds it to the lines.
 func (w *wrapper) endLine(end int) {
 	body := w.s[w.lineStart:end]
 	w.carry(body)
@@ -177,8 +165,6 @@ func (w *wrapper) endLine(end int) {
 	w.lines = append(w.lines, b.String())
 }
 
-// carry applies the escapes in s to the style state. Dropped spaces between
-// lines can hold escapes, and their effect carries to the next line.
 func (w *wrapper) carry(s string) {
 	for k := 0; ; {
 		j := strings.IndexByte(s[k:], 0x1b)
@@ -192,9 +178,6 @@ func (w *wrapper) carry(s string) {
 	}
 }
 
-// sgrState follows the colours and hyperlink that are open at a point of a
-// string. The sequences are substrings of the input, so following them does
-// not allocate.
 type sgrState struct {
 	sgr  []string
 	link string
@@ -205,7 +188,7 @@ func (t *sgrState) apply(seq string) {
 		p := seq[2 : len(seq)-1]
 		for i := 0; i < len(p); i++ {
 			if c := p[i]; c < '0' || c > ';' {
-				return // a private or intermediate form, not plain SGR
+				return
 			}
 		}
 		switch {

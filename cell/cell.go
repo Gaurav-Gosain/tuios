@@ -67,7 +67,6 @@ func (c Cell) PlaceholderMarks() (row, col, high int) {
 	return int(c.Rune & 0x1ff), int(c.Rune >> 9 & 0x1ff), int(c.Rune >> 18 & 0x1ff)
 }
 
-// placeholderRune is U+10EEEE, the kitty placeholder character.
 const placeholderRune = 0x10eeee
 
 // Rect is a rectangle of cells.

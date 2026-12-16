@@ -53,7 +53,7 @@ type Encoder struct {
 	penLink uint32
 	penOK   bool
 	cx, cy  int
-	shown   int8 // cursor: -1 unknown, 0 hidden, 1 shown
+	shown   int8
 
 	check  []uint64
 	params []byte
@@ -150,7 +150,6 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 		e.oldHash = e.oldHash[:0]
 	}
 	if hid && len(dst) == mark {
-		// Nothing changed on screen: take the hide back.
 		dst = dst[:body]
 		e.shown = shown
 	}
@@ -191,7 +190,6 @@ func (e *Encoder) placeCursor(dst []byte, cur Cursor) []byte {
 	return dst
 }
 
-// cells64 returns a row as words, one per cell.
 func cells64(row []Cell) []uint64 {
 	if len(row) == 0 {
 		return nil
@@ -199,7 +197,6 @@ func cells64(row []Cell) []uint64 {
 	return unsafe.Slice((*uint64)(unsafe.Pointer(&row[0])), len(row))
 }
 
-// line writes the difference between the front row y and next's row y.
 func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 	old, nw := e.front.Row(y), next.Row(y)
 	if bytes.Equal(rowBytes(old), rowBytes(nw)) {
@@ -225,8 +222,6 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 		x1++
 	}
 
-	// A run of one erasable blank at the end of the row is an erase to the
-	// end of the line.
 	end, el := x1, false
 	if last := nw[w-1]; last.IsBlank() && e.canErase(last.Style) {
 		t := w - 1
@@ -258,7 +253,6 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 			x += r
 			continue
 		}
-		// A run of one erasable blank: ECH.
 		if e.Caps&CapECH != 0 && c.IsBlank() && e.canErase(c.Style) {
 			r := 1
 			for x+r <= end && nwd[x+r] == nwd[x] {
@@ -274,7 +268,6 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 				continue
 			}
 		}
-		// A run of one narrow character: REP.
 		if e.Caps&CapREP != 0 && c.Flags == 0 && c.Width == 1 && c.Rune >= 0x20 {
 			r := 1
 			for x+r <= end && nwd[x+r] == nwd[x] {
@@ -308,8 +301,6 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 	return dst
 }
 
-// advance moves the known cursor n columns right. At the right margin the
-// terminal holds a pending wrap, so the column becomes unknown.
 func (e *Encoder) advance(n, w int) {
 	e.cx += n
 	if e.cx >= w {
@@ -317,9 +308,6 @@ func (e *Encoder) advance(n, w int) {
 	}
 }
 
-// plainRun reports whether every cell of run is a narrow ASCII character in
-// the pen's style, so writing it again moves the cursor as cheaply as a
-// cursor move.
 func (e *Encoder) plainRun(run []Cell) bool {
 	if !e.penOK {
 		return false
@@ -332,8 +320,6 @@ func (e *Encoder) plainRun(run []Cell) bool {
 	return true
 }
 
-// canErase reports whether an erase in style s leaves blanks that look like
-// blanks in s.
 func (e *Encoder) canErase(s uint16) bool {
 	st := e.tab.style(s)
 	if !st.erasable() {
@@ -363,7 +349,6 @@ func digits(n int) int {
 	return d
 }
 
-// setPen sets the terminal's style to id with the fewest bytes.
 func (e *Encoder) setPen(dst []byte, id uint16) []byte {
 	if e.penOK && e.pen == id {
 		return dst
@@ -417,12 +402,10 @@ link:
 	return dst
 }
 
-// move moves the cursor to x, y with the fewest bytes.
 func (e *Encoder) move(dst []byte, x, y int) []byte {
 	if e.cx == x && e.cy == y {
 		return dst
 	}
-	// Absolute: CUP.
 	best, how := cupCost(x, y), 0
 	if e.cy >= 0 {
 		dy := y - e.cy
@@ -433,9 +416,8 @@ func (e *Encoder) move(dst []byte, x, y int) []byte {
 			}
 		}
 		if dy >= 0 {
-			// CR, then LF for each row down, then forward from column 0.
 			if c := 1 + dy + hCost(0, x); c < best {
-				best, how = c, 2
+				how = 2
 			}
 		}
 	}

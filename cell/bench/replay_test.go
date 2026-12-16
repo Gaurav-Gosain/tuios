@@ -13,10 +13,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// The replay tests feed the encoder's output into tuios's own terminal
-// emulator and check that the emulator's screen matches the buffer, cell by
-// cell, after every frame.
-
 func normColor(c color.Color) cell.Color {
 	switch v := c.(type) {
 	case nil:
@@ -43,8 +39,6 @@ func cellText(b *cell.Buffer, c cell.Cell) string {
 	return single.String()
 }
 
-// screenDiff returns the first difference between the emulator screen and
-// the buffer, or "".
 func screenDiff(emu *vt.Emulator, b *cell.Buffer, caps cell.Caps) string {
 	for y := range b.H {
 		for x := range b.W {
@@ -77,7 +71,6 @@ func screenDiff(emu *vt.Emulator, b *cell.Buffer, caps cell.Caps) string {
 				Attrs: cell.Attr(ec.Style.Attrs), Underline: cell.Underline(ec.Style.Underline),
 			}
 			if c.IsBlank() && ws.Attrs&(cell.Reverse|cell.Conceal|cell.Strikethrough) == 0 && ws.Underline == 0 {
-				// A blank shows only its background.
 				ws, gs = cell.Style{Bg: ws.Bg}, cell.Style{Bg: gs.Bg}
 			}
 			if ws != gs {
@@ -95,13 +88,12 @@ func screenDiff(emu *vt.Emulator, b *cell.Buffer, caps cell.Caps) string {
 	return ""
 }
 
-// normStyle is the part of a style the emulator keeps and the caps allow.
 func normStyle(st cell.Style, caps cell.Caps) cell.Style {
 	st.Link = 0
 	st.Attrs &^= cell.Overline
 	for n := range uint8(16) {
 		if st.Ul == cell.ANSI(n) {
-			st.Ul = cell.Index(n) // 58 has no 16-colour form
+			st.Ul = cell.Index(n)
 		}
 	}
 	if caps&cell.CapUnderlineStyles == 0 {
@@ -156,7 +148,6 @@ func (g *gen) text() string {
 	return b.String()
 }
 
-// step changes the buffer the way an app does between frames.
 func (g *gen) step(b *cell.Buffer) {
 	switch g.rng.IntN(10) {
 	case 0, 1, 2:
@@ -165,7 +156,6 @@ func (g *gen) step(b *cell.Buffer) {
 		r := cell.Rect{X: g.rng.IntN(b.W), Y: g.rng.IntN(b.H), W: g.rng.IntN(b.W), H: g.rng.IntN(4) + 1}
 		b.Fill(r, cell.BlankStyle(g.style()))
 	case 4:
-		// Scroll a region, as a log view does.
 		top := g.rng.IntN(b.H / 2)
 		bot := b.H - 1 - g.rng.IntN(b.H/3)
 		n := g.rng.IntN(3) + 1
@@ -186,7 +176,6 @@ func (g *gen) step(b *cell.Buffer) {
 		y := g.rng.IntN(b.H)
 		b.SetString(x, y, strings.Repeat(textPieces[g.rng.IntN(len(textPieces))], 3), g.style())
 	default:
-		// Nothing changes, but rows are marked dirty.
 		b.Touch(g.rng.IntN(b.H))
 	}
 }

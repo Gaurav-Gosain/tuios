@@ -1,9 +1,5 @@
 package bench
 
-// Verbatim copies of the width and cut functions tuios has today, taken from
-// origin/main ecc82a24f, so the benchmarks and the difference table run them
-// on the same inputs as tuios.dev/cellstr. Only the names changed.
-
 import (
 	"strings"
 	"unicode/utf8"
@@ -12,8 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
 )
-
-// internal/app/render_helpers.go
 
 func appTruncateMeasured(line string, width int) (string, int) {
 	if width <= 0 {
@@ -78,8 +72,6 @@ func appKeepCells(line string, n int) string {
 	return b.String()
 }
 
-// internal/app/linewidth.go
-
 func appLineWidth(line string) int {
 	w := 0
 	for i := 0; i < len(line); i++ {
@@ -112,8 +104,6 @@ func appLineWidth(line string) int {
 	return w
 }
 
-// internal/overlay/controls.go (chromekit.Ellipsis is "…" by default)
-
 func overlayTruncate(s string, maxWidth int) string {
 	if maxWidth <= 0 {
 		return ""
@@ -138,8 +128,6 @@ func overlayTruncate(s string, maxWidth int) string {
 	}
 	return string(runes[:fits]) + ell
 }
-
-// loom/canvas.go
 
 func loomNextGrapheme(s *string) (string, int) {
 	if t := *s; t != "" && t[0] >= 0x20 && t[0] < 0x7f && (len(t) == 1 || t[1] < 0x80) {
@@ -201,8 +189,6 @@ func loomTruncate(s string, n int, tail string) string {
 	return b.String() + tail
 }
 
-// plot/grid.go
-
 func plotWidth(s string) int {
 	n := 0
 	for s != "" {
@@ -248,8 +234,6 @@ func plotIsControl(cl string) bool {
 	return r < 0x20 || (r >= 0x7f && r < 0xa0)
 }
 
-// internal/session/shell_commands.go
-
 func sessionTruncateCells(line string, n int) string {
 	i := 0
 	for pos := range line {
@@ -261,8 +245,6 @@ func sessionTruncateCells(line string, n int) string {
 	return line
 }
 
-// internal/app/scratch.go
-
 func appTruncateRunes(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
@@ -270,8 +252,6 @@ func appTruncateRunes(s string, n int) string {
 	}
 	return string(r[:max(n, 0)])
 }
-
-// internal/webshell/programs.go
 
 func webshellEllipsize(s string, w int) string {
 	r := []rune(s)

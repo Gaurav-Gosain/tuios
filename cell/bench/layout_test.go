@@ -1,8 +1,5 @@
 package bench
 
-// Layout experiments for DESIGN.md: each benchmark measures one choice of the
-// cell buffer on a 207x55 screen, the arch study's full-frame size.
-
 import (
 	"bytes"
 	"hash/maphash"

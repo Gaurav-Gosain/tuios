@@ -14,44 +14,36 @@ import (
 	"tuios.dev/vt"
 )
 
-// The frame benchmarks draw the same frames through Ultraviolet's buffer and
-// renderer and through tuios.dev/cell, in immediate mode: each frame clears
-// the buffer and draws the whole UI, as a Bubble Tea app does. They report
-// time, allocations, bytes written per frame and the heap the setup holds.
-
 type rgb struct{ r, g, b uint8 }
 
 type look struct {
 	fg, bg rgb
 	bold   bool
 	under  bool
-	plain  bool // default colours
+	plain  bool
 }
 
-// One palette of looks, used by both libraries.
 var looks = []look{
 	{plain: true},
-	{fg: rgb{230, 230, 230}, bg: rgb{40, 44, 52}, bold: true},   // 1 title bar
-	{fg: rgb{171, 178, 191}, bg: rgb{33, 37, 43}},               // 2 sidebar
-	{fg: rgb{255, 255, 255}, bg: rgb{62, 68, 81}, bold: true},   // 3 selected
-	{fg: rgb{63, 185, 80}, bg: rgb{0, 0, 0}},                    // 4 green
-	{fg: rgb{248, 81, 73}, bg: rgb{0, 0, 0}},                    // 5 red
-	{fg: rgb{92, 99, 112}, bg: rgb{0, 0, 0}},                    // 6 border
-	{fg: rgb{220, 223, 228}, bg: rgb{50, 54, 62}},               // 7 palette
-	{fg: rgb{97, 175, 239}, bg: rgb{50, 54, 62}, under: true},   // 8 palette input
-	{fg: rgb{255, 255, 255}, bg: rgb{97, 175, 239}, bold: true}, // 9 palette selected
-	{fg: rgb{229, 192, 123}, bg: rgb{0, 0, 0}},                  // 10 spinner
+	{fg: rgb{230, 230, 230}, bg: rgb{40, 44, 52}, bold: true},
+	{fg: rgb{171, 178, 191}, bg: rgb{33, 37, 43}},
+	{fg: rgb{255, 255, 255}, bg: rgb{62, 68, 81}, bold: true},
+	{fg: rgb{63, 185, 80}, bg: rgb{0, 0, 0}},
+	{fg: rgb{248, 81, 73}, bg: rgb{0, 0, 0}},
+	{fg: rgb{92, 99, 112}, bg: rgb{0, 0, 0}},
+	{fg: rgb{220, 223, 228}, bg: rgb{50, 54, 62}},
+	{fg: rgb{97, 175, 239}, bg: rgb{50, 54, 62}, under: true},
+	{fg: rgb{255, 255, 255}, bg: rgb{97, 175, 239}, bold: true},
+	{fg: rgb{229, 192, 123}, bg: rgb{0, 0, 0}},
 }
 
 type painter interface {
 	clear()
 	fill(x, y, w, h, look int)
 	text(x, y int, s string, look int)
-	parse(x, y int, s string) // a styled string, the View-string path
-	flush(full bool) int      // encode and write, return bytes
+	parse(x, y int, s string)
+	flush(full bool) int
 }
-
-// --- tuios.dev/cell
 
 type cellPainter struct {
 	b     *cell.Buffer
@@ -107,8 +99,6 @@ func (p *cellPainter) flush(full bool) int {
 	}
 	return len(p.out)
 }
-
-// --- Ultraviolet
 
 type counter struct {
 	n    int
@@ -168,8 +158,6 @@ func (p *uvPainter) fill(x, y, w, h, l int) {
 	p.scr.FillArea(&uv.Cell{Content: " ", Width: 1, Style: p.styles[l]}, uv.Rect(x, y, w, h))
 }
 
-// text writes cells directly. Grapheme splitting is done once per distinct
-// string and kept, so Ultraviolet pays only for its cells and diff.
 func (p *uvPainter) text(x, y int, s string, l int) {
 	gs, ok := p.split[s]
 	if !ok {
@@ -198,8 +186,6 @@ func (p *uvPainter) flush(full bool) int {
 	return p.w.n - before
 }
 
-// --- scenes
-
 const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 var logLines = func() []string {
@@ -214,8 +200,6 @@ var logLines = func() []string {
 	return l
 }()
 
-// dashboard draws a two-pane app: title bar, sidebar, a log pane with
-// coloured status words, a border and a status line.
 func dashboard(p painter, w, h, off int) {
 	p.clear()
 	p.fill(0, 0, w, 1, 1)
@@ -268,7 +252,7 @@ func palette(p painter, w, h, sel int) {
 type scene struct {
 	name string
 	w, h int
-	full bool // force a full repaint every frame
+	full bool
 	draw func(p painter, f int)
 }
 
@@ -305,7 +289,6 @@ var scenes = []scene{
 	}},
 }
 
-// styledLog is the scroll-log scene as View strings, one per row.
 func styledLog(off, y int) string {
 	ln := logLines[off+y]
 	if i := strings.Index(ln, "failed"); i >= 0 {
@@ -402,7 +385,6 @@ func TestFramesAgree(t *testing.T) {
 					}
 					as, bs := a.Style, b.Style
 					if ac == " " && bc == " " {
-						// A blank shows only its background.
 						as, bs = uv.Style{Bg: as.Bg}, uv.Style{Bg: bs.Bg}
 					}
 					if ac != bc || a.Width != b.Width || !as.Equal(&bs) {

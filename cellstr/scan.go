@@ -37,17 +37,10 @@ func load64(s string, i int) uint64 {
 		uint64(s[i+4])<<32 | uint64(s[i+5])<<40 | uint64(s[i+6])<<48 | uint64(s[i+7])<<56
 }
 
-// asciiEnd returns the end of the run of printable ASCII bytes that starts
-// at i. Each byte of the run is one cell. When the run is followed by a
-// non-ASCII byte, the last ASCII byte is left out, because a combining mark
-// can join it into one cluster.
 func asciiEnd(s string, i int) int {
 	j := i
 	for j+8 <= len(s) {
 		x := load64(s, j)
-		// A byte below 0x20 borrows, a byte of 0x7f or more sets the high
-		// bit after the add, and any byte of 0x80 or more has it set. A
-		// borrow or carry only spreads from a byte that already fails.
 		if ((x-lo20)|(x+lo01)|x)&hi80 != 0 {
 			break
 		}
@@ -67,12 +60,6 @@ func asciiEnd(s string, i int) int {
 // prefix is one cell.
 func PrintableASCII(s string) int { return asciiEnd(s, 0) }
 
-// escLen returns the length of the escape sequence that starts at s[i], which
-// is ESC. It follows the VT500 parser that charmbracelet/x/ansi uses, so
-// malformed sequences measure the same: a C0 control inside a sequence runs
-// without ending it, CAN and SUB end it, another ESC starts a new one, and a
-// UTF-8 lead byte ends a sequence that cannot hold text. An unterminated
-// sequence runs to the end of s.
 func escLen(s string, i int) int {
 	n := escScan(s, i)
 	if n < 0 {
@@ -81,12 +68,8 @@ func escLen(s string, i int) int {
 	return n
 }
 
-// escScan is escLen with a sign: the length is negative when the sequence
-// has no terminator of its own and ends where the next byte or the string
-// ends. Such a sequence reads differently when other bytes follow it.
 func escScan(s string, i int) int {
 	j := i + 1
-	// Escape and escape-intermediate states.
 	inter := false
 	for j < len(s) {
 		c := s[j]
@@ -167,9 +150,6 @@ func oscLen(s string, i, j int) int {
 }
 
 func dcsLen(s string, i, j int) int {
-	// Entry, parameter and intermediate states, as in x/ansi. A final byte
-	// starts the data string, and so does a parameter byte after an
-	// intermediate. In the entry state, ESC and BS to CR start it too.
 	const entry, param, inter = 0, 1, 2
 	state := entry
 	for j < len(s) {
@@ -199,7 +179,6 @@ func dcsLen(s string, i, j int) int {
 	return -(len(s) - i)
 }
 
-// dcsString runs to ST, CAN or SUB and takes any other byte.
 func dcsString(s string, i, j int) int {
 	for j < len(s) {
 		switch s[j] {
@@ -237,16 +216,10 @@ func sosLen(s string, i, j int) int {
 	return -(len(s) - i)
 }
 
-// reenter reports whether byte c, met inside a sequence, ends it and starts
-// over in the ground state: a C1 control or a UTF-8 lead byte. x/ansi acts on
-// these in every state except the OSC and DCS data strings.
 func reenter(c byte) bool {
 	return c >= 0x80 && c <= 0x9f || c >= 0xc2 && c <= 0xf4
 }
 
-// c1Len returns the length of the zero-width token at s[0], a byte of 0x80
-// or more that cannot start UTF-8: a C1 control, which can open a CSI, DCS,
-// OSC or SOS/PM/APC sequence, or a stray byte that x/ansi ignores.
 func c1Len(s string) int {
 	n := 1
 	switch s[0] {
@@ -262,8 +235,6 @@ func c1Len(s string) int {
 	return max(n, -n)
 }
 
-// cluster returns the size and width of the grapheme cluster at the start of
-// s, which is not empty and does not start with a control byte.
 func cluster(s string) (int, int) {
 	if len(s) == 1 || s[1] < 0x80 {
 		if s[0] < 0x80 {
@@ -320,9 +291,6 @@ func Width(s string) int {
 	return w
 }
 
-// csiFast returns the length of the escape sequence at s[i]. It reads the
-// common plain CSI form (parameters, then a final byte) inline and leaves
-// everything else to escLen.
 func csiFast(s string, i int) int {
 	if i+2 < len(s) && s[i+1] == '[' {
 		j := i + 2
@@ -351,7 +319,7 @@ func ClusterWidth(g string) int {
 	p, sz := lookup(g)
 	prop := property(p)
 	if prop != _Wide && sz > 0 && len(g) >= sz+3 && g[sz] == 0xef && g[sz+1] == 0xb8 && g[sz+2] == 0x8f {
-		prop = _Wide // VS16 asks for emoji presentation.
+		prop = _Wide
 	}
 	switch prop {
 	case _Zero_Width:

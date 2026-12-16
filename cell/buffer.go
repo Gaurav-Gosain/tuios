@@ -94,16 +94,12 @@ func (b *Buffer) DirtyRows() int {
 // ClearDirty marks every row clean.
 func (b *Buffer) ClearDirty() { clear(b.Dirty) }
 
-// repairLeft makes sure a write at x does not leave the right half of a
-// wide character without its left half.
 func repairLeft(row []Cell, x int) {
 	if x > 0 && x < len(row) && row[x].Width == 0 {
 		row[x-1] = BlankStyle(row[x-1].Style)
 	}
 }
 
-// repairRight makes sure a write that ends before x does not leave the left
-// half of a wide character without its right half.
 func repairRight(row []Cell, x int) {
 	if x > 0 && x < len(row) && row[x].Width == 0 {
 		row[x] = BlankStyle(row[x].Style)
@@ -207,7 +203,6 @@ func (b *Buffer) SetString(x, y int, s string, st uint16) int {
 	return x
 }
 
-// textCell returns the cell for one grapheme cluster g of width w.
 func (b *Buffer) textCell(g string, w int, st uint16) Cell {
 	c := Cell{Style: st, Width: uint8(w)}
 	r, n := decodeRune(g)
@@ -224,7 +219,6 @@ func (b *Buffer) textCell(g string, w int, st uint16) Cell {
 	return c
 }
 
-// decodeRune decodes the first rune of g. It returns -1 for invalid UTF-8.
 func decodeRune(g string) (rune, int) {
 	c0 := g[0]
 	switch {
@@ -269,7 +263,6 @@ func placeholderMarks(s string) (row, col, high int) {
 // A wide character cut by an edge becomes a blank.
 func (src *Buffer) Blit(dst *Buffer, x, y int, r Rect) {
 	r = r.Intersect(Rect{0, 0, src.W, src.H})
-	// Clip against dst.
 	if x < 0 {
 		r.X -= x
 		r.W += x
@@ -312,7 +305,6 @@ func (src *Buffer) Blit(dst *Buffer, x, y int, r Rect) {
 	}
 }
 
-// remap moves ids from one table to another and remembers what it moved.
 type remap struct {
 	from, to *Table
 	styles   map[uint16]uint16
@@ -382,7 +374,6 @@ func (b *Buffer) DiffRows(prev *Buffer, fn func(y, x0, x1 int)) {
 	}
 }
 
-// rowBytes returns a row's cells as bytes, for comparing and hashing.
 func rowBytes(row []Cell) []byte {
 	if len(row) == 0 {
 		return nil
@@ -410,7 +401,6 @@ func (b *Buffer) String() string {
 	return string(out)
 }
 
-// appendText appends the text of c.
 func (b *Buffer) appendText(out []byte, c Cell) []byte {
 	switch {
 	case c.Width == 0:
