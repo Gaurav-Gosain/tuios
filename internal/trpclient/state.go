@@ -112,7 +112,6 @@ func (b *bridge) applyState(name string, ps *msg.PaneState) {
 	}
 	p.paint = append(p.paint, state.Repaint(p.shown, scr)...)
 	p.shown, p.shownSeq = scr, ps.NewSeq
-	p.gen++
 	p.buf, p.jumps = nil, nil
 	p.recv = max(p.recv, ps.NewSeq)
 	p.delivered = max(p.delivered, ps.NewSeq)

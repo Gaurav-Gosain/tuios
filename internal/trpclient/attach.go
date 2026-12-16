@@ -195,7 +195,7 @@ func (b *bridge) readPane(st transport.Stream) {
 	p := b.pane(po.Pane)
 	p.gen++
 	gen := p.gen
-	var skip uint64
+	at := po.Seq
 	resynced := false
 	switch {
 	case po.Replay != nil:
@@ -211,8 +211,6 @@ func (b *bridge) readPane(st transport.Stream) {
 		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
 		p.recv = po.Seq
 		p.refsAtRecv = 0
-	case po.Seq < p.recv:
-		skip = p.recv - po.Seq
 	}
 	b.mu.Unlock()
 	if resynced {
@@ -248,13 +246,13 @@ func (b *bridge) readPane(st transport.Stream) {
 				b.mu.Unlock()
 				return
 			}
-			if skip > 0 {
-				d := min(skip, uint64(len(data)))
-				data = data[d:]
-				skip -= d
+			from := at
+			at += uint64(n)
+			if from < p.recv {
+				data = data[min(p.recv-from, uint64(len(data))):]
 			}
 			p.buf = append(p.buf, data...)
-			p.recv += uint64(len(data))
+			p.recv = max(p.recv, at)
 			b.noteOutputLocked(po.Pane, p)
 			if len(data) > 0 {
 				p.refsAtRecv = 0
