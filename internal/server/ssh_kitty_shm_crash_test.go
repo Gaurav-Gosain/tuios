@@ -260,7 +260,7 @@ func runKittyFloodSession(addr, floodScript, textMarker string) error {
 			if graphicsAPC.Load() {
 				graphicsSeen = true
 			}
-			if markerCount.Load() > 20 {
+			if markerCount.Load() > 0 {
 				textSeen = true
 			}
 			if graphicsSeen && textSeen {
@@ -274,7 +274,7 @@ func runKittyFloodSession(addr, floodScript, textMarker string) error {
 			}
 		}
 	}
-	if !graphicsSeen {
+	if !graphicsSeen || !textSeen {
 		return fmt.Errorf("could not start the floods in the pane (graphics=%v text=%v)", graphicsSeen, textSeen)
 	}
 
