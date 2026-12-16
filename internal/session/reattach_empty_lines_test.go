@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"tuios.dev/vt"
 )
 
@@ -41,12 +42,12 @@ func (c *lockedClient) Close() {
 func newEmulatedPTY(t *testing.T, w, h int) *PTY {
 	t.Helper()
 	p := &PTY{
-		ID:           "ptytest-emulated",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 64*1024),
-		vtWriteChan:  make(chan vtChunk, 8),
-		ctx:          context.Background(),
-		terminal:     vt.NewEmulator(w, h),
+		ID:          "ptytest-emulated",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(64 * 1024),
+		vtWriteChan: make(chan vtChunk, 8),
+		ctx:         context.Background(),
+		terminal:    vt.NewEmulator(w, h),
 	}
 	go p.vtWriter()
 	return p

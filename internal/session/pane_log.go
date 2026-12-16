@@ -494,7 +494,7 @@ func (pp *panePipe) publish() {
 func (pp *panePipe) loop() string {
 	var wake <-chan struct{}
 	if pp.sub != nil {
-		wake = pp.sub.out.wake
+		wake = pp.sub.out.Wake()
 	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -511,7 +511,7 @@ func (pp *panePipe) loop() string {
 			return "command exited"
 		case <-tick.C:
 			if pp.sub != nil {
-				pp.sub.out.trim()
+				pp.sub.out.Trim()
 			}
 			if pp.pty.ctx.Err() != nil {
 				return "closed"
@@ -525,7 +525,7 @@ func (pp *panePipe) loop() string {
 				return pp.exitReason()
 			}
 		}
-		if pp.sub != nil && pp.sub.gapped.Load() && pp.sub.out.len() == 0 {
+		if pp.sub != nil && pp.sub.gapped.Load() && pp.sub.out.Len() == 0 {
 			pp.recoverGap()
 		}
 	}
@@ -537,7 +537,7 @@ func (pp *panePipe) takeAll() (closed bool, err error) {
 	}
 	var batch []byte
 	for {
-		c, ok, isClosed := pp.sub.out.pop()
+		c, ok, isClosed := pp.sub.out.Pop()
 		if isClosed {
 			closed = true
 			break

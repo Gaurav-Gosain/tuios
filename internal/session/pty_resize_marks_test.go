@@ -4,23 +4,25 @@ import (
 	"bytes"
 	"context"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 func newResizablePTY(t *testing.T) *PTY {
 	t.Helper()
 	return &PTY{
-		ID:           "ptytest-00000003",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 64*1024),
-		vtWriteChan:  make(chan vtChunk, 8),
-		ctx:          context.Background(),
+		ID:          "ptytest-00000003",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(64 * 1024),
+		vtWriteChan: make(chan vtChunk, 8),
+		ctx:         context.Background(),
 	}
 }
 
 func chunks(ch *ptyQueue) []ptyChunk {
 	var out []ptyChunk
 	for {
-		c, ok, _ := ch.pop()
+		c, ok, _ := ch.Pop()
 		if !ok {
 			return out
 		}

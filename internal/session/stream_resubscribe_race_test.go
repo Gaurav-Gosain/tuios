@@ -5,6 +5,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 // TestStaleStreamLeavesTheNewSubscriptionAlone is the regression test for a
@@ -30,9 +32,9 @@ func TestStaleStreamLeavesTheNewSubscriptionAlone(t *testing.T) {
 		ptyResume:        make(map[string]int64),
 	}
 	pty := &PTY{
-		ID:           "ptytest-00000005",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 64*1024),
+		ID:          "ptytest-00000005",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(64 * 1024),
 	}
 
 	old := pty.subscribeSub(cs.clientID, 0, false)
@@ -45,7 +47,7 @@ func TestStaleStreamLeavesTheNewSubscriptionAlone(t *testing.T) {
 
 	pty.appendAndBroadcast([]byte("before the hide"))
 	deadline := time.Now().Add(5 * time.Second)
-	for old.out.len() > 0 || old.queued.Load() > 0 {
+	for old.out.Len() > 0 || old.queued.Load() > 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("the old stream never took its output")
 		}

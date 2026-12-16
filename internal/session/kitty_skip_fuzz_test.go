@@ -93,7 +93,7 @@ func frameSkipping(ops []byte, slowEvery, readSize, joinAt uint8) error {
 	var lateFrom int64
 
 	drain := func(ch *ptyQueue, sub *ptySubscriber, out []byte) []byte {
-		for ch.len() > 0 {
+		for ch.Len() > 0 {
 			out = takeChunk(out, ch.take(), sub)
 		}
 		return out
@@ -108,7 +108,7 @@ func frameSkipping(ops []byte, slowEvery, readSize, joinAt uint8) error {
 		}
 		if reads == int(joinAt) {
 			p.outputMu.RLock()
-			lateFrom = p.outputSeq - int64(p.outputPos)
+			lateFrom = p.outputSeq - int64(p.output.Len())
 			p.outputMu.RUnlock()
 			lateCh = p.Subscribe("late", 0)
 			late = p.subscriberFor("late")

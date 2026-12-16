@@ -27,6 +27,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
@@ -296,7 +297,7 @@ type Window struct {
 	NvimNavStateFunc  func(active bool)        // Callback for nvim navigation state (OSC 7777)
 	NvimNavResetFunc  func()                   // Callback when the alternate screen exits
 	DnDFunc           func(dnd.Command)        // Callback for a drag and drop message (OSC 72)
-	outputQ           *outputQueue
+	outputQ           *ring.Queue[outputChunk]
 	outputDone        chan struct{}
 	suppressCallbacks atomic.Bool
 	closed            atomic.Bool

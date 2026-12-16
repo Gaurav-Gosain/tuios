@@ -644,7 +644,7 @@ func (p *PTY) enqueue(clientID string, sub *ptySubscriber, c ptyChunk, end int64
 	}
 	sub.queued.Add(n)
 	c.end = end
-	if sub.out.push(c) {
+	if sub.out.Push(c) {
 		sub.sent.Store(end)
 		return true
 	}

@@ -2,9 +2,9 @@ package session
 
 import (
 	"cmp"
-	"slices"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
@@ -98,7 +98,7 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 
 	p.outputMu.RLock()
 	live.OutputSeq = p.outputSeq
-	live.Ring = slices.Clone(p.outputBuffer[:p.outputPos])
+	live.Ring = p.output.AppendTo(nil, 0, p.output.Len())
 	for _, m := range p.resizeMarks {
 		live.ResizeMarks = append(live.ResizeMarks, handoffResizeMark{Seq: m.seq, Width: m.width, Height: m.height})
 	}
@@ -133,8 +133,8 @@ func (p *PTY) restoreLive(live handoffLive) {
 	}
 
 	p.outputSeq = live.OutputSeq
-	p.outputBuffer = make([]byte, outputRingSize(len(live.Ring)))
-	p.outputPos = copy(p.outputBuffer, live.Ring)
+	p.output = ring.NewBytes(outputRingMax)
+	p.output.Write(live.Ring)
 	p.resizeMarks = p.resizeMarks[:0]
 	for _, m := range live.ResizeMarks {
 		p.resizeMarks = append(p.resizeMarks, resizeMark{seq: m.Seq, width: m.Width, height: m.Height})

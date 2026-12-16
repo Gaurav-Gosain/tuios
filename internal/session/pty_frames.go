@@ -246,7 +246,7 @@ func (p *PTY) noteFramed() {
 
 func dropQueued(sub *ptySubscriber) bool {
 	for {
-		c, ok, closed := sub.out.pop()
+		c, ok, closed := sub.out.Pop()
 		if closed {
 			return true
 		}
@@ -282,7 +282,7 @@ func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *p
 	if sub, ok := p.subscribers[clientID]; !ok || sub != cur {
 		return nil
 	}
-	cur.out.close()
+	cur.out.Close()
 	delete(p.subscribers, clientID)
 	p.subscribeLocked(clientID, seq, true)
 	next := p.subscribers[clientID]

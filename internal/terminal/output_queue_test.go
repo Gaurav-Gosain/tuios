@@ -3,6 +3,8 @@ package terminal
 import (
 	"math/rand/v2"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 // TestOutputQueueAgreesWithASliceModel drives a pane's output queue and a
@@ -13,14 +15,14 @@ import (
 // It then checks the trim, the close and the wake token on their own.
 func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 	q := newOutputQueue()
-	if c := cap(q.wake()); c != 1 {
+	if c := cap(q.Wake()); c != 1 {
 		t.Fatalf("a new queue's wake channel has %d slots, want 1", c)
 	}
-	if _, ok, closed := q.pop(); ok || closed {
+	if _, ok, closed := q.Pop(); ok || closed {
 		t.Fatalf("pop on a new queue reported ok=%v closed=%v, want neither", ok, closed)
 	}
-	q.trim()
-	if q.oversized() {
+	q.Trim()
+	if q.Oversized() {
 		t.Fatal("a new queue reports oversized after a trim")
 	}
 
@@ -28,7 +30,7 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 	next := uint64(1)
 	drainWake := func() {
 		select {
-		case <-q.wake():
+		case <-q.Wake():
 		default:
 		}
 	}
@@ -37,20 +39,20 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 		if wasEmpty {
 			drainWake()
 		}
-		accepted := q.push(outputChunk{epoch: next})
-		if want := len(model) < outputQueueSlots; accepted != want {
+		accepted := q.Push(outputChunk{epoch: next})
+		if want := len(model) < ring.QueueSlots; accepted != want {
 			t.Fatalf("push of chunk %d with %d queued reported %v, want %v", next, len(model), accepted, want)
 		}
 		if accepted {
 			model = append(model, next)
 			if wasEmpty {
 				select {
-				case <-q.wake():
+				case <-q.Wake():
 				default:
 					t.Fatalf("push of chunk %d into an empty queue left no token on wake", next)
 				}
 				select {
-				case <-q.wake():
+				case <-q.Wake():
 					t.Fatalf("push of chunk %d into an empty queue left more than one token on wake", next)
 				default:
 				}
@@ -59,7 +61,7 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 		next++
 	}
 	pop := func() {
-		c, ok, closed := q.pop()
+		c, ok, closed := q.Pop()
 		if closed {
 			t.Fatal("pop on an open queue reported closed")
 		}
@@ -78,7 +80,7 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 		model = model[1:]
 	}
 	checkLen := func() {
-		if got := q.len(); got != len(model) {
+		if got := q.Len(); got != len(model) {
 			t.Fatalf("len is %d, want %d", got, len(model))
 		}
 	}
@@ -89,8 +91,8 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 	for ops < minOps {
 		switch r := rng.IntN(10); {
 		case r < 6:
-			for range 1 + rng.IntN(max(outputQueueKeep, 2*len(model))) {
-				if len(model) == outputQueueSlots {
+			for range 1 + rng.IntN(max(ring.QueueKeep, 2*len(model))) {
+				if len(model) == ring.QueueSlots {
 					refused++
 				}
 				push()
@@ -109,12 +111,12 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 				ops++
 			}
 			checkLen()
-			q.trim()
+			q.Trim()
 			trims++
 			push()
 			ops++
-			if q.oversized() {
-				t.Fatalf("after a trim the next push did not start a %d-slot array", outputQueueKeep)
+			if q.Oversized() {
+				t.Fatalf("after a trim the next push did not start a %d-slot array", ring.QueueKeep)
 			}
 		}
 	}
@@ -126,31 +128,31 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 		t.Fatal("the run never trimmed, so the ring grew only once")
 	}
 
-	for len(model) < outputQueueSlots {
+	for len(model) < ring.QueueSlots {
 		push()
 	}
 	for len(model) > 0 {
 		pop()
 	}
 	checkLen()
-	if !q.oversized() {
-		t.Fatalf("a queue that held %d chunks and emptied does not report oversized", outputQueueSlots)
+	if !q.Oversized() {
+		t.Fatalf("a queue that held %d chunks and emptied does not report oversized", ring.QueueSlots)
 	}
-	q.trim()
+	q.Trim()
 	push()
-	if q.oversized() {
-		t.Fatalf("after a trim the next push did not start a %d-slot array", outputQueueKeep)
+	if q.Oversized() {
+		t.Fatalf("after a trim the next push did not start a %d-slot array", ring.QueueKeep)
 	}
 	pop()
 
-	for range 4 * outputQueueKeep {
+	for range 4 * ring.QueueKeep {
 		push()
 	}
-	if !q.oversized() {
-		t.Fatalf("a queue holding %d chunks does not report oversized", 4*outputQueueKeep)
+	if !q.Oversized() {
+		t.Fatalf("a queue holding %d chunks does not report oversized", 4*ring.QueueKeep)
 	}
-	q.trim()
-	if !q.oversized() {
+	q.Trim()
+	if !q.Oversized() {
 		t.Fatal("a trim let the array of a queue that still holds chunks go")
 	}
 	checkLen()
@@ -161,13 +163,13 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 	for range 3 {
 		push()
 	}
-	q.close()
-	if q.push(outputChunk{epoch: next}) {
+	q.Close()
+	if q.Push(outputChunk{epoch: next}) {
 		t.Fatal("a closed queue took a chunk")
 	}
 	checkLen()
 	for len(model) > 0 {
-		c, ok, closed := q.pop()
+		c, ok, closed := q.Pop()
 		if !ok || closed {
 			t.Fatalf("pop on a closed queue holding %d chunks reported ok=%v closed=%v", len(model), ok, closed)
 		}
@@ -176,7 +178,7 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 		}
 		model = model[1:]
 	}
-	if _, ok, closed := q.pop(); ok || !closed {
+	if _, ok, closed := q.Pop(); ok || !closed {
 		t.Fatalf("pop on a closed and emptied queue reported ok=%v closed=%v, want ok=false closed=true", ok, closed)
 	}
 }
@@ -187,31 +189,31 @@ func TestOutputQueueAgreesWithASliceModel(t *testing.T) {
 // which is larger than the 16 a queue keeps.
 func TestOutputQueueIsOversizedOnceItGrowsPastSixteenSlots(t *testing.T) {
 	q := newOutputQueue()
-	for i := range outputQueueKeep {
-		if !q.push(outputChunk{epoch: uint64(i + 1)}) {
+	for i := range ring.QueueKeep {
+		if !q.Push(outputChunk{epoch: uint64(i + 1)}) {
 			t.Fatalf("push of chunk %d into an open queue was refused", i+1)
 		}
 	}
-	if q.oversized() {
+	if q.Oversized() {
 		t.Fatalf("a queue holding %d chunks reports oversized, want its first %d-slot array",
-			outputQueueKeep, outputQueueKeep)
+			ring.QueueKeep, ring.QueueKeep)
 	}
-	if !q.push(outputChunk{epoch: outputQueueKeep + 1}) {
-		t.Fatalf("push of chunk %d into an open queue was refused", outputQueueKeep+1)
+	if !q.Push(outputChunk{epoch: ring.QueueKeep + 1}) {
+		t.Fatalf("push of chunk %d into an open queue was refused", ring.QueueKeep+1)
 	}
-	if !q.oversized() {
-		t.Fatalf("a queue holding %d chunks does not report oversized", outputQueueKeep+1)
+	if !q.Oversized() {
+		t.Fatalf("a queue holding %d chunks does not report oversized", ring.QueueKeep+1)
 	}
-	for range outputQueueKeep + 1 {
-		if _, ok, _ := q.pop(); !ok {
+	for range ring.QueueKeep + 1 {
+		if _, ok, _ := q.Pop(); !ok {
 			t.Fatal("pop found nothing in a queue that still held chunks")
 		}
 	}
-	if !q.oversized() {
-		t.Fatalf("a queue that grew to hold %d chunks and emptied does not report oversized", outputQueueKeep+1)
+	if !q.Oversized() {
+		t.Fatalf("a queue that grew to hold %d chunks and emptied does not report oversized", ring.QueueKeep+1)
 	}
-	q.trim()
-	if q.oversized() {
+	q.Trim()
+	if q.Oversized() {
 		t.Fatal("an emptied queue still reports oversized after a trim")
 	}
 }

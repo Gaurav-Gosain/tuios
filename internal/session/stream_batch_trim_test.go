@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 func streamTrimChunk(first int) []byte {
@@ -94,11 +96,9 @@ func TestAFloodedStreamGivesBackItsBatchAfterASecond(t *testing.T) {
 	if sub == nil {
 		t.Fatal("the stream has no subscriber after the flood")
 	}
-	sub.out.mu.Lock()
-	slots := len(sub.out.buf)
-	sub.out.mu.Unlock()
-	if slots > queueKeep {
-		t.Fatalf("the flood grew the queue to %d slots, want it at %d or fewer so only the batch grew", slots, queueKeep)
+	slots := sub.out.Slots()
+	if slots > ring.QueueKeep {
+		t.Fatalf("the flood grew the queue to %d slots, want it at %d or fewer so only the batch grew", slots, ring.QueueKeep)
 	}
 	if held, _ := sub.out.heldBatch(); held < kept {
 		t.Fatalf("the stream holds a batch of %d bytes right after the flood, want the batch of the %d queued chunks "+
@@ -121,11 +121,9 @@ func TestAFloodedStreamGivesBackItsBatchAfterASecond(t *testing.T) {
 	if idle < queueTrimAfter {
 		t.Fatalf("the stream let its batch go after %v idle, want it kept for %v", idle, queueTrimAfter)
 	}
-	sub.out.mu.Lock()
-	slots = len(sub.out.buf)
-	sub.out.mu.Unlock()
-	if slots > queueKeep {
-		t.Fatalf("the queue holds %d slots after the give-back, want at most %d", slots, queueKeep)
+	slots = sub.out.Slots()
+	if slots > ring.QueueKeep {
+		t.Fatalf("the queue holds %d slots after the give-back, want at most %d", slots, ring.QueueKeep)
 	}
 
 	var want []byte

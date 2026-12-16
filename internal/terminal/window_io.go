@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"tuios.dev/vt"
 )
@@ -153,14 +154,14 @@ func (w *Window) outputWriter() {
 			return
 		default:
 		}
-		chunk, ok, closed := w.outputQ.pop()
+		chunk, ok, closed := w.outputQ.Pop()
 		if !ok {
 			if closed {
 				return
 			}
 			w.lagSent.Store(false)
 			var trimC <-chan time.Time
-			if w.outputQ.oversized() || cap(batch) > outputBatchKeep {
+			if w.outputQ.Oversized() || cap(batch) > outputBatchKeep {
 				if trim == nil {
 					trim = time.NewTimer(outputQueueTrimAfter)
 				} else {
@@ -171,9 +172,9 @@ func (w *Window) outputWriter() {
 			select {
 			case <-w.outputDone:
 				return
-			case <-w.outputQ.wake():
+			case <-w.outputQ.Wake():
 			case <-trimC:
-				w.outputQ.trim()
+				w.outputQ.Trim()
 				if cap(batch) > outputBatchKeep {
 					batch = nil
 				}
@@ -205,7 +206,7 @@ func (w *Window) outputWriter() {
 				return
 			default:
 			}
-			more, ok, _ := w.outputQ.pop()
+			more, ok, _ := w.outputQ.Pop()
 			if !ok {
 				goto write
 			}
@@ -550,7 +551,7 @@ func (w *Window) WriteOutputAsync(data []byte) {
 	if !w.waitForQueueRoom(int64(len(data))) {
 		return
 	}
-	if w.outputQ.push(chunk) {
+	if w.outputQ.Push(chunk) {
 		if w.queuedBytes.Add(int64(len(data))) > lagMark() {
 			w.reportLag()
 		}
@@ -591,7 +592,7 @@ func (w *Window) DrainPendingOutput() {
 		return
 	}
 	done := make(chan struct{})
-	for !w.outputQ.push(outputChunk{drained: done}) {
+	for !w.outputQ.Push(outputChunk{drained: done}) {
 		select {
 		case <-w.outputDone:
 			return
@@ -611,7 +612,7 @@ func (w *Window) AfterOutput(fn func()) {
 	if w.outputQ == nil || w.closed.Load() || fn == nil {
 		return
 	}
-	for !w.outputQ.push(outputChunk{after: fn}) {
+	for !w.outputQ.Push(outputChunk{after: fn}) {
 		select {
 		case <-w.outputDone:
 			return
@@ -627,7 +628,7 @@ func (w *Window) ResizeFromStream(width, height int) {
 	if w.outputQ == nil || w.closed.Load() || width <= 0 || height <= 0 {
 		return
 	}
-	w.outputQ.push(outputChunk{epoch: w.outputEpoch.Load(), width: width, height: height})
+	w.outputQ.Push(outputChunk{epoch: w.outputEpoch.Load(), width: width, height: height})
 }
 
 // ResizeEmulatorToSnapshot takes the emulator to the size a daemon snapshot was
@@ -862,7 +863,7 @@ func (w *Window) Close() {
 		close(w.outputDone)
 	}
 	if w.outputQ != nil {
-		w.outputQ.close()
+		w.outputQ.Close()
 	}
 
 	if w.cancelFunc != nil {
@@ -912,4 +913,12 @@ func (w *Window) Close() {
 	}
 
 	memtrim.Request()
+}
+
+const outputQueueTrimAfter = time.Second
+
+func newOutputQueue() *ring.Queue[outputChunk] {
+	q := &ring.Queue[outputChunk]{}
+	q.Init()
+	return q
 }

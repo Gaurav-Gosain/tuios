@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"runtime"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 // TestIdleSubscriptionMemoryBudget holds what one client's subscription to an
@@ -40,24 +42,24 @@ func TestIdleSubscriptionMemoryBudget(t *testing.T) {
 	runtime.KeepAlive(ptys)
 }
 
-// TestFloodedQueueGivesBackItsPeak fills a queue to subscriberSlots with its
+// TestFloodedQueueGivesBackItsPeak fills a queue to ring.QueueSlots with its
 // ring wrapped, so every doubling copies a wrapped ring. The chunks must come
 // out in the order they went in, the slot past the limit must be refused, and
-// once drained and trimmed the queue must hold no more than queueKeep slots:
+// once drained and trimmed the queue must hold no more than ring.QueueKeep slots:
 // a pane that flooded once does not keep the peak.
 func TestFloodedQueueGivesBackItsPeak(t *testing.T) {
 	sub := newSubscriber()
 	q := &sub.out
 	in, out := int64(0), int64(0)
 	push := func() bool {
-		if !q.push(ptyChunk{end: in + 1}) {
+		if !q.Push(ptyChunk{end: in + 1}) {
 			return false
 		}
 		in++
 		return true
 	}
 	pop := func() {
-		c, ok, _ := q.pop()
+		c, ok, _ := q.Pop()
 		if !ok {
 			t.Fatalf("pop found nothing with %d queued", in-out)
 		}
@@ -65,35 +67,35 @@ func TestFloodedQueueGivesBackItsPeak(t *testing.T) {
 			t.Fatalf("chunk %d came out as %d", out, c.end)
 		}
 	}
-	for q.len() < subscriberSlots {
-		for range q.len() / 3 {
+	for q.Len() < ring.QueueSlots {
+		for range q.Len() / 3 {
 			pop()
 		}
-		for len(q.buf) == 0 || q.len() < len(q.buf) {
+		for q.Slots() == 0 || q.Len() < q.Slots() {
 			push()
 		}
-		if q.len() < subscriberSlots {
+		if q.Len() < ring.QueueSlots {
 			push()
 		}
 	}
 	if push() {
-		t.Fatalf("a queue of %d chunks took one more", subscriberSlots)
+		t.Fatalf("a queue of %d chunks took one more", ring.QueueSlots)
 	}
-	if len(q.buf) != subscriberSlots {
-		t.Fatalf("the full queue has %d slots, want %d", len(q.buf), subscriberSlots)
+	if q.Slots() != ring.QueueSlots {
+		t.Fatalf("the full queue has %d slots, want %d", q.Slots(), ring.QueueSlots)
 	}
-	for q.len() > 0 {
+	for q.Len() > 0 {
 		pop()
 	}
 	if in != out {
 		t.Fatalf("%d chunks went in and %d came out", in, out)
 	}
-	q.trim()
-	if len(q.buf) > queueKeep {
-		t.Fatalf("a drained queue holds %d slots, the most it keeps is %d", len(q.buf), queueKeep)
+	q.Trim()
+	if q.Slots() > ring.QueueKeep {
+		t.Fatalf("a drained queue holds %d slots, the most it keeps is %d", q.Slots(), ring.QueueKeep)
 	}
-	q.close()
-	if _, ok, closed := q.pop(); ok || !closed {
+	q.Close()
+	if _, ok, closed := q.Pop(); ok || !closed {
 		t.Fatal("a closed and drained queue did not report closed")
 	}
 }

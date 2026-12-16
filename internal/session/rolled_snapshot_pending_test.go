@@ -51,6 +51,12 @@ func TestRolledSnapshotCatchUpDropsThePendingSequence(t *testing.T) {
 		p.feed(b[:n])
 		b = b[n:]
 	}
+	p.outputMu.RLock()
+	start := p.outputSeq - int64(p.output.Limit()) - int64(len(lead))
+	p.outputMu.RUnlock()
+	if pad := int((3 - start%16 + 16) % 16); pad > 0 {
+		p.feed([]byte(strings.Repeat("z", pad)))
+	}
 	p.fedThrough(t, "the flood")
 
 	client := newLockedClient(state.Width, state.Height)

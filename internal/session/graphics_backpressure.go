@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 var (
@@ -23,7 +24,7 @@ func (sub *ptySubscriber) behind() bool {
 		sub.gapped.Load() ||
 		sub.framesWaiting.Load() > 0 ||
 		sub.queued.Load() > maxSubscriberQueue/2 ||
-		sub.out.len() > subscriberSlots/2
+		sub.out.Len() > ring.QueueSlots/2
 }
 
 func (p *PTY) everyClientBehind() bool {

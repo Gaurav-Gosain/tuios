@@ -81,13 +81,13 @@ func TestPacingHoldEndsWhenTheClientLeaves(t *testing.T) {
 				case "close":
 					p.cancel()
 				case "catch up":
-					for ch.len() > 0 {
+					for ch.Len() > 0 {
 						takeChunk(nil, ch.take(), sub)
 						p.wakePacer()
 					}
 				case "gap resume":
 					sub.gapped.Store(true)
-					for ch.len() > 0 {
+					for ch.Len() > 0 {
 						takeChunk(nil, ch.take(), sub)
 					}
 					p.resumeAfterGap("stuck", sub)
@@ -118,7 +118,7 @@ func TestPacingHoldIsCappedOncePerEpisode(t *testing.T) {
 			t.Fatalf("read %d after the cap ran out was held for %s", i, took)
 		}
 	}
-	for ch.len() > 0 {
+	for ch.Len() > 0 {
 		takeChunk(nil, ch.take(), sub)
 	}
 	p.holdForSlowSubscribers()
@@ -167,7 +167,7 @@ func TestPacingNeedsEveryPacingClientBehind(t *testing.T) {
 	p.Subscribe("viewer", 0)
 	p.SetPacing("viewer", false)
 	p.feedReads(pacingFrame(0, 8<<10))
-	for fastCh.len() > 0 {
+	for fastCh.Len() > 0 {
 		takeChunk(nil, fastCh.take(), fast)
 	}
 	if took := holdReturns(t, p, time.Second, nil); took > 10*time.Millisecond {
@@ -224,7 +224,7 @@ func TestStuckClientQueueStaysBounded(t *testing.T) {
 		t.Fatalf("the stuck client skipped %d frames, want 299", got)
 	}
 	var out []byte
-	for ch.len() > 0 {
+	for ch.Len() > 0 {
 		out = takeChunk(out, ch.take(), sub)
 	}
 	last := pacingFrame(299, size)

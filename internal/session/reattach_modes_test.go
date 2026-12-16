@@ -67,9 +67,9 @@ func TestReattachRestoresModesScrolledOutOfBuffer(t *testing.T) {
 	waitFor("enable sequences to scroll out of the output buffer", func() bool {
 		pty.outputMu.RLock()
 		defer pty.outputMu.RUnlock()
-		return pty.outputPos > 0 &&
-			!bytes.Contains(pty.outputBuffer[:pty.outputPos], enable) &&
-			bytes.Contains(pty.outputBuffer[:pty.outputPos], []byte("FLOOD-DONE"))
+		return pty.output.Len() > 0 &&
+			!bytes.Contains(pty.ringBytes(), enable) &&
+			bytes.Contains(pty.ringBytes(), []byte("FLOOD-DONE"))
 	})
 
 	ch := pty.Subscribe("reattach-client", 0)

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 const ringSize = 64 * 1024
@@ -31,7 +33,7 @@ func TestAnIdlePaneHoldsNoCatchUpRing(t *testing.T) {
 	}
 
 	p.outputMu.RLock()
-	before := cap(p.outputBuffer)
+	before := p.output.Cap()
 	p.outputMu.RUnlock()
 	if before != 0 {
 		t.Errorf("a pane that has printed nothing holds a ring of %d bytes, want none", before)
@@ -41,8 +43,8 @@ func TestAnIdlePaneHoldsNoCatchUpRing(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		p.outputMu.RLock()
-		held := bytes.Contains(p.outputBuffer[:p.outputPos], prompt)
-		after := cap(p.outputBuffer)
+		held := bytes.Contains(p.ringBytes(), prompt)
+		after := p.output.Cap()
 		p.outputMu.RUnlock()
 		if held {
 			if after > 4096 {
@@ -145,13 +147,13 @@ func growthWalkRingPlan(rng *rand.Rand) []ringOp {
 	return plan
 }
 
-func newRingPTY(buf []byte) *PTY {
+func newRingPTY(buf *ring.Bytes) *PTY {
 	return &PTY{
-		ID:           "ptytest-00000009",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: buf,
-		vtWriteChan:  make(chan vtChunk, 8),
-		ctx:          context.Background(),
+		ID:          "ptytest-00000009",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      buf,
+		vtWriteChan: make(chan vtChunk, 8),
+		ctx:         context.Background(),
 	}
 }
 
@@ -177,7 +179,7 @@ func resizeRing(p *PTY, width, height int) error {
 }
 
 func ringDifferential(rng *rand.Rand, plan []ringOp) error {
-	fixed := newRingPTY(make([]byte, ringSize))
+	fixed := newRingPTY(ring.NewBytes(ringSize))
 	grow := newRingPTY(nil)
 	resizes := 0
 	for step, op := range plan {
@@ -204,11 +206,11 @@ func ringDifferential(rng *rand.Rand, plan []ringOp) error {
 		if grow.outputSeq != fixed.outputSeq {
 			return fmt.Errorf("step %d: stream position %d, the fixed ring %d", step, grow.outputSeq, fixed.outputSeq)
 		}
-		if grow.outputPos != fixed.outputPos {
-			return fmt.Errorf("step %d: ring holds %d bytes, the fixed ring %d", step, grow.outputPos, fixed.outputPos)
+		if grow.output.Len() != fixed.output.Len() {
+			return fmt.Errorf("step %d: ring holds %d bytes, the fixed ring %d", step, grow.output.Len(), fixed.output.Len())
 		}
-		if !bytes.Equal(grow.outputBuffer[:grow.outputPos], fixed.outputBuffer[:fixed.outputPos]) {
-			return fmt.Errorf("step %d: ring holds other bytes than the fixed ring (%d held)", step, fixed.outputPos)
+		if !bytes.Equal(grow.ringBytes(), fixed.ringBytes()) {
+			return fmt.Errorf("step %d: ring holds other bytes than the fixed ring (%d held)", step, fixed.output.Len())
 		}
 		if !slices.Equal(grow.resizeMarks, fixed.resizeMarks) {
 			return fmt.Errorf("step %d: resize marks %+v, the fixed ring %+v", step, grow.resizeMarks, fixed.resizeMarks)

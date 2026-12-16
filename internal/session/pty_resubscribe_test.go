@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"tuios.dev/vt"
 )
 
@@ -12,9 +13,9 @@ const fishBanner = "Welcome to fish, the friendly interactive shell\r\n$ "
 func newBufferedPTY(t *testing.T) *PTY {
 	t.Helper()
 	p := &PTY{
-		ID:           "ptytest-00000002",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 64*1024),
+		ID:          "ptytest-00000002",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(64 * 1024),
 	}
 	p.appendAndBroadcast([]byte(fishBanner))
 	return p
@@ -32,7 +33,7 @@ func (p *PTY) appendAndBroadcast(data []byte) {
 func drain(ch *ptyQueue) []byte {
 	var out []byte
 	for {
-		chunk, ok, _ := ch.pop()
+		chunk, ok, _ := ch.Pop()
 		if !ok {
 			return out
 		}

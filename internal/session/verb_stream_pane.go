@@ -418,15 +418,15 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
 			ps.expireLease()
-			ps.sub.out.trim()
-			if ps.pty.IsExited() && ps.sub.out.len() == 0 {
+			ps.sub.out.Trim()
+			if ps.pty.IsExited() && ps.sub.out.Len() == 0 {
 				if quiet++; quiet >= 2 {
 					return ps.exitReason()
 				}
 			}
-		case <-ps.sub.out.wake:
+		case <-ps.sub.out.Wake():
 			for {
-				c, ok, closed := ps.sub.out.pop()
+				c, ok, closed := ps.sub.out.Pop()
 				if closed {
 					if err := flush(); err != nil {
 						return err
@@ -457,7 +457,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return err
 			}
 		}
-		if ps.sub.gapped.Load() && ps.sub.out.len() == 0 {
+		if ps.sub.gapped.Load() && ps.sub.out.Len() == 0 {
 			if err := flush(); err != nil {
 				return err
 			}
@@ -926,7 +926,7 @@ func (p *PTY) subscribeAt(clientID string, fromSeq int64, fromSnapshot bool) (*p
 	p.subscribeLocked(clientID, fromSeq, fromSnapshot)
 	sub := p.subscribers[clientID]
 	if sub.missed {
-		sub.out.close()
+		sub.out.Close()
 		delete(p.subscribers, clientID)
 		p.subscriberCount.Store(int32(len(p.subscribers)))
 		return nil, false

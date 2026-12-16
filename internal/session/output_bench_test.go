@@ -3,13 +3,15 @@ package session
 import (
 	"fmt"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 func benchPTY(subs int) *PTY {
 	p := &PTY{
-		ID:           "bench-pty-0000000000000000000000000",
-		outputBuffer: make([]byte, 64*1024),
-		subscribers:  make(map[string]*ptySubscriber, subs),
+		ID:          "bench-pty-0000000000000000000000000",
+		output:      ring.NewBytes(64 * 1024),
+		subscribers: make(map[string]*ptySubscriber, subs),
 	}
 	for i := range subs {
 		p.subscribers[fmt.Sprintf("client-%d", i)] = newSubscriber()
@@ -43,7 +45,7 @@ func BenchmarkPTYOutputChunk(b *testing.B) {
 
 				if subs > 0 && i%1024 == 1023 {
 					for _, sub := range p.subscribers {
-						for _, ok, _ := sub.out.pop(); ok; _, ok, _ = sub.out.pop() {
+						for _, ok, _ := sub.out.Pop(); ok; _, ok, _ = sub.out.Pop() {
 						}
 					}
 				}
@@ -67,7 +69,7 @@ func BenchmarkPTYBroadcast(b *testing.B) {
 				p.broadcast(ptyChunk{data: data}, int64(i+1))
 				if i%1024 == 1023 {
 					for _, sub := range p.subscribers {
-						for _, ok, _ := sub.out.pop(); ok; _, ok, _ = sub.out.pop() {
+						for _, ok, _ := sub.out.Pop(); ok; _, ok, _ = sub.out.Pop() {
 						}
 					}
 				}

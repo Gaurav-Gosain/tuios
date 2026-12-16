@@ -440,13 +440,13 @@ func (r *paneRecorder) loop(duration time.Duration) string {
 			if err := r.w.Flush(); err != nil {
 				return r.failed(err)
 			}
-			r.sub.out.trim()
-			if r.pty.IsExited() && r.sub.out.len() == 0 {
+			r.sub.out.Trim()
+			if r.pty.IsExited() && r.sub.out.Len() == 0 {
 				if quiet++; quiet >= 2 {
 					return r.exitReason()
 				}
 			}
-		case <-r.sub.out.wake:
+		case <-r.sub.out.Wake():
 			quiet = 0
 			closed, err := r.takeAll()
 			if err != nil {
@@ -460,7 +460,7 @@ func (r *paneRecorder) loop(duration time.Duration) string {
 			_ = r.event("m", "size limit")
 			return "size limit"
 		}
-		if r.sub.gapped.Load() && r.sub.out.len() == 0 {
+		if r.sub.gapped.Load() && r.sub.out.Len() == 0 {
 			if err := r.recoverGap(); err != nil {
 				return r.failed(err)
 			}
@@ -474,7 +474,7 @@ func (r *paneRecorder) drain() {
 
 func (r *paneRecorder) takeAll() (closed bool, err error) {
 	for {
-		c, ok, isClosed := r.sub.out.pop()
+		c, ok, isClosed := r.sub.out.Pop()
 		if isClosed {
 			return true, nil
 		}

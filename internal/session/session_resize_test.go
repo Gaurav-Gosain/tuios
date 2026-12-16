@@ -141,7 +141,7 @@ func TestSubscribeStatesTheStreamSizeNotTheEmulators(t *testing.T) {
 	sub := pty.subscribeSub("client-stream-size", 0, false)
 	var last ptyChunk
 	for {
-		c, ok, _ := sub.out.pop()
+		c, ok, _ := sub.out.Pop()
 		if !ok {
 			break
 		}

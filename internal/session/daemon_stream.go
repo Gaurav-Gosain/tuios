@@ -64,13 +64,13 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			return
 		default:
 		}
-		chunk, ok, closed := queue.pop()
+		chunk, ok, closed := queue.Pop()
 		if closed {
 			return
 		}
 		if !ok {
 			var trimC <-chan time.Time
-			if queue.oversized() || cap(batch) > streamBatchKeep {
+			if queue.Oversized() || cap(batch) > streamBatchKeep {
 				if trim == nil {
 					trim = time.NewTimer(queueTrimAfter)
 				} else {
@@ -84,9 +84,9 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				return
 			case <-d.ctx.Done():
 				return
-			case <-queue.wake:
+			case <-queue.Wake():
 			case <-trimC:
-				queue.trim()
+				queue.Trim()
 				if cap(batch) > streamBatchKeep {
 					batch = nil
 					noted = 0
@@ -124,7 +124,7 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 		} else {
 			take(chunk)
 			for len(batch) < maxBatch {
-				more, ok, _ := queue.pop()
+				more, ok, _ := queue.Pop()
 				if !ok {
 					goto send
 				}

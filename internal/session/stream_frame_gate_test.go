@@ -5,6 +5,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 const gateTestInterval = time.Second
@@ -36,9 +38,9 @@ func newGateRig(t *testing.T) *gateRig {
 		ptySubscriptions: make(map[string]*ptySubscriber),
 	}
 	pty := &PTY{
-		ID:           "ptytest-00000003",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 256*1024),
+		ID:          "ptytest-00000003",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(256 * 1024),
 	}
 	sub := pty.subscribeSub(cs.clientID, 0, false)
 	cs.ptySubscriptions[pty.ID] = sub

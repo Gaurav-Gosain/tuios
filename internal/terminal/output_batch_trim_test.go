@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 	"tuios.dev/vt"
 )
 
@@ -114,12 +115,10 @@ func TestFloodedDaemonPanesGiveBackTheirBatchAfterASecond(t *testing.T) {
 		idle = floodPanesWithChunks(t, windows, chunks)
 		drained = time.Now()
 		for i, w := range windows {
-			w.outputQ.mu.Lock()
-			slots := len(w.outputQ.buf)
-			w.outputQ.mu.Unlock()
-			if slots > outputQueueKeep {
+			slots := w.outputQ.Slots()
+			if slots > ring.QueueKeep {
 				t.Fatalf("pane %d: the flood grew the queue to %d slots, want it at %d or fewer so only the batch grew",
-					i, slots, outputQueueKeep)
+					i, slots, ring.QueueKeep)
 			}
 		}
 		time.Sleep(time.Until(idle.Add(earlyAt)))

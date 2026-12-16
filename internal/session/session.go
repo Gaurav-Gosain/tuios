@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 
 	"tuios.dev/vt/dnd"
 
@@ -1131,12 +1132,11 @@ type PTY struct {
 	width      int
 	height     int
 
-	outputMu     sync.RWMutex
-	outputBuffer []byte
-	outputPos    int
-	outputSeq    int64
-	outputTaps   []*outputTap
-	resizeMarks  []resizeMark
+	outputMu    sync.RWMutex
+	output      *ring.Bytes
+	outputSeq   int64
+	outputTaps  []*outputTap
+	resizeMarks []resizeMark
 
 	paneMarks atomic.Uint32
 
@@ -3667,10 +3667,10 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	p.subscribersMu.Lock()
 	defer p.subscribersMu.Unlock()
 	sub, ok := p.subscribers[clientID]
-	if !ok || sub != cur || !sub.gapped.Load() || sub.out.len() > 0 {
+	if !ok || sub != cur || !sub.gapped.Load() || sub.out.Len() > 0 {
 		return nil, nil
 	}
-	sub.out.close()
+	sub.out.Close()
 	delete(p.subscribers, clientID)
 	debugLog("[DEBUG] PTY %s: client %s fell behind at %d, resuming from the ring", p.ID[:8], clientID, sub.sent.Load())
 	q := p.subscribeLocked(clientID, sub.sent.Load(), false)
@@ -3695,10 +3695,11 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 	debugLog("[DEBUG] PTY %s: added subscriber %s (total: %d)", p.ID[:8], clientID, len(p.subscribers))
 
 	p.outputMu.RLock()
-	bufStart := p.outputSeq - int64(p.outputPos)
-	ringEnd := p.outputPos
+	held := p.output.Len()
+	bufStart := p.outputSeq - int64(held)
+	ringEnd := held
 	if unscanned := p.unbroadcast.Load(); unscanned > 0 {
-		ringEnd = max(0, p.outputPos-int(unscanned))
+		ringEnd = max(0, held-int(unscanned))
 	}
 	endSeq := bufStart + int64(ringEnd)
 	start := 0
@@ -3719,7 +3720,7 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 	if n := ringEnd - start; n > 0 {
 		debugLog("[DEBUG] PTY %s: sending %d buffered bytes to new subscriber", p.ID[:8], n)
 		send := func(c ptyChunk) {
-			if sub.out.push(c) {
+			if sub.out.Push(c) {
 				sub.queued.Add(int64(len(c.data)))
 			} else {
 				debugLog("[DEBUG] PTY %s: failed to send catch-up chunk (queue full)", p.ID[:8])
@@ -3747,7 +3748,7 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 			seg := make([]byte, 0, len(prefix)+end-segStart)
 			seg = append(seg, prefix...)
 			prefix = nil
-			seg = append(seg, p.outputBuffer[segStart:end]...)
+			seg = p.output.AppendTo(seg, segStart, end)
 			send(ptyChunk{data: seg, end: bufStart + int64(end)})
 			segStart = end
 		}
@@ -3772,7 +3773,7 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 		if !marked {
 			mw, mh = p.terminal.Width(), p.terminal.Height()
 		}
-		sub.out.push(ptyChunk{width: mw, height: mh})
+		sub.out.Push(ptyChunk{width: mw, height: mh})
 	}
 	p.terminalMu.RUnlock()
 
@@ -3808,7 +3809,7 @@ func (p *PTY) unsubscribe(clientID string, only *ptySubscriber) int64 {
 	if !ok || (only != nil && sub != only) {
 		return 0
 	}
-	sub.out.close()
+	sub.out.Close()
 	delete(p.subscribers, clientID)
 	p.subscriberCount.Store(int32(len(p.subscribers)))
 	p.wakePacer()
@@ -4282,7 +4283,7 @@ func (p *PTY) Close() error {
 
 	p.subscribersMu.Lock()
 	for id, sub := range p.subscribers {
-		sub.out.close()
+		sub.out.Close()
 		delete(p.subscribers, id)
 	}
 	p.subscriberCount.Store(0)
@@ -4664,40 +4665,22 @@ func (p *PTY) vtWriter() {
 
 const outputRingMax = 64 * 1024
 
-func outputRingSize(n int) int {
-	size := 1024
-	for size < n && size < outputRingMax {
-		size *= 2
-	}
-	return min(size, outputRingMax)
-}
-
 func (p *PTY) appendToBuffer(data []byte) int64 {
 	p.unbroadcast.Add(int64(len(data)))
 	p.outputSeq += int64(len(data))
-	bufStart := p.outputSeq - int64(max(len(p.outputBuffer), outputRingMax))
+	bufStart := p.outputSeq - int64(p.ringLimit())
 	for len(p.resizeMarks) > 1 && p.resizeMarks[1].seq <= bufStart {
 		p.resizeMarks = p.resizeMarks[1:]
 	}
-	if len(p.outputBuffer)-p.outputPos < len(data) && len(p.outputBuffer) < outputRingMax {
-		grown := make([]byte, outputRingSize(p.outputPos+len(data)))
-		copy(grown, p.outputBuffer[:p.outputPos])
-		p.outputBuffer = grown
+	if p.output == nil {
+		p.output = ring.NewBytes(outputRingMax)
 	}
-	bufLen := len(p.outputBuffer)
-	if len(data) >= bufLen {
-		copy(p.outputBuffer, data[len(data)-bufLen:])
-		p.outputPos = bufLen
-		return p.outputSeq
-	}
-	for bufLen-p.outputPos < len(data) && p.outputPos > 0 {
-		half := min(bufLen/2, p.outputPos)
-		copy(p.outputBuffer, p.outputBuffer[half:p.outputPos])
-		p.outputPos -= half
-	}
-	n := copy(p.outputBuffer[p.outputPos:], data)
-	p.outputPos += n
+	p.output.Write(data)
 	return p.outputSeq
+}
+
+func (p *PTY) ringLimit() int {
+	return max(p.output.Limit(), outputRingMax)
 }
 
 func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
@@ -4715,7 +4698,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 			if sub.open != nil {
 				p.flushOpen(clientID, sub)
 			}
-			if !sub.out.push(chunk) {
+			if !sub.out.Push(chunk) {
 				sub.gapped.Store(true)
 				sub.forgetFrames()
 			}
@@ -4726,7 +4709,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 	p.reads++
 	p.unbroadcast.Add(-int64(len(chunk.data)))
 	segs, saw := p.gfx.scan(chunk.data, seq)
-	p.gfx.pruneSpans(seq - int64(max(len(p.outputBuffer), outputRingMax)))
+	p.gfx.pruneSpans(seq - int64(p.ringLimit()))
 	for _, sg := range segs {
 		if sg.frame && sg.last {
 			p.framesRead.Add(1)

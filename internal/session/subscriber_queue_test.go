@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 func queuePTY() *PTY {
 	return &PTY{
-		ID:           "queue-test-pty",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: make([]byte, 64*1024),
+		ID:          "queue-test-pty",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ring.NewBytes(64 * 1024),
 	}
 }
 
@@ -48,7 +50,7 @@ func TestSubscriberQueueIsBoundedByBytes(t *testing.T) {
 		t.Fatal("a stream past the bound was not marked gapped")
 	}
 	held := 0
-	for ch.len() > 0 {
+	for ch.Len() > 0 {
 		c := ch.take()
 		held += len(c.data)
 		sub.queued.Add(-int64(len(c.data)))
@@ -61,7 +63,7 @@ func TestSubscriberQueueIsBoundedByBytes(t *testing.T) {
 	}
 
 	p.feedRing(chunk)
-	if ch.len() != 0 {
+	if ch.Len() != 0 {
 		t.Fatal("a gapped stream was handed another chunk, which would paint past the hole")
 	}
 
@@ -77,8 +79,8 @@ func TestSubscriberQueueIsBoundedByBytes(t *testing.T) {
 		t.Fatalf("the rebuilt stream did not start with a clear, the ring rolled past where it stopped: %q", head(first.data))
 	}
 	nsub.queued.Add(-int64(len(first.data)))
-	if nch.len() != 0 {
-		t.Fatalf("the ring replay came as %d chunks, want one", 1+nch.len())
+	if nch.Len() != 0 {
+		t.Fatalf("the ring replay came as %d chunks, want one", 1+nch.Len())
 	}
 	if q := nsub.queued.Load(); q != 0 {
 		t.Fatalf("after taking the replay the stream still accounts %d bytes", q)
@@ -86,7 +88,7 @@ func TestSubscriberQueueIsBoundedByBytes(t *testing.T) {
 
 	next := bytes.Repeat([]byte("n"), 100)
 	p.feedRing(next)
-	if c, ok, _ := nch.pop(); !ok {
+	if c, ok, _ := nch.Pop(); !ok {
 		t.Fatal("after the resume the stream got nothing")
 	} else if !bytes.Equal(c.data, next) {
 		t.Fatalf("after the resume the stream got %q, want the live chunk", head(c.data))
@@ -146,27 +148,27 @@ func head(b []byte) []byte {
 }
 
 func (q *ptyQueue) take() ptyChunk {
-	c, _, _ := q.pop()
+	c, _, _ := q.Pop()
 	return c
 }
 
 func (q *ptyQueue) next() (ptyChunk, bool) {
 	for {
-		c, ok, closed := q.pop()
+		c, ok, closed := q.Pop()
 		if ok {
 			return c, true
 		}
 		if closed {
 			return ptyChunk{}, false
 		}
-		<-q.wake
+		<-q.Wake()
 	}
 }
 
 func (q *ptyQueue) recv(limit time.Duration) (ptyChunk, bool) {
 	timeout := time.After(limit)
 	for {
-		c, ok, closed := q.pop()
+		c, ok, closed := q.Pop()
 		if ok {
 			return c, true
 		}
@@ -174,7 +176,7 @@ func (q *ptyQueue) recv(limit time.Duration) (ptyChunk, bool) {
 			return ptyChunk{}, false
 		}
 		select {
-		case <-q.wake:
+		case <-q.Wake():
 		case <-timeout:
 			return ptyChunk{}, false
 		}

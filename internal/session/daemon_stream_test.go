@@ -42,11 +42,10 @@ func TestStreamPTYOutputDropsOnWriteError(t *testing.T) {
 	d := NewDaemon(&DaemonConfig{})
 
 	pty := &PTY{
-		ID:           "ptytest-00000001",
-		subscribers:  make(map[string]*ptySubscriber),
-		outputBuffer: []byte("hello world"),
-		outputPos:    len("hello world"),
-		outputSeq:    int64(len("hello world")),
+		ID:          "ptytest-00000001",
+		subscribers: make(map[string]*ptySubscriber),
+		output:      ringHolding("hello world"),
+		outputSeq:   int64(len("hello world")),
 	}
 
 	cs := newFailingConnState(t)
