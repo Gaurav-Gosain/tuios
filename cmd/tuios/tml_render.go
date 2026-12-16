@@ -3,15 +3,18 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"tuios.dev/tml"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -81,6 +84,7 @@ func runTMLRender(name string, o tmlRenderOptions, stdin io.Reader, stdout, stde
 	if err := checkTMLSource(name, src, stderr); err != nil {
 		return &statusError{code: 1}
 	}
+	useRenderTheme(stdin, stdout, o.styled)
 	lim := tml.PersonLimits()
 	doc, err := tml.Parse(src, &tml.ParseOptions{Limits: &lim})
 	if err != nil {
@@ -138,4 +142,32 @@ func trimBlankTail(out string) string {
 		end++
 	}
 	return strings.Join(lines[:end], "\n")
+}
+
+func useRenderTheme(stdin io.Reader, stdout io.Writer, query bool) {
+	var bg color.Color
+	in, inFile := stdin.(*os.File)
+	out, outFile := stdout.(*os.File)
+	if query && inFile && outFile && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd())) {
+		bg, _ = lipgloss.BackgroundColor(in, out)
+	}
+	light := bg != nil && theme.GroundIsLight(bg)
+	theme.SetSchemeLight(light)
+	name := config.FlagTheme()
+	if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {
+		if name == "" {
+			name = cfg.Appearance.Theme
+		}
+		if cfg.Appearance.ThemeLight != "" && light && config.FlagTheme() == "" {
+			name = cfg.Appearance.ThemeLight
+		}
+		theme.SetChromeOverrides(cfg.Appearance.ChromeOverrides())
+	}
+	if name == "" && !theme.OmarchyInstalled() {
+		name = theme.NoneID
+	}
+	_ = theme.Initialize(name)
+	if bg != nil {
+		theme.SetHostGround(bg, light)
+	}
 }
