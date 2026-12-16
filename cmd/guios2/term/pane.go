@@ -4,6 +4,7 @@ package term
 
 import (
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
@@ -11,10 +12,12 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+	"github.com/Gaurav-Gosain/tuios/internal/hints"
 )
 
 // State is where a pane's stream is.
@@ -243,9 +246,7 @@ func (p *Pane) attach(c *ui.Context) {
 	o.OnText = p.onText
 	o.OnSearch = func(st terminal.SearchStatus) { p.found.Set(st) }
 	o.OnPaste = p.onPaste
-	o.OpenLink = func(link string) bool {
-		return p.hooks != nil && p.hooks.Open != nil && p.hooks.Open(p.ID, link)
-	}
+	o.OpenLink = p.openLink
 	o.OnClear = func(terminal.Clear) bool {
 		go func() { _ = l.clear() }()
 		return true
@@ -305,4 +306,17 @@ func (p *Pane) onPaste(d transfer.Data) bool {
 		p.group.mirrorPaste(p.ID, d)
 	}
 	return false
+}
+
+func (p *Pane) openLink(link string) bool {
+	if p.hooks != nil && p.hooks.Open != nil && p.hooks.Open(p.ID, link) {
+		return true
+	}
+	if hints.OpenableScheme(link) {
+		return false
+	}
+	if scheme, _, ok := strings.Cut(link, ":"); ok && scheme != "" {
+		p.notify(locales.LinkRefused(strings.ToLower(scheme)))
+	}
+	return true
 }
