@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func testStyles() Styles {
@@ -41,6 +42,10 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "home":
+		return tea.KeyPressMsg{Code: tea.KeyHome}
+	case "end":
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "space":
 		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "alt+left":
@@ -302,5 +307,58 @@ func TestRemoteKeysMarkTheDraft(t *testing.T) {
 	m.Paste("x", true)
 	if !m.Automated() {
 		t.Fatal("a paste from send-keys did not mark the draft")
+	}
+}
+
+// A one-row single-line editor scrolls its row sideways: a word wider than
+// the row shows the text next to the cursor, never the last wrapped piece
+// of it under a scroll mark. Home, end, up and down go to the ends of the
+// line, and a click lands on the character drawn under it. A single-line
+// editor of more rows still wraps.
+func TestOneRowSingleLineScrollsSideways(t *testing.T) {
+	const width = 20
+	textW := width - gutter - 1
+	path := "/tmp/" + strings.Repeat("abcdefghij", 4) + "/001/other"
+	m := New(Options{SingleLine: true, MaxRows: 1})
+	m.SetText(path)
+	shown := func() string {
+		out := m.Render(width, testStyles(), testSurface)
+		if len(out) != 1 {
+			t.Fatalf("a one-row editor drew %d lines, want 1", len(out))
+		}
+		return ansi.Strip(out[0])
+	}
+	if got, want := shown(), "› "+path[len(path)-(textW-1):]+"  "; got != want {
+		t.Fatalf("cursor at the end draws %q, want %q", got, want)
+	}
+	if c, _ := m.Caret(); c.Col != gutter+textW-1 {
+		t.Fatalf("cursor at the end has its caret at column %d, want %d", c.Col, gutter+textW-1)
+	}
+	press(m, "home")
+	if got, want := shown(), "› "+path[:textW]+" "; m.cur != 0 || got != want {
+		t.Fatalf("home puts the cursor at %d and draws %q, want 0 and %q", m.cur, got, want)
+	}
+	press(m, "down")
+	if m.cur != len(path) {
+		t.Fatalf("down puts the cursor at %d, want the end %d", m.cur, len(path))
+	}
+	press(m, "up")
+	if m.cur != 0 {
+		t.Fatalf("up puts the cursor at %d, want 0", m.cur)
+	}
+	press(m, "end")
+	if m.cur != len(path) {
+		t.Fatalf("end puts the cursor at %d, want the end %d", m.cur, len(path))
+	}
+	shown()
+	m.Click(0, gutter+3, 1, false)
+	if want := len(path) - (textW - 1) + 3; m.cur != want {
+		t.Fatalf("a click on the fourth character drawn puts the cursor at %d, want %d", m.cur, want)
+	}
+
+	wrapped := New(Options{SingleLine: true, MaxRows: 3})
+	wrapped.SetText(path)
+	if out := wrapped.Render(width, testStyles(), testSurface); len(out) != 3 {
+		t.Fatalf("a three-row single-line editor drew %d lines, want the path wrapped on 3", len(out))
 	}
 }

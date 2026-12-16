@@ -50,7 +50,9 @@ type Options struct {
 	Images bool
 	// SingleLine makes a one-line answer, such as a deny reason: the new
 	// line keys do nothing, a paste's line breaks become spaces, and a long
-	// paste is text, never a block. The line still wraps on screen.
+	// paste is text, never a block. The line still wraps on screen, unless
+	// MaxRows is 1: then the row scrolls sideways to keep the cursor in view,
+	// and home, end, up and down go to the ends of the line.
 	SingleLine bool
 	// SendNow makes alt+enter and ctrl+enter ask for the message sent now
 	// (EventSendNow)
@@ -120,6 +122,7 @@ type Model struct {
 
 	goal  int
 	top   int
+	left  int
 	room  int
 	full  bool
 	width int
@@ -802,6 +805,8 @@ func (m *Model) SetRoom(lines int) { m.room = max(lines, 0) }
 
 // Full reports whether the editor takes the whole room (alt+m).
 func (m *Model) Full() bool { return m.full }
+
+func (m *Model) sideways() bool { return m.opt.SingleLine && m.opt.MaxRows == 1 }
 
 func (m *Model) textRows(strip int) int {
 	limit := m.opt.MaxRows

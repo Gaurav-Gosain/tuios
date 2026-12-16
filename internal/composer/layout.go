@@ -1,6 +1,11 @@
 package composer
 
-import "sort"
+import (
+	"math"
+	"sort"
+)
+
+const unwrapped = math.MaxInt32
 
 type vline struct {
 	start, end int
@@ -89,4 +94,21 @@ func (m *Model) indexAt(row vline, col, width int) int {
 		w += cw
 	}
 	return last
+}
+
+func (m *Model) window(row vline, width int) vline {
+	used, end := 1, m.cur
+	if m.cur < row.end {
+		used, end = cellWidth(m.cells[m.cur], width), m.cur+1
+	}
+	start := m.cur
+	for start > row.start && used+cellWidth(m.cells[start-1], width) <= width {
+		start--
+		used += cellWidth(m.cells[start], width)
+	}
+	for end < row.end && used+cellWidth(m.cells[end], width) <= width {
+		used += cellWidth(m.cells[end], width)
+		end++
+	}
+	return vline{start: start, end: end, soft: row.soft}
 }
