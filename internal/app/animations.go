@@ -131,13 +131,13 @@ func (m *OS) UpdateAnimations() {
 
 		if isComplete {
 			if m.KittyPassthrough != nil && anim.Window != nil && anim.Window.Terminal != nil {
-				scrollbackLen := anim.Window.ScrollbackLen()
+				screenTop := anim.Window.TopRowNumber()
 				viewportHeight := anim.Window.ContentHeight()
 				m.KittyPassthrough.OnWindowMove(
 					anim.Window.ID,
 					anim.EndX, anim.EndY,
 					1, 1,
-					scrollbackLen, anim.Window.ScrollbackOffset, viewportHeight,
+					screenTop, anim.Window.ScrollbackOffset, viewportHeight,
 				)
 			}
 

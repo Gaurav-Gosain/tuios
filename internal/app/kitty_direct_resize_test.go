@@ -62,8 +62,8 @@ func (r *paneRig) frame(stream []byte) []string {
 		ContentWidth: r.winW - 2*r.border, ContentHeight: r.winH - 2*r.border,
 		Visible:     true,
 		ScreenWidth: r.screenW, ScreenHeight: r.screenH,
-		IsAltScreen:   r.em.IsAltScreen(),
-		ScrollbackLen: r.em.ScrollbackLen(),
+		IsAltScreen: r.em.IsAltScreen(),
+		ScreenTop:   r.em.ScrollbackLen(),
 	}
 	r.kp.RefreshAllPlacements(func() map[string]*WindowPositionInfo {
 		return map[string]*WindowPositionInfo{r.winID: info}

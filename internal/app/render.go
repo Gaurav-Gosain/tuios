@@ -963,17 +963,20 @@ func (m *OS) flushGraphicsForView() {
 	}
 }
 
-func (m *OS) snapshotPlacementScrollbackLens() {
-	if m.placementScrollbackLen == nil {
-		m.placementScrollbackLen = make(map[string]int, len(m.Windows))
+type rowNumbers struct{ first, top int }
+
+func (m *OS) snapshotPlacementRows() {
+	if m.placementRowsPerWindow == nil {
+		m.placementRowsPerWindow = make(map[string]rowNumbers, len(m.Windows))
 	} else {
-		clear(m.placementScrollbackLen)
+		clear(m.placementRowsPerWindow)
 	}
 	for _, w := range m.Windows {
 		if w == nil || w.Terminal == nil {
 			continue
 		}
-		m.placementScrollbackLen[w.ID] = w.ScrollbackLenSync()
+		first, top := w.RowNumbersSync()
+		m.placementRowsPerWindow[w.ID] = rowNumbers{first, top}
 	}
 }
 
@@ -987,7 +990,7 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 	}
 
 	if m.KittyPassthrough.HasPlacements() {
-		m.snapshotPlacementScrollbackLens()
+		m.snapshotPlacementRows()
 		m.KittyPassthrough.RefreshAllPlacements(func() map[string]*WindowPositionInfo {
 			if m.kittyPosMap == nil {
 				m.kittyPosMap = make(map[string]*WindowPositionInfo, len(m.Windows))
@@ -1010,7 +1013,7 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 			n := 0
 			for _, w := range m.Windows {
 				visible := w.Workspace == m.CurrentWorkspace && !w.Minimized
-				scrollbackLen := m.placementScrollbackLen[w.ID]
+				rows := m.placementRowsPerWindow[w.ID]
 				announcedW, announcedH := w.AnnouncedSize()
 				if announcedW <= 0 || announcedH <= 0 {
 					announcedW, announcedH = w.ContentWidth(), w.ContentHeight()
@@ -1025,7 +1028,8 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 					ContentWidth:       announcedW,
 					ContentHeight:      announcedH,
 					Visible:            visible,
-					ScrollbackLen:      scrollbackLen,
+					ScreenTop:          rows.top,
+					HistoryStart:       rows.first,
 					ScrollOffset:       w.ScrollbackOffset,
 					IsBeingManipulated: w.IsBeingManipulated,
 					WindowZ:            HitZ(w),

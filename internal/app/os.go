@@ -545,7 +545,7 @@ type OS struct {
 	kittyPosMap                            map[string]*WindowPositionInfo
 	kittyPosBacking                        []WindowPositionInfo
 	kittyChrome                            []cellRect
-	placementScrollbackLen                 map[string]int
+	placementRowsPerWindow                 map[string]rowNumbers
 	// SSH mode fields
 	SSHSession        SSHConn // SSH session reference (nil in local mode)
 	configReloads     <-chan tea.Msg

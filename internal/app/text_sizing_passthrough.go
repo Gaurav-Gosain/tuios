@@ -73,26 +73,23 @@ func (m *OS) setupTextSizingPassthrough(window *terminal.Window) {
 	var lastTime time.Time
 	window.Terminal.SetTextSizingFunc(func(rawOSC []byte, cursorX, cursorY, scale, textLen int) {
 		now := time.Now()
-		scrollbackLen := 0
-		if win.Terminal != nil {
-			scrollbackLen = win.ScrollbackLen()
-		}
+		screenTop := win.TopRowNumber()
 		if len(rawOSC) == lastLen && cursorX == lastX && cursorY == lastY &&
-			scrollbackLen == lastScroll && now.Sub(lastTime) < 100*time.Millisecond {
+			screenTop == lastScroll && now.Sub(lastTime) < 100*time.Millisecond {
 			return
 		}
 		lastLen = len(rawOSC)
 		lastX = cursorX
 		lastY = cursorY
-		lastScroll = scrollbackLen
+		lastScroll = screenTop
 		lastTime = now
 
-		absLine := scrollbackLen + cursorY
+		absLine := screenTop + cursorY
 
 		oscCopy := cleanOSC66(rawOSC)
 
-		sixelPassthroughLog("TextSizing ADD: winID=%s guestX=%d cursorY=%d scrollback=%d absLine=%d",
-			win.ID[:min(8, len(win.ID))], cursorX, cursorY, scrollbackLen, absLine)
+		sixelPassthroughLog("TextSizing ADD: winID=%s guestX=%d cursorY=%d screenTop=%d absLine=%d",
+			win.ID[:min(8, len(win.ID))], cursorX, cursorY, screenTop, absLine)
 
 		m.TextSizingState.mu.Lock()
 		m.TextSizingState.add(win.ID, &textSizingPlacement{
@@ -191,19 +188,16 @@ func (m *OS) RefreshTextSizing() {
 			continue
 		}
 
-		scrollbackLen := 0
-		if w.Terminal != nil {
-			scrollbackLen = w.ScrollbackLen()
-		}
+		screenTop := w.TopRowNumber()
 		borderOff := w.BorderOffset()
 		contentHeight := w.Height - 2*borderOff
 		contentWidth := w.Width - 2*borderOff
 
-		viewportTop := scrollbackLen - w.ScrollbackOffset
+		viewportTop := screenTop - w.ScrollbackOffset
 		viewportBottom := viewportTop + contentHeight
 
 		curState := textSizingWinState{
-			scrollback:   scrollbackLen,
+			scrollback:   screenTop,
 			scrollOffset: w.ScrollbackOffset,
 			x:            w.X + m.sessionView.dx, y: w.Y + m.sessionView.dy, w: w.Width, h: w.Height,
 			gen: m.TextSizingState.gen[w.ID],

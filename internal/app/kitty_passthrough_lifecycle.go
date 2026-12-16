@@ -8,7 +8,7 @@ import (
 	"tuios.dev/vt"
 )
 
-func (kp *KittyPassthrough) OnWindowMove(windowID string, newX, newY, contentOffsetX, contentOffsetY int, scrollbackLen, scrollOffset, viewportHeight int) {
+func (kp *KittyPassthrough) OnWindowMove(windowID string, newX, newY, contentOffsetX, contentOffsetY int, screenTop, scrollOffset, viewportHeight int) {
 	kp.mu.Lock()
 	defer kp.mu.Unlock()
 
@@ -24,7 +24,7 @@ func (kp *KittyPassthrough) OnWindowMove(windowID string, newX, newY, contentOff
 		return
 	}
 
-	viewportTop := scrollbackLen - scrollOffset
+	viewportTop := screenTop - scrollOffset
 
 	for _, p := range placements {
 		if !p.Hidden {
@@ -188,7 +188,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		} else if replayed {
 			cursorPos.X, cursorPos.Y = replayX, replayY
 		}
-		scrollbackLen := win.ScrollbackLen()
+		screenTop := win.TopRowNumber()
 		geo := win.LastGeometry()
 		result := kp.ForwardCommand(
 			cmd, rawData, win.ID,
@@ -196,7 +196,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 			geo.ContentW, geo.ContentH,
 			geo.BorderOffset, geo.BorderOffset,
 			cursorPos.X, cursorPos.Y,
-			scrollbackLen,
+			screenTop,
 			win.IsAltScreen(),
 			func(response []byte) {
 				if !answer {
