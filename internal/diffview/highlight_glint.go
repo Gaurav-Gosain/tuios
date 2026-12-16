@@ -130,7 +130,7 @@ func Tokens(path string, lines []string, skipLine int) [][]Token {
 
 func wordEnd(line string, start int, t glint.Token) int {
 	end := t.End()
-	if cat := t.Class().Category(); cat == glint.Comment || cat == glint.String {
+	if t.Class().Category() == glint.Comment {
 		return end
 	}
 	for end > start && (line[end-1] == ' ' || line[end-1] == '\t') {
