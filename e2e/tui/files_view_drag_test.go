@@ -107,9 +107,8 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		}
 	}
 	below := func(right bool) (int, int) {
-		x, _ := at("Name", right)
-		_, y := at(" item", right)
-		return x + 1, y
+		x, y := at("Name", right)
+		return x + 1, y + 5
 	}
 
 	sendKeys(t, term, "j", "x", "x", "x")
