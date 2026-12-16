@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -4387,7 +4388,6 @@ func (p *PTY) readOutput() {
 		}
 	}()
 
-	buf := make([]byte, 16*1024)
 	gateFailed := false
 	for {
 		select {
@@ -4428,8 +4428,10 @@ func (p *PTY) readOutput() {
 			continue
 		}
 
-		n, err := p.pty.Read(buf)
+		rb := ptyReadBufs.Get().(*ptyReadBuf)
+		n, err := p.pty.Read(rb[:])
 		if err != nil {
+			ptyReadBufs.Put(rb)
 			p.readMu.Unlock()
 			if p.host != "" {
 				p.noteExit(0)
@@ -4438,8 +4440,12 @@ func (p *PTY) readOutput() {
 		}
 
 		if n > 0 {
-			data := make([]byte, n)
-			copy(data, buf[:n])
+			data := rb[:n:n]
+			if p.readsHeld() {
+				data = bytes.Clone(data)
+				ptyReadBufs.Put(rb)
+				rb = nil
+			}
 
 			reportGroup := p.readerReportGroup(data)
 
@@ -4457,10 +4463,12 @@ func (p *PTY) readOutput() {
 			}
 			p.outputMu.Unlock()
 
-			p.broadcast(ptyChunk{data: data}, seq)
+			if p.broadcast(ptyChunk{data: data}, seq) {
+				rb = nil
+			}
 
 			select {
-			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup}:
+			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb}:
 			case <-p.ctx.Done():
 				p.streamMu.Unlock()
 				return
@@ -4479,13 +4487,30 @@ func (p *PTY) readOutput() {
 				p.emit(SessionEvent{Type: EventOutput, Bytes: n})
 			}
 		} else {
+			ptyReadBufs.Put(rb)
 			p.readMu.Unlock()
 		}
 	}
 }
 
+type ptyReadBuf [16 * 1024]byte
+
+var ptyReadBufs = sync.Pool{New: func() any { return new(ptyReadBuf) }}
+
+func (p *PTY) readsHeld() bool {
+	p.subscribersMu.RLock()
+	defer p.subscribersMu.RUnlock()
+	for _, sub := range p.subscribers {
+		if !sub.gapped.Load() {
+			return true
+		}
+	}
+	return false
+}
+
 type vtChunk struct {
 	data          []byte
+	buf           *ptyReadBuf
 	seq           int64
 	width, height int
 	group         int64
@@ -4622,6 +4647,9 @@ func (p *PTY) vtWriter() {
 			size = [2]int{chunk.width, chunk.height}
 		}
 		focusOn, fault, stack := p.feedVT(chunk, frozen)
+		if chunk.buf != nil {
+			ptyReadBufs.Put(chunk.buf)
+		}
 		if fault != nil {
 			faults, frozen = p.vtFault(chunk, fault, stack, faults, size)
 			continue
@@ -4672,7 +4700,7 @@ func (p *PTY) appendToBuffer(data []byte) int64 {
 	return p.outputSeq
 }
 
-func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
+func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 	p.subscribersMu.RLock()
 	defer p.subscribersMu.RUnlock()
 
@@ -4692,7 +4720,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
 				sub.forgetFrames()
 			}
 		}
-		return
+		return true
 	}
 
 	p.reads++
@@ -4712,11 +4740,13 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
 			p.route(clientID, sub, fan.segsFor(sub, segs))
 		}
 		fan.finish()
-		return
+		return true
 	}
 	for clientID, sub := range p.subscribers {
+		held = held || !sub.gapped.Load()
 		p.route(clientID, sub, segs)
 	}
+	return held
 }
 
 func (p *PTY) noteExit(code int) {
