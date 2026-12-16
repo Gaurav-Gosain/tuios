@@ -22,4 +22,6 @@ LATENCY=1 go test -tags crayon -run TestLatency -v . # first frame and growing b
 Without the crayon tag, the checks run without twig and leave out the crayon column.
 
 Set `LANGS` to a space-separated list to check fewer languages. Set
-`CORPUS` to read another corpus folder with the same layout.
+`CORPUS` to read another corpus folder with the same layout. Set
+`CHROMAREF=1` to score a file that has no tree-sitter reference against
+chroma.

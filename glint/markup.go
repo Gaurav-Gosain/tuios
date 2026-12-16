@@ -15,6 +15,7 @@ const (
 const (
 	mkEmbed = 1 << iota
 	mkInterp
+	mkPlain
 )
 
 const mkScriptTag = 1 << 4
@@ -25,8 +26,18 @@ func scanMarkup(l *langDef, st State, s string, toks []Token) (State, []Token) {
 	m := st.outer()
 	inner := mkState(st.mode(), 0, 0, st.aux())
 	i := 0
+	t := l.tmpl
+	if t != nil && t.front != 0 && st == (State{}) && isFence(s) {
+		x.emit(len(s), Punctuation)
+		return mkState(0, mkFront, 0, 0), x.toks
+	}
 	for i < len(s) {
 		switch m & 0xF {
+		case mkTmpl:
+			i = tmplRun(&x, t, &inner, i, &m, int(m>>8&0xF), true)
+		case mkFront:
+			tmplFront(&x, t, &inner, &m)
+			i = len(s)
 		case mkScript, mkStyle:
 			close := "</script"
 			def := &langs[l.embed]
@@ -65,6 +76,13 @@ func scanMarkup(l *langDef, st State, s string, toks []Token) (State, []Token) {
 				q = '\''
 			}
 			j := indexByteAt(s, i, q)
+			if t != nil {
+				if k, at := tmplIn(t, s, i, j); k >= 0 {
+					x.emit(at, String)
+					i = tmplRun(&x, t, &inner, at, &m, k, false)
+					continue
+				}
+			}
 			if j < 0 {
 				x.emit(len(s), String)
 				return mkState(0, m, 0, 0), x.toks
@@ -73,8 +91,30 @@ func scanMarkup(l *langDef, st State, s string, toks []Token) (State, []Token) {
 			x.emit(i, String)
 			m = mkTag | m&^0xF
 		case mkTag:
+			if t != nil {
+				if k := t.at(s, i); k >= 0 {
+					i = tmplRun(&x, t, &inner, i, &m, k, false)
+					continue
+				}
+			}
 			i = markupTag(&x, i, &m)
 		default:
+			if t != nil {
+				end := indexAnyAt(s, i)
+				if l.conf&mkPlain != 0 {
+					end = -1
+				}
+				if k, at := tmplIn(t, s, i, end); k >= 0 {
+					x.emit(at, Text)
+					i = tmplRun(&x, t, &inner, at, &m, k, false)
+					continue
+				}
+				if l.conf&mkPlain != 0 {
+					x.emit(len(s), Text)
+					i = len(s)
+					continue
+				}
+			}
 			i = markupText(&x, l, i, &m)
 		}
 	}
@@ -143,7 +183,11 @@ func markupText(x *lx, l *langDef, i int, m *uint16) int {
 		return j + 1
 	}
 	x.emit(k, Punctuation)
-	x.emit(e, NameTag)
+	if s[k] == '.' {
+		x.emit(e, NameFunction)
+	} else {
+		x.emit(e, NameTag)
+	}
 	*m = mkTag
 	if k == j+1 && l.conf&mkEmbed != 0 {
 		switch name := s[k:e]; {
@@ -249,4 +293,27 @@ func hasFold(s, lower string) bool {
 		}
 	}
 	return true
+}
+
+func tmplIn(t *tmplSpec, s string, i, end int) (int, int) {
+	if end < 0 {
+		end = len(s)
+	}
+	for j := i; j < end; j++ {
+		if t.first[s[j]] {
+			if k := t.at(s, j); k >= 0 {
+				return k, j
+			}
+		}
+	}
+	return -1, 0
+}
+
+func indexAnyAt(s string, i int) int {
+	for j := i; j < len(s); j++ {
+		if s[j] == '<' || s[j] == '&' {
+			return j + 1
+		}
+	}
+	return -1
 }

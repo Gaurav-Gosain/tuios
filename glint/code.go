@@ -93,6 +93,7 @@ type sigil struct {
 	b     byte
 	cls   Class
 	first bool
+	loose bool
 }
 
 type codeTab struct {
@@ -745,9 +746,23 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for _, sg := range sp.sigils {
-		if b == sg.b && (!sg.first || i == 0) && i+1 < len(s) && (isAlpha(s[i+1]) || s[i+1] == '_') {
-			j := c.identEnd(i + 2)
-			c.emit(j, sg.cls)
+		if b == sg.b && (!sg.first || i == 0) && i+1 < len(s) && (isAlpha(s[i+1]) || s[i+1] == '_' || sg.loose && (isDigit(s[i+1]) || s[i+1] == '.' || s[i+1] == '"')) {
+			var j int
+			if s[i+1] == '"' {
+				if j = indexByteAt(s, i+2, '"') + 1; j <= 0 {
+					j = len(s)
+				}
+			} else {
+				j = c.identEnd(i + 2)
+			}
+			cls := sg.cls
+			switch {
+			case sg.loose && sp.flags&fCall != 0 && j < len(s) && s[j] == '(':
+				cls = NameFunction
+			case sg.loose && (hasAt(s, i+1, "struct.") || hasAt(s, i+1, "class.") || hasAt(s, i+1, "union.") || hasAt(s, skipSpace(s, j), "= type")):
+				cls = NameClass
+			}
+			c.emit(j, cls)
 			c.val = true
 			return j
 		}

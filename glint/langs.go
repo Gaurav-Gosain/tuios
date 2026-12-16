@@ -11,6 +11,7 @@ type langDef struct {
 	shell   *shellSpec
 	conf    uint8
 	embed   Lang
+	tmpl    *tmplSpec
 	exts    string
 	files   string
 }
@@ -108,6 +109,30 @@ const (
 	langVue
 	langTempl
 	langGoTmpl
+	langCUDA
+	langLisp
+	langPureScript
+	langRaku
+	langMojo
+	langGDScript
+	langWGSL
+	langPrisma
+	langNu
+	langWat
+	langLLVM
+	langPascal
+	langVB
+	langMermaid
+	langRST
+	langAsciidoc
+	langSvelte
+	langAstro
+	langHEEx
+	langERB
+	langEJS
+	langJinja
+	langLiquid
+	langHandlebars
 	langCount
 )
 
@@ -132,7 +157,7 @@ var langTable = [langCount]langDef{
 	langTOML:          {name: "toml", scan: scanConf, conf: confTOML, exts: "toml", files: "Cargo.lock Pipfile poetry.lock uv.lock"},
 	langMarkdown:      {name: "markdown", aliases: "md mkd mdx", scan: scanMarkdown, nested: scanMarkdownNested, exts: "md mkd mkdn markdown mdx mdown"},
 	langC:             {name: "c", aliases: "h", scan: scanCode, code: &cSpec, exts: "c h"},
-	langCpp:           {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec, exts: "cpp cc cxx c++ hpp hh hxx h++ ino ipp tpp inl cu cuh"},
+	langCpp:           {name: "cpp", aliases: "c++ cxx cc hpp hxx hh h++ ino", scan: scanCode, code: &cppSpec, exts: "cpp cc cxx c++ hpp hh hxx h++ ino ipp tpp inl"},
 	langObjC:          {name: "objective-c", aliases: "objc objectivec m mm", scan: scanCode, code: &objcSpec, exts: "m mm"},
 	langCSharp:        {name: "csharp", aliases: "c# cs", scan: scanCode, code: &csSpec, exts: "cs csx"},
 	langJava:          {name: "java", scan: scanCode, code: &javaSpec, exts: "java"},
@@ -208,6 +233,30 @@ var langTable = [langCount]langDef{
 	langVue:           {name: "vue", scan: scanMarkup, conf: mkEmbed | mkInterp, embed: langTypeScript, exts: "vue"},
 	langTempl:         {name: "templ", scan: scanCode, code: &templSpec, exts: "templ"},
 	langGoTmpl:        {name: "go-text-template", aliases: "gotmpl go-template gotemplate tmpl", scan: scanTmpl, exts: "tmpl gotmpl gohtml tpl"},
+	langCUDA:          {name: "cuda", aliases: "cu", scan: scanCode, code: &cudaSpec, exts: "cu cuh"},
+	langLisp:          {name: "common-lisp", aliases: "lisp cl elisp emacs-lisp", scan: scanCode, code: &lispSpec, exts: "lisp lsp cl asd el", files: ".emacs"},
+	langPureScript:    {name: "purescript", aliases: "purs", scan: scanCode, code: &purescriptSpec, exts: "purs"},
+	langRaku:          {name: "raku", aliases: "perl6 pl6", scan: scanCode, code: &rakuSpec, exts: "raku rakumod rakutest rakudoc p6 pm6 pl6"},
+	langMojo:          {name: "mojo", scan: scanCode, code: &mojoSpec, exts: "mojo 🔥"},
+	langGDScript:      {name: "gdscript", aliases: "gd godot", scan: scanCode, code: &gdscriptSpec, exts: "gd"},
+	langWGSL:          {name: "wgsl", scan: scanCode, code: &wgslSpec, exts: "wgsl"},
+	langPrisma:        {name: "prisma", scan: scanCode, code: &prismaSpec, exts: "prisma"},
+	langNu:            {name: "nushell", aliases: "nu", scan: scanCode, code: &nuSpec, exts: "nu"},
+	langWat:           {name: "wat", aliases: "wast webassembly wasm", scan: scanCode, code: &watSpec, exts: "wat wast"},
+	langLLVM:          {name: "llvm", aliases: "ll llvm-ir", scan: scanCode, code: &llvmSpec, exts: "ll"},
+	langPascal:        {name: "pascal", aliases: "delphi objectpascal freepascal", scan: scanCode, code: &pascalSpec, exts: "pas dpr lpr dfm lfm"},
+	langVB:            {name: "vb", aliases: "vbnet vb.net visualbasic vba vbscript", scan: scanCode, code: &vbSpec, exts: "vb vbs bas frm"},
+	langMermaid:       {name: "mermaid", aliases: "mmd", scan: scanCode, code: &mermaidSpec, exts: "mmd mermaid"},
+	langRST:           {name: "rst", aliases: "restructuredtext rest", scan: scanRST, exts: "rst rest"},
+	langAsciidoc:      {name: "asciidoc", aliases: "adoc", scan: scanAsciidoc, exts: "adoc asciidoc"},
+	langSvelte:        {name: "svelte", scan: scanMarkup, conf: mkEmbed, embed: langTypeScript, tmpl: &svelteTmpl, exts: "svelte"},
+	langAstro:         {name: "astro", scan: scanMarkup, conf: mkEmbed, embed: langTypeScript, tmpl: &astroTmpl, exts: "astro"},
+	langHEEx:          {name: "heex", aliases: "leex surface", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &heexTmpl, exts: "heex leex sface"},
+	langERB:           {name: "erb", aliases: "rhtml html+erb", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &erbTmpl, exts: "erb rhtml"},
+	langEJS:           {name: "ejs", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &ejsTmpl, exts: "ejs"},
+	langJinja:         {name: "jinja", aliases: "jinja2 j2 django nunjucks njk twig", scan: scanMarkup, conf: mkPlain, tmpl: &jinjaTmpl, exts: "j2 jinja jinja2 njk twig"},
+	langLiquid:        {name: "liquid", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &liquidTmpl, exts: "liquid"},
+	langHandlebars:    {name: "handlebars", aliases: "hbs mustache", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &hbsTmpl, exts: "hbs handlebars mustache"},
 }
 
 var goSpec = codeSpec{

@@ -358,6 +358,9 @@ func TestAccuracy(t *testing.T) {
 	type acc struct{ g, c, k, n int }
 	per := map[string]*acc{}
 	for _, f := range files {
+		if f.ref == nil && os.Getenv("CHROMAREF") != "" {
+			f.ref = chromaGrid(f)
+		}
 		if f.ref == nil {
 			continue
 		}

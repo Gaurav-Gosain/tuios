@@ -39,8 +39,9 @@ name or by a chroma lexer name. `glint.Detect` finds a language from a file
 name and the first line of the file.
 
 The languages are data on a small set of scanners: C-like code, shell,
-config files (JSON, YAML, TOML, INI), Markdown, markup (HTML, XML, Vue) and
-Go templates. Embedded code, such as a fenced block in Markdown, a script in
+config files (JSON, YAML, TOML, INI), Markdown, reStructuredText, AsciiDoc,
+markup (HTML, XML, Vue) and Go templates. Template tags in markup (Svelte,
+Astro, HEEx, ERB, EJS, Jinja, Liquid, Handlebars) use the markup scanner. Embedded code, such as a fenced block in Markdown, a script in
 HTML or JSX in TypeScript, uses the scanner of its own language.
 
 ## Accuracy
@@ -48,6 +49,8 @@ HTML or JSX in TypeScript, uses the scanner of its own language.
 The `bench` module compares glint with chroma on public source files. The
 reference is the tree-sitter highlight of each file. Run `bench/fetch.sh` to
 get the files, then `go test` in `bench`. See `bench/README.md`.
+With `CHROMAREF=1`, a file with no tree-sitter reference uses chroma as the
+reference.
 
 ## Credits
 
