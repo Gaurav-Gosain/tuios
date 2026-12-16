@@ -126,7 +126,8 @@ type Emulator struct {
 	semanticMarkers *SemanticMarkerList
 	historyDropped  atomic.Int64
 
-	onReflow func(remap func(absLine int) int)
+	onReflow    func(remap func(absLine int) int)
+	onLineShift func(alt bool, y, n int, area uv.Rectangle)
 
 	pending []byte
 
@@ -186,6 +187,14 @@ func NewEmulator(w, h int) *Emulator {
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
 		t.semanticMarkers.moveRows(t.ScrollbackLen(), y, n, area)
+		if t.onLineShift != nil {
+			t.onLineShift(false, y, n, area)
+		}
+	}
+	t.scrs[1].lineShift = func(y, n int, area uv.Rectangle) {
+		if t.onLineShift != nil {
+			t.onLineShift(true, y, n, area)
+		}
 	}
 
 	if sb := t.scrs[0].Scrollback(); sb != nil {
@@ -1877,6 +1886,12 @@ func (e *Emulator) sixelOn() bool {
 // Terminal.SetReflowFunc.
 func (e *Emulator) SetReflowFunc(fn func(remap func(absLine int) int)) {
 	e.onReflow = fn
+}
+
+// SetLineShiftFunc sets the function told of rows that move inside a scroll
+// region. See Terminal.SetLineShiftFunc.
+func (e *Emulator) SetLineShiftFunc(fn func(alt bool, y, n int, area uv.Rectangle)) {
+	e.onLineShift = fn
 }
 
 // SetTextSizingFunc installs the function that takes each OSC 66 text

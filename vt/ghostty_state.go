@@ -582,6 +582,9 @@ func (t *GhosttyTerminal) SetSixelAdvertised(fn func() bool) {
 // not report where rows went.
 func (t *GhosttyTerminal) SetReflowFunc(func(remap func(absLine int) int)) {}
 
+// SetLineShiftFunc is a no-op: the rows libghostty moves are not reported.
+func (t *GhosttyTerminal) SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle)) {}
+
 // SetTextSizingFunc implements [Terminal.SetTextSizingFunc].
 func (t *GhosttyTerminal) SetTextSizingFunc(fn func(rawOSC []byte, cursorX, cursorY, scale, textLen int)) {
 	t.mu.Lock()

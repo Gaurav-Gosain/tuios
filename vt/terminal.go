@@ -459,6 +459,14 @@ type Terminal interface {
 	// before the resize, and returns the number of the row its text is on
 	// after it. A backend that cannot say never calls fn.
 	SetReflowFunc(fn func(remap func(absLine int) int))
+	// SetLineShiftFunc sets a function called when rows move inside a
+	// screen's scroll region and none goes to the history: an inserted or
+	// deleted line, a scroll inside margins, and every scroll of the
+	// alternate screen. The rows from y to the bottom of area, between its
+	// side margins, move n rows down, or up when n is negative, and a row
+	// moved out of area is gone. alt names the screen. A backend that cannot
+	// say never calls fn.
+	SetLineShiftFunc(fn func(alt bool, y, n int, area uv.Rectangle))
 	// SetCellSize sets the size of one cell in pixels, for size reports and
 	// SGR-pixel mouse reports. A size below 1 is ignored.
 	SetCellSize(width, height int)
