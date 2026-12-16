@@ -258,7 +258,7 @@ func StartDaemonWith(ctx context.Context, runner Runner, arg, shown string) erro
 // runs a program, and so does a pane whose own process is not a shell.
 func PaneScript() string {
 	return strings.Join([]string{
-		`for p in "$@"; do g=$(ps -o tpgid= -p "$p" 2>/dev/null | tr -d " "); c=$(ps -o comm= -p "$p" 2>/dev/null); if [ -z "$c" ]; then continue; fi; f=; if [ -n "$g" ] && [ "$g" -gt 0 ] 2>/dev/null; then f=$(ps -o comm= -p "$g" 2>/dev/null); fi; echo "pane=$p|$g|$c|$f"; done`,
+		`for p in "$@"; do g=$(ps -o tpgid= -p "$p" 2>/dev/null | tr -d " "); c=$(ps -o comm= -p "$p" 2>/dev/null); if [ -z "$c" ]; then continue; fi; f=; if [ -n "$g" ] && [ "$g" -gt 0 ] 2>/dev/null; then f=$(ps -o comm= -p "$g" 2>/dev/null); fi; a=$(ps -o args= -p "$p" 2>/dev/null | tr "\n" " " | cut -c 1-256); printf "pane=%s|%s|%s|%s|%s\n" "$p" "$g" "$c" "$f" "$a"; done`,
 	}, "; ")
 }
 
