@@ -21,6 +21,7 @@ use (
 	./swatch
 	./tml
 	./trp
+	./ui
 	./vt
 )
 

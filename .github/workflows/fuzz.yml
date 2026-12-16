@@ -99,6 +99,10 @@ jobs:
             targets: FuzzParse
           - pkg: cellstr
             targets: FuzzCut FuzzWrap
+          - pkg: ui/token
+            targets: FuzzParseHex FuzzFit
+          - pkg: ui/motion
+            targets: FuzzSpring
           - pkg: trp/frame
             targets: FuzzParse FuzzReader FuzzRoundTrip
           - pkg: trp/transport

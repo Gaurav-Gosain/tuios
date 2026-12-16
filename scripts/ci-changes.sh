@@ -42,8 +42,8 @@
 #   lib_alone     JSON list of the "alone" library jobs: vt, sketch, small
 set -uo pipefail
 
-ALL=(./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/...)
-LIBS=(progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint cell cellstr)
+ALL=(./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/...)
+LIBS=(progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint cell cellstr ui)
 WINDOWS=(./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/ ./internal/transcriptview/ ./internal/winacl/ ./internal/ptyspawn/ ./cmd/tuios/ ./internal/app/ ./internal/session/)
 MACOS=(./internal/transcriptview/ ./internal/herdrplugin/ ./internal/session/)
 WASM=(./cmd/tuios-wasm/... ./internal/webshell/ ./internal/learn/)
@@ -214,6 +214,8 @@ for l in "${LIBS[@]}"; do
 	# tuios does not import nitpick, so a change there reaches neither the
 	# image nor the clients.
 	[ "$l" = nitpick ] && { [ -z "${f[lib_$l]:-}" ] || f[pins]=1; continue; }
+	# Nothing imports ui yet and no go.mod pins it.
+	[ "$l" = ui ] && continue
 	if [ -n "${f[lib_$l]:-}" ]; then f[docker]=1 f[clienttests]=1 f[pins]=1; fi
 done
 
@@ -304,7 +306,7 @@ out[lint_libs]=$(list "${lint[*]:-}")
 [ -z "${f[lib_vt]:-}" ] || alone+=('"vt"')
 [ -z "${f[lib_sketch]:-}" ] || alone+=('"sketch"')
 small=${f[plugin_ci]:-}
-for l in progstatus swatch shot tml plot loom acp harness nitpick progresume trp glint cell cellstr; do
+for l in progstatus swatch shot tml plot loom acp harness nitpick progresume trp glint cell cellstr ui; do
 	[ -z "${f[lib_$l]:-}" ] || small=1
 done
 [ -z "$small" ] || alone+=('"small"')
