@@ -380,9 +380,15 @@ func TestDaemonActionFromAKeyReachesThePeer(t *testing.T) {
 }
 
 // TestDaemonActionsFromTwoClientsAtOnce (T3): both clients press
-// minimize_window at the same moment, then restore_all, for ten rounds. The
+// minimize_window at the same moment, then one of them presses restore_all,
+// the first on even rounds and the second on odd ones, for ten rounds. The
 // daemon runs each press in turn on the pane focused then, so every round
 // minimizes two panes and restores them; both clients draw one layout.
+//
+// One client restores per round because a second restore_all changes nothing
+// the test can wait for: under load it could reach the daemon after the next
+// round's minimize from the other client, and restore that pane. The daemon
+// keeps the order of one client's actions, not an order between two clients.
 //
 // How this could pass wrongly, written down first:
 //   - The two presses could land one after the other by chance and both
@@ -407,7 +413,13 @@ func TestDaemonActionsFromTwoClientsAtOnce(t *testing.T) {
 		requireTiledToTheEdges(t, a, fmt.Sprintf("round %d minimized, the first client", round))
 		requireTiledToTheEdges(t, b, fmt.Sprintf("round %d minimized, the second client", round))
 		requireSameScreens(t, a, b, fmt.Sprintf("round %d minimized", round))
-		together(t, a, "M", b, "M")
+		restorer := a
+		if round%2 == 1 {
+			restorer = b
+		}
+		if err := restorer.SendKeys("M"); err != nil {
+			t.Fatal(err)
+		}
 		daWait(t, base, name, fmt.Sprintf("round %d: restore_all", round), func(s daState) bool { return s.minimized() == 0 })
 		requireSameScreens(t, a, b, fmt.Sprintf("round %d restored", round))
 		fmt.Fprintf(&log, "round %d: two minimized, all restored\n", round)
