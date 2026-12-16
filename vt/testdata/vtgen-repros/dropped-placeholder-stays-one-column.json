@@ -1,0 +1,34 @@
+{
+  "why": "render round trip: a selector in a later write widened a dropped kitty placeholder to two columns while the cell kept its blank, so the frame redrew it one column wide (was corpus entry FuzzEmulatorRenderRoundTrip/77eea1bd27507698, reduced)",
+  "split_seed": 0,
+  "script": [
+    {
+      "Kind": "sgr",
+      "Bytes": "\u001b[2m",
+      "Desc": "SGR truecolour components out of range then truecolour with two components missing (reduced from \\e[38;2;999;999;999;38;2;1m)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "apc",
+      "Bytes": "\u001b_Ga=p,U=1,i=1,c=2,r=2\u001b\\\u001b[38;5;1m􎻮􎻮\u001b[39m",
+      "Desc": "kitty graphics virtual placement, then SGR image id 1 in the foreground, then kitty unicode placeholder cells, then SGR default foreground",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "csi",
+      "Bytes": "\u001b[",
+      "Desc": "truncated CSI, no final byte",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "1️⃣",
+      "Desc": "a keycap sequence",
+      "Cols": 0,
+      "Rows": 0
+    }
+  ]
+}

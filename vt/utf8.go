@@ -232,6 +232,10 @@ func (e *Emulator) extendOpenGrapheme() {
 	var run clusterRun
 	s := run.str(e, e.grapheme, len(e.grapheme))
 	cluster := s
+	droppedPlaceholder := IsKittyPlaceholder(cluster) && e.kittyPlaceholderMode == KittyPlaceholdersDrop
+	if droppedPlaceholder {
+		width = 1
+	}
 
 	ox, oy := e.openGrapheme.x, e.openGrapheme.y
 	left, right := e.openGrapheme.left, e.openGrapheme.right
@@ -257,7 +261,7 @@ func (e *Emulator) extendOpenGrapheme() {
 		Style:   e.scr.cursorPen(),
 		Link:    e.scr.cursorLink(),
 	}
-	if IsKittyPlaceholder(cluster) && e.kittyPlaceholderMode == KittyPlaceholdersDrop {
+	if droppedPlaceholder {
 		e.placeDroppedPlaceholder(cluster, &cell.Style, e.openGrapheme.x, e.openGrapheme.y)
 		cell.Content = " "
 	} else if IsKittyPlaceholder(cluster) {
