@@ -143,6 +143,7 @@ type explorerState struct {
 	hintsY                int
 	drag                  filesDrag
 	shelf                 []filesShelfHit
+	sshChecked, sshAny    bool
 }
 
 type filesBox struct{ x, y, w, h int }

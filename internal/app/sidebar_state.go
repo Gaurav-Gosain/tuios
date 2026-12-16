@@ -52,6 +52,7 @@ type sidebarStateFile struct {
 	HostSessionOrder       map[string][]string `json:"host_session_order,omitempty"`
 	Socket                 string              `json:"socket,omitempty"`
 	ReleaseNotes           string              `json:"release_notes,omitempty"`
+	FilesMachineHint       bool                `json:"files_machine_hint,omitempty"`
 }
 
 func (m *OS) loadSidebarState() {
@@ -64,6 +65,7 @@ func (m *OS) loadSidebarState() {
 		return
 	}
 	m.releaseNotesSeen = st.ReleaseNotes
+	m.filesMachineHintDone = st.FilesMachineHint
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
 	}
@@ -164,6 +166,7 @@ func (m *OS) saveSidebarState() {
 			if m.releaseNotesSeen == "" {
 				m.releaseNotesSeen = disk.ReleaseNotes
 			}
+			m.filesMachineHintDone = m.filesMachineHintDone || disk.FilesMachineHint
 			for _, k := range disk.AgentNoticesDismissed {
 				if m.agentNoticesDismissed == nil {
 					m.agentNoticesDismissed = map[string]bool{}
@@ -217,6 +220,7 @@ func (m *OS) saveSidebarState() {
 		HostSessionOrder:       m.SidebarHostSessionOrder,
 		Socket:                 m.sidebarStateSocket,
 		ReleaseNotes:           m.releaseNotesSeen,
+		FilesMachineHint:       m.filesMachineHintDone,
 	})
 	if err != nil {
 		return

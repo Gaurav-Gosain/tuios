@@ -573,6 +573,8 @@ prefix_file_search = ["f"]
 file_search = ["ctrl+f"]
 ```
 
+In the Files view, `\` shows two sides. The header of each side shows its machine. Click the machine name or press `M` to show the side on another machine. The picker lists the linked machines and the hosts of your ssh config.
+
 In the Files view, drag rows with the mouse. Drag a marked row to carry every marked row.
 
 - Drop the rows on a folder row, on a crumb, or on the empty part of a side.

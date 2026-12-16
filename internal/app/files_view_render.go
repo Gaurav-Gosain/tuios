@@ -38,14 +38,14 @@ type filesFrame struct {
 }
 
 type filesGlyphs struct {
-	files, here, host, crumb, rule, div, arrow string
+	files, here, host, crumb, rule, div, arrow, chevron string
 }
 
 func (m *OS) filesGlyphs() filesGlyphs {
 	if chromekit.UseASCII() {
-		return filesGlyphs{files: "#", here: "*", host: "@", crumb: ">", rule: "=", div: "|", arrow: "<>"}
+		return filesGlyphs{files: "#", here: "*", host: "@", crumb: ">", rule: "=", div: "|", arrow: "<>", chevron: "v"}
 	}
-	g := filesGlyphs{files: "", here: "", host: "", crumb: "›", rule: "━", div: "│", arrow: "←→"}
+	g := filesGlyphs{files: "", here: "", host: "", crumb: "›", rule: "━", div: "│", arrow: "←→", chevron: "▾"}
 	if m.Settings.NoNerdFont {
 		g.files, g.here, g.host = "■", "■", "■"
 	}
@@ -225,7 +225,14 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s 
 	if here {
 		glyph, where = g.here, "this machine"
 	}
-	x := c.text(x0, y, right, ckSeg{t: glyph + " ", fg: pal.AccentBright}, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
+	chipInk, glyphInk := pal.Fg, pal.FgDim
+	if keys {
+		chipInk, glyphInk = pal.AccentBright, pal.AccentBright
+	}
+	x := c.text(x0, y, right,
+		ckSeg{t: " " + glyph + " ", fg: glyphInk, bg: pal.Surface},
+		ckSeg{t: name, fg: chipInk, bg: pal.Surface, attrs: ckBold},
+		ckSeg{t: " " + g.chevron + " ", fg: chipInk, bg: pal.Surface})
 	c.text(x+1, y, right, ckSeg{t: where, fg: pal.FgDim})
 	badge, ink := m.filesAccessBadge(s, pal)
 	switch {
@@ -248,6 +255,10 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s 
 	}
 	c.hline(b.x, y, b.w, g.rule, rule)
 	y++
+	if hint := m.filesMachineHint(s); hint != "" {
+		c.text(x0+1, y, right, ckSeg{t: hint, fg: pal.FgMute})
+		y++
+	}
 	narrow := m.GetRenderWidth() < 80
 	nameX := x0 + 1
 	sizeR, modR := right, right
@@ -532,6 +543,9 @@ func (m *OS) filesHints() []filesHint {
 		act(config.ActionFilesQuickLook, "look")
 	}
 	act(config.ActionFilesOpen, "open")
+	if m.filesMachinesToPick() {
+		act(config.ActionFilesMachine, "machine")
+	}
 	if !e.look && m.filesCursorChanged() {
 		act(config.ActionFilesReview, "review")
 	}

@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
@@ -75,6 +76,7 @@ func (m *OS) ChooseHostForFilesSide(item HostPickerItem) tea.Cmd {
 		return nil
 	}
 	m.CloseHostPicker()
+	m.filesMachineHintDismiss()
 	e := &m.explorer
 	s := m.filesSideByID(e.machineFor)
 	if !e.open || s == nil {
@@ -122,6 +124,42 @@ func (m *OS) filesMachineUp() tea.Cmd {
 		return nil
 	}
 	return m.filesShowMachine(s, w.host)
+}
+
+func (m *OS) filesMachinesToPick() bool {
+	e := &m.explorer
+	if m.filesTabCur().two || len(m.configuredHostNames()) > 0 {
+		return true
+	}
+	for _, h := range m.FederationHosts {
+		if h.Name != federation.LocalHostName {
+			return true
+		}
+	}
+	if !e.sshChecked {
+		e.sshChecked, e.sshAny = true, len(m.hostAddrCandidates()) > 0
+	}
+	return e.sshAny
+}
+
+func (m *OS) filesMachineHint(s *filesSide) string {
+	t := m.filesTabCur()
+	if m.filesMachineHintDone || !t.two || s != t.sides[1] {
+		return ""
+	}
+	if k := m.filesKey(config.ActionFilesMachine); k != "" {
+		return "Press " + k + " or click the machine name to pick a machine."
+	}
+	return "Click the machine name to pick a machine."
+}
+
+func (m *OS) filesMachineHintDismiss() {
+	if m.filesMachineHintDone {
+		return
+	}
+	m.filesMachineHintDone = true
+	m.explorer.gen++
+	m.saveSidebarState()
 }
 
 func filesMachineRowHit(s *filesSide, y int) bool {

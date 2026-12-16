@@ -358,6 +358,7 @@ type OS struct {
 	msgView                messageViewState
 	relNotes               releaseNotesState
 	releaseNotesSeen       string
+	filesMachineHintDone   bool
 	recentMessages         []messageEntry
 	notifHoverAt           time.Time
 	notifHoldSpent         bool
