@@ -16,16 +16,16 @@ func (m *OS) OverlayDragActive() bool {
 }
 
 func (m *OS) overlayHitAt(x, y int) (overlayPanelHit, bool) {
-	best := overlayPanelHit{}
-	found := false
-	for _, h := range m.OverlayHits {
-		if x >= h.OriginX && x < h.OriginX+h.Geo.Width && y >= h.OriginY && y < h.OriginY+h.Geo.Height {
-			if !found || h.Z > best.Z {
-				best, found = h, true
-			}
-		}
+	h, _, ok := m.overlayPartAt(x, y)
+	return h, ok
+}
+
+func (m *OS) overlayPartAt(x, y int) (overlayPanelHit, frameHit, bool) {
+	part, ok := m.hits.in(hitOverlay, x, y)
+	if !ok || part.own >= len(m.OverlayHits) {
+		return overlayPanelHit{}, frameHit{}, false
 	}
-	return best, found
+	return m.OverlayHits[part.own], part, true
 }
 
 func (m *OS) topmostOverlayKind() string {
@@ -59,7 +59,7 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return false, nil
 	}
 
-	h, ok := m.overlayHitAt(x, y)
+	h, part, ok := m.overlayPartAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
 		m.closeOverlay(m.topmostOverlayKind())
 		return true, nil
@@ -96,19 +96,16 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return true, nil
 	}
 
-	switch {
-	case h.Geo.TabPrev.Contains(lx, ly):
+	switch part.part {
+	case partTabPrev:
 		m.stepOverlayTab(h.Kind, -1)
 		return true, nil
-	case h.Geo.TabNext.Contains(lx, ly):
+	case partTabNext:
 		m.stepOverlayTab(h.Kind, 1)
 		return true, nil
-	}
-	for i, r := range h.Geo.Tabs {
-		if !r.Empty() && r.Contains(lx, ly) {
-			m.setOverlayTab(h.Kind, i)
-			return true, nil
-		}
+	case partTab:
+		m.setOverlayTab(h.Kind, part.ref)
+		return true, nil
 	}
 
 	if h.Kind == "accent" {
@@ -117,10 +114,8 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		}
 	}
 
-	for _, row := range h.Rows {
-		if row.Rect.Contains(lx, ly) {
-			return true, m.overlayRowClick(h.Kind, row, lx, ly)
-		}
+	if part.part == partRow && part.ref < len(h.Rows) {
+		return true, m.overlayRowClick(h.Kind, h.Rows[part.ref], lx, ly)
 	}
 
 	m.startOverlayDrag(h.Kind, lx, ly)
@@ -157,7 +152,7 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	if len(m.OverlayHits) == 0 {
 		return false
 	}
-	h, ok := m.overlayHitAt(x, y)
+	h, part, ok := m.overlayPartAt(x, y)
 	if !ok {
 		return false
 	}
@@ -176,11 +171,8 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 		m.accentPickerDragTo(lx, ly)
 		return true
 	}
-	for _, row := range h.Rows {
-		if row.Rect.Contains(lx, ly) {
-			m.overlayRowHover(h.Kind, row.Idx)
-			break
-		}
+	if part.part == partRow && part.ref < len(h.Rows) {
+		m.overlayRowHover(h.Kind, h.Rows[part.ref].Idx)
 	}
 	return true
 }

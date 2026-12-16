@@ -8,13 +8,26 @@ const (
 	hitRail hitSurface = iota
 	hitRailSecondary
 	hitMenu
+	hitOverlay
 	hitSurfaceCount
+)
+
+type hitPart uint8
+
+const (
+	partBody hitPart = iota
+	partRow
+	partTab
+	partTabPrev
+	partTabNext
 )
 
 type frameHit struct {
 	rect overlay.Rect
 	z    int
 	ref  int
+	own  int
+	part hitPart
 }
 
 type hitSlot struct {
@@ -47,8 +60,23 @@ func (f *frameHits) put(s hitSurface) *hitSlot {
 	return slot
 }
 
+func (f *frameHits) open(s hitSurface) *hitSlot {
+	slot := &f.slots[s]
+	if !slot.on {
+		slot.on = true
+		slot.seq = f.seq
+		f.seq++
+		slot.hits = slot.hits[:0]
+	}
+	return slot
+}
+
 func (s *hitSlot) add(r overlay.Rect, z, ref int) {
 	s.hits = append(s.hits, frameHit{rect: r, z: z, ref: ref})
+}
+
+func (s *hitSlot) addPart(r overlay.Rect, z, own, ref int, part hitPart) {
+	s.hits = append(s.hits, frameHit{rect: r, z: z, ref: ref, own: own, part: part})
 }
 
 func above(z, seq, i int, best frameHit, bestSeq, bestI int, found bool) bool {

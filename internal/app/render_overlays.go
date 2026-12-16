@@ -17,17 +17,17 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	var layers []*lipgloss.Layer
 
 	if m.screensaver.active && m.screensaver.frame != "" {
-		m.OverlayHits = m.OverlayHits[:0]
+		m.clearOverlayHits()
 		return append(layers, lipgloss.NewLayer(m.screensaver.frame).
 			X(0).Y(0).Z(config.ZIndexScreensaver).ID("screensaver"))
 	}
 
 	if m.effectPreview.capturing {
-		m.OverlayHits = m.OverlayHits[:0]
+		m.clearOverlayHits()
 		return layers
 	}
 
-	m.OverlayHits = m.OverlayHits[:0]
+	m.clearOverlayHits()
 	m.reconcileOverlayZOrder()
 
 	if statusText, kind := m.statusBadge(); kind != badgeNone {
@@ -103,7 +103,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.ShowInbox {
 		if content, y, w, h := m.renderCockpit(); content != "" {
 			z := m.overlayZ("inbox")
-			m.OverlayHits = append(m.OverlayHits, overlayPanelHit{Kind: "inbox", OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
+			m.addOverlayPanel(overlayPanelHit{Kind: "inbox", OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
 			layers = append(layers, lipgloss.NewLayer(content).X(0).Y(y).Z(z).ID("inbox"))
 		}
 	}
@@ -111,7 +111,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.explorer.open {
 		if content, y, w, h := m.renderFilesView(); content != "" {
 			z := m.overlayZ(overlayKindFiles)
-			m.OverlayHits = append(m.OverlayHits, overlayPanelHit{Kind: overlayKindFiles, OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
+			m.addOverlayPanel(overlayPanelHit{Kind: overlayKindFiles, OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
 			layers = append(layers, lipgloss.NewLayer(content).X(0).Y(y).Z(z).ID(overlayKindFiles))
 		}
 	}

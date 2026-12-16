@@ -156,7 +156,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 		content += strings.Repeat("\n"+blank, extra)
 		geo.Height = h
 	}
-	m.OverlayHits = append(m.OverlayHits, overlayPanelHit{Kind: "themeeditor", OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: hits})
+	m.addOverlayPanel(overlayPanelHit{Kind: "themeeditor", OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: hits})
 	return lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID("themeeditor")
 }
 

@@ -327,7 +327,8 @@ func (m *OS) renderSettingsHit() {
 	content, geo, rows := m.renderSettings()
 	_ = content
 	x, y := m.overlayOrigin("settings", geo)
-	m.OverlayHits = []overlayPanelHit{{Kind: "settings", OriginX: x, OriginY: y, Z: m.overlayZ("settings"), Geo: geo, Rows: rows}}
+	m.clearOverlayHits()
+	m.addOverlayPanel(overlayPanelHit{Kind: "settings", OriginX: x, OriginY: y, Z: m.overlayZ("settings"), Geo: geo, Rows: rows})
 }
 
 func (m *OS) settingsHit() overlayPanelHit { return m.OverlayHits[0] }

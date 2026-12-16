@@ -557,7 +557,7 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 	}
 	m.canvasIsFrame = false
 	if m.screensaver.active && m.screensaver.frame != "" {
-		m.OverlayHits = m.OverlayHits[:0]
+		m.clearOverlayHits()
 		m.SixelPassthrough.SetFrame(nil, 0, 0, 0, 0)
 		return nil, m.screensaver.frame
 	}
@@ -565,7 +565,7 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 	m.PaneLabelsOpen()
 	if window, ok := m.fullscreenFastWindow(); ok && !fastPathDisabled && m.screen == nil {
 		m.motion.rail = m.motion.rail[:0]
-		m.OverlayHits = m.OverlayHits[:0]
+		m.clearOverlayHits()
 		frame := m.buildFullscreenFrame(window)
 		if !strings.Contains(frame, vt.SixelMarkerLead) {
 			m.SixelPassthrough.SetFrame(nil, 0, 0, 0, 0)

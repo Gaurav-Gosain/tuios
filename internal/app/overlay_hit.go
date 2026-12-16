@@ -283,8 +283,37 @@ func (m *OS) forgetClosedOverlayAnchors() {
 func (m *OS) placeOverlayPanel(layers []*lipgloss.Layer, kind, content string, geo overlay.Geometry, rows []overlayRowHit) []*lipgloss.Layer {
 	x, y := m.overlayOrigin(kind, geo)
 	z := m.overlayZ(kind)
-	m.OverlayHits = append(m.OverlayHits, overlayPanelHit{Kind: kind, OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: rows})
+	m.addOverlayPanel(overlayPanelHit{Kind: kind, OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: rows})
 	return append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID(kind))
+}
+
+func (m *OS) clearOverlayHits() {
+	m.OverlayHits = m.OverlayHits[:0]
+	m.hits.put(hitOverlay)
+}
+
+func (m *OS) addOverlayPanel(h overlayPanelHit) {
+	i := len(m.OverlayHits)
+	m.OverlayHits = append(m.OverlayHits, h)
+	s := m.hits.open(hitOverlay)
+	at := func(r overlay.Rect) overlay.Rect {
+		return overlay.Rect{X0: r.X0 + h.OriginX, Y0: r.Y0 + h.OriginY, X1: r.X1 + h.OriginX, Y1: r.Y1 + h.OriginY}
+	}
+	s.addPart(overlay.Rect{X0: h.OriginX, Y0: h.OriginY, X1: h.OriginX + h.Geo.Width, Y1: h.OriginY + h.Geo.Height}, h.Z, i, -1, partBody)
+	for r, row := range slices.Backward(h.Rows) {
+		s.addPart(at(row.Rect), h.Z, i, r, partRow)
+	}
+	for t, tab := range slices.Backward(h.Geo.Tabs) {
+		if !tab.Empty() {
+			s.addPart(at(tab), h.Z, i, t, partTab)
+		}
+	}
+	if !h.Geo.TabNext.Empty() {
+		s.addPart(at(h.Geo.TabNext), h.Z, i, -1, partTabNext)
+	}
+	if !h.Geo.TabPrev.Empty() {
+		s.addPart(at(h.Geo.TabPrev), h.Z, i, -1, partTabPrev)
+	}
 }
 
 func (m *OS) centeredBoxLayer(box string, z int, id string) *lipgloss.Layer {
