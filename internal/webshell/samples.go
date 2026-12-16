@@ -66,7 +66,8 @@ These come back:
 │ pi    │ you@raspberry │ up     │ 0.11.1  │ 3     │ 1        │ 0.08 on 4 cores, 31 ms  │ just now │
 ╰───────┴───────────────┴────────┴─────────┴───────┴──────────┴─────────────────────────┴──────────╯
 
-2 hosts. Attach a session on a host with 'tuios attach --host NAME SESSION'.`},
+2 hosts.
+Attach with: tuios attach --host NAME SESSION`},
 		"task add": {"agent-messaging", `Added t1: make the backoff jitter configurable`},
 		"task ls": {"agent-messaging", `ID  STAGE  HOLDER  AGE       TITLE
 t1  doing  api     just now  make the backoff jitter configurable

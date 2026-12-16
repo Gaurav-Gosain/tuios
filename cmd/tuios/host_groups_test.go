@@ -13,7 +13,7 @@ import (
 func TestHostListNamesMissingGroups(t *testing.T) {
 	raw := []byte(`{"hosts":[{"host":"box","addr":"me@box","status":"up","groups_missing":["docker","video"]},{"host":"other","addr":"me@other","status":"up"}],"total":2}`)
 	var b bytes.Buffer
-	if err := printHostList(&b, raw); err != nil {
+	if err := printHostList(&b, raw, 0); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()

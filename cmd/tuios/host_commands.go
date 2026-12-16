@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/x11fwd"
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 )
 
@@ -60,10 +61,10 @@ func runListHosts(jsonOutput bool) error {
 	if jsonOutput {
 		return printVerbResult(raw, jsonOutput)
 	}
-	return printHostList(os.Stdout, raw)
+	return printHostList(os.Stdout, raw, stdoutWidth())
 }
 
-func printHostList(w io.Writer, raw json.RawMessage) error {
+func printHostList(w io.Writer, raw json.RawMessage, width int) error {
 	var res struct {
 		Hosts          []hostReport `json:"hosts"`
 		Total          int          `json:"total"`
@@ -81,69 +82,8 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 		return nil
 	}
 
-	rows := make([][]string, 0, len(res.Hosts))
-	for _, h := range res.Hosts {
-		version := h.DaemonVersion
-		if version == "" {
-			version = "-"
-		}
-		protocol := "-"
-		if h.Protocol > 0 {
-			protocol = strconv.Itoa(h.Protocol)
-		}
-		sessions := "-"
-		if h.Status == string(federation.StatusUp) {
-			sessions = strconv.Itoa(h.Sessions)
-		}
-		load := "-"
-		if h.Cores > 0 {
-			load = strconv.FormatFloat(h.Load1, 'f', 2, 64) + " on " + strconv.Itoa(h.Cores) + " cores"
-			if h.LoadOK != nil && !*h.LoadOK {
-				load = "not known, " + strconv.Itoa(h.Cores) + " cores"
-			}
-			if h.RTTMillis > 0 {
-				load += ", " + strconv.FormatInt(h.RTTMillis, 10) + " ms"
-			}
-		}
-		addr := h.Addr
-		if h.Transport == federation.TransportTRP {
-			addr += " (trp)"
-		}
-		rows = append(rows, []string{
-			h.Host,
-			addr,
-			hostStatusWord(h.Status),
-			version,
-			protocol,
-			sessions,
-			load,
-			formatTimeAgo(h.LastOK),
-		})
-	}
-
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("HOST", "ADDRESS", "STATUS", "VERSION", "PROTO", "SESSIONS", "LOAD", "LAST OK").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch col {
-			case 0:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case 2:
-				return base.Foreground(hostStatusColor(res.Hosts[row].Status))
-			case 1, 3, 4:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-	lipgloss.Fprintln(w, t.Render())
-	fmt.Fprintf(w, "\n%s. Attach a session on a host with 'tuios attach --host NAME SESSION'.\n", plural.Count(res.Total, "host"))
+	lipgloss.Fprintln(w, hostTable(res.Hosts, width))
+	fmt.Fprintf(w, "\n%s.\nAttach with: tuios attach --host NAME SESSION\n", plural.Count(res.Total, "host"))
 
 	for _, h := range res.Hosts {
 		if h.Status == string(federation.StatusUp) || h.Reason == "" {
@@ -482,4 +422,140 @@ func timesWord(n int) string {
 		return "once"
 	}
 	return strconv.Itoa(n) + " times"
+}
+
+const (
+	hostColHost = iota
+	hostColAddr
+	hostColStatus
+	hostColVersion
+	hostColProto
+	hostColSessions
+	hostColLoad
+	hostColLastOK
+	hostColCount
+)
+
+var hostHeaders = [hostColCount]string{"HOST", "ADDRESS", "STATUS", "VERSION", "PROTO", "SESSIONS", "LOAD", "LAST OK"}
+
+var hostTableSteps = []int{hostColProto, hostColVersion, hostLoadShort, hostColLastOK, hostColLoad, hostColSessions, hostColAddr}
+
+const hostLoadShort = -1
+
+func hostTable(hosts []hostReport, width int) string {
+	keep := [hostColCount]bool{}
+	for i := range keep {
+		keep[i] = true
+	}
+	short := false
+	out := renderHostTable(hosts, keep, short, 0)
+	for _, step := range hostTableSteps {
+		if width <= 0 || lipgloss.Width(out) <= width {
+			return out
+		}
+		if step == hostLoadShort {
+			short = true
+		} else {
+			keep[step] = false
+		}
+		out = renderHostTable(hosts, keep, short, 0)
+	}
+	if width <= 0 || lipgloss.Width(out) <= width {
+		return out
+	}
+	return renderHostTable(hosts, keep, short, max(width-lipgloss.Width(out)+hostNameWidth(hosts), 1))
+}
+
+func hostNameWidth(hosts []hostReport) int {
+	n := len(hostHeaders[hostColHost])
+	for _, h := range hosts {
+		n = max(n, lipgloss.Width(h.Host))
+	}
+	return n
+}
+
+func hostCells(h hostReport, shortLoad bool) [hostColCount]string {
+	version := cmp.Or(h.DaemonVersion, "-")
+	protocol := "-"
+	if h.Protocol > 0 {
+		protocol = strconv.Itoa(h.Protocol)
+	}
+	sessions := "-"
+	if h.Status == string(federation.StatusUp) {
+		sessions = strconv.Itoa(h.Sessions)
+	}
+	load := "-"
+	if h.Cores > 0 {
+		load = strconv.FormatFloat(h.Load1, 'f', 2, 64) + " on " + strconv.Itoa(h.Cores) + " cores"
+		if h.LoadOK != nil && !*h.LoadOK {
+			load = "not known, " + strconv.Itoa(h.Cores) + " cores"
+		}
+		if h.RTTMillis > 0 && !shortLoad {
+			load += ", " + strconv.FormatInt(h.RTTMillis, 10) + " ms"
+		}
+	}
+	addr := h.Addr
+	if h.Transport == federation.TransportTRP {
+		addr += " (trp)"
+	}
+	return [hostColCount]string{h.Host, addr, hostStatusWord(h.Status), version, protocol, sessions, load, formatTimeAgo(h.LastOK)}
+}
+
+func renderHostTable(hosts []hostReport, keep [hostColCount]bool, shortLoad bool, nameWidth int) string {
+	var cols []int
+	var headers []string
+	for c, on := range keep {
+		if on {
+			cols = append(cols, c)
+			headers = append(headers, hostHeaders[c])
+		}
+	}
+	rows := make([][]string, 0, len(hosts))
+	for _, h := range hosts {
+		all := hostCells(h, shortLoad)
+		if nameWidth > 0 {
+			all[hostColHost] = ansi.Truncate(all[hostColHost], nameWidth, "…")
+		}
+		row := make([]string, 0, len(cols))
+		for _, c := range cols {
+			row = append(row, all[c])
+		}
+		rows = append(rows, row)
+	}
+	if nameWidth > 0 {
+		headers[0] = ansi.Truncate(headers[0], nameWidth, "")
+	}
+	return table.New().
+		Border(lipgloss.RoundedBorder()).
+		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
+		Headers(headers...).
+		Rows(rows...).
+		StyleFunc(func(row, col int) lipgloss.Style {
+			base := lipgloss.NewStyle().Padding(0, 1)
+			if row == table.HeaderRow {
+				return base.Bold(true).Foreground(lipgloss.Color("12"))
+			}
+			switch cols[col] {
+			case hostColHost:
+				return base.Foreground(lipgloss.Color("3")).Bold(true)
+			case hostColStatus:
+				return base.Foreground(hostStatusColor(hosts[row].Status))
+			case hostColAddr, hostColVersion, hostColProto:
+				return base.Foreground(lipgloss.Color("8"))
+			default:
+				return base
+			}
+		}).
+		Render()
+}
+
+func stdoutWidth() int {
+	fd := int(os.Stdout.Fd())
+	if !term.IsTerminal(fd) {
+		return 0
+	}
+	if w, _, err := term.GetSize(fd); err == nil && w > 0 {
+		return w
+	}
+	return 0
 }
