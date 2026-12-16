@@ -267,14 +267,14 @@ var pythonSpec = codeSpec{
 		{open: "'", close: "'", cls: StringSingle},
 	},
 	kw: []kwGroup{
-		{c: Keyword, words: "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise return try while with yield match case as print exec"},
+		{c: Keyword, words: "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise return try while with yield match case as"},
 		{c: Keyword, words: "def", role: roleFunc},
 		{c: Keyword, words: "class", role: roleType},
 		{c: KeywordNamespace, words: "import from"},
 		{c: OperatorWord, words: "and or not in is"},
 		{c: KeywordConstant, words: "True False None", role: roleValue},
 		{c: NameBuiltinPseudo, words: "self cls", role: roleValue},
-		{c: NameBuiltin, words: "abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__ NotImplemented Ellipsis __name__ __file__"},
+		{c: NameBuiltin, words: "exec print abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__ NotImplemented Ellipsis __name__ __file__"},
 		{c: NameException, words: "ArithmeticError AssertionError AttributeError BaseException BlockingIOError BrokenPipeError BufferError ConnectionError EOFError Exception FileExistsError FileNotFoundError FloatingPointError GeneratorExit ImportError IndentationError IndexError InterruptedError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotImplementedError OSError OverflowError PermissionError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeError ValueError Warning DeprecationWarning UserWarning ZeroDivisionError"},
 	},
 }
