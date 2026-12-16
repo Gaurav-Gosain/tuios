@@ -215,7 +215,7 @@ var goSpec = codeSpec{
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
-		{open: "\"", close: "\"", cls: StringDouble},
+		{open: "\"", close: "\"", cls: String},
 		{open: "`", close: "`", cls: String, flags: sRaw | sMulti},
 	},
 	kw: []kwGroup{
