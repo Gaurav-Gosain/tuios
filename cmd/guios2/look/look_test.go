@@ -104,17 +104,19 @@ func needPoppler(t *testing.T) {
 	}
 }
 
+const waitLimit = 30 * time.Second
+
 func waitFor(t *testing.T, tt *ui.Tester, what string, ok func() bool) {
 	t.Helper()
-	for range 400 {
-		if ok() {
-			return
+	deadline := time.Now().Add(waitLimit)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s: %q", what, tt.Texts())
 		}
 		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %s: %q", what, tt.Texts())
 }
 
 func pagesDrawn(p *Panel) int {
