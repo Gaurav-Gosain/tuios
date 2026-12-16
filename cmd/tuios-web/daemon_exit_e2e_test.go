@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"runtime"
 	"strings"
@@ -64,12 +63,7 @@ func serveWeb(t *testing.T, name string) string {
 	webServerConfig.ephemeral = false
 	webServerConfig.version = "test"
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	_ = l.Close()
+	port := reserveWebPort(t)
 
 	cfg := sip.DefaultConfig()
 	cfg.Host = "127.0.0.1"

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,14 +27,31 @@ func (idleModel) Init() tea.Cmd                       { return nil }
 func (idleModel) Update(tea.Msg) (tea.Model, tea.Cmd) { return idleModel{}, nil }
 func (idleModel) View() tea.View                      { return tea.NewView("") }
 
+func reserveWebPort(t *testing.T) string {
+	t.Helper()
+	var last error
+	for range 50 {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("reserve the WebTransport port: %v", err)
+		}
+		port := strconv.Itoa(pc.LocalAddr().(*net.UDPAddr).Port - 1)
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
+		_ = pc.Close()
+		if err != nil {
+			last = err
+			continue
+		}
+		_ = l.Close()
+		return port
+	}
+	t.Fatalf("no free TCP port below a free UDP port: %v", last)
+	return ""
+}
+
 func startAccessServer(t *testing.T, access *webAccess) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	_ = l.Close()
+	port := reserveWebPort(t)
 
 	cfg := sip.DefaultConfig()
 	cfg.Host = "127.0.0.1"
