@@ -45,5 +45,18 @@ func Mode() string {
 	return mode
 }
 
+// Allows reports whether a pane may set the clipboard: never with off,
+// always with on, and otherwise only while the pane has the keyboard focus.
+// The GUI clients cannot ask, so ask counts as focused.
+func Allows(focused bool) bool {
+	switch Mode() {
+	case config.OSC52WriteOff:
+		return false
+	case config.OSC52WriteOn:
+		return true
+	}
+	return focused
+}
+
 // Off reports whether the tuios config lets no pane set the clipboard.
 func Off() bool { return Mode() == config.OSC52WriteOff }

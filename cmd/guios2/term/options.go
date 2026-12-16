@@ -62,6 +62,9 @@ func options(set settings.Settings) terminal.Options {
 		NoExitMessage:    true,
 		CopyFlash:        copyFlash,
 		NoClipboardWrite: clipgate.Off(),
+		AllowClipboardWrite: func(_ string, focused bool) bool {
+			return clipgate.Allows(focused)
+		},
 	}
 	if set.CopyOnSelect {
 		o.CopyOnSelect = terminal.CopyOnSelectClipboard

@@ -886,6 +886,9 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		OptionAsAlt:      a.set.OptionAsAlt,
 		ClipboardRead:    map[string]terminal.ClipboardAccess{"ask": terminal.ClipboardAsk, "allow": terminal.ClipboardAllow, "deny": terminal.ClipboardDeny}[a.set.Clipboard],
 		NoClipboardWrite: clipgate.Off(),
+		AllowClipboardWrite: func(_ string, focused bool) bool {
+			return clipgate.Allows(focused)
+		},
 		RightClick:       map[string]terminal.RightClickAction{"menu": terminal.RightClickContextMenu, "paste": terminal.RightClickPaste, "copyOrPaste": terminal.RightClickCopyOrPaste}[a.set.RightClick],
 		Transparent:      true,
 		Padding:          terminal.Padding{X: termPadX, Y: termPadY},
