@@ -23036,3 +23036,19 @@ This machine's daemon refuses the card of the same-named session because the att
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -run '^TestTheTaskSheet(FilesOnTheAttachedHost|StartsTheAgentOnTheAttachedHost|ReadsAgainWhenTheClientMoves)$' -v .
 ```
+
+## A picture in quick look over the agents view
+
+`TestCockpitQuickLookPicture` clicks a picture path in the agents view's
+thread. On a host with kitty graphics, the host must show the picture in the
+quick look panel, and esc must take it down. Without kitty graphics, the
+panel must draw the picture in blocks.
+
+Run on 2026-12-16 on Linux. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A build of origin/main, where `quickLookCovered` takes the open agents view as an overlay above quick look | "the picture over the agents view: the host shows 0 pictures" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitQuickLookPicture$' -v .`.

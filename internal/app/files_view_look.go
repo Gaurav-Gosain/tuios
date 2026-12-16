@@ -30,10 +30,23 @@ func (m *OS) quickLookFilesSync() tea.Cmd {
 }
 
 func (m *OS) quickLookCovered() bool {
-	if !m.AnyOverlayOpen() {
-		return false
+	z := m.quickLookZ()
+	covered := false
+	m.eachOverlayGate(func(kind string, open bool) bool {
+		covered = open && m.overlayZ(kind) >= z
+		return !covered
+	})
+	return covered
+}
+
+func (m *OS) quickLookZ() int {
+	switch {
+	case m.quickLook.free:
+		return config.ZIndexOverlayBase + len(m.OverlayZOrder)
+	case m.quickLook.files:
+		return m.overlayZ(overlayKindFiles) + 1
 	}
-	return !m.quickLook.files || m.topmostOverlayKind() != overlayKindFiles
+	return config.ZIndexLogs
 }
 
 func (m *OS) filesLookHeader(pal chromekit.Palette, w int) string {

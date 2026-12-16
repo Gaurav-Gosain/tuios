@@ -260,14 +260,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	if m.quickLook.open {
 		content, x, y := m.renderQuickLook()
-		z := config.ZIndexLogs
-		switch {
-		case m.quickLook.free:
-			z = config.ZIndexOverlayBase + len(m.OverlayZOrder)
-		case m.quickLook.files:
-			z = m.overlayZ(overlayKindFiles) + 1
-		}
-		layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID(overlayKindQuickLook))
+		layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(m.quickLookZ()).ID(overlayKindQuickLook))
 	}
 
 	if m.FilePromptOpen() {

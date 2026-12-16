@@ -60,6 +60,9 @@ func (m *OS) overlayOnTop(kind string) bool {
 	if !ok {
 		return false
 	}
+	if m.quickLook.open && m.quickLookZ() > h.Z {
+		return false
+	}
 	for _, o := range m.OverlayHits {
 		if o.Z > h.Z {
 			return false
