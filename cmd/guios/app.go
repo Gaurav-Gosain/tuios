@@ -29,6 +29,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/clipgate"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
@@ -884,6 +885,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		NoBlink:          !a.set.CursorBlink || a.calm,
 		OptionAsAlt:      a.set.OptionAsAlt,
 		ClipboardRead:    map[string]terminal.ClipboardAccess{"ask": terminal.ClipboardAsk, "allow": terminal.ClipboardAllow, "deny": terminal.ClipboardDeny}[a.set.Clipboard],
+		NoClipboardWrite: clipgate.Off(),
 		RightClick:       map[string]terminal.RightClickAction{"menu": terminal.RightClickContextMenu, "paste": terminal.RightClickPaste, "copyOrPaste": terminal.RightClickCopyOrPaste}[a.set.RightClick],
 		Transparent:      true,
 		Padding:          terminal.Padding{X: termPadX, Y: termPadY},

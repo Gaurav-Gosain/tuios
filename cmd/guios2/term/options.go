@@ -5,6 +5,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 
+	"github.com/Gaurav-Gosain/tuios/internal/guios/clipgate"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 )
 
@@ -60,6 +61,7 @@ func options(set settings.Settings) terminal.Options {
 		ResizeByConn:     true,
 		NoExitMessage:    true,
 		CopyFlash:        copyFlash,
+		NoClipboardWrite: clipgate.Off(),
 	}
 	if set.CopyOnSelect {
 		o.CopyOnSelect = terminal.CopyOnSelectClipboard
