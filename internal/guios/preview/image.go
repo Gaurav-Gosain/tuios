@@ -45,7 +45,12 @@ var nativeImage func(ctx context.Context, path string, maxPx int) (img image.Ima
 
 // DecodeImage reads the picture at path. maxPx bounds its long side, 0 for
 // MaxPx.
-func DecodeImage(ctx context.Context, path string, maxPx int) (*Picture, error) {
+func DecodeImage(ctx context.Context, path string, maxPx int) (pic *Picture, err error) {
+	defer func() {
+		if recover() != nil {
+			pic, err = nil, ErrUnreadable
+		}
+	}()
 	if maxPx <= 0 || maxPx > MaxPx {
 		maxPx = MaxPx
 	}

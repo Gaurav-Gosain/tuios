@@ -194,7 +194,7 @@ func decodePNM(b []byte) (*image.RGBA, error) {
 	}
 	w, ok1 := field()
 	h, ok2 := field()
-	if !ok1 || !ok2 || w <= 0 || h <= 0 || w*h > 100_000_000 {
+	if !ok1 || !ok2 || w <= 0 || h <= 0 || w > 100_000_000/h {
 		return nil, errors.New("bad PNM")
 	}
 	maxval := 1
@@ -336,7 +336,7 @@ func decodePPM(b []byte) (*image.RGBA, error) {
 	}
 	w, h, maxval := fields[1], fields[2], fields[3]
 	pos++
-	if maxval != 255 || w <= 0 || h <= 0 || len(b)-pos < w*h*3 {
+	if maxval != 255 || w <= 0 || h <= 0 || w > 100_000_000/h || len(b)-pos < w*h*3 {
 		return nil, errors.New("bad PPM")
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
