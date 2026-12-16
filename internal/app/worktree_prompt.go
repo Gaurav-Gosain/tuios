@@ -128,7 +128,14 @@ func (m *OS) sessionWorktreeInfo(name string) *session.WorktreeInfo {
 	if m.DaemonClient == nil || name == "" {
 		return nil
 	}
-	return m.DaemonClient.SessionWorktree(name)
+	if info := m.DaemonClient.SessionWorktree(name); info != nil {
+		return info
+	}
+	if name != m.SessionName || m.SessionWorktree == nil {
+		return nil
+	}
+	info := *m.SessionWorktree
+	return &info
 }
 
 func (m *OS) sessionDeletableWorktree(name string) *session.WorktreeInfo {
