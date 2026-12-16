@@ -138,7 +138,7 @@ type pendingDirectTransmit struct {
 	ContentOffsetY int
 	CursorX        int
 	CursorY        int
-	ScrollbackLen  int
+	ScreenTop      int
 	IsAltScreen    bool
 }
 
@@ -162,7 +162,7 @@ type PassthroughPlacement struct {
 	sentAsIs         bool
 	WindowID         string
 	GuestX           int
-	AbsoluteLine     int // Absolute line position (scrollbackLen + cursorY at placement time)
+	AbsoluteLine     int // Number of the row the image starts on (see terminal.Window.TopRowNumber)
 	HostX            int
 	HostY            int
 	Cols             int
@@ -282,7 +282,8 @@ type WindowPositionInfo struct {
 	ContentWidth       int
 	ContentHeight      int
 	Visible            bool
-	ScrollbackLen      int  // Total scrollback lines
+	ScreenTop          int  // Number of the main screen's top row (see terminal.Window.TopRowNumber)
+	HistoryStart       int  // Number of the oldest history row the window can show
 	ScrollOffset       int  // Current scroll offset (0 = at bottom)
 	IsBeingManipulated bool // True when window is being dragged/resized
 	ScreenWidth        int  // Host terminal width

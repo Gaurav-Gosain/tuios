@@ -1130,12 +1130,14 @@ func (e *Emulator) Resize(width int, height int) {
 	x = clamp(x, 0, width-1)
 
 	sb := main.scrollback
-	var cursorNumber int64
+	var cursorNumber, oldBase int64
 	if sb != nil {
+		oldBase = sb.base
 		cursorNumber = sb.base + int64(sb.Len()+main.cur.Y)
 	}
+	var remap func(int) int
 	if reflowMain {
-		e.reflowMain(width, height)
+		remap = e.reflowMain(width, height)
 		if e.scr == main {
 			x = main.cur.X
 		}
@@ -1146,6 +1148,10 @@ func (e *Emulator) Resize(width int, height int) {
 		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
 			sb.base = base
 			sb.epoch++
+		}
+		if remap != nil {
+			newBase := sb.base
+			e.onReflow(func(n int) int { return int(newBase) + remap(n-int(oldBase)) })
 		}
 	}
 	if e.altSized {
@@ -1184,7 +1190,7 @@ func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
 	e.RestoreOpenCluster(open)
 }
 
-func (e *Emulator) reflowMain(width, height int) {
+func (e *Emulator) reflowMain(width, height int) func(int) int {
 	main := &e.scrs[0]
 	sb := main.scrollback
 	var phantom *bool
@@ -1233,9 +1239,10 @@ func (e *Emulator) reflowMain(width, height int) {
 	if trimmed > 0 && onTrim != nil {
 		onTrim(trimmed)
 	}
-	if e.onReflow != nil {
-		e.onReflow(func(abs int) int { return remap(abs) - trimmed })
+	if e.onReflow == nil {
+		return nil
 	}
+	return func(index int) int { return remap(index) - trimmed }
 }
 
 // Read reads data from the terminal input buffer.

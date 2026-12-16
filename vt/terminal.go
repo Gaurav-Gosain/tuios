@@ -455,9 +455,9 @@ type Terminal interface {
 	// the text in characters.
 	SetTextSizingFunc(fn func(rawOSC []byte, cursorX, cursorY, scale, textLen int))
 	// SetReflowFunc sets a function a resize calls after it reflowed rows.
-	// remap takes a row counted from the oldest history row, as an image
-	// placement records it, and returns where that row's text is now. A
-	// backend that cannot say never calls fn.
+	// remap takes a main screen row's number, as ScrollbackBase numbers it
+	// before the resize, and returns the number of the row its text is on
+	// after it. A backend that cannot say never calls fn.
 	SetReflowFunc(fn func(remap func(absLine int) int))
 	// SetCellSize sets the size of one cell in pixels, for size reports and
 	// SGR-pixel mouse reports. A size below 1 is ignored.

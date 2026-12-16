@@ -341,6 +341,8 @@ type Window struct {
 
 	lastScrollbackLen atomic.Int64
 
+	lastFirstRow, lastTopRow atomic.Int64
+
 	// PTYDataChan is a shared channel (buffered 1) that PTY readers signal
 	// to trigger rendering. Non-blocking send coalesces rapid updates.
 	PTYDataChan chan struct{}
