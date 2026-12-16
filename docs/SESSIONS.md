@@ -1669,7 +1669,8 @@ NAS, a router or a Kubernetes API server. Programs from Apple, such as
 work. See [issue #1133](https://github.com/Gaurav-Gosain/tuios/issues/1133).
 
 To check for this problem, look at the parent of the daemon. A parent process
-ID of 1 means that the app that started the daemon is gone:
+ID of 1 means that the app that started the daemon is gone. A daemon that the
+TUIOS Daemon app (below) started has `tuios-daemon-app` as its parent:
 
 ```bash
 ps -o pid,ppid,command -p "$(pgrep -f 'tuios daemon' | head -1)"
@@ -1699,6 +1700,12 @@ all panes of every daemon that the app starts.
 - **An update of tuios does not change the app.** The app starts the tuios at
   the path that `tuios daemon-app status` shows, normally the link that your
   package manager keeps, such as `/opt/homebrew/bin/tuios`.
+- **The app stays open while its daemon runs.** It starts the daemon as its
+  child, so that macOS checks pane programs against TUIOS Daemon and not
+  against the tuios binary, whose signature names it `a.out`. A signal
+  that stops the app, such as `SIGTERM`, stops the daemon too. An app that
+  tuios 0.13.3 or earlier wrote runs the daemon in its own place. On macOS
+  27.2, install it again with `tuios daemon-app install --force`.
 - **To start the daemon at login**, add `--login`. It writes a LaunchAgent and
   shows the `launchctl` command that loads it. A daemon that the login item
   starts gets the environment of your login shell.
