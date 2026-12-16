@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
+	tt "github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 type rig struct {
@@ -420,6 +421,11 @@ func TestMachines(t *testing.T) {
 }
 
 func TestThemeEditorSaves(t *testing.T) {
+	dir, err := tt.GetThemesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, "my_night.json")) })
 	r := setup(t, "appearance")
 	v := r.set.Peek().Clone()
 	v.DarkTheme = "tokyo_night"
@@ -431,7 +437,7 @@ func TestThemeEditorSaves(t *testing.T) {
 	}
 	e := r.w.edit
 	e.id.Set("my_night")
-	e.hex[1].Set("#101020")
+	e.cols[1].Set(s.RGB(0x10, 0x10, 0x20))
 	r.tt.Frame()
 	r.w.saveTheme()
 	r.tt.Frame()
@@ -440,5 +446,12 @@ func TestThemeEditorSaves(t *testing.T) {
 	}
 	if got := r.set.Peek().DarkTheme; got != "my_night" {
 		t.Fatalf("dark theme = %q, want my_night", got)
+	}
+	d, err := tt.DraftOf("my_night")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Colours[1]; got != "#101020" {
+		t.Fatalf("saved background = %q, want #101020", got)
 	}
 }
