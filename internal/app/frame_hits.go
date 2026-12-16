@@ -10,6 +10,7 @@ const (
 	hitMenu
 	hitOverlay
 	hitFiles
+	hitDock
 	hitSurfaceCount
 )
 
@@ -33,6 +34,12 @@ const (
 	partFilesCopy
 	partFilesHint
 	partFilesShelf
+	partDockItem
+	partDockOverflow
+	partDockWorkspace
+	partDockArrow
+	partDockCustom
+	partDockSession
 )
 
 type frameHit struct {

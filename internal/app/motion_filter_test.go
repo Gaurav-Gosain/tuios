@@ -250,6 +250,7 @@ func TestDockHoverChangesAtAgreesWithTheHandler(t *testing.T) {
 		{X0: 110, X1: 112, Y: row, Action: DockSessionLeave},
 		{X0: 113, X1: 115, Y: row, Action: DockSessionClose},
 	}
+	o.putDockHits()
 
 	hovers := []DockSessionAction{DockSessionNone, DockSessionLeave, DockSessionClose}
 	tips := []tooltipState{

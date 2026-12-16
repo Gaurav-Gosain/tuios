@@ -103,10 +103,9 @@ func (m *OS) DockItemHoverAt(x, y int) bool {
 }
 
 func (m *OS) dockItemCutAt(x, y int) (dockItemHit, bool) {
-	for _, h := range m.dockItemHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			return h, h.Cut != ""
-		}
+	if i, ok := m.dockPartAt(x, y, partDockItem); ok && i < len(m.dockItemHits) {
+		h := m.dockItemHits[i]
+		return h, h.Cut != ""
 	}
 	return dockItemHit{}, false
 }

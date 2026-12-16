@@ -146,10 +146,8 @@ func (m *OS) WindowAt(x, y int) int {
 // drawing, the same way the workspace strip and the message block do, so the
 // entry the user clicks is the one they see.
 func (m *OS) DockItemAt(x, y int) int {
-	for _, h := range m.dockItemHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			return h.WindowIndex
-		}
+	if i, ok := m.dockPartAt(x, y, partDockItem); ok && i < len(m.dockItemHits) {
+		return m.dockItemHits[i].WindowIndex
 	}
 	return -1
 }
@@ -157,8 +155,8 @@ func (m *OS) DockItemAt(x, y int) int {
 // DockOverflowAt reports whether the absolute cell (x, y) is on the marker
 // standing for the minimized panes the bar had no room for.
 func (m *OS) DockOverflowAt(x, y int) bool {
-	h := m.dockOverflowHit
-	return h.Active && y == h.Y && x >= h.X0 && x < h.X1
+	_, ok := m.dockPartAt(x, y, partDockOverflow)
+	return ok && m.dockOverflowHit.Active
 }
 
 func (m *OS) minimizedPosition(windowIndex int) int {

@@ -466,10 +466,8 @@ func lastScrollOffset(pills []dockWorkspaceTab, inner int) int {
 // tab: that tab stands for a workspace that does not exist yet, and there is
 // nothing there to rename.
 func (m *OS) DockWorkspacePillAt(x, y int) int {
-	for _, h := range m.dockWorkspaceHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			return h.Workspace
-		}
+	if i, ok := m.dockPartAt(x, y, partDockWorkspace); ok && i < len(m.dockWorkspaceHits) {
+		return m.dockWorkspaceHits[i].Workspace
 	}
 	return 0
 }
@@ -477,15 +475,14 @@ func (m *OS) DockWorkspacePillAt(x, y int) int {
 // DockWorkspaceAt returns the workspace whose dock tab covers the absolute cell
 // (x, y), or 0 when none does.
 func (m *OS) DockWorkspaceAt(x, y int) int {
-	for _, h := range m.dockWorkspaceHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			if h.Workspace == 0 {
-				return m.nextFreeWorkspace()
-			}
-			return h.Workspace
-		}
+	i, ok := m.dockPartAt(x, y, partDockWorkspace)
+	if !ok || i >= len(m.dockWorkspaceHits) {
+		return 0
 	}
-	return 0
+	if ws := m.dockWorkspaceHits[i].Workspace; ws != 0 {
+		return ws
+	}
+	return m.nextFreeWorkspace()
 }
 
 // ScrollDockWorkspacesAt steps the strip when (x, y) is on one of its overflow
@@ -496,13 +493,12 @@ func (m *OS) DockWorkspaceAt(x, y int) int {
 // was reaching for; one pill per click is the same gesture the arrows on a tab
 // strip have anywhere else.
 func (m *OS) ScrollDockWorkspacesAt(x, y int) bool {
-	for _, h := range m.dockWorkspaceArrowHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			m.dockWorkspaceScroll = max(m.dockWorkspaceScroll+h.Delta, 0)
-			return true
-		}
+	i, ok := m.dockPartAt(x, y, partDockArrow)
+	if !ok || i >= len(m.dockWorkspaceArrowHits) {
+		return false
 	}
-	return false
+	m.dockWorkspaceScroll = max(m.dockWorkspaceScroll+m.dockWorkspaceArrowHits[i].Delta, 0)
+	return true
 }
 
 // CalculateDockLayout calculates the layout for the dock including positions of all items.

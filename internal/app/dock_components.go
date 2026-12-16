@@ -130,10 +130,8 @@ type dockCustomHit struct {
 // DockCustomComponentAt returns the custom component covering the absolute cell
 // (x, y), or "".
 func (m *OS) DockCustomComponentAt(x, y int) string {
-	for _, h := range m.dockCustomHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			return h.Name
-		}
+	if i, ok := m.dockPartAt(x, y, partDockCustom); ok && i < len(m.dockCustomHits) {
+		return m.dockCustomHits[i].Name
 	}
 	return ""
 }

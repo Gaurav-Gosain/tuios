@@ -136,10 +136,8 @@ func (m *OS) dockButtonsWidth(fit dockButtonsFit) int {
 // DockButtonAt returns the button covering the absolute cell (x, y): an index
 // into the row, dockButtonMore for the more button, or -1.
 func (m *OS) DockButtonAt(x, y int) int {
-	for _, h := range m.dockCustomHits {
-		if h.Button > 0 && y == h.Y && x >= h.X0 && x < h.X1 {
-			return h.Button - 1
-		}
+	if i, ok := m.dockPartAt(x, y, partDockCustom); ok && i < len(m.dockCustomHits) && m.dockCustomHits[i].Button > 0 {
+		return m.dockCustomHits[i].Button - 1
 	}
 	return -1
 }

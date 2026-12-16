@@ -642,6 +642,8 @@ func (m *OS) renderDockString() (string, int) {
 		}
 	}
 
+	m.putDockHits()
+
 	dockbarYPos := m.GetRenderHeight() - m.Settings.DockHeight()
 	switch {
 	case m.Settings.DockCompact:

@@ -143,10 +143,8 @@ func (m *OS) CanLeaveRunning() bool {
 // DockSessionActionAt returns the session control covering the absolute cell
 // (x, y), or DockSessionNone.
 func (m *OS) DockSessionActionAt(x, y int) DockSessionAction {
-	for _, h := range m.dockSessionHits {
-		if y == h.Y && x >= h.X0 && x < h.X1 {
-			return h.Action
-		}
+	if i, ok := m.dockPartAt(x, y, partDockSession); ok && i < len(m.dockSessionHits) {
+		return m.dockSessionHits[i].Action
 	}
 	return DockSessionNone
 }
