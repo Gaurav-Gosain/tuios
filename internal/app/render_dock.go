@@ -345,13 +345,12 @@ func (m *OS) renderDockString() (string, int) {
 		}
 	}
 
-	passive := lipgloss.NewStyle().Foreground(pal.FgMute)
 	styledTrailText, styledTapeText := "", ""
 	if layout.TrailText != "" {
-		styledTrailText = passive.Render(layout.TrailText)
+		styledTrailText = sgrFg(pal.FgMute, layout.TrailText)
 	}
 	if layout.TapeText != "" {
-		styledTapeText = passive.Render(layout.TapeText)
+		styledTapeText = sgrFg(pal.FgMute, layout.TapeText)
 	}
 
 	var dockItemsStr strings.Builder
@@ -400,19 +399,14 @@ func (m *OS) renderDockString() (string, int) {
 				fgColor = theme.ContrastText(bgColor)
 			}
 
-			caps := lipgloss.NewStyle().Foreground(bgColor)
-			nameLabel := lipgloss.NewStyle().
-				Background(bgColor).
-				Foreground(fgColor).
-				Bold(emphasis).
-				Render(dockItem.Label)
+			nameLabel := sgrRun(sgrStyle{fg: fgColor, bg: bgColor, bold: emphasis}, dockItem.Label, "", 0, "")
 
 			if itemNumber > 1 {
 				dockItemsStr.WriteString(" ")
 				relX++
 			}
-			chunk := caps.Render(m.Settings.GetDockPillLeftChar()) +
-				nameLabel + caps.Render(m.Settings.GetDockPillRightChar())
+			chunk := sgrFg(bgColor, m.Settings.GetDockPillLeftChar()) +
+				nameLabel + sgrFg(bgColor, m.Settings.GetDockPillRightChar())
 			dockItemsStr.WriteString(chunk)
 
 			w := lipgloss.Width(chunk)

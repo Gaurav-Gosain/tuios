@@ -82,11 +82,9 @@ func windowTitleBadge(windowName, agentState string, col color.Color, s *config.
 	case "plain":
 		return titlePlainText(windowName, agentState, col)
 	}
-	style := lipgloss.NewStyle()
-	render := style.Foreground(col).Render
-	return render(s.GetWindowPillLeft()) +
+	return sgrFg(col, s.GetWindowPillLeft()) +
 		titleBadgeText(windowName, agentState, col) +
-		render(s.GetWindowPillRight())
+		sgrFg(col, s.GetWindowPillRight())
 }
 
 func titlePlainText(windowName, agentState string, col color.Color) string {
@@ -120,8 +118,8 @@ type buttonBorderRow struct {
 }
 
 func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool, s *config.Settings) buttonBorderRow {
-	style := lipgloss.NewStyle()
-	render := style.Foreground(col).Render
+	st := sgrStyle{fg: col}
+	render := func(s string) string { return sgrRun(st, s, "", 0, "") }
 
 	fill, cornerLeft, cornerRight := borderRowGlyphs(isTop, s)
 
@@ -136,9 +134,9 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 
 	pillLeft := pill != "" && s.WindowButtonPosition == config.WindowButtonPositionLeft
 	if s.WindowTitleAlign != "" && s.WindowTitleAlign != "auto" {
-		return alignedBorderRow(badge, pill, padding, pillLeft, render, fill, cornerLeft, cornerRight, s.WindowTitleAlign)
+		return alignedBorderRow(badge, pill, padding, pillLeft, st, fill, cornerLeft, cornerRight, s.WindowTitleAlign)
 	}
-	middle := render(strings.Repeat(fill, padding))
+	middle := sgrRun(st, "", fill, padding, "")
 	if pillLeft {
 		return buttonBorderRow{
 			text:      render(cornerLeft) + pill + middle + badge + render(cornerRight),
@@ -151,14 +149,15 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 	}
 }
 
-func alignedBorderRow(badge, pill string, padding int, pillLeft bool, render func(...string) string,
+func alignedBorderRow(badge, pill string, padding int, pillLeft bool, st sgrStyle,
 	fill, cornerLeft, cornerRight, align string) buttonBorderRow {
 	before, after := titleFill(align, padding, 0)
+	render := func(s string) string { return sgrRun(st, s, "", 0, "") }
 	run := func(n int) string {
 		if n <= 0 {
 			return ""
 		}
-		return render(strings.Repeat(fill, n))
+		return sgrRun(st, "", fill, n, "")
 	}
 	if pillLeft {
 		return buttonBorderRow{
@@ -316,7 +315,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 		lineWidth := max(width-indicatorWidth, 0)
 		bottomBorder = borderStyle.Render(m.Settings.GetWindowBorderBottomLeft()+strings.Repeat(m.Settings.GetWindowBorderBottom(), lineWidth)) + indicator + borderStyle.Render(m.Settings.GetWindowBorderBottomRight())
 	} else {
-		bottomBorder = borderStyle.Render(m.Settings.GetWindowBorderBottomLeft() + strings.Repeat(m.Settings.GetWindowBorderBottom(), width) + m.Settings.GetWindowBorderBottomRight())
+		bottomBorder = sgrRun(sgrStyle{fg: color}, m.Settings.GetWindowBorderBottomLeft(), m.Settings.GetWindowBorderBottom(), width, m.Settings.GetWindowBorderBottomRight())
 	}
 
 	return topBorder, bottomBorder

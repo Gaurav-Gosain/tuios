@@ -54,34 +54,34 @@ func (m *OS) dockSessionStripWidth() int {
 
 func (m *OS) dockAgentsCell(waiting int, pal chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(DockSessionAgents, &m.Settings) + " "
-	st := lipgloss.NewStyle().Bold(true)
+	st := sgrStyle{bold: true}
 	switch {
 	case waiting > 0:
 		body += strconv.Itoa(min(waiting, 99)) + " "
-		st = st.Foreground(theme.Readable(pal.Attention, pal.Canvas))
+		st.fg = theme.Readable(pal.Attention, pal.Canvas)
 	case m.dockSessionHover == DockSessionAgents:
-		st = st.Foreground(theme.Readable(pal.AccentBright, pal.Canvas))
+		st.fg = theme.Readable(pal.AccentBright, pal.Canvas)
 	default:
-		st = st.Foreground(pal.Fg)
+		st.fg = pal.Fg
 	}
-	return dockSessionCell{Text: st.Render(body), Width: lipgloss.Width(body), Action: DockSessionAgents}
+	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: lipgloss.Width(body), Action: DockSessionAgents}
 }
 
 func (m *OS) dockSessionCell(a DockSessionAction, pal chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(a, &m.Settings) + " "
 
-	st := lipgloss.NewStyle()
+	var st sgrStyle
 	hovered := m.dockSessionHover == a
 	switch {
 	case a != DockSessionClose && hovered:
-		st = st.Foreground(theme.Readable(pal.AccentBright, pal.Canvas)).Bold(true)
+		st = sgrStyle{fg: theme.Readable(pal.AccentBright, pal.Canvas), bold: true}
 	case a != DockSessionClose:
-		st = st.Foreground(pal.Fg).Bold(true)
+		st = sgrStyle{fg: pal.Fg, bold: true}
 	case hovered:
-		st = st.Foreground(theme.Readable(pal.Warn, pal.Canvas)).Bold(true)
+		st = sgrStyle{fg: theme.Readable(pal.Warn, pal.Canvas), bold: true}
 	default:
-		st = st.Foreground(theme.Readable(pal.FgMute, pal.Canvas))
+		st = sgrStyle{fg: theme.Readable(pal.FgMute, pal.Canvas)}
 	}
 
-	return dockSessionCell{Text: st.Render(body), Width: lipgloss.Width(body), Action: a}
+	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: lipgloss.Width(body), Action: a}
 }

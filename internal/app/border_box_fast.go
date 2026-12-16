@@ -7,7 +7,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
-	"github.com/charmbracelet/x/ansi"
 )
 
 var fastBoxDisabled = os.Getenv("TUIOS_NO_FASTBOX") == "1"
@@ -49,12 +48,11 @@ func borderSideCells(borderColorObj color.Color, s *config.Settings) (left, righ
 	if !isSingleRune(border.Left) || !isSingleRune(border.Right) {
 		return "", "", false
 	}
-	var style ansi.Style
 	if borderColorObj == nil {
 		return "", "", false
 	}
-	style = style.ForegroundColor(ansi.Color(borderColorObj))
-	return style.Styled(border.Left), style.Styled(border.Right), true
+	left, right = cachedSideCells(borderColorObj, border.Left, border.Right)
+	return left, right, true
 }
 
 func isSingleRune(s string) bool {
