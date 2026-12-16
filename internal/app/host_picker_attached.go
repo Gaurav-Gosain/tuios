@@ -116,6 +116,19 @@ func (m *OS) fillWaitingHostPicker() {
 	m.hostList.Refiltered(FirstPickableHostRow(m.hostPickerRows()))
 }
 
+func (m *OS) fillWaitingSessionPicker() {
+	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewSession || !hostPickerWaiting(m.HostPickerItems) {
+		return
+	}
+	if !m.newSessionShouldPickHost() {
+		m.CloseHostPicker()
+		m.SidebarNewSession()
+		return
+	}
+	m.HostPickerItems = m.buildHostPickerItems()
+	m.hostList.Refiltered(FirstPickableHostRow(m.hostPickerRows()))
+}
+
 func (m *OS) attachedView() (attachedHostView, bool) {
 	if m.AttachedHost == "" || !m.attachedHostsLoaded || m.attachedHosts.Host != m.AttachedHost {
 		return attachedHostView{}, false

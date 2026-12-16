@@ -32,8 +32,8 @@ type HostPickerItem struct {
 	// on a machine. It is not a machine, and Name is empty for it, which is
 	// why it needs a mark of its own rather than a reserved name.
 	Global bool
-	// Pending marks the placeholder row shown while the attached machine's
-	// host list is on its way. It is not a machine and cannot be chosen.
+	// Pending marks the placeholder row shown while a host list is on its
+	// way. It is not a machine and cannot be chosen.
 	Pending bool
 	// Add marks an ssh host that is not a tuios host yet: picking it runs
 	// the add sheet. Section marks a heading row, which cannot be chosen.
@@ -61,7 +61,7 @@ func (m *OS) buildHostPickerItems() []HostPickerItem {
 			Up:     true,
 		})
 	}
-	if m.HostPickerPurpose == HostPickerNewWindow && !m.federationLoaded() {
+	if (m.HostPickerPurpose == HostPickerNewWindow || m.HostPickerPurpose == HostPickerNewSession) && !m.federationLoaded() {
 		return append(items, HostPickerItem{
 			Label:   "other machines",
 			Detail:  "loading",
@@ -166,6 +166,11 @@ const (
 // With one machine there is nothing to ask, so the session is simply made
 // here. A picker with a single row is a dialog that asks a question with one
 // answer, which is the same rule OpenHostPicker follows.
+//
+// Until the first host list has arrived the number of machines is not known,
+// so the picker opens with a loading row, and the list decides once it
+// arrives: it fills the picker, or, with one machine, closes it and makes the
+// session here.
 func (m *OS) OpenNewSessionPicker() {
 	if m.learnOff(learnNoteSessions) {
 		return
@@ -174,7 +179,7 @@ func (m *OS) OpenNewSessionPicker() {
 		m.ShowNotification("Sessions need the daemon", "info", m.Settings.NotificationDuration)
 		return
 	}
-	if !m.newSessionShouldPickHost() {
+	if m.federationLoaded() && !m.newSessionShouldPickHost() {
 		m.SidebarNewSession()
 		return
 	}
@@ -197,6 +202,11 @@ func (m *OS) newSessionShouldPickHost() bool {
 // to it.
 func (m *OS) ChooseHostForNewSession(item HostPickerItem) tea.Cmd {
 	m.CloseHostPicker()
+	if item.Pending {
+		m.ShowNotification("The list of machines is still loading. Try again", "info",
+			m.Settings.NotificationDuration)
+		return nil
+	}
 	if !item.Up {
 		m.ShowNotification(item.Label+" is unavailable", "warning",
 			m.Settings.NotificationWarningDuration)

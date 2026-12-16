@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -297,6 +298,98 @@ func TestMakingASessionOnOneMachineAsksNothing(t *testing.T) {
 	}}})
 	if !m.newSessionShouldPickHost() {
 		t.Error("two reachable machines and making a session still asked nothing")
+	}
+}
+
+func waitingSessionPicker(t *testing.T) *OS {
+	t.Helper()
+	m := sidebarTestOS(t, 120, 40, "left")
+	m.IsDaemonSession = true
+	m.DaemonClient = session.NewTUIClient()
+	m.OpenNewSessionPicker()
+	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewSession {
+		t.Fatal("ASSERTION: a session asked for before the host list arrived was made without asking")
+	}
+	if !hostPickerWaiting(m.HostPickerItems) {
+		t.Fatalf("ASSERTION: the picker does not say the list is loading: %+v", m.HostPickerItems)
+	}
+	return m
+}
+
+// TestASessionAskedForBeforeTheHostListArrivesWaitsForIt.
+//
+// The dock's "New session" counted the machines of a host list that had not
+// arrived yet, found one, and made the session here without asking. A client
+// that had just attached did that on any machine with others configured, and
+// a moment later the same click asked.
+//
+// Negative control: OpenNewSessionPicker deciding on newSessionShouldPickHost
+// alone, as before, makes the session at once and this fails.
+func TestASessionAskedForBeforeTheHostListArrivesWaitsForIt(t *testing.T) {
+	m := waitingSessionPicker(t)
+
+	m.applyFederationSnapshot(FederationHostsMsg{Configured: 1, Snapshot: FederationSnapshot{Hosts: []FederationHost{
+		{Name: federation.LocalHostName, Status: string(federation.StatusUp)},
+		{Name: "build", Status: string(federation.StatusUp)},
+	}}})
+
+	if !m.ShowHostPicker {
+		t.Fatal("ASSERTION: the picker closed when the host list arrived")
+	}
+	if hostPickerWaiting(m.HostPickerItems) {
+		t.Fatal("ASSERTION: the picker still says loading after the host list arrived")
+	}
+	var build, global bool
+	for _, it := range m.HostPickerItems {
+		build = build || it.Name == "build"
+		global = global || it.Global
+	}
+	if !build || !global {
+		t.Fatalf("ASSERTION: the arrived list did not fill the picker (build %v, global %v): %+v", build, global, m.HostPickerItems)
+	}
+}
+
+// TestASessionAskedForBeforeAOneMachineHostListIsMadeHere. A list that
+// arrives with no other machine leaves nothing to ask, so the session is made
+// here, as it would have been had the list been there at the click.
+//
+// Negative control: fillWaitingSessionPicker refilling the picker whatever
+// the list holds leaves a one-row picker open and this fails.
+func TestASessionAskedForBeforeAOneMachineHostListIsMadeHere(t *testing.T) {
+	m := waitingSessionPicker(t)
+
+	m.applyFederationSnapshot(FederationHostsMsg{Snapshot: FederationSnapshot{Hosts: []FederationHost{
+		{Name: federation.LocalHostName, Status: string(federation.StatusUp)},
+	}}})
+
+	if m.ShowHostPicker {
+		t.Fatal("ASSERTION: a one-machine list left the picker open")
+	}
+	select {
+	case <-m.sessionCreateChan():
+	case <-time.After(5 * time.Second):
+		t.Fatal("ASSERTION: no session was made here once the list said there was one machine")
+	}
+}
+
+// TestTheLoadingRowOfTheSessionPickerMakesNothing. The row is not a machine.
+//
+// Negative control: dropping the Pending check in ChooseHostForNewSession
+// reports the row as an unavailable machine and this fails.
+func TestTheLoadingRowOfTheSessionPickerMakesNothing(t *testing.T) {
+	m := waitingSessionPicker(t)
+	pending := -1
+	for i, it := range m.hostPickerRows() {
+		if it.Pending {
+			pending = i
+		}
+	}
+	m.hostPickerActivate(pending)
+	if len(m.sessionCreateChan()) > 0 {
+		t.Fatal("ASSERTION: the loading row made a session")
+	}
+	if !notified(m, "still loading") {
+		t.Fatalf("ASSERTION: the loading row did not say the list is loading: %+v", m.Notifications)
 	}
 }
 
