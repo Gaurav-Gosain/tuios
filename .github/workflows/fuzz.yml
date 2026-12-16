@@ -95,6 +95,10 @@ jobs:
             targets: FuzzParse
           - pkg: glint
             targets: FuzzLines FuzzSWAR
+          - pkg: cell
+            targets: FuzzParse
+          - pkg: cellstr
+            targets: FuzzCut FuzzWrap
           - pkg: trp/frame
             targets: FuzzParse FuzzReader FuzzRoundTrip
           - pkg: trp/transport

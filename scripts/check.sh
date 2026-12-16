@@ -40,7 +40,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 
-modules=(. e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint plugins/ci)
+modules=(. e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint cell cellstr plugins/ci)
 mapfile -t cross_goos < <(grep -v '^#' scripts/platforms.txt)
 
 changed=0
