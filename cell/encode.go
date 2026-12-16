@@ -47,6 +47,7 @@ type Encoder struct {
 	front *Buffer
 	tab   *Table
 	gen   uint32
+	full  bool
 
 	pen     uint16
 	penLink uint32
@@ -74,7 +75,7 @@ func NewEncoder(caps Caps) *Encoder {
 // Invalidate makes the next frame clear the screen and draw everything, for
 // example after the terminal was resized or written to by someone else.
 func (e *Encoder) Invalidate() {
-	e.front = nil
+	e.full = true
 	e.penOK = false
 	e.cx, e.cy = -1, -1
 	e.shown = -1
@@ -87,7 +88,7 @@ func (e *Encoder) Front() *Buffer { return e.front }
 // the cursor at cur, and returns the extended slice. It reads the dirty rows
 // of next and clears them. When nothing changed it appends nothing.
 func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
-	full := e.front == nil || e.front.W != next.W || e.front.H != next.H ||
+	full := e.full || e.front == nil || e.front.W != next.W || e.front.H != next.H ||
 		e.tab != next.Tab || e.gen != next.Tab.gen
 	if !full && next.DirtyRows() == 0 && e.cursorDone(cur) {
 		return dst
@@ -107,6 +108,7 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 	scrolled := false
 	e.newHash = e.newHash[:0]
 	if full {
+		e.full = false
 		e.tab, e.gen = next.Tab, next.Tab.gen
 		if e.front == nil || e.front.W != next.W || e.front.H != next.H {
 			e.front = NewBuffer(next.W, next.H, next.Tab)

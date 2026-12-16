@@ -170,13 +170,19 @@ func (w *wrapper) endLine(end int) {
 		w.lines = append(w.lines, body)
 		return
 	}
-	w.lines = append(w.lines, w.prefix+body+suffix)
+	var b strings.Builder
+	b.Grow(len(w.prefix) + len(body) + len(suffix))
+	b.WriteString(w.prefix)
+	b.WriteString(body)
+	b.WriteString(suffix)
+	w.lines = append(w.lines, b.String())
 }
 
 // sgrState follows the colours and hyperlink that are open at a point of a
-// string.
+// string. The sequences are substrings of the input, so following them does
+// not allocate.
 type sgrState struct {
-	sgr  string
+	sgr  []string
 	link string
 }
 
@@ -188,15 +194,14 @@ func (t *sgrState) apply(seq string) {
 				return // a private or intermediate form, not plain SGR
 			}
 		}
-		if p == "" || p == "0" {
-			t.sgr = ""
-			return
+		switch {
+		case p == "" || p == "0":
+			t.sgr = t.sgr[:0]
+		case strings.HasPrefix(p, "0;") || strings.HasPrefix(p, ";"):
+			t.sgr = append(t.sgr[:0], seq)
+		default:
+			t.sgr = append(t.sgr, seq)
 		}
-		if strings.HasPrefix(p, "0;") || strings.HasPrefix(p, ";") {
-			t.sgr = seq
-			return
-		}
-		t.sgr += seq
 		return
 	}
 	if strings.HasPrefix(seq, "\x1b]8;") {
@@ -209,13 +214,31 @@ func (t *sgrState) apply(seq string) {
 	}
 }
 
-func (t *sgrState) prefix() string { return t.sgr + t.link }
+func (t *sgrState) prefix() string {
+	switch {
+	case len(t.sgr) == 0:
+		return t.link
+	case len(t.sgr) == 1 && t.link == "":
+		return t.sgr[0]
+	}
+	n := len(t.link)
+	for _, s := range t.sgr {
+		n += len(s)
+	}
+	var b strings.Builder
+	b.Grow(n)
+	for _, s := range t.sgr {
+		b.WriteString(s)
+	}
+	b.WriteString(t.link)
+	return b.String()
+}
 
 func (t *sgrState) suffix() string {
 	switch {
-	case t.sgr != "" && t.link != "":
+	case len(t.sgr) > 0 && t.link != "":
 		return "\x1b[m\x1b]8;;\x1b\\"
-	case t.sgr != "":
+	case len(t.sgr) > 0:
 		return "\x1b[m"
 	case t.link != "":
 		return "\x1b]8;;\x1b\\"

@@ -148,3 +148,19 @@ func TestWidthParity(t *testing.T) {
 	}
 	t.Logf("total %d strings, %d differ", total, bad)
 }
+
+// FuzzWidthParity checks cellstr.Width against ansi.StringWidth on valid
+// UTF-8 the fuzzer makes up.
+func FuzzWidthParity(f *testing.F) {
+	for _, s := range randomMixed(64) {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if !utf8.ValidString(s) {
+			return
+		}
+		if a, b := ansi.StringWidth(s), cellstr.Width(s); a != b {
+			t.Fatalf("Width(%q) = %d, ansi.StringWidth = %d", s, b, a)
+		}
+	})
+}
