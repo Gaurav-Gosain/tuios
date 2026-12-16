@@ -192,6 +192,7 @@ func (t *GhosttyTerminal) ClearScrollback() {
 		return
 	}
 	t.flushRestoreLocked()
+	dropped := t.scrollbackLenLocked()
 	if t.activeAltLiveLocked() {
 		t.mainSbLen = 0
 		t.pendingMainSbClear = true
@@ -202,7 +203,7 @@ func (t *GhosttyTerminal) ClearScrollback() {
 	t.scrollGeneration++
 	t.dropAltHistoryLocked()
 	if t.semanticMarkers != nil {
-		t.semanticMarkers.RemoveOnScreen(0)
+		t.semanticMarkers.AdjustForScrollbackTrim(dropped)
 	}
 }
 

@@ -202,16 +202,37 @@ func (l *SemanticMarkerList) commandStartForCapture() (b, prevC *SemanticMarker)
 // RemoveOnScreen removes markers whose AbsLine >= scrollbackLen, i.e. markers
 // that reference visible screen content. Used when the screen is cleared (CSI 2J)
 // so that stale on-screen markers don't cause output extraction to read
-// overwritten content after new commands run.
+// overwritten content after new commands run. The C mark of a command still
+// running stays, moved to the top of the cleared screen, so its output is what
+// it prints after the clear and not read from an older command's C mark.
+// scrollbackLen is the history length after the clear: libghostty-vt moves a
+// screen that ends in a prompt into the history. A clear of the alternate
+// screen does not erase the rows the marks are on, so it does not call this.
 func (l *SemanticMarkerList) RemoveOnScreen(scrollbackLen int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	running := -1
+	for i := len(l.markers) - 1; i >= 0; i-- {
+		if t := l.markers[i].Type; t.IsShell() {
+			if t == MarkerCommandExecuted {
+				running = i
+			}
+			break
+		}
+	}
 	n := 0
 	for i := range l.markers {
-		if line := l.markers[i].AbsLine - l.trimmed; line >= 0 && line < scrollbackLen {
-			l.markers[n] = l.markers[i]
-			n++
+		line := l.markers[i].AbsLine - l.trimmed
+		switch {
+		case line >= 0 && line < scrollbackLen:
+		case i == running && line >= scrollbackLen:
+			l.markers[i].AbsLine = scrollbackLen + l.trimmed
+			l.markers[i].Col = 0
+		default:
+			continue
 		}
+		l.markers[n] = l.markers[i]
+		n++
 	}
 	l.setMarkersLocked(l.markers[:n])
 }

@@ -419,8 +419,8 @@ func (t *GhosttyTerminal) observeEraseDisplay(params []byte) {
 		}
 	case 2:
 		t.activeKittyState().ClearPlacements()
-		if t.semanticMarkers != nil {
-			t.semanticMarkers.RemoveOnScreen(t.scrollbackLenLocked())
+		if t.semanticMarkers != nil && t.semanticMarkers.nonEmpty.Load() && !t.activeAltLiveLocked() {
+			t.scanner.afterCSI = func() { t.semanticMarkers.RemoveOnScreen(t.scrollbackLenLocked()) }
 		}
 		t.queue(func(cb Callbacks) {
 			if cb.ScreenClear != nil {

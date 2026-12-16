@@ -1,9 +1,12 @@
 package session
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"tuios.dev/vt"
 )
 
@@ -331,5 +334,51 @@ func TestLastCommandOutputReadsBetweenTheMarks(t *testing.T) {
 	}
 	if out != "1\n2\n3" || truncated {
 		t.Fatalf("output = %q (truncated %v), want %q", out, truncated, "1\n2\n3")
+	}
+}
+
+// TestLastCommandOutputAfterAClear holds a command that clears the screen to
+// what it printed after it started. The screen clear erases the rows the
+// command started on, so the command's own C mark goes with them, and the
+// output was read from the C mark of the command before it, deep in the
+// history that a clear now keeps. libghostty-vt always honours ED 3, so there
+// the history does not stay. A full-screen program clears only its own screen.
+func TestLastCommandOutputAfterAClear(t *testing.T) {
+	for _, tc := range []struct {
+		name, clear, after, want string
+	}{
+		{"clear", "\x1b[H\x1b[2J\x1b[3J", "", ""},
+		{"clear without E3", "\x1b[H\x1b[2J", "", ""},
+		{"clear then echo", "\x1b[H\x1b[2J\x1b[3J", "after\r\n", "after"},
+		{"full-screen program", "\x1b[?1049h\x1b[H\x1b[2Jpage\x1b[?1049l", "bye\r\n", "bye"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term := vt.NewWithScrollback(40, 10, 1000)
+			scrollclear.Apply(term)
+			p := &PTY{terminal: term}
+			write := func(s string) {
+				t.Helper()
+				if _, err := term.Write([]byte(s)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var seq strings.Builder
+			for i := 1; i <= 30; i++ {
+				fmt.Fprintf(&seq, "line-%d\r\n", i)
+			}
+			write("\x1b]133;A\x07$ \x1b]133;B\x07seq 30\r\n\x1b]133;C\x07" + seq.String() + "\x1b]133;D;0\x07")
+			write("\x1b]133;A\x07$ \x1b]133;B\x07clear\r\n\x1b]133;C\x07" + tc.clear + tc.after + "\x1b]133;D;0\x07")
+			write("\x1b]133;A\x07$ ")
+			if vt.Backend != "ghostty" && term.ScrollbackLen() == 0 {
+				t.Fatal("the history before the clear is gone, so this does not test a kept history")
+			}
+			out, truncated, ok := p.LastCommandOutput(false)
+			if !ok {
+				t.Fatal("no finished command was found")
+			}
+			if out != tc.want || truncated {
+				t.Fatalf("output = %q (truncated %v), want %q", out, truncated, tc.want)
+			}
+		})
 	}
 }
