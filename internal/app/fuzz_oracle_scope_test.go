@@ -6,6 +6,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/ui"
 )
 
 // TestGuestCellsEscapeNeverFiresUnderTiling is the guard on the escape. Tiled
@@ -138,6 +139,49 @@ func TestSpuriousWinchStillCatchesAnAnnouncementForNothing(t *testing.T) {
 	vs := checkNoSpuriousResize(f)
 	if len(vs) == 0 {
 		t.Fatal("a pane told its size with no size change at all is not reported")
+	}
+	if vs[0].Rule != "spurious-winch" {
+		t.Errorf("reported %s, want spurious-winch", vs[0].Rule)
+	}
+}
+
+// TestSpuriousWinchWaitsForASlideToLand guards the slide escape in both
+// directions. A pane in a slide has a drawable the model clock has not moved
+// yet, so the resize it owes is not charged, whether it lands while the slide
+// runs or when a later action cuts the slide short. Once the slide is over and
+// the pane has settled, an announcement for nothing is reported again.
+func TestSpuriousWinchWaitsForASlideToLand(t *testing.T) {
+	tgt, err := newFuzzTarget(fuzzScratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tgt.(*fuzzOS)
+	t.Cleanup(f.Close)
+	if err := f.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if vs := checkNoSpuriousResize(f); len(vs) > 0 {
+		t.Fatalf("the settled fixture already reports %s", vs[0].Detail)
+	}
+	w := f.m.Windows[0]
+	rec := f.told[w.ID]
+
+	f.m.Animations = append(f.m.Animations, &ui.Animation{Type: ui.AnimationSnap, Window: w})
+	rec.calls++
+	if vs := checkNoSpuriousResize(f); len(vs) > 0 {
+		t.Fatalf("a pane told its size as its slide starts is reported: %s", vs[0].Detail)
+	}
+
+	f.m.Animations = nil
+	rec.calls++
+	if vs := checkNoSpuriousResize(f); len(vs) > 0 {
+		t.Fatalf("a pane told its size as a later action cuts its slide short is reported: %s", vs[0].Detail)
+	}
+
+	rec.calls++
+	vs := checkNoSpuriousResize(f)
+	if len(vs) == 0 {
+		t.Fatal("a pane told its size with no size change after its slide is over is not reported")
 	}
 	if vs[0].Rule != "spurious-winch" {
 		t.Errorf("reported %s, want spurious-winch", vs[0].Rule)

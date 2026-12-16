@@ -1,0 +1,8 @@
+# Shared borders on, the settings overlay steps Agent features (re-applying the config, which turns motion on), then shared borders off with tiling on: the retile flips the border at once and starts a slide, and the pane keeps its PTY at the old size until the slide lands. Turning tiling off cuts the slide short and lands the owed resize. Not a product bug: the model clock does not advance a slide, and the rule had taken the drawable in the middle of it as settled. Found by the nightly FuzzModel run 47609544127 (corpus entry dec5ac16e2695680, reduced), where shrinking it outran the fuzz worker's per-input watchdog.
+shared-borders
+overlay-open 1
+tiling
+tiling
+key "left"
+shared-borders
+tiling

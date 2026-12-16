@@ -1,0 +1,8 @@
+# The settings overlay steps Agent features (turning motion on), then a zoom and a focus change with tiling off: the unzoom starts a slide back to the pane's slot and tells the PTY the slot's size before the slide moves the drawable. Not a product bug: the model clock does not advance a slide, and the rule judged the drawable in the middle of it. Same corpus entry as spurious-winch-slide-cut-short-by-tiling.txt, the second violation it reaches.
+overlay-open 1
+tiling
+new-pane
+key "left"
+zoom
+new-pane
+focus 0
