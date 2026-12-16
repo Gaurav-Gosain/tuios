@@ -361,6 +361,9 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 	s.buf.scrollWindow(n)
 
 	s.buf.blankRows(height-n, height, s.blankCell())
+	if !save && s.lineShift != nil {
+		s.lineShift(0, -n, area)
+	}
 	return true
 }
 
