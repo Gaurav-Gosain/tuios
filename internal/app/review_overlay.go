@@ -159,6 +159,8 @@ type reviewState struct {
 	listBack      int
 	look          *reviewLook
 	hunks         map[*review.File][]*reviewHunkLook
+	origins       map[*review.File]int
+	originsOf     *reviewDiffResult
 	index         *review.Index
 	stageMarks    map[*review.File][]review.HunkStage
 	staging       bool

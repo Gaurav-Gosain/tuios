@@ -93,7 +93,7 @@ func (r *reviewState) reviewFileShown(f *review.File) bool {
 		return true
 	}
 	if len(f.Hunks) == 0 {
-		o := reviewFileOrigin(f)
+		o := r.fileOrigin(f)
 		return o == 0 || !r.filter.hidden[r.reviewWho(o)]
 	}
 	return slices.ContainsFunc(f.Hunks, r.reviewHunkShown)

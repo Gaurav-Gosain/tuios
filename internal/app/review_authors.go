@@ -49,12 +49,23 @@ func reviewFileOrigin(f *review.File) int {
 	if f == nil {
 		return 0
 	}
-	var all []review.Line
-	for _, h := range f.Hunks {
-		all = append(all, h.Lines...)
-	}
-	main, _ := reviewMainOrigin(all)
+	main, _ := review.FileMainOrigin(f.Hunks)
 	return main
+}
+
+func (r *reviewState) fileOrigin(f *review.File) int {
+	if f == nil {
+		return 0
+	}
+	if r.origins == nil || r.originsOf != r.diff {
+		r.origins, r.originsOf = map[*review.File]int{}, r.diff
+	}
+	o, ok := r.origins[f]
+	if !ok {
+		o = reviewFileOrigin(f)
+		r.origins[f] = o
+	}
+	return o
 }
 
 func (r *reviewState) reviewAuthorWords(origin int, now time.Time, unsure bool) (name, rest string) {

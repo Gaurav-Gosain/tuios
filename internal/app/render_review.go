@@ -712,7 +712,7 @@ func (m *OS) reviewListLines(width, paneH int, pal chromekit.Palette) []string {
 				mark = chromekit.SigilMark()
 			}
 		}
-		if o := reviewFileOrigin(e.file); mark == " " && o > 0 {
+		if o := r.fileOrigin(e.file); mark == " " && o > 0 {
 			mark, markFg = "●", r.reviewAuthorInk(o, pal)
 			if chromekit.UseASCII() {
 				mark = "*"

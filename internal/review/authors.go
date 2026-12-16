@@ -26,11 +26,18 @@ type Author struct {
 // removed ones when it adds none, and the next most common, 0 for none. A
 // tie goes to the lower origin.
 func MainOrigin(lines []Line) (main, second int) {
+	return FileMainOrigin([]Hunk{{Lines: lines}})
+}
+
+// FileMainOrigin is MainOrigin over the lines of every hunk, in order.
+func FileMainOrigin(hunks []Hunk) (main, second int) {
 	count := map[int]int{}
 	for _, op := range []string{OpAdd, OpDelete} {
-		for _, l := range lines {
-			if l.Op == op && l.Origin > 0 {
-				count[l.Origin]++
+		for _, h := range hunks {
+			for _, l := range h.Lines {
+				if l.Op == op && l.Origin > 0 {
+					count[l.Origin]++
+				}
 			}
 		}
 		if len(count) > 0 {
