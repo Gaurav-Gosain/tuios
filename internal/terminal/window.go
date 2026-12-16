@@ -723,6 +723,7 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 				window.NotifyFunc(title, body)
 			}
 		},
+		Focused: window.hasFocus.Load,
 		Bell: func() {
 			if window.BellFunc != nil {
 				window.BellFunc()
@@ -971,7 +972,9 @@ func (w *Window) ResetSyncHold() {
 // SetHasFocus records whether this pane has focus on a screen someone could be
 // looking at. A local pane whose guest turns on focus reporting (DECSET 1004)
 // is sent the focus-in report when this is true, as xterm sends the current
-// state on the set. A daemon pane is answered by the daemon instead.
+// state on the set. A daemon pane is answered by the daemon instead. Every
+// pane drops an OSC 99 notification meant for an unfocused terminal while
+// this is true.
 func (w *Window) SetHasFocus(focused bool) {
 	w.hasFocus.Store(focused)
 }

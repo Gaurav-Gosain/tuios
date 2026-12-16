@@ -42,8 +42,6 @@ replace tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 => ./loom
 
 replace tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd => ./sketch
 
-replace tuios.dev/vt v0.3.4-0.20261214000454-eedf52f63c37 => ./vt
-
 replace tuios.dev/trp v0.0.0-20261216091424-c940154ee37a => ./trp
 
 replace tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f => ./glint
@@ -51,3 +49,5 @@ replace tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f => ./glint
 replace tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b => ./swatch
 
 replace tuios.dev/cellstr v0.0.0-20261216112225-cf0c8e567d50 => ./cellstr
+
+replace tuios.dev/vt v0.3.4-0.20261216115815-b89aeba81c88 => ./vt

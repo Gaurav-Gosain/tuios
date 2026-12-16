@@ -45,7 +45,7 @@ func (m *OS) noteHostFocus(focused bool) tea.Cmd {
 func (m *OS) notePaneFocus() {
 	looking := m.HostLooking()
 	for i, w := range m.Windows {
-		if w != nil && !w.DaemonMode {
+		if w != nil {
 			w.SetHasFocus(looking && i == m.FocusedWindow)
 		}
 	}
