@@ -112,3 +112,44 @@ func BenchmarkFrameHits(b *testing.B) {
 		}
 	})
 }
+
+// TestFrameHitsAllocateNothingOnceWarm: refilling the hit record for the
+// palette, the files view and the dock, and asking it at every cell, makes no
+// allocation once the slots have grown to fit a frame.
+func TestFrameHitsAllocateNothingOnceWarm(t *testing.T) {
+	m := hitBenchOS(t)
+	m.ShowCommandPalette = true
+	hitBenchFiles(t, m)
+	m.composeView()
+	if len(m.OverlayHits) < 2 {
+		t.Fatalf("setup: %d overlay panels drawn, want the palette and the files view", len(m.OverlayHits))
+	}
+	panels := append([]overlayPanelHit(nil), m.OverlayHits...)
+	w, h := m.GetRenderWidth(), m.GetRenderHeight()
+	dockY := m.GetDockbarContentYPosition()
+	refill := func() {
+		m.hits.begin()
+		m.clearOverlayHits()
+		for _, p := range panels {
+			m.addOverlayPanel(p)
+		}
+		m.putFilesHits(m.overlayZ(overlayKindFiles))
+		m.putDockHits()
+		for y := range h {
+			for x := range w {
+				_, _, _ = m.overlayPartAt(x, y)
+				_, _ = m.filesPartAt(x, y)
+				_ = m.filesSideAt(x, y)
+			}
+		}
+		for x := range w {
+			_ = m.DockItemAt(x, dockY)
+			_ = m.DockButtonAt(x, dockY)
+			_ = m.DockWorkspaceAt(x, dockY)
+		}
+	}
+	refill()
+	if n := testing.AllocsPerRun(5, refill); n != 0 {
+		t.Fatalf("refilling and reading the hit record made %.0f allocations, want 0", n)
+	}
+}
