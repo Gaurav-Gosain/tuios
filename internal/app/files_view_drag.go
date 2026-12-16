@@ -169,51 +169,38 @@ func (m *OS) filesDropPointer() {
 func (m *OS) filesDropAt(x, y int) filesDropTarget {
 	e := &m.explorer
 	at := filesDropTarget{row: -1, crumb: -1}
+	h, ok := m.hits.inWhere(hitFiles, x, y, func(h frameHit) bool { return h.part != partFilesDivider })
 	switch {
-	case y == e.hintsY:
-		for _, h := range e.shelf {
-			if x >= h.x0 && x < h.x1 {
-				at.kind, at.window = filesDropPane, h.window
-				if h.agent {
-					at.kind = filesDropAgent
-				}
-				at.refusal, at.here = m.filesDropRefusal(at)
-				return at
-			}
-		}
+	case !ok:
 		return at
-	case y == e.tabsY:
-		for i, h := range e.segHits {
-			if h.x1 > h.x0 && x >= h.x0 && x < h.x1 && i != m.filesTabCur().focus {
-				at.kind, at.tab = filesDropSide, i
-				return at
-			}
+	case h.part == partFilesShelf && h.ref < len(e.shelf):
+		sh := e.shelf[h.ref]
+		at.kind, at.window = filesDropPane, sh.window
+		if sh.agent {
+			at.kind = filesDropAgent
 		}
-		for i, h := range e.tabHits {
-			if x >= h.x0 && x < h.x1 && i != e.tab {
-				at.kind, at.tab = filesDropTab, i
-				return at
-			}
-		}
+		at.refusal, at.here = m.filesDropRefusal(at)
+		return at
+	case h.part == partFilesSeg && h.ref != m.filesTabCur().focus:
+		at.kind, at.tab = filesDropSide, h.ref
+		return at
+	case h.part == partFilesTab && h.ref != e.tab:
+		at.kind, at.tab = filesDropTab, h.ref
+		return at
+	case h.own < 0:
 		return at
 	}
-	i := m.filesSideAt(x, y)
-	if i < 0 {
-		return at
-	}
-	s := m.filesTabCur().sides[i]
+	s := m.filesTabCur().sides[h.own]
 	if s.Dir == "" {
 		return at
 	}
 	at.kind, at.side, at.dir = filesDropFolder, s.id, s.Dir
-	switch {
-	case y == s.crumbsY:
-		for j, c := range s.crumbs {
-			if x >= c.x0 && x < c.x1 {
-				at.dir, at.crumb = c.dir, j
-			}
+	switch h.part {
+	case partFilesCrumb:
+		if h.ref < len(s.crumbs) {
+			at.dir, at.crumb = s.crumbs[h.ref].dir, h.ref
 		}
-	case y >= s.rowsTop && y < s.rowsTop+s.rowsN:
+	case partFilesRows:
 		if r := s.scroll + y - s.rowsTop; r < len(s.rows) {
 			if en := s.Entries[s.rows[r]]; en.Dir {
 				at.dir, at.row, at.open = m.filesJoinSide(s, en.Name), y, en.Name

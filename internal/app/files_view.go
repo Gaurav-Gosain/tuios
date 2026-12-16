@@ -148,10 +148,6 @@ type explorerState struct {
 
 type filesBox struct{ x, y, w, h int }
 
-func (b filesBox) contains(x, y int) bool {
-	return x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h
-}
-
 type filesTabHit struct{ x0, x1 int }
 
 type filesCrumb struct {

@@ -468,18 +468,13 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.Tra
 	}
 }
 
-// FilesCopiesClick acts on a click on the Copies list: a route opens or
-// closes a group's files, and pause and cancel run on every copy of it.
-// ok is false off the list.
-func (m *OS) FilesCopiesClick(x, y int) (tea.Cmd, bool) {
+func (m *OS) filesCopyPress(i int) tea.Cmd {
 	e := &m.explorer
-	for _, h := range e.copyHits {
-		if y != h.y || x < h.x0 || x >= h.x1 {
-			continue
-		}
+	if i < len(e.copyHits) {
+		h := e.copyHits[i]
 		groups := m.filesCopyJobs()
 		if h.group >= len(groups) {
-			return nil, true
+			return nil
 		}
 		g := groups[h.group]
 		e.gen++
@@ -488,7 +483,7 @@ func (m *OS) FilesCopiesClick(x, y int) (tea.Cmd, bool) {
 			if g.job != nil {
 				e.jobOpen[g.job.id] = !e.jobOpen[g.job.id]
 			}
-			return nil, true
+			return nil
 		case "pause", "cancel":
 			verb := "transfer-cancel"
 			if h.what == "pause" {
@@ -503,10 +498,10 @@ func (m *OS) FilesCopiesClick(x, y int) (tea.Cmd, bool) {
 					cmds = append(cmds, m.transferCallCmd(verb, r.Name, map[string]any{"id": r.ID}))
 				}
 			}
-			return tea.Sequence(cmds...), true
+			return tea.Sequence(cmds...)
 		}
 	}
-	return nil, false
+	return nil
 }
 
 func filesStateGlyph(state string, pal chromekit.Palette) (string, color.Color) {

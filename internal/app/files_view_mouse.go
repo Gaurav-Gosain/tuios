@@ -13,50 +13,29 @@ func (m *OS) filesCovered() bool {
 	return len(stack) > 0 && stack[len(stack)-1] != overlayKindFiles
 }
 
-func (m *OS) filesSideAt(x, y int) int {
-	t := m.filesTabCur()
-	for i, s := range t.sides {
-		if s != nil && s.box.w > 0 && s.box.contains(x, y) && (t.shown() || i == t.focus) {
-			return i
-		}
-	}
-	return -1
-}
-
 // FilesClick acts on a click at x, y on the screen: a footer hint runs, a
 // tab goes on screen, the divider is held, a click in a side gives it the
 // keys, the machine row opens the machine picker, a crumb goes to its folder, a row takes the cursor, and a second
 // click on the cursor row opens it.
 func (m *OS) FilesClick(x, y int) tea.Cmd {
 	e := &m.explorer
-	if y == e.hintsY {
-		for _, h := range e.hints {
-			if x >= h.x0 && x < h.x1 {
-				return h.run(m)
-			}
-		}
-		return nil
-	}
-	if cmd, ok := m.FilesCopiesClick(x, y); ok {
-		return cmd
-	}
-	if y == e.tabsY {
-		for i, h := range e.segHits {
-			if h.x1 > h.x0 && x >= h.x0 && x < h.x1 {
-				m.filesFocusSide(i)
-				return nil
-			}
-		}
-		for i, h := range e.tabHits {
-			if x >= h.x0 && x < h.x1 {
-				m.FilesGoTab(i)
-				return nil
-			}
-		}
-		return nil
-	}
+	h, ok := m.filesPartAt(x, y)
 	now := time.Now()
-	if e.divX >= 0 && x >= e.divX-1 && x <= e.divX+1 && y > e.tabsY+1 {
+	switch {
+	case !ok:
+	case h.part == partFilesHint && h.ref < len(e.hints):
+		return e.hints[h.ref].run(m)
+	case h.part == partFilesCopy:
+		return m.filesCopyPress(h.ref)
+	case h.part == partFilesSeg:
+		m.filesFocusSide(h.ref)
+		return nil
+	case h.part == partFilesTab:
+		m.FilesGoTab(h.ref)
+		return nil
+	case h.part == partFilesBar || h.part == partFilesShelf || h.part == partFilesHint:
+		return nil
+	case h.part == partFilesDivider:
 		if now.Sub(e.clickAt) < filesDoubleClick && e.clickDiv {
 			m.FilesDividerReset()
 			e.clickAt, e.clickDiv = time.Time{}, false
@@ -66,28 +45,22 @@ func (m *OS) FilesClick(x, y int) tea.Cmd {
 		return nil
 	}
 	e.clickDiv = false
-	i := m.filesSideAt(x, y)
-	if i < 0 {
+	if !ok || h.own < 0 {
 		return nil
 	}
-	m.filesFocusSide(i)
+	m.filesFocusSide(h.own)
 	s := m.filesCur()
-	if filesMachineRowHit(s, y) {
+	switch h.part {
+	case partFilesMachine:
 		m.FilesPickMachine()
 		return nil
-	}
-	if y == s.crumbsY {
-		for _, c := range s.crumbs {
-			if x >= c.x0 && x < c.x1 {
-				if c.dir == s.Dir {
-					return nil
-				}
-				return m.filesRead(c.dir, "")
-			}
+	case partFilesCrumb:
+		if h.ref >= len(s.crumbs) || s.crumbs[h.ref].dir == s.Dir {
+			return nil
 		}
-		return nil
-	}
-	if y < s.rowsTop || y >= s.rowsTop+s.rowsN {
+		return m.filesRead(s.crumbs[h.ref].dir, "")
+	case partFilesRows:
+	default:
 		return nil
 	}
 	at := s.scroll + y - s.rowsTop

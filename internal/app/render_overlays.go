@@ -112,6 +112,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		if content, y, w, h := m.renderFilesView(); content != "" {
 			z := m.overlayZ(overlayKindFiles)
 			m.addOverlayPanel(overlayPanelHit{Kind: overlayKindFiles, OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
+			m.putFilesHits(z)
 			layers = append(layers, lipgloss.NewLayer(content).X(0).Y(y).Z(z).ID(overlayKindFiles))
 		}
 	}

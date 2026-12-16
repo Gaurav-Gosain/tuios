@@ -9,6 +9,7 @@ const (
 	hitRailSecondary
 	hitMenu
 	hitOverlay
+	hitFiles
 	hitSurfaceCount
 )
 
@@ -20,6 +21,18 @@ const (
 	partTab
 	partTabPrev
 	partTabNext
+	partFilesSide
+	partFilesMachine
+	partFilesCrumbs
+	partFilesCrumb
+	partFilesRows
+	partFilesDivider
+	partFilesBar
+	partFilesTab
+	partFilesSeg
+	partFilesCopy
+	partFilesHint
+	partFilesShelf
 )
 
 type frameHit struct {
@@ -118,6 +131,19 @@ func (f *frameHits) in(s hitSurface, x, y int) (frameHit, bool) {
 	for i := range slot.hits {
 		h := &slot.hits[i]
 		if h.rect.Contains(x, y) && above(h.z, 0, i, best, 0, bestI, found) {
+			best, bestI, found = *h, i, true
+		}
+	}
+	return best, found
+}
+
+func (f *frameHits) inWhere(s hitSurface, x, y int, keep func(frameHit) bool) (frameHit, bool) {
+	slot := &f.slots[s]
+	var best frameHit
+	bestI, found := 0, false
+	for i := range slot.hits {
+		h := &slot.hits[i]
+		if h.rect.Contains(x, y) && keep(*h) && above(h.z, 0, i, best, 0, bestI, found) {
 			best, bestI, found = *h, i, true
 		}
 	}

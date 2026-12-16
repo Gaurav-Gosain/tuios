@@ -161,7 +161,3 @@ func (m *OS) filesMachineHintDismiss() {
 	m.explorer.gen++
 	m.saveSidebarState()
 }
-
-func filesMachineRowHit(s *filesSide, y int) bool {
-	return s.crumbsY > 0 && y == s.crumbsY-1
-}
