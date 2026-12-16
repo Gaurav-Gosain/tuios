@@ -70,13 +70,14 @@ const (
 
 // Reset builds the starting state: a daemon-attached client with three tiled
 // panes on workspace 1, the sidebar on the left, shared borders off, and
-// animations off. Everything the run does starts from here, so a shrunk
-// sequence replays exactly.
+// animations and which-key off. Everything the run does starts from here, so
+// a shrunk sequence replays exactly.
 func (t *Target) Reset() error {
 	t.releaseWindows()
 
 	seed := config.DefaultSettings()
 	seed.Motion = config.MotionNone
+	seed.WhichKeyEnabled = false
 	seed.SharedBorders = false
 	seed.UseASCIIOnly = false
 	seed.BorderStyle = "rounded"

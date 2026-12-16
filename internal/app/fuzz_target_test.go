@@ -32,6 +32,7 @@ type fuzzOS struct {
 
 type configSnapshot struct {
 	shared, ascii, sessionColors     bool
+	whichKey                         bool
 	anim                             string
 	sidebarOn                        bool
 	borderStyle, dockPos, sidebarPos string
@@ -44,7 +45,7 @@ func snapshotConfig() configSnapshot {
 		ascii: config.Global.UseASCIIOnly, sessionColors: config.Global.SessionColors,
 		sidebarOn: config.Global.SidebarEnabled, borderStyle: config.Global.BorderStyle,
 		dockPos: config.Global.DockbarPosition, sidebarPos: config.Global.SidebarPosition,
-		sidebarWidth: config.Global.SidebarWidth,
+		sidebarWidth: config.Global.SidebarWidth, whichKey: config.Global.WhichKeyEnabled,
 	}
 }
 
@@ -53,7 +54,7 @@ func (c configSnapshot) restore() {
 	config.Global.UseASCIIOnly, config.Global.SessionColors = c.ascii, c.sessionColors
 	config.Global.SidebarEnabled, config.Global.BorderStyle = c.sidebarOn, c.borderStyle
 	config.Global.DockbarPosition, config.Global.SidebarPosition = c.dockPos, c.sidebarPos
-	config.Global.SidebarWidth = c.sidebarWidth
+	config.Global.SidebarWidth, config.Global.WhichKeyEnabled = c.sidebarWidth, c.whichKey
 }
 
 func newFuzzTarget(stateDir string) (fuzz.Target, error) {
@@ -71,6 +72,7 @@ func (f *fuzzOS) Reset() error {
 	f.saved.restore()
 
 	config.Global.Motion = config.MotionNone
+	config.Global.WhichKeyEnabled = false
 	config.Global.SharedBorders = false
 	config.Global.UseASCIIOnly = false
 	config.Global.BorderStyle = "rounded"

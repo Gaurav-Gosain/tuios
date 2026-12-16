@@ -1,7 +1,9 @@
 package app
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
@@ -212,5 +214,41 @@ func TestGuestCellsStillHoldsForATiledSession(t *testing.T) {
 		if coveredByAPaneAbove(f.m, panes, i, w.X+w.BorderOffset(), w.Y+w.BorderOffset(), len(paneMarker(i))) {
 			t.Errorf("%s is reported as covered while the session is tiled", w.ID)
 		}
+	}
+}
+
+// TestFuzzFrameDoesNotFollowTheWallClock pins the model's replays to its
+// actions. A leader chord that leaves a prefix waiting, such as the layout one,
+// opened the which-key panel once WhichKeyDelay had passed on the wall clock,
+// so a run slow enough under -race drew the panel over the panes and broke
+// divider-glyph on a script that replays clean on a fast machine.
+func TestFuzzFrameDoesNotFollowTheWallClock(t *testing.T) {
+	tgt, err := newFuzzTarget(fuzzScratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tgt.(*fuzzOS)
+	t.Cleanup(f.Close)
+	if err := f.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []fuzz.Action{
+		{Kind: fuzz.ToggleShared},
+		{Kind: fuzz.Chord, S: "L"},
+	} {
+		if err := f.Apply(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !f.m.PrefixActive {
+		t.Fatal("setup: the layout chord did not leave its prefix waiting")
+	}
+	before := f.frameRows()
+	f.m.LastPrefixTime = f.m.LastPrefixTime.Add(-time.Hour)
+	if after := f.frameRows(); !slices.Equal(before, after) {
+		t.Error("the frame changed with only the wall clock moving; a replay of the same actions can draw something else")
+	}
+	if vs := checkDividersUseTheirOwnGlyphs(f); len(vs) > 0 {
+		t.Errorf("a held prefix breaks %s: %s", vs[0].Rule, vs[0].Detail)
 	}
 }
