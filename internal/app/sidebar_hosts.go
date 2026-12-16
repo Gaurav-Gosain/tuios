@@ -277,6 +277,7 @@ func (m *OS) applyFederationSnapshot(msg FederationHostsMsg) {
 	if m.AttachedHost == "" {
 		m.fillWaitingHostPicker()
 	}
+	m.fillWaitingSessionPicker()
 }
 
 func (m *OS) attachedMachine() string {
