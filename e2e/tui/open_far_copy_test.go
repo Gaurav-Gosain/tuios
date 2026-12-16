@@ -50,7 +50,7 @@ func farCopyFixture(t *testing.T, base, top string) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(top, "zbig.bin"), make([]byte, farCopyBig), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(top, "zbig.dat"), make([]byte, farCopyBig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(filepath.Dir(top), "outside-secret.txt")
@@ -224,20 +224,20 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	if _, err := os.Lstat(filepath.Join(innerCopy, "escape")); err == nil {
 		t.Fatalf("the folder copy holds the link to a file outside the far folder")
 	}
-	railLists(t, term, "the rail left the far folder", []string{"notes.md", "zbig.bin"}, nil)
+	railLists(t, term, "the rail left the far folder", []string{"notes.md", "zbig.dat"}, nil)
 
-	big := filepath.Join(top, "zbig.bin")
-	bigCopy := farCopyPath(base, big, "zbig.bin")
-	open("zbig.bin")
-	takeOffer(t, term, "zbig.bin is on build. Click to open a read-only copy here.")
-	waitForAll(t, term, uiTimeout, "the size ask", "zbig.bin on build is 2 MiB. Click to copy it here and open it.")
+	big := filepath.Join(top, "zbig.dat")
+	bigCopy := farCopyPath(base, big, "zbig.dat")
+	open("zbig.dat")
+	takeOffer(t, term, "zbig.dat is on build. Click to open a read-only copy here.")
+	waitForAll(t, term, uiTimeout, "the size ask", "zbig.dat on build is 2 MiB. Click to copy it here and open it.")
 	copiesFrame(t, term, "open-far-copy-size-ask")
 	time.Sleep(500 * time.Millisecond)
 	waitOpenRecord(t, term, record, want, "the size ask opened the file before the second yes")
 	if _, err := os.Stat(bigCopy); err == nil {
 		t.Fatalf("the size ask copied the file before the second yes")
 	}
-	takeOffer(t, term, "zbig.bin on build is 2 MiB.")
+	takeOffer(t, term, "zbig.dat on build is 2 MiB.")
 	want = append(want, systemOpener+" "+bigCopy)
 	waitOpenRecord(t, term, record, want, "the open of a file over the ask limit")
 	sameCopyBytes(t, bigCopy, big, "the copy of a file over the ask limit")

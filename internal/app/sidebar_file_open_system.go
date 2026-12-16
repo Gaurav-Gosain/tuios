@@ -43,7 +43,7 @@ func (m *OS) SidebarFileOpenSystem() tea.Cmd {
 	}
 	path := filepath.Join(dir, e.Name)
 	if host, _ := m.farOpenHost(); host != "" {
-		ask := farOpenAsk{host: host, path: path, name: e.Name, dir: e.Dir}
+		ask := farOpenAsk{host: host, path: path, name: e.Name, dir: e.Dir, guard: true}
 		m.offerFarOpen(ask, m.farOpenOfferText(ask))
 		return nil
 	}

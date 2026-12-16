@@ -734,7 +734,7 @@ func (m *OS) FilesOpenSystem() tea.Cmd {
 		return nil
 	}
 	if name, here := m.filesSideMachine(); !here {
-		ask := farOpenAsk{host: name, path: full, name: en.Name, dir: en.Dir}
+		ask := farOpenAsk{host: name, path: full, name: en.Name, dir: en.Dir, guard: true}
 		m.offerFarOpen(ask, m.farOpenOfferText(ask))
 		return nil
 	}

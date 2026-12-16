@@ -134,6 +134,7 @@ var programExts = []string{
 	".wsf", ".wsh", ".msi", ".msp", ".scr", ".pif", ".lnk", ".jar", ".py", ".pyw",
 	".pl", ".rb", ".php", ".run", ".bin", ".appimage", ".deb", ".rpm", ".pkg",
 	".dmg", ".scpt", ".applescript", ".workflow", ".reg", ".hta", ".cpl",
+	".mpkg", ".prefpane", ".saver", ".scptd",
 }
 
 // IsProgramName reports whether a desktop would run a file of this name as a

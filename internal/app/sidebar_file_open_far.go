@@ -188,6 +188,9 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 		size = st.Info.Size
 		far = openedcopy.FileFingerprint(st.Info.Size, st.Info.MTime)
 	case "dir":
+		if ask.guard && !files.Remote.OpenPrograms && config.IsProgramName(ask.name) {
+			return note("warning", name+" can run as a program. tuios does not open programs or scripts with the system app. Turn on files.remote.open_programs to allow it.")
+		}
 		raw, err := onHost(ask.host, "file-walk", map[string]any{"path": ask.path})
 		if session.VerbErrCode(err) == session.ErrVerbInvalidParams {
 			return note("warning", name+" on "+host+" holds more than "+strconv.Itoa(config.OpenCopyMaxFiles)+

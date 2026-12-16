@@ -397,10 +397,10 @@ func (m *OS) pathAction(host, p string, line int, act pathAct) tea.Cmd {
 }
 
 func (m *OS) systemOpenGuard(name string, dir bool, perm uint32) string {
-	if dir || m.filesRules().Remote.OpenPrograms {
+	if m.filesRules().Remote.OpenPrograms {
 		return ""
 	}
-	if perm&0o111 != 0 || config.IsProgramName(name) {
+	if !dir && perm&0o111 != 0 || config.IsProgramName(name) {
 		return printableTitle(name) + " can run as a program. tuios does not open programs or scripts with the system app. Turn on files.remote.open_programs to allow it."
 	}
 	return ""
