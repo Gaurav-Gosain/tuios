@@ -34,28 +34,28 @@ type Label struct {
 // uses it to move daemon rows to its own rows, as it may hold less scrollback.
 func Labels(marks []Mark, shift int) []Label {
 	var out []Label
-	prompt, started := -1, int64(0)
+	prompt, started, running := -1, int64(0), -1
 	var turnAt int64
 	for _, mk := range marks {
 		switch vt.SemanticMarkerType(firstByte(mk.Type)) {
 		case vt.MarkerPromptStart:
-			prompt, started = mk.Row, 0
+			prompt, started, running = mk.Row, 0, -1
 		case vt.MarkerCommandExecuted:
 			if prompt < 0 {
 				prompt = mk.Row
 			}
-			started = mk.At
+			started, running = mk.At, len(out)
 			out = append(out, Label{Row: prompt + shift, At: mk.At, Text: Clock(mk.At) + " · running"})
 		case vt.MarkerCommandFinished:
-			if prompt < 0 || started == 0 || len(out) == 0 || out[len(out)-1].At != started {
+			if prompt < 0 || started == 0 || running < 0 {
 				continue
 			}
 			text := Clock(started) + " · " + Span(time.Duration(mk.At-started)*time.Millisecond)
 			if mk.Exit != nil {
 				text += " · exit " + strconv.Itoa(*mk.Exit)
 			}
-			out[len(out)-1].Text = text
-			prompt, started = -1, 0
+			out[running].Text = text
+			prompt, started, running = -1, 0, -1
 		case vt.MarkerAgentPrompt:
 			turnAt = mk.At
 			out = append(out, Label{Row: mk.Row + shift, At: mk.At, Text: Clock(mk.At) + " · prompt"})
