@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\x1bP\x1d\x1bᅡ")

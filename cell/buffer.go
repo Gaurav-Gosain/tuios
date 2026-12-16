@@ -350,6 +350,38 @@ func (m *remap) cell(c Cell) Cell {
 	return c
 }
 
+// DiffRows calls fn for each dirty row of b that differs from the same row
+// of prev, with the first and last column that differ. The buffers must
+// have the same size and share a table.
+func (b *Buffer) DiffRows(prev *Buffer, fn func(y, x0, x1 int)) {
+	if prev.W != b.W || prev.H != b.H {
+		return
+	}
+	for wi, word := range b.Dirty {
+		for word != 0 {
+			bit := word & -word
+			word ^= bit
+			y := wi*64 + bits.TrailingZeros64(bit)
+			if y >= b.H {
+				return
+			}
+			nw, ow := cells64(b.Row(y)), cells64(prev.Row(y))
+			x0 := 0
+			for x0 < len(nw) && nw[x0] == ow[x0] {
+				x0++
+			}
+			if x0 == len(nw) {
+				continue
+			}
+			x1 := len(nw) - 1
+			for nw[x1] == ow[x1] {
+				x1--
+			}
+			fn(y, x0, x1)
+		}
+	}
+}
+
 // rowBytes returns a row's cells as bytes, for comparing and hashing.
 func rowBytes(row []Cell) []byte {
 	if len(row) == 0 {

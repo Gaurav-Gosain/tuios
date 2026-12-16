@@ -142,7 +142,7 @@ func csiLen(s string, i, j int) int {
 func oscLen(s string, i, j int) int {
 	for j < len(s) {
 		switch s[j] {
-		case 0x07, 0x18, 0x1a:
+		case 0x07, 0x18, 0x1a, 0x9c:
 			return j + 1 - i
 		case 0x1b:
 			if j+1 < len(s) && s[j+1] == '\\' {
@@ -156,25 +156,36 @@ func oscLen(s string, i, j int) int {
 }
 
 func dcsLen(s string, i, j int) int {
-	// Entry, parameter and intermediate states: a final byte starts the
-	// data string.
+	// Entry, parameter and intermediate states. A final byte starts the
+	// data string. In the entry state, ESC and BS to CR start it too.
+	entry := true
 	for j < len(s) {
 		c := s[j]
-		if c == 0x1b || c == 0x18 || c == 0x1a || c >= 0x80 {
-			if c >= 0xc2 && c <= 0xf4 || c == 0x1b {
-				return j - i
-			}
+		switch {
+		case c == 0x18 || c == 0x1a:
 			return j + 1 - i
+		case entry && (c == 0x1b || c >= 0x08 && c <= 0x0d):
+			j++
+			return dcsString(s, i, j)
+		case c == 0x1b, c >= 0xc2 && c <= 0xf4:
+			return j - i
+		case c >= 0x80:
+			return j + 1 - i
+		case c >= 0x40 && c <= 0x7e:
+			return dcsString(s, i, j+1)
+		case c >= 0x20 && c <= 0x3f:
+			entry = false
 		}
 		j++
-		if c >= 0x40 && c <= 0x7e || c >= 0x08 && c <= 0x0d {
-			break
-		}
 	}
-	// The data string runs to ST, CAN or SUB and takes any other byte.
+	return len(s) - i
+}
+
+// dcsString runs to ST, CAN or SUB and takes any other byte.
+func dcsString(s string, i, j int) int {
 	for j < len(s) {
 		switch s[j] {
-		case 0x18, 0x1a:
+		case 0x18, 0x1a, 0x9c:
 			return j + 1 - i
 		case 0x1b:
 			if j+1 < len(s) && s[j+1] == '\\' {
@@ -248,7 +259,7 @@ func Width(s string) int {
 		}
 		switch c := s[i]; {
 		case c == 0x1b:
-			i += escLen(s, i)
+			i += csiFast(s, i)
 		case c < 0x20 || c == 0x7f:
 			i++
 		default:
@@ -258,6 +269,22 @@ func Width(s string) int {
 		}
 	}
 	return w
+}
+
+// csiFast returns the length of the escape sequence at s[i]. It reads the
+// common plain CSI form (parameters, then a final byte) inline and leaves
+// everything else to escLen.
+func csiFast(s string, i int) int {
+	if i+2 < len(s) && s[i+1] == '[' {
+		j := i + 2
+		for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f {
+			j++
+		}
+		if j < len(s) && s[j] >= 0x40 && s[j] <= 0x7e {
+			return j + 1 - i
+		}
+	}
+	return escLen(s, i)
 }
 
 // ClusterWidth returns the width of one grapheme cluster g in cells: 0, 1

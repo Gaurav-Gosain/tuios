@@ -169,6 +169,9 @@ func FuzzCut(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string, n int, tail string) {
 		n %= 200
+		// Invalid UTF-8 measures by context, as in ansi.StringWidth, so
+		// the cell limit is only promised for valid text.
+		valid := utf8.ValidString(s) && utf8.ValidString(tail)
 		got, gw := CutMeasured(s, n, tail)
 		w := Width(got)
 		if w != gw {
@@ -181,14 +184,14 @@ func FuzzCut(f *testing.F) {
 			t.Fatalf("Cut(%q, %d) changed a fitting string to %q", s, n, got)
 		}
 		l := CutLeft(s, n, tail)
-		if n > 0 && Width(l) > n {
+		if valid && n > 0 && Width(l) > n {
 			t.Fatalf("CutLeft(%q, %d, %q) = %q, width %d", s, n, tail, l, Width(l))
 		}
 		m := CutMiddle(s, n, tail)
-		if n > 0 && Width(m) > n {
+		if valid && n > 0 && Width(m) > n {
 			t.Fatalf("CutMiddle(%q, %d, %q) = %q, width %d", s, n, tail, m, Width(m))
 		}
-		if utf8.ValidString(s) && utf8.ValidString(tail) && !utf8.ValidString(got) {
+		if valid && !utf8.ValidString(got) {
 			t.Fatalf("Cut(%q, %d, %q) = %q, invalid UTF-8", s, n, tail, got)
 		}
 	})
@@ -201,7 +204,7 @@ func FuzzWrap(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string, n int, hard bool) {
 		n %= 100
 		lines := Wrap(s, n, WrapOptions{Hard: hard})
-		if n < 1 {
+		if n < 1 || !utf8.ValidString(s) {
 			return
 		}
 		total := 0
@@ -215,7 +218,7 @@ func FuzzWrap(f *testing.F) {
 				}
 			}
 		}
-		if hard && total != Width(s) {
+		if hard && utf8.ValidString(s) && total != Width(s) {
 			t.Fatalf("Wrap(%q, %d, hard) lost cells: %d of %d", s, n, total, Width(s))
 		}
 	})

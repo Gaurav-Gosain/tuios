@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\x1b[1m\xe60")
+int(5)
+bool(true)

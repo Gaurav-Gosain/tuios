@@ -33,7 +33,7 @@ func scanTo(s string, i, pos, limit int) (int, int) {
 		}
 		switch c := s[i]; {
 		case c == 0x1b:
-			i += escLen(s, i)
+			i += csiFast(s, i)
 		case c < 0x20 || c == 0x7f:
 			i++
 		default:
@@ -132,7 +132,17 @@ func CutMeasured(s string, n int, tail string) (string, int) {
 	b.WriteString(s[:cut])
 	b.WriteString(tail)
 	appendEscapes(&b, rest)
-	return b.String(), cw + tw
+	out := b.String()
+	if tail != "" && tail[0] >= 0x80 {
+		// A tail that starts with a combining mark or a variation selector
+		// joins the last cluster and can change its width.
+		w := Width(out)
+		if w > n && n-tw > 0 {
+			return CutMeasured(s[:cut], n-1, tail)
+		}
+		return out, w
+	}
+	return out, cw + tw
 }
 
 // CutLeft returns s with cells dropped from the start so that at most n

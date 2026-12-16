@@ -162,3 +162,16 @@ func FuzzParse(f *testing.F) {
 		e.Encode(nil, b, Cursor{X: 1, Y: 1, Visible: true})
 	})
 }
+
+func TestDiffRows(t *testing.T) {
+	tab := NewTable()
+	a, b := NewBuffer(10, 3, tab), NewBuffer(10, 3, tab)
+	b.ClearDirty()
+	b.SetString(2, 1, "xy", 0)
+	b.SetString(0, 2, " ", 0) // dirty, unchanged
+	var got [][3]int
+	b.DiffRows(a, func(y, x0, x1 int) { got = append(got, [3]int{y, x0, x1}) })
+	if len(got) != 1 || got[0] != [3]int{1, 2, 3} {
+		t.Fatalf("got %v", got)
+	}
+}

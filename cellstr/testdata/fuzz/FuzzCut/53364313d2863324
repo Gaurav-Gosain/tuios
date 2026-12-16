@@ -1,0 +1,4 @@
+go test fuzz v1
+string("000000")
+int(5)
+string("\xe20")
