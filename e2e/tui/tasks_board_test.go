@@ -275,10 +275,12 @@ func TestTaskBoardGroupsCardsByStage(t *testing.T) {
 		t.Fatalf("press shift+right: %v", err)
 	}
 	waitStage(t, term, base, "t2", "verify", "h then shift+right")
+	waitText(t, term, "t2 in Verify", "Verify  2", "Doing  2")
 	if err := term.SendKeys(tuitest.Key("\x1b[1;2D")); err != nil {
 		t.Fatalf("press shift+left: %v", err)
 	}
 	waitStage(t, term, base, "t2", "doing", "shift+left on t2")
+	waitText(t, term, "t2 back in Doing", "Verify  1", "Doing  3")
 
 	row, col = findText(t, term, boardCards[5])
 	_, review := findText(t, term, "Review  0")
