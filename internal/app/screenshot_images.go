@@ -452,6 +452,9 @@ func (m *OS) windowShotPieces(windowID string, alt bool, t vt.Terminal, top int,
 	hits := scanImageCells(t, g)
 	sixelIDs, kittyIDs := hitIDs(hits)
 	placements, kept, boxes, cellW, cellH := m.KittyPassthrough.captureKitty(windowID, alt, kittyIDs)
+	if alt {
+		top = 0
+	}
 	var pieces []shotPiece
 	for _, p := range placements {
 		pieces = append(pieces, kittyPiece(p, p.guestX, p.absoluteLine-top, cellW, cellH))

@@ -79,6 +79,7 @@ func (m *OS) installPassthroughs(window *terminal.Window) {
 	m.setupSixelPassthrough(window)
 	m.setupTextSizingPassthrough(window)
 	m.setupReflowRemap(window)
+	m.setupLineShift(window)
 	m.setupClipboardPassthrough(window)
 	m.setupNotificationPassthrough(window)
 	m.setupNvimNavigation(window)
