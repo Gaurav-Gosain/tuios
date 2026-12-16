@@ -82,7 +82,7 @@ func (e *Emulator) eraseDisplay(params ansi.Params, selective bool, fill func(*u
 		e.atPhantom = false
 		fill(e.scr.blankCell(), e.scr.Bounds())
 		e.KittyState().ClearPlacements()
-		if e.semanticMarkers != nil {
+		if e.semanticMarkers != nil && !e.IsAltScreen() {
 			e.semanticMarkers.RemoveOnScreen(e.ScrollbackLen())
 		}
 		if e.cb.ScreenClear != nil {
