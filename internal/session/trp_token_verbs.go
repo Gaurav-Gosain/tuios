@@ -64,7 +64,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 		"host": tX},
 	"ask-agent": {"session": tS, "window": tP, "from": tP, "from_host": tX, "text": tI, "ready_timeout": tI, "settle": tI,
 		"timeout": tI, "lines": tI, "force": tI, "allow_blocked": tI, "stall_timeout": tI, "select": tX, "confirm": tX},
-	"run": {"session": tS, "window": tP, "command": tI, "timeout": tI, "lines": tI},
+	"run": {"session": tS, "window": tP, "command": tI, "args": tI, "timeout": tI, "lines": tI},
 	"respond": {"session": tS, "window": tP, "action": tI, "value": tI, "prompt_id": tI, "human_nonce": tI,
 		"timeout": tI, "risk_ack": tI},
 	"clear-history": {"session": tS, "window": tP, "screen": tI},

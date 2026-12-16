@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -315,29 +314,6 @@ func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
 	}
 	m.ShowNotification("Pasted the image as a file on "+where+".", "success", m.Settings.NotificationDuration)
 	return m.showPastePreview(msg.Window, msg.Path, msg.Data)
-}
-
-func pastePathText(path string) string {
-	windows := pastePathIsWindows(path)
-	extra := "/._-+:@%,="
-	if windows {
-		extra += "\\"
-	}
-	for _, r := range path {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(extra, r) {
-			continue
-		}
-		if windows {
-			return `"` + path + `"`
-		}
-		return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
-	}
-	return path
-}
-
-func pastePathIsWindows(path string) bool {
-	return len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') &&
-		(path[0] >= 'a' && path[0] <= 'z' || path[0] >= 'A' && path[0] <= 'Z')
 }
 
 func (m *OS) imagePasteRefusal(window string, err error) string {

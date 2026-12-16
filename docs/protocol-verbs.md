@@ -4831,6 +4831,7 @@ Type one command line at a pane's shell prompt, wait for the shell to report it 
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `command` | string |  |  | The command line, typed as a paste and submitted with Enter. One line, no control characters: join several commands with ; or &&. |
+| `args` | []string |  |  | The words of the command line, in place of command. Each word is quoted for the shell at the prompt and reaches the command as one argument. A word the shell cannot take safely is refused, and nothing is typed. |
 | `timeout` | int |  | `30000` | Milliseconds to wait for the command to finish before failing with the timeout code. The command keeps running after a timeout. |
 | `lines` | int |  |  | Keep only the last N lines of the output. |
 

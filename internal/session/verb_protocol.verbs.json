@@ -4728,6 +4728,10 @@
         "description": "The command line, typed as a paste and submitted with Enter. One line, no control characters: join several commands with ; or &&."
       },
       {
+        "name": "args",
+        "description": "The words of the command line, in place of command. Each word is quoted for the shell at the prompt and reaches the command as one argument. A word the shell cannot take safely is refused, and nothing is typed."
+      },
+      {
         "name": "timeout",
         "description": "Milliseconds to wait for the command to finish before failing with the timeout code. The command keeps running after a timeout."
       },

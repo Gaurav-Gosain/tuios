@@ -124,7 +124,11 @@ func main() {
 	panes.Hooks.Notify = notify
 	panes.Hooks.Shell = func(id string) string {
 		if p := st.Pane(id); p != nil {
-			return p.Data.Peek().Shell
+			d := p.Data.Peek()
+			if d.Process != "" {
+				return d.Process
+			}
+			return d.Shell
 		}
 		return ""
 	}

@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"runtime"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
 const captureLastCommand = "last-command-output"
@@ -207,16 +210,20 @@ func promptMarksOnly(window, what string) *verbError {
 
 func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Session string `json:"session"`
-		Window  string `json:"window"`
-		Command string `json:"command"`
-		Timeout int    `json:"timeout"`
-		Lines   int    `json:"lines"`
+		Session string   `json:"session"`
+		Window  string   `json:"window"`
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+		Timeout int      `json:"timeout"`
+		Lines   int      `json:"lines"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if p.Command == "" {
+	if p.Command != "" && len(p.Args) > 0 {
+		return nil, invalidParam("args", "give command or args, not both")
+	}
+	if p.Command == "" && len(p.Args) == 0 {
 		return nil, invalidParam("command", `command is required: the command line to run, e.g. "go test ./..."`)
 	}
 	for _, r := range p.Command {
@@ -302,6 +309,13 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 			Command: "tuios wait-for command-finished " + paneArgs(sess, w.ID) + " --command-seq " + strconv.FormatUint(facts.CommandSeq, 10),
 			Detail:  "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.",
 		})
+	}
+	if len(p.Args) > 0 {
+		line, verr := runArgsLine(pty, p.Args)
+		if verr != nil {
+			return nil, verr
+		}
+		p.Command = line
 	}
 	baseline := facts.CommandSeq
 
@@ -412,4 +426,24 @@ func windowLabelFor(w WindowState) string {
 		return w.CustomName
 	}
 	return w.ID
+}
+
+func runArgsLine(pty *PTY, args []string) (string, *verbError) {
+	goos, program := runtime.GOOS, ForegroundProgram(pty.ShellPID())
+	if info, _, remote := pty.remoteForeground(); remote {
+		goos, program = "", agentBaseName(info.comm)
+	}
+	return quoteRunArgs(pastequote.DialectFor(goos, program), args)
+}
+
+func quoteRunArgs(d pastequote.Dialect, args []string) (string, *verbError) {
+	words := make([]string, len(args))
+	for i, a := range args {
+		text, refusal := pastequote.Word(d, a)
+		if refusal != "" {
+			return "", invalidParam("args", "word "+strconv.Itoa(i+1)+" cannot reach the command as one argument in the shell of this pane. Nothing was typed. Put the whole command line in one word")
+		}
+		words[i] = text
+	}
+	return strings.Join(words, " "), nil
 }

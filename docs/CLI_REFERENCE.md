@@ -2908,8 +2908,9 @@ tuios run [flags] -- <command line>
 ```
 
 One word after `--` is the command line as written: put a whole line with
-pipes, `;` or `&&` in quotes. Several words are quoted one by one, so each
-word reaches the command as one argument. For example,
+pipes, `;` or `&&` in quotes. Several words are quoted one by one for the
+shell at the prompt, so each word reaches the command as one argument. A word
+that shell cannot take safely is refused, and nothing is typed. For example,
 `-- sh -c 'echo hi; exit 7'` runs `sh`, and the pane's shell stays open.
 
 **Flags:**

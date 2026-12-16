@@ -25,8 +25,7 @@ type runResult struct {
 }
 
 func runInPane(sessionName, windowTarget string, args []string, timeout, lines int, jsonOutput bool) error {
-	command := runLine(args)
-	if strings.TrimSpace(command) == "" {
+	if strings.TrimSpace(strings.Join(args, "")) == "" {
 		return errors.New("run needs a command line, e.g. tuios run -w build -- go test ./...") //nolint:staticcheck // ST1005: the string ends in the ./... package pattern, not a full stop
 	}
 	t, err := dialTarget(sessionName, windowTarget)
@@ -38,7 +37,11 @@ func runInPane(sessionName, windowTarget string, args []string, timeout, lines i
 	params := map[string]any{
 		"session": sessionName,
 		"window":  windowTarget,
-		"command": command,
+	}
+	if len(args) == 1 {
+		params["command"] = args[0]
+	} else {
+		params["args"] = args
 	}
 	if timeout > 0 {
 		params["timeout"] = timeout
@@ -129,8 +132,10 @@ pane the person has in focus.
 It types only at a prompt. A pane already running a command is refused with
 not_at_prompt, and nothing is typed. One word after -- is the command line as
 written: put a whole line with pipes, ; or && in quotes. Several words are
-quoted one by one, so each word reaches the command as one argument. For
-example, -- sh -c 'echo hi; exit 7' runs sh, and the pane's shell stays open.
+quoted one by one for the shell at the prompt, so each word reaches the
+command as one argument. A word that shell cannot take safely is refused, and
+nothing is typed. For example, -- sh -c 'echo hi; exit 7' runs sh, and the
+pane's shell stays open.
 
 A timeout does not stop the command. The error names the wait-for command that
 picks it up where run left off.

@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
 var pasteDir = func() string { return filepath.Join(os.TempDir(), "guios-paste") }
@@ -64,7 +65,12 @@ func (p *Pane) pasteImage(d transfer.Data) bool {
 	if files, _ := d.Files(); len(files) > 0 {
 		quoted := make([]string, len(files))
 		for i, f := range files {
-			quoted[i] = quotePath(runtime.GOOS, p.shell(), f)
+			text, refusal := quotePath(runtime.GOOS, p.shell(), f)
+			if refusal != "" {
+				p.notify(refusal)
+				return true
+			}
+			quoted[i] = text
 		}
 		t.Paste(strings.Join(quoted, " "))
 		return true
@@ -90,7 +96,12 @@ func (p *Pane) pasteImage(d transfer.Data) bool {
 		p.notify(pasteImageError(err, pasteDir()))
 		return true
 	}
-	t.Paste(quotePath(runtime.GOOS, p.shell(), path))
+	text, refusal := quotePath(runtime.GOOS, p.shell(), path)
+	if refusal != "" {
+		p.notify(refusal)
+		return true
+	}
+	t.Paste(text)
 	return true
 }
 
@@ -163,33 +174,6 @@ func isPasteExt(ext string) bool {
 	return false
 }
 
-func quotePath(goos, shell, path string) string {
-	safe := "._-/"
-	if goos == "windows" {
-		safe += `:\`
-	}
-	if path != "" && !strings.ContainsFunc(path, func(r rune) bool {
-		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || strings.ContainsRune(safe, r))
-	}) {
-		return path
-	}
-	name := strings.ToLower(shell[strings.LastIndexAny(shell, `/\`)+1:])
-	name = strings.TrimSuffix(name, ".exe")
-	posix := slices.Contains([]string{"sh", "bash", "zsh", "fish", "dash", "ksh", "mksh"}, name)
-	switch {
-	case name == "cmd" && goos == "windows":
-		return `"` + path + `"`
-	case name == "pwsh" || name == "powershell" || goos == "windows" && !posix:
-		var b strings.Builder
-		b.WriteByte('\'')
-		for _, r := range path {
-			b.WriteRune(r)
-			if strings.ContainsRune("'‘’‚‛", r) {
-				b.WriteRune(r)
-			}
-		}
-		b.WriteByte('\'')
-		return b.String()
-	}
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+func quotePath(goos, program, path string) (text, refusal string) {
+	return pastequote.ForProgram(goos, program, path)
 }

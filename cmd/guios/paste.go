@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/shell"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -162,7 +163,12 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 	if files, _ := d.Files(); len(files) > 0 {
 		quoted := make([]string, len(files))
 		for i, f := range files {
-			quoted[i] = quotePath(runtime.GOOS, a.paneShell(id), f)
+			text, refusal := quotePath(runtime.GOOS, a.pasteProgram(id), f)
+			if refusal != "" {
+				a.toast(refusal)
+				return true
+			}
+			quoted[i] = text
 		}
 		t.Paste(strings.Join(quoted, " "))
 		return true
@@ -188,7 +194,12 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 		a.toast(pasteImageError(err, pasteDir()))
 		return true
 	}
-	t.Paste(quotePath(runtime.GOOS, a.paneShell(id), path))
+	text, refusal := quotePath(runtime.GOOS, a.pasteProgram(id), path)
+	if refusal != "" {
+		a.toast(refusal)
+		return true
+	}
+	t.Paste(text)
 	return true
 }
 
@@ -215,18 +226,27 @@ func pasteImageError(err error, dir string) string {
 	return locales.ToastPasteImageFailed(err.Error())
 }
 
-func (a *App) paneShell(id string) string {
+func (a *App) pasteProgram(id string) string {
+	p := a.pasteTarget(id)
+	switch {
+	case p == nil:
+		return ""
+	case p.Process != "":
+		return p.Process
+	}
+	return p.Shell
+}
+
+func (a *App) pasteTarget(id string) *proto.Pane {
 	for i := range a.st.Sessions {
 		if p := a.st.Sessions[i].PaneByID(id); p != nil {
-			return p.Shell
+			return p
 		}
 	}
 	if s := a.session(id); s != nil {
-		if p := s.FocusPane(); p != nil {
-			return p.Shell
-		}
+		return s.FocusPane()
 	}
-	return ""
+	return nil
 }
 
 func savePastedImage(img []byte, ext string) (string, error) {
@@ -275,33 +295,6 @@ func isPasteExt(ext string) bool {
 	return false
 }
 
-func quotePath(goos, shell, path string) string {
-	safe := "._-/"
-	if goos == "windows" {
-		safe += `:\`
-	}
-	if path != "" && !strings.ContainsFunc(path, func(r rune) bool {
-		return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || strings.ContainsRune(safe, r))
-	}) {
-		return path
-	}
-	name := strings.ToLower(shell[strings.LastIndexAny(shell, `/\`)+1:])
-	name = strings.TrimSuffix(name, ".exe")
-	posix := slices.Contains([]string{"sh", "bash", "zsh", "fish", "dash", "ksh", "mksh"}, name)
-	switch {
-	case name == "cmd" && goos == "windows":
-		return `"` + path + `"`
-	case name == "pwsh" || name == "powershell" || goos == "windows" && !posix:
-		var b strings.Builder
-		b.WriteByte('\'')
-		for _, r := range path {
-			b.WriteRune(r)
-			if strings.ContainsRune("'‘’‚‛", r) {
-				b.WriteRune(r)
-			}
-		}
-		b.WriteByte('\'')
-		return b.String()
-	}
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+func quotePath(goos, program, path string) (text, refusal string) {
+	return pastequote.ForProgram(goos, program, path)
 }

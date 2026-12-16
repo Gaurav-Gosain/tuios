@@ -30,8 +30,8 @@ type Hooks struct {
 	// Translate maps a key typed in copy mode to the copy mode key of the
 	// action the user bound it to.
 	Translate func(k string) (string, bool)
-	// Shell is the path of the shell of the pane id, which quotes pasted
-	// paths.
+	// Shell is the program that reads typed text in the pane id: its
+	// foreground program, else its shell. It quotes pasted paths.
 	Shell func(id string) string
 	// Open opens a link or a path printed in the pane id, a click with
 	// Ctrl or Cmd, and reports whether it did. A URL it leaves opens in

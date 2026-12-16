@@ -1804,6 +1804,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				sessionParam,
 				windowParam,
 				{Name: "command", Type: "string"},
+				{Name: "args", Type: "[]string"},
 				{Name: "timeout", Type: "int", Default: "30000"},
 				{Name: "lines", Type: "int"},
 			},
