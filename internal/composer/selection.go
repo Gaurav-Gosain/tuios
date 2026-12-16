@@ -129,7 +129,11 @@ func (m *Model) pointAt(line, col int) int {
 	rows := m.rows(m.width)
 	r := m.top + line - m.rowLine
 	r = min(max(r, 0), len(rows)-1)
-	return m.indexAt(rows[r], max(col-gutter, 0), m.width)
+	row := rows[r]
+	if m.sideways() && r == m.top {
+		row.start = min(max(row.start, m.left), row.end)
+	}
+	return m.indexAt(row, max(col-gutter, 0), m.width)
 }
 
 // Click places the cursor at line and column of the last frame, as a mouse

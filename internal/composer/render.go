@@ -92,17 +92,25 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 	}
 	textW := width - gutter - 1
 	m.width = textW
-	rows := m.rows(textW)
+	if m.sideways() {
+		m.width = unwrapped
+	}
+	rows := m.rows(m.width)
 	cr := rowOf(rows, m.cur)
 	out := m.renderStrip(width, in)
 	limit := m.textRows(len(out))
 	shown := min(len(rows), limit)
 	m.top = min(max(m.top, cr-shown+1), cr)
 	m.top = min(max(m.top, 0), len(rows)-shown)
+	cursorRow := rows[cr]
+	if m.sideways() {
+		cursorRow = m.window(cursorRow, textW)
+	}
+	m.left = cursorRow.start
 
 	m.caret = Caret{Row: len(out) + cr - m.top, Col: gutter}
 	if len(m.cells) > 0 {
-		m.caret.Col += m.colOf(rows[cr], m.cur, textW)
+		m.caret.Col += m.colOf(cursorRow, m.cur, textW)
 	}
 	m.caretOK = true
 	m.rowLine = len(out)
@@ -117,8 +125,10 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 				ph := ansi.Truncate(m.opt.Placeholder, textW, "…")
 				b.WriteString(on(in.field).Foreground(in.mute).Render(ph))
 			}
+		} else if r == cr {
+			m.renderRow(&b, cursorRow, true, textW, sel, in)
 		} else {
-			m.renderRow(&b, rows[r], r == cr, textW, sel, in)
+			m.renderRow(&b, rows[r], false, textW, sel, in)
 		}
 		out = append(out, fill(b.String(), width, in.field))
 	}
