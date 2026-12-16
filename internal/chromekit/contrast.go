@@ -6,6 +6,7 @@ import (
 
 	"charm.land/tone"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/swatch"
 )
 
 // ContrastFloor is the ratio a chrome label has to clear against the ground it
@@ -67,23 +68,8 @@ func Structure(bg color.Color) color.Color {
 	return To256(ink)
 }
 
-func linearize(c float64) float64 {
-	if c <= 0.03928 {
-		return c / 12.92
-	}
-	return math.Pow((c+0.055)/1.055, 2.4)
-}
-
 func relativeLuminance(c color.Color) float64 {
-	r, g, b, _ := c.RGBA()
-	return 0.2126*linearChannel(r) + 0.7152*linearChannel(g) + 0.0722*linearChannel(b)
-}
-
-func linearChannel(v uint32) float64 {
-	if hi := v >> 8; v == hi*0x101 {
-		return transfer().toLinear[hi]
-	}
-	return linearize(float64(v) / 65535)
+	return swatch.Luminance(c)
 }
 
 // ContrastRatio returns the WCAG 2.1 contrast ratio between two colours: 1 for
@@ -91,11 +77,7 @@ func linearChannel(v uint32) float64 {
 // picked and tested against this rather than by eye, so a theme swap cannot
 // quietly take a label below the floor.
 func ContrastRatio(a, b color.Color) float64 {
-	la, lb := relativeLuminance(a), relativeLuminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
+	return swatch.Contrast(a, b)
 }
 
 // Readable returns c lifted toward the ground's text end until it clears
@@ -183,16 +165,9 @@ func slotAsXTerm(c color.Color) color.Color {
 	return c
 }
 
-func delinearize(c float64) float64 {
-	if c <= 0.0031308 {
-		return c * 12.92
-	}
-	return 1.055*math.Pow(c, 1/2.4) - 0.055
-}
-
 func atLuminance(c color.Color, target float64) color.Color {
 	r, g, b, _ := c.RGBA()
-	lr, lg, lb := linearChannel(r), linearChannel(g), linearChannel(b)
+	lr, lg, lb := swatch.LinearChannel(r), swatch.LinearChannel(g), swatch.LinearChannel(b)
 	if l := 0.2126*lr + 0.7152*lg + 0.0722*lb; l > 0 {
 		k := target / l
 		lr, lg, lb = lr*k, lg*k, lb*k
@@ -200,7 +175,7 @@ func atLuminance(c color.Color, target float64) color.Color {
 		lr, lg, lb = target, target, target
 	}
 	channel := func(v float64) uint8 {
-		return uint8(math.Round(delinearize(math.Min(math.Max(v, 0), 1)) * 255))
+		return uint8(math.Round(swatch.Delinearize(math.Min(math.Max(v, 0), 1)) * 255))
 	}
 	return color.RGBA{R: channel(lr), G: channel(lg), B: channel(lb), A: 0xFF}
 }

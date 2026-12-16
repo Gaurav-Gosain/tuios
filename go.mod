@@ -56,7 +56,7 @@ require (
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd
-	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5
+	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
 	tuios.dev/trp v0.0.0-20261216091424-c940154ee37a
 	tuios.dev/vt v0.3.4-0.20261214000454-eedf52f63c37

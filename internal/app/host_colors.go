@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	tint "github.com/lrstanley/bubbletint/v2"
+	"tuios.dev/swatch"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -25,14 +26,13 @@ type hostColors struct {
 	settlePending        bool
 }
 
-const (
-	hostLightAbove = 140
-	hostDarkBelow  = 110
+var (
+	hostLightAbove = swatch.Linearize(140.0 / 255)
+	hostDarkBelow  = swatch.Linearize(110.0 / 255)
 )
 
 func hostLuminance(c color.Color) float64 {
-	r, g, b, _ := c.RGBA()
-	return 0.2126*float64(r>>8) + 0.7152*float64(g>>8) + 0.0722*float64(b>>8)
+	return swatch.Luminance(c)
 }
 
 func (m *OS) seedHostColors(caps *HostCapabilities) {

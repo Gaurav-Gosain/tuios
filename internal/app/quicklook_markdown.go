@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"tuios.dev/swatch"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
@@ -83,7 +84,7 @@ func quickLookDark(l ckLook) bool {
 	if _, none := c.(lipgloss.NoColor); none {
 		return true
 	}
-	return hostLuminance(c) < 128
+	return !swatch.IsLight(c)
 }
 
 func quickLookMDSource(t quickLookTarget, src string) (string, bool) {
