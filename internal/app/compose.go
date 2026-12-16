@@ -170,6 +170,7 @@ type keptCanvas struct {
 	valid  bool
 	ground string
 	w, h   int
+	pane   image.Point
 	layers []keptLayer
 }
 
@@ -185,8 +186,8 @@ type keepRequest struct {
 	pane     *directPane
 }
 
-func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLayer) bool {
-	if !k.valid || k.w != canvas.Width() || k.h != canvas.Height() || k.ground != g.key || len(k.layers) != len(ordered) {
+func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLayer, pane image.Point) bool {
+	if !k.valid || k.w != canvas.Width() || k.h != canvas.Height() || k.ground != g.key || k.pane != pane || len(k.layers) != len(ordered) {
 		return false
 	}
 	for i := range ordered {
@@ -198,9 +199,9 @@ func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLa
 	return true
 }
 
-func (k *keptCanvas) record(canvas *frameCanvas, g ground, ordered []composedLayer) {
+func (k *keptCanvas) record(canvas *frameCanvas, g ground, ordered []composedLayer, pane image.Point) {
 	k.valid = true
-	k.w, k.h, k.ground = canvas.Width(), canvas.Height(), g.key
+	k.w, k.h, k.ground, k.pane = canvas.Width(), canvas.Height(), g.key, pane
 	k.layers = k.layers[:0]
 	for i := range ordered {
 		e := &ordered[i]
@@ -261,8 +262,13 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	var pane *directPane
 	var paneID string
 	var paneRect image.Rectangle
+	var paneSize image.Point
 	if keep != nil && keep.pane != nil && keep.pane.w != nil {
 		pane, paneID, paneRect = keep.pane, keep.pane.w.ID, paneContentRect(keep.pane.w)
+		paneSize = m.kept.pane
+		if pane.locked {
+			paneSize = image.Pt(pane.w.Terminal.Width(), pane.w.Terminal.Height())
+		}
 	}
 
 	quiet := keep != nil && keep.keepable && !sliding && !view.on && popup == "" && !fading && !shimmer &&
@@ -303,7 +309,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	if keep != nil {
 		ground = keep.ground
 	}
-	kept := plain && !reparsed && m.kept.matches(canvas, ground, drawn)
+	kept := plain && !reparsed && m.kept.matches(canvas, ground, drawn, paneSize)
 	if !kept && keep != nil {
 		if pane != nil && pane.held {
 			m.saveHeldPane(canvas, paneRect)
@@ -439,7 +445,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	switch {
 	case kept:
 	case plain:
-		m.kept.record(canvas, ground, drawn)
+		m.kept.record(canvas, ground, drawn, paneSize)
 	default:
 		m.kept.valid = false
 	}
