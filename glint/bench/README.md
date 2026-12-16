@@ -14,10 +14,12 @@ file. The reference needs Neovim with nvim-treesitter and its parsers.
 Then run the checks:
 
 ```sh
-go test -run TestAccuracy -v .          # agreement with tree-sitter, per language
-go test -run '^$' -bench Engines .      # speed per line: glint, chroma and crayon
-LATENCY=1 go test -run TestLatency -v . # first frame and growing block costs
+go test -tags crayon -run TestAccuracy -v .          # agreement with tree-sitter, per language
+go test -tags crayon -run '^$' -bench Engines .      # speed per line: glint, chroma and crayon
+LATENCY=1 go test -tags crayon -run TestLatency -v . # first frame and growing block costs
 ```
+
+Without the crayon tag, the checks run without twig and leave out the crayon column.
 
 Set `LANGS` to a space-separated list to check fewer languages. Set
 `CORPUS` to read another corpus folder with the same layout.

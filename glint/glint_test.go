@@ -19,7 +19,11 @@ func dump(l Lang, src string) string {
 				b.WriteString(text)
 				continue
 			}
-			b.WriteString("[" + t.Class().CSS() + " " + text + "]")
+			b.WriteByte('[')
+			b.WriteString(t.Class().CSS())
+			b.WriteByte(' ')
+			b.WriteString(text)
+			b.WriteByte(']')
 		}
 		b.WriteByte('\n')
 	}

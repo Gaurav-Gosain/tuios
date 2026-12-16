@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# tsref.sh: write corpus/real/LANG/FILE.ref for each corpus file: the
+# tsref.sh: write _corpus/real/LANG/FILE.ref for each corpus file: the
 # tree-sitter highlight capture of each run of bytes, from Neovim's parsers
 # and queries (nvim-treesitter). The accuracy check scores against it.
 set -euo pipefail
 cd "$(dirname "$0")"
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
-for d in corpus/real/*/; do
+for d in _corpus/real/*/; do
 	lang=$(basename "$d")
 	for f in "$d"*; do
 		case $f in *.ref) continue ;; esac

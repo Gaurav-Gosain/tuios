@@ -1,3 +1,5 @@
+//go:build crayon
+
 package bench
 
 import (

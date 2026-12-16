@@ -12,4 +12,4 @@ require github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 
 replace tuios.dev/glint => ../
 
-replace samouly.fun/twig => ./twig
+replace samouly.fun/twig => ./_twig
