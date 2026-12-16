@@ -293,9 +293,15 @@ func (m *multiFake) Call(verb string, params any) (json.RawMessage, error) {
 	return f.Call(verb, params)
 }
 
+func (f *fakeDaemon) recorded() []call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
 func (f *fakeDaemon) verbs() []string {
 	var out []string
-	for _, c := range f.calls {
+	for _, c := range f.recorded() {
 		out = append(out, c.verb)
 	}
 	return out
@@ -303,7 +309,7 @@ func (f *fakeDaemon) verbs() []string {
 
 func (f *fakeDaemon) last(verb string) map[string]any {
 	f.t.Helper()
-	for _, v := range slices.Backward(f.calls) {
+	for _, v := range slices.Backward(f.recorded()) {
 		if v.verb == verb {
 			return v.params
 		}
@@ -313,7 +319,7 @@ func (f *fakeDaemon) last(verb string) map[string]any {
 }
 
 func (f *fakeDaemon) called(verb string) bool {
-	for _, c := range f.calls {
+	for _, c := range f.recorded() {
 		if c.verb == verb {
 			return true
 		}
