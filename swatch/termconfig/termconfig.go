@@ -267,17 +267,12 @@ func build(colors map[string]color.Color) swatch.Palette {
 	for i := 8; i < 16; i++ {
 		p.ANSI[i] = or(ANSIKey(i), p.ANSI[i-8])
 	}
-	p.Light = luminance(p.Background) > 0.5
+	p.Light = swatch.IsLight(p.Background)
 	p.SelectionBackground, p.SelectionForeground = p.ANSI[8], p.Foreground
 	p.Surface, p.Muted = p.Background, p.ANSI[8]
 	p.Error, p.Success, p.Warning, p.Info = p.ANSI[1], p.ANSI[2], p.ANSI[3], p.ANSI[4]
 	p.Accent, p.Border = p.ANSI[12], p.ANSI[14]
 	return p
-}
-
-func luminance(c color.Color) float64 {
-	r, g, b, _ := c.RGBA()
-	return (0.2126*float64(r) + 0.7152*float64(g) + 0.0722*float64(b)) / 0xffff
 }
 
 // Load reads and parses one file. The palette's ID is the file name without

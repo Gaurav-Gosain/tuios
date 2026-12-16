@@ -112,7 +112,7 @@ func (t *Terminal) Palette() swatch.Palette {
 	if p.Background == nil {
 		p.Background = color.RGBA{A: 0xff}
 	}
-	p.Light = luminance(p.Background) > 0.5
+	p.Light = swatch.IsLight(p.Background)
 	if p.Foreground == nil {
 		p.Foreground = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 		if p.Light {
@@ -131,11 +131,6 @@ func (t *Terminal) Palette() swatch.Palette {
 	p.Error, p.Success, p.Warning, p.Info = p.ANSI[1], p.ANSI[2], p.ANSI[3], p.ANSI[4]
 	p.Accent, p.Border = p.ANSI[4], p.ANSI[4]
 	return p
-}
-
-func luminance(c color.Color) float64 {
-	r, g, b, _ := c.RGBA()
-	return (0.2126*float64(r) + 0.7152*float64(g) + 0.0722*float64(b)) / 0xffff
 }
 
 var xterm = func() [16]color.Color {
