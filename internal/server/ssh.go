@@ -24,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/served"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -219,6 +220,11 @@ func tuiosSessionMiddleware() wish.Middleware {
 			}
 			opts := append(bubbletea.MakeOptions(sess), app.ProgramOptions(current, app.WithOwnScreen(ownScreen))...)
 			opts = append(opts, tea.WithOutput(frames))
+			in, err := hostinput.NewPipe(sess, hostinput.DefaultLimits)
+			if err == nil {
+				model.UseHostInput(in)
+				opts = append(opts, tea.WithInput(in.File()))
+			}
 			program := tea.NewProgram(model, opts...)
 			model.BindProgram(program)
 
@@ -242,6 +248,9 @@ func tuiosSessionMiddleware() wish.Middleware {
 			program.Kill()
 			cancel()
 			model.CloseScreen()
+			if in != nil {
+				in.Close()
+			}
 			if seq := model.HostProgramStatusClear(); seq != "" {
 				_, _ = io.WriteString(sess, seq)
 			}

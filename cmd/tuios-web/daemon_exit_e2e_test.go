@@ -27,6 +27,7 @@ const (
 type webExitRun struct {
 	daemon *session.Daemon
 	name   string
+	conn   *websocket.Conn
 
 	mu     sync.Mutex
 	seen   strings.Builder
@@ -115,7 +116,7 @@ func dialWebRun(t *testing.T, d *session.Daemon, port, name string, header http.
 		t.Fatalf("send initial size: %v", err)
 	}
 
-	run := &webExitRun{daemon: d, name: name, done: make(chan struct{})}
+	run := &webExitRun{daemon: d, name: name, conn: conn, done: make(chan struct{})}
 	go func() {
 		defer close(run.done)
 		for {

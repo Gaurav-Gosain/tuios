@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
+	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/netutil"
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/Gaurav-Gosain/tuios/internal/served"
@@ -363,16 +364,45 @@ func createTUIOSProgram(sess sip.Session) *tea.Program {
 				termio.Output{Raw: true, Console: slave})
 		}
 	}
+	in, restore := webInput(sess, slave, ownScreen)
+	if in != nil {
+		model.UseHostInput(in)
+		opts = append(opts, tea.WithInput(in.File()))
+	}
 	program := tea.NewProgram(started, opts...)
 	model.BindProgram(program)
 	go cleanupAfterProgram(program, running, func() {
 		model.CloseScreen()
+		if in != nil {
+			in.Close()
+		}
+		restore()
 		if owned {
 			_ = slave.Close()
 		}
 		model.Cleanup()
 	})
 	return program
+}
+
+func webInput(sess sip.Session, slave *os.File, ownScreen bool) (*hostinput.Reader, func()) {
+	restore := func() {}
+	var in *hostinput.Reader
+	var err error
+	switch r, ok := sess.(io.Reader); {
+	case slave != nil:
+		if !ownScreen {
+			restore = hostinput.Raw(slave)
+		}
+		in, err = hostinput.New(slave, hostinput.DefaultLimits)
+	case ok:
+		in, err = hostinput.NewPipe(r, hostinput.DefaultLimits)
+	}
+	if err != nil || in == nil {
+		restore()
+		return nil, func() {}
+	}
+	return in, restore
 }
 
 func sessionTerminal(sess sip.Session) (*os.File, bool) {
