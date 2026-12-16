@@ -483,6 +483,38 @@ func (p *PTY) kittyReplayLocked() []KittyReplay {
 	return p.kittyReplay.replay(alt, top, base)
 }
 
+func (l *kittyReplayLog) followLineShifts(t vt.Terminal) {
+	t.SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle) {
+		base, _ := t.ScrollbackBase()
+		l.shiftRows(alt, base+int64(t.ScrollbackLen()), y, n, area) //tuios:allow-history the log numbers rows as the scrollback does
+	})
+}
+
+func (l *kittyReplayLog) shiftRows(alt bool, top int64, y, n int, area uv.Rectangle) {
+	if l == nil || n == 0 {
+		return
+	}
+	if alt {
+		top = 0
+	}
+	moved := func(e *kittyReplayEntry) (int, bool) {
+		row := int(e.row - top)
+		return row, e.alt == alt && e.sixel == 0 && row >= y && row < area.Max.Y &&
+			e.col >= area.Min.X && e.col < area.Max.X
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.drop(func(e *kittyReplayEntry) bool {
+		row, ok := moved(e)
+		return ok && e.act == vt.KittyActionPlace && (row+n >= area.Max.Y || row < y-n)
+	})
+	for i := range l.entries {
+		if _, ok := moved(&l.entries[i]); ok {
+			l.entries[i].row += int64(n)
+		}
+	}
+}
+
 func (l *kittyReplayLog) setElsewhere(on bool) {
 	l.mu.Lock()
 	l.elsewhere = on

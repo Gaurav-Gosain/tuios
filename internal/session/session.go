@@ -4713,6 +4713,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 	terminal.KittyMainState().SetClearCallback(func() { pty.kittyReplay.clearScreen(false) })
 	terminal.KittyAltState().SetClearCallback(func() { pty.kittyReplay.clearScreen(true) })
 	terminal.SetKittyFilesElsewhere(remotePane)
+	pty.kittyReplay.followLineShifts(terminal)
 	terminal.SetKittyPassthroughFunc(func(cmd *vt.KittyCommand, rawData []byte) {
 		if cmd.Action == vt.KittyActionQuery {
 			if response := pty.owner().kittyQueryResponse(cmd, remotePane); response != nil {
