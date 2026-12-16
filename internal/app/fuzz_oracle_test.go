@@ -189,6 +189,11 @@ func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
 }
 
 func (f *fuzzOS) noteMoves() {
+	for _, w := range f.m.Windows {
+		if slidingPane(f.m, w) {
+			f.movedSinceSettled[w.ID] = true
+		}
+	}
 	for id, size := range drawableSizes(f.m) {
 		if before, ok := f.settledDrawable[id]; ok && size != before {
 			f.movedSinceSettled[id] = true
@@ -216,6 +221,7 @@ func checkNoSpuriousResize(f *fuzzOS) []fuzz.Violation {
 	}
 	f.settledDrawable, f.settledCalls = now, callCounts(f.told)
 	f.movedSinceSettled = map[string]bool{}
+	f.noteMoves()
 	return bad
 }
 
