@@ -39,10 +39,6 @@ type Host struct {
 	content string
 	out     []byte
 	drawn   bool
-	// rows holds each row encoded, and prev the cells they were encoded
-	// from, so a draw encodes only the rows whose cells changed. tab and gen
-	// are the table the rows were encoded with: a new table or a reset one
-	// gives the same ids other styles, so every row is encoded again.
 	rows    [][]byte
 	prev    []cell.Cell
 	tab     *cell.Table
@@ -177,10 +173,6 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	return bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
 }
 
-// encode brings the encoded rows up to date with b and reports whether any
-// row changed. A dirty row whose cells equal the last encoded ones keeps its
-// bytes, so a frame that repaints the same cells keeps the same content and
-// Bubble Tea skips it.
 func (h *Host) encode(b *cell.Buffer) bool {
 	full := !h.drawn || b.W != h.w || b.H != h.hh || b.Tab != h.tab || b.Tab.Gen() != h.gen
 	if full {
@@ -216,9 +208,6 @@ func (h *Host) encode(b *cell.Buffer) bool {
 	return true
 }
 
-// sameCells compares two rows as memory. A Cell is eight bytes with no
-// padding, so equal bytes are equal cells, and memequal is far faster than
-// comparing field by field.
 func sameCells(a, b []cell.Cell) bool {
 	if len(a) != len(b) {
 		return false
@@ -261,7 +250,6 @@ func Encode(dst []byte, b *cell.Buffer) []byte {
 	return dst
 }
 
-// encodeRow appends row y of b: SGR on each style change, a reset at the end.
 func encodeRow(dst []byte, b *cell.Buffer, y int) []byte {
 	cur := -1
 	for _, c := range b.Row(y) {

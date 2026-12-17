@@ -14,8 +14,6 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
-// rich fills a w by h buffer with every attribute, underline kind and colour
-// form Encode writes, wide characters and grapheme clusters, from a fixed seed.
 func rich(b *cell.Buffer, seed uint64) {
 	r := rand.New(rand.NewPCG(seed, 7))
 	colors := []cell.Color{0, cell.ANSI(1), cell.ANSI(9), cell.Index(200), cell.RGB(10, 20, 30), cell.RGB(255, 128, 0)}
@@ -66,8 +64,6 @@ func TestDrawMatchesEncode(t *testing.T) {
 		case i == 100:
 			h.Resize(25, 10)
 		case i == 200:
-			// The same ids now name other styles: the cells do not change,
-			// but their encoding does.
 			h.Frame.Buf.Tab.Reset()
 			for c := range uint8(50) {
 				h.Frame.Buf.Tab.Style(cell.Style{Fg: cell.RGB(c, 1, 2)})
