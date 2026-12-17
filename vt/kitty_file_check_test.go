@@ -147,7 +147,6 @@ func TestKittyQueryLooksDoNotPileUp(t *testing.T) {
 	}
 }
 
-
 // TestKittyQueryBackToBackIsAnswered sends file queries one after another, as
 // kitten icat does. A finished look must free its slot before its answer
 // arrives, or the next query finds the slot taken and is refused.
