@@ -114,7 +114,6 @@ func TestWarmPartsDoNotAllocate(t *testing.T) {
 	for _, d := range []token.Depth{token.TrueColor, token.Color256, token.Color16} {
 		f := frame(t, 100, 20, d)
 		l := newList()
-		spark := []float64{1, 3, 2, 5, 4, 6, 8, 7}
 		start := f.Now
 		hints := []Hint{{"↑↓", "move", 2}, {"esc", "close", 1}}
 		draw := func() {
@@ -132,7 +131,6 @@ func TestWarmPartsDoNotAllocate(t *testing.T) {
 			Progress(f, 2, 8, 30, 0.62, ui.Accent)
 			Indeterminate(f, 2, 9, 30, start, ui.Info)
 			Spinner(f, 2, 10, start, ui.Accent)
-			Sparkline(f, 4, 10, 8, spark, ui.Info)
 			l.Draw(f, cell.Rect{X: 62, Y: 1, W: 30, H: 6}, drawRow)
 			Empty{Icon: 'x', Title: "No messages", Body: "Agents write here.", Hint: Hint{Key: "n", Label: "new"}}.Draw(f, cell.Rect{X: 62, Y: 8, W: 30, H: 8})
 			f.Restore(p)
@@ -148,7 +146,6 @@ func TestWarmPartsDoNotAllocate(t *testing.T) {
 func BenchmarkParts(b *testing.B) {
 	f := frame(b, 132, 40, token.TrueColor)
 	start := f.Now
-	spark := []float64{1, 3, 2, 5, 4, 6, 8, 7, 5, 6, 7, 8, 9, 7, 6, 5}
 	l := newList()
 	parts := []struct {
 		name string
@@ -164,7 +161,6 @@ func BenchmarkParts(b *testing.B) {
 		{"Checkbox", func() { Checkbox(f, 2, 5, "Start in a new worktree", true, 0) }},
 		{"Progress", func() { Progress(f, 2, 8, 40, 0.62, ui.Accent) }},
 		{"Spinner", func() { Spinner(f, 2, 10, start, ui.Accent) }},
-		{"Sparkline", func() { Sparkline(f, 4, 10, 16, spark, ui.Info) }},
 		{"List", func() { f.Begin(start); l.Draw(f, cell.Rect{X: 62, Y: 1, W: 40, H: 7}, drawRow) }},
 	}
 	for _, p := range parts {

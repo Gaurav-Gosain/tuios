@@ -29,7 +29,6 @@ var (
 	slotBar        = ui.DefineSlot("progress.bar", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
 	slotTrack      = ui.DefineSlot("progress.track", ui.Spec{Fg: ui.Border, Bg: ui.Fill})
 	slotSpinner    = ui.DefineSlot("spinner", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
-	slotSpark      = ui.DefineSlot("sparkline", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
 	slotEmptyIcon  = ui.DefineSlot("empty.icon", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
 )
 
@@ -389,27 +388,4 @@ func Spinner(f *ui.Frame, x, y int, start time.Time, tone ui.Tone) {
 		next = start.Add(time.Duration(k+2) * spinnerFrame)
 	}
 	f.Wake(next)
-}
-
-// Sparkline draws values in eighth blocks, one value a cell, scaled so the
-// largest value fills the cell. It draws the last w values.
-func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
-	if w <= 0 {
-		return
-	}
-	st := f.Style(slotSpark.Tone(tone), 0)
-	if len(values) > w {
-		values = values[len(values)-w:]
-	}
-	top := 0.0
-	for _, v := range values {
-		top = max(top, v)
-	}
-	for i, v := range values {
-		k := 0
-		if top > 0 {
-			k = min(max(int(v/top*7.99), 0), 7)
-		}
-		f.Set(x+i, y, f.Glyph.Spark[k], st)
-	}
 }
