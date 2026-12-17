@@ -15,21 +15,21 @@ type Scroll struct {
 	Offset int
 	// Content is the number of lines, View the number the view shows.
 	Content, View int
-	// Follow keeps the view on the last line while it sits there: content
-	// that grows pulls the view down with it. Scrolling up pauses it, and
-	// scrolling back to the end resumes it.
+	// Follow keeps the view on the last line: content that grows pulls the
+	// view down with it. Scrolling up pauses it, and scrolling back to the
+	// end resumes it.
 	Follow bool
 
 	pos  motion.Spring
 	live bool
+	away bool
 }
 
-// SetSize sets the content and view sizes. A view in follow mode that sat at
-// the end stays at the end.
+// SetSize sets the content and view sizes. A view in follow mode that was
+// not scrolled away from the end moves to the end.
 func (s *Scroll) SetSize(content, view int) {
-	atEnd := s.AtEnd()
 	s.Content, s.View = max(content, 0), max(view, 0)
-	if s.Follow && atEnd {
+	if s.Follow && !s.away {
 		s.Offset = s.Max()
 	}
 	s.clamp()
@@ -45,12 +45,14 @@ func (s *Scroll) Overflows() bool { return s.Content > s.View }
 func (s *Scroll) AtEnd() bool { return s.Offset >= s.Max() }
 
 // Following reports whether new content will pull the view down.
-func (s *Scroll) Following() bool { return s.Follow && s.AtEnd() }
+func (s *Scroll) Following() bool { return s.Follow && !s.away }
 
-// To moves the view so line n is the first visible line.
+// To moves the view so line n is the first visible line. Moving away from
+// the end pauses follow mode, and moving to the end resumes it.
 func (s *Scroll) To(n int) {
 	s.Offset = n
 	s.clamp()
+	s.away = s.Offset < s.Max()
 }
 
 // By moves the view n lines, down for a positive n.
@@ -90,10 +92,8 @@ func (s *Scroll) Shown(now time.Time, l motion.Level) float64 {
 		s.live = true
 		return t
 	}
+	s.pos.Target = t
 	s.pos.Update(now)
-	if s.pos.Target != t {
-		s.pos.Target = t
-	}
 	return s.pos.Pos
 }
 
