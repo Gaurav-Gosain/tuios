@@ -113,7 +113,7 @@ func waitScreen(t *testing.T, term *tuitest.Terminal, what string, markers ...st
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		for _, m := range markers {
-			if !strings.Contains(text, m) {
+			if !hintIn(text, m) {
 				return false
 			}
 		}
@@ -221,7 +221,7 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	}
 	sendKeys(t, term, tuitest.Esc, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "next hunk") && !strings.Contains(s.Text(), "esc back")
+		return !strings.Contains(s.Text(), "next hunk") && !hintIn(s.Text(), "esc back")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the review: %v\n%s", err, term.Snapshot())
 	}
@@ -247,7 +247,7 @@ func TestReviewOverlayAt80x24(t *testing.T) {
 	saveFrame(t, term, "review-compare-80x24")
 	sendKeys(t, term, tuitest.Esc, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "esc close")
+		return !hintIn(s.Text(), "esc close")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the review: %v\n%s", err, term.Snapshot())
 	}
@@ -969,7 +969,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 
 	sendKeys(t, term, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "esc close")
+		return !hintIn(s.Text(), "esc close")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the review: %v\n%s", err, term.Snapshot())
 	}

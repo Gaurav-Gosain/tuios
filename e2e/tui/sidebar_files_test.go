@@ -708,7 +708,8 @@ func pathPickerStaysInANarrowPane(t *testing.T, term *tuitest.Terminal, dir stri
 const pathPickerMark = "↵ type"
 
 func pathPickerOpen(s tuitest.Screen) bool {
-	return strings.Contains(s.Text(), pathPickerMark) || strings.Contains(s.Text(), "╭─ ")
+	text := s.Text()
+	return hintIn(text, pathPickerMark) || hintIn(text, "tab open") || strings.Contains(text, "╭─ ")
 }
 
 func waitPathPicker(term *tuitest.Terminal) error {
@@ -729,7 +730,8 @@ func pathPickerBox(s tuitest.Screen) (left, top, right, bottom int) {
 	col, row := -1, -1
 	for r := range rows {
 		for c := range cols {
-			if s.Cell(c, r).Content == "↵" && gridMatchesAt(s, c+1, r, " type") {
+			if s.Cell(c, r).Content == "↵" && (gridMatchesAt(s, c+1, r, " type") || gridMatchesAt(s, c+1, r, "  type")) ||
+				gridMatchesAt(s, c, r, "tab  open") || gridMatchesAt(s, c, r, "tab open") {
 				col, row = c, r
 			}
 		}

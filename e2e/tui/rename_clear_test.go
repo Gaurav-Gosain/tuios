@@ -170,7 +170,7 @@ func renameHint(t *testing.T, term *tuitest.Terminal, label string) (row, col in
 	_, rows := s.Size()
 	for r := range rows {
 		line := s.Line(r)
-		if !strings.Contains(line, "esc cancel") {
+		if !hintIn(line, "esc cancel") {
 			continue
 		}
 		if b := strings.Index(line, " "+label+" "); b >= 0 {

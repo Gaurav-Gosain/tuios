@@ -178,7 +178,7 @@ func TestCockpitGlobalKeysOverTheView(t *testing.T) {
 		t.Fatalf("press esc: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "ctrl+z undo") && strings.Contains(s.Text(), "esc close")
+		return !hintIn(s.Text(), "ctrl+z undo") && hintIn(s.Text(), "esc close")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the reply editor: %v\n%s", err, term.Snapshot())
 	}

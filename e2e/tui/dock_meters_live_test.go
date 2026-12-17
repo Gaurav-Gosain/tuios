@@ -71,7 +71,7 @@ func TestDockMetersFollowLiveSettings(t *testing.T) {
 					t.Fatalf("clear search: %v", err)
 				}
 				if err := term.WaitFor(func(s tuitest.Screen) bool {
-					return settingsOpen(s) && strings.Contains(s.Text(), "/ search")
+					return settingsOpen(s) && hintIn(s.Text(), "/ search")
 				}, uiTimeout); err != nil {
 					t.Fatalf("search did not clear: %v\n%s", err, term.Snapshot())
 				}

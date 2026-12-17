@@ -45,7 +45,7 @@ func TestCockpitLayout(t *testing.T) {
 	row := 20
 	mouseHover(t, term, 53, row)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return s.Cell(53, row).Content == "┃" && strings.Contains(ckKeyBar(s), "drag to resize")
+		return s.Cell(53, row).Content == "┃" && hintIn(ckKeyBar(s), "drag to resize")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the pointer on the edge did not light it or offer the drag: %q: %v\n%s", ckKeyBar(term.Screen()), err, term.Snapshot())
 	}

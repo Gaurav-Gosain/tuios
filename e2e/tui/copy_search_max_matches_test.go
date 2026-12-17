@@ -31,7 +31,7 @@ func TestCopySearchMatchLimitIsAnOption(t *testing.T) {
 			enterTerminalMode(t, term)
 			runInShell(t, term, `i=0; while [ $i -lt 150 ]; do echo CAPHIT; i=$((i+1)); done; echo CAPDONE-$((1+1))`, "CAPDONE-2", shellTimeout)
 			sendKeys(t, term, tuitest.Ctrl('b'), "[")
-			if err := term.WaitForText("hjkl move", uiTimeout); err != nil {
+			if err := waitHint(term, "hjkl move", uiTimeout); err != nil {
 				t.Fatalf("copy mode never opened: %v\n%s", err, term.Snapshot())
 			}
 			sendKeys(t, term, "/")

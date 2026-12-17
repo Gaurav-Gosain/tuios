@@ -129,7 +129,7 @@ func TestClientReleasesScrollbackCache(t *testing.T) {
 		}
 		time.Sleep(300 * time.Millisecond)
 		pressOn(c, tuitest.Ctrl('b'), "[")
-		waitScreen(c, "never opened copy mode", func(s string) bool { return strings.Contains(s, "y yank") })
+		waitScreen(c, "never opened copy mode", func(s string) bool { return hintIn(s, "y yank") })
 		pressOn(c, "g", "g")
 		waitScreen(c, "never scrolled back to "+oldest, func(s string) bool { return strings.Count(s, oldest) == 1 })
 	}
@@ -146,7 +146,7 @@ func TestClientReleasesScrollbackCache(t *testing.T) {
 		pressOn(c, "G")
 		waitScreen(c, "never scrolled back down", func(s string) bool { return !strings.Contains(s, oldest) })
 		pressOn(c, "q")
-		waitScreen(c, "never left copy mode", func(s string) bool { return !strings.Contains(s, "y yank") })
+		waitScreen(c, "never left copy mode", func(s string) bool { return !hintIn(s, "y yank") })
 	}
 	heap := func(c *client) int64 {
 		t.Helper()

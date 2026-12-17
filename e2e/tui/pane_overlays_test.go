@@ -12,19 +12,22 @@ import (
 )
 
 type stockLook struct {
+	filled                     bool
 	frameFg, frameBg, dialogBg tuitest.Color
+	bandBg                     tuitest.Color
 	paletteBg, paletteSel      tuitest.Color
 }
 
 var (
 	stockTrueColor = stockLook{
-		frameFg:    tuitest.Color{Kind: tuitest.ColorRGB, R: 0x85, G: 0x83, B: 0x92},
-		frameBg:    tuitest.Color{Kind: tuitest.ColorRGB, R: 0x20, G: 0x1f, B: 0x26},
-		dialogBg:   tuitest.Color{Kind: tuitest.ColorRGB, R: 0x20, G: 0x1f, B: 0x26},
-		paletteBg:  tuitest.Color{Kind: tuitest.ColorRGB, R: 0x3a, G: 0x39, B: 0x43},
-		paletteSel: tuitest.Color{Kind: tuitest.ColorRGB, R: 0x2d, G: 0x2c, B: 0x36},
+		filled:     true,
+		dialogBg:   tuitest.Color{Kind: tuitest.ColorRGB, R: 0x3a, G: 0x39, B: 0x43},
+		bandBg:     tuitest.Color{Kind: tuitest.ColorRGB, R: 0x2d, G: 0x2c, B: 0x36},
+		paletteBg:  tuitest.Color{Kind: tuitest.ColorRGB, R: 0x2d, G: 0x2c, B: 0x36},
+		paletteSel: tuitest.Color{Kind: tuitest.ColorRGB, R: 0x3f, G: 0x3e, B: 0x58},
 	}
-	stockSixteen = stockLook{
+	framedDialogBg = tuitest.Color{Kind: tuitest.ColorRGB, R: 0x20, G: 0x1f, B: 0x26}
+	stockSixteen   = stockLook{
 		frameFg: tuitest.Color{Kind: tuitest.ColorIndexed, Index: 8},
 	}
 )
@@ -89,6 +92,17 @@ func wantStockDialog(t *testing.T, term *tuitest.Terminal, art, name, what strin
 	err := term.WaitFor(func(s tuitest.Screen) bool {
 		var r strings.Builder
 		ok := true
+		if want.filled {
+			for _, p := range []cellProbe{{"top-left", b.x0, b.y0}, {"left", b.x0, b.y0 + 1}, {"padding", b.x0 + 1, b.y0 + 1}, {"band", b.x1, b.y1}} {
+				c := s.Cell(p.x, p.y)
+				fmt.Fprintf(&r, "%-12s (%d,%d) %q bg=%+v\n", p.name, p.x, p.y, c.Content, c.Bg)
+				if wantBg := want.dialogBg; p.name == "band" && c.Bg != want.bandBg || p.name != "band" && c.Bg != wantBg {
+					ok = false
+				}
+			}
+			report = r.String()
+			return ok
+		}
 		for _, p := range []cellProbe{{"top-left", b.x0, b.y0}, {"bottom-right", b.x1, b.y1}, {"top", b.x0 + 1, b.y0}, {"left", b.x0, b.y0 + 1}} {
 			c := s.Cell(p.x, p.y)
 			fmt.Fprintf(&r, "%-12s (%d,%d) %q fg=%+v bg=%+v\n", p.name, p.x, p.y, c.Content, c.Fg, c.Bg)
@@ -132,12 +146,12 @@ func TestPaneOverlaysStepRowsFromThePaneGround(t *testing.T) {
 	waitPaletteOpen(t, term, "to read its selected row")
 	var report string
 	err := term.WaitFor(func(s tuitest.Screen) bool {
-		p, ok := paletteRows(s)
+		p, groundX, groundY, ok := paletteRows(s)
 		if !ok {
 			report = "no palette yet"
 			return false
 		}
-		ground, sel := s.Cell(p.ruleStart, p.searchRow).Bg, s.Cell(p.ruleStart, p.selRow).Bg
+		ground, sel := s.Cell(groundX, groundY).Bg, s.Cell(p.ruleStart, p.selRow).Bg
 		var r strings.Builder
 		fmt.Fprintf(&r, "search line bg=%+v\nselected row bg=%+v\n", ground, sel)
 		good := ground == matchPaneBg && sel.Kind == tuitest.ColorRGB && sel != matchPaneBg && sel != stockTrueColor.paletteSel
@@ -159,25 +173,30 @@ func TestPaneOverlaysStepRowsFromThePaneGround(t *testing.T) {
 	alive(t, term, "after the pane overlay row check")
 }
 
-func paletteRows(s tuitest.Screen) (palettePanel, bool) {
-	var p palettePanel
+func paletteRows(s tuitest.Screen) (p palettePanel, groundX, groundY int, ok bool) {
 	p.titleRow = rowWith(s, paletteTitle)
 	if p.titleRow < 0 {
-		return p, false
+		return p, 0, 0, false
 	}
 	p.searchRow = p.titleRow + 2
-	col, w := longestEdgeRun(s.Line(p.titleRow + 3))
-	if w < 20 {
-		return p, false
+	if col, w := longestEdgeRun(s.Line(p.titleRow + 3)); w >= 20 {
+		p.ruleStart, p.ruleEnd = col, col+w
+		groundX, groundY = col, p.searchRow
+	} else {
+		_, col, found := textAt(s, paletteTitle, 0)
+		if !found {
+			return p, 0, 0, false
+		}
+		p.ruleStart, p.ruleEnd = col, col+20
+		groundX, groundY = col-2, p.titleRow
 	}
-	p.ruleStart, p.ruleEnd = col, col+w
-	for _, y := range []int{p.titleRow + 4, p.titleRow + 5} {
+	for y := p.titleRow + 4; y < p.titleRow+8; y++ {
 		if strings.Contains(s.Line(y), "›") {
 			p.selRow = y
-			return p, true
+			return p, groundX, groundY, true
 		}
 	}
-	return p, false
+	return p, 0, 0, false
 }
 
 func truecolorRGB(c tuitest.Color) color.Color { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 0xff} }

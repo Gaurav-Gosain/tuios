@@ -90,7 +90,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 			t.Fatalf("the hidden rename dialog drew a frame glyph:\n%s\n%s", region.String(), term.Snapshot())
 		}
 		for _, want := range []string{"rename", "save", "esc cancel"} {
-			if !strings.Contains(region.String(), want) {
+			if !hintIn(region.String(), want) {
 				t.Fatalf("the hidden rename dialog lost %q:\n%s\n%s", want, region.String(), term.Snapshot())
 			}
 		}
@@ -180,6 +180,25 @@ func rowCol(s tuitest.Screen, y int, text string) int {
 	return at[i]
 }
 
+func filledBox(s tuitest.Screen, y, x0 int, foot string) (overlayBox, bool) {
+	cols, rows := s.Size()
+	ground := s.Cell(x0, y).Bg
+	if ground.Kind == 0 {
+		return overlayBox{}, false
+	}
+	b := overlayBox{x0: x0, x1: x0, y0: y}
+	for b.x1+1 < cols && s.Cell(b.x1+1, y).Bg == ground {
+		b.x1++
+	}
+	for yy := y + 1; yy < rows; yy++ {
+		if strings.Contains(span(s.Line(yy), b.x0, b.x1+1), foot) {
+			b.y1 = yy
+			return b, b.x1-b.x0 > 10
+		}
+	}
+	return overlayBox{}, false
+}
+
 func renameBox(s tuitest.Screen) (overlayBox, bool) {
 	_, rows := s.Size()
 	for y := 0; y+2 < rows; y++ {
@@ -187,16 +206,25 @@ func renameBox(s tuitest.Screen) (overlayBox, bool) {
 		if tx < 0 {
 			continue
 		}
-		hx := rowCol(s, y+2, "esc cancel")
+		hint := "esc  cancel"
+		hx := rowCol(s, y+2, hint)
+		if hx < 0 {
+			hint = "esc cancel"
+			hx = rowCol(s, y+2, hint)
+		}
 		if hx < 0 {
 			continue
 		}
-		e := hx + len("esc cancel")
+		e := hx + len(hint)
 		x1 := e + 1
 		if strings.Contains(frameGlyphs, s.Cell(e+1, y+2).Content) {
 			x1 = e + 2
 		}
-		return overlayBox{x0: tx - 2, x1: x1, y0: y, y1: y + 2}, true
+		x0 := tx - 2
+		if !strings.Contains(frameGlyphs, s.Cell(x0, y).Content) || s.Cell(x0, y).Content == " " {
+			x0 = tx - 1
+		}
+		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 2}, true
 	}
 	return overlayBox{}, false
 }

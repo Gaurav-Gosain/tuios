@@ -53,7 +53,7 @@ func TestWheelBurstDrawsOncePerFrame(t *testing.T) {
 				if tc.copy {
 					sendKeys(t, term, tuitest.Ctrl('b'), "[")
 					waitUntil(t, "ctrl+b [ did not open copy mode", uiTimeout, func() (bool, string) {
-						return strings.Contains(term.Screen().Text(), "y yank"), term.Snapshot()
+						return hintIn(term.Screen().Text(), "y yank"), term.Snapshot()
 					})
 				}
 			}
@@ -62,7 +62,7 @@ func TestWheelBurstDrawsOncePerFrame(t *testing.T) {
 				case tc.copy:
 					sendKeys(t, term, "q")
 					waitUntil(t, "q did not leave copy mode", uiTimeout, func() (bool, string) {
-						return !strings.Contains(term.Screen().Text(), "y yank"), term.Snapshot()
+						return !hintIn(term.Screen().Text(), "y yank"), term.Snapshot()
 					})
 				case !tc.mouse:
 					wheelAt(t, term, col, row, tuitest.MouseWheelDown, notches)

@@ -57,7 +57,7 @@ func TestProfileFromSettingsAndThePalette(t *testing.T) {
 		t.Fatalf("type: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return screenHas(s, "› keyboard controls", "› Use keyboard controls")
+		return screenHas(s, "› Use keyboard controls")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the palette did not narrow to the keyboard controls row: %v\n%s", err, term.Snapshot())
 	}

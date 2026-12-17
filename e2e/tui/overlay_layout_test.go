@@ -310,7 +310,7 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	}
 	hy := -1
 	for r := y + 1; r < min(y+4, rows); r++ {
-		if strings.Contains(span(s.Line(r), left, left+width), hint) {
+		if hintIn(span(s.Line(r), left, left+width), hint) {
 			hy = r
 			break
 		}
@@ -319,9 +319,13 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 		t.Fatalf("no %q under %q\n%s", hint, message, term.Snapshot())
 	}
 	hline := s.Line(hy)
-	hstart := runeCol(hline, hint)
-	if d := hstart + len(hint)/2 - (left + width/2); d < -1 || d > 1 {
-		t.Errorf("the hint %q is centred on column %d, the body's middle is %d\n%s", hint, hstart+len(hint)/2, left+width/2, term.Snapshot())
+	shown := hint
+	if k, l, ok := strings.Cut(hint, " "); ok && !strings.Contains(hline, hint) {
+		shown = k + "  " + l
+	}
+	hstart := runeCol(hline, shown)
+	if d := hstart + len(shown)/2 - (left + width/2); d < -1 || d > 1 {
+		t.Errorf("the hint %q is centred on column %d, the body's middle is %d\n%s", hint, hstart+len(shown)/2, left+width/2, term.Snapshot())
 	}
 }
 
@@ -452,9 +456,9 @@ func checkWhichKeyFramed(t *testing.T, term *tuitest.Terminal) {
 // hints of least weight as a whole, and "esc close" always keeps its label.
 //
 // The footer is "↵ go   @ # ! filter   ctrl+r rename   ctrl+d delete   esc
-// close", 63 cells. At 50 columns the panel's body is 46 wide: the short
-// modifiers and dropping "^d delete" are enough. At 44 and 40 "^r rename"
-// goes too.
+// close" with each key in a chip, 73 cells. At 58 columns the panel's body is
+// 54 wide: the short modifiers and dropping "^d delete" are enough. At 50 and
+// 46 "^r rename" goes too.
 //
 // How this could pass wrongly, written down first:
 //   - The footer could be read off a stale frame: it is read once go-to's
@@ -463,16 +467,16 @@ func checkWhichKeyFramed(t *testing.T, term *tuitest.Terminal) {
 //     is required to hold none of the hint keys.
 //
 // Negative control (NEGATIVE_CONTROLS.md): with footerRows wrapping as it did,
-// the 50-column case fails on the footer taking two rows and on "ctrl+r"
+// the 58-column case fails on the footer taking two rows and on "ctrl+r"
 // never becoming "^r".
 func TestHintFootersShortenInTiers(t *testing.T) {
 	cases := []struct {
 		cols       int
 		want, gone []string
 	}{
-		{cols: 50, want: []string{"^r rename", "esc close"}, gone: []string{"ctrl+", "^d"}},
-		{cols: 44, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
-		{cols: 40, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
+		{cols: 58, want: []string{"^r rename", "esc close"}, gone: []string{"ctrl+", "^d"}},
+		{cols: 50, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
+		{cols: 46, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
 	}
 	for _, c := range cases {
 		t.Run(itoa(c.cols)+"cols", func(t *testing.T) {
@@ -498,14 +502,14 @@ func TestHintFootersShortenInTiers(t *testing.T) {
 			y := rowWith(s, "esc close")
 			_, rows := s.Size()
 			for r := rows - 1; r > y; r-- {
-				if strings.Contains(s.Line(r), "esc close") {
+				if hintIn(s.Line(r), "esc close") {
 					y = r
 					break
 				}
 			}
 			footer := s.Line(y)
 			for _, w := range c.want {
-				if !strings.Contains(footer, w) {
+				if !hintIn(footer, w) {
 					t.Errorf("the footer %q does not hold %q\n%s", footer, w, term.Snapshot())
 				}
 			}

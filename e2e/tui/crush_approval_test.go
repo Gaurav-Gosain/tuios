@@ -47,7 +47,7 @@ func openCrushPeek(t *testing.T, term *tuitest.Terminal, base, summary, shown, f
 		text := s.Text()
 		return strings.Contains(text, "Tool bash") && strings.Contains(text, shown) &&
 			strings.Contains(text, "Allow for Session") &&
-			strings.Contains(text, "Approval: ") && strings.Contains(text, "A always")
+			strings.Contains(text, "Approval: ") && hintIn(text, "A always")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the peek never showed Crush's dialog: %v\n%s", err, term.Snapshot())
 	}

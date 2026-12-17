@@ -114,7 +114,7 @@ func TestAnImagePasteShowsTheImageInACard(t *testing.T) {
 		t.Fatalf("no card, or no picture placed in it: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "card", hostPictures(t, []byte(host.String()))...)
-	if !strings.Contains(term.Screen().Text(), ".png│") {
+	if !regexp.MustCompile(`\.png ?│`).MatchString(term.Screen().Text()) {
 		t.Errorf("the card's line lost the end of the file name\n%s", term.Snapshot())
 	}
 
