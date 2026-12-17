@@ -23,11 +23,14 @@ func TestKeyWithOptionsIsNotAdmitted(t *testing.T) {
 	withCommand, commandLine := newTestKey(t)
 	withFrom, fromLine := newTestKey(t)
 	restricted, restrictLine := newTestKey(t)
+	twice, twiceLine := newTestKey(t)
 
 	file := "command=\"/bin/true\" " + commandLine +
 		"from=\"10.255.255.1\" " + fromLine +
 		"restrict " + restrictLine +
-		plainLine
+		"command=\"/bin/true\" " + twiceLine +
+		plainLine +
+		twiceLine
 	keysFile := writeFile(t, filepath.Join(t.TempDir(), "authorized_keys"), file, 0o600)
 	addr := startAuthenticatedServer(t, keysFile)
 
@@ -38,6 +41,7 @@ func TestKeyWithOptionsIsNotAdmitted(t *testing.T) {
 		{"command=", withCommand},
 		{"from=", withFrom},
 		{"restrict", restricted},
+		{"command= on its first line and none on a later line", twice},
 	} {
 		t.Run("a key with "+tc.name+" is refused", func(t *testing.T) {
 			client, err := dialSSH(addr, []gossh.AuthMethod{gossh.PublicKeys(tc.signer)})
