@@ -167,19 +167,19 @@ func (s *Split) Update(ev ui.Event) ui.Action {
 		if !s.Focused {
 			return ui.Action{}
 		}
-		back, fwd := "left", "right"
-		if s.Axis == Vertical {
-			back, fwd = "up", "down"
-		}
 		lo, hi := s.limits()
-		switch ev.Key {
-		case back:
+		k := ev.Key
+		if s.Axis == Vertical {
+			k = across(k)
+		}
+		switch k {
+		case "left":
 			s.Grow(-1)
-		case fwd:
+		case "right":
 			s.Grow(1)
-		case "shift+" + back:
+		case "shift+left":
 			s.Grow(-5)
-		case "shift+" + fwd:
+		case "shift+right":
 			s.Grow(5)
 		case "home":
 			s.Ratio = lo
@@ -221,6 +221,22 @@ func (s *Split) Update(ev ui.Event) ui.Action {
 		}
 	}
 	return ui.Action{}
+}
+
+func across(k string) string {
+	switch k {
+	case "up":
+		return "left"
+	case "down":
+		return "right"
+	case "shift+up":
+		return "shift+left"
+	case "shift+down":
+		return "shift+right"
+	case "left", "right", "shift+left", "shift+right":
+		return ""
+	}
+	return k
 }
 
 // Dragging reports whether the handle is held.

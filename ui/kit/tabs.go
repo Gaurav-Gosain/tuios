@@ -242,9 +242,9 @@ func (t *Tabs) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.KeyEvent:
 		switch ev.Key {
-		case "left", "h", "shift+tab":
+		case "left", "h":
 			return t.set(t.Active - 1)
-		case "right", "l", "tab":
+		case "right", "l":
 			return t.set(t.Active + 1)
 		case "home":
 			return t.set(0)
