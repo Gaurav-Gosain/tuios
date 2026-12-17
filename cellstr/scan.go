@@ -38,6 +38,14 @@ func load64(s string, i int) uint64 {
 }
 
 func asciiEnd(s string, i int) int {
+	j := asciiRun(s, i)
+	if j > i && j < len(s) && s[j] >= 0x80 {
+		j--
+	}
+	return j
+}
+
+func asciiRun(s string, i int) int {
 	j := i
 	for j+8 <= len(s) {
 		x := load64(s, j)
@@ -48,9 +56,6 @@ func asciiEnd(s string, i int) int {
 	}
 	for j < len(s) && s[j] >= 0x20 && s[j] < 0x7f {
 		j++
-	}
-	if j > i && j < len(s) && s[j] >= 0x80 {
-		j--
 	}
 	return j
 }
@@ -276,14 +281,40 @@ func Next(s string) (size, width int, kind Kind) {
 func Width(s string) int {
 	w := 0
 	for i := 0; i < len(s); {
-		if j := asciiEnd(s, i); j > i {
-			w += j - i
-			i = j
-			continue
+		c := s[i]
+		if c >= 0x20 && c < 0x7f {
+			j := i + 1
+			if x := uint64(0); i+8 <= len(s) {
+				x = load64(s, i)
+				if ((x-lo20)|(x+lo01)|x)&hi80 == 0 {
+					j = asciiRun(s, i+8)
+				}
+			}
+			for j < len(s) && s[j] >= 0x20 && s[j] < 0x7f {
+				j++
+			}
+			if j < len(s) && s[j] >= 0x80 {
+				j--
+			}
+			if j > i {
+				w += j - i
+				i = j
+				continue
+			}
 		}
-		switch c := s[i]; {
+		switch {
 		case c == 0x1b:
-			i += csiFast(s, i)
+			if i+2 < len(s) && s[i+1] == '[' {
+				j := i + 2
+				for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f {
+					j++
+				}
+				if j < len(s) && s[j] >= 0x40 && s[j] <= 0x7e {
+					i = j + 1
+					continue
+				}
+			}
+			i += escLen(s, i)
 		case c < 0x20 || c == 0x7f:
 			i++
 		default:
@@ -293,11 +324,6 @@ func Width(s string) int {
 		}
 	}
 	return w
-}
-
-func csiFast(s string, i int) int {
-	n := csiFastScan(s, i)
-	return max(n, -n)
 }
 
 func csiFastScan(s string, i int) int {
