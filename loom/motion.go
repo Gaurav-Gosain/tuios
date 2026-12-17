@@ -2,13 +2,11 @@ package loom
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"slices"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cell"
 	"tuios.dev/tml"
 )
 
@@ -80,7 +78,7 @@ type motion struct {
 
 type ghost struct {
 	r     Rect
-	cells []uv.Cell
+	cells []cell.Cell
 	eff   effect
 	start time.Time
 	dur   time.Duration
@@ -297,13 +295,13 @@ func (s *Surface) parentAlive(m *motion) bool {
 }
 
 func (s *Surface) addGhost(b *box, e effect) {
-	r := b.rect.Intersect(s.buf.Bounds())
+	r := b.rect.Intersect(rect(0, 0, s.buf.W, s.buf.H))
 	if r.Empty() || len(s.ghosts) >= maxGhosts {
 		return
 	}
-	cells := make([]uv.Cell, 0, r.Dx()*r.Dy())
+	cells := make([]cell.Cell, 0, r.Dx()*r.Dy())
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		cells = append(cells, s.buf.Line(y)[r.Min.X:r.Max.X]...)
+		cells = append(cells, s.buf.Row(y)[r.Min.X:r.Max.X]...)
 	}
 	switch e {
 	case fxSlideUp:
@@ -339,28 +337,28 @@ func (s *Surface) playEnter(b *box, c *canvas) {
 	if p >= 1 {
 		return
 	}
-	vis := b.rect.Intersect(c.clip).Intersect(s.buf.Bounds())
+	vis := b.rect.Intersect(c.clip).Intersect(rect(0, 0, s.buf.W, s.buf.H))
 	if vis.Empty() {
 		return
 	}
 	n := vis.Dx() * vis.Dy()
 	if cap(s.fxCells) < n {
-		s.fxCells = make([]uv.Cell, n)
+		s.fxCells = make([]cell.Cell, n)
 	}
 	own := s.fxCells[:0]
 	for y := vis.Min.Y; y < vis.Max.Y; y++ {
-		own = append(own, s.buf.Line(y)[vis.Min.X:vis.Max.X]...)
+		own = append(own, s.buf.Row(y)[vis.Min.X:vis.Max.X]...)
 	}
 	ground := "panel"
 	if b.parent != nil && b.parent.ground != "" {
 		ground = b.parent.ground
 	}
-	under := uv.Cell{Content: " ", Width: 1, Style: uv.Style{Bg: s.pal.Color(ground)}}
+	under := cell.BlankStyle(s.pens.id(cell.Default, s.pal.cell(ground), 0, ""))
 	s.fxDraw(b.mo.enter, p, vis, own, &under)
 }
 
 func (s *Surface) drawGhosts() {
-	bounds := s.buf.Bounds()
+	bounds := rect(0, 0, s.buf.W, s.buf.H)
 	for _, g := range s.ghosts {
 		if !g.r.In(bounds) {
 			continue
@@ -372,9 +370,9 @@ func (s *Surface) drawGhosts() {
 	}
 }
 
-func (s *Surface) fxDraw(e effect, p float64, r Rect, own []uv.Cell, under *uv.Cell) {
+func (s *Surface) fxDraw(e effect, p float64, r Rect, own []cell.Cell, under *cell.Cell) {
 	w, h := r.Dx(), r.Dy()
-	at := func(lx, ly int) *uv.Cell {
+	at := func(lx, ly int) *cell.Cell {
 		if lx < 0 || ly < 0 || lx >= w || ly >= h {
 			return nil
 		}
@@ -397,11 +395,13 @@ func (s *Surface) fxDraw(e effect, p float64, r Rect, own []uv.Cell, under *uv.C
 	}
 	cx, cy := float64(w)/2, float64(h)/2
 	r2 := (cx*cx + 4*cy*cy) * p * p
-	s.fxBase, s.fxFg = s.fadeGround(), s.pal.Color("fg")
+	s.fxBase, s.fxFg = s.fadeGround(), s.pal.cell("fg")
 	step := uint32(p * 48)
-	accent := s.pal.Color("accent-bright")
+	accent := s.pal.cell("accent-bright")
+	tab := s.buf.Tab
 	for ly := range h {
-		line := s.buf.Line(r.Min.Y + ly)
+		s.buf.Touch(r.Min.Y + ly)
+		line := s.buf.Row(r.Min.Y + ly)
 		shownPrev := true
 		for lx := range w {
 			x := r.Min.X + lx
@@ -409,7 +409,7 @@ func (s *Surface) fxDraw(e effect, p float64, r Rect, own []uv.Cell, under *uv.C
 			if under != nil {
 				u = *under
 			}
-			var out uv.Cell
+			var out cell.Cell
 			o := at(lx, ly)
 			shown := true
 			switch e {
@@ -435,11 +435,13 @@ func (s *Surface) fxDraw(e effect, p float64, r Rect, own []uv.Cell, under *uv.C
 				switch {
 				case float64(ly)+1 <= front:
 					out = *o
-				case float64(ly) < front && o.Width == 1 && o.Content != " " && o.Content != "":
+				case float64(ly) < front && o.Width == 1 && (o.Rune != ' ' || o.Flags != 0):
 					out = *o
 					i := int(hash01(lx, ly, step) * float64(len(decodeGlyphs)))
-					out.Content = decodeGlyphs[i : i+1]
-					out.Style.Fg, out.Style.Attrs = accent, attrBold
+					out.Rune, out.Flags = uint32(decodeGlyphs[i]), 0
+					st := tab.StyleOf(o.Style)
+					st.Fg, st.Attrs = accent, cell.Bold
+					out.Style = tab.Style(st)
 				default:
 					out, shown = u, false
 				}
@@ -458,108 +460,113 @@ func (s *Surface) fxDraw(e effect, p float64, r Rect, own []uv.Cell, under *uv.C
 
 const decodeGlyphs = `0123456789ABCDEF:=+*<>|/\`
 
-func mendRow(line uv.Line, x0, x1 int) {
+func mendRow(line []cell.Cell, x0, x1 int) {
 	for x := max(x0-1, 0); x < min(x1+1, len(line)); x++ {
 		c := &line[x]
 		switch {
 		case c.Width > 1 && (x+1 >= len(line) || line[x+1].Width != 0):
-			c.Content, c.Width = " ", 1
+			*c = cell.BlankStyle(c.Style)
 		case c.Width == 0 && (x == 0 || line[x-1].Width < 2):
-			c.Content, c.Width = " ", 1
+			*c = cell.BlankStyle(c.Style)
 		}
 	}
 }
 
-func (s *Surface) fadeCell(o, u uv.Cell, p float64) uv.Cell {
+func (s *Surface) fadeCell(o, u cell.Cell, p float64) cell.Cell {
 	if p >= 1 {
 		return o
 	}
+	tab := s.buf.Tab
 	base := s.fxBase
-	if base == nil {
+	if base == cell.Default {
 		switch {
 		case p < 1.0/3:
 			return u
 		case p < 2.0/3:
-			o.Style.Attrs |= attrFaint
+			st := tab.StyleOf(o.Style)
+			st.Attrs |= cell.Faint
+			o.Style = tab.Style(st)
 		}
 		return o
 	}
-	ub := cmpColor(u.Style.Bg, base)
-	ob := cmpColor(o.Style.Bg, ub)
+	ust, ost := tab.StyleOf(u.Style), tab.StyleOf(o.Style)
+	ub := cmpColor(ust.Bg, base)
+	ob := cmpColor(ost.Bg, ub)
 	bg := s.mix(ub, ob, p)
-	out := o
-	blankUnder := u.Content == " " || u.Content == ""
+	out, st := o, ost
+	blankUnder := u.Width == 0 || (u.Rune == ' ' && u.Flags == 0)
 	switch {
 	case blankUnder:
-		out.Style.Fg = s.mix(bg, cmpColor(o.Style.Fg, s.fxFg), p)
+		st.Fg = s.mix(bg, cmpColor(ost.Fg, s.fxFg), p)
 	case p < 0.5 && u.Width == 1 && o.Width == 1:
-		out = u
-		out.Style.Fg = s.mix(cmpColor(u.Style.Fg, s.fxFg), bg, 2*p)
+		out, st = u, ust
+		st.Fg = s.mix(cmpColor(ust.Fg, s.fxFg), bg, 2*p)
 	default:
-		out.Style.Fg = s.mix(bg, cmpColor(o.Style.Fg, s.fxFg), 2*p-1)
+		st.Fg = s.mix(bg, cmpColor(ost.Fg, s.fxFg), 2*p-1)
 	}
-	if u.Style.Bg == nil && o.Style.Bg == nil {
-		out.Style.Bg = nil
+	if ust.Bg == cell.Default && ost.Bg == cell.Default {
+		st.Bg = cell.Default
 	} else {
-		out.Style.Bg = bg
+		st.Bg = bg
 	}
+	out.Style = tab.Style(st)
 	return out
 }
 
-func (s *Surface) fadeGround() color.Color {
+func (s *Surface) fadeGround() cell.Color {
 	if s.pal.Depth > Color256 {
-		return nil
+		return cell.Default
 	}
-	if c := s.pal.Color(s.ground()); c != nil {
+	if c := s.pal.cell(s.ground()); c != cell.Default {
 		return c
 	}
-	if c := s.pal.Color("canvas"); c != nil {
+	if c := s.pal.cell("canvas"); c != cell.Default {
 		return c
 	}
-	return s.pal.Color("panel")
+	return s.pal.cell("panel")
 }
 
-func cmpColor(c, or color.Color) color.Color {
-	if c == nil {
+func cmpColor(c, or cell.Color) cell.Color {
+	if c == cell.Default {
 		return or
 	}
 	return c
 }
 
 type mixKey struct {
-	a, b color.RGBA
+	a, b cell.Color
 	k    uint8
 }
 
 type lastMix struct {
-	a, b, c color.Color
+	a, b, c cell.Color
 	k       uint8
 	ok      bool
 }
 
-func (s *Surface) mix(a, b color.Color, t float64) color.Color {
+func (s *Surface) mix(a, b cell.Color, t float64) cell.Color {
 	k := uint8(math.Round(min(max(t, 0), 1) * 16))
 	switch {
-	case a == nil || k >= 16 || a == b:
+	case a == cell.Default || k >= 16 || a == b:
 		return b
-	case b == nil || k == 0:
+	case b == cell.Default || k == 0:
 		return a
 	}
 	if l := &s.lastMix; l.ok && l.k == k && l.a == a && l.b == b {
 		return l.c
 	}
-	key := mixKey{toRGBA(a), toRGBA(b), k}
+	key := mixKey{a, b, k}
 	if c, ok := s.mixes[key]; ok {
 		s.lastMix = lastMix{a: a, b: b, k: k, c: c, ok: true}
 		return c
 	}
 	if s.mixes == nil || len(s.mixes) > 4096 {
-		s.mixes = map[mixKey]color.Color{}
+		s.mixes = map[mixKey]cell.Color{}
 	}
-	m := mixRGB(key.a, key.b, float64(k)/16)
-	var c color.Color = m
+	m := mixRGB(rgbaOf(a), rgbaOf(b), float64(k)/16)
+	c := cell.RGB(m.R, m.G, m.B)
 	if s.pal.Depth == Color256 {
-		c = ansi.IndexedColor(nearest256(m))
+		c = cell.Index(nearest256(m))
 	}
 	s.mixes[key] = c
 	return c
@@ -594,7 +601,7 @@ func (s *Surface) paintSkeleton(b *box, c *canvas) {
 		ph := float64(s.now.Sub(b.mo.start)%shimmerPeriod) / float64(shimmerPeriod)
 		center = -band + ph*(float64(w+2*h)+2*band)
 	}
-	track, lit := s.pal.Color(RoleTrack), s.pal.Color("dim")
+	track, lit := s.pal.cell(RoleTrack), s.pal.cell("dim")
 	last := h - 1
 	if h >= 3 && last%3 == 2 {
 		last--
@@ -621,12 +628,9 @@ func (s *Surface) paintSkeleton(b *box, c *canvas) {
 					g = "="
 				}
 			}
-			cell := uv.Cell{Content: g, Width: 1, Style: uv.Style{Fg: fg}}
-			if under := c.buf.CellAt(in.Min.X+x, in.Min.Y+y); under != nil {
-				cell.Style.Bg = under.Style.Bg
-			}
-			if (image.Point{in.Min.X + x, in.Min.Y + y}).In(c.clip) {
-				c.buf.Line(in.Min.Y + y)[in.Min.X+x] = cell
+			px, py := in.Min.X+x, in.Min.Y+y
+			if (image.Point{px, py}).In(c.clip) && px < c.buf.W && py < c.buf.H {
+				c.buf.Set(px, py, c.pens.cell(g, 1, c.pens.id(fg, c.bgAt(px, py), 0, "")))
 			}
 		}
 	}

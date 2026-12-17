@@ -40,7 +40,7 @@ func rows(buf *Buffer) []string {
 	for y := 0; y < buf.Height(); y++ {
 		var b strings.Builder
 		for x := 0; x < buf.Width(); x++ {
-			if c := buf.b.CellAt(x, y); c.Width > 0 {
+			if c := buf.uvAt(x, y); c.Width > 0 {
 				b.WriteString(c.Content)
 			}
 		}
@@ -85,7 +85,7 @@ func sameAsFresh(t testing.TB, s *Surface, w, h int) {
 	want := f.Render(w, h)
 	for y := range h {
 		for x := range w {
-			a, b := got.b.CellAt(x, y), want.b.CellAt(x, y)
+			a, b := got.uvAt(x, y), want.uvAt(x, y)
 			if a.Content != b.Content || a.Width != b.Width || !a.Style.Equal(&b.Style) {
 				t.Fatalf("cell %d,%d: incremental %q %+v, fresh %q %+v\nincremental:\n%s\nfresh:\n%s", x, y,
 					a.Content, a.Style, b.Content, b.Style, strings.Join(rows(got), "\n"), strings.Join(rows(want), "\n"))
@@ -648,7 +648,7 @@ func TestLinkNeedsConfirm(t *testing.T) {
 	s := mustSurface(t, src)
 	buf := s.Render(30, 1)
 	for x := range 30 {
-		if c := buf.b.CellAt(x, 0); c.Link.URL != "" {
+		if c := buf.uvAt(x, 0); c.Link.URL != "" {
 			t.Fatalf("cell %d carries an OSC 8 link", x)
 		}
 	}
@@ -658,7 +658,7 @@ func TestLinkNeedsConfirm(t *testing.T) {
 	}
 	doc, _, _ := tml.Check([]byte(src), nil)
 	s2, _ := New(doc, &Options{Hyperlinks: true})
-	if c := s2.Render(30, 1).b.CellAt(5, 0); c.Link.URL != "https://tuios.dev" {
+	if c := s2.Render(30, 1).uvAt(5, 0); c.Link.URL != "https://tuios.dev" {
 		t.Fatalf("with Hyperlinks the cell has link %q", c.Link.URL)
 	}
 }

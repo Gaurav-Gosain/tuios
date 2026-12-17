@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 )
@@ -79,7 +80,9 @@ func roleIndex(name string) int {
 type Palette struct {
 	Depth     Depth
 	colors    []color.Color
+	cells     []cell.Color
 	fades     map[string]color.Color
+	fadeCells map[string]cell.Color
 	fadesOnce sync.Once
 }
 
@@ -88,7 +91,7 @@ type Palette struct {
 // back to mute, cursor to surface, pill to fg, the tints and the series to
 // the status colours. At ASCII depth every colour is dropped.
 func NewPalette(d Depth, roles map[string]color.Color) *Palette {
-	p := &Palette{Depth: d, colors: make([]color.Color, len(roleNames))}
+	p := &Palette{Depth: d, colors: make([]color.Color, len(roleNames)), cells: make([]cell.Color, len(roleNames))}
 	if d == ASCII {
 		return p
 	}
@@ -109,6 +112,9 @@ func NewPalette(d Depth, roles map[string]color.Color) *Palette {
 		if i := roleIndex(f[0]); p.colors[i] == nil {
 			p.colors[i] = p.colors[roleIndex(f[1])]
 		}
+	}
+	for i, c := range p.colors {
+		p.cells[i] = toCell(c)
 	}
 	return p
 }
@@ -165,8 +171,30 @@ func (p *Palette) Color(role string) color.Color {
 	if !strings.Contains(role, "/") {
 		return nil
 	}
-	p.fadesOnce.Do(func() { p.fades = p.makeFades() })
+	p.fadesOnce.Do(p.loadFades)
 	return p.fades[role]
+}
+
+func (p *Palette) loadFades() {
+	p.fades = p.makeFades()
+	p.fadeCells = make(map[string]cell.Color, len(p.fades))
+	for k, c := range p.fades {
+		p.fadeCells[k] = toCell(c)
+	}
+}
+
+func (p *Palette) cell(role string) cell.Color {
+	if p == nil || role == "" {
+		return cell.Default
+	}
+	if i := roleIndex(role); i >= 0 {
+		return p.cells[i]
+	}
+	if !strings.Contains(role, "/") {
+		return cell.Default
+	}
+	p.fadesOnce.Do(p.loadFades)
+	return p.fadeCells[role]
 }
 
 func (p *Palette) grounded() bool { return p.Color("panel") != nil }

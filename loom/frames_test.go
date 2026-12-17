@@ -133,7 +133,7 @@ func toGrid(buf *Buffer) *shot.Grid {
 	g := shot.NewGrid(buf.Width(), buf.Height(), shotPalette.FG, shotPalette.BG)
 	for y := 0; y < buf.Height(); y++ {
 		for x := 0; x < buf.Width(); x++ {
-			if c := buf.b.CellAt(x, y); c != nil {
+			if c := buf.uvAt(x, y); c != nil {
 				g.Cells[y][x] = shot.MakeCell(c.Content, c.Width, c.Style, c.Link, shotPalette)
 			}
 		}

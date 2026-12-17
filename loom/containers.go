@@ -540,7 +540,7 @@ func Frame(dst *Buffer, r Rect, title, label string, p *Palette, focused bool) {
 	if p.Depth == ASCII {
 		g = &asciiGlyphs
 	}
-	c := &canvas{buf: buf, clip: r.Intersect(buf.Bounds()), pal: p, g: g}
+	c := &canvas{buf: buf, pens: &pens{tab: buf.Tab}, clip: r.Intersect(rect(0, 0, buf.W, buf.H)), pal: p, g: g}
 	c.fill(r, "panel")
 	edge := "edge"
 	if focused {

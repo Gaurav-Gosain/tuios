@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cell"
 )
 
 // Rect is a rectangle of cells.
@@ -15,12 +15,12 @@ type Rect = image.Rectangle
 func rect(x, y, w, h int) Rect { return image.Rect(x, y, x+max(w, 0), y+max(h, 0)) }
 
 const (
-	attrBold      = uv.AttrBold
-	attrFaint     = uv.AttrFaint
-	attrItalic    = uv.AttrItalic
-	attrReverse   = uv.AttrReverse
-	attrStrike    = uv.AttrStrikethrough
-	attrUnderline = uv.AttrRapidBlink
+	attrBold uint8 = 1 << iota
+	attrFaint
+	attrItalic
+	attrReverse
+	attrStrike
+	attrUnderline
 )
 
 type style struct {
@@ -32,7 +32,8 @@ type style struct {
 func (s style) with(bits uint8) style { s.attrs |= bits; return s }
 
 type canvas struct {
-	buf   *uv.Buffer
+	buf   *cell.Buffer
+	pens  *pens
 	clip  Rect
 	pal   *Palette
 	g     *glyphs
@@ -49,49 +50,44 @@ func (c *canvas) withClip(r Rect) *canvas {
 
 func (c *canvas) fill(r Rect, ground string) {
 	r = r.Intersect(c.clip)
-	bg := c.pal.Color(ground)
-	cell := uv.Cell{Content: " ", Width: 1, Style: uv.Style{Bg: bg}}
+	if r.Empty() {
+		return
+	}
+	id := c.pens.id(cell.Default, c.pal.cell(ground), 0, "")
 	if c.cells != nil {
 		*c.cells += r.Dx() * r.Dy()
 	}
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		line := c.buf.Line(y)
-		for x := r.Min.X; x < r.Max.X; x++ {
-			line.Set(x, &cell)
-			if c.links != nil {
+	c.buf.Fill(cell.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}, cell.BlankStyle(id))
+	if c.links != nil {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
 				delete(c.links, image.Point{x, y})
 			}
 		}
 	}
 }
 
-func (c *canvas) resolve(st style, under *uv.Cell) uv.Style {
+func (c *canvas) bgAt(x, y int) cell.Color {
+	return c.buf.Tab.StyleOf(c.buf.Cells[y*c.buf.W+x].Style).Bg
+}
+
+func (c *canvas) put(x, y int, g string, w int, st style) {
+	if !(image.Point{x, y}.In(c.clip)) || x+w > c.clip.Max.X || y < 0 || y >= c.buf.H || x < 0 || x >= c.buf.W {
+		return
+	}
 	fg := st.fg
 	if fg == "" {
 		fg = "fg"
 	}
-	out := uv.Style{Fg: c.pal.Color(fg), Attrs: st.attrs &^ attrUnderline}
-	if st.attrs&attrUnderline != 0 {
-		out.Underline = uv.UnderlineSingle
+	bg := c.pal.cell(st.bg)
+	if st.bg == "" {
+		bg = c.bgAt(x, y)
 	}
-	switch {
-	case st.bg != "":
-		out.Bg = c.pal.Color(st.bg)
-	case under != nil:
-		out.Bg = under.Style.Bg
+	link := ""
+	if st.link != "" && c.osc8 {
+		link = st.link
 	}
-	return out
-}
-
-func (c *canvas) put(x, y int, g string, w int, st style) {
-	if !(image.Point{x, y}.In(c.clip)) || x+w > c.clip.Max.X {
-		return
-	}
-	line := c.buf.Line(y)
-	if line == nil {
-		return
-	}
-	cell := uv.Cell{Content: g, Width: w, Style: c.resolve(st, line.At(x))}
+	id := c.pens.id(c.pal.cell(fg), bg, st.attrs, link)
 	if c.links != nil {
 		if st.link != "" {
 			for k := range w {
@@ -103,18 +99,74 @@ func (c *canvas) put(x, y int, g string, w int, st style) {
 			}
 		}
 	}
-	if st.link != "" && c.osc8 {
-		cell.Link = uv.NewLink(st.link)
-	}
 	if c.cells != nil {
 		*c.cells += w
 	}
-	for k := 1; k < w; k++ {
-		if under := line.At(x + k); under != nil && under.Width != 1 {
-			line.Set(x+k, nil)
+	c.buf.Set(x, y, c.pens.cell(g, w, id))
+}
+
+type pens struct {
+	tab *cell.Table
+	gen uint32
+	m   map[penKey]uint16
+}
+
+type penKey struct {
+	fg, bg cell.Color
+	attrs  uint8
+	link   string
+}
+
+func (p *pens) id(fg, bg cell.Color, attrs uint8, link string) uint16 {
+	if p.m == nil || p.gen != p.tab.Gen() {
+		if p.m == nil {
+			p.m = map[penKey]uint16{}
 		}
+		clear(p.m)
+		p.gen = p.tab.Gen()
 	}
-	line.Set(x, &cell)
+	k := penKey{fg, bg, attrs, link}
+	if id, ok := p.m[k]; ok {
+		return id
+	}
+	st := cell.Style{Fg: fg, Bg: bg, Attrs: cellAttrs(attrs)}
+	if attrs&attrUnderline != 0 {
+		st.Underline = cell.SingleUnderline
+	}
+	if link != "" {
+		st.Link = p.tab.Link(link, "")
+	}
+	id := p.tab.Style(st)
+	p.m[k] = id
+	return id
+}
+
+func (p *pens) cell(g string, w int, id uint16) cell.Cell {
+	r, n := utf8.DecodeRuneInString(g)
+	if n == len(g) {
+		return cell.Cell{Rune: uint32(r), Style: id, Width: uint8(w)}
+	}
+	return cell.Cell{Rune: p.tab.Cluster(g), Style: id, Width: uint8(w), Flags: cell.FlagCluster}
+}
+
+func cellAttrs(a uint8) cell.Attr {
+	var out cell.Attr
+	if a&attrBold != 0 {
+		out |= cell.Bold
+	}
+	if a&attrFaint != 0 {
+		out |= cell.Faint
+	}
+	if a&attrItalic != 0 {
+		out |= cell.Italic
+	}
+	if a&attrReverse != 0 {
+		out |= cell.Reverse
+	}
+	if a&attrStrike != 0 {
+		out |= cell.Strikethrough
+	}
+	return out
 }
 
 func (c *canvas) text(x, y int, s string, st style, limit int) int {

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/cell"
 	"tuios.dev/tml"
 )
 
@@ -97,14 +99,7 @@ func (c goldenCase) render(t testing.TB, d Depth) *Buffer {
 	}
 	Frame(out, rect(0, 0, c.w, c.h), doc.AttrString("title"), owner, pal, true)
 	inner := s.Render(c.w-4, c.h-2)
-	for y := 0; y < inner.Height(); y++ {
-		for x := 0; x < inner.Width(); x++ {
-			if cell := inner.b.CellAt(x, y); cell != nil && cell.Width > 0 {
-				cp := *cell
-				out.b.SetCell(x+2, y+1, &cp)
-			}
-		}
-	}
+	inner.b.Blit(out.b, 2, 1, cell.Rect{W: inner.Width(), H: inner.Height()})
 	return out
 }
 
@@ -161,7 +156,7 @@ func checkFits(t testing.TB, buf *Buffer, w, h int) {
 	for y := range h {
 		total := 0
 		for x := range w {
-			c := buf.b.CellAt(x, y)
+			c := buf.uvAt(x, y)
 			if c.Width == 0 {
 				continue
 			}
@@ -206,7 +201,7 @@ func dumpBuffer(buf *Buffer, p *Palette) string {
 		text.WriteByte('|')
 		styles.WriteByte('|')
 		for x := 0; x < buf.Width(); x++ {
-			c := buf.b.CellAt(x, y)
+			c := buf.uvAt(x, y)
 			if c.Width == 0 {
 				continue
 			}
@@ -221,7 +216,7 @@ func dumpBuffer(buf *Buffer, p *Palette) string {
 			for _, a := range []struct {
 				bit  uint8
 				name string
-			}{{attrBold, "bold"}, {attrItalic, "italic"}, {attrReverse, "reverse"}, {attrStrike, "strike"}, {attrFaint, "faint"}} {
+			}{{uv.AttrBold, "bold"}, {uv.AttrItalic, "italic"}, {uv.AttrReverse, "reverse"}, {uv.AttrStrikethrough, "strike"}, {uv.AttrFaint, "faint"}} {
 				if c.Style.Attrs&a.bit != 0 {
 					k = append(k, a.name)
 				}

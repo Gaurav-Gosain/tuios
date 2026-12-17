@@ -3,7 +3,6 @@ package loom
 import (
 	"errors"
 	"image"
-	"image/color"
 	"maps"
 	"math"
 	"slices"
@@ -11,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 )
@@ -78,7 +77,9 @@ type Surface struct {
 
 	root  *box
 	byPtr map[string][]*box
-	buf   *uv.Buffer
+	buf   *cell.Buffer
+	tab   *cell.Table
+	pens  pens
 	out   *Buffer
 	w, h  int
 
@@ -108,10 +109,10 @@ type Surface struct {
 	animate      bool
 	repaint      bool
 	resized      bool
-	fxCells      []uv.Cell
-	mixes        map[mixKey]color.Color
+	fxCells      []cell.Cell
+	mixes        map[mixKey]cell.Color
 	lastMix      lastMix
-	fxBase, fxFg color.Color
+	fxBase, fxFg cell.Color
 }
 
 type renderStats struct {
@@ -360,9 +361,17 @@ func (s *Surface) Render(w, h int) *Buffer {
 	w, h = max(0, min(w, maxSide)), max(0, min(h, maxSide))
 	s.stats = renderStats{}
 	s.resized = false
+	if s.tab == nil {
+		s.tab = cell.NewTable()
+		s.pens.tab = s.tab
+	}
+	if s.tab.Full() {
+		s.tab.Reset()
+		s.full = true
+	}
 	if s.buf == nil || w != s.w || h != s.h {
-		s.buf = uv.NewBuffer(w, h)
-		s.out = &Buffer{b: s.buf}
+		s.out = newBuffer(w, h, s.tab)
+		s.buf = s.out.b
 		s.w, s.h = w, h
 		s.full = true
 		s.resized = true
@@ -389,7 +398,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if s.links == nil || s.full {
 		s.links = map[image.Point]string{}
 	}
-	c := &canvas{buf: s.buf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
+	c := &canvas{buf: s.buf, pens: &s.pens, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
 	if s.full || s.repaint {
 		c.fill(c.clip, s.ground())
 		s.addDamage(c.clip)
