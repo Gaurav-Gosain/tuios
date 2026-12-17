@@ -6,7 +6,9 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui"
 )
 
 // PillCaps holds the two round cap glyphs a pill is drawn with.
@@ -59,14 +61,16 @@ func Button(label string, primary bool, ground color.Color, pal chromekit.Palett
 	return Pill(label, pal.Card, chromekit.Readable(pal.Fg, pal.Card), ground, false)
 }
 
-// Badge draws a status label as a tinted pill: the status as ink on the
-// status carried most of the way into ground.
-func Badge(label string, status, ground color.Color, pal chromekit.Palette) string {
-	if !filled() || ground == nil {
-		return Style(ground).Foreground(status).Render(" " + label + " ")
+// Badge draws label as a kit badge in tone on ground: the tone as ink on
+// the tone carried most of the way into ground. At 16 colours it is the
+// tone as text.
+func Badge(label string, tone ui.Tone, ground color.Color, pal chromekit.Palette) string {
+	if !filled() {
+		t := kitlook.Slot(pal, "text.tone", tone, ground)
+		return Style(ground).Foreground(t.Fg).Render(" " + label + " ")
 	}
-	tint := chromekit.Shown(chromekit.MixColors(status, ground, 0.78))
-	return Pill(label, tint, chromekit.Readable(status, tint), ground, false)
+	b := kitlook.Slot(pal, "badge", tone, ground)
+	return Pill(label, b.Bg, b.Fg, ground, b.Bold)
 }
 
 // Reground returns s with every span on from's ground moved to to's ground.

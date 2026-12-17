@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	tint "github.com/lrstanley/bubbletint/v2"
 	"tuios.dev/shot"
+	"tuios.dev/ui"
 )
 
 // TestLookFrames draws the overlay parts at four themes and three depths into
@@ -61,6 +62,7 @@ func TestLookFrames(t *testing.T) {
 			place(&scr, boxes(p), 2, 22)
 			strip, _ := overlay.FitHintStrip([]overlay.Hint{{Key: "ctrl+b", Label: "prefix"}, {Key: "?", Label: "help"}, {Key: "/", Label: "search"}}, 60, nil, p)
 			place(&scr, strip, 2, 38)
+			place(&scr, topBar(p, 58), 64, 38)
 			g := shot.FromScreen(&scr, sp)
 			fr := shot.BuildFrame(shot.FrameSpec{Frame: "none", Scale: 2, Font: shot.Font{Data: font}, BoldFont: shot.Font{Data: bold}}, shot.FrameInputs{Palette: sp})
 			png, err := shot.Render(shot.FormatPNG, g, fr)
@@ -152,7 +154,7 @@ func tabsPanel(p chromekit.Palette) string {
 	b = append(b, row(p, "review   needs you", "5m", w, chromekit.RowState{}))
 	b = append(b, row(p, "docs     done", "1h", w, chromekit.RowState{}))
 	b = append(b, "")
-	b = append(b, overlay.Badge("working", p.Info, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("needs you", p.Warning, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("done", p.Success, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("failed", p.Warn, bg, p))
+	b = append(b, overlay.Badge("working", ui.Info, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("needs you", ui.Warning, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("done", ui.Success, bg, p)+st(nil, bg).Render(" ")+overlay.Badge("failed", ui.Danger, bg, p))
 	b = append(b, "")
 	b = append(b, overlay.KeyBadges([]string{"ctrl", "b"}, bg, p)+st(p.FgDim, bg).Render("  motion ")+overlay.Toggle(true, false, bg, p)+st(p.FgDim, bg).Render("  look ")+overlay.Cycler("full", true, bg, p))
 	s, _ := overlay.Panel{Title: "Agents", Width: w, Tabs: []string{"Agents", "Panes", "Sessions"}, ActiveTab: 0, Body: strings.Join(b, "\n"),
@@ -181,4 +183,11 @@ func place(scr *uv.ScreenBuffer, s string, x, y int) {
 		w = max(w, ansi.StringWidth(l))
 	}
 	uv.NewStyledString(s).Draw(scr, uv.Rect(x, y, w, len(lines)))
+}
+
+func topBar(p chromekit.Palette, w int) string {
+	pad := st(nil, p.Panel).Render(" ")
+	s := pad + overlay.Badge("COPY", ui.Accent, p.Panel, p) + pad + overlay.Badge("spotlight", ui.Warning, p.Panel, p) + pad +
+		overlay.Badge("calm", ui.Neutral, p.Panel, p) + pad + overlay.Badge("REC 12:04", ui.Danger, nil, p) + pad
+	return s + st(nil, p.Panel).Render(strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)))
 }

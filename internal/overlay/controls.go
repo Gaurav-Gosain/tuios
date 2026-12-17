@@ -7,8 +7,10 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cellstr"
+	"tuios.dev/ui"
 )
 
 var nerdFonts atomic.Bool
@@ -66,9 +68,11 @@ func KeyBadge(key string, pal chromekit.Palette) string {
 			Padding(0, 1).
 			Render(key)
 	}
+	kbd := kitlook.Slot(pal, "kbd", ui.Neutral, pal.Panel)
 	return lipgloss.NewStyle().
-		Background(pal.Card).
-		Foreground(chromekit.Readable(pal.Fg, pal.Card)).
+		Background(kbd.Bg).
+		Foreground(kbd.Fg).
+		Bold(kbd.Bold).
 		Padding(0, 1).
 		Render(key)
 }

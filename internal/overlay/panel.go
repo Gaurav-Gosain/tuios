@@ -2,14 +2,15 @@ package overlay
 
 import (
 	"fmt"
-	"sync"
-
 	"image/color"
 	"strings"
+	"sync"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui"
 )
 
 // Hint is one key/label pair shown in a panel footer. Priority says what a
@@ -312,10 +313,12 @@ func footerKey(hints []Hint, bg color.Color, pal chromekit.Palette, width int) s
 
 func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) (string, int) {
 	keyStyle := Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true)
-	if chipKeys() {
-		keyStyle = Style(pal.Card).Foreground(chromekit.Readable(pal.Fg, pal.Card)).Padding(0, 1)
-	}
 	labelStyle := Style(bg).Foreground(pal.FgDim)
+	if chipKeys() {
+		kbd := kitlook.Slot(pal, "kbd", ui.Neutral, bg)
+		keyStyle = Style(kbd.Bg).Foreground(kbd.Fg).Bold(kbd.Bold).Padding(0, 1)
+		labelStyle = Style(bg).Foreground(kitlook.Slot(pal, "hint", ui.Neutral, bg).Fg)
+	}
 	labelSep := " "
 	if chipKeys() {
 		labelSep = ""

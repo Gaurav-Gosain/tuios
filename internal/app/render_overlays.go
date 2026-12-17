@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui"
 )
 
 func (m *OS) renderOverlays() []*lipgloss.Layer {
@@ -31,25 +32,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	m.reconcileOverlayZOrder()
 
 	if statusText, kind := m.statusBadge(); kind != badgeNone {
-		pal := theme.UI()
-		timeStyle := lipgloss.NewStyle().
-			Foreground(pal.FgDim).
-			Background(pal.Panel).
-			Bold(true).
-			Padding(0, 1)
-
-		switch kind {
-		case badgeRecording:
-			timeStyle = timeStyle.Background(pal.Warn).Foreground(theme.ContrastText(pal.Warn))
-		case badgeLeader:
-			timeStyle = timeStyle.Background(pal.Warning).Foreground(theme.ContrastText(pal.Warning))
-		case badgeNest:
-			timeStyle = timeStyle.Background(pal.Info).Foreground(theme.ContrastText(pal.Info))
-		case badgeKeyMode:
-			timeStyle = timeStyle.Background(pal.Accent).Foreground(theme.ContrastText(pal.Accent))
-		}
-
-		renderedTime := timeStyle.Render(statusText)
+		renderedTime := overlay.Badge(statusText, kind.tone(), nil, theme.UI())
 
 		timeLayer := lipgloss.NewLayer(renderedTime).
 			X(badgeX).
@@ -621,6 +604,20 @@ const (
 	badgeNest
 	badgeKeyMode
 )
+
+func (k badgeKind) tone() ui.Tone {
+	switch k {
+	case badgeRecording:
+		return ui.Danger
+	case badgeLeader:
+		return ui.Warning
+	case badgeNest:
+		return ui.Info
+	case badgeKeyMode:
+		return ui.Accent
+	}
+	return ui.Neutral
+}
 
 func (m *OS) statusBadge() (string, badgeKind) {
 	kind, unlock := m.statusBadgeKind()
