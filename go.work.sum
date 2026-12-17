@@ -140,3 +140,4 @@ gopkg.in/warnings.v0 v0.1.2 h1:wFXVbFY8DY5/xOe1ECiWdKCzZlxgshcYVNkBHstARME=
 gopkg.in/warnings.v0 v0.1.2/go.mod h1:jksf8JmL6Qr/oQM2OXTHunEvvTAsrWBLb6OOjuVWRNI=
 gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
 tuios.dev/trp v0.0.0-20261216062728-b7546f92e171/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
+tuios.dev/ui v0.0.0-20261217105612-3dd59325f3e2/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=

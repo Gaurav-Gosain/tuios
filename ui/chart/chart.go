@@ -1,0 +1,194 @@
+// Package chart draws tuios.dev/plot charts into a ui.Frame in kit colours.
+//
+// plot draws a chart into a grid of cells, each with a role such as
+// "series1" or "mute". This package gives each role a colour from the
+// frame's fitted theme, on the ground the chart sits on, so a chart in a
+// card reads like the kit parts around it. Series take the theme's chart
+// series, status roles take the status families, and fades and the heat
+// ramp mix toward the ground at truecolor and 256 colours.
+//
+// Style ids are kept per frame and per ground, so a warm chart frame does
+// not allocate.
+package chart
+
+import (
+	"sync"
+
+	"tuios.dev/cell"
+	"tuios.dev/plot"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
+)
+
+// Mode is the glyph set charts draw with on f: ASCII with the ASCII glyph
+// set, else braille.
+func Mode(f *ui.Frame) plot.Mode {
+	if f.Glyph == &ui.ASCIIGlyphs {
+		return plot.ASCII
+	}
+	return plot.Braille
+}
+
+// Draw paints g with its top left at x, y, on the frame's current ground.
+// Blank cells keep what is under them.
+func Draw(f *ui.Frame, x, y int, g *plot.Grid) {
+	g.Paint(f.Buf, x, y, stylerOf(f))
+}
+
+// Role is the plot role that draws tone t: Neutral is muted ink.
+func Role(t ui.Tone) plot.Role {
+	switch t {
+	case ui.Accent:
+		return plot.Accent
+	case ui.Success:
+		return plot.Success
+	case ui.Warning:
+		return plot.Warning
+	case ui.Danger:
+		return plot.Error
+	case ui.Info:
+		return plot.Info
+	}
+	return plot.Dim
+}
+
+// Sparkline draws the last w values in eighth blocks, one value a cell,
+// scaled from 0 so the largest value fills the cell, in tone. It is plot's
+// sparkline, so a chart and a kit row draw the same marks.
+func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
+	if w <= 0 {
+		return
+	}
+	if len(values) > w {
+		values = values[len(values)-w:]
+	}
+	top := 0.0
+	for _, v := range values {
+		top = max(top, v)
+	}
+	if top <= 0 {
+		top = 1
+	}
+	s := stylerOf(f)
+	s.grid = plot.Sparkline{Values: values, Role: Role(tone), Max: top, Min: 0}.DrawTo(s.grid, w, 1, Mode(f))
+	s.grid.Paint(f.Buf, x, y, s)
+}
+
+type key struct {
+	fg, bg plot.Role
+	bold   bool
+	g      token.Ground
+	st     token.State
+}
+
+type styler struct {
+	f     *ui.Frame
+	theme *token.Fitted
+	gen   uint32
+	ids   map[key]uint16
+	grid  *plot.Grid
+}
+
+var (
+	mu      sync.Mutex
+	stylers [8]*styler
+)
+
+func stylerOf(f *ui.Frame) *styler {
+	mu.Lock()
+	defer mu.Unlock()
+	for i, s := range stylers {
+		if s != nil && s.f == f {
+			copy(stylers[1:i+1], stylers[:i])
+			stylers[0] = s
+			return s
+		}
+	}
+	s := &styler{f: f}
+	copy(stylers[1:], stylers[:len(stylers)-1])
+	stylers[0] = s
+	return s
+}
+
+func (s *styler) Style(fg, bg plot.Role, bold bool) uint16 {
+	f := s.f
+	if s.theme != f.Theme || s.gen != f.Buf.Tab.Gen() || s.ids == nil {
+		s.theme, s.gen = f.Theme, f.Buf.Tab.Gen()
+		s.ids = make(map[key]uint16, 32)
+	}
+	k := key{fg, bg, bold, f.G, f.S}
+	if id, ok := s.ids[k]; ok {
+		return id
+	}
+	t := f.Theme
+	ground := t.Fill(f.G, f.S).Bg
+	st := cell.Style{Fg: cell.Color(s.color(fg, ground)), Bg: cell.Color(ground)}
+	if bg != plot.None {
+		st.Bg = cell.Color(s.color(bg, ground))
+	}
+	if bold {
+		st.Attrs |= cell.Bold
+	}
+	id := f.Buf.Tab.Style(st)
+	s.ids[k] = id
+	return id
+}
+
+func (s *styler) color(r plot.Role, ground token.Color) token.Color {
+	base, k := r.Faded()
+	c := s.base(base, ground)
+	if k == 0 {
+		return c
+	}
+	t := s.f.Theme
+	if t.Depth() >= token.Color16 {
+		if c.Kind() == token.KindANSI && c.Index() >= 9 && c.Index() <= 14 && k >= 2 {
+			return token.ANSI(c.Index() - 8)
+		}
+		return c
+	}
+	return fit(t, token.Mix(t.Shown(c), t.Shown(ground), 0.2*float64(k)))
+}
+
+func (s *styler) base(r plot.Role, ground token.Color) token.Color {
+	f := s.f
+	t := f.Theme
+	g, st := f.G, f.S
+	switch r {
+	case plot.None, plot.Fg:
+		return t.Ink(g, st).Fg.Color
+	case plot.Dim:
+		return t.Ink(g, st).Muted.Color
+	case plot.Mute:
+		return t.Ink(g, st).Faint.Color
+	case plot.Edge, plot.Track:
+		return t.Lines(g).Border
+	case plot.Accent, plot.AccentBright:
+		return t.Family(token.Accent, g, st).Text.Color
+	case plot.Success:
+		return t.Family(token.Success, g, st).Text.Color
+	case plot.Warning:
+		return t.Family(token.Warning, g, st).Text.Color
+	case plot.Error:
+		return t.Family(token.Danger, g, st).Text.Color
+	case plot.Info:
+		return t.Family(token.Info, g, st).Text.Color
+	case plot.Series1, plot.Series2, plot.Series3, plot.Series4, plot.Series5, plot.Series6:
+		return t.Series(int(r[len(r)-1] - '1'))
+	case plot.Heat1, plot.Heat2, plot.Heat3, plot.Heat4, plot.Heat5:
+		n := int(r[len(r)-1] - '0')
+		top := t.Family(token.Accent, g, st).Text.Color
+		if t.Depth() >= token.Color16 {
+			return [...]token.Color{token.ANSI(8), token.ANSI(4), token.ANSI(12), token.ANSI(5), token.ANSI(13)}[n-1]
+		}
+		return fit(t, token.Mix(t.Shown(ground), t.Shown(top), 0.12+0.22*float64(n-1)))
+	}
+	return t.Ink(g, st).Fg.Color
+}
+
+func fit(t *token.Fitted, c token.RGB) token.Color {
+	if t.Depth() == token.Color256 {
+		return token.Indexed(token.To256(c))
+	}
+	return token.Truecolor(c)
+}

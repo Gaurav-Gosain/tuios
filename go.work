@@ -22,6 +22,7 @@ use (
 	./tml
 	./trp
 	./ui
+	./ui/chart
 	./vt
 )
 
