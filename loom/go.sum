@@ -42,7 +42,7 @@ tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e h1:RMYdlZ6xMlZVFWX+OFQ70mxQR
 tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e/go.mod h1:tQYMZdX3yZ723sAGzvENvwF++7q6sq/yLfHJ/KTToNQ=
 tuios.dev/shot v0.2.0 h1:lAWvNN/XfqxKAHxlJ8l0Ee1NHI+QYRgARVKQ83D8Azw=
 tuios.dev/shot v0.2.0/go.mod h1:6fhIgX/x7TpDqi+LCipIZYJvegMF2jfGqzukF7B6vTM=
-tuios.dev/sketch v0.4.1-0.20261217144901-aae310b41f1b h1:xkftGB0dA1rJJAtxR5bwdWy7Ovpql/+BYCYc5i+lMks=
-tuios.dev/sketch v0.4.1-0.20261217144901-aae310b41f1b/go.mod h1:b9V3cPhMZx0SRfQ0VPsn5mP+QldAyzdOoUeAA060fZk=
+tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe h1:6vnzDYBfaBJ6O3tSX4PzPRwC6ibQ5ry6g70cCriFUk0=
+tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe/go.mod h1:OgVbhOCIBbyIidyrEUqQwS4g2WUHv2Mjx70iwt0+X+8=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e h1:8L4aNaNW1goLVNNgLYLzT71aRXNx5wzfP/9JQ5yXHMY=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
