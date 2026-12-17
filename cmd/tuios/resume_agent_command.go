@@ -21,6 +21,10 @@ type resumeAgentResult struct {
 }
 
 func runResumeAgent(sessionName, windowTarget string, dryRun, jsonOutput bool) error {
+	sessionName, err := localSession("resume-agent", sessionName)
+	if err != nil {
+		return reportVerbError(err, jsonOutput)
+	}
 	client, err := dialVerb()
 	if err != nil {
 		return reportVerbError(err, jsonOutput)

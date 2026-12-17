@@ -74,6 +74,11 @@ func sendKeysSummary(sentTo, windowID, window string, keys int) string {
 }
 
 func runNewWindow(o newWindowOptions) error {
+	local, err := localSession("new-window", o.session)
+	if err != nil {
+		return reportVerbError(err, o.jsonOut)
+	}
+	o.session = local
 	client, err := dialVerb()
 	if err != nil {
 		return err
@@ -290,12 +295,12 @@ func runMoveWindow(sessionName, windowTarget, toSession string, workspace int, f
 	if toSession != "" {
 		params["to_session"] = toSession
 	}
-	raw, err := localVerb("move-window", params, 0, jsonOutput)
+	t, raw, err := targetVerb("move-window", sessionName, windowTarget, params, jsonOutput)
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
+		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	var res struct {
 		WindowID    string `json:"window_id"`
@@ -328,12 +333,12 @@ func runSetWindow(sessionName, windowTarget string, name *string, minimized *boo
 		params["minimized"] = *minimized
 	}
 
-	raw, err := localVerb("set-window", params, 0, jsonOutput)
+	t, raw, err := targetVerb("set-window", sessionName, windowTarget, params, jsonOutput)
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
+		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	var res windowRow
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
@@ -343,7 +348,7 @@ func runSetWindow(sessionName, windowTarget string, name *string, minimized *boo
 	if res.Minimized {
 		state = "minimized"
 	}
-	fmt.Printf("%s  %s  %s\n", shortWindowID(res.WindowID), windowLabel(res), state)
+	fmt.Printf("%s  %s  %s%s\n", shortWindowID(res.WindowID), windowLabel(res), state, t.on())
 	return nil
 }
 

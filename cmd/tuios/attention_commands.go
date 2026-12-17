@@ -68,6 +68,10 @@ func attentionGroupTitle(kind string) string {
 }
 
 func runListAttention(sessionName, host string, kinds []string, selector string, snoozed, jsonOutput bool) error {
+	sessionName, err := localSession("list-attention", sessionName)
+	if err != nil {
+		return reportVerbError(err, jsonOutput)
+	}
 	client, err := dialVerb()
 	if err != nil {
 		return reportVerbError(err, jsonOutput)

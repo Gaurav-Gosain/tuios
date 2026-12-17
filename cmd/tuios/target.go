@@ -64,6 +64,41 @@ func dialTarget(sessionFlag, windowFlag string) (*verbTarget, error) {
 	return t, nil
 }
 
+// targetVerb calls verb on the daemon that holds the session: this machine's,
+// or a linked machine's when the session flag or the window names a host.
+// The verbTarget it returns is closed, and is kept to mark the result.
+func targetVerb(verb, sessionFlag, windowFlag string, params map[string]any, jsonOutput bool) (*verbTarget, json.RawMessage, error) {
+	t, err := dialTarget(sessionFlag, windowFlag)
+	if err != nil {
+		return nil, nil, reportVerbError(err, jsonOutput)
+	}
+	defer t.Close()
+	raw, err := t.client.Call(verb, t.params(params))
+	if err != nil {
+		return nil, nil, reportVerbError(t.explain(verb, err), jsonOutput)
+	}
+	return t, raw, nil
+}
+
+// localSession reads a session flag for a verb that runs on this machine's
+// daemon only. It drops the local: prefix, and refuses a session on a linked
+// machine with a clear error, where the verb would otherwise look for a
+// session literally named HOST:SESSION here.
+func localSession(verb, sessionFlag string) (string, error) {
+	st := federation.ParseSessionTarget(sessionFlag)
+	if !st.Qualified {
+		return sessionFlag, nil
+	}
+	if st.Host == federation.LocalHostName {
+		return st.Session, nil
+	}
+	return "", &diagnosticError{
+		What:  fmt.Sprintf("%s works on this machine's sessions, and %s:%s is on %s.", verb, st.Host, st.Session, st.Host),
+		Cause: fmt.Sprintf("%s on a linked machine is not supported yet.", verb),
+		Fix:   fmt.Sprintf("attach to %s and run the command there.", st.Host),
+	}
+}
+
 func dialSessionTarget(sessionFlag string) (*verbTarget, error) {
 	return dialTarget(sessionFlag, "")
 }

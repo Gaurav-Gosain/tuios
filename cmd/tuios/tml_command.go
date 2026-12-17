@@ -149,6 +149,9 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	if err := checkTMLSource(name, src, os.Stderr); err != nil {
 		return err
 	}
+	if o.session, err = localSession("tml show", o.session); err != nil {
+		return err
+	}
 	client, err := dialVerb()
 	if err != nil {
 		return err

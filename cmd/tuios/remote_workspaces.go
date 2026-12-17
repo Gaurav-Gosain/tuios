@@ -15,15 +15,14 @@ import (
 )
 
 func runSelectWorkspace(sessionName string, workspace int, jsonOutput bool) error {
-	raw, err := localVerb("select-workspace", map[string]any{
-		"session":   sessionName,
+	t, raw, err := targetVerb("select-workspace", sessionName, "", map[string]any{
 		"workspace": workspace,
-	}, 0, jsonOutput)
+	}, jsonOutput)
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
+		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	var res struct {
 		Current     int `json:"current_workspace"`
@@ -37,12 +36,12 @@ func runSelectWorkspace(sessionName string, workspace int, jsonOutput bool) erro
 }
 
 func runListWorkspaces(sessionName string, jsonOutput bool) error {
-	raw, err := localVerb("list-workspaces", map[string]any{"session": sessionName}, 0, jsonOutput)
+	t, raw, err := targetVerb("list-workspaces", sessionName, "", nil, jsonOutput)
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
+		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	return printWorkspaceList(raw)
 }
@@ -138,12 +137,12 @@ func runSetLayout(sessionName string, tiling *bool, equalize, rotate bool, maste
 		params["master_count"] = masters
 	}
 
-	raw, err := localVerb("set-layout", params, 0, jsonOutput)
+	t, raw, err := targetVerb("set-layout", sessionName, "", params, jsonOutput)
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
+		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	var res struct {
 		TilingMode     string  `json:"tiling_mode"`

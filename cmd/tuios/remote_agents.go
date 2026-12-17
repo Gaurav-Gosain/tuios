@@ -82,6 +82,10 @@ leaves an open question open, so mark workers before they ask.`,
 }
 
 func runSetAgentState(sessionName, windowTarget, state, message, source, harness string, extra setAgentStateExtras) error {
+	sessionName, err := localSession("set-agent-state", sessionName)
+	if err != nil {
+		return err
+	}
 	client, err := dialVerb()
 	if err != nil {
 		return err

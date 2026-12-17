@@ -177,6 +177,15 @@ func dialVerb() (*session.VerbClient, error) {
 }
 
 func localVerb(verb string, params any, timeout time.Duration, jsonOutput bool) (json.RawMessage, error) {
+	if p, ok := params.(map[string]any); ok {
+		if name, ok := p["session"].(string); ok {
+			local, err := localSession(verb, name)
+			if err != nil {
+				return nil, reportVerbError(err, jsonOutput)
+			}
+			p["session"] = local
+		}
+	}
 	client, err := dialVerb()
 	if err != nil {
 		return nil, err
