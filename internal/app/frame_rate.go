@@ -27,6 +27,7 @@ type frameRate struct {
 	lastAnswered        time.Time
 	lastCursor          tea.Cursor
 	kickWanted          bool
+	outputMaybe         bool
 	shownWanted         bool
 	inputWanted         bool
 }
@@ -121,6 +122,9 @@ func (m *OS) rendererRestarted(msg tea.Msg) {
 }
 
 func (m *OS) flushWhileIdle(msg tea.Msg) bool {
+	if m.screen != nil {
+		return m.frameRate.kickWanted || m.frameRate.outputMaybe
+	}
 	if !m.frameRate.idle {
 		return false
 	}
@@ -136,6 +140,10 @@ func (m *OS) noteFrame() {
 		return
 	}
 	fr.lastFrame = time.Now()
+	if m.screen != nil {
+		m.sleepFrameTicker()
+		return
+	}
 	if !fr.idle {
 		return
 	}
@@ -158,6 +166,25 @@ func (m *OS) noteFrame() {
 			ticker.Reset(time.Second / time.Duration(fps))
 		}
 	})
+}
+
+func (m *OS) sleepFrameTicker() {
+	fr := &m.frameRate
+	if fr.idle {
+		return
+	}
+	ticker := programTicker(fr.program)
+	if ticker == nil {
+		return
+	}
+	if fr.burst != nil {
+		fr.burst.Store(true)
+		fr.burst = nil
+	}
+	ticker.Stop()
+	sendTick(ticker)
+	fr.idle = true
+	m.tickStats.TickerSleeps++
 }
 
 func (m *OS) setPaneFrameInterval() {
@@ -256,12 +283,29 @@ func (m *OS) handleFlush() {
 		m.screen.Commit()
 	}
 	m.answerSettleProbes()
-	if !m.frameRate.kickWanted && !m.frameRate.idle {
+	fr := &m.frameRate
+	switch {
+	case m.screen != nil:
+		if !fr.kickWanted && !fr.outputMaybe {
+			return
+		}
+	case !fr.kickWanted && !fr.idle:
 		return
 	}
-	m.frameRate.kickWanted = false
+	fr.kickWanted, fr.outputMaybe = false, false
 	if ticker := programTicker(m.frameRate.program); ticker != nil {
 		sendTick(ticker)
+	}
+}
+
+var teaPkg = reflect.TypeFor[tea.KeyPressMsg]().PkgPath()
+
+func (m *OS) noteProgramOutput(msg tea.Msg) {
+	if m.screen == nil || msg == nil {
+		return
+	}
+	if reflect.TypeOf(msg).PkgPath() == teaPkg {
+		m.frameRate.outputMaybe = true
 	}
 }
 

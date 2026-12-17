@@ -775,6 +775,7 @@ type foreignSessionsChangedMsg struct{}
 // nil without allocating for a client whose rail has no files section.
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noteStateChange(msg)
+	m.noteProgramOutput(msg)
 	defer m.settleNest()
 	defer m.settleWindowModeOff()
 	if _, ok := msg.(flushMsg); ok {
