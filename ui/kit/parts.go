@@ -40,7 +40,7 @@ func Card(f *ui.Frame, r cell.Rect, g token.Ground) ui.Ctx {
 	if f.Flat() {
 		prev := f.On(g, 0)
 		f.FillSlot(r, slotCard, 0)
-		frame(f, r)
+		drawFrame(f, r)
 		return prev
 	}
 	f.Lips(r, g)
@@ -49,12 +49,10 @@ func Card(f *ui.Frame, r cell.Rect, g token.Ground) ui.Ctx {
 	return prev
 }
 
-// frame draws a rounded frame on the rows above and below r, with its sides
-// on the first and last columns of r.
-func frame(f *ui.Frame, r cell.Rect) {
+func drawFrame(f *ui.Frame, r cell.Rect) {
 	st := f.Style(slotCardFrame, 0)
 	gl := f.Glyph.Frame
-	x0, x1 := r.X, r.X+r.W-1
+	x0, x1 := r.X-1, r.X+r.W
 	f.Set(x0, r.Y-1, gl[0], st)
 	f.Set(x1, r.Y-1, gl[1], st)
 	f.Set(x0, r.Y+r.H, gl[2], st)
@@ -74,7 +72,7 @@ func frame(f *ui.Frame, r cell.Rect) {
 func Badge(f *ui.Frame, x, y int, label string, tone ui.Tone) int {
 	if f.Flat() {
 		st := f.Style(ui.TextTone.Tone(tone), 0)
-		return f.Text(x, y, label, st, 64)
+		return f.Text(x+1, y, label, st, 64) + 2
 	}
 	cp := f.Style(slotBadgeCap.Tone(tone), 0)
 	body := f.Style(slotBadge.Tone(tone), 0)
@@ -86,9 +84,6 @@ func Badge(f *ui.Frame, x, y int, label string, tone ui.Tone) int {
 
 // BadgeWidth is the width Badge draws label at.
 func BadgeWidth(f *ui.Frame, label string) int {
-	if f.Flat() {
-		return ui.Width(label)
-	}
 	return ui.Width(label) + 2
 }
 
@@ -216,8 +211,14 @@ func Button(f *ui.Frame, x, y int, label string, kind ButtonKind, st token.State
 	if st&token.Focused != 0 {
 		body = f.Style(slotButtonFocus.Tone(tone), st&^token.Focused)
 	}
+	if st&token.Disabled != 0 && kind != Ghost {
+		body = f.Style(slotButtonOff, 0)
+		cp = f.Style(slotButtonOffCap, 0)
+	}
 	l, r := f.Glyph.CapL, f.Glyph.CapR
-	if f.Flat() && (tone == ui.Neutral || kind == Ghost) {
+	if kind == Ghost && st&(token.Hover|token.Pressed) == 0 {
+		l, r = ' ', ' '
+	} else if f.Flat() && (tone == ui.Neutral || kind == Ghost) {
 		l, r = '[', ']'
 		cp = f.Style(ui.TextMuted, 0)
 	}
@@ -228,6 +229,11 @@ func Button(f *ui.Frame, x, y int, label string, kind ButtonKind, st token.State
 	f.Set(x+3+n, y, r, cp)
 	return n + 4
 }
+
+var (
+	slotButtonOff    = ui.DefineSlot("button.disabled", ui.Spec{Fg: ui.Faint, Bg: ui.Step})
+	slotButtonOffCap = ui.DefineSlot("button.disabled.cap", ui.Spec{Fg: ui.Step, Bg: ui.Fill})
+)
 
 var slotButtonFocus = ui.DefineSlot("button.focus", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid, Attrs: cell.Bold, Line: cell.SingleUnderline})
 
@@ -331,7 +337,6 @@ func Progress(f *ui.Frame, x, y, w int, frac float64, tone ui.Tone) {
 	}
 }
 
-// sweep is the period of an indeterminate bar.
 const sweep = 1400 * time.Millisecond
 
 // Indeterminate draws a bar with a segment that sweeps across it, for work
@@ -357,7 +362,6 @@ func Indeterminate(f *ui.Frame, x, y, w int, start time.Time, tone ui.Tone) {
 	}
 }
 
-// spinnerFrame is the time each spinner frame shows: 10 frames a second.
 const spinnerFrame = 100 * time.Millisecond
 
 // Spinner draws a spinner that started at start, in tone. It asks the clock

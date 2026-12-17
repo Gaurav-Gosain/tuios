@@ -83,7 +83,6 @@ func (s Slot) Tone(t Tone) Slot { return s&^(nTone-1) | Slot(t+1) }
 
 func (s Slot) index() int { return int(s / nTone) }
 
-// tone is the tone the slot asks for, or ok false for the spec's own.
 func (s Slot) tone() (Tone, bool) {
 	t := s & (nTone - 1)
 	if t == 0 {

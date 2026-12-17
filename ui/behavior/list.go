@@ -11,7 +11,6 @@ import (
 	"tuios.dev/ui"
 )
 
-// typeaheadReset is how long typed letters keep adding to one search.
 const typeaheadReset = 800 * time.Millisecond
 
 // List is the state of a vertical list: the cursor, the scroll offset and
@@ -127,6 +126,9 @@ func (l *List) Clamp(n int) {
 		l.Offset = l.Cursor + off - h + 1
 	}
 	l.Offset = max(0, min(l.Offset, n-h))
+	for l.Offset > 0 && l.skip(l.Offset-1) && l.Cursor < l.Offset-1+h {
+		l.Offset--
+	}
 }
 
 // Scroll moves the view by d rows without moving the cursor.

@@ -224,8 +224,6 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 	}
 	t := f.Theme
 	if f.Flat() && isInk(sp.Bg) {
-		// An inverted part (ink as the ground, such as a tooltip) has no
-		// fills to invert at 16 colours: it becomes reverse video.
 		out := cell.Style{Attrs: sp.Attrs | cell.Reverse}
 		if sp.Bg == Text && tone != Neutral {
 			out.Fg = cell.Color(t.Family(families[tone], g, st).Text.Color)
@@ -299,8 +297,6 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 	return out
 }
 
-// color is a Ref as a plain colour, for a background or for a foreground
-// that draws a shape in a ground's colour, such as a lip or a cap.
 func (f *Frame) color(r Ref, g token.Ground, st token.State, tone Tone) token.Color {
 	t := f.Theme
 	switch r {
@@ -352,6 +348,18 @@ func (f *Frame) color(r Ref, g token.Ground, st token.State, tone Tone) token.Co
 	return token.Default
 }
 
+func narrow(r rune) bool {
+	switch {
+	case r < 0x1100:
+		return true
+	case r >= 0x2000 && r < 0x2600, r >= 0x27c0 && r < 0x2b00:
+		return true
+	case r >= 0xe000 && r < 0xf900, r >= 0xf0000:
+		return true
+	}
+	return false
+}
+
 func isInk(r Ref) bool { return r == Ink || r == Muted || r == Faint || r == Text }
 
 func attrs(a token.Attr) cell.Attr {
@@ -374,7 +382,7 @@ func attrs(a token.Attr) cell.Attr {
 // Set writes rune r at x, y in style st.
 func (f *Frame) Set(x, y int, r rune, st uint16) {
 	w := 1
-	if r >= 0x1100 {
+	if !narrow(r) {
 		var buf [4]byte
 		b := appendRune(buf[:0], r)
 		w = max(cellstr.ClusterWidth(unsafe.String(&b[0], len(b))), 1)

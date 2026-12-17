@@ -5,10 +5,6 @@ import (
 	"tuios.dev/ui/token"
 )
 
-// Effects work on styles, not cells. Each keeps a map from style id to style
-// id across frames, so the colour work runs once per distinct style and the
-// cell loop is one id swap.
-
 // Scrim dims and desaturates everything in r: what sits behind a modal.
 func (f *Frame) Scrim(r cell.Rect) { f.remap(r, &f.scrim, f.scrimStyle) }
 
@@ -45,7 +41,6 @@ func (f *Frame) Shadow(r cell.Rect) {
 	}
 }
 
-// pair is the style of fg on bg, kept so a warm frame does not allocate.
 func (f *Frame) pair(fg, bg cell.Color) uint16 {
 	return f.Buf.Tab.Style(cell.Style{Fg: fg, Bg: bg})
 }
@@ -198,8 +193,6 @@ func (f *Frame) shadeStyle(s cell.Style) cell.Style {
 	return s
 }
 
-// scrim dims and desaturates c. At 256 colours it keeps lightness only, so
-// the result lands on the grey ramp and no hue turns into a loud cube entry.
 func scrim(c token.RGB, dark, grey bool) token.RGB {
 	v := c.Lab()
 	if dark {

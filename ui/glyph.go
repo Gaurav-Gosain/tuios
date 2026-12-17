@@ -61,6 +61,10 @@ var NerdGlyphs = Glyphs{
 	Spinner: []rune{'⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'},
 	Frame:   [6]rune{'╭', '╮', '╰', '╯', '─', '│'},
 	Dismiss: '\uf00d',
+	Folder:  '\uf07b', File: '\uf15b',
+	SortUp: '↑', SortDown: '↓',
+	Left: '‹', Right: '›',
+	Thumb: '┃', Grip: '┃',
 }
 
 // ASCIIGlyphs is the glyph set for a font with no Nerd Font icons.

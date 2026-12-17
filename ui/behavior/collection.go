@@ -111,9 +111,6 @@ func (c *Collection) score(label string) (int, bool) {
 	return total, true
 }
 
-// word matches one query word as a subsequence of label. It tries every
-// place the first character occurs and keeps the best, so "theme" in
-// "Pick a theme" marks the word, not the scattered letters.
 func (c *Collection) word(label, word string) (int, bool) {
 	start := len(c.pos)
 	best, bestAt := -1, 0
