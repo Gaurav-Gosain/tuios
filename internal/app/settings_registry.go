@@ -106,6 +106,7 @@ var settingLabels = map[string]string{
 	"appearance.confirm_quit":             "Confirm quit",
 	"appearance.session_colors":           "Session colors",
 	"appearance.session_border":           "Session border",
+	"appearance.session_agent_title":      "Agent title for sessions",
 	"appearance.global_session":           "Global session",
 	"appearance.git_dirty":                "Git dirty counts",
 	"appearance.links":                    "Links",

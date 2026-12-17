@@ -313,7 +313,7 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 			out = append(out, sessiontree.Node{
 				Kind:        sessiontree.KindSession,
 				ID:          hostNodeID(h.Name) + ":" + s.Name,
-				Title:       federationSessionTitle(s),
+				Title:       federationSessionTitle(s, m.Settings.SessionAgentTitle),
 				Branch:      s.Branch,
 				Host:        h.Name,
 				WindowCount: s.WindowCount,
@@ -325,12 +325,12 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 	return append(out, m.rexGroupNodes()...)
 }
 
-func federationSessionTitle(s FederationSession) string {
+func federationSessionTitle(s FederationSession, agentTitle bool) string {
 	if s.DisplayName != "" {
 		return s.DisplayName
 	}
 	if session.IsGeneratedSessionName(s.Name) {
-		if s.AgentTitle != "" {
+		if agentTitle && s.AgentTitle != "" {
 			return s.AgentTitle
 		}
 		if s.Dir != "" {

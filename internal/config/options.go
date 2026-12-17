@@ -579,6 +579,11 @@ var optionSpecs = []Option{
 		Default:     "true",
 	},
 	{
+		Path: "appearance.session_agent_title", Type: OptionBool, Section: "appearance",
+		Description: "Show an unnamed session by the title of its first agent pane. When off, the session shows its directory or its name",
+		Default:     "true",
+	},
+	{
 		Path: "appearance.session_border", Type: OptionBool, Section: "appearance",
 		Description: "Carry the session's colour on every pane border, not only on the rail",
 		Default:     "false",

@@ -121,7 +121,7 @@ func (m *OS) sessionPlace(name string) (dir, branch string) {
 }
 
 func (m *OS) sessionAgentTitle(name string) string {
-	if !session.IsGeneratedSessionName(name) {
+	if !m.Settings.SessionAgentTitle || !session.IsGeneratedSessionName(name) {
 		return ""
 	}
 	if name == m.SessionName {

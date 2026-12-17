@@ -332,6 +332,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.link_forward_ask"),
 			opt("appearance.session_colors"),
 			opt("appearance.session_border"),
+			opt("appearance.session_agent_title"),
 		}),
 	}
 

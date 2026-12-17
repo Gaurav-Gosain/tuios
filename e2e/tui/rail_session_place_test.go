@@ -196,6 +196,24 @@ func TestRailLabelsAnUnnamedSessionByItsDirectory(t *testing.T) {
 	if err := term.WaitFor(sessionRow("plaindir"), 15*time.Second); err != nil {
 		t.Fatalf("the directory did not come back when the agent ended: %v\n%s", err, term.Snapshot())
 	}
+
+	if out, err := tuiosCLI(t, base, "set-agent-state", "-s", "session-0", "working", "--harness", "claude-code"); err != nil {
+		t.Fatalf("mark the pane an agent again: %v\n%s", err, out)
+	}
+	if err := term.WaitFor(sessionRow("Add rate limits"), 15*time.Second); err != nil {
+		t.Fatalf("the rail did not take the agent's title again: %v\n%s", err, term.Snapshot())
+	}
+	writeConfigPart(t, base, "config.toml", "[appearance]\nsession_agent_title = false\n")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "● plaindir")
+	}, 15*time.Second); err != nil {
+		t.Fatalf("session_agent_title = false left the agent's title on the session row: %v\n%s", err, term.Snapshot())
+	}
+	saveArtifact(t, term, dir, "rail-agent-title-off")
+	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "rail-agent-title-off")
+	if out, err := tuiosCLI(t, base, "ls"); err != nil || strings.Contains(out, "Add rate limits") {
+		t.Errorf("tuios ls shows the agent's title with session_agent_title = false: %v\n%s", err, out)
+	}
 }
 
 func setTitle(t *testing.T, base, session, title string) {

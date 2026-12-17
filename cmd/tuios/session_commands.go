@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -562,8 +563,13 @@ type lsEntry struct {
 
 const lsAgentTitleCells = 40
 
+var lsShowsAgentTitle = sync.OnceValue(func() bool {
+	cfg, err := config.LoadUserConfig()
+	return err != nil || cfg.Appearance.SessionAgentTitle == nil || *cfg.Appearance.SessionAgentTitle
+})
+
 func lsAgentTitle(s session.SessionInfo) string {
-	if s.DisplayName != "" || !session.IsGeneratedSessionName(s.Name) {
+	if s.DisplayName != "" || !session.IsGeneratedSessionName(s.Name) || !lsShowsAgentTitle() {
 		return ""
 	}
 	return session.SessionAgentTitle(s.Windows)

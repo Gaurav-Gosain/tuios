@@ -688,6 +688,7 @@ type AppearanceConfig struct {
 	DockModeIconTiling     *string  `toml:"dock_mode_icon_tiling"`     // Mode pill icon while tiling is on; "" draws none (default: the glyph set's)
 	DockCompact            bool     `toml:"dock_compact"`              // One-row dock with no rule (default: false)
 	SessionColors          *bool    `toml:"session_colors"`            // Give each session its own colour on the rail and the switcher (default: true)
+	SessionAgentTitle      *bool    `toml:"session_agent_title"`       // Label an unnamed session by its first agent pane's title (default: true)
 	SessionBorder          *bool    `toml:"session_border"`            // Carry that colour on every pane border too (default: false)
 	GlobalSession          *bool    `toml:"global_session"`            // Offer a session that holds panes from several machines (default: true)
 	NiriClickReveals       *bool    `toml:"niri_click_reveals"`        // Bring a clicked column fully on screen in the scrolling layout (default: true)

@@ -433,6 +433,8 @@ type Settings struct {
 
 	SessionColors bool `opt:"appearance.session_colors,keep"`
 
+	SessionAgentTitle bool `opt:"appearance.session_agent_title,keep"`
+
 	// DockWorkspaceTabs draws the dock's clickable workspace strip. Off leaves the
 	// dock exactly as it was before the strip existed.
 	DockWorkspaceTabs bool `opt:"appearance.dock_workspace_tabs,keep"`
@@ -1147,6 +1149,7 @@ func DefaultSettings() Settings {
 		SidebarSubagents:            DefaultSidebarSubagentView(),
 		Tooltips:                    true,
 		SessionColors:               true,
+		SessionAgentTitle:           true,
 		SessionBorder:               false,
 		GlobalSession:               true,
 		SidebarGitDirty:             true,
