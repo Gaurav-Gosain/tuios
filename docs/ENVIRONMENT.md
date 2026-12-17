@@ -20,6 +20,7 @@ tuios sets these in the environment of the program in each pane. A `tuios` comma
 | `TUIOS_SESSION` | The name of the session the pane belongs to. A command run in the pane uses it as the default session. |
 | `TUIOS_SESSION_REMOTE` | Set when the session is on another machine. |
 | `TUIOS_SOCKET` | The path of the daemon's socket. A tuios command in the pane connects there. |
+| `TUIOS_UI_SOCKET` | The socket a tuios/ui app in the pane serves agents on. |
 | `TUIOS_WINDOW_ID` | The id of the pane. The same value as TUIOS_PANE_ID, under the older name. |
 | `TUIOS_WINDOW_NAME` | The name of the pane. |
 
