@@ -18,4 +18,6 @@ Rules that no check holds:
 - `just install`, `deploy` and `restart` touch the live daemon. Run them only when asked.
 - Never tag a release.
 - State the binary size change in the pull request (`just size`).
-- Main moves by fast-forward after the full suite passes. Never merge on GitHub.
+- Main moves by fast-forward only. Never merge on GitHub.
+- Maintainer work goes to main by a fast-forward push. CI runs on main after the push. Fix a red run at its root cause.
+- A contributor pull request lands only after the full suite passes on it.
