@@ -26,7 +26,7 @@ func testFrame(w, h int, d token.Depth) *ui.Frame {
 	return f
 }
 
-func row(f *ui.Frame, y int) string {
+func rowText(f *ui.Frame, y int) string {
 	var b strings.Builder
 	for x := range f.Buf.W {
 		c := f.Buf.At(x, y)
@@ -62,10 +62,10 @@ func TestTableDrawAndSort(t *testing.T) {
 	f := testFrame(30, 5, token.TrueColor)
 	tb := newTable()
 	tb.Draw(f, cell.Rect{W: 30, H: 5})
-	if got := row(f, 0); !strings.Contains(got, "Name") || !strings.HasSuffix(got, "Size") {
+	if got := rowText(f, 0); !strings.Contains(got, "Name") || !strings.HasSuffix(got, "Size") {
 		t.Fatalf("head %q", got)
 	}
-	if got := strings.TrimRight(row(f, 1), " ┃"); !strings.HasPrefix(strings.TrimSpace(got), "alpha") || !strings.HasSuffix(got, "30") {
+	if got := strings.TrimRight(rowText(f, 1), " ┃"); !strings.HasPrefix(strings.TrimSpace(got), "alpha") || !strings.HasSuffix(got, "30") {
 		t.Fatalf("first row %q: numbers go to the end", got)
 	}
 	tb.Update(ui.Key("l"))
@@ -98,7 +98,7 @@ func TestTableKeysAndPointer(t *testing.T) {
 	}
 	f.Begin(f.Now)
 	tb.Draw(f, cell.Rect{W: 30, H: 4})
-	if got := strings.TrimSpace(row(f, 3)); !strings.HasPrefix(got, "zeta") {
+	if got := strings.TrimSpace(rowText(f, 3)); !strings.HasPrefix(got, "zeta") {
 		t.Fatalf("the cursor row is not in view: %q", got)
 	}
 	tb.Update(ui.Key("home"))
@@ -165,13 +165,13 @@ func TestTreeFoldAndFade(t *testing.T) {
 	f.Motion = motion.Full
 	tr := newTree()
 	tr.Draw(f, cell.Rect{W: 24, H: 5})
-	if got := row(f, 0); !strings.Contains(got, "src") {
+	if got := rowText(f, 0); !strings.Contains(got, "src") {
 		t.Fatalf("row 0 %q", got)
 	}
 	tr.Update(ui.Key("right"))
 	f.Begin(f.Now)
 	tr.Draw(f, cell.Rect{W: 24, H: 5})
-	if got := row(f, 1); !strings.Contains(got, "a.go") || !strings.HasSuffix(got, "M") {
+	if got := rowText(f, 1); !strings.Contains(got, "a.go") || !strings.HasSuffix(got, "M") {
 		t.Fatalf("open: row 1 %q", got)
 	}
 	if _, _, ok := f.End(); !ok {
@@ -192,7 +192,7 @@ func TestTreeFoldAndFade(t *testing.T) {
 	tr.Update(ui.Key("left"))
 	f.Begin(f.Now)
 	tr.Draw(f, cell.Rect{W: 24, H: 5})
-	if got := row(f, 1); !strings.Contains(got, "go.mod") {
+	if got := rowText(f, 1); !strings.Contains(got, "go.mod") {
 		t.Fatalf("closed again: row 1 %q", got)
 	}
 	f.Begin(f.Now)
@@ -207,7 +207,7 @@ func TestTabs(t *testing.T) {
 	f.Motion = motion.Full
 	tb := &Tabs{ID: hit.Key("tabs"), Items: []Tab{{Label: "One"}, {Label: "Two", Badge: "3"}, {Label: "Three"}}}
 	tb.Draw(f, cell.Rect{W: 40, H: 1})
-	if got := row(f, 0); !strings.Contains(got, "One") || !strings.Contains(got, "Two 3") {
+	if got := rowText(f, 0); !strings.Contains(got, "One") || !strings.Contains(got, "Two 3") {
 		t.Fatalf("strip %q", got)
 	}
 	if a := tb.Update(ui.Key("right")); a.Kind != ui.Change || a.Index != 1 {
@@ -230,7 +230,7 @@ func TestTabsOverflow(t *testing.T) {
 	f := testFrame(20, 1, token.TrueColor)
 	tb := &Tabs{ID: hit.Key("tabs"), Items: []Tab{{Label: "Alpha"}, {Label: "Bravo"}, {Label: "Charlie"}, {Label: "Delta"}}, Active: 3}
 	tb.Draw(f, cell.Rect{W: 20, H: 1})
-	got := row(f, 0)
+	got := rowText(f, 0)
 	if !strings.Contains(got, "Delta") || strings.Contains(got, "Alpha") {
 		t.Fatalf("the active tab is not in view: %q", got)
 	}
@@ -323,7 +323,7 @@ func TestStatusBarCollapse(t *testing.T) {
 	}
 	f := testFrame(60, 1, token.TrueColor)
 	bar.Draw(f, cell.Rect{W: 60, H: 1})
-	got := row(f, 0)
+	got := rowText(f, 0)
 	for _, want := range []string{"crew", "help", "2 working", "12:40"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("wide bar %q lacks %q", got, want)
@@ -331,7 +331,7 @@ func TestStatusBarCollapse(t *testing.T) {
 	}
 	f = testFrame(22, 1, token.TrueColor)
 	bar.Draw(f, cell.Rect{W: 22, H: 1})
-	got = row(f, 0)
+	got = rowText(f, 0)
 	if strings.Contains(got, "12:40") || strings.Contains(got, "help") || !strings.Contains(got, "crew") {
 		t.Fatalf("narrow bar %q: low priority items stay", got)
 	}
