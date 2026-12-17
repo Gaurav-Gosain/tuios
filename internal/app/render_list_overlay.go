@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -167,57 +168,15 @@ func (m *OS) simpleOverlayPanel(title string, bodyLines []string, hints []overla
 const simplePanelWidth = 52
 
 func wrapPlain(s string, width int) []string {
-	if width < 1 {
-		width = 1
-	}
-	if s == "" || (len(s) <= width && ansi.StringWidth(s) <= width) {
+	width = max(width, 1)
+	if s == "" || (len(s) <= width && cellstr.Width(s) <= width) {
 		return []string{s}
 	}
-	var out []string
-	var line strings.Builder
-	lineW := 0
-	flush := func() {
-		if lineW > 0 || line.Len() > 0 {
-			out = append(out, line.String())
-			line.Reset()
-			lineW = 0
-		}
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" {
+		return nil
 	}
-	for word := range strings.FieldsSeq(s) {
-		wordW := ansi.StringWidth(word)
-		if wordW > width {
-			flush()
-			rest := word
-			for rest != "" {
-				cluster, w := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
-				if cluster == "" {
-					break
-				}
-				if lineW+w > width && lineW > 0 {
-					flush()
-				}
-				line.WriteString(cluster)
-				lineW += w
-				rest = rest[len(cluster):]
-			}
-			continue
-		}
-		switch {
-		case lineW == 0 && line.Len() == 0:
-			line.WriteString(word)
-			lineW = wordW
-		case lineW+1+wordW <= width:
-			line.WriteByte(' ')
-			line.WriteString(word)
-			lineW += 1 + wordW
-		default:
-			flush()
-			line.WriteString(word)
-			lineW = wordW
-		}
-	}
-	flush()
-	return out
+	return cellstr.Wrap(s, width, cellstr.WrapOptions{})
 }
 
 const listOverlayRows = 10
