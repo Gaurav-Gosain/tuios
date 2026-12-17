@@ -1330,7 +1330,7 @@ func TestHookClaimLapsesWithTheHarness(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
-			writeConfig(t, base, fmt.Sprintf("[appearance.sidebar]\nenabled = true\nposition = \"right\"\nwidth = %d\n", width))
+			writeConfig(t, base, fmt.Sprintf("[daemon]\nagent_detect_seconds = 1\n\n[appearance.sidebar]\nenabled = true\nposition = \"right\"\nwidth = %d\n", width))
 			killDaemon(t, base)
 			const session = "e2e-exit"
 			if out, err := tuiosCLI(t, base, "new", session, "--detach"); err != nil {
@@ -1391,7 +1391,7 @@ func TestHookClaimLapsesWithTheHarness(t *testing.T) {
 				out, _ := tuiosCLI(t, base, "list-agents", "-s", session, "--all", "--json")
 				return out
 			}
-			const ticks = 6 * time.Second
+			const ticks = 3 * time.Second
 
 			if tc.foreign {
 				win := windowID(t, base, session, "pilot")

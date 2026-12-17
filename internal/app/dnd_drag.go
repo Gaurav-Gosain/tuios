@@ -4,6 +4,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tuios.dev/vt/dnd"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"tuios.dev/vt"
 )
 
@@ -61,7 +63,12 @@ type dndDrag struct {
 	rail        *fileDragState
 }
 
-const dndDropTimeout = 30 * time.Second
+var dndDropTimeout = sync.OnceValue(func() time.Duration {
+	if d := testknob.Millis("dnd_drop_ms"); d > 0 {
+		return d
+	}
+	return 30 * time.Second
+})
 
 type dndDropTimeoutMsg struct{ gen int }
 
@@ -83,7 +90,7 @@ func (m *OS) dndDropDeadline() tea.Cmd {
 	if d == nil || d.phase != dndDropped {
 		return nil
 	}
-	return dndDropTick(d.gen, dndDropTimeout)
+	return dndDropTick(d.gen, dndDropTimeout())
 }
 
 func dndDropTick(gen int, after time.Duration) tea.Cmd {
@@ -95,7 +102,7 @@ func (m *OS) onDnDDropTimeout(msg dndDropTimeoutMsg) tea.Cmd {
 	if d == nil || d.phase != dndDropped || d.gen != msg.gen {
 		return nil
 	}
-	if left := dndDropTimeout - time.Since(d.active); left > 0 {
+	if left := dndDropTimeout() - time.Since(d.active); left > 0 {
 		return dndDropTick(msg.gen, left)
 	}
 	m.dndCancel("the drop target did not finish the drop")

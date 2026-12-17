@@ -798,7 +798,7 @@ func TestDnDBridgeWithAnEmulatedTerminal(t *testing.T) {
 	})
 
 	t.Run("a drop the terminal never serves ends, and the next drop lands", func(t *testing.T) {
-		term, base, session, _, right := dndBoardWith(t, deskConfig)
+		term, base, session, _, right := dndBoardEnv(t, deskConfig, []string{knob("dnd_drop_ms=2000")})
 		out := filepath.Join(base, "pasted")
 		runInPane(t, base, session, right, readerPane(out), "SINKREADY")
 		waitHostWrote(t, term, osc72("t=q"), "the probe")

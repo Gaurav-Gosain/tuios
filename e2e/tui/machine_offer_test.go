@@ -46,6 +46,7 @@ func TestMachineOfferOnSSHLogin(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setKnobs(t, "ssh_offer_ms=2000")
 	cfg := configPathIn(base)
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func TestMachineOfferOnSSHLogin(t *testing.T) {
 	}
 	noOffer := func(tt *tuitest.Terminal, machine, why string) {
 		t.Helper()
-		deadline := time.Now().Add(9 * time.Second)
+		deadline := time.Now().Add(6 * time.Second)
 		for time.Now().Before(deadline) {
 			if strings.Contains(tt.Screen().Text(), machine+" is not a machine here") {
 				t.Fatalf("ASSERTION: %s brought up the offer\n%s", why, tt.Snapshot())

@@ -8,9 +8,15 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-const sshOfferAfter = 5 * time.Second
+var sshOfferAfter = sync.OnceValue(func() time.Duration {
+	if d := testknob.Millis("ssh_offer_ms"); d > 0 {
+		return d
+	}
+	return 5 * time.Second
+})
 
 // SSHOffer is a machine the client may offer to add: Dest is the destination
 // as the person typed it, Machine the host part of it to show, and Target the
@@ -191,14 +197,14 @@ func (d *Daemon) sshOfferFor(pty *PTY, info foregroundInfo, running bool) *SSHOf
 		switch {
 		case ok && interactiveLogin(login):
 			c.found, c.login = true, login
-		case seen, time.Since(c.seen) >= sshOfferAfter:
+		case seen, time.Since(c.seen) >= sshOfferAfter():
 			c.done = true
 			return nil
 		default:
 			return nil
 		}
 	}
-	if time.Since(c.seen) < sshOfferAfter {
+	if time.Since(c.seen) < sshOfferAfter() {
 		return nil
 	}
 	c.done = true
