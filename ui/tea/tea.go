@@ -17,6 +17,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/agent"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/token"
 )
@@ -35,6 +36,9 @@ type Host struct {
 	// Pointer is the pointer state, updated from mouse events against the
 	// last frame's hit map.
 	Pointer hit.Pointer
+	// Link, when set, lets agents read and drive the app. Draw records for
+	// it only while an agent waits. Set its Post to Program.Send.
+	Link *agent.Link
 
 	content string
 	out     []byte
@@ -67,6 +71,18 @@ func (h *Host) Resize(w, hh int) {
 // last frame's hit map.
 func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 	switch m := msg.(type) {
+	case ui.Event:
+		h.Frame.Seen = max(h.Frame.Seen, m.Agent)
+		if m.Kind == ui.MouseEvent {
+			h.Pointer.Hover = 0
+			if h.Frame.Hits != nil {
+				if r, ok := h.Frame.Hits.At(m.Mouse.X, m.Mouse.Y); ok {
+					h.Pointer.Hover = r.ID
+				}
+			}
+			h.Frame.Hover = h.Pointer.Hover
+		}
+		return m, true
 	case bt.KeyPressMsg:
 		k := bt.Key(m)
 		return ui.Event{Kind: ui.KeyEvent, Key: k.String(), Text: k.Text}, true
@@ -160,9 +176,15 @@ func (h *Host) Tick(m TickMsg) bool { return h.Frame.Clock.Current(m.Gen) }
 // tick for the next deadline, or nil when nothing moves.
 func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	f := h.Frame
+	if h.Link != nil {
+		h.Link.Begin(f)
+	}
 	f.Begin(now)
 	draw(f)
 	at, gen, ok := f.End()
+	if h.Link != nil {
+		h.Link.End(f)
+	}
 	if h.encode(f.Buf) {
 		h.content = string(h.out)
 	}
