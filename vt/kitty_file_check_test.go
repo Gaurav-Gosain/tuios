@@ -146,3 +146,27 @@ func TestKittyQueryLooksDoNotPileUp(t *testing.T) {
 		t.Fatalf("ASSERTION: %d looks started, want 1 while the first one hangs", started)
 	}
 }
+
+
+// TestKittyQueryBackToBackIsAnswered sends file queries one after another, as
+// kitten icat does. A finished look must free its slot before its answer
+// arrives, or the next query finds the slot taken and is refused.
+func TestKittyQueryBackToBackIsAnswered(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.png")
+	if err := os.WriteFile(path, []byte("123"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := ParseKittyCommand([]byte("a=q,t=f,f=100,i=4;" + base64.StdEncoding.EncodeToString([]byte(path))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := 0
+	for range 2000 {
+		if KittyQueryError(cmd) != "" {
+			refused++
+		}
+	}
+	if refused > 0 {
+		t.Fatalf("ASSERTION: %d of 2000 queries for a readable file were refused", refused)
+	}
+}

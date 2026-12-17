@@ -108,8 +108,9 @@ func KittyQueryError(cmd *KittyCommand) string {
 	}
 	done := make(chan string, 1)
 	go func() {
-		defer func() { <-kittyQueryLooks }()
-		done <- check()
+		msg := check()
+		<-kittyQueryLooks
+		done <- msg
 	}()
 	select {
 	case msg := <-done:
