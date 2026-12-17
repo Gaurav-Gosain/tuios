@@ -166,7 +166,7 @@ func paletteRows(s tuitest.Screen) (palettePanel, bool) {
 		return p, false
 	}
 	p.searchRow = p.titleRow + 2
-	col, w := longestRuleRun(s.Line(p.titleRow + 3))
+	col, w := longestEdgeRun(s.Line(p.titleRow + 3))
 	if w < 20 {
 		return p, false
 	}

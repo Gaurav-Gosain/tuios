@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuitest"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/shot"
@@ -241,7 +242,7 @@ func checkPanelGround(t *testing.T, term *tuitest.Terminal, name string, look ch
 }
 
 func inkExempt(s string) bool {
-	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─│╭╮╰╯")
+	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─│╭╮╰╯") || strings.ContainsAny(s, overlay.PillCaps)
 }
 
 func checkPanelInk(t *testing.T, term *tuitest.Terminal, name, depth string, s tuitest.Screen, r overlayRect, host *shot.Palette) {

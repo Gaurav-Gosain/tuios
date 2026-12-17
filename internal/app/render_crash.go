@@ -47,7 +47,7 @@ func RenderCrashScreen(report *CrashReport, notice string, width, height int) st
 func crashPanel(report *CrashReport, notice string, width, height int, pal chromekit.Palette) string {
 	inner := max(overlay.FitWidth(crashPanelWidth, width), overlay.MinPanelWidth)
 
-	overhead := 4 + 2 + overlay.HintRowCount(crashHints, inner)
+	overhead := 4 + overlay.FooterRowCount(crashHints)
 	body := max(height-overhead, 1)
 
 	p := overlay.Panel{

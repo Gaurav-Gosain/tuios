@@ -129,6 +129,9 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		Body:  strings.Join(lines, "\n"),
 		Hints: cfg.Hints,
 	}
+	if cfg.Search {
+		panel.FieldRow = 1
+	}
 	content, geo := panel.Render(pal)
 	if cfg.DetailAt != nil && detailRow >= 0 {
 		cfg.DetailAt(geo.BodyX, geo.BodyY+detailRow)

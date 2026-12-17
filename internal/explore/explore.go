@@ -427,7 +427,7 @@ func (m *model) chromeRows() int {
 	if len(m.tabs()) > 0 {
 		n += 3
 	}
-	n += 2 + overlay.HintRowCount(m.hints(), m.innerWidth())
+	n += overlay.FooterRowCount(m.hints())
 	return n
 }
 

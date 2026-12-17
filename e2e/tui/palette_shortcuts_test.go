@@ -16,7 +16,7 @@ func paletteRowShortcut(s tuitest.Screen, name, category string) (string, bool) 
 			continue
 		}
 		for j := i + 1; j < len(lines); j++ {
-			if strings.Contains(lines[j], "──────────") {
+			if isFieldEdge(lines[j]) {
 				rule = j
 				break
 			}
@@ -112,7 +112,7 @@ func paletteHasRow(s tuitest.Screen, name string) bool {
 	lines := strings.Split(s.Text(), "\n")
 	rule := -1
 	for i, line := range lines {
-		if strings.Contains(line, "──────────") {
+		if isFieldEdge(line) {
 			rule = i
 			break
 		}

@@ -143,6 +143,14 @@ func renameField(s tuitest.Screen) (string, bool) {
 		text := strings.TrimSpace(string(field[left+1 : right]))
 		return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "›"), ">")), true
 	}
+	if b, ok := renameBox(s); ok {
+		field := []rune(s.Line(b.y0 + 1))
+		if b.x1 > len(field) || b.x0+1 > b.x1 {
+			return "", false
+		}
+		text := strings.TrimSpace(string(field[b.x0+1 : b.x1]))
+		return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "›"), ">")), true
+	}
 	return "", false
 }
 

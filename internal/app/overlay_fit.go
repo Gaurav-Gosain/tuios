@@ -44,7 +44,7 @@ func panelChrome(extra, width int, tabs []string, hints []overlay.Hint) int {
 		chrome += overlay.TabRowCount(tabs, width) + 2
 	}
 	if len(hints) > 0 {
-		chrome += 2 + overlay.HintRowCount(hints, width)
+		chrome += overlay.FooterRowCount(hints)
 	}
 	return chrome
 }

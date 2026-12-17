@@ -58,12 +58,12 @@ func TestDockMetersFollowLiveSettings(t *testing.T) {
 				if err := term.SendKeys(tuitest.Enter); err != nil {
 					t.Fatalf("toggle %s: %v", label, err)
 				}
-				state := "off ]"
+				state := "off"
 				if on {
-					state = "on ]"
+					state = "on"
 				}
 				if err := term.WaitFor(func(s tuitest.Screen) bool {
-					return strings.Contains(selectedSettingsRow(s, label), state)
+					return toggleShows(selectedSettingsRow(s, label), state)
 				}, uiTimeout); err != nil {
 					t.Fatalf("%s never became %s: %v\n%s", label, state, err, term.Snapshot())
 				}

@@ -27,6 +27,9 @@ type Dialog struct {
 	Width int
 	Body  string // pre-styled, multi-line; each line is canvas-filled
 	Hints []Hint
+	// Framed keeps the frame in the filled look, for a dialog that holds a
+	// large preview over a pane.
+	Framed bool
 }
 
 // MinDialogWidth is the narrowest inner width a dialog lays itself out at:
@@ -139,17 +142,20 @@ func FitHintStrip(hints []Hint, width int, bg color.Color, pal chromekit.Palette
 	if len(hints) == 0 || width <= 0 {
 		return "", 0
 	}
-	return renderHints(fitHints(hints, width, dialogSep), dialogSep, bg, pal)
+	return renderHints(fitHints(hints, width, dialogGap()), dialogGap(), bg, pal)
 }
 
 // HintStripWidth is the width FitHintStrip draws hints at, with none dropped.
 func HintStripWidth(hints []Hint) int {
-	return hintsWidth(hints, dialogSep, false)
+	return hintsWidth(hints, dialogGap(), false)
 }
 
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
 func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
+	if raised(pal) && !d.Framed {
+		return d.renderRaised(pal)
+	}
 	bg := pal.Canvas
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
@@ -169,12 +175,12 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	}
 	top += frame.Render(tr)
 
-	fitted := fitHints(d.Hints, w-3, dialogSep)
+	fitted := fitHints(d.Hints, w-3, dialogGap())
 	hints := fitted.Hints
 	var strip string
 	var stripW int
 	if len(d.Hints) > 0 {
-		strip, stripW = renderHints(fitted, dialogSep, bg, pal)
+		strip, stripW = renderHints(fitted, dialogGap(), bg, pal)
 	}
 	bottom := frame.Render(bl)
 	if stripW > 0 {
@@ -200,7 +206,7 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		x, y := w-stripW-1, len(lines)-1
 		for i, h := range hints {
 			if i > 0 {
-				x += dialogSep
+				x += dialogGap()
 			}
 			hintRects[fitted.Index[i]] = Rect{X0: x, Y0: y, X1: x + hintWidth(h), Y1: y + 1}
 			x += hintWidth(h)
@@ -214,6 +220,55 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		BodyX:      1,
 		BodyY:      1,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: w + 2, Y1: 1},
+		Hints:      hintRects,
+	}
+}
+
+func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
+	bg := DialogGround(pal)
+	w := max(d.Width, MinDialogWidth)
+	totalW := w + 2
+	side := Style(bg).Render(" ")
+
+	top := side + side + Style(bg).Foreground(pal.Fg).Bold(true).Render(Truncate(d.Title, max(w-2, 1)))
+	lines := []string{chromekit.Fill(top, totalW, bg)}
+	for bodyLine := range strings.SplitSeq(d.Body, "\n") {
+		if lipgloss.Width(bodyLine) > w {
+			bodyLine = ansi.Truncate(bodyLine, w, "")
+		}
+		lines = append(lines, side+chromekit.Fill(Reground(bodyLine, pal.Canvas, bg), w, bg)+side)
+	}
+
+	fitted := fitHints(d.Hints, w-1, dialogGap())
+	var strip string
+	var stripW int
+	band := bg
+	if len(d.Hints) > 0 {
+		band = FieldGround(pal)
+		strip, stripW = renderHints(fitted, dialogGap(), band, pal)
+	}
+	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip
+	lines = append(lines, chromekit.Fill(bottom, totalW, band))
+
+	var hintRects []Rect
+	if stripW > 0 {
+		hintRects = make([]Rect, len(d.Hints))
+		x, y := w-stripW, len(lines)-1
+		for i, h := range fitted.Hints {
+			if i > 0 {
+				x += dialogGap()
+			}
+			hintRects[fitted.Index[i]] = Rect{X0: x, Y0: y, X1: x + hintWidth(h), Y1: y + 1}
+			x += hintWidth(h)
+		}
+	}
+	return strings.Join(lines, "\n"), Geometry{
+		Width:      totalW,
+		Height:     len(lines),
+		InnerWidth: w,
+		BodyX:      1,
+		BodyY:      1,
+		TitleBar:   Rect{X0: 0, Y0: 0, X1: totalW, Y1: 1},
 		Hints:      hintRects,
 	}
 }

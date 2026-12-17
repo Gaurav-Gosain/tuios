@@ -164,9 +164,9 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 	if title < 0 {
 		t.Fatalf("no palette on screen\n%s", term.Snapshot())
 	}
-	col, w := longestRuleRun(s.Line(title + 3))
+	col, w := longestEdgeRun(s.Line(title + 3))
 	if w < 20 {
-		t.Fatalf("no search rule under the palette's title\n%s", term.Snapshot())
+		t.Fatalf("no search rule or field edge under the palette's title\n%s", term.Snapshot())
 	}
 	count := -1
 	_, rows := s.Size()
@@ -243,13 +243,14 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	}
 	_, rows := s.Size()
 	left, width := -1, 0
-	for r := y; r < rows; r++ {
-		if col, w := longestRuleRun(s.Line(r)); w > width {
-			left, width = col, w
-		}
+	for r := y - 1; r >= max(y-6, 0) && width < 20; r-- {
+		left, width = longestEdgeRun(s.Line(r))
+	}
+	for r := y; r < rows && width < 20; r++ {
+		left, width = longestRuleRun(s.Line(r))
 	}
 	if width < 20 {
-		t.Fatalf("no rule under %q\n%s", message, term.Snapshot())
+		t.Fatalf("no rule or field edge near %q\n%s", message, term.Snapshot())
 	}
 	line := s.Line(y)
 	text := strings.TrimSpace(span(line, left, left+width))
@@ -308,10 +309,18 @@ func checkWhichKey(t *testing.T, term *tuitest.Terminal, wide bool) {
 	for x0 >= 0 && x1+1 < len(rule) && rule[x1+1] == '─' {
 		x1++
 	}
+	if x0 < 0 {
+		x0 = runeCol(s.Line(top), "prefix")
+		cols, _ := s.Size()
+		ground := s.Cell(x0, top).Bg
+		for x1 = x0; x1+1 < cols && s.Cell(x1+1, top).Bg == ground; x1++ {
+		}
+	}
 	bottom, blank := top, 0
 	for y := top + 2; y < rows && x0 >= 0 && blank < 2; y++ {
 		line := []rune(s.Line(y))
-		if x1 >= len(line) || strings.TrimFunc(string(line[x0:x1+1]), func(r rune) bool { return r == ' ' || r >= '─' && r <= '╿' }) == "" {
+		end := min(x1+1, len(line))
+		if x0 >= end || strings.TrimFunc(string(line[x0:end]), func(r rune) bool { return r == ' ' || r >= '─' && r <= '╿' }) == "" {
 			blank++
 			continue
 		}

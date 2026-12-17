@@ -181,7 +181,10 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 		lines = append(lines, empty.Lines(width, visible, bg, pal)...)
 	} else {
-		headerStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+		headerStyle := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
+		if pal.Depth == chromekit.Depth16 {
+			headerStyle = overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+		}
 		for _, l := range list[start:end] {
 			if l.item < 0 {
 				lines = append(lines, headerStyle.Render(overlay.Truncate(l.header, width)))
@@ -196,10 +199,11 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	}
 
 	panel := overlay.Panel{
-		Title: "Command Palette",
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
+		Title:    "Command Palette",
+		Width:    width,
+		Body:     strings.Join(lines, "\n"),
+		Hints:    hints,
+		FieldRow: len(head) + 1,
 	}
 	if m.prompt.req != nil {
 		panel.Title = promptPanelTitle(m.prompt.req)

@@ -82,10 +82,11 @@ func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 	}
 
 	panel := overlay.Panel{
-		Title: "Run a program",
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
+		Title:    "Run a program",
+		Width:    width,
+		Body:     strings.Join(lines, "\n"),
+		Hints:    hints,
+		FieldRow: 1,
 	}
 	content, geo := panel.Render(pal)
 

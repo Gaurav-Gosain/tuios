@@ -177,3 +177,10 @@ func ShortKey(key string) string {
 const footerSep = 3
 
 const dialogSep = 2
+
+func dialogGap() int {
+	if chipKeys() {
+		return dialogSep - 1
+	}
+	return dialogSep
+}

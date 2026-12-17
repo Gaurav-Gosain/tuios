@@ -78,7 +78,7 @@ func TestReboundListKeysMoveEveryList(t *testing.T) {
 		for i, line := range lines {
 			if strings.Contains(line, paletteTitle) {
 				for j := i + 1; j < len(lines); j++ {
-					if strings.Contains(lines[j], "──────────") {
+					if isFieldEdge(lines[j]) {
 						rule = j
 						break
 					}

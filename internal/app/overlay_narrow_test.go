@@ -222,6 +222,9 @@ func TestWhichKeyOnTinyScreens(t *testing.T) {
 						l = strings.TrimSpace(l)
 						return l != "" && strings.Trim(l, "─") == ""
 					})
+					if rule < 0 {
+						rule = slices.IndexFunc(lines, func(l string) bool { return strings.TrimSpace(l) != "" })
+					}
 					if rule < 0 || !slices.ContainsFunc(lines[rule+1:], func(l string) bool { return strings.TrimSpace(l) != "" }) {
 						t.Errorf("the menu shows no binding and no count:\n%s", layer.GetContent())
 					}

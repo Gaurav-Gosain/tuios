@@ -943,7 +943,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 			geo = overlay.Geometry{Width: innerW, Height: bodyH + filesLookHeader}
 		} else {
 			hints := m.quickLookHints(key)
-			content, geo = overlay.Dialog{Title: title, Width: innerW, Body: c.render(), Hints: hints}.Render(pal)
+			content, geo = overlay.Dialog{Title: title, Width: innerW, Body: c.render(), Hints: hints, Framed: true}.Render(pal)
 		}
 		ql.framed = quickLookFrame{}
 		if r := ql.res; ql.copy == nil && r != nil && r.target == ql.target && r.kind != "image" && r.kind != "pdf" && r.kind != "video" && ql.quickLookRunPictureRes() == nil {
