@@ -26,7 +26,7 @@ func typeKeys(u interface{ Update(ui.Event) ui.Action }, keys ...string) ui.Acti
 	return a
 }
 
-func row(f *ui.Frame, y int) string {
+func textRow(f *ui.Frame, y int) string {
 	var b strings.Builder
 	for x := range f.Buf.W {
 		c := f.Buf.At(x, y)
@@ -120,12 +120,12 @@ func TestInputDraw(t *testing.T) {
 	f := textFrame(30, 5, token.TrueColor)
 	in := Input{Icon: '>', Placeholder: "Search"}
 	in.Draw(f, cell.Rect{X: 1, Y: 1, W: 20, H: 1}, 0)
-	if got := row(f, 1); got != "  > Search" {
+	if got := textRow(f, 1); got != "  > Search" {
 		t.Fatalf("placeholder row %q", got)
 	}
 	in.SetValue("a long value that does not fit")
 	in.Draw(f, cell.Rect{X: 1, Y: 1, W: 20, H: 1}, token.Focused)
-	got := row(f, 1)
+	got := textRow(f, 1)
 	if !strings.HasPrefix(got, "  > …") || !strings.Contains(got, "not fit") {
 		t.Fatalf("scrolled row %q", got)
 	}
@@ -139,7 +139,7 @@ func TestInputDraw(t *testing.T) {
 	m.Secret = true
 	m.SetValue("pw")
 	m.Draw(f, cell.Rect{X: 1, Y: 3, W: 20, H: 1}, 0)
-	if got := row(f, 3); strings.Contains(got, "pw") || !strings.Contains(got, "**") {
+	if got := textRow(f, 3); strings.Contains(got, "pw") || !strings.Contains(got, "**") {
 		t.Fatalf("mask row %q", got)
 	}
 }
@@ -223,12 +223,12 @@ func TestTextareaScroll(t *testing.T) {
 	ta.SetValue(strings.Join(lines, "\n"))
 	r := cell.Rect{X: 1, Y: 1, W: 30, H: 4}
 	ta.Draw(f, r, token.Focused)
-	if got := row(f, 4); !strings.Contains(got, "row t") {
+	if got := textRow(f, 4); !strings.Contains(got, "row t") {
 		t.Fatalf("the caret row is not in view: %q", got)
 	}
 	ta.Update(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: 5, Y: 2, Button: ui.WheelUp, Action: ui.Wheel}})
 	ta.Draw(f, r, token.Focused)
-	if got := row(f, 4); !strings.Contains(got, "row q") {
+	if got := textRow(f, 4); !strings.Contains(got, "row q") {
 		t.Fatalf("wheel up did not scroll: %q", got)
 	}
 	ta.Update(ui.Click(4, 1))
@@ -252,7 +252,7 @@ func TestTextDrawDepths(t *testing.T) {
 		ta.Paste(strings.Repeat("x\n", 9))
 		ta.Insert(" done")
 		ta.Draw(f, cell.Rect{X: 2, Y: 2, W: 30, H: 3}, token.Focused)
-		if got := row(f, 2) + row(f, 3); !strings.Contains(got, "Pasted text #1") {
+		if got := textRow(f, 2) + textRow(f, 3); !strings.Contains(got, "Pasted text #1") {
 			t.Fatalf("%v: chip rows %q", d, got)
 		}
 	}
