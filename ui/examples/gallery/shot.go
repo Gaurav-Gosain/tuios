@@ -4,15 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"tuios.dev/cell"
 	"tuios.dev/shot"
 	"tuios.dev/ui"
+	"tuios.dev/ui/examples/gallery/app"
 	"tuios.dev/ui/token"
 )
-
-var shotTime = time.Date(2026, 12, 17, 12, 40, 0, 0, time.UTC)
 
 func shots(dir, only string, w, h int, fontPath string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -27,33 +25,31 @@ func shots(dir, only string, w, h int, fontPath string) error {
 		}
 	}
 	fr := shot.BuildFrame(spec, shot.FrameInputs{})
-	fitted := fitAll()
-	for pi, p := range pages {
-		if only != "" && p.Name != only {
+	themes := app.ThemeNames()
+	for pi, name := range app.PageNames() {
+		if only != "" && name != only {
 			continue
 		}
 		for ti, th := range themes {
-			for di, d := range depths {
-				m := newModel(w, h)
-				m.page, m.theme, m.depth = pi, ti, di
-				m.demos[pi] = p.New()
-				f := m.host.Frame
-				f.Theme = fitted[ti][di]
+			for di, d := range app.Depths {
+				m := app.New(w, h)
+				m.Show(pi, ti, di)
+				f := m.Frame()
 				for range 2 {
-					f.Begin(shotTime)
-					m.draw(f)
+					f.Begin(app.ShotTime)
+					m.Draw(f)
 					f.End()
 				}
 				g := grid(f)
 				if miss, _ := shot.MissingGlyphs(g, fr); len(miss) > 0 {
-					fmt.Fprintf(os.Stderr, "missing glyphs in %s %s: %q\n", p.Name, th.Name, string(miss))
+					fmt.Fprintf(os.Stderr, "missing glyphs in %s %s: %q\n", name, th, string(miss))
 				}
 				png, err := shot.Render(shot.FormatPNG, g, fr)
 				if err != nil {
 					return err
 				}
-				name := fmt.Sprintf("%s-%s-%s.png", p.Name, th.Name, d)
-				if err := os.WriteFile(filepath.Join(dir, name), png, 0o600); err != nil {
+				out := fmt.Sprintf("%s-%s-%s.png", name, th, d)
+				if err := os.WriteFile(filepath.Join(dir, out), png, 0o600); err != nil {
 					return err
 				}
 			}

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"cmp"
@@ -21,7 +21,7 @@ func init() {
 }
 
 func shotHover(f *ui.Frame, id hit.ID) {
-	if f.Now.Equal(shotTime) {
+	if f.Now.Equal(ShotTime) {
 		f.Hover = id
 	}
 }
@@ -347,7 +347,7 @@ func (d *scrollDemo) Draw(f *ui.Frame, r cell.Rect) {
 		name, note := "Activity", "following the tail"
 		if i == 1 {
 			name, note = "From the top", "pointer on the bar"
-			if !s.Following() && s.Offset == 0 && f.Now.Equal(shotTime) {
+			if !s.Following() && s.Offset == 0 && f.Now.Equal(ShotTime) {
 				s.To(4)
 			}
 		}

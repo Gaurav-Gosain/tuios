@@ -1,9 +1,11 @@
 module tuios.dev/ui/examples
 
-go 1.26.0
+go 1.27
 
 require (
-	charm.land/bubbletea/v2 v2.1.1
+	charm.land/bubbletea/v2 v2.4.1
+	github.com/Gaurav-Gosain/marmot v0.1.1-0.20261216105354-769ce51a0ea7
+	github.com/charmbracelet/colorprofile v0.4.3
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/ui v0.0.0-20261217090409-e18ba8ca67c3
@@ -11,9 +13,9 @@ require (
 )
 
 require (
-	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c // indirect
-	github.com/charmbracelet/x/ansi v0.11.10 // indirect
+	github.com/bits-and-blooms/bitset v1.24.6 // indirect
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // indirect
+	github.com/charmbracelet/x/ansi v0.12.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect

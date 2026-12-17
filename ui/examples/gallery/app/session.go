@@ -1,0 +1,87 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"io"
+
+	bt "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	uitea "tuios.dev/ui/tea"
+)
+
+// NewProgram makes a Bubble Tea program that runs the gallery on in and
+// out, a terminal of w by h cells that the program does not own: a
+// WebSocket or an SSH channel. Send it a tea.WindowSizeMsg when the size
+// changes. It ends when ctx ends or the user quits.
+func NewProgram(ctx context.Context, in io.Reader, out io.Writer, w, h int) *bt.Program {
+	return bt.NewProgram(New(w, h),
+		bt.WithContext(ctx),
+		bt.WithInput(in),
+		bt.WithOutput(onlcr{out}),
+		bt.WithWindowSize(w, h),
+		bt.WithEnvironment([]string{"TERM=xterm-256color", "COLORTERM=truecolor"}),
+		bt.WithColorProfile(colorprofile.TrueColor),
+		bt.WithoutSignalHandler(),
+	)
+}
+
+type onlcr struct{ w io.Writer }
+
+func (o onlcr) Write(p []byte) (int, error) {
+	if bytes.IndexByte(p, '\n') < 0 {
+		return o.w.Write(p)
+	}
+	b := make([]byte, 0, len(p)+32)
+	for _, c := range p {
+		if c == '\n' {
+			b = append(b, '\r')
+		}
+		b = append(b, c)
+	}
+	if _, err := o.w.Write(b); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// TourPage is one page of the gallery as a still ANSI frame.
+type TourPage struct {
+	Name string
+	// ANSI is the frame as lines of styled text, joined by CR LF, with no
+	// cursor moves.
+	ANSI []byte
+}
+
+// Tour draws every page at w by h cells in the theme called theme, at
+// true colour, for a terminal that only prints, such as curl.
+func Tour(w, h int, theme string) []TourPage {
+	m := New(w, h)
+	ti := ThemeIndex(theme)
+	out := make([]TourPage, len(pages))
+	for i, p := range pages {
+		m.Show(i, ti, 0)
+		f := m.Frame()
+		f.Buf.TouchAll()
+		for range 2 {
+			f.Begin(ShotTime)
+			m.Draw(f)
+			f.End()
+		}
+		b := uitea.Encode(nil, f.Buf)
+		out[i] = TourPage{Name: p.Name, ANSI: crlf(b)}
+	}
+	return out
+}
+
+func crlf(b []byte) []byte {
+	out := make([]byte, 0, len(b)+len(b)/64)
+	for _, c := range b {
+		if c == '\n' {
+			out = append(out, '\r')
+		}
+		out = append(out, c)
+	}
+	return out
+}

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"time"
@@ -42,7 +42,7 @@ func heading(f *ui.Frame, x, y int, s string) {
 }
 
 func (d *partsDemo) Draw(f *ui.Frame, r cell.Rect) {
-	start := shotTime.Add(-450 * time.Millisecond)
+	start := ShotTime.Add(-450 * time.Millisecond)
 	colW := (r.W - 8) / 3
 	A := cell.Rect{X: r.X + 2, Y: r.Y + 2, W: colW, H: r.H - 4}
 	B := cell.Rect{X: A.X + colW + 2, Y: A.Y, W: colW, H: 16}
@@ -137,12 +137,12 @@ func (d *partsDemo) Draw(f *ui.Frame, r cell.Rect) {
 		t ui.Tone
 	}{{"Context", 0.62, ui.Accent}, {"Pass rate", 0.86, ui.Success}, {"Queue", 0.25, ui.Warning}} {
 		f.Text(x, y, p.l, f.Style(ui.TextMuted, 0), 10)
-		kit.Progress(f, x+10, y, bw-2, p.v, p.t)
+		kit.Progress(f, x+10, y, max(bw-2, 0), p.v, p.t)
 		f.TextR(B.X+B.W-2, y, pct(p.v), f.Style(ui.TextInk, 0))
 		y++
 	}
 	f.Text(x, y, "Upload", f.Style(ui.TextMuted, 0), 10)
-	kit.Indeterminate(f, x+10, y, bw-2, start, ui.Info)
+	kit.Indeterminate(f, x+10, y, max(bw-2, 0), start, ui.Info)
 	y += 2
 	f.Text(x, y, "Spinners", f.Style(ui.TextStrong, 0), 30)
 	y += 2
@@ -156,11 +156,11 @@ func (d *partsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	f.Text(x, y, "Sparklines", f.Style(ui.TextStrong, 0), 30)
 	y += 2
 	f.Text(x, y, "CPU", f.Style(ui.TextMuted, 0), 10)
-	kit.Sparkline(f, x+10, y, bw-2, cpu, ui.Info)
+	kit.Sparkline(f, x+10, y, max(bw-2, 0), cpu, ui.Info)
 	f.TextR(B.X+B.W-2, y, "31%", f.Style(ui.TextInk, 0))
 	y++
 	f.Text(x, y, "Memory", f.Style(ui.TextMuted, 0), 10)
-	kit.Sparkline(f, x+10, y, bw-2, cpu[3:], ui.Accent)
+	kit.Sparkline(f, x+10, y, max(bw-2, 0), cpu[3:], ui.Accent)
 	f.TextR(B.X+B.W-2, y, "64 MB", f.Style(ui.TextInk, 0))
 	f.Restore(prev)
 

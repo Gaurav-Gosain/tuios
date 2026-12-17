@@ -1,0 +1,6 @@
+dist/
+public/
+tour/*-*x*/
+.wrangler/
+node_modules/
+wrangler.jsonc.bak

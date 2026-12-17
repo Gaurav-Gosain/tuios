@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"time"
@@ -25,7 +25,7 @@ var (
 	ovLabel   = ui.DefineSlot("gallery.label", ui.Spec{Bg: ui.Rest, Fg: ui.Muted})
 	ovField   = ui.DefineSlot("gallery.field", ui.Spec{Bg: ui.Down, Fg: ui.Ink})
 	ovCaret   = ui.DefineSlot("gallery.caret", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Accent})
-	openedAt  = shotTime.Add(-time.Second)
+	openedAt  = ShotTime.Add(-time.Second)
 	runRows   = [][3]string{{"e2e/tui", "main", "passed"}, {"unit", "fix/focus-ring", "passed"}, {"lint", "feat/kit-tokens", "running"}, {"bench", "perf/cell-encode", "passed"}, {"e2e/tui", "fix/palette-hover", "failed"}, {"size", "main", "passed"}, {"unit", "fix/header-focus-ring-when-pane-closes", "passed"}}
 	fileRows  = []string{"ui", "  kit", "    list.go", "    palette.go", "    dialog.go", "    old_menu.go", "  token", "cell", "go.mod"}
 	fileMarks = map[int]string{3: "M", 4: "A", 5: "D"}
