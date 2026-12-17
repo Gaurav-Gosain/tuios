@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
-// lineWidth replaces ansi.StringWidth on the compositor's hot path, so the only
-// thing that makes it safe is that it returns the same number. These tests and
-// the fuzz target below are the entire justification for the fast path: if it
-// ever disagrees, the window width is wrong, and a wrong window width is what
+// cellstr.Width replaces ansi.StringWidth on the compositor's hot path, so the
+// only thing that makes it safe is that it returns the same number. If it ever
+// disagrees, the window width is wrong, and a wrong window width is what
 // discarded whole panes in the clipWindowContent bug.
 func TestLineWidthMatchesReference(t *testing.T) {
 	cases := []struct {
@@ -42,9 +42,9 @@ func TestLineWidthMatchesReference(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			want := ansi.StringWidth(tc.in)
-			got := lineWidth(tc.in)
+			got := cellstr.Width(tc.in)
 			if got != want {
-				t.Fatalf("lineWidth(%q) = %d, ansi.StringWidth = %d", tc.in, got, want)
+				t.Fatalf("cellstr.Width(%q) = %d, ansi.StringWidth = %d", tc.in, got, want)
 			}
 		})
 	}
@@ -75,9 +75,9 @@ func FuzzLineWidthMatchesReference(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, s string) {
 		want := ansi.StringWidth(s)
-		got := lineWidth(s)
+		got := cellstr.Width(s)
 		if got != want {
-			t.Fatalf("lineWidth(%q) = %d, ansi.StringWidth = %d", s, got, want)
+			t.Fatalf("cellstr.Width(%q) = %d, ansi.StringWidth = %d", s, got, want)
 		}
 	})
 }

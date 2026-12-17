@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
 // Width is the width of s in cells: the widest of its lines, with escape
 // sequences counted as nothing. It measures as lipgloss.Width does.
 func Width(s string) (width int) {
 	for line := range strings.SplitSeq(s, "\n") {
-		width = max(width, ansi.StringWidth(line))
+		width = max(width, cellstr.Width(line))
 	}
 	return width
 }

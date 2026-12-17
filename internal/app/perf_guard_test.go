@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"tuios.dev/cellstr"
 )
 
 func skipAllocCountsUnderRace(t *testing.T) {
@@ -61,52 +63,19 @@ func TestIsBlankRenderIsAllocationFree(t *testing.T) {
 	})
 }
 
-// TestLineWidthIsAllocationFree pins the ASCII fast path of the width
-// measurement. Falling back to ansi.StringWidth is a correctness decision and
-// stays available, but the fast path itself must not allocate, since it runs
-// once per line per redrawn window per frame.
+// TestLineWidthIsAllocationFree pins that the width measurement does not
+// allocate, since it runs once per line per redrawn window per frame.
 func TestLineWidthIsAllocationFree(t *testing.T) {
 	line := "\x1b[38;5;12m" + strings.Repeat("content ", 25) + "\x1b[m"
 
-	allocsAtMost(t, "lineWidth/ascii", 0, func() {
-		_ = lineWidth(line)
+	allocsAtMost(t, "cellstr.Width/ascii", 0, func() {
+		_ = cellstr.Width(line)
 	})
 
 	lines := strings.Split(renderedFrame(t, realCols, realRows), "\n")
 	allocsAtMost(t, "framesWidth/frame", 0, func() {
 		_ = framesWidth(lines)
 	})
-}
-
-// TestLineWidthFastPathCoversRenderedFrames is the guard that actually protects
-// the width measurement's speed, which the allocation guards above cannot: the
-// reference implementation does not allocate either, so a change that narrowed
-// the fast path until ordinary rendered output stopped matching it would cost
-// roughly five times the CPU per frame with every allocation assertion still
-// green. That was verified, not assumed, by reverting lineWidth to call
-// ansi.StringWidth unconditionally and watching the allocation guards pass.
-//
-// A rendered frame at the real host size is ASCII text and SGR escapes, which
-// is exactly what the fast path exists to handle, so measuring one must not
-// fall back even once.
-func TestLineWidthFastPathCoversRenderedFrames(t *testing.T) {
-	lines := strings.Split(renderedFrame(t, realCols, realRows), "\n")
-
-	before := LineWidthFallbackCount()
-	if got := framesWidth(lines); got == 0 {
-		t.Fatal("frame measured as zero wide")
-	}
-	if n := LineWidthFallbackCount() - before; n != 0 {
-		t.Errorf("measuring a rendered frame fell back to the reference implementation %d times, want 0", n)
-	}
-
-	before = LineWidthFallbackCount()
-	if got, want := lineWidth("日本語"), 6; got != want {
-		t.Errorf("lineWidth(CJK) = %d, want %d", got, want)
-	}
-	if n := LineWidthFallbackCount() - before; n != 1 {
-		t.Errorf("non-ASCII line took the fast path (%d fallbacks), want 1", n)
-	}
 }
 
 // TestClipWindowContentAllocations pins the compositor's per-window clip. The

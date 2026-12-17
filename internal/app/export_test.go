@@ -41,8 +41,6 @@ func occludersAbove(
 	return occludersAboveInto(nil, windowZ, allWindows, excludeWindowID)
 }
 
-func LineWidthFallbackCount() uint64 { return lineWidthFallbacks.Load() }
-
 func navParseStyled(content string, ink navInk, keep int) (plain, styled []string) {
 	p := newNavParser(ink)
 	defer p.Close()

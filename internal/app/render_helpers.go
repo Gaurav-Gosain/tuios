@@ -607,7 +607,7 @@ func clipWindowContent(content string, x, y, viewportWidth, viewportHeight int) 
 		clippedLines := make([]string, len(visibleLines))
 
 		for lineIdx, line := range visibleLines {
-			w := lineWidth(line)
+			w := cellstr.Width(line)
 
 			if clipLeft >= w {
 				clippedLines[lineIdx] = ""
