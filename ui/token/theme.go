@@ -215,6 +215,12 @@ func (t *Theme) toward(c RGB, k float64) RGB {
 	return shiftBy(c, -k, stateStep)
 }
 
+func (t *Theme) raise(c RGB) RGB { return shiftBy(c, 2, stateStep) }
+
+func (t *Theme) raises(c RGB) bool {
+	return t.raise(c).Lab().L-c.Lab().L >= 1.5*stateStep
+}
+
 func (t *Theme) fill(g Ground, s State) RGB {
 	if s&Disabled != 0 {
 		s &^= Hover | Pressed
@@ -226,6 +232,8 @@ func (t *Theme) fill(g Ground, s State) RGB {
 		c = x.foc
 	case s&Selected != 0 && x.hasSel:
 		c = x.sel
+	case s&Selected == 0 && s&Pressed != 0 && !t.dark && t.raises(c):
+		return t.raise(c)
 	case s&Selected == 0 && s&(Hover|Pressed) != 0 && x.hov:
 		c = x.hover
 		if s&Pressed != 0 {
