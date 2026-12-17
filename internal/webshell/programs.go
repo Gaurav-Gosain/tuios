@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"tuios.dev/cellstr"
 )
 
 var (
@@ -57,10 +59,10 @@ func fastfetch(cols int, uptime string) []string {
 			dim + strings.Repeat("─", len(user)) + reset,
 		}
 		if w < len(user) {
-			lines = []string{bold + ellipsize(user, w) + reset, dim + strings.Repeat("─", w) + reset}
+			lines = []string{bold + cellstr.Cut(user, w, "…") + reset, dim + strings.Repeat("─", w) + reset}
 		}
 		for _, kv := range info {
-			plain := ellipsize(kv[0]+strings.Repeat(" ", label-len(kv[0]))+kv[1], w)
+			plain := cellstr.Cut(kv[0]+strings.Repeat(" ", label-len(kv[0]))+kv[1], w, "…")
 			n := min(len(kv[0]), utf8.RuneCountInString(plain))
 			key := string([]rune(plain)[:n])
 			lines = append(lines, cyan+key+reset+string([]rune(plain)[n:]))
@@ -112,17 +114,6 @@ func fastfetch(cols int, uptime string) []string {
 }
 
 func logoWidth(art []string) int { return utf8.RuneCountInString(art[0]) }
-
-func ellipsize(s string, w int) string {
-	r := []rune(s)
-	if len(r) <= w {
-		return s
-	}
-	if w <= 0 {
-		return ""
-	}
-	return string(r[:w-1]) + "…"
-}
 
 func cmdColors(t *TTY, _ []string) int {
 	t.Lay(colors)

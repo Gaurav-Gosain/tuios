@@ -7,6 +7,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/cellstr"
 	"tuios.dev/vt"
 )
 
@@ -342,7 +343,7 @@ func readTerminalLines(term vt.Terminal, c, d vt.SemanticMarker) ([]string, bool
 	var lines []string
 	add := func(abs int, line string) {
 		if abs == d.AbsLine && d.Col > 0 {
-			line = truncateCells(line, d.Col)
+			line = cellstr.Runes(line, d.Col)
 		}
 		lines = append(lines, strings.TrimRight(line, " "))
 	}
@@ -369,15 +370,4 @@ func readTerminalLines(term vt.Terminal, c, d vt.SemanticMarker) ([]string, bool
 		add(abs, b.String())
 	}
 	return lines, cut
-}
-
-func truncateCells(line string, n int) string {
-	i := 0
-	for pos := range line {
-		if i == n {
-			return line[:pos]
-		}
-		i++
-	}
-	return line
 }

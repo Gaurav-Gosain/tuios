@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -271,7 +272,7 @@ func (m *OS) renderStackRows() []*lipgloss.Layer {
 			if label == "" {
 				label = w.Title()
 			}
-			text := " ▸ " + truncateRunes(label, max(open.Width-4, 1))
+			text := " ▸ " + cellstr.Runes(label, max(open.Width-4, 1))
 			if pad := open.Width - lipgloss.Width(text); pad > 0 {
 				text += strings.Repeat(" ", pad)
 			}

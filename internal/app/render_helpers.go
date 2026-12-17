@@ -14,6 +14,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
+	"tuios.dev/cellstr"
 )
 
 func agentStateIndicator(state string) string {
@@ -516,74 +517,6 @@ func buildCellStyle(cell *uv.Cell, isCursor bool) lipgloss.Style {
 	return cellStyle
 }
 
-func truncateToWidth(line string, width int) string {
-	out, _ := truncateMeasured(line, width)
-	return out
-}
-
-func truncateMeasured(line string, width int) (string, int) {
-	if width <= 0 {
-		return "", 0
-	}
-	out := keepCells(line, width)
-	got := ansi.StringWidth(out)
-	for target := width; got > width && target > 0; {
-		target--
-		out = keepCells(line, target)
-		got = ansi.StringWidth(out)
-	}
-	return out, got
-}
-
-func keepCells(line string, n int) string {
-	if ansi.StringWidth(line) <= n {
-		return line
-	}
-	var b strings.Builder
-	b.Grow(len(line))
-	pos, seq := 0, 0
-	cut := false
-	pstate := parser.GroundState
-	i := 0
-	for i < len(line) {
-		c := line[i]
-		state, action := parser.Table.Transition(pstate, c)
-		if action != parser.PrintAction && state != parser.Utf8State {
-			if pstate == parser.GroundState {
-				seq = i
-			}
-			pstate = state
-			i++
-			if state == parser.GroundState && (!cut || action != parser.ExecuteAction) {
-				b.WriteString(line[seq:i])
-			}
-			continue
-		}
-		var size, width int
-		if c < 0x80 && (i+1 == len(line) || line[i+1] < 0x80) {
-			size, width = 1, 1
-		} else {
-			cluster, w := ansi.FirstGraphemeCluster(line[i:], ansi.GraphemeWidth)
-			size, width = max(len(cluster), 1), w
-		}
-		if !cut && pos+width <= n {
-			if pstate != parser.GroundState {
-				b.WriteString(line[seq:i])
-			}
-			b.WriteString(line[i : i+size])
-			pos += width
-		} else {
-			cut = true
-		}
-		pstate = parser.GroundState
-		i += size
-	}
-	if pstate != parser.GroundState {
-		b.WriteString(line[seq:])
-	}
-	return b.String()
-}
-
 func skipCells(line string, n int) string {
 	var b strings.Builder
 	b.Grow(len(line) + len(sgrReset))
@@ -685,7 +618,7 @@ func clipWindowContent(content string, x, y, viewportWidth, viewportHeight int) 
 			short := 0
 			if w > maxWidth+clipLeft {
 				var kept int
-				tempLine, kept = truncateMeasured(line, maxWidth+clipLeft)
+				tempLine, kept = cellstr.CutMeasured(line, maxWidth+clipLeft, "")
 				short = maxWidth + clipLeft - kept
 			}
 
@@ -704,7 +637,7 @@ func clipWindowContent(content string, x, y, viewportWidth, viewportHeight int) 
 
 		for i, line := range clippedLines {
 			if ansi.StringWidth(line) > maxWidth {
-				clippedLines[i] = truncateToWidth(line, maxWidth) + "\x1b[0m"
+				clippedLines[i] = cellstr.Cut(line, maxWidth, "") + "\x1b[0m"
 			}
 		}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/cellstr"
 )
 
 func workspacePillFg(active bool, pal chromekit.Palette, ground color.Color) color.Color {
@@ -537,7 +538,7 @@ func (m *OS) renderDockString() (string, int) {
 		rightInfo, rightCustom = m.renderDockRightCells(rightWidth, sysInfoStyle)
 	}
 	if w := lipgloss.Width(rightInfo); w > rightWidth {
-		rightInfo = truncateToWidth(rightInfo, rightWidth)
+		rightInfo = cellstr.Cut(rightInfo, rightWidth, "")
 	}
 
 	if !anchored {
@@ -599,7 +600,7 @@ func (m *OS) renderDockString() (string, int) {
 		rightSpacer, rightInfo, rightWidth)
 
 	if barW > barWidth {
-		dockBar, barW = truncateToWidth(dockBar, barWidth), barWidth
+		dockBar, barW = cellstr.Cut(dockBar, barWidth, ""), barWidth
 	}
 
 	m.dockSessionHits = m.dockSessionHits[:0]
@@ -627,7 +628,7 @@ func (m *OS) renderDockString() (string, int) {
 
 	if ruleWidth := lipgloss.Width(notifRule); ruleWidth > 0 && notifX0 < renderWidth {
 		if room := renderWidth - notifX0; ruleWidth > room {
-			notifRule, ruleWidth = truncateToWidth(notifRule, room), room
+			notifRule, ruleWidth = cellstr.Cut(notifRule, room, ""), room
 		}
 		hairline := lipgloss.NewStyle().Foreground(ruleColor)
 		separator = hairline.Render(strings.Repeat(sepChar, notifX0)) + notifRule +

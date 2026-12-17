@@ -1,6 +1,10 @@
 package app
 
-import "strings"
+import (
+	"strings"
+
+	"tuios.dev/cellstr"
+)
 
 const hostTitleMax = 256
 
@@ -29,5 +33,5 @@ func (m *OS) hostTitle() string {
 	if title == "" {
 		title = notifyPlainText(session)
 	}
-	return truncateRunes(title, hostTitleMax)
+	return cellstr.Runes(title, hostTitleMax)
 }

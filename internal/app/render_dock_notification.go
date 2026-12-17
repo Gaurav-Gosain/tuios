@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -315,9 +316,9 @@ func notifFit(message string, room int) string {
 	ell := chromekit.Ellipsis()
 	ellW := lipgloss.Width(ell)
 	if room <= ellW {
-		return truncateToWidth(ell, room)
+		return cellstr.Cut(ell, room, "")
 	}
-	return notifWordCut(truncateToWidth(message, room-ellW), message) + ell
+	return notifWordCut(cellstr.Cut(message, room-ellW, ""), message) + ell
 }
 
 func notifWordCut(cut, message string) string {

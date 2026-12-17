@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/cellstr"
 )
 
 const scratchName = config.DefaultScratchName
@@ -678,7 +679,7 @@ func (m *OS) renderScratchFrame() *lipgloss.Layer {
 	inner := outer.W - 2
 	label := ""
 	if title != "" && inner >= 6 {
-		label = " " + truncateRunes(title, inner-4) + " "
+		label = " " + cellstr.Runes(title, inner-4) + " "
 	}
 	top := "╭─" + label + strings.Repeat("─", max(inner-1-lipgloss.Width(label), 0)) + "╮"
 	rows := make([]string, 0, outer.H)
@@ -690,14 +691,6 @@ func (m *OS) renderScratchFrame() *lipgloss.Layer {
 	rows = append(rows, "╰"+strings.Repeat("─", inner)+"╯")
 	style := lipgloss.NewStyle().Foreground(theme.BorderFocusedWindowOn(m.host.bg))
 	return lipgloss.NewLayer(style.Render(strings.Join(rows, "\n"))).X(outer.X).Y(outer.Y).Z(-1).ID("scratch-frame")
-}
-
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:max(n, 0)])
 }
 
 // ScratchBox is the scratch box while a group is on the screen.

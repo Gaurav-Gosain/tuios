@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"tuios.dev/cellstr"
 )
 
 const overlayKindLogs = "logs"
@@ -62,7 +63,7 @@ func (m *OS) logDetail(text string, width int) []string {
 	lines := append([]string(nil), wrapped[:min(len(wrapped), logDetailLines)]...)
 	if len(wrapped) > logDetailLines {
 		ell := chromekit.Ellipsis()
-		last := truncateToWidth(lines[logDetailLines-1], max(textW-len([]rune(ell)), 1))
+		last := cellstr.Cut(lines[logDetailLines-1], max(textW-len([]rune(ell)), 1), "")
 		lines[logDetailLines-1] = strings.TrimRight(last, " ") + ell
 	}
 	for len(lines) < logDetailLines {

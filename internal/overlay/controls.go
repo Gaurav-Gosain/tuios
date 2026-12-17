@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
 var nerdFonts atomic.Bool
@@ -126,23 +127,9 @@ func Truncate(s string, maxWidth int) string {
 	if maxWidth <= 0 {
 		return ""
 	}
-	if lipgloss.Width(s) <= maxWidth {
-		return s
-	}
 	ell := chromekit.Ellipsis()
-	if lipgloss.Width(ell) >= maxWidth {
+	if cellstr.Width(ell) >= maxWidth {
 		ell = ""
 	}
-	target := max(maxWidth-lipgloss.Width(ell), 0)
-	runes := []rune(s)
-	fits, over := 0, len(runes)+1
-	for over-fits > 1 {
-		mid := fits + (over-fits)/2
-		if lipgloss.Width(string(runes[:mid])) <= target {
-			fits = mid
-		} else {
-			over = mid
-		}
-	}
-	return string(runes[:fits]) + ell
+	return cellstr.Cut(s, maxWidth, ell)
 }
