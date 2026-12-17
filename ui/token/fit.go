@@ -379,14 +379,14 @@ func (f *Fitted) fitColor(t *Theme) {
 					avoid = append(avoid, f.fill[g][p].Bg.Index())
 				}
 				dir := 0.0
-				if s&(Hover|Pressed) != 0 {
+				if len(avoid) > 0 {
 					dir = 1
 					if t.ink.Lab().L < XTerm[avoid[0]].Lab().L {
 						dir = -1
 					}
-					if s&Pressed != 0 && s&Selected == 0 && !t.dark && t.raises(bg[g][0]) {
-						dir = 1
-					}
+				}
+				if s&Pressed != 0 && !t.dark && t.raises(bg[g][0]) {
+					dir = 1
 				}
 				if s&Selected != 0 && s != Selected {
 					if v, ok := sameFamily(bg[g][s], f.fill[g][Selected].Bg.Index(), avoid, XTerm[avoid[0]].Lab().L, dir); ok {

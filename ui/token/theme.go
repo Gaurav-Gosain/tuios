@@ -252,6 +252,8 @@ func (t *Theme) fill(g Ground, s State) RGB {
 		c = Mix(c, t.fam[Accent], k)
 	}
 	switch {
+	case s&Pressed != 0 && !t.dark && t.raises(c):
+		c = t.raise(c)
 	case s&Pressed != 0:
 		c = t.toward(c, 1)
 	case s&Hover != 0:
