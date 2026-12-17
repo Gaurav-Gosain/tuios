@@ -221,18 +221,22 @@ func reenter(c byte) bool {
 }
 
 func c1Len(s string) int {
-	n := 1
+	n := c1Scan(s)
+	return max(n, -n)
+}
+
+func c1Scan(s string) int {
 	switch s[0] {
 	case 0x9b:
-		n = csiLen(s, 0, 1)
+		return csiLen(s, 0, 1)
 	case 0x90:
-		n = dcsLen(s, 0, 1)
+		return dcsLen(s, 0, 1)
 	case 0x9d:
-		n = oscLen(s, 0, 1)
+		return oscLen(s, 0, 1)
 	case 0x98, 0x9e, 0x9f:
-		n = sosLen(s, 0, 1)
+		return sosLen(s, 0, 1)
 	}
-	return max(n, -n)
+	return 1
 }
 
 func cluster(s string) (int, int) {
@@ -292,6 +296,11 @@ func Width(s string) int {
 }
 
 func csiFast(s string, i int) int {
+	n := csiFastScan(s, i)
+	return max(n, -n)
+}
+
+func csiFastScan(s string, i int) int {
 	if i+2 < len(s) && s[i+1] == '[' {
 		j := i + 2
 		for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f {
@@ -301,7 +310,7 @@ func csiFast(s string, i int) int {
 			return j + 1 - i
 		}
 	}
-	return escLen(s, i)
+	return escScan(s, i)
 }
 
 // ClusterWidth returns the width of one grapheme cluster g in cells: 0, 1
