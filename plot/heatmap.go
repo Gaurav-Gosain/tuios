@@ -12,6 +12,12 @@ type Heatmap struct {
 	// Min and Max fix the range. Both 0 means the range of the values.
 	Min, Max float64
 	Format   func(float64) string
+	// Wide stretches the columns to fill the width. By default a column is
+	// one or two cells wide.
+	Wide bool
+	// NoScale leaves out the scale under the grid, for a host that shows
+	// the shades elsewhere, such as on a title row.
+	NoScale bool
 }
 
 var asciiShades = [...]string{".", ":", "+", "#", "@"}
@@ -58,7 +64,7 @@ func (hm Heatmap) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		x0 = labelW + 1
 	}
 	foot := 0
-	if g.H >= 5 {
+	if g.H >= 5 && !hm.NoScale {
 		foot = 2
 	}
 	colRow := len(hm.ColLabels) > 0 && g.H >= 6
@@ -73,7 +79,10 @@ func (hm Heatmap) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		rows = min(rows, area)
 	}
 	cellW := 1
-	if (g.W-x0)/cols >= 2 {
+	switch {
+	case hm.Wide:
+		cellW = max((g.W-x0)/cols, 1)
+	case (g.W-x0)/cols >= 2:
 		cellW = 2
 	}
 	cols = min(cols, (g.W-x0)/cellW)

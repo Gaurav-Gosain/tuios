@@ -1,0 +1,33 @@
+=== braille 40x4
+|mon ████████████████████████████████████|
+|tue ████████████████████████████████████|
+|wed ██████······████████████████████████|
+|                                        |
+--- roles
+|aaa bbbbbbbbbbbbccccccccccccdddddddddddd|
+|aaa ddddddddddddccccccccccccbbbbbbbbbbbb|
+|aaa bbbbbbeeeeeeffffffffffffccccccbbbbbb|
+|                                        |
+a=dim b=heat1 c=heat2 d=heat3 e=edge f=heat5 (upper case is bold)
+=== blocks 40x4
+|mon ████████████████████████████████████|
+|tue ████████████████████████████████████|
+|wed ██████······████████████████████████|
+|                                        |
+--- roles
+|aaa bbbbbbbbbbbbccccccccccccdddddddddddd|
+|aaa ddddddddddddccccccccccccbbbbbbbbbbbb|
+|aaa bbbbbbeeeeeeffffffffffffccccccbbbbbb|
+|                                        |
+a=dim b=heat1 c=heat2 d=heat3 e=edge f=heat5 (upper case is bold)
+=== ascii 40x4
+|mon ............::::::::::::++++++++++++|
+|tue ++++++++++++::::::::::::............|
+|wed ......      @@@@@@@@@@@@::::::......|
+|                                        |
+--- roles
+|aaa bbbbbbbbbbbbccccccccccccdddddddddddd|
+|aaa ddddddddddddccccccccccccbbbbbbbbbbbb|
+|aaa bbbbbbeeeeeeffffffffffffccccccbbbbbb|
+|                                        |
+a=dim b=heat1 c=heat2 d=heat3 e=edge f=heat5 (upper case is bold)

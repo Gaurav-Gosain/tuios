@@ -229,6 +229,13 @@ var cases = []chartCase{
 	{"map-stretch", 20, 4, func(w, h int, m Mode) *Grid {
 		return Map{Stretch: true}.Draw(w, h, m)
 	}},
+	{"line-thick", 30, 6, func(w, h int, m Mode) *Grid {
+		return Line{Thick: true, Series: []Series{{Values: runSecs}, {Values: pkgSecs}}}.Draw(w, h, m)
+	}},
+	{"heatmap-wide", 40, 4, func(w, h int, m Mode) *Grid {
+		rows := [][]float64{{0, 1, 2, 3, 4, 5}, {5, 4, 3, 2, 1, 0}, {0, math.NaN(), 9, 9, 2, 1}}
+		return Heatmap{Values: rows, RowLabels: []string{"mon", "tue", "wed"}, ColLabels: []string{"00h", "01h", "02h", "03h", "04h", "05h"}, Wide: true, NoScale: true}.Draw(w, h, m)
+	}},
 	{"empty", 10, 3, func(w, h int, m Mode) *Grid {
 		return Line{}.Draw(w, h, m)
 	}},

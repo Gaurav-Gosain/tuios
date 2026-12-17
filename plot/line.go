@@ -25,6 +25,9 @@ type Line struct {
 	// values, with 0 included for an area.
 	Min, Max float64
 	Format   func(float64) string
+	// Thick draws each braille line two dots tall, so a line on a small
+	// chart reads as one stroke rather than loose dots.
+	Thick bool
 }
 
 var asciiMarks = [...]string{"*", "+", "o", "x", "%", "@"}
@@ -191,7 +194,12 @@ func (l Line) braille(g *Grid, lo, hi float64) {
 				continue
 			}
 			y := dh - 1 - int(math.Round(unit(v, lo, hi)*float64(dh-1)))
-			stroke := func(px, py int) { setDot(px, py, s) }
+			stroke := func(px, py int) {
+				setDot(px, py, s)
+				if l.Thick {
+					setDot(px, py+1, s)
+				}
+			}
 			if prevX >= 0 {
 				line(prevX, prevY, x, y, stroke)
 			} else {

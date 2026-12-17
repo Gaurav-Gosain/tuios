@@ -1,0 +1,45 @@
+=== braille 30x6
+|⣀⣀⣄ ⢠⠶⣄⡀ ⢀⣤⣄  ⢀⡶⣄⣀   ⣀ ⢀  ⣠⣀  |
+|⠉⠉⠈⠛⠋ ⠉⠙⠛⠋ ⠈⠛⠛⠋ ⠈⠉⠛⠛⠛⠉⠛⠋⠳⠛⠁⠉⠛⢦|
+|                              |
+|                              |
+|⣤⣤⣤⣤⣄⣀⣀⣀⣀                     |
+|    ⠈⠉⠉⠉⠉⠛⠛⠛⠛⠳⠶⠶⠶⠶⣤⣤⣤⣤⣄⣀⣀⣀⣀⣀⣀⣀|
+--- roles
+|aaa aaaa aaa  aaaa   a a  aa  |
+|aaaaa aaaa aaaa aaaaaaaaaaaaaa|
+|                              |
+|                              |
+|bbbbbbbbb                     |
+|    bbbbbbbbbbbbbbbbbbbbbbbbbb|
+a=series1 b=series2 (upper case is bold)
+=== blocks 30x6
+|▂▁▅  ▇▂▁  ▆▃  ▁█▃▂▁  ▂ ▁  ▄▁▁ |
+|   ▇█   ▇█  █▇     ▇█ ▇ ▇█   ▄|
+|                              |
+|                              |
+|▄▃▃▃▂▂▁▁▁                     |
+|         ██▇▇▆▆▅▅▄▄▃▃▂▂▂▂▂▁▁▁▁|
+--- roles
+|aaa  aaa  aa  aaaaa  a a  aaa |
+|   aa   aa  aa     aa a aa   a|
+|                              |
+|                              |
+|bbbbbbbbb                     |
+|         bbbbbbbbbbbbbbbbbbbbb|
+a=series1 b=series2 (upper case is bold)
+=== ascii 30x6
+|***  ***  **  *****  * *  *** |
+|   **   **  **     ** * **   *|
+|                              |
+|                              |
+|+++++++++                     |
+|         +++++++++++++++++++++|
+--- roles
+|aaa  aaa  aa  aaaaa  a a  aaa |
+|   aa   aa  aa     aa a aa   a|
+|                              |
+|                              |
+|bbbbbbbbb                     |
+|         bbbbbbbbbbbbbbbbbbbbb|
+a=series1 b=series2 (upper case is bold)
