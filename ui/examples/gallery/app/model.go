@@ -14,6 +14,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	uiagent "tuios.dev/ui/agent"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
 	"tuios.dev/ui/layout"
@@ -86,7 +87,7 @@ type Model struct {
 
 // New makes the gallery at w by h cells, on its first page.
 func New(w, h int) *Model {
-	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs")}}
+	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs"), Name: "pages"}}
 	for i, p := range pages {
 		m.demos[i] = p.New()
 		m.header.Items = append(m.header.Items, kit.Tab{Label: p.Name})
@@ -127,6 +128,13 @@ func (u *UI) Update(ev ui.Event) ui.Action {
 
 // Draw draws the gallery into f.
 func (u *UI) Draw(f *ui.Frame) { u.m.Draw(f) }
+
+// Agent lets agents read and drive the gallery. post delivers an event to
+// the program, as Program.Send does.
+func (m *Model) Agent(post func(ui.Event)) *uiagent.Link {
+	m.host.Link = &uiagent.Link{Post: post}
+	return m.host.Link
+}
 
 // Frame is the frame the model draws into.
 func (m *Model) Frame() *ui.Frame { return m.host.Frame }
