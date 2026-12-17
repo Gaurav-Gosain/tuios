@@ -360,10 +360,6 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 
 	m.RestoredFromState = true
 
-	if len(m.Windows) > 0 && m.FocusedWindow >= 0 {
-		m.ChooseMode(TerminalMode, ModeCauseRestore)
-	}
-
 	return nil
 }
 
