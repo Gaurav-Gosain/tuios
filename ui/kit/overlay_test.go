@@ -1,0 +1,451 @@
+package kit
+
+import (
+	"testing"
+	"time"
+
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
+)
+
+var t0 = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+
+func testFrame(d token.Depth) *ui.Frame {
+	th := token.MustDerive(token.Seeds{Ground: token.Hex("#1a1b26"), Ink: token.Hex("#c0caf5"), Accent: token.Hex("#bb9af7")})
+	f := ui.NewFrame(100, 30, th.Fit(d))
+	f.Begin(t0.Add(time.Second))
+	return f
+}
+
+func press(x, y int) ui.Event {
+	return ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: x, Y: y, Button: ui.Left, Action: ui.Press}}
+}
+
+func screen(f *ui.Frame) string { return f.Buf.String() }
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
+
+func newDialog() *Dialog {
+	d := &Dialog{ID: 10, Title: "Delete the run?", Text: "This removes the run and its logs.", Fields: 1,
+		Actions: []DialogButton{{Label: "Cancel"}, {Label: "Delete", Kind: Danger}}, Default: 1, Dismissable: true}
+	d.Open(t0)
+	return d
+}
+
+// TestDialogFocusCycles moves focus through the field and both buttons with
+// tab, and back with shift+tab.
+func TestDialogFocusCycles(t *testing.T) {
+	d := newDialog()
+	for i, want := range []int{1, 2, 0} {
+		if a := d.Update(ui.Key("tab")); a.Kind != ui.Handled || d.Focus != want {
+			t.Fatalf("tab %d: focus %d, action %v", i, d.Focus, a.Kind)
+		}
+	}
+	d.Update(ui.Key("shift+tab"))
+	if d.Focus != 2 {
+		t.Fatalf("shift+tab: focus %d, want 2", d.Focus)
+	}
+}
+
+// TestDialogEnterAndEsc runs the default button from a field, the focused
+// button from a button, and dismisses on esc.
+func TestDialogEnterAndEsc(t *testing.T) {
+	d := newDialog()
+	if a := d.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 1 {
+		t.Fatalf("enter in field: %+v", a)
+	}
+	d.Focus = 1
+	if a := d.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 0 || a.Text != "Cancel" {
+		t.Fatalf("enter on Cancel: %+v", a)
+	}
+	if a := d.Update(ui.Key("esc")); a.Kind != ui.Dismiss {
+		t.Fatalf("esc: %+v", a)
+	}
+}
+
+// TestDialogClicks runs a button by click, and dismisses on a click on the
+// scrim.
+func TestDialogClicks(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	d := newDialog()
+	d.Draw(f, f.Rect())
+	s := screen(f)
+	if !contains(s, "Delete the run?") || !contains(s, "This removes the run") || !contains(s, "Cancel") {
+		t.Fatalf("dialog text missing:\n%s", s)
+	}
+	b := d.btns[1]
+	if a := d.Update(press(b.X+2, b.Y)); a.Kind != ui.Activate || a.Index != 1 {
+		t.Fatalf("click on Delete: %+v", a)
+	}
+	if a := d.Update(press(0, 0)); a.Kind != ui.Dismiss {
+		t.Fatalf("click on scrim: %+v", a)
+	}
+	d.Dismissable = false
+	if a := d.Update(press(0, 0)); a.Kind != ui.Handled {
+		t.Fatalf("click on scrim, not dismissable: %+v", a)
+	}
+}
+
+// TestDialogCloseWaitsForExit keeps the dialog drawn during its exit motion
+// and stops taking input at once.
+func TestDialogCloseWaitsForExit(t *testing.T) {
+	d := newDialog()
+	c := t0.Add(time.Second)
+	d.Close(c)
+	if d.IsOpen() || !d.Visible(c.Add(time.Millisecond)) || d.Visible(c.Add(time.Second)) {
+		t.Fatal("exit motion: open or visible at the wrong time")
+	}
+	if a := d.Update(ui.Key("enter")); a.Used() {
+		t.Fatalf("closed dialog took a key: %+v", a)
+	}
+}
+
+func newMenu() *Menu {
+	sub := &Menu{Items: []MenuItem{{Label: "Copy the name"}, {Label: "Copy the path"}}}
+	m := &Menu{ID: 20, Anchor: cell.Rect{X: 10, Y: 5, W: 1, H: 1}, Items: []MenuItem{
+		{Label: "Open", Key: "o"}, {Label: "Copy", Sub: sub}, {Separator: true},
+		{Label: "Merge", Disabled: true}, {Label: "Delete", Danger: true, Value: "delete"},
+	}}
+	m.Open(t0)
+	m.Cursor = 0
+	return m
+}
+
+// TestMenuSkipsSeparatorsAndDisabled moves the cursor over rows that can be
+// chosen only, and wraps.
+func TestMenuSkipsSeparatorsAndDisabled(t *testing.T) {
+	m := newMenu()
+	for _, want := range []int{1, 4, 0} {
+		m.Update(ui.Key("down"))
+		if m.Cursor != want {
+			t.Fatalf("cursor %d, want %d", m.Cursor, want)
+		}
+	}
+	m.Update(ui.Key("up"))
+	if m.Cursor != 4 {
+		t.Fatalf("up wraps to %d, want 4", m.Cursor)
+	}
+}
+
+// TestMenuChoose returns the row and its value, by enter and by key.
+func TestMenuChoose(t *testing.T) {
+	m := newMenu()
+	m.Cursor = 4
+	if a := m.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 4 || a.Text != "delete" {
+		t.Fatalf("enter: %+v", a)
+	}
+	if a := m.Update(ui.Key("o")); a.Kind != ui.Activate || a.Index != 0 || a.Text != "Open" {
+		t.Fatalf("key o: %+v", a)
+	}
+	if a := m.Update(ui.Key("esc")); a.Kind != ui.Dismiss {
+		t.Fatalf("esc: %+v", a)
+	}
+}
+
+// TestMenuSubmenu opens a submenu with right, routes keys to it, chooses
+// from it, and closes it with left.
+func TestMenuSubmenu(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	m := newMenu()
+	m.Cursor = 1
+	m.Update(ui.Key("right"))
+	s := m.SubOpen()
+	if s == nil || s.Cursor != 0 {
+		t.Fatal("right did not open the submenu on its first row")
+	}
+	m.Draw(f, f.Rect())
+	if !contains(screen(f), "Copy the path") {
+		t.Fatalf("submenu not drawn %+v %+v\n%s", s.Rect(), m.Rect(), screen(f))
+	}
+	if sr, mr := s.Rect(), m.Rect(); !sr.Intersect(mr).Empty() {
+		t.Fatalf("submenu %+v covers its parent %+v", sr, mr)
+	}
+	m.Update(ui.Key("down"))
+	if a := m.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Text != "Copy the path" {
+		t.Fatalf("enter in submenu: %+v", a)
+	}
+	m.Update(ui.Key("left"))
+	if m.SubOpen() != nil {
+		t.Fatal("left did not close the submenu")
+	}
+}
+
+// TestMenuPointer moves the cursor with the pointer, chooses on release and
+// dismisses on a press outside.
+func TestMenuPointer(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	m := newMenu()
+	m.Draw(f, f.Rect())
+	r := m.Rect()
+	m.Update(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: r.X + 2, Y: r.Y + 4, Action: ui.Motion}})
+	if m.Cursor != 4 {
+		t.Fatalf("hover: cursor %d, want 4", m.Cursor)
+	}
+	m.Update(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: r.X + 2, Y: r.Y + 3, Action: ui.Motion}})
+	if m.Cursor != 4 {
+		t.Fatal("hover on a disabled row moved the cursor")
+	}
+	if a := m.Update(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: r.X + 2, Y: r.Y + 4, Button: ui.Left, Action: ui.Release}}); a.Kind != ui.Activate || a.Index != 4 {
+		t.Fatalf("release: %+v", a)
+	}
+	if a := m.Update(press(0, 0)); a.Kind != ui.Dismiss {
+		t.Fatalf("press outside: %+v", a)
+	}
+}
+
+func newPalette() *Palette {
+	p := &Palette{ID: 30, Groups: []string{"View", "Window"}, Items: []PaletteItem{
+		{Label: "Pick a theme", Group: 0, Keys: []string{"prefix", "t"}},
+		{Label: "New window", Group: 1},
+		{Label: "Reset the theme of this window", Group: 1},
+		{Label: "Open the settings", Group: 0},
+	}}
+	p.Open(t0)
+	return p
+}
+
+func typeText(p *Palette, s string) {
+	for _, r := range s {
+		p.Update(ui.Event{Kind: ui.KeyEvent, Key: string(r), Text: string(r)})
+	}
+}
+
+// TestPaletteFilters ranks by words, groups the matches, and runs the row
+// under the cursor.
+func TestPaletteFilters(t *testing.T) {
+	p := newPalette()
+	typeText(p, "theme")
+	if p.Query() != "theme" {
+		t.Fatalf("query %q", p.Query())
+	}
+	if shown, total := p.Count(); shown != 2 || total != 4 {
+		t.Fatalf("count %d of %d, want 2 of 4", shown, total)
+	}
+	if a := p.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 0 {
+		t.Fatalf("enter: %+v", a)
+	}
+	p.Update(ui.Key("down"))
+	if p.Current() != 2 {
+		t.Fatalf("down: current %d, want 2 (it skips the Window header)", p.Current())
+	}
+	if a := p.Update(ui.Key("tab")); a.Kind != ui.Select || a.Index != 2 {
+		t.Fatalf("tab: %+v", a)
+	}
+	p.Update(ui.Key("backspace"))
+	if p.Query() != "them" {
+		t.Fatalf("backspace: %q", p.Query())
+	}
+	p.Update(ui.Key("ctrl+u"))
+	if shown, _ := p.Count(); shown != 4 {
+		t.Fatalf("cleared query shows %d", shown)
+	}
+}
+
+// TestPaletteRecent shows recent items first while the query is empty, and
+// not again in their own group.
+func TestPaletteRecent(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	p := newPalette()
+	p.Recent = []int{3}
+	p.Refresh()
+	if p.Current() != 3 {
+		t.Fatalf("current %d, want the recent item 3", p.Current())
+	}
+	if shown, _ := p.Count(); shown != 4 {
+		t.Fatalf("shown %d, want 4 (no item twice)", shown)
+	}
+	p.Draw(f, f.Rect())
+	s := screen(f)
+	if !contains(s, "Recent") || !contains(s, "View") || !contains(s, "4 of 4") {
+		t.Fatalf("headers or count missing:\n%s", s)
+	}
+}
+
+// TestPaletteMarksMatches draws the matched letters in the match style.
+func TestPaletteMarksMatches(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	p := newPalette()
+	p.SetQuery("win")
+	p.Draw(f, f.Rect())
+	want := f.Buf.Tab.StyleOf(f.StyleOn(paletteMatch, token.Overlay, token.Selected|token.Focused))
+	found := 0
+	for y := range f.Buf.H {
+		for x := range f.Buf.W {
+			c := f.Buf.At(x, y)
+			if f.Buf.Tab.StyleOf(c.Style) == want {
+				found++
+			}
+		}
+	}
+	if found != 3 {
+		t.Fatalf("%d marked cells, want 3 for w, i, n", found)
+	}
+}
+
+// TestPaletteEmpty says so when nothing matches, and enter does nothing.
+func TestPaletteEmpty(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	p := newPalette()
+	p.SetQuery("zebra")
+	p.Draw(f, f.Rect())
+	if !contains(screen(f), "No commands match.") {
+		t.Fatal("empty state missing")
+	}
+	if a := p.Update(ui.Key("enter")); a.Kind != ui.Handled {
+		t.Fatalf("enter on nothing: %+v", a)
+	}
+}
+
+// TestSelect opens with enter, moves, and reports the change; a letter
+// jumps while closed.
+func TestSelect(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	s := &Select{ID: 40, Options: []string{"opus", "sonnet", "haiku"}}
+	s.Draw(f, cell.Rect{X: 2, Y: 2, W: 30, H: 1})
+	s.Update(ui.Key("enter"))
+	if !s.IsOpen() {
+		t.Fatal("enter did not open")
+	}
+	s.DrawMenu(f, f.Rect())
+	if !contains(screen(f), "sonnet") {
+		t.Fatal("menu not drawn")
+	}
+	s.Update(ui.Key("down"))
+	if a := s.Update(ui.Key("enter")); a.Kind != ui.Change || a.Index != 1 || s.Value != 1 || s.IsOpen() {
+		t.Fatalf("choose: %+v, value %d", a, s.Value)
+	}
+	if a := s.Update(ui.Event{Kind: ui.KeyEvent, Key: "h", Text: "h"}); a.Kind != ui.Change || s.Value != 2 {
+		t.Fatalf("type h: %+v", a)
+	}
+	s.Update(press(3, 2))
+	if !s.IsOpen() {
+		t.Fatal("click did not open")
+	}
+}
+
+// TestToastsQueue shows three at most, starts the fourth when one leaves,
+// and holds the timer while the pointer rests on a toast.
+func TestToastsQueue(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	var ts Toasts
+	for i := range 4 {
+		ts.Push(t0, Toast{Title: "note", ID: i, For: 2 * time.Second})
+	}
+	ts.Draw(f, f.Rect())
+	live := 0
+	for _, s := range ts.list {
+		if !s.until.IsZero() {
+			live++
+		}
+	}
+	if live != MaxToasts {
+		t.Fatalf("%d toasts show, want %d", live, MaxToasts)
+	}
+	ts.Dismiss(t0, 0)
+	if ts.list[3].until.IsZero() {
+		t.Fatal("the fourth toast did not start when one left")
+	}
+	r := ts.list[1].rect
+	ts.Update(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: r.X + 1, Y: r.Y, Action: ui.Motion}})
+	f.Begin(t0.Add(10 * time.Second))
+	ts.Draw(f, f.Rect())
+	held := false
+	for _, s := range ts.list {
+		if s.ID == 1 {
+			held = true
+		}
+	}
+	if !held {
+		t.Fatal("a held toast left")
+	}
+	if ts.Len() != 1 {
+		t.Fatalf("%d toasts left, want only the held one", ts.Len())
+	}
+}
+
+// TestToastsAction runs the action by its key and by a click.
+func TestToastsAction(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	var ts Toasts
+	ts.Push(t0, Toast{Title: "review needs you", Action: "Open", ActionKey: "o", ID: 7})
+	ts.Push(t0, Toast{Title: "done", ID: 8})
+	ts.Draw(f, f.Rect())
+	if a := ts.Update(ui.Key("o")); a.Kind != ui.Activate || a.Index != 7 {
+		t.Fatalf("key o: %+v", a)
+	}
+	r := ts.list[1].rect
+	if a := ts.Update(press(r.X+r.W-3, r.Y)); a.Kind != ui.Dismiss || a.Index != 8 {
+		t.Fatalf("click on close: %+v", a)
+	}
+}
+
+// TestToastsIdleWakesNothing asks for no frame once every toast is gone.
+func TestToastsIdleWakesNothing(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	var ts Toasts
+	ts.Push(t0, Toast{Title: "x", For: time.Second})
+	f.Begin(t0.Add(time.Minute))
+	ts.Draw(f, f.Rect())
+	if _, _, ok := f.End(); ok || ts.Len() != 0 {
+		t.Fatalf("idle toasts: wake %v, len %d", ok, ts.Len())
+	}
+}
+
+// TestTipDelay shows nothing before the delay, asks to wake at it, and shows
+// after.
+func TestTipDelay(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	f.Begin(t0)
+	var tip Tip
+	tip.Point(t0, 5, 20, 10)
+	at := cell.Rect{X: 18, Y: 10, W: 6, H: 1}
+	tip.Draw(f, at, "Close the window")
+	if contains(screen(f), "Close the window") {
+		t.Fatal("tooltip shown before the delay")
+	}
+	if when, _, ok := f.End(); !ok || when.Before(t0.Add(TipDelay)) {
+		t.Fatalf("wake %v %v, want at the delay", when, ok)
+	}
+	f.Begin(t0.Add(time.Second))
+	tip.Draw(f, at, "Close the window")
+	if !contains(screen(f), "Close the window") {
+		t.Fatal("tooltip not shown after the delay")
+	}
+}
+
+// TestTooltipNotOverPointer keeps the note off the pointer cell.
+func TestTooltipNotOverPointer(t *testing.T) {
+	f := testFrame(token.TrueColor)
+	ptr := cell.Rect{X: 20, Y: 9, W: 1, H: 1}
+	r := Tooltip(f, cell.Rect{X: 18, Y: 10, W: 6, H: 1}, "Close the window", ptr)
+	if !r.Intersect(ptr).Empty() {
+		t.Fatalf("tooltip %+v covers the pointer", r)
+	}
+}
+
+// TestFlatDepths draws every overlay at 16 colours and with no colour, with
+// frames and without panics.
+func TestFlatDepths(t *testing.T) {
+	for _, d := range []token.Depth{token.Color16, token.NoColor, token.Color256} {
+		f := testFrame(d)
+		newDialog().Draw(f, f.Rect())
+		m := newMenu()
+		m.Draw(f, f.Rect())
+		p := newPalette()
+		p.Draw(f, f.Rect())
+		var ts Toasts
+		ts.Push(t0, Toast{Title: "x"})
+		ts.Draw(f, f.Rect())
+		if d != token.Color256 && !contains(screen(f), "╭") {
+			t.Fatalf("depth %v: no frame drawn", d)
+		}
+	}
+}
