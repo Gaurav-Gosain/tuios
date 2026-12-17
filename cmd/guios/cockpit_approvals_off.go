@@ -27,16 +27,22 @@ func (a *App) ckApprovalsOffLine(c *ui.Context, pal *palette, it daemonclient.At
 }
 
 func (a *App) ckTurnOnApprovals() {
-	states := cli.SkillStates()
-	if i := slices.IndexFunc(states, func(st cli.SkillState) bool { return st.Agent == approvalsHarness }); i >= 0 && states[i].State == "missing" {
-		if err := cli.InstallSkill(approvalsHarness); err != nil {
+	a.runSkill(approvalsHarness, installIfMissing, func(err error) {
+		if err != nil {
 			a.toast(err.Error())
 			return
 		}
-		a.staleSkills()
+		s := a.set.Clone()
+		s.Approvals = true
+		a.applySettings(s)
+		a.ckPromptToast(locales.CockpitApprovalsOn())
+	})
+}
+
+func installIfMissing(agent string) error {
+	states := cli.SkillStates()
+	if i := slices.IndexFunc(states, func(st cli.SkillState) bool { return st.Agent == agent }); i >= 0 && states[i].State == "missing" {
+		return cli.InstallSkill(agent)
 	}
-	s := a.set.Clone()
-	s.Approvals = true
-	a.applySettings(s)
-	a.ckPromptToast(locales.CockpitApprovalsOn())
+	return nil
 }

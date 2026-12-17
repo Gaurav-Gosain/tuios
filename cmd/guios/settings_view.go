@@ -1099,10 +1099,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 		}
 		settingRow(c, pal, locales.SetApprovalsRow(), detail, func() {
 			if missing && button(c, "approvals-install", locales.CommonInstall(), "", true, pal) {
-				if err := cli.InstallSkill("claude-code"); err != nil {
-					a.toastIn(c, err.Error())
-				}
-				a.staleSkills()
+				a.runSkill("claude-code", cli.InstallSkill, a.settingsError)
 			}
 			toggle(c.Key("approvals"), &s.Approvals, pal)
 		})
@@ -1131,10 +1128,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 			settingRow(c, pal, name, detail, func() {
 				agent := st.Agent
 				if st.State != "missing" && button(c, "rm-"+agent, locales.CommonRemove(), "", false, pal) {
-					if err := cli.RemoveSkill(agent); err != nil {
-						a.toastIn(c, err.Error())
-					}
-					a.staleSkills()
+					a.runSkill(agent, cli.RemoveSkill, a.settingsError)
 				}
 				if st.State != "current" {
 					label := locales.CommonInstall()
@@ -1142,10 +1136,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 						label = locales.CommonUpdate()
 					}
 					if button(c, "in-"+agent, label, "", false, pal) {
-						if err := cli.InstallSkill(agent); err != nil {
-							a.toastIn(c, err.Error())
-						}
-						a.staleSkills()
+						a.runSkill(agent, cli.InstallSkill, a.settingsError)
 					}
 				}
 			})
@@ -1239,8 +1230,6 @@ func (a *App) openConfig() {
 	a.ensureConfig()
 	a.openTextFile(settings.Path())
 }
-
-func (a *App) toastIn(c *ui.Context, msg string) { showToast(c, msg) }
 
 func (a *App) setRecording(id string) {
 	if a.ss.recording == id {
