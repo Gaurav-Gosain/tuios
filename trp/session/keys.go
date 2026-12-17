@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"net"
 	"os"
@@ -80,9 +81,16 @@ type AuthorizedKeys struct {
 	Path string
 	// Commands takes a line with a command="..." option, and with the
 	// restrict, no-pty and no-port-forwarding options that go with it, and
-	// puts the command in Principal.Command. Without it, such a line is
-	// skipped, because the server would give the key more than the line
+	// puts the command in Principal.Command. Without it, such a line refuses
+	// its key, because the server would give the key more than the line
 	// allows.
+	//
+	// Only the first line that holds a key counts, as in sshd. When that
+	// line has an option the server does not apply, such as from= or
+	// expiry-time=, the key is refused, even where sshd would skip the line
+	// and take a later one. A later line never grants a key more than its
+	// first line. A line that does not parse refuses every key it names,
+	// since sshd may read it.
 	Commands bool
 
 	mu   sync.Mutex
@@ -94,6 +102,7 @@ type authorizedKey struct {
 	blob    []byte
 	comment string
 	command string
+	refused bool
 }
 
 var commandKeyOptions = map[string]bool{
@@ -115,15 +124,20 @@ func parseAuthorizedKeys(data []byte, commands bool) []authorizedKey {
 		}
 		pub, comment, opts, _, err := ssh.ParseAuthorizedKey(line)
 		if err != nil {
+			for _, blob := range keysInLine(line) {
+				out = append(out, authorizedKey{blob: blob, refused: true})
+			}
 			continue
 		}
 		if _, isCert := pub.(*ssh.Certificate); isCert {
 			continue
 		}
-		if k, ok := lineOptions(opts, commands); ok {
-			k.blob, k.comment = pub.Marshal(), comment
-			out = append(out, k)
+		k, ok := lineOptions(opts, commands)
+		if !ok {
+			k = authorizedKey{refused: true}
 		}
+		k.blob, k.comment = pub.Marshal(), comment
+		out = append(out, k)
 	}
 	return out
 }
@@ -154,6 +168,21 @@ func lineOptions(opts []string, commands bool) (authorizedKey, bool) {
 		return k, false
 	}
 	return k, true
+}
+
+func keysInLine(line []byte) [][]byte {
+	var out [][]byte
+	for f := range bytes.FieldsSeq(line) {
+		blob := make([]byte, base64.StdEncoding.DecodedLen(len(f)))
+		n, err := base64.StdEncoding.Decode(blob, f)
+		if err != nil {
+			continue
+		}
+		if pub, err := ssh.ParsePublicKey(blob[:n]); err == nil {
+			out = append(out, pub.Marshal())
+		}
+	}
+	return out
 }
 
 func unquoteOption(v string) (string, bool) {
@@ -192,7 +221,8 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 	return a.keys, nil
 }
 
-// Authorize accepts key when a usable line of the file holds it.
+// Authorize accepts key when the first line of the file that holds it is a
+// line the server can apply.
 func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, error) {
 	keys, err := a.load()
 	if err != nil {
@@ -201,6 +231,9 @@ func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, er
 	blob := key.Marshal()
 	for _, k := range keys {
 		if subtle.ConstantTimeCompare(k.blob, blob) == 1 {
+			if k.refused {
+				return Principal{}, ErrNotAuthorized
+			}
 			return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment, Command: k.command}, nil
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -53,5 +54,89 @@ func TestAuthorizedKeysSeeAnEditWithTheSameStamp(t *testing.T) {
 	}
 	if _, err := a.Authorize(kept, nil); err != nil {
 		t.Fatalf("the new key was refused: %v", err)
+	}
+}
+
+// TestAuthorizedKeysTheFirstLineOfAKeyDecides puts one key on two lines: a
+// first line that sshd holds to a forced command or restrictions, then a bare
+// line. sshd uses the first line, so the server must never take the second.
+// It applies the first line when it can, and refuses the key when it cannot.
+func TestAuthorizedKeysTheFirstLineOfAKeyDecides(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	refused := []string{
+		`command="/usr/bin/rrsync -ro /srv",restrict,expiry-time="20991231"`,
+		`command="/bin/true",restrict,permitopen="localhost:80"`,
+		`command="/bin/true",restrict,permitlisten="8080"`,
+		`command="/bin/true",restrict,environment="A=b"`,
+		`command="/bin/true",restrict,pty`,
+		`command="/bin/true",restrict,no-touch-required`,
+		`command="/bin/true",restrict,verify-required`,
+		`command="/bin/true",restrict,tunnel="1"`,
+		`command="/bin/true",restrict,from="*"`,
+		`command="/bin/true",restrict,some-future-option`,
+		`command="/bin/true",command="/bin/false"`,
+		`command="",restrict`,
+		`cert-authority`,
+		`restrict`,
+		`from="*"`,
+	}
+	write := func(t *testing.T, first string) string {
+		p := filepath.Join(t.TempDir(), "authorized_keys")
+		data := first + " " + bare + " first\n" + bare + " second\n"
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, commands := range []bool{false, true} {
+		for _, first := range refused {
+			a := &AuthorizedKeys{Path: write(t, first), Commands: commands}
+			if p, err := a.Authorize(key, nil); err == nil {
+				t.Errorf("Commands=%v: a later line let in a key whose first line is %s (comment %q, command %q)", commands, first, p.Comment, p.Command)
+			}
+		}
+		a := &AuthorizedKeys{Path: write(t, `command="/bin/true",restrict`), Commands: commands}
+		p, err := a.Authorize(key, nil)
+		switch {
+		case !commands && err == nil:
+			t.Errorf("Commands=false: a later line let in a key whose first line has a forced command (comment %q)", p.Comment)
+		case commands && (err != nil || p.Command != "/bin/true" || p.Comment != "first"):
+			t.Errorf("Commands=true: got %+v, %v, want the forced command of the first line", p, err)
+		}
+		a = &AuthorizedKeys{Path: write(t, "no-agent-forwarding"), Commands: commands}
+		if p, err := a.Authorize(key, nil); err != nil || p.Comment != "first" || p.Command != "" {
+			t.Errorf("Commands=%v: got %+v, %v, want the first line", commands, p, err)
+		}
+	}
+}
+
+// TestAuthorizedKeysALineThatDoesNotParseStillHoldsItsKey writes a first line
+// that the parser cannot read but that names the key. sshd may read that
+// line, so the server must not fall through to a later bare line.
+func TestAuthorizedKeysALineThatDoesNotParseStillHoldsItsKey(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	p := filepath.Join(t.TempDir(), "authorized_keys")
+	data := `command="unterminated ` + bare + "\n" + bare + "\n"
+	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&AuthorizedKeys{Path: p, Commands: true}).Authorize(key, nil); err == nil {
+		t.Error("a later line let in a key that an unreadable first line holds")
 	}
 }
