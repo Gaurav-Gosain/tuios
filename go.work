@@ -49,6 +49,6 @@ replace tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b => ./swatch
 
 replace tuios.dev/cellstr v0.0.0-20261216112225-cf0c8e567d50 => ./cellstr
 
-replace tuios.dev/vt v0.3.4-0.20261216115815-b89aeba81c88 => ./vt
-
 replace tuios.dev/trp v0.0.0-20261216122435-229a438ae142 => ./trp
+
+replace tuios.dev/vt v0.3.4-0.20261217040721-4f237d53b38c => ./vt
