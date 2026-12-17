@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.1.1
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261217085624-7a5083cfd597
+	tuios.dev/ui v0.0.0-20261217090409-e18ba8ca67c3
 	tuios.dev/ui/tea v0.0.0-20261217085626-ca1f7fef2b17
 )
 
