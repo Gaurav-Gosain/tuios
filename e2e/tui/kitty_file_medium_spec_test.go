@@ -14,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// kittyFileReadError is the one answer the kitty graphics protocol allows for
-// any failure to read an image file, since 2026-09-14.
 const kittyFileReadError = "EBADF:Failed to read image file"
 
 var kittyReplyRE = regexp.MustCompile("\x1b_Gi=(\\d+);([^\x1b]*)\x1b\\\\")
@@ -68,7 +66,9 @@ func TestKittyFileMediumGivesOneAnswerAndReadsNothing(t *testing.T) {
 			}
 
 			opened := make(chan struct{})
+			writerDone := make(chan struct{})
 			go func() {
+				defer close(writerDone)
 				f, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 				if err == nil {
 					close(opened)
@@ -77,7 +77,10 @@ func TestKittyFileMediumGivesOneAnswerAndReadsNothing(t *testing.T) {
 			}()
 			t.Cleanup(func() {
 				if r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
-					time.Sleep(50 * time.Millisecond)
+					select {
+					case <-writerDone:
+					case <-time.After(5 * time.Second):
+					}
 					_ = r.Close()
 				}
 			})
@@ -94,8 +97,6 @@ func TestKittyFileMediumGivesOneAnswerAndReadsNothing(t *testing.T) {
 				q.WriteString(fmt.Sprintf("\\033_Ga=q,i=%d,t=f,f=24,s=1,v=1;%s\\033\\\\", id, b64(bad[id])))
 			}
 			q.WriteString("\\033_Ga=q,i=47,f=8,s=1,v=1;AA==\\033\\\\")
-			// tuios checks at most a few uploads at once and answers EBUSY
-			// past that, so the uploads go in two groups of three.
 			upload := func(from, to int) string {
 				var u strings.Builder
 				for id := from; id <= to; id++ {
@@ -112,15 +113,20 @@ func TestKittyFileMediumGivesOneAnswerAndReadsNothing(t *testing.T) {
 			host.mark("good")
 			goodUpload := fmt.Sprintf("\\033_Ga=T,i=60,t=f,f=24,s=1,v=1;%s\\033\\\\\\033[5n", b64(good))
 			gotGood := probeMarked(t, term, goodUpload, "PROBE-THREE")
-			time.Sleep(500 * time.Millisecond)
+			waitUntil(t, "the good upload reached the host terminal", 5*time.Second, func() (bool, string) {
+				for _, head := range hostGraphicsHeads(phaseSlice(host.bytes(), "good", "")) {
+					if strings.Contains(head, "a=T") || strings.Contains(head, "a=t") {
+						return true, ""
+					}
+				}
+				return false, "no upload after the good mark"
+			})
 
 			stream := host.bytes()
 			art := artifactDir(t)
-			_ = os.WriteFile(filepath.Join(art, "replies.txt"), []byte(fmt.Sprintf("%q\n%q\n", got, gotGood)), 0o644)
+			_ = os.WriteFile(filepath.Join(art, "replies.txt"), fmt.Appendf(nil, "%q\n%q\n", got, gotGood), 0o644)
 			_ = os.WriteFile(filepath.Join(art, "host-graphics.txt"), []byte(strings.Join(hostGraphicsHeads(stream), "\n")), 0o644)
 
-			// The upload answers come after the file check, so they can
-			// follow the DSR 5 answer.
 			if strings.Count(got, "\x1b[0n") != 2 {
 				t.Fatalf("the replies do not hold both DSR 5 answers: %q", got)
 			}
@@ -167,8 +173,6 @@ func TestKittyFileMediumGivesOneAnswerAndReadsNothing(t *testing.T) {
 	}
 }
 
-// probeMarked is probePane with its own end marker. probePane always waits
-// for PROBE-DONE, which a probe before it left on the screen.
 func probeMarked(t *testing.T, term *tuitest.Terminal, query, marker string) string {
 	t.Helper()
 	dir := t.TempDir()

@@ -853,7 +853,7 @@ func TestBitmapPacingDropsOnlyReusedFrames(t *testing.T) {
 			Width:   width,
 			Height:  height,
 			Quiet:   2,
-		}, path, "win", false, 0, 0, 40, 20, 1, 1, 0, 0, 0, true)
+		}, path, statOf(t, path), "win", false, 0, 0, 40, 20, 1, 1, 0, 0, 0, true)
 	}
 
 	holdHost := func() {
@@ -1028,4 +1028,13 @@ func TestAnOversizedScratchBufferIsGivenBack(t *testing.T) {
 	if got := releaseScratch(big); got != nil {
 		t.Errorf("an outsized buffer kept %d bytes rather than giving them back", cap(got))
 	}
+}
+
+func statOf(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
 }

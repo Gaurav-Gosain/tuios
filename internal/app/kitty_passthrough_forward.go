@@ -483,7 +483,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 		return
 	}
 
-	filePath, ok := kp.kittyMediumPath(cmd)
+	filePath, checked, ok := kp.kittyMediumPath(cmd)
 	if !ok {
 		kittyPassthroughLog("forwardFileTransmit: refusing medium=%c path=%q", cmd.Medium, cmd.FilePath)
 		return
@@ -492,7 +492,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 	kittyPassthroughLog("forwardFileTransmit: file=%s, andPlace=%v, medium=%c", filePath, andPlace, cmd.Medium)
 
 	if !kp.hostReadsFiles() {
-		kp.forwardFileTransmitInline(cmd, filePath, windowID, andPlace,
+		kp.forwardFileTransmitInline(cmd, filePath, checked, windowID, andPlace,
 			windowX, windowY, contentCols, contentRows,
 			contentOffsetX, contentOffsetY,
 			cursorX, cursorY, scrollbackLen, isAltScreen)
@@ -524,7 +524,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 	kittyPassthroughLog("forwardFileTransmit: mapped guestID=%d -> hostID=%d for window=%s", cmd.ImageID, hostID, windowID[:min(8, len(windowID))])
 
 	native := kp.nativeScale(&sized)
-	if !kp.forwardFileFrameIsNew(filePath, windowID, hostID, cmd) {
+	if !kp.forwardFileFrameIsNew(filePath, checked, windowID, hostID, cmd) {
 		if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil && andPlace {
 			existing.DataDirty = existing.DataDirty || existing.drawnDifferently(cmd.XOffset, cmd.YOffset, cmd.ZIndex, native) ||
 				existing.HostX != windowX+contentOffsetX+cursorX || existing.HostY != windowY+contentOffsetY+cursorY
@@ -798,6 +798,7 @@ func (kp *KittyPassthrough) streamFrameFitsPlacement(
 func (kp *KittyPassthrough) forwardFileTransmitInline(
 	cmd *vt.KittyCommand,
 	filePath string,
+	checked os.FileInfo,
 	windowID string,
 	andPlace bool,
 	windowX, windowY, contentCols, contentRows int,
@@ -828,29 +829,19 @@ func (kp *KittyPassthrough) forwardFileTransmitInline(
 	prepStarted := time.Now()
 	defer func() { kp.chargePacing(time.Since(prepStarted)) }()
 
-	var info os.FileInfo
-	var err error
-	if name, isObject := kittyShmObject(filePath); isObject {
-		info, err = kittyshm.Stat(name)
-	} else {
-		info, err = os.Stat(filePath)
-	}
+	f, info, err := openCheckedMedium(filePath, checked)
 	if err != nil {
-		kittyPassthroughLog("forwardFileTransmitInline: stat %s failed: %v", filePath, err)
+		kittyPassthroughLog("forwardFileTransmitInline: open %s failed: %v", filePath, err)
 		return
 	}
 	if !info.Mode().IsRegular() {
+		_ = f.Close()
 		kittyPassthroughLog("forwardFileTransmitInline: refusing non-regular file %s (mode %v)", filePath, info.Mode())
 		return
 	}
 	if info.Size() > maxPassthroughTransmitBytes {
+		_ = f.Close()
 		kittyPassthroughLog("forwardFileTransmitInline: refusing oversized file %s (%d bytes)", filePath, info.Size())
-		return
-	}
-
-	f, err := openKittyObject(filePath, 0)
-	if err != nil {
-		kittyPassthroughLog("forwardFileTransmitInline: open %s failed: %v", filePath, err)
 		return
 	}
 	data, err := readFrameBytes(f, cmd)
@@ -1498,7 +1489,7 @@ const frameHashSampleEvery = 16
 const frameHashMissesBeforeBackoff = 8
 
 func (kp *KittyPassthrough) forwardFileFrameIsNew(
-	filePath, windowID string, hostID uint32, cmd *vt.KittyCommand,
+	filePath string, checked os.FileInfo, windowID string, hostID uint32, cmd *vt.KittyCommand,
 ) bool {
 	if cmd.ImageID == 0 {
 		return true
@@ -1518,12 +1509,11 @@ func (kp *KittyPassthrough) forwardFileFrameIsNew(
 		return true
 	}
 
-	f, err := openKittyObject(filePath, 0)
+	f, info, err := openCheckedMedium(filePath, checked)
 	if err != nil {
 		return true
 	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPassthroughTransmitBytes {
+	if !info.Mode().IsRegular() || info.Size() > maxPassthroughTransmitBytes {
 		_ = f.Close()
 		return true
 	}

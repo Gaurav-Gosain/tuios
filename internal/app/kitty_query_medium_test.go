@@ -2,6 +2,8 @@ package app
 
 import (
 	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"tuios.dev/vt"
@@ -46,7 +48,7 @@ func queryResponse(kp *KittyPassthrough, cmd *vt.KittyCommand) string {
 func TestForwardQueryReportsFileMediaUnsupported(t *testing.T) {
 	kp := newQueryTestPassthrough(t, false)
 
-	if got := queryResponse(kp, &vt.KittyCommand{ImageID: 1, Medium: vt.KittyMediumDirect}); got != "\x1b_Gi=1;OK\x1b\\" {
+	if got := queryResponse(kp, &vt.KittyCommand{ImageID: 1, Format: vt.KittyFormatRGBA, Medium: vt.KittyMediumDirect}); got != "\x1b_Gi=1;OK\x1b\\" {
 		t.Errorf("direct transmission should be supported, got %q", got)
 	}
 
@@ -67,16 +69,33 @@ func TestForwardQueryReportsFileMediaUnsupported(t *testing.T) {
 // sharing our filesystem reads the file itself and we never copy the pixels.
 func TestForwardQueryAllowsFileMediaOnCapableHost(t *testing.T) {
 	kp := newQueryTestPassthrough(t, true)
+	dir, err := os.MkdirTemp("/tmp", "tuios-query-medium-")
+	if err != nil {
+		t.Skipf("no /tmp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	tempFile := filepath.Join(dir, "icat-tty-graphics-protocol.rgba")
+	if err := os.WriteFile(tempFile, []byte{1, 2, 3, 4}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shmName := "tuios-query-medium-" + strconv.Itoa(os.Getpid())
+	if err := os.WriteFile("/dev/shm/"+shmName, []byte{1, 2, 3, 4}, 0o600); err == nil {
+		t.Cleanup(func() { _ = os.Remove("/dev/shm/" + shmName) })
+	}
 
 	for name, medium := range map[string]vt.KittyGraphicsMedium{
 		"temp file":     vt.KittyMediumTempFile,
 		"shared memory": vt.KittyMediumSharedMemory,
 	} {
+		path := tempFile
 		want := "\x1b_Gi=7;OK\x1b\\"
-		if medium == vt.KittyMediumSharedMemory && !kittyShmReadable() {
-			want = "\x1b_Gi=7;ENOTSUPPORTED:shared memory is not supported here\x1b\\"
+		if medium == vt.KittyMediumSharedMemory {
+			path = shmName
+			if !kittyShmReadable() {
+				want = "\x1b_Gi=7;ENOTSUPPORTED:shared memory is not supported here\x1b\\"
+			}
 		}
-		if got := queryResponse(kp, &vt.KittyCommand{ImageID: 7, Medium: medium}); got != want {
+		if got := queryResponse(kp, &vt.KittyCommand{ImageID: 7, Format: vt.KittyFormatRGBA, Medium: medium, FilePath: path}); got != want {
 			t.Errorf("%s: got %q, want %q", name, got, want)
 		}
 	}
@@ -88,7 +107,7 @@ func TestForwardQueryAllowsFileMediaOnCapableHost(t *testing.T) {
 func TestForwardQueryQuietMode(t *testing.T) {
 	kp := newQueryTestPassthrough(t, false)
 
-	if got := queryResponse(kp, &vt.KittyCommand{ImageID: 1, Medium: vt.KittyMediumDirect, Quiet: 1}); got != "" {
+	if got := queryResponse(kp, &vt.KittyCommand{ImageID: 1, Format: vt.KittyFormatRGBA, Medium: vt.KittyMediumDirect, Quiet: 1}); got != "" {
 		t.Errorf("q=1 should suppress a success, got %q", got)
 	}
 	if got := queryResponse(kp, &vt.KittyCommand{ImageID: 1, Medium: vt.KittyMediumTempFile, Quiet: 1}); got == "" {

@@ -758,7 +758,8 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 		(!strings.Contains(filepath.Base(resolved), vt.KittyTempMarker) || !vt.KittyInTempDir(resolved)) {
 		return nil, kittyLinkRefuse("a temporary file must be in a temporary directory and name tty-graphics-protocol")
 	}
-	if info, err := os.Stat(resolved); err != nil || !info.Mode().IsRegular() {
+	checked, err := os.Stat(resolved)
+	if err != nil || !checked.Mode().IsRegular() {
 		return nil, kittyLinkRefuse("the file is not a regular file")
 	}
 	f, err := os.OpenFile(resolved, os.O_RDONLY|oNonBlock|oNoFollow, 0) // #nosec G304 - checked above
@@ -769,6 +770,10 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 	if err != nil || !info.Mode().IsRegular() || !fileOwnedByDaemonUser(info) {
 		_ = f.Close()
 		return nil, kittyLinkRefuse("the file is not a regular file of this user")
+	}
+	if !os.SameFile(info, checked) {
+		_ = f.Close()
+		return nil, kittyLinkRefuse("the file changed after it was checked")
 	}
 	if check != nil {
 		if err := check(f, resolved); err != nil {
@@ -803,8 +808,6 @@ func kittyLinkOpenError(err error) string {
 	return kittyLinkRefuse(err.Error())
 }
 
-// kittyLinkRefuse logs why a file over a link was not read and returns the one
-// answer the kitty graphics protocol allows for it. See vt.KittyFileReadError.
 func kittyLinkRefuse(why string) string {
 	debugLog("[DEBUG] kitty file over link: not read: %s", why)
 	return vt.KittyFileReadError

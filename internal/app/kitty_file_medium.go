@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,67 +39,94 @@ func openKittyObject(path string, flags int) (kittyObject, error) {
 
 func kittyShmReadable() bool { return kittyShmHasPath() || kittyshm.Available() }
 
-func (kp *KittyPassthrough) kittyMediumPath(cmd *vt.KittyCommand) (string, bool) {
+func (kp *KittyPassthrough) kittyMediumPath(cmd *vt.KittyCommand) (string, os.FileInfo, bool) {
 	name := cmd.FilePath
 	if name == "" || strings.ContainsRune(name, 0) {
-		return "", false
+		return "", nil, false
 	}
 	var path string
 	switch cmd.Medium {
 	case vt.KittyMediumSharedMemory:
 		base := strings.TrimPrefix(name, "/")
 		if base == "" || base == "." || base == ".." || strings.ContainsRune(base, '/') {
-			return "", false
+			return "", nil, false
 		}
 		if kittyshm.Available() {
 			info, err := kittyshm.Stat(name)
 			if err != nil || !info.Mode().IsRegular() {
-				return "", false
+				return "", nil, false
 			}
-			return kittyShmObjectPrefix + name, true
+			return kittyShmObjectPrefix + name, nil, true
 		}
 		if !kittyShmHasPath() {
-			return "", kp.hostReadsFiles()
+			return "", nil, kp.hostReadsFiles()
 		}
 		path = "/dev/shm/" + base
 	case vt.KittyMediumFile, vt.KittyMediumTempFile:
 		if !filepath.IsAbs(name) {
-			return "", false
+			return "", nil, false
 		}
 		path = filepath.Clean(name)
 	default:
-		return "", false
+		return "", nil, false
 	}
 
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	if cmd.Medium == vt.KittyMediumSharedMemory {
 		if filepath.Dir(resolved) != "/dev/shm" {
-			return "", false
+			return "", nil, false
 		}
 	} else if vt.KittySensitivePath(resolved) {
-		return "", false
+		return "", nil, false
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", false
+		return "", nil, false
 	}
 	if cmd.Medium != vt.KittyMediumSharedMemory {
 		if !ownedByMe(info) {
-			return "", false
+			return "", nil, false
 		}
 		if cmd.Medium == vt.KittyMediumTempFile && !strings.Contains(filepath.Base(resolved), vt.KittyTempMarker) {
-			return "", false
+			return "", nil, false
 		}
 	}
 
 	if !kp.hostReadsFiles() && cmd.Medium != vt.KittyMediumSharedMemory && !kittyInTempDir(resolved) {
-		return "", false
+		return "", nil, false
 	}
-	return resolved, true
+	return resolved, info, true
 }
+
+func openCheckedMedium(path string, checked os.FileInfo) (kittyObject, os.FileInfo, error) {
+	if _, isObject := kittyShmObject(path); isObject {
+		f, err := openKittyObject(path, 0)
+		if err != nil {
+			return nil, nil, err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			return nil, nil, err
+		}
+		return f, info, nil
+	}
+	f, err := openKittyObject(path, openNonblock|openNoFollow)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || checked == nil || !os.SameFile(info, checked) {
+		_ = f.Close()
+		return nil, nil, errKittyMediumChanged
+	}
+	return f, info, nil
+}
+
+var errKittyMediumChanged = errors.New("the file is not the one that was checked")
 
 func kittyShmHasPath() bool {
 	info, err := os.Stat("/dev/shm")

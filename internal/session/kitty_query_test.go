@@ -24,8 +24,6 @@ import (
 // A query with a file medium is answered OK only for a file tuios would read,
 // so the probes name real files, as kitten icat does.
 func TestKittyQueryResponse(t *testing.T) {
-	// TMPDIR can be a folder that is no temporary directory for kitty (one
-	// under the home directory), so the files go in /tmp.
 	dir, err := os.MkdirTemp("/tmp", "tuios-kitty-query-")
 	if err != nil {
 		t.Skipf("no /tmp: %v", err)
