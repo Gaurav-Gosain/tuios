@@ -51,12 +51,12 @@ require (
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
-	tuios.dev/loom v0.2.3-0.20261217144923-86d2a602eb55
-	tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5
+	tuios.dev/loom v0.2.3-0.20261217153110-a274d1b34f31
+	tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/sketch v0.4.1-0.20261217144901-aae310b41f1b
+	tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
 	tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee

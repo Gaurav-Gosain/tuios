@@ -50,8 +50,12 @@ replace tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 => ./cell
 
 replace tuios.dev/vt v0.3.4-0.20261217094426-1e032c6ef18d => ./vt
 
-replace tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5 => ./plot
+replace tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e => ./plot
 
-replace tuios.dev/sketch v0.4.1-0.20261217144901-aae310b41f1b => ./sketch
+replace tuios.dev/ui v0.0.0-20261217153045-774ee106d4ad => ./ui
 
-replace tuios.dev/loom v0.2.3-0.20261217144923-86d2a602eb55 => ./loom
+replace tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe => ./sketch
+
+replace tuios.dev/ui/chart v0.0.0-20261217153059-476eede798fe => ./ui/chart
+
+replace tuios.dev/loom v0.2.3-0.20261217153110-a274d1b34f31 => ./loom
