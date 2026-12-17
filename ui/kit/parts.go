@@ -235,6 +235,9 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	if st&token.Disabled != 0 && kind != Ghost {
 		body = f.Style(slotButtonOff, 0)
 		cp = f.Style(slotButtonOffCap, 0)
+		if f.Flat() {
+			body = f.Style(ui.TextFaint, 0)
+		}
 	}
 	l, r := f.Glyph.CapL, f.Glyph.CapR
 	if kind == Ghost && st&(token.Hover|token.Pressed) == 0 {
@@ -242,6 +245,9 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	} else if f.Flat() && (tone == ui.Neutral || kind == Ghost) {
 		l, r = '[', ']'
 		cp = f.Style(ui.TextMuted, 0)
+		if st&token.Disabled != 0 {
+			cp = body
+		}
 	}
 	f.Set(x, y, l, cp)
 	f.Set(x+1, y, ' ', body)
