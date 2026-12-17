@@ -134,7 +134,9 @@ export default {
       // Check the server: a reply can resolve a request before the TUI receives
       // its event. If the check fails, keep the prompt reachable from the Inbox.
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(PERMISSION_CHECK_TIMEOUT_MS)]);
-      const pending = await ctx.client.permission.list({ sessionID }, { signal }).catch(() => undefined);
+      const pending = await Promise.resolve()
+        .then(() => ctx.client.permission.list({ sessionID }, { signal }))
+        .catch(() => undefined);
       return enqueue(async () => {
         if (!active(sessionID) || requests.get(data.id) !== request) return;
         if (pending && !pending.some(({ id }) => id === data.id)) {
