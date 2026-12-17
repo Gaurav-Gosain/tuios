@@ -70,6 +70,7 @@ func rise(m motion.Frame) int {
 
 func surface(f *ui.Frame, r cell.Rect) ui.Ctx {
 	if f.Flat() {
+		f.Float()
 		return Card(f, r, token.Overlay)
 	}
 	prev := f.On(token.Overlay, 0)
@@ -77,6 +78,7 @@ func surface(f *ui.Frame, r cell.Rect) ui.Ctx {
 	f.Fill(r, st)
 	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
 	f.Shadow(r)
+	f.Clip(r)
 	return prev
 }
 

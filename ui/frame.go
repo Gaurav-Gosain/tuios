@@ -25,12 +25,36 @@ const (
 	nState  = 32
 )
 
-// Ctx is where a part draws: the ground of its container and the state the
-// container passes down, such as a selected row.
+// Ctx is where a part draws: the ground of its container, the state the
+// container passes down, such as a selected row, and the clip.
 type Ctx struct {
 	G token.Ground
 	S token.State
+
+	clip cell.Rect
+	box  int
+	set  bool
 }
+
+// Box is a rect a part clipped its drawing to, such as a card. Parent is
+// the index of the box it sits in, or -1. Layer counts the floating things
+// drawn before it: boxes on one layer sit side by side, a later layer sits
+// on top.
+type Box struct {
+	Rect   cell.Rect
+	Parent int
+	Layer  int
+}
+
+// Spill is a cell a part tried to draw outside its clip, or a box that does
+// not fit in the box it sits in. Box is the index of the clip, or -1 for the
+// frame.
+type Spill struct {
+	X, Y int
+	Box  int
+}
+
+const maxSpills = 64
 
 // Frame is one draw: the buffer, the fitted theme, the hit map, the time
 // and the motion level. A host keeps one Frame and calls Begin before each
@@ -55,6 +79,13 @@ type Frame struct {
 
 	cursorX, cursorY int
 	cursorOn         bool
+
+	clip   cell.Rect
+	box    int
+	layer  int
+	boxes  []Box
+	spills []Spill
+	nspill int
 
 	theme   *token.Fitted
 	gen     uint32
@@ -88,8 +119,53 @@ func (f *Frame) Begin(now time.Time) {
 		f.Hits.Begin(f.Buf.W, f.Buf.H)
 	}
 	f.Clock.Begin(now)
+	f.clip, f.box, f.layer = f.Rect(), -1, 0
+	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
 	f.sync()
 }
+
+// Clip limits drawing to r, inside the current clip, and returns the
+// context to put back with Restore. Cells drawn outside it are dropped and
+// counted as spills, and so is the part of r outside the current clip. The
+// frame keeps r as a box, for tests that check a layout.
+func (f *Frame) Clip(r cell.Rect) Ctx {
+	prev := f.ctx()
+	if r.Intersect(f.clip) != r {
+		f.spill(r.X, r.Y)
+	}
+	f.boxes = append(f.boxes, Box{Rect: r, Parent: f.box, Layer: f.layer})
+	f.box = len(f.boxes) - 1
+	f.clip = r.Intersect(f.clip)
+	return prev
+}
+
+// ClipRect is the current clip.
+func (f *Frame) ClipRect() cell.Rect { return f.clip }
+
+// Float marks what draws next as floating over what came before, such as
+// a menu or a dialog. Its boxes go on a new layer.
+func (f *Frame) Float() { f.layer++ }
+
+// Boxes are the boxes of this draw, in drawing order.
+func (f *Frame) Boxes() []Box { return f.boxes }
+
+// Spills are the first cells of this draw that fell outside their clip, at
+// most 64, and the count of all of them.
+func (f *Frame) Spills() ([]Spill, int) { return f.spills, f.nspill }
+
+func (f *Frame) spill(x, y int) {
+	f.nspill++
+	if len(f.spills) < maxSpills {
+		f.spills = append(f.spills, Spill{X: x, Y: y, Box: f.box})
+	}
+}
+
+func (f *Frame) inClip(x, y int) bool {
+	c := f.clip
+	return x >= c.X && y >= c.Y && x < c.X+c.W && y < c.Y+c.H
+}
+
+func (f *Frame) ctx() Ctx { return Ctx{G: f.G, S: f.S, clip: f.clip, box: f.box, set: true} }
 
 // End finishes a draw. It reports when the next frame is due, with the
 // clock generation to tag the tick with, or ok false when nothing moves.
@@ -114,17 +190,25 @@ func (f *Frame) CursorAt() (x, y int, ok bool) { return f.cursorX, f.cursorY, f.
 // On sets the context to ground g and state st, and returns the context to
 // put back with Restore.
 func (f *Frame) On(g token.Ground, st token.State) Ctx {
-	prev := Ctx{f.G, f.S}
+	prev := f.ctx()
 	f.G, f.S = g, st
 	return prev
 }
 
-// Restore puts back a context On returned.
-func (f *Frame) Restore(c Ctx) { f.G, f.S = c.G, c.S }
+// Restore puts back a context that On or Clip returned.
+func (f *Frame) Restore(c Ctx) {
+	f.G, f.S = c.G, c.S
+	if c.set {
+		f.clip, f.box = c.clip, c.box
+	}
+}
 
-// Region adds a hit region, when the frame has a hit map.
+// Region adds a hit region, cut to the clip, when the frame has a hit map.
 func (f *Frame) Region(r hit.Region) {
 	if f.Hits != nil {
+		if r.Kind != hit.Scope {
+			r.Rect = r.Rect.Intersect(f.clip)
+		}
 		f.Hits.Add(r)
 	}
 }
@@ -379,8 +463,13 @@ func attrs(a token.Attr) cell.Attr {
 	return out
 }
 
-// Set writes rune r at x, y in style st.
+// Set writes rune r at x, y in style st. A cell outside the clip is
+// dropped.
 func (f *Frame) Set(x, y int, r rune, st uint16) {
+	if !f.inClip(x, y) {
+		f.spill(x, y)
+		return
+	}
 	w := 1
 	if !narrow(r) {
 		var buf [4]byte
@@ -390,12 +479,18 @@ func (f *Frame) Set(x, y int, r rune, st uint16) {
 	f.Buf.Set(x, y, cell.Cell{Rune: uint32(r), Style: st, Width: uint8(w)}) // #nosec G115 -- a rune is positive, a width is 1 or 2.
 }
 
-// Fill paints r with blanks in style st.
-func (f *Frame) Fill(r cell.Rect, st uint16) { f.Buf.Fill(r, cell.BlankStyle(st)) }
+// Fill paints r with blanks in style st, inside the clip.
+func (f *Frame) Fill(r cell.Rect, st uint16) {
+	c := r.Intersect(f.clip)
+	if c != r && !r.Empty() {
+		f.spill(r.X, r.Y)
+	}
+	f.Buf.Fill(c, cell.BlankStyle(st))
+}
 
 // FillSlot paints r with blanks in slot s at the current context.
 func (f *Frame) FillSlot(r cell.Rect, s Slot, st token.State) {
-	f.Buf.Fill(r, cell.BlankStyle(f.Style(s, st)))
+	f.Fill(r, f.Style(s, st))
 }
 
 // Text writes s from x, y in style st, at most max cells wide, and returns
@@ -403,17 +498,33 @@ func (f *Frame) FillSlot(r cell.Rect, s Slot, st token.State) {
 // not fit is left out.
 func (f *Frame) Text(x, y int, s string, st uint16, max int) int {
 	b := f.Buf
-	if y < 0 || y >= b.H || max <= 0 {
+	if max <= 0 || s == "" {
 		return 0
 	}
-	end := min(x+max, b.W)
+	c := f.clip
+	if y < c.Y || y >= c.Y+c.H {
+		f.spill(x, y)
+		return 0
+	}
+	limit := x + max
+	end := min(limit, c.X+c.W)
 	start := x
+	if x >= end && end < limit {
+		f.spill(x, y)
+	}
 	for len(s) > 0 && x < end {
 		if n := cellstr.PrintableASCII(s); n > 0 {
-			n = min(n, end-x)
+			if n > end-x {
+				if end < limit {
+					f.spill(end, y)
+				}
+				n = end - x
+			}
 			for i := range n {
-				if x+i >= 0 {
+				if x+i >= c.X {
 					b.Set(x+i, y, cell.Cell{Rune: uint32(s[i]), Style: st, Width: 1})
+				} else {
+					f.spill(x+i, y)
 				}
 			}
 			x += n
@@ -427,10 +538,15 @@ func (f *Frame) Text(x, y int, s string, st uint16, max int) int {
 			continue
 		}
 		if x+w > end {
+			if x+w <= limit {
+				f.spill(x, y)
+			}
 			break
 		}
-		if x >= 0 {
+		if x >= c.X {
 			b.Set(x, y, f.textCell(g, w, st))
+		} else {
+			f.spill(x, y)
 		}
 		x += w
 	}

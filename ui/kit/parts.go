@@ -35,17 +35,20 @@ var (
 
 // Card fills r with ground g and draws its half-block lips on the rows above
 // and below, over the current ground. At 16 colours it draws a frame there
-// instead. It sets the context to g and returns the context to put back.
+// instead. It sets the context to g, clips drawing to r, and returns the
+// context to put back.
 func Card(f *ui.Frame, r cell.Rect, g token.Ground) ui.Ctx {
 	if f.Flat() {
 		prev := f.On(g, 0)
 		f.FillSlot(r, slotCard, 0)
 		drawFrame(f, r)
+		f.Clip(r)
 		return prev
 	}
 	f.Lips(r, g)
 	prev := f.On(g, 0)
 	f.FillSlot(r, slotCard, 0)
+	f.Clip(r)
 	return prev
 }
 

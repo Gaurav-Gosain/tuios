@@ -6,12 +6,18 @@ import (
 )
 
 // Scrim dims and desaturates everything in r: what sits behind a modal.
-func (f *Frame) Scrim(r cell.Rect) { f.remap(r, &f.scrim, f.scrimStyle) }
+// What draws after it floats on a new layer.
+func (f *Frame) Scrim(r cell.Rect) {
+	f.Float()
+	f.remap(r, &f.scrim, f.scrimStyle)
+}
 
 // Shadow drops a shadow under surface r: one column on the right, and the
 // lower half of the row below. It sits half a row off, under the bottom lip.
-// There is no shadow at 16 colours and below.
+// There is no shadow at 16 colours and below. What draws after it floats
+// on a new layer.
 func (f *Frame) Shadow(r cell.Rect) {
+	f.Float()
 	if f.Flat() {
 		return
 	}
@@ -74,9 +80,21 @@ func (f *Frame) LipsIn(r cell.Rect, g token.Ground, st token.State) {
 	}
 	top := f.lip(lipKey{g: g, under: f.G, st: st, us: f.S})
 	bot := f.lip(lipKey{g: g, under: f.G, st: st, us: f.S, bottom: true})
-	for x := r.X; x < r.X+r.W; x++ {
-		f.Buf.Set(x, r.Y-1, cell.Cell{Rune: uint32(f.Glyph.LipTop), Style: top, Width: 1})
-		f.Buf.Set(x, r.Y+r.H, cell.Cell{Rune: uint32(f.Glyph.LipBottom), Style: bot, Width: 1})
+	f.lipRow(r.X, r.Y-1, r.W, f.Glyph.LipTop, top)
+	f.lipRow(r.X, r.Y+r.H, r.W, f.Glyph.LipBottom, bot)
+}
+
+func (f *Frame) lipRow(x0, y, w int, g rune, st uint16) {
+	spilt := false
+	for x := x0; x < x0+w; x++ {
+		if !f.inClip(x, y) {
+			if !spilt {
+				f.spill(x, y)
+				spilt = true
+			}
+			continue
+		}
+		f.Buf.Set(x, y, cell.Cell{Rune: uint32(g), Style: st, Width: 1})
 	}
 }
 
