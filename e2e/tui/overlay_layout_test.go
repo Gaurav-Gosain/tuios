@@ -123,14 +123,15 @@ func TestOverlayLayouts(t *testing.T) {
 			checkPaletteGrouped(t, term)
 
 			sendKeys(t, term, "w", "i", "n")
-			waitScreen(t, term, "the palette never filtered", "› win", "Navigation")
+			waitPaletteQuery(t, term, "win")
+			waitScreen(t, term, "the palette never filtered", "Navigation")
 			shot("palette-filtered")
 			checkPaletteFiltered(t, term)
 
 			sendKeys(t, term, "q", "q", "q")
 			waitScreen(t, term, "the palette never emptied", "No matching commands")
 			shot("palette-empty")
-			checkCentredEmpty(t, term, "No matching commands", "esc close")
+			checkCentredEmpty(t, term, "No matching commands", paletteEmptyHint(term))
 			closePalette(t, term, "after the empty state")
 
 			sendKeys(t, term, tuitest.Ctrl('b'))
@@ -168,8 +169,29 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 	if w < 20 {
 		t.Fatalf("no search rule or field edge under the palette's title\n%s", term.Snapshot())
 	}
-	count := -1
 	_, rows := s.Size()
+	if r := []rune(s.Line(title + 3)); col < len(r) && r[col] == '▀' {
+		col++
+		first, last := -1, -1
+		for y := title + 4; y < rows; y++ {
+			row := span(s.Line(y), col, col+w)
+			if strings.Contains(row, " close") {
+				break
+			}
+			if strings.TrimSpace(row) == "" {
+				continue
+			}
+			if first < 0 {
+				first = y
+			}
+			last = y
+		}
+		if first < 0 {
+			t.Fatalf("no rows in the palette's list\n%s", term.Snapshot())
+		}
+		return s, col, col + w, first, last
+	}
+	count := -1
 	for y := title + 4; y < rows; y++ {
 		if strings.Contains(s.Line(y), " commands") || strings.TrimSpace(span(s.Line(y), col, col+w)) == "" {
 			count = y
@@ -192,6 +214,9 @@ func checkPaletteGrouped(t *testing.T, term *tuitest.Terminal) {
 	headers := 0
 	for y := first; y <= last; y++ {
 		row := cell(y)
+		if strings.TrimSpace(row) == "" {
+			continue
+		}
 		if strings.Contains(row, "[") {
 			t.Errorf("row %d carries a bracketed tag: %q\n%s", y, row, term.Snapshot())
 		}
@@ -215,6 +240,9 @@ func checkPaletteFiltered(t *testing.T, term *tuitest.Terminal) {
 	categories := 0
 	for y := first; y <= last; y++ {
 		row := span(s.Line(y), left, right)
+		if strings.TrimSpace(row) == "" {
+			continue
+		}
 		if strings.Contains(row, "[") {
 			t.Errorf("row %d carries a bracketed tag: %q\n%s", y, row, term.Snapshot())
 		}
@@ -232,6 +260,24 @@ func checkPaletteFiltered(t *testing.T, term *tuitest.Terminal) {
 	if categories == 0 {
 		t.Errorf("no filtered row names its category on the right\n%s", term.Snapshot())
 	}
+}
+
+func waitPaletteQuery(t *testing.T, term *tuitest.Terminal, q string) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		y := rowWith(s, paletteTitle)
+		return y >= 0 && strings.Contains(s.Line(y+2), q)
+	}, uiTimeout); err != nil {
+		t.Fatalf("the palette's search line never showed %q: %v\n%s", q, err, term.Snapshot())
+	}
+}
+
+func paletteEmptyHint(term *tuitest.Terminal) string {
+	s := term.Screen()
+	if y := rowWith(s, paletteTitle); y >= 0 && isFieldEdge(s.Line(y+3)) && strings.Contains(s.Line(y+3), "▀") {
+		return ""
+	}
+	return "esc close"
 }
 
 func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint string) {
@@ -258,6 +304,9 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	mid := start + len([]rune(text))/2
 	if d := mid - (left + width/2); d < -1 || d > 1 {
 		t.Errorf("%q is centred on column %d, the body's middle is %d\n%s", text, mid, left+width/2, term.Snapshot())
+	}
+	if hint == "" {
+		return
 	}
 	hy := -1
 	for r := y + 1; r < min(y+4, rows); r++ {

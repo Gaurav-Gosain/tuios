@@ -8,6 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 )
 
 type frameCanvas struct {
@@ -35,6 +37,8 @@ type cellLayer struct {
 	gen                  uint64
 	fillRect             image.Rectangle
 	fillInner, fillOuter string
+	kit                  *kitSurface
+	kitGen               uint64
 }
 
 const wideMargin = 8
@@ -47,6 +51,7 @@ func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
 	if cl.same(content, fill) {
 		return
 	}
+	cl.kit = nil
 	cl.content = content
 	cl.w, cl.h = w, h
 	cl.fillRect, cl.fillInner, cl.fillOuter = fill.rect, fill.inner.key, fill.outer.key
@@ -66,6 +71,32 @@ func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
 			}
 		}
 	}
+}
+
+func (cl *cellLayer) updateKit(s *kitSurface, b *kitlook.Blitter) bool {
+	if cl.kit == s && cl.kitGen == s.gen && cl.w >= 0 {
+		return false
+	}
+	cl.kit, cl.kitGen, cl.content = s, s.gen, ""
+	cl.fillRect, cl.fillInner, cl.fillOuter = image.Rectangle{}, "", ""
+	cl.w, cl.h = s.frame.Buf.W, s.frame.Buf.H
+	cl.buf.Resize(cl.w+wideMargin, cl.h)
+	cl.blank = clearLines(cl.buf.Lines, cl.blank)
+	b.Blit(cl.buf.Lines, 0, 0, s.frame.Buf)
+	cl.spill = slices.Grow(cl.spill[:0], cl.h)[:cl.h]
+	clear(cl.spill)
+	return true
+}
+
+func (m *OS) refreshCells(cl *composedLayer, fill *layerFill) bool {
+	if s := m.kit.of(cl.layer.GetID(), cl.layer.GetContent()); s != nil {
+		return cl.cells.updateKit(s, &m.kit.blit)
+	}
+	if cl.cells.same(cl.layer.GetContent(), fill) {
+		return false
+	}
+	cl.cells.update(cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), fill)
+	return true
 }
 
 func (cl *cellLayer) same(content string, fill *layerFill) bool {
@@ -126,6 +157,10 @@ func (s *cellLayerScreen) SetCell(x, y int, c *uv.Cell) { s.buf.SetCell(x, y, c)
 func (s *cellLayerScreen) WidthMethod() uv.WidthMethod  { return ansi.GraphemeWidth }
 
 func (cl *cellLayer) blit(canvas *frameCanvas, x, y int) {
+	if cl.kit != nil {
+		cl.blitThrough(canvas, x, y)
+		return
+	}
 	for row := range cl.h {
 		cy := y + row
 		if cy < 0 || cy >= len(canvas.Lines) {
@@ -147,6 +182,56 @@ func (cl *cellLayer) blit(canvas *frameCanvas, x, y int) {
 				continue
 			}
 			line.Set(x+col, c)
+		}
+	}
+}
+
+func (cl *cellLayer) blitThrough(canvas *frameCanvas, x, y int) {
+	for row := range cl.h {
+		cy := y + row
+		if cy < 0 || cy >= len(canvas.Lines) {
+			continue
+		}
+		line := canvas.Lines[cy]
+		src := cl.buf.Lines[row]
+		for col := range cl.w {
+			cx := x + col
+			c := &src[col]
+			if c.IsZero() || cx < 0 || cx >= len(line) {
+				continue
+			}
+			if c.Style.Bg != kitlook.Beneath {
+				line.Set(cx, c)
+				continue
+			}
+			under := *c
+			under.Style.Bg = line[cx].Style.Bg
+			line.Set(cx, &under)
+		}
+	}
+}
+
+func (m *OS) layerShadow(canvas *frameCanvas, cl *composedLayer, r image.Rectangle) {
+	if cl.cells == nil || cl.cells.kit == nil || r.Dy() < 3 {
+		m.dropShadow(canvas, r)
+		return
+	}
+	m.dropShadow(canvas, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y-1))
+	cl.cells.blitBeneath(canvas, r.Min.X, r.Min.Y)
+}
+
+func (cl *cellLayer) blitBeneath(canvas *frameCanvas, x, y int) {
+	for row := range cl.h {
+		cy := y + row
+		if cy < 0 || cy >= len(canvas.Lines) {
+			continue
+		}
+		line := canvas.Lines[cy]
+		for col, c := range cl.buf.Lines[row][:cl.w] {
+			if cx := x + col; c.Style.Bg == kitlook.Beneath && cx >= 0 && cx < len(line) {
+				c.Style.Bg = line[cx].Style.Bg
+				line.Set(cx, &c)
+			}
 		}
 	}
 }
@@ -318,8 +403,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			if painted {
 				fill = m.layerFill(e.layer.GetID(), e.bounds, e.layer.Width(), e.layer.Height(), &grounds)
 			}
-			if !e.cells.same(e.layer.GetContent(), &fill) {
-				e.cells.update(e.layer.GetContent(), e.layer.Width(), e.layer.Height(), &fill)
+			if m.refreshCells(e, &fill) {
 				reparsed = true
 			}
 		}
@@ -407,7 +491,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		}
 		m.drawComposedLayer(canvas, cl, painted, &grounds, area)
 		if shadowed {
-			m.dropShadow(canvas, cl.bounds)
+			m.layerShadow(canvas, &cl, cl.bounds)
 		}
 		drawPane(&cl)
 		if chromeScrim && scrimmedChrome(cl.layer.GetID()) {
@@ -415,7 +499,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		}
 		if chromeScrim && dialogScrim && cl.layer.GetID() == popup {
 			m.scrimDialogGround(canvas, cl.bounds, popupDim)
-			m.dropShadow(canvas, cl.bounds)
+			m.layerShadow(canvas, &cl, cl.bounds)
 		}
 		if m.gradient.on && m.gradientLayer(cl.layer.GetID()) {
 			m.applyBorderGradient(canvas, cl.bounds, image.Point{})
@@ -487,7 +571,7 @@ func (m *OS) drawComposedLayer(canvas *frameCanvas, cl composedLayer, painted bo
 		if painted {
 			fill = m.layerFill(cl.layer.GetID(), cl.bounds, cl.layer.Width(), cl.layer.Height(), grounds)
 		}
-		cl.cells.update(cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), &fill)
+		m.refreshCells(&cl, &fill)
 		cl.cells.blit(canvas, cl.bounds.Min.X, cl.bounds.Min.Y)
 		return
 	}

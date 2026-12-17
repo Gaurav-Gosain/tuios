@@ -200,7 +200,7 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 		}
 	}
 	p.selRow = p.titleRow + 4
-	if !strings.Contains(s.Line(p.selRow), "›") {
+	for p.selRow < p.titleRow+7 && !strings.Contains(s.Line(p.selRow), "›") {
 		p.selRow++
 	}
 	if !strings.Contains(s.Line(p.selRow), "›") {

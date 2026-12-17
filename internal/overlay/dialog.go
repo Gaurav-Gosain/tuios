@@ -104,6 +104,10 @@ func EnterKey() string {
 // mode like a key named with EnterKey.
 const EnterGlyph = "↵"
 
+// HintKey names a hint's key as every hint strip draws it: the return key
+// and the arrows become words in ASCII mode.
+func HintKey(k string) string { return hintKey(k) }
+
 func hintKey(k string) string {
 	if k == EnterGlyph {
 		return EnterKey()

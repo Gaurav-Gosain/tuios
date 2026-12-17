@@ -329,7 +329,11 @@ func footerLine(s tuitest.Screen, titleRow, x0, x1 int, colour bool) (int, strin
 
 func footerHints(line string) []string {
 	var out []string
-	for f := range strings.SplitSeq(line, "  ") {
+	sep := "  "
+	if strings.Contains(strings.TrimSpace(line), "   ") {
+		sep = "   "
+	}
+	for f := range strings.SplitSeq(line, sep) {
 		if f = strings.TrimSpace(f); f != "" {
 			out = append(out, f)
 		}
@@ -389,6 +393,9 @@ func checkPaletteCount(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, c
 	}
 	line := []rune(s.Line(countRow))
 	end := p.ruleEnd - 1
+	for back := 0; back < 3 && end < len(line) && line[end] != 's' && !strings.Contains(s.Line(p.titleRow+3), "─"); back++ {
+		end--
+	}
 	if end >= len(line) || line[end] != 's' {
 		t.Errorf("palette: the count does not end on the rule's last column %d: %q\n%s", end, string(line), term.Snapshot())
 		return

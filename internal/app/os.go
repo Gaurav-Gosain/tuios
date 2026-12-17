@@ -499,6 +499,8 @@ type OS struct {
 	canvasIsFrame          bool
 	separatorMemo          separatorMemo
 	layerCells             map[string]*cellLayer
+	kit                    kitLayers
+	kitPalette             kitPaletteState
 	composeGen             uint64
 	keepLayerCells         bool
 	composeScratch         []composedLayer
