@@ -249,6 +249,29 @@ func TestPaletteFilters(t *testing.T) {
 	}
 }
 
+// TestPaletteMatch ranks with the host's matcher, so a word that is not in
+// a label finds the item, and marks the letters the matcher names.
+func TestPaletteMatch(t *testing.T) {
+	p := newPalette()
+	p.Match = func(q string, i int, pos []int) (int, []int, bool) {
+		if q == "new pane" && p.Items[i].Label == "New window" {
+			return 1, append(pos, 0, 1, 2), true
+		}
+		return 0, pos, false
+	}
+	typeText(p, "new pane")
+	if shown, _ := p.Count(); shown != 1 || p.Current() != 1 {
+		t.Fatalf("count %d, current %d, want New window alone", shown, p.Current())
+	}
+	if a := p.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 1 {
+		t.Fatalf("enter: %+v", a)
+	}
+	p.Update(ui.Key("ctrl+u"))
+	if shown, _ := p.Count(); shown != 4 {
+		t.Fatalf("cleared query shows %d", shown)
+	}
+}
+
 // TestPaletteRecent shows recent items first while the query is empty, and
 // not again in their own group.
 func TestPaletteRecent(t *testing.T) {

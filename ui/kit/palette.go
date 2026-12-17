@@ -73,6 +73,11 @@ type Palette struct {
 	Rows int
 	// Hints are the footer hints. Nil means move, run, actions and close.
 	Hints []Hint
+	// Match ranks item i against the query, for a host that matches by its
+	// own words. It returns the score, pos with the byte offsets of the
+	// label's matched characters appended, and whether the item matches.
+	// Nil ranks by the words of the label.
+	Match func(query string, i int, pos []int) (score int, out []int, ok bool)
 
 	query string
 	col   behavior.Collection
@@ -83,6 +88,7 @@ type Palette struct {
 	rect  cell.Rect
 	cnt   [32]byte
 	fd    fader
+	match func(i int, pos []int) (int, []int, bool)
 }
 
 type paletteRow struct {
@@ -149,7 +155,14 @@ func (p *Palette) sync() {
 		return
 	}
 	p.dirty = false
-	p.col.Filter(p.query, len(p.Items), p.label)
+	if p.Match != nil {
+		if p.match == nil {
+			p.match = func(i int, pos []int) (int, []int, bool) { return p.Match(p.query, i, pos) }
+		}
+		p.col.FilterFunc(p.query, len(p.Items), p.match)
+	} else {
+		p.col.Filter(p.query, len(p.Items), p.label)
+	}
 	p.rows = p.rows[:0]
 	empty := p.query == ""
 	if empty {

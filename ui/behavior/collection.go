@@ -67,6 +67,34 @@ func (c *Collection) Filter(query string, n int, label func(i int) string) {
 	}
 }
 
+// FilterFunc ranks n items with match, for a host that matches by its own
+// words. match returns item i's score, pos with the byte offsets of the
+// label's matched characters appended, and whether item i matches. With an
+// empty query every item matches in source order, as in Filter.
+func (c *Collection) FilterFunc(query string, n int, match func(i int, pos []int) (int, []int, bool)) {
+	c.query = query
+	c.matches = c.matches[:0]
+	c.pos = c.pos[:0]
+	c.split(query)
+	for i := range n {
+		start := len(c.pos)
+		if c.nwords == 0 {
+			c.matches = append(c.matches, Match{Index: i, start: start, end: start})
+			continue
+		}
+		score, pos, ok := match(i, c.pos)
+		if !ok {
+			c.pos = pos[:start]
+			continue
+		}
+		c.pos = pos
+		c.matches = append(c.matches, Match{Index: i, Score: score, start: start, end: len(c.pos)})
+	}
+	if c.nwords > 0 {
+		slices.SortStableFunc(c.matches, func(a, b Match) int { return b.Score - a.Score })
+	}
+}
+
 func (c *Collection) split(q string) {
 	c.nwords = 0
 	i := 0
