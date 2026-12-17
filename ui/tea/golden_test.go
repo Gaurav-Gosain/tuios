@@ -66,8 +66,17 @@ func TestDrawMatchesEncode(t *testing.T) {
 		case i == 100:
 			h.Resize(25, 10)
 		case i == 200:
+			// The same ids now name other styles: the cells do not change,
+			// but their encoding does.
 			h.Frame.Buf.Tab.Reset()
-			h.Frame.Buf.Clear()
+			for c := range uint8(50) {
+				h.Frame.Buf.Tab.Style(cell.Style{Fg: cell.RGB(c, 1, 2)})
+			}
+			h.Frame.Buf.TouchAll()
+			h.Draw(now, func(*ui.Frame) {})
+			if got, want := h.View().Content, string(Encode(nil, h.Frame.Buf)); got != want {
+				t.Fatalf("after a table reset: view differs from Encode:\ngot  %q\nwant %q", got, want)
+			}
 		}
 		seed := uint64(r.IntN(4))
 		h.Draw(now, func(f *ui.Frame) {
@@ -93,9 +102,12 @@ func BenchmarkDraw(b *testing.B) {
 	h := NewHost(120, 40, theme())
 	now := time.Now()
 	frames := []string{"⠋", "⠙", "⠹", "⠸"}
+	src := cell.NewBuffer(120, 40, h.Frame.Buf.Tab)
+	rich(src, 1)
 	var n int
 	draw := func(f *ui.Frame) {
-		rich(f.Buf, 1)
+		copy(f.Buf.Cells, src.Cells)
+		f.Buf.TouchAll()
 		for i := range 4 {
 			f.Buf.SetString(10+2*i, 20, frames[(n/3+i)%len(frames)], 0)
 		}

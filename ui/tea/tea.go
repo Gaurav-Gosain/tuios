@@ -8,8 +8,10 @@
 package tea
 
 import (
+	"slices"
 	"strconv"
 	"time"
+	"unsafe"
 
 	bt "charm.land/bubbletea/v2"
 
@@ -37,6 +39,15 @@ type Host struct {
 	content string
 	out     []byte
 	drawn   bool
+	// rows holds each row encoded, and prev the cells they were encoded
+	// from, so a draw encodes only the rows whose cells changed. tab and gen
+	// are the table the rows were encoded with: a new table or a reset one
+	// gives the same ids other styles, so every row is encoded again.
+	rows    [][]byte
+	prev    []cell.Cell
+	tab     *cell.Table
+	gen     uint32
+	w, hh   int
 	lastX   int
 	lastY   int
 	lastAt  time.Time
@@ -156,16 +167,65 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	f.Begin(now)
 	draw(f)
 	at, gen, ok := f.End()
-	if !h.drawn || f.Buf.DirtyRows() > 0 {
-		h.out = Encode(h.out[:0], f.Buf)
+	if h.encode(f.Buf) {
 		h.content = string(h.out)
-		f.Buf.ClearDirty()
-		h.drawn = true
 	}
+	f.Buf.ClearDirty()
 	if !ok {
 		return nil
 	}
 	return bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+}
+
+// encode brings the encoded rows up to date with b and reports whether any
+// row changed. A dirty row whose cells equal the last encoded ones keeps its
+// bytes, so a frame that repaints the same cells keeps the same content and
+// Bubble Tea skips it.
+func (h *Host) encode(b *cell.Buffer) bool {
+	full := !h.drawn || b.W != h.w || b.H != h.hh || b.Tab != h.tab || b.Tab.Gen() != h.gen
+	if full {
+		h.drawn, h.w, h.hh, h.tab, h.gen = true, b.W, b.H, b.Tab, b.Tab.Gen()
+		h.prev = slices.Grow(h.prev[:0], len(b.Cells))[:len(b.Cells)]
+		h.rows = slices.Grow(h.rows[:0], b.H)[:b.H]
+	} else if b.DirtyRows() == 0 {
+		return false
+	}
+	changed := full
+	for y := range b.H {
+		if !full && !b.IsDirty(y) {
+			continue
+		}
+		row, old := b.Row(y), h.prev[y*b.W:(y+1)*b.W]
+		if !full && sameCells(row, old) {
+			continue
+		}
+		copy(old, row)
+		h.rows[y] = encodeRow(h.rows[y][:0], b, y)
+		changed = true
+	}
+	if !changed {
+		return false
+	}
+	h.out = h.out[:0]
+	for y, r := range h.rows {
+		if y > 0 {
+			h.out = append(h.out, '\n')
+		}
+		h.out = append(h.out, r...)
+	}
+	return true
+}
+
+// sameCells compares two rows as memory. A Cell is eight bytes with no
+// padding, so equal bytes are equal cells, and memequal is far faster than
+// comparing field by field.
+func sameCells(a, b []cell.Cell) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	n := len(a) * int(unsafe.Sizeof(cell.Cell{}))
+	return string(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(a))), n)) ==
+		string(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(b))), n))
 }
 
 // View is the last frame as a tea.View, with the cursor a part asked for.
@@ -196,27 +256,32 @@ func Encode(dst []byte, b *cell.Buffer) []byte {
 		if y > 0 {
 			dst = append(dst, '\n')
 		}
-		cur := -1
-		for _, c := range b.Row(y) {
-			if c.Width == 0 {
-				continue
-			}
-			if int(c.Style) != cur {
-				dst = appendSGR(dst, b.Tab.StyleOf(c.Style))
-				cur = int(c.Style)
-			}
-			switch {
-			case c.Flags&cell.FlagCluster != 0:
-				dst = append(dst, b.Tab.ClusterOf(c.Rune)...)
-			case c.Rune < 0x80:
-				dst = append(dst, byte(c.Rune))
-			default:
-				dst = appendRune(dst, rune(c.Rune))
-			}
-		}
-		dst = append(dst, "\x1b[0m"...)
+		dst = encodeRow(dst, b, y)
 	}
 	return dst
+}
+
+// encodeRow appends row y of b: SGR on each style change, a reset at the end.
+func encodeRow(dst []byte, b *cell.Buffer, y int) []byte {
+	cur := -1
+	for _, c := range b.Row(y) {
+		if c.Width == 0 {
+			continue
+		}
+		if int(c.Style) != cur {
+			dst = appendSGR(dst, b.Tab.StyleOf(c.Style))
+			cur = int(c.Style)
+		}
+		switch {
+		case c.Flags&cell.FlagCluster != 0:
+			dst = append(dst, b.Tab.ClusterOf(c.Rune)...)
+		case c.Rune < 0x80:
+			dst = append(dst, byte(c.Rune))
+		default:
+			dst = appendRune(dst, rune(c.Rune))
+		}
+	}
+	return append(dst, "\x1b[0m"...)
 }
 
 func appendSGR(dst []byte, s cell.Style) []byte {
