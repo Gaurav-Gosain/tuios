@@ -102,8 +102,16 @@ func (s *Scroll) ShownLine(now time.Time, l motion.Level) int {
 	return int(math.Round(s.Shown(now, l)))
 }
 
-// Next reports when the shown offset next moves, if it does.
-func (s *Scroll) Next(now time.Time) (time.Time, bool) { return s.pos.Next(now) }
+// Next reports when the shown offset next moves, if it does. Lines round to
+// whole cells and the thumb to half cells of a track about View cells tall,
+// so the offset settles once neither can move.
+func (s *Scroll) Next(now time.Time) (time.Time, bool) {
+	scale := 1.0
+	if over := s.Content - s.View; over > 0 {
+		scale = max(scale, 2*float64(s.View)/float64(over))
+	}
+	return s.pos.NextCell(now, scale)
+}
 
 // Thumb places the thumb on a track of track cells, in half cells: the thumb
 // starts at half cell start and is size half cells long. It is zero when the

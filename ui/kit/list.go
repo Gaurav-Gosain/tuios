@@ -168,7 +168,7 @@ func (l *List[T]) glide(f *ui.Frame, n int) {
 		l.bar.Target = target
 	}
 	l.bar.Update(f.Now)
-	if at, ok := l.bar.Next(f.Now); ok {
+	if at, ok := l.bar.NextCell(f.Now, 1); ok {
 		f.Wake(at)
 	}
 }

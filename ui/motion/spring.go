@@ -64,6 +64,29 @@ func (s *Spring) Next(now time.Time) (time.Time, bool) {
 	return now, true
 }
 
+// NextCell is Next for a spring drawn rounded to whole cells, with scale
+// cells to one unit of Pos. The spring's energy only falls, so it never
+// again strays further from its target than reach. Once no position within
+// reach rounds to another cell than the target, the spring settles on its
+// target and asks for no more frames.
+func (s *Spring) NextCell(now time.Time, scale float64) (time.Time, bool) {
+	if s.Settled() {
+		return time.Time{}, false
+	}
+	if s.Stiffness > 0 && scale > 0 {
+		x := s.Pos - s.Target
+		reach := math.Sqrt(x*x+s.Vel*s.Vel/s.Stiffness) * scale
+		t := s.Target * scale
+		c := math.Round(t)
+		const margin = 1e-6
+		if t+reach < c+0.5-margin && t-reach > c-0.5+margin {
+			s.Pos, s.Vel = s.Target, 0
+			return time.Time{}, false
+		}
+	}
+	return now, true
+}
+
 func (s *Spring) snap() {
 	if s.Settled() {
 		s.Pos, s.Vel = s.Target, 0

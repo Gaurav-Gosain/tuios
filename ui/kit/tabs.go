@@ -132,10 +132,10 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 	t.pos.Target, t.wid.Target = tx, tw
 	t.pos.Update(f.Now)
 	t.wid.Update(f.Now)
-	if at, ok := t.pos.Next(f.Now); ok {
+	if at, ok := t.pos.NextCell(f.Now, 1); ok {
 		f.Wake(at)
 	}
-	if at, ok := t.wid.Next(f.Now); ok {
+	if at, ok := t.wid.NextCell(f.Now, 1); ok {
 		f.Wake(at)
 	}
 	px := int(t.pos.Pos + 0.5)

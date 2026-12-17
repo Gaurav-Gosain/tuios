@@ -86,10 +86,10 @@ func (s *Split) Layout(f *ui.Frame, r cell.Rect) (a, b cell.Rect) {
 	}
 	s.shown.Target = s.Ratio
 	s.shown.Update(f.Now)
-	if at, ok := s.shown.Next(f.Now); ok {
+	n := s.span()
+	if at, ok := s.shown.NextCell(f.Now, float64(n)); ok {
 		f.Wake(at)
 	}
-	n := s.span()
 	k := int(math.Round(s.shown.Pos * float64(n)))
 	k = min(max(k, 0), max(n, 0))
 	if s.Axis == Vertical {

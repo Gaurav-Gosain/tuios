@@ -1,6 +1,8 @@
 package kit
 
 import (
+	"time"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
@@ -390,11 +392,13 @@ func (in *Input) shakeOffset(f *ui.Frame) int {
 	if in.shake.Dur == 0 || in.shake.Done(f.Now) {
 		return 0
 	}
-	if at, ok := in.shake.Next(f.Now); ok {
-		f.Wake(at)
-	}
 	p := in.shake.Progress(f.Now)
-	return shakeSteps[min(int(p*float64(len(shakeSteps))), len(shakeSteps)-1)]
+	n := len(shakeSteps)
+	k := min(int(p*float64(n)), n-1)
+	if k < n-1 {
+		f.Wake(in.shake.Start.Add((in.shake.Dur*time.Duration(k+1) + time.Duration(n-1)) / time.Duration(n)))
+	}
+	return shakeSteps[k]
 }
 
 func well(f *ui.Frame, g token.Ground) token.Ground {

@@ -350,9 +350,9 @@ func Indeterminate(f *ui.Frame, x, y, w int, start time.Time, tone ui.Tone) {
 	seg := max(w/4, 2)
 	t := 0.5
 	if f.Motion != motion.Off {
-		p := float64(f.Now.Sub(start)%sweep) / float64(sweep)
-		t = motion.InOutCubic.At(p)
-		f.Wake(f.Now.Add(f.Clock.Interval()))
+		el := f.Now.Sub(start) % sweep
+		t = motion.InOutCubic.At(float64(el) / float64(sweep))
+		f.Wake(f.Now.Add(sweepNext(el, w+seg) - el))
 	}
 	pos := int(t*float64(w+seg)) - seg
 	for i := range w {
@@ -362,6 +362,26 @@ func Indeterminate(f *ui.Frame, x, y, w int, start time.Time, tone ui.Tone) {
 		}
 		f.Set(x+i, y, f.Glyph.Thin, st)
 	}
+}
+
+func sweepNext(el time.Duration, n int) time.Duration {
+	if el < 0 {
+		return 0
+	}
+	cell := func(d time.Duration) int {
+		return int(motion.InOutCubic.At(float64(d)/float64(sweep)) * float64(n))
+	}
+	c := cell(el)
+	lo, hi := el, sweep
+	for hi-lo > time.Millisecond {
+		mid := lo + (hi-lo)/2
+		if cell(mid) == c {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return hi
 }
 
 const spinnerFrame = 100 * time.Millisecond
