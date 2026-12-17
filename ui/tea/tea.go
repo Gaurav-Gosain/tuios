@@ -1,0 +1,289 @@
+// Package tea connects tuios/ui to Bubble Tea v2. It is the only package
+// of the kit that imports Bubble Tea: it turns Bubble Tea messages into
+// ui.Event, draws a frame into a styled string for tea.View, and turns the
+// frame's next deadline into one tick.
+//
+// Draw in Update, each time the model changes, and return the command Draw
+// gives. View only hands back what the last Draw made.
+package tea
+
+import (
+	"strconv"
+	"time"
+
+	bt "charm.land/bubbletea/v2"
+
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
+	"tuios.dev/ui/token"
+)
+
+const doubleClick = 400 * time.Millisecond
+
+// TickMsg is the clock tick Draw asks for. Pass it to Host.Tick.
+type TickMsg struct {
+	Gen uint64
+	At  time.Time
+}
+
+// Host owns the frame of a Bubble Tea program.
+type Host struct {
+	Frame *ui.Frame
+	// Pointer is the pointer state, updated from mouse events against the
+	// last frame's hit map.
+	Pointer hit.Pointer
+
+	content string
+	out     []byte
+	drawn   bool
+	lastX   int
+	lastY   int
+	lastAt  time.Time
+	count   int
+	pressed bool
+}
+
+// NewHost makes a host with a w by h frame for theme t.
+func NewHost(w, h int, t *token.Fitted) *Host {
+	return &Host{Frame: ui.NewFrame(w, h, t)}
+}
+
+// Resize changes the frame size. Every row repaints.
+func (h *Host) Resize(w, hh int) {
+	h.Frame.Buf.Resize(w, hh)
+	h.Frame.Buf.TouchAll()
+}
+
+// Event turns msg into a ui.Event. It reports false for a message that is
+// not input. Mouse events also update Pointer and the frame's Hover from the
+// last frame's hit map.
+func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
+	switch m := msg.(type) {
+	case bt.KeyPressMsg:
+		k := bt.Key(m)
+		return ui.Event{Kind: ui.KeyEvent, Key: k.String(), Text: k.Text}, true
+	case bt.PasteMsg:
+		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.FocusMsg:
+		h.Frame.Clock.Unfocused = false
+		return ui.Event{Kind: ui.FocusEvent}, true
+	case bt.BlurMsg:
+		h.Frame.Clock.Unfocused = true
+		return ui.Event{Kind: ui.BlurEvent}, true
+	case bt.MouseClickMsg:
+		ev := h.mouse(bt.Mouse(m), ui.Press)
+		now := time.Now()
+		if ev.Mouse.X == h.lastX && ev.Mouse.Y == h.lastY && now.Sub(h.lastAt) < doubleClick {
+			h.count = h.count%3 + 1
+		} else {
+			h.count = 1
+		}
+		h.lastX, h.lastY, h.lastAt = ev.Mouse.X, ev.Mouse.Y, now
+		ev.Mouse.Count = h.count
+		h.pressed = true
+		h.Pointer.Press = h.Pointer.Hover
+		return ev, true
+	case bt.MouseReleaseMsg:
+		h.pressed = false
+		h.Pointer.Press, h.Pointer.Drag = 0, 0
+		return h.mouse(bt.Mouse(m), ui.Release), true
+	case bt.MouseMotionMsg:
+		ev := h.mouse(bt.Mouse(m), ui.Motion)
+		if h.pressed && h.Pointer.Drag == 0 {
+			h.Pointer.Drag = h.Pointer.Press
+		}
+		return ev, true
+	case bt.MouseWheelMsg:
+		return h.mouse(bt.Mouse(m), ui.Wheel), true
+	}
+	return ui.Event{}, false
+}
+
+func (h *Host) mouse(m bt.Mouse, a ui.MouseAction) ui.Event {
+	ev := ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: m.X, Y: m.Y, Action: a, Mod: mods(m.Mod)}}
+	switch m.Button {
+	case bt.MouseLeft:
+		ev.Mouse.Button = ui.Left
+	case bt.MouseMiddle:
+		ev.Mouse.Button = ui.Middle
+	case bt.MouseRight:
+		ev.Mouse.Button = ui.Right
+	case bt.MouseWheelUp:
+		ev.Mouse.Button = ui.WheelUp
+	case bt.MouseWheelDown:
+		ev.Mouse.Button = ui.WheelDown
+	case bt.MouseWheelLeft:
+		ev.Mouse.Button = ui.WheelLeft
+	case bt.MouseWheelRight:
+		ev.Mouse.Button = ui.WheelRight
+	}
+	h.Pointer.Hover = 0
+	if h.Frame.Hits != nil {
+		if r, ok := h.Frame.Hits.At(m.X, m.Y); ok {
+			h.Pointer.Hover = r.ID
+		}
+	}
+	h.Frame.Hover = h.Pointer.Hover
+	return ev
+}
+
+func mods(m bt.KeyMod) ui.Mod {
+	var out ui.Mod
+	if m&bt.ModShift != 0 {
+		out |= ui.Shift
+	}
+	if m&bt.ModAlt != 0 {
+		out |= ui.Alt
+	}
+	if m&bt.ModCtrl != 0 {
+		out |= ui.Ctrl
+	}
+	if m&bt.ModMeta != 0 {
+		out |= ui.Meta
+	}
+	return out
+}
+
+// Tick reports whether a tick is still wanted. A stale tick, from before a
+// later draw, is dropped.
+func (h *Host) Tick(m TickMsg) bool { return h.Frame.Clock.Current(m.Gen) }
+
+// Draw draws a frame at now with draw, encodes it for View, and returns the
+// tick for the next deadline, or nil when nothing moves.
+func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
+	f := h.Frame
+	f.Begin(now)
+	draw(f)
+	at, gen, ok := f.End()
+	if !h.drawn || f.Buf.DirtyRows() > 0 {
+		h.out = Encode(h.out[:0], f.Buf)
+		h.content = string(h.out)
+		f.Buf.ClearDirty()
+		h.drawn = true
+	}
+	if !ok {
+		return nil
+	}
+	return bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+}
+
+// View is the last frame as a tea.View, with the cursor a part asked for.
+func (h *Host) View() bt.View {
+	v := bt.NewView(h.content)
+	v.AltScreen = true
+	v.MouseMode = bt.MouseModeAllMotion
+	v.ReportFocus = true
+	if x, y, ok := h.Frame.CursorAt(); ok {
+		v.Cursor = bt.NewCursor(x, y)
+	}
+	return v
+}
+
+// String draws with draw into a fresh w by h frame and returns it as a
+// styled string, for Lip Gloss layout around kit parts.
+func String(t *token.Fitted, w, hh int, draw func(f *ui.Frame)) string {
+	f := ui.NewFrame(w, hh, t)
+	f.Begin(time.Now())
+	draw(f)
+	return string(Encode(nil, f.Buf))
+}
+
+// Encode appends b as styled lines: SGR on each style change, a reset at the
+// end of each line, lines joined by newlines.
+func Encode(dst []byte, b *cell.Buffer) []byte {
+	for y := range b.H {
+		if y > 0 {
+			dst = append(dst, '\n')
+		}
+		cur := -1
+		for _, c := range b.Row(y) {
+			if c.Width == 0 {
+				continue
+			}
+			if int(c.Style) != cur {
+				dst = appendSGR(dst, b.Tab.StyleOf(c.Style))
+				cur = int(c.Style)
+			}
+			switch {
+			case c.Flags&cell.FlagCluster != 0:
+				dst = append(dst, b.Tab.ClusterOf(c.Rune)...)
+			case c.Rune < 0x80:
+				dst = append(dst, byte(c.Rune))
+			default:
+				dst = appendRune(dst, rune(c.Rune))
+			}
+		}
+		dst = append(dst, "\x1b[0m"...)
+	}
+	return dst
+}
+
+func appendSGR(dst []byte, s cell.Style) []byte {
+	dst = append(dst, "\x1b[0"...)
+	if s.Attrs&cell.Bold != 0 {
+		dst = append(dst, ";1"...)
+	}
+	if s.Attrs&cell.Faint != 0 {
+		dst = append(dst, ";2"...)
+	}
+	if s.Attrs&cell.Italic != 0 {
+		dst = append(dst, ";3"...)
+	}
+	switch s.Underline {
+	case cell.NoUnderline:
+	case cell.SingleUnderline:
+		dst = append(dst, ";4"...)
+	default:
+		dst = append(dst, ";4:"...)
+		dst = strconv.AppendInt(dst, int64(s.Underline), 10)
+	}
+	if s.Attrs&cell.Reverse != 0 {
+		dst = append(dst, ";7"...)
+	}
+	if s.Attrs&cell.Strikethrough != 0 {
+		dst = append(dst, ";9"...)
+	}
+	dst = appendColor(dst, s.Fg, 30)
+	dst = appendColor(dst, s.Bg, 40)
+	return append(dst, 'm')
+}
+
+func appendColor(dst []byte, c cell.Color, base int) []byte {
+	v := uint32(c)
+	switch v >> 24 {
+	case 1:
+		n := int(v & 15)
+		if n < 8 {
+			dst = append(dst, ';')
+			return strconv.AppendInt(dst, int64(base+n), 10)
+		}
+		dst = append(dst, ';')
+		return strconv.AppendInt(dst, int64(base+60+n-8), 10)
+	case 2:
+		dst = append(dst, ';')
+		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, ";5;"...)
+		return strconv.AppendInt(dst, int64(v&0xff), 10)
+	case 3:
+		dst = append(dst, ';')
+		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, ";2;"...)
+		dst = strconv.AppendInt(dst, int64(v>>16&0xff), 10)
+		dst = append(dst, ';')
+		dst = strconv.AppendInt(dst, int64(v>>8&0xff), 10)
+		dst = append(dst, ';')
+		return strconv.AppendInt(dst, int64(v&0xff), 10)
+	}
+	return dst
+}
+
+func appendRune(b []byte, r rune) []byte {
+	switch {
+	case r < 0x800:
+		return append(b, 0xc0|byte(r>>6), 0x80|byte(r)&0x3f)
+	case r < 0x10000:
+		return append(b, 0xe0|byte(r>>12), 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
+	}
+	return append(b, 0xf0|byte(r>>18), 0x80|byte(r>>12)&0x3f, 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
+}
