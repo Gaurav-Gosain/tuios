@@ -97,17 +97,15 @@ func (m *model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	switch {
 	case ev.Is("ctrl+c"):
 		return m, bt.Quit
-	case ev.Is("ctrl+t"):
-		m.theme = (m.theme + 1) % len(themes)
-		return m, m.redraw()
-	case ev.Is("ctrl+d"):
-		m.depth = (m.depth + 1) % len(depths)
-		return m, m.redraw()
 	}
 	if a := m.demos[m.page].Update(ev); !a.Used() {
 		switch {
 		case ev.Is("q"):
 			return m, bt.Quit
+		case ev.Is("ctrl+t"):
+			m.theme = (m.theme + 1) % len(themes)
+		case ev.Is("ctrl+d"):
+			m.depth = (m.depth + 1) % len(depths)
 		case ev.Is("tab"):
 			m.page = (m.page + 1) % len(pages)
 		case ev.Is("shift+tab"):
