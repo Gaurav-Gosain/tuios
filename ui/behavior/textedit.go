@@ -314,6 +314,15 @@ func (e *TextEdit) SelectAll() {
 	e.ver++
 }
 
+// Select selects from byte offset anchor to caret, each snapped to a
+// cluster boundary, with the caret at caret.
+func (e *TextEdit) Select(anchor, caret int) {
+	e.anchor, e.caret = e.snap(anchor), e.snap(caret)
+	e.sel = e.anchor != e.caret
+	e.goalOK, e.joinTyping = false, false
+	e.ver++
+}
+
 // SetCaret moves the caret to byte offset i, snapped to a cluster boundary,
 // and drops the selection.
 func (e *TextEdit) SetCaret(i int) {
