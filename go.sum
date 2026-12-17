@@ -205,5 +205,7 @@ tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee h1:hvuPD9dc9DwHoSV/KiylnkQp9WcI
 tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42 h1:CB/Pmn9f1fNHysI4EQGAd7PkEzB4GA3k6YHn/tG0W/k=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=
-tuios.dev/vt v0.3.4-0.20261217164110-483a3d28c9d9 h1:fk5KPer8MwEyxBqgr5WRfZ/+Nhenh40L0HtoPv6omdA=
-tuios.dev/vt v0.3.4-0.20261217164110-483a3d28c9d9/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
+tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23 h1:W4RxzOYaORChvADk/pwHdyCYzj4DkR6tH5/eR7HN2tU=
+tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
+tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23 h1:W4RxzOYaORChvADk/pwHdyCYzj4DkR6tH5/eR7HN2tU=
+tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
