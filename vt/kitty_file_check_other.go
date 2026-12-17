@@ -4,7 +4,7 @@ package vt
 
 import "os"
 
-func kittyOpenRegular(path string) error {
+func kittyOpenRegular(path string, checked os.FileInfo) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -16,6 +16,9 @@ func kittyOpenRegular(path string) error {
 	}
 	if !info.Mode().IsRegular() {
 		return errKittyNotRegular
+	}
+	if !os.SameFile(info, checked) {
+		return errKittyChanged
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ package vt
 
 import (
 	"encoding/base64"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,7 +21,7 @@ func TestKittyOpenRegularDoesNotWaitOnAFIFO(t *testing.T) {
 		t.Skipf("mkfifo: %v", err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- kittyOpenRegular(fifo) }()
+	go func() { done <- kittyOpenRegular(fifo, nil) }()
 	select {
 	case err := <-done:
 		if err == nil {
@@ -71,4 +72,77 @@ func TestKittyFileUploadIsCheckedOffTheLock(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("no EBADF after the check ran out of time: %q", replies)
+}
+
+// TestKittyOpenRegularRefusesAnotherFile: a directory in the path can change
+// between the check and the open, so the open reaches another file of the
+// same user, such as a key. The open must refuse a file whose device and
+// inode differ from the checked one, though it is regular and owned.
+func TestKittyOpenRegularRefusesAnotherFile(t *testing.T) {
+	dir := t.TempDir()
+	checkedPath, otherPath := filepath.Join(dir, "frame.png"), filepath.Join(dir, "id_ed25519")
+	for _, p := range []string{checkedPath, otherPath} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checked, err := os.Stat(checkedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kittyOpenRegular(checkedPath, checked); err != nil {
+		t.Fatalf("the checked file was refused: %v", err)
+	}
+	if err := kittyOpenRegular(otherPath, checked); err == nil {
+		t.Fatal("ASSERTION: the open took a file other than the checked one")
+	}
+}
+
+// TestKittyQueryLooksDoNotPileUp makes the look of a file query hang, as a
+// dead mount does. The first query must fail after the short query budget,
+// and a query while that look still hangs must fail at once, without a new
+// look. The caller holds a pane lock while it waits.
+func TestKittyQueryLooksDoNotPileUp(t *testing.T) {
+	release := make(chan struct{})
+	var looks sync.WaitGroup
+	var mu sync.Mutex
+	started := 0
+	prev := kittyQueryFileCheck
+	kittyQueryFileCheck = func(KittyGraphicsMedium, string) string {
+		mu.Lock()
+		started++
+		mu.Unlock()
+		looks.Add(1)
+		defer looks.Done()
+		<-release
+		return ""
+	}
+	t.Cleanup(func() { close(release); looks.Wait(); kittyQueryFileCheck = prev })
+
+	path := base64.StdEncoding.EncodeToString([]byte("/mnt/dead/frame.png"))
+	cmd, err := ParseKittyCommand([]byte("a=q,t=f,f=100,i=7;" + path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	if got := KittyQueryError(cmd); got != KittyFileReadError {
+		t.Fatalf("a hung look answered %q, want %q", got, KittyFileReadError)
+	}
+	if d := time.Since(at); d > time.Second {
+		t.Fatalf("ASSERTION: the first query waited %v under the caller's lock", d)
+	}
+	at = time.Now()
+	for range 5 {
+		if got := KittyQueryError(cmd); got != KittyFileReadError {
+			t.Fatalf("a query during a hung look answered %q", got)
+		}
+	}
+	if d := time.Since(at); d > 100*time.Millisecond {
+		t.Fatalf("ASSERTION: queries during a hung look waited %v, want an answer at once", d)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if started != 1 {
+		t.Fatalf("ASSERTION: %d looks started, want 1 while the first one hangs", started)
+	}
 }

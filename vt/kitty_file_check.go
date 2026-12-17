@@ -28,9 +28,6 @@ func kittyUploadFileError(medium KittyGraphicsMedium, path string) string {
 	return ""
 }
 
-// kittyUploadFileReason checks the path before anything opens it, since an
-// open alone can have side effects (a FIFO, a device). Only a regular file of
-// this user is opened, and the open checks it again.
 func kittyUploadFileReason(medium KittyGraphicsMedium, path string) string {
 	if path == "" || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return "the file path is not an absolute path"
@@ -53,7 +50,7 @@ func kittyUploadFileReason(medium KittyGraphicsMedium, path string) string {
 	if !info.Mode().IsRegular() {
 		return "the file is not a regular file"
 	}
-	if err := kittyOpenRegular(resolved); err != nil {
+	if err := kittyOpenRegular(resolved, info); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -104,16 +101,32 @@ func KittyQueryError(cmd *KittyCommand) string {
 	default:
 		return ""
 	}
+	select {
+	case kittyQueryLooks <- struct{}{}:
+	default:
+		return KittyFileReadError
+	}
 	done := make(chan string, 1)
-	go func() { done <- check() }()
+	go func() {
+		defer func() { <-kittyQueryLooks }()
+		done <- check()
+	}()
 	select {
 	case msg := <-done:
 		return msg
-	case <-time.After(kittyFileCheckTimeout):
+	case <-time.After(kittyQueryCheckTimeout):
 		return KittyFileReadError
 	}
 }
 
+var (
+	kittyQueryLooks        = make(chan struct{}, 1)
+	kittyQueryCheckTimeout = 250 * time.Millisecond
+)
+
 var kittyQueryFileCheck = kittyUploadFileError
 
-var errKittyNotRegular = errors.New("not a regular file of this user")
+var (
+	errKittyNotRegular = errors.New("not a regular file of this user")
+	errKittyChanged    = errors.New("not the file that was checked")
+)
