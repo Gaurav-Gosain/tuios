@@ -51,6 +51,10 @@ type Textarea struct {
 	MinRows, MaxRows int
 	// Disabled draws the field faint and ignores events.
 	Disabled bool
+	// StripInvisible removes invisible characters on send and holds the send
+	// once, with a notice, so the person reads what is left. NewTextarea
+	// turns it on.
+	StripInvisible bool
 	// HardwareCursor places the terminal's own cursor at the caret instead
 	// of drawing one, for input methods.
 	HardwareCursor bool
@@ -68,6 +72,7 @@ func NewTextarea() *Textarea {
 	t := &Textarea{}
 	t.Words = behavior.WordSpace
 	t.ChipLines, t.ChipChars = DefaultChipLines, DefaultChipChars
+	t.StripInvisible = true
 	return t
 }
 
@@ -118,6 +123,9 @@ func (t *Textarea) Update(ev ui.Event) ui.Action {
 	switch {
 	case ev.Key == sk:
 		if sk == "enter" && t.backslashBreak() {
+			return t.changed()
+		}
+		if t.StripInvisible && t.TextEdit.StripInvisible() > 0 {
 			return t.changed()
 		}
 		v := t.Value()

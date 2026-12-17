@@ -198,6 +198,21 @@ func TestTextareaKeys(t *testing.T) {
 	}
 }
 
+func TestTextareaStripsInvisible(t *testing.T) {
+	ta := NewTextarea()
+	ta.Insert("rm" + string(rune(0x200b)) + " -rf")
+	ta.Paste(strings.Repeat("x"+string(rune(0x202e))+"\n", 5))
+	if a := typeKeys(ta, "enter"); a.Kind == ui.Activate {
+		t.Fatal("a draft with invisible characters was sent")
+	}
+	if !strings.Contains(ta.Notice(), "6 invisible") || strings.ContainsFunc(ta.Value(), behavior.Invisible) {
+		t.Fatalf("notice %q value %q", ta.Notice(), ta.Value())
+	}
+	if a := typeKeys(ta, "enter"); a.Kind != ui.Activate {
+		t.Fatalf("the second enter sends: %+v", a)
+	}
+}
+
 func TestTextareaScroll(t *testing.T) {
 	f := textFrame(40, 12, token.TrueColor)
 	ta := NewTextarea()
