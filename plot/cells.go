@@ -111,15 +111,15 @@ var ansiSlots = map[Role]uint8{
 }
 
 // ANSI is the colour of a role in the 16 ANSI colours, or the default
-// colour for a role it does not know. Fade 2 and 3 of a bright colour take
-// its normal slot.
+// colour for a role it does not know. A fade of a bright colour takes its
+// normal slot.
 func ANSI(r Role) cell.Color {
 	base, k := r.Faded()
 	n, ok := ansiSlots[base]
 	if !ok {
 		return cell.Default
 	}
-	if k >= 2 && n >= 9 && n <= 14 {
+	if k >= 1 && n >= 9 && n <= 14 {
 		n -= 8
 	}
 	return cell.ANSI(n)

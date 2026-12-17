@@ -50,6 +50,41 @@ func TestDither(t *testing.T) {
 	}
 }
 
+// TestBodyStep holds the area body to flat bands: the top pixel keeps the
+// full colour, the body runs from bodyFade to MaxFade, and only a strip
+// where two bands meet is dithered.
+func TestBodyStep(t *testing.T) {
+	const span = 40.0
+	if k := bodyStep(0, 0, 0.5, span); k != 0 {
+		t.Errorf("the top pixel is step %d, want 0", k)
+	}
+	mixed, rows, last := 0, 0, 0.0
+	for depth := 1.0; depth <= span+1; depth += 0.25 {
+		lo, hi, sum := MaxFade, 0, 0
+		for y := range 4 {
+			for x := range 4 {
+				k := bodyStep(x, y, depth, span)
+				lo, hi, sum = min(lo, k), max(hi, k), sum+k
+			}
+		}
+		if lo < bodyFade || hi > MaxFade {
+			t.Fatalf("depth %v: steps %d to %d", depth, lo, hi)
+		}
+		if mean := float64(sum) / 16; mean+1e-9 < last {
+			t.Fatalf("depth %v: mean step %v falls from %v", depth, mean, last)
+		} else {
+			last = mean
+		}
+		if lo != hi {
+			mixed++
+		}
+		rows++
+	}
+	if f := float64(mixed) / float64(rows); f > 1.0/ditherBands+0.05 {
+		t.Errorf("%.0f%% of the body is dithered, want at most a third", f*100)
+	}
+}
+
 func TestDigits(t *testing.T) {
 	d := Digits{Text: "1,553"}
 	if w := d.Width(Blocks); w != 17 {

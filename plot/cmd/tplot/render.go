@@ -21,7 +21,7 @@ func slot(r plot.Role) int {
 	if !ok {
 		return -1
 	}
-	if k >= 2 && c >= 9 && c <= 14 {
+	if k >= 1 && c >= 9 && c <= 14 {
 		c -= 8
 	}
 	return c

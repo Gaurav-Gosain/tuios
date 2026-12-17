@@ -29,8 +29,9 @@ type Line struct {
 	// chart reads as one stroke rather than loose dots.
 	Thick bool
 	// Fade draws an area chart on half-block pixels: an eighth-block edge
-	// on top of each column, then a fade toward the ground, dithered by
-	// pixel. A later series covers an earlier one.
+	// and one pixel in the full colour on top of each column, then bands
+	// of Fade steps 1 to MaxFade toward the ground, with a light dither
+	// only where two bands meet. A later series covers an earlier one.
 	Fade bool
 	// Marked draws a hairline at value Mark of the longest series, and a
 	// dot where each series meets it, for a hover readout.
@@ -198,6 +199,7 @@ func (l Line) fadeArea(g *Grid, lo, hi float64) {
 		role, bg Role
 	}
 	edges := make([]edge, g.W*g.H)
+	span := math.Max(float64(px.H)*0.85, 4)
 	for s := range l.Series {
 		pts := points(l.Series[s].Values, g.W)
 		role := l.seriesRole(s)
@@ -217,9 +219,8 @@ func (l Line) fadeArea(g *Grid, lo, hi float64) {
 				edges[y*g.W+x] = edge{}
 				for half := range 2 {
 					py := y*2 + half
-					depth := top - float64(px.H-py)
-					k := Dither(x, py, depth/float64(px.H), MaxFade)
-					px.Set(x, py, fades[k])
+					depth := top - (float64(px.H-py) - 0.5)
+					px.Set(x, py, fades[bodyStep(x, py, depth, span)])
 				}
 			}
 			if y := g.H - 1 - full; part > 0 && y >= 0 {
@@ -244,6 +245,27 @@ func (l Line) fadeArea(g *Grid, lo, hi float64) {
 		g.setBg(x, y, eighthsUp[e.lv], e.role, e.bg)
 	}
 }
+
+func bodyStep(x, y int, depth, span float64) int {
+	if depth < 1 {
+		return 0
+	}
+	v := bodyFade + (depth-1)/span*float64(MaxFade-bodyFade)
+	k := int(v)
+	f := (v-float64(k)-0.5)*ditherBands + 0.5
+	switch {
+	case f >= 1:
+		k++
+	case f > 0 && float64(bayer4[(y&3)*4+(x&3)])+0.5 < f*16:
+		k++
+	}
+	return min(k, MaxFade)
+}
+
+const (
+	bodyFade    = 1
+	ditherBands = 3
+)
 
 func (l Line) mark(g *Grid, lo, hi float64, m Mode) {
 	n := l.longest()

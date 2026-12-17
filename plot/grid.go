@@ -96,7 +96,7 @@ func SeriesRole(i int) Role {
 }
 
 // MaxFade is the deepest step Fade takes a role toward the ground.
-const MaxFade = 3
+const MaxFade = 4
 
 // Fade returns role r faded k steps toward the ground, k from 0 to MaxFade.
 // The name is the base role, a slash and the step, such as "series1/2".
@@ -104,8 +104,9 @@ const MaxFade = 3
 // tip of a column is brighter than its base.
 //
 // A host draws fade k as the colour of the base role mixed toward the
-// ground by about k fifths. At 16 colours it may draw fade 2 and 3 in the
-// normal ANSI slot of a bright base colour, or the base colour itself.
+// ground by about k fifths, so MaxFade is four fifths of the way. At 16
+// colours it may draw a fade in the normal ANSI slot of a bright base
+// colour, or the base colour itself.
 // Faded splits the name, so a host that knows no fades can drop the step.
 func Fade(r Role, k int) Role {
 	base, _ := r.Faded()
