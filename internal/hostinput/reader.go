@@ -106,7 +106,8 @@ func (r *Reader) Resume() {
 }
 
 // Close stops the Reader and closes both ends of its pipe. Call it once the
-// program that reads File has ended.
+// program that reads File has ended. When Close returns, the Reader no longer
+// touches a terminal it reads, so the caller may close that terminal.
 func (r *Reader) Close() {
 	r.mu.Lock()
 	if r.closed {
@@ -114,11 +115,15 @@ func (r *Reader) Close() {
 		return
 	}
 	r.closed = true
-	if c, ok := r.src.(cancelreader.CancelReader); ok {
-		c.Cancel()
+	var srcDone chan struct{}
+	if c, ok := r.src.(cancelreader.CancelReader); ok && c.Cancel() {
+		srcDone = r.srcDone
 	}
 	r.mu.Unlock()
 	close(r.quit)
+	if srcDone != nil {
+		<-srcDone
+	}
 	_ = r.pr.Close()
 	<-r.done
 	_ = r.pw.Close()

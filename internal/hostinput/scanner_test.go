@@ -249,6 +249,31 @@ func TestReaderOverAPipe(t *testing.T) {
 	readWant("back")
 }
 
+// TestCloseLetsTheCallerCloseTheTerminal closes the terminal right after
+// Close, as the web server does. Close must wait for the read goroutine, or
+// it still reads the terminal's descriptor while the caller closes it.
+func TestCloseLetsTheCallerCloseTheTerminal(t *testing.T) {
+	for range 20 {
+		src, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := New(src, testLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte("k"))
+		buf := make([]byte, 8)
+		_ = r.File().SetReadDeadline(time.Now().Add(5 * time.Second))
+		if n, err := r.File().Read(buf); err != nil || string(buf[:n]) != "k" {
+			t.Fatalf("read %q %v", buf[:n], err)
+		}
+		r.Close()
+		_ = src.Close()
+		_ = w.Close()
+	}
+}
+
 func TestReaderEndsWithItsSource(t *testing.T) {
 	r, err := NewPipe(bytes.NewReader([]byte("ab"+pasteStart+"cd")), testLimits())
 	if err != nil {
