@@ -165,6 +165,13 @@ func Derive(s Seeds) (*Theme, error) {
 	t.ramp[Surface] = t.shift(t.ground, t.dir)
 	t.ramp[Raised] = t.shift(t.ground, 2*t.dir)
 	t.ramp[Overlay] = t.shift(t.ground, 3*t.dir)
+	if t.dir < 0 {
+		// A light ground near white has no room to lift. Panels go darker,
+		// but the overlay level (menus, dialogs, toasts) goes toward white
+		// and leans on its shadow: a dialog three steps darker than the
+		// page reads as a grey box.
+		t.ramp[Overlay] = Mix(t.ground, RGB{255, 255, 255}, 0.85)
+	}
 	return t, nil
 }
 

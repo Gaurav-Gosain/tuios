@@ -71,7 +71,8 @@ func TestDeriveNeedsAccent(t *testing.T) {
 }
 
 // The elevation rule: lighter while there is room, else darker. A black
-// ground lifts to the floor before it steps.
+// ground lifts to the floor before it steps. On a light ground the overlay
+// level is the exception: it goes toward white, lighter than the canvas.
 func TestRampDirection(t *testing.T) {
 	cases := map[string]float64{"tokyonight": 1, "gruvbox": 1, "black": 1, "latte": -1, "solarized-light": -1}
 	for _, th := range testThemes {
@@ -83,6 +84,12 @@ func TestRampDirection(t *testing.T) {
 		prev := tm.Ground(Canvas).Lab().L
 		for _, g := range []Ground{Surface, Raised, Overlay} {
 			l := tm.Ground(g).Lab().L
+			if g == Overlay && want < 0 {
+				if c := tm.Ground(Canvas).Lab().L; l <= c {
+					t.Errorf("%s: overlay at L %.3f is not lighter than the canvas at %.3f", th.name, l, c)
+				}
+				continue
+			}
 			if (l-prev)*want <= 0 {
 				t.Errorf("%s: ground %d at L %.3f does not step %+v from %.3f", th.name, g, l, want, prev)
 			}

@@ -349,7 +349,11 @@ func (f *Fitted) fitColor(t *Theme) {
 				prev = Canvas
 			}
 			if nearIdx([]uint8{idx[prev]}, idx[g]) {
-				idx[g] = apart(bg[g][0], []uint8{idx[prev]}, XTerm[idx[prev]].Lab().L, t.dir)
+				dir := t.dir
+				if bg[g][0].Lab().L > bg[prev][0].Lab().L {
+					dir = 1
+				}
+				idx[g] = apart(bg[g][0], []uint8{idx[prev]}, XTerm[idx[prev]].Lab().L, dir)
 			}
 		}
 		if nearIdx([]uint8{idx[Canvas]}, idx[Sunken]) {
