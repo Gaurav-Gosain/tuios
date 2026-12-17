@@ -57,9 +57,9 @@ s: fg=accent-bright bg=panel
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
 --- styles
-|abcbbdddddbddddddba  e f           e  ghihhjjjjjjhg  ekkkkke|
+|abcbbdddddbddddddba  e f           e  ghihhjjjjjjhg  e eee e|
 |                                                            |
-|l mmmmm  n mmmmm mmmmm  o mmmm  g mmmmmmm  a mmmmmmmmm      |
+|k lllll  m lllll lllll  n llll  g lllllll  a lllllllll      |
 a: fg=accent-bright
 b: bg=accent-bright
 c: fg=pill bg=accent-bright faint
@@ -70,18 +70,16 @@ g: fg=error
 h: bg=error
 i: fg=pill bg=error faint
 j: fg=pill bg=error
-k: reverse
-l: fg=info
-m: fg=dim
-n: fg=warning
-o: fg=success
+k: fg=info
+l: fg=dim
+m: fg=warning
+n: fg=success
 === ascii 60x3
 |  r  Rerun failed    [ o  Open log ]    d  Delete    [ Off ]|
 |                                                            |
 |~ tests  ! needs input  v done  x errored  * Deploying      |
 --- styles
-|  a                  a a           a    a            abbbbba|
+|  a                  a a           a    a            aaaaaaa|
 |                                                            |
 |                                                            |
 a: faint
-b: reverse
