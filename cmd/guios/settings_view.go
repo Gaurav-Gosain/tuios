@@ -1089,7 +1089,7 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 
 func (a *App) agentsPage(c *ui.Context, pal *palette) {
 	s := &a.set
-	states := cli.SkillStates()
+	states := a.skillStates(c.Now())
 	claude := slices.IndexFunc(states, func(st cli.SkillState) bool { return st.Agent == "claude-code" })
 	missing := claude >= 0 && states[claude].State == "missing"
 	settingsGroup(c, pal, locales.SetApprovals(), "", func() {
@@ -1102,6 +1102,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 				if err := cli.InstallSkill("claude-code"); err != nil {
 					a.toastIn(c, err.Error())
 				}
+				a.staleSkills()
 			}
 			toggle(c.Key("approvals"), &s.Approvals, pal)
 		})
@@ -1133,6 +1134,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 					if err := cli.RemoveSkill(agent); err != nil {
 						a.toastIn(c, err.Error())
 					}
+					a.staleSkills()
 				}
 				if st.State != "current" {
 					label := locales.CommonInstall()
@@ -1143,6 +1145,7 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 						if err := cli.InstallSkill(agent); err != nil {
 							a.toastIn(c, err.Error())
 						}
+						a.staleSkills()
 					}
 				}
 			})

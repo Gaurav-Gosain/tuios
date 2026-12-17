@@ -13,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
@@ -1066,18 +1065,12 @@ func detab(runs []ui.Span) []ui.Span {
 }
 
 func (a *App) integrationMissing(c *ui.Context, harness string) bool {
-	in := &a.integ
-	if now := c.Now(); !in.reading && now.Sub(in.at) > 30*time.Second {
-		in.at, in.reading = now, true
-		go func() {
-			missing := map[string]bool{}
-			for _, st := range cli.SkillStates() {
-				missing[st.Agent] = st.State == "missing"
-			}
-			a.update(func() { in.missing, in.reading = missing, false })
-		}()
+	for _, st := range a.skillStates(c.Now()) {
+		if st.Agent == harness {
+			return st.State == "missing"
+		}
 	}
-	return in.missing[harness]
+	return false
 }
 
 func ckRelPath(target, cwd string) string {

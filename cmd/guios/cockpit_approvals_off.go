@@ -33,6 +33,7 @@ func (a *App) ckTurnOnApprovals() {
 			a.toast(err.Error())
 			return
 		}
+		a.staleSkills()
 	}
 	s := a.set.Clone()
 	s.Approvals = true
