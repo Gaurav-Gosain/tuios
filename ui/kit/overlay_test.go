@@ -11,7 +11,7 @@ import (
 
 var t0 = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 
-func testFrame(d token.Depth) *ui.Frame {
+func overlayFrame(d token.Depth) *ui.Frame {
 	th := token.MustDerive(token.Seeds{Ground: token.Hex("#1a1b26"), Ink: token.Hex("#c0caf5"), Accent: token.Hex("#bb9af7")})
 	f := ui.NewFrame(100, 30, th.Fit(d))
 	f.Begin(t0.Add(time.Second))
@@ -74,7 +74,7 @@ func TestDialogEnterAndEsc(t *testing.T) {
 // TestDialogClicks runs a button by click, and dismisses on a click on the
 // scrim.
 func TestDialogClicks(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	d := newDialog()
 	d.Draw(f, f.Rect())
 	s := screen(f)
@@ -153,7 +153,7 @@ func TestMenuChoose(t *testing.T) {
 // TestMenuSubmenu opens a submenu with right, routes keys to it, chooses
 // from it, and closes it with left.
 func TestMenuSubmenu(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	m := newMenu()
 	m.Cursor = 1
 	m.Update(ui.Key("right"))
@@ -181,7 +181,7 @@ func TestMenuSubmenu(t *testing.T) {
 // TestMenuPointer moves the cursor with the pointer, chooses on release and
 // dismisses on a press outside.
 func TestMenuPointer(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	m := newMenu()
 	m.Draw(f, f.Rect())
 	r := m.Rect()
@@ -252,7 +252,7 @@ func TestPaletteFilters(t *testing.T) {
 // TestPaletteRecent shows recent items first while the query is empty, and
 // not again in their own group.
 func TestPaletteRecent(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	p := newPalette()
 	p.Recent = []int{3}
 	p.Refresh()
@@ -271,7 +271,7 @@ func TestPaletteRecent(t *testing.T) {
 
 // TestPaletteMarksMatches draws the matched letters in the match style.
 func TestPaletteMarksMatches(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	p := newPalette()
 	p.SetQuery("win")
 	p.Draw(f, f.Rect())
@@ -292,7 +292,7 @@ func TestPaletteMarksMatches(t *testing.T) {
 
 // TestPaletteEmpty says so when nothing matches, and enter does nothing.
 func TestPaletteEmpty(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	p := newPalette()
 	p.SetQuery("zebra")
 	p.Draw(f, f.Rect())
@@ -307,7 +307,7 @@ func TestPaletteEmpty(t *testing.T) {
 // TestSelect opens with enter, moves, and reports the change; a letter
 // jumps while closed.
 func TestSelect(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	s := &Select{ID: 40, Options: []string{"opus", "sonnet", "haiku"}}
 	s.Draw(f, cell.Rect{X: 2, Y: 2, W: 30, H: 1})
 	s.Update(ui.Key("enter"))
@@ -334,7 +334,7 @@ func TestSelect(t *testing.T) {
 // TestToastsQueue shows three at most, starts the fourth when one leaves,
 // and holds the timer while the pointer rests on a toast.
 func TestToastsQueue(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	var ts Toasts
 	for i := range 4 {
 		ts.Push(t0, Toast{Title: "note", ID: i, For: 2 * time.Second})
@@ -373,7 +373,7 @@ func TestToastsQueue(t *testing.T) {
 
 // TestToastsAction runs the action by its key and by a click.
 func TestToastsAction(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	var ts Toasts
 	ts.Push(t0, Toast{Title: "review needs you", Action: "Open", ActionKey: "o", ID: 7})
 	ts.Push(t0, Toast{Title: "done", ID: 8})
@@ -389,7 +389,7 @@ func TestToastsAction(t *testing.T) {
 
 // TestToastsIdleWakesNothing asks for no frame once every toast is gone.
 func TestToastsIdleWakesNothing(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	var ts Toasts
 	ts.Push(t0, Toast{Title: "x", For: time.Second})
 	f.Begin(t0.Add(time.Minute))
@@ -402,7 +402,7 @@ func TestToastsIdleWakesNothing(t *testing.T) {
 // TestTipDelay shows nothing before the delay, asks to wake at it, and shows
 // after.
 func TestTipDelay(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	f.Begin(t0)
 	var tip Tip
 	tip.Point(t0, 5, 20, 10)
@@ -423,7 +423,7 @@ func TestTipDelay(t *testing.T) {
 
 // TestTooltipNotOverPointer keeps the note off the pointer cell.
 func TestTooltipNotOverPointer(t *testing.T) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	ptr := cell.Rect{X: 20, Y: 9, W: 1, H: 1}
 	r := Tooltip(f, cell.Rect{X: 18, Y: 10, W: 6, H: 1}, "Close the window", ptr)
 	if !r.Intersect(ptr).Empty() {
@@ -435,7 +435,7 @@ func TestTooltipNotOverPointer(t *testing.T) {
 // frames and without panics.
 func TestFlatDepths(t *testing.T) {
 	for _, d := range []token.Depth{token.Color16, token.NoColor, token.Color256} {
-		f := testFrame(d)
+		f := overlayFrame(d)
 		newDialog().Draw(f, f.Rect())
 		m := newMenu()
 		m.Draw(f, f.Rect())

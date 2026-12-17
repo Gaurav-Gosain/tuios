@@ -10,7 +10,7 @@ import (
 )
 
 func benchDraw(b *testing.B, draw func(f *ui.Frame, now time.Time)) {
-	f := testFrame(token.TrueColor)
+	f := overlayFrame(token.TrueColor)
 	now := t0.Add(time.Second)
 	for range 3 {
 		f.Begin(now)

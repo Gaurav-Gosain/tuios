@@ -145,10 +145,6 @@ func unsafeString(b []byte) string {
 	return unsafe.String(&b[0], len(b))
 }
 
-func inside(r cell.Rect, x, y int) bool {
-	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
-}
-
 type fader struct {
 	snap []cell.Cell
 	r    cell.Rect

@@ -20,7 +20,7 @@ var sample = pathTree{
 	"cell":     {"cell/cell.go"},
 }
 
-func keys(t *Tree[string]) string {
+func treeKeys(t *Tree[string]) string {
 	var b strings.Builder
 	for _, r := range t.Rows() {
 		b.WriteString(strings.Repeat(".", r.Depth))
@@ -38,14 +38,14 @@ func keys(t *Tree[string]) string {
 func TestTreeFold(t *testing.T) {
 	var tr Tree[string]
 	tr.Build(sample)
-	if got := keys(&tr); got != "ui+ cell+ go.mod" {
+	if got := treeKeys(&tr); got != "ui+ cell+ go.mod" {
 		t.Fatalf("closed: %q", got)
 	}
 	if !tr.Right() || !tr.Stale() {
 		t.Fatal("right on a closed branch did not open it")
 	}
 	tr.Build(sample)
-	if got := keys(&tr); got != "ui- .kit+ .token+ cell+ go.mod" {
+	if got := treeKeys(&tr); got != "ui- .kit+ .token+ cell+ go.mod" {
 		t.Fatalf("open ui: %q", got)
 	}
 	tr.Right()
@@ -66,7 +66,7 @@ func TestTreeFold(t *testing.T) {
 	tr.Select("ui")
 	tr.Left()
 	tr.Build(sample)
-	if got := keys(&tr); got != "ui+ cell+ go.mod" {
+	if got := treeKeys(&tr); got != "ui+ cell+ go.mod" {
 		t.Fatalf("closed again: %q", got)
 	}
 	if !tr.IsOpen("ui/kit") {
