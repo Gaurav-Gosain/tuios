@@ -27,8 +27,6 @@ use (
 
 replace tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 => ./acp
 
-replace tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 => ./plot
-
 replace tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 => ./shot
 
 replace tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 => ./progresume
@@ -38,10 +36,6 @@ replace tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de => ./progstatu
 replace tuios.dev/harness v0.0.0-20261210182415-24060ff74506 => ./harness
 
 replace tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e => ./tml
-
-replace tuios.dev/loom v0.2.3-0.20261212010346-7df166d64a68 => ./loom
-
-replace tuios.dev/sketch v0.4.1-0.20261212010303-2de1df2abcdd => ./sketch
 
 replace tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f => ./glint
 
@@ -54,3 +48,9 @@ replace tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b => ./cellstr
 replace tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 => ./cell
 
 replace tuios.dev/vt v0.3.4-0.20261217094426-1e032c6ef18d => ./vt
+
+replace tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5 => ./plot
+
+replace tuios.dev/sketch v0.4.1-0.20261217144901-aae310b41f1b => ./sketch
+
+replace tuios.dev/loom v0.2.3-0.20261217144923-86d2a602eb55 => ./loom
