@@ -87,16 +87,13 @@ func Serve(ctx context.Context, dir string, rec Record, stop func()) (func(), er
 			if err != nil {
 				return
 			}
-			go answer(c, line, func() {
-				done()
-				stop()
-			})
+			go answer(c, line, done, stop)
 		}
 	}()
 	return done, nil
 }
 
-func answer(c net.Conn, line []byte, stop func()) {
+func answer(c net.Conn, line []byte, unlist, stop func()) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := c.Write(line); err != nil {
@@ -106,8 +103,9 @@ func answer(c net.Conn, line []byte, stop func()) {
 	if err != nil || strings.TrimSpace(word) != stopWord {
 		return
 	}
-	stop()
+	unlist()
 	_, _ = c.Write([]byte("ok\n"))
+	stop()
 }
 
 // List reads the forwards that run now, by host, then port. It removes the
