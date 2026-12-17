@@ -20,5 +20,5 @@ tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 h1:m/yWDZdfVXPPX1JHycwOACm/SrG
 tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50/go.mod h1:PfRM/2Dskhu5StSFgxIGN3JoT4pF9AQhPtEzaPngYow=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIceSWYH+sUo72MUHV2PAI=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5 h1:uNJd1KCfqnu4RG4HvIDmaJOPiIPFiqijpR3NduAxBTw=
-tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5/go.mod h1:tQYMZdX3yZ723sAGzvENvwF++7q6sq/yLfHJ/KTToNQ=
+tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e h1:RMYdlZ6xMlZVFWX+OFQ70mxQRU3f8TSRRKT3t/NotXA=
+tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e/go.mod h1:tQYMZdX3yZ723sAGzvENvwF++7q6sq/yLfHJ/KTToNQ=
