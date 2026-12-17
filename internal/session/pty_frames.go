@@ -147,7 +147,7 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 				prev = state.Seq
 				ending = quiet >= frameQuietTurns || pty.drewPictureLately()
 			}
-			if ending && !moved {
+			if ending && !moved && pty.ringHolds(last) {
 				break
 			}
 		}
@@ -274,6 +274,15 @@ func (d *Daemon) sendFrame(cs *connState, ptyID string, state *TerminalState) er
 		cs.drop()
 	}
 	return err
+}
+
+func (p *PTY) ringHolds(seq int64) bool {
+	p.outputMu.RLock()
+	defer p.outputMu.RUnlock()
+	if p.output == nil {
+		return true
+	}
+	return seq >= p.outputSeq-int64(p.output.Len())
 }
 
 func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *ptySubscriber {
