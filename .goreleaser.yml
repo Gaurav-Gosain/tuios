@@ -557,7 +557,7 @@ aurs:
       - tuios
     package: |
       # bin
-      install -Dm755 "./tuios" "${pkgdir}/usr/bin/tuios"
+      install -Dm555 "./tuios" "${pkgdir}/usr/bin/tuios"
 
       # license
       install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
@@ -583,7 +583,7 @@ aurs:
       - tuios-web
     package: |
       # bin
-      install -Dm755 "./tuios-web" "${pkgdir}/usr/bin/tuios-web"
+      install -Dm555 "./tuios-web" "${pkgdir}/usr/bin/tuios-web"
 
       # license
       install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
@@ -606,7 +606,7 @@ aurs:
     conflicts:
       - sketch
     package: |
-      install -Dm755 "./sketch" "${pkgdir}/usr/bin/sketch"
+      install -Dm555 "./sketch" "${pkgdir}/usr/bin/sketch"
       install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
       install -Dm644 "./NOTICE" "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
       install -Dm644 "./README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
@@ -626,7 +626,7 @@ aurs:
     conflicts:
       - tplot
     package: |
-      install -Dm755 "./tplot" "${pkgdir}/usr/bin/tplot"
+      install -Dm555 "./tplot" "${pkgdir}/usr/bin/tplot"
       install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
       install -Dm644 "./README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 
@@ -645,7 +645,7 @@ aurs:
     conflicts:
       - tml
     package: |
-      install -Dm755 "./tml" "${pkgdir}/usr/bin/tml"
+      install -Dm555 "./tml" "${pkgdir}/usr/bin/tml"
       install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
       install -Dm644 "./README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 
