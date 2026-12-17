@@ -85,8 +85,12 @@ func peakOf(vals []float64) (float64, int) {
 // Up's peak, Up, Down, Down's peak and Down's corner row. When the grid is
 // short, the peak rows go first, then the corner rows. Down needs a row of
 // its own: in a grid one row high, only Up draws.
-func (mr Mirror) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (mr Mirror) Draw(w, h int, m Mode) *Grid { return mr.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (mr Mirror) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 || len(mr.Up.Values) == 0 && len(mr.Down.Values) == 0 {
 		return g
 	}

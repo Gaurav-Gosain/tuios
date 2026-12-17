@@ -23,8 +23,12 @@ func (hm Heatmap) level(v, lo, hi float64) int {
 // Draw draws the heatmap into a w by h grid. A row of values takes one
 // row of cells when they fit, and half a row each (upper and lower half
 // blocks) when they do not.
-func (hm Heatmap) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (hm Heatmap) Draw(w, h int, m Mode) *Grid { return hm.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (hm Heatmap) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	rows := len(hm.Values)
 	cols := 0
 	for _, r := range hm.Values {

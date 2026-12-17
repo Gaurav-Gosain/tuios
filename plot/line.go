@@ -68,11 +68,15 @@ func (l Line) Legend() []LegendItem {
 const maxSeries = 64
 
 // Draw draws the chart into a w by h grid.
-func (l Line) Draw(w, h int, m Mode) *Grid {
+func (l Line) Draw(w, h int, m Mode) *Grid { return l.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (l Line) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	if len(l.Series) > maxSeries {
 		l.Series = l.Series[:maxSeries]
 	}
-	g := NewGrid(w, h)
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}

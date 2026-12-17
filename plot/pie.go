@@ -151,9 +151,13 @@ func arcs(shares []float64) []float64 {
 
 // Draw draws the pie into a w by h grid: the disc at the left, the legend
 // at the right when there is room.
-func (p Pie) Draw(w, h int, m Mode) *Grid {
+func (p Pie) Draw(w, h int, m Mode) *Grid { return p.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (p Pie) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	p = p.fold()
-	g := NewGrid(w, h)
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}

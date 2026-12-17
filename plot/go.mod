@@ -1,10 +1,11 @@
 module tuios.dev/plot
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/charmbracelet/x/ansi v0.11.8
 	golang.org/x/term v0.45.0
+	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
 )
 
 require (
@@ -13,4 +14,5 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	golang.org/x/sys v0.47.0 // indirect
+	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 )

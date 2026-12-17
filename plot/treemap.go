@@ -210,8 +210,12 @@ var tmJoins = [16]string{
 
 // Draw draws the treemap into a w by h grid, or leaves it blank when the
 // boxes do not fit: see Fits.
-func (t Treemap) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (t Treemap) Draw(w, h int, m Mode) *Grid { return t.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (t Treemap) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	cells, parent, ok := t.cells(g.W, g.H)
 	if !ok {
 		return g

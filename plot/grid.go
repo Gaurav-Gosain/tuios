@@ -160,6 +160,26 @@ func NewGrid(w, h int) *Grid {
 	return g
 }
 
+// Reset resizes g to w by h and blanks every cell. It keeps the cells it
+// has when they are enough, so a grid drawn every frame does not allocate.
+// A nil g gets a new grid. The size is cut as NewGrid cuts it.
+func (g *Grid) Reset(w, h int) *Grid {
+	if g == nil {
+		return NewGrid(w, h)
+	}
+	w, h = min(max(w, 0), MaxSide), min(max(h, 0), MaxSide)
+	if n := w * h; cap(g.Cells) >= n {
+		g.Cells = g.Cells[:n]
+	} else {
+		g.Cells = make([]Cell, n)
+	}
+	for i := range g.Cells {
+		g.Cells[i] = Cell{Width: 1}
+	}
+	g.W, g.H = w, h
+	return g
+}
+
 // At returns the cell at x, y, or a blank cell outside the grid.
 func (g *Grid) At(x, y int) Cell {
 	if x < 0 || y < 0 || x >= g.W || y >= g.H {

@@ -16,8 +16,12 @@ type Span struct {
 }
 
 // Draw draws the span into a row w cells wide.
-func (s Span) Draw(w int, m Mode) *Grid {
-	g := NewGrid(w, 1)
+func (s Span) Draw(w int, m Mode) *Grid { return s.DrawTo(nil, w, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (s Span) DrawTo(g *Grid, w int, m Mode) *Grid {
+	g = g.Reset(w, 1)
 	if g.W == 0 || !finite(s.Start) || !finite(s.End) || !finite(s.Min) || !finite(s.Max) {
 		return g
 	}

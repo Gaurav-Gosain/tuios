@@ -44,8 +44,12 @@ func (b InlineBar) Fraction() float64 {
 }
 
 // Draw draws the bar into a w by h grid, on the middle row.
-func (b InlineBar) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (b InlineBar) Draw(w, h int, m Mode) *Grid { return b.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (b InlineBar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}
@@ -103,8 +107,12 @@ func (d DivergingBar) Fractions() (left, right float64) {
 // Draw draws the bar into a w by h grid, on the middle row. The centre
 // mark takes the middle cell. With an even width the right side is one
 // cell wider.
-func (d DivergingBar) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (d DivergingBar) Draw(w, h int, m Mode) *Grid { return d.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (d DivergingBar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}

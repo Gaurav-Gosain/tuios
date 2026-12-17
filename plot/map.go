@@ -377,8 +377,12 @@ func (mp Map) Fit(w, h int, m Mode) (cols, rows int) {
 }
 
 // Draw draws the map into a w by h grid.
-func (mp Map) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (mp Map) Draw(w, h int, m Mode) *Grid { return mp.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (mp Map) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}

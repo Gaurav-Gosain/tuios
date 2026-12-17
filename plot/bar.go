@@ -82,8 +82,12 @@ func (b Bar) rng() (lo, hi float64) {
 }
 
 // Draw draws the chart into a w by h grid.
-func (b Bar) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (b Bar) Draw(w, h int, m Mode) *Grid { return b.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if len(b.Values) == 0 || g.W == 0 || g.H == 0 {
 		return g
 	}
@@ -353,8 +357,12 @@ var asciiLevels = [...]string{"_", ".", "-", "~", "=", "+", "*", "#"}
 // eighth block. On more rows it is a column chart with no axis. More
 // values than cells are averaged into buckets; fewer take fewer cells,
 // from the left.
-func (s Sparkline) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (s Sparkline) Draw(w, h int, m Mode) *Grid { return s.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (s Sparkline) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 || len(s.Values) == 0 {
 		return g
 	}
@@ -433,8 +441,12 @@ func (gg Gauge) Fraction() float64 {
 }
 
 // Draw draws the gauge into a w by h grid, on the middle row.
-func (gg Gauge) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (gg Gauge) Draw(w, h int, m Mode) *Grid { return gg.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (gg Gauge) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}
@@ -544,8 +556,12 @@ func (hg Histogram) Counts(bins int) (counts []float64, lo, hi float64) {
 }
 
 // Draw draws the histogram into a w by h grid.
-func (hg Histogram) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (hg Histogram) Draw(w, h int, m Mode) *Grid { return hg.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (hg Histogram) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	if g.W == 0 || g.H == 0 {
 		return g
 	}

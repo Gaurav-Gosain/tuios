@@ -61,8 +61,12 @@ func (r Radar) Legend() []LegendItem {
 
 // Draw draws the radar into a w by h grid: the chart as large as fits, a
 // row above and below it and a column of label room each side.
-func (r Radar) Draw(w, h int, m Mode) *Grid {
-	g := NewGrid(w, h)
+func (r Radar) Draw(w, h int, m Mode) *Grid { return r.DrawTo(nil, w, h, m) }
+
+// DrawTo is Draw into g, which it resizes and clears, so a host that draws
+// every frame reuses one grid. A nil g makes a new one.
+func (r Radar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
+	g = g.Reset(w, h)
 	n := min(len(r.Axes), MaxRadarAxes)
 	if g.W == 0 || g.H < 3 || n < 3 {
 		return g
