@@ -152,8 +152,8 @@ google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fw
 google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 h1:lLq7riBHBS4354E+KIIpgelwopqhpIhVSbMsKxyXjDc=
 tuios.dev/acp v0.0.0-20261130094043-6ac74451a826/go.mod h1:G4Fh5G1rF22PhcsoVn8D4spw7iH4jpbmMt2Vi9XUCXA=
-tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 h1:m/yWDZdfVXPPX1JHycwOACm/SrGubEYpWsbdM8r7cfA=
-tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50/go.mod h1:PfRM/2Dskhu5StSFgxIGN3JoT4pF9AQhPtEzaPngYow=
+tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b h1:ZvxHfasoSaSfmVV5UW1tQgFYQNqqutA9XL9iNrLRGvM=
+tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b/go.mod h1:PfRM/2Dskhu5StSFgxIGN3JoT4pF9AQhPtEzaPngYow=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIceSWYH+sUo72MUHV2PAI=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f h1:SCcACIajUEvc2QXqzjHLZw+nIT3eNe2SImU3+t0/9Vg=
@@ -180,5 +180,5 @@ tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee h1:hvuPD9dc9DwHoSV/KiylnkQp9WcI
 tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42 h1:CB/Pmn9f1fNHysI4EQGAd7PkEzB4GA3k6YHn/tG0W/k=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=
-tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23 h1:W4RxzOYaORChvADk/pwHdyCYzj4DkR6tH5/eR7HN2tU=
-tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
+tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9 h1:x5Bn1hzxf1bjPLLsvYELeBUufjx67GysvpOhm+9SfNA=
+tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=

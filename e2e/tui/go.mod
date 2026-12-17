@@ -22,7 +22,7 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee
-	tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23
+	tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9
 )
 
 require (
@@ -68,7 +68,7 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 // indirect
+	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f // indirect
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506 // indirect

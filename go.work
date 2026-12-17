@@ -46,9 +46,9 @@ replace tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee => ./trp
 
 replace tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b => ./cellstr
 
-replace tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 => ./cell
+replace tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b => ./cell
 
-replace tuios.dev/vt v0.3.4-0.20261217182100-f2cbf5b4bb23 => ./vt
+replace tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9 => ./vt
 
 replace tuios.dev/ui v0.0.0-20261217165318-a58262403d42 => ./ui
 
