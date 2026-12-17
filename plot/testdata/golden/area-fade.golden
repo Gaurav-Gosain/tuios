@@ -1,0 +1,57 @@
+=== braille 30x8
+|300┤                 │        |
+|   │                 │        |
+|   │             ▂▃▃▃●▁ ▁▄▇▇▇▆|
+|150┤   ▁▂▃▄▄▄▄▅▆ ▂▄▃▃●   ▃▅▆▇ |
+|   │▆▇ ▁▃▅▆▄▃▃▄▄▇▀▀ ▀▀ ▇ ▀▀▀▀▀|
+|   │▇    ▀▀▀  ▀▀▀▀ ▀▀▀▀▀▀▀    |
+|  0┤▀▀▀▀   ▀  ▀▀            ▀▀|
+|   └──────────────────────────|
+--- roles
+|aaab                 a        |
+|   b                 a        |
+|   b             ccccdc cccccc|
+|aaab   ccccccccc eeeed   eeee |
+|   bcc eeeeeeeeeeef fe e efefe|
+|   be    efe  fefe efefefe    |
+|  abfefe   e  fe            gf|
+|   bbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a=mute b=edge c=series1 d=fg e=series2 f=series2/1 g=series2/2 (upper case is bold)
+=== blocks 30x8
+|300┤                 │        |
+|   │                 │        |
+|   │             ▂▃▃▃●▁ ▁▄▇▇▇▆|
+|150┤   ▁▂▃▄▄▄▄▅▆ ▂▄▃▃●   ▃▅▆▇ |
+|   │▆▇ ▁▃▅▆▄▃▃▄▄▇▀▀ ▀▀ ▇ ▀▀▀▀▀|
+|   │▇    ▀▀▀  ▀▀▀▀ ▀▀▀▀▀▀▀    |
+|  0┤▀▀▀▀   ▀  ▀▀            ▀▀|
+|   └──────────────────────────|
+--- roles
+|aaab                 a        |
+|   b                 a        |
+|   b             ccccdc cccccc|
+|aaab   ccccccccc eeeed   eeee |
+|   bcc eeeeeeeeeeef fe e efefe|
+|   be    efe  fefe efefefe    |
+|  abfefe   e  fe            gf|
+|   bbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a=mute b=edge c=series1 d=fg e=series2 f=series2/1 g=series2/2 (upper case is bold)
+=== ascii 30x8
+|300+                 |        |
+|   |                 |        |
+|   |             ****o********|
+|150+  ***********++++o+::+++++|
+|   |**+++++++++++::::::++:::::|
+|   |++::::::::::::::::::::::::|
+|  0+::::::::::::::::::::::::::|
+|   +--------------------------|
+--- roles
+|aaab                 a        |
+|   b                 a        |
+|   b             ccccdcccccccc|
+|aaab  ccccccccccceeeedecceeeee|
+|   bcceeeeeeeeeeeeeeeeeeeeeeee|
+|   beeeeeeeeeeeeeeeeeeeeeeeeee|
+|  abeeeeeeeeeeeeeeeeeeeeeeeeee|
+|   bbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a=mute b=edge c=series1 d=fg e=series2 (upper case is bold)

@@ -28,6 +28,14 @@ type Line struct {
 	// Thick draws each braille line two dots tall, so a line on a small
 	// chart reads as one stroke rather than loose dots.
 	Thick bool
+	// Fade draws an area chart on half-block pixels: an eighth-block edge
+	// on top of each column, then a fade toward the ground, dithered by
+	// pixel. A later series covers an earlier one.
+	Fade bool
+	// Marked draws a hairline at value Mark of the longest series, and a
+	// dot where each series meets it, for a hover readout.
+	Marked bool
+	Mark   int
 }
 
 var asciiMarks = [...]string{"*", "+", "o", "x", "%", "@"}
@@ -101,6 +109,8 @@ func (l Line) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	}
 	p := a.sub()
 	switch {
+	case l.Fill && l.Fade && m != ASCII:
+		l.fadeArea(p, lo, hi)
 	case l.Fill && m != ASCII:
 		l.area(p, lo, hi)
 	case m == Braille:
@@ -108,8 +118,158 @@ func (l Line) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	default:
 		l.columns(p, lo, hi, m)
 	}
+	if l.Marked {
+		l.mark(p, lo, hi, m)
+	}
 	a.paste(g, p)
 	return g
+}
+
+func (l Line) longest() int {
+	n := 0
+	for _, s := range l.Series {
+		n = max(n, len(s.Values))
+	}
+	return n
+}
+
+func (l Line) span(w, h int) (x0, pw int) {
+	if !l.Axis {
+		return 0, w
+	}
+	lo, hi, ok := l.rng()
+	if !ok {
+		return 0, w
+	}
+	format := l.Format
+	if format == nil {
+		format = Compact
+	}
+	_, _, labelW, _ := axisLeft(w, h, lo, hi, format, xLabels(l.Labels, l.longest()) != [3]string{})
+	if labelW < 0 {
+		return 0, w
+	}
+	return labelW + 1, w - labelW - 1
+}
+
+// Column returns the column of value i of the longest series in a chart
+// drawn w by h, and false when i is out of range.
+func (l Line) Column(w, h, i int) (int, bool) {
+	n := l.longest()
+	x0, pw := l.span(w, h)
+	if i < 0 || i >= n || pw <= 0 {
+		return 0, false
+	}
+	return x0 + column(i, n, pw), true
+}
+
+// Index returns the value of the longest series under column x of a chart
+// drawn w by h, and false when x is outside the plot.
+func (l Line) Index(w, h, x int) (int, bool) {
+	n := l.longest()
+	x0, pw := l.span(w, h)
+	x -= x0
+	if n == 0 || x < 0 || x >= pw {
+		return 0, false
+	}
+	switch {
+	case n == 1 || pw == 1:
+		return 0, true
+	case n <= pw:
+		return min(n-1, (x*(n-1)+(pw-1)/2)/(pw-1)), true
+	}
+	return min(n-1, (x*n+pw-1)/pw), true
+}
+
+func column(i, n, pw int) int {
+	switch {
+	case n <= 1 || pw <= 1:
+		return 0
+	case n <= pw:
+		return (i*(pw-1) + (n-1)/2) / (n - 1)
+	}
+	return min(pw-1, i*pw/n)
+}
+
+func (l Line) fadeArea(g *Grid, lo, hi float64) {
+	px := (&Pixels{}).Reset(g.W, g.H*2)
+	type edge struct {
+		lv       int
+		role, bg Role
+	}
+	edges := make([]edge, g.W*g.H)
+	for s := range l.Series {
+		pts := points(l.Series[s].Values, g.W)
+		role := l.seriesRole(s)
+		for x, v := range pts {
+			if !finite(v) {
+				continue
+			}
+			units := int(math.Round(unit(v, lo, hi) * float64(g.H*8)))
+			full, part := units/8, units%8
+			top := float64(units) / 4
+			for r := range full {
+				y := g.H - 1 - r
+				edges[y*g.W+x] = edge{}
+				for half := range 2 {
+					py := y*2 + half
+					depth := top - float64(px.H-py)
+					k := Dither(x, py, depth/float64(px.H), MaxFade)
+					px.Set(x, py, Fade(role, k))
+				}
+			}
+			if y := g.H - 1 - full; part > 0 && y >= 0 {
+				e := &edges[y*g.W+x]
+				bg := None
+				if e.lv > part {
+					bg = e.role
+				}
+				*e = edge{part, role, bg}
+			}
+		}
+	}
+	px.Paint(g, 0, 0)
+	for i, e := range edges {
+		if e.lv == 0 {
+			continue
+		}
+		x, y := i%g.W, i/g.W
+		if e.bg == None {
+			e.bg = px.At(x, y*2)
+		}
+		g.setBg(x, y, eighthsUp[e.lv], e.role, e.bg)
+	}
+}
+
+func (l Line) mark(g *Grid, lo, hi float64, m Mode) {
+	n := l.longest()
+	if l.Mark < 0 || l.Mark >= n || g.W == 0 {
+		return
+	}
+	x := column(l.Mark, n, g.W)
+	for y := range g.H {
+		if c := g.At(x, y); c.Text == "" && c.Bg == None {
+			g.set(x, y, block(m, "│", "|"), Mute)
+		}
+	}
+	for _, s := range l.Series {
+		pts := points(s.Values, g.W)
+		v := pts[x]
+		if !finite(v) {
+			continue
+		}
+		units := int(math.Round(unit(v, lo, hi) * float64(g.H*8)))
+		y := g.H - 1 - max(units-1, 0)/8
+		if y < 0 {
+			y = 0
+		}
+		c := g.At(x, y)
+		bg := c.Bg
+		if bg == None && c.Text != "" && c.Text != " " && c.Role != Mute {
+			bg = c.Role
+		}
+		g.setBg(x, y, block(m, "●", "o"), Fg, bg)
+	}
 }
 
 func (l Line) area(g *Grid, lo, hi float64) {

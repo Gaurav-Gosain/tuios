@@ -40,27 +40,34 @@ type axisFrame struct {
 	labelW         int
 }
 
+func axisLeft(w, h int, lo, hi float64, format func(float64) string, xRow bool) (ticks [3]float64, n, labelW, rows int) {
+	rows = h - 1
+	if xRow {
+		rows--
+	}
+	if w < 8 || rows < 2 {
+		return ticks, 0, -1, rows
+	}
+	ticks, n = [3]float64{hi, lo}, 2
+	if rows >= 5 {
+		ticks, n = [3]float64{hi, (lo + hi) / 2, lo}, 3
+	}
+	for _, t := range ticks[:n] {
+		labelW = max(labelW, width(format(t)))
+	}
+	return ticks, n, min(labelW, w/4), rows
+}
+
 func drawAxes(g *Grid, lo, hi float64, format func(float64) string, xLabels [3]string, m Mode) axisFrame {
 	if format == nil {
 		format = Compact
 	}
 	xRow := xLabels != [3]string{}
-	rows := g.H - 1
-	if xRow {
-		rows--
-	}
-	if g.W < 8 || rows < 2 {
+	tk, n, labelW, rows := axisLeft(g.W, g.H, lo, hi, format, xRow)
+	if labelW < 0 {
 		return axisFrame{pw: g.W, ph: g.H}
 	}
-	ticks := []float64{hi, lo}
-	if rows >= 5 {
-		ticks = []float64{hi, (lo + hi) / 2, lo}
-	}
-	labelW := 0
-	for _, t := range ticks {
-		labelW = max(labelW, width(format(t)))
-	}
-	labelW = min(labelW, g.W/4)
+	ticks := tk[:n]
 	ax := labelW + 1
 	tickRow := func(i int) int { return i * (rows - 1) / (len(ticks) - 1) }
 	for y := 0; y < rows; y++ {

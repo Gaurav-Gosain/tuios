@@ -35,7 +35,7 @@ func (g *Grid) Paint(b *cell.Buffer, x, y int, s Styler) {
 				continue
 			}
 			fg := c.Role
-			if fg == None && c.Text != "" {
+			if fg == None {
 				fg = Fg
 			}
 			b.Set(bx, by, cellOf(b.Tab, c, s.Style(fg, c.Bg, c.Bold)))

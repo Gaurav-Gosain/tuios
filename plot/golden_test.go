@@ -61,6 +61,12 @@ var cases = []chartCase{
 	{"area", 24, 5, func(w, h int, m Mode) *Grid {
 		return Line{Fill: true, Series: []Series{{Values: []float64{120, 135, 150, 148, 160, 190, 185, 170, 210, 205}, Role: Series3}}}.Draw(w, h, m)
 	}},
+	{"area-fade", 30, 8, func(w, h int, m Mode) *Grid {
+		return Line{Fill: true, Fade: true, Axis: true, Marked: true, Mark: 6, Series: []Series{
+			{Values: []float64{120, 135, 150, 148, 160, 190, 185, 170, 210, 205}},
+			{Values: []float64{80, 90, 120, 100, 110, 150, 140, 120, 160, 170}},
+		}}.Draw(w, h, m)
+	}},
 	{"sparkline", 30, 1, func(w, h int, m Mode) *Grid {
 		return Sparkline{Values: runSecs}.Draw(w, h, m)
 	}},
