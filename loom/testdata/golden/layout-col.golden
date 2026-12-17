@@ -1,6 +1,6 @@
 === truecolor 30x12
-|                          end |
-| top                  aligned |
+|                         end|
+| top                 aligned|
 |                  min and max |
 |                  width       |
 |                              |
@@ -25,12 +25,12 @@
 |addddddaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
-b: bg=accent-tint bold
-c: fg=accent bg=accent-tint bold
+b: fg={56 55 95 255} bg=panel
+c: fg={138 134 255 255} bg={56 55 95 255}
 d: fg=fg bg=panel
 === 256 30x12
-|                          end |
-| top                  aligned |
+|                         end|
+| top                 aligned|
 |                  min and max |
 |                  width       |
 |                              |
@@ -55,12 +55,12 @@ d: fg=fg bg=panel
 |addddddaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
-b: bg=accent-tint bold
-c: fg=accent bg=accent-tint bold
+b: fg=surface bg=panel
+c: fg=141 bg=surface
 d: fg=fg bg=panel
 === 16 30x12
-|                           end|
-| top                   aligned|
+|                          end |
+| top                  aligned |
 |                  min and max |
 |                  width       |
 |                              |
@@ -72,8 +72,8 @@ d: fg=fg bg=panel
 | bottom                       |
 |                              |
 --- styles
-|                           aaa|
-| bbb                   aaaaaaa|
+|                          aaa |
+| bbb                  aaaaaaa |
 |                  bbb bbb bbb |
 |                  bbbbb       |
 |                              |
@@ -84,11 +84,11 @@ d: fg=fg bg=panel
 |                              |
 | bbbbbb                       |
 |                              |
-a: fg=accent bold
+a: fg=accent-bright
 b: fg=fg
 === ascii 30x12
-|                         [end]|
-| top                 [aligned]|
+|                          end |
+| top                  aligned |
 |                  min and max |
 |                  width       |
 |                              |
@@ -100,8 +100,6 @@ b: fg=fg
 | bottom                       |
 |                              |
 --- styles
-|                         aaaaa|
-|                     aaaaaaaaa|
 |                              |
 |                              |
 |                              |
@@ -112,4 +110,6 @@ b: fg=fg
 |                              |
 |                              |
 |                              |
-a: bold
+|                              |
+|                              |
+

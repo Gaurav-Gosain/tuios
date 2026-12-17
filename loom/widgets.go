@@ -9,6 +9,8 @@ import (
 
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 func (s *Surface) inline(n *tml.Node, vars map[string]any, base style) []span {
@@ -246,10 +248,18 @@ func (w *badgeWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	if w.block {
 		return maxW, 1
 	}
-	return min(width(w.text(s)), maxW), 1
+	return min(width(w.label)+2, maxW), 1
 }
 
-func (w *badgeWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
+func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if !w.block {
+		g, st := s.kitGround(b)
+		if f, prev, ok := c.kit(r, g, st); ok {
+			kit.Badge(f, r.Min.X, r.Min.Y, w.label, toneOf(w.role))
+			f.Restore(prev)
+			return
+		}
+	}
 	tint := ""
 	switch w.role {
 	case "success", "warning", "error", "accent":
@@ -491,12 +501,41 @@ func (w *buttonWidget) spans(s *Surface) line {
 	return append(l, span{text: " " + w.label + " ", st: style{fg: labelFg, bg: labelBg}})
 }
 
-func (w *buttonWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
-	return min(w.spans(s).width(), maxW), 1
+func (w *buttonWidget) width() int {
+	n := kit.ButtonWidth(w.label)
+	if w.key != "" {
+		n += kit.KbdWidth(w.key)
+	}
+	return n
 }
 
-func (w *buttonWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
-	c.drawLine(r.Min.X, r.Min.Y, r.Dx(), w.spans(s), alignLeft)
+func (w *buttonWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
+	return min(w.width(), maxW), 1
+}
+
+func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	g, st := s.kitGround(b)
+	f, prev, ok := c.kit(r, g, st)
+	if !ok {
+		c.drawLine(r.Min.X, r.Min.Y, r.Dx(), w.spans(s), alignLeft)
+		return
+	}
+	kind, state := kit.Secondary, token.State(0)
+	switch {
+	case w.primary:
+		kind = kit.Primary
+	case w.danger:
+		kind = kit.Danger
+	}
+	if w.disabled {
+		state |= token.Disabled
+	}
+	x := r.Min.X
+	if w.key != "" {
+		x += kit.Kbd(f, x, r.Min.Y, w.key)
+	}
+	kit.Button(f, x, r.Min.Y, w.label, kind, state)
+	f.Restore(prev)
 }
 
 type statusWidget struct {
@@ -705,7 +744,7 @@ func (w *fieldWidget) paintText(s *Surface, c *canvas, x, right int, r Rect, foc
 	for row := 0; row < r.Dy(); row++ {
 		y := r.Min.Y + row
 		var ul uint8
-		if !grounded || row == r.Dy()-1 {
+		if !grounded {
 			ul = attrUnderline
 		}
 		if grounded {

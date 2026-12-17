@@ -1,38 +1,38 @@
 === truecolor 24x2
 |main               ready|
-| one   two  keep        |
+|one two keep        |
 --- styles
 |aaaabbbbbbbbbbbbbbbccccc|
 |deeedbdeeedbaaaabbbbbbbb|
 a: fg=fg bg=panel
 b: bg=panel
 c: fg=success bg=panel
-d: bg=surface bold
-e: fg=info bg=surface bold
+d: fg=heat1 bg=panel
+e: fg=info bg=heat1
 === 256 24x2
 |main               ready|
-| one   two  keep        |
+|one two keep        |
 --- styles
 |aaaabbbbbbbbbbbbbbbccccc|
 |deeedbdeeedbaaaabbbbbbbb|
 a: fg=fg bg=panel
 b: bg=panel
 c: fg=success bg=panel
-d: bg=surface bold
-e: fg=info bg=surface bold
+d: fg=success-tint bg=panel
+e: fg=info bg=success-tint
 === 16 24x2
 |main               ready|
-|one two keep            |
+| one   two  keep        |
 --- styles
 |aaaa               bbbbb|
-|ccc ccc aaaa            |
+| ccc   ccc  aaaa        |
 a: fg=fg
 b: fg=success
-c: fg=info bold
+c: fg=info
 === ascii 24x2
 |main               ready|
-|[one] [two] keep        |
+| one   two  keep        |
 --- styles
 |                        |
-|aaaaa aaaaa             |
-a: bold
+|                        |
+

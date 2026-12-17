@@ -25,7 +25,7 @@
 |│                                                              │|
 |│                                                              │|
 |│                                                              │|
-|│  r  Rerun failed    o  Open log                              │|
+|│  r  Rerun failed    o  Open log                          │|
 |│                                    s sort tab next esc close │|
 |│                                                              │|
 |╰──────────────────────────────────────────────────────────────╯|
@@ -56,12 +56,10 @@
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|aduvuwxxxxxwxxxxxxwddyzyrAAAArAAArddddddddddddddddddddddddddddda|
-|addddddddddddddddddddddddddddddddddddBdffffdBBBdffffdBBBdfffffda|
+|adruravwwwwwvwwwwwwvaddrurxruuuuruuurxddddddddddddddddddddddddda|
+|addddddddddddddddddddddddddddddddddddydffffdyyydffffdyyydfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-A: fg=fg bg=surface
-B: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -82,12 +80,11 @@ q: fg=accent bg=surface
 r: bg=surface
 s: fg=dim bg=surface
 t: fg=fg bg=surface bold
-u: bg=accent bold
-v: fg=fg bg=accent bold
-w: bg=accent
-x: fg=fg bg=accent
-y: bg=surface bold
-z: fg=accent-bright bg=surface bold
+u: fg=fg bg=surface
+v: bg=accent
+w: fg={255 252 245 255} bg=accent
+x: fg=surface bg=panel
+y: fg=accent-bright bg=panel bold
 === 256 64x30
 |╭─ Test run ───────────────────────── from claude in api-auth ─╮|
 |│                                                              │|
@@ -115,7 +112,7 @@ z: fg=accent-bright bg=surface bold
 |│                                                              │|
 |│                                                              │|
 |│                                                              │|
-|│  r  Rerun failed    o  Open log                              │|
+|│  r  Rerun failed    o  Open log                          │|
 |│                                    s sort tab next esc close │|
 |│                                                              │|
 |╰──────────────────────────────────────────────────────────────╯|
@@ -146,12 +143,10 @@ z: fg=accent-bright bg=surface bold
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|aduvuwxxxxxwxxxxxxwddyzyrAAAArAAArddddddddddddddddddddddddddddda|
-|addddddddddddddddddddddddddddddddddddBdffffdBBBdffffdBBBdfffffda|
+|aduvuawxxxxxwxxxxxxwadduvukuvvvvuvvvukddddddddddddddddddddddddda|
+|addddddddddddddddddddddddddddddddddddydffffdyyydffffdyyydfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-A: fg=fg bg=surface
-B: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -172,12 +167,11 @@ q: fg=accent bg=surface
 r: bg=surface
 s: fg=dim bg=surface
 t: fg=fg bg=surface bold
-u: bg=accent bold
-v: fg=fg bg=accent bold
+u: bg=success-tint
+v: fg=fg bg=success-tint
 w: bg=accent
 x: fg=fg bg=accent
-y: bg=surface bold
-z: fg=accent-bright bg=surface bold
+y: fg=accent-bright bg=panel bold
 === 16 64x30
 |╭─ Test run ───────────────────────── from claude in api-auth ─╮|
 |│                                                              │|
@@ -205,8 +199,8 @@ z: fg=accent-bright bg=surface bold
 |│                                                              │|
 |│                                                              │|
 |│                                                              │|
-|│                                                              │|
-|│  r  Rerun failed   [o Open log]    s sort tab next esc close │|
+|│  r  Rerun failed    o [ Open log ]                         │|
+|│                                    s sort tab next esc close │|
 |│                                                              │|
 |╰──────────────────────────────────────────────────────────────╯|
 --- styles
@@ -236,8 +230,8 @@ z: fg=accent-bright bg=surface bold
 |a                                                              a|
 |a                                                              a|
 |a                                                              a|
-|a                                                              a|
-|a qrqqrrrrrqrrrrrrq  es jjjj jjje    s eeee sss eeee sss eeeee a|
+|a nnnmqrrrrrqrrrrrrqm  nnne          e                         a|
+|a                                    s eeee sss eeee sss eeeee a|
 |a                                                              a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -256,8 +250,8 @@ m: fg=accent-bright
 n: reverse
 o: fg=dim reverse
 p: fg=dim bold reverse
-q: bold reverse
-r: fg=accent bold reverse
+q: bg=accent-bright
+r: fg=pill bg=accent-bright
 s: fg=accent-bright bold
 === ascii 64x30
 |+- Test run ------------------------- from claude in api-auth -+|
@@ -286,8 +280,8 @@ s: fg=accent-bright bold
 ||                                                              ||
 ||                                                              ||
 ||                                                              ||
-||                                                              ||
-||  r  Rerun failed   [o Open log]    s sort tab next esc close ||
+||  r   Rerun failed     o [ Open log ]                         ||
+||                                    s sort tab next esc close ||
 ||                                                              ||
 |+--------------------------------------------------------------+|
 --- styles
@@ -317,10 +311,11 @@ s: fg=accent-bright bold
 |                                                                |
 |                                                                |
 |                                                                |
-|                                                                |
-|  ccccccccccccccccc   a              a      aaa      aaa        |
+|  bbb                  bbbd          d                          |
+|                                     a      aaa      aaa        |
 |                                                                |
 |                                                                |
 a: bold
 b: reverse
 c: bold reverse
+d: faint

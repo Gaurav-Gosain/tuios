@@ -1,32 +1,33 @@
 === truecolor 22x1
-| feat/tml  ↑2   ●3    |
+| feat/tml ↑2 ●3   |
 --- styles
 |abbbbbbbbacddcaeffeaaa|
 a: bg=panel
 b: fg=accent bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=warning-tint bold
-f: fg=warning bg=warning-tint bold
+c: fg={57 86 80 255} bg=panel
+d: fg=success bg={57 86 80 255}
+e: fg={87 67 65 255} bg=panel
+f: fg=warning bg={87 67 65 255}
 === 256 22x1
-| feat/tml  ↑2   ●3    |
+| feat/tml ↑2 ●3   |
 --- styles
-|abbbbbbbbacddcaceecaaa|
+|abbbbbbbbacddcaeffeaaa|
 a: bg=panel
 b: fg=accent bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: fg=warning bg=success-tint bold
+c: fg=edge bg=panel
+d: fg=success bg=edge
+e: fg=success-tint bg=panel
+f: fg=warning bg=success-tint
 === 16 22x1
-| feat/tml ↑2 ●3 ▁▄▂▇▃█|
+| feat/tml  ↑2   ●3    |
 --- styles
-| aaaaaaaa bb cc dddddd|
+| aaaaaaaa  bb   cc    |
 a: fg=accent
-b: fg=success bold
-c: fg=warning bold
-d: fg=dim
+b: fg=2
+c: fg=3
 === ascii 22x1
-| feat/tml [↑2] [●3]   |
+| feat/tml  ↑2   ●3    |
 --- styles
-|          aaaa aaaa   |
+|           aa   bb    |
 a: bold
+b: underline

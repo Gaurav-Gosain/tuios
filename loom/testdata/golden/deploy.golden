@@ -35,8 +35,8 @@ d: bg=panel
 e: fg=dim bg=panel
 f: fg=fg bg=panel
 g: fg=warning bg=panel
-h: bg=surface underline
-i: fg=fg bg=surface underline
+h: bg=surface
+i: fg=fg bg=surface
 j: fg=mute bg=panel
 k: fg=accent-bright bg=panel
 l: fg=track bg=panel
@@ -77,8 +77,8 @@ d: bg=panel
 e: fg=dim bg=panel
 f: fg=fg bg=panel
 g: fg=warning bg=panel
-h: bg=surface underline
-i: fg=fg bg=surface underline
+h: bg=surface
+i: fg=fg bg=surface
 j: fg=mute bg=panel
 k: fg=accent-bright bg=panel
 l: fg=success-tint bg=panel

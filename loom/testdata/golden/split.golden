@@ -1,7 +1,7 @@
 === truecolor 30x4
 |first       second            |
 |                              |
-| left           right         |
+|left         right        |
 |                              |
 --- styles
 |aaaaabbbbbbbaaaaaabbbbbbbbbbbb|
@@ -10,12 +10,12 @@
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=fg bg=panel
 b: bg=panel
-c: bg=accent-tint bold
-d: fg=accent bg=accent-tint bold
+c: fg={56 55 95 255} bg=panel
+d: fg={138 134 255 255} bg={56 55 95 255}
 === 256 30x4
 |first       second            |
 |                              |
-| left           right         |
+|left         right        |
 |                              |
 --- styles
 |aaaaabbbbbbbaaaaaabbbbbbbbbbbb|
@@ -24,28 +24,28 @@ d: fg=accent bg=accent-tint bold
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=fg bg=panel
 b: bg=panel
-c: bg=accent-tint bold
-d: fg=accent bg=accent-tint bold
+c: fg=surface bg=panel
+d: fg=141 bg=surface
 === 16 30x4
 |first       second            |
 |                              |
-|left           right          |
+| left           right         |
 |                              |
 --- styles
 |aaaaa       aaaaaa            |
 |                              |
-|bbbb           bbbbb          |
+| bbbb           bbbbb         |
 |                              |
 a: fg=fg
-b: fg=accent bold
+b: fg=accent-bright
 === ascii 30x4
 |first       second            |
 |                              |
-|[left]         [right]        |
+| left           right         |
 |                              |
 --- styles
 |                              |
 |                              |
-|aaaaaa         aaaaaaa        |
 |                              |
-a: bold
+|                              |
+

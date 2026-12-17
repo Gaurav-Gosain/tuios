@@ -30,7 +30,7 @@
 |│ attach_test.go:184 reply hook ran after detach (seen in 3 of the last 10 runs)                                                                   │|
 |│                                                                                                                                                  │|
 |│                                                                                                                                                  │|
-|│  r  Rerun failed    o  Open log    e  Open in editor    c  Copy names                                                  s sort tab next esc close │|
+|│  r  Rerun failed    o  Open log    e  Open in editor    c  Copy names                                          s sort tab next esc close │|
 |│                                                                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -65,19 +65,17 @@
 |adwwwwwwwwwwwwwwwwwwdvvvvvdvvvvdvvvdvvvvvdvvvvvvdxxxxxdxxdxdxxdxxxdxxxxdxxdxxxxxddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adEFEGHHHHHGHHHHHHGddDIDillllillliddDIDillllillilllllliddDIDillllilllllidddddddddddddddddddddddddddddddddddddddddddddddddJdffffdJJJdffffdJJJdfffffda|
+|adiliaEFFFFFEFFFFFFEaddiliGillllillliGddiliGillllillilllllliGddiliGillllillllliGdddddddddddddddddddddddddddddddddddddddddHdffffdHHHdffffdHHHdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 A: fg=error bg=panel bold
 B: fg=dim bg=panel bold
 C: fg=accent bg=surface
 D: bg=surface bold
-E: bg=accent bold
-F: fg=fg bg=accent bold
-G: bg=accent
-H: fg=fg bg=accent
-I: fg=accent-bright bg=surface bold
-J: fg=accent-bright bg=panel bold
+E: bg=accent
+F: fg={255 252 245 255} bg=accent
+G: fg=surface bg=panel
+H: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -136,7 +134,7 @@ z: fg=accent bg=panel bold
 |│ attach_test.go:184 reply hook ran after detach (seen in 3 of the last 10 runs)                                                                   │|
 |│                                                                                                                                                  │|
 |│                                                                                                                                                  │|
-|│  r  Rerun failed    o  Open log    e  Open in editor    c  Copy names                                                  s sort tab next esc close │|
+|│  r  Rerun failed    o  Open log    e  Open in editor    c  Copy names                                          s sort tab next esc close │|
 |│                                                                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -171,19 +169,18 @@ z: fg=accent bg=panel bold
 |adwwwwwwwwwwwwwwwwwwdvvvvvdvvvvdvvvdvvvvvdvvvvvvdxxxxxdxxdxdxxdxxxdxxxxdxxdxxxxxddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adEFEGHHHHHGHHHHHHGddDIDillllillliddDIDillllillilllllliddDIDillllilllllidddddddddddddddddddddddddddddddddddddddddddddddddJdffffdJJJdffffdJJJdfffffda|
+|adEFEaGHHHHHGHHHHHHGaddEFEsEFFFFEFFFEsddEFEsEFFFFEFFEFFFFFFEsddEFEsEFFFFEFFFFFEsdddddddddddddddddddddddddddddddddddddddddIdffffdIIIdffffdIIIdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 A: fg=error bg=panel bold
 B: fg=dim bg=panel bold
 C: fg=accent bg=surface
 D: bg=surface bold
-E: bg=accent bold
-F: fg=fg bg=accent bold
+E: bg=success-tint
+F: fg=fg bg=success-tint
 G: bg=accent
 H: fg=fg bg=accent
-I: fg=accent-bright bg=surface bold
-J: fg=accent-bright bg=panel bold
+I: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -242,7 +239,7 @@ z: fg=accent bg=panel bold
 |│ attach_test.go:184 reply hook ran after detach (seen in 3 of the last 10 runs)                                                                   │|
 |│                                                                                                                                                  │|
 |│                                                                                                                                                  │|
-|│  r  Rerun failed   [o Open log]  [e Open in editor]  [c Copy names]                                                    s sort tab next esc close │|
+|│  r  Rerun failed    o [ Open log ]   e [ Open in editor ]   c [ Copy names ]                                         s sort tab next esc close │|
 |│                                                                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -277,7 +274,7 @@ z: fg=accent bg=panel bold
 |a llllllllllllllllll hhhhh hhhh hhh hhhhh hhhhhh mmmmm mm m mm mmm mmmm mm mmmmm                                                                   a|
 |a                                                                                                                                                  a|
 |a                                                                                                                                                  a|
-|a stsstttttstttttts  eu hhhh hhhe  eu hhhh hh hhhhhhe  eu hhhh hhhhhe                                                    u eeee uuu eeee uuu eeeee a|
+|a pppntuuuuutuuuuuutn  pppe          e  pppe                e  pppe            e                                         v eeee vvv eeee vvv eeeee a|
 |a                                                                                                                                                  a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -299,8 +296,9 @@ p: reverse
 q: fg=dim reverse
 r: fg=dim bold reverse
 s: bold reverse
-t: fg=accent bold reverse
-u: fg=accent-bright bold
+t: bg=accent-bright
+u: fg=pill bg=accent-bright
+v: fg=accent-bright bold
 === ascii 148x34
 |+- Test run ------------------------------------------------------------------------------------------------------------- from claude in api-auth -+|
 ||                                                                                                                                                  ||
@@ -333,7 +331,7 @@ u: fg=accent-bright bold
 || attach_test.go:184 reply hook ran after detach (seen in 3 of the last 10 runs)                                                                   ||
 ||                                                                                                                                                  ||
 ||                                                                                                                                                  ||
-||  r  Rerun failed   [o Open log]  [e Open in editor]  [c Copy names]                                                    s sort tab next esc close ||
+||  r   Rerun failed     o [ Open log ]   e [ Open in editor ]   c [ Copy names ]                                         s sort tab next esc close ||
 ||                                                                                                                                                  ||
 |+--------------------------------------------------------------------------------------------------------------------------------------------------+|
 --- styles
@@ -368,9 +366,10 @@ u: fg=accent-bright bold
 |                                                                                                                                                    |
 |                                                                                                                                                    |
 |                                                                                                                                                    |
-|  ccccccccccccccccc   a             a                   a                                                                a      aaa      aaa        |
+|  bbb                  bbbd          d  bbbd                d  bbbd            d                                         a      aaa      aaa        |
 |                                                                                                                                                    |
 |                                                                                                                                                    |
 a: bold
 b: reverse
 c: bold reverse
+d: faint

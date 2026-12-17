@@ -1,17 +1,17 @@
 === truecolor 40x9
 |left                               right|
 |                                        |
-| fill       fill:2               8 cell…|
+|fill     fill:2             8 cells|
 |                                        |
-| 25%       75%                          |
+|25%     75%                         |
 |                                        |
-|                 a   b                  |
+|                a b                 |
 |                                        |
-| a                 b                 c  |
+|a               b               c |
 --- styles
 |aaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaa|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|cddddcbbbbbcddddddcbbbbbbbbbbbbbcdcddddd|
+|cddddcbbbbbcddddddcbbbbbbbbbbbbbcdeddddd|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |cdddcbbbbbcdddcbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -20,22 +20,23 @@
 |cdcbbbbbbbbbbbbbbbcdcbbbbbbbbbbbbbbbcdcb|
 a: fg=fg bg=panel
 b: bg=panel
-c: bg=accent-tint bold
-d: fg=accent bg=accent-tint bold
+c: fg={56 55 95 255} bg=panel
+d: fg={138 134 255 255} bg={56 55 95 255}
+e: bg={56 55 95 255}
 === 256 40x9
 |left                               right|
 |                                        |
-| fill       fill:2               8 cell…|
+|fill     fill:2             8 cells|
 |                                        |
-| 25%       75%                          |
+|25%     75%                         |
 |                                        |
-|                 a   b                  |
+|                a b                 |
 |                                        |
-| a                 b                 c  |
+|a               b               c |
 --- styles
 |aaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaa|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|cddddcbbbbbcddddddcbbbbbbbbbbbbbcdcddddd|
+|cddddcbbbbbcddddddcbbbbbbbbbbbbbcdeddddd|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |cdddcbbbbbcdddcbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -44,49 +45,49 @@ d: fg=accent bg=accent-tint bold
 |cdcbbbbbbbbbbbbbbbcdcbbbbbbbbbbbbbbbcdcb|
 a: fg=fg bg=panel
 b: bg=panel
-c: bg=accent-tint bold
-d: fg=accent bg=accent-tint bold
+c: fg=surface bg=panel
+d: fg=141 bg=surface
+e: bg=surface
 === 16 40x9
 |left                               right|
 |                                        |
-|fill       fill:2               8 cells |
+| fill       fill:2               8 cells|
 |                                        |
-|25%       75%                           |
+| 25%       75%                          |
 |                                        |
-|                  a b                   |
+|                 a   b                  |
 |                                        |
-|a                  b                  c |
+| a                 b                 c  |
 --- styles
 |aaaa                               aaaaa|
 |                                        |
-|bbbb       bbbbbb               bcbbbbb |
+| bbbb       bbbbbb               b bbbbb|
 |                                        |
-|bbb       bbb                           |
+| bbb       bbb                          |
 |                                        |
-|                  b b                   |
+|                 b   b                  |
 |                                        |
-|b                  b                  b |
+| b                 b                 b  |
 a: fg=fg
-b: fg=accent bold
-c: bold
+b: fg=accent-bright
 === ascii 40x9
 |left                               right|
 |                                        |
-|[fill]     [fill:2]             [8 cell~|
+| fill       fill:2               8 cells|
 |                                        |
-|[25%]     [75%]                         |
+| 25%       75%                          |
 |                                        |
-|                [a] [b]                 |
+|                 a   b                  |
 |                                        |
-|[a]               [b]               [c] |
+| a                 b                 c  |
 --- styles
 |                                        |
 |                                        |
-|aaaaaa     aaaaaaaa             aaaaaaaa|
 |                                        |
-|aaaaa     aaaaa                         |
 |                                        |
-|                aaa aaa                 |
 |                                        |
-|aaa               aaa               aaa |
-a: bold
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+

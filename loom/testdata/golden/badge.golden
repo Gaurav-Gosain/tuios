@@ -1,61 +1,69 @@
 === truecolor 40x3
-| ↑2   ●3   2 risky   v0.11   info       |
+|↑2 ●3 2 risky v0.11 info      |
 |                                        |
 | Deployed v0.11.0                       |
 --- styles
-|abbacdeedcfgfgggggfchiiiiihcjkkkkjcccccc|
+|abbacdeedcfghgggggfcijjjjjickllllkcccccc|
 |cccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbabbbbbbballllllllllllllllllllll|
-a: bg=success-tint bold
-b: fg=success bg=success-tint bold
+|mnnnnnnnnmnnnnnnnmoooooooooooooooooooooo|
+a: fg={57 86 80 255} bg=panel
+b: fg=success bg={57 86 80 255}
 c: bg=panel
-d: bg=warning-tint bold
-e: fg=warning bg=warning-tint bold
-f: bg=error-tint bold
-g: fg=error bg=error-tint bold
-h: bg=accent-tint bold
-i: fg=accent bg=accent-tint bold
-j: bg=surface bold
-k: fg=info bg=surface bold
-l: bg=success-tint
+d: fg={87 67 65 255} bg=panel
+e: fg=warning bg={87 67 65 255}
+f: fg={89 53 72 255} bg=panel
+g: fg={255 83 148 255} bg={89 53 72 255}
+h: bg={89 53 72 255}
+i: fg={56 55 95 255} bg=panel
+j: fg={138 134 255 255} bg={56 55 95 255}
+k: fg=heat1 bg=panel
+l: fg=info bg=heat1
+m: bg=success-tint bold
+n: fg=success bg=success-tint bold
+o: bg=success-tint
 === 256 40x3
-| ↑2   ●3   2 risky   v0.11   info       |
+|↑2 ●3 2 risky v0.11 info      |
 |                                        |
 | Deployed v0.11.0                       |
 --- styles
-|abbacaddacaeaeeeeeacfgggggfchiiiihcccccc|
+|abbacdeedcdfgfffffdchiiiiihcdjjjjdcccccc|
 |cccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbabbbbbbbajjjjjjjjjjjjjjjjjjjjjj|
-a: bg=success-tint bold
-b: fg=success bg=success-tint bold
+|kllllllllklllllllkgggggggggggggggggggggg|
+a: fg=edge bg=panel
+b: fg=success bg=edge
 c: bg=panel
-d: fg=warning bg=success-tint bold
-e: fg=error bg=success-tint bold
-f: bg=accent-tint bold
-g: fg=accent bg=accent-tint bold
-h: bg=surface bold
-i: fg=info bg=surface bold
-j: bg=success-tint
+d: fg=success-tint bg=panel
+e: fg=warning bg=success-tint
+f: fg=204 bg=success-tint
+g: bg=success-tint
+h: fg=surface bg=panel
+i: fg=141 bg=surface
+j: fg=info bg=success-tint
+k: bg=success-tint bold
+l: fg=success bg=success-tint bold
 === 16 40x3
-|↑2 ●3 2 risky v0.11 info                |
+| ↑2   ●3   2 risky   v0.11   info       |
 |                                        |
 |Deployed v0.11.0                        |
 --- styles
-|aa bb cdccccc eeeee ffff                |
+| aa   bb   c ccccc   ddddd   eeee       |
 |                                        |
-|aaaaaaaadaaaaaaa                        |
-a: fg=success bold
-b: fg=warning bold
-c: fg=error bold
-d: bold
-e: fg=accent bold
-f: fg=info bold
+|ffffffffgfffffff                        |
+a: fg=2
+b: fg=3
+c: fg=error
+d: fg=accent-bright
+e: fg=info
+f: fg=success bold
+g: bold
 === ascii 40x3
-|[↑2] [●3] [2 risky] [v0.11] [info]      |
+| ↑2   ●3   2 risky   v0.11   info       |
 |                                        |
 |[Deployed v0.11.0]                      |
 --- styles
-|aaaa aaaa aaaaaaaaa aaaaaaa aaaaaa      |
+| aa   bb   ccccccc                      |
 |                                        |
 |aaaaaaaaaaaaaaaaaa                      |
 a: bold
+b: underline
+c: bold underline

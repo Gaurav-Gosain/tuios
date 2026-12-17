@@ -24,7 +24,7 @@ a: bg=panel
 |                                            |
 |          v0.12.0 to production?            |
 |         y changes, 41 files                |
-|         ploy    n  Cancel                  |
+|         eploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -34,7 +34,7 @@ a: bg=panel
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaabbbbbbbaccacccccccccccaaaaaaaaaaaa|
 |aaaaaaaaadaddddddddaddadddddaaaaaaaaaaaaaaaa|
-|aaaaaaaaaeeeefaaghgijjjjjjiaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaeeeeefgaahihjhiiiiiihjaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -43,18 +43,18 @@ a: bg=panel
 b: fg=fg bg=panel bold
 c: fg=fg bg=panel
 d: fg=dim bg=panel
-e: fg=fg bg=accent
+e: fg={255 252 245 255} bg=accent
 f: bg=accent
-g: bg=surface bold
-h: fg=accent-bright bg=surface bold
-i: bg=surface
-j: fg=fg bg=surface
+g: fg=accent bg=panel
+h: bg=surface
+i: fg=fg bg=surface
+j: fg=surface bg=panel
 === truecolor 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy    n  Cancel                  |
+|    y  Deploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -64,7 +64,7 @@ j: fg=fg bg=surface
 |aaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaccccccadddddddaccacccccccccccaaaaaaaaaaaa|
 |aaaeaeeeeeaeeeeeeeeaeeaeeeeeaaaaaaaaaaaaaaaa|
-|aaafgfhiiiiiihaajkjlmmmmmmlaaaaaaaaaaaaaaaaa|
+|aaafgfhijjjjjjihaafgfkfggggggfkaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -74,20 +74,18 @@ b: fg=accent bg=panel bold
 c: fg=fg bg=panel
 d: fg=fg bg=panel bold
 e: fg=dim bg=panel
-f: bg=accent bold
-g: fg=fg bg=accent bold
-h: bg=accent
-i: fg=fg bg=accent
-j: bg=surface bold
-k: fg=accent-bright bg=surface bold
-l: bg=surface
-m: fg=fg bg=surface
+f: bg=surface
+g: fg=fg bg=surface
+h: fg=accent bg=panel
+i: bg=accent
+j: fg={255 252 245 255} bg=accent
+k: fg=surface bg=panel
 === truecolor 44x9 at 500ms
 |                                            |
 | ▾ Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy    n  Cancel                  |
+|    y  Deploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -97,7 +95,7 @@ m: fg=fg bg=surface
 |abaccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaddddddaeeeeeeeaddadddddddddddaaaaaaaaaaaa|
 |aaafafffffaffffffffaffafffffaaaaaaaaaaaaaaaa|
-|aaaghgijjjjjjiaaklkmnnnnnnmaaaaaaaaaaaaaaaaa|
+|aaaghgbijjjjjjibaaghgkghhhhhhgkaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -108,14 +106,11 @@ c: fg=accent bg=panel bold
 d: fg=fg bg=panel
 e: fg=fg bg=panel bold
 f: fg=dim bg=panel
-g: bg=accent bold
-h: fg=fg bg=accent bold
+g: bg=surface
+h: fg=fg bg=surface
 i: bg=accent
-j: fg=fg bg=accent
-k: bg=surface bold
-l: fg=accent-bright bg=surface bold
-m: bg=surface
-n: fg=fg bg=surface
+j: fg={255 252 245 255} bg=accent
+k: fg=surface bg=panel
 === 256 44x9 at 0s
 |                                            |
 |                                            |
@@ -142,7 +137,7 @@ a: bg=panel
 |                                            |
 |          v0.12.0 to production?            |
 |         y changes, 41 files                |
-|         ploy    n  Cancel                  |
+|         eploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -152,7 +147,7 @@ a: bg=panel
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaabbbbbbbaccacccccccccccaaaaaaaaaaaa|
 |aaaaaaaaadaddddddddaddadddddaaaaaaaaaaaaaaaa|
-|aaaaaaaaaeeeefaaghgijjjjjjiaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaeeeeefgaahihjhiiiiiihjaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -163,16 +158,16 @@ c: fg=fg bg=panel
 d: fg=dim bg=panel
 e: fg=fg bg=accent
 f: bg=accent
-g: bg=surface bold
-h: fg=accent-bright bg=surface bold
-i: bg=surface
-j: fg=fg bg=surface
+g: fg=accent bg=panel
+h: bg=success-tint
+i: fg=fg bg=success-tint
+j: fg=success-tint bg=panel
 === 256 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy    n  Cancel                  |
+|    y  Deploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -182,7 +177,7 @@ j: fg=fg bg=surface
 |aaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaccccccadddddddaccacccccccccccaaaaaaaaaaaa|
 |aaaeaeeeeeaeeeeeeeeaeeaeeeeeaaaaaaaaaaaaaaaa|
-|aaafgfhiiiiiihaajkjlmmmmmmlaaaaaaaaaaaaaaaaa|
+|aaafgfhijjjjjjihaafgfkfggggggfkaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -192,20 +187,18 @@ b: fg=accent bg=panel bold
 c: fg=fg bg=panel
 d: fg=fg bg=panel bold
 e: fg=dim bg=panel
-f: bg=accent bold
-g: fg=fg bg=accent bold
-h: bg=accent
-i: fg=fg bg=accent
-j: bg=surface bold
-k: fg=accent-bright bg=surface bold
-l: bg=surface
-m: fg=fg bg=surface
+f: bg=success-tint
+g: fg=fg bg=success-tint
+h: fg=accent bg=panel
+i: bg=accent
+j: fg=fg bg=accent
+k: fg=success-tint bg=panel
 === 256 44x9 at 500ms
 |                                            |
 | ▾ Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy    n  Cancel                  |
+|    y  Deploy    n  Cancel              |
 |                                            |
 |                                            |
 |                                            |
@@ -215,7 +208,7 @@ m: fg=fg bg=surface
 |abaccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaddddddaeeeeeeeaddadddddddddddaaaaaaaaaaaa|
 |aaafafffffaffffffffaffafffffaaaaaaaaaaaaaaaa|
-|aaaghgijjjjjjiaaklkmnnnnnnmaaaaaaaaaaaaaaaaa|
+|aaaghgbijjjjjjibaaghgkghhhhhhgkaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -226,14 +219,11 @@ c: fg=accent bg=panel bold
 d: fg=fg bg=panel
 e: fg=fg bg=panel bold
 f: fg=dim bg=panel
-g: bg=accent bold
-h: fg=fg bg=accent bold
+g: bg=success-tint
+h: fg=fg bg=success-tint
 i: bg=accent
 j: fg=fg bg=accent
-k: bg=surface bold
-l: fg=accent-bright bg=surface bold
-m: bg=surface
-n: fg=fg bg=surface
+k: fg=success-tint bg=panel
 === 16 44x9 at 0s
 |                                            |
 |                                            |
@@ -260,7 +250,7 @@ n: fg=fg bg=surface
 |                                            |
 |          v0.12.0 to production?            |
 |         y changes, 41 files                |
-|         ploy   [n Cancel]                  |
+|         eploy    n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -270,7 +260,7 @@ n: fg=fg bg=surface
 |                                            |
 |          aaaaaaa bb bbbbbbbbbbb            |
 |         c cccccccc cc ccccc                |
-|         dddde  fg bbbbbbf                  |
+|         dddddef  gggh        h             |
 |                                            |
 |                                            |
 |                                            |
@@ -278,16 +268,17 @@ n: fg=fg bg=surface
 a: fg=fg bold
 b: fg=fg
 c: fg=dim
-d: fg=accent bold reverse
-e: bold reverse
-f: fg=mute
-g: fg=accent-bright bold
+d: fg=pill bg=accent-bright
+e: bg=accent-bright
+f: fg=accent-bright
+g: reverse
+h: fg=mute
 === 16 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy   [n Cancel]                  |
+|    y  Deploy    n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -297,7 +288,7 @@ g: fg=accent-bright bold
 |   aaaaaa                                   |
 |   bbbbbb ccccccc bb bbbbbbbbbbb            |
 |   d ddddd dddddddd dd ddddd                |
-|   efeeffffffe  gh bbbbbbg                  |
+|   eeefghhhhhhgf  eeei        i             |
 |                                            |
 |                                            |
 |                                            |
@@ -306,16 +297,17 @@ a: fg=accent bold
 b: fg=fg
 c: fg=fg bold
 d: fg=dim
-e: bold reverse
-f: fg=accent bold reverse
-g: fg=mute
-h: fg=accent-bright bold
+e: reverse
+f: fg=accent-bright
+g: bg=accent-bright
+h: fg=pill bg=accent-bright
+i: fg=mute
 === 16 44x9 at 500ms
 |                                            |
 | ▾ Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy   [n Cancel]                  |
+|    y  Deploy    n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -325,7 +317,7 @@ h: fg=accent-bright bold
 | a bbbbbb                                   |
 |   cccccc ddddddd cc ccccccccccc            |
 |   e eeeee eeeeeeee ee eeeee                |
-|   fgffggggggf  hi cccccch                  |
+|   fffghiiiiiihg  fffj        j             |
 |                                            |
 |                                            |
 |                                            |
@@ -335,10 +327,11 @@ b: fg=accent bold
 c: fg=fg
 d: fg=fg bold
 e: fg=dim
-f: bold reverse
-g: fg=accent bold reverse
-h: fg=mute
-i: fg=accent-bright bold
+f: reverse
+g: fg=accent-bright
+h: bg=accent-bright
+i: fg=pill bg=accent-bright
+j: fg=mute
 === ascii 44x9 at 0s
 |                                            |
 |                                            |
@@ -365,7 +358,7 @@ i: fg=accent-bright bold
 |                                            |
 |          v0.12.0 to production?            |
 |         y changes, 41 files                |
-|         ploy   [n Cancel]                  |
+|         eploy     n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -375,19 +368,20 @@ i: fg=accent-bright bold
 |                                            |
 |          aaaaaaa                           |
 |                                            |
-|         bbbbb   a                          |
+|                  bbbc        c             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: bold reverse
+b: reverse
+c: faint
 === ascii 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy   [n Cancel]                  |
+|    y   Deploy     n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -397,19 +391,20 @@ b: bold reverse
 |   aaaaaa                                   |
 |          aaaaaaa                           |
 |                                            |
-|   bbbbbbbbbbb   a                          |
+|   bbb            bbbc        c             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: bold reverse
+b: reverse
+c: faint
 === ascii 44x9 at 500ms
 |                                            |
 | v Deploy                                   |
 |   Deploy v0.12.0 to production?            |
 |   3 risky changes, 41 files                |
-|    y  Deploy   [n Cancel]                  |
+|    y   Deploy     n [ Cancel ]             |
 |                                            |
 |                                            |
 |                                            |
@@ -419,10 +414,11 @@ b: bold reverse
 |   aaaaaa                                   |
 |          aaaaaaa                           |
 |                                            |
-|   bbbbbbbbbbb   a                          |
+|   bbb            bbbc        c             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: bold reverse
+b: reverse
+c: faint

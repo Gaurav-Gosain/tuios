@@ -13,6 +13,7 @@ import (
 	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui"
 )
 
 // Options configure a Surface. The zero value draws at truecolor with the
@@ -80,6 +81,7 @@ type Surface struct {
 	buf   *cell.Buffer
 	tab   *cell.Table
 	pens  pens
+	kf    *ui.Frame
 	out   *Buffer
 	w, h  int
 
@@ -398,7 +400,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if s.links == nil || s.full {
 		s.links = map[image.Point]string{}
 	}
-	c := &canvas{buf: s.buf, pens: &s.pens, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
+	c := &canvas{buf: s.buf, pens: &s.pens, kf: &s.kf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
 	if s.full || s.repaint {
 		c.fill(c.clip, s.ground())
 		s.addDamage(c.clip)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
+	"tuios.dev/ui"
 )
 
 // Rect is a rectangle of cells.
@@ -34,6 +35,7 @@ func (s style) with(bits uint8) style { s.attrs |= bits; return s }
 type canvas struct {
 	buf   *cell.Buffer
 	pens  *pens
+	kf    **ui.Frame
 	clip  Rect
 	pal   *Palette
 	g     *glyphs
@@ -106,9 +108,12 @@ func (c *canvas) put(x, y int, g string, w int, st style) {
 }
 
 type pens struct {
-	tab *cell.Table
-	gen uint32
-	m   map[penKey]uint16
+	tab    *cell.Table
+	gen    uint32
+	m      map[penKey]uint16
+	last   penKey
+	lastID uint16
+	lastOK bool
 }
 
 type penKey struct {
@@ -124,9 +129,14 @@ func (p *pens) id(fg, bg cell.Color, attrs uint8, link string) uint16 {
 		}
 		clear(p.m)
 		p.gen = p.tab.Gen()
+		p.lastOK = false
 	}
 	k := penKey{fg, bg, attrs, link}
+	if p.lastOK && k == p.last {
+		return p.lastID
+	}
 	if id, ok := p.m[k]; ok {
+		p.last, p.lastID, p.lastOK = k, id, true
 		return id
 	}
 	st := cell.Style{Fg: fg, Bg: bg, Attrs: cellAttrs(attrs)}
@@ -138,6 +148,7 @@ func (p *pens) id(fg, bg cell.Color, attrs uint8, link string) uint16 {
 	}
 	id := p.tab.Style(st)
 	p.m[k] = id
+	p.last, p.lastID, p.lastOK = k, id, true
 	return id
 }
 

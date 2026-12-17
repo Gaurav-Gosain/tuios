@@ -1,7 +1,7 @@
 === truecolor 32x5
-| a          b          c        |
+|a        b        c       |
 |                                |
-| d         a long               |
+|d        a long               |
 |           text that            |
 |           wraps                |
 --- styles
@@ -10,14 +10,14 @@
 |abaccccccccdcddddccccccccccccccc|
 |cccccccccccddddcddddcccccccccccc|
 |cccccccccccdddddcccccccccccccccc|
-a: bg=accent-tint bold
-b: fg=accent bg=accent-tint bold
+a: fg={56 55 95 255} bg=panel
+b: fg={138 134 255 255} bg={56 55 95 255}
 c: bg=panel
 d: fg=fg bg=panel
 === 256 32x5
-| a          b          c        |
+|a        b        c       |
 |                                |
-| d         a long               |
+|d        a long               |
 |           text that            |
 |           wraps                |
 --- styles
@@ -26,34 +26,34 @@ d: fg=fg bg=panel
 |abaccccccccdcddddccccccccccccccc|
 |cccccccccccddddcddddcccccccccccc|
 |cccccccccccdddddcccccccccccccccc|
-a: bg=accent-tint bold
-b: fg=accent bg=accent-tint bold
+a: fg=surface bg=panel
+b: fg=141 bg=surface
 c: bg=panel
 d: fg=fg bg=panel
 === 16 32x5
-|a          b          c         |
+| a          b          c        |
 |                                |
-|d          a long               |
+| d         a long               |
 |           text that            |
 |           wraps                |
 --- styles
-|a          a          a         |
+| a          a          a        |
 |                                |
-|a          b bbbb               |
+| a         b bbbb               |
 |           bbbb bbbb            |
 |           bbbbb                |
-a: fg=accent bold
+a: fg=accent-bright
 b: fg=fg
 === ascii 32x5
-|[a]        [b]        [c]       |
+| a          b          c        |
 |                                |
-|[d]        a long               |
+| d         a long               |
 |           text that            |
 |           wraps                |
 --- styles
-|aaa        aaa        aaa       |
-|                                |
-|aaa                             |
 |                                |
 |                                |
-a: bold
+|                                |
+|                                |
+|                                |
+

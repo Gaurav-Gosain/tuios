@@ -70,6 +70,11 @@ func loadCases(t *testing.T, dir string) []goldenCase {
 
 func (c goldenCase) render(t testing.TB, d Depth) *Buffer {
 	t.Helper()
+	return c.renderWith(t, DefaultPalette(d))
+}
+
+func (c goldenCase) renderWith(t testing.TB, pal *Palette) *Buffer {
+	t.Helper()
 	src, err := os.ReadFile(c.path)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +88,6 @@ func (c goldenCase) render(t testing.TB, d Depth) *Buffer {
 			t.Fatalf("%s: %v", c.name, p)
 		}
 	}
-	pal := DefaultPalette(d)
 	s, err := New(doc, &Options{Palette: pal, CellAspect: cellAspect})
 	if err != nil {
 		t.Fatal(err)

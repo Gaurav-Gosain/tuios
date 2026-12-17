@@ -2,6 +2,7 @@ package loom
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"golang.org/x/image/font/sfnt"
 	"tuios.dev/shot"
+	"tuios.dev/ui/token"
 )
 
 // TestFrames renders every golden case to PNG through tuios.dev/shot for a
@@ -45,6 +47,76 @@ func TestFrames(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestThemeFrames renders the larger cases with ThemePalette in a light and a
+// dark kit theme, at truecolor, 256 and 16 colours, into LOOM_FRAMES.
+func TestThemeFrames(t *testing.T) {
+	out, regular, bold, face := frameFont(t)
+	hex := func(s ...string) []color.Color {
+		o := make([]color.Color, len(s))
+		for i, h := range s {
+			o[i] = token.Hex(h)
+		}
+		return o
+	}
+	themes := []struct {
+		name  string
+		seeds token.Seeds
+	}{
+		{"light", token.Seeds{
+			Ground: token.Hex("#eff1f5"), Ink: token.Hex("#4c4f69"), Accent: token.Hex("#1e66f5"),
+			Success: token.Hex("#40a02b"), Warning: token.Hex("#df8e1d"), Danger: token.Hex("#d20f39"), Info: token.Hex("#209fb5"),
+			ANSI: hex("#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be",
+				"#6c6f85", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#bcc0cc"),
+		}},
+		{"tokyonight", token.Seeds{
+			Ground: token.Hex("#1a1b26"), Ink: token.Hex("#c0caf5"), Accent: token.Hex("#bb9af7"),
+			Success: token.Hex("#9ece6a"), Warning: token.Hex("#e0af68"), Danger: token.Hex("#f7768e"), Info: token.Hex("#7dcfff"),
+			ANSI: hex("#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+				"#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"),
+		}},
+	}
+	keep := map[string]bool{"test-run-100x30": true, "dashboard-66x18": true, "deploy": true, "button": true, "badge": true, "fields": true, "table": true, "chart-gallery": true}
+	cases := append(loadCases(t, "testdata/examples-golden"), loadCases(t, "testdata/components")...)
+	for _, th := range themes {
+		theme, err := token.Derive(th.seeds)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pal := &shot.Palette{FG: shotRGB(th.seeds.Ink), BG: shotRGB(th.seeds.Ground)}
+		for i, c := range th.seeds.ANSI {
+			pal.ANSI[i] = shotRGB(c)
+		}
+		for _, c := range cases {
+			if !keep[c.name] {
+				continue
+			}
+			for _, d := range []token.Depth{token.TrueColor, token.Color256, token.Color16} {
+				grid := toGridWith(c.renderWith(t, ThemePalette(theme.Fit(d), false)), pal)
+				if miss := cmapMissing(face, grid); len(miss) > 0 {
+					t.Errorf("%s: the font has no glyph for %q", c.name, string(miss))
+					continue
+				}
+				f := shot.BuildFrame(shot.FrameSpec{
+					Frame: "window", Title: c.name + " · " + th.name + " " + d.String(), Padding: 24, Radius: 10, Shadow: true, Scale: 1,
+					Font: shot.Font{Data: regular}, BoldFont: shot.Font{Data: bold}, Controls: "macos",
+				}, shot.FrameInputs{Palette: pal, Accents: []shot.Color{shotRGB(th.seeds.Accent), shotRGB(th.seeds.Info)}})
+				png, err := shot.Render(shot.FormatPNG, grid, f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(out, fmt.Sprintf("%s-%s-%s.png", c.name, th.name, d)), png, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
+func shotRGB(c color.Color) shot.Color {
+	r := toRGBA(c)
+	return rgb(uint32(r.R)<<16 | uint32(r.G)<<8 | uint32(r.B))
 }
 
 func frameFont(t *testing.T) (out string, regular, bold []byte, face *sfnt.Font) {
@@ -129,12 +201,14 @@ var shotPalette = &shot.Palette{
 	},
 }
 
-func toGrid(buf *Buffer) *shot.Grid {
-	g := shot.NewGrid(buf.Width(), buf.Height(), shotPalette.FG, shotPalette.BG)
+func toGrid(buf *Buffer) *shot.Grid { return toGridWith(buf, shotPalette) }
+
+func toGridWith(buf *Buffer, pal *shot.Palette) *shot.Grid {
+	g := shot.NewGrid(buf.Width(), buf.Height(), pal.FG, pal.BG)
 	for y := 0; y < buf.Height(); y++ {
 		for x := 0; x < buf.Width(); x++ {
 			if c := buf.uvAt(x, y); c != nil {
-				g.Cells[y][x] = shot.MakeCell(c.Content, c.Width, c.Style, c.Link, shotPalette)
+				g.Cells[y][x] = shot.MakeCell(c.Content, c.Width, c.Style, c.Link, pal)
 			}
 		}
 	}

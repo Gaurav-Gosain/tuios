@@ -28,11 +28,11 @@
 |jjjbiiiiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=accent bg=panel bold
 b: bg=panel
-c: bg=surface underline
-d: fg=fg bg=surface underline
-e: bg=surface reverse underline
+c: bg=surface
+d: fg=fg bg=surface
+e: bg=surface reverse
 f: fg=dim bg=panel
-g: fg=mute bg=surface underline
+g: fg=mute bg=surface
 h: fg=mute bg=panel
 i: fg=fg bg=panel
 j: fg=accent-bright bg=panel
@@ -68,11 +68,11 @@ l: fg=track bg=panel
 |jjjbiiiiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=accent bg=panel bold
 b: bg=panel
-c: bg=surface underline
-d: fg=fg bg=surface underline
-e: bg=surface reverse underline
+c: bg=surface
+d: fg=fg bg=surface
+e: bg=surface reverse
 f: fg=dim bg=panel
-g: fg=mute bg=surface underline
+g: fg=mute bg=surface
 h: fg=mute bg=panel
 i: fg=fg bg=panel
 j: fg=accent-bright bg=panel

@@ -1,85 +1,78 @@
 === truecolor 60x3
-| r  Rerun failed    o  Open log    d  Delete    Off         |
+| r  Rerun failed    o  Open log    d  Delete    Off |
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
 --- styles
-|abacdddddcddddddceefgfhiiiihiiiheejkjlmmmmmmleehnnnheeeeeeee|
-|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|oepppppeeqepppppepppppeereppppeesepppppppeetepppppppppeeeeee|
-a: bg=accent bold
-b: fg=fg bg=accent bold
-c: bg=accent
-d: fg=fg bg=accent
-e: bg=panel
-f: bg=surface bold
-g: fg=accent-bright bg=surface bold
-h: bg=surface
-i: fg=fg bg=surface
-j: bg=error-tint bold
-k: fg=error bg=error-tint bold
-l: bg=error-tint
-m: fg=error bg=error-tint
-n: fg=mute bg=surface
-o: fg=info bg=panel
-p: fg=dim bg=panel
-q: fg=warning bg=panel
-r: fg=success bg=panel
-s: fg=error bg=panel
-t: fg=accent-bright bg=panel
+|abacdeeeeedeeeeeedcffabagabbbbabbbagffabahijjjjjjihffgakkkag|
+|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
+|lfmmmmmffnfmmmmmfmmmmmffofmmmmffhfmmmmmmmffpfmmmmmmmmmffffff|
+a: bg=surface
+b: fg=fg bg=surface
+c: fg=accent bg=panel
+d: bg=accent
+e: fg={255 252 245 255} bg=accent
+f: bg=panel
+g: fg=surface bg=panel
+h: fg=error bg=panel
+i: bg=error
+j: fg={20 20 24 255} bg=error
+k: fg={133 131 135 255} bg=surface
+l: fg=info bg=panel
+m: fg=dim bg=panel
+n: fg=warning bg=panel
+o: fg=success bg=panel
+p: fg=accent-bright bg=panel
 === 256 60x3
-| r  Rerun failed    o  Open log    d  Delete    Off         |
+| r  Rerun failed    o  Open log    d  Delete    Off |
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
 --- styles
-|abacdddddcddddddceefgfhiiiihiiiheejkjlmmmmmmleehnnnheeeeeeee|
-|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|oepppppeeqepppppepppppeereppppeesepppppppeetepppppppppeeeeee|
-a: bg=accent bold
-b: fg=fg bg=accent bold
-c: bg=accent
-d: fg=fg bg=accent
-e: bg=panel
-f: bg=surface bold
-g: fg=accent-bright bg=surface bold
-h: bg=surface
-i: fg=fg bg=surface
-j: bg=success-tint bold
-k: fg=error bg=success-tint bold
-l: bg=success-tint
-m: fg=error bg=success-tint
-n: fg=mute bg=surface
-o: fg=info bg=panel
-p: fg=dim bg=panel
-q: fg=warning bg=panel
-r: fg=success bg=panel
-s: fg=error bg=panel
-t: fg=accent-bright bg=panel
+|abacdeeeeedeeeeeedcffabagabbbbabbbagffabahijjjjjjihffgakkkag|
+|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
+|lfmmmmmffnfmmmmmfmmmmmffofmmmmffhfmmmmmmmffpfmmmmmmmmmffffff|
+a: bg=success-tint
+b: fg=fg bg=success-tint
+c: fg=accent bg=panel
+d: bg=accent
+e: fg=fg bg=accent
+f: bg=panel
+g: fg=success-tint bg=panel
+h: fg=error bg=panel
+i: bg=error
+j: fg=233 bg=error
+k: fg=246 bg=success-tint
+l: fg=info bg=panel
+m: fg=dim bg=panel
+n: fg=warning bg=panel
+o: fg=success bg=panel
+p: fg=accent-bright bg=panel
 === 16 60x3
-| r  Rerun failed   [o Open log]  [d Delete]  [Off]          |
+| r  Rerun failed    o [ Open log ]   d  Delete   [ Off ]|
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
 --- styles
-|abaabbbbbabbbbbba  cd eeee eeec  cd eeeeeec  ccccc          |
+|aaabcdddddcddddddcb  aaae          e  aaafghhhhhhgf  eaaaaae|
 |                                                            |
-|f ggggg  h ggggg ggggg  i gggg  j ggggggg  k ggggggggg      |
-a: bold reverse
-b: fg=accent bold reverse
-c: fg=mute
-d: fg=accent-bright bold
-e: fg=fg
-f: fg=info
-g: fg=dim
-h: fg=warning
-i: fg=success
-j: fg=error
-k: fg=accent-bright
+|i jjjjj  k jjjjj jjjjj  l jjjj  f jjjjjjj  b jjjjjjjjj      |
+a: reverse
+b: fg=accent-bright
+c: bg=accent-bright
+d: fg=pill bg=accent-bright
+e: fg=mute
+f: fg=error
+g: bg=error
+h: fg=pill bg=error
+i: fg=info
+j: fg=dim
+k: fg=warning
+l: fg=success
 === ascii 60x3
-| r  Rerun failed   [o Open log]  [d Delete]  [Off]          |
+| r   Rerun failed     o [ Open log ]   d   Delete    [ Off ]|
 |                                                            |
 |~ tests  ! needs input  v done  x errored  * Deploying      |
 --- styles
-|aaaaaaaaaaaaaaaaa   b             b                         |
+|aaa                  aaab          b  aaa            baaaaab|
 |                                                            |
 |                                                            |
-a: bold reverse
-b: bold
+a: reverse
+b: faint

@@ -26,7 +26,7 @@
 |│                                                                                                  │|
 |│                                                                                                  │|
 |│                                                                                                  │|
-|│  r  Rerun failed    o  Open log    e  Open in editor                   s sort tab next esc close │|
+|│  r  Rerun failed    o  Open log    e  Open in editor             s sort tab next esc close │|
 |│                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -57,13 +57,10 @@
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adwxwyzzzzzyzzzzzzyddABAtCCCCtCCCtddABAtCCCCtCCtCCCCCCtddddddddddddddddddDdffffdDDDdffffdDDDdfffffda|
+|adtwtaxyyyyyxyyyyyyxaddtwtztwwwwtwwwtzddtwtztwwwwtwwtwwwwwwtzddddddddddddAdffffdAAAdffffdAAAdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-A: bg=surface bold
-B: fg=accent-bright bg=surface bold
-C: fg=fg bg=surface
-D: fg=accent-bright bg=panel bold
+A: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -86,10 +83,10 @@ s: fg=accent bg=surface
 t: bg=surface
 u: fg=dim bg=surface
 v: fg=fg bg=surface bold
-w: bg=accent bold
-x: fg=fg bg=accent bold
-y: bg=accent
-z: fg=fg bg=accent
+w: fg=fg bg=surface
+x: bg=accent
+y: fg={255 252 245 255} bg=accent
+z: fg=surface bg=panel
 === 256 100x30
 |╭─ Test run ───────────────────────────────────────────────────────────── from claude in api-auth ─╮|
 |│                                                                                                  │|
@@ -118,7 +115,7 @@ z: fg=fg bg=accent
 |│                                                                                                  │|
 |│                                                                                                  │|
 |│                                                                                                  │|
-|│  r  Rerun failed    o  Open log    e  Open in editor                   s sort tab next esc close │|
+|│  r  Rerun failed    o  Open log    e  Open in editor             s sort tab next esc close │|
 |│                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -149,13 +146,10 @@ z: fg=fg bg=accent
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adwxwyzzzzzyzzzzzzyddABAtCCCCtCCCtddABAtCCCCtCCtCCCCCCtddddddddddddddddddDdffffdDDDdffffdDDDdfffffda|
+|adwxwayzzzzzyzzzzzzyaddwxwlwxxxxwxxxwlddwxwlwxxxxwxxwxxxxxxwlddddddddddddAdffffdAAAdffffdAAAdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-A: bg=surface bold
-B: fg=accent-bright bg=surface bold
-C: fg=fg bg=surface
-D: fg=accent-bright bg=panel bold
+A: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -178,8 +172,8 @@ s: fg=accent bg=surface
 t: bg=surface
 u: fg=dim bg=surface
 v: fg=fg bg=surface bold
-w: bg=accent bold
-x: fg=fg bg=accent bold
+w: bg=success-tint
+x: fg=fg bg=success-tint
 y: bg=accent
 z: fg=fg bg=accent
 === 16 100x30
@@ -210,7 +204,7 @@ z: fg=fg bg=accent
 |│                                                                                                  │|
 |│                                                                                                  │|
 |│                                                                                                  │|
-|│  r  Rerun failed   [o Open log]  [e Open in editor]                    s sort tab next esc close │|
+|│  r  Rerun failed    o [ Open log ]   e [ Open in editor ]            s sort tab next esc close │|
 |│                                                                                                  │|
 |╰──────────────────────────────────────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -241,7 +235,7 @@ z: fg=fg bg=accent
 |a                                                                                                  a|
 |a                                                                                                  a|
 |a                                                                                                  a|
-|a stsstttttstttttts  eu kkkk kkke  eu kkkk kk kkkkkke                    u eeee uuu eeee uuu eeeee a|
+|a pppnstttttsttttttsn  pppe          e  pppe                e            u eeee uuu eeee uuu eeeee a|
 |a                                                                                                  a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -262,8 +256,8 @@ o: fg=accent bold
 p: reverse
 q: fg=dim reverse
 r: fg=dim bold reverse
-s: bold reverse
-t: fg=accent bold reverse
+s: bg=accent-bright
+t: fg=pill bg=accent-bright
 u: fg=accent-bright bold
 === ascii 100x30
 |+- Test run ------------------------------------------------------------- from claude in api-auth -+|
@@ -293,7 +287,7 @@ u: fg=accent-bright bold
 ||                                                                                                  ||
 ||                                                                                                  ||
 ||                                                                                                  ||
-||  r  Rerun failed   [o Open log]  [e Open in editor]                    s sort tab next esc close ||
+||  r   Rerun failed     o [ Open log ]   e [ Open in editor ]            s sort tab next esc close ||
 ||                                                                                                  ||
 |+--------------------------------------------------------------------------------------------------+|
 --- styles
@@ -324,9 +318,10 @@ u: fg=accent-bright bold
 |                                                                                                    |
 |                                                                                                    |
 |                                                                                                    |
-|  ccccccccccccccccc   a             a                                    a      aaa      aaa        |
+|  bbb                  bbbd          d  bbbd                d            a      aaa      aaa        |
 |                                                                                                    |
 |                                                                                                    |
 a: bold
 b: reverse
 c: bold reverse
+d: faint
