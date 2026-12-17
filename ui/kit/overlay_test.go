@@ -272,6 +272,62 @@ func TestPaletteMatch(t *testing.T) {
 	}
 }
 
+// TestPaletteHostPlaced draws a placed, titled palette with the host's
+// count, sigil and empty message, and maps screen rows back to items.
+func TestPaletteHostPlaced(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	p := newPalette()
+	p.Title, p.Sigil, p.Empty = "Command Palette", '›', "No matching commands"
+	p.At = cell.Rect{X: 4, Y: 2, W: 60, H: 16}
+	p.Counter = func(b []byte, shown, total int) []byte { return append(b, "all"...) }
+	p.Items[1].Label = "● New window"
+	p.Items[1].Tint = PaletteTint{At: 0, Len: len("●"), Tone: ui.Success}
+	p.Select(1)
+	p.Draw(f, f.Rect())
+	s := screen(f)
+	for _, want := range []string{"Command Palette", "› ● New window", "all", "esc  close"} {
+		if !contains(s, want) {
+			t.Fatalf("%q missing:\n%s", want, s)
+		}
+	}
+	if p.Current() != 1 {
+		t.Fatalf("current %d, want 1", p.Current())
+	}
+	found := false
+	for y := range f.Buf.H {
+		if p.ItemAt(y) == 1 {
+			found = true
+			if !contains(f.Buf.String(), "› ● New window") {
+				t.Fatal("row of item 1 not drawn")
+			}
+		}
+	}
+	if !found || p.ItemAt(0) != -1 {
+		t.Fatal("ItemAt does not map the rows")
+	}
+	typeText(p, "zzz")
+	f.Begin(t0.Add(2 * time.Second))
+	p.Draw(f, f.Rect())
+	if !contains(screen(f), "No matching commands") {
+		t.Fatalf("empty message missing:\n%s", screen(f))
+	}
+}
+
+// TestPaletteRefreshKeepsCursor keeps the cursor on its row when the host
+// refreshes the items with the same query.
+func TestPaletteRefreshKeepsCursor(t *testing.T) {
+	p := newPalette()
+	p.Select(3)
+	p.Refresh()
+	if p.Current() != 3 {
+		t.Fatalf("current %d after a refresh, want 3", p.Current())
+	}
+	typeText(p, "n")
+	if p.Current() == 3 && p.Items[3].Label != "New window" {
+		t.Fatalf("a new query kept the old cursor")
+	}
+}
+
 // TestPaletteRecent shows recent items first while the query is empty, and
 // not again in their own group.
 func TestPaletteRecent(t *testing.T) {
