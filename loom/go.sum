@@ -46,3 +46,5 @@ tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe h1:6vnzDYBfaBJ6O3tSX4PzPRw
 tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe/go.mod h1:OgVbhOCIBbyIidyrEUqQwS4g2WUHv2Mjx70iwt0+X+8=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e h1:8L4aNaNW1goLVNNgLYLzT71aRXNx5wzfP/9JQ5yXHMY=
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
+tuios.dev/ui v0.0.0-20261217153601-3c1b515a54e0 h1:D0fyoTB+jeMCrynJ2AzdgGTxMRsD/JbIE+sedSUiBEs=
+tuios.dev/ui v0.0.0-20261217153601-3c1b515a54e0/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=

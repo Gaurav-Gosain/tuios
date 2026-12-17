@@ -10,6 +10,7 @@ import (
 	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui/token"
 )
 
 // Depth is the colour depth of the terminal a surface draws for.
@@ -84,6 +85,8 @@ type Palette struct {
 	fades     map[string]color.Color
 	fadeCells map[string]cell.Color
 	fadesOnce sync.Once
+	theme     *token.Fitted
+	themeOnce sync.Once
 }
 
 // NewPalette returns a palette at depth d with the given colours by role. A
