@@ -1942,6 +1942,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		oldWidth, oldHeight := m.Width, m.Height
 		m.Width = max(1, msg.Width)
 		m.Height = max(1, msg.Height)
+		if m.screen != nil {
+			m.screen.Resized()
+		}
 		m.MarkAllDirty()
 		m.SixelPassthrough.Invalidate()
 		m.viewportResizing = true

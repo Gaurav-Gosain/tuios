@@ -48,6 +48,7 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
+	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
@@ -95,6 +96,5 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b // indirect
 	tuios.dev/ui v0.0.0-20261217165318-a58262403d42 // indirect
 )
