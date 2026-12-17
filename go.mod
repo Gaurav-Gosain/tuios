@@ -51,7 +51,7 @@ require (
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
-	tuios.dev/loom v0.2.3-0.20261217155441-2c3c0e401d8d
+	tuios.dev/loom v0.2.3-0.20261217161403-29ea23dfd14a
 	tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
@@ -96,5 +96,5 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 // indirect
-	tuios.dev/ui v0.0.0-20261217153601-3c1b515a54e0 // indirect
+	tuios.dev/ui v0.0.0-20261217161338-85f6287ff2da // indirect
 )

@@ -52,10 +52,10 @@ replace tuios.dev/vt v0.3.4-0.20261217094426-1e032c6ef18d => ./vt
 
 replace tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e => ./plot
 
-replace tuios.dev/ui v0.0.0-20261217153601-3c1b515a54e0 => ./ui
-
 replace tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe => ./sketch
 
-replace tuios.dev/ui/chart v0.0.0-20261217153059-476eede798fe => ./ui/chart
+replace tuios.dev/ui v0.0.0-20261217161338-85f6287ff2da => ./ui
 
-replace tuios.dev/loom v0.2.3-0.20261217155441-2c3c0e401d8d => ./loom
+replace tuios.dev/loom v0.2.3-0.20261217161403-29ea23dfd14a => ./loom
+
+replace tuios.dev/ui/chart v0.0.0-20261217161403-29ea23dfd14a => ./ui/chart
