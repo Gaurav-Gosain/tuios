@@ -142,7 +142,9 @@ func TestKittyImageNumberDeletePlacement(t *testing.T) {
 // The stand-in sends, and kitty answers as listed:
 //   - I=3 and i=4 with no q: OK. I=5 with q=1 and i=8 with q=2: nothing.
 //   - I=6 in two chunks: OK once, after the last.
-//   - files: i=10 exists, OK; i=11 does not, ENOENT; i=12 a temporary file, OK.
+//   - files: i=10 exists, OK; i=11 does not, EBADF:Failed to read image file,
+//     the one answer kitty gives for every file it cannot read; i=12 a
+//     temporary file, OK.
 //   - i=14 with I=13: EINVAL.
 //   - a=p of i=19, which it has: OK. Of i=99 and I=77, which it has not: ENOENT.
 //   - I=15 in two chunks, q=2 on the last only: nothing.
@@ -167,12 +169,14 @@ func TestKittyUploadReplyTwoClients(t *testing.T) {
 	assertUploadReplies(t, term)
 }
 
+var kittyFileReadAnswer = strings.ReplaceAll(kittyFileReadError, " ", "_")
+
 func assertUploadReplies(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	got := uploadReplies(t, term.Snapshot())
 	want := map[string]string{
 		"I=3": "OK", "i=4": "OK", "I=6": "OK",
-		"i=10": "OK", "i=11": "ENOENT:", "i=12": "OK",
+		"i=10": "OK", "i=11": kittyFileReadAnswer, "i=12": "OK",
 		"I=13": "EINVAL:", "i=19": "OK", "i=99": "ENOENT:", "I=77": "ENOENT:",
 		"I=16": "OK", "I=17": "OK", "i=18": "EBADPNG:",
 	}
@@ -701,9 +705,9 @@ func TestKittyImagesFreedOnExitAndClose(t *testing.T) {
 // the far machine's files, as they are for a pane of its own.
 //
 // The stand-in runs in a pane on alpha and in a pane on this machine, in one
-// session. Both must get the same answers: OK for the file that exists, ENOENT
-// for the one that does not, and OK for the temporary file. None may be the
-// old refusal. The two machines share a disk here, so the files are the same;
+// session. Both must get the same answers: OK for the file that exists, the
+// one file error for the one that does not, and OK for the temporary file.
+// None may be the old refusal. The two machines share a disk here, so the files are the same;
 // TestKittyFilesFromAPaneOnAHost proves the bytes come from the far side.
 func TestKittyUploadFileFromAnotherMachine(t *testing.T) {
 	bin := buildImageNumbers(t)
@@ -750,8 +754,8 @@ func TestKittyUploadFileFromAnotherMachine(t *testing.T) {
 		if a := answers["i=10"]; a.msg != "OK" {
 			t.Errorf("a pane on %s uploaded a file that exists and was answered %q, want OK", name, a.msg)
 		}
-		if a := answers["i=11"]; !strings.HasPrefix(a.msg, "ENOENT:") {
-			t.Errorf("a pane on %s uploaded a missing file and was answered %q, want ENOENT", name, a.msg)
+		if a := answers["i=11"]; a.msg != kittyFileReadAnswer {
+			t.Errorf("a pane on %s uploaded a missing file and was answered %q, want %q", name, a.msg, kittyFileReadAnswer)
 		}
 		if a := answers["i=12"]; a.msg != "OK" {
 			t.Errorf("a pane on %s uploaded a temporary file and was answered %q, want OK", name, a.msg)
