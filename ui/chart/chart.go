@@ -12,6 +12,7 @@
 package chart
 
 import (
+	"math"
 	"sync"
 
 	"tuios.dev/cell"
@@ -142,13 +143,80 @@ func (s *styler) color(r plot.Role, ground token.Color) token.Color {
 	}
 	t := s.f.Theme
 	if t.Depth() >= token.Color16 {
-		if c.Kind() == token.KindANSI && c.Index() >= 9 && c.Index() <= 14 && k >= 2 {
+		if c.Kind() == token.KindANSI && c.Index() >= 9 && c.Index() <= 14 {
 			return token.ANSI(c.Index() - 8)
 		}
 		return c
 	}
-	return fit(t, token.Mix(t.Shown(c), t.Shown(ground), 0.2*float64(k)))
+	shown, gr := t.Shown(c), t.Shown(ground)
+	if t.Depth() == token.Color256 {
+		return token.Indexed(tint256(shown, gr, k))
+	}
+	return token.Truecolor(token.Mix(shown, gr, fadeMix(k)))
 }
+
+func fadeMix(k int) float64 { return 0.2 * float64(k) }
+
+func tint256(c, ground token.RGB, k int) uint8 {
+	a := c.Lab()
+	if a.Chroma() < tintChroma {
+		return token.To256(token.Mix(c, ground, fadeMix(k)))
+	}
+	cubeOnce.Do(loadCube)
+	hue, gl := a.Hue(), ground.Lab().L
+	idx, far := uint8(0), math.Abs(a.L-gl)
+	for j := 1; j <= k; j++ {
+		mix := token.Mix(c, ground, fadeMix(j))
+		n := nearestTint(mix.Lab(), hue)
+		if n < 0 {
+			if idx == 0 {
+				return token.To256(mix)
+			}
+			break
+		}
+		if d := math.Abs(cube[n].L - gl); d <= far || idx == 0 {
+			idx, far = uint8(16+n), d
+		}
+	}
+	return idx
+}
+
+func nearestTint(v token.Lab, hue float64) int {
+	most := v.Chroma() + tintChroma
+	best, bd := -1, math.Inf(1)
+	for i, e := range cube {
+		if ch := e.Chroma(); ch < tintChroma || ch > most || hueGap(e.Hue(), hue) > tintHue {
+			continue
+		}
+		if d := sq(e.L-v.L) + 4*(sq(e.A-v.A)+sq(e.B-v.B)); d < bd {
+			best, bd = i, d
+		}
+	}
+	return best
+}
+
+const (
+	tintChroma = 0.03
+	tintHue    = 30
+)
+
+var (
+	cubeOnce sync.Once
+	cube     [216]token.Lab
+)
+
+func loadCube() {
+	for i := range cube {
+		cube[i] = token.XTerm[16+i].Lab()
+	}
+}
+
+func hueGap(a, b float64) float64 {
+	d := math.Abs(a - b)
+	return min(d, 360-d)
+}
+
+func sq(x float64) float64 { return x * x }
 
 func (s *styler) base(r plot.Role, ground token.Color) token.Color {
 	f := s.f

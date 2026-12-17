@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -65,6 +66,32 @@ func TestColours(t *testing.T) {
 		}
 		if d != token.Color16 && st(4).Fg == st(1).Fg {
 			t.Errorf("%s: a fade is the base colour", d)
+		}
+	}
+}
+
+// TestFade256KeepsHue holds a 256-colour fade of a series to a tint of its
+// hue that steps toward the ground. A plain nearest step turned a teal on a
+// light card grey.
+func TestFade256KeepsHue(t *testing.T) {
+	for _, c := range []struct{ base, ground string }{
+		{"#008787", "#e4e4e4"},
+		{"#00afd7", "#1c1c1c"},
+		{"#89b4fa", "#262626"},
+	} {
+		base, ground := token.Hex(c.base), token.Hex(c.ground)
+		gl, hue := ground.Lab().L, base.Lab().Hue()
+		far := math.Abs(base.Lab().L - gl)
+		for k := 1; k <= plot.MaxFade; k++ {
+			v := token.XTerm[tint256(base, ground, k)].Lab()
+			if v.Chroma() < tintChroma || hueGap(v.Hue(), hue) > tintHue {
+				t.Errorf("%s on %s: fade %d is %v, not a tint", c.base, c.ground, k, token.XTerm[tint256(base, ground, k)])
+			}
+			if d := math.Abs(v.L - gl); d > far+1e-9 {
+				t.Errorf("%s on %s: fade %d moves away from the ground", c.base, c.ground, k)
+			} else {
+				far = d
+			}
 		}
 	}
 }
