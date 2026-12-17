@@ -201,6 +201,10 @@ func (l Line) fadeArea(g *Grid, lo, hi float64) {
 	for s := range l.Series {
 		pts := points(l.Series[s].Values, g.W)
 		role := l.seriesRole(s)
+		var fades [MaxFade + 1]Role
+		for k := range fades {
+			fades[k] = Fade(role, k)
+		}
 		for x, v := range pts {
 			if !finite(v) {
 				continue
@@ -215,7 +219,7 @@ func (l Line) fadeArea(g *Grid, lo, hi float64) {
 					py := y*2 + half
 					depth := top - float64(px.H-py)
 					k := Dither(x, py, depth/float64(px.H), MaxFade)
-					px.Set(x, py, Fade(role, k))
+					px.Set(x, py, fades[k])
 				}
 			}
 			if y := g.H - 1 - full; part > 0 && y >= 0 {
