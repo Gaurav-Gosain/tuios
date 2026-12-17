@@ -52,7 +52,7 @@ replace tuios.dev/vt v0.3.4-0.20261217094426-1e032c6ef18d => ./vt
 
 replace tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e => ./plot
 
-replace tuios.dev/ui v0.0.0-20261217153045-774ee106d4ad => ./ui
+replace tuios.dev/ui v0.0.0-20261217153601-3c1b515a54e0 => ./ui
 
 replace tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe => ./sketch
 
