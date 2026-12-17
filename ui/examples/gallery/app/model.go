@@ -79,6 +79,7 @@ type Model struct {
 	demos        []Demo
 	fitted       [][]*token.Fitted
 	tabs         hit.ID
+	footer       string
 }
 
 // New makes the gallery at w by h cells, on its first page.
@@ -178,7 +179,7 @@ func (m *Model) View() bt.View { return m.host.View() }
 
 // Draw draws the current page and the chrome around it into f.
 func (m *Model) Draw(f *ui.Frame) {
-	drawChrome(f, m.page, themes[m.theme].Name, Depths[m.depth], m.tabs)
+	drawChrome(f, m.page, themes[m.theme].Name, Depths[m.depth], m.tabs, m.footer)
 	body := cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 4}
 	m.demos[m.page].Draw(f, body)
 }
@@ -191,7 +192,7 @@ func sumFrom(widths []int, first, last int) int {
 	return n
 }
 
-func drawChrome(f *ui.Frame, page int, theme string, depth token.Depth, tabs hit.ID) {
+func drawChrome(f *ui.Frame, page int, theme string, depth token.Depth, tabs hit.ID, footer string) {
 	f.FillSlot(f.Rect(), ui.Surface, 0)
 	x := 2
 	f.Set(x, 0, '◆', f.Style(ui.TextTone, 0))
@@ -235,6 +236,10 @@ func drawChrome(f *ui.Frame, page int, theme string, depth token.Depth, tabs hit
 		right -= f.TextR(right, 0, depth.String(), f.Style(ui.TextFaint, 0))
 		right -= 3
 		f.TextR(right, 0, theme, f.Style(ui.TextMuted, 0))
+	}
+	if footer != "" {
+		f.Text(2, f.Buf.H-1, footer, f.Style(ui.TextMuted, 0), f.Buf.W-4)
+		return
 	}
 	kit.Hints(f, cell.Rect{X: 2, Y: f.Buf.H - 1, W: f.Buf.W - 4, H: 1}, []kit.Hint{
 		{Key: "tab", Label: "next page", Priority: 3},

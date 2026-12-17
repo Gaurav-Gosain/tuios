@@ -12,9 +12,9 @@ import (
 )
 
 // NewProgram makes a Bubble Tea program that runs the gallery on in and
-// out, a terminal of w by h cells that the program does not own: a
-// WebSocket or an SSH channel. Send it a tea.WindowSizeMsg when the size
-// changes. It ends when ctx ends or the user quits.
+// out, a terminal of w by h cells that the program does not own, such as
+// a WebSocket or a terminal in a web page. Send it a tea.WindowSizeMsg when
+// the size changes. It ends when ctx ends or the user quits.
 func NewProgram(ctx context.Context, in io.Reader, out io.Writer, w, h int) *bt.Program {
 	return bt.NewProgram(New(w, h),
 		bt.WithContext(ctx),
@@ -46,6 +46,9 @@ func (o onlcr) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// TourFooter is the last row of the curl tour.
+const TourFooter = "Open https://ui.tuios.dev to use it."
+
 // TourPage is one page of the gallery as a still ANSI frame.
 type TourPage struct {
 	Name string
@@ -55,9 +58,11 @@ type TourPage struct {
 }
 
 // Tour draws every page at w by h cells in the theme called theme, at
-// true colour, for a terminal that only prints, such as curl.
-func Tour(w, h int, theme string) []TourPage {
+// true colour, for a terminal that only prints, such as curl. The footer
+// takes the place of the key hints, which do nothing there.
+func Tour(w, h int, theme, footer string) []TourPage {
 	m := New(w, h)
+	m.footer = footer
 	ti := ThemeIndex(theme)
 	out := make([]TourPage, len(pages))
 	for i, p := range pages {

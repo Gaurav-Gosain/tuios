@@ -1,17 +1,21 @@
-// The live gallery Worker. build.sh writes dist/ and public/.
+// The live gallery Worker. build.sh writes public/.
 {
   "name": "tuios-ui-live",
-  "main": "dist/worker.mjs",
+  "main": "worker.mjs",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["enable_request_signal"],
   "workers_dev": true,
   "preview_urls": false,
-  "assets": { "directory": "public" },
-  "durable_objects": {
-    "bindings": [{ "name": "MARMOT_OBJECT", "class_name": "MarmotObject" }]
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    // The Worker picks the tour or the page for "/". Other files come
+    // straight from the assets.
+    "run_worker_first": ["/", "/tour"]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MarmotObject"] }],
-  "observability": { "enabled": true },
-  // Each goroutine gets a stack of this size. A session runs about 8.
-  "vars": { "MARMOT_STACKSIZE": "64K" }
+  // Earlier versions ran sessions in a Durable Object. v2 deletes it.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["MarmotObject"] },
+    { "tag": "v2", "deleted_classes": ["MarmotObject"] }
+  ],
+  "observability": { "enabled": true }
 }

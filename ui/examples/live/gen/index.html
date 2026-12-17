@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="static/terminal.css">
     <link rel="preload" href="static/fonts/JetBrainsMonoNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="static/fonts/JetBrainsMonoNerdFontMono-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="app.wasm" as="fetch" type="application/wasm" crossorigin>
     <style>#settings-toggle { display: none; }</style>
     <script>{{CONFIG}}</script>
 </head>
@@ -73,6 +74,8 @@
         <button id="settings-close">Close</button>
     </div>
     <noscript>Turn on JavaScript to use the live gallery. You can also run: curl ui.tuios.dev</noscript>
+    <script src="wasm_exec.js"></script>
+    <script src="live.js"></script>
     <script src="static/webterm.js"></script>
     <script src="static/terminal.js"></script>
 </body>

@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"tuios.dev/ui/examples/gallery/app"
@@ -13,7 +12,7 @@ import (
 //go:embed index.html
 var indexHTML string
 
-var page = strings.Replace(indexHTML, "{{CONFIG}}", config(), 1)
+func page() string { return strings.Replace(indexHTML, "{{CONFIG}}", config(), 1) }
 
 func config() string {
 	a, _ := json.Marshal(map[string]any{"dark": appearance("dark"), "light": appearance("light")})
@@ -59,24 +58,4 @@ func mix(a, b string, frac float64) string {
 	r2, g2, b2 := rgb(b)
 	f := func(x, y int) int { return min(max(int(float64(x)*(1-frac)+float64(y)*frac+0.5), 0), 255) }
 	return fmt.Sprintf("#%02x%02x%02x", f(r1, r2), f(g1, g2), f(b1, b2))
-}
-
-func index(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
-	h.Set("X-Frame-Options", "SAMEORIGIN")
-	h.Set("Cache-Control", "public, max-age=300")
-	h.Set("Vary", "User-Agent, Accept")
-	fmt.Fprint(w, page)
-}
-
-func isBrowser(r *http.Request) bool {
-	ua := strings.ToLower(r.UserAgent())
-	for _, p := range []string{"curl/", "wget/", "httpie/", "xh/", "powershell", "fetch"} {
-		if strings.Contains(ua, p) {
-			return false
-		}
-	}
-	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }

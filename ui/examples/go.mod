@@ -4,7 +4,6 @@ go 1.27
 
 require (
 	charm.land/bubbletea/v2 v2.4.1
-	github.com/Gaurav-Gosain/marmot v0.1.1-0.20261216105354-769ce51a0ea7
 	github.com/charmbracelet/colorprofile v0.4.3
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
@@ -26,6 +25,7 @@ require (
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v1.0.0 // indirect
+	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
