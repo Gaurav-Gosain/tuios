@@ -781,7 +781,7 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(flushMsg); ok {
 		m.handleFlush()
 		m.renderSkipped = true
-		return m, m.frameIdleTickCmd()
+		return m, tea.Batch(m.frameIdleTickCmd(), m.quickLookPicture())
 	}
 	if m.takeSettleProbe(msg) {
 		m.MarkTerminalsWithNewContent()
