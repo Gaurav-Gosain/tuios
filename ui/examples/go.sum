@@ -50,13 +50,13 @@ tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 h1:m/yWDZdfVXPPX1JHycwOACm/SrG
 tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50/go.mod h1:PfRM/2Dskhu5StSFgxIGN3JoT4pF9AQhPtEzaPngYow=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIceSWYH+sUo72MUHV2PAI=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/plot v0.2.3-0.20261217165318-a4f3b93afae3 h1:XbM3yZmvAr/SjL8iom8kSG8qQrMZnZeiNTrNR7CDvbU=
-tuios.dev/plot v0.2.3-0.20261217165318-a4f3b93afae3/go.mod h1:tQYMZdX3yZ723sAGzvENvwF++7q6sq/yLfHJ/KTToNQ=
+tuios.dev/plot v0.2.3-0.20261217171550-7a4a45f69da6 h1:XJMozesnH8L5rdGZzRFTCOx3jVNONtdjm1khqpzrlG4=
+tuios.dev/plot v0.2.3-0.20261217171550-7a4a45f69da6/go.mod h1:tQYMZdX3yZ723sAGzvENvwF++7q6sq/yLfHJ/KTToNQ=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42 h1:CB/Pmn9f1fNHysI4EQGAd7PkEzB4GA3k6YHn/tG0W/k=
 tuios.dev/ui v0.0.0-20261217165318-a58262403d42/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=
-tuios.dev/ui/chart v0.0.0-20261217165327-e50c3e778ddb h1:bdti5BcAoidyrcwyIpU7bLIQ8JPhGrr9JbZ4crITbas=
-tuios.dev/ui/chart v0.0.0-20261217165327-e50c3e778ddb/go.mod h1:/GsnmjLpskbrFjBwr+0mrOhMlpA2ugLIF8HkR5+Ilhw=
+tuios.dev/ui/chart v0.0.0-20261217171610-14636ea31daa h1:aX0Nm0HIx5D46ZMD9BQmfcFmyBrkNUTGDgs+vQ5WFUQ=
+tuios.dev/ui/chart v0.0.0-20261217171610-14636ea31daa/go.mod h1:Qpo374/Cjqj95FtKtlAjQ1XfX2nxJoWO2RktEqy2Hr8=
 tuios.dev/ui/tea v0.0.0-20261217144307-8f6bb017880c h1:V5dpWYGAnV2Z3n3LTKxgnqgxyUl1G10D8MBJ0qnoFpU=
 tuios.dev/ui/tea v0.0.0-20261217144307-8f6bb017880c/go.mod h1:w3CzZVwuCyfhLYMlIs0h79iHVJdt+m+ro2OURiriPU4=
