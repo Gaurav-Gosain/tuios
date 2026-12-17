@@ -338,7 +338,7 @@ func TestMermaidDiagramsStackInAPane(t *testing.T) {
 			last := live[len(live)-1]
 			done := -1
 			for y := range rows {
-				if strings.Contains(term.Screen().Line(y), "DONE-RC=0") {
+				if line := term.Screen().Line(y); strings.Contains(line, "DONE-") && strings.Contains(line, "-RC=0") {
 					done = y
 				}
 			}

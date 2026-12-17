@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,12 +68,11 @@ func startGraphicsPane(t *testing.T, daemon bool) (*tuitest.Terminal, *kittyHost
 	return term, host
 }
 
+var runToExitCount atomic.Int64
+
 func runToExit(t *testing.T, term *tuitest.Terminal, cmd string) {
 	t.Helper()
-	typeLine(t, term, cmd+`; echo "DONE""-RC=$?"`)
-	if err := term.WaitForText("DONE-RC=0", shellTimeout); err != nil {
-		t.Fatalf("%s did not finish cleanly: %v\n%s", cmd, err, term.Snapshot())
-	}
+	runTagged(t, term, strconv.FormatInt(runToExitCount.Add(1), 10), cmd)
 }
 
 func hostTransmits(t *testing.T, stream []byte) (paths []string, direct [][]byte) {
