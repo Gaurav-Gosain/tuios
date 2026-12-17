@@ -94,18 +94,24 @@ func (m *model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	switch {
+	case ev.Is("ctrl+c"):
+		return m, bt.Quit
+	case ev.Is("ctrl+t"):
+		m.theme = (m.theme + 1) % len(themes)
+		return m, m.redraw()
+	case ev.Is("ctrl+d"):
+		m.depth = (m.depth + 1) % len(depths)
+		return m, m.redraw()
+	}
 	if a := m.demos[m.page].Update(ev); !a.Used() {
 		switch {
-		case ev.Is("q", "ctrl+c"):
+		case ev.Is("q"):
 			return m, bt.Quit
 		case ev.Is("tab"):
 			m.page = (m.page + 1) % len(pages)
 		case ev.Is("shift+tab"):
 			m.page = (m.page + len(pages) - 1) % len(pages)
-		case ev.Is("t"):
-			m.theme = (m.theme + 1) % len(themes)
-		case ev.Is("d"):
-			m.depth = (m.depth + 1) % len(depths)
 		case ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press:
 			if r, ok := m.host.Frame.Hits.At(ev.Mouse.X, ev.Mouse.Y); ok && r.ID == m.tabs.Sub(r.Index) {
 				m.page = r.Index
@@ -150,8 +156,8 @@ func drawChrome(f *ui.Frame, page int, theme string, depth token.Depth, tabs hit
 	f.TextR(right, 0, theme, f.Style(ui.TextMuted, 0))
 	kit.Hints(f, cell.Rect{X: 2, Y: f.Buf.H - 1, W: f.Buf.W - 4, H: 1}, []kit.Hint{
 		{Key: "tab", Label: "next page", Priority: 3},
-		{Key: "t", Label: "theme", Priority: 2},
-		{Key: "d", Label: "depth", Priority: 2},
-		{Key: "q", Label: "quit", Priority: 1},
+		{Key: "ctrl t", Label: "theme", Priority: 2},
+		{Key: "ctrl d", Label: "depth", Priority: 2},
+		{Key: "ctrl c", Label: "quit", Priority: 1},
 	}, 2)
 }
