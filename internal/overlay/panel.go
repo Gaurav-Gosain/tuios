@@ -47,7 +47,10 @@ func FieldGround(pal chromekit.Palette) color.Color { return pal.Panel }
 
 func lip(top bool, width int, fill, ground color.Color) string {
 	g := "▀"
-	if top {
+	switch {
+	case chromekit.UseASCII():
+		g = " "
+	case top:
 		g = "▄"
 	}
 	return Style(ground).Foreground(fill).Render(strings.Repeat(g, max(width, 0)))
@@ -117,20 +120,13 @@ func FooterRowCount(hints []Hint) int {
 
 func chipKeys() bool { return filled() && !chromekit.FramePanels() }
 
-func footerGap() int {
-	if chipKeys() {
-		return footerSep - 1
-	}
-	return footerSep
-}
-
 func hintWidth(h Hint) int {
-	w, sep := lipgloss.Width(hintKey(h.Key)), 1
+	w := lipgloss.Width(hintKey(h.Key))
 	if chipKeys() {
-		w, sep = w+2, 0
+		w += 2
 	}
 	if h.Label != "" {
-		w += sep + lipgloss.Width(h.Label)
+		w += 1 + lipgloss.Width(h.Label)
 	}
 	return w
 }
@@ -280,7 +276,7 @@ func footerRows(hints []Hint, bg color.Color, pal chromekit.Palette, width int) 
 	strip, ok := footerMemo.m[key]
 	footerMemo.Unlock()
 	if !ok {
-		strip, _ = renderHints(fitHints(hints, width, footerGap()), footerGap(), bg, pal)
+		strip, _ = renderHints(fitHints(hints, width, footerSep), footerSep, bg, pal)
 		footerMemo.Lock()
 		if footerMemo.m == nil || len(footerMemo.m) >= footerMemoMax {
 			footerMemo.m = make(map[string]string, footerMemoMax)
@@ -319,10 +315,6 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) 
 		keyStyle = Style(kbd.Bg).Foreground(kbd.Fg).Bold(kbd.Bold).Padding(0, 1)
 		labelStyle = Style(bg).Foreground(kitlook.Slot(pal, "hint", ui.Neutral, bg).Fg)
 	}
-	labelSep := " "
-	if chipKeys() {
-		labelSep = ""
-	}
 	gap := labelStyle.Render(strings.Repeat(" ", sep))
 	var b strings.Builder
 	for i, h := range f.Hints {
@@ -331,7 +323,7 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) 
 		}
 		b.WriteString(keyStyle.Render(hintKey(h.Key)))
 		if h.Label != "" {
-			b.WriteString(labelStyle.Render(labelSep + h.Label))
+			b.WriteString(labelStyle.Render(" " + h.Label))
 		}
 	}
 	if f.Truncated {

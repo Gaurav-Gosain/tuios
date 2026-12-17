@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	launcherInnerWidth = 64
+	launcherInnerWidth = 72
 	launcherMaxVisible = 12
 
 	launcherDetailWidth = 46

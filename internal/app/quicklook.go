@@ -1451,17 +1451,19 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		}
 		if quickLookText(ql.res) {
 			h = add(h, first(in("find")), "search")
-			h = add(h, first(in("go_to")), "go to line")
-			if ql.target.host == "" {
-				h = add(h, first(in("open_editor")), "editor")
+			if ql.res.kind == "text" {
+				h = add(h, first(in("select_text")), "select")
 			}
 			wrap := "wrap"
 			if ql.wrap {
 				wrap = "cut lines"
 			}
 			h = add(h, first(in("wrap")), wrap)
+			h = add(h, first(in("go_to")), "go to line")
+			if ql.target.host == "" {
+				h = add(h, first(in("open_editor")), "editor")
+			}
 			if ql.res.kind == "text" {
-				h = add(h, first(in("select_text")), "select")
 				h = add(h, first(in(config.ActionCopyMode)), "copy mode")
 			}
 		}
