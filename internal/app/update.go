@@ -561,7 +561,7 @@ func (m *OS) tickNeedsWork() bool {
 
 func (m *OS) tickAtFrameRate() bool {
 	return m.HasActiveAnimations() || m.ScriptMode ||
-		m.SidebarMarqueeActive() || m.TooltipPending() || m.sidebarTitlePending
+		m.SidebarMarqueeActive() || m.TooltipPending()
 }
 
 func (m *OS) whichKeyWaits() bool {

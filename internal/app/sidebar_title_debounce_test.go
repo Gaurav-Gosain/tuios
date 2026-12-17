@@ -37,8 +37,8 @@ func TestRailTitleDebounce(t *testing.T) {
 	if got := m.railTitleShown(win); got != "cmd-a" {
 		t.Fatalf("shown mid-burst = %q, want the held %q", got, "cmd-a")
 	}
-	if !m.sidebarTitlePending {
-		t.Fatal("a deferred change must leave a pending flag so the tick settles it")
+	if m.sidebarTitleDue.IsZero() {
+		t.Fatal("a deferred change must leave a due time so the tick settles it")
 	}
 
 	win.SetTitle("cmd-final")
@@ -49,8 +49,8 @@ func TestRailTitleDebounce(t *testing.T) {
 	if got := m.railTitleShown(win); got != "cmd-final" {
 		t.Fatalf("final shown = %q, want %q", got, "cmd-final")
 	}
-	if m.sidebarTitlePending {
-		t.Fatal("pending must clear once the rail is in sync")
+	if !m.sidebarTitleDue.IsZero() {
+		t.Fatal("the due time must clear once the rail is in sync")
 	}
 }
 

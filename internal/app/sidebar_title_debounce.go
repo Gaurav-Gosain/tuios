@@ -31,7 +31,7 @@ func (m *OS) updateRailTitles() (changed bool) {
 		m.sidebarTitleGen = m.DaemonClient.CacheGen()
 	}
 	now := time.Now()
-	pending := false
+	var due time.Time
 	for _, w := range m.Windows {
 		if w == nil {
 			continue
@@ -49,7 +49,9 @@ func (m *OS) updateRailTitles() (changed bool) {
 			m.sidebarTitles[w.ID] = railTitleEntry{shown: live, at: now}
 			changed = true
 		default:
-			pending = true
+			if at := e.at.Add(railTitleDebounce); due.IsZero() || at.Before(due) {
+				due = at
+			}
 		}
 	}
 	if len(m.sidebarTitles) > len(m.Windows) {
@@ -59,7 +61,7 @@ func (m *OS) updateRailTitles() (changed bool) {
 			}
 		}
 	}
-	m.sidebarTitlePending = pending
+	m.sidebarTitleDue = due
 	return changed
 }
 

@@ -1442,7 +1442,7 @@ type OS struct {
 	sidebarDrawingEdge      sidebarEdge
 	railCustomSecond        railCustomState
 	sidebarTitles           map[string]railTitleEntry
-	sidebarTitlePending     bool
+	sidebarTitleDue         time.Time
 	sidebarTitleGen         uint64
 
 	// Right-click gesture disambiguation. A plain right press on a pane arms

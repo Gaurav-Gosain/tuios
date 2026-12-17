@@ -132,6 +132,9 @@ func (m *OS) nextWake(now time.Time) (time.Time, bool) {
 	if m.announceGestureHeld && m.pointerDown && !m.lastPointerAt.IsZero() {
 		at(m.lastPointerAt.Add(announceHoldTimeout + time.Millisecond))
 	}
+	if !m.sidebarTitleDue.IsZero() {
+		at(m.sidebarTitleDue)
+	}
 	if t, ok := m.emulatorReleaseDue(); ok {
 		at(t)
 	}
