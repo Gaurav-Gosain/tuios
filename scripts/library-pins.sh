@@ -81,6 +81,17 @@ commit_of() {
 	git rev-parse --verify --quiet "$ref^{commit}"
 }
 
+# same reports whether dir holds the files it held at commit. A folder with
+# a go.mod of its own inside dir is another module, which the module zip
+# leaves out, so its changes do not count.
+same() {
+	local commit=$1 dir=$2 nested=()
+	while IFS= read -r -d '' m; do
+		nested+=(":(exclude)${m%/go.mod}")
+	done < <(find "$dir" -mindepth 2 -name go.mod -print0)
+	git diff --quiet "$commit" -- "$dir" "${nested[@]}"
+}
+
 # wanted prints "dir module version" for each library version the proxy
 # serves: the version tuios pins, and each version another library of the
 # workspace requires (loom requires plot before tuios imports either).
@@ -224,7 +235,7 @@ check() {
 			status=1
 			continue
 		fi
-		if ! git diff --quiet "$commit" -- "$dir"; then
+		if ! same "$commit" "$dir"; then
 			echo "FAIL $module@$version: $dir/ differs from the pinned commit ${commit:0:12}:" >&2
 			git diff --stat "$commit" -- "$dir" >&2
 			echo "  Commit the change, then: GOWORK=off go get $module@<that commit> && $0 sync" >&2
@@ -260,7 +271,7 @@ check() {
 				echo "ok   $other requires $module@$req, a tag"
 				continue
 			fi
-			if ! git diff --quiet "$commit" -- "$dir"; then
+			if ! same "$commit" "$dir"; then
 				echo "FAIL $other requires $module@$req, but $dir/ differs from ${commit:0:12}. Move the pin in $other." >&2
 				status=1
 				continue
