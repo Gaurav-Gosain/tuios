@@ -38,8 +38,6 @@ func TestSessionVerbsReachTheHostInTheSessionFlag(t *testing.T) {
 	}
 	mustCLI(t, base, "move-window", "-s", "build:far", "-w", "renamed", "3")
 	mustCLI(t, base, "select-workspace", "-s", "build:far", "3")
-	// set-layout needs a client attached to far on build. Either answer
-	// must come from build, never "session build:far not found" from home.
 	if out, err := tuiosCLIEnv(t, base, nil, "set-layout", "-s", "build:far", "--equalize"); err != nil && !strings.HasPrefix(strings.TrimSpace(out), "On build") {
 		t.Errorf("ASSERTION: set-layout -s build:far was not answered by build: %v\n%s", err, out)
 	}

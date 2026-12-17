@@ -222,8 +222,6 @@ func (m *OS) RestoreAttachedSession(state *session.SessionState) {
 		if err := m.RestoreFromState(state); err != nil {
 			m.LogWarn("Failed to restore session state: %v", err)
 		}
-		// Only the first attach picks terminal mode for the restored focus.
-		// A session switch keeps the mode the person was in.
 		if len(m.Windows) > 0 && m.FocusedWindow >= 0 {
 			m.ChooseMode(TerminalMode, ModeCauseRestore)
 		}

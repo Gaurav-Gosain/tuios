@@ -64,9 +64,6 @@ func dialTarget(sessionFlag, windowFlag string) (*verbTarget, error) {
 	return t, nil
 }
 
-// targetVerb calls verb on the daemon that holds the session: this machine's,
-// or a linked machine's when the session flag or the window names a host.
-// The verbTarget it returns is closed, and is kept to mark the result.
 func targetVerb(verb, sessionFlag, windowFlag string, params map[string]any, jsonOutput bool) (*verbTarget, json.RawMessage, error) {
 	t, err := dialTarget(sessionFlag, windowFlag)
 	if err != nil {
@@ -80,10 +77,6 @@ func targetVerb(verb, sessionFlag, windowFlag string, params map[string]any, jso
 	return t, raw, nil
 }
 
-// localSession reads a session flag for a verb that runs on this machine's
-// daemon only. It drops the local: prefix, and refuses a session on a linked
-// machine with a clear error, where the verb would otherwise look for a
-// session literally named HOST:SESSION here.
 func localSession(verb, sessionFlag string) (string, error) {
 	st := federation.ParseSessionTarget(sessionFlag)
 	if !st.Qualified {
