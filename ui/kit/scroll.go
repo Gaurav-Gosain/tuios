@@ -52,8 +52,6 @@ func (s *Scroll) Draw(f *ui.Frame, r cell.Rect, content func(f *ui.Frame, r cell
 	drawBar(f, s.track, &s.Scroll, at, s.drag, s.ID.Sub(0))
 }
 
-// drawBar draws a thin scrollbar in the one-column track r, with the thumb
-// placed in half cells. It adds the track to the hit map as a handle.
 func drawBar(f *ui.Frame, r cell.Rect, sc *behavior.Scroll, at float64, drag bool, id hit.ID) {
 	f.Region(hit.Region{Rect: r, ID: id, Kind: hit.Handle, Cursor: hit.CursorPointer})
 	hover := f.Hovered(id) || drag
@@ -137,9 +135,6 @@ func wheel(sc *behavior.Scroll, m ui.Mouse) ui.Action {
 	return ui.Action{Kind: ui.Handled}
 }
 
-// barMouse handles the pointer on a scrollbar track: a press on the thumb
-// grabs it, a press elsewhere on the track pages toward the pointer, and
-// motion while grabbed drags.
 func barMouse(sc *behavior.Scroll, m ui.Mouse, track cell.Rect, drag *bool, grab *int) bool {
 	if *drag {
 		switch m.Action {

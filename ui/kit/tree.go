@@ -133,9 +133,13 @@ func (t *Tree[K]) Draw(f *ui.Frame, r cell.Rect) {
 			f.Set(row.X, ry, g.bar, f.Style(treeBar, 0))
 		}
 		x := r.X + 2
-		guide := f.Style(treeGuide, 0)
+		deco := f.S
+		if f.Flat() {
+			deco &^= token.Hover
+		}
+		guide := f.StyleOn(treeGuide, f.G, deco)
 		if f.Flat() && st&token.Selected != 0 {
-			guide = f.Style(treeRow, 0)
+			guide = f.StyleOn(treeRow, f.G, deco)
 		}
 		for range tr.Depth {
 			f.Set(x, ry, g.guide, guide)
@@ -146,7 +150,7 @@ func (t *Tree[K]) Draw(f *ui.Frame, r cell.Rect) {
 			if tr.Open {
 				ch = g.chevD
 			}
-			f.Set(x, ry, ch, f.Style(treeChev, 0))
+			f.Set(x, ry, ch, f.StyleOn(treeChev, f.G, deco))
 		}
 		x += 2
 		ic := rune(0)
@@ -167,7 +171,7 @@ func (t *Tree[K]) Draw(f *ui.Frame, r cell.Rect) {
 			if tr.Branch {
 				slot = treeFolder
 			}
-			f.Set(x, ry, ic, f.Style(slot, 0))
+			f.Set(x, ry, ic, f.StyleOn(slot, f.G, deco))
 			x += 2
 		}
 		end := row.X + row.W - 2
@@ -176,7 +180,7 @@ func (t *Tree[K]) Draw(f *ui.Frame, r cell.Rect) {
 			mk = t.Mark(tr.Key)
 		}
 		if mk.Text != "" {
-			end -= f.TextR(end, ry, mk.Text, f.Style(treeMark.Tone(mk.Tone), 0)) + 1
+			end -= f.TextR(end, ry, mk.Text, f.StyleOn(treeMark.Tone(mk.Tone), f.G, deco)) + 1
 		}
 		if t.Label != nil {
 			textIn(f, x, ry, end-x, t.Label(tr.Key), f.Style(treeRow, 0), AlignStart)

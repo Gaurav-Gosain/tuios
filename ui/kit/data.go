@@ -34,8 +34,6 @@ const (
 	InkFaint
 )
 
-// numeric reports whether s reads as a number, a duration, a size or a
-// price, which tables put at the end of a column.
 func numeric(s string) bool {
 	if s == "" {
 		return false
@@ -49,8 +47,6 @@ func numeric(s string) bool {
 	return false
 }
 
-// textIn draws s in a span of w cells at x, aligned, cut with an ellipsis
-// when it does not fit. It returns the cells written.
 func textIn(f *ui.Frame, x, y, w int, s string, st uint16, a Align) int {
 	if w <= 0 {
 		return 0
@@ -76,8 +72,6 @@ func textIn(f *ui.Frame, x, y, w int, s string, st uint16, a Align) int {
 	return f.Text(x, y, s, st, n)
 }
 
-// fillRow paints a row in state st. At 16 colours hover is an underline,
-// which on a whole row reads as a rule, so the fill leaves it to the text.
 func fillRow(f *ui.Frame, r cell.Rect, s ui.Slot, st token.State) {
 	if f.Flat() {
 		st &^= token.Hover
@@ -89,8 +83,6 @@ func inside(r cell.Rect, x, y int) bool {
 	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
 }
 
-// dataGlyphs are the glyphs the data parts draw. They come from the
-// frame's glyph set, with defaults for the ones it leaves out.
 type dataGlyphs struct {
 	ellipsis, bar, capL, capR, dot   rune
 	chevR, chevD, folder, folderOpen rune
@@ -115,7 +107,7 @@ var (
 		chevR: '>', chevD: 'v', folder: '+', folderOpen: '-',
 		file: '-', guide: '|', sortUp: '^', sortDown: 'v',
 		arrowL: '<', arrowR: '>',
-		thumb: '#', thumbTop: '#', thumbBottom: '#',
+		thumb: '▐', thumbTop: '▐', thumbBottom: '▐',
 		grip: '|', gripH: '-', rule: '-', plain: true,
 	}
 )
@@ -135,7 +127,6 @@ func glyph(f *ui.Frame) dataGlyphs {
 	d := nerdGlyphs
 	if gs.CapL == ' ' {
 		d = plainGlyphs
-		d.thumbTop, d.thumbBottom = pick(gs.Thumb, d.thumbTop), pick(gs.Thumb, d.thumbBottom)
 	}
 	d.ellipsis = pick(gs.Ellipsis, d.ellipsis)
 	d.bar = pick(gs.Bar, d.bar)
@@ -146,7 +137,10 @@ func glyph(f *ui.Frame) dataGlyphs {
 	d.guide = pick(gs.Guide, d.guide)
 	d.sortUp, d.sortDown = pick(gs.SortUp, d.sortUp), pick(gs.SortDown, d.sortDown)
 	d.arrowL, d.arrowR = pick(gs.Left, d.arrowL), pick(gs.Right, d.arrowR)
-	d.thumb, d.grip = pick(gs.Thumb, d.thumb), pick(gs.Grip, d.grip)
+	if !d.plain {
+		d.thumb = pick(gs.Thumb, d.thumb)
+	}
+	d.grip = pick(gs.Grip, d.grip)
 	d.rule = pick(gs.Rule, d.rule)
 	return d
 }

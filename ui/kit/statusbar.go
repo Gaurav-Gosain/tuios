@@ -47,7 +47,7 @@ type StatusBar struct {
 	// ID names the bar in the hit map. Set it once.
 	ID hit.ID
 
-	state []uint8 // per item: 0 full, 1 short, 2 dropped
+	state []uint8
 	xs    []int
 	ws    []int
 	row   cell.Rect

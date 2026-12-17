@@ -45,6 +45,9 @@ type Column[T any] struct {
 	Draw func(f *ui.Frame, r cell.Rect, it T)
 	// Compare orders two rows for a sort. A column without it does not sort.
 	Compare func(a, b T) int
+	// Priority decides which columns stay when the table is too narrow:
+	// the lowest drops first, and of equals the one furthest right.
+	Priority int
 }
 
 // Table is a virtual table: it asks only for the rows it shows. The cursor
@@ -132,49 +135,56 @@ func (t *Table[T]) sorted() bool {
 	return true
 }
 
-// solve fits the columns into w cells with a gap between them. A column
-// that does not fit at its minimum gets width 0 and is not drawn.
 func (t *Table[T]) solve(w, gap int) {
 	n := len(t.Columns)
 	t.widths = slices.Grow(t.widths[:0], n)[:n]
 	t.xs = slices.Grow(t.xs[:0], n)[:n]
-	need, grow := 0, 0
-	last := n
 	for i := range t.Columns {
 		c := &t.Columns[i]
 		mw := c.Min
 		if mw <= 0 {
 			mw = max(cellstr.Width(c.Title), 3)
 		}
-		cw := mw
 		if c.Width > 0 {
-			cw = max(c.Width, mw)
-		} else {
-			grow += max(c.Grow, 1)
+			mw = max(c.Width, mw)
 		}
-		g := gap
-		if i == 0 {
-			g = 0
+		t.widths[i] = mw
+	}
+	for {
+		need, shown := 0, 0
+		for i := range t.widths {
+			if t.widths[i] > 0 {
+				need += t.widths[i]
+				shown++
+			}
 		}
-		if need+g+cw > w {
-			last = i
+		need += gap * max(shown-1, 0)
+		if need <= w || shown == 0 {
+			w -= need
 			break
 		}
-		need += g + cw
-		t.widths[i] = cw
+		low := -1
+		for i := n - 1; i >= 0; i-- {
+			if t.widths[i] > 0 && (low < 0 || t.Columns[i].Priority < t.Columns[low].Priority) {
+				low = i
+			}
+		}
+		t.widths[low] = 0
 	}
-	for i := last; i < n; i++ {
-		t.widths[i] = 0
+	grow := 0
+	for i := range t.Columns {
+		if t.widths[i] > 0 && t.Columns[i].Width == 0 {
+			grow += max(t.Columns[i].Grow, 1)
+		}
 	}
-	left := w - need
-	for i := 0; i < last && left > 0 && grow > 0; i++ {
+	for i := 0; i < n && w > 0 && grow > 0; i++ {
 		c := &t.Columns[i]
-		if c.Width > 0 {
+		if t.widths[i] == 0 || c.Width > 0 {
 			continue
 		}
-		share := left * max(c.Grow, 1) / grow
+		share := w * max(c.Grow, 1) / grow
 		grow -= max(c.Grow, 1)
-		left -= share
+		w -= share
 		t.widths[i] += share
 	}
 	x := 0

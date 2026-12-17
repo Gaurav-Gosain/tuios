@@ -6,6 +6,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/motion"
+	"tuios.dev/ui/token"
 )
 
 var (
@@ -139,20 +140,18 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 	pw := int(t.wid.Pos + 0.5)
 	pl, pr := max(px, strip.X), min(px+pw, strip.X+strip.W)
 	flat := f.Flat()
-	pill, active := f.Style(tabsPill, 0), f.Style(tabsActive, 0)
+	var fs token.State
+	if t.Focused {
+		fs = token.Focused
+	}
+	pill, active := f.Style(tabsPill, fs), f.Style(tabsActive, fs)
 	if flat {
 		pill = f.Style(tabsFlat, 0)
 		active = pill
 	}
 	if pr-pl >= 2 {
 		f.Fill(cell.Rect{X: pl, Y: r.Y, W: pr - pl, H: 1}, pill)
-		if !flat {
-			cp := f.Style(tabsCap, 0)
-			f.Set(pl, r.Y, g.capL, cp)
-			f.Set(pr-1, r.Y, g.capR, cp)
-		}
 	}
-	onPill := func(x int) bool { return x > pl && x < pr-1 }
 
 	for i := range t.Items {
 		if t.xs[i] < 0 {
@@ -162,27 +161,33 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 		id := t.ID.Sub(i)
 		f.Region(hit.Region{Rect: cell.Rect{X: t.xs[i], Y: r.Y, W: t.ws[i], H: 1}, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
 		lx := t.xs[i] + 1
-		st := base
-		switch {
-		case i == t.Active && onPill(lx):
-			st = active
-		case onPill(lx):
-			st = pill
-		case i == t.Active || f.Hovered(id):
-			st = f.Style(tabsHover, 0)
+		off := base
+		if i == t.Active || f.Hovered(id) {
+			off = f.Style(tabsHover, 0)
 		}
-		lx += f.Text(lx, r.Y, it.Label, st, t.ws[i])
+		on := pill
+		if i == t.Active {
+			on = active
+		}
+		lx = span(f, lx, r.Y, it.Label, on, off, pl, pr)
 		if it.Badge != "" {
-			bs := f.Style(tabsBadge, 0)
-			switch {
-			case onPill(lx+1) && flat:
-				bs = pill
-			case onPill(lx + 1):
-				bs = f.Style(tabsBadgeP, 0)
-			case it.Tone != ui.Neutral:
-				bs = f.Style(tabsTone.Tone(it.Tone), 0)
+			off, on = f.Style(tabsBadge, 0), f.Style(tabsBadgeP, 0)
+			if flat {
+				on = pill
 			}
-			f.Text(lx+1, r.Y, it.Badge, bs, t.ws[i])
+			if it.Tone != ui.Neutral {
+				off = f.Style(tabsTone.Tone(it.Tone), 0)
+			}
+			span(f, lx+1, r.Y, it.Badge, on, off, pl, pr)
+		}
+	}
+	if pr-pl >= 2 && !flat {
+		cp := f.Style(tabsCap, fs)
+		if f.Buf.At(pl, r.Y).Rune == ' ' {
+			f.Set(pl, r.Y, g.capL, cp)
+		}
+		if f.Buf.At(pr-1, r.Y).Rune == ' ' {
+			f.Set(pr-1, r.Y, g.capR, cp)
 		}
 	}
 	if t.Focused && pr-pl >= 2 && g.plain {
@@ -198,6 +203,24 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 		last := len(t.Items) - 1
 		t.arrow(f, t.right, g.arrowR, last >= 0 && t.xs[last] < 0, -3)
 	}
+}
+
+func span(f *ui.Frame, x, y int, s string, on, off uint16, pl, pr int) int {
+	w := cellstr.Width(s)
+	switch {
+	case x > pl && x+w < pr:
+		return x + f.Text(x, y, s, on, w)
+	case x+w <= pl || x >= pr-1:
+		return x + f.Text(x, y, s, off, w)
+	}
+	for g, gw := range cellstr.Graphemes(s) {
+		st := off
+		if x > pl && x < pr-1 {
+			st = on
+		}
+		x += f.Text(x, y, g, st, gw)
+	}
+	return x
 }
 
 func (t *Tabs) arrow(f *ui.Frame, r cell.Rect, ch rune, more bool, sub int) {
