@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# e2e-lanes.sh [--changed BASE] [--lanes N] [--out DIR] [--list] [--] [TEST BINARY FLAGS]
+# e2e-lanes.sh [--changed BASE] [--run REGEXP] [--lanes N] [--out DIR] [--list] [--] [TEST FLAGS]
 #
 # Runs the end-to-end suite under e2e/tui in N go test lanes side by side.
 # It compiles the suite once (go test -c), packs the tests into the lanes by
@@ -17,7 +17,8 @@
 # process's CPUs when its affinity already holds fewer (heavy.sh pins to
 # cores 0-7). Each lane writes lane-N.log under the output dir (default
 # .dev/e2e/run), and summary.txt lists the failed tests and each lane's time.
-# --list prints the selected tests and runs none. Flags after -- go to every
+# --run REGEXP keeps only the selected tests whose names match it, as grep -E
+# reads it. --list prints the selected tests and runs none. Flags after -- go to every
 # test binary run, such as -test.failfast.
 set -euo pipefail
 
@@ -25,6 +26,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 base=""
 changed=false
 list=false
+only=""
 lanes=""
 out="$root/.dev/e2e/run"
 while [ $# -gt 0 ]; do
@@ -33,6 +35,7 @@ while [ $# -gt 0 ]; do
 	--lanes) lanes=$2; shift 2 ;;
 	--out) out=$2; shift 2 ;;
 	--list) list=true; shift ;;
+	--run) only=$2; shift 2 ;;
 	--) shift; break ;;
 	*) echo "e2e-lanes: unknown argument $1" >&2; exit 2 ;;
 	esac
@@ -123,6 +126,10 @@ if $changed; then
 else
 	cp "$out/all.txt" "$out/selected.txt"
 fi
+if [ -n "$only" ]; then
+	grep -E -- "$only" "$out/selected.txt" >"$out/matched.txt" || true
+	mv "$out/matched.txt" "$out/selected.txt"
+fi
 total=$(grep -c . "$out/all.txt" || true)
 count=$(grep -c '^Test' "$out/selected.txt" || true)
 echo "e2e: $count of $total tests selected"
@@ -143,9 +150,11 @@ plan -shard 2 -lane 0 >"$out/names-0.txt"
 
 # run_lane N: run the tests of lane N, write lane-N.log, and record the exit
 # status and the seconds it took.
+# GOTMPDIR is unset for the tests: heavy.sh points it at a long path, and
+# t.TempDir follows it, which puts some sockets over the length limit.
 run_lane() {
 	local lane=$1 t=$SECONDS s=0
-	"${run[@]}" "$bin/e2e.test" -test.count=1 -test.timeout 40m -test.v \
+	env -u GOTMPDIR "${run[@]}" "$bin/e2e.test" -test.count=1 -test.timeout 40m -test.v \
 		-test.run "^($(paste -sd'|' "$out/names-$lane.txt"))$" "${extra[@]}" \
 		>"$out/lane-$lane.log" 2>&1 || s=$?
 	echo "$s $((SECONDS - t))" >"$out/status-$lane"
@@ -187,13 +196,14 @@ status=0
 	grep -hoE '^--- (PASS|FAIL): Test\w+ \([0-9.]+s\)' "$out"/lane-*.log |
 		sed -E 's/^--- (PASS|FAIL): (Test\w+) \(([0-9.]+)s\)/\2 \3/' | sort >"$out/durations.txt" || true
 	ran=$(grep -c . "$out/durations.txt" || true)
+	skipped=$(cat "$out"/lane-*.log | grep -cE '^--- SKIP: ' || true)
 	nfail=$(grep -c . "$out/failed.txt" || true)
 	if [ "$nfail" -gt 0 ]; then
-		echo "FAIL: $nfail of $ran tests"
+		echo "FAIL: $nfail of $ran tests, $skipped skipped"
 		sed 's/^/  /' "$out/failed.txt"
 		echo "Run them again: just e2e '^($(paste -sd'|' "$out/failed.txt"))\$'"
 	elif [ "$status" = 0 ]; then
-		echo "PASS: $ran tests"
+		echo "PASS: $ran tests, $skipped skipped"
 	fi
 	echo "wall time $((SECONDS - start))s (build ${built}s), $lanes lanes"
 } >"$out/summary.txt"

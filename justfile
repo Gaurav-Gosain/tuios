@@ -300,6 +300,12 @@ e2e pattern="" *args:
 e2e-changed base="origin/main" *args:
     @{{ quote(root / "scripts/e2e-lanes.sh") }} --changed "$@"
 
+# Example: just e2e-all --lanes 6
+# Run the whole e2e suite in lanes from one test build
+[group('test')]
+e2e-all *args:
+    @{{ quote(root / "scripts/e2e-lanes.sh") }} "$@"
+
 # The SDK's cargo build goes to CARGO_TARGET_DIR, else trp/sdk/rust/target.
 # Test the Rust SDK of TRP: its unit tests, the conformance suite and the e2e tests
 [group('test')]
