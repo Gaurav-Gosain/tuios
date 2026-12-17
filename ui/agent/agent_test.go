@@ -38,6 +38,7 @@ type app struct {
 	saved  int
 	ripe   bool
 	modal  bool
+	deaf   bool
 	save   cell.Rect
 	check  cell.Rect
 	once   sync.Once
@@ -98,6 +99,9 @@ func (a *app) update(ev ui.Event) {
 		a.tabs.Update(ev)
 		a.search.Update(ev)
 		a.token.Update(ev)
+		return
+	}
+	if a.deaf {
 		return
 	}
 	switch a.focus {
@@ -376,5 +380,14 @@ func TestListenRefusesAnOpenDirectory(t *testing.T) {
 	if ln, err := agent.Listen(filepath.Join(link, "app.sock")); err == nil {
 		_ = ln.Close()
 		t.Fatal("Listen took a link to a directory")
+	}
+}
+
+func TestActReportsAStepTheAppIgnored(t *testing.T) {
+	a := newApp(t)
+	a.deaf = true
+	_, err := a.link.Act(context.Background(), []agent.Step{{Ref: "fruits", Action: "select", Args: []string{"Tomato"}}})
+	if err == nil || !strings.Contains(err.Error(), "did not move it") {
+		t.Errorf("error %v", err)
 	}
 }

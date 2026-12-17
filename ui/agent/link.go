@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -153,8 +154,26 @@ func (l *Link) Act(ctx context.Context, steps []Step) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if err := check(&cur, s); err != nil {
+			return Result{Changes: Diff(&before, &cur), Tree: cur}, fmt.Errorf("step %d: %w", i+1, err)
+		}
 	}
 	return Result{Changes: Diff(&before, &cur), Tree: cur}, nil
+}
+
+func check(t *Tree, s Step) error {
+	n, _, ok := t.node(s.Ref)
+	if !ok {
+		return nil
+	}
+	want := strings.Join(s.Args, " ")
+	switch {
+	case s.Action == "select" && !strings.HasPrefix(want, "#") && !strings.EqualFold(n.Value, want) && n.Items != nil:
+		return fmt.Errorf("%s is on %q, not %q: the app did not move it", s.Ref, n.Value, want)
+	case s.Action == "fill" && n.Privacy == ui.Shown && n.Value != want:
+		return fmt.Errorf("%s holds %q, not %q: the app did not take the text", s.Ref, n.Value, want)
+	}
+	return nil
 }
 
 // Diff lists what changed from a to b, by ref.
