@@ -56,6 +56,9 @@ type Input struct {
 	// HardwareCursor places the terminal's own cursor at the caret instead
 	// of drawing one, for input methods.
 	HardwareCursor bool
+	// Name is the ref an agent reads the field by. A masked field gives
+	// agents its kind and label only.
+	Name string
 
 	message  string
 	touched  bool
@@ -258,6 +261,9 @@ func (in *Input) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 	in.text = cell.Rect{X: x, Y: r.Y, W: max(r.X+r.W-1-x, 1), H: 1}
 	in.drawText(f, in.text, focused)
 	f.Restore(prev)
+	if f.Reporting() {
+		in.report(f, r, focused)
+	}
 	if msg := in.Message(); msg != "" {
 		f.TextCut(r.X+1, r.Y+2, msg, f.Style(slotInputMessage, 0), r.W-1)
 	}

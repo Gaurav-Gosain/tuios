@@ -43,6 +43,8 @@ type Tabs struct {
 	ID hit.ID
 	// Focused marks the strip as the keyboard target.
 	Focused bool
+	// Name is the ref an agent reads the strip by.
+	Name string
 
 	pos, wid motion.Spring
 	live     bool
@@ -202,6 +204,9 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 		t.arrow(f, t.left, g.arrowL, t.first > 0, -1)
 		last := len(t.Items) - 1
 		t.arrow(f, t.right, g.arrowR, last >= 0 && t.xs[last] < 0, -3)
+	}
+	if f.Reporting() {
+		t.report(f, r)
 	}
 }
 

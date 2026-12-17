@@ -73,6 +73,9 @@ type Event struct {
 	// Text is the text a key types, or the pasted text.
 	Text  string
 	Mouse Mouse
+	// Agent numbers an event an agent sent through ui/agent. It is 0 for
+	// input from the person. An agent event with no Kind asks for a draw.
+	Agent uint64
 }
 
 // Key is a key event for name. Tests and hosts use it.

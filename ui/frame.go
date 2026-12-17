@@ -76,6 +76,11 @@ type Frame struct {
 	Focus hit.ID
 	// Clock collects the deadlines of everything that moves in this draw.
 	Clock motion.Clock
+	// Reporter takes what parts report for agents. Nil turns reports off.
+	Reporter Reporter
+	// Seen is the Agent number of the last agent event the model took. A
+	// host sets it, so an agent knows which frame follows its step.
+	Seen uint64
 
 	cursorX, cursorY int
 	cursorOn         bool

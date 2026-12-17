@@ -33,6 +33,9 @@ type List[T any] struct {
 	Focused bool
 	// Sticky keeps the header of the top section at the top.
 	Sticky bool
+	// Name is the ref an agent reads the list by. The behaviour's Label
+	// gives the item labels it reads.
+	Name string
 
 	bar motion.Spring
 }
@@ -136,6 +139,9 @@ func (l *List[T]) Draw(f *ui.Frame, r cell.Rect, row func(f *ui.Frame, r cell.Re
 				}
 			}
 		}
+	}
+	if f.Reporting() {
+		l.report(f, r, first, count)
 	}
 }
 

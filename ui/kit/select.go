@@ -37,6 +37,8 @@ type Select struct {
 	Focused bool
 	// Disabled draws the field faint and ignores input.
 	Disabled bool
+	// Name is the ref an agent reads the field by.
+	Name string
 
 	menu  Menu
 	items []MenuItem
@@ -165,6 +167,9 @@ func (s *Select) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	f.Set(r.X+r.W-3, r.Y, f.Glyph.Expand, f.Style(ch, 0))
 	f.Region(hit.Region{Rect: r, ID: s.ID, Kind: hit.Button, Cursor: hit.CursorPointer, Focusable: !s.Disabled})
+	if f.Reporting() {
+		s.report(f, r)
+	}
 }
 
 // DrawMenu draws the open menu under the field, inside bounds.

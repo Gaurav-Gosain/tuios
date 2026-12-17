@@ -31,6 +31,7 @@ theme and depth as PNG frames.
 | `ui/hit` | The hit map of a frame: regions, focus order, focus traps and pointer state |
 | `ui/behavior` | State and input with no drawing: list, fuzzy filter, scroll, text edit, history, tree |
 | `ui/kit` | The components |
+| `ui/agent` | Tells an AI agent what is on screen, and runs its steps as clicks and keys |
 | `ui/layout/anchor` | Places menus, tooltips and popovers next to the rect they belong to |
 | `tuios.dev/ui/tea` | The Bubble Tea v2 host. It is a module of its own |
 
