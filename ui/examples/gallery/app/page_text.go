@@ -8,6 +8,7 @@ import (
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/layout"
 	"tuios.dev/ui/token"
 )
 
@@ -17,7 +18,7 @@ func init() {
 }
 
 func field(f *ui.Frame, x, y, w int, label string, in *kit.Input, st token.State) int {
-	f.Text(x, y, label, f.Style(ui.TextMuted, 0), w)
+	f.TextCut(x, y, label, f.Style(ui.TextMuted, 0), w)
 	in.Draw(f, cell.Rect{X: x, Y: y + 2, W: w, H: 1}, st)
 	return y + 3 + in.Height()
 }
@@ -27,6 +28,7 @@ type inputDemo struct {
 	live    kit.Input
 	focused bool
 	said    string
+	cols    []cell.Rect
 }
 
 func minThree(s string) string {
@@ -98,25 +100,35 @@ func (d *inputDemo) Update(ev ui.Event) ui.Action {
 	return a
 }
 
-func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
-	colW := (r.W - 12) / 3
-	ax, bx, cx := r.X+3, r.X+3+colW+3, r.X+3+2*(colW+3)
-	y := r.Y + 1
-	s := &d.states
-	y = field(f, ax, y, colW, "Rest, with a placeholder", &s[0], 0)
-	y = field(f, ax, y, colW, "Focused, the caret on a letter", &s[1], token.Focused)
-	y = field(f, ax, y, colW, "A selection", &s[2], token.Focused)
-	_ = field(f, ax, y, colW, "Invalid, with its message", &s[3], token.Focused)
-	y = r.Y + 1
-	y = field(f, bx, y, colW, "A secret", &s[4], token.Focused)
-	y = field(f, bx, y, colW, "Combined characters, at rest", &s[5], 0)
-	y = field(f, bx, y, colW, "Disabled", &s[6], 0)
-	_ = field(f, bx, y, colW, "Too long: it scrolls", &s[7], token.Focused)
+var inputLabels = [8]string{"Rest, with a placeholder", "Focused, the caret on a letter", "A selection", "Invalid, with its message", "A secret", "Combined characters, at rest", "Disabled", "Too long: it scrolls"}
 
-	card := cell.Rect{X: cx, Y: r.Y + 1, W: r.X + r.W - 3 - cx, H: 15 + d.live.Height()}
+var inputStates = [8]token.State{0, token.Focused, token.Focused, token.Focused, token.Focused, 0, 0, token.Focused}
+
+func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
+	in := layout.Inset(r, 0, 3, 0, 3)
+	d.cols = layout.Row(in, 3, []layout.Item{{Min: 24, Max: 40, Grow: 1, Priority: 3}, {Min: 24, Max: 40, Grow: 1, Priority: 1}, {Min: 30, Max: 48, Grow: 1, Priority: 2}}, d.cols)
+	s := &d.states
+	for c := range 2 {
+		col := d.cols[c]
+		if col.Empty() {
+			continue
+		}
+		y := col.Y
+		for i := c * 4; i < c*4+4; i++ {
+			if y+3+s[i].Height() > col.Y+col.H {
+				break
+			}
+			y = field(f, col.X, y, col.W, inputLabels[i], &s[i], inputStates[i])
+		}
+	}
+	C := d.cols[2]
+	if C.Empty() {
+		return
+	}
+	card := cell.Rect{X: C.X, Y: C.Y, W: C.W, H: min(C.H, 15+d.live.Height())}
 	prev := kit.Card(f, card, token.Surface)
 	x, w := card.X+2, card.W-4
-	y = card.Y + 1
+	y := card.Y + 1
 	f.Text(x, y, "Try it", f.Style(ui.TextStrong, 0), w)
 	y += 2
 	var st token.State
@@ -128,11 +140,13 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 		f.TextCut(x, y, d.said, f.Style(ui.TextTone.Tone(ui.Success), 0), w)
 	}
 	y += 2
-	hints := []kit.Hint{{Key: "↑↓", Label: "history"}, {Key: "↵", Label: "save"}, {Key: "esc", Label: "leave"}}
+	hints := []kit.Hint{{Key: "↑↓", Label: "history", Priority: 1}, {Key: "↵", Label: "save", Priority: 3}, {Key: "esc", Label: "leave", Priority: 2}}
 	kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, hints, 2)
 	y += 2
-	keys := []string{"alt ←→ words", "ctrl w delete a word", "shift ←→ select", "ctrl z undo"}
-	for _, k := range keys {
+	for _, k := range []string{"alt ←→ words", "ctrl w delete a word", "shift ←→ select", "ctrl z undo"} {
+		if y >= card.Y+card.H {
+			break
+		}
 		f.TextCut(x, y, k, f.Style(ui.TextFaint, 0), w)
 		y++
 	}
@@ -140,12 +154,13 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 }
 
 type textareaDemo struct {
-	live    *kit.Textarea
-	focused bool
-	sent    []string
-	flow    *kit.Textarea
-	empty   *kit.Textarea
-	ctrl    *kit.Textarea
+	live       *kit.Textarea
+	focused    bool
+	sent       []string
+	flow       *kit.Textarea
+	empty      *kit.Textarea
+	ctrl       *kit.Textarea
+	cols, rows []cell.Rect
 }
 
 func newTextareaDemo() Demo {
@@ -204,15 +219,18 @@ func (d *textareaDemo) Update(ev ui.Event) ui.Action {
 }
 
 func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
-	leftW := r.W*3/5 - 4
-	x, w := r.X+5, leftW-4
+	d.cols = layout.Row(layout.Inset(r, 0, 3, 0, 3), 4, []layout.Item{{Min: 36, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, d.cols)
+	L := d.cols[0]
+	x, w := L.X+2, L.W-4
 	shown := d.sent[max(len(d.sent)-3, 0):]
-	rows := d.live.Rows(w)
-	card := cell.Rect{X: r.X + 3, Y: r.Y + 1, W: leftW, H: min(r.H-3, 9+2*len(shown)+rows)}
+	rows := min(d.live.Rows(w), max(L.H-9-2*len(shown), 1))
+	card := cell.Rect{X: L.X, Y: L.Y, W: L.W, H: min(L.H, 9+2*len(shown)+rows)}
 	prev := kit.Card(f, card, token.Surface)
 	y := card.Y + 1
 	f.Text(x, y, "Reply", f.Style(ui.TextStrong, 0), w)
-	f.TextR(card.X+card.W-2, y, "agent: build", f.Style(ui.TextFaint, 0))
+	if w >= 20 {
+		f.TextR(card.X+card.W-2, y, "agent: build", f.Style(ui.TextFaint, 0))
+	}
 	y += 2
 	for _, m := range shown {
 		line, _, _ := strings.Cut(m, "\n")
@@ -230,23 +248,32 @@ func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if n := d.live.Notice(); n != "" {
 		y++
 	}
-	kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, []kit.Hint{
-		{Key: "↵", Label: "send", Priority: 3},
-		{Key: "shift ↵", Label: "new line", Priority: 3},
-		{Key: "ctrl e", Label: "open the paste", Priority: 1},
-		{Key: "esc", Label: "leave", Priority: 2},
-	}, 2)
+	if y < card.Y+card.H {
+		kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, []kit.Hint{
+			{Key: "↵", Label: "send", Priority: 3},
+			{Key: "shift ↵", Label: "new line", Priority: 3},
+			{Key: "ctrl e", Label: "open the paste", Priority: 1},
+			{Key: "esc", Label: "leave", Priority: 2},
+		}, 2)
+	}
 	f.Restore(prev)
 
-	rx := card.X + card.W + 4
-	rw := r.X + r.W - 3 - rx
-	y = r.Y + 1
-	f.Text(rx, y, "Overflow scrolls, with a thin thumb", f.Style(ui.TextMuted, 0), rw)
-	d.flow.Draw(f, cell.Rect{X: rx, Y: y + 2, W: rw, H: 5}, 0)
-	y += 9
-	f.Text(rx, y, "Empty, at rest", f.Style(ui.TextMuted, 0), rw)
-	d.empty.Draw(f, cell.Rect{X: rx, Y: y + 2, W: rw, H: 3}, 0)
-	y += 7
-	f.Text(rx, y, "Submit on ctrl+enter", f.Style(ui.TextMuted, 0), rw)
-	d.ctrl.Draw(f, cell.Rect{X: rx, Y: y + 2, W: rw, H: 3}, 0)
+	R := d.cols[1]
+	if R.Empty() {
+		return
+	}
+	d.rows = layout.Column(R, 1, []layout.Item{{Min: 8, Max: 8, Priority: 3}, {Min: 6, Max: 6, Priority: 2}, {Min: 6, Max: 6, Priority: 1}}, d.rows)
+	parts := []struct {
+		label string
+		t     *kit.Textarea
+		h     int
+	}{{"Overflow scrolls, with a thin thumb", d.flow, 5}, {"Empty, at rest", d.empty, 3}, {"Submit on ctrl+enter", d.ctrl, 3}}
+	for i, p := range parts {
+		s := d.rows[i]
+		if s.Empty() {
+			continue
+		}
+		f.TextCut(s.X, s.Y, p.label, f.Style(ui.TextMuted, 0), s.W)
+		p.t.Draw(f, cell.Rect{X: s.X, Y: s.Y + 2, W: s.W, H: p.h}, 0)
+	}
 }

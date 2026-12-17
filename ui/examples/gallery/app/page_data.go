@@ -8,6 +8,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/layout"
 	"tuios.dev/ui/token"
 )
 
@@ -35,8 +36,8 @@ func cardIn(f *ui.Frame, r cell.Rect) cell.Rect {
 }
 
 func title(f *ui.Frame, r cell.Rect, s, note string) {
-	f.Text(r.X+2, r.Y, s, f.Style(ui.TextStrong, 0), r.W-4)
-	if note != "" {
+	f.TextCut(r.X+2, r.Y, s, f.Style(ui.TextStrong, 0), r.W-4)
+	if note != "" && ui.Width(s)+ui.Width(note)+6 <= r.W {
 		f.TextR(r.X+r.W-2, r.Y, note, f.Style(ui.TextFaint, 0))
 	}
 }
@@ -102,7 +103,10 @@ func runColumns() []kit.Column[run] {
 type tableDemo struct {
 	main, quiet kit.Table[run]
 	focus       int
+	cols, rows  []cell.Rect
 }
+
+var tableNotes = []string{"Up, down, page, home, end move.", "Left and right pick a column.", "s sorts it: up, down, off.", "Click a head to sort.", "Drag a head edge to resize.", "[ and ] move the focus."}
 
 func newTableDemo() Demo {
 	d := &tableDemo{}
@@ -133,25 +137,29 @@ func (d *tableDemo) Update(ev ui.Event) ui.Action {
 
 func (d *tableDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.main.ID.Sub(4))
-	w := (r.W - 6) * 3 / 5
-	A := cell.Rect{X: r.X + 2, Y: r.Y + 2, W: w, H: r.H - 4}
+	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, []layout.Item{{Min: 40, Grow: 3, Priority: 3}, {Min: 28, Max: 48, Grow: 2, Priority: 1}}, d.cols)
+	A := d.cols[0]
+	A.H = min(A.H, len(runs)+6)
 	prev := kit.Card(f, A, token.Surface)
 	title(f, A, "Recent runs", "sorted by time, focused")
 	d.main.Draw(f, cardIn(f, cell.Rect{X: A.X, Y: A.Y + 2, W: A.W, H: A.H - 3}))
 	f.Restore(prev)
-	B := cell.Rect{X: A.X + A.W + 2, Y: A.Y, W: r.X + r.W - 2 - (A.X + A.W + 2), H: 14}
-	prev = kit.Card(f, B, token.Surface)
-	title(f, B, "Narrow", "no focus")
-	d.quiet.Draw(f, cardIn(f, cell.Rect{X: B.X, Y: B.Y + 2, W: B.W, H: B.H - 3}))
-	f.Restore(prev)
-	C := cell.Rect{X: B.X, Y: B.Y + B.H + 2, W: B.W, H: A.H - B.H - 2}
-	prev = kit.Card(f, C, token.Surface)
-	y := C.Y
-	for _, l := range []string{"Up, down, page, home, end move.", "Left and right pick a column.", "s sorts it: up, down, off.", "Click a head to sort.", "Drag a head edge to resize.", "[ and ] move the focus."} {
-		f.Text(C.X+2, y, l, f.Style(ui.TextMuted, 0), C.W-4)
-		y++
+	if d.cols[1].Empty() {
+		return
 	}
-	f.Restore(prev)
+	n := paraRows(d.cols[1].W-4, tableNotes)
+	d.rows = layout.Column(d.cols[1], 2, []layout.Item{{Min: 7, Max: 14, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}, d.rows)
+	if B := d.rows[0]; !B.Empty() {
+		prev = kit.Card(f, B, token.Surface)
+		title(f, B, "Narrow", "no focus")
+		d.quiet.Draw(f, cardIn(f, cell.Rect{X: B.X, Y: B.Y + 2, W: B.W, H: B.H - 3}))
+		f.Restore(prev)
+	}
+	if C := d.rows[1]; !C.Empty() {
+		prev = kit.Card(f, C, token.Surface)
+		para(f, layout.Inset(C, 0, 2, 0, 2), tableNotes, ui.TextMuted)
+		f.Restore(prev)
+	}
 }
 
 type files map[string][]string
@@ -193,7 +201,12 @@ func newFileTree(id string) kit.Tree[string] {
 	return t
 }
 
-type treeDemo struct{ tree, small kit.Tree[string] }
+type treeDemo struct {
+	tree, small kit.Tree[string]
+	cols        []cell.Rect
+}
+
+var treeNotes = []string{"Right opens, left closes.", "Left on a leaf goes up.", "Enter folds or opens a file.", "Click a chevron to fold.", "Children fade in."}
 
 func newTreeDemo() Demo {
 	d := &treeDemo{tree: newFileTree("gallery.tree"), small: newFileTree("gallery.tree.small")}
@@ -212,28 +225,32 @@ func (d *treeDemo) Update(ev ui.Event) ui.Action {
 
 func (d *treeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.tree.ID.Sub(3))
-	A := cell.Rect{X: r.X + 2, Y: r.Y + 2, W: 44, H: r.H - 4}
+	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, []layout.Item{
+		{Min: 30, Max: 48, Grow: 2, Priority: 3}, {Min: 26, Max: 36, Grow: 1, Priority: 1}, {Min: 24, Grow: 1, Priority: 2},
+	}, d.cols)
+	A := d.cols[0]
+	A.H = min(A.H, 24)
 	prev := kit.Card(f, A, token.Surface)
 	title(f, A, "Files", "7 changed")
 	d.tree.Draw(f, cardIn(f, cell.Rect{X: A.X, Y: A.Y + 2, W: A.W, H: A.H - 3}))
 	f.Restore(prev)
-	B := cell.Rect{X: A.X + A.W + 2, Y: A.Y, W: 34, H: 12}
-	prev = kit.Card(f, B, token.Surface)
-	title(f, B, "Short, no focus", "")
-	d.small.Draw(f, cardIn(f, cell.Rect{X: B.X, Y: B.Y + 2, W: B.W, H: B.H - 3}))
-	f.Restore(prev)
-	C := cell.Rect{X: B.X + B.W + 2, Y: A.Y, W: r.X + r.W - 2 - (B.X + B.W + 2), H: 9}
-	prev = kit.Card(f, C, token.Surface)
-	y := C.Y
-	for _, l := range []string{"Right opens, left closes.", "Left on a leaf goes up.", "Enter folds or opens a file.", "Click a chevron to fold.", "Children fade in."} {
-		f.Text(C.X+2, y, l, f.Style(ui.TextMuted, 0), C.W-4)
-		y++
+	if B := d.cols[1]; !B.Empty() {
+		B.H = min(B.H, 12)
+		prev = kit.Card(f, B, token.Surface)
+		title(f, B, "Short, no focus", "")
+		d.small.Draw(f, cardIn(f, cell.Rect{X: B.X, Y: B.Y + 2, W: B.W, H: B.H - 3}))
+		f.Restore(prev)
 	}
-	f.Restore(prev)
+	if C := d.cols[2]; !C.Empty() {
+		C.H = min(C.H, paraRows(C.W-4, treeNotes))
+		prev = kit.Card(f, C, token.Surface)
+		para(f, layout.Inset(C, 0, 2, 0, 2), treeNotes, ui.TextMuted)
+		f.Restore(prev)
+	}
 }
 
 type tabsDemo struct {
-	main, badges, over, focus kit.Tabs
+	main, badges, over kit.Tabs
 }
 
 func newTabsDemo() Demo {
@@ -258,22 +275,19 @@ func (d *tabsDemo) Update(ev ui.Event) ui.Action {
 
 func (d *tabsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.badges.ID.Sub(3))
-	A := cell.Rect{X: r.X + 2, Y: r.Y + 2, W: 60, H: r.H - 4}
+	A := cell.Rect{X: r.X + 2, Y: r.Y, W: min(64, r.W-4), H: min(r.H, 19)}
 	prev := kit.Card(f, A, token.Surface)
-	y := A.Y
-	f.Text(A.X+2, y, "Focused", f.Style(ui.TextMuted, 0), 30)
-	d.main.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: A.W - 4, H: 1})
+	y, w := A.Y+1, A.W-4
+	f.TextCut(A.X+2, y, "Focused", f.Style(ui.TextMuted, 0), w)
+	d.main.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: w, H: 1})
 	y += 5
-	f.Text(A.X+2, y, "Badges, pointer on Done", f.Style(ui.TextMuted, 0), 40)
-	d.badges.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: A.W - 4, H: 1})
+	f.TextCut(A.X+2, y, "Badges, pointer on Done", f.Style(ui.TextMuted, 0), w)
+	d.badges.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: w, H: 1})
 	y += 5
-	f.Text(A.X+2, y, "Too many to fit", f.Style(ui.TextMuted, 0), 30)
-	d.over.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: 40, H: 1})
-	y += 5
-	for _, l := range []string{"Left and right, or 1 to 9, pick a tab.", "The pill slides to it.", "Arrows show tabs that do not fit."} {
-		f.Text(A.X+2, y, l, f.Style(ui.TextMuted, 0), A.W-4)
-		y++
-	}
+	f.TextCut(A.X+2, y, "Too many to fit", f.Style(ui.TextMuted, 0), w)
+	d.over.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: min(40, w), H: 1})
+	y += 4
+	para(f, cell.Rect{X: A.X + 2, Y: y, W: w, H: A.Y + A.H - y}, []string{"Left and right, or 1 to 9, pick a tab.", "The pill slides to it.", "Arrows show tabs that do not fit."}, ui.TextMuted)
 	f.Restore(prev)
 }
 
@@ -309,9 +323,12 @@ func logLine(f *ui.Frame, x, y, w int, l string) {
 }
 
 type scrollDemo struct {
-	log, top kit.Scroll
-	focus    int
+	log, top   kit.Scroll
+	focus      int
+	rows, cols []cell.Rect
 }
+
+var scrollNotes = []string{"The bar shows only when the text is longer than the view.", "Page keys, home and end, and the wheel scroll. Drag the thumb, or click the track to page.", "In follow mode new lines pull the view down. Scroll up to pause it.", "[ and ] move the focus."}
 
 func newScrollDemo() Demo {
 	d := &scrollDemo{log: kit.Scroll{ID: hit.Key("gallery.scroll.log")}, top: kit.Scroll{ID: hit.Key("gallery.scroll.top")}}
@@ -340,9 +357,15 @@ func (d *scrollDemo) Update(ev ui.Event) ui.Action {
 
 func (d *scrollDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.top.ID.Sub(0))
-	w := (r.W - 6) / 2
+	in := layout.Inset(r, 0, 2, 0, 2)
+	n := paraRows(in.W-4, scrollNotes)
+	d.rows = layout.Column(in, 2, []layout.Item{{Min: 7, Max: 16, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}, d.rows)
+	d.cols = layout.Row(d.rows[0], 2, []layout.Item{{Min: 30, Grow: 1, Priority: 2}, {Min: 30, Grow: 1, Priority: 1}}, d.cols)
 	for i, s := range []*kit.Scroll{&d.log, &d.top} {
-		C := cell.Rect{X: r.X + 2 + i*(w+2), Y: r.Y + 2, W: w, H: 16}
+		C := d.cols[i]
+		if C.Empty() {
+			continue
+		}
 		prev := kit.Card(f, C, token.Surface)
 		name, note := "Activity", "following the tail"
 		if i == 1 {
@@ -361,19 +384,16 @@ func (d *scrollDemo) Draw(f *ui.Frame, r cell.Rect) {
 		})
 		f.Restore(prev)
 	}
-	C := cell.Rect{X: r.X + 2, Y: r.Y + 20, W: r.W - 4, H: 6}
-	prev := kit.Card(f, C, token.Surface)
-	y := C.Y
-	for _, l := range []string{"The bar shows only when the text is longer than the view.", "Page keys, home and end, and the wheel scroll. Drag the thumb, or click the track to page.", "In follow mode new lines pull the view down. Scroll up to pause it.", "[ and ] move the focus."} {
-		f.Text(C.X+2, y, l, f.Style(ui.TextMuted, 0), C.W-4)
-		y++
+	if C := d.rows[1]; !C.Empty() {
+		prev := kit.Card(f, C, token.Surface)
+		para(f, layout.Inset(C, 0, 2, 0, 2), scrollNotes, ui.TextMuted)
+		f.Restore(prev)
 	}
-	f.Restore(prev)
 }
 
 type splitDemo struct {
 	rest, hover, held, vert kit.Split
-	focus                   int
+	rows, cols              []cell.Rect
 }
 
 func newSplitDemo() Demo {
@@ -396,10 +416,15 @@ func (d *splitDemo) Update(ev ui.Event) ui.Action {
 
 func (d *splitDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.hover.ID)
-	w := (r.W - 8) / 3
+	in := layout.Inset(r, 0, 2, 0, 2)
+	d.rows = layout.Column(in, 2, []layout.Item{{Min: 7, Max: 12, Grow: 1, Priority: 2}, {Min: 6, Grow: 1, Priority: 1}}, d.rows)
+	d.cols = layout.Row(d.rows[0], 2, []layout.Item{{Min: 22, Grow: 1, Priority: 3}, {Min: 22, Grow: 1, Priority: 2}, {Min: 22, Grow: 1, Priority: 1}}, d.cols)
 	labels := [3]string{"At rest", "Pointer on the handle", "Focused or held"}
 	for i, s := range []*kit.Split{&d.rest, &d.hover, &d.held} {
-		C := cell.Rect{X: r.X + 2 + i*(w+2), Y: r.Y + 2, W: w, H: 12}
+		C := d.cols[i]
+		if C.Empty() {
+			continue
+		}
 		prev := kit.Card(f, C, token.Surface)
 		title(f, C, labels[i], "")
 		a, b := s.Layout(f, cardIn(f, cell.Rect{X: C.X, Y: C.Y + 2, W: C.W, H: C.H - 3}))
@@ -407,7 +432,10 @@ func (d *splitDemo) Draw(f *ui.Frame, r cell.Rect) {
 		f.Text(b.X+2, b.Y+1, "Right", f.Style(ui.TextMuted, 0), b.W-3)
 		f.Restore(prev)
 	}
-	C := cell.Rect{X: r.X + 2, Y: r.Y + 16, W: r.W - 4, H: r.H - 18}
+	C := d.rows[1]
+	if C.Empty() {
+		return
+	}
 	prev := kit.Card(f, C, token.Surface)
 	title(f, C, "Stacked", "drag, or focus and use up and down, enter resets")
 	a, b := d.vert.Layout(f, cardIn(f, cell.Rect{X: C.X, Y: C.Y + 2, W: C.W, H: C.H - 3}))
@@ -452,21 +480,27 @@ func (d *statusDemo) Update(ev ui.Event) ui.Action {
 	return ui.Action{}
 }
 
+var statusNotes = []string{"When the row is too narrow, the lowest priority item shortens, then drops.", "Items can be clicked."}
+
 func (d *statusDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.bars[0].ID.Sub(4))
-	widths := [4]int{r.W - 4, 90, 60, 36}
-	y := r.Y + 2
-	for i := range d.bars {
-		w := min(widths[i], r.W-4)
-		f.Text(r.X+2, y, itoa(w)+" columns", f.Style(ui.TextMuted, 0), 30)
-		C := cell.Rect{X: r.X + 2, Y: y + 2, W: w, H: 1}
+	in := layout.Inset(r, 0, 2, 0, 2)
+	notes := paraRows(in.W, statusNotes)
+	y, last := in.Y, 0
+	for i, w := range [4]int{in.W, 90, 60, 36} {
+		w = min(w, in.W)
+		if (i > 0 && w >= last) || y+3+notes > in.Y+in.H {
+			continue
+		}
+		last = w
+		f.Text(in.X, y, itoa(w)+" columns", f.Style(ui.TextMuted, 0), 30)
+		C := cell.Rect{X: in.X, Y: y + 2, W: w, H: 1}
 		prev := kit.Card(f, C, token.Surface)
 		d.bars[i].Draw(f, C)
 		f.Restore(prev)
 		y += 5
 	}
-	f.Text(r.X+2, y, "When the row is too narrow, the lowest priority item shortens, then drops.", f.Style(ui.TextMuted, 0), r.W-4)
-	f.Text(r.X+2, y+1, "Items can be clicked.", f.Style(ui.TextMuted, 0), r.W-4)
+	para(f, cell.Rect{X: in.X, Y: y, W: in.W, H: in.Y + in.H - y}, statusNotes, ui.TextMuted)
 }
 
 func itoa(n int) string {

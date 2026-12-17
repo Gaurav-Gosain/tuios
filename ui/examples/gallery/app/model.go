@@ -16,6 +16,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/layout"
 	uitea "tuios.dev/ui/tea"
 	"tuios.dev/ui/token"
 )
@@ -78,15 +79,17 @@ type Model struct {
 	themeSet     bool
 	demos        []Demo
 	fitted       [][]*token.Fitted
-	tabs         hit.ID
+	header       kit.Tabs
 	footer       string
+	slots        []cell.Rect
 }
 
 // New makes the gallery at w by h cells, on its first page.
 func New(w, h int) *Model {
-	m := &Model{demos: make([]Demo, len(pages)), tabs: hit.Key("gallery.tabs")}
+	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs")}}
 	for i, p := range pages {
 		m.demos[i] = p.New()
+		m.header.Items = append(m.header.Items, kit.Tab{Label: p.Name})
 	}
 	m.fitted = fitted()
 	m.host = uitea.NewHost(w, h, m.fitted[0][0])
@@ -99,6 +102,31 @@ func (m *Model) Show(page, theme, depth int) {
 	m.themeSet = true
 	m.host.Frame.Theme = m.fitted[theme][depth]
 }
+
+// Fitted is the theme at index theme, fitted to depth index depth.
+func Fitted(theme, depth int) *token.Fitted { return fitted()[theme][depth] }
+
+// UI is the gallery as a kit app, for a host with no terminal such as
+// uitest. Its Draw uses the theme of the frame it gets.
+func (m *Model) UI() *UI { return &UI{m: m} }
+
+// UI is the gallery as a kit app. Quit reports whether the person asked to
+// quit.
+type UI struct {
+	m    *Model
+	Quit bool
+}
+
+// Update handles one event.
+func (u *UI) Update(ev ui.Event) ui.Action {
+	if u.m.handle(ev) {
+		u.Quit = true
+	}
+	return ui.Action{Kind: ui.Handled}
+}
+
+// Draw draws the gallery into f.
+func (u *UI) Draw(f *ui.Frame) { u.m.Draw(f) }
 
 // Frame is the frame the model draws into.
 func (m *Model) Frame() *ui.Frame { return m.host.Frame }
@@ -149,99 +177,85 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	switch {
-	case ev.Is("ctrl+c"):
+	if m.handle(ev) {
 		return m, bt.Quit
-	}
-	if a := m.demos[m.page].Update(ev); !a.Used() {
-		switch {
-		case ev.Is("q"):
-			return m, bt.Quit
-		case ev.Is("ctrl+t"):
-			m.theme = (m.theme + 1) % len(themes)
-			m.themeSet = true
-		case ev.Is("ctrl+d"):
-			m.depth = (m.depth + 1) % len(Depths)
-		case ev.Is("tab"):
-			m.page = (m.page + 1) % len(pages)
-		case ev.Is("shift+tab"):
-			m.page = (m.page + len(pages) - 1) % len(pages)
-		case ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press:
-			if r, ok := m.host.Frame.Hits.At(ev.Mouse.X, ev.Mouse.Y); ok && r.ID == m.tabs.Sub(r.Index) {
-				m.page = r.Index
-			}
-		}
 	}
 	return m, m.redraw()
 }
 
+func (m *Model) handle(ev ui.Event) (quit bool) {
+	if ev.Is("ctrl+c") {
+		return true
+	}
+	if ev.Kind == ui.MouseEvent {
+		if a := m.header.Update(ev); a.Used() {
+			m.page = m.header.Active
+			return false
+		}
+	}
+	if a := m.demos[m.page].Update(ev); a.Used() {
+		return false
+	}
+	switch {
+	case ev.Is("q"):
+		return true
+	case ev.Is("ctrl+t"):
+		m.theme = (m.theme + 1) % len(themes)
+		m.themeSet = true
+	case ev.Is("ctrl+d"):
+		m.depth = (m.depth + 1) % len(Depths)
+	case ev.Is("tab"):
+		m.page = (m.page + 1) % len(pages)
+	case ev.Is("shift+tab"):
+		m.page = (m.page + len(pages) - 1) % len(pages)
+	}
+	return false
+}
+
 func (m *Model) View() bt.View { return m.host.View() }
 
-// Draw draws the current page and the chrome around it into f.
+// Draw draws the current page and the chrome around it into f. The page
+// gets the rows between the header and the hint row, and its cards may put
+// their lips on the blank rows around them. Nothing it draws leaves them.
 func (m *Model) Draw(f *ui.Frame) {
-	drawChrome(f, m.page, themes[m.theme].Name, Depths[m.depth], m.tabs, m.footer)
-	body := cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 4}
-	m.demos[m.page].Draw(f, body)
-}
-
-func sumFrom(widths []int, first, last int) int {
-	n := 0
-	for i := first; i <= last; i++ {
-		n += widths[i] + 1
-	}
-	return n
-}
-
-func drawChrome(f *ui.Frame, page int, theme string, depth token.Depth, tabs hit.ID, footer string) {
-	f.FillSlot(f.Rect(), ui.Surface, 0)
-	x := 2
-	f.Set(x, 0, '◆', f.Style(ui.TextTone, 0))
-	x += 2
-	x += f.Text(x, 0, "tuios/ui", f.Style(ui.TextStrong, 0), 20) + 3
-	widths := make([]int, len(pages))
-	total := 0
-	for i, p := range pages {
-		widths[i] = len([]rune(p.Name)) + 2
-		total += widths[i] + 1
-	}
-	label := len(theme) + 3 + len(depth.String()) + 2
-	showLabel := x+total+label <= f.Buf.W
-	first := 0
-	for first < page && x+sumFrom(widths, first, page)+1 > f.Buf.W {
-		first++
-	}
-	for i, p := range pages {
-		if i < first {
-			continue
-		}
-		if x+widths[i] > f.Buf.W {
-			break
-		}
-		st := token.State(0)
-		id := tabs.Sub(i)
-		if f.Hovered(id) {
-			st |= token.Hover
-		}
-		w := 0
-		if i == page {
-			w = kit.Badge(f, x, 0, p.Name, ui.Accent)
-		} else {
-			w = 1 + f.Text(x+1, 0, p.Name, f.Style(ui.TextMuted, st), 30) + 1
-		}
-		f.Region(hit.Region{Rect: cell.Rect{X: x, Y: 0, W: w, H: 1}, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
-		x += w + 1
-	}
-	if showLabel {
-		right := f.Buf.W - 2
-		right -= f.TextR(right, 0, depth.String(), f.Style(ui.TextFaint, 0))
-		right -= 3
-		f.TextR(right, 0, theme, f.Style(ui.TextMuted, 0))
-	}
-	if footer != "" {
-		f.Text(2, f.Buf.H-1, footer, f.Style(ui.TextMuted, 0), f.Buf.W-4)
+	m.drawChrome(f, themes[m.theme].Name, Depths[m.depth])
+	if f.Buf.H < 6 {
 		return
 	}
-	kit.Hints(f, cell.Rect{X: 2, Y: f.Buf.H - 1, W: f.Buf.W - 4, H: 1}, []kit.Hint{
+	prev := f.Clip(cell.Rect{X: 0, Y: 1, W: f.Buf.W, H: f.Buf.H - 2})
+	m.demos[m.page].Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 4})
+	f.Restore(prev)
+}
+
+func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
+	f.FillSlot(f.Rect(), ui.Surface, 0)
+	label := theme + " · " + depth.String()
+	m.slots = layout.Row(cell.Rect{X: 2, Y: 0, W: f.Buf.W - 4, H: 1}, 2, []layout.Item{
+		{Min: 1, Max: 1, Priority: 4},
+		{Min: 8, Max: 8, Priority: 1},
+		{Min: 16, Grow: 1, Priority: 3},
+		{Min: ui.Width(label), Max: ui.Width(label), Priority: 2},
+	}, m.slots)
+	if s := m.slots[0]; !s.Empty() {
+		f.Set(s.X, 0, '◆', f.Style(ui.TextTone, 0))
+	}
+	if s := m.slots[1]; !s.Empty() {
+		f.Text(s.X, 0, "tuios/ui", f.Style(ui.TextStrong, 0), s.W)
+	}
+	m.header.Active = m.page
+	m.header.Draw(f, m.slots[2])
+	if s := m.slots[3]; !s.Empty() {
+		x := s.X + s.W
+		x -= f.TextR(x, 0, depth.String(), f.Style(ui.TextFaint, 0))
+		x -= f.TextR(x, 0, " · ", f.Style(ui.TextFaint, 0))
+		f.TextR(x, 0, theme, f.Style(ui.TextMuted, 0))
+	}
+	foot := cell.Rect{X: 2, Y: f.Buf.H - 1, W: f.Buf.W - 4, H: 1}
+	if m.footer != "" {
+		f.TextCut(foot.X, foot.Y, m.footer, f.Style(ui.TextMuted, 0), foot.W)
+		return
+	}
+	kit.Hints(f, foot, []kit.Hint{
 		{Key: "tab", Label: "next page", Priority: 3},
 		{Key: "ctrl t", Label: "theme", Priority: 2},
 		{Key: "ctrl d", Label: "depth", Priority: 2},

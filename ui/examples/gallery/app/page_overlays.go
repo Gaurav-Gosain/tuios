@@ -33,8 +33,8 @@ var (
 
 func backdrop(f *ui.Frame, r cell.Rect) (runs, files cell.Rect) {
 	lw := min(64, r.W*55/100)
-	runs = cell.Rect{X: r.X + 2, Y: r.Y + 1, W: lw, H: r.H - 2}
-	files = cell.Rect{X: runs.X + lw + 2, Y: runs.Y, W: r.X + r.W - 2 - (runs.X + lw + 2), H: 14}
+	runs = cell.Rect{X: r.X + 2, Y: r.Y, W: lw, H: min(r.H, 3+len(runRows)+1)}
+	files = cell.Rect{X: runs.X + lw + 2, Y: runs.Y, W: r.X + r.W - 2 - (runs.X + lw + 2), H: min(r.H, 3+len(fileRows)+1)}
 	prev := kit.Card(f, runs, token.Surface)
 	f.Text(runs.X+2, runs.Y+1, "Recent runs", f.Style(ui.TextStrong, 0), 30)
 	f.TextR(runs.X+runs.W-2, runs.Y+1, "7 today", f.Style(ui.TextFaint, 0))
@@ -149,9 +149,8 @@ func (d *dialogDemo) Draw(f *ui.Frame, r cell.Rect) {
 }
 
 type menuDemo struct {
-	m     kit.Menu
-	files cell.Rect
-	now   time.Time
+	m   kit.Menu
+	now time.Time
 }
 
 func newMenuDemo() Demo {
