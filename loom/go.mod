@@ -9,11 +9,11 @@ require (
 	github.com/charmbracelet/x/term v0.2.2
 	golang.org/x/image v0.45.0
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
-	tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e
+	tuios.dev/plot v0.2.3-0.20261217165318-a4f3b93afae3
 	tuios.dev/shot v0.2.0
 	tuios.dev/sketch v0.4.1-0.20261217153059-476eede798fe
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
-	tuios.dev/ui v0.0.0-20261217161338-85f6287ff2da
+	tuios.dev/ui v0.0.0-20261217165318-a58262403d42
 )
 
 require (
