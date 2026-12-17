@@ -21,6 +21,7 @@ type Look struct {
 type slotKey struct {
 	slot ui.Slot
 	g    token.Ground
+	st   token.State
 }
 
 var looks struct {
@@ -34,6 +35,11 @@ var looks struct {
 // on. It keeps each answer until the palette changes, so a caller can ask
 // for it every frame.
 func Slot(p chromekit.Palette, name string, tone ui.Tone, on color.Color) Look {
+	return SlotIn(p, name, tone, 0, on)
+}
+
+// SlotIn is Slot in state st, such as a selected or hovered list row.
+func SlotIn(p chromekit.Palette, name string, tone ui.Tone, st token.State, on color.Color) Look {
 	fit := Theme(p)
 	memo.Lock()
 	defer memo.Unlock()
@@ -42,12 +48,12 @@ func Slot(p chromekit.Palette, name string, tone ui.Tone, on color.Color) Look {
 		looks.frame = ui.NewFrame(1, 1, fit)
 		looks.m = make(map[slotKey]Look, 16)
 	}
-	k := slotKey{ui.SlotOf(name).Tone(tone), groundOf(p, on)}
+	k := slotKey{ui.SlotOf(name).Tone(tone), groundOf(p, on), st}
 	if l, ok := looks.m[k]; ok {
 		return l
 	}
 	f := looks.frame
-	s := f.Buf.Tab.StyleOf(f.StyleOn(k.slot, k.g, 0))
+	s := f.Buf.Tab.StyleOf(f.StyleOn(k.slot, k.g, st))
 	l := Look{Fg: Color(s.Fg), Bg: Color(s.Bg), Bold: s.Attrs&cell.Bold != 0, Reverse: s.Attrs&cell.Reverse != 0}
 	if l.Bg == nil && !l.Reverse {
 		l.Bg = on
