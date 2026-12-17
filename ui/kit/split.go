@@ -10,9 +10,11 @@ import (
 )
 
 var (
-	splitHandle = ui.DefineSlot("split.handle", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
-	splitHover  = ui.DefineSlot("split.handle.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Strong})
-	splitDrag   = ui.DefineSlot("split.handle.drag", ui.Spec{Bg: ui.Fill, Fg: ui.Ring})
+	splitHandle    = ui.DefineSlot("split.handle", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
+	splitHover     = ui.DefineSlot("split.handle.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Strong})
+	splitDrag      = ui.DefineSlot("split.handle.drag", ui.Spec{Bg: ui.Fill, Fg: ui.Ring})
+	splitGrip      = ui.DefineSlot("split.grip", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
+	splitGripHover = ui.DefineSlot("split.grip.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
 )
 
 // Axis is the direction a split divides.
@@ -25,8 +27,10 @@ const (
 	Vertical
 )
 
-// Split divides a rect into two panes with a one-cell handle between them.
-// Drag the handle, or focus it and use the arrows, to resize. A double
+// Split divides a rect into two panes with a one-cell handle between them:
+// a quiet line with a grip at its middle, brighter under the pointer and
+// in the ring colour while held or focused. Drag the handle, or focus it
+// and use the arrows, to resize. A double
 // click on the handle resets the ratio. Keyboard changes and resets spring
 // to the new size under full motion; a drag follows the pointer.
 type Split struct {
@@ -41,10 +45,6 @@ type Split struct {
 	ID hit.ID
 	// Focused makes the arrows resize.
 	Focused bool
-	// Line draws a hairline in the handle at rest. Without it the handle is
-	// a gap that shows a line on hover, the way the tuios look separates
-	// surfaces.
-	Line bool
 
 	shown  motion.Spring
 	live   bool
@@ -107,33 +107,35 @@ func (s *Split) Layout(f *ui.Frame, r cell.Rect) (a, b cell.Rect) {
 	}
 	f.Region(hit.Region{Rect: s.handle, ID: s.ID, Kind: hit.Handle, Cursor: cur, Focusable: true})
 	g := glyph(f)
-	slot, ch := splitHandle, g.guide
-	if s.Axis == Vertical {
-		ch = '─'
-		if g.plain {
-			ch = '-'
-		}
-	}
+	line, grip := f.Style(splitHandle, 0), f.Style(splitGrip, 0)
 	switch {
 	case s.drag || s.Focused:
-		slot, ch = splitDrag, g.grip
-		if s.Axis == Vertical {
-			ch = g.gripH
-		}
+		line = f.Style(splitDrag, 0)
+		grip = line
 	case f.Hovered(s.ID):
-		slot = splitHover
-	case !s.Line:
-		ch = ' '
+		line, grip = f.Style(splitHover, 0), f.Style(splitGripHover, 0)
 	}
-	st := f.Style(slot, 0)
-	f.Fill(s.handle, st)
-	if ch != ' ' {
-		for i := range max(s.handle.W, s.handle.H) {
-			if s.Axis == Vertical {
-				f.Set(s.handle.X+i, s.handle.Y, ch, st)
-			} else {
-				f.Set(s.handle.X, s.handle.Y+i, ch, st)
-			}
+	f.Fill(s.handle, line)
+	hl := max(s.handle.W, s.handle.H)
+	ch, gc := g.guide, g.grip
+	if s.Axis == Vertical {
+		ch, gc = g.rule, g.gripH
+	}
+	if g.plain {
+		gc = ':'
+		if s.Axis == Vertical {
+			gc = '='
+		}
+	}
+	for i := range hl {
+		c, st := ch, line
+		if i >= hl/2-1 && i <= hl/2+1 && hl >= 5 {
+			c, st = gc, grip
+		}
+		if s.Axis == Vertical {
+			f.Set(s.handle.X+i, s.handle.Y, c, st)
+		} else {
+			f.Set(s.handle.X, s.handle.Y+i, c, st)
 		}
 	}
 	return a, b
