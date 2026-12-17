@@ -160,6 +160,7 @@ type composedLayer struct {
 	bounds image.Rectangle
 	cells  *cellLayer
 	pane   bool
+	direct int
 }
 
 func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, paneLayers int) {
@@ -170,7 +171,8 @@ type keptCanvas struct {
 	valid  bool
 	ground string
 	w, h   int
-	pane   image.Point
+	panes  []image.Point
+	sizes  []image.Point
 	layers []keptLayer
 }
 
@@ -183,11 +185,26 @@ type keptLayer struct {
 type keepRequest struct {
 	ground   ground
 	keepable bool
-	pane     *directPane
+	panes    []directPane
 }
 
-func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLayer, pane image.Point) bool {
-	if !k.valid || k.w != canvas.Width() || k.h != canvas.Height() || k.ground != g.key || k.pane != pane || len(k.layers) != len(ordered) {
+func (k *keptCanvas) paneSizes(panes []directPane) []image.Point {
+	k.sizes = k.sizes[:0]
+	for i := range panes {
+		var size image.Point
+		switch p := &panes[i]; {
+		case p.locked && p.w != nil:
+			size = image.Pt(p.w.Terminal.Width(), p.w.Terminal.Height())
+		case i < len(k.panes):
+			size = k.panes[i]
+		}
+		k.sizes = append(k.sizes, size)
+	}
+	return k.sizes
+}
+
+func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLayer, panes []image.Point) bool {
+	if !k.valid || k.w != canvas.Width() || k.h != canvas.Height() || k.ground != g.key || !slices.Equal(k.panes, panes) || len(k.layers) != len(ordered) {
 		return false
 	}
 	for i := range ordered {
@@ -199,9 +216,10 @@ func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLa
 	return true
 }
 
-func (k *keptCanvas) record(canvas *frameCanvas, g ground, ordered []composedLayer, pane image.Point) {
+func (k *keptCanvas) record(canvas *frameCanvas, g ground, ordered []composedLayer, panes []image.Point) {
 	k.valid = true
-	k.w, k.h, k.ground, k.pane = canvas.Width(), canvas.Height(), g.key, pane
+	k.w, k.h, k.ground = canvas.Width(), canvas.Height(), g.key
+	k.panes = append(k.panes[:0], panes...)
 	k.layers = k.layers[:0]
 	for i := range ordered {
 		e := &ordered[i]
@@ -243,6 +261,9 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			entry.cells = cl
 		}
 		entry.bounds = image.Rect(l.GetX(), l.GetY(), l.GetX()+l.Width(), l.GetY()+l.Height())
+		if keep != nil {
+			entry.direct = directIndex(keep.panes, l.GetID())
+		}
 		ordered = append(ordered, entry)
 	}
 	slices.SortStableFunc(ordered, func(a, b composedLayer) int {
@@ -259,17 +280,15 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	fading := m.motion.fading > 0
 	shimmer := len(m.motion.rail) > 0
 
-	var pane *directPane
-	var paneID string
-	var paneRect image.Rectangle
-	var paneSize image.Point
-	if keep != nil && keep.pane != nil && keep.pane.w != nil {
-		pane, paneID, paneRect = keep.pane, keep.pane.w.ID, paneContentRect(keep.pane.w)
-		paneSize = m.kept.pane
-		if pane.locked {
-			paneSize = image.Pt(pane.w.Terminal.Width(), pane.w.Terminal.Height())
+	var panes []directPane
+	var lone *directPane
+	if keep != nil {
+		panes = keep.panes
+		if len(panes) == 1 && panes[0].lone {
+			lone = &panes[0]
 		}
 	}
+	paneSizes := m.kept.paneSizes(panes)
 
 	quiet := keep != nil && keep.keepable && !sliding && !view.on && popup == "" && !fading && !shimmer &&
 		!m.gradient.on && m.hints == nil && m.paneLabels == nil && !m.dropZoneShown && !m.dropRingOn()
@@ -285,15 +304,15 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	drawn, reparsed := ordered[:0:0], false
 	if plain {
 		drawn = ordered[1:]
-		abovePane := false
+		var below uint64
 		for i := range drawn {
 			e := &drawn[i]
-			if e.layer == nil || e.cells == nil || (abovePane && e.bounds.Overlaps(paneRect)) {
+			if e.layer == nil || e.cells == nil || coversPane(panes, below, e.bounds) {
 				plain = false
 				break
 			}
-			if e.layer.GetID() == paneID {
-				abovePane = true
+			if e.direct > 0 {
+				below |= 1 << (e.direct - 1)
 			}
 			var fill layerFill
 			if painted {
@@ -309,20 +328,23 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	if keep != nil {
 		ground = keep.ground
 	}
-	kept := plain && !reparsed && m.kept.matches(canvas, ground, drawn, paneSize)
+	kept := plain && !reparsed && m.kept.matches(canvas, ground, drawn, paneSizes)
 	if !kept && keep != nil {
-		if pane != nil && pane.held {
-			m.saveHeldPane(canvas, paneRect)
+		if lone != nil && lone.held {
+			m.saveHeldPane(canvas, paneContentRect(lone.w))
 		}
 		canvas.ClearTo(keep.ground)
 	}
 
 	area := canvas.Bounds()
-	paneDrawn := false
-	drawPane := func(id string) {
-		if pane != nil && !paneDrawn && id == paneID {
-			m.copyDirectPane(canvas, pane, kept)
-			paneDrawn = true
+	var panesDrawn uint64
+	drawPane := func(cl *composedLayer) {
+		if cl.direct == 0 {
+			return
+		}
+		if bit := uint64(1) << (cl.direct - 1); panesDrawn&bit == 0 {
+			m.copyDirectPane(canvas, &panes[cl.direct-1], kept)
+			panesDrawn |= bit
 		}
 	}
 	for _, cl := range ordered {
@@ -343,7 +365,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 				scrimmed, chromeScrim = true, true
 			}
 			m.drawPaneLayer(canvas, cl, at, view.clip, painted, &grounds)
-			drawPane(cl.layer.GetID())
+			drawPane(&cl)
 			if chromeScrim && dialogScrim && cl.layer.GetID() == popup {
 				m.scrimDialogGround(canvas, at.Intersect(view.clip), popupDim)
 				m.dropShadow(canvas, at.Intersect(view.clip))
@@ -387,7 +409,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		if shadowed {
 			m.dropShadow(canvas, cl.bounds)
 		}
-		drawPane(cl.layer.GetID())
+		drawPane(&cl)
 		if chromeScrim && scrimmedChrome(cl.layer.GetID()) {
 			m.applyScrimIn(canvas, cl.bounds, popupDim)
 		}
@@ -424,13 +446,18 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	if !slideDrawn {
 		m.drawSlideOld(canvas, slide)
 	}
-	if pane != nil && !paneDrawn {
-		m.copyDirectPane(canvas, pane, kept)
+	if kept {
+		for i := range ordered {
+			drawPane(&ordered[i])
+		}
+	}
+	if lone != nil && panesDrawn == 0 {
+		m.copyDirectPane(canvas, lone, kept)
 	}
 	if quiet {
-		m.checkFrame(canvas, ordered, painted, &grounds, ground, pane, kept)
+		m.checkFrame(canvas, ordered, painted, &grounds, ground, panes, kept)
 	}
-	if pane != nil {
+	if lone != nil {
 		m.directHold.pure = plain
 		m.directHold.saved = nil
 	}
@@ -445,7 +472,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	switch {
 	case kept:
 	case plain:
-		m.kept.record(canvas, ground, drawn, paneSize)
+		m.kept.record(canvas, ground, drawn, paneSizes)
 	default:
 		m.kept.valid = false
 	}
@@ -534,4 +561,25 @@ func layerZ(l *lipgloss.Layer) int {
 		return 0
 	}
 	return l.GetZ()
+}
+
+func directIndex(panes []directPane, id string) int {
+	if id == "" {
+		return 0
+	}
+	for i := range panes {
+		if panes[i].w.ID == id {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func coversPane(panes []directPane, drawn uint64, r image.Rectangle) bool {
+	for i := range panes {
+		if drawn&(1<<i) != 0 && r.Overlaps(paneContentRect(panes[i].w)) {
+			return true
+		}
+	}
+	return false
 }

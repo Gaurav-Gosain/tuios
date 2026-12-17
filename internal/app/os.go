@@ -460,6 +460,7 @@ type OS struct {
 		w, h int
 	}
 	directHold             paneHold
+	direct                 paneDirect
 	keepHostPictures       atomic.Bool
 	quietFrame             bool
 	tickStats              tickStats
