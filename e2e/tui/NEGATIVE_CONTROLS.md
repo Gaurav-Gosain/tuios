@@ -22386,13 +22386,13 @@ Run on 2026-12-07 on Linux, real backend.
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWorktreeLockShowsAndUnlocks$' .
 ## TRP screen state
 
-`TestTRPStateSyncShowsTheNewestScreen` (`trp_state_test.go`) connects `tuios connect --state-sync` through an in-test UDP link of 25 ms each way at 2 Mbit/s. The far shell writes a paced flood of 2.8 MB. Fewer than half of those bytes may cross the link. The TRP server must log that the pane fell behind and caught up. Every line of the far screen must be on the client screen, and typed input must work after the flood.
+`TestTRPStateSyncShowsTheNewestScreen` (`trp_state_test.go`) connects `tuios connect --state-sync` through an in-test UDP link of 25 ms each way at 2 Mbit/s. The far shell writes a flood of 2.8 MB with one seq, faster than the link. Fewer than half of those bytes may cross the link. The TRP server must log that the pane fell behind and caught up. Every line of the far screen must be on the client screen, and typed input must work after the flood.
 
 Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the changes not yet committed.
 
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
-| The server never sends screen state | `linkConn.stateSync` forced to false in `internal/trpserver/server.go` | "the client never showed the end of the flood" | **caught** |
+| The server never sends screen state | `linkConn.stateSync` forced to false in `internal/trpserver/server.go` | "the server never logged that the pane went to screen state and caught up" | **caught** |
 | The replay at the switch back draws nothing | `keyframe(v.term)` in `internal/trpserver/state.go` cut to a bare RIS | "the client screen is not the far screen" | **caught** |
 | The client drops every screen state | `applyState` in `internal/trpclient/state.go` returns at once | "the client never showed the end of the flood" | **caught** |
 | A high lag limit | `stateLagBytes` set to 1 TiB | none: the test passes | **not caught** |

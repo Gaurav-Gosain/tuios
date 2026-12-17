@@ -140,7 +140,9 @@ func missingLines(far, near string) []string {
 // output afterwards.
 //
 // What it must do, and how each check could pass wrongly:
-//   - The flood is 2.8 MB at 2 Mbit/s: about 11 s of bytes. The bytes that
+//   - The flood is 2.8 MB at 2 Mbit/s: about 11 s of bytes. One seq writes
+//     it at once, so the pane always outruns the link, even on a slow
+//     runner where a shell loop could not. The bytes that
 //     cross the link are counted at the link, so a client that got every
 //     byte fails the byte check however fast it drew.
 //   - The server logs that it sent the pane as screen state and caught up,
@@ -153,8 +155,8 @@ func missingLines(far, near string) []string {
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP screen state"):
 //   - with linkConn.stateSync forced off in internal/trpserver/server.go, so
-//     the server never sends screen state, the client falls minutes behind
-//     and the test fails at "the client never showed the end of the flood".
+//     the server never sends screen state, the test fails at "the server
+//     never logged that the pane went to screen state and caught up".
 //   - with the keyframe in internal/trpserver/state.go cut to a bare RIS,
 //     the test fails at "the client screen is not the far screen".
 //   - with applyState in internal/trpclient/state.go returning at once, the
@@ -176,7 +178,7 @@ func TestTRPStateSyncShowsTheNewestScreen(t *testing.T) {
 
 	before := link.down.Load()
 	start := time.Now()
-	if err := term.SendKeys("clear; for i in $(seq 100 499); do seq ${i}000 ${i}999; sleep 0.01; done; echo FLOOD-$((40+2))\r"); err != nil {
+	if err := term.SendKeys("clear; seq 100000 499999; echo FLOOD-$((40+2))\r"); err != nil {
 		t.Fatalf("type the flood: %v", err)
 	}
 	if err := term.WaitForText("FLOOD-42", 60*time.Second); err != nil {
