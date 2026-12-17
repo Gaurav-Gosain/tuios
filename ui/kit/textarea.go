@@ -355,37 +355,43 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 		row := rows[t.top+vr]
 		y := tr.Y + vr
 		col := 0
+		run, runX, runW := -1, 0, 0
+		var runSt uint16
 		for i := row.Start; i < row.End; i++ {
 			g := gs[i]
 			x := tr.X + col
 			w := min(int(g.W), tr.W)
-			col += int(g.W)
 			if x+w > tr.X+tr.W {
 				break
 			}
+			col += int(g.W)
 			on := int(g.Off)
 			st := text
 			if sel && on >= lo && on < hi {
 				st = selSt
 			}
-			atCaret := focused && !t.HardwareCursor && !sel && on == caret
-			switch g.Kind {
-			case behavior.GlyphChip:
-				t.drawChip(f, x, y, g, w, sel && on >= lo && on < hi || focused && on+4 == caret)
-				continue
-			case behavior.GlyphSpace, behavior.GlyphTab:
-				if atCaret {
-					st = block
-					caretDrawn = true
-				}
-				f.Fill(cell.Rect{X: x, Y: y, W: w, H: 1}, st)
-				continue
-			}
-			if atCaret {
+			if focused && !t.HardwareCursor && !sel && on == caret {
 				st = block
 				caretDrawn = true
 			}
-			f.Text(x, y, t.Cluster(i), st, w)
+			plain := g.Kind != behavior.GlyphChip && g.Kind != behavior.GlyphTab
+			if run >= 0 && (!plain || st != runSt) {
+				f.Text(runX, y, t.Clusters(run, i), runSt, runW)
+				run = -1
+			}
+			switch {
+			case plain && run < 0:
+				run, runX, runW, runSt = i, x, w, st
+			case plain:
+				runW += w
+			case g.Kind == behavior.GlyphChip:
+				t.drawChip(f, x, y, g, w, sel && on >= lo && on < hi || focused && on+4 == caret)
+			default:
+				f.Fill(cell.Rect{X: x, Y: y, W: w, H: 1}, st)
+			}
+		}
+		if run >= 0 {
+			f.Text(runX, y, t.Clusters(run, row.End), runSt, runW)
 		}
 		if sel && row.End < len(gs) && gs[row.End].Kind == behavior.GlyphNewline {
 			if on := int(gs[row.End].Off); on >= lo && on < hi && col < tr.W {

@@ -235,6 +235,11 @@ func (e *TextEdit) Cluster(i int) string {
 	return e.text[gs[i].Off:end]
 }
 
+// Clusters is the text of glyphs i to j, not including j. It does not
+// allocate. Chips in the range come back as their placeholder runes, so a
+// caller passes only ranges without chips.
+func (e *TextEdit) Clusters(i, j int) string { return e.text[e.Offset(i):e.Offset(j)] }
+
 // Caret is the caret's byte offset into the text.
 func (e *TextEdit) Caret() int { return e.caret }
 
