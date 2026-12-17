@@ -1,12 +1,12 @@
 module tuios.dev/sketch
 
-go 1.25.0
+go 1.26.0
 
 require (
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.47.0
 	golang.org/x/term v0.45.0
-	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843
+	tuios.dev/plot v0.2.3-0.20261217144835-00c148256ff5
 )
 
 require (
@@ -16,4 +16,6 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	golang.org/x/text v0.41.0 // indirect
+	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50 // indirect
+	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 )
