@@ -14,7 +14,7 @@
 |│    internal/app          TestDockClick                  840ms  │|
 |│    vt                    TestKittyPlaceholder           120ms  │|
 |│                                                                │|
-|│   r  Rerun failed    o  Open log                esc close  │|
+|│   r  Rerun failed    o  Open log                esc close  │|
 |│                                                                │|
 |╰────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -33,7 +33,7 @@
 |addddeeeeeeeeeeeeddddddddddqqqqqqqqqqqqqddddddddddddddddddqqqqqdda|
 |addddeeddddddddddddddddddddqqqqqqqqqqqqqqqqqqqqdddddddddddqqqqqdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addnrnsnrrrrrnrrrrrrnsddnrnsnrrrrnrrrnsdddddddddddddddllldllllldda|
+|addrnsnntttttnttttttnrddrnsnnttttntttnrdddddddddddddddllldllllldda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -53,8 +53,9 @@ n: bg=surface
 o: fg=dim bg=surface
 p: fg=fg bg=surface bold
 q: fg=fg bg=panel
-r: fg=fg bg=surface
-s: fg=surface bg=panel
+r: fg=surface bg=panel
+s: fg=fg bg=surface faint
+t: fg=fg bg=surface
 === 256 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
@@ -71,7 +72,7 @@ s: fg=surface bg=panel
 |│    internal/app          TestDockClick                  840ms  │|
 |│    vt                    TestKittyPlaceholder           120ms  │|
 |│                                                                │|
-|│   r  Rerun failed    o  Open log                esc close  │|
+|│   r  Rerun failed    o  Open log                esc close  │|
 |│                                                                │|
 |╰────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -90,7 +91,7 @@ s: fg=surface bg=panel
 |addddeeeeeeeeeeeeddddddddddqqqqqqqqqqqqqddddddddddddddddddqqqqqdda|
 |addddeeddddddddddddddddddddqqqqqqqqqqqqqqqqqqqqdddddddddddqqqqqdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addrsrirsssssrssssssriddrsrirssssrsssridddddddddddddddllldllllldda|
+|addirsrrtttttrttttttriddirsrrttttrtttridddddddddddddddllldllllldda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -111,7 +112,8 @@ o: fg=dim bg=surface
 p: fg=fg bg=surface bold
 q: fg=fg bg=panel
 r: bg=success-tint
-s: fg=fg bg=success-tint
+s: fg=fg bg=success-tint faint
+t: fg=fg bg=success-tint
 === 16 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
@@ -128,7 +130,7 @@ s: fg=fg bg=success-tint
 |│    internal/app          TestDockClick                  840ms  │|
 |│    vt                    TestKittyPlaceholder           120ms  │|
 |│                                                                │|
-|│   r [ Rerun failed ]   o [ Open log ]               esc close  │|
+|│  [ r  Rerun failed ]  [ o  Open log ]               esc close  │|
 |│                                                                │|
 |╰────────────────────────────────────────────────────────────────╯|
 --- styles
@@ -147,7 +149,7 @@ s: fg=fg bg=success-tint
 |a    dddddddddddd          nnnnnnnnnnnnn                  nnnnn  a|
 |a    dd                    nnnnnnnnnnnnnnnnnnnn           nnnnn  a|
 |a                                                                a|
-|a  kkkh              h  kkkh          h               hhh hhhhh  a|
+|a  h o               h  h o           h               hhh hhhhh  a|
 |a                                                                a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -164,6 +166,7 @@ k: reverse
 l: fg=dim reverse
 m: fg=dim bold reverse
 n: fg=fg
+o: faint
 === ascii 66x18
 |+- go test ./... ---------------------- from claude in api-auth -+|
 ||                                                                ||
@@ -180,7 +183,7 @@ n: fg=fg
 ||    internal/app          TestDockClick                  840ms  ||
 ||    vt                    TestKittyPlaceholder           120ms  ||
 ||                                                                ||
-||   r [ Rerun failed ]   o [ Open log ]               esc close  ||
+||  [ r  Rerun failed ]  [ o  Open log ]               esc close  ||
 ||                                                                ||
 |+----------------------------------------------------------------+|
 --- styles
@@ -199,7 +202,7 @@ n: fg=fg
 |                                                                  |
 |                                                                  |
 |                                                                  |
-|   bbbd              d  bbbd          d                           |
+|   d d               d  d d           d                           |
 |                                                                  |
 |                                                                  |
 a: bold

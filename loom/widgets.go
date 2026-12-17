@@ -7,8 +7,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
 	"tuios.dev/ui/token"
 )
@@ -252,13 +254,25 @@ func (w *badgeWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 }
 
 func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
-	if !w.block {
-		g, st := s.kitGround(b)
-		if f, prev, ok := c.kit(r, g, st); ok {
-			kit.Badge(f, r.Min.X, r.Min.Y, w.label, toneOf(w.role))
-			f.Restore(prev)
-			return
+	g, st := s.kitGround(b)
+	if f, prev, ok := c.kit(r, g, st); ok {
+		tone := toneOf(w.role)
+		switch {
+		case !w.block:
+			kit.Badge(f, r.Min.X, r.Min.Y, w.label, tone)
+		case f.Flat():
+			f.Text(r.Min.X+1, r.Min.Y, w.label, f.Style(ui.TextTone.Tone(tone), 0), r.Dx()-2)
+		default:
+			cp, body := f.Style(slotBadgeCap.Tone(tone), 0), f.Style(slotBadge.Tone(tone), 0)
+			f.Fill(cell.Rect{X: r.Min.X + 1, Y: r.Min.Y, W: r.Dx() - 2, H: 1}, body)
+			f.Set(r.Min.X, r.Min.Y, f.Glyph.CapL, cp)
+			f.Set(r.Max.X-1, r.Min.Y, f.Glyph.CapR, cp)
+			bold := f.Buf.Tab.StyleOf(body)
+			bold.Attrs |= cell.Bold
+			f.Text(r.Min.X+2, r.Min.Y, w.label, f.Buf.Tab.Style(bold), r.Dx()-4)
 		}
+		f.Restore(prev)
+		return
 	}
 	tint := ""
 	switch w.role {
@@ -270,8 +284,7 @@ func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if w.block {
 		c.fill(r, tint)
 	}
-	st := style{fg: w.role, bg: tint, attrs: attrBold}
-	c.drawLine(r.Min.X, r.Min.Y, r.Dx(), plainLine(w.text(s), st), alignLeft)
+	c.drawLine(r.Min.X, r.Min.Y, r.Dx(), plainLine(w.text(s), style{fg: w.role, bg: tint, attrs: attrBold}), alignLeft)
 }
 
 type statWidget struct {
@@ -501,13 +514,7 @@ func (w *buttonWidget) spans(s *Surface) line {
 	return append(l, span{text: " " + w.label + " ", st: style{fg: labelFg, bg: labelBg}})
 }
 
-func (w *buttonWidget) width() int {
-	n := kit.ButtonWidth(w.label)
-	if w.key != "" {
-		n += kit.KbdWidth(w.key)
-	}
-	return n
-}
+func (w *buttonWidget) width() int { return kit.ButtonKeyWidth(w.key, w.label) }
 
 func (w *buttonWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	return min(w.width(), maxW), 1
@@ -530,11 +537,7 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if w.disabled {
 		state |= token.Disabled
 	}
-	x := r.Min.X
-	if w.key != "" {
-		x += kit.Kbd(f, x, r.Min.Y, w.key)
-	}
-	kit.Button(f, x, r.Min.Y, w.label, kind, state)
+	kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
 	f.Restore(prev)
 }
 

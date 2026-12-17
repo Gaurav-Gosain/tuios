@@ -2,58 +2,61 @@
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddcaaaaaaaaaaaaaaaaaaaa|
+|acadddddedddddddddddaaaaaaaaaaaaaaaaaaca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=panel bold
+c: fg=panel bg=panel
 d: fg=panel bg=panel bold
+e: bg=panel bold
 === truecolor 40x6 at 500ms
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddceeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeeeddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg={57 86 80 255} bg=panel
+d: bg={57 86 80 255}
+e: fg=success bg={57 86 80 255} bold
+f: bg={57 86 80 255} bold
 === truecolor 40x6 at 1.08s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddceeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeeeddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg={57 86 80 255} bg=panel
+d: bg={57 86 80 255}
+e: fg=success bg={57 86 80 255} bold
+f: bg={57 86 80 255} bold
 === truecolor 40x6 at 1.3s
 |                                        |
 | Settings                               |
@@ -74,114 +77,120 @@ b: fg=fg bg=panel
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddcaaaaaaaaaaaaaaaaaaaaa|
+|acadddddeddddddddddaaaaaaaaaaaaaaaaaaaca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=panel bold
+c: fg=panel bg=panel
 d: fg=panel bg=panel bold
+e: bg=panel bold
 === truecolor 40x6 at 1.48s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddceeeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeedddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg={53 68 69 255} bold
-d: fg={47 217 157 255} bg={53 68 69 255} bold
-e: bg={53 68 69 255}
+c: fg={55 78 75 255} bg=panel
+d: bg={55 78 75 255}
+e: fg={46 219 158 255} bg={55 78 75 255} bold
+f: bg={55 78 75 255} bold
 === truecolor 40x6 at 1.7s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddceeeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeedddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg={57 86 80 255} bg=panel
+d: bg={57 86 80 255}
+e: fg=success bg={57 86 80 255} bold
+f: bg={57 86 80 255} bold
 === 256 40x6 at 0s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddcaaaaaaaaaaaaaaaaaaaa|
+|acadddddedddddddddddaaaaaaaaaaaaaaaaaaca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=panel bold
+c: fg=panel bg=panel
 d: fg=panel bg=panel bold
+e: bg=panel bold
 === 256 40x6 at 500ms
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddceeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeeeddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg=edge bg=panel
+d: bg=edge
+e: fg=success bg=edge bold
+f: bg=edge bold
 === 256 40x6 at 1.08s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved config.toml                     |
+|  Saved config.toml                   |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcdddddddddddceeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeeeddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg=edge bg=panel
+d: bg=edge
+e: fg=success bg=edge bold
+f: bg=edge bold
 === 256 40x6 at 1.3s
 |                                        |
 | Settings                               |
@@ -202,58 +211,61 @@ b: fg=fg bg=panel
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddcaaaaaaaaaaaaaaaaaaaaa|
+|acadddddeddddddddddaaaaaaaaaaaaaaaaaaaca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=panel bold
+c: fg=panel bg=panel
 d: fg=panel bg=panel bold
+e: bg=panel bold
 === 256 40x6 at 1.48s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddceeeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeedddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=78 bg=success-tint bold
-e: bg=success-tint
+c: fg=success-tint bg=panel
+d: bg=success-tint
+e: fg=78 bg=success-tint bold
+f: bg=success-tint bold
 === 256 40x6 at 1.7s
 |                                        |
 | Settings                               |
 |                                        |
-|  Saved theme.toml                      |
+|  Saved theme.toml                    |
 |                                        |
 |                                        |
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|acdddddcddddddddddceeeeeeeeeeeeeeeeeeeea|
+|acdeeeeefeeeeeeeeeedddddddddddddddddddca|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=fg bg=panel
-c: bg=success-tint bold
-d: fg=success bg=success-tint bold
-e: bg=success-tint
+c: fg=edge bg=panel
+d: bg=edge
+e: fg=success bg=edge bold
+f: bg=edge bold
 === 16 40x6 at 0s
 |                                        |
 | Settings                               |
@@ -273,36 +285,34 @@ a: fg=fg
 |                                        |
 | Settings                               |
 |                                        |
-| Saved config.toml                      |
+|  Saved config.toml                     |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 | aaaaaaaa                               |
 |                                        |
-| bbbbbcbbbbbbbbbbb                      |
+|  bbbbb bbbbbbbbbbb                     |
 |                                        |
 |                                        |
 a: fg=fg
-b: fg=success bold
-c: bold
+b: fg=2
 === 16 40x6 at 1.08s
 |                                        |
 | Settings                               |
 |                                        |
-| Saved config.toml                      |
+|  Saved config.toml                     |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 | aaaaaaaa                               |
 |                                        |
-| bbbbbcbbbbbbbbbbb                      |
+|  bbbbb bbbbbbbbbbb                     |
 |                                        |
 |                                        |
 a: fg=fg
-b: fg=success bold
-c: bold
+b: fg=2
 === 16 40x6 at 1.3s
 |                                        |
 | Settings                               |
@@ -337,36 +347,34 @@ a: fg=fg
 |                                        |
 | Settings                               |
 |                                        |
-| Saved theme.toml                       |
+|  Saved theme.toml                      |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 | aaaaaaaa                               |
 |                                        |
-| bbbbbcbbbbbbbbbb                       |
+|  bbbbb bbbbbbbbbb                      |
 |                                        |
 |                                        |
 a: fg=fg
-b: fg=success bold
-c: bold
+b: fg=2
 === 16 40x6 at 1.7s
 |                                        |
 | Settings                               |
 |                                        |
-| Saved theme.toml                       |
+|  Saved theme.toml                      |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 | aaaaaaaa                               |
 |                                        |
-| bbbbbcbbbbbbbbbb                       |
+|  bbbbb bbbbbbbbbb                      |
 |                                        |
 |                                        |
 a: fg=fg
-b: fg=success bold
-c: bold
+b: fg=2
 === ascii 40x6 at 0s
 |                                        |
 | Settings                               |
@@ -386,14 +394,14 @@ c: bold
 |                                        |
 | Settings                               |
 |                                        |
-| [Saved config.toml]                    |
+|  Saved config.toml                     |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 |                                        |
 |                                        |
-| aaaaaaaaaaaaaaaaaaa                    |
+|  aaaaaaaaaaaaaaaaa                     |
 |                                        |
 |                                        |
 a: bold
@@ -401,14 +409,14 @@ a: bold
 |                                        |
 | Settings                               |
 |                                        |
-| [Saved config.toml]                    |
+|  Saved config.toml                     |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 |                                        |
 |                                        |
-| aaaaaaaaaaaaaaaaaaa                    |
+|  aaaaaaaaaaaaaaaaa                     |
 |                                        |
 |                                        |
 a: bold
@@ -446,14 +454,14 @@ a: bold
 |                                        |
 | Settings                               |
 |                                        |
-| [Saved theme.toml]                     |
+|  Saved theme.toml                      |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 |                                        |
 |                                        |
-| aaaaaaaaaaaaaaaaaa                     |
+|  aaaaaaaaaaaaaaaa                      |
 |                                        |
 |                                        |
 a: bold
@@ -461,14 +469,14 @@ a: bold
 |                                        |
 | Settings                               |
 |                                        |
-| [Saved theme.toml]                     |
+|  Saved theme.toml                      |
 |                                        |
 |                                        |
 --- styles
 |                                        |
 |                                        |
 |                                        |
-| aaaaaaaaaaaaaaaaaa                     |
+|  aaaaaaaaaaaaaaaa                      |
 |                                        |
 |                                        |
 a: bold

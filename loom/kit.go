@@ -58,6 +58,11 @@ func (s *Surface) kitGround(b *box) (token.Ground, token.State) {
 	return token.Canvas, 0
 }
 
+var (
+	slotBadge    = ui.SlotOf("badge")
+	slotBadgeCap = ui.SlotOf("badge.cap")
+)
+
 func toneOf(role string) ui.Tone {
 	switch role {
 	case "accent", "accent-bright":

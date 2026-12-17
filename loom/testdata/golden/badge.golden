@@ -1,11 +1,11 @@
 === truecolor 40x3
 |↑2 ●3 2 risky v0.11 info      |
 |                                        |
-| Deployed v0.11.0                       |
+| Deployed v0.11.0                     |
 --- styles
 |abbacdeedcfghgggggfcijjjjjickllllkcccccc|
 |cccccccccccccccccccccccccccccccccccccccc|
-|mnnnnnnnnmnnnnnnnmoooooooooooooooooooooo|
+|amnnnnnnnnonnnnnnnmmmmmmmmmmmmmmmmmmmmma|
 a: fg={57 86 80 255} bg=panel
 b: fg=success bg={57 86 80 255}
 c: bg=panel
@@ -18,17 +18,17 @@ i: fg={56 55 95 255} bg=panel
 j: fg={138 134 255 255} bg={56 55 95 255}
 k: fg=heat1 bg=panel
 l: fg=info bg=heat1
-m: bg=success-tint bold
-n: fg=success bg=success-tint bold
-o: bg=success-tint
+m: bg={57 86 80 255}
+n: fg=success bg={57 86 80 255} bold
+o: bg={57 86 80 255} bold
 === 256 40x3
 |↑2 ●3 2 risky v0.11 info      |
 |                                        |
-| Deployed v0.11.0                       |
+| Deployed v0.11.0                     |
 --- styles
 |abbacdeedcdfgfffffdchiiiiihcdjjjjdcccccc|
 |cccccccccccccccccccccccccccccccccccccccc|
-|kllllllllklllllllkgggggggggggggggggggggg|
+|akllllllllmlllllllkkkkkkkkkkkkkkkkkkkkka|
 a: fg=edge bg=panel
 b: fg=success bg=edge
 c: bg=panel
@@ -39,31 +39,30 @@ g: bg=success-tint
 h: fg=surface bg=panel
 i: fg=141 bg=surface
 j: fg=info bg=success-tint
-k: bg=success-tint bold
-l: fg=success bg=success-tint bold
+k: bg=edge
+l: fg=success bg=edge bold
+m: bg=edge bold
 === 16 40x3
 | ↑2   ●3   2 risky   v0.11   info       |
 |                                        |
-|Deployed v0.11.0                        |
+| Deployed v0.11.0                       |
 --- styles
 | aa   bb   c ccccc   ddddd   eeee       |
 |                                        |
-|ffffffffgfffffff                        |
+| aaaaaaaa aaaaaaa                       |
 a: fg=2
 b: fg=3
 c: fg=error
 d: fg=accent-bright
 e: fg=info
-f: fg=success bold
-g: bold
 === ascii 40x3
 | ↑2   ●3   2 risky   v0.11   info       |
 |                                        |
-|[Deployed v0.11.0]                      |
+| Deployed v0.11.0                       |
 --- styles
 | aa   bb   ccccccc                      |
 |                                        |
-|aaaaaaaaaaaaaaaaaa                      |
+| aaaaaaaaaaaaaaaa                       |
 a: bold
 b: underline
 c: bold underline
