@@ -187,7 +187,6 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 	}
 	if d.Body != nil && d.BodyH > 0 {
 		d.Body(f, cell.Rect{X: x, Y: y, W: inner, H: d.BodyH})
-		y += d.BodyH + 1
 	}
 	by := r.Y + r.H - 2
 	bx := r.X + r.W - 3
