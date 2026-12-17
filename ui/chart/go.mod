@@ -3,7 +3,7 @@ module tuios.dev/ui/chart
 go 1.26.0
 
 require (
-	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
+	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
 	tuios.dev/plot v0.2.3-0.20261217171550-7a4a45f69da6
 	tuios.dev/ui v0.0.0-20261217165318-a58262403d42
 )
