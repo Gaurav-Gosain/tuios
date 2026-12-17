@@ -472,8 +472,12 @@ func (f *Fitted) fitColor(t *Theme) {
 	}
 	a := t.fam[Accent].Lab()
 	canvas := shown(f.fill[Canvas][0].Bg)
+	l := max(a.L, 0.72)
+	if t.ground.Lab().L > 0.6 {
+		l = min(a.L, 0.55)
+	}
 	for i := range f.series {
-		c := LCh(a.L, max(a.Chroma(), 0.08), a.Hue()+float64(i)*60).RGB()
+		c := LCh(l, max(a.Chroma(), 0.08), a.Hue()+float64(i)*60).RGB()
 		f.series[i] = f.readable(c, canvas, floorFaint)
 	}
 }
@@ -567,9 +571,13 @@ func (f *Fitted) fit16(t *Theme, none bool) {
 		}
 		f.lines[g] = Lines{Border: muted.Color, Strong: Default, Ring: c(ANSI(fam[Accent]))}
 	}
-	order := [6]uint8{fam[Accent], 2, 3, 5, 6, 1}
-	for i, s := range order {
-		f.series[i] = c(ANSI(s))
+	f.series[0] = c(ANSI(fam[Accent]))
+	i := 1
+	for _, s := range [...]uint8{2, 3, 5, 6, 1, 4} {
+		if i < len(f.series) && s != fam[Accent]&7 {
+			f.series[i] = c(ANSI(s))
+			i++
+		}
 	}
 }
 
