@@ -104,6 +104,7 @@ type Theme struct {
 	ramp        [nGround]RGB
 	ansi        [16]RGB
 	ansiKnown   bool
+	exact       exact
 }
 
 // Derive builds a theme from seeds.
@@ -219,7 +220,19 @@ func (t *Theme) fill(g Ground, s State) RGB {
 		s &^= Hover | Pressed
 	}
 	c := t.ramp[g]
-	if s&Selected != 0 {
+	x := &t.exact
+	switch {
+	case s&(Selected|Focused) == Selected|Focused && x.hasFoc:
+		c = x.foc
+	case s&Selected != 0 && x.hasSel:
+		c = x.sel
+	case s&Selected == 0 && s&(Hover|Pressed) != 0 && x.hov:
+		c = x.hover
+		if s&Pressed != 0 {
+			c = t.toward(c, 0.5)
+		}
+		return c
+	case s&Selected != 0:
 		if v := c.Lab(); t.dark && v.L < liftFloor {
 			v.L = liftFloor
 			c = v.RGB()
