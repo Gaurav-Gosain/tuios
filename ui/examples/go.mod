@@ -6,10 +6,10 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	tuios.dev/cell v0.0.0-20261217073507-2c9d67926b50
-	tuios.dev/plot v0.2.3-0.20261217153044-acfb4be2690e
+	tuios.dev/plot v0.2.3-0.20261217165318-a4f3b93afae3
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261217153045-774ee106d4ad
-	tuios.dev/ui/chart v0.0.0-20261217153059-476eede798fe
+	tuios.dev/ui v0.0.0-20261217165318-a58262403d42
+	tuios.dev/ui/chart v0.0.0-20261217165327-e50c3e778ddb
 	tuios.dev/ui/tea v0.0.0-20261217144307-8f6bb017880c
 )
 
