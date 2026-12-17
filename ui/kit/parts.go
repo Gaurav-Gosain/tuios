@@ -185,9 +185,28 @@ const (
 // ButtonWidth is the width Button draws label at.
 func ButtonWidth(label string) int { return ui.Width(label) + 4 }
 
+// ButtonKeyWidth is the width ButtonKey draws key and label at.
+func ButtonKeyWidth(key, label string) int {
+	if key == "" {
+		return ButtonWidth(label)
+	}
+	return ui.Width(key) + 2 + ButtonWidth(label)
+}
+
+// ButtonKey draws a pill button with its shortcut key inside the pill, in a
+// fainter ink before the label, and returns its width. An empty key draws
+// Button.
+func ButtonKey(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.State) int {
+	return button(f, x, y, key, label, kind, st)
+}
+
 // Button draws a pill button and returns its width. st carries Hover,
 // Pressed, Focused and Disabled.
 func Button(f *ui.Frame, x, y int, label string, kind ButtonKind, st token.State) int {
+	return button(f, x, y, "", label, kind, st)
+}
+
+func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.State) int {
 	tone := ui.Neutral
 	switch kind {
 	case Primary:
@@ -226,7 +245,16 @@ func Button(f *ui.Frame, x, y int, label string, kind ButtonKind, st token.State
 	}
 	f.Set(x, y, l, cp)
 	f.Set(x+1, y, ' ', body)
-	n := f.Text(x+2, y, label, body, 64)
+	k := 0
+	if key != "" {
+		ks := f.Buf.Tab.StyleOf(body)
+		ks.Attrs |= cell.Faint
+		k = f.Text(x+2, y, key, f.Buf.Tab.Style(ks), 16)
+		f.Set(x+2+k, y, ' ', body)
+		f.Set(x+3+k, y, ' ', body)
+		k += 2
+	}
+	n := f.Text(x+2+k, y, label, body, 64) + k
 	f.Set(x+2+n, y, ' ', body)
 	f.Set(x+3+n, y, r, cp)
 	return n + 4

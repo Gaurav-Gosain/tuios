@@ -35,6 +35,9 @@ func TestBadgeAndButtonWidths(t *testing.T) {
 		if w := Badge(f, 0, 0, "done", ui.Success); w != BadgeWidth(f, "done") {
 			t.Fatalf("%v: Badge drew %d, BadgeWidth says %d", d, w, BadgeWidth(f, "done"))
 		}
+		if w := ButtonKey(f, 0, 0, "r", "Start", Primary, 0); w != ButtonKeyWidth("r", "Start") {
+			t.Fatalf("%v: ButtonKey drew %d, ButtonKeyWidth says %d", d, w, ButtonKeyWidth("r", "Start"))
+		}
 		if w := Button(f, 0, 0, "Start", Primary, 0); w != ButtonWidth("Start") {
 			t.Fatalf("%v: Button drew %d, ButtonWidth says %d", d, w, ButtonWidth("Start"))
 		}
