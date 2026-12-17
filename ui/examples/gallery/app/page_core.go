@@ -5,6 +5,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/chart"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
 	"tuios.dev/ui/layout"
@@ -147,11 +148,11 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 				f.TextCut(sx+1, y, "2 working", f.Style(ui.TextMuted, 0), r.X+r.W-sx-1)
 				y += 2
 				f.Text(r.X, y, "CPU", f.Style(ui.TextMuted, 0), 10)
-				kit.Sparkline(f, r.X+10, y, bw, cpu, ui.Info)
+				chart.Sparkline(f, r.X+10, y, bw, cpu, ui.Info)
 				f.TextR(r.X+r.W, y, "31%", f.Style(ui.TextInk, 0))
 				y++
 				f.Text(r.X, y, "Memory", f.Style(ui.TextMuted, 0), 10)
-				kit.Sparkline(f, r.X+10, y, bw, cpu[3:], ui.Accent)
+				chart.Sparkline(f, r.X+10, y, bw, cpu[3:], ui.Accent)
 				f.TextR(r.X+r.W, y, "64 MB", f.Style(ui.TextInk, 0))
 			}},
 		{title: "Keys and hints", rows: func(w int) int { return flowRows(w, 1, kw) + 3 },

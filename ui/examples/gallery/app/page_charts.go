@@ -2,6 +2,9 @@ package app
 
 import (
 	"math"
+	"strconv"
+
+	"tuios.dev/ui/layout"
 
 	"tuios.dev/cell"
 	"tuios.dev/plot"
@@ -31,27 +34,13 @@ var (
 )
 
 type chartsDemo struct {
+	cols, rows, cards                  []cell.Rect
 	line, bars, mirror, pie, heat, row *plot.Grid
 	rx, tx                             []float64
 }
 
 func (d *chartsDemo) Update(ui.Event) ui.Action { return ui.Action{} }
 
-// chartCards splits r into cols by rows cards with a gap, as rects.
-func chartCards(r cell.Rect, cols, rows int) []cell.Rect {
-	gw := (r.W - 2 - 2*(cols-1)) / cols
-	gh := (r.H - 2 - 2*(rows-1)) / rows
-	var out []cell.Rect
-	for j := range rows {
-		for i := range cols {
-			out = append(out, cell.Rect{X: r.X + 1 + i*(gw+2), Y: r.Y + 1 + j*(gh+2), W: gw, H: gh})
-		}
-	}
-	return out
-}
-
-// chartCard draws a card with a title and returns the rect a chart fills,
-// and the context to put back.
 func chartCard(f *ui.Frame, r cell.Rect, name, note string) (cell.Rect, ui.Ctx) {
 	if r.Empty() {
 		return cell.Rect{}, f.On(f.G, f.S)
@@ -61,27 +50,40 @@ func chartCard(f *ui.Frame, r cell.Rect, name, note string) (cell.Rect, ui.Ctx) 
 	return cell.Rect{X: r.X + 2, Y: r.Y + 2, W: max(r.W-4, 0), H: max(r.H-3, 0)}, prev
 }
 
-// layout gives six cards: three by two when there is room, else two by
-// two, and the last two cards get no room.
-func layout(r cell.Rect) []cell.Rect {
-	if r.W >= 100 && r.H >= 26 {
-		return chartCards(r, 3, 2)
+func chartGrid(r cell.Rect, cols, rows, out []cell.Rect) ([]cell.Rect, []cell.Rect, []cell.Rect) {
+	in := layout.Inset(r, 1, 2, 0, 2)
+	cols = layout.Grid(in, 2, 34, 3, cols)
+	n := (6 + len(cols) - 1) / len(cols)
+	items := make([]layout.Item, n)
+	for i := range items {
+		items[i] = layout.Item{Min: 8, Grow: 1, Priority: n - i}
 	}
-	return append(chartCards(r, 2, 2), cell.Rect{}, cell.Rect{})
+	rows = layout.Column(in, 2, items, rows)
+	out = out[:0]
+	for i := range 6 {
+		c, rw := i%len(cols), i/len(cols)
+		if rw >= len(rows) || rows[rw].Empty() {
+			out = append(out, cell.Rect{})
+			continue
+		}
+		out = append(out, cell.Rect{X: cols[c].X, Y: rows[rw].Y, W: cols[c].W, H: rows[rw].H})
+	}
+	return cols, rows, out
 }
 
 func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
-	cards := layout(r)
+	d.cols, d.rows, d.cards = chartGrid(r, d.cols, d.rows, d.cards)
+	cards := d.cards
 	m := chart.Mode(f)
 
 	in, prev := chartCard(f, cards[0], "Frame time", "ms")
-	d.line = plot.Line{Axis: in.W >= 24, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line, in.W, in.H, m)
+	d.line = plot.Line{Axis: in.W >= 24, Thick: true, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line, in.W, in.H, m)
 	chart.Draw(f, in.X, in.Y, d.line)
 	f.Restore(prev)
 
-	in, prev = chartCard(f, cards[1], "Slowest packages", "s")
+	in, prev = chartCard(f, cards[1], "Slowest packages", "over 5s in red")
 	d.bars = plot.Bar{Values: pkgTime, Labels: pkgName, Horizontal: true, Thin: true, Guide: true,
-		Roles:  []plot.Role{plot.Error, plot.Warning, plot.Series1, plot.Series1, plot.Series1},
+		Role: plot.Accent, Roles: []plot.Role{plot.Error, plot.Accent, plot.Accent, plot.Accent, plot.Accent},
 		Format: func(v float64) string { return plot.Compact(v) + "s" }}.DrawTo(d.bars, in.W, min(in.H, len(pkgTime)), m)
 	chart.Draw(f, in.X, in.Y, d.bars)
 	f.Restore(prev)
@@ -97,13 +99,15 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	chart.Draw(f, in.X, in.Y, d.mirror)
 	f.Restore(prev)
 
-	in, prev = chartCard(f, cards[3], "Languages", "lines")
-	d.pie = plot.Pie{Values: langs, Labels: langName, Donut: true}.DrawTo(d.pie, in.W, in.H, m)
-	chart.Draw(f, in.X, in.Y, d.pie)
+	in, prev = chartCard(f, cards[3], "Languages", "share of lines")
+	d.drawShares(f, in, m)
 	f.Restore(prev)
 
-	in, prev = chartCard(f, cards[4], "Commits", "by hour")
-	d.heat = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours}.DrawTo(d.heat, in.W, in.H, m)
+	in, prev = chartCard(f, cards[4], "Commits", "")
+	if !in.Empty() {
+		d.heatKey(f, cards[4], m)
+	}
+	d.heat = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours, Wide: true, NoScale: true}.DrawTo(d.heat, in.W, in.H, m)
 	chart.Draw(f, in.X, in.Y, d.heat)
 	f.Restore(prev)
 
@@ -135,6 +139,7 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 }
 
 type moreChartsDemo struct {
+	cols, rows, cards                   []cell.Rect
 	area, bar, hist, radar, tree, world *plot.Grid
 	treemap                             plot.Treemap
 	hvals                               []float64
@@ -143,7 +148,8 @@ type moreChartsDemo struct {
 func (d *moreChartsDemo) Update(ui.Event) ui.Action { return ui.Action{} }
 
 func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
-	cards := layout(r)
+	d.cols, d.rows, d.cards = chartGrid(r, d.cols, d.rows, d.cards)
+	cards := d.cards
 	m := chart.Mode(f)
 	if d.hvals == nil {
 		for i := range 240 {
@@ -171,19 +177,75 @@ func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	chart.Draw(f, in.X, in.Y, d.hist)
 	f.Restore(prev)
 
-	in, prev = chartCard(f, cards[3], "Agents", "five axes")
-	d.radar = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
-		Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar, in.W, in.H, m)
-	chart.Draw(f, in.X, in.Y, d.radar)
-	f.Restore(prev)
-
 	in, prev = chartCard(f, cards[4], "Code size", "lines")
 	d.tree = d.treemap.DrawTo(d.tree, in.W, in.H, m)
 	chart.Draw(f, in.X, in.Y, d.tree)
 	f.Restore(prev)
 
-	in, prev = chartCard(f, cards[5], "Visitors", "by country")
+	in, prev = chartCard(f, cards[3], "Visitors", "by country")
 	d.world = plot.Map{Values: map[string]float64{"US": 410, "DE": 120, "IN": 90, "BR": 30, "JP": 60, "AE": 25, "AU": 12, "GB": 80}, Log: true}.DrawTo(d.world, in.W, in.H, m)
 	chart.Draw(f, in.X, in.Y, d.world)
 	f.Restore(prev)
+
+	in, prev = chartCard(f, cards[5], "Agents", "five axes")
+	d.radar = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
+		Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar, in.W, in.H, m)
+	chart.Draw(f, in.X, in.Y, d.radar)
+	f.Restore(prev)
+}
+
+func (d *chartsDemo) drawShares(f *ui.Frame, in cell.Rect, m plot.Mode) {
+	if in.Empty() {
+		return
+	}
+	total := 0.0
+	for _, v := range langs {
+		total += v
+	}
+	at := 0.0
+	for i, v := range langs {
+		d.pie = plot.Span{Start: at, End: at + v, Min: 0, Max: total, Role: plot.SeriesRole(i)}.DrawTo(d.pie, in.W, m)
+		for y := range min(2, in.H) {
+			chart.Draw(f, in.X, in.Y+y, d.pie)
+		}
+		at += v
+	}
+	y := in.Y + 3
+	x := in.X
+	for i, name := range langName {
+		if y >= in.Y+in.H {
+			break
+		}
+		label := name + " " + strconv.Itoa(int(langs[i]/total*100+0.5)) + "%"
+		w := 2 + ui.Width(label)
+		if x > in.X && x+w > in.X+in.W {
+			x, y = in.X, y+1
+			if y >= in.Y+in.H {
+				break
+			}
+		}
+		d.row = d.row.Reset(1, 1)
+		d.row.Text(0, 0, "■", plot.SeriesRole(i), false)
+		chart.Draw(f, x, y, d.row)
+		f.Text(x+2, y, label, f.Style(ui.TextMuted, 0), in.X+in.W-x-2)
+		x += w + 2
+	}
+}
+
+func (d *chartsDemo) heatKey(f *ui.Frame, card cell.Rect, m plot.Mode) {
+	hi := "9"
+	end := card.X + card.W - 2
+	x := end - ui.Width(hi)
+	f.Text(x, card.Y, hi, f.Style(ui.TextFaint, 0), 2)
+	d.row = d.row.Reset(5, 1)
+	for i, r := range []plot.Role{plot.Heat1, plot.Heat2, plot.Heat3, plot.Heat4, plot.Heat5} {
+		g := "█"
+		if m == plot.ASCII {
+			g = [...]string{".", ":", "+", "#", "@"}[i]
+		}
+		d.row.Text(i, 0, g, r, false)
+	}
+	x -= 6
+	chart.Draw(f, x, card.Y, d.row)
+	f.Text(x-2, card.Y, "0", f.Style(ui.TextFaint, 0), 1)
 }
