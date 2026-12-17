@@ -294,6 +294,12 @@ e2e pattern="" *args:
     TUIOS_E2E=1 TUIOS_E2E_BIN={{ quote(out / "e2e/tuios") }} \
         {{ NICE }} {{ TASKSET }} go test -count=1 -timeout 40m ${pattern:+-run "$pattern"} "$@" .
 
+# Example: just e2e-changed origin/main --list
+# Run the e2e tests that the diff against a base can reach, in lanes
+[group('test')]
+e2e-changed base="origin/main" *args:
+    @{{ quote(root / "scripts/e2e-lanes.sh") }} --changed "$@"
+
 # The SDK's cargo build goes to CARGO_TARGET_DIR, else trp/sdk/rust/target.
 # Test the Rust SDK of TRP: its unit tests, the conformance suite and the e2e tests
 [group('test')]
