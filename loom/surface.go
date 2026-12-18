@@ -318,6 +318,18 @@ func (s *Surface) SetPlacement(p string) {
 	s.full = true
 }
 
+// SetGround changes the role under the whole surface, as Options.Ground
+// names it: a host that moves the surface onto another ground, such as from
+// a pane into a dialog, keeps the parts in step with it. A change repaints
+// everything; the same ground does nothing.
+func (s *Surface) SetGround(role string) {
+	if role == s.opts.Ground {
+		return
+	}
+	s.opts.Ground = role
+	s.full = true
+}
+
 // NeedsClock reports whether a binding calls ago(). Then the host calls
 // Tick about once a minute while the surface shows; otherwise the surface
 // needs no timer at all.
