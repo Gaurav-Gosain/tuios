@@ -94,8 +94,6 @@ func runTable(args []string, sio IO) int {
 	return OK
 }
 
-// printFrame draws an h row frame at the width of standard output and
-// prints it there.
 func printFrame(sio IO, accent string, h int, draw func(f *ui.Frame)) int {
 	f := ui.NewFrame(term.Width(sio.Out, 100), h, themer(accent)(nil))
 	f.Begin(time.Now())
@@ -115,7 +113,6 @@ func field(r []string, j int) string {
 	return ""
 }
 
-// compareCells orders numbers by value and the rest as text.
 func compareCells(a, b string) int {
 	fa, ea := strconv.ParseFloat(strings.TrimSpace(a), 64)
 	fb, eb := strconv.ParseFloat(strings.TrimSpace(b), 64)
@@ -131,8 +128,6 @@ func compareCells(a, b string) int {
 	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
 }
 
-// readTable reads CSV, TSV or JSON. cols, when set, names the columns and
-// every row is data.
 func readTable(data []byte, cols string) (head []string, body [][]string, err error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	trim := bytes.TrimSpace(data)

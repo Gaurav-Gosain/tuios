@@ -202,9 +202,6 @@ func (h *Host) draw(draw func(f *ui.Frame)) (time.Time, bool) {
 	return at, ok
 }
 
-// grounder gives the cells on the canvas the terminal's own background,
-// so the frame sits on the terminal as its text does, whatever colour the
-// terminal reported, or none.
 type grounder struct {
 	ids    map[uint16]uint16
 	tab    *cell.Table
@@ -264,7 +261,6 @@ func (h *Host) resize() {
 	h.Frame.Buf.TouchAll()
 }
 
-// home moves the cursor to the top left of an inline frame.
 func (h *Host) home(b []byte) []byte {
 	_, y := h.enc.Pos()
 	b = append(b, '\r')

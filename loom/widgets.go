@@ -428,6 +428,7 @@ func (s *Surface) buildCode(b *box, vars map[string]any) widget {
 	}
 	text := strings.ReplaceAll(raw.String(), "\t", "    ")
 	text = strings.TrimSuffix(strings.TrimPrefix(text, "\n"), "\n")
+	text = strings.Map(dropControl, text)
 	w := &codeWidget{lines: strings.Split(text, "\n"), diff: n.Type == "diff", src: text, lang: n.AttrString("lang")}
 	w.number = s.flag(n, "lines", vars, false)
 	w.from = s.count(n, "from", vars, 1, 1, 1e9)
@@ -858,4 +859,14 @@ func (w *treeWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 		c.text(x, y, mark, style{fg: "mute"}, 1)
 		c.drawLine(x+2, y, r.Max.X-x-2, plainLine(row.label, style{fg: "fg"}), alignLeft)
 	}
+}
+
+func dropControl(r rune) rune {
+	if r == '\n' {
+		return r
+	}
+	if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+		return -1
+	}
+	return r
 }

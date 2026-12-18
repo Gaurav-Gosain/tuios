@@ -135,7 +135,6 @@ func (c *chooser) draw(f *ui.Frame) {
 	kit.Hints(f, cell.Rect{X: 1, Y: f.Buf.H - 1, W: w - 2, H: 1}, hints, 2)
 }
 
-// label draws item i with the letters the filter matched in the accent.
 func (c *chooser) label(f *ui.Frame, x, y, room int, s string, pos []int, st token.State) {
 	ink, mark := f.Style(ui.TextInk, st), f.Style(ui.TextMatch, st)
 	at := 0
@@ -151,8 +150,6 @@ func (c *chooser) label(f *ui.Frame, x, y, room int, s string, pos []int, st tok
 	}
 }
 
-// update takes one input. It reports whether the person answered and
-// whether the list closes.
 func (c *chooser) update(ev ui.Event) (done, stop bool) {
 	cur := func() int {
 		if c.col.Len() == 0 {
@@ -216,8 +213,6 @@ func (c *chooser) any() bool {
 	return false
 }
 
-// typed reports a key that types text: a printable letter with no ctrl or
-// alt held.
 func typed(ev ui.Event) bool {
 	if ev.Text == "" || strings.Contains(ev.Key, "ctrl+") || strings.Contains(ev.Key, "alt+") {
 		return false

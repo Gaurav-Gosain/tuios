@@ -55,8 +55,6 @@ func runChart(args []string, sio IO) int {
 	})
 }
 
-// readNumbers reads one value a line, with an optional label before it, or
-// a run of values on one line.
 func readNumbers(sc *bufio.Scanner) (labels []string, values []float64) {
 	labelled := false
 	for sc.Scan() {

@@ -22,7 +22,7 @@ func newFlags(name, use, about string, io IO) *flags {
 	fs.accent = fs.String("accent", "", "the accent colour, such as #e0af68 (default: KIT_ACCENT, else blue)")
 	fs.Usage = func() {
 		var b strings.Builder
-		fmt.Fprintf(&b, "%s\n\nUsage:\n  kit %s\n\nFlags:\n", about, use)
+		fmt.Fprintf(&b, "%s\n\nUsage:\n  %s %s\n\nFlags:\n", about, io.prog, use)
 		fs.SetOutput(&b)
 		fs.PrintDefaults()
 		fs.SetOutput(io.Err)
@@ -31,8 +31,6 @@ func newFlags(name, use, about string, io IO) *flags {
 	return fs
 }
 
-// parse reads args. It reports false with the exit status when the command
-// must stop: after --help, or on a flag it cannot read.
 func (fs *flags) parse(args []string) (int, bool) {
 	err := fs.Parse(args)
 	switch {
@@ -44,7 +42,6 @@ func (fs *flags) parse(args []string) (int, bool) {
 	return 0, true
 }
 
-// open takes the terminal for an inline frame of h rows.
 func (fs *flags) open(h int) (*term.Host, int, bool) {
 	host, err := term.Open(term.Options{Height: h, Theme: themer(*fs.accent), Mouse: true})
 	if err != nil {

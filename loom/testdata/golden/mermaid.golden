@@ -54,8 +54,8 @@ c: fg=dim bg=panel
 d: fg=fg bg=panel bold
 e: fg=fg bg=panel
 f: fg=warning bg=panel
-g: bg=canvas
-h: fg=fg bg=canvas
+g: bg={34 33 43 255}
+h: fg=fg bg={34 33 43 255}
 === 256 60x24
 |                     ┌──────────────────────┐    ┌────────┐ |
 |                   ┌►│ June: north leans in │───►│ Summer │ |
@@ -112,8 +112,8 @@ c: fg=dim bg=panel
 d: fg=fg bg=panel bold
 e: fg=fg bg=panel
 f: fg=warning bg=panel
-g: bg=canvas
-h: fg=fg bg=canvas
+g: bg=235
+h: fg=fg bg=235
 === 16 60x24
 |                     ┌──────────────────────┐    ┌────────┐ |
 |                   ┌►│ June: north leans in │───►│ Summer │ |
@@ -151,8 +151,8 @@ h: fg=fg bg=canvas
 |                   aaaaaaaaaaaaaaaaaaaaaaaaaaaa             |
 |                                                            |
 |eeeeee eeee eee eeeeeeee eeeee eeeee ee eeee ee eeeeeeeee ee|
-| ddddddddd dd                                               |
-|   dddddd ddd d                                             |
+|                                                            |
+|                                                            |
 |                                                            |
 |                                                            |
 |                                                            |

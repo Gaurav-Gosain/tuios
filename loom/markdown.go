@@ -10,8 +10,6 @@ import (
 
 var slotMarkdown = ui.SlotOf("markdown")
 
-// markdownWidget draws a markdown node through kit.Markdown. A tml fence in
-// it draws live, unless the surface is itself inside Markdown.
 type markdownWidget struct {
 	md   kit.Markdown
 	meas ui.Frame

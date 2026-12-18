@@ -30,6 +30,7 @@ const (
 type IO struct {
 	In       io.Reader
 	Out, Err io.Writer
+	prog     string
 }
 
 // Std is the process's standard input, output and error.
@@ -56,6 +57,7 @@ func init() {
 // the exit status. name is how the help text calls the program, such as
 // "kit" or "tuios kit".
 func Main(name string, args []string, io IO) int {
+	io.prog = name
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		if len(args) > 1 {
 			return Main(name, []string{args[1], "--help"}, io)

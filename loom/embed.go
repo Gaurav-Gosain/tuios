@@ -8,7 +8,6 @@ import (
 	"tuios.dev/ui/token"
 )
 
-// embedRows is the most rows a TML document inside Markdown takes.
 const embedRows = 200
 
 // MarkdownEmbed returns a hook for kit.Markdown's Embed field that draws a
@@ -60,8 +59,6 @@ func (e *tmlEmbed) surface(f *ui.Frame) *Surface {
 	return e.s
 }
 
-// Height lays the document out at width w and gives the
-// natural height of its content.
 func (e *tmlEmbed) Height(f *ui.Frame, w int) int {
 	s := e.surface(f)
 	if s == nil {
@@ -78,7 +75,6 @@ func (e *tmlEmbed) Height(f *ui.Frame, w int) int {
 	return e.h
 }
 
-// Draw draws the document in r.
 func (e *tmlEmbed) Draw(f *ui.Frame, r cell.Rect) {
 	s := e.surface(f)
 	if s == nil || r.Empty() {
