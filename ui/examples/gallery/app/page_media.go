@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"image"
 	"image/color"
-	"image/color/palette"
 	"image/gif"
 	"image/jpeg"
 	"math"
@@ -72,28 +71,29 @@ var dunes = sync.OnceValue(func() []byte {
 })
 
 var orbit = sync.OnceValue(func() []byte {
-	const size, n, frames = 64, 12, 12
-	pal := append(color.Palette{color.RGBA{0, 0, 0, 0}}, palette.Plan9[1:]...)
+	const cw, ch, cols, rows, frames, steps = 10, 20, 14, 7, 16, 16
+	spots := [8][2]int{{6, 0}, {10, 1}, {12, 3}, {10, 5}, {6, 6}, {2, 5}, {0, 3}, {2, 1}}
+	pal := color.Palette{color.RGBA{0, 0, 0, 0}}
+	for s := range steps {
+		lum := float64(s+1) / steps
+		pal = append(pal, color.RGBA{uint8(70 + 180*lum), uint8(50 + 90*lum), uint8(140 + 115*lum), 255})
+	}
 	g := &gif.GIF{LoopCount: 0}
 	for fi := range frames {
-		img := image.NewPaletted(image.Rect(0, 0, size, size), pal)
-		for i := range n {
-			a := 2 * math.Pi * float64(i) / n
-			cx, cy := 32+22*math.Cos(a), 32+22*math.Sin(a)
-			k := (fi - i + n) % n
-			lum := 1 - float64(k)/n
-			c := color.RGBA{uint8(110 + 140*lum), uint8(80 + 60*lum), 255, 255}
-			r := 3 + 3*lum
-			for y := range size {
-				for x := range size {
-					if math.Hypot(float64(x)-cx, float64(y)-cy) <= r {
-						img.Set(x, y, c)
-					}
+		img := image.NewPaletted(image.Rect(0, 0, cols*cw, rows*ch), pal)
+		head := float64(fi) * float64(len(spots)) / frames
+		for i, s := range spots {
+			k := math.Mod(head-float64(i)+2*float64(len(spots)), float64(len(spots)))
+			lum := 1 - k/float64(len(spots))
+			idx := uint8(1 + int(lum*(steps-1)+0.5))
+			for y := s[1] * ch; y < (s[1]+1)*ch; y++ {
+				for x := s[0] * cw; x < (s[0]+2)*cw; x++ {
+					img.SetColorIndex(x, y, idx)
 				}
 			}
 		}
 		g.Image = append(g.Image, img)
-		g.Delay = append(g.Delay, 8)
+		g.Delay = append(g.Delay, 6)
 		g.Disposal = append(g.Disposal, gif.DisposalBackground)
 	}
 	var b bytes.Buffer
@@ -139,8 +139,8 @@ func newMediaDemo() Demo {
 		}}, nil, nil)
 
 	anim := &kit.Image{ID: hit.Key("gallery.anim"), Name: "orbit", Data: orbit(), Alt: "Dots that chase round a ring",
-		Caption: "GIF · 12 frames a second · space pauses"}
-	d.add(panel{title: "Animated image", note: "space pauses", rows: func(int) int { return 9 },
+		Caption: "GIF · 16 frames · space pauses"}
+	d.add(panel{title: "Animated image", note: "space pauses", rows: func(int) int { return 8 },
 		draw: func(f *ui.Frame, r cell.Rect) { anim.Draw(f, r) }},
 		anim.Update, func(on bool) { anim.Focused = on })
 
