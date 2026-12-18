@@ -55,7 +55,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
 				simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
-				chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
+				logo: m.Settings.WelcomeLogo, chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
 			}
 			if m.welcome.key != key || m.welcome.box == "" {
 				m.welcome = welcomeMemo{key: key, box: m.welcomeBox(contentW, contentH)}
@@ -663,25 +663,20 @@ func (m *OS) badgeRowReserved() bool {
 }
 
 func (m *OS) welcomeBox(contentW, contentH int) string {
-	asciiArt := `████████╗██╗   ██╗██╗ ██████╗ ███████╗
-╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
-   ██║   ██║   ██║██║██║   ██║███████╗
-   ██║   ██║   ██║██║██║   ██║╚════██║
-   ██║   ╚██████╔╝██║╚██████╔╝███████║
-   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
-
-	const (
-		artCols      = 38
-		subtitleCols = 28
-		boxCols      = 6
-		boxRows      = 4
-	)
+	asciiArt := builtInWelcomeArt
+	artCols, artRows := builtInCols, builtInRows
+	if logo := strings.TrimSpace(m.Settings.WelcomeLogo); logo != "" {
+		logo = strings.Trim(logo, "\n")
+		asciiArt = logo
+		artCols = lipgloss.Width(logo)
+		artRows = lipgloss.Height(logo)
+	}
 	avail := contentW - boxCols
 	availRows := max(contentH-boxRows, 1)
 
 	ui := welcomeUI()
 	titleText := asciiArt
-	if avail < artCols || availRows < 12 {
+	if avail < artCols || availRows < artRows {
 		titleText = "TUIOS"
 	}
 	title := lipgloss.NewStyle().
@@ -748,6 +743,21 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	)
 }
 
+const (
+	builtInCols  = 38
+	builtInRows  = 12
+	subtitleCols = 28
+	boxCols      = 6
+	boxRows      = 4
+)
+
+var builtInWelcomeArt = `████████╗██╗   ██╗██╗ ██████╗ ███████╗
+╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
+   ██║   ██║   ██║██║██║   ██║███████╗
+   ██║   ██║   ██║██║██║   ██║╚════██║
+   ██║   ╚██████╔╝██║╚██████╔╝███████║
+   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
+
 type welcomeKey struct {
 	w, h   int
 	theme  uint64
@@ -756,6 +766,7 @@ type welcomeKey struct {
 	simple bool
 	ascii  bool
 	nerd   bool
+	logo   string
 	chip   overlay.Hint
 	border lipgloss.Border
 }

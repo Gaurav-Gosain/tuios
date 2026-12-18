@@ -7,6 +7,39 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
+func TestNumberedSessionSwitchKeepsWindowMode(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, `
+[appearance]
+auto_enter_terminal_on_focus = "off"
+
+[keybindings.window_management]
+select_window_1 = []
+select_window_2 = []
+switch_session_1 = ["1"]
+switch_session_2 = ["2"]
+`)
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "new", "alpha", "--detach"); err != nil {
+		t.Fatalf("create alpha: %v: %s", err, out)
+	}
+	term := startIn(t, base, startOpts{args: []string{"new", "bravo"}})
+	waitBoot(t, term)
+	windowManagementMode(t, term)
+	if err := term.SendKeys("1"); err != nil {
+		t.Fatal(err)
+	}
+	clientShows(t, base, "alpha")
+	waitWindowCount(t, term, 1, "after pressing 1")
+	if got := soleClientMode(term); got != "window_management" {
+		t.Fatalf("after pressing 1, mode is %q, want window_management", got)
+	}
+	if err := term.SendKeys("2"); err != nil {
+		t.Fatal(err)
+	}
+	clientShows(t, base, "bravo")
+}
+
 // TestSessionSwitchKeepsTheMode: next_session keeps the mode the person was
 // in. From window management mode the client lands in window management mode
 // on a session with a focused pane, and from terminal mode it lands in

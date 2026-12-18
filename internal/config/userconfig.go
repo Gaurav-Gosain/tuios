@@ -750,7 +750,10 @@ type AppearanceConfig struct {
 	PaneBackground         string `toml:"pane_background"`          // Ground behind pane content (default: empty, follows background)
 	DesktopBackground      string `toml:"desktop_background"`       // Ground behind and between panes (default: empty, follows background)
 	WindowChromeBackground string `toml:"window_chrome_background"` // Ground under pane borders and title bars (default: empty, follows background)
-	DockBackground         string `toml:"dock_background"`          // Ground under the dock (default: empty, follows background)
+	// WelcomeLogo is ASCII art the empty-workspace splash shows instead of the
+	// built-in TUIOS art. Empty (the default) keeps the built-in art.
+	WelcomeLogo    string `toml:"welcome_logo"`
+	DockBackground string `toml:"dock_background"` // Ground under the dock (default: empty, follows background)
 
 	// Legacy flat sidebar keys, superseded by the [appearance.sidebar] table.
 	// migrateLegacySidebar folds them into it and clears them, so they are read

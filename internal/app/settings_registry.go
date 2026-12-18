@@ -508,4 +508,6 @@ var settingsUIExcluded = map[string]string{
 
 	"screenshot.directory": "a write path on the server. A panel that any client can open does not show it",
 	"screenshot.font_file": "a read path on the server. A panel that any client can open does not show it",
+
+	"appearance.welcome_logo": "multi-line ASCII art. A one-line text field cannot edit it; set it in the config file",
 }
