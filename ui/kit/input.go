@@ -72,7 +72,7 @@ type Input struct {
 	touched  bool
 	off      int
 	text     cell.Rect
-	pressed  bool
+	press    behavior.Drag
 	dragAt   int
 	shake    motion.Tween
 	shakeNow bool
@@ -205,19 +205,27 @@ func (in *Input) mouse(m ui.Mouse) ui.Action {
 	inside := m.X >= t.X-1 && m.X < t.X+t.W+1 && m.Y == t.Y
 	switch {
 	case m.Action == ui.Press && m.Button == ui.Left && inside:
-		in.pressed = true
+		in.press.Press(m.X, m.Y)
 		in.place(m.X-t.X+in.off, m.Count, m.Mod&ui.Shift != 0)
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Motion && in.pressed:
+	case m.Action == ui.Motion && in.press.Held:
+		if !in.press.Move(m.X, m.Y) {
+			return ui.Action{Kind: ui.Handled}
+		}
 		col := m.X - t.X + in.off
+		switch behavior.Edge(m.X, t.X, t.X+t.W) {
+		case -1:
+			col = in.off - 1
+		case 1:
+			col = in.off + t.W
+		}
 		if in.Mask != 0 {
 			in.dragMasked(col)
 		} else {
 			in.Drag(0, col)
 		}
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Release && in.pressed:
-		in.pressed = false
+	case m.Action == ui.Release && in.press.Release():
 		return ui.Action{Kind: ui.Handled}
 	}
 	return ui.Action{}

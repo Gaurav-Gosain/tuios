@@ -150,12 +150,19 @@ type TextEdit struct {
 	// default ctrl+a selects all, as in a GUI text field. ctrl+e goes to
 	// the end of the row either way.
 	Readline bool
+	// ReadOnly makes a text the person reads and selects but does not edit:
+	// moves, selection, select all and copy work, and keys that would change
+	// the text are not handled. Insert, Paste and AddChip do nothing.
+	// SetValue still sets the text.
+	ReadOnly bool
 
 	text   string
 	caret  int
 	anchor int
 	sel    bool
 	drag   int
+	span   [2]int
+	unit   uint8
 	goal   int
 	goalOK bool
 	vert   bool
@@ -346,6 +353,9 @@ func (e *TextEdit) SetCaret(i int) {
 // Insert types s at the caret as one undo step, as keys would, in place of
 // the selection when there is one. It reports whether the text changed.
 func (e *TextEdit) Insert(s string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	s = e.clean(s)
 	if s == "" {
 		return false
@@ -357,6 +367,9 @@ func (e *TextEdit) Insert(s string) bool {
 // chip when it has more lines or characters than ChipLines or ChipChars.
 // It reports whether the text changed.
 func (e *TextEdit) Paste(s string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	s = e.clean(s)
 	if s == "" {
 		return false
@@ -387,6 +400,9 @@ func (e *TextEdit) Paste(s string) bool {
 // AddChip puts a chip with label and text at the caret as one undo step, for
 // a host that makes its own chips (an image, a file).
 func (e *TextEdit) AddChip(label, text string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	if e.size()-e.selectedBytes()+len(text) > e.maxBytes() {
 		e.notice = "The text is too long to add more."
 		return false
@@ -399,7 +415,7 @@ func (e *TextEdit) AddChip(label, text string) bool {
 // ExpandChip turns the chip before the caret back into text it holds, as one
 // undo step. It reports whether there was a chip to expand.
 func (e *TextEdit) ExpandChip() bool {
-	if e.caret == 0 {
+	if e.caret == 0 || e.ReadOnly {
 		return false
 	}
 	r, size := utf8.DecodeLastRuneInString(e.text[:e.caret])
@@ -513,6 +529,9 @@ func (e *TextEdit) Key(key, text string) Result {
 		return Result{Handled: true}
 	}
 	_, _, hasSel := e.Selection()
+	if e.ReadOnly {
+		return e.readOnlyKey(key, hasSel)
+	}
 	switch key {
 	case "ctrl+a", "super+a", "ctrl+shift+a":
 		e.SelectAll()
@@ -602,6 +621,24 @@ func (e *TextEdit) Key(key, text string) Result {
 
 func (e *TextEdit) changed(ok bool) Result { return Result{Handled: true, Changed: ok} }
 
+func (e *TextEdit) readOnlyKey(key string, hasSel bool) Result {
+	switch key {
+	case "ctrl+a", "super+a", "ctrl+shift+a":
+		e.SelectAll()
+		return Result{Handled: true}
+	case "ctrl+c", "ctrl+shift+c", "super+c", "ctrl+insert":
+		if !hasSel {
+			return Result{Handled: key != "ctrl+c"}
+		}
+		if e.Secret {
+			return Result{Handled: true}
+		}
+		e.clip = e.SelectedText()
+		return Result{Handled: true, Intent: IntentCopy}
+	}
+	return Result{}
+}
+
 func (e *TextEdit) motion(key, base string, mods keyMods, shift bool) (to int, edge Intent, ok bool) {
 	word := mods != 0 && mods&^(modAlt|modCtrl|modMeta) == 0
 	c := e.caret
@@ -663,12 +700,15 @@ func (e *TextEdit) PointAt(row, col int) int {
 }
 
 // Click places the caret at row and column, as a mouse press there does.
-// count is the press count: 2 selects the word under it and 3 its line.
-// With shift the selection runs from where it was to there.
+// count is the press count: 2 selects the word under it and 3 its line (in
+// a SingleLine editor, the whole text). With shift the selection runs from
+// where it was to there. A Drag after the press grows the selection by the
+// same unit: a character, a word or a line.
 func (e *TextEdit) Click(row, col, count int, shift bool) {
 	i := e.PointAt(row, col)
 	e.goalOK = false
 	e.joinTyping = false
+	e.unit = uint8(min(max(count, 1), 3))
 	switch {
 	case count >= 3:
 		e.anchor, e.caret = e.logicalStart(i), e.logicalEnd(i)
@@ -688,14 +728,37 @@ func (e *TextEdit) Click(row, col, count int, shift bool) {
 	if e.sel {
 		e.drag = e.anchor
 	}
+	e.span = [2]int{min(e.anchor, e.caret), max(e.anchor, e.caret)}
+	if !e.sel {
+		e.span = [2]int{e.caret, e.caret}
+	}
 	e.ver++
 }
 
 // Drag moves the caret to row and column while the button is held, selecting
-// from where the press landed.
+// from where the press landed. After a double click it selects whole words,
+// and after a triple click whole lines, keeping the first word or line.
 func (e *TextEdit) Drag(row, col int) {
 	i := e.PointAt(row, col)
-	e.anchor, e.caret, e.sel = e.drag, i, e.drag != i
+	var lo, hi int
+	switch e.unit {
+	case 2:
+		lo, hi = e.wordAround(i)
+	case 3:
+		lo, hi = e.logicalStart(i), e.logicalEnd(i)
+	default:
+		e.anchor, e.caret, e.sel = e.drag, i, e.drag != i
+		e.goalOK = false
+		e.joinTyping = false
+		e.ver++
+		return
+	}
+	if lo < e.span[0] {
+		e.anchor, e.caret = e.span[1], lo
+	} else {
+		e.anchor, e.caret = e.span[0], max(hi, e.span[1])
+	}
+	e.sel = e.anchor != e.caret
 	e.goalOK = false
 	e.joinTyping = false
 	e.ver++
