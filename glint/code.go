@@ -98,7 +98,8 @@ type sigil struct {
 
 type codeTab struct {
 	act       [256]uint8
-	act0      [256]uint8
+	opSet     [4]uint64
+	punctSet  [4]uint64
 	cb        [256]uint8
 	nameFlags uint64
 }
@@ -188,7 +189,14 @@ func (sp *codeSpec) setup() {
 	for i := 0; i < len(sp.extra); i++ {
 		sp.cb[sp.extra[i]] |= cbIdent
 	}
-	sp.act0 = sp.act
+	for c := 0; c < 256; c++ {
+		switch sp.act[c] {
+		case aOp:
+			sp.opSet[c>>6] |= 1 << (c & 63)
+		case aPunct:
+			sp.punctSet[c>>6] |= 1 << (c & 63)
+		}
+	}
 	if sp.prefixes != "" {
 		for _, b := range [...]byte{'"', '\'', '#'} {
 			sp.cb[b] |= cbAffix | cbSlowAfter
@@ -579,15 +587,11 @@ func (c *cs) step(i int, stop byte) int {
 			return -1
 		}
 		cls := Text
-		switch sp.act0[b] {
-		case aOp:
+		switch {
+		case sp.opSet[b>>6]&(1<<(b&63)) != 0:
 			cls = Operator
-		case aPunct:
+		case sp.punctSet[b>>6]&(1<<(b&63)) != 0 || b == '.':
 			cls = Punctuation
-		default:
-			if b == '.' {
-				cls = Punctuation
-			}
 		}
 		c.emit(j, cls)
 		c.val = b == ')' || b == ']' || b == '}'
