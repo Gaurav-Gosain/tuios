@@ -884,7 +884,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}()
 	}
-	m.msgClock = time.Now()
+	m.msgClock = m.now()
 	m.quietFrame = false
 	m.reportActivity(msg)
 	m.rendererRestarted(msg)

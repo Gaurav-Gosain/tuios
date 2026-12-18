@@ -3,8 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -14,12 +12,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/vt"
 )
-
-var fuzzTicks atomic.Int64
-
-func fuzzClock() time.Time {
-	return time.Unix(0, 0).Add(time.Duration(fuzzTicks.Add(16)) * time.Millisecond)
-}
 
 func vio(rule, format string, args ...any) []fuzz.Violation {
 	return []fuzz.Violation{{Rule: rule, Detail: fmt.Sprintf(format, args...)}}

@@ -3,6 +3,7 @@ package fuzz
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -112,7 +113,12 @@ type Config struct {
 	// ShrinkBudget caps predicate replays. Zero picks a default scaled to the
 	// sequence length.
 	ShrinkBudget int
-	Observer     Observer
+	// ShrinkTime caps the wall time the shrink may take. Zero means no cap.
+	// Go's fuzz engine kills a worker whose input runs for a minute, and it
+	// reruns a crasher many times to minimise its bytes, so the coverage-guided
+	// entry point needs a bound the replay count alone does not give.
+	ShrinkTime time.Duration
+	Observer   Observer
 }
 
 // Result is what a run found.
@@ -235,8 +241,12 @@ func Run(newTarget func() (Target, error), cfg Config) (Result, error) {
 			budget = 40 * len(res.Actions)
 		}
 		rule := vs[0].Rule
+		var deadline time.Time
+		if cfg.ShrinkTime > 0 {
+			deadline = time.Now().Add(cfg.ShrinkTime)
+		}
 		still := func(as []Action) bool {
-			if budget <= 0 {
+			if budget <= 0 || !deadline.IsZero() && time.Now().After(deadline) {
 				return false
 			}
 			budget--

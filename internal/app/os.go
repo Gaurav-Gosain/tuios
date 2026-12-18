@@ -1526,6 +1526,7 @@ type OS struct {
 	forceTerminalMode    bool
 	layoutInstant        bool
 	msgClock             time.Time
+	clock                func() time.Time
 
 	sessionUnarranged bool
 }

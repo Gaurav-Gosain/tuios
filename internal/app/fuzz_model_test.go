@@ -38,8 +38,9 @@ func TestFuzzModelSweep(t *testing.T) {
 }
 
 const (
-	fuzzFloorW = 60
-	fuzzFloorH = 20
+	fuzzFloorW     = 60
+	fuzzFloorH     = 20
+	fuzzShrinkTime = 15 * time.Second
 )
 
 func runFuzzSeeds(t *testing.T, first uint64, count, steps int) {
@@ -99,6 +100,7 @@ func FuzzModel(f *testing.F) {
 			fuzz.Config{
 				Actions:      fuzz.GenerateBytesFloor(in, fuzzSteps, fuzzFloorW, fuzzFloorH),
 				ShrinkBudget: 400,
+				ShrinkTime:   fuzzShrinkTime,
 				MinWidth:     fuzzFloorW,
 				MinHeight:    fuzzFloorH,
 			})
