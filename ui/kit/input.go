@@ -61,6 +61,9 @@ type Input struct {
 	// Name is the ref an agent reads the field by. A masked field gives
 	// agents its kind and label only.
 	Name string
+	// Quiet leaves the validation message out of Draw, for a Field that
+	// draws it under the control.
+	Quiet bool
 
 	message  string
 	touched  bool
@@ -81,13 +84,28 @@ func (in *Input) Message() string {
 	return in.message
 }
 
+// Reject checks the value now, as enter does. An invalid value shows its
+// message and shakes the field. It reports whether the value is valid.
+func (in *Input) Reject() bool {
+	if in.Validate == nil {
+		return true
+	}
+	in.message = in.Validate(in.Value())
+	if in.message == "" {
+		return true
+	}
+	in.touched = true
+	in.shakeNow = true
+	return false
+}
+
 // Invalid reports whether the value fails Validate.
 func (in *Input) Invalid() bool { return in.Validate != nil && in.Validate(in.Value()) != "" }
 
 // Height is the rows Draw uses below the top of r: the field, and two more
 // for the message when there is one (the bottom lip and the message line).
 func (in *Input) Height() int {
-	if in.Message() != "" {
+	if in.Message() != "" && !in.Quiet {
 		return 3
 	}
 	return 1
@@ -266,7 +284,7 @@ func (in *Input) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 	if f.Reporting() {
 		in.report(f, r, focused)
 	}
-	if msg := in.Message(); msg != "" {
+	if msg := in.Message(); msg != "" && !in.Quiet {
 		f.TextCut(r.X+1, r.Y+2, msg, f.Style(slotInputMessage, 0), r.W-1)
 	}
 }

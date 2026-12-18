@@ -2,12 +2,14 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
 	"tuios.dev/ui/layout"
+	"tuios.dev/ui/token"
 )
 
 func init() {
@@ -78,6 +80,10 @@ type formsDemo struct {
 	marks  kit.ToggleGroup
 	count  kit.NumberInput
 	delay  kit.NumberInput
+	name   kit.Input
+	branch kit.Input
+	sent   string
+	create cell.Rect
 	cols   []cell.Rect
 	hs     []int
 	panels []panel
@@ -99,6 +105,7 @@ func newFormsDemo() Demo {
 	d.addSlider()
 	d.addToggle()
 	d.addNumber()
+	d.addField()
 	d.ring.set(0)
 	return d
 }
@@ -232,4 +239,86 @@ func (d *formsDemo) addNumber() {
 			return d.delay.Update(ev)
 		},
 		func(on bool) { d.count.Focused, d.delay.Focused = on && focus == 0, on && focus == 1 })
+}
+
+func (d *formsDemo) addField() {
+	d.name = kit.Input{ID: hit.Key("gallery.field.name"), Name: "agent name", Placeholder: "fix-focus-ring", Quiet: true,
+		Validate: func(s string) string {
+			switch {
+			case s == "":
+				return "Type a name for the agent."
+			case strings.ContainsAny(s, " /"):
+				return "Use letters, digits and dashes."
+			}
+			return ""
+		}}
+	d.branch = kit.Input{ID: hit.Key("gallery.field.branch"), Name: "branch", Quiet: true,
+		Validate: func(s string) string {
+			if s == "main" {
+				return "Pick a branch other than main."
+			}
+			return ""
+		}}
+	d.branch.SetValue("main")
+	focus, on := 0, false
+	nameF := kit.Field{Label: "Name", Required: true, Help: "Shown on the pane and in the rail."}
+	branchF := kit.Field{Label: "Branch", Optional: true, Help: "A new worktree starts from it."}
+	state := func(i int) token.State {
+		if on && focus == i {
+			return token.Focused
+		}
+		return 0
+	}
+	d.add(panel{title: "Form field", note: "↵ checks", rows: func(w int) int {
+		nameF.Error, branchF.Error = d.name.Message(), d.branch.Message()
+		return nameF.Height(w, 1) + branchF.Height(w, 1) + 3
+	},
+		draw: func(f *ui.Frame, r cell.Rect) {
+			nameF.Error, branchF.Error = d.name.Message(), d.branch.Message()
+			d.name.Draw(f, nameF.Draw(f, r, 1), state(0))
+			r.Y += nameF.Height(r.W, 1) + 1
+			d.branch.Draw(f, branchF.Draw(f, r, 1), state(1))
+			y := r.Y + branchF.Height(r.W, 1) + 1
+			d.create = cell.Rect{X: r.X, Y: y, W: kit.ButtonWidth("Create"), H: 1}
+			kit.Button(f, r.X, y, "Create", kit.Primary, 0)
+			if d.sent != "" {
+				f.TextCut(r.X+d.create.W+2, y, d.sent, f.Style(ui.TextMuted, 0), r.W-d.create.W-2)
+			}
+		}},
+		func(ev ui.Event) ui.Action {
+			submit := func() ui.Action {
+				d.sent = ""
+				if kit.Check(&d.name, &d.branch) {
+					d.sent = "Started " + d.name.Value() + "."
+				}
+				return ui.Action{Kind: ui.Handled}
+			}
+			if ev.Kind == ui.MouseEvent {
+				m := ev.Mouse
+				if m.Action == ui.Press && m.X >= d.create.X && m.X < d.create.X+d.create.W && m.Y == d.create.Y {
+					return submit()
+				}
+				if a := d.name.Update(ev); a.Used() {
+					focus = 0
+					return a
+				}
+				if a := d.branch.Update(ev); a.Used() {
+					focus = 1
+					return a
+				}
+				return ui.Action{}
+			}
+			switch {
+			case ev.Is("tab"):
+				focus = 1 - focus
+				return ui.Action{Kind: ui.Handled}
+			case ev.Is("enter"):
+				return submit()
+			}
+			if focus == 0 {
+				return d.name.Update(ev)
+			}
+			return d.branch.Update(ev)
+		},
+		func(o bool) { on = o })
 }
