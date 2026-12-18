@@ -16,6 +16,7 @@ var (
 	tableSort  = ui.DefineSlot("table.head.sorted", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
 	tableArrow = ui.DefineSlot("table.head.arrow", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 	tableEdge  = ui.DefineSlot("table.head.edge", ui.Spec{Bg: ui.Fill, Fg: ui.Strong})
+	tableRule  = ui.DefineSlot("table.head.rule", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
 	tableRow   = ui.DefineSlot("table.row", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
 	tableMuted = ui.DefineSlot("table.row.muted", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
 	tableFaint = ui.DefineSlot("table.row.faint", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
@@ -72,6 +73,8 @@ type Table[T any] struct {
 	Desc bool
 	// Scroll is the body's scroll state.
 	Scroll behavior.Scroll
+	// Rule draws a hairline under the column heads.
+	Rule bool
 
 	order           []int
 	sortedLen       int
@@ -211,6 +214,13 @@ func (t *Table[T]) Draw(f *ui.Frame, r cell.Rect) {
 	pad, gap := 2, 2
 	t.head = cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}
 	t.body = cell.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
+	if t.Rule && r.H > 2 {
+		t.body.Y, t.body.H = r.Y+2, r.H-2
+		rs, rr := f.Style(tableRule, 0), glyph(f).rule
+		for x := r.X + pad; x < r.X+r.W-pad; x++ {
+			f.Set(x, r.Y+1, rr, rs)
+		}
+	}
 	t.Scroll.SetSize(n, t.body.H)
 	if resorted {
 		t.Scroll.Reveal(t.Cursor, 1)
