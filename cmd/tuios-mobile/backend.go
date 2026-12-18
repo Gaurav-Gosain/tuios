@@ -409,7 +409,7 @@ func (b *backend) add(m saved) *conn {
 	return c
 }
 
-var errPinChanged = errors.New("This computer is in the list with a different pin. Remove the computer first if you trust the new pin.")
+var errPinChanged = errors.New("This machine is in the list with a different pin. Remove the machine first if you trust the new pin.")
 
 func (b *backend) keptPin(addr string) string {
 	b.mu.Lock()
@@ -422,7 +422,7 @@ func (b *backend) keptPin(addr string) string {
 	return ""
 }
 
-var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the computer to see the pin.")
+var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the machine to see the pin.")
 
 func (b *backend) Add(ctx context.Context, addr, user string) error {
 	m := saved{Addr: addr, User: user, Device: deviceName()}
@@ -713,7 +713,7 @@ func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
 	}
 	if m.Addr == "" || trpclient.IsURI(m.Addr) {
 		if trpErr == nil {
-			trpErr = errors.New("the pin of the TRP server is not known. Remove this computer and add it again with ?pin= in the address")
+			trpErr = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
 		}
 		return nil, "", trpErr
 	}

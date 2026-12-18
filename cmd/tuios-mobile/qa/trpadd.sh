@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# trpadd.sh: a computer added by a tuios:// address connects over TRP, and
+# trpadd.sh: a machine added by a tuios:// address connects over TRP, and
 # an address without a pin is refused and saves nothing.
 #
 #   qa/trpadd.sh [-s SERIAL] [-a APK]
@@ -10,11 +10,11 @@
 #
 #  1. tuios://HOST:PORT with no pin: the add screen says to add the pin,
 #     and the Machines tab stays empty.
-#  2. tuios://HOST:PORT?pin=PIN: the phone shows the computer Connected,
+#  2. tuios://HOST:PORT?pin=PIN: the phone shows the machine Connected,
 #     over tuios://.
 #
 # qa/mutants/trpadd-drops-pin.patch is the bug it must catch: Add keeps
-# the address and drops the pin, so the computer never connects.
+# the address and drops the pin, so the machine never connects.
 # QA_THEME=dark or light sets the appearance.
 set -euo pipefail
 
@@ -77,7 +77,7 @@ stop_trp() {
 	trp_pid=""
 }
 trap 'stop_trp; qa_cleanup' EXIT
-nopin="Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the computer to see the pin."
+nopin="Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the machine to see the pin."
 
 # typeraw N TEXT: as typein, for text with ? and = in it. The device shell
 # reads the command line, so TEXT goes in single quotes. A long input text
@@ -140,9 +140,9 @@ tap "Connect" || fail "tap Connect"
 see "$nopin" 15 || fail "the add screen asks for the pin"
 shot "$out/trpadd-nopin.png"
 restart_app
-see "Type an address" 15 || fail "the first screen shows again, with no computer saved"
+see "Type an address" 15 || fail "the first screen shows again, with no machine saved"
 dump
-[ -z "$(tr '>' '\n' <"$out/ui.xml" | grep -F '10.0.2.2' || true)" ] || fail "an address without a pin saves no computer"
+[ -z "$(tr '>' '\n' <"$out/ui.xml" | grep -F '10.0.2.2' || true)" ] || fail "an address without a pin saves no machine"
 pass "an address without a pin is refused and saves nothing"
 
 step=3
@@ -152,14 +152,14 @@ hide_keyboard
 tap "Connect" || fail "tap Connect"
 end=$(($(date +%s) + 30))
 while dump; ! tr '>' '\n' <"$out/ui.xml" | grep -q 'text="Connected'; do
-	[ "$(date +%s)" -gt "$end" ] && fail "the computer shows Connected over tuios://"
+	[ "$(date +%s)" -gt "$end" ] && fail "the machine shows Connected over tuios://"
 	notify_answer
 	sleep 1
 done
 sleep 2
 dump
 notify_answer
-see "tuios://" 10 || fail "the computer is connected over tuios://"
+see "tuios://" 10 || fail "the machine is connected over tuios://"
 shot "$out/trpadd-connected.png"
 pass "an address with a pin connects over tuios://"
 
