@@ -50,12 +50,12 @@ replace tuios.dev/glint v0.0.0-20261218134205-1310751152f9 => ./glint
 
 replace tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b => ./tml
 
-replace tuios.dev/ui/chart v0.0.0-20261218215545-f7a405aa027d => ./ui/chart
-
-replace tuios.dev/loom v0.2.3-0.20261218215549-5d73a17365c2 => ./loom
+replace tuios.dev/ui/chart v0.0.0-20261218230054-aff079c4646e => ./ui/chart
 
 replace tuios.dev/plot v0.2.3-0.20261218215434-a3693329176f => ./plot
 
 replace tuios.dev/sketch v0.4.1-0.20261218215546-cfab6c91b48e => ./sketch
 
-replace tuios.dev/ui v0.0.0-20261218215445-7212c4cd1df2 => ./ui
+replace tuios.dev/loom v0.2.3-0.20261218230058-0ff3d9b170c2 => ./loom
+
+replace tuios.dev/ui v0.0.0-20261218230041-0c8f984c00a5 => ./ui
