@@ -19,9 +19,9 @@ func init() {
 
 var (
 	ovRun     = ui.DefineSlot("gallery.run", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
-	ovOk      = ui.DefineSlot("gallery.ok", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Success})
-	ovBad     = ui.DefineSlot("gallery.bad", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Danger})
-	ovBusy    = ui.DefineSlot("gallery.busy", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Info})
+	ovOk      = ui.DefineSlot("gallery.ok", ui.Spec{Bg: ui.Fill, Fg: ui.Mark, Tone: ui.Success})
+	ovBad     = ui.DefineSlot("gallery.bad", ui.Spec{Bg: ui.Fill, Fg: ui.Mark, Tone: ui.Danger})
+	ovBusy    = ui.DefineSlot("gallery.busy", ui.Spec{Bg: ui.Fill, Fg: ui.Mark, Tone: ui.Info})
 	ovLabel   = ui.DefineSlot("gallery.label", ui.Spec{Bg: ui.Rest, Fg: ui.Muted})
 	openedAt  = ShotTime.Add(-time.Second)
 	runRows   = [][3]string{{"e2e/tui", "main", "passed"}, {"unit", "fix/focus-ring", "passed"}, {"lint", "feat/kit-tokens", "running"}, {"bench", "perf/cell-encode", "passed"}, {"e2e/tui", "fix/palette-hover", "failed"}, {"size", "main", "passed"}, {"unit", "fix/header-focus-ring-when-pane-closes", "passed"}}
