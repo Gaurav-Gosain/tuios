@@ -132,7 +132,8 @@ func (c *chooser) draw(f *ui.Frame) {
 	if c.multi {
 		hints = append(hints, kit.Hint{Key: "tab", Label: "mark", Priority: 3})
 	}
-	kit.Hints(f, cell.Rect{X: 1, Y: f.Buf.H - 1, W: w - 2, H: 1}, hints, 2)
+	hy := lr.Y + max(min(c.col.Len(), lr.H), 1)
+	kit.Hints(f, cell.Rect{X: 1, Y: hy, W: w - 2, H: 1}, hints, 2)
 }
 
 func (c *chooser) label(f *ui.Frame, x, y, room int, s string, pos []int, st token.State) {

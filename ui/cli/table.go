@@ -29,6 +29,7 @@ func runTable(args []string, sio IO) int {
 	print := fs.Bool("print", false, "print the table and stop")
 	cols := fs.String("columns", "", "column titles, separated by commas, for data with no head row")
 	rows := fs.Int("height", 12, "the most rows the table shows")
+	statusCol := fs.String("status-col", "", "the column to colour by status words, such as Running or Failed\n(default: a column named status, state, phase or health)")
 	if code, ok := fs.parse(args); !ok {
 		return code
 	}
@@ -45,17 +46,25 @@ func runTable(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "kit table: %v\n", err)
 		return Usage
 	}
-	t := &kit.Table[[]string]{ID: hit.Key("kit.table"), Focused: true}
+	t := &kit.Table[[]string]{ID: hit.Key("kit.table"), Focused: true, Rule: true}
+	sc := statusColumn(head, *statusCol)
 	for j, title := range head {
-		t.Columns = append(t.Columns, kit.Column[[]string]{
+		col := kit.Column[[]string]{
 			Title:   title,
 			Text:    func(r []string) string { return field(r, j) },
 			Compare: func(a, b []string) int { return compareCells(field(a, j), field(b, j)) },
-		})
+		}
+		if j == sc {
+			col.Draw = func(f *ui.Frame, r cell.Rect, row []string) {
+				s := field(row, j)
+				f.TextCut(r.X, r.Y, s, f.Style(statusSlot(s), 0), r.W)
+			}
+		}
+		t.Columns = append(t.Columns, col)
 	}
 	t.Row = func(i int) []string { return body[i] }
 	t.Len = func() int { return len(body) }
-	h := min(len(body), max(*rows, 1)) + 1
+	h := min(len(body), max(*rows, 1)) + 2
 	if *print || !term.IsTerminal(sio.Err) && !term.IsTerminal(sio.Out) {
 		t.Cursor, t.Focused = -1, false
 		return printFrame(sio, *fs.accent, h, func(f *ui.Frame) { t.Draw(f, f.Rect()) })
@@ -222,4 +231,50 @@ func jsonText(v any) string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+func statusColumn(head []string, name string) int {
+	for j, title := range head {
+		t := strings.ToLower(strings.TrimSpace(title))
+		if name != "" {
+			if strings.EqualFold(t, strings.TrimSpace(name)) {
+				return j
+			}
+			continue
+		}
+		switch t {
+		case "status", "state", "phase", "health", "result", "conclusion":
+			return j
+		}
+	}
+	return -1
+}
+
+var statusWords = map[string]ui.Slot{
+	"running": ui.TextTone.Tone(ui.Success), "ok": ui.TextTone.Tone(ui.Success), "ready": ui.TextTone.Tone(ui.Success),
+	"healthy": ui.TextTone.Tone(ui.Success), "active": ui.TextTone.Tone(ui.Success), "up": ui.TextTone.Tone(ui.Success),
+	"pass": ui.TextTone.Tone(ui.Success), "passed": ui.TextTone.Tone(ui.Success), "success": ui.TextTone.Tone(ui.Success),
+	"succeeded": ui.TextTone.Tone(ui.Success), "online": ui.TextTone.Tone(ui.Success),
+	"error": ui.TextTone.Tone(ui.Danger), "failed": ui.TextTone.Tone(ui.Danger), "fail": ui.TextTone.Tone(ui.Danger),
+	"failure": ui.TextTone.Tone(ui.Danger), "down": ui.TextTone.Tone(ui.Danger), "dead": ui.TextTone.Tone(ui.Danger),
+	"unhealthy": ui.TextTone.Tone(ui.Danger), "evicted": ui.TextTone.Tone(ui.Danger), "oomkilled": ui.TextTone.Tone(ui.Danger),
+	"offline": ui.TextTone.Tone(ui.Danger),
+	"pending": ui.TextTone.Tone(ui.Warning), "waiting": ui.TextTone.Tone(ui.Warning), "starting": ui.TextTone.Tone(ui.Warning),
+	"restarting": ui.TextTone.Tone(ui.Warning), "degraded": ui.TextTone.Tone(ui.Warning), "terminating": ui.TextTone.Tone(ui.Warning),
+	"queued": ui.TextTone.Tone(ui.Warning), "warning": ui.TextTone.Tone(ui.Warning), "in_progress": ui.TextTone.Tone(ui.Warning),
+	"completed": ui.TextMuted, "stopped": ui.TextMuted, "exited": ui.TextMuted, "skipped": ui.TextMuted,
+	"cancelled": ui.TextMuted, "canceled": ui.TextMuted, "inactive": ui.TextMuted, "unknown": ui.TextMuted,
+}
+
+func statusSlot(s string) ui.Slot {
+	w := strings.ToLower(strings.TrimSpace(s))
+	if sl, ok := statusWords[w]; ok {
+		return sl
+	}
+	for _, p := range []string{"crashloop", "error", "fail", "backoff"} {
+		if strings.Contains(w, p) {
+			return ui.TextTone.Tone(ui.Danger)
+		}
+	}
+	return ui.TextInk
 }
