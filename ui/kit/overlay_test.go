@@ -6,6 +6,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -526,5 +527,60 @@ func TestFlatDepths(t *testing.T) {
 		if d != token.Color256 && !contains(screen(f), "╭") {
 			t.Fatalf("depth %v: no frame drawn", d)
 		}
+	}
+}
+
+// TestToastsGlide closes the middle toast of three. The toast above glides
+// down one row at a time into the room it leaves, no two toasts overlap on
+// the way, and the settled stack asks for no frame.
+func TestToastsGlide(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Full
+	var ts Toasts
+	for i := range 3 {
+		ts.Push(t0, Toast{Title: "note", Body: "body", ID: i, For: -1})
+	}
+	at := t0.Add(time.Second)
+	f.Begin(at)
+	ts.Draw(f, f.Rect())
+	if _, _, ok := f.End(); ok {
+		t.Fatal("a settled stack asked for a frame")
+	}
+	start, below := ts.list[0].rect.Y, ts.list[2].rect.Y
+	ts.Dismiss(at, 1)
+	last := start
+	for ms := 0; ms <= 600; ms += 10 {
+		f.Begin(at.Add(time.Duration(ms) * time.Millisecond))
+		ts.Draw(f, f.Rect())
+		f.End()
+		var shown []cell.Rect
+		for _, s := range ts.list {
+			if !s.rect.Empty() {
+				shown = append(shown, s.rect)
+			}
+		}
+		for i := range shown {
+			for j := i + 1; j < len(shown); j++ {
+				if !shown[i].Intersect(shown[j]).Empty() {
+					t.Fatalf("at %dms toasts overlap: %v %v", ms, shown[i], shown[j])
+				}
+			}
+		}
+		y := ts.list[0].rect.Y
+		if y < last || y > last+1 {
+			t.Fatalf("at %dms the top toast went from row %d to %d", ms, last, y)
+		}
+		last = y
+	}
+	if ts.Len() != 2 {
+		t.Fatalf("%d toasts left, want 2", ts.Len())
+	}
+	if gap := ts.list[1].rect.Y - (ts.list[0].rect.Y + ts.list[0].rect.H); gap != 2 || ts.list[1].rect.Y != below {
+		t.Fatalf("the stack left a gap of %d rows", gap)
+	}
+	f.Begin(at.Add(time.Second))
+	ts.Draw(f, f.Rect())
+	if _, _, ok := f.End(); ok {
+		t.Fatal("the stack asked for a frame after it settled")
 	}
 }

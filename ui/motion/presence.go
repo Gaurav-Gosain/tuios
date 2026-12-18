@@ -69,6 +69,16 @@ func (p *Presence) raw(now time.Time) float64 {
 	return p.from + span*max(k, 0)
 }
 
+// Settles is when the current motion reaches its end: the time Value
+// stops changing. It is the zero time before the first Show or Hide.
+func (p *Presence) Settles(now time.Time) time.Time {
+	p.settle(now)
+	if p.start.IsZero() {
+		return time.Time{}
+	}
+	return p.start.Add(time.Duration(float64(p.Dur) * abs(p.to-p.from)))
+}
+
 // Value is the eased presence at now: 0 hidden, 1 fully shown.
 func (p *Presence) Value(now time.Time) float64 {
 	p.settle(now)
