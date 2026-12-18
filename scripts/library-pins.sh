@@ -114,7 +114,7 @@ wanted() {
 
 # build_proxy writes a GOPROXY directory with every library at its pin.
 build_proxy() {
-	local out=$1 dir module version commit stage
+	local out=$1 dir module version commit stage slashes
 	mkdir -p "$out"
 	out=$(cd "$out" && pwd)
 	while read -r dir module version; do
@@ -128,7 +128,10 @@ build_proxy() {
 		fi
 		stage=$(mktemp -d)
 		mkdir -p "$stage/$module@$version" "$out/$module/@v"
-		git archive "$commit" "$dir" | tar -x -C "$stage/$module@$version" --strip-components=1
+		# Strip every folder of dir, so a module two folders deep (ui/chart)
+		# lands at the top of the zip too.
+		slashes=${dir//[^\/]/}
+		git archive "$commit" "$dir" | tar -x -C "$stage/$module@$version" --strip-components=$((${#slashes} + 1))
 		# The module zip leaves out every folder with a go.mod of its own.
 		find "$stage/$module@$version" -mindepth 2 -name go.mod -print0 |
 			while IFS= read -r -d '' nested; do rm -rf "${nested%/go.mod}"; done
