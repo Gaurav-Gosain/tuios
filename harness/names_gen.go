@@ -78,6 +78,7 @@ var bundledCommandTable = [...]struct{ id, command string }{
 	{"kiro", "kiro-cli"},
 	{"letta", "letta"},
 	{"maki", "maki"},
+	{"omh", "omh"},
 	{"omp", "omp"},
 	{"opencode", "opencode"},
 	{"pi", "pi"},
