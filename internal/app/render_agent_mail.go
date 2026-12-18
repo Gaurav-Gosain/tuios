@@ -14,7 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-const agentMailWidth = 66
+const agentMailWidth = 68
 
 const agentMailWideWidth = 100
 
