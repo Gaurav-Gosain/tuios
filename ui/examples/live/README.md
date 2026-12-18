@@ -14,6 +14,30 @@ curl "ui.tuios.dev?cols=$COLUMNS&rows=$LINES"
 curl "ui.tuios.dev?theme=light"
 ```
 
+## Playground
+
+`ui.tuios.dev/play` is a TML playground. Write a document on the left and
+see it live on the right.
+
+- The page checks the document on each change. The problem list shows the
+  line, the column and the fix. Click a problem to go to its line.
+- The live view is the same web terminal as the gallery. Keys and the mouse
+  work as in a real terminal.
+- The page runs no commands. A data element keeps its starting state. A run
+  action writes "Runs in your terminal" and the command into its output
+  path.
+- Share copies a link. The document is in the part of the link after `#`,
+  so the Worker never gets it.
+- Copy run command copies a command that runs the document in your terminal
+  with `tuios tml run`.
+- The editor is a plain text box at first. On a computer with a mouse, the
+  page loads CodeMirror from esm.sh when it is idle. The completions come
+  from the TML catalog.
+
+`play/` is the player. It draws a document with loom and reads the input
+of the terminal. `browser/` gives it to the page as `playStart`, in the
+same app.wasm as the gallery.
+
 ## How it works
 
 - The page is the web terminal of [sip](https://github.com/Gaurav-Gosain/sip),
