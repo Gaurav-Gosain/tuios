@@ -21,4 +21,7 @@ var (
 	TextMatch = DefineSlot("text.match", Spec{Fg: Text, Bg: Fill, Tone: Accent, Attrs: cell.Bold})
 	// Line is a hairline separator.
 	Line = DefineSlot("line", Spec{Fg: Border, Bg: Fill})
+	// TextSelection is selected text. Draw it in the token.Selected state,
+	// with token.Focused added while its part has focus.
+	TextSelection = DefineSlot("text.selection", Spec{Fg: Ink, Bg: Fill})
 )

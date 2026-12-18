@@ -14,6 +14,7 @@ import (
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 // Options configure a Surface. The zero value draws at truecolor with the
@@ -378,6 +379,15 @@ func (s *Surface) Render(w, h int) *Buffer {
 		s.full = true
 		s.resized = true
 	}
+	var under cell.Color
+	if t := s.pal.Theme(); t != nil && s.ground() == GroundNone {
+		under = cell.Color(t.Fill(token.Canvas, 0).Bg)
+	}
+	if under != s.out.under {
+		s.out.under = under
+		clear(s.out.looks)
+		s.out.b.TouchAll()
+	}
 	s.budget = tml.NewBudget()
 	if len(s.motions) > 0 || len(s.ghosts) > 0 {
 		s.beginMotion()
@@ -400,7 +410,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if s.links == nil || s.full {
 		s.links = map[image.Point]string{}
 	}
-	c := &canvas{buf: s.buf, pens: &s.pens, kf: &s.kf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
+	c := &canvas{buf: s.buf, pens: &s.pens, kf: &s.kf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks, now: s.now, live: s.opts.Motion}
 	if s.full || s.repaint {
 		c.fill(c.clip, s.ground())
 		s.addDamage(c.clip)

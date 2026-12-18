@@ -200,7 +200,7 @@ func (m *OS) ScrollbackCopyFinish(text string, clicks int) tea.Cmd {
 		return nil
 	}
 	if clicks == 2 {
-		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.scrollbackMouse.lastAt))
+		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.scrollbackMouse.count.At))
 	}
 	return tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 }

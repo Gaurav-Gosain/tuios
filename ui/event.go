@@ -134,11 +134,15 @@ const (
 	Copy
 	// Cut asks the host to copy Text. The component removed it.
 	Cut
+	// Paste asks the host to read its clipboard and send the text back as a
+	// PasteEvent, for ctrl+v. A terminal's own paste comes as a PasteEvent
+	// with no Paste first.
+	Paste
 )
 
 // String names the kind.
 func (k ActionKind) String() string {
-	return [...]string{"none", "handled", "activate", "select", "dismiss", "change", "copy", "cut"}[min(int(k), 7)]
+	return [...]string{"none", "handled", "activate", "select", "dismiss", "change", "copy", "cut", "paste"}[min(int(k), 8)]
 }
 
 // Action is the intent a component returns from Update. The model decides

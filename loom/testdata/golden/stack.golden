@@ -5,11 +5,12 @@
 --- styles
 |abccccccbbbbbbbbbbbbbbbb|
 |abdddbbbbbbbbbbbbbbbbbbb|
-|abaaaaaaaabbbbbbbbbbbbbb|
+|abeeeeeeeebbbbbbbbbbbbbb|
 a: fg=success bg=surface
 b: bg=surface
 c: fg=dim bg=surface
 d: fg=success bg=surface bold
+e: fg=success bg=panel
 === 256 24x3
 |▎ passed                |
 |▎ 412                   |
@@ -17,11 +18,12 @@ d: fg=success bg=surface bold
 --- styles
 |abccccccbbbbbbbbbbbbbbbb|
 |abdddbbbbbbbbbbbbbbbbbbb|
-|abaaaaaaaabbbbbbbbbbbbbb|
+|abeeeeeeeebbbbbbbbbbbbbb|
 a: fg=success bg=surface
 b: bg=surface
 c: fg=dim bg=surface
 d: fg=success bg=surface bold
+e: fg=success bg=panel
 === 16 24x3
 |▎ passed                |
 |▎ 412                   |
@@ -29,10 +31,11 @@ d: fg=success bg=surface bold
 --- styles
 |a bbbbbb                |
 |a ccc                   |
-|a aaaaaaaa              |
+|a dddddddd              |
 a: fg=success
 b: fg=dim
 c: fg=success bold
+d: fg=2
 === ascii 24x3
 || passed                |
 || 412                   |

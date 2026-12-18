@@ -20,6 +20,7 @@ import (
 	"charm.land/lipgloss/v2"
 	xpty "github.com/charmbracelet/x/xpty"
 
+	"tuios.dev/ui/behavior"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -218,10 +219,7 @@ type Window struct {
 	processExited          atomic.Bool
 	// Multi-click tracking. What a press selects is decided by how many clicks
 	// it makes; the selection itself is copy mode's, see CopyMode below.
-	LastClickTime time.Time
-	LastClickX    int
-	LastClickY    int
-	ClickCount    int
+	Clicks behavior.Clicks
 	// ScrollbackOffset mirrors CopyMode.ScrollOffset for rendering
 	ScrollbackOffset int // Number of lines scrolled back (0 = at bottom, viewing live output)
 	scrollAnchorLine int
