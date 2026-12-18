@@ -60,3 +60,5 @@ replace tuios.dev/loom v0.2.3-0.20261218170230-628c318bd6dd => ./loom
 replace tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d => ./vt
 
 replace tuios.dev/glint v0.0.0-20261218134205-1310751152f9 => ./glint
+
+replace tuios.dev/ui/cli v0.0.0-20261218190039-2a3ce25c1205 => ./ui/cli
