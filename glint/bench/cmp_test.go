@@ -141,7 +141,7 @@ func refClass(name string) byte {
 		return cOp
 	case strings.HasPrefix(name, "tag"):
 		return cTag
-	case name == "property":
+	case name == "property", name == "variable.member":
 		return 'p'
 	case name == "variable.builtin":
 		return 'v'

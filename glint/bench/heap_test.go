@@ -30,7 +30,10 @@ func TestFirstUseHeap(t *testing.T) {
 	if which == "" {
 		t.Skip("set WHICH=glint or WHICH=crayon")
 	}
-	type in struct{ path string; lines []string }
+	type in struct {
+		path  string
+		lines []string
+	}
 	var ins []in
 	dirs, _ := os.ReadDir(corpus)
 	for _, d := range dirs {

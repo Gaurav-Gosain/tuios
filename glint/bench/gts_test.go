@@ -261,6 +261,8 @@ func TestSplit(t *testing.T) {
 	per := map[string]*acc{}
 	conf := map[string]map[string]int{}
 	topN, _ := strconv.Atoi(os.Getenv("CONFUSE"))
+	oppN, _ := strconv.Atoi(os.Getenv("OPP"))
+	opp := map[string]map[string]int{}
 	for _, f := range files {
 		gpath := f.path + ".gts.ref"
 		sref := strictRef(gpath, f.lines)
@@ -311,6 +313,26 @@ func TestSplit(t *testing.T) {
 					a.refdiff++
 				default:
 					a.errs++
+				}
+				if oppN > 0 && known && gs[i][j] != r {
+					key := caps[i][j] + " " + cssName(classes[i][j])
+					fix := "conflict"
+					if nref == nil {
+						fix = "fixable"
+					} else {
+						for x := glint.Class(0); x < 90; x++ {
+							if strictGlint(x) == r && agree(nref[i][j], glintCoarse(x)) {
+								fix = "fixable"
+								break
+							}
+						}
+					}
+					m := opp[f.lang+" "+fix]
+					if m == nil {
+						m = map[string]int{}
+						opp[f.lang+" "+fix] = m
+					}
+					m[key]++
 					if topN > 0 {
 						m := conf[f.lang]
 						if m == nil {
@@ -368,6 +390,30 @@ func TestSplit(t *testing.T) {
 		sort.Slice(l, func(i, j int) bool { return l[i].v > l[j].v })
 		fmt.Fprintf(&b, "%s:", k)
 		for i := 0; i < len(l) && i < topN; i++ {
+			fmt.Fprintf(&b, " [%s %d]", l[i].k, l[i].v)
+		}
+		b.WriteString("\n")
+	}
+	var okeys []string
+	for k := range opp {
+		okeys = append(okeys, k)
+	}
+	sort.Strings(okeys)
+	for _, k := range okeys {
+		m := opp[k]
+		type kv struct {
+			k string
+			v int
+		}
+		var l []kv
+		tot := 0
+		for x, v := range m {
+			l = append(l, kv{x, v})
+			tot += v
+		}
+		sort.Slice(l, func(i, j int) bool { return l[i].v > l[j].v })
+		fmt.Fprintf(&b, "%s %d:", k, tot)
+		for i := 0; i < len(l) && i < oppN; i++ {
 			fmt.Fprintf(&b, " [%s %d]", l[i].k, l[i].v)
 		}
 		b.WriteString("\n")
