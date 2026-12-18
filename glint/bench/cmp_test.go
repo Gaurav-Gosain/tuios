@@ -51,13 +51,7 @@ func loadFiles(tb testing.TB) []file {
 		if only != "" && !strings.Contains(" "+only+" ", " "+d.Name()+" ") {
 			continue
 		}
-		ents, _ := os.ReadDir(filepath.Join(corpus, d.Name()))
-		for _, e := range ents {
-			n := e.Name()
-			if strings.HasSuffix(n, ".ref") || n == "SOURCES" {
-				continue
-			}
-			p := filepath.Join(corpus, d.Name(), n)
+		for _, p := range corpusFiles(filepath.Join(corpus, d.Name())) {
 			data, err := os.ReadFile(p)
 			if err != nil {
 				tb.Fatal(err)
@@ -65,9 +59,27 @@ func loadFiles(tb testing.TB) []file {
 			src := strings.ReplaceAll(string(data), "\r\n", "\n")
 			src = strings.TrimSuffix(src, "\n")
 			f := file{lang: d.Name(), path: p, lines: strings.Split(src, "\n")}
-			f.ref = loadRef(p+".ref", f.lines)
+			f.ref = loadRef(p+refExt, f.lines)
 			out = append(out, f)
 		}
+	}
+	return out
+}
+
+func corpusFiles(dir string) []string {
+	var out []string
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		n := e.Name()
+		if strings.HasSuffix(n, ".ref") || n == "SOURCES" {
+			continue
+		}
+		p := filepath.Join(dir, n)
+		if e.IsDir() {
+			out = append(out, corpusFiles(p)...)
+			continue
+		}
+		out = append(out, p)
 	}
 	return out
 }
@@ -95,7 +107,7 @@ func loadRef(path string, lines []string) [][]byte {
 		if r >= len(ref) {
 			continue
 		}
-		c := refClass(f[3])
+		c := refClass(refName(f[3]))
 		for j := s; j < e && j < len(ref[r]); j++ {
 			ref[r][j] = c
 		}
@@ -141,7 +153,7 @@ func refClass(name string) byte {
 		return cOp
 	case strings.HasPrefix(name, "tag"):
 		return cTag
-	case name == "property":
+	case name == "property", name == "variable.member":
 		return 'p'
 	case name == "variable.builtin":
 		return 'v'

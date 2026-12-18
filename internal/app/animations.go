@@ -76,6 +76,7 @@ func (m *OS) addAnimation(anim *ui.Animation) {
 	if anim == nil {
 		return
 	}
+	anim.StartTime = m.layoutClock()
 	if old := m.snapInFlight(anim.Window); old != nil && old != anim {
 		if anim.Type == ui.AnimationSnap {
 			old.Retarget(anim.EndX, anim.EndY, anim.EndWidth, anim.EndHeight, anim.Duration, anim.StartTime)
@@ -113,7 +114,7 @@ func (m *OS) CompleteAllAnimations() {
 
 // UpdateAnimations updates all active animations and applies their effects.
 func (m *OS) UpdateAnimations() {
-	now := time.Now()
+	now := m.now()
 	for i := len(m.Animations) - 1; i >= 0; i-- {
 		anim := m.Animations[i]
 
@@ -154,7 +155,14 @@ func (m *OS) layoutAnimationDuration() time.Duration {
 
 func (m *OS) layoutClock() time.Time {
 	if m.msgClock.IsZero() {
-		return time.Now()
+		return m.now()
 	}
 	return m.msgClock
+}
+
+func (m *OS) now() time.Time {
+	if m.clock != nil {
+		return m.clock()
+	}
+	return time.Now()
 }

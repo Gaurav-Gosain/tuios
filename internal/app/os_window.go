@@ -840,7 +840,11 @@ func (m *OS) DeleteWindow(i int) *OS {
 		}
 	}
 
+	held := m.heldPanes()
 	m.Windows = slices.Delete(m.Windows, i, i+1)
+	if !m.followHeldPanes(held) {
+		defer m.endLostGesture()
+	}
 	m.FocusHistory = session.RemoveFocus(m.FocusHistory, deletedWindow.ID)
 	m.closeStaleHints()
 

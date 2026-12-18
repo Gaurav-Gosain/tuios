@@ -67,9 +67,8 @@ type kwTable struct {
 	disp  []uint16
 	pmul  uint64
 	lens  uint64
-	first [256]bool
-	mask  uint32
-	hsh   uint8
+	first [4]uint64
+	m     uint64
 	bsh   uint8
 	ci    bool
 }
@@ -88,29 +87,30 @@ const kwTail = 0xD6E8FEB86659FD93
 
 func (t *kwTable) pslot(x uint64) uint32 {
 	h := x * t.pmul
-	return (uint32(h>>t.hsh) + uint32(t.disp[h>>t.bsh])) & t.mask
+	return slotOf(h, t.disp[h>>t.bsh], t.m)
 }
 
-func (t *kwTable) hasFirst(b byte) bool { return t.first[b] }
+func slotOf(h uint64, d uint16, m uint64) uint32 {
+	return uint32((uint64(uint32(h>>16)^uint32(d)<<16) * m) >> 32)
+}
+
+func (t *kwTable) hasFirst(b byte) bool { return t.first[b>>6]&(1<<(b&63)) != 0 }
 
 func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 	n := len(words)
-	mbits := 1
-	for 1<<mbits < n {
-		mbits++
+	rbits := 0
+	for 4<<rbits < n {
+		rbits++
 	}
 	seed := uint64(0x2545F4914F6CDD1D)
 	hs := make([]uint64, n)
-	for ; ; mbits++ {
-		if mbits > 20 {
+	for m := n + n/16 + 1; ; m += n/16 + 1 {
+		if m > 16*n+64 {
 			panic("glint: two keywords share a hash key")
 		}
-		m := 1 << mbits
-		rbits := max(mbits-2, 0)
 		r := 1 << rbits
-		t.mask = uint32(m - 1)
+		t.m = uint64(m)
 		t.bsh = uint8(64 - rbits)
-		t.hsh = uint8(64 - rbits - mbits)
 		cnt := make([]int32, r+1)
 		order := make([]int32, n)
 		used := make([]uint64, (m+63)/64)
@@ -149,15 +149,15 @@ func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 					break
 				}
 				found := false
-				for d := 0; d < m && d < 1<<16; d++ {
+				for d := 0; d < 1<<16; d++ {
 					good := true
 					for k, i := range mem {
-						s := (uint32(hs[i]>>t.hsh) + uint32(d)) & t.mask
+						s := slotOf(hs[i], uint16(d), t.m)
 						if used[s>>6]&(1<<(s&63)) != 0 {
 							good = false
 						}
 						for _, i2 := range mem[:k] {
-							if (uint32(hs[i2]>>t.hsh)+uint32(d))&t.mask == s {
+							if slotOf(hs[i2], uint16(d), t.m) == s {
 								good = false
 							}
 						}
@@ -167,7 +167,7 @@ func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 					}
 					if good {
 						for _, i := range mem {
-							s := (uint32(hs[i]>>t.hsh) + uint32(d)) & t.mask
+							s := slotOf(hs[i], uint16(d), t.m)
 							used[s>>6] |= 1 << (s & 63)
 						}
 						disp[b] = uint16(d)
@@ -184,7 +184,7 @@ func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 				t.disp = disp
 				t.pents = make([]kwEnt, m)
 				for i, w := range words {
-					t.pents[(uint32(hs[i]>>t.hsh)+uint32(disp[hs[i]>>t.bsh]))&t.mask] = w
+					t.pents[slotOf(hs[i], disp[hs[i]>>t.bsh], t.m)] = w
 				}
 				return
 			}
@@ -215,7 +215,7 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 	for _, g := range groups {
 		for w := range fields(g.words) {
 			n++
-			size += len(w)
+			size += max(len(w)-8, 0)
 		}
 	}
 	t := &kwTable{ci: ci}
@@ -236,10 +236,12 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 			k8 := wordKey(w, 0, len(w), ci)
 			keys = append(keys, kwHash(k8, w, len(w), len(w), ci))
 			words = append(words, kwEnt{k8: k8, off: uint16(len(slab)), n: uint8(len(w)), c: g.c, role: g.role})
-			slab = append(slab, w...)
+			if len(w) > 8 {
+				slab = append(slab, w[8:]...)
+			}
 			for _, b := range [...]byte{w[0], w[0] | 0x20, w[0] &^ 0x20} {
 				if b == w[0] || ci {
-					t.first[b] = true
+					t.first[b>>6] |= 1 << (b & 63)
 				}
 			}
 			if len(w) < 64 {
@@ -316,7 +318,7 @@ func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 		return kwEnt{}, false
 	}
 	if n > 8 {
-		k, w := t.slab[int(e.off)+8:int(e.off)+n], s[i+8:j]
+		k, w := t.slab[int(e.off):int(e.off)+n-8], s[i+8:j]
 		if k != w && !(t.ci && equalFold(k, w)) {
 			return kwEnt{}, false
 		}

@@ -1537,6 +1537,7 @@ type OS struct {
 	forceTerminalMode    bool
 	layoutInstant        bool
 	msgClock             time.Time
+	clock                func() time.Time
 
 	sessionUnarranged bool
 }
@@ -1715,7 +1716,6 @@ func (m *OS) SwitchToSession(targetSession string) error {
 }
 
 func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHeight int) {
-	hadPane := len(m.Windows) > 0 && m.FocusedWindow >= 0
 	m.pruneTMLViews(state)
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
@@ -1770,9 +1770,6 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 	}
 	m.Width = savedWidth
 	m.Height = savedHeight
-	if !hadPane && len(m.Windows) > 0 && m.FocusedWindow >= 0 {
-		m.ChooseMode(TerminalMode, ModeCauseRestore)
-	}
 
 	m.rehydrateWindows()
 	m.TriggerAltScreenRedraws()

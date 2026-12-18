@@ -1,0 +1,12 @@
+# Shared borders turned off while a pane was held. The retile recorded the slot
+# for the held pane but left the pane borderless, and the release that put it
+# back kept that mode: the pane drew its first guest row on the top row, under
+# the recording badge. The return to the slot now takes the border mode from
+# the layout. Found by FuzzModel.
+chord "T"
+key "v"
+shared-borders
+press 36 2 1
+shared-borders
+sidebar-collapse
+release 0 0 1

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -28,6 +29,7 @@ type fuzzOS struct {
 	prevStateDir      func() string
 	unsandbox         func()
 	closed            bool
+	clock             time.Time
 }
 
 type configSnapshot struct {
@@ -62,6 +64,7 @@ func newFuzzTarget(stateDir string) (fuzz.Target, error) {
 }
 
 const (
+	fuzzTick   = 16 * time.Millisecond
 	fuzzWidth  = 120
 	fuzzHeight = 40
 	fuzzPanes  = 3
@@ -114,6 +117,8 @@ func (f *fuzzOS) Reset() error {
 	m.CurrentWorkspace = 1
 	m.SidebarCollapsed = false
 
+	f.clock = time.Unix(0, 0)
+	m.clock = func() time.Time { return f.clock }
 	f.m, f.told = m, map[string]*toldSize{}
 	f.seq = 0
 	for range fuzzPanes {
@@ -147,6 +152,23 @@ func (f *fuzzOS) addPane() error {
 	f.told[id] = rec
 	f.m.Windows = append(f.m.Windows, win)
 	return nil
+}
+
+func adoptFuzzPane(m *OS, w *terminal.Window) {
+	x, y, width, height := m.NewWindowPlacement()
+	if bw, bh, tiled, ok := m.newPaneBox(w); ok {
+		width, height = bw, bh
+		w.Tiled = tiled
+	}
+	w.X, w.Y = x, y
+	w.Resize(width, height)
+	w.InvalidateCache()
+	if m.AutoTiling {
+		w.Opening = true
+		if m.UseScrollingLayout {
+			m.ScrollingOnWindowAdded(w)
+		}
+	}
 }
 
 func (f *fuzzOS) releaseWindows() {
@@ -226,8 +248,11 @@ func (f *fuzzOS) Apply(a fuzz.Action) error {
 			if err := f.addPane(); err != nil {
 				return err
 			}
+			adoptFuzzPane(m, m.Windows[len(m.Windows)-1])
 			m.FocusedWindow = len(m.Windows) - 1
-			m.TileAllWindows()
+			if m.AutoTiling {
+				m.TileAllWindows()
+			}
 			m.SyncDaemonPTYDimensions()
 		}
 	case fuzz.ClosePane:
@@ -291,10 +316,12 @@ func (f *fuzzOS) Apply(a fuzz.Action) error {
 	case fuzz.Setting:
 		applyFuzzSetting(m, a.A, a.B)
 	case fuzz.Tick:
+		f.awaitLocalShells()
 		if m.viewportResizing {
 			f.send(ViewportResizeSettledMsg{Gen: m.viewportResizeGen})
 		}
-		f.send(TickerMsg(fuzzClock()))
+		f.clock = f.clock.Add(fuzzTick)
+		f.send(TickerMsg(f.clock))
 	case fuzz.Guest:
 		f.guestWrite(a.S)
 	case fuzz.AltScreen:
@@ -308,6 +335,18 @@ func (f *fuzzOS) Apply(a fuzz.Action) error {
 	case fuzz.SecondClient, fuzz.DaemonRestart:
 	}
 	return nil
+}
+
+func (f *fuzzOS) awaitLocalShells() {
+	deadline := time.Now().Add(5 * time.Second)
+	for _, w := range f.m.Windows {
+		if w.DaemonMode {
+			continue
+		}
+		for !w.ProcessExited() && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+	}
 }
 
 func (f *fuzzOS) guestWrite(s string) {

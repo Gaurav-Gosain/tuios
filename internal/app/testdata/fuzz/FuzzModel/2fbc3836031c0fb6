@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("%P\x84q\xf4")

@@ -51,7 +51,8 @@ var erlangSpec = codeSpec{
 var haskellSpec = codeSpec{
 	flags: fCharLit | fCapsType | fCmdFirst,
 	line:  []string{"--"},
-	block: []blockPair{{open: "{-", close: "-}", nest: true}},
+	docs:  []string{"-- |", "-- ^", "-- $", "-- *", "--|", "--^"},
+	block: []blockPair{{open: "{- |", close: "-}", nest: true, cls: CommentSpecial}, {open: "{-", close: "-}", nest: true}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
 	kw: []kwGroup{
@@ -101,7 +102,7 @@ var fsharpSpec = codeSpec{
 }
 
 var gleamSpec = codeSpec{
-	flags: fCall | fCapsType | fDecorator,
+	flags: fCall | fCapsType | fDecorator | fProp,
 	line:  []string{"//"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti}},
 	kw: []kwGroup{
@@ -114,7 +115,7 @@ var gleamSpec = codeSpec{
 }
 
 var odinSpec = codeSpec{
-	flags:  fCall | fCharLit | fCapsType,
+	flags:  fCall | fCharLit | fCapsType | fProp,
 	line:   []string{"//"},
 	block:  []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String}, {open: "`", close: "`", cls: StringBacktick, flags: sRaw | sMulti}},
@@ -127,7 +128,7 @@ var odinSpec = codeSpec{
 }
 
 var vSpec = codeSpec{
-	flags:    fCall | fCharLit | fCapsType,
+	flags:    fCall | fCharLit | fCapsType | fProp,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sDollarBrace}, {open: "'", close: "'", cls: StringSingle, flags: sDollarBrace}},
@@ -186,6 +187,7 @@ var graphqlSpec = codeSpec{
 var thriftSpec = codeSpec{
 	flags: fCapsType,
 	line:  []string{"//", "#"},
+	docs:  []string{"///"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
@@ -197,7 +199,7 @@ var thriftSpec = codeSpec{
 }
 
 var juliaSpec = codeSpec{
-	flags: fCall | fNoCallSpace | fCharLit | fCapsType | fDecorator | fSymbol,
+	flags: fCall | fNoCallSpace | fCharLit | fCapsType | fDecorator | fSymbol | fProp,
 	line:  []string{"#"},
 	block: []blockPair{{open: "#=", close: "=#", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sDollar}, {open: "\"", close: "\"", cls: String, flags: sDollar}, {open: "`", close: "`", cls: StringBacktick, flags: sDollar}},
@@ -214,7 +216,8 @@ var juliaSpec = codeSpec{
 var nimSpec = codeSpec{
 	flags:    fCall | fCharLit | fCapsType,
 	line:     []string{"#"},
-	block:    []blockPair{{open: "#[", close: "]#", nest: true}},
+	docs:     []string{"##"},
+	block:    []blockPair{{open: "##[", close: "]##", nest: true, cls: CommentSpecial}, {open: "#[", close: "]#", nest: true}},
 	prefixes: "r R",
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
 	kw: []kwGroup{
