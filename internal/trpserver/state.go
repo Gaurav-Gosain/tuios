@@ -3,13 +3,11 @@ package trpserver
 import (
 	"context"
 	"errors"
-	"image/color"
-	"strings"
+	"slices"
 	"sync"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/session"
@@ -45,6 +43,7 @@ type paneView struct {
 
 	mu       sync.Mutex
 	term     vt.Terminal
+	rows     rowReader
 	marks    []outMark
 	lastOut  time.Time
 	ackOut   uint64
@@ -354,7 +353,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 			return end, nil, true
 		}
 		if last == nil || end != lastSeq || v.resized {
-			cur = screenOf(v.term)
+			cur = screenOf(v.term, &v.rows)
 			v.resized = false
 		}
 		v.mu.Unlock()
@@ -448,31 +447,63 @@ func keyframe(t vt.Terminal) []byte {
 	return append([]byte("\x1bc"), snapshot.Replay(st)...)
 }
 
-func screenOf(t vt.Terminal) *state.Screen {
+type rowReader struct {
+	tab    *kcell.Table
+	m      vt.RowMap
+	row    []kcell.Cell
+	text   []byte
+	styles []msg.Style
+	known  []bool
+}
+
+type cellRows interface {
+	RowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *vt.RowMap) bool
+}
+
+const maxReaderStyles = 4096
+
+func (r *rowReader) style(id uint16) msg.Style {
+	if int(id) >= len(r.styles) {
+		n := r.tab.Styles()
+		r.styles = slices.Grow(r.styles, n-len(r.styles))[:max(n, int(id)+1)]
+		r.known = slices.Grow(r.known, n-len(r.known))[:len(r.styles)]
+	}
+	if !r.known[id] {
+		r.styles[id] = styleOf(r.tab, r.tab.StyleOf(id))
+		r.known[id] = true
+	}
+	return r.styles[id]
+}
+
+func screenOf(t vt.Terminal, r *rowReader) *state.Screen {
 	w, h := t.Width(), t.Height()
 	s := state.NewScreen(w, h)
-	var text strings.Builder
+	if r.tab == nil || r.tab.Full() || r.tab.Styles() > maxReaderStyles {
+		r.tab = kcell.NewTable()
+		r.styles, r.known = r.styles[:0], r.known[:0]
+	}
+	r.row = slices.Grow(r.row[:0], w)[:w]
+	src, _ := t.(cellRows)
 	for y := range h {
 		var line state.Line
 		open, end := false, -1
 		flush := func() {
 			if open {
-				line[len(line)-1].Text = text.String()
-				text.Reset()
+				line[len(line)-1].Text = string(r.text)
+				r.text = r.text[:0]
 				open = false
 			}
 		}
-		for x := range w {
-			c := t.CellAt(x, y)
-			if c == nil || c.Width == 0 {
+		if src == nil || !src.RowInto(r.row, y, r.tab, &r.m) {
+			s.Lines[y] = line
+			continue
+		}
+		for x, c := range r.row {
+			if c.Width == 0 {
 				continue
 			}
-			st := styleOf(c)
-			content := c.Content
-			if content == "" {
-				content = " "
-			}
-			if content == " " && st == (msg.Style{}) {
+			st := r.style(c.Style)
+			if c.Flags == 0 && c.Rune == ' ' && st == (msg.Style{}) {
 				flush()
 				continue
 			}
@@ -481,8 +512,8 @@ func screenOf(t vt.Terminal) *state.Screen {
 				line = append(line, state.Run{Col: x, Style: st})
 				open = true
 			}
-			text.WriteString(content)
-			end = x + max(c.Width, 1)
+			r.text = r.tab.AppendText(r.text, c)
+			end = x + int(c.Width)
 		}
 		flush()
 		s.Lines[y] = line
@@ -498,37 +529,36 @@ func screenOf(t vt.Terminal) *state.Screen {
 	return s
 }
 
-func styleOf(c *uv.Cell) msg.Style {
-	st := msg.Style{Fg: colourOf(c.Style.Fg), Bg: colourOf(c.Style.Bg), UnderlineColor: colourOf(c.Style.UnderlineColor), Link: c.Link.URL}
-	a := c.Style.Attrs
+func styleOf(tab *kcell.Table, cs kcell.Style) msg.Style {
+	st := msg.Style{Fg: colourOf(cs.Fg), Bg: colourOf(cs.Bg), UnderlineColor: colourOf(cs.Ul)}
+	if cs.Link != 0 {
+		st.Link = tab.LinkOf(cs.Link).URI
+	}
 	for _, m := range [...]struct {
-		from uint8
+		from kcell.Attr
 		to   uint32
 	}{
-		{uv.AttrBold, state.Bold}, {uv.AttrFaint, state.Faint}, {uv.AttrItalic, state.Italic},
-		{uv.AttrBlink, state.Blink}, {uv.AttrRapidBlink, state.Blink}, {uv.AttrReverse, state.Reverse},
-		{uv.AttrConceal, state.Hidden}, {uv.AttrStrikethrough, state.Strike},
+		{kcell.Bold, state.Bold}, {kcell.Faint, state.Faint}, {kcell.Italic, state.Italic},
+		{kcell.Blink, state.Blink}, {kcell.RapidBlink, state.Blink}, {kcell.Reverse, state.Reverse},
+		{kcell.Conceal, state.Hidden}, {kcell.Strikethrough, state.Strike},
 	} {
-		if a&m.from != 0 {
+		if cs.Attrs&m.from != 0 {
 			st.Attrs |= m.to
 		}
 	}
-	if c.Style.Underline != ansi.UnderlineNone {
+	if cs.Underline != 0 {
 		st.Attrs |= state.Underline
 	}
 	return st
 }
 
-func colourOf(c color.Color) uint32 {
-	switch v := c.(type) {
-	case nil:
-		return 0
-	case ansi.BasicColor:
-		return state.Indexed | uint32(v)
-	case ansi.IndexedColor:
-		return state.Indexed | uint32(v)
-	default:
-		r, g, b, _ := c.RGBA()
-		return state.RGB | (r>>8)<<16 | (g>>8)<<8 | b>>8
+func colourOf(c kcell.Color) uint32 {
+	v := uint32(c)
+	switch v >> 24 {
+	case 1, 2:
+		return state.Indexed | v&0xff
+	case 3:
+		return state.RGB | v&0xffffff
 	}
+	return 0
 }
