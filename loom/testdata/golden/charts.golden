@@ -325,10 +325,10 @@ t: fg=206 bg=accent-bright
 |   ccccccccccccccccccccccccccccccccccccccccccccccc  |
 |    c                                           cc  |
 |                                                    |
-|  ccc ccjjkk                                        |
-|  ccc ccddjj                  gggddd                |
+|  ccc ccjjdd                                        |
+|  ccc cckkjj                  gggddd                |
 |      cc  cc                fflggddddd   d cc  ccc  |
-|      cccjjjeeedddkkk      fff      ddd  f ccc ccc  |
+|      cccjjjeeekkkddd      fff      ddd  f ccc ccc  |
 |      c      c      c      fff      ddd  g cc  ccc  |
 |                            ffmddddddd              |
 |                              dddddd                |
@@ -347,16 +347,16 @@ t: fg=206 bg=accent-bright
 a: fg=dim bold
 b: bold
 c: fg=mute
-d: fg=accent
+d: fg=accent-bright
 e: fg=info
-f: fg=2
-g: fg=3
+f: fg=success
+g: fg=warning
 h: fg=dim
 i: fg=fg bold
 j: fg=heat1
-k: fg=accent-bright
-l: fg=3 bg=2
-m: fg=2 bg=accent
+k: fg=accent
+l: fg=warning bg=success
+m: fg=success bg=accent-bright
 === ascii 52x50
 |                                                    |
 |  Seconds by package                                |

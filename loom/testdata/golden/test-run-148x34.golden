@@ -268,10 +268,10 @@ z: fg=accent bg=panel bold
 |a eeeeeeeeeeeeeeeee   ggggggg                                                        eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee a|
 |a eeeeeeeeeeeeeeeeeee ggggg                                                        dddd   mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm                    ccccc  a|
 |a eeeeeeeeee          ggg                                                          ddddd  nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn                    c      a|
-|a                                                                                  ddddd  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                    ccc    a|
+|a                                                                                  ddddd  oooooooooooooooooooooooooooooo                    ccc    a|
 |a                                                                                                                                                  a|
-|a a oooooooobbj                                                                                                                                    a|
-|a   eeeeeee               eeee                     kkkk p  eeeee eeeee eeee                                                                        a|
+|a a ppppppppbbj                                                                                                                                    a|
+|a   eeeeeee               eeee                     kkkk o  eeeee eeeee eeee                                                                        a|
 |a aqrrrrrrrrrrrrrrrrqqqqqqssssssssssssssqqqqqqqqqqqqsssssqqssssstsssstssstssssstssssssqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq a|
 |a   dddddddddddddddd      hhhhhhhhhhhhhhhh          hhhhh  hhhhhhhh hhh hhh hhhh hh                                                                a|
 |a   dddddddddddd          hhhhhhhhhhhhh             hhhhh  hhhhh hh hhh hh hhh hhhh hhhh hhh                                                       a|
@@ -281,7 +281,7 @@ z: fg=accent bg=panel bold
 |a mmmmmmmmmmmmmmmmmm hhhhh hhhh hhh hhhhh hhhhhh uuuuu uu u uu uuu uuuu uu uuuuu                                                                   a|
 |a                                                                                                                                                  a|
 |a                                                                                                                                                  a|
-|a pvwvvxxxxxvxxxxxxvp  e y           e  e y                 e  e y             e                                         z eeee zzz eeee zzz eeeee a|
+|a ovwvvxxxxxvxxxxxxvo  e y           e  e y                 e  e y             e                                         z eeee zzz eeee zzz eeeee a|
 |a                                                                                                                                                  a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -298,8 +298,8 @@ k: fg=dim bold
 l: fg=2
 m: fg=info
 n: fg=3
-o: fg=accent bold
-p: fg=accent-bright
+o: fg=accent-bright
+p: fg=accent bold
 q: reverse
 r: fg=dim reverse
 s: fg=dim bold reverse

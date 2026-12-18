@@ -73,7 +73,7 @@ e: fg=2
 |                                   aaaaa|
 |                   a                    |
 |                                        |
-|bbbbbb aaaaaaaaaaaaaaaaaaaaaa           |
+|bbbbbb                                  |
 |                                        |
 a: bold
 b: faint

@@ -377,37 +377,37 @@ z: fg=141 bg=panel
 |a                                                                                                  iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii         a|
 |a                                                                                                   ii iiii iii                            iiiiii iiiii                                    iii         a|
 |a                                                                                                                                                                                                      a|
-|a  lllllllbllllllllbll                                                                                   a iii  h iii    lllllllbll                                                                    a|
+|a  lllllllbllllllllbll                                                                                   o iii  d iii    lllllllbll                                                                    a|
 |a  iii                                                                                                                   iiii                                                                          a|
-|a    i             hh   hhhhhhhhhhhhhhhhhhhh                                                              hhh  hhhhh        i                                                                          a|
-|a    i  hhhhhhhhhhhh hhh                   hhh                                                    hhhhhhhh  hhh     h       i                                                                      nn  a|
-|a    ihh                                     hhhhhh                                        hhhhhhhh                         i                     n                                            nnnnnn  a|
-|a    i                                            hhhhhh                                 hhh                                i          nnnnnnnnnnnnnnnnnnnnnnn                            nnnnnnnnnnn  a|
-|a  iii                                               h  hhhhhhhhhhhhhhhhhhhhhhhhh hhhhhhhh                               iiii   nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn                nnnnnnnnnnnnnnnnn  a|
-|a    i                       aaa                                                hh                                          innnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
-|a    i    aaa aaaaaaaaaaaaaaa   aaaaaaaaaaaaa                                                         aaaaaaaaaaaaaaa       innnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
-|a    iaaaa  aa                               aaaaaaaaaaaaa                         aa    aaaaaaaaaaaaaa                     innnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
-|a    i                                                   aaaaaaaaaaaaaaaaaaaaaaaaaaa aaaa                                   innnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
-|a    i                                                                                                                      innnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
-|a   ii                                                                                                                     iinnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  a|
+|a    i             dd   dddddddddddddddddddd                                                              ddd  ddddd        i                                                                          a|
+|a    i  dddddddddddd ddd                   ddd                                                    dddddddd  ddd     d       i                                                                      pp  a|
+|a    idd                                     dddddd                                        dddddddd                         i                     p                                            pppppp  a|
+|a    i                                            dddddd                                 ddd                                i          ppppppppppppppppppppppp                            ppppppppppp  a|
+|a  iii                                               d  ddddddddddddddddddddddddd dddddddd                               iiii   pppppppppppppppppppppppppppppppppppp                ppppppppppppppppp  a|
+|a    i                       ooo                                                dd                                          ipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
+|a    i    ooo ooooooooooooooo   ooooooooooooo                                                         ooooooooooooooo       ipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
+|a    ioooo  oo                               ooooooooooooo                         oo    oooooooooooooo                     ipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
+|a    i                                                   ooooooooooooooooooooooooooo oooo                                   ipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
+|a    i                                                                                                                      ipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
+|a   ii                                                                                                                     iipppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp  a|
 |a    iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii       iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii  a|
 |a     iiiii                                                iiiii                                                iiiii        iiiii                            iiiii                             iiiii  a|
 |a                                                                                                                                                                                                      a|
 |a  llllllblllbllll                                           lllllbllbllllllll                                                     lllllllblllllllllllllbll                                            a|
-|a  iii iiiiiimmiiiiiiiippmmmmaaooooooaammppppppiiiiiiii            nqqqrssaaaaaaa                                                  iii          aaaa                                                   a|
-|a  iii iiiippmmiiiiiiiiiiaaaaooooaaaaaammmmmmiiiiiiiiii          nnnnqqqssaaaaaaaaa                                                  i          aaaa                                                   a|
-|a  iii iiiiiippiiiiiiiippmmooaaooaaoooommmmppiiiiiiiiii        nnnnnnnqqssaaaaaaaaaaa                                                i          aaaa                                                   a|
-|a  iii iiiiiippiiiiiiiippppaaooooooooooaappmmiiiiiiiiii       hhttnnn          aaaaaaa   a ii         iii                            i        aaaaaa                                                   a|
-|a  iii iiiiiimmiiiiiiiippmmooaaaaooooaaoommppiippiiiiii      hhhhhh              aaaaaa  h iiiiiiiiii iii                          iii        aaaaaa                                                   a|
-|a  iii iiiippppiiiiiiiiiippppppmmppppmmppiiiiiiiiiiiiii      hhhhhh              aaaaaa  n iii        iii                            i      aaaaaaaaaa                                                 a|
-|a  iii iiiiiiiiiiiiiiiippppppppppppmmppmmiiiiiiiiiiiiii      hhhhhh              aaaaaa  q iiiii       ii                            i      aaaaaaaaaa                                                 a|
-|a      iii                                          iii       hhhhhha          aaaaaaa   s iii         ii                            i    aaaaaaaaaaaaaa            aa                                 a|
-|a      iiipppmmmaaaooo                                         hhuuaaaaaaaaaaaaaaaaaa                                               iiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                 a|
-|a      i     iii    ii                                           aaaaaaaaaaaaaaaaaa                                                  iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii  a|
-|a                                                                  aaaaaaaaaaaaaa                                                     ii                                                          iii  a|
+|a  iii iiiiiimmiiiiiiiiqqmmmmaaooooooaammqqqqqqiiiiiiii            prrrsffooooooo                                                  iii          oooo                                                   a|
+|a  iii iiiiqqmmiiiiiiiiiiaaaaooooaaaaaammmmmmiiiiiiiiii          pppprrrffooooooooo                                                  i          oooo                                                   a|
+|a  iii iiiiiiqqiiiiiiiiqqmmooaaooaaoooommmmqqiiiiiiiiii        ppppppprrffooooooooooo                                                i          oooo                                                   a|
+|a  iii iiiiiiqqiiiiiiiiqqqqaaooooooooooaaqqmmiiiiiiiiii       ddttppp          ooooooo   o ii         iii                            i        oooooo                                                   a|
+|a  iii iiiiiimmiiiiiiiiqqmmooaaaaooooaaoommqqiiqqiiiiii      dddddd              oooooo  d iiiiiiiiii iii                          iii        oooooo                                                   a|
+|a  iii iiiiqqqqiiiiiiiiiiqqqqqqmmqqqqmmqqiiiiiiiiiiiiii      dddddd              oooooo  p iii        iii                            i      oooooooooo                                                 a|
+|a  iii iiiiiiiiiiiiiiiiqqqqqqqqqqqqmmqqmmiiiiiiiiiiiiii      dddddd              oooooo  r iiiii       ii                            i      oooooooooo                                                 a|
+|a      iii                                          iii       ddddddo          ooooooo   f iii         ii                            i    oooooooooooooo            oo                                 a|
+|a      iiiqqqmmmaaaooo                                         dduuoooooooooooooooooo                                               iioooooooooooooooooooooooooooooooooooooooooooooooo                 a|
+|a      i     iii    ii                                           oooooooooooooooooo                                                  iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii  a|
+|a                                                                  oooooooooooooo                                                     ii                                                          iii  a|
 |a                                                                                                                                                                                                      a|
 |a  eeeee  nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn c                                                            eeee   mmmmmmmmmmmmmmmmmmmm cccc                                                                 a|
-|a  eeeeee aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cc                                                           eeeeee hhhhhhhhhhhhhhhhhhhh ccc                                                                  a|
+|a  eeeeee oooooooooooooooooooooooooooooo cc                                                           eeeeee hhhhhhhhhhhhhhhhhhhh ccc                                                                  a|
 |a                                                                                                                                                                                                      a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -425,12 +425,12 @@ l: fg=dim bold
 m: fg=info
 n: fg=3
 o: fg=accent-bright
-p: fg=heat1
-q: fg=heat3
-r: fg=1 bg=heat3
-s: fg=1
-t: fg=3 bg=2
-u: fg=2 bg=accent
+p: fg=warning
+q: fg=heat1
+r: fg=series6
+s: fg=error bg=series6
+t: fg=warning bg=success
+u: fg=success bg=accent-bright
 === ascii 200x55
 |+- plot gallery ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+|
 ||                                                                                                                                                                                                      ||
@@ -492,7 +492,7 @@ u: fg=2 bg=accent
 |                                                                                                                                                                                                        |
 |                                                                                                                                                                                                aaaaa   |
 |     aaa                         a                           a                           aaaaa                                                                                                    aaa   |
-|                                                                                                                   bbbb ccccccccccccccccccccccccccccccccccccccccccccccccccccc                           |
+|                                                                                                                   bbbb                                                                                 |
 |                                                                                                                                                                                                        |
 |   aaaaaaaaaaaaaaa                                                                               aaaaaaaaaaaaaaaaaaaaaaaa                                                                               |
 |                                                                                                                                                                                                        |
@@ -527,15 +527,15 @@ u: fg=2 bg=accent
 |                                                                                                                                                                                                        |
 |                                                                                                                                                                                                        |
 |   aaaaaaaaaaaaaaa                                           aaaaaaaaaaaaaaaaa                                                     aaaaaaaaaaaaaaaaaaaaaaaa                                             |
-|       ddddddeeddddddddffeeeegghhhhhhggeeffffffdddddddd                                                                                                                                                 |
-|       ddddffeeddddddddddgggghhhhggggggeeeeeedddddddddd                                                                                                                                                 |
-|       ddddddffddddddddffeehhgghhgghhhheeeeffdddddddddd                                                                                                                                                 |
-|       ddddddffddddddddffffgghhhhhhhhhhggffeedddddddddd                                                                                                                                                 |
-|       ddddddeeddddddddffeehhgggghhhhgghheeffddffdddddd                                                                                                                                                 |
-|       ddddffffddddddddddffffffeeffffeeffdddddddddddddd                                                                                                                                                 |
-|                   ddddffffffffffffeeffeedddddddddddddd                                                                                                                                                 |
+|       ccccccddcccccccceeddddffggggggffddeeeeeecccccccc                                                                                                                                                 |
+|       cccceeddccccccccccffffggggffffffddddddcccccccccc                                                                                                                                                 |
+|       cccccceecccccccceeddggffggffggggddddeecccccccccc                                                                                                                                                 |
+|       cccccceecccccccceeeeffggggggggggffeeddcccccccccc                                                                                                                                                 |
+|       ccccccddcccccccceeddggffffggggffggddeecceecccccc                                                                                                                                                 |
+|       cccceeeecccccccccceeeeeeddeeeeddeecccccccccccccc                                                                                                                                                 |
+|                   cccceeeeeeeeeeeeddeeddcccccccccccccc                                                                                                                                                 |
 |                                                                                                                                                                                                        |
-|       dddfffeeeggghhh                                                                                                                                                                                  |
+|       ccceeedddfffggg                                                                                                                                                                                  |
 |                                                                                                                                                                                                        |
 |                                                                                                                                                                                                        |
 |                                                                                                                                                                                                        |
@@ -545,9 +545,8 @@ u: fg=2 bg=accent
 |                                                                                                                                                                                                        |
 a: bold
 b: faint
-c: underline
-d: fg=8
-e: fg=12
-f: fg=4
-g: fg=5
-h: fg=13
+c: fg=8
+d: fg=12
+e: fg=4
+f: fg=5
+g: fg=13

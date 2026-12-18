@@ -286,14 +286,14 @@ e: bold reverse
 |aaaa a aaaaaaaa a aaaaa a bbbb                                          |
 |                                                                        |
 |                                                                        |
-|  c bbbbbbbbbbbbbbbbb                                                   |
+|    bbbbbbbbbbbbbbbbb                                                   |
 |    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa         |
 |                                                                        |
 |                                                                        |
 |                                                               a        |
 |       aaaa              aaaaa             bbbb              aaaa       |
 |                                                                        |
-| a   a  a  a ddd a  a  aa   a                                           |
+| a   a  a  a ccc a  a  aa   a                                           |
 |                                                                        |
 |bbbbbbbbbbbb                                                           a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa          |
@@ -310,7 +310,7 @@ e: bold reverse
 |               aa  aa                                                   |
 |                                                                        |
 |                                                                        |
-|                               dd                                       |
+|                               cc                                       |
 |                                   aa  aa                               |
 |               aa  aa  aa  aa  aa  aa  aa                               |
 |                                                                        |
@@ -319,5 +319,4 @@ e: bold reverse
 |                                                                        |
 a: faint
 b: bold
-c: underline
-d: bold reverse
+c: bold reverse

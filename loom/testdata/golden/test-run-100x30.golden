@@ -225,12 +225,12 @@ z: fg=success-tint bg=panel
 |a ccccbccbccccccc eeeeeeeeeeeeeeeeeeeeeeeeeeeeee  eeeeeee    cccccbcccccbccccbccbcccc eeeeeeeeeeee a|
 |a eeeeeeeeeeeeeeee jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj        dddd   kkkkkkkkkkkkkkkkkkkkkkk ccccc  a|
 |a eeeeeeeeeeee     jjjjjjjjjjjjjjjjjjjjjjjjjjj               ddddd  lllllllllllllllllllllll c      a|
-|a ee               jjjjjjjjjjjjjjjjj                         ddddd  aaaaaaaaaaaaaaaaaaaaaaa ccc    a|
+|a ee               jjjjjjjjjjjjjjjjj                         ddddd  mmmmmmmmmmmmmmmmmmmmmmm ccc    a|
 |a eeeeeeeeeeeee    jjjjjjjj                                                                        a|
 |a eeeeeeeeeeeeeee  jjjjj                                                                           a|
 |a                                                                                                  a|
-|a a mmmmmmmmbbg                                                                                    a|
-|a   eeeeeee               eeee                     hhhh n                                          a|
+|a a nnnnnnnnbbg                                                                                    a|
+|a   eeeeeee               eeee                     hhhh m                                          a|
 |a aoppppppppppppppppooooooqqqqqqqqqqqqqqooooooooooooqqqqqooooooooooooooooooooooooooooooooooooooooo a|
 |a   dddddddddddddddd      rrrrrrrrrrrrrrrr          rrrrr                                          a|
 |a   dddddddddddd          rrrrrrrrrrrrr             rrrrr                                          a|
@@ -242,7 +242,7 @@ z: fg=success-tint bg=panel
 |a                                                                                                  a|
 |a                                                                                                  a|
 |a                                                                                                  a|
-|a ntuttvvvvvtvvvvvvtn  e w           e  e w                 e            x eeee xxx eeee xxx eeeee a|
+|a mtuttvvvvvtvvvvvvtm  e w           e  e w                 e            x eeee xxx eeee xxx eeeee a|
 |a                                                                                                  a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -257,8 +257,8 @@ i: fg=2
 j: fg=error
 k: fg=info
 l: fg=3
-m: fg=accent bold
-n: fg=accent-bright
+m: fg=accent-bright
+n: fg=accent bold
 o: reverse
 p: fg=dim reverse
 q: fg=dim bold reverse
