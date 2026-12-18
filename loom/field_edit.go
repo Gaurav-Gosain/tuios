@@ -269,39 +269,3 @@ func wordEnd(t []rune, i int) int {
 	}
 	return i
 }
-
-func caretLine(text []rune, caret, w int, ink style) line {
-	if w <= 0 {
-		return nil
-	}
-	start := 0
-	cells := 0
-	for i := caret - 1; i >= 0; i-- {
-		cells += width(string(text[i]))
-		if cells > w-1 {
-			start = i + 1
-			break
-		}
-	}
-	var out line
-	var b strings.Builder
-	for i := start; i < caret; i++ {
-		b.WriteRune(text[i])
-	}
-	if b.Len() > 0 {
-		out = append(out, span{text: b.String(), st: ink})
-	}
-	cur := " "
-	if caret < len(text) && text[caret] != '\n' {
-		cur = string(text[caret])
-	}
-	out = append(out, span{text: cur, st: style{fg: ink.fg, attrs: ink.attrs | attrReverse}})
-	b.Reset()
-	for i := caret + 1; i < len(text) && text[i] != '\n'; i++ {
-		b.WriteRune(text[i])
-	}
-	if b.Len() > 0 {
-		out = append(out, span{text: b.String(), st: ink})
-	}
-	return out
-}

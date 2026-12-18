@@ -400,7 +400,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if s.links == nil || s.full {
 		s.links = map[image.Point]string{}
 	}
-	c := &canvas{buf: s.buf, pens: &s.pens, kf: &s.kf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks}
+	c := &canvas{buf: s.buf, pens: &s.pens, kf: &s.kf, clip: rect(0, 0, w, h), pal: s.pal, g: s.g, cells: &s.stats.cells, links: s.links, osc8: s.opts.Hyperlinks, now: s.now, live: s.opts.Motion}
 	if s.full || s.repaint {
 		c.fill(c.clip, s.ground())
 		s.addDamage(c.clip)

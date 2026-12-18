@@ -81,7 +81,7 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 	b.pad = parsePad(n.AttrString("pad"))
 	b.gap = s.count(n, "gap", vars, 0, 0, 100)
 	if _, set := n.Attr("gap"); !set && n.Type == "form" {
-		b.gap = 1
+		b.gap = 0
 	}
 	b.grow = s.count(n, "grow", vars, 0, 0, 100)
 	b.collapse = s.count(n, "collapse", vars, 0, 0, 100)

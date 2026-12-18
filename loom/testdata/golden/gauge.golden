@@ -2,82 +2,84 @@
 |CPU ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 43%|
 |━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 98.8%|
 |━━━━━━━━━━━━━━━━━━ -                    |
-|██████████████▍░░░░░░░░░░░░░░░░░░░░░ 40%|
-|████████████████████████▊░░░░░░░░ 3 of 4|
-|███████ 100%                            |
+|━━━━━━━━━━━━━━╸━━━━━━━━━━━━━━━━━━━━━ 40%|
+|3 of 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 75%|
+|━━━━━━━ 100%                            |
 --- styles
 |aaabccccccccccccccddddddddddddddddddbeee|
 |fffffffffffffffffffffffffffffffffdbeeeee|
 |ddddddddddddddddddbebbbbbbbbbbbbbbbbbbbb|
-|ccccccccccccccgdddddddddddddddddddddbeee|
-|ffffffffffffffffffffffffhddddddddbeieeie|
-|cccccccbeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|ggggggggggggggghhhhhhhhhhhhhhhhhhhhhbiii|
+|jbjjbjbffffffffffffffffffffffhhhhhhhbiii|
+|gggggggbiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=dim bg=panel
 b: bg=panel
 c: fg=accent bg=panel
 d: fg=track bg=panel
 e: fg=fg bg=panel bold
 f: fg=success bg=panel
-g: fg=accent bg=track
-h: fg=success bg=track
-i: bg=panel bold
+g: fg={138 134 255 255} bg=panel
+h: fg={68 67 78 255} bg=panel
+i: fg=fg bg=panel
+j: fg={168 165 165 255} bg=panel
 === 256 40x6
 |CPU ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 43%|
 |━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 98.8%|
 |━━━━━━━━━━━━━━━━━━ -                    |
-|██████████████▍░░░░░░░░░░░░░░░░░░░░░ 40%|
-|████████████████████████▊░░░░░░░░ 3 of 4|
-|███████ 100%                            |
+|━━━━━━━━━━━━━━╸━━━━━━━━━━━━━━━━━━━━━ 40%|
+|3 of 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 75%|
+|━━━━━━━ 100%                            |
 --- styles
 |aaabccccccccccccccddddddddddddddddddbeee|
 |fffffffffffffffffffffffffffffffffdbeeeee|
 |ddddddddddddddddddbebbbbbbbbbbbbbbbbbbbb|
-|ccccccccccccccgdddddddddddddddddddddbeee|
-|ffffffffffffffffffffffffhddddddddbeieeie|
-|cccccccbeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|ggggggggggggggghhhhhhhhhhhhhhhhhhhhhbiii|
+|jbjjbjbffffffffffffffffffffffhhhhhhhbiii|
+|gggggggbiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=dim bg=panel
 b: bg=panel
 c: fg=accent bg=panel
 d: fg=success-tint bg=panel
 e: fg=fg bg=panel bold
 f: fg=success bg=panel
-g: fg=accent bg=success-tint
-h: fg=success bg=success-tint
-i: bg=panel bold
+g: fg=141 bg=panel
+h: fg=edge bg=panel
+i: fg=fg bg=panel
+j: fg=248 bg=panel
 === 16 40x6
 |CPU ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 43%|
 |━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 98.8%|
 |━━━━━━━━━━━━━━━━━━ -                    |
-|██████████████▍░░░░░░░░░░░░░░░░░░░░░ 40%|
-|████████████████████████▊░░░░░░░░ 3 of 4|
-|███████ 100%                            |
+|━━━━━━━━━━━━━━╸━━━━━━━━━━━━━━━━━━━━━ 40%|
+|3 of 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 75%|
+|━━━━━━━ 100%                            |
 --- styles
 |aaa bbbbbbbbbbbbbbcccccccccccccccccc ddd|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec ddddd|
 |cccccccccccccccccc d                    |
-|bbbbbbbbbbbbbbfccccccccccccccccccccc ddd|
-|eeeeeeeeeeeeeeeeeeeeeeeegcccccccc dhddhd|
-|bbbbbbb dddd                            |
+|fffffffffffffffccccccccccccccccccccc    |
+|c cc c ggggggggggggggggggggggccccccc    |
+|fffffff                                 |
 a: fg=dim
 b: fg=accent
 c: fg=mute
 d: fg=fg bold
 e: fg=success
-f: fg=accent bg=mute
-g: fg=success bg=mute
-h: bold
+f: fg=accent-bright
+g: fg=2
 === ascii 40x6
 |CPU [#############-----------------] 43%|
 |[################################] 98.8%|
 |[----------------] -                    |
-|[##############--------------------] 40%|
-|[#######################--------] 3 of 4|
-|[#####] 100%                            |
+|------------------------------------ 40%|
+|3 of 4 ----------------------------- 75%|
+|------- 100%                            |
 --- styles
 |                                     aaa|
 |                                   aaaaa|
 |                   a                    |
-|                                     aaa|
-|                                  aaaaaa|
-|        aaaa                            |
+|                                        |
+|bbbbbb aaaaaaaaaaaaaaaaaaaaaa           |
+|                                        |
 a: bold
+b: faint

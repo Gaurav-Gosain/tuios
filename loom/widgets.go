@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"tuios.dev/cell"
@@ -236,16 +237,6 @@ type badgeWidget struct {
 	press []tml.Action
 }
 
-func (w *badgeWidget) text(s *Surface) string {
-	if !s.pal.grounded() {
-		if s.pal.Depth == ASCII {
-			return "[" + w.label + "]"
-		}
-		return w.label
-	}
-	return " " + w.label + " "
-}
-
 func (w *badgeWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	if w.block {
 		return maxW, 1
@@ -255,36 +246,26 @@ func (w *badgeWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 
 func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	g, st := s.kitGround(b)
-	if f, prev, ok := c.kit(r, g, st); ok {
-		tone := toneOf(w.role)
-		switch {
-		case !w.block:
-			kit.Badge(f, r.Min.X, r.Min.Y, w.label, tone)
-		case f.Flat():
-			f.Text(r.Min.X+1, r.Min.Y, w.label, f.Style(ui.TextTone.Tone(tone), 0), r.Dx()-2)
-		default:
-			cp, body := f.Style(slotBadgeCap.Tone(tone), 0), f.Style(slotBadge.Tone(tone), 0)
-			f.Fill(cell.Rect{X: r.Min.X + 1, Y: r.Min.Y, W: r.Dx() - 2, H: 1}, body)
-			f.Set(r.Min.X, r.Min.Y, f.Glyph.CapL, cp)
-			f.Set(r.Max.X-1, r.Min.Y, f.Glyph.CapR, cp)
-			bold := f.Buf.Tab.StyleOf(body)
-			bold.Attrs |= cell.Bold
-			f.Text(r.Min.X+2, r.Min.Y, w.label, f.Buf.Tab.Style(bold), r.Dx()-4)
-		}
-		f.Restore(prev)
+	f, prev, ok := c.kit(r, g, st)
+	if !ok {
 		return
 	}
-	tint := ""
-	switch w.role {
-	case "success", "warning", "error", "accent":
-		tint = w.role + "-tint"
+	tone := toneOf(w.role)
+	switch {
+	case !w.block:
+		kit.Badge(f, r.Min.X, r.Min.Y, w.label, tone)
+	case f.Flat():
+		f.Text(r.Min.X+1, r.Min.Y, w.label, f.Style(ui.TextTone.Tone(tone), 0), r.Dx()-2)
 	default:
-		tint = "surface"
+		cp, body := f.Style(slotBadgeCap.Tone(tone), 0), f.Style(slotBadge.Tone(tone), 0)
+		f.Fill(cell.Rect{X: r.Min.X + 1, Y: r.Min.Y, W: r.Dx() - 2, H: 1}, body)
+		f.Set(r.Min.X, r.Min.Y, f.Glyph.CapL, cp)
+		f.Set(r.Max.X-1, r.Min.Y, f.Glyph.CapR, cp)
+		bold := f.Buf.Tab.StyleOf(body)
+		bold.Attrs |= cell.Bold
+		f.Text(r.Min.X+2, r.Min.Y, w.label, f.Buf.Tab.Style(bold), r.Dx()-4)
 	}
-	if w.block {
-		c.fill(r, tint)
-	}
-	c.drawLine(r.Min.X, r.Min.Y, r.Dx(), plainLine(w.text(s), style{fg: w.role, bg: tint, attrs: attrBold}), alignLeft)
+	f.Restore(prev)
 }
 
 type statWidget struct {
@@ -479,41 +460,6 @@ type buttonWidget struct {
 	press           []tml.Action
 }
 
-func (w *buttonWidget) spans(s *Surface) line {
-	if !s.pal.grounded() {
-		if w.primary && !w.disabled {
-			st := style{fg: "accent", attrs: attrReverse | attrBold}
-			if w.key == "" {
-				return line{{text: " " + w.label + " ", st: st}}
-			}
-			return line{{text: " " + w.key + "  " + w.label + " ", st: st}}
-		}
-		ink := "fg"
-		if w.disabled {
-			ink = "mute"
-		}
-		l := line{{text: "[", st: style{fg: "mute"}}}
-		if w.key != "" {
-			l = append(l, span{text: w.key, st: style{fg: "accent-bright", attrs: attrBold}}, span{text: " ", st: style{fg: ink}})
-		}
-		return append(l, span{text: w.label, st: style{fg: ink}}, span{text: "]", st: style{fg: "mute"}})
-	}
-	keyBg, keyFg, labelBg, labelFg := "surface", "accent-bright", "surface", "fg"
-	switch {
-	case w.disabled:
-		keyBg, keyFg, labelBg, labelFg = "surface", "mute", "surface", "mute"
-	case w.primary:
-		keyBg, keyFg, labelBg, labelFg = "accent", RolePill, "accent", RolePill
-	case w.danger:
-		keyBg, keyFg, labelBg, labelFg = "error-tint", "error", "error-tint", "error"
-	}
-	var l line
-	if w.key != "" {
-		l = append(l, span{text: " " + w.key + " ", st: style{fg: keyFg, bg: keyBg, attrs: attrBold}})
-	}
-	return append(l, span{text: " " + w.label + " ", st: style{fg: labelFg, bg: labelBg}})
-}
-
 func (w *buttonWidget) width() int { return kit.ButtonKeyWidth(w.key, w.label) }
 
 func (w *buttonWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
@@ -524,7 +470,6 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	g, st := s.kitGround(b)
 	f, prev, ok := c.kit(r, g, st)
 	if !ok {
-		c.drawLine(r.Min.X, r.Min.Y, r.Dx(), w.spans(s), alignLeft)
 		return
 	}
 	kind, state := kit.Secondary, token.State(0)
@@ -579,12 +524,24 @@ func (w *statusWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	return min(w.line(s).width(), maxW), 1
 }
 
-func (w *statusWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
-	c.drawLine(r.Min.X, r.Min.Y, r.Dx(), w.line(s), alignLeft)
+func (w *statusWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if w.state != "spinner" {
+		c.drawLine(r.Min.X, r.Min.Y, r.Dx(), w.line(s), alignLeft)
+		return
+	}
+	g, _ := s.kitGround(b)
+	f, prev, ok := c.kit(r, g, 0)
+	if !ok {
+		return
+	}
+	kit.Spinner(f, r.Min.X, r.Min.Y, time.Time{}, ui.Accent)
+	f.TextCut(r.Min.X+2, r.Min.Y, w.label, f.Style(ui.TextMuted, 0), r.Dx()-2)
+	f.Restore(prev)
 }
 
 type fieldWidget struct {
 	kind, label, value, placeholder string
+	options                         []string
 	on, disabled                    bool
 	num, lo, hi                     float64
 	rows                            int
@@ -625,11 +582,12 @@ func (s *Surface) buildField(b *box, vars map[string]any) widget {
 			w.num = f
 		}
 	case "select":
+		for _, o := range s.data(n, "options", vars) {
+			w.options = append(w.options, tml.Stringify(o))
+		}
 		w.value = tml.Stringify(v)
-		if v == nil {
-			if opts := s.data(n, "options", vars); len(opts) > 0 {
-				w.value = tml.Stringify(opts[0])
-			}
+		if v == nil && len(w.options) > 0 {
+			w.value = w.options[0]
 		}
 	default:
 		if v != nil {
@@ -643,135 +601,86 @@ func (s *Surface) buildField(b *box, vars map[string]any) widget {
 	return w
 }
 
+func (w *fieldWidget) well() bool {
+	return w.kind == "input" || w.kind == "textarea" || w.kind == "select"
+}
+
 func (w *fieldWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
-	if w.kind == "textarea" {
-		return maxW, w.rows
+	switch {
+	case w.kind == "textarea":
+		return maxW, w.rows + 2
+	case w.well():
+		return maxW, 3
 	}
 	return maxW, 1
 }
 
 func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
-	x := r.Min.X
-	focused := w.editable() && s.focused() == b
-	if w.kind == "checkbox" {
-		mark := "[ ]"
-		if w.on {
-			mark = "[x]"
-		}
-		l := line{{text: mark, st: style{fg: "accent-bright"}}}
-		if w.label != "" {
-			l = append(l, span{text: " " + w.label, st: style{fg: "fg"}})
-		}
-		c.drawLine(x, r.Min.Y, r.Dx(), l, alignLeft)
+	g, _ := s.kitGround(b)
+	f, prev, ok := c.kit(r, g, 0)
+	if !ok {
 		return
+	}
+	defer f.Restore(prev)
+	focused := w.editable() && s.focused() == b
+	var st token.State
+	if w.disabled {
+		st = token.Disabled
+	}
+	x, y := r.Min.X, r.Min.Y
+	if w.kind == "checkbox" {
+		kit.Checkbox(f, x, y, w.label, w.on, st)
+		return
+	}
+	if w.well() {
+		y++
 	}
 	if w.label != "" {
 		lw := min(fieldLabelW, r.Dx()/2)
-		label := style{fg: "dim"}
+		label := ui.TextMuted
 		if focused {
-			label = style{fg: "accent", attrs: attrBold}
+			label = ui.TextTone
 		}
-		c.drawLine(x, r.Min.Y, lw-1, plainLine(w.label, label), alignLeft)
+		f.TextCut(x, y, w.label, f.Style(label, 0), lw-1)
 		x += lw
 	}
-	right := r.Max.X
-	ink := "fg"
-	if w.disabled {
-		ink = "mute"
+	cr := cell.Rect{X: x, Y: y, W: r.Max.X - x, H: 1}
+	if w.well() {
+		cr.X, cr.W = cr.X+1, cr.W-2
 	}
-	g := s.g
 	switch w.kind {
-	case "input", "textarea":
-		w.paintText(s, c, x, right, r, focused, ink)
-	case "select":
-		c.drawLine(x, r.Min.Y, right-x, line{
-			{text: g.left + " ", st: style{fg: "mute"}}, {text: w.value, st: style{fg: ink}}, {text: " " + g.right, st: style{fg: "mute"}},
-		}, alignLeft)
-	case "toggle":
-		var l line
-		if w.on {
-			l = line{{text: g.sliderKnob, st: style{fg: "accent-bright"}}, {text: g.heavy + g.heavy, st: style{fg: "accent"}}, {text: " on", st: style{fg: ink}}}
-		} else {
-			l = line{{text: g.hline + g.hline, st: style{fg: "mute"}}, {text: g.radioOff, st: style{fg: "mute"}}, {text: " off", st: style{fg: "mute"}}}
+	case "input":
+		in := kit.Input{Placeholder: w.placeholder, Disabled: w.disabled}
+		in.SetValue(strings.ReplaceAll(w.value, "\n", " "))
+		in.SetCaret(len(string([]rune(w.value)[:clampInt(w.caret, 0, utf8.RuneCountInString(w.value))])))
+		if focused {
+			st |= token.Focused
 		}
-		c.drawLine(x, r.Min.Y, right-x, l, alignLeft)
+		in.Draw(f, cr, st)
+	case "textarea":
+		ta := kit.Textarea{Placeholder: w.placeholder, Disabled: w.disabled}
+		ta.SetValue(w.value)
+		ta.SetCaret(len(string([]rune(w.value)[:clampInt(w.caret, 0, utf8.RuneCountInString(w.value))])))
+		if focused {
+			st |= token.Focused
+		}
+		cr.H = w.rows
+		ta.Draw(f, cr, st)
+	case "select":
+		sel := kit.Select{Options: w.options, Value: slices.Index(w.options, w.value), Disabled: w.disabled}
+		sel.Draw(f, cr)
+	case "toggle":
+		label := "off"
+		if w.on {
+			label = "on"
+		}
+		kit.Switch(f, cr.X, cr.Y, label, w.on, st)
 	case "slider":
 		if math.IsNaN(w.num) || math.IsInf(w.num, 0) {
 			w.num = w.lo
 		}
-		val := plot.Compact(w.num)
-		track := right - x - width(val) - 2
-		if track < 3 {
-			c.drawLine(x, r.Min.Y, right-x, plainLine(val, style{fg: ink}), alignLeft)
-			return
-		}
-		f := 0.0
-		if w.hi > w.lo && !math.IsInf(w.hi-w.lo, 0) {
-			f = max(0, min(1, (w.num-w.lo)/(w.hi-w.lo)))
-		}
-		pos := int(f * float64(track-1))
-		for i := range track {
-			glyph, st := g.heavy, style{fg: "track"}
-			if i < pos {
-				st.fg = "accent"
-			}
-			if i == pos {
-				glyph, st.fg = g.sliderKnob, "accent-bright"
-			}
-			c.text(x+i, r.Min.Y, glyph, st, 1)
-		}
-		c.textRight(right, r.Min.Y, val, style{fg: ink})
-	}
-}
-
-func (w *fieldWidget) paintText(s *Surface, c *canvas, x, right int, r Rect, focused bool, ink string) {
-	grounded := s.pal.grounded()
-	rule := "mute"
-	if focused {
-		rule = "accent"
-	}
-	lines := strings.Split(w.value, "\n")
-	if w.kind == "input" {
-		lines = []string{strings.ReplaceAll(w.value, "\n", " ")}
-	}
-	text := []rune(w.value)
-	caretRow := strings.Count(string(text[:clampInt(w.caret, 0, len(text))]), "\n")
-	if w.kind == "input" {
-		caretRow = 0
-	}
-	first := 0
-	if focused {
-		first = max(caretRow-r.Dy()+1, 0)
-	}
-	inner := right - x - 2
-	for row := 0; row < r.Dy(); row++ {
-		y := r.Min.Y + row
-		var ul uint8
-		if !grounded {
-			ul = attrUnderline
-		}
-		if grounded {
-			c.fill(rect(x, y, right-x, 1), "surface")
-		}
-		c.hline(x, y, right-x, " ", style{fg: rule, attrs: ul})
-		if s.pal.Depth == ASCII {
-			c.text(x, y, "[", style{fg: rule}, 1)
-			c.text(right-1, y, "]", style{fg: rule}, 1)
-		}
-		i := first + row
-		st := style{fg: ink, attrs: ul}
-		switch {
-		case focused && i == caretRow:
-			ls, le := lineStart(text, w.caret), lineEnd(text, w.caret)
-			if w.kind == "input" {
-				ls, le = 0, len(text)
-			}
-			c.drawLine(x+1, y, inner, caretLine(text[ls:le], w.caret-ls, inner, st), alignLeft)
-		case w.value != "" && i < len(lines):
-			c.drawLine(x+1, y, inner, plainLine(lines[i], st), alignLeft)
-		case w.value == "" && row == 0 && !focused:
-			c.drawLine(x+1, y, inner, plainLine(w.placeholder, style{fg: "mute", attrs: ul}), alignLeft)
-		}
+		sl := kit.Slider{Min: w.lo, Max: w.hi, Value: w.num, Format: plot.Compact, Disabled: w.disabled}
+		sl.Draw(f, cr)
 	}
 }
 

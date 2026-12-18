@@ -1,12 +1,16 @@
 package loom
 
 import (
+	"cmp"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 type chartWidget struct {
@@ -296,7 +300,26 @@ func (w *chartWidget) legend() []plot.LegendItem {
 	return nil
 }
 
-func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
+func (w *chartWidget) paintProgress(s *Surface, b *box, c *canvas, r Rect) {
+	g, _ := s.kitGround(b)
+	f, prev, ok := c.kit(r, g, 0)
+	if !ok {
+		return
+	}
+	defer f.Restore(prev)
+	frac := 0.0
+	if !math.IsNaN(w.value) {
+		frac = max(0, min(1, w.value))
+	}
+	x, end := r.Min.X, r.Max.X
+	if w.label != "" {
+		x += f.TextCut(x, r.Min.Y, w.label, f.Style(ui.TextMuted, 0), r.Dx()/2) + 1
+	}
+	end -= f.TextR(end, r.Min.Y, strconv.Itoa(int(frac*100+0.5))+"%", f.Style(ui.TextInk, 0)) + 1
+	kit.Progress(f, x, r.Min.Y, max(end-x, 0), frac, toneOf(cmp.Or(w.role, "accent")))
+}
+
+func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if w.kind == "sparkline" && w.title != "" && r.Dy() == 1 {
 		x := c.text(r.Min.X, r.Min.Y, w.title, style{fg: "dim"}, r.Dx()/3) + 1
 		last := w.last()
@@ -340,7 +363,10 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 	role := plot.Role(w.role)
 	var g *plot.Grid
 	switch w.kind {
-	case "gauge", "progress":
+	case "progress":
+		w.paintProgress(s, b, c, r)
+		return
+	case "gauge":
 		x := r.Min.X
 		if w.kind == "gauge" && w.label != "" {
 			x = c.text(x, r.Min.Y, w.label, style{fg: "dim"}, r.Dx()/2) + 1
@@ -348,10 +374,6 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 		gg := plot.Gauge{Value: w.value, Max: w.top, Role: role}
 		if gg.Role == plot.None {
 			gg.Role = plot.Accent
-		}
-		if w.kind == "progress" {
-			gg.Style = plot.GaugeBlocks
-			gg.Label = w.label
 		}
 		g = gg.Draw(r.Max.X-x, 1, s.mode)
 		r.Min.X = x
