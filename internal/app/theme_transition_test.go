@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
-
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -115,8 +113,8 @@ func TestAThemeTransitionEndsAndLetsTheClockLapse(t *testing.T) {
 func TestASoftThemeCircleFinishesEveryStep(t *testing.T) {
 	m := sidebarTestOS(t, 80, 24, "left")
 	m.themeFx.style, m.themeFx.soft = config.ThemeTransitionCircle, true
-	m.themeFx.old = &frameCanvas{Buffer: *uv.NewBuffer(80, 24)}
-	canvas := &frameCanvas{Buffer: *uv.NewBuffer(80, 24)}
+	m.themeFx.old = newTestCanvas(80, 24)
+	canvas := newTestCanvas(80, 24)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

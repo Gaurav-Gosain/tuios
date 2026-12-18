@@ -5,7 +5,8 @@ import (
 	"math"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -24,7 +25,10 @@ type themeTransition struct {
 	drawn    bool
 	lastText string
 	old      *frameCanvas
+	oldGen   uint32
 	mix      map[uint64]color.Color
+	styles   map[uint64]uint16
+	stylesOf uint32
 }
 
 const (
@@ -38,7 +42,7 @@ func (t *themeTransition) running() bool { return t.style != "" }
 func (t *themeTransition) end() {
 	t.style, t.pending = "", false
 	t.start, t.asked = time.Time{}, time.Time{}
-	t.old, t.mix = nil, nil
+	t.old, t.mix, t.styles = nil, nil, nil
 }
 
 func (m *OS) noticeThemeChange() {
@@ -97,26 +101,22 @@ func (m *OS) keepThemeFrame() {
 		t.end()
 		return
 	}
-	if t.old == nil {
-		t.old = &frameCanvas{Buffer: *uv.NewBuffer(w, h)}
+	tab := m.frameTable()
+	if t.old == nil || t.old.Tab != tab {
+		t.old = newFrameCanvas(tab, &m.frameFx, w, h)
 	}
 	old := t.old
+	old.Resize(w, h)
 	src := m.renderCanvas
-	if src != nil && m.canvasIsFrame && src.Width() == w && src.Height() == h {
-		old.Resize(w, h)
-		for y := range h {
-			copy(old.Lines[y], src.Lines[y])
-		}
-	} else if sh := m.shownFrame(); t.lastText == "" && sh != nil && sh.Width() == w && sh.Height() == h {
-		old.Resize(w, h)
-		for y := range h {
-			copy(old.Lines[y], sh.Lines[y])
-		}
+	if src != nil && m.canvasIsFrame && src.W == w && src.H == h && src.Tab == tab {
+		copy(old.Cells, src.Cells)
+	} else if sh := m.shownFrame(); t.lastText == "" && sh != nil && sh.W == w && sh.H == h && sh.Tab == tab {
+		copy(old.Cells, sh.Cells)
 	} else {
-		old.Resize(w, h)
 		old.Clear()
-		uv.NewStyledString(t.lastText).Draw(old, uv.Rect(0, 0, w, h))
+		old.Parse(0, 0, t.lastText, 0)
 	}
+	t.oldGen = tab.Gen()
 	t.start = time.Now()
 }
 
@@ -133,7 +133,7 @@ func (m *OS) applyThemeTransition(canvas *frameCanvas, now time.Time) {
 	}
 	p := float64(now.Sub(t.start)) / float64(t.dur)
 	w, h := canvas.Width(), canvas.Height()
-	if p >= 1 || t.old.Width() != w || t.old.Height() != h {
+	if p >= 1 || t.old.W != w || t.old.H != h || t.old.Tab != canvas.Tab || t.oldGen != canvas.Tab.Gen() {
 		t.end()
 		return
 	}
@@ -141,9 +141,9 @@ func (m *OS) applyThemeTransition(canvas *frameCanvas, now time.Time) {
 	if t.style == config.ThemeTransitionFade {
 		level := uint8(math.Round(e * themeMixLevels))
 		for y := range h {
-			line, old := canvas.Lines[y], t.old.Lines[y]
+			line, old := canvas.Row(y), t.old.Row(y)
 			for x := range min(len(line), len(old)) {
-				m.themeBlendCell(&line[x], &old[x], level)
+				m.themeBlendCell(canvas.Tab, &line[x], &old[x], level)
 			}
 		}
 		return
@@ -167,7 +167,7 @@ func (m *OS) themeCircle(canvas *frameCanvas, e float64) {
 	r := e * (math.Hypot(cx*ax, cy*ay) + edge)
 	inner := max(r-edge, 0)
 	for y := range h {
-		line, old := canvas.Lines[y], t.old.Lines[y]
+		line, old := canvas.Row(y), t.old.Row(y)
 		dy := (float64(y) + 0.5 - cy) * ay
 		lo, hi := circleSpan(r, dy, ax, cx, w)
 		if lo >= hi {
@@ -187,7 +187,7 @@ func (m *OS) themeCircle(canvas *frameCanvas, e float64) {
 				continue
 			}
 			f := (r - math.Hypot((float64(x)+0.5-cx)*ax, dy)) / edge
-			m.themeBlendCell(&line[x], &old[x], uint8(math.Round(min(max(f, 0), 1)*themeMixLevels)))
+			m.themeBlendCell(canvas.Tab, &line[x], &old[x], uint8(math.Round(min(max(f, 0), 1)*themeMixLevels)))
 		}
 		fixWideEdges(line, lo, hi)
 	}
@@ -203,7 +203,7 @@ func circleSpan(r, dy, ax, cx float64, w int) (lo, hi int) {
 	return min(max(lo, 0), w), min(max(hi, 0), w)
 }
 
-func (m *OS) themeBlendCell(n, o *uv.Cell, l uint8) {
+func (m *OS) themeBlendCell(tab *kcell.Table, n, o *kcell.Cell, l uint8) {
 	switch {
 	case l >= themeMixLevels:
 		return
@@ -211,12 +211,34 @@ func (m *OS) themeBlendCell(n, o *uv.Cell, l uint8) {
 		*n = *o
 		return
 	}
-	ink := uint8(min(max(int(l)*5-themeMixLevels*2, 0), themeMixLevels))
-	fg, bg := m.themeMix(o.Style.Fg, n.Style.Fg, ink), m.themeMix(o.Style.Bg, n.Style.Bg, l)
+	st := m.themeBlendStyle(tab, o.Style, n.Style, l)
 	if l < themeMixLevels/2 {
 		*n = *o
 	}
-	n.Style.Fg, n.Style.Bg = fg, bg
+	n.Style = st
+}
+
+func (m *OS) themeBlendStyle(tab *kcell.Table, os, ns uint16, l uint8) uint16 {
+	t := &m.themeFx
+	if t.styles == nil || t.stylesOf != tab.Gen() || len(t.styles) >= themeMixMax*4 {
+		t.styles, t.stylesOf = make(map[uint64]uint16, 256), tab.Gen()
+	}
+	k := uint64(os)<<32 | uint64(ns)<<8 | uint64(l)
+	if id, ok := t.styles[k]; ok {
+		return id
+	}
+	o, n := tab.StyleOf(os), tab.StyleOf(ns)
+	ink := uint8(min(max(int(l)*5-themeMixLevels*2, 0), themeMixLevels))
+	fg := m.themeMix(cellconv.ToColor(o.Fg), cellconv.ToColor(n.Fg), ink)
+	bg := m.themeMix(cellconv.ToColor(o.Bg), cellconv.ToColor(n.Bg), l)
+	base := n
+	if l < themeMixLevels/2 {
+		base = o
+	}
+	base.Fg, base.Bg = cellconv.Color(fg), cellconv.Color(bg)
+	id := tab.Style(base)
+	t.styles[k] = id
+	return id
 }
 
 func (m *OS) themeMix(a, b color.Color, level uint8) color.Color {
@@ -256,14 +278,14 @@ func (m *OS) themeMix(a, b color.Color, level uint8) color.Color {
 	return c
 }
 
-func fixWideEdges(line uv.Line, lo, hi int) {
+func fixWideEdges(line []kcell.Cell, lo, hi int) {
 	for x := max(lo-1, 0); x <= hi && x < len(line); x++ {
 		c := &line[x]
 		switch {
 		case c.Width > 1 && (x+1 >= len(line) || line[x+1].Width != 0):
-			c.Content, c.Width = " ", 1
+			*c = kcell.BlankStyle(c.Style)
 		case c.Width == 0 && (x == 0 || line[x-1].Width < 2):
-			c.Content, c.Width = " ", 1
+			*c = kcell.BlankStyle(c.Style)
 		}
 	}
 }

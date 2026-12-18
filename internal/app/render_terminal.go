@@ -424,13 +424,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		dimText      bool
 	)
 	if dim > 0 {
-		dimFg, dimBg, dimPal = m.paneDimGround()
-		dimT = float64(dim) / 100
-		dimText = m.Settings.DimForeground
-		if m.windowModeIndicator("tint") && theme.Depth() == chromekit.Depth16 {
-			dimFg, dimBg, dimPal = nil, nil, nil
-			dimText = true
-		}
+		dimFg, dimBg, dimPal, dimT, dimText = m.paneDimParams(dim)
 	}
 
 	ground := m.paneGround()

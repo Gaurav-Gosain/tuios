@@ -48,21 +48,21 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
+	tuios.dev/cell v0.0.0-20261218160740-25cac0f533f0
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
-	tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594
-	tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e
+	tuios.dev/loom v0.2.3-0.20261218162657-98e64c475f91
+	tuios.dev/plot v0.2.3-0.20261218162425-b5431fa9ad6f
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f
+	tuios.dev/sketch v0.4.1-0.20261218162528-8616df664e11
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
 	tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee
-	tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf
-	tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d
+	tuios.dev/ui v0.0.0-20261218162425-b5431fa9ad6f
+	tuios.dev/vt v0.3.4-0.20261218175908-a2876b3c5864
 )
 
 require (

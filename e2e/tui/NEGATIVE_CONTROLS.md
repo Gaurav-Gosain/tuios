@@ -21050,7 +21050,8 @@ Repeat from `e2e/tui` with
 ## TestIdleClientFreesItsFrameBuffers
 
 Once the client has been idle for the cleanup interval, it must hold under
-512 KiB of compositor canvas in its heap profile (GODEBUG=memprofilerate=1).
+half a canvas (8 bytes a cell) of compositor canvas in its heap profile
+(GODEBUG=memprofilerate=1). The busy client must hold at least one canvas.
 A theme change with a circle transition must then start from the frame on
 the terminal, and the next typed line must show with the text drawn before
 it.
@@ -21063,6 +21064,7 @@ Run on 2026-11-25 on Linux (amd64).
 | The release marked due only while the frame ticker was stopped (the first head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" (that head counted the layers too) | **caught** |
 | A canvas built again by a quiet frame arms no release (the second head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" | **caught** |
 | The old frame of a theme transition drawn from the frame text alone, with no canvas (the third head) | "the theme transition after the release started from a blank frame" | **caught** |
+| On tuios.dev/cell canvases (2026-12-19, Linux): the `releaseFrameBuffers` call in View removed | "the idle client never freed its canvas" (96 KiB held, 0 KiB with the call) | **caught** |
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleClientFreesItsFrameBuffers$' -v .`.

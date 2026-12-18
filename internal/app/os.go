@@ -17,6 +17,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/google/uuid"
+	kcell "tuios.dev/cell"
 	"tuios.dev/swatch"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentseen"
@@ -490,47 +491,55 @@ type OS struct {
 
 	wheelAxis wheelAxis
 
-	zenHidden              bool
-	pointerDown            bool
-	announceGestureHeld    bool
-	pendingBSPSync         bool
-	bspResizeScratch       map[int]layout.Rect
-	renderCanvas           *frameCanvas
-	canvasIsFrame          bool
-	separatorMemo          separatorMemo
-	layerCells             map[string]*cellLayer
-	kit                    kitLayers
-	kitPalette             kitPaletteState
-	composeGen             uint64
-	keepLayerCells         bool
-	composeScratch         []composedLayer
-	kept                   keptCanvas
-	canvasKept             bool
-	frameRows              []bool
-	frameRowsAll           bool
-	railFit                railScratch
-	groundCache            [surfaceCount]groundMemo
-	paneContentRects       map[string]image.Rectangle
-	host                   hostColors
-	paneReport             paneReportMemo
-	paneReportSent         paneReport
-	paneReportSentSet      bool
-	hostPixel              hostPixelMouse
-	splitMouse             splitMouseReport
-	conptyNUL              heldNUL
-	hostPS                 hostProgramStatus
-	hostResume             hostResume
-	fastPaint              fastPainter
-	scrollbarRects         map[string]ScrollbarRect
-	windowButtonRects      map[string][]WindowButtonRect
-	windowButtonHover      string
-	linkHover              PaneLink
-	linkHoverOn            bool
-	timeMarks              timeMarksState
-	kittyPosMap            map[string]*WindowPositionInfo
-	kittyPosBacking        []WindowPositionInfo
-	kittyChrome            []cellRect
-	placementScrollbackLen map[string]int
+	zenHidden           bool
+	pointerDown         bool
+	announceGestureHeld bool
+	pendingBSPSync      bool
+	bspResizeScratch    map[int]layout.Rect
+	renderCanvas        *frameCanvas
+	frameTab            *kcell.Table
+	textCells           *kcell.Buffer
+	linkTab             *kcell.Table
+	frameFx             frameStyles
+	uvCells             uvCells
+
+	dropWashMap, dropTintMap, dropSolidMap styleMap[[6]uint32]
+	canvasIsFrame                          bool
+	separatorMemo                          separatorMemo
+	layerCells                             map[string]*cellLayer
+	anonLayerCells                         map[string]*cellLayer
+	kit                                    kitLayers
+	kitPalette                             kitPaletteState
+	composeGen                             uint64
+	keepLayerCells                         bool
+	composeScratch                         []composedLayer
+	kept                                   keptCanvas
+	canvasKept                             bool
+	frameRows                              []bool
+	frameRowsAll                           bool
+	railFit                                railScratch
+	groundCache                            [surfaceCount]groundMemo
+	paneContentRects                       map[string]image.Rectangle
+	host                                   hostColors
+	paneReport                             paneReportMemo
+	paneReportSent                         paneReport
+	paneReportSentSet                      bool
+	hostPixel                              hostPixelMouse
+	splitMouse                             splitMouseReport
+	conptyNUL                              heldNUL
+	hostPS                                 hostProgramStatus
+	hostResume                             hostResume
+	fastPaint                              fastPainter
+	scrollbarRects                         map[string]ScrollbarRect
+	windowButtonRects                      map[string][]WindowButtonRect
+	windowButtonHover                      string
+	linkHover                              PaneLink
+	linkHoverOn                            bool
+	timeMarks                              timeMarksState
+	kittyPosMap                            map[string]*WindowPositionInfo
+	kittyPosBacking                        []WindowPositionInfo
+	kittyChrome                            []cellRect
+	placementScrollbackLen                 map[string]int
 	// SSH mode fields
 	SSHSession        SSHConn // SSH session reference (nil in local mode)
 	configReloads     <-chan tea.Msg

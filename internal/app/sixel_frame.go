@@ -444,14 +444,18 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 	var groups map[sixelGroupKey][]sixelHit
 	infos := map[uint32]sixelInfo{}
 	var dim color.Color
-	for y, line := range canvas.Lines {
+	conv := m.uvCells.on(canvas.Tab)
+	for y := range canvas.H {
+		line := canvas.Row(y)
 		for x := range line {
-			c := &line[x]
-			if !vt.IsSixelMarker(c.Content) {
+			text, is := canvas.marker(&line[x])
+			if !is {
 				continue
 			}
 			m.direct.markers = true
-			id, row, col, ok := vt.ParseSixelMarker(c.Content)
+			uc := conv.toUV(line[x])
+			c := &uc
+			id, row, col, ok := vt.ParseSixelMarker(text)
 			if !ok {
 				id = 0
 			}
@@ -462,6 +466,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 			}
 			if info.rows == 0 {
 				blankCellKeepGround(c)
+				line[x] = conv.cell(c)
 				continue
 			}
 			if mode == sixelPlaceholder || mode == sixelSymbols || !info.picture {
@@ -469,9 +474,11 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 					dim = theme.UI().FgDim
 				}
 				placeholderCell(c, row, col, info.rows, info.cols, dim)
+				line[x] = conv.cell(c)
 				continue
 			}
 			sixelBlankCell(c, id)
+			line[x] = conv.cell(c)
 			if groups == nil {
 				groups = make(map[sixelGroupKey][]sixelHit)
 			}
@@ -481,7 +488,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 	}
 
 	hw, hh := m.hostCellSize()
-	rows := len(canvas.Lines)
+	rows := canvas.H
 	var rects []sixelRect
 	for k, hits := range groups {
 		for _, r := range sixelRects(k.id, hits, mode == sixelNative, rows) {
@@ -500,7 +507,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 	})
 	cols := 0
 	if rows > 0 {
-		cols = len(canvas.Lines[0])
+		cols = canvas.W
 	}
 	sp.SetFrame(rects, hw, hh, cols, rows)
 	m.sweepSixelImages()
@@ -509,16 +516,9 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 func groundHash(canvas *frameCanvas, r sixelRect) uint64 {
 	h := uint64(14695981039346656037)
 	for y := r.y; y < r.y+r.rows(); y++ {
-		line := canvas.Lines[y]
+		line := canvas.Row(y)
 		for x := r.x; x < r.x+r.cols() && x < len(line); x++ {
-			var v uint32
-			if bg := line[x].Style.Bg; !isNilColor(bg) {
-				cr, cg, cb, ca := bg.RGBA()
-				v = (cr>>8)<<24 | (cg>>8)<<16 | (cb>>8)<<8 | (ca >> 8)
-				if ca == 0 {
-					v = 1
-				}
-			}
+			v := uint32(canvas.Tab.StyleOf(line[x].Style).Bg)
 			h = (h ^ uint64(v)) * 1099511628211
 		}
 	}

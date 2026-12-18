@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -134,7 +136,7 @@ func TestQuickLookLightsTheBaseCells(t *testing.T) {
 		quickLookLightMatches(c, pal, q, line, codeX, y, codeW, k*codeW)
 		var got [][2]int
 		for x := range c.w {
-			if cell := c.buf.CellAt(x, y); cell != nil && cell.Style.Bg == pal.Accent {
+			if cell := c.cellAt(x, y); cell != nil && cellconv.Color(cell.Style.Bg) == cellconv.Color(pal.Accent) {
 				got = append(got, [2]int{x, y})
 			}
 		}

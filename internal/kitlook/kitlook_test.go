@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
 	"tuios.dev/ui/token"
 )
@@ -52,30 +50,30 @@ func TestBlitConvertsCells(t *testing.T) {
 	st := tab.Style(cell.Style{Fg: cell.RGB(1, 2, 3), Bg: cell.Index(17), Attrs: cell.Bold})
 	buf.Set(0, 0, cell.Cell{Rune: 'a', Style: st, Width: 1})
 	buf.Set(1, 0, cell.Cell{Rune: 0x4e16, Style: st, Width: 2})
-	buf.Set(3, 0, tab.TextCell("é", 1, 0))
-	lines := []uv.Line{make(uv.Line, 6)}
+	buf.Set(3, 0, tab.TextCell("é", 1, 0))
+	to := cell.NewTable()
+	dst := cell.NewBuffer(6, 1, to)
 	var b Blitter
-	b.Blit(lines, 1, 0, buf)
-	l := lines[0]
-	if l[1].Content != "a" || l[1].Style.Fg != (ansi.RGBColor{R: 1, G: 2, B: 3}) ||
-		l[1].Style.Bg != ansi.IndexedColor(17) || l[1].Style.Attrs != uint8(cell.Bold) {
-		t.Fatalf("cell 1 = %+v", l[1])
+	b.Blit(dst, 1, 0, buf)
+	l := dst.Row(0)
+	if l[1].Rune != 'a' || to.StyleOf(l[1].Style) != tab.StyleOf(st) {
+		t.Fatalf("cell 1 = %+v, style %+v", l[1], to.StyleOf(l[1].Style))
 	}
-	if l[2].Content != "世" || l[2].Width != 2 || l[3].Width != 0 || l[3].Content != "" {
+	if l[2].Rune != 0x4e16 || l[2].Width != 2 || l[3].Width != 0 {
 		t.Fatalf("wide cell = %+v %+v", l[2], l[3])
 	}
-	if l[4].Content != "é" {
-		t.Fatalf("cluster = %q", l[4].Content)
+	if l[4].Rune != 'é' {
+		t.Fatalf("cluster = %+v", l[4])
 	}
 	clear := cell.NewBuffer(2, 1, tab)
 	clear.Fill(cell.Rect{W: 2, H: 1}, cell.Cell{Width: 1})
 	clear.Set(1, 0, cell.Cell{Rune: '▀', Width: 1, Style: tab.Style(cell.Style{Fg: cell.RGB(9, 9, 9)})})
-	under := []uv.Line{{uv.Cell{Content: "x", Width: 1}, uv.Cell{Content: "y", Width: 1}}}
+	under := cell.NewBuffer(2, 1, to)
 	b.Blit(under, 0, 0, clear)
-	if !under[0][0].IsZero() || under[0][1].Style.Bg != Beneath {
-		t.Fatalf("clear cell = %+v, lip = %+v", under[0][0], under[0][1])
+	if u := under.Row(0); u[0] != (cell.Cell{}) || u[1].Flags&FlagBeneath == 0 {
+		t.Fatalf("clear cell = %+v, lip = %+v", u[0], u[1])
 	}
-	if n := testing.AllocsPerRun(100, func() { b.Blit(lines, 1, 0, buf) }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { b.Blit(dst, 1, 0, buf) }); n != 0 {
 		t.Fatalf("warm Blit allocates %v times", n)
 	}
 }

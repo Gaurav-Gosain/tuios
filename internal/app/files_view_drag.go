@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -590,9 +592,10 @@ func (m *OS) filesDropMarkCells(c *ckCanvas, pal chromekit.Palette, x, y, w int,
 	} else {
 		c.mark(pal, x, y, w, 1, chromekit.RowState{Cursor: true, Focused: true})
 	}
-	c.restyle(x, y, w, 1, func(cell *uv.Cell) {
-		cell.Style.Fg = ink
-		cell.Style.Attrs |= uv.AttrBold
+	fg := cellconv.Color(ink)
+	c.restyle(x, y, w, 1, func(_ string, s *kcell.Style) {
+		s.Fg = fg
+		s.Attrs |= kcell.Bold
 	})
 }
 

@@ -174,3 +174,17 @@ func TestDiffRows(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestParseFoldsAMarkAcrossAnEscape(t *testing.T) {
+	b := NewBuffer(6, 1, NewTable())
+	b.Parse(0, 0, "a\x1b[31m\u0301b", 0)
+	if got := b.Tab.Text(b.At(0, 0)); got != "a\u0301" {
+		t.Fatalf("cell 0 is %q, want the mark folded into a", got)
+	}
+	if got := b.Tab.Text(b.At(1, 0)); got != "b" {
+		t.Fatalf("cell 1 is %q, want b", got)
+	}
+	if st := b.Tab.StyleOf(b.At(0, 0).Style); !st.Fg.IsDefault() {
+		t.Fatalf("the folded cell took the style after the escape: %+v", st)
+	}
+}

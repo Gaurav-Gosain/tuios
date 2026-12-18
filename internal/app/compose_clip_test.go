@@ -8,30 +8,31 @@ import (
 	"testing"
 	"time"
 
+	kcell "tuios.dev/cell"
+
 	"charm.land/lipgloss/v2"
 )
 
 func blitClippedReference(cl *cellLayer, canvas *frameCanvas, x, y int, clip image.Rectangle) {
 	for row := range cl.h {
 		cy := y + row
-		if cy < clip.Min.Y || cy >= clip.Max.Y || cy < 0 || cy >= len(canvas.Lines) {
+		if cy < clip.Min.Y || cy >= clip.Max.Y || cy < 0 || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
-		src := cl.buf.Lines[row]
-		from, to := max(x, clip.Min.X), min(x+cl.w, clip.Max.X)
+		src := cl.buf.Row(row)
+		from, to := max(x, clip.Min.X, 0), min(x+cl.w, clip.Max.X, canvas.W)
 		for cx := from; cx < to; cx++ {
-			line.Set(cx, nil)
+			canvas.Set(cx, cy, kcell.Blank)
 		}
 		for cx := from; cx < to; cx++ {
-			if c := &src[cx-x]; !c.IsZero() {
-				line.Set(cx, c)
+			if c := src[cx-x]; c != (kcell.Cell{}) {
+				canvas.Set(cx, cy, c)
 			}
 		}
 	}
 }
 
-func randomCellLayer(rng *rand.Rand, w, h int) *cellLayer {
+func randomCellLayer(rng *rand.Rand, c *frameCanvas, w, h int) *cellLayer {
 	glyphs := []string{"a", " ", "界", "é", "█", "👍"}
 	styles := []lipgloss.Style{
 		lipgloss.NewStyle(),
@@ -48,7 +49,7 @@ func randomCellLayer(rng *rand.Rand, w, h int) *cellLayer {
 		}
 	}
 	cl := &cellLayer{w: -1}
-	cl.update(sb.String(), w, h, &layerFill{})
+	cl.update(c, sb.String(), w, h, &layerFill{})
 	return cl
 }
 
@@ -59,20 +60,20 @@ func TestBlitClippedMatchesCellByCell(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	for round := range 2000 {
 		cw, ch := 6+rng.Intn(14), 1+rng.Intn(5)
-		under := randomCellLayer(rng, cw, ch)
-		over := randomCellLayer(rng, 2+rng.Intn(cw), 1+rng.Intn(ch))
+		tab := kcell.NewTable()
+		got, want := newFrameCanvas(tab, nil, cw, ch), newFrameCanvas(tab, nil, cw, ch)
+		under := randomCellLayer(rng, got, cw, ch)
+		over := randomCellLayer(rng, got, 2+rng.Intn(cw), 1+rng.Intn(ch))
 		x, y := rng.Intn(cw+4)-2, rng.Intn(ch+2)-1
 		x0, y0 := rng.Intn(cw+2)-1, rng.Intn(ch+1)-1
 		clip := image.Rect(x0, y0, x0+rng.Intn(cw+2), y0+1+rng.Intn(ch+1))
 
-		var got, want frameCanvas
-		for _, c := range []*frameCanvas{&got, &want} {
-			c.Resize(cw, ch)
+		for _, c := range []*frameCanvas{got, want} {
 			c.Clear()
 			under.blit(c, 0, 0)
 		}
-		over.blitClipped(&got, x, y, clip)
-		blitClippedReference(over, &want, x, y, clip)
+		over.blitClipped(got, x, y, clip)
+		blitClippedReference(over, want, x, y, clip)
 		if g, w := got.Render(), want.Render(); g != w {
 			t.Fatalf("round %d: layer at (%d,%d) clip %v\nwant %q\ngot  %q", round, x, y, clip, w, g)
 		}
@@ -83,11 +84,9 @@ func clippedPaneLayer(tb testing.TB) (*cellLayer, *frameCanvas, image.Rectangle)
 	tb.Helper()
 	row := strings.Repeat("the quick brown fox jumps over the lazy dog ", realCols/44+1)[:realCols]
 	content := strings.TrimSuffix(strings.Repeat(row+"\n", realRows), "\n")
+	canvas := newTestCanvas(realCols, realRows)
 	cl := &cellLayer{w: -1}
-	cl.update(content, realCols, realRows, &layerFill{})
-	canvas := &frameCanvas{}
-	canvas.Resize(realCols, realRows)
-	canvas.Clear()
+	cl.update(canvas, content, realCols, realRows, &layerFill{})
 	return cl, canvas, image.Rect(0, 0, realCols-1, realRows)
 }
 

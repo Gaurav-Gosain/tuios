@@ -59,7 +59,7 @@ func TestAPaneEmulatorThatShrinksLeavesNoCellsOfItsOldWidth(t *testing.T) {
 	pane := paneContentRect(w)
 	for y := pane.Min.Y; y < pane.Min.Y+rows && y < pane.Max.Y; y++ {
 		for x := pane.Min.X + narrow; x < pane.Max.X; x++ {
-			if c := m.renderCanvas.Lines[y][x].Content; c == "A" {
+			if c := m.renderCanvas.CellAt(x, y).Content; c == "A" {
 				t.Fatalf("ASSERTION: cell %d,%d past the emulator's new width still shows %q from the wider frame (kept %v)", x, y, c, m.canvasKept)
 			}
 		}
