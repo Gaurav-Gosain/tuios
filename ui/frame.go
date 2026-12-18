@@ -86,6 +86,10 @@ type Frame struct {
 	// asks for with Cursor. Text fields in CursorAuto then use it for their
 	// caret. The Bubble Tea host sets it.
 	HostCursor bool
+	// Graphics is how the host shows pictures. CellW and CellH are the size
+	// of a cell in pixels, 0 when the host does not know.
+	Graphics     Graphics
+	CellW, CellH int
 
 	cursorX, cursorY int
 	cursorOn         bool
@@ -98,6 +102,10 @@ type Frame struct {
 	boxes  []Box
 	spills []Spill
 	nspill int
+
+	pictures []Picture
+	kept     map[Resident]uint64
+	seq      uint64
 
 	theme   *token.Fitted
 	gen     uint32
@@ -114,6 +122,11 @@ type Frame struct {
 
 // NewFrame makes a frame of w by h cells for theme t, with its own table
 // and hit map.
+// StyleBudget is the number of styles a frame keeps in its table before
+// Begin resets it. A screen of pictures in true colour holds about two
+// styles per cell.
+const StyleBudget = 1 << 14
+
 func NewFrame(w, h int, t *token.Fitted) *Frame {
 	f := &Frame{Buf: cell.NewBuffer(w, h, nil), Theme: t, Hits: &hit.Map{}, Glyph: &NerdGlyphs, Motion: motion.Full}
 	f.Hits.Begin(w, h)
@@ -122,8 +135,14 @@ func NewFrame(w, h int, t *token.Fitted) *Frame {
 
 // Begin starts a draw at now: it resets the context, the hit map and the
 // clock. It does not clear the buffer; a draw that does not cover every
-// cell clears it first.
+// cell clears it first. When the style table is full or holds more than
+// StyleBudget styles, Begin resets it and clears the buffer, so a stream of
+// pictures with many colours keeps its colours and a bounded table.
 func (f *Frame) Begin(now time.Time) {
+	if t := f.Buf.Tab; t.Full() || t.Styles() > StyleBudget {
+		t.Reset()
+		f.Buf.Clear()
+	}
 	f.Now = now
 	f.G, f.S = token.Canvas, 0
 	f.cursorOn, f.cursorStyle = false, CursorStyle{}
@@ -133,6 +152,9 @@ func (f *Frame) Begin(now time.Time) {
 	f.Clock.Begin(now)
 	f.clip, f.cut, f.box, f.layer = f.Rect(), cell.Rect{}, -1, 0
 	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
+	clear(f.pictures)
+	f.pictures = f.pictures[:0]
+	f.seq++
 	f.sync()
 }
 
@@ -203,7 +225,13 @@ func (f *Frame) ctx() Ctx {
 
 // End finishes a draw. It reports when the next frame is due, with the
 // clock generation to tag the tick with, or ok false when nothing moves.
-func (f *Frame) End() (at time.Time, gen uint64, ok bool) { return f.Clock.End() }
+// It releases what the draw before kept and this one did not.
+func (f *Frame) End() (at time.Time, gen uint64, ok bool) {
+	if len(f.kept) > 0 {
+		f.sweep()
+	}
+	return f.Clock.End()
+}
 
 // Wake asks for a frame at at. Anything that moves calls it while drawing.
 func (f *Frame) Wake(at time.Time) { f.Clock.Wake(at) }
