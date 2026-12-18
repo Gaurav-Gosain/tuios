@@ -204,6 +204,13 @@ func (b *Buffer) SetString(x, y int, s string, st uint16) int {
 }
 
 func (b *Buffer) textCell(g string, w int, st uint16) Cell {
+	return b.Tab.TextCell(g, w, st)
+}
+
+// TextCell returns the cell that shows the grapheme cluster g, w cells wide,
+// in style st: one code point inline, a kitty image placeholder packed, any
+// other cluster interned. g must not be empty.
+func (t *Table) TextCell(g string, w int, st uint16) Cell {
 	c := Cell{Style: st, Width: uint8(w)}
 	r, n := decodeRune(g)
 	switch {
@@ -213,7 +220,7 @@ func (b *Buffer) textCell(g string, w int, st uint16) Cell {
 		row, col, high := placeholderMarks(g[n:])
 		c = Placeholder(row, col, high, st)
 	default:
-		c.Rune = b.Tab.Cluster(g)
+		c.Rune = t.Cluster(g)
 		c.Flags = FlagCluster
 	}
 	return c

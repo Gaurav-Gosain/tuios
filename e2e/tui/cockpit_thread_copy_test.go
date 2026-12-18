@@ -217,7 +217,7 @@ func TestCockpitThreadCopyMode(t *testing.T) {
 	}
 	ckPress(t, term, tuitest.Esc)
 	ckPress(t, term, tuitest.Esc)
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(ckKeyBar(s), "esc close") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return hintIn(ckKeyBar(s), "esc close") }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: esc did not leave copy mode and then the focus: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Esc); err != nil {

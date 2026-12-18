@@ -66,7 +66,7 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 		t.Fatalf("reset: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(selectedSettingsRow(s, "Tailscale: enabled"), "[ on")
+		return toggleShows(selectedSettingsRow(s, "Tailscale: enabled"), "on")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the reset did not turn Tailscale back on: %v\n%s", err, term.Snapshot())
 	}

@@ -136,6 +136,12 @@ type navigatorState struct {
 	cancel    context.CancelFunc
 	layout    string
 	typeFirst bool
+
+	deep       map[string]string
+	deepQuery  string
+	deepGen    uint64
+	deepCancel context.CancelFunc
+	pendingCmd tea.Cmd
 }
 
 // NavigatorLoadedMsg is the answer of a detail load.
@@ -227,7 +233,10 @@ func (m *OS) CloseNavigator() {
 	if m.navigator.cancel != nil {
 		m.navigator.cancel()
 	}
-	m.navigator = navigatorState{gen: m.navigator.gen}
+	if m.navigator.deepCancel != nil {
+		m.navigator.deepCancel()
+	}
+	m.navigator = navigatorState{gen: m.navigator.gen, deepGen: m.navigator.deepGen}
 	m.MarkAllDirty()
 }
 
@@ -828,6 +837,12 @@ func (m *OS) navigatorSearchRows() []navRow {
 				}
 				break
 			}
+			if !found {
+				if snip, ok := m.navDeepSnippet(q, s, &s.Panes[pi]); ok {
+					row.Snippet = snip
+					found = true
+				}
+			}
 			if found {
 				hits = append(hits, scored{row, best})
 			}
@@ -944,6 +959,7 @@ func (m *OS) NavigatorPaste(s string) {
 }
 
 func (m *OS) navigatorRefiltered() {
+	m.navigatorDeepSchedule()
 	m.navigator.list.Cursor, m.navigator.list.Scroll = 0, 0
 	if !m.navSearch() {
 		m.navigatorCursorToCurrent()
@@ -992,6 +1008,70 @@ func (m *OS) NavigatorClickFolds(i int) bool {
 	}
 	m.navigator.list.Cursor = i
 	m.NavigatorToggle()
+	return true
+}
+
+// NavigatorCloseSelected asks to close the row under the cursor: a session on
+// the attached machine, or a pane or a workspace of the attached session. It
+// opens the close dialog, which counts what the close takes down and asks
+// first, as the rail's close does.
+func (m *OS) NavigatorCloseSelected() tea.Cmd {
+	rows := m.navigatorRows()
+	i := m.navigator.list.Cursor
+	if i < 0 || i >= len(rows) {
+		return nil
+	}
+	r := rows[i]
+	s := m.navigator.sessions[r.Session]
+	note := func(msg string) { m.ShowNotification(msg, "info", m.Settings.NotificationDuration) }
+	if s.Host != "" && s.Host != m.attachedMachine() {
+		note("Attach to that machine to close its sessions.")
+		return nil
+	}
+	switch r.Kind {
+	case navRowSession:
+		m.CloseNavigator()
+		if s.Current {
+			return m.OpenSessionClose()
+		}
+		return m.OpenSessionCloseFor(s.Name)
+	case navRowWorkspace:
+		if !s.Current {
+			note("Switch to the session to close its workspace.")
+			return nil
+		}
+		if len(m.workspacePanes(r.Workspace)) == 0 {
+			return nil
+		}
+		m.CloseNavigator()
+		m.SessionCloseWorkspace = r.Workspace
+		return m.OpenSessionClose()
+	case navRowPane:
+		if !s.Current {
+			note("Switch to the session to close its pane.")
+			return nil
+		}
+		w := m.windowIndexByID(s.Panes[r.Pane].ID)
+		if w < 0 {
+			return nil
+		}
+		m.CloseNavigator()
+		m.OpenSessionCloseForWindow(w)
+	}
+	return nil
+}
+
+// NavigatorQuickKey goes to the visible row that key names, as tmux's
+// choose-tree does with its row numbers, and reports whether key is one.
+func (m *OS) NavigatorQuickKey(key string) bool {
+	i := navQuickRow(key)
+	if i < 0 {
+		return false
+	}
+	m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
+	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
+		m.NavigatorActivate(row)
+	}
 	return true
 }
 

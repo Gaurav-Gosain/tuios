@@ -202,7 +202,7 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	hint("c note")
 	until("a click on c note never opened the note editor", func(s tuitest.Screen) bool {
 		f := s.Line(footer)
-		return strings.Contains(f, "save") && strings.Contains(f, "esc drop")
+		return strings.Contains(f, "save") && hintIn(f, "esc drop")
 	})
 	frame("9-note")
 	hint("esc drop")

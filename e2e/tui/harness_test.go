@@ -774,7 +774,30 @@ func splitMarker(m string) string {
 
 func renameDialogUp(s tuitest.Screen) bool {
 	text := s.Text()
-	return strings.Contains(text, "rename") && strings.Contains(text, "esc cancel")
+	return strings.Contains(text, "rename") && hintIn(text, "esc cancel")
+}
+
+func waitHint(term *tuitest.Terminal, hint string, timeout time.Duration) error {
+	return term.WaitFor(func(s tuitest.Screen) bool { return hintIn(s.Text(), hint) }, timeout)
+}
+
+func hintIn(text, hint string) bool {
+	return hintAt(text, hint) >= 0
+}
+
+func hintAt(text, hint string) int {
+	if i := strings.Index(text, hint); i >= 0 {
+		return i
+	}
+	for i := range len(hint) {
+		if hint[i] != ' ' || (i > 0 && hint[i-1] == ' ') || (i+1 < len(hint) && hint[i+1] == ' ') {
+			continue
+		}
+		if at := strings.Index(text, hint[:i]+"  "+hint[i+1:]); at >= 0 {
+			return at
+		}
+	}
+	return -1
 }
 
 func renameWindow(t *testing.T, term *tuitest.Terminal, name string) {
@@ -817,7 +840,7 @@ func altScreenCmd(markers ...string) string {
 func screenHas(s tuitest.Screen, markers ...string) bool {
 	text := s.Text()
 	for _, m := range markers {
-		if !strings.Contains(text, m) {
+		if !hintIn(text, m) {
 			return false
 		}
 	}

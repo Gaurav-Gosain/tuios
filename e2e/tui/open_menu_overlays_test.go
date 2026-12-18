@@ -228,7 +228,7 @@ func TestOpenMenuInTheReview(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "Quick stage") }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: esc did not close the review's menu: %v\n%s", err, term.Snapshot())
 	}
-	if !strings.Contains(term.Screen().Text(), "esc close") {
+	if !hintIn(term.Screen().Text(), "esc close") {
 		t.Fatalf("ASSERTION: esc out of the menu closed the review\n%s", term.Snapshot())
 	}
 	sendKeys(t, term, "y")

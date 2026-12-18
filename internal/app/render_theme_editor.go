@@ -91,7 +91,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 	if st.typingOn {
 		hints = themeEditorTypingHints
 	}
-	fixed := 9 + overlay.HintRowCount(hints, inner)
+	fixed := 7 + overlay.FooterRowCount(hints)
 	notes := m.themeEditorNotes(inner, pal)
 	listRows := max(h-fixed-len(notes), 1)
 

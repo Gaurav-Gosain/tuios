@@ -356,7 +356,7 @@ func TestCopyModeCtrlCAndFocusKeys(t *testing.T) {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	if err := term.WaitForText("hjkl extend", uiTimeout); err != nil {
+	if err := waitHint(term, "hjkl extend", uiTimeout); err != nil {
 		t.Fatalf("v did not start a selection: %v\n%s", err, term.Snapshot())
 	}
 	waitCopyCursor(t, term, "in the selection")

@@ -113,7 +113,7 @@ func TestTMLShowPopup(t *testing.T) {
 	}
 	waitWindowCount(t, term, 2, "with the popup open")
 	saveTMLFrame(t, term, "1-popup")
-	if !strings.Contains(term.Screen().Text(), "next esc close") {
+	if !hintIn(term.Screen().Text(), "next esc close") {
 		t.Fatalf("the popup does not show its esc close hint:\n%s", term.Snapshot())
 	}
 
@@ -236,7 +236,7 @@ func TestTMLShowPaneAndClose(t *testing.T) {
 	}
 	waitWindowCount(t, term, 2, "with the pane open")
 	saveTMLFrame(t, term, "1-pane")
-	if txt := term.Screen().Text(); strings.Contains(txt, "esc close") || strings.Contains(txt, "Window created") {
+	if txt := term.Screen().Text(); hintIn(txt, "esc close") || strings.Contains(txt, "Window created") {
 		t.Fatalf("the pane shows a hint that does not hold, or a window notice:\n%s", term.Snapshot())
 	}
 

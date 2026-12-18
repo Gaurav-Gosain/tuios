@@ -20,17 +20,16 @@ func (f overlayFrame) String() string {
 	return fmt.Sprintf("tl=%q tr=%q bl=%q br=%q top=%q side=%q", f.tl, f.tr, f.bl, f.br, f.top, f.side)
 }
 
-// TestOverlayBordersFollowBorderStyle checks that the small dialogs follow
-// appearance.border_style, that panels stay unframed until
-// appearance.frame_panels asks for a frame, and that a framed panel takes the
-// same style.
+// TestOverlayBordersFollowBorderStyle checks that dialogs and panels stay
+// unframed raised surfaces until appearance.frame_panels asks for a frame, and
+// that a framed dialog or panel takes appearance.border_style.
 //
-//   - double: the rename dialog's corners are ╔ ╗ ╚ ╝, and the command palette
-//     draws no frame.
-//   - double with frame_panels: the palette's corners are ╔ ╗ ╚ ╝ too.
+//   - double: neither the rename dialog nor the command palette draws a frame.
+//   - double with frame_panels: both take the corners ╔ ╗ ╚ ╝.
 //   - hidden: the rename dialog draws no frame glyph, and its title and hints
 //     are still on screen where the frame would carry them.
-//   - block: the rename dialog falls back to the rounded ╭ ╮ ╰ ╯.
+//   - block with frame_panels: the rename dialog falls back to the rounded
+//     ╭ ╮ ╰ ╯.
 //   - hidden at 16 colours: the dialog still draws no frame, but the palette,
 //     whose frame is its only edge on the terminal's own background, falls
 //     back to rounded rather than vanishing.
@@ -50,7 +49,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 		term := startOverlayBorders(t, "border_style = \"double\"\n", truecolor)
 		dialog := openRenameFrame(t, term)
 		saveArtifact(t, term, art, "double-rename")
-		wantFrame(t, term, "the rename dialog under double", dialog, overlayFrame{"╔", "╗", "╚", "╝", "═", "║"})
+		wantFrame(t, term, "the rename dialog without frame_panels", dialog, overlayFrame{" ", " ", " ", " ", " ", " "})
 		closeRename(t, term)
 
 		panel := openPaletteFrame(t, term)
@@ -91,7 +90,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 			t.Fatalf("the hidden rename dialog drew a frame glyph:\n%s\n%s", region.String(), term.Snapshot())
 		}
 		for _, want := range []string{"rename", "save", "esc cancel"} {
-			if !strings.Contains(region.String(), want) {
+			if !hintIn(region.String(), want) {
 				t.Fatalf("the hidden rename dialog lost %q:\n%s\n%s", want, region.String(), term.Snapshot())
 			}
 		}
@@ -101,7 +100,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 	})
 
 	t.Run("block", func(t *testing.T) {
-		term := startOverlayBorders(t, "border_style = \"block\"\n", truecolor)
+		term := startOverlayBorders(t, "border_style = \"block\"\nframe_panels = true\n", truecolor)
 		dialog := openRenameFrame(t, term)
 		saveArtifact(t, term, art, "block-rename")
 		wantFrame(t, term, "the rename dialog under block", dialog, overlayFrame{"╭", "╮", "╰", "╯", "─", "│"})
@@ -181,6 +180,25 @@ func rowCol(s tuitest.Screen, y int, text string) int {
 	return at[i]
 }
 
+func filledBox(s tuitest.Screen, y, x0 int, foot string) (overlayBox, bool) {
+	cols, rows := s.Size()
+	ground := s.Cell(x0, y).Bg
+	if ground.Kind == 0 {
+		return overlayBox{}, false
+	}
+	b := overlayBox{x0: x0, x1: x0, y0: y}
+	for b.x1+1 < cols && s.Cell(b.x1+1, y).Bg == ground {
+		b.x1++
+	}
+	for yy := y + 1; yy < rows; yy++ {
+		if strings.Contains(span(s.Line(yy), b.x0, b.x1+1), foot) {
+			b.y1 = yy
+			return b, b.x1-b.x0 > 10
+		}
+	}
+	return overlayBox{}, false
+}
+
 func renameBox(s tuitest.Screen) (overlayBox, bool) {
 	_, rows := s.Size()
 	for y := 0; y+2 < rows; y++ {
@@ -188,11 +206,25 @@ func renameBox(s tuitest.Screen) (overlayBox, bool) {
 		if tx < 0 {
 			continue
 		}
-		hx := rowCol(s, y+2, "esc cancel")
+		hint := "esc  cancel"
+		hx := rowCol(s, y+2, hint)
+		if hx < 0 {
+			hint = "esc cancel"
+			hx = rowCol(s, y+2, hint)
+		}
 		if hx < 0 {
 			continue
 		}
-		return overlayBox{x0: tx - 2, x1: hx + len("esc cancel") + 2, y0: y, y1: y + 2}, true
+		e := hx + len(hint)
+		x1 := e + 1
+		if strings.Contains(frameGlyphs, s.Cell(e+1, y+2).Content) {
+			x1 = e + 2
+		}
+		x0 := tx - 2
+		if !strings.Contains(frameGlyphs, s.Cell(x0, y).Content) || s.Cell(x0, y).Content == " " {
+			x0 = tx - 1
+		}
+		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 2}, true
 	}
 	return overlayBox{}, false
 }

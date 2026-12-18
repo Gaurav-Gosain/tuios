@@ -30,7 +30,7 @@ func borderInk(t *testing.T, term *tuitest.Terminal) tuitest.Color {
 func findRow(s tuitest.Screen, text string) int {
 	_, rows := s.Size()
 	for row := range rows {
-		if strings.Contains(s.Line(row), text) {
+		if hintIn(s.Line(row), text) {
 			return row
 		}
 	}
@@ -68,7 +68,7 @@ func clickSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
 
 func settingsOpen(s tuitest.Screen) bool {
 	text := s.Text()
-	return strings.Contains(text, "tab section") && strings.Contains(text, "esc close")
+	return hintIn(text, "tab section") && hintIn(text, "esc close")
 }
 
 func waitSettingsOpen(t *testing.T, term *tuitest.Terminal) {

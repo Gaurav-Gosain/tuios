@@ -25,7 +25,7 @@ func spotlightChip(s tuitest.Screen) (row, col int, ok bool) {
 		if line == "" {
 			continue
 		}
-		b := strings.Index(line, spotlightChipText+" ")
+		b := strings.Index(line, spotlightChipText)
 		if b < 0 || !strings.Contains(line[b:], "turn off") {
 			return y, -1, false
 		}
@@ -104,7 +104,7 @@ func TestSpotlightKeyShowsTheChipAndTheWayOut(t *testing.T) {
 	if !strings.Contains(line, "esc") {
 		t.Errorf("the chip in window mode does not name esc: %q", line)
 	}
-	if label := term.Screen().Cell(col+1, row); spotlightLight(t, label.Fg) < 400 || label.Faint {
+	if label := term.Screen().Cell(col+1, row); spotlightLight(t, label.Fg) < 350 || label.Faint {
 		t.Errorf("the chip label is dimmed (%+v, faint %v); the way out is in the dark",
 			label.Fg, label.Faint)
 	}

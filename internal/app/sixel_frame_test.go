@@ -93,6 +93,7 @@ func TestSixelFrameFindsImageAndClips(t *testing.T) {
 		t.Fatalf("the image was not sent once its blanks were back")
 	}
 
+	m.Height = 28
 	m.ShowCommandPalette = true
 	rects = m.testFrame()
 	cells := 0

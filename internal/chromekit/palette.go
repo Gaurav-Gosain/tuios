@@ -117,9 +117,8 @@ func Derive(p Palette) Palette {
 	if d == Depth16 {
 		return derive16(p)
 	}
-	if p.RowSelQuiet == nil {
-		p.RowSelQuiet = MixColors(p.Surface, p.RowSel, 0.5)
-	}
+	p.RowSel = p.selGround(selTint)
+	p.RowSelQuiet = p.selGround(selTintQuiet)
 	if p.Hover == nil {
 		p.Hover = MixColors(p.Surface, ContrastText(p.Surface), hoverWash)
 	}
@@ -146,7 +145,14 @@ func Derive(p Palette) Palette {
 
 const hoverWash = 0.06
 
-const statusTint = 0.7
+const statusTint = 0.78
+
+const (
+	selTint      = 0.8
+	selTintQuiet = 0.9
+	selTintMax   = 0.96
+	selTintStep  = 0.02
+)
 
 func (p *Palette) checkContrast() {
 	grounds := [...]color.Color{p.Surface, p.RowSel, p.RowSelQuiet, p.Hover}
@@ -155,12 +161,33 @@ func (p *Palette) checkContrast() {
 		p.FgDim = ReadableAt(p.FgDim, g, ContrastFloor)
 	}
 	p.Fg = ReadableAt(p.Fg, p.Card, ContrastFloor)
+	p.Fg = ReadableAt(p.Fg, p.Panel, ContrastFloor)
 	for _, g := range [...]color.Color{p.Panel, p.Card} {
 		p.FgDim = ReadableAt(p.FgDim, g, ContrastFloor)
 	}
 	for _, g := range [...]color.Color{p.Surface, p.RowSel, p.RowSelQuiet, p.Panel, p.Canvas} {
 		p.FgMute = ReadableAt(p.FgMute, g, MarkFloor)
 	}
+}
+
+func (p Palette) selGround(t float64) color.Color {
+	g := MixColors(p.Accent, p.Surface, t)
+	for ; t < selTintMax && !p.inksReadOn(g); t += selTintStep {
+		g = MixColors(p.Accent, p.Surface, t)
+	}
+	return g
+}
+
+func (p Palette) inksReadOn(g color.Color) bool {
+	for _, ink := range [...]color.Color{p.Warn, p.Success, p.Info, p.Warning} {
+		if ink == nil {
+			continue
+		}
+		if ContrastRatio(ink, g) < min(MarkFloor, ContrastRatio(ink, p.Surface)) {
+			return false
+		}
+	}
+	return true
 }
 
 func derive16(p Palette) Palette {

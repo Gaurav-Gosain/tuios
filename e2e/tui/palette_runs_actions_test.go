@@ -141,11 +141,14 @@ func TestPaletteFooterNamesTheActionSearch(t *testing.T) {
 	}
 	waitPaletteOpen(t, term, "before reading the footer")
 	footer := func(s tuitest.Screen) string {
-		row := rowWith(s, "esc close")
+		row := rowWith(s, "esc  close")
+		if row < 0 {
+			row = rowWith(s, "esc close")
+		}
 		if row < 0 {
 			return ""
 		}
-		return strings.Split(s.Text(), "\n")[row]
+		return strings.Join(strings.Fields(strings.Split(s.Text(), "\n")[row]), " ")
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(footer(s), "# actions")

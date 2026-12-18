@@ -82,6 +82,29 @@ func surface(f *ui.Frame, r cell.Rect) ui.Ctx {
 	return prev
 }
 
+func panel(f *ui.Frame, r cell.Rect) ui.Ctx {
+	if f.Flat() {
+		return Card(f, r, token.Overlay)
+	}
+	prev := f.On(token.Overlay, 0)
+	st := f.Style(ui.Surface, 0)
+	f.Fill(r, st)
+	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+	return prev
+}
+
+func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
+	y := r.Y + r.H
+	if y < 0 || y >= f.Buf.H {
+		return
+	}
+	tab := f.Buf.Tab
+	for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
+		under := tab.StyleOf(f.Buf.At(x, y).Style).Bg
+		f.Buf.Set(x, y, cell.Cell{Rune: uint32(f.Glyph.LipBottom), Width: 1, Style: tab.Style(cell.Style{Fg: fill, Bg: under})})
+	}
+}
+
 func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color) {
 	tab := f.Buf.Tab
 	top, bot := f.Glyph.LipTop, f.Glyph.LipBottom

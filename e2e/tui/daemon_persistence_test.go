@@ -125,7 +125,7 @@ func TestDetachAndReattachKeepsScrollback(t *testing.T) {
 	if err := second.SendKeys(tuitest.Ctrl('b'), "["); err != nil {
 		t.Fatalf("enter copy mode: %v", err)
 	}
-	if err := second.WaitForText("y yank", uiTimeout); err != nil {
+	if err := waitHint(second, "y yank", uiTimeout); err != nil {
 		t.Fatalf("copy mode never opened: %v\n%s", err, second.Snapshot())
 	}
 	if err := second.SendKeys("g", "g"); err != nil {
@@ -393,7 +393,7 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 		"This window     " + restartMidVersion + "   (moves to " + syncNextVersion + " too)",
 		"Scroll to see more.", "Cancel", "r restart", "esc cancel",
 	} {
-		if !strings.Contains(term.Screen().Text(), want) {
+		if !hintIn(term.Screen().Text(), want) {
 			t.Errorf("ASSERTION: the dialog does not say %q\n%s", want, term.Snapshot())
 		}
 	}
@@ -409,7 +409,7 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		return strings.Contains(text, lastBusy) && strings.Contains(text, "These come back") &&
-			strings.Contains(text, "Cancel") && strings.Contains(text, "r restart")
+			strings.Contains(text, "Cancel") && hintIn(text, "r restart")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: page down did not show the end of the plan with the answers: %v\n%s", err, term.Snapshot())
 	}

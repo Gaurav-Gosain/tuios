@@ -127,7 +127,7 @@ func TestSettingsTabRectsMatchDrawnCells(t *testing.T) {
 					t.Fatalf("w=%d: tab %q rect %v is off the row", w, names[i], r)
 				}
 				span := string(row[r.X0:r.X1])
-				if got := strings.TrimSpace(span); got != names[i] {
+				if got := strings.Trim(span, " "+overlay.PillCaps); got != names[i] {
 					t.Errorf("w=%d active=%d: tab %d rect covers %q, want %q", w, active, i, got, names[i])
 				}
 				if !strings.Contains(span, names[i]) {

@@ -6,7 +6,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui"
 )
 
 // Dialog is a hairline micro-dialog: a muted frame with its title set
@@ -27,6 +29,9 @@ type Dialog struct {
 	Width int
 	Body  string // pre-styled, multi-line; each line is canvas-filled
 	Hints []Hint
+	// Framed keeps the frame in the filled look, for a dialog that holds a
+	// large preview over a pane.
+	Framed bool
 }
 
 // MinDialogWidth is the narrowest inner width a dialog lays itself out at:
@@ -101,6 +106,10 @@ func EnterKey() string {
 // mode like a key named with EnterKey.
 const EnterGlyph = "↵"
 
+// HintKey names a hint's key as every hint strip draws it: the return key
+// and the arrows become words in ASCII mode.
+func HintKey(k string) string { return hintKey(k) }
+
 func hintKey(k string) string {
 	if k == EnterGlyph {
 		return EnterKey()
@@ -150,6 +159,9 @@ func HintStripWidth(hints []Hint) int {
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
 func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
+	if raised(pal) && !d.Framed {
+		return d.renderRaised(pal)
+	}
 	bg := pal.Canvas
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
@@ -214,6 +226,60 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		BodyX:      1,
 		BodyY:      1,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: w + 2, Y1: 1},
+		Hints:      hintRects,
+	}
+}
+
+func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
+	t := kitlook.Slot(pal, "dialog.title", ui.Neutral, bg)
+	return Style(bg).Foreground(t.Fg).Bold(t.Bold)
+}
+
+func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
+	bg := DialogGround(pal)
+	w := max(d.Width, MinDialogWidth)
+	totalW := w + 2
+	side := Style(bg).Render(" ")
+
+	top := side + side + dialogTitleStyle(bg, pal).Render(Truncate(d.Title, max(w-2, 1)))
+	lines := []string{chromekit.Fill(top, totalW, bg)}
+	for bodyLine := range strings.SplitSeq(d.Body, "\n") {
+		if lipgloss.Width(bodyLine) > w {
+			bodyLine = ansi.Truncate(bodyLine, w, "")
+		}
+		lines = append(lines, side+chromekit.Fill(Reground(bodyLine, pal.Canvas, bg), w, bg)+side)
+	}
+
+	fitted := fitHints(d.Hints, w-1, dialogSep)
+	var strip string
+	var stripW int
+	band := bg
+	if len(d.Hints) > 0 {
+		band = FieldGround(pal)
+		strip, stripW = renderHints(fitted, dialogSep, band, pal)
+	}
+	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip
+	lines = append(lines, chromekit.Fill(bottom, totalW, band))
+
+	var hintRects []Rect
+	if stripW > 0 {
+		hintRects = make([]Rect, len(d.Hints))
+		x, y := w-stripW, len(lines)-1
+		for i, h := range fitted.Hints {
+			if i > 0 {
+				x += dialogSep
+			}
+			hintRects[fitted.Index[i]] = Rect{X0: x, Y0: y, X1: x + hintWidth(h), Y1: y + 1}
+			x += hintWidth(h)
+		}
+	}
+	return strings.Join(lines, "\n"), Geometry{
+		Width:      totalW,
+		Height:     len(lines),
+		InnerWidth: w,
+		BodyX:      1,
+		BodyY:      1,
+		TitleBar:   Rect{X0: 0, Y0: 0, X1: totalW, Y1: 1},
 		Hints:      hintRects,
 	}
 }

@@ -1004,6 +1004,10 @@ type Settings struct {
 	DockBackground         string `opt:"appearance.dock_background"`
 	SidebarBackground      string `opt:"appearance.sidebar.background"`
 
+	// WelcomeLogo is ASCII art the empty-workspace splash shows instead of the
+	// built-in TUIOS art. Empty keeps the built-in art.
+	WelcomeLogo string `opt:"appearance.welcome_logo"`
+
 	// SidebarCursorBackground is the ground of the rail's cursor row while
 	// the rail has the keyboard. Empty keeps the palette's Surface. It is
 	// a colour only, with no off or theme: the row is a band on the rail,

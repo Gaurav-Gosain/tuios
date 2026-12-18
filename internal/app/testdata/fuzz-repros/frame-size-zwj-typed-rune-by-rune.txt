@@ -1,0 +1,7 @@
+# Known bug, not fixed. ctrl+b P, ctrl+b w, then a ZWJ flag typed one rune per
+# key. The first rune is dropped, so the box holds a cluster that starts with
+# U+FE0F. The box measures that text one cell narrower than the frame check,
+# and the row is 121 cells wide in a 120-cell host.
+chord "P"
+chord "w"
+text "🏳️\u200d🌈"

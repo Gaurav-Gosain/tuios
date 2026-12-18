@@ -7,8 +7,11 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 const (
@@ -98,15 +101,23 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	st := chromekit.RowState{Cursor: selected && !it.Dim, Focused: true}
 	rowBg := pal.Ground(st, bg)
 
-	labelColor := pal.Fg
-	iconColor := pal.AccentBright
-	hintColor := pal.FgDim
+	var ks token.State
+	label, tone := "menu.label", ui.Neutral
 	switch {
 	case it.Dim:
-		labelColor, iconColor, hintColor = pal.FgDim, pal.FgDim, pal.FgDim
+		ks, label = token.Disabled, "menu.label.disabled"
 	case it.Warn:
-		labelColor, iconColor = pal.Warn, pal.Warn
+		label, tone = "menu.label.danger", ui.Warning
 	}
+	if st.Cursor {
+		ks = token.Selected | token.Focused
+	}
+	labelColor := kitlook.SlotIn(pal, label, tone, ks, bg).Fg
+	iconColor := kitlook.SlotIn(pal, "menu.icon", ui.Neutral, ks, bg).Fg
+	if it.Dim || it.Warn {
+		iconColor = labelColor
+	}
+	hintColor := kitlook.SlotIn(pal, "menu.key", ui.Neutral, ks, bg).Fg
 
 	marker := "  "
 	if selected && !it.Dim {

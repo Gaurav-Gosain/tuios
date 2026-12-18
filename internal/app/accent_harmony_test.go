@@ -79,7 +79,7 @@ func TestAccentHintsArePressable(t *testing.T) {
 	for i, want := range []string{"tab field", "↵ apply", "x clear", "esc cancel"} {
 		r := accentHintRect(t, m, i)
 		row := []rune(lines[r.Y0])
-		if got := string(row[r.X0:r.X1]); got != want {
+		if got := strings.Join(strings.Fields(string(row[r.X0:r.X1])), " "); got != want {
 			t.Errorf("hint %d spans %q, want %q", i, got, want)
 		}
 	}

@@ -154,6 +154,23 @@ func (f *fuzzOS) addPane() error {
 	return nil
 }
 
+func adoptFuzzPane(m *OS, w *terminal.Window) {
+	x, y, width, height := m.NewWindowPlacement()
+	if bw, bh, tiled, ok := m.newPaneBox(w); ok {
+		width, height = bw, bh
+		w.Tiled = tiled
+	}
+	w.X, w.Y = x, y
+	w.Resize(width, height)
+	w.InvalidateCache()
+	if m.AutoTiling {
+		w.Opening = true
+		if m.UseScrollingLayout {
+			m.ScrollingOnWindowAdded(w)
+		}
+	}
+}
+
 func (f *fuzzOS) releaseWindows() {
 	if f.m == nil {
 		return
@@ -231,8 +248,11 @@ func (f *fuzzOS) Apply(a fuzz.Action) error {
 			if err := f.addPane(); err != nil {
 				return err
 			}
+			adoptFuzzPane(m, m.Windows[len(m.Windows)-1])
 			m.FocusedWindow = len(m.Windows) - 1
-			m.TileAllWindows()
+			if m.AutoTiling {
+				m.TileAllWindows()
+			}
 			m.SyncDaemonPTYDimensions()
 		}
 	case fuzz.ClosePane:

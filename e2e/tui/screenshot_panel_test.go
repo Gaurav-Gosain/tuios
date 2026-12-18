@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
+
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 var shotPlaceRE = regexp.MustCompile(`\x1b\[(\d+);(\d+)H\x1b_Ga=p,i=(\d+),p=(\d+),c=(\d+),r=(\d+)`)
@@ -36,9 +38,59 @@ func panelRule(t *testing.T, s tuitest.Screen, fromRow, screenWidth int) (row, c
 		if col, w := longestRuleRun(s.Line(y)); w >= 20 && w < screenWidth {
 			return y, col, w
 		}
+		if col, w, ok := hintBand(s, y); ok && w >= 20 && w < screenWidth {
+			return y, col, w
+		}
 	}
-	t.Fatalf("no panel footer rule at or below row %d\n%s", fromRow, s.Text())
+	t.Fatalf("no panel footer rule or hint band at or below row %d\n%s", fromRow, s.Text())
 	return 0, 0, 0
+}
+
+func hintBand(s tuitest.Screen, y int) (col, width int, ok bool) {
+	line := s.Line(y)
+	x := runeCol(line, "esc")
+	cols, _ := s.Size()
+	if x < 0 || x+4 >= cols {
+		return 0, 0, false
+	}
+	chip, band := s.Cell(x, y).Bg, s.Cell(x+4, y).Bg
+	if chip == band {
+		return 0, 0, false
+	}
+	on := func(x int) bool { bg := s.Cell(x, y).Bg; return bg == chip || bg == band }
+	x0, x1 := x, x
+	for x0 > 0 && on(x0-1) {
+		x0--
+	}
+	for x1+1 < cols && on(x1+1) {
+		x1++
+	}
+	pad := chromekit.DefaultPanelPadding
+	return x0 + pad, x1 + 1 - x0 - 2*pad, true
+}
+
+func longestEdgeRun(line string) (col, width int) {
+	col, width = longestRuleRun(line)
+	runes := []rune(line)
+	for i := 0; i < len(runes); {
+		if runes[i] != '▀' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(runes) && runes[j] == '▀' {
+			j++
+		}
+		if j-i > width {
+			col, width = i, j-i
+		}
+		i = j
+	}
+	return col, width
+}
+
+func isFieldEdge(line string) bool {
+	return strings.Contains(line, "──────────") || strings.Contains(line, "▀▀▀▀▀▀▀▀▀▀")
 }
 
 func longestRuleRun(line string) (col, width int) {

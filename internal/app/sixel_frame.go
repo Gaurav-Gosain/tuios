@@ -450,6 +450,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 			if !vt.IsSixelMarker(c.Content) {
 				continue
 			}
+			m.direct.markers = true
 			id, row, col, ok := vt.ParseSixelMarker(c.Content)
 			if !ok {
 				id = 0

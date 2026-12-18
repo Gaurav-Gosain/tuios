@@ -49,10 +49,11 @@ func (m *OS) renderLivePicker(p livePickerPanel) (string, overlay.Geometry, []ov
 	lines = append(lines, p.Footer(pal)...)
 
 	panel := overlay.Panel{
-		Title: p.Title,
-		Width: p.Width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: p.Hints,
+		Title:    p.Title,
+		Width:    p.Width,
+		Body:     strings.Join(lines, "\n"),
+		Hints:    p.Hints,
+		FieldRow: 1,
 	}
 	content, geo := panel.Render(pal)
 

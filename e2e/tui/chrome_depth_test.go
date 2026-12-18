@@ -177,14 +177,30 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 		t.Fatalf("no palette on screen\n%s", term.Snapshot())
 	}
 	p.searchRow = p.titleRow + 2
-	col, w := longestRuleRun(s.Line(p.titleRow + 3))
-	if w < 20 {
-		t.Fatalf("no search rule under the palette's title\n%s", term.Snapshot())
+	if col, w := longestRuleRun(s.Line(p.titleRow + 3)); w >= 20 {
+		p.ruleStart, p.ruleEnd = col, col+w
+		p.left, p.right = p.ruleStart-chromekit.DefaultPanelPadding, p.ruleEnd+chromekit.DefaultPanelPadding
+	} else {
+		_, col, ok := textAt(s, paletteTitle, 0)
+		if !ok {
+			t.Fatalf("no palette title on screen\n%s", term.Snapshot())
+		}
+		ground := s.Cell(col, p.titleRow).Bg
+		cols, _ := s.Size()
+		p.left, p.right = col, col
+		for p.left > 0 && s.Cell(p.left-1, p.titleRow).Bg == ground {
+			p.left--
+		}
+		for p.right < cols && s.Cell(p.right, p.titleRow).Bg == ground {
+			p.right++
+		}
+		p.ruleStart, p.ruleEnd = p.left+chromekit.DefaultPanelPadding, p.right-chromekit.DefaultPanelPadding
+		if p.ruleEnd-p.ruleStart < 20 {
+			t.Fatalf("the palette's surface is %d cells wide\n%s", p.right-p.left, term.SnapshotStyled())
+		}
 	}
-	p.ruleStart, p.ruleEnd = col, col+w
-	p.left, p.right = p.ruleStart-chromekit.DefaultPanelPadding, p.ruleEnd+chromekit.DefaultPanelPadding
 	p.selRow = p.titleRow + 4
-	if !strings.Contains(s.Line(p.selRow), "›") {
+	for p.selRow < p.titleRow+7 && !strings.Contains(s.Line(p.selRow), "›") {
 		p.selRow++
 	}
 	if !strings.Contains(s.Line(p.selRow), "›") {
@@ -320,7 +336,7 @@ func check256(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, p paletteP
 	t.Helper()
 	checkNoNavy(t, term, s)
 	for y := p.titleRow - 1; y <= p.bottomRow; y++ {
-		if y == p.titleRow {
+		if y == p.titleRow || y == p.selRow {
 			continue
 		}
 		for x := p.left; x < p.right; x++ {

@@ -32,6 +32,7 @@ type Ctx struct {
 	S token.State
 
 	clip cell.Rect
+	cut  cell.Rect
 	box  int
 	set  bool
 }
@@ -86,6 +87,7 @@ type Frame struct {
 	cursorOn         bool
 
 	clip   cell.Rect
+	cut    cell.Rect
 	box    int
 	layer  int
 	boxes  []Box
@@ -124,7 +126,7 @@ func (f *Frame) Begin(now time.Time) {
 		f.Hits.Begin(f.Buf.W, f.Buf.H)
 	}
 	f.Clock.Begin(now)
-	f.clip, f.box, f.layer = f.Rect(), -1, 0
+	f.clip, f.cut, f.box, f.layer = f.Rect(), cell.Rect{}, -1, 0
 	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
 	f.sync()
 }
@@ -135,12 +137,19 @@ func (f *Frame) Begin(now time.Time) {
 // frame keeps r as a box, for tests that check a layout.
 func (f *Frame) Clip(r cell.Rect) Ctx {
 	prev := f.ctx()
-	if r.Intersect(f.clip) != r {
-		f.spill(r.X, r.Y)
-	}
+	f.spillRect(r)
 	f.boxes = append(f.boxes, Box{Rect: r, Parent: f.box, Layer: f.layer})
 	f.box = len(f.boxes) - 1
 	f.clip = r.Intersect(f.clip)
+	return prev
+}
+
+// Cut limits drawing to r like Clip, for a scrolled view whose content
+// runs past its edges on purpose. Cells that fall outside r do not count as
+// spills. Cells inside r that leave a box drawn in it still count.
+func (f *Frame) Cut(r cell.Rect) Ctx {
+	prev := f.Clip(r)
+	f.cut = f.clip
 	return prev
 }
 
@@ -158,7 +167,20 @@ func (f *Frame) Boxes() []Box { return f.boxes }
 // most 64, and the count of all of them.
 func (f *Frame) Spills() ([]Spill, int) { return f.spills, f.nspill }
 
+func (f *Frame) spillRect(r cell.Rect) {
+	if !f.cut.Empty() {
+		r = r.Intersect(f.cut)
+	}
+	if !r.Empty() && r.Intersect(f.clip) != r {
+		f.spill(r.X, r.Y)
+	}
+}
+
 func (f *Frame) spill(x, y int) {
+	c := f.cut
+	if !c.Empty() && (x < c.X || y < c.Y || x >= c.X+c.W || y >= c.Y+c.H) {
+		return
+	}
 	f.nspill++
 	if len(f.spills) < maxSpills {
 		f.spills = append(f.spills, Spill{X: x, Y: y, Box: f.box})
@@ -170,7 +192,9 @@ func (f *Frame) inClip(x, y int) bool {
 	return x >= c.X && y >= c.Y && x < c.X+c.W && y < c.Y+c.H
 }
 
-func (f *Frame) ctx() Ctx { return Ctx{G: f.G, S: f.S, clip: f.clip, box: f.box, set: true} }
+func (f *Frame) ctx() Ctx {
+	return Ctx{G: f.G, S: f.S, clip: f.clip, cut: f.cut, box: f.box, set: true}
+}
 
 // End finishes a draw. It reports when the next frame is due, with the
 // clock generation to tag the tick with, or ok false when nothing moves.
@@ -204,7 +228,7 @@ func (f *Frame) On(g token.Ground, st token.State) Ctx {
 func (f *Frame) Restore(c Ctx) {
 	f.G, f.S = c.G, c.S
 	if c.set {
-		f.clip, f.box = c.clip, c.box
+		f.clip, f.cut, f.box = c.clip, c.cut, c.box
 	}
 }
 
@@ -487,8 +511,8 @@ func (f *Frame) Set(x, y int, r rune, st uint16) {
 // Fill paints r with blanks in style st, inside the clip.
 func (f *Frame) Fill(r cell.Rect, st uint16) {
 	c := r.Intersect(f.clip)
-	if c != r && !r.Empty() {
-		f.spill(r.X, r.Y)
+	if c != r {
+		f.spillRect(r)
 	}
 	f.Buf.Fill(c, cell.BlankStyle(st))
 }
