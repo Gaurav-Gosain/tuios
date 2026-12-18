@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strconv"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
@@ -17,6 +19,7 @@ func newDisplayDemo() Demo {
 	addSkeleton(d)
 	addAvatars(d)
 	addBreadcrumb(d)
+	addPagination(d)
 	d.ring.set(0)
 	return d
 }
@@ -142,4 +145,26 @@ func addBreadcrumb(d *formsDemo) {
 			return a
 		},
 		func(on bool) { bc.Focused = on })
+}
+
+func addPagination(d *formsDemo) {
+	pg := kit.Pagination{ID: hit.Key("gallery.pages"), Name: "runs page", Pages: 12, Page: 4}
+	small := kit.Pagination{ID: hit.Key("gallery.pages.small"), Pages: 12, Page: 4}
+	d.add(panel{title: "Pagination", note: "←→ page", rows: func(int) int { return 5 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			pg.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1})
+			small.Page = pg.Page
+			f.TextCut(r.X, r.Y+2, "Narrow:", f.Style(ui.TextFaint, 0), 8)
+			small.Draw(f, cell.Rect{X: r.X + 8, Y: r.Y + 2, W: 14, H: 1})
+			from := pg.Page*10 + 1
+			f.TextCut(r.X, r.Y+4, "Runs "+strconv.Itoa(from)+" to "+strconv.Itoa(min(from+9, 118))+" of 118.", f.Style(ui.TextMuted, 0), r.W)
+		}},
+		func(ev ui.Event) ui.Action {
+			if a := small.Update(ev); a.Kind == ui.Change {
+				pg.Page = a.Index
+				return a
+			}
+			return pg.Update(ev)
+		},
+		func(on bool) { pg.Focused = on })
 }
