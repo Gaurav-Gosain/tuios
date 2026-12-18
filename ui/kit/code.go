@@ -1,0 +1,435 @@
+package kit
+
+import (
+	"strings"
+	"time"
+
+	"tuios.dev/cell"
+	"tuios.dev/cellstr"
+	"tuios.dev/glint"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
+)
+
+var (
+	slotCode         = ui.DefineSlot("code", ui.Spec{Fg: ui.Ink, Bg: ui.Down})
+	slotCodeHead     = ui.DefineSlot("code.head", ui.Spec{Fg: ui.Muted, Bg: ui.Down})
+	slotCodeGutter   = ui.DefineSlot("code.gutter", ui.Spec{Fg: ui.Faint, Bg: ui.Down})
+	slotCodeKeyword  = ui.DefineSlot("code.keyword", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Accent})
+	slotCodeType     = ui.DefineSlot("code.type", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Info})
+	slotCodeFunc     = ui.DefineSlot("code.function", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Info})
+	slotCodeString   = ui.DefineSlot("code.string", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Success})
+	slotCodeNumber   = ui.DefineSlot("code.number", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Warning})
+	slotCodeComment  = ui.DefineSlot("code.comment", ui.Spec{Fg: ui.Faint, Bg: ui.Down, Attrs: cell.Italic})
+	slotCodeOperator = ui.DefineSlot("code.operator", ui.Spec{Fg: ui.Muted, Bg: ui.Down})
+	slotCodeError    = ui.DefineSlot("code.error", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Danger})
+	slotCodeInserted = ui.DefineSlot("code.inserted", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Success})
+	slotCodeStrong   = ui.DefineSlot("code.strong", ui.Spec{Fg: ui.Ink, Bg: ui.Down, Attrs: cell.Bold})
+	slotCodeMark     = ui.DefineSlot("code.mark", ui.Spec{Fg: ui.Faint, Bg: ui.Down})
+	slotCodeChip     = ui.DefineSlot("code.chip", ui.Spec{Fg: ui.Muted, Bg: ui.Down})
+	slotCodeChipHot  = ui.DefineSlot("code.chip.hover", ui.Spec{Fg: ui.Ink, Bg: ui.Step})
+	slotCodeChipOn   = ui.DefineSlot("code.chip.on", ui.Spec{Fg: ui.Text, Bg: ui.Down, Tone: ui.Accent})
+)
+
+func codeSlot(c glint.Class) ui.Slot {
+	switch c {
+	case glint.KeywordType, glint.NameClass, glint.NameBuiltin, glint.NameNamespace:
+		return slotCodeType
+	case glint.NameFunction, glint.NameFunctionMagic, glint.NameDecorator, glint.NameTag:
+		return slotCodeFunc
+	case glint.KeywordConstant, glint.NameConstant, glint.NameBuiltinPseudo, glint.LiteralDate:
+		return slotCodeNumber
+	case glint.NameAttribute, glint.NameProperty, glint.NameLabel:
+		return slotCodeType
+	case glint.GenericDeleted, glint.GenericError, glint.GenericTraceback, glint.Error:
+		return slotCodeError
+	case glint.GenericInserted:
+		return slotCodeInserted
+	case glint.GenericHeading, glint.GenericSubheading, glint.GenericStrong:
+		return slotCodeStrong
+	}
+	switch c.Category() {
+	case glint.Keyword:
+		return slotCodeKeyword
+	case glint.String:
+		return slotCodeString
+	case glint.Number, glint.Literal:
+		return slotCodeNumber
+	case glint.Comment:
+		return slotCodeComment
+	case glint.Operator, glint.Punctuation:
+		return slotCodeOperator
+	}
+	return slotCode
+}
+
+const codeTab = 4
+
+type codeRow struct {
+	line       int
+	start, end int
+}
+
+// Code is a block of source code, highlighted by glint, with line numbers,
+// a copy button and soft wrap. It scrolls up and down, and left and right
+// when wrap is off.
+//
+// Keys: c copies, w turns wrap on and off, arrows and page keys scroll.
+// A click on the copy button copies. Update returns Copy with the source.
+type Code struct {
+	ID   hit.ID
+	Name string
+	// Source is the code. Lang is its language, as a Markdown fence names
+	// it. With no Lang the language comes from File and the first line.
+	Source string
+	Lang   string
+	File   string
+	// LineNumbers draws a gutter of line numbers. Wrap folds long lines.
+	LineNumbers bool
+	Wrap        bool
+	// NoHeader leaves out the row with the language and the buttons.
+	NoHeader bool
+	Focused  bool
+
+	scroll  Scroll
+	left    int
+	maxW    int
+	src     string
+	lang    glint.Lang
+	langKey string
+	lines   []string
+	toks    [][]glint.Token
+	rows    []codeRow
+	rowsW   int
+	rowsSet bool
+	copyAt  cell.Rect
+	wrapAt  cell.Rect
+	copied  time.Time
+	now     time.Time
+	view    cell.Rect
+}
+
+// Language is the name of the language the block is highlighted as, or ""
+// for plain text.
+func (c *Code) Language() string {
+	c.prepare()
+	if c.lang == 0 {
+		return ""
+	}
+	return c.lang.Name()
+}
+
+func (c *Code) prepare() {
+	key := c.Lang + "\x00" + c.File
+	if c.lines != nil && c.src == c.Source && c.langKey == key {
+		return
+	}
+	c.src, c.langKey = c.Source, key
+	text := strings.TrimRight(strings.ReplaceAll(c.Source, "\r\n", "\n"), "\n")
+	c.lines = strings.Split(text, "\n")
+	c.maxW = 0
+	for i, l := range c.lines {
+		if strings.IndexByte(l, '\t') >= 0 {
+			l = expandTab(l)
+			c.lines[i] = l
+		}
+		c.maxW = max(c.maxW, ui.Width(l))
+	}
+	first := ""
+	if len(c.lines) > 0 {
+		first = c.lines[0]
+	}
+	c.lang = glint.ByName(c.Lang)
+	if c.lang == 0 {
+		c.lang = glint.Detect(c.File, first)
+	}
+	c.toks = c.toks[:0]
+	var st glint.State
+	for _, l := range c.lines {
+		var toks []glint.Token
+		st, toks = c.lang.Line(st, l, nil)
+		c.toks = append(c.toks, toks)
+	}
+	c.rowsSet = false
+}
+
+func expandTab(s string) string {
+	var b strings.Builder
+	col := 0
+	for i, seg := range strings.Split(s, "\t") {
+		if i > 0 {
+			n := codeTab - col%codeTab
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+		}
+		b.WriteString(seg)
+		col += ui.Width(seg)
+	}
+	return b.String()
+}
+
+func (c *Code) gutter() int {
+	if !c.LineNumbers {
+		return 0
+	}
+	n, d := len(c.lines), 1
+	for n >= 10 {
+		n /= 10
+		d++
+	}
+	return d + 2
+}
+
+func (c *Code) header() int {
+	if c.NoHeader {
+		return 0
+	}
+	return 1
+}
+
+func (c *Code) layout(w int) {
+	if c.rowsSet && c.rowsW == w {
+		return
+	}
+	c.rowsSet, c.rowsW = true, w
+	c.rows = c.rows[:0]
+	for i, l := range c.lines {
+		if !c.Wrap || w <= 0 {
+			c.rows = append(c.rows, codeRow{line: i, end: len(l)})
+			continue
+		}
+		start, col := 0, 0
+		at := 0
+		for g, gw := range cellstr.Graphemes(l) {
+			if col+gw > w && at > start {
+				c.rows = append(c.rows, codeRow{line: i, start: start, end: at})
+				start, col = at, 0
+			}
+			col += gw
+			at += len(g)
+		}
+		c.rows = append(c.rows, codeRow{line: i, start: start, end: len(l)})
+	}
+}
+
+// Height is the rows the block takes at width w with nothing cut.
+func (c *Code) Height(w int) int {
+	c.prepare()
+	c.layout(max(1, w-2-c.gutter()))
+	return len(c.rows) + c.header()
+}
+
+// Size is the cells the block takes inside at most w by h cells.
+func (c *Code) Size(f *ui.Frame, w, h int) (cw, ch int) {
+	c.prepare()
+	cw = min(w, c.maxW+2+c.gutter())
+	cw = max(cw, min(w, 16))
+	return cw, min(h, c.Height(cw))
+}
+
+// Draw draws the block in r.
+func (c *Code) Draw(f *ui.Frame, r cell.Rect) {
+	c.prepare()
+	c.now = f.Now
+	if r.Empty() {
+		return
+	}
+	f.FillSlot(r, slotCode, 0)
+	if c.ID != 0 {
+		f.Region(hit.Region{ID: c.ID, Rect: r, Kind: hit.Area, Focusable: true})
+	}
+	body := r
+	if c.header() > 0 && r.H > 1 {
+		c.drawHeader(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1})
+		body.Y++
+		body.H--
+	}
+	gw := c.gutter()
+	text := max(1, body.W-2-gw)
+	c.layout(text)
+	c.scroll.ID = c.ID.Sub(3)
+	c.scroll.Content = len(c.rows)
+	c.scroll.Draw(f, body, func(f *ui.Frame, v cell.Rect, first int) {
+		c.view = v
+		c.drawRows(f, v, first, gw)
+	})
+	if c.Focused {
+		st := f.Style(slotImageRing, 0)
+		f.Set(r.X, r.Y, f.Glyph.Frame[0], st)
+		f.Set(r.X+r.W-1, r.Y, f.Glyph.Frame[1], st)
+	}
+	c.report(f, r)
+}
+
+func (c *Code) drawHeader(f *ui.Frame, r cell.Rect) {
+	f.FillSlot(r, slotCodeHead, 0)
+	label := c.Language()
+	if c.File != "" {
+		label = c.File
+	}
+	x := r.X + r.W - 1
+	copyLabel := "copy"
+	if !c.copied.IsZero() && f.Now.Sub(c.copied) < 1500*time.Millisecond {
+		copyLabel = "copied"
+		f.Wake(c.copied.Add(1500 * time.Millisecond))
+	}
+	c.copyAt, x = c.chip(f, x, r.Y, copyLabel, c.ID.Sub(1), false)
+	c.wrapAt, x = c.chip(f, x-1, r.Y, "wrap", c.ID.Sub(2), c.Wrap)
+	f.TextCut(r.X+1, r.Y, label, f.Style(slotCodeHead, 0), max(0, x-r.X-2))
+}
+
+func (c *Code) chip(f *ui.Frame, end, y int, label string, id hit.ID, on bool) (cell.Rect, int) {
+	w := ui.Width(label) + 2
+	r := cell.Rect{X: end - w, Y: y, W: w, H: 1}
+	s := slotCodeChip
+	switch {
+	case f.Hovered(id):
+		s = slotCodeChipHot
+	case on:
+		s = slotCodeChipOn
+	}
+	st := f.Style(s, 0)
+	f.Fill(r, st)
+	f.Text(r.X+1, y, label, st, w-2)
+	if c.ID != 0 {
+		f.Region(hit.Region{ID: id, Rect: r, Kind: hit.Button, Cursor: hit.CursorPointer})
+	}
+	return r, r.X
+}
+
+func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
+	gst := f.Style(slotCodeGutter, 0)
+	mst := f.Style(slotCodeMark, 0)
+	tx := v.X + 1 + gw
+	tw := max(0, v.X+v.W-1-tx)
+	if !c.Wrap {
+		c.left = min(c.left, max(0, c.maxW-tw))
+	} else {
+		c.left = 0
+	}
+	for i := range v.H {
+		ri := first + i
+		if ri >= len(c.rows) {
+			break
+		}
+		row := c.rows[ri]
+		y := v.Y + i
+		if gw > 0 && (row.start == 0) {
+			n := itoa(row.line + 1)
+			f.TextR(v.X+gw-1, y, n, gst)
+		}
+		c.drawLine(f, tx, y, tw, row)
+		if !c.Wrap && ui.Width(c.lines[row.line])-c.left > tw && tw > 0 {
+			f.Set(tx+tw, y, '›', mst)
+		}
+		if !c.Wrap && c.left > 0 && ui.Width(c.lines[row.line]) > 0 {
+			f.Set(tx-1, y, '‹', mst)
+		}
+	}
+}
+
+func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow) {
+	line := c.lines[row.line]
+	toks := c.toks[row.line]
+	col := -c.left
+	for start, t := range glint.Spans(toks) {
+		end := t.End()
+		if end <= row.start || start >= row.end {
+			continue
+		}
+		s, e := max(start, row.start), min(end, row.end)
+		st := f.Style(codeSlot(t.Class()), 0)
+		for g, gw := range cellstr.Graphemes(line[s:e]) {
+			if col >= w {
+				return
+			}
+			if col >= 0 && col+gw <= w {
+				f.Text(x+col, y, g, st, gw)
+			}
+			col += gw
+		}
+	}
+}
+
+func itoa(n int) string {
+	var b [20]byte
+	i := len(b)
+	for {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+		if n == 0 {
+			break
+		}
+	}
+	return string(b[i:])
+}
+
+func (c *Code) report(f *ui.Frame, r cell.Rect) {
+	if !f.Reporting() {
+		return
+	}
+	nd := ui.Node{ID: c.ID, Name: c.Name, Kind: "code", Label: c.Language(), Value: c.Source, Rect: r,
+		Acts: ui.CanPress, Cursor: -1}
+	if c.Focused {
+		nd.Flags |= ui.NodeFocused
+	}
+	f.Report(&nd)
+}
+
+func (c *Code) copy() ui.Action {
+	c.copied = c.now
+	if c.copied.IsZero() {
+		c.copied = time.Now()
+	}
+	return ui.Action{Kind: ui.Copy, Text: c.Source}
+}
+
+// Update handles a key, a click or the wheel.
+func (c *Code) Update(ev ui.Event) ui.Action {
+	switch ev.Kind {
+	case ui.KeyEvent:
+		if !c.Focused {
+			return ui.Action{}
+		}
+		switch {
+		case ev.Is("c", "y"):
+			return c.copy()
+		case ev.Is("w"):
+			c.Wrap = !c.Wrap
+			c.rowsSet = false
+			return ui.Action{Kind: ui.Change}
+		case ev.Is("left", "h") && !c.Wrap:
+			c.left = max(0, c.left-4)
+			return ui.Action{Kind: ui.Handled}
+		case ev.Is("right", "l") && !c.Wrap:
+			c.left += 4
+			return ui.Action{Kind: ui.Handled}
+		case ev.Is("home") && !c.Wrap:
+			c.left = 0
+		}
+		return c.scroll.Update(ev)
+	case ui.MouseEvent:
+		m := ev.Mouse
+		if m.Action == ui.Press && m.Button == ui.Left {
+			switch {
+			case inside(c.copyAt, m.X, m.Y):
+				return c.copy()
+			case inside(c.wrapAt, m.X, m.Y):
+				c.Wrap = !c.Wrap
+				c.rowsSet = false
+				return ui.Action{Kind: ui.Change}
+			}
+		}
+		if (m.Button == ui.WheelLeft || m.Button == ui.WheelRight) && inside(c.view, m.X, m.Y) && !c.Wrap {
+			if m.Button == ui.WheelLeft {
+				c.left = max(0, c.left-4)
+			} else {
+				c.left += 4
+			}
+			return ui.Action{Kind: ui.Handled}
+		}
+		return c.scroll.Update(ev)
+	}
+	return ui.Action{}
+}
