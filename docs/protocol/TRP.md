@@ -70,7 +70,9 @@ A client SHOULD connect with QUIC version 1 (RFC 9000), TLS 1.3 and the ALPN
 value `tuios/1`. A client MUST close a connection when the server does not
 agree to `tuios/1`. QUIC datagrams (RFC 9221) are on. A client MAY use
 0-RTT data when it holds a session ticket from the server. Section 5.4 limits
-what 0-RTT data can carry.
+what 0-RTT data can carry. A server that started again cannot read the ticket
+and refuses the 0-RTT data. A client that sent 0-RTT data MUST then send its
+control stream again, from StreamOpen and Hello, on the same connection.
 
 ### 2.2. Server key
 
@@ -604,7 +606,11 @@ last byte that it holds for each pane.
   client proves, and the server still holds the session, the server
   continues the session. `Welcome.session_id` is the earlier id and
   `Welcome.resumed` is true.
-- Otherwise the server starts a new session. It does not send an error.
+- Otherwise the server starts a new session. It does not send an error. A
+  server MUST NOT set `Welcome.resumed` for a session whose state it lost,
+  for example after its detach grace or after it started again. The client
+  then knows that its streams, its pane offsets and its input numbers are of
+  no use.
 - For each pane, the server sends the bytes after the offset of the client
   when the ring still holds them. When it does not, it starts at the oldest
   byte that it holds and sets `PaneOutputHeader.gap`. The client then
