@@ -1,0 +1,12 @@
+<!-- 72x34 -->
+<tml version="1">
+  <state>{"path": ["home", "projects", "tuios", "loom"], "steps": ["Plan", "Build", "Test", "Ship"], "faq": [{"title": "What is TML?", "body": "A markup for terminal pages that agents write and tuios draws."}, {"title": "Does it need a daemon?", "body": "No. tuios tml render draws a file with no daemon."}, {"title": "Can I theme it?", "body": "It takes the colours of the tuios theme."}]}</state>
+  <col gap="1">
+    <breadcrumb items="state.path"/>
+    <alert role="warning" title="Two risky changes">The diff touches the auth middleware and the session store.</alert>
+    <steps items="state.steps" value="3"/>
+    <pagination pages="12" value="4"/>
+    <accordion items="state.faq" open="1"/>
+    <date name="day" label="Ship day" value="2026-12-24"/>
+  </col>
+</tml>

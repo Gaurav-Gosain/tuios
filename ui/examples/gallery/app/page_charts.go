@@ -156,8 +156,8 @@ func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 			d.hvals = append(d.hvals, 10+20*math.Exp(-float64((i%40-14)*(i%40-14))/60)+float64(i%7))
 		}
 		d.treemap = plot.TreemapOf([]plot.TreeItem{
-			{Label: "app", Children: []plot.TreeItem{{Label: "render", Value: 40}, {Label: "input", Value: 18}}},
-			{Label: "daemon", Children: []plot.TreeItem{{Label: "session", Value: 30}, {Label: "cli", Value: 10}}},
+			{Label: "app", Children: []plot.TreeItem{{Label: "render", Value: 40}, {Label: "input", Value: 26}}},
+			{Label: "daemon", Children: []plot.TreeItem{{Label: "session", Value: 30}, {Label: "cli", Value: 20}}},
 			{Label: "vt", Value: 22},
 		}, nil)
 	}

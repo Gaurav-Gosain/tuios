@@ -72,6 +72,7 @@ type Result struct {
 	Changed []string // JSON Pointers of the state that changed
 	View    bool     // the view changed
 	Effects []Effect
+	Redraw  bool // the look changed, such as the element under the pointer
 }
 
 // NewView returns an empty view state, for a host that draws a document

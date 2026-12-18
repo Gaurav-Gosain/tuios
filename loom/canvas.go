@@ -3,6 +3,7 @@ package loom
 import (
 	"image"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -42,6 +43,8 @@ type canvas struct {
 	cells *int
 	links map[image.Point]string
 	osc8  bool
+	now   time.Time
+	live  bool
 }
 
 func (c *canvas) withClip(r Rect) *canvas {
@@ -277,24 +280,21 @@ func truncate(s string, n int, tail string) string {
 }
 
 type glyphs struct {
-	ellipsis, cursor, foldOpen, foldShut                                    string
-	hline, vline, heavy, tl, tr, bl, br, sortUp, sortDown, dot, tabRule     string
-	ruleSoft, radioOn, radioOff, check, cross, bullet, sliderKnob, scrollTh string
-	scrollTrack, left, right                                                string
+	ellipsis, cursor, foldOpen, foldShut                         string
+	hline, vline, tl, tr, bl, br, sortUp, sortDown, dot, tabRule string
+	ruleSoft, scrollTh, scrollTrack                              string
 }
 
 var unicodeGlyphs = glyphs{
 	ellipsis: "…", cursor: "▌", foldOpen: "▾", foldShut: "▸",
-	hline: "─", vline: "│", heavy: "━", tl: "╭", tr: "╮", bl: "╰", br: "╯",
+	hline: "─", vline: "│", tl: "╭", tr: "╮", bl: "╰", br: "╯",
 	sortUp: "▲", sortDown: "▼", dot: "●", tabRule: "━", ruleSoft: "─",
-	radioOn: "●", radioOff: "○", check: "✓", cross: "✕", bullet: "•",
-	sliderKnob: "●", scrollTh: "┃", scrollTrack: "│", left: "‹", right: "›",
+	scrollTh: "┃", scrollTrack: "│",
 }
 
 var asciiGlyphs = glyphs{
 	ellipsis: "~", cursor: ">", foldOpen: "v", foldShut: ">",
-	hline: "-", vline: "|", heavy: "=", tl: "+", tr: "+", bl: "+", br: "+",
+	hline: "-", vline: "|", tl: "+", tr: "+", bl: "+", br: "+",
 	sortUp: "^", sortDown: "v", dot: "o", tabRule: "=", ruleSoft: "-",
-	radioOn: "(*)", radioOff: "( )", check: "v", cross: "x", bullet: "*",
-	sliderKnob: "O", scrollTh: "#", scrollTrack: "|", left: "<", right: ">",
+	scrollTh: "#", scrollTrack: "|",
 }

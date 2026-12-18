@@ -228,7 +228,7 @@ func (n *NumberInput) Draw(f *ui.Frame, r cell.Rect) {
 		f.Set(r.X, r.Y, '[', f.Style(numberStep, 0))
 		f.Set(r.X+r.W-1, r.Y, ']', f.Style(numberStep, 0))
 	} else {
-		f.Lips(r, down(f.G))
+		f.Lips(r, f.Well(f.G))
 	}
 	n.minus = cell.Rect{X: r.X + 1, Y: r.Y, W: 3, H: 1}
 	n.plus = cell.Rect{X: r.X + r.W - 4, Y: r.Y, W: 3, H: 1}

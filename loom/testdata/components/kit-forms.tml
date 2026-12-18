@@ -1,0 +1,17 @@
+<!-- 72x40 -->
+<tml version="1">
+  <state>{"envs": ["staging", "production", "canary"], "regions": ["eu-west", "us-east", "ap-south"], "tags": ["api", "auth"], "speeds": ["slow", "normal", "fast"]}</state>
+  <form id="f">
+    <field label="Service" help="The name in the deploy log." required="true">
+      <input name="svc" value="api-auth"/>
+    </field>
+    <radio name="env" label="Target" options="state.envs" value="production"/>
+    <toggle-group name="speed" label="Rollout" options="state.speeds" value="normal"/>
+    <number name="pct" label="Canary share" min="1" max="50" value="10" unit="%"/>
+    <combobox name="region" label="Region" options="state.regions" placeholder="Pick a region"/>
+    <tags name="labels" label="Labels" bind="state.tags" placeholder="Add a label"/>
+    <field label="Window" error="The window must end after it starts.">
+      <input name="win" value="02:00 to 01:00"/>
+    </field>
+  </form>
+</tml>

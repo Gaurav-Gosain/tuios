@@ -32,6 +32,7 @@ var groupTitles = []struct{ group, title string }{
 	{"media", "Media"},
 	{"status", "Status"},
 	{"input", "Input"},
+	{"navigation", "Navigation"},
 	{"container", "Containers"},
 }
 
