@@ -22,6 +22,7 @@ type directPane struct {
 	lone   bool
 	links  bool
 	view   bool
+	fake   bool
 	dim    int
 }
 
@@ -56,6 +57,7 @@ type paneDraw struct {
 
 	viewed  bool
 	viewLen []int
+	deco    []bool
 	marks   markCells
 
 	box      string
@@ -173,15 +175,15 @@ func (m *OS) chooseDirectPanes() {
 		if !w.TryRLockIO() {
 			continue
 		}
-		p := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
+		p := directPane{w: w, locked: true, dim: m.directDim(w, focused)}
 		screen := w.Terminal
-		fake := native == nil && focused && m.Mode == TerminalMode && !w.InCopyMode() && !screen.IsCursorHidden()
-		if fake || screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
+		p.fake = native == nil && focused && m.Mode == TerminalMode && !m.AnyOverlayOpen() && !w.InCopyMode() && !screen.IsCursorHidden()
+		if screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
 			(screen.IsSyncActive() && w.SyncHoldFresh()) {
 			p.release()
 			continue
 		}
-		p.view = viewsHistory(w)
+		p.view = p.fake || m.paneDecorated(w)
 		if p.links = m.findsLinksIn(screen, w); (p.links || p.view) && !drawsRows(screen) {
 			p.release()
 			continue
@@ -194,11 +196,7 @@ func (m *OS) paneDrawsCells(w *terminal.Window, focused bool) bool {
 	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) {
 		return false
 	}
-	if m.MultiCopyParked(w.ID) || m.copyFlashFor(w.ID) != nil {
-		return false
-	}
-	_, hover := m.linkHoverFor(w)
-	return !hover
+	return true
 }
 
 type paneHold struct {
@@ -233,15 +231,6 @@ func (m *OS) chooseDirectPane() directPane {
 		return directPane{}
 	}
 	focused := m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) && m.Windows[m.FocusedWindow] == w
-	if m.MultiCopyParked(w.ID) {
-		return directPane{}
-	}
-	if m.copyFlashFor(w.ID) != nil {
-		return directPane{}
-	}
-	if _, hover := m.linkHoverFor(w); hover {
-		return directPane{}
-	}
 	native, _ := m.paneCursor()
 	if !w.TryRLockIO() {
 		if !m.directHeld(w) {
@@ -252,14 +241,10 @@ func (m *OS) chooseDirectPane() directPane {
 		}
 		w.RLockIO()
 	}
-	d := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
+	d := directPane{w: w, locked: true, dim: m.directDim(w, focused)}
 	screen := w.Terminal
-	fake := native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !w.InCopyMode() && !screen.IsCursorHidden()
-	if fake {
-		d.release()
-		return directPane{}
-	}
-	d.view = viewsHistory(w)
+	d.fake = native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !m.AnyOverlayOpen() && !w.InCopyMode() && !screen.IsCursorHidden()
+	d.view = d.fake || m.paneDecorated(w)
 	if d.links = m.findsLinksIn(screen, w); (d.links || d.view) && !drawsRows(screen) {
 		d.release()
 		return directPane{}
@@ -499,8 +484,20 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 	pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
 }
 
-func viewsHistory(w *terminal.Window) bool {
-	return w.CopyMode != nil || w.ScrollbackOffset > 0
+func (m *OS) paneDecorated(w *terminal.Window) bool {
+	if w.CopyMode != nil || w.ScrollbackOffset > 0 || m.copyFlashFor(w.ID) != nil {
+		return true
+	}
+	_, hover := m.linkHoverFor(w)
+	return hover
+}
+
+func (m *OS) directDim(w *terminal.Window, focused bool) int {
+	dim := m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))
+	if m.MultiCopyParked(w.ID) {
+		dim = max(dim, m.Settings.MultiCopyDim)
+	}
+	return dim
 }
 
 func drawsRows(t vt.Terminal) bool {

@@ -19,7 +19,7 @@ var frameCheckState struct {
 }
 
 func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bool, grounds *frameGrounds, desktop ground, panes []directPane, kept bool) {
-	if frameCheckPath == "" || len(panes) == 0 {
+	if frameCheckPath == "" || len(panes) == 0 || m.CopyFlashActive() {
 		return
 	}
 	s := &frameCheckState

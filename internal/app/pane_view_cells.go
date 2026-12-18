@@ -4,10 +4,13 @@ import (
 	"image"
 
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	kcell "tuios.dev/cell"
 	"tuios.dev/vt"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -29,6 +32,17 @@ func (p *markCells) on(tab *kcell.Table) {
 
 func (p *markCells) style(st lipgloss.Style) uint16 {
 	s := renderStyledText(st, "x")
+	if id, ok := p.ids[s]; ok {
+		return id
+	}
+	p.scratch.Parse(0, 0, s, 0)
+	id := p.scratch.Row(0)[0].Style
+	p.ids[s] = id
+	return id
+}
+
+func (p *markCells) ansi(prefix, suffix string) uint16 {
+	s := prefix + "x" + suffix
 	if id, ok := p.ids[s]; ok {
 		return id
 	}
@@ -116,48 +130,144 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 			spans = bare[y]
 		}
 		pd.bare.apply(row(y), spans)
-		if d.dim > 0 {
-			pd.dim.apply(row(y)[:lens[y]])
+	}
+	deco := m.overlayRows(tab, pd, w, row, sbLen, n, cols)
+	if d.dim > 0 {
+		for y := range n {
+			line := row(y)[:lens[y]]
+			if deco == nil {
+				pd.dim.apply(line)
+				continue
+			}
+			pd.dim.applyExcept(line, deco[y*cols:y*cols+len(line)])
 		}
 	}
-	if w.InCopyMode() {
-		m.copyMarkRows(tab, pd, w, row, lens, sbLen, n, cols)
+	if d.fake {
+		m.fakeCursorCell(tab, pd, w, row, n, cols)
 	}
 	for y := range n {
 		mark(r.Min.Y + y)
 	}
 }
 
-func (m *OS) copyMarkRows(tab *kcell.Table, pd *paneDraw, w *terminal.Window, row func(int) []kcell.Cell, lens []int, sbLen, n, cols int) {
-	grids := buildCopyGrids(w, w.Terminal, sbLen, n, cols)
-	defer grids.release()
+func (m *OS) overlayRows(tab *kcell.Table, pd *paneDraw, w *terminal.Window, row func(int) []kcell.Cell, sbLen, n, cols int) []bool {
+	var grids copyGrids
+	if w.InCopyMode() {
+		grids = buildCopyGrids(w, w.Terminal, sbLen, n, cols)
+		defer grids.release()
+	}
+	flash, band := m.copyFlashGrid(w, w.Terminal, sbLen, n, cols)
+	if flash != nil {
+		defer pool.PutHighlightGrid(flash)
+	}
+	run, hovering := m.linkHoverFor(w)
+	if !w.InCopyMode() && flash == nil && !hovering {
+		return nil
+	}
+	byID := hovering && run.Marked && linkParamID(run.Params) != ""
 	marks := m.marks()
 	pd.marks.on(tab)
 	cursor, selection, match, search := pd.marks.style(marks.cursor), pd.marks.style(marks.selection), pd.marks.style(marks.match), pd.marks.style(marks.search)
+	hover := pd.marks.style(linkHoverStyle())
 	cx, cy := -1, -1
 	if w.CopyModeVisible() {
 		cx, cy = w.CopyMode.CursorX, w.CopyMode.CursorY
 	}
+	groundBg := m.terminalBg()
+	if g := m.paneGround(); g.on() {
+		groundBg = g.bg
+	}
 	lineSel := grids.inVisual && w.CopyMode.State != terminal.CopyModeVisualBlock
+	if cap(pd.deco) < n*cols {
+		pd.deco = make([]bool, n*cols)
+	}
+	deco := pd.deco[:n*cols]
+	clear(deco)
 	for y := range n {
 		line := row(y)
 		endX := cols - 1
 		if lineSel && grids.visual != nil && grids.visual.HasRow(y) {
-			endX = rowTextEnd(line, lens[y])
+			endX = rowTextEnd(line, len(line))
 		}
 		for x := 0; x < len(line); {
-			wd := max(int(line[x].Width), 1)
+			c := line[x]
+			wd := max(int(c.Width), 1)
+			style, hit := uint16(0), true
 			switch {
 			case x == cx && y == cy:
-				pd.marks.paint(line, x, cursor)
-			case grids.inVisual && grids.visual != nil && grids.visual.Get(y, x) && x <= endX:
-				pd.marks.paint(line, x, selection)
-			case !grids.inVisual && grids.current != nil && grids.current.Get(y, x):
-				pd.marks.paint(line, x, match)
-			case !grids.inVisual && grids.search != nil && grids.search.Get(y, x):
-				pd.marks.paint(line, x, search)
+				style = cursor
+			default:
+				hit = false
+			}
+			if !hit && flash != nil && flash.Get(y, x) {
+				st := tab.StyleOf(c.Style)
+				bg := groundBg
+				if st.Bg != 0 {
+					bg = cellconv.ToColor(st.Bg)
+				}
+				if ls, lit := band.styleFor(x, y, c.Rune != ' ' && c.Rune != 0, bg); lit {
+					style, hit = pd.marks.style(ls), true
+				}
+			}
+			if !hit {
+				hit = true
+				switch {
+				case grids.inVisual && grids.visual != nil && grids.visual.Get(y, x) && x <= endX:
+					style = selection
+				case !grids.inVisual && grids.current != nil && grids.current.Get(y, x):
+					style = match
+				case !grids.inVisual && grids.search != nil && grids.search.Get(y, x):
+					style = search
+				case hovering && (run.Contains(x, y) || (byID && hoverLinkIs(tab, c, run))):
+					style = hover
+				default:
+					hit = false
+				}
+			}
+			if hit {
+				pd.marks.paint(line, x, style)
+				for i := x; i < x+wd && i < len(line); i++ {
+					deco[y*cols+i] = true
+				}
 			}
 			x += wd
 		}
 	}
+	return deco
+}
+
+func hoverLinkIs(tab *kcell.Table, c kcell.Cell, run PaneLink) bool {
+	id := tab.StyleOf(c.Style).Link
+	if id == 0 {
+		return false
+	}
+	l := tab.LinkOf(id)
+	return l.URI == run.URL && l.ID == linkParamID(run.Params)
+}
+
+func (m *OS) fakeCursorCell(tab *kcell.Table, pd *paneDraw, w *terminal.Window, row func(int) []kcell.Cell, n, cols int) {
+	pos := w.Terminal.CursorPosition()
+	if pos.Y < 0 || pos.Y >= n || pos.X < 0 || pos.X >= cols {
+		return
+	}
+	line := row(pos.Y)
+	x := 0
+	for x < pos.X {
+		x += max(int(line[x].Width), 1)
+	}
+	if x != pos.X {
+		return
+	}
+	st := tab.StyleOf(line[x].Style)
+	src := uv.Cell{Content: " ", Width: 1, Style: uv.Style{
+		Fg:             cellconv.ToColor(st.Fg),
+		Bg:             cellconv.ToColor(st.Bg),
+		UnderlineColor: cellconv.ToColor(st.Ul),
+		Attrs:          uint8(st.Attrs),
+		Underline:      uv.Underline(st.Underline),
+	}}
+	var scratch uv.Cell
+	pd.marks.on(tab)
+	_, prefix, suffix := buildCellStyleCachedANSI(paneGroundCell(&scratch, &src, m.paneGround()), true)
+	pd.marks.paint(line, x, pd.marks.ansi(prefix, suffix))
 }

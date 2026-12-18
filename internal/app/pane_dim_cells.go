@@ -91,6 +91,16 @@ func (p *dimCells) style(id uint16) uint16 {
 	return v
 }
 
+func (p *dimCells) applyExcept(row []kcell.Cell, skip []bool) {
+	for x := range row {
+		c := &row[x]
+		if skip[x] || c.Flags&kcell.FlagPlaceholder != 0 || (c.Flags == 0 && c.Rune == kittyPlaceholderRune) {
+			continue
+		}
+		c.Style = p.style(c.Style)
+	}
+}
+
 func (p *dimCells) apply(row []kcell.Cell) {
 	for x := range row {
 		c := &row[x]
