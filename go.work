@@ -48,8 +48,6 @@ replace tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b => ./cellstr
 
 replace tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b => ./cell
 
-replace tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9 => ./vt
-
 replace tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e => ./plot
 
 replace tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f => ./sketch
@@ -59,3 +57,5 @@ replace tuios.dev/ui/chart v0.0.0-20261217200054-7042e196766f => ./ui/chart
 replace tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf => ./ui
 
 replace tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594 => ./loom
+
+replace tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d => ./vt
