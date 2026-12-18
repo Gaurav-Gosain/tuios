@@ -278,7 +278,7 @@ func (c *Code) Draw(f *ui.Frame, r cell.Rect) {
 		c.view, c.first = v, first
 		c.drawRows(f, v, first, gw)
 	})
-	if c.Focused {
+	if c.Focused && c.header() > 0 {
 		st := f.Style(slotImageRing, 0)
 		f.Set(r.X, r.Y, f.Glyph.Frame[0], st)
 		f.Set(r.X+r.W-1, r.Y, f.Glyph.Frame[1], st)
