@@ -136,6 +136,12 @@ type navigatorState struct {
 	cancel    context.CancelFunc
 	layout    string
 	typeFirst bool
+
+	deep       map[string]string
+	deepQuery  string
+	deepGen    uint64
+	deepCancel context.CancelFunc
+	pendingCmd tea.Cmd
 }
 
 // NavigatorLoadedMsg is the answer of a detail load.
@@ -227,7 +233,10 @@ func (m *OS) CloseNavigator() {
 	if m.navigator.cancel != nil {
 		m.navigator.cancel()
 	}
-	m.navigator = navigatorState{gen: m.navigator.gen}
+	if m.navigator.deepCancel != nil {
+		m.navigator.deepCancel()
+	}
+	m.navigator = navigatorState{gen: m.navigator.gen, deepGen: m.navigator.deepGen}
 	m.MarkAllDirty()
 }
 
@@ -828,6 +837,12 @@ func (m *OS) navigatorSearchRows() []navRow {
 				}
 				break
 			}
+			if !found {
+				if snip, ok := m.navDeepSnippet(q, s, &s.Panes[pi]); ok {
+					row.Snippet = snip
+					found = true
+				}
+			}
 			if found {
 				hits = append(hits, scored{row, best})
 			}
@@ -944,6 +959,7 @@ func (m *OS) NavigatorPaste(s string) {
 }
 
 func (m *OS) navigatorRefiltered() {
+	m.navigatorDeepSchedule()
 	m.navigator.list.Cursor, m.navigator.list.Scroll = 0, 0
 	if !m.navSearch() {
 		m.navigatorCursorToCurrent()
