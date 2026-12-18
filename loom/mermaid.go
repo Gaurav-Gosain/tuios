@@ -1,3 +1,5 @@
+//go:build !loom_nomermaid
+
 package loom
 
 import (
