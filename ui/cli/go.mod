@@ -6,9 +6,10 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
+	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
-	tuios.dev/ui v0.0.0-20261218191447-de9b5646044d
-	tuios.dev/ui/chart v0.0.0-20261218191526-7785fea3b5dd
+	tuios.dev/ui v0.0.0-20261218204734-437052440e9c
+	tuios.dev/ui/chart v0.0.0-20261218204843-f336df55f552
 )
 
 require (
@@ -28,7 +29,6 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
 )
