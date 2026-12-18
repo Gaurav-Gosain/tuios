@@ -15,6 +15,7 @@ func newDisplayDemo() Demo {
 	d := &formsDemo{}
 	addAlerts(d)
 	addSkeleton(d)
+	addAvatars(d)
 	d.ring.set(0)
 	return d
 }
@@ -92,4 +93,26 @@ func addSkeleton(d *formsDemo) {
 			return ui.Action{}
 		},
 		func(bool) {})
+}
+
+func addAvatars(d *formsDemo) {
+	people := []struct{ name, role string }{
+		{"Ada Lovelace", "Owner"},
+		{"grace-hopper", "Reviewer"},
+		{"Linus", "Agent"},
+		{"Margaret Hamilton", "Agent"},
+	}
+	d.add(panel{title: "Avatar", rows: func(int) int { return len(people)*2 - 1 + 2 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			for i, p := range people {
+				y := r.Y + i*2
+				w := kit.Avatar(f, r.X, y, p.name)
+				f.TextCut(r.X+w+1, y, p.name, f.Style(ui.TextStrong, 0), r.W-w-12)
+				f.TextR(r.X+r.W, y, p.role, f.Style(ui.TextMuted, 0))
+			}
+			y := r.Y + len(people)*2
+			names := []string{"Ada Lovelace", "grace-hopper", "Linus", "Margaret Hamilton", "Ken", "Rob"}
+			x := r.X + kit.AvatarGroup(f, r.X, y, names, 4)
+			f.TextCut(x+2, y, "6 people", f.Style(ui.TextFaint, 0), r.X+r.W-x-2)
+		}}, nil, nil)
 }
