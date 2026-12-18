@@ -109,7 +109,7 @@ func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		}
 		sub := NewGrid(g.W-max(g.W-min(labelW, g.W/4)-1-pw, 0), g.H)
 		a := drawAxes(sub, lo, hi, b.format(), labels, m)
-		p := a.sub()
+		p := a.sub(sub)
 		b.drawColumns(p, m, lo, hi, false)
 		a.paste(sub, p)
 		for y := 0; y < sub.H; y++ {
@@ -581,7 +581,7 @@ func (hg Histogram) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	_, top, _ := extent(counts)
 	a := drawAxes(g, 0, top, func(v float64) string { return Compact(math.Round(v)) },
 		[3]string{format(lo), "", format(hi)}, m)
-	p := a.sub()
+	p := a.sub(g)
 	colW := max(1, p.W/len(counts))
 	for i, c := range counts {
 		units := int(math.Round(unit(c, 0, top) * float64(p.H*8)))

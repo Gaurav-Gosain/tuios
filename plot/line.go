@@ -2,6 +2,7 @@ package plot
 
 import (
 	"math"
+	"slices"
 )
 
 // Series is one line of a Line chart.
@@ -108,7 +109,7 @@ func (l Line) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	if a.pw <= 0 || a.ph <= 0 {
 		return g
 	}
-	p := a.sub()
+	p := a.sub(g)
 	switch {
 	case l.Fill && l.Fade && m != ASCII:
 		l.fadeArea(p, lo, hi)
@@ -192,13 +193,18 @@ func column(i, n, pw int) int {
 	return min(pw-1, i*pw/n)
 }
 
+type fadeEdge struct {
+	lv       int
+	role, bg Role
+}
+
 func (l Line) fadeArea(g *Grid, lo, hi float64) {
-	px := (&Pixels{}).Reset(g.W, g.H*2)
-	type edge struct {
-		lv       int
-		role, bg Role
-	}
-	edges := make([]edge, g.W*g.H)
+	s := g.scratchOf()
+	px := s.px.Reset(g.W, g.H*2)
+	edges := slices.Grow(s.edges[:0], g.W*g.H)[:g.W*g.H]
+	clear(edges)
+	s.edges = edges
+	type edge = fadeEdge
 	span := math.Max(float64(px.H)*0.85, 4)
 	for s := range l.Series {
 		pts := points(l.Series[s].Values, g.W)
@@ -411,10 +417,19 @@ func (l Line) braille(g *Grid, lo, hi float64) {
 	}
 	for i, d := range dots {
 		if d != 0 {
-			g.Cells[i] = Cell{Text: string(rune(0x2800 + int(d))), Width: 1, Role: l.seriesRole(int(owner[i]))}
+			g.Cells[i] = Cell{Text: brailleText(uint8(d)), Width: 1, Role: l.seriesRole(int(owner[i]))}
 		}
 	}
 }
+
+var brailleTexts = func() (t [256]string) {
+	for i := range t {
+		t[i] = string(rune(0x2800 + i))
+	}
+	return t
+}()
+
+func brailleText(bits uint8) string { return brailleTexts[bits] }
 
 func brailleBit(x, y int) uint8 {
 	if y == 3 {
