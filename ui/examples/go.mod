@@ -8,9 +8,9 @@ require (
 	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
 	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261218191447-de9b5646044d
-	tuios.dev/ui/chart v0.0.0-20261218191526-7785fea3b5dd
-	tuios.dev/ui/tea v0.0.0-20261218191534-d4e5e681a570
+	tuios.dev/ui v0.0.0-20261218204734-437052440e9c
+	tuios.dev/ui/chart v0.0.0-20261218204843-f336df55f552
+	tuios.dev/ui/tea v0.0.0-20261218204929-dfb17bf3e0e9
 )
 
 require (
