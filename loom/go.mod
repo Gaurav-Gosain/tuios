@@ -13,7 +13,7 @@ require (
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/sketch v0.4.1-0.20261218190944-5d27dac3b361
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
-	tuios.dev/ui v0.0.0-20261218191447-de9b5646044d
+	tuios.dev/ui v0.0.0-20261218204734-437052440e9c
 )
 
 require (
