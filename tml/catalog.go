@@ -402,6 +402,7 @@ var table = [...]Component{
 		{Name: "from", Type: TInt, HasRange: true, Min: 1, Max: 1e+09, Doc: "The first line number."},
 		{Name: "lang", Type: TString, Doc: "The language for highlighting."},
 		{Name: "lines", Type: TBool, Doc: "Shows line numbers."},
+		{Name: "value", Type: TString, Bind: true, Doc: "The code, in place of the content, such as {state.out}."},
 	}},
 	{Name: "diff", Group: "text", Doc: "A unified diff.", Content: ContentRaw, Block: true, Attrs: []AttrSpec{
 		{Name: "lang", Type: TString, Doc: "The language for highlighting."},
@@ -429,6 +430,12 @@ var table = [...]Component{
 	{Name: "kbd", Group: "inline", Doc: "A key name.", Content: ContentRaw, Inline: true},
 	{Name: "s", Group: "inline", Doc: "Strikethrough.", Content: ContentInline, Inline: true},
 	{Name: "u", Group: "inline", Doc: "Underline.", Content: ContentInline, Inline: true},
+	{Name: "data", Group: "data", Doc: "Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
+		{Name: "bind", Type: TPath, Required: true, Doc: "The state path the output goes to."},
+		{Name: "cmd", Type: TString, Required: true, Doc: "The command, run by sh -c."},
+		{Name: "every", Type: TDuration, Doc: "Runs the command again after this much time, such as 5s."},
+		{Name: "format", Type: TEnum, Enum: []string{"json", "lines", "csv", "text"}, Doc: "How to read the output: JSON, a list of lines, CSV rows as objects, or text. The default is text."},
+	}},
 	{Name: "column", Group: "data", Doc: "A column of a table.", Content: ContentNone, Attrs: []AttrSpec{
 		{Name: "align", Type: TEnum, Enum: []string{"left", "center", "right"}, Doc: "Horizontal alignment."},
 		{Name: "field", Type: TField, Required: true, Doc: "The row field the column shows."},
