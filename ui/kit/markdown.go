@@ -93,12 +93,9 @@ type Markdown struct {
 	Name string
 	// Source is the text.
 	Source string
-	// Dir is where relative picture paths start. Image, when set, gives the
-	// picture for a URL instead, or nil to show the words.
-	Dir   string
-	Image func(url, alt string) *Image
-	// MaxImageRows is the most rows a picture takes. Zero is 16.
-	MaxImageRows int
+	// Image, when set, gives the picture for a URL, such as Picture of an
+	// Image, or nil to show the words. PicturesIn reads them from a folder.
+	Image func(url, alt string) Embed
 	// Embed, when set, gives a live part for a fenced block by its language
 	// and text. It returns nil to keep the code block. It is called once for
 	// each fence whose text changed.
@@ -118,9 +115,9 @@ type Markdown struct {
 	codes   []*Code
 	tables  []*Table[[]string]
 	rows    [][][]string
-	images  []*Image
+	images  []Embed
 	embeds  []mdEmbed
-	byURL   map[string]*Image
+	byURL   map[string]Embed
 	styles  map[mdStyleKey]uint16
 	tabGen  uint32
 	tab     *cell.Table
@@ -355,12 +352,7 @@ func (l *mdLayout) block(b md.Block, x, w int, bars []mdBar) {
 			m.images = append(m.images, nil)
 		}
 		m.images[k] = im
-		rows := m.MaxImageRows
-		if rows <= 0 {
-			rows = 16
-		}
-		_, h := im.Size(l.f, w, rows)
-		l.add(mdItem{kind: mdImageBlock, x: x, w: w, h: max(h, 1), widget: k, bars: bars})
+		l.add(mdItem{kind: mdImageBlock, x: x, w: w, h: max(im.Height(l.f, w), 1), widget: k, bars: bars})
 	case md.Rule:
 		l.add(mdItem{kind: mdRuleLine, x: x, w: w, bars: bars})
 	}
@@ -393,30 +385,59 @@ func cmpText(text, url string) string {
 	return url
 }
 
-func (l *mdLayout) picture(url, alt string) *Image {
+func (l *mdLayout) picture(url, alt string) Embed {
 	m := l.m
+	if m.Image == nil {
+		return nil
+	}
 	if m.byURL == nil {
-		m.byURL = make(map[string]*Image)
+		m.byURL = make(map[string]Embed)
 	}
 	if im, ok := m.byURL[url]; ok {
 		return im
 	}
-	var im *Image
-	switch {
-	case m.Image != nil:
-		im = m.Image(url, alt)
-	case m.Dir != "" && !strings.Contains(url, "://") && !strings.HasPrefix(url, "data:"):
-		p := url
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(m.Dir, filepath.FromSlash(url))
-		}
-		im = &Image{Path: p, Alt: alt}
-	}
-	if im != nil && im.Alt == "" {
-		im.Alt = alt
-	}
+	im := m.Image(url, alt)
 	m.byURL[url] = im
 	return im
+}
+
+// Picture shows im as a picture of a Markdown text, at most rows rows high.
+// Zero rows is 16.
+func Picture(im *Image, rows int) Embed {
+	if rows <= 0 {
+		rows = 16
+	}
+	return picture{im: im, rows: rows}
+}
+
+// PicturesIn reads the pictures of a Markdown text from files under dir,
+// at most rows rows high. A URL with a scheme shows as words.
+func PicturesIn(dir string, rows int) func(url, alt string) Embed {
+	return func(url, alt string) Embed {
+		if strings.Contains(url, "://") || strings.HasPrefix(url, "data:") {
+			return nil
+		}
+		p := url
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, filepath.FromSlash(url))
+		}
+		return Picture(&Image{Path: p, Alt: alt}, rows)
+	}
+}
+
+type picture struct {
+	im   *Image
+	rows int
+}
+
+func (p picture) Height(f *ui.Frame, w int) int {
+	_, h := p.im.Size(f, w, p.rows)
+	return h
+}
+
+func (p picture) Draw(f *ui.Frame, r cell.Rect) {
+	w, h := p.im.Size(f, r.W, r.H)
+	p.im.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: w, H: h})
 }
 
 func plainInline(s string) string {
@@ -601,9 +622,7 @@ func (m *Markdown) drawItem(f *ui.Frame, it *mdItem, ox, y int) {
 	case mdEmbedBlock:
 		m.embeds[it.widget].part.Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
 	case mdImageBlock:
-		im := m.images[it.widget]
-		w, h := im.Size(f, it.w, it.h)
-		im.Draw(f, cell.Rect{X: x, Y: y, W: w, H: h})
+		m.images[it.widget].Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
 	}
 }
 
