@@ -8,7 +8,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 // PillCaps holds the two round cap glyphs a pill is drawn with.
@@ -65,12 +67,7 @@ func Button(label string, primary bool, ground color.Color, pal chromekit.Palett
 // the tone carried most of the way into ground. At 16 colours it is the
 // tone as text.
 func Badge(label string, tone ui.Tone, ground color.Color, pal chromekit.Palette) string {
-	if !filled() {
-		t := kitlook.Slot(pal, "text.tone", tone, ground)
-		return Style(ground).Foreground(t.Fg).Render(" " + label + " ")
-	}
-	b := kitlook.Slot(pal, "badge", tone, ground)
-	return Pill(label, b.Bg, b.Fg, ground, b.Bold)
+	return kitlook.Inline(pal, ground, UseNerdFonts(), cellstr.Width(label)+2, func(f *ui.Frame) { kit.Badge(f, 0, 0, label, tone) })
 }
 
 // Reground returns s with every span on from's ground moved to to's ground.
