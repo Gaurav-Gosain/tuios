@@ -7,6 +7,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,8 @@ type Model struct {
 	header       kit.Tabs
 	footer       string
 	slots        []cell.Rect
+	support      bt.ImageSupportMsg
+	cellsOnly    bool
 }
 
 // New makes the gallery at w by h cells, on its first page.
@@ -95,6 +98,15 @@ func New(w, h int) *Model {
 	m.fitted = fitted()
 	m.host = uitea.NewHost(w, h, m.fitted[0][0])
 	return m
+}
+
+// Open shows the page called name, when there is one.
+func (m *Model) Open(name string) {
+	for i, p := range pages {
+		if p.Name == name {
+			m.page = i
+		}
+	}
 }
 
 // Show selects a page, a theme and a depth by index.
@@ -154,7 +166,21 @@ func fitAll() [][]*token.Fitted {
 
 // Init asks the terminal for its background, to pick the dark or the light
 // theme.
-func (m *Model) Init() bt.Cmd { return bt.RequestBackgroundColor }
+// It also asks how the terminal shows pictures.
+func (m *Model) Init() bt.Cmd { return bt.Batch(bt.RequestBackgroundColor, bt.RequestImageSupport) }
+
+func (m *Model) pixels() bool {
+	p := m.support.Protocol
+	return p != bt.ImageProtocolAuto && p != bt.ImageProtocolHalfBlocks
+}
+
+func (m *Model) applyPictures() {
+	msg := m.support
+	if m.cellsOnly {
+		msg.Protocol = bt.ImageProtocolHalfBlocks
+	}
+	m.host.ImageSupport(msg)
+}
 
 func (m *Model) redraw() bt.Cmd {
 	m.host.Frame.Theme = m.fitted[m.theme][m.depth]
@@ -174,6 +200,10 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 		if !msg.IsDark() {
 			m.theme = ThemeIndex("light")
 		}
+		return m, m.redraw()
+	case bt.ImageSupportMsg:
+		m.support = msg
+		m.applyPictures()
 		return m, m.redraw()
 	case uitea.TickMsg:
 		if !m.host.Tick(msg) {
@@ -212,6 +242,9 @@ func (m *Model) handle(ev ui.Event) (quit bool) {
 		m.themeSet = true
 	case ev.Is("ctrl+d"):
 		m.depth = (m.depth + 1) % len(Depths)
+	case ev.Is("ctrl+g") && m.pixels():
+		m.cellsOnly = !m.cellsOnly
+		m.applyPictures()
 	case ev.Is("tab"):
 		m.page = (m.page + 1) % len(pages)
 	case ev.Is("shift+tab"):
@@ -263,10 +296,18 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		f.TextCut(foot.X, foot.Y, m.footer, f.Style(ui.TextMuted, 0), foot.W)
 		return
 	}
-	kit.Hints(f, foot, []kit.Hint{
+	hints := []kit.Hint{
 		{Key: "tab", Label: "next page", Priority: 3},
 		{Key: "ctrl t", Label: "theme", Priority: 2},
 		{Key: "ctrl d", Label: "depth", Priority: 2},
 		{Key: "ctrl c", Label: "quit", Priority: 1},
-	}, 2)
+	}
+	if m.pixels() {
+		label := "pictures: " + strings.ToLower(m.support.Protocol.String())
+		if m.cellsOnly {
+			label = "pictures: cells"
+		}
+		hints = append(hints[:3:3], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, hints[3])
+	}
+	kit.Hints(f, foot, hints, 2)
 }
