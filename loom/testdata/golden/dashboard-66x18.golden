@@ -4,9 +4,9 @@
 |│  412 passed   3 failed   9 skipped             ━━━━━━━━ 99.3%  │|
 |│                                                                │|
 |│  Seconds per run, last 7                                       │|
-|│                                  ▅▅▅▅▅▅                        │|
-|│  ▃▃▃▃▃▃  ▁▁▁▁▁▁  ▅▅▅▅▅▅  ▂▂▂▂▂▂  ██████  ██████                │|
-|│  ██████  ██████  ██████  ██████  ██████  ██████  ██████        │|
+|│                  ▁▁▁▁▁▁          ▆▆▆▆▆▆  ▃▃▃▃▃▃                │|
+|│  ▇▇▇▇▇▇  ▆▆▆▆▆▆  ██████  ▆▆▆▆▆▆  ██████  ██████  ▅▅▅▅▅▅        │|
+|│  ────────────────────────────────────────────────────────────  │|
 |│                                                                │|
 |│  ▾ Failures  3                                                 │|
 |│    PACKAGE               TEST                          TIME ▼  │|
@@ -23,17 +23,17 @@
 |addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddaaaaaaaidcccccdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |addhhhhhhhbhhhbhhhhbhhhhbhddddddddddddddddddddddddddddddddddddddda|
-|addddddddddddddddddddddddddddddddddjjjjjjdddddddddddddddddddddddda|
-|addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddddddddddda|
+|addddddddddddddddddjjjjjjddddddddddjjjjjjddjjjjjjdddddddddddddddda|
 |addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddda|
+|addkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addadkkkkkkkkbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addddllllllldddddddddddddddllllddddddddddddddddddddddddddhhhhdjdda|
-|addmnoooooooooooooooonnnnnnppppppppppppppnnnnnnnnnnnnnnnnnpppppdda|
-|addddeeeeeeeeeeeeddddddddddqqqqqqqqqqqqqddddddddddddddddddqqqqqdda|
-|addddeeddddddddddddddddddddqqqqqqqqqqqqqqqqqqqqdddddddddddqqqqqdda|
+|addadllllllllbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
+|addddmmmmmmmdddddddddddddddmmmmddddddddddddddddddddddddddhhhhdjdda|
+|addnoppppppppppppppppooooooqqqqqqqqqqqqqqoooooooooooooooooqqqqqdda|
+|addddeeeeeeeeeeeeddddddddddrrrrrrrrrrrrrddddddddddddddddddrrrrrdda|
+|addddeeddddddddddddddddddddrrrrrrrrrrrrrrrrrrrrdddddddddddrrrrrdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addrnsnntttttnttttttnrddrnsnnttttntttnrdddddddddddddddllldllllldda|
+|addsotoouuuuuouuuuuuosddsotoouuuuouuuosdddddddddddddddmmmdmmmmmdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -46,25 +46,26 @@ g: fg=error bg=panel bold
 h: fg=dim bg=panel bold
 i: fg=track bg=panel
 j: fg=accent-bright bg=panel
-k: fg=accent bg=panel bold
-l: fg=mute bg=panel
-m: fg=accent bg=surface
-n: bg=surface
-o: fg=dim bg=surface
-p: fg=fg bg=surface bold
-q: fg=fg bg=panel
-r: fg=surface bg=panel
-s: fg=fg bg=surface faint
-t: fg=fg bg=surface
+k: fg=edge bg=panel
+l: fg=accent bg=panel bold
+m: fg=mute bg=panel
+n: fg=accent bg=surface
+o: bg=surface
+p: fg=dim bg=surface
+q: fg=fg bg=surface bold
+r: fg=fg bg=panel
+s: fg=surface bg=panel
+t: fg=fg bg=surface faint
+u: fg=fg bg=surface
 === 256 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
 |│  412 passed   3 failed   9 skipped             ━━━━━━━━ 99.3%  │|
 |│                                                                │|
 |│  Seconds per run, last 7                                       │|
-|│                                  ▅▅▅▅▅▅                        │|
-|│  ▃▃▃▃▃▃  ▁▁▁▁▁▁  ▅▅▅▅▅▅  ▂▂▂▂▂▂  ██████  ██████                │|
-|│  ██████  ██████  ██████  ██████  ██████  ██████  ██████        │|
+|│                  ▁▁▁▁▁▁          ▆▆▆▆▆▆  ▃▃▃▃▃▃                │|
+|│  ▇▇▇▇▇▇  ▆▆▆▆▆▆  ██████  ▆▆▆▆▆▆  ██████  ██████  ▅▅▅▅▅▅        │|
+|│  ────────────────────────────────────────────────────────────  │|
 |│                                                                │|
 |│  ▾ Failures  3                                                 │|
 |│    PACKAGE               TEST                          TIME ▼  │|
@@ -81,17 +82,17 @@ t: fg=fg bg=surface
 |addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddaaaaaaaidcccccdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |addhhhhhhhbhhhbhhhhbhhhhbhddddddddddddddddddddddddddddddddddddddda|
-|addddddddddddddddddddddddddddddddddjjjjjjdddddddddddddddddddddddda|
-|addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddddddddddda|
+|addddddddddddddddddjjjjjjddddddddddjjjjjjddjjjjjjdddddddddddddddda|
 |addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddda|
+|addkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addadkkkkkkkkbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addddllllllldddddddddddddddllllddddddddddddddddddddddddddhhhhdjdda|
-|addmnoooooooooooooooonnnnnnppppppppppppppnnnnnnnnnnnnnnnnnpppppdda|
-|addddeeeeeeeeeeeeddddddddddqqqqqqqqqqqqqddddddddddddddddddqqqqqdda|
-|addddeeddddddddddddddddddddqqqqqqqqqqqqqqqqqqqqdddddddddddqqqqqdda|
+|addadllllllllbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
+|addddmmmmmmmdddddddddddddddmmmmddddddddddddddddddddddddddhhhhdjdda|
+|addnoppppppppppppppppooooooqqqqqqqqqqqqqqoooooooooooooooooqqqqqdda|
+|addddeeeeeeeeeeeeddddddddddrrrrrrrrrrrrrddddddddddddddddddrrrrrdda|
+|addddeeddddddddddddddddddddrrrrrrrrrrrrrrrrrrrrdddddddddddrrrrrdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addirsrrtttttrttttttriddirsrrttttrtttridddddddddddddddllldllllldda|
+|addistssuuuuusuuuuuusiddistssuuuusuuusidddddddddddddddmmmdmmmmmdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -104,25 +105,26 @@ g: fg=error bg=panel bold
 h: fg=dim bg=panel bold
 i: fg=success-tint bg=panel
 j: fg=accent-bright bg=panel
-k: fg=accent bg=panel bold
-l: fg=mute bg=panel
-m: fg=accent bg=surface
-n: bg=surface
-o: fg=dim bg=surface
-p: fg=fg bg=surface bold
-q: fg=fg bg=panel
-r: bg=success-tint
-s: fg=fg bg=success-tint faint
-t: fg=fg bg=success-tint
+k: fg=edge bg=panel
+l: fg=accent bg=panel bold
+m: fg=mute bg=panel
+n: fg=accent bg=surface
+o: bg=surface
+p: fg=dim bg=surface
+q: fg=fg bg=surface bold
+r: fg=fg bg=panel
+s: bg=success-tint
+t: fg=fg bg=success-tint faint
+u: fg=fg bg=success-tint
 === 16 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
 |│  412 passed   3 failed   9 skipped             ━━━━━━━━ 99.3%  │|
 |│                                                                │|
 |│  Seconds per run, last 7                                       │|
-|│                                  ▅▅▅▅▅▅                        │|
-|│  ▃▃▃▃▃▃  ▁▁▁▁▁▁  ▅▅▅▅▅▅  ▂▂▂▂▂▂  ██████  ██████                │|
-|│  ██████  ██████  ██████  ██████  ██████  ██████  ██████        │|
+|│                  ▁▁▁▁▁▁          ▆▆▆▆▆▆  ▃▃▃▃▃▃                │|
+|│  ▇▇▇▇▇▇  ▆▆▆▆▆▆  ██████  ▆▆▆▆▆▆  ██████  ██████  ▅▅▅▅▅▅        │|
+|│  ────────────────────────────────────────────────────────────  │|
 |│                                                                │|
 |│  ▾ Failures  3                                                 │|
 |│    PACKAGE               TEST                          TIME ▼  │|
@@ -139,9 +141,9 @@ t: fg=fg bg=success-tint
 |a  eee dddddd   f dddddd   g ddddddd             aaaaaaah ccccc  a|
 |a                                                                a|
 |a  gggggggbgggbggggbggggbg                                       a|
-|a                                  iiiiii                        a|
-|a  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii                a|
+|a                  iiiiii          iiiiii  iiiiii                a|
 |a  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii        a|
+|a  hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh  a|
 |a                                                                a|
 |a  a jjjjjjjjbbf                                                 a|
 |a    hhhhhhh               hhhh                          gggg i  a|
@@ -174,8 +176,8 @@ o: faint
 ||                                                                ||
 ||  Seconds per run, last 7                                       ||
 ||                                  ######                        ||
-||                  ######          ######  ######                ||
 ||  ######  ######  ######  ######  ######  ######  ######        ||
+||  ------------------------------------------------------------  ||
 ||                                                                ||
 ||  v Failures  3                                                 ||
 ||    PACKAGE               TEST                          TIME v  ||

@@ -363,7 +363,16 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 	case "bar":
 		axis := !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
 		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Guide: s.pal.grounded(), Axis: axis}
-		g = bar.Draw(r.Dx(), r.Dy(), s.mode)
+		if w.horiz || axis || r.Dy() < 2 {
+			g = bar.Draw(r.Dx(), r.Dy(), s.mode)
+			break
+		}
+		g = bar.Draw(r.Dx(), r.Dy()-1, s.mode)
+		rule := "─"
+		if s.pal.Depth == ASCII {
+			rule = "-"
+		}
+		c.text(r.Min.X, r.Max.Y-1, strings.Repeat(rule, r.Dx()), style{fg: string(plot.Edge)}, r.Dx())
 	case "line", "area":
 		axis := w.axis || w.kind == "area" && r.Dy() >= 4 && r.Dx() >= 16
 		g = plot.Line{Series: w.series, Fill: w.kind == "area", Axis: axis, Labels: w.labels}.Draw(r.Dx(), r.Dy(), s.mode)
