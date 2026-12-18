@@ -23,6 +23,7 @@ func NewProgram(ctx context.Context, in io.Reader, out io.Writer, w, h int) *bt.
 		bt.WithWindowSize(w, h),
 		bt.WithEnvironment([]string{"TERM=xterm-256color", "COLORTERM=truecolor"}),
 		bt.WithColorProfile(colorprofile.TrueColor),
+		bt.WithImageProtocol(bt.ImageProtocolHalfBlocks),
 		bt.WithoutSignalHandler(),
 	)
 }
