@@ -13,9 +13,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
+	"tuios.dev/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )

@@ -56,21 +56,22 @@
 |cccccccccccccceeeeeeeeeeeecccccccccccccccffffffffffffffffffffggggggggffffffceeeecccccccccd|
 |ccccceeccccccccccfffeffcefffccccccccccccfffffffffffffffffffffgggggggfffffffccccccccccccccd|
 |ccccccccccccccccccccffffffffffccccccccccffffffffffffffffffccccgggccgffffccffcccccccccccccd|
-|ccccccccccccccccccccccccfffgggggggcccccccffffffffffffffffcccccccfcccffefffffffccccccccccck|
-|ccccccccccccccccccccccccffggggggggggcccccccccccffffffffccccccccccccccfffffffhhfhffccccccck|
-|cccccccccccccccccccccccccfffggggggggcccccccccccffffffffffcccccccccccccccchhhhhhhhhccccccck|
-|cccccccccccccccccccccccccccfffgggggccccccccccccceeeeefcffccccccccccccccchhhhhhhhhhhcccccck|
+|ccccccccccccccccccccccccfffgggggggcccccccffffffffffffffffcccccccfcccffefffffffcccccccccccl|
+|ccccccccccccccccccccccccffggggggggggcccccccccccffffffffccccccccccccccfffffffhhfhffcccccccl|
+|cccccccccccccccccccccccccfffggggggggcccccccccccffffffffffcccccccccccccccchhhhhhhhhcccccccl|
+|cccccccccccccccccccccccccccfffgggggccccccccccccceeeeefcffccccccccccccccchhhhhhhhhhhccccccl|
 a: fg=dim bg=panel bold
 b: bg=panel bold
 c: bg=panel
 d: fg=dim bg=panel
-e: fg=heat1 bg=panel
-f: fg=track bg=panel
-g: fg=heat2 bg=panel
-h: fg=accent-bright bg=panel
-i: fg=heat4 bg=panel
-j: fg=info bg=panel
-k: fg=mute bg=panel
+e: fg={55 54 75 255} bg=panel
+f: fg={68 67 78 255} bg=panel
+g: fg={74 74 117 255} bg=panel
+h: fg={138 134 255 255} bg=panel
+i: fg={116 113 207 255} bg=panel
+j: fg={94 93 161 255} bg=panel
+k: fg={119 117 122 255} bg=panel
+l: fg=mute bg=panel
 === 256 90x30
 |Median $/GPU/hr                                                                          ┃|
 |              ⣀⣤⣤⣄⣠⣴⣶⣶⣶⣿⣿⡿⠟⢿⣿⣷⣶⣶⣶⣿⣿⣿⣿⣿⣿⣶⠒⠂     ⠠⠤⠶⠖       ⢒⣀⣀⡀    ⣀⣒⣲⣤⣄⣀⡀     ⢀⣀ ⡀       ┃|
@@ -104,45 +105,47 @@ k: fg=mute bg=panel
 |                           ⣿⣿⣿⣿⣿⡿⠋⠁             ⢿⣿⣿⣿⣿⠁ ⠘⠁               ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⡆      │|
 --- styles
 |aaaaaabaaaaaaaaccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd|
-|cccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeccccceeeeccccccceeeecccceeeeeeeccccceececccccccd|
-|eeefffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
-|ccfffffffffffeeeeeeeeeeeeeeeeecceeecccceecgggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
-|fffffccccccfffffffffffffeeefeeeeccccccccccgggefffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccceeccfcd|
-|cccccccccccccfffffffffffffffeecccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefffccccccccd|
-|ccccccccccccccffffffffffffccccccccccccccceeeeeeeeeeeeeeeeeeeehhhhhhhheeeeeecffffcccccccccd|
-|cccccffcccccccccceeefeecfeeecccccccccccceeeeeeeeeeeeeeeeeeeeehhhhhhheeeeeeeccccccccccccccd|
-|cccccccccccccccccccceeeeeeeeeecccccccccceeeeeeeeeeeeeeeeeecccchhhccheeeecceecccccccccccccd|
-|cccccccccccccccccccccccceeehhhhhhhccccccceeeeeeeeeeeeeeeeccccccceccceeieeeeeeecccccccccccd|
-|cccccccccccccccccccccccceehhhhhhhhhhccccccccccceeeeeeeecccccccccccccceeeeeeeggegeecccccccd|
-|ccccccccccccccccccccccccceeehhhhhhhhccccccccccceeeeeeeeeeccccccccccccccccgggggggggcccccccd|
-|ccccccccccccccccccccccccccceeehhhhhccccccccccccciiiiieceecccccccccccccccgggggggggggccccccd|
-|cccccccccccccccccccccccccceeeeehcccccccccccccccciiiicccccccccccccccccccccggggggggggcccceed|
-|cccccccccccccccccccccccccceeecccccccccccccccccccccccccccccccccccccccccccccccccccggcccceecd|
-|cccccccccccccccccccccccccceecccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd|
-|ccccccccccccccccccccecjjjjjjccfcjcjjjjjccicjcjjjjjcchcjcjjjjjccgcjcjjccccccccccccccccccccd|
+|cccccccccccccceeeeeeeeeeeeeeeeffffffffffffcccccffffcccccccffffccccfffffffcccccffcfcccccccd|
+|fffgggggggeeeeeeeeeeeeeeeeeeeefffffffffffccccccffffffffffffffffffffffffffffffffffffffffffd|
+|ccgggggggggggeeeeeeeeeeeeeeeeeccfffccccffchhhffffffffffffffffffffffffffffffffffffffffffffd|
+|gggggccccccgggggggggggggeeegeeeecccccccccchhhfgggfffffffffffffffffffffffffffffffcccffccgcd|
+|cccccccccccccgggggggggggggggeeccccccccccccffffffffffffffffffffffffffffffffffffgggccccccccd|
+|ccccccccccccccggggggggggggcccccccccccccccffffffffffffffffffffiiiiiiiiffffffcggggcccccccccd|
+|cccccggccccccccccfffgffcgfffccccccccccccfffffffffffffffffffffiiiiiiifffffffccccccccccccccd|
+|ccccccccccccccccccccffffffffffccccccccccffffffffffffffffffcccciiicciffffccffcccccccccccccd|
+|ccccccccccccccccccccccccfffiiiiiiicccccccffffffffffffffffcccccccfcccffjfffffffcccccccccccd|
+|ccccccccccccccccccccccccffiiiiiiiiiicccccccccccffffffffccccccccccccccfffffffhhfhffcccccccd|
+|cccccccccccccccccccccccccfffiiiiiiiicccccccccccffffffffffcccccccccccccccchhhhhhhhhcccccccd|
+|cccccccccccccccccccccccccccfffiiiiicccccccccccccjjjjjfcffccccccccccccccchhhhhhhhhhhccccccd|
+|ccccccccccccccccccccccccccffffficcccccccccccccccjjjjccccccccccccccccccccchhhhhhhhhhccccffd|
+|ccccccccccccccccccccccccccfffccccccccccccccccccccccccccccccccccccccccccccccccccchhccccffcd|
+|ccccccccccccccccccccccccccffcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd|
+|cccccccccccccccccccceckkkkkkccgckckkkkkccjckckkkkkccickckkkkkcchckckkccccccccccccccccccccd|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccd|
-|cccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeccccceeeeccccccceeeecccceeeeeeeccccceececccccccd|
-|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
-|cceeeeeeeeeeeeeeeeeeeeeeeeeeeecceeecccceecgggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
-|eeeeecccccceeeeeeeeeeeeeeeeeeeeeccccccccccgggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccceeccecd|
-|ccccccccccccceeeeeeeeeeeeeeeeecccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeccccccccd|
-|cccccccccccccceeeeeeeeeeeeccccccccccccccceeeeeeeeeeeeeeeeeeeeffffffffeeeeeeceeeecccccccccd|
-|ccccceecccccccccceeeeeeceeeecccccccccccceeeeeeeeeeeeeeeeeeeeefffffffeeeeeeeccccccccccccccd|
-|cccccccccccccccccccceeeeeeeeeecccccccccceeeeeeeeeeeeeeeeeeccccfffccfeeeecceecccccccccccccd|
-|cccccccccccccccccccccccceeefffffffccccccceeeeeeeeeeeeeeeeccccccceccceeeeeeeeeecccccccccccj|
-|cccccccccccccccccccccccceeffffffffffccccccccccceeeeeeeecccccccccccccceeeeeeeggegeecccccccj|
-|ccccccccccccccccccccccccceeeffffffffccccccccccceeeeeeeeeeccccccccccccccccgggggggggcccccccj|
-|ccccccccccccccccccccccccccceeefffffccccccccccccceeeeeeceecccccccccccccccgggggggggggccccccj|
+|cccccccccccccceeeeeeeeeeeeeeeeffffffffffffcccccffffcccccccffffccccfffffffcccccffcfcccccccd|
+|fffeeeeeeeeeeeeeeeeeeeeeeeeeeefffffffffffccccccffffffffffffffffffffffffffffffffffffffffffd|
+|cceeeeeeeeeeeeeeeeeeeeeeeeeeeeccfffccccffchhhffffffffffffffffffffffffffffffffffffffffffffd|
+|eeeeecccccceeeeeeeeeeeeeeeeeeeeecccccccccchhhfeeefffffffffffffffffffffffffffffffcccffccecd|
+|ccccccccccccceeeeeeeeeeeeeeeeeccccccccccccffffffffffffffffffffffffffffffffffffeeeccccccccd|
+|cccccccccccccceeeeeeeeeeeecccccccccccccccffffffffffffffffffffggggggggffffffceeeecccccccccd|
+|ccccceeccccccccccfffeffcefffccccccccccccfffffffffffffffffffffgggggggfffffffccccccccccccccd|
+|ccccccccccccccccccccffffffffffccccccccccffffffffffffffffffccccgggccgffffccffcccccccccccccd|
+|ccccccccccccccccccccccccfffgggggggcccccccffffffffffffffffcccccccfcccffefffffffcccccccccccl|
+|ccccccccccccccccccccccccffggggggggggcccccccccccffffffffccccccccccccccfffffffhhfhffcccccccl|
+|cccccccccccccccccccccccccfffggggggggcccccccccccffffffffffcccccccccccccccchhhhhhhhhcccccccl|
+|cccccccccccccccccccccccccccfffgggggccccccccccccceeeeefcffccccccccccccccchhhhhhhhhhhccccccl|
 a: fg=dim bg=panel bold
 b: bg=panel bold
 c: bg=panel
 d: fg=dim bg=panel
-e: fg=success-tint bg=panel
-f: fg=accent-tint bg=panel
-g: fg=accent-bright bg=panel
-h: fg=heat4 bg=panel
-i: fg=info bg=panel
-j: fg=mute bg=panel
+e: fg=surface bg=panel
+f: fg=edge bg=panel
+g: fg=60 bg=panel
+h: fg=141 bg=panel
+i: fg=98 bg=panel
+j: fg=97 bg=panel
+k: fg=244 bg=panel
+l: fg=mute bg=panel
 === 16 90x30
 |Median $/GPU/hr                                                                          ┃|
 |              ⣀⣤⣤⣄⣠⣴⣶⣶⣶⣿⣿⡿⠟⢿⣿⣷⣶⣶⣶⣿⣿⣿⣿⣿⣿⣶⠒⠂     ⠠⠤⠶⠖       ⢒⣀⣀⡀    ⣀⣒⣲⣤⣄⣀⡀     ⢀⣀ ⡀       ┃|
@@ -176,44 +179,43 @@ j: fg=mute bg=panel
 |                           ⣿⣿⣿⣿⣿⡿⠋⠁             ⢿⣿⣿⣿⣿⠁ ⠘⠁               ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⡆      │|
 --- styles
 |aaaaaabaaaaaaaa                                                                          c|
-|              ddddddddddddddddeeeeeeeeeeee     eeee       eeee    eeeeeee     ee e       c|
-|eeefffffffddddddddddddddddddddeeeeeeeeeee      eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec|
-|  fffffffffffddddddddddddddddd  eee    ee gggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec|
-|fffff      fffffffffffffdddfdddd          gggefffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee   ee  f c|
-|             fffffffffffffffdd            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeefff        c|
-|              ffffffffffff               eeeeeeeeeeeeeeeeeeeehhhhhhhheeeeee ffff         c|
-|     ff          eeefee feee            eeeeeeeeeeeeeeeeeeeeehhhhhhheeeeeee              c|
-|                    eeeeeeeeee          eeeeeeeeeeeeeeeeee    hhh  heeee  ee             c|
-|                        eeehhhhhhh       eeeeeeeeeeeeeeee       e   eeieeeeeee           c|
-|                        eehhhhhhhhhh           eeeeeeee              eeeeeeeggegee       c|
-|                         eeehhhhhhhh           eeeeeeeeee                ggggggggg       c|
-|                           eeehhhhh             iiiiie ee               ggggggggggg      c|
-|                          eeeeeh                iiii                     gggggggggg    eec|
-|                          eee                                                   gg    ee c|
-|                          ee                                                             c|
-|                    d eeeeee  f e eeeee  i e eeeee  h e eeeee  g e ee                    c|
+|              dddddddddddddddddddddddddddd     dddd       dddd    ddddddd     dd d       c|
+|dddeeeeeeeddddddddddddddddddddddddddddddd      ddddddddddddddddddddddddddddddddddddddddddc|
+|  eeeeeeeeeeeddddddddddddddddd  ddd    dd fffddddddddddddddddddddddddddddddddddddddddddddc|
+|eeeee      eeeeeeeeeeeeedddedddd          fffdeeeddddddddddddddddddddddddddddddd   dd  e c|
+|             eeeeeeeeeeeeeeedd            ddddddddddddddddddddddddddddddddddddeee        c|
+|              eeeeeeeeeeee               ddddddddddddddddddddggggggggdddddd eeee         c|
+|     ee          dddedd eddd            dddddddddddddddddddddgggggggddddddd              c|
+|                    dddddddddd          dddddddddddddddddd    ggg  gdddd  dd             c|
+|                        dddggggggg       dddddddddddddddd       d   ddhddddddd           c|
+|                        ddgggggggggg           dddddddd              dddddddffdfdd       c|
+|                         dddgggggggg           dddddddddd                fffffffff       c|
+|                           dddggggg             hhhhhd dd               fffffffffff      c|
+|                          dddddg                hhhh                     ffffffffff    ddc|
+|                          ddd                                                   ff    dd c|
+|                          dd                                                             c|
+|                    d dddddd  e d ddddd  h d ddddd  g d ddddd  f d dd                    c|
 |                                                                                         c|
-|              ddddddddddddddddeeeeeeeeeeee     eeee       eeee    eeeeeee     ee e       c|
-|eeedddddddddddddddddddddddddddeeeeeeeeeee      eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec|
-|  dddddddddddddddddddddddddddd  eee    ee gggeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeec|
-|ddddd      ddddddddddddddddddddd          gggedddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee   ee  d c|
-|             ddddddddddddddddd            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeddd        c|
-|              dddddddddddd               eeeeeeeeeeeeeeeeeeeeffffffffeeeeee dddd         c|
-|     dd          eeedee deee            eeeeeeeeeeeeeeeeeeeeefffffffeeeeeee              c|
-|                    eeeeeeeeee          eeeeeeeeeeeeeeeeee    fff  feeee  ee             c|
-|                        eeefffffff       eeeeeeeeeeeeeeee       e   eedeeeeeee           e|
-|                        eeffffffffff           eeeeeeee              eeeeeeeggegee       e|
-|                         eeeffffffff           eeeeeeeeee                ggggggggg       e|
-|                           eeefffff             ddddde ee               ggggggggggg      e|
+|              dddddddddddddddddddddddddddd     dddd       dddd    ddddddd     dd d       c|
+|ddddddddddddddddddddddddddddddddddddddddd      ddddddddddddddddddddddddddddddddddddddddddc|
+|  dddddddddddddddddddddddddddd  ddd    dd fffddddddddddddddddddddddddddddddddddddddddddddc|
+|ddddd      ddddddddddddddddddddd          fffddddddddddddddddddddddddddddddddddd   dd  d c|
+|             ddddddddddddddddd            ddddddddddddddddddddddddddddddddddddddd        c|
+|              dddddddddddd               ddddddddddddddddddddeeeeeeeedddddd dddd         c|
+|     dd          dddddd dddd            dddddddddddddddddddddeeeeeeeddddddd              c|
+|                    dddddddddd          dddddddddddddddddd    eee  edddd  dd             c|
+|                        dddeeeeeee       dddddddddddddddd       d   dddddddddd           d|
+|                        ddeeeeeeeeee           dddddddd              dddddddffdfdd       d|
+|                         dddeeeeeeee           dddddddddd                fffffffff       d|
+|                           dddeeeee             dddddd dd               fffffffffff      d|
 a: fg=dim bold
 b: bold
 c: fg=dim
-d: fg=heat1
-e: fg=mute
-f: fg=info
-g: fg=accent-bright
-h: fg=accent
-i: fg=heat3
+d: fg=mute
+e: fg=heat1
+f: fg=accent-bright
+g: fg=accent
+h: fg=info
 === ascii 90x30
 |Median $/GPU/hr                                                                          #|
 |              ****************..........                            ...                  #|
@@ -247,33 +249,38 @@ i: fg=heat3
 |                           ...+++++             *****                   %%%%%%%%%%%      ||
 --- styles
 |aaaaaaaaaaaaaaa                                                                           |
+|              bbbbbbbbbbbbbbbb                                                            |
+|   cccccccbbbbbbbbbbbbbbbbbbbb                                                            |
+|  cccccccccccbbbbbbbbbbbbbbbbb            ddd                                             |
+|ccccc      cccccccccccccbbbcbbbb          ddd ccc                                      c  |
+|             cccccccccccccccbb                                                ccc         |
+|              cccccccccccc                                   eeeeeeee       cccc          |
+|     cc             c   c                                    eeeeeee                      |
+|                                                              eee  e                      |
+|                           eeeeeee                                    f                   |
+|                          eeeeeeeeee                                        dd d          |
+|                            eeeeeeee                                     ddddddddd        |
+|                              eeeee             fffff                   ddddddddddd       |
+|                               e                ffff                     dddddddddd       |
+|                                                                                dd        |
 |                                                                                          |
+|                  b         c           f           e           d                         |
 |                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
-|                                                                                          |
+|              bbbbbbbbbbbbbbbb                                                            |
+|   bbbbbbbbbbbbbbbbbbbbbbbbbbb                                                            |
+|  bbbbbbbbbbbbbbbbbbbbbbbbbbbb            ddd                                             |
+|bbbbb      bbbbbbbbbbbbbbbbbbbbb          ddd bbb                                      b  |
+|             bbbbbbbbbbbbbbbbb                                                bbb         |
+|              bbbbbbbbbbbb                                   cccccccc       bbbb          |
+|     bb             b   b                                    ccccccc                      |
+|                                                              ccc  c                      |
+|                           ccccccc                                    b                   |
+|                          cccccccccc                                        dd d          |
+|                            cccccccc                                     ddddddddd        |
+|                              ccccc             bbbbb                   ddddddddddd       |
 a: bold
+b: fg=8
+c: fg=4
+d: fg=13
+e: fg=5
+f: fg=12

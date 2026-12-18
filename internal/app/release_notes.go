@@ -8,10 +8,10 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/releasenotes"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui/markdown"
 )
 
 const overlayKindReleaseNotes = "releasenotes"

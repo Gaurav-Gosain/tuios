@@ -129,7 +129,7 @@ func TestInputDraw(t *testing.T) {
 	if !strings.HasPrefix(got, "  > …") || !strings.Contains(got, "not fit") {
 		t.Fatalf("scrolled row %q", got)
 	}
-	in.HardwareCursor = true
+	in.Cursor = ui.CursorTerminal
 	in.Draw(f, cell.Rect{X: 1, Y: 1, W: 20, H: 1}, token.Focused)
 	cx, cy, ok := f.CursorAt()
 	if !ok || cy != 1 || cx != 19 {

@@ -181,12 +181,12 @@ func (c *Combobox) Draw(f *ui.Frame, r cell.Rect) {
 		st = token.Focused
 	}
 	c.in.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W - 2, H: 1}, st)
-	prev := f.On(well(f, f.G), 0)
+	prev := f.On(f.Well(f.G), 0)
 	f.FillSlot(cell.Rect{X: r.X + r.W - 2, Y: r.Y, W: 2, H: 1}, slotInput, 0)
 	f.Set(r.X+r.W-2, r.Y, f.Glyph.Expand, f.Style(comboChevron, 0))
 	f.Restore(prev)
 	if !f.Flat() {
-		f.LipsIn(cell.Rect{X: r.X + r.W - 2, Y: r.Y, W: 2, H: 1}, well(f, f.G), 0)
+		f.LipsIn(cell.Rect{X: r.X + r.W - 2, Y: r.Y, W: 2, H: 1}, f.Well(f.G), 0)
 		return
 	}
 	s := slotInputFrame

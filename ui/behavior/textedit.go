@@ -52,6 +52,9 @@ const (
 	IntentEdgeUp
 	// IntentEdgeDown: down was pressed on the last row.
 	IntentEdgeDown
+	// IntentPaste: the person pressed a paste key, such as ctrl+v. The host
+	// reads its clipboard and pastes the text with Paste.
+	IntentPaste
 )
 
 // Result is what one key did.
@@ -143,12 +146,23 @@ type TextEdit struct {
 	// ChipLines and ChipChars: a paste of more lines or more characters than
 	// these becomes a chip. Zero turns chips off.
 	ChipLines, ChipChars int
+	// Readline makes ctrl+a go to the start of the row, as in a shell. By
+	// default ctrl+a selects all, as in a GUI text field. ctrl+e goes to
+	// the end of the row either way.
+	Readline bool
+	// ReadOnly makes a text the person reads and selects but does not edit:
+	// moves, selection, select all and copy work, and keys that would change
+	// the text are not handled. Insert, Paste and AddChip do nothing.
+	// SetValue still sets the text.
+	ReadOnly bool
 
 	text   string
 	caret  int
 	anchor int
 	sel    bool
 	drag   int
+	span   [2]int
+	unit   uint8
 	goal   int
 	goalOK bool
 	vert   bool
@@ -162,6 +176,7 @@ type TextEdit struct {
 	undo, redo []edit
 	undoSize   int
 	joinTyping bool
+	tookSel    bool
 
 	glyphs  []Glyph
 	glyphAt uint64
@@ -176,6 +191,7 @@ type edit struct {
 	del, ins      string
 	before, after int
 	typing        bool
+	selected      bool
 }
 
 func (e *edit) size() int { return len(e.del) + len(e.ins) }
@@ -337,6 +353,9 @@ func (e *TextEdit) SetCaret(i int) {
 // Insert types s at the caret as one undo step, as keys would, in place of
 // the selection when there is one. It reports whether the text changed.
 func (e *TextEdit) Insert(s string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	s = e.clean(s)
 	if s == "" {
 		return false
@@ -348,6 +367,9 @@ func (e *TextEdit) Insert(s string) bool {
 // chip when it has more lines or characters than ChipLines or ChipChars.
 // It reports whether the text changed.
 func (e *TextEdit) Paste(s string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	s = e.clean(s)
 	if s == "" {
 		return false
@@ -378,6 +400,9 @@ func (e *TextEdit) Paste(s string) bool {
 // AddChip puts a chip with label and text at the caret as one undo step, for
 // a host that makes its own chips (an image, a file).
 func (e *TextEdit) AddChip(label, text string) bool {
+	if e.ReadOnly {
+		return false
+	}
 	if e.size()-e.selectedBytes()+len(text) > e.maxBytes() {
 		e.notice = "The text is too long to add more."
 		return false
@@ -390,7 +415,7 @@ func (e *TextEdit) AddChip(label, text string) bool {
 // ExpandChip turns the chip before the caret back into text it holds, as one
 // undo step. It reports whether there was a chip to expand.
 func (e *TextEdit) ExpandChip() bool {
-	if e.caret == 0 {
+	if e.caret == 0 || e.ReadOnly {
 		return false
 	}
 	r, size := utf8.DecodeLastRuneInString(e.text[:e.caret])
@@ -415,6 +440,12 @@ func (e *TextEdit) Undo() bool {
 	e.text = e.text[:ed.pos] + ed.del + e.text[ed.pos+len(ed.ins):]
 	e.tver++
 	e.caret, e.sel, e.goalOK = e.snap(ed.before), false, false
+	if ed.selected && ed.del != "" {
+		e.anchor, e.sel = ed.pos, true
+		if e.caret == ed.pos {
+			e.anchor = ed.pos + len(ed.del)
+		}
+	}
 	ed.typing = false
 	e.redo = append(e.redo, ed)
 	e.joinTyping = false
@@ -452,19 +483,24 @@ func (e *TextEdit) CanRedo() bool { return len(e.redo) > 0 }
 // ("ctrl+shift+left"), with the text the key types. The keys:
 //
 //   - left, right a cluster; alt or ctrl with them, and alt+b, alt+f, a word.
-//   - home, ctrl+a and super+left to the start of the row; end, ctrl+e and
-//     super+right to its end. ctrl+e on a chip expands it instead.
+//   - home and super+left to the start of the row; end, ctrl+e and
+//     super+right to its end. ctrl+e on a chip expands it instead. With
+//     Readline, ctrl+a also goes to the start of the row.
 //   - ctrl+home, ctrl+end, super+up and super+down to the ends of the text.
 //   - up and down a row, keeping the column. On the first or the last row
 //     they return IntentEdgeUp or IntentEdgeDown.
-//   - shift with any move selects. super+a and ctrl+shift+a select all.
+//   - shift with any move selects. ctrl+a (unless Readline), super+a and
+//     ctrl+shift+a select all.
 //   - backspace and ctrl+h, delete and ctrl+d a cluster. ctrl+w,
 //     alt+backspace and ctrl+backspace the word before; alt+d, alt+delete
 //     and ctrl+delete the word after. ctrl+u to the start of the line, ctrl+k
 //     to its end.
-//   - ctrl+z and ctrl+_ undo; ctrl+shift+z and alt+z redo.
-//   - ctrl+c and super+c copy the selection, ctrl+x and super+x cut it.
-//     With nothing selected ctrl+c is not handled, so the host can use it.
+//   - ctrl+z, ctrl+_ and super+z undo; ctrl+shift+z, ctrl+y, alt+z and
+//     super+shift+z redo.
+//   - ctrl+c, ctrl+shift+c, super+c and ctrl+insert copy the selection;
+//     ctrl+x, super+x and shift+delete cut it. With nothing selected ctrl+c
+//     is not handled, so the host can use it.
+//   - ctrl+v, ctrl+shift+v, super+v and shift+insert return IntentPaste.
 //   - ctrl+j, shift+enter, alt+enter and ctrl+enter type a line break,
 //     unless SingleLine.
 //   - space and any key with text and no ctrl, alt or super type.
@@ -493,20 +529,23 @@ func (e *TextEdit) Key(key, text string) Result {
 		return Result{Handled: true}
 	}
 	_, _, hasSel := e.Selection()
+	if e.ReadOnly {
+		return e.readOnlyKey(key, hasSel)
+	}
 	switch key {
-	case "super+a", "ctrl+shift+a":
+	case "ctrl+a", "super+a", "ctrl+shift+a":
 		e.SelectAll()
 		return Result{Handled: true}
-	case "ctrl+c", "super+c":
+	case "ctrl+c", "ctrl+shift+c", "super+c", "ctrl+insert":
 		if !hasSel {
-			return Result{Handled: key == "super+c"}
+			return Result{Handled: key != "ctrl+c"}
 		}
 		if e.Secret {
 			return Result{Handled: true}
 		}
 		e.clip = e.SelectedText()
 		return Result{Handled: true, Intent: IntentCopy}
-	case "ctrl+x", "super+x":
+	case "ctrl+x", "super+x", "shift+delete":
 		if !hasSel || e.Secret {
 			return Result{Handled: true}
 		}
@@ -515,8 +554,10 @@ func (e *TextEdit) Key(key, text string) Result {
 		return Result{Handled: true, Changed: true, Intent: IntentCut}
 	case "ctrl+z", "ctrl+_", "super+z":
 		return Result{Handled: true, Changed: e.Undo()}
-	case "ctrl+shift+z", "alt+z", "super+shift+z":
+	case "ctrl+shift+z", "ctrl+y", "alt+z", "super+shift+z":
 		return Result{Handled: true, Changed: e.Redo()}
+	case "ctrl+v", "ctrl+shift+v", "super+v", "shift+insert":
+		return Result{Handled: true, Intent: IntentPaste}
 	case "backspace", "ctrl+h", "shift+backspace":
 		if hasSel {
 			return e.changed(e.deleteSelection())
@@ -580,6 +621,24 @@ func (e *TextEdit) Key(key, text string) Result {
 
 func (e *TextEdit) changed(ok bool) Result { return Result{Handled: true, Changed: ok} }
 
+func (e *TextEdit) readOnlyKey(key string, hasSel bool) Result {
+	switch key {
+	case "ctrl+a", "super+a", "ctrl+shift+a":
+		e.SelectAll()
+		return Result{Handled: true}
+	case "ctrl+c", "ctrl+shift+c", "super+c", "ctrl+insert":
+		if !hasSel {
+			return Result{Handled: key != "ctrl+c"}
+		}
+		if e.Secret {
+			return Result{Handled: true}
+		}
+		e.clip = e.SelectedText()
+		return Result{Handled: true, Intent: IntentCopy}
+	}
+	return Result{}
+}
+
 func (e *TextEdit) motion(key, base string, mods keyMods, shift bool) (to int, edge Intent, ok bool) {
 	word := mods != 0 && mods&^(modAlt|modCtrl|modMeta) == 0
 	c := e.caret
@@ -596,7 +655,7 @@ func (e *TextEdit) motion(key, base string, mods keyMods, shift bool) (to int, e
 		return e.wordLeft(c), 0, true
 	case !shift && key == "alt+f":
 		return e.wordRight(c), 0, true
-	case base == "home" && mods == 0, base == "left" && mods == modSuper, !shift && key == "ctrl+a":
+	case base == "home" && mods == 0, base == "left" && mods == modSuper, e.Readline && key == "ctrl+a":
 		return e.rowStart(c), 0, true
 	case !shift && key == "ctrl+e":
 		if e.ExpandChip() {
@@ -641,12 +700,15 @@ func (e *TextEdit) PointAt(row, col int) int {
 }
 
 // Click places the caret at row and column, as a mouse press there does.
-// count is the press count: 2 selects the word under it and 3 its line.
-// With shift the selection runs from where it was to there.
+// count is the press count: 2 selects the word under it and 3 its line (in
+// a SingleLine editor, the whole text). With shift the selection runs from
+// where it was to there. A Drag after the press grows the selection by the
+// same unit: a character, a word or a line.
 func (e *TextEdit) Click(row, col, count int, shift bool) {
 	i := e.PointAt(row, col)
 	e.goalOK = false
 	e.joinTyping = false
+	e.unit = uint8(min(max(count, 1), 3))
 	switch {
 	case count >= 3:
 		e.anchor, e.caret = e.logicalStart(i), e.logicalEnd(i)
@@ -666,14 +728,37 @@ func (e *TextEdit) Click(row, col, count int, shift bool) {
 	if e.sel {
 		e.drag = e.anchor
 	}
+	e.span = [2]int{min(e.anchor, e.caret), max(e.anchor, e.caret)}
+	if !e.sel {
+		e.span = [2]int{e.caret, e.caret}
+	}
 	e.ver++
 }
 
 // Drag moves the caret to row and column while the button is held, selecting
-// from where the press landed.
+// from where the press landed. After a double click it selects whole words,
+// and after a triple click whole lines, keeping the first word or line.
 func (e *TextEdit) Drag(row, col int) {
 	i := e.PointAt(row, col)
-	e.anchor, e.caret, e.sel = e.drag, i, e.drag != i
+	var lo, hi int
+	switch e.unit {
+	case 2:
+		lo, hi = e.wordAround(i)
+	case 3:
+		lo, hi = e.logicalStart(i), e.logicalEnd(i)
+	default:
+		e.anchor, e.caret, e.sel = e.drag, i, e.drag != i
+		e.goalOK = false
+		e.joinTyping = false
+		e.ver++
+		return
+	}
+	if lo < e.span[0] {
+		e.anchor, e.caret = e.span[1], lo
+	} else {
+		e.anchor, e.caret = e.span[0], max(hi, e.span[1])
+	}
+	e.sel = e.anchor != e.caret
 	e.goalOK = false
 	e.joinTyping = false
 	e.ver++
@@ -1024,6 +1109,7 @@ func (e *TextEdit) deleteSelection() bool {
 	if !ok {
 		return false
 	}
+	e.tookSel = true
 	e.replace(lo, hi-lo, "", lo, false)
 	return true
 }
@@ -1065,6 +1151,7 @@ func (e *TextEdit) put(s string, typing bool) bool {
 		lo, hi = e.caret, e.caret
 	}
 	e.sel = false
+	e.tookSel = ok
 	e.replace(lo, hi-lo, s, lo+len(s), typing && !ok && !isChipString(s))
 	return true
 }
@@ -1072,6 +1159,8 @@ func (e *TextEdit) put(s string, typing bool) bool {
 func (e *TextEdit) replace(pos, n int, ins string, after int, typing bool) {
 	del := e.text[pos : pos+n]
 	before := e.caret
+	selected := e.tookSel
+	e.tookSel = false
 	e.text = e.text[:pos] + ins + e.text[pos+n:]
 	e.tver++
 	after = e.snap(after)
@@ -1093,7 +1182,7 @@ func (e *TextEdit) replace(pos, n int, ins string, after int, typing bool) {
 			return
 		}
 	}
-	e.undo = append(e.undo, edit{pos: pos, del: del, ins: ins, before: before, after: after, typing: typing})
+	e.undo = append(e.undo, edit{pos: pos, del: del, ins: ins, before: before, after: after, typing: typing, selected: selected})
 	e.undoSize += len(del) + len(ins)
 	e.redo = e.redo[:0]
 	e.joinTyping = typing

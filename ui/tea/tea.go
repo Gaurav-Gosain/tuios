@@ -18,11 +18,10 @@ import (
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/agent"
+	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/token"
 )
-
-const doubleClick = 400 * time.Millisecond
 
 // TickMsg is the clock tick Draw asks for. Pass it to Host.Tick.
 type TickMsg struct {
@@ -41,6 +40,7 @@ type Host struct {
 	Link *agent.Link
 
 	content string
+	images  []bt.Image
 	out     []byte
 	drawn   bool
 	rows    [][]byte
@@ -48,16 +48,15 @@ type Host struct {
 	tab     *cell.Table
 	gen     uint32
 	w, hh   int
-	lastX   int
-	lastY   int
-	lastAt  time.Time
-	count   int
+	clicks  behavior.Clicks
 	pressed bool
 }
 
 // NewHost makes a host with a w by h frame for theme t.
 func NewHost(w, h int, t *token.Fitted) *Host {
-	return &Host{Frame: ui.NewFrame(w, h, t)}
+	f := ui.NewFrame(w, h, t)
+	f.HostCursor = true
+	return &Host{Frame: f}
 }
 
 // Resize changes the frame size. Every row repaints.
@@ -88,6 +87,8 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.KeyEvent, Key: k.String(), Text: k.Text}, true
 	case bt.PasteMsg:
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.ClipboardMsg:
+		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
 	case bt.FocusMsg:
 		h.Frame.Clock.Unfocused = false
 		return ui.Event{Kind: ui.FocusEvent}, true
@@ -96,14 +97,10 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.BlurEvent}, true
 	case bt.MouseClickMsg:
 		ev := h.mouse(bt.Mouse(m), ui.Press)
-		now := time.Now()
-		if ev.Mouse.X == h.lastX && ev.Mouse.Y == h.lastY && now.Sub(h.lastAt) < doubleClick {
-			h.count = h.count%3 + 1
-		} else {
-			h.count = 1
+		ev.Mouse.Count = 1
+		if ev.Mouse.Button == ui.Left {
+			ev.Mouse.Count = h.clicks.Press(ev.Mouse.X, ev.Mouse.Y, time.Now(), 0)
 		}
-		h.lastX, h.lastY, h.lastAt = ev.Mouse.X, ev.Mouse.Y, now
-		ev.Mouse.Count = h.count
 		h.pressed = true
 		h.Pointer.Press = h.Pointer.Hover
 		return ev, true
@@ -188,6 +185,7 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	if h.encode(f.Buf) {
 		h.content = string(h.out)
 	}
+	h.images = pictures(h.images[:0], f)
 	f.Buf.ClearDirty()
 	if !ok {
 		return nil
@@ -245,10 +243,23 @@ func (h *Host) View() bt.View {
 	v.AltScreen = true
 	v.MouseMode = bt.MouseModeAllMotion
 	v.ReportFocus = true
+	v.Images = h.images
 	if x, y, ok := h.Frame.CursorAt(); ok {
-		v.Cursor = bt.NewCursor(x, y)
+		v.Cursor = teaCursor(x, y, h.Frame.CursorStyleAt())
 	}
 	return v
+}
+
+func teaCursor(x, y int, s ui.CursorStyle) *bt.Cursor {
+	c := bt.NewCursor(x, y)
+	switch s.Shape {
+	case ui.ShapeBar:
+		c.Shape = bt.CursorBar
+	case ui.ShapeUnderline:
+		c.Shape = bt.CursorUnderline
+	}
+	c.Blink = s.Blink != ui.BlinkOff
+	return c
 }
 
 // String draws with draw into a fresh w by h frame and returns it as a

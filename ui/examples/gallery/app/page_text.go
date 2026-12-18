@@ -26,6 +26,7 @@ func field(f *ui.Frame, x, y, w int, label string, in *kit.Input, st token.State
 type inputDemo struct {
 	states  [8]kit.Input
 	live    kit.Input
+	caret   caretPicker
 	focused bool
 	said    string
 	cols    []cell.Rect
@@ -66,6 +67,9 @@ func newInputDemo() Demo {
 	s[7] = kit.Input{Icon: '›'}
 	s[7].SetValue("a long branch name that does not fit in the field")
 	s[7].SetCaret(20)
+	for i := range s {
+		s[i].Cursor = ui.CursorDrawn
+	}
 
 	h := &behavior.History{}
 	for _, v := range []string{"build", "review-queue", "fix-flaky-attach"} {
@@ -73,10 +77,15 @@ func newInputDemo() Demo {
 	}
 	d.live = kit.Input{ID: hit.Key("gallery.input.live"), Icon: '›', Placeholder: "Name the session", History: h, Validate: minThree}
 	d.live.SetValue("agents")
+	d.caret = newCaretPicker("input")
 	return d
 }
 
 func (d *inputDemo) Update(ev ui.Event) ui.Action {
+	if a := d.caret.Update(ev); a.Used() {
+		d.live.Cursor, d.live.CursorStyle = d.caret.Cursor()
+		return a
+	}
 	if ev.Kind == ui.MouseEvent {
 		a := d.live.Update(ev)
 		if ev.Mouse.Action == ui.Press {
@@ -143,7 +152,7 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 	hints := []kit.Hint{{Key: "↑↓", Label: "history", Priority: 1}, {Key: "↵", Label: "save", Priority: 3}, {Key: "esc", Label: "leave", Priority: 2}}
 	kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, hints, 2)
 	y += 2
-	for _, k := range []string{"alt ←→ words", "ctrl w delete a word", "shift ←→ select", "ctrl z undo"} {
+	for _, k := range []string{"ctrl a select all", "shift ←→ select", "alt ←→ words", "ctrl z undo, ctrl y redo"} {
 		if y >= card.Y+card.H {
 			break
 		}
@@ -151,10 +160,12 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	f.Restore(prev)
+	d.caret.Draw(f, cell.Rect{X: C.X, Y: card.Y + card.H + 2, W: C.W, H: C.Y + C.H - card.Y - card.H - 2})
 }
 
 type textareaDemo struct {
 	live       *kit.Textarea
+	caret      caretPicker
 	focused    bool
 	sent       []string
 	flow       *kit.Textarea
@@ -175,6 +186,7 @@ func newTextareaDemo() Demo {
 	t.Insert(" Then fix the race in the attach hook and run the suite again.\nKeep the change small.")
 	t.Select(t.Len()-22, t.Len()-11)
 	d.live = t
+	d.caret = newCaretPicker("textarea")
 
 	d.flow = kit.NewTextarea()
 	var sb strings.Builder
@@ -195,6 +207,10 @@ func newTextareaDemo() Demo {
 }
 
 func (d *textareaDemo) Update(ev ui.Event) ui.Action {
+	if a := d.caret.Update(ev); a.Used() {
+		d.live.Cursor, d.live.CursorStyle = d.caret.Cursor()
+		return a
+	}
 	if ev.Kind == ui.MouseEvent {
 		a := d.live.Update(ev)
 		if ev.Mouse.Action == ui.Press {
@@ -257,6 +273,7 @@ func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
 		}, 2)
 	}
 	f.Restore(prev)
+	d.caret.Draw(f, cell.Rect{X: L.X, Y: card.Y + card.H + 2, W: min(L.W, 40), H: L.Y + L.H - card.Y - card.H - 2})
 
 	R := d.cols[1]
 	if R.Empty() {

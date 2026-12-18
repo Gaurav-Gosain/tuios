@@ -42,19 +42,20 @@
 |cccfccccccggfggfgccccccccggggggggggggeeeeeeggggccccccccd|
 |ccccccccccccccggeeeeeccccgggggggggggcccecegfggggcccccccd|
 |cccccccccccccccgeeeeeeeccccccgggggggcccccccggghhhhgccccd|
-|ccccccccccccccccggeeeecccccccgfffggccccccccchhhhhhhcccck|
-|ccccccccccccccccgggeccccccccccfffcccccccccccchhhhhhccggk|
+|ccccccccccccccccggeeeecccccccgfffggccccccccchhhhhhhccccl|
+|ccccccccccccccccgggeccccccccccfffcccccccccccchhhhhhccggl|
 a: fg=dim bg=panel bold
 b: bg=panel bold
 c: bg=panel
 d: fg=dim bg=panel
-e: fg=heat2 bg=panel
-f: fg=heat1 bg=panel
-g: fg=track bg=panel
-h: fg=accent-bright bg=panel
-i: fg=heat4 bg=panel
-j: fg=info bg=panel
-k: fg=mute bg=panel
+e: fg={74 74 117 255} bg=panel
+f: fg={55 54 75 255} bg=panel
+g: fg={68 67 78 255} bg=panel
+h: fg={138 134 255 255} bg=panel
+i: fg={116 113 207 255} bg=panel
+j: fg={94 93 161 255} bg=panel
+k: fg={119 117 122 255} bg=panel
+l: fg=mute bg=panel
 === 256 56x22
 |Median $/GPU/hr                                        ┃|
 |  ⢀⣀⣀⣀ ⢀⣠⣶⣶⣶⣾⣿⣿⣿⣛⡛⠻⣿⣿⣿⣿⣿⡗⠁   ⠐⠒⠂   ⢀⠤ ⣀⣀⣠⣤⣶⣦⣤⣀⣀⣀⣠⣄⣀    ┃|
@@ -80,37 +81,39 @@ k: fg=mute bg=panel
 |                ⣼⡿⠛⠉          ⠙⠉⠁            ⠛⠉⠉⠛⢿⡟  ⣀⠆│|
 --- styles
 |aaaaaabaaaaaaaaccccccccccccccccccccccccccccccccccccccccd|
-|cceeeecfffffffffffffffffffcccfffcccffcfffffffffffffccccd|
-|feeeeeeeffffffffffffffffffggfffffffffffffffffffffffffffd|
-|eeecccceeeeeeeeeeeffccccccggeeffffffffffffffffffeecfcecd|
-|cccccccceeeeeeeeeccccccccfffffffffffffhhhhhffffeeecccccd|
-|ccceccccccffeffefccccccccffffffffffffhhhhhhffffccccccccd|
-|ccccccccccccccffhhhhhccccfffffffffffccchchfiffffcccccccd|
-|cccccccccccccccfhhhhhhhccccccfffffffcccccccfffggggfccccd|
-|ccccccccccccccccffhhhhcccccccfiiiffcccccccccgggggggccccd|
-|ccccccccccccccccfffhcccccccccciiiccccccccccccggggggccffd|
-|ccccccccccccccccffcccccccccccccccccccccccccccccccccccccd|
-|cccfcjjjjjjccecjcjjjjjccicjcjjjjjcchcjcjjjjjccgcjcjjcccd|
+|cceeeecffffffffffffgggggggcccgggcccggcgggggggggggggccccd|
+|geeeeeeefffffffffffggggggghhgggggggggggggggggggggggggggd|
+|eeecccceeeeeeeeeeeffcccccchheeggggggggggggggggggeecgcecd|
+|cccccccceeeeeeeeeccccccccgggggggggggggiiiiiggggeeecccccd|
+|ccceccccccggeggegccccccccggggggggggggiiiiiiggggccccccccd|
+|ccccccccccccccggiiiiiccccgggggggggggcccicigjggggcccccccd|
+|cccccccccccccccgiiiiiiiccccccgggggggcccccccggghhhhgccccd|
+|ccccccccccccccccggiiiicccccccgjjjggccccccccchhhhhhhccccd|
+|ccccccccccccccccgggiccccccccccjjjcccccccccccchhhhhhccggd|
+|ccccccccccccccccggcccccccccccccccccccccccccccccccccccccd|
+|cccfckkkkkkcceckckkkkkccjckckkkkkccickckkkkkcchckckkcccd|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccd|
-|ccffffcfffffffffffffffffffcccfffcccffcfffffffffffffccccd|
-|ffffffffffffffffffffffffffggfffffffffffffffffffffffffffd|
-|fffccccfffffffffffffccccccggffffffffffffffffffffffcfcfcd|
-|ccccccccfffffffffccccccccfffffffffffffeeeeefffffffcccccd|
-|cccfccccccfffffffccccccccffffffffffffeeeeeeffffccccccccd|
-|ccccccccccccccffeeeeeccccfffffffffffccceceffffffcccccccd|
-|cccccccccccccccfeeeeeeeccccccfffffffcccccccfffggggfccccd|
-|ccccccccccccccccffeeeecccccccffffffcccccccccgggggggccccj|
-|ccccccccccccccccfffeccccccccccfffccccccccccccggggggccffj|
+|ccffffcffffffffffffgggggggcccgggcccggcgggggggggggggccccd|
+|gffffffffffffffffffggggggghhgggggggggggggggggggggggggggd|
+|fffccccfffffffffffffcccccchhffggggggggggggggggggffcgcfcd|
+|ccccccccfffffffffccccccccgggggggggggggeeeeeggggfffcccccd|
+|cccfccccccggfggfgccccccccggggggggggggeeeeeeggggccccccccd|
+|ccccccccccccccggeeeeeccccgggggggggggcccecegfggggcccccccd|
+|cccccccccccccccgeeeeeeeccccccgggggggcccccccggghhhhgccccd|
+|ccccccccccccccccggeeeecccccccgfffggccccccccchhhhhhhccccl|
+|ccccccccccccccccgggeccccccccccfffcccccccccccchhhhhhccggl|
 a: fg=dim bg=panel bold
 b: bg=panel bold
 c: bg=panel
 d: fg=dim bg=panel
-e: fg=accent-tint bg=panel
-f: fg=success-tint bg=panel
-g: fg=accent-bright bg=panel
-h: fg=heat4 bg=panel
-i: fg=info bg=panel
-j: fg=mute bg=panel
+e: fg=60 bg=panel
+f: fg=surface bg=panel
+g: fg=edge bg=panel
+h: fg=141 bg=panel
+i: fg=98 bg=panel
+j: fg=97 bg=panel
+k: fg=244 bg=panel
+l: fg=mute bg=panel
 === 16 56x22
 |Median $/GPU/hr                                        ┃|
 |  ⢀⣀⣀⣀ ⢀⣠⣶⣶⣶⣾⣿⣿⣿⣛⡛⠻⣿⣿⣿⣿⣿⡗⠁   ⠐⠒⠂   ⢀⠤ ⣀⣀⣠⣤⣶⣦⣤⣀⣀⣀⣠⣄⣀    ┃|
@@ -136,36 +139,35 @@ j: fg=mute bg=panel
 |                ⣼⡿⠛⠉          ⠙⠉⠁            ⠛⠉⠉⠛⢿⡟  ⣀⠆│|
 --- styles
 |aaaaaabaaaaaaaa                                        c|
-|  dddd eeeeeeeeeeeefffffff   fff   ff fffffffffffff    c|
-|fdddddddeeeeeeeeeeefffffffggfffffffffffffffffffffffffffc|
-|ddd    dddddddddddee      ggddffffffffffffffffffdd f d c|
-|        ddddddddd        fffffffffffffhhhhhffffddd     c|
-|   d      ffdffdf        ffffffffffffhhhhhhffff        c|
-|              ffhhhhh    fffffffffff   h hfiffff       c|
-|               fhhhhhhh      fffffff       fffggggf    c|
-|                ffhhhh       fiiiff         ggggggg    c|
-|                fffh          iii            gggggg  ffc|
-|                ff                                     c|
-|   e ffffff  d f fffff  i f fffff  h f fffff  g f ff   c|
+|  dddd eeeeeeeeeeeeeeeeeee   eee   ee eeeeeeeeeeeee    c|
+|edddddddeeeeeeeeeeeeeeeeeeffeeeeeeeeeeeeeeeeeeeeeeeeeeec|
+|ddd    dddddddddddee      ffddeeeeeeeeeeeeeeeeeedd e d c|
+|        ddddddddd        eeeeeeeeeeeeegggggeeeeddd     c|
+|   d      eedeede        eeeeeeeeeeeeggggggeeee        c|
+|              eeggggg    eeeeeeeeeee   g geheeee       c|
+|               eggggggg      eeeeeee       eeeffffe    c|
+|                eegggg       ehhhee         fffffff    c|
+|                eeeg          hhh            ffffff  eec|
+|                ee                                     c|
+|   e eeeeee  d e eeeee  h e eeeee  g e eeeee  f e ee   c|
 |                                                       c|
-|  eeee eeeeeeeeeeeefffffff   fff   ff fffffffffffff    c|
-|feeeeeeeeeeeeeeeeeefffffffggfffffffffffffffffffffffffffc|
-|eee    eeeeeeeeeeeee      ggeeffffffffffffffffffee f e c|
-|        eeeeeeeee        fffffffffffffdddddffffeee     c|
-|   e      ffeffef        ffffffffffffddddddffff        c|
-|              ffddddd    fffffffffff   d dfeffff       c|
-|               fddddddd      fffffff       fffggggf    c|
-|                ffdddd       feeeff         ggggggg    f|
-|                fffd          eee            gggggg  fff|
+|  eeee eeeeeeeeeeeeeeeeeee   eee   ee eeeeeeeeeeeee    c|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeffeeeeeeeeeeeeeeeeeeeeeeeeeeec|
+|eee    eeeeeeeeeeeee      ffeeeeeeeeeeeeeeeeeeeeee e e c|
+|        eeeeeeeee        eeeeeeeeeeeeedddddeeeeeee     c|
+|   e      eeeeeee        eeeeeeeeeeeeddddddeeee        c|
+|              eeddddd    eeeeeeeeeee   d deeeeee       c|
+|               eddddddd      eeeeeee       eeeffffe    c|
+|                eedddd       eeeeee         fffffff    e|
+|                eeed          eee            ffffff  eee|
 a: fg=dim bold
 b: bold
 c: fg=dim
-d: fg=info
-e: fg=heat1
-f: fg=mute
-g: fg=accent-bright
-h: fg=accent
-i: fg=heat3
+d: fg=heat1
+e: fg=mute
+f: fg=accent-bright
+g: fg=accent
+h: fg=info
 === ascii 56x22
 |Median $/GPU/hr                                         |
 |  +++++************......                .......  .     |
@@ -191,25 +193,30 @@ i: fg=heat3
 |      * 0  + >= 0.86  o >= 1.7  x >= 2.6  % >= 3.4      |
 --- styles
 |aaaaaaaaaaaaaaa                                         |
+|  bbbbbcccccccccccc                                     |
+|bbbbbbbbcccccccccccc      dddbb                       b |
+|b       bbbbbbbbbbcc       ddbb                  bb     |
+|   b     bbbbbbbb                     eeeeee    bb      |
+|   b              e e                  eeee             |
+|                eeeeeee                     f   d d     |
+|                  eeeee        fff           ddddddd    |
+|                   ee         ffff           ddddddd    |
 |                                                        |
+| c         b           f           e           d        |
 |                                                        |
+|  ccccccccccccccccc                                     |
+|cccccccccccccccccccc      dddcc                       c |
+|c       cccccccccccc       ddcc                  cc     |
+|   c     cccccccc                     bbbbbb    cc      |
+|   c              b b                  bbbb             |
+|                bbbbbbb                     c   d d     |
+|                  bbbbb        ccc           ddddddd    |
+|                   bb         cccc           ddddddd    |
 |                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
-|                                                        |
+|      c    b          f         e         d             |
 a: bold
+b: fg=4
+c: fg=8
+d: fg=13
+e: fg=5
+f: fg=12

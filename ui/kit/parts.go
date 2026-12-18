@@ -17,7 +17,7 @@ var (
 	slotCardFrame  = ui.DefineSlot("card.frame", ui.Spec{Fg: ui.Border, Bg: ui.Fill})
 	slotBadge      = ui.DefineSlot("badge", ui.Spec{Fg: ui.Text, Bg: ui.Tint})
 	slotBadgeCap   = ui.DefineSlot("badge.cap", ui.Spec{Fg: ui.Tint, Bg: ui.Fill})
-	slotDot        = ui.DefineSlot("dot", ui.Spec{Fg: ui.Text, Bg: ui.Fill})
+	slotDot        = ui.DefineSlot("dot", ui.Spec{Fg: ui.Mark, Bg: ui.Fill})
 	slotKbd        = ui.DefineSlot("kbd", ui.Spec{Fg: ui.Ink, Bg: ui.Step})
 	slotHint       = ui.DefineSlot("hint", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
 	slotButton     = ui.DefineSlot("button", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid})
@@ -26,9 +26,9 @@ var (
 	slotCheckOn    = ui.DefineSlot("check.on", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
 	slotCheckOff   = ui.DefineSlot("check.off", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
 	slotSep        = ui.DefineSlot("separator", ui.Spec{Fg: ui.Border, Bg: ui.Fill})
-	slotBar        = ui.DefineSlot("progress.bar", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
+	slotBar        = ui.DefineSlot("progress.bar", ui.Spec{Fg: ui.Mark, Bg: ui.Fill, Tone: ui.Accent})
 	slotTrack      = ui.DefineSlot("progress.track", ui.Spec{Fg: ui.Border, Bg: ui.Fill})
-	slotSpinner    = ui.DefineSlot("spinner", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
+	slotSpinner    = ui.DefineSlot("spinner", ui.Spec{Fg: ui.Mark, Bg: ui.Fill, Tone: ui.Accent})
 	slotEmptyIcon  = ui.DefineSlot("empty.icon", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
 )
 
@@ -231,6 +231,11 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	}
 	if st&token.Focused != 0 {
 		body = f.Style(slotButtonFocus.Tone(tone), st&^token.Focused)
+	}
+	if st&(token.Hover|token.Pressed) != 0 && st&token.Disabled == 0 {
+		c := f.Buf.Tab.StyleOf(cp)
+		c.Bg = f.Buf.Tab.StyleOf(f.Style(slotButtonCap.Tone(tone), 0)).Bg
+		cp = f.Buf.Tab.Style(c)
 	}
 	if st&token.Disabled != 0 && kind != Ghost {
 		body = f.Style(slotButtonOff, 0)

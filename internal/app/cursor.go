@@ -4,6 +4,7 @@ import (
 	"image"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
 )
 
@@ -70,6 +71,9 @@ func (m *OS) paneCursor() (cur *tea.Cursor, hidden bool) {
 	}
 	screenX := window.X + borderOffset + pos.X
 	screenY := window.Y + borderOffset + pos.Y
+	if sidebarWindow == nil && m.coveredAt(window, screenX, screenY) {
+		return nil, false
+	}
 	if v := m.sessionView; v.on && sidebarWindow == nil {
 		screenX, screenY = v.toScreen(screenX, screenY)
 		if !image.Pt(screenX, screenY).In(v.clip) {
@@ -82,6 +86,19 @@ func (m *OS) paneCursor() (cur *tea.Cursor, hidden bool) {
 	cursor.Blink = !steady && !m.Settings.Calm
 	cursor.Color = col
 	return cursor, hidden
+}
+
+func (m *OS) coveredAt(w *terminal.Window, x, y int) bool {
+	z := HitZ(w)
+	for _, o := range m.Windows {
+		if o == w || o.Minimized || o.Workspace != w.Workspace {
+			continue
+		}
+		if x >= o.X && x < o.X+o.Width && y >= o.Y && y < o.Y+o.Height && HitZ(o) > z {
+			return true
+		}
+	}
+	return false
 }
 
 func mapCursorStyle(style vt.CursorStyle) tea.CursorShape {
