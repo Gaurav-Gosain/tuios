@@ -48,6 +48,7 @@ func (m *OS) navigatorHints() []overlay.Hint {
 	}
 	return append(hints,
 		overlay.Hint{Key: "v", Label: "layout"},
+		overlay.Hint{Key: "x", Label: "close row"},
 		overlay.Hint{Key: "esc", Label: "close"},
 	)
 }

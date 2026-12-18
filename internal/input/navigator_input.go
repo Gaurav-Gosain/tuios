@@ -54,6 +54,8 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NavigatorToggle()
 	case "v":
 		o.NavigatorCycleLayout()
+	case "x":
+		return o, o.NavigatorCloseSelected()
 	}
 	return o, nil
 }
