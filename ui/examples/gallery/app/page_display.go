@@ -24,6 +24,7 @@ func newDisplayDemo() Demo {
 	addSteps(d)
 	addPopover(d)
 	addSheet(d)
+	addAccordion(d)
 	d.ring.set(0)
 	return d
 }
@@ -314,4 +315,16 @@ func addSheet(d *formsDemo) {
 			f.TextCut(r.X, r.Y+r.H-2, "Up and down pick. Esc closes.", f.Style(ui.TextFaint, 0), r.W)
 		})
 	})
+}
+
+func addAccordion(d *formsDemo) {
+	acc := kit.Accordion{ID: hit.Key("gallery.accordion"), Name: "faq", Items: []kit.AccordionItem{
+		{Title: "Do agents stop when I quit?", Body: "No. The daemon keeps every session and its agents. Attach again to see them."},
+		{Title: "Can two people share one?", Body: "Yes. Send the session link. Each person gets a cursor and can type."},
+		{Title: "Where are the files?", Body: "Config is in the config folder. Sessions and scrollback are in the state folder."},
+	}}
+	d.add(panel{title: "Accordion", note: "↑↓ move, ↵ opens", rows: func(w int) int { return acc.Height(w, d.now) - 1 },
+		draw: func(f *ui.Frame, r cell.Rect) { acc.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H + 1}) }},
+		acc.Update,
+		func(on bool) { acc.Focused = on })
 }
