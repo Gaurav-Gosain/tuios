@@ -90,6 +90,7 @@ type formsDemo struct {
 	panels []panel
 	late   []func(f *ui.Frame, bounds cell.Rect)
 	now    time.Time
+	modal  func(ui.Event) ui.Action
 }
 
 func (d *formsDemo) add(p panel, update func(ui.Event) ui.Action, focus func(bool)) {
@@ -150,7 +151,12 @@ func (d *formsDemo) addSlider() {
 		both, func(on bool) { d.volume.Focused = on })
 }
 
-func (d *formsDemo) Update(ev ui.Event) ui.Action { return d.ring.update(ev) }
+func (d *formsDemo) Update(ev ui.Event) ui.Action {
+	if d.modal != nil {
+		return d.modal(ev)
+	}
+	return d.ring.update(ev)
+}
 
 func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.now = f.Now

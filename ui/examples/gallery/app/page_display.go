@@ -23,6 +23,7 @@ func newDisplayDemo() Demo {
 	addPagination(d)
 	addSteps(d)
 	addPopover(d)
+	addSheet(d)
 	d.ring.set(0)
 	return d
 }
@@ -261,3 +262,56 @@ func addPopover(d *formsDemo) {
 }
 
 func inRect(r cell.Rect, x, y int) bool { return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H }
+
+func addSheet(d *formsDemo) {
+	sh := kit.Sheet{ID: hit.Key("gallery.sheet"), Title: "Pane settings", Width: 46}
+	theme := kit.RadioGroup{ID: hit.Key("gallery.sheet.theme"), Name: "theme", Value: 0, Focused: true, Options: []kit.RadioOption{
+		{Label: "Follow the system", Help: "Light by day, dark by night"},
+		{Label: "Dark"},
+		{Label: "Light"},
+	}}
+	var btn cell.Rect
+	focused := false
+	modal := func(ev ui.Event) ui.Action {
+		if a := theme.Update(ev); a.Used() {
+			return a
+		}
+		a := sh.Update(ev)
+		if a.Kind == ui.Dismiss {
+			d.modal = nil
+		}
+		return a
+	}
+	open := func() {
+		sh.Open(d.now)
+		d.modal = modal
+	}
+	d.add(panel{title: "Sheet", note: "↵ opens", rows: func(int) int { return 3 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			f.TextCut(r.X, r.Y, "A panel opens at the right.", f.Style(ui.TextFaint, 0), r.W)
+			btn = cell.Rect{X: r.X, Y: r.Y + 2, W: kit.ButtonWidth("Settings"), H: 1}
+			var st token.State
+			if focused {
+				st = token.Focused
+			}
+			kit.Button(f, btn.X, btn.Y, "Settings", kit.Secondary, st)
+			f.Region(hit.Region{Rect: btn, ID: hit.Key("gallery.sheet.button"), Kind: hit.Button, Cursor: hit.CursorPointer})
+		}},
+		func(ev ui.Event) ui.Action {
+			if ev.Is("enter", "space") || ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press && inRect(btn, ev.Mouse.X, ev.Mouse.Y) {
+				open()
+				return ui.Action{Kind: ui.Handled}
+			}
+			return ui.Action{}
+		},
+		func(on bool) { focused = on })
+	d.late = append(d.late, func(f *ui.Frame, bounds cell.Rect) {
+		sh.Draw(f, bounds, func(f *ui.Frame, r cell.Rect) {
+			f.TextCut(r.X, r.Y, "Theme", f.Style(ui.TextStrong, 0), r.W)
+			theme.Draw(f, cell.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: theme.Height(r.W)})
+			y := r.Y + 3 + theme.Height(r.W)
+			f.TextCut(r.X, y, "Changes apply to every pane at once.", f.Style(ui.TextMuted, 0), r.W)
+			f.TextCut(r.X, r.Y+r.H-2, "Up and down pick. Esc closes.", f.Style(ui.TextFaint, 0), r.W)
+		})
+	})
+}
