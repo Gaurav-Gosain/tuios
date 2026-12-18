@@ -16,6 +16,7 @@ func newDisplayDemo() Demo {
 	addAlerts(d)
 	addSkeleton(d)
 	addAvatars(d)
+	addBreadcrumb(d)
 	d.ring.set(0)
 	return d
 }
@@ -115,4 +116,30 @@ func addAvatars(d *formsDemo) {
 			x := r.X + kit.AvatarGroup(f, r.X, y, names, 4)
 			f.TextCut(x+2, y, "6 people", f.Style(ui.TextFaint, 0), r.X+r.W-x-2)
 		}}, nil, nil)
+}
+
+func addBreadcrumb(d *formsDemo) {
+	full := []string{"tuios", "sessions", "work", "agents", "fix-focus-ring"}
+	bc := kit.Breadcrumb{ID: hit.Key("gallery.breadcrumb"), Name: "path", Items: full, At: len(full) - 1}
+	narrow := kit.Breadcrumb{Items: full}
+	d.add(panel{title: "Breadcrumb", note: "←→ move, ↵ opens", rows: func(int) int { return 5 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			bc.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1})
+			f.TextCut(r.X, r.Y+2, "Narrow:", f.Style(ui.TextFaint, 0), 8)
+			narrow.Draw(f, cell.Rect{X: r.X + 8, Y: r.Y + 2, W: min(30, r.W-8), H: 1})
+			f.TextCut(r.X, r.Y+4, "Press r to show the full path.", f.Style(ui.TextFaint, 0), r.W)
+		}},
+		func(ev ui.Event) ui.Action {
+			if ev.Is("r") {
+				bc.Items, bc.At = full, len(full)-1
+				return ui.Action{Kind: ui.Handled}
+			}
+			a := bc.Update(ev)
+			if a.Kind == ui.Activate {
+				bc.Items = bc.Items[:a.Index+1]
+				bc.At = a.Index
+			}
+			return a
+		},
+		func(on bool) { bc.Focused = on })
 }
