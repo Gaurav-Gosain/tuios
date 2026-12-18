@@ -62,8 +62,9 @@ type Table[T any] struct {
 	ID hit.ID
 	// Focused draws the focus bar and the stronger selection.
 	Focused bool
-	// Cursor is the selected row, in the shown order. Col is the column
-	// that s sorts and left and right move.
+	// Cursor is the selected row, in the shown order. A Cursor of -1
+	// selects no row until a key moves it. Col is the column that s sorts
+	// and left and right move.
 	Cursor, Col int
 	// Sort is the sorted column plus one. Zero is the model's order.
 	Sort int
@@ -112,11 +113,13 @@ func (t *Table[T]) sorted() bool {
 	if n == t.sortedLen && key == t.sortedKey {
 		return false
 	}
-	cur := t.Index(t.Cursor)
+	cur, none := t.Index(t.Cursor), t.Cursor < 0
 	t.sortedLen, t.sortedKey = n, key
 	if t.Sort <= 0 || t.Sort > len(t.Columns) || t.Columns[t.Sort-1].Compare == nil {
 		t.order = nil
-		t.Cursor = min(max(cur, 0), max(n-1, 0))
+		if !none {
+			t.Cursor = min(max(cur, 0), max(n-1, 0))
+		}
 		return true
 	}
 	t.order = slices.Grow(t.order[:0], n)[:n]
@@ -131,7 +134,9 @@ func (t *Table[T]) sorted() bool {
 		}
 		return c
 	})
-	t.Cursor = max(slices.Index(t.order, cur), 0)
+	if !none {
+		t.Cursor = max(slices.Index(t.order, cur), 0)
+	}
 	return true
 }
 
