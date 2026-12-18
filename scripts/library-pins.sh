@@ -128,7 +128,7 @@ build_proxy() {
 		fi
 		stage=$(mktemp -d)
 		mkdir -p "$stage/$module@$version" "$out/$module/@v"
-		git archive "$commit" "$dir" | tar -x -C "$stage/$module@$version" --strip-components=1
+		git archive "$commit" "$dir" | tar -x -C "$stage/$module@$version" --strip-components="$(tr -cd / <<<"$dir/" | wc -c)"
 		# The module zip leaves out every folder with a go.mod of its own.
 		find "$stage/$module@$version" -mindepth 2 -name go.mod -print0 |
 			while IFS= read -r -d '' nested; do rm -rf "${nested%/go.mod}"; done
