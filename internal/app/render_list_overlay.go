@@ -39,6 +39,7 @@ type listOverlay struct {
 	RenderRow    func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string
 	Position     func() (n, of int)
 	Unfocused    bool
+	Marked       bool
 }
 
 func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overlay.Hint) {
@@ -96,6 +97,9 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	} else {
 		p.Note = pos
 	}
+	if _, h := p.size(); len(detail) > 0 && m.panelRoomHeight() > 0 && h > m.panelRoomHeight() {
+		detail, p.Body = nil, cfg.MaxVisible
+	}
 	geo := p.geometry()
 	start, end := scroll, min(scroll+cfg.MaxVisible, cfg.Count)
 	content := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
@@ -120,7 +124,13 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 			y := r.Y + i - start
 			if f.Flat() {
 				rs := chromekit.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
-				line := pal.Row(cfg.RenderRow(i, rs.Cursor, pal.Ground(rs, pal.Surface), pal, cfg.Width), cfg.Width, rs, pal.Surface)
+				ground := pal.Ground(rs, pal.Surface)
+				line := cfg.RenderRow(i, rs.Cursor, ground, pal, cfg.Width)
+				if cfg.Marked {
+					line = chromekit.Fill(line, cfg.Width, ground)
+				} else {
+					line = pal.Row(line, cfg.Width, rs, pal.Surface)
+				}
 				kitText(f, r.X, y, r.W, line, f.Style(kpSurface, 0))
 				continue
 			}

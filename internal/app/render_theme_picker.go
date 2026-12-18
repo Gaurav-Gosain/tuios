@@ -39,48 +39,50 @@ var themePickerServedHints = []overlay.Hint{
 }
 
 func (m *OS) themePickerLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(themePickerInnerWidth)
-	if m.previewsLive() {
-		rows, hints = m.panelBody(themePickerVisibleRows, 4, width, nil, themePickerHints)
-	} else {
-		rows, hints = m.panelBody(themePickerVisibleRows, 5, width, nil, themePickerServedHints)
-	}
-	return width, rows, hints
+	return m.livePickerLayout(m.themePickerPanel())
 }
 
 func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
+	return m.renderLivePicker(m.themePickerPanel())
+}
+
+func (m *OS) themePickerPanel() livePickerPanel {
 	items := m.themePickerItems()
-	width, visible, hints := m.themePickerLayout()
 	title := "Theme"
 	if m.ThemePickerShade != themeShadeAll {
 		title += " · " + themeShadeNames[m.ThemePickerShade]
 	}
-	return m.renderLivePicker(livePickerPanel{
+	hints := themePickerHints
+	if !m.previewsLive() {
+		hints = themePickerServedHints
+	}
+	return livePickerPanel{
+		Kind:    "themepicker",
 		Title:   title,
 		Items:   items,
 		List:    &m.themeList,
-		Width:   width,
-		Visible: visible,
+		Width:   themePickerInnerWidth,
+		Visible: themePickerVisibleRows,
 		Hints:   hints,
 		Empty:   "No matching themes",
 		Row:     m.themeRow,
-		Footer: func(pal chromekit.Palette) []string {
+		Footer: func(pal chromekit.Palette, width int) []string {
 			bg := pal.Surface
 			count := overlay.Style(bg).Render(" ")
-			if len(items) > visible {
+			if len(items) > themePickerVisibleRows {
 				info := lipgloss.Sprintf("%d of %d themes", m.themeList.Cursor+1, len(items))
-				count = overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("  " + info)
+				count = overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(info)
 			}
 			if id := m.ThemePickerDelete; id != "" {
 				q := "Delete " + id + "? Press y to delete."
 				if _, edited := theme.ThemeFileOf(id); edited {
 					q = "Remove your edit of " + id + "? Press y to remove."
 				}
-				count = overlay.Style(bg).Foreground(pal.Warning).Render("  " + overlay.Truncate(q, max(width-2, 1)))
+				count = overlay.Style(bg).Foreground(pal.Warning).Render(overlay.Truncate(q, max(width, 1)))
 			}
 			if id := m.ThemePickerPair; id != "" {
 				q := "Use " + id + " as: d dark, l light, b both"
-				count = overlay.Style(bg).Foreground(pal.Accent).Render("  " + overlay.Truncate(q, max(width-2, 1)))
+				count = overlay.Style(bg).Foreground(pal.Accent).Render(overlay.Truncate(q, max(width, 1)))
 			}
 			commands := themePickerCommands
 			if !m.previewsLive() || m.ConfigReadOnly {
@@ -93,12 +95,11 @@ func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
 			}
 			return append([]string{themeSpecimen(items[m.themeList.Cursor], width, pal)}, lines...)
 		},
-	})
+	}
 }
 
-func (m *OS) themeRow(id string, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) themeRow(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
-	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
 	if selected {
