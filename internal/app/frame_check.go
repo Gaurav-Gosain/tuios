@@ -72,6 +72,16 @@ func paneText(fresh *frameCanvas, d *directPane, held *kcell.Buffer, m *OS) {
 		return
 	}
 	r := paneContentRect(d.w).Intersect(fresh.Bounds())
+	if st, ok := d.w.Terminal.(rowStamper); ok && d.view {
+		var pd paneDraw
+		n, cols := min(r.Dy(), d.w.Terminal.Height()), min(r.Dx(), d.w.Terminal.Width())
+		if d.dim > 0 {
+			fg, bg, pal, t, text := m.paneDimParams(d.dim)
+			pd.dim.set(fresh.Tab, fg, bg, pal, t, text)
+		}
+		m.viewPaneRows(fresh, d, &pd, st, r, n, cols, func(int) {})
+		return
+	}
 	fresh.drawText(r, d.w.Terminal.Render())
 	if !d.links && d.dim == 0 {
 		return

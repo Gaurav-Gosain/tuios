@@ -173,6 +173,11 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			}
 			window.RenderedCols, window.RenderedRows = window.ContentWidth(), window.ContentHeight()
 			layers = append(layers, window.CachedLayer)
+			if windowNeedsScrollbar(window, &m.Settings) {
+				if sbLayer := m.renderScrollbarLayer(window, barClip, zIndex+1, isFocused); sbLayer != nil {
+					layers = append(layers, sbLayer)
+				}
+			}
 			if window.Terminal == nil || !window.Terminal.IsSyncActive() {
 				window.ClearDirtyFlags()
 			}
@@ -668,7 +673,7 @@ func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
 	if m.SixelPassthrough != nil && m.SixelPassthrough.WindowHasImages(window.ID) {
 		return nil, false
 	}
-	if windowNeedsScrollbar(window, &m.Settings) {
+	if !direct && windowNeedsScrollbar(window, &m.Settings) {
 		return nil, false
 	}
 	if own := m.OwnLayoutReserve(); m.GetTopMargin() != own.Top || m.GetBottomMargin() != own.Bottom {

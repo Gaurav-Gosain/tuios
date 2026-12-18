@@ -21,6 +21,7 @@ type directPane struct {
 	held   bool
 	lone   bool
 	links  bool
+	view   bool
 	dim    int
 }
 
@@ -52,6 +53,10 @@ type paneDraw struct {
 	linked bool
 	dim    dimCells
 	dimmed int
+
+	viewed  bool
+	viewLen []int
+	marks   markCells
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -170,13 +175,14 @@ func (m *OS) chooseDirectPanes() {
 		}
 		p := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
 		screen := w.Terminal
-		fake := native == nil && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
+		fake := native == nil && focused && m.Mode == TerminalMode && !w.InCopyMode() && !screen.IsCursorHidden()
 		if fake || screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
 			(screen.IsSyncActive() && w.SyncHoldFresh()) {
 			p.release()
 			continue
 		}
-		if p.links = m.findsLinksIn(screen, w); p.links && !drawsRows(screen) {
+		p.view = viewsHistory(w)
+		if p.links = m.findsLinksIn(screen, w); (p.links || p.view) && !drawsRows(screen) {
 			p.release()
 			continue
 		}
@@ -185,13 +191,10 @@ func (m *OS) chooseDirectPanes() {
 }
 
 func (m *OS) paneDrawsCells(w *terminal.Window, focused bool) bool {
-	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) || w.CopyMode != nil || w.ScrollbackOffset > 0 {
+	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) {
 		return false
 	}
 	if m.MultiCopyParked(w.ID) || m.copyFlashFor(w.ID) != nil {
-		return false
-	}
-	if windowNeedsScrollbar(w, &m.Settings) {
 		return false
 	}
 	_, hover := m.linkHoverFor(w)
@@ -226,7 +229,7 @@ func (m *OS) chooseDirectPane() directPane {
 		return directPane{}
 	}
 	w, ok := m.loneWindow(true)
-	if !ok || w.Terminal == nil || m.DrawsTML(w) || w.CopyMode != nil || w.ScrollbackOffset > 0 {
+	if !ok || w.Terminal == nil || m.DrawsTML(w) {
 		return directPane{}
 	}
 	focused := m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) && m.Windows[m.FocusedWindow] == w
@@ -251,12 +254,13 @@ func (m *OS) chooseDirectPane() directPane {
 	}
 	d := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
 	screen := w.Terminal
-	fake := native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
+	fake := native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !w.InCopyMode() && !screen.IsCursorHidden()
 	if fake {
 		d.release()
 		return directPane{}
 	}
-	if d.links = m.findsLinksIn(screen, w); d.links && !drawsRows(screen) {
+	d.view = viewsHistory(w)
+	if d.links = m.findsLinksIn(screen, w); (d.links || d.view) && !drawsRows(screen) {
 		d.release()
 		return directPane{}
 	}
@@ -452,7 +456,7 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image.Rectangle, n, cols int, kept bool, mark func(int)) {
 	pd := m.paneDrawFor(d.w.ID)
 	screen := d.w.Terminal
-	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim
+	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim || pd.viewed != d.view
 	if d.dim > 0 {
 		fg, bg, pal, t, text := m.paneDimParams(d.dim)
 		if pd.dim.set(canvas.Tab, fg, bg, pal, t, text) {
@@ -464,6 +468,12 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
 	pd.linked = d.links
+	pd.viewed = d.view
+	if d.view {
+		m.viewPaneRows(canvas, d, pd, st, r, n, cols, mark)
+		pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+		return
+	}
 	if d.links {
 		m.linkedPaneRows(canvas, d, pd, st, r, n, cols, fresh, mark)
 		pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
@@ -487,6 +497,10 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		mark(r.Min.Y + y)
 	}
 	pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+}
+
+func viewsHistory(w *terminal.Window) bool {
+	return w.CopyMode != nil || w.ScrollbackOffset > 0
 }
 
 func drawsRows(t vt.Terminal) bool {
