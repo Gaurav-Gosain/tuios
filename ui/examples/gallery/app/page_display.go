@@ -14,6 +14,7 @@ func init() {
 func newDisplayDemo() Demo {
 	d := &formsDemo{}
 	addAlerts(d)
+	addSkeleton(d)
 	d.ring.set(0)
 	return d
 }
@@ -58,6 +59,34 @@ func addAlerts(d *formsDemo) {
 			}
 			if ev.Is("enter") {
 				shown = true
+				return ui.Action{Kind: ui.Handled}
+			}
+			return ui.Action{}
+		},
+		func(bool) {})
+}
+
+func addSkeleton(d *formsDemo) {
+	loaded := false
+	d.add(panel{title: "Skeleton", note: "space loads", rows: func(int) int { return 11 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			if loaded {
+				f.TextCut(r.X, r.Y, "fix-focus-ring", f.Style(ui.TextStrong, 0), r.W)
+				f.TextCut(r.X, r.Y+2, "Claude, 4 tools, 12 min", f.Style(ui.TextMuted, 0), r.W)
+				f.TextCut(r.X, r.Y+4, "The focus ring now follows the pane", f.Style(ui.TextMuted, 0), r.W)
+				f.TextCut(r.X, r.Y+6, "that has the keyboard.", f.Style(ui.TextMuted, 0), r.W)
+				f.TextCut(r.X, r.Y+8, "Press space to show the skeleton again.", f.Style(ui.TextFaint, 0), r.W)
+				return
+			}
+			kit.Skeleton(f, cell.Rect{X: r.X, Y: r.Y, W: min(18, r.W), H: 1})
+			kit.Skeleton(f, cell.Rect{X: r.X, Y: r.Y + 2, W: min(26, r.W), H: 1})
+			kit.Skeleton(f, cell.Rect{X: r.X, Y: r.Y + 4, W: r.W, H: 1})
+			kit.Skeleton(f, cell.Rect{X: r.X, Y: r.Y + 6, W: r.W * 2 / 3, H: 1})
+			kit.Skeleton(f, cell.Rect{X: r.X, Y: r.Y + 8, W: r.W, H: 3})
+		}},
+		func(ev ui.Event) ui.Action {
+			if ev.Is("space") {
+				loaded = !loaded
 				return ui.Action{Kind: ui.Handled}
 			}
 			return ui.Action{}
