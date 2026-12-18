@@ -1593,9 +1593,6 @@ type NotifTarget struct {
 	// ClipboardAsk, when set, names a pane's clipboard write that waits for
 	// the user: activating the message allows it. See clipboard_osc52.go.
 	ClipboardAsk uint64
-	// DaemonRestart marks the version notice: activating it opens the
-	// restart dialog. See warnOnBuildMismatch.
-	DaemonRestart bool
 	// DaemonUpgrade marks the version notice that offers an upgrade:
 	// activating it opens the upgrade dialog. See upgrade_offer.go.
 	DaemonUpgrade bool

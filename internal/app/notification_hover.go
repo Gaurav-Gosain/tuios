@@ -148,10 +148,8 @@ func (m *OS) renderDockNotifTooltip() *lipgloss.Layer {
 	hint := "Click to show the full message."
 	if isClipboardAsk(msg.Target) {
 		hint = "Click to allow it."
-	} else if isRestartNotice(msg.Target) && msg.Target.DaemonUpgrade {
-		hint = "Click to see what changes. Press esc for later."
 	} else if isRestartNotice(msg.Target) {
-		hint = "Click to restart the daemon. Press esc for later."
+		hint = "Click to see what changes. Press esc for later."
 	} else if isInstallNotice(msg.Target) {
 		hint = "Click to install it. tuios asks you first."
 	} else if isFarOpenAsk(msg.Target) {
