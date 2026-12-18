@@ -5,7 +5,7 @@ import (
 	"os"
 	"sync"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 )
 
 var frameCheckPath = os.Getenv("TUIOS_FRAME_CHECK")
@@ -28,8 +28,8 @@ func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bo
 	if s.written >= frameCheckMax {
 		return
 	}
-	if s.scratch == nil || s.scratch.Width() != canvas.Width() || s.scratch.Height() != canvas.Height() {
-		s.scratch = &frameCanvas{Buffer: *uv.NewBuffer(canvas.Width(), canvas.Height())}
+	if s.scratch == nil || s.scratch.Tab != canvas.Tab || s.scratch.Width() != canvas.Width() || s.scratch.Height() != canvas.Height() {
+		s.scratch = newFrameCanvas(canvas.Tab, canvas.fx, canvas.Width(), canvas.Height())
 	}
 	fresh := s.scratch
 	held := m.heldSource(canvas, kept)
@@ -52,26 +52,27 @@ func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bo
 	if len(panes) == 1 && panes[0].lone && drawn == 0 {
 		paneText(fresh, &panes[0], held, m)
 	}
-	for y := range canvas.Lines {
-		for x := range canvas.Lines[y] {
-			a, b := &canvas.Lines[y][x], &fresh.Lines[y][x]
-			if !a.Equal(b) {
+	for y := range canvas.H {
+		drawnRow, freshRow := canvas.Row(y), fresh.Row(y)
+		for x := range drawnRow {
+			a, b := drawnRow[x], freshRow[x]
+			if a != b {
 				s.written++
 				reportFrameMiss(fmt.Sprintf("frame differs from a fresh compose at cell %d,%d (kept %v, %d panes from cells): drawn %q %+v, fresh %q %+v (%d layers)\n",
-					x, y, kept, len(panes), a.Content, a.Style, b.Content, b.Style, len(ordered)-1))
+					x, y, kept, len(panes), canvas.Tab.Text(a), canvas.Tab.StyleOf(a.Style), canvas.Tab.Text(b), canvas.Tab.StyleOf(b.Style), len(ordered)-1))
 				return
 			}
 		}
 	}
 }
 
-func paneText(fresh *frameCanvas, d *directPane, held *uv.Buffer, m *OS) {
+func paneText(fresh *frameCanvas, d *directPane, held *kcell.Buffer, m *OS) {
 	if d.held {
 		m.paneCells(fresh, d, false, nil, held)
 		return
 	}
 	r := paneContentRect(d.w).Intersect(fresh.Bounds())
-	uv.NewStyledString(d.w.Terminal.Render()).Draw(fresh, r)
+	fresh.drawText(r, d.w.Terminal.Render())
 }
 
 func reportFrameMiss(line string) {

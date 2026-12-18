@@ -414,8 +414,8 @@ func TestPiPFastPathMatchesTheCompositor(t *testing.T) {
 	fastPathDisabled = prev
 
 	grid := func(frame string) *frameCanvas {
-		c := &frameCanvas{Buffer: *uv.NewBuffer(m.Width, m.Height)}
-		uv.NewStyledString(frame).Draw(c, c.Bounds())
+		c := newTestCanvas(m.Width, m.Height)
+		c.drawString(frame)
 		return c
 	}
 	gf, gs := grid(fast), grid(slow)

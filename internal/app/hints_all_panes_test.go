@@ -250,7 +250,7 @@ func TestHintsAllPanesDrawOnEveryPane(t *testing.T) {
 		w := m.windowByID(p.windowID)
 		rect := paneContentRect(w)
 		x, y := rect.Min.X+match.labelAt.x, rect.Min.Y+match.labelAt.y
-		cell := canvas.Lines[y][x]
+		cell := *canvas.CellAt(x, y)
 		if cell.Content != match.label[:1] || packColor8(cell.Style.Bg) != packColor8(accent) {
 			t.Errorf("pane %s: the label %q of %q is not drawn at (%d,%d): got %+v",
 				p.windowID, match.label, match.text, x, y, cell)

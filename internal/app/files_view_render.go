@@ -7,6 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -14,7 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -403,7 +405,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal chromekit.Palette, s *filesSide, b f
 		m.filesGitDrawMark(c, pal, s, en, nameX+nameW, ry)
 		if s.marked(en.Name) {
 			c.text(b.x, ry, b.x+1, ckSeg{t: "▌", fg: pal.Accent})
-			c.restyle(nameX+1, ry, nameW, 1, func(cell *uv.Cell) { cell.Style.Fg = ckColor(pal.AccentBright) })
+			c.restyle(nameX+1, ry, nameW, 1, func(_ string, s *kcell.Style) { s.Fg = cellconv.Color(ckColor(pal.AccentBright)) })
 		}
 		if idx >= len(s.infos) {
 			continue

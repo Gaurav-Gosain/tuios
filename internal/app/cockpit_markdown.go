@@ -7,7 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -501,7 +502,7 @@ func ckWrapSegs(segs []ckSeg, width int) [][]ckSeg {
 				endWord()
 				endLine()
 				space = false
-			case r == ' ' && s.bg == nil && s.attrs&uv.AttrReverse == 0:
+			case r == ' ' && s.bg == nil && s.attrs&uint8(kcell.Reverse) == 0:
 				endWord()
 				space = true
 			default:

@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 	"tuios.dev/vt"
 )
 
@@ -188,7 +189,7 @@ type paneHold struct {
 	rect  image.Rectangle
 	drawn bool
 	pure  bool
-	saved *uv.Buffer
+	saved *kcell.Buffer
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -259,15 +260,15 @@ func (m *OS) directHeld(w *terminal.Window) bool {
 func (m *OS) saveHeldPane(canvas *frameCanvas, r image.Rectangle) {
 	r = r.Intersect(canvas.Bounds())
 	h := &m.directHold
-	if h.saved == nil || h.saved.Width() != canvas.Width() || h.saved.Height() != canvas.Height() {
-		h.saved = uv.NewBuffer(canvas.Width(), canvas.Height())
+	if h.saved == nil || h.saved.W != canvas.W || h.saved.H != canvas.H || h.saved.Tab != canvas.Tab {
+		h.saved = kcell.NewBuffer(canvas.W, canvas.H, canvas.Tab)
 	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		copy(h.saved.Lines[y][r.Min.X:r.Max.X], canvas.Lines[y][r.Min.X:r.Max.X])
+		copy(h.saved.Row(y)[r.Min.X:r.Max.X], canvas.Row(y)[r.Min.X:r.Max.X])
 	}
 }
 
-func (m *OS) heldSource(canvas *frameCanvas, kept bool) *uv.Buffer {
+func (m *OS) heldSource(canvas *frameCanvas, kept bool) *kcell.Buffer {
 	if kept {
 		return &canvas.Buffer
 	}
@@ -374,7 +375,7 @@ func (m *OS) copyDirectPane(canvas *frameCanvas, d *directPane, kept bool) {
 	}
 }
 
-func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []bool, held *uv.Buffer) {
+func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []bool, held *kcell.Buffer) {
 	w, screen := d.w, d.w.Terminal
 	r := paneContentRect(w).Intersect(canvas.Bounds())
 	mark := func(y int) {
@@ -383,10 +384,10 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 		}
 	}
 	if d.held {
-		if held != nil && held.Bounds().Eq(canvas.Bounds()) {
+		if held != nil && held.W == canvas.W && held.H == canvas.H && held.Tab == canvas.Tab {
 			for y := r.Min.Y; y < r.Max.Y; y++ {
-				dst, src := canvas.Lines[y][r.Min.X:r.Max.X], held.Lines[y][r.Min.X:r.Max.X]
-				if kept && termio.SameLine(dst, src) {
+				dst, src := canvas.Row(y)[r.Min.X:r.Max.X], held.Row(y)[r.Min.X:r.Max.X]
+				if kept && termio.SameRow(dst, src) {
 					continue
 				}
 				copy(dst, src)
@@ -400,19 +401,17 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 		m.paneRows(canvas, d, st, r, n, cols, kept, mark)
 		return
 	}
+	conv := m.uvCells.on(canvas.Tab)
 	for y := range n {
-		line := canvas.Lines[r.Min.Y+y]
+		line := canvas.Row(r.Min.Y + y)
 		changed := false
 		for x := range cols {
-			src := screen.CellAt(x, y)
-			if src == nil {
-				src = &uv.EmptyCell
-			}
+			c := conv.cell(screen.CellAt(x, y))
 			dst := &line[r.Min.X+x]
-			if kept && termio.SameCell(dst, src) {
+			if kept && *dst == c {
 				continue
 			}
-			*dst = *src
+			*dst = c
 			changed = true
 		}
 		if changed {
@@ -428,18 +427,19 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
+	conv := m.uvCells.on(canvas.Tab)
 	for y := range n {
 		s := st.RowStamp(y)
 		if !fresh && s == pd.stamps[y] {
 			continue
 		}
 		pd.stamps[y] = s
-		line := canvas.Lines[r.Min.Y+y][r.Min.X : r.Min.X+cols]
+		line := canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols]
 		if src := st.RowCells(y); len(src) >= cols {
-			copy(line, src[:cols])
+			conv.row(line, src[:cols])
 		} else {
 			for x := range line {
-				line[x] = uv.EmptyCell
+				line[x] = kcell.Blank
 			}
 		}
 		mark(r.Min.Y + y)

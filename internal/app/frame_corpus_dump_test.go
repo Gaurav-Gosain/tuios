@@ -7,7 +7,7 @@ import (
 
 func dumpFrame(c *frameCanvas) string {
 	var b strings.Builder
-	for y, line := range c.Lines {
+	for y, line := range c.testLines() {
 		var text strings.Builder
 		var runs []string
 		prev, start := "", 0

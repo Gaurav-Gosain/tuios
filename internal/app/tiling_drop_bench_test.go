@@ -6,7 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -69,7 +71,7 @@ func BenchmarkDropZoneRender(b *testing.B) {
 			if !m.dropZoneShown {
 				b.Fatalf("the zone is not shown: %+v", m.dropZone)
 			}
-			canvas := &frameCanvas{Buffer: *uv.NewBuffer(realCols, realRows)}
+			canvas := newTestCanvas(realCols, realRows)
 			inks := []color.Color{
 				nil,
 				color.RGBA{0x7a, 0xa2, 0xf7, 0xff},
@@ -80,24 +82,25 @@ func BenchmarkDropZoneRender(b *testing.B) {
 				ansi.IndexedColor(244),
 			}
 			grounds := []color.Color{nil, nil, nil, color.RGBA{0x41, 0x48, 0x68, 0xff}}
-			for y, row := range canvas.Lines {
+			for y := range canvas.H {
+				row := canvas.Row(y)
 				for x := range row {
-					row[x] = uv.Cell{Content: "x", Width: 1, Style: uv.Style{
-						Fg: inks[(x/3+y)%len(inks)],
-						Bg: grounds[(x/7+y)%len(grounds)],
-					}}
+					row[x] = kcell.Cell{Rune: 'x', Width: 1, Style: canvas.Tab.Style(kcell.Style{
+						Fg: cellconv.Color(inks[(x/3+y)%len(inks)]),
+						Bg: cellconv.Color(grounds[(x/7+y)%len(grounds)]),
+					})}
 				}
 			}
-			saved := make([]uv.Line, len(canvas.Lines))
-			for y, row := range canvas.Lines {
-				saved[y] = slices.Clone(row)
+			saved := make([][]kcell.Cell, canvas.H)
+			for y := range canvas.H {
+				saved[y] = slices.Clone(canvas.Row(y))
 			}
 			id := m.Windows[0].ID
 			land := m.dropZone.Land
 			b.ReportAllocs()
 			for b.Loop() {
 				for y := land.Y; y < land.Y+land.H; y++ {
-					copy(canvas.Lines[y][land.X:land.X+land.W], saved[y][land.X:land.X+land.W])
+					copy(canvas.Row(y)[land.X:land.X+land.W], saved[y][land.X:land.X+land.W])
 				}
 				m.applyDropZone(canvas, id)
 			}

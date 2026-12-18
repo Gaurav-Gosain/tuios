@@ -34,8 +34,9 @@ func surfaceOS(t *testing.T) (*OS, *terminal.Window, *terminal.Window) {
 
 func composedCells(m *OS) [][]uv.Cell {
 	canvas := m.GetCanvas(true)
-	out := make([][]uv.Cell, len(canvas.Lines))
-	for y, l := range canvas.Lines {
+	lines := canvas.testLines()
+	out := make([][]uv.Cell, len(lines))
+	for y, l := range lines {
 		out[y] = append([]uv.Cell(nil), l...)
 	}
 	return out
@@ -272,7 +273,7 @@ func TestWindowChromeBackgroundPaintsTheSharedBorderLine(t *testing.T) {
 	ink := lipgloss.Color("#ff0000")
 	line := lipgloss.NewStyle().Foreground(ink).Render("│\n│\n│")
 	compose := func() *frameCanvas {
-		canvas := &frameCanvas{Buffer: *uv.NewBuffer(20, 5)}
+		canvas := newTestCanvas(20, 5)
 		m.composeLayersIn(canvas, []*lipgloss.Layer{lipgloss.NewLayer(line).X(4).Y(1).Z(5).ID("sep-1-4")}, 0)
 		return canvas
 	}
@@ -347,7 +348,7 @@ func TestBackgroundsOffAllocateNothing(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() { _ = m.frameGrounds() }); n != 0 {
 		t.Errorf("resolving cached backgrounds allocates %.0f times", n)
 	}
-	canvas := &frameCanvas{Buffer: *uv.NewBuffer(80, 24)}
+	canvas := newTestCanvas(80, 24)
 	canvas.ClearTo(ground{})
 	if n := testing.AllocsPerRun(100, func() { canvas.ClearTo(ground{}) }); n != 0 {
 		t.Errorf("clearing the canvas with the desktop off allocates %.0f times", n)

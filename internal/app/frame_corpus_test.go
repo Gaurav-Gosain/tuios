@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -70,6 +71,9 @@ func TestFrameCorpus(t *testing.T) {
 	}
 	for _, sc := range scenes {
 		t.Run(sc.name, func(t *testing.T) {
+			if sc.name == "help" && runtime.GOOS != "linux" {
+				t.Skip("the help lists this system's key names, and the golden holds the Linux ones")
+			}
 			m := sc.build(t)
 			m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
 			t.Cleanup(m.CloseScreen)

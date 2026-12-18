@@ -28,10 +28,15 @@ type motionState struct {
 	due     []time.Time
 	drawn   time.Time
 
-	scrim   cellShade
-	shadow  cellShade
-	fade    cellShade
-	shimmer cellShade
+	scrim  cellShade
+	shadow cellShade
+	fade   cellShade
+
+	scrimText, scrimBlank styleMap[scrimKey]
+	dialogMap             styleMap[shadeKey]
+	shimmerFaint          styleMap[uint64]
+	shimmerBold           styleMap[uint64]
+	shimmer               cellShade
 
 	rail []shimmerSpan
 }
@@ -264,10 +269,10 @@ func (m *OS) applyFade(canvas *frameCanvas, id string, bounds image.Rectangle, n
 	s.run.have = false
 	r := bounds.Intersect(canvas.Bounds())
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		line := canvas.Lines[y]
+		line := canvas.Row(y)
 		for x := r.Min.X; x < r.Max.X; x++ {
-			if cell := &line[x]; cell.Content != "" {
-				s.dimCell(cell, level)
+			if c := &line[x]; c.Width != 0 {
+				c.Style = s.dimID(canvas.Tab, c.Style, level)
 			}
 		}
 	}

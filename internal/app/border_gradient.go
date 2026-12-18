@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -114,11 +116,16 @@ func (m *OS) applyBorderGradient(canvas *frameCanvas, region image.Rectangle, of
 		if !(image.Point{x, y}).In(region) {
 			return
 		}
-		cell := canvas.CellAt(x, y)
-		if cell == nil || !same(cell.Style.Fg) || cell.Content == capL || cell.Content == capR {
+		c := &canvas.Row(y)[x]
+		st := canvas.Tab.StyleOf(c.Style)
+		if !same(cellconv.ToColor(st.Fg)) {
 			return
 		}
-		cell.Style.Fg = level(x, y)
+		if text := canvas.Tab.Text(*c); text == capL || text == capR {
+			return
+		}
+		st.Fg = cellconv.Color(level(x, y))
+		c.Style = canvas.Tab.Style(st)
 	}
 	top, bottom := rect.Min.Y, rect.Max.Y-1
 	for x := region.Min.X; x < region.Max.X; x++ {

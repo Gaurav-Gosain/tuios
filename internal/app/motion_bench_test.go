@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -55,17 +55,17 @@ func BenchmarkShimmerApply(b *testing.B) {
 	if len(m.motion.rail) == 0 {
 		b.Fatal("the rail recorded no working row")
 	}
-	canvas := &frameCanvas{Buffer: *uv.NewBuffer(m.Width, m.Height)}
+	canvas := newTestCanvas(m.Width, m.Height)
 	for y, line := range lines {
-		uv.NewStyledString(line).Draw(canvas, image.Rect(0, y, m.Width, y+1))
+		canvas.drawText(image.Rect(0, y, m.Width, y+1), line)
 	}
-	var saved [][]uv.Cell
+	var saved [][]kcell.Cell
 	for _, sp := range m.motion.rail {
-		saved = append(saved, append([]uv.Cell(nil), canvas.Lines[sp.y][sp.x0:sp.x1]...))
+		saved = append(saved, append([]kcell.Cell(nil), canvas.Row(sp.y)[sp.x0:sp.x1]...))
 	}
 	restore := func() {
 		for i, sp := range m.motion.rail {
-			copy(canvas.Lines[sp.y][sp.x0:sp.x1], saved[i])
+			copy(canvas.Row(sp.y)[sp.x0:sp.x1], saved[i])
 		}
 	}
 	now := time.Now()

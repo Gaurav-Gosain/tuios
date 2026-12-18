@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
 
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
@@ -17,9 +19,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-func spotlightTestCanvas(t testing.TB, w, h int) *lipgloss.Canvas {
+func spotlightTestCanvas(t testing.TB, w, h int) *frameCanvas {
 	t.Helper()
-	canvas := lipgloss.NewCanvas(w, h)
+	canvas := newTestCanvas(w, h)
 	fg := color.RGBA{R: 200, G: 200, B: 200, A: 0xFF}
 	bg := color.RGBA{R: 40, G: 40, B: 60, A: 0xFF}
 	const word = "hello world "
@@ -30,7 +32,7 @@ func spotlightTestCanvas(t testing.TB, w, h int) *lipgloss.Canvas {
 				Width:   1,
 				Style:   uv.Style{Fg: fg, Bg: bg},
 			}
-			canvas.SetCell(x, y, &cell)
+			setTestCell(canvas, x, y, &cell)
 		}
 	}
 	return canvas
@@ -38,12 +40,10 @@ func spotlightTestCanvas(t testing.TB, w, h int) *lipgloss.Canvas {
 
 func newSpotlightTestState() *spotlightState { return &spotlightState{} }
 
-func spotlightRestore(canvas *lipgloss.Canvas, fg, bg color.Color) {
-	for y := range canvas.Height() {
-		for x := range canvas.Width() {
-			cell := canvas.CellAt(x, y)
-			cell.Style.Fg, cell.Style.Bg, cell.Style.Attrs = fg, bg, 0
-		}
+func spotlightRestore(canvas *frameCanvas, fg, bg color.Color) {
+	id := canvas.Tab.Style(kcell.Style{Fg: cellconv.Color(fg), Bg: cellconv.Color(bg)})
+	for i := range canvas.Cells {
+		canvas.Cells[i].Style = id
 	}
 }
 
@@ -72,15 +72,15 @@ func TestSpotlightAllocatesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		theme   string
-		canvas  func(t testing.TB, w, h int) *lipgloss.Canvas
-		restore func(canvas *lipgloss.Canvas)
+		canvas  func(t testing.TB, w, h int) *frameCanvas
+		restore func(canvas *frameCanvas)
 	}{
 		{"themed", "catppuccin_mocha", spotlightTestCanvas,
-			func(c *lipgloss.Canvas) { spotlightRestore(c, fg, bg) }},
+			func(c *frameCanvas) { spotlightRestore(c, fg, bg) }},
 		{"mixed", "", spotlightMixedCanvas,
-			func(c *lipgloss.Canvas) { spotlightRestoreMixed(c, inks) }},
+			func(c *frameCanvas) { spotlightRestoreMixed(c, inks) }},
 		{"faint", "", spotlightTestCanvas,
-			func(c *lipgloss.Canvas) { spotlightRestore(c, basic, nil) }},
+			func(c *frameCanvas) { spotlightRestore(c, basic, nil) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withTheme(t, tc.theme)
@@ -111,9 +111,9 @@ func leastAllocsPerRun(f func()) float64 {
 	return allocs
 }
 
-func spotlightMixedCanvas(t testing.TB, w, h int) *lipgloss.Canvas {
+func spotlightMixedCanvas(t testing.TB, w, h int) *frameCanvas {
 	t.Helper()
-	canvas := lipgloss.NewCanvas(w, h)
+	canvas := newTestCanvas(w, h)
 	var rgba color.Color = color.RGBA{R: 200, G: 200, B: 200, A: 0xFF}
 	var cube color.Color = ansi.IndexedColor(214)
 	var basic color.Color = ansi.BasicColor(2)
@@ -126,17 +126,21 @@ func spotlightMixedCanvas(t testing.TB, w, h int) *lipgloss.Canvas {
 				Width:   1,
 				Style:   uv.Style{Fg: inks[(x/8+y)%len(inks)]},
 			}
-			canvas.SetCell(x, y, &cell)
+			setTestCell(canvas, x, y, &cell)
 		}
 	}
 	return canvas
 }
 
-func spotlightRestoreMixed(canvas *lipgloss.Canvas, inks []color.Color) {
-	for y := range canvas.Height() {
-		for x := range canvas.Width() {
-			cell := canvas.CellAt(x, y)
-			cell.Style.Fg, cell.Style.Bg, cell.Style.Attrs = inks[(x/8+y)%len(inks)], nil, 0
+func spotlightRestoreMixed(canvas *frameCanvas, inks []color.Color) {
+	var ids [8]uint16
+	for i := range min(len(inks), len(ids)) {
+		ids[i] = canvas.Tab.Style(kcell.Style{Fg: cellconv.Color(inks[i])})
+	}
+	for y := range canvas.H {
+		row := canvas.Row(y)
+		for x := range row {
+			row[x].Style = ids[(x/8+y)%len(inks)]
 		}
 	}
 }
@@ -298,7 +302,7 @@ func BenchmarkSpotlightFrame(b *testing.B) {
 	}
 }
 
-func cellStyleAt(canvas *lipgloss.Canvas, x, y int) uv.Style {
+func cellStyleAt(canvas *frameCanvas, x, y int) uv.Style {
 	return canvas.CellAt(x, y).Style
 }
 
@@ -339,18 +343,18 @@ func TestSpotlightLeavesWideGlyphPlaceholdersAlone(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			withTheme(t, themeID)
-			canvas := lipgloss.NewCanvas(20, 3)
+			canvas := newTestCanvas(20, 3)
 			wide := uv.Cell{
 				Content: "世",
 				Width:   2,
 				Style:   uv.Style{Fg: color.RGBA{R: 200, G: 200, B: 200, A: 0xFF}},
 			}
-			canvas.SetCell(10, 1, &wide)
+			setTestCell(canvas, 10, 1, &wide)
 
 			newSpotlightTestState().apply(canvas, 0, 0, 2, 60, true, [2]spotlightSpan{})
 
-			if placeholder := canvas.CellAt(11, 1); !placeholder.IsZero() {
-				t.Errorf("the placeholder after a wide glyph was written to: %+v", *placeholder)
+			if placeholder := canvas.Row(1)[11]; placeholder.Width != 0 || placeholder.Rune != 0 {
+				t.Errorf("the placeholder after a wide glyph was written to: %+v", placeholder)
 			}
 		})
 	}
@@ -374,8 +378,8 @@ func spotlightBrightness(t *testing.T, c color.Color) float64 {
 // with, on every theme.
 func TestSpotlightDimsALightThemeDownwards(t *testing.T) {
 	withTheme(t, "catppuccin_latte")
-	canvas := lipgloss.NewCanvas(80, 24)
-	canvas.SetCell(2, 2, &uv.Cell{Content: "x", Width: 1})
+	canvas := newTestCanvas(80, 24)
+	setTestCell(canvas, 2, 2, &uv.Cell{Content: "x", Width: 1})
 
 	newSpotlightTestState().apply(canvas, 40, 12, 8, config.SpotlightDefaultDim, false, [2]spotlightSpan{})
 

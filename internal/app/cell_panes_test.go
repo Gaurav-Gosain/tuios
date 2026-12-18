@@ -146,9 +146,10 @@ func canvasDiff(a, b *frameCanvas) string {
 	if a.Width() != b.Width() || a.Height() != b.Height() {
 		return fmt.Sprintf("sizes differ: %dx%d and %dx%d", a.Width(), a.Height(), b.Width(), b.Height())
 	}
-	for y := range a.Lines {
-		for x := range a.Lines[y] {
-			ca, cb := &a.Lines[y][x], &b.Lines[y][x]
+	al, bl := a.testLines(), b.testLines()
+	for y := range al {
+		for x := range al[y] {
+			ca, cb := &al[y][x], &bl[y][x]
 			if !ca.Equal(cb) {
 				return fmt.Sprintf("cell %d,%d: from cells %q %+v, from text %q %+v", x, y, ca.Content, ca.Style, cb.Content, cb.Style)
 			}
@@ -171,9 +172,10 @@ type writerFunc func([]byte) (int, error)
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func hostDiff(host *vt.Emulator, c *frameCanvas) string {
-	for y := range c.Lines {
-		for x := range c.Lines[y] {
-			want := &c.Lines[y][x]
+	cl := c.testLines()
+	for y := range cl {
+		for x := range cl[y] {
+			want := &cl[y][x]
 			if want.Width == 0 {
 				continue
 			}
