@@ -15,6 +15,8 @@ func TestClassCases(t *testing.T) {
 		{"go", "a.b.c(x)", "a[p .][py b][p .][nf c][p (]x[p )]\n"},
 		{"swift", "x = .idle", "x [o = ][p .]idle\n"},
 		{"python", "from a.b import c", "[kn from ]a[p .]b [kn import ]c\n"},
+		{"javascript", "x = {a: 1, b: this}", "x [o = ][p {][py a][p : ][mi 1][p , ]b[p : ][bp this][p }]\n"},
+		{"rust", "fn f(&self) -> Option<u8>", "[kd fn ][nf f][p (][o &][bp self][p ) ][o -> ][nc Option][o <][kt u8][o >]\n"},
 		{"rust", "v.parse::<i64>()", "v[p .][nf parse][p ::][o <][kt i64][o >][p ()]\n"},
 	}
 	for _, c := range cases {

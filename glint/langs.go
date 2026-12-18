@@ -281,7 +281,7 @@ var goSpec = codeSpec{
 }
 
 var rustSpec = codeSpec{
-	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall | fProp,
+	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall | fProp | fKeyBrace,
 	memberKw: "await",
 	line:     []string{"//"},
 	docs:     []string{"///", "//!"},
@@ -296,10 +296,12 @@ var rustSpec = codeSpec{
 		{c: KeywordDeclaration, words: "fn", role: roleFunc},
 		{c: KeywordDeclaration, words: "struct enum trait type union impl mod", role: roleType},
 		{c: KeywordNamespace, words: "use crate super"},
-		{c: Keyword, words: "self Self", role: roleValue},
+		{c: NameBuiltinPseudo, words: "self", role: roleValue},
+		{c: Keyword, words: "Self", role: roleValue},
 		{c: KeywordConstant, words: "true false", role: roleValue},
 		{c: KeywordType, words: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str"},
-		{c: NameBuiltin, words: "Box Vec String Option Result drop"},
+		{c: NameClass, words: "Box Vec String Option Result"},
+		{c: NameBuiltin, words: "drop"},
 		{c: NameConstant, words: "Some None Ok Err", role: roleValue},
 	},
 }
@@ -329,7 +331,7 @@ var pythonSpec = codeSpec{
 	},
 }
 
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp
+const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
 
 var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},
@@ -342,7 +344,7 @@ var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 }, startX: "$", extra: "$"}
 var tsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
@@ -356,7 +358,7 @@ var tsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
 	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
@@ -373,7 +375,7 @@ var jsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blo
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 }, startX: "$", extra: "$"}
 var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
@@ -387,7 +389,7 @@ var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blo
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
 	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},

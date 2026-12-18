@@ -42,6 +42,8 @@ const (
 	fLowerConst
 	fNoMemberCall
 	fProp
+	fKeyColon
+	fKeyBrace
 )
 
 const (
@@ -204,7 +206,7 @@ func (sp *codeSpec) setup() {
 			sp.cb[b] |= cbAffix | cbSlowAfter
 		}
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp | fKeyColon | fKeyBrace)
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
@@ -473,6 +475,8 @@ func (c *cs) code(i int, stop byte) int {
 					if nb == ':' && hasAt(s, j, "::<") {
 						cls = NameFunction
 					}
+				case flags&(fKeyColon|fKeyBrace) != 0 && (nb == ':' || nb == '?') && c.keyName(i, j):
+					cls = NameProperty
 				}
 			case aSpace:
 				for j < len(s) && isSpace(s[j]) {
@@ -684,6 +688,8 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 			return NameFunction, j
 		}
 		return NameProperty, j
+	case flags&(fKeyColon|fKeyBrace) != 0 && c.keyName(i, j):
+		return NameProperty, j
 	case flags&fLowerConst != 0 && isLower(s[i]):
 		if j+1 < len(s) && s[j] == '/' && isDigit(s[j+1]) {
 			return NameFunction, j
@@ -700,6 +706,21 @@ func (c *cs) prop(i int) bool {
 	}
 	b := s[i-2]
 	return isWord(b) || b == ')' || b == ']' || b == '?' || b == '!'
+}
+
+func (c *cs) keyName(i, j int) bool {
+	s := c.s
+	if j < len(s) && s[j] == '?' {
+		j++
+	}
+	if j >= len(s) || s[j] != ':' || j+1 < len(s) && s[j+1] == ':' {
+		return false
+	}
+	k := i - 1
+	for k >= 0 && isSpace(s[k]) {
+		k--
+	}
+	return k < 0 && c.sp.flags&fKeyColon != 0 || k >= 0 && s[k] == '{'
 }
 
 func (c *cs) identEnd(j int) int {
