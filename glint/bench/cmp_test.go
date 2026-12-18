@@ -65,7 +65,7 @@ func loadFiles(tb testing.TB) []file {
 			src := strings.ReplaceAll(string(data), "\r\n", "\n")
 			src = strings.TrimSuffix(src, "\n")
 			f := file{lang: d.Name(), path: p, lines: strings.Split(src, "\n")}
-			f.ref = loadRef(p+".ref", f.lines)
+			f.ref = loadRef(p+refExt, f.lines)
 			out = append(out, f)
 		}
 	}
@@ -95,7 +95,7 @@ func loadRef(path string, lines []string) [][]byte {
 		if r >= len(ref) {
 			continue
 		}
-		c := refClass(f[3])
+		c := refClass(refName(f[3]))
 		for j := s; j < e && j < len(ref[r]); j++ {
 			ref[r][j] = c
 		}
