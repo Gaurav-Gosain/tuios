@@ -109,8 +109,6 @@ func reachSections(t *testing.T) []bindingSection {
 		{name: "files", binds: k.Files, modes: bothModes, newOS: reachFilesViewOS},
 		{name: "copy_mode", binds: k.CopyMode, modes: bothModes, newOS: reachCopyModeOS},
 		{name: "review", binds: k.Review, modes: bothModes, newOS: reachReviewOS},
-		// Hover help's keys answer in either mode while it is up, ahead of
-		// the pane.
 		{name: "help", binds: k.Help, modes: bothModes, newOS: reachHelpOS},
 	}
 }
@@ -235,10 +233,6 @@ func TestHoverHelpShadowsNoDefaultBinding(t *testing.T) {
 	checkDefaultBindingsReach(t, true)
 }
 
-// checkDefaultBindingsReach presses every default key of every section in
-// every mode it is live in, and checks the key ran its action. With helpUp,
-// hover help is turned on in each fixture first, and its own section is
-// skipped.
 func checkDefaultBindingsReach(t *testing.T, helpUp bool) {
 	t.Helper()
 	k := config.DefaultConfig().Keybindings

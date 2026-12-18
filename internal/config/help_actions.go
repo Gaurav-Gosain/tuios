@@ -16,13 +16,6 @@ const (
 	ActionHelpKeys        = "help_keys"
 )
 
-// getDefaultHelpKeybinds returns hover help's keys. Help keys are read ahead
-// of every other route while the explainer is up, so no default here is a key
-// another table binds: the shifted arrows were, and took the pane's scroll,
-// copy mode's word moves and the rail's reorder. ctrl+alt with the arrows
-// walks, left and right between the components, down and up into a
-// component's parts and back out. ctrl+alt with the pages scrolls a long
-// explanation, and alt+shift+h shows every key of the target.
 func getDefaultHelpKeybinds() map[string][]string {
 	return map[string][]string{
 		ActionHelpNext:       {"ctrl+alt+right"},

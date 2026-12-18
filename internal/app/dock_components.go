@@ -429,13 +429,11 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			if seg.meters {
 				text = meterStyle.Render(strings.Join(meters, " "))
 				width = lipgloss.Width(text)
-				// The readouts share one segment but are separate parts, so
-				// each one records the columns it alone occupies.
 				px := x
 				for i, part := range meters {
-					pw := lipgloss.Width(part) // the style adds only its margin, once, after the last
+					pw := lipgloss.Width(part)
 					helpHits = append(helpHits, dockCustomHit{X0: px, X1: px + pw, Name: meterNames[i]})
-					px += pw + 1 // the space joining the readouts
+					px += pw + 1
 				}
 			}
 			if seg.buttons {

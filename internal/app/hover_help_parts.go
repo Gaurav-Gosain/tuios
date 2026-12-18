@@ -9,14 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-// The rail and the panes as hover help explains them. The rail's parts are
-// its sections, read from the bands the last frame drew them in; a pane's
-// parts are its title bar and its body, read from the pane's own geometry.
-
-// helpScopedKeys is the first key the config binds to each action of one
-// table, with the description that action has in its scope. These keys act
-// only while that scope has the keyboard, such as the rail after the leader
-// then e.
 func (m *OS) helpScopedKeys(table config.Table, scope string, actions ...string) []helpKey {
 	if m.KeybindRegistry == nil {
 		return nil
@@ -37,8 +29,6 @@ func (m *OS) helpScopedKeys(table config.Table, scope string, actions ...string)
 	return out
 }
 
-// helpRailBand is the primary rail's column on this frame, or the zero
-// rectangle when the rail is hidden.
 func (m *OS) helpRailBand() image.Rectangle {
 	w := m.GetSidebarWidth()
 	if w <= 0 {
@@ -49,9 +39,6 @@ func (m *OS) helpRailBand() image.Rectangle {
 	return image.Rect(x, top, x+w, top+m.ViewUsableHeight())
 }
 
-// helpRailComponents is the rail and one part per section the last frame
-// drew. A hidden rail keeps a component with no rectangle, so the walk still
-// reaches the key that shows it.
 func (m *OS) helpRailComponents() []helpComponent {
 	rect := m.helpRailBand()
 	position := m.Settings.SidebarPosition
@@ -105,7 +92,6 @@ func (m *OS) helpRailComponents() []helpComponent {
 	return out
 }
 
-// helpRailSection explains one section of the rail.
 func (m *OS) helpRailSection(s sidebarSection, rect image.Rectangle) helpComponent {
 	c := helpComponent{parent: "rail", rect: rect}
 	moves := m.helpScopedKeys(config.TableSidebar, config.ScopeSidebar,
@@ -171,8 +157,6 @@ func (m *OS) helpRailSection(s sidebarSection, rect image.Rectangle) helpCompone
 	return c
 }
 
-// helpPaneComponents is every pane on the current workspace, each with its
-// title bar, when it draws one, and its body.
 func (m *OS) helpPaneComponents() []helpComponent {
 	var out []helpComponent
 	for _, w := range m.Windows {
@@ -191,7 +175,6 @@ func (m *OS) helpPaneComponents() []helpComponent {
 		if !body.Empty() {
 			out = append(out, m.helpPaneBodyComponent(w, body))
 		}
-		// One above the desktop, so a pane at Z 0 still covers it.
 		for i := first; i < len(out); i++ {
 			out[i].layer = HitZ(w) + 1
 		}
@@ -199,8 +182,6 @@ func (m *OS) helpPaneComponents() []helpComponent {
 	return out
 }
 
-// helpPaneRects is where a pane, its title bar and its body are on screen. A
-// tiled pane is borderless and has no title bar of its own.
 func (m *OS) helpPaneRects(w *terminal.Window) (pane, title, body image.Rectangle) {
 	pane = image.Rect(w.X, w.Y, w.X+w.Width, w.Y+w.Height)
 	off := w.BorderOffset()
@@ -221,7 +202,6 @@ func (m *OS) helpPaneRects(w *terminal.Window) (pane, title, body image.Rectangl
 	return pane, title, body
 }
 
-// helpPaneName is the name a pane's pages call it by.
 func helpPaneName(w *terminal.Window) string {
 	if name := w.Title(); name != "" {
 		return name
@@ -229,8 +209,6 @@ func helpPaneName(w *terminal.Window) string {
 	return w.ID
 }
 
-// helpShellQuote quotes a pane name for a shell line, so a name with spaces
-// reaches the CLI as one argument.
 func helpShellQuote(s string) string {
 	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`!*?[]{}()<>|&;#~") {
 		return s

@@ -14,76 +14,35 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-// Hover help explains one component of the screen at a time: the one under
-// the pointer, or the one the person walks to with the help keys. The leader
-// then h (toggle_hover_help) turns it on and off; nothing else closes it.
-//
-// It is a view, not a mode. The explainer is drawn beside its target and owns
-// no input: a key that is not one of the help keys reaches the pane, a click
-// reaches whatever it lands on, and motion picks the target and then goes on
-// to whatever wants it. The help keys are all modified (ctrl+alt and the
-// arrows by default), so none of them is a key a shell needs bare, and no
-// other table binds them. The explainer follows the layout those keys and
-// clicks leave.
-//
-// The explainer is the theme's panel ground with no border, placed above or
-// below its target and never over it. At 16 colours the ground is the
-// terminal's own, so a blank cell keeps it apart from the target.
-
-// helpKey is one line of a key list as the explainer shows it: the whole
-// press, chord included, and what it does.
 type helpKey struct {
 	press string
 	desc  string
-	// dead says the key cannot act now, so it is drawn greyed out.
-	dead bool
+	dead  bool
 }
 
-// helpComponent is one target hover help can explain. parent is empty for a
-// component and names the component for a part. rect is in screen cells, and
-// empty for a component with nothing on screen to point at.
 type helpComponent struct {
 	id      string
 	parent  string
 	title   string
 	purpose string
-	// values are the labels a readout can show, in their own section.
-	values []helpKey
-	// rows are the current members of a group, such as the minimized panes
-	// the dock drew.
-	rows []helpKey
-	// keys are the main keys; allKeys is the whole set help_keys shows.
+	values  []helpKey
+	rows    []helpKey
 	keys    []helpKey
 	allKeys []helpKey
 	cli     []string
 	rect    image.Rectangle
-	// layer is the rank the part is drawn at: the desktop at the bottom, each
-	// pane at its HitZ above it, and the dock and the rail over every pane.
-	// The pointer picks from the highest layer under it first.
-	layer int
+	layer   int
 }
 
-// helpLayerChrome is the layer of the dock and the rail, drawn over the panes.
 const helpLayerChrome = math.MaxInt
 
-// hoverHelpState is hover help's state on one client.
 type hoverHelpState struct {
-	on bool
-	// target is the id of the component or part being explained.
-	target string
-	// showKeys says the explainer lists every key of the target rather than
-	// its account and main keys.
+	on       bool
+	target   string
 	showKeys bool
-	// rect is where the explainer was drawn on the last frame. Motion over it
-	// is ignored, so reading it does not change the target, and the wheel
-	// scrolls it only there.
-	rect image.Rectangle
-	// scroll is the first body line shown when the explanation is taller than
-	// the screen allows.
-	scroll int
-	// comps is the target list the last frame drew, so motion and the walk
-	// keys do not rebuild every page.
-	comps []helpComponent
+	rect     image.Rectangle
+	scroll   int
+	comps    []helpComponent
 }
 
 // HoverHelpOn reports whether hover help is up.
@@ -101,9 +60,6 @@ func (m *OS) ToggleHoverHelp() {
 	m.helpInvalidate()
 }
 
-// helpStartTarget is the target hover help opens on: the smallest component
-// under the last place the pointer was seen, or the first component when the
-// pointer was never seen.
 func (m *OS) helpStartTarget() string {
 	comps := m.helpComponents()
 	if x, y := m.PointerSeen(); x > 0 || y > 0 {
@@ -117,14 +73,11 @@ func (m *OS) helpStartTarget() string {
 	return ""
 }
 
-// helpInvalidate makes the next frame compose rather than serve the last one.
 func (m *OS) helpInvalidate() {
 	m.cachedViewContent = ""
 	m.renderSkipped = false
 }
 
-// helpComponents is the target list of the frame already drawn, or a fresh
-// one when none has been built.
 func (m *OS) helpComponents() []helpComponent {
 	if m.hoverHelp.comps == nil {
 		m.hoverHelp.comps = m.buildHelpComponents()
@@ -132,7 +85,6 @@ func (m *OS) helpComponents() []helpComponent {
 	return m.hoverHelp.comps
 }
 
-// helpSet moves the explainer to a new target, from the top of its page.
 func (m *OS) helpSet(id string) {
 	m.hoverHelp.target = id
 	m.hoverHelp.scroll = 0
@@ -221,8 +173,6 @@ func (m *OS) HelpToggleKeys() {
 // HelpHoverAt makes the smallest target under the pointer the one explained.
 // Motion over the explainer itself is ignored.
 func (m *OS) HelpHoverAt(x, y int) {
-	// Under an open leader menu the pointer is not choosing a target: the
-	// explainer comes back on the one it left.
 	if !m.hoverHelp.on || m.MenuOpen() {
 		return
 	}
@@ -241,9 +191,6 @@ func (m *OS) HelpExplainerAt(x, y int) bool {
 	return m.hoverHelp.on && image.Pt(m.ScreenPoint(x, y)).In(m.hoverHelp.rect)
 }
 
-// helpSmallestAt is the target under p: of the parts holding p on the highest
-// layer, the one with the smallest rectangle. Comparing sizes alone picked a
-// smaller pane, or its title bar, through a floating pane drawn over it.
 func helpSmallestAt(comps []helpComponent, p image.Point) string {
 	best, bestLayer, bestArea := "", 0, 0
 	for _, c := range comps {
@@ -310,10 +257,6 @@ func helpSibling(comps []helpComponent, cur helpComponent, delta int) (helpCompo
 	return helpComponent{}, false
 }
 
-// helpKeys is the first live press of each named action, chord included, with
-// the description the rest of the interface shows for it. An action with no
-// live press is left out, so the explainer never promises a key that does
-// nothing.
 func (m *OS) helpKeys(actions ...string) []helpKey {
 	if m.KeybindRegistry == nil {
 		return nil
@@ -334,9 +277,6 @@ func (m *OS) helpKeys(actions ...string) []helpKey {
 	return out
 }
 
-// helpOwnKey is the first key the config binds to one of hover help's own
-// actions, as the explainer writes it, or "" when the config leaves it
-// unbound.
 func (m *OS) helpOwnKey(action string) string {
 	if m.KeybindRegistry == nil {
 		return ""
@@ -349,8 +289,6 @@ func (m *OS) helpOwnKey(action string) string {
 	return ""
 }
 
-// helpPressLabel writes a press for a person the way the which-key menu does,
-// each key of a chord apart.
 func helpPressLabel(press string) string {
 	parts := strings.Fields(press)
 	for i := range parts {
@@ -359,8 +297,6 @@ func helpPressLabel(press string) string {
 	return strings.Join(parts, " ")
 }
 
-// helpToggleChord is the chord that turns hover help off, which is the one
-// that turned it on, with the leader the config sets. Empty when unbound.
 func (m *OS) helpToggleChord() string {
 	if m.KeybindRegistry == nil {
 		return ""
@@ -380,10 +316,6 @@ func helpCap(keys []helpKey, n int) []helpKey {
 	return keys[:n]
 }
 
-// buildHelpComponents is every target the frame can explain. The dock's
-// parts come from the cells its last pass recorded: where a cell is is a fact
-// about the painted frame, and recomputing it from settings would name a
-// rectangle the person is not looking at.
 func (m *OS) buildHelpComponents() []helpComponent {
 	comps := make([]helpComponent, 0, 24)
 	comps = append(comps, m.helpDockComponents()...)
@@ -396,7 +328,6 @@ func (m *OS) buildHelpComponents() []helpComponent {
 	return comps
 }
 
-// helpDockComponents is the dock and the parts its last frame drew.
 func (m *OS) helpDockComponents() []helpComponent {
 	dock := m.helpDockComponent()
 	out := []helpComponent{dock}
@@ -435,8 +366,6 @@ func (m *OS) helpDockComponents() []helpComponent {
 			image.Rect(m.dockOverflowHit.X0, m.dockOverflowHit.Y, m.dockOverflowHit.X1, m.dockOverflowHit.Y+1)))
 	}
 
-	// Every other named cell the dock drew is one part, in draw order. A cell
-	// that belongs to a group above is skipped rather than explained twice.
 	seen := map[string]bool{
 		config.DockComponentWorkspaces:      true,
 		config.DockComponentWindows:         true,
@@ -455,8 +384,6 @@ func (m *OS) helpDockComponents() []helpComponent {
 	return out
 }
 
-// helpDockBand is the dock's rows on this frame, or the zero rectangle when
-// the dock is hidden.
 func (m *OS) helpDockBand() image.Rectangle {
 	height := m.Settings.DockHeight()
 	if m.Settings.DockbarPosition == "hidden" || height <= 0 {
@@ -468,8 +395,6 @@ func (m *OS) helpDockBand() image.Rectangle {
 	return image.Rect(0, m.GetRenderHeight()-height, m.GetRenderWidth(), m.GetRenderHeight())
 }
 
-// helpDockComponent is the bar itself. A hidden dock keeps a component with
-// no rectangle, so the walk still reaches the setting that shows it.
 func (m *OS) helpDockComponent() helpComponent {
 	rect := m.helpDockBand()
 	purpose := "The dock is the status bar: the mode pill, the workspace strip, " +
@@ -508,8 +433,6 @@ func (m *OS) helpDockComponent() helpComponent {
 	}
 }
 
-// helpDockCellComponent explains one dock cell. A custom or plugin cell names
-// where it came from; a built-in names its own setting.
 func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) helpComponent {
 	c := helpComponent{id: "dock/" + name, parent: parent, rect: rect}
 	switch {
@@ -662,8 +585,6 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 	return c
 }
 
-// helpDesktopComponent is the desktop behind the panes. It is last, and its
-// rectangle is the whole screen, so anything smaller under the pointer wins.
 func (m *OS) helpDesktopComponent() helpComponent {
 	return helpComponent{
 		id:    "desktop",
@@ -687,7 +608,6 @@ func (m *OS) helpDesktopComponent() helpComponent {
 	}
 }
 
-// helpRectUnion is the smallest rectangle holding every non-empty rect.
 func helpRectUnion(rects []image.Rectangle) image.Rectangle {
 	var out image.Rectangle
 	for _, r := range rects {
@@ -696,13 +616,8 @@ func helpRectUnion(rects []image.Rectangle) image.Rectangle {
 	return out
 }
 
-// helpLayerID is the compositor id of the explainer.
 const helpLayerID = "hover-help"
 
-// renderHoverHelp draws the explainer for the target. It runs after the dock
-// has drawn, so the rectangles it places against are the ones on screen. It
-// stands aside while the leader or one of its menus waits for a key: that
-// menu is the next thing read, and two overlays would compete for one glance.
 func (m *OS) renderHoverHelp() *lipgloss.Layer {
 	h := &m.hoverHelp
 	if !h.on || m.MenuOpen() {
@@ -727,8 +642,6 @@ func (m *OS) renderHoverHelp() *lipgloss.Layer {
 	body := m.helpSectionLines(cur, inner, pal)
 	footer := m.helpFooterLines(comps, cur, inner, pal, false)
 
-	// The explainer is never taller than the screen. The heading and the
-	// footer stay, and the body between them scrolls.
 	limit := max(m.GetRenderHeight()-3, 3)
 	room := limit - len(header) - 1 - len(footer)
 	if room < 1 {
@@ -756,14 +669,10 @@ func (m *OS) renderHoverHelp() *lipgloss.Layer {
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))
 	boxW, boxH := lipgloss.Width(box), lipgloss.Height(box)
-	// At 16 colours the panel ground is the terminal's own, so nothing but a
-	// blank cell tells the explainer from its target.
 	gap := 0
 	if pal.Depth == chromekit.Depth16 {
 		gap = 1
 	}
-	// A part's explainer keeps off the whole component when it can: below a
-	// rail section is the rest of the rail.
 	var keepOff image.Rectangle
 	if parent := helpComponentByID(comps, cur.parent); parent != nil {
 		keepOff = parent.rect
@@ -773,13 +682,10 @@ func (m *OS) renderHoverHelp() *lipgloss.Layer {
 	return lipgloss.NewLayer(box).X(x).Y(y).Z(config.ZIndexWhichKey + 1).ID(helpLayerID)
 }
 
-// helpExplainerWidth is the explainer's width in cells, padding included.
 func (m *OS) helpExplainerWidth() int {
 	return max(min(60, m.GetRenderWidth()-2), 12)
 }
 
-// helpScrollLine says the explanation continues, which lines are shown, and
-// how to move it.
 func (m *OS) helpScrollLine(total, room, inner int, pal chromekit.Palette) string {
 	from := min(m.hoverHelp.scroll+1, total)
 	to := min(m.hoverHelp.scroll+room, total)
@@ -787,8 +693,6 @@ func (m *OS) helpScrollLine(total, room, inner int, pal chromekit.Palette) strin
 	return overlay.Style(pal.Surface).Foreground(pal.FgMute).Render(overlay.Truncate(text, inner))
 }
 
-// helpHeaderLines is the explainer's fixed top: the target's name, how many
-// parts it has, and where it sits.
 func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette) []string {
 	title := overlay.Style(pal.Surface).Foreground(pal.Fg).Bold(true)
 	muted := overlay.Style(pal.Surface).Foreground(pal.FgMute)
@@ -809,7 +713,6 @@ func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner in
 	return append(lines, muted.Render(mode))
 }
 
-// helpPath is the target's place in its tree, outermost first.
 func helpPath(comps []helpComponent, cur *helpComponent) string {
 	var parts []string
 	for c := cur; c != nil; c = helpComponentByID(comps, c.parent) {
@@ -822,8 +725,6 @@ func helpPath(comps []helpComponent, cur *helpComponent) string {
 	return strings.Join(parts, " › ")
 }
 
-// helpSectionLines is the part of the explainer that scrolls: what the target
-// is for, what it can show, its keys and the CLI that changes it.
 func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal chromekit.Palette) []string {
 	bg := pal.Surface
 	muted := overlay.Style(bg).Foreground(pal.FgMute)
@@ -873,10 +774,6 @@ func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal chromekit.Palet
 	return lines
 }
 
-// helpKeyLines draws a key column and its descriptions, a long description
-// wrapping under itself. A key that cannot act now is drawn greyed out: faint
-// as well as muted, since at 16 colours the muted ink can be the terminal's
-// own and the attribute is what survives.
 func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipgloss.Style) []string {
 	keyWidth := 0
 	for _, k := range keys {
@@ -905,9 +802,6 @@ func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipg
 	return lines
 }
 
-// helpFooterLines is the explainer's fixed bottom: the help keys as the config
-// binds them, and the chord that closes it. On a narrow screen only the key
-// list and the close chord stay.
 func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette, scrollable bool) []string {
 	bg := pal.Surface
 	key := overlay.Style(bg).Foreground(pal.Success).Bold(true)
@@ -933,7 +827,6 @@ func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner in
 
 	if inner >= 40 {
 		pair(m.helpOwnKey(config.ActionHelpPrev), m.helpOwnKey(config.ActionHelpNext), "components")
-		// The in and out keys do nothing on a component with no parts.
 		if cur.parent != "" || len(helpChildren(comps, cur.id)) > 0 {
 			pair(m.helpOwnKey(config.ActionHelpShallower), m.helpOwnKey(config.ActionHelpDeeper), "parts")
 		}
@@ -969,19 +862,11 @@ func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner in
 	return append(lines, line.String())
 }
 
-// placeExplainer puts the explainer below its target, then above it, then
-// beside it, gap cells away. It first looks for a place that also keeps off
-// keepOff, the component a part belongs to, and only then for one that keeps
-// off the target alone. Only when none of those fits does it clamp into the
-// screen, the one case where it covers what it explains. It keeps off the
-// dock unless the target is on the dock.
 func (m *OS) placeExplainer(anchor, keepOff image.Rectangle, w, h, gap int) (int, int) {
 	screenW, screenH := m.GetRenderWidth(), m.GetRenderHeight()
 	clamp := func(x, y int) (int, int) {
 		return min(max(x, 0), max(screenW-w, 0)), min(max(y, 0), max(screenH-h, 0))
 	}
-	// The desktop is the whole screen, so nothing is beside it; the explainer
-	// goes in the middle.
 	if anchor.Empty() || anchor == image.Rect(0, 0, screenW, screenH) {
 		return clamp((screenW-w)/2, (screenH-h)/2)
 	}
@@ -994,9 +879,6 @@ func (m *OS) placeExplainer(anchor, keepOff image.Rectangle, w, h, gap int) (int
 		return dock.Empty() || anchor.Overlaps(dock) || !r.Overlaps(dock)
 	}
 	cx := min(max(anchor.Min.X+(anchor.Dx()-w)/2, 0), max(screenW-w, 0))
-	// Beside the target, the explainer is centred on it but stays within the
-	// rows it may use, so a short target such as a rail section still has a
-	// place beside it.
 	top, bottom := 0, screenH
 	if !dock.Empty() && !anchor.Overlaps(dock) {
 		if dock.Min.Y <= 0 {

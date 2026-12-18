@@ -9,55 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// Hover help, driven through the real binary: the leader then h turns it on
-// and off, the pointer and the help keys pick what it explains, and it
-// takes no key and no click that is not its own. Every step saves its screen,
-// plain and styled, under artifactDir.
-//
-// How these could pass while hover help is broken, written down first:
-//   - A screen could hold the marker text for another reason. The markers are
-//     the explainer's own words: its footer's close chord and the headings of
-//     its pages, which nothing else in tuios draws.
-//   - The keys could reach the pane and hover help both. The pass-through test
-//     reads the bytes the pane got through cat -v, so a help key that leaked is
-//     on screen as its escape sequence, and a plain key that was eaten is
-//     missing from it.
-//   - A click could be eaten and something else make the workspace. The
-//     click lands on the dock's new-workspace button, the only thing on that
-//     screen that makes one, and the dock's counter names workspace 2 only
-//     once it exists.
-//
-//   - The explainer could be gone under the leader menu because the menu
-//     covers it, not because it stood aside. The marker is its footer, which
-//     a build without the stand-aside draws beside the menu, not under it.
-//   - The target could follow the pointer under the menu and the test still
-//     find the dock's page. The pointer goes to the mode pill, whose page is
-//     "Dock › Mode", and the test waits for "Dock (" with no "Dock › Mode".
-//
-//   - A ? on the dock could come from another cell, and the explainer could
-//     open by another path. The control is found as a lone ? on the dock's
-//     row, the default dock has none, and only the click comes between the
-//     dock with no explainer and the dock with one.
-//
-//   - A page could be reached by the walk while the pointer finds nothing. The
-//     pane and rail tests hover a cell first and wait for that part's own page
-//     by its path, then walk.
-//
-// Negative control, run: on a build of main, which has no hover help, every
-// test fails at its first wait for the explainer. On a build with hover help
-// over the dock and the desktop only, the pane test fails at the body's page
-// and the rail test at the rail's. With the meter parts measured with their
-// margin again, the meter test shows the CPU page at the RAM readout's first
-// column. With the parts ranked by size alone, the on-top test shows the page
-// of the pane under the popup. NEGATIVE_CONTROLS.md has those two runs. On a
-// build without the leader menu's stand-aside, the leader test fails waiting
-// for the explainer to go, and on one that hides the explainer but lets the
-// pointer retarget under the menu, it fails waiting for the dock's page after
-// the menu. On a build without the dock control, the dock test fails waiting
-// for the ? on the dock.
-
-// The help keys as xterm sends them: CSI 1 ; 7 for ctrl+alt, ESC before a
-// character for alt.
 const (
 	hhNext      tuitest.Key = "\x1b[1;7C"
 	hhPrev      tuitest.Key = "\x1b[1;7D"
@@ -69,12 +20,8 @@ const (
 	hhDown      tuitest.Key = "\x1b[B"
 )
 
-// hhClose is the footer's close hint under the default leader. Only the
-// explainer draws it.
 const hhClose = "Ctrl+b h close"
 
-// hoverHelpStart boots tuios on one pane and returns the terminal and the
-// folder the step frames go to.
 func hoverHelpStart(t *testing.T, config string) (*tuitest.Terminal, string) {
 	t.Helper()
 	base := t.TempDir()
@@ -87,7 +34,6 @@ func hoverHelpStart(t *testing.T, config string) (*tuitest.Terminal, string) {
 	return term, artifactDir(t)
 }
 
-// toggleHoverHelp presses the leader then h.
 func toggleHoverHelp(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	sendKeys(t, term, tuitest.Ctrl('b'), "h")
@@ -142,7 +88,6 @@ func TestHoverHelpExplainsEachMeter(t *testing.T) {
 	mouseHover(t, term, ramX, rows-1)
 	waitText(t, term, "the RAM page at the readout's first column", "Dock › RAM", "The memory readout")
 	saveArtifact(t, term, dir, "ram")
-	// The CPU graph ends one space before the RAM readout.
 	mouseHover(t, term, ramX-2, rows-1)
 	waitText(t, term, "the CPU page at the graph's last column", "Dock › CPU", "The CPU readout")
 	saveArtifact(t, term, dir, "cpu")
@@ -203,8 +148,6 @@ func TestHoverHelpPassesPlainKeysThrough(t *testing.T) {
 	sendKeys(t, term, hhUp, hhDown, "h", hhPrev)
 	waitText(t, term, "ctrl+alt+left walks round to the desktop", "The desktop behind the panes")
 	sendKeys(t, term, tuitest.Enter)
-	// cat -v writes the line back after enter, so the line is on screen twice
-	// once the pane had it: the terminal's echo and cat's copy.
 	waitLines(t, term, "^[[A^[[Bh", 2)
 	saveArtifact(t, term, dir, "cat-v")
 	if text := term.Screen().Text(); strings.Contains(text, "^[[1;7") {
@@ -213,7 +156,6 @@ func TestHoverHelpPassesPlainKeysThrough(t *testing.T) {
 	sendKeys(t, term, tuitest.Ctrl('c'))
 }
 
-// waitLines waits until want is the whole content of n lines of a pane.
 func waitLines(t *testing.T, term *tuitest.Terminal, want string, n int) {
 	t.Helper()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -329,8 +271,6 @@ func TestHoverHelpExplainsThePaneOnTop(t *testing.T) {
 	}
 	toggleHoverHelp(t, term)
 	waitText(t, term, "the explainer", hhClose)
-	// Near the overlap's corner: the explainer sits in the middle, and motion
-	// over it is ignored.
 	at := both.Min.Add(image.Pt(3, 3))
 	mouseHover(t, term, at.X, at.Y)
 	waitText(t, term, "the page of the popup drawn over the pane", "Terminal: cover")
@@ -357,8 +297,6 @@ func TestHoverHelpExplainsTheRailSections(t *testing.T) {
 	sendKeys(t, term, hhShallower, hhShallower)
 	waitText(t, term, "ctrl+alt+up twice comes out to the rail", "Rail (")
 
-	// The suite pins the rail to the left. Its sessions header is the row to
-	// hover, and the explainer does not cover it.
 	row := -1
 	for y, line := range strings.Split(term.Screen().Text(), "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "sessions") {
@@ -375,9 +313,6 @@ func TestHoverHelpExplainsTheRailSections(t *testing.T) {
 	hhRightOfRail(t, term, "Rail › Sessions")
 }
 
-// hhRightOfRail fails unless the explainer's line that names title starts
-// right of the rail's edge, the │ on the sessions header's row: below a
-// section is the rest of the rail, and the explainer must not cover it.
 func hhRightOfRail(t *testing.T, term *tuitest.Terminal, title string) {
 	t.Helper()
 	edge, at := -1, -1
@@ -424,8 +359,6 @@ func TestHoverHelpStandsAsideForTheLeaderMenu(t *testing.T) {
 	saveArtifact(t, term, dir, "2-back")
 }
 
-// hhDockControl finds the dock's ? control on the last row and returns its
-// column, or -1.
 func hhDockControl(term *tuitest.Terminal) (col, row int) {
 	_, rows := term.Screen().Size()
 	dock := []rune(strings.Split(term.Screen().Text(), "\n")[rows-1])
