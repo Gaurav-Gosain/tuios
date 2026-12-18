@@ -5,10 +5,7 @@ import (
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
-	"github.com/charmbracelet/x/ansi"
 )
-
-var resetHyperlink = ansi.ResetHyperlink()
 
 type frameRenderer struct {
 	out  []byte

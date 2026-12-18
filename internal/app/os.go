@@ -196,6 +196,7 @@ type OS struct {
 	Mode                          Mode
 	mode                          modeState
 	terminalMu                    sync.RWMutex
+	textPane                      paneTextScratch
 	LastMouseX                    int
 	LastMouseY                    int
 	sessionView                   sessionView

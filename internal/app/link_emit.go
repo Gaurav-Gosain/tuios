@@ -2,11 +2,8 @@ package app
 
 import (
 	"hash/fnv"
-	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
-	"unsafe"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -98,14 +95,6 @@ func bareLinkID(windowID, url string, at linkCellRef) string {
 	return "tuios-" + strconv.FormatUint(h.Sum64(), 36)
 }
 
-func bareSpanCount(rows [][]paneBareSpan, top, bottom int) int {
-	n := 0
-	for y := max(top, 0); y <= bottom && y < len(rows); y++ {
-		n += len(rows[y])
-	}
-	return n
-}
-
 func bareLinkFor(spans []paneBareSpan, x int) uv.Link {
 	for i := range spans {
 		if x >= spans[i].X0 && x <= spans[i].X1 {
@@ -122,19 +111,4 @@ func linkParamID(params string) string {
 		}
 	}
 	return ""
-}
-
-type paneTextBuf struct{ b []byte }
-
-func (p *paneTextBuf) Grow(n int)           { p.b = slices.Grow(p.b, n) }
-func (p *paneTextBuf) Len() int             { return len(p.b) }
-func (p *paneTextBuf) Truncate(n int)       { p.b = p.b[:n] }
-func (p *paneTextBuf) WriteString(s string) { p.b = append(p.b, s...) }
-func (p *paneTextBuf) WriteRune(r rune)     { p.b = utf8.AppendRune(p.b, r) }
-
-func (p *paneTextBuf) String() string {
-	if len(p.b) == 0 {
-		return ""
-	}
-	return unsafe.String(&p.b[0], len(p.b))
 }
