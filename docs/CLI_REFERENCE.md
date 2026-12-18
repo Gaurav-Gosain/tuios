@@ -1723,6 +1723,7 @@ tuios daemon upgrade [flags]
 
 **Flags:**
 - `--binary <path>`: The tuios binary to run the daemon as (default: the tuios running the command)
+- `--check`: Say what the upgrade would do, and change nothing
 - `--json`: Print the outcome as one JSON object
 - `--or-restart`: When the daemon cannot be upgraded live, restart it with the binary instead, which ends running programs. With no daemon running, start one
 
@@ -1732,6 +1733,7 @@ tuios daemon upgrade
 tuios daemon upgrade --binary ~/bin/tuios-next
 tuios --server test daemon upgrade --binary ./tuios   # upgrades only the daemon named test
 tuios daemon upgrade --binary ~/.local/bin/tuios --or-restart   # live where it can, else a restart
+tuios daemon upgrade --check   # say what an upgrade would do, change nothing
 ```
 
 **Output:**
@@ -1743,6 +1745,8 @@ Upgraded in 0.06 s. 4 panes and their programs kept.
 ```
 
 With attached clients the last line adds how many the upgrade dropped, such as ` 2 attached clients were dropped; tuios clients on this machine reattach by themselves.` `--json` prints one object with `action`, `pid`, `from`, `to`, `binary`, `panes`, `clients`, `seconds`, `fallback`, `recovered`, `instance` and `handoff`, the measurements of the handoff in the shape of `hello`'s `upgrade` field (see [protocol.md](protocol.md#hello)). `action` is what happened: `upgraded` live, `restarted` or `started` by `--or-restart`, `fallback` to the old binary (also after a recovery by the keeper), `refused` with nothing changed, or `failed`. `reason` says why the daemon was not upgraded live, and `unconfirmed` is set when that was the person not answering Yes in the dialog. `code` is the daemon's error code for a refusal, such as `upgrade_not_answered` when nobody answered the dialog in time. `error` holds the failure when the command fails. The object is printed on a failure too, and the error goes to stderr.
+
+`--check` changes nothing. It checks that the binary can take the daemon's state, asks the daemon what a live upgrade would do now ([daemon-upgrade-check](protocol.md#daemon-upgrade-check)), and prints the versions, the panes that keep running, and the panes on another machine that block an upgrade. With `--json` it prints one object with `checked`, `live`, `from`, `to`, `binary`, `reason`, `blocked`, `close_exited` and `panes`. `checked` is false for a daemon from before the check: it cannot list its panes first, and an upgrade it cannot do stops and changes nothing. A client whose daemon runs an older version than the newest tuios installed runs it before it shows the upgrade dialog.
 
 **How it runs:**
 1. The binary is run once as `<binary> daemon handoff-accepts`, before anything pauses. A binary that does not run, or does not read the handoff version the daemon writes (`hello`'s `handoff`), is refused and nothing changes. A tuios from before live upgrades fails this check, and so does a tuios that reads only an older handoff version than the daemon writes. A newer tuios reads the older versions, so an older daemon can always be upgraded to it. Before that run, the command and the daemon refuse a binary owned by neither you nor root, or one its group or others can write. The daemon runs and execs the very file it checked, so renaming a folder on the path afterwards cannot put another file in its place. On Linux it runs the open file. On macOS and other systems it runs a private copy of the file in its own state folder. A script, such as a wrapper, still runs by its path. A binary you cannot read, only run, runs by its path on macOS. For these two, keep the binary in folders no other user can write.

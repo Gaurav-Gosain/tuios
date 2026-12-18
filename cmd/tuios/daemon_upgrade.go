@@ -106,7 +106,7 @@ func handoffKeeperCommand() *cobra.Command {
 
 func daemonUpgradeCommand() *cobra.Command {
 	var binary string
-	var asJSON, orRestart bool
+	var asJSON, orRestart, check bool
 	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Upgrade the running daemon to a new binary without ending any pane's program",
@@ -145,14 +145,19 @@ upgrade a named daemon.`,
 		Example: `  tuios daemon upgrade
   tuios daemon upgrade --binary ~/bin/tuios-next
   tuios --server test daemon upgrade --binary ./tuios
-  tuios daemon upgrade --binary ~/.local/bin/tuios --or-restart`,
+  tuios daemon upgrade --binary ~/.local/bin/tuios --or-restart
+  tuios daemon upgrade --check`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if check {
+				return runDaemonUpgradeCheck(cmd.OutOrStdout(), binary, asJSON)
+			}
 			return runDaemonUpgrade(cmd.OutOrStdout(), binary, asJSON, orRestart)
 		},
 	}
 	cmd.Flags().StringVar(&binary, "binary", "", "The tuios binary to run the daemon as. Defaults to this tuios")
 	addJSONFlag(cmd, &asJSON, "Print the outcome as one JSON object")
+	cmd.Flags().BoolVar(&check, "check", false, "Say what the upgrade would do, and change nothing")
 	cmd.Flags().BoolVar(&orRestart, "or-restart", false, "When the daemon cannot be upgraded live, restart it with the binary instead, which ends running programs. Start one when none runs")
 	return cmd
 }
