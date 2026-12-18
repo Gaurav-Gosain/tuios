@@ -334,6 +334,15 @@ func (h *Host) mouse(m uv.Mouse, a ui.MouseAction) (ui.Event, bool) {
 // as when a command the frame waits for ends.
 func (h *Host) Send(ev ui.Event) { h.posted <- ev }
 
+// Wake makes Run call update with an empty event soon. It never blocks:
+// a wake that is already waiting covers this one.
+func (h *Host) Wake() {
+	select {
+	case h.posted <- ui.Event{}:
+	default:
+	}
+}
+
 // Close gives the terminal back: it erases an inline frame unless Keep is
 // set, leaves the alternate screen, and shows the cursor.
 func (h *Host) Close() {

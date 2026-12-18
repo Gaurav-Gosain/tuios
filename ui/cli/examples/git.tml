@@ -1,0 +1,15 @@
+<tml version="1" title="Git">
+  <state>{"log": [], "out": ""}</state>
+  <data bind="state.log" cmd="git log -n 6 --format='%h  %ar  %s'" format="lines"/>
+  <col gap="1" pad="1">
+    <heading>Recent commits</heading>
+    <list items="state.log" as="l"><text wrap="none">{l}</text></list>
+    <row gap="2">
+      <button key="s" kind="primary" on-press="run('state.out', ['git', 'status', '--short', '--branch'])">Status</button>
+      <button key="d" on-press="run('state.out', ['git', 'diff', '--stat'])">Diff stat</button>
+      <spacer/>
+      <text role="mute">q quit</text>
+    </row>
+    <code if="state.out != ''" value="{state.out}"/>
+  </col>
+</tml>

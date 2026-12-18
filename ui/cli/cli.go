@@ -47,9 +47,13 @@ func init() {
 	verbs = []verb{
 		{"confirm", "Ask a yes or no question", runConfirm},
 		{"choose", "Choose one or more items from a list", runChoose},
+		{"filter", "Type to find a line, then choose it", runFilter},
+		{"input", "Ask for one line of text", runInput},
+		{"write", "Ask for text on several lines", runWrite},
 		{"table", "Show a table from CSV, TSV or JSON and choose a row", runTable},
 		{"spin", "Show a spinner while a command runs", runSpin},
 		{"chart", "Draw a chart from numbers", runChart},
+		{"run", "Run a TML file as an app", runRun},
 	}
 }
 
