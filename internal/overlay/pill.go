@@ -54,15 +54,6 @@ func raised(pal chromekit.Palette) bool {
 	return filled() && !pal.Framed && pal.Frame == nil
 }
 
-// Button draws a button label as a pill. A primary button is the one Enter
-// presses: accent fill. Any other button sits on Card.
-func Button(label string, primary bool, ground color.Color, pal chromekit.Palette) string {
-	if primary {
-		return Pill(label, pal.Accent, pal.PillFg, ground, true)
-	}
-	return Pill(label, pal.Card, chromekit.Readable(pal.Fg, pal.Card), ground, false)
-}
-
 // Badge draws label as a kit badge in tone on ground: the tone as ink on
 // the tone carried most of the way into ground. At 16 colours it is the
 // tone as text.
