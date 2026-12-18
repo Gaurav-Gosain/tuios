@@ -19,8 +19,8 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
-	"tuios.dev/ui/token"
 	"tuios.dev/ui/examples/gallery/app"
+	"tuios.dev/ui/token"
 )
 
 // Note is the text that a run action writes into its output path.
@@ -92,7 +92,6 @@ type Player struct {
 	closeOnce sync.Once
 	in        *io.PipeWriter
 
-	// The fields below belong to the loop.
 	frame  *ui.Frame
 	enc    *cell.Encoder
 	s      *loom.Surface
