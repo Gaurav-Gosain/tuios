@@ -18,11 +18,10 @@ import (
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/agent"
+	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/token"
 )
-
-const doubleClick = 400 * time.Millisecond
 
 // TickMsg is the clock tick Draw asks for. Pass it to Host.Tick.
 type TickMsg struct {
@@ -48,10 +47,7 @@ type Host struct {
 	tab     *cell.Table
 	gen     uint32
 	w, hh   int
-	lastX   int
-	lastY   int
-	lastAt  time.Time
-	count   int
+	clicks  behavior.Clicks
 	pressed bool
 }
 
@@ -100,14 +96,10 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.BlurEvent}, true
 	case bt.MouseClickMsg:
 		ev := h.mouse(bt.Mouse(m), ui.Press)
-		now := time.Now()
-		if ev.Mouse.X == h.lastX && ev.Mouse.Y == h.lastY && now.Sub(h.lastAt) < doubleClick {
-			h.count = h.count%3 + 1
-		} else {
-			h.count = 1
+		ev.Mouse.Count = 1
+		if ev.Mouse.Button == ui.Left {
+			ev.Mouse.Count = h.clicks.Press(ev.Mouse.X, ev.Mouse.Y, time.Now(), 0)
 		}
-		h.lastX, h.lastY, h.lastAt = ev.Mouse.X, ev.Mouse.Y, now
-		ev.Mouse.Count = h.count
 		h.pressed = true
 		h.Pointer.Press = h.Pointer.Hover
 		return ev, true
