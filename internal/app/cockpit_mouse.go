@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"tuios.dev/ui/behavior"
 )
 
 // CopyMouseGesture is a press on a copy grid that is not a pane (the
@@ -22,9 +23,8 @@ type CopyMouseGesture struct {
 	Clicks  int
 	// Dir is the way the selection scrolls while the pointer is held past
 	// the top (-1) or the bottom (1) of the thread.
-	Dir          int
-	lastAt       time.Time
-	lastX, lastY int
+	Dir   int
+	count behavior.Clicks
 }
 
 // CockpitMouse is the thread's mouse gesture.
@@ -33,13 +33,7 @@ func (m *OS) CockpitMouse() *CopyMouseGesture { return &m.Inbox.ck.mouse }
 // Register counts the press at x, y: a press near the last one, inside the
 // double click time, is its second or third click, and a fourth starts again.
 func (g *CopyMouseGesture) Register(x, y int, interval time.Duration) int {
-	near := y == g.lastY && x-g.lastX <= 1 && g.lastX-x <= 1
-	if !near || time.Since(g.lastAt) > interval || g.Clicks >= 3 {
-		g.Clicks = 1
-	} else {
-		g.Clicks++
-	}
-	g.lastAt, g.lastX, g.lastY = time.Now(), x, y
+	g.Clicks = g.count.Press(x, y, time.Now(), interval)
 	return g.Clicks
 }
 
@@ -114,7 +108,7 @@ func (m *OS) CockpitCopyFinish(clicks int) tea.Cmd {
 	}
 	if clicks == 2 {
 		m.ShowNotification(note, "success", m.Settings.NotificationDuration)
-		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.Inbox.ck.mouse.lastAt))
+		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.Inbox.ck.mouse.count.At))
 	}
 	cmd := tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 	m.ShowNotification(note, "success", m.Settings.NotificationDuration)
