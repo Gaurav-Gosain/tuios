@@ -101,10 +101,10 @@ func TestKittyOpenRegularRefusesAnotherFile(t *testing.T) {
 // TestKittyQueryLooksDoNotPileUp makes the look of a file query hang, as a
 // dead mount does. The first query must fail after the short query budget,
 // and a query while that look still hangs must fail at once, without a new
-// look. The caller holds a pane lock while it waits.
+// look. The caller holds a pane lock while it waits. The cleanup takes the
+// slot itself, so the hung look has ended before the check is put back.
 func TestKittyQueryLooksDoNotPileUp(t *testing.T) {
 	release := make(chan struct{})
-	var looks sync.WaitGroup
 	var mu sync.Mutex
 	started := 0
 	prev := kittyQueryFileCheck
@@ -112,12 +112,15 @@ func TestKittyQueryLooksDoNotPileUp(t *testing.T) {
 		mu.Lock()
 		started++
 		mu.Unlock()
-		looks.Add(1)
-		defer looks.Done()
 		<-release
 		return ""
 	}
-	t.Cleanup(func() { close(release); looks.Wait(); kittyQueryFileCheck = prev })
+	t.Cleanup(func() {
+		close(release)
+		kittyQueryLooks <- struct{}{}
+		<-kittyQueryLooks
+		kittyQueryFileCheck = prev
+	})
 
 	path := base64.StdEncoding.EncodeToString([]byte("/mnt/dead/frame.png"))
 	cmd, err := ParseKittyCommand([]byte("a=q,t=f,f=100,i=7;" + path))
