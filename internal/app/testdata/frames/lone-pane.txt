@@ -1,0 +1,179 @@
+00|╭ ● ● ● ───────────────────────────────────────────────────────────────────────────────────────────╮
+  0-1 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  2-2 w1 fg=#ff5f57 bg=- ul=- a=0 u=0 link=""
+  3-3 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  4-4 w1 fg=#febc2e bg=- ul=- a=0 u=0 link=""
+  5-5 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  6-6 w1 fg=#28c840 bg=- ul=- a=0 u=0 link=""
+  7-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+01|│plain bold faint italic blink rev strike                                                          │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-6 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  7-10 w1 fg=- bg=- ul=- a=1 u=0 link=""
+  11-11 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  12-16 w1 fg=- bg=- ul=- a=2 u=0 link=""
+  17-17 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  18-23 w1 fg=- bg=- ul=- a=4 u=0 link=""
+  24-24 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  25-29 w1 fg=- bg=- ul=- a=8 u=0 link=""
+  30-30 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  31-33 w1 fg=- bg=- ul=- a=32 u=0 link=""
+  34-34 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  35-40 w1 fg=- bg=- ul=- a=128 u=0 link=""
+  41-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+02|│under curly double                                                                                │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-5 w1 fg=- bg=- ul=- a=0 u=1 link=""
+  6-6 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  7-11 w1 fg=- bg=- ul=#ff0000 a=0 u=3 link=""
+  12-12 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  13-18 w1 fg=- bg=- ul=- a=0 u=2 link=""
+  19-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+03|│red bright idx rgb bg rgbbg                                                                       │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-3 w1 fg=#f38ba8 bg=- ul=- a=0 u=0 link=""
+  4-4 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  5-10 w1 fg=#a6e3a1 bg=- ul=- a=0 u=0 link=""
+  11-11 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  12-14 w1 fg=i208 bg=- ul=- a=0 u=0 link=""
+  15-15 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  16-18 w1 fg=#0ac81e bg=- ul=- a=0 u=0 link=""
+  19-19 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  20-21 w1 fg=- bg=#89b3fa ul=- a=0 u=0 link=""
+  22-22 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  23-27 w1 fg=- bg=#28285a ul=- a=0 u=0 link=""
+  28-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+04|│wide 漢字 emoji 👍🏽 flag 🇦🇪 zwj 👩‍💻 combining é                                                     │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-5 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  6-6 w2 fg=- bg=- ul=- a=0 u=0 link=""
+  7-7 cont
+  8-8 w2 fg=- bg=- ul=- a=0 u=0 link=""
+  9-9 cont
+  10-16 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  17-17 w2 fg=- bg=- ul=- a=0 u=0 link=""
+  18-18 cont
+  19-24 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  25-25 w2 fg=- bg=- ul=- a=0 u=0 link=""
+  26-26 cont
+  27-31 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  32-32 w2 fg=- bg=- ul=- a=0 u=0 link=""
+  33-33 cont
+  34-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+05|│link after                                                                                        │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-4 w1 fg=- bg=- ul=- a=0 u=0 link="https://tuios.dev"
+  5-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+06|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=#f38ba8 ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+07|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+08|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+09|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+10|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+11|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+12|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+13|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+14|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+15|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+16|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+17|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+18|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+19|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+20|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+21|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+22|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+23|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+24|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+25|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+26|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+27|│                                                                                                  │
+  0-0 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+  1-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
+28|────────────────────────────────────────────────────────────────────────────────────────────────────
+  0-99 w1 fg=#4b4a57 bg=- ul=- a=0 u=0 link=""
+29|    1   +  1:1                                                                            
+  0-0 w1 fg=#a6e3a1 bg=- ul=- a=0 u=0 link=""
+  1-3 w1 fg=#201f26 bg=#a6e3a1 ul=- a=1 u=0 link=""
+  4-4 w1 fg=#a6e3a1 bg=- ul=- a=0 u=0 link=""
+  5-5 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  6-6 w1 fg=#2d2c36 bg=- ul=- a=0 u=0 link=""
+  7-7 w1 fg=#89b3fa bg=#2d2c36 ul=- a=0 u=1 link=""
+  8-8 w1 fg=#89b3fa bg=#2d2c36 ul=- a=1 u=1 link=""
+  9-9 w1 fg=#89b3fa bg=#2d2c36 ul=- a=0 u=1 link=""
+  10-10 w1 fg=#2d2c36 bg=- ul=- a=0 u=0 link=""
+  11-11 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  12-12 w1 fg=#2d2c36 bg=- ul=- a=0 u=0 link=""
+  13-15 w1 fg=#c7c4cd bg=#2d2c36 ul=- a=0 u=0 link=""
+  16-16 w1 fg=#2d2c36 bg=- ul=- a=0 u=0 link=""
+  17-21 w1 fg=#a29fa9 bg=- ul=- a=0 u=0 link=""
+  22-95 w1 fg=- bg=- ul=- a=0 u=0 link=""
+  96-98 w1 fg=#a29fa9 bg=- ul=- a=0 u=0 link=""
+  99-99 w1 fg=- bg=- ul=- a=0 u=0 link=""
