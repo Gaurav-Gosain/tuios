@@ -4,14 +4,14 @@
 |│  Service  api                                         ┃ │|
 |│  Diff     14 files, +320 -88                          ┃ │|
 |│  Risk     2 risky changes                             ┃ │|
+|│                                                       ┃ │|
 |│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ┃ │|
 |│  Tag             v0.11.0                              ┃ │|
 |│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ┃ │|
-|│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ┃ │|
-|│  Target           staging                            ┃ │|
-|│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ┃ │|
-|│  Canary first   on                                   │ │|
-|│  Canary share  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10 │ │|
+|│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  │ │|
+|│  Target           staging                            │ │|
+|│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  │ │|
+|│                                                       │ │|
 |╰─────────────────────────────────────────────────────────╯|
 --- styles
 |aabccccccbaaaaaaaaaaaaaaaaaaaaaadeeeedeeeeeedeedeeeeeeeedaa|
@@ -19,14 +19,14 @@
 |addeeeeeeeddfffdddddddddddddddddddddddddddddddddddddddddeda|
 |addeeeedddddffdffffffdffffdfffddddddddddddddddddddddddddeda|
 |addeeeedddddgdgggggdgggggggdddddddddddddddddddddddddddddeda|
+|adddddddddddddddddddddddddddddddddddddddddddddddddddddddeda|
 |adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
 |addiiiddddddddddddjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjjjjjddeda|
 |adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|addiiiiiidddddddddjjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjljjddeda|
-|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|addiiiiiidiiiiiddmdffdddddddddddddddddddddddddddddddddddnda|
-|addiiiiiidiiiiiddmmmmmmmoooooooooooooooooooooooooooddffdnda|
+|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddlda|
+|addiiiiiidddddddddjjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjmjjddlda|
+|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddlda|
+|adddddddddddddddddddddddddddddddddddddddddddddddddddddddlda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
 b: bg=panel bold
@@ -39,24 +39,22 @@ h: fg={34 33 43 255} bg=panel
 i: fg={168 165 165 255} bg=panel
 j: bg={34 33 43 255}
 k: fg=fg bg={34 33 43 255}
-l: fg={163 160 160 255} bg={34 33 43 255}
-m: fg={138 134 255 255} bg=panel
-n: fg=mute bg=panel
-o: fg={68 67 78 255} bg=panel
+l: fg=mute bg=panel
+m: fg={163 160 160 255} bg={34 33 43 255}
 === 256 59x14
 |╭─ Deploy ────────────────────── from claude in api-auth ─╮|
 |│                                                       ┃ │|
 |│  Service  api                                         ┃ │|
 |│  Diff     14 files, +320 -88                          ┃ │|
 |│  Risk     2 risky changes                             ┃ │|
+|│                                                       ┃ │|
 |│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ┃ │|
 |│  Tag             v0.11.0                              ┃ │|
 |│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ┃ │|
-|│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  ┃ │|
-|│  Target           staging                            ┃ │|
-|│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ┃ │|
-|│  Canary first   on                                   │ │|
-|│  Canary share  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10 │ │|
+|│                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  │ │|
+|│  Target           staging                            │ │|
+|│                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  │ │|
+|│                                                       │ │|
 |╰─────────────────────────────────────────────────────────╯|
 --- styles
 |aabccccccbaaaaaaaaaaaaaaaaaaaaaadeeeedeeeeeedeedeeeeeeeedaa|
@@ -64,14 +62,14 @@ o: fg={68 67 78 255} bg=panel
 |addeeeeeeeddfffdddddddddddddddddddddddddddddddddddddddddeda|
 |addeeeedddddffdffffffdffffdfffddddddddddddddddddddddddddeda|
 |addeeeedddddgdgggggdgggggggdddddddddddddddddddddddddddddeda|
+|adddddddddddddddddddddddddddddddddddddddddddddddddddddddeda|
 |adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
 |addiiiddddddddddddjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjjjjjddeda|
 |adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|addiiiiiidddddddddjjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjljjddeda|
-|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddeda|
-|addiiiiiidiiiiiddmdffdddddddddddddddddddddddddddddddddddnda|
-|addiiiiiidiiiiiddmmmmmmmoooooooooooooooooooooooooooddffdnda|
+|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddlda|
+|addiiiiiidddddddddjjkkkkkkkjjjjjjjjjjjjjjjjjjjjjjjjmjjddlda|
+|adddddddddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhddlda|
+|adddddddddddddddddddddddddddddddddddddddddddddddddddddddlda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
 b: bg=panel bold
@@ -84,24 +82,22 @@ h: fg=235 bg=panel
 i: fg=248 bg=panel
 j: bg=235
 k: fg=fg bg=235
-l: fg=248 bg=235
-m: fg=141 bg=panel
-n: fg=mute bg=panel
-o: fg=edge bg=panel
+l: fg=mute bg=panel
+m: fg=248 bg=235
 === 16 59x14
 |╭─ Deploy ────────────────────── from claude in api-auth ─╮|
 |│                                                       ┃ │|
 |│  Service  api                                         ┃ │|
 |│  Diff     14 files, +320 -88                          ┃ │|
 |│  Risk     2 risky changes                             ┃ │|
+|│                                                       ┃ │|
 |│                ╭────────────────────────────────────╮ ┃ │|
 |│  Tag           │ v0.11.0                            │ ┃ │|
 |│                ╰────────────────────────────────────╯ ┃ │|
-|│                                                       ┃ │|
-|│  Target         [ staging                         ]  ┃ │|
-|│                                                       ┃ │|
-|│  Canary first   on                                   │ │|
-|│  Canary share  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10 │ │|
+|│                                                       │ │|
+|│  Target         [ staging                         ]  │ │|
+|│                                                       │ │|
+|│                                                       │ │|
 |╰─────────────────────────────────────────────────────────╯|
 --- styles
 |aabccccccbaaaaaaaaaaaaaaaaaaaaaa dddd dddddd dd dddddddd aa|
@@ -109,14 +105,14 @@ o: fg=edge bg=panel
 |a  ddddddd  eee                                         d a|
 |a  dddd     ee eeeeee eeee eee                          d a|
 |a  dddd     f fffff fffffff                             d a|
+|a                                                       d a|
 |a                gggggggggggggggggggggggggggggggggggggg d a|
 |a  ggg           g                                    g d a|
 |a                gggggggggggggggggggggggggggggggggggggg d a|
-|a                                                       d a|
-|a  gggggg                                          g    d a|
-|a                                                       d a|
-|a  gggggg ggggg  h                                      g a|
-|a  gggggg ggggg  hhhhhhhggggggggggggggggggggggggggg     g a|
+|a                                                       g a|
+|a  gggggg                                          g    g a|
+|a                                                       g a|
+|a                                                       g a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
 b: bold
@@ -125,24 +121,24 @@ d: fg=dim
 e: fg=fg
 f: fg=warning
 g: fg=mute
-h: fg=accent-bright
 === ascii 59x14
 |+- Deploy ---------------------- from claude in api-auth -+|
 ||                                                       # ||
 ||  Service  api                                         # ||
 ||  Diff     14 files, +320 -88                          # ||
 ||  Risk     2 risky changes                             # ||
+||                                                       # ||
 ||                +------------------------------------+ # ||
 ||  Tag           | v0.11.0                            | # ||
 ||                +------------------------------------+ # ||
-||                                                       # ||
-||  Target         [ staging                        v ]  # ||
-||                                                       # ||
-||  Canary first  1 on                                   | ||
-||  Canary share  ------O---------------------------  10 | ||
+||                                                       | ||
+||  Target         [ staging                        v ]  | ||
+||                                                       | ||
+||                                                       | ||
 |+---------------------------------------------------------+|
 --- styles
 |  aaaaaaaa                                                 |
+|                                                           |
 |                                                           |
 |                                                           |
 |                                                           |
@@ -153,8 +149,7 @@ h: fg=accent-bright
 |                                                           |
 |   bbbbbb                                          b       |
 |                                                           |
-|   bbbbbbbbbbbb                                            |
-|   bbbbbbbbbbbb                                            |
+|                                                           |
 |                                                           |
 a: bold
 b: faint

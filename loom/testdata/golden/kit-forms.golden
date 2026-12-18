@@ -5,9 +5,11 @@
 | ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
 |The name in the deploy log.                                             |
 |                                                                        |
+|                                                                        |
 |Target        󰐽 staging                                                 |
 |              󰐾 production                                              |
 |              󰐽 canary                                                  |
+|                                                                        |
 |               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                   |
 |Rollout          slow normal fast                                     |
 |               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                   |
@@ -20,14 +22,12 @@
 |               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
 |Labels          api  auth                                         |
 |               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|                                                                        |
 |Window                                                                  |
 | ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
 |  02:00 to 01:00                                                        |
 | ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
 | The window must end after it starts.                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
@@ -46,9 +46,11 @@
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |hhhbhhhhbhhbhhhbhhhhhhbhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |hhhhhhbbbbbbbbibjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbkbjjjjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbibjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |hhhhhhhbbbbbbbbeellllemnnnnnnmelllleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -61,14 +63,12 @@
 |bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |hhhhhhbbbbbbbbbepjjjbipepjjjjbipeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |aaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |befffffeffefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |cbcccbccccccbccccbcccbcccccbccbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -103,9 +103,11 @@ p: fg=panel bg={34 33 43 255}
 | ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
 |The name in the deploy log.                                             |
 |                                                                        |
+|                                                                        |
 |Target        󰐽 staging                                                 |
 |              󰐾 production                                              |
 |              󰐽 canary                                                  |
+|                                                                        |
 |               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                   |
 |Rollout          slow normal fast                                     |
 |               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                   |
@@ -118,14 +120,12 @@ p: fg=panel bg={34 33 43 255}
 |               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
 |Labels          api  auth                                         |
 |               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|                                                                        |
 |Window                                                                  |
 | ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
 |  02:00 to 01:00                                                        |
 | ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
 | The window must end after it starts.                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
@@ -144,9 +144,11 @@ p: fg=panel bg={34 33 43 255}
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |hhhbhhhhbhhbhhhbhhhhhhbhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |hhhhhhbbbbbbbbibjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbkbjjjjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbibjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |hhhhhhhbbbbbbbbeellllemnnnnnnmelllleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -159,14 +161,12 @@ p: fg=panel bg={34 33 43 255}
 |bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |hhhhhhbbbbbbbbbepjjjbipepjjjjbipeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
 |bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |aaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |befffffeffefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
 |bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
 |cbcccbccccccbccccbcccbcccccbccbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -201,9 +201,11 @@ p: fg=panel bg=235
 |╰──────────────────────────────────────────────────────────────────────╯|
 |The name in the deploy log.                                             |
 |                                                                        |
+|                                                                        |
 |Target        ( ) staging                                               |
 |              (●) production                                            |
 |              ( ) canary                                                |
+|                                                                        |
 |                                                                        |
 |Rollout          slow  normal  fast                                     |
 |                                                                        |
@@ -216,14 +218,12 @@ p: fg=panel bg=235
 |              ╭────────────────────────────────────────────────────────╮|
 |Labels        │ [api ] [auth ]                                       │|
 |              ╰────────────────────────────────────────────────────────╯|
+|                                                                        |
 |Window                                                                  |
 |╭──────────────────────────────────────────────────────────────────────╮|
 |│ 02:00 to 01:00                                                       │|
 |╰──────────────────────────────────────────────────────────────────────╯|
 | The window must end after it starts.                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
@@ -242,9 +242,11 @@ p: fg=panel bg=235
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |eee eeee ee eee eeeeee eeee                                             |
 |                                                                        |
+|                                                                        |
 |eeeeee        e e                                                       |
 |              ede                                                       |
 |              e e                                                       |
+|                                                                        |
 |                                                                        |
 |eeeeeee          eeee ffffffff eeee                                     |
 |                                                                        |
@@ -257,14 +259,12 @@ p: fg=panel bg=235
 |              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
 |eeeeee        e                                                        e|
 |              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|                                                                        |
 |aaaaaa                                                                  |
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
 |e                                                                      e|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
 |b bbb bbbbbb bbbb bbb bbbbb bb bbbbbbb                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
@@ -289,9 +289,11 @@ f: bold reverse
 |+----------------------------------------------------------------------+|
 |The name in the deploy log.                                             |
 |                                                                        |
+|                                                                        |
 |Target        ( ) staging                                               |
 |              (*) production                                            |
 |              ( ) canary                                                |
+|                                                                        |
 |                                                                        |
 |Rollout          slow  normal  fast                                     |
 |                                                                        |
@@ -304,14 +306,12 @@ f: bold reverse
 |              +--------------------------------------------------------+|
 |Labels        | [api x] [auth x]                                       ||
 |              +--------------------------------------------------------+|
+|                                                                        |
 |Window                                                                  |
 |+----------------------------------------------------------------------+|
 || 02:00 to 01:00                                                       ||
 |+----------------------------------------------------------------------+|
 |! The window must end after it starts.                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
@@ -330,9 +330,11 @@ f: bold reverse
 |                                                                        |
 |ccccccccccccccccccccccccccc                                             |
 |                                                                        |
+|                                                                        |
 |cccccc        ccc                                                       |
 |              c c                                                       |
 |              ccc                                                       |
+|                                                                        |
 |                                                                        |
 |ccccccc        cccccccddddddddccccccc                                   |
 |                                                                        |
@@ -345,14 +347,12 @@ f: bold reverse
 |                                                                        |
 |cccccc                                                                  |
 |                                                                        |
+|                                                                        |
 |aaaaaa                                                                  |
 |                                                                        |
 |                                                                        |
 |                                                                        |
 |b bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb                                  |
-|                                                                        |
-|                                                                        |
-|                                                                        |
 |                                                                        |
 |                                                                        |
 |                                                                        |
