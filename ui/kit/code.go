@@ -8,7 +8,9 @@ import (
 	"tuios.dev/cellstr"
 	"tuios.dev/glint"
 	"tuios.dev/ui"
+	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/token"
 )
 
 var (
@@ -76,6 +78,12 @@ type codeRow struct {
 //
 // Keys: c copies, w turns wrap on and off, arrows and page keys scroll.
 // A click on the copy button copies. Update returns Copy with the source.
+//
+// The mouse selects as in a TextView. A drag selects, a double click selects
+// a word and a triple click a line, and a drag after them grows by words or
+// lines. A drag past the top or the bottom scrolls. Shift+click extends the
+// selection. With focus, ctrl+c copies the selection, ctrl+a selects all
+// and esc drops the selection.
 type Code struct {
 	ID   hit.ID
 	Name string
@@ -107,6 +115,15 @@ type Code struct {
 	copied  time.Time
 	now     time.Time
 	view    cell.Rect
+	first   int
+	tx      int
+	starts  []int
+	text    string
+	anchor  int
+	caret   int
+	unit    int
+	u0, u1  int
+	press   behavior.Drag
 }
 
 // Language is the name of the language the block is highlighted as, or ""
@@ -143,6 +160,14 @@ func (c *Code) prepare() {
 	if c.lang == 0 {
 		c.lang = glint.Detect(c.File, first)
 	}
+	c.starts = c.starts[:0]
+	at := 0
+	for _, l := range c.lines {
+		c.starts = append(c.starts, at)
+		at += len(l) + 1
+	}
+	c.text = strings.Join(c.lines, "\n")
+	c.anchor, c.caret = 0, 0
 	c.toks = c.toks[:0]
 	var st glint.State
 	for _, l := range c.lines {
@@ -250,7 +275,7 @@ func (c *Code) Draw(f *ui.Frame, r cell.Rect) {
 	c.scroll.ID = c.ID.Sub(3)
 	c.scroll.Content = len(c.rows)
 	c.scroll.Draw(f, body, func(f *ui.Frame, v cell.Rect, first int) {
-		c.view = v
+		c.view, c.first = v, first
 		c.drawRows(f, v, first, gw)
 	})
 	if c.Focused {
@@ -301,7 +326,10 @@ func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
 	gst := f.Style(slotCodeGutter, 0)
 	mst := f.Style(slotCodeMark, 0)
 	tx := v.X + 1 + gw
+	c.tx = tx
 	tw := max(0, v.X+v.W-1-tx)
+	lo, hi := c.Selection()
+	sel := f.Style(ui.TextSelection, token.Selected|c.state())
 	if !c.Wrap {
 		c.left = min(c.left, max(0, c.maxW-tw))
 	} else {
@@ -318,7 +346,7 @@ func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
 			n := itoa(row.line + 1)
 			f.TextR(v.X+gw-1, y, n, gst)
 		}
-		c.drawLine(f, tx, y, tw, row)
+		c.drawLine(f, tx, y, tw, row, lo, hi, sel)
 		if !c.Wrap && ui.Width(c.lines[row.line])-c.left > tw && tw > 0 {
 			f.Set(tx+tw, y, '›', mst)
 		}
@@ -328,9 +356,10 @@ func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
 	}
 }
 
-func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow) {
+func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow, lo, hi int, sel uint16) {
 	line := c.lines[row.line]
 	toks := c.toks[row.line]
+	base := c.starts[row.line]
 	col := -c.left
 	for start, t := range glint.Spans(toks) {
 		end := t.End()
@@ -339,16 +368,155 @@ func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow) {
 		}
 		s, e := max(start, row.start), min(end, row.end)
 		st := f.Style(codeSlot(t.Class()), 0)
+		at := base + s
 		for g, gw := range cellstr.Graphemes(line[s:e]) {
 			if col >= w {
 				return
 			}
 			if col >= 0 && col+gw <= w {
-				f.Text(x+col, y, g, st, gw)
+				gst := st
+				if at >= lo && at < hi {
+					gst = sel
+				}
+				f.Text(x+col, y, g, gst, gw)
 			}
 			col += gw
+			at += len(g)
 		}
 	}
+	if row.end == len(line) && hi > base+len(line) && lo <= base+len(line) && col >= 0 && col < w {
+		f.Set(x+col, y, ' ', sel)
+	}
+}
+
+func (c *Code) state() token.State {
+	if c.Focused {
+		return token.Focused
+	}
+	return 0
+}
+
+// Selection is the selected byte range of the code, lo to hi, with tabs
+// made spaces. It is empty when nothing is selected.
+func (c *Code) Selection() (lo, hi int) {
+	return min(c.anchor, c.caret), max(c.anchor, c.caret)
+}
+
+// Selected is the selected text.
+func (c *Code) Selected() string {
+	c.prepare()
+	lo, hi := c.Selection()
+	return c.text[min(lo, len(c.text)):min(hi, len(c.text))]
+}
+
+// Select selects the bytes lo to hi of the code.
+func (c *Code) Select(lo, hi int) {
+	c.prepare()
+	c.anchor, c.caret = min(max(lo, 0), len(c.text)), min(max(hi, 0), len(c.text))
+}
+
+func (c *Code) offsetAt(x, y int) int {
+	if len(c.rows) == 0 {
+		return 0
+	}
+	ri := min(max(y-c.view.Y+c.first, 0), len(c.rows)-1)
+	row := c.rows[ri]
+	line := c.lines[row.line]
+	want := x - c.tx + c.left
+	col, at := 0, row.start
+	for g, gw := range cellstr.Graphemes(line[row.start:row.end]) {
+		if col+gw > want {
+			if want-col >= (gw+1)/2 {
+				at += len(g)
+			}
+			break
+		}
+		col += gw
+		at += len(g)
+	}
+	if want < 0 {
+		at = row.start
+	}
+	return c.starts[row.line] + at
+}
+
+func codeWord(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= 0x80
+}
+
+func (c *Code) span(p, unit int) (int, int) {
+	switch unit {
+	case 2:
+		lo, hi := p, p
+		for lo > 0 && codeWord(c.text[lo-1]) {
+			lo--
+		}
+		for hi < len(c.text) && codeWord(c.text[hi]) {
+			hi++
+		}
+		if lo == hi && hi < len(c.text) && c.text[hi] != '\n' {
+			hi++
+		}
+		return lo, hi
+	case 3:
+		lo := strings.LastIndexByte(c.text[:p], '\n') + 1
+		hi := len(c.text)
+		if i := strings.IndexByte(c.text[p:], '\n'); i >= 0 {
+			hi = p + i + 1
+		}
+		return lo, hi
+	}
+	return p, p
+}
+
+func (c *Code) extend(p int) {
+	if c.unit <= 1 {
+		c.caret = p
+		return
+	}
+	lo, hi := c.span(p, c.unit)
+	if lo < c.u0 {
+		c.anchor, c.caret = c.u1, lo
+	} else {
+		c.anchor, c.caret = c.u0, max(hi, c.u1)
+	}
+}
+
+func (c *Code) selectMouse(m ui.Mouse) (ui.Action, bool) {
+	switch {
+	case m.Action == ui.Press && m.Button == ui.Left && inside(c.view, m.X, m.Y):
+		c.press.Press(m.X, m.Y)
+		p := c.offsetAt(m.X, m.Y)
+		if m.Mod&ui.Shift != 0 {
+			c.unit = 1
+			c.caret = p
+			return ui.Action{Kind: ui.Handled}, true
+		}
+		c.unit = min(max(m.Count, 1), 3)
+		c.u0, c.u1 = c.span(p, c.unit)
+		c.anchor, c.caret = c.u0, c.u1
+		return ui.Action{Kind: ui.Handled}, true
+	case m.Action == ui.Press && !inside(c.view, m.X, m.Y):
+		c.anchor = c.caret
+	case m.Action == ui.Motion && c.press.Held:
+		if !c.press.Move(m.X, m.Y) {
+			return ui.Action{Kind: ui.Handled}, true
+		}
+		switch behavior.Edge(m.Y, c.view.Y, c.view.Y+c.view.H) {
+		case -1:
+			c.scroll.By(-1)
+			c.first = max(c.first-1, 0)
+		case 1:
+			c.scroll.By(1)
+			c.first = min(c.first+1, max(len(c.rows)-c.view.H, 0))
+		}
+		y := min(max(m.Y, c.view.Y), c.view.Y+c.view.H-1)
+		c.extend(c.offsetAt(m.X, y))
+		return ui.Action{Kind: ui.Handled}, true
+	case m.Action == ui.Release && c.press.Release():
+		return ui.Action{Kind: ui.Handled}, true
+	}
+	return ui.Action{}, false
 }
 
 func itoa(n int) string {
@@ -392,7 +560,16 @@ func (c *Code) Update(ev ui.Event) ui.Action {
 		if !c.Focused {
 			return ui.Action{}
 		}
+		lo, hi := c.Selection()
 		switch {
+		case ev.Is("ctrl+c") && hi > lo:
+			return ui.Action{Kind: ui.Copy, Text: c.Selected()}
+		case ev.Is("ctrl+a"):
+			c.anchor, c.caret = 0, len(c.text)
+			return ui.Action{Kind: ui.Handled}
+		case ev.Is("esc", "escape") && hi > lo:
+			c.anchor = c.caret
+			return ui.Action{Kind: ui.Handled}
 		case ev.Is("c", "y"):
 			return c.copy()
 		case ev.Is("w"):
@@ -420,6 +597,9 @@ func (c *Code) Update(ev ui.Event) ui.Action {
 				c.rowsSet = false
 				return ui.Action{Kind: ui.Change}
 			}
+		}
+		if a, ok := c.selectMouse(m); ok {
+			return a
 		}
 		if (m.Button == ui.WheelLeft || m.Button == ui.WheelRight) && inside(c.view, m.X, m.Y) && !c.Wrap {
 			if m.Button == ui.WheelLeft {
