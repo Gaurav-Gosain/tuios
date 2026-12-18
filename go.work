@@ -23,6 +23,7 @@ use (
 	./trp
 	./ui
 	./ui/chart
+	./ui/cli
 	./vt
 )
 
