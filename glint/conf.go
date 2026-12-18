@@ -43,7 +43,7 @@ func scanJSON(x *lx, st State) State {
 		case b == '"' || b == '\'':
 			j := quoted(x, i, b, StringDouble)
 			if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
-				retag(x, i, NameTag)
+				retag(x, i, NameAttribute)
 			}
 			i = j
 		case hasAt(s, i, "//"):
@@ -72,7 +72,7 @@ func scanJSON(x *lx, st State) State {
 				x.emitHot(j, KeywordConstant)
 			default:
 				if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
-					x.emitHot(j, NameTag)
+					x.emitHot(j, NameAttribute)
 				} else {
 					x.emitHot(j, Text)
 				}
@@ -187,7 +187,7 @@ func scanYAML(x *lx, st State) State {
 	var embed Lang
 	if k := yamlKey(s, i); k > i {
 		embed = yamlEmbed(s[i:k])
-		x.emit(k, NameTag)
+		x.emit(k, NameAttribute)
 		x.emit(k+1, Punctuation)
 		i = k + 1
 	} else if hasAt(s, i, "? ") {
@@ -333,7 +333,7 @@ func yamlValue(x *lx, i, ind int) State {
 		default:
 			if flow > 0 {
 				if k := yamlKey(s, i); k > i {
-					x.emit(k, NameTag)
+					x.emit(k, NameAttribute)
 					x.emit(k+1, Punctuation)
 					i = k + 1
 					continue
@@ -407,12 +407,12 @@ func scanTOML(x *lx, st State) State {
 		for i < len(s) && s[i] != ']' && s[i] != '#' {
 			j := i
 			if s[i] == '"' || s[i] == '\'' {
-				j = quoted(x, i, s[i], NameTag)
+				j = quoted(x, i, s[i], NameAttribute)
 			} else {
 				for j < len(s) && s[j] != '.' && s[j] != ']' && s[j] != '#' && s[j] != '"' {
 					j++
 				}
-				x.emitHot(j, NameTag)
+				x.emitHot(j, NameAttribute)
 			}
 			if j < len(s) && s[j] == '.' {
 				x.emitHot(j+1, Punctuation)
