@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -617,10 +618,16 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		v.palKey = key
 	}
 	placement := "pane"
+	var ground color.Color
+	loomGround := loom.GroundNone
 	if m.isTMLPopup(window) {
 		placement = "popup"
+		if pal := theme.UI(); overlay.Raised(pal) {
+			ground, loomGround = overlay.DialogGround(pal), "surface"
+		}
 	}
 	v.surface.SetPlacement(placement)
+	v.surface.SetGround(loomGround)
 	dx, dy, iw, ih := m.tmlInset(window)
 	fullW, fullH := cw, ch
 	cw, ch = max(iw, 1), max(ih, 1)
@@ -628,9 +635,12 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 	confirmText := ""
 	if v.confirm != nil {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
-			confirmText = m.tmlConfirmLine(v, cw)
+			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
 			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			if ground != nil {
+				ask = ask.Background(ground)
+			}
 			var lines []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
 				lines = append(lines, ask.Render(l))
@@ -649,21 +659,25 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 	if confirmText != "" && sh < ch {
 		out += "\n" + confirmText
 	}
-	out = tmldraw.Pad(out, dx, dy, fullW, fullH)
+	out = tmldraw.PadOn(out, dx, dy, fullW, fullH, ground)
 	cacheRender(window, out, 0, 0, dim)
 	return out
 }
 
 func (m *OS) tmlConfirmLine(v *tmlView, w int) string {
-	return tmlConfirmText(m.tmlQuestion(*v.confirm, w))
+	return tmlConfirmText(m.tmlQuestion(*v.confirm, w), nil)
 }
 
-func tmlConfirmText(lines []string) string {
+func tmlConfirmText(lines []string, ground color.Color) string {
 	pal := theme.UI()
-	ask := lipgloss.NewStyle().Foreground(pal.Warning).Bold(true)
-	plain := lipgloss.NewStyle().Foreground(pal.Fg)
-	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Bold(true)
-	dim := lipgloss.NewStyle().Foreground(pal.FgDim)
+	base := lipgloss.NewStyle()
+	if ground != nil {
+		base = base.Background(ground)
+	}
+	ask := base.Foreground(pal.Warning).Bold(true)
+	plain := base.Foreground(pal.Fg)
+	key := base.Foreground(pal.AccentBright).Bold(true)
+	dim := base.Foreground(pal.FgDim)
 	keys := key.Render("y") + dim.Render(" yes  ") + key.Render("n") + dim.Render(" no")
 	var out []string
 	for i, l := range lines {

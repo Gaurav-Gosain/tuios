@@ -453,7 +453,7 @@ func (t *TMLPaneView) frame() string {
 	if v.confirm != nil {
 		lines := t.question(*v.confirm, cw)
 		if tmlQuestionFits(len(lines), ch) {
-			confirmText = tmlConfirmText(lines)
+			confirmText = tmlConfirmText(lines, nil)
 		} else {
 			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
 			var out []string
