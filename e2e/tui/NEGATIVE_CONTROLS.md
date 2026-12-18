@@ -23102,3 +23102,37 @@ Run on 2026-12-16 on Linux. The branch passes the test.
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitQuickLookPicture$' -v .`.
+## TRP forwards
+
+`TestTRPForwardReachesAPortOnTheServer` (`trp_forward_test.go`) runs `tuios connect URI --forward PORT --local 0` against a `tuios server --listen` on another isolated base. The client machine has no `[hosts]` entry and no ssh stand-in. A line sent to the local address must come back from an echo program on the loopback of the server, and the server must log the forward. 5 MB and a half-close sent to a second program must get its answer, which it gives only after it reads EOF. A forward to a port where nothing listens must fail within 20 s with "nothing answers on port N". The artifact is `trp-forward.txt` under `TUIOS_E2E_FRAMES`: each command, what came back, and the server log.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not serve forward streams | `acceptStreams` in `internal/trpserver/server.go` drops the `FamilyForward` case | "tuios connect --forward printed no address; stderr ... the server does not take a stream of family forward from a client" | **caught** |
+| A forward drops the half-close | `ForwardConn.CloseWrite` in `trp/session/forward.go` returns nil and closes nothing | "after 5 MB and a half-close the far program said \"\" (... i/o timeout), want \"got 5242880\"" | **caught** |
+| The server opens a forward to a closed port | `serveForward` in `internal/trpserver/forward.go` sends Ready before it refuses | "a forward to a closed port was not refused with the reason: signal: killed" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPForwardReachesAPortOnTheServer$' .
+```
+
+## TRP forwards of agent tokens
+
+`TestTRPTokenForwardPorts` (`trp_token_forward_test.go`) makes three agent tokens and opens forwards with them over a real TRP server, with no SSH key the server takes. A token with `forward` and one port forwards that port and gets the answer of an echo program. It is refused a second port where a second echo program listens, with "does not allow a forward to port N", and the server log holds the refusal and no forward to that port. An admin token with `forward` and no port list reaches the second port, as a control. A read token without `forward` is refused with "the agent token does not allow the stream forward", for the port the first token reaches. `forward` with no port list and no admin, a port list with no `forward`, and a port over 65535 are refused when the token is made. The artifact is `trp-token-forward.txt` under `TUIOS_E2E_FRAMES`: each command, what came back, and the server log.
+
+`TestSettingsAgentTokens` also makes a token with `forward` and port 8080 on the settings form. A port that is not a number is refused on the page. The CLI must list the port, and the token list on the page must show "Ports: 8080.".
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on the merge of the heads of #2876 and #2867 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token forwards with no stream | `streamRefusal` in `internal/trpserver/token.go` allows `FamilyForward` for every token | "reader: the forward to N was not refused with \"the agent token does not allow the stream forward\"" | **caught** |
+| No port check | `portRefusal` in `internal/trpserver/token.go` allows every port | "porter: the forward to N was not refused with \"does not allow a forward to port N\": signal: killed" | **caught** |
+| Every port with no admin | `validPorts` in `internal/trptoken/trptoken.go` drops the admin check | "forward to every port with no admin: the token was made, or refused without \"needs the admin grant\"" | **caught** |
+| The form drops the ports | `makeAgentTokenCmd` in `internal/app/settings_agent_tokens.go` does not send `ports` | "the forward token never showed on the page" (the daemon refuses `forward` with no ports and no admin) | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestTRPTokenForwardPorts|TestSettingsAgentTokens)$' .
+```

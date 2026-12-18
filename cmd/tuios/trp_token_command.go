@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -22,6 +24,7 @@ type trpTokenResult struct {
 	Streams   []string `json:"streams"`
 	Session   string   `json:"session"`
 	Panes     []string `json:"panes"`
+	Ports     []int    `json:"ports"`
 	Expires   string   `json:"expires"`
 	Running   bool     `json:"running"`
 	Pin       string   `json:"pin"`
@@ -47,7 +50,9 @@ A token names pane grants and TRP streams:
            some panes of it.
   streams  attach (a full client), transfer (tuios cp over TRP) and forward
            (a port forward). attach and transfer reach past the grants, so
-           they need admin.
+           they need admin. --port limits forward to some ports. Without
+           --port, forward reaches every port of the loopback of this
+           machine, so it needs admin too.
 
 A token that names nothing grants nothing, so it is refused. The token is
 shown once, when it is made. The daemon keeps only its SHA-256.`,
@@ -59,6 +64,7 @@ shown once, when it is made. The daemon keeps only its SHA-256.`,
 func newServerTokenCreateCommand() *cobra.Command {
 	var label, sessionName, expires string
 	var grants, streams, panes []string
+	var ports []int
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -68,6 +74,9 @@ func newServerTokenCreateCommand() *cobra.Command {
 
   # Read the session and type into one pane of it
   tuios server token create --grants read,write --session work --pane build
+
+  # Reach only the web server on port 8080, with no pane grant
+  tuios server token create --label preview --stream forward --port 8080
 
   # Everything an SSH key gets, but no port forwards, for one day
   tuios server token create --grants admin --stream attach,transfer --expires 1d`,
@@ -82,6 +91,9 @@ func newServerTokenCreateCommand() *cobra.Command {
 			}
 			if len(panes) > 0 {
 				params["panes"] = panes
+			}
+			if len(ports) > 0 {
+				params["ports"] = ports
 			}
 			raw, err := localVerb("trp-token-create", params, 0, jsonOutput)
 			if err != nil {
@@ -112,6 +124,7 @@ func newServerTokenCreateCommand() *cobra.Command {
 	f.StringSliceVar(&streams, "stream", nil, "TRP streams, comma separated: attach, transfer, forward")
 	f.StringVarP(&sessionName, "session", "s", "", "Bind the grants to this session")
 	f.StringSliceVar(&panes, "pane", nil, "Type only into these panes of the session, by name or id")
+	f.IntSliceVar(&ports, "port", nil, "With --stream forward: forward only to these ports, comma separated (default: every port, which needs admin)")
 	f.StringVar(&expires, "expires", "1h", "How long the token works: 30m, 8h or 7d, at most 30 days")
 	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
@@ -133,6 +146,9 @@ func describeToken(t trpTokenResult) string {
 	if len(t.Panes) > 0 {
 		fmt.Fprintf(&b, "Panes:   %s\n", tokenList(shortIDs(t.Panes)))
 	}
+	if slices.Contains(t.Streams, trptoken.StreamForward) {
+		fmt.Fprintf(&b, "Ports:   %s\n", portList(t.Ports))
+	}
 	fmt.Fprintf(&b, "Expires: %s\n", localTime(t.Expires))
 	return b.String()
 }
@@ -146,6 +162,24 @@ func tokenList(names []string) string {
 		clean[i] = plainLine(n)
 	}
 	return strings.Join(clean, ", ")
+}
+
+func portList(ports []int) string {
+	if len(ports) == 0 {
+		return "all"
+	}
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = strconv.Itoa(p)
+	}
+	return strings.Join(out, ", ")
+}
+
+func tokenPorts(t trpTokenResult) string {
+	if !slices.Contains(t.Streams, trptoken.StreamForward) {
+		return "none"
+	}
+	return portList(t.Ports)
 }
 
 func shortIDs(ids []string) []string {
@@ -189,14 +223,14 @@ func newServerTokenListCommand() *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "ID\tLABEL\tGRANTS\tSTREAMS\tSESSION\tPANES\tEXPIRES")
+			fmt.Fprintln(w, "ID\tLABEL\tGRANTS\tSTREAMS\tPORTS\tSESSION\tPANES\tEXPIRES")
 			for _, t := range res.Tokens {
 				sess := t.Session
 				if sess == "" {
 					sess = "any"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, plainLine(t.Label), tokenList(t.Grants), tokenList(t.Streams),
-					plainLine(sess), tokenList(shortIDs(t.Panes)), localTime(t.Expires))
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, plainLine(t.Label), tokenList(t.Grants), tokenList(t.Streams),
+					tokenPorts(t), plainLine(sess), tokenList(shortIDs(t.Panes)), localTime(t.Expires))
 			}
 			return w.Flush()
 		},

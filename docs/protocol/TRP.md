@@ -223,6 +223,8 @@ A sender splits a payload that is more than 1 MiB into more than one frame.
 | 0x3a | TransferChunk | TransferChunk | 9 |
 | 0x3b | TransferEnd | TransferEnd | 9 |
 | 0x40 | Agent | Agent | 6.3 |
+| 0x48 | ForwardOpen | ForwardOpen | 9.1 |
+| 0x49 | ForwardData | ForwardData | 9.1 |
 
 The schema repeats these numbers in the enum `FrameType`.
 
@@ -790,6 +792,24 @@ the hash, a receiver can continue a transfer after a lost link:
   ends with `ok` false. A sender that started above 0 then starts again at
   0.
 - `offset` MUST NOT be more than `size`.
+
+### 9.1. Forwards
+
+A client reaches a TCP port on the loopback of the server with one forward
+stream for each connection.
+
+1. The client opens a forward stream. `StreamOpen.transfer` holds a forward
+   id that is unique in the session.
+2. The client sends ForwardOpen with the port.
+3. The server connects to the port on 127.0.0.1, then on ::1. When it has a
+   connection, it sends an empty ForwardData. When it has none, or when it
+   does not allow the forward, it sends Error and closes the stream.
+4. Each side sends the bytes of the connection in ForwardData frames. When
+   one side of the connection ends, that side closes its side of the stream,
+   and the peer passes the half-close on.
+
+A server MUST NOT connect to an address other than its own loopback for a
+forward. A server SHOULD limit how many forwards one session holds open.
 
 ## 10. Flow control and heartbeat
 
