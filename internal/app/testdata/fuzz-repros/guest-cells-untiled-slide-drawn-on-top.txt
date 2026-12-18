@@ -1,0 +1,9 @@
+# Zoom, then the settings overlay: right steps Agent features (motion on, zoom size 95), and the press closes the overlay. Typed text turns tiling off, so the panes slide untiled, and the frame draws a sliding untiled pane above the still ones. Not a product bug: the oracle judged a frame with an animation in flight. Same corpus entry as divider-glyph-slide-in-flight.txt, the second violation it reaches.
+zoom
+chord ","
+key "right"
+press 0 0 1
+new-pane
+text "nul\x00byte"
+text "\x1b[31mred\x1b[0m"
+press 0 0 1

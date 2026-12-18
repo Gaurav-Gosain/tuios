@@ -1,0 +1,9 @@
+# Shared borders on, zoom, then the settings overlay: shared borders off, right steps Agent features (motion on, zoom size 95, sidebar right, dock top), shared borders on, unzoom. The unzoom starts a slide from the zoom canvas back to the tiles, and the press closes the overlay with the panes still at their starting rectangles. Not a product bug: the oracle judged the settled splits against a frame in the middle of a slide.
+shared-borders
+zoom
+chord ","
+shared-borders
+key "right"
+shared-borders
+zoom
+press 0 0 2

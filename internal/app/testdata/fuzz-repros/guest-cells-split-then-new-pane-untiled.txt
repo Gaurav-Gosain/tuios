@@ -1,0 +1,9 @@
+# The settings overlay steps Agent features (turning motion on), then on workspace 9 at 60x20 a split and a new pane start slides with the panes untiled. The frame draws an untiled pane in a slide above the still ones, so the split pane covers pane 0004 while it slides. Not a product bug: the oracle judged a frame with an animation in flight.
+overlay-open 1
+resize 60 20
+workspace 0
+key "right"
+new-pane
+chord "-"
+press 0 0 1
+new-pane

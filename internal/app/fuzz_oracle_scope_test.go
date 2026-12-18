@@ -296,3 +296,57 @@ func TestFuzzFrameDoesNotFollowTheWallClock(t *testing.T) {
 		t.Errorf("a held prefix breaks %s: %s", vs[0].Rule, vs[0].Detail)
 	}
 }
+
+// TestFrameRulesWaitForAnimationsToLand guards the escape in both directions.
+// The renderer draws a pane with an animation in flight by rules the frame
+// rules do not model: an untiled one is raised above the rest, a minimizing one
+// is still drawn, and sliding tiles draw their own edges in place of the
+// settled splits. The model does not run an animation to its end, and a
+// settings step can turn motion on, so the frame rules judge a frame at rest.
+// Here a settings step turns motion on and an unzoom slides the panes off the
+// zoom canvas. The frame mid-slide is not judged, and once the slide lands the
+// rules judge it again and it holds.
+func TestFrameRulesWaitForAnimationsToLand(t *testing.T) {
+	tgt, err := newFuzzTarget(fuzzScratch(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tgt.(*fuzzOS)
+	t.Cleanup(f.Close)
+	if err := f.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	actions, err := fuzz.ParseScript("shared-borders\nzoom\nchord \",\"\nshared-borders\nkey \"right\"\nshared-borders\nzoom\npress 0 0 2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range actions {
+		if err := f.Apply(a); err != nil {
+			t.Fatal(err)
+		}
+		f.frameRows()
+	}
+	if f.m.AnyOverlayOpen() || !f.m.transitioning() {
+		t.Fatalf("setup: want the overlay closed and a slide in flight, got overlay=%v transitioning=%v",
+			f.m.AnyOverlayOpen(), f.m.transitioning())
+	}
+	if f.framePaintsPanes() {
+		t.Error("a frame in the middle of a slide is judged by the frame rules")
+	}
+	f.m.CompleteAllAnimations()
+	if animationInFlight(f.m) {
+		t.Fatal("the slide did not land")
+	}
+	if !f.framePaintsPanes() {
+		t.Fatal("the frame rules do not judge the frame once the slide has landed")
+	}
+	if len(dividerCells(f.m)) == 0 {
+		t.Fatal("the landed layout has no divider cells to judge")
+	}
+	if vs := checkDividersUseTheirOwnGlyphs(f); len(vs) > 0 {
+		t.Errorf("the landed frame breaks %s: %s", vs[0].Rule, vs[0].Detail)
+	}
+	if vs := checkGuestCellsAreNotPaintedOver(f); len(vs) > 0 {
+		t.Errorf("the landed frame breaks %s: %s", vs[0].Rule, vs[0].Detail)
+	}
+}
