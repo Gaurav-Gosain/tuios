@@ -138,7 +138,7 @@ func (m *OS) beginWorkspaceSlide(from, to int) {
 		s.end()
 		return
 	}
-	now := time.Now()
+	now := m.now()
 	dir := 1
 	if to < from {
 		dir = -1
