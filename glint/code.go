@@ -69,6 +69,7 @@ type strKind struct {
 type codeSpec struct {
 	flags    uint64
 	line     []string
+	docs     []string
 	lineCls  Class
 	block    []blockPair
 	strs     []strKind
@@ -207,6 +208,9 @@ func (sp *codeSpec) setup() {
 		sp.lineCls = CommentSingle
 	}
 	for _, m := range sp.line {
+		sp.cb[m[0]] |= cbLineFirst
+	}
+	for _, m := range sp.docs {
 		sp.cb[m[0]] |= cbLineFirst
 	}
 	for _, bp := range sp.block {
@@ -723,9 +727,15 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for p, bp := range sp.block {
-		if sp.cb[b]&cbBlockFirst != 0 && hasAt(s, i, bp.open) {
+		if sp.cb[b]&cbBlockFirst != 0 && hasAt(s, i, bp.open) && !(bp.cls == CommentSpecial && plainDocOpen(s, i+len(bp.open))) {
 			c.emit(i+len(bp.open), blockCls(bp))
 			return c.blockCmt(i+len(bp.open), p, 1)
+		}
+	}
+	for _, m := range sp.docs {
+		if sp.cb[b]&cbLineFirst != 0 && hasAt(s, i, m) && !(m[len(m)-1] == '/' && i+len(m) < len(s) && s[i+len(m)] == '/') {
+			c.emit(len(s), CommentSpecial)
+			return len(s)
 		}
 	}
 	for _, m := range sp.line {
@@ -988,6 +998,10 @@ func closer(b byte) byte {
 		return b
 	}
 	return 0
+}
+
+func plainDocOpen(s string, j int) bool {
+	return j < len(s) && (s[j] == '*' || s[j] == '/' && s[j-1] == '*')
 }
 
 func blockCls(bp blockPair) Class {

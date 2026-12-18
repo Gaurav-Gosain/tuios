@@ -136,7 +136,8 @@ var scalaSpec = codeSpec{
 var swiftSpec = codeSpec{
 	flags: fCall | fDecorator | fSwiftRaw | fCapsType | fCapsCall,
 	line:  []string{"//"},
-	block: []blockPair{{open: "/*", close: "*/", nest: true}},
+	docs:  []string{"///"},
+	block: []blockPair{{open: "/**", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*", close: "*/", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sParen}, {open: "\"", close: "\"", cls: String, flags: sParen}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as break case catch continue default defer do else fallthrough for guard if in is repeat return rethrows switch throw throws try where while async await some any"},
@@ -174,7 +175,7 @@ var dartSpec = codeSpec{
 var groovySpec = codeSpec{
 	flags: fCall | fDecorator | fCapsType | fCapsCall | fRegex,
 	line:  []string{"//"},
-	block: []blockPair{{open: "/*", close: "*/"}},
+	block: []blockPair{{open: "/**", close: "*/", cls: CommentSpecial}, {open: "/*", close: "*/"}},
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: StringDouble, flags: sMulti | sDollar},
 		{open: "'''", close: "'''", cls: StringSingle, flags: sMulti | sRaw},
@@ -277,6 +278,7 @@ var protoSpec = codeSpec{
 var zigSpec = codeSpec{
 	flags:   fCall | fCharLit | fCapsType,
 	line:    []string{"//"},
+	docs:    []string{"//!"},
 	lineStr: "\\\\",
 	strs:    []strKind{{open: "\"", close: "\"", cls: String}},
 	startX:  "@",

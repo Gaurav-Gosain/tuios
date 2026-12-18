@@ -51,7 +51,8 @@ var erlangSpec = codeSpec{
 var haskellSpec = codeSpec{
 	flags: fCharLit | fCapsType | fCmdFirst,
 	line:  []string{"--"},
-	block: []blockPair{{open: "{-", close: "-}", nest: true}},
+	docs:  []string{"-- |", "-- ^", "-- $", "-- *", "--|", "--^"},
+	block: []blockPair{{open: "{- |", close: "-}", nest: true, cls: CommentSpecial}, {open: "{-", close: "-}", nest: true}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}},
 	extra: "'",
 	kw: []kwGroup{
@@ -186,6 +187,7 @@ var graphqlSpec = codeSpec{
 var thriftSpec = codeSpec{
 	flags: fCapsType,
 	line:  []string{"//", "#"},
+	docs:  []string{"///"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}},
 	kw: []kwGroup{
@@ -214,7 +216,8 @@ var juliaSpec = codeSpec{
 var nimSpec = codeSpec{
 	flags:    fCall | fCharLit | fCapsType,
 	line:     []string{"#"},
-	block:    []blockPair{{open: "#[", close: "]#", nest: true}},
+	docs:     []string{"##"},
+	block:    []blockPair{{open: "##[", close: "]##", nest: true, cls: CommentSpecial}, {open: "#[", close: "]#", nest: true}},
 	prefixes: "r R",
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
 	kw: []kwGroup{

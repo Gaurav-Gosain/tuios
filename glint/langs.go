@@ -284,7 +284,8 @@ var rustSpec = codeSpec{
 	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall,
 	memberKw: "await",
 	line:     []string{"//"},
-	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
+	docs:     []string{"///", "//!"},
+	block:    []blockPair{{open: "/**", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*!", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*", close: "*/", nest: true}},
 	prefixes: "r b br c cr",
 	strs: []strKind{
 		{open: "\"", close: "\"", cls: StringDouble, flags: sMulti},
