@@ -1,0 +1,174 @@
+package app
+
+import (
+	"bytes"
+	_ "embed"
+	"image"
+	"image/color"
+	"image/color/palette"
+	"image/gif"
+	"image/jpeg"
+	"math"
+	"sync"
+
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
+	"tuios.dev/ui/kit"
+)
+
+//go:embed media/mark.png
+var markPNG []byte
+
+//go:embed media/mark.webp
+var markWebP []byte
+
+func init() {
+	register(Page{Name: "media", Order: 26, New: newMediaDemo})
+}
+
+var dunes = sync.OnceValue(func() []byte {
+	const w, h = 320, 180
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	lerp := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
+	mix := func(a, b color.RGBA, t float64) color.RGBA {
+		t = math.Max(0, math.Min(1, t))
+		return color.RGBA{lerp(a.R, b.R, t), lerp(a.G, b.G, t), lerp(a.B, b.B, t), 255}
+	}
+	top, mid, low := color.RGBA{28, 30, 74, 255}, color.RGBA{196, 92, 120, 255}, color.RGBA{252, 186, 110, 255}
+	for y := range h {
+		t := float64(y) / float64(h)
+		c := mix(top, mid, t*1.8)
+		if t > 0.55 {
+			c = mix(mid, low, (t-0.55)*4)
+		}
+		for x := range w {
+			dx, dy := float64(x-220), float64(y-104)
+			if d := math.Hypot(dx, dy); d < 26 {
+				c2 := mix(color.RGBA{255, 236, 170, 255}, c, d/30)
+				img.SetRGBA(x, y, c2)
+				continue
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	dune := func(base, amp, freq, phase float64, c color.RGBA) {
+		for x := range w {
+			top := base + amp*math.Sin(float64(x)*freq+phase)
+			for y := int(top); y < h; y++ {
+				if y >= 0 {
+					shade := mix(c, color.RGBA{60, 30, 40, 255}, float64(y-int(top))/90)
+					img.SetRGBA(x, y, shade)
+				}
+			}
+		}
+	}
+	dune(128, 10, 0.020, 0.4, color.RGBA{214, 128, 84, 255})
+	dune(146, 12, 0.014, 2.1, color.RGBA{176, 92, 70, 255})
+	dune(164, 8, 0.024, 4.0, color.RGBA{120, 58, 60, 255})
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
+	return b.Bytes()
+})
+
+var orbit = sync.OnceValue(func() []byte {
+	const size, n, frames = 64, 12, 12
+	pal := append(color.Palette{color.RGBA{0, 0, 0, 0}}, palette.Plan9[1:]...)
+	g := &gif.GIF{LoopCount: 0}
+	for fi := range frames {
+		img := image.NewPaletted(image.Rect(0, 0, size, size), pal)
+		for i := range n {
+			a := 2 * math.Pi * float64(i) / n
+			cx, cy := 32+22*math.Cos(a), 32+22*math.Sin(a)
+			k := (fi - i + n) % n
+			lum := 1 - float64(k)/n
+			c := color.RGBA{uint8(110 + 140*lum), uint8(80 + 60*lum), 255, 255}
+			r := 3 + 3*lum
+			for y := range size {
+				for x := range size {
+					if math.Hypot(float64(x)-cx, float64(y)-cy) <= r {
+						img.Set(x, y, c)
+					}
+				}
+			}
+		}
+		g.Image = append(g.Image, img)
+		g.Delay = append(g.Delay, 8)
+		g.Disposal = append(g.Disposal, gif.DisposalBackground)
+	}
+	var b bytes.Buffer
+	_ = gif.EncodeAll(&b, g)
+	return b.Bytes()
+})
+
+const sampleGo = `// Package wake counts the times a program wakes when it has nothing to do.
+package wake
+
+import "time"
+
+// Idle reports whether n wakeups in d is idle: under one a minute.
+func Idle(n int, d time.Duration) bool {
+	if d <= 0 {
+		return n == 0
+	}
+	perMinute := float64(n) / d.Minutes()
+	return perMinute < 1 // a timer that never fires costs nothing
+}
+`
+
+func newMediaDemo() Demo {
+	d := &formsDemo{}
+	photo := &kit.Image{ID: hit.Key("gallery.photo"), Name: "photo", Data: dunes(), Alt: "Sand dunes at dusk",
+		Caption: "Dunes at dusk · JPEG"}
+	d.add(panel{title: "Image", note: "f fit", rows: func(int) int { return 11 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			photo.Caption = "Dunes at dusk · JPEG · " + photo.Fit.String()
+			photo.Draw(f, r)
+		}},
+		photo.Update, func(on bool) { photo.Focused = on })
+
+	png := &kit.Image{Data: markPNG, Alt: "The tuios mark", Caption: "PNG"}
+	webp := &kit.Image{Data: markWebP, Alt: "The tuios mark", Caption: "WebP"}
+	cover := &kit.Image{Data: dunes(), Alt: "Sand dunes at dusk", Caption: "JPEG, cover", Fit: kit.FitCover}
+	d.add(panel{title: "Formats", rows: func(int) int { return 8 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			w := (r.W - 2) / 3
+			png.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: w, H: r.H})
+			webp.Draw(f, cell.Rect{X: r.X + w + 1, Y: r.Y, W: w, H: r.H})
+			cover.Draw(f, cell.Rect{X: r.X + 2*w + 2, Y: r.Y, W: w, H: r.H})
+		}}, nil, nil)
+
+	anim := &kit.Image{ID: hit.Key("gallery.anim"), Name: "orbit", Data: orbit(), Alt: "Dots that chase round a ring",
+		Caption: "GIF · 12 frames a second · space pauses"}
+	d.add(panel{title: "Animated image", note: "space pauses", rows: func(int) int { return 9 },
+		draw: func(f *ui.Frame, r cell.Rect) { anim.Draw(f, r) }},
+		anim.Update, func(on bool) { anim.Focused = on })
+
+	code := &kit.Code{ID: hit.Key("gallery.code"), Name: "code", Source: sampleGo, File: "wake.go", LineNumbers: true}
+	copied := ""
+	d.add(panel{title: "Code block", note: "c copies, w wraps", rows: func(w int) int { return min(code.Height(w), 14) + 1 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			h := min(code.Height(r.W), r.H-1)
+			code.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: h})
+			if copied != "" {
+				f.TextCut(r.X, r.Y+r.H-1, copied, f.Style(ui.TextFaint, 0), r.W)
+			}
+		}},
+		func(ev ui.Event) ui.Action {
+			a := code.Update(ev)
+			if a.Kind == ui.Copy {
+				copied = "Copied " + itoa(len(a.Text)) + " bytes."
+			}
+			return a
+		}, func(on bool) { code.Focused = on })
+
+	qr := &kit.QR{Name: "link", Text: "https://tuios.dev"}
+	d.add(panel{title: "QR code", note: "tuios.dev", rows: func(int) int { return 17 },
+		draw: func(f *ui.Frame, r cell.Rect) { qr.Draw(f, r) }}, nil, nil)
+
+	broken := &kit.Image{Data: []byte("not a picture"), Alt: "A chart of the build times"}
+	d.add(panel{title: "Alt text", note: "no picture", rows: func(int) int { return 3 },
+		draw: func(f *ui.Frame, r cell.Rect) { broken.Draw(f, r) }}, nil, nil)
+	d.ring.set(0)
+	return d
+}
