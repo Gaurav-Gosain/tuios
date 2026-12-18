@@ -421,6 +421,13 @@ func checkWhichKey(t *testing.T, term *tuitest.Terminal, wide bool) {
 
 var lightSlots = map[uint8]bool{2: true, 3: true, 6: true, 7: true, 10: true, 11: true, 14: true, 15: true}
 
+func cellGround(c tuitest.Cell) tuitest.Color {
+	if c.Reverse {
+		return c.Fg
+	}
+	return c.Bg
+}
+
 func checkSlotInk(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	s := term.Screen()
@@ -429,13 +436,7 @@ func checkSlotInk(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("no armed-leader pill on screen\n%s", term.Snapshot())
 	}
 	col := cellColumnOf(s, row, prefixPillIcon)
-	ground := func(c tuitest.Cell) tuitest.Color {
-		if c.Reverse {
-			return c.Fg
-		}
-		return c.Bg
-	}
-	if c := ground(s.Cell(col, row)); c.Kind != tuitest.ColorIndexed || c.Index >= 16 {
+	if c := cellGround(s.Cell(col, row)); c.Kind != tuitest.ColorIndexed || c.Index >= 16 {
 		t.Fatalf("the armed-leader pill's ground is %+v, want a slot at 16 colours\n%s", c, term.SnapshotStyled())
 	}
 	cols, rows := s.Size()
