@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/apptest"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/layouttmpl"
 )
 
@@ -254,7 +255,7 @@ func TestTheOldSwitchersOpenGoto(t *testing.T) {
 	}
 	queryLine := func(f *apptest.Fixture) string {
 		for _, row := range f.Screen() {
-			if strings.Contains(row, "› ") && !strings.Contains(row, "Go to") {
+			if strings.ContainsRune(row, kitlook.Glyphs(true).Search) || strings.ContainsRune(row, kitlook.Glyphs(false).Search) {
 				return row
 			}
 		}

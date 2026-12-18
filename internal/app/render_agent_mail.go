@@ -52,7 +52,7 @@ func agentMailWho(th agentMailThread) string {
 
 func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 	if !m.IsDaemonSession || m.DaemonClient == nil {
-		return m.simpleOverlayPanel("Mail",
+		return m.simpleOverlayPanel("agentmail", "Mail",
 			[]string{"Mail needs the daemon.", "", "Start a daemon session with: tuios new"},
 			[]overlay.Hint{{Key: "esc", Label: "close"}})
 	}
@@ -97,6 +97,7 @@ func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 		st.List.Cursor = clampInt(st.List.Cursor, 0, len(threads)-1)
 	}
 	return m.renderListOverlay(listOverlay{
+		Kind:       "agentmail",
 		Title:      title,
 		Width:      agentMailWidth,
 		MaxVisible: 10,
@@ -132,6 +133,7 @@ func (m *OS) renderAgentMailPicker() (string, overlay.Geometry, []overlayRowHit)
 		st.Pick.Cursor = clampInt(st.Pick.Cursor, 0, len(targets)-1)
 	}
 	return m.renderListOverlay(listOverlay{
+		Kind:       "agentmail",
 		Title:      "New message: choose an agent",
 		Width:      agentMailWidth,
 		MaxVisible: 10,
