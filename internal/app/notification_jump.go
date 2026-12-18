@@ -43,6 +43,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 		m.allowClipboardAsk(t.ClipboardAsk, t.ClipboardVersion)
 		return
 	}
+	if t.DaemonUpgrade {
+		m.OpenUpgradeOffer()
+		return
+	}
 	if t.DaemonRestart {
 		m.OpenDaemonRestart()
 		return
@@ -166,7 +170,7 @@ func (m *OS) clickVisibleNotification() {
 
 func isClipboardAsk(t *NotifTarget) bool { return t != nil && t.ClipboardAsk != 0 }
 
-func isRestartNotice(t *NotifTarget) bool { return t != nil && t.DaemonRestart }
+func isRestartNotice(t *NotifTarget) bool { return t != nil && (t.DaemonRestart || t.DaemonUpgrade) }
 
 func isInstallNotice(t *NotifTarget) bool { return t != nil && t.AgentInstall != "" }
 
