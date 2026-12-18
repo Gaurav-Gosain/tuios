@@ -393,11 +393,14 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 		default:
 			pen = in.Faint
 		}
-	case Text:
+	case Text, Mark:
 		if tone == Neutral {
 			pen = t.Ink(bg, bgState).Fg
 		} else {
 			pen = t.Family(families[tone], bg, bgState).Text
+		}
+		if sp.Fg == Mark {
+			pen.Attrs = 0
 		}
 	default:
 		pen = token.Pen{Color: f.color(sp.Fg, g, st, tone)}
