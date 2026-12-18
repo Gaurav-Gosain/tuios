@@ -426,7 +426,11 @@ func (s *Surface) buildCode(b *box, vars map[string]any) widget {
 			raw.WriteString(c.Text)
 		}
 	}
-	text := strings.ReplaceAll(raw.String(), "\t", "    ")
+	src := raw.String()
+	if _, ok := n.Attr("value"); ok && n.Type == "code" {
+		src = s.str(n, "value", vars)
+	}
+	text := strings.ReplaceAll(src, "\t", "    ")
 	text = strings.TrimSuffix(strings.TrimPrefix(text, "\n"), "\n")
 	text = strings.Map(dropControl, text)
 	w := &codeWidget{lines: strings.Split(text, "\n"), diff: n.Type == "diff", src: text, lang: n.AttrString("lang")}
