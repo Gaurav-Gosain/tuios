@@ -61,8 +61,8 @@ require (
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
 	tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee
-	tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d
 	tuios.dev/ui v0.0.0-20261218170128-741f7e3c91eb
+	tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d
 )
 
 require (
@@ -97,4 +97,5 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
+	tuios.dev/ui/cli v0.0.0-20261218190039-2a3ce25c1205
 )

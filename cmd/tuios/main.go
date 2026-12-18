@@ -1081,6 +1081,7 @@ With --json, the command prints the template as JSON.`,
 	rootCmd.AddCommand(newServerCommand(), newConnectCommand())
 	rootCmd.AddCommand(newMermaidCommand())
 	rootCmd.AddCommand(newTMLCommand())
+	rootCmd.AddCommand(newKitCommand())
 
 	rootCmd.AddGroup(&cobra.Group{ID: groupGettingStarted, Title: "getting started"})
 	rootCmd.AddCommand(newTutorCommand())
