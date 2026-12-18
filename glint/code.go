@@ -472,12 +472,12 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameFunction
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
-				case flags&fProp != 0 && c.prop(i):
+				case flags&fProp != 0 && i >= 2 && s[i-1] == '.' && c.prop(i):
 					cls = NameProperty
 					if nb == ':' && hasAt(s, j, "::<") {
 						cls = NameFunction
 					}
-				case flags&(fKeyColon|fKeyBrace) != 0 && (nb == ':' || nb == '?') && c.keyName(i, j):
+				case flags&(fKeyColon|fKeyBrace) != 0 && (nb == ':' && (j+1 >= len(s) || s[j+1] != ':') || nb == '?') && c.keyName(i, j):
 					cls = NameProperty
 				}
 			case aSpace:
@@ -779,19 +779,19 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for p, bp := range sp.block {
-		if sp.cb[b]&cbBlockFirst != 0 && hasAt(s, i, bp.open) && !(bp.cls == CommentSpecial && plainDocOpen(s, i+len(bp.open))) {
+		if sp.cb[b]&cbBlockFirst != 0 && (i+1 >= len(s) || len(bp.open) < 2 || s[i+1] == bp.open[1]) && hasAt(s, i, bp.open) && !(bp.cls == CommentSpecial && plainDocOpen(s, i+len(bp.open))) {
 			c.emit(i+len(bp.open), blockCls(bp))
 			return c.blockCmt(i+len(bp.open), p, 1)
 		}
 	}
-	for _, m := range sp.docs {
-		if sp.cb[b]&cbLineFirst != 0 && hasAt(s, i, m) && !(m[len(m)-1] == '/' && i+len(m) < len(s) && s[i+len(m)] == '/') {
-			c.emit(len(s), CommentSpecial)
-			return len(s)
-		}
-	}
 	for _, m := range sp.line {
 		if sp.cb[b]&cbLineFirst != 0 && hasAt(s, i, m) && (sp.flags&fCmtFirst == 0 || i == skipSpace(s, 0)) {
+			for _, d := range sp.docs {
+				if hasAt(s, i, d) && !(d[len(d)-1] == '/' && i+len(d) < len(s) && s[i+len(d)] == '/') {
+					c.emit(len(s), CommentSpecial)
+					return len(s)
+				}
+			}
 			cls := sp.lineCls
 			if cls == Text {
 				cls = CommentSingle
