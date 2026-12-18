@@ -83,6 +83,7 @@ type Model struct {
 	header       kit.Tabs
 	footer       string
 	slots        []cell.Rect
+	clip         bt.Cmd
 }
 
 // New makes the gallery at w by h cells, on its first page.
@@ -188,12 +189,16 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	if m.handle(ev) {
 		return m, bt.Quit
 	}
+	if c := m.clip; c != nil {
+		m.clip = nil
+		return m, bt.Batch(m.redraw(), c)
+	}
 	return m, m.redraw()
 }
 
 func (m *Model) handle(ev ui.Event) (quit bool) {
 	if ev.Is("ctrl+c") {
-		return true
+		return !m.clipboard(m.demos[m.page].Update(ev))
 	}
 	if ev.Kind == ui.MouseEvent {
 		if a := m.header.Update(ev); a.Used() {
@@ -202,6 +207,7 @@ func (m *Model) handle(ev ui.Event) (quit bool) {
 		}
 	}
 	if a := m.demos[m.page].Update(ev); a.Used() {
+		m.clipboard(a)
 		return false
 	}
 	switch {
@@ -221,6 +227,18 @@ func (m *Model) handle(ev ui.Event) (quit bool) {
 }
 
 func (m *Model) View() bt.View { return m.host.View() }
+
+func (m *Model) clipboard(a ui.Action) bool {
+	switch a.Kind {
+	case ui.Copy, ui.Cut:
+		m.clip = bt.SetClipboard(a.Text)
+	case ui.Paste:
+		m.clip = bt.ReadClipboard
+	default:
+		return false
+	}
+	return true
+}
 
 // Draw draws the current page and the chrome around it into f. The page
 // gets the rows between the header and the hint row, and its cards may put
