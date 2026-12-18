@@ -346,9 +346,9 @@ func TestMarkdownDrawsBlocksAndOpensLinks(t *testing.T) {
 	f := frame(t, 60, 30, token.TrueColor)
 	pic := &Image{Picture: solid(20, 20, color.White)}
 	m := &Markdown{ID: hit.Key("md"), Source: mdSample, Focused: true,
-		Image: func(url, alt string) *Image {
+		Image: func(url, alt string) Embed {
 			if url == "mark.png" {
-				return pic
+				return Picture(pic, 0)
 			}
 			return nil
 		}}
