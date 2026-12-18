@@ -376,6 +376,46 @@ func TestMarkdownDrawsBlocksAndOpensLinks(t *testing.T) {
 	}
 }
 
+type stubEmbed struct{ draws int }
+
+func (s *stubEmbed) Height(*ui.Frame, int) int { return 2 }
+
+func (s *stubEmbed) Draw(f *ui.Frame, r cell.Rect) {
+	s.draws++
+	f.Text(r.X, r.Y, "LIVE", 0, r.W)
+}
+
+func TestMarkdownEmbedDrawsAFenceLive(t *testing.T) {
+	f := frame(t, 40, 12, token.TrueColor)
+	part := &stubEmbed{}
+	calls := 0
+	m := &Markdown{Source: "Before\n\n```demo\nsource\n```\n\n```go\nfunc x() {}\n```\n\nAfter",
+		Embed: func(lang, src string) Embed {
+			calls++
+			if lang != "demo" {
+				return nil
+			}
+			if src != "source" {
+				t.Fatalf("the hook got %q", src)
+			}
+			return part
+		}}
+	m.Draw(f, cell.Rect{W: 40, H: 12})
+	m.Draw(f, cell.Rect{W: 30, H: 12})
+	got := f.Buf.String()
+	for _, want := range []string{"Before", "LIVE", "func x() {}", "After"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("no %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "source") {
+		t.Fatalf("the fence text shows:\n%s", got)
+	}
+	if calls != 2 || part.draws != 2 {
+		t.Fatalf("the hook ran %d times and the part drew %d times, want 2 and 2", calls, part.draws)
+	}
+}
+
 func TestMarkdownWrapsAtSpaces(t *testing.T) {
 	f := frame(t, 12, 6, token.TrueColor)
 	m := &Markdown{Source: "alpha beta gamma delta"}
