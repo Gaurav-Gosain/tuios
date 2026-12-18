@@ -409,8 +409,14 @@ func checkSlotInk(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("no armed-leader pill on screen\n%s", term.Snapshot())
 	}
 	col := cellColumnOf(s, row, prefixPillIcon)
-	if c := s.Cell(col, row); c.Bg.Kind != tuitest.ColorIndexed || c.Bg.Index >= 16 {
-		t.Fatalf("the armed-leader pill's ground is %+v, want a slot at 16 colours\n%s", c.Bg, term.SnapshotStyled())
+	ground := func(c tuitest.Cell) tuitest.Color {
+		if c.Reverse {
+			return c.Fg
+		}
+		return c.Bg
+	}
+	if c := ground(s.Cell(col, row)); c.Kind != tuitest.ColorIndexed || c.Index >= 16 {
+		t.Fatalf("the armed-leader pill's ground is %+v, want a slot at 16 colours\n%s", c, term.SnapshotStyled())
 	}
 	cols, rows := s.Size()
 	for y := range rows {

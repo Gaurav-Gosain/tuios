@@ -339,6 +339,9 @@ func (m *OS) renderDockString() (string, int) {
 	styledModeText := ""
 	if layout.ModeLabel != "" {
 		fill := lipgloss.NewStyle().Background(modeColor).Foreground(theme.ContrastText(modeColor)).Bold(true)
+		if theme.Depth() == chromekit.Depth16 {
+			fill = lipgloss.NewStyle().Foreground(modeColor).Reverse(true).Bold(true)
+		}
 		styledModeText = fill.Render(layout.ModeLabel)
 		if lc, rc := m.Settings.GetDockModeCapLeft(), m.Settings.GetDockModeCapRight(); lc != "" && rc != "" {
 			caps := lipgloss.NewStyle().Foreground(modeColor)
