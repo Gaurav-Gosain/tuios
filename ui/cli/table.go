@@ -69,14 +69,14 @@ func runTable(args []string, sio IO) int {
 		t.Cursor, t.Focused = -1, false
 		return printFrame(sio, *fs.accent, h, func(f *ui.Frame) { t.Draw(f, f.Rect()) })
 	}
-	host, code, ok := fs.open(h + 1)
+	host, code, ok := fs.open(h + 2)
 	if !ok {
 		return code
 	}
 	chosen := -1
 	_ = host.Run(func(f *ui.Frame) {
 		f.FillSlot(f.Rect(), ui.Surface, 0)
-		t.Draw(f, cell.Rect{W: f.Buf.W, H: f.Buf.H - 1})
+		t.Draw(f, cell.Rect{W: f.Buf.W, H: f.Buf.H - 2})
 		kit.Hints(f, cell.Rect{X: 1, Y: f.Buf.H - 1, W: f.Buf.W - 2, H: 1}, []kit.Hint{
 			{Key: "↑↓", Label: "move", Priority: 2}, {Key: "←→", Label: "column", Priority: 0},
 			{Key: "s", Label: "sort", Priority: 1}, {Key: "↵", Label: "choose", Priority: 3},
