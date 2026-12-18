@@ -57,7 +57,9 @@ type Host struct {
 
 // NewHost makes a host with a w by h frame for theme t.
 func NewHost(w, h int, t *token.Fitted) *Host {
-	return &Host{Frame: ui.NewFrame(w, h, t)}
+	f := ui.NewFrame(w, h, t)
+	f.HostCursor = true
+	return &Host{Frame: f}
 }
 
 // Resize changes the frame size. Every row repaints.
@@ -87,6 +89,8 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		k := bt.Key(m)
 		return ui.Event{Kind: ui.KeyEvent, Key: k.String(), Text: k.Text}, true
 	case bt.PasteMsg:
+		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.ClipboardMsg:
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
 	case bt.FocusMsg:
 		h.Frame.Clock.Unfocused = false
@@ -246,9 +250,21 @@ func (h *Host) View() bt.View {
 	v.MouseMode = bt.MouseModeAllMotion
 	v.ReportFocus = true
 	if x, y, ok := h.Frame.CursorAt(); ok {
-		v.Cursor = bt.NewCursor(x, y)
+		v.Cursor = teaCursor(x, y, h.Frame.CursorStyleAt())
 	}
 	return v
+}
+
+func teaCursor(x, y int, s ui.CursorStyle) *bt.Cursor {
+	c := bt.NewCursor(x, y)
+	switch s.Shape {
+	case ui.ShapeBar:
+		c.Shape = bt.CursorBar
+	case ui.ShapeUnderline:
+		c.Shape = bt.CursorUnderline
+	}
+	c.Blink = s.Blink != ui.BlinkOff
+	return c
 }
 
 // String draws with draw into a fresh w by h frame and returns it as a
