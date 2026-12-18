@@ -233,15 +233,15 @@ func (s *styler) base(r plot.Role, ground token.Color) token.Color {
 	case plot.Edge, plot.Track:
 		return t.Lines(g).Border
 	case plot.Accent, plot.AccentBright:
-		return t.Family(token.Accent, g, st).Text.Color
+		return tone(t, token.Accent, g, st)
 	case plot.Success:
-		return t.Family(token.Success, g, st).Text.Color
+		return tone(t, token.Success, g, st)
 	case plot.Warning:
-		return t.Family(token.Warning, g, st).Text.Color
+		return tone(t, token.Warning, g, st)
 	case plot.Error:
-		return t.Family(token.Danger, g, st).Text.Color
+		return tone(t, token.Danger, g, st)
 	case plot.Info:
-		return t.Family(token.Info, g, st).Text.Color
+		return tone(t, token.Info, g, st)
 	case plot.Series1, plot.Series2, plot.Series3, plot.Series4, plot.Series5, plot.Series6:
 		c := t.Series(int(r[len(r)-1] - '1'))
 		if t.Depth() >= token.Color16 && t.Dark() && c.Kind() == token.KindANSI && c.Index() >= 1 && c.Index() <= 6 {
@@ -257,6 +257,14 @@ func (s *styler) base(r plot.Role, ground token.Color) token.Color {
 		return fit(t, token.Mix(t.Shown(ground), t.Shown(top), 0.12+0.22*float64(n-1)))
 	}
 	return t.Ink(g, st).Fg.Color
+}
+
+func tone(t *token.Fitted, fm token.Family, g token.Ground, st token.State) token.Color {
+	v := t.Family(fm, g, st)
+	if v.Text.Color == token.Default {
+		return v.Solid
+	}
+	return v.Text.Color
 }
 
 func fit(t *token.Fitted, c token.RGB) token.Color {
