@@ -16,10 +16,10 @@ var indexHTML string
 //go:embed play.html
 var playHTML string
 
-func page() string { return strings.Replace(indexHTML, "{{CONFIG}}", config("tuios/ui gallery", ""), 1) }
+func page() string {
+	return strings.Replace(indexHTML, "{{CONFIG}}", config("tuios/ui gallery", ""), 1)
+}
 
-// playPage is the playground page. examples are the documents of the
-// Examples menu, and the catalog gives the editor its completions.
 func playPage(examples []example) string {
 	ex, _ := json.Marshal(examples)
 	return strings.NewReplacer(
@@ -34,8 +34,6 @@ type example struct {
 	Src  string `json:"src"`
 }
 
-// catalog lists the TML elements with their attributes and the values of
-// enum attributes, in the schema form of the CodeMirror XML mode.
 func catalog() string {
 	type attr struct {
 		Name   string   `json:"name"`
@@ -66,9 +64,6 @@ func catalog() string {
 	return string(b)
 }
 
-// config picks the dark or the light look before the terminal starts. A
-// page with a store key reads a theme the person picked from localStorage
-// first.
 func config(title, store string) string {
 	a, _ := json.Marshal(map[string]any{"dark": appearance("dark", title), "light": appearance("light", title)})
 	pick := "var l=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches;"
@@ -108,7 +103,7 @@ func appearance(theme, title string) map[string]any {
 
 func rgb(hex string) (int, int, int) {
 	var r, g, b int
-	fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
+	_, _ = fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
 	return r, g, b
 }
 

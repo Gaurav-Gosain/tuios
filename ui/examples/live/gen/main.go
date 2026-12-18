@@ -31,17 +31,17 @@ func main() {
 
 func run(out, exDirs string) error {
 	tour := filepath.Join(out, "tour")
-	if err := os.MkdirAll(tour, 0o755); err != nil {
+	if err := os.MkdirAll(tour, 0o755); err != nil { //nolint:gosec // a public static site
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(out, "index.html"), []byte(page()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(out, "index.html"), []byte(page()), 0o644); err != nil { //nolint:gosec // a public static site
 		return err
 	}
 	examples, err := readExamples(exDirs)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(out, "play.html"), []byte(playPage(examples)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(out, "play.html"), []byte(playPage(examples)), 0o644); err != nil { //nolint:gosec // a public static site
 		return err
 	}
 	for _, theme := range []string{"dark", "light"} {
@@ -54,7 +54,7 @@ func run(out, exDirs string) error {
 				b.Write(p.ANSI)
 			}
 			name := filepath.Join(tour, fmt.Sprintf("%s-%dx%d.ans", theme, s[0], s[1]))
-			if err := os.WriteFile(name, b.Bytes(), 0o644); err != nil {
+			if err := os.WriteFile(name, b.Bytes(), 0o644); err != nil { //nolint:gosec // a public static site
 				return err
 			}
 		}
@@ -62,8 +62,6 @@ func run(out, exDirs string) error {
 	return nil
 }
 
-// readExamples reads the .tml files of each folder in dirs. The first
-// example is dashboard.tml, when there is one.
 func readExamples(dirs string) ([]example, error) {
 	var out []example
 	for _, dir := range strings.Split(dirs, ",") {
