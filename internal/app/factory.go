@@ -80,6 +80,9 @@ type OSOptions struct {
 	// AfterUpgrade is the version this client was started to follow a live
 	// upgrade to, empty otherwise. See upgrade_follow.go.
 	AfterUpgrade string
+	// AfterCatchUp says AfterUpgrade names the build the daemon already
+	// ran: the person restarted this window on it. See upgrade_offer.go.
+	AfterCatchUp bool
 	// FollowUpgrades says the entry point runs UpgradeExec when the client
 	// ends with ExitUpgradeFollowed. Only a terminal client started by
 	// cmd/tuios does; the GUI bridge and the servers do not, so they keep
@@ -228,6 +231,7 @@ func NewOS(opts OSOptions) *OS {
 		forceTerminalMode: opts.StartInTerminalMode,
 		afterRestart:      opts.AfterRestart,
 		followedUpgrade:   opts.AfterUpgrade,
+		caughtUp:          opts.AfterCatchUp,
 		followUpgrades:    opts.FollowUpgrades,
 		RecentKeys:        []KeyEvent{},
 

@@ -237,6 +237,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindRestart, content, geo, rows)
 	}
 
+	if m.UpgradeOfferOpen() {
+		content, geo, rows := m.renderUpgradeOffer()
+		layers = m.placeOverlayPanel(layers, overlayKindUpgradeOffer, content, geo, rows)
+	}
+
 	if m.ShowSessionClose {
 		content, geo, rows := m.renderSessionClose()
 		layers = m.placeOverlayPanel(layers, "sessionclose", content, geo, rows)

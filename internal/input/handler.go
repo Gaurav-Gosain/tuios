@@ -392,6 +392,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.DaemonRestartOpen() {
 		return handleDaemonRestartInput(msg, o)
 	}
+	if o.UpgradeOfferOpen() {
+		return o, o.UpgradeOfferKey(msg.String())
+	}
 
 	if o.HintsOpen() {
 		return handleHintsKey(msg, o)
