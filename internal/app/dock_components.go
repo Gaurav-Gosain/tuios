@@ -374,6 +374,10 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 
 	meters := m.dockMeterParts()
 	var segs []segment
+	if m.upgradeOfferDot() {
+		dot := m.dockUpgradeDot()
+		segs = append(segs, segment{text: dot, width: dockUpgradeDotWidth, name: DockUpgradeDot, hit: true})
+	}
 	placedMeters := false
 	fit := dockButtonsFit{shown: len(m.dockButtonRow())}
 	for _, name := range m.dockPlan.Right {

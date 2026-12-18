@@ -156,6 +156,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			return o, nil
 		}
 		if name := o.DockCustomComponentAt(X, Y); name != "" {
+			if name == app.DockUpgradeDot {
+				if msg.Button == tea.MouseLeft {
+					o.OpenUpgradeOffer()
+				}
+				return o, nil
+			}
 			if name == config.DockComponentTransfers {
 				if msg.Button == tea.MouseLeft {
 					return o, o.OpenTransfers()

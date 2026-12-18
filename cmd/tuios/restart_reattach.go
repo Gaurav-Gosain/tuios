@@ -23,19 +23,30 @@ func restartAttachArgs(session string) []string {
 	return append(args, "attach", "--after-restart", "--", session)
 }
 
-var attachAfterUpgrade string
+var (
+	attachAfterUpgrade string
+	attachAfterCatchUp bool
+)
 
 func followUpgrade(e *app.UpgradeExec) error {
-	fmt.Printf("The daemon was upgraded to %s. tuios starts it on session '%s'.\n", e.Version, e.Session)
-	return execClient(e.Binary, upgradeAttachArgs(e.Session, e.Version))
+	if e.CatchUp {
+		fmt.Printf("tuios starts %s, the version the daemon runs, on session '%s'.\n", e.Version, e.Session)
+	} else {
+		fmt.Printf("The daemon was upgraded to %s. tuios starts it on session '%s'.\n", e.Version, e.Session)
+	}
+	return execClient(e.Binary, upgradeAttachArgs(e.Session, e.Version, e.CatchUp))
 }
 
-func upgradeAttachArgs(session, version string) []string {
+func upgradeAttachArgs(session, version string, catchUp bool) []string {
 	args := carriedFlags()
-	return append(args, "attach", "--after-upgrade="+version, "--", session)
+	args = append(args, "attach", "--after-upgrade="+version)
+	if catchUp {
+		args = append(args, "--after-catch-up")
+	}
+	return append(args, "--", session)
 }
 
-var attachOwnFlags = map[string]bool{"create": true, "host": true, "ssh": true, "hold": true, "force": true, "detach-others": true, "terminal-mode": true, "after-restart": true, "after-upgrade": true}
+var attachOwnFlags = map[string]bool{"create": true, "host": true, "ssh": true, "hold": true, "force": true, "detach-others": true, "terminal-mode": true, "after-restart": true, "after-upgrade": true, "after-catch-up": true}
 
 func carriedFlags() []string {
 	if ranCommand == nil || attachCommand == nil {
