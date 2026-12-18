@@ -401,6 +401,9 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 		}
 		if sp.Fg == Mark {
 			pen.Attrs = 0
+			if tone != Neutral && pen.Color == token.Default && t.Fill(bg, bgState).Attrs&token.Reverse == 0 {
+				pen.Color = t.Family(families[tone], bg, bgState).Solid
+			}
 		}
 	default:
 		pen = token.Pen{Color: f.color(sp.Fg, g, st, tone)}
