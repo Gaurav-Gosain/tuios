@@ -211,7 +211,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
-| `code` | Code, highlighted by lang. Also inline inside text. | `from` `lang` `lines` | text, kept as written |
+| `code` | Code, highlighted by lang. Also inline inside text. | `from` `lang` `lines` `value` | text, kept as written |
 | `diff` | A unified diff. | `lang` `layout` | text, kept as written |
 | `heading` | A heading. | `level` `role` | text and inline components |
 | `markdown` | Markdown text. | none | text, kept as written |
@@ -233,6 +233,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
+| `data` | Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands. | **`bind`** **`cmd`** `every` `format` | nothing |
 | `column` | A column of a table. | `align` **`field`** `format` `sort` `title` | nothing |
 | `item` | One pair of a kv. | **`k`** `role` `v` | nothing |
 | `kv` | Key and value pairs in two aligned columns. A long value wraps under its value column. | none | `item` only |
@@ -373,6 +374,8 @@ calls separated by `;`.
 | `copy(expr)` | Host | Puts text on the clipboard. |
 | `open('file:path')` | Host | Opens a file under the owner's files folder. |
 | `pane('verb', {...})` | Host | Runs `focus`, `new-window` or `send-text` under the owner's grants. |
+| `run('path', cmd)` | Host | Runs a command and writes its output to the path. A list such as `['git', 'log', state.branch]` runs with no shell. Only a file the person runs runs commands. |
+| `refresh('path')` | Host | Runs the `data` command that fills the path again. |
 
 `ParseActions` parses and checks an action attribute. The renderer runs the
 local actions and sends the rest to the owner or the host.
