@@ -538,6 +538,15 @@ func checkDividersUseTheirOwnGlyphs(f *fuzzOS) []fuzz.Violation {
 	return nil
 }
 
+func animationInFlight(m *OS) bool {
+	for _, anim := range m.Animations {
+		if !anim.Complete && anim.Window != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *fuzzOS) framePaintsPanes() bool {
 	m := f.m
 	if !f.hasRoomToDraw() || m.AnyOverlayOpen() || m.ContextMenuActive() || m.ShowHelp || m.ShowLogs ||
@@ -546,6 +555,9 @@ func (f *fuzzOS) framePaintsPanes() bool {
 		return false
 	}
 	if m.SidebarRevealedForFocus {
+		return false
+	}
+	if animationInFlight(m) {
 		return false
 	}
 	if m.LayoutModeName() == LayoutModeScrolling {

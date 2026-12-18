@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -2538,14 +2540,38 @@ func clampPercent(v, lo, hi, fallback int) int {
 // A launcher such as Rex runs tuios actions --json at its own start, where a
 // new config.toml in the person's folder would be a surprise.
 func LoadExistingUserConfig() (*UserConfig, error) {
-	if _, err := xdg.SearchConfigFile("tuios/config.toml"); err != nil {
-		return nil, nil
+	configPath := configurePath()
+
+	if configPath == "" {
+		if _, err := xdg.SearchConfigFile("tuios/config.toml"); err != nil {
+			return nil, nil
+		}
+	} else {
+		if _, err := os.Stat(configPath); err != nil {
+			return nil, nil
+		}
 	}
+
 	return LoadUserConfig()
 }
 
 // LoadUserConfig loads the user configuration from XDG config directory
+// When the --config flag set an explicit path for this run, load exactly
+// that file (configurePath already resolves it to an absolute path). Otherwise
+// fall back to the standard XDG search below.
 func LoadUserConfig() (*UserConfig, error) {
+	if overridePath := configurePath(); overridePath != "" {
+		cfg, lc, err := loadConfigFile(overridePath)
+		if err != nil {
+			return nil, errfmt.Errorf("failed to read config file: %w", err)
+		}
+		cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+		if stored := firstConfigPath.Load(); stored != nil && *stored == overridePath {
+			cfg.FirstRun = true
+		}
+		return cfg, nil
+	}
+
 	configPath, err := xdg.SearchConfigFile("tuios/config.toml")
 	if err != nil {
 		return createDefaultConfig()
@@ -2563,7 +2589,6 @@ func LoadUserConfig() (*UserConfig, error) {
 	if p := firstConfigPath.Load(); p != nil && *p == configPath {
 		cfg.FirstRun = true
 	}
-
 	return cfg, nil
 }
 
@@ -2700,9 +2725,13 @@ func seedDefaults(raw map[string]any, parsed *UserConfig) ([]byte, bool) {
 var firstConfigPath atomic.Pointer[string]
 
 func createDefaultConfig() (*UserConfig, error) {
-	configPath, err := xdg.ConfigFile("tuios/config.toml")
-	if err != nil {
-		return nil, errfmt.Errorf("failed to get config path: %w", err)
+	configPath := configurePath()
+	if configPath == "" {
+		var err error
+		configPath, err = xdg.ConfigFile("tuios/config.toml")
+		if err != nil {
+			return nil, errfmt.Errorf("failed to get config path: %w", err)
+		}
 	}
 	first := FirstRunConfig(configPath, "")
 	if err := writeConfigBytes(first, configPath); err != nil {
@@ -3804,8 +3833,30 @@ func ConfigWarnings(cfg *UserConfig) []string {
 	return lines
 }
 
+func SetConfigOverride(path string) {
+	configPathOverride.Store(&path)
+}
+
+func configurePath() string {
+	if configured := configPathOverride.Load(); configured != nil && *configured != "" {
+		path := *configured
+		if !filepath.IsAbs(path) {
+			if abs, err := filepath.Abs(path); err == nil {
+				path = abs
+			}
+		}
+		return path
+	}
+	return ""
+}
+
+var configPathOverride atomic.Pointer[string]
+
 // GetConfigPath returns the path to the config file
 func GetConfigPath() (string, error) {
+	if path := configurePath(); path != "" {
+		return path, nil
+	}
 	path, err := xdg.SearchConfigFile("tuios/config.toml")
 	if err != nil {
 		return xdg.ConfigFile("tuios/config.toml")
