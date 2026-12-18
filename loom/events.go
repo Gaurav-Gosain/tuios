@@ -58,7 +58,11 @@ func focusable(s *Surface, b *box) bool {
 	case *scrollWidget:
 		return w.over
 	case *fieldWidget:
-		return w.editable()
+		return !w.disabled
+	case *navWidget:
+		return w.kind == "pagination" || w.kind == "breadcrumb" && len(s.actionsOf(b.src, "on-select")) > 0
+	case *accordionWidget:
+		return len(w.a.Items) > 0
 	}
 	return len(s.actionsOf(b.src, "on-press")) > 0 && b.kind != "tml"
 }
@@ -79,7 +83,7 @@ func (s *Surface) defaultFocus() *box {
 		}
 	}
 	for _, b := range s.focus {
-		if w, ok := b.w.(*fieldWidget); !ok || !w.editable() {
+		if _, ok := b.w.(*fieldWidget); !ok {
 			return b
 		}
 	}
@@ -231,6 +235,9 @@ func (s *Surface) keyOn(b *box, key string) (Result, bool, error) {
 			res, err := s.press(b, w.press)
 			return res, true, err
 		}
+	}
+	if res, ok, err := s.pickKey(b, key); ok || err != nil {
+		return res, ok, err
 	}
 	if press {
 		if acts := s.actionsOf(b.src, "on-press"); len(acts) > 0 {
@@ -488,8 +495,26 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 			return res, true, err
 		}
 	case *fieldWidget:
-		if w.editable() {
+		switch {
+		case w.disabled:
+		case w.editable():
 			return s.moveCaret(b, w, utf8.RuneCountInString(w.value)), true, nil
+		case w.kind == "toggle" || w.kind == "checkbox":
+			res, err := s.setValue(b, w, !w.on)
+			return res, true, err
+		case w.kind == "radio" && !w.row && pt.Y-in.Min.Y < len(w.options):
+			res, err := s.setValue(b, w, w.options[pt.Y-in.Min.Y])
+			return res, true, err
+		default:
+			return Result{View: true}, true, nil
+		}
+	case *accordionWidget:
+		if i := w.titleAt(pt.Y-in.Min.Y, in.Dx(), s.now); i >= 0 {
+			return s.fold(b, w, i), true, nil
+		}
+	case *navWidget:
+		if focusable(s, b) {
+			return Result{View: true}, true, nil
 		}
 	}
 	if acts := s.actionsOf(b.src, "on-press"); len(acts) > 0 && b.kind != "tml" {
@@ -534,7 +559,7 @@ func (s *Surface) hit(b *box, pt image.Point, path []*box) []*box {
 
 func (s *Surface) clickable(b *box) bool {
 	switch b.w.(type) {
-	case *tabsWidget, *tableWidget, *listWidget, *cardWidget, *buttonWidget, *scrollWidget:
+	case *tabsWidget, *tableWidget, *listWidget, *cardWidget, *buttonWidget, *scrollWidget, *fieldWidget, *accordionWidget:
 		return true
 	}
 	return len(s.actionsOf(b.src, "on-press")) > 0

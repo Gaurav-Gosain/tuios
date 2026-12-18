@@ -1,15 +1,12 @@
 package loom
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"tuios.dev/cell"
-	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
@@ -129,8 +126,15 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 		return &statusWidget{state: st, label: s.str(n, "label", vars)}
 	case "spinner":
 		return &statusWidget{state: "spinner", label: s.str(n, "label", vars)}
-	case "input", "textarea", "select", "toggle", "slider", "checkbox":
+	case "input", "textarea", "select", "toggle", "slider", "checkbox",
+		"radio", "toggle-group", "number", "combobox", "tags", "date":
 		return s.buildField(b, vars)
+	case "alert":
+		return &alertWidget{a: kit.Alert{Tone: toneOf(s.roleOr(n, vars, "info")), Title: s.str(n, "title", vars), Body: s.plainText(n, vars)}}
+	case "breadcrumb", "pagination", "steps":
+		return s.buildNav(b, vars)
+	case "accordion":
+		return s.buildAccordion(b, vars)
 	case "image":
 		alt := s.str(n, "alt", vars)
 		return &textWidget{spans: []span{{text: "[" + alt + "]", st: style{fg: "mute", attrs: attrItalic}}}, wrap: wrapNone}
@@ -537,151 +541,6 @@ func (w *statusWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	kit.Spinner(f, r.Min.X, r.Min.Y, time.Time{}, ui.Accent)
 	f.TextCut(r.Min.X+2, r.Min.Y, w.label, f.Style(ui.TextMuted, 0), r.Dx()-2)
 	f.Restore(prev)
-}
-
-type fieldWidget struct {
-	kind, label, value, placeholder string
-	options                         []string
-	on, disabled                    bool
-	num, lo, hi                     float64
-	rows                            int
-	key, bind                       string
-	caret                           int
-}
-
-const fieldLabelW = 14
-
-func (s *Surface) buildField(b *box, vars map[string]any) widget {
-	n := b.src
-	w := &fieldWidget{kind: n.Type, label: s.str(n, "label", vars), placeholder: s.str(n, "placeholder", vars),
-		disabled: s.flag(n, "disabled", vars, false), rows: s.count(n, "rows", vars, 3, 1, 100)}
-	w.key, w.bind = b.base, n.AttrString("bind")
-	var v any
-	if p := w.bind; p != "" {
-		if ptr, err := tml.PathPointer(p); err == nil {
-			v = s.store.Get(ptr)
-		}
-	} else if t, ok := s.view.Text[w.key]; ok {
-		v = t
-	}
-	if v == nil {
-		v, _ = s.value(n, "value", vars)
-	}
-	switch n.Type {
-	case "toggle", "checkbox":
-		if str, ok := v.(string); ok {
-			w.on = str == "true"
-		} else {
-			w.on = tml.Truthy(v)
-		}
-	case "slider":
-		w.lo = s.num(n, "min", vars, 0)
-		w.hi = s.num(n, "max", vars, 100)
-		w.num = s.num(n, "value", vars, w.lo)
-		if f, ok := v.(float64); ok {
-			w.num = f
-		}
-	case "select":
-		for _, o := range s.data(n, "options", vars) {
-			w.options = append(w.options, tml.Stringify(o))
-		}
-		w.value = tml.Stringify(v)
-		if v == nil && len(w.options) > 0 {
-			w.value = w.options[0]
-		}
-	default:
-		if v != nil {
-			w.value = tml.Stringify(v)
-		}
-		w.caret = utf8.RuneCountInString(w.value)
-		if c, ok := s.view.Caret[w.key]; ok {
-			w.caret = clampInt(c, 0, w.caret)
-		}
-	}
-	return w
-}
-
-func (w *fieldWidget) well() bool {
-	return w.kind == "input" || w.kind == "textarea" || w.kind == "select"
-}
-
-func (w *fieldWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
-	switch {
-	case w.kind == "textarea":
-		return maxW, w.rows + 2
-	case w.well():
-		return maxW, 3
-	}
-	return maxW, 1
-}
-
-func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
-	g, _ := s.kitGround(b)
-	f, prev, ok := c.kit(r, g, 0)
-	if !ok {
-		return
-	}
-	defer f.Restore(prev)
-	focused := w.editable() && s.focused() == b
-	var st token.State
-	if w.disabled {
-		st = token.Disabled
-	}
-	x, y := r.Min.X, r.Min.Y
-	if w.kind == "checkbox" {
-		kit.Checkbox(f, x, y, w.label, w.on, st)
-		return
-	}
-	if w.well() {
-		y++
-	}
-	if w.label != "" {
-		lw := min(fieldLabelW, r.Dx()/2)
-		label := ui.TextMuted
-		if focused {
-			label = ui.TextTone
-		}
-		f.TextCut(x, y, w.label, f.Style(label, 0), lw-1)
-		x += lw
-	}
-	cr := cell.Rect{X: x, Y: y, W: r.Max.X - x, H: 1}
-	if w.well() {
-		cr.X, cr.W = cr.X+1, cr.W-2
-	}
-	switch w.kind {
-	case "input":
-		in := kit.Input{Placeholder: w.placeholder, Disabled: w.disabled}
-		in.SetValue(strings.ReplaceAll(w.value, "\n", " "))
-		in.SetCaret(len(string([]rune(w.value)[:clampInt(w.caret, 0, utf8.RuneCountInString(w.value))])))
-		if focused {
-			st |= token.Focused
-		}
-		in.Draw(f, cr, st)
-	case "textarea":
-		ta := kit.Textarea{Placeholder: w.placeholder, Disabled: w.disabled}
-		ta.SetValue(w.value)
-		ta.SetCaret(len(string([]rune(w.value)[:clampInt(w.caret, 0, utf8.RuneCountInString(w.value))])))
-		if focused {
-			st |= token.Focused
-		}
-		cr.H = w.rows
-		ta.Draw(f, cr, st)
-	case "select":
-		sel := kit.Select{Options: w.options, Value: slices.Index(w.options, w.value), Disabled: w.disabled}
-		sel.Draw(f, cr)
-	case "toggle":
-		label := "off"
-		if w.on {
-			label = "on"
-		}
-		kit.Switch(f, cr.X, cr.Y, label, w.on, st)
-	case "slider":
-		if math.IsNaN(w.num) || math.IsInf(w.num, 0) {
-			w.num = w.lo
-		}
-		sl := kit.Slider{Min: w.lo, Max: w.hi, Value: w.num, Format: plot.Compact, Disabled: w.disabled}
-		sl.Draw(f, cr)
-	}
 }
 
 type treeWidget struct {
