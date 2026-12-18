@@ -61,4 +61,4 @@ replace tuios.dev/loom v0.2.3-0.20261218210849-719b6813af33 => ./loom
 
 replace tuios.dev/tml v0.1.2-0.20261218210746-0252bd92bade => ./tml
 
-replace tuios.dev/ui/cli v0.0.0-20261218210859-473ce6257c5c => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261218211020-5cf9646bcf96 => ./ui/cli
