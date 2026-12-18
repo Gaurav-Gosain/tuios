@@ -112,6 +112,7 @@ func newFormsDemo() Demo {
 	d.addField()
 	d.addCombobox()
 	d.addTags()
+	d.addCalendar()
 	d.ring.set(0)
 	return d
 }
@@ -382,4 +383,19 @@ func (d *formsDemo) addTags() {
 		}},
 		tags.Update,
 		func(on bool) { tags.Focused = on })
+}
+
+func (d *formsDemo) addCalendar() {
+	cal := kit.Calendar{ID: hit.Key("gallery.calendar"), Name: "due date", WeekStart: time.Monday}
+	d.add(panel{title: "Date picker", note: "arrows move, ↵ picks", rows: func(int) int { return kit.CalendarHeight + 2 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			cal.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: kit.CalendarWidth, H: kit.CalendarHeight})
+			text := "Pick a due date."
+			if !cal.Value.IsZero() {
+				text = "Due " + cal.Value.Format("Monday 2 January") + "."
+			}
+			f.TextCut(r.X, r.Y+kit.CalendarHeight+1, text, f.Style(ui.TextMuted, 0), r.W)
+		}},
+		cal.Update,
+		func(on bool) { cal.Focused = on })
 }
