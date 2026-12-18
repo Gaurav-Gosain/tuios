@@ -48,9 +48,9 @@ tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4L
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
 tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f h1:ddZswqdkuJOTd/iqc0RBwCput1fZSDD7314n3ZPdn9c=
 tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f/go.mod h1:wpN9XaOwiZ5hqQHlVU1HZSub6ty+b3vo/bbktD3VdS4=
-tuios.dev/tml v0.1.2-0.20261218195634-a7f6ff66db18 h1:cZnnO45SP7f23f9lTyXP0J70ThlUx1TQvlzEDjEqVEQ=
-tuios.dev/tml v0.1.2-0.20261218195634-a7f6ff66db18/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20261218195634-a7f6ff66db18 h1:uVFX0gWCVBRONoAH1NlahCci/F8EAJLXls+tZjF8Y5s=
-tuios.dev/ui v0.0.0-20261218195634-a7f6ff66db18/go.mod h1:kBwR8OHolcUZ3gFXftDzO71qbrbgvYPILf+5fYqH75A=
-tuios.dev/ui/chart v0.0.0-20261218195652-00bf8d2661a8 h1:Sx+hIqpBIwE2QRKIagpph8uLffvOo8pAMvpWwgJdTtA=
-tuios.dev/ui/chart v0.0.0-20261218195652-00bf8d2661a8/go.mod h1:ddLZ+53fCSjzEr0cCZs98pCg80Vt6VyZ0BRIpGXu0+U=
+tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b h1:Sl8sFAXe+gHgful/vwiqTcFDo835eGra5y442EEbMj4=
+tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
+tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b h1:YZgxMMV2es3lLeK5OcAYXq3v07sv+zjI6iSXYLF+DKU=
+tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b/go.mod h1:kBwR8OHolcUZ3gFXftDzO71qbrbgvYPILf+5fYqH75A=
+tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36 h1:b7IXmpVWVGNew4uupU8Zf7+ccOpS8xMYzmcQ7pwpu5M=
+tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36/go.mod h1:Kq2+yRu3i/MZ16i35qCCGdtXygAloY14RJDfhN+SBAc=
