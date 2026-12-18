@@ -60,7 +60,7 @@ Each line gives a component, its attributes and what it holds.
 `*` marks a required attribute. `a|b` lists the accepted values.
 `=path` marks a data attribute. It takes a state path such as `state.rows`, with no braces.
 Every component also takes as collapse each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w.
-A field is a component with `name*`. Every field also takes bind=path disabled label on-change required value.
+A field is a component with `name*`. Every field also takes bind=path disabled label on-change required.
 
 Root:
 
@@ -119,6 +119,7 @@ Media:
 
 Status:
 
+- `alert` role title: holds text
 - `badge` on-press role: holds text
 - `progress` label role value*
 - `spinner` label
@@ -127,15 +128,27 @@ Status:
 Input:
 
 - `button` disabled key kind=default|primary|danger on-press submit: holds text
-- `checkbox`, `toggle` name*
+- `checkbox`, `date`, `toggle` name* value
+- `combobox` name* options*=path placeholder value
+- `field` error help label required: holds components
 - `form` on-key on-submit: holds components
-- `input` max min name* numeric pattern placeholder
-- `select` name* options*=path
-- `slider` max min name* step
-- `textarea` name* placeholder rows
+- `input` max min name* numeric pattern placeholder value
+- `number` decimals max min name* step unit value
+- `radio` dir=col|row name* options*=path value
+- `select`, `toggle-group` name* options*=path value
+- `slider` max min name* step value
+- `tags` max name* placeholder value=path
+- `textarea` name* placeholder rows value
+
+Navigation:
+
+- `breadcrumb` items*=path on-select
+- `pagination` bind=path on-change pages* value
+- `steps` items*=path value
 
 Containers:
 
+- `accordion` items*=path multi open
 - `card` fold meta on-press role title: holds components
 - `modal` open* title: holds components
 - `tab` id* title*: holds components
@@ -226,6 +239,28 @@ person's answer.
 A `submit="true"` button runs the form's `on-submit`. `form` holds each
 field's value under its `name`. With `--wait`, `close(form)` prints
 `{"title":"...","label":"bug","urgent":false}`.
+
+Use `field` to put a label above a field, with help or an error under it.
+Use `radio` or `toggle-group` for a short list of choices, `number` for a
+count, `tags` for a list of short values and `date` for a day:
+
+```xml
+<form on-submit="close(form)" pad="1">
+  <field label="Service" help="The name in the deploy log." required="true">
+    <input name="svc" placeholder="api-auth"/>
+  </field>
+  <radio name="env" label="Target" options="state.envs" value="staging"/>
+  <toggle-group name="speed" label="Rollout" options="state.speeds" value="normal"/>
+  <number name="pct" label="Canary share" min="1" max="50" value="10" unit="%"/>
+  <tags name="labels" label="Labels" placeholder="Add a label"/>
+  <date name="day" label="Ship day"/>
+</form>
+```
+
+Every field takes the focus with tab. Space flips a toggle or a checkbox. The
+arrow keys move a choice, a number, a slider, a date or a page. In `tags`,
+enter adds the typed text as a tag. In `combobox`, enter picks the first
+choice that holds the typed text.
 
 ## Own a live surface
 
