@@ -1112,9 +1112,9 @@ hints mode or the leader has the keyboard. While hover help is up, its keys
 come before every other binding, so no default help key is one that another
 table binds: the shifted arrows still scroll the pane, move by word in copy
 mode and reorder the rail. Some host terminals and desktops keep `Ctrl+Alt`
-with the arrows for themselves, Ghostty on Linux among them; bind other keys
-there. A click goes to what it lands on. A
-click on the explanation does nothing. The wheel scrolls the explanation when
+with the arrows for themselves, Ghostty on Linux among them. Bind other keys
+there. A click goes to what it lands on. A click on the explanation does
+nothing. The wheel scrolls the explanation when
 the pointer is over it. The explanation hides while the leader or one of its
 menus waits for a key, and comes back on the same part when the menu closes:
 moving the pointer under the menu does not change it.

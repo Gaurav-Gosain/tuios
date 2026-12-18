@@ -100,7 +100,7 @@ func (m *OS) helpRailSection(s sidebarSection, rect image.Rectangle) helpCompone
 	case sidebarSectionSessions:
 		c.id, c.title = "rail/sessions", "Sessions"
 		c.purpose = "One row per session, on this machine and on the hosts it links to. " +
-			"Enter attaches the session under the cursor; the number before a name is " +
+			"Enter attaches the session under the cursor. The number before a name is " +
 			"its jump key. The + in the header makes a new one."
 		c.keys = m.helpScopedKeys(config.TableSidebar, config.ScopeSidebar,
 			"activate", "new_session", "jump_1", "reorder_down", "reorder_up", "menu")
@@ -223,7 +223,7 @@ func (m *OS) helpPaneComponent(w *terminal.Window, rect image.Rectangle) helpCom
 	return helpComponent{
 		id:    "pane:" + w.ID,
 		title: "Pane: " + name,
-		purpose: "One terminal. It runs its own program; in terminal mode the keys go " +
+		purpose: "One terminal. It runs its own program. In terminal mode the keys go " +
 			"to that program, and in window mode they move and arrange the panes. The " +
 			"title bar names it, when it has one, and the body is the terminal.",
 		keys: helpCap(keys, 7),

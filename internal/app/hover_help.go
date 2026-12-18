@@ -458,14 +458,14 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 		c.cli = []string{"tuios plugins list", "tuios list-dock-components"}
 	case name == config.DockComponentWorkspaces:
 		c.title = "Workspaces"
-		c.purpose = "The workspace strip. Each pill is a workspace and its panes; clicking " +
-			"one switches to it, and the arrows step a strip too long for the dock."
+		c.purpose = "The workspace strip. Each pill is a workspace and its panes. Click " +
+			"a pill to switch to it, and the arrows step a strip too long for the dock."
 		c.keys = m.helpKeys("prefix_workspace", "prefix_workspace_switcher", "next_workspace", "prev_workspace")
 		c.cli = []string{"tuios select-workspace 2", "tuios set-workspace-name 2 work",
 			"tuios set-config appearance.dock_workspace_tabs true"}
 	case name == config.DockComponentWindows:
 		c.title = "Minimized panes"
-		c.purpose = "One entry per minimized pane. Clicking an entry restores that pane; the " +
+		c.purpose = "One entry per minimized pane. Clicking an entry restores that pane. The " +
 			"overflow marker opens the list of entries the dock had no room for."
 		for i, hit := range m.dockItemHits {
 			if hit.WindowIndex >= 0 && hit.WindowIndex < len(m.Windows) && m.Windows[hit.WindowIndex] != nil {
@@ -473,7 +473,7 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 			}
 		}
 		if n := m.dockOverflowHit.Overflowed; n > 0 {
-			c.rows = append(c.rows, helpKey{press: "...", desc: strconv.Itoa(n) + " more did not fit; the marker opens them"})
+			c.rows = append(c.rows, helpKey{press: "...", desc: strconv.Itoa(n) + " more did not fit. The marker opens them."})
 		}
 		c.keys = m.helpKeys("prefix_minimize", "restore_all")
 		c.cli = []string{"tuios list-windows", "tuios set-config appearance.dock_compact true"}
@@ -522,13 +522,13 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 	case name == config.DockComponentHelp:
 		c.title = "Help control"
 		c.purpose = "The ? control. A click turns hover help on or off, and it is lit while " +
-			"hover help is on. It is in no default list; a [dock] list that names \"help\" draws it."
+			"hover help is on. It is in no default list. A [dock] list that names \"help\" draws it."
 		c.keys = m.helpKeys(config.ActionToggleHoverHelp)
 		c.cli = []string{"tuios list-dock-components"}
 	case name == config.DockComponentButtons:
 		c.title = "Buttons"
 		c.purpose = "Buttons for the things a person new to tuios looks for first. Each one " +
-			"does what its key does; on a narrow dock they lose their words, then fold into a more button."
+			"does what its key does. On a narrow dock they lose their words, then fold into a more button."
 		for _, i := range m.dockButtonRow() {
 			for _, k := range m.helpKeys(dockButtons[i].action) {
 				k.desc = dockButtons[i].label + ": " + k.desc
