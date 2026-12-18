@@ -23,8 +23,6 @@ var (
 	ovBad     = ui.DefineSlot("gallery.bad", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Danger})
 	ovBusy    = ui.DefineSlot("gallery.busy", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Info})
 	ovLabel   = ui.DefineSlot("gallery.label", ui.Spec{Bg: ui.Rest, Fg: ui.Muted})
-	ovField   = ui.DefineSlot("gallery.field", ui.Spec{Bg: ui.Down, Fg: ui.Ink})
-	ovCaret   = ui.DefineSlot("gallery.caret", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Accent})
 	openedAt  = ShotTime.Add(-time.Second)
 	runRows   = [][3]string{{"e2e/tui", "main", "passed"}, {"unit", "fix/focus-ring", "passed"}, {"lint", "feat/kit-tokens", "running"}, {"bench", "perf/cell-encode", "passed"}, {"e2e/tui", "fix/palette-hover", "failed"}, {"size", "main", "passed"}, {"unit", "fix/header-focus-ring-when-pane-closes", "passed"}}
 	fileRows  = []string{"ui", "  kit", "    list.go", "    palette.go", "    dialog.go", "    old_menu.go", "  token", "cell", "go.mod"}
@@ -73,13 +71,16 @@ func backdrop(f *ui.Frame, r cell.Rect) (runs, files cell.Rect) {
 }
 
 type dialogDemo struct {
-	d   kit.Dialog
-	sel kit.Select
-	now time.Time
+	d    kit.Dialog
+	name kit.Input
+	sel  kit.Select
+	now  time.Time
 }
 
 func newDialogDemo() Demo {
 	d := &dialogDemo{}
+	d.name = kit.Input{ID: hit.Key("gallery.dialog.name"), Name: "name", Icon: '›'}
+	d.name.SetValue("fix-focus-ring")
 	d.sel = kit.Select{ID: hit.Key("gallery.model"), Options: []string{"opus", "sonnet", "haiku"}}
 	d.d = kit.Dialog{
 		ID:      hit.Key("gallery.dialog"),
@@ -98,15 +99,11 @@ func newDialogDemo() Demo {
 
 func (d *dialogDemo) body(f *ui.Frame, r cell.Rect) {
 	f.Text(r.X, r.Y, "Name", f.Style(ovLabel, 0), r.W)
-	fr := cell.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: 1}
-	st := f.Style(ovField, 0)
-	f.Fill(fr, st)
-	f.Lips(fr, token.Raised)
-	f.Set(fr.X+1, fr.Y, '›', f.Style(ovCaret, 0))
-	n := f.Text(fr.X+3, fr.Y, "fix-focus-ring", st, r.W-4)
+	var st token.State
 	if d.d.Focus == 0 {
-		f.Set(fr.X+3+n, fr.Y, '▏', f.Style(ovCaret, 0))
+		st = token.Focused
 	}
+	d.name.Draw(f, cell.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: 1}, st)
 	f.Text(r.X, r.Y+4, "Model", f.Style(ovLabel, 0), r.W)
 	d.sel.Focused = d.d.Focus == 1
 	d.sel.Draw(f, cell.Rect{X: r.X, Y: r.Y + 6, W: r.W, H: 1})
@@ -120,12 +117,21 @@ func (d *dialogDemo) Update(ev ui.Event) ui.Action {
 		}
 		return ui.Action{}
 	}
+	if d.d.Focus == 0 && !d.sel.IsOpen() && ev.Kind == ui.KeyEvent && !ev.Is("tab", "shift+tab", "esc", "enter") {
+		if a := d.name.Update(ev); a.Used() {
+			return ui.Action{Kind: ui.Handled}
+		}
+	}
 	if d.sel.IsOpen() || (d.d.Focus == 1 && ev.Kind == ui.KeyEvent && !ev.Is("tab", "shift+tab", "esc")) {
 		if a := d.sel.Update(ev); a.Used() {
 			return ui.Action{Kind: ui.Handled}
 		}
 	}
 	if ev.Kind == ui.MouseEvent {
+		if a := d.name.Update(ev); a.Used() {
+			d.d.Focus = 0
+			return ui.Action{Kind: ui.Handled}
+		}
 		if a := d.sel.Update(ev); a.Used() {
 			return ui.Action{Kind: ui.Handled}
 		}
