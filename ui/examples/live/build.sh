@@ -2,8 +2,8 @@
 # build.sh: build the static site of the live gallery into public/.
 # app.wasm is the gallery for js/wasm. The page runs it with wasm_exec.js and
 # live.js. The web terminal client of sip goes into public/static/. gen
-# writes the page and the curl tour. Then deploy with wrangler deploy, or run
-# it locally with wrangler dev.
+# writes the gallery page, the playground page and the curl tour. Then
+# deploy with wrangler deploy, or run it locally with wrangler dev.
 #
 # COMPILER=marmot (the default) builds app.wasm with marmot. COMPILER=go
 # builds it with the go command.
@@ -34,5 +34,5 @@ go)
 	;;
 esac
 cp live.js public/live.js
-GOWORK=off go run ./gen -o public
-printf '/static/*\n  Cache-Control: public, max-age=86400\n/app.wasm\n  Cache-Control: public, max-age=300\n' > public/_headers
+GOWORK=off go run ./gen -o public -examples ../../../tml/testdata/examples,../../cli/examples
+printf '/static/*\n  Cache-Control: public, max-age=86400\n/app.wasm\n  Cache-Control: public, max-age=300\n/play\n  Content-Security-Policy: frame-ancestors %s\n  X-Frame-Options: SAMEORIGIN\n' "'self'" > public/_headers
