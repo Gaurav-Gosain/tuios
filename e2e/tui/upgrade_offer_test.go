@@ -80,14 +80,10 @@ func daemonVersion(t *testing.T, base string) string {
 
 func awaitDaemonVersion(t *testing.T, base, want string) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		if daemonVersion(t, base) == want {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("the daemon never ran %s: it runs %q", want, daemonVersion(t, base))
+	waitUntil(t, "the daemon runs "+want, 30*time.Second, func() (bool, string) {
+		v := daemonVersion(t, base)
+		return v == want, "the daemon runs " + v
+	})
 }
 
 type offerLook struct {
@@ -183,10 +179,9 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 				t.Fatalf("ASSERTION: \"Not now\" left no dot on the dock: %v\n%s", err, term.Snapshot())
 			}
 			savePNG(t, term.Screen(), pal, art, "not-now-dot")
-			time.Sleep(time.Second)
-			if strings.Contains(term.Screen().Text(), toast) {
-				t.Errorf("ASSERTION: the toast came back after \"Not now\":\n%s", term.Snapshot())
-			}
+			stayTrue(t, "the toast stays away after \"Not now\"", time.Second, func() (bool, string) {
+				return !strings.Contains(term.Screen().Text(), toast), term.Snapshot()
+			})
 
 			col, row, _ := dockHasDot(term.Screen())
 			mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
@@ -324,11 +319,11 @@ func TestUpgradeOfferNamesTheMachine(t *testing.T) {
 	art := artifactDir(t)
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "toast")
 	clickText(t, term, "Run 'tuios daemon upgrade'")
-	if err := term.WaitForText("The daemon there runs "+olderVersion, uiTimeout); err != nil {
+	both := squashed("The daemon there runs " + olderVersion + ", and this window runs " + newerVersion + ".")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(squashed(s.Text()), both)
+	}, uiTimeout); err != nil {
 		t.Errorf("ASSERTION: the opened message does not name both versions: %v\n%s", err, term.Snapshot())
-	}
-	if !strings.Contains(term.Screen().Text(), "this window runs "+newerVersion) {
-		t.Errorf("ASSERTION: the opened message does not name this window's version:\n%s", term.Snapshot())
 	}
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "toast-opened")
 	if strings.Contains(term.Screen().Text(), "Upgrade the daemon?") {
