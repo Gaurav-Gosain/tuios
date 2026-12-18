@@ -74,6 +74,8 @@ type formsDemo struct {
 	volume kit.Slider
 	fps    kit.Slider
 	off    kit.Slider
+	view   kit.ToggleGroup
+	marks  kit.ToggleGroup
 	cols   []cell.Rect
 	hs     []int
 	panels []panel
@@ -93,6 +95,7 @@ func newFormsDemo() Demo {
 	d := &formsDemo{}
 	d.addRadio()
 	d.addSlider()
+	d.addToggle()
 	d.ring.set(0)
 	return d
 }
@@ -148,4 +151,37 @@ func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
 		}
 	}
 	f.TextCut(r.X+2, r.Y+r.H-1, "] and [ move the focus. A click focuses a part.", f.Style(ui.TextFaint, 0), r.W-4)
+}
+
+func (d *formsDemo) addToggle() {
+	d.view = kit.ToggleGroup{ID: hit.Key("gallery.toggle.view"), Name: "view", Value: 1, Items: []kit.ToggleItem{
+		{Label: "List"}, {Label: "Board"}, {Label: "Table"}, {Label: "Map", Disabled: true}}}
+	d.marks = kit.ToggleGroup{ID: hit.Key("gallery.toggle.marks"), Name: "text style", Multiple: true, On: []bool{true, false, true},
+		Items: []kit.ToggleItem{{Label: "Bold"}, {Label: "Italic"}, {Label: "Underline"}}}
+	focus := 0
+	d.add(panel{title: "Toggle group", note: "←→ move, space flips", rows: func(int) int { return 7 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			f.Text(r.X, r.Y, "One of", f.Style(ui.TextMuted, 0), r.W)
+			d.view.Draw(f, cell.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: 1})
+			f.Text(r.X, r.Y+4, "Any of", f.Style(ui.TextMuted, 0), r.W)
+			d.marks.Draw(f, cell.Rect{X: r.X, Y: r.Y + 6, W: r.W, H: 1})
+		}},
+		func(ev ui.Event) ui.Action {
+			if ev.Is("up", "down") {
+				focus = 1 - focus
+				d.view.Focused, d.marks.Focused = focus == 0, focus == 1
+				return ui.Action{Kind: ui.Handled}
+			}
+			if ev.Kind == ui.MouseEvent {
+				if a := d.view.Update(ev); a.Used() {
+					return a
+				}
+				return d.marks.Update(ev)
+			}
+			if focus == 0 {
+				return d.view.Update(ev)
+			}
+			return d.marks.Update(ev)
+		},
+		func(on bool) { d.view.Focused, d.marks.Focused = on && focus == 0, on && focus == 1 })
 }
