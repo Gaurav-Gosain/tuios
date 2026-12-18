@@ -73,6 +73,34 @@ func paneText(fresh *frameCanvas, d *directPane, held *kcell.Buffer, m *OS) {
 	}
 	r := paneContentRect(d.w).Intersect(fresh.Bounds())
 	fresh.drawText(r, d.w.Terminal.Render())
+	if !d.links && d.dim == 0 {
+		return
+	}
+	n, cols := min(r.Dy(), d.w.Terminal.Height()), min(r.Dx(), d.w.Terminal.Width())
+	row := func(y int) []kcell.Cell { return fresh.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
+	var links paneLinks
+	var bare [][]paneBareSpan
+	if d.links {
+		links.on(fresh.Tab)
+		bare = m.paneBareRows(d.w, &links, row, cols, n)
+	}
+	var dim dimCells
+	if d.dim > 0 {
+		fg, bg, pal, t, text := m.paneDimParams(d.dim)
+		dim.set(fresh.Tab, fg, bg, pal, t, text)
+	}
+	for y := range n {
+		if d.links {
+			var spans []paneBareSpan
+			if bare != nil {
+				spans = bare[y]
+			}
+			links.apply(row(y), spans)
+		}
+		if d.dim > 0 {
+			dim.apply(row(y))
+		}
+	}
 }
 
 func reportFrameMiss(line string) {

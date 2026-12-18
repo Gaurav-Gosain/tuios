@@ -21,6 +21,7 @@ type directPane struct {
 	held   bool
 	lone   bool
 	links  bool
+	dim    int
 }
 
 const maxDirectPanes = 64
@@ -49,6 +50,8 @@ type paneDraw struct {
 
 	bare   paneLinks
 	linked bool
+	dim    dimCells
+	dimmed int
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -165,7 +168,7 @@ func (m *OS) chooseDirectPanes() {
 		if !w.TryRLockIO() {
 			continue
 		}
-		p := directPane{w: w, locked: true}
+		p := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
 		screen := w.Terminal
 		fake := native == nil && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
 		if fake || screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
@@ -185,7 +188,7 @@ func (m *OS) paneDrawsCells(w *terminal.Window, focused bool) bool {
 	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) || w.CopyMode != nil || w.ScrollbackOffset > 0 {
 		return false
 	}
-	if m.paneDimFor(focused || m.MultifocusUndimmed(w.ID)) > 0 || m.MultiCopyParked(w.ID) || m.copyFlashFor(w.ID) != nil {
+	if m.MultiCopyParked(w.ID) || m.copyFlashFor(w.ID) != nil {
 		return false
 	}
 	if windowNeedsScrollbar(w, &m.Settings) {
@@ -227,7 +230,7 @@ func (m *OS) chooseDirectPane() directPane {
 		return directPane{}
 	}
 	focused := m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) && m.Windows[m.FocusedWindow] == w
-	if m.paneDimFor(focused || m.MultifocusUndimmed(w.ID)) > 0 || m.MultiCopyParked(w.ID) {
+	if m.MultiCopyParked(w.ID) {
 		return directPane{}
 	}
 	if m.copyFlashFor(w.ID) != nil {
@@ -246,7 +249,7 @@ func (m *OS) chooseDirectPane() directPane {
 		}
 		w.RLockIO()
 	}
-	d := directPane{w: w, locked: true}
+	d := directPane{w: w, locked: true, dim: m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))}
 	screen := w.Terminal
 	fake := native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
 	if fake {
@@ -449,7 +452,14 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image.Rectangle, n, cols int, kept bool, mark func(int)) {
 	pd := m.paneDrawFor(d.w.ID)
 	screen := d.w.Terminal
-	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links
+	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim
+	if d.dim > 0 {
+		fg, bg, pal, t, text := m.paneDimParams(d.dim)
+		if pd.dim.set(canvas.Tab, fg, bg, pal, t, text) {
+			fresh = true
+		}
+	}
+	pd.dimmed = d.dim
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
@@ -470,6 +480,9 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 			for x := range line {
 				line[x] = kcell.Blank
 			}
+		}
+		if d.dim > 0 {
+			pd.dim.apply(line)
 		}
 		mark(r.Min.Y + y)
 	}
@@ -507,6 +520,9 @@ func (m *OS) linkedPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st
 			spans = bare[y]
 		}
 		pd.bare.apply(row(y), spans)
+		if d.dim > 0 {
+			pd.dim.apply(row(y))
+		}
 		mark(r.Min.Y + y)
 	}
 }
