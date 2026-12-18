@@ -587,8 +587,14 @@ func tmlLongPaneScrolls(t *testing.T, term *tuitest.Terminal, base, sess string)
 	}
 	_, lineRow := tmlLocate(t, term, "LINE-")
 	wheelAt(t, term, col, lineRow, tuitest.MouseWheelUp, 2)
-	time.Sleep(300 * time.Millisecond)
-	first := tmlFirstLine(t, term)
+	first, since := "", time.Now()
+	waitUntil(t, "the wheel scroll comes to rest", uiTimeout, func() (bool, string) {
+		if cur := tmlFirstLine(t, term); cur != first {
+			first, since = cur, time.Now()
+			return false, cur
+		}
+		return time.Since(since) >= 300*time.Millisecond, first
+	})
 	if out, err := tuiosCLI(t, base, "tml", "patch", opened.Surface, `[{"op":"replace","path":"/n","value":42}]`); err != nil {
 		t.Fatalf("tuios tml patch: %v\n%s", err, out)
 	}

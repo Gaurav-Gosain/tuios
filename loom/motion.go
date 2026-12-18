@@ -1,13 +1,13 @@
 package loom
 
 import (
-	"image"
 	"math"
 	"slices"
 	"time"
 
 	"tuios.dev/cell"
 	"tuios.dev/tml"
+	"tuios.dev/ui/kit"
 )
 
 type effect uint8
@@ -588,20 +588,13 @@ func (s *Surface) paintSkeleton(b *box, c *canvas) {
 		cw.paint(s, b, c, in)
 		in = viewport(b)
 	}
-	w, h := in.Dx(), in.Dy()
-	if w <= 0 || h <= 0 {
+	g, _ := s.kitGround(b)
+	f, prev, ok := c.kit(in, g, 0)
+	if !ok {
 		return
 	}
-	bar := "▅"
-	if s.pal.Depth == ASCII {
-		bar = "-"
-	}
-	band, center := 6.0, -1e9
-	if s.opts.Motion {
-		ph := float64(s.now.Sub(b.mo.start)%shimmerPeriod) / float64(shimmerPeriod)
-		center = -band + ph*(float64(w+2*h)+2*band)
-	}
-	track, lit := s.pal.cell(RoleTrack), s.pal.cell("dim")
+	defer f.Restore(prev)
+	w, h := in.Dx(), in.Dy()
 	last := h - 1
 	if h >= 3 && last%3 == 2 {
 		last--
@@ -614,24 +607,6 @@ func (s *Surface) paintSkeleton(b *box, c *canvas) {
 		if y == last && h > 1 {
 			frac = 0.4
 		}
-		n := max(1, int(float64(w)*frac))
-		for x := range n {
-			g, fg := bar, track
-			if d := math.Abs(float64(x+2*y) - center); d < band/2 {
-				st := 1 - d/(band/2)
-				switch {
-				case s.pal.Depth <= Color256:
-					fg = s.mix(track, lit, 0.7*st)
-				case st > 0.4 && s.pal.Depth == Color16:
-					fg = lit
-				case st > 0.4:
-					g = "="
-				}
-			}
-			px, py := in.Min.X+x, in.Min.Y+y
-			if (image.Point{px, py}).In(c.clip) && px < c.buf.W && py < c.buf.H {
-				c.buf.Set(px, py, c.pens.cell(g, 1, c.pens.id(fg, c.bgAt(px, py), 0, "")))
-			}
-		}
+		kit.Skeleton(f, cell.Rect{X: in.Min.X, Y: in.Min.Y + y, W: max(1, int(float64(w)*frac)), H: 1})
 	}
 }

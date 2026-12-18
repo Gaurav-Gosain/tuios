@@ -8,9 +8,9 @@ import (
 	"tuios.dev/tml"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/tmldraw"
+	"tuios.dev/ui/markdown"
 )
 
 const ckBlockRows = 30

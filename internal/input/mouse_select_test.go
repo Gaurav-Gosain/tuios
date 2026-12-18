@@ -148,13 +148,13 @@ func TestMultiClickCountingWrapsAndTimesOut(t *testing.T) {
 		t.Errorf("a fourth click counted as %d, want 1: the gesture should start over", got)
 	}
 
-	win.LastClickTime = time.Now().Add(-2 * testClickInterval)
+	win.Clicks.At = time.Now().Add(-2 * testClickInterval)
 	if got := registerClick(win, 4, 0, testClickInterval); got != 1 {
 		t.Errorf("a click %v after the last counted as %d, want 1", 2*testClickInterval, got)
 	}
 
-	win.ClickCount = 0
-	win.LastClickTime = time.Time{}
+	win.Clicks.N = 0
+	win.Clicks.At = time.Time{}
 	if got := registerClick(win, 4, 0, testClickInterval); got != 1 {
 		t.Fatalf("first click of a fresh gesture counted as %d", got)
 	}

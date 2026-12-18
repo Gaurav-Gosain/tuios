@@ -519,6 +519,9 @@ var marks = [nFamily]Attr{Success: Bold, Warning: Underline, Danger: Bold | Unde
 func (f *Fitted) fit16(t *Theme, none bool) {
 	fam := slots
 	fam[Accent] = nearestSlot(t.fam[Accent], &t.ansi)
+	if fam[Info] == fam[Accent] {
+		fam[Info] = 6
+	}
 	collide := none
 	for a := Success; a < nFamily && !collide; a++ {
 		for b := a + 1; b < nFamily; b++ {

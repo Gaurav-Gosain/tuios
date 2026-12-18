@@ -11,7 +11,11 @@ import (
 const maxFieldRunes = 4096
 
 func (w *fieldWidget) editable() bool {
-	return (w.kind == "input" || w.kind == "textarea") && !w.disabled
+	switch w.kind {
+	case "input", "textarea", "tags", "combobox":
+		return !w.disabled
+	}
+	return false
 }
 
 func (s *Surface) textField() (*box, *fieldWidget) {
@@ -56,9 +60,15 @@ func (s *Surface) fieldKey(b *box, w *fieldWidget, key string) (Result, bool, er
 		}
 		return Result{}, false, nil
 	case "enter":
-		if w.kind == "textarea" {
+		switch w.kind {
+		case "textarea":
 			res, err := s.fieldInsert(b, w, "\n")
 			return res, true, err
+		case "tags", "combobox":
+			if w.value != "" {
+				res, err := s.commitText(b, w)
+				return res, true, err
+			}
 		}
 		res, err := s.submit(b)
 		return res, true, err
@@ -69,6 +79,10 @@ func (s *Surface) fieldKey(b *box, w *fieldWidget, key string) (Result, bool, er
 		}
 		return Result{}, true, nil
 	case "backspace", "ctrl+h":
+		if caret == 0 && w.kind == "tags" && w.value == "" && len(w.tags) > 0 {
+			res, err := s.setValue(b, w, tagList(w.tags[:len(w.tags)-1]))
+			return res, true, err
+		}
 		if caret == 0 {
 			return Result{}, true, nil
 		}
@@ -158,27 +172,9 @@ func (s *Surface) moveCaret(b *box, w *fieldWidget, i int) Result {
 }
 
 func (s *Surface) setField(b *box, w *fieldWidget, text string, caret int) (Result, error) {
-	res := Result{View: true}
 	w.value, w.caret = text, caret
 	s.view.Caret[w.key] = caret
-	if w.bind != "" {
-		ch, err := s.store.Set(w.bind, text)
-		if err != nil {
-			return res, err
-		}
-		s.pending = append(s.pending, ch...)
-		res.Changed = ch
-	} else {
-		s.view.Text[w.key] = text
-	}
-	s.full = true
-	if acts := s.actionsOf(b.src, "on-change"); len(acts) > 0 {
-		r2, err := s.run(b, acts, map[string]any{"value": text})
-		res.Changed = append(res.Changed, r2.Changed...)
-		res.Effects = append(res.Effects, r2.Effects...)
-		return res, err
-	}
-	return res, nil
+	return s.put(b, w.bind, w.key, text, w.key == w.vkey)
 }
 
 func (s *Surface) submit(b *box) (Result, error) {
@@ -268,40 +264,4 @@ func wordEnd(t []rune, i int) int {
 		i++
 	}
 	return i
-}
-
-func caretLine(text []rune, caret, w int, ink style) line {
-	if w <= 0 {
-		return nil
-	}
-	start := 0
-	cells := 0
-	for i := caret - 1; i >= 0; i-- {
-		cells += width(string(text[i]))
-		if cells > w-1 {
-			start = i + 1
-			break
-		}
-	}
-	var out line
-	var b strings.Builder
-	for i := start; i < caret; i++ {
-		b.WriteRune(text[i])
-	}
-	if b.Len() > 0 {
-		out = append(out, span{text: b.String(), st: ink})
-	}
-	cur := " "
-	if caret < len(text) && text[caret] != '\n' {
-		cur = string(text[caret])
-	}
-	out = append(out, span{text: cur, st: style{fg: ink.fg, attrs: ink.attrs | attrReverse}})
-	b.Reset()
-	for i := caret + 1; i < len(text) && text[i] != '\n'; i++ {
-		b.WriteRune(text[i])
-	}
-	if b.Len() > 0 {
-		out = append(out, span{text: b.String(), st: ink})
-	}
-	return out
 }

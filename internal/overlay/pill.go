@@ -50,6 +50,10 @@ func DialogGround(pal chromekit.Palette) color.Color {
 	return pal.Surface
 }
 
+// Raised reports whether a dialog draws as a raised surface with its hints on
+// a band, rather than in a frame.
+func Raised(pal chromekit.Palette) bool { return raised(pal) }
+
 func raised(pal chromekit.Palette) bool {
 	return filled() && !pal.Framed && pal.Frame == nil
 }

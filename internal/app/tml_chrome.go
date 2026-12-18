@@ -70,6 +70,9 @@ func (m *OS) tmlInset(w *terminal.Window) (dx, dy, iw, ih int) {
 
 func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string {
 	pal := theme.UI()
+	if overlay.Raised(pal) {
+		return m.renderTMLRaisedBox(window, content, pal)
+	}
 	var bg color.Color = lipgloss.NoColor{}
 	w := window.ContentWidth()
 	tl, tr, bl, br, h, v, vr := "╭", "╮", "╰", "╯", "─", "│", "│"
@@ -125,11 +128,7 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 		top += gap + rule(w-used-1) + frame.Render(tr)
 	}
 
-	hints := []overlay.Hint{{Key: "esc", Label: "close", Priority: overlay.HintEssential}}
-	if key := contextMenuHint(m.KeybindRegistry, "window_prefix_float", &m.Settings, m.Mode); key != "" {
-		hints = append(hints, overlay.Hint{Key: key, Label: "dock as a pane"})
-	}
-	strip, stripW := overlay.FitHintStrip(hints, max(w-3, 0), bg, pal)
+	strip, stripW := overlay.FitHintStrip(m.tmlDialogHints(), max(w-3, 0), bg, pal)
 	bottomLine := ruleOf(bottomRule)
 	bottom := frame.Render(bl)
 	if stripW > 0 && w-stripW-3 >= 1 {
@@ -151,6 +150,70 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 		out = append(out, left+chromekit.Fill(l, w, bg)+right)
 	}
 	out = append(out, bottom)
+	m.recordWindowButtons(window.ID, controls)
+	return strings.Join(out, "\n")
+}
+
+func (m *OS) tmlDialogHints() []overlay.Hint {
+	hints := []overlay.Hint{{Key: "esc", Label: "close", Priority: overlay.HintEssential}}
+	if key := contextMenuHint(m.KeybindRegistry, "window_prefix_float", &m.Settings, m.Mode); key != "" {
+		hints = append(hints, overlay.Hint{Key: key, Label: "dock as a pane"})
+	}
+	return hints
+}
+
+func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal chromekit.Palette) string {
+	bg := overlay.DialogGround(pal)
+	w := window.ContentWidth()
+	totalW := w + 2
+	side := overlay.Style(bg).Render(" ")
+
+	owner, title, _ := tmlWindowParts(window)
+	dock := overlay.Pill("dock", pal.Card, chromekit.Readable(pal.Fg, pal.Card), bg, false)
+	dockW := lipgloss.Width(dock)
+	room := w - 1
+	showDock := room-dockW-2 >= 8
+	if showDock {
+		room -= dockW + 2
+	}
+	const sep = " · "
+	head, used := "", 0
+	if owner != "" {
+		text := overlay.Truncate("from "+owner, max(room, 1))
+		head = overlay.Style(bg).Foreground(pal.FgDim).Render(text)
+		used = lipgloss.Width(text)
+	}
+	if titleRoom := room - used - len([]rune(sep)); title != "" && titleRoom >= 4 {
+		if used > 0 {
+			head += overlay.Style(bg).Foreground(pal.FgMute).Render(sep)
+			used += len([]rune(sep))
+		}
+		text := overlay.Truncate(title, titleRoom)
+		head += overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(text)
+		used += lipgloss.Width(text)
+	}
+	top := side + side + head
+	var controls []WindowButtonRect
+	if showDock {
+		top += overlay.Style(bg).Render(strings.Repeat(" ", max(totalW-2-used-dockW-1, 0))) + dock + side
+		controls = []WindowButtonRect{{Action: WindowButtonFloat, X: window.X + totalW - 1 - dockW, W: dockW, Y: window.Y}}
+	}
+
+	band := overlay.FieldGround(pal)
+	strip, stripW := overlay.FitHintStrip(m.tmlDialogHints(), max(w-1, 0), band, pal)
+	bottom := overlay.Style(band).Render(strings.Repeat(" ", max(totalW-1-stripW, 0))) + strip
+
+	lines := strings.Split(content, "\n")
+	out := make([]string, 0, window.Height)
+	out = append(out, chromekit.Fill(top, totalW, bg))
+	for i := range window.ContentHeight() {
+		l := ""
+		if i < len(lines) {
+			l = lines[i]
+		}
+		out = append(out, side+chromekit.Fill(l, w, bg)+side)
+	}
+	out = append(out, chromekit.Fill(bottom, totalW, band))
 	m.recordWindowButtons(window.ID, controls)
 	return strings.Join(out, "\n")
 }

@@ -49,6 +49,10 @@ const (
 	Strong
 	// Ring marks keyboard focus.
 	Ring
+	// Mark is the tone's Text colour for a glyph such as a dot, a bar or an
+	// icon. It leaves out the bold and underline that stand in for colour on
+	// text, because a line under a glyph reads as a stray edge.
+	Mark
 )
 
 // Tone is the colour family of a slot.

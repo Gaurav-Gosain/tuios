@@ -8,7 +8,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"tuios.dev/ui/markdown"
 )
 
 type ckMarkerGroup uint8
