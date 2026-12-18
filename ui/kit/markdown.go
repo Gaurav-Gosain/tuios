@@ -35,6 +35,7 @@ const (
 	mdTableBlock
 	mdImageBlock
 	mdRuleLine
+	mdEmbedBlock
 )
 
 type mdSpan struct {
@@ -61,6 +62,20 @@ type mdItem struct {
 	widget int
 }
 
+// Embed is a live part that a Markdown text draws in place of a fenced
+// block, such as a TML document for a tml fence.
+type Embed interface {
+	// Height is the rows the part takes at width w.
+	Height(f *ui.Frame, w int) int
+	// Draw draws the part in r.
+	Draw(f *ui.Frame, r cell.Rect)
+}
+
+type mdEmbed struct {
+	lang, src string
+	part      Embed
+}
+
 // MarkdownLink is a link of a Markdown text.
 type MarkdownLink struct {
 	Label, URL string
@@ -84,7 +99,11 @@ type Markdown struct {
 	Image func(url, alt string) *Image
 	// MaxImageRows is the most rows a picture takes. Zero is 16.
 	MaxImageRows int
-	Focused      bool
+	// Embed, when set, gives a live part for a fenced block by its language
+	// and text. It returns nil to keep the code block. It is called once for
+	// each fence whose text changed.
+	Embed   func(lang, src string) Embed
+	Focused bool
 
 	scroll  Scroll
 	src     string
@@ -100,6 +119,7 @@ type Markdown struct {
 	tables  []*Table[[]string]
 	rows    [][][]string
 	images  []*Image
+	embeds  []mdEmbed
 	byURL   map[string]*Image
 	styles  map[mdStyleKey]uint16
 	tabGen  uint32
@@ -166,11 +186,12 @@ func (m *Markdown) layout(f *ui.Frame, w int) {
 	m.items = m.items[:0]
 	m.links = m.links[:0]
 	m.height = 0
-	ncode, ntable, nimage := 0, 0, 0
-	l := mdLayout{m: m, f: f, code: &ncode, table: &ntable, image: &nimage}
+	ncode, ntable, nimage, nembed := 0, 0, 0, 0
+	l := mdLayout{m: m, f: f, code: &ncode, table: &ntable, image: &nimage, embed: &nembed}
 	l.blocks(m.blocks, 0, max(1, w), nil, false)
 	m.height = l.y
 	m.codes, m.tables, m.rows, m.images = m.codes[:ncode], m.tables[:ntable], m.rows[:ntable], m.images[:nimage]
+	m.embeds = m.embeds[:nembed]
 }
 
 type mdLayout struct {
@@ -178,6 +199,7 @@ type mdLayout struct {
 	f                  *ui.Frame
 	y                  int
 	code, table, image *int
+	embed              *int
 }
 
 func (l *mdLayout) add(it mdItem) int {
@@ -267,6 +289,11 @@ func (l *mdLayout) block(b md.Block, x, w int, bars []mdBar) {
 		}
 		l.blocks(b.Children, x+2, max(1, w-2), nb, false)
 	case md.Code:
+		if e := l.embedPart(b); e != nil {
+			k := *l.embed - 1
+			l.add(mdItem{kind: mdEmbedBlock, x: x, w: w, h: max(1, e.Height(l.f, w)), widget: k, bars: bars})
+			return
+		}
 		k := *l.code
 		*l.code++
 		if k == len(m.codes) {
@@ -337,6 +364,26 @@ func (l *mdLayout) block(b md.Block, x, w int, bars []mdBar) {
 	case md.Rule:
 		l.add(mdItem{kind: mdRuleLine, x: x, w: w, bars: bars})
 	}
+}
+
+func (l *mdLayout) embedPart(b md.Block) Embed {
+	m := l.m
+	if m.Embed == nil || b.Lang == "" {
+		return nil
+	}
+	src := strings.Join(b.Lines, "\n")
+	k := *l.embed
+	*l.embed++
+	if k < len(m.embeds) && m.embeds[k].lang == b.Lang && m.embeds[k].src == src {
+		return m.embeds[k].part
+	}
+	e := mdEmbed{lang: b.Lang, src: src, part: m.Embed(b.Lang, src)}
+	if k < len(m.embeds) {
+		m.embeds[k] = e
+	} else {
+		m.embeds = append(m.embeds, e)
+	}
+	return e.part
 }
 
 func cmpText(text, url string) string {
@@ -551,6 +598,8 @@ func (m *Markdown) drawItem(f *ui.Frame, it *mdItem, ox, y int) {
 		m.codes[it.widget].Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
 	case mdTableBlock:
 		m.tables[it.widget].Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
+	case mdEmbedBlock:
+		m.embeds[it.widget].part.Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
 	case mdImageBlock:
 		im := m.images[it.widget]
 		w, h := im.Size(f, it.w, it.h)
