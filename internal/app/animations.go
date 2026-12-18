@@ -113,7 +113,7 @@ func (m *OS) CompleteAllAnimations() {
 
 // UpdateAnimations updates all active animations and applies their effects.
 func (m *OS) UpdateAnimations() {
-	now := time.Now()
+	now := m.now()
 	for i := len(m.Animations) - 1; i >= 0; i-- {
 		anim := m.Animations[i]
 
@@ -154,7 +154,14 @@ func (m *OS) layoutAnimationDuration() time.Duration {
 
 func (m *OS) layoutClock() time.Time {
 	if m.msgClock.IsZero() {
-		return time.Now()
+		return m.now()
 	}
 	return m.msgClock
+}
+
+func (m *OS) now() time.Time {
+	if m.clock != nil {
+		return m.clock()
+	}
+	return time.Now()
 }

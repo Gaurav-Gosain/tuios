@@ -5,7 +5,7 @@ const cFamily = fCall | fCharLit | fPreproc
 const cKwBase = "break case continue default do else for goto if return switch while sizeof"
 
 var cSpec = codeSpec{
-	flags: cFamily | fCapsConst,
+	flags: cFamily | fCapsConst | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -21,7 +21,7 @@ var cSpec = codeSpec{
 }
 
 var cppSpec = codeSpec{
-	flags: cFamily | fCppRaw | fCapsConst,
+	flags: cFamily | fCppRaw | fCapsConst | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -40,7 +40,7 @@ var cppSpec = codeSpec{
 }
 
 var objcSpec = codeSpec{
-	flags: cFamily | fCapsType,
+	flags: cFamily | fCapsType | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -101,7 +101,7 @@ var javaSpec = codeSpec{
 }
 
 var kotlinSpec = codeSpec{
-	flags: fCall | fCharLit | fDecorator | fCapsType | fCapsConst | fCapsCall,
+	flags: fCall | fCharLit | fDecorator | fCapsType | fCapsConst | fCapsCall | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw | sDollar}, {open: "\"", close: "\"", cls: String, flags: sDollar}},
@@ -117,7 +117,7 @@ var kotlinSpec = codeSpec{
 }
 
 var scalaSpec = codeSpec{
-	flags:    fCall | fCharLit | fDecorator | fCapsType | fCapsCall | fNoMemberCall,
+	flags:    fCall | fCharLit | fDecorator | fCapsType | fCapsCall | fNoMemberCall | fProp,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sRaw}, {open: "\"", close: "\"", cls: String}},
@@ -134,9 +134,10 @@ var scalaSpec = codeSpec{
 }
 
 var swiftSpec = codeSpec{
-	flags: fCall | fDecorator | fSwiftRaw | fCapsType | fCapsCall,
+	flags: fCall | fDecorator | fSwiftRaw | fCapsType | fCapsCall | fProp,
 	line:  []string{"//"},
-	block: []blockPair{{open: "/*", close: "*/", nest: true}},
+	docs:  []string{"///"},
+	block: []blockPair{{open: "/**", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*", close: "*/", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sParen}, {open: "\"", close: "\"", cls: String, flags: sParen}},
 	kw: []kwGroup{
 		{c: Keyword, words: "as break case catch continue default defer do else fallthrough for guard if in is repeat return rethrows switch throw throws try where while async await some any"},
@@ -174,7 +175,7 @@ var dartSpec = codeSpec{
 var groovySpec = codeSpec{
 	flags: fCall | fDecorator | fCapsType | fCapsCall | fRegex,
 	line:  []string{"//"},
-	block: []blockPair{{open: "/*", close: "*/"}},
+	block: []blockPair{{open: "/**", close: "*/", cls: CommentSpecial}, {open: "/*", close: "*/"}},
 	strs: []strKind{
 		{open: "\"\"\"", close: "\"\"\"", cls: StringDouble, flags: sMulti | sDollar},
 		{open: "'''", close: "'''", cls: StringSingle, flags: sMulti | sRaw},
@@ -210,7 +211,7 @@ var dSpec = codeSpec{
 }
 
 var glslSpec = codeSpec{
-	flags: cFamily,
+	flags: cFamily | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -227,7 +228,7 @@ var glslSpec = codeSpec{
 }
 
 var hlslSpec = codeSpec{
-	flags: cFamily,
+	flags: cFamily | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -243,7 +244,7 @@ var hlslSpec = codeSpec{
 }
 
 var soliditySpec = codeSpec{
-	flags:    fCall | fCapsType,
+	flags:    fCall | fCapsType | fProp,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/"}},
 	prefixes: "hex unicode",
@@ -275,8 +276,9 @@ var protoSpec = codeSpec{
 }
 
 var zigSpec = codeSpec{
-	flags:   fCall | fCharLit | fCapsType,
+	flags:   fCall | fCharLit | fCapsType | fProp,
 	line:    []string{"//"},
+	docs:    []string{"//!"},
 	lineStr: "\\\\",
 	strs:    []strKind{{open: "\"", close: "\"", cls: String}},
 	startX:  "@",
@@ -324,7 +326,7 @@ var rubySpec = codeSpec{
 }
 
 var luaSpec = codeSpec{
-	flags: fCall | fLuaLong,
+	flags: fCall | fLuaLong | fProp,
 	line:  []string{"--"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble}, {open: "'", close: "'", cls: StringSingle}, {open: "`", close: "`", cls: StringBacktick, flags: sBrace}},
 	ops:   "+-*/%^#&~|<>=",

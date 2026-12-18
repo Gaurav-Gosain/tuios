@@ -1,7 +1,7 @@
 package glint
 
 var cudaSpec = codeSpec{
-	flags:    cFamily | fCppRaw | fCapsConst,
+	flags:    cFamily | fCppRaw | fCapsConst | fProp,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/"}},
 	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble}},
@@ -68,7 +68,7 @@ var rakuSpec = codeSpec{
 }
 
 var mojoSpec = codeSpec{
-	flags:    fCall | fDecorator | fCapsConst,
+	flags:    fCall | fDecorator | fCapsConst | fProp,
 	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
@@ -92,7 +92,7 @@ var mojoSpec = codeSpec{
 }
 
 var gdscriptSpec = codeSpec{
-	flags: fCall | fDecorator | fCapsConst | fCapsType,
+	flags: fCall | fDecorator | fCapsConst | fCapsType | fProp,
 	line:  []string{"#"},
 	strs: []strKind{
 		{open: `"""`, close: `"""`, cls: StringDouble, flags: sMulti},
@@ -114,7 +114,7 @@ var gdscriptSpec = codeSpec{
 }
 
 var wgslSpec = codeSpec{
-	flags: fCall | fDecorator,
+	flags: fCall | fDecorator | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/", nest: true}},
 	kw: []kwGroup{

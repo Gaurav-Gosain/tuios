@@ -1,0 +1,15 @@
+# A press grabbed the pane that typed keys opened on an empty workspace. Its
+# shell exited, and the next tick deleted it with the button still held. The
+# delete shifted the pane slice but left the drag index where it was, so the
+# release dropped the pane that took the index into the dead pane's slot, over
+# its neighbour. A delete now follows the held pane by its ID and ends the
+# drag when that pane is gone. Found by FuzzModel.
+shared-borders
+workspace 0
+text "new\nline"
+new-pane
+new-pane
+press 36 2 1
+shared-borders
+tick
+release 0 0 1
