@@ -132,6 +132,12 @@ build_proxy() {
 		# The module zip leaves out every folder with a go.mod of its own.
 		find "$stage/$module@$version" -mindepth 2 -name go.mod -print0 |
 			while IFS= read -r -d '' nested; do rm -rf "${nested%/go.mod}"; done
+		# The go command puts the LICENSE of the repository root into the zip
+		# of a module in a folder that has no LICENSE of its own (ui/chart).
+		# Without it the zip hashes differ from the ones in go.sum.
+		if [ ! -e "$stage/$module@$version/LICENSE" ] && git cat-file -e "$commit:LICENSE" 2>/dev/null; then
+			git show "$commit:LICENSE" >"$stage/$module@$version/LICENSE"
+		fi
 		(cd "$stage" && zip -q -r -D -X "$out/$module/@v/$version.zip" "$module@$version")
 		git show "$commit:$dir/go.mod" >"$out/$module/@v/$version.mod"
 		printf '{"Version":"%s","Time":"%s"}\n' "$version" \
