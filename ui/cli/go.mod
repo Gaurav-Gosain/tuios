@@ -7,7 +7,9 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
+	tuios.dev/loom v0.2.3-0.20261218204915-8a1cf2d40a08
 	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
+	tuios.dev/tml v0.1.2-0.20261218210746-0252bd92bade
 	tuios.dev/ui v0.0.0-20261218204734-437052440e9c
 	tuios.dev/ui/chart v0.0.0-20261218204843-f336df55f552
 )
@@ -31,4 +33,5 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
+	tuios.dev/sketch v0.4.1-0.20261218190944-5d27dac3b361 // indirect
 )
