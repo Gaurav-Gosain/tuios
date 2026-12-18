@@ -104,7 +104,6 @@ func exitOf(err error) int {
 	return 1
 }
 
-// tail keeps the last spinKeep bytes a command writes.
 type tail struct {
 	mu  sync.Mutex
 	buf bytes.Buffer

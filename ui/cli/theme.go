@@ -8,8 +8,6 @@ import (
 	"tuios.dev/ui/token"
 )
 
-// depth reads the colour depth from the environment, as most programs do:
-// NO_COLOR turns colour off, COLORTERM says truecolor, TERM says 256.
 func depth() token.Depth {
 	if os.Getenv("NO_COLOR") != "" {
 		return token.NoColor
@@ -30,8 +28,6 @@ func depth() token.Depth {
 
 const defaultAccent = "#7aa2f7"
 
-// themer makes the theme for a terminal ground with the accent of the
-// command line, KIT_ACCENT, or the default.
 func themer(accent string) func(ground color.Color) *token.Fitted {
 	if accent == "" {
 		accent = os.Getenv("KIT_ACCENT")
