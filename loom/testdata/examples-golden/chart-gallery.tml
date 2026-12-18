@@ -10,7 +10,7 @@
       <col w="fill" gap="0">
         <gauge label="pass rate" value="{pct(state.passed, state.passed + state.failed)}" role="success"/>
         <gauge label="cpu      " value="{state.cpu}" role="info"/>
-        <progress label="disk 72%" value="{state.disk}" role="warning"/>
+        <progress label="disk" value="{state.disk}" role="warning"/>
       </col>
     </row>
     <row gap="4" h="fill:5">
