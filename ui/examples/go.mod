@@ -5,12 +5,12 @@ go 1.27
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
-	tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e
+	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
+	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261218170128-741f7e3c91eb
-	tuios.dev/ui/chart v0.0.0-20261218170219-e6d3bdd96909
-	tuios.dev/ui/tea v0.0.0-20261218170230-15e93e5b5e7d
+	tuios.dev/ui v0.0.0-20261218190952-b1a32403dce8
+	tuios.dev/ui/chart v0.0.0-20261218191027-ef2fb0a61c5e
+	tuios.dev/ui/tea v0.0.0-20261218191115-65bb57a851f1
 )
 
 require (
