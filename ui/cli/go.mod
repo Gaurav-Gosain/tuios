@@ -7,7 +7,7 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
-	tuios.dev/loom v0.2.3-0.20261218231931-7482e7e2ba50
+	tuios.dev/loom v0.2.3-0.20261218232201-9272794acb18
 	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
 	tuios.dev/tml v0.1.2-0.20261218231715-8bb9f41b5996
 	tuios.dev/ui v0.0.0-20261218231755-aaaf4ea5a7fc
