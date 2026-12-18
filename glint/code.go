@@ -41,6 +41,10 @@ const (
 	fLispCall
 	fLowerConst
 	fNoMemberCall
+	fProp
+	fKeyColon
+	fKeyBrace
+	fNameCls
 )
 
 const (
@@ -69,6 +73,7 @@ type strKind struct {
 type codeSpec struct {
 	flags    uint64
 	line     []string
+	docs     []string
 	lineCls  Class
 	block    []blockPair
 	strs     []strKind
@@ -83,6 +88,7 @@ type codeSpec struct {
 	memberKw string
 	sigils   []sigil
 	firstCls Class
+	nameCls  Class
 
 	lazy lazyKw
 	kwt  atomic.Pointer[kwTable]
@@ -98,7 +104,8 @@ type sigil struct {
 
 type codeTab struct {
 	act       [256]uint8
-	act0      [256]uint8
+	opSet     [4]uint64
+	punctSet  [4]uint64
 	cb        [256]uint8
 	nameFlags uint64
 }
@@ -188,17 +195,27 @@ func (sp *codeSpec) setup() {
 	for i := 0; i < len(sp.extra); i++ {
 		sp.cb[sp.extra[i]] |= cbIdent
 	}
-	sp.act0 = sp.act
+	for c := 0; c < 256; c++ {
+		switch sp.act[c] {
+		case aOp:
+			sp.opSet[c>>6] |= 1 << (c & 63)
+		case aPunct:
+			sp.punctSet[c>>6] |= 1 << (c & 63)
+		}
+	}
 	if sp.prefixes != "" {
 		for _, b := range [...]byte{'"', '\'', '#'} {
 			sp.cb[b] |= cbAffix | cbSlowAfter
 		}
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp | fKeyColon | fKeyBrace | fNameCls)
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
 	for _, m := range sp.line {
+		sp.cb[m[0]] |= cbLineFirst
+	}
+	for _, m := range sp.docs {
 		sp.cb[m[0]] |= cbLineFirst
 	}
 	for _, bp := range sp.block {
@@ -284,6 +301,7 @@ type cs struct {
 	pname  int
 	pclose int
 	sig    int8
+	noProp bool
 }
 
 func scanCode(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -422,12 +440,15 @@ func (c *cs) code(i int, stop byte) int {
 							break fast
 						}
 						cls, role = e.c, e.role
+						if cls == KeywordNamespace {
+							c.noProp = true
+						}
 						val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
 						break
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst) != 0 {
+				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
 					break fast
 				}
 				r := role
@@ -451,6 +472,13 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameFunction
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
+				case flags&fProp != 0 && i >= 2 && s[i-1] == '.' && c.prop(i):
+					cls = NameProperty
+					if nb == ':' && hasAt(s, j, "::<") {
+						cls = NameFunction
+					}
+				case flags&(fKeyColon|fKeyBrace) != 0 && (nb == ':' && (j+1 >= len(s) || s[j+1] != ':') || nb == '?') && c.keyName(i, j):
+					cls = NameProperty
 				}
 			case aSpace:
 				for j < len(s) && isSpace(s[j]) {
@@ -531,6 +559,9 @@ func (c *cs) step(i int, stop byte) int {
 		c.role = 0
 		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.hasFirst(b) {
 			if e, ok := c.keyword(i, j); ok {
+				if e.c == KeywordNamespace {
+					c.noProp = true
+				}
 				c.emit(j, e.c)
 				c.role = e.role
 				c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
@@ -579,15 +610,11 @@ func (c *cs) step(i int, stop byte) int {
 			return -1
 		}
 		cls := Text
-		switch sp.act0[b] {
-		case aOp:
+		switch {
+		case sp.opSet[b>>6]&(1<<(b&63)) != 0:
 			cls = Operator
-		case aPunct:
+		case sp.punctSet[b>>6]&(1<<(b&63)) != 0 || b == '.':
 			cls = Punctuation
-		default:
-			if b == '.' {
-				cls = Punctuation
-			}
 		}
 		c.emit(j, cls)
 		c.val = b == ')' || b == ']' || b == '}'
@@ -658,13 +685,46 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return NameConstant, j
 	case flags&fCapsType != 0 && isUpper(s[i]):
 		return NameClass, j
+	case flags&fProp != 0 && c.prop(i):
+		if hasAt(s, j, "::<") {
+			return NameFunction, j
+		}
+		return NameProperty, j
+	case flags&(fKeyColon|fKeyBrace) != 0 && c.keyName(i, j):
+		return NameProperty, j
 	case flags&fLowerConst != 0 && isLower(s[i]):
 		if j+1 < len(s) && s[j] == '/' && isDigit(s[j+1]) {
 			return NameFunction, j
 		}
 		return NameConstant, j
+	case flags&fNameCls != 0:
+		return c.sp.nameCls, j
 	}
 	return Text, j
+}
+
+func (c *cs) prop(i int) bool {
+	s := c.s
+	if i < 2 || s[i-1] != '.' || c.noProp {
+		return false
+	}
+	b := s[i-2]
+	return isWord(b) || b == ')' || b == ']' || b == '?' || b == '!'
+}
+
+func (c *cs) keyName(i, j int) bool {
+	s := c.s
+	if j < len(s) && s[j] == '?' {
+		j++
+	}
+	if j >= len(s) || s[j] != ':' || j+1 < len(s) && s[j+1] == ':' {
+		return false
+	}
+	k := i - 1
+	for k >= 0 && isSpace(s[k]) {
+		k--
+	}
+	return k < 0 && c.sp.flags&fKeyColon != 0 || k >= 0 && s[k] == '{'
 }
 
 func (c *cs) identEnd(j int) int {
@@ -719,13 +779,19 @@ func (c *cs) special(i int) int {
 		}
 	}
 	for p, bp := range sp.block {
-		if sp.cb[b]&cbBlockFirst != 0 && hasAt(s, i, bp.open) {
+		if sp.cb[b]&cbBlockFirst != 0 && (i+1 >= len(s) || len(bp.open) < 2 || s[i+1] == bp.open[1]) && hasAt(s, i, bp.open) && !(bp.cls == CommentSpecial && plainDocOpen(s, i+len(bp.open))) {
 			c.emit(i+len(bp.open), blockCls(bp))
 			return c.blockCmt(i+len(bp.open), p, 1)
 		}
 	}
 	for _, m := range sp.line {
 		if sp.cb[b]&cbLineFirst != 0 && hasAt(s, i, m) && (sp.flags&fCmtFirst == 0 || i == skipSpace(s, 0)) {
+			for _, d := range sp.docs {
+				if hasAt(s, i, d) && !(d[len(d)-1] == '/' && i+len(d) < len(s) && s[i+len(d)] == '/') {
+					c.emit(len(s), CommentSpecial)
+					return len(s)
+				}
+			}
 			cls := sp.lineCls
 			if cls == Text {
 				cls = CommentSingle
@@ -984,6 +1050,10 @@ func closer(b byte) byte {
 		return b
 	}
 	return 0
+}
+
+func plainDocOpen(s string, j int) bool {
+	return j < len(s) && (s[j] == '*' || s[j] == '/' && s[j-1] == '*')
 }
 
 func blockCls(bp blockPair) Class {

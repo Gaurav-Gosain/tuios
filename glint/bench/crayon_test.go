@@ -11,6 +11,61 @@ import (
 func init() {
 	crayonGrid = crayonScan
 	crayonEngine = crayonBench
+	crayonStrictGrid = crayonStrict
+}
+
+func crayonStrictClass(c crayon.Class) byte {
+	switch c {
+	case crayon.Keyword:
+		return sKw
+	case crayon.Type:
+		return sType
+	case crayon.Function:
+		return sFunc
+	case crayon.String:
+		return sStr
+	case crayon.Escape:
+		return sEsc
+	case crayon.Number:
+		return sNum
+	case crayon.Constant:
+		return sConst
+	case crayon.Boolean:
+		return sBool
+	case crayon.Key:
+		return sKey
+	case crayon.Tag:
+		return sTag
+	case crayon.Comment:
+		return sCmt
+	case crayon.Doc:
+		return sDoc
+	case crayon.Operator:
+		return sOp
+	case crayon.Punct:
+		return sPunct
+	}
+	return sPlain
+}
+
+func crayonStrict(f file) [][]byte {
+	g := plainGrid(f.lines)
+	l := crayon.Detect(f.path, f.lines[0])
+	if l == nil {
+		return g
+	}
+	s := crayon.NewScanner(l)
+	var spans []crayon.Span
+	for i, line := range f.lines {
+		spans = s.ScanLine(spans[:0], line)
+		for _, sp := range spans {
+			c := crayonStrictClass(sp.Class)
+			for j := int(sp.Start); j < int(sp.End) && j < len(g[i]); j++ {
+				g[i][j] = c
+			}
+		}
+	}
+	return g
 }
 
 func crayonCoarse(c crayon.Class) byte {

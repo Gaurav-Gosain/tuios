@@ -237,6 +237,9 @@ func (m *OS) rebuildForSessionOn(state *session.SessionState, savedWidth, savedH
 	}
 	m.Windows = nil
 	m.rebuildForSession(state, savedWidth, savedHeight)
+	if m.hasFocusedWindow() {
+		m.ChooseMode(TerminalMode, ModeCauseRestore)
+	}
 }
 
 func (m *OS) clientCapabilities() *session.ClientCapabilities {
