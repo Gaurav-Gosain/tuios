@@ -7,7 +7,7 @@ require (
 	rsc.io/qr v0.2.0
 	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
-	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f
+	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 )
 
