@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/charmbracelet/x/ansi v0.11.8
 	golang.org/x/term v0.45.0
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
+	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
 )
 
 require (
