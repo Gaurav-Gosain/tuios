@@ -14,16 +14,16 @@ import (
 )
 
 var (
-	numberField  = ui.DefineSlot("number.field", ui.Spec{Bg: ui.Down, Fg: ui.Ink})
-	numberStep   = ui.DefineSlot("number.step", ui.Spec{Bg: ui.Down, Fg: ui.Muted})
-	numberHover  = ui.DefineSlot("number.step.hover", ui.Spec{Bg: ui.Down, Fg: ui.Ink, Attrs: cell.Bold})
-	numberOff    = ui.DefineSlot("number.step.disabled", ui.Spec{Bg: ui.Down, Fg: ui.Faint})
-	numberRoll   = ui.DefineSlot("number.roll", ui.Spec{Bg: ui.Down, Fg: ui.Muted})
-	numberBad    = ui.DefineSlot("number.invalid", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Danger})
-	numberCaret  = ui.DefineSlot("number.caret", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Accent})
-	numberMinus  = '−'
-	numberPlus   = '+'
-	numberRollMs = 360 * time.Millisecond
+	numberField    = ui.DefineSlot("number.field", ui.Spec{Bg: ui.Down, Fg: ui.Ink})
+	numberStep     = ui.DefineSlot("number.step", ui.Spec{Bg: ui.Down, Fg: ui.Muted})
+	numberHover    = ui.DefineSlot("number.step.hover", ui.Spec{Bg: ui.Down, Fg: ui.Ink, Attrs: cell.Bold})
+	numberOff      = ui.DefineSlot("number.step.disabled", ui.Spec{Bg: ui.Down, Fg: ui.Faint})
+	numberRoll     = ui.DefineSlot("number.roll", ui.Spec{Bg: ui.Down, Fg: ui.Muted})
+	numberBad      = ui.DefineSlot("number.invalid", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Danger})
+	numberCaret    = ui.DefineSlot("number.caret", ui.Spec{Bg: ui.Down, Fg: ui.Text, Tone: ui.Accent})
+	numberMinus    = '−'
+	numberPlus     = '+'
+	numberRollTime = 360 * time.Millisecond
 )
 
 // NumberInput is a field for a number with a minus and a plus button.
@@ -99,7 +99,7 @@ func (n *NumberInput) set(v float64) ui.Action {
 	}
 	n.from = n.format(n.Value)
 	n.Value = v
-	n.roll = motion.Tween{From: 0, To: 1, Start: n.last, Dur: numberRollMs}
+	n.roll = motion.Tween{From: 0, To: 1, Start: n.last, Dur: numberRollTime}
 	return ui.Action{Kind: ui.Change, Text: n.format(v)}
 }
 
