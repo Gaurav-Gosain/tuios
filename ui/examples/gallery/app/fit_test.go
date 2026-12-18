@@ -50,3 +50,20 @@ func TestHeaderTabsPickAPage(t *testing.T) {
 		t.Fatalf("no theme label at 80 columns:\n%s", h.Screen()[0])
 	}
 }
+
+func TestOptionsPickPageAndTheme(t *testing.T) {
+	m := New(80, 24)
+	WithPage("dialog")(m)
+	WithTheme("light")(m)
+	if got := PageNames()[m.page]; got != "dialog" {
+		t.Fatalf("WithPage(dialog) shows page %q", got)
+	}
+	if !m.themeSet || themes[m.theme].Name != "light" {
+		t.Fatalf("WithTheme(light) gives theme %q, set %v", themes[m.theme].Name, m.themeSet)
+	}
+	WithPage("no such page")(m)
+	WithTheme("no such theme")(m)
+	if PageNames()[m.page] != "dialog" || themes[m.theme].Name != "light" {
+		t.Fatal("an unknown name changed the page or the theme")
+	}
+}
