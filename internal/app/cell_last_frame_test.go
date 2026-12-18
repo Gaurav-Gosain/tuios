@@ -14,7 +14,8 @@ import (
 // TestBusyPaneDoesNotShowAFrameFromBeforeItsCells draws a pane from its text,
 // then from its cells, and then renders while the output writer holds the
 // pane's I/O lock. The text render kept a last frame for that case. The pane
-// changed after it, so the busy frame must not show it.
+// changed after it, so the busy frame must not show it. The frame must not
+// wait for the lock either: it draws the cells the pane drew last.
 func TestBusyPaneDoesNotShowAFrameFromBeforeItsCells(t *testing.T) {
 	orig := config.Global.Motion
 	config.Global.Motion = config.MotionNone
@@ -42,13 +43,21 @@ func TestBusyPaneDoesNotShowAFrameFromBeforeItsCells(t *testing.T) {
 	}
 
 	w.LockIO()
+	unlocked := make(chan struct{})
 	go func() {
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(2 * time.Second)
 		w.UnlockIO()
+		close(unlocked)
 	}()
 	w.MarkContentDirty()
 	m.renderSkipped = false
+	start := time.Now()
 	_ = m.View()
+	waited := time.Since(start)
+	<-unlocked
+	if waited > time.Second {
+		t.Fatalf("the frame waited %v for the lock of a busy pane", waited)
+	}
 	var sb strings.Builder
 	for _, line := range m.renderCanvas.Lines {
 		for _, c := range line {
