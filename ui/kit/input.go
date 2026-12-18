@@ -55,9 +55,12 @@ type Input struct {
 	Validate func(string) string
 	// Disabled draws the field faint and ignores events.
 	Disabled bool
-	// HardwareCursor places the terminal's own cursor at the caret instead
-	// of drawing one, for input methods.
-	HardwareCursor bool
+	// Cursor says how the field shows its caret. The zero value uses the
+	// terminal's own cursor when the host shows one, and draws a caret when
+	// it does not.
+	Cursor ui.CursorMode
+	// CursorStyle is the shape and the blink of the caret.
+	CursorStyle ui.CursorStyle
 	// Name is the ref an agent reads the field by. A masked field gives
 	// agents its kind and label only.
 	Name string
@@ -73,6 +76,7 @@ type Input struct {
 	dragAt   int
 	shake    motion.Tween
 	shakeNow bool
+	blink    blink
 }
 
 // Message is the validation message, empty when the value is valid or the
@@ -161,6 +165,8 @@ func (in *Input) result(r behavior.Result) ui.Action {
 	switch r.Intent {
 	case behavior.IntentCopy:
 		return ui.Action{Kind: ui.Copy, Text: in.Clip()}
+	case behavior.IntentPaste:
+		return ui.Action{Kind: ui.Paste}
 	case behavior.IntentCut:
 		in.validate()
 		return ui.Action{Kind: ui.Cut, Text: in.Clip()}
@@ -318,15 +324,18 @@ func (in *Input) width(g behavior.Glyph) int {
 
 func (in *Input) drawText(f *ui.Frame, t cell.Rect, focused bool) {
 	gs := in.Glyphs()
+	c := caretFor(f, focused, in.Cursor, in.CursorStyle, &in.blink, in.Ver())
 	if len(gs) == 0 {
-		if focused && !in.HardwareCursor {
-			f.Set(t.X, t.Y, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+		if focused && !c.terminal {
+			if c.drawn {
+				c.past(f, t.X, t.Y)
+			}
 			f.TextCut(t.X+1, t.Y, in.Placeholder, f.Style(slotInputHolder, 0), t.W-1)
 		} else {
 			f.TextCut(t.X, t.Y, in.Placeholder, f.Style(slotInputHolder, 0), t.W)
 		}
-		if focused && in.HardwareCursor {
-			f.Cursor(t.X, t.Y)
+		if c.terminal {
+			f.CursorStyled(t.X, t.Y, c.style)
 		}
 		in.off = 0
 		return
@@ -369,8 +378,8 @@ func (in *Input) drawText(f *ui.Frame, t cell.Rect, focused bool) {
 		if sel && on >= lo && on < hi {
 			st = selSt
 		}
-		if focused && !in.HardwareCursor && on == caret && !sel {
-			st = f.Style(slotInputBlock, 0)
+		if c.drawn && on == caret && !sel {
+			st = c.on(f)
 			caretDrawn = true
 		}
 		if in.Mask != 0 {
@@ -384,10 +393,10 @@ func (in *Input) drawText(f *ui.Frame, t cell.Rect, focused bool) {
 		f.Text(x, t.Y, in.Cluster(i), st, w)
 	}
 	cx := t.X + cc - in.off
-	if focused && in.HardwareCursor {
-		f.Cursor(cx, t.Y)
-	} else if focused && !caretDrawn && !sel {
-		f.Set(cx, t.Y, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+	if c.terminal {
+		f.CursorStyled(cx, t.Y, c.style)
+	} else if c.drawn && !caretDrawn && !sel {
+		c.past(f, cx, t.Y)
 	}
 	more := f.Style(slotInputMore, 0)
 	if in.off > 0 {

@@ -82,9 +82,14 @@ type Frame struct {
 	// Seen is the Agent number of the last agent event the model took. A
 	// host sets it, so an agent knows which frame follows its step.
 	Seen uint64
+	// HostCursor reports that the host shows the terminal cursor a part
+	// asks for with Cursor. Text fields in CursorAuto then use it for their
+	// caret. The Bubble Tea host sets it.
+	HostCursor bool
 
 	cursorX, cursorY int
 	cursorOn         bool
+	cursorStyle      CursorStyle
 
 	clip   cell.Rect
 	cut    cell.Rect
@@ -121,7 +126,7 @@ func NewFrame(w, h int, t *token.Fitted) *Frame {
 func (f *Frame) Begin(now time.Time) {
 	f.Now = now
 	f.G, f.S = token.Canvas, 0
-	f.cursorOn = false
+	f.cursorOn, f.cursorStyle = false, CursorStyle{}
 	if f.Hits != nil {
 		f.Hits.Begin(f.Buf.W, f.Buf.H)
 	}
@@ -211,10 +216,18 @@ func (f *Frame) Focused(id hit.ID) bool { return id != 0 && f.Focus == id }
 
 // Cursor asks the host to place the terminal cursor at x, y after the draw,
 // for a text caret and input methods.
-func (f *Frame) Cursor(x, y int) { f.cursorX, f.cursorY, f.cursorOn = x, y, true }
+func (f *Frame) Cursor(x, y int) { f.CursorStyled(x, y, CursorStyle{}) }
+
+// CursorStyled is Cursor with a shape and a blink for the terminal cursor.
+func (f *Frame) CursorStyled(x, y int, s CursorStyle) {
+	f.cursorX, f.cursorY, f.cursorOn, f.cursorStyle = x, y, true, s
+}
 
 // CursorAt is the cursor a part asked for in this draw.
 func (f *Frame) CursorAt() (x, y int, ok bool) { return f.cursorX, f.cursorY, f.cursorOn }
+
+// CursorStyleAt is the style of the cursor a part asked for in this draw.
+func (f *Frame) CursorStyleAt() CursorStyle { return f.cursorStyle }
 
 // On sets the context to ground g and state st, and returns the context to
 // put back with Restore.
