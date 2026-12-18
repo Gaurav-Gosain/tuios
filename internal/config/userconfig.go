@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -2546,7 +2547,7 @@ func LoadExistingUserConfig() (*UserConfig, error) {
 			return nil, nil
 		}
 	} else {
-		if _, err := xdg.SearchConfigFile(configPath); err != nil {
+		if _, err := os.Stat(configPath); err != nil {
 			return nil, nil
 		}
 	}
