@@ -86,7 +86,10 @@ type formsDemo struct {
 	sent   string
 	create cell.Rect
 	cols   []cell.Rect
+	packed []cell.Rect
 	hs     []int
+	scroll kit.Scroll
+	shown  int
 	panels []panel
 	late   []func(f *ui.Frame, bounds cell.Rect)
 	now    time.Time
@@ -157,26 +160,65 @@ func (d *formsDemo) Update(ev ui.Event) ui.Action {
 	if d.modal != nil {
 		return d.modal(ev)
 	}
+	if ev.Kind == ui.MouseEvent || ev.Is("pgup", "pgdown") {
+		if a := d.scroll.Update(ev); a.Used() {
+			return a
+		}
+	}
 	return d.ring.update(ev)
 }
 
 func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.now = f.Now
-	d.cols = layout.Grid(layout.Inset(r, 0, 2, 1, 2), 3, 30, 4, d.cols)
+	area := layout.Inset(r, 0, 0, 1, 1)
+	d.cols = layout.Grid(cell.Rect{X: area.X + 1, W: area.W - 3, H: 1 << 14}, 3, 30, 4, d.cols)
 	d.hs = d.hs[:0]
 	for _, p := range d.panels {
 		d.hs = append(d.hs, p.height(d.cols[0].W))
 	}
-	d.ring.at = layout.Pack(d.cols, 2, d.hs, d.ring.at)
-	for i, p := range d.panels {
-		if !d.ring.at[i].Empty() {
-			p.render(f, d.ring.at[i])
+	d.packed = layout.Pack(d.cols, 2, d.hs, d.packed)
+	bottom := 0
+	for _, a := range d.packed {
+		if !a.Empty() {
+			bottom = max(bottom, a.Y+a.H)
 		}
 	}
+	d.scroll.SetSize(bottom+2, area.H)
+	if d.ring.cur != d.shown {
+		d.shown = d.ring.cur
+		for i, a := range d.packed {
+			if i < len(d.ring.owner) && d.ring.owner[i] == d.ring.cur && !a.Empty() {
+				d.scroll.Reveal(a.Y+a.H+1, 0)
+				d.scroll.Reveal(a.Y, 0)
+			}
+		}
+	}
+	d.scroll.Draw(f, area, func(f *ui.Frame, view cell.Rect, first int) {
+		d.ring.at = d.ring.at[:0]
+		prev := f.Cut(view)
+		for i, p := range d.panels {
+			a := d.packed[i]
+			if a.Empty() {
+				d.ring.at = append(d.ring.at, a)
+				continue
+			}
+			a.Y += view.Y + 1 - first
+			shown := a.Intersect(view)
+			d.ring.at = append(d.ring.at, shown)
+			if !shown.Empty() {
+				p.render(f, a)
+			}
+		}
+		f.Restore(prev)
+	})
 	for _, fn := range d.late {
 		fn(f, r)
 	}
-	f.TextCut(r.X+2, r.Y+r.H-1, "] and [ move the focus. A click focuses a part.", f.Style(ui.TextFaint, 0), r.W-4)
+	hint := "] and [ move the focus. A click focuses a part."
+	if d.scroll.Overflows() {
+		hint = "] and [ move the focus. The wheel and the page keys scroll."
+	}
+	f.TextCut(r.X+2, r.Y+r.H-1, hint, f.Style(ui.TextFaint, 0), r.W-4)
 }
 
 func (d *formsDemo) addToggle() {
