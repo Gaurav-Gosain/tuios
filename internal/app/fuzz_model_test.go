@@ -1,6 +1,7 @@
 package app
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -99,6 +100,7 @@ func FuzzModel(f *testing.F) {
 		res, err := fuzz.Run(func() (fuzz.Target, error) { return newFuzzTarget(dir) },
 			fuzz.Config{
 				Actions:      fuzz.GenerateBytesFloor(in, fuzzSteps, fuzzFloorW, fuzzFloorH),
+				NoShrink:     inFuzzWorker(),
 				ShrinkBudget: 400,
 				ShrinkTime:   fuzzShrinkTime,
 				MinWidth:     fuzzFloorW,
@@ -139,6 +141,11 @@ func TestFuzzScript(t *testing.T) {
 		t.Fatalf("the script still breaks %s\n%s", res.Violations[0].Rule, res.Repro())
 	}
 	t.Logf("%d actions replayed clean", len(actions))
+}
+
+func inFuzzWorker() bool {
+	f := flag.Lookup("test.fuzzworker")
+	return f != nil && f.Value.String() == "true"
 }
 
 func fuzzScratch(t testing.TB) string {
