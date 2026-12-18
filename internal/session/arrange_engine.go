@@ -882,7 +882,10 @@ var snapNames = map[string]layout.Snap{
 
 func (e *engine) snap(name string) error {
 	q, ok := snapNames[name]
-	if !ok || e.focus == "" || e.ti.Mode() != ArrangeModeFloating {
+	if !ok || e.focus == "" {
+		return nil
+	}
+	if e.ti.Mode() != ArrangeModeFloating && !slices.ContainsFunc(e.wins, func(w WindowRow) bool { return w.ID == e.focus && w.Floating }) {
 		return nil
 	}
 	r := layout.SnapBounds(e.ti.Bounds(), q)
