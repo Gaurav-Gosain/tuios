@@ -65,6 +65,8 @@ func startPreviewClient(t *testing.T, config string, host *lockedBuffer, extraEn
 	return term, base, env
 }
 
+var cardNameEndRE = regexp.MustCompile(`\d+×\d+ png\S*\.png(?: |│|$)`)
+
 var previewPlaceRE = regexp.MustCompile(`\x1b\[(\d+);\d+H\x1b_Ga=p,i=(\d+),p=(\d+),`)
 
 func previewCardRow(s string) int {
@@ -114,7 +116,7 @@ func TestAnImagePasteShowsTheImageInACard(t *testing.T) {
 		t.Fatalf("no card, or no picture placed in it: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "card", hostPictures(t, []byte(host.String()))...)
-	if !regexp.MustCompile(`\.png ?│`).MatchString(term.Screen().Text()) {
+	if !cardNameEndRE.MatchString(term.Screen().Text()) {
 		t.Errorf("the card's line lost the end of the file name\n%s", term.Snapshot())
 	}
 
