@@ -24,6 +24,7 @@ use (
 	./ui
 	./ui/chart
 	./ui/cli
+	./ui/new
 	./vt
 )
 

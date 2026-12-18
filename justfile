@@ -266,7 +266,7 @@ test-guios2 *args:
 # Run the unit tests of every module
 [group('test')]
 test *args:
-    {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./plugins/ci/... -timeout 20m "$@"
+    {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./ui/new/... ./plugins/ci/... -timeout 20m "$@"
 
 # Example: just test-pkg ./vt/ -run TestX
 # Run the unit tests of one package
@@ -365,7 +365,7 @@ e2e-flake test n="20":
 # Run the unit tests with the race detector
 [group('test')]
 race *args:
-    {{ NICE }} {{ TASKSET }} go test -race ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... -timeout 80m "$@"
+    {{ NICE }} {{ TASKSET }} go test -race ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./ui/new/... -timeout 80m "$@"
 
 # Builds libghostty-vt on first use. Needs zig.
 # Run the tests of the ghostty backend
@@ -449,7 +449,7 @@ lint:
     for dir in progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint cell cellstr ui; do (cd "$dir" && {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 10m --allow-serial-runners); done
     for goos in $(grep -v '^#' scripts/platforms.txt); do
         echo "go vet ($goos)"
-        GOOS=$goos {{ NICE }} {{ TASKSET }} go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/...
+        GOOS=$goos {{ NICE }} {{ TASKSET }} go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./ui/new/...
     done
     {{ NICE }} {{ TASKSET }} go test -count=1 ./internal/lint/
 

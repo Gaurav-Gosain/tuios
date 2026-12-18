@@ -1,0 +1,99 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	bt "charm.land/bubbletea/v2"
+
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
+	"tuios.dev/ui/kit"
+	uitea "tuios.dev/ui/tea"
+	"tuios.dev/ui/token"
+)
+
+type model struct {
+	host  *uitea.Host
+	theme *token.Theme
+	list  kit.List[int]
+	items []string
+	done  []bool
+}
+
+func newModel() *model {
+	m := &model{items: []string{"Read the kit docs", "Draw a list", "Show it to a friend"}}
+	m.done = make([]bool, len(m.items))
+	m.theme = token.MustDerive(token.Seeds{Ground: token.Hex("#1a1b26"), Ink: token.Hex("#c0caf5"), Accent: token.Hex("#7aa2f7")})
+	m.host = uitea.NewHost(80, 24, m.theme.Fit(token.TrueColor))
+	m.list = kit.List[int]{
+		ID:      hit.Key("{{.Name}}.list"),
+		Focused: true,
+		Items:   func(i int) int { return i },
+		Len:     func() int { return len(m.items) },
+	}
+	return m
+}
+
+func (m *model) Init() bt.Cmd { return nil }
+
+func (m *model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
+	switch msg := msg.(type) {
+	case bt.WindowSizeMsg:
+		m.host.Resize(msg.Width, msg.Height)
+		return m, m.draw()
+	case uitea.TickMsg:
+		if !m.host.Tick(msg) {
+			return m, nil
+		}
+		return m, m.draw()
+	}
+	ev, ok := m.host.Event(msg)
+	if !ok {
+		return m, nil
+	}
+	switch {
+	case ev.Is("q", "esc", "ctrl+c"):
+		return m, bt.Quit
+	case ev.Is("space"):
+		m.done[m.list.Cursor] = !m.done[m.list.Cursor]
+	default:
+		if a := m.list.Update(ev); a.Kind == ui.Activate {
+			m.done[m.list.Cursor] = !m.done[m.list.Cursor]
+		}
+	}
+	return m, m.draw()
+}
+
+func (m *model) View() bt.View { return m.host.View() }
+
+func (m *model) draw() bt.Cmd { return m.host.Draw(time.Now(), m.Draw) }
+
+// Draw draws the whole screen. Change it to build your app.
+func (m *model) Draw(f *ui.Frame) {
+	f.FillSlot(f.Rect(), ui.Surface, 0)
+	w, h := f.Buf.W, f.Buf.H
+	f.TextCut(2, 1, "{{.Title}}", f.Style(ui.TextStrong, 0), w-4)
+	m.list.Draw(f, cell.Rect{X: 0, Y: 3, W: w, H: max(h-5, 1)}, func(f *ui.Frame, r cell.Rect, i int, st token.State) {
+		mark, ms := "○", f.Style(ui.TextFaint, st)
+		if m.done[i] {
+			mark, ms = "●", f.Style(ui.TextTone.Tone(ui.Success), st)
+		}
+		f.Text(r.X+2, r.Y, mark, ms, 1)
+		f.TextCut(r.X+4, r.Y, m.items[i], f.Style(ui.TextInk, st), r.W-5)
+	})
+	kit.Hints(f, cell.Rect{X: 1, Y: h - 1, W: w - 2, H: 1}, []kit.Hint{
+		{Key: "↑↓", Label: "move", Priority: 2},
+		{Key: "space", Label: "done", Priority: 3},
+		{Key: "q", Label: "quit", Priority: 3},
+	}, 2)
+}
+
+func main() {
+	if _, err := bt.NewProgram(newModel()).Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "{{.Name}}:", err)
+		os.Exit(1)
+	}
+}
