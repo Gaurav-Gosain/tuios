@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cellstr"
 	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 var nerdFonts atomic.Bool
@@ -61,20 +62,9 @@ func Chip(label string, bg, fg color.Color) string {
 // footer and every dialog tell the user to press.
 func KeyBadge(key string, pal chromekit.Palette) string {
 	if !filled() {
-		return lipgloss.NewStyle().
-			Background(pal.Card).
-			Foreground(chromekit.Readable(pal.AccentBright, pal.Card)).
-			Bold(true).
-			Padding(0, 1).
-			Render(key)
+		return Style(nil).Foreground(chromekit.Readable(pal.AccentBright, pal.Card)).Background(pal.Card).Bold(true).Render(" " + key + " ")
 	}
-	kbd := kitlook.Slot(pal, "kbd", ui.Neutral, pal.Panel)
-	return lipgloss.NewStyle().
-		Background(kbd.Bg).
-		Foreground(kbd.Fg).
-		Bold(kbd.Bold).
-		Padding(0, 1).
-		Render(key)
+	return kitlook.Inline(pal, pal.Panel, UseNerdFonts(), kit.KbdWidth(key), func(f *ui.Frame) { kit.Kbd(f, 0, 0, key) })
 }
 
 // KeyBadges joins several key badges with a bg-colored space.
