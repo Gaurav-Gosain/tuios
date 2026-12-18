@@ -1008,6 +1008,10 @@ func (w *Window) KeepLastFrame(content string, cols, rows, dim int) {
 	w.lastFrame = lastFrame{content: content, cols: cols, rows: rows, dim: dim, w: w.ContentWidth(), h: w.ContentHeight()}
 }
 
+// DropLastFrame forgets the last frame. A renderer that draws the pane some
+// other way calls it, so a busy pane never shows a frame older than that draw.
+func (w *Window) DropLastFrame() { w.lastFrame = lastFrame{} }
+
 // LastFrame returns the last frame of the pane and its display geometry, if
 // it was rendered at dim and the pane still has the same size.
 func (w *Window) LastFrame(dim int) (content string, cols, rows int, ok bool) {

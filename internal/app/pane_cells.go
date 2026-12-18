@@ -369,6 +369,7 @@ func (m *OS) copyDirectPane(canvas *frameCanvas, d *directPane, kept bool) {
 	w.CachedContent = ""
 	w.CachedContentCols, w.CachedContentRows = 0, 0
 	w.SyncHoldContent = ""
+	w.DropLastFrame()
 	if !w.Terminal.IsSyncActive() {
 		w.ResetSyncHold()
 	}
