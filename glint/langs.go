@@ -133,6 +133,31 @@ const (
 	langJinja
 	langLiquid
 	langHandlebars
+	langAda
+	langBibTeX
+	langBicep
+	langCapnp
+	langDot
+	langGitignore
+	langGN
+	langGoMod
+	langHaxe
+	langHTTP
+	langJust
+	langKconfig
+	langLinker
+	langNinja
+	langPkl
+	langRequirements
+	langReScript
+	langRON
+	langScheme
+	langSSHConfig
+	langTableGen
+	langTextproto
+	langTmux
+	langTurtle
+	langStarlark
 	langCount
 )
 
@@ -144,7 +169,7 @@ var langTable = [langCount]langDef{
 	langNone:          {name: "text"},
 	langGo:            {name: "go", aliases: "golang", scan: scanCode, code: &goSpec, exts: "go"},
 	langRust:          {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec, exts: "rs"},
-	langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec, exts: "py pyw pyi py3 bzl star gyp sconscript tac", files: "BUILD BUILD.bazel WORKSPACE MODULE.bazel Tiltfile SConstruct SConscript"},
+	langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp", scan: scanCode, code: &pythonSpec, exts: "py pyw pyi py3 gyp sconscript tac", files: "SConstruct SConscript"},
 	langJavaScript:    {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec, exts: "js mjs cjs"},
 	langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec, exts: "ts mts cts"},
 	langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec, exts: "jsx"},
@@ -221,7 +246,7 @@ var langTable = [langCount]langDef{
 	langSCSS:          {name: "scss", scan: scanCode, code: &scssSpec, exts: "scss"},
 	langSass:          {name: "sass", scan: scanCode, code: &scssSpec, exts: "sass"},
 	langNginx:         {name: "nginx", aliases: "nginx_configuration_file nginxconf", scan: scanCode, code: &nginxSpec, files: "nginx.conf"},
-	langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec, exts: "tex aux toc sty cls ltx bib"},
+	langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec, exts: "tex aux toc sty cls ltx"},
 	langTypst:         {name: "typst", aliases: "typ", scan: scanCode, code: &typstSpec, exts: "typ"},
 	langINI:           {name: "ini", aliases: "cfg dosini", scan: scanConf, conf: confINI, exts: "ini cfg inf gitconfig editorconfig desktop pylintrc", files: ".gitconfig .editorconfig setup.cfg tox.ini .npmrc .pypirc .coveragerc .flake8"},
 	langProperties:    {name: "properties", aliases: "java-properties", scan: scanConf, conf: confProps, exts: "properties"},
@@ -256,6 +281,31 @@ var langTable = [langCount]langDef{
 	langEJS:           {name: "ejs", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &ejsTmpl, exts: "ejs"},
 	langJinja:         {name: "jinja", aliases: "jinja2 j2 django nunjucks njk twig", scan: scanMarkup, conf: mkPlain, tmpl: &jinjaTmpl, exts: "j2 jinja jinja2 njk twig"},
 	langLiquid:        {name: "liquid", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &liquidTmpl, exts: "liquid"},
+	langAda:           {name: "ada", aliases: "ada95 ada2005", scan: scanCode, code: &adaSpec, exts: "adb ads ada"},
+	langBibTeX:        {name: "bibtex", aliases: "bib", scan: scanCode, code: &bibtexSpec, exts: "bib"},
+	langBicep:         {name: "bicep", scan: scanCode, code: &bicepSpec, exts: "bicep bicepparam"},
+	langCapnp:         {name: "capnp", aliases: "capnproto", scan: scanCode, code: &capnpSpec, exts: "capnp"},
+	langDot:           {name: "dot", aliases: "graphviz gv", scan: scanCode, code: &dotSpec, exts: "dot gv"},
+	langGitignore:     {name: "gitignore", aliases: "ignore", scan: scanCode, code: &gitignoreSpec, exts: "gitignore dockerignore npmignore", files: ".gitignore .dockerignore .npmignore .prettierignore .eslintignore .ignore .rgignore"},
+	langGN:            {name: "gn", scan: scanCode, code: &gnSpec, exts: "gn gni"},
+	langGoMod:         {name: "gomod", aliases: "go.mod go-mod gowork", scan: scanCode, code: &gomodSpec, files: "go.mod go.work"},
+	langHaxe:          {name: "haxe", aliases: "hx hxsl", scan: scanCode, code: &haxeSpec, exts: "hx hxsl"},
+	langHTTP:          {name: "http", aliases: "rest", scan: scanCode, code: &httpSpec, exts: "http"},
+	langJust:          {name: "just", aliases: "justfile", scan: scanCode, code: &justSpec, exts: "just", files: "justfile Justfile .justfile"},
+	langKconfig:       {name: "kconfig", scan: scanCode, code: &kconfigSpec, files: "Kconfig Kconfig.debug Config.in"},
+	langLinker:        {name: "linkerscript", aliases: "ld lds", scan: scanCode, code: &linkerSpec, exts: "ld lds"},
+	langNinja:         {name: "ninja", scan: scanCode, code: &ninjaSpec, exts: "ninja"},
+	langPkl:           {name: "pkl", aliases: "pcf", scan: scanCode, code: &pklSpec, exts: "pkl pcf", files: "PklProject"},
+	langRequirements:  {name: "requirements", aliases: "pip-requirements", scan: scanCode, code: &requirementsSpec, files: "requirements.txt requirements-dev.txt requirements-test.txt constraints.txt"},
+	langReScript:      {name: "rescript", aliases: "res", scan: scanCode, code: &rescriptSpec, exts: "res resi"},
+	langRON:           {name: "ron", scan: scanCode, code: &ronSpec, exts: "ron"},
+	langScheme:        {name: "scheme", aliases: "scm guile racket rkt chicken", scan: scanCode, code: &schemeSpec, exts: "scm ss sld rkt"},
+	langSSHConfig:     {name: "ssh_config", aliases: "ssh-config sshconfig sshd_config", scan: scanCode, code: &sshConfigSpec, files: "ssh_config sshd_config"},
+	langTableGen:      {name: "tablegen", aliases: "td", scan: scanCode, code: &tablegenSpec, exts: "td"},
+	langTextproto:     {name: "textproto", aliases: "pbtxt txtpb prototext", scan: scanCode, code: &textprotoSpec, exts: "textproto txtpb pbtxt textpb"},
+	langTmux:          {name: "tmux", scan: scanCode, code: &tmuxSpec, files: ".tmux.conf tmux.conf"},
+	langTurtle:        {name: "turtle", aliases: "ttl", scan: scanCode, code: &turtleSpec, exts: "ttl"},
+	langStarlark:      {name: "starlark", aliases: "bazel bzl star", scan: scanCode, code: &starlarkSpec, exts: "bzl star bazel", files: "BUILD BUILD.bazel WORKSPACE WORKSPACE.bazel MODULE.bazel Tiltfile"},
 	langHandlebars:    {name: "handlebars", aliases: "hbs mustache", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &hbsTmpl, exts: "hbs handlebars mustache"},
 }
 

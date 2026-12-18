@@ -44,6 +44,7 @@ const (
 	fProp
 	fKeyColon
 	fKeyBrace
+	fNameCls
 )
 
 const (
@@ -87,6 +88,7 @@ type codeSpec struct {
 	memberKw string
 	sigils   []sigil
 	firstCls Class
+	nameCls  Class
 
 	lazy lazyKw
 	kwt  atomic.Pointer[kwTable]
@@ -206,7 +208,7 @@ func (sp *codeSpec) setup() {
 			sp.cb[b] |= cbAffix | cbSlowAfter
 		}
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp | fKeyColon | fKeyBrace)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp | fKeyColon | fKeyBrace | fNameCls)
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
@@ -446,7 +448,7 @@ func (c *cs) code(i int, stop byte) int {
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst) != 0 {
+				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
 					break fast
 				}
 				r := role
@@ -695,6 +697,8 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 			return NameFunction, j
 		}
 		return NameConstant, j
+	case flags&fNameCls != 0:
+		return c.sp.nameCls, j
 	}
 	return Text, j
 }
