@@ -19,6 +19,9 @@ func (s *Surface) buildChildren(n *tml.Node, ptr string, sc *scope, parent *box)
 }
 
 func (s *Surface) build(n *tml.Node, ptr string, sc *scope, parent *box) []*box {
+	if n.Type == "data" {
+		return nil
+	}
 	each, ok := n.Attr("each")
 	if !ok {
 		if b := s.buildOne(n, ptr, sc, parent); b != nil {
