@@ -46,6 +46,8 @@ type tmlClient struct {
 	settleUntil time.Time
 	hoverWin    string
 	typedAt     time.Time
+	enterWin    string
+	enterAt     time.Time
 }
 
 // TMLClockMsg is the minute tick of the surfaces that call ago().
@@ -120,6 +122,9 @@ type tmlView struct {
 	sentView   []byte
 	viewAt     time.Time
 	viewDue    bool
+	byPerson   bool
+	armed      bool
+	eatRelease bool
 }
 
 func tmlParam(a tmlPaneAction, name string) string {
@@ -468,6 +473,9 @@ func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
 		return false
 	}
 	v.title, v.owner = p.Title, p.Owner
+	if p.ByPerson || m.tml.local != nil || m.tmlRanByPerson(p.Caller) {
+		v.byPerson = true
+	}
 	if p.Caller != "" {
 		v.caller = p.Caller
 	}
@@ -812,6 +820,16 @@ func (m *OS) TMLMouse(w *terminal.Window, ev uv.MouseEvent) {
 	lm := tmlLoomMouse(ev.Mouse(), action, dx, dy)
 	if action == loom.Press && lm.Button == loom.MouseLeft && m.tml.settleWin == w.ID {
 		m.tml.settleWin = ""
+	}
+	if lm.Button == loom.MouseLeft && !v.byPerson {
+		switch {
+		case action == loom.Press && !v.armed:
+			v.armed, v.eatRelease = true, true
+			return
+		case action == loom.Release && v.eatRelease:
+			v.eatRelease = false
+			return
+		}
 	}
 	if v.confirm != nil {
 		return
