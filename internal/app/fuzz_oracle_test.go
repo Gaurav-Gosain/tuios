@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -47,6 +48,10 @@ var fuzzRules = []struct {
 	{[]fuzz.RuleInfo{
 		{Name: "stuck-gesture", Family: "input", Doc: "a drag is live with no button held, so the pane stops taking input"},
 	}, checkGestureNeedsAButton},
+
+	{[]fuzz.RuleInfo{
+		{Name: "stuck-slide", Family: "geometry", Doc: "a slide started after the model's clock or outlived its length, so its pane never lands"},
+	}, checkSlidesLand},
 
 	{[]fuzz.RuleInfo{
 		{Name: "scrollbar-column", Family: "render", Doc: "a scrollbar sits outside its own pane's last column"},
@@ -147,6 +152,24 @@ func slidingPane(m *OS, w *terminal.Window) bool {
 		}
 	}
 	return false
+}
+
+const slideGrace = 2 * time.Second
+
+func checkSlidesLand(f *fuzzOS) []fuzz.Violation {
+	now := f.m.now()
+	for _, a := range f.m.Animations {
+		if a == nil || a.Complete || a.Window == nil {
+			continue
+		}
+		if a.StartTime.After(now) {
+			return vio("stuck-slide", "%s slide starts %v after the model's clock", a.Window.ID, a.StartTime.Sub(now))
+		}
+		if age := now.Sub(a.StartTime); age > a.Duration+slideGrace {
+			return vio("stuck-slide", "%s slide is %v old, its length is %v", a.Window.ID, age, a.Duration)
+		}
+	}
+	return nil
 }
 
 func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
