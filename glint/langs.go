@@ -133,6 +133,31 @@ const (
 	langJinja
 	langLiquid
 	langHandlebars
+	langAda
+	langBibTeX
+	langBicep
+	langCapnp
+	langDot
+	langGitignore
+	langGN
+	langGoMod
+	langHaxe
+	langHTTP
+	langJust
+	langKconfig
+	langLinker
+	langNinja
+	langPkl
+	langRequirements
+	langReScript
+	langRON
+	langScheme
+	langSSHConfig
+	langTableGen
+	langTextproto
+	langTmux
+	langTurtle
+	langStarlark
 	langCount
 )
 
@@ -144,7 +169,7 @@ var langTable = [langCount]langDef{
 	langNone:          {name: "text"},
 	langGo:            {name: "go", aliases: "golang", scan: scanCode, code: &goSpec, exts: "go"},
 	langRust:          {name: "rust", aliases: "rs", scan: scanCode, code: &rustSpec, exts: "rs"},
-	langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp bazel starlark bzl", scan: scanCode, code: &pythonSpec, exts: "py pyw pyi py3 bzl star gyp sconscript tac", files: "BUILD BUILD.bazel WORKSPACE MODULE.bazel Tiltfile SConstruct SConscript"},
+	langPython:        {name: "python", aliases: "py py3 python3 python2 py2 sage gyp", scan: scanCode, code: &pythonSpec, exts: "py pyw pyi py3 gyp sconscript tac", files: "SConstruct SConscript"},
 	langJavaScript:    {name: "javascript", aliases: "js mjs cjs node", scan: scanCode, code: &jsSpec, exts: "js mjs cjs"},
 	langTypeScript:    {name: "typescript", aliases: "ts mts cts", scan: scanCode, code: &tsSpec, exts: "ts mts cts"},
 	langJSX:           {name: "jsx", aliases: "react", scan: scanCode, code: &jsxSpec, exts: "jsx"},
@@ -221,7 +246,7 @@ var langTable = [langCount]langDef{
 	langSCSS:          {name: "scss", scan: scanCode, code: &scssSpec, exts: "scss"},
 	langSass:          {name: "sass", scan: scanCode, code: &scssSpec, exts: "sass"},
 	langNginx:         {name: "nginx", aliases: "nginx_configuration_file nginxconf", scan: scanCode, code: &nginxSpec, files: "nginx.conf"},
-	langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec, exts: "tex aux toc sty cls ltx bib"},
+	langTeX:           {name: "tex", aliases: "latex", scan: scanCode, code: &texSpec, exts: "tex aux toc sty cls ltx"},
 	langTypst:         {name: "typst", aliases: "typ", scan: scanCode, code: &typstSpec, exts: "typ"},
 	langINI:           {name: "ini", aliases: "cfg dosini", scan: scanConf, conf: confINI, exts: "ini cfg inf gitconfig editorconfig desktop pylintrc", files: ".gitconfig .editorconfig setup.cfg tox.ini .npmrc .pypirc .coveragerc .flake8"},
 	langProperties:    {name: "properties", aliases: "java-properties", scan: scanConf, conf: confProps, exts: "properties"},
@@ -256,11 +281,36 @@ var langTable = [langCount]langDef{
 	langEJS:           {name: "ejs", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &ejsTmpl, exts: "ejs"},
 	langJinja:         {name: "jinja", aliases: "jinja2 j2 django nunjucks njk twig", scan: scanMarkup, conf: mkPlain, tmpl: &jinjaTmpl, exts: "j2 jinja jinja2 njk twig"},
 	langLiquid:        {name: "liquid", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &liquidTmpl, exts: "liquid"},
+	langAda:           {name: "ada", aliases: "ada95 ada2005", scan: scanCode, code: &adaSpec, exts: "adb ads ada"},
+	langBibTeX:        {name: "bibtex", aliases: "bib", scan: scanCode, code: &bibtexSpec, exts: "bib"},
+	langBicep:         {name: "bicep", scan: scanCode, code: &bicepSpec, exts: "bicep bicepparam"},
+	langCapnp:         {name: "capnp", aliases: "capnproto", scan: scanCode, code: &capnpSpec, exts: "capnp"},
+	langDot:           {name: "dot", aliases: "graphviz gv", scan: scanCode, code: &dotSpec, exts: "dot gv"},
+	langGitignore:     {name: "gitignore", aliases: "ignore", scan: scanCode, code: &gitignoreSpec, exts: "gitignore dockerignore npmignore", files: ".gitignore .dockerignore .npmignore .prettierignore .eslintignore .ignore .rgignore"},
+	langGN:            {name: "gn", scan: scanCode, code: &gnSpec, exts: "gn gni"},
+	langGoMod:         {name: "gomod", aliases: "go.mod go-mod gowork", scan: scanCode, code: &gomodSpec, files: "go.mod go.work"},
+	langHaxe:          {name: "haxe", aliases: "hx hxsl", scan: scanCode, code: &haxeSpec, exts: "hx hxsl"},
+	langHTTP:          {name: "http", aliases: "rest", scan: scanCode, code: &httpSpec, exts: "http"},
+	langJust:          {name: "just", aliases: "justfile", scan: scanCode, code: &justSpec, exts: "just", files: "justfile Justfile .justfile"},
+	langKconfig:       {name: "kconfig", scan: scanCode, code: &kconfigSpec, files: "Kconfig Kconfig.debug Config.in"},
+	langLinker:        {name: "linkerscript", aliases: "ld lds", scan: scanCode, code: &linkerSpec, exts: "ld lds"},
+	langNinja:         {name: "ninja", scan: scanCode, code: &ninjaSpec, exts: "ninja"},
+	langPkl:           {name: "pkl", aliases: "pcf", scan: scanCode, code: &pklSpec, exts: "pkl pcf", files: "PklProject"},
+	langRequirements:  {name: "requirements", aliases: "pip-requirements", scan: scanCode, code: &requirementsSpec, files: "requirements.txt requirements-dev.txt requirements-test.txt constraints.txt"},
+	langReScript:      {name: "rescript", aliases: "res", scan: scanCode, code: &rescriptSpec, exts: "res resi"},
+	langRON:           {name: "ron", scan: scanCode, code: &ronSpec, exts: "ron"},
+	langScheme:        {name: "scheme", aliases: "scm guile racket rkt chicken", scan: scanCode, code: &schemeSpec, exts: "scm ss sld rkt"},
+	langSSHConfig:     {name: "ssh_config", aliases: "ssh-config sshconfig sshd_config", scan: scanCode, code: &sshConfigSpec, files: "ssh_config sshd_config"},
+	langTableGen:      {name: "tablegen", aliases: "td", scan: scanCode, code: &tablegenSpec, exts: "td"},
+	langTextproto:     {name: "textproto", aliases: "pbtxt txtpb prototext", scan: scanCode, code: &textprotoSpec, exts: "textproto txtpb pbtxt textpb"},
+	langTmux:          {name: "tmux", scan: scanCode, code: &tmuxSpec, files: ".tmux.conf tmux.conf"},
+	langTurtle:        {name: "turtle", aliases: "ttl", scan: scanCode, code: &turtleSpec, exts: "ttl"},
+	langStarlark:      {name: "starlark", aliases: "bazel bzl star", scan: scanCode, code: &starlarkSpec, exts: "bzl star bazel", files: "BUILD BUILD.bazel WORKSPACE WORKSPACE.bazel MODULE.bazel Tiltfile"},
 	langHandlebars:    {name: "handlebars", aliases: "hbs mustache", scan: scanMarkup, conf: mkEmbed, embed: langJavaScript, tmpl: &hbsTmpl, exts: "hbs handlebars mustache"},
 }
 
 var goSpec = codeSpec{
-	flags: fCall | fCharLit | fGoTypes,
+	flags: fCall | fCharLit | fGoTypes | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -281,10 +331,11 @@ var goSpec = codeSpec{
 }
 
 var rustSpec = codeSpec{
-	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall,
+	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall | fProp | fKeyBrace,
 	memberKw: "await",
 	line:     []string{"//"},
-	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
+	docs:     []string{"///", "//!"},
+	block:    []blockPair{{open: "/**", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*!", close: "*/", nest: true, cls: CommentSpecial}, {open: "/*", close: "*/", nest: true}},
 	prefixes: "r b br c cr",
 	strs: []strKind{
 		{open: "\"", close: "\"", cls: StringDouble, flags: sMulti},
@@ -295,10 +346,12 @@ var rustSpec = codeSpec{
 		{c: KeywordDeclaration, words: "fn", role: roleFunc},
 		{c: KeywordDeclaration, words: "struct enum trait type union impl mod", role: roleType},
 		{c: KeywordNamespace, words: "use crate super"},
-		{c: Keyword, words: "self Self", role: roleValue},
+		{c: NameBuiltinPseudo, words: "self", role: roleValue},
+		{c: Keyword, words: "Self", role: roleValue},
 		{c: KeywordConstant, words: "true false", role: roleValue},
 		{c: KeywordType, words: "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str"},
-		{c: NameBuiltin, words: "Box Vec String Option Result drop"},
+		{c: NameClass, words: "Box Vec String Option Result"},
+		{c: NameBuiltin, words: "drop"},
 		{c: NameConstant, words: "Some None Ok Err", role: roleValue},
 	},
 }
@@ -306,7 +359,7 @@ var rustSpec = codeSpec{
 const pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
 
 var pythonSpec = codeSpec{
-	flags:    fCall | fDecorator | fCapsConst,
+	flags:    fCall | fDecorator | fCapsConst | fProp,
 	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
@@ -328,7 +381,7 @@ var pythonSpec = codeSpec{
 	},
 }
 
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall
+const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
 
 var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},
@@ -341,7 +394,7 @@ var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 }, startX: "$", extra: "$"}
 var tsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
@@ -355,7 +408,7 @@ var tsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
 	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},
@@ -372,7 +425,7 @@ var jsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blo
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 }, startX: "$", extra: "$"}
 var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
@@ -386,7 +439,7 @@ var tsxSpec = codeSpec{flags: jsFlags | fJSX, line: []string{"//"}, block: []blo
 	{c: KeywordDeclaration, words: "class extends", role: roleType},
 	{c: KeywordNamespace, words: "import export from"},
 	{c: KeywordConstant, words: "true false null undefined NaN Infinity", role: roleValue},
-	{c: KeywordPseudo, words: "this super arguments", role: roleValue},
+	{c: NameBuiltinPseudo, words: "this super arguments", role: roleValue},
 	{c: NameBuiltin, words: "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"},
 	{c: Keyword, words: "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"},
 	{c: KeywordDeclaration, words: "interface type enum namespace module", role: roleType},

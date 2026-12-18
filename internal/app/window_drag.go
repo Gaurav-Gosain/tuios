@@ -55,7 +55,13 @@ func (m *OS) dragSlotOf(win *terminal.Window) (x, y, w, h int) {
 
 // ReturnToDragSlot puts a dragged tiled pane back in the slot the drag took it
 // from, at once, so a drop that moves nothing leaves the layout as it was.
+//
+// The border mode is taken from the layout as it is now. A retile during the
+// drag records the slot for the held pane but leaves the pane itself alone, so
+// shared borders turned on or off mid-drag would otherwise come back as a pane
+// in the old mode inside a slot sized for the new one.
 func (m *OS) ReturnToDragSlot(win *terminal.Window) {
+	win.Tiled = m.panesBorderless()
 	win.X = m.TiledX
 	win.Y = m.TiledY
 	win.Width = m.TiledWidth
