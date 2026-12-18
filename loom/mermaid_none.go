@@ -2,10 +2,6 @@
 
 package loom
 
-// The loom_nomermaid build tag leaves sketch out of the binary, for a small
-// build such as WebAssembly in a web page. A mermaid block then shows its
-// source under a note.
-
 const mermaidNone = "This build does not draw diagrams. Run the document in tuios to see the diagram."
 
 type mermaidWidget struct {
@@ -22,8 +18,10 @@ func (s *Surface) buildMermaid(b *box, vars map[string]any) widget {
 
 type sketchCache struct{}
 
-// Hooks are what a surface tells its host about the diagrams it draws. A
-// build with the loom_nomermaid tag draws no diagrams, so it calls none.
+// Hooks are what a surface tells its host about the diagrams it draws. The
+// loom_nomermaid build tag leaves sketch out of the binary, for a small build
+// such as WebAssembly in a web page. Such a build draws no diagrams and calls
+// no hook: a mermaid block shows its source under a note.
 type Hooks struct {
 	Missing func(typ string)
 	Drawn   func()
