@@ -481,7 +481,7 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	st := f.Style(paletteField, 0)
 	f.Fill(r, st)
-	f.Lips(r, down(f.G))
+	f.Lips(r, f.Well(f.G))
 	f.Set(r.X+1, r.Y, f.Glyph.Search, f.Style(paletteIcon, 0))
 	x := r.X + 3
 	shown, total := p.Count()

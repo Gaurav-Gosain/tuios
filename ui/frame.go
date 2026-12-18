@@ -315,6 +315,20 @@ func up(g token.Ground) token.Ground {
 	return g + 1
 }
 
+// Well is the ground of a well sunk into g, such as a field. It is one
+// level down where that level reads apart from g, and one level up where a
+// theme gives the two the same colour, so the well never vanishes.
+func (f *Frame) Well(g token.Ground) token.Ground {
+	d := down(g)
+	if f.Flat() || f.Theme.Distinct(f.Theme.Fill(d, 0).Bg, f.Theme.Fill(g, 0).Bg) {
+		return d
+	}
+	if g == token.Canvas || g == token.Sunken {
+		return token.Surface
+	}
+	return min(g+1, token.Overlay)
+}
+
 func down(g token.Ground) token.Ground {
 	switch g {
 	case token.Canvas:
@@ -348,7 +362,7 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 	case Rest:
 		bgState = 0
 	case Down:
-		bg, bgState = down(g), 0
+		bg, bgState = f.Well(g), 0
 	case Up:
 		bg = up(g)
 	case Step:
@@ -424,7 +438,7 @@ func (f *Frame) color(r Ref, g token.Ground, st token.State, tone Tone) token.Co
 	case Rest:
 		return t.Fill(g, 0).Bg
 	case Down:
-		return t.Fill(down(g), 0).Bg
+		return t.Fill(f.Well(g), 0).Bg
 	case Up:
 		return t.Fill(up(g), st).Bg
 	case Step:

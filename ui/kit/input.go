@@ -258,7 +258,7 @@ func (in *Input) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 	}
 	focused := st&token.Focused != 0
 	r.X += in.shakeOffset(f)
-	g := well(f, f.G)
+	g := f.Well(f.G)
 	if f.Flat() {
 		in.flatFrame(f, r, focused)
 	} else {
@@ -417,21 +417,4 @@ func (in *Input) shakeOffset(f *ui.Frame) int {
 		f.Wake(in.shake.Start.Add((in.shake.Dur*time.Duration(k+1) + time.Duration(n-1)) / time.Duration(n)))
 	}
 	return shakeSteps[k]
-}
-
-func well(f *ui.Frame, g token.Ground) token.Ground {
-	d := g - 1
-	switch g {
-	case token.Canvas, token.Sunken:
-		d = token.Sunken
-	case token.Surface:
-		d = token.Canvas
-	}
-	if f.Flat() || f.Theme.Distinct(f.Theme.Fill(d, 0).Bg, f.Theme.Fill(g, 0).Bg) {
-		return d
-	}
-	if g == token.Canvas || g == token.Sunken {
-		return token.Surface
-	}
-	return min(g+1, token.Overlay)
 }

@@ -170,7 +170,7 @@ func (t *ToggleGroup) Draw(f *ui.Frame, r cell.Rect) {
 	f.Region(hit.Region{Rect: t.rect, ID: t.ID, Kind: hit.Area, Focusable: !t.Disabled})
 	f.Fill(t.rect, f.Style(toggleWell, 0))
 	if !flat {
-		f.Lips(t.rect, down(f.G))
+		f.Lips(t.rect, f.Well(f.G))
 	}
 	x := r.X + 1
 	for i, it := range t.Items {
