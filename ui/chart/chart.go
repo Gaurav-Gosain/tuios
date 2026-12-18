@@ -5,7 +5,8 @@
 // frame's fitted theme, on the ground the chart sits on, so a chart in a
 // card reads like the kit parts around it. Series take the theme's chart
 // series, status roles take the status families, and fades and the heat
-// ramp mix toward the ground at truecolor and 256 colours.
+// ramp mix toward the ground at truecolor and 256 colours. At 16 colours
+// on a dark theme, series take the bright slots and fade to the normal ones.
 //
 // Style ids are kept per frame and per ground, so a warm chart frame does
 // not allocate.
@@ -242,7 +243,11 @@ func (s *styler) base(r plot.Role, ground token.Color) token.Color {
 	case plot.Info:
 		return t.Family(token.Info, g, st).Text.Color
 	case plot.Series1, plot.Series2, plot.Series3, plot.Series4, plot.Series5, plot.Series6:
-		return t.Series(int(r[len(r)-1] - '1'))
+		c := t.Series(int(r[len(r)-1] - '1'))
+		if t.Depth() >= token.Color16 && t.Dark() && c.Kind() == token.KindANSI && c.Index() >= 1 && c.Index() <= 6 {
+			return token.ANSI(c.Index() + 8)
+		}
+		return c
 	case plot.Heat1, plot.Heat2, plot.Heat3, plot.Heat4, plot.Heat5:
 		n := int(r[len(r)-1] - '0')
 		top := t.Family(token.Accent, g, st).Text.Color
