@@ -834,6 +834,10 @@ var optionSpecs = []Option{
 		Accepted:    Backgrounds, Color: true,
 	},
 	{
+		Path: "appearance.welcome_logo", Type: OptionString, Section: "appearance",
+		Description: "ASCII art the empty-workspace splash shows instead of the TUIOS art. Empty keeps the built-in art",
+	},
+	{
 		Path: "appearance.dock_background", Type: OptionString, Section: "dock",
 		Description: "Background under the dock: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
 		Accepted:    Backgrounds, Color: true,

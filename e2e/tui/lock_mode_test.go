@@ -517,7 +517,7 @@ func TestWindowModeOffKeepsTheClientInThePane(t *testing.T) {
 	send(tuitest.Enter)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		row := selectedSettingsRow(s, "Window mode")
-		return row != "" && strings.Contains(row, "on ]")
+		return row != "" && toggleShows(row, "on")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: enter did not turn Window mode on: %v\n%s", err, term.Snapshot())
 	}

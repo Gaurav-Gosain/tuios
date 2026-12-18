@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("tilni\x8fsea hed sidebar zoY\xa5d\x1d\xc5om workspacg")

@@ -38,12 +38,12 @@ func railLists(t *testing.T, term *tuitest.Terminal, why string, want, not []str
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		for _, w := range want {
-			if !strings.Contains(text, w) {
+			if !hintIn(text, w) {
 				return false
 			}
 		}
 		for _, n := range not {
-			if strings.Contains(text, n) {
+			if hintIn(text, n) {
 				return false
 			}
 		}
@@ -161,8 +161,11 @@ func TestFilesFollowAWindowOnAHost(t *testing.T) {
 		[]string{"far-a.txt"}, []string{"inner-keep.txt"})
 	sendKeys(t, term, tuitest.Alt(";"))
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		if !pathPickerOpen(s) {
+			return false
+		}
 		for line := range strings.SplitSeq(s.Text(), "\n") {
-			if strings.Contains(line, "╭") && strings.Contains(line, "~/farproj") {
+			if strings.Contains(line, "~/farproj") && !strings.Contains(line, "$") {
 				return true
 			}
 		}

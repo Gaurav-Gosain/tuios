@@ -122,7 +122,7 @@ type browserStock struct {
 var (
 	stockBrowserTrueColor = browserStock{
 		frameFg:  tuitest.Color{Kind: tuitest.ColorRGB, R: 0x8b, G: 0x75, B: 0xff},
-		selected: tuitest.Color{Kind: tuitest.ColorRGB, R: 0x2d, G: 0x2c, B: 0x36},
+		selected: tuitest.Color{Kind: tuitest.ColorRGB, R: 0x3f, G: 0x3e, B: 0x58},
 		pill:     tuitest.Color{Kind: tuitest.ColorRGB, R: 0x4d, G: 0x4c, B: 0x57},
 	}
 	stockBrowserSixteen = browserStock{
@@ -230,12 +230,15 @@ func openPluginApproval(t *testing.T, term *tuitest.Terminal, base string) overl
 
 func pluginApprovalBox(s tuitest.Screen) (overlayBox, bool) {
 	cols, rows := s.Size()
-	y := rowWith(s, " plugin approval ")
+	y := rowWith(s, " plugin approval")
 	if y < 0 || rowWith(s, pluginApprovalTitle) != y+1 {
 		return overlayBox{}, false
 	}
-	b := overlayBox{x0: rowCol(s, y, " plugin approval ") - 2, y0: y}
-	if b.x0 < 0 || s.Cell(b.x0, y).Content != "╭" {
+	b := overlayBox{x0: rowCol(s, y, " plugin approval") - 2, y0: y}
+	if b.x0 >= 0 && s.Cell(b.x0, y).Content != "╭" {
+		return filledBox(s, y, b.x0+1, "not now")
+	}
+	if b.x0 < 0 {
 		return overlayBox{}, false
 	}
 	for x := b.x0 + 1; x < cols && b.x1 == 0; x++ {

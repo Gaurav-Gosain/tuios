@@ -2,14 +2,15 @@ package overlay
 
 import (
 	"fmt"
-	"sync"
-
 	"image/color"
 	"strings"
+	"sync"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui"
 )
 
 // Hint is one key/label pair shown in a panel footer. Priority says what a
@@ -35,6 +36,28 @@ type Panel struct {
 	ActiveTab int
 	Body      string // pre-styled, multi-line; each line is surface-filled
 	Hints     []Hint
+	// FieldRow marks a body line as a sunken field, such as a search line:
+	// 1 + the line's index, 0 for none. The line takes FieldGround, with a
+	// half-block lip on the blank row above it and the blank row below it.
+	FieldRow int
+}
+
+// FieldGround is the fill of a panel's sunken field and of its footer band.
+func FieldGround(pal chromekit.Palette) color.Color { return pal.Panel }
+
+func lip(top bool, width int, fill, ground color.Color) string {
+	g := "▀"
+	switch {
+	case chromekit.UseASCII():
+		g = " "
+	case top:
+		g = "▄"
+	}
+	return Style(ground).Foreground(fill).Render(strings.Repeat(g, max(width, 0)))
+}
+
+func isBlankLine(s string) bool {
+	return strings.TrimSpace(ansi.Strip(s)) == ""
 }
 
 // MinPanelWidth is the narrowest inner content width a panel is asked to lay
@@ -81,8 +104,27 @@ func HintRowCount(hints []Hint, _ int) int {
 	return 1
 }
 
+// FooterRowCount reports how many rows the footer adds to a panel, beyond
+// the blank row a panel without hints ends on. A framed panel adds a blank
+// row, a rule and the hint strip. A filled panel adds a blank row, and its
+// hint band takes the place of the last row.
+func FooterRowCount(hints []Hint) int {
+	switch {
+	case len(hints) == 0:
+		return 0
+	case chromekit.FramePanels() || !filled():
+		return 2 + HintRowCount(hints, 0)
+	}
+	return 1
+}
+
+func chipKeys() bool { return filled() && !chromekit.FramePanels() }
+
 func hintWidth(h Hint) int {
 	w := lipgloss.Width(hintKey(h.Key))
+	if chipKeys() {
+		w += 2
+	}
 	if h.Label != "" {
 		w += 1 + lipgloss.Width(h.Label)
 	}
@@ -162,6 +204,9 @@ func tabArrows() (string, string) { return chromekit.ArrowLeft(), chromekit.Arro
 
 func tabsRow(tabs []string, active int, bg color.Color, pal chromekit.Palette, originX, originY, width int) (string, []Rect, Rect, Rect) {
 	pill := func(name string, isActive bool) string {
+		if isActive && filled() {
+			return Pill(name, pal.Card, chromekit.Readable(pal.Fg, pal.Card), bg, true)
+		}
 		if isActive {
 			return Chip(name, pal.Accent, pal.PillFg)
 		}
@@ -251,7 +296,7 @@ const footerMemoMax = 64
 
 func footerKey(hints []Hint, bg color.Color, pal chromekit.Palette, width int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d|%d|%t|%s|%s|%T%v|%T%v|%T%v|", width, chromekit.CurrentDepth(), chromekit.UseASCII(), chromekit.Ellipsis(), EnterKey(),
+	fmt.Fprintf(&b, "%d|%d|%t|%t|%s|%s|%T%v|%T%v|%T%v|", width, chromekit.CurrentDepth(), chromekit.UseASCII(), chipKeys(), chromekit.Ellipsis(), EnterKey(),
 		bg, bg, pal.AccentBright, pal.AccentBright, pal.FgDim, pal.FgDim)
 	for _, h := range hints {
 		b.WriteString(h.Key)
@@ -265,6 +310,11 @@ func footerKey(hints []Hint, bg color.Color, pal chromekit.Palette, width int) s
 func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) (string, int) {
 	keyStyle := Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true)
 	labelStyle := Style(bg).Foreground(pal.FgDim)
+	if chipKeys() {
+		kbd := kitlook.Slot(pal, "kbd", ui.Neutral, bg)
+		keyStyle = Style(kbd.Bg).Foreground(kbd.Fg).Bold(kbd.Bold).Padding(0, 1)
+		labelStyle = Style(bg).Foreground(kitlook.Slot(pal, "hint", ui.Neutral, bg).Fg)
+	}
 	gap := labelStyle.Render(strings.Repeat(" ", sep))
 	var b strings.Builder
 	for i, h := range f.Hints {
@@ -334,7 +384,12 @@ func (p Panel) Render(pal chromekit.Palette) (string, Geometry) {
 
 	lines = append(lines, top)
 
-	chip := Chip(Truncate(p.Title, max(p.Width-2, 1)), pal.Accent, pal.PillFg)
+	var chip string
+	if pal.Framed {
+		chip = Chip(Truncate(p.Title, max(p.Width-2, 1)), pal.Accent, pal.PillFg)
+	} else {
+		chip = Style(bg).Foreground(pal.Fg).Bold(true).Render(Truncate(p.Title, max(p.Width, 1)))
+	}
 	lines = append(lines, line(chip))
 	geo.TitleBar = Rect{X0: 0, Y0: len(lines) - 1, X1: totalW, Y1: len(lines)}
 	lines = append(lines, blank)
@@ -348,18 +403,44 @@ func (p Panel) Render(pal chromekit.Palette) (string, Geometry) {
 	}
 
 	geo.BodyY = len(lines)
+	field := -1
+	if p.FieldRow > 0 && !pal.Framed && filled() && !chromekit.UseASCII() {
+		field = p.FieldRow - 1
+	}
+	fieldBg := FieldGround(pal)
+	i := 0
 	for bodyLine := range strings.SplitSeq(p.Body, "\n") {
+		switch {
+		case i == field:
+			if i == 0 {
+				lines[len(lines)-1] = line(lip(true, p.Width, fieldBg, bg))
+			}
+			bodyLine = Reground(chromekit.Fill(bodyLine, p.Width, bg), bg, fieldBg)
+		case i == field+1 && isBlankLine(bodyLine):
+			bodyLine = lip(false, p.Width, fieldBg, bg)
+		}
 		lines = append(lines, line(bodyLine))
+		i++
 	}
 
-	if len(p.Hints) > 0 {
+	switch {
+	case len(p.Hints) > 0 && !pal.Framed:
+		band := FieldGround(pal)
+		lines = append(lines, blank)
+		bandPad := Style(band).Render(strings.Repeat(" ", sidePad()))
+		for _, r := range footerRows(p.Hints, band, pal, p.Width) {
+			lines = append(lines, chromekit.Fill(bandPad+r, totalW, band))
+		}
+	case len(p.Hints) > 0:
 		lines = append(lines, blank)
 		lines = append(lines, line(Rule(p.Width, bg, pal)))
 		for _, r := range footerRows(p.Hints, bg, pal, p.Width) {
 			lines = append(lines, line(r))
 		}
+		lines = append(lines, bottom)
+	default:
+		lines = append(lines, bottom)
 	}
-	lines = append(lines, bottom)
 
 	geo.Height = len(lines)
 	return strings.Join(lines, "\n"), geo

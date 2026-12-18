@@ -36,7 +36,7 @@ func openOverSettings(query string) func(t *testing.T, term *tuitest.Terminal) {
 		if err := term.SendKeys(query, tuitest.Enter); err != nil {
 			t.Fatal(err)
 		}
-		if err := term.WaitForText(settingsFooter, uiTimeout); err != nil {
+		if err := waitHint(term, settingsFooter, uiTimeout); err != nil {
 			t.Fatalf("the palette did not open Settings on %q: %v\n%s", query, err, term.Snapshot())
 		}
 		if err := term.SendKeys(tuitest.Enter); err != nil {
@@ -81,7 +81,7 @@ func TestPanelsDrawOverALoneFullscreenPane(t *testing.T) {
 			waitFillsScreen(t, term, "before "+tc.name)
 
 			tc.open(t, term)
-			if err := term.WaitForText(tc.shows, uiTimeout); err != nil {
+			if err := waitHint(term, tc.shows, uiTimeout); err != nil {
 				t.Fatalf("ASSERTION: the %s is not drawn over a lone fullscreen pane: %v\n%s", tc.name, err, term.Snapshot())
 			}
 			saveFrame(t, term, "fast-path-"+strings.ReplaceAll(tc.name, " ", "-"))

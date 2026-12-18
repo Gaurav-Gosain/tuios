@@ -39,14 +39,15 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers := (*layersPtr)[:0]
 	defer pool.PutLayerSlice(layersPtr)
 
-	var direct directPane
 	if render {
-		direct = m.chooseDirectPane()
-		if direct.w == nil {
+		m.chooseDirectPanes()
+		if len(m.direct.list) == 0 || !m.direct.list[0].lone {
 			m.directHold.drawn = false
 		}
+	} else {
+		m.direct.release()
 	}
-	defer direct.release()
+	defer m.direct.release()
 
 	m.resetScrollbarRects()
 	m.pruneWindowButtonRects()
@@ -159,7 +160,24 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			zIndex += scratchBackdropZ
 		}
 
+		direct := m.direct.of(window)
+		if direct == nil && m.isBlankBox(window) {
+			window.CachedLayer = nil
+		}
 		borderStale := window.CachedLayer != nil && !sameColor(window.CachedLayerBorder, borderColorObj)
+
+		if direct != nil && window.CachedLayer != nil && !borderStale && !window.Dirty && !window.PositionDirty &&
+			window.CachedLayer.GetX() == window.X && window.CachedLayer.GetY() == window.Y && window.CachedLayer.GetZ() == zIndex {
+			if renderTraceEnabled {
+				traceLayerHold(window, isFocused, "cells")
+			}
+			window.RenderedCols, window.RenderedRows = window.ContentWidth(), window.ContentHeight()
+			layers = append(layers, window.CachedLayer)
+			if window.Terminal == nil || !window.Terminal.IsSyncActive() {
+				window.ClearDirtyFlags()
+			}
+			continue
+		}
 
 		if window.CachedLayer != nil && !borderStale && !window.Dirty && !window.ContentDirty && !window.PositionDirty {
 			if renderTraceEnabled {
@@ -206,7 +224,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 		}
 
 		var boxContent string
-		if window == direct.w {
+		if direct != nil {
 			window.RenderedCols, window.RenderedRows = window.ContentWidth(), window.ContentHeight()
 			boxContent = m.windowBox(window, isFocused, borderColorObj, m.blankBody(window.ContentWidth(), window.ContentHeight()))
 		} else {
@@ -237,9 +255,12 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 				window.X, window.Y, finalX, finalY, zIndex, clipR, clipB)
 		}
 
-		if window == direct.w {
+		switch {
+		case direct != nil && direct.lone:
 			window.CachedLayer = m.directBoxLayer(window.ID, clippedContent, finalX, finalY, zIndex)
-		} else {
+		case direct != nil:
+			window.CachedLayer = m.paneBoxLayer(window.ID, clippedContent, finalX, finalY, zIndex)
+		default:
 			window.CachedLayer = lipgloss.NewLayer(clippedContent).X(finalX).Y(finalY).Z(zIndex).ID(window.ID)
 		}
 		window.CachedLayerBorder = borderColorObj
@@ -328,12 +349,12 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 		m.motion.rail = m.motion.rail[:0]
 	}
 
-	keepable := direct.w != nil && !m.anyEffectLive() && !m.imagesOnScreen()
+	keepable := len(m.direct.list) > 0 && !m.anyEffectLive() && !m.imagesOnScreen()
 	if len(m.frameRows) != canvas.Height() {
 		m.frameRows = make([]bool, canvas.Height())
 		m.frameRowsAll = true
 	}
-	kept := m.composeLayers(canvas, layers, paneLayers, &keepRequest{ground: desktop, keepable: keepable, pane: &direct})
+	kept := m.composeLayers(canvas, layers, paneLayers, &keepRequest{ground: desktop, keepable: keepable, panes: m.direct.list})
 	m.canvasKept = kept
 	if !kept {
 		m.frameRowsAll = true
@@ -573,6 +594,7 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 		}
 	}
 	canvas := m.GetCanvas(true)
+	m.direct.markers = false
 	m.drawImageSymbols(canvas)
 	m.drawEffects(canvas, time.Now())
 	m.scanSixelFrame(canvas)

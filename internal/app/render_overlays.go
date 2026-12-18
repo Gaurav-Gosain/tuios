@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui"
 )
 
 func (m *OS) renderOverlays() []*lipgloss.Layer {
@@ -31,25 +32,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	m.reconcileOverlayZOrder()
 
 	if statusText, kind := m.statusBadge(); kind != badgeNone {
-		pal := theme.UI()
-		timeStyle := lipgloss.NewStyle().
-			Foreground(pal.FgDim).
-			Background(pal.Panel).
-			Bold(true).
-			Padding(0, 1)
-
-		switch kind {
-		case badgeRecording:
-			timeStyle = timeStyle.Background(pal.Warn).Foreground(theme.ContrastText(pal.Warn))
-		case badgeLeader:
-			timeStyle = timeStyle.Background(pal.Warning).Foreground(theme.ContrastText(pal.Warning))
-		case badgeNest:
-			timeStyle = timeStyle.Background(pal.Info).Foreground(theme.ContrastText(pal.Info))
-		case badgeKeyMode:
-			timeStyle = timeStyle.Background(pal.Accent).Foreground(theme.ContrastText(pal.Accent))
-		}
-
-		renderedTime := timeStyle.Render(statusText)
+		renderedTime := overlay.Badge(statusText, kind.tone(), nil, theme.UI())
 
 		timeLayer := lipgloss.NewLayer(renderedTime).
 			X(badgeX).
@@ -72,7 +55,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
 				simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
-				chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
+				logo: m.Settings.WelcomeLogo, chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
 			}
 			if m.welcome.key != key || m.welcome.box == "" {
 				m.welcome = welcomeMemo{key: key, box: m.welcomeBox(contentW, contentH)}
@@ -622,6 +605,20 @@ const (
 	badgeKeyMode
 )
 
+func (k badgeKind) tone() ui.Tone {
+	switch k {
+	case badgeRecording:
+		return ui.Danger
+	case badgeLeader:
+		return ui.Warning
+	case badgeNest:
+		return ui.Info
+	case badgeKeyMode:
+		return ui.Accent
+	}
+	return ui.Neutral
+}
+
 func (m *OS) statusBadge() (string, badgeKind) {
 	kind, unlock := m.statusBadgeKind()
 	if kind == badgeNone {
@@ -666,25 +663,20 @@ func (m *OS) badgeRowReserved() bool {
 }
 
 func (m *OS) welcomeBox(contentW, contentH int) string {
-	asciiArt := `████████╗██╗   ██╗██╗ ██████╗ ███████╗
-╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
-   ██║   ██║   ██║██║██║   ██║███████╗
-   ██║   ██║   ██║██║██║   ██║╚════██║
-   ██║   ╚██████╔╝██║╚██████╔╝███████║
-   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
-
-	const (
-		artCols      = 38
-		subtitleCols = 28
-		boxCols      = 6
-		boxRows      = 4
-	)
+	asciiArt := builtInWelcomeArt
+	artCols, artRows := builtInCols, builtInRows
+	if logo := strings.TrimSpace(m.Settings.WelcomeLogo); logo != "" {
+		logo = strings.Trim(logo, "\n")
+		asciiArt = logo
+		artCols = lipgloss.Width(logo)
+		artRows = lipgloss.Height(logo)
+	}
 	avail := contentW - boxCols
 	availRows := max(contentH-boxRows, 1)
 
 	ui := welcomeUI()
 	titleText := asciiArt
-	if avail < artCols || availRows < 12 {
+	if avail < artCols || availRows < artRows {
 		titleText = "TUIOS"
 	}
 	title := lipgloss.NewStyle().
@@ -751,6 +743,21 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	)
 }
 
+const (
+	builtInCols  = 38
+	builtInRows  = 12
+	subtitleCols = 28
+	boxCols      = 6
+	boxRows      = 4
+)
+
+var builtInWelcomeArt = `████████╗██╗   ██╗██╗ ██████╗ ███████╗
+╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
+   ██║   ██║   ██║██║██║   ██║███████╗
+   ██║   ██║   ██║██║██║   ██║╚════██║
+   ██║   ╚██████╔╝██║╚██████╔╝███████║
+   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
+
 type welcomeKey struct {
 	w, h   int
 	theme  uint64
@@ -759,6 +766,7 @@ type welcomeKey struct {
 	simple bool
 	ascii  bool
 	nerd   bool
+	logo   string
 	chip   overlay.Hint
 	border lipgloss.Border
 }

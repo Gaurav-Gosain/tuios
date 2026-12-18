@@ -427,6 +427,19 @@ func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 	e.scr.SetCell(x, y, c)
 }
 
+// RowStamp returns the stamp of row y of the active screen. A renderer that
+// keeps the stamp it drew a row at can skip the row while the stamp holds.
+func (e *Emulator) RowStamp(y int) RowStamp {
+	return e.scr.buf.rowStamp(y)
+}
+
+// RowCells returns row y of the active screen as cells, for reading only, as
+// CellAt hands out its cells. It returns nil for a row nothing has printed
+// on, which reads as blank cells.
+func (e *Emulator) RowCells(y int) uv.Line {
+	return e.scr.buf.rowCells(y)
+}
+
 // MainCellAt reads a cell from the normal screen whether or not the alternate
 // one is active. It is what the guest is not looking at while a full-screen
 // program is running, and what quitting that program reveals.

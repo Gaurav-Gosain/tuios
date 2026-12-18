@@ -188,7 +188,7 @@ func railHeaderColumn(s tuitest.Screen) int {
 func rowWith(s tuitest.Screen, needle string) int {
 	_, rows := s.Size()
 	for r := range rows {
-		if strings.Contains(s.Line(r), needle) {
+		if hintIn(s.Line(r), needle) {
 			return r
 		}
 	}

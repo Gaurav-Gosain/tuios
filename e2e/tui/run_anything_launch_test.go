@@ -196,7 +196,7 @@ func TestLauncherRunsWithArguments(t *testing.T) {
 			}
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				text := s.Text()
-				return strings.Count(text, argsProbeName) >= 2 && strings.Contains(text, "space arguments") && strings.Contains(text, "type it out")
+				return strings.Count(text, argsProbeName) >= 2 && hintIn(text, "space arguments") && strings.Contains(text, "type it out")
 			}, uiTimeout); err != nil {
 				t.Fatalf("the program's row or the arguments hint is not on screen: %v\n%s", err, term.Snapshot())
 			}

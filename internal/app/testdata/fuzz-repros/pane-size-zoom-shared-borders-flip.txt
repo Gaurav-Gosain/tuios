@@ -1,0 +1,20 @@
+# Scrolling layout, motion on, a new pane, then zoom and shared-borders flips.
+# The fuzz new-pane skipped what the daemon sync does to a first-seen pane: it
+# never joined the scrolling strip. The unzoom on focus 0 flipped its border
+# and relied on the retile to resize it, and the retile never reaches a pane
+# outside the strip. The harness now adopts a new pane as the sync does.
+chord ","
+chord "m"
+chord "D"
+layout 2
+key "enter"
+shared-borders
+shared-borders
+tiling
+tiling
+shared-borders
+new-pane
+shared-borders
+zoom
+shared-borders
+focus 0

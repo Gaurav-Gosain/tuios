@@ -5,7 +5,14 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuitest"
+
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
+
+func toggleShows(row, state string) bool {
+	rightCap := overlay.PillCaps[len(overlay.PillCaps)/2:]
+	return strings.Contains(row, state+" ]") || strings.Contains(row, " "+state+" "+rightCap)
+}
 
 func selectedSettingsRow(s tuitest.Screen, labels ...string) string {
 	_, rows := s.Size()
@@ -66,7 +73,7 @@ func TestSettingsSearchChangesARowAndListsWrap(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		row := selectedSettingsRow(s, "Confirm quit")
-		return row != "" && strings.Contains(row, "on ]") && strings.Contains(s.Text(), "confirm quit")
+		return row != "" && toggleShows(row, "on") && strings.Contains(s.Text(), "confirm quit")
 	}, uiTimeout); err != nil {
 		t.Fatalf("enter on the result did not turn Confirm quit on in place: %v\n%s", err, term.Snapshot())
 	}
@@ -95,7 +102,7 @@ func TestSettingsSearchChangesARowAndListsWrap(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		row := findRow(s, "Confirm quit")
-		return row >= 0 && strings.Contains(s.Line(row), "on ]") &&
+		return row >= 0 && toggleShows(s.Line(row), "on") &&
 			!strings.Contains(s.Text(), "confirm quit") && strings.Contains(s.Text(), "Which-key")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the Behavior tab does not show Confirm quit on: %v\n%s", err, term.Snapshot())

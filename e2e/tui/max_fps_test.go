@@ -52,7 +52,7 @@ func closeSettingsSearch(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("clear the search: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "esc clear search")
+		return !hintIn(s.Text(), "esc clear search")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not clear the settings search: %v\n%s", err, term.Snapshot())
 	}
@@ -60,7 +60,7 @@ func closeSettingsSearch(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("close settings: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "←→ change")
+		return !hintIn(s.Text(), "←→ change")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the settings page did not close: %v\n%s", err, term.Snapshot())
 	}

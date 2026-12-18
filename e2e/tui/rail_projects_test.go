@@ -200,7 +200,7 @@ width = 28
 	if err := term.SendKeys("sections", tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitForText("tab section", uiTimeout); err != nil {
+	if err := waitHint(term, "tab section", uiTimeout); err != nil {
 		t.Fatalf("the palette did not open Settings on sections: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Enter); err != nil {

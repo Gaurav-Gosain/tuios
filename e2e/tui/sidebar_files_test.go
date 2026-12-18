@@ -687,13 +687,12 @@ func pathPickerStaysInANarrowPane(t *testing.T, term *tuitest.Terminal, dir stri
 		t.Fatalf("the pane has no right border on row %d:\n%s", row, term.Snapshot())
 	}
 	sendKeys(t, term, strings.Repeat("x", max(right-left-6, 1)), tuitest.Alt(";"))
-	if err := term.WaitForText("╭─ ", uiTimeout); err != nil {
+	if err := waitPathPicker(term); err != nil {
 		t.Fatalf("alt+; did not open the picker in the narrow pane: %v\n%s", err, term.Snapshot())
 	}
 	time.Sleep(200 * time.Millisecond)
 	scr = term.Screen()
-	boxLeft, boxTop := pathPickerCorner(scr)
-	boxRight := gridCellAfter(scr, boxTop, boxLeft, "╮")
+	boxLeft, _, boxRight, _ := pathPickerBox(scr)
 	savePNG(t, scr, shot.XTermPalette(), artifactDir(t), "path-picker-narrow-pane")
 	saveArtifact(t, term, artifactDir(t), "path-picker-narrow-pane")
 	if boxLeft < left || boxRight < 0 || boxRight >= right {
@@ -701,9 +700,58 @@ func pathPickerStaysInANarrowPane(t *testing.T, term *tuitest.Terminal, dir stri
 			boxLeft, boxRight, left, right-1, term.Snapshot())
 	}
 	sendKeys(t, term, tuitest.Esc)
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "╭─ ") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !pathPickerOpen(s) }, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the picker: %v\n%s", err, term.Snapshot())
 	}
+}
+
+const pathPickerMark = "↵ type"
+
+func pathPickerOpen(s tuitest.Screen) bool {
+	text := s.Text()
+	return hintIn(text, pathPickerMark) || hintIn(text, "tab open") || strings.Contains(text, "╭─ ")
+}
+
+func waitPathPicker(term *tuitest.Terminal) error {
+	return term.WaitFor(pathPickerOpen, uiTimeout)
+}
+
+func pathPickerBox(s tuitest.Screen) (left, top, right, bottom int) {
+	if c, r := pathPickerCorner(s); c >= 0 {
+		right = gridCellAfter(s, r, c, "╮")
+		_, rows := s.Size()
+		bottom = r
+		for bottom < rows-1 && s.Cell(c, bottom).Content != "╰" {
+			bottom++
+		}
+		return c, r, right, bottom
+	}
+	cols, rows := s.Size()
+	col, row := -1, -1
+	for r := range rows {
+		for c := range cols {
+			if s.Cell(c, r).Content == "↵" && (gridMatchesAt(s, c+1, r, " type") || gridMatchesAt(s, c+1, r, "  type")) ||
+				gridMatchesAt(s, c, r, "tab  open") || gridMatchesAt(s, c, r, "tab open") {
+				col, row = c, r
+			}
+		}
+	}
+	if col < 0 {
+		return -1, -1, -1, -1
+	}
+	filled := func(x, y int) bool { return s.Cell(x, y).Bg.Kind != tuitest.ColorDefault }
+	left, right = col, col
+	for left > 0 && filled(left-1, row) {
+		left--
+	}
+	for right < cols-1 && filled(right+1, row) {
+		right++
+	}
+	top = row
+	for top > 0 && filled(left, top-1) && filled(right, top-1) {
+		top--
+	}
+	return left, top, right, row
 }
 
 func pathPickerCorner(s tuitest.Screen) (int, int) {
@@ -971,7 +1019,7 @@ func TestRailFileDragIntoPane(t *testing.T) {
 				time.Sleep(300 * time.Millisecond)
 			}
 			sendKeys(t, term, sh.printf, tuitest.Alt(";"))
-			if err := term.WaitForText("╭─ ", uiTimeout); err != nil {
+			if err := waitPathPicker(term); err != nil {
 				t.Fatalf("alt+; did not open the path picker in %s: %v\n%s", sh.name, err, term.Snapshot())
 			}
 			sendKeys(t, term, "back")
@@ -1181,21 +1229,16 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 		return ""
 	}
 	boxText := func(s tuitest.Screen) string {
-		c, r := pathPickerCorner(s)
+		c, r, right, bottom := pathPickerBox(s)
 		if c < 0 {
 			return ""
 		}
-		right := gridCellAfter(s, r, c, "╮")
-		_, rows := s.Size()
 		var b strings.Builder
-		for y := r; y < rows && right > c; y++ {
+		for y := r; y <= bottom && right > c; y++ {
 			for x := c; x <= right; x++ {
 				b.WriteString(s.Cell(x, y).Content)
 			}
 			b.WriteByte('\n')
-			if s.Cell(c, y).Content == "╰" {
-				break
-			}
 		}
 		return b.String()
 	}
@@ -1219,12 +1262,12 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 		return func() {
 			t.Helper()
 			sendKeys(t, term, printf, tuitest.Alt(";"))
-			if err := term.WaitForText("╭─ ", uiTimeout); err != nil {
+			if err := waitPathPicker(term); err != nil {
 				t.Fatalf("alt+; did not open the path picker: %v\n%s", err, term.Snapshot())
 			}
 			choose()
 			sendKeys(t, term, tuitest.Enter)
-			if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "╭─ ") }, uiTimeout); err != nil {
+			if err := term.WaitFor(func(s tuitest.Screen) bool { return !pathPickerOpen(s) }, uiTimeout); err != nil {
 				t.Fatalf("Enter did not close the path picker:\n%s", term.Snapshot())
 			}
 		}

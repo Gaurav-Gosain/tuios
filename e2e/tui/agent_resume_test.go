@@ -242,7 +242,7 @@ argv = ["echo", "resumed-{session_id}"]
 		text := s.Text()
 		return strings.Contains(text, "2 marked") && strings.Contains(text, "y resume marked") &&
 			strings.Contains(text, "d dismiss") && !strings.Contains(text, "reply to each") &&
-			!strings.Contains(text, "1 allow") && !strings.Contains(text, "3 reject")
+			!hintIn(text, "1 allow") && !hintIn(text, "3 reject")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: x did not mark two Resume rows, or the footer offers keys that do nothing for them: %v\n%s", err, term.Snapshot())
 	}

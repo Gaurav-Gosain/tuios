@@ -61,10 +61,11 @@ func (m *OS) renderEffectPicker() (string, overlay.Geometry, []overlayRowHit) {
 	lines = append(lines, m.effectPickerDetail(items, pal, width)...)
 
 	panel := overlay.Panel{
-		Title: "Screen saver effect",
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
+		Title:    "Screen saver effect",
+		Width:    width,
+		Body:     strings.Join(lines, "\n"),
+		Hints:    hints,
+		FieldRow: 1,
 	}
 	content, geo := panel.Render(pal)
 

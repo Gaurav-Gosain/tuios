@@ -199,7 +199,7 @@ func TestAPanelWiderThanThePanesCoversTheWholeRail(t *testing.T) {
 		if title < 0 && strings.Contains(line, " Agents ") {
 			title = r
 		}
-		if strings.Contains(line, "esc close") {
+		if hintIn(line, "esc close") {
 			footer = r
 		}
 	}

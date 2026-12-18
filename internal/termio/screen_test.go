@@ -3,7 +3,6 @@ package termio
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"math/rand"
 	"sync"
 	"testing"
@@ -76,17 +75,13 @@ func TestScreenDrawsStringFramesAsTheirCells(t *testing.T) {
 	}
 }
 
-// TestRowDiffWritesWhatTheFullDiffWrites is a wire compatibility check for
-// the diff of changed rows only. The ways it could go wrong, each driven
-// below: a changed row compared as the same and left stale; the scroll check
-// run with some rows untouched, so it reads hashes left from an older frame
-// and scrolls the wrong lines; a one-row frame on which the full diff would
-// have scrolled; the frame shown not updated for a row that changed; a resize
-// diffed by rows. Every frame is diffed both ways: the bytes must be equal,
-// and both terminals must show the same cells. A frame with a cell whose
-// width may drift is the exception for bytes: the full diff repaints such a
-// row on every frame, changed or not, and the row diff only when it changed,
-// so only the cells are compared there.
+// TestRowDiffWritesWhatTheFullDiffWrites is a wire check for the diff of
+// changed rows only. The ways it could go wrong, each driven below: a changed
+// row compared as the same and left stale; a scroll found from rows the
+// frame did not mark; the frame shown not updated for a row that changed; a
+// resize diffed by rows. Every frame goes to two screens: one told which rows
+// changed, one told every row did. Both must write the same bytes, and the
+// terminal each writes to must show the frame.
 func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 	env := []string{"TERM=xterm-256color"}
 	words := []string{"alpha", "beta", "gamma", "delta", "$ ls -la", "", "", "total 48"}
@@ -94,16 +89,19 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 		t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) {
 			rng := rand.New(rand.NewSource(seed))
 			w, h := 40, 12
-			rows, full := New(io.Discard, env, colorprofile.TrueColor, Output{Raw: true}), New(io.Discard, env, colorprofile.TrueColor, Output{Raw: true})
-			rows.start()
-			full.start()
+			rowOut, fullOut := &lockedBuffer{}, &lockedBuffer{}
+			rows := New(rowOut, env, colorprofile.TrueColor, Output{Raw: true})
+			full := New(fullOut, env, colorprofile.TrueColor, Output{Raw: true})
 			rowTerm, fullTerm := vt.NewEmulator(w, h), vt.NewEmulator(w, h)
 			lines := make([]string, h)
 			for i := range lines {
 				lines[i] = words[rng.Intn(len(words))]
 			}
 			wide := seed%3 == 2
+			sb := uv.NewScreenBuffer(w, h)
 			for frame := range 300 {
+				prev := append([]string(nil), lines...)
+				resized := false
 				switch op := rng.Intn(10); {
 				case op < 4:
 					y := rng.Intn(h)
@@ -134,9 +132,15 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 						lines = append(lines, "")
 					}
 					lines = lines[:h]
+					sb = uv.NewScreenBuffer(w, h)
+					resized = true
 				}
-				sb := uv.NewScreenBuffer(w, h)
+				mask := make([]bool, h)
 				for y, l := range lines {
+					if !resized && y < len(prev) && prev[y] == l {
+						continue
+					}
+					mask[y] = true
 					style := ""
 					if y%3 == 0 {
 						style = "\x1b[38;5;" + fmt.Sprint(16+y) + "m"
@@ -144,49 +148,65 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 					if wide && y == 4 {
 						l = "漢字 " + l
 					}
+					sb.FillArea(nil, uv.Rect(0, y, w, 1))
 					uv.NewStyledString(style+l).Draw(sb, uv.Rect(0, y, w, 1))
 				}
-				buf := sb.Buffer
-				rows.diff(buf)
-				fullDiff(full, buf)
-				gotRows, gotFull := rows.body.Bytes(), full.body.Bytes()
-				if !wide && !bytes.Equal(gotRows, gotFull) {
+				rows.FrameRows(sb.Buffer, mask)
+				full.Frame(sb.Buffer)
+				for _, s := range []*Screen{rows, full} {
+					s.Flush(tea.View{AltScreen: true}, true)
+					s.Commit()
+					s.out.flush()
+				}
+				gotRows, gotFull := rowOut.take(), fullOut.take()
+				if !bytes.Equal(gotRows, gotFull) {
 					t.Fatalf("frame %d: the row diff wrote %q, the full diff %q", frame, gotRows, gotFull)
 				}
 				_, _ = rowTerm.Write(gotRows)
 				_, _ = fullTerm.Write(gotFull)
-				rows.body.Reset()
-				full.body.Reset()
 				for y := range h {
 					for x := range w {
-						a, b := rowTerm.CellAt(x, y), fullTerm.CellAt(x, y)
-						if (a == nil) != (b == nil) || (a != nil && (a.Content != b.Content || !a.Style.Equal(&b.Style))) {
-							t.Fatalf("frame %d cell %d,%d: the row diff shows %+v, the full diff %+v", frame, x, y, a, b)
+						a, want := rowTerm.CellAt(x, y), sb.CellAt(x, y)
+						if want == nil || want.Content == "" {
+							continue
+						}
+						if a == nil || a.Content != want.Content || !a.Style.Equal(&want.Style) {
+							t.Fatalf("frame %d cell %d,%d: the terminal shows %+v, the frame has %+v", frame, x, y, a, want)
 						}
 					}
 				}
 			}
+			rows.Close()
+			full.Close()
 		})
 	}
 }
 
-func fullDiff(s *Screen, buf *uv.Buffer) {
-	w, h := buf.Width(), buf.Height()
-	if w != s.w || h != s.h {
-		if s.w != 0 {
-			s.scr.Resize(w, h)
-			s.scr.Erase()
-		}
-		s.w, s.h = w, h
+// TestScreenStepsColoursDown checks that a frame reaches a 256-colour and a
+// 16-colour terminal with its colours stepped down as the profile says.
+func TestScreenStepsColoursDown(t *testing.T) {
+	const w, h = 30, 4
+	for _, p := range []colorprofile.Profile{colorprofile.ANSI256, colorprofile.ANSI, colorprofile.Ascii} {
+		t.Run(p.String(), func(t *testing.T) {
+			term := &lockedBuffer{}
+			s := New(term, []string{"TERM=xterm-256color"}, p, Output{Raw: true})
+			frame := "\x1b[1;38;2;200;80;10mhot\x1b[m \x1b[48;2;10;20;200mcold\x1b[m \x1b[38;5;201mpink\x1b[m"
+			s.FrameString(frame, w, h)
+			s.Flush(tea.View{AltScreen: true}, true)
+			s.Commit()
+			s.out.flush()
+			screen := vt.NewEmulator(w, h)
+			_, _ = screen.Write(term.take())
+			want := uv.NewScreenBuffer(w, h)
+			uv.NewStyledString(frame).Draw(want, want.Bounds())
+			for x := range 15 {
+				got, exp := screen.CellAt(x, 0), want.CellAt(x, 0)
+				conv := uv.ConvertStyle(exp.Style, p)
+				if got.Content != exp.Content || !got.Style.Equal(&conv) {
+					t.Fatalf("cell %d: terminal has %q %+v, want %q %+v", x, got.Content, got.Style, exp.Content, conv)
+				}
+			}
+			s.Close()
+		})
 	}
-	s.rb.Buffer = buf
-	s.touched = make([]uv.LineData, h)
-	s.rb.Touched = make([]*uv.LineData, h)
-	for i := range s.rb.Touched {
-		s.touched[i] = uv.LineData{FirstCell: 0, LastCell: w}
-		s.rb.Touched[i] = &s.touched[i]
-	}
-	s.scr.Render(&s.rb)
-	_ = s.scr.Flush()
-	copyCells(&s.shown, buf)
 }

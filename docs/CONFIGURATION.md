@@ -1521,6 +1521,31 @@ setting:
 new_window_when_empty = true
 ```
 
+### Your own splash logo
+
+The splash draws the TUIOS art. `appearance.welcome_logo` replaces it with
+your own ASCII art:
+
+```toml
+[appearance]
+welcome_logo = '''
+  ▄▄▄▄▄▀
+▄▄▄▄███████▀▀
+▀▀▀    ▄██▀
+'''
+```
+
+Empty, the default, keeps the built-in art. A `'''` literal string keeps
+every space and backslash, and the closing `'''` on its own line leaves the
+art's last newline in; tuios drops blank first and last lines before it
+draws. The art takes the colour of `appearance.chrome.accent`.
+
+The screen needs the art's width plus 6 columns, and enough height for the
+art plus the splash's subtitle and hints. When it does not fit, the splash
+draws the word `TUIOS` instead. The
+option has no row on the settings page: a one-line text field cannot edit
+multi-line art, so set it in the config file.
+
 The new pane starts in the folder of the pane that had focus on the
 workspace you came from. The new pane starts in the session's start folder
 in these cases:
@@ -4622,7 +4647,7 @@ All keys below go under `[appearance]`.
 
 ### Theme and chrome
 
-These options are in the [option reference](config-options.md): [`appearance.theme`](config-options.md#appearance.theme), [`appearance.glyphs`](config-options.md#appearance.glyphs), [`appearance.border_style`](config-options.md#appearance.border_style), [`appearance.border_focused_color`](config-options.md#appearance.border_focused_color), [`appearance.border_focused_color_window`](config-options.md#appearance.border_focused_color_window), [`appearance.border_focused_color_terminal`](config-options.md#appearance.border_focused_color_terminal), [`appearance.border_unfocused_color`](config-options.md#appearance.border_unfocused_color), [`appearance.frame_panels`](config-options.md#appearance.frame_panels), [`appearance.shared_borders`](config-options.md#appearance.shared_borders), [`appearance.gap`](config-options.md#appearance.gap), [`appearance.dim_unfocused`](config-options.md#appearance.dim_unfocused), [`appearance.dim_foreground`](config-options.md#appearance.dim_foreground), [`appearance.dim_multifocus`](config-options.md#appearance.dim_multifocus), [`appearance.session_colors`](config-options.md#appearance.session_colors), [`appearance.session_border`](config-options.md#appearance.session_border), [`appearance.session_agent_title`](config-options.md#appearance.session_agent_title), [`appearance.zen_mode`](config-options.md#appearance.zen_mode), [`appearance.panel_padding`](config-options.md#appearance.panel_padding), [`appearance.motion`](config-options.md#appearance.motion), [`appearance.animation_speed`](config-options.md#appearance.animation_speed), [`appearance.theme_transition`](config-options.md#appearance.theme_transition), [`appearance.theme_transition_duration`](config-options.md#appearance.theme_transition_duration), [`appearance.modal_dim`](config-options.md#appearance.modal_dim), [`appearance.popup_dim`](config-options.md#appearance.popup_dim), [`appearance.max_fps`](config-options.md#appearance.max_fps), [`appearance.wrap_lists`](config-options.md#appearance.wrap_lists).
+These options are in the [option reference](config-options.md): [`appearance.theme`](config-options.md#appearance.theme), [`appearance.glyphs`](config-options.md#appearance.glyphs), [`appearance.border_style`](config-options.md#appearance.border_style), [`appearance.border_focused_color`](config-options.md#appearance.border_focused_color), [`appearance.border_focused_color_window`](config-options.md#appearance.border_focused_color_window), [`appearance.border_focused_color_terminal`](config-options.md#appearance.border_focused_color_terminal), [`appearance.border_unfocused_color`](config-options.md#appearance.border_unfocused_color), [`appearance.frame_panels`](config-options.md#appearance.frame_panels), [`appearance.shared_borders`](config-options.md#appearance.shared_borders), [`appearance.gap`](config-options.md#appearance.gap), [`appearance.dim_unfocused`](config-options.md#appearance.dim_unfocused), [`appearance.dim_foreground`](config-options.md#appearance.dim_foreground), [`appearance.dim_multifocus`](config-options.md#appearance.dim_multifocus), [`appearance.session_colors`](config-options.md#appearance.session_colors), [`appearance.session_border`](config-options.md#appearance.session_border), [`appearance.session_agent_title`](config-options.md#appearance.session_agent_title), [`appearance.welcome_logo`](config-options.md#appearance.welcome_logo), [`appearance.zen_mode`](config-options.md#appearance.zen_mode), [`appearance.panel_padding`](config-options.md#appearance.panel_padding), [`appearance.motion`](config-options.md#appearance.motion), [`appearance.animation_speed`](config-options.md#appearance.animation_speed), [`appearance.theme_transition`](config-options.md#appearance.theme_transition), [`appearance.theme_transition_duration`](config-options.md#appearance.theme_transition_duration), [`appearance.modal_dim`](config-options.md#appearance.modal_dim), [`appearance.popup_dim`](config-options.md#appearance.popup_dim), [`appearance.max_fps`](config-options.md#appearance.max_fps), [`appearance.wrap_lists`](config-options.md#appearance.wrap_lists).
 
 `animations_enabled`, the key `motion` replaces, is still read from older files: `false` reads as `motion = "none"`, and `true` changes nothing. Where both are set, `motion` wins.
 

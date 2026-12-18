@@ -104,6 +104,7 @@ type Theme struct {
 	ramp        [nGround]RGB
 	ansi        [16]RGB
 	ansiKnown   bool
+	exact       exact
 }
 
 // Derive builds a theme from seeds.
@@ -214,12 +215,32 @@ func (t *Theme) toward(c RGB, k float64) RGB {
 	return shiftBy(c, -k, stateStep)
 }
 
+func (t *Theme) raise(c RGB) RGB { return shiftBy(c, 2, stateStep) }
+
+func (t *Theme) raises(c RGB) bool {
+	return t.raise(c).Lab().L-c.Lab().L >= 1.5*stateStep
+}
+
 func (t *Theme) fill(g Ground, s State) RGB {
 	if s&Disabled != 0 {
 		s &^= Hover | Pressed
 	}
 	c := t.ramp[g]
-	if s&Selected != 0 {
+	x := &t.exact
+	switch {
+	case s&(Selected|Focused) == Selected|Focused && x.hasFoc:
+		c = x.foc
+	case s&Selected != 0 && x.hasSel:
+		c = x.sel
+	case s&Selected == 0 && s&Pressed != 0 && !t.dark && t.raises(c):
+		return t.raise(c)
+	case s&Selected == 0 && s&(Hover|Pressed) != 0 && x.hov:
+		c = x.hover
+		if s&Pressed != 0 {
+			c = t.toward(c, 0.5)
+		}
+		return c
+	case s&Selected != 0:
 		if v := c.Lab(); t.dark && v.L < liftFloor {
 			v.L = liftFloor
 			c = v.RGB()
@@ -231,6 +252,8 @@ func (t *Theme) fill(g Ground, s State) RGB {
 		c = Mix(c, t.fam[Accent], k)
 	}
 	switch {
+	case s&Pressed != 0 && !t.dark && t.raises(c):
+		c = t.raise(c)
 	case s&Pressed != 0:
 		c = t.toward(c, 1)
 	case s&Hover != 0:

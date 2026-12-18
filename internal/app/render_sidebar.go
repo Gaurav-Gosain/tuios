@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
@@ -20,6 +21,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 const sidebarRestoredTag = session.RestoredTag
@@ -99,16 +102,24 @@ func railCursorBg(v string, pal chromekit.Palette) color.Color {
 }
 
 func sidebarRowBg(st sidebarRowState, pal chromekit.Palette) color.Color {
+	var ks token.State
 	switch {
 	case st.Cursor && st.Focused:
 		if c := railCursorBg(st.CursorBg, pal); c != nil {
 			return c
 		}
-		return pal.Surface
-	case st.Cursor, st.Hover:
+		ks = token.Selected | token.Focused
+	case st.Cursor:
+		ks = token.Selected
+	case st.Hover:
+		ks = token.Hover
+	default:
+		return nil
+	}
+	if pal.Depth == chromekit.Depth16 {
 		return pal.RowSel
 	}
-	return nil
+	return kitlook.SlotIn(pal, "list.row", ui.Neutral, ks, pal.Canvas).Bg
 }
 
 func sidebarHeaderAdd(kind sidebarRowKind, cw, labelW int, pal chromekit.Palette, hoverX int, cursor bool, s *config.Settings, rowBg color.Color) (string, sidebarTokenSpan, bool) {
@@ -489,7 +500,7 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal chromekit.Palette, s
 	headings := s.GetRailHeaderCase() == config.RailHeaderUppercase
 	style := s.GetRailHeaderStyle()
 	section := label
-	labelStyle := sidebarStyle(nil, pal.FgMute)
+	labelStyle := sidebarStyle(nil, sidebarSectionInk(pal))
 	if headings {
 		labelStyle = sidebarStyle(nil, pal.FgDim).Bold(true)
 		label = strings.ToUpper(label)
@@ -544,6 +555,13 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal chromekit.Palette, s
 	}
 	row += right + " "
 	return sidebarFit(row, cw, nil)
+}
+
+func sidebarSectionInk(pal chromekit.Palette) color.Color {
+	if pal.Depth == chromekit.Depth16 {
+		return pal.FgMute
+	}
+	return kitlook.Slot(pal, "list.section", ui.Neutral, pal.Canvas).Fg
 }
 
 func sidebarHeaderCutFront(right string, rw, room int) string {

@@ -6,6 +6,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -249,6 +250,85 @@ func TestPaletteFilters(t *testing.T) {
 	}
 }
 
+// TestPaletteMatch ranks with the host's matcher, so a word that is not in
+// a label finds the item, and marks the letters the matcher names.
+func TestPaletteMatch(t *testing.T) {
+	p := newPalette()
+	p.Match = func(q string, i int, pos []int) (int, []int, bool) {
+		if q == "new pane" && p.Items[i].Label == "New window" {
+			return 1, append(pos, 0, 1, 2), true
+		}
+		return 0, pos, false
+	}
+	typeText(p, "new pane")
+	if shown, _ := p.Count(); shown != 1 || p.Current() != 1 {
+		t.Fatalf("count %d, current %d, want New window alone", shown, p.Current())
+	}
+	if a := p.Update(ui.Key("enter")); a.Kind != ui.Activate || a.Index != 1 {
+		t.Fatalf("enter: %+v", a)
+	}
+	p.Update(ui.Key("ctrl+u"))
+	if shown, _ := p.Count(); shown != 4 {
+		t.Fatalf("cleared query shows %d", shown)
+	}
+}
+
+// TestPaletteHostPlaced draws a placed, titled palette with the host's
+// count, sigil and empty message, and maps screen rows back to items.
+func TestPaletteHostPlaced(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	p := newPalette()
+	p.Title, p.Sigil, p.Empty = "Command Palette", '›', "No matching commands"
+	p.At = cell.Rect{X: 4, Y: 2, W: 60, H: 16}
+	p.Counter = func(b []byte, shown, total int) []byte { return append(b, "all"...) }
+	p.Items[1].Label = "● New window"
+	p.Items[1].Tint = PaletteTint{At: 0, Len: len("●"), Tone: ui.Success}
+	p.Select(1)
+	p.Draw(f, f.Rect())
+	s := screen(f)
+	for _, want := range []string{"Command Palette", "› ● New window", "all", "esc  close"} {
+		if !contains(s, want) {
+			t.Fatalf("%q missing:\n%s", want, s)
+		}
+	}
+	if p.Current() != 1 {
+		t.Fatalf("current %d, want 1", p.Current())
+	}
+	found := false
+	for y := range f.Buf.H {
+		if p.ItemAt(y) == 1 {
+			found = true
+			if !contains(f.Buf.String(), "› ● New window") {
+				t.Fatal("row of item 1 not drawn")
+			}
+		}
+	}
+	if !found || p.ItemAt(0) != -1 {
+		t.Fatal("ItemAt does not map the rows")
+	}
+	typeText(p, "zzz")
+	f.Begin(t0.Add(2 * time.Second))
+	p.Draw(f, f.Rect())
+	if !contains(screen(f), "No matching commands") {
+		t.Fatalf("empty message missing:\n%s", screen(f))
+	}
+}
+
+// TestPaletteRefreshKeepsCursor keeps the cursor on its row when the host
+// refreshes the items with the same query.
+func TestPaletteRefreshKeepsCursor(t *testing.T) {
+	p := newPalette()
+	p.Select(3)
+	p.Refresh()
+	if p.Current() != 3 {
+		t.Fatalf("current %d after a refresh, want 3", p.Current())
+	}
+	typeText(p, "n")
+	if p.Current() == 3 && p.Items[3].Label != "New window" {
+		t.Fatalf("a new query kept the old cursor")
+	}
+}
+
 // TestPaletteRecent shows recent items first while the query is empty, and
 // not again in their own group.
 func TestPaletteRecent(t *testing.T) {
@@ -447,5 +527,60 @@ func TestFlatDepths(t *testing.T) {
 		if d != token.Color256 && !contains(screen(f), "╭") {
 			t.Fatalf("depth %v: no frame drawn", d)
 		}
+	}
+}
+
+// TestToastsGlide closes the middle toast of three. The toast above glides
+// down one row at a time into the room it leaves, no two toasts overlap on
+// the way, and the settled stack asks for no frame.
+func TestToastsGlide(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Full
+	var ts Toasts
+	for i := range 3 {
+		ts.Push(t0, Toast{Title: "note", Body: "body", ID: i, For: -1})
+	}
+	at := t0.Add(time.Second)
+	f.Begin(at)
+	ts.Draw(f, f.Rect())
+	if _, _, ok := f.End(); ok {
+		t.Fatal("a settled stack asked for a frame")
+	}
+	start, below := ts.list[0].rect.Y, ts.list[2].rect.Y
+	ts.Dismiss(at, 1)
+	last := start
+	for ms := 0; ms <= 600; ms += 10 {
+		f.Begin(at.Add(time.Duration(ms) * time.Millisecond))
+		ts.Draw(f, f.Rect())
+		f.End()
+		var shown []cell.Rect
+		for _, s := range ts.list {
+			if !s.rect.Empty() {
+				shown = append(shown, s.rect)
+			}
+		}
+		for i := range shown {
+			for j := i + 1; j < len(shown); j++ {
+				if !shown[i].Intersect(shown[j]).Empty() {
+					t.Fatalf("at %dms toasts overlap: %v %v", ms, shown[i], shown[j])
+				}
+			}
+		}
+		y := ts.list[0].rect.Y
+		if y < last || y > last+1 {
+			t.Fatalf("at %dms the top toast went from row %d to %d", ms, last, y)
+		}
+		last = y
+	}
+	if ts.Len() != 2 {
+		t.Fatalf("%d toasts left, want 2", ts.Len())
+	}
+	if gap := ts.list[1].rect.Y - (ts.list[0].rect.Y + ts.list[0].rect.H); gap != 2 || ts.list[1].rect.Y != below {
+		t.Fatalf("the stack left a gap of %d rows", gap)
+	}
+	f.Begin(at.Add(time.Second))
+	ts.Draw(f, f.Rect())
+	if _, _, ok := f.End(); ok {
+		t.Fatal("the stack asked for a frame after it settled")
 	}
 }

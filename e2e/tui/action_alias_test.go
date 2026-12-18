@@ -69,7 +69,7 @@ func TestAnOlderActionNameStillBindsTheAction(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "Y"); err != nil {
 		t.Fatalf("send prefix+Y: %v", err)
 	}
-	if err := term.WaitForText("tab section", uiTimeout); err != nil {
+	if err := waitHint(term, "tab section", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: ctrl+b Y, bound under the older name prefix_settings, did not open the settings page: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, artifactDir(t), "settings-by-older-name")

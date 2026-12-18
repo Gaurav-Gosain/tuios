@@ -123,14 +123,15 @@ func TestOverlayLayouts(t *testing.T) {
 			checkPaletteGrouped(t, term)
 
 			sendKeys(t, term, "w", "i", "n")
-			waitScreen(t, term, "the palette never filtered", "› win", "Navigation")
+			waitPaletteQuery(t, term, "win")
+			waitScreen(t, term, "the palette never filtered", "Navigation")
 			shot("palette-filtered")
 			checkPaletteFiltered(t, term)
 
 			sendKeys(t, term, "q", "q", "q")
 			waitScreen(t, term, "the palette never emptied", "No matching commands")
 			shot("palette-empty")
-			checkCentredEmpty(t, term, "No matching commands", "esc close")
+			checkCentredEmpty(t, term, "No matching commands", paletteEmptyHint(term))
 			closePalette(t, term, "after the empty state")
 
 			sendKeys(t, term, tuitest.Ctrl('b'))
@@ -164,12 +165,33 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 	if title < 0 {
 		t.Fatalf("no palette on screen\n%s", term.Snapshot())
 	}
-	col, w := longestRuleRun(s.Line(title + 3))
+	col, w := longestEdgeRun(s.Line(title + 3))
 	if w < 20 {
-		t.Fatalf("no search rule under the palette's title\n%s", term.Snapshot())
+		t.Fatalf("no search rule or field edge under the palette's title\n%s", term.Snapshot())
+	}
+	_, rows := s.Size()
+	if r := []rune(s.Line(title + 3)); col < len(r) && r[col] == '▀' {
+		col++
+		first, last := -1, -1
+		for y := title + 4; y < rows; y++ {
+			row := span(s.Line(y), col, col+w)
+			if strings.Contains(row, " close") {
+				break
+			}
+			if strings.TrimSpace(row) == "" {
+				continue
+			}
+			if first < 0 {
+				first = y
+			}
+			last = y
+		}
+		if first < 0 {
+			t.Fatalf("no rows in the palette's list\n%s", term.Snapshot())
+		}
+		return s, col, col + w, first, last
 	}
 	count := -1
-	_, rows := s.Size()
 	for y := title + 4; y < rows; y++ {
 		if strings.Contains(s.Line(y), " commands") || strings.TrimSpace(span(s.Line(y), col, col+w)) == "" {
 			count = y
@@ -192,6 +214,9 @@ func checkPaletteGrouped(t *testing.T, term *tuitest.Terminal) {
 	headers := 0
 	for y := first; y <= last; y++ {
 		row := cell(y)
+		if strings.TrimSpace(row) == "" {
+			continue
+		}
 		if strings.Contains(row, "[") {
 			t.Errorf("row %d carries a bracketed tag: %q\n%s", y, row, term.Snapshot())
 		}
@@ -215,6 +240,9 @@ func checkPaletteFiltered(t *testing.T, term *tuitest.Terminal) {
 	categories := 0
 	for y := first; y <= last; y++ {
 		row := span(s.Line(y), left, right)
+		if strings.TrimSpace(row) == "" {
+			continue
+		}
 		if strings.Contains(row, "[") {
 			t.Errorf("row %d carries a bracketed tag: %q\n%s", y, row, term.Snapshot())
 		}
@@ -234,6 +262,24 @@ func checkPaletteFiltered(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
+func waitPaletteQuery(t *testing.T, term *tuitest.Terminal, q string) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		y := rowWith(s, paletteTitle)
+		return y >= 0 && strings.Contains(s.Line(y+2), q)
+	}, uiTimeout); err != nil {
+		t.Fatalf("the palette's search line never showed %q: %v\n%s", q, err, term.Snapshot())
+	}
+}
+
+func paletteEmptyHint(term *tuitest.Terminal) string {
+	s := term.Screen()
+	if y := rowWith(s, paletteTitle); y >= 0 && isFieldEdge(s.Line(y+3)) && strings.Contains(s.Line(y+3), "▀") {
+		return ""
+	}
+	return "esc close"
+}
+
 func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint string) {
 	t.Helper()
 	s := term.Screen()
@@ -243,13 +289,14 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	}
 	_, rows := s.Size()
 	left, width := -1, 0
-	for r := y; r < rows; r++ {
-		if col, w := longestRuleRun(s.Line(r)); w > width {
-			left, width = col, w
-		}
+	for r := y - 1; r >= max(y-6, 0) && width < 20; r-- {
+		left, width = longestEdgeRun(s.Line(r))
+	}
+	for r := y; r < rows && width < 20; r++ {
+		left, width = longestRuleRun(s.Line(r))
 	}
 	if width < 20 {
-		t.Fatalf("no rule under %q\n%s", message, term.Snapshot())
+		t.Fatalf("no rule or field edge near %q\n%s", message, term.Snapshot())
 	}
 	line := s.Line(y)
 	text := strings.TrimSpace(span(line, left, left+width))
@@ -258,9 +305,12 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	if d := mid - (left + width/2); d < -1 || d > 1 {
 		t.Errorf("%q is centred on column %d, the body's middle is %d\n%s", text, mid, left+width/2, term.Snapshot())
 	}
+	if hint == "" {
+		return
+	}
 	hy := -1
 	for r := y + 1; r < min(y+4, rows); r++ {
-		if strings.Contains(span(s.Line(r), left, left+width), hint) {
+		if hintIn(span(s.Line(r), left, left+width), hint) {
 			hy = r
 			break
 		}
@@ -269,9 +319,13 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 		t.Fatalf("no %q under %q\n%s", hint, message, term.Snapshot())
 	}
 	hline := s.Line(hy)
-	hstart := runeCol(hline, hint)
-	if d := hstart + len(hint)/2 - (left + width/2); d < -1 || d > 1 {
-		t.Errorf("the hint %q is centred on column %d, the body's middle is %d\n%s", hint, hstart+len(hint)/2, left+width/2, term.Snapshot())
+	shown := hint
+	if k, l, ok := strings.Cut(hint, " "); ok && !strings.Contains(hline, hint) {
+		shown = k + "  " + l
+	}
+	hstart := runeCol(hline, shown)
+	if d := hstart + len(shown)/2 - (left + width/2); d < -1 || d > 1 {
+		t.Errorf("the hint %q is centred on column %d, the body's middle is %d\n%s", hint, hstart+len(shown)/2, left+width/2, term.Snapshot())
 	}
 }
 
@@ -308,10 +362,18 @@ func checkWhichKey(t *testing.T, term *tuitest.Terminal, wide bool) {
 	for x0 >= 0 && x1+1 < len(rule) && rule[x1+1] == '─' {
 		x1++
 	}
+	if x0 < 0 {
+		x0 = runeCol(s.Line(top), "prefix")
+		cols, _ := s.Size()
+		ground := s.Cell(x0, top).Bg
+		for x1 = x0; x1+1 < cols && s.Cell(x1+1, top).Bg == ground; x1++ {
+		}
+	}
 	bottom, blank := top, 0
 	for y := top + 2; y < rows && x0 >= 0 && blank < 2; y++ {
 		line := []rune(s.Line(y))
-		if x1 >= len(line) || strings.TrimFunc(string(line[x0:x1+1]), func(r rune) bool { return r == ' ' || r >= '─' && r <= '╿' }) == "" {
+		end := min(x1+1, len(line))
+		if x0 >= end || strings.TrimFunc(string(line[x0:end]), func(r rune) bool { return r == ' ' || r >= '─' && r <= '╿' }) == "" {
 			blank++
 			continue
 		}
@@ -394,9 +456,9 @@ func checkWhichKeyFramed(t *testing.T, term *tuitest.Terminal) {
 // hints of least weight as a whole, and "esc close" always keeps its label.
 //
 // The footer is "↵ go   @ # ! filter   ctrl+r rename   ctrl+d delete   esc
-// close", 63 cells. At 50 columns the panel's body is 46 wide: the short
-// modifiers and dropping "^d delete" are enough. At 44 and 40 "^r rename"
-// goes too.
+// close" with each key in a chip, 73 cells. At 58 columns the panel's body is
+// 54 wide: the short modifiers and dropping "^d delete" are enough. At 50 and
+// 46 "^r rename" goes too.
 //
 // How this could pass wrongly, written down first:
 //   - The footer could be read off a stale frame: it is read once go-to's
@@ -405,16 +467,16 @@ func checkWhichKeyFramed(t *testing.T, term *tuitest.Terminal) {
 //     is required to hold none of the hint keys.
 //
 // Negative control (NEGATIVE_CONTROLS.md): with footerRows wrapping as it did,
-// the 50-column case fails on the footer taking two rows and on "ctrl+r"
+// the 58-column case fails on the footer taking two rows and on "ctrl+r"
 // never becoming "^r".
 func TestHintFootersShortenInTiers(t *testing.T) {
 	cases := []struct {
 		cols       int
 		want, gone []string
 	}{
-		{cols: 50, want: []string{"^r rename", "esc close"}, gone: []string{"ctrl+", "^d"}},
-		{cols: 44, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
-		{cols: 40, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
+		{cols: 58, want: []string{"^r rename", "esc close"}, gone: []string{"ctrl+", "^d"}},
+		{cols: 50, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
+		{cols: 46, want: []string{"@ # ! filter", "esc close"}, gone: []string{"ctrl+", "^d", "^r"}},
 	}
 	for _, c := range cases {
 		t.Run(itoa(c.cols)+"cols", func(t *testing.T) {
@@ -440,14 +502,14 @@ func TestHintFootersShortenInTiers(t *testing.T) {
 			y := rowWith(s, "esc close")
 			_, rows := s.Size()
 			for r := rows - 1; r > y; r-- {
-				if strings.Contains(s.Line(r), "esc close") {
+				if hintIn(s.Line(r), "esc close") {
 					y = r
 					break
 				}
 			}
 			footer := s.Line(y)
 			for _, w := range c.want {
-				if !strings.Contains(footer, w) {
+				if !hintIn(footer, w) {
 					t.Errorf("the footer %q does not hold %q\n%s", footer, w, term.Snapshot())
 				}
 			}

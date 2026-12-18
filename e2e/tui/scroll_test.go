@@ -73,7 +73,7 @@ func TestScrollbackModeShowsEarlierOutput(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "["); err != nil {
 		t.Fatalf("enter copy mode: %v", err)
 	}
-	if err := term.WaitForText("y yank", uiTimeout); err != nil {
+	if err := waitHint(term, "y yank", uiTimeout); err != nil {
 		t.Fatalf("copy mode never opened: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys("g", "g"); err != nil {
