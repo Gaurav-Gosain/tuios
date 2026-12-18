@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/cellstr"
 	"tuios.dev/plot"
 	"tuios.dev/ui"
 	uichart "tuios.dev/ui/chart"
@@ -28,8 +29,12 @@ func runChart(args []string, sio IO) int {
 		return Usage
 	}
 	h := max(*height, 1)
-	if *kind == "spark" {
+	horizontal := *kind == "bar" && len(labels) > 0
+	switch {
+	case *kind == "spark":
 		h = 1
+	case horizontal:
+		h = len(values)
 	}
 	top := 0
 	if *title != "" {
@@ -43,7 +48,11 @@ func runChart(args []string, sio IO) int {
 		var g *plot.Grid
 		switch *kind {
 		case "bar":
-			g = plot.Bar{Values: values, Labels: labels, Axis: true, Horizontal: len(labels) > 0 && len(labels) <= h, Thin: true, Guide: true}.DrawTo(nil, w, h, uichart.Mode(f))
+			if horizontal {
+				hbars(f, 1, top, w, labels, values)
+				return
+			}
+			g = plot.Bar{Values: values, Labels: labels, Axis: true}.DrawTo(nil, w, h, uichart.Mode(f))
 		case "spark":
 			uichart.Sparkline(f, 1, top, w, values, ui.Accent)
 			return
@@ -87,4 +96,37 @@ func readNumbers(sc *bufio.Scanner) (labels []string, values []float64) {
 		labels = nil
 	}
 	return labels, values
+}
+
+func hbars(f *ui.Frame, x, y, w int, labels []string, values []float64) {
+	lw, vw, top := 0, 0, 0.0
+	texts := make([]string, len(values))
+	for i, v := range values {
+		lw = max(lw, cellstr.Width(labels[i]))
+		texts[i] = plot.Compact(v)
+		vw = max(vw, len(texts[i]))
+		top = max(top, v)
+	}
+	if top <= 0 {
+		top = 1
+	}
+	lw = min(lw, w/3)
+	room := max(w-lw-vw-2, 1)
+	bar, ink, label := f.Style(ui.TextTone, 0), f.Style(ui.TextInk, 0), f.Style(ui.TextMuted, 0)
+	full, half := "▄", "▖"
+	for i, v := range values {
+		row := y + i
+		f.TextCut(x, row, labels[i], label, lw)
+		halves := int(max(v, 0)/top*float64(room*2) + 0.5)
+		bx := x + lw + 1
+		for k := 0; k < halves/2; k++ {
+			f.Text(bx+k, row, full, bar, 1)
+		}
+		end := bx + halves/2
+		if halves%2 == 1 {
+			f.Text(end, row, half, bar, 1)
+			end++
+		}
+		f.Text(end+1, row, texts[i], ink, vw)
+	}
 }
