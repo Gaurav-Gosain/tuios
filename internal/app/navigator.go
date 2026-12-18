@@ -1045,5 +1045,19 @@ func (m *OS) NavigatorCloseSelected() tea.Cmd {
 	return nil
 }
 
+// NavigatorQuickKey goes to the visible row that key names, as tmux's
+// choose-tree does with its row numbers, and reports whether key is one.
+func (m *OS) NavigatorQuickKey(key string) bool {
+	i := navQuickRow(key)
+	if i < 0 {
+		return false
+	}
+	m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
+	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
+		m.NavigatorActivate(row)
+	}
+	return true
+}
+
 // NavigatorActivateSelected goes to the row under the cursor.
 func (m *OS) NavigatorActivateSelected() { m.NavigatorActivate(m.navigator.list.Cursor) }

@@ -56,6 +56,10 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NavigatorCycleLayout()
 	case "x":
 		return o, o.NavigatorCloseSelected()
+	default:
+		if o.NavigatorQuickKey(key) {
+			return o, o.TakeSidebarCmd()
+		}
 	}
 	return o, nil
 }
