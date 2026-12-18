@@ -55,10 +55,14 @@ type Textarea struct {
 	// once, with a notice, so the person reads what is left. NewTextarea
 	// turns it on.
 	StripInvisible bool
-	// HardwareCursor places the terminal's own cursor at the caret instead
-	// of drawing one, for input methods.
-	HardwareCursor bool
+	// Cursor says how the field shows its caret. The zero value uses the
+	// terminal's own cursor when the host shows one, and draws a caret when
+	// it does not.
+	Cursor ui.CursorMode
+	// CursorStyle is the shape and the blink of the caret.
+	CursorStyle ui.CursorStyle
 
+	blink   blink
 	top     int
 	follow  uint64
 	text    cell.Rect
@@ -179,6 +183,8 @@ func (t *Textarea) result(r behavior.Result) ui.Action {
 	switch r.Intent {
 	case behavior.IntentCopy:
 		return ui.Action{Kind: ui.Copy, Text: t.Clip()}
+	case behavior.IntentPaste:
+		return ui.Action{Kind: ui.Paste}
 	case behavior.IntentCut:
 		return ui.Action{Kind: ui.Cut, Text: t.Clip()}
 	case behavior.IntentEdgeUp, behavior.IntentEdgeDown:
@@ -317,15 +323,18 @@ func flatBox(f *ui.Frame, r cell.Rect, focused bool) {
 func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	tr := t.text
 	rows := t.TextEdit.Rows()
+	c := caretFor(f, focused, t.Cursor, t.CursorStyle, &t.blink, t.Ver())
 	if t.Empty() {
 		t.top = 0
 		x := tr.X
-		if focused && !t.HardwareCursor {
-			f.Set(x, tr.Y, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+		if focused && !c.terminal {
+			if c.drawn {
+				c.past(f, x, tr.Y)
+			}
 			x++
 		}
-		if focused && t.HardwareCursor {
-			f.Cursor(tr.X, tr.Y)
+		if c.terminal {
+			f.CursorStyled(tr.X, tr.Y, c.style)
 		}
 		f.TextCut(x, tr.Y, t.Placeholder, f.Style(slotInputHolder, 0), tr.X+tr.W-x)
 		return
@@ -349,7 +358,6 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	if !focused {
 		selSt = f.Style(slotInputSel, token.Selected)
 	}
-	block := f.Style(slotInputBlock, 0)
 	caretDrawn := false
 	for vr := 0; vr < tr.H && t.top+vr < len(rows); vr++ {
 		row := rows[t.top+vr]
@@ -370,8 +378,8 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 			if sel && on >= lo && on < hi {
 				st = selSt
 			}
-			if focused && !t.HardwareCursor && !sel && on == caret {
-				st = block
+			if c.drawn && !sel && on == caret {
+				st = c.on(f)
 				caretDrawn = true
 			}
 			plain := g.Kind != behavior.GlyphChip && g.Kind != behavior.GlyphTab
@@ -402,10 +410,10 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	if focused && crow >= t.top && crow < t.top+tr.H {
 		cx, cy := tr.X+min(ccol, tr.W), tr.Y+crow-t.top
 		switch {
-		case t.HardwareCursor:
-			f.Cursor(cx, cy)
-		case !caretDrawn && !sel:
-			f.Set(cx, cy, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+		case c.terminal:
+			f.CursorStyled(cx, cy, c.style)
+		case c.drawn && !caretDrawn && !sel:
+			c.past(f, cx, cy)
 		}
 	}
 	t.thumb = len(rows) > tr.H
