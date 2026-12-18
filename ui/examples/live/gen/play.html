@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="static/webterm.css">
     <link rel="stylesheet" href="static/terminal.css">
     <link rel="preload" href="static/fonts/JetBrainsMonoNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="app.wasm" as="fetch" type="application/wasm" crossorigin>
+    <link rel="preload" href="play.wasm" as="fetch" type="application/wasm" crossorigin>
     <script>{{CONFIG}}</script>
     <style>
         #settings-toggle { display: none !important; }
@@ -41,7 +41,7 @@
         #editor { flex: 1; min-height: 0; overflow: hidden; display: flex; }
         #editor textarea {
             flex: 1; resize: none; border: 0; outline: 0; padding: 10px 12px; tab-size: 2;
-            color: var(--sip-fg); background: var(--sip-bg); font: inherit; white-space: pre;
+            color: var(--sip-fg); background: var(--sip-bg); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
         }
         #editor .cm-editor { flex: 1; height: 100%; font-size: 13px; }
         #editor .cm-editor.cm-focused { outline: 0; }
@@ -109,6 +109,7 @@
   const EXAMPLES = {{EXAMPLES}};
   const CATALOG = {{CATALOG}};
   const STORE = "tml-play-doc";
+  window.liveWasm = "play.wasm";
   const $ = (id) => document.getElementById(id);
   const theme = document.documentElement.dataset.theme || "dark";
   let app = null;

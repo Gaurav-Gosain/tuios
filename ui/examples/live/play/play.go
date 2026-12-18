@@ -19,7 +19,7 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
-	"tuios.dev/ui/examples/gallery/app"
+	"tuios.dev/ui/examples/gallery/themes"
 	"tuios.dev/ui/token"
 )
 
@@ -131,7 +131,9 @@ func Start(w, h int, theme string, write func([]byte)) *Player {
 	return p
 }
 
-func fitted(theme string) *token.Fitted { return app.Fitted(app.ThemeIndex(theme), 0) }
+func fitted(theme string) *token.Fitted {
+	return token.MustDerive(themes.List[themes.Index(theme)].Seeds).Fit(token.TrueColor)
+}
 
 func (p *Player) newEncoder() {
 	p.enc = cell.NewEncoder(cell.DefaultCaps &^ cell.CapScroll)

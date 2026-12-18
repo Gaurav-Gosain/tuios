@@ -2,13 +2,14 @@
 // js/wasm. The sip client opens a WebSocket at "ws". This file replaces
 // that socket with one that talks to the gallery in memory, so a key never
 // leaves the page. Load it after wasm_exec.js and before terminal.js. A page
+// that sets window.liveWasm loads that file in place of app.wasm, and a page
 // that sets window.liveStart runs that function in place of galleryStart.
 "use strict";
 
 (() => {
   const Real = window.WebSocket;
   const go = new Go();
-  const ready = WebAssembly.instantiateStreaming(fetch("app.wasm"), go.importObject).then(({ instance }) => {
+  const ready = WebAssembly.instantiateStreaming(fetch(window.liveWasm || "app.wasm"), go.importObject).then(({ instance }) => {
     go.run(instance);
   });
   const enc = new TextEncoder();

@@ -35,8 +35,10 @@ see it live on the right.
   from the TML catalog.
 
 `play/` is the player. It draws a document with loom and reads the input
-of the terminal. `browser/` gives it to the page as `playStart`, in the
-same app.wasm as the gallery.
+of the terminal. `playwasm/` gives it to the page as `playStart`, in
+play.wasm. Only the playground page loads play.wasm, so the gallery page
+stays small. build.sh builds both wasm files with the `loom_nomermaid` tag.
+A mermaid block then shows its source under a note.
 
 ## How it works
 
