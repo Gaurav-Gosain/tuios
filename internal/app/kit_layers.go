@@ -17,6 +17,7 @@ type kitSurface struct {
 	prev  []kcell.Cell
 	gen   uint64
 	blank string
+	boxed bool
 }
 
 type kitLayers struct {
@@ -43,6 +44,7 @@ func (k *kitLayers) begin(id string, w, h int, pal chromekit.Palette, nerd bool)
 	f.Glyph = kitlook.Glyphs(nerd)
 	f.Begin(time.Now())
 	f.Buf.Fill(kcell.Rect{W: w, H: h}, kcell.Cell{Width: 1})
+	s.boxed = false
 	return f
 }
 

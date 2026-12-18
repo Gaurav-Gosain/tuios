@@ -280,6 +280,23 @@ func paletteEmptyHint(term *tuitest.Terminal) string {
 	return "esc close"
 }
 
+func fieldBoxRun(line string) (col, width int) {
+	runes := []rune(line)
+	for i, r := range runes {
+		if r != '╰' {
+			continue
+		}
+		j := i + 1
+		for j < len(runes) && runes[j] == '─' {
+			j++
+		}
+		if j < len(runes) && runes[j] == '╯' && j-i-1 > width {
+			col, width = i+1, j-i-1
+		}
+	}
+	return col, width
+}
+
 func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint string) {
 	t.Helper()
 	s := term.Screen()
@@ -294,6 +311,9 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	}
 	for r := y; r < rows && width < 20; r++ {
 		left, width = longestRuleRun(s.Line(r))
+	}
+	for r := y - 1; r >= max(y-10, 0) && width < 20; r-- {
+		left, width = fieldBoxRun(s.Line(r))
 	}
 	if width < 20 {
 		t.Fatalf("no rule or field edge near %q\n%s", message, term.Snapshot())

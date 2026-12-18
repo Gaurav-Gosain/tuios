@@ -125,6 +125,10 @@ func (p *listPicker) click(m *OS, i int) tea.Cmd {
 	return p.accept(m)
 }
 
+func (p *listPicker) parts(m *OS) func() (before, at, after string) {
+	return p.state(m).Query.Parts
+}
+
 func (p *listPicker) searchLine(m *OS, width int) string {
 	return searchLine(p.state(m), width, m.overlayUI())
 }
