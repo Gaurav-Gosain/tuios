@@ -45,7 +45,7 @@ func (fs *flags) parse(args []string) (int, bool) {
 func (fs *flags) open(h int) (*term.Host, int, bool) {
 	host, err := term.Open(term.Options{Height: h, Theme: themer(*fs.accent), Mouse: true})
 	if err != nil {
-		fmt.Fprintf(fs.io.Err, "kit %s: %v\n", fs.Name(), err)
+		fmt.Fprintf(fs.io.Err, "%s %s: %v\n", fs.io.prog, fs.Name(), err)
 		return nil, Usage, false
 	}
 	return host, 0, true

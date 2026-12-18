@@ -19,7 +19,24 @@ func runChoose(args []string, io IO) int {
 	fs := newFlags("choose", "choose [FLAGS] [ITEM...]",
 		"Choose items from a list and print them, one a line. With no ITEM, read the\n"+
 			"items from standard input, one a line. Type to filter the list.", io)
+	return choose(fs, args, io, false)
+}
+
+func runFilter(args []string, io IO) int {
+	fs := newFlags("filter", "filter [FLAGS] [ITEM...]",
+		"Type to find a line, then press enter to print it. With no ITEM, read the\n"+
+			"lines from standard input. With --free, enter prints the typed text when\n"+
+			"no line matches.", io)
+	return choose(fs, args, io, true)
+}
+
+func choose(fs *flags, args []string, io IO, filter bool) int {
 	header := fs.String("header", "", "a title above the list")
+	placeholder := fs.String("placeholder", "Type to filter", "the text an empty filter shows")
+	free := false
+	if filter {
+		fs.BoolVar(&free, "free", false, "print the typed text when no line matches")
+	}
 	multi := fs.Bool("multi", false, "let the person choose more than one item with space or tab")
 	rows := fs.Int("height", 10, "the most rows the list shows")
 	if code, ok := fs.parse(args); !ok {
@@ -36,10 +53,10 @@ func runChoose(args []string, io IO) int {
 		}
 	}
 	if len(items) == 0 {
-		fmt.Fprintln(io.Err, "kit choose: there are no items. Give them as arguments or on standard input.")
+		fmt.Fprintf(io.Err, "%s %s: there are no items. Give them as arguments or on standard input.\n", io.prog, fs.Name())
 		return Usage
 	}
-	c := &chooser{items: items, multi: *multi, header: *header, chosen: make([]bool, len(items))}
+	c := &chooser{items: items, multi: *multi, header: *header, placeholder: *placeholder, free: free, chosen: make([]bool, len(items))}
 	c.refilter()
 	shown := min(len(items), max(*rows, 1))
 	top := 1
@@ -62,6 +79,10 @@ func runChoose(args []string, io IO) int {
 	if err != nil || !done {
 		return Cancel
 	}
+	if c.typed != "" {
+		fmt.Fprintln(io.Out, c.typed)
+		return OK
+	}
 	n := 0
 	for i, on := range c.chosen {
 		if on {
@@ -76,13 +97,15 @@ func runChoose(args []string, io IO) int {
 }
 
 type chooser struct {
-	items  []string
-	multi  bool
-	header string
-	chosen []bool
-	query  []rune
-	col    behavior.Collection
-	list   kit.List[int]
+	items       []string
+	multi, free bool
+	header      string
+	placeholder string
+	typed       string
+	chosen      []bool
+	query       []rune
+	col         behavior.Collection
+	list        kit.List[int]
 }
 
 func (c *chooser) refilter() {
@@ -103,7 +126,7 @@ func (c *chooser) draw(f *ui.Frame) {
 	prompt := f.Style(ui.TextTone, 0)
 	f.Text(1, y, "›", prompt, 1)
 	if len(c.query) == 0 {
-		f.Text(3, y, "Type to filter", f.Style(ui.TextFaint, 0), w-4)
+		f.Text(3, y, c.placeholder, f.Style(ui.TextFaint, 0), w-4)
 	} else {
 		n := f.Text(3, y, string(c.query), f.Style(ui.TextInk, 0), w-4)
 		f.Set(3+n, y, '▏', prompt)
@@ -164,6 +187,10 @@ func (c *chooser) update(ev ui.Event) (done, stop bool) {
 	case ev.Is("enter"):
 		i := cur()
 		if i < 0 {
+			if c.free && len(c.query) > 0 {
+				c.typed = string(c.query)
+				return true, true
+			}
 			return false, false
 		}
 		if !c.multi || !c.any() {
