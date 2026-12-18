@@ -7,7 +7,17 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-func rowSnapshot(e *Emulator, y int) []uv.Cell {
+type stampedTerminal interface {
+	Write(p []byte) (int, error)
+	Resize(width, height int)
+	Width() int
+	Height() int
+	CellAt(x, y int) *uv.Cell
+	RowStamp(y int) RowStamp
+	RowCells(y int) uv.Line
+}
+
+func rowSnapshot(e stampedTerminal, y int) []uv.Cell {
 	out := make([]uv.Cell, e.Width())
 	for x := range out {
 		out[x] = *e.CellAt(x, y)
@@ -27,7 +37,7 @@ func sameRow(a, b []uv.Cell) bool {
 	return true
 }
 
-func checkStamps(t *testing.T, name string, e *Emulator, before []RowStamp, rows [][]uv.Cell) {
+func checkStamps(t *testing.T, name string, e stampedTerminal, before []RowStamp, rows [][]uv.Cell) {
 	t.Helper()
 	for y := range min(len(before), e.Height()) {
 		if !sameRow(rows[y], rowSnapshot(e, y)) && e.RowStamp(y) == before[y] {
@@ -36,7 +46,7 @@ func checkStamps(t *testing.T, name string, e *Emulator, before []RowStamp, rows
 	}
 }
 
-func snapshotAll(e *Emulator) ([]RowStamp, [][]uv.Cell) {
+func snapshotAll(e stampedTerminal) ([]RowStamp, [][]uv.Cell) {
 	stamps := make([]RowStamp, e.Height())
 	rows := make([][]uv.Cell, e.Height())
 	for y := range stamps {
@@ -112,19 +122,24 @@ func TestRowCellsMatchCellAt(t *testing.T) {
 // TestRowStampRandomWrites feeds random escape sequences and text and checks
 // after each one that no row changed under an unchanged stamp.
 func TestRowStampRandomWrites(t *testing.T) {
-	pieces := []string{
-		"abc", "x", "\xe4\xb8\x96", "\r\n", "\n", "\x1b[31m", "\x1b[m", "\x1b[2K", "\x1b[K", "\x1b[1K",
-		"\x1b[J", "\x1b[1J", "\x1b[2J", "\x1b[L", "\x1b[2M", "\x1b[3@", "\x1b[2P", "\x1b[4X",
-		"\x1b[S", "\x1b[2T", "\x1b[2;4r", "\x1b[r", "\x1b[?1049h", "\x1b[?1049l", "\x1bM", "\x1bD",
-		"\x1b[b", "\x1b#8", "\x1b[?6h", "\x1b[?6l", "\x1b[?69h\x1b[2;5s", "\x1b[?69l", "\t", "\x08",
-	}
 	for seed := range int64(8) {
-		randomWrites(t, rand.New(rand.NewSource(seed)), pieces)
+		randomWrites(t, rand.New(rand.NewSource(seed)), stampPieces)
 	}
 }
 
+var stampPieces = []string{
+	"abc", "x", "\xe4\xb8\x96", "\r\n", "\n", "\x1b[31m", "\x1b[m", "\x1b[2K", "\x1b[K", "\x1b[1K",
+	"\x1b[J", "\x1b[1J", "\x1b[2J", "\x1b[L", "\x1b[2M", "\x1b[3@", "\x1b[2P", "\x1b[4X",
+	"\x1b[S", "\x1b[2T", "\x1b[2;4r", "\x1b[r", "\x1b[?1049h", "\x1b[?1049l", "\x1bM", "\x1bD",
+	"\x1b[b", "\x1b#8", "\x1b[?6h", "\x1b[?6l", "\x1b[?69h\x1b[2;5s", "\x1b[?69l", "\t", "\x08",
+}
+
 func randomWrites(t *testing.T, rng *rand.Rand, pieces []string) {
-	e := NewEmulator(9, 6)
+	randomWritesOn(t, NewEmulator(9, 6), rng, pieces)
+}
+
+func randomWritesOn(t *testing.T, e stampedTerminal, rng *rand.Rand, pieces []string) {
+	t.Helper()
 	for i := range 3000 {
 		var input string
 		switch rng.Intn(5) {
