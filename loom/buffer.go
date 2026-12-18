@@ -16,6 +16,7 @@ type Buffer struct {
 	looks []look
 	gen   uint32
 	runes map[uint32]string
+	under cell.Color
 }
 
 type look struct {
@@ -127,6 +128,9 @@ func (b *Buffer) look(id uint16) *look {
 	}
 	st := tab.StyleOf(id)
 	l.st = uv.Style{Fg: fromCell(st.Fg), Bg: fromCell(st.Bg), Attrs: uvAttrs(st.Attrs)}
+	if b.under != 0 && st.Bg == b.under {
+		l.st.Bg = nil
+	}
 	if st.Underline != cell.NoUnderline {
 		l.st.Underline = uv.UnderlineSingle
 	}

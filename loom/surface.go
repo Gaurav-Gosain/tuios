@@ -14,6 +14,7 @@ import (
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 // Options configure a Surface. The zero value draws at truecolor with the
@@ -377,6 +378,15 @@ func (s *Surface) Render(w, h int) *Buffer {
 		s.w, s.h = w, h
 		s.full = true
 		s.resized = true
+	}
+	var under cell.Color
+	if t := s.pal.Theme(); t != nil && s.ground() == GroundNone {
+		under = cell.Color(t.Fill(token.Canvas, 0).Bg)
+	}
+	if under != s.out.under {
+		s.out.under = under
+		clear(s.out.looks)
+		s.out.b.TouchAll()
 	}
 	s.budget = tml.NewBudget()
 	if len(s.motions) > 0 || len(s.ghosts) > 0 {
