@@ -591,7 +591,6 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b right` | `terminal_focus_right` | Focus the pane to the right |
 | `ctrl+b Z` | `toggle_calm` | Calm mode |
 | `ctrl+b ?` | `toggle_help` | Toggle help |
-| `ctrl+b h` | `toggle_hover_help` | Explain the part of the screen under the pointer, or stop |
 | `ctrl+b g` | `toggle_scratch` | Show or hide the scratch terminal |
 | `ctrl+b B` | `toggle_spotlight` | Toggle spotlight |
 
@@ -1027,6 +1026,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `theme_picker` | Choose a theme |
 |  | `toggle_cache_stats` | Toggle cache statistics |
 |  | `toggle_focus_follows_mouse` | Toggle focus follows mouse |
+|  | `toggle_hover_help` | Explain the part of the screen under the pointer, or stop |
 |  | `toggle_logs` | Toggle log viewer |
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |

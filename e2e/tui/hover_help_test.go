@@ -22,11 +22,16 @@ const (
 
 const hhClose = "Ctrl+b h close"
 
+const hhBind = "\n[keybindings.prefix_mode]\ntoggle_hover_help = [\"h\"]\n"
+
 func hoverHelpStart(t *testing.T, config string) (*tuitest.Terminal, string) {
 	t.Helper()
 	base := t.TempDir()
 	if config != "" {
-		writeConfig(t, base, config)
+		writeConfig(t, base, config+hhBind)
+	} else {
+		pinPreV080Looks(t, base)
+		appendConfig(t, base, hhBind)
 	}
 	term := startIn(t, base, startOpts{})
 	waitBoot(t, term)
@@ -248,7 +253,7 @@ func TestHoverHelpExplainsAPaneAndItsParts(t *testing.T) {
 // smaller pane underneath was explained through the popup.
 func TestHoverHelpExplainsThePaneOnTop(t *testing.T) {
 	base := t.TempDir()
-	writeConfig(t, base, "[appearance]\nwindow_title_position = \"top\"\n")
+	writeConfig(t, base, "[appearance]\nwindow_title_position = \"top\"\n"+hhBind)
 	term := startIn(t, base, startOpts{args: []string{"new", "hh"}})
 	waitBoot(t, term)
 	newWindow(t, term)

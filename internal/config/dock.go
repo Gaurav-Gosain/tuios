@@ -37,7 +37,7 @@ const (
 	// Close, Help and Settings. It is drawn on the right.
 	DockComponentButtons = "buttons"
 	// DockComponentHelp is the "?" control. A click turns hover help on or
-	// off, as Ctrl+b h does, and the cell is lit while hover help is on. It
+	// off, as toggle_hover_help does, and the cell is lit while hover help is on. It
 	// is in no default list.
 	DockComponentHelp = "help"
 )

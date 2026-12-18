@@ -5775,7 +5775,7 @@ The built-in components are `mode`, `workspaces`, `trail`, `tape`, `windows`, `t
 
 `transfers` shows the copies between machines. It shows nothing while no copy exists. One copy is a bar and a percent, `[####--] 61%`. More copies are a count and a percent, `3 copies 42%`. `waiting` means a link is down. `1 failed` stays until you open the Copies panel. A click opens the [Copies panel](KEYBINDINGS.md#copies-between-machines).
 
-`help` shows `?`, which is in no default list. A click turns [hover help](KEYBINDINGS.md#hover-help) on or off, the same as `Ctrl+B h`. It is lit while hover help is on.
+`help` shows `?`, which is in no default list. A click turns [hover help](KEYBINDINGS.md#hover-help) on or off, the same as the `toggle_hover_help` action. It is lit while hover help is on.
 
 `[dock.clock]` takes `format`, a Go time layout. A layout without seconds refreshes once a minute. `session` shows the session name, the workspace and the pane, such as `main 2:1`. It is in no default list. `[dock.session]` takes `format`, with `{session}`, `{workspace}` and `{pane}`. It also takes the cell style keys `fg`, `bg`, `bold`, `cap_left` and `cap_right`. `[dock.custom.NAME]` takes the same style keys. Colours are `#rrggbb`. When the `center` list has a clock or a custom cell, the centre is at the middle of the terminal. A notification does not move it, and it does not shorten the minimized pane labels. On a crowded bar, the centre moves left to keep the cells on the right on the screen. Click a cut notification to read the full message.
 

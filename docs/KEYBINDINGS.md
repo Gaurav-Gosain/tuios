@@ -1086,7 +1086,9 @@ run it from the command palette.
 
 ## Hover help
 
-`Ctrl+B h` turns on hover help, and `Ctrl+B h` again turns it off. Hover help
+Hover help has no default key. To turn it on or off, run `toggle_hover_help`
+from the command palette, or click the `?` control on the dock. To bind a key,
+add `toggle_hover_help = ["h"]` to `[keybindings.prefix_mode]`. Hover help
 explains one part of the screen at a time. The explanation shows next to that
 part, above or below it, with no border. It says what the part is for, what it
 can show, the keys that act on it and the `tuios` commands that change it. A

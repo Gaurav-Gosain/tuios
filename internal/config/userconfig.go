@@ -1720,7 +1720,6 @@ func DefaultConfig() *UserConfig {
 				ActionEditScrollback:        {"E"},
 				ActionCopyLastOutput:        {"y"},
 				"set_note":                  {"I"},
-				ActionToggleHoverHelp:       {"h"},
 			},
 			WindowPrefix: map[string][]string{
 				"new_window":           {"n"},
@@ -3656,7 +3655,6 @@ var yieldingDefaults = map[string]bool{
 	"inbox_compare":        true,
 	"inbox_prompt_prev":    true,
 	"inbox_prompt_next":    true,
-	ActionToggleHoverHelp:  true,
 }
 
 func windowModeTables(cfg *UserConfig) map[string][]string {

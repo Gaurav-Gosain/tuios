@@ -4,7 +4,8 @@ package config
 // are read only while the explainer is up and no panel, prefix, menu, hints,
 // labels, capture or review owns the keyboard. Help is a view, not a mode:
 // every other key reaches the pane, so no default is a key a shell needs
-// unmodified. toggle_hover_help, under the leader, is the only way in and out.
+// unmodified. toggle_hover_help turns it on and off. It has no default key: bind
+// it by name, click the dock's ? control, or run it from the palette.
 const (
 	ActionToggleHoverHelp = "toggle_hover_help"
 	ActionHelpNext        = "help_next"
