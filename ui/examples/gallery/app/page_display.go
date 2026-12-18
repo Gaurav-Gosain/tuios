@@ -20,6 +20,7 @@ func newDisplayDemo() Demo {
 	addAvatars(d)
 	addBreadcrumb(d)
 	addPagination(d)
+	addSteps(d)
 	d.ring.set(0)
 	return d
 }
@@ -167,4 +168,33 @@ func addPagination(d *formsDemo) {
 			return pg.Update(ev)
 		},
 		func(on bool) { pg.Focused = on })
+}
+
+func addSteps(d *formsDemo) {
+	items := []string{"Plan", "Build", "Review", "Land"}
+	st := kit.Steps{ID: hit.Key("gallery.steps"), Name: "flow", Items: items, At: 1}
+	small := kit.Steps{Items: items, At: 1}
+	d.add(panel{title: "Steps", note: "←→ step", rows: func(int) int { return st.Height() + 2 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			st.Draw(f, cell.Rect{X: r.X, Y: r.Y, W: r.W, H: st.Height()})
+			small.At = st.At
+			f.TextCut(r.X, r.Y+3, "Narrow:", f.Style(ui.TextFaint, 0), 8)
+			small.Draw(f, cell.Rect{X: r.X + 8, Y: r.Y + 3, W: min(24, r.W-8), H: 1})
+		}},
+		func(ev ui.Event) ui.Action {
+			switch {
+			case ev.Is("right", "l"):
+				st.At = min(st.At+1, len(items))
+			case ev.Is("left", "h"):
+				st.At = max(st.At-1, 0)
+			default:
+				a := st.Update(ev)
+				if a.Kind == ui.Select {
+					st.At = a.Index
+				}
+				return a
+			}
+			return ui.Action{Kind: ui.Handled}
+		},
+		func(bool) {})
 }
