@@ -67,11 +67,7 @@ func (u *uvCells) style(s *uv.Style, l *uv.Link) uint16 {
 	if id, ok := u.styles[key]; ok {
 		return id
 	}
-	cs := uvStyle(s)
-	if l.URL != "" {
-		cs.Link = u.tab.Link(l.URL, linkParamID(l.Params))
-	}
-	id := u.tab.Style(cs)
+	id := vt.CellStyle(u.tab, s, l)
 	if len(u.styles) > 1<<14 {
 		clear(u.styles)
 	}

@@ -11,7 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
-	uv "github.com/charmbracelet/ultraviolet"
 	kcell "tuios.dev/cell"
 	"tuios.dev/vt"
 )
@@ -42,6 +41,10 @@ type paneDraw struct {
 	linkCols   int
 	linkStamps []vt.RowStamp
 	links      []bool
+	linkRow    []kcell.Cell
+	linkMap    vt.RowMap
+
+	rows vt.RowMap
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -49,7 +52,7 @@ type paneDraw struct {
 
 type rowStamper interface {
 	RowStamp(y int) vt.RowStamp
-	RowCells(y int) uv.Line
+	RowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *vt.RowMap) bool
 }
 
 func (m *OS) paneDrawFor(id string) *paneDraw {
@@ -319,9 +322,10 @@ func (m *OS) findsLinksInRows(st rowStamper, screen vt.Terminal, id string, rows
 		clear(pd.linkStamps)
 	}
 	found := false
+	pd.linkRow = slices.Grow(pd.linkRow[:0], cols)[:cols]
 	for y := range rows {
 		if s := st.RowStamp(y); s != pd.linkStamps[y] {
-			pd.links[y] = rowHasScheme(st.RowCells(y), cols)
+			pd.links[y] = st.RowInto(pd.linkRow, y, m.linkTable(), &pd.linkMap) && rowHasScheme(pd.linkRow)
 			pd.linkStamps[y] = s
 		}
 		found = found || pd.links[y]
@@ -329,14 +333,24 @@ func (m *OS) findsLinksInRows(st rowStamper, screen vt.Terminal, id string, rows
 	return found
 }
 
-func rowHasScheme(row uv.Line, cols int) bool {
-	prev2, prev1 := "", ""
-	for x := range min(cols, len(row)) {
-		c := row[x].Content
-		if prev2 == ":" && prev1 == "/" && c == "/" {
+func (m *OS) linkTable() *kcell.Table {
+	if m.linkTab == nil || m.linkTab.Styles() > maxFrameStyles || m.linkTab.Full() {
+		m.linkTab = kcell.NewTable()
+	}
+	return m.linkTab
+}
+
+func rowHasScheme(row []kcell.Cell) bool {
+	var prev2, prev1 uint32
+	for _, c := range row {
+		r := c.Rune
+		if c.Width == 0 || c.Flags != 0 {
+			r = 0
+		}
+		if prev2 == ':' && prev1 == '/' && r == '/' {
 			return true
 		}
-		prev2, prev1 = prev1, c
+		prev2, prev1 = prev1, r
 	}
 	return false
 }
@@ -427,7 +441,6 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
-	conv := m.uvCells.on(canvas.Tab)
 	for y := range n {
 		s := st.RowStamp(y)
 		if !fresh && s == pd.stamps[y] {
@@ -435,9 +448,7 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		}
 		pd.stamps[y] = s
 		line := canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols]
-		if src := st.RowCells(y); len(src) >= cols {
-			conv.row(line, src[:cols])
-		} else {
+		if !st.RowInto(line, y, canvas.Tab, &pd.rows) {
 			for x := range line {
 				line[x] = kcell.Blank
 			}

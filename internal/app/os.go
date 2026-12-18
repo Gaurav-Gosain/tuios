@@ -499,6 +499,7 @@ type OS struct {
 	renderCanvas        *frameCanvas
 	frameTab            *kcell.Table
 	textCells           *kcell.Buffer
+	linkTab             *kcell.Table
 	frameFx             frameStyles
 	uvCells             uvCells
 
