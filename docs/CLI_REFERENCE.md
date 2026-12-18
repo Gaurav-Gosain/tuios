@@ -7149,6 +7149,47 @@ The verbs behind these commands are `tml-open`, `tml-patch`, `tml-replace`,
 `tml-get`, `tml-list`, `tml-close`, `tml-place` and `tml-validate`, in
 [protocol.md](protocol.md). The events are `tml-event`.
 
+### `tuios kit`
+
+Ask questions and show data in a terminal, from a shell script. The answer
+goes to standard output. It works in any terminal, in a tuios pane, and over
+SSH. The same commands are in `kit`, a small binary of its own
+(`go install tuios.dev/ui/cli/cmd/kit@latest`).
+
+**Usage:**
+```bash
+tuios kit confirm [FLAGS] QUESTION
+tuios kit choose [FLAGS] [ITEM...]
+tuios kit table [FLAGS] < DATA
+tuios kit spin [FLAGS] -- COMMAND [ARGS...]
+tuios kit chart [FLAGS] < NUMBERS
+```
+
+Run `tuios kit COMMAND --help` for the flags of a command. Every command takes
+`--accent COLOUR`. `KIT_ACCENT` sets the accent for all commands.
+
+The exit status is 0 for yes or an answer, 1 for no, 2 for a bad command line
+and 130 for esc or ctrl+c. `tuios kit spin` exits with the status of its
+command.
+
+**Examples:**
+```bash
+# Ask before a deploy
+tuios kit confirm "Deploy to production?" && ./deploy.sh
+
+# Pick a branch
+branch=$(git branch --format='%(refname:short)' | tuios kit choose)
+
+# Run the tests with a spinner. The output shows only when they fail.
+tuios kit spin --title "Running tests" -- go test ./...
+
+# Sort and pick a row of a CSV file
+tuios kit table < pods.csv
+
+# Draw numbers as a bar chart
+printf 'mon 12\ntue 30\nwed 21\n' | tuios kit chart --kind bar
+```
+
 ### `tuios mermaid`
 
 Draw the Mermaid diagrams of a file in the terminal, or save them as SVG or PNG.
