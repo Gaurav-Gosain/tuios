@@ -8,8 +8,6 @@ import (
 	"tuios.dev/shot"
 )
 
-// bubbleDropLogo is the art the splash-shot test draws: a 65-column,
-// 12-row logo that fits the e2e screens.
 const bubbleDropLogo = ` ▄▄▄▄▄▄▄▄▄▄▄▄                  ▄▄▄▄                    ▄▄▄▄▄▄▄▄
 █▀          ▀█  ▄▄▄▄    ▄▄▄▄  █▀  ▀█     ▄▄▄▄▄▄      ▄█▀      ▀█▄
 █  ▀▀▀▀▀▀    █ █▀  ▀█  █▀  ▀█ █▄  ▄█   ▄█▀    ▀█▄   █▀  ▄▀▀▀    █
@@ -41,7 +39,6 @@ func TestSplashBubbleDropLogoShot(t *testing.T) {
 	if err := term.WaitForText("▓▓▄▄", bootTimeout); err != nil {
 		t.Fatalf("the splash never drew the custom logo: %v\n%s", err, term.Snapshot())
 	}
-	windowManagementMode(t, term)
 	dir := os.Getenv("TUIOS_E2E_FRAMES")
 	if dir == "" {
 		dir = "/tmp"
