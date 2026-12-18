@@ -31,7 +31,7 @@ func TestGotoWorkspaceRowKeepsItsFacts(t *testing.T) {
 		lines := strings.Split(content, "\n")
 		var row string
 		for _, ln := range lines {
-			if strings.Contains(ansiEscape.ReplaceAllString(ln, ""), "› 1 · ") {
+			if strings.Contains(ansiEscape.ReplaceAllString(ln, ""), "› 1 ·") {
 				row = ln
 				break
 			}
