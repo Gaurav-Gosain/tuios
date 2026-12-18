@@ -48,7 +48,7 @@ func menuOnScreen(t *testing.T, f *apptest.Fixture) (apptest.Box, string, []menu
 			text := strings.TrimSpace(panelRow(screen[y], b))
 			r := menuRow{y: y}
 			switch {
-			case text != "" && strings.Trim(text, "─") == "":
+			case strings.Trim(text, "─") == "":
 				r.sep = true
 			default:
 				text, r.selected = strings.CutPrefix(text, "›")

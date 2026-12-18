@@ -49,6 +49,15 @@ func (s *cellSink) emit(c *frameCanvas) int {
 	return s.buf.Len()
 }
 
+func screenFrameBytes(m *OS, sent *countWriter) int {
+	before := sent.n.Load()
+	m.renderSkipped = false
+	_ = m.View()
+	m.screen.Commit()
+	m.screen.Sync()
+	return int(sent.n.Load() - before)
+}
+
 func composeCells(tb testing.TB, m *OS) *frameCanvas {
 	c, _ := m.composeFrameParts()
 	if c == nil {
@@ -74,10 +83,14 @@ func BenchmarkKeystrokeFrameCells(b *testing.B) {
 						w.MarkContentDirty()
 					}
 					str := newFrameSink(realCols, realRows)
-					cells := newCellSink()
+					var sent countWriter
+					if path == "cells" {
+						m.UseScreen(&sent, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+						b.Cleanup(m.CloseScreen)
+					}
 					frame := func() int {
 						if path == "cells" {
-							return cells.emit(composeCells(b, m))
+							return screenFrameBytes(m, &sent)
 						}
 						return str.emit(string(m.composeView()))
 					}
@@ -108,7 +121,11 @@ func BenchmarkClientFrameCells(b *testing.B) {
 				m := floodOS(b, n, realCols, realRows)
 				rng := rand.New(rand.NewSource(2))
 				str := newFrameSink(realCols, realRows)
-				cells := newCellSink()
+				var sent countWriter
+				if path == "cells" {
+					m.UseScreen(&sent, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+					b.Cleanup(m.CloseScreen)
+				}
 				var out int
 				b.ReportAllocs()
 				for b.Loop() {
@@ -118,7 +135,7 @@ func BenchmarkClientFrameCells(b *testing.B) {
 						w.MarkContentDirty()
 					}
 					if path == "cells" {
-						out = cells.emit(composeCells(b, m))
+						out = screenFrameBytes(m, &sent)
 					} else {
 						out = str.emit(string(m.composeView()))
 					}
@@ -307,7 +324,8 @@ func BenchmarkLonePaneKeystroke(b *testing.B) {
 			}
 			frame := func() {
 				if path == "cells" {
-					_ = string(m.composeView())
+					m.renderSkipped = false
+					_ = m.View()
 					m.screen.Commit()
 					return
 				}

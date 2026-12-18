@@ -61,7 +61,7 @@ func TestKeyModeStaysOnStacksAndLeavesOnEsc(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "y"); err != nil {
 		t.Fatalf("send leader y: %v", err)
 	}
-	if err := term.WaitForText("esc leave", uiTimeout); err != nil {
+	if err := waitHint(term, "esc leave", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the dock never showed the mode chip: %v\n%s", err, term.Snapshot())
 	}
 	if !strings.Contains(term.Screen().Text(), "Resize") {
@@ -109,7 +109,7 @@ func TestKeyModeStaysOnStacksAndLeavesOnEsc(t *testing.T) {
 	}
 	waitForSettledGeometryIn(t, base, session, 3)
 	waitGone(t, term, "the once mode after y", "Resize > Split")
-	if !strings.Contains(term.Screen().Text(), "esc leave") {
+	if !hintIn(term.Screen().Text(), "esc leave") {
 		t.Fatalf("ASSERTION: resize turned off with the once mode above it\n%s", term.Snapshot())
 	}
 

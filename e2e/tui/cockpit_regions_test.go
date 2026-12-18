@@ -138,13 +138,13 @@ func TestCockpitRegions(t *testing.T) {
 	}
 	ckPress(t, term, "f")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "release-not") && strings.Contains(ckKeyBar(s), "esc clear search")
+		return !strings.Contains(s.Text(), "release-not") && hintIn(ckKeyBar(s), "esc clear search")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: f did not narrow the list, or esc does not say it clears it: %v\n%s", err, term.Snapshot())
 	}
 	ckPress(t, term, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "release-not") && strings.Contains(ckKeyBar(s), "esc close")
+		return strings.Contains(s.Text(), "release-not") && hintIn(ckKeyBar(s), "esc close")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: esc did not clear the filter: %v\n%s", err, term.Snapshot())
 	}

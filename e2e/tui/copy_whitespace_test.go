@@ -268,7 +268,7 @@ func TestCopyBlockSelection(t *testing.T) {
 			keys = append(keys, "l")
 		}
 		sendEach(t, term, append(keys, tuitest.Ctrl('v'))...)
-		if err := term.WaitForText("o corner", uiTimeout); err != nil {
+		if err := waitHint(term, "o corner", uiTimeout); err != nil {
 			t.Fatalf("ctrl+v did not start a block: %v\n%s", err, term.Snapshot())
 		}
 	}

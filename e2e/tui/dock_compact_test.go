@@ -304,7 +304,7 @@ func TestDockCompactFromTheSettingsPanel(t *testing.T) {
 				t.Fatalf("enter: %v", err)
 			}
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
-				return strings.Contains(selectedSettingsRow(s, "Compact dock"), "on ]")
+				return toggleShows(selectedSettingsRow(s, "Compact dock"), "on")
 			}, uiTimeout); err != nil {
 				t.Fatalf("enter did not turn Compact dock on: %v\n%s", err, term.Snapshot())
 			}

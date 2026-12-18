@@ -27,10 +27,14 @@ const (
 	CapUnderlineStyles
 	// CapBCE says erases fill with the current background colour.
 	CapBCE
+	// CapBackspace allows backspace to move the cursor left. Leave it out
+	// when the output passes through something that may not move the cursor
+	// for it.
+	CapBackspace
 )
 
 // DefaultCaps is what xterm-compatible terminals from the last years have.
-const DefaultCaps = CapECH | CapREP | CapScroll | CapSync | CapHyperlinks | CapUnderlineStyles | CapBCE
+const DefaultCaps = CapECH | CapREP | CapScroll | CapSync | CapHyperlinks | CapUnderlineStyles | CapBCE | CapBackspace
 
 // Cursor is where the terminal cursor goes after a frame.
 type Cursor struct {
@@ -43,6 +47,10 @@ type Cursor struct {
 // terminal and is not safe for concurrent use.
 type Encoder struct {
 	Caps Caps
+	// CallerCursor leaves showing and hiding the cursor to the caller: the
+	// encoder never writes DECTCEM and only moves the cursor to a visible
+	// Cursor after a frame.
+	CallerCursor bool
 
 	front *Buffer
 	tab   *Table
@@ -100,7 +108,7 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 	}
 	body := len(dst)
 	shown, hid := e.shown, false
-	if !sync && e.shown != 0 {
+	if !sync && e.shown != 0 && !e.CallerCursor {
 		dst = append(dst, "\x1b[?25l"...)
 		e.shown, hid = 0, true
 	}
@@ -166,6 +174,9 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 func bitIndex(b uint64) int { return bits.TrailingZeros64(b) }
 
 func (e *Encoder) cursorDone(cur Cursor) bool {
+	if e.CallerCursor {
+		return !cur.Visible || e.cx == cur.X && e.cy == cur.Y
+	}
 	if cur.Visible {
 		return e.shown == 1 && e.cx == cur.X && e.cy == cur.Y
 	}
@@ -173,6 +184,12 @@ func (e *Encoder) cursorDone(cur Cursor) bool {
 }
 
 func (e *Encoder) placeCursor(dst []byte, cur Cursor) []byte {
+	if e.CallerCursor {
+		if cur.Visible && cur.X >= 0 && cur.Y >= 0 && cur.X < e.front.W && cur.Y < e.front.H {
+			dst = e.move(dst, cur.X, cur.Y)
+		}
+		return dst
+	}
 	if !cur.Visible {
 		if e.shown != 0 {
 			dst = append(dst, "\x1b[?25l"...)
@@ -407,16 +424,17 @@ func (e *Encoder) move(dst []byte, x, y int) []byte {
 		return dst
 	}
 	best, how := cupCost(x, y), 0
+	bs := e.Caps&CapBackspace != 0
 	if e.cy >= 0 {
 		dy := y - e.cy
 		v := vCost(dy)
 		if e.cx >= 0 {
-			if c := v + hCost(e.cx, x); c < best {
+			if c := v + hCost(e.cx, x, bs); c < best {
 				best, how = c, 1
 			}
 		}
 		if dy >= 0 {
-			if c := 1 + dy + hCost(0, x); c < best {
+			if c := 1 + dy + hCost(0, x, bs); c < best {
 				how = 2
 			}
 		}
@@ -436,13 +454,13 @@ func (e *Encoder) move(dst []byte, x, y int) []byte {
 		dst = append(dst, 'H')
 	case 1:
 		dst = appendV(dst, y-e.cy)
-		dst = appendH(dst, e.cx, x)
+		dst = appendH(dst, e.cx, x, e.Caps&CapBackspace != 0)
 	case 2:
 		dst = append(dst, '\r')
 		for range y - e.cy {
 			dst = append(dst, '\n')
 		}
-		dst = appendH(dst, 0, x)
+		dst = appendH(dst, 0, x, e.Caps&CapBackspace != 0)
 	}
 	e.cx, e.cy = x, y
 	return dst
@@ -476,12 +494,12 @@ func vCost(dy int) int {
 	return csiCost(dy)
 }
 
-func hCost(from, to int) int {
+func hCost(from, to int, bs bool) int {
 	switch {
 	case to == from:
 		return 0
-	case to > from:
-		return csiCost(to - from)
+	case to > from || !bs:
+		return csiCost(max(to-from, from-to))
 	}
 	return min(from-to, csiCost(from-to))
 }
@@ -504,13 +522,13 @@ func appendV(dst []byte, dy int) []byte {
 	return dst
 }
 
-func appendH(dst []byte, from, to int) []byte {
+func appendH(dst []byte, from, to int, bs bool) []byte {
 	switch {
 	case to > from:
 		return appendCSI(dst, to-from, 'C')
 	case to < from:
 		n := from - to
-		if n <= csiCost(n) {
+		if bs && n <= csiCost(n) {
 			for range n {
 				dst = append(dst, '\b')
 			}

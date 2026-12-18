@@ -24,6 +24,7 @@ type grid struct {
 	protWin rowWindow[[]bool]
 
 	slab       []cell
+	epoch      uint64
 	tab        cellTables
 	tabGen     uint32
 	styleCap   int
@@ -37,6 +38,7 @@ type grid struct {
 type gridRow struct {
 	cells  []cell
 	mirror uv.Line
+	ver    uint64
 	lo, hi int32
 	live   bool
 	plain  bool
@@ -47,6 +49,7 @@ func (r *gridRow) touch(lo, hi int) {
 	if lo >= hi {
 		return
 	}
+	r.ver++
 	r.plain = false
 	if r.mirror == nil {
 		return
@@ -105,6 +108,7 @@ func (w *rowWindow[T]) scroll(cur []T, n int) []T {
 }
 
 func (g *grid) scrollWindow(n int) {
+	g.epoch = gridEpochs.Add(1)
 	g.rows = g.rowsWin.scroll(g.rows, n)
 	g.ext = g.extWin.scroll(g.ext, n)
 	g.wrap = g.wrapWin.scroll(g.wrap, n)
@@ -255,8 +259,42 @@ var zeroWidthCell = cell{w: 1, flags: cellNoText}
 
 func newGrid(width, height int) *grid {
 	g := &grid{rows: make([]gridRow, height), ext: make([]int, height), wrap: make([]rowFlag, height), width: width, readMu: new(sync.Mutex)}
+	g.epoch = gridEpochs.Add(1)
 	g.setCaps()
 	return g
+}
+
+var gridEpochs atomic.Uint64
+
+// RowStamp names one state of one row of a screen. Two stamps read for the
+// same row are equal only when no cell of that row changed in between, on
+// the same screen. A stamp read for another row or another screen means
+// nothing.
+type RowStamp struct{ epoch, ver uint64 }
+
+func (g *grid) rowStamp(y int) RowStamp {
+	if y < 0 || y >= len(g.rows) {
+		return RowStamp{}
+	}
+	return RowStamp{g.epoch, g.rows[y].ver}
+}
+
+func (g *grid) rowCells(y int) uv.Line {
+	if y < 0 || y >= len(g.rows) {
+		return nil
+	}
+	r := &g.rows[y]
+	if !r.live {
+		return nil
+	}
+	if atomic.LoadUint32(&r.ready) == 0 {
+		g.readMu.Lock()
+		if r.ready == 0 {
+			g.line(y)
+		}
+		g.readMu.Unlock()
+	}
+	return r.mirror
 }
 
 func (g *grid) raiseExt(y, end int) {
@@ -526,6 +564,7 @@ func (g *grid) SetCell(x, y int, c *uv.Cell) {
 	lo, hi := lineSet(r.cells, x, cc)
 	if r.mirror != nil && exact && c != nil && c.Width <= 1 && lo == x && hi == x+1 {
 		r.mirror[x] = *c
+		r.ver++
 		r.plain = false
 	} else {
 		r.touch(lo, hi)
@@ -584,6 +623,7 @@ func (g *grid) Resize(width, height int) {
 			g.prot = g.prot[:height]
 		}
 	}
+	g.epoch = gridEpochs.Add(1)
 	old, oldWidth := g.rows, g.width
 	live := false
 	for y := range min(height, len(old)) {
@@ -759,6 +799,7 @@ func (g *grid) InsertLineArea(y, n int, c *uv.Cell, area uv.Rectangle) {
 	}
 
 	if g.fullWidth(area) {
+		g.epoch = gridEpochs.Add(1)
 		rotateLeft(g.rows[y:end], end-n-y)
 		g.rotateExt(y, end, end-n)
 		g.blankRows(y, y+n, c)
@@ -795,6 +836,7 @@ func (g *grid) DeleteLineArea(y, n int, c *uv.Cell, area uv.Rectangle) {
 	}
 
 	if g.fullWidth(area) {
+		g.epoch = gridEpochs.Add(1)
 		rotateLeft(g.rows[y:end], n)
 		g.rotateExt(y, end, y+n)
 		g.blankRows(end-n, end, c)
@@ -1137,6 +1179,7 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 	tab := g.tab
 	tab.reset()
 	next := grid{
+		epoch:   gridEpochs.Add(1),
 		rows:    rows,
 		ext:     grow(g.ext, height),
 		wrap:    grow(g.wrap, height),
@@ -1190,6 +1233,7 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 }
 
 func (g *grid) release() {
+	g.epoch = gridEpochs.Add(1)
 	for y := range g.rows {
 		g.rows[y] = gridRow{}
 	}

@@ -124,7 +124,7 @@ func waitText(t *testing.T, term *tuitest.Terminal, what string, want ...string)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		for _, w := range want {
-			if !strings.Contains(text, w) {
+			if !hintIn(text, w) {
 				return false
 			}
 		}

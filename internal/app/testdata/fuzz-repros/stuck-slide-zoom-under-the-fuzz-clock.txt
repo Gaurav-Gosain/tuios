@@ -1,0 +1,9 @@
+# Motion on, tiling off, then zoom. The zoom slide took its start time from
+# the wall clock, while the model runs on its own clock, so under FuzzModel the
+# slide never landed and the oracle skipped the sliding pane.
+overlay-open 1
+key "enter"
+tiling
+zoom
+tick
+tick

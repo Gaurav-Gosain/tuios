@@ -60,7 +60,11 @@ func (m *OS) paletteLayout() (width, rows int, hints []overlay.Hint) {
 			preferred = min(paletteMaxVisible, len(req.Items)+1)
 		}
 	}
-	rows, hints = m.panelBody(preferred, 2+len(m.promptHead(width)), width, nil, m.paletteFooter())
+	extra := 2 + len(m.promptHead(width))
+	if m.kitPaletteOn() {
+		extra += 2
+	}
+	rows, hints = m.panelBody(preferred, extra, width, nil, m.paletteFooter())
 	return width, rows, hints
 }
 
@@ -152,6 +156,16 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 		count = fmt.Sprintf("%d of %d %s", len(filtered), total, kind)
 	}
+	if m.kitPaletteOn() {
+		title := "Command Palette"
+		if m.fileSearch {
+			title = "Search files"
+			if m.fileSearchTruncated {
+				title = "Search files (partial)"
+			}
+		}
+		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
+	}
 	lines = append(lines, searchWithCount(search, count, width, bg, pal))
 	if req := m.prompt.req; req != nil && req.Kind == session.PromptInput {
 		content, geo := overlay.Panel{Title: promptPanelTitle(req), Width: width, Body: strings.Join(lines, "\n"), Hints: hints}.Render(pal)
@@ -162,26 +176,16 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	start := m.paletteList.Scroll
 	end := min(start+visible, len(list))
 	if len(filtered) == 0 {
-		empty := overlay.Empty{Message: "No matching commands", Hint: overlay.Hint{Key: "esc", Label: "close"}}
+		empty := overlay.Empty{Message: m.paletteEmpty(), Hint: overlay.Hint{Key: "esc", Label: "close"}}
 		if m.prompt.req != nil {
 			empty = overlay.Empty{Message: "No matching items", Hint: overlay.Hint{Key: "esc", Label: "cancel"}}
 		}
-		if m.fileSearch {
-			switch {
-			case m.fileSearchScanning:
-				empty.Message = "Searching files..."
-			case m.fileSearchErr != "":
-				empty.Message = m.fileSearchErr
-			default:
-				empty.Message = "No matching files"
-			}
-		}
-		if keybinds, rest := splitPaletteKeybinds(m.paletteList.Query.String()); keybinds && !m.fileSearch && m.prompt.req == nil {
-			empty.Message = keybindPaletteHint(rest)
-		}
 		lines = append(lines, empty.Lines(width, visible, bg, pal)...)
 	} else {
-		headerStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+		headerStyle := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
+		if pal.Depth == chromekit.Depth16 {
+			headerStyle = overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+		}
 		for _, l := range list[start:end] {
 			if l.item < 0 {
 				lines = append(lines, headerStyle.Render(overlay.Truncate(l.header, width)))
@@ -196,10 +200,11 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	}
 
 	panel := overlay.Panel{
-		Title: "Command Palette",
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
+		Title:    "Command Palette",
+		Width:    width,
+		Body:     strings.Join(lines, "\n"),
+		Hints:    hints,
+		FieldRow: len(head) + 1,
 	}
 	if m.prompt.req != nil {
 		panel.Title = promptPanelTitle(m.prompt.req)
@@ -226,6 +231,26 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 	}
 	return content, geo, rows
+}
+
+func (m *OS) kitPaletteOn() bool {
+	return m.prompt.req == nil && !m.overlayUI().Framed
+}
+
+func (m *OS) paletteEmpty() string {
+	if m.fileSearch {
+		switch {
+		case m.fileSearchScanning:
+			return "Searching files..."
+		case m.fileSearchErr != "":
+			return m.fileSearchErr
+		}
+		return "No matching files"
+	}
+	if keybinds, rest := splitPaletteKeybinds(m.paletteList.Query.String()); keybinds {
+		return keybindPaletteHint(rest)
+	}
+	return "No matching commands"
 }
 
 func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, width, metaW int) string {

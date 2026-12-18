@@ -72,7 +72,7 @@ func TestReplyEditorShowsOneOverlayAtATime(t *testing.T) {
 	screen := func() string { return term.Screen().Text() }
 	listOpen := func() bool {
 		s := screen()
-		return strings.Contains(s, "pane  home/") && strings.Contains(s, "tab insert")
+		return strings.Contains(s, "pane  home/") && hintIn(s, "tab insert")
 	}
 	listRow := func() bool { return strings.Contains(screen(), "pane  home/") }
 	crashed := func() bool { return strings.Contains(screen(), "tuios hit a bug") }

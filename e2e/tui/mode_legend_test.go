@@ -24,7 +24,7 @@ func (s legendSize) name() string {
 }
 
 var legendSizes = []legendSize{
-	{cols: 60, rows: 20},
+	{cols: 64, rows: 20},
 	{cols: 80, rows: 24},
 	{cols: 80, rows: 24, depth: "16", env: []string{"TERM=xterm", "COLORTERM="}},
 	{cols: 200, rows: 50},
@@ -35,15 +35,19 @@ func checkKeyBold(t *testing.T, s tuitest.Screen, key, label string) {
 	_, rows := s.Size()
 	for y := rows - 1; y >= 0; y-- {
 		line := s.Line(y)
-		i := strings.Index(line, key+" "+label)
+		i := hintAt(line, key+" "+label)
 		if i < 0 {
 			continue
 		}
 		col := len([]rune(line[:i]))
-		if !s.Cell(col, y).Bold {
-			t.Errorf("the key %q is not bold on the dock: %q", key, line)
+		lc := col + len([]rune(key)) + 1
+		if !strings.Contains(line, key+" "+label) {
+			lc++
 		}
-		if s.Cell(col+len([]rune(key))+1, y).Bold {
+		if k := s.Cell(col, y); !k.Bold && k.Bg == s.Cell(lc, y).Bg {
+			t.Errorf("the key %q is neither bold nor in a chip on the dock: %q", key, line)
+		}
+		if s.Cell(lc, y).Bold {
 			t.Errorf("the label %q is bold like its key, so the two read as one: %q", label, line)
 		}
 		return
@@ -73,7 +77,7 @@ func legendVocabulary(items []legendItem) map[string]bool {
 
 func legendShown(row string, it legendItem) bool {
 	for _, k := range append([]string{it.key}, it.short...) {
-		if strings.Contains(row, k+" "+it.label) {
+		if hintIn(row, k+" "+it.label) {
 			return true
 		}
 	}
@@ -175,7 +179,7 @@ func waitLegendRow(t *testing.T, term *tuitest.Terminal, what string, ok func(st
 	return row
 }
 
-// TestHintsModeLegend opens hints mode at 60, 80 and 200 columns and reads
+// TestHintsModeLegend opens hints mode at 64, 80 and 200 columns and reads
 // the legend off the dock: no word cut, the copy key and esc always there,
 // and every key at 200 columns. The old message is not on the screen at all.
 func TestHintsModeLegend(t *testing.T) {
@@ -184,18 +188,18 @@ func TestHintsModeLegend(t *testing.T) {
 			term := startLegend(t, size)
 			dir := artifactDir(t)
 			runInShell(t, term, "echo https://example.com/legend ; echo LEGEND\"\"-READY", "LEGEND-READY", shellTimeout)
-			if row := dockRow(term.Screen()); strings.Contains(row, "label copy") {
+			if row := dockRow(term.Screen()); hintIn(row, "label copy") {
 				t.Fatalf("the legend is on the dock before hints mode opened: %q", row)
 			}
 
 			openHints(t, term)
 			row := waitLegendRow(t, term, "no hints legend on the dock", func(r string) bool {
-				return strings.Contains(r, "label copy") && strings.Contains(r, "HINTS")
+				return hintIn(r, "label copy") && strings.Contains(r, "HINTS")
 			})
 			saveArtifact(t, term, dir, "hints-open")
 			checkLegend(t, row, hintsLegendItems, []string{"label", "?", "esc"}, size.cols >= 80, size.cols >= 200)
 			checkKeyBold(t, term.Screen(), "label", "copy")
-			if size.cols <= 60 && legendShown(row, hintsLegendItems[1]) && legendShown(row, hintsLegendItems[2]) {
+			if size.cols <= 64 && legendShown(row, hintsLegendItems[1]) && legendShown(row, hintsLegendItems[2]) {
 				t.Errorf("at %d columns the legend kept every key, so this width tests no fitting: %q", size.cols, row)
 			}
 			if strings.Contains(term.Snapshot(), "Type a label") {
@@ -206,7 +210,7 @@ func TestHintsModeLegend(t *testing.T) {
 				t.Fatalf("send esc: %v", err)
 			}
 			waitLegendRow(t, term, "the legend stayed after esc closed hints mode", func(r string) bool {
-				return !strings.Contains(r, "label copy") && !strings.Contains(r, "HINTS")
+				return !hintIn(r, "label copy") && !strings.Contains(r, "HINTS")
 			})
 			saveArtifact(t, term, dir, "hints-closed")
 		})
@@ -220,7 +224,7 @@ func TestHintsHelpKeyListsAllKeys(t *testing.T) {
 	term := startLegend(t, legendSize{cols: 80, rows: 24})
 	runInShell(t, term, "echo https://example.com/legend ; echo LEGEND\"\"-READY", "LEGEND-READY", shellTimeout)
 	openHints(t, term)
-	waitLegendRow(t, term, "no hints legend on the dock", func(r string) bool { return strings.Contains(r, "label copy") })
+	waitLegendRow(t, term, "no hints legend on the dock", func(r string) bool { return hintIn(r, "label copy") })
 	if err := term.SendKeys("?"); err != nil {
 		t.Fatalf("send ?: %v", err)
 	}
@@ -266,7 +270,7 @@ var copyVisualLegendItems = []legendItem{
 	{key: "ctrl+c", short: []string{"^c"}, label: "quit"},
 }
 
-// TestCopyModeLegend enters copy mode at 60, 80 and 200 columns, then starts
+// TestCopyModeLegend enters copy mode at 64, 80 and 200 columns, then starts
 // a selection, and reads each legend off the dock by the same rule.
 func TestCopyModeLegend(t *testing.T) {
 	for _, size := range legendSizes {
@@ -282,7 +286,7 @@ func TestCopyModeLegend(t *testing.T) {
 				t.Fatalf("send leader [: %v", err)
 			}
 			row := waitLegendRow(t, term, "no copy mode legend on the dock", func(r string) bool {
-				return strings.Contains(r, "y yank") && strings.Contains(r, "quit")
+				return hintIn(r, "y yank") && strings.Contains(r, "quit")
 			})
 			saveArtifact(t, term, dir, "copy-normal")
 			checkLegend(t, row, copyLegendItems, []string{"y", "q/enter/esc"}, size.cols >= 80, size.cols >= 200)
@@ -291,7 +295,7 @@ func TestCopyModeLegend(t *testing.T) {
 				t.Fatalf("send v: %v", err)
 			}
 			row = waitLegendRow(t, term, "no visual legend on the dock", func(r string) bool {
-				return strings.Contains(r, "y yank") && strings.Contains(r, "cancel")
+				return hintIn(r, "y yank") && strings.Contains(r, "cancel")
 			})
 			saveArtifact(t, term, dir, "copy-visual")
 			checkLegend(t, row, copyVisualLegendItems, []string{"y", "esc"}, size.cols >= 80, size.cols >= 200)

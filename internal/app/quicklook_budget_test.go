@@ -57,8 +57,8 @@ func TestQuickLookFrameAllocationBudget(t *testing.T) {
 	}
 
 	before := render()
-	if !strings.Contains(before, "╭") {
-		t.Fatalf("the panel is not framed in the rounded border:\n%s", ansi.Strip(before))
+	if !strings.Contains(ansi.Strip(before), "main.go") {
+		t.Fatalf("the panel does not name its file:\n%s", ansi.Strip(before))
 	}
 	if n := testing.AllocsPerRun(10, func() { _ = render() }); n > 0 {
 		t.Errorf("a quick look frame with nothing changed made %.0f allocations, want 0", n)
@@ -73,6 +73,7 @@ func TestQuickLookFrameAllocationBudget(t *testing.T) {
 		t.Errorf("after a scroll of one line the first code row is %q, want line 2", row)
 	}
 
+	m.Settings.FramePanels = true
 	m.Settings.BorderStyle = "double"
 	syncOverlaySettings(&m.Settings)
 	after = render()

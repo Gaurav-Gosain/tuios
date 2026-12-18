@@ -934,6 +934,14 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `leave_mode` | Turn off the key mode on top |
 |  | `look_picker` | Choose a look: a theme with its borders and dock |
 |  | `mark_pane` | Mark the focused pane, or clear the mark |
+|  | `move_divider_down_20` | Move the pane divider down by 20 |
+|  | `move_divider_down_5` | Move the pane divider down by 5 |
+|  | `move_divider_left_20` | Move the pane divider left by 20 |
+|  | `move_divider_left_5` | Move the pane divider left by 5 |
+|  | `move_divider_right_20` | Move the pane divider right by 20 |
+|  | `move_divider_right_5` | Move the pane divider right by 5 |
+|  | `move_divider_up_20` | Move the pane divider up by 20 |
+|  | `move_divider_up_5` | Move the pane divider up by 5 |
 |  | `move_workspace_left` | Swap this workspace with the one before it |
 |  | `move_workspace_right` | Swap this workspace with the one after it |
 |  | `multi_copy_mode` | Copy mode in every pane of the multifocus set |

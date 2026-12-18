@@ -94,6 +94,7 @@ type Fitted struct {
 	ground RGB
 	inkRGB RGB
 	ansi   [16]RGB
+	exact  exact
 }
 
 // Depth is the depth the theme was fitted for.
@@ -162,6 +163,9 @@ func (f *Fitted) On(bg RGB) Inks {
 // Fit resolves the theme for depth d.
 func (t *Theme) Fit(d Depth) *Fitted {
 	f := &Fitted{depth: d, dark: t.dark, ground: t.ground, inkRGB: t.ink, ansi: t.ansi}
+	if d == TrueColor {
+		f.exact = t.exact
+	}
 	switch d {
 	case Color16, NoColor:
 		f.fit16(t, d == NoColor)
@@ -375,11 +379,14 @@ func (f *Fitted) fitColor(t *Theme) {
 					avoid = append(avoid, f.fill[g][p].Bg.Index())
 				}
 				dir := 0.0
-				if s&(Hover|Pressed) != 0 {
+				if len(avoid) > 0 {
 					dir = 1
 					if t.ink.Lab().L < XTerm[avoid[0]].Lab().L {
 						dir = -1
 					}
+				}
+				if s&Pressed != 0 && !t.dark && t.raises(bg[g][0]) {
+					dir = 1
 				}
 				if s&Selected != 0 && s != Selected {
 					if v, ok := sameFamily(bg[g][s], f.fill[g][Selected].Bg.Index(), avoid, XTerm[avoid[0]].Lab().L, dir); ok {
@@ -483,6 +490,19 @@ func (f *Fitted) fitColor(t *Theme) {
 }
 
 func (f *Fitted) inks(b RGB) Inks {
+	x := &f.exact
+	if x.on {
+		in := Inks{Fg: Pen{Color: Truecolor(f.inkRGB)}}
+		in.Muted = Pen{Color: f.readable(Mix(f.inkRGB, b, 0.38), b, floorMuted)}
+		if x.hasMuted {
+			in.Muted.Color = Truecolor(x.muted)
+		}
+		in.Faint = Pen{Color: f.readable(Mix(f.inkRGB, b, 0.62), b, floorFaint)}
+		if x.hasFaint {
+			in.Faint.Color = Truecolor(x.faint)
+		}
+		return in
+	}
 	fg := f.readable(f.inkRGB, b, floorFg)
 	fgRGB := f.Shown(fg)
 	return Inks{

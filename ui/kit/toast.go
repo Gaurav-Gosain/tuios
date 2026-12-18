@@ -41,6 +41,7 @@ const MaxToasts = 3
 type toastState struct {
 	Toast
 	p       motion.Presence
+	slot    motion.Presence
 	until   time.Time
 	left    time.Duration
 	held    bool
@@ -51,8 +52,9 @@ type toastState struct {
 }
 
 // Toasts is a stack of notes at the bottom right. At most MaxToasts show;
-// the rest wait. A toast slides in from the edge and leaves when its time is
-// up. The pointer over a toast holds its timer. A click on the toast runs
+// the rest wait. A toast rises and fades in while the stack opens room for
+// it. When its time is up it slides out to the edge, then its room closes
+// and the toasts above glide down. The pointer over a toast holds its timer. A click on the toast runs
 // its action, a click on the close mark dismisses it.
 type Toasts struct {
 	// ID is the hit id of the stack. Toasts take ids under it.
@@ -74,7 +76,11 @@ func (t *Toasts) dur(d time.Duration) time.Duration {
 // Push adds a toast at now. It shows at once when fewer than MaxToasts show.
 func (t *Toasts) Push(now time.Time, n Toast) {
 	t.last = now
-	t.list = append(t.list, toastState{Toast: n, p: motion.Presence{Dur: motion.Fast, Ease: motion.OutCubic}})
+	t.list = append(t.list, toastState{
+		Toast: n,
+		p:     motion.Presence{Dur: motion.Base, Ease: motion.OutCubic},
+		slot:  motion.Presence{Dur: motion.Base, Ease: motion.InOutCubic},
+	})
 	t.promote(now)
 }
 
@@ -83,6 +89,7 @@ func (t *Toasts) Dismiss(now time.Time, id int) {
 	for i := range t.list {
 		if t.list[i].ID == id && !t.list[i].gone {
 			t.list[i].gone = true
+			t.list[i].held = false
 			t.list[i].p.Hide(now)
 		}
 	}
@@ -104,6 +111,7 @@ func (t *Toasts) promote(now time.Time) {
 				continue
 			}
 			d := t.dur(s.For)
+			s.slot.Show(now)
 			if d < 0 {
 				s.p.Show(now)
 				s.until = now.Add(1<<62 - 1)
@@ -116,12 +124,20 @@ func (t *Toasts) promote(now time.Time) {
 	}
 }
 
-func (t *Toasts) prune(now time.Time) {
+func (t *Toasts) prune(now time.Time, lvl motion.Level) {
 	k := 0
 	for i := range t.list {
 		s := t.list[i]
 		if !s.until.IsZero() && !s.held && !s.p.Visible(now) {
-			continue
+			if s.slot.Shown(now) {
+				if lvl != motion.Full {
+					s.slot.Dur = 0
+				}
+				s.slot.Hide(s.p.Settles(now))
+			}
+			if !s.slot.Visible(now) {
+				continue
+			}
 		}
 		t.list[k] = s
 		k++
@@ -196,16 +212,20 @@ func (t *Toasts) Update(ev ui.Event) ui.Action {
 	return ui.Action{}
 }
 
-// Draw draws the stack at the bottom right of r, newest at the bottom.
+// Draw draws the stack at the bottom right of r, newest at the bottom. Each
+// toast holds a slot of its height and a gap. A slot opens as its toast
+// comes in and closes after its toast has left, so the others move over
+// the same frames and never jump or overlap.
 func (t *Toasts) Draw(f *ui.Frame, r cell.Rect) {
 	t.last = f.Now
-	t.prune(f.Now)
+	t.prune(f.Now, f.Motion)
 	w := t.Width
 	if w == 0 {
 		w = 36
 	}
 	w = min(w, r.W-2)
-	bottom := r.Y + r.H - 3
+	bottom := r.Y + r.H - 1
+	room := r.Intersect(f.ClipRect())
 	for i := len(t.list) - 1; i >= 0; i-- {
 		s := &t.list[i]
 		if s.until.IsZero() {
@@ -214,38 +234,55 @@ func (t *Toasts) Draw(f *ui.Frame, r cell.Rect) {
 		if at, ok := s.p.Next(f.Now); ok {
 			f.Wake(at)
 		}
-		if !s.held && !s.gone && s.until.After(f.Now) {
+		if at, ok := s.slot.Next(f.Now); ok {
+			f.Wake(at)
+		}
+		if !s.held && !s.gone && s.For >= 0 && s.until.After(f.Now) {
 			f.Wake(s.until)
 		}
 		h := 2
 		if s.Body == "" {
 			h = 1
 		}
-		mo := f.Motion.Mover(s.p.Value(f.Now))
-		box := cell.Rect{X: r.X + r.W - w - 2, Y: bottom - h + 1, W: w, H: h}
-		box.X += int((1 - mo.Pos) * float64(w+3))
-		s.rect = box
-		bottom -= h + 2
-		if box.X >= r.X+r.W {
+		rows := h + 2
+		if f.Motion == motion.Full {
+			rows = int(float64(rows)*s.slot.Value(f.Now) + 0.5)
+		} else if !s.slot.Shown(f.Now) {
+			rows = 0
+		}
+		top := bottom - rows + 1
+		bottom -= rows
+		v := s.p.Value(f.Now)
+		if v <= 0 || (f.Motion == motion.Off && !s.p.Shown(f.Now)) {
+			s.rect = cell.Rect{}
 			continue
 		}
-		t.drawOne(f, s, box, i, mo.Alpha)
+		mo := f.Motion.Mover(v)
+		alpha := mo.Alpha
+		if f.Motion == motion.Full {
+			alpha = min(1, v*1.5)
+		}
+		box := cell.Rect{X: r.X + r.W - w - 2, Y: top, W: w, H: h}
+		if !s.p.Shown(f.Now) {
+			box.X += int((1 - mo.Pos) * float64(w+3))
+		}
+		s.rect = box.Intersect(room)
+		if s.rect.Empty() {
+			continue
+		}
+		t.drawOne(f, s, box, s.rect, i, alpha)
 	}
 }
 
-func (t *Toasts) drawOne(f *ui.Frame, s *toastState, r cell.Rect, i int, alpha float64) {
-	clip := r.Intersect(f.Rect())
-	if clip.Empty() {
-		return
-	}
+func (t *Toasts) drawOne(f *ui.Frame, s *toastState, r, vis cell.Rect, i int, alpha float64) {
 	fd := &s.fd
 	faded := false
 	if alpha < 1 {
-		faded = fd.begin(f, cell.Rect{X: r.X, Y: r.Y - 1, W: r.W + 1, H: r.H + 2}, alpha)
+		faded = fd.begin(f, cell.Rect{X: vis.X, Y: vis.Y - 1, W: vis.W + 1, H: vis.H + 2}, alpha)
 	}
-	prev := surface(f, r)
+	prev := surface(f, vis)
 	id := t.ID.Sub(i)
-	f.Region(hit.Region{Rect: r, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
+	f.Region(hit.Region{Rect: vis, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
 	icon := s.Icon
 	if icon == 0 {
 		icon = toneIcon(s.Tone)

@@ -18,8 +18,8 @@ var frameCheckState struct {
 	scratch *frameCanvas
 }
 
-func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bool, grounds *frameGrounds, desktop ground, pane *directPane, kept bool) {
-	if frameCheckPath == "" || pane == nil {
+func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bool, grounds *frameGrounds, desktop ground, panes []directPane, kept bool) {
+	if frameCheckPath == "" || len(panes) == 0 {
 		return
 	}
 	s := &frameCheckState
@@ -35,31 +35,43 @@ func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bo
 	held := m.heldSource(canvas, kept)
 	fresh.ClearTo(desktop)
 	area := fresh.Bounds()
-	paneDrawn := false
+	var drawn uint64
 	for _, cl := range ordered {
 		if cl.layer == nil || !cl.bounds.Overlaps(area) {
 			continue
 		}
 		m.drawComposedLayer(fresh, cl, painted, grounds, area)
-		if !paneDrawn && cl.layer.GetID() == pane.w.ID {
-			m.paneCells(fresh, pane, false, nil, held)
-			paneDrawn = true
+		if cl.direct == 0 {
+			continue
+		}
+		if bit := uint64(1) << (cl.direct - 1); drawn&bit == 0 {
+			paneText(fresh, &panes[cl.direct-1], held, m)
+			drawn |= bit
 		}
 	}
-	if !paneDrawn {
-		m.paneCells(fresh, pane, false, nil, held)
+	if len(panes) == 1 && panes[0].lone && drawn == 0 {
+		paneText(fresh, &panes[0], held, m)
 	}
 	for y := range canvas.Lines {
 		for x := range canvas.Lines[y] {
 			a, b := &canvas.Lines[y][x], &fresh.Lines[y][x]
 			if !a.Equal(b) {
 				s.written++
-				reportFrameMiss(fmt.Sprintf("frame differs from a fresh compose at cell %d,%d (kept %v): drawn %q %+v, fresh %q %+v (%d layers)\n",
-					x, y, kept, a.Content, a.Style, b.Content, b.Style, len(ordered)-1))
+				reportFrameMiss(fmt.Sprintf("frame differs from a fresh compose at cell %d,%d (kept %v, %d panes from cells): drawn %q %+v, fresh %q %+v (%d layers)\n",
+					x, y, kept, len(panes), a.Content, a.Style, b.Content, b.Style, len(ordered)-1))
 				return
 			}
 		}
 	}
+}
+
+func paneText(fresh *frameCanvas, d *directPane, held *uv.Buffer, m *OS) {
+	if d.held {
+		m.paneCells(fresh, d, false, nil, held)
+		return
+	}
+	r := paneContentRect(d.w).Intersect(fresh.Bounds())
+	uv.NewStyledString(d.w.Terminal.Render()).Draw(fresh, r)
 }
 
 func reportFrameMiss(line string) {

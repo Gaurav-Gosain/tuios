@@ -260,7 +260,7 @@ func checkSheet(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, run chro
 	top, bottom := -1, rowWith(s, "Start agent")
 	_, rows := s.Size()
 	for y := range rows {
-		if l := s.Line(y); strings.Contains(l, "New agent") && strings.Contains(l, "esc close") {
+		if l := s.Line(y); strings.Contains(l, "New agent") && hintIn(l, "esc close") {
 			top = y
 			break
 		}

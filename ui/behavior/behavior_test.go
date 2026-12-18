@@ -112,6 +112,41 @@ func TestCollectionWords(t *testing.T) {
 	}
 }
 
+// TestCollectionFilterFunc ranks with the host's matcher: an alias matches
+// an item whose label does not hold the query, and the positions it gives
+// come back with the match.
+func TestCollectionFilterFunc(t *testing.T) {
+	var c Collection
+	match := func(i int, pos []int) (int, []int, bool) {
+		switch labels[i] {
+		case "Pick a theme":
+			return 5, append(pos, 0), true
+		case "Theme: follow the terminal":
+			return 9, append(pos, 0, 1), true
+		}
+		return 0, pos, false
+	}
+	c.FilterFunc("alias", len(labels), match)
+	if c.Len() != 2 || labels[c.At(0).Index] != "Theme: follow the terminal" {
+		t.Fatalf("matches %+v, want the higher score first", c.Matches())
+	}
+	if pos := c.Positions(c.At(0)); !slices.Equal(pos, []int{0, 1}) {
+		t.Fatalf("positions %v, want [0 1]", pos)
+	}
+	if pos := c.Positions(c.At(1)); !slices.Equal(pos, []int{0}) {
+		t.Fatalf("positions %v, want [0]", pos)
+	}
+	c.FilterFunc("", len(labels), match)
+	if c.Len() != len(labels) {
+		t.Fatalf("an empty query matched %d of %d", c.Len(), len(labels))
+	}
+	run := func() { c.FilterFunc("alias", len(labels), match) }
+	run()
+	if n := testing.AllocsPerRun(50, run); n != 0 {
+		t.Fatalf("a warm FilterFunc allocates %v times", n)
+	}
+}
+
 func TestWarmCollectionDoesNotAllocate(t *testing.T) {
 	var c Collection
 	run := func() { c.Filter("the te", len(labels), label) }

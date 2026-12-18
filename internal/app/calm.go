@@ -5,10 +5,9 @@ import (
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"tuios.dev/ui"
 )
 
 type calmState struct {
@@ -90,9 +89,7 @@ func (m *OS) calmChip() string {
 		return ""
 	}
 	pal := m.groundUI()
-	return overlay.Style(pal.Panel).Render(" ") +
-		lipgloss.NewStyle().Background(pal.Panel).Foreground(pal.FgDim).Render(label) +
-		overlay.Style(pal.Panel).Render(" ")
+	return overlay.Badge(label, ui.Neutral, pal.Panel, pal)
 }
 
 func (m *OS) showRemoteNotice(text string) {

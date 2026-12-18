@@ -15,7 +15,6 @@ import (
 	"image/color"
 	"io"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -23,17 +22,16 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cell"
 )
 
 // Screen is one terminal's view of the frames written to it. Its methods run
 // on the program's Update goroutine; only the write happens elsewhere.
 type Screen struct {
-	scr  *uv.TerminalRenderer
+	cf   *cellFrame
 	body bytes.Buffer
 	out  *writer
 
-	rb       uv.RenderBuffer
-	touched  []uv.LineData
 	scratch  uv.ScreenBuffer
 	w, h     int
 	rows     []bool
@@ -84,22 +82,9 @@ func New(out io.Writer, environ []string, profile colorprofile.Profile, o Output
 	s := &Screen{out: newWriter(out), console: o.Console,
 		environ: environ, profile: profile, output: o}
 	s.restore = makeRaw(o.Console)
-	s.scr = s.freshRenderer()
+	s.cf = newCellFrame(encoderCaps(environ, o, profile))
 	s.query = shouldQuerySync(environ)
 	return s
-}
-
-func (s *Screen) freshRenderer() *uv.TerminalRenderer {
-	r := uv.NewTerminalRenderer(&s.body, s.environ)
-	r.SetColorProfile(s.profile)
-	r.SetTabStops(-1)
-	r.SetBackspace(s.output.Raw && runtime.GOOS == "linux")
-	r.SetMapNewline(!s.output.Raw && runtime.GOOS != "windows")
-	r.SetScrollOptim(true)
-	if s.graphemes {
-		r.SetWidthMethod(ansi.GraphemeWidth)
-	}
-	return r
 }
 
 func shouldQuerySync(environ []string) bool {
@@ -117,8 +102,12 @@ func shouldQuerySync(environ []string) bool {
 
 // SetColorProfile sets the profile the diff steps colours down to.
 func (s *Screen) SetColorProfile(p colorprofile.Profile) {
+	if p == s.profile {
+		return
+	}
 	s.profile = p
-	s.scr.SetColorProfile(p)
+	s.cf.enc.Caps = encoderCaps(s.environ, s.output, p)
+	s.cf.forget()
 }
 
 // ModeReport takes the terminal's answers to the start query.
@@ -131,7 +120,6 @@ func (s *Screen) ModeReport(msg tea.ModeReportMsg) {
 	case ansi.ModeUnicodeCore:
 		if msg.Value == ansi.ModeReset || msg.Value == ansi.ModeSet || msg.Value == ansi.ModePermanentlySet {
 			s.graphemes = true
-			s.scr.SetWidthMethod(ansi.GraphemeWidth)
 		}
 	}
 }
@@ -141,14 +129,11 @@ func (s *Screen) start() {
 		return
 	}
 	s.started = true
-	s.scr.SaveCursor()
 	s.pre.WriteString(ansi.SetModeAltScreenSaveCursor)
 	if s.query {
 		s.pre.WriteString(ansi.RequestModeSynchronizedOutput + ansi.RequestModeUnicodeCore)
 	}
-	s.scr.SetFullscreen(true)
-	s.scr.SetRelativeCursor(false)
-	s.scr.Erase()
+	s.cf.enc.Invalidate()
 }
 
 // Frame takes a newly composed frame and reports whether it differs from the
@@ -239,9 +224,13 @@ func (s *Screen) Commit() {
 	var modes, post bytes.Buffer
 	writeModes(&modes, lv, v)
 
-	if v.Cursor != nil {
-		s.scr.MoveTo(v.Cursor.X, v.Cursor.Y)
-		_ = s.scr.Flush()
+	if s.cf.buf != nil {
+		var cur cell.Cursor
+		if v.Cursor != nil {
+			cur = cell.Cursor{X: v.Cursor.X, Y: v.Cursor.Y, Visible: true}
+		}
+		s.cf.out = s.cf.enc.Encode(s.cf.out[:0], s.cf.buf, cur)
+		s.body.Write(s.cf.out)
 	}
 
 	didShow := !first && lv.Cursor != nil
@@ -281,6 +270,17 @@ func (s *Screen) Sync() {
 	s.out.flush()
 }
 
+// Resized tells the Screen that the terminal changed size. A terminal moves
+// or cuts what it shows when it resizes, even when it comes back to the size
+// of the frame shown, so the next Commit draws every cell again.
+func (s *Screen) Resized() {
+	if s.closed || s.released {
+		return
+	}
+	s.shown = uv.Buffer{}
+	s.cf.enc.Invalidate()
+}
+
 // Sideways says whether the frames staged from now on move sideways, as a
 // workspace slide does. No row of such a frame moved up or down, so the diff
 // skips the scroll optimizer, which hashes every row to look for one.
@@ -288,19 +288,9 @@ func (s *Screen) Sideways(v bool) { s.sideways = v }
 
 func (s *Screen) diff(buf *uv.Buffer) {
 	w, h := buf.Width(), buf.Height()
-	full := s.shown.Width() != w || s.shown.Height() != h
-	if w != s.w || h != s.h {
-		if s.w != 0 {
-			s.scr.Resize(w, h)
-			s.scr.Erase()
-		}
-		s.w, s.h = w, h
-	}
-	s.rb.Buffer = buf
-	if len(s.touched) != h {
-		s.touched = make([]uv.LineData, h)
-		s.rb.Touched = make([]*uv.LineData, h)
-	}
+	full := s.shown.Width() != w || s.shown.Height() != h || s.cf.stale()
+	s.w, s.h = w, h
+	s.cf.size(w, h)
 	if len(s.rows) != h {
 		s.rows = make([]bool, h)
 	}
@@ -318,18 +308,16 @@ func (s *Screen) diff(buf *uv.Buffer) {
 	if changed == 0 {
 		return
 	}
-	one := changed == 1
-	for i := range s.rb.Touched {
-		if one && !s.rows[i] {
-			s.rb.Touched[i] = nil
-			continue
-		}
-		s.touched[i] = uv.LineData{FirstCell: 0, LastCell: w}
-		s.rb.Touched[i] = &s.touched[i]
+	if s.sideways {
+		s.cf.enc.Caps &^= cell.CapScroll
+	} else {
+		s.cf.enc.Caps = encoderCaps(s.environ, s.output, s.profile)
 	}
-	s.scr.SetScrollOptim(!one && !s.sideways)
-	s.scr.Render(&s.rb)
-	_ = s.scr.Flush()
+	for y, c := range s.rows {
+		if c {
+			s.cf.row(y, buf.Lines[y], s.profile)
+		}
+	}
 	if full {
 		copyCells(&s.shown, buf)
 		return
@@ -350,7 +338,6 @@ func (s *Screen) ForgetFrame() bool {
 		return false
 	}
 	s.passed = nil
-	s.rb.Buffer = nil
 	return true
 }
 
@@ -473,7 +460,7 @@ func (s *Screen) Restore() {
 	s.w, s.h = 0, 0
 	s.shown = uv.Buffer{}
 	s.staged, s.view = nil, nil
-	s.scr = s.freshRenderer()
+	s.cf = newCellFrame(encoderCaps(s.environ, s.output, s.profile))
 }
 
 func (s *Screen) leave() []byte {
@@ -484,10 +471,7 @@ func (s *Screen) leave() []byte {
 	var b bytes.Buffer
 	b.WriteString(ansi.ResetModifyOtherKeys)
 	b.WriteString(ansi.PopKittyKeyboard(1))
-	s.scr.MoveTo(0, max(s.h-1, 0))
-	_ = s.scr.Flush()
-	b.Write(s.body.Bytes())
-	s.body.Reset()
+	b.WriteString(ansi.CursorPosition(1, max(s.h, 1)))
 	b.WriteString(ansi.ResetModeAltScreenSaveCursor)
 	if lv.Cursor == nil {
 		b.WriteString(ansi.SetModeTextCursorEnable)

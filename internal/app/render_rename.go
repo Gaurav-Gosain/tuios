@@ -4,7 +4,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-const renameDialogWidth = 31
+const renameDialogWidth = 35
 
 const noteDialogWidth = 60
 

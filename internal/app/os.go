@@ -460,6 +460,7 @@ type OS struct {
 		w, h int
 	}
 	directHold             paneHold
+	direct                 paneDirect
 	keepHostPictures       atomic.Bool
 	quietFrame             bool
 	tickStats              tickStats
@@ -498,6 +499,8 @@ type OS struct {
 	canvasIsFrame          bool
 	separatorMemo          separatorMemo
 	layerCells             map[string]*cellLayer
+	kit                    kitLayers
+	kitPalette             kitPaletteState
 	composeGen             uint64
 	keepLayerCells         bool
 	composeScratch         []composedLayer
@@ -1705,7 +1708,6 @@ func (m *OS) SwitchToSession(targetSession string) error {
 }
 
 func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHeight int) {
-	hadPane := len(m.Windows) > 0 && m.FocusedWindow >= 0
 	m.pruneTMLViews(state)
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
@@ -1760,9 +1762,6 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 	}
 	m.Width = savedWidth
 	m.Height = savedHeight
-	if !hadPane && len(m.Windows) > 0 && m.FocusedWindow >= 0 {
-		m.ChooseMode(TerminalMode, ModeCauseRestore)
-	}
 
 	m.rehydrateWindows()
 	m.TriggerAltScreenRedraws()

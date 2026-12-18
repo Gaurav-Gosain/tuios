@@ -44,6 +44,8 @@ type Glyphs struct {
 	Left, Right rune
 	// Thumb is a scrollbar thumb. Grip is a split handle.
 	Thumb, Grip rune
+	// Search marks a search field.
+	Search rune
 }
 
 // NerdGlyphs is the glyph set for a Nerd Font.
@@ -65,6 +67,7 @@ var NerdGlyphs = Glyphs{
 	SortUp: '↑', SortDown: '↓',
 	Left: '‹', Right: '›',
 	Thumb: '┃', Grip: '┃',
+	Search: '\uf002',
 }
 
 // ASCIIGlyphs is the glyph set for a font with no Nerd Font icons.
@@ -86,4 +89,5 @@ var ASCIIGlyphs = Glyphs{
 	SortUp: '^', SortDown: 'v',
 	Left: '<', Right: '>',
 	Thumb: '#', Grip: '|',
+	Search: '/',
 }

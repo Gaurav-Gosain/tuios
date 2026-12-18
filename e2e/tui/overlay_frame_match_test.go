@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -90,8 +91,7 @@ func TestOverlayFramesMatchPaneBorders(t *testing.T) {
 		enableTiling(t, term)
 		box := openRenameFrame(t, term)
 		saveArtifact(t, term, art, "frame-colour-alone-rename")
-		want := stockTrueColor
-		want.frameFg = matchOverlay
+		want := stockLook{frameFg: matchOverlay, frameBg: framedDialogBg, dialogBg: framedDialogBg}
 		wantStockDialog(t, term, art, "frame-colour-alone-rename", "the rename dialog", box, want)
 		closeRename(t, term)
 		alive(t, term, "after the lone frame colour check")
@@ -164,6 +164,14 @@ func wantFrameColours(t *testing.T, term *tuitest.Terminal, art, name, what stri
 	}
 }
 
+func keyChipOnPane(bg tuitest.Color) bool {
+	if bg.Kind != tuitest.ColorRGB {
+		return false
+	}
+	ratio := chromekit.ContrastRatio(truecolorRGB(bg), truecolorRGB(matchPaneBg))
+	return ratio > 1.05 && ratio < 1.6
+}
+
 func wantFrameRowsOnPane(t *testing.T, term *tuitest.Terminal, art, name string, b overlayBox) {
 	t.Helper()
 	var report string
@@ -176,7 +184,7 @@ func wantFrameRowsOnPane(t *testing.T, term *tuitest.Terminal, art, name string,
 				if c.Content != "" && !strings.Contains(frameGlyphs+" ", c.Content) {
 					letters++
 				}
-				if c.Bg != matchPaneBg {
+				if c.Bg != matchPaneBg && !(y == b.y1 && keyChipOnPane(c.Bg)) {
 					fmt.Fprintf(&r, "(%d,%d) %q bg=%+v\n", x, y, c.Content, c.Bg)
 					ok = false
 				}

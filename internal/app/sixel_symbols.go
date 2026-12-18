@@ -342,6 +342,7 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 			if !vt.IsSixelMarker(line[x].Content) {
 				continue
 			}
+			m.direct.markers = true
 			id, row, col, ok := vt.ParseSixelMarker(line[x].Content)
 			if !ok {
 				continue
