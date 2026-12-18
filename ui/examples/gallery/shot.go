@@ -35,6 +35,7 @@ func shots(dir, only string, w, h int, fontPath string) error {
 				m := app.New(w, h)
 				m.Show(pi, ti, di)
 				f := m.Frame()
+				f.HostCursor = false
 				for range 2 {
 					f.Begin(app.ShotTime)
 					m.Draw(f)
