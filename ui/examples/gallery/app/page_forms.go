@@ -76,6 +76,8 @@ type formsDemo struct {
 	off    kit.Slider
 	view   kit.ToggleGroup
 	marks  kit.ToggleGroup
+	count  kit.NumberInput
+	delay  kit.NumberInput
 	cols   []cell.Rect
 	hs     []int
 	panels []panel
@@ -96,6 +98,7 @@ func newFormsDemo() Demo {
 	d.addRadio()
 	d.addSlider()
 	d.addToggle()
+	d.addNumber()
 	d.ring.set(0)
 	return d
 }
@@ -184,4 +187,49 @@ func (d *formsDemo) addToggle() {
 			return d.marks.Update(ev)
 		},
 		func(on bool) { d.view.Focused, d.marks.Focused = on && focus == 0, on && focus == 1 })
+}
+
+const numberSide = 32
+
+func (d *formsDemo) addNumber() {
+	d.count = kit.NumberInput{ID: hit.Key("gallery.number.count"), Name: "agents", Value: 3, Min: 1, Max: 12}
+	d.delay = kit.NumberInput{ID: hit.Key("gallery.number.delay"), Name: "delay", Value: 1.25, Min: 0, Max: 10, Step: 0.25, Decimals: 2, Unit: "s"}
+	focus := 0
+	d.add(panel{title: "Number input", note: "↑↓ step, type", rows: func(w int) int {
+		if w < numberSide {
+			return 10
+		}
+		return 6
+	},
+		draw: func(f *ui.Frame, r cell.Rect) {
+			lw, dy := 14, 0
+			if r.W < numberSide {
+				lw, dy = 0, 2
+			}
+			fw := min(18, r.W-lw)
+			f.Text(r.X, r.Y, "Agents", f.Style(ui.TextMuted, 0), 14)
+			d.count.Draw(f, cell.Rect{X: r.X + lw, Y: r.Y + dy, W: fw, H: 1})
+			y := r.Y + 3 + dy
+			f.Text(r.X, y, "Retry delay", f.Style(ui.TextMuted, 0), 14)
+			d.delay.Draw(f, cell.Rect{X: r.X + lw, Y: y + dy, W: fw, H: 1})
+			f.TextCut(r.X, y+dy+2, "1 to 12 agents. 0 to 10 s.", f.Style(ui.TextFaint, 0), r.W)
+		}},
+		func(ev ui.Event) ui.Action {
+			if ev.Is("tab") {
+				focus = 1 - focus
+				d.count.Focused, d.delay.Focused = focus == 0, focus == 1
+				return ui.Action{Kind: ui.Handled}
+			}
+			if ev.Kind == ui.MouseEvent {
+				if a := d.count.Update(ev); a.Used() {
+					return a
+				}
+				return d.delay.Update(ev)
+			}
+			if focus == 0 {
+				return d.count.Update(ev)
+			}
+			return d.delay.Update(ev)
+		},
+		func(on bool) { d.count.Focused, d.delay.Focused = on && focus == 0, on && focus == 1 })
 }
