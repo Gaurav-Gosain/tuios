@@ -87,6 +87,7 @@ type formsDemo struct {
 	cols   []cell.Rect
 	hs     []int
 	panels []panel
+	late   []func(f *ui.Frame, bounds cell.Rect)
 }
 
 func (d *formsDemo) add(p panel, update func(ui.Event) ui.Action, focus func(bool)) {
@@ -106,6 +107,7 @@ func newFormsDemo() Demo {
 	d.addToggle()
 	d.addNumber()
 	d.addField()
+	d.addCombobox()
 	d.ring.set(0)
 	return d
 }
@@ -159,6 +161,9 @@ func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
 		if !d.ring.at[i].Empty() {
 			p.render(f, d.ring.at[i])
 		}
+	}
+	for _, fn := range d.late {
+		fn(f, r)
 	}
 	f.TextCut(r.X+2, r.Y+r.H-1, "] and [ move the focus. A click focuses a part.", f.Style(ui.TextFaint, 0), r.W-4)
 }
@@ -321,4 +326,32 @@ func (d *formsDemo) addField() {
 			return d.branch.Update(ev)
 		},
 		func(o bool) { on = o })
+}
+
+func (d *formsDemo) addCombobox() {
+	cb := kit.Combobox{ID: hit.Key("gallery.combobox"), Name: "language", Value: -1, Placeholder: "Pick a language",
+		Options: []string{"Go", "Rust", "Zig", "TypeScript", "Python", "Haskell", "OCaml", "Elixir", "Swift", "Kotlin", "Gleam"}}
+	picked := ""
+	d.add(panel{title: "Combobox", note: "type to filter", rows: func(int) int { return 4 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			f.TextCut(r.X, r.Y, "Language", f.Style(ui.TextStrong, 0), r.W)
+			cb.Draw(f, cell.Rect{X: r.X, Y: r.Y + 2, W: min(r.W, 28), H: 1})
+			if picked != "" {
+				f.TextCut(r.X, r.Y+4, "Picked "+picked+".", f.Style(ui.TextMuted, 0), r.W)
+			}
+		}},
+		func(ev ui.Event) ui.Action {
+			a := cb.Update(ev)
+			if a.Kind == ui.Change {
+				picked = a.Text
+			}
+			return a
+		},
+		func(on bool) {
+			cb.Focused = on
+			if !on && cb.IsOpen() {
+				cb.Close()
+			}
+		})
+	d.late = append(d.late, func(f *ui.Frame, bounds cell.Rect) { cb.DrawMenu(f, bounds) })
 }
