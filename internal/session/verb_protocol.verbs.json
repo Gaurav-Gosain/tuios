@@ -950,6 +950,42 @@
       "{\"id\":1,\"verb\":\"daemon-upgrade\",\"params\":{\"binary\":\"/usr/local/bin/tuios\"}}"
     ]
   },
+  "daemon-upgrade-check": {
+    "description": "Say what a live upgrade would do now, and change nothing. live is true when daemon-upgrade would start. When it is false, reason says why, and blocked names each pane on another machine that keeps it from starting. A client asks it before it offers an upgrade, so the person sees those panes first. Refused over a link.",
+    "returns": [
+      {
+        "name": "live",
+        "description": "True when daemon-upgrade would start now."
+      },
+      {
+        "name": "reason",
+        "description": "Why it would not start. Empty when live is true."
+      },
+      {
+        "name": "blocked",
+        "description": "The panes that run on another machine, as session: name (id) on host. Each one keeps an upgrade from starting."
+      },
+      {
+        "name": "close_exited",
+        "description": "The exited panes on another machine. An upgrade closes them."
+      },
+      {
+        "name": "panes",
+        "description": "How many panes the daemon holds."
+      },
+      {
+        "name": "from",
+        "description": "The version running now."
+      },
+      {
+        "name": "handoff",
+        "description": "The version of the state an upgrade would hand over."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"daemon-upgrade-check\"}"
+    ]
+  },
   "delegate": {
     "description": "Hand a task to a child agent: start it with start-agent, linked to its parent and never wider than it, and type the task as its first prompt. Without wait the call returns at once, and the child's answer comes to the parent as mail from the child once it finishes, which wakes the parent at rest. A question the child stops on comes as mail too, and an approval stays in the Inbox. With wait the call returns the outcome itself: done, a question or an approval, or the timeout, which does not stop the child. A call from outside every pane names the parent or waits.",
     "params": [
