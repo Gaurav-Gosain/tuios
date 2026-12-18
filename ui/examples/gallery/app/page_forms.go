@@ -111,6 +111,7 @@ func newFormsDemo() Demo {
 	d.addNumber()
 	d.addField()
 	d.addCombobox()
+	d.addTags()
 	d.ring.set(0)
 	return d
 }
@@ -363,4 +364,22 @@ func (d *formsDemo) addCombobox() {
 			}
 		})
 	d.late = append(d.late, func(f *ui.Frame, bounds cell.Rect) { cb.DrawMenu(f, bounds) })
+}
+
+func (d *formsDemo) addTags() {
+	tags := kit.TagInput{ID: hit.Key("gallery.tags"), Name: "labels", Tags: []string{"bug", "ui"}, Placeholder: "Add a label", Max: 6,
+		Validate: func(s string) string {
+			if strings.ContainsAny(s, " /") {
+				return "Use one word per label."
+			}
+			return ""
+		}}
+	fl := kit.Field{Label: "Labels", Help: "Enter or a comma adds a label."}
+	d.add(panel{title: "Tag input", note: "⌫ removes", rows: func(w int) int { return fl.Height(w, 1) },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			fl.Error = tags.Message()
+			tags.Draw(f, fl.Draw(f, r, 1))
+		}},
+		tags.Update,
+		func(on bool) { tags.Focused = on })
 }
