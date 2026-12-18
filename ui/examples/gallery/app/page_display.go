@@ -7,6 +7,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 func init() {
@@ -21,6 +22,7 @@ func newDisplayDemo() Demo {
 	addBreadcrumb(d)
 	addPagination(d)
 	addSteps(d)
+	addPopover(d)
 	d.ring.set(0)
 	return d
 }
@@ -198,3 +200,64 @@ func addSteps(d *formsDemo) {
 		},
 		func(bool) {})
 }
+
+func addPopover(d *formsDemo) {
+	pop := kit.Popover{ID: hit.Key("gallery.popover"), Gap: 1}
+	var btn, copyAt cell.Rect
+	copied := false
+	focused := false
+	d.add(panel{title: "Popover", note: "↵ opens", rows: func(int) int { return 3 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			f.TextCut(r.X, r.Y, "The card opens beside the button.", f.Style(ui.TextFaint, 0), r.W)
+			btn = cell.Rect{X: r.X, Y: r.Y + 2, W: kit.ButtonWidth("Share"), H: 1}
+			var st token.State
+			if focused {
+				st = token.Focused
+			}
+			kit.Button(f, btn.X, btn.Y, "Share", kit.Secondary, st)
+			f.Region(hit.Region{Rect: btn, ID: hit.Key("gallery.popover.button"), Kind: hit.Button, Cursor: hit.CursorPointer})
+			pop.Anchor = btn
+		}},
+		func(ev ui.Event) ui.Action {
+			if pop.IsOpen() {
+				if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press && inRect(copyAt, ev.Mouse.X, ev.Mouse.Y) || ev.Is("enter") {
+					copied = true
+					return ui.Action{Kind: ui.Handled}
+				}
+				if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press && inRect(btn, ev.Mouse.X, ev.Mouse.Y) {
+					pop.Close(d.now)
+					return ui.Action{Kind: ui.Handled}
+				}
+				return pop.Update(ev)
+			}
+			if ev.Is("enter", "space") || ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press && inRect(btn, ev.Mouse.X, ev.Mouse.Y) {
+				copied = false
+				pop.Open(d.now)
+				return ui.Action{Kind: ui.Handled}
+			}
+			return ui.Action{}
+		},
+		func(on bool) {
+			focused = on
+			if !on && pop.IsOpen() {
+				pop.Close(d.now)
+			}
+		})
+	d.late = append(d.late, func(f *ui.Frame, bounds cell.Rect) {
+		pop.Draw(f, bounds, 36, 6, func(f *ui.Frame, r cell.Rect) {
+			f.TextCut(r.X, r.Y, "Share this session", f.Style(ui.TextStrong, 0), r.W)
+			f.TextCut(r.X, r.Y+1, "People with the link can watch it.", f.Style(ui.TextMuted, 0), r.W)
+			link := cell.Rect{X: r.X, Y: r.Y + 3, W: r.W - kit.ButtonWidth("Copy") - 1, H: 1}
+			f.TextCut(link.X, link.Y, "tuios://work/fix-focus-ring", f.Style(ui.TextMuted, 0), link.W)
+			copyAt = cell.Rect{X: link.X + link.W + 1, Y: link.Y, W: kit.ButtonWidth("Copy"), H: 1}
+			kit.Button(f, copyAt.X, copyAt.Y, "Copy", kit.Primary, 0)
+			if copied {
+				f.TextCut(r.X, r.Y+5, "Copied the link.", f.Style(ui.TextFaint, 0), r.W)
+			} else {
+				f.TextCut(r.X, r.Y+5, "Press enter to copy. Esc closes.", f.Style(ui.TextFaint, 0), r.W)
+			}
+		})
+	})
+}
+
+func inRect(r cell.Rect, x, y int) bool { return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H }

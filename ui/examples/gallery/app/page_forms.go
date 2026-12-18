@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
@@ -88,6 +89,7 @@ type formsDemo struct {
 	hs     []int
 	panels []panel
 	late   []func(f *ui.Frame, bounds cell.Rect)
+	now    time.Time
 }
 
 func (d *formsDemo) add(p panel, update func(ui.Event) ui.Action, focus func(bool)) {
@@ -151,6 +153,7 @@ func (d *formsDemo) addSlider() {
 func (d *formsDemo) Update(ev ui.Event) ui.Action { return d.ring.update(ev) }
 
 func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
+	d.now = f.Now
 	d.cols = layout.Grid(layout.Inset(r, 0, 2, 1, 2), 3, 30, 4, d.cols)
 	d.hs = d.hs[:0]
 	for _, p := range d.panels {
