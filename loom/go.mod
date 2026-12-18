@@ -13,7 +13,7 @@ require (
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/sketch v0.4.1-0.20261218190944-5d27dac3b361
 	tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e
-	tuios.dev/ui v0.0.0-20261218190952-b1a32403dce8
+	tuios.dev/ui v0.0.0-20261218191447-de9b5646044d
 )
 
 require (
@@ -31,5 +31,5 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
-	tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f // indirect
+	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 )
