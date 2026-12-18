@@ -15,9 +15,13 @@ goes to standard output. It works in any terminal, in a tuios pane, and over SSH
 Commands:
   confirm   Ask a yes or no question
   choose    Pick one or more lines from a list
+  filter    Type to find a line, then choose it
+  input     Ask for one line of text
+  write     Ask for text on several lines
   table     Show CSV, TSV or JSON as a table
   spin      Run a command and show a spinner
   chart     Draw numbers as a chart
+  run       Run a TML file as an app
 
 The exit status is 0 for yes or an answer, 1 for no, 2 for a bad command line
 and 130 for esc or ctrl+c. Run tuios kit COMMAND --help for the flags of a

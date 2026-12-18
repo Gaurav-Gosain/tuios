@@ -7036,6 +7036,7 @@ surface, so it stays when you detach and comes back when you attach.
 
 **Usage:**
 ```bash
+tuios tml run FILE [--no-commands] [--events]
 tuios tml show FILE [--popup | --pane] [--wait] [--width W] [--height H]
 tuios tml show FILE --events
 tuios tml patch SURFACE OPS
@@ -7088,6 +7089,13 @@ output is not a terminal. Without `--height` the document gets the rows it
 takes. `--state` replaces the state, `--tab` opens a tab by its id, and `--ansi`
 keeps the colours as ANSI escape sequences. It exits with status 1 and prints
 the problems when the document is not valid. It needs no daemon.
+
+`tml run` runs a TML file as an app on the whole screen of this terminal. It
+needs no daemon, so it works in any terminal and over SSH. A `data` element
+fills the state from a command, and a `run` action runs a command when the
+person presses a button. The file runs its commands as a shell script does.
+Run only files you trust. `--no-commands` shows a file without running its
+commands. `tml show` never runs the commands of a document.
 
 `tuios capture-pane` on a TML window prints the surface as drawn, at the
 window's size, with its state and the view of the client that last reported
@@ -7160,9 +7168,13 @@ SSH. The same commands are in `kit`, a small binary of its own
 ```bash
 tuios kit confirm [FLAGS] QUESTION
 tuios kit choose [FLAGS] [ITEM...]
+tuios kit filter [FLAGS] [ITEM...]
+tuios kit input [FLAGS]
+tuios kit write [FLAGS]
 tuios kit table [FLAGS] < DATA
 tuios kit spin [FLAGS] -- COMMAND [ARGS...]
 tuios kit chart [FLAGS] < NUMBERS
+tuios kit run [FLAGS] FILE
 ```
 
 Run `tuios kit COMMAND --help` for the flags of a command. Every command takes
@@ -7188,6 +7200,12 @@ tuios kit table < pods.csv
 
 # Draw numbers as a bar chart
 printf 'mon 12\ntue 30\nwed 21\n' | tuios kit chart --kind bar
+
+# Ask for a branch name
+name=$(tuios kit input --header "Name of the new branch")
+
+# Run a TML file as an app
+tuios kit run dashboard.tml
 ```
 
 ### `tuios mermaid`
