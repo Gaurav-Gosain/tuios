@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strconv"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
@@ -69,28 +71,66 @@ func (r *focusRing) update(ev ui.Event) ui.Action {
 type formsDemo struct {
 	ring   focusRing
 	radio  kit.RadioGroup
+	volume kit.Slider
+	fps    kit.Slider
+	off    kit.Slider
 	cols   []cell.Rect
 	hs     []int
 	panels []panel
 }
 
+func (d *formsDemo) add(p panel, update func(ui.Event) ui.Action, focus func(bool)) {
+	d.panels = append(d.panels, p)
+	if update == nil {
+		d.ring.owner = append(d.ring.owner, -1)
+		return
+	}
+	d.ring.fields = append(d.ring.fields, focusPart{update: update, focus: focus})
+	d.ring.owner = append(d.ring.owner, len(d.ring.fields)-1)
+}
+
 func newFormsDemo() Demo {
 	d := &formsDemo{}
+	d.addRadio()
+	d.addSlider()
+	d.ring.set(0)
+	return d
+}
+
+func (d *formsDemo) addRadio() {
 	d.radio = kit.RadioGroup{ID: hit.Key("gallery.radio"), Name: "plan", Value: 1, Options: []kit.RadioOption{
 		{Label: "Hobby", Help: "One machine, no sharing"},
 		{Label: "Team", Help: "Shared sessions for five people"},
 		{Label: "Company", Help: "Ask us first", Disabled: true},
 	}}
-	d.ring.fields = []focusPart{
-		{update: d.radio.Update, focus: func(on bool) { d.radio.Focused = on }},
+	d.add(panel{title: "Radio group", note: "↑↓ pick", rows: func(w int) int { return d.radio.Height(w) },
+		draw: func(f *ui.Frame, r cell.Rect) { d.radio.Draw(f, r) }},
+		d.radio.Update, func(on bool) { d.radio.Focused = on })
+}
+
+func (d *formsDemo) addSlider() {
+	d.volume = kit.Slider{ID: hit.Key("gallery.slider.volume"), Name: "volume", Max: 100, Step: 5, Value: 60,
+		Format: func(v float64) string { return strconv.Itoa(int(v)) + "%" }}
+	d.fps = kit.Slider{ID: hit.Key("gallery.slider.fps"), Name: "frame rate", Min: 30, Max: 240, Step: 30, Value: 120,
+		Format: func(v float64) string { return strconv.Itoa(int(v)) + " fps" }}
+	d.off = kit.Slider{ID: hit.Key("gallery.slider.off"), Name: "brightness", Max: 100, Value: 30, Disabled: true,
+		Format: func(v float64) string { return strconv.Itoa(int(v)) + "%" }}
+	both := func(ev ui.Event) ui.Action {
+		if a := d.volume.Update(ev); a.Used() {
+			return a
+		}
+		return d.fps.Update(ev)
 	}
-	d.ring.set(0)
-	d.panels = []panel{
-		{title: "Radio group", note: "↑↓ pick", rows: func(w int) int { return d.radio.Height(w) },
-			draw: func(f *ui.Frame, r cell.Rect) { d.radio.Draw(f, r) }},
-	}
-	d.ring.owner = []int{0}
-	return d
+	d.add(panel{title: "Slider", note: "←→ step, drag", rows: func(int) int { return 8 },
+		draw: func(f *ui.Frame, r cell.Rect) {
+			f.Text(r.X, r.Y, "Volume", f.Style(ui.TextMuted, 0), r.W)
+			d.volume.Draw(f, cell.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: 1})
+			f.Text(r.X, r.Y+3, "Frame rate", f.Style(ui.TextMuted, 0), r.W)
+			d.fps.Draw(f, cell.Rect{X: r.X, Y: r.Y + 4, W: r.W, H: 1})
+			f.Text(r.X, r.Y+6, "Brightness (disabled)", f.Style(ui.TextFaint, 0), r.W)
+			d.off.Draw(f, cell.Rect{X: r.X, Y: r.Y + 7, W: r.W, H: 1})
+		}},
+		both, func(on bool) { d.volume.Focused = on })
 }
 
 func (d *formsDemo) Update(ev ui.Event) ui.Action { return d.ring.update(ev) }
