@@ -12,12 +12,6 @@ import (
 	"tuios.dev/ui/motion"
 )
 
-var kitPlainASCII = func() ui.Glyphs {
-	g := ui.ASCIIGlyphs
-	g.LipTop, g.LipBottom, g.Bar = ' ', ' ', '|'
-	return g
-}()
-
 type kitSurface struct {
 	frame *ui.Frame
 	prev  []kcell.Cell
@@ -46,14 +40,7 @@ func (k *kitLayers) begin(id string, w, h int, pal chromekit.Palette, nerd bool)
 	}
 	f.Theme = th
 	f.Motion = motion.Off
-	switch {
-	case chromekit.UseASCII():
-		f.Glyph = &kitPlainASCII
-	case nerd:
-		f.Glyph = &ui.NerdGlyphs
-	default:
-		f.Glyph = &ui.ASCIIGlyphs
-	}
+	f.Glyph = kitlook.Glyphs(nerd)
 	f.Begin(time.Now())
 	f.Buf.Fill(kcell.Rect{W: w, H: h}, kcell.Cell{Width: 1})
 	return f
