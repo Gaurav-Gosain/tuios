@@ -4,6 +4,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/x/ansi"
 	kcell "tuios.dev/cell"
 	"tuios.dev/ui"
@@ -33,6 +34,7 @@ type kitPanel struct {
 	Body  int
 	Hints []overlay.Hint
 	Note  string
+	Boxed bool
 }
 
 type kitField struct {
@@ -40,39 +42,52 @@ type kitField struct {
 	Count             string
 }
 
-func kitPanelChrome(title, field, hints bool) int {
-	return kitPanelBodyY(title, field) + kitPanelFoot(hints)
+func kitPanelChrome(title, field, hints, boxed bool) int {
+	return kitPanelBodyY(title, field, boxed) + kitPanelFoot(hints, boxed)
 }
 
-func kitPanelBodyY(title, field bool) int {
+func kitPanelBodyY(title, field, boxed bool) int {
 	t := 0
 	if title {
 		t = 1
 	}
+	y := 2 + 2*t
 	if field {
-		return 6 + t
+		y = 6 + t
 	}
-	return 2 + 2*t
+	return y - kitEdge(boxed)
 }
 
-func kitPanelFoot(hints bool) int {
+func kitPanelFoot(hints, boxed bool) int {
 	if hints {
-		return 3
+		return 3 - kitEdge(boxed)
 	}
-	return 2
+	return 2 - kitEdge(boxed)
+}
+
+func kitEdge(boxed bool) int {
+	if boxed {
+		return 0
+	}
+	return 1
+}
+
+func kitBoxed(pal chromekit.Palette) bool {
+	return pal.Framed || theme.Depth() == chromekit.Depth16
 }
 
 func (p kitPanel) top() int {
+	t := 3
 	if p.Title != "" {
-		return 4
+		t = 4
 	}
-	return 3
+	return t - kitEdge(p.Boxed)
 }
 
-func (p kitPanel) bodyY() int { return kitPanelBodyY(p.Title != "", p.Field != nil) }
+func (p kitPanel) bodyY() int { return kitPanelBodyY(p.Title != "", p.Field != nil, p.Boxed) }
 
 func (p kitPanel) size() (w, h int) {
-	return p.Width + 4, kitPanelChrome(p.Title != "", p.Field != nil, len(p.Hints) > 0) + p.Body
+	return p.Width + 4, kitPanelChrome(p.Title != "", p.Field != nil, len(p.Hints) > 0, p.Boxed) + p.Body
 }
 
 func (p kitPanel) geometry() overlay.Geometry {
@@ -85,48 +100,38 @@ func (p kitPanel) geometry() overlay.Geometry {
 func (m *OS) drawKitPanel(id string, p kitPanel, pal chromekit.Palette, body func(f *ui.Frame, r kcell.Rect)) string {
 	w, h := p.size()
 	f := m.kit.begin(id, w, h, pal, !m.Settings.NerdFontsOff())
-	framed := f.Flat() || pal.Framed
-	r := kcell.Rect{X: 0, Y: 1, W: w, H: h - 2}
-	var prev ui.Ctx
-	if framed {
-		prev = f.On(token.Overlay, 0)
+	edge := kitEdge(p.Boxed)
+	prev := f.On(token.Overlay, 0)
+	m.kit.byID[id].boxed = true
+	f.Fill(kcell.Rect{W: w, H: h}, f.Style(kpSurface, 0))
+	if p.Boxed {
 		f.Float()
-		f.Fill(kcell.Rect{W: w, H: h}, f.Style(kpSurface, 0))
 		kpDrawFrame(f, kcell.Rect{W: w, H: h}, kpFrame)
-		m.kit.byID[id].boxed = true
-	} else {
-		prev = f.On(token.Overlay, 0)
-		st := f.Style(kpSurface, 0)
-		f.Fill(r, st)
-		kpLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
 	}
 	if p.Title != "" {
-		f.TextCut(3, r.Y+1, p.Title, f.Style(kpTitle, 0), w-6)
+		f.TextCut(2, 2-edge, p.Title, f.Style(kpTitle, 0), w-4)
 	}
 	if p.Field != nil {
 		m.kpField(f, kcell.Rect{X: 2, Y: p.top(), W: w - 4, H: 1}, p.Field)
 	}
 	if body != nil {
-		body(f, kcell.Rect{X: 1, Y: p.bodyY(), W: w - 2, H: p.Body})
+		body(f, kcell.Rect{X: 2, Y: p.bodyY(), W: w - 4, H: p.Body})
 	}
 	if len(p.Hints) > 0 {
-		foot := kcell.Rect{X: 0, Y: h - 2, W: w, H: 1}
-		if framed {
-			foot.X, foot.W = 1, w-2
+		foot := kcell.Rect{X: 0, Y: h - 1, W: w, H: 1}
+		if p.Boxed {
+			foot = kcell.Rect{X: 1, Y: h - 2, W: w - 2, H: 1}
 		}
 		inner := f.On(token.Raised, 0)
 		fs := f.Style(kpFooter, 0)
 		f.Fill(foot, fs)
-		if !framed {
-			kpLipRow(f, foot.X, h-1, foot.W, f.Glyph.LipBottom, f.Buf.Tab.StyleOf(fs).Bg)
-		}
-		room := w - 6
+		room := w - 4
 		if p.Note != "" {
 			nw := ui.Width(p.Note)
-			f.Text(w-3-nw, foot.Y, p.Note, fs, nw)
+			f.Text(w-2-nw, foot.Y, p.Note, fs, nw)
 			room -= nw + 2
 		}
-		kit.Hints(f, kcell.Rect{X: 3, Y: foot.Y, W: max(room, 0), H: 1}, kitHintRow(p.Hints, room, 3), 3)
+		kit.Hints(f, kcell.Rect{X: 2, Y: foot.Y, W: max(room, 0), H: 1}, kitHintRow(p.Hints, room, 3), 3)
 		f.Restore(inner)
 	}
 	f.Restore(prev)
@@ -134,11 +139,13 @@ func (m *OS) drawKitPanel(id string, p kitPanel, pal chromekit.Palette, body fun
 }
 
 func (m *OS) kpField(f *ui.Frame, r kcell.Rect, fd *kitField) {
+	if f.Flat() {
+		kpDrawFrame(f, kcell.Rect{X: r.X, Y: r.Y - 1, W: r.W, H: 3}, kpRing)
+		r.X, r.W = r.X+1, r.W-2
+	}
 	st := f.Style(kpField, 0)
 	f.Fill(r, st)
-	if f.Flat() {
-		kpDrawFrame(f, kcell.Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: 3}, kpRing)
-	} else {
+	if !f.Flat() {
 		f.Lips(r, token.Raised)
 	}
 	f.Set(r.X+1, r.Y, f.Glyph.Search, f.Style(kpIcon, 0))
@@ -256,20 +263,4 @@ func kpDrawFrame(f *ui.Frame, r kcell.Rect, slot ui.Slot) {
 	f.Set(x1, y0, gl[1], st)
 	f.Set(x0, y1, gl[2], st)
 	f.Set(x1, y1, gl[3], st)
-}
-
-func kpLips(f *ui.Frame, r kcell.Rect, fill kcell.Color) {
-	kpLipRow(f, r.X, r.Y-1, r.W, f.Glyph.LipTop, fill)
-	kpLipRow(f, r.X, r.Y+r.H, r.W, f.Glyph.LipBottom, fill)
-}
-
-func kpLipRow(f *ui.Frame, x0, y, w int, g rune, fill kcell.Color) {
-	if y < 0 || y >= f.Buf.H {
-		return
-	}
-	tab := f.Buf.Tab
-	for x := max(x0, 0); x < x0+w && x < f.Buf.W; x++ {
-		under := tab.StyleOf(f.Buf.At(x, y).Style).Bg
-		f.Buf.Set(x, y, kcell.Cell{Rune: uint32(g), Width: 1, Style: tab.Style(kcell.Style{Fg: fill, Bg: under})})
-	}
 }

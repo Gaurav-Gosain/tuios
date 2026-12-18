@@ -52,10 +52,11 @@ func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overla
 	}
 	rows = cfg.MaxVisible
 	if rh := m.panelRoomHeight(); rh > 0 {
-		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(hints) > 0) + extra
+		boxed := kitBoxed(m.overlayUI())
+		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(hints) > 0, boxed) + extra
 		if len(hints) > 0 && rows+chrome > rh {
 			hints = nil
-			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, false) + extra
+			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, false, boxed) + extra
 		}
 		rows = max(min(rows, rh-chrome), 1)
 	}
@@ -74,7 +75,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	if cfg.DetailFor != nil {
 		detail = cfg.DetailFor(cfg.Width)
 	}
-	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: cfg.MaxVisible, Hints: cfg.Hints}
+	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitBoxed(pal)}
 	if len(detail) > 0 {
 		p.Body += 1 + len(detail)
 	}
@@ -120,20 +121,20 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 			if f.Flat() {
 				rs := chromekit.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
 				line := pal.Row(cfg.RenderRow(i, rs.Cursor, pal.Ground(rs, pal.Surface), pal, cfg.Width), cfg.Width, rs, pal.Surface)
-				kitText(f, r.X+1, y, cfg.Width, line, f.Style(kpSurface, 0))
+				kitText(f, r.X, y, r.W, line, f.Style(kpSurface, 0))
 				continue
 			}
 			ground := kitRow(f, kcell.Rect{X: r.X, Y: y, W: r.W, H: 1}, st)
-			line := cfg.RenderRow(i, i == cfg.Selected, kitlook.Color(ground.Bg), pal, cfg.Width)
-			kitText(f, r.X+1, y, cfg.Width, line, f.Style(kpRow, st))
-			kitLegible(f, r.X+1, y, cfg.Width)
+			line := cfg.RenderRow(i, i == cfg.Selected, kitlook.Color(ground.Bg), pal, r.W-2)
+			kitText(f, r.X+1, y, r.W-2, line, f.Style(kpRow, st))
+			kitLegible(f, r.X+1, y, r.W-2)
 		}
 		y := r.Y + cfg.MaxVisible + 1
 		for _, l := range detail {
 			if cfg.DetailStyled {
-				kitText(f, r.X+1, y, cfg.Width, l, f.Style(kpSurface, 0))
+				kitText(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
 			} else {
-				f.TextCut(r.X+1, y, l, f.Style(ui.TextInk, 0), cfg.Width)
+				f.TextCut(r.X, y, l, f.Style(ui.TextInk, 0), r.W)
 			}
 			y++
 		}
@@ -158,10 +159,11 @@ func (m *OS) simpleOverlayPanel(kind, title string, bodyLines []string, hints []
 	for _, l := range bodyLines {
 		lines = append(lines, wrapPlain(l, width-2)...)
 	}
-	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints}
-	content := m.drawKitPanel(kind, p, m.overlayUI(), func(f *ui.Frame, r kcell.Rect) {
+	pal := m.overlayUI()
+	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal)}
+	content := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		for i, l := range lines {
-			f.TextCut(r.X+1, r.Y+i, l, f.Style(kpMuted, 0), r.W-2)
+			f.TextCut(r.X, r.Y+i, l, f.Style(kpMuted, 0), r.W)
 		}
 	})
 	return content, p.geometry(), nil
