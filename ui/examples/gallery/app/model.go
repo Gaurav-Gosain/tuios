@@ -84,9 +84,9 @@ type Model struct {
 	header       kit.Tabs
 	footer       string
 	slots        []cell.Rect
+	clip         bt.Cmd
 	support      bt.ImageSupportMsg
 	cellsOnly    bool
-	clip         bt.Cmd
 }
 
 // New makes the gallery at w by h cells, on its first page.

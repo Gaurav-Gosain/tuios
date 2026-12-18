@@ -1,149 +1,143 @@
 === truecolor 56x13
-|Tag            v0.11.0                                  |
-|                                                        |
-|Note           Why this deploy                          |
-|                                                        |
-|Target        ‹ staging ›                               |
-|                                                        |
-|Canary first  ●━━ on                                    |
-|                                                        |
-|Dry run       ──○ off                                   |
-|                                                        |
-|Canary share  ━━━━━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10|
-|                                                        |
-|[x] Checked                                             |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Tag             v0.11.0▏                               ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Note            Why this deploy                        ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Target           staging                              ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|                                                       │|
+|Canary first   on                                     │|
+|                                                       │|
+|Dry run        off                                    │|
 --- styles
-|aaabbbbbbbbbbbcdddddddeccccccccccccccccccccccccccccccccc|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffbbbbbbbbbbcgggcggggcggggggcccccccccccccccccccccccccc|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbbbbbbbbhbiiiiiiibhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbfffffbbjkkbiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|fffbfffbbbbbbbhhhbhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbfffffbbkkkkkkjlllllllllllllllllllllllllllllllbbii|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|jjjbiiiiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-a: fg=accent bg=panel bold
-b: bg=panel
-c: bg=surface
-d: fg=fg bg=surface
-e: bg=surface reverse
-f: fg=dim bg=panel
-g: fg=mute bg=surface
-h: fg=mute bg=panel
-i: fg=fg bg=panel
-j: fg=accent-bright bg=panel
-k: fg=accent bg=panel
-l: fg=track bg=panel
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|dddaaaaaaaaaaaaefffffffgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|hhhhaaaaaaaaaaaeiiieiiiieiiiiiieeeeeeeeeeeeeeeeeeeeeeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|hhhhhhaaaaaaaaaeefffffffeeeeeeeeeeeeeeeeeeeeeeeeeeejeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|hhhhhhahhhhhaadallaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|hhhahhhaaaaaaamalllaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+a: bg=panel
+b: fg={34 33 43 255} bg=panel
+c: fg=dim bg=panel
+d: fg={138 134 255 255} bg=panel
+e: bg={34 33 43 255}
+f: fg=fg bg={34 33 43 255}
+g: fg={128 119 255 255} bg={34 33 43 255}
+h: fg={168 165 165 255} bg=panel
+i: fg={109 107 112 255} bg={34 33 43 255}
+j: fg={163 160 160 255} bg={34 33 43 255}
+k: fg=mute bg=panel
+l: fg=fg bg=panel
+m: fg={119 117 122 255} bg=panel
 === 256 56x13
-|Tag            v0.11.0                                  |
-|                                                        |
-|Note           Why this deploy                          |
-|                                                        |
-|Target        ‹ staging ›                               |
-|                                                        |
-|Canary first  ●━━ on                                    |
-|                                                        |
-|Dry run       ──○ off                                   |
-|                                                        |
-|Canary share  ━━━━━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10|
-|                                                        |
-|[x] Checked                                             |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Tag             v0.11.0▏                               ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Note            Why this deploy                        ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ┃|
+|Target           staging                              ┃|
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ┃|
+|                                                       │|
+|Canary first   on                                     │|
+|                                                       │|
+|Dry run        off                                    │|
 --- styles
-|aaabbbbbbbbbbbcdddddddeccccccccccccccccccccccccccccccccc|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffbbbbbbbbbbcgggcggggcggggggcccccccccccccccccccccccccc|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbbbbbbbbhbiiiiiiibhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbfffffbbjkkbiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|fffbfffbbbbbbbhhhbhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ffffffbfffffbbkkkkkkjlllllllllllllllllllllllllllllllbbii|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|jjjbiiiiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-a: fg=accent bg=panel bold
-b: bg=panel
-c: bg=surface
-d: fg=fg bg=surface
-e: bg=surface reverse
-f: fg=dim bg=panel
-g: fg=mute bg=surface
-h: fg=mute bg=panel
-i: fg=fg bg=panel
-j: fg=accent-bright bg=panel
-k: fg=accent bg=panel
-l: fg=success-tint bg=panel
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|dddaaaaaaaaaaaaefffffffgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|hhhhaaaaaaaaaaaeiiieiiiieiiiiiieeeeeeeeeeeeeeeeeeeeeeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|hhhhhhaaaaaaaaaeefffffffeeeeeeeeeeeeeeeeeeeeeeeeeeejeeac|
+|aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbac|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|hhhhhhahhhhhaadallaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+|hhhahhhaaaaaaamalllaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaak|
+a: bg=panel
+b: fg=235 bg=panel
+c: fg=dim bg=panel
+d: fg=141 bg=panel
+e: bg=235
+f: fg=fg bg=235
+g: fg=accent-bright bg=235
+h: fg=248 bg=panel
+i: fg=243 bg=235
+j: fg=248 bg=235
+k: fg=mute bg=panel
+l: fg=fg bg=panel
+m: fg=244 bg=panel
 === 16 56x13
-|Tag            v0.11.0                                  |
-|                                                        |
-|Note           Why this deploy                          |
-|                                                        |
-|Target        ‹ staging ›                               |
-|                                                        |
-|Canary first  ●━━ on                                    |
-|                                                        |
-|Dry run       ──○ off                                   |
-|                                                        |
-|Canary share  ━━━━━━●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  10|
-|                                                        |
-|[x] Checked                                             |
+|              ╭───────────────────────────────────────╮┃|
+|Tag           │ v0.11.0▏                              │┃|
+|              ╰───────────────────────────────────────╯┃|
+|              ╭───────────────────────────────────────╮┃|
+|Note          │ Why this deploy                       │┃|
+|              ╰───────────────────────────────────────╯┃|
+|                                                       ┃|
+|Target         [ staging                            ] ┃|
+|                                                       ┃|
+|                                                       │|
+|Canary first   on                                     │|
+|                                                       │|
+|Dry run        off                                    │|
 --- styles
-|aaa           bcccccccdbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|                                                        |
-|eeee          bfffbffffbffffffbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|                                                        |
-|eeeeee        g hhhhhhh g                               |
-|                                                        |
-|eeeeee eeeee  ijj hh                                    |
-|                                                        |
-|eee eee       ggg ggg                                   |
-|                                                        |
-|eeeeee eeeee  jjjjjjiggggggggggggggggggggggggggggggg  hh|
-|                                                        |
-|iii hhhhhhh                                             |
-a: fg=accent bold
-b: underline
-c: fg=fg underline
-d: reverse underline
-e: fg=dim
-f: fg=mute underline
-g: fg=mute
-h: fg=fg
-i: fg=accent-bright
-j: fg=accent
+|              aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab|
+|ccc           a        c                              ab|
+|              aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab|
+|              dddddddddddddddddddddddddddddddddddddddddb|
+|dddd          d ddd dddd dddddd                       db|
+|              dddddddddddddddddddddddddddddddddddddddddb|
+|                                                       b|
+|dddddd                                             d   b|
+|                                                       b|
+|                                                       d|
+|dddddd ddddd  c                                        d|
+|                                                       d|
+|ddd ddd       d                                        d|
+a: fg=accent
+b: fg=dim
+c: fg=accent-bright
+d: fg=mute
 === ascii 56x13
-|Tag           [v0.11.0                                 ]|
-|                                                        |
-|Note          [Why this deploy                         ]|
-|                                                        |
-|Target        < staging >                               |
-|                                                        |
-|Canary first  O== on                                    |
-|                                                        |
-|Dry run       --( ) off                                 |
-|                                                        |
-|Canary share  ======O===============================  10|
-|                                                        |
-|[x] Checked                                             |
+|              +---------------------------------------+#|
+|Tag           | v0.11.0|                              |#|
+|              +---------------------------------------+#|
+|              +---------------------------------------+#|
+|Note          | Why this deploy                       |#|
+|              +---------------------------------------+#|
+|                                                       #|
+|Target         [ staging                           v ] #|
+|                                                       #|
+|                                                       ||
+|Canary first  1 on                                     ||
+|                                                       ||
+|Dry run       0 off                                    ||
 --- styles
-|aaa            bbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |
-|                                                        |
-|               bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |
 |                                                        |
 |                                                        |
 |                                                        |
 |                                                        |
+|aaaa            aaaaaaaaaaaaaaa                         |
 |                                                        |
 |                                                        |
+|aaaaaa                                             a    |
 |                                                        |
 |                                                        |
+|aaaaaaaaaaaa                                            |
 |                                                        |
-|                                                        |
-a: bold
-b: underline
-c: reverse underline
+|aaaaaaa       a                                         |
+a: faint

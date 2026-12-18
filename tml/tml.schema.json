@@ -216,6 +216,479 @@
       ],
       "type": "object"
     },
+    "accordion": {
+      "additionalProperties": false,
+      "description": "Sections that open and close. Enter or a click on a title opens it.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array of objects with a title and a body."
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "multi": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "More than one section can be open."
+        },
+        "open": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The section that starts open, from 1. 0 opens none."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "accordion"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "type": "object"
+    },
+    "alert": {
+      "additionalProperties": false,
+      "description": "A notice with a tone, an icon, a bold title and a body.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/inline"
+          },
+          "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The tone: info, success, warning or error."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The bold first line."
+        },
+        "type": {
+          "const": "alert"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
     "area": {
       "additionalProperties": false,
       "description": "An area chart.",
@@ -1265,6 +1738,9 @@
           "$ref": "#/$defs/mermaid"
         },
         {
+          "$ref": "#/$defs/alert"
+        },
+        {
           "$ref": "#/$defs/badge"
         },
         {
@@ -1283,10 +1759,25 @@
           "$ref": "#/$defs/checkbox"
         },
         {
+          "$ref": "#/$defs/combobox"
+        },
+        {
+          "$ref": "#/$defs/date"
+        },
+        {
+          "$ref": "#/$defs/field"
+        },
+        {
           "$ref": "#/$defs/form"
         },
         {
           "$ref": "#/$defs/input"
+        },
+        {
+          "$ref": "#/$defs/number"
+        },
+        {
+          "$ref": "#/$defs/radio"
         },
         {
           "$ref": "#/$defs/select"
@@ -1295,10 +1786,28 @@
           "$ref": "#/$defs/slider"
         },
         {
+          "$ref": "#/$defs/tags"
+        },
+        {
           "$ref": "#/$defs/textarea"
         },
         {
           "$ref": "#/$defs/toggle"
+        },
+        {
+          "$ref": "#/$defs/toggle-group"
+        },
+        {
+          "$ref": "#/$defs/breadcrumb"
+        },
+        {
+          "$ref": "#/$defs/pagination"
+        },
+        {
+          "$ref": "#/$defs/steps"
+        },
+        {
+          "$ref": "#/$defs/accordion"
         },
         {
           "$ref": "#/$defs/card"
@@ -1313,6 +1822,227 @@
           "$ref": "#/$defs/toast"
         }
       ]
+    },
+    "breadcrumb": {
+      "additionalProperties": false,
+      "description": "The path to the current place, one item a step.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the steps. The last is the current place."
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "on-select": {
+          "description": "Runs when a person picks an item. event.index is its place from 0, event.item the item.",
+          "type": "string"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "breadcrumb"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "type": "object"
     },
     "button": {
       "additionalProperties": false,
@@ -3006,6 +3736,293 @@
       ],
       "type": "object"
     },
+    "combobox": {
+      "additionalProperties": false,
+      "description": "Picks one value from a list that the typed text filters.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the choices."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Text shown while no value is picked."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "combobox"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The first value."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "options"
+      ],
+      "type": "object"
+    },
     "data": {
       "additionalProperties": false,
       "description": "Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands.",
@@ -3235,6 +4252,269 @@
       ],
       "type": "object"
     },
+    "date": {
+      "additionalProperties": false,
+      "description": "A day, picked on a month calendar.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "date"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The first day, as YYYY-MM-DD."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "type": "object"
+    },
     "diff": {
       "additionalProperties": false,
       "description": "A unified diff.",
@@ -3431,6 +4711,262 @@
         },
         "type": {
           "const": "diff"
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "field": {
+      "additionalProperties": false,
+      "description": "Puts a label above one field, and help or an error under it.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "An error shown under the field in place of the help."
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "help": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Help text shown under the field."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label above the field."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Marks the label with a star."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "field"
         },
         "w": {
           "anyOf": [
@@ -7814,6 +9350,566 @@
       ],
       "type": "object"
     },
+    "number": {
+      "additionalProperties": false,
+      "description": "A number with buttons that step it.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "decimals": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The digits shown after the point."
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The largest value."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The smallest value."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The step. Default 1."
+        },
+        "type": {
+          "const": "number"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "A unit shown after the number, such as ms."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The first value."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "type": "object"
+    },
+    "pagination": {
+      "additionalProperties": false,
+      "description": "The page numbers of a long list, with the current page marked.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path that holds the current page.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "on-change": {
+          "description": "Runs when the page changes. event.value is the new page.",
+          "type": "string"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The number of pages."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "pagination"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The current page, from 1."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "pages"
+      ],
+      "type": "object"
+    },
     "pie": {
       "additionalProperties": false,
       "description": "Shares of a whole.",
@@ -8312,6 +10408,289 @@
       "required": [
         "type",
         "value"
+      ],
+      "type": "object"
+    },
+    "radio": {
+      "additionalProperties": false,
+      "description": "Picks one value from a short list, with every choice in view.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "dir": {
+          "description": "col stacks the choices, row puts them side by side.",
+          "enum": [
+            "col",
+            "row"
+          ]
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the choices."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "radio"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The first value."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "options"
       ],
       "type": "object"
     },
@@ -11182,6 +13561,236 @@
       ],
       "type": "object"
     },
+    "steps": {
+      "additionalProperties": false,
+      "description": "The steps of a task, with the done steps, the current step and the steps to come.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the step names."
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "steps"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The current step, from 1."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "type": "object"
+    },
     "tab": {
       "additionalProperties": false,
       "description": "One tab of tabs.",
@@ -11872,6 +14481,294 @@
       },
       "required": [
         "type"
+      ],
+      "type": "object"
+    },
+    "tags": {
+      "additionalProperties": false,
+      "description": "A list of short values. Enter adds the typed text as a tag.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The most tags the field takes."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Text shown while the field is empty."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "tags"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the first tags."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name"
       ],
       "type": "object"
     },
@@ -13130,6 +16027,282 @@
       "required": [
         "type",
         "name"
+      ],
+      "type": "object"
+    },
+    "toggle-group": {
+      "additionalProperties": false,
+      "description": "Picks one value from a row of segments.",
+      "properties": {
+        "as": {
+          "description": "The name of the element inside each. Default item.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "bind": {
+          "description": "A state path the field reads and writes.",
+          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The field does not take input."
+        },
+        "each": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "Repeats the node once per array element."
+        },
+        "enter": {
+          "description": "The effect when the node shows: fade, slide-up, iris or decode, for example.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "exit": {
+          "description": "The effect when the node goes away.",
+          "enum": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "slide-left",
+            "slide-right",
+            "iris",
+            "decode"
+          ]
+        },
+        "grow": {
+          "description": "Share of free space.",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "h": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Height: cells, 50%, fill or fill:2."
+        },
+        "id": {
+          "description": "Names the node for patches, focus and events.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "if": {
+          "description": "Drops the node when false.",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Keeps identity in repeated children."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The label shown before the field."
+        },
+        "max-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest height."
+        },
+        "max-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Largest width."
+        },
+        "min-h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest height."
+        },
+        "min-w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+              "type": "string"
+            }
+          ],
+          "description": "Smallest width."
+        },
+        "name": {
+          "description": "The key of the value in the submitted form.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
+          "type": "string"
+        },
+        "on-change": {
+          "description": "Runs when the value changes.",
+          "type": "string"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])*$",
+              "type": "string"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "A state array, or a literal array, of the choices."
+        },
+        "pad": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+( [0-9]+)?( [0-9]+ [0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "description": "Padding in cells: all, vertical horizontal, or top right bottom left."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The form does not submit while the field is empty."
+        },
+        "show": {
+          "description": "Hides the node when false and keeps its space.",
+          "type": "string"
+        },
+        "skeleton": {
+          "description": "Draws a loading placeholder in the node's space while true.",
+          "type": "string"
+        },
+        "stagger": {
+          "description": "Starts the enter of each child this much after the child before it.",
+          "pattern": "^[0-9]+(ms|s|m|h)$",
+          "type": "string"
+        },
+        "type": {
+          "const": "toggle-group"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "The first value."
+        },
+        "w": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^([0-9]+|[0-9]+%|fill|fill:[0-9]+)$",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ],
+          "description": "Width: cells, 50%, fill or fill:2."
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "options"
       ],
       "type": "object"
     },

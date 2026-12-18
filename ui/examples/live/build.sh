@@ -10,7 +10,7 @@
 # COMPILER=go builds them with the go command.
 set -eu
 cd "$(dirname "$0")"
-SIP=github.com/Gaurav-Gosain/sip@v0.10.1
+SIP=github.com/Gaurav-Gosain/sip@v0.10.1-0.20261218185645-ff63499ee535
 MARMOT=${MARMOT:-marmot}
 COMPILER=${COMPILER:-marmot}
 dir=$(GOWORK=off GOFLAGS=-mod=mod go mod download -json "$SIP" | sed -n 's/.*"Dir": "\(.*\)",/\1/p')

@@ -1,0 +1,21 @@
+<tml version="1" title="Release">
+  <state>{"envs": ["staging", "production", "canary"], "speeds": ["slow", "normal", "fast"], "regions": ["eu-west", "us-east", "ap-south"], "tags": ["api", "auth"], "path": ["home", "projects", "tuios"], "steps": ["Plan", "Build", "Test", "Ship"], "page": 4, "faq": [{"title": "What ships?", "body": "The auth middleware and the session store."}, {"title": "Who reviews?", "body": "The owner of each package."}]}</state>
+  <col pad="1" gap="1">
+    <breadcrumb items="state.path" on-select="emit('crumb', event.index)"/>
+    <alert role="warning" title="Two risky changes">The diff touches the auth middleware and the session store.</alert>
+    <steps items="state.steps" value="3"/>
+    <form on-submit="close(form)">
+      <field label="Service" help="The name in the deploy log." required="true">
+        <input name="svc" placeholder="api-auth"/>
+      </field>
+      <radio name="env" label="Target" options="state.envs" value="staging" dir="row"/>
+      <toggle-group name="speed" label="Rollout" options="state.speeds" value="normal"/>
+      <number name="pct" label="Canary share" min="1" max="50" step="5" value="10" unit="%"/>
+      <combobox name="region" label="Region" options="state.regions" placeholder="Pick a region"/>
+      <tags name="labels" label="Labels" bind="state.tags" max="5"/>
+      <date name="day" label="Ship day" value="2026-12-24"/>
+    </form>
+    <accordion items="state.faq" open="1"/>
+    <pagination bind="state.page" pages="12" on-change="emit('page', event.value)"/>
+  </col>
+</tml>

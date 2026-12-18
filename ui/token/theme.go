@@ -233,10 +233,16 @@ func (t *Theme) fill(g Ground, s State) RGB {
 	case s&Selected != 0 && x.hasSel:
 		c = x.sel
 	case s&Selected == 0 && s&Pressed != 0 && !t.dark && t.raises(c):
+		if s&Hover != 0 {
+			return shiftBy(c, 3, stateStep)
+		}
 		return t.raise(c)
 	case s&Selected == 0 && s&(Hover|Pressed) != 0 && x.hov:
 		c = x.hover
-		if s&Pressed != 0 {
+		switch {
+		case s&(Pressed|Hover) == Pressed|Hover:
+			c = t.toward(c, 1)
+		case s&Pressed != 0:
 			c = t.toward(c, 0.5)
 		}
 		return c
@@ -254,6 +260,8 @@ func (t *Theme) fill(g Ground, s State) RGB {
 	switch {
 	case s&Pressed != 0 && !t.dark && t.raises(c):
 		c = t.raise(c)
+	case s&(Pressed|Hover) == Pressed|Hover:
+		c = t.toward(c, 1.5)
 	case s&Pressed != 0:
 		c = t.toward(c, 1)
 	case s&Hover != 0:

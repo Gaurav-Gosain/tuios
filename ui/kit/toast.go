@@ -12,7 +12,7 @@ import (
 var (
 	toastTitle  = ui.DefineSlot("toast.title", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
 	toastBody   = ui.DefineSlot("toast.body", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
-	toastIcon   = ui.DefineSlot("toast.icon", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Info})
+	toastIcon   = ui.DefineSlot("toast.icon", ui.Spec{Bg: ui.Fill, Fg: ui.Mark, Tone: ui.Info})
 	toastClose  = ui.DefineSlot("toast.close", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
 	toastAction = ui.DefineSlot("toast.action", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 )

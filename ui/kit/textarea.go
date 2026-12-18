@@ -282,7 +282,7 @@ func (t *Textarea) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 		st = st&^(token.Hover|token.Focused|token.Pressed) | token.Disabled
 	}
 	focused := st&token.Focused != 0
-	g := well(f, f.G)
+	g := f.Well(f.G)
 	if f.Flat() {
 		flatBox(f, r, focused)
 	} else {

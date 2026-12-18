@@ -20,20 +20,20 @@
 --- styles
 |aabccbccccbcccccbaaaaaaaaaaaaaaaaaaaaaadeeeedeeeeeedeedeeeeeeeedaa|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddaaaaaaaidcccccdda|
+|addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddiiiiiiijdcccccdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |addhhhhhhhbhhhbhhhhbhhhhbhddddddddddddddddddddddddddddddddddddddda|
-|addddddddddddddddddjjjjjjddddddddddjjjjjjddjjjjjjdddddddddddddddda|
-|addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddda|
-|addkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkdda|
+|addddddddddddddddddkkkkkkddddddddddkkkkkkddkkkkkkdddddddddddddddda|
+|addkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkdddddddda|
+|addlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addadllllllllbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addddmmmmmmmdddddddddddddddmmmmddddddddddddddddddddddddddhhhhdjdda|
-|addnoppppppppppppppppooooooqqqqqqqqqqqqqqoooooooooooooooooqqqqqdda|
-|addddeeeeeeeeeeeeddddddddddrrrrrrrrrrrrrddddddddddddddddddrrrrrdda|
-|addddeeddddddddddddddddddddrrrrrrrrrrrrrrrrrrrrdddddddddddrrrrrdda|
+|addadmmmmmmmmbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
+|addddnnnnnnndddddddddddddddnnnnddddddddddddddddddddddddddhhhhdodda|
+|addpqrrrrrrrrrrrrrrrrqqqqqqssssssssssssssqqqqqqqqqqqqqqqqqsssssdda|
+|addddeeeeeeeeeeeeddddddddddtttttttttttttddddddddddddddddddtttttdda|
+|addddeeddddddddddddddddddddttttttttttttttttttttdddddddddddtttttdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addsotoouuuuuouuuuuuosddsotoouuuuouuuosdddddddddddddddmmmdmmmmmdda|
+|adduqvqqwwwwwqwwwwwwqudduqvqqwwwwqwwwqudddddddddddddddnnndnnnnndda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -44,19 +44,21 @@ e: fg=dim bg=panel
 f: fg=success bg=panel bold
 g: fg=error bg=panel bold
 h: fg=dim bg=panel bold
-i: fg=track bg=panel
-j: fg=accent-bright bg=panel
-k: fg=edge bg=panel
-l: fg=accent bg=panel bold
-m: fg=mute bg=panel
-n: fg=accent bg=surface
-o: bg=surface
-p: fg=dim bg=surface
-q: fg=fg bg=surface bold
-r: fg=fg bg=panel
-s: fg=surface bg=panel
-t: fg=fg bg=surface faint
-u: fg=fg bg=surface
+i: fg={138 134 255 255} bg=panel
+j: fg={68 67 78 255} bg=panel
+k: fg={151 151 255 255} bg=panel
+l: fg=edge bg=panel
+m: fg=accent bg=panel bold
+n: fg=mute bg=panel
+o: fg=accent-bright bg=panel
+p: fg=accent bg=surface
+q: bg=surface
+r: fg=dim bg=surface
+s: fg=fg bg=surface bold
+t: fg=fg bg=panel
+u: fg=surface bg=panel
+v: fg=fg bg=surface faint
+w: fg=fg bg=surface
 === 256 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
@@ -79,20 +81,20 @@ u: fg=fg bg=surface
 --- styles
 |aabccbccccbcccccbaaaaaaaaaaaaaaaaaaaaaadeeeedeeeeeedeedeeeeeeeedaa|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddaaaaaaaidcccccdda|
+|addfffdeeeeeedddgdeeeeeedddhdeeeeeeedddddddddddddiiiiiiijdcccccdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |addhhhhhhhbhhhbhhhhbhhhhbhddddddddddddddddddddddddddddddddddddddda|
-|addddddddddddddddddjjjjjjddddddddddjjjjjjddjjjjjjdddddddddddddddda|
-|addjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjddjjjjjjdddddddda|
-|addkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkdda|
+|addddddddddddddddddkkkkkkddddddddddkkkkkkddkkkkkkdddddddddddddddda|
+|addkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkddkkkkkkdddddddda|
+|addjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |addadllllllllbbgddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addddmmmmmmmdddddddddddddddmmmmddddddddddddddddddddddddddhhhhdjdda|
+|addddmmmmmmmdddddddddddddddmmmmddddddddddddddddddddddddddhhhhdkdda|
 |addnoppppppppppppppppooooooqqqqqqqqqqqqqqoooooooooooooooooqqqqqdda|
 |addddeeeeeeeeeeeeddddddddddrrrrrrrrrrrrrddddddddddddddddddrrrrrdda|
 |addddeeddddddddddddddddddddrrrrrrrrrrrrrrrrrrrrdddddddddddrrrrrdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|addistssuuuuusuuuuuusiddistssuuuusuuusidddddddddddddddmmmdmmmmmdda|
+|addstuttvvvvvtvvvvvvtsddstuttvvvvtvvvtsdddddddddddddddmmmdmmmmmdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -103,9 +105,9 @@ e: fg=dim bg=panel
 f: fg=success bg=panel bold
 g: fg=error bg=panel bold
 h: fg=dim bg=panel bold
-i: fg=success-tint bg=panel
-j: fg=accent-bright bg=panel
-k: fg=edge bg=panel
+i: fg=141 bg=panel
+j: fg=edge bg=panel
+k: fg=accent-bright bg=panel
 l: fg=accent bg=panel bold
 m: fg=mute bg=panel
 n: fg=accent bg=surface
@@ -113,9 +115,10 @@ o: bg=surface
 p: fg=dim bg=surface
 q: fg=fg bg=surface bold
 r: fg=fg bg=panel
-s: bg=success-tint
-t: fg=fg bg=success-tint faint
-u: fg=fg bg=success-tint
+s: fg=success-tint bg=panel
+t: bg=success-tint
+u: fg=fg bg=success-tint faint
+v: fg=fg bg=success-tint
 === 16 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|
@@ -138,20 +141,20 @@ u: fg=fg bg=success-tint
 --- styles
 |aabccbccccbcccccbaaaaaaaaaaaaaaaaaaaaaa dddd dddddd dd dddddddd aa|
 |a                                                                a|
-|a  eee dddddd   f dddddd   g ddddddd             aaaaaaah ccccc  a|
+|a  eee dddddd   f dddddd   g ddddddd             hhhhhhhi bbbbb  a|
 |a                                                                a|
 |a  gggggggbgggbggggbggggbg                                       a|
-|a                  iiiiii          iiiiii  iiiiii                a|
-|a  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii  iiiiii        a|
-|a  hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh  a|
+|a                  hhhhhh          hhhhhh  hhhhhh                a|
+|a  hhhhhh  hhhhhh  hhhhhh  hhhhhh  hhhhhh  hhhhhh  hhhhhh        a|
+|a  iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii  a|
 |a                                                                a|
 |a  a jjjjjjjjbbf                                                 a|
-|a    hhhhhhh               hhhh                          gggg i  a|
+|a    iiiiiii               iiii                          gggg h  a|
 |a  akllllllllllllllllkkkkkkmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkmmmmm  a|
 |a    dddddddddddd          nnnnnnnnnnnnn                  nnnnn  a|
 |a    dd                    nnnnnnnnnnnnnnnnnnnn           nnnnn  a|
 |a                                                                a|
-|a  h o               h  h o           h               hhh hhhhh  a|
+|a  i o               i  i o           i               iii iiiii  a|
 |a                                                                a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -161,8 +164,8 @@ d: fg=dim
 e: fg=success bold
 f: fg=error bold
 g: fg=dim bold
-h: fg=mute
-i: fg=accent-bright
+h: fg=accent-bright
+i: fg=mute
 j: fg=accent bold
 k: reverse
 l: fg=dim reverse

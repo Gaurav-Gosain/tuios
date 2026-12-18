@@ -1,12 +1,18 @@
 package loom
 
 import (
+	"cmp"
+	"image"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"tuios.dev/plot"
 	"tuios.dev/tml"
+	"tuios.dev/ui"
+	"tuios.dev/ui/chart"
+	"tuios.dev/ui/kit"
 )
 
 type chartWidget struct {
@@ -296,7 +302,36 @@ func (w *chartWidget) legend() []plot.LegendItem {
 	return nil
 }
 
-func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
+func (w *chartWidget) paintProgress(s *Surface, b *box, c *canvas, r Rect) {
+	g, _ := s.kitGround(b)
+	f, prev, ok := c.kit(r, g, 0)
+	if !ok {
+		return
+	}
+	defer f.Restore(prev)
+	frac := 0.0
+	if !math.IsNaN(w.value) {
+		frac = max(0, min(1, w.value))
+	}
+	x := r.Min.X
+	if w.label != "" {
+		x += f.TextCut(x, r.Min.Y, w.label, f.Style(ui.TextMuted, 0), r.Dx()/2) + 1
+	}
+	end := r.Max.X - f.TextR(r.Max.X, r.Min.Y, strconv.Itoa(int(frac*100+0.5))+"%", f.Style(ui.TextInk, 0)) - 1
+	kit.Progress(f, x, r.Min.Y, max(end-x, 0), frac, toneOf(cmp.Or(w.role, "accent")))
+}
+
+func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if w.kind == "progress" {
+		w.paintProgress(s, b, c, r)
+		return
+	}
+	gr, _ := s.kitGround(b)
+	f, prev, ok := c.kit(r, gr, 0)
+	if !ok {
+		return
+	}
+	defer f.Restore(prev)
 	if w.kind == "sparkline" && w.title != "" && r.Dy() == 1 {
 		x := c.text(r.Min.X, r.Min.Y, w.title, style{fg: "dim"}, r.Dx()/3) + 1
 		last := w.last()
@@ -306,7 +341,7 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 		}
 		n := min(len(w.values), max(room, 0))
 		g := plot.Sparkline{Values: w.values, Role: plot.Role(w.role)}.Draw(n, 1, s.mode)
-		s.blit(c, g, x, r.Min.Y)
+		blit(c, f, g, x, r.Min.Y)
 		if last != "" && room > 0 {
 			c.text(x+n+1, r.Min.Y, last, style{fg: "fg", attrs: attrBold}, -1)
 		}
@@ -329,7 +364,7 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 			if r.Max.X-lw > end+1 {
 				g := plot.NewGrid(lw, 1)
 				plot.DrawLegend(g, 0, 0, items, s.mode)
-				s.blit(c, g, r.Max.X-lw, r.Min.Y)
+				blit(c, f, g, r.Max.X-lw, r.Min.Y)
 			}
 		}
 		r.Min.Y++
@@ -340,7 +375,7 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 	role := plot.Role(w.role)
 	var g *plot.Grid
 	switch w.kind {
-	case "gauge", "progress":
+	case "gauge":
 		x := r.Min.X
 		if w.kind == "gauge" && w.label != "" {
 			x = c.text(x, r.Min.Y, w.label, style{fg: "dim"}, r.Dx()/2) + 1
@@ -348,10 +383,6 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 		gg := plot.Gauge{Value: w.value, Max: w.top, Role: role}
 		if gg.Role == plot.None {
 			gg.Role = plot.Accent
-		}
-		if w.kind == "progress" {
-			gg.Style = plot.GaugeBlocks
-			gg.Label = w.label
 		}
 		g = gg.Draw(r.Max.X-x, 1, s.mode)
 		r.Min.X = x
@@ -380,31 +411,24 @@ func (w *chartWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 		g = world.Draw(r.Dx(), mapRows, s.mode)
 		if r.Dy() > mapRows {
 			lg := world.LegendGrid(r.Dx(), s.mode)
-			s.blit(c, lg, r.Min.X+(r.Dx()-lg.W)/2, r.Min.Y+mapRows)
+			blit(c, f, lg, r.Min.X+(r.Dx()-lg.W)/2, r.Min.Y+mapRows)
 		}
 	case "heatmap":
 		g = plot.Heatmap{Values: w.grid, RowLabels: w.rowsL, ColLabels: w.colsL}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "pie":
 		g = plot.Pie{Values: w.values, Labels: w.labels, Donut: w.donut, Aspect: s.opts.CellAspect}.Draw(r.Dx(), r.Dy(), s.mode)
 	}
-	s.blit(c, g, r.Min.X, r.Min.Y)
+	blit(c, f, g, r.Min.X, r.Min.Y)
 }
 
-func (s *Surface) blit(c *canvas, g *plot.Grid, x0, y0 int) {
-	for y := 0; y < g.H; y++ {
-		for x := 0; x < g.W; x++ {
-			cell := g.At(x, y)
-			if cell.Width == 0 || cell.Text == "" {
-				continue
+func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
+	for y := range g.H {
+		for x := range g.W {
+			k := &g.Cells[y*g.W+x]
+			if !(image.Point{x0 + x, y0 + y}.In(c.clip)) || x0+x+int(k.Width) > c.clip.Max.X {
+				k.Width = 0
 			}
-			st := style{fg: string(cell.Role), bg: string(cell.Bg)}
-			if st.fg == "" {
-				st.fg = "fg"
-			}
-			if cell.Bold {
-				st = st.with(attrBold)
-			}
-			c.put(x0+x, y0+y, cell.Text, int(cell.Width), st)
 		}
 	}
+	chart.Draw(f, x0, y0, g)
 }

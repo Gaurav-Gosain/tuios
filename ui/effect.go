@@ -13,7 +13,8 @@ func (f *Frame) Scrim(r cell.Rect) {
 }
 
 // Shadow drops a shadow under surface r: one column on the right, and the
-// lower half of the row below. It sits half a row off, under the bottom lip.
+// lower half of the row below. It sits half a row off, under the bottom lip,
+// and the corner cell is shaded whole so the two edges meet.
 // There is no shadow at 16 colours and below. What draws after it floats
 // on a new layer.
 func (f *Frame) Shadow(r cell.Rect) {
@@ -21,21 +22,15 @@ func (f *Frame) Shadow(r cell.Rect) {
 	if f.Flat() {
 		return
 	}
-	f.remap(cell.Rect{X: r.X + r.W, Y: r.Y, W: 1, H: r.H}, &f.shade, f.shadeStyle)
+	f.remap(cell.Rect{X: r.X + r.W, Y: r.Y, W: 1, H: r.H + 1}, &f.shade, f.shadeStyle)
 	y := r.Y + r.H
 	if y < 0 || y >= f.Buf.H {
 		return
 	}
 	tab := f.Buf.Tab
 	lip := uint32(f.Glyph.LipBottom)
-	for x := max(r.X+1, 0); x <= r.X+r.W && x < f.Buf.W; x++ {
+	for x := max(r.X+1, 0); x < r.X+r.W && x < f.Buf.W; x++ {
 		c := f.Buf.At(x, y)
-		if x == r.X+r.W {
-			st := tab.StyleOf(c.Style)
-			sh := f.out(shade(f.shown(st.Bg, f.ground), f.Theme.Dark()))
-			f.Buf.Set(x, y, cell.Cell{Rune: lip, Style: f.pair(sh, st.Bg), Width: 1})
-			continue
-		}
 		if c.Rune == lip && c.Flags == 0 {
 			st := tab.StyleOf(c.Style)
 			st.Bg = f.out(shade(f.shown(st.Bg, f.ground), f.Theme.Dark()))
