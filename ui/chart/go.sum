@@ -12,7 +12,7 @@ tuios.dev/cell v0.0.0-20261218160740-25cac0f533f0 h1:hUlScZii/Pq/FgDDyXzdgehU/I3
 tuios.dev/cell v0.0.0-20261218160740-25cac0f533f0/go.mod h1:PfRM/2Dskhu5StSFgxIGN3JoT4pF9AQhPtEzaPngYow=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIceSWYH+sUo72MUHV2PAI=
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e h1:0ezTHhfeutRW2osdKUhHa8nEMu6Bg7kppi+AdPzFIc0=
-tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e/go.mod h1:1Z8bf1LuXIJfNnjeNt73j8W4iNTXTAAdospBWOsw+FE=
-tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf h1:0Vm7IbJ6ILD0+y7fOJuHex4iXNiqEe7mlwm8RH07z2Q=
-tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf/go.mod h1:AMyFt3nO7Y7HjPZTXDe+y2jbsTOlTCx5A5aK4COme3c=
+tuios.dev/plot v0.2.3-0.20261218162425-b5431fa9ad6f h1:ksU/9PFn23PWbOJB+9S3fvAugKsby0ph2mqTKqLXU34=
+tuios.dev/plot v0.2.3-0.20261218162425-b5431fa9ad6f/go.mod h1:YJA74F6JFmv94GKXdeWFN6SN7/lGc5CGfM5XJIerFm4=
+tuios.dev/ui v0.0.0-20261218162425-b5431fa9ad6f h1:FW6WmWDxaG82wdRRbaYoFBOIu8x0wINXEvN8vo+VtKc=
+tuios.dev/ui v0.0.0-20261218162425-b5431fa9ad6f/go.mod h1:oyxlT31lRkbBMYaIUFcMI1EWtq4halXBNjLJFY0dDaY=
