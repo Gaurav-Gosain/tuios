@@ -50,7 +50,7 @@ func TestTypingAndClusters(t *testing.T) {
 		{"delete under the caret", []string{"a", "b", "home", "delete"}, "|b"},
 		{"ctrl+d deletes", []string{"a", "b", "home", "ctrl+d"}, "|b"},
 		{"space key", []string{"a", "space", "b"}, "a b|"},
-		{"ctrl+a and ctrl+e", []string{"a", "b", "ctrl+a", "x", "ctrl+e", "y"}, "xaby|"},
+		{"ctrl+a selects all and typing replaces it", []string{"a", "b", "ctrl+a", "x", "ctrl+e", "y"}, "xy|"},
 		{"ctrl+k kills to the end", []string{"a", "b", "c", "left", "left", "ctrl+k"}, "a|"},
 		{"ctrl+u kills to the start", []string{"a", "b", "c", "left", "ctrl+u"}, "|c"},
 		{"ctrl shortcut with no text does nothing", []string{"a", "ctrl+q"}, "a|"},
@@ -121,6 +121,125 @@ func TestSelection(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestGUIKeys holds the keys a person expects from a text field in a GUI,
+// in a field of three lines with the caret in the middle of "beta".
+func TestGUIKeys(t *testing.T) {
+	const text = "alpha one\nbeta two\ngamma three"
+	for _, tc := range []struct {
+		name string
+		keys []string
+		want string
+	}{
+		{"ctrl+a selects all", []string{"ctrl+a"}, "[alpha one\nbeta two\ngamma three]"},
+		{"a second ctrl+a keeps all selected", []string{"ctrl+a", "ctrl+a"}, "[alpha one\nbeta two\ngamma three]"},
+		{"super+a selects all", []string{"super+a"}, "[alpha one\nbeta two\ngamma three]"},
+		{"ctrl+a then delete empties", []string{"ctrl+a", "delete"}, "|"},
+		{"ctrl+a then left goes to the start", []string{"ctrl+a", "left"}, "|alpha one\nbeta two\ngamma three"},
+		{"ctrl+a then right goes to the end", []string{"ctrl+a", "right"}, "alpha one\nbeta two\ngamma three|"},
+		{"ctrl+e goes to the line end", []string{"ctrl+e"}, "alpha one\nbeta two|\ngamma three"},
+		{"home goes to the line start", []string{"home"}, "alpha one\n|beta two\ngamma three"},
+		{"end goes to the line end", []string{"end"}, "alpha one\nbeta two|\ngamma three"},
+		{"shift+left", []string{"shift+left"}, "alpha one\nb[e]ta two\ngamma three"},
+		{"shift+right", []string{"shift+right"}, "alpha one\nbe[t]a two\ngamma three"},
+		{"shift+up", []string{"shift+up"}, "al[pha one\nbe]ta two\ngamma three"},
+		{"shift+down", []string{"shift+down"}, "alpha one\nbe[ta two\nga]mma three"},
+		{"shift+home", []string{"shift+home"}, "alpha one\n[be]ta two\ngamma three"},
+		{"shift+end", []string{"shift+end"}, "alpha one\nbe[ta two]\ngamma three"},
+		{"ctrl+shift+left by word", []string{"ctrl+shift+left"}, "alpha one\n[be]ta two\ngamma three"},
+		{"ctrl+shift+right by word", []string{"ctrl+shift+right"}, "alpha one\nbe[ta] two\ngamma three"},
+		{"ctrl+shift+right twice", []string{"ctrl+shift+right", "ctrl+shift+right"}, "alpha one\nbe[ta two]\ngamma three"},
+		{"ctrl+shift+home", []string{"ctrl+shift+home"}, "[alpha one\nbe]ta two\ngamma three"},
+		{"ctrl+shift+end", []string{"ctrl+shift+end"}, "alpha one\nbe[ta two\ngamma three]"},
+		{"super+shift+left", []string{"super+shift+left"}, "alpha one\n[be]ta two\ngamma three"},
+		{"super+shift+right", []string{"super+shift+right"}, "alpha one\nbe[ta two]\ngamma three"},
+		{"ctrl+left by word", []string{"ctrl+left"}, "alpha one\n|beta two\ngamma three"},
+		{"ctrl+right by word", []string{"ctrl+right"}, "alpha one\nbeta| two\ngamma three"},
+		{"ctrl+home", []string{"ctrl+home"}, "|alpha one\nbeta two\ngamma three"},
+		{"ctrl+end", []string{"ctrl+end"}, "alpha one\nbeta two\ngamma three|"},
+		{"typing replaces a selection", []string{"shift+end", "X"}, "alpha one\nbeX|\ngamma three"},
+		{"space replaces a selection", []string{"shift+end", "space"}, "alpha one\nbe |\ngamma three"},
+		{"a line break replaces a selection", []string{"shift+end", "shift+enter"}, "alpha one\nbe\n|\ngamma three"},
+		{"backspace takes a selection", []string{"shift+home", "backspace"}, "alpha one\n|ta two\ngamma three"},
+		{"ctrl+z undoes", []string{"X", "ctrl+z"}, "alpha one\nbe|ta two\ngamma three"},
+		{"ctrl+y redoes", []string{"X", "ctrl+z", "ctrl+y"}, "alpha one\nbeX|ta two\ngamma three"},
+		{"ctrl+shift+z redoes", []string{"X", "ctrl+z", "ctrl+shift+z"}, "alpha one\nbeX|ta two\ngamma three"},
+		{"super+z undoes", []string{"X", "super+z"}, "alpha one\nbe|ta two\ngamma three"},
+		{"super+shift+z redoes", []string{"X", "super+z", "super+shift+z"}, "alpha one\nbeX|ta two\ngamma three"},
+		{"shift+delete cuts", []string{"shift+end", "shift+delete"}, "alpha one\nbe|\ngamma three"},
+		{"undo puts a cut back selected", []string{"shift+end", "ctrl+x", "ctrl+z"}, "alpha one\nbe[ta two]\ngamma three"},
+		{"undo puts typed-over text back selected", []string{"shift+home", "X", "ctrl+z"}, "alpha one\n[be]ta two\ngamma three"},
+		{"undo of a backspace selects nothing", []string{"backspace", "ctrl+z"}, "alpha one\nbe|ta two\ngamma three"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var e TextEdit
+			e.SetValue(text)
+			e.SetCaret(len("alpha one\nbe"))
+			keys(&e, tc.keys...)
+			if got := show(&e); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadline(t *testing.T) {
+	e := TextEdit{Readline: true}
+	e.SetValue("one\ntwo words")
+	keys(&e, "ctrl+a")
+	if show(&e) != "one\n|two words" {
+		t.Fatalf("readline ctrl+a: %q", show(&e))
+	}
+	keys(&e, "ctrl+e")
+	if show(&e) != "one\ntwo words|" {
+		t.Fatalf("readline ctrl+e: %q", show(&e))
+	}
+	keys(&e, "ctrl+shift+a")
+	if _, _, ok := e.Selection(); !ok {
+		t.Fatal("readline ctrl+shift+a must still select all")
+	}
+	keys(&e, "super+a", "x")
+	if show(&e) != "x|" {
+		t.Fatalf("readline super+a: %q", show(&e))
+	}
+}
+
+func TestClipboardKeys(t *testing.T) {
+	for _, k := range []string{"ctrl+v", "ctrl+shift+v", "super+v", "shift+insert"} {
+		var e TextEdit
+		e.SetValue("abc")
+		if r := keys(&e, k); !r.Handled || r.Intent != IntentPaste || r.Changed {
+			t.Fatalf("%s: %+v, want a paste intent", k, r)
+		}
+	}
+	for _, k := range []string{"ctrl+c", "ctrl+shift+c", "super+c", "ctrl+insert"} {
+		var e TextEdit
+		e.SetValue("abc")
+		keys(&e, "shift+left")
+		if r := keys(&e, k); r.Intent != IntentCopy || e.Clip() != "c" || e.Value() != "abc" {
+			t.Fatalf("%s: %+v clip %q", k, r, e.Clip())
+		}
+	}
+	for _, k := range []string{"ctrl+x", "super+x", "shift+delete"} {
+		var e TextEdit
+		e.SetValue("abc")
+		keys(&e, "shift+left")
+		if r := keys(&e, k); r.Intent != IntentCut || e.Clip() != "c" || e.Value() != "ab" {
+			t.Fatalf("%s: %+v clip %q value %q", k, r, e.Clip(), e.Value())
+		}
+	}
+	var e TextEdit
+	e.SetValue("hello world")
+	e.Select(0, 5)
+	e.Paste("bye")
+	if show(&e) != "bye| world" {
+		t.Fatalf("a paste replaces the selection: %q", show(&e))
+	}
+	keys(&e, "ctrl+z")
+	if e.Value() != "hello world" {
+		t.Fatalf("undo of a paste: %q", e.Value())
 	}
 }
 

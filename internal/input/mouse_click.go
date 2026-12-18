@@ -381,7 +381,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			if o.Settings.ClickToType == config.ClickToTypeDouble {
 				arm = registerClick(clickedWindow, termX, termY, o.DoubleClickWindow()) >= 2
 				if arm {
-					clickedWindow.ClickCount = 0
+					clickedWindow.Clicks.N = 0
 				}
 			}
 			if arm {
