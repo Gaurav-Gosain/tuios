@@ -115,8 +115,10 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 			delta: s.str(n, "delta", vars), role: s.roleOr(n, vars, "fg"), press: s.actionsOf(n, "on-press")}
 	case "kv":
 		return s.buildKV(b, vars)
-	case "code", "markdown", "diff":
+	case "code", "diff":
 		return s.buildCode(b, vars)
+	case "markdown":
+		return s.buildMarkdown(b)
 	case "mermaid":
 		return s.buildMermaid(b, vars)
 	case "button":
@@ -411,6 +413,9 @@ type codeWidget struct {
 	from   int
 	number bool
 	diff   bool
+	src    string
+	lang   string
+	kc     *kit.Code
 }
 
 func (s *Surface) buildCode(b *box, vars map[string]any) widget {
@@ -423,7 +428,7 @@ func (s *Surface) buildCode(b *box, vars map[string]any) widget {
 	}
 	text := strings.ReplaceAll(raw.String(), "\t", "    ")
 	text = strings.TrimSuffix(strings.TrimPrefix(text, "\n"), "\n")
-	w := &codeWidget{lines: strings.Split(text, "\n"), diff: n.Type == "diff"}
+	w := &codeWidget{lines: strings.Split(text, "\n"), diff: n.Type == "diff", src: text, lang: n.AttrString("lang")}
 	w.number = s.flag(n, "lines", vars, false)
 	w.from = s.count(n, "from", vars, 1, 1, 1e9)
 	return w
@@ -440,7 +445,18 @@ func (w *codeWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
 	return maxW, len(w.lines)
 }
 
-func (w *codeWidget) paint(_ *Surface, _ *box, c *canvas, r Rect) {
+func (w *codeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if !w.diff && w.from == 1 {
+		if f, prev, ok := c.kit(r, token.Sunken, 0); ok {
+			if w.kc == nil {
+				w.kc = &kit.Code{NoHeader: true}
+			}
+			w.kc.Source, w.kc.Lang, w.kc.LineNumbers = w.src, w.lang, w.number
+			w.kc.Draw(f, cell.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()})
+			f.Restore(prev)
+			return
+		}
+	}
 	c.fill(r, "canvas")
 	g := w.gutter()
 	for i, l := range w.lines {
