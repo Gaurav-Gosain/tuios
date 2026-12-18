@@ -276,12 +276,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
+	if clickedWindowIndex != -1 && msg.Button == tea.MouseLeft && msg.Mod == 0 && tmlPress(o, clickedWindowIndex, X, Y) {
+		return o, nil
+	}
+
 	if clickedWindowIndex != -1 && o.Mode == app.TerminalMode {
 		clickedWindow := o.Windows[clickedWindowIndex]
-		if o.DrawsTML(clickedWindow) && o.FocusedWindow != clickedWindowIndex {
-			o.FocusWindowFromClick(clickedWindowIndex, X, Y)
-			return o, nil
-		}
 		if paneTakesMouse(o, clickedWindow) {
 			termX, termY, inContent := clickedWindow.ScreenToTerminal(X, Y)
 			if inContent {

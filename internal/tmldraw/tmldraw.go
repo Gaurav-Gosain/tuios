@@ -10,6 +10,7 @@ package tmldraw
 import (
 	"cmp"
 	"encoding/json"
+	"image/color"
 	"slices"
 	"strings"
 
@@ -44,11 +45,22 @@ func Inset(cw, ch int) (dx, dy, iw, ih int) {
 // Pad puts the surface's lines into the content box with the margin of
 // Inset, on the pane's own ground.
 func Pad(body string, dx, dy, cw, ch int) string {
+	return PadOn(body, dx, dy, cw, ch, nil)
+}
+
+// PadOn is Pad with the margin painted in bg, for a surface on a ground of
+// its own, such as a dialog's. A nil bg leaves the pane's ground.
+func PadOn(body string, dx, dy, cw, ch int, bg color.Color) string {
 	if dx == 0 && dy == 0 {
 		return body
 	}
-	side := strings.Repeat(" ", dx)
-	blank := strings.Repeat(" ", cw)
+	paint := func(s string) string { return s }
+	if bg != nil && !chromekit.IsNoColor(bg) {
+		on := ansi.Style{}.BackgroundColor(bg)
+		paint = func(s string) string { return on.Styled(s) }
+	}
+	side := paint(strings.Repeat(" ", dx))
+	blank := paint(strings.Repeat(" ", cw))
 	lines := strings.Split(body, "\n")
 	out := make([]string, 0, ch)
 	for range dy {
@@ -60,7 +72,7 @@ func Pad(body string, dx, dy, cw, ch int) string {
 			break
 		}
 		if w := ansi.StringWidth(l); w < inner {
-			l += strings.Repeat(" ", inner-w)
+			l += paint(strings.Repeat(" ", inner-w))
 		}
 		out = append(out, side+l+side)
 	}

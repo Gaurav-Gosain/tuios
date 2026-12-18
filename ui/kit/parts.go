@@ -232,6 +232,11 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	if st&token.Focused != 0 {
 		body = f.Style(slotButtonFocus.Tone(tone), st&^token.Focused)
 	}
+	if st&(token.Hover|token.Pressed) != 0 && st&token.Disabled == 0 {
+		c := f.Buf.Tab.StyleOf(cp)
+		c.Bg = f.Buf.Tab.StyleOf(f.Style(slotButtonCap.Tone(tone), 0)).Bg
+		cp = f.Buf.Tab.Style(c)
+	}
 	if st&token.Disabled != 0 && kind != Ghost {
 		body = f.Style(slotButtonOff, 0)
 		cp = f.Style(slotButtonOffCap, 0)

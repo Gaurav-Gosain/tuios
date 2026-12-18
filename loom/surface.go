@@ -111,6 +111,8 @@ type Surface struct {
 	now          time.Time
 	animate      bool
 	repaint      bool
+	hover        string
+	hoverDue     bool
 	resized      bool
 	fxCells      []cell.Cell
 	mixes        map[mixKey]cell.Color
@@ -318,6 +320,18 @@ func (s *Surface) SetPlacement(p string) {
 	s.full = true
 }
 
+// SetGround changes the role under the whole surface, as Options.Ground
+// names it: a host that moves the surface onto another ground, such as from
+// a pane into a dialog, keeps the parts in step with it. A change repaints
+// everything; the same ground does nothing.
+func (s *Surface) SetGround(role string) {
+	if role == s.opts.Ground {
+		return
+	}
+	s.opts.Ground = role
+	s.full = true
+}
+
 // NeedsClock reports whether a binding calls ago(). Then the host calls
 // Tick about once a minute while the surface shows; otherwise the surface
 // needs no timer at all.
@@ -396,9 +410,10 @@ func (s *Surface) Render(w, h int) *Buffer {
 	}
 	if s.full || s.root == nil {
 		s.rebuildAll()
-	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint {
+	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint && !s.hoverDue {
 		return s.out
 	}
+	s.hoverDue = false
 	s.relayout = false
 	if len(s.motions) > 0 && s.stats.built > 0 {
 		s.departures()

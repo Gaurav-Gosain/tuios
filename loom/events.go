@@ -366,6 +366,9 @@ func (s *Surface) Mouse(m Mouse) (Result, error) {
 	if s.drag != nil {
 		return s.dragSplit(m)
 	}
+	if m.Action == Motion && m.Button == MouseNone {
+		return s.hoverAt(pt), nil
+	}
 	path := s.hit(s.root, pt, nil)
 	if m.Button == WheelUp || m.Button == WheelDown {
 		key := "down"
@@ -418,6 +421,58 @@ func (s *Surface) Mouse(m Mouse) (Result, error) {
 	}
 	return Result{}, nil
 }
+
+func hoverable(b *box) bool {
+	switch w := b.w.(type) {
+	case *buttonWidget:
+		return !w.disabled
+	case *fieldWidget:
+		return !w.disabled
+	}
+	return false
+}
+
+func (s *Surface) hoverAt(pt image.Point) Result {
+	var over *box
+	for _, b := range slices.Backward(s.hit(s.root, pt, nil)) {
+		if hoverable(b) {
+			over = b
+			break
+		}
+	}
+	key := ""
+	if over != nil {
+		key = over.key
+	}
+	if key == s.hover {
+		return Result{}
+	}
+	if old := s.boxByKey(s.root, s.hover); old != nil {
+		old.dirty = true
+	}
+	if over != nil {
+		over.dirty = true
+	}
+	s.hover, s.hoverDue = key, true
+	return Result{Redraw: true}
+}
+
+func (s *Surface) boxByKey(b *box, key string) *box {
+	if b == nil || key == "" {
+		return nil
+	}
+	if b.key == key {
+		return b
+	}
+	for _, k := range b.kids {
+		if f := s.boxByKey(k, key); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+func (s *Surface) hovered(b *box) bool { return s.hover != "" && b.key == s.hover }
 
 func (s *Surface) scrollBy(b *box, key string) {
 	d := 1

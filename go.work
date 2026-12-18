@@ -48,7 +48,7 @@ replace tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d => ./vt
 
 replace tuios.dev/glint v0.0.0-20261218134205-1310751152f9 => ./glint
 
-replace tuios.dev/tml v0.1.2-0.20261218195634-a7f6ff66db18 => ./tml
+replace tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b => ./tml
 
 replace tuios.dev/ui/chart v0.0.0-20261218215545-f7a405aa027d => ./ui/chart
 
