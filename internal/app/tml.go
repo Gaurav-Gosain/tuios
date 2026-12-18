@@ -810,6 +810,9 @@ func (m *OS) TMLMouse(w *terminal.Window, ev uv.MouseEvent) {
 		action = loom.Motion
 	}
 	lm := tmlLoomMouse(ev.Mouse(), action, dx, dy)
+	if action == loom.Press && lm.Button == loom.MouseLeft && m.tml.settleWin == w.ID {
+		m.tml.settleWin = ""
+	}
 	if v.confirm != nil {
 		return
 	}
