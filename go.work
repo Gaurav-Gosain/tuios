@@ -56,6 +56,6 @@ replace tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f => ./sketch
 
 replace tuios.dev/ui/chart v0.0.0-20261217200054-7042e196766f => ./ui/chart
 
-replace tuios.dev/ui v0.0.0-20261218042507-ac159d7742ce => ./ui
+replace tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf => ./ui
 
-replace tuios.dev/loom v0.2.3-0.20261218042515-05ec3a63254a => ./loom
+replace tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594 => ./loom

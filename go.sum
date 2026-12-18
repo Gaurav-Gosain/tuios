@@ -185,8 +185,8 @@ tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f h1:SCcACIajUEvc2QXqzjHLZw+nIT
 tuios.dev/glint v0.0.0-20261216093240-9d2098b46e0f/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506 h1:6hZTaflyZb0D4mwfqE2gbzh4vWfroODKT1IgQtzimIQ=
 tuios.dev/harness v0.0.0-20261210182415-24060ff74506/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
-tuios.dev/loom v0.2.3-0.20261218042515-05ec3a63254a h1:qXzmf4695071IYrEGTWSz2m1OGDWxI5Nd/6NzYhhPq4=
-tuios.dev/loom v0.2.3-0.20261218042515-05ec3a63254a/go.mod h1:bRmZoxSUDiI3CqOeXW7jCml8557evdB5fmm1jrARdcE=
+tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594 h1:jhG6BXoVouFFOTijoE0g5D1mtZd1FNaUDq05yUfD6AE=
+tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594/go.mod h1:yK6JuobfyQ0Cdcb8O2JgtXDxTLBp98OtXpvFW+R5zJM=
 tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e h1:0ezTHhfeutRW2osdKUhHa8nEMu6Bg7kppi+AdPzFIc0=
 tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e/go.mod h1:1Z8bf1LuXIJfNnjeNt73j8W4iNTXTAAdospBWOsw+FE=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
@@ -203,7 +203,7 @@ tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e h1:8L4aNaNW1goLVNNgLYLzT71aRX
 tuios.dev/tml v0.1.2-0.20261211132927-a8563b0e7f4e/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee h1:hvuPD9dc9DwHoSV/KiylnkQp9WcIy+VYZjvTf9CVQzg=
 tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
-tuios.dev/ui v0.0.0-20261218042507-ac159d7742ce h1:fwrDjnnssWi5PT1z2ChK/gt/RGG12HKF6IalRR/uem4=
-tuios.dev/ui v0.0.0-20261218042507-ac159d7742ce/go.mod h1:AMyFt3nO7Y7HjPZTXDe+y2jbsTOlTCx5A5aK4COme3c=
+tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf h1:0Vm7IbJ6ILD0+y7fOJuHex4iXNiqEe7mlwm8RH07z2Q=
+tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf/go.mod h1:AMyFt3nO7Y7HjPZTXDe+y2jbsTOlTCx5A5aK4COme3c=
 tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9 h1:x5Bn1hzxf1bjPLLsvYELeBUufjx67GysvpOhm+9SfNA=
 tuios.dev/vt v0.3.4-0.20261217195830-1b4e760aacc9/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
