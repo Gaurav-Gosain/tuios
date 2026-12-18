@@ -162,7 +162,7 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if _, rows, h := cardGrid(cell.Rect{W: rest.W, H: cardsH}); cardsH >= 8 && rows*(h+2)-2 < cardsH {
 		used := rows*(h+2) - 2
 		spare := cardsH - used
-		rest.Y += spare / 2
+		rest.Y += min(spare/2, 1)
 		cardsH = used
 	}
 	if cardsH >= 8 {
@@ -280,7 +280,7 @@ func (d *homeDemo) chipsText() [4]string {
 	return [4]string{strconv.Itoa(n) + " part pages", strconv.Itoa(len(themes)) + " themes", strconv.Itoa(len(Depths)) + " colour depths", ft}
 }
 
-const homeCardMax = 14
+const homeCardMax = 19
 
 func cardGrid(r cell.Rect) (cols, rows, h int) {
 	cols = 3

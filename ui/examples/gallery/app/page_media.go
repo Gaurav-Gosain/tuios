@@ -116,6 +116,20 @@ func Idle(n int, d time.Duration) bool {
 }
 `
 
+const sampleShell = `# Install the gallery and open it.
+go install tuios.dev/ui/examples/gallery@latest
+gallery -pictures auto
+
+# Draw every page as PNG frames.
+gallery -shot ./frames -w 200 -h 60
+`
+
+const sampleNotes = `**Pictures** use kitty graphics or sixel when the terminal has them.
+
+- Block glyphs everywhere else
+- An animation stops off screen
+- ctrl g switches to cells`
+
 func newMediaDemo() Demo {
 	d := &formsDemo{}
 	photo := &kit.Image{ID: hit.Key("gallery.photo"), Name: "photo", Data: dunes(), Alt: "Sand dunes at dusk",
@@ -169,6 +183,22 @@ func newMediaDemo() Demo {
 	broken := &kit.Image{Data: []byte("not a picture"), Alt: "A chart of the build times"}
 	d.add(panel{title: "Alt text", note: "no picture", rows: func(int) int { return 3 },
 		draw: func(f *ui.Frame, r cell.Rect) { broken.Draw(f, r) }}, nil, nil)
+	wide := &kit.Image{Data: dunes(), Alt: "Sand dunes at dusk", Caption: "JPEG · cover fills the box", Fit: kit.FitCover}
+	d.add(panel{title: "Cover", note: "crops to fill", rows: func(int) int { return 12 },
+		draw: func(f *ui.Frame, r cell.Rect) { wide.Draw(f, r) }}, nil, nil)
+
+	shell := &kit.Code{ID: hit.Key("gallery.shell"), Name: "shell", Source: sampleShell, Lang: "sh", File: "install.sh"}
+	d.add(panel{title: "Shell", note: "c copies", rows: func(w int) int { return shell.Height(w) },
+		draw: func(f *ui.Frame, r cell.Rect) { shell.Draw(f, r) }},
+		shell.Update, func(on bool) { shell.Focused = on })
+
+	notes := &kit.Markdown{ID: hit.Key("gallery.media.notes"), Name: "notes", Source: sampleNotes}
+	d.add(panel{title: "Markdown", note: "the markdown page edits it", rows: func(int) int { return 9 },
+		draw: func(f *ui.Frame, r cell.Rect) { notes.Draw(f, r) }}, notes.Update, func(on bool) { notes.Focused = on })
+
+	actual := &kit.Image{Data: markPNG, Alt: "The tuios mark", Caption: "PNG · actual size", Fit: kit.FitActual}
+	d.add(panel{title: "Actual size", rows: func(int) int { return 9 },
+		draw: func(f *ui.Frame, r cell.Rect) { actual.Draw(f, r) }}, nil, nil)
 	d.ring.set(0)
 	return d
 }
