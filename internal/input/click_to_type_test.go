@@ -23,7 +23,7 @@ func clickPane(o *app.OS, x, y int) {
 }
 
 func agePane(win *terminal.Window) {
-	win.LastClickTime = time.Now().Add(-2 * testClickInterval)
+	win.Clicks.At = time.Now().Add(-2 * testClickInterval)
 }
 
 // TestClickToTypeSingleEntersTerminalMode is the default, and the behaviour
@@ -125,8 +125,8 @@ func TestClickToTypeDoubleSelectsNothing(t *testing.T) {
 	}
 
 	HandleInput(tea.MouseClickMsg{Button: tea.MouseLeft, X: cx, Y: cy}, o)
-	if right.ClickCount != 1 {
-		t.Errorf("click count = %d for the first click in terminal mode, want 1", right.ClickCount)
+	if right.Clicks.N != 1 {
+		t.Errorf("click count = %d for the first click in terminal mode, want 1", right.Clicks.N)
 	}
 }
 

@@ -2,8 +2,8 @@ package kit
 
 import (
 	"tuios.dev/cell"
-	"tuios.dev/cellstr"
 	"tuios.dev/ui"
+	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/token"
 )
@@ -13,6 +13,8 @@ var (
 	dialogBody  = ui.DefineSlot("dialog.body", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
 	dialogHint  = ui.DefineSlot("dialog.hint", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
 )
+
+const dialogLines = 8
 
 // DialogButton is one action of a dialog.
 type DialogButton struct {
@@ -35,7 +37,8 @@ type Dialog struct {
 	ID hit.ID
 	// Title is the bold first line.
 	Title string
-	// Text is a muted paragraph under the title. It wraps to the width.
+	// Text is a muted paragraph under the title. It wraps to the width, and
+	// the person can select it with the mouse and copy it with ctrl+c.
 	Text string
 	// Body draws the body in r, with the dialog's ground set.
 	Body func(f *ui.Frame, r cell.Rect)
@@ -58,10 +61,9 @@ type Dialog struct {
 
 	rect  cell.Rect
 	btns  [4]cell.Rect
-	lines [8]string
+	text  TextView
+	textR cell.Rect
 	nline int
-	wrapW int
-	wrapS string
 	fd    fader
 }
 
@@ -69,7 +71,8 @@ type Dialog struct {
 func (d *Dialog) Rect() cell.Rect { return d.rect }
 
 // Update handles one event. Activate carries the index of the button; Dismiss
-// asks the caller to close the dialog.
+// asks the caller to close the dialog; Copy carries the selected text for
+// ctrl+c.
 func (d *Dialog) Update(ev ui.Event) ui.Action {
 	if !d.IsOpen() {
 		return ui.Action{}
@@ -77,6 +80,11 @@ func (d *Dialog) Update(ev ui.Event) ui.Action {
 	n := d.Fields + len(d.Actions)
 	switch ev.Kind {
 	case ui.KeyEvent:
+		if _, _, sel := d.text.Selection(); sel {
+			if a := d.text.Update(ev); a.Kind == ui.Copy {
+				return a
+			}
+		}
 		switch ev.Key {
 		case "tab", "right":
 			if ev.Key == "right" && d.Focus < d.Fields {
@@ -109,6 +117,9 @@ func (d *Dialog) Update(ev ui.Event) ui.Action {
 		return ui.Action{Kind: ui.Handled}
 	case ui.MouseEvent:
 		m := ev.Mouse
+		if d.nline > 0 && d.text.Update(ev).Used() {
+			return ui.Action{Kind: ui.Handled}
+		}
 		if m.Action != ui.Press || m.Button != ui.Left {
 			return ui.Action{Kind: ui.Handled}
 		}
@@ -127,19 +138,14 @@ func (d *Dialog) Update(ev ui.Event) ui.Action {
 }
 
 func (d *Dialog) wrap(w int) {
-	if d.wrapS == d.Text && d.wrapW == w {
-		return
+	if d.text.Value() != d.Text {
+		d.text.Words = behavior.WordSpace
+		d.text.Slot = dialogBody
+		d.text.SetValue(d.Text)
 	}
-	d.wrapS, d.wrapW, d.nline = d.Text, w, 0
-	if d.Text == "" {
-		return
-	}
-	for _, l := range cellstr.Wrap(d.Text, w, cellstr.WrapOptions{}) {
-		if d.nline == len(d.lines) {
-			break
-		}
-		d.lines[d.nline] = l
-		d.nline++
+	d.nline = 0
+	if d.Text != "" {
+		d.nline = min(d.text.Rows(w), dialogLines)
 	}
 }
 
@@ -178,12 +184,10 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 	f.TextCut(x, y, d.Title, f.Style(dialogTitle, 0), inner-6)
 	Kbd(f, r.X+r.W-3-KbdWidth("esc"), y, "esc")
 	y += 2
-	for _, l := range d.lines[:d.nline] {
-		f.Text(x, y, l, f.Style(dialogBody, 0), inner)
-		y++
-	}
 	if d.nline > 0 {
-		y++
+		d.textR = cell.Rect{X: x, Y: y, W: inner, H: d.nline}
+		d.text.Draw(f, d.textR, 0)
+		y += d.nline + 1
 	}
 	if d.Body != nil && d.BodyH > 0 {
 		d.Body(f, cell.Rect{X: x, Y: y, W: inner, H: d.BodyH})
