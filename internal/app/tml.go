@@ -41,6 +41,10 @@ type tmlClient struct {
 	frameFired  bool
 	local       inboxVerbCall
 	far         tmlFar
+	settleWin   string
+	settleUntil time.Time
+	hoverWin    string
+	typedAt     time.Time
 }
 
 // TMLClockMsg is the minute tick of the surfaces that call ago().
@@ -721,7 +725,7 @@ func (m *OS) tmlPalette() *loom.Palette {
 // esc the surface does not use, with no value.
 func (m *OS) TMLKey(w *terminal.Window, key string) tea.Cmd {
 	v := m.tmlViewOf(w)
-	if v == nil || v.surface == nil {
+	if v == nil || v.surface == nil || m.tmlSettling(w) {
 		return nil
 	}
 	if v.confirm != nil {
