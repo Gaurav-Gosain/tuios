@@ -194,6 +194,9 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if focused {
 		st |= token.Focused
 	}
+	if !w.disabled && s.hovered(b) {
+		st |= token.Hover
+	}
 	x, y := r.Min.X, r.Min.Y
 	if w.kind == "checkbox" {
 		kit.Checkbox(f, x, y, w.label, w.on, st)

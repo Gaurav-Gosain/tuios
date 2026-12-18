@@ -111,6 +111,8 @@ type Surface struct {
 	now          time.Time
 	animate      bool
 	repaint      bool
+	hover        string
+	hoverDue     bool
 	resized      bool
 	fxCells      []cell.Cell
 	mixes        map[mixKey]cell.Color
@@ -408,9 +410,10 @@ func (s *Surface) Render(w, h int) *Buffer {
 	}
 	if s.full || s.root == nil {
 		s.rebuildAll()
-	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint {
+	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint && !s.hoverDue {
 		return s.out
 	}
+	s.hoverDue = false
 	s.relayout = false
 	if len(s.motions) > 0 && s.stats.built > 0 {
 		s.departures()

@@ -838,7 +838,7 @@ func tmlLoomMouse(mouse uv.Mouse, action loom.MouseAction, dx, dy int) loom.Mous
 }
 
 func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd {
-	if len(res.Changed) > 0 || res.View || len(res.Effects) > 0 {
+	if len(res.Changed) > 0 || res.View || len(res.Effects) > 0 || res.Redraw {
 		m.tmlRepaint(w, v)
 	}
 	roomW, roomH := m.tmlRoom(w, v)

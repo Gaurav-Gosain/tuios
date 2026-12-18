@@ -485,6 +485,8 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	}
 	if w.disabled {
 		state |= token.Disabled
+	} else if s.hovered(b) {
+		state |= token.Hover
 	}
 	kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
 	f.Restore(prev)
