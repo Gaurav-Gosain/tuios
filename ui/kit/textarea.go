@@ -62,12 +62,12 @@ type Textarea struct {
 	// CursorStyle is the shape and the blink of the caret.
 	CursorStyle ui.CursorStyle
 
-	blink   blink
-	top     int
-	follow  uint64
-	text    cell.Rect
-	pressed bool
-	thumb   bool
+	blink  blink
+	top    int
+	follow uint64
+	text   cell.Rect
+	press  behavior.Drag
+	thumb  bool
 }
 
 // NewTextarea is a Textarea with chips for pastes over DefaultChipLines
@@ -226,23 +226,25 @@ func (t *Textarea) mouse(m ui.Mouse) ui.Action {
 			t.scrollTo(m.Y - r.Y)
 			return ui.Action{Kind: ui.Handled}
 		}
-		t.pressed = true
+		t.press.Press(m.X, m.Y)
 		t.Click(m.Y-r.Y+t.top, m.X-r.X, m.Count, m.Mod&ui.Shift != 0)
 		t.follow = t.Ver()
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Motion && t.pressed:
-		rows := len(t.TextEdit.Rows())
-		switch {
-		case m.Y < r.Y && t.top > 0:
-			t.top--
-		case m.Y >= r.Y+r.H && t.top+r.H < rows:
-			t.top++
+	case m.Action == ui.Motion && t.press.Held:
+		if !t.press.Move(m.X, m.Y) {
+			return ui.Action{Kind: ui.Handled}
 		}
-		t.Drag(m.Y-r.Y+t.top, m.X-r.X)
+		rows := len(t.TextEdit.Rows())
+		switch behavior.Edge(m.Y, r.Y, r.Y+r.H) {
+		case -1:
+			t.top = max(t.top-1, 0)
+		case 1:
+			t.top = min(t.top+1, max(rows-r.H, 0))
+		}
+		t.Drag(min(max(m.Y-r.Y, 0), r.H-1)+t.top, m.X-r.X)
 		t.follow = t.Ver()
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Release && t.pressed:
-		t.pressed = false
+	case m.Action == ui.Release && t.press.Release():
 		return ui.Action{Kind: ui.Handled}
 	}
 	return ui.Action{}
@@ -443,18 +445,22 @@ func (t *Textarea) drawChip(f *ui.Frame, x, y int, g behavior.Glyph, w int, on b
 
 func (t *Textarea) drawThumb(f *ui.Frame, rows int) {
 	tr := t.text
+	drawThumbAt(f, cell.Rect{X: tr.X + tr.W, Y: tr.Y, W: 1, H: tr.H}, t.top, rows)
+}
+
+func drawThumbAt(f *ui.Frame, tr cell.Rect, top, rows int) {
 	h := tr.H
 	size := max(h*h/rows, 1)
 	pos := 0
 	if rows > h {
-		pos = t.top * (h - size) / (rows - h)
+		pos = top * (h - size) / (rows - h)
 	}
 	gl := f.Glyph.Thumb
 	if gl == 0 || gl == '#' && f.Glyph == &ui.NerdGlyphs {
 		gl = '▐'
 	}
 	st := f.Style(slotThumb, 0)
-	x := tr.X + tr.W
+	x := tr.X
 	for i := range size {
 		f.Set(x, tr.Y+pos+i, gl, st)
 	}
