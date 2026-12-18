@@ -30,13 +30,7 @@ func main() {
 			if !d.IsDir() {
 				continue
 			}
-			ents, _ := os.ReadDir(filepath.Join(root, d.Name()))
-			for _, e := range ents {
-				n := e.Name()
-				if strings.HasSuffix(n, ".ref") || n == "SOURCES" || e.IsDir() {
-					continue
-				}
-				p := filepath.Join(root, d.Name(), n)
+			for _, p := range files(filepath.Join(root, d.Name())) {
 				lang, err := one(d.Name(), p)
 				if err != nil {
 					fmt.Printf("%s\tERROR\t%v\n", p, err)
@@ -46,6 +40,24 @@ func main() {
 			}
 		}
 	}
+}
+
+func files(dir string) []string {
+	var out []string
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		n := e.Name()
+		if strings.HasSuffix(n, ".ref") || n == "SOURCES" {
+			continue
+		}
+		p := filepath.Join(dir, n)
+		if e.IsDir() {
+			out = append(out, files(p)...)
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 var alias = map[string]string{

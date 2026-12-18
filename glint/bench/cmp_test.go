@@ -51,13 +51,7 @@ func loadFiles(tb testing.TB) []file {
 		if only != "" && !strings.Contains(" "+only+" ", " "+d.Name()+" ") {
 			continue
 		}
-		ents, _ := os.ReadDir(filepath.Join(corpus, d.Name()))
-		for _, e := range ents {
-			n := e.Name()
-			if strings.HasSuffix(n, ".ref") || n == "SOURCES" {
-				continue
-			}
-			p := filepath.Join(corpus, d.Name(), n)
+		for _, p := range corpusFiles(filepath.Join(corpus, d.Name())) {
 			data, err := os.ReadFile(p)
 			if err != nil {
 				tb.Fatal(err)
@@ -68,6 +62,24 @@ func loadFiles(tb testing.TB) []file {
 			f.ref = loadRef(p+refExt, f.lines)
 			out = append(out, f)
 		}
+	}
+	return out
+}
+
+func corpusFiles(dir string) []string {
+	var out []string
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		n := e.Name()
+		if strings.HasSuffix(n, ".ref") || n == "SOURCES" {
+			continue
+		}
+		p := filepath.Join(dir, n)
+		if e.IsDir() {
+			out = append(out, corpusFiles(p)...)
+			continue
+		}
+		out = append(out, p)
 	}
 	return out
 }
