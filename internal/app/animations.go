@@ -76,6 +76,7 @@ func (m *OS) addAnimation(anim *ui.Animation) {
 	if anim == nil {
 		return
 	}
+	anim.StartTime = m.layoutClock()
 	if old := m.snapInFlight(anim.Window); old != nil && old != anim {
 		if anim.Type == ui.AnimationSnap {
 			old.Retarget(anim.EndX, anim.EndY, anim.EndWidth, anim.EndHeight, anim.Duration, anim.StartTime)

@@ -1,0 +1,10 @@
+# Motion on, tiling off, a new pane, then a release that clamps the panes.
+# The fuzz new-pane never sized the pane and tiled it with tiling off. The real
+# sync places and sizes a first-seen pane, and tiles only with tiling on, so
+# the slide the clamp cut short does not exist outside the harness.
+overlay-open 1
+key "enter"
+tiling
+sidebar-collapse
+new-pane
+release 0 0 1
