@@ -41,6 +41,7 @@ type Host struct {
 	Link *agent.Link
 
 	content string
+	images  []bt.Image
 	out     []byte
 	drawn   bool
 	rows    [][]byte
@@ -188,6 +189,7 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	if h.encode(f.Buf) {
 		h.content = string(h.out)
 	}
+	h.images = pictures(h.images[:0], f)
 	f.Buf.ClearDirty()
 	if !ok {
 		return nil
@@ -245,6 +247,7 @@ func (h *Host) View() bt.View {
 	v.AltScreen = true
 	v.MouseMode = bt.MouseModeAllMotion
 	v.ReportFocus = true
+	v.Images = h.images
 	if x, y, ok := h.Frame.CursorAt(); ok {
 		v.Cursor = bt.NewCursor(x, y)
 	}
