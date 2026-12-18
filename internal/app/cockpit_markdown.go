@@ -12,8 +12,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"tuios.dev/ui/markdown"
 )
 
 const ckCodeLexMax = 8 << 10
