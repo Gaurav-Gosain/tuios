@@ -41,6 +41,7 @@ const (
 	fLispCall
 	fLowerConst
 	fNoMemberCall
+	fProp
 )
 
 const (
@@ -203,7 +204,7 @@ func (sp *codeSpec) setup() {
 			sp.cb[b] |= cbAffix | cbSlowAfter
 		}
 	}
-	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall)
+	sp.nameFlags = sp.flags & (fGoTypes | fMacroBang | fKeySym | fCall | fCapsConst | fCapsType | fCapsCall | fCmdFirst | fLispCall | fLowerConst | fNoMemberCall | fProp)
 	if sp.lineCls == Text {
 		sp.lineCls = CommentSingle
 	}
@@ -296,6 +297,7 @@ type cs struct {
 	pname  int
 	pclose int
 	sig    int8
+	noProp bool
 }
 
 func scanCode(l *langDef, st State, s string, toks []Token) (State, []Token) {
@@ -434,6 +436,9 @@ func (c *cs) code(i int, stop byte) int {
 							break fast
 						}
 						cls, role = e.c, e.role
+						if cls == KeywordNamespace {
+							c.noProp = true
+						}
 						val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
 						break
 					}
@@ -463,6 +468,11 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameFunction
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
+				case flags&fProp != 0 && c.prop(i):
+					cls = NameProperty
+					if nb == ':' && hasAt(s, j, "::<") {
+						cls = NameFunction
+					}
 				}
 			case aSpace:
 				for j < len(s) && isSpace(s[j]) {
@@ -543,6 +553,9 @@ func (c *cs) step(i int, stop byte) int {
 		c.role = 0
 		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.hasFirst(b) {
 			if e, ok := c.keyword(i, j); ok {
+				if e.c == KeywordNamespace {
+					c.noProp = true
+				}
 				c.emit(j, e.c)
 				c.role = e.role
 				c.val = e.role == roleValue || e.c.Category() != Keyword || e.c == KeywordType
@@ -666,6 +679,11 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return NameConstant, j
 	case flags&fCapsType != 0 && isUpper(s[i]):
 		return NameClass, j
+	case flags&fProp != 0 && c.prop(i):
+		if hasAt(s, j, "::<") {
+			return NameFunction, j
+		}
+		return NameProperty, j
 	case flags&fLowerConst != 0 && isLower(s[i]):
 		if j+1 < len(s) && s[j] == '/' && isDigit(s[j+1]) {
 			return NameFunction, j
@@ -673,6 +691,15 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return NameConstant, j
 	}
 	return Text, j
+}
+
+func (c *cs) prop(i int) bool {
+	s := c.s
+	if i < 2 || s[i-1] != '.' || c.noProp {
+		return false
+	}
+	b := s[i-2]
+	return isWord(b) || b == ')' || b == ']' || b == '?' || b == '!'
 }
 
 func (c *cs) identEnd(j int) int {

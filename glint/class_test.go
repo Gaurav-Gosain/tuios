@@ -12,6 +12,10 @@ func TestClassCases(t *testing.T) {
 		{"haskell", "-- | doc\n-- plain", "[cs -- | doc]\n[c1 -- plain]\n"},
 		{"json", `{"a": 1}`, "[p {][na \"a\"][p :] [mi 1][p }]\n"},
 		{"yaml", "key: v", "[na key][p :] [l v]\n"},
+		{"go", "a.b.c(x)", "a[p .][py b][p .][nf c][p (]x[p )]\n"},
+		{"swift", "x = .idle", "x [o = ][p .]idle\n"},
+		{"python", "from a.b import c", "[kn from ]a[p .]b [kn import ]c\n"},
+		{"rust", "v.parse::<i64>()", "v[p .][nf parse][p ::][o <][kt i64][o >][p ()]\n"},
 	}
 	for _, c := range cases {
 		if got := dump(ByName(c.lang), c.src); got != c.want {

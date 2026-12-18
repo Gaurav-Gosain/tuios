@@ -260,7 +260,7 @@ var langTable = [langCount]langDef{
 }
 
 var goSpec = codeSpec{
-	flags: fCall | fCharLit | fGoTypes,
+	flags: fCall | fCharLit | fGoTypes | fProp,
 	line:  []string{"//"},
 	block: []blockPair{{open: "/*", close: "*/"}},
 	strs: []strKind{
@@ -281,7 +281,7 @@ var goSpec = codeSpec{
 }
 
 var rustSpec = codeSpec{
-	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall,
+	flags:    fCall | fCharLit | fLifetime | fRustRaw | fRustAttr | fMacroBang | fCapsType | fCapsConst | fCapsCall | fProp,
 	memberKw: "await",
 	line:     []string{"//"},
 	docs:     []string{"///", "//!"},
@@ -307,7 +307,7 @@ var rustSpec = codeSpec{
 const pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
 
 var pythonSpec = codeSpec{
-	flags:    fCall | fDecorator | fCapsConst,
+	flags:    fCall | fDecorator | fCapsConst | fProp,
 	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
@@ -329,7 +329,7 @@ var pythonSpec = codeSpec{
 	},
 }
 
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall
+const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp
 
 var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},

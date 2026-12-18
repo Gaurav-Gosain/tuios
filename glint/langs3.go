@@ -102,7 +102,7 @@ var fsharpSpec = codeSpec{
 }
 
 var gleamSpec = codeSpec{
-	flags: fCall | fCapsType | fDecorator,
+	flags: fCall | fCapsType | fDecorator | fProp,
 	line:  []string{"//"},
 	strs:  []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sMulti}},
 	kw: []kwGroup{
@@ -115,7 +115,7 @@ var gleamSpec = codeSpec{
 }
 
 var odinSpec = codeSpec{
-	flags:  fCall | fCharLit | fCapsType,
+	flags:  fCall | fCharLit | fCapsType | fProp,
 	line:   []string{"//"},
 	block:  []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:   []strKind{{open: "\"", close: "\"", cls: String}, {open: "`", close: "`", cls: StringBacktick, flags: sRaw | sMulti}},
@@ -128,7 +128,7 @@ var odinSpec = codeSpec{
 }
 
 var vSpec = codeSpec{
-	flags:    fCall | fCharLit | fCapsType,
+	flags:    fCall | fCharLit | fCapsType | fProp,
 	line:     []string{"//"},
 	block:    []blockPair{{open: "/*", close: "*/", nest: true}},
 	strs:     []strKind{{open: "\"", close: "\"", cls: StringDouble, flags: sDollarBrace}, {open: "'", close: "'", cls: StringSingle, flags: sDollarBrace}},
@@ -199,7 +199,7 @@ var thriftSpec = codeSpec{
 }
 
 var juliaSpec = codeSpec{
-	flags: fCall | fNoCallSpace | fCharLit | fCapsType | fDecorator | fSymbol,
+	flags: fCall | fNoCallSpace | fCharLit | fCapsType | fDecorator | fSymbol | fProp,
 	line:  []string{"#"},
 	block: []blockPair{{open: "#=", close: "=#", nest: true}},
 	strs:  []strKind{{open: "\"\"\"", close: "\"\"\"", cls: String, flags: sMulti | sDollar}, {open: "\"", close: "\"", cls: String, flags: sDollar}, {open: "`", close: "`", cls: StringBacktick, flags: sDollar}},
