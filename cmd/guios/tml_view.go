@@ -9,9 +9,9 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
 	"tuios.dev/loom"
 	"tuios.dev/tml"
+	"tuios.dev/ui/markdown"
 )
 
 type tmlView struct {

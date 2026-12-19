@@ -78,6 +78,11 @@ type TMLSurfacePayload struct {
 	// for the person's own. The agents view lists the surface under that
 	// pane's agent, in its Artifacts.
 	Caller string
+	// ByPerson reports that the person opened the surface: from outside any
+	// pane, a keybind or the palette. A surface a pane, an agent, a plugin, a
+	// hook or another machine opened has it false, and its first click only
+	// focuses it.
+	ByPerson bool
 	// Version counts every change, DocVersion only the changes to the tree.
 	Version    uint64
 	DocVersion uint64
@@ -174,7 +179,7 @@ type tmlHost struct {
 }
 
 func (s *tmlSurface) payload(withDoc bool, ops []byte) *TMLSurfacePayload {
-	p := &TMLSurfacePayload{Surface: s.id, WindowID: s.windowID, Title: s.title, Owner: s.owner, Caller: s.artifactCaller(),
+	p := &TMLSurfacePayload{Surface: s.id, WindowID: s.windowID, Title: s.title, Owner: s.owner, Caller: s.artifactCaller(), ByPerson: s.caller == "",
 		Version: s.version, DocVersion: s.docVersion, Closed: s.closed}
 	if s.closed {
 		return p

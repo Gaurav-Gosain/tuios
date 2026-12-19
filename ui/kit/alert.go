@@ -10,11 +10,11 @@ import (
 var (
 	alertFill  = ui.DefineSlot("alert", ui.Spec{Bg: ui.Tint, Fg: ui.Ink})
 	alertBar   = ui.DefineSlot("alert.bar", ui.Spec{Bg: ui.Tint, Fg: ui.Solid})
-	alertIcon  = ui.DefineSlot("alert.icon", ui.Spec{Bg: ui.Tint, Fg: ui.Text})
+	alertIcon  = ui.DefineSlot("alert.icon", ui.Spec{Bg: ui.Tint, Fg: ui.Mark})
 	alertTitle = ui.DefineSlot("alert.title", ui.Spec{Bg: ui.Tint, Fg: ui.Ink, Attrs: cell.Bold})
 	alertBody  = ui.DefineSlot("alert.body", ui.Spec{Bg: ui.Tint, Fg: ui.Muted})
 	alertClose = ui.DefineSlot("alert.close", ui.Spec{Bg: ui.Tint, Fg: ui.Faint})
-	alertFlat  = ui.DefineSlot("alert.flat", ui.Spec{Bg: ui.Fill, Fg: ui.Text})
+	alertFlat  = ui.DefineSlot("alert.flat", ui.Spec{Bg: ui.Fill, Fg: ui.Mark})
 )
 
 // Alert is a callout in the page: a tinted block with a bar in its tone on
@@ -89,9 +89,6 @@ func (a *Alert) Draw(f *ui.Frame, r cell.Rect) {
 	mark := '▌'
 	if flat {
 		mark = f.Glyph.Frame[5]
-		s := f.Buf.Tab.StyleOf(bs)
-		s.Underline = 0
-		bs = f.Buf.Tab.Style(s)
 	}
 	for y := r.Y; y < r.Y+r.H; y++ {
 		f.Set(r.X, y, mark, bs)

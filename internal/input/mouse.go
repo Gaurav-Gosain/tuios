@@ -28,6 +28,58 @@ func sendMouseToWindow(o *app.OS, win *terminal.Window, event uv.MouseEvent) {
 	}
 }
 
+func tmlPress(o *app.OS, idx, x, y int) bool {
+	w := o.Windows[idx]
+	if !o.DrawsTML(w) || pipOwns(x, y, o) {
+		return false
+	}
+	tx, ty, inside := w.ScreenToTerminal(x, y)
+	if !inside {
+		return false
+	}
+	o.FocusWindowFromClick(idx, x, y)
+	if o.Mode != app.TerminalMode {
+		o.ChooseMode(app.TerminalMode, app.ModeCauseClick)
+	}
+	o.TMLMouse(w, uv.MouseClickEvent{X: tx, Y: ty, Button: uv.MouseLeft})
+	return true
+}
+
+func tmlWheel(o *app.OS, x, y int, button tea.MouseButton) bool {
+	if pipOwns(x, y, o) {
+		return false
+	}
+	idx := findClickedWindow(x, y, o)
+	if idx < 0 || !o.DrawsTML(o.Windows[idx]) {
+		return false
+	}
+	w := o.Windows[idx]
+	tx, ty, inside := w.ScreenToTerminal(x, y)
+	if !inside {
+		return false
+	}
+	o.TMLMouse(w, uv.MouseWheelEvent{X: tx, Y: ty, Button: uv.MouseButton(button)})
+	return true
+}
+
+func tmlHover(o *app.OS, x, y int) {
+	var w *terminal.Window
+	tx, ty := -1, -1
+	covered := o.AnyOverlayOpen() || o.ContextMenuActive() || o.Dragging || o.Resizing
+	if idx := findClickedWindow(x, y, o); !covered && idx >= 0 && !pipOwns(x, y, o) && o.DrawsTML(o.Windows[idx]) {
+		if cx, cy, inside := o.Windows[idx].ScreenToTerminal(x, y); inside {
+			w, tx, ty = o.Windows[idx], cx, cy
+		}
+	}
+	if prev := o.TMLHovered(); prev != nil && prev != w {
+		o.TMLMouse(prev, uv.MouseMotionEvent{X: -1, Y: -1})
+	}
+	o.SetTMLHovered(w)
+	if w != nil {
+		o.TMLMouse(w, uv.MouseMotionEvent{X: tx, Y: ty})
+	}
+}
+
 func paneTakesMouse(o *app.OS, w *terminal.Window) bool {
 	return w != nil && w.Terminal != nil && (o.DrawsTML(w) || w.Terminal.HasMouseMode())
 }

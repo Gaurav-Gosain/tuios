@@ -46,13 +46,18 @@ func (m *OS) navigatorHints() []overlay.Hint {
 	if !m.navFlat() {
 		hints = append(hints, overlay.Hint{Key: "h/l", Label: "fold"})
 	}
-	hints = append(hints, overlay.Hint{Key: "v", Label: "layout"}, overlay.Hint{Key: "m", Label: "mark"})
+	hints = append(hints,
+		overlay.Hint{Key: "0-9", Label: "jump"},
+		overlay.Hint{Key: "v", Label: "layout"},
+		overlay.Hint{Key: "m", Label: "mark"},
+	)
 	if m.navigator.mark != nil {
 		hints = append(hints, overlay.Hint{Key: "p", Label: "move here"})
 	}
 	if len(m.navigator.undo) > 0 {
 		hints = append(hints, overlay.Hint{Key: "u", Label: "undo"})
 	}
+	hints = append(hints, overlay.Hint{Key: "x", Label: "close row"})
 	label := "close"
 	if m.navigator.mark != nil {
 		label = "unmark"
@@ -99,7 +104,14 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 	end := min(nav.list.Scroll+visible, len(rows))
 	for i := nav.list.Scroll; i < end; i++ {
 		st := chromekit.RowState{Cursor: i == nav.list.Cursor, Focused: !nav.searching}
-		for _, l := range m.navigatorItem(rows[i], st, listW, pal) {
+		label := ""
+		if !nav.searching {
+			label = " "
+			if key := navQuickKey(i - nav.list.Scroll); key != "" {
+				label = key
+			}
+		}
+		for _, l := range m.navigatorItem(rows[i], st, listW, label, pal) {
 			list = append(list, pal.Row(l, listW, st, bg))
 		}
 	}
@@ -361,11 +373,30 @@ func navTreePlace(s *navSession, r navRow) (wsLast, paneLast bool) {
 	return wsLast, paneLast
 }
 
-func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, pal chromekit.Palette) []string {
+const navQuickKeys = "1234567890"
+
+func navQuickKey(i int) string {
+	if i < 0 || i >= len(navQuickKeys) {
+		return ""
+	}
+	return navQuickKeys[i : i+1]
+}
+
+func navQuickRow(key string) int {
+	if len(key) != 1 {
+		return -1
+	}
+	return strings.Index(navQuickKeys, key)
+}
+
+func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label string, pal chromekit.Palette) []string {
 	k := navRowInks(navGround(st, pal), pal)
 	bar := k.ink(k.accent).Render(" ")
 	if st.Cursor {
 		bar = k.ink(k.accent).Render(m.Settings.GetRailFocusMark())
+	}
+	if label != "" {
+		bar += k.ink(k.mute).Render(label)
 	}
 	bar += k.ink(k.fg).Render(" ")
 	s := &m.navigator.sessions[r.Session]

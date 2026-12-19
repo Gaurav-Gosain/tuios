@@ -746,6 +746,11 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		m.SyncStateToDaemon()
 	}
 
+	if m.focusOpenedSurfaces(created) {
+		focusChanged = true
+		m.SyncStateToDaemon()
+	}
+
 	m.settlePaneRequests()
 
 	m.reconcilePaneStreams()

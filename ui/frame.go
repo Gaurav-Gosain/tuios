@@ -82,9 +82,18 @@ type Frame struct {
 	// Seen is the Agent number of the last agent event the model took. A
 	// host sets it, so an agent knows which frame follows its step.
 	Seen uint64
+	// HostCursor reports that the host shows the terminal cursor a part
+	// asks for with Cursor. Text fields in CursorAuto then use it for their
+	// caret. The Bubble Tea host sets it.
+	HostCursor bool
+	// Graphics is how the host shows pictures. CellW and CellH are the size
+	// of a cell in pixels, 0 when the host does not know.
+	Graphics     Graphics
+	CellW, CellH int
 
 	cursorX, cursorY int
 	cursorOn         bool
+	cursorStyle      CursorStyle
 
 	clip   cell.Rect
 	cut    cell.Rect
@@ -93,6 +102,10 @@ type Frame struct {
 	boxes  []Box
 	spills []Spill
 	nspill int
+
+	pictures []Picture
+	kept     map[Resident]uint64
+	seq      uint64
 
 	theme   *token.Fitted
 	gen     uint32
@@ -109,6 +122,11 @@ type Frame struct {
 
 // NewFrame makes a frame of w by h cells for theme t, with its own table
 // and hit map.
+// StyleBudget is the number of styles a frame keeps in its table before
+// Begin resets it. A screen of pictures in true colour holds about two
+// styles per cell.
+const StyleBudget = 1 << 14
+
 func NewFrame(w, h int, t *token.Fitted) *Frame {
 	f := &Frame{Buf: cell.NewBuffer(w, h, nil), Theme: t, Hits: &hit.Map{}, Glyph: &NerdGlyphs, Motion: motion.Full}
 	f.Hits.Begin(w, h)
@@ -117,17 +135,26 @@ func NewFrame(w, h int, t *token.Fitted) *Frame {
 
 // Begin starts a draw at now: it resets the context, the hit map and the
 // clock. It does not clear the buffer; a draw that does not cover every
-// cell clears it first.
+// cell clears it first. When the style table is full or holds more than
+// StyleBudget styles, Begin resets it and clears the buffer, so a stream of
+// pictures with many colours keeps its colours and a bounded table.
 func (f *Frame) Begin(now time.Time) {
+	if t := f.Buf.Tab; t.Full() || t.Styles() > StyleBudget {
+		t.Reset()
+		f.Buf.Clear()
+	}
 	f.Now = now
 	f.G, f.S = token.Canvas, 0
-	f.cursorOn = false
+	f.cursorOn, f.cursorStyle = false, CursorStyle{}
 	if f.Hits != nil {
 		f.Hits.Begin(f.Buf.W, f.Buf.H)
 	}
 	f.Clock.Begin(now)
 	f.clip, f.cut, f.box, f.layer = f.Rect(), cell.Rect{}, -1, 0
 	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
+	clear(f.pictures)
+	f.pictures = f.pictures[:0]
+	f.seq++
 	f.sync()
 }
 
@@ -198,7 +225,13 @@ func (f *Frame) ctx() Ctx {
 
 // End finishes a draw. It reports when the next frame is due, with the
 // clock generation to tag the tick with, or ok false when nothing moves.
-func (f *Frame) End() (at time.Time, gen uint64, ok bool) { return f.Clock.End() }
+// It releases what the draw before kept and this one did not.
+func (f *Frame) End() (at time.Time, gen uint64, ok bool) {
+	if len(f.kept) > 0 {
+		f.sweep()
+	}
+	return f.Clock.End()
+}
 
 // Wake asks for a frame at at. Anything that moves calls it while drawing.
 func (f *Frame) Wake(at time.Time) { f.Clock.Wake(at) }
@@ -211,10 +244,18 @@ func (f *Frame) Focused(id hit.ID) bool { return id != 0 && f.Focus == id }
 
 // Cursor asks the host to place the terminal cursor at x, y after the draw,
 // for a text caret and input methods.
-func (f *Frame) Cursor(x, y int) { f.cursorX, f.cursorY, f.cursorOn = x, y, true }
+func (f *Frame) Cursor(x, y int) { f.CursorStyled(x, y, CursorStyle{}) }
+
+// CursorStyled is Cursor with a shape and a blink for the terminal cursor.
+func (f *Frame) CursorStyled(x, y int, s CursorStyle) {
+	f.cursorX, f.cursorY, f.cursorOn, f.cursorStyle = x, y, true, s
+}
 
 // CursorAt is the cursor a part asked for in this draw.
 func (f *Frame) CursorAt() (x, y int, ok bool) { return f.cursorX, f.cursorY, f.cursorOn }
+
+// CursorStyleAt is the style of the cursor a part asked for in this draw.
+func (f *Frame) CursorStyleAt() CursorStyle { return f.cursorStyle }
 
 // On sets the context to ground g and state st, and returns the context to
 // put back with Restore.
@@ -315,6 +356,20 @@ func up(g token.Ground) token.Ground {
 	return g + 1
 }
 
+// Well is the ground of a well sunk into g, such as a field. It is one
+// level down where that level reads apart from g, and one level up where a
+// theme gives the two the same colour, so the well never vanishes.
+func (f *Frame) Well(g token.Ground) token.Ground {
+	d := down(g)
+	if f.Flat() || f.Theme.Distinct(f.Theme.Fill(d, 0).Bg, f.Theme.Fill(g, 0).Bg) {
+		return d
+	}
+	if g == token.Canvas || g == token.Sunken {
+		return token.Surface
+	}
+	return min(g+1, token.Overlay)
+}
+
 func down(g token.Ground) token.Ground {
 	switch g {
 	case token.Canvas:
@@ -348,7 +403,7 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 	case Rest:
 		bgState = 0
 	case Down:
-		bg, bgState = down(g), 0
+		bg, bgState = f.Well(g), 0
 	case Up:
 		bg = up(g)
 	case Step:
@@ -393,11 +448,17 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 		default:
 			pen = in.Faint
 		}
-	case Text:
+	case Text, Mark:
 		if tone == Neutral {
 			pen = t.Ink(bg, bgState).Fg
 		} else {
 			pen = t.Family(families[tone], bg, bgState).Text
+		}
+		if sp.Fg == Mark {
+			pen.Attrs = 0
+			if tone != Neutral && pen.Color == token.Default && t.Fill(bg, bgState).Attrs&token.Reverse == 0 {
+				pen.Color = t.Family(families[tone], bg, bgState).Solid
+			}
 		}
 	default:
 		pen = token.Pen{Color: f.color(sp.Fg, g, st, tone)}
@@ -418,7 +479,7 @@ func (f *Frame) color(r Ref, g token.Ground, st token.State, tone Tone) token.Co
 	case Rest:
 		return t.Fill(g, 0).Bg
 	case Down:
-		return t.Fill(down(g), 0).Bg
+		return t.Fill(f.Well(g), 0).Bg
 	case Up:
 		return t.Fill(up(g), st).Bg
 	case Step:

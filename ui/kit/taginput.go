@@ -147,7 +147,7 @@ func (t *TagInput) Draw(f *ui.Frame, r cell.Rect) {
 		t.in.Placeholder = t.Placeholder
 	}
 	r.X += t.in.shakeOffset(f)
-	g := well(f, f.G)
+	g := f.Well(f.G)
 	if f.Flat() {
 		t.in.flatFrame(f, r, st&token.Focused != 0)
 	} else {

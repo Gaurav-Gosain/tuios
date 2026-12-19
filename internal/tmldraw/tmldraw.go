@@ -1,5 +1,5 @@
 // Package tmldraw draws a TML document into text the way an attached client
-// draws a surface: with loom, the chrome palette mapped onto loom's roles,
+// draws a surface: with loom, in the kit theme of the chrome palette,
 // and the margin a TML window keeps around its document.
 //
 // The client draws a live surface with it, the daemon draws a surface for
@@ -11,7 +11,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"image/color"
-	"maps"
 	"slices"
 	"strings"
 
@@ -21,6 +20,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 )
 
 // Inset is where a surface sits in a TML window's content box of cw by ch
@@ -45,11 +45,22 @@ func Inset(cw, ch int) (dx, dy, iw, ih int) {
 // Pad puts the surface's lines into the content box with the margin of
 // Inset, on the pane's own ground.
 func Pad(body string, dx, dy, cw, ch int) string {
+	return PadOn(body, dx, dy, cw, ch, nil)
+}
+
+// PadOn is Pad with the margin painted in bg, for a surface on a ground of
+// its own, such as a dialog's. A nil bg leaves the pane's ground.
+func PadOn(body string, dx, dy, cw, ch int, bg color.Color) string {
 	if dx == 0 && dy == 0 {
 		return body
 	}
-	side := strings.Repeat(" ", dx)
-	blank := strings.Repeat(" ", cw)
+	paint := func(s string) string { return s }
+	if bg != nil && !chromekit.IsNoColor(bg) {
+		on := ansi.Style{}.BackgroundColor(bg)
+		paint = func(s string) string { return on.Styled(s) }
+	}
+	side := paint(strings.Repeat(" ", dx))
+	blank := paint(strings.Repeat(" ", cw))
 	lines := strings.Split(body, "\n")
 	out := make([]string, 0, ch)
 	for range dy {
@@ -61,7 +72,7 @@ func Pad(body string, dx, dy, cw, ch int) string {
 			break
 		}
 		if w := ansi.StringWidth(l); w < inner {
-			l += strings.Repeat(" ", inner-w)
+			l += paint(strings.Repeat(" ", inner-w))
 		}
 		out = append(out, side+l+side)
 	}
@@ -71,66 +82,11 @@ func Pad(body string, dx, dy, cw, ch int) string {
 	return strings.Join(out, "\n")
 }
 
-// Palette maps a chrome palette onto loom's roles, so a surface looks like
-// the rest of tuios and keeps its contrast floors. At 16 colours the grounds
-// are the terminal's own, so they are left out and loom draws the cursor row
-// and a primary button in reverse video. ascii picks loom's ASCII glyphs.
+// Palette is the kit theme of a chrome palette as loom's palette, so a
+// surface draws in the colours and parts of the rest of tuios. ascii picks
+// loom's ASCII glyphs.
 func Palette(pal chromekit.Palette, ascii bool) *loom.Palette {
-	depth := loom.TrueColor
-	switch pal.Depth {
-	case chromekit.Depth256:
-		depth = loom.Color256
-	case chromekit.Depth16:
-		depth = loom.Color16
-	}
-	if ascii {
-		depth = loom.ASCII
-	}
-	roles := map[string]color.Color{
-		"fg": pal.Fg, "dim": pal.FgDim, "mute": pal.FgMute,
-		"accent": pal.Accent, "accent-bright": pal.AccentBright,
-		"success": pal.Success, "warning": pal.Warning, "error": pal.Warn, "info": pal.Info,
-		"attention": pal.Attention, "busy": pal.Busy, "edge": pal.Edge,
-		"canvas": pal.Canvas, "panel": pal.Panel, "surface": pal.Surface, "card": pal.Card,
-		"accent-tint": pal.AccentTint, "success-tint": pal.SuccessTint,
-		"warning-tint": pal.WarningTint, "error-tint": pal.WarnTint,
-		loom.RoleCursor: pal.RowSel, loom.RolePill: pal.PillFg,
-	}
-	maps.Copy(roles, chartRoles(pal))
-	for k, c := range roles {
-		if chromekit.IsNoColor(c) {
-			delete(roles, k)
-		}
-	}
-	return loom.NewPalette(depth, roles)
-}
-
-func chartRoles(pal chromekit.Palette) map[string]color.Color {
-	if pal.Depth == chromekit.Depth16 {
-		return map[string]color.Color{
-			loom.RoleTrack: chromekit.Slot(8),
-			loom.RoleHeat1: chromekit.Slot(4), loom.RoleHeat2: chromekit.Slot(6),
-			loom.RoleHeat3: chromekit.Slot(2), loom.RoleHeat4: chromekit.Slot(3),
-			loom.RoleHeat5: chromekit.Slot(13),
-		}
-	}
-	if pal.Panel == nil || pal.Info == nil || pal.AccentBright == nil || pal.FgMute == nil {
-		return nil
-	}
-	out := map[string]color.Color{
-		loom.RoleTrack: chromekit.MixColors(pal.Panel, pal.FgMute, 0.35),
-		loom.RoleHeat1: chromekit.MixColors(pal.Panel, pal.Info, 0.35),
-		loom.RoleHeat2: chromekit.MixColors(pal.Panel, pal.Info, 0.65),
-		loom.RoleHeat3: pal.Info,
-		loom.RoleHeat4: chromekit.MixColors(pal.Info, pal.AccentBright, 0.5),
-		loom.RoleHeat5: pal.AccentBright,
-	}
-	if pal.Depth == chromekit.Depth256 {
-		for k, c := range out {
-			out[k] = chromekit.To256(c)
-		}
-	}
-	return out
+	return loom.ThemePalette(kitlook.Theme(pal), ascii)
 }
 
 // Options says how Draw draws a document.

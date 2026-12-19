@@ -64,7 +64,7 @@ func TestASlowTripleClickStillResolvesToTheLine(t *testing.T) {
 	pressAt(o, 6, 0)
 	wordCopy := release(o, 6, 0)
 
-	win.LastClickTime = time.Now().Add(-testClickInterval * 2 / 3)
+	win.Clicks.At = time.Now().Add(-testClickInterval * 2 / 3)
 
 	pressAt(o, 6, 0)
 	if got := o.PendingCopyText(); got != "" {

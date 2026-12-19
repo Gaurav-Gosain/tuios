@@ -1,0 +1,150 @@
+{
+  "type": "tml",
+  "version": 1,
+  "title": "Release",
+  "state": {
+    "envs": [
+      "staging",
+      "production",
+      "canary"
+    ],
+    "speeds": [
+      "slow",
+      "normal",
+      "fast"
+    ],
+    "regions": [
+      "eu-west",
+      "us-east",
+      "ap-south"
+    ],
+    "tags": [
+      "api",
+      "auth"
+    ],
+    "path": [
+      "home",
+      "projects",
+      "tuios"
+    ],
+    "steps": [
+      "Plan",
+      "Build",
+      "Test",
+      "Ship"
+    ],
+    "page": 4,
+    "faq": [
+      {
+        "title": "What ships?",
+        "body": "The auth middleware and the session store."
+      },
+      {
+        "title": "Who reviews?",
+        "body": "The owner of each package."
+      }
+    ]
+  },
+  "children": [
+    {
+      "type": "col",
+      "pad": "1",
+      "gap": 1,
+      "children": [
+        {
+          "type": "breadcrumb",
+          "items": "state.path",
+          "on-select": "emit('crumb', event.index)"
+        },
+        {
+          "type": "alert",
+          "role": "warning",
+          "title": "Two risky changes",
+          "children": [
+            "The diff touches the auth middleware and the session store."
+          ]
+        },
+        {
+          "type": "steps",
+          "items": "state.steps",
+          "value": 3
+        },
+        {
+          "type": "form",
+          "on-submit": "close(form)",
+          "children": [
+            {
+              "type": "field",
+              "label": "Service",
+              "help": "The name in the deploy log.",
+              "required": true,
+              "children": [
+                {
+                  "type": "input",
+                  "name": "svc",
+                  "placeholder": "api-auth"
+                }
+              ]
+            },
+            {
+              "type": "radio",
+              "name": "env",
+              "label": "Target",
+              "options": "state.envs",
+              "value": "staging",
+              "dir": "row"
+            },
+            {
+              "type": "toggle-group",
+              "name": "speed",
+              "label": "Rollout",
+              "options": "state.speeds",
+              "value": "normal"
+            },
+            {
+              "type": "number",
+              "name": "pct",
+              "label": "Canary share",
+              "min": 1,
+              "max": 50,
+              "step": 5,
+              "value": 10,
+              "unit": "%"
+            },
+            {
+              "type": "combobox",
+              "name": "region",
+              "label": "Region",
+              "options": "state.regions",
+              "placeholder": "Pick a region"
+            },
+            {
+              "type": "tags",
+              "name": "labels",
+              "label": "Labels",
+              "bind": "state.tags",
+              "max": 5
+            },
+            {
+              "type": "date",
+              "name": "day",
+              "label": "Ship day",
+              "value": "2026-12-24"
+            }
+          ]
+        },
+        {
+          "type": "accordion",
+          "items": "state.faq",
+          "open": 1
+        },
+        {
+          "type": "pagination",
+          "bind": "state.page",
+          "pages": 12,
+          "on-change": "emit('page', event.value)"
+        }
+      ]
+    }
+  ]
+}

@@ -593,13 +593,24 @@ func (m *OS) DisableTiling() error {
 	return nil
 }
 
-// SnapByDirection snaps the focused window to a direction with tiling off.
-// With tiling on the tiler owns every rectangle and there is nothing to snap,
-// so left and right move focus to the neighbour that way instead. That is one
-// answer for every door onto the action: the h and l keys, a recorded tape,
-// and run-command SnapLeft.
+// CanSnapFocused reports whether a snap may move the focused pane: with tiling
+// off, or when the pane floats above a tiled workspace, where the tiler does
+// not own its rectangle.
+func (m *OS) CanSnapFocused() bool {
+	if !m.AutoTiling {
+		return true
+	}
+	fw := m.GetFocusedWindow()
+	return fw != nil && fw.IsFloating && !fw.Minimized
+}
+
+// SnapByDirection snaps the focused window to a direction with tiling off,
+// or a floating pane with tiling on. Otherwise the tiler owns every rectangle
+// and there is nothing to snap, so left and right move focus to the neighbour
+// that way instead. That is one answer for every door onto the action: the h
+// and l keys, a recorded tape, and run-command SnapLeft.
 func (m *OS) SnapByDirection(direction string) error {
-	if m.AutoTiling {
+	if !m.CanSnapFocused() {
 		switch direction {
 		case "left", "right":
 			return m.focusTiledNeighbour(direction)

@@ -331,13 +331,6 @@ func (m *OS) navWorkspaceName(s *navSession, ws int) string {
 	return n
 }
 
-func (m *OS) navMachine(s *navSession) string {
-	if s.Host != "" {
-		return s.Host
-	}
-	return m.attachedMachine()
-}
-
 func (m *OS) navigatorPlan() (navPlan, bool) {
 	nav := &m.navigator
 	if nav.mark == nil {

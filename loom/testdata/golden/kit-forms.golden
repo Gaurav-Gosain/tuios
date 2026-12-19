@@ -1,0 +1,370 @@
+=== truecolor 72x40
+|Service *                                                               |
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|  api-auth▏                                                             |
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|The name in the deploy log.                                             |
+|                                                                        |
+|                                                                        |
+|Target        󰐽 staging                                                 |
+|              󰐾 production                                              |
+|              󰐽 canary                                                  |
+|                                                                        |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                   |
+|Rollout          slow normal fast                                     |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                   |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                         |
+|Canary share     −    10 %  +                                           |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                         |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|Region          Pick a region                                          |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|Labels          api  auth                                         |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|                                                                        |
+|Window                                                                  |
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|  02:00 to 01:00                                                        |
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+| The window must end after it starts.                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+--- styles
+|aaaaaaabcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|beffffffffgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhbhhhhbhhbhhhbhhhhhhbhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhbbbbbbbbibjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbkbjjjjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbibjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhhbbbbbbbbeellllemnnnnnnmelllleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhbhhhhhbbbeeleeeeffeleeleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhhhhbbbbbbbbbeooooeoeooooooeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeleb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhhhhbbbbbbbbbepjjjbipepjjjjbipeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|aaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|befffffeffefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|cbcccbccccccbccccbcccbcccccbccbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel bold
+b: bg=panel
+c: fg={255 83 148 255} bg=panel
+d: fg={34 33 43 255} bg=panel
+e: bg={34 33 43 255}
+f: fg=fg bg={34 33 43 255}
+g: fg={128 119 255 255} bg={34 33 43 255}
+h: fg={168 165 165 255} bg=panel
+i: fg={119 117 122 255} bg=panel
+j: fg=fg bg=panel
+k: fg={138 134 255 255} bg=panel
+l: fg={163 160 160 255} bg={34 33 43 255}
+m: fg={56 55 66 255} bg={34 33 43 255}
+n: fg=fg bg={56 55 66 255} bold
+o: fg={109 107 112 255} bg={34 33 43 255}
+p: fg=panel bg={34 33 43 255}
+=== 256 72x40
+|Service *                                                               |
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|  api-auth▏                                                             |
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|The name in the deploy log.                                             |
+|                                                                        |
+|                                                                        |
+|Target        󰐽 staging                                                 |
+|              󰐾 production                                              |
+|              󰐽 canary                                                  |
+|                                                                        |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                   |
+|Rollout          slow normal fast                                     |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                   |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                         |
+|Canary share     −    10 %  +                                           |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                         |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|Region          Pick a region                                          |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|               ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|Labels          api  auth                                         |
+|               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+|                                                                        |
+|Window                                                                  |
+| ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ |
+|  02:00 to 01:00                                                        |
+| ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ |
+| The window must end after it starts.                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+--- styles
+|aaaaaaabcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|beffffffffgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhbhhhhbhhbhhhbhhhhhhbhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhbbbbbbbbibjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbkbjjjjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbibjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhhbbbbbbbbeellllemnnnnnnmelllleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|hhhhhhbhhhhhbbbeeleeeeffeleeleebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhhhhbbbbbbbbbeooooeoeooooooeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeleb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|hhhhhhbbbbbbbbbepjjjbipepjjjjbipeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bbbbbbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|aaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|befffffeffefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb|
+|bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddb|
+|cbcccbccccccbccccbcccbcccccbccbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel bold
+b: bg=panel
+c: fg=204 bg=panel
+d: fg=235 bg=panel
+e: bg=235
+f: fg=fg bg=235
+g: fg=accent-bright bg=235
+h: fg=248 bg=panel
+i: fg=244 bg=panel
+j: fg=fg bg=panel
+k: fg=141 bg=panel
+l: fg=248 bg=235
+m: fg=surface bg=235
+n: fg=fg bg=surface bold
+o: fg=243 bg=235
+p: fg=panel bg=235
+=== 16 72x40
+|Service *                                                               |
+|╭──────────────────────────────────────────────────────────────────────╮|
+|│ api-auth▏                                                            │|
+|╰──────────────────────────────────────────────────────────────────────╯|
+|The name in the deploy log.                                             |
+|                                                                        |
+|                                                                        |
+|Target        ( ) staging                                               |
+|              (●) production                                            |
+|              ( ) canary                                                |
+|                                                                        |
+|                                                                        |
+|Rollout          slow  normal  fast                                     |
+|                                                                        |
+|                                                                        |
+|Canary share   [ −    10 %  + ]                                         |
+|                                                                        |
+|              ╭────────────────────────────────────────────────────────╮|
+|Region        │ Pick a region                                         │|
+|              ╰────────────────────────────────────────────────────────╯|
+|              ╭────────────────────────────────────────────────────────╮|
+|Labels        │ [api ] [auth ]                                       │|
+|              ╰────────────────────────────────────────────────────────╯|
+|                                                                        |
+|Window                                                                  |
+|╭──────────────────────────────────────────────────────────────────────╮|
+|│ 02:00 to 01:00                                                       │|
+|╰──────────────────────────────────────────────────────────────────────╯|
+| The window must end after it starts.                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+--- styles
+|aaaaaaa b                                                               |
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|c         d                                                            c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|eee eeee ee eee eeeeee eeee                                             |
+|                                                                        |
+|                                                                        |
+|eeeeee        e e                                                       |
+|              ede                                                       |
+|              e e                                                       |
+|                                                                        |
+|                                                                        |
+|eeeeeee          eeee ffffffff eeee                                     |
+|                                                                        |
+|                                                                        |
+|eeeeee eeeee   e e       e  e e                                         |
+|                                                                        |
+|              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|eeeeee        e eeee e eeeeee                                        e e|
+|              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|eeeeee        e                                                        e|
+|              eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|                                                                        |
+|aaaaaa                                                                  |
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|e                                                                      e|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|b bbb bbbbbb bbbb bbb bbbbb bb bbbbbbb                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+a: bold
+b: fg=error
+c: fg=accent
+d: fg=accent-bright
+e: fg=mute
+f: bold reverse
+=== ascii 72x40
+|Service *                                                               |
+|+----------------------------------------------------------------------+|
+|| api-auth|                                                            ||
+|+----------------------------------------------------------------------+|
+|The name in the deploy log.                                             |
+|                                                                        |
+|                                                                        |
+|Target        ( ) staging                                               |
+|              (*) production                                            |
+|              ( ) canary                                                |
+|                                                                        |
+|                                                                        |
+|Rollout          slow  normal  fast                                     |
+|                                                                        |
+|                                                                        |
+|Canary share   [ −    10 %  + ]                                         |
+|                                                                        |
+|              +--------------------------------------------------------+|
+|Region        | Pick a region                                        v ||
+|              +--------------------------------------------------------+|
+|              +--------------------------------------------------------+|
+|Labels        | [api x] [auth x]                                       ||
+|              +--------------------------------------------------------+|
+|                                                                        |
+|Window                                                                  |
+|+----------------------------------------------------------------------+|
+|| 02:00 to 01:00                                                       ||
+|+----------------------------------------------------------------------+|
+|! The window must end after it starts.                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+--- styles
+|aaaaaaa b                                                               |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|ccccccccccccccccccccccccccc                                             |
+|                                                                        |
+|                                                                        |
+|cccccc        ccc                                                       |
+|              c c                                                       |
+|              ccc                                                       |
+|                                                                        |
+|                                                                        |
+|ccccccc        cccccccddddddddccccccc                                   |
+|                                                                        |
+|                                                                        |
+|cccccccccccc   c c       c  c c                                         |
+|                                                                        |
+|                                                                        |
+|cccccc          ccccccccccccc                                        c  |
+|                                                                        |
+|                                                                        |
+|cccccc                                                                  |
+|                                                                        |
+|                                                                        |
+|aaaaaa                                                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|b bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb                                  |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+a: bold
+b: bold underline
+c: faint
+d: bold reverse

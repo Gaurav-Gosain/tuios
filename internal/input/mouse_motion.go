@@ -27,6 +27,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	if mouse.Button == tea.MouseNone {
+		tmlHover(o, mouse.X, mouse.Y)
 		o.EndPointerGrabs()
 		o.QuickLookBarRelease()
 		o.QuickLookLetGo()

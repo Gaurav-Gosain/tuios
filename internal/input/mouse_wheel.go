@@ -90,6 +90,10 @@ func handleMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, nil
 	}
 
+	if wm := msg.Mouse(); !horizontal && !o.OverlayActive() && tmlWheel(o, wm.X, wm.Y, wm.Button) {
+		return o, nil
+	}
+
 	if o.ShowLogs {
 		switch msg.Button {
 		case tea.MouseWheelUp:

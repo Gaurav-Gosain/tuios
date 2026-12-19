@@ -181,6 +181,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		if o.Mode == app.TerminalMode {
 			o.NotePaneKey()
+			o.NoteTyping("paste")
 			if msg.Content == "" {
 				return o, o.PasteImageOnEmptyPaste()
 			}
