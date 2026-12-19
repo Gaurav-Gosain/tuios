@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strings"
 
 	"charm.land/lipgloss/v2"
 
@@ -82,22 +81,17 @@ func (m *OS) releaseNotesLayout() (width int, lines []string, rows, maxScroll in
 	rn := &m.relNotes
 	if rn.lines == nil || rn.width != width || rn.key != key {
 		l := m.buildCockpitLook(pal)
-		inner := max(width-2, 1)
+		inner := max(width, 1)
 		md := &ckMD{m: m, l: l, open: true, wrap: true}
-		lead := overlay.Style(pal.Surface).Render(" ")
 		var c *ckCanvas
 		rn.lines = rn.lines[:0]
 		for _, ln := range md.layout(rn.text, inner, markdown.Options{Max: quickLookMarkdownMax, Dark: quickLookDark(l)}) {
 			c = c.reset(inner, 1, l.canvas)
-			rn.lines = append(rn.lines, lead+ckRender(c, inner, ln))
+			rn.lines = append(rn.lines, ckRender(c, inner, ln))
 		}
 		rn.width, rn.key = width, key
 	}
-	hints = m.releaseNotesHints()
-	rows, fitted := m.panelBody(len(rn.lines), 0, width, nil, hints)
-	if len(rn.lines) > rows {
-		rows, fitted = m.panelBody(len(rn.lines), 1, width, nil, hints)
-	}
+	rows, fitted := m.kitPanelRows(len(rn.lines), 0, true, false, false, m.listHints(m.releaseNotesHints()))
 	return width, rn.lines, rows, max(len(rn.lines)-rows, 0), fitted
 }
 
@@ -126,27 +120,18 @@ func (m *OS) renderReleaseNotes(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	if !m.relNotes.open {
 		return layers
 	}
-	pal := m.overlayUI()
-	bg := pal.Surface
 	width, lines, rows, maxScroll, hints := m.releaseNotesLayout()
 	rn := &m.relNotes
 	rn.scroll = max(0, min(rn.scroll, maxScroll))
-	body := make([]string, 0, rows+1)
 	end := min(rn.scroll+rows, len(lines))
-	body = append(body, lines[rn.scroll:end]...)
-	for range rows - (end - rn.scroll) {
-		body = append(body, overlay.Style(bg).Render(" "))
+	body := lines[rn.scroll:end:end]
+	for range rows - len(body) {
+		body = append(body, "")
 	}
+	note := ""
 	if maxScroll > 0 {
-		body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
-			Render(fmt.Sprintf("  Lines %d to %d of %d", rn.scroll+1, end, len(lines))))
+		note = fmt.Sprintf("%d-%d of %d", rn.scroll+1, end, len(lines))
 	}
-	panel := overlay.Panel{
-		Title: "What is new in tuios " + rn.version,
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel(overlayKindReleaseNotes, "What is new in tuios "+rn.version, width, body, hints, note)
 	return m.placeOverlayPanel(layers, overlayKindReleaseNotes, content, geo, nil)
 }

@@ -19,13 +19,8 @@ func (m *OS) renderLayoutPicker() (string, overlay.Geometry, []overlayRowHit) {
 		before, at, after := m.layoutSaveName.Parts()
 		input := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("Name  ") +
 			overlay.FieldLine(before, at, after, max(width-6, 1), bg, pal.Fg)
-		panel := overlay.Panel{
-			Title: "Save layout",
-			Width: width,
-			Body:  input,
-			Hints: []overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "cancel"}},
-		}
-		content, geo := panel.Render(pal)
+		hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "cancel"}}
+		content, geo := m.kitLinesPanel("layout", "Save layout", width, []string{input}, hints, "")
 		return content, geo, nil
 	}
 

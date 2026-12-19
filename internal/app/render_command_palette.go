@@ -326,11 +326,11 @@ func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, w
 		}
 		mark, markW = overlay.Style(bg).Foreground(ink).Bold(true).Render(text), lipgloss.Width(text)
 	}
-	name := overlay.Truncate(printableTitle(item.Name), max(width-2-markW-rightW-1, 1))
+	name := overlay.Truncate(printableTitle(item.Name), max(width-2-markW-rightW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Render(marker) + mark +
 		paletteRowName(name, item.AgentState, item.AgentSeen, item.AgentSubagents, item.Match, bg, nameColor, selected, pal)
 
-	gap := max(width-lipgloss.Width(left)-rightW, 1)
+	gap := max(width-lipgloss.Width(left)-rightW, kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
 }
 

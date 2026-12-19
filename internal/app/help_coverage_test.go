@@ -6,8 +6,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
-	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 func helpSection(t *testing.T, name string) HelpCategory {
@@ -64,14 +62,12 @@ func TestHelpDocumentsTheRailScope(t *testing.T) {
 // truncated, both of which happen silently. Only the gesture sections are
 // checked: the rest take their text from config.ActionDescriptions.
 func TestGestureRowsFitTheHelpPanel(t *testing.T) {
-	pal := theme.UI()
-
 	for _, name := range []string{"Mouse", "Sidebar"} {
 		cat := helpSection(t, name)
 
 		keyColW := 0
 		for _, b := range cat.Bindings {
-			keyColW = max(keyColW, lipgloss.Width(overlay.KeyBadges(b.Keys, pal.Surface, pal)))
+			keyColW = max(keyColW, lipgloss.Width(helpKeysText(b.Keys)))
 		}
 		if keyColW > helpKeyColMax {
 			t.Errorf("%s: the widest key column is %d cells, the panel caps it at %d",
