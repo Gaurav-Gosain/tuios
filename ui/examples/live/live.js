@@ -4,10 +4,37 @@
 // leaves the page. Load it after wasm_exec.js and before terminal.js. A page
 // that sets window.liveWasm loads that file in place of app.wasm, and a page
 // that sets window.liveStart runs that function in place of galleryStart.
+//
+// The address can pick the first page and the theme: ?page=dialog&theme=light.
+// With embed=1 the page runs inside a frame on another site, such as the
+// docs. It then tells the parent frame when the gallery runs or fails, and it
+// takes the keyboard focus only after a click or a key in the frame.
 "use strict";
 
 (() => {
   const Real = window.WebSocket;
+  const query = new URLSearchParams(location.search);
+  const name = (k) => {
+    const v = query.get(k);
+    return v && /^[a-z0-9 -]{1,40}$/.test(v) ? v : undefined;
+  };
+  const opts = { page: name("page"), theme: name("theme") };
+  const embed = query.get("embed") === "1" && window.parent !== window;
+  const tell = (type) => {
+    if (embed) window.parent.postMessage({ source: "tuios-ui", type }, "*");
+  };
+  if (embed) {
+    // The sip client focuses the terminal when it connects. In a frame that
+    // would pull the keys and the scroll away from the page around it.
+    const focus = HTMLElement.prototype.focus;
+    let asked = false;
+    const ask = () => (asked = true);
+    window.addEventListener("pointerdown", ask, true);
+    window.addEventListener("keydown", ask, true);
+    HTMLElement.prototype.focus = function (o) {
+      if (asked) return focus.call(this, Object.assign({ preventScroll: true }, o));
+    };
+  }
   const go = new Go();
   const ready = WebAssembly.instantiateStreaming(fetch(window.liveWasm || "app.wasm"), go.importObject).then(({ instance }) => {
     go.run(instance);
@@ -21,8 +48,10 @@
   // takes over the running gallery, which keeps its state.
   let app = null;
   let current = null;
+  let started = false;
   const sink = (u) => {
-    if (u === null) app = null;
+    if (u === null) (app = null), tell("ended");
+    else if (!started) (started = true), tell("ready");
     if (current) current.write(u);
   };
 
@@ -44,6 +73,7 @@
         },
         (err) => {
           console.error("live: cannot start the gallery", err);
+          tell("error");
           this.readyState = 3;
           this.onerror && this.onerror({ type: "error" });
           this.onclose && this.onclose({ type: "close", code: 1011, reason: "", wasClean: false });
@@ -111,7 +141,7 @@
           if (this.readyState !== 1) return;
           current = this;
           if (app) app.redraw(c, r);
-          else app = (window.liveStart || window.galleryStart)(c, r, sink);
+          else app = (window.liveStart || window.galleryStart)(c, r, sink, opts);
         });
       }
     }

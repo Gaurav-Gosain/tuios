@@ -64,6 +64,16 @@ func hex(c color.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
+// PageIndex returns the index of the page called name, or -1.
+func PageIndex(name string) int {
+	for i, p := range pages {
+		if p.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
 // ThemeIndex returns the index of the theme called name, or 0.
 func ThemeIndex(name string) int {
 	for i, t := range themes {
