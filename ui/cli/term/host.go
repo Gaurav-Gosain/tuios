@@ -12,8 +12,6 @@ import (
 	"errors"
 	"image/color"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -157,9 +155,8 @@ func appendInt(b []byte, n int) []byte {
 // Run draws with draw, then gives each input to update until update reports
 // true. It wakes only for input, a resize, or a deadline a part asked for.
 func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error {
-	winch := make(chan os.Signal, 1)
-	signal.Notify(winch, syscall.SIGWINCH)
-	defer signal.Stop(winch)
+	winch, stop := resizes()
+	defer stop()
 	var timer *time.Timer
 	var tick <-chan time.Time
 	for {
@@ -174,6 +171,10 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 		}
 		select {
 		case raw := <-h.events:
+			if _, ok := raw.(uv.WindowSizeEvent); ok {
+				h.resize()
+				continue
+			}
 			ev, ok := h.event(raw)
 			if ok && update(ev) {
 				return nil

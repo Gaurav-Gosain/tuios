@@ -51,6 +51,10 @@ func choose(fs *flags, args []string, io IO, filter bool) int {
 				items = append(items, l)
 			}
 		}
+		if err := sc.Err(); err != nil {
+			fmt.Fprintf(io.Err, "%s %s: cannot read the items: %v\n", io.prog, fs.Name(), err)
+			return Usage
+		}
 	}
 	if len(items) == 0 {
 		fmt.Fprintf(io.Err, "%s %s: there are no items. Give them as arguments or on standard input.\n", io.prog, fs.Name())

@@ -353,6 +353,9 @@ func readOutput(out []byte, format string) (any, error) {
 				lines = append(lines, l)
 			}
 		}
+		if err := sc.Err(); err != nil {
+			return nil, fmt.Errorf("cannot read the output lines: %w", err)
+		}
 		return lines, nil
 	case "csv":
 		r := csv.NewReader(bytes.NewReader(out))
