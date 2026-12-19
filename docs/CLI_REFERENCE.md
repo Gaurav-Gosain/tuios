@@ -6733,7 +6733,13 @@ execute bits stay. A copy from this machine to a host arrives over a link.
 each file the time of the copy. A copy never keeps the owner.
 
 On a link the daemon compresses the bytes of a file that compresses well.
-`--no-compress` turns this off. `--bwlimit` sets the most bytes a second, such
+`--no-compress` turns this off.
+
+A file of 64 MiB or more to or from an ssh host goes over up to four ssh
+connections at the same time. The connections after the first close when no
+copy has used them for 30 seconds. A host that links over TRP uses one
+connection. A host that needs a password or a second factor for each new
+connection uses one connection too. `--bwlimit` sets the most bytes a second, such
 as `500K` or `5M`. `K`, `M` and `G` are 1024, 1024² and 1024³.
 
 #### Flags

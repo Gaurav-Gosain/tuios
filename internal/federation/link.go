@@ -159,6 +159,10 @@ type link struct {
 	mux      linkStreams
 	tearDown func()
 
+	laneMu        [bulkLanesMax - 1]sync.Mutex
+	carriers      [bulkLanesMax - 1]*carrier
+	carrierFailed time.Time
+
 	x11      *x11fwd.Hub
 	x11State string
 	x11Stray sync.Once
@@ -635,6 +639,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 		l.x11State = "Off while the link is down."
 	}
 	l.mu.Unlock()
+	l.dropCarriers()
 	closeAll()
 	<-muxDone
 

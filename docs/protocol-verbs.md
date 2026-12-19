@@ -3313,16 +3313,16 @@ Create a git worktree of a repository and a session in it. The worktree goes und
 
 ### `open-file-stream`
 
-Turn this connection into the bytes of one file. mode read: after the reply the connection carries the file from offset to size, then closes. mode write: the part file beside path is cut to offset, then the connection takes length bytes into it, answers one line {part_size, written, error} and closes. file-commit puts the part in place.
+Turn this connection into the bytes of one file. mode read: after the reply the connection carries the file from offset to size, then closes. mode write: the part file beside path is cut to offset, then the connection takes length bytes into it, answers one line {part_size, written, error} and closes. mode range: as write, but the part is not cut, so several range streams can fill one part at once. file-commit puts the part in place.
 
 The connection stays open after the reply.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `path` | string | yes |  | The file to read, or the file a write is for. An absolute path, or one that starts with ~. |
-| `mode` | string |  | `read` | read or write. One of `read` or `write`. |
-| `offset` | int |  | `0` | Where the bytes start. A write's offset cannot be past the part's end. |
-| `length` | int |  |  | write only: how many bytes the caller sends. |
+| `mode` | string |  | `read` | read, write or range. One of `read`, `write` or `range`. |
+| `offset` | int |  | `0` | Where the bytes start. A write's offset cannot be past the part's end. A range can start past it. |
+| `length` | int |  |  | write and range: how many bytes the caller sends. read: the most bytes the connection carries. |
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
 | `sum` | bool |  |  | read: after the last byte, one line {sha256} with the hash of the bytes sent, or {error} when the file changed while it was read. |
 | `progress` | bool |  |  | write: while the bytes land, one line {written} at most every 250 ms with the bytes written so far, before the last line. |
@@ -3334,7 +3334,8 @@ The connection stays open after the reply.
 | `mtime` | int | read: the file's modification time, Unix ms. |
 | `compressed` | bool | read: the bytes come as one flate stream. |
 | `sum` | bool | read: a {sha256} line follows the bytes. |
-| `part_size` | int | write: the part's size before it was cut to offset. |
+| `part_size` | int | write: the part's size before it was cut to offset. range: the part's size before the bytes. |
+| `length` | int | read: the bytes the connection carries, when the caller gave length. |
 
 ```json
 {"id":1,"verb":"open-file-stream","params":{"path":"~/big.iso","mode":"read","offset":0}}

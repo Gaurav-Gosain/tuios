@@ -366,16 +366,20 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		_ = c.Close()
 		return nil, nil, err
 	}
+	return c, e.writeReplies(ctx, c, e.ack, off+length), nil
+}
+
+func (e fileEnd) writeReplies(ctx context.Context, c *hostFiles, ack func(int64), want int64) func() error {
 	type res struct {
 		line []byte
 		err  error
 	}
 	got := make(chan res, 1)
 	go func() {
-		line, err := readWriteReplies(c.br, e.ack)
+		line, err := readWriteReplies(c.br, ack)
 		got <- res{line, err}
 	}()
-	finish := func() error {
+	return func() error {
 		defer func() { _ = c.Close() }()
 		var r res
 		select {
@@ -388,9 +392,8 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		if r.err != nil {
 			return r.err
 		}
-		return writeReplyError(r.line, e.host, off+length)
+		return writeReplyError(r.line, e.host, want)
 	}
-	return c, finish, nil
 }
 
 func readWriteReplies(br *bufio.Reader, ack func(int64)) ([]byte, error) {
@@ -776,6 +779,23 @@ func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*ho
 	octx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	rw, err := d.federation.OpenConnectionAs(octx, host, federation.StreamOpen{Bulk: bulk})
+	if err != nil {
+		msg, code := federationErrorText(err)
+		if code == ErrVerbUnknownHost {
+			return nil, &VerbCallError{Code: code, Message: msg}
+		}
+		return nil, &VerbCallError{Code: ErrVerbHostUnreachable, Message: msg}
+	}
+	return &hostFiles{rw: rw, br: bufio.NewReaderSize(rw, 256<<10)}, nil
+}
+
+func (d *Daemon) dialHostLane(ctx context.Context, host string, lane int) (*hostFiles, error) {
+	if lane == 0 || d.federation == nil {
+		return d.dialHostFiles(ctx, host, true)
+	}
+	octx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	rw, err := d.federation.OpenBulk(octx, host, lane)
 	if err != nil {
 		msg, code := federationErrorText(err)
 		if code == ErrVerbUnknownHost {

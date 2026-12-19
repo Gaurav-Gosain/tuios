@@ -133,6 +133,8 @@ type transferJob struct {
 	wake             chan struct{}
 	retryAt          time.Time
 	limiter          rateLimiter
+	ranges           map[string][]*byteRange
+	noRanges         bool
 }
 
 type transferLink struct {
@@ -1263,6 +1265,12 @@ type fileCopy struct {
 var emptySHA256 = func() string { s := sha256.Sum256(nil); return hex.EncodeToString(s[:]) }()
 
 func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst fileEnd, fc fileCopy) (string, bool, string, error) {
+	if m.rangesWanted(j, src, dst, fc) {
+		got, skipped, sum, err := m.copyRanges(ctx, j, src, dst, fc)
+		if !errors.Is(err, errNoRanges) {
+			return got, skipped, sum, err
+		}
+	}
 	part, err := dst.partSize(ctx, fc.to, j.id)
 	if err != nil {
 		return "", false, "", err
@@ -1280,23 +1288,19 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 			offset = part
 		}
 	}
-	type hashed struct {
-		sum string
-		err error
-	}
-	var srcHash chan hashed
+	var srcHash chan hashResult
 	if offset > 0 {
 		j.set(func(j *transferJob) {
 			j.resumedAt = fc.base + offset
 			j.resumes++
 		})
 		LogBasic("Transfer %s resumes %s at byte %d of %d", j.id, fc.from, offset, size)
-		srcHash = make(chan hashed, 1)
+		srcHash = make(chan hashResult, 1)
 		go func() {
 			hctx, cancel := context.WithTimeout(ctx, transferHashTimeout)
 			defer cancel()
 			sum, err := src.hash(hctx, fc.from, 0, -1)
-			srcHash <- hashed{sum, err}
+			srcHash <- hashResult{sum, err}
 		}()
 	}
 	j.set(func(j *transferJob) {
@@ -1384,6 +1388,11 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 		}
 	}
 
+	return m.finishFile(ctx, j, src, dst, fc, j.id, sum, known, srcHash)
+}
+
+func (m *transferManager) finishFile(ctx context.Context, j *transferJob, src, dst fileEnd, fc fileCopy, id, sum, known string, srcHash <-chan hashResult) (string, bool, string, error) {
+	size := fc.size
 	transferTestHold(j.id)
 	j.set(func(j *transferJob) {
 		j.to(transferVerifying)
@@ -1391,7 +1400,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 	})
 	m.note(j, false)
 	if srcHash != nil {
-		var h hashed
+		var h hashResult
 		select {
 		case h = <-srcHash:
 		case <-ctx.Done():
@@ -1411,7 +1420,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 			return "", false, "", err
 		}
 		if st.size != size || st.mtime != fc.srcMTime {
-			_ = dst.abort(ctx, fc.to, j.id)
+			_ = dst.abort(ctx, fc.to, id)
 			return "", false, "", permanent(ErrVerbSourceChanged, echoName(fc.from)+" changed while it was copied. Copy it again when it is not being written.")
 		}
 	}
@@ -1422,7 +1431,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 	if err := ctx.Err(); err != nil {
 		return "", false, "", err
 	}
-	got, skipped, err := dst.commit(ctx, fc.to, j.id, sum, fc.conflict, fc.perm, fc.mtime, label, known)
+	got, skipped, err := dst.commit(ctx, fc.to, id, sum, fc.conflict, fc.perm, fc.mtime, label, known)
 	if err != nil {
 		return "", false, "", err
 	}
@@ -1434,6 +1443,11 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 	})
 	m.note(j, false)
 	return got, skipped, sum, nil
+}
+
+type hashResult struct {
+	sum string
+	err error
 }
 
 type progressWriter struct {
@@ -1562,6 +1576,7 @@ func (m *transferManager) abortParts(j *transferJob) {
 		target = joinRemote(final, current)
 	}
 	_ = dst.abort(ctx, target, j.id)
+	_ = dst.abort(ctx, target, j.id+rangedPartTag)
 }
 
 // TransferRow is one job in transfer-list.

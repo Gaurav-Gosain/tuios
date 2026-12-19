@@ -374,7 +374,7 @@
     ]
   },
   "open-file-stream": {
-    "description": "Turn this connection into the bytes of one file. mode read: after the reply the connection carries the file from offset to size, then closes. mode write: the part file beside path is cut to offset, then the connection takes length bytes into it, answers one line {part_size, written, error} and closes. file-commit puts the part in place.",
+    "description": "Turn this connection into the bytes of one file. mode read: after the reply the connection carries the file from offset to size, then closes. mode write: the part file beside path is cut to offset, then the connection takes length bytes into it, answers one line {part_size, written, error} and closes. mode range: as write, but the part is not cut, so several range streams can fill one part at once. file-commit puts the part in place.",
     "params": [
       {
         "name": "path",
@@ -382,15 +382,15 @@
       },
       {
         "name": "mode",
-        "description": "read or write."
+        "description": "read, write or range."
       },
       {
         "name": "offset",
-        "description": "Where the bytes start. A write's offset cannot be past the part's end."
+        "description": "Where the bytes start. A write's offset cannot be past the part's end. A range can start past it."
       },
       {
         "name": "length",
-        "description": "write only: how many bytes the caller sends."
+        "description": "write and range: how many bytes the caller sends. read: the most bytes the connection carries."
       },
       {
         "name": "part_id",
@@ -428,7 +428,11 @@
       },
       {
         "name": "part_size",
-        "description": "write: the part's size before it was cut to offset."
+        "description": "write: the part's size before it was cut to offset. range: the part's size before the bytes."
+      },
+      {
+        "name": "length",
+        "description": "read: the bytes the connection carries, when the caller gave length."
       }
     ],
     "examples": [

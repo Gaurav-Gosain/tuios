@@ -7684,7 +7684,12 @@ land, at most every 250 ms, before that last line; the line with `part_size`
 is always the last. A sender takes its copy's rate from these lines, since
 the bytes it has sent run ahead of what the far side has written by every
 buffer on the link. A daemon from before `progress` ignores the key and
-writes only the last line. Either side ending early leaves the part as it is, which is where the next
+writes only the last line. With `mode` `range` the stream takes `length`
+bytes into the part at `offset` and does not cut the part. The offset can be
+past the part's end, so several range streams can fill one part at the same
+time. A daemon from before `range` answers `invalid_params`, and the sender
+then copies the file on one stream. A read with `length` carries at most
+`length` bytes and answers `length`. Either side ending early leaves the part as it is, which is where the next
 attempt resumes. Over a link these streams ride bulk lanes that wait behind
 every pane and keep to a credit window (see
 [ARCHITECTURE.md](ARCHITECTURE.md)).

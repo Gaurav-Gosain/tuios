@@ -779,7 +779,11 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			_ = f.Close()
 			return nil, invalidParam("offset", "offset is past the end of the file")
 		}
-		z := compress == "on" || compress == "auto" && compressibleFile(f, path, size-p.Offset, p.Offset)
+		send := size - p.Offset
+		if p.Length > 0 {
+			send = min(send, p.Length)
+		}
+		z := compress == "on" || compress == "auto" && compressibleFile(f, path, send, p.Offset)
 		if _, err := f.Seek(p.Offset, io.SeekStart); err != nil {
 			_ = f.Close()
 			return nil, fileError("read", path, err)
@@ -788,7 +792,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			defer func() { _ = f.Close() }()
 			_ = cs.conn.SetWriteDeadline(time.Time{})
 			h := sha256.New()
-			body := io.TeeReader(io.LimitReader(f, size-p.Offset), h)
+			body := io.TeeReader(io.LimitReader(f, send), h)
 			bw := bufio.NewWriterSize(cs.conn, 256<<10)
 			var n int64
 			var err error
@@ -804,7 +808,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			}
 			if err == nil && p.Sum {
 				t := map[string]any{"sha256": hex.EncodeToString(h.Sum(nil))}
-				if now, serr := f.Stat(); n < size-p.Offset || serr != nil || now.Size() != size || !now.ModTime().Equal(fi.ModTime()) {
+				if now, serr := f.Stat(); n < send || serr != nil || now.Size() != size || !now.ModTime().Equal(fi.ModTime()) {
 					t = map[string]any{"error": echoName(path) + " changed while it was copied. Copy it again when it is not being written."}
 				}
 				line, _ := jsonx.Marshal(t)
@@ -814,6 +818,9 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			_ = cs.conn.Close()
 		}
 		out := map[string]any{"path": path, "mode": "read", "size": size, "offset": p.Offset, "mtime": fi.ModTime().UnixMilli()}
+		if p.Length > 0 {
+			out["length"] = send
+		}
 		if z {
 			out["compressed"] = true
 		}
@@ -821,7 +828,8 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			out["sum"] = true
 		}
 		return out, nil
-	case "write":
+	case "write", "range":
+		ranged := p.Mode == "range"
 		if compress == "auto" {
 			return nil, invalidParam("compress", "a write says whether its bytes are compressed: true or false")
 		}
@@ -839,7 +847,11 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 		}
 		part := partPath(path, p.PartID)
 		confined := fsys.confine(part)
-		release, verr := d.claimLinkWrite(cs, fsys.confine(path), confined, p.Offset, p.Length)
+		claimAt := p.Offset
+		if ranged {
+			claimAt = 0
+		}
+		release, verr := d.claimLinkWrite(cs, fsys.confine(path), confined, claimAt, p.Length)
 		if verr != nil {
 			return nil, verr
 		}
@@ -855,15 +867,17 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			_ = f.Close()
 			return nil, fileError("write", part, err)
 		}
-		if p.Offset > fi.Size() {
+		if !ranged && p.Offset > fi.Size() {
 			release()
 			_ = f.Close()
 			return nil, invalidParam("offset", "offset "+strconv.FormatInt(p.Offset, 10)+" is past the part's "+strconv.FormatInt(fi.Size(), 10)+" bytes")
 		}
-		if err := f.Truncate(p.Offset); err != nil {
-			release()
-			_ = f.Close()
-			return nil, fileError("write", part, err)
+		if !ranged {
+			if err := f.Truncate(p.Offset); err != nil {
+				release()
+				_ = f.Close()
+				return nil, fileError("write", part, err)
+			}
 		}
 		if _, err := f.Seek(p.Offset, io.SeekStart); err != nil {
 			release()
@@ -882,7 +896,8 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			}
 			h := sha256.New()
 			var dst io.Writer = f
-			if p.Offset == 0 {
+			whole := !ranged && p.Offset == 0
+			if whole {
 				dst = io.MultiWriter(f, h)
 			}
 			var tell *writeProgress
@@ -910,7 +925,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			case n < p.Length:
 				reply["error"] = "the sender stopped after " + strconv.FormatInt(n, 10) + " of " + strconv.FormatInt(p.Length, 10) + " bytes"
 			default:
-				if p.Offset == 0 {
+				if whole {
 					d.transfers.sums.put(confined, f, hex.EncodeToString(h.Sum(nil)))
 				}
 			}
@@ -919,9 +934,9 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			_, _ = cs.conn.Write(append(line, '\n'))
 			_ = cs.conn.Close()
 		}
-		return map[string]any{"path": path, "mode": "write", "part_size": fi.Size(), "offset": p.Offset}, nil
+		return map[string]any{"path": path, "mode": p.Mode, "part_size": fi.Size(), "offset": p.Offset}, nil
 	default:
-		return nil, invalidParam("mode", "mode is read or write", "read", "write")
+		return nil, invalidParam("mode", "mode is read, write or range", "read", "write", "range")
 	}
 }
 
@@ -1526,7 +1541,7 @@ func fileVerbs() map[string]verbEntry {
 			link:   needFiles,
 			params: []verbParam{
 				pathParam("The file to read, or the file a write is for."),
-				{Name: "mode", Type: "string", Accepted: []string{"read", "write"}, Default: "read"},
+				{Name: "mode", Type: "string", Accepted: []string{"read", "write", "range"}, Default: "read"},
 				{Name: "offset", Type: "int", Default: "0"},
 				{Name: "length", Type: "int"},
 				partIDParam,
@@ -1540,6 +1555,7 @@ func fileVerbs() map[string]verbEntry {
 				{Name: "compressed", Type: "bool"},
 				{Name: "sum", Type: "bool"},
 				{Name: "part_size", Type: "int"},
+				{Name: "length", Type: "int"},
 			},
 			handler: (*Daemon).verbOpenFileStream,
 		},
