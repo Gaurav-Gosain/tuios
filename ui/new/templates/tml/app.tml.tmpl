@@ -1,0 +1,21 @@
+<tml version="1" title="{{.Title}}">
+  <state>{"when": "", "files": [], "out": ""}</state>
+  <data bind="state.when" cmd="date +%H:%M:%S" every="1s"/>
+  <data bind="state.files" cmd="ls -1" every="5s" format="lines"/>
+  <col gap="1" pad="1">
+    <row gap="2">
+      <heading>{{.Title}}</heading>
+      <spacer/>
+      <text role="mute">{state.when}</text>
+    </row>
+    <stat label="files here" value="{len(state.files)}"/>
+    <list items="state.files" as="f"><text wrap="none">{f}</text></list>
+    <row gap="2">
+      <button key="d" kind="primary" on-press="run('state.out', ['df', '-h', '.'])">Disk space</button>
+      <button key="r" on-press="refresh('state.files')">Refresh</button>
+      <spacer/>
+      <text role="mute">q quit</text>
+    </row>
+    <code if="state.out != ''" value="{state.out}"/>
+  </col>
+</tml>

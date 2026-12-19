@@ -1,0 +1,22 @@
+<tml version="1" title="System">
+  <state>{"load": "", "procs": []}</state>
+  <data bind="state.load" cmd="cut -d' ' -f1-3 /proc/loadavg" every="2s"/>
+  <data bind="state.procs" cmd="echo pid,command,cpu,mem; ps -eo pid=,comm=,pcpu=,pmem= --sort=-pcpu | head -8 | sed -E 's/^ +//; s/ +/,/g'" every="2s" format="csv"/>
+  <col gap="1" pad="1">
+    <row gap="3">
+      <stat label="load" value="{state.load}"/>
+      <stat label="processes shown" value="{len(state.procs)}"/>
+    </row>
+    <table rows="state.procs" key="pid" sort="cpu:desc" select="single">
+      <column field="pid" title="PID"/>
+      <column field="command" title="Command" w="fill"/>
+      <column field="cpu" title="CPU %" align="right"/>
+      <column field="mem" title="Mem %" align="right"/>
+    </table>
+    <row gap="2">
+      <button key="r" on-press="refresh('state.procs')">Refresh</button>
+      <spacer/>
+      <text role="mute">q quit</text>
+    </row>
+  </col>
+</tml>

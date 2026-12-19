@@ -51,6 +51,12 @@ type Encoder struct {
 	// encoder never writes DECTCEM and only moves the cursor to a visible
 	// Cursor after a frame.
 	CallerCursor bool
+	// Inline draws the buffer in place, with its top left where the cursor
+	// was at the first frame, as a prompt under a shell line does. The
+	// encoder then moves only relative to that origin, a full frame writes
+	// its rows instead of clearing the screen, and scroll regions are off.
+	// The rows must exist on the screen before the first frame.
+	Inline bool
 
 	front *Buffer
 	tab   *Table
@@ -126,8 +132,19 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 		}
 		e.penOK = false
 		dst = e.setPen(dst, 0)
-		dst = append(dst, "\x1b[H\x1b[2J"...)
-		e.cx, e.cy = 0, 0
+		if e.Inline {
+			if e.cy < 0 {
+				e.cx, e.cy = 0, 0
+			}
+			dst = e.move(dst, 0, 0)
+			for y := range next.H {
+				dst = e.move(dst, 0, y)
+				dst = append(dst, "\x1b[K"...)
+			}
+		} else {
+			dst = append(dst, "\x1b[H\x1b[2J"...)
+			e.cx, e.cy = 0, 0
+		}
 		e.oldHash = e.oldHash[:0]
 		e.check = append(e.check[:0], next.Dirty...)
 		for i := range e.check {
@@ -135,7 +152,7 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 		}
 	} else {
 		e.check = append(e.check[:0], next.Dirty...)
-		if e.Caps&CapScroll != 0 && next.DirtyRows()*4 >= next.H && next.H > 2 {
+		if e.Caps&CapScroll != 0 && !e.Inline && next.DirtyRows()*4 >= next.H && next.H > 2 {
 			dst = e.scrollOptimize(dst, next)
 			scrolled = true
 		}
@@ -419,8 +436,22 @@ link:
 	return dst
 }
 
+// Pos is where the encoder left the cursor, relative to the buffer's top
+// left. x is -1 after a write to the last column, until the next move.
+func (e *Encoder) Pos() (x, y int) { return e.cx, e.cy }
+
 func (e *Encoder) move(dst []byte, x, y int) []byte {
 	if e.cx == x && e.cy == y {
+		return dst
+	}
+	if e.Inline && e.cy >= 0 {
+		if e.cx < 0 {
+			dst = append(dst, '\r')
+			e.cx = 0
+		}
+		dst = appendV(dst, y-e.cy)
+		dst = appendH(dst, e.cx, x, e.Caps&CapBackspace != 0)
+		e.cx, e.cy = x, y
 		return dst
 	}
 	best, how := cupCost(x, y), 0

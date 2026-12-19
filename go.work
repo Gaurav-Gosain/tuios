@@ -23,6 +23,8 @@ use (
 	./trp
 	./ui
 	./ui/chart
+	./ui/cli
+	./ui/new
 	./vt
 )
 
@@ -42,20 +44,22 @@ replace tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee => ./trp
 
 replace tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b => ./cellstr
 
-replace tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b => ./cell
-
-replace tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e => ./plot
-
-replace tuios.dev/sketch v0.4.1-0.20261217200054-7042e196766f => ./sketch
-
 replace tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d => ./vt
 
 replace tuios.dev/glint v0.0.0-20261218134205-1310751152f9 => ./glint
 
-replace tuios.dev/loom v0.2.3-0.20261218223944-f193903790e6 => ./loom
+replace tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31 => ./cell
 
-replace tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b => ./tml
+replace tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb => ./plot
 
-replace tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b => ./ui
+replace tuios.dev/sketch v0.4.1-0.20261218190944-5d27dac3b361 => ./sketch
 
-replace tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36 => ./ui/chart
+replace tuios.dev/tml v0.1.2-0.20261218231715-8bb9f41b5996 => ./tml
+
+replace tuios.dev/ui v0.0.0-20261218231755-aaaf4ea5a7fc => ./ui
+
+replace tuios.dev/ui/chart v0.0.0-20261218231846-389e13144945 => ./ui/chart
+
+replace tuios.dev/loom v0.2.3-0.20261218232201-9272794acb18 => ./loom
+
+replace tuios.dev/ui/cli v0.0.0-20261218232258-4d3b2fd9d56f => ./ui/cli
