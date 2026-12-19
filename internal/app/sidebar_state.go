@@ -54,6 +54,7 @@ type sidebarStateFile struct {
 	ReleaseNotes           string              `json:"release_notes,omitempty"`
 	FilesMachineHint       bool                `json:"files_machine_hint,omitempty"`
 	UpgradeSkipped         string              `json:"upgrade_skipped,omitempty"`
+	NoticesSeen            []string            `json:"notices_seen,omitempty"`
 }
 
 func (m *OS) loadSidebarState() {
@@ -67,6 +68,12 @@ func (m *OS) loadSidebarState() {
 	}
 	m.releaseNotesSeen = st.ReleaseNotes
 	m.upgradeSkipped = st.UpgradeSkipped
+	if len(st.NoticesSeen) > 0 {
+		m.noticesSeen = make(map[string]bool, len(st.NoticesSeen))
+		for _, k := range st.NoticesSeen {
+			m.noticesSeen[k] = true
+		}
+	}
 	m.filesMachineHintDone = st.FilesMachineHint
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
@@ -172,6 +179,12 @@ func (m *OS) saveSidebarState() {
 			if m.upgradeSkipped == "" {
 				m.upgradeSkipped = disk.UpgradeSkipped
 			}
+			for _, k := range disk.NoticesSeen {
+				if m.noticesSeen == nil {
+					m.noticesSeen = map[string]bool{}
+				}
+				m.noticesSeen[k] = true
+			}
 			for _, k := range disk.AgentNoticesDismissed {
 				if m.agentNoticesDismissed == nil {
 					m.agentNoticesDismissed = map[string]bool{}
@@ -227,6 +240,7 @@ func (m *OS) saveSidebarState() {
 		ReleaseNotes:           m.releaseNotesSeen,
 		FilesMachineHint:       m.filesMachineHintDone,
 		UpgradeSkipped:         m.upgradeSkipped,
+		NoticesSeen:            collapsedRepoList(m.noticesSeen),
 	})
 	if err != nil {
 		return

@@ -62,6 +62,10 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
+	if o.ProjectNoticeClick(X, Y) {
+		return o, nil
+	}
+
 	if edge, w := o.SidebarSessionTitlePaneAt(X, Y); w != nil {
 		if msg.Button == tea.MouseRight {
 			o.OpenSettingsAt("Sidebar")

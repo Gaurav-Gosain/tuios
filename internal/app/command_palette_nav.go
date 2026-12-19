@@ -68,7 +68,22 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 	if rest, ok := commandLineQuery(m.paletteList.Query.String()); ok {
 		return m.commandLineRows(rest)
 	}
-	return FilterCommandPalette(m.allPaletteItems(), m.paletteList.Query.String())
+	query := m.paletteList.Query.String()
+	if _, only := helpQuery(query); only {
+		return m.paletteHelpRows(query)
+	}
+	found := FilterCommandPalette(m.allPaletteItems(), query)
+	if help := m.paletteHelpRows(query); len(help) > 0 {
+		found = append(found[:len(found):len(found)], help...)
+	}
+	return found
+}
+
+// OpenHelpSearch opens the palette with the help token typed.
+func (m *OS) OpenHelpSearch() tea.Cmd {
+	cmd := m.OpenCommandPalette()
+	m.paletteList.Query.Set(HelpToken)
+	return cmd
 }
 
 // OpenCommandPalette opens the palette and rebuilds its session/window entries

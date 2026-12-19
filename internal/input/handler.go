@@ -336,6 +336,9 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	var escCmd tea.Cmd
 	if msg.String() == "esc" {
+		if o.ProjectNoticeEsc() {
+			return o, nil
+		}
 		o.DismissNotifications()
 		escCmd = o.CancelHostOpen()
 	}

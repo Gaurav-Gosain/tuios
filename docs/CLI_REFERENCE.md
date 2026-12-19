@@ -41,6 +41,7 @@ This document provides a complete reference for TUIOS command-line interface.
   - [tuios layout](#tuios-layout)
   - [tuios completion](#tuios-completion)
   - [tuios help](#tuios-help)
+  - [tuios notice](#tuios-notice)
 - [Global Flags](#global-flags)
 - [Common Usage Examples](#common-usage-examples)
 - [Environment Variables](#environment-variables)
@@ -8377,13 +8378,50 @@ click on a tab to show one group. `J` and `K` scroll the detail pane. `q` or
 because the output is a terminal, so a script or an agent in a pane always gets
 the plain output.
 
+Words that do not name a command search the guide built into tuios, the same
+text `tuios --skill` prints. The best section prints, and a list of the next
+matches follows it. A terminal gets the section with highlighted code. A pipe
+gets the Markdown. The search needs no network. In the app, type `?` and a
+question in the command palette to search the same guide.
+
 **Examples:**
 ```bash
 tuios help              # Show general help
 tuios help ssh          # Show help for ssh command
 tuios help config edit  # Show help for config edit subcommand
+tuios help send mail to an agent  # Search the guide
 tuios help --json       # Every command as JSON
 tuios help -i           # Search the commands in an explorer
+```
+
+---
+
+### `tuios notice`
+
+Show or trust the notice of a project. A project keeps a short notice in
+`.tuios/notice.md`. tuios shows it in a card at the top right when a session
+opens in the project. Press `esc` or click the card to close it.
+
+The card shows only after you trust the file. Trust uses the same store as
+[project tapes](PROJECT_TAPES.md): the path and the hash of the text. An edit
+takes the trust away. Until you trust the file, tuios shows a one-line hint.
+
+The file is Markdown. It can start with TOML between two `+++` lines:
+
+```toml
++++
+title = "Before you push"
+show = "always"
++++
+```
+
+`show` is `once` (the default) or `always`. A notice with `show = "once"`
+shows again after an edit.
+
+```bash
+tuios notice show             # Print the notice and its trust state
+tuios notice trust            # Print the notice and trust it
+tuios notice trust ~/src/app  # Trust the notice of another folder
 ```
 
 ---

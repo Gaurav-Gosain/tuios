@@ -65,6 +65,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: overlayKindLogs, open: func(m *OS) bool { return m.ShowLogs }, scrim: true},
 	{id: overlayKindMessage, open: func(m *OS) bool { return m.msgView.open }, scrim: true},
 	{id: overlayKindReleaseNotes, open: func(m *OS) bool { return m.relNotes.open }, scrim: true},
+	{id: overlayKindHelpAnswer, open: func(m *OS) bool { return m.helpAnswer.open }, scrim: true},
 	{id: "cache-stats", open: func(m *OS) bool { return m.ShowCacheStats }, scrim: true},
 }
 

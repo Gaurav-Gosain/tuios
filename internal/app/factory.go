@@ -304,6 +304,7 @@ func NewOS(opts OSOptions) *OS {
 		os.UserConfig = cfg
 		os.welcomeAsk = cfg.FirstRun && opts.Client == ClientLocal
 		os.releaseNotesOnStart(cfg, opts.Client == ClientLocal)
+		os.projectNoticeOnStart(opts.Client == ClientLocal)
 		os.ListKeys = config.ListKeymap(cfg)
 		os.ConfigWarnings = config.ConfigWarnings(cfg)
 		if opts.BrowserClient {
