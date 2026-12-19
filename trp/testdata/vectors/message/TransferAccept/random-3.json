@@ -3,10 +3,9 @@
   "name": "random-3",
   "message": "TransferAccept",
   "input": "random-3.bin",
-  "input_hex": "10ffffffffffffffffff011801",
-  "canonical_hex": "10ffffffffffffffffff011801",
+  "input_hex": "1801",
+  "canonical_hex": "1801",
   "value": {
-    "offset": "18446744073709551615",
     "refuse": true
   },
   "note": "random field values, fields in number order"

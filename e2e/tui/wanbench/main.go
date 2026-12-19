@@ -58,6 +58,8 @@ func main() {
 		log.Fatal("usage: wanbench link|run|flood|report ...")
 	}
 	switch os.Args[1] {
+	case "time":
+		timeMain(os.Args[2:])
 	case "link":
 		linkMain(os.Args[2:])
 	case "run":
@@ -136,10 +138,10 @@ func linkMain(args []string) {
 	runtime.UnlockOSThread()
 	for _, c := range [][]string{
 		{"ip", "addr", "add", "10.9.0.1/24", "dev", "wana"},
-		{"ip", "link", "set", "wana", "up"},
+		{"ip", "link", "set", "wana", "up", "txqueuelen", "10000"},
 		{"nsenter", "--net=" + *ns, "ip", "link", "set", "lo", "up"},
 		{"nsenter", "--net=" + *ns, "ip", "addr", "add", "10.9.0.2/24", "dev", "wanb"},
-		{"nsenter", "--net=" + *ns, "ip", "link", "set", "wanb", "up"},
+		{"nsenter", "--net=" + *ns, "ip", "link", "set", "wanb", "up", "txqueuelen", "10000"},
 	} {
 		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 			log.Fatalf("%v: %v: %s", c, err, out)
@@ -158,7 +160,7 @@ func linkMain(args []string) {
 		line := make(chan pkt, 1<<16)
 		go func() {
 			for p := range line {
-				if w := time.Until(p.at); w > 0 {
+				if w := time.Until(p.at); w > time.Millisecond {
 					time.Sleep(w)
 				}
 				if down(time.Now()) {
@@ -778,5 +780,31 @@ func reportMain(dirs []string) {
 		for _, l := range idle {
 			fmt.Println(l)
 		}
+	}
+}
+
+func timeMain(args []string) {
+	fs := flag.NewFlagSet("time", flag.ExitOnError)
+	out := fs.String("o", "", "file for the times")
+	_ = fs.Parse(args)
+	argv := fs.Args()
+	if len(argv) == 0 {
+		log.Fatal("time needs a command")
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err := cmd.Run()
+	if cmd.ProcessState == nil {
+		log.Fatal(err)
+	}
+	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
+		line := fmt.Sprintf("%.2f %.2f %d\n", time.Duration(ru.Utime.Nano()).Seconds(), time.Duration(ru.Stime.Nano()).Seconds(), ru.Maxrss)
+		_ = os.WriteFile(*out, []byte(line), 0o644)
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		os.Exit(ee.ExitCode())
+	}
+	if err != nil {
+		log.Fatal(err)
 	}
 }

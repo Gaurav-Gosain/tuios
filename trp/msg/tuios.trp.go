@@ -4369,7 +4369,10 @@ type TransferOffer struct {
 	// hash is the SHA-256 of the file, when the sender knows it.
 	Hash []byte
 	// path is the target path on the receiving side.
-	Path    string
+	Path string
+	// key names the file for a resume when hash is empty. The sender makes it
+	// from the size, the modification time and some bytes of the file.
+	Key     []byte
 	aliased bool
 }
 
@@ -4392,6 +4395,11 @@ func (m *TransferOffer) Reset() {
 		m.Hash = m.Hash[:0]
 	}
 	m.Path = ""
+	if m.aliased {
+		m.Key = nil
+	} else {
+		m.Key = m.Key[:0]
+	}
 	m.aliased = false
 }
 
@@ -4417,6 +4425,9 @@ func (m *TransferOffer) ProtoSize() (n int) {
 	}
 	if len(m.Path) > 0 {
 		n += 1 + wire.SizeBytes(len(m.Path))
+	}
+	if len(m.Key) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Key))
 	}
 	return n
 }
@@ -4448,6 +4459,9 @@ func (m *TransferOffer) AppendProto(b []byte) []byte {
 	}
 	if len(m.Path) > 0 {
 		b = wire.AppendString(append(b, 0x3a), m.Path)
+	}
+	if len(m.Key) > 0 {
+		b = wire.AppendBytes(append(b, 0x42), m.Key)
 	}
 	return b
 }
@@ -4544,6 +4558,17 @@ func (m *TransferOffer) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Path = s
+		case num == 8 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Key = v
+			} else {
+				m.Key = append(m.Key[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -4563,6 +4588,10 @@ type TransferAccept struct {
 	// refuse is true to refuse the offer. reason says why.
 	Refuse bool
 	Reason string
+	// hash is the SHA-256 of the target, when the offer has no hash and the
+	// target has the size of the offer. offset is then the size.
+	Hash    []byte
+	aliased bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -4577,6 +4606,12 @@ func (m *TransferAccept) Reset() {
 	m.Offset = 0
 	m.Refuse = false
 	m.Reason = ""
+	if m.aliased {
+		m.Hash = nil
+	} else {
+		m.Hash = m.Hash[:0]
+	}
+	m.aliased = false
 }
 
 // ProtoSize returns the length of the encoded message.
@@ -4592,6 +4627,9 @@ func (m *TransferAccept) ProtoSize() (n int) {
 	}
 	if len(m.Reason) > 0 {
 		n += 1 + wire.SizeBytes(len(m.Reason))
+	}
+	if len(m.Hash) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Hash))
 	}
 	return n
 }
@@ -4614,6 +4652,9 @@ func (m *TransferAccept) AppendProto(b []byte) []byte {
 	if len(m.Reason) > 0 {
 		b = wire.AppendString(append(b, 0x22), m.Reason)
 	}
+	if len(m.Hash) > 0 {
+		b = wire.AppendBytes(append(b, 0x2a), m.Hash)
+	}
 	return b
 }
 
@@ -4630,6 +4671,7 @@ func (m *TransferAccept) Unmarshal(b []byte) error { m.Reset(); return m.merge(b
 func (m *TransferAccept) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
 
 func (m *TransferAccept) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
 	for len(b) > 0 {
 		num, typ, n := wire.ConsumeTag(b)
 		if n < 0 {
@@ -4674,6 +4716,17 @@ func (m *TransferAccept) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Reason = s
+		case num == 5 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Hash = v
+			} else {
+				m.Hash = append(m.Hash[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {

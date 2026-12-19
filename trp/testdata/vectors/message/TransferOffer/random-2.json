@@ -3,12 +3,13 @@
   "name": "random-2",
   "message": "TransferOffer",
   "input": "random-2.bin",
-  "input_hex": "0880808080081880012001",
-  "canonical_hex": "0880808080081880012001",
+  "input_hex": "0880011208366463646166643728ac0242041b5b6d00",
+  "canonical_hex": "0880011208366463646166643728ac0242041b5b6d00",
   "value": {
-    "mode": 1,
-    "size": "128",
-    "transfer": "2147483648"
+    "key": "G1ttAA==",
+    "mtime_unix_ms": "300",
+    "name": "6dcdafd7",
+    "transfer": "128"
   },
   "note": "random field values, fields in number order"
 }

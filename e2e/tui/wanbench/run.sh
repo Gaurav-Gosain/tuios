@@ -53,6 +53,12 @@ idle) DELAY=25ms PHASES=idle ;;
 idle5) DELAY=25ms PHASES=idle ATTACHES=5 ;;
 outage-tcp) DELAY=25ms PHASES=outage NOUDP=1 ;;
 idle-tcp) DELAY=25ms PHASES=idle NOUDP=1 ;;
+x-lan) DELAY=0s RATE=0 ;;
+x-custom) DELAY=$XDELAY LOSS=${XLOSS:-0} RATE=0 ;;
+x-wan) DELAY=25ms RATE=0 ;;
+x-far) DELAY=75ms RATE=0 ;;
+x-lossy) DELAY=25ms LOSS=0.01 RATE=0 ;;
+x-lossy-far) DELAY=75ms LOSS=0.01 RATE=0 ;;
 *)
 	echo "unknown profile $P" >&2
 	exit 2
@@ -215,6 +221,192 @@ hosts_bench() {
 	echo "far hosts: a TRP client sees the far host elsewhere" | tee -a "$D/summary.txt"
 	awk '{k=$1" "$2; v[k]=v[k]" "$3} END {for (k in v) print k":"v[k]}' "$D/hosts.txt" | sort | tee -a "$D/summary.txt"
 }
+# XFER=1 times tuios cp on the link in place of the clients: a direct TRP
+# copy (tuios cp FILE tuios://HOST/PATH), and the daemon copy over a host
+# link on ssh and on TRP (tuios cp SRC far:), with scp, rsync, curl and
+# aria2c as references. DATA is a folder with the data sets. XFER_SETS
+# names the sets, "big.bin small mixed" by default, and BIG the file of
+# the direct and download rows.
+xfer_bench() {
+	local cfg="$C/XDG_CONFIG_HOME/tuios/config.toml" sshw="$D/ssh-link.sh" via
+	local data=${DATA:?DATA names the data folder} big=${BIG:-big.bin} lim=${XFER_TIMEOUT:-300}
+	local recv="$R/HOME/Downloads/tuios"
+	printf '#!/bin/sh\nexec ssh -F %s "$@"\n' "$D/ssh_config" >"$sshw"
+	chmod +x "$sshw"
+	mkdir -p "$(dirname "$cfg")" "$C/XDG_STATE_HOME/tuios/trp" "$R/HOME/xfer" "$C/HOME/down"
+	printf '10.9.0.2:7878 %s\n' "$PIN" >"$C/XDG_STATE_HOME/tuios/trp/known_pins"
+	local NEAR=(env "${CENV[@]}" TUIOS_SSH="$sshw" "$TUIOS")
+	near() { "${NEAR[@]}" "$@"; }
+	# restart NAME: a near daemon that reads the config again, with one
+	# session NAME.
+	restart() {
+		near kill-server >/dev/null 2>&1 || true
+		for _ in $(seq 100); do near ls >/dev/null 2>&1 || break; sleep 0.05; done
+		near new "$1" --detach >/dev/null
+	}
+	# cpu: user and system clock ticks of every process in this pid
+	# namespace but the link, which stands for the network.
+	cpu() {
+		local t=0 f s
+		for f in /proc/[0-9]*/stat; do
+			[ "$f" = "/proc/$LINK/stat" ] && continue
+			s=$(cat "$f" 2>/dev/null) || continue
+			s=${s##*) }
+			set -- $s
+			t=$((t + ${12} + ${13}))
+		done
+		echo $t
+	}
+	hwm() {
+		local m=0 f v
+		for f in /proc/[0-9]*/status; do
+			[ "$f" = "/proc/$LINK/status" ] && continue
+			v=$(awk '/^VmHWM/{print $2}' "$f" 2>/dev/null)
+			[ -n "$v" ] && [ "$v" -gt "$m" ] && m=$v
+		done
+		echo $m
+	}
+	resethwm() { local f; for f in /proc/[0-9]*/clear_refs; do echo 5 >"$f" 2>/dev/null || true; done; }
+	upbytes() { sed -n 's/.*"UpBytes":\([0-9]*\).*/\1/p' /tmp/link.json; }
+	downbytes() { sed -n 's/.*"DownBytes":\([0-9]*\).*/\1/p' /tmp/link.json; }
+	# measure NAME BYTES WATCH CMD...: runs CMD and writes one row. WATCH is
+	# the folder where the first written byte shows. CPU counts every
+	# process that is alive at the end, and peak memory the largest one.
+	measure() {
+		local name=$1 bytes=$2 watch=$3 rc=0
+		shift 3
+		resethwm
+		local c0 u0 d0 t0 t1 c1 first=-1
+		c0=$(cpu)
+		u0=$(upbytes)
+		d0=$(downbytes)
+		rm -f "$D/first"
+		(
+			s=$(date +%s%N)
+			while :; do
+				if [ -n "$(find "$watch" -type f -size +0 -print -quit 2>/dev/null)" ]; then
+					echo $((($(date +%s%N) - s) / 1000000)) >"$D/first"
+					exit
+				fi
+				sleep 0.005
+			done
+		) &
+		local poll=$!
+		t0=$(date +%s%N)
+		"$OUT/wanbench" time -o "$D/time" timeout "$lim" "$@" >>"$D/xfer.log" 2>&1 || rc=$?
+		t1=$(date +%s%N)
+		kill $poll 2>/dev/null || true
+		wait $poll 2>/dev/null || true
+		c1=$(cpu)
+		[ -s "$D/first" ] && first=$(cat "$D/first")
+		local ms=$(((t1 - t0) / 1000000)) up=$(($(upbytes) - u0)) down=$(($(downbytes) - d0)) tck
+		tck=$(getconf CLK_TCK)
+		local cu=0 cs=0 cm=0
+		[ -s "$D/time" ] && read -r cu cs cm <"$D/time"
+		rm -f "$D/time"
+		awk -v n="$name" -v b="$bytes" -v ms="$ms" -v c=$((c1 - c0)) -v tck="$tck" -v cu="$cu" -v cs="$cs" -v cm="$cm" -v m="$(hwm)" -v f="$first" -v rc="$rc" -v up="$up" -v down="$down" 'BEGIN {
+			if (cm/1024 > m/1024) m = cm
+			printf "%-24s %8.1f MB %8.2f s %8.1f MB/s  cpu %6.2f s  peak %6.1f MB  first %6d ms  wire %7.1f/%6.1f MB  exit %d\n", n, b/1e6, ms/1000, b/1e6/(ms/1000), c/tck+cu+cs, m/1024, f, up/1e6, down/1e6, rc
+		}' | tee -a "$D/xfer.txt"
+	}
+	size() { du -sb --apparent-size "$1" | cut -f1; }
+	local outs=("$R/HOME/Downloads" "$R/HOME/xfer" "$C/HOME/down" "$C/HOME/local") o
+	mkdir -p "${outs[@]}"
+	# XFER_TMPFS=1 puts the targets in memory, so the disk does not set the
+	# pace.
+	if [ -n "${XFER_TMPFS:-}" ]; then
+		for o in "${outs[@]}"; do mount -t tmpfs -o size=3g tmpfs "$o"; done
+	fi
+	clean() {
+		local o
+		for o in "${outs[@]}"; do find "$o" -mindepth 1 -delete; done
+		mkdir -p "$recv"
+		sync
+	}
+	check() {
+		if ! diff -rq "$1" "$2" >/dev/null 2>&1; then
+			echo "  $2 differs from the source" | tee -a "$D/xfer.txt"
+		fi
+	}
+	if [ -n "${XFER_PROBE:-}" ]; then
+		# The raw link: 512 MiB over 1 and 8 TCP connections with socat.
+		local n
+		for n in 1 8; do
+			$FAR socat -u TCP-LISTEN:9000,reuseaddr,fork OPEN:/dev/null &
+			local sink=$!
+			sleep 0.5
+			local pm=${PROBE_MB:-512}
+			measure "socat x$n" $((pm << 20)) /nonexistent bash -c "for i in \$(seq $n); do head -c \$(($pm / $n))M /dev/zero | socat -u - TCP:10.9.0.2:9000 & done; wait"
+			kill $sink 2>/dev/null || true
+			wait $sink 2>/dev/null || true
+		done
+		# The same bytes over 1 and 4 ssh connections.
+		for n in 1 4; do
+			measure "ssh x$n" $((${PROBE_MB:-512} << 20)) /nonexistent bash -c "for i in \$(seq $n); do head -c \$((${PROBE_MB:-512} / $n))M /dev/zero | ssh -F $D/ssh_config 10.9.0.2 'cat >/dev/null' & done; wait"
+		done
+		return
+	fi
+	local sets=(${XFER_SETS:-$big small mixed}) s
+	head -1 "$D/summary.txt" >>"$D/xfer.txt" 2>/dev/null || true
+	if [ "$P" = x-lan ] && [ -z "${NO_LOCAL:-}" ]; then
+		: >"$cfg"
+		restart xb-local
+		for s in "${sets[@]}"; do
+			clean
+			measure "local $s" "$(size "$data/$s")" "$C/HOME/local" "${NEAR[@]}" cp --conflict replace -q "$data/$s" "$C/HOME/local/"
+			check "$data/$s" "$C/HOME/local/$s"
+		done
+		near kill-server >/dev/null 2>&1 || true
+	fi
+	if [[ " ${XFER_SKIP:-} " != *" direct "* ]]; then
+		clean
+		measure "trp-direct up $big" "$(size "$data/$big")" "$R/HOME/xfer" "${NEAR[@]}" cp "$data/$big" "tuios://10.9.0.2:7878/xfer/$big"
+		check "$data/$big" "$R/HOME/xfer/$big"
+		measure "trp-direct down $big" "$(size "$data/$big")" "$C/HOME/down" "${NEAR[@]}" cp "tuios://10.9.0.2:7878/xfer/$big" "$C/HOME/down/$big"
+		check "$data/$big" "$C/HOME/down/$big"
+	fi
+	for via in ${XFER_VIA:-ssh trp}; do
+		printf '[hosts.far]\naddr = "10.9.0.2"\ncommand = "env %s %s"\ntransport = "%s"\n' "${RENV[*]}" "$TUIOS" "$via" >"$cfg"
+		restart "xb-$via"
+		local ok=
+		for _ in $(seq 1500); do
+			if near hosts --json 2>/dev/null | grep -q '"status": *"up"'; then ok=1; break; fi
+			sleep 0.01
+		done
+		[ -n "$ok" ] || { echo "xfer $via: the host never came up" | tee -a "$D/xfer.txt"; continue; }
+		for s in "${sets[@]}"; do
+			clean
+			measure "host-$via up $s" "$(size "$data/$s")" "$recv" "${NEAR[@]}" cp --conflict replace -q "$data/$s" far:
+			check "$data/$s" "$recv/$s"
+		done
+		near kill-server >/dev/null 2>&1 || true
+	done
+	: >"$cfg"
+	if [[ " ${XFER_SKIP:-} " != *" refs "* ]]; then
+		for s in ${XFER_SCP_SETS-${sets[@]}}; do
+			clean
+			measure "scp up $s" "$(size "$data/$s")" "$R/HOME/xfer" scp -O -q -r -F "$D/ssh_config" "$data/$s" 10.9.0.2:"$R/HOME/xfer/"
+			clean
+			measure "rsync up $s" "$(size "$data/$s")" "$R/HOME/xfer" rsync -a --whole-file -e "ssh -F $D/ssh_config" "$data/$s" 10.9.0.2:"$R/HOME/xfer/"
+		done
+		$FAR python3 -I -m http.server 8088 --bind 10.9.0.2 --directory "$data" >/dev/null 2>&1 &
+		local web=$! x
+		sleep 1
+		clean
+		measure "curl down $big" "$(size "$data/$big")" "$C/HOME/down" curl -sS -o "$C/HOME/down/$big" "http://10.9.0.2:8088/$big"
+		for x in ${XFER_ARIA-1 4 8 16}; do
+			clean
+			measure "aria2c -x$x down $big" "$(size "$data/$big")" "$C/HOME/down" aria2c -q -x$x -s$x -k1M --file-allocation=none --allow-overwrite=true -d "$C/HOME/down" -o "$big" "http://10.9.0.2:8088/$big"
+		done
+		kill $web 2>/dev/null || true
+	fi
+	clean
+}
+if [ -n "${XFER:-}" ]; then
+	xfer_bench
+	env "${RENV[@]}" "$TUIOS" kill-server >/dev/null 2>&1 || true
+	exit 0
+fi
 if [ -n "${HOSTS:-}" ]; then
 	hosts_bench
 	env "${RENV[@]}" "$TUIOS" kill-server >/dev/null 2>&1 || true

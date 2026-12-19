@@ -487,6 +487,9 @@ message TransferOffer {
   bytes hash = 6;
   // path is the target path on the receiving side.
   string path = 7;
+  // key names the file for a resume when hash is empty. The sender makes it
+  // from the size, the modification time and some bytes of the file.
+  bytes key = 8;
 }
 
 // TransferAccept accepts an offer from an offset. An offset above 0
@@ -497,6 +500,9 @@ message TransferAccept {
   // refuse is true to refuse the offer. reason says why.
   bool refuse = 3;
   string reason = 4;
+  // hash is the SHA-256 of the target, when the offer has no hash and the
+  // target has the size of the offer. offset is then the size.
+  bytes hash = 5;
 }
 
 // TransferChunk carries file bytes at an offset. Frame type 0x3a.

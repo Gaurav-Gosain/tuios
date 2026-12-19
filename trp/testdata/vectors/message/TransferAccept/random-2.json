@@ -3,10 +3,10 @@
   "name": "random-2",
   "message": "TransferAccept",
   "input": "random-2.bin",
-  "input_hex": "088001107f",
-  "canonical_hex": "088001107f",
+  "input_hex": "088001220e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "088001220e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
-    "offset": "127",
+    "reason": "héllo, 世界",
     "transfer": "128"
   },
   "note": "random field values, fields in number order"

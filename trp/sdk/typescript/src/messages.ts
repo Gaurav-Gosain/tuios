@@ -496,6 +496,7 @@ export interface TransferOffer {
   mtimeUnixMs: bigint;
   hash: Uint8Array;
   path: string;
+  key: Uint8Array;
 }
 
 export const TransferOffer: MessageType<TransferOffer> = defineMessage<TransferOffer>("TransferOffer", 56, [
@@ -506,6 +507,7 @@ export const TransferOffer: MessageType<TransferOffer> = defineMessage<TransferO
   field(5, "mtime_unix_ms", "mtimeUnixMs", "int64", false, ""),
   field(6, "hash", "hash", "bytes", false, ""),
   field(7, "path", "path", "string", false, ""),
+  field(8, "key", "key", "bytes", false, ""),
 ]);
 
 export interface TransferAccept {
@@ -513,6 +515,7 @@ export interface TransferAccept {
   offset: bigint;
   refuse: boolean;
   reason: string;
+  hash: Uint8Array;
 }
 
 export const TransferAccept: MessageType<TransferAccept> = defineMessage<TransferAccept>("TransferAccept", 57, [
@@ -520,6 +523,7 @@ export const TransferAccept: MessageType<TransferAccept> = defineMessage<Transfe
   field(2, "offset", "offset", "uint64", false, ""),
   field(3, "refuse", "refuse", "bool", false, ""),
   field(4, "reason", "reason", "string", false, ""),
+  field(5, "hash", "hash", "bytes", false, ""),
 ]);
 
 export interface TransferChunk {

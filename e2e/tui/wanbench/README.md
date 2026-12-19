@@ -21,6 +21,19 @@ The script writes one folder for each profile to OUT, and `OUT/report.md` with o
 
 The bench fails when the host does not come up, or when `ls` does not list the far session. Then it gives the far daemon a host, and checks that `tuios connect --call list-host-sessions` shows that host to a TRP client. The times go to `hosts.txt` and `summary.txt`.
 
+## Transfers
+
+`XFER=1` times `tuios cp` in place of the clients. `DATA` names a folder with the data sets. `XFER_SETS` names the sets, and `BIG` names the file for the rows that take one file. The bench copies each set:
+
+- on this machine, in the `x-lan` profile (`local`),
+- to a `tuios://` URI and back (`trp-direct up` and `down`),
+- to the far machine as a host on ssh and on TRP (`host-ssh`, `host-trp`),
+- with scp and `rsync --whole-file`, and down with curl and `aria2c -x1` to `-x16`.
+
+Each row shows the size, the time, the rate, the CPU of every process but the link, the peak memory of the largest process, the time to the first byte on the target, and the bytes on the link. The bench checks each copy against the source. `XFER_TMPFS=1` puts the targets in memory. `XFER_TIMEOUT` stops a row after that many seconds, 300 by default. `XFER_PROBE=1` measures the raw link with socat and ssh, on 1 and more connections.
+
+The transfer profiles have no rate limit: `x-lan` (no delay), `x-wan` (50 ms round trip), `x-far` (150 ms), `x-lossy` (50 ms, 1 % loss each way), `x-lossy-far` (150 ms, 1 % loss) and `x-custom` (`XDELAY` and `XLOSS`).
+
 ## Profiles
 
 | Profile | Round trip | Jitter, each way | Loss, each way | Rate, each way | Phases |

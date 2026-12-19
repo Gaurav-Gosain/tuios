@@ -3,7 +3,6 @@ package trplink
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"net"
 	"os"
 	"path/filepath"
@@ -86,8 +85,11 @@ func TestReceiveFileDoesNotFollowAPlantedPartLink(t *testing.T) {
 				t.Fatal(err)
 			}
 			target := filepath.Join(dir, "report.txt")
-			sum := sha256.Sum256(content)
-			prefix := partPrefix(target, sum[:])
+			key, err := KeyOf(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prefix := partPrefix(target, key)
 			for _, at := range []string{prefix + ".part", prefix + ".0123456789ab.part"} {
 				if err := link(victim, at); err != nil {
 					t.Fatal(err)
@@ -128,8 +130,11 @@ func TestReceiveFileResumesFromItsOwnPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "big.bin")
-	sum := sha256.Sum256(content)
-	kept := partPrefix(target, sum[:]) + ".part"
+	key, err := KeyOf(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := partPrefix(target, key) + ".part"
 	if err := os.WriteFile(kept, content[:20000], 0o600); err != nil {
 		t.Fatal(err)
 	}

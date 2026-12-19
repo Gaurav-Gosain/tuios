@@ -2528,7 +2528,10 @@ type TransferOffer struct {
 	// hash is the SHA-256 of the file, when the sender knows it.
 	Hash []byte `protobuf:"bytes,6,opt,name=hash,proto3" json:"hash,omitempty"`
 	// path is the target path on the receiving side.
-	Path          string `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
+	Path string `protobuf:"bytes,7,opt,name=path,proto3" json:"path,omitempty"`
+	// key names the file for a resume when hash is empty. The sender makes it
+	// from the size, the modification time and some bytes of the file.
+	Key           []byte `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2612,6 +2615,13 @@ func (x *TransferOffer) GetPath() string {
 	return ""
 }
 
+func (x *TransferOffer) GetKey() []byte {
+	if x != nil {
+		return x.Key
+	}
+	return nil
+}
+
 // TransferAccept accepts an offer from an offset. An offset above 0
 // resumes a cut transfer. Frame type 0x39.
 type TransferAccept struct {
@@ -2619,8 +2629,11 @@ type TransferAccept struct {
 	Transfer uint64                 `protobuf:"varint,1,opt,name=transfer,proto3" json:"transfer,omitempty"`
 	Offset   uint64                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
 	// refuse is true to refuse the offer. reason says why.
-	Refuse        bool   `protobuf:"varint,3,opt,name=refuse,proto3" json:"refuse,omitempty"`
-	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Refuse bool   `protobuf:"varint,3,opt,name=refuse,proto3" json:"refuse,omitempty"`
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// hash is the SHA-256 of the target, when the offer has no hash and the
+	// target has the size of the offer. offset is then the size.
+	Hash          []byte `protobuf:"bytes,5,opt,name=hash,proto3" json:"hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2681,6 +2694,13 @@ func (x *TransferAccept) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *TransferAccept) GetHash() []byte {
+	if x != nil {
+		return x.Hash
+	}
+	return nil
 }
 
 // TransferChunk carries file bytes at an offset. Frame type 0x3a.
@@ -3478,7 +3498,7 @@ const file_tuios_proto_rawDesc = "" +
 	"\x04rows\x18\a \x01(\rR\x04rows\x12\x12\n" +
 	"\x04keys\x18\b \x01(\tR\x04keys\"#\n" +
 	"\tImageHave\x12\x16\n" +
-	"\x06hashes\x18\x01 \x03(\fR\x06hashes\"\xb3\x01\n" +
+	"\x06hashes\x18\x01 \x03(\fR\x06hashes\"\xc5\x01\n" +
 	"\rTransferOffer\x12\x1a\n" +
 	"\btransfer\x18\x01 \x01(\x04R\btransfer\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -3486,12 +3506,14 @@ const file_tuios_proto_rawDesc = "" +
 	"\x04mode\x18\x04 \x01(\rR\x04mode\x12\"\n" +
 	"\rmtime_unix_ms\x18\x05 \x01(\x03R\vmtimeUnixMs\x12\x12\n" +
 	"\x04hash\x18\x06 \x01(\fR\x04hash\x12\x12\n" +
-	"\x04path\x18\a \x01(\tR\x04path\"t\n" +
+	"\x04path\x18\a \x01(\tR\x04path\x12\x10\n" +
+	"\x03key\x18\b \x01(\fR\x03key\"\x88\x01\n" +
 	"\x0eTransferAccept\x12\x1a\n" +
 	"\btransfer\x18\x01 \x01(\x04R\btransfer\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x16\n" +
 	"\x06refuse\x18\x03 \x01(\bR\x06refuse\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"W\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04hash\x18\x05 \x01(\fR\x04hash\"W\n" +
 	"\rTransferChunk\x12\x1a\n" +
 	"\btransfer\x18\x01 \x01(\x04R\btransfer\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x12\n" +

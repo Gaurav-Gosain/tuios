@@ -3,12 +3,15 @@
   "name": "random-3",
   "message": "TransferOffer",
   "input": "random-3.bin",
-  "input_hex": "08ac02207f32031b5b6d",
-  "canonical_hex": "08ac02207f32031b5b6d",
+  "input_hex": "0880808080802012016120ac02280132031b5b6d42021b5b",
+  "canonical_hex": "0880808080802012016120ac02280132031b5b6d42021b5b",
   "value": {
     "hash": "G1tt",
-    "mode": 127,
-    "transfer": "300"
+    "key": "G1s=",
+    "mode": 300,
+    "mtime_unix_ms": "1",
+    "name": "a",
+    "transfer": "1099511627776"
   },
   "note": "random field values, fields in number order"
 }
