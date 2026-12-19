@@ -159,8 +159,6 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 30 || in.H < 8 {
 		return
 	}
-	// The page is the hero, the cards and the part chips, with homeGap
-	// between them. Rows the page does not need go half above, half below.
 	heroH := heroHeight(in)
 	partsH := d.partsHeight(f, in.W)
 	cardsH := in.H - heroH - partsH - 2*homeGap
@@ -175,8 +173,6 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	for _, h := range hs {
 		used += h + homeGap
 	}
-	// Free rows go above the hero and below the chips, at most maxBand
-	// each. The cards take the rest, shared out over the card rows.
 	spare := cardsH - used
 	band := min(spare/2, maxBand)
 	for k, extra := 0, spare-2*band; extra > 0; k = (k + 1) % len(hs) {
@@ -251,8 +247,6 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 		x += 4
 	}
 	k := d.reveal(f, 250*time.Millisecond, 450*time.Millisecond)
-	// The blurb is a title, a line, a gap and the chips. Beside the mark it
-	// spans the mark, with the same padding above and below.
 	ty := r.Y
 	pad := 0
 	if big {
@@ -291,7 +285,6 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 	return cy + 1
 }
 
-// heroHeight is the rows drawHero takes in r.
 func heroHeight(r cell.Rect) int {
 	if r.W >= len(homeWord)*12-2+40 && r.H >= 24 {
 		return 7
@@ -318,15 +311,10 @@ func (d *homeDemo) chipsText() [4]string {
 
 const homeCardMax = 19
 
-// homeGap is the gap between the hero, the card rows and the part chips.
 const homeGap = 2 * spaceY
 
-// maxBand is the most free rows above the hero and below the chips.
 const maxBand = 2 * spaceY
 
-// A card has a padding row, its title, its description and a gap above
-// the preview, and a padding row below it. The description takes one or
-// two rows. The gap is two rows, or one row when the screen is short.
 func cardHead(gap, desc int) int   { return spaceY + 1 + desc + gap }
 func cardChrome(gap, desc int) int { return cardHead(gap, desc) + spaceY }
 
@@ -341,9 +329,6 @@ func cardGrid(r cell.Rect) (cols, rows int) {
 	return cols, (len(homeApps) + cols - 1) / cols
 }
 
-// cardRows sets the card columns and returns the gap above each preview
-// and the height of each card row. A row is as tall as its tallest preview
-// needs, within the room it has.
 func (d *homeDemo) cardRows(f *ui.Frame, r cell.Rect) (gap int, hs []int) {
 	cols, rows := cardGrid(r)
 	d.cards = layout.Grid(cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, spaceX, 20, cols, d.cards)
@@ -380,7 +365,6 @@ func (d *homeDemo) drawCards(f *ui.Frame, r cell.Rect) {
 	d.placeCards(f, r, gap, hs)
 }
 
-// placeCards draws the cards in rows of the heights hs, from cardRows.
 func (d *homeDemo) placeCards(f *ui.Frame, r cell.Rect, gap int, hs []int) {
 	cols := len(d.cards)
 	d.at = d.at[:0]
@@ -465,8 +449,6 @@ var (
 	homeBoardItems = [...][]string{{"Fix the focus ring", "Theme picker"}, {"Exit motion"}, {"Toast glide", "Palette hover"}}
 )
 
-// natural is the rows the preview of card i needs at w columns, or 0 for
-// a preview that fills any height.
 func (d *homeDemo) natural(f *ui.Frame, i, w int) int {
 	switch homeApps[i].page {
 	case "monitor":
@@ -489,8 +471,6 @@ func (d *homeDemo) natural(f *ui.Frame, i, w int) int {
 	return 0
 }
 
-// boardLines is the board items wrapped at w columns. It keeps the last
-// result, so a frame at an unchanged width allocates nothing.
 func (d *homeDemo) boardLines(w int) *[3][][]string {
 	if w != d.boardW {
 		d.boardW = w
@@ -506,9 +486,6 @@ func (d *homeDemo) boardLines(w int) *[3][][]string {
 
 func boardCol(w int) int { return (w - 2*spaceX) / 3 }
 
-// descRows is the rows the card descriptions take at w columns: one, or
-// two when one of them does not fit on one row. It keeps the wrapped lines
-// of the last width, so a frame at an unchanged width allocates nothing.
 func (d *homeDemo) descRows(w int) int {
 	if w != d.descW {
 		d.descW, d.descN = w, 1
@@ -633,8 +610,6 @@ func (d *homeDemo) partWidths(f *ui.Frame) []int {
 	return d.widths
 }
 
-// partsHeight is the rows the part chips take at w columns: a title, a
-// gap and the chip rows with a gap between them.
 func (d *homeDemo) partsHeight(f *ui.Frame, w int) int {
 	n := flow(0, 0, w, 1, spaceY, d.partWidths(f), func(int, int, int) {})
 	return 1 + spaceY + n*(1+spaceY) - spaceY
