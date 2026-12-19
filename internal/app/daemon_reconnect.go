@@ -161,6 +161,7 @@ func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.Session
 	m.SyncDockContext()
 	m.MarkAllDirty()
 	m.clearRestartNotice()
+	m.upgradeOfferReattached()
 	text := "The daemon restarted. tuios reattached."
 	if upgraded {
 		text = "The daemon was upgraded. tuios reattached."

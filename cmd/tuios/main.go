@@ -254,6 +254,8 @@ the remote client. See 'tuios hosts --help'.`,
 	_ = attachCmd.Flags().MarkHidden("after-restart")
 	attachCmd.Flags().StringVar(&attachAfterUpgrade, "after-upgrade", "", "Say that this client follows a live upgrade to this version")
 	_ = attachCmd.Flags().MarkHidden("after-upgrade")
+	attachCmd.Flags().BoolVar(&attachAfterCatchUp, "after-catch-up", false, "Say that this client restarted on the version the daemon runs")
+	_ = attachCmd.Flags().MarkHidden("after-catch-up")
 	registerHostNameCompletion(attachCmd, "host")
 
 	var newDetach bool

@@ -448,7 +448,7 @@ func TestRestartServerMovesTheDaemonToTheNewBuild(t *testing.T) {
 		term = attachIn(t, base, name, startOpts{cols: 120, rows: 40})
 	})
 	oldDaemon := runningDaemon(t, base)
-	const notice = "The daemon runs dev."
+	const notice = "The daemon runs another version, dev."
 	if err := term.WaitForText(notice, bootTimeout); err != nil {
 		t.Fatalf("ASSERTION: the client of the new build never showed the version notice: %v\n%s", err, term.Snapshot())
 	}
