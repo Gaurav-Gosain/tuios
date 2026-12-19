@@ -44,6 +44,10 @@ jobs:
         working-directory: trp
         run: PYTHONPATH=sdk/python go run ./cmd/trpconform -- "$TUIOS_TRP_PYTHON" -m tuios_trp.conform
 
+      - name: The session tests pass against a scripted server
+        working-directory: trp/sdk/python
+        run: '"$TUIOS_TRP_PYTHON" -m unittest -v tests.test_session'
+
       # The suite builds tuios itself, with the flags of every other build.
       - name: Drive the SDK against the Go session layer and tuios
         working-directory: e2e/tui

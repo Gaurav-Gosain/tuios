@@ -135,7 +135,7 @@ async function verbID(ctl: ServerStream): Promise<bigint> {
 }
 
 function event(): Uint8Array {
-  return messages.Event.encode(messages.Event.create({ kind: "test" } as Partial<messages.Event>));
+  return messages.Event.encode(messages.Event.create({ type: "test" }));
 }
 
 test("the events stream of a subscribe that timed out is ended", async () => {

@@ -111,11 +111,11 @@ def parse_target(target: str) -> tuple[str, int, str]:
 class EventStream:
     """The events of one subscribe call, in order."""
 
-    def __init__(self, client: Client, verb_id: int, result: Any):
+    def __init__(self, client: Client, verb_id: int, result: Any, queue: asyncio.Queue[Event | None] | None = None):
         self.result = result
         self._client = client
         self._id = verb_id
-        self._queue: asyncio.Queue[Event | None] = client._events_queue(verb_id)
+        self._queue: asyncio.Queue[Event | None] = queue if queue is not None else client._events_queue(verb_id)
 
     def __aiter__(self) -> AsyncIterator[Event]:
         return self
@@ -154,6 +154,7 @@ class Client:
         self._ids = itertools.count(1)
         self._pending: dict[int, tuple[str, asyncio.Future[VerbResult]]] = {}
         self._events: dict[int, asyncio.Queue[Event | None]] = {}
+        self._event_writers: dict[int, asyncio.StreamWriter] = {}
         self._pane_outputs: asyncio.Queue[PaneOutput] = asyncio.Queue()
         self._tasks: set[asyncio.Task] = set()
         self._ctl_r: asyncio.StreamReader
@@ -402,7 +403,8 @@ class Client:
     async def subscribe(self, params: dict[str, Any] | None = None, *, timeout: float | None = 60.0) -> EventStream:
         """Subscribe to events, with the params of the subscribe verb."""
         vid = next(self._ids)
-        self._events_queue(vid)
+        q: asyncio.Queue[Event | None] = asyncio.Queue()
+        self._events[vid] = q
         fut: asyncio.Future[VerbResult] = asyncio.get_running_loop().create_future()
         self._pending[vid] = ("subscribe", fut)
         body = json.dumps(params).encode() if params else b""
@@ -410,23 +412,31 @@ class Client:
             self._send(Type.VERB, Verb(id=vid, name="subscribe", params=body).encode())
             res = await asyncio.wait_for(fut, timeout)
         except BaseException:
-            self._events.pop(vid, None)
+            self._drop_events(vid)
             raise
         finally:
             self._pending.pop(vid, None)
         try:
             value = _verb_value("subscribe", res)
         except VerbError:
-            self._events.pop(vid, None)
+            self._drop_events(vid)
             raise
-        return EventStream(self, vid, value)
+        return EventStream(self, vid, value, q)
 
     def _events_queue(self, vid: int) -> asyncio.Queue[Event | None]:
         q = self._events.get(vid)
         if q is None:
             q = asyncio.Queue()
-            self._events[vid] = q
+            q.put_nowait(None)
         return q
+
+    def _drop_events(self, vid: int) -> None:
+        # A failed subscribe ends its events stream. A stream that comes
+        # later finds no queue and _accept_stream aborts it.
+        self._events.pop(vid, None)
+        w = self._event_writers.pop(vid, None)
+        if w is not None:
+            w.transport.abort()
 
     # Streams.
 
@@ -444,7 +454,12 @@ class Client:
             writer.transport.abort()
             return
         if op.family == Family.EVENTS:
-            q = self._events_queue(op.transfer)
+            vid = op.transfer
+            q = self._events.get(vid)
+            if q is None or vid in self._event_writers:
+                writer.transport.abort()
+                return
+            self._event_writers[vid] = writer
             try:
                 while True:
                     f = await frame.read(reader)
@@ -455,6 +470,9 @@ class Client:
             except (ValueError, ConnectionError):
                 pass
             q.put_nowait(None)
+            if self._event_writers.get(vid) is writer:
+                del self._event_writers[vid]
+                self._events.pop(vid, None)
         elif op.family == Family.PANE_OUTPUT:
             try:
                 po = await PaneOutput.open(op, reader, writer)
@@ -463,8 +481,11 @@ class Client:
                 return
             self._pane_outputs.put_nowait(po)
         else:
-            writer.write(frame.encode(Type.ERROR, Error(code=CODE_NOT_ALLOWED, message="the client does not take this stream").encode()))
+            # Spec 4.1: Error with code PROTOCOL, then close both sides.
+            writer.write(frame.encode(Type.ERROR, Error(code=CODE_PROTOCOL, message="the client does not take this stream").encode()))
             writer.write_eof()
+            self.conn._quic.stop_stream(writer.get_extra_info("stream_id"), 0)
+            self.conn.transmit()
 
     async def open_stream(self, open: StreamOpen) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         """Open a stream and send its StreamOpen frame."""
@@ -497,7 +518,9 @@ class Client:
     async def open_input(self, pane: str, *, attach: int = 0, log: InputLog | None = None) -> InputStream:
         """Open an input stream for pane (section 7.4). Inputs that log holds unacknowledged go first."""
         r, w = await self.open_stream(StreamOpen(family=Family.INPUT, pane=pane, transfer=attach))
-        return InputStream(r, w, log or InputLog())
+        log = log or InputLog()
+        log.bind(self.session_id)
+        return InputStream(r, w, log)
 
 
 def _verb_value(name: str, res: VerbResult) -> Any:
