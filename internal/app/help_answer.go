@@ -19,10 +19,10 @@ import (
 const (
 	overlayKindHelpAnswer = "helpanswer"
 	helpAnswerWidth       = 84
-	paletteCategoryHelp = "Help"
-	paletteHelpRows     = 3
-	paletteHelpOnlyRows = 8
-	helpQueryMin        = 3
+	paletteCategoryHelp   = "Help"
+	paletteHelpRows       = 3
+	paletteHelpOnlyRows   = 8
+	helpQueryMin          = 3
 )
 
 type helpAnswer struct {
@@ -38,7 +38,6 @@ type helpRowsMemo struct {
 	query string
 	rows  []CommandPaletteItem
 }
-
 
 func (m *OS) paletteHelpRows(query string) []CommandPaletteItem {
 	if m.helpRows.query == query && m.helpRows.rows != nil {
