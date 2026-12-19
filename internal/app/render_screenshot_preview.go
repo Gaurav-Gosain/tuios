@@ -21,7 +21,7 @@ const shotPreviewRows = 18
 func (m *OS) screenshotPreviewBody() (cols, rows int) {
 	width := m.panelWidth(shotPreviewWidth)
 	cols = max(1, width-2)
-	rows = m.panelBodyRows(shotPreviewRows, shotPreviewExtraRows, width, nil, m.shotPreviewHints())
+	rows, _ = m.kitPanelRows(shotPreviewRows, shotPreviewExtraRows, true, false, false, m.listHints(m.shotPreviewHints()))
 	return cols, max(1, rows)
 }
 
@@ -96,13 +96,7 @@ func (m *OS) renderScreenshotPreview() (string, overlay.Geometry, []overlayRowHi
 				min(bodyRows, p.Grid.Rows), p.Grid.Rows)), width, pal.Surface))
 	}
 
-	panel := overlay.Panel{
-		Title: "Screenshot",
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel(overlayKindShot, "Screenshot", width, lines, hints, "")
 	return content, geo, nil
 }
 
