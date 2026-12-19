@@ -196,7 +196,9 @@ question about the screen. Do not change them unless the person asks.
   it in `[appearance.sidebar.custom]` in the file, and places it with
   `appearance.sidebar.sections`. `set-config` cannot set its command.
   `tuios refresh-dock rail/custom` runs it again, and `list-dock-components`
-  lists it as `rail/custom`.
+  lists it as `rail/custom`. With `source = "json"` the command prints a JSON
+  row set (title, detail, glyph, color, action). With `source = "stream"` it
+  keeps running and prints one row set per line.
 - The rail's projects section groups the panes of every session by the
   repository they are in. The person places `projects` in
   `appearance.sidebar.sections`. It is not in the default layout.

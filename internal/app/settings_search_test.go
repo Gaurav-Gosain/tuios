@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
@@ -36,7 +34,7 @@ func TestSettingsSearchRowsAreClickable(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("no hit rows")
 	}
-	lines := strings.Split(ansi.Strip(content), "\n")
+	lines := strings.Split(kitPlain(m, "settings", content), "\n")
 	items := m.settingsCurrentItems()
 	for _, r := range rows {
 		line := lines[r.Rect.Y0]

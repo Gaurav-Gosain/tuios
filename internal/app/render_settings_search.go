@@ -15,43 +15,16 @@ type settingsRowExtra struct {
 	tag   string
 }
 
-func (m *OS) settingsSearchLine(found, width int, pal chromekit.Palette) string {
-	bg := pal.Surface
-	query := m.settingsSearch.query.String()
-	left := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())
-	if query == "" {
-		left += overlay.Cursor(" ", bg, pal.Fg) +
-			overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(" name, key, value or description")
-	} else {
-		before, at, after := m.settingsSearch.query.Parts()
-		left += overlay.FieldLine(before, at, after, max(width-lipgloss.Width(left)-14, 1), bg, pal.Fg)
-	}
-
-	count := ""
+func settingsMatchCount(query string, found int) string {
 	switch {
 	case query == "":
+		return ""
 	case found == 0:
-		count = "no matches"
+		return "no matches"
 	case found == 1:
-		count = "1 match"
-	default:
-		count = strconv.Itoa(found) + " matches"
+		return "1 match"
 	}
-	right := overlay.Style(bg).Foreground(pal.FgMute).Render(count)
-	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
-	if gap < 1 {
-		return chromekit.Fill(left, width, bg)
-	}
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
-}
-
-func settingsSearchEmpty(query string, width int, pal chromekit.Palette) string {
-	msg := "No settings match"
-	if strings.TrimSpace(query) == "" {
-		msg = "Type to search every tab"
-	}
-	return overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true).
-		Render("  " + overlay.Truncate(msg, max(width-2, 1)))
+	return strconv.Itoa(found) + " matches"
 }
 
 func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, cats []settingsCategory, width, n int, pal chromekit.Palette) []string {
@@ -74,7 +47,7 @@ func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, 
 	} else {
 		first = overlay.Style(bg).Foreground(pal.FgMute).Render(where)
 	}
-	out := []string{overlay.Style(bg).Render("  ") + first}
+	out := []string{first}
 	if n > 1 {
 		out = append(out, settingsDescription(joinSentences(item.Desc, m.settingsDefaultNote(item)), width, n-1, pal)...)
 	}

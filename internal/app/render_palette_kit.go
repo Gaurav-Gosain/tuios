@@ -116,3 +116,17 @@ func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width
 	}
 	return content, geo, rows
 }
+
+func kitPaletteRowWidth(it CommandPaletteItem) int {
+	w := 4 + ui.Width(printableTitle(it.Name)) + 1 + 2
+	if it.Shortcut != "" {
+		w += kit.KbdWidth(it.Shortcut) + 1
+	}
+	if cat := ui.Width(it.Category); cat > 0 {
+		w += cat + 1
+		if it.Shortcut != "" {
+			w++
+		}
+	}
+	return w - 2
+}

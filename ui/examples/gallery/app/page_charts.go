@@ -140,9 +140,15 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 
 type moreChartsDemo struct {
 	cols, rows, cards                   []cell.Rect
+	drawn                               chartKey
 	area, bar, hist, radar, tree, world *plot.Grid
 	treemap                             plot.Treemap
 	hvals                               []float64
+}
+
+type chartKey struct {
+	w, h int
+	m    plot.Mode
 }
 
 func (d *moreChartsDemo) Update(ui.Event) ui.Action { return ui.Action{} }
@@ -162,34 +168,50 @@ func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 		}, nil)
 	}
 
+	key := chartKey{w: r.W, h: r.H, m: m}
+	fresh := key != d.drawn
+	d.drawn = key
+
 	in, prev := chartCard(f, cards[0], "Memory", "MB")
-	d.area = plot.Line{Fill: true, Axis: in.H >= 4 && in.W >= 16, Series: []plot.Series{{Values: frameP95, Role: plot.Series3}}}.DrawTo(d.area, in.W, in.H, m)
+	if fresh {
+		d.area = plot.Line{Fill: true, Axis: in.H >= 4 && in.W >= 16, Series: []plot.Series{{Values: frameP95, Role: plot.Series3}}}.DrawTo(d.area, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.area)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[1], "Builds", "per day")
-	d.bar = plot.Bar{Values: []float64{12, 18, 9, 22, 15, 6, 4}, Labels: []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, Axis: in.H >= 4 && in.W >= 16}.DrawTo(d.bar, in.W, in.H, m)
+	if fresh {
+		d.bar = plot.Bar{Values: []float64{12, 18, 9, 22, 15, 6, 4}, Labels: []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, Axis: in.H >= 4 && in.W >= 16}.DrawTo(d.bar, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.bar)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[2], "Latency", "ms")
-	d.hist = plot.Histogram{Values: d.hvals, Bins: 12, Role: plot.Series2}.DrawTo(d.hist, in.W, in.H, m)
+	if fresh {
+		d.hist = plot.Histogram{Values: d.hvals, Bins: 12, Role: plot.Series2}.DrawTo(d.hist, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.hist)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[4], "Code size", "lines")
-	d.tree = d.treemap.DrawTo(d.tree, in.W, in.H, m)
+	if fresh {
+		d.tree = d.treemap.DrawTo(d.tree, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.tree)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[3], "Visitors", "by country")
-	d.world = plot.Map{Values: map[string]float64{"US": 410, "DE": 120, "IN": 90, "BR": 30, "JP": 60, "AE": 25, "AU": 12, "GB": 80}, Log: true}.DrawTo(d.world, in.W, in.H, m)
+	if fresh {
+		d.world = plot.Map{Values: map[string]float64{"US": 410, "DE": 120, "IN": 90, "BR": 30, "JP": 60, "AE": 25, "AU": 12, "GB": 80}, Log: true}.DrawTo(d.world, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.world)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[5], "Agents", "five axes")
-	d.radar = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
-		Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar, in.W, in.H, m)
+	if fresh {
+		d.radar = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
+			Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.radar)
 	f.Restore(prev)
 }

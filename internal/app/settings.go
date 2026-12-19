@@ -614,6 +614,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.copy_on_select"),
 			opt("appearance.word_characters"),
 			opt("appearance.zoom_size"),
+			opt("appearance.zoom_peek_columns"),
 			opt("appearance.zoom_borderless"),
 			opt("appearance.zoom_follows_focus"),
 			opt("appearance.window_button_zoom"),
@@ -1148,7 +1149,7 @@ func (m *OS) SettingsRowCount() int { return len(m.settingsCurrentItems()) }
 // SettingsPageRows is how many rows a page key moves the settings list by:
 // the rows the panel shows.
 func (m *OS) SettingsPageRows() int {
-	_, _, rows, _, _ := m.settingsLayout(m.settingsCategories())
+	_, rows, _ := m.settingsLayout(m.settingsCategories())
 	return max(rows, 1)
 }
 

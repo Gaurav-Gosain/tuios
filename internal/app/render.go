@@ -318,6 +318,10 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			layers = append(layers, dockLayer)
 		}
 
+		if explainer := m.renderHoverHelp(); explainer != nil {
+			layers = append(layers, explainer)
+		}
+
 		if tip := m.renderTooltip(); tip != nil {
 			layers = append(layers, tip)
 		}

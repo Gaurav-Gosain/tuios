@@ -96,6 +96,10 @@ func (m *OS) applyScrim(canvas *frameCanvas, dim int) {
 }
 
 func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
+	m.applyScrimAt(canvas, area, dim, config.SpotlightLevels-1)
+}
+
+func (m *OS) applyScrimAt(canvas *frameCanvas, area image.Rectangle, dim int, level uint8) {
 	area = area.Intersect(canvas.Bounds())
 	if area.Empty() {
 		return
@@ -112,8 +116,7 @@ func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
 		s.syncLevels(dim)
 		s.run.have = false
 	}
-	const level = config.SpotlightLevels - 1
-	key := scrimKey{shade: s.key(), faintOnly: faintOnly}
+	key := scrimKey{shade: s.key(), faintOnly: faintOnly, level: level}
 	tm, bm := &m.motion.scrimText, &m.motion.scrimBlank
 	tm.at(canvas.Tab, key)
 	bm.at(canvas.Tab, key)
@@ -150,6 +153,7 @@ func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
 type scrimKey struct {
 	shade     shadeKey
 	faintOnly bool
+	level     uint8
 }
 
 func kittyCell(c *kcell.Cell) bool {

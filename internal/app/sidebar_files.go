@@ -78,6 +78,12 @@ func (m *OS) filesSectionEnabled() bool {
 }
 
 func (m *OS) filesWantDir() string {
+	if m.railHost != nil {
+		if m.filesView.Pinned && m.filesView.Want != "" && m.railFilesPin == m.railFilesDir {
+			return m.filesView.Want
+		}
+		return m.railFilesDir
+	}
 	window := m.GetFocusedWindow()
 	if window == nil {
 		return ""
@@ -226,6 +232,9 @@ func (m *OS) readFileList(dir, origin string, pinned bool) tea.Cmd {
 		m.filesView.Host = w.Host
 	}
 	m.filesView.Pinned = pinned
+	if pinned {
+		m.railFilesPin = m.railFilesDir
+	}
 	m.filesView.Elsewhere = ""
 	m.filesView.Loading = true
 	m.filesView.Err = ""
@@ -514,6 +523,9 @@ func (m *OS) fileViewOpen(dir, name string, isDir bool) tea.Cmd {
 			m.sendCdToOrigin(full)
 		}
 		return cmd
+	}
+	if m.railHost != nil {
+		return m.railHostOpenFile(dir, name)
 	}
 	if m.learnFiles() {
 		m.learnOpenFile(full, false)

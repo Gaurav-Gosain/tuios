@@ -323,7 +323,7 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 		items = append(items, CommandPaletteItem{
 			Name:     "Mail #" + strconv.FormatUint(th.ID, 10) + " " + th.From + " → " + th.To + ": " + th.Subject,
 			Shortcut: "unread",
-			Category: "Sessions",
+			Category: paletteCategorySessions,
 			Action: func(m *OS) (*OS, tea.Cmd) {
 				return m, m.OpenAgentMailThread(thread)
 			},
@@ -341,7 +341,7 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 			items = append(items, CommandPaletteItem{
 				Name:           sessionPaletteLabel("Session: ", name+" @ "+host, s.AgentState, s.DoneSeen, s.Subagents),
 				Shortcut:       "another machine",
-				Category:       "Sessions",
+				Category:       paletteCategorySessions,
 				AgentState:     s.AgentState,
 				AgentSeen:      s.DoneSeen,
 				AgentSubagents: s.Subagents,
@@ -358,7 +358,7 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 		isCurrent := s.IsCurrent
 		items = append(items, CommandPaletteItem{
 			Name:           sessionPaletteLabel("Session: ", s.Title, s.AgentState, s.DoneSeen, s.Subagents),
-			Category:       "Sessions",
+			Category:       paletteCategorySessions,
 			AgentState:     s.AgentState,
 			AgentSeen:      s.DoneSeen,
 			AgentSubagents: s.Subagents,
@@ -381,7 +381,7 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 			items = append(items, CommandPaletteItem{
 				Name:           sessionPaletteLabel("Window: ", label, w.AgentState, w.DoneSeen, w.Subagents),
 				Shortcut:       warn,
-				Category:       "Sessions",
+				Category:       paletteCategorySessions,
 				AgentState:     w.AgentState,
 				AgentSeen:      w.DoneSeen,
 				AgentSubagents: w.Subagents,
