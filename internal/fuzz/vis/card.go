@@ -6,14 +6,14 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func overlayCard(lines []string, s Snapshot, o Options, pal chromekit.Palette, w, h int) []string {
 	back := ghost(lines, pal)
-	card, _ := cardPanel(s, o, pal, w).Render(pal)
-	rows := strings.Split(card, "\n")
+	rows := strings.Split(cardPanel(s, o, pal, w), "\n")
 
 	top := max((h-len(rows))/2, 0)
 	for i, r := range rows {
@@ -30,7 +30,7 @@ func overlayCard(lines []string, s Snapshot, o Options, pal chromekit.Palette, w
 	return back
 }
 
-func cardPanel(s Snapshot, o Options, pal chromekit.Palette, w int) overlay.Panel {
+func cardPanel(s Snapshot, o Options, pal chromekit.Palette, w int) string {
 	g := glyphs()
 	width := overlay.FitWidth(72, w)
 	bg := pal.Surface
@@ -87,12 +87,10 @@ func cardPanel(s Snapshot, o Options, pal chromekit.Palette, w int) overlay.Pane
 	}
 
 	hints := []overlay.Hint{{Key: "r", Label: "run again"}, {Key: "q", Label: "quit"}}
-	return overlay.Panel{
-		Title: title,
-		Width: width,
-		Body:  strings.TrimRight(b.String(), "\n"),
-		Hints: hints,
-	}
+	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
+	p := kitpanel.Panel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitpanel.Boxed(pal)}
+	out, _ := kitpanel.Render(p, pal, false, lines)
+	return out
 }
 
 func hex16(v uint64) string {
