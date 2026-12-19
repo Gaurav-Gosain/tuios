@@ -32,11 +32,12 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 		empty = "No place matches '" + query + "'"
 	}
 	return m.renderListOverlay(listOverlay{
+		Kind:       "goto",
 		Title:      "Go to",
 		Width:      gotoPickerWidth,
 		MaxVisible: visible,
 		Search:     true,
-		SearchLine: func(width int) string { return gotoPicker().searchLine(m, width) },
+		QueryParts: gotoPicker().parts(m),
 		Count:      len(rows),
 		Selected:   g.list.Cursor,
 		Scroll:     &g.list.Scroll,

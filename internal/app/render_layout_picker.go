@@ -37,11 +37,12 @@ func (m *OS) renderLayoutPicker() (string, overlay.Geometry, []overlayRowHit) {
 	m.layoutList.Fit(len(filtered), listOverlayRows)
 
 	return m.renderListOverlay(listOverlay{
+		Kind:       "layout",
 		Title:      "Load layout",
 		Width:      layoutPickerWidth,
 		MaxVisible: 10,
 		Search:     true,
-		SearchLine: func(width int) string { return layoutPicker().searchLine(m, width) },
+		QueryParts: layoutPicker().parts(m),
 		Count:      len(filtered),
 		Selected:   m.layoutList.Cursor,
 		Scroll:     &m.layoutList.Scroll,

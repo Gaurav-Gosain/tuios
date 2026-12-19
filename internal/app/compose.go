@@ -245,7 +245,7 @@ func (cl *cellLayer) blitThrough(canvas *frameCanvas, x, y int) {
 }
 
 func (m *OS) layerShadow(canvas *frameCanvas, cl *composedLayer, r image.Rectangle) {
-	if cl.cells == nil || cl.cells.kit == nil || r.Dy() < 3 {
+	if cl.cells == nil || cl.cells.kit == nil || cl.cells.kit.boxed || r.Dy() < 3 {
 		m.dropShadow(canvas, r)
 		return
 	}

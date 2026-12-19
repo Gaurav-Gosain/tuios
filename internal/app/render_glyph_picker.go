@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -22,33 +23,34 @@ var glyphPickerHints = []overlay.Hint{
 	{Key: "esc", Label: "cancel"},
 }
 
-func (m *OS) glyphPickerLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(glyphPickerInnerWidth)
-	rows, hints = m.panelBody(glyphPickerVisibleRows, 4, width, nil, glyphPickerHints)
-	return width, rows, hints
-}
-
-func (m *OS) renderGlyphPicker() (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) glyphPickerPanel() livePickerPanel {
 	items := m.glyphPickerItems()
-	width, visible, hints := m.glyphPickerLayout()
-	return m.renderLivePicker(livePickerPanel{
+	return livePickerPanel{
+		Kind:    "glyphpicker",
 		Title:   "Glyph set",
 		Items:   items,
 		List:    &m.glyphList,
-		Width:   width,
-		Visible: visible,
-		Hints:   hints,
+		Width:   glyphPickerInnerWidth,
+		Visible: glyphPickerVisibleRows,
+		Hints:   glyphPickerHints,
 		Empty:   "No matching glyph sets",
 		Row:     m.glyphRow,
-		Footer: func(pal chromekit.Palette) []string {
+		Footer: func(pal chromekit.Palette, width int) []string {
 			return m.glyphPickerDetail(items, pal, width)
 		},
-	})
+	}
 }
 
-func (m *OS) glyphRow(id string, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) glyphPickerLayout() (width, rows int, hints []overlay.Hint) {
+	return m.livePickerLayout(m.glyphPickerPanel())
+}
+
+func (m *OS) renderGlyphPicker() (string, overlay.Geometry, []overlayRowHit) {
+	return m.renderLivePicker(m.glyphPickerPanel())
+}
+
+func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
-	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
 	if selected {
@@ -100,7 +102,7 @@ func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int)
 
 	lines := []string{
 		overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
-			Render("  " + overlay.Truncate(summary, max(width-2, 1))),
+			Render(overlay.Truncate(summary, max(width, 1))),
 	}
 
 	if len(sample.Dropped) == 0 {
@@ -108,5 +110,5 @@ func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int)
 	}
 	dropped := "Wrong width. tuios draws the default: " + strings.Join(sample.Dropped, ", ")
 	return append(lines, overlay.Style(bg).Foreground(pal.Warning).
-		Render("  "+overlay.Truncate(dropped, max(width-2, 1))))
+		Render(overlay.Truncate(dropped, max(width, 1))))
 }

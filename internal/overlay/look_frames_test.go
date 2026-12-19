@@ -138,7 +138,7 @@ func dialog(p chromekit.Palette) string {
 		pad + st(p.Fg, bg).Bold(true).Render("Close this window?"),
 		pad + st(p.FgDim, bg).Render("The shell in it is still running."),
 		"",
-		pad + overlay.Button("Cancel", false, bg, p) + st(nil, bg).Render(" ") + overlay.Button("Close", true, bg, p),
+		pad + overlay.Pill("Cancel", p.Card, chromekit.Readable(p.Fg, p.Card), bg, false) + st(nil, bg).Render(" ") + overlay.Pill("Close", p.Accent, p.PillFg, bg, true),
 		"",
 	}
 	s, _ := overlay.Dialog{Title: "Close window", Width: w, Body: strings.Join(body, "\n"),

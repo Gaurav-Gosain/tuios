@@ -280,6 +280,23 @@ func paletteEmptyHint(term *tuitest.Terminal) string {
 	return "esc close"
 }
 
+func fieldBoxRun(line string) (col, width int) {
+	runes := []rune(line)
+	for i, r := range runes {
+		if r != '╰' {
+			continue
+		}
+		j := i + 1
+		for j < len(runes) && runes[j] == '─' {
+			j++
+		}
+		if j < len(runes) && runes[j] == '╯' && j-i-1 > width {
+			col, width = i+1, j-i-1
+		}
+	}
+	return col, width
+}
+
 func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint string) {
 	t.Helper()
 	s := term.Screen()
@@ -294,6 +311,9 @@ func checkCentredEmpty(t *testing.T, term *tuitest.Terminal, message, hint strin
 	}
 	for r := y; r < rows && width < 20; r++ {
 		left, width = longestRuleRun(s.Line(r))
+	}
+	for r := y - 1; r >= max(y-10, 0) && width < 20; r-- {
+		left, width = fieldBoxRun(s.Line(r))
 	}
 	if width < 20 {
 		t.Fatalf("no rule or field edge near %q\n%s", message, term.Snapshot())
@@ -401,6 +421,13 @@ func checkWhichKey(t *testing.T, term *tuitest.Terminal, wide bool) {
 
 var lightSlots = map[uint8]bool{2: true, 3: true, 6: true, 7: true, 10: true, 11: true, 14: true, 15: true}
 
+func cellGround(c tuitest.Cell) tuitest.Color {
+	if c.Reverse {
+		return c.Fg
+	}
+	return c.Bg
+}
+
 func checkSlotInk(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	s := term.Screen()
@@ -409,8 +436,8 @@ func checkSlotInk(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("no armed-leader pill on screen\n%s", term.Snapshot())
 	}
 	col := cellColumnOf(s, row, prefixPillIcon)
-	if c := s.Cell(col, row); c.Bg.Kind != tuitest.ColorIndexed || c.Bg.Index >= 16 {
-		t.Fatalf("the armed-leader pill's ground is %+v, want a slot at 16 colours\n%s", c.Bg, term.SnapshotStyled())
+	if c := cellGround(s.Cell(col, row)); c.Kind != tuitest.ColorIndexed || c.Index >= 16 {
+		t.Fatalf("the armed-leader pill's ground is %+v, want a slot at 16 colours\n%s", c, term.SnapshotStyled())
 	}
 	cols, rows := s.Size()
 	for y := range rows {

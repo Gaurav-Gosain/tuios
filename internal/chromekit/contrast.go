@@ -7,6 +7,7 @@ import (
 	"charm.land/tone"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/swatch"
+	"tuios.dev/ui/token"
 )
 
 // ContrastFloor is the ratio a chrome label has to clear against the ground it
@@ -224,43 +225,14 @@ func Tone(bg color.Color, ratio float64) color.Color {
 // form is expanded the way CSS expands it, so #f0a and #ff00aa are the same
 // colour. Anything else, surrounding space included, reports false.
 func ParseHex(s string) (color.RGBA, bool) {
-	if len(s) > 0 && s[0] == '#' {
-		s = s[1:]
+	if s == "" || s[0] != '#' {
+		s = "#" + s
 	}
-	var n [6]byte
-	switch len(s) {
-	case 3:
-		for i := range 3 {
-			d, ok := unhex(s[i])
-			if !ok {
-				return color.RGBA{}, false
-			}
-			n[i*2], n[i*2+1] = d, d
-		}
-	case 6:
-		for i := range 6 {
-			d, ok := unhex(s[i])
-			if !ok {
-				return color.RGBA{}, false
-			}
-			n[i] = d
-		}
-	default:
+	c, ok := token.ParseHex(s)
+	if !ok {
 		return color.RGBA{}, false
 	}
-	return color.RGBA{R: n[0]<<4 | n[1], G: n[2]<<4 | n[3], B: n[4]<<4 | n[5], A: 0xff}, true
-}
-
-func unhex(c byte) (byte, bool) {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
-	}
-	return 0, false
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: 0xff}, true
 }
 
 // Hex formats c as lowercase #rrggbb. Alpha is dropped.
@@ -268,11 +240,5 @@ func unhex(c byte) (byte, bool) {
 // It takes color.RGBA rather than color.Color so a caller holding an RGBA
 // value does not box it to make the call.
 func Hex(c color.RGBA) string {
-	const digits = "0123456789abcdef"
-	out := [7]byte{'#'}
-	for i, v := range [3]uint8{c.R, c.G, c.B} {
-		out[1+i*2] = digits[v>>4]
-		out[2+i*2] = digits[v&0x0f]
-	}
-	return string(out[:])
+	return token.RGB{R: c.R, G: c.G, B: c.B}.String()
 }

@@ -3,6 +3,7 @@ package kitlook
 import (
 	"image/color"
 
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
@@ -104,6 +105,24 @@ func (b *Blitter) Blit(dst *cell.Buffer, x, y int, src *cell.Buffer) {
 		}
 		dst.Touch(ly)
 	}
+}
+
+// CellColor converts a chrome colour to a cell colour. A colour with no
+// alpha, or none at all, is the terminal default.
+func CellColor(c color.Color) cell.Color {
+	switch v := c.(type) {
+	case nil:
+		return cell.Default
+	case ansi.BasicColor:
+		return cell.ANSI(uint8(v))
+	case ansi.IndexedColor:
+		return cell.Index(uint8(v))
+	}
+	r, g, b, a := c.RGBA()
+	if a == 0 {
+		return cell.Default
+	}
+	return cell.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 }
 
 // Color converts a cell colour to the colour the compositor draws.

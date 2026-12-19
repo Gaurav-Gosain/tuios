@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 
@@ -19,27 +20,28 @@ var presetPickerHints = []overlay.Hint{
 }
 
 func (m *OS) presetPickerLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(presetPickerWidth)
-	rows, hints = m.panelBody(len(config.Presets()), 4, width, nil, presetPickerHints)
-	return width, rows, hints
+	return m.livePickerLayout(m.presetPickerPanel())
 }
 
 func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
+	return m.renderLivePicker(m.presetPickerPanel())
+}
+
+func (m *OS) presetPickerPanel() livePickerPanel {
 	p := &m.presetPicker
-	width, visible, hints := m.presetPickerLayout()
 	names := config.Presets()
 	current := m.currentPreset()
-	return m.renderLivePicker(livePickerPanel{
+	return livePickerPanel{
+		Kind:    "presetpicker",
 		Title:   "Keybind preset",
 		Items:   names,
 		List:    &p.list,
-		Width:   width,
-		Visible: visible,
-		Hints:   hints,
+		Width:   presetPickerWidth,
+		Visible: len(names),
+		Hints:   presetPickerHints,
 		Empty:   "No presets",
-		Row: func(name string, selected bool, pal chromekit.Palette, width int) string {
+		Row: func(name string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 			st := chromekit.RowState{Cursor: selected, Focused: true}
-			bg := pal.Ground(st, pal.Surface)
 			var about config.PresetAbout
 			var leader string
 			if i := slices.Index(names, name); i >= 0 && i < len(p.about) {
@@ -67,7 +69,7 @@ func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
 				overlay.Style(bg).Foreground(pal.FgDim).Render(sample)
 			return pal.Mark(text, st)
 		},
-		Footer: func(pal chromekit.Palette) []string {
+		Footer: func(pal chromekit.Palette, width int) []string {
 			bg := pal.Surface
 			dim := overlay.Style(bg).Foreground(pal.FgDim)
 			if p.list.Cursor < 0 || p.list.Cursor >= len(names) {
@@ -83,10 +85,9 @@ func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
 				menu = p.leaders[p.list.Cursor] + " ctrl+t opens the tuios keys " + name + " moved."
 			}
 			return []string{
-				"",
-				dim.Render("  " + overlay.Truncate(loses, width-2)),
-				dim.Render("  " + overlay.Truncate(menu, width-2)),
+				dim.Render(overlay.Truncate(loses, width)),
+				dim.Render(overlay.Truncate(menu, width)),
 			}
 		},
-	})
+	}
 }
