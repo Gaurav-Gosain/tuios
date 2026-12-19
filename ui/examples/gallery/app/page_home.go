@@ -63,6 +63,12 @@ type homeDemo struct {
 	at      []cell.Rect
 	chips   []cell.Rect
 	widths  []int
+	rowH    []int
+	boardW  int
+	descW   int
+	descN   int
+	desc    [][]string
+	board   [3][][]string
 	spark   [6][96]float64
 	sparkOK bool
 }
@@ -149,28 +155,36 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 		}
 		d.sparkOK = true
 	}
-	in := layout.Inset(r, 1, 3, 0, 3)
+	in := layout.Inset(r, spaceY, spaceX+1, 0, spaceX+1)
 	if in.W < 30 || in.H < 8 {
 		return
 	}
-	y := in.Y
-	y = d.drawHero(f, cell.Rect{X: in.X, Y: y, W: in.W, H: in.H})
-	y++
-	rest := cell.Rect{X: in.X, Y: y, W: in.W, H: in.Y + in.H - y}
-	partsH := 4
-	cardsH := rest.H - partsH - 1
-	if _, rows, h := cardGrid(cell.Rect{W: rest.W, H: cardsH}); cardsH >= 8 && rows*(h+2)-2 < cardsH {
-		used := rows*(h+2) - 2
-		spare := cardsH - used
-		rest.Y += min(spare/2, 1)
-		cardsH = used
+	heroH := heroHeight(in)
+	partsH := d.partsHeight(f, in.W)
+	cardsH := in.H - heroH - partsH - 2*homeGap
+	if cardsH < cardChrome(spaceY, 1)+1 {
+		y := d.drawHero(f, in) + homeGap
+		d.drawCards(f, cell.Rect{X: in.X, Y: y, W: in.W, H: in.Y + in.H - y})
+		return
 	}
-	if cardsH >= 8 {
-		d.drawCards(f, cell.Rect{X: rest.X, Y: rest.Y, W: rest.W, H: cardsH})
-		d.drawParts(f, cell.Rect{X: rest.X, Y: rest.Y + cardsH + 1, W: rest.W, H: partsH})
-	} else {
-		d.drawCards(f, rest)
+	cr := cell.Rect{X: in.X, W: in.W, H: cardsH}
+	gap, hs := d.cardRows(f, cr)
+	used := -homeGap
+	for _, h := range hs {
+		used += h + homeGap
 	}
+	spare := cardsH - used
+	band := min(spare/2, maxBand)
+	for k, extra := 0, spare-2*band; extra > 0; k = (k + 1) % len(hs) {
+		hs[k]++
+		used++
+		extra--
+	}
+	in.Y += band
+	y := d.drawHero(f, in) + homeGap
+	cr.Y, cr.H = y, used
+	d.placeCards(f, cr, gap, hs)
+	d.drawParts(f, cell.Rect{X: in.X, Y: y + used + homeGap, W: in.W, H: partsH})
 }
 
 func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
@@ -234,8 +248,10 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 	}
 	k := d.reveal(f, 250*time.Millisecond, 450*time.Millisecond)
 	ty := r.Y
+	pad := 0
 	if big {
-		ty = r.Y + max((markH-5)/2, 0)
+		pad = max((markH-3-spaceY)/2, 0)
+		ty = r.Y + pad
 	}
 	if !big {
 		f.Text(x, ty, "tuios/ui", f.Style(homeTitle, 0), r.W)
@@ -249,7 +265,10 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 		}
 		f.TextCut(x, ty+i, l, f.Style(slot, 0), r.X+r.W-x)
 	}
-	cy := ty + len(lines) + 1
+	cy := ty + len(lines) + spaceY
+	if big {
+		cy = max(cy, r.Y+markH-1-pad)
+	}
 	cx := x
 	for i, c := range d.chipsText() {
 		if cx+kit.BadgeWidth(f, c) > r.X+r.W {
@@ -261,9 +280,19 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 		f.Fade(cell.Rect{X: x, Y: ty, W: r.X + r.W - x, H: cy - ty + 1}, k)
 	}
 	if big {
-		return max(r.Y+markH+1, cy+2)
+		return max(r.Y+markH, cy+1)
 	}
-	return cy + 2
+	return cy + 1
+}
+
+func heroHeight(r cell.Rect) int {
+	if r.W >= len(homeWord)*12-2+40 && r.H >= 24 {
+		return 7
+	}
+	if r.W >= len(homeWord)*6-1+30 && r.H >= 14 {
+		return 4
+	}
+	return 4 + spaceY
 }
 
 func (d *homeDemo) chipsText() [4]string {
@@ -282,7 +311,14 @@ func (d *homeDemo) chipsText() [4]string {
 
 const homeCardMax = 19
 
-func cardGrid(r cell.Rect) (cols, rows, h int) {
+const homeGap = 2 * spaceY
+
+const maxBand = 2 * spaceY
+
+func cardHead(gap, desc int) int   { return spaceY + 1 + desc + gap }
+func cardChrome(gap, desc int) int { return cardHead(gap, desc) + spaceY }
+
+func cardGrid(r cell.Rect) (cols, rows int) {
 	cols = 3
 	if r.W < 90 {
 		cols = 2
@@ -290,76 +326,195 @@ func cardGrid(r cell.Rect) (cols, rows, h int) {
 	if r.W < 50 {
 		cols = 1
 	}
-	rows = (len(homeApps) + cols - 1) / cols
-	h = min(max((r.H-2*(rows-1))/rows, 5), homeCardMax)
-	return cols, rows, h
+	return cols, (len(homeApps) + cols - 1) / cols
+}
+
+func (d *homeDemo) cardRows(f *ui.Frame, r cell.Rect) (gap int, hs []int) {
+	cols, rows := cardGrid(r)
+	d.cards = layout.Grid(cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, spaceX, 20, cols, d.cards)
+	gap = 2 * spaceY
+	cw := d.cards[0].W
+	for _, c := range d.cards {
+		cw = min(cw, c.W)
+	}
+	desc := d.descRows(cw - 2*spaceX)
+	room := (r.H-(rows-1)*homeGap)/rows - cardChrome(gap, desc)
+	if room < 6 {
+		gap = spaceY
+		room += spaceY
+	}
+	hs = d.rowH[:0]
+	for row := range rows {
+		need := 0
+		for col := range cols {
+			if i := row*cols + col; i < len(homeApps) {
+				need = max(need, d.natural(f, i, d.cards[col].W-2*spaceX))
+			}
+		}
+		if need == 0 {
+			need = homeCardMax - cardChrome(gap, desc)
+		}
+		hs = append(hs, min(need, room)+cardChrome(gap, desc))
+	}
+	d.rowH = hs
+	return gap, hs
 }
 
 func (d *homeDemo) drawCards(f *ui.Frame, r cell.Rect) {
-	cols, _, h := cardGrid(r)
-	d.cards = layout.Grid(cell.Rect{X: r.X, Y: r.Y, W: r.W, H: h}, 2, 20, cols, d.cards)
+	gap, hs := d.cardRows(f, r)
+	d.placeCards(f, r, gap, hs)
+}
+
+func (d *homeDemo) placeCards(f *ui.Frame, r cell.Rect, gap int, hs []int) {
+	cols := len(d.cards)
 	d.at = d.at[:0]
-	for i, a := range homeApps {
-		col, row := i%len(d.cards), i/len(d.cards)
-		c := d.cards[col]
-		c.Y, c.H = r.Y+row*(h+2), h
-		if c.Y+c.H > r.Y+r.H {
-			d.at = append(d.at, cell.Rect{})
-			continue
+	y := r.Y
+	for row, h := range hs {
+		for col := range cols {
+			i := row*cols + col
+			if i >= len(homeApps) {
+				break
+			}
+			c := d.cards[col]
+			c.Y, c.H = y, h
+			if c.Y+c.H > r.Y+r.H {
+				d.at = append(d.at, cell.Rect{})
+				continue
+			}
+			k := d.reveal(f, time.Duration(120+i*70)*time.Millisecond, 380*time.Millisecond)
+			if k <= 0 {
+				d.at = append(d.at, cell.Rect{})
+				continue
+			}
+			if f.Motion == motion.Full && k < 1 {
+				c.Y += int((1 - k) * 2)
+			}
+			d.at = append(d.at, c)
+			d.drawCard(f, c, i, gap, i == d.focus)
+			if k < 1 {
+				f.Fade(cell.Rect{X: c.X, Y: c.Y - 1, W: c.W, H: c.H + 2}, k)
+			}
 		}
-		k := d.reveal(f, time.Duration(120+i*70)*time.Millisecond, 380*time.Millisecond)
-		if k <= 0 {
-			d.at = append(d.at, cell.Rect{})
-			continue
-		}
-		if f.Motion == motion.Full && k < 1 {
-			c.Y += int((1 - k) * 2)
-		}
-		d.at = append(d.at, c)
-		d.drawCard(f, c, i, a, i == d.focus)
-		if k < 1 {
-			f.Fade(cell.Rect{X: c.X, Y: c.Y - 1, W: c.W, H: c.H + 2}, k)
-		}
+		y += h + homeGap
 	}
 }
 
-func (d *homeDemo) drawCard(f *ui.Frame, c cell.Rect, i int, a homeApp, on bool) {
+func (d *homeDemo) drawCard(f *ui.Frame, c cell.Rect, i, gap int, on bool) {
+	a := homeApps[i]
 	var st token.State
 	if on {
 		st = token.Hover
 	}
-	f.LipsIn(c, token.Surface, st)
 	prev := f.On(token.Surface, st)
 	f.FillSlot(c, ui.Surface, st)
 	id := hit.Key("gallery.home.card").Sub(i)
 	f.Region(hit.Region{Rect: c, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
-	f.Set(c.X+2, c.Y+1, a.icon, f.Style(homeIcon, st))
-	f.TextCut(c.X+5, c.Y+1, a.title, f.Style(homeTitle, st), c.W-8)
+	x, w := c.X+spaceX, c.W-2*spaceX
+	f.Set(x, c.Y+spaceY, a.icon, f.Style(homeIcon, st))
+	f.TextCut(x+3, c.Y+spaceY, a.title, f.Style(homeTitle, st), w-6)
 	if on {
-		f.TextR(c.X+c.W-2, c.Y+1, "open ↵", f.Style(homeOpen, st))
+		f.TextR(x+w, c.Y+spaceY, "open ↵", f.Style(homeOpen, st))
 	}
-	f.TextCut(c.X+2, c.Y+2, a.body, f.Style(homeBody, st), c.W-4)
-	pv := cell.Rect{X: c.X + 2, Y: c.Y + 4, W: c.W - 4, H: c.H - 5}
+	desc, lines := d.descN, d.desc[i]
+	for k := range desc {
+		if k == desc-1 && len(lines) > desc {
+			f.TextCut(x, c.Y+spaceY+1+k, lines[k]+" …", f.Style(homeBody, st), w)
+			break
+		}
+		if k < len(lines) {
+			f.TextCut(x, c.Y+spaceY+1+k, lines[k], f.Style(homeBody, st), w)
+		}
+	}
+	pv := cell.Rect{X: x, Y: c.Y + cardHead(gap, desc), W: w, H: c.H - cardChrome(gap, desc)}
+	if n := d.natural(f, i, w); n > 0 && n < pv.H {
+		pv.H = n
+	}
 	if pv.H > 0 && pv.W > 4 {
 		d.preview(f, pv, i, st)
 	}
 	f.Restore(prev)
 }
 
-func (d *homeDemo) preview(f *ui.Frame, r cell.Rect, i int, st token.State) {
-	muted, ink := f.Style(homeBody, st), f.Style(ui.TextInk, st)
+var (
+	homeMetrics = [...]string{"cpu", "mem", "net", "disk", "gpu", "swap"}
+	homeChat    = [...]struct {
+		s   string
+		you bool
+	}{{" Can you fix the focus ring? ", true}, {" On it. Two files change. ", false}, {" Ship it when the tests pass. ", true}, {" Done. All green. ", false}}
+	homeSettings = [...]struct {
+		s  string
+		on bool
+	}{{"Follow the terminal theme", true}, {"Reduce motion", false}, {"Show key hints", true}, {"Sound on finish", false}}
+	homeBoardHeads = [...]string{"To do", "Doing", "Done"}
+	homeBoardItems = [...][]string{{"Fix the focus ring", "Theme picker"}, {"Exit motion"}, {"Toast glide", "Palette hover"}}
+)
+
+func (d *homeDemo) natural(f *ui.Frame, i, w int) int {
 	switch homeApps[i].page {
 	case "monitor":
-		names := [...]string{"cpu", "mem", "net", "disk", "gpu", "swap"}
+		return len(homeMetrics)*(1+spaceY) - spaceY
+	case "chat":
+		return len(homeChat)*(1+spaceY) - spaceY
+	case "settings":
+		return len(homeSettings)*(1+spaceY) - spaceY
+	case "board":
+		n := 0
+		for _, items := range d.boardLines(boardCol(w) - 2) {
+			h := 1
+			for _, lines := range items {
+				h += spaceY + len(lines)
+			}
+			n = max(n, h)
+		}
+		return n
+	}
+	return 0
+}
+
+func (d *homeDemo) boardLines(w int) *[3][][]string {
+	if w != d.boardW {
+		d.boardW = w
+		for col, items := range homeBoardItems {
+			d.board[col] = d.board[col][:0]
+			for _, it := range items {
+				d.board[col] = append(d.board[col], wrap(it, w))
+			}
+		}
+	}
+	return &d.board
+}
+
+func boardCol(w int) int { return (w - 2*spaceX) / 3 }
+
+func (d *homeDemo) descRows(w int) int {
+	if w != d.descW {
+		d.descW, d.descN = w, 1
+		d.desc = d.desc[:0]
+		for _, a := range homeApps {
+			l := wrap(a.body, w)
+			d.desc = append(d.desc, l)
+			d.descN = max(d.descN, min(len(l), 2))
+		}
+	}
+	return d.descN
+}
+
+func (d *homeDemo) preview(f *ui.Frame, r cell.Rect, i int, st token.State) {
+	muted := f.Style(homeBody, st)
+	switch homeApps[i].page {
+	case "monitor":
 		tones := [...]ui.Tone{ui.Info, ui.Accent, ui.Success, ui.Warning, ui.Info, ui.Accent}
-		for k := range min(r.H, len(names)) {
-			f.Text(r.X, r.Y+k, names[k], muted, 5)
-			chart.Sparkline(f, r.X+5, r.Y+k, r.W-5, d.spark[k][:], tones[k])
+		for k := range homeMetrics {
+			y := r.Y + k*(1+spaceY)
+			if y >= r.Y+r.H {
+				break
+			}
+			f.Text(r.X, y, homeMetrics[k], muted, 5)
+			chart.Sparkline(f, r.X+5, y, r.W-5, d.spark[k][:], tones[k])
 		}
 	case "music":
-		levels := " ▁▂▃▄▅▆▇█"
-		lv := []rune(levels)
-		h := max(r.H-2, 1)
+		lv := []rune(" ▁▂▃▄▅▆▇█")
+		h := max(r.H-1-spaceY, 1)
 		for x := 0; x < r.W; x += 2 {
 			v := wave(float64(x)*0.37, float64(x)*0.21) * float64(h*8)
 			for row := range h {
@@ -377,48 +532,57 @@ func (d *homeDemo) preview(f *ui.Frame, r cell.Rect, i int, st token.State) {
 			kit.Progress(f, r.X+5, y, r.W-10, 0.37, ui.Accent)
 		}
 	case "board":
-		w := (r.W - 4) / 3
-		heads := [...]string{"To do", "Doing", "Done"}
-		items := [...][]string{{"Fix the focus ring", "Theme picker"}, {"Exit motion"}, {"Toast glide", "Palette hover"}}
-		for col := range 3 {
-			x := r.X + col*(w+2)
-			f.TextCut(x, r.Y, heads[col], muted, w)
-			for k, it := range items[col] {
-				y := r.Y + 1 + k*2
-				if y >= r.Y+r.H {
+		w := boardCol(r.W)
+		board := d.boardLines(w - 2)
+		ink := f.StyleOn(ui.TextInk, token.Raised, 0)
+		for col := range homeBoardHeads {
+			x := r.X + col*(w+spaceX)
+			f.TextCut(x, r.Y, homeBoardHeads[col], muted, w)
+			y := r.Y + 1
+			for _, lines := range board[col] {
+				y += spaceY
+				n := min(len(lines), r.Y+r.H-y)
+				if n <= 0 {
 					break
 				}
-				f.Fill(cell.Rect{X: x, Y: y, W: w, H: 1}, f.StyleOn(ui.Surface, token.Raised, 0))
-				f.TextCut(x+1, y, it, f.StyleOn(ui.TextInk, token.Raised, 0), w-2)
+				f.Fill(cell.Rect{X: x, Y: y, W: w, H: n}, f.StyleOn(ui.Surface, token.Raised, 0))
+				for k := range n {
+					if k == n-1 && n < len(lines) {
+						f.TextCut(x+1, y+k, lines[k]+" …", ink, w-2)
+						continue
+					}
+					f.TextCut(x+1, y+k, lines[k], ink, w-2)
+				}
+				y += n
 			}
 		}
 	case "chat":
-		msgs := [...]struct {
-			s   string
-			you bool
-		}{{"Can you fix the focus ring?", true}, {"On it. Two files change.", false}, {"Ship it when the tests pass.", true}, {"Done. All green.", false}}
-		for k, m := range msgs {
-			y := r.Y + k
+		y := r.Y
+		for k, m := range homeChat {
+			if k > 0 && m.you != homeChat[k-1].you {
+				y += spaceY
+			}
 			if y >= r.Y+r.H {
 				break
 			}
+			s := m.s
 			if m.you {
-				w := kit.BadgeWidth(f, m.s)
-				kit.Badge(f, r.X+r.W-w, y, m.s, ui.Accent)
+				kit.Badge(f, r.X+r.W-kit.BadgeWidth(f, s), y, s, ui.Accent)
 			} else {
-				kit.Badge(f, r.X, y, m.s, ui.Neutral)
+				kit.Badge(f, r.X, y, s, ui.Neutral)
 			}
+			y++
 		}
 	case "settings":
-		rows := [...]struct {
-			s  string
-			on bool
-		}{{"Follow the terminal theme", true}, {"Reduce motion", false}, {"Show key hints", true}, {"Sound on finish", false}}
-		for k, row := range rows {
-			if k >= r.H {
+		step := 1 + spaceY
+		if r.H < len(homeSettings)*step-spaceY {
+			step = 1
+		}
+		for k, row := range homeSettings {
+			if k*step >= r.H {
 				break
 			}
-			kit.Switch(f, r.X, r.Y+k, row.s, row.on, st)
+			kit.Switch(f, r.X, r.Y+k*step, row.s, row.on, st)
 		}
 	case "motion":
 		for x := range r.W {
@@ -433,30 +597,36 @@ func (d *homeDemo) preview(f *ui.Frame, r cell.Rect, i int, st token.State) {
 				f.Set(r.X+x, y, g, f.Style(slot, st))
 			}
 		}
-		_ = ink
 	}
 }
 
-func (d *homeDemo) drawParts(f *ui.Frame, r cell.Rect) {
-	f.Text(r.X, r.Y, "Every part", f.Style(homeTitle, 0), 20)
-	f.TextR(r.X+r.W, r.Y, "click a part, or press ctrl k", f.Style(ui.TextFaint, 0))
+func (d *homeDemo) partWidths(f *ui.Frame) []int {
 	d.widths = d.widths[:0]
 	for _, p := range pages {
 		if !p.App {
 			d.widths = append(d.widths, kit.BadgeWidth(f, p.Name))
 		}
 	}
+	return d.widths
+}
+
+func (d *homeDemo) partsHeight(f *ui.Frame, w int) int {
+	n := flow(0, 0, w, 1, spaceY, d.partWidths(f), func(int, int, int) {})
+	return 1 + spaceY + n*(1+spaceY) - spaceY
+}
+
+func (d *homeDemo) drawParts(f *ui.Frame, r cell.Rect) {
+	f.Text(r.X, r.Y, "Every part", f.Style(homeTitle, 0), 20)
+	f.TextR(r.X+r.W, r.Y, "click a part, or press ctrl k", f.Style(ui.TextFaint, 0))
+	widths := d.partWidths(f)
 	d.chips = d.chips[:0]
-	n := 0
-	flow(r.X, r.Y+2, r.W, 1, 0, d.widths, func(i, x, y int) {
+	flow(r.X, r.Y+1+spaceY, r.W, 1, spaceY, widths, func(i, x, y int) {
 		if y >= r.Y+r.H {
 			d.chips = append(d.chips, cell.Rect{})
 			return
 		}
-		name := d.partName(i)
-		kit.Badge(f, x, y, name, ui.Neutral)
-		d.chips = append(d.chips, cell.Rect{X: x, Y: y, W: d.widths[i], H: 1})
+		kit.Badge(f, x, y, d.partName(i), ui.Neutral)
+		d.chips = append(d.chips, cell.Rect{X: x, Y: y, W: widths[i], H: 1})
 		f.Region(hit.Region{Rect: d.chips[len(d.chips)-1], ID: hit.Key("gallery.home.part").Sub(i), Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
-		n++
 	})
 }

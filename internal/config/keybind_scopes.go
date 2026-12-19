@@ -80,6 +80,7 @@ const (
 	SectionFiles            = "files"
 	SectionCopyMode         = "copy_mode"
 	SectionReview           = "review"
+	SectionHelp             = "help"
 	SectionGlobal           = "global"
 	SectionScript           = "script"
 	SectionLists            = "lists"
@@ -103,6 +104,7 @@ const (
 	ScopeFiles          = "files"
 	ScopeCopyMode       = "copy"
 	ScopeReview         = "review"
+	ScopeHelp           = "help"
 	ScopePrefix         = "prefix"
 	ScopePrefixWindow   = "prefix.window"
 	ScopePrefixMinimize = "prefix.minimize"
@@ -206,6 +208,11 @@ func Scopes(leader string) []Scope {
 			ID: ScopeReview, Name: "Review",
 			Sections: []string{SectionReview},
 			Reaches:  ReachModal,
+		},
+		{
+			ID: ScopeHelp, Name: "Hover help",
+			Sections: []string{SectionHelp},
+			Reaches:  ReachSteals,
 		},
 		{
 			ID: ScopePrefix, Name: "Prefix", Chord: leader,

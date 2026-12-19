@@ -554,6 +554,9 @@ func checkDividersUseTheirOwnGlyphs(f *fuzzOS) []fuzz.Violation {
 }
 
 func animationInFlight(m *OS) bool {
+	if m.motion.exiting > 0 {
+		return true
+	}
 	for _, anim := range m.Animations {
 		if !anim.Complete && anim.Window != nil {
 			return true

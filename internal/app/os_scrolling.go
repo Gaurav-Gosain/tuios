@@ -52,11 +52,12 @@ func (m *OS) GetOrCreateScrollingLayout() *layout.ScrollingLayout {
 	if len(m.Settings.ScrollColumnPresets) > 0 {
 		sl.PresetWidths = m.Settings.ScrollColumnPresets
 	}
-	sl.ZoomedCol, sl.ZoomProportion = -1, 0
+	sl.ZoomedCol, sl.ZoomProportion, sl.ZoomPeek = -1, 0, 0
 	if zw := m.zoomedWindow(); zw != nil && m.zoomSize() < 100 {
 		if i := sl.ColumnContaining(m.GetWindowIntID(zw.ID)); i >= 0 {
 			sl.ZoomedCol = i
 			sl.ZoomProportion = float64(m.zoomSize()) / 100
+			sl.ZoomPeek = m.zoomPeekMargin(m.ScrollingViewWidth())
 		}
 	}
 	if created {
