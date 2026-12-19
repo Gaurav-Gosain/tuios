@@ -144,7 +144,7 @@ func mailLongBody() (wide string, body string) {
 	return wide, strings.Join(append(lines, wide), "\n")
 }
 
-var mailPosition = regexp.MustCompile(`Lines (\d+) to (\d+) of (\d+)`)
+var mailPosition = regexp.MustCompile(`(\d+)-(\d+) of (\d+)`)
 
 func mailLines(t *testing.T, term *tuitest.Terminal) (first, last, total int) {
 	t.Helper()

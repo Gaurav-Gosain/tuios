@@ -39,12 +39,16 @@ func menuOnScreen(t *testing.T, f *apptest.Fixture) (apptest.Box, string, []menu
 		t.Fatalf("a panel is cut by the screen: %v\n%s", cut, f.Text())
 	}
 	for _, b := range whole {
-		title := strings.TrimSpace(panelRow(screen[b.Y0+1], b))
+		ty := b.Y0 + 1
+		if strings.TrimSpace(panelRow(screen[ty], b)) == "" {
+			ty++
+		}
+		title := strings.TrimSpace(panelRow(screen[ty], b))
 		if title == "" || f.M.ContextMenu == nil || title != strings.TrimSpace(f.M.ContextMenu.Title) {
 			continue
 		}
 		var rows []menuRow
-		for y := b.Y0 + 3; y < b.Y1; y++ {
+		for y := ty + 2; y < b.Y1-1; y++ {
 			text := strings.TrimSpace(panelRow(screen[y], b))
 			r := menuRow{y: y}
 			switch {

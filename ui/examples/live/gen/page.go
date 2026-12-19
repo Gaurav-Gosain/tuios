@@ -65,16 +65,23 @@ func catalog() string {
 }
 
 func config(title, store string) string {
-	a, _ := json.Marshal(map[string]any{"dark": appearance("dark", title), "light": appearance("light", title)})
-	pick := "var l=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches;"
+	all := map[string]any{}
+	for _, name := range app.ThemeNames() {
+		all[name] = appearance(name, title)
+	}
+	a, _ := json.Marshal(all)
+	pick := "var q=new URLSearchParams(location.search),t=q.get('theme');" +
+		"var l=window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches;"
 	if store != "" {
-		pick += "try{var t=localStorage.getItem('" + store + "');if(t)l=t==='light'}catch(e){}" +
+		pick += "try{var s=localStorage.getItem('" + store + "');if(s)l=s==='light'}catch(e){}" +
 			"document.documentElement.dataset.theme=l?'light':'dark';"
 	}
 	return "(function(){var a=" + string(a) + ";" + pick +
-		"var p=l?a.light:a.dark;" +
+		"var p=(t&&a.hasOwnProperty(t))?a[t]:l?a.light:a.dark;" +
 		"var w=window.innerWidth||800;if(w<672)p=Object.assign({},p,{fontSize:Math.max(8,Math.floor(w/48))});" +
-		"window.__sipConfig={appearance:p};" +
+		"var e=q.get('embed')==='1'&&window.parent!==window;" +
+		"if(e)document.documentElement.classList.add('embed');" +
+		"window.__sipConfig=e?{appearance:p,mobileKeyBar:false}:{appearance:p};" +
 		"try{if(!localStorage.getItem('sip-web-settings'))localStorage.setItem('sip-web-settings',JSON.stringify({transport:'websocket'}))}catch(e){}" +
 		"document.documentElement.style.background=p.theme.background;})();"
 }

@@ -152,7 +152,7 @@ func TestTween(t *testing.T) {
 
 func TestPresence(t *testing.T) {
 	p := Presence{Dur: 100 * ms}
-	if p.Visible(t0) {
+	if p.Visible(t0.Add(-ms)) {
 		t.Fatal("a new presence is visible")
 	}
 	p.Show(t0)
@@ -162,21 +162,46 @@ func TestPresence(t *testing.T) {
 	if v := p.Value(t0.Add(50 * ms)); math.Abs(v-0.5) > 1e-9 {
 		t.Errorf("value half way in = %v", v)
 	}
-	p.Hide(t0.Add(50 * ms))
-	if v := p.Value(t0.Add(50 * ms)); math.Abs(v-0.5) > 1e-9 {
+	p.Hide(t0.Add(51 * ms))
+	if v := p.Value(t0.Add(51 * ms)); math.Abs(v-0.51) > 1e-9 {
 		t.Errorf("hide half way jumped to %v", v)
 	}
-	if !p.Visible(t0.Add(80*ms)) || p.Shown(t0.Add(80*ms)) {
+	if !p.Visible(t0.Add(76*ms)) || p.Shown(t0.Add(76*ms)) {
 		t.Error("a leaving presence must be visible and not shown")
 	}
-	if v := p.Value(t0.Add(75 * ms)); math.Abs(v-0.25) > 1e-9 {
-		t.Errorf("exit runs from where it was: %v, want 0.25", v)
+	if v := p.Value(t0.Add(76 * ms)); math.Abs(v-0.26) > 1e-9 {
+		t.Errorf("exit runs from where it was: %v, want 0.26", v)
 	}
-	if p.Visible(t0.Add(100 * ms)) {
+	if p.Visible(t0.Add(102 * ms)) {
 		t.Error("visible after the exit ended")
 	}
-	if _, ok := p.Next(t0.Add(100 * ms)); ok {
+	if _, ok := p.Next(t0.Add(102 * ms)); ok {
 		t.Error("a hidden presence asks for frames")
+	}
+}
+
+// TestPresenceStaleClock hides with the clock of a frame already drawn, as
+// an idle app does when it passes its last frame time to Close. The exit
+// starts at the next frame, so it is drawn in full.
+func TestPresenceStaleClock(t *testing.T) {
+	p := Presence{Dur: 100 * ms}
+	p.Show(t0)
+	if p.Value(t0.Add(time.Second)) != 1 {
+		t.Fatal("not shown after the enter")
+	}
+	p.Hide(t0.Add(time.Second))
+	late := t0.Add(6 * time.Second)
+	if at, ok := p.Next(late); !ok || !at.Equal(late) {
+		t.Fatalf("a pending exit wakes at %v %v, want now", at, ok)
+	}
+	if v := p.Value(late); v != 1 {
+		t.Errorf("exit at its first frame = %v, want 1", v)
+	}
+	if v := p.Value(late.Add(50 * ms)); math.Abs(v-0.5) > 1e-9 {
+		t.Errorf("exit half way = %v, want 0.5", v)
+	}
+	if p.Visible(late.Add(100 * ms)) {
+		t.Error("visible after the exit")
 	}
 }
 

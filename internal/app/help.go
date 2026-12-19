@@ -11,7 +11,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
-	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 // HelpBinding represents a single keybinding for the help menu
@@ -923,7 +925,7 @@ func (m *OS) renderHelpPanel() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, nil
 }
 
-// RenderHelpMenu renders the keybindings overlay on the shared panel grammar.
+// RenderHelpMenu renders the keybindings overlay on the kit panel.
 func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	categories := m.HelpCategories()
 	if len(categories) == 0 {
@@ -950,133 +952,102 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 
 	var bindings []HelpBinding
 	showCategoryTag := false
+	var tabs []string
+	subtitle := ""
 	if inSearch {
 		bindings = SearchBindings(m.helpSearch.String(), categories)
 		showCategoryTag = true
 	} else {
 		bindings = categories[m.HelpCategory].Bindings
-	}
-
-	var tabs []string
-	if !inSearch {
 		tabs = make([]string, len(categories))
 		for i, cat := range categories {
 			tabs[i] = helpTabLabel(cat.Name)
 		}
+		subtitle = tmuxGlossary
 	}
 
-	width := m.panelWidth(helpPanelInnerWidth)
-	hints := helpHints(inSearch)
-	extra := 2
-	if inSearch {
-		extra++
-	}
-	rows, hints := m.panelBody(helpVisibleRows, extra, width, tabs, hints)
+	width, rows, hints := m.listOverlayLayout(listOverlay{
+		Title: "Keybindings", Width: helpPanelInnerWidth, MaxVisible: helpVisibleRows,
+		Search: inSearch, Hints: helpHints(inSearch), Tabs: tabs, Subtitle: subtitle,
+	})
 	if width < helpCategoryTagWidth {
 		showCategoryTag = false
 	}
 
-	body := m.renderHelpBody(bindings, inSearch, showCategoryTag, pal, width, rows)
-
-	panel := overlay.Panel{
-		Title: "Keybindings",
-		Width: width,
-		Body:  body,
-		Hints: hints,
-	}
-	if !inSearch {
-		panel.Tabs = tabs
-		panel.ActiveTab = m.HelpCategory
-	}
-
-	return panel.Render(pal)
-}
-
-func (m *OS) renderHelpBody(bindings []HelpBinding, inSearch, showCategoryTag bool, pal chromekit.Palette, width, visibleRows int) string {
-	bg := pal.Surface
-	var lines []string
-
-	if !inSearch {
-		lines = append(lines, overlay.Style(bg).Foreground(pal.FgDim).Render(ansi.Truncate(" "+tmuxGlossary, width, "…")))
-	}
-	if inSearch {
-		label := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("Search ")
-		before, at, after := m.helpSearch.Parts()
-		prompt := label + overlay.FieldLine(before, at, after, max(width-lipgloss.Width(label), 1), bg, pal.Fg)
-		lines = append(lines, prompt, overlay.Rule(width, bg, pal))
-	}
-
-	maxScroll := max(len(bindings)-visibleRows, 0)
-	m.HelpScrollOffset = max(0, min(m.HelpScrollOffset, maxScroll))
-
+	m.HelpScrollOffset = max(0, min(m.HelpScrollOffset, max(len(bindings)-rows, 0)))
+	start, end := m.HelpScrollOffset, min(m.HelpScrollOffset+rows, len(bindings))
 	keyColW := 0
-	end := min(m.HelpScrollOffset+visibleRows, len(bindings))
-	for i := m.HelpScrollOffset; i < end; i++ {
-		w := lipgloss.Width(overlay.KeyBadges(bindings[i].Keys, bg, pal))
-		keyColW = max(keyColW, w)
+	for i := start; i < end; i++ {
+		keyColW = max(keyColW, lipgloss.Width(helpKeysText(bindings[i].Keys)))
 	}
 	keyColW = min(keyColW, min(helpKeyColMax, max(width/2, 6)))
 
-	if len(bindings) == 0 {
-		msg := "No matching keybindings"
-		if !inSearch {
-			msg = "No keybindings in this section"
-		}
-		lines = append(lines, overlay.Style(bg).Foreground(pal.FgDim).Italic(true).Render("  "+msg))
+	lead := 0
+	if subtitle != "" {
+		lead = kitSubtitleRows
 	}
-
-	rowCount := 0
-	for i := m.HelpScrollOffset; i < end; i++ {
-		lines = append(lines, helpBindingRow(bindings[i], keyColW, showCategoryTag, pal, width))
-		rowCount++
+	p := kitPanel{Title: "Keybindings", Width: width, Body: lead + rows, Hints: hints, Boxed: kitBoxed(pal), Tabs: tabs, Tab: m.HelpCategory}
+	pos := ""
+	if len(bindings) > rows {
+		pos = fmt.Sprintf("%d-%d of %d", start+1, end, len(bindings))
 	}
-	for rowCount < visibleRows {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-		rowCount++
-	}
-
-	if len(bindings) > visibleRows {
-		info := fmt.Sprintf("%d-%d of %d", m.HelpScrollOffset+1, end, len(bindings))
-		lines = append(lines, overlay.Style(bg).Foreground(pal.FgDim).Italic(true).Render("  "+info))
+	if inSearch {
+		before, at, after := m.helpSearch.Parts()
+		p.Field = &kitField{Before: before, At: at, After: after, Count: pos, Hint: "key or action"}
 	} else {
-		lines = append(lines, overlay.Style(bg).Render(" "))
+		p.Note = pos
 	}
+	return m.drawKitPanel("help", p, pal, func(f *ui.Frame, r kcell.Rect) {
+		if subtitle != "" {
+			f.TextCut(r.X, r.Y, subtitle, f.Style(kpMuted, 0), r.W)
+			r.Y += lead
+		}
+		if len(bindings) == 0 {
+			msg := "No matching keybindings"
+			if !inSearch {
+				msg = "No keybindings in this section"
+			}
+			hint := kit.Hint{Key: "?", Label: "close"}
+			if inSearch {
+				hint = kit.Hint{Key: "esc", Label: "clear"}
+			}
+			kit.Empty{Title: msg, Hint: hint}.Draw(f, kcell.Rect{X: r.X, Y: r.Y, W: r.W, H: rows})
+			return
+		}
+		for i := start; i < end; i++ {
+			kitText(f, r.X, r.Y+i-start, r.W, helpBindingRow(bindings[i], keyColW, showCategoryTag, pal, r.W), f.Style(kpSurface, 0))
+		}
+	})
+}
 
-	return strings.Join(lines, "\n")
+func helpKeysText(keys []string) string {
+	return strings.Join(keys, " "+keybindGlyphs().bullet+" ")
 }
 
 func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 	keys := b.Keys
-	badges := overlay.KeyBadges(keys, bg, pal)
-	for len(keys) > 1 && lipgloss.Width(badges) > keyColW {
+	text := helpKeysText(keys)
+	for len(keys) > 1 && lipgloss.Width(text) > keyColW {
 		keys = keys[:len(keys)-1]
-		badges = overlay.KeyBadges(keys, bg, pal)
+		text = helpKeysText(keys)
 	}
-	if len(keys) == 1 && lipgloss.Width(badges) > keyColW {
-		badges = overlay.KeyBadge(overlay.Truncate(keys[0], max(keyColW-2, 1)), pal)
-	}
-	bw := lipgloss.Width(badges)
-	if bw < keyColW {
-		badges += overlay.Style(bg).Render(strings.Repeat(" ", keyColW-bw))
-	}
+	text = overlay.Truncate(text, keyColW)
+	key := overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).
+		Render(chromekit.Fill(text, keyColW, bg))
 
 	tag := ""
 	tagW := 0
 	if showCategoryTag && b.Category != "" {
 		label := helpTabLabel(b.Category)
-		tag = overlay.Style(bg).Foreground(pal.FgMute).Render(label)
-		tagW = lipgloss.Width(label) + 2
+		tag = overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(label)
+		tagW = lipgloss.Width(label) + kitColumnGap
 	}
 
-	descMax := width - keyColW - 2 - tagW
-	desc := overlay.Truncate(b.Description, descMax)
-
-	line := badges + overlay.Style(bg).Render("  ") + overlay.Style(bg).Foreground(pal.Fg).Render(desc)
+	desc := overlay.Truncate(b.Description, max(width-keyColW-kitColumnGap-tagW, 1))
+	line := key + overlay.Style(bg).Render(strings.Repeat(" ", kitColumnGap)) + overlay.Style(bg).Foreground(pal.Fg).Render(desc)
 	if tag != "" {
-		used := lipgloss.Width(line)
-		gap := width - used - lipgloss.Width(tag)
-		if gap > 0 {
+		if gap := width - lipgloss.Width(line) - lipgloss.Width(tag); gap >= kitColumnGap {
 			line += overlay.Style(bg).Render(strings.Repeat(" ", gap)) + tag
 		}
 	}

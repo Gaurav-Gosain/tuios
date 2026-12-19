@@ -360,14 +360,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 		width := m.panelWidth(60)
 		hints := []overlay.Hint{{Key: "r", Label: "reset"}, {Key: "esc", Label: "close"}}
-		rows, hints := m.panelBody(len(statsLines), 0, width, nil, hints)
-		panel := overlay.Panel{
-			Title: "cache stats",
-			Width: width,
-			Body:  clipStyledLines(strings.Join(squeezeLines(statsLines, rows), "\n"), width),
-			Hints: hints,
-		}
-		content, _ := panel.Render(pal)
+		rows, hints := m.kitPanelRows(len(statsLines), 0, true, false, false, m.listHints(hints))
+		content, _ := m.kitLinesPanel("cache-stats", "Cache stats", width, squeezeLines(statsLines, rows), hints, "")
 
 		layers = append(layers, m.centeredBoxLayer(content, config.ZIndexLogs, "cache-stats"))
 	}

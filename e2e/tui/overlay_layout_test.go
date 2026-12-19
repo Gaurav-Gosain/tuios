@@ -165,15 +165,19 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 	if title < 0 {
 		t.Fatalf("no palette on screen\n%s", term.Snapshot())
 	}
-	col, w := longestEdgeRun(s.Line(title + 3))
+	edge := title + 3
+	col, w := longestEdgeRun(s.Line(edge))
+	if w < 20 {
+		edge, col, w = fieldRingBottom(s, title)
+	}
 	if w < 20 {
 		t.Fatalf("no search rule or field edge under the palette's title\n%s", term.Snapshot())
 	}
 	_, rows := s.Size()
-	if r := []rune(s.Line(title + 3)); col < len(r) && r[col] == '▀' {
+	if r := []rune(s.Line(edge)); col < len(r) && r[col] == '▀' {
 		col++
 		first, last := -1, -1
-		for y := title + 4; y < rows; y++ {
+		for y := edge + 1; y < rows; y++ {
 			row := span(s.Line(y), col, col+w)
 			if strings.Contains(row, " close") {
 				break
@@ -192,7 +196,7 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 		return s, col, col + w, first, last
 	}
 	count := -1
-	for y := title + 4; y < rows; y++ {
+	for y := edge + 1; y < rows; y++ {
 		if strings.Contains(s.Line(y), " commands") || strings.TrimSpace(span(s.Line(y), col, col+w)) == "" {
 			count = y
 			break
@@ -201,7 +205,26 @@ func paletteBody(t *testing.T, term *tuitest.Terminal) (s tuitest.Screen, left, 
 	if count < 0 {
 		t.Fatalf("no end to the palette's list\n%s", term.Snapshot())
 	}
-	return s, col, col + w, title + 4, count - 1
+	return s, col, col + w, edge + 1, count - 1
+}
+
+func fieldRingBottom(s tuitest.Screen, title int) (y, col, width int) {
+	for y = title + 1; y <= title+5; y++ {
+		runes := []rune(s.Line(y))
+		for i, r := range runes {
+			if r != '╰' {
+				continue
+			}
+			j := i + 1
+			for j < len(runes) && runes[j] == '─' {
+				j++
+			}
+			if j < len(runes) && runes[j] == '╯' && j-i-1 >= 20 {
+				return y, i, j - i + 1
+			}
+		}
+	}
+	return -1, 0, 0
 }
 
 func checkPaletteGrouped(t *testing.T, term *tuitest.Terminal) {

@@ -68,6 +68,19 @@ To send one verb and print its result:
 tuios connect tuios://buildbox --call list-sessions
 ```
 
+To reach a TCP port on the loopback of the server, as `ssh -L` does:
+
+```bash
+tuios connect tuios://buildbox --forward 8080
+```
+
+The client listens on 127.0.0.1 here, on the same port when it is free, and
+prints the address. `--local PORT` picks the port here, and `--local 0`
+takes any free port. Each connection to that address goes over TRP to the
+port on the server, until you stop the client with Ctrl+C. The server opens
+only ports on its own loopback, and at most 64 forwarded connections for each
+session.
+
 ## Lost connections
 
 When the connection drops, the server keeps the session. The client connects
@@ -155,8 +168,11 @@ key. The client then connects again with what the new line allows.
 **What a client can do.** The server runs no verb before the client proves
 its key. After that, the client can do what the user can do in a tuios
 client on the server: read and type into every pane, run every verb, and
-read and write every file that the user can read and write. Give TRP access
-only to keys that you would give an SSH login.
+read and write every file that the user can read and write, and reach every
+TCP port on the loopback of the server with `--forward`. Give TRP access only
+to keys that you would give an SSH login. A key on a line with
+`no-port-forwarding` either cannot connect over TRP, or connects as a
+link-only key, which opens no forward.
 
 **Agent tokens.** An agent or a script on another machine can use an
 agent token in place of an SSH key. A token gets only what it names, until it
@@ -165,6 +181,9 @@ expires or you revoke it:
 ```sh
 # Read session work and type into its pane build, for 8 hours
 tuios server token create --label ci --grants read,write --session work --pane build --expires 8h
+
+# Reach only port 8080 of this machine with tuios connect --forward
+tuios server token create --label preview --stream forward --port 8080
 
 tuios server token list
 tuios server token revoke ID
@@ -177,7 +196,9 @@ A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
 `files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
 streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
 past the grants, so they need `admin`, and a token with `admin` cannot be
-bound to a session. Every other grant reaches the session of its holder, as
+bound to a session. `--port` limits `forward` to some ports, at most 16.
+Without `--port`, `forward` reaches every port of the loopback, as an SSH
+key does, so it needs `admin` too. Every other grant reaches the session of its holder, as
 for a pane, so it needs `--session`. A token that names nothing grants nothing, so tuios
 refuses to make it. The token is shown once. tuios keeps only its SHA-256, in
 `tokens.json` in the state folder, with mode 0600. Only you, or a pane that
@@ -196,7 +217,9 @@ The server holds each daemon connection of the token to its grants, session
 and panes, as it holds a pane, so its verbs, the panes it types into and its
 events are those of a pane with the same grants. It refuses a stream the
 token does not name: `attach` for `tuios connect` without `--call`,
-`transfer` for `tuios cp`. A token reaches no folder of this machine with
+`transfer` for `tuios cp`, `forward` for `tuios connect --forward`. It
+refuses a forward to a port that is not in the ports of the token, before it
+connects to the port. A token reaches no folder of this machine with
 the `files` grant, since it has no pane folder. Revoke a token, or let it
 expire, and the server ends its sessions within a second, so a resume cannot
 bring them back.

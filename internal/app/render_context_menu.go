@@ -71,12 +71,7 @@ func (m *OS) renderContextMenu() (string, overlay.Geometry) {
 		lines = append(lines, m.contextMenuRow(it, i == cm.List.Cursor, width, bg, pal))
 	}
 
-	panel := overlay.Panel{
-		Title: cm.menuTitle(),
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-	}
-	return panel.Render(pal)
+	return m.kitLinesPanel("context-menu", cm.menuTitle(), width, lines, nil, "")
 }
 
 func (m *OS) contextMenuRows(cm *ContextMenu) (start, visible int) {
@@ -94,7 +89,7 @@ func (m *OS) contextMenuVisible(count int) int {
 	if rh <= 0 {
 		return count
 	}
-	return min(count, max(rh-panelChromeRows, 1))
+	return min(count, max(rh-kitPanelChrome(true, false, false, false, kitBoxed(m.overlayUI())), 1))
 }
 
 func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal chromekit.Palette) string {

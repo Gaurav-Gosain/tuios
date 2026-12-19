@@ -365,7 +365,7 @@ func (m *OS) renderDockString() (string, int) {
 		cut                 string
 	}
 	var itemSpans []itemSpan
-	var centerCustom []dockCustomHit
+	var centerCustom, centerHelp []dockCustomHit
 	relX := 0
 	overflowX0, overflowX1 := 0, 0
 
@@ -377,6 +377,7 @@ func (m *OS) renderDockString() (string, int) {
 			}
 			w := lipgloss.Width(cell)
 			dockItemsStr.WriteString(cell)
+			centerHelp = append(centerHelp, dockCustomHit{X0: relX, X1: relX + w, Name: name})
 			if dockCellClickable(name) {
 				centerCustom = append(centerCustom, dockCustomHit{X0: relX, X1: relX + w, Name: name})
 			}
@@ -440,6 +441,7 @@ func (m *OS) renderDockString() (string, int) {
 	}
 
 	m.dockCustomHits = m.dockCustomHits[:0]
+	m.dockHelpHits = m.dockHelpHits[:0]
 	dockY := m.GetDockbarContentYPosition()
 	m.dockWorkspaceHits = m.dockWorkspaceHits[:0]
 	m.dockWorkspaceArrowHits = m.dockWorkspaceArrowHits[:0]
@@ -483,6 +485,8 @@ func (m *OS) renderDockString() (string, int) {
 			continue
 		}
 		w := lipgloss.Width(chunk)
+		m.dockHelpHits = append(m.dockHelpHits,
+			dockCustomHit{X0: leftX, X1: leftX + w, Y: dockY, Name: name})
 		if custom {
 			m.dockCustomHits = append(m.dockCustomHits,
 				dockCustomHit{X0: leftX, X1: leftX + w, Y: dockY, Name: name})
@@ -517,7 +521,7 @@ func (m *OS) renderDockString() (string, int) {
 		notif, hasNotif = m.dockNotificationBlock(barWidth, rightRoom)
 	}
 
-	var rightCustom []dockCustomHit
+	var rightCustom, rightHelp []dockCustomHit
 
 	var buttons string
 	if hasNotif && m.dockPlan.Has(config.DockComponentButtons) {
@@ -545,7 +549,7 @@ func (m *OS) renderDockString() (string, int) {
 	case len(legend) > 0:
 		rightInfo = renderModeLegend(legend, rightWidth, pal)
 	default:
-		rightInfo, rightCustom = m.renderDockRightCells(rightWidth, sysInfoStyle)
+		rightInfo, rightCustom, rightHelp = m.renderDockRightCells(rightWidth, sysInfoStyle)
 	}
 	if w := lipgloss.Width(rightInfo); w > rightWidth {
 		rightInfo = cellstr.Cut(rightInfo, rightWidth, "")
@@ -591,10 +595,20 @@ func (m *OS) renderDockString() (string, int) {
 			X0: itemsX + h.X0, X1: itemsX + h.X1, Y: itemY, Name: h.Name,
 		})
 	}
+	for _, h := range centerHelp {
+		m.dockHelpHits = append(m.dockHelpHits, dockCustomHit{
+			X0: itemsX + h.X0, X1: itemsX + h.X1, Y: itemY, Name: h.Name,
+		})
+	}
 	rightBlockX := notifX0 + rightWidth - lipgloss.Width(rightInfo)
 	for _, h := range rightCustom {
 		m.dockCustomHits = append(m.dockCustomHits, dockCustomHit{
 			X0: rightBlockX + h.X0, X1: rightBlockX + h.X1, Y: itemY, Name: h.Name, Button: h.Button,
+		})
+	}
+	for _, h := range rightHelp {
+		m.dockHelpHits = append(m.dockHelpHits, dockCustomHit{
+			X0: rightBlockX + h.X0, X1: rightBlockX + h.X1, Y: itemY, Name: h.Name,
 		})
 	}
 

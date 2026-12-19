@@ -91,7 +91,7 @@ func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 		}
 		close := overlay.Hint{Key: "esc", Label: "close"}
 		hints := append(m.keyHints(config.ActionMailNew, "new message"), close)
-		return m.emptyPanel(title, agentMailWidth, agentMailEmptyRows, lines[0], lines[1:], close, hints)
+		return m.emptyPanel("agentmail", title, agentMailWidth, agentMailEmptyRows, lines[0], lines[1:], close, hints)
 	}
 	if len(threads) > 0 {
 		st.List.Cursor = clampInt(st.List.Cursor, 0, len(threads)-1)
@@ -177,7 +177,7 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	if st.Error != "" {
 		extra++
 	}
-	rows, hints := m.panelBody(len(lines)+1, extra, width, nil, hints)
+	rows, hints := m.kitPanelRows(len(lines)+1, extra, true, false, false, m.listHints(hints))
 	body := append([]string{}, lines[:min(len(lines), rows)]...)
 	for len(body) < rows {
 		body = append(body, "")
@@ -187,13 +187,7 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	if st.Error != "" {
 		body = append(body, overlay.Style(bg).Foreground(pal.Warn).Render(overlay.Truncate(st.Error, width)))
 	}
-	panel := overlay.Panel{
-		Title: overlay.Truncate("New message to "+name, max(width-4, 4)),
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel("agentmail", overlay.Truncate("New message to "+name, max(width-4, 4)), width, body, hints, "")
 	m.agentMailDraftAt(geo, rows)
 	return content, geo, nil
 }
@@ -213,7 +207,7 @@ func (m *OS) agentMailDraftLines(prompt string, width int, hints []overlay.Hint)
 		return out
 	}
 	if rh := m.panelRoomHeight(); rh > 0 {
-		room := rh - panelChrome(0, width, nil, hints) - minPanelRows - 2
+		room := rh - kitPanelChrome(true, false, false, len(hints) > 0, kitBoxed(pal)) - minPanelRows - 2
 		if st.Error != "" {
 			room--
 		}
@@ -426,11 +420,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if st.Error != "" {
 		extra++
 	}
-	rows, fitted := m.panelBody(max(len(lines), 6), extra, width, nil, hints)
-	more := len(lines) > rows
-	if more {
-		rows, fitted = m.panelBody(len(lines), extra+1, width, nil, hints)
-	}
+	rows, fitted := m.kitPanelRows(max(len(lines), 6), extra, true, false, false, m.listHints(hints))
 	hints = fitted
 	st.ThreadScroll = clampInt(st.ThreadScroll, 0, max(len(lines)-rows, 0))
 	end := min(st.ThreadScroll+rows, len(lines))
@@ -438,11 +428,9 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	for len(body) < rows {
 		body = append(body, "")
 	}
-	drawn := rows
-	if more {
-		body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
-			Render(fmt.Sprintf("  Lines %d to %d of %d", st.ThreadScroll+1, end, len(lines))))
-		drawn++
+	note := ""
+	if len(lines) > rows {
+		note = fmt.Sprintf("%d-%d of %d", st.ThreadScroll+1, end, len(lines))
 	}
 	if st.Composing {
 		body = append(body, overlay.Rule(width, bg, pal))
@@ -452,15 +440,9 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 		body = append(body, overlay.Style(bg).Foreground(pal.Warn).Render(overlay.Truncate(st.Error, width)))
 	}
 
-	panel := overlay.Panel{
-		Title: overlay.Truncate(title, max(width-4, 4)),
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel("agentmail", overlay.Truncate(title, max(width-4, 4)), width, body, hints, note)
 	if st.Composing {
-		m.agentMailDraftAt(geo, drawn)
+		m.agentMailDraftAt(geo, rows)
 	}
 	view.top, view.visible = st.ThreadScroll, end-st.ThreadScroll
 	view.bodyX, view.bodyY = geo.BodyX, geo.BodyY

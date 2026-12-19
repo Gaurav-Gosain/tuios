@@ -30,35 +30,6 @@ func (m *OS) modalRoomWidth() int {
 	return rw
 }
 
-func (m *OS) panelBodyRows(preferred, extra, width int, tabs []string, hints []overlay.Hint) int {
-	rh := m.panelRoomHeight()
-	if rh <= 0 {
-		return preferred
-	}
-	return max(min(preferred, rh-panelChrome(extra, width, tabs, hints)), minPanelRows)
-}
-
-func panelChrome(extra, width int, tabs []string, hints []overlay.Hint) int {
-	chrome := panelChromeRows + extra
-	if len(tabs) > 0 {
-		chrome += overlay.TabRowCount(tabs, width) + 2
-	}
-	if len(hints) > 0 {
-		chrome += overlay.FooterRowCount(hints)
-	}
-	return chrome
-}
-
-func (m *OS) panelBody(preferred, extra, width int, tabs []string, hints []overlay.Hint) (int, []overlay.Hint) {
-	hints = m.listHints(hints)
-	rows := m.panelBodyRows(preferred, extra, width, tabs, hints)
-	rh := m.panelRoomHeight()
-	if rh <= 0 || len(hints) == 0 || rows+panelChrome(extra, width, tabs, hints) <= rh {
-		return rows, hints
-	}
-	return m.panelBodyRows(preferred, extra, width, tabs, nil), nil
-}
-
 func scrollWindow(scroll, selected, count, visible int) int {
 	if count <= visible {
 		return 0

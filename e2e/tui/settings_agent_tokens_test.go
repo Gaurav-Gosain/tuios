@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -82,7 +83,7 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the form never opened", "Grants", "Streams", "Expires", "1h")
 	keys(tuitest.Down)
 	field("read")
-	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
 	keys(tuitest.Enter)
 	wait("a read token with no session was not refused on the page", "The token was not made", "give the token a session.")
 	if list := storeList(); !strings.Contains(list, "No agent tokens") && strings.Contains(list, "read") {
@@ -90,9 +91,9 @@ func TestSettingsAgentTokens(t *testing.T) {
 	}
 	railShot(t, term, "settings-agent-tokens-refused")
 
-	keys(tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up)
+	keys(tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up)
 	field("ui reader")
-	keys(tuitest.Down, tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
 	field("work")
 	keys(tuitest.Down, tuitest.Down, tuitest.Down)
 	wait("the cursor is not on Make", "ui reader", "work", "Make the token.")
@@ -169,7 +170,7 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the form never opened", "Grants", "Expires")
 	keys(tuitest.Down)
 	field("read")
-	keys(tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down)
 	field("work")
 	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Enter)
 	wait("the second token never showed on the page", "New token", "--token-file.")
@@ -180,6 +181,40 @@ func TestSettingsAgentTokens(t *testing.T) {
 	if s := term.Snapshot(); strings.Contains(s, second) || strings.Contains(s, "New token") {
 		t.Fatalf("ASSERTION: the secret shows again after the settings closed:\n%s", s)
 	}
+
+	keys(tuitest.Enter)
+	wait("the form never opened", "Ports", "Expires")
+	keys(tuitest.Down, tuitest.Down)
+	field("forward")
+	keys(tuitest.Down)
+	field("80x")
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Enter)
+	wait("a port that is not a number was not refused on the page", "The token was not made. Port 80x is not a number.")
+	keys(tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Enter, tuitest.Backspace, tuitest.Backspace, tuitest.Backspace)
+	if err := term.Type("8080"); err != nil {
+		t.Fatal(err)
+	}
+	keys(tuitest.Enter)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
+	wait("the cursor is not on Make", "forward", "8080", "Make the token.")
+	railShot(t, term, "settings-agent-tokens-forward-form")
+	keys(tuitest.Enter)
+	wait("the forward token never showed on the page", "New token", "--token-file.")
+	if list := storeList(); !strings.Contains(list, "forward") || !strings.Contains(list, "8080") {
+		t.Fatalf("ASSERTION: the store does not hold the forward token with its port:\n%s", list)
+	}
+	found := false
+	for range 5 {
+		keys(tuitest.Down)
+		if term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "Ports: 8080.") }, 2*time.Second) == nil {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("ASSERTION: the token list never showed Ports: 8080.\n%s", term.Snapshot())
+	}
+	railShot(t, term, "settings-agent-tokens-forward-list")
 }
 
 func madeSecret(t *testing.T, screen string) string {

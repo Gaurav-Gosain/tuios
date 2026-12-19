@@ -77,7 +77,9 @@ func EdgeBorder() lipgloss.Border {
 	}
 }
 
-func panelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
+// PanelFrame returns the corners and sides of a framed panel: the border
+// style, or rounded at 16 colours when the border style draws nothing.
+func PanelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
 	if pal.Depth == chromekit.Depth16 {
 		return edgeFrame()
 	}

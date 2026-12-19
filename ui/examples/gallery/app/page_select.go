@@ -41,7 +41,7 @@ const selectCode = `func (c *Clicks) Press(x, y int, now time.Time, window time.
 type selectDemo struct {
 	name  kit.Input
 	log   *kit.TextView
-	code  *kit.TextView
+	code  *kit.Code
 	focus int
 	said  string
 	cols  []cell.Rect
@@ -55,9 +55,7 @@ func newSelectDemo() Demo {
 	d.log = kit.NewTextView(selectLog)
 	d.log.ID = hit.Key("gallery.select.log")
 	d.log.Select(len("12:04:31 attach  session tuios-crew, 4 panes\n12:04:31 attach  "), len("12:04:31 attach  session tuios-crew, 4 panes\n12:04:31 attach  reply hook armed for pane 87eaa167\n12:04:32 build   go build"))
-	d.code = kit.NewTextView(selectCode)
-	d.code.ID = hit.Key("gallery.select.code")
-	d.code.Slot = ui.TextMuted
+	d.code = &kit.Code{ID: hit.Key("gallery.select.code"), Name: "code", Source: selectCode, Lang: "go", NoHeader: true}
 	return d
 }
 
@@ -73,12 +71,14 @@ func (d *selectDemo) Update(ev ui.Event) ui.Action {
 			if a := p.Update(ev); a.Used() {
 				if ev.Mouse.Action == ui.Press {
 					d.focus = i
+					d.said = ""
 				}
 				out = a
 			}
 		}
 		return out
 	}
+	d.code.Focused = d.focus == 2
 	a := ps[d.focus].Update(ev)
 	switch a.Kind {
 	case ui.Copy, ui.Cut:
@@ -113,8 +113,9 @@ func (d *selectDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.log.Draw(f, cell.Rect{X: x, Y: y + 2, W: w, H: logH}, st(1))
 	y += logH + 3
 	f.TextCut(x, y, "A code block, read-only", f.Style(ui.TextMuted, 0), w)
-	codeH := min(d.code.Rows(w), max(card.Y+card.H-y-3, 1))
-	d.code.Draw(f, cell.Rect{X: x, Y: y + 2, W: w, H: codeH}, st(2))
+	d.code.Focused = d.focus == 2
+	codeH := min(d.code.Height(w), max(card.Y+card.H-y-3, 1))
+	d.code.Draw(f, cell.Rect{X: x, Y: y + 2, W: w, H: codeH})
 	f.Restore(prev)
 
 	R := d.cols[1]

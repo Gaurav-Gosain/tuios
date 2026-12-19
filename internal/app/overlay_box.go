@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func (m *OS) dialogRows(preferred, chrome int) int {
@@ -40,22 +39,4 @@ func squeezeLines(lines []string, rows int) []string {
 		out = append(out[:len(out)-2], out[len(out)-1])
 	}
 	return out
-}
-
-func clipStyled(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	if ansi.StringWidth(s) <= width {
-		return s
-	}
-	return ansi.Truncate(s, width, "")
-}
-
-func clipStyledLines(s string, width int) string {
-	lines := strings.Split(s, "\n")
-	for i, ln := range lines {
-		lines[i] = clipStyled(ln, width)
-	}
-	return strings.Join(lines, "\n")
 }

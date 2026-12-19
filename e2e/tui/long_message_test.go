@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -169,7 +171,7 @@ func TestMessageViewScrolls(t *testing.T) {
 		t.Fatalf("send prefix N: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(paneRows(s), longHead) && strings.Contains(s.Text(), "Lines 1 to")
+		return strings.Contains(paneRows(s), longHead) && messageAt(s.Text(), 1)
 	}, uiTimeout); err != nil {
 		t.Fatalf("prefix N did not open the message at its first line: %v\n%s", err, term.Snapshot())
 	}
@@ -201,7 +203,7 @@ func TestMessageViewScrolls(t *testing.T) {
 	if err := term.SendKeys("j"); err != nil {
 		t.Fatalf("send j: %v", err)
 	}
-	if err := term.WaitForText("Lines 2 to", uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return messageAt(s.Text(), 2) }, uiTimeout); err != nil {
 		t.Fatalf("j did not move one line: %v\n%s", err, term.Snapshot())
 	}
 
@@ -436,4 +438,8 @@ func TestViewersOverTheRailAndTheLeader(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), longTail) }, uiTimeout); err != nil {
 		t.Fatalf("esc did not reach the view over the rail: %v\n%s", err, term.Snapshot())
 	}
+}
+
+func messageAt(screen string, first int) bool {
+	return regexp.MustCompile(`(^|\s)` + strconv.Itoa(first) + `-\d+ of \d+`).MatchString(screen)
 }
