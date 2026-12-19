@@ -43,6 +43,8 @@ type listOverlay struct {
 	Tabs         []string
 	Tab          int
 	Subtitle     string
+	Status       string
+	Placeholder  string
 }
 
 func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overlay.Hint) {
@@ -61,7 +63,7 @@ func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overla
 	if rh := m.panelRoomHeight(); rh > 0 {
 		boxed := kitBoxed(m.overlayUI())
 		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, len(hints) > 0, boxed) + extra
-		if len(hints) > 0 && rows+chrome > rh {
+		if len(hints) > 0 && min(rows, listOverlayMinRows)+chrome > rh {
 			hints = nil
 			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, false, boxed) + extra
 		}
@@ -99,7 +101,10 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		pos = fmt.Sprintf("%d of %d", n, of)
 	}
 	if cfg.Search {
-		fd := &kitField{Before: cfg.Query, Count: pos}
+		fd := &kitField{Before: cfg.Query, Count: pos, Hint: cfg.Placeholder}
+		if cfg.Status != "" {
+			fd.Count = cfg.Status
+		}
 		if cfg.QueryParts != nil {
 			fd.Before, fd.At, fd.After = cfg.QueryParts()
 		}
@@ -211,6 +216,8 @@ const listOverlayRows = 10
 const (
 	kitSubtitleRows = 3
 	kitColumnGap    = 2
+
+	listOverlayMinRows = 3
 )
 
 func listRowMarker(selected bool) string {

@@ -43,6 +43,7 @@ type kitPanel struct {
 type kitField struct {
 	Before, At, After string
 	Count             string
+	Hint              string
 }
 
 func kitPanelChrome(title, field, tabs, hints, boxed bool) int {
@@ -166,7 +167,7 @@ const kpTabsID = hit.ID(0x6b74)
 func kpTabs(f *ui.Frame, r kcell.Rect, labels []string, active int) (tabs []overlay.Rect, prev, next overlay.Rect) {
 	items := make([]kit.Tab, len(labels))
 	for i, l := range labels {
-		items[i] = kit.Tab{Label: l}
+		items[i] = kit.Tab{Label: overlay.Truncate(l, max(r.W-6, 1))}
 	}
 	t := kit.Tabs{Items: items, Active: active, ID: kpTabsID}
 	t.Draw(f, r)
@@ -208,6 +209,10 @@ func (m *OS) kpField(f *ui.Frame, r kcell.Rect, fd *kitField) {
 	}
 	n := f.Text(x, r.Y, before, st, room-1)
 	f.Set(x+n, r.Y, f.Glyph.Caret, f.Style(kpCaret, 0))
+	if fd.Before+fd.At+fd.After == "" && fd.Hint != "" {
+		f.Text(x+n+1, r.Y, fd.Hint, f.Style(kpCount, 0), room-n-1)
+		return
+	}
 	f.Text(x+n+1, r.Y, fd.At+fd.After, st, room-n-1)
 }
 
@@ -248,7 +253,7 @@ func kitLegible(f *ui.Frame, x, y, w int) {
 	for i := max(x, 0); i < x+w && i < f.Buf.W; i++ {
 		c := f.Buf.At(i, y)
 		st := tab.StyleOf(c.Style)
-		if st.Fg.IsDefault() || st.Bg.IsDefault() {
+		if st.Fg.IsDefault() || st.Bg.IsDefault() || c.Flags == 0 && kitShapeRune(rune(c.Rune)) {
 			continue
 		}
 		fg, bg := kitlook.Color(st.Fg), kitlook.Color(st.Bg)
@@ -259,6 +264,10 @@ func kitLegible(f *ui.Frame, x, y, w int) {
 		c.Style = tab.Style(st)
 		f.Buf.Set(i, y, c)
 	}
+}
+
+func kitShapeRune(r rune) bool {
+	return r >= 0xE0B0 && r <= 0xE0BF || r >= 0x2580 && r <= 0x259F
 }
 
 func kitHintRow(hints []overlay.Hint, room, gap int) []kit.Hint {
