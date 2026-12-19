@@ -4,6 +4,9 @@ import (
 	"image/color"
 	"strings"
 
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui"
+
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -15,6 +18,7 @@ const (
 	keybindVisibleRows = 11
 	keybindKeyColumn   = 20
 	keybindScopeColumn = 18
+	keybindDetailRows  = 4
 )
 
 var keybindHints = []overlay.Hint{
@@ -42,142 +46,59 @@ func keybindGlyphs() keybindMarks {
 	return keybindMarks{dead: "✕", unbound: "○", clash: "▲", ok: " ", live: "◂", bullet: "·"}
 }
 
-type keybindChrome struct {
-	header int
-	count  int
-	detail int
-}
-
-func (c keybindChrome) lines() int {
-	n := c.header + c.count + c.detail
-	if c.detail > 0 {
-		n++
+func (m *OS) keybindOverlay() listOverlay {
+	list := m.keybindList()
+	cfg := listOverlay{
+		Kind:       "keybinds",
+		Title:      "Keybinds",
+		Width:      keybindInnerWidth,
+		MaxVisible: keybindVisibleRows,
+		Tabs:       KeybindTabNames,
+		Tab:        m.KeybindTab,
+		Count:      m.keybindRowCount(),
+		Selected:   list.Cursor,
+		Scroll:     &list.Scroll,
+		EmptyMsg:   m.keybindEmptyMessage(),
+		Hints:      keybindHints,
+		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+			return m.keybindRow(i, selected, bg, pal, width)
+		},
+		DetailFor: func(width int) []string {
+			return describeLines(m.keybindDetail(list.Cursor), "", width, keybindDetailRows, m.overlayUI())
+		},
 	}
-	return n
-}
-
-var keybindShedOrder = []keybindChrome{
-	{header: 2, count: 1, detail: 4},
-	{header: 2, count: 1, detail: 3},
-	{header: 2, count: 1, detail: 2},
-	{header: 2, count: 1, detail: 1},
-	{header: 2, count: 1, detail: 0},
-	{header: 2, count: 0, detail: 0},
-	{header: 0, count: 0, detail: 0},
-}
-
-func (m *OS) keybindLayout() (width, rows int, hints []overlay.Hint, chrome keybindChrome) {
-	width = m.panelWidth(keybindInnerWidth)
-	rh := m.GetRenderHeight()
-	for _, c := range keybindShedOrder {
-		extra := c.lines()
-		rows, hints = m.panelBody(keybindVisibleRows, extra, width, KeybindTabNames, keybindHints)
-		if rh <= 0 || rows+extra+panelChrome(0, width, KeybindTabNames, hints) <= rh {
-			return width, rows, hints, c
-		}
+	if m.KeybindTab == KeybindTabBindings {
+		cfg.Search = true
+		cfg.QueryParts = m.keybinds.lists[KeybindTabBindings].Query.Parts
+	} else {
+		cfg.Subtitle = m.keybindTabSubtitle()
 	}
-	last := keybindShedOrder[len(keybindShedOrder)-1]
-	rows, hints = m.panelBody(keybindVisibleRows, last.lines(), width, KeybindTabNames, keybindHints)
-	return width, rows, hints, last
+	return cfg
 }
 
 func (m *OS) renderKeybindManager() (string, overlay.Geometry, []overlayRowHit) {
+	cfg := m.keybindOverlay()
+	if m.KeybindTab != KeybindTabRecord {
+		_, visible, _ := m.listOverlayLayout(cfg)
+		m.keybindList().Fit(cfg.Count, visible)
+		cfg.Selected = m.keybindList().Cursor
+		return m.renderListOverlay(cfg)
+	}
 	pal := m.overlayUI()
-	width, visible, hints, chrome := m.keybindLayout()
-
-	var lines []string
-	var rows []overlayRowHit
-	rowYOffset := 0
-
-	switch m.KeybindTab {
-	case KeybindTabRecord:
-		lines = m.keybindRecordBody(pal, width, visible, chrome)
-	default:
-		lines, rows, rowYOffset = m.keybindListBody(pal, width, visible, chrome)
+	cfg.Search, cfg.Subtitle = false, ""
+	width, visible, hints := m.listOverlayLayout(cfg)
+	target := kitSubtitleRows + visible + keybindDetailRows + 1
+	if rh := m.panelRoomHeight(); rh > 0 {
+		target = max(min(target, rh-kitPanelChrome(true, false, true, len(hints) > 0, kitBoxed(pal))), 1)
 	}
-
-	panel := overlay.Panel{
-		Title:     "Keybinds",
-		Width:     width,
-		Tabs:      KeybindTabNames,
-		ActiveTab: m.KeybindTab,
-		Body:      strings.Join(lines, "\n"),
-		Hints:     hints,
-	}
-	content, geo := panel.Render(pal)
-
-	for i := range rows {
-		rows[i].Rect.Y0 += geo.BodyY + rowYOffset
-		rows[i].Rect.Y1 += geo.BodyY + rowYOffset
-		rows[i].Rect.X1 = geo.Width
-	}
-	return content, geo, rows
-}
-
-func (m *OS) keybindListBody(pal chromekit.Palette, width, visible int, chrome keybindChrome) ([]string, []overlayRowHit, int) {
-	bg := pal.Surface
-	var lines []string
-
-	cursor := overlay.Style(bg).Foreground(pal.Accent).Render("█")
-	query := m.KeybindQuery()
-	prompt := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("› ")
-	if m.KeybindTab != KeybindTabBindings {
-		prompt = overlay.Style(bg).Foreground(pal.FgMute).Render("  ")
-		query = m.keybindTabSubtitle()
-		cursor = ""
-	}
-	if chrome.header > 0 {
-		filter := overlay.Style(bg).Foreground(pal.Fg).Render(query) + cursor
-		if m.KeybindTab == KeybindTabBindings {
-			before, at, after := m.keybinds.lists[KeybindTabBindings].Query.Parts()
-			filter = overlay.FieldLine(before, at, after, max(width-lipgloss.Width(prompt), 1), bg, pal.Fg)
+	lines := m.keybindRecordBody(pal, width, target)
+	p := kitPanel{Title: cfg.Title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
+	content, geo := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		for i, l := range lines {
+			kitText(f, r.X, r.Y+i, r.W, l, f.Style(kpSurface, 0))
 		}
-		lines = append(lines,
-			prompt+filter,
-			overlay.Rule(width, bg, pal),
-		)
-	}
-	rowYOffset := len(lines)
-
-	count := m.keybindRowCount()
-	list := m.keybindList()
-	list.Fit(count, visible)
-	selected, start := list.Cursor, list.Scroll
-	end := min(start+visible, count)
-
-	var rows []overlayRowHit
-	shown := 0
-	for i := start; i < end; i++ {
-		lines = append(lines, m.keybindRow(i, i == selected, pal, width))
-		rows = append(rows, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: len(lines) - 1 - rowYOffset, X1: width, Y1: len(lines) - rowYOffset},
-			Idx:  i,
-		})
-		shown++
-	}
-	if count == 0 {
-		lines = append(lines, overlay.Empty{Message: m.keybindEmptyMessage(), Hint: overlay.Hint{Key: "esc", Label: "close"}}.Lines(width, visible, bg, pal)...)
-		shown = visible
-	}
-	for shown < visible {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-		shown++
-	}
-
-	if chrome.count > 0 {
-		countLine := " "
-		if count > 0 {
-			countLine = "  " + lipgloss.Sprintf("%d of %d", selected+1, count)
-		}
-		lines = append(lines, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(countLine))
-	}
-
-	if chrome.detail > 0 {
-		lines = append(lines, overlay.Rule(width, bg, pal))
-		lines = append(lines, settingsDescription(m.keybindDetail(selected), width, chrome.detail, pal)...)
-	}
-
-	return lines, rows, rowYOffset
+	})
+	return content, geo, nil
 }
 
 func (m *OS) keybindTabSubtitle() string {
@@ -210,21 +131,17 @@ func (m *OS) keybindEmptyMessage() string {
 	return "No bindings configured"
 }
 
-func (m *OS) keybindRow(i int, selected bool, pal chromekit.Palette, width int) string {
-	var row string
+func (m *OS) keybindRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	switch m.KeybindTab {
 	case KeybindTabConflicts:
-		row = m.keybindConflictRow(i, selected, pal, width)
+		return m.keybindConflictRow(i, selected, bg, pal, width)
 	case KeybindTabGuests:
-		row = m.keybindGuestRow(i, selected, pal, width)
-	default:
-		row = m.keybindBindingRow(i, selected, pal, width)
+		return m.keybindGuestRow(i, selected, bg, pal, width)
 	}
-	return pal.Row(row, width, chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
+	return m.keybindBindingRow(i, selected, bg, pal, width)
 }
 
-func keybindRowChrome(selected bool, mark string, markFg color.Color, pal chromekit.Palette) (color.Color, string) {
-	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
+func keybindRowChrome(selected bool, mark string, markFg, bg color.Color, pal chromekit.Palette) string {
 	marker := "  "
 	if selected {
 		marker = "› "
@@ -232,10 +149,10 @@ func keybindRowChrome(selected bool, mark string, markFg color.Color, pal chrome
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker)
 	left += overlay.Style(bg).Foreground(chromekit.ReadableAt(markFg, bg, chromekit.MarkFloor)).
 		Bold(true).Render(chromekit.Fill(mark, 2, bg))
-	return bg, left
+	return left
 }
 
-func (m *OS) keybindBindingRow(i int, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) keybindBindingRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	all := m.FilteredKeybindRows()
 	if i < 0 || i >= len(all) {
 		return overlay.Style(pal.Surface).Render(" ")
@@ -250,7 +167,7 @@ func (m *OS) keybindBindingRow(i int, selected bool, pal chromekit.Palette, widt
 	case b.Unbound:
 		mark, markFg = glyphs.unbound, pal.FgMute
 	}
-	bg, left := keybindRowChrome(selected, mark, markFg, pal)
+	left := keybindRowChrome(selected, mark, markFg, bg, pal)
 
 	keyFg := pal.AccentBright
 	descFg := pal.FgDim
@@ -280,7 +197,7 @@ func (m *OS) keybindBindingRow(i int, selected bool, pal chromekit.Palette, widt
 		overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(scope)
 }
 
-func (m *OS) keybindConflictRow(i int, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	all := m.KeybindReport().Collisions
 	if i < 0 || i >= len(all) {
 		return overlay.Style(pal.Surface).Render(" ")
@@ -288,7 +205,7 @@ func (m *OS) keybindConflictRow(i int, selected bool, pal chromekit.Palette, wid
 	c := all[i]
 	glyphs := keybindGlyphs()
 
-	bg, left := keybindRowChrome(selected, glyphs.dead, pal.Warn, pal)
+	left := keybindRowChrome(selected, glyphs.dead, pal.Warn, bg, pal)
 
 	keyCol := min(keybindKeyColumn, max(width/3, 8))
 	key := overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).
@@ -313,7 +230,7 @@ func (m *OS) keybindConflictRow(i int, selected bool, pal chromekit.Palette, wid
 		overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(scope)
 }
 
-func (m *OS) keybindGuestRow(i int, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) keybindGuestRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	all := m.KeybindReport().GuestClashes
 	if i < 0 || i >= len(all) {
 		return overlay.Style(pal.Surface).Render(" ")
@@ -321,7 +238,7 @@ func (m *OS) keybindGuestRow(i int, selected bool, pal chromekit.Palette, width 
 	c := all[i]
 	glyphs := keybindGlyphs()
 
-	bg, left := keybindRowChrome(selected, glyphs.clash, pal.Warning, pal)
+	left := keybindRowChrome(selected, glyphs.clash, pal.Warning, bg, pal)
 
 	keyCol := min(keybindKeyColumn, max(width/3, 8))
 	key := overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).
@@ -423,7 +340,7 @@ func scopeShortName(id string) string {
 	return id
 }
 
-func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome keybindChrome) []string {
+func (m *OS) keybindRecordBody(pal chromekit.Palette, width, target int) []string {
 	bg := pal.Surface
 	glyphs := keybindGlyphs()
 	rep := m.KeybindReport()
@@ -437,7 +354,7 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 	add := func(s string) { lines = append(lines, s) }
 	section := func(title string) {
 		add(overlay.Style(bg).Render(" "))
-		add(label.Render("  " + strings.ToUpper(title)))
+		add(label.Render("" + strings.ToUpper(title)))
 	}
 
 	_, bindAction := m.KeybindBindTarget()
@@ -446,37 +363,37 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 	case m.KeybindArmed():
 		add(overlay.Style(bg).Render(" "))
 		add(overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).
-			Render("  Press any key. tuios records it and does not run it."))
-		armed := "  tuios records 1 key. The next key works as normal."
+			Render("Press any key. tuios records it and does not run it."))
+		armed := "tuios records 1 key. The next key works as normal."
 		if bindAction != "" {
-			armed = "  tuios then asks to bind it to " + bindAction + "."
+			armed = "tuios then asks to bind it to " + bindAction + "."
 		}
 		add(head.Render(armed))
 	case key == "":
 		add(overlay.Style(bg).Render(" "))
-		add(head.Render("  Press ctrl+r to record a key and see what tuios already does with it."))
-		add(head.Render("  To bind one, pick an action on the Bindings tab and press ctrl+r there."))
+		add(head.Render("Press ctrl+r to record a key and see what tuios already does with it."))
+		add(head.Render("To bind one, pick an action on the Bindings tab and press ctrl+r there."))
 	default:
 		add(overlay.Style(bg).Render(" "))
-		add(overlay.KeyBadge(key, pal) + overlay.Style(bg).Render("  ") +
+		add(overlay.KeyBadge(key, pal) + overlay.Style(bg).Render("") +
 			head.Render(keybindFateHeadline(fate)))
 		switch {
 		case m.KeybindBound() == key:
 			add(overlay.Style(bg).Foreground(chromekit.Readable(pal.Success, bg)).
-				Render("  " + glyphs.ok + " written to config as " + bindAction))
+				Render("" + glyphs.ok + " written to config as " + bindAction))
 		case bindAction != "":
 			add(overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).
-				Render("  " + overlay.EnterKey() + " bind it to " + bindAction + "   esc  leave it alone"))
+				Render(overlay.EnterKey() + " bind it to " + bindAction + "   esc  leave it alone"))
 		case !fate.Free:
 			add(overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).
-				Render("  ctrl+d  take " + key + " off every action, so the pane gets it"))
+				Render("ctrl+d  take " + key + " off every action, so the pane gets it"))
 		}
 	}
 
 	if key != "" && !m.KeybindArmed() {
 		section("in tuios")
 		if len(fate.Acts) == 0 {
-			add(body.Render("  " + glyphs.ok + " tuios does not use this key in any scope"))
+			add(body.Render("" + glyphs.ok + " tuios does not use this key in any scope"))
 		}
 		for _, a := range fate.Acts {
 			mark := glyphs.ok
@@ -485,17 +402,17 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 				mark = glyphs.dead
 				text = a.Desc + " (dead: " + a.ShadowedBy + " has the key)"
 			}
-			add(body.Render("  "+mark+" ") +
+			add(body.Render(""+mark+" ") +
 				label.Render(chromekit.Fill(scopeShortName(a.Scope), keybindScopeColumn, bg)) +
 				body.Render(overlay.Truncate(text, max(width-keybindScopeColumn-4, 8))))
 		}
 		if fate.SwallowedInTerminal {
 			add(overlay.Style(bg).Foreground(chromekit.ReadableAt(pal.Warning, bg, chromekit.MarkFloor)).
-				Render("  "+glyphs.clash+" ") +
+				Render(""+glyphs.clash+" ") +
 				label.Render(chromekit.Fill("pane", keybindScopeColumn, bg)) +
 				body.Render(overlay.Truncate("taken by tuios: "+fate.SwallowReason, max(width-keybindScopeColumn-4, 8))))
 		} else {
-			add(body.Render("  "+glyphs.ok+" ") +
+			add(body.Render(""+glyphs.ok+" ") +
 				label.Render(chromekit.Fill("pane", keybindScopeColumn, bg)) +
 				head.Render("goes to the program in this pane"))
 		}
@@ -503,7 +420,7 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 		if fate.Ambiguity != "" {
 			section("what a terminal can tell apart")
 			for _, l := range wrapPlain(fate.Ambiguity, max(width-4, 10)) {
-				add(head.Render("  " + l))
+				add(head.Render("" + l))
 			}
 		}
 
@@ -515,7 +432,7 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 					tail = " " + glyphs.live + " runs here now"
 				}
 				add(overlay.Style(bg).Foreground(chromekit.ReadableAt(pal.Warning, bg, chromekit.MarkFloor)).
-					Render("  "+glyphs.clash+" ") +
+					Render(""+glyphs.clash+" ") +
 					label.Render(chromekit.Fill(overlay.Truncate(g.Program, 22), 24, bg)) +
 					body.Render(overlay.Truncate(g.ProgramUse+tail, max(width-28, 8))))
 			}
@@ -529,16 +446,15 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 				continue
 			}
 			for i, l := range wrapPlain(o.Detail, max(width-6, 10)) {
-				lead := "  " + glyphs.bullet + " "
+				lead := glyphs.bullet + " "
 				if i > 0 {
-					lead = "    "
+					lead = "  "
 				}
 				add(head.Render(lead + l))
 			}
 		}
 	}
 
-	target := visible + chrome.lines()
 	for len(lines) < target {
 		add(overlay.Style(bg).Render(" "))
 	}
