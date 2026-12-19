@@ -297,6 +297,8 @@ class InputLog:
         self.next_seq = 1
         self.acked = 0
         self.held: deque[Input] = deque()
+        # The session the seqs count in. Seqs start at 1 in each session (section 7.4).
+        self.session: bytes | None = None
         self._bytes = 0
         self._changed = asyncio.Event()
 
@@ -310,6 +312,20 @@ class InputLog:
         self.held.append(inp)
         self._bytes += len(inp.data)
         return inp
+
+    def bind(self, session: bytes) -> None:
+        """Tie the log to a session.
+
+        When the session is another one (the server did not resume it), the
+        held inputs are numbered again from 1.
+        """
+        old, self.session = self.session, bytes(session)
+        if old is None or old == self.session:
+            return
+        for i, inp in enumerate(self.held):
+            inp.seq = i + 1
+        self.acked = 0
+        self.next_seq = len(self.held) + 1
 
     def ack(self, seq: int) -> None:
         if seq <= self.acked:

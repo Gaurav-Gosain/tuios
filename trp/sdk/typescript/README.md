@@ -96,6 +96,14 @@ const po2 = await c2.nextPaneOutput();       // starts at the offset held
 const in2 = await c2.openInput("p1", { log }); // sends again what was not acknowledged
 ```
 
+Check `c2.resumed`. When it is false, the server no longer holds the session,
+for example after a restart. The seqs of an input log count in one session, so
+`openInput` numbers the held inputs again from 1. To drop the held inputs,
+give `openInput` a new `InputLog`.
+
+Call `close()` on a pane-output stream that you stop reading. Its unread
+bytes hold back the window of the connection.
+
 ## Example
 
 `examples/list-and-read.ts` connects, lists the panes of a session, and reads

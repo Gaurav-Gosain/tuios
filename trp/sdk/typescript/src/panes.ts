@@ -300,6 +300,8 @@ export class InputLog {
   nextSeq = 1n;
   acked = 0n;
   held: Input[] = [];
+  /** The session the seqs count in. Seqs start at 1 in each session (section 7.4). */
+  session: Uint8Array | undefined;
   private bytes = 0;
   private waiters: (() => void)[] = [];
 
@@ -312,6 +314,19 @@ export class InputLog {
     this.held.push(inp);
     this.bytes += data.length;
     return inp;
+  }
+
+  /**
+   * Tie the log to a session. When the session is another one (the server
+   * did not resume it), the held inputs are numbered again from 1.
+   */
+  bind(session: Uint8Array): void {
+    const old = this.session;
+    this.session = session.slice();
+    if (old === undefined || (old.length === session.length && old.every((b, i) => b === session[i]))) return;
+    this.held.forEach((inp, i) => (inp.seq = BigInt(i + 1)));
+    this.acked = 0n;
+    this.nextSeq = BigInt(this.held.length + 1);
   }
 
   ack(seq: bigint): void {

@@ -527,6 +527,7 @@ impl Client {
                 ..Default::default()
             })
             .await?;
+        log.bind(&self.inner.session_id);
         InputStream::open(s, r, log).await
     }
 }
@@ -839,12 +840,14 @@ async fn accept_stream(inner: Arc<Inner>, mut s: quinn::SendStream, r: quinn::Re
             }
         }
         _ => {
+            // Spec 4.1: Error with code PROTOCOL, then close both sides.
             let e = crate::messages::Error {
-                code: ErrorCode::NOT_ALLOWED,
+                code: ErrorCode::PROTOCOL,
                 message: "the client does not take this stream".into(),
             };
             let _ = s.write_all(&frame::encode_message(&e)).await;
             let _ = s.finish();
+            let _ = r.get_mut().stop(0u32.into());
         }
     }
 }
