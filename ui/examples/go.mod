@@ -8,12 +8,12 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	tuios.dev/cell v0.0.0-20261219011234-1b1bde26a1af
 	tuios.dev/loom v0.2.3-0.20261219012741-ef142a12f1fc
-	tuios.dev/plot v0.2.3-0.20261219012524-01588971d11f
+	tuios.dev/plot v0.2.3-0.20261219041907-4de959afdcfd
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261219012615-1ff0f3114dcb
-	tuios.dev/ui/chart v0.0.0-20261219012654-292d665da95f
-	tuios.dev/ui/tea v0.0.0-20261219012748-5543ba21b220
+	tuios.dev/ui v0.0.0-20261219041907-4de959afdcfd
+	tuios.dev/ui/chart v0.0.0-20261219041923-a121986a20b2
+	tuios.dev/ui/tea v0.0.0-20261219041921-1953bff80b8b
 )
 
 require (
