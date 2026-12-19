@@ -118,23 +118,15 @@ func TestRailCustomJSONActions(t *testing.T) {
 	waitRailShows(t, term, "GO-SECOND", "after refresh-dock")
 
 	clickRailRow(t, term, "GO-SECOND")
-	deadline := time.Now().Add(uiTimeout)
-	for focusedPaneID(t, base, "e2e") != second {
-		if time.Now().After(deadline) {
-			t.Fatalf("a click on a focus row did not focus the pane\n%s", term.Snapshot())
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	waitUntil(t, "a click on a focus row focuses the pane", uiTimeout, func() (bool, string) {
+		return focusedPaneID(t, base, "e2e") == second, term.Snapshot()
+	})
 
 	clickRailRow(t, term, "RUN-IT")
-	deadline = time.Now().Add(uiTimeout)
-	for time.Now().Before(deadline) {
-		if data, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(data)) == "done" {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("a click on a run row did not run its command\n%s", term.Snapshot())
+	waitUntil(t, "a click on a run row runs its command", uiTimeout, func() (bool, string) {
+		data, err := os.ReadFile(marker)
+		return err == nil && strings.TrimSpace(string(data)) == "done", term.Snapshot()
+	})
 }
 
 // TestRailCustomJSONErrorRow: a source that writes no row set, or fails,
