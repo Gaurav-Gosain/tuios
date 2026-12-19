@@ -351,7 +351,9 @@ printf '%s|%s|%s|%s|%s|%s\n' "$TUIOS_EVENT" "$TUIOS_SESSION_ID" "$TUIOS_WORKTREE
 	saveFrame(t, term, "worktree-hook-failed")
 	col, row := findOnScreen(t, term, "The after-new-worktree hook")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
-	if err := term.WaitForText(".env: no such file", uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "from tuios") && strings.Contains(s.Text(), "no such file")
+	}, uiTimeout); err != nil {
 		t.Fatalf("the message view did not show the hook's stderr: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "worktree-hook-failed-message")

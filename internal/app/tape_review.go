@@ -254,6 +254,7 @@ func (m *OS) RenderTapeReview() string {
 	label := func(s string) string { return overlay.Style(bg).Foreground(pal.FgDim).Render(s) }
 	value := func(s string) string { return overlay.Style(bg).Foreground(pal.Fg).Render(s) }
 
+	note := ""
 	var lines []string
 	lines = append(lines, label("path  ")+value(tailFit(shortTapePath(r.Path), max(width-6, 1))))
 	lines = append(lines, label("trust ")+tapeStatusLabel(r.Status, r.Changed, bg, pal))
@@ -278,18 +279,11 @@ func (m *OS) RenderTapeReview() string {
 				overlay.Style(code).Foreground(pal.Fg).Render(" "+overlay.Truncate(content[i], width-2)), width, code))
 		}
 		if len(content) > rows {
-			lines = append(lines, overlay.Style(bg).Foreground(pal.FgDim).Italic(true).
-				Render(fmt.Sprintf("  lines %d-%d of %d", start+1, end, len(content))))
+			note = fmt.Sprintf("%d-%d of %d", start+1, end, len(content))
 		}
 	}
 
-	panel := overlay.Panel{
-		Title: "project tape",
-		Width: width,
-		Body:  clipStyledLines(strings.Join(lines, "\n"), width),
-		Hints: tapeReviewHints(r),
-	}
-	out, _ := panel.Render(pal)
+	out, _ := m.kitLinesPanel("tape-review", "Review project tape", width, lines, tapeReviewHints(r), note)
 	return out
 }
 
