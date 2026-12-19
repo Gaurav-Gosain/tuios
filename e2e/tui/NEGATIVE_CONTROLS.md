@@ -9066,16 +9066,18 @@ The controls were run on 2026-10-18 on branch `feat/restart-server`.
 | The version after the restart is the old daemon's | `runRestart`: `rep.After` from the plan's daemon, not the new daemon's hello | `TestRestartServerMovesTheDaemonToTheNewBuild` ("the restart does not say \"The daemon restarted on e2e-sync-next.\"") | **caught** |
 | The sessions after the restart are not read | `runRestart`: `rep.Back = nil` | `TestRestartServerMovesTheDaemonToTheNewBuild` ("the restart does not say \"This session came back: e2e-restart.\"") | **caught** |
 | list-windows marks no agent | `verbListWindows`: the `addResumable` call cut | `TestRestartOffersToResumeTheConversation` ("restart-server --dry-run does not list the agent that can resume") | **caught** |
-| The version notice outlives the restart (Linux, 2026-10-30) | `resumeOnNewDaemon`: the `clearRestartNotice` call cut | `TestRestartServerMovesTheDaemonToTheNewBuild` ("the version notice for the old daemon is still on the dock after restart-server", with "The daemon runs dev. ctrl+b j restarts it." on the dock) | **caught** |
+| The version notice outlives the restart (Linux, 2026-10-30) | `resumeOnNewDaemon`: the `clearRestartNotice` call cut | `TestRestartServerMovesTheDaemonToTheNewBuild` ("the version notice for the old daemon is still on the dock after restart-server", with "The daemon runs another version, dev." on the dock since 2026-12-19) | **caught** |
 
 ## The restart from the app
 
-`TestRestartTheDaemonFromTheVersionNotice` (in `daemon_persistence_test.go`)
+`TestRestartTheDaemonFromThePalette` (in `daemon_persistence_test.go`)
 starts a daemon of this build with a pane that printed history and a pane
 that runs `sleep`. A client of a second build attaches from a path of its own,
 and a third build is renamed onto that path, as an update does. A click on the
 version notice must open the dialog with the program that stops and the three
-versions. The client starts with `--debug new`, and must start again with
+versions. Since 2026-12-19 the palette row "Restart the daemon" opens the
+dialog: the version notice offers the upgrade dialog instead, which
+`upgrade_offer_test.go` covers. The client starts with `--debug new`, and must start again with
 `--debug`. `r` must bring the same client process back, attached to the same
 session, on a daemon of the third build, with both panes, their names and the
 restored history.
@@ -9084,11 +9086,11 @@ The controls were run on 2026-10-18 on branch `feat/restart-daemon-in-app`.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| The restart runs the client's old file | `release.NewestInstalled`: `/proc/self/exe` instead of `os.Executable` | `TestRestartTheDaemonFromTheVersionNotice` ("the dialog does not say \"After restart   e2e-sync-next   (from \"") | **caught** |
-| A click on the notice does nothing | `jumpToNotifTarget`: the `DaemonRestart` case cut | `TestRestartTheDaemonFromTheVersionNotice` ("a click on the notice did not open the dialog") | **caught** |
-| The lost connection ends the client | the `DaemonDisconnectedMsg` case: the `noteRestartDisconnect` check cut | `TestRestartTheDaemonFromTheVersionNotice` ("child exited (code 1) before" the success line) | **caught** |
-| The client does not start again | `runDaemonSessionOn`: the `reattachAfterRestart` call cut | `TestRestartTheDaemonFromTheVersionNotice` ("child exited (code 0) before" the success line) | **caught** |
-| The root's flags are not carried | `carriedFlags`: the root's persistent flags not read | `TestRestartTheDaemonFromTheVersionNotice` ("the client started again without its flags", no `--debug=true`) | **caught** |
+| The restart runs the client's old file | `release.NewestInstalled`: `/proc/self/exe` instead of `os.Executable` | `TestRestartTheDaemonFromThePalette` ("the dialog does not say \"After restart   e2e-sync-next   (from \"") | **caught** |
+| The palette row does nothing | `restart_daemon`: the `OpenDaemonRestart` call cut (2026-12-19) | `TestRestartTheDaemonFromThePalette` ("the palette row did not open the dialog") | **caught** |
+| The lost connection ends the client | the `DaemonDisconnectedMsg` case: the `noteRestartDisconnect` check cut | `TestRestartTheDaemonFromThePalette` ("child exited (code 1) before" the success line) | **caught** |
+| The client does not start again | `runDaemonSessionOn`: the `reattachAfterRestart` call cut | `TestRestartTheDaemonFromThePalette` ("child exited (code 0) before" the success line) | **caught** |
+| The root's flags are not carried | `carriedFlags`: the root's persistent flags not read | `TestRestartTheDaemonFromThePalette` ("the client started again without its flags", no `--debug=true`) | **caught** |
 | The plan is not checked | `runRestartServer`: the `--expect` check cut | `TestRestartServerMovesTheDaemonToTheNewBuild` ("a restart with another plan's digest was not refused", "the refused restart restarted the daemon anyway") | **caught** |
 
 A second client of the daemon's own build now attaches beside the first. It
@@ -9100,9 +9102,9 @@ not reattach. Run on 2026-10-18 on branch `feat/reattach-after-daemon-restart`.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| A lost connection ends the client, as before | the `DaemonDisconnectedMsg` case: the `beginDaemonReconnect` call cut | `TestRestartTheDaemonFromTheVersionNotice` ("the second client did not reattach", "the second client quit (code 1)") | **caught** |
-| The client attaches and keeps its old panes | `resumeOnNewDaemon`: the `rebuildForSessionOn` call cut | `TestRestartTheDaemonFromTheVersionNotice` ("the second client did not reattach with the panes") | **caught** |
-| The restart does not say "restart" | `runRestart`: `kill-server` without `--restart` | `TestRestartTheDaemonFromTheVersionNotice` ("the second client quit (code 1) instead of reattaching") | **caught** |
+| A lost connection ends the client, as before | the `DaemonDisconnectedMsg` case: the `beginDaemonReconnect` call cut | `TestRestartTheDaemonFromThePalette` ("the second client did not reattach", "the second client quit (code 1)") | **caught** |
+| The client attaches and keeps its old panes | `resumeOnNewDaemon`: the `rebuildForSessionOn` call cut | `TestRestartTheDaemonFromThePalette` ("the second client did not reattach with the panes") | **caught** |
+| The restart does not say "restart" | `runRestart`: `kill-server` without `--restart` | `TestRestartTheDaemonFromThePalette` ("the second client quit (code 1) instead of reattaching") | **caught** |
 | The client is deaf to "stop" | `beginDaemonReconnect`: the goodbye check cut | `TestPlainKillServerEndsClientsAtOnce` ("the client did not quit within 1 s of a plain kill-server") | **caught** |
 
 ## Git's timeout test measured from after its own deadline
@@ -19930,7 +19932,7 @@ releases, and presses space. Space opens a preview only when the drag opened
 none, so the wait for a preview fails when the drag opened one.
 ## The restart dialog scrolls a long plan
 
-`TestRestartTheDaemonFromTheVersionNotice` now runs `sleep` in 40 panes of a
+`TestRestartTheDaemonFromThePalette` now runs `sleep` in 40 panes of a
 second session before it opens the dialog, on a terminal of 100 x 40. The plan
 then has 49 lines. The dialog must show "Scroll to see more.", the Cancel row and
 the hints, and page down must bring the last program and "These come back" into

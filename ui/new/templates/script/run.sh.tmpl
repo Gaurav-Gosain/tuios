@@ -1,0 +1,12 @@
+#!/bin/sh
+# {{.Title}}: a shell script that asks with kit.
+set -eu
+
+kit=${KIT:-tuios kit}
+
+name=$($kit input --header "Your name" --placeholder "Ada")
+color=$($kit choose --header "Pick a colour" red green blue)
+if $kit confirm "Print a greeting for $name in $color?"; then
+	$kit spin --title "Thinking" -- sleep 1
+	echo "Hello, $name. You picked $color."
+fi

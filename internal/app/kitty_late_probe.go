@@ -26,7 +26,12 @@ func (m *OS) handleLateKittyProbe(msg tea.Msg) bool {
 	}
 	switch ev := msg.(type) {
 	case uv.PrimaryDeviceAttributesEvent:
-		caps.KittyLate = false
+		if caps.PendingDA1 > 0 {
+			caps.PendingDA1--
+		}
+		if caps.PendingDA1 == 0 {
+			caps.KittyLate = false
+		}
 		return false
 	case uv.KittyGraphicsEvent:
 		if m.Client == ClientSSH || caps.KittyPinned || caps.CellBoundImages {

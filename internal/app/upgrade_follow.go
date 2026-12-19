@@ -18,6 +18,9 @@ type UpgradeExec struct {
 	// Version is the build the upgrade named, for the new client's
 	// --after-upgrade.
 	Version string
+	// CatchUp says no upgrade ran: the person chose to restart this window
+	// on the build the daemon already runs. See upgrade_offer.go.
+	CatchUp bool
 }
 
 func (m *OS) upgradeToFollow() *UpgradeExec {
@@ -68,6 +71,9 @@ func (m *OS) announceUpgradeFollowed() {
 	}
 	m.upgradeAnnounced = true
 	text := "The daemon was upgraded to " + m.followedUpgrade + ". This window runs it too."
+	if m.caughtUp {
+		text = "This window now runs " + m.followedUpgrade + ", the same version as the daemon."
+	}
 	if c, d := m.DaemonClient.BuildMismatch(); c != "" {
 		text = "The daemon was upgraded to " + d + ". This window runs " + c + ": start tuios again to use " + d + "."
 	}

@@ -63,7 +63,7 @@ func (m *OS) calmHolds(notifType, agentState string, target *NotifTarget) bool {
 	if agentState != "" && calmNeedsYou(agentState) {
 		return false
 	}
-	if target.DaemonRestart || target.ClipboardAsk != 0 {
+	if target.DaemonUpgrade || target.ClipboardAsk != 0 {
 		return false
 	}
 	return true

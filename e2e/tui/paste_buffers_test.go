@@ -163,7 +163,7 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "Paste buffers") && strings.Contains(text, "pbalpha42")
+		return strings.Contains(text, "Paste buffers") && strings.Contains(text, "buffer0")
 	}, uiTimeout); err != nil {
 		t.Fatalf("prefix # did not list the buffers: %v\n%s", err, term.Snapshot())
 	}
@@ -192,12 +192,43 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the client holds the keys while the daemon is stopped", 500*time.Millisecond)
 	resume()
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHasLine(s, "CHOSEN-pbalpha42") }, shellTimeout); err != nil {
 		t.Fatalf("ASSERTION: the Enter typed after the chooser's Enter ran the line before the paste: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "paste-buffers-pasted")
+
+	if err := term.SendKeys("echo LOADED-"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("echo LOADED-", shellTimeout); err != nil {
+		t.Fatalf("the pane did not echo the typed line: %v\n%s", err, term.Snapshot())
+	}
+	if err := syscall.Kill(daemon, syscall.SIGSTOP); err != nil {
+		t.Fatalf("stop the daemon: %v", err)
+	}
+	stopped = true
+	if err := term.SendKeys(tuitest.Ctrl('b'), "#"); err != nil {
+		t.Fatalf("send prefix+#: %v", err)
+	}
+	if err := term.WaitForText("Paste buffers", uiTimeout); err != nil {
+		t.Fatalf("prefix # did not open the chooser with the daemon stopped: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys("j"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	pause(t, "the client holds the keys while the daemon is stopped", 500*time.Millisecond)
+	resume()
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHasLine(s, "LOADED-pbalpha42") }, shellTimeout); err != nil {
+		t.Fatalf("ASSERTION: the j and Enter typed while the chooser loaded did not paste the second buffer before the next Enter: %v\n%s", err, term.Snapshot())
+	}
 
 	if out, err := tuiosCLI(t, base, "set-buffer", "-b", "clibuf", "fromcli-xyz"); err != nil {
 		t.Fatalf("set-buffer: %v\n%s", err, out)

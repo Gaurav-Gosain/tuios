@@ -45,7 +45,7 @@ the surface, so it stays when you detach.
 A document is TML text (an XML subset) or TML JSON. Run tuios tml validate to
 check one, and tuios tml render to see it as text before you show it.`,
 	}
-	cmd.AddCommand(newTMLShowCommand(), newTMLCloseCommand(), newTMLValidateCommand(), newTMLRenderCommand(),
+	cmd.AddCommand(newTMLRunCommand(), newTMLShowCommand(), newTMLCloseCommand(), newTMLValidateCommand(), newTMLRenderCommand(),
 		newTMLPatchCommand(), newTMLReplaceCommand(), newTMLGetCommand(), newTMLListCommand())
 	return cmd
 }
@@ -72,7 +72,10 @@ tuios tml close: the value is then not the person's answer.
 With --events the command prints the surface id, then one JSON line for each
 event: an emit action in the document, such as emit('rerun'), and the close,
 which is the last line. A script reads the lines and answers with tuios tml
-patch or tuios tml replace. That makes the script the surface's owner.`,
+patch or tuios tml replace. That makes the script the surface's owner.
+
+tuios tml show never runs commands. A data element and a run action in the
+document do nothing. To run the commands of a file you trust, use tuios tml run.`,
 		Example: `  # Show a report as a popup
   tuios tml show report.tml
 
@@ -148,6 +151,9 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	}
 	if err := checkTMLSource(name, src, os.Stderr); err != nil {
 		return err
+	}
+	if doc, err := tml.Parse(src, nil); err == nil && tml.HasCommands(doc) {
+		fmt.Fprintln(os.Stderr, "This document has commands. tuios tml show does not run them. To run a file you trust, use tuios tml run FILE.")
 	}
 	if o.session, err = localSession("tml show", o.session); err != nil {
 		return err
