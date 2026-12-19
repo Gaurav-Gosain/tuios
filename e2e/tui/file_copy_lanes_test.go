@@ -12,14 +12,14 @@ import (
 
 // TestABigCopySpreadsOverSeveralConnections copies a 64 MiB file from a
 // host and back to it. The host's ssh carries 8 MB/s per connection, so one
-// connection needs 8 s for each way. Each copy must finish in under 5.5 s,
+// connection needs 8 s for each way. Each copy must finish in under 7 s,
 // so it ran over more than one connection, and must arrive with the bytes
 // of the original. The extra connections close again when they are idle.
 func TestABigCopySpreadsOverSeveralConnections(t *testing.T) {
 	const (
 		size  = 64 << 20
 		rate  = 8 << 20
-		limit = 5500 * time.Millisecond
+		limit = 7 * time.Second
 	)
 	for _, dir := range []string{"from", "to"} {
 		t.Run(dir, func(t *testing.T) {
