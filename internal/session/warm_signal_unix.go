@@ -10,9 +10,8 @@ func hangUpWarm(pid int) {
 }
 
 func signalTake(pid int, kind string) {
-	sig := syscall.SIGUSR2
 	if kind == "bash" {
-		sig = syscall.SIGWINCH
+		return
 	}
-	_ = syscall.Kill(pid, sig)
+	_ = syscall.Kill(pid, syscall.SIGUSR2)
 }

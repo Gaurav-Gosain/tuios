@@ -129,12 +129,12 @@ func TestWarmShellsGiveEachPaneItsOwnIdentity(t *testing.T) {
 	for pid, file := range pooled {
 		warmPID, warmFile = pid, file
 	}
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the warm shell draws its prompt and then waits", 500*time.Millisecond)
 	before := procCtxSwitches(warmPID)
-	time.Sleep(3 * time.Second)
-	if woke := procCtxSwitches(warmPID) - before; woke != 0 {
-		t.Fatalf("ASSERTION: the waiting warm shell woke %d times in 3s", woke)
-	}
+	stayTrue(t, "the waiting warm shell does not wake", 3*time.Second, func() (bool, string) {
+		woke := procCtxSwitches(warmPID) - before
+		return woke == 0, fmt.Sprintf("it woke %d times", woke)
+	})
 
 	var ids []string
 	for range 3 {
@@ -228,10 +228,13 @@ func TestWarmShellsSkipAShellWhoseRCReadsThePane(t *testing.T) {
 		lines = strings.Fields(string(data))
 		return len(lines) >= len(want), string(data)
 	})
-	time.Sleep(2 * time.Second)
-	if pooled := warmShells(daemon); len(pooled) != 0 {
-		t.Fatalf("ASSERTION: the daemon keeps warm shells %v for a .bashrc that reads TUIOS_PANE_ID", pooled)
-	}
+	stayTrue(t, "the daemon keeps no warm shell for a .bashrc that reads TUIOS_PANE_ID", 2*time.Second, func() (bool, string) {
+		pooled := warmShells(daemon)
+		for _, w := range warmList(t, base, sess).Windows {
+			delete(pooled, w.PID)
+		}
+		return len(pooled) == 0, fmt.Sprint(pooled)
+	})
 	data, _ := os.ReadFile(filepath.Join(home, "seen"))
 	if got := strings.Split(strings.TrimRight(string(data), "\n"), "\n"); len(got) != len(want) {
 		t.Fatalf("ASSERTION: %d lines in the seen file for %d panes:\n%s", len(got), len(want), data)
@@ -249,7 +252,7 @@ func TestWarmShellsSkipAShellWhoseRCReadsThePane(t *testing.T) {
 	if out, err := tuiosOut(base, "new-window", "-s", sess, "--print-id"); err != nil {
 		t.Fatalf("new-window: %v\n%s", err, out)
 	}
-	waitUntil(t, "ASSERTION: no warm shell after the .bashrc stopped naming TUIOS_PANE_ID", shellTimeout, func() (bool, string) {
+	waitUntil(t, "no warm shell after the .bashrc stopped naming TUIOS_PANE_ID", shellTimeout, func() (bool, string) {
 		pooled := warmShells(daemon)
 		return len(pooled) == 1, fmt.Sprint(pooled)
 	})
@@ -323,7 +326,7 @@ func TestWarmShellsOnAFarDaemon(t *testing.T) {
 	id, warmTook := open("the second pane")
 	t.Logf("far pane to prompt: cold %s, warm %s", coldTook.Round(time.Millisecond), warmTook.Round(time.Millisecond))
 
-	if out, err := tuiosOut(near, "send-text", "-s", "here", "-w", id, "echo \"FARPID=$$\"; echo \"FARID=$TUIOS_PANE_ID\"; echo \"FARWARM=${TUIOS_WARM_ENV-unset}\"\n"); err != nil {
+	if out, err := tuiosOut(near, "send-text", "-s", "here", "-w", id, "echo \"FAR\"\"PID=$$\"; echo \"FAR\"\"ID=$TUIOS_PANE_ID\"; echo \"FAR\"\"WARM=${TUIOS_WARM_ENV-unset}\"\n"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
 	}
 	screen := siWaitScreen(t, near, "here", id, "FARWARM=")

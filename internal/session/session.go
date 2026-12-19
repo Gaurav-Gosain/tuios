@@ -969,6 +969,13 @@ type SessionState struct {
 	// gets. A string rather than a list, so there is nothing to bound: the
 	// daemon reads the first sixteen well-formed entries and ignores the rest.
 	PaneReportPalette string `json:"pane_report_palette,omitempty"`
+	// NextPaneCols and NextPaneRows are the content size the pushing client
+	// would give a new pane on its current workspace now. The daemon keeps a
+	// warm shell at that size, so the next pane can take it. Zero means the
+	// client cannot tell, which is what an older client sends. The daemon
+	// reads them from a push and does not keep them in the session.
+	NextPaneCols int `json:"next_pane_cols,omitempty"`
+	NextPaneRows int `json:"next_pane_rows,omitempty"`
 	// PaneGeometry is the session's agreed intra-box layout arithmetic: the
 	// inputs that decide how the panes' box is partitioned and how much of each
 	// rectangle a guest may draw in. See PaneGeometryState for why it is session
@@ -1325,6 +1332,7 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	warmNext       warmNext
 	preselect      atomic.Int32
 	layoutCycle    atomic.Int32
 	fileClipMu     sync.Mutex

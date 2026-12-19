@@ -35,6 +35,8 @@ const (
 	warmRawMax         = 256 << 10
 	warmRefillAfter    = 150 * time.Millisecond
 	warmFirstFillAfter = 750 * time.Millisecond
+	warmHintSettle     = time.Second
+	warmReadyWait      = 500 * time.Millisecond
 )
 
 var errWarmUnusable = errors.New("warm shell unusable")
@@ -226,18 +228,24 @@ func (p *warmPool) count() int {
 }
 
 func (p *warmPool) take(key string) *warmShell {
+	deadline := time.Now().Add(warmReadyWait)
 	for {
 		p.mu.Lock()
 		list := p.shells[key]
-		if len(list) == 0 || p.closed {
+		starting := p.filling[key] > 0
+		if p.closed || len(list) == 0 && !starting {
 			p.mu.Unlock()
 			return nil
+		}
+		if len(list) == 0 || !list[0].ready() {
+			p.mu.Unlock()
+			if time.Now().After(deadline) {
+				return nil
+			}
+			time.Sleep(5 * time.Millisecond)
+			continue
 		}
 		ws := list[0]
-		if !ws.ready() {
-			p.mu.Unlock()
-			return nil
-		}
 		p.shells[key] = list[1:]
 		p.mu.Unlock()
 		if ws.stop() {

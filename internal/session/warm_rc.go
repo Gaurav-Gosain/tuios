@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
@@ -77,6 +78,7 @@ func (p *warmPool) dropKey(key string) {
 	p.mu.Lock()
 	drop := p.shells[key]
 	delete(p.shells, key)
+	p.recent = slices.DeleteFunc(p.recent, func(k string) bool { return k == key })
 	if t := p.delayed[key]; t != nil {
 		t.Stop()
 		delete(p.delayed, key)

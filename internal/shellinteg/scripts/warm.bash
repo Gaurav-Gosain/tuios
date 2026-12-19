@@ -3,7 +3,7 @@
 if [[ -n ${TUIOS_WARM_ENV-} ]]; then
     __tuios_warm=$TUIOS_WARM_ENV
     builtin unset TUIOS_WARM_ENV
-    __tuios_warm_trap=$(builtin trap -p WINCH)
+    __tuios_warm_trap=$(builtin trap -p DEBUG)
 
     __tuios_warm_take() {
         [[ -n ${__tuios_warm-} && -r $__tuios_warm ]] || return 0
@@ -13,17 +13,16 @@ if [[ -n ${TUIOS_WARM_ENV-} ]]; then
         if [[ -n $__tuios_warm_trap ]]; then
             builtin eval "$__tuios_warm_trap"
         else
-            builtin trap - WINCH
+            builtin trap - DEBUG
         fi
         builtin unset __tuios_warm_trap
         return 0
     }
 
-    # bash runs the WINCH trap at the prompt, and no other trap: readline
-    # handles SIGWINCH itself. The user's WINCH trap is put back after the
-    # take, so it never sees this signal. PS0 and PROMPT_COMMAND cannot
-    # export a variable to the command that runs next, so the trap is the
-    # path that counts. The DEBUG trap is left to the user's setup.
-    builtin trap '__tuios_warm_take' WINCH
+    # bash runs no trap but WINCH at the prompt, and a WINCH there redraws
+    # the prompt on a new line. tuios sends no signal to bash: the DEBUG trap
+    # reads the file before the first command runs. The user's DEBUG trap is
+    # put back after that.
+    builtin trap '__tuios_warm_take' DEBUG
     : >|"$__tuios_warm.ready"
 fi

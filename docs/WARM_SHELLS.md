@@ -25,6 +25,14 @@ A pane that runs a command never gets a warm shell. A pane that does not match
 starts its shell the usual way. The daemon keeps shells for the two requests
 that it saw last. It starts a new shell after a pane takes one.
 
+In a tiled layout, each new pane has a different size. The client tells the
+daemon the size of the next pane on the workspace on screen. The daemon keeps
+the warm shell at that size. When the layout, the workspace or the size of
+the terminal changes, the daemon stops the warm shell and starts one at the
+new size. It waits until the layout is still for one second, so a burst of
+changes starts no shells. A pane that you open within that second starts its
+shell the usual way.
+
 The bash, zsh and fish shells can wait in the pool. Other shells always start
 the usual way.
 
@@ -48,10 +56,9 @@ These variables name the pane. A waiting shell does not have them:
 - the `HERDR_*` variables
 
 When a pane takes a shell, the daemon writes these variables to a file that
-only you can read. Then it sends a signal to the shell: `SIGWINCH` to bash, and
-`SIGUSR2` to zsh and fish. A hook in the shell reads the file before the next
-prompt or the first command. Your own `WINCH` trap in bash does not see this
-signal.
+only you can read. It sends `SIGUSR2` to zsh and fish, and a hook reads the
+file at once. In bash, the `DEBUG` trap reads the file before the first command.
+The hook puts your own `DEBUG` trap back after that.
 Then the hook deletes the file.
 
 The daemon gives a waiting shell `TUIOS_WARM_ENV`, the path of this file.

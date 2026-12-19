@@ -35,7 +35,7 @@ func WarmKind(path string) string {
 // Warm turns cmd, a shell command built the way a pane's shell is built, into
 // the command of a warm shell: a shell started ahead of time that reads its
 // pane variables from envFile once a pane takes it. The shell's warm hook
-// reads the file on SIGWINCH (bash) or SIGUSR2 (zsh, fish), before its next prompt, or before its first
+// reads the file on SIGUSR2 (zsh, fish) or in its DEBUG trap (bash), before its next prompt, or before its first
 // command. It reports false for a shell it cannot set up, and cmd is then
 // unchanged.
 //

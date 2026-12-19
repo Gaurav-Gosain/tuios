@@ -37,6 +37,7 @@ func (m *OS) BuildSessionState() *session.SessionState {
 		BaseVersion:      m.DaemonStateVersion,
 	}
 	state.PaneReportBg, state.PaneReportFg, state.PaneReportPalette = m.paneReportHex()
+	state.NextPaneCols, state.NextPaneRows, _ = m.newPaneContentSize()
 
 	windowAnimations := make(map[*terminal.Window]*ui.Animation)
 	for _, anim := range m.Animations {

@@ -149,6 +149,9 @@ func TestWarmPoolFillsTakesAndDrains(t *testing.T) {
 	if err := ws.hand(append(slices.Clone(ws.env), envvars.PaneID+"=pane-1"), 80, 24, 0, 0); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := ws.pty.Write([]byte("true\r")); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		if _, err := os.Stat(ws.envFile); os.IsNotExist(err) {
 			break
@@ -174,22 +177,6 @@ func TestWarmPoolFillsTakesAndDrains(t *testing.T) {
 	if n := p.count(); n != 0 {
 		t.Fatalf("ASSERTION: warm_shells = 0 left %d shells", n)
 	}
-}
-
-func splitLines(s string) []string {
-	var out []string
-	for len(s) > 0 {
-		i := 0
-		for i < len(s) && s[i] != '\n' {
-			i++
-		}
-		out = append(out, s[:i])
-		if i < len(s) {
-			i++
-		}
-		s = s[i:]
-	}
-	return out
 }
 
 func TestWarmPoolSkipsAnRCThatReadsThePane(t *testing.T) {
