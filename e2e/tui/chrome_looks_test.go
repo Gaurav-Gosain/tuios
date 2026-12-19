@@ -393,7 +393,7 @@ func checkPaletteCount(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, c
 	}
 	line := []rune(s.Line(countRow))
 	end := min(p.ruleEnd-1, len(line)-1)
-	for back := 0; back < 3 && end < len(line) && line[end] != 's' && !strings.Contains(s.Line(p.titleRow+3), "─"); back++ {
+	for back := 0; back < 3 && end < len(line) && line[end] != 's' && (!strings.Contains(s.Line(p.titleRow+3), "─") || strings.Contains(s.Line(p.titleRow+3), "╰")); back++ {
 		end--
 	}
 	if end >= len(line) || line[end] != 's' {
