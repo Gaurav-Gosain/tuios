@@ -83,7 +83,10 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 		if !o.NavigatorSearching() {
 			return nil
 		}
-		return typed(o.NavigatorPaste)
+		return func(s string) tea.Cmd {
+			o.NavigatorPaste(s)
+			return o.TakeNavigatorCmd()
+		}
 	case o.BufferChooserOpen():
 		return nil
 	case o.ShowCommandPalette:

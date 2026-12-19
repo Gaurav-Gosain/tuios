@@ -145,6 +145,45 @@ func (m *OS) ResizeFocusedWindowHeightTop(deltaPixels int) {
 	m.AdjustTilingNeighbors(focusedWindow, newX, newY, newWidth, newHeight)
 }
 
+// MoveFocusedDivider moves the focused pane's edge on the side of the key, as
+// tmux's resize-pane -L, -R, -U and -D do: dx < 0 moves the left divider left,
+// dx > 0 the right divider right, and dy the top or bottom one. A pane with
+// no neighbour on that side moves its other edge in the same direction, so
+// the shared divider always goes the way of the key. A floating pane and a
+// scrolling column have no shared divider, so they resize as resize_pane_*
+// does.
+func (m *OS) MoveFocusedDivider(dx, dy int) {
+	fw := m.GetFocusedWindow()
+	if !m.AutoTiling || fw == nil || fw.Workspace != m.CurrentWorkspace || fw.Minimized {
+		return
+	}
+	if m.UseScrollingLayout || !m.ResizesWithTiling(fw) {
+		if dx != 0 {
+			m.ResizeFocusedWindowWidth(dx)
+		}
+		if dy != 0 {
+			m.ResizeFocusedWindowHeight(dy)
+		}
+		return
+	}
+	hasLeft := fw.X > m.PaneLeft()+edgeTolerance
+	hasRight := fw.X+fw.Width < m.PaneLeft()+m.PaneWidth()-edgeTolerance
+	hasTop := fw.Y > m.PaneTop()+edgeTolerance
+	hasBottom := fw.Y+fw.Height < m.PaneTop()+m.PaneHeight()-edgeTolerance
+	switch {
+	case dx < 0 && hasLeft, dx > 0 && !hasRight:
+		m.ResizeFocusedWindowWidthLeft(dx)
+	case dx != 0:
+		m.ResizeFocusedWindowWidth(dx)
+	}
+	switch {
+	case dy < 0 && hasTop, dy > 0 && !hasBottom:
+		m.ResizeFocusedWindowHeightTop(dy)
+	case dy != 0:
+		m.ResizeFocusedWindowHeight(dy)
+	}
+}
+
 // SetFocusedWindowWidthPercent resizes the focused window so its width is pct
 // percent of the content region, driving the same edge logic the plain width
 // keys use: a window sized by percentage rather than by a fixed number of
