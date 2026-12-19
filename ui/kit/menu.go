@@ -131,7 +131,6 @@ func (m *Menu) closeSub() {
 		s.closeSub()
 		s.Close(m.now())
 	}
-	m.sub = 0
 }
 
 func (m *Menu) choose(i int) ui.Action {
@@ -327,7 +326,7 @@ func (m *Menu) Draw(f *ui.Frame, bounds cell.Rect) {
 	if faded {
 		fd.end(f, mo.Alpha)
 	}
-	if s := m.SubOpen(); s != nil || (m.sub > 0 && m.Items[m.sub-1].Sub != nil && m.Items[m.sub-1].Sub.Visible(f.Now)) {
+	if s := m.SubOpen(); s != nil || (m.sub > 0 && m.sub-1 < len(m.Items) && m.Items[m.sub-1].Sub != nil && m.Items[m.sub-1].Sub.Visible(f.Now)) {
 		s = m.Items[m.sub-1].Sub
 		s.Anchor = cell.Rect{X: r.X - 1, Y: r.Y + m.sub - 2, W: r.W + 2, H: 1}
 		if s.Prefer == nil {

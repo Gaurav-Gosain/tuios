@@ -480,7 +480,7 @@ func (mp Map) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 				if mark != None {
 					role = mark
 				}
-				g.set(x, y, string(rune(0x2800+int(bits))), role)
+				g.set(x, y, brailleText(bits), role)
 			case Blocks:
 				var roles [2]Role
 				for dy := range 2 {

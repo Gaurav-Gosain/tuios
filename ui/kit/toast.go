@@ -46,6 +46,7 @@ type toastState struct {
 	left    time.Duration
 	held    bool
 	gone    bool
+	closing bool
 	fd      fader
 	rect    cell.Rect
 	closeAt cell.Rect
@@ -62,8 +63,9 @@ type Toasts struct {
 	// Width is the width of a toast. Zero means 36.
 	Width int
 
-	list []toastState
-	last time.Time
+	list  []toastState
+	last  time.Time
+	drawn time.Time
 }
 
 func (t *Toasts) dur(d time.Duration) time.Duration {
@@ -111,6 +113,8 @@ func (t *Toasts) promote(now time.Time) {
 				continue
 			}
 			d := t.dur(s.For)
+			s.p.Drawn(t.drawn)
+			s.slot.Drawn(t.drawn)
 			s.slot.Show(now)
 			if d < 0 {
 				s.p.Show(now)
@@ -128,14 +132,20 @@ func (t *Toasts) prune(now time.Time, lvl motion.Level) {
 	k := 0
 	for i := range t.list {
 		s := t.list[i]
-		if !s.until.IsZero() && !s.held && !s.p.Visible(now) {
-			if s.slot.Shown(now) {
+		if !s.until.IsZero() && !s.held && !s.p.Shown(now) {
+			end := s.p.Settles(now)
+			at := end.Add(-s.p.Dur / 2)
+			if lvl != motion.Full {
+				at = end
+			}
+			if !s.closing && !now.Before(at) {
+				s.closing = true
 				if lvl != motion.Full {
 					s.slot.Dur = 0
 				}
-				s.slot.Hide(s.p.Settles(now))
+				s.slot.Hide(at)
 			}
-			if !s.slot.Visible(now) {
+			if !s.p.Visible(now) && s.closing && !s.slot.Visible(now) {
 				continue
 			}
 		}
@@ -217,7 +227,7 @@ func (t *Toasts) Update(ev ui.Event) ui.Action {
 // comes in and closes after its toast has left, so the others move over
 // the same frames and never jump or overlap.
 func (t *Toasts) Draw(f *ui.Frame, r cell.Rect) {
-	t.last = f.Now
+	t.last, t.drawn = f.Now, f.Now
 	t.prune(f.Now, f.Motion)
 	w := t.Width
 	if w == 0 {

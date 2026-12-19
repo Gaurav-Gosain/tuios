@@ -214,7 +214,7 @@ func (hf half) draw(g *Grid, y, rows, per int, m Mode) {
 				}
 				switch {
 				case bits != 0:
-					g.set(cx, row(b), string(rune(0x2800+int(bits))), hf.rampRole(b, rows))
+					g.set(cx, row(b), brailleText(bits), hf.rampRole(b, rows))
 				case b == 0 && hf.down:
 					g.set(cx, row(b), "⠉", Track)
 				case b == 0:
