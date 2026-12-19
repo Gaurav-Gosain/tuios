@@ -44,8 +44,8 @@ tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIc
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261218134205-1310751152f9 h1:/bv76u+bkL3S0a0i4szixObAwbwZNiVdTi2n9L6jmqA=
 tuios.dev/glint v0.0.0-20261218134205-1310751152f9/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
-tuios.dev/loom v0.2.3-0.20261219082229-cb4d6eab1e66 h1:b0FapeAscwTGPfFJR8825B5HYHnBzKE92UthhRopQXg=
-tuios.dev/loom v0.2.3-0.20261219082229-cb4d6eab1e66/go.mod h1:d1UUeqkzZjMiL5fbR/SeYVAf3qCRtS3BLbWZGmjlQ98=
+tuios.dev/loom v0.2.3-0.20261219165424-7ade18e48906 h1:njY+EqHC9t6uJesNYegEPEFeMPAUfZ+hCDg1SAMUiDQ=
+tuios.dev/loom v0.2.3-0.20261219165424-7ade18e48906/go.mod h1:ZsirTIPCu5nU3qsXtaBuNjaPmNrwt4bfkx8wPPy8AiY=
 tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 h1:ggXF6ealmbI0+DTxmQ9Xhqn+9yddBh2Uxu66apFbAEE=
 tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8/go.mod h1:dXK9Ub+gNzizctHzuXyVBnqJuWJmDrv/QKjy2K8szto=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
@@ -54,7 +54,7 @@ tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 h1:0+tkS6Ts7HczQCMj2SDWYJf
 tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597/go.mod h1:PzlXtx7KOB/bJj+LYKQo3k/pHq1vdJgV/i/BXN7JaHQ=
 tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f h1:Moqq6yKLm1Qgkqv4lJkSdIZcWajBfBkHJJXzaUH+7Yo=
 tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20261219081911-1121d8dc97d8 h1:jPJY9Xka4wa4n/ffvJakkSO+GPdEX9WlSAnOopiSdpY=
-tuios.dev/ui v0.0.0-20261219081911-1121d8dc97d8/go.mod h1:w5IBPg0p/RSh8RCCRbS8mdhN63gN8FAQCtLsdaghAEE=
-tuios.dev/ui/chart v0.0.0-20261219082105-836227e43597 h1:3/4dBO1V+3/6kFzcEka0m1af8VQtwivsM9vcPxtpy0Q=
-tuios.dev/ui/chart v0.0.0-20261219082105-836227e43597/go.mod h1:6UejBBU7Aca0Dp1s/MrULXv8OW8EIOhAVTD1ZUSjubc=
+tuios.dev/ui v0.0.0-20261219165306-46334741efb5 h1:Xa0kCstM6TadNT5gYdFDdbaxJUJUDVT2qw+GQrOzLo8=
+tuios.dev/ui v0.0.0-20261219165306-46334741efb5/go.mod h1:w5IBPg0p/RSh8RCCRbS8mdhN63gN8FAQCtLsdaghAEE=
+tuios.dev/ui/chart v0.0.0-20261219165421-876abe7feaa0 h1:T11FCxAZDzRJah0QWLDkRECGMsqsCfwj+0kM3x6NiyA=
+tuios.dev/ui/chart v0.0.0-20261219165421-876abe7feaa0/go.mod h1:Rj17pwc2l5fSPnZJhMoHvRfGVR7Jw+Qs3ZyR1mBtCKs=
