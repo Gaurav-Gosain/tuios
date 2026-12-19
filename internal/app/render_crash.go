@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -46,17 +47,10 @@ func RenderCrashScreen(report *CrashReport, notice string, width, height int) st
 
 func crashPanel(report *CrashReport, notice string, width, height int, pal chromekit.Palette) string {
 	inner := max(overlay.FitWidth(crashPanelWidth, width), overlay.MinPanelWidth)
-
-	overhead := 4 + overlay.FooterRowCount(crashHints)
-	body := max(height-overhead, 1)
-
-	p := overlay.Panel{
-		Title: "tuios hit a bug",
-		Width: inner,
-		Body:  strings.Join(crashBody(report, notice, inner, body, pal), "\n"),
-		Hints: crashHints,
-	}
-	content, _ := p.Render(pal)
+	boxed := kitpanel.Boxed(pal)
+	body := max(height-kitpanel.Chrome(true, false, false, true, boxed), 1)
+	p := kitpanel.Panel{Title: "tuios hit a bug", Width: inner, Body: body, Hints: crashHints, Boxed: boxed}
+	content, _ := kitpanel.Render(p, pal, overlay.UseNerdFonts(), crashBody(report, notice, inner, body, pal))
 	return content
 }
 

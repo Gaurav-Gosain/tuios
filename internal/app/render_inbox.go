@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -188,13 +189,8 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 		title = inboxGroupTitle(inboxKindForPrompt(pk.Kind))
 		title = strings.TrimSuffix(title, "s")
 	}
-	panel := overlay.Panel{
-		Title: title + ": " + inboxWho(it),
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	panel := kitpanel.Panel{Title: title + ": " + inboxWho(it), Width: width, Body: len(body), Hints: hints, Boxed: kitpanel.Boxed(pal)}
+	content, geo := kitpanel.Render(panel, pal, !m.Settings.NerdFontsOff(), body)
 	return content, geo, nil
 }
 
