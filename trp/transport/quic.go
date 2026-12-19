@@ -77,6 +77,11 @@ func (q *quicConn) HandshakeComplete() <-chan struct{} { return q.c.HandshakeCom
 func (q *quicConn) Used0RTT() bool                     { return q.c.ConnectionState().Used0RTT }
 func (q *quicConn) RTT() time.Duration                 { return q.c.ConnectionStats().SmoothedRTT }
 
+func (q *quicConn) LossStats() (sent, lost uint64) {
+	s := q.c.ConnectionStats()
+	return s.PacketsSent, s.PacketsLost
+}
+
 func (q *quicConn) RTTStats() RTTStats {
 	s := q.c.ConnectionStats()
 	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT}
