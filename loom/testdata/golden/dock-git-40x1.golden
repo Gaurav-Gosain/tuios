@@ -8,7 +8,7 @@ c: fg={57 86 80 255} bg=panel
 d: fg=success bg={57 86 80 255}
 e: fg={87 67 65 255} bg=panel
 f: fg=warning bg={87 67 65 255}
-g: fg=dim bg=panel
+g: fg={168 165 165 255} bg=panel
 === 256 40x1
 | feat/tml ↑2 ●3 ▁▄▂▇▃█              |
 --- styles
@@ -19,7 +19,7 @@ c: fg=edge bg=panel
 d: fg=success bg=edge
 e: fg=success-tint bg=panel
 f: fg=warning bg=success-tint
-g: fg=dim bg=panel
+g: fg=248 bg=panel
 === 16 40x1
 | feat/tml  ↑2   ●3  ▁▄▂▇▃█              |
 --- styles
@@ -27,7 +27,7 @@ g: fg=dim bg=panel
 a: fg=accent
 b: fg=2
 c: fg=3
-d: fg=dim
+d: fg=mute
 === ascii 40x1
 | feat/tml  ↑2   ●3  _~.*-#              |
 --- styles

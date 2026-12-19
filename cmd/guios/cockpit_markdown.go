@@ -8,7 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"tuios.dev/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )

@@ -55,15 +55,19 @@ type Textarea struct {
 	// once, with a notice, so the person reads what is left. NewTextarea
 	// turns it on.
 	StripInvisible bool
-	// HardwareCursor places the terminal's own cursor at the caret instead
-	// of drawing one, for input methods.
-	HardwareCursor bool
+	// Cursor says how the field shows its caret. The zero value uses the
+	// terminal's own cursor when the host shows one, and draws a caret when
+	// it does not.
+	Cursor ui.CursorMode
+	// CursorStyle is the shape and the blink of the caret.
+	CursorStyle ui.CursorStyle
 
-	top     int
-	follow  uint64
-	text    cell.Rect
-	pressed bool
-	thumb   bool
+	blink  blink
+	top    int
+	follow uint64
+	text   cell.Rect
+	press  behavior.Drag
+	thumb  bool
 }
 
 // NewTextarea is a Textarea with chips for pastes over DefaultChipLines
@@ -179,6 +183,8 @@ func (t *Textarea) result(r behavior.Result) ui.Action {
 	switch r.Intent {
 	case behavior.IntentCopy:
 		return ui.Action{Kind: ui.Copy, Text: t.Clip()}
+	case behavior.IntentPaste:
+		return ui.Action{Kind: ui.Paste}
 	case behavior.IntentCut:
 		return ui.Action{Kind: ui.Cut, Text: t.Clip()}
 	case behavior.IntentEdgeUp, behavior.IntentEdgeDown:
@@ -220,23 +226,25 @@ func (t *Textarea) mouse(m ui.Mouse) ui.Action {
 			t.scrollTo(m.Y - r.Y)
 			return ui.Action{Kind: ui.Handled}
 		}
-		t.pressed = true
+		t.press.Press(m.X, m.Y)
 		t.Click(m.Y-r.Y+t.top, m.X-r.X, m.Count, m.Mod&ui.Shift != 0)
 		t.follow = t.Ver()
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Motion && t.pressed:
-		rows := len(t.TextEdit.Rows())
-		switch {
-		case m.Y < r.Y && t.top > 0:
-			t.top--
-		case m.Y >= r.Y+r.H && t.top+r.H < rows:
-			t.top++
+	case m.Action == ui.Motion && t.press.Held:
+		if !t.press.Move(m.X, m.Y) {
+			return ui.Action{Kind: ui.Handled}
 		}
-		t.Drag(m.Y-r.Y+t.top, m.X-r.X)
+		rows := len(t.TextEdit.Rows())
+		switch behavior.Edge(m.Y, r.Y, r.Y+r.H) {
+		case -1:
+			t.top = max(t.top-1, 0)
+		case 1:
+			t.top = min(t.top+1, max(rows-r.H, 0))
+		}
+		t.Drag(min(max(m.Y-r.Y, 0), r.H-1)+t.top, m.X-r.X)
 		t.follow = t.Ver()
 		return ui.Action{Kind: ui.Handled}
-	case m.Action == ui.Release && t.pressed:
-		t.pressed = false
+	case m.Action == ui.Release && t.press.Release():
 		return ui.Action{Kind: ui.Handled}
 	}
 	return ui.Action{}
@@ -274,7 +282,7 @@ func (t *Textarea) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 		st = st&^(token.Hover|token.Focused|token.Pressed) | token.Disabled
 	}
 	focused := st&token.Focused != 0
-	g := well(f, f.G)
+	g := f.Well(f.G)
 	if f.Flat() {
 		flatBox(f, r, focused)
 	} else {
@@ -317,15 +325,18 @@ func flatBox(f *ui.Frame, r cell.Rect, focused bool) {
 func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	tr := t.text
 	rows := t.TextEdit.Rows()
+	c := caretFor(f, focused, t.Cursor, t.CursorStyle, &t.blink, t.Ver())
 	if t.Empty() {
 		t.top = 0
 		x := tr.X
-		if focused && !t.HardwareCursor {
-			f.Set(x, tr.Y, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+		if focused && !c.terminal {
+			if c.drawn {
+				c.past(f, x, tr.Y)
+			}
 			x++
 		}
-		if focused && t.HardwareCursor {
-			f.Cursor(tr.X, tr.Y)
+		if c.terminal {
+			f.CursorStyled(tr.X, tr.Y, c.style)
 		}
 		f.TextCut(x, tr.Y, t.Placeholder, f.Style(slotInputHolder, 0), tr.X+tr.W-x)
 		return
@@ -349,7 +360,6 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	if !focused {
 		selSt = f.Style(slotInputSel, token.Selected)
 	}
-	block := f.Style(slotInputBlock, 0)
 	caretDrawn := false
 	for vr := 0; vr < tr.H && t.top+vr < len(rows); vr++ {
 		row := rows[t.top+vr]
@@ -370,8 +380,8 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 			if sel && on >= lo && on < hi {
 				st = selSt
 			}
-			if focused && !t.HardwareCursor && !sel && on == caret {
-				st = block
+			if c.drawn && !sel && on == caret {
+				st = c.on(f)
 				caretDrawn = true
 			}
 			plain := g.Kind != behavior.GlyphChip && g.Kind != behavior.GlyphTab
@@ -402,10 +412,10 @@ func (t *Textarea) drawRows(f *ui.Frame, focused bool) {
 	if focused && crow >= t.top && crow < t.top+tr.H {
 		cx, cy := tr.X+min(ccol, tr.W), tr.Y+crow-t.top
 		switch {
-		case t.HardwareCursor:
-			f.Cursor(cx, cy)
-		case !caretDrawn && !sel:
-			f.Set(cx, cy, f.Glyph.Caret, f.Style(slotInputCaret, 0))
+		case c.terminal:
+			f.CursorStyled(cx, cy, c.style)
+		case c.drawn && !caretDrawn && !sel:
+			c.past(f, cx, cy)
 		}
 	}
 	t.thumb = len(rows) > tr.H
@@ -435,18 +445,22 @@ func (t *Textarea) drawChip(f *ui.Frame, x, y int, g behavior.Glyph, w int, on b
 
 func (t *Textarea) drawThumb(f *ui.Frame, rows int) {
 	tr := t.text
+	drawThumbAt(f, cell.Rect{X: tr.X + tr.W, Y: tr.Y, W: 1, H: tr.H}, t.top, rows)
+}
+
+func drawThumbAt(f *ui.Frame, tr cell.Rect, top, rows int) {
 	h := tr.H
 	size := max(h*h/rows, 1)
 	pos := 0
 	if rows > h {
-		pos = t.top * (h - size) / (rows - h)
+		pos = top * (h - size) / (rows - h)
 	}
 	gl := f.Glyph.Thumb
 	if gl == 0 || gl == '#' && f.Glyph == &ui.NerdGlyphs {
 		gl = '▐'
 	}
 	st := f.Style(slotThumb, 0)
-	x := tr.X + tr.W
+	x := tr.X
 	for i := range size {
 		f.Set(x, tr.Y+pos+i, gl, st)
 	}

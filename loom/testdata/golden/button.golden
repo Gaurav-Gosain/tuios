@@ -1,11 +1,11 @@
 === truecolor 60x3
 | r  Rerun failed    o  Open log    d  Delete    Off |
 |                                                            |
-|» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
+|» tests  ● needs input  ✓ done  ✕ errored  ● Deploying      |
 --- styles
 |abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeefgnnngf|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|oepppppeeqepppppepppppeereppppeejepppppppeesepppppppppeeeeee|
+|oepppppeeqepppppepppppeereppppeejepppppppeesettttttttteeeeee|
 a: fg=accent bg=panel
 b: bg=accent
 c: fg={255 252 245 255} bg=accent faint
@@ -24,15 +24,16 @@ o: fg=info bg=panel
 p: fg=dim bg=panel
 q: fg=warning bg=panel
 r: fg=success bg=panel
-s: fg=accent-bright bg=panel
+s: fg={138 134 255 255} bg=panel
+t: fg={168 165 165 255} bg=panel
 === 256 60x3
 | r  Rerun failed    o  Open log    d  Delete    Off |
 |                                                            |
-|» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
+|» tests  ● needs input  ✓ done  ✕ errored  ● Deploying      |
 --- styles
 |abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeefgnnngf|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|oepppppeeqepppppepppppeereppppeejepppppppeesepppppppppeeeeee|
+|oepppppeeqepppppepppppeereppppeejepppppppeesettttttttteeeeee|
 a: fg=accent bg=panel
 b: bg=accent
 c: fg=fg bg=accent faint
@@ -51,15 +52,16 @@ o: fg=info bg=panel
 p: fg=dim bg=panel
 q: fg=warning bg=panel
 r: fg=success bg=panel
-s: fg=accent-bright bg=panel
+s: fg=141 bg=panel
+t: fg=248 bg=panel
 === 16 60x3
 | r  Rerun failed   [ o  Open log ]   d  Delete   [ Off ]|
 |                                                            |
-|» tests  ● needs input  ✓ done  ✕ errored  ⠹ Deploying      |
+|» tests  ● needs input  ✓ done  ✕ errored  ● Deploying      |
 --- styles
 |abcbbdddddbddddddba  e f           e  ghihhjjjjjjhg  e eee e|
 |                                                            |
-|k lllll  m lllll lllll  n llll  g lllllll  a lllllllll      |
+|k lllll  m lllll lllll  n llll  g lllllll  a eeeeeeeee      |
 a: fg=accent-bright
 b: bg=accent-bright
 c: fg=pill bg=accent-bright faint
@@ -81,5 +83,5 @@ n: fg=success
 --- styles
 |  a                  a a           a    a            aaaaaaa|
 |                                                            |
-|                                                            |
+|                                             aaaaaaaaa      |
 a: faint

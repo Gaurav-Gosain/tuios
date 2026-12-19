@@ -2281,6 +2281,13 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.ApplyNavigatorLoaded(msg)
 		return m, nil
 
+	case navDeepTickMsg:
+		return m, m.navigatorDeepSearch(msg)
+
+	case NavigatorDeepMsg:
+		m.ApplyNavigatorDeep(msg)
+		return m, nil
+
 	case InboxRespondedMsg:
 		return m, m.applyInboxResponded(msg)
 
@@ -2456,8 +2463,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.MarkAllDirty()
 			if m.AutoTiling {
 				m.TileAllWindows()
-			} else if m.GetLayoutWidth() < oldWidth || m.GetLayoutHeight() < oldHeight {
-				m.ClampWindowsToView()
+			} else {
+				if m.GetLayoutWidth() < oldWidth || m.GetLayoutHeight() < oldHeight {
+					m.ClampWindowsToView()
+				}
+				m.applyPopupRects(false)
 			}
 			m.SyncDaemonPTYDimensions()
 			if sizeChanged && msg.ClientCount > 1 {

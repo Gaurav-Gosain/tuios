@@ -120,6 +120,7 @@ func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS,
 		if len(rawInput) > 0 {
 			recordTerminalKey(o, msg)
 			o.NotePaneKey()
+			o.NoteTyping(msg.String())
 			if !releasedNow {
 				o.NotePaneKeyDown(msg.Code, focusedWindow.ID)
 			}

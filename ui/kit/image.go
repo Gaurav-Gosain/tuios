@@ -1,0 +1,507 @@
+package kit
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"io"
+	"os"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
+	"tuios.dev/ui/token"
+)
+
+var (
+	slotImage        = ui.DefineSlot("image", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
+	slotImageAlt     = ui.DefineSlot("image.alt", ui.Spec{Fg: ui.Muted, Bg: ui.Down})
+	slotImageCaption = ui.DefineSlot("image.caption", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
+	slotImageRing    = ui.DefineSlot("image.ring", ui.Spec{Fg: ui.Ring, Bg: ui.Fill})
+)
+
+// ImageFit is how a picture fills the rect Image draws in.
+type ImageFit uint8
+
+const (
+	// FitContain shows the whole picture, centred, as large as fits.
+	FitContain ImageFit = iota
+	// FitCover fills the rect and cuts the edges that stick out.
+	FitCover
+	// FitActual shows the picture one pixel to one screen pixel, from the
+	// top left, cut to the rect.
+	FitActual
+)
+
+func (f ImageFit) String() string {
+	switch f {
+	case FitCover:
+		return "cover"
+	case FitActual:
+		return "actual size"
+	}
+	return "contain"
+}
+
+// MaxImageBytes is the largest file Image reads.
+const MaxImageBytes = 32 << 20
+
+var imageSerial atomic.Uint64
+
+// Image shows a PNG, JPEG, GIF or WebP picture, from Data, from Path or as
+// a decoded Picture. An animated GIF or PNG plays while it is on screen and
+// motion is full. On a host that shows pixels the picture goes out as kitty
+// graphics, sixel or iTerm2 images. On any other host it is drawn with
+// block glyphs, so it looks the same everywhere cells are shown.
+//
+// Nothing is read or decoded until the picture is first on screen. The
+// decoded pixels are freed once it leaves the screen. The glyphs are kept
+// for the size they were drawn at.
+//
+// Keys: f changes the fit, space plays or pauses an animation, enter
+// activates. A click activates.
+type Image struct {
+	ID   hit.ID
+	Name string
+	// Data, Path and Picture are where the picture comes from. The first set
+	// one is used. Change them through Set, so the picture is read again.
+	Data    []byte
+	Path    string
+	Picture image.Image
+	Fit     ImageFit
+	// Blocks is the glyph set on a host that shows cells only.
+	Blocks Blocks
+	// Alt says what the picture shows. It is drawn when the picture cannot
+	// be, and agents read it.
+	Alt string
+	// Caption is drawn under the picture.
+	Caption string
+	Focused bool
+	// Paused stops an animation at its frame.
+	Paused bool
+
+	serial  uint64
+	ver     uint64
+	cfgDone bool
+	w, h    int
+	format  string
+	err     error
+	clip    *clip
+	timing  *clip
+	cells   cellsCache
+	played  time.Duration
+	since   time.Time
+	playing bool
+	now     time.Time
+	box     cell.Rect
+}
+
+// Set changes the picture to data, path or img, the first one set.
+func (im *Image) Set(data []byte, path string, img image.Image) {
+	im.Data, im.Path, im.Picture = data, path, img
+	im.reset()
+}
+
+func (im *Image) reset() {
+	im.ver++
+	im.cfgDone, im.w, im.h, im.format, im.err = false, 0, 0, "", nil
+	im.clip, im.timing, im.cells = nil, nil, cellsCache{}
+	im.played, im.playing = 0, false
+}
+
+// Release frees the decoded pixels. The frame calls it once the image is
+// off screen.
+func (im *Image) Release() {
+	im.clip = nil
+	im.cells = cellsCache{}
+	if im.playing {
+		im.played += im.now.Sub(im.since)
+		im.playing = false
+	}
+}
+
+func (im *Image) read() ([]byte, error) {
+	if im.Data != nil {
+		return im.Data, nil
+	}
+	if im.Path == "" {
+		return nil, errors.New("no picture")
+	}
+	fh, err := os.Open(im.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer fh.Close()
+	data, err := io.ReadAll(io.LimitReader(fh, MaxImageBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxImageBytes {
+		return nil, errTooLarge
+	}
+	return data, nil
+}
+
+func (im *Image) config() bool {
+	if im.cfgDone {
+		return im.err == nil
+	}
+	im.cfgDone = true
+	if im.Picture != nil {
+		b := im.Picture.Bounds()
+		im.w, im.h, im.format = b.Dx(), b.Dy(), "image"
+		if im.w <= 0 || im.h <= 0 {
+			im.err = errors.New("the picture is empty")
+		}
+		return im.err == nil
+	}
+	data, err := im.read()
+	if err != nil {
+		im.err = err
+		return false
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		im.err = err
+		return false
+	}
+	im.w, im.h, im.format = cfg.Width, cfg.Height, format
+	if im.w <= 0 || im.h <= 0 || im.w > maxImagePixels/im.h {
+		im.err = errTooLarge
+	}
+	return im.err == nil
+}
+
+func (im *Image) decode() *clip {
+	if im.clip != nil || im.err != nil {
+		return im.clip
+	}
+	if im.Picture != nil {
+		im.clip = &clip{frames: []image.Image{im.Picture}}
+		return im.clip
+	}
+	data, err := im.read()
+	if err == nil {
+		im.clip, err = decodeClip(data)
+	}
+	im.err = err
+	return im.clip
+}
+
+// Bounds is the size of the picture in pixels, read from its header. ok is
+// false when the picture cannot be read.
+func (im *Image) Bounds() (w, h int, ok bool) {
+	if !im.config() {
+		return 0, 0, false
+	}
+	return im.w, im.h, true
+}
+
+// Err is why the picture cannot be shown, or nil.
+func (im *Image) Err() error { return im.err }
+
+func (im *Image) natural(f *ui.Frame) (cols, rows int) {
+	cw, ch := f.CellSize()
+	return max(1, (im.w+cw-1)/cw), max(1, (im.h+ch-1)/ch)
+}
+
+func (im *Image) contain(f *ui.Frame, w, h int) (cols, rows int) {
+	cw, ch := f.CellSize()
+	pw, ph := float64(w*cw), float64(h*ch)
+	s := min(pw/float64(im.w), ph/float64(im.h))
+	cols = min(w, max(1, int(float64(im.w)*s/float64(cw)+0.5)))
+	rows = min(h, max(1, int(float64(im.h)*s/float64(ch)+0.5)))
+	return cols, rows
+}
+
+func (im *Image) captionRows() int {
+	if im.Caption == "" {
+		return 0
+	}
+	return 1
+}
+
+// Size is the cells the picture takes inside at most w by h cells: its
+// natural size, made smaller to fit, with the caption under it.
+func (im *Image) Size(f *ui.Frame, w, h int) (cw, ch int) {
+	h -= im.captionRows()
+	if w <= 0 || h <= 0 {
+		return 0, 0
+	}
+	if !im.config() {
+		return min(w, max(ui.Width(im.altText())+2, 12)), min(h, 3) + im.captionRows()
+	}
+	nc, nr := im.natural(f)
+	if nc > w || nr > h {
+		nc, nr = im.contain(f, w, h)
+	}
+	if im.Caption != "" {
+		nc = max(nc, min(w, ui.Width(im.Caption)))
+	}
+	return nc, nr + im.captionRows()
+}
+
+// Height is the rows the picture takes at width w, when it may be as tall
+// as it likes.
+func (im *Image) Height(f *ui.Frame, w int) int {
+	_, h := im.Size(f, w, 1<<14)
+	return h
+}
+
+func (im *Image) altText() string {
+	switch {
+	case im.Alt != "":
+		return im.Alt
+	case im.Path != "":
+		return im.Path
+	}
+	return "picture"
+}
+
+// Animated reports whether the picture has more than one frame. It is
+// known once the picture has been on screen.
+func (im *Image) Animated() bool { return im.timing.animated() }
+
+// Draw draws the picture in r.
+func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
+	im.box = cell.Rect{}
+	if r.Empty() || r.Intersect(f.ClipRect()).Empty() {
+		return
+	}
+	if im.serial == 0 {
+		im.serial = imageSerial.Add(1)
+	}
+	body := r
+	if im.Caption != "" && r.H > 1 {
+		body.H--
+		cs := slotImageCaption
+		if im.Focused {
+			cs = slotImageRing
+		}
+		f.FillSlot(cell.Rect{X: r.X, Y: r.Y + body.H, W: r.W, H: 1}, cs, 0)
+		f.TextCut(r.X, r.Y+body.H, im.Caption, f.Style(cs, 0), r.W)
+	}
+	f.FillSlot(body, slotImage, 0)
+	im.box = body
+	if im.ID != 0 {
+		f.Region(hit.Region{ID: im.ID, Rect: body, Kind: hit.Button, Cursor: hit.CursorPointer, Focusable: true})
+	}
+	defer im.report(f, r)
+	if f.Depth() == token.NoColor || !im.config() {
+		im.drawAlt(f, body)
+		return
+	}
+	dst, src := im.place(f, body)
+	if dst.Empty() {
+		return
+	}
+	if f.Graphics == ui.GraphicsPixels {
+		c := im.decode()
+		if c == nil {
+			im.drawAlt(f, body)
+			return
+		}
+		im.timing = c
+		f.Keep(im)
+		frame := im.frameAt(f, c)
+		f.FillSlot(dst, slotImage, 0)
+		f.Picture(ui.Picture{Rect: dst, Clip: body, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
+	} else {
+		if !im.encode(f, dst, src) {
+			im.drawAlt(f, body)
+			return
+		}
+		f.Keep(im)
+		im.drawCells(f, im.frameAt(f, im.timing), dst, body)
+	}
+	if im.Focused && im.Caption == "" {
+		im.drawFocus(f, body)
+	}
+	if im.timing.animated() && body.W >= 6 && (im.Paused || f.Motion != motion.Full) {
+		Badge(f, body.X+body.W-4, body.Y, "❚❚", ui.Neutral)
+	}
+}
+
+func (im *Image) key(frame int, src image.Rectangle) string {
+	b := make([]byte, 0, 48)
+	b = append(b, "kit.image."...)
+	b = strconv.AppendUint(b, im.serial, 10)
+	b = append(b, '.')
+	b = strconv.AppendUint(b, im.ver, 10)
+	b = append(b, '.')
+	b = strconv.AppendInt(b, int64(frame), 10)
+	for _, v := range [4]int{src.Min.X, src.Min.Y, src.Max.X, src.Max.Y} {
+		b = append(b, '.')
+		b = strconv.AppendInt(b, int64(v), 10)
+	}
+	return string(b)
+}
+
+func (im *Image) place(f *ui.Frame, body cell.Rect) (dst cell.Rect, src image.Rectangle) {
+	src = image.Rect(0, 0, im.w, im.h)
+	switch im.Fit {
+	case FitActual:
+		cols, rows := im.natural(f)
+		cw, ch := f.CellSize()
+		cols, rows = min(cols, body.W), min(rows, body.H)
+		src = image.Rect(0, 0, min(im.w, cols*cw), min(im.h, rows*ch))
+		return cell.Rect{X: body.X, Y: body.Y, W: cols, H: rows}, src
+	case FitCover:
+		cw, ch := f.CellSize()
+		bw, bh := float64(body.W*cw), float64(body.H*ch)
+		s := max(bw/float64(im.w), bh/float64(im.h))
+		sw, sh := min(im.w, int(bw/s+0.5)), min(im.h, int(bh/s+0.5))
+		x0, y0 := (im.w-sw)/2, (im.h-sh)/2
+		return body, image.Rect(x0, y0, x0+max(sw, 1), y0+max(sh, 1))
+	}
+	cols, rows := im.contain(f, body.W, body.H)
+	return cell.Rect{X: body.X + (body.W-cols)/2, Y: body.Y + (body.H-rows)/2, W: cols, H: rows}, src
+}
+
+func crop(img image.Image, src image.Rectangle) image.Image {
+	b := img.Bounds()
+	src = src.Add(b.Min)
+	if src == b {
+		return img
+	}
+	if s, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		return s.SubImage(src)
+	}
+	return img
+}
+
+func (im *Image) frameAt(f *ui.Frame, c *clip) int {
+	if !c.animated() {
+		return 0
+	}
+	im.now = f.Now
+	play := !im.Paused && f.Motion == motion.Full
+	switch {
+	case play && !im.playing:
+		im.playing, im.since = true, f.Now
+	case !play && im.playing:
+		im.played += f.Now.Sub(im.since)
+		im.playing = false
+	}
+	at := im.played
+	if im.playing {
+		at += f.Now.Sub(im.since)
+	}
+	if c.loops > 0 && at >= c.total*time.Duration(c.loops+1) {
+		return len(c.frames) - 1
+	}
+	i, next := c.at(at)
+	if im.playing {
+		f.Wake(f.Now.Add(next))
+	}
+	return i
+}
+
+func (im *Image) encode(f *ui.Frame, dst cell.Rect, src image.Rectangle) bool {
+	st := f.Buf.Tab.StyleOf(f.Style(slotImage, 0))
+	ground := f.Theme.Shown(token.Color(st.Bg))
+	key := cellsKey{cols: dst.W, rows: dst.H, src: src, blocks: im.Blocks, depth: f.Depth(),
+		ground: ground, tab: f.Buf.Tab, gen: f.Buf.Tab.Gen()}
+	if im.cells.key == key && im.cells.frames != nil {
+		return true
+	}
+	c := im.decode()
+	if c == nil {
+		return false
+	}
+	frames := make([][]cell.Cell, len(c.frames))
+	for i, fr := range c.frames {
+		frames[i] = encodeCells(f, fr, src, dst.W, dst.H, im.Blocks, ground)
+	}
+	im.cells = cellsCache{key: key, frames: frames}
+	im.timing = c.timing()
+	im.clip = nil
+	return true
+}
+
+func (im *Image) drawCells(f *ui.Frame, frame int, dst, body cell.Rect) {
+	if frame >= len(im.cells.frames) {
+		return
+	}
+	cells := im.cells.frames[frame]
+	clip := body.Intersect(f.ClipRect())
+	for y := range dst.H {
+		yy := dst.Y + y
+		if yy < clip.Y || yy >= clip.Y+clip.H {
+			continue
+		}
+		for x := range dst.W {
+			xx := dst.X + x
+			if xx < clip.X || xx >= clip.X+clip.W {
+				continue
+			}
+			f.Buf.Set(xx, yy, cells[y*dst.W+x])
+		}
+	}
+}
+
+func (im *Image) drawAlt(f *ui.Frame, r cell.Rect) {
+	f.FillSlot(r, slotImageAlt, 0)
+	st := f.Style(slotImageAlt, 0)
+	text := im.altText()
+	w := min(ui.Width(text), r.W)
+	f.TextCut(r.X+(r.W-w)/2, r.Y+(r.H-1)/2, text, st, r.W)
+	if im.Focused && im.Caption == "" {
+		im.drawFocus(f, r)
+	}
+}
+
+func (im *Image) drawFocus(f *ui.Frame, r cell.Rect) {
+	st := f.Style(slotImageRing, 0)
+	f.Set(r.X, r.Y, f.Glyph.Frame[0], st)
+	f.Set(r.X+r.W-1, r.Y, f.Glyph.Frame[1], st)
+	f.Set(r.X, r.Y+r.H-1, f.Glyph.Frame[2], st)
+	f.Set(r.X+r.W-1, r.Y+r.H-1, f.Glyph.Frame[3], st)
+}
+
+func (im *Image) report(f *ui.Frame, r cell.Rect) {
+	if !f.Reporting() {
+		return
+	}
+	nd := ui.Node{ID: im.ID, Name: im.Name, Kind: "image", Label: im.altText(), Value: im.Caption, Rect: r,
+		Acts: ui.CanPress, Cursor: -1}
+	if im.Focused {
+		nd.Flags |= ui.NodeFocused
+	}
+	if im.err != nil {
+		nd.Value = im.err.Error()
+	}
+	f.Report(&nd)
+}
+
+// Update handles a key or a click.
+func (im *Image) Update(ev ui.Event) ui.Action {
+	switch ev.Kind {
+	case ui.KeyEvent:
+		if !im.Focused {
+			return ui.Action{}
+		}
+		switch {
+		case ev.Is("f"):
+			im.Fit = (im.Fit + 1) % 3
+			return ui.Action{Kind: ui.Change}
+		case ev.Is("space") && im.Animated():
+			im.Paused = !im.Paused
+			return ui.Action{Kind: ui.Change}
+		case ev.Is("enter"):
+			return ui.Action{Kind: ui.Activate}
+		}
+	case ui.MouseEvent:
+		m := ev.Mouse
+		if m.Action == ui.Press && m.Button == ui.Left && inside(im.box, m.X, m.Y) {
+			return ui.Action{Kind: ui.Activate}
+		}
+	}
+	return ui.Action{}
+}

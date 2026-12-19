@@ -217,6 +217,21 @@ func (s *Surface) measureNew(b *box, maxW int) (int, int) {
 	return w, clampSize(h, hlo, hhi)
 }
 
+func gapBefore(kids []*box, i, gap int) int {
+	if gap == 0 || kids[i].parent == nil || !kids[i].parent.formGap {
+		return gap
+	}
+	if welled(kids[i-1]) && welled(kids[i]) {
+		return 0
+	}
+	return gap
+}
+
+func welled(b *box) bool {
+	w, ok := b.w.(*fieldWidget)
+	return ok && w.well()
+}
+
 func (s *Surface) measureCol(kids []*box, inner, gap int) (int, int) {
 	cw, ch := 0, 0
 	for i, k := range kids {
@@ -224,7 +239,7 @@ func (s *Surface) measureCol(kids []*box, inner, gap int) (int, int) {
 		cw = max(cw, kw)
 		ch += kh
 		if i > 0 {
-			ch += gap
+			ch += gapBefore(kids, i, gap)
 		}
 	}
 	return cw, ch
@@ -567,7 +582,11 @@ func (s *Surface) placeLine(b *box, kids []*box, widths []int, in Rect) {
 
 func (s *Surface) colHeights(kids []*box, widths []int, in Rect, gap int) []int {
 	n := len(kids)
-	avail := max(in.Dy()-gap*max(n-1, 0), 0)
+	gaps := 0
+	for i := 1; i < n; i++ {
+		gaps += gapBefore(kids, i, gap)
+	}
+	avail := max(in.Dy()-gaps, 0)
 	items := make([]item, n)
 	for i, k := range kids {
 		lo, hi := bounds(k.minH, k.maxH, avail)
@@ -642,7 +661,7 @@ func (s *Surface) placeCol(b *box, in Rect) {
 	for i, h := range heights {
 		used += h
 		if i > 0 {
-			used += b.gap
+			used += gapBefore(b.kids, i, b.gap)
 		}
 	}
 	y, step := in.Min.Y, 0
@@ -666,7 +685,10 @@ func (s *Surface) placeCol(b *box, in Rect) {
 			x += in.Dx() - widths[i]
 		}
 		s.place(k, rect(x, y, widths[i], heights[i]))
-		y += heights[i] + b.gap + step
+		y += heights[i] + step
+		if i+1 < len(b.kids) {
+			y += gapBefore(b.kids, i+1, b.gap)
+		}
 	}
 }
 

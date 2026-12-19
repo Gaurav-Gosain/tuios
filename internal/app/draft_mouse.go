@@ -4,16 +4,15 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"tuios.dev/ui/behavior"
 )
 
 type draftPress struct {
-	comp  *composer.Model
-	down  bool
-	moved bool
-	at    time.Time
-	x, y  int
-	count int
-	shift bool
+	comp   *composer.Model
+	down   bool
+	moved  bool
+	clicks behavior.Clicks
+	shift  bool
 }
 
 // NoteClickShift records whether shift was held with the click handled next:
@@ -52,14 +51,12 @@ func (m *OS) draftClick(kind string, x, y int) bool {
 		return false
 	}
 	p := &m.draftMouse
-	now := time.Now()
-	if p.comp == d.comp && now.Sub(p.at) <= m.DoubleClickWindow() && y == p.y && abs(x-p.x) <= 1 && p.count < 3 {
-		p.count++
-	} else {
-		p.count = 1
+	if p.comp != d.comp {
+		p.clicks.Reset()
 	}
-	p.comp, p.at, p.x, p.y, p.down, p.moved = d.comp, now, x, y, true, false
-	d.comp.Click(line, col, p.count, p.shift && p.count == 1)
+	n := p.clicks.Press(x, y, time.Now(), m.DoubleClickWindow())
+	p.comp, p.down, p.moved = d.comp, true, false
+	d.comp.Click(line, col, n, p.shift && n == 1)
 	m.cockpitTouch()
 	return true
 }
@@ -77,7 +74,7 @@ func (m *OS) DraftDrag(x, y int) bool {
 		p.down = false
 		return false
 	}
-	if !p.moved && x == p.x && y == p.y {
+	if !p.moved && x == p.clicks.X && y == p.clicks.Y {
 		return true
 	}
 	_, line, col, _, ok := m.draftAt(d.kind, x, y)

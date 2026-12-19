@@ -8,7 +8,7 @@ import (
 	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"tuios.dev/ui/markdown"
 )
 
 type ckMarkerGroup uint8
