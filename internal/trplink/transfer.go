@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"hash"
@@ -75,10 +76,13 @@ const restartedMark = " The bytes kept from the cut transfer were removed, so a 
 
 // SendFile sends the file at path on st, a transfer stream, as transfer id.
 // target is the path the receiver writes, or empty for the receiver to pick.
-// The offer carries the SHA-256 of the file, so the receiver can go on from
-// the bytes it kept from a cut transfer, or say that it holds the file. It
-// returns when the receiver says it wrote the whole file and the hash
-// matches.
+//
+// The offer carries a key, not the SHA-256 of the file, so the first byte
+// goes out at once: the hash is computed beside the send and goes in the
+// TransferEnd. The key names the bytes a receiver keeps from a cut transfer.
+// A receiver whose target has the size of the file answers with the hash of
+// the target; when it matches, no byte is sent. It returns when the receiver
+// says it wrote the whole file and the hash matches.
 func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
@@ -95,14 +99,16 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		return Result{}, errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
 	}
 	res := Result{Size: info.Size()}
-	h := sha256.New()
-	if _, err := io.Copy(h, io.NewSectionReader(f, 0, res.Size)); err != nil {
+	key, err := fileKey(f, info)
+	if err != nil {
 		return res, err
 	}
-	sum := h.Sum(nil)
+	hctx, cancelHash := context.WithCancel(ctx)
+	defer cancelHash()
+	sum := hashFile(hctx, f, res.Size)
 	w := frame.NewWriter(st)
 	r := frame.NewReader(st)
-	offer := msg.TransferOffer{Transfer: id, Name: filepath.Base(path), Size: uint64(res.Size), Mode: uint32(info.Mode().Perm()), MtimeUnixMS: info.ModTime().UnixMilli(), Hash: sum, Path: target}
+	offer := msg.TransferOffer{Transfer: id, Name: filepath.Base(path), Size: uint64(res.Size), Mode: uint32(info.Mode().Perm()), MtimeUnixMS: info.ModTime().UnixMilli(), Key: key, Path: target}
 	if err := w.WriteFrame(frame.TypeTransferOffer, offer.AppendProto(nil)); err != nil {
 		return res, &LinkError{err}
 	}
@@ -117,6 +123,15 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		return res, &TransferError{Msg: errfmt.Errorf("the receiver asked for byte %d of a file of %d bytes", accept.Offset, res.Size).Error()}
 	}
 	res.Offset = int64(accept.Offset)
+	if len(accept.Hash) == sha256.Size && res.Offset == res.Size {
+		got, err := sum(ctx)
+		if err != nil {
+			return res, err
+		}
+		if !bytes.Equal(got, accept.Hash) {
+			res.Offset = 0
+		}
+	}
 	if progress != nil {
 		progress(res.Offset, res.Size)
 	}
@@ -141,7 +156,11 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 			return res, err
 		}
 	}
-	end := msg.TransferEnd{Transfer: id, Hash: sum, Ok: true}
+	got, err := sum(ctx)
+	if err != nil {
+		return res, err
+	}
+	end := msg.TransferEnd{Transfer: id, Hash: got, Ok: true}
 	if err := w.WriteFrame(frame.TypeTransferEnd, end.AppendProto(nil)); err != nil {
 		return res, &LinkError{err}
 	}
@@ -158,6 +177,65 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 	}
 	_ = st.CloseWrite()
 	return res, nil
+}
+
+func hashFile(ctx context.Context, f *os.File, size int64) func(context.Context) ([]byte, error) {
+	done := make(chan struct{})
+	var sum []byte
+	var err error
+	go func() {
+		defer close(done)
+		h := sha256.New()
+		if _, err = io.Copy(h, io.NewSectionReader(f, 0, size)); err == nil {
+			err = ctx.Err()
+		}
+		sum = h.Sum(nil)
+	}()
+	return func(wait context.Context) ([]byte, error) {
+		select {
+		case <-done:
+			return sum, err
+		case <-wait.Done():
+			return nil, wait.Err()
+		}
+	}
+}
+
+const keyEdge = 1 << 20
+
+// KeyOf is the key SendFile puts in the offer of the file at path. The
+// receiver names the bytes it keeps from a cut transfer by the first 8 bytes
+// of it.
+func KeyOf(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return fileKey(f, info)
+}
+
+func fileKey(f *os.File, info fs.FileInfo) ([]byte, error) {
+	h := sha256.New()
+	var meta [16]byte
+	binary.LittleEndian.PutUint64(meta[:8], uint64(info.Size()))
+	binary.LittleEndian.PutUint64(meta[8:], uint64(info.ModTime().UnixNano()))
+	h.Write([]byte("tuios-trp-key-1"))
+	h.Write(meta[:])
+	size := info.Size()
+	if _, err := io.Copy(h, io.NewSectionReader(f, 0, min(size, keyEdge))); err != nil {
+		return nil, err
+	}
+	if size > keyEdge {
+		if _, err := io.Copy(h, io.NewSectionReader(f, max(keyEdge, size-keyEdge), min(keyEdge, size-keyEdge))); err != nil {
+			return nil, err
+		}
+	}
+	return h.Sum(nil), nil
 }
 
 // Resolve picks the path a receiver writes for an offer, or refuses it.
@@ -202,10 +280,17 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	if len(offer.Hash) != 0 && len(offer.Hash) != sha256.Size {
 		return refuse(errors.New("the hash of the offer is not a SHA-256"))
 	}
+	if len(offer.Key) != 0 && len(offer.Key) != sha256.Size {
+		return refuse(errors.New("the key of the offer is not 32 bytes"))
+	}
 	if len(offer.Hash) == sha256.Size && sameFile(target, &offer) {
 		return receiveHeld(w, r, st, &offer, res)
 	}
-	part, release, err := openPart(ctx, target, &offer, func() { st.Abort(0) })
+	name := offer.Hash
+	if len(name) == 0 {
+		name = offer.Key
+	}
+	part, release, err := openPart(ctx, target, name, offer.Size, func() { st.Abort(0) })
 	if err != nil {
 		return refuse(err)
 	}
@@ -220,9 +305,31 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	}()
 	res.Offset = part.size
 	a := msg.TransferAccept{Transfer: offer.Transfer, Offset: uint64(part.size)}
+	var held []byte
+	if len(offer.Hash) == 0 && len(offer.Key) == sha256.Size && part.size == 0 {
+		if sum, ok := targetSum(target, int64(offer.Size)); ok {
+			held = sum
+			a.Offset, a.Hash = offer.Size, sum
+		}
+	}
 	if err := w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil)); err != nil {
 		keep = part.kept
 		return res, &LinkError{err}
+	}
+	var first *frame.Frame
+	if held != nil {
+		f, err := r.Next()
+		if err != nil {
+			return res, &LinkError{err}
+		}
+		if f.Type == frame.TypeTransferEnd {
+			var end msg.TransferEnd
+			if err := end.Unmarshal(f.Body); err != nil {
+				return res, err
+			}
+			return heldEnd(w, r, st, &offer, &end, held, res)
+		}
+		first = &f
 	}
 	h := part.hash
 	at := uint64(part.size)
@@ -231,8 +338,10 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	}
 	var end msg.TransferEnd
 	for {
-		f, err := r.Next()
-		if err != nil {
+		var f frame.Frame
+		if first != nil {
+			f, first = *first, nil
+		} else if f, err = r.Next(); err != nil {
 			keep = part.kept
 			return res, &LinkError{err}
 		}
@@ -348,6 +457,40 @@ func receiveHeld(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *m
 	return res, nil
 }
 
+func heldEnd(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *msg.TransferOffer, end *msg.TransferEnd, sum []byte, res Result) (Result, error) {
+	res.Offset = res.Size
+	if !end.Ok {
+		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
+	}
+	if !bytes.Equal(end.Hash, sum) {
+		return res, fail(w, offer.Transfer, errors.New("the hash at the end of the transfer differs from the hash of the target"))
+	}
+	done := msg.TransferEnd{Transfer: offer.Transfer, Hash: sum, Ok: true}
+	if err := w.WriteFrame(frame.TypeTransferEnd, done.AppendProto(nil)); err != nil {
+		return res, &LinkError{err}
+	}
+	_ = st.CloseWrite()
+	waitPeerClose(r, st)
+	return res, nil
+}
+
+func targetSum(target string, size int64) ([]byte, bool) {
+	f, err := os.Open(target)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return nil, false
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return nil, false
+	}
+	return h.Sum(nil), true
+}
+
 func sameFile(target string, offer *msg.TransferOffer) bool {
 	f, err := os.Open(target)
 	if err != nil {
@@ -436,8 +579,8 @@ func partPrefix(target string, hash []byte) string {
 	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".tuios-trp-"+hex.EncodeToString(hash[:8]))
 }
 
-func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abort func()) (*part, func(), error) {
-	if len(offer.Hash) != sha256.Size {
+func openPart(ctx context.Context, target string, name []byte, size uint64, abort func()) (*part, func(), error) {
+	if len(name) != sha256.Size {
 		f, err := tempBeside(target)
 		if err != nil {
 			return nil, nil, err
@@ -449,7 +592,7 @@ func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abor
 		}
 		return &part{f: f, info: info, hash: sha256.New()}, func() {}, nil
 	}
-	prefix := partPrefix(target, offer.Hash)
+	prefix := partPrefix(target, name)
 	release, err := claim(ctx, prefix, abort)
 	if err != nil {
 		return nil, nil, err
@@ -469,7 +612,7 @@ func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abor
 		}
 	}
 	p.f, p.info = f, info
-	if info.Size() <= int64(offer.Size) {
+	if info.Size() <= int64(size) {
 		n, cerr := io.Copy(p.hash, f)
 		if cerr == nil {
 			p.size = n

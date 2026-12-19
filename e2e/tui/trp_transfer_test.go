@@ -1,7 +1,6 @@
 package tuie2e
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 var trpResumedAt = regexp.MustCompile(`Resumed at byte (\d+) of (\d+)\.`)
@@ -62,6 +62,9 @@ func resumedAt(t *testing.T, what, out string, size int64) int64 {
 //     the copy ends.
 //   - A second copy of the same file sends nothing: the server logs that the
 //     target holds the same bytes.
+//   - A target of the same size with other bytes is not taken as the file:
+//     the offer carries no hash, so the receiver compares the hash of the
+//     target with the hash the sender makes, and the copy sends every byte.
 //   - A kept file with wrong bytes for the hash cannot make a wrong copy: the
 //     receiver finds the mismatch at the end, removes the kept bytes, and the
 //     copy starts again at byte 0 and ends with the right hash.
@@ -126,6 +129,16 @@ func TestTRPResumesACutCopy(t *testing.T) {
 		return strings.Contains(log, "holds the same bytes"), log
 	})
 
+	writeRandomFile(t, filepath.Join(farHome, "up.bin"), size)
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/up.bin"))
+	record("cp big.bin far:/up.bin over a target of the same size with other bytes", out)
+	if err != nil || strings.Contains(out, "Nothing to copy") || strings.Contains(out, "Resumed at byte") {
+		t.Fatalf("ASSERTION: a target of the same size with other bytes was taken as the file, or as kept bytes: %v: %s", err, out)
+	}
+	if got := fileHash(t, filepath.Join(farHome, "up.bin")); got != want {
+		t.Fatalf("ASSERTION: the copy over a target of the same size differs: %s, want %s", got, want)
+	}
+
 	downDir := t.TempDir()
 	down := filepath.Join(downDir, "down.bin")
 	out, err = trpCLI(t, base, cut, "cp", srv.uri("/up.bin"), down)
@@ -148,8 +161,11 @@ func TestTRPResumesACutCopy(t *testing.T) {
 		t.Fatalf("ASSERTION: the server saw a lost link after the download ended, so the last TransferEnd did not reach it:\n%s", log)
 	}
 
-	sum := sha256.Sum256(mustRead(t, src))
-	planted := filepath.Join(farHome, ".planted.bin.tuios-trp-"+hex.EncodeToString(sum[:8])+".part")
+	key, err := trplink.KeyOf(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := filepath.Join(farHome, ".planted.bin.tuios-trp-"+hex.EncodeToString(key[:8])+".part")
 	if err := os.WriteFile(planted, make([]byte, 8<<20), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +189,7 @@ func TestTRPResumesACutCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	victimHash := fileHash(t, victim)
-	link := filepath.Join(farHome, ".linked.bin.tuios-trp-"+hex.EncodeToString(sum[:8])+".part")
+	link := filepath.Join(farHome, ".linked.bin.tuios-trp-"+hex.EncodeToString(key[:8])+".part")
 	if err := os.Symlink(victim, link); err != nil {
 		t.Fatal(err)
 	}
@@ -197,13 +213,4 @@ func TestTRPResumesACutCopy(t *testing.T) {
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("ASSERTION: the planted link is gone or changed, so the receiver used it: %v %v", fi, err)
 	}
-}
-
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return b
 }
