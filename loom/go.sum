@@ -52,5 +52,5 @@ tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b h1:Sl8sFAXe+gHgful/vwiqTcFDo8
 tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/ui v0.0.0-20261219000800-31c65776c073 h1:p+fFseBhnte0e4A+FXojsbR6jNbR83quBGbnlMGV5D0=
 tuios.dev/ui v0.0.0-20261219000800-31c65776c073/go.mod h1:OHor63SXzK4EcFK9ueSV7kq6C6f+zIiumveD7D7KB9E=
-tuios.dev/ui/chart v0.0.0-20261219000800-31c65776c073 h1:5JB7PcSlB9dXPxd3eL5iDdKCGPBDfxPkSAmkAWfCKFU=
-tuios.dev/ui/chart v0.0.0-20261219000800-31c65776c073/go.mod h1:MdCMNPuYECW8d5gllYeye/xGnUNQN/OSR8vvRJR0DRQ=
+tuios.dev/ui/chart v0.0.0-20261219000850-302ec779d91e h1:XDKncCFK3aG0liWjX/ZDnxkiAAf//4Bts9kExS73Ks0=
+tuios.dev/ui/chart v0.0.0-20261219000850-302ec779d91e/go.mod h1:foOaD/A70Qu7lIiFo9O4usoO5TDIjd92fUVknJDUoEc=

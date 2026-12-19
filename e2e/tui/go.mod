@@ -80,8 +80,8 @@ require (
 	tuios.dev/sketch v0.4.1-0.20261218162528-8616df664e11 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261218223924-b3027f7a1a9b // indirect
-	tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b // indirect
-	tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36 // indirect
+	tuios.dev/ui v0.0.0-20261219000800-31c65776c073 // indirect
+	tuios.dev/ui/chart v0.0.0-20261219000800-31c65776c073 // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
