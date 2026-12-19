@@ -60,7 +60,7 @@ tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4L
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
 tuios.dev/ui v0.0.0-20261218230041-0c8f984c00a5 h1:Fxkw6xLOsuVklYCJNwEjz52Khi7xPRhFYaw0iVvLDOQ=
 tuios.dev/ui v0.0.0-20261218230041-0c8f984c00a5/go.mod h1:kBwR8OHolcUZ3gFXftDzO71qbrbgvYPILf+5fYqH75A=
-tuios.dev/ui/chart v0.0.0-20261218230054-aff079c4646e h1:QDL0XC2mLk4IJWh2Ey0HVriOUlxHcuC518GC1oIesEQ=
+tuios.dev/ui/chart v0.0.0-20261218230054-aff079c4646e h1:N3i/KBxtqb+SsY0KRG141QfbLClV07fT1jhXfzyfCeo=
 tuios.dev/ui/chart v0.0.0-20261218230054-aff079c4646e/go.mod h1:qVH7zURnMH7iuq9WLnvMcZHLAL2Zq4MpmiE5dynMBH4=
 tuios.dev/ui/tea v0.0.0-20261218230052-25ed5d37a57f h1:o0g02iiXpgvgUh7THOPSccPzn5vtDAk06KZcB1l3xx4=
 tuios.dev/ui/tea v0.0.0-20261218230052-25ed5d37a57f/go.mod h1:Fo/YMqJZYark4I3lnvSnxpcVAdMG2g8+kYhHbOyWItg=
