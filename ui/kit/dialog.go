@@ -56,6 +56,9 @@ type Dialog struct {
 	Width int
 	// Dismissable lets a click on the scrim dismiss the dialog.
 	Dismissable bool
+	// Hosted leaves the scrim and the drop shadow to the host. Set it when
+	// the host shades the cells under the frame itself.
+	Hosted bool
 	// Focus is the focused field, then button: 0 to Fields+len(Actions)-1.
 	Focus int
 
@@ -173,12 +176,14 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 	r.Y += rise(m)
 	d.rect = r
 	faded := d.fd.begin(f, screen, m.Alpha)
-	f.Scrim(screen)
+	if !d.Hosted {
+		f.Scrim(screen)
+	}
 	f.Region(hit.Region{Rect: screen, ID: d.ID, Kind: hit.Area})
 	if f.Hits != nil {
 		f.Hits.Trap(d.ID)
 	}
-	prev := surface(f, r)
+	prev := raise(f, r, !d.Hosted)
 	x := r.X + 3
 	y := r.Y + 1
 	f.TextCut(x, y, d.Title, f.Style(dialogTitle, 0), inner-6)

@@ -582,9 +582,14 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 	if bodyH == 0 {
 		h--
 	}
-	fw, fh := w+4, h+2
+	edge := 0
+	if pal.Depth == chromekit.Depth16 {
+		edge = 1
+	}
+	fw, fh := w+2*edge, h+2
 	f := m.kit.begin(overlayKindUpgradeOffer, fw, fh, pal, !m.Settings.NerdFontsOff() && !m.Settings.UseASCIIOnly)
-	o.dlg.Draw(f, f.Rect())
+	o.dlg.Hosted = true
+	o.dlg.Draw(f, kcell.Rect{X: edge - 2, W: w + 4, H: fh})
 	content := m.kit.end(overlayKindUpgradeOffer)
 
 	r := o.dlg.Rect()
@@ -596,7 +601,7 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: bx, Y0: by, X1: bx + bw, Y1: by + 1}, Idx: i})
 		bx -= 2
 	}
-	geo := overlay.Geometry{Width: fw, Height: fh, BodyX: 3, BodyY: 1, InnerWidth: inner,
+	geo := overlay.Geometry{Width: fw, Height: fh, BodyX: r.X + 3, BodyY: 1, InnerWidth: inner,
 		TitleBar: overlay.Rect{X0: r.X, Y0: r.Y, X1: r.X + r.W, Y1: r.Y + 2}}
 	return content, geo, hits
 }
