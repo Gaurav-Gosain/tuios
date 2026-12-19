@@ -62,4 +62,4 @@ replace tuios.dev/ui/chart v0.0.0-20261219082105-836227e43597 => ./ui/chart
 
 replace tuios.dev/loom v0.2.3-0.20261219082229-cb4d6eab1e66 => ./loom
 
-replace tuios.dev/ui/cli v0.0.0-20261219082229-cb4d6eab1e66 => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261219082327-2df165733629 => ./ui/cli
