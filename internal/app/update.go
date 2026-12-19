@@ -2149,8 +2149,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 
 	case PasteBuffersLoadedMsg:
-		m.handlePasteBuffersLoaded(msg)
-		return m, nil
+		return m, m.handlePasteBuffersLoaded(msg)
 
 	case PasteBufferDeletedMsg:
 		m.handlePasteBufferDeleted(msg)
