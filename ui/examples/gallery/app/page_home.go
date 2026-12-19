@@ -442,9 +442,7 @@ func (d *homeDemo) drawCard(f *ui.Frame, c cell.Rect, i, gap int, on bool) {
 		}
 	}
 	pv := cell.Rect{X: x, Y: c.Y + cardHead(gap, desc), W: w, H: c.H - cardChrome(gap, desc)}
-	// A preview of a fixed height sits in the middle of the rows it has.
 	if n := d.natural(f, i, w); n > 0 && n < pv.H {
-		pv.Y += (pv.H - n) / 2
 		pv.H = n
 	}
 	if pv.H > 0 && pv.W > 4 {
