@@ -19,6 +19,7 @@ import (
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
 	"tuios.dev/ui/layout"
+	"tuios.dev/ui/motion"
 	uitea "tuios.dev/ui/tea"
 	"tuios.dev/ui/token"
 )
@@ -84,6 +85,12 @@ type Model struct {
 	header       kit.Tabs
 	footer       string
 	slots        []cell.Rect
+	pal          kit.Palette
+	palDo        []navAction
+	motion       motion.Level
+	input        time.Time
+	last         time.Time
+	frameDur     time.Duration
 	clip         bt.Cmd
 	support      bt.ImageSupportMsg
 	cellsOnly    bool
@@ -91,11 +98,15 @@ type Model struct {
 
 // New makes the gallery at w by h cells, on its first page.
 func New(w, h int) *Model {
-	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs"), Name: "pages"}}
+	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs"), Name: "pages"}, motion: motion.Full, input: time.Now()}
 	for i, p := range pages {
 		m.demos[i] = p.New()
+		if a, ok := m.demos[i].(attacher); ok {
+			a.attach(m)
+		}
 		m.header.Items = append(m.header.Items, kit.Tab{Label: p.Name})
 	}
+	m.buildPalette()
 	m.fitted = fitted()
 	m.host = uitea.NewHost(w, h, m.fitted[0][0])
 	return m
@@ -152,6 +163,14 @@ func (m *Model) Agent(post func(ui.Event)) *uiagent.Link {
 // Frame is the frame the model draws into.
 func (m *Model) Frame() *ui.Frame { return m.host.Frame }
 
+var footHints = []kit.Hint{
+	{Key: "ctrl k", Label: "go to", Priority: 4},
+	{Key: "tab", Label: "next page", Priority: 3},
+	{Key: "ctrl t", Label: "theme", Priority: 2},
+	{Key: "ctrl d", Label: "depth", Priority: 1},
+	{Key: "ctrl c", Label: "quit", Priority: 2},
+}
+
 var fitted = sync.OnceValue(fitAll)
 
 func fitAll() [][]*token.Fitted {
@@ -188,6 +207,8 @@ func (m *Model) redraw() bt.Cmd {
 	return m.host.Draw(time.Now(), m.Draw)
 }
 
+const restAfter = 2 * time.Minute
+
 func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	switch msg := msg.(type) {
 	case bt.WindowSizeMsg:
@@ -210,12 +231,16 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 		if !m.host.Tick(msg) {
 			return m, nil
 		}
+		if time.Since(m.input) > restAfter {
+			return m, nil
+		}
 		return m, m.redraw()
 	}
 	ev, ok := m.host.Event(msg)
 	if !ok {
 		return m, nil
 	}
+	m.input = time.Now()
 	if m.handle(ev) {
 		return m, bt.Quit
 	}
@@ -229,6 +254,13 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 func (m *Model) handle(ev ui.Event) (quit bool) {
 	if ev.Is("ctrl+c") {
 		return !m.clipboard(m.demos[m.page].Update(ev))
+	}
+	if m.navUpdate(ev) {
+		return false
+	}
+	if ev.Is("ctrl+k") {
+		m.openPalette(m.last)
+		return false
 	}
 	if ev.Kind == ui.MouseEvent {
 		if a := m.header.Update(ev); a.Used() {
@@ -277,6 +309,10 @@ func (m *Model) clipboard(a ui.Action) bool {
 // gets the rows between the header and the hint row, and its cards may put
 // their lips on the blank rows around them. Nothing it draws leaves them.
 func (m *Model) Draw(f *ui.Frame) {
+	start := time.Now()
+	f.Theme = m.fitted[m.theme][m.depth]
+	f.Motion = m.motion
+	m.last = f.Now
 	m.drawChrome(f, themes[m.theme].Name, Depths[m.depth])
 	if f.Buf.H < 6 {
 		return
@@ -284,7 +320,12 @@ func (m *Model) Draw(f *ui.Frame) {
 	prev := f.Clip(cell.Rect{X: 0, Y: 1, W: f.Buf.W, H: f.Buf.H - 2})
 	m.demos[m.page].Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 4})
 	f.Restore(prev)
+	m.drawPalette(f)
+	m.frameDur = time.Since(start)
 }
+
+// FrameTime is how long the last draw took, chrome and page included.
+func (m *Model) FrameTime() time.Duration { return m.frameDur }
 
 func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 	f.FillSlot(f.Rect(), ui.Surface, 0)
@@ -314,18 +355,13 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		f.TextCut(foot.X, foot.Y, m.footer, f.Style(ui.TextMuted, 0), foot.W)
 		return
 	}
-	hints := []kit.Hint{
-		{Key: "tab", Label: "next page", Priority: 3},
-		{Key: "ctrl t", Label: "theme", Priority: 2},
-		{Key: "ctrl d", Label: "depth", Priority: 2},
-		{Key: "ctrl c", Label: "quit", Priority: 1},
-	}
+	hints := footHints
 	if m.pixels() {
 		label := "pictures: " + strings.ToLower(m.support.Protocol.String())
 		if m.cellsOnly {
 			label = "pictures: cells"
 		}
-		hints = append(hints[:3:3], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, hints[3])
+		hints = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
 	}
 	kit.Hints(f, foot, hints, 2)
 }

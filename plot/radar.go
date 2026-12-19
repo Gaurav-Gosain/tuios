@@ -209,7 +209,7 @@ func (r Radar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 				}
 				switch {
 				case m == Braille:
-					g.set(x, y, string(rune(0x2800+int(bits))), layer.role)
+					g.set(x, y, brailleText(bits), layer.role)
 				case l == grid:
 					g.set(x, y, block(m, "·", "."), layer.role)
 				default:
