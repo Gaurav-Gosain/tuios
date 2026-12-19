@@ -7,6 +7,8 @@ import (
 	"os/exec"
 )
 
+var stopSignals = []os.Signal{os.Interrupt}
+
 func ownGroup(*exec.Cmd) {}
 
 func signalGroup(cmd *exec.Cmd, _ os.Signal) { _ = cmd.Process.Kill() }

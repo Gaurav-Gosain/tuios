@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
@@ -55,7 +54,7 @@ func Run(ctx context.Context, o Options, stdin *os.File, stdout io.Writer) error
 	go readKeys(stdin, keys)
 
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
+	signal.Notify(sigs, stopSignals...)
 	defer signal.Stop(sigs)
 
 	var changed <-chan struct{}
