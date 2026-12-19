@@ -434,6 +434,7 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		StartInTerminalMode: host == "" && attachTerminalMode,
 		AfterRestart:        local && attachAfterRestart,
 		AfterUpgrade:        afterUpgradeFor(host),
+		AfterCatchUp:        host == "" && attachAfterCatchUp,
 		FollowUpgrades:      local,
 		AttachedHost:        host,
 		HostResumeToken:     takeOuterResumeToken(),

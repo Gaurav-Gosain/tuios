@@ -226,6 +226,7 @@ type OS struct {
 	daemonReconnectGen int
 	daemonWaiting      atomic.Bool
 	restart            daemonRestart
+	upgradeOffer       upgradeOffer
 	// RestartExec is set with ExitRestarted: what the entry point runs to
 	// bring the client back. RestartFailure is set with ExitRestartFailed.
 	RestartExec    *RestartExec
@@ -237,6 +238,7 @@ type OS struct {
 	// See upgrade_follow.go.
 	UpgradeExec      *UpgradeExec
 	followedUpgrade  string
+	caughtUp         bool
 	upgradeAnnounced bool
 	followUpgrades   bool
 	calm             calmState
@@ -1593,9 +1595,9 @@ type NotifTarget struct {
 	// ClipboardAsk, when set, names a pane's clipboard write that waits for
 	// the user: activating the message allows it. See clipboard_osc52.go.
 	ClipboardAsk uint64
-	// DaemonRestart marks the version notice: activating it opens the
-	// restart dialog. See warnOnBuildMismatch.
-	DaemonRestart bool
+	// DaemonUpgrade marks the version notice that offers an upgrade:
+	// activating it opens the upgrade dialog. See upgrade_offer.go.
+	DaemonUpgrade bool
 	// AgentInstall names the harness of an integration notice: activating
 	// the message asks to install or update that integration, then does it
 	// the way the Agents tab's action row does. See installFromNotice.

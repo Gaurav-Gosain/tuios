@@ -43,6 +43,7 @@ It also has more about the verbs that need it.
 - [`compare-fan`](#compare-fan)
 - [`connect-host`](#connect-host)
 - [`daemon-upgrade`](#daemon-upgrade)
+- [`daemon-upgrade-check`](#daemon-upgrade-check)
 - [`delegate`](#delegate)
 - [`delete-buffer`](#delete-buffer)
 - [`detach-client`](#detach-client)
@@ -1196,6 +1197,26 @@ Upgrade the daemon live to another tuios binary. Every pane's process keeps runn
 
 ```json
 {"id":1,"verb":"daemon-upgrade","params":{"binary":"/usr/local/bin/tuios"}}
+```
+
+### `daemon-upgrade-check`
+
+Say what a live upgrade would do now, and change nothing. live is true when daemon-upgrade would start. When it is false, reason says why, and blocked names each pane on another machine that keeps it from starting. A client asks it before it offers an upgrade, so the person sees those panes first. Refused over a link.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `live` | bool | True when daemon-upgrade would start now. |
+| `reason` | string | Why it would not start. Empty when live is true. |
+| `blocked` | []string | The panes that run on another machine, as session: name (id) on host. Each one keeps an upgrade from starting. |
+| `close_exited` | []string | The exited panes on another machine. An upgrade closes them. |
+| `panes` | int | How many panes the daemon holds. |
+| `from` | string | The version running now. |
+| `handoff` | int | The version of the state an upgrade would hand over. |
+
+```json
+{"id":1,"verb":"daemon-upgrade-check"}
 ```
 
 ### `delegate`

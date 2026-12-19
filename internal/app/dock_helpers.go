@@ -732,6 +732,9 @@ func (m *OS) calculateDockRightWidth() int {
 
 	parts := m.dockMeterParts()
 	custom := m.dockCustomWidth(m.dockPlan.Right) + m.dockButtonsWidth(dockButtonsFit{shown: len(m.dockButtonRow())})
+	if m.upgradeOfferDot() {
+		custom += dockUpgradeDotWidth
+	}
 	if len(parts) == 0 {
 		return custom
 	}
