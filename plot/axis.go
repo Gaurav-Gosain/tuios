@@ -100,7 +100,11 @@ func drawAxes(g *Grid, lo, hi float64, format func(float64) string, xLabels [3]s
 	return axisFrame{x0: ax, y0: 0, pw: g.W - ax, ph: rows, labelW: labelW}
 }
 
-func (a axisFrame) sub() *Grid { return NewGrid(a.pw, a.ph) }
+func (a axisFrame) sub(g *Grid) *Grid {
+	s := g.scratchOf()
+	s.sub = s.sub.Reset(a.pw, a.ph)
+	return s.sub
+}
 
 func (a axisFrame) paste(g, p *Grid) {
 	for y := 0; y < p.H; y++ {
