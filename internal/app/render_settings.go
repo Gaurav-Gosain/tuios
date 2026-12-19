@@ -206,8 +206,12 @@ func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geomet
 }
 
 func settingsDescription(desc string, width, n int, pal chromekit.Palette) []string {
+	return describeLines(desc, "  ", width, n, pal)
+}
+
+func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []string {
 	style := overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true)
-	avail := width - 2
+	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
 	out := make([]string, 0, n)
 	for i := range n {
@@ -218,7 +222,7 @@ func settingsDescription(desc string, width, n int, pal chromekit.Palette) []str
 		case i < len(wrapped):
 			text = wrapped[i]
 		}
-		out = append(out, style.Render("  "+text))
+		out = append(out, style.Render(indent+text))
 	}
 	return out
 }

@@ -23,11 +23,15 @@ func effectPickerRows(t *testing.T, f *apptest.Fixture) []string {
 	screen := f.Screen()
 	whole, _ := f.Panels()
 	for _, b := range whole {
-		if strings.TrimSpace(panelRow(screen[b.Y0+1], b)) != effectPickerTitle {
+		ty := b.Y0 + 1
+		for ty < b.Y0+3 && strings.TrimSpace(panelRow(screen[ty], b)) != effectPickerTitle {
+			ty++
+		}
+		if ty == b.Y0+3 {
 			continue
 		}
 		var rows []string
-		for y := b.Y0 + 2; y < b.Y1; y++ {
+		for y := ty + 1; y < b.Y1; y++ {
 			row := strings.TrimSpace(panelRow(screen[y], b))
 			if !strings.HasPrefix(row, "The preview shows") {
 				rows = append(rows, row)
