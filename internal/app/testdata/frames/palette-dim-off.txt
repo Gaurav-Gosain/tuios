@@ -127,7 +127,7 @@
   18-18 w1 fg=#fffaf1 bg=#2d2c36 ul=- a=0 u=0 link=""
   19-19 w1 fg=#89b3fa bg=#2d2c36 ul=- a=0 u=0 link=""
   20-20 w1 fg=#fffaf1 bg=#2d2c36 ul=- a=0 u=0 link=""
-  21-21 w1 fg=#89b3fa bg=#2d2c36 ul=- a=0 u=0 link=""
+  21-21 w1 fg=#89b3fa bg=#3a3943 ul=- a=0 u=0 link=""
   22-60 w1 fg=#fffaf1 bg=#2d2c36 ul=- a=0 u=0 link=""
   61-79 w1 fg=#a29fa9 bg=#2d2c36 ul=- a=0 u=0 link=""
   80-81 w1 fg=#fffaf1 bg=#2d2c36 ul=- a=0 u=0 link=""
