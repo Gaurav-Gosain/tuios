@@ -1085,6 +1085,7 @@ type OS struct {
 	agentTokens           agentTokensState
 	navigator             navigatorState
 	gotoPicker            gotoPickerState
+	locate                locateState
 	navLayoutPick         string
 	buffers               bufferChooser
 	pasteBufs             *pastebuf.Store

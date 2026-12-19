@@ -329,6 +329,8 @@ var fileKeys = []FileKey{
 		Description: "The program that opens a file from the rail: a match glob and a command (a list). The first rule that matches wins. With no match, the system opener runs."},
 	{Path: "quick_look.previewer", Type: FileKeyTables, Section: "quick_look", Default: "none",
 		Description: "Your own previewers: a name, a match glob, a mime glob or folder, and a command (a list). The first match is the first view of the file, and v shows the next view."},
+	{Path: "tasks.watch", Type: FileKeyTables, Section: "tasks", Default: "none",
+		Description: "Watch tasks: a name, a command, the files to watch and a folder. tuios task NAME runs the task in a pane and runs it again when a watched file changes."},
 	{Path: "tasks.stages", Type: FileKeyList, Section: "tasks", Default: tomlList(TaskStages), Accepted: TaskStages,
 		Description: "The stages that the task board shows. The order stays " + strings.Join(TaskStages, ", ") + "."},
 	{Path: "ssh.handshake_timeout", Type: OptionString, Section: "ssh",

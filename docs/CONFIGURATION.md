@@ -5604,7 +5604,7 @@ Both keys are on the settings page, in the Behavior section. `tuios set-config r
 
 `[tasks]` sets how the [task board](https://tuios.dev/docs/task-boards) works.
 
-This option is in the [option reference](config-options.md): [`tasks.stages`](config-options.md#tasks.stages).
+These options are in the [option reference](config-options.md): [`tasks.stages`](config-options.md#tasks.stages), [`tasks.watch`](config-options.md#tasks.watch).
 
 These options are in the [option reference](config-options.md): [`tasks.auto_stage`](config-options.md#tasks.auto_stage), [`tasks.attachment_max_mib`](config-options.md#tasks.attachment_max_mib), [`tasks.attachments_per_card`](config-options.md#tasks.attachments_per_card), [`tasks.attachment_session_mib`](config-options.md#tasks.attachment_session_mib), [`tasks.machine_cap`](config-options.md#tasks.machine_cap).
 
@@ -5620,6 +5620,29 @@ attachments_per_card = 10
 A file over a limit is refused with an error that names the option. See [Attachments](https://tuios.dev/docs/task-boards#attachments).
 
 The dispatch settings (mode, preset, caps, quiet hours, verify) are not in the config file. `tuios task dispatch` sets them, and the daemon saves them. See [Dispatch](https://tuios.dev/docs/task-boards#dispatch).
+
+### Watch tasks
+
+`[[tasks.watch]]` adds a task that runs a command again when a file changes.
+`tuios task NAME` starts the task in a new pane. The palette also shows each
+task as "Run task NAME".
+
+```toml
+[[tasks.watch]]
+name = "tests"
+cmd = "go test ./..."
+watch = ["**/*.go"]
+cwd = "~/src/api"
+```
+
+- `name`: The name that `tuios task NAME` and the dock show.
+- `cmd`: The command. A command with a space or a shell character runs with `sh -c`.
+- `watch`: The files that start a new run, as globs. A glob with no `/` matches the file name in every folder. With no `watch`, every file that git does not ignore starts a run.
+- `cwd`: The folder of the command and of the watch. With no `cwd`, the task uses the folder where you start it.
+
+A burst of changes starts one run. tuios skips `.git` and the files that
+`.gitignore` names. See [Watch tasks](CLI_REFERENCE.md#watch-tasks) for the
+keys in the task pane.
 
 ## The `[files]` table
 
