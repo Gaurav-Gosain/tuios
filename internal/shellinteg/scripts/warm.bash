@@ -19,8 +19,11 @@ if [[ -n ${TUIOS_WARM_ENV-} ]]; then
         return 0
     }
 
-    # bash runs the WINCH trap at the prompt. PS0 and PROMPT_COMMAND cannot
+    # bash runs the WINCH trap at the prompt, and no other trap: readline
+    # handles SIGWINCH itself. The user's WINCH trap is put back after the
+    # take, so it never sees this signal. PS0 and PROMPT_COMMAND cannot
     # export a variable to the command that runs next, so the trap is the
     # path that counts. The DEBUG trap is left to the user's setup.
     builtin trap '__tuios_warm_take' WINCH
+    : >|"$__tuios_warm.ready"
 fi

@@ -20,6 +20,12 @@ func (s *Session) warmPool() *warmPool {
 	return s.config.warm
 }
 
+func (s *Session) tiled() bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	return s.state != nil && s.state.AutoTiling
+}
+
 func (sp ptySpawn) warmable() bool {
 	return len(sp.command) == 0 && sp.host == "" && !sp.waitHost && sp.restored == nil &&
 		sp.stdout == nil && len(sp.extraFiles) == 0
@@ -28,12 +34,12 @@ func (sp ptySpawn) warmable() bool {
 func (s *Session) openWarm(pool *warmPool, width, height int, sp ptySpawn, build func(tty string) *exec.Cmd) (paneIO, *exec.Cmd, *warmShell, error) {
 	cold := build("")
 	kind := shellinteg.WarmKind(cold.Path)
-	if kind == "" {
+	if kind == "" || s.tiled() {
 		pty, cmd, err := ptyspawn.SpawnTTY(width, height, sp.cellWidth, sp.cellHeight, build, debugLog)
 		return pty, cmd, nil, err
 	}
 	sixel := s.SixelAdvertised()
-	answers := fmt.Sprintf("%dx%d|%s|%s|%s|%t", sp.cellWidth, sp.cellHeight, s.reportFgHex, s.reportBgHex, s.reportPalHex, sixel)
+	answers := fmt.Sprintf("%dx%d|%dx%d|%s|%s|%s|%t", width, height, sp.cellWidth, sp.cellHeight, s.reportFgHex, s.reportBgHex, s.reportPalHex, sixel)
 	key := warmKey(cold, answers)
 	if _, _, cut := pool.rcReadsCut(kind, cold.Env); cut {
 		pool.dropKey(key)
@@ -46,6 +52,7 @@ func (s *Session) openWarm(pool *warmPool, width, height int, sp ptySpawn, build
 		cellWidth: sp.cellWidth, cellHeight: sp.cellHeight,
 		scrollback: s.scrollbackLines(),
 		setUp:      warmSetUp(sp.cellWidth, sp.cellHeight, s.reportFg, s.reportBg, s.reportPal, sixel),
+		skip:       s.tiled,
 	}
 	for {
 		ws := pool.take(key)
@@ -100,7 +107,7 @@ func (p *warmPool) openHosted(width, height int, build func() *exec.Cmd) (xpty.P
 		pty, cmd, err := ptyspawn.Spawn(width, height, build, debugLog)
 		return pty, cmd, nil, err
 	}
-	key := warmKey(cold, "hosted")
+	key := warmKey(cold, fmt.Sprintf("hosted|%dx%d", width, height))
 	if _, _, cut := p.rcReadsCut(kind, cold.Env); cut {
 		p.dropKey(key)
 		pty, cmd, err := ptyspawn.Spawn(width, height, build, debugLog)

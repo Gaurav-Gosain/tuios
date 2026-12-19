@@ -4,4 +4,4 @@ package session
 
 func hangUpWarm(int) {}
 
-func signalWinch(int) {}
+func signalTake(int, string) {}

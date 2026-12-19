@@ -120,6 +120,7 @@ type warmTemplate struct {
 	cellWidth, cellHeight int
 	scrollback            int
 	setUp                 func(vt.Terminal)
+	skip                  func() bool
 }
 
 type warmPool struct {
@@ -233,6 +234,10 @@ func (p *warmPool) take(key string) *warmShell {
 			return nil
 		}
 		ws := list[0]
+		if !ws.ready() {
+			p.mu.Unlock()
+			return nil
+		}
 		p.shells[key] = list[1:]
 		p.mu.Unlock()
 		if ws.stop() {
@@ -291,6 +296,9 @@ func (p *warmPool) fill(key string, tpl warmTemplate) {
 			return
 		}
 		p.mu.Unlock()
+		if tpl.skip != nil && tpl.skip() {
+			return
+		}
 		if _, _, cut := p.rcReadsCut(tpl.kind, tpl.cmd.Env); cut {
 			return
 		}
@@ -456,9 +464,18 @@ func (ws *warmShell) release() {
 	}
 	_ = ws.pty.Close()
 	_ = os.Remove(ws.envFile)
+	_ = os.Remove(ws.envFile + warmReadySuffix)
+}
+
+const warmReadySuffix = ".ready"
+
+func (ws *warmShell) ready() bool {
+	_, err := os.Stat(ws.envFile + warmReadySuffix)
+	return err == nil
 }
 
 func (ws *warmShell) hand(want []string, w, h, cellWidth, cellHeight int) error {
+	_ = os.Remove(ws.envFile + warmReadySuffix)
 	set, unset := warmEnvDiff(ws.env, want)
 	if err := atomicfile.Write(ws.envFile, shellinteg.WarmScript(ws.kind, set, unset), 0o600, false); err != nil {
 		return errfmt.Errorf("writing the warm shell's variables: %w", err)
@@ -475,9 +492,7 @@ func (ws *warmShell) hand(want []string, w, h, cellWidth, cellHeight int) error 
 	} else {
 		_ = ws.pty.Resize(w, h)
 	}
-	if w == ws.w && h == ws.h {
-		signalWinch(ws.cmd.Process.Pid)
-	}
+	signalTake(ws.cmd.Process.Pid, ws.kind)
 	return nil
 }
 
@@ -566,7 +581,7 @@ func warmDirFor(socket string) (string, error) {
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder needs its search bit, and 0700 is private
 		return "", errfmt.Errorf("making the warm shell folder private: %w", err)
 	}
-	if old, err := filepath.Glob(filepath.Join(dir, "warm-*.env")); err == nil {
+	if old, err := filepath.Glob(filepath.Join(dir, "warm-*.env*")); err == nil {
 		for _, f := range old {
 			_ = os.Remove(f)
 		}

@@ -136,16 +136,31 @@ func TestWarmPoolFillsTakesAndDrains(t *testing.T) {
 	}
 	p.want("k1", tpl(os.TempDir()), 0)
 	waitCount(1)
-	ws := p.take("k1")
-	if ws == nil {
-		t.Fatal("ASSERTION: take found no shell for a filled key")
+	var ws *warmShell
+	deadline := time.Now().Add(10 * time.Second)
+	for ws == nil && time.Now().Before(deadline) {
+		if ws = p.take("k1"); ws == nil {
+			time.Sleep(20 * time.Millisecond)
+		}
 	}
-	if err := ws.hand([]string{envvars.PaneID + "=pane-1"}, 100, 30, 0, 0); err != nil {
+	if ws == nil {
+		t.Fatal("ASSERTION: take found no ready shell for a filled key")
+	}
+	if err := ws.hand(append(slices.Clone(ws.env), envvars.PaneID+"=pane-1"), 80, 24, 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(ws.envFile)
-	if err != nil || !slices.Contains(splitLines(string(b)), "export "+envvars.PaneID+"='pane-1'") {
-		t.Fatalf("ASSERTION: the variables file holds %q (%v)", b, err)
+	for {
+		if _, err := os.Stat(ws.envFile); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			b, _ := os.ReadFile(ws.envFile)
+			t.Fatalf("ASSERTION: the shell never read its variables file, which holds %q", b)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !processAlive(ws.cmd.Process.Pid) {
+		t.Fatal("ASSERTION: the take signal ended the shell")
 	}
 	ws.discardAndWait(time.Second)
 

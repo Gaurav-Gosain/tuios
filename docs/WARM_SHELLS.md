@@ -17,6 +17,7 @@ A pane gets a warm shell only when its request matches the shell exactly:
 
 - the same shell path and arguments
 - the same folder
+- the same size in rows and columns
 - the same environment, without the variables that name a pane or a session
 - the same colours and cell size for the answers to terminal queries
 
@@ -47,8 +48,10 @@ These variables name the pane. A waiting shell does not have them:
 - the `HERDR_*` variables
 
 When a pane takes a shell, the daemon writes these variables to a file that
-only you can read. Then it sets the size of the pane and sends `SIGWINCH`. A
-hook in the shell reads the file before the next prompt or the first command.
+only you can read. Then it sends a signal to the shell: `SIGWINCH` to bash, and
+`SIGUSR2` to zsh and fish. A hook in the shell reads the file before the next
+prompt or the first command. Your own `WINCH` trap in bash does not see this
+signal.
 Then the hook deletes the file.
 
 The daemon gives a waiting shell `TUIOS_WARM_ENV`, the path of this file.
