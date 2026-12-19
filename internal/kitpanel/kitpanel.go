@@ -26,7 +26,6 @@ var (
 	slotCount  = ui.SlotOf("palette.field.count")
 	slotCaret  = ui.SlotOf("palette.field.caret")
 	slotFooter = ui.SlotOf("palette.footer")
-	slotRing   = ui.SlotOf("input.frame.focus")
 )
 
 // Panel is one kit panel. Width is the inner width: the panel is Width+4
@@ -149,7 +148,7 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 		geo.Tabs, geo.TabPrev, geo.TabNext = tabs(f, kcell.Rect{X: 2, Y: p.tabsY(), W: w - 4, H: 1}, p.Tabs, p.Tab)
 	}
 	if p.Field != nil {
-		DrawField(f, kcell.Rect{X: 2, Y: p.FieldY(), W: w - 4, H: 1}, p.Field)
+		DrawField(f, kcell.Rect{X: 2, Y: p.FieldY(), W: w - 4, H: 1}, p.Field, pal)
 	}
 	if body != nil {
 		body(f, kcell.Rect{X: 2, Y: p.BodyY(), W: w - 4, H: p.Body})
@@ -217,10 +216,11 @@ func tabs(f *ui.Frame, r kcell.Rect, labels []string, active int) (rects []overl
 	return rects, at(tabsID.Sub(-1)), at(tabsID.Sub(-3))
 }
 
-// DrawField draws the search field fd on row r.
-func DrawField(f *ui.Frame, r kcell.Rect, fd *Field) {
+// DrawField draws the search field fd on row r. On a flat frame the field
+// is boxed in the panel's own frame lines and colour.
+func DrawField(f *ui.Frame, r kcell.Rect, fd *Field, pal chromekit.Palette) {
 	if f.Flat() {
-		frameGlyphs(f, kcell.Rect{X: r.X, Y: r.Y - 1, W: r.W, H: 3}, f.Style(slotRing, 0), f.Glyph.Frame)
+		frame(f, kcell.Rect{X: r.X, Y: r.Y - 1, W: r.W, H: 3}, pal)
 		r.X, r.W = r.X+1, r.W-2
 	}
 	st := f.Style(slotField, 0)

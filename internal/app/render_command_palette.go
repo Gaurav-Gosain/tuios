@@ -254,7 +254,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		for i, l := range lines {
 			kitpanel.Text(f, r.X, r.Y+i, r.W, l, base)
 		}
-		kitpanel.DrawField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd)
+		kitpanel.DrawField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd, pal)
 		for i, l := range listLines {
 			kitpanel.Text(f, r.X, r.Y+fieldY+2+i, r.W, l, base)
 		}
