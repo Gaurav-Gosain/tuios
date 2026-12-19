@@ -6,20 +6,22 @@ import (
 	"math"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
-	"tuios.dev/vt"
 )
 
 type overlayExit struct {
-	start time.Time
-	rect  image.Rectangle
-	cells []uv.Cell
-	snap  bool
-	scrim bool
+	start    time.Time
+	rect     image.Rectangle
+	cells    []kcell.Cell
+	styles   []kcell.Style
+	clusters map[int]string
+	snap     bool
+	scrim    bool
 }
 
 type crossKey struct {
@@ -43,11 +45,22 @@ func (m *OS) snapOverlay(canvas *frameCanvas, id string, bounds image.Rectangle)
 	}
 	n := r.Dx() * r.Dy()
 	if cap(x.cells) < n {
-		x.cells = make([]uv.Cell, n)
+		x.cells = make([]kcell.Cell, 0, n)
+		x.styles = make([]kcell.Style, 0, n)
 	}
-	x.cells = x.cells[:0]
+	x.cells, x.styles = x.cells[:0], x.styles[:0]
+	clear(x.clusters)
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		x.cells = append(x.cells, canvas.Lines[y][r.Min.X:r.Max.X]...)
+		for _, c := range canvas.Row(y)[r.Min.X:r.Max.X] {
+			if c.Flags&kcell.FlagCluster != 0 {
+				if x.clusters == nil {
+					x.clusters = map[int]string{}
+				}
+				x.clusters[len(x.cells)] = canvas.Tab.ClusterOf(c.Rune)
+			}
+			x.cells = append(x.cells, c)
+			x.styles = append(x.styles, canvas.Tab.StyleOf(c.Style))
+		}
 	}
 	x.rect, x.snap = r, true
 }
@@ -156,48 +169,52 @@ func (m *OS) crossFade(canvas *frameCanvas, x *overlayExit, p float64, groundFg,
 		return
 	}
 	w := r.Dx()
+	tab := canvas.Tab
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		line := canvas.Lines[y]
-		row := x.cells[(y-r.Min.Y)*w : (y-r.Min.Y+1)*w]
-		for lx, g := range row {
+		line := canvas.Row(y)
+		base := (y - r.Min.Y) * w
+		for lx, g := range x.cells[base : base+w] {
 			u := &line[r.Min.X+lx]
-			if vt.IsKittyPlaceholder(u.Content) {
+			if kittyCell(u) {
 				continue
 			}
-			*u = m.crossCell(g, *u, p, groundFg, groundBg)
+			out, st, fromSnap := m.crossCell(g, x.styles[base+lx], *u, tab.StyleOf(u.Style), p, groundFg, groundBg)
+			if fromSnap && out.Flags&kcell.FlagCluster != 0 {
+				out.Rune = tab.Cluster(x.clusters[base+lx])
+			}
+			out.Style = tab.Style(st)
+			*u = out
 		}
 		mendEdges(line, r.Min.X, r.Max.X)
+		canvas.Touch(y)
 	}
 }
 
-func (m *OS) crossCell(g, u uv.Cell, p float64, groundFg, groundBg color.Color) uv.Cell {
-	ub := u.Style.Bg
-	if isNilColor(ub) {
+func (m *OS) crossCell(g kcell.Cell, gs kcell.Style, u kcell.Cell, us kcell.Style, p float64, groundFg, groundBg color.Color) (kcell.Cell, kcell.Style, bool) {
+	ub := cellconv.ToColor(us.Bg)
+	if ub == nil {
 		ub = groundBg
 	}
-	gb := g.Style.Bg
-	if isNilColor(gb) {
+	gb := cellconv.ToColor(gs.Bg)
+	if gb == nil {
 		gb = ub
 	}
 	bg := m.crossMix(gb, ub, p)
-	var out uv.Cell
-	if p < 0.5 {
-		out = g
-		if fg := orColor(g.Style.Fg, groundFg); !isNilColor(fg) {
-			out.Style.Fg = m.crossMix(fg, bg, 2*p)
+	out, st, fromSnap := u, us, p < 0.5
+	if fromSnap {
+		out, st = g, gs
+		if fg := orColor(cellconv.ToColor(gs.Fg), groundFg); !isNilColor(fg) {
+			st.Fg = cellconv.Color(m.crossMix(fg, bg, 2*p))
 		}
-	} else {
-		out = u
-		if fg := orColor(u.Style.Fg, groundFg); !isNilColor(fg) {
-			out.Style.Fg = m.crossMix(bg, fg, 2*p-1)
-		}
+	} else if fg := orColor(cellconv.ToColor(us.Fg), groundFg); !isNilColor(fg) {
+		st.Fg = cellconv.Color(m.crossMix(bg, fg, 2*p-1))
 	}
-	if isNilColor(g.Style.Bg) && isNilColor(u.Style.Bg) {
-		out.Style.Bg = u.Style.Bg
+	if gs.Bg == kcell.Default && us.Bg == kcell.Default {
+		st.Bg = us.Bg
 	} else {
-		out.Style.Bg = bg
+		st.Bg = cellconv.Color(bg)
 	}
-	return out
+	return out, st, fromSnap
 }
 
 func orColor(c, or color.Color) color.Color {
@@ -230,7 +247,7 @@ func (m *OS) crossMix(a, b color.Color, t float64) color.Color {
 	return c
 }
 
-func mendEdges(line uv.Line, x0, x1 int) {
+func mendEdges(line []kcell.Cell, x0, x1 int) {
 	for _, x := range [...]int{x0 - 1, x0, x1 - 1, x1} {
 		if x < 0 || x >= len(line) {
 			continue
@@ -238,9 +255,9 @@ func mendEdges(line uv.Line, x0, x1 int) {
 		c := &line[x]
 		switch {
 		case c.Width > 1 && (x+1 >= len(line) || line[x+1].Width != 0):
-			c.Content, c.Width = " ", 1
+			c.Rune, c.Flags, c.Width = ' ', 0, 1
 		case c.Width == 0 && (x == 0 || line[x-1].Width < 2):
-			c.Content, c.Width = " ", 1
+			c.Rune, c.Flags, c.Width = ' ', 0, 1
 		}
 	}
 }

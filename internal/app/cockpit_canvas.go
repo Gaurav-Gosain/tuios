@@ -4,16 +4,23 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
 type ckCanvas struct {
 	w, h int
-	buf  uv.ScreenBuffer
-	tmp  uv.ScreenBuffer
+	tab  *kcell.Table
+	buf  *kcell.Buffer
+	tmp  *kcell.Buffer
+	line cellconv.Renderer
+	out  []byte
 }
+
+const ckMaxStyles = 8192
 
 type ckSeg struct {
 	t      string
@@ -23,16 +30,24 @@ type ckSeg struct {
 }
 
 const (
-	ckBold   = uv.AttrBold
-	ckItalic = uv.AttrItalic
-	ckStrike = uv.AttrStrikethrough
+	ckBold   = uint8(kcell.Bold)
+	ckItalic = uint8(kcell.Italic)
+	ckStrike = uint8(kcell.Strikethrough)
 )
 
 func (c *ckCanvas) reset(w, h int, bg color.Color) *ckCanvas {
-	if c == nil || c.w != w || c.h != h {
-		c = &ckCanvas{w: w, h: h, buf: uv.NewScreenBuffer(w, h), tmp: uv.NewScreenBuffer(w, 1)}
-		c.buf.Method = ansi.GraphemeWidth
-		c.tmp.Method = ansi.GraphemeWidth
+	if c == nil {
+		c = &ckCanvas{}
+	}
+	if c.tab == nil {
+		c.tab = kcell.NewTable()
+	}
+	if c.tab.Full() || c.tab.Styles() > ckMaxStyles {
+		c.tab.Reset()
+	}
+	if c.buf == nil || c.w != w || c.h != h {
+		c.w, c.h = w, h
+		c.buf, c.tmp = kcell.NewBuffer(w, h, c.tab), kcell.NewBuffer(w, 1, c.tab)
 	}
 	c.fill(0, 0, w, h, bg)
 	return c
@@ -53,9 +68,9 @@ func ckColor(c color.Color) color.Color {
 }
 
 func (c *ckCanvas) fill(x, y, w, h int, bg color.Color) {
-	cell := uv.Cell{Content: " ", Width: 1, Style: uv.Style{Bg: ckColor(bg)}}
+	cell := kcell.BlankStyle(c.tab.Style(kcell.Style{Bg: cellconv.Color(ckColor(bg))}))
 	for j := max(y, 0); j < min(y+h, c.h); j++ {
-		line := c.buf.Lines[j]
+		line := c.buf.Row(j)
 		for i := max(x, 0); i < min(x+w, c.w); i++ {
 			line[i] = cell
 		}
@@ -84,8 +99,9 @@ func (c *ckCanvas) text(x, y, limit int, segs ...ckSeg) int {
 				w = ansi.StringWidth(cl)
 			}
 			if w == 0 {
-				if prev := c.buf.CellAt(x-1, y); prev != nil && x > 0 && x <= limit {
-					prev.Content += cl
+				if x > 0 && x <= limit && x-1 < c.w {
+					prev := &c.buf.Row(y)[x-1]
+					*prev = c.tab.TextCell(c.tab.Text(*prev)+cl, int(prev.Width), prev.Style)
 				}
 				continue
 			}
@@ -93,21 +109,18 @@ func (c *ckCanvas) text(x, y, limit int, segs ...ckSeg) int {
 				return x
 			}
 			if x >= 0 {
-				st := uv.Style{Fg: fg, Bg: bg, Attrs: s.attrs}
-				if st.Bg == nil {
-					if under := c.buf.CellAt(x, y); under != nil {
-						st.Bg = under.Style.Bg
-					}
+				line := c.buf.Row(y)
+				st := kcell.Style{Fg: cellconv.Color(fg), Bg: cellconv.Color(bg), Attrs: kcell.Attr(s.attrs)}
+				if bg == nil && x < c.w {
+					st.Bg = c.tab.StyleOf(line[x].Style).Bg
 				}
-				var link uv.Link
 				if s.link != "" {
-					st.Underline = uv.UnderlineSingle
-					link.URL = s.link
+					st.Underline = kcell.SingleUnderline
+					st.Link = c.tab.Link(s.link, "")
 				}
-				line := c.buf.Lines[y]
-				line[x] = uv.Cell{Content: cl, Width: w, Style: st, Link: link}
+				line[x] = c.tab.TextCell(cl, w, c.tab.Style(st))
 				for k := 1; k < w && x+k < c.w; k++ {
-					line[x+k] = uv.Cell{}
+					line[x+k] = kcell.Cell{}
 				}
 			}
 			x += w
@@ -128,29 +141,28 @@ func (c *ckCanvas) draw(x, y, w int, s string) {
 	}
 	w = min(w, c.w)
 	tmp := c.tmp
-	area := uv.Rect(0, 0, w, 1)
-	tmp.ClearArea(area)
-	uv.NewStyledString(s).Draw(tmp, area)
+	tmp.Resize(w, 1)
+	tmp.Clear()
+	tmp.Parse(0, 0, s, 0)
+	src := tmp.Row(0)
 	for i := 0; i < w && x+i < c.w; i++ {
-		src := tmp.CellAt(i, 0)
-		if src == nil || x+i < 0 {
+		if x+i < 0 {
 			continue
 		}
-		cp := *src
-		if cp.Content == "" && cp.Width == 0 {
+		cp := src[i]
+		if cp.Width == 0 {
 			if i == 0 || x+i-1 < 0 {
-				blank := uv.EmptyCell
-				blank.Style = cp.Style
-				c.buf.SetCell(x+i, y, &blank)
+				c.buf.Set(x+i, y, kcell.BlankStyle(cp.Style))
 			}
 			continue
 		}
-		if cp.Style.Bg == nil {
-			if under := c.buf.CellAt(x+i, y); under != nil {
-				cp.Style.Bg = under.Style.Bg
+		if st := c.tab.StyleOf(cp.Style); st.Bg.IsDefault() {
+			if bg := c.tab.StyleOf(c.buf.Row(y)[x+i].Style).Bg; !bg.IsDefault() {
+				st.Bg = bg
+				cp.Style = c.tab.Style(st)
 			}
 		}
-		c.buf.SetCell(x+i, y, &cp)
+		c.buf.Set(x+i, y, cp)
 	}
 }
 
@@ -166,26 +178,29 @@ func (c *ckCanvas) mark(pal chromekit.Palette, x, y, w, h int, st chromekit.RowS
 	}
 }
 
-func (c *ckCanvas) restyle(x, y, w, h int, fn func(*uv.Cell)) {
+func (c *ckCanvas) restyle(x, y, w, h int, fn func(text string, s *kcell.Style)) {
 	for j := max(y, 0); j < min(y+h, c.h); j++ {
+		line := c.buf.Row(j)
 		for i := max(x, 0); i < min(x+w, c.w); i++ {
-			if cell := c.buf.CellAt(i, j); cell != nil && cell.Width > 0 {
-				fn(cell)
+			if cell := &line[i]; cell.Width > 0 {
+				st := c.tab.StyleOf(cell.Style)
+				fn(c.tab.Text(*cell), &st)
+				cell.Style = c.tab.Style(st)
 			}
 		}
 	}
 }
 
 func (c *ckCanvas) render() string {
-	var b strings.Builder
-	b.Grow(c.w * c.h * 4)
+	out := c.out[:0]
 	for y := 0; y < c.h; y++ {
 		if y > 0 {
-			b.WriteByte('\n')
+			out = append(out, '\n')
 		}
-		b.WriteString(c.buf.Line(y).Render())
+		out = c.line.AppendLine(out, c.tab, c.buf.Row(y))
 	}
-	return b.String()
+	c.out = out
+	return string(out)
 }
 
 func ckWidth(segs ...ckSeg) int {

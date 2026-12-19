@@ -6,66 +6,75 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 )
 
 type frameCanvas struct {
-	uv.Buffer
+	kcell.Buffer
+	fx        *frameStyles
 	renderer  frameRenderer
-	blank     uv.Line
-	ground    uv.Line
+	ground    []kcell.Cell
 	groundKey string
+	groundGen uint32
+	text      *kcell.Buffer
 }
 
-func (c *frameCanvas) WidthMethod() uv.WidthMethod {
-	return ansi.GraphemeWidth
+func newFrameCanvas(tab *kcell.Table, fx *frameStyles, w, h int) *frameCanvas {
+	if fx == nil {
+		fx = &frameStyles{}
+	}
+	return &frameCanvas{Buffer: *kcell.NewBuffer(w, h, tab), fx: fx}
 }
+
+func (c *frameCanvas) Width() int  { return c.W }
+func (c *frameCanvas) Height() int { return c.H }
+
+func (c *frameCanvas) Bounds() image.Rectangle { return image.Rect(0, 0, c.W, c.H) }
 
 func (c *frameCanvas) Render() string {
-	return c.renderer.render(c.Lines)
+	return c.renderer.render(&c.Buffer)
 }
 
 type cellLayer struct {
 	content              string
 	w, h                 int
-	buf                  uv.Buffer
+	buf                  kcell.Buffer
+	tabGen               uint32
 	spill                []bool
-	blank                uv.Line
 	gen                  uint64
 	fillRect             image.Rectangle
 	fillInner, fillOuter string
 	kit                  *kitSurface
 	kitGen               uint64
+	under                map[uint32]uint16
 }
 
 const wideMargin = 8
 
-func (cl *cellLayer) WidthMethod() uv.WidthMethod {
-	return ansi.GraphemeWidth
-}
-
-func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
-	if cl.same(content, fill) {
+func (cl *cellLayer) update(c *frameCanvas, content string, w, h int, fill *layerFill) {
+	tab := c.Tab
+	if cl.same(tab, content, fill) {
 		return
 	}
 	cl.kit = nil
 	cl.content = content
 	cl.w, cl.h = w, h
 	cl.fillRect, cl.fillInner, cl.fillOuter = fill.rect, fill.inner.key, fill.outer.key
+	cl.use(tab)
 	cl.buf.Resize(cl.w+wideMargin, cl.h)
-	cl.blank = clearLines(cl.buf.Lines, cl.blank)
-	uv.NewStyledString(content).Draw(&cellLayerScreen{cl}, uv.Rect(0, 0, cl.w, cl.h))
+	cl.buf.Clear()
+	parseClipped(&cl.buf, content, cl.w)
 	if fill.on() {
-		paintLayerFill(cl.buf.Lines, cl.w, cl.h, fill)
+		paintLayerFill(&cl.buf, &c.fx.ground, cl.w, cl.h, fill)
 	}
 	cl.spill = slices.Grow(cl.spill[:0], cl.h)[:cl.h]
-	for row, line := range cl.buf.Lines {
+	for row := range cl.h {
+		line := cl.buf.Row(row)
 		cl.spill[row] = false
 		for col := max(cl.w-wideMargin, 0); col < cl.w; col++ {
-			if c := &line[col]; c.Width > 1 && col+c.Width > cl.w {
+			if c := &line[col]; c.Width > 1 && col+int(c.Width) > cl.w {
 				cl.spill[row] = true
 				break
 			}
@@ -73,56 +82,81 @@ func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
 	}
 }
 
-func (cl *cellLayer) updateKit(s *kitSurface, b *kitlook.Blitter) bool {
-	if cl.kit == s && cl.kitGen == s.gen && cl.w >= 0 {
+func parseClipped(buf *kcell.Buffer, s string, w int) {
+	buf.Parse(0, 0, s, 0)
+	if w >= buf.W {
+		return
+	}
+	for y := range buf.H {
+		row := buf.Row(y)
+		x := w
+		if x > 0 && row[x].Width == 0 {
+			x++
+		}
+		for ; x < len(row); x++ {
+			row[x] = kcell.Blank
+		}
+	}
+}
+
+func (cl *cellLayer) use(tab *kcell.Table) {
+	if cl.buf.Tab != tab || cl.tabGen != tab.Gen() {
+		cl.buf.Tab, cl.tabGen = tab, tab.Gen()
+		clear(cl.under)
+	}
+}
+
+func (cl *cellLayer) updateKit(tab *kcell.Table, s *kitSurface, b *kitlook.Blitter) bool {
+	if cl.kit == s && cl.kitGen == s.gen && cl.w >= 0 && cl.buf.Tab == tab && cl.tabGen == tab.Gen() {
 		return false
 	}
 	cl.kit, cl.kitGen, cl.content = s, s.gen, ""
 	cl.fillRect, cl.fillInner, cl.fillOuter = image.Rectangle{}, "", ""
 	cl.w, cl.h = s.frame.Buf.W, s.frame.Buf.H
+	cl.use(tab)
 	cl.buf.Resize(cl.w+wideMargin, cl.h)
-	cl.blank = clearLines(cl.buf.Lines, cl.blank)
-	b.Blit(cl.buf.Lines, 0, 0, s.frame.Buf)
+	cl.buf.Clear()
+	b.Blit(&cl.buf, 0, 0, s.frame.Buf)
 	cl.spill = slices.Grow(cl.spill[:0], cl.h)[:cl.h]
 	clear(cl.spill)
 	return true
 }
 
-func (m *OS) refreshCells(cl *composedLayer, fill *layerFill) bool {
+func (m *OS) refreshCells(canvas *frameCanvas, cl *composedLayer, fill *layerFill) bool {
 	if s := m.kit.of(cl.layer.GetID(), cl.layer.GetContent()); s != nil {
-		return cl.cells.updateKit(s, &m.kit.blit)
+		return cl.cells.updateKit(canvas.Tab, s, &m.kit.blit)
 	}
-	if cl.cells.same(cl.layer.GetContent(), fill) {
+	if cl.cells.same(canvas.Tab, cl.layer.GetContent(), fill) {
 		return false
 	}
-	cl.cells.update(cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), fill)
+	cl.cells.update(canvas, cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), fill)
 	return true
 }
 
-func (cl *cellLayer) same(content string, fill *layerFill) bool {
+func (cl *cellLayer) same(tab *kcell.Table, content string, fill *layerFill) bool {
 	return cl.content == content && cl.w >= 0 && cl.fillRect == fill.rect &&
-		cl.fillInner == fill.inner.key && cl.fillOuter == fill.outer.key
+		cl.fillInner == fill.inner.key && cl.fillOuter == fill.outer.key &&
+		cl.buf.Tab == tab && cl.tabGen == tab.Gen()
 }
 
-func clearLines(lines []uv.Line, blank uv.Line) uv.Line {
-	w := 0
-	for _, l := range lines {
-		w = max(w, len(l))
+func (c *frameCanvas) drawText(r image.Rectangle, s string) {
+	r = r.Intersect(c.Bounds())
+	if r.Empty() {
+		return
 	}
-	if len(blank) < w {
-		blank = make(uv.Line, w)
-		for i := range blank {
-			blank[i] = uv.EmptyCell
-		}
+	t := c.text
+	if t == nil || t.Tab != c.Tab {
+		t = kcell.NewBuffer(r.Dx(), r.Dy(), c.Tab)
+		c.text = t
+	} else {
+		t.Resize(r.Dx(), r.Dy())
 	}
-	for _, l := range lines {
-		copy(l, blank[:len(l)])
+	t.Clear()
+	t.Parse(0, 0, s, 0)
+	for y := range r.Dy() {
+		copy(c.Row(r.Min.Y + y)[r.Min.X:r.Max.X], t.Row(y))
+		c.Touch(r.Min.Y + y)
 	}
-	return blank
-}
-
-func (c *frameCanvas) Clear() {
-	c.blank = clearLines(c.Lines, c.blank)
 }
 
 func (c *frameCanvas) ClearTo(g ground) {
@@ -130,31 +164,19 @@ func (c *frameCanvas) ClearTo(g ground) {
 		c.Clear()
 		return
 	}
-	w := 0
-	for _, l := range c.Lines {
-		w = max(w, len(l))
-	}
-	if c.groundKey != g.key || len(c.ground) < w {
-		c.ground = slices.Grow(c.ground[:0], w)[:w]
-		blank := desktopBlank(g)
+	if c.groundKey != g.key || c.groundGen != c.Tab.Gen() || len(c.ground) < c.W {
+		c.ground = slices.Grow(c.ground[:0], c.W)[:c.W]
+		blank := desktopBlank(c.Tab, g)
 		for i := range c.ground {
 			c.ground[i] = blank
 		}
-		c.groundKey = g.key
+		c.groundKey, c.groundGen = g.key, c.Tab.Gen()
 	}
-	for _, l := range c.Lines {
-		copy(l, c.ground[:len(l)])
+	for y := range c.H {
+		copy(c.Row(y), c.ground[:c.W])
 	}
+	c.TouchAll()
 }
-
-type cellLayerScreen struct {
-	*cellLayer
-}
-
-func (s *cellLayerScreen) Bounds() uv.Rectangle         { return s.buf.Bounds() }
-func (s *cellLayerScreen) CellAt(x, y int) *uv.Cell     { return s.buf.CellAt(x, y) }
-func (s *cellLayerScreen) SetCell(x, y int, c *uv.Cell) { s.buf.SetCell(x, y, c) }
-func (s *cellLayerScreen) WidthMethod() uv.WidthMethod  { return ansi.GraphemeWidth }
 
 func (cl *cellLayer) blit(canvas *frameCanvas, x, y int) {
 	if cl.kit != nil {
@@ -163,50 +185,61 @@ func (cl *cellLayer) blit(canvas *frameCanvas, x, y int) {
 	}
 	for row := range cl.h {
 		cy := y + row
-		if cy < 0 || cy >= len(canvas.Lines) {
+		if cy < 0 || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
-		src := cl.buf.Lines[row]
+		line := canvas.Row(cy)
+		src := cl.buf.Row(row)
 		if x >= 0 && x+cl.w <= len(line) && !cl.spill[row] &&
 			!isPlaceholder(&line[x]) && (x+cl.w == len(line) || !isPlaceholder(&line[x+cl.w])) {
 			copy(line[x:x+cl.w], src[:cl.w])
 			continue
 		}
 		for col := range cl.w {
-			line.Set(x+col, nil)
+			canvas.Set(x+col, cy, kcell.Blank)
 		}
 		for col := range cl.w {
-			c := &src[col]
-			if c.IsZero() {
-				continue
+			if c := src[col]; c.Width != 0 {
+				canvas.Set(x+col, cy, c)
 			}
-			line.Set(x+col, c)
 		}
 	}
+}
+
+func (cl *cellLayer) beneath(tab *kcell.Table, id, under uint16) uint16 {
+	k := uint32(id)<<16 | uint32(under)
+	if v, ok := cl.under[k]; ok {
+		return v
+	}
+	st := tab.StyleOf(id)
+	st.Bg = tab.StyleOf(under).Bg
+	v := tab.Style(st)
+	if cl.under == nil || len(cl.under) > 4096 {
+		cl.under = make(map[uint32]uint16, 32)
+	}
+	cl.under[k] = v
+	return v
 }
 
 func (cl *cellLayer) blitThrough(canvas *frameCanvas, x, y int) {
 	for row := range cl.h {
 		cy := y + row
-		if cy < 0 || cy >= len(canvas.Lines) {
+		if cy < 0 || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
-		src := cl.buf.Lines[row]
+		line := canvas.Row(cy)
+		src := cl.buf.Row(row)
 		for col := range cl.w {
 			cx := x + col
-			c := &src[col]
-			if c.IsZero() || cx < 0 || cx >= len(line) {
+			c := src[col]
+			if c.Width == 0 || cx < 0 || cx >= len(line) {
 				continue
 			}
-			if c.Style.Bg != kitlook.Beneath {
-				line.Set(cx, c)
-				continue
+			if c.Flags&kitlook.FlagBeneath != 0 {
+				c.Flags &^= kitlook.FlagBeneath
+				c.Style = cl.beneath(canvas.Tab, c.Style, line[cx].Style)
 			}
-			under := *c
-			under.Style.Bg = line[cx].Style.Bg
-			line.Set(cx, &under)
+			canvas.Set(cx, cy, c)
 		}
 	}
 }
@@ -223,20 +256,21 @@ func (m *OS) layerShadow(canvas *frameCanvas, cl *composedLayer, r image.Rectang
 func (cl *cellLayer) blitBeneath(canvas *frameCanvas, x, y int) {
 	for row := range cl.h {
 		cy := y + row
-		if cy < 0 || cy >= len(canvas.Lines) {
+		if cy < 0 || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
-		for col, c := range cl.buf.Lines[row][:cl.w] {
-			if cx := x + col; c.Style.Bg == kitlook.Beneath && cx >= 0 && cx < len(line) {
-				c.Style.Bg = line[cx].Style.Bg
-				line.Set(cx, &c)
+		line := canvas.Row(cy)
+		for col, c := range cl.buf.Row(row)[:cl.w] {
+			if cx := x + col; c.Flags&kitlook.FlagBeneath != 0 && cx >= 0 && cx < len(line) {
+				c.Flags &^= kitlook.FlagBeneath
+				c.Style = cl.beneath(canvas.Tab, c.Style, line[cx].Style)
+				canvas.Set(cx, cy, c)
 			}
 		}
 	}
 }
 
-func isPlaceholder(c *uv.Cell) bool {
+func isPlaceholder(c *kcell.Cell) bool {
 	return c.Width == 0
 }
 
@@ -404,7 +438,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			if painted {
 				fill = m.layerFill(e.layer.GetID(), e.bounds, e.layer.Width(), e.layer.Height(), &grounds)
 			}
-			if m.refreshCells(e, &fill) {
+			if m.refreshCells(canvas, e, &fill) {
 				reparsed = true
 			}
 		}
@@ -560,6 +594,11 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 			}
 		}
 	}
+	for s, cl := range m.anonLayerCells {
+		if cl.gen != m.composeGen {
+			delete(m.anonLayerCells, s)
+		}
+	}
 	switch {
 	case kept:
 	case plain:
@@ -578,26 +617,41 @@ func (m *OS) drawComposedLayer(canvas *frameCanvas, cl composedLayer, painted bo
 		if painted {
 			fill = m.layerFill(cl.layer.GetID(), cl.bounds, cl.layer.Width(), cl.layer.Height(), grounds)
 		}
-		m.refreshCells(&cl, &fill)
+		m.refreshCells(canvas, &cl, &fill)
 		cl.cells.blit(canvas, cl.bounds.Min.X, cl.bounds.Min.Y)
 		return
 	}
-	uv.NewStyledString(cl.layer.GetContent()).Draw(canvas, cl.bounds)
+	m.anonCells(canvas, cl.layer).blitClipped(canvas, cl.bounds.Min.X, cl.bounds.Min.Y, cl.bounds)
 	if g := grounds[surfaceDesktop]; g.on() {
-		paintGround(canvas.Lines, cl.bounds.Intersect(area), g)
+		paintGround(&canvas.Buffer, &canvas.fx.ground, cl.bounds.Intersect(area), g)
 	}
+}
+
+func (m *OS) anonCells(canvas *frameCanvas, l *lipgloss.Layer) *cellLayer {
+	if m.anonLayerCells == nil {
+		m.anonLayerCells = make(map[string]*cellLayer)
+	}
+	content := l.GetContent()
+	cl := m.anonLayerCells[content]
+	if cl == nil {
+		cl = &cellLayer{w: -1}
+		m.anonLayerCells[content] = cl
+	}
+	cl.gen = m.composeGen
+	cl.update(canvas, content, l.Width(), l.Height(), &layerFill{})
+	return cl
 }
 
 func (m *OS) drawPaneLayer(canvas *frameCanvas, cl composedLayer, at, clip image.Rectangle, painted bool, grounds *frameGrounds) {
 	if cl.cells == nil {
-		uv.NewStyledString(cl.layer.GetContent()).Draw(&clippedScreen{canvas, clip}, at)
+		m.anonCells(canvas, cl.layer).blitClipped(canvas, at.Min.X, at.Min.Y, clip.Intersect(at))
 		return
 	}
 	var fill layerFill
 	if painted {
 		fill = m.layerFill(cl.layer.GetID(), cl.bounds, cl.layer.Width(), cl.layer.Height(), grounds)
 	}
-	cl.cells.update(cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), &fill)
+	cl.cells.update(canvas, cl.layer.GetContent(), cl.layer.Width(), cl.layer.Height(), &fill)
 	if at.In(clip) {
 		cl.cells.blit(canvas, at.Min.X, at.Min.Y)
 		return
@@ -608,42 +662,29 @@ func (m *OS) drawPaneLayer(canvas *frameCanvas, cl composedLayer, at, clip image
 func (cl *cellLayer) blitClipped(canvas *frameCanvas, x, y int, clip image.Rectangle) {
 	for row := range cl.h {
 		cy := y + row
-		if cy < clip.Min.Y || cy >= clip.Max.Y || cy < 0 || cy >= len(canvas.Lines) {
+		if cy < clip.Min.Y || cy >= clip.Max.Y || cy < 0 || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
-		src := cl.buf.Lines[row]
-		from, to := max(x, clip.Min.X), min(x+cl.w, clip.Max.X)
+		line := canvas.Row(cy)
+		src := cl.buf.Row(row)
+		from, to := max(x, clip.Min.X, 0), min(x+cl.w, clip.Max.X, len(line))
 		if from >= to {
 			continue
 		}
-		if from >= 0 && to <= len(line) && !cl.spill[row] &&
+		if !cl.spill[row] &&
 			!isPlaceholder(&line[from]) && (to == len(line) || !isPlaceholder(&line[to])) &&
 			!isPlaceholder(&src[from-x]) && !isPlaceholder(&src[to-x]) {
 			copy(line[from:to], src[from-x:to-x])
 			continue
 		}
 		for cx := from; cx < to; cx++ {
-			line.Set(cx, nil)
+			canvas.Set(cx, cy, kcell.Blank)
 		}
 		for cx := from; cx < to; cx++ {
-			c := &src[cx-x]
-			if c.IsZero() {
-				continue
+			if c := src[cx-x]; c.Width != 0 {
+				canvas.Set(cx, cy, c)
 			}
-			line.Set(cx, c)
 		}
-	}
-}
-
-type clippedScreen struct {
-	*frameCanvas
-	clip image.Rectangle
-}
-
-func (s *clippedScreen) SetCell(x, y int, c *uv.Cell) {
-	if image.Pt(x, y).In(s.clip) {
-		s.frameCanvas.SetCell(x, y, c)
 	}
 }
 

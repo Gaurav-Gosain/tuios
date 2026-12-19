@@ -4,7 +4,8 @@ import (
 	"math"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -52,33 +53,43 @@ func (m *OS) applyShimmer(canvas *frameCanvas, now time.Time) {
 	}
 	const maxLevel = config.SpotlightLevels - 1
 	area := canvas.Bounds()
+	m.motion.shimmerFaint.at(canvas.Tab, 0)
+	m.motion.shimmerBold.at(canvas.Tab, 0)
 	for _, sp := range m.motion.rail {
 		if sp.y < area.Min.Y || sp.y >= area.Max.Y {
 			continue
 		}
-		line := canvas.Lines[sp.y]
+		line := canvas.Row(sp.y)
 		x0, x1 := max(sp.x0, area.Min.X), min(sp.x1, area.Max.X)
 		n := sp.x1 - sp.x0
 		for x := x0; x < x1; x++ {
-			cell := &line[x]
-			if cell.Content == "" {
+			c := &line[x]
+			if c.Width == 0 {
 				continue
 			}
 			t := shimmerIntensity(x-sp.x0, n, since)
 			if !truecolor {
 				switch {
 				case t < 0.2:
-					cell.Style.Attrs |= uv.AttrFaint
+					c.Style = m.motion.shimmerFaint.id(c.Style, func(st *kcell.Style) { st.Attrs |= kcell.Faint })
 				case t >= 0.6:
-					cell.Style.Attrs |= uv.AttrBold
+					c.Style = m.motion.shimmerBold.id(c.Style, func(st *kcell.Style) { st.Attrs |= kcell.Bold })
 				}
 				continue
 			}
 			level := uint8(math.Round(t * maxLevel))
-			if level == 0 || isNilColor(cell.Style.Fg) || !s.dimmable(cell.Style.Fg) {
+			if level == 0 {
 				continue
 			}
-			cell.Style.Fg = s.blendCached(cell.Style.Fg, level, s.levels[level])
+			lm := &s.maps[level]
+			lm.at(canvas.Tab, s.key())
+			c.Style = lm.id(c.Style, func(st *kcell.Style) {
+				fg := cellconv.ToColor(st.Fg)
+				if isNilColor(fg) || !s.dimmable(fg) {
+					return
+				}
+				st.Fg = cellconv.Color(s.blendCached(fg, level, s.levels[level]))
+			})
 		}
 	}
 }

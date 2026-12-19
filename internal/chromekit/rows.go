@@ -4,7 +4,11 @@ import (
 	"image/color"
 	"strings"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"sync"
+
+	cell "tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -40,9 +44,9 @@ func (p Palette) Row(content string, width int, st RowState, base color.Color) s
 	}
 	switch {
 	case st.Cursor && st.Focused:
-		return restyleRow(row, width, reverseCell)
+		return restyleRow(row, width, 0, reverseCell)
 	case st.Cursor, st.Hover:
-		return restyleRow(row, width, underlineCell)
+		return restyleRow(row, width, 0, underlineCell)
 	}
 	return row
 }
@@ -56,13 +60,13 @@ func (p Palette) Mark(span string, st RowState) string {
 	if fn == nil || span == "" {
 		return span
 	}
-	return restyleRow(span, ansi.StringWidth(span), fn)
+	return restyleRow(span, ansi.StringWidth(span), 0, fn)
 }
 
-// MarkCell is Mark for a caller that draws cells: the function that gives one
-// cell the 16-colour attribute of st. It is nil at other depths, and for a
-// state with no cursor and no hover.
-func (p Palette) MarkCell(st RowState) func(*uv.Cell) {
+// MarkCell is Mark for a caller that draws cells: the function that gives
+// one cell, showing text, the 16-colour attribute of st. It is nil at other
+// depths, and for a state with no cursor and no hover.
+func (p Palette) MarkCell(st RowState) func(text string, s *cell.Style) {
 	switch {
 	case p.Depth != Depth16:
 		return nil
@@ -86,56 +90,69 @@ func (p Palette) CursorText(span string, st RowState, skip int) string {
 	if p.Depth == Depth16 || !st.Cursor || span == "" {
 		return span
 	}
-	ink := p.FgMute
+	ink := cellconv.Color(p.FgMute)
 	if st.Focused {
-		ink = p.Accent
+		ink = cellconv.Color(p.Accent)
 	}
-	width := ansi.StringWidth(span)
-	scr := uv.NewScreenBuffer(width, 1)
-	scr.Method = ansi.GraphemeWidth
-	uv.NewStyledString(span).Draw(scr, scr.Bounds())
-	line := scr.Line(0)
-	for x := skip; x < len(line); x++ {
-		c := line.At(x)
-		if c == nil || c.Width == 0 || strings.TrimSpace(c.Content) == "" || c.Style.Underline != uv.UnderlineNone {
-			continue
+	return restyleRow(span, ansi.StringWidth(span), skip, func(text string, s *cell.Style) {
+		if strings.TrimSpace(text) == "" || s.Underline != cell.NoUnderline {
+			return
 		}
-		c.Style.Underline = uv.UnderlineSingle
-		c.Style.UnderlineColor = ink
+		s.Underline = cell.SingleUnderline
+		s.Ul = ink
 		if st.Focused {
-			c.Style.Attrs |= uv.AttrBold
+			s.Attrs |= cell.Bold
 		}
-	}
-	return line.Render()
+	})
 }
 
-func reverseCell(c *uv.Cell) {
-	c.Style.Fg, c.Style.Bg = nil, nil
-	c.Style.Attrs |= uv.AttrReverse
-	c.Style.Attrs &^= uv.AttrFaint
+func reverseCell(_ string, s *cell.Style) {
+	s.Fg, s.Bg = cell.Default, cell.Default
+	s.Attrs |= cell.Reverse
+	s.Attrs &^= cell.Faint
 }
 
-func underlineCell(c *uv.Cell) {
-	if strings.TrimSpace(c.Content) == "" {
+func underlineCell(text string, s *cell.Style) {
+	if strings.TrimSpace(text) == "" {
 		return
 	}
-	c.Style.Underline = uv.UnderlineSingle
+	s.Underline = cell.SingleUnderline
 }
 
-func restyleRow(s string, width int, fn func(*uv.Cell)) string {
+var rowCells struct {
+	sync.Mutex
+	buf  *cell.Buffer
+	line cellconv.Renderer
+	out  []byte
+}
+
+func restyleRow(s string, width, skip int, fn func(text string, s *cell.Style)) string {
 	if width <= 0 {
 		return s
 	}
-	scr := uv.NewScreenBuffer(width, 1)
-	scr.Method = ansi.GraphemeWidth
-	uv.NewStyledString(s).Draw(scr, scr.Bounds())
-	line := scr.Line(0)
-	for x := range line {
-		c := line.At(x)
-		if c == nil || c.Width == 0 {
+	r := &rowCells
+	r.Lock()
+	defer r.Unlock()
+	if r.buf == nil {
+		r.buf = cell.NewBuffer(width, 1, nil)
+	}
+	if r.buf.Tab.Styles() > 4096 {
+		r.buf.Tab.Reset()
+	}
+	r.buf.Resize(width, 1)
+	r.buf.Clear()
+	r.buf.Parse(0, 0, s, 0)
+	tab := r.buf.Tab
+	row := r.buf.Row(0)
+	for x := skip; x < len(row); x++ {
+		c := &row[x]
+		if c.Width == 0 {
 			continue
 		}
-		fn(c)
+		st := tab.StyleOf(c.Style)
+		fn(tab.Text(*c), &st)
+		c.Style = tab.Style(st)
 	}
-	return line.Render()
+	r.out = r.line.AppendLine(r.out[:0], tab, row)
+	return string(r.out)
 }

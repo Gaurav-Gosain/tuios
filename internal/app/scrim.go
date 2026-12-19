@@ -4,13 +4,13 @@ import (
 	"image"
 	"image/color"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
-	"tuios.dev/vt"
 )
 
 type modalOverlay struct {
@@ -116,24 +116,51 @@ func (m *OS) applyScrimAt(canvas *frameCanvas, area image.Rectangle, dim int, le
 		s.syncLevels(dim)
 		s.run.have = false
 	}
-	for _, line := range canvas.Lines[area.Min.Y:area.Max.Y] {
-		for x := area.Min.X; x < min(area.Max.X, len(line)); x++ {
-			cell := &line[x]
-			if cell.Content == "" || vt.IsKittyPlaceholder(cell.Content) {
-				continue
-			}
-			wasFaint := cell.Style.Attrs&uv.AttrFaint != 0
+	key := scrimKey{shade: s.key(), faintOnly: faintOnly, level: level}
+	tm, bm := &m.motion.scrimText, &m.motion.scrimBlank
+	tm.at(canvas.Tab, key)
+	bm.at(canvas.Tab, key)
+	scrim := func(blank bool) func(*kcell.Style) {
+		return func(st *kcell.Style) {
+			wasFaint := st.Attrs&kcell.Faint != 0
 			if faintOnly {
-				cell.Style.Attrs |= uv.AttrFaint
+				st.Attrs |= kcell.Faint
 			} else {
-				s.dimCell(cell, level)
+				s.dimStyle(st, level)
 			}
-			if !wasFaint && faintIsInvisible(cell) {
-				cell.Style.Attrs &^= uv.AttrFaint
+			if blank && !wasFaint && faintIsInvisible(st) {
+				st.Attrs &^= kcell.Faint
 			}
 		}
 	}
+	text, blank := scrim(false), scrim(true)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		line := canvas.Row(y)
+		for x := area.Min.X; x < area.Max.X; x++ {
+			c := &line[x]
+			if c.Width == 0 || kittyCell(c) {
+				continue
+			}
+			if c.Rune == ' ' && c.Flags == 0 {
+				c.Style = bm.id(c.Style, blank)
+				continue
+			}
+			c.Style = tm.id(c.Style, text)
+		}
+	}
 }
+
+type scrimKey struct {
+	shade     shadeKey
+	faintOnly bool
+	level     uint8
+}
+
+func kittyCell(c *kcell.Cell) bool {
+	return c.Flags&kcell.FlagPlaceholder != 0 || (c.Flags == 0 && c.Rune == kittyPlaceholderRune)
+}
+
+const kittyPlaceholderRune = 0x10EEEE
 
 func scrimDesat(dim int) float64 {
 	return float64(min(dim*5/2, scrimDesatMax)) / 100
@@ -162,59 +189,58 @@ func (m *OS) dropShadow(canvas *frameCanvas, r image.Rectangle) {
 	if x < area.Max.X {
 		for y := max(r.Min.Y, area.Min.Y); y < min(r.Max.Y, area.Max.Y); y++ {
 			if y == r.Min.Y {
-				s.halfShadow(canvas.Lines[y], x, "▄", level)
+				s.halfShadow(canvas, y, x, '▄', level)
 				continue
 			}
-			cell := &canvas.Lines[y][x]
-			if cell.Content == "" || vt.IsKittyPlaceholder(cell.Content) {
+			c := &canvas.Row(y)[x]
+			if c.Width == 0 || kittyCell(c) {
 				continue
 			}
-			s.dimCell(cell, level)
+			c.Style = s.dimID(canvas.Tab, c.Style, level)
 		}
 	}
 	if y := r.Max.Y; y < area.Max.Y {
-		line := canvas.Lines[y]
 		for x := max(r.Min.X+1, area.Min.X); x <= min(r.Max.X, area.Max.X-1); x++ {
-			s.halfShadow(line, x, "▀", level)
+			s.halfShadow(canvas, y, x, '▀', level)
 		}
 	}
 }
 
-func (s *cellShade) halfShadow(line []uv.Cell, x int, glyph string, level uint8) {
+func (s *cellShade) halfShadow(canvas *frameCanvas, y, x int, glyph rune, level uint8) {
+	line := canvas.Row(y)
 	if x < 0 || x >= len(line) {
 		return
 	}
-	cell := &line[x]
-	ground := cell.Style.Bg
+	c := &line[x]
+	st := canvas.Tab.StyleOf(c.Style)
+	ground := cellconv.ToColor(st.Bg)
 	if isNilColor(ground) {
 		ground = s.groundBg
 	}
-	if vt.IsKittyPlaceholder(cell.Content) || !s.dimmable(ground) {
+	if kittyCell(c) || !s.dimmable(ground) {
 		return
 	}
-	if cell.Content == "" {
+	if c.Width == 0 {
 		for lead := x - 1; lead >= 0; lead-- {
-			if line[lead].Content != "" {
+			if line[lead].Width != 0 {
 				if line[lead].Width > 1 {
-					line[lead].Content, line[lead].Width = " ", 1
+					line[lead] = kcell.BlankStyle(line[lead].Style)
 				}
 				break
 			}
 		}
-	} else if cell.Width > 1 {
-		for i := x + 1; i < min(x+cell.Width, len(line)); i++ {
-			line[i].Content, line[i].Width = " ", 1
+	} else if c.Width > 1 {
+		for i := x + 1; i < min(x+int(c.Width), len(line)); i++ {
+			line[i] = kcell.BlankStyle(line[i].Style)
 		}
 	}
-	bg := cell.Style.Bg
 	fg := s.blendCached(ground, level, s.levels[level])
-	*cell = uv.Cell{Content: glyph, Width: 1}
-	cell.Style.Fg, cell.Style.Bg = fg, bg
+	*c = kcell.Cell{Rune: uint32(glyph), Width: 1,
+		Style: canvas.Tab.Style(kcell.Style{Fg: cellconv.Color(fg), Bg: st.Bg})}
 }
 
-func faintIsInvisible(cell *uv.Cell) bool {
-	return cell.Content == " " && isNilColor(cell.Style.Bg) &&
-		cell.Style.Attrs&uv.AttrReverse == 0 && cell.Style.Underline == 0
+func faintIsInvisible(st *kcell.Style) bool {
+	return st.Bg == kcell.Default && st.Attrs&kcell.Reverse == 0 && st.Underline == 0
 }
 
 func (m *OS) scrimToward() color.Color {
@@ -235,29 +261,24 @@ func (m *OS) scrimDialogGround(canvas *frameCanvas, r image.Rectangle, dim int) 
 	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 || overlay.Raised(theme.UI()) {
 		return
 	}
-	corner := canvas.Lines[r.Min.Y]
-	if r.Min.X >= len(corner) {
-		return
-	}
-	ground := corner[r.Min.X].Style.Bg
+	ground := canvas.styleOf(r.Min.X, r.Min.Y).Bg
 	s := &m.motion.scrim
 	const level = config.SpotlightLevels - 1
-	for _, line := range canvas.Lines[r.Min.Y:r.Max.Y] {
-		for x := r.Min.X; x < min(r.Max.X, len(line)); x++ {
-			cell := &line[x]
-			if cell.Content == "" || vt.IsKittyPlaceholder(cell.Content) || !sameGround(cell.Style.Bg, ground) {
+	dm := &m.motion.dialogMap
+	dm.at(canvas.Tab, s.key())
+	keepInk := func(st *kcell.Style) {
+		fg, attrs := st.Fg, st.Attrs
+		s.dimStyle(st, level)
+		st.Fg, st.Attrs = fg, attrs
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		line := canvas.Row(y)
+		for x := r.Min.X; x < r.Max.X; x++ {
+			c := &line[x]
+			if c.Width == 0 || kittyCell(c) || canvas.Tab.StyleOf(c.Style).Bg != ground {
 				continue
 			}
-			fg, attrs := cell.Style.Fg, cell.Style.Attrs
-			s.dimCell(cell, level)
-			cell.Style.Fg, cell.Style.Attrs = fg, attrs
+			c.Style = dm.id(c.Style, keepInk)
 		}
 	}
-}
-
-func sameGround(a, b color.Color) bool {
-	if isNilColor(a) || isNilColor(b) {
-		return isNilColor(a) && isNilColor(b)
-	}
-	return sameColor(a, b)
 }

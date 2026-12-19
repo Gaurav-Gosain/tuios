@@ -73,6 +73,10 @@ type HostCapabilities struct {
 	// KittyLate says the startup probe gave up before the host answered
 	// its kitty graphics question. See kitty_late_probe.go.
 	KittyLate bool
+	// PendingDA1 counts the DA1 questions asked while KittyLate holds and
+	// not answered yet. The late kitty answer is waited for until the last
+	// of them is answered.
+	PendingDA1 int
 	// Warnings are problems with the overrides, shown once the UI is up.
 	Warnings     []string
 	TrueColor    bool
@@ -353,6 +357,9 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 	caps.KittyPlaceholders = caps.KittyGraphics && hostDrawsPlaceholders(response)
 	dropCellBoundGraphics(caps, response, os.Getenv)
 	caps.KittyLate = caps.DA1Late && !caps.KittyGraphics && !caps.CellBoundImages
+	if caps.KittyLate {
+		caps.PendingDA1 = 1
+	}
 }
 
 func writePaletteQuery(q *strings.Builder) {

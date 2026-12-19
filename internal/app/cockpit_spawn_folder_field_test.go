@@ -25,7 +25,7 @@ func TestSpawnFocusedFolderFieldShowsTheEndOfALongPath(t *testing.T) {
 		var c *ckCanvas
 		c = c.reset(spawnFolderFieldMax, 1, l.canvas)
 		m.spawnInput(c, l, tone, s, spFolder, ed, 0, 0, spawnFolderFieldMax, "The pane's folder", "", true, true, 0)
-		row := ansi.Strip(c.buf.Line(0).Render())
+		row := ansi.Strip(strings.SplitN(c.render(), "\n", 2)[0])
 		if !strings.Contains(row, "AChosenFolder"+tail) {
 			t.Fatalf("a path of %d characters in the focused field draws %q, want its end %q on screen", len(path), row, "AChosenFolder"+tail)
 		}

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -43,7 +43,7 @@ func (m *OS) releaseFrameBuffers() {
 	}
 }
 
-func (m *OS) shownFrame() *uv.Buffer {
+func (m *OS) shownFrame() *kcell.Buffer {
 	if m.screen == nil {
 		return nil
 	}

@@ -1,47 +1,49 @@
 package termio
 
 import (
-	"image/color"
 	"runtime"
 	"strings"
+	"unsafe"
 
 	"github.com/charmbracelet/colorprofile"
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 )
 
-type styleKey struct {
-	style uv.Style
-	link  uv.Link
-}
-
 type cellFrame struct {
-	tab    *cell.Table
-	buf    *cell.Buffer
-	enc    *cell.Encoder
-	styles map[styleKey]uint16
-	out    []byte
-	redo   bool
-}
-
-const maxFrameStyles = 60000
-
-func (f *cellFrame) stale() bool {
-	if f.tab.Styles() > maxFrameStyles {
-		f.tab.Reset()
-		clear(f.styles)
-		f.redo = true
-	}
-	redo := f.redo
-	f.redo = false
-	return redo
+	tab  *cell.Table
+	gen  uint32
+	buf  *cell.Buffer
+	enc  *cell.Encoder
+	prof []uint16
+	out  []byte
+	redo bool
 }
 
 func newCellFrame(caps cell.Caps) *cellFrame {
 	enc := cell.NewEncoder(caps)
 	enc.CallerCursor = true
-	return &cellFrame{tab: cell.NewTable(), enc: enc, styles: make(map[styleKey]uint16, 64)}
+	return &cellFrame{enc: enc}
+}
+
+func (f *cellFrame) use(tab *cell.Table) {
+	if f.tab == tab && f.gen == tab.Gen() {
+		return
+	}
+	f.tab, f.gen = tab, tab.Gen()
+	clear(f.prof)
+	if f.buf != nil {
+		f.buf.Tab = tab
+	}
+	f.enc.Invalidate()
+	f.redo = true
+}
+
+func (f *cellFrame) stale() bool {
+	redo := f.redo
+	f.redo = false
+	return redo
 }
 
 func (f *cellFrame) size(w, h int) {
@@ -54,11 +56,16 @@ func (f *cellFrame) size(w, h int) {
 	}
 }
 
-func (f *cellFrame) row(y int, line uv.Line, p colorprofile.Profile) {
+func (f *cellFrame) row(y int, line []cell.Cell, p colorprofile.Profile) {
 	dst := f.buf.Row(y)
 	n := min(len(line), len(dst))
-	for x := range n {
-		dst[x] = f.cell(&line[x], p)
+	if p == colorprofile.TrueColor {
+		copy(dst, line[:n])
+	} else {
+		for x, c := range line[:n] {
+			c.Style = f.style(c.Style, p)
+			dst[x] = c
+		}
 	}
 	for x := n; x < len(dst); x++ {
 		dst[x] = cell.Blank
@@ -66,78 +73,56 @@ func (f *cellFrame) row(y int, line uv.Line, p colorprofile.Profile) {
 	f.buf.Touch(y)
 }
 
-func (f *cellFrame) cell(c *uv.Cell, p colorprofile.Profile) cell.Cell {
-	if c.Width == 0 && c.Content == "" {
-		return cell.Cell{Style: f.style(&c.Style, &c.Link, p)}
-	}
-	st := f.style(&c.Style, &c.Link, p)
-	content := c.Content
-	if content == "" {
-		content = " "
-	}
-	w := max(c.Width, 1)
-	if len(content) == 1 && content[0] >= 0x20 && content[0] < 0x7f {
-		return cell.Cell{Rune: uint32(content[0]), Style: st, Width: uint8(w)}
-	}
-	return f.tab.TextCell(content, w, st)
-}
-
-func (f *cellFrame) style(s *uv.Style, l *uv.Link, p colorprofile.Profile) uint16 {
-	if *s == (uv.Style{}) && l.URL == "" {
+func (f *cellFrame) style(id uint16, p colorprofile.Profile) uint16 {
+	if id == 0 {
 		return 0
 	}
-	key := styleKey{*s, *l}
-	if id, ok := f.styles[key]; ok {
-		return id
+	if int(id) < len(f.prof) {
+		if v := f.prof[id]; v != 0 {
+			return v - 1
+		}
+	} else {
+		f.prof = append(f.prof, make([]uint16, int(id)+64-len(f.prof))...)
 	}
-	conv := uv.ConvertStyle(*s, p)
-	link := uv.ConvertLink(*l, p)
-	cs := cell.Style{
-		Fg:        cellColor(conv.Fg),
-		Bg:        cellColor(conv.Bg),
-		Ul:        cellColor(conv.UnderlineColor),
-		Attrs:     cell.Attr(conv.Attrs),
-		Underline: cell.Underline(conv.Underline),
-	}
-	if link.URL != "" {
-		cs.Link = f.tab.Link(link.URL, linkID(link.Params))
-	}
-	id := f.tab.Style(cs)
-	f.styles[key] = id
-	return id
+	v := f.tab.Style(cellconv.Profile(f.tab.StyleOf(id), p))
+	f.prof[id] = v + 1
+	return v
 }
 
 func (f *cellFrame) forget() {
-	clear(f.styles)
-	f.tab.Reset()
+	clear(f.prof)
 	f.enc.Invalidate()
 	f.redo = true
 }
 
-func linkID(params string) string {
-	for kv := range strings.SplitSeq(params, ":") {
-		if v, ok := strings.CutPrefix(kv, "id="); ok {
-			return v
+func sameRow(a, b []cell.Cell) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 {
+		return true
+	}
+	wa := unsafe.Slice((*uint64)(unsafe.Pointer(&a[0])), len(a))
+	wb := unsafe.Slice((*uint64)(unsafe.Pointer(&b[0])), len(b))
+	for i := range wa {
+		if wa[i] != wb[i] {
+			return false
 		}
 	}
-	return ""
+	return true
 }
 
-func cellColor(c color.Color) cell.Color {
-	switch v := c.(type) {
-	case nil:
-		return cell.Default
-	case ansi.BasicColor:
-		return cell.ANSI(uint8(v))
-	case ansi.IndexedColor:
-		return cell.Index(uint8(v))
-	case ansi.RGBColor:
-		return cell.RGB(v.R, v.G, v.B)
-	case color.RGBA:
-		return cell.RGB(v.R, v.G, v.B)
+// SameRow reports whether two rows hold the same cells. Both must use the
+// same table.
+func SameRow(a, b []cell.Cell) bool { return sameRow(a, b) }
+
+func getenv(environ []string, key string) (string, bool) {
+	for i := len(environ) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(environ[i], "="); ok && k == key {
+			return v, true
+		}
 	}
-	r, g, b, _ := c.RGBA()
-	return cell.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return "", false
 }
 
 func encoderCaps(environ []string, o Output, p colorprofile.Profile) cell.Caps {
@@ -149,7 +134,7 @@ func encoderCaps(environ []string, o Output, p colorprofile.Profile) cell.Caps {
 		caps |= cell.CapBackspace
 	}
 	all := cell.CapECH | cell.CapREP | cell.CapScroll
-	term := uv.Environ(environ).Getenv("TERM")
+	term, _ := getenv(environ, "TERM")
 	first, rest, _ := strings.Cut(term, "-")
 	switch first {
 	case "contour", "foot", "ghostty", "kitty", "rio", "st", "tmux", "wezterm", "alacritty":

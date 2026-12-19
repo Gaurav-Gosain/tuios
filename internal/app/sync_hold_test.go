@@ -195,9 +195,10 @@ func cellsFrame(m *OS, win *terminal.Window) string {
 	win.MarkContentDirty()
 	c, _ := m.composeFrameParts()
 	var b strings.Builder
-	for y := range c.Lines {
-		for x := range c.Lines[y] {
-			b.WriteString(c.Lines[y][x].Content)
+	cl := c.testLines()
+	for y := range cl {
+		for x := range cl[y] {
+			b.WriteString(cl[y][x].Content)
 		}
 		b.WriteByte('\n')
 	}

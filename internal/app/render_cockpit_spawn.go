@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -713,23 +715,32 @@ func (c *ckCanvas) dim(l ckLook, cache map[color.Color]color.Color) {
 		cache[col] = out
 		return out
 	}
+	ids := make(map[uint16]uint16, 64)
 	for y := range c.h {
-		line := c.buf.Lines[y]
+		line := c.buf.Row(y)
 		for x := range line {
 			cell := &line[x]
-			if pal.Depth == chromekit.Depth16 {
-				cell.Style.Bg = nil
-				cell.Style.Attrs = cell.Style.Attrs&^uv.AttrReverse | uv.AttrFaint
+			if id, ok := ids[cell.Style]; ok {
+				cell.Style = id
 				continue
 			}
-			fg := cell.Style.Fg
-			if fg == nil {
-				fg = pal.Fg
+			st := c.tab.StyleOf(cell.Style)
+			if pal.Depth == chromekit.Depth16 {
+				st.Bg = 0
+				st.Attrs = st.Attrs&^kcell.Reverse | kcell.Faint
+			} else {
+				fg := cellconv.ToColor(st.Fg)
+				if fg == nil {
+					fg = pal.Fg
+				}
+				st.Fg = cellconv.Color(fade(fg))
+				if !st.Bg.IsDefault() {
+					st.Bg = cellconv.Color(fade(cellconv.ToColor(st.Bg)))
+				}
 			}
-			cell.Style.Fg = fade(fg)
-			if cell.Style.Bg != nil {
-				cell.Style.Bg = fade(cell.Style.Bg)
-			}
+			id := c.tab.Style(st)
+			ids[cell.Style] = id
+			cell.Style = id
 		}
 	}
 }

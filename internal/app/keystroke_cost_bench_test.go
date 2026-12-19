@@ -168,9 +168,10 @@ func TestKeptFrameShowsAFreshCompose(t *testing.T) {
 			t.Fatalf("frame %d: %s", i, b)
 		}
 		shown, canvas := m.screen.Shown(), m.renderCanvas
-		for y := range canvas.Lines {
-			for x := range canvas.Lines[y] {
-				if a, b := &shown.Lines[y][x], &canvas.Lines[y][x]; !a.Equal(b) {
+		sl, cl := cellLines(shown), canvas.testLines()
+		for y := range cl {
+			for x := range cl[y] {
+				if a, b := &sl[y][x], &cl[y][x]; !a.Equal(b) {
 					t.Fatalf("frame %d (kept %v) cell %d,%d: shown %q %+v, composed %q %+v", i, m.canvasKept, x, y, a.Content, a.Style, b.Content, b.Style)
 				}
 			}

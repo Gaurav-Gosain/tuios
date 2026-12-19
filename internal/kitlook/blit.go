@@ -3,108 +3,107 @@ package kitlook
 import (
 	"image/color"
 
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 )
 
-// Blitter copies kit cells into compositor lines. It keeps the converted
-// style of each style id and the text of each wide rune, so a warm copy does
-// not allocate.
+// FlagBeneath marks a cell of a blitted kit frame whose background is
+// whatever is under the frame, such as the lower half of a lip. The
+// compositor fills it from the cell it covers and clears the flag.
+const FlagBeneath uint8 = 1 << 7
+
+// Blitter copies kit cells into a buffer on another table. It keeps the id
+// of each style and cluster it has moved, so a warm copy neither allocates
+// nor interns.
 type Blitter struct {
-	tab    *cell.Table
-	gen    uint32
-	styles []uv.Style
-	known  []bool
-	runes  map[uint32]string
+	from, to       *cell.Table
+	fromGen, toGen uint32
+	styles         []uint16
+	clusters       map[uint32]uint32
 }
 
-func (b *Blitter) style(t *cell.Table, id uint16) uv.Style {
-	if t != b.tab || t.Gen() != b.gen {
-		b.tab, b.gen = t, t.Gen()
-		clear(b.known)
+func (b *Blitter) use(from, to *cell.Table) {
+	if b.from == from && b.to == to && b.fromGen == from.Gen() && b.toGen == to.Gen() {
+		return
 	}
-	if int(id) >= len(b.known) {
-		n := int(id) + 64
-		b.styles = append(b.styles, make([]uv.Style, n-len(b.styles))...)
-		b.known = append(b.known, make([]bool, n-len(b.known))...)
-	}
-	if !b.known[id] {
-		s := t.StyleOf(id)
-		b.styles[id] = uv.Style{Fg: Color(s.Fg), Bg: Color(s.Bg), UnderlineColor: Color(s.Ul),
-			Underline: uv.Underline(s.Underline), Attrs: uint8(s.Attrs)}
-		b.known[id] = true
-	}
-	return b.styles[id]
+	b.from, b.to, b.fromGen, b.toGen = from, to, from.Gen(), to.Gen()
+	clear(b.styles)
+	clear(b.clusters)
 }
 
-func (b *Blitter) text(t *cell.Table, c cell.Cell) string {
-	switch {
-	case c.Flags&cell.FlagCluster != 0:
-		return t.ClusterOf(c.Rune)
-	case c.Flags != 0:
-		return " "
-	case c.Rune < 0x80:
-		return asciiText[c.Rune]
+func (b *Blitter) style(id uint16) uint16 {
+	if id == 0 || b.from == b.to {
+		return id
 	}
-	s, ok := b.runes[c.Rune]
-	if !ok {
-		if b.runes == nil {
-			b.runes = make(map[uint32]string, 32)
-		}
-		s = string(rune(c.Rune))
-		b.runes[c.Rune] = s
+	if int(id) >= len(b.styles) {
+		b.styles = append(b.styles, make([]uint16, int(id)+64-len(b.styles))...)
 	}
-	return s
+	if v := b.styles[id]; v != 0 {
+		return v - 1
+	}
+	st := b.from.StyleOf(id)
+	if st.Link != 0 {
+		l := b.from.LinkOf(st.Link)
+		st.Link = b.to.Link(l.URI, l.ID)
+	}
+	v := b.to.Style(st)
+	b.styles[id] = v + 1
+	return v
 }
 
-var asciiText = func() (t [0x80]string) {
-	for i := range t {
-		t[i] = string(rune(i))
+func (b *Blitter) cluster(id uint32) uint32 {
+	if b.from == b.to {
+		return id
 	}
-	t[0] = " "
-	return t
-}()
+	if v, ok := b.clusters[id]; ok {
+		return v
+	}
+	if b.clusters == nil {
+		b.clusters = make(map[uint32]uint32, 16)
+	}
+	v := b.to.Cluster(b.from.ClusterOf(id))
+	b.clusters[id] = v
+	return v
+}
 
-// Beneath is the background of a cell drawn on whatever is under the kit
-// frame, such as the lower half of a lip. The compositor fills it from the
-// cell it covers.
-var Beneath color.Color = beneath{}
-
-type beneath struct{}
-
-func (beneath) RGBA() (r, g, b, a uint32) { return 0, 0, 0, 0 }
-
-// Blit copies src into lines with its top left corner at x, y. Cells that
-// fall outside lines are dropped. A cell with a zero rune is clear: it
-// becomes the zero cell, so the compositor keeps what is under it. A lip
-// half block on the default background takes Beneath as its background.
-func (b *Blitter) Blit(lines []uv.Line, x, y int, src *cell.Buffer) {
+// Blit copies src into dst with its top left corner at x, y. Cells that fall
+// outside dst are dropped. A cell with a zero rune is clear: it becomes the
+// zero cell, so the compositor keeps what is under it. A lip half block on
+// the default background takes FlagBeneath.
+func (b *Blitter) Blit(dst *cell.Buffer, x, y int, src *cell.Buffer) {
+	b.use(src.Tab, dst.Tab)
 	for row := range src.H {
 		ly := y + row
-		if ly < 0 || ly >= len(lines) {
+		if ly < 0 || ly >= dst.H {
 			continue
 		}
-		line := lines[ly]
+		line := dst.Row(ly)
 		for col, c := range src.Row(row) {
 			lx := x + col
 			if lx < 0 || lx >= len(line) {
 				continue
 			}
-			dst := &line[lx]
 			switch {
 			case c.Width == 0:
-				*dst = uv.Cell{Style: b.style(src.Tab, c.Style)}
+				line[lx] = cell.Cell{Style: b.style(c.Style)}
 				continue
 			case c.Rune == 0 && c.Flags == 0:
-				*dst = uv.Cell{}
+				line[lx] = cell.Cell{}
 				continue
 			}
-			*dst = uv.Cell{Content: b.text(src.Tab, c), Style: b.style(src.Tab, c.Style), Width: int(c.Width)}
-			if (c.Rune == '▀' || c.Rune == '▄') && c.Flags == 0 && dst.Style.Bg == nil {
-				dst.Style.Bg = Beneath
+			lip := (c.Rune == '▀' || c.Rune == '▄') && c.Flags == 0 && b.from.StyleOf(c.Style).Bg == cell.Default
+			if c.Flags&cell.FlagCluster != 0 {
+				c.Rune = b.cluster(c.Rune)
 			}
+			c.Style = b.style(c.Style)
+			if lip {
+				c.Flags |= FlagBeneath
+			}
+			line[lx] = c
 		}
+		dst.Touch(ly)
 	}
 }
 
@@ -127,15 +126,4 @@ func CellColor(c color.Color) cell.Color {
 }
 
 // Color converts a cell colour to the colour the compositor draws.
-func Color(c cell.Color) color.Color {
-	v := uint32(c)
-	switch v >> 24 {
-	case 1:
-		return ansi.BasicColor(v & 15)
-	case 2:
-		return ansi.IndexedColor(v & 0xff)
-	case 3:
-		return ansi.RGBColor{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v)}
-	}
-	return nil
-}
+func Color(c cell.Color) color.Color { return cellconv.ToColor(c) }

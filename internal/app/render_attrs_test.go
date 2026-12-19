@@ -18,10 +18,8 @@ func attrsOnly(s uv.Style) uv.Style {
 
 func checkRowAttrs(t *testing.T, path, frame string, cols, rows, y int, want uv.Line) {
 	t.Helper()
-	canvas := &frameCanvas{}
-	canvas.Resize(cols, rows)
-	canvas.Clear()
-	uv.NewStyledString(frame).Draw(canvas, canvas.Bounds())
+	canvas := newTestCanvas(cols, rows)
+	canvas.drawString(frame)
 	for x := 0; x < len(want) && x < cols; x++ {
 		w := &want[x]
 		if w.Width == 0 {

@@ -337,13 +337,15 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 		return pi
 	}
 
-	for _, line := range canvas.Lines {
+	for y := range canvas.H {
+		line := canvas.Row(y)
 		for x := range line {
-			if !vt.IsSixelMarker(line[x].Content) {
+			text, is := canvas.marker(&line[x])
+			if !is {
 				continue
 			}
 			m.direct.markers = true
-			id, row, col, ok := vt.ParseSixelMarker(line[x].Content)
+			id, row, col, ok := vt.ParseSixelMarker(text)
 			if !ok {
 				continue
 			}
@@ -405,13 +407,15 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 		scratch uv.Cell
 		memo    blendMemo
 	)
-	for _, line := range canvas.Lines {
+	conv := m.uvCells.on(canvas.Tab)
+	for y := range canvas.H {
+		line := canvas.Row(y)
 		for x := range line {
-			c := &line[x]
-			if !vt.IsSixelMarker(c.Content) {
+			text, is := canvas.marker(&line[x])
+			if !is {
 				continue
 			}
-			id, row, col, ok := vt.ParseSixelMarker(c.Content)
+			id, row, col, ok := vt.ParseSixelMarker(text)
 			if !ok {
 				continue
 			}
@@ -419,16 +423,20 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 			if pi == nil {
 				continue
 			}
+			uc := conv.toUV(line[x])
+			c := &uc
 			if pi.sym.waiting || pi.sym.poor || pi.held {
 				if dim == nil {
 					dim = theme.UI().FgDim
 				}
 				placeholderCell(c, row, col, pi.e.rows, pi.e.cols, dim)
+				line[x] = conv.cell(c)
 				continue
 			}
 			i := row*pi.e.cols + col
 			if row < 0 || col < 0 || col >= pi.e.cols || i >= len(pi.sym.cells) || !pi.sym.have[i] {
 				blankCellKeepGround(c)
+				line[x] = conv.cell(c)
 				continue
 			}
 			symbolCell(c, &pi.sym.cells[i], pi.sym.colors, sp.boxes)
@@ -445,6 +453,7 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 			if pi.dim > 0 {
 				*c = *dimGlyphCell(&scratch, c, pi.dimBg, pi.dim, &memo)
 			}
+			line[x] = conv.cell(c)
 		}
 	}
 }

@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
@@ -258,11 +259,11 @@ func (m *OS) panePathAt(window *terminal.Window, x, y int, how int) (PaneLink, b
 	return PaneLink{WindowID: window.ID, URL: m.placedPathURL(place.host, abs, line), Y0: y, X0: x0, Y1: y, X1: x1, Row: y, Col: x}, true
 }
 
-func (m *OS) canvasPathAt(line uv.Line, x int, dir string, how int) (url string, x0, x1 int, ok bool) {
+func (m *OS) canvasPathAt(tab *kcell.Table, line []kcell.Cell, x int, dir string, how int) (url string, x0, x1 int, ok bool) {
 	if !m.pathsOn() {
 		return "", 0, 0, false
 	}
-	text, byteAt := canvasRowText(line)
+	text, byteAt := canvasRowText(tab, line)
 	at := byteAt[x]
 	for i := x; at < 0 && i > 0; i-- {
 		at = byteAt[i-1]
@@ -285,7 +286,7 @@ func (m *OS) canvasPathAt(line uv.Line, x int, dir string, how int) (url string,
 			if x0 < 0 {
 				x0 = col
 			}
-			x1 = col + max(line[col].Width, 1)
+			x1 = col + max(int(line[col].Width), 1)
 		}
 	}
 	if x0 < 0 {

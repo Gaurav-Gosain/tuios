@@ -14,10 +14,15 @@ import (
 func (b *Buffer) Parse(x, y int, s string, base uint16) (int, int) {
 	x0 := x
 	cur := base
+	lastX, lastY := -1, -1
 	for len(s) > 0 {
 		if n := cellstr.PrintableASCII(s); n > 0 {
 			if y >= 0 && y < b.H {
+				from := x
 				x = b.SetString(x, y, s[:n], cur)
+				if x > max(from, 0) && x <= b.W {
+					lastX, lastY = x-1, y
+				}
 			}
 			s = s[n:]
 			continue
@@ -33,16 +38,37 @@ func (b *Buffer) Parse(x, y int, s string, base uint16) (int, int) {
 				x, y = x0, y+1
 			}
 		default:
-			if w == 0 || y < 0 || y >= b.H {
+			if w == 0 {
+				b.fold(lastX, lastY, tok)
+				continue
+			}
+			if y < 0 || y >= b.H {
 				continue
 			}
 			if x >= 0 && x+w <= b.W {
 				b.Set(x, y, b.textCell(tok, w, cur))
+				lastX, lastY = x, y
 			}
 			x += w
 		}
 	}
 	return x, y
+}
+
+func (b *Buffer) fold(x, y int, g string) {
+	if x < 0 || y < 0 || y >= b.H || x >= b.W {
+		return
+	}
+	row := b.Row(y)
+	for x > 0 && row[x].Width == 0 {
+		x--
+	}
+	c := row[x]
+	if c.Width == 0 {
+		return
+	}
+	row[x] = b.Tab.TextCell(b.Tab.Text(c)+g, int(c.Width), c.Style)
+	b.Touch(y)
 }
 
 type sgrKey struct {

@@ -2,17 +2,16 @@ package app
 
 import (
 	"fmt"
-	"image/color"
+	"image"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/hints"
-	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 	"tuios.dev/vt"
 )
 
@@ -242,7 +241,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		return window.SyncHoldContent
 	}
 
-	linkRun, hasLinkRun := m.linkHoverFor(window)
+	_, hasLinkRun := m.linkHoverFor(window)
 
 	if !isFocused && !flashing && dim == 0 && !hasLinkRun && window.CopyMode == nil && window.ScrollbackOffset == 0 {
 		rendered := screen.Render()
@@ -258,553 +257,23 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		return rendered
 	}
 
-	cursor := screen.CursorPosition()
-	cursorX := cursor.X
-	cursorY := cursor.Y
-
-	var builder paneTextBuf
-
-	contentW := window.ContentWidth()
-	contentH := window.ContentHeight()
-
-	estimatedSize := contentW * contentH
-	builder.Grow(estimatedSize)
-
-	maxY := min(contentH, screen.Height())
-	maxX := min(contentW, screen.Width())
-
-	scrollbackLen := window.ScrollbackLen()
-	window.HoldScrollAnchorAt(scrollbackLen)
-	inScrollbackMode := window.ScrollbackOffset > 0
-
-	marks := m.marks()
-
-	findBare := m.Settings.Links == config.LinksAll
-	var linkRules *hints.LinkRules
-	if findBare && !m.Settings.LinkRules.Empty() {
-		linkRules = m.Settings.LinkRules
+	contentW, contentH := window.ContentWidth(), window.ContentHeight()
+	n, cols := min(contentH, screen.Height()), min(contentW, screen.Width())
+	if n <= 0 || cols <= 0 {
+		cacheRender(window, "", 0, 0, dim)
+		return ""
 	}
-	var bareRows [][]paneBareSpan
-	var linkScratch linkScan
-	lineTop := 0
-	lineScanned := false
-	scannedEnd := -1
-	var rowStart []int
-	if findBare {
-		rowStart = make([]int, maxY)
+	d := directPane{w: window, view: true, dim: dim,
+		fake: !useRealCursor && !m.Resizing && !overlayOpen && isFocused && inTerminalMode && !window.InCopyMode() && !screen.IsCursorHidden()}
+	content := m.paneTextOf(&d, screen, n, cols)
+
+	rcols, rrows := 0, 0
+	if cols == contentW && n == contentH {
+		rcols, rrows = cols, n
 	}
-	schemeState := 0
-	lineHasScheme := false
-	cutAbove := findBare && paneRowWraps(window, -1)
-	cutBelow := findBare && paneRowWraps(window, maxY-1)
-	var openLink uv.Link
-	hoverByID := hasLinkRun && linkRun.Marked && linkParamID(linkRun.Params) != ""
-
-	inCopyMode := window.InCopyMode()
-	showCopyCursor := window.CopyModeVisible()
-	copyModeCursorX, copyModeCursorY := -1, -1
-	if showCopyCursor {
-		copyModeCursorX = window.CopyMode.CursorX
-		copyModeCursorY = window.CopyMode.CursorY
-	}
-
-	drawFakeCursor := !useRealCursor && !m.Resizing && !overlayOpen && isFocused && inTerminalMode && !inCopyMode && !screen.IsCursorHidden()
-
-	var searchHighlights, currentMatchHighlight, visualSelection *pool.HighlightGrid
-
-	if inCopyMode && len(window.CopyMode.SearchMatches) > 0 {
-		searchHighlights = pool.GetHighlightGrid()
-		currentMatchHighlight = pool.GetHighlightGrid()
-		searchHighlights.Init(maxY, maxX)
-		currentMatchHighlight.Init(maxY, maxX)
-		defer pool.PutHighlightGrid(searchHighlights)
-		defer pool.PutHighlightGrid(currentMatchHighlight)
-
-		for i, match := range window.CopyMode.SearchMatches {
-			var viewportY int
-			if match.Line < scrollbackLen {
-				if window.ScrollbackOffset > 0 {
-					if match.Line >= scrollbackLen-window.ScrollbackOffset {
-						viewportY = match.Line - (scrollbackLen - window.ScrollbackOffset)
-					} else {
-						continue
-					}
-				} else {
-					continue
-				}
-			} else {
-				screenLine := match.Line - scrollbackLen
-				if window.ScrollbackOffset > 0 {
-					viewportY = window.ScrollbackOffset + screenLine
-				} else {
-					viewportY = screenLine
-				}
-			}
-
-			if viewportY >= 0 && viewportY < maxY {
-				isCurrentMatch := (i == window.CopyMode.CurrentMatch)
-
-				for x := match.StartX; x < match.EndX && x < maxX; x++ {
-					if isCurrentMatch {
-						currentMatchHighlight.Set(viewportY, x)
-					} else {
-						searchHighlights.Set(viewportY, x)
-					}
-				}
-			}
-		}
-	}
-
-	inVisualMode := inCopyMode && window.CopyMode.SelectionState().InVisual()
-
-	if inVisualMode {
-		visualSelection = pool.GetHighlightGrid()
-		visualSelection.Init(maxY, maxX)
-		defer pool.PutHighlightGrid(visualSelection)
-	}
-	if inVisualMode && window.CopyMode.SelectionState() == terminal.CopyModeVisualBlock {
-		fillBlockSelection(visualSelection, window, screen, window.CopyMode.VisualStart, window.CopyMode.VisualEnd,
-			scrollbackLen, maxY, maxX)
-	} else if inVisualMode {
-		start := window.CopyMode.VisualStart
-		end := window.CopyMode.VisualEnd
-
-		if start.Y > end.Y || (start.Y == end.Y && start.X > end.X) {
-			start, end = end, start
-		}
-
-		for absY := start.Y; absY <= end.Y; absY++ {
-			var viewportY int
-			if absY < scrollbackLen {
-				if window.ScrollbackOffset > 0 {
-					if absY >= scrollbackLen-window.ScrollbackOffset {
-						viewportY = absY - (scrollbackLen - window.ScrollbackOffset)
-					} else {
-						continue
-					}
-				} else {
-					continue
-				}
-			} else {
-				screenY := absY - scrollbackLen
-				if window.ScrollbackOffset > 0 {
-					viewportY = window.ScrollbackOffset + screenY
-				} else {
-					viewportY = screenY
-				}
-			}
-
-			if viewportY >= 0 && viewportY < maxY {
-				startX, endX := 0, maxX-1
-				if absY == start.Y {
-					startX = start.X
-				}
-				if absY == end.Y {
-					endX = end.X
-				}
-
-				for x := startX; x <= endX && x < maxX; x++ {
-					visualSelection.Set(viewportY, x)
-				}
-			}
-		}
-	}
-
-	flashGrid, flashBand := m.copyFlashGrid(window, screen, scrollbackLen, maxY, maxX)
-	if flashGrid != nil {
-		defer pool.PutHighlightGrid(flashGrid)
-	}
-
-	var (
-		dimScratch   uv.Cell
-		dimMemo      blendMemo
-		dimFg, dimBg color.Color
-		dimPal       *[16]color.Color
-		dimT         float64
-		dimText      bool
-	)
-	if dim > 0 {
-		dimFg, dimBg, dimPal = m.paneDimGround()
-		dimT = float64(dim) / 100
-		dimText = m.Settings.DimForeground
-		if m.windowModeIndicator("tint") && theme.Depth() == chromekit.Depth16 {
-			dimFg, dimBg, dimPal = nil, nil, nil
-			dimText = true
-		}
-	}
-
-	ground := m.paneGround()
-	var groundScratch uv.Cell
-
-	gridExact := true
-
-	var batchBuilder strings.Builder
-	var currentStyle lipgloss.Style
-	var batchHasStyle bool
-	var currentStyleCached bool
-	var currentPrefix, currentSuffix string
-	var prevStyle uv.Style
-	var prevValid bool
-	var prevIsCursor bool
-
-	flushBatch := func() {
-		if batchBuilder.Len() > 0 {
-			if batchHasStyle {
-				if currentStyleCached {
-					if currentPrefix == "" {
-						builder.WriteString(batchBuilder.String())
-					} else {
-						builder.WriteString(currentPrefix)
-						builder.WriteString(batchBuilder.String())
-						builder.WriteString(currentSuffix)
-					}
-				} else {
-					builder.WriteString(renderStyledText(currentStyle, batchBuilder.String()))
-				}
-			} else {
-				builder.WriteString(batchBuilder.String())
-			}
-			batchBuilder.Reset()
-			batchHasStyle = false
-			currentStyleCached = false
-		}
-	}
-
-	styleMatches := func(cell *uv.Cell, isCursorPos bool) bool {
-		if !prevValid && cell == nil {
-			return prevIsCursor == isCursorPos
-		}
-		if !prevValid || cell == nil {
-			return false
-		}
-		return prevIsCursor == isCursorPos &&
-			prevStyle.Attrs == cell.Style.Attrs &&
-			prevStyle.Underline == cell.Style.Underline &&
-			(prevStyle.Fg == cell.Style.Fg || safeColorEquals(prevStyle.Fg, cell.Style.Fg)) &&
-			(prevStyle.Bg == cell.Style.Bg || safeColorEquals(prevStyle.Bg, cell.Style.Bg)) &&
-			(prevStyle.UnderlineColor == cell.Style.UnderlineColor ||
-				safeColorEquals(prevStyle.UnderlineColor, cell.Style.UnderlineColor))
-	}
-	notePrev := func(cell *uv.Cell) {
-		if prevValid = cell != nil; prevValid {
-			prevStyle = cell.Style
-		}
-	}
-
-	for y := 0; y < maxY; y++ {
-		if y > 0 {
-			builder.WriteRune('\n')
-		}
-		if findBare {
-			rowStart[y] = builder.Len()
-		}
-		schemeState = 0
-
-		batchBuilder.Reset()
-		batchHasStyle = false
-		prevValid = false
-
-		var sbLine uv.Line
-		sbRow := inScrollbackMode && y < window.ScrollbackOffset
-		if sbRow {
-			scrollbackIndex := scrollbackLen - window.ScrollbackOffset + y
-			if scrollbackIndex >= 0 && scrollbackIndex < scrollbackLen {
-				sbLine = vt.ClipHistoryRow(window.ScrollbackLine(scrollbackIndex), maxX)
-			}
-		}
-
-		lineEndX := maxX - 1
-		if inVisualMode && window.CopyMode.State != terminal.CopyModeVisualBlock &&
-			visualSelection != nil && visualSelection.HasRow(y) {
-			if inScrollbackMode {
-				if sbRow {
-					for i := len(sbLine) - 1; i >= 0; i-- {
-						if sbLine[i].Width > 0 && sbLine[i].Content != "" && sbLine[i].Content != " " {
-							lineEndX = i
-							break
-						}
-					}
-				} else {
-					screenY := y - window.ScrollbackOffset
-					if screenY >= 0 && screenY < screen.Height() {
-						for i := maxX - 1; i >= 0; i-- {
-							cell := screen.CellAt(i, screenY)
-							if cell != nil && cell.Width > 0 && cell.Content != "" && cell.Content != " " {
-								lineEndX = i
-								break
-							}
-						}
-					}
-				}
-			} else {
-				for i := maxX - 1; i >= 0; i-- {
-					cell := screen.CellAt(i, y)
-					if cell != nil && cell.Width > 0 && cell.Content != "" && cell.Content != " " {
-						lineEndX = i
-						break
-					}
-				}
-			}
-		}
-
-		var bareRow []paneBareSpan
-		if bareRows != nil {
-			bareRow = bareRows[y]
-		}
-
-		x := 0
-		for x < maxX {
-			var cell *uv.Cell
-			if inScrollbackMode {
-				if sbRow {
-					if x < len(sbLine) {
-						cell = &sbLine[x]
-					}
-				} else {
-					screenY := y - window.ScrollbackOffset
-					if screenY >= 0 && screenY < screen.Height() {
-						cell = screen.CellAt(x, screenY)
-					}
-				}
-			} else {
-				cell = screen.CellAt(x, y)
-			}
-
-			if findBare && !lineScanned && cell != nil {
-				var b byte
-				if len(cell.Content) == 1 {
-					b = cell.Content[0]
-				}
-				switch {
-				case b == ':':
-					schemeState = 1
-				case b == '/' && schemeState > 0:
-					schemeState++
-					if schemeState == 3 {
-						lineHasScheme = true
-					}
-				default:
-					schemeState = 0
-				}
-			}
-
-			if openLink.URL != "" || bareRow != nil || (cell != nil && cell.Link.URL != "" && frameLink(cell.Link.URL)) {
-				var cellLink uv.Link
-				if cell != nil && cell.Link.URL != "" && frameLink(cell.Link.URL) {
-					cellLink = cell.Link
-				}
-				if cellLink.URL == "" && bareRow != nil {
-					cellLink = bareLinkFor(bareRow, x)
-				}
-				if cellLink != openLink {
-					flushBatch()
-					if openLink.URL != "" {
-						builder.WriteString(resetHyperlink)
-					}
-					if cellLink.URL != "" {
-						builder.WriteString(vt.SetHostHyperlink(cellLink.URL, cellLink.Params))
-					}
-					openLink = cellLink
-				}
-			}
-
-			if showCopyCursor && x == copyModeCursorX && y == copyModeCursorY {
-				char := " "
-				charWidth := 1
-				if cell != nil && cell.Content != "" {
-					char = cell.Content
-				}
-				if cell != nil && cell.Width > 0 {
-					charWidth = cell.Width
-				}
-
-				flushBatch()
-
-				builder.WriteString(renderStyledText(marks.cursor, char))
-
-				prevValid = false
-				prevIsCursor = false
-
-				x += charWidth
-				continue
-			}
-
-			char := " "
-			if cell != nil && cell.Content != "" {
-				char = string(cell.Content)
-			}
-
-			if flashGrid != nil && flashGrid.Get(y, x) {
-				hasGlyph := char != "" && char != " "
-				cellBg := m.terminalBg()
-				if ground.on() {
-					cellBg = ground.bg
-				}
-				if cell != nil && cell.Style.Bg != nil {
-					cellBg = cell.Style.Bg
-				}
-				if st, lit := flashBand.styleFor(x, y, hasGlyph, cellBg); lit {
-					flushBatch()
-					builder.WriteString(renderStyledText(st, char))
-					notePrev(cell)
-					prevIsCursor = false
-					cellWidth := 1
-					if cell != nil && cell.Width > 1 {
-						cellWidth = cell.Width
-					}
-					x += cellWidth
-					continue
-				}
-			}
-
-			if inVisualMode && visualSelection != nil && visualSelection.Get(y, x) && x <= lineEndX {
-				flushBatch()
-
-				builder.WriteString(renderStyledText(marks.selection, char))
-				notePrev(cell)
-				prevIsCursor = false
-				cellWidth := 1
-				if cell != nil && cell.Width > 1 {
-					cellWidth = cell.Width
-				}
-				x += cellWidth
-				continue
-			}
-
-			if inCopyMode && !inVisualMode {
-				if currentMatchHighlight != nil && currentMatchHighlight.Get(y, x) {
-					flushBatch()
-
-					builder.WriteString(renderStyledText(marks.match, char))
-					notePrev(cell)
-					prevIsCursor = false
-					cellWidth := 1
-					if cell != nil && cell.Width > 1 {
-						cellWidth = cell.Width
-					}
-					x += cellWidth
-					continue
-				}
-
-				if searchHighlights != nil && searchHighlights.Get(y, x) {
-					flushBatch()
-
-					builder.WriteString(renderStyledText(marks.search, char))
-					notePrev(cell)
-					prevIsCursor = false
-					cellWidth := 1
-					if cell != nil && cell.Width > 1 {
-						cellWidth = cell.Width
-					}
-					x += cellWidth
-					continue
-				}
-			}
-
-			if hasLinkRun && (linkRun.Contains(x, y) ||
-				(hoverByID && cell != nil && cell.Link.URL == linkRun.URL && cell.Link.Params == linkRun.Params)) {
-				flushBatch()
-
-				builder.WriteString(renderStyledText(linkHoverStyle(), char))
-				notePrev(cell)
-				prevIsCursor = false
-				cellWidth := 1
-				if cell != nil && cell.Width > 1 {
-					cellWidth = cell.Width
-				}
-				x += cellWidth
-				continue
-			}
-
-			isCursorPos := drawFakeCursor && x == cursorX && y == cursorY
-
-			if x > 0 && !styleMatches(cell, isCursorPos) {
-				flushBatch()
-			}
-
-			if batchBuilder.Len() == 0 && (shouldApplyStyle(cell) || isCursorPos || (dimT > 0 && cell != nil)) {
-				styleCell := cell
-				if dimT > 0 {
-					styleCell = dimCell(&dimScratch, cell, dimFg, dimBg, dimPal, dimT, dimText, &dimMemo)
-				}
-				if isCursorPos {
-					styleCell = paneGroundCell(&groundScratch, styleCell, ground)
-				}
-				currentStyle, currentPrefix, currentSuffix = buildCellStyleCachedANSI(styleCell, isCursorPos)
-				currentStyleCached = true
-				batchHasStyle = true
-			}
-			batchBuilder.WriteString(char)
-
-			notePrev(cell)
-			prevIsCursor = isCursorPos
-
-			cellWidth := 1
-			if cell != nil && cell.Width > 1 {
-				cellWidth = cell.Width
-			}
-			x += cellWidth
-		}
-
-		if x != maxX {
-			gridExact = false
-		}
-
-		flushBatch()
-		if openLink.URL != "" {
-			builder.WriteString(resetHyperlink)
-			openLink = uv.Link{}
-		}
-
-		switch {
-		case !findBare:
-		case lineScanned:
-			if y == scannedEnd {
-				lineTop = y + 1
-				lineScanned, lineHasScheme = false, false
-			}
-		case lineHasScheme || linkRules != nil || (lineTop == 0 && cutAbove) || (y == maxY-1 && cutBelow):
-			if lineTop < 0 {
-				lineTop = y
-				for lineTop > 0 && paneRowWraps(window, lineTop-1) {
-					lineTop--
-				}
-			}
-			if y+1 < maxY && paneRowWraps(window, y) {
-				break
-			}
-			if bareRows == nil {
-				bareRows = make([][]paneBareSpan, maxY)
-			}
-			spansBefore := bareSpanCount(bareRows, lineTop, y)
-			bareRows = appendBareSpans(bareRows, window, lineTop, y, maxX, maxY, linkRules, &linkScratch)
-			if bareSpanCount(bareRows, lineTop, y) == spansBefore {
-				lineTop = y + 1
-				lineHasScheme = false
-				break
-			}
-			lineScanned, scannedEnd = true, y
-			lineStart := rowStart[lineTop]
-			builder.Truncate(lineStart)
-			y = lineTop - 1
-			if lineTop > 0 {
-				builder.Truncate(lineStart - 1)
-			}
-			continue
-		default:
-			lineTop = -1
-		}
-	}
-
-	content := builder.String()
-
-	cols, rows := 0, 0
-	if gridExact && maxX == contentW && maxY == contentH {
-		cols, rows = maxX, maxY
-	}
-	window.RenderedCols, window.RenderedRows = cols, rows
+	window.RenderedCols, window.RenderedRows = rcols, rrows
 	if !flashing {
-		cacheRender(window, content, cols, rows, dim)
+		cacheRender(window, content, rcols, rrows, dim)
 	}
 	if renderTraceEnabled {
 		traceRender(window, isFocused, inTerminalMode, entryDirty, "slow", content)
@@ -843,4 +312,70 @@ func (m *OS) renderResizeIndicator(window *terminal.Window) string {
 	}
 
 	return builder.String()
+}
+
+type paneTextScratch struct {
+	tab    *kcell.Table
+	canvas *frameCanvas
+	pd     paneDraw
+	r      frameRenderer
+	parsed textRows
+}
+
+type textRows struct{ b *kcell.Buffer }
+
+func (t *textRows) RowStamp(int) vt.RowStamp { return vt.RowStamp{} }
+
+func (t *textRows) RowInto(dst []kcell.Cell, y int, _ *kcell.Table, _ *vt.RowMap) bool {
+	if y < 0 || y >= t.b.H {
+		return false
+	}
+	copy(dst, t.b.Row(y))
+	return true
+}
+
+func (m *OS) paneTextOf(d *directPane, screen vt.Terminal, n, cols int) string {
+	s := &m.textPane
+	if s.tab == nil || s.tab.Styles() > maxFrameStyles || s.tab.Full() {
+		*s = paneTextScratch{tab: kcell.NewTable()}
+	}
+	if s.canvas == nil {
+		s.canvas = newFrameCanvas(s.tab, &m.frameFx, cols, n)
+	} else {
+		s.canvas.Resize(cols, n)
+	}
+	st, ok := screen.(rowStamper)
+	if !ok {
+		if s.parsed.b == nil {
+			s.parsed.b = kcell.NewBuffer(cols, n, s.tab)
+		} else {
+			s.parsed.b.Resize(cols, n)
+		}
+		s.parsed.b.Clear()
+		for y, line := range strings.SplitN(screen.Render(), "\n", n) {
+			s.parsed.b.Parse(0, y, line, 0)
+		}
+		st = &s.parsed
+	}
+	if d.dim > 0 {
+		fg, bg, pal, t, text := m.paneDimParams(d.dim)
+		s.pd.dim.set(s.tab, fg, bg, pal, t, text)
+	}
+	m.viewPaneRows(s.canvas, d, &s.pd, st, image.Rect(0, 0, cols, n), n, cols, func(int) {})
+	if s.r.line.Link == nil {
+		s.r.line.Link = vt.SetHostHyperlink
+	}
+	out := s.r.out[:0]
+	for y := range n {
+		row := s.canvas.Row(y)
+		if last := &row[cols-1]; last.Width > 1 {
+			*last = kcell.Blank
+		}
+		out = s.r.line.AppendLine(out, s.tab, row)
+		if y < n-1 {
+			out = append(out, '\n')
+		}
+	}
+	s.r.out = out
+	return string(out)
 }

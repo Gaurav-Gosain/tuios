@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -132,16 +133,22 @@ func (m *OS) drawThreadCopyFlash(c *ckCanvas, t *agentThread, x, y0, w, first, n
 			if !grid.Get(row, col) {
 				continue
 			}
-			cell := c.buf.CellAt(x+col, y0+row)
-			if cell == nil || cell.Width == 0 {
+			cx, cy := x+col, y0+row
+			if cx < 0 || cy < 0 || cx >= c.w || cy >= c.h {
 				continue
 			}
-			bg := cell.Style.Bg
+			cell := &c.buf.Row(cy)[cx]
+			if cell.Width == 0 {
+				continue
+			}
+			st := c.tab.StyleOf(cell.Style)
+			bg := cellconv.ToColor(st.Bg)
 			if bg == nil {
 				bg = canvas
 			}
 			if g, lit := band.ground(col, row, bg); lit {
-				cell.Style.Bg = g
+				st.Bg = cellconv.Color(g)
+				cell.Style = c.tab.Style(st)
 			}
 		}
 	}

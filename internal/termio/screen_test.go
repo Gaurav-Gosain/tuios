@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/cell"
 	"tuios.dev/vt"
 )
 
@@ -99,6 +100,8 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 			}
 			wide := seed%3 == 2
 			sb := uv.NewScreenBuffer(w, h)
+			tab := cell.NewTable()
+			cb := cell.NewBuffer(w, h, tab)
 			for frame := range 300 {
 				prev := append([]string(nil), lines...)
 				resized := false
@@ -133,6 +136,7 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 					}
 					lines = lines[:h]
 					sb = uv.NewScreenBuffer(w, h)
+					cb = cell.NewBuffer(w, h, tab)
 					resized = true
 				}
 				mask := make([]bool, h)
@@ -150,9 +154,11 @@ func TestRowDiffWritesWhatTheFullDiffWrites(t *testing.T) {
 					}
 					sb.FillArea(nil, uv.Rect(0, y, w, 1))
 					uv.NewStyledString(style+l).Draw(sb, uv.Rect(0, y, w, 1))
+					cb.Fill(cell.Rect{X: 0, Y: y, W: w, H: 1}, cell.Blank)
+					cb.Parse(0, y, style+l, 0)
 				}
-				rows.FrameRows(sb.Buffer, mask)
-				full.Frame(sb.Buffer)
+				rows.FrameRows(cb, mask)
+				full.Frame(cb)
 				for _, s := range []*Screen{rows, full} {
 					s.Flush(tea.View{AltScreen: true}, true)
 					s.Commit()

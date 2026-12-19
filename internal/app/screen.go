@@ -65,7 +65,7 @@ func (m *OS) screenFrame() viewContent {
 		frame = ""
 	} else {
 		m.screen.Sideways(m.wsSlide.running())
-		changed = m.screen.FrameString(frame, m.GetRenderWidth(), m.GetRenderHeight())
+		changed = m.screen.FrameRows(m.textFrame(frame), nil)
 	}
 	m.themeFx.lastText, m.themeFx.drawn = frame, true
 	if changed {

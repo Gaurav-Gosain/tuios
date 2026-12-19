@@ -14,7 +14,7 @@ func TestCKCanvasDrawKeepsWideChars(t *testing.T) {
 	c.draw(0, 0, 12, "가나하")
 
 	for i, want := range []string{"가", "나", "하"} {
-		cell := c.buf.CellAt(i*2, 0)
+		cell := c.cellAt(i*2, 0)
 		if cell == nil || cell.Content != want || cell.Width != 2 {
 			t.Fatalf("cell %d (col %d): want %q width 2, got %+v", i, i*2, want, cell)
 		}
@@ -29,10 +29,10 @@ func TestCKCanvasDrawKeepsWideCharsAfterASCII(t *testing.T) {
 	c := new(ckCanvas).reset(12, 1, nil)
 	c.draw(0, 0, 12, "hi 안녕")
 
-	if cell := c.buf.CellAt(3, 0); cell == nil || cell.Content != "안" || cell.Width != 2 {
+	if cell := c.cellAt(3, 0); cell == nil || cell.Content != "안" || cell.Width != 2 {
 		t.Fatalf("cell at col 3: want 안 width 2, got %+v", cell)
 	}
-	if cell := c.buf.CellAt(4, 0); cell == nil || cell.Width != 0 || cell.Content != "" {
+	if cell := c.cellAt(4, 0); cell == nil || cell.Width != 0 || cell.Content != "" {
 		t.Fatalf("cell at col 4: want the zero-width continuation of 안, got %+v", cell)
 	}
 }

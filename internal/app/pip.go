@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -98,21 +101,21 @@ func pipChooseCorner(region image.Rectangle, w, h int, current, preferred pipCor
 }
 
 type pipState struct {
-	windowID                string
-	corner                  pipCorner
-	from                    string
-	dirty                   bool
-	body                    string
-	cols, rows              int
-	view                    image.Point
-	viewSet                 bool
-	box                     string
-	boxKey                  string
-	rect                    image.Rectangle
-	occluder                []cellRect
-	layer                   *lipgloss.Layer
-	spliceRows, spliceCells frameCanvas
-	closedNote              string
+	windowID   string
+	corner     pipCorner
+	from       string
+	dirty      bool
+	body       string
+	cols, rows int
+	view       image.Point
+	viewSet    bool
+	box        string
+	boxKey     string
+	rect       image.Rectangle
+	occluder   []cellRect
+	layer      *lipgloss.Layer
+	splice     pipSplicer
+	closedNote string
 }
 
 // PiPWindowID is the pane pinned as the picture-in-picture view, or "".
@@ -553,7 +556,23 @@ func pipFrame(body string, cols, rows int, name, state string, seen bool, runnin
 	return b.String()
 }
 
-func pipSplice(frame, box string, x, y, w, width int, rows, cells *frameCanvas) string {
+type pipSplicer struct {
+	tab         *kcell.Table
+	rows, cells *kcell.Buffer
+	line        cellconv.Renderer
+}
+
+func (p *pipSplicer) use() {
+	if p.tab == nil {
+		p.tab = kcell.NewTable()
+		p.rows, p.cells = kcell.NewBuffer(0, 0, p.tab), kcell.NewBuffer(0, 0, p.tab)
+	}
+	if p.tab.Full() || p.tab.Styles() > ckMaxStyles {
+		p.tab.Reset()
+	}
+}
+
+func pipSplice(frame, box string, x, y, w, width int, sp *pipSplicer) string {
 	lines := strings.Split(frame, "\n")
 	boxLines := strings.Split(box, "\n")
 	parsed := false
@@ -570,24 +589,26 @@ func pipSplice(frame, box string, x, y, w, width int, rows, cells *frameCanvas) 
 			continue
 		}
 		if !parsed {
-			cells.Resize(w, len(boxLines))
-			cells.Clear()
-			uv.NewStyledString(box).Draw(cells, cells.Bounds())
+			sp.use()
+			sp.cells.Resize(w, len(boxLines))
+			sp.cells.Clear()
+			sp.cells.Parse(0, 0, box, 0)
 			parsed = true
 		}
+		rows := sp.rows
 		rows.Resize(lineW, 1)
 		rows.Clear()
-		uv.NewStyledString(line).Draw(rows, rows.Bounds())
-		dst, src := rows.Lines[0], cells.Lines[i]
+		rows.Parse(0, 0, line, 0)
+		src := sp.cells.Row(i)
 		for col := range w {
-			dst.Set(x+col, nil)
+			rows.Set(x+col, 0, kcell.Blank)
 		}
 		for col := range w {
-			if c := &src[col]; !c.IsZero() {
-				dst.Set(x+col, c)
+			if c := src[col]; c != (kcell.Cell{}) {
+				rows.Set(x+col, 0, c)
 			}
 		}
-		lines[row] = dst.Render()
+		lines[row] = string(sp.line.AppendLine(nil, sp.tab, rows.Row(0)))
 	}
 	return strings.Join(lines, "\n")
 }

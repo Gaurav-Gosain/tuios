@@ -35,7 +35,7 @@ func newCellSink() *cellSink {
 func (s *cellSink) emit(c *frameCanvas) int {
 	s.buf.Reset()
 	w, h := c.Width(), c.Height()
-	s.rb.Buffer = &c.Buffer
+	s.rb.Buffer = &uv.Buffer{Lines: c.testLines()}
 	if len(s.rb.Touched) != h {
 		s.rb.Touched = make([]*uv.LineData, h)
 		s.touched = make([]uv.LineData, h)
@@ -280,19 +280,17 @@ func TestDirectPaneMatchesItsText(t *testing.T) {
 
 			win.MarkContentDirty()
 			c, _ := m.composeFrameParts()
-			direct := uv.NewBuffer(c.Width(), c.Height())
-			for y := range c.Lines {
-				copy(direct.Lines[y], c.Lines[y])
-			}
+			direct := uv.Buffer{Lines: c.testLines()}
 
 			prev := fastPathDisabled
 			fastPathDisabled = true
 			t.Cleanup(func() { fastPathDisabled = prev })
 			win.MarkContentDirty()
 			ref, _ := m.composeFrameParts()
-			for y := range ref.Lines {
-				for x := range ref.Lines[y] {
-					a, b := &direct.Lines[y][x], &ref.Lines[y][x]
+			refLines := ref.testLines()
+			for y := range refLines {
+				for x := range refLines[y] {
+					a, b := &direct.Lines[y][x], &refLines[y][x]
 					if !a.Equal(b) {
 						t.Fatalf("cell %d,%d: from the emulator %q %+v, from the text %q %+v", x, y, a.Content, a.Style, b.Content, b.Style)
 					}

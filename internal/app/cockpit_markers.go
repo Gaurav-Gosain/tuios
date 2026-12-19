@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"tuios.dev/ui/markdown"
@@ -103,7 +103,7 @@ func (md *ckMD) pill(label string, attrs uint8) []ckSeg {
 	ground := tint
 	switch {
 	case noColor(tint):
-		s.attrs |= uv.AttrReverse
+		s.attrs |= uint8(kcell.Reverse)
 		ground = ink
 	case solid:
 		s.bg, s.fg, ground = ink, chromekit.Readable(l.pal.PillFg, ink), ink

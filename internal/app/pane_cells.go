@@ -11,7 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 	"tuios.dev/vt"
 )
 
@@ -20,6 +20,10 @@ type directPane struct {
 	locked bool
 	held   bool
 	lone   bool
+	links  bool
+	view   bool
+	fake   bool
+	dim    int
 	snap   bool
 }
 
@@ -38,13 +42,27 @@ type paneDraw struct {
 	gen    uint64
 	stamps []vt.RowStamp
 
-	snap               []uv.Cell
+	snap               []kcell.Cell
 	snapRows, snapCols int
 
 	linkTerm   vt.Terminal
 	linkCols   int
 	linkStamps []vt.RowStamp
 	links      []bool
+	linkRow    []kcell.Cell
+	linkMap    vt.RowMap
+
+	rows vt.RowMap
+
+	bare   paneLinks
+	linked bool
+	dim    dimCells
+	dimmed int
+
+	viewed  bool
+	viewLen []int
+	deco    []bool
+	marks   markCells
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -52,7 +70,7 @@ type paneDraw struct {
 
 type rowStamper interface {
 	RowStamp(y int) vt.RowStamp
-	RowCells(y int) uv.Line
+	RowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *vt.RowMap) bool
 }
 
 func (m *OS) paneDrawFor(id string) *paneDraw {
@@ -164,11 +182,16 @@ func (m *OS) chooseDirectPanes() {
 			}
 			continue
 		}
-		p := directPane{w: w, locked: true}
+		p := directPane{w: w, locked: true, dim: m.directDim(w, focused)}
 		screen := w.Terminal
-		fake := native == nil && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
-		if fake || screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
-			(screen.IsSyncActive() && w.SyncHoldFresh()) || m.findsLinksIn(screen, w) {
+		p.fake = native == nil && focused && m.Mode == TerminalMode && !m.AnyOverlayOpen() && !w.InCopyMode() && !screen.IsCursorHidden()
+		if screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() ||
+			(screen.IsSyncActive() && w.SyncHoldFresh()) {
+			p.release()
+			continue
+		}
+		p.view = p.fake || m.paneDecorated(w)
+		if p.links = m.findsLinksIn(screen, w); (p.links || p.view) && !drawsRows(screen) {
 			p.release()
 			continue
 		}
@@ -177,17 +200,10 @@ func (m *OS) chooseDirectPanes() {
 }
 
 func (m *OS) paneDrawsCells(w *terminal.Window, focused bool) bool {
-	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) || w.CopyMode != nil || w.ScrollbackOffset > 0 {
+	if w.Terminal == nil || m.DrawsTML(w) || m.tmlHostTooOld(w) {
 		return false
 	}
-	if m.paneDimFor(focused || m.MultifocusUndimmed(w.ID)) > 0 || m.MultiCopyParked(w.ID) || m.copyFlashFor(w.ID) != nil {
-		return false
-	}
-	if windowNeedsScrollbar(w, &m.Settings) {
-		return false
-	}
-	_, hover := m.linkHoverFor(w)
-	return !hover
+	return true
 }
 
 type paneHold struct {
@@ -195,7 +211,7 @@ type paneHold struct {
 	rect  image.Rectangle
 	drawn bool
 	pure  bool
-	saved *uv.Buffer
+	saved *kcell.Buffer
 
 	box      string
 	boxLayer *lipgloss.Layer
@@ -218,19 +234,10 @@ func (m *OS) chooseDirectPane() directPane {
 		return directPane{}
 	}
 	w, ok := m.loneWindow(true)
-	if !ok || w.Terminal == nil || m.DrawsTML(w) || w.CopyMode != nil || w.ScrollbackOffset > 0 {
+	if !ok || w.Terminal == nil || m.DrawsTML(w) {
 		return directPane{}
 	}
 	focused := m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) && m.Windows[m.FocusedWindow] == w
-	if m.paneDimFor(focused || m.MultifocusUndimmed(w.ID)) > 0 || m.MultiCopyParked(w.ID) {
-		return directPane{}
-	}
-	if m.copyFlashFor(w.ID) != nil {
-		return directPane{}
-	}
-	if _, hover := m.linkHoverFor(w); hover {
-		return directPane{}
-	}
 	native, _ := m.paneCursor()
 	if !w.TryRLockIO() {
 		if !m.directHeld(w) {
@@ -244,10 +251,11 @@ func (m *OS) chooseDirectPane() directPane {
 		}
 		w.RLockIO()
 	}
-	d := directPane{w: w, locked: true}
+	d := directPane{w: w, locked: true, dim: m.directDim(w, focused)}
 	screen := w.Terminal
-	fake := native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !screen.IsCursorHidden()
-	if fake || m.findsLinksIn(screen, w) {
+	d.fake = native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !m.AnyOverlayOpen() && !w.InCopyMode() && !screen.IsCursorHidden()
+	d.view = d.fake || m.paneDecorated(w)
+	if d.links = m.findsLinksIn(screen, w); (d.links || d.view) && !drawsRows(screen) {
 		d.release()
 		return directPane{}
 	}
@@ -277,15 +285,15 @@ func (m *OS) directHeld(w *terminal.Window) bool {
 func (m *OS) saveHeldPane(canvas *frameCanvas, r image.Rectangle) {
 	r = r.Intersect(canvas.Bounds())
 	h := &m.directHold
-	if h.saved == nil || h.saved.Width() != canvas.Width() || h.saved.Height() != canvas.Height() {
-		h.saved = uv.NewBuffer(canvas.Width(), canvas.Height())
+	if h.saved == nil || h.saved.W != canvas.W || h.saved.H != canvas.H || h.saved.Tab != canvas.Tab {
+		h.saved = kcell.NewBuffer(canvas.W, canvas.H, canvas.Tab)
 	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
-		copy(h.saved.Lines[y][r.Min.X:r.Max.X], canvas.Lines[y][r.Min.X:r.Max.X])
+		copy(h.saved.Row(y)[r.Min.X:r.Max.X], canvas.Row(y)[r.Min.X:r.Max.X])
 	}
 }
 
-func (m *OS) heldSource(canvas *frameCanvas, kept bool) *uv.Buffer {
+func (m *OS) heldSource(canvas *frameCanvas, kept bool) *kcell.Buffer {
 	if kept {
 		return &canvas.Buffer
 	}
@@ -336,9 +344,10 @@ func (m *OS) findsLinksInRows(st rowStamper, screen vt.Terminal, id string, rows
 		clear(pd.linkStamps)
 	}
 	found := false
+	pd.linkRow = slices.Grow(pd.linkRow[:0], cols)[:cols]
 	for y := range rows {
 		if s := st.RowStamp(y); s != pd.linkStamps[y] {
-			pd.links[y] = rowHasScheme(st.RowCells(y), cols)
+			pd.links[y] = st.RowInto(pd.linkRow, y, m.linkTable(), &pd.linkMap) && rowHasScheme(pd.linkRow)
 			pd.linkStamps[y] = s
 		}
 		found = found || pd.links[y]
@@ -346,14 +355,24 @@ func (m *OS) findsLinksInRows(st rowStamper, screen vt.Terminal, id string, rows
 	return found
 }
 
-func rowHasScheme(row uv.Line, cols int) bool {
-	prev2, prev1 := "", ""
-	for x := range min(cols, len(row)) {
-		c := row[x].Content
-		if prev2 == ":" && prev1 == "/" && c == "/" {
+func (m *OS) linkTable() *kcell.Table {
+	if m.linkTab == nil || m.linkTab.Styles() > maxFrameStyles || m.linkTab.Full() {
+		m.linkTab = kcell.NewTable()
+	}
+	return m.linkTab
+}
+
+func rowHasScheme(row []kcell.Cell) bool {
+	var prev2, prev1 uint32
+	for _, c := range row {
+		r := c.Rune
+		if c.Width == 0 || c.Flags != 0 {
+			r = 0
+		}
+		if prev2 == ':' && prev1 == '/' && r == '/' {
 			return true
 		}
-		prev2, prev1 = prev1, c
+		prev2, prev1 = prev1, r
 	}
 	return false
 }
@@ -393,7 +412,7 @@ func (m *OS) copyDirectPane(canvas *frameCanvas, d *directPane, kept bool) {
 	}
 }
 
-func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []bool, held *uv.Buffer) {
+func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []bool, held *kcell.Buffer) {
 	w, screen := d.w, d.w.Terminal
 	r := paneContentRect(w).Intersect(canvas.Bounds())
 	mark := func(y int) {
@@ -406,10 +425,10 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 		return
 	}
 	if d.held {
-		if held != nil && held.Bounds().Eq(canvas.Bounds()) {
+		if held != nil && held.W == canvas.W && held.H == canvas.H && held.Tab == canvas.Tab {
 			for y := r.Min.Y; y < r.Max.Y; y++ {
-				dst, src := canvas.Lines[y][r.Min.X:r.Max.X], held.Lines[y][r.Min.X:r.Max.X]
-				if kept && termio.SameLine(dst, src) {
+				dst, src := canvas.Row(y)[r.Min.X:r.Max.X], held.Row(y)[r.Min.X:r.Max.X]
+				if kept && termio.SameRow(dst, src) {
 					continue
 				}
 				copy(dst, src)
@@ -426,19 +445,17 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 	if pd := m.direct.draws[d.w.ID]; pd != nil {
 		pd.snap, pd.snapRows, pd.snapCols = nil, 0, 0
 	}
+	conv := m.uvCells.on(canvas.Tab)
 	for y := range n {
-		line := canvas.Lines[r.Min.Y+y]
+		line := canvas.Row(r.Min.Y + y)
 		changed := false
 		for x := range cols {
-			src := screen.CellAt(x, y)
-			if src == nil {
-				src = &uv.EmptyCell
-			}
+			c := conv.cell(screen.CellAt(x, y))
 			dst := &line[r.Min.X+x]
-			if kept && termio.SameCell(dst, src) {
+			if kept && *dst == c {
 				continue
 			}
-			*dst = *src
+			*dst = c
 			changed = true
 		}
 		if changed {
@@ -450,10 +467,31 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image.Rectangle, n, cols int, kept bool, mark func(int)) {
 	pd := m.paneDrawFor(d.w.ID)
 	screen := d.w.Terminal
-	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n
+	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim || pd.viewed != d.view
 	fresh = pd.sizeSnap(n, cols, fresh)
+	if d.dim > 0 {
+		fg, bg, pal, t, text := m.paneDimParams(d.dim)
+		if pd.dim.set(canvas.Tab, fg, bg, pal, t, text) {
+			fresh = true
+		}
+	}
+	pd.dimmed = d.dim
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
+	}
+	pd.linked = d.links
+	pd.viewed = d.view
+	if d.view {
+		m.viewPaneRows(canvas, d, pd, st, r, n, cols, mark)
+		pd.keepSnap(canvas, r, n, cols)
+		pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+		return
+	}
+	if d.links {
+		m.linkedPaneRows(canvas, d, pd, st, r, n, cols, fresh, mark)
+		pd.keepSnap(canvas, r, n, cols)
+		pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+		return
 	}
 	for y := range n {
 		s := st.RowStamp(y)
@@ -461,18 +499,73 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 			continue
 		}
 		pd.stamps[y] = s
-		line := canvas.Lines[r.Min.Y+y][r.Min.X : r.Min.X+cols]
-		if src := st.RowCells(y); len(src) >= cols {
-			copy(line, src[:cols])
-		} else {
+		line := canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols]
+		if !st.RowInto(line, y, canvas.Tab, &pd.rows) {
 			for x := range line {
-				line[x] = uv.EmptyCell
+				line[x] = kcell.Blank
 			}
+		}
+		if d.dim > 0 {
+			pd.dim.apply(line)
 		}
 		copy(pd.snap[y*cols:(y+1)*cols], line)
 		mark(r.Min.Y + y)
 	}
 	pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+}
+
+func (m *OS) paneDecorated(w *terminal.Window) bool {
+	if w.CopyMode != nil || w.ScrollbackOffset > 0 || m.copyFlashFor(w.ID) != nil {
+		return true
+	}
+	_, hover := m.linkHoverFor(w)
+	return hover
+}
+
+func (m *OS) directDim(w *terminal.Window, focused bool) int {
+	dim := m.paneDimFor(focused || m.MultifocusUndimmed(w.ID))
+	if m.MultiCopyParked(w.ID) {
+		dim = max(dim, m.Settings.MultiCopyDim)
+	}
+	return dim
+}
+
+func drawsRows(t vt.Terminal) bool {
+	_, ok := t.(rowStamper)
+	return ok
+}
+
+func (m *OS) linkedPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st rowStamper, r image.Rectangle, n, cols int, changed bool, mark func(int)) {
+	for y := range n {
+		if s := st.RowStamp(y); s != pd.stamps[y] {
+			pd.stamps[y] = s
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	row := func(y int) []kcell.Cell { return canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
+	for y := range n {
+		if line := row(y); !st.RowInto(line, y, canvas.Tab, &pd.rows) {
+			for x := range line {
+				line[x] = kcell.Blank
+			}
+		}
+	}
+	pd.bare.on(canvas.Tab)
+	bare := m.paneBareRows(d.w, &pd.bare, row, cols, n)
+	for y := range n {
+		var spans []paneBareSpan
+		if bare != nil {
+			spans = bare[y]
+		}
+		pd.bare.apply(row(y), spans)
+		if d.dim > 0 {
+			pd.dim.apply(row(y))
+		}
+		mark(r.Min.Y + y)
+	}
 }
 
 func (pd *paneDraw) sizeSnap(n, cols int, fresh bool) bool {
@@ -484,12 +577,18 @@ func (pd *paneDraw) sizeSnap(n, cols int, fresh bool) bool {
 	return true
 }
 
+func (pd *paneDraw) keepSnap(canvas *frameCanvas, r image.Rectangle, n, cols int) {
+	for y := range n {
+		copy(pd.snap[y*cols:(y+1)*cols], canvas.Row(r.Min.Y + y)[r.Min.X:r.Min.X+cols])
+	}
+}
+
 func (m *OS) snapCells(canvas *frameCanvas, d *directPane, r image.Rectangle, kept bool, mark func(int)) {
 	pd := m.direct.draws[d.w.ID]
 	n, cols := min(r.Dy(), pd.snapRows), min(r.Dx(), pd.snapCols)
 	for y := range n {
-		dst, src := canvas.Lines[r.Min.Y+y][r.Min.X:r.Min.X+cols], pd.snap[y*pd.snapCols:y*pd.snapCols+cols]
-		if kept && termio.SameLine(dst, src) {
+		dst, src := canvas.Row(r.Min.Y + y)[r.Min.X:r.Min.X+cols], pd.snap[y*pd.snapCols:y*pd.snapCols+cols]
+		if kept && slices.Equal(dst, src) {
 			continue
 		}
 		copy(dst, src)
