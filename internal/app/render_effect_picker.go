@@ -71,12 +71,12 @@ func (m *OS) effectRow(name string, selected bool, bg color.Color, pal chromekit
 		timing, timingW = "", 0
 	}
 
-	label := overlay.Truncate(name, max(width-2-timingW-2, 1))
+	label := overlay.Truncate(name, max(width-2-timingW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
 		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(label)
 
 	right := overlay.Style(bg).Foreground(timingColor).Render(timing)
-	gap := max(width-lipgloss.Width(left)-timingW, 1)
+	gap := max(width-lipgloss.Width(left)-timingW, kitColumnGap)
 	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap))+right, st)
 }
 

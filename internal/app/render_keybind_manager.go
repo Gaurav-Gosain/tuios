@@ -187,12 +187,12 @@ func (m *OS) keybindBindingRow(i int, selected bool, bg color.Color, pal chromek
 		Render(chromekit.Fill(overlay.Truncate(press, keyCol-1), keyCol, bg))
 
 	scope := scopeShortName(b.Scope)
-	scopeW := lipgloss.Width(scope) + 1
+	scopeW := lipgloss.Width(scope) + kitColumnGap
 	descW := max(width-lipgloss.Width(left)-keyCol-scopeW, 1)
 	desc := overlay.Style(bg).Foreground(descFg).Render(overlay.Truncate(b.Desc, descW))
 
 	row := left + key + desc
-	gap := max(width-lipgloss.Width(row)-lipgloss.Width(scope), 0)
+	gap := max(width-lipgloss.Width(row)-lipgloss.Width(scope), kitColumnGap)
 	return row + overlay.Style(bg).Render(strings.Repeat(" ", gap)) +
 		overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(scope)
 }
@@ -216,7 +216,7 @@ func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal chrome
 		text += lipgloss.Sprintf(" %s 2 tables", glyphs.bullet)
 	}
 	scope := scopeShortName(c.Scope)
-	scopeW := lipgloss.Width(scope) + 1
+	scopeW := lipgloss.Width(scope) + kitColumnGap
 	descW := max(width-lipgloss.Width(left)-keyCol-scopeW, 1)
 	descFg := pal.FgDim
 	if selected {
@@ -225,7 +225,7 @@ func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal chrome
 	desc := overlay.Style(bg).Foreground(descFg).Render(overlay.Truncate(text, descW))
 
 	row := left + key + desc
-	gap := max(width-lipgloss.Width(row)-lipgloss.Width(scope), 0)
+	gap := max(width-lipgloss.Width(row)-lipgloss.Width(scope), kitColumnGap)
 	return row + overlay.Style(bg).Render(strings.Repeat(" ", gap)) +
 		overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(scope)
 }
@@ -248,7 +248,7 @@ func (m *OS) keybindGuestRow(i int, selected bool, bg color.Color, pal chromekit
 	if c.Running {
 		tail = c.Program + " " + glyphs.live + " now"
 	}
-	tailW := lipgloss.Width(tail) + 1
+	tailW := lipgloss.Width(tail) + kitColumnGap
 	descW := max(width-lipgloss.Width(left)-keyCol-tailW, 1)
 	descFg := pal.FgDim
 	if selected {
@@ -261,7 +261,7 @@ func (m *OS) keybindGuestRow(i int, selected bool, bg color.Color, pal chromekit
 		tailFg = chromekit.ReadableAt(pal.Warning, bg, chromekit.MarkFloor)
 	}
 	row := left + key + desc
-	gap := max(width-lipgloss.Width(row)-lipgloss.Width(tail), 0)
+	gap := max(width-lipgloss.Width(row)-lipgloss.Width(tail), kitColumnGap)
 	return row + overlay.Style(bg).Render(strings.Repeat(" ", gap)) +
 		overlay.Style(bg).Foreground(tailFg).Render(tail)
 }

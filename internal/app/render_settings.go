@@ -269,7 +269,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 	if !selected {
 		labelColor = pal.FgDim
 	}
-	avail := max(width-lipgloss.Width(control)-3, 1)
+	avail := max(width-lipgloss.Width(control)-2-kitColumnGap, 1)
 	changed := ""
 	if m.settingDiffers(item) {
 		changed = " •"
@@ -305,7 +305,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 		left += overlay.Style(bg).Foreground(pal.FgDim).Render(aside)
 	}
 
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), 1)
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + control, control, stepless
 }
 
