@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+    <title>tuios/ui playground</title>
+    <meta name="description" content="Write TML and see it live. Share a document with a link.">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="static/xterm.css">
+    <link rel="stylesheet" href="static/webterm.css">
+    <link rel="stylesheet" href="static/terminal.css">
+    <link rel="preload" href="static/fonts/JetBrainsMonoNerdFontMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="play.wasm" as="fetch" type="application/wasm" crossorigin>
+    <script>{{CONFIG}}</script>
+    <style>
+        #settings-toggle { display: none !important; }
+        #connection-status.connected { display: none; }
+        html, body { overflow: hidden; }
+        :root { --play-muted: color-mix(in srgb, var(--sip-fg) 55%, var(--sip-bg)); }
+        body {
+            display: grid; grid-template-rows: auto 1fr; height: 100dvh;
+            color: var(--sip-fg); font: 13px/1.4 'JetBrainsMono Nerd Font Mono', ui-monospace, monospace;
+        }
+        header {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px;
+            border-bottom: 1px solid var(--sip-border); background: rgb(var(--sip-bar-bg-rgb));
+        }
+        header h1 { font-size: 13px; font-weight: 700; margin: 0 8px 0 0; white-space: nowrap; }
+        header h1 span { color: var(--play-muted); font-weight: 400; }
+        header .grow { flex: 1; }
+        header a { color: var(--play-muted); text-decoration: none; }
+        header a:hover { color: var(--sip-fg); }
+        button, select {
+            font: inherit; color: var(--sip-fg); background: var(--sip-surface);
+            border: 1px solid var(--sip-border-strong); border-radius: 4px; padding: 3px 10px; cursor: pointer;
+        }
+        button:hover, select:hover { border-color: var(--sip-accent); }
+        button.primary { background: var(--sip-accent); color: var(--sip-bg); border-color: var(--sip-accent); font-weight: 700; }
+        main { display: grid; grid-template-columns: minmax(300px, 42%) 1fr; min-height: 0; }
+        #left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--sip-border); }
+        #editor { flex: 1; min-height: 0; overflow: hidden; display: flex; }
+        #editor textarea {
+            flex: 1; resize: none; border: 0; outline: 0; padding: 10px 12px; tab-size: 2;
+            color: var(--sip-fg); background: var(--sip-bg); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        #editor .cm-editor { flex: 1; height: 100%; font-size: 13px; }
+        #editor .cm-editor.cm-focused { outline: 0; }
+        #problems { max-height: 32%; overflow: auto; border-top: 1px solid var(--sip-border); padding: 6px 0; }
+        #problems .head { padding: 0 12px 4px; color: var(--play-muted); }
+        #problems .head.ok { color: var(--sip-ok); }
+        #problems .head.bad { color: var(--sip-error); }
+        #problems li { list-style: none; padding: 2px 12px; cursor: pointer; display: flex; gap: 10px; }
+        #problems li:hover { background: var(--sip-surface); }
+        #problems li .at { color: var(--play-muted); min-width: 5ch; }
+        #problems li.error .msg { color: var(--sip-error); }
+        #problems li.warning .msg { color: var(--sip-warn); }
+        #problems li.note .msg { color: var(--play-muted); }
+        #problems ul { margin: 0; padding: 0; }
+        #right { position: relative; min-width: 0; min-height: 0; }
+        #terminal-container { position: absolute; inset: 0; padding: 6px; }
+        #toast {
+            position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 14px;
+            background: var(--sip-surface); border: 1px solid var(--sip-accent); border-radius: 4px;
+            opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 20;
+        }
+        #toast.show { opacity: 1; }
+        @media (max-width: 760px) {
+            main { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; }
+            #left { border-right: 0; border-bottom: 1px solid var(--sip-border); }
+            header h1, header .wide { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>tuios/ui <span>playground</span></h1>
+        <select id="examples" aria-label="Examples"><option value="">Examples</option></select>
+        <select id="theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+        <span class="grow"></span>
+        <button id="copy-run" title="Copy a command that runs this document in your terminal">Copy run command</button>
+        <button id="share" class="primary" title="Copy a link to this document">Share</button>
+        <a class="wide" href="/">Gallery</a>
+    </header>
+    <main>
+        <section id="left">
+            <div id="editor"><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="TML document"></textarea></div>
+            <div id="problems"><div class="head">Loading the checker...</div><ul></ul></div>
+        </section>
+        <section id="right">
+            <div id="terminal-container"><div id="terminal" class="webterm"></div></div>
+        </section>
+    </main>
+    <div id="toast" role="status"></div>
+    <div id="connection-status"><span id="status-icon">●</span> <span id="status-text">Loading...</span></div>
+    <button id="settings-toggle" hidden></button>
+    <div id="settings-panel" class="hidden">
+        <select id="transport-select"><option value="websocket">WebSocket</option></select>
+        <select id="renderer-select"><option value="auto">Auto</option></select>
+        <input type="range" id="font-size" min="10" max="28" value="14"><span id="font-size-value">14px</span>
+        <input type="checkbox" id="copy-on-select"><input type="checkbox" id="cursor-blink">
+        <input type="checkbox" id="browser-context-menu"><input type="checkbox" id="capture-reserved-keys">
+        <div id="renderer-info"></div><div id="transport-info"></div>
+        <button id="settings-apply"></button><button id="settings-close"></button>
+    </div>
+    <noscript>Turn on JavaScript to use the playground.</noscript>
+    <script>
+"use strict";
+(() => {
+  const EXAMPLES = {{EXAMPLES}};
+  const CATALOG = {{CATALOG}};
+  const STORE = "tml-play-doc";
+  window.liveWasm = "play.wasm";
+  const $ = (id) => document.getElementById(id);
+  const theme = document.documentElement.dataset.theme || "dark";
+  let app = null;
+
+  // The editor is a textarea at first. CodeMirror replaces it when the
+  // page is idle, on a computer with a mouse.
+  const area = $("src");
+  let ed = {
+    get: () => area.value,
+    set: (t) => { area.value = t; },
+    jump: (line, col) => {
+      const lines = area.value.split("\n");
+      let i = 0;
+      for (let n = 0; n < line - 1 && n < lines.length; n++) i += lines[n].length + 1;
+      i += Math.max(0, col - 1);
+      area.focus();
+      area.setSelectionRange(i, i);
+    },
+  };
+  area.addEventListener("input", () => changed());
+  area.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.shiftKey) return;
+    e.preventDefault();
+    area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+    changed();
+  });
+
+  const toast = (msg) => {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.remove("show"), 2200);
+  };
+
+  const b64url = (bytes) => {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const unb64url = (s) => {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    const u = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return u;
+  };
+  const pack = async (text) => {
+    const s = new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return b64url(new Uint8Array(await new Response(s).arrayBuffer()));
+  };
+  const unpack = async (code) => {
+    const s = new Blob([unb64url(code)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Response(s).text();
+  };
+
+  const list = $("problems").querySelector("ul");
+  const head = $("problems").querySelector(".head");
+  const show = (json) => {
+    let r;
+    try { r = JSON.parse(json); } catch { return; }
+    list.textContent = "";
+    const n = r.problems.length;
+    head.className = "head " + (r.ok ? "ok" : "bad");
+    head.textContent = r.ok ? (n ? "No errors. " + n + (n === 1 ? " warning." : " warnings.") : "No problems.") : n + (n === 1 ? " problem." : " problems.");
+    const add = (p, kind) => {
+      const li = document.createElement("li");
+      li.className = kind;
+      const at = document.createElement("span");
+      at.className = "at";
+      at.textContent = p.line ? p.line + ":" + (p.col || 1) : "";
+      const msg = document.createElement("span");
+      msg.className = "msg";
+      msg.textContent = p.message + (p.did_you_mean ? " Did you mean " + p.did_you_mean + "?" : "");
+      li.append(at, msg);
+      if (p.line) li.onclick = () => ed.jump(p.line, p.col || 1);
+      list.append(li);
+    };
+    for (const p of r.problems) add(p, p.severity || "error");
+    for (const p of r.notes) add(p, "note");
+  };
+
+  let timer = 0;
+  const changed = () => {
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    clearTimeout(timer);
+    timer = setTimeout(update, 80);
+  };
+  const update = () => {
+    const text = ed.get();
+    try { localStorage.setItem(STORE, text); } catch {}
+    if (app) show(app.setDocument(text));
+    else if (window.tmlCheck) show(window.tmlCheck(text));
+  };
+
+  // live.js calls this when the terminal opens. The player draws the
+  // document from the editor.
+  window.liveStart = (cols, rows, sink) => {
+    app = window.playStart(cols, rows, theme, sink);
+    update();
+    return app;
+  };
+
+  const sel = $("examples");
+  for (const ex of EXAMPLES) {
+    const o = document.createElement("option");
+    o.value = ex.name;
+    o.textContent = ex.name;
+    sel.append(o);
+  }
+  sel.onchange = () => {
+    const ex = EXAMPLES.find((e) => e.name === sel.value);
+    sel.value = "";
+    if (!ex) return;
+    ed.set(ex.src);
+    changed();
+  };
+
+  $("theme").value = theme;
+  $("theme").onchange = (e) => {
+    try {
+      localStorage.setItem("tml-play-theme", e.target.value);
+      sessionStorage.setItem(STORE, ed.get());
+    } catch {}
+    location.reload();
+  };
+
+  const copy = async (text, done) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(done);
+    } catch {
+      window.prompt("Copy this text:", text);
+    }
+  };
+  $("share").onclick = async () => {
+    const code = await pack(ed.get());
+    history.replaceState(null, "", "#t=" + code);
+    await copy(location.href, location.href.length > 8000 ? "Link copied. The link is long, and some apps cut long links." : "Link copied.");
+  };
+  $("copy-run").onclick = () => {
+    const b = new TextEncoder().encode(ed.get());
+    let s = "";
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    copy("printf %s '" + btoa(s) + "' | base64 -d | tuios tml run -", "Command copied. Run it in your terminal.");
+  };
+
+  const start = async () => {
+    let text = null;
+    try {
+      text = sessionStorage.getItem(STORE);
+      sessionStorage.removeItem(STORE);
+    } catch {}
+    const m = location.hash.match(/^#t=([A-Za-z0-9_-]+)$/);
+    if (text === null && m) {
+      try { text = await unpack(m[1]); } catch { toast("The link is broken. The page shows your last document."); }
+    }
+    if (text === null) try { text = localStorage.getItem(STORE); } catch {}
+    if (text === null && EXAMPLES.length) text = EXAMPLES[0].src;
+    ed.set(text || "");
+    const wait = () => (window.tmlCheck ? update() : setTimeout(wait, 50));
+    wait();
+  };
+  const upgrade = async () => {
+    try {
+      const v = "";
+      const [cm, x, dark] = await Promise.all([
+        import("https://esm.sh/codemirror@6.0.1" + v),
+        import("https://esm.sh/@codemirror/lang-xml@6.1.0" + v),
+        theme === "dark" ? import("https://esm.sh/@codemirror/theme-one-dark@6.1.2" + v) : null,
+      ]);
+      const exts = [
+        cm.basicSetup,
+        cm.EditorView.lineWrapping,
+        x.xml({ elements: CATALOG }),
+        cm.EditorView.updateListener.of((u) => u.docChanged && changed()),
+        cm.EditorView.theme({ "&": { backgroundColor: "var(--sip-bg)" }, ".cm-gutters": { backgroundColor: "var(--sip-bg)", border: "0" } }, { dark: theme === "dark" }),
+      ];
+      if (dark) exts.push(dark.oneDark);
+      const view = new cm.EditorView({ doc: area.value, extensions: exts });
+      area.replaceWith(view.dom);
+      ed = {
+        get: () => view.state.doc.toString(),
+        set: (t) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } }),
+        jump: (line, col) => {
+          const l = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
+          const at = Math.min(l.from + Math.max(col - 1, 0), l.to);
+          view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+          view.focus();
+        },
+      };
+    } catch (err) {
+      console.warn("playground: the editor stays a plain text box", err);
+    }
+  };
+  start().then(() => {
+    if (matchMedia("(pointer: fine)").matches) (window.requestIdleCallback || setTimeout)(upgrade);
+  });
+})();
+    </script>
+    <script src="wasm_exec.js"></script>
+    <script src="live.js"></script>
+    <script src="static/webterm.js"></script>
+    <script src="static/terminal.js"></script>
+</body>
+</html>

@@ -257,6 +257,7 @@ Rules:
 For the person:
 
 - `tml`: show results, tables, dashboards and forms
+- `kit`: ask and show from a script, and build TML apps that run commands
 
 Other machines:
 

@@ -103,6 +103,7 @@ type Surface struct {
 	litFocus   string
 	relayout   bool
 	reveal     bool
+	embedded   bool
 
 	stats renderStats
 
