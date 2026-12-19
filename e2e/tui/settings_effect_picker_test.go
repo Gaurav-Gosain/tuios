@@ -10,6 +10,7 @@ import (
 
 const (
 	saverSectionMark = "While busy"
+	pickerTitle      = "Screen saver effect"
 	effectRowMark    = "The animation the screen saver runs"
 )
 
@@ -28,25 +29,37 @@ func pickerSpan(s tuitest.Screen) (start, end int, ok bool) {
 	return pickerSpanLines(lines)
 }
 
+// pickerSpanLines finds the picker's columns from the edge under its title:
+// the field's top lip, or the divider an older panel drew there. Only a run
+// that covers the title's first column counts, so a rule elsewhere on the
+// screen or a line of preview particles cannot stand in for it.
 func pickerSpanLines(lines []string) (start, end int, ok bool) {
-	for _, raw := range lines {
-		line := []rune(raw)
-		for i := 0; i < len(line); {
-			if line[i] != '\u2500' {
-				i++
+	for y, raw := range lines {
+		at := strings.Index(raw, pickerTitle)
+		if at < 0 {
+			continue
+		}
+		col := len([]rune(raw[:at]))
+		for _, below := range lines[y+1 : min(y+4, len(lines))] {
+			line := []rune(below)
+			if col >= len(line) || !pickerEdge(line[col]) {
 				continue
 			}
-			j := i
-			for j < len(line) && line[j] == '\u2500' {
+			i, j := col, col
+			for i > 0 && pickerEdge(line[i-1]) {
+				i--
+			}
+			for j < len(line) && pickerEdge(line[j]) {
 				j++
 			}
-			if j-i > end-start {
-				start, end, ok = i, j, true
-			}
-			i = j
+			return i, j, true
 		}
 	}
-	return start, end, ok
+	return 0, 0, false
+}
+
+func pickerEdge(r rune) bool {
+	return r == '─' || r == '▄' || r == '╭' || r == '╮'
 }
 
 func maskToPicker(line string, start, end int) string {
@@ -69,12 +82,12 @@ func effectNameIn(line string) string {
 
 func effectRowsOnScreen(s tuitest.Screen) (rows []int, text []string) {
 	start, end, ok := pickerSpan(s)
+	if !ok {
+		return nil, nil
+	}
 	_, height := s.Size()
 	for row := range height {
-		line := trimRowEdge(s.Line(row))
-		if ok {
-			line = maskToPicker(s.Line(row), start, end)
-		}
+		line := maskToPicker(s.Line(row), start, end)
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -134,14 +147,15 @@ func TestEffectPickerTakesTheClicksOverTheSettingsPanel(t *testing.T) {
 	if err := term.WaitForText("Screen saver effect", uiTimeout); err != nil {
 		t.Fatalf("the effect picker did not open: %v\n%s", err, term.Snapshot())
 	}
+	var rows []int
+	var text []string
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		rows, _ := effectRowsOnScreen(s)
+		rows, text = effectRowsOnScreen(s)
 		return len(rows) >= 5
 	}, uiTimeout); err != nil {
 		t.Fatalf("the picker drew no effect list: %v\n%s", err, term.Snapshot())
 	}
 
-	rows, text := effectRowsOnScreen(term.Screen())
 	target, line := rows[4], text[4]
 	name := effectNameIn(line)
 	if name == "" {
@@ -242,5 +256,28 @@ func TestEffectRowSurvivesTheLivePreview(t *testing.T) {
 	}
 	if last := fields[len(fields)-1]; !slices.Contains(effectBands, last) {
 		t.Errorf("the masked row's last field is %q, which is not one of the bands %v", last, effectBands)
+	}
+}
+
+// TestEffectRowIgnoresALongerRuleThanThePicker pins the picker's columns to the
+// edge under its title. The kit picker draws no divider, so the longest run of
+// rule glyphs on the screen belongs to something else: the dock's rule, or a
+// line of preview particles. A particle line that starts inside a row's name
+// once cut "burn" to "urn", and the test blamed the click.
+func TestEffectRowIgnoresALongerRuleThanThePicker(t *testing.T) {
+	pad := func(n int) string { return strings.Repeat(" ", n) }
+	lines := []string{
+		pad(60) + pickerTitle,
+		pad(60) + strings.Repeat("▄", 58),
+		pad(64) + strings.Repeat("─", 90),
+		pad(63) + "burn" + pad(46) + "long",
+	}
+
+	start, end, ok := pickerSpanLines(lines)
+	if !ok {
+		t.Fatal("the picker's columns were not found")
+	}
+	if got := effectNameIn(maskToPicker(lines[3], start, end)); got != "burn" {
+		t.Errorf("effectNameIn read %q, want %q (columns %d to %d)", got, "burn", start, end)
 	}
 }
