@@ -38,6 +38,9 @@ func (m *OS) releaseFrameBuffers() {
 	m.kept = keptCanvas{}
 	m.directHold.drawn = false
 	m.directHold.saved = nil
+	for _, pd := range m.direct.draws {
+		pd.snap, pd.snapRows, pd.snapCols = nil, 0, 0
+	}
 }
 
 func (m *OS) shownFrame() *kcell.Buffer {
