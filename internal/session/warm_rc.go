@@ -7,10 +7,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
 )
 
-var warmCutNames = []string{"TUIOS_PANE_ID", "TUIOS_WINDOW_ID", "TUIOS_SESSION", "TUIOS_PANE_TOKEN", "TUIOS_PANE_GRANTS", "HERDR_"}
+var warmCutNames = []string{envvars.PaneID, envvars.WindowID, envvars.Session, envvars.PaneToken, envvars.PaneGrants, "HERDR_"}
 
 type warmRCScan struct {
 	stamp      string
