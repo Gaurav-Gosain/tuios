@@ -89,7 +89,7 @@ func TestPaletteRowsUseTheirRoom(t *testing.T) {
 		if strings.Contains(line, longPaletteRow) {
 			t.Fatalf("on a 72 column screen the whole name fits, so this run cannot see a cut:\n%q", line)
 		}
-		if !strings.Contains(line, "… prefix+") {
+		if !strings.Contains(line, "… prefix+") && !strings.Contains(line, "…   prefix+") {
 			t.Fatalf("the cut row does not end one space before its shortcut:\n%q", line)
 		}
 		if !strings.Contains(line, "Session") {

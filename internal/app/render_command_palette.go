@@ -125,8 +125,13 @@ func (m *OS) paletteWantWidth() int {
 		catW = max(catW, lipgloss.Width(it.Category))
 	}
 	want := paletteInnerWidth
+	kitRows := m.kitPaletteOn()
 	for _, it := range items {
 		if it.Setting || it.Keybind || it.Category == paletteCategorySessions {
+			continue
+		}
+		if kitRows {
+			want = max(want, kitPaletteRowWidth(it))
 			continue
 		}
 		w := 2 + lipgloss.Width(printableTitle(it.Name)) + 1 + lipgloss.Width(it.Shortcut)
