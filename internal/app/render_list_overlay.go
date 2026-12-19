@@ -60,17 +60,33 @@ func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overla
 			extra += n + 1
 		}
 	}
-	rows = cfg.MaxVisible
-	if rh := m.panelRoomHeight(); rh > 0 {
-		boxed := kitBoxed(m.overlayUI())
-		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, len(hints) > 0, boxed) + extra
-		if len(hints) > 0 && min(rows, listOverlayMinRows)+chrome > rh {
-			hints = nil
-			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, false, boxed) + extra
-		}
-		rows = max(min(rows, rh-chrome), 1)
-	}
+	rows, hints = m.kitPanelRows(cfg.MaxVisible, extra, cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, hints)
 	return width, rows, hints
+}
+
+func (m *OS) kitPanelRows(preferred, extra int, title, field, tabs bool, hints []overlay.Hint) (int, []overlay.Hint) {
+	rh := m.panelRoomHeight()
+	if rh <= 0 {
+		return preferred, hints
+	}
+	boxed := kitBoxed(m.overlayUI())
+	chrome := kitPanelChrome(title, field, tabs, len(hints) > 0, boxed) + extra
+	if len(hints) > 0 && min(preferred, listOverlayMinRows)+chrome > rh {
+		hints = nil
+		chrome = kitPanelChrome(title, field, tabs, false, boxed) + extra
+	}
+	return max(min(preferred, rh-chrome), 1), hints
+}
+
+func (m *OS) kitLinesPanel(kind, title string, width int, lines []string, hints []overlay.Hint, note string) (string, overlay.Geometry) {
+	pal := m.overlayUI()
+	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Note: note, Boxed: kitBoxed(pal)}
+	return m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		base := f.Style(kpSurface, 0)
+		for i, l := range lines {
+			kitText(f, r.X, r.Y+i, r.W, l, base)
+		}
+	})
 }
 
 func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []overlayRowHit) {
