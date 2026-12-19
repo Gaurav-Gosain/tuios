@@ -65,6 +65,9 @@ type homeDemo struct {
 	widths  []int
 	rowH    []int
 	boardW  int
+	descW   int
+	descN   int
+	desc    [][]string
 	board   [3][][]string
 	spark   [6][96]float64
 	sparkOK bool
@@ -161,7 +164,7 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	heroH := heroHeight(in)
 	partsH := d.partsHeight(f, in.W)
 	cardsH := in.H - heroH - partsH - 2*homeGap
-	if cardsH < cardChrome(spaceY)+1 {
+	if cardsH < cardChrome(spaceY, 1)+1 {
 		y := d.drawHero(f, in) + homeGap
 		d.drawCards(f, cell.Rect{X: in.X, Y: y, W: in.W, H: in.Y + in.H - y})
 		return
@@ -172,7 +175,16 @@ func (d *homeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	for _, h := range hs {
 		used += h + homeGap
 	}
-	in.Y += (cardsH - used) / 2
+	// Free rows go above the hero and below the chips, at most maxBand
+	// each. The cards take the rest, shared out over the card rows.
+	spare := cardsH - used
+	band := min(spare/2, maxBand)
+	for k, extra := 0, spare-2*band; extra > 0; k = (k + 1) % len(hs) {
+		hs[k]++
+		used++
+		extra--
+	}
+	in.Y += band
 	y := d.drawHero(f, in) + homeGap
 	cr.Y, cr.H = y, used
 	d.placeCards(f, cr, gap, hs)
@@ -309,11 +321,14 @@ const homeCardMax = 19
 // homeGap is the gap between the hero, the card rows and the part chips.
 const homeGap = 2 * spaceY
 
+// maxBand is the most free rows above the hero and below the chips.
+const maxBand = 2 * spaceY
+
 // A card has a padding row, its title, its description and a gap above
-// the preview, and a padding row below it. The gap is two rows, or one row
-// when the screen is short.
-func cardHead(gap int) int   { return spaceY + 2 + gap }
-func cardChrome(gap int) int { return cardHead(gap) + spaceY }
+// the preview, and a padding row below it. The description takes one or
+// two rows. The gap is two rows, or one row when the screen is short.
+func cardHead(gap, desc int) int   { return spaceY + 1 + desc + gap }
+func cardChrome(gap, desc int) int { return cardHead(gap, desc) + spaceY }
 
 func cardGrid(r cell.Rect) (cols, rows int) {
 	cols = 3
@@ -333,7 +348,12 @@ func (d *homeDemo) cardRows(f *ui.Frame, r cell.Rect) (gap int, hs []int) {
 	cols, rows := cardGrid(r)
 	d.cards = layout.Grid(cell.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, spaceX, 20, cols, d.cards)
 	gap = 2 * spaceY
-	room := (r.H-(rows-1)*homeGap)/rows - cardChrome(gap)
+	cw := d.cards[0].W
+	for _, c := range d.cards {
+		cw = min(cw, c.W)
+	}
+	desc := d.descRows(cw - 2*spaceX)
+	room := (r.H-(rows-1)*homeGap)/rows - cardChrome(gap, desc)
 	if room < 6 {
 		gap = spaceY
 		room += spaceY
@@ -347,9 +367,9 @@ func (d *homeDemo) cardRows(f *ui.Frame, r cell.Rect) (gap int, hs []int) {
 			}
 		}
 		if need == 0 {
-			need = homeCardMax - cardChrome(gap)
+			need = homeCardMax - cardChrome(gap, desc)
 		}
-		hs = append(hs, min(need, room)+cardChrome(gap))
+		hs = append(hs, min(need, room)+cardChrome(gap, desc))
 	}
 	d.rowH = hs
 	return gap, hs
@@ -401,7 +421,6 @@ func (d *homeDemo) drawCard(f *ui.Frame, c cell.Rect, i, gap int, on bool) {
 	if on {
 		st = token.Hover
 	}
-	f.LipsIn(c, token.Surface, st)
 	prev := f.On(token.Surface, st)
 	f.FillSlot(c, ui.Surface, st)
 	id := hit.Key("gallery.home.card").Sub(i)
@@ -412,8 +431,22 @@ func (d *homeDemo) drawCard(f *ui.Frame, c cell.Rect, i, gap int, on bool) {
 	if on {
 		f.TextR(x+w, c.Y+spaceY, "open ↵", f.Style(homeOpen, st))
 	}
-	f.TextCut(x, c.Y+spaceY+1, a.body, f.Style(homeBody, st), w)
-	pv := cell.Rect{X: x, Y: c.Y + cardHead(gap), W: w, H: c.H - cardChrome(gap)}
+	desc, lines := d.descN, d.desc[i]
+	for k := range desc {
+		if k == desc-1 && len(lines) > desc {
+			f.TextCut(x, c.Y+spaceY+1+k, lines[k]+" …", f.Style(homeBody, st), w)
+			break
+		}
+		if k < len(lines) {
+			f.TextCut(x, c.Y+spaceY+1+k, lines[k], f.Style(homeBody, st), w)
+		}
+	}
+	pv := cell.Rect{X: x, Y: c.Y + cardHead(gap, desc), W: w, H: c.H - cardChrome(gap, desc)}
+	// A preview of a fixed height sits in the middle of the rows it has.
+	if n := d.natural(f, i, w); n > 0 && n < pv.H {
+		pv.Y += (pv.H - n) / 2
+		pv.H = n
+	}
 	if pv.H > 0 && pv.W > 4 {
 		d.preview(f, pv, i, st)
 	}
@@ -474,6 +507,22 @@ func (d *homeDemo) boardLines(w int) *[3][][]string {
 }
 
 func boardCol(w int) int { return (w - 2*spaceX) / 3 }
+
+// descRows is the rows the card descriptions take at w columns: one, or
+// two when one of them does not fit on one row. It keeps the wrapped lines
+// of the last width, so a frame at an unchanged width allocates nothing.
+func (d *homeDemo) descRows(w int) int {
+	if w != d.descW {
+		d.descW, d.descN = w, 1
+		d.desc = d.desc[:0]
+		for _, a := range homeApps {
+			l := wrap(a.body, w)
+			d.desc = append(d.desc, l)
+			d.descN = max(d.descN, min(len(l), 2))
+		}
+	}
+	return d.descN
+}
 
 func (d *homeDemo) preview(f *ui.Frame, r cell.Rect, i int, st token.State) {
 	muted := f.Style(homeBody, st)
