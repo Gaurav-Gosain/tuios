@@ -390,6 +390,8 @@ type OS struct {
 	diagramsTold           map[string]bool
 	pluginCells            map[string]session.PluginCell
 	dockEngine             *dockengine.Engine
+	dockHelpHits           []dockCustomHit
+	hoverHelp              hoverHelpState
 	// RemoteCommandChan carries a verb the daemon routed to this client, for
 	// the hosts that cannot Send into the program directly. See dock_remote.go.
 	RemoteCommandChan chan RemoteCommandMsg
@@ -1445,6 +1447,10 @@ type OS struct {
 	sidebarDrawingWidth     int
 	railStandalone          *railStandaloneFrame
 	railViewSession         string
+	railHost                RailHost
+	railFilesDir            string
+	railFilesPin            string
+	railNote                string
 	sidebarDrawingEdge      sidebarEdge
 	railCustomSecond        railCustomState
 	sidebarTitles           map[string]railTitleEntry

@@ -334,6 +334,7 @@ func TestFrameRulesWaitForAnimationsToLand(t *testing.T) {
 		t.Error("a frame in the middle of a slide is judged by the frame rules")
 	}
 	f.m.CompleteAllAnimations()
+	f.m.retireExits(time.Now().Add(f.m.fadeLength()))
 	if animationInFlight(f.m) {
 		t.Fatal("the slide did not land")
 	}

@@ -417,10 +417,28 @@ var ErrNodeMismatch = errors.New("trp: the node id in Welcome does not match the
 // Handshake runs the client side of the handshake. It sends the Hello and the
 // early verbs at once, waits for the TLS handshake, then proves each key in
 // turn until the server accepts one.
+//
+// A server that cannot read the session ticket of the client refuses the 0-RTT
+// data. Handshake then sends the Hello again on the same connection.
 func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
 	if len(cfg.Signers) == 0 && len(cfg.Token) == 0 {
 		return nil, errors.New("trp: no key to prove")
 	}
+	sess, err := handshake(ctx, c, cfg)
+	if !errors.Is(err, transport.ErrEarlyRejected) {
+		return sess, err
+	}
+	again, ok := c.(transport.EarlyRetrier)
+	if !ok {
+		return nil, err
+	}
+	if err := again.RetryAfterEarlyReject(ctx); err != nil {
+		return nil, closeCause(c, err)
+	}
+	return handshake(ctx, c, cfg)
+}
+
+func handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
 	st, err := c.OpenStream(ctx)
 	if err != nil {
 		return nil, err

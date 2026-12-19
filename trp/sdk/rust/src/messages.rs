@@ -41,8 +41,10 @@ impl FrameType {
     pub const TRANSFER_CHUNK: i32 = 58;
     pub const TRANSFER_END: i32 = 59;
     pub const AGENT: i32 = 64;
+    pub const FORWARD_OPEN: i32 = 72;
+    pub const FORWARD_DATA: i32 = 73;
     /// The names of the values, as the proto3 JSON mapping writes them.
-    pub const NAMES: &'static [(&'static str, i32)] = &[("FRAME_TYPE_UNSPECIFIED", 0), ("FRAME_TYPE_STREAM_OPEN", 1), ("FRAME_TYPE_ERROR", 2), ("FRAME_TYPE_PING", 3), ("FRAME_TYPE_PONG", 4), ("FRAME_TYPE_PATHS", 5), ("FRAME_TYPE_HELLO", 8), ("FRAME_TYPE_WELCOME", 9), ("FRAME_TYPE_AUTH", 10), ("FRAME_TYPE_AUTH_RESULT", 11), ("FRAME_TYPE_VERB", 16), ("FRAME_TYPE_VERB_RESULT", 17), ("FRAME_TYPE_EVENT", 18), ("FRAME_TYPE_ATTACH", 19), ("FRAME_TYPE_PANE_OUTPUT_HEADER", 32), ("FRAME_TYPE_PANE_OUTPUT", 33), ("FRAME_TYPE_PANE_STATE", 34), ("FRAME_TYPE_PANE_STATE_ACK", 35), ("FRAME_TYPE_INPUT", 36), ("FRAME_TYPE_INPUT_ACK", 37), ("FRAME_TYPE_PRESENCE", 38), ("FRAME_TYPE_IMAGE_BEGIN", 48), ("FRAME_TYPE_IMAGE_CHUNK", 49), ("FRAME_TYPE_IMAGE_REF", 50), ("FRAME_TYPE_IMAGE_HAVE", 51), ("FRAME_TYPE_TRANSFER_OFFER", 56), ("FRAME_TYPE_TRANSFER_ACCEPT", 57), ("FRAME_TYPE_TRANSFER_CHUNK", 58), ("FRAME_TYPE_TRANSFER_END", 59), ("FRAME_TYPE_AGENT", 64), ];
+    pub const NAMES: &'static [(&'static str, i32)] = &[("FRAME_TYPE_UNSPECIFIED", 0), ("FRAME_TYPE_STREAM_OPEN", 1), ("FRAME_TYPE_ERROR", 2), ("FRAME_TYPE_PING", 3), ("FRAME_TYPE_PONG", 4), ("FRAME_TYPE_PATHS", 5), ("FRAME_TYPE_HELLO", 8), ("FRAME_TYPE_WELCOME", 9), ("FRAME_TYPE_AUTH", 10), ("FRAME_TYPE_AUTH_RESULT", 11), ("FRAME_TYPE_VERB", 16), ("FRAME_TYPE_VERB_RESULT", 17), ("FRAME_TYPE_EVENT", 18), ("FRAME_TYPE_ATTACH", 19), ("FRAME_TYPE_PANE_OUTPUT_HEADER", 32), ("FRAME_TYPE_PANE_OUTPUT", 33), ("FRAME_TYPE_PANE_STATE", 34), ("FRAME_TYPE_PANE_STATE_ACK", 35), ("FRAME_TYPE_INPUT", 36), ("FRAME_TYPE_INPUT_ACK", 37), ("FRAME_TYPE_PRESENCE", 38), ("FRAME_TYPE_IMAGE_BEGIN", 48), ("FRAME_TYPE_IMAGE_CHUNK", 49), ("FRAME_TYPE_IMAGE_REF", 50), ("FRAME_TYPE_IMAGE_HAVE", 51), ("FRAME_TYPE_TRANSFER_OFFER", 56), ("FRAME_TYPE_TRANSFER_ACCEPT", 57), ("FRAME_TYPE_TRANSFER_CHUNK", 58), ("FRAME_TYPE_TRANSFER_END", 59), ("FRAME_TYPE_AGENT", 64), ("FRAME_TYPE_FORWARD_OPEN", 72), ("FRAME_TYPE_FORWARD_DATA", 73), ];
 }
 
 /// The values of the enum Family.
@@ -2459,6 +2461,100 @@ impl Message for TransferEnd {
     }
 }
 
+/// The message ForwardOpen of the schema.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ForwardOpen {
+    pub port: u32,
+}
+
+impl Message for ForwardOpen {
+    const NAME: &'static str = "ForwardOpen";
+    const FRAME_TYPE: Option<u64> = Some(72);
+
+    fn encode_to(&self, b: &mut Vec<u8>) {
+        wire::put::<kinds::Uint32>(b, 1, &self.port);
+    }
+
+    fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
+        let _ = depth;
+        match (num, wt) {
+            (1, wt) if wt == <kinds::Uint32 as Kind>::WT => self.port = <kinds::Uint32 as Kind>::get(r)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        if !<kinds::Uint32 as Kind>::is_default(&self.port) {
+            out.insert("port".into(), <kinds::Uint32 as Kind>::to_json(&self.port));
+        }
+        Value::Object(out)
+    }
+
+    fn from_json(v: &Value) -> Result<Self, String> {
+        let mut m = Self::default();
+        for (i, x) in wire::json_fields("ForwardOpen", v, &["port"])? {
+            match i {
+                0 => m.port = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ForwardOpen.port: {e}"))?,
+                _ => unreachable!(),
+            }
+        }
+        Ok(m)
+    }
+
+    fn check_limits(&self) -> Result<(), DecodeError> {
+        Ok(())
+    }
+}
+
+/// The message ForwardData of the schema.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ForwardData {
+    pub data: Vec<u8>,
+}
+
+impl Message for ForwardData {
+    const NAME: &'static str = "ForwardData";
+    const FRAME_TYPE: Option<u64> = Some(73);
+
+    fn encode_to(&self, b: &mut Vec<u8>) {
+        wire::put::<kinds::Bytes>(b, 1, &self.data);
+    }
+
+    fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
+        let _ = depth;
+        match (num, wt) {
+            (1, wt) if wt == <kinds::Bytes as Kind>::WT => self.data = <kinds::Bytes as Kind>::get(r)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        if !<kinds::Bytes as Kind>::is_default(&self.data) {
+            out.insert("data".into(), <kinds::Bytes as Kind>::to_json(&self.data));
+        }
+        Value::Object(out)
+    }
+
+    fn from_json(v: &Value) -> Result<Self, String> {
+        let mut m = Self::default();
+        for (i, x) in wire::json_fields("ForwardData", v, &["data"])? {
+            match i {
+                0 => m.data = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("ForwardData.data: {e}"))?,
+                _ => unreachable!(),
+            }
+        }
+        Ok(m)
+    }
+
+    fn check_limits(&self) -> Result<(), DecodeError> {
+        Ok(())
+    }
+}
+
 /// The message AgentState of the schema.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentState {
@@ -2874,7 +2970,7 @@ impl Message for Agent {
 }
 
 /// The names of every message of the schema.
-pub const MESSAGE_NAMES: &[&str] = &["StreamOpen", "Error", "Ping", "Pong", "PaneSeq", "Hello", "Welcome", "Auth", "AuthResult", "Candidate", "Paths", "Verb", "VerbResult", "Event", "Attach", "PaneOutputHeader", "Style", "Run", "Row", "Cursor", "PaneState", "PaneStateAck", "Input", "InputAck", "Presence", "ImageBegin", "ImageChunk", "ImageRef", "ImageHave", "TransferOffer", "TransferAccept", "TransferChunk", "TransferEnd", "AgentState", "AgentStart", "Approval", "Mail", "Agent", ];
+pub const MESSAGE_NAMES: &[&str] = &["StreamOpen", "Error", "Ping", "Pong", "PaneSeq", "Hello", "Welcome", "Auth", "AuthResult", "Candidate", "Paths", "Verb", "VerbResult", "Event", "Attach", "PaneOutputHeader", "Style", "Run", "Row", "Cursor", "PaneState", "PaneStateAck", "Input", "InputAck", "Presence", "ImageBegin", "ImageChunk", "ImageRef", "ImageHave", "TransferOffer", "TransferAccept", "TransferChunk", "TransferEnd", "ForwardOpen", "ForwardData", "AgentState", "AgentStart", "Approval", "Mail", "Agent", ];
 
 /// Calls the visitor with the message type of the schema name name.
 pub fn with_message<V: Visitor>(name: &str, v: V) -> Option<V::Out> {
@@ -2912,6 +3008,8 @@ pub fn with_message<V: Visitor>(name: &str, v: V) -> Option<V::Out> {
         "TransferAccept" => Some(v.visit::<TransferAccept>()),
         "TransferChunk" => Some(v.visit::<TransferChunk>()),
         "TransferEnd" => Some(v.visit::<TransferEnd>()),
+        "ForwardOpen" => Some(v.visit::<ForwardOpen>()),
+        "ForwardData" => Some(v.visit::<ForwardData>()),
         "AgentState" => Some(v.visit::<AgentState>()),
         "AgentStart" => Some(v.visit::<AgentStart>()),
         "Approval" => Some(v.visit::<Approval>()),

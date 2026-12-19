@@ -4617,18 +4617,22 @@ Show the tuios rail alone in this terminal.
 tuios rail-view
 ```
 
-The rail shows the sessions, panes and agents of the tuios daemon on this
-machine, with their state. It draws as it does in tuios, at the full size of
-this terminal.
+**Flags:**
+- `--fit`: In a Rex block, set the width of the block to the rail width of the tuios config
+
+The rail is the rail of tuios, with the sections, width, keys and theme of
+your config. It shows the sessions with their hosts, the panes, the agents
+and the files. It draws at the full size of this terminal.
 
 `rail-view` does not attach. It is no client of any session, so the size of
 each pane does not change.
 
-In a Rex block, a click on a pane, an agent or a session shows that pane in
-Rex. A click on a session shows its first pane that waits for you, else its
-first pane. Rex focuses the block that shows the pane, or opens the pane in a
-new split. This needs the tuios integration for Rex. Outside Rex, a click
-does nothing. See [REX.md](REX.md), "See every agent and pane".
+In a Rex block, a click or `Enter` on a row acts in Rex. A pane or an agent
+shows in its block, or in a new split. A session shows its panes in a new
+tab. A session of a host shows over the host link. A file opens in your
+editor in a new split. A second click focuses the block that shows the row.
+This needs the tuios integration for Rex. Outside Rex, these rows do
+nothing. See [REX.md](REX.md), "See every agent and pane".
 
 Press q or Ctrl-C to quit.
 
@@ -6494,7 +6498,7 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 ```bash
 tuios server --listen ADDR [--authorized-keys FILE] [--hold DURATION]
 tuios server pin
-tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
+tuios server token create [--grants LIST] [--stream LIST] [--port LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
 tuios server token list
 tuios server token revoke ID
 ```
@@ -6510,7 +6514,8 @@ the pin by hand.
 `tuios server token create` makes an agent token: an agent or a script on
 another machine uses it in place of an SSH key, and gets only what it names.
 `--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
-`attach`, `transfer` and `forward`, `-s` binds the grants to one session
+`attach`, `transfer` and `forward`, `--port` limits `forward` to some ports
+(without it, `forward` reaches every port and needs `admin`), `-s` binds the grants to one session
 (every grant but `admin` needs it) and `--pane` limits typing to some panes
 of it. `--expires` is 1 hour by
 default, at most 30 days. A token that names nothing is refused. The token is
@@ -6541,6 +6546,9 @@ tuios connect HOST
 - `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output. On by default. `--state-sync=false` turns it off
 - `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does. The default is `on`, which shows it when the round trip is longer than 30 ms. `off` turns it off
 - `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
+- `--forward <port>`: Reach this TCP port on the loopback of the server from this machine, in place of an attach
+- `--local <port>`: With `--forward`, the port to listen on here, 0 for any free port (default: the same port when it is free)
+- `--addr-file <file>`: With `--forward`, also write the local address to this file once the forward listens
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.
