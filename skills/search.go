@@ -17,24 +17,28 @@ type Section struct {
 	Text string
 }
 
-var sections = sync.OnceValue(func() []Section {
-	out := splitSections("core", Core())
-	for _, t := range Topics() {
-		out = append(out, splitSections(t.Name, t.Text)...)
-	}
-	return out
-})
-
 type lowered struct{ head, body string }
 
-var lowerSections = sync.OnceValue(func() []lowered {
-	all := sections()
-	out := make([]lowered, len(all))
-	for i, s := range all {
-		out[i] = lowered{strings.ToLower(s.Heading), strings.ToLower(s.Text)}
-	}
-	return out
-})
+var index struct {
+	once sync.Once
+	all  []Section
+	low  []lowered
+}
+
+func sections() ([]Section, []lowered) {
+	index.once.Do(func() {
+		all := splitSections("core", Core())
+		for _, t := range Topics() {
+			all = append(all, splitSections(t.Name, t.Text)...)
+		}
+		low := make([]lowered, len(all))
+		for i, s := range all {
+			low[i] = lowered{strings.ToLower(s.Heading), strings.ToLower(s.Text)}
+		}
+		index.all, index.low = all, low
+	})
+	return index.all, index.low
+}
 
 func splitSections(topic, text string) []Section {
 	var out []Section
@@ -73,17 +77,34 @@ func headingOf(line string) (string, bool) {
 	return "", false
 }
 
-var stopWords = map[string]bool{
-	"a": true, "an": true, "and": true, "are": true, "can": true, "do": true, "does": true,
-	"for": true, "from": true, "how": true, "i": true, "in": true, "is": true, "it": true,
-	"me": true, "my": true, "of": true, "on": true, "or": true, "the": true, "to": true,
-	"what": true, "when": true, "where": true, "which": true, "why": true, "with": true,
-	"you": true, "tuios": true,
+func stopWord(w string) bool {
+	switch w {
+	case "a", "an", "and", "are", "can", "do", "does", "for", "from", "how", "i", "in", "is", "it",
+		"me", "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "why", "with",
+		"you", "tuios":
+		return true
+	}
+	return false
 }
 
-var alsoWords = map[string]string{
-	"mail": "message", "message": "mail", "pane": "window", "window": "pane",
-	"kill": "close", "quit": "detach", "exit": "detach", "shortcut": "key", "keybinding": "key",
+func alsoWord(w string) string {
+	switch w {
+	case "mail":
+		return "message"
+	case "message":
+		return "mail"
+	case "pane":
+		return "window"
+	case "window":
+		return "pane"
+	case "kill":
+		return "close"
+	case "quit", "exit":
+		return "detach"
+	case "shortcut", "keybinding":
+		return "key"
+	}
+	return ""
 }
 
 // Terms splits a question into the words Search matches: lower case,
@@ -94,7 +115,7 @@ func Terms(query string) []string {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_')
 	}) {
 		w = strings.Trim(w, "-_")
-		if len(w) < 2 || stopWords[w] {
+		if len(w) < 2 || stopWord(w) {
 			continue
 		}
 		if len(w) > 4 {
@@ -120,14 +141,14 @@ func Search(query string, n int) []Section {
 		i, found, score int
 	}
 	var hits []hit
-	all := sections()
-	for i, lw := range lowerSections() {
+	all, low := sections()
+	for i, lw := range low {
 		s, head, body := all[i], lw.head, lw.body
 		found, score := 0, 0
 		for _, t := range terms {
 			c := min(strings.Count(body, t), 6)
 			inHead := strings.Contains(head, t)
-			if alt := alsoWords[t]; alt != "" {
+			if alt := alsoWord(t); alt != "" {
 				c = max(c, min(strings.Count(body, alt), 6))
 				inHead = inHead || strings.Contains(head, alt)
 			}

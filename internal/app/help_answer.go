@@ -1,3 +1,5 @@
+//go:build !js
+
 package app
 
 import (
@@ -17,8 +19,6 @@ import (
 const (
 	overlayKindHelpAnswer = "helpanswer"
 	helpAnswerWidth       = 84
-	// HelpToken starts a palette query that searches only the help.
-	HelpToken           = "?"
 	paletteCategoryHelp = "Help"
 	paletteHelpRows     = 3
 	paletteHelpOnlyRows = 8
@@ -39,13 +39,6 @@ type helpRowsMemo struct {
 	rows  []CommandPaletteItem
 }
 
-func helpQuery(query string) (rest string, only bool) {
-	q := strings.TrimLeft(query, " ")
-	if rest, ok := strings.CutPrefix(q, HelpToken); ok {
-		return strings.TrimSpace(rest), true
-	}
-	return strings.TrimSpace(q), false
-}
 
 func (m *OS) paletteHelpRows(query string) []CommandPaletteItem {
 	if m.helpRows.query == query && m.helpRows.rows != nil {
@@ -191,4 +184,11 @@ func (m *OS) renderHelpAnswer() (string, overlay.Geometry, []overlayRowHit) {
 		h.md.Draw(f, r)
 	})
 	return content, geo, nil
+}
+
+// OpenHelpSearch opens the palette with the help token typed.
+func (m *OS) OpenHelpSearch() tea.Cmd {
+	cmd := m.OpenCommandPalette()
+	m.paletteList.Query.Set(HelpToken)
+	return cmd
 }

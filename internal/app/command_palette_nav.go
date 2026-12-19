@@ -80,11 +80,15 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 	return found
 }
 
-// OpenHelpSearch opens the palette with the help token typed.
-func (m *OS) OpenHelpSearch() tea.Cmd {
-	cmd := m.OpenCommandPalette()
-	m.paletteList.Query.Set(HelpToken)
-	return cmd
+// HelpToken starts a palette query that searches only the help.
+const HelpToken = "?"
+
+func helpQuery(query string) (rest string, only bool) {
+	q := strings.TrimLeft(query, " ")
+	if rest, ok := strings.CutPrefix(q, HelpToken); ok {
+		return strings.TrimSpace(rest), true
+	}
+	return strings.TrimSpace(q), false
 }
 
 // OpenCommandPalette opens the palette and rebuilds its session/window entries
