@@ -75,6 +75,13 @@ func (p *markCells) paint(row []kcell.Cell, x int, style uint16) {
 	}
 }
 
+func historyCell(c kcell.Cell, before []kcell.Cell) kcell.Cell {
+	if c.Width > 0 || (len(before) > 0 && before[len(before)-1].Width > 1) {
+		return c
+	}
+	return kcell.Cell{Rune: ' ', Width: 1, Style: c.Style}
+}
+
 func rowTextEnd(row []kcell.Cell, n int) int {
 	for i := min(n, len(row)) - 1; i >= 0; i-- {
 		if c := row[i]; c.Width > 0 && c.Rune != 0 && c.Rune != ' ' {
@@ -108,7 +115,7 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 				src := vt.ClipHistoryRow(w.ScrollbackLine(i), cols)
 				lens[y] = min(len(src), cols)
 				for x := range lens[y] {
-					line[x] = conv.cell(&src[x])
+					line[x] = historyCell(conv.cell(&src[x]), line[:x])
 				}
 			}
 			continue
