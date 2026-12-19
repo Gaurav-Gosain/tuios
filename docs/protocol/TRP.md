@@ -771,18 +771,20 @@ A file transfer uses one transfer stream.
    for the sender to close its side before it closes the connection, so the
    last TransferEnd arrives.
 
-A sender SHOULD put the SHA-256 of the file in `TransferOffer.hash`. With
-the hash, a receiver can continue a transfer after a lost link:
+A sender SHOULD put the SHA-256 of the file in `TransferOffer.hash`, or a
+key in `TransferOffer.key`. With either, a receiver can continue a transfer
+after a lost link. The rules below name both "the name of the offer". The
+hash comes first when an offer has both.
 
 - The receiver keeps the bytes of a transfer that stopped at a lost link,
-  named by the hash. The Go module keeps them in
+  under the name of the offer. The Go module keeps them in
   `.NAME.tuios-trp-HASH.RAND.part` beside the target. HASH is the first 8
-  bytes of the hash in hex. RAND is a random suffix.
+  bytes of the name of the offer in hex. RAND is a random suffix.
 - Other users can write in some target folders. A receiver MUST NOT write
   through a link at a kept-bytes name. The Go module uses a kept file only
   when it is a regular file of the user with one link. It opens the file
   without following a symbolic link. It makes a new file with `O_EXCL`.
-- When a later offer has the same hash, the receiver accepts at `offset`, the
+- When a later offer has the same name, the receiver accepts at `offset`, the
   count of bytes that it kept. The sender sends from that offset.
 - When the target already holds a file with the size and the hash of the
   offer, the receiver accepts at `offset` equal to `size`. The sender then
@@ -792,6 +794,22 @@ the hash, a receiver can continue a transfer after a lost link:
   ends with `ok` false. A sender that started above 0 then starts again at
   0.
 - `offset` MUST NOT be more than `size`.
+
+A key lets the sender send the first byte before it reads the whole file. The
+sender computes the SHA-256 while it sends, and puts it in its TransferEnd.
+The key is 32 bytes. The Go module makes it from the size, the modification
+time, and the first and last MiB of the file. A key does not prove the
+bytes: kept bytes that do not match cost a new start at 0, by the rule above.
+With a key and no hash:
+
+- When the receiver keeps no bytes for the key and the target has the size
+  of the offer, the receiver accepts at `offset` equal to `size` and puts
+  the SHA-256 of the target in `TransferAccept.hash`.
+- The sender compares that hash with its own. When they match, it sends only
+  TransferEnd. When they differ, it sends TransferChunk frames from 0, and
+  the receiver writes them as a new file.
+- A receiver that does not know `key` sees an offer with no hash. It accepts
+  at 0 and checks the hash in TransferEnd.
 
 ### 9.1. Forwards
 

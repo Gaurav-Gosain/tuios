@@ -3,9 +3,10 @@
   "name": "random-1",
   "message": "TransferOffer",
   "input": "random-1.bin",
-  "input_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b",
-  "canonical_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b",
+  "input_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b42021b5b",
+  "canonical_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b42021b5b",
   "value": {
+    "key": "G1s=",
     "mode": 127,
     "mtime_unix_ms": "127",
     "name": "line\nbreak",

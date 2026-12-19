@@ -564,6 +564,7 @@ class TransferOffer(Message):
         Field(5, 'mtime_unix_ms', 'int64', False, 'int64', 'mtime_unix_ms'),
         Field(6, 'hash', 'bytes', False, 'bytes', 'hash'),
         Field(7, 'path', 'string', False, 'string', 'path'),
+        Field(8, 'key', 'bytes', False, 'bytes', 'key'),
     )
     transfer: int = 0
     name: str = ""
@@ -572,6 +573,7 @@ class TransferOffer(Message):
     mtime_unix_ms: int = 0
     hash: bytes = b""
     path: str = ""
+    key: bytes = b""
 
 
 @dataclass(eq=True, slots=True)
@@ -583,11 +585,13 @@ class TransferAccept(Message):
         Field(2, 'offset', 'uint64', False, 'uint64', 'offset'),
         Field(3, 'refuse', 'bool', False, 'bool', 'refuse'),
         Field(4, 'reason', 'string', False, 'string', 'reason'),
+        Field(5, 'hash', 'bytes', False, 'bytes', 'hash'),
     )
     transfer: int = 0
     offset: int = 0
     refuse: bool = False
     reason: str = ""
+    hash: bytes = b""
 
 
 @dataclass(eq=True, slots=True)

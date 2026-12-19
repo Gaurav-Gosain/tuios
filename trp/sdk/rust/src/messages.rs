@@ -2185,6 +2185,7 @@ pub struct TransferOffer {
     pub mtime_unix_ms: i64,
     pub hash: Vec<u8>,
     pub path: String,
+    pub key: Vec<u8>,
 }
 
 impl Message for TransferOffer {
@@ -2199,6 +2200,7 @@ impl Message for TransferOffer {
         wire::put::<kinds::Int64>(b, 5, &self.mtime_unix_ms);
         wire::put::<kinds::Bytes>(b, 6, &self.hash);
         wire::put::<kinds::Str>(b, 7, &self.path);
+        wire::put::<kinds::Bytes>(b, 8, &self.key);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -2211,6 +2213,7 @@ impl Message for TransferOffer {
             (5, wt) if wt == <kinds::Int64 as Kind>::WT => self.mtime_unix_ms = <kinds::Int64 as Kind>::get(r)?,
             (6, wt) if wt == <kinds::Bytes as Kind>::WT => self.hash = <kinds::Bytes as Kind>::get(r)?,
             (7, wt) if wt == <kinds::Str as Kind>::WT => self.path = <kinds::Str as Kind>::get(r)?,
+            (8, wt) if wt == <kinds::Bytes as Kind>::WT => self.key = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -2239,12 +2242,15 @@ impl Message for TransferOffer {
         if !<kinds::Str as Kind>::is_default(&self.path) {
             out.insert("path".into(), <kinds::Str as Kind>::to_json(&self.path));
         }
+        if !<kinds::Bytes as Kind>::is_default(&self.key) {
+            out.insert("key".into(), <kinds::Bytes as Kind>::to_json(&self.key));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("TransferOffer", v, &["transfer", "name", "size", "mode", "mtime_unix_ms", "hash", "path"])? {
+        for (i, x) in wire::json_fields("TransferOffer", v, &["transfer", "name", "size", "mode", "mtime_unix_ms", "hash", "path", "key"])? {
             match i {
                 0 => m.transfer = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("TransferOffer.transfer: {e}"))?,
                 1 => m.name = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("TransferOffer.name: {e}"))?,
@@ -2253,6 +2259,7 @@ impl Message for TransferOffer {
                 4 => m.mtime_unix_ms = <kinds::Int64 as Kind>::from_json(x).map_err(|e| format!("TransferOffer.mtime_unix_ms: {e}"))?,
                 5 => m.hash = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("TransferOffer.hash: {e}"))?,
                 6 => m.path = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("TransferOffer.path: {e}"))?,
+                7 => m.key = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("TransferOffer.key: {e}"))?,
                 _ => unreachable!(),
             }
         }
@@ -2271,6 +2278,7 @@ pub struct TransferAccept {
     pub offset: u64,
     pub refuse: bool,
     pub reason: String,
+    pub hash: Vec<u8>,
 }
 
 impl Message for TransferAccept {
@@ -2282,6 +2290,7 @@ impl Message for TransferAccept {
         wire::put::<kinds::Uint64>(b, 2, &self.offset);
         wire::put::<kinds::Bool>(b, 3, &self.refuse);
         wire::put::<kinds::Str>(b, 4, &self.reason);
+        wire::put::<kinds::Bytes>(b, 5, &self.hash);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -2291,6 +2300,7 @@ impl Message for TransferAccept {
             (2, wt) if wt == <kinds::Uint64 as Kind>::WT => self.offset = <kinds::Uint64 as Kind>::get(r)?,
             (3, wt) if wt == <kinds::Bool as Kind>::WT => self.refuse = <kinds::Bool as Kind>::get(r)?,
             (4, wt) if wt == <kinds::Str as Kind>::WT => self.reason = <kinds::Str as Kind>::get(r)?,
+            (5, wt) if wt == <kinds::Bytes as Kind>::WT => self.hash = <kinds::Bytes as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -2310,17 +2320,21 @@ impl Message for TransferAccept {
         if !<kinds::Str as Kind>::is_default(&self.reason) {
             out.insert("reason".into(), <kinds::Str as Kind>::to_json(&self.reason));
         }
+        if !<kinds::Bytes as Kind>::is_default(&self.hash) {
+            out.insert("hash".into(), <kinds::Bytes as Kind>::to_json(&self.hash));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("TransferAccept", v, &["transfer", "offset", "refuse", "reason"])? {
+        for (i, x) in wire::json_fields("TransferAccept", v, &["transfer", "offset", "refuse", "reason", "hash"])? {
             match i {
                 0 => m.transfer = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("TransferAccept.transfer: {e}"))?,
                 1 => m.offset = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("TransferAccept.offset: {e}"))?,
                 2 => m.refuse = <kinds::Bool as Kind>::from_json(x).map_err(|e| format!("TransferAccept.refuse: {e}"))?,
                 3 => m.reason = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("TransferAccept.reason: {e}"))?,
+                4 => m.hash = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("TransferAccept.hash: {e}"))?,
                 _ => unreachable!(),
             }
         }

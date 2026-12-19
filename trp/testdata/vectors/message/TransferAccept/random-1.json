@@ -3,9 +3,10 @@
   "name": "random-1",
   "message": "TransferAccept",
   "input": "random-1.bin",
-  "input_hex": "108080808008220100",
-  "canonical_hex": "108080808008220100",
+  "input_hex": "1080808080082201002a031b5b6d",
+  "canonical_hex": "1080808080082201002a031b5b6d",
   "value": {
+    "hash": "G1tt",
     "offset": "2147483648",
     "reason": "\u0000"
   },
