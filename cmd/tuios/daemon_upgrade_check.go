@@ -1,0 +1,132 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+type upgradeCheck struct {
+	Checked     bool     `json:"checked"`
+	Live        bool     `json:"live"`
+	From        string   `json:"from"`
+	To          string   `json:"to"`
+	Binary      string   `json:"binary"`
+	Reason      string   `json:"reason,omitempty"`
+	Blocked     []string `json:"blocked"`
+	CloseExited []string `json:"close_exited"`
+	Panes       int      `json:"panes"`
+}
+
+func runDaemonUpgradeCheck(out io.Writer, binary string, asJSON bool) error {
+	c, err := checkDaemonUpgrade(binary)
+	if asJSON {
+		if err != nil && c.Reason == "" {
+			c.Reason = err.Error()
+		}
+		data, _ := jsonx.Marshal(c)
+		fmt.Fprintln(out, string(data))
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "The daemon runs %s. %s reports %s.\n", c.From, c.Binary, c.To)
+	switch {
+	case c.Live && c.Checked:
+		fmt.Fprintf(out, "A live upgrade can start now. %d %s keep running.\n", c.Panes, plural.Word(c.Panes, "pane", "panes"))
+	case c.Live:
+		fmt.Fprintln(out, "The daemon cannot list its panes before an upgrade. If one cannot be handed over, the upgrade stops and changes nothing.")
+	default:
+		fmt.Fprintf(out, "A live upgrade cannot start now: %s.\n", strings.TrimSuffix(c.Reason, "."))
+	}
+	for _, b := range c.Blocked {
+		fmt.Fprintf(out, "  %s\n", b)
+	}
+	if n := len(c.CloseExited); n > 0 {
+		fmt.Fprintf(out, "The upgrade closes %d exited %s on other machines:\n", n, plural.Word(n, "pane", "panes"))
+		for _, e := range c.CloseExited {
+			fmt.Fprintf(out, "  %s\n", e)
+		}
+	}
+	return nil
+}
+
+func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
+	c := upgradeCheck{Blocked: []string{}, CloseExited: []string{}}
+	if binary == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return c, errfmt.Errorf("find this tuios: %w", err)
+		}
+		binary = exe
+	}
+	binary, err := filepath.Abs(binary)
+	if err != nil {
+		return c, err
+	}
+	c.Binary = binary
+	if err := session.CheckUpgradeBinary(binary); err != nil {
+		c.Reason = err.Error()
+		return c, nil
+	}
+	client, err := dialVerb()
+	if err != nil {
+		return c, err
+	}
+	defer func() { _ = client.Close() }()
+	raw, err := client.Call("hello", map[string]any{"client": "tuios", "version": version, "protocol": session.VerbProtocolVersion})
+	if err != nil {
+		return c, err
+	}
+	var hello struct {
+		Version string `json:"daemon_version"`
+		Handoff int    `json:"handoff"`
+	}
+	_ = jsonx.Unmarshal(raw, &hello)
+	c.From = hello.Version
+	acc, err := handoffAcceptsOf(binary, hello.Handoff)
+	if err != nil {
+		c.Reason = fmt.Sprintf("%s cannot take the daemon over: %v", binary, err)
+		return c, nil
+	}
+	c.To = acc.Version
+	if hello.Handoff == 0 {
+		c.Reason = "the daemon predates live upgrades"
+		return c, nil
+	}
+	raw, err = client.Call("daemon-upgrade-check", map[string]any{})
+	if verr, ok := errors.AsType[*session.VerbCallError](err); ok && verr.Code == session.ErrVerbUnknownVerb {
+		c.Live = true
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	var got struct {
+		Live        bool     `json:"live"`
+		Reason      string   `json:"reason"`
+		Blocked     []string `json:"blocked"`
+		CloseExited []string `json:"close_exited"`
+		Panes       int      `json:"panes"`
+	}
+	if err := jsonx.Unmarshal(raw, &got); err != nil {
+		return c, errfmt.Errorf("read the daemon's answer: %w", err)
+	}
+	c.Checked, c.Live, c.Reason, c.Panes = true, got.Live, got.Reason, got.Panes
+	if got.Blocked != nil {
+		c.Blocked = got.Blocked
+	}
+	if got.CloseExited != nil {
+		c.CloseExited = got.CloseExited
+	}
+	return c, nil
+}

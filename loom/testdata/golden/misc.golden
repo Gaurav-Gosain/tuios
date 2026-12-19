@@ -4,7 +4,7 @@
 |    util.go                             |
 |  go.mod                                |
 |[Before]                                |
-| ## Notes                               |
+| Notes                                  |
 |╭─ Confirm ────────────────────────────╮|
 |│ Ship it?                             │|
 |╰──────────────────────────────────────╯|
@@ -15,27 +15,25 @@
 |bbbbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |ddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|effefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|gghiiiiiiihggggggggggggggggggggggggggggg|
-|gbccccbcccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbg|
-|gggggggggggggggggggggggggggggggggggggggg|
+|beeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|ffgeeeeeeegfffffffffffffffffffffffffffff|
+|fbccccbcccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbf|
+|ffffffffffffffffffffffffffffffffffffffff|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=mute bg=panel
 b: bg=panel
 c: fg=fg bg=panel
 d: fg=mute bg=panel italic
-e: bg=canvas
-f: fg=fg bg=canvas
-g: fg=edge bg=panel
-h: bg=panel bold
-i: fg=fg bg=panel bold
+e: fg=fg bg=panel bold
+f: fg=edge bg=panel
+g: bg=panel bold
 === 256 40x10
 |▾ cmd                                   |
 |    main.go                             |
 |    util.go                             |
 |  go.mod                                |
 |[Before]                                |
-| ## Notes                               |
+| Notes                                  |
 |╭─ Confirm ────────────────────────────╮|
 |│ Ship it?                             │|
 |╰──────────────────────────────────────╯|
@@ -46,27 +44,25 @@ i: fg=fg bg=panel bold
 |bbbbcccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |ddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|effefffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|gghiiiiiiihggggggggggggggggggggggggggggg|
-|gbccccbcccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbg|
-|gggggggggggggggggggggggggggggggggggggggg|
+|beeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|ffgeeeeeeegfffffffffffffffffffffffffffff|
+|fbccccbcccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbf|
+|ffffffffffffffffffffffffffffffffffffffff|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 a: fg=mute bg=panel
 b: bg=panel
 c: fg=fg bg=panel
 d: fg=mute bg=panel italic
-e: bg=canvas
-f: fg=fg bg=canvas
-g: fg=edge bg=panel
-h: bg=panel bold
-i: fg=fg bg=panel bold
+e: fg=fg bg=panel bold
+f: fg=edge bg=panel
+g: bg=panel bold
 === 16 40x10
 |▾ cmd                                   |
 |    main.go                             |
 |    util.go                             |
 |  go.mod                                |
 |[Before]                                |
-| ## Notes                               |
+| Notes                                  |
 |╭─ Confirm ────────────────────────────╮|
 |│ Ship it?                             │|
 |╰──────────────────────────────────────╯|
@@ -77,7 +73,7 @@ i: fg=fg bg=panel bold
 |    bbbbbbb                             |
 |  bbbbbb                                |
 |cccccccc                                |
-| bb bbbbb                               |
+| ddddd                                  |
 |aadeeeeeeedaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |a bbbb bbb                             a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -93,7 +89,7 @@ e: fg=fg bold
 |    util.go                             |
 |  go.mod                                |
 |[Before]                                |
-| ## Notes                               |
+| Notes                                  |
 |+- Confirm ----------------------------+|
 || Ship it?                             ||
 |+--------------------------------------+|
@@ -104,7 +100,7 @@ e: fg=fg bold
 |                                        |
 |                                        |
 |aaaaaaaa                                |
-|                                        |
+| bbbbb                                  |
 |  bbbbbbbbb                             |
 |                                        |
 |                                        |

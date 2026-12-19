@@ -1578,7 +1578,7 @@ TestResizeKeepsPaneContent 0.3
 TestRestartOffersToResumeTheConversation 6.0
 TestRestartServerFromAPaneLeavesADaemon 0.4
 TestRestartServerMovesTheDaemonToTheNewBuild 11.4
-TestRestartTheDaemonFromTheVersionNotice 38.6
+TestRestartTheDaemonFromThePalette 38.6
 TestRestoredPaneComesBackInItsDirectory 0.3
 TestRestoredPaneShowsItsHistoryAboveTheDivider 2.6
 TestRestoredSessionKeepsItsStartDirectory 0.3

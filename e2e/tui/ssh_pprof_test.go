@@ -34,6 +34,11 @@ func startSSHPprofServer(t *testing.T, mode, pprofAddr string) sshPprofServer {
 
 func startSSHServerIn(t *testing.T, base, mode string, extra ...string) sshPprofServer {
 	t.Helper()
+	return startSSHServerWith(t, tuiosBin, base, mode, extra...)
+}
+
+func startSSHServerWith(t *testing.T, bin, base, mode string, extra ...string) sshPprofServer {
+	t.Helper()
 	killDaemon(t, base)
 	port := freePort(t)
 	env := append(os.Environ(), "SHELL=/bin/sh")
@@ -46,7 +51,7 @@ func startSSHServerIn(t *testing.T, base, mode string, extra ...string) sshPprof
 		args = append(args, "--ephemeral")
 	}
 	args = append(args, extra...)
-	srv := exec.Command(tuiosBin, args...)
+	srv := exec.Command(bin, args...)
 	srv.Env = env
 	srv.Dir = workDirIn(t, base)
 	logf, err := os.Create(filepath.Join(t.TempDir(), "ssh-server.log"))

@@ -959,6 +959,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if plan := m.restartPlanCmd(); plan != nil {
 		agents = tea.Batch(agents, plan)
 	}
+	if check := m.upgradeOfferCmd(); check != nil {
+		agents = tea.Batch(agents, check)
+	}
 	tick := m.tickWakeCmd()
 	if sync == nil && replan == nil && gitSync == nil && secondFiles == nil && secondGit == nil && dockSync == nil && railSync == nil && loading == nil && motion == nil && agents == nil && tick == nil {
 		return model, cmd
@@ -1957,7 +1960,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.startupApplied = true
 			m.applyStartupPreferences()
 			m.syncScratchView()
-			m.warnOnBuildMismatch()
+			if probe := m.warnOnBuildMismatch(); probe != nil {
+				settle = tea.Batch(settle, probe)
+			}
 			m.announceRestart()
 			m.announceUpgradeFollowed()
 		}
@@ -2149,8 +2154,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 
 	case PasteBuffersLoadedMsg:
-		m.handlePasteBuffersLoaded(msg)
-		return m, nil
+		return m, m.handlePasteBuffersLoaded(msg)
 
 	case PasteBufferDeletedMsg:
 		m.handlePasteBufferDeleted(msg)
@@ -2526,6 +2530,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case restartPlanMsg, restartStepMsg, restartEndMsg, restartQuitMsg:
 		return m, m.handleRestartMsg(msg)
+
+	case upgradeProbeMsg, upgradeCheckMsg, upgradeRunMsg:
+		return m, m.handleUpgradeMsg(msg)
 
 	case hostReconnectTickMsg:
 		return m, m.handleHostReconnectTick(msg)
