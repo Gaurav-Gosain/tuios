@@ -56,8 +56,20 @@ The hook removes the variable. A waiting zsh or bash with `[shell]
 integration = "off"` also gets `TUIOS_NO_MARKS`. Then the shell loads the
 hook without prompt marks. The shell removes this variable too.
 
-An rc file that reads `TUIOS_PANE_ID` while the shell starts sees no value. If
-your rc file needs it, set `warm_shells = 0`.
+A warm shell gets these variables only after its rc files run. So the daemon
+reads the startup files of the shell before it starts a warm shell. If a file
+names one of the variables above, the daemon keeps no warm shell of that kind
+and writes the reason to its log once. New panes then start that shell the
+usual way. The daemon reads the files again when they change.
+
+The daemon reads these files:
+
+- bash: `.bashrc`, `.bash_profile`, `.bash_login` and `.profile`
+- zsh: `.zshenv`, `.zprofile`, `.zshrc` and `.zlogin`, in `ZDOTDIR` and in your home folder
+- fish: `config.fish` and `conf.d/*.fish`
+
+The daemon does not read a file that one of these files sources. If such a
+file reads `TUIOS_PANE_ID` while the shell starts, set `warm_shells = 0`.
 
 ## Cost
 

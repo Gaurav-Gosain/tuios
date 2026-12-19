@@ -35,6 +35,11 @@ func (s *Session) openWarm(pool *warmPool, width, height int, sp ptySpawn, build
 	sixel := s.SixelAdvertised()
 	answers := fmt.Sprintf("%dx%d|%s|%s|%s|%t", sp.cellWidth, sp.cellHeight, s.reportFgHex, s.reportBgHex, s.reportPalHex, sixel)
 	key := warmKey(cold, answers)
+	if _, _, cut := pool.rcReadsCut(kind, cold.Env); cut {
+		pool.dropKey(key)
+		pty, cmd, err := ptyspawn.SpawnTTY(width, height, sp.cellWidth, sp.cellHeight, build, debugLog)
+		return pty, cmd, nil, err
+	}
 	tpl := warmTemplate{
 		answer: true,
 		cmd:    cold, kind: kind, w: width, h: height,
@@ -96,6 +101,11 @@ func (p *warmPool) openHosted(width, height int, build func() *exec.Cmd) (xpty.P
 		return pty, cmd, nil, err
 	}
 	key := warmKey(cold, "hosted")
+	if _, _, cut := p.rcReadsCut(kind, cold.Env); cut {
+		p.dropKey(key)
+		pty, cmd, err := ptyspawn.Spawn(width, height, build, debugLog)
+		return pty, cmd, nil, err
+	}
 	tpl := warmTemplate{answer: true, cmd: cold, kind: kind, w: width, h: height, setUp: warmSetUp(0, 0, nil, nil, [16]color.Color{}, false)}
 	for {
 		ws := p.take(key)

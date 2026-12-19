@@ -192,6 +192,69 @@ func TestWarmShellsGiveEachPaneItsOwnIdentity(t *testing.T) {
 	}
 }
 
+// TestWarmShellsSkipAShellWhoseRCReadsThePane starts a bash whose .bashrc
+// writes TUIOS_PANE_ID to a file. A warm shell would write an empty line, so
+// the daemon must keep no warm bash, and every pane must write its own id.
+// When the .bashrc stops naming the variable, the next refill must start a
+// warm shell again.
+//
+// How it could pass wrongly, and what holds each case:
+//   - The pool could be off for some other reason: the last step edits the
+//     .bashrc and waits for a warm shell to appear.
+//   - A pane could get a warm shell that read the file late: every line of
+//     the file must be a pane id the daemon lists.
+func TestWarmShellsSkipAShellWhoseRCReadsThePane(t *testing.T) {
+	requireReal(t, "starts shells ahead of time and reads them in /proc")
+	bash := needTool(t, "bash")
+	const sess = "warmrc"
+	const rc = "printf '%s\\n' \"$TUIOS_PANE_ID\" >> \"$HOME/seen\"\nPS1='rc$ '\n"
+	base := siSession(t, sess, bash, "\n[shell]\nwarm_shells = 1\n", map[string]string{".bashrc": rc}, nil)
+	home := xdgDir(base, "HOME")
+	daemon := daemonPID(t, base)
+
+	for range 3 {
+		if out, err := tuiosOut(base, "new-window", "-s", sess, "--print-id"); err != nil {
+			t.Fatalf("new-window: %v\n%s", err, out)
+		}
+	}
+	listing := warmList(t, base, sess)
+	want := map[string]bool{}
+	for _, w := range listing.Windows {
+		want[w.WindowID] = true
+	}
+	var lines []string
+	waitUntil(t, "the panes never wrote their ids", shellTimeout, func() (bool, string) {
+		data, _ := os.ReadFile(filepath.Join(home, "seen"))
+		lines = strings.Fields(string(data))
+		return len(lines) >= len(want), string(data)
+	})
+	time.Sleep(2 * time.Second)
+	if pooled := warmShells(daemon); len(pooled) != 0 {
+		t.Fatalf("ASSERTION: the daemon keeps warm shells %v for a .bashrc that reads TUIOS_PANE_ID", pooled)
+	}
+	data, _ := os.ReadFile(filepath.Join(home, "seen"))
+	if got := strings.Split(strings.TrimRight(string(data), "\n"), "\n"); len(got) != len(want) {
+		t.Fatalf("ASSERTION: %d lines in the seen file for %d panes:\n%s", len(got), len(want), data)
+	} else {
+		for _, id := range got {
+			if !want[id] {
+				t.Errorf("ASSERTION: a shell wrote pane id %q, the daemon lists %v", id, want)
+			}
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("PS1='rc$ '\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := tuiosOut(base, "new-window", "-s", sess, "--print-id"); err != nil {
+		t.Fatalf("new-window: %v\n%s", err, out)
+	}
+	waitUntil(t, "ASSERTION: no warm shell after the .bashrc stopped naming TUIOS_PANE_ID", shellTimeout, func() (bool, string) {
+		pooled := warmShells(daemon)
+		return len(pooled) == 1, fmt.Sprint(pooled)
+	})
+}
+
 // TestWarmShellsOnAFarDaemon opens panes on a host linked over TRP whose
 // daemon keeps a bash warm. The far daemon's pool must hand its warm shell to
 // the second pane, and that pane must see the near window's id as its pane

@@ -176,3 +176,52 @@ func splitLines(s string) []string {
 	}
 	return out
 }
+
+func TestWarmPoolSkipsAnRCThatReadsThePane(t *testing.T) {
+	home := t.TempDir()
+	env := []string{"HOME=" + home}
+	rc := filepath.Join(home, ".bashrc")
+	p := newWarmPool()
+	write := func(body string, at time.Time) {
+		t.Helper()
+		if err := os.WriteFile(rc, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(rc, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	write("PS1='x$ '\n", now)
+	if file, name, cut := p.rcReadsCut("bash", env); cut {
+		t.Fatalf("a plain .bashrc stops pooling: %s %s", file, name)
+	}
+	write("echo $HERDR_PANE_ID\n", now.Add(time.Second))
+	if file, name, cut := p.rcReadsCut("bash", env); !cut || file != rc || name != "HERDR_" {
+		t.Fatalf("a .bashrc with HERDR_PANE_ID gave %q %q %v", file, name, cut)
+	}
+	write("PS1='x$ '\n", now.Add(2*time.Second))
+	if _, _, cut := p.rcReadsCut("bash", env); cut {
+		t.Fatal("the scan kept an old answer after the .bashrc changed")
+	}
+	conf := filepath.Join(home, ".config", "fish", "conf.d")
+	if err := os.MkdirAll(conf, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conf, "p.fish"), []byte("set -l s $TUIOS_SESSION\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, name, cut := p.rcReadsCut("fish", env); !cut || name != "TUIOS_SESSION" {
+		t.Fatalf("a conf.d file with TUIOS_SESSION gave %q %v", name, cut)
+	}
+	zdot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(zdot, ".zshrc"), []byte("print $TUIOS_WINDOW_ID\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, cut := p.rcReadsCut("zsh", env); cut {
+		t.Fatal("zsh read a ZDOTDIR it was not given")
+	}
+	if _, name, cut := p.rcReadsCut("zsh", append(env, shellinteg.ZDOTDIREnv+"="+zdot)); !cut || name != "TUIOS_WINDOW_ID" {
+		t.Fatalf("the user's ZDOTDIR behind the shim gave %q %v", name, cut)
+	}
+}

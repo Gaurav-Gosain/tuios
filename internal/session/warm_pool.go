@@ -131,6 +131,8 @@ type warmPool struct {
 	recent  []string
 	closed  bool
 	delayed map[string]*time.Timer
+	rc      map[string]warmRCScan
+	told    map[string]string
 
 	refillAfter, firstFillAfter time.Duration
 }
@@ -285,6 +287,15 @@ func (p *warmPool) fill(key string, tpl warmTemplate) {
 		p.mu.Lock()
 		delete(p.delayed, key)
 		if p.closed || !slices.Contains(p.recent, key) || len(p.shells[key])+p.filling[key] >= p.size {
+			p.mu.Unlock()
+			return
+		}
+		p.mu.Unlock()
+		if _, _, cut := p.rcReadsCut(tpl.kind, tpl.cmd.Env); cut {
+			return
+		}
+		p.mu.Lock()
+		if p.closed || len(p.shells[key])+p.filling[key] >= p.size {
 			p.mu.Unlock()
 			return
 		}

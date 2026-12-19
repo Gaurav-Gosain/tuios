@@ -2,6 +2,7 @@ package shellinteg
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -136,4 +137,60 @@ func posixWord(s string) string {
 func fishWord(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	return "'" + strings.ReplaceAll(s, "'", `\'`) + "'"
+}
+
+// WarmStartupFiles lists the startup files that a shell of kind reads, for
+// the environment env: .bashrc, .bash_profile, .bash_login and .profile for
+// bash, .zshenv, .zprofile, .zshrc and .zlogin for zsh, and config.fish and
+// conf.d/*.fish for fish. A file that a startup file sources is not in the
+// list.
+func WarmStartupFiles(kind string, env []string) []string {
+	get := func(name string) string {
+		for i := len(env) - 1; i >= 0; i-- {
+			if v, ok := strings.CutPrefix(env[i], name+"="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	home := get("HOME")
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	var files []string
+	in := func(dir string, names ...string) {
+		if dir == "" {
+			return
+		}
+		for _, n := range names {
+			files = append(files, filepath.Join(dir, n))
+		}
+	}
+	switch kind {
+	case "bash":
+		in(home, ".bashrc", ".bash_profile", ".bash_login", ".profile")
+	case "zsh":
+		dirs := []string{get(ZDOTDIREnv), get("ZDOTDIR"), home}
+		seen := map[string]bool{}
+		for _, d := range dirs {
+			if d == "" || seen[d] {
+				continue
+			}
+			seen[d] = true
+			in(d, ".zshenv", ".zprofile", ".zshrc", ".zlogin")
+		}
+	case "fish":
+		conf := get("XDG_CONFIG_HOME")
+		if conf == "" && home != "" {
+			conf = filepath.Join(home, ".config")
+		}
+		if conf == "" {
+			break
+		}
+		fish := filepath.Join(conf, "fish")
+		in(fish, "config.fish")
+		more, _ := filepath.Glob(filepath.Join(fish, "conf.d", "*.fish"))
+		files = append(files, more...)
+	}
+	return files
 }
