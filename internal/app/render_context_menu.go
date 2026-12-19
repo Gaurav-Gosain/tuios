@@ -8,6 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"tuios.dev/ui"
@@ -89,7 +90,7 @@ func (m *OS) contextMenuVisible(count int) int {
 	if rh <= 0 {
 		return count
 	}
-	return min(count, max(rh-kitPanelChrome(true, false, false, false, kitBoxed(m.overlayUI())), 1))
+	return min(count, max(rh-kitpanel.Chrome(true, false, false, false, kitpanel.Boxed(m.overlayUI())), 1))
 }
 
 func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal chromekit.Palette) string {

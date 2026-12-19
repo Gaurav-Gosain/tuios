@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	kcell "tuios.dev/cell"
@@ -94,9 +95,9 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 		hints = themeEditorTypingHints
 	}
 	hints = m.listHints(hints)
-	boxed := kitBoxed(pal)
+	boxed := kitpanel.Boxed(pal)
 	notes := m.themeEditorNotes(inner, pal)
-	bodyRows := max(h-kitPanelChrome(true, false, true, len(hints) > 0, boxed), 1)
+	bodyRows := max(h-kitpanel.Chrome(true, false, true, len(hints) > 0, boxed), 1)
 	listRows := max(bodyRows-len(notes), 1)
 
 	rows := m.themeEditorRows()
@@ -141,11 +142,11 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 	if m.themeEditorDirty() {
 		title += " *"
 	}
-	p := kitPanel{Title: title, Width: inner, Body: bodyRows, Hints: hints, Boxed: boxed, Tabs: themeEditorTabs[:], Tab: st.tab}
+	p := kitpanel.Panel{Title: title, Width: inner, Body: bodyRows, Hints: hints, Boxed: boxed, Tabs: themeEditorTabs[:], Tab: st.tab}
 	content, geo := m.drawKitPanel("themeeditor", p, pal, func(f *ui.Frame, r kcell.Rect) {
 		base := f.Style(kpSurface, 0)
 		for i, l := range body {
-			kitText(f, r.X, r.Y+i, r.W, l, base)
+			kitpanel.Text(f, r.X, r.Y+i, r.W, l, base)
 		}
 	})
 	for i := range hits {

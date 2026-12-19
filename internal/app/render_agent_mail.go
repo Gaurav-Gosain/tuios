@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -207,7 +208,7 @@ func (m *OS) agentMailDraftLines(prompt string, width int, hints []overlay.Hint)
 		return out
 	}
 	if rh := m.panelRoomHeight(); rh > 0 {
-		room := rh - kitPanelChrome(true, false, false, len(hints) > 0, kitBoxed(pal)) - minPanelRows - 2
+		room := rh - kitpanel.Chrome(true, false, false, len(hints) > 0, kitpanel.Boxed(pal)) - minPanelRows - 2
 		if st.Error != "" {
 			room--
 		}

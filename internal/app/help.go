@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 	kcell "tuios.dev/cell"
@@ -986,14 +987,14 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	if subtitle != "" {
 		lead = kitSubtitleRows
 	}
-	p := kitPanel{Title: "Keybindings", Width: width, Body: lead + rows, Hints: hints, Boxed: kitBoxed(pal), Tabs: tabs, Tab: m.HelpCategory}
+	p := kitpanel.Panel{Title: "Keybindings", Width: width, Body: lead + rows, Hints: hints, Boxed: kitpanel.Boxed(pal), Tabs: tabs, Tab: m.HelpCategory}
 	pos := ""
 	if len(bindings) > rows {
 		pos = fmt.Sprintf("%d-%d of %d", start+1, end, len(bindings))
 	}
 	if inSearch {
 		before, at, after := m.helpSearch.Parts()
-		p.Field = &kitField{Before: before, At: at, After: after, Count: pos, Hint: "key or action"}
+		p.Field = &kitpanel.Field{Before: before, At: at, After: after, Count: pos, Hint: "key or action"}
 	} else {
 		p.Note = pos
 	}
@@ -1015,7 +1016,7 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 			return
 		}
 		for i := start; i < end; i++ {
-			kitText(f, r.X, r.Y+i-start, r.W, helpBindingRow(bindings[i], keyColW, showCategoryTag, pal, r.W), f.Style(kpSurface, 0))
+			kitpanel.Text(f, r.X, r.Y+i-start, r.W, helpBindingRow(bindings[i], keyColW, showCategoryTag, pal, r.W), f.Style(kpSurface, 0))
 		}
 	})
 }

@@ -49,7 +49,13 @@ var inl struct {
 // and returns the row as styled text. Cells the part leaves on the frame's
 // own ground take on instead, so the part sits on any chrome colour.
 func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *ui.Frame)) string {
-	if w <= 0 {
+	return Block(p, on, nerd, w, 1, draw)
+}
+
+// Block is Inline for a part h rows tall. It returns the rows joined by
+// newlines.
+func Block(p chromekit.Palette, on color.Color, nerd bool, w, h int, draw func(f *ui.Frame)) string {
+	if w <= 0 || h <= 0 {
 		return ""
 	}
 	th := Theme(p)
@@ -57,14 +63,14 @@ func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *
 	defer inl.Unlock()
 	f := inl.frame
 	if f == nil {
-		f = ui.NewFrame(w, 1, th)
+		f = ui.NewFrame(w, h, th)
 		inl.frame = f
-	} else if f.Buf.W != w {
-		f.Buf.Resize(w, 1)
+	} else if f.Buf.W != w || f.Buf.H != h {
+		f.Buf.Resize(w, h)
 	}
 	f.Theme, f.Motion, f.Glyph = th, motion.Off, Glyphs(nerd)
 	f.Begin(time.Time{})
-	f.Buf.Fill(cell.Rect{W: w, H: 1}, cell.Cell{Width: 1})
+	f.Buf.Fill(cell.Rect{W: w, H: h}, cell.Cell{Width: 1})
 	g := groundOf(p, on)
 	f.On(g, 0)
 	draw(f)
@@ -73,8 +79,8 @@ func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *
 		inl.tab = cell.NewTable()
 		inl.buf = nil
 	}
-	if inl.buf == nil || inl.buf.W != w {
-		inl.buf = cell.NewBuffer(w, 1, inl.tab)
+	if inl.buf == nil || inl.buf.W != w || inl.buf.H != h {
+		inl.buf = cell.NewBuffer(w, h, inl.tab)
 	}
 	inl.buf.Clear()
 	inl.blit.Blit(inl.buf, 0, 0, f.Buf)
@@ -82,29 +88,35 @@ func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *
 	if !chromekit.IsNoColor(on) {
 		under = CellColor(on)
 	}
-	src := f.Buf.Row(0)
-	row := inl.buf.Row(0)
-	for i := range row {
-		c := &row[i]
-		wide := c.Width == 0 && i > 0 && row[i-1].Width == 2
-		st := inl.tab.StyleOf(c.Style)
-		st.Link = 0
-		if c.Flags&FlagBeneath != 0 || st.Bg == cell.Default || st.Bg == ground || same(Color(st.Bg), Color(ground)) {
-			st.Bg = under
+	inl.out = inl.out[:0]
+	for y := range h {
+		if y > 0 {
+			inl.out = append(inl.out, '\n')
 		}
-		c.Style = inl.tab.Style(st)
-		if wide {
-			continue
+		src := f.Buf.Row(y)
+		row := inl.buf.Row(y)
+		for i := range row {
+			c := &row[i]
+			wide := c.Width == 0 && i > 0 && row[i-1].Width == 2
+			st := inl.tab.StyleOf(c.Style)
+			st.Link = 0
+			if c.Flags&FlagBeneath != 0 || st.Bg == cell.Default || st.Bg == ground || same(Color(st.Bg), Color(ground)) {
+				st.Bg = under
+			}
+			c.Style = inl.tab.Style(st)
+			if wide {
+				continue
+			}
+			switch {
+			case c.Width == 0 || (c.Rune == 0 && c.Flags == 0):
+				c.Rune, c.Flags, c.Width = ' ', 0, 1
+			case src[i].Flags&^cell.FlagCluster != 0:
+				c.Rune, c.Flags = ' ', 0
+			default:
+				c.Flags &^= FlagBeneath
+			}
 		}
-		switch {
-		case c.Width == 0 || (c.Rune == 0 && c.Flags == 0):
-			c.Rune, c.Flags, c.Width = ' ', 0, 1
-		case src[i].Flags&^cell.FlagCluster != 0:
-			c.Rune, c.Flags = ' ', 0
-		default:
-			c.Flags &^= FlagBeneath
-		}
+		inl.out = inl.r.AppendLine(inl.out, inl.tab, row)
 	}
-	inl.out = inl.r.AppendLine(inl.out[:0], inl.tab, row)
 	return string(inl.out)
 }

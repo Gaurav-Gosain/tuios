@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	kcell "tuios.dev/cell"
 	"tuios.dev/ui"
@@ -48,7 +49,7 @@ func (m *OS) emptyPanel(kind, title string, preferredWidth, rows int, message st
 		wrapped = append(wrapped, wrapPlain(d, max(width-4, 1))...)
 	}
 	rows, hints = m.kitPanelRows(max(rows, len(wrapped)+4), 0, true, false, false, m.listHints(hints))
-	p := kitPanel{Title: title, Width: width, Body: rows, Hints: hints, Boxed: kitBoxed(pal)}
+	p := kitpanel.Panel{Title: title, Width: width, Body: rows, Hints: hints, Boxed: kitpanel.Boxed(pal)}
 	content, geo := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		y := r.Y + max(0, (r.H-len(wrapped)-3)/2)
 		center := func(w int) int { return r.X + max(0, (r.W-w)/2) }

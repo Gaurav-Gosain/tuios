@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -69,22 +70,22 @@ func (m *OS) kitPanelRows(preferred, extra int, title, field, tabs bool, hints [
 	if rh <= 0 {
 		return preferred, hints
 	}
-	boxed := kitBoxed(m.overlayUI())
-	chrome := kitPanelChrome(title, field, tabs, len(hints) > 0, boxed) + extra
+	boxed := kitpanel.Boxed(m.overlayUI())
+	chrome := kitpanel.Chrome(title, field, tabs, len(hints) > 0, boxed) + extra
 	if len(hints) > 0 && min(preferred, listOverlayMinRows)+chrome > rh {
 		hints = nil
-		chrome = kitPanelChrome(title, field, tabs, false, boxed) + extra
+		chrome = kitpanel.Chrome(title, field, tabs, false, boxed) + extra
 	}
 	return max(min(preferred, rh-chrome), 1), hints
 }
 
 func (m *OS) kitLinesPanel(kind, title string, width int, lines []string, hints []overlay.Hint, note string) (string, overlay.Geometry) {
 	pal := m.overlayUI()
-	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: m.listHints(hints), Note: note, Boxed: kitBoxed(pal)}
+	p := kitpanel.Panel{Title: title, Width: width, Body: len(lines), Hints: m.listHints(hints), Note: note, Boxed: kitpanel.Boxed(pal)}
 	return m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		base := f.Style(kpSurface, 0)
 		for i, l := range lines {
-			kitText(f, r.X, r.Y+i, r.W, l, base)
+			kitpanel.Text(f, r.X, r.Y+i, r.W, l, base)
 		}
 	})
 }
@@ -105,7 +106,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	if cfg.Subtitle != "" {
 		lead = kitSubtitleRows
 	}
-	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: lead + cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitBoxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
+	p := kitpanel.Panel{Title: cfg.Title, Width: cfg.Width, Body: lead + cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitpanel.Boxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
 	if len(detail) > 0 {
 		p.Body += 1 + len(detail)
 	}
@@ -118,7 +119,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		pos = fmt.Sprintf("%d of %d", n, of)
 	}
 	if cfg.Search {
-		fd := &kitField{Before: cfg.Query, Count: pos, Hint: cfg.Placeholder}
+		fd := &kitpanel.Field{Before: cfg.Query, Count: pos, Hint: cfg.Placeholder}
 		if cfg.Status != "" {
 			fd.Count = cfg.Status
 		}
@@ -129,7 +130,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	} else {
 		p.Note = pos
 	}
-	if _, h := p.size(); len(detail) > 0 && m.panelRoomHeight() > 0 && h > m.panelRoomHeight() {
+	if _, h := p.Size(); len(detail) > 0 && m.panelRoomHeight() > 0 && h > m.panelRoomHeight() {
 		detail, p.Body = nil, lead+cfg.MaxVisible
 	}
 	start, end := scroll, min(scroll+cfg.MaxVisible, cfg.Count)
@@ -166,18 +167,18 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 				} else {
 					line = pal.Row(line, cfg.Width, rs, pal.Surface)
 				}
-				kitText(f, r.X, y, r.W, line, f.Style(kpSurface, 0))
+				kitpanel.Text(f, r.X, y, r.W, line, f.Style(kpSurface, 0))
 				continue
 			}
 			ground := kitRow(f, kcell.Rect{X: r.X, Y: y, W: r.W, H: 1}, st)
 			line := cfg.RenderRow(i, i == cfg.Selected, kitlook.Color(ground.Bg), pal, r.W-2)
-			kitText(f, r.X+1, y, r.W-2, line, f.Style(kpRow, st))
+			kitpanel.Text(f, r.X+1, y, r.W-2, line, f.Style(kpRow, st))
 			kitLegible(f, r.X+1, y, r.W-2)
 		}
 		y := r.Y + cfg.MaxVisible + 1
 		for _, l := range detail {
 			if cfg.DetailStyled {
-				kitText(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
+				kitpanel.Text(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
 			} else {
 				f.TextCut(r.X, y, l, f.Style(ui.TextInk, 0), r.W)
 			}
@@ -205,7 +206,7 @@ func (m *OS) simpleOverlayPanel(kind, title string, bodyLines []string, hints []
 		lines = append(lines, wrapPlain(l, width-2)...)
 	}
 	pal := m.overlayUI()
-	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal)}
+	p := kitpanel.Panel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitpanel.Boxed(pal)}
 	content, geo := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		for i, l := range lines {
 			f.TextCut(r.X, r.Y+i, l, f.Style(kpMuted, 0), r.W)

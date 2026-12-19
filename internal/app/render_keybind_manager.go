@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -89,13 +90,13 @@ func (m *OS) renderKeybindManager() (string, overlay.Geometry, []overlayRowHit) 
 	width, visible, hints := m.listOverlayLayout(cfg)
 	target := kitSubtitleRows + visible + keybindDetailRows + 1
 	if rh := m.panelRoomHeight(); rh > 0 {
-		target = max(min(target, rh-kitPanelChrome(true, false, true, len(hints) > 0, kitBoxed(pal))), 1)
+		target = max(min(target, rh-kitpanel.Chrome(true, false, true, len(hints) > 0, kitpanel.Boxed(pal))), 1)
 	}
 	lines := m.keybindRecordBody(pal, width, target)
-	p := kitPanel{Title: cfg.Title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
+	p := kitpanel.Panel{Title: cfg.Title, Width: width, Body: len(lines), Hints: hints, Boxed: kitpanel.Boxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
 	content, geo := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		for i, l := range lines {
-			kitText(f, r.X, r.Y+i, r.W, l, f.Style(kpSurface, 0))
+			kitpanel.Text(f, r.X, r.Y+i, r.W, l, f.Style(kpSurface, 0))
 		}
 	})
 	return content, geo, nil

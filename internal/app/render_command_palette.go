@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -211,7 +212,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
 	before, at, after := m.paletteList.Query.Parts()
-	fd := &kitField{Before: before, At: at, After: after, Count: count}
+	fd := &kitpanel.Field{Before: before, At: at, After: after, Count: count}
 	req := m.prompt.req
 	if req != nil {
 		title = promptPanelTitle(req)
@@ -247,15 +248,15 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 	}
 
-	p := kitPanel{Title: title, Width: width, Body: body, Hints: hints, Boxed: kitBoxed(pal)}
+	p := kitpanel.Panel{Title: title, Width: width, Body: body, Hints: hints, Boxed: kitpanel.Boxed(pal)}
 	content, geo := m.drawKitPanel("palette", p, pal, func(f *ui.Frame, r kcell.Rect) {
 		base := f.Style(kpSurface, 0)
 		for i, l := range lines {
-			kitText(f, r.X, r.Y+i, r.W, l, base)
+			kitpanel.Text(f, r.X, r.Y+i, r.W, l, base)
 		}
-		m.kpField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd)
+		kitpanel.DrawField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd)
 		for i, l := range listLines {
-			kitText(f, r.X, r.Y+fieldY+2+i, r.W, l, base)
+			kitpanel.Text(f, r.X, r.Y+fieldY+2+i, r.W, l, base)
 		}
 	})
 

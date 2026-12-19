@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/projectnotice"
 	"github.com/Gaurav-Gosain/tuios/internal/tape/trust"
@@ -130,17 +131,17 @@ func (m *OS) renderProjectNotice(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	}
 	pn.measure.Glyph = kitlook.Glyphs(!m.Settings.NerdFontsOff())
 	rows := min(pn.md.Height(pn.measure, inner-1), projectNoticeMaxRows)
-	p := kitPanel{
+	p := kitpanel.Panel{
 		Title: pn.title,
 		Width: inner,
 		Body:  max(rows, 1),
 		Hints: []overlay.Hint{{Key: "esc", Label: "close"}},
-		Boxed: kitBoxed(pal),
+		Boxed: kitpanel.Boxed(pal),
 	}
 	content, _ := m.drawKitPanel(overlayKindProjectNotice, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		pn.md.Draw(f, r)
 	})
-	w, h := p.size()
+	w, h := p.Size()
 	x := max(rw-res.Right-w-2, res.Left)
 	y := res.Top + 1
 	pn.rect = overlay.Rect{X0: x, Y0: y, X1: x + w, Y1: y + h}

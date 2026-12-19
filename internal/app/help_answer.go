@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/skills"
 	kcell "tuios.dev/cell"
@@ -178,7 +179,7 @@ func (m *OS) renderHelpAnswer() (string, overlay.Geometry, []overlayRowHit) {
 	}
 	room := max(m.GetRenderHeight()-10, 6)
 	rows := min(h.md.Height(h.measure, inner-1), room)
-	p := kitPanel{Title: title, Width: inner, Body: max(rows, 1), Hints: m.helpAnswerHints(), Note: note, Boxed: kitBoxed(pal)}
+	p := kitpanel.Panel{Title: title, Width: inner, Body: max(rows, 1), Hints: m.helpAnswerHints(), Note: note, Boxed: kitpanel.Boxed(pal)}
 	content, geo := m.drawKitPanel(overlayKindHelpAnswer, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		h.md.Draw(f, r)
 	})
