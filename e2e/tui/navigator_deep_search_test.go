@@ -33,7 +33,7 @@ func TestNavigatorFindsTextInTheScrollback(t *testing.T) {
 	deadline := time.Now().Add(uiTimeout)
 	for {
 		out, _ := tuiosCLI(t, base, "capture-pane", "-s", "work", "-w", "logs")
-		if strings.Contains(out, "\n120\n") || strings.HasSuffix(strings.TrimRight(out, " \n$"), "120") {
+		if printedLine(out, "120") {
 			if strings.Contains(out, navMarker) {
 				t.Fatalf("the marker is still on the screen of logs, so the search proves nothing:\n%s", out)
 			}
@@ -70,4 +70,13 @@ func TestNavigatorFindsTextInTheScrollback(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+func printedLine(screen, line string) bool {
+	for l := range strings.SplitSeq(screen, "\n") {
+		if strings.TrimSpace(l) == line {
+			return true
+		}
+	}
+	return false
 }

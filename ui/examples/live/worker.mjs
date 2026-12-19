@@ -79,8 +79,9 @@ export default {
     if (url.pathname !== "/") return res;
     const out = new Response(res.body, res);
     out.headers.set("vary", "User-Agent, Accept");
-    out.headers.set("content-security-policy", "frame-ancestors 'self'");
-    out.headers.set("x-frame-options", "SAMEORIGIN");
+    // The docs at tuios.dev show the gallery in a frame. localhost is for a
+    // docs server on a laptop.
+    out.headers.set("content-security-policy", "frame-ancestors 'self' https://tuios.dev http://localhost:*");
     return out;
   },
 };

@@ -34,6 +34,8 @@ export const FrameType = {
   FRAME_TYPE_TRANSFER_CHUNK: 58,
   FRAME_TYPE_TRANSFER_END: 59,
   FRAME_TYPE_AGENT: 64,
+  FRAME_TYPE_FORWARD_OPEN: 72,
+  FRAME_TYPE_FORWARD_DATA: 73,
 } as const;
 
 export const Family = {
@@ -546,6 +548,22 @@ export const TransferEnd: MessageType<TransferEnd> = defineMessage<TransferEnd>(
   field(4, "error", "error", "string", false, ""),
 ]);
 
+export interface ForwardOpen {
+  port: number;
+}
+
+export const ForwardOpen: MessageType<ForwardOpen> = defineMessage<ForwardOpen>("ForwardOpen", 72, [
+  field(1, "port", "port", "uint32", false, ""),
+]);
+
+export interface ForwardData {
+  data: Uint8Array;
+}
+
+export const ForwardData: MessageType<ForwardData> = defineMessage<ForwardData>("ForwardData", 73, [
+  field(1, "data", "data", "bytes", false, ""),
+]);
+
 export interface AgentState {
   pane: string;
   state: string;
@@ -660,4 +678,6 @@ export const BY_FRAME_TYPE: ReadonlyMap<number, MessageType<unknown>> = new Map<
   [58, TransferChunk as MessageType<unknown>],
   [59, TransferEnd as MessageType<unknown>],
   [64, Agent as MessageType<unknown>],
+  [72, ForwardOpen as MessageType<unknown>],
+  [73, ForwardData as MessageType<unknown>],
 ]);

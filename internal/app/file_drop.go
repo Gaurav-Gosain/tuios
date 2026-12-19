@@ -137,6 +137,8 @@ func (m *OS) fileRowClick(hit sidebarRowHit, copyPath bool) {
 		m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
 	case copyPath:
 		m.queueSidebarCmd(m.copyFilePath(filepath.Join(t.Dir, t.Name)))
+	case m.railHost != nil && !t.IsDir:
+		m.queueSidebarCmd(m.railHostOpenFile(t.Dir, t.Name))
 	case t.IsDir || m.learnFiles():
 		m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
 	default:

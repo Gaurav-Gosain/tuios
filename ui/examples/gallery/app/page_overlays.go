@@ -236,7 +236,7 @@ func newPaletteDemo() Demo {
 
 func (d *paletteDemo) Update(ev ui.Event) ui.Action {
 	if !d.p.IsOpen() {
-		if ev.Is("ctrl+k", "o") {
+		if ev.Is("o") {
 			d.p.SetQuery("")
 			d.p.Open(d.now)
 			return ui.Action{Kind: ui.Handled}
@@ -261,12 +261,32 @@ func (d *paletteDemo) Draw(f *ui.Frame, r cell.Rect) {
 }
 
 type toastsDemo struct {
-	t    kit.Toasts
-	tip  kit.Tip
-	at   cell.Rect
-	now  time.Time
-	n    int
-	move bool
+	t     kit.Toasts
+	tip   kit.Tip
+	at    cell.Rect
+	now   time.Time
+	n     int
+	move  bool
+	shown []shownToast
+}
+
+type shownToast struct {
+	id    int
+	until time.Time
+}
+
+func (d *toastsDemo) room() {
+	live := d.shown[:0]
+	for _, s := range d.shown {
+		if s.until.IsZero() || d.now.Before(s.until) {
+			live = append(live, s)
+		}
+	}
+	d.shown = live
+	for len(d.shown) >= kit.MaxToasts {
+		d.t.Dismiss(d.now, d.shown[0].id)
+		d.shown = d.shown[1:]
+	}
 }
 
 var demoToasts = []kit.Toast{
@@ -278,11 +298,12 @@ var demoToasts = []kit.Toast{
 
 func newToastsDemo() Demo {
 	d := &toastsDemo{t: kit.Toasts{ID: hit.Key("gallery.toasts")}}
-	for i, t := range demoToasts {
+	for i, t := range demoToasts[:kit.MaxToasts] {
 		t.ID, t.For = i, -1
 		d.t.Push(openedAt, t)
+		d.shown = append(d.shown, shownToast{id: i})
 	}
-	d.n = len(demoToasts)
+	d.n = kit.MaxToasts
 	return d
 }
 
@@ -299,12 +320,20 @@ func (d *toastsDemo) Update(ev ui.Event) ui.Action {
 		t := demoToasts[d.n%len(demoToasts)]
 		t.ID = d.n
 		d.n++
+		d.room()
 		d.t.Push(d.now, t)
+		d.shown = append(d.shown, shownToast{id: t.ID, until: d.now.Add(5 * time.Second)})
 		return ui.Action{Kind: ui.Handled}
 	}
 	switch a := d.t.Update(ev); a.Kind {
 	case ui.Activate, ui.Dismiss:
 		d.t.Dismiss(d.now, a.Index)
+		for i, s := range d.shown {
+			if s.id == a.Index {
+				d.shown = append(d.shown[:i], d.shown[i+1:]...)
+				break
+			}
+		}
 		return ui.Action{Kind: ui.Handled}
 	default:
 		return a

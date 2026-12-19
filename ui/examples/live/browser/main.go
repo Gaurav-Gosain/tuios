@@ -1,8 +1,9 @@
 //go:build js
 
 // Command browser runs the gallery in a web page as WebAssembly, so keys
-// never leave the page. The page calls galleryStart(cols, rows, write),
-// where write gets the terminal output as a Uint8Array. It returns an
+// never leave the page. The page calls galleryStart(cols, rows, write, opts),
+// where write gets the terminal output as a Uint8Array. opts may name the
+// first page and the theme: {page: "dialog", theme: "light"}. It returns an
 // object with input(bytes), resize(cols, rows) and redraw(cols, rows).
 // redraw draws the whole screen again, for a new terminal. write gets null
 // when the program ends.
@@ -34,6 +35,15 @@ func (o output) Write(p []byte) (int, error) {
 
 func start(_ js.Value, args []js.Value) any {
 	cols, rows, write := args[0].Int(), args[1].Int(), args[2]
+	var opts []app.Option
+	if len(args) > 3 && args[3].Type() == js.TypeObject {
+		if p := args[3].Get("page"); p.Type() == js.TypeString {
+			opts = append(opts, app.WithPage(p.String()))
+		}
+		if t := args[3].Get("theme"); t.Type() == js.TypeString {
+			opts = append(opts, app.WithTheme(t.String()))
+		}
+	}
 	in, inw := io.Pipe()
 	keys := make(chan []byte, 1024)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -49,7 +59,7 @@ func start(_ js.Value, args []js.Value) any {
 			}
 		}
 	}()
-	p := app.NewProgram(ctx, in, output{write}, cols, rows)
+	p := app.NewProgram(ctx, in, output{write}, cols, rows, opts...)
 	go func() {
 		p.Run()
 		cancel()

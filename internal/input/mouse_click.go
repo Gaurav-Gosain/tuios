@@ -168,6 +168,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 				}
 				return o, nil
 			}
+			if name == config.DockComponentHelp {
+				if msg.Button == tea.MouseLeft {
+					o.ToggleHoverHelp()
+				}
+				return o, nil
+			}
 			if ok, cmd := o.RunDockComponentClick(name, int(msg.Button)); ok {
 				return o, cmd
 			}

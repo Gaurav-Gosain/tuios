@@ -25,7 +25,7 @@ func (m *OS) focusOpenedSurfaces(created []*terminal.Window) bool {
 		moved := false
 		if m.GetFocusedWindow() != w {
 			now := time.Now()
-			if !person && !m.tml.typedAt.IsZero() && now.Sub(m.tml.typedAt) < inboxPopQuiet {
+			if !m.tml.typedAt.IsZero() && now.Sub(m.tml.typedAt) < inboxPopQuiet {
 				return false
 			}
 			i := m.WindowIndex(w)

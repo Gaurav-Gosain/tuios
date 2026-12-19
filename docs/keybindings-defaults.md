@@ -496,6 +496,18 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `D` | `review_unstage_file` | Review: unstage the whole file |
 | `d` | `review_unstage_hunk` | Review: unstage the hunk under the cursor |
 
+## Hover help
+
+| Keys | Action | Description |
+|---|---|---|
+| `ctrl+alt+down` | `help_deeper` | Hover help: explain the next part of the component |
+| `alt+shift+h` | `help_keys` | Hover help: show every key of the target, or its main keys |
+| `ctrl+alt+right` | `help_next` | Hover help: explain the next component |
+| `ctrl+alt+left` | `help_prev` | Hover help: explain the previous component |
+| `ctrl+alt+pgdown` | `help_scroll_down` | Hover help: scroll the explanation down |
+| `ctrl+alt+pgup` | `help_scroll_up` | Hover help: scroll the explanation up |
+| `ctrl+alt+up` | `help_shallower` | Hover help: explain the previous part, or the whole component |
+
 ## Prefix (ctrl+b)
 
 | Keys | Action | Description |
@@ -1022,6 +1034,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `theme_picker` | Choose a theme |
 |  | `toggle_cache_stats` | Toggle cache statistics |
 |  | `toggle_focus_follows_mouse` | Toggle focus follows mouse |
+|  | `toggle_hover_help` | Explain the part of the screen under the pointer, or stop |
 |  | `toggle_logs` | Toggle log viewer |
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |

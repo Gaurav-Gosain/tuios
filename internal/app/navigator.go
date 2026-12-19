@@ -53,6 +53,7 @@ type navPane struct {
 	lower       []string
 	Styled      []string
 	TextSkipped bool
+	Stays       string
 }
 
 func (p *navPane) setText(text []string) {
@@ -74,6 +75,8 @@ type navSession struct {
 	Count          int
 	Scratch        int
 	Shell          string
+	Bound          int
+	Shown          int
 }
 
 func (s *navSession) key() string { return s.Host + "\x00" + s.Name }
@@ -136,6 +139,11 @@ type navigatorState struct {
 	cancel    context.CancelFunc
 	layout    string
 	typeFirst bool
+	mark      *navMark
+	mover     navMover
+	notice    string
+	moving    bool
+	undo      []navUndo
 
 	deep       map[string]string
 	deepQuery  string
@@ -318,7 +326,7 @@ func (m *OS) navigatorCurrentSession() navSession {
 	if name == "" {
 		name = "local"
 	}
-	s := navSession{Name: name, Title: name, Current: true, WorkspaceNames: map[int]string{}, Shell: m.navClientShell()}
+	s := navSession{Name: name, Title: name, Current: true, WorkspaceNames: map[int]string{}, Shell: m.navClientShell(), Bound: m.NumWorkspaces, Shown: m.CurrentWorkspace}
 	maps.Copy(s.WorkspaceNames, m.WorkspaceNames)
 	for i, w := range m.Windows {
 		if w != nil && w.IsScratch {
@@ -344,6 +352,7 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Harness:    w.AgentHarness,
 			DoneSeen:   seen,
 			Subagents:  w.AgentSubagents,
+			Stays:      navStays(w.Host, w.Kind, w.PTYID, w.IsPopup),
 		})
 		s.Panes[len(s.Panes)-1].setText(navScreenText(w, navTextLines))
 	}
@@ -606,6 +615,10 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 			Scratch    bool   `json:"scratch"`
 			AgentState string `json:"agent_state"`
 			Harness    string `json:"agent_harness"`
+			Host       string `json:"host"`
+			Kind       string `json:"kind"`
+			PTY        string `json:"pty_id"`
+			Popup      bool   `json:"popup"`
 		} `json:"windows"`
 	}
 	if jsonx.Unmarshal(raw, &list) != nil {
@@ -624,6 +637,7 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 		s.Panes = append(s.Panes, navPane{
 			ID: w.ID, Name: w.Display, Title: w.Title, Cwd: w.Cwd, Command: w.Command, Cmdline: w.Cmdline,
 			Workspace: w.Workspace, Focused: w.ID == list.Focused, AgentState: state, Harness: w.Harness,
+			Stays: navStays(w.Host, w.Kind, w.PTY, w.Popup),
 		})
 	}
 	s.Count = len(s.Panes)
@@ -633,9 +647,12 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 	}
 	{
 		var info struct {
-			Names map[string]string `json:"workspace_names"`
+			Names   map[string]string `json:"workspace_names"`
+			Bound   int               `json:"num_workspaces"`
+			Current int               `json:"current_workspace"`
 		}
 		if jsonx.Unmarshal(raw, &info) == nil {
+			s.Bound, s.Shown = info.Bound, info.Current
 			for k, v := range info.Names {
 				if n, err := strconv.Atoi(k); err == nil {
 					s.WorkspaceNames[n] = v
@@ -868,6 +885,7 @@ func (m *OS) NavigatorMove(delta int) {
 		return
 	}
 	m.navigator.list.Move(delta, n, m.navigatorVisibleRows(), m.listWraps(), nil)
+	m.navigatorQuietNotice()
 	m.MarkAllDirty()
 }
 
@@ -875,6 +893,7 @@ func (m *OS) NavigatorMove(delta int) {
 func (m *OS) NavigatorSelect(i int) {
 	if i >= 0 && i < m.NavigatorRowCount() {
 		m.navigator.list.Cursor = i
+		m.navigatorQuietNotice()
 		m.MarkAllDirty()
 	}
 }

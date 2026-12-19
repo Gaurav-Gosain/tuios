@@ -191,6 +191,9 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 	if m.crash != nil {
 		m.crashNotice = message
 	}
+	if m.railHost != nil {
+		m.railNote = message
+	}
 
 	effective, sticky := notificationLifetime(notifType, duration, &m.Settings)
 	if limit > 0 && !sticky {

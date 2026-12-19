@@ -31,6 +31,10 @@ func (m *OS) openRemoteSession(host, sessionName string) {
 }
 
 func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID string) {
+	if m.railHost != nil {
+		m.railHostShowSession(host, sessionName)
+		return
+	}
 	if server, ok := rexServerOf(host); ok {
 		m.openRexBlock(server, sessionName)
 		return

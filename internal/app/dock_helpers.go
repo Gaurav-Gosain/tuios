@@ -753,6 +753,18 @@ func (m *OS) dockMeterParts() []string {
 	return parts
 }
 
+func (m *OS) dockMeterNames() []string {
+	m.ensureDockPlan()
+	var names []string
+	if m.Settings.ShowCPU && m.dockPlan.Has(config.DockComponentCPU) {
+		names = append(names, config.DockComponentCPU)
+	}
+	if m.Settings.ShowRAM && m.dockPlan.Has(config.DockComponentRAM) {
+		names = append(names, config.DockComponentRAM)
+	}
+	return names
+}
+
 func (m *OS) dockNotificationBlock(barWidth, room int) (notifBlock, bool) {
 	m.ensureDockPlan()
 	if !m.dockPlan.Has(config.DockComponentNotifications) {

@@ -55,8 +55,8 @@ func sampleFade(t *testing.T, term *tuitest.Terminal) []fadeSample {
 // on a truecolor terminal and watches its title chip come up: at least one
 // frame has to show the chip at a colour other than the one it settles on,
 // and the settled colour has to be the one the palette draws with no motion
-// at all. Closing is instant: once the title is gone the screen does not
-// change again.
+// at all. Once the close has settled the screen does not change again; the
+// fade out itself is held to its rules by TestOverlayFadesOut.
 //
 // At 256 colours, and at the basic level, the chip is drawn at its final
 // colour from its first frame.
@@ -146,6 +146,9 @@ func startMotionClient(t *testing.T, env []string, level string) *tuitest.Termin
 func closeAndHold(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	closePalette(t, term, "after sampling the fade")
+	if err := term.WaitStable(uiTimeout); err != nil {
+		t.Fatalf("the screen never settled after the palette closed: %v", err)
+	}
 	first := term.Snapshot()
 	styled := term.SnapshotStyled()
 	deadline := time.Now().Add(300 * time.Millisecond)

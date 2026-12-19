@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -22,12 +23,6 @@ var dockEditorHints = []overlay.Hint{
 	{Key: "esc", Label: "close"},
 }
 
-func (m *OS) dockEditorLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(dockEditorInnerWidth)
-	rows, hints = m.panelBody(dockEditorVisibleRows, 1, width, nil, dockEditorHints)
-	return width, rows, hints
-}
-
 var dockSideLabels = map[string]string{
 	"left":            "Left",
 	"center":          "Center",
@@ -35,81 +30,69 @@ var dockSideLabels = map[string]string{
 	dockAvailableSide: "Not on the bar",
 }
 
-func (m *OS) renderDockEditor() (string, overlay.Geometry, []overlayRowHit) {
-	rows := m.dockEditorRows()
-	pal := m.overlayUI()
-	bg := pal.Surface
-
-	width, visible, hints := m.dockEditorLayout()
-	m.dockList.Fit(len(rows), visible)
-
-	var lines []string
-	start := m.dockList.Scroll
-	end := min(start+visible, len(rows))
-	for i := start; i < end; i++ {
-		lines = append(lines, pal.Row(m.dockEditorLine(rows[i], i == m.dockList.Cursor, pal, width), width, chromekit.RowState{Cursor: i == m.dockList.Cursor, Focused: true}, pal.Surface))
-	}
-	for shown := end - start; shown < visible; shown++ {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-	}
-	lines = append(lines, m.dockEditorDetail(rows, pal, width))
-
+func (m *OS) dockEditorOverlay(rows []dockEditorRow) listOverlay {
 	title := "Dock layout"
 	if m.ConfigReadOnly {
 		title = "Dock layout (this session only)"
 	}
-
-	panel := overlay.Panel{
-		Title: title,
-		Width: width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: hints,
+	pal := m.overlayUI()
+	return listOverlay{
+		Kind:         "dockeditor",
+		Title:        title,
+		Width:        dockEditorInnerWidth,
+		MaxVisible:   dockEditorVisibleRows,
+		Count:        len(rows),
+		Selected:     m.dockList.Cursor,
+		Scroll:       &m.dockList.Scroll,
+		Hints:        dockEditorHints,
+		HidePosition: true,
+		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+			return m.dockEditorLine(rows[i], selected, bg, pal, width)
+		},
+		DetailFor: func(width int) []string {
+			return describeLines(m.dockEditorDetail(rows), "", width, 1, pal)
+		},
+		DetailStyled: true,
 	}
-	content, geo := panel.Render(pal)
-
-	var hits []overlayRowHit
-	for i := start; i < end; i++ {
-		if rows[i].Kind == dockRowHeader {
-			continue
-		}
-		rowY := geo.BodyY + (i - start)
-		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-			Idx:  i,
-		})
-	}
-	return content, geo, hits
 }
 
-func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal chromekit.Palette, width int) string {
-	bg := pal.Surface
+func (m *OS) dockEditorLayout() (width, rows int, hints []overlay.Hint) {
+	return m.listOverlayLayout(m.dockEditorOverlay(m.dockEditorRows()))
+}
 
-	if row.Kind == dockRowHeader {
-		label := dockSideLabels[row.Side]
-		head := overlay.Style(bg).Foreground(pal.FgMute).Bold(true).Render("  " + label)
-		rule := max(width-lipgloss.Width(head)-1, 0)
-		return head + overlay.Style(bg).Foreground(pal.FgMute).
-			Render(" "+strings.Repeat(m.Settings.GetWindowSeparatorChar(), rule))
+func (m *OS) renderDockEditor() (string, overlay.Geometry, []overlayRowHit) {
+	rows := m.dockEditorRows()
+	cfg := m.dockEditorOverlay(rows)
+	_, visible, _ := m.listOverlayLayout(cfg)
+	m.dockList.Fit(len(rows), visible)
+	cfg.Selected = m.dockList.Cursor
+	content, geo, hits := m.renderListOverlay(cfg)
+	return content, geo, editorRowHits(hits, func(i int) bool { return rows[i].Kind == dockRowHeader })
+}
+
+func editorRowHits(hits []overlayRowHit, header func(i int) bool) []overlayRowHit {
+	out := hits[:0]
+	for _, h := range hits {
+		if !header(h.Idx) {
+			out = append(out, h)
+		}
 	}
+	return out
+}
 
+func (m *OS) dockEditorLine(row dockEditorRow, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+	switch row.Kind {
+	case dockRowHeader:
+		return editorHeaderRow(dockSideLabels[row.Side], m.Settings.GetWindowSeparatorChar(), bg, pal, width)
+	case dockRowEmpty:
+		return editorEmptyRow(selected, bg, pal)
+	}
 	nameColor := pal.FgDim
-	marker := "  "
 	if selected {
-		bg = pal.Ground(chromekit.RowState{Cursor: true, Focused: true}, bg)
 		nameColor = pal.Fg
-		marker = "› "
-	}
-
-	if row.Kind == dockRowEmpty {
-		return overlay.Style(bg).Render(marker) +
-			overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("nothing here")
-	}
-
-	if row.Kind == dockRowAvailable && !selected {
+	} else if row.Kind == dockRowAvailable {
 		nameColor = pal.FgMute
 	}
-
-	name := row.Name
 	var tag string
 	switch {
 	case row.Custom:
@@ -117,42 +100,57 @@ func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal chromekit.Pale
 	case row.Fixed != "":
 		tag = "pinned " + row.Fixed
 	}
-
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(nameColor).Bold(selected).
-			Render(overlay.Truncate(name, max(width-2-lipgloss.Width(tag)-3, 1)))
-	if tag == "" {
-		gap := max(width-lipgloss.Width(left), 0)
-		return left + overlay.Style(bg).Render(strings.Repeat(" ", gap))
-	}
-	marked := overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(tag)
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(marked)-1, 1)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + marked +
-		overlay.Style(bg).Render(" ")
+	return editorItemRow(row.Name, tag, nameColor, pal.FgMute, selected, bg, pal, width)
 }
 
-func (m *OS) dockEditorDetail(rows []dockEditorRow, pal chromekit.Palette, width int) string {
-	bg := pal.Surface
+func editorHeaderRow(label, sep string, bg color.Color, pal chromekit.Palette, width int) string {
+	head := overlay.Style(bg).Foreground(pal.FgMute).Bold(true).Render("  " + label)
+	rule := max(width-lipgloss.Width(head)-1, 0)
+	return head + overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(" "+strings.Repeat(sep, rule))
+}
+
+func editorEmptyRow(selected bool, bg color.Color, pal chromekit.Palette) string {
+	return overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(listMarker(selected)) +
+		overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("nothing here")
+}
+
+func editorItemRow(name, tail string, nameColor, tailInk color.Color, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+	tailW := 0
+	if tail != "" {
+		tailW = lipgloss.Width(tail) + kitColumnGap
+	}
+	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(listMarker(selected)) +
+		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(overlay.Truncate(name, max(width-2-tailW, 1)))
+	if tail == "" {
+		return left
+	}
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(tail), kitColumnGap)
+	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + overlay.Style(bg).Foreground(tailInk).Render(tail)
+}
+
+func listMarker(selected bool) string {
+	if selected {
+		return "› "
+	}
+	return "  "
+}
+
+func (m *OS) dockEditorDetail(rows []dockEditorRow) string {
 	if m.dockList.Cursor < 0 || m.dockList.Cursor >= len(rows) {
-		return overlay.Style(bg).Render(" ")
+		return ""
 	}
 	row := rows[m.dockList.Cursor]
-
-	var text string
 	switch {
 	case row.Kind == dockRowEmpty && row.Side == dockAvailableSide:
-		text = "Every part is on the bar"
+		return "Every part is on the bar"
 	case row.Kind == dockRowEmpty:
-		text = "This side draws nothing"
+		return "This side draws nothing"
 	case row.Kind == dockRowAvailable:
-		text = "Not on the bar. Press enter to add it."
+		return "Not on the bar. Press enter to add it."
 	case row.Custom:
-		text = "Your own cell. Press enter to remove it."
+		return "Your own cell. Press enter to remove it."
 	case row.Fixed != "":
-		text = "This always draws on the " + row.Fixed + "."
-	default:
-		text = "Press shift and an arrow to move it. Past the end it changes side."
+		return "This always draws on the " + row.Fixed + "."
 	}
-	return overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
-		Render("  " + overlay.Truncate(text, max(width-2, 1)))
+	return "Press shift and an arrow to move it. Past the end it changes side."
 }
