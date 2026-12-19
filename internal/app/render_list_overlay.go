@@ -44,6 +44,7 @@ type listOverlay struct {
 	Tab          int
 	Subtitle     string
 	Status       string
+	HidePosition bool
 	Placeholder  string
 }
 
@@ -93,7 +94,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		p.Body += 1 + len(detail)
 	}
 	pos := ""
-	if cfg.Count > cfg.MaxVisible {
+	if cfg.Count > cfg.MaxVisible && !cfg.HidePosition {
 		n, of := cfg.Selected+1, cfg.Count
 		if cfg.Position != nil {
 			n, of = cfg.Position()
