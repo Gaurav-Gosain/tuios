@@ -112,7 +112,11 @@ let mut ps = c.stream_pane("build", old_stream.resume_options()).await?;
 
 For the pane-output streams of TRP, give the pane offsets in `resume`, and
 open the input stream again with the same `InputLog`: the input that has no
-ack goes first, and the server drops what it already wrote.
+ack goes first, and the server drops what it already wrote. When
+`c.resumed()` is false, the server no longer holds the session, for example
+after a restart. The seqs of an input log count in one session, so
+`open_input` numbers the held input again from 1. To drop the held input,
+give `open_input` a new `InputLog`.
 
 ## Example
 

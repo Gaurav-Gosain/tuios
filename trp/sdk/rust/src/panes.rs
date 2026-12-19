@@ -406,6 +406,9 @@ struct LogState {
     next_seq: u64,
     held: VecDeque<Input>,
     bytes: usize,
+    // The session the seqs count in. Seqs start at 1 in each session
+    // (section 7.4).
+    session: Option<Vec<u8>>,
 }
 
 /// The input of one pane: each Input is kept until the server acknowledges
@@ -438,6 +441,7 @@ impl InputLog {
                 next_seq: 1,
                 held: VecDeque::new(),
                 bytes: 0,
+                session: None,
             })),
             acked: Arc::new(watch::channel(0).0),
         }
@@ -459,6 +463,21 @@ impl InputLog {
         st.bytes += inp.data.len();
         st.held.push_back(inp.clone());
         Ok(inp)
+    }
+
+    /// Ties the log to a session. When the session is another one (the
+    /// server did not resume it), the held inputs are numbered again from 1.
+    pub(crate) fn bind(&self, session: &[u8]) {
+        let mut st = self.state.lock().unwrap();
+        let old = st.session.replace(session.to_vec());
+        if old.is_none() || old.as_deref() == Some(session) {
+            return;
+        }
+        for (i, inp) in st.held.iter_mut().enumerate() {
+            inp.seq = i as u64 + 1;
+        }
+        st.next_seq = st.held.len() as u64 + 1;
+        self.acked.send_replace(0);
     }
 
     fn ack(&self, seq: u64) {
