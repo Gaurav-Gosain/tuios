@@ -69,12 +69,16 @@ func (d *Daemon) accWalkRoot(a access, path string) (string, *verbError) {
 }
 
 func (d *Daemon) accWriteFS(a access, paths ...string) (fileFS, *verbError) {
+	return d.accWriteFSIn(a, nil, paths...)
+}
+
+func (d *Daemon) accWriteFSIn(a access, rd *realDirs, paths ...string) (fileFS, *verbError) {
 	if a.pane == "" {
-		return d.linkWriteFS(a.cs, paths...)
+		return d.linkWriteFSIn(a.cs, rd, paths...)
 	}
 	dir := a.pane
 	for _, p := range paths {
-		if !pathUnder(realParent(p), dir) {
+		if !pathUnder(rd.parent(p), dir) {
 			return fileFS{}, paneRefused(p, a.pane)
 		}
 	}

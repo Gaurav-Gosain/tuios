@@ -129,7 +129,7 @@ func dirBytes(dir string) int64 {
 }
 
 func (d *Daemon) claimLinkWrite(cs *connState, path, part string, offset, length int64) (release func(), verr *verbError) {
-	return d.claimLinkWriteIn(cs, path, part, offset, length, true)
+	return d.claimLinkWriteIn(cs, nil, path, part, offset, length, true)
 }
 
 func (d *Daemon) claimLinkStream(cs *connState) (release func(), verr *verbError) {
@@ -158,7 +158,7 @@ func (d *Daemon) claimLinkStream(cs *connState) (release func(), verr *verbError
 	}, nil
 }
 
-func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, length int64, stream bool) (release func(), verr *verbError) {
+func (d *Daemon) claimLinkWriteIn(cs *connState, rd *realDirs, path, part string, offset, length int64, stream bool) (release func(), verr *verbError) {
 	none := func() {}
 	if cs == nil || !cs.viaLink {
 		return none, nil
@@ -195,14 +195,14 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 
 	inDrop := false
 	fs := ""
-	if drop, err := d.dropRoot(); err == nil && pathUnder(realParent(path), realPath(drop)) {
+	if drop, err := rd.dropRoot(d); err == nil && pathUnder(rd.parent(path), rd.dir(drop)) {
 		inDrop = true
-		held := dirBytes(realPath(drop))
+		held := dirBytes(rd.dir(drop))
 		if held+u.dropClaimed+grow > d.dropKeepBytes {
 			return none, newVerbError(ErrVerbDiskFull, "the drop folder holds at most "+units.Bytes(d.dropKeepBytes)+", and this file does not fit. Nothing was written.")
 		}
 	} else if policy.FilesMinFree > 0 {
-		dir := filepath.Dir(realParent(path))
+		dir := filepath.Dir(rd.parent(path))
 		fs = fsKey(dir)
 		if u.fsClaimed == nil {
 			u.fsClaimed = map[string]int64{}

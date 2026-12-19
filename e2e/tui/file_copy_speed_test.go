@@ -141,6 +141,73 @@ func TestATreeStreamKeepsToTheDenyList(t *testing.T) {
 	}
 }
 
+// TestATreeStreamFollowsASymlinkInBuildsHome copies a folder into build's
+// home (files_roots = ["~"]) where two names already are symlinks into
+// ~/.ssh: the file notes/link.txt and the folder docs. The tree stream
+// resolves folders once per stream, so this checks that each file name is
+// still resolved on its own. The plain file must land. The two files that
+// would go through the symlinks must be refused, and ~/.ssh must not change.
+//
+// Negative control: with realDirs.path resolving only the folder (no Lstat of
+// the name), notes/link.txt is replaced and the copy exits 0.
+func TestATreeStreamFollowsASymlinkInBuildsHome(t *testing.T) {
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	hubWithFileHost(t, base, remote, writeFakeSSHTo(t, base, remote))
+	far := farHome(remote)
+	keys := filepath.Join(far, ".ssh", "authorized_keys")
+	if err := os.MkdirAll(filepath.Dir(keys), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keys, []byte("ssh-ed25519 AAAA owner\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(far, "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(keys, filepath.Join(far, "notes", "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(far, ".ssh"), filepath.Join(far, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(base, "tree")
+	files := map[string]string{
+		"notes/todo.txt": "plain\n",
+		"notes/link.txt": "ssh-ed25519 AAAA attacker\n",
+		"docs/keys":      "ssh-ed25519 AAAA attacker\n",
+	}
+	for rel, body := range files {
+		p := filepath.Join(src, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runTuios(t, base, "cp", "--json", "--contents", "--conflict", "replace", src, "build:~/")
+	saveTransferArtifact(t, "cp-tree-symlink", r)
+	if got, err := os.ReadFile(filepath.Join(far, "notes", "todo.txt")); err != nil || string(got) != files["notes/todo.txt"] {
+		t.Fatalf("ASSERTION: notes/todo.txt did not land on build: %q %v\n%s", got, err, r.Stdout)
+	}
+	if got, err := os.ReadFile(keys); err != nil || string(got) != "ssh-ed25519 AAAA owner\n" {
+		t.Fatalf("ASSERTION: a tree stream changed ~/.ssh/authorized_keys on build: %q %v", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(far, ".ssh", "keys")); err == nil {
+		t.Fatalf("ASSERTION: a tree stream wrote ~/.ssh/keys on build through the docs symlink")
+	}
+	if fi, err := os.Lstat(filepath.Join(far, "notes", "link.txt")); err != nil || fi.Mode()&fs.ModeSymlink == 0 {
+		t.Fatalf("ASSERTION: a tree stream replaced the symlink notes/link.txt on build: %v\n%s", err, r.Stdout)
+	}
+	if r.Code == 0 {
+		t.Fatalf("ASSERTION: a copy that left refused files out exited 0\n%s", r.Stdout)
+	}
+	if strings.Count(r.Stdout, "forbidden") < 2 {
+		t.Fatalf("ASSERTION: the copy does not say both files were refused: %s", r.Stdout)
+	}
+}
+
 // TestACopysRateIsWhatTheFarSideTook copies a folder to build over a link
 // held to 4 MiB/s each way, with a 300 ms round trip and 16 MiB of buffer
 // that takes the sender's bytes at once, the way ssh and the network take an

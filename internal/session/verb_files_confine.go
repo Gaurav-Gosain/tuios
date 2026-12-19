@@ -229,6 +229,7 @@ type fileFS struct {
 	root *os.Root
 	dir  string
 	link bool
+	rd   *realDirs
 }
 
 func (f fileFS) commitMode(perm uint32) os.FileMode {
@@ -773,11 +774,15 @@ func (d *Daemon) linkReadRootsError(policy config.LinkPolicy, home, path string)
 }
 
 func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError) {
+	return d.linkWriteFSIn(cs, nil, paths...)
+}
+
+func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fileFS, *verbError) {
 	if cs == nil || !cs.viaLink {
 		return fileFS{}, nil
 	}
 	policy := d.linkPolicy(cs)
-	home, roots := d.linkWriteRoots(policy)
+	home, roots := rd.writeRoots(d, policy)
 	peer := policy.Peer
 	if peer == "" {
 		peer = "A linked machine"
@@ -786,11 +791,11 @@ func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError
 	if policy.Peer != "" {
 		table = "[hosts." + policy.Peer + "]"
 	}
-	lp := d.linkPrivateDirs()
+	lp := rd.privateDirs(d)
 	chosen := ""
 	for _, p := range paths {
-		real := realParent(p)
-		if !plainLinkPath(p) || linkDenied(real, home, lp) || linkDenied(realPath(p), home, lp) || linkDenied(p, home, lp) {
+		real := rd.parent(p)
+		if !plainLinkPath(p) || linkDenied(real, home, lp) || linkDenied(rd.path(p), home, lp) || linkDenied(p, home, lp) {
 			LogBasic("Link %s (peer %q) refused a file write to %s: the path is in the deny list", cs.clientID, peer, p)
 			return fileFS{}, hintedVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+" on this machine. tuios does not let a linked machine change keys, credentials, shell start files or the tuios config.", &VerbHint{
 				Detail: "Nothing was written. To change this file, copy it to this machine yourself, then move it into place.",
@@ -809,8 +814,8 @@ func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError
 				Detail: "Nothing was written.",
 			})
 		}
-		if drop, err := d.dropRoot(); err == nil && pathUnder(real, realPath(drop)) {
-			if rel, err := filepath.Rel(realPath(drop), real); err != nil || !strings.Contains(rel, string(filepath.Separator)) {
+		if drop, err := rd.dropRoot(d); err == nil && pathUnder(real, rd.dir(drop)) {
+			if rel, err := filepath.Rel(rd.dir(drop), real); err != nil || !strings.Contains(rel, string(filepath.Separator)) {
 				LogBasic("Link %s (peer %q) refused a file write to %s: the top of the drop folder", cs.clientID, peer, p)
 				return fileFS{}, hintedVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". In the drop folder, files go only into a drop that file-drop-dir makes.", &VerbHint{
 					Detail: "Nothing was written.",
@@ -832,7 +837,7 @@ func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError
 	if err != nil {
 		return fileFS{}, fileError("open", chosen, err)
 	}
-	return fileFS{root: r, dir: chosen, link: true}, nil
+	return fileFS{root: r, dir: chosen, link: true, rd: rd}, nil
 }
 
 func (d *Daemon) receiveFolder(cs *connState) (string, *verbError) {
@@ -873,7 +878,7 @@ func (f fileFS) confine(p string) string {
 	if f.root == nil {
 		return p
 	}
-	real := realParent(p)
+	real := f.rd.parent(p)
 	if foldPaths && pathUnder(real, f.dir) && !strings.HasPrefix(real, f.dir) {
 		real = f.dir + real[len(f.dir):]
 	}
@@ -884,7 +889,7 @@ func (f fileFS) confineDir(p string) string {
 	if f.root == nil {
 		return p
 	}
-	real := realPath(p)
+	real := f.rd.dir(p)
 	if foldPaths && pathUnder(real, f.dir) && !strings.HasPrefix(real, f.dir) {
 		real = f.dir + real[len(f.dir):]
 	}
