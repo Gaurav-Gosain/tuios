@@ -192,7 +192,7 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the client holds the keys while the daemon is stopped", 500*time.Millisecond)
 	resume()
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHasLine(s, "CHOSEN-pbalpha42") }, shellTimeout); err != nil {
 		t.Fatalf("ASSERTION: the Enter typed after the chooser's Enter ran the line before the paste: %v\n%s", err, term.Snapshot())
@@ -224,7 +224,7 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the client holds the keys while the daemon is stopped", 500*time.Millisecond)
 	resume()
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHasLine(s, "LOADED-pbalpha42") }, shellTimeout); err != nil {
 		t.Fatalf("ASSERTION: the j and Enter typed while the chooser loaded did not paste the second buffer before the next Enter: %v\n%s", err, term.Snapshot())
