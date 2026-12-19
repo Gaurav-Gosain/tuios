@@ -150,11 +150,11 @@ v: fg=fg bg=success-tint
 |a                                                                a|
 |a  a jjjjjjjjbbf                                                 a|
 |a    iiiiiii               iiii                          gggg h  a|
-|a  akllllllllllllllllkkkkkkmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkmmmmm  a|
-|a    dddddddddddd          nnnnnnnnnnnnn                  nnnnn  a|
-|a    dd                    nnnnnnnnnnnnnnnnnnnn           nnnnn  a|
+|a  akkkkkkkkkkkkkkkkkkkkkkkllllllllllllllkkkkkkkkkkkkkkkkklllll  a|
+|a    dddddddddddd          mmmmmmmmmmmmm                  mmmmm  a|
+|a    dd                    mmmmmmmmmmmmmmmmmmmm           mmmmm  a|
 |a                                                                a|
-|a  i o               i  i o           i               iii iiiii  a|
+|a  i n               i  i n           i               iii iiiii  a|
 |a                                                                a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -167,11 +167,10 @@ g: fg=dim bold
 h: fg=accent-bright
 i: fg=mute
 j: fg=accent bold
-k: reverse
-l: fg=dim reverse
-m: fg=dim bold reverse
-n: fg=fg
-o: faint
+k: fg=dim reverse
+l: fg=dim bold reverse
+m: fg=fg
+n: faint
 === ascii 66x18
 |+- go test ./... ---------------------- from claude in api-auth -+|
 ||                                                                ||

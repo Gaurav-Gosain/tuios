@@ -65,22 +65,21 @@ j: fg=fg bg=panel
 |  tml               TestPatch                 30ms|
 --- styles
 |  aaaaaaa           aaaa                    bbbb c|
-|deffffffffffffffffeeggggggggggggggeeeeeeeeeeeggggg|
-|  hhhhhhhhhhhhhhhh  iiiiiiiiiiiiiiii         iiiii|
-|  hhhhhhhhhhhh      iiiiiiiiiiiii            iiiii|
-|  hhhhhhhhhhhh      iiiiiiiiiiiiiiiiiii      iiiii|
-|  hhhh              iiiiiiiiii               iiiii|
-|  hh                iiiiiiiiiiiiiiiiiiii     iiiii|
-|  hhh               iiiiiiiii                 iiii|
+|deeeeeeeeeeeeeeeeeeeffffffffffffffeeeeeeeeeeefffff|
+|  gggggggggggggggg  hhhhhhhhhhhhhhhh         hhhhh|
+|  gggggggggggg      hhhhhhhhhhhhh            hhhhh|
+|  gggggggggggg      hhhhhhhhhhhhhhhhhhh      hhhhh|
+|  gggg              hhhhhhhhhh               hhhhh|
+|  gg                hhhhhhhhhhhhhhhhhhhh     hhhhh|
+|  ggg               hhhhhhhhh                 hhhh|
 a: fg=mute
 b: fg=dim bold
 c: fg=accent-bright
 d: fg=accent
-e: reverse
-f: fg=dim reverse
-g: fg=dim bold reverse
-h: fg=dim
-i: fg=fg
+e: fg=dim reverse
+f: fg=dim bold reverse
+g: fg=dim
+h: fg=fg
 === ascii 50x8
 |  PACKAGE           TEST                    TIME v|
 |> internal/session  TestAttachRace           2.21s|

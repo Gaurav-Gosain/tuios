@@ -272,16 +272,16 @@ z: fg=accent bg=panel bold
 |a                                                                                                                                                  a|
 |a a ppppppppbbj                                                                                                                                    a|
 |a   eeeeeee               eeee                     kkkk o  eeeee eeeee eeee                                                                        a|
-|a aqrrrrrrrrrrrrrrrrqqqqqqssssssssssssssqqqqqqqqqqqqsssssqqssssstsssstssstssssstssssssqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq a|
+|a aqqqqqqqqqqqqqqqqqqqqqqqrrrrrrrrrrrrrrqqqqqqqqqqqqrrrrrqqrrrrrrrrrrrrrrrrrrrrrrrrrrrqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq a|
 |a   dddddddddddddddd      hhhhhhhhhhhhhhhh          hhhhh  hhhhhhhh hhh hhh hhhh hh                                                                a|
 |a   dddddddddddd          hhhhhhhhhhhhh             hhhhh  hhhhh hh hhh hh hhh hhhh hhhh hhh                                                       a|
 |a   dddddddddddd          hhhhhhhhhhhhhhhhhhh       hhhhh  hhhhh hhh hhhh hh                                                                       a|
 |a   dd                    hhhhhhhhhhhhhhhhhhhh      hhhhh  hhh h hhhh hhh hhhhh hh                                                                 a|
 |a                                                                                                                                                  a|
-|a mmmmmmmmmmmmmmmmmm hhhhh hhhh hhh hhhhh hhhhhh uuuuu uu u uu uuu uuuu uu uuuuu                                                                   a|
+|a mmmmmmmmmmmmmmmmmm hhhhh hhhh hhh hhhhh hhhhhh sssss ss s ss sss ssss ss sssss                                                                   a|
 |a                                                                                                                                                  a|
 |a                                                                                                                                                  a|
-|a ovwvvxxxxxvxxxxxxvo  e y           e  e y                 e  e y             e                                         z eeee zzz eeee zzz eeeee a|
+|a otuttttttttttttttto  e v           e  e v                 e  e v             e                                         w eeee www eeee www eeeee a|
 |a                                                                                                                                                  a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -300,16 +300,13 @@ m: fg=info
 n: fg=3
 o: fg=accent-bright
 p: fg=accent bold
-q: reverse
-r: fg=dim reverse
-s: fg=dim bold reverse
-t: bold reverse
-u: fg=warning
-v: bg=accent-bright
-w: fg=pill bg=accent-bright faint
-x: fg=pill bg=accent-bright
-y: faint
-z: fg=accent-bright bold
+q: fg=dim reverse
+r: fg=dim bold reverse
+s: fg=warning
+t: fg=accent-bright reverse
+u: fg=accent-bright reverse faint
+v: faint
+w: fg=accent-bright bold
 === ascii 148x34
 |+- Test run ------------------------------------------------------------------------------------------------------------- from claude in api-auth -+|
 ||                                                                                                                                                  ||
@@ -377,10 +374,11 @@ z: fg=accent-bright bold
 |                                                                                                                                                    |
 |                                                                                                                                                    |
 |                                                                                                                                                    |
-|    d                  d d           d  d d                 d  d d             d                                         a      aaa      aaa        |
+|   bdbbbbbbbbbbbbbbb   e e           e  e e                 e  e e             e                                         a      aaa      aaa        |
 |                                                                                                                                                    |
 |                                                                                                                                                    |
 a: bold
 b: reverse
 c: bold reverse
-d: faint
+d: reverse faint
+e: faint
