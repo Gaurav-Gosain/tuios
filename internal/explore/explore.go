@@ -8,9 +8,9 @@
 // decide that: an agent in a pane has a TTY too, and must never be trapped in
 // a program it did not ask for.
 //
-// The look follows the overlay family: one Panel filling the screen, its
-// colours from theme.UI, the list rows through Palette.Row, and the filter
-// groups as the panel's tabs.
+// The look follows the overlay family: one kit panel filling the screen, its
+// colours from theme.UI, the list rows through Palette.Row, the filter groups
+// as the panel's tabs and the search as its field.
 package explore
 
 import (
@@ -22,6 +22,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -108,6 +109,7 @@ type model struct {
 	failed bool
 
 	geo      overlay.Geometry
+	fieldY   int
 	listY    int
 	listRows int
 	detailY  int
@@ -398,7 +400,7 @@ func (m *model) click(mo tea.Mouse) {
 		m.setGroup(m.group + 1)
 		return
 	}
-	if mo.Y == m.geo.BodyY {
+	if mo.Y == m.fieldY {
 		if m.focus != focusEdit {
 			m.focus = focusSearch
 		}
@@ -423,12 +425,7 @@ func (m *model) click(mo tea.Mouse) {
 }
 
 func (m *model) chromeRows() int {
-	n := 1 + 1 + 1 + 1
-	if len(m.tabs()) > 0 {
-		n += 3
-	}
-	n += overlay.FooterRowCount(m.hints())
-	return n
+	return kitpanel.Chrome(true, true, len(m.tabs()) > 0, true, kitpanel.Boxed(theme.UI()))
 }
 
 func (m *model) innerWidth() int {
@@ -438,10 +435,10 @@ func (m *model) innerWidth() int {
 func (m *model) layout() {
 	body := max(m.h-m.chromeRows(), 4)
 	detail := min(max(body/3, 3), 12)
-	if body-detail-3 < 3 {
-		detail = max(body-6, 1)
+	if body-detail-1 < 3 {
+		detail = max(body-4, 1)
 	}
-	m.listRows = max(body-detail-3, 1)
+	m.listRows = max(body-detail-1, 1)
 	m.detailN = detail
 }
 
@@ -473,23 +470,13 @@ func (m *model) View() tea.View {
 
 	var b []string
 
-	count := st().Foreground(pal.FgMute).Render(itoa(len(m.shown)) + " of " + itoa(len(m.cfg.Items)))
-	var search string
-	switch {
-	case m.focus == focusSearch:
-		search = st().Foreground(pal.Accent).Render("Search: ") + fieldText(&m.query, bg, pal.Fg, pal.Accent)
-	case m.query.String() != "":
-		search = st().Foreground(pal.FgDim).Render("Search: ") + st().Foreground(pal.Fg).Render(m.query.String())
-	default:
-		search = st().Foreground(pal.FgDim).Render("Press / to search")
+	fd := &kitpanel.Field{Count: itoa(len(m.shown)) + " of " + itoa(len(m.cfg.Items)), Hint: "Press / to search", Idle: true}
+	if m.focus == focusSearch {
+		fd.Before, fd.At, fd.After = m.query.Parts()
+		fd.Hint, fd.Idle = "Type to search", false
+	} else {
+		fd.Before = m.query.String()
 	}
-	gap := iw - lipgloss.Width(search) - lipgloss.Width(count)
-	if gap < 1 {
-		search = ansi.Truncate(search, max(iw-lipgloss.Width(count)-1, 0), "")
-		gap = max(iw-lipgloss.Width(search)-lipgloss.Width(count), 0)
-	}
-	b = append(b, search+st().Render(strings.Repeat(" ", gap))+count)
-	b = append(b, "")
 
 	nameW := m.cfg.NameWidth
 	if nameW == 0 || nameW > iw/2 {
@@ -570,17 +557,12 @@ func (m *model) View() tea.View {
 		}
 	}
 
-	p := overlay.Panel{
-		Title:     m.cfg.Title,
-		Width:     iw,
-		Tabs:      m.tabs(),
-		ActiveTab: m.group,
-		Body:      strings.Join(b, "\n"),
-		Hints:     m.hints(),
-	}
-	out, geo := p.Render(pal)
+	p := kitpanel.Panel{Title: m.cfg.Title, Width: iw, Field: fd, Body: len(b), Hints: m.hints(),
+		Boxed: kitpanel.Boxed(pal), Tabs: m.tabs(), Tab: m.group}
+	out, geo := kitpanel.Render(p, pal, overlay.UseNerdFonts(), b)
 	m.geo = geo
-	m.listY = geo.BodyY + 2
+	m.fieldY = p.FieldY()
+	m.listY = geo.BodyY
 	m.detailY = m.listY + m.listRows + 1
 
 	v := tea.NewView(out)

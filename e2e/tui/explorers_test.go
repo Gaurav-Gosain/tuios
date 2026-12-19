@@ -21,6 +21,8 @@ func explorerShot(t *testing.T, term *tuitest.Terminal, name string) {
 
 var ansiCodes = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
+var searchHolds = regexp.MustCompile(`(?m)ship\S?\s+\d+ of \d+\s*$`)
+
 func startExplorer(t *testing.T, base string, args ...string) *tuitest.Terminal {
 	t.Helper()
 	return startIn(t, base, startOpts{cols: 110, rows: 34, animations: true, args: args})
@@ -106,7 +108,7 @@ func TestHelpExplorer(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "Search: ship") && strings.Contains(text, "Commit, merge, push") && !strings.Contains(text, "xpanes")
+		return searchHolds.MatchString(text) && strings.Contains(text, "Commit, merge, push") && !strings.Contains(text, "xpanes")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the search for ship did not narrow the list: %v\n%s", err, term.Snapshot())
 	}
