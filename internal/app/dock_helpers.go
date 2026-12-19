@@ -23,6 +23,10 @@ type DockItem struct {
 	// rebuild it at a shorter length when the bar runs out of room.
 	Number int
 	Name   string
+	// Status is what a watch task's item says after its name, such as
+	// "passed", and State the program status it comes from.
+	Status string
+	State  string
 }
 
 // DockLayout contains calculated layout information for the dock
@@ -778,10 +782,21 @@ const dockSysInfoMargin = 2
 const dockItemMinNameCells = 6
 
 func dockItemLabel(number int, name string) string {
-	if name = printableTitle(name); name != "" {
-		return fmt.Sprintf(" %d:%s ", number, name)
+	return dockItemLabelWith(number, name, "")
+}
+
+func dockItemLabelWith(number int, name, status string) string {
+	if status != "" {
+		status += " "
 	}
-	return fmt.Sprintf(" %d ", number)
+	if name = printableTitle(name); name != "" {
+		return fmt.Sprintf(" %d:%s %s", number, name, status)
+	}
+	return fmt.Sprintf(" %d %s", number, status)
+}
+
+func (item DockItem) labelAt(name string) string {
+	return dockItemLabelWith(item.Number, name, item.Status)
 }
 
 func (m *OS) getDockItems() []DockItem {
@@ -796,7 +811,13 @@ func (m *OS) getDockItems() []DockItem {
 
 	for _, windowIndex := range dockWindows {
 		window := m.Windows[windowIndex]
-		labelText := dockItemLabel(itemNumber, window.CustomName)
+		status, state := "", ""
+		if r, ok := taskStatus(window); ok {
+			if words := taskStatusWords(r); words != "" {
+				status, state = strings.TrimSpace(taskStatusMark(r)+" "+words), r.State
+			}
+		}
+		labelText := dockItemLabelWith(itemNumber, window.CustomName, status)
 
 		itemWidth := lipgloss.Width(m.Settings.GetDockPillLeftChar()) +
 			lipgloss.Width(labelText) +
@@ -808,6 +829,8 @@ func (m *OS) getDockItems() []DockItem {
 			Width:       itemWidth,
 			Number:      itemNumber,
 			Name:        printableTitle(window.CustomName),
+			Status:      status,
+			State:       state,
 		})
 
 		itemNumber++
@@ -834,7 +857,7 @@ func (layout *DockLayout) calculateItemPositions(screenWidth int, allItems []Doc
 func shortenDockItemNames(available int, allItems []DockItem) bool {
 	entryWidthAt := func(item DockItem, b int) int {
 		name := overlay.Truncate(item.Name, b)
-		return item.Width - lipgloss.Width(item.Label) + lipgloss.Width(dockItemLabel(item.Number, name))
+		return item.Width - lipgloss.Width(item.Label) + lipgloss.Width(item.labelAt(name))
 	}
 	named := 0
 	for _, item := range allItems {
@@ -874,7 +897,7 @@ func shortenDockItemNames(available int, allItems []DockItem) bool {
 	budget := lo
 	for i := range allItems {
 		item := &allItems[i]
-		label := dockItemLabel(item.Number, overlay.Truncate(item.Name, budget))
+		label := item.labelAt(overlay.Truncate(item.Name, budget))
 		item.Width += lipgloss.Width(label) - lipgloss.Width(item.Label)
 		item.Label = label
 	}

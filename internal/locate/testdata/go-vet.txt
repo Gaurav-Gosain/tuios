@@ -1,0 +1,1 @@
+pkg/calc.go:7:14: fmt.Printf format %d has arg "x" of wrong type string

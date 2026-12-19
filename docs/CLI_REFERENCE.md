@@ -3511,6 +3511,75 @@ tuios task dispatch cap 4 --machine-cap 2
 tuios task dispatch verify "go test ./..." --verify-timeout 900 --project .
 ```
 
+#### Watch tasks
+
+`tuios task NAME -- COMMAND` runs a command in a new pane and runs it again
+when a file changes. A burst of changes starts one run. tuios skips `.git`
+and the files that `.gitignore` names. In the task pane, ctrl+r runs the
+command again. ctrl+c stops the run, and a second ctrl+c closes the pane.
+Minimize the pane to see the last result in the dock: running, passed, or
+failed with the exit code. A click on the dock item opens the pane.
+
+With no command, `tuios task NAME` runs the task of that name from
+`[[tasks.watch]]` ([CONFIGURATION.md](CONFIGURATION.md#watch-tasks)). A NAME
+that is also a subcommand, such as `add`, runs the subcommand.
+
+**Usage:**
+```bash
+tuios task NAME [--on <glob>]... [--cwd <dir>] [--no-watch] [--here] [-- COMMAND...]
+```
+
+**Flags:**
+- `--on <glob>`: A pattern of the files that start a new run, such as `'**/*.go'`. A pattern with no `/` matches the file name in every folder. Repeatable. Omitted, every file that git does not ignore starts a run
+- `--cwd <dir>`: The folder that the command runs in and that tuios watches. Omitted, the current folder
+- `--no-watch`: Do not watch files. The task runs once, and again on ctrl+r
+- `--here`: Run the task in this terminal, not in a new pane
+
+**Examples:**
+```bash
+# Run the tests again on each change to a Go file
+tuios task tests --on '**/*.go' -- go test ./...
+
+# Run a task from the config file
+tuios task lint
+```
+
+### `tuios locate`
+
+Run a command and show the `file:line` locations that it prints in a picker.
+The picker reads the output of grep -n, rg -n, rg --vimgrep, go vet, go build,
+go test, tsc, eslint, cargo and Python tracebacks. Rows come in while the
+command runs. Type to filter the rows. The picker shows the lines around the
+location under the cursor. Press enter to open the file at that line in your
+editor, in a new pane. ctrl+r runs the command again. Press esc to close the
+picker. tuios uses no CPU for the picker after the command ends.
+
+The output of the command also goes to the terminal. With no command, `tuios
+locate` reads the output of another command from a pipe. The palette entry
+"Find locations from a command" asks for the command in the picker.
+
+**Usage:**
+```bash
+tuios locate [-s <session>] -- COMMAND...
+COMMAND | tuios locate [-s <session>]
+```
+
+**Flags:**
+- `-s, --session <session>`: The session whose client shows the picker. Omitted, the session of this pane, else the session that was active last
+
+**Examples:**
+```bash
+# Find every TODO and open one
+tuios locate -- rg -n TODO
+
+# Pick a vet error or a failed test
+tuios locate -- go vet ./...
+tuios locate -- go test ./...
+
+# Read the locations from a pipe
+rg -n 'func main' | tuios locate
+```
+
 ### `tuios review`
 
 Show what the agent in a pane changed, leave notes on its lines, and send the

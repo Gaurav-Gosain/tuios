@@ -37,9 +37,9 @@ func (f overlayFrame) String() string {
 // How this could pass wrongly: the panes' own borders take the same style, so
 // a ╔ anywhere on screen proves nothing. Every glyph is read at a cell found
 // from the overlay's own title: the dialog's top-left corner is three cells
-// left of its title, the panel's is three cells left of its title chip's
-// text, and the right edge is found from the dialog's hints, which end two
-// cells inside it. The terminal is truecolor, because at 16 colours a panel
+// left of its title, the panel's is two cells left of its title and two
+// rows above it, and the right edge is found from the dialog's hints, which
+// end two cells inside it. The terminal is truecolor, because at 16 colours a panel
 // frames itself and the unframed case would not be tested, except in the
 // 16-colour case, which is about that self-frame.
 func TestOverlayBordersFollowBorderStyle(t *testing.T) {
@@ -289,7 +289,7 @@ func openPaletteFrameByCorners(t *testing.T, term *tuitest.Terminal, tr, bl stri
 		if tx < 0 {
 			continue
 		}
-		b := overlayBox{x0: tx - 3, x1: tx - 3, y0: y - 1, y1: y - 1}
+		b := overlayBox{x0: tx - 2, x1: tx - 2, y0: y - 2, y1: y - 2}
 		for x := b.x0 + 1; x < cols; x++ {
 			if s.Cell(x, b.y0).Content == tr {
 				b.x1 = x

@@ -9,6 +9,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui"
 )
 
 const themeEditorWidth = 56
@@ -91,9 +93,11 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 	if st.typingOn {
 		hints = themeEditorTypingHints
 	}
-	fixed := 7 + overlay.FooterRowCount(hints)
+	hints = m.listHints(hints)
+	boxed := kitBoxed(pal)
 	notes := m.themeEditorNotes(inner, pal)
-	listRows := max(h-fixed-len(notes), 1)
+	bodyRows := max(h-kitPanelChrome(true, false, true, len(hints) > 0, boxed), 1)
+	listRows := max(bodyRows-len(notes), 1)
 
 	rows := m.themeEditorRows()
 	lines := themeEditorLines(rows)
@@ -130,31 +134,23 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 			body = append(body, m.themeEditorRowLine(rows[l.row], l.row == st.lists[st.tab].Cursor, inner, pal))
 		}
 	}
-	for len(body) < listRows {
-		body = append(body, "")
-	}
+	body = append(body, make([]string, max(listRows-len(body), 0))...)
 	body = append(body, notes...)
 
 	title := "Edit theme: " + st.draft.ID
 	if m.themeEditorDirty() {
 		title += " *"
 	}
-	content, geo := overlay.Panel{
-		Title:     title,
-		Width:     inner,
-		Tabs:      themeEditorTabs[:],
-		ActiveTab: st.tab,
-		Body:      strings.Join(body, "\n"),
-		Hints:     hints,
-	}.Render(pal)
+	p := kitPanel{Title: title, Width: inner, Body: bodyRows, Hints: hints, Boxed: boxed, Tabs: themeEditorTabs[:], Tab: st.tab}
+	content, geo := m.drawKitPanel("themeeditor", p, pal, func(f *ui.Frame, r kcell.Rect) {
+		base := f.Style(kpSurface, 0)
+		for i, l := range body {
+			kitText(f, r.X, r.Y+i, r.W, l, base)
+		}
+	})
 	for i := range hits {
 		y0 := geo.BodyY + hits[i].Rect.Y0
 		hits[i].Rect = overlay.Rect{X0: geo.BodyX, Y0: y0, X1: geo.BodyX + inner, Y1: y0 + 1}
-	}
-	if extra := h - geo.Height; extra > 0 {
-		blank := themeEditorInk(pal.Surface, nil, strings.Repeat(" ", geo.Width), false)
-		content += strings.Repeat("\n"+blank, extra)
-		geo.Height = h
 	}
 	m.addOverlayPanel(overlayPanelHit{Kind: "themeeditor", OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: hits})
 	return lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID("themeeditor")

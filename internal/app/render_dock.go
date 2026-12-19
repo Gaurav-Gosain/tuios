@@ -405,6 +405,13 @@ func (m *OS) renderDockString() (string, int) {
 			}
 
 			nameLabel := sgrRun(sgrStyle{fg: fgColor, bg: bgColor, bold: emphasis}, dockItem.Label, "", 0, "")
+			if st := dockItem.Status; st != "" && strings.HasSuffix(dockItem.Label, st+" ") {
+				head := strings.TrimSuffix(dockItem.Label, st+" ")
+				mark := theme.ReadableAt(agentGlyphColor(programAgentState(dockItem.State), pal), bgColor, theme.MarkFloor)
+				nameLabel = sgrRun(sgrStyle{fg: fgColor, bg: bgColor, bold: emphasis}, head, "", 0, "") +
+					sgrRun(sgrStyle{fg: mark, bg: bgColor, bold: true}, st, "", 0, "") +
+					sgrRun(sgrStyle{fg: fgColor, bg: bgColor}, " ", "", 0, "")
+			}
 
 			if itemNumber > 1 {
 				dockItemsStr.WriteString(" ")
@@ -416,7 +423,7 @@ func (m *OS) renderDockString() (string, int) {
 
 			w := lipgloss.Width(chunk)
 			span := itemSpan{windowIndex: windowIndex, x0: relX, x1: relX + w}
-			if dockItem.Label != dockItemLabel(dockItem.Number, dockItem.Name) {
+			if dockItem.Label != dockItem.labelAt(dockItem.Name) {
 				span.cut = dockItem.Name
 			}
 			itemSpans = append(itemSpans, span)

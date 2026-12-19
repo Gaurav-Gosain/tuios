@@ -130,7 +130,7 @@ func wantStockDialog(t *testing.T, term *tuitest.Terminal, art, name, what strin
 // step of that navy: not the pane ground itself, which would hide the cursor;
 // not the chrome's own cursor row, the greyish-brown bar the stock look draws;
 // and on the navy's side of the colour wheel, its blue channel leading its red
-// as #203040's does, at about one ramp step from the ground. The search line,
+// as #203040's does, at about one ramp step from the ground. The title line,
 // the palette's ground, is the pane's.
 //
 // How this could pass wrongly, written down first:
@@ -153,7 +153,7 @@ func TestPaneOverlaysStepRowsFromThePaneGround(t *testing.T) {
 		}
 		ground, sel := s.Cell(groundX, groundY).Bg, s.Cell(p.ruleStart, p.selRow).Bg
 		var r strings.Builder
-		fmt.Fprintf(&r, "search line bg=%+v\nselected row bg=%+v\n", ground, sel)
+		fmt.Fprintf(&r, "title line bg=%+v\nselected row bg=%+v\n", ground, sel)
 		good := ground == matchPaneBg && sel.Kind == tuitest.ColorRGB && sel != matchPaneBg && sel != stockTrueColor.paletteSel
 		if sel.Kind == tuitest.ColorRGB {
 			ratio := chromekit.ContrastRatio(truecolorRGB(sel), truecolorRGB(matchPaneBg))
@@ -181,7 +181,7 @@ func paletteRows(s tuitest.Screen) (p palettePanel, groundX, groundY int, ok boo
 	p.searchRow = p.titleRow + 2
 	if col, w := longestEdgeRun(s.Line(p.titleRow + 3)); w >= 20 {
 		p.ruleStart, p.ruleEnd = col, col+w
-		groundX, groundY = col, p.searchRow
+		groundX, groundY = col-1, p.titleRow
 	} else {
 		_, col, found := textAt(s, paletteTitle, 0)
 		if !found {

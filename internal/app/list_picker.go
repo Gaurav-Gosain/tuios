@@ -2,13 +2,9 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
-	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 type listPicker struct {
@@ -129,17 +125,6 @@ func (p *listPicker) parts(m *OS) func() (before, at, after string) {
 	return p.state(m).Query.Parts
 }
 
-func (p *listPicker) searchLine(m *OS, width int) string {
-	return searchLine(p.state(m), width, m.overlayUI())
-}
-
-func searchLine(st *listnav.State, width int, pal chromekit.Palette) string {
-	bg := pal.Surface
-	sigil := overlay.Style(bg).Foreground(theme.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.Sigil())
-	before, at, after := st.Query.Parts()
-	return sigil + overlay.FieldLine(before, at, after, max(width-lipgloss.Width(chromekit.Sigil()), 1), bg, pal.Fg)
-}
-
 func (m *OS) openListPicker() *listPicker {
 	switch {
 	case m.prompt.req != nil:
@@ -162,6 +147,8 @@ func (m *OS) openListPicker() *listPicker {
 		return hostPicker()
 	case m.ports.open:
 		return portsPicker()
+	case m.locate.open:
+		return locatePicker()
 	}
 	return nil
 }
@@ -186,6 +173,8 @@ func listPickerOfKind(kind string) *listPicker {
 		return hostPicker()
 	case overlayKindPorts:
 		return portsPicker()
+	case overlayKindLocate:
+		return locatePicker()
 	}
 	return nil
 }

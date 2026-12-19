@@ -12,6 +12,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui"
 )
 
 const (
@@ -63,12 +65,19 @@ func (m *OS) paletteLayout() (width, rows int, hints []overlay.Hint) {
 			preferred = min(paletteMaxVisible, len(req.Items)+1)
 		}
 	}
-	extra := 2 + len(m.promptHead(width))
+	extra := paletteFieldRow(len(m.promptHead(width))) + 2
 	if m.kitPaletteOn() {
-		extra += 2
+		extra += 3
 	}
-	rows, hints = m.panelBody(preferred, extra, width, nil, m.paletteFooter())
+	rows, hints = m.kitPanelRows(preferred, extra, true, false, false, m.listHints(m.paletteFooter()))
 	return width, rows, hints
+}
+
+func paletteFieldRow(head int) int {
+	if head == 0 {
+		return 0
+	}
+	return head + 1
 }
 
 type paletteLine struct {
@@ -176,10 +185,6 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		lines = append(lines, overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(l))
 	}
 
-	search := palettePicker().searchLine(m, width)
-	if req := m.prompt.req; req != nil && req.Placeholder != "" && m.paletteList.Query.String() == "" {
-		search += overlay.Style(bg).Foreground(pal.FgMute).Render(overlay.Truncate(printableTitle(req.Placeholder), max(width-lipgloss.Width(search), 0)))
-	}
 	count := ""
 	if len(filtered) > 0 && len(list) > visible {
 		kind := "commands"
@@ -195,74 +200,72 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 		count = fmt.Sprintf("%d of %d %s", len(filtered), total, kind)
 	}
-	if m.kitPaletteOn() {
-		title := "Command Palette"
-		if m.fileSearch {
-			title = "Search files"
-			if m.fileSearchTruncated {
-				title = "Search files (partial)"
-			}
+	title := "Command Palette"
+	if m.fileSearch {
+		title = "Search files"
+		if m.fileSearchTruncated {
+			title = "Search files (partial)"
 		}
+	}
+	if m.kitPaletteOn() {
 		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
-	lines = append(lines, searchWithCount(search, count, width, bg, pal))
-	if req := m.prompt.req; req != nil && req.Kind == session.PromptInput {
-		content, geo := overlay.Panel{Title: promptPanelTitle(req), Width: width, Body: strings.Join(lines, "\n"), Hints: hints}.Render(pal)
-		return content, geo, nil
+	before, at, after := m.paletteList.Query.Parts()
+	fd := &kitField{Before: before, At: at, After: after, Count: count}
+	req := m.prompt.req
+	if req != nil {
+		title = promptPanelTitle(req)
+		fd.Hint = printableTitle(req.Placeholder)
 	}
-	lines = append(lines, overlay.Rule(width, bg, pal))
+	fieldY := paletteFieldRow(len(head))
+	body := fieldY + 1
 
+	var listLines []string
 	start := m.paletteList.Scroll
 	end := min(start+visible, len(list))
-	if len(filtered) == 0 {
-		empty := overlay.Empty{Message: m.paletteEmpty(), Hint: overlay.Hint{Key: "esc", Label: "close"}}
-		if m.prompt.req != nil {
-			empty = overlay.Empty{Message: "No matching items", Hint: overlay.Hint{Key: "esc", Label: "cancel"}}
-		}
-		lines = append(lines, empty.Lines(width, visible, bg, pal)...)
-	} else {
-		headerStyle := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
-		if pal.Depth == chromekit.Depth16 {
-			headerStyle = overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
-		}
-		for _, l := range list[start:end] {
-			if l.item < 0 {
-				lines = append(lines, headerStyle.Render(overlay.Truncate(l.header, width)))
-				continue
+	if req == nil || req.Kind != session.PromptInput {
+		body += 1 + visible
+		if len(filtered) == 0 {
+			empty := overlay.Empty{Message: m.paletteEmpty(), Hint: overlay.Hint{Key: "esc", Label: "close"}}
+			if req != nil {
+				empty = overlay.Empty{Message: "No matching items", Hint: overlay.Hint{Key: "esc", Label: "cancel"}}
 			}
-			st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor, Focused: true}
-			lines = append(lines, pal.Row(paletteRow(filtered[l.item], st.Cursor, pal, width, metaW), width, st, bg))
-		}
-		for len(lines) < visible+2+len(head) {
-			lines = append(lines, overlay.Style(bg).Render(" "))
+			listLines = empty.Lines(width, visible, bg, pal)
+		} else {
+			headerStyle := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
+			if pal.Depth == chromekit.Depth16 {
+				headerStyle = overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+			}
+			for _, l := range list[start:end] {
+				if l.item < 0 {
+					listLines = append(listLines, headerStyle.Render(overlay.Truncate(l.header, width)))
+					continue
+				}
+				st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor, Focused: true}
+				listLines = append(listLines, pal.Row(paletteRow(filtered[l.item], st.Cursor, pal, width, metaW), width, st, bg))
+			}
 		}
 	}
 
-	panel := overlay.Panel{
-		Title:    "Command Palette",
-		Width:    width,
-		Body:     strings.Join(lines, "\n"),
-		Hints:    hints,
-		FieldRow: len(head) + 1,
-	}
-	if m.prompt.req != nil {
-		panel.Title = promptPanelTitle(m.prompt.req)
-	}
-	if m.fileSearch {
-		panel.Title = "Search files"
-		if m.fileSearchTruncated {
-			panel.Title = "Search files (partial)"
+	p := kitPanel{Title: title, Width: width, Body: body, Hints: hints, Boxed: kitBoxed(pal)}
+	content, geo := m.drawKitPanel("palette", p, pal, func(f *ui.Frame, r kcell.Rect) {
+		base := f.Style(kpSurface, 0)
+		for i, l := range lines {
+			kitText(f, r.X, r.Y+i, r.W, l, base)
 		}
-	}
-	content, geo := panel.Render(pal)
+		m.kpField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd)
+		for i, l := range listLines {
+			kitText(f, r.X, r.Y+fieldY+2+i, r.W, l, base)
+		}
+	})
 
 	var rows []overlayRowHit
-	if len(filtered) > 0 {
+	if len(filtered) > 0 && len(listLines) > 0 {
 		for i, l := range list[start:end] {
 			if l.item < 0 {
 				continue
 			}
-			rowY := geo.BodyY + i + 2 + len(head)
+			rowY := geo.BodyY + fieldY + 2 + i
 			rows = append(rows, overlayRowHit{
 				Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
 				Idx:  l.item,
@@ -383,13 +386,4 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 	}
 	flush()
 	return out.String()
-}
-
-func searchWithCount(search, count string, width int, bg color.Color, pal chromekit.Palette) string {
-	sw, cw := lipgloss.Width(search), lipgloss.Width(count)
-	if count == "" || sw+2+cw > width {
-		return search
-	}
-	return search + overlay.Style(bg).Render(strings.Repeat(" ", width-sw-cw)) +
-		overlay.Style(bg).Foreground(pal.FgMute).Render(count)
 }

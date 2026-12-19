@@ -1,6 +1,8 @@
 package app
 
 import (
+	"unicode/utf8"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -127,7 +129,7 @@ func (m *OS) drawKitPanel(id string, p kitPanel, pal chromekit.Palette, body fun
 	f.Fill(kcell.Rect{W: w, H: h}, f.Style(kpSurface, 0))
 	if p.Boxed {
 		f.Float()
-		kpDrawFrame(f, kcell.Rect{W: w, H: h}, kpFrame)
+		kpPanelFrame(f, kcell.Rect{W: w, H: h}, pal)
 	}
 	if p.Title != "" {
 		f.TextCut(2, 2-edge, p.Title, f.Style(kpTitle, 0), w-4)
@@ -302,9 +304,29 @@ func kitText(f *ui.Frame, x, y, w int, s string, base uint16) {
 	f.Buf.Parse(x, y, s, base)
 }
 
+func kpPanelFrame(f *ui.Frame, r kcell.Rect, pal chromekit.Palette) {
+	st := f.Style(kpFrame, 0)
+	if pal.Frame != nil {
+		s := f.Buf.Tab.StyleOf(st)
+		s.Fg = kitlook.CellColor(pal.Frame)
+		st = f.Buf.Tab.Style(s)
+	}
+	tl, tr, bl, br, h, v := overlay.PanelFrame(pal)
+	var gl [6]rune
+	for i, s := range [...]string{tl, tr, bl, br, h, v} {
+		gl[i] = ' '
+		if s != "" {
+			gl[i], _ = utf8.DecodeRuneInString(s)
+		}
+	}
+	kpFrameGlyphs(f, r, st, gl)
+}
+
 func kpDrawFrame(f *ui.Frame, r kcell.Rect, slot ui.Slot) {
-	st := f.Style(slot, 0)
-	gl := f.Glyph.Frame
+	kpFrameGlyphs(f, r, f.Style(slot, 0), f.Glyph.Frame)
+}
+
+func kpFrameGlyphs(f *ui.Frame, r kcell.Rect, st uint16, gl [6]rune) {
 	x0, x1, y0, y1 := r.X, r.X+r.W-1, r.Y, r.Y+r.H-1
 	for x := x0 + 1; x < x1; x++ {
 		f.Set(x, y0, gl[4], st)

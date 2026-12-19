@@ -55,6 +55,7 @@ for itself, and it changes only the card it holds unless it holds admin.`,
 		newTaskRemoveCommand(), newTaskDispatchCommand(),
 		newTaskAttachCommand(), newTaskAttachmentsCommand(), newTaskDetachCommand(), newTaskAttachmentCommand(),
 	)
+	addWatchTask(cmd)
 	return cmd
 }
 
