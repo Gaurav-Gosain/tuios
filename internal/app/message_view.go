@@ -191,12 +191,8 @@ const messageViewExtra = 2
 
 func (m *OS) messageViewLayout() (width int, lines []string, rows, maxScroll int, hints []overlay.Hint) {
 	width = m.panelWidth(messageViewWidth)
-	lines = m.wrapCached(m.msgView.entry.Text, max(width-2, 1))
-	hints = m.messageViewHints()
-	rows, fitted := m.panelBody(len(lines), messageViewExtra, width, nil, hints)
-	if len(lines) > rows {
-		rows, fitted = m.panelBody(len(lines), messageViewExtra+1, width, nil, hints)
-	}
+	lines = m.wrapCached(m.msgView.entry.Text, max(width, 1))
+	rows, fitted := m.kitPanelRows(len(lines), messageViewExtra, true, false, false, m.listHints(m.messageViewHints()))
 	return width, lines, rows, max(len(lines)-rows, 0), fitted
 }
 
@@ -261,22 +257,15 @@ func (m *OS) renderMessageView(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 	end := min(m.msgView.scroll+rows, len(lines))
 	for _, l := range lines[m.msgView.scroll:end] {
-		body = append(body, overlay.Style(bg).Foreground(pal.Fg).Render(" "+l))
+		body = append(body, overlay.Style(bg).Foreground(pal.Fg).Render(l))
 	}
 	for range rows - (end - m.msgView.scroll) {
-		body = append(body, overlay.Style(bg).Render(" "))
+		body = append(body, "")
 	}
+	note := ""
 	if maxScroll > 0 {
-		body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
-			Render(fmt.Sprintf("  Lines %d to %d of %d", m.msgView.scroll+1, end, len(lines))))
+		note = fmt.Sprintf("%d-%d of %d", m.msgView.scroll+1, end, len(lines))
 	}
-
-	panel := overlay.Panel{
-		Title: "message",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel(overlayKindMessage, "Message", width, body, hints, note)
 	return m.placeOverlayPanel(layers, overlayKindMessage, content, geo, nil)
 }
