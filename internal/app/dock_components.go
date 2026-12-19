@@ -146,6 +146,9 @@ func (m *OS) dockCustomCell(name string) string {
 	if strings.HasPrefix(name, config.DockPluginPrefix) {
 		return m.pluginCellDrawn(name)
 	}
+	if name == config.DockComponentHelp {
+		return m.dockHelpCell()
+	}
 	text := m.dockEngine.Text(name)
 	if name == config.DockComponentClock && text == "" {
 		text = m.DockClockText()
@@ -228,11 +231,24 @@ func (m *OS) dockCustomCells(names []string) (cells []string, widths []int, keys
 
 func dockCellComponent(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentClock ||
-		name == config.DockComponentTransfers || name == config.DockComponentSession
+		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp
 }
 
 func dockCellClickable(name string) bool {
-	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentTransfers
+	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) ||
+		name == config.DockComponentTransfers || name == config.DockComponentHelp
+}
+
+func (m *OS) dockHelpCell() string {
+	pal := m.groundUI()
+	if !m.hoverHelp.on {
+		return renderDockCell("?", config.DockCellStyle{}, pal)
+	}
+	if pal.Depth == chromekit.Depth16 {
+		return pal.Mark(renderDockCell("?", config.DockCellStyle{}, pal), chromekit.RowState{Cursor: true, Focused: true})
+	}
+	return lipgloss.NewStyle().Background(pal.Accent).Foreground(pal.PillFg).
+		Bold(true).Render(" ? ")
 }
 
 func (m *OS) dockCustomWidth(names []string) int {
@@ -361,7 +377,7 @@ func (m *OS) DockComponents() []DockComponentInfo {
 	return out
 }
 
-func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, []dockCustomHit) {
+func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, []dockCustomHit, []dockCustomHit) {
 	type segment struct {
 		text    string
 		width   int
@@ -372,14 +388,14 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 		buttons bool
 	}
 
-	meters := m.dockMeterParts()
+	meters, meterNames := m.dockMeterParts(), m.dockMeterNames()
 	var segs []segment
 	placedMeters := false
 	fit := dockButtonsFit{shown: len(m.dockButtonRow())}
 	for _, name := range m.dockPlan.Right {
 		switch name {
 		case config.DockComponentButtons:
-			segs = append(segs, segment{buttons: true})
+			segs = append(segs, segment{buttons: true, name: name})
 		case config.DockComponentCPU, config.DockComponentRAM:
 			if placedMeters || len(meters) == 0 {
 				continue
@@ -406,13 +422,19 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 
 	for {
 		var b strings.Builder
-		var hits []dockCustomHit
+		var hits, helpHits []dockCustomHit
 		x := 0
 		for _, seg := range segs {
 			text, width := seg.text, seg.width
 			if seg.meters {
 				text = meterStyle.Render(strings.Join(meters, " "))
 				width = lipgloss.Width(text)
+				px := x
+				for i, part := range meters {
+					pw := lipgloss.Width(part)
+					helpHits = append(helpHits, dockCustomHit{X0: px, X1: px + pw, Name: meterNames[i]})
+					px += pw + 1
+				}
 			}
 			if seg.buttons {
 				var bh []dockCustomHit
@@ -426,11 +448,14 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			if seg.hit {
 				hits = append(hits, dockCustomHit{X0: x, X1: x + width, Name: seg.name})
 			}
+			if seg.name != "" && width > 0 {
+				helpHits = append(helpHits, dockCustomHit{X0: x, X1: x + width, Name: seg.name})
+			}
 			b.WriteString(text)
 			x += width
 		}
 		if x <= room {
-			return b.String(), hits
+			return b.String(), hits, helpHits
 		}
 
 		if i := lastSegmentMatching(len(segs), func(i int) bool { return segs[i].custom }); i >= 0 {
@@ -438,11 +463,11 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			continue
 		}
 		if len(meters) > 1 {
-			meters = meters[1:]
+			meters, meterNames = meters[1:], meterNames[1:]
 			continue
 		}
 		if len(meters) == 1 {
-			meters = nil
+			meters, meterNames = nil, nil
 			if i := lastSegmentMatching(len(segs), func(i int) bool { return segs[i].meters }); i >= 0 {
 				segs = append(segs[:i], segs[i+1:]...)
 			}
@@ -460,7 +485,7 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			}
 			continue
 		}
-		return b.String(), hits
+		return b.String(), hits, helpHits
 	}
 }
 

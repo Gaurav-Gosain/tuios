@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	trpsession "tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -152,6 +154,9 @@ type connectOptions struct {
 	stateSync bool
 	predict   string
 	tokenFile string
+	forward   int
+	local     int
+	addrFile  string
 }
 
 func newConnectCommand() *cobra.Command {
@@ -175,9 +180,10 @@ worked. A node id URI then goes to that address. It has no port.
 The client checks the key of the server against a pin that it keeps. To get
 the pin the first time, give the name of a host in the [hosts] table:
 'tuios connect build' asks the daemon of build for the pin over the SSH link
-of the host, keeps it, and connects. Or give the pin with --pin. When the key
-of the server changes, the client refuses to connect: check the new key with
-'tuios server pin' on the server, then run 'tuios connect --forget ADDR'.
+of the host, keeps it, and connects. Or give the pin with --pin, or in the
+URI as ?pin=SHA256:.... When the key of the server changes, the client
+refuses to connect: check the new key with 'tuios server pin' on the server,
+then run 'tuios connect --forget ADDR'.
 
 The client proves an SSH key from ssh-agent or ~/.ssh. Its public key must be
 in ~/.ssh/authorized_keys on the server.
@@ -188,7 +194,12 @@ Pane output that came while the link was down is sent then.
 On a slow link, a pane that falls behind shows its newest screen in place of
 every byte of its output. Typed text shows before the server echoes it, with
 an underline until the echo comes. Use --state-sync=false and --predict off
-to turn these off.`,
+to turn these off.
+
+With --forward PORT, the client attaches to nothing. It listens on 127.0.0.1
+here, as 'tuios forward' does, and each connection to it reaches PORT on the
+loopback of the server over TRP. The first line on stdout is the local
+address. The forward runs until you stop it with Ctrl+C.`,
 		Example: `  # The first time: get the pin over the SSH link of build
   tuios connect build
 
@@ -198,6 +209,9 @@ to turn these off.`,
   # Give the pin by hand
   tuios connect --pin SHA256:... tuios://buildbox:7878/work
 
+  # Or give the pin in the URI
+  tuios connect 'tuios://buildbox:7878/work?pin=SHA256:...'
+
   # Send one verb and print its result
   tuios connect tuios://buildbox --call list-sessions
 
@@ -205,7 +219,10 @@ to turn these off.`,
   tuios connect --state-sync=false --predict off tuios://buildbox/work
 
   # Connect by the node id of a server that you reached before
-  tuios connect tuios://NODE/work`,
+  tuios connect tuios://NODE/work
+
+  # Reach port 8080 on the loopback of the server
+  tuios connect tuios://buildbox --forward 8080`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
@@ -223,6 +240,9 @@ to turn these off.`,
 	f.BoolVar(&o.stateSync, "state-sync", true, "Show the newest screen of a pane that falls behind, in place of every byte of its output. --state-sync=false turns it off")
 	f.StringVar(&o.predict, "predict", "on", "Show typed text before the server echoes it, underlined until it does: off, on (when the round trip is over 30 ms), or always")
 	f.StringVar(&o.tokenFile, "token-file", "", "Read an agent token from this file and give it in place of an SSH key (or set TUIOS_TRP_TOKEN)")
+	f.IntVar(&o.forward, "forward", 0, "Reach this TCP port on the loopback of the server from this machine, in place of an attach")
+	f.IntVar(&o.local, "local", -1, "With --forward: the port to listen on here, 0 for any free port (default: the same port when it is free)")
+	f.StringVar(&o.addrFile, "addr-file", "", "With --forward: also write the local address to this file once the forward listens")
 	registerInterfaceFlags(cmd)
 	return cmd
 }
@@ -272,6 +292,9 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	if err := keepNode(client, target.Addr()); err != nil {
 		return err
+	}
+	if o.forward != 0 {
+		return connectForward(client, "tuios://"+target.Addr(), o)
 	}
 	if o.verb != "" {
 		var params json.RawMessage
@@ -424,7 +447,7 @@ func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pi
 			return t, transport.Pin{}, false, err
 		}
 		if !t.Node.IsZero() {
-			if o.pin != "" {
+			if o.pin != "" || !t.Pin.IsZero() {
 				return t, transport.Pin{}, false, errors.New("a node id names the key of the server. Do not give --pin with it")
 			}
 			pin, err := trpclient.ResolveNode(&t)
@@ -432,7 +455,19 @@ func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pi
 		}
 		if o.pin != "" {
 			pin, err := transport.ParsePin(o.pin)
+			if err == nil && !t.Pin.IsZero() && pin != t.Pin {
+				err = errfmt.Errorf("the pin %s of --pin does not match the pin %s of the URI", pin, t.Pin)
+			}
+			if err == nil {
+				err = trpclient.CheckPin(t.Addr(), pin)
+			}
 			return t, pin, err == nil, err
+		}
+		if !t.Pin.IsZero() {
+			if err := trpclient.CheckPin(t.Addr(), t.Pin); err != nil {
+				return t, t.Pin, false, err
+			}
+			return t, t.Pin, true, nil
 		}
 		pin, err := pinFor(t.Addr())
 		return t, pin, false, err
@@ -578,11 +613,16 @@ func runTRPCopy(args []string) error {
 	if err != nil {
 		return err
 	}
-	var pin transport.Pin
-	if t.Node.IsZero() {
-		pin, err = pinFor(t.Addr())
-	} else {
+	pin := t.Pin
+	switch {
+	case !t.Node.IsZero() && !pin.IsZero():
+		return errors.New("a node id names the key of the server. Do not give a pin with it")
+	case !t.Node.IsZero():
 		pin, err = trpclient.ResolveNode(&t)
+	case pin.IsZero():
+		pin, err = pinFor(t.Addr())
+	default:
+		err = trpclient.CheckPin(t.Addr(), pin)
 	}
 	if err != nil {
 		return err
@@ -637,4 +677,32 @@ func copyReport(tr trpclient.Transfer, took time.Duration, kind string) string {
 	}
 	fmt.Fprintf(&b, "Copied %d bytes in %s (%.1f MB/s) over %s.\n", sent, took.Round(time.Millisecond), float64(sent)/took.Seconds()/1e6, kind)
 	return b.String()
+}
+
+func connectForward(client *trpclient.Client, label string, o connectOptions) error {
+	if o.forward < 1 || o.forward > 65535 {
+		return errfmt.Errorf("the port of --forward must be a number from 1 to 65535, not %d", o.forward)
+	}
+	port := uint16(o.forward)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	probe, err := client.Forward(ctx, port)
+	cancel()
+	if err != nil {
+		return explainTRPForward(label, err)
+	}
+	_ = probe.Close()
+	return serveForward(os.Stdout, forwardSpec{
+		label: label, port: o.forward, local: o.local, addrFile: o.addrFile,
+		dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
+			return client.Forward(ctx, port)
+		},
+		explain: func(err error) error { return explainTRPForward(label, err) },
+	})
+}
+
+func explainTRPForward(label string, err error) error {
+	if fe, ok := errors.AsType[*trpsession.ForwardError](err); ok {
+		return errfmt.Errorf("%s refused the forward: %s", label, fe.Message)
+	}
+	return err
 }

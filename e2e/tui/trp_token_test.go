@@ -123,7 +123,7 @@ func TestTRPTokenStore(t *testing.T) {
 		mustCLI(t, base, "server", "token", "revoke", rid)
 	}
 
-	noneOut := mustCLI(t, base, "server", "token", "create", "--grants", "none", "--stream", "forward", "--label", "forward only")
+	noneOut := mustCLI(t, base, "server", "token", "create", "--grants", "none", "--stream", "forward", "--port", "8080", "--label", "forward only")
 	fmt.Fprintf(&report, "control: none and the forward stream:\n%s\n", trpTokenText.ReplaceAllString(noneOut, "tt1_${1}_<secret>"))
 	if !trpTokenText.MatchString(noneOut) || !strings.Contains(noneOut, "Grants:  no grants") {
 		t.Fatalf("ASSERTION: --grants none with a stream made no token:\n%s", noneOut)

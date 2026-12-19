@@ -212,6 +212,10 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
+	if m.hoverHelp.on && movedCell {
+		return msg
+	}
+
 	if m.ShakeGestureOn() && mouse.X != m.LastMouseX {
 		return msg
 	}

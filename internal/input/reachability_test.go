@@ -109,7 +109,15 @@ func reachSections(t *testing.T) []bindingSection {
 		{name: "files", binds: k.Files, modes: bothModes, newOS: reachFilesViewOS},
 		{name: "copy_mode", binds: k.CopyMode, modes: bothModes, newOS: reachCopyModeOS},
 		{name: "review", binds: k.Review, modes: bothModes, newOS: reachReviewOS},
+		{name: "help", binds: k.Help, modes: bothModes, newOS: reachHelpOS},
 	}
+}
+
+func reachHelpOS(t *testing.T) *app.OS {
+	t.Helper()
+	o := reachOS(t)
+	o.ToggleHoverHelp()
+	return o
 }
 
 func reachQuickLookOS(t *testing.T) *app.OS {
@@ -212,8 +220,26 @@ func reachMailOS(t *testing.T) *app.OS {
 // handler can see them, and the eight negative controls that mutate a handler
 // all pass while the feature is dead.
 func TestEveryDefaultBindingReachesItsAction(t *testing.T) {
+	checkDefaultBindingsReach(t, false)
+}
+
+// TestHoverHelpShadowsNoDefaultBinding runs the same table with hover help up.
+// Hover help's keys are read ahead of every other route, so a default help key
+// that another section also binds takes that key from it for as long as the
+// explainer is up: the shifted arrows once stopped scrolling the pane in
+// terminal mode, moving by word in copy mode and reordering the rail. The help
+// section itself is left out, since it is the one being checked against.
+func TestHoverHelpShadowsNoDefaultBinding(t *testing.T) {
+	checkDefaultBindingsReach(t, true)
+}
+
+func checkDefaultBindingsReach(t *testing.T, helpUp bool) {
+	t.Helper()
 	k := config.DefaultConfig().Keybindings
 	for _, sec := range reachSections(t) {
+		if helpUp && sec.name == config.SectionHelp {
+			continue
+		}
 		for _, mode := range sec.modes {
 			for _, action := range sortedActions(sec.binds) {
 				for _, key := range sec.binds[action] {
@@ -223,6 +249,9 @@ func TestEveryDefaultBindingReachesItsAction(t *testing.T) {
 							t.Skipf("%s is bound ahead of its work (%s)", action, unit)
 						}
 						o := sec.newOS(t)
+						if helpUp && !o.HoverHelpOn() {
+							o.ToggleHoverHelp()
+						}
 						o.Mode = mode
 						if sec.leader {
 							o = pressKey(t, o, k.LeaderKey)
@@ -387,6 +416,7 @@ func TestReachabilityTableCoversEveryBindingSection(t *testing.T) {
 }
 
 var actionsWithNoDefaultBinding = map[string]string{
+	"toggle_hover_help":       "dock ? control and the command palette",
 	"path_preview":            "path menu row, and ctrl+click on a path",
 	"path_edit":               "path menu row",
 	"path_open_system":        "path menu row",
@@ -756,7 +786,7 @@ func TestTheDispatcherHandlesEveryAction(t *testing.T) {
 func TestEveryDescribedActionIsHandled(t *testing.T) {
 	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true, config.ActionCopyModeTop: true}
 	k := config.DefaultConfig().Keybindings
-	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Files, k.Lists, k.Review} {
+	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Files, k.Lists, k.Review, k.Help} {
 		for action := range section {
 			handled[action] = true
 		}

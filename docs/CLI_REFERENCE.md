@@ -6490,7 +6490,7 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 ```bash
 tuios server --listen ADDR [--authorized-keys FILE] [--hold DURATION]
 tuios server pin
-tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
+tuios server token create [--grants LIST] [--stream LIST] [--port LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
 tuios server token list
 tuios server token revoke ID
 ```
@@ -6506,7 +6506,8 @@ the pin by hand.
 `tuios server token create` makes an agent token: an agent or a script on
 another machine uses it in place of an SSH key, and gets only what it names.
 `--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
-`attach`, `transfer` and `forward`, `-s` binds the grants to one session
+`attach`, `transfer` and `forward`, `--port` limits `forward` to some ports
+(without it, `forward` reaches every port and needs `admin`), `-s` binds the grants to one session
 (every grant but `admin` needs it) and `--pane` limits typing to some panes
 of it. `--expires` is 1 hour by
 default, at most 30 days. A token that names nothing is refused. The token is
@@ -6537,6 +6538,9 @@ tuios connect HOST
 - `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output. On by default. `--state-sync=false` turns it off
 - `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does. The default is `on`, which shows it when the round trip is longer than 30 ms. `off` turns it off
 - `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
+- `--forward <port>`: Reach this TCP port on the loopback of the server from this machine, in place of an attach
+- `--local <port>`: With `--forward`, the port to listen on here, 0 for any free port (default: the same port when it is free)
+- `--addr-file <file>`: With `--forward`, also write the local address to this file once the forward listens
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.
