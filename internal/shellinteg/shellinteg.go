@@ -69,9 +69,21 @@ type file struct {
 	data []byte
 }
 
+//go:embed scripts/warm.zsh
+var zshWarmScript []byte
+
+//go:embed scripts/warm.bash
+var bashWarmScript []byte
+
+//go:embed scripts/warm.fish
+var fishWarmScript []byte
+
 var files = []file{
 	{"bash/tuios.bash", bashScript},
+	{"bash/warm.bash", bashWarmScript},
+	{"fish/warm.fish", fishWarmScript},
 	{"zsh/.zshenv", zshEnvScript},
+	{"zsh/warm.zsh", zshWarmScript},
 	{"zsh/tuios.zsh", zshScript},
 }
 
