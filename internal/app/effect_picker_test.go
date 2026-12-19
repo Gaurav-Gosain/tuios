@@ -38,7 +38,7 @@ func effectPickerOS(t *testing.T, w, h int) (*OS, *terminal.Window) {
 func pickerBody(t *testing.T, m *OS) string {
 	t.Helper()
 	content, _, _ := m.renderEffectPicker()
-	return stripANSIForTrace(content)
+	return stripANSIForTrace(kitPlain(m, "effectpicker", content))
 }
 
 // TestEffectsWithNoOpeningNeverHideTheScreen is the one claim on this panel
