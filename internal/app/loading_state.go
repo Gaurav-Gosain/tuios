@@ -1,12 +1,14 @@
 package app
 
 import (
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 type loadingShownMsg struct{}
@@ -38,22 +40,24 @@ func (m *OS) loadingFrameCmd() tea.Cmd {
 	return tea.Tick(due.Sub(now), func(time.Time) tea.Msg { return loadingShownMsg{} })
 }
 
-func (m *OS) emptyPanel(title string, preferredWidth, rows int, message string, detail []string, hint overlay.Hint, hints []overlay.Hint) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) emptyPanel(kind, title string, preferredWidth, rows int, message string, detail []string, hint overlay.Hint, hints []overlay.Hint) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
-	bg := pal.Surface
 	width := m.panelWidth(preferredWidth)
 	var wrapped []string
 	for _, d := range detail {
 		wrapped = append(wrapped, wrapPlain(d, max(width-4, 1))...)
 	}
-	e := overlay.Empty{Message: message, Detail: wrapped, Hint: hint}
-	rows, hints = m.panelBody(max(rows, len(wrapped)+4), 0, width, nil, hints)
-	panel := overlay.Panel{
-		Title: title,
-		Width: width,
-		Body:  strings.Join(e.Lines(width, rows, bg, pal), "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	rows, hints = m.kitPanelRows(max(rows, len(wrapped)+4), 0, true, false, false, m.listHints(hints))
+	p := kitPanel{Title: title, Width: width, Body: rows, Hints: hints, Boxed: kitBoxed(pal)}
+	content, geo := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		y := r.Y + max(0, (r.H-len(wrapped)-3)/2)
+		center := func(w int) int { return r.X + max(0, (r.W-w)/2) }
+		f.TextCut(center(min(ui.Width(message), r.W)), y, message, f.Style(ui.TextStrong, 0), r.W)
+		for i, d := range wrapped {
+			f.TextCut(center(min(ui.Width(d), r.W)), y+1+i, d, f.Style(ui.TextMuted, 0), r.W)
+		}
+		h := kit.Hint{Key: overlay.HintKey(hint.Key), Label: hint.Label}
+		kit.DrawHint(f, center(kit.HintWidth(h)), y+2+len(wrapped), h)
+	})
 	return content, geo, nil
 }

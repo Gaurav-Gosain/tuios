@@ -177,7 +177,11 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 		t.Fatalf("no palette on screen\n%s", term.Snapshot())
 	}
 	p.searchRow = p.titleRow + 2
-	if col, w := longestRuleRun(s.Line(p.titleRow + 3)); w >= 20 {
+	col, w := longestRuleRun(s.Line(p.titleRow + 3))
+	if ring, ringCol, ringW := fieldRingBottom(s, p.titleRow); w < 20 && ring == p.titleRow+3 {
+		col, w = ringCol, ringW
+	}
+	if w >= 20 {
 		p.ruleStart, p.ruleEnd = col, col+w
 		p.left, p.right = p.ruleStart-chromekit.DefaultPanelPadding, p.ruleEnd+chromekit.DefaultPanelPadding
 	} else {
@@ -369,11 +373,15 @@ func checkPillCaps(t *testing.T, term *tuitest.Terminal, s tuitest.Screen) {
 func check16(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, p palettePanel) {
 	t.Helper()
 	checkNoNavy(t, term, s)
+	top := p.titleRow - 1
+	if s.Cell(p.left, top).Content == "│" {
+		top--
+	}
 	corners := map[[2]int]string{
-		{p.left, p.titleRow - 1}:      "╭",
-		{p.right - 1, p.titleRow - 1}: "╮",
-		{p.left, p.selRow}:            "│",
-		{p.right - 1, p.selRow}:       "│",
+		{p.left, top}:           "╭",
+		{p.right - 1, top}:      "╮",
+		{p.left, p.selRow}:      "│",
+		{p.right - 1, p.selRow}: "│",
 	}
 	for at, want := range corners {
 		if got := s.Cell(at[0], at[1]).Content; got != want {
@@ -385,7 +393,7 @@ func check16(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, p palettePa
 			t.Fatalf("selected row cell (%d,%d) is not reverse video\n%s", x, p.selRow, term.SnapshotStyled())
 		}
 	}
-	for y := p.titleRow - 1; y <= p.bottomRow; y++ {
+	for y := top; y <= p.bottomRow; y++ {
 		for x := p.left; x < p.right; x++ {
 			c := s.Cell(x, y)
 			if c.Reverse {

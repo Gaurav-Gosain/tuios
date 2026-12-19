@@ -356,10 +356,11 @@ func (m *OS) RenderTapeManager() string {
 	}
 	dim := text(pal.FgDim)
 
-	title := "tapes"
+	title := "Tapes"
 	if m.TapeRecorder != nil && m.TapeRecorder.IsRecording() {
-		title = "recording " + m.TapeRecordingName
+		title = "Recording " + m.TapeRecordingName
 	}
+	note := ""
 
 	var lines []string
 	var hints []overlay.Hint
@@ -400,11 +401,11 @@ func (m *OS) RenderTapeManager() string {
 
 		if len(m.TapeManager.Files) == 0 {
 			lines = append(lines,
-				overlay.Style(bg).Foreground(pal.FgDim).Italic(true).Render("  No tapes recorded yet"))
+				overlay.Style(bg).Foreground(pal.FgDim).Italic(true).Render("No tapes recorded yet"))
 			break
 		}
 
-		rows, trimmed := m.panelBody(len(m.TapeManager.Files), len(lines)+1, width, nil, hints)
+		rows, trimmed := m.kitPanelRows(len(m.TapeManager.Files), len(lines), true, false, false, m.listHints(hints))
 		hints = trimmed
 		startIdx := m.TapeManager.List.Scroll
 		endIdx := min(startIdx+rows, len(m.TapeManager.Files))
@@ -413,19 +414,11 @@ func (m *OS) RenderTapeManager() string {
 			lines = append(lines, m.tapeFileRow(i, width, pal))
 		}
 		if len(m.TapeManager.Files) > rows {
-			lines = append(lines, "",
-				overlay.Style(bg).Foreground(pal.FgDim).Italic(true).
-					Render(fmt.Sprintf("  %d-%d of %d", startIdx+1, endIdx, len(m.TapeManager.Files))))
+			note = fmt.Sprintf("%d-%d of %d", startIdx+1, endIdx, len(m.TapeManager.Files))
 		}
 	}
 
-	panel := overlay.Panel{
-		Title: title,
-		Width: width,
-		Body:  clipStyledLines(strings.Join(lines, "\n"), width),
-		Hints: hints,
-	}
-	content, _ := panel.Render(pal)
+	content, _ := m.kitLinesPanel("tape-manager", title, width, lines, hints, note)
 	return content
 }
 
