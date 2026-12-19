@@ -185,6 +185,7 @@ export class Client {
   private nextID = 1n;
   private pending = new Map<bigint, Pending>();
   private events = new Map<bigint, Queue<Event>>();
+  private eventStreams = new Map<bigint, Stream>();
   private paneOutputs = new Queue<PaneOutput>();
   private lastRecv = Date.now();
   private pingSeq = 0n;
@@ -435,7 +436,7 @@ export class Client {
       await this.send(Type.VERB, Verb.encode(Verb.create({ id, name: "subscribe", params: body })));
       res = await withTimeout(p, timeoutMs ?? 60_000, "the verb subscribe");
     } catch (e) {
-      this.events.delete(id);
+      this.dropEvents(id);
       throw e;
     } finally {
       this.pending.delete(id);
@@ -443,18 +444,23 @@ export class Client {
     try {
       return new EventStream(q, verbValue("subscribe", res));
     } catch (e) {
-      this.events.delete(id);
+      this.dropEvents(id);
       throw e;
     }
   }
 
   private eventsQueue(id: bigint): Queue<Event> {
-    let q = this.events.get(id);
-    if (!q) {
-      q = new Queue<Event>();
-      this.events.set(id, q);
-    }
+    const q = new Queue<Event>();
+    this.events.set(id, q);
     return q;
+  }
+
+  // A failed subscribe ends its events stream. A stream that comes later
+  // finds no queue and acceptStream aborts it.
+  private dropEvents(id: bigint): void {
+    this.events.delete(id);
+    this.eventStreams.get(id)?.abort();
+    this.eventStreams.delete(id);
   }
 
   private async acceptStreams(): Promise<void> {
@@ -480,7 +486,13 @@ export class Client {
       return;
     }
     if (op.family === Family.EVENTS) {
-      const q = this.eventsQueue(op.transfer);
+      const id = op.transfer;
+      const q = this.events.get(id);
+      if (!q || this.eventStreams.has(id)) {
+        st.abort();
+        return;
+      }
+      this.eventStreams.set(id, st);
       try {
         for (;;) {
           const f = await r.read();
@@ -491,6 +503,10 @@ export class Client {
         // The stream ended early: the queue ends below.
       }
       q.end();
+      if (this.eventStreams.get(id) === st) {
+        this.eventStreams.delete(id);
+        this.events.delete(id);
+      }
     } else if (op.family === Family.PANE_OUTPUT) {
       try {
         this.paneOutputs.push(await PaneOutput.open(op, st, r));
@@ -498,9 +514,11 @@ export class Client {
         st.abort();
       }
     } else {
-      const e = ErrorMsg.create({ code: CODE_NOT_ALLOWED, message: "the client does not take this stream" });
+      // Spec 4.1: Error with code PROTOCOL, then close both sides. close()
+      // drops the unread bytes and gives them back to the connection window.
+      const e = ErrorMsg.create({ code: CODE_PROTOCOL, message: "the client does not take this stream" });
       await st.write(encodeFrame(Type.ERROR, ErrorMsg.encode(e))).catch(() => {});
-      await st.closeWrite().catch(() => {});
+      st.close();
     }
   }
 
@@ -538,7 +556,9 @@ export class Client {
   /** Open an input stream for pane (section 7.4). Inputs that log holds unacknowledged go first. */
   async openInput(pane: string, opts: { attach?: bigint; log?: InputLog } = {}): Promise<InputStream> {
     const st = await this.openStream(StreamOpen.create({ family: Family.INPUT, pane, transfer: opts.attach ?? 0n }));
-    return new InputStream(st, opts.log ?? new InputLog());
+    const log = opts.log ?? new InputLog();
+    log.bind(this.sessionId);
+    return new InputStream(st, log);
   }
 }
 
