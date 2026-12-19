@@ -11,8 +11,8 @@
 //
 // It is small on purpose. goldmark with its GFM extensions adds about 480 KB
 // to the tuios binary, and glamour, which also links every chroma lexer,
-// about 8.8 MB. This package and its layout cost about 94 KB, and code blocks are
-// highlighted by internal/diffview, which the binary already carries.
+// about 8.8 MB. This package and its layout cost about 94 KB. The caller
+// highlights code blocks: ui/kit's Code does it with tuios.dev/glint.
 //
 // Every bound is fixed: input past MaxBytes is cut at a line, nesting past
 // maxDepth is read as text, and the closer searches remember a failure, so

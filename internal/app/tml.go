@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -41,6 +42,12 @@ type tmlClient struct {
 	frameFired  bool
 	local       inboxVerbCall
 	far         tmlFar
+	settleWin   string
+	settleUntil time.Time
+	hoverWin    string
+	typedAt     time.Time
+	enterWin    string
+	enterAt     time.Time
 }
 
 // TMLClockMsg is the minute tick of the surfaces that call ago().
@@ -115,6 +122,9 @@ type tmlView struct {
 	sentView   []byte
 	viewAt     time.Time
 	viewDue    bool
+	byPerson   bool
+	armed      bool
+	eatRelease bool
 }
 
 func tmlParam(a tmlPaneAction, name string) string {
@@ -463,6 +473,9 @@ func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
 		return false
 	}
 	v.title, v.owner = p.Title, p.Owner
+	if p.ByPerson || m.tml.local != nil || m.tmlRanByPerson(p.Caller) {
+		v.byPerson = true
+	}
 	if p.Caller != "" {
 		v.caller = p.Caller
 	}
@@ -613,10 +626,16 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		v.palKey = key
 	}
 	placement := "pane"
+	var ground color.Color
+	loomGround := loom.GroundNone
 	if m.isTMLPopup(window) {
 		placement = "popup"
+		if pal := theme.UI(); overlay.Raised(pal) {
+			ground, loomGround = overlay.DialogGround(pal), "surface"
+		}
 	}
 	v.surface.SetPlacement(placement)
+	v.surface.SetGround(loomGround)
 	dx, dy, iw, ih := m.tmlInset(window)
 	fullW, fullH := cw, ch
 	cw, ch = max(iw, 1), max(ih, 1)
@@ -624,9 +643,12 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 	confirmText := ""
 	if v.confirm != nil {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
-			confirmText = m.tmlConfirmLine(v, cw)
+			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
 			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			if ground != nil {
+				ask = ask.Background(ground)
+			}
 			var lines []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
 				lines = append(lines, ask.Render(l))
@@ -645,21 +667,25 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 	if confirmText != "" && sh < ch {
 		out += "\n" + confirmText
 	}
-	out = tmldraw.Pad(out, dx, dy, fullW, fullH)
+	out = tmldraw.PadOn(out, dx, dy, fullW, fullH, ground)
 	cacheRender(window, out, 0, 0, dim)
 	return out
 }
 
 func (m *OS) tmlConfirmLine(v *tmlView, w int) string {
-	return tmlConfirmText(m.tmlQuestion(*v.confirm, w))
+	return tmlConfirmText(m.tmlQuestion(*v.confirm, w), nil)
 }
 
-func tmlConfirmText(lines []string) string {
+func tmlConfirmText(lines []string, ground color.Color) string {
 	pal := theme.UI()
-	ask := lipgloss.NewStyle().Foreground(pal.Warning).Bold(true)
-	plain := lipgloss.NewStyle().Foreground(pal.Fg)
-	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Bold(true)
-	dim := lipgloss.NewStyle().Foreground(pal.FgDim)
+	base := lipgloss.NewStyle()
+	if ground != nil {
+		base = base.Background(ground)
+	}
+	ask := base.Foreground(pal.Warning).Bold(true)
+	plain := base.Foreground(pal.Fg)
+	key := base.Foreground(pal.AccentBright).Bold(true)
+	dim := base.Foreground(pal.FgDim)
 	keys := key.Render("y") + dim.Render(" yes  ") + key.Render("n") + dim.Render(" no")
 	var out []string
 	for i, l := range lines {
@@ -721,7 +747,7 @@ func (m *OS) tmlPalette() *loom.Palette {
 // esc the surface does not use, with no value.
 func (m *OS) TMLKey(w *terminal.Window, key string) tea.Cmd {
 	v := m.tmlViewOf(w)
-	if v == nil || v.surface == nil {
+	if v == nil || v.surface == nil || m.tmlSettling(w) {
 		return nil
 	}
 	if v.confirm != nil {
@@ -792,6 +818,19 @@ func (m *OS) TMLMouse(w *terminal.Window, ev uv.MouseEvent) {
 		action = loom.Motion
 	}
 	lm := tmlLoomMouse(ev.Mouse(), action, dx, dy)
+	if action == loom.Press && lm.Button == loom.MouseLeft && m.tml.settleWin == w.ID {
+		m.tml.settleWin = ""
+	}
+	if lm.Button == loom.MouseLeft && !v.byPerson {
+		switch {
+		case action == loom.Press && !v.armed:
+			v.armed, v.eatRelease = true, true
+			return
+		case action == loom.Release && v.eatRelease:
+			v.eatRelease = false
+			return
+		}
+	}
 	if v.confirm != nil {
 		return
 	}
@@ -820,7 +859,7 @@ func tmlLoomMouse(mouse uv.Mouse, action loom.MouseAction, dx, dy int) loom.Mous
 }
 
 func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd {
-	if len(res.Changed) > 0 || res.View || len(res.Effects) > 0 {
+	if len(res.Changed) > 0 || res.View || len(res.Effects) > 0 || res.Redraw {
 		m.tmlRepaint(w, v)
 	}
 	roomW, roomH := m.tmlRoom(w, v)

@@ -103,7 +103,13 @@ type Palette struct {
 	// At is where the palette draws, for a host that places it. Zero centres
 	// it near the top of the screen over a scrim.
 	At cell.Rect
+	// Cursor says how the search field shows its caret, as on Input.
+	Cursor ui.CursorMode
+	// CursorStyle is the shape and the blink of the caret.
+	CursorStyle ui.CursorStyle
 
+	ed     behavior.TextEdit
+	blink  blink
 	query  string
 	col    behavior.Collection
 	list   behavior.List
@@ -131,7 +137,10 @@ func (p *Palette) Query() string { return p.query }
 
 // SetQuery replaces the text in the search field.
 func (p *Palette) SetQuery(q string) {
-	p.query = q
+	if q != p.ed.Value() {
+		p.ed.SetValue(q)
+	}
+	p.query = p.ed.Value()
 	p.dirty = true
 }
 
@@ -313,38 +322,39 @@ func (p *Palette) rowsShown() int {
 
 func (p *Palette) header(i int) bool { return i >= 0 && i < len(p.rows) && p.rows[i].item < 0 }
 
-func (p *Palette) edit(ev ui.Event) bool {
+var listKeys = []string{"up", "down", "ctrl+p", "ctrl+n", "pgup", "pgdown", "ctrl+b", "ctrl+f"}
+
+func (p *Palette) edit(ev ui.Event) (ui.Action, bool) {
+	p.ed.SingleLine = true
+	var r behavior.Result
 	switch {
-	case ev.Kind == ui.PasteEvent || ev.Printable():
-		for _, r := range ev.Text {
-			if r < ' ' {
-				continue
-			}
-			p.query = string(utf8.AppendRune([]byte(p.query), r))
-		}
-	case ev.Is("backspace", "ctrl+h"):
-		if p.query == "" {
-			return true
-		}
-		_, n := utf8.DecodeLastRuneInString(p.query)
-		p.query = p.query[:len(p.query)-n]
-	case ev.Is("ctrl+u"):
-		p.query = ""
-	case ev.Is("ctrl+w", "alt+backspace"):
-		q := p.query
-		for len(q) > 0 && q[len(q)-1] == ' ' {
-			q = q[:len(q)-1]
-		}
-		for len(q) > 0 && q[len(q)-1] != ' ' {
-			q = q[:len(q)-1]
-		}
-		p.query = q
+	case ev.Kind == ui.PasteEvent:
+		r = behavior.Result{Handled: true, Changed: p.ed.Paste(ev.Text)}
+	case ev.Is(listKeys...), p.ed.Empty() && ev.Is("home", "end"):
+		return ui.Action{}, false
 	default:
-		return false
+		r = p.ed.Key(ev.Key, ev.Text)
+	}
+	switch r.Intent {
+	case behavior.IntentCopy:
+		return ui.Action{Kind: ui.Copy, Text: p.ed.Clip()}, true
+	case behavior.IntentPaste:
+		return ui.Action{Kind: ui.Paste}, true
+	}
+	if !r.Handled {
+		return ui.Action{}, false
 	}
 	p.caret = 0
+	if !r.Changed && r.Intent != behavior.IntentCut {
+		return ui.Action{Kind: ui.Handled}, true
+	}
+	p.query = p.ed.Value()
 	p.dirty = true
-	return true
+	p.sync()
+	if r.Intent == behavior.IntentCut {
+		return ui.Action{Kind: ui.Cut, Text: p.ed.Clip()}, true
+	}
+	return ui.Action{Kind: ui.Change, Text: p.query}, true
 }
 
 // Update handles one event. Activate carries the item index; Select asks
@@ -372,9 +382,8 @@ func (p *Palette) Update(ev ui.Event) ui.Action {
 			}
 			return ui.Action{Kind: ui.Handled}
 		}
-		if p.edit(ev) {
-			p.sync()
-			return ui.Action{Kind: ui.Change, Text: p.query}
+		if a, ok := p.edit(ev); ok {
+			return a
 		}
 		if ev.Kind == ui.KeyEvent {
 			p.list.Update(ev, n)
@@ -481,7 +490,7 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	st := f.Style(paletteField, 0)
 	f.Fill(r, st)
-	f.Lips(r, down(f.G))
+	f.Lips(r, f.Well(f.G))
 	f.Set(r.X+1, r.Y, f.Glyph.Search, f.Style(paletteIcon, 0))
 	x := r.X + 3
 	shown, total := p.Count()
@@ -494,27 +503,63 @@ func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	cw := len(count)
 	f.Text(r.X+r.W-2-cw, r.Y, unsafeString(count), f.Style(paletteCount, 0), cw)
 	room := r.W - 3 - cw - 4
+	c := caretFor(f, true, p.Cursor, p.CursorStyle, &p.blink, p.ed.Ver())
 	if p.query == "" {
-		f.Set(x, r.Y, f.Glyph.Caret, f.Style(paletteCaret, 0))
+		if c.drawn {
+			c.past(f, x, r.Y)
+		}
 		f.TextCut(x+1, r.Y, p.Placeholder, f.Style(paletteHolder, 0), room-1)
-		f.Cursor(x, r.Y)
+		if c.terminal {
+			f.CursorStyled(x, r.Y, c.style)
+		}
 		return
 	}
-	if c := p.caret - 1; c >= 0 && c < len(p.query) {
-		n := f.Text(x, r.Y, p.query[:c], st, room-1)
-		f.Set(x+n, r.Y, f.Glyph.Caret, f.Style(paletteCaret, 0))
-		f.Cursor(x+n, r.Y)
-		f.Text(x+n+1, r.Y, p.query[c:], st, room-n-1)
+	if at := p.caret - 1; at >= 0 && at < len(p.query) {
+		n := f.Text(x, r.Y, p.query[:at], st, room-1)
+		if c.drawn {
+			f.Set(x+n, r.Y, f.Glyph.Caret, f.Style(paletteCaret, 0))
+		}
+		if c.terminal {
+			f.CursorStyled(x+n, r.Y, c.style)
+		}
+		f.Text(x+n+1, r.Y, p.query[at:], st, room-n-1)
 		return
 	}
+	p.drawQuery(f, x, r.Y, room, st, c)
+}
+
+func (p *Palette) drawQuery(f *ui.Frame, x, y, room int, st uint16, c caret) {
 	q := p.query
-	for over := ui.Width(q) - room + 1; over > 0 && len(q) > 0; over-- {
-		_, n := utf8.DecodeRuneInString(q)
-		q = q[n:]
+	if q != p.ed.Value() {
+		p.ed.SetValue(q)
 	}
-	n := f.Text(x, r.Y, q, st, room)
-	f.Set(x+n, r.Y, f.Glyph.Caret, f.Style(paletteCaret, 0))
-	f.Cursor(x+n, r.Y)
+	at := p.ed.Caret()
+	skip := 0
+	for ui.Width(q[skip:at])+1 > room && skip < at {
+		_, n := utf8.DecodeRuneInString(q[skip:])
+		skip += n
+	}
+	lo, hi, sel := p.ed.Selection()
+	lo, hi = max(lo, skip), max(hi, skip)
+	selSt := f.Style(slotInputSel, token.Selected|token.Focused)
+	w := room
+	n := f.Text(x, y, q[skip:lo], st, w)
+	if sel {
+		n += f.Text(x+n, y, q[lo:hi], selSt, w-n)
+		f.Text(x+n, y, q[hi:], st, w-n)
+	} else {
+		f.Text(x+n, y, q[lo:], st, w-n)
+	}
+	cx := x + ui.Width(q[skip:at])
+	switch {
+	case c.terminal:
+		f.CursorStyled(cx, y, c.style)
+	case c.drawn && !sel && at < len(q):
+		_, size := utf8.DecodeRuneInString(q[at:])
+		f.Text(cx, y, q[at:at+size], c.on(f), 2)
+	case c.drawn && !sel:
+		f.Set(cx, y, f.Glyph.Caret, f.Style(paletteCaret, 0))
+	}
 }
 
 func (p *Palette) drawRow(f *ui.Frame, i int, r cell.Rect) {

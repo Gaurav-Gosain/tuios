@@ -56,37 +56,37 @@
 |aaddddddddddddaeeeeeeeeeeeeeeeeeeeegggggggggggafffaa|
 |aadddaaaaaaaaaaeeeeeeeegggggggggggggggggggggggaaafaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhiaaaaaaaaaaaaaaaaaaaaaaaajjjjjaaaaaaaaaaaaaaaaaa|
-|aaaaijjjjjajjjjjajjjjjajjjjjajjjjjajjjjjaaaaaaaaaaaa|
-|aahhijjjjjajjjjjajjjjjajjjjjajjjjjajjjjjajjjjjaaaaaa|
-|aaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaa|
+|aahhgaaaaaaaaaaaaaaaaaaaaaaaaiiiiiaaaaaaaaaaaaaaaaaa|
+|aaaagiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaaaaaaaaaaaa|
+|aahhgiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaaaaaa|
+|aaaagggggggggggggggggggggggggggggggggggggggggggggaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeahhaajahhhaa|
-|aahhiaaaaaaajjjjjjjjjjjjaaaaajjjjjjjjjjjjjjjjjjjjjaa|
-|aaaaijjjjjjjjaaaaaaaaaajjjjjjaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhieeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaa|
-|aaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahhgaaaaaaajjjjjjjjjjjjaaaaajjjjjjjjjjjjjjjjjjjjjaa|
+|aaaagjjjjjjjjaaaaaaaaaajjjjjjaaaaaaaaaaaaaaaaaaaaaaa|
+|aahhgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaa|
+|aaaaggggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaaahaaaaaaaaaaaaaaaaaaaaahaaaaaaaaaaaaaaaaaaaaahaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhhiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkaaaaa|
-|aaaaaikkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
-|aaaahikkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
-|aaaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahhhgaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkaaaaa|
+|aaaaagkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
+|aaaahgkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
+|aaaaagggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddddajjjjjjjallaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aalllllaiiiiiiiammaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahieeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaaieeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahieeeeaeeeeaeeeeaaaaaaaaaaaeeeeaaaaaaeeeeaaaaaaaaa|
-|aaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahgeeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaageeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aahgeeeeaeeeeaeeeeaaaaaaaaaaaeeeeaaaaaaeeeeaaaaaaaaa|
+|aaagggggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaahaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaahhaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddammnneeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddammoonnaaaaaaaaaaaaaaaaaakkkeeeaaaaaaaaaaaaaaaa|
-|aaaaaahhaahhaaaaaaaaaaaaaaaajjpkkeeeeeaaaeaddaadddaa|
-|aaaaaammmnnnjjjoooeeeaaaaaajjjaaaaaaeeeaajadddadddaa|
+|aadddannooppaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aadddannqqooaaaaaaaaaaaaaaaaaakkkeeeaaaaaaaaaaaaaaaa|
+|aaaaaahhaahhaaaaaaaaaaaaaaaajjrkkeeeeeaaaeaddaadddaa|
+|aaaaaannnooosssqqqpppaaaaaajjjaaaaaaeeeaajadddadddaa|
 |aaaaaahaaaaaahaaaaaahaaaaaajjjaaaaaaeeeaakaddaadddaa|
-|aaaaaaaaaaaaaaaaaaaaaaaaaaaajjqeeeeeeeaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaajjteeeeeeeaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -103,20 +103,23 @@
 a: bg=panel
 b: fg=dim bg=panel bold
 c: bg=panel bold
-d: fg=dim bg=panel
-e: fg=accent-bright bg=panel
+d: fg={168 165 165 255} bg=panel
+e: fg={151 151 255 255} bg=panel
 f: fg=fg bg=panel
-g: fg=track bg=panel
-h: fg=mute bg=panel
-i: fg=edge bg=panel
-j: fg=info bg=panel
-k: fg=series3 bg=panel
-l: fg=fg bg=panel bold
-m: fg=heat1 bg=panel
-n: fg=heat2 bg=panel
-o: fg=heat4 bg=panel
-p: fg=series3 bg=info
-q: fg=info bg=accent-bright
+g: fg={68 67 78 255} bg=panel
+h: fg={119 117 122 255} bg=panel
+i: fg=info bg=panel
+j: fg={255 89 204 255} bg=panel
+k: fg={255 118 58 255} bg=panel
+l: fg=dim bg=panel
+m: fg=fg bg=panel bold
+n: fg={55 54 75 255} bg=panel
+o: fg={74 74 117 255} bg=panel
+p: fg={138 134 255 255} bg=panel
+q: fg={116 113 207 255} bg=panel
+r: fg={255 118 58 255} bg={255 89 204 255}
+s: fg={94 93 161 255} bg=panel
+t: fg={255 89 204 255} bg={151 151 255 255}
 === 256 52x50
 |                                                    |
 |  Seconds by package                                |
@@ -175,37 +178,37 @@ q: fg=info bg=accent-bright
 |aaddddddddddddaeeeeeeeeeeeeeeeeeeeegggggggggggafffaa|
 |aadddaaaaaaaaaaeeeeeeeegggggggggggggggggggggggaaafaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhiaaaaaaaaaaaaaaaaaaaaaaaajjjjjaaaaaaaaaaaaaaaaaa|
-|aaaaijjjjjajjjjjajjjjjajjjjjajjjjjajjjjjaaaaaaaaaaaa|
-|aahhijjjjjajjjjjajjjjjajjjjjajjjjjajjjjjajjjjjaaaaaa|
-|aaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaa|
+|aahhgaaaaaaaaaaaaaaaaaaaaaaaaiiiiiaaaaaaaaaaaaaaaaaa|
+|aaaagiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaaaaaaaaaaaa|
+|aahhgiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaiiiiiaaaaaa|
+|aaaagggggggggggggggggggggggggggggggggggggggggggggaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeahhaajahhhaa|
-|aahhiaaaaaaajjjjjjjjjjjjaaaaajjjjjjjjjjjjjjjjjjjjjaa|
-|aaaaijjjjjjjjaaaaaaaaaajjjjjjaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhieeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaa|
-|aaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahhgaaaaaaajjjjjjjjjjjjaaaaajjjjjjjjjjjjjjjjjjjjjaa|
+|aaaagjjjjjjjjaaaaaaaaaajjjjjjaaaaaaaaaaaaaaaaaaaaaaa|
+|aahhgeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaa|
+|aaaaggggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaaahaaaaaaaaaaaaaaaaaaaaahaaaaaaaaaaaaaaaaaaaaahaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahhhiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkaaaaa|
-|aaaaaikkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
-|aaaahikkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
-|aaaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahhhgaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaakkkkkkkkaaaaa|
+|aaaaagkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
+|aaaahgkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
+|aaaaagggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddddajjjjjjjallaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aalllllaiiiiiiiammaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahieeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaaieeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aahieeeeaeeeeaeeeeaaaaaaaaaaaeeeeaaaaaaeeeeaaaaaaaaa|
-|aaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaa|
+|aahgeeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaageeeeaeeeeaeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aahgeeeeaeeeeaeeeeaaaaaaaaaaaeeeeaaaaaaeeeeaaaaaaaaa|
+|aaagggggggggggggggggggggggggggggggggggggggggggggggaa|
 |aaaahaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaahhaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddaggmmeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aadddaggnnmmaaaaaaaaaaaaaaaaaakkkeeeaaaaaaaaaaaaaaaa|
-|aaaaaahhaahhaaaaaaaaaaaaaaaajjokkeeeeeaaaeaddaadddaa|
-|aaaaaagggmmmjjjnnneeeaaaaaajjjaaaaaaeeeaajadddadddaa|
+|aadddannooppaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aadddannqqooaaaaaaaaaaaaaaaaaakkkeeeaaaaaaaaaaaaaaaa|
+|aaaaaahhaahhaaaaaaaaaaaaaaaajjrkkeeeeeaaaeaddaadddaa|
+|aaaaaannnooosssqqqpppaaaaaajjjaaaaaaeeeaajadddadddaa|
 |aaaaaahaaaaaahaaaaaahaaaaaajjjaaaaaaeeeaakaddaadddaa|
-|aaaaaaaaaaaaaaaaaaaaaaaaaaaajjpeeeeeeeaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaajjteeeeeeeaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
@@ -222,19 +225,23 @@ q: fg=info bg=accent-bright
 a: bg=panel
 b: fg=dim bg=panel bold
 c: bg=panel bold
-d: fg=dim bg=panel
+d: fg=248 bg=panel
 e: fg=accent-bright bg=panel
 f: fg=fg bg=panel
-g: fg=success-tint bg=panel
-h: fg=mute bg=panel
-i: fg=edge bg=panel
-j: fg=info bg=panel
-k: fg=series3 bg=panel
-l: fg=fg bg=panel bold
-m: fg=accent-tint bg=panel
-n: fg=heat4 bg=panel
-o: fg=series3 bg=info
-p: fg=info bg=accent-bright
+g: fg=edge bg=panel
+h: fg=244 bg=panel
+i: fg=info bg=panel
+j: fg=206 bg=panel
+k: fg=warning bg=panel
+l: fg=dim bg=panel
+m: fg=fg bg=panel bold
+n: fg=surface bg=panel
+o: fg=60 bg=panel
+p: fg=141 bg=panel
+q: fg=98 bg=panel
+r: fg=warning bg=206
+s: fg=97 bg=panel
+t: fg=206 bg=accent-bright
 === 16 52x50
 |                                                    |
 |  Seconds by package                                |
@@ -289,41 +296,41 @@ p: fg=info bg=accent-bright
 --- styles
 |                                                    |
 |  aaaaaaabaabaaaaaaa                                |
-|  cc           ddddddddddddddddddddddddddddddd   e  |
-|  cccccccccccc dddddddddddddddddddd            eee  |
-|  ccc          dddddddd                          e  |
+|  cc           ddddddddddddddddddddddddddddddd      |
+|  cccccccccccc dddddddddddddddddddd                 |
+|  ccc          dddddddd                             |
 |                                                    |
-|  fff                        ggggg                  |
-|    fggggg ggggg ggggg ggggg ggggg ggggg            |
-|  fffggggg ggggg ggggg ggggg ggggg ggggg ggggg      |
-|    fffffffffffffffffffffffffffffffffffffffffffff   |
+|  ccc                        eeeee                  |
+|    ceeeee eeeee eeeee eeeee eeeee eeeee            |
+|  ccceeeee eeeee eeeee eeeee eeeee eeeee eeeee      |
+|    ccccccccccccccccccccccccccccccccccccccccccccc   |
 |                                                    |
-|  aaaaaaa                              d ff  g fff  |
-|  fff       gggggggggggg     ggggggggggggggggggggg  |
-|    fgggggggg          gggggg                       |
-|  fffddddddddddddddddddddddddddddddddddddddddddddd  |
-|    ffffffffffffffffffffffffffffffffffffffffffffff  |
-|     f                     f                     f  |
+|  aaaaaaa                              d cc  f ccc  |
+|  ccc       ffffffffffff     fffffffffffffffffffff  |
+|    cffffffff          ffffff                       |
+|  cccddddddddddddddddddddddddddddddddddddddddddddd  |
+|    cccccccccccccccccccccccccccccccccccccccccccccc  |
+|     c                     c                     c  |
 |                                                    |
-|  ffff                                 hhhhhhhh     |
-|     fhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh  |
-|    ffhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh  |
-|     fffffffffffffffffffffffffffffffffffffffffffff  |
+|  cccc                                 gggggggg     |
+|     cgggggggggggggggggggggggggggggggggggggggggggg  |
+|    ccgggggggggggggggggggggggggggggggggggggggggggg  |
+|     ccccccccccccccccccccccccccccccccccccccccccccc  |
 |                                                    |
-|  ccccc ggggggg ii                                  |
+|  hhhhh eeeeeee ii                                  |
 |                                                    |
-|  ffdddd dddd dddd                                  |
-|   fdddd dddd dddd                                  |
-|  ffdddd dddd dddd           dddd      dddd         |
-|   fffffffffffffffffffffffffffffffffffffffffffffff  |
-|    f                                           ff  |
+|  ccdddd dddd dddd                                  |
+|   cdddd dddd dddd                                  |
+|  ccdddd dddd dddd           dddd      dddd         |
+|   ccccccccccccccccccccccccccccccccccccccccccccccc  |
+|    c                                           cc  |
 |                                                    |
-|  ccc jjggdd                                        |
-|  ccc jjkkgg                  hhhddd                |
-|      ff  ff                gglhhddddd   d cc  ccc  |
-|      jjjgggmmmkkkddd      ggg      ddd  g ccc ccc  |
-|      f      f      f      ggg      ddd  h cc  ccc  |
-|                            ggnddddddd              |
+|  ccc ccjjdd                                        |
+|  ccc cckkjj                  gggddd                |
+|      cc  cc                fflggddddd   d cc  ccc  |
+|      cccjjjeeekkkddd      fff      ddd  f ccc ccc  |
+|      c      c      c      fff      ddd  g cc  ccc  |
+|                            ffmddddddd              |
 |                              dddddd                |
 |                                                    |
 |                                                    |
@@ -339,18 +346,17 @@ p: fg=info bg=accent-bright
 |                                                    |
 a: fg=dim bold
 b: bold
-c: fg=dim
+c: fg=mute
 d: fg=accent-bright
-e: fg=fg
-f: fg=mute
-g: fg=info
-h: fg=success
+e: fg=info
+f: fg=success
+g: fg=warning
+h: fg=dim
 i: fg=fg bold
 j: fg=heat1
 k: fg=accent
-l: fg=success bg=info
-m: fg=heat3
-n: fg=info bg=accent-bright
+l: fg=warning bg=success
+m: fg=success bg=accent-bright
 === ascii 52x50
 |                                                    |
 |  Seconds by package                                |
@@ -434,10 +440,10 @@ n: fg=info bg=accent-bright
 |                                                    |
 |                                                    |
 |                                                    |
+|      bbccdd                                        |
+|      bbeecc                                        |
 |                                                    |
-|                                                    |
-|                                                    |
-|                                                    |
+|      bbbcccfffeeeddd                               |
 |                                                    |
 |                                                    |
 |                                                    |
@@ -454,3 +460,8 @@ n: fg=info bg=accent-bright
 |                                                    |
 |                                                    |
 a: bold
+b: fg=8
+c: fg=4
+d: fg=13
+e: fg=5
+f: fg=12

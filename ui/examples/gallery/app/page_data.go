@@ -78,7 +78,7 @@ func statusTone(s string) ui.Tone {
 }
 
 var (
-	demoDot  = ui.DefineSlot("gallery.status.dot", ui.Spec{Fg: ui.Text, Bg: ui.Fill})
+	demoDot  = ui.DefineSlot("gallery.status.dot", ui.Spec{Fg: ui.Mark, Bg: ui.Fill})
 	demoIdle = ui.DefineSlot("gallery.status.idle", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
 )
 

@@ -16,16 +16,7 @@ import (
 const multiClickSlop = 1
 
 func registerClick(win *terminal.Window, termX, termY int, interval time.Duration) int {
-	near := termY == win.LastClickY && abs(termX-win.LastClickX) <= multiClickSlop
-	if !near || time.Since(win.LastClickTime) > interval || win.ClickCount >= 3 {
-		win.ClickCount = 1
-	} else {
-		win.ClickCount++
-	}
-	win.LastClickTime = time.Now()
-	win.LastClickX = termX
-	win.LastClickY = termY
-	return win.ClickCount
+	return win.Clicks.Press(termX, termY, time.Now(), interval)
 }
 
 func beginMouseSelection(cm *terminal.CopyMode, window *terminal.Window, screenX, screenY, clicks int, s *config.Settings) {
@@ -112,7 +103,7 @@ func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {
 
 	inVisual := cm.State.InVisual()
 	moved := cm.VisualStart != cm.VisualEnd
-	deliberate := moved || window.ClickCount >= 2
+	deliberate := moved || window.Clicks.N >= 2
 
 	if !inVisual || !deliberate {
 		cm.State = terminal.CopyModeNormal
@@ -129,7 +120,7 @@ func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {
 		return nil
 	}
 
-	if o.SelectionDragged || window.ClickCount < 2 {
+	if o.SelectionDragged || window.Clicks.N < 2 {
 		return tea.Batch(o.CopyToClipboard(text), o.SaveToPasteBuffers(text))
 	}
 	return o.DeferCopyToClipboard(text, remainingClickWindow(window, o.DoubleClickWindow()))
@@ -148,7 +139,7 @@ func selectionText(window *terminal.Window) string {
 }
 
 func remainingClickWindow(window *terminal.Window, interval time.Duration) time.Duration {
-	return interval - time.Since(window.LastClickTime)
+	return interval - time.Since(window.Clicks.At)
 }
 
 func endImplicitSelection(window *terminal.Window) {
