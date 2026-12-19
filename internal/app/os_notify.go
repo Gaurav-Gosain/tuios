@@ -253,6 +253,31 @@ func queueNotification(live []Notification, n Notification, now time.Time) []Not
 	return append(live, n)
 }
 
+func (m *OS) lastNotificationID() string {
+	if n := len(m.Notifications); n > 0 {
+		return m.Notifications[n-1].ID
+	}
+	return ""
+}
+
+func (m *OS) sinkNotification(before string, since time.Time) {
+	n := len(m.Notifications)
+	if n < 2 || m.Notifications[n-1].ID == before {
+		return
+	}
+	last := m.Notifications[n-1]
+	i := n - 1
+	for i > 0 && m.Notifications[i-1].StartTime.After(since) {
+		i--
+	}
+	if i == n-1 {
+		return
+	}
+	copy(m.Notifications[i+1:], m.Notifications[i:n-1])
+	m.Notifications[i] = last
+	m.MarkAllDirty()
+}
+
 // ToggleLogViewer shows or hides the log overlay. Opening it lands on the
 // newest entries: left at its last position, or at the top of the buffer, the
 // viewer shows the oldest thing it holds, which is exactly the wrong place to

@@ -86,6 +86,7 @@ type upgradeOffer struct {
 type (
 	upgradeProbeMsg struct {
 		client, daemon, binary, version string
+		at                              time.Time
 	}
 	upgradeCheckMsg struct {
 		gen   int
@@ -123,9 +124,10 @@ func (m *OS) warnOnBuildMismatch() tea.Cmd {
 		m.ShowNotification(remoteMismatchText(m.daemonMachine(), daemonBuild, clientBuild), "warning", 2*m.Settings.NotificationDuration)
 		return nil
 	}
+	at := time.Now()
 	return func() tea.Msg {
 		bin, v, _ := release.NewestInstalled()
-		return upgradeProbeMsg{client: clientBuild, daemon: daemonBuild, binary: bin, version: v}
+		return upgradeProbeMsg{client: clientBuild, daemon: daemonBuild, binary: bin, version: v, at: at}
 	}
 }
 
@@ -190,6 +192,8 @@ func (m *OS) handleUpgradeProbe(msg upgradeProbeMsg) {
 			kind = offerNone
 		}
 	}
+	before := m.lastNotificationID()
+	defer m.sinkNotification(before, msg.at)
 	o := &m.upgradeOffer
 	*o = upgradeOffer{kind: kind, daemon: msg.daemon, client: msg.client, to: msg.version, binary: msg.binary, ordered: ordered, gen: o.gen + 1}
 	how := func(what string) string {

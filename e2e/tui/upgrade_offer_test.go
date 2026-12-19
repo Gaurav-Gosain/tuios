@@ -216,6 +216,51 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 	}
 }
 
+// TestUpgradeOfferLeavesKeysToTheApp: the version toast is passive. The
+// client decides what to offer after it runs --version on the tuios on PATH,
+// which takes 5 seconds here. A mode key pressed meanwhile reaches the app,
+// and its notice stays on top when the toast arrives under it. The toast
+// that buried the newer mode notice failed the mixed-versions test, where
+// the dock never said "Window management mode".
+func TestUpgradeOfferLeavesKeysToTheApp(t *testing.T) {
+	requireReal(t, "the client runs the installed tuios to read its version")
+	older, newer := olderTuios(t), newerTuios(t)
+	base := t.TempDir()
+	writeConfig(t, base, "[notifications]\nduration = 60\n")
+	daemonOn(t, base, older)
+	const sess = "e2e-offer-keys"
+	newCommandWindow(t, base, sess, "shell", false, "sh")
+
+	slow, err := runScratchDir("tuios-e2e-slow-path")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nsleep 5\nexec " + posixQuote(newer) + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(slow, "tuios"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append([]string{"PATH=" + slow + string(os.PathListSeparator) + os.Getenv("PATH")}, handoffTestEnv()...)
+	term := startIn(t, base, startOpts{cols: 150, rows: 40, args: []string{"attach", sess}, wrap: runAs(newer), env: env, daemonDefault: true})
+	if err := term.WaitForText("shell", bootTimeout); err != nil {
+		t.Fatalf("the client never drew the pane: %v\n%s", err, term.Snapshot())
+	}
+	windowManagementMode(t, term)
+	queued := func(s tuitest.Screen) bool {
+		_, rows := s.Size()
+		line := s.Line(rows - 1)
+		return strings.Contains(line, "+1") || strings.Contains(line, "older version")
+	}
+	if err := term.WaitFor(queued, bootTimeout); err != nil {
+		t.Fatalf("ASSERTION: the version toast never arrived: %v\n%s", err, term.Snapshot())
+	}
+	dock := term.Screen()
+	_, rows := dock.Size()
+	if line := dock.Line(rows - 1); !strings.Contains(line, "Window management mode") || strings.Contains(line, "older version") {
+		t.Fatalf("ASSERTION: the version toast covers the newer mode notice:\n%s", term.Snapshot())
+	}
+	enterTerminalMode(t, term)
+}
+
 // TestUpgradeOfferRestartsThisWindow is the other way round: the daemon runs
 // the newer build, and the newer build is installed on PATH, while this
 // client runs the older one. The toast offers to restart this window on the
