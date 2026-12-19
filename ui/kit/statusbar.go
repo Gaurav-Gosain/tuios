@@ -12,7 +12,7 @@ var (
 	statusBar    = ui.DefineSlot("statusbar", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
 	statusStrong = ui.DefineSlot("statusbar.text", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
 	statusKey    = ui.DefineSlot("statusbar.key", ui.Spec{Bg: ui.Step, Fg: ui.Ink})
-	statusDot    = ui.DefineSlot("statusbar.dot", ui.Spec{Bg: ui.Fill, Fg: ui.Text})
+	statusDot    = ui.DefineSlot("statusbar.dot", ui.Spec{Bg: ui.Fill, Fg: ui.Mark})
 	statusPill   = ui.DefineSlot("statusbar.pill", ui.Spec{Bg: ui.Solid, Fg: ui.OnSolid, Tone: ui.Accent})
 	statusCap    = ui.DefineSlot("statusbar.pill.cap", ui.Spec{Bg: ui.Fill, Fg: ui.Solid, Tone: ui.Accent})
 )

@@ -30,6 +30,7 @@ func (d *ActionDispatcher) registerPrefixTreeHandlers() {
 			"left": {-step, 0}, "right": {step, 0}, "up": {0, -step}, "down": {0, step},
 		} {
 			d.Register("resize_pane_"+name+"_"+strconv.Itoa(step), makeResizeStepHandler(dx[0], dx[1]))
+			d.Register("move_divider_"+name+"_"+strconv.Itoa(step), makeMoveDividerHandler(dx[0], dx[1]))
 		}
 	}
 
@@ -106,6 +107,13 @@ func makeResizeStepHandler(dx, dy int) ActionHandler {
 		if dy != 0 {
 			o.ResizeFocusedWindowHeight(dy)
 		}
+		return o, nil
+	}
+}
+
+func makeMoveDividerHandler(dx, dy int) ActionHandler {
+	return func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		o.MoveFocusedDivider(dx, dy)
 		return o, nil
 	}
 }

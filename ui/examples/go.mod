@@ -5,12 +5,12 @@ go 1.27
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
-	tuios.dev/cell v0.0.0-20261218160740-25cac0f533f0
-	tuios.dev/plot v0.2.3-0.20261218162425-b5431fa9ad6f
+	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
+	tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261218162425-b5431fa9ad6f
-	tuios.dev/ui/chart v0.0.0-20261218162528-8616df664e11
-	tuios.dev/ui/tea v0.0.0-20261217144307-8f6bb017880c
+	tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b
+	tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36
+	tuios.dev/ui/tea v0.0.0-20261218223932-ef10ef1b2f36
 )
 
 require (
@@ -32,5 +32,7 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 )

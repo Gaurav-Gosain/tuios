@@ -132,3 +132,26 @@ func BenchmarkFrameDraw(b *testing.B) {
 		f.End()
 	}
 }
+
+// TestBeginResetsAFullStyleTable fills the style table past the budget and
+// checks that the next Begin starts a new generation with a small table.
+func TestBeginResetsAFullStyleTable(t *testing.T) {
+	f := NewFrame(4, 1, fitted(t, token.TrueColor))
+	f.Begin(time.Unix(0, 0))
+	for i := range StyleBudget + 10 {
+		f.Buf.Tab.Style(cell.Style{Fg: cell.RGB(uint8(i), uint8(i>>8), 1)})
+	}
+	f.End()
+	gen := f.Buf.Tab.Gen()
+	f.Begin(time.Unix(1, 0))
+	if f.Buf.Tab.Gen() == gen {
+		t.Fatal("Begin kept a table past the style budget")
+	}
+	if n := f.Buf.Tab.Styles(); n > 64 {
+		t.Fatalf("the table holds %d styles after Begin, want a fresh table", n)
+	}
+	f.Begin(time.Unix(2, 0))
+	if f.Buf.Tab.Gen() != gen+1 {
+		t.Fatal("Begin reset a table inside the budget")
+	}
+}

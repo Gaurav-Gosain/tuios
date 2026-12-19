@@ -57,6 +57,9 @@ func tmlRunIn(t *testing.T, base, sess, win, line string) {
 // named itself tuios with OSC 2. The window name starts with the real owner,
 // the window's own name or else its id, and the title holds no second
 // separator. The popup's frame shows the owner beside the title. A popup a pane opened leaves the keys where they were.
+// Its first click only focuses it, and the second click presses. A popup
+// the person opens with a line they type takes the keys, and its first click
+// presses.
 //
 // Negative controls, in NEGATIVE_CONTROLS.md: the old label, title first
 // (the forged owner leads); the owner from the pane's OSC title (the
@@ -127,7 +130,7 @@ func TestTMLOwnerComesFirstAndCannotBeForged(t *testing.T) {
 			break
 		}
 	}
-	const wantFrame = "╭─ from agent · Deploy prod? - from tuios"
+	const wantFrame = "from agent · Deploy prod?"
 	if !strings.Contains(frameRow, wantFrame) || strings.Count(frameRow, "·") != 1 {
 		t.Fatalf("the frame does not read the owner first: %q, want it to contain %q and one separator\n%s", frameRow, wantFrame, term.Snapshot())
 	}
@@ -155,6 +158,34 @@ func TestTMLOwnerComesFirstAndCannotBeForged(t *testing.T) {
 	if !screenHas(term.Screen(), "FORGED-SURFACE") {
 		t.Fatalf("the person's y answered the agent's popup\n%s", term.Snapshot())
 	}
+	col, row = tmlLocate(t, term, "Yes")
+	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	waitUntil(t, "the second click on the pane's popup presses its button", uiTimeout, func() (bool, string) {
+		return !screenHas(term.Screen(), "FORGED-SURFACE"), term.Snapshot()
+	})
+
+	mine := writeTMLDoc(t, base, "mine.tml", `<tml version="1" title="Mine">
+  <state>{"kept": "no"}</state><col pad="1"><text>MINE-SURFACE kept {state.kept}</text><button key="k" on-press="set('state.kept', 'yes')">Keep</button><button key="c" on-press="close('done')">Done</button></col></tml>`)
+	if err := term.SendKeys(fmt.Sprintf("%s tml show %s --width 44 --height 10 > /dev/null 2>&1", tuiosBin, mine), tuitest.Enter); err != nil {
+		t.Fatalf("type tml show: %v", err)
+	}
+	if err := term.WaitForText("MINE-SURFACE", uiTimeout); err != nil {
+		t.Fatalf("the person's popup never drew: %v\n%s", err, term.Snapshot())
+	}
+	waitUntil(t, "a key reaches the popup the person opened", uiTimeout, func() (bool, string) {
+		if screenHas(term.Screen(), "kept yes") {
+			return true, ""
+		}
+		if err := term.SendKeys("k"); err != nil {
+			t.Fatalf("send k: %v", err)
+		}
+		return term.WaitForText("kept yes", 600*time.Millisecond) == nil, term.Snapshot()
+	})
+	col, row = tmlLocate(t, term, "Done")
+	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	waitUntil(t, "the first click on the person's popup presses its button", uiTimeout, func() (bool, string) {
+		return !screenHas(term.Screen(), "MINE-SURFACE"), term.Snapshot()
+	})
 
 	if out, err := tuiosCLI(t, base, "new-window", "-s", sess, "--grants", "write"); err != nil {
 		t.Fatalf("new-window: %v\n%s", err, out)

@@ -2,6 +2,7 @@ package loom
 
 import (
 	"strconv"
+	"strings"
 
 	"tuios.dev/tml"
 )
@@ -81,7 +82,7 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 	b.pad = parsePad(n.AttrString("pad"))
 	b.gap = s.count(n, "gap", vars, 0, 0, 100)
 	if _, set := n.Attr("gap"); !set && n.Type == "form" {
-		b.gap = 1
+		b.gap, b.formGap = 1, true
 	}
 	b.grow = s.count(n, "grow", vars, 0, 0, 100)
 	b.collapse = s.count(n, "collapse", vars, 0, 0, 100)
@@ -103,6 +104,8 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 		b.w = s.buildList(b, vars)
 	case "card":
 		b.w = s.buildCard(b, vars)
+	case "field":
+		b.w = s.buildFieldBox(b, vars)
 	case "tabs":
 		b.w = s.buildTabs(b, vars)
 	case "modal":
@@ -144,8 +147,15 @@ func (s *Surface) formValues(form *tml.Node, formPtr string, vars map[string]any
 		if v == nil {
 			v, _ = s.value(n, "value", vars)
 		}
-		if str, ok := v.(string); ok && (n.Type == "toggle" || n.Type == "checkbox") {
-			v = str == "true"
+		if str, ok := v.(string); ok {
+			switch n.Type {
+			case "toggle", "checkbox":
+				v = str == "true"
+			case "slider", "number":
+				v = numberOf(str, 0)
+			case "tags":
+				v = tagList(strings.FieldsFunc(str, func(r rune) bool { return r == '\n' }))
+			}
 		}
 		out[name] = v
 		return true

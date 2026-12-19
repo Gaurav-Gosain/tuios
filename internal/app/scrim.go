@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -257,7 +258,7 @@ func (m *OS) scrimToward() color.Color {
 
 func (m *OS) scrimDialogGround(canvas *frameCanvas, r image.Rectangle, dim int) {
 	r = r.Intersect(canvas.Bounds())
-	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 {
+	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 || overlay.Raised(theme.UI()) {
 		return
 	}
 	ground := canvas.styleOf(r.Min.X, r.Min.Y).Bg

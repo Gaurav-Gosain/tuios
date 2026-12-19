@@ -5,6 +5,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	uimotion "tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -33,7 +34,11 @@ func (c *canvas) kit(r Rect, g token.Ground, st token.State) (*ui.Frame, ui.Ctx,
 	if r.Empty() {
 		return nil, ui.Ctx{}, false
 	}
-	f.Begin(time.Time{})
+	f.Begin(c.now)
+	f.Motion = uimotion.Off
+	if c.live {
+		f.Motion = uimotion.Full
+	}
 	prev := f.Clip(cell.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()})
 	f.On(g, st)
 	if c.cells != nil {

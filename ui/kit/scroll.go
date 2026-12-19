@@ -5,12 +5,12 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
-	"tuios.dev/ui/token"
 )
 
 var (
 	scrollThumb = ui.DefineSlot("scroll.thumb", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
 	scrollTrack = ui.DefineSlot("scroll.track", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
+	scrollHover = ui.DefineSlot("scroll.thumb.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Strong})
 	scrollDrag  = ui.DefineSlot("scroll.thumb.drag", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 )
 
@@ -56,14 +56,13 @@ func drawBar(f *ui.Frame, r cell.Rect, sc *behavior.Scroll, at float64, drag boo
 	f.Region(hit.Region{Rect: r, ID: id, Kind: hit.Handle, Cursor: hit.CursorPointer})
 	hover := f.Hovered(id) || drag
 	g := glyph(f)
-	var st token.State
-	if hover {
-		st = token.Hover
-	}
 	track := f.Style(scrollTrack, 0)
-	thumb := f.Style(scrollThumb, st)
-	if drag {
+	thumb := f.Style(scrollThumb, 0)
+	switch {
+	case drag:
 		thumb = f.Style(scrollDrag, 0)
+	case hover:
+		thumb = f.Style(scrollHover, 0)
 	}
 	start, size := sc.Thumb(r.H, at)
 	for i := range r.H {

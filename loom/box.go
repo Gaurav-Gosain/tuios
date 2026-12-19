@@ -79,6 +79,7 @@ type box struct {
 	minW, maxW, minH, maxH size
 	pad                    [4]int
 	gap, grow              int
+	formGap                bool
 	collapse               int
 	align, justify         string
 
