@@ -136,10 +136,10 @@ func linkMain(args []string) {
 	runtime.UnlockOSThread()
 	for _, c := range [][]string{
 		{"ip", "addr", "add", "10.9.0.1/24", "dev", "wana"},
-		{"ip", "link", "set", "wana", "up"},
+		{"ip", "link", "set", "wana", "up", "txqueuelen", "10000"},
 		{"nsenter", "--net=" + *ns, "ip", "link", "set", "lo", "up"},
 		{"nsenter", "--net=" + *ns, "ip", "addr", "add", "10.9.0.2/24", "dev", "wanb"},
-		{"nsenter", "--net=" + *ns, "ip", "link", "set", "wanb", "up"},
+		{"nsenter", "--net=" + *ns, "ip", "link", "set", "wanb", "up", "txqueuelen", "10000"},
 	} {
 		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 			log.Fatalf("%v: %v: %s", c, err, out)
@@ -158,7 +158,7 @@ func linkMain(args []string) {
 		line := make(chan pkt, 1<<16)
 		go func() {
 			for p := range line {
-				if w := time.Until(p.at); w > 0 {
+				if w := time.Until(p.at); w > time.Millisecond {
 					time.Sleep(w)
 				}
 				if down(time.Now()) {
