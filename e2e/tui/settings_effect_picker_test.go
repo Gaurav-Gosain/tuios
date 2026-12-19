@@ -29,10 +29,6 @@ func pickerSpan(s tuitest.Screen) (start, end int, ok bool) {
 	return pickerSpanLines(lines)
 }
 
-// pickerSpanLines finds the picker's columns from the edge under its title:
-// the field's top lip, or the divider an older panel drew there. Only a run
-// that covers the title's first column counts, so a rule elsewhere on the
-// screen or a line of preview particles cannot stand in for it.
 func pickerSpanLines(lines []string) (start, end int, ok bool) {
 	for y, raw := range lines {
 		at := strings.Index(raw, pickerTitle)
