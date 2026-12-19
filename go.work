@@ -62,4 +62,4 @@ replace tuios.dev/loom v0.2.3-0.20261219082229-cb4d6eab1e66 => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20261219082327-2df165733629 => ./ui/cli
 
-replace tuios.dev/trp v0.0.0-20261219165418-8ce971dc04ca => ./trp
+replace tuios.dev/trp v0.0.0-20261219201958-c480b788bf51 => ./trp
