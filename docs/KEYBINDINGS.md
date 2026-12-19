@@ -722,11 +722,30 @@ sessions on the machines in `[hosts]` are in the tree too. The action is
 | `enter` | Go to the row: the session, the workspace and the pane |
 | `/` | Search |
 | `v` | Change the layout: tree, flat, cards |
-| `esc`, `q` | Close the navigator |
+| `m` | Mark the pane or workspace under the cursor to move, or take the mark off |
+| `p` | Move the marked pane or workspace to the row under the cursor |
+| `u` | Undo the last move, for the last 20 moves while the navigator is open |
+| `esc` | Take the mark off, then close the navigator |
+| `q` | Close the navigator |
 
 The navigator has three boxes. Search is at the top and shows how many panes
 match, as `3/7`. Panes is the list. Preview shows the screen of the pane under
 the cursor, in the colors of that pane.
+
+A marked pane or workspace can be moved to a pane, a workspace or a session in
+the tree, in another session on the same machine too. The move uses the verbs
+of `tuios move-window`, `tuios set-workspace-name` and `tuios set-workspace-order`, so the keys and the CLI
+do the same. Before you press `p`, Preview says where it lands. A pane lands
+beside the pane it is moved to, or on the workspace it is moved to, or on the
+workspace a session shows. A workspace moved to a session always lands as a new
+workspace in the first free slot of that session, with its name and all its
+panes together, and the preview says `new workspace` and the room left, as
+`3/9 ws`. A session with all its workspaces in use (nine by default) refuses it. A workspace
+moved to a workspace of another session merges into it, and the preview says
+`merges`. In the same session it is a reorder. A pane that runs on another
+machine, or that shows a TML surface, cannot leave its session, and a
+workspace that holds one does not move at all. A workspace that a move empties closes up in the daemon and its name goes with it, and `u` gives the workspace its place and name back. Flat, cards and search list
+panes only, so they move panes only.
 
 The list has three layouts. Tree shows the sessions, their workspaces and their
 panes. Flat shows one row for each pane, with its session and workspace. Cards
@@ -1064,6 +1083,63 @@ machine. When the pane runs on another machine, tuios copies the file to the
 cache here first and opens a read-only copy. A change to the copy does not
 go back to the other machine. This action has no default key. Bind it, or
 run it from the command palette.
+
+## Hover help
+
+Hover help has no default key. To turn it on or off, run `toggle_hover_help`
+from the command palette, or click the `?` control on the dock. To bind a key,
+add `toggle_hover_help = ["h"]` to `[keybindings.prefix_mode]`. Hover help
+explains one part of the screen at a time. The explanation shows next to that
+part, above or below it, with no border. It says what the part is for, what it
+can show, the keys that act on it and the `tuios` commands that change it. A
+key that cannot act now is greyed out. The action is `toggle_hover_help`.
+
+Move the pointer over a part to explain it. The explanation follows the
+pointer, and starts on the part under the pointer. The help keys walk without
+the mouse:
+
+| Key | Action | What it does |
+|-----|--------|--------------|
+| `Ctrl+Alt+Right` | `help_next` | Explain the next component |
+| `Ctrl+Alt+Left` | `help_prev` | Explain the previous component |
+| `Ctrl+Alt+Down` | `help_deeper` | Go into the component's parts, then to the next part |
+| `Ctrl+Alt+Up` | `help_shallower` | Go to the previous part, then out to the component |
+| `Ctrl+Alt+PgUp` | `help_scroll_up` | Scroll a long explanation up |
+| `Ctrl+Alt+PgDown` | `help_scroll_down` | Scroll a long explanation down |
+| `Alt+Shift+H` | `help_keys` | Show every key of the part, and back |
+
+Hover help does not take the keyboard. Every other key, `esc` included, goes
+to the pane or to the open panel as usual, and so does a help key while a panel,
+hints mode or the leader has the keyboard. While hover help is up, its keys
+come before every other binding, so no default help key is one that another
+table binds: the shifted arrows still scroll the pane, move by word in copy
+mode and reorder the rail. Some host terminals and desktops keep `Ctrl+Alt`
+with the arrows for themselves, Ghostty on Linux among them. Bind other keys
+there. A click goes to what it lands on. A click on the explanation does
+nothing. The wheel scrolls the explanation when
+the pointer is over it. The explanation hides while the leader or one of its
+menus waits for a key, and comes back on the same part when the menu closes:
+moving the pointer under the menu does not change it.
+
+Bind the help keys in `[keybindings.help]`. The explanation's last line shows
+the keys you bound.
+
+```toml
+[keybindings.help]
+help_next = ["ctrl+alt+right", "ctrl+n"]
+help_keys = ["alt+shift+k"]
+```
+
+`?` still shows the list of all keys.
+
+The dock can carry a `?` control. It is in no default list: add `help` to a
+`[dock]` list to draw it. A click on it turns hover help on or off, and it is
+lit while hover help is on.
+
+```toml
+[dock]
+left = ["mode", "workspaces", "trail", "tape", "help"]
+```
 
 ## Links
 

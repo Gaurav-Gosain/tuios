@@ -23135,4 +23135,43 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, on the merge of the heads o
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestTRPTokenForwardPorts|TestSettingsAgentTokens)$' .
+## Move a workspace to another session in the navigator
+
+`TestNavigatorMovesAWorkspaceToAnotherSession` in `navigator_move_test.go` (issue #2309). It marks a named workspace of `home` with three panes, one minimized, and presses `p` on the header of `work`. The preview must say the workspace lands as a new workspace 2 of `work` before `p` is pressed. After the move all three panes are on workspace 2 of `work`, its two own panes are still alone on workspace 1, `home` keeps none of them, and `work` names workspace 2 `Build`. `u` puts the panes and the name back in `home`.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The landing workspace of a workspace dropped on a session is the workspace that session shows, not its first free one | "the preview never said where it lands" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorMovesAWorkspaceToAnotherSession$' -v .`.
+
+## Undo of a workspace that was closed up
+
+`TestNavigatorUndoKeepsTheWorkspaceAfterIt` in `navigator_move_test.go` (issue #2309). `home` has workspace 2 `Alpha` and workspace 3 `Beta`. Moving workspace 2 to `work` makes the daemon close workspace 3 up into 2, with its name. The undo must put `Alpha` back on 2 and `Beta` on 3, as two workspaces.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The undo moves the panes back to workspace 2 by number, as before the restore | "alpha1 is on workspace 2 and beta1 on 2, want 2 and 3 with no merge" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorUndoKeepsTheWorkspaceAfterIt$' -v .`.
+## Hover help: the meters and the pane on top
+
+Two fixes from the review of the hover help pull requests. The CPU and RAM readouts share one dock segment, and each recorded its columns with the segment's two-column margin counted in, so the first two columns of the RAM readout explained the CPU. The pointer picked the part with the smallest rectangle under it, so a pane hidden under a larger floating pane or popup was explained through it.
+
+Run on 2026-11-25 on Linux, real backend. Each control is a local build of the branch with the one fix taken out. It is not committed.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Meter width measured with `meterStyle.Render(part)` again, in `renderDockRightCells` | `TestHoverHelpExplainsEachMeter` | "the RAM page at the readout's first column" times out on "Dock › CPU" | **caught** |
+| `helpSmallestAt` ranks by size alone, with no `layer` | `TestHoverHelpExplainsThePaneOnTop` | "the page of the popup drawn over the pane" times out on "Terminal: Terminal 34df0690", the pane under the popup | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -v -run '^TestHoverHelpExplains(EachMeter|ThePaneOnTop)$' .
 ```

@@ -727,6 +727,7 @@ type AppearanceConfig struct {
 	// built-in 33, 50, 55, 67, 90 and 100.
 	ScrollColumnPresets []int  `toml:"scroll_column_presets,omitempty"` // Widths scroll_cycle_width steps through, percent of the screen (default: built-in presets)
 	ZoomSize            int    `toml:"zoom_size"`                       // How much of the screen a zoomed pane takes, percent (default: 95)
+	ZoomPeekColumns     int    `toml:"zoom_peek_columns"`               // Columns of a neighbour kept visible on each side of a zoomed pane (default: 5, 0 for no guaranteed peek)
 	PanelPadding        int    `toml:"panel_padding"`                   // Columns of surface padding inside every overlay panel (default: 2)
 	ClockFormat         string `toml:"clock_format"`                    // Go time layout the clock overlay is drawn with (default: 15:04)
 	DimUnfocused        int    `toml:"dim_unfocused"`                   // Percent an unfocused pane's content is carried toward its own ground (default: 0)
@@ -1389,6 +1390,10 @@ type KeybindingsConfig struct {
 	// Review binds are live while the review overlay is open and no note is
 	// being typed: its hunk and file motions. See getDefaultReviewKeybinds.
 	Review map[string][]string `toml:"review"`
+	// Help binds are live while hover help is up and nothing else owns the
+	// keyboard: the walk between components and parts, the scroll, and the
+	// whole key set. See getDefaultHelpKeybinds.
+	Help map[string][]string `toml:"help"`
 	// GUI binds are read only by a native GUI client (tuios-gpui), through
 	// the GUI bridge's keybinds event. They are desktop chords that need no
 	// leader, such as ctrl+shift+t. The terminal client never looks them up,
@@ -1449,6 +1454,7 @@ func DefaultConfig() *UserConfig {
 			ScrollColumnWidth:        ScrollColumnWidthDefault,
 			ScrollColumnMax:          ScrollColumnWidthMax,
 			ZoomSize:                 ZoomSizeDefault,
+			ZoomPeekColumns:          ZoomPeekColumnsDefault,
 			AnimationSpeed:           AnimationSpeedDefault,
 			ThemeTransition:          ThemeTransitionNone,
 			ConfirmClose:             ConfirmCloseNever,
@@ -1826,6 +1832,7 @@ func DefaultConfig() *UserConfig {
 			Files:           getDefaultFilesKeybinds(),
 			CopyMode:        getDefaultCopyModeKeybinds(),
 			Review:          getDefaultReviewKeybinds(),
+			Help:            getDefaultHelpKeybinds(),
 			GUI:             getDefaultGUIKeybinds(),
 			Global: map[string][]string{
 				"command_palette": {"ctrl+p"},
@@ -3556,6 +3563,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, fillCopyModeDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)...)
 	fillMapDefaults(cfg.Keybindings.Review, defaultCfg.Keybindings.Review)
+	fillMapDefaults(cfg.Keybindings.Help, defaultCfg.Keybindings.Help)
 	guiYield := fillMapDefaultsYielding(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
 	for i := range guiYield {
 		guiYield[i].Section = SectionGUI

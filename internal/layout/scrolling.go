@@ -62,6 +62,11 @@ type ScrollingLayout struct {
 	// still running off the edges. Set by the caller alongside Gap.
 	ZoomedCol      int
 	ZoomProportion float64
+	// ZoomPeek is the cells the zoomed column leaves on each side of itself for
+	// its neighbours. It caps the zoomed width and is the margin the viewport
+	// keeps around that column. Zero asks for neither. Set by the caller
+	// alongside ZoomedCol.
+	ZoomPeek int
 }
 
 // DefaultPresetWidths are the widths CycleWidth steps through when
@@ -299,7 +304,11 @@ func (s *ScrollingLayout) resolveWidth(col ScrollColumn, screenWidth int) int {
 
 func (s *ScrollingLayout) resolveWidthAt(i int, col ScrollColumn, screenWidth int) int {
 	if i == s.ZoomedCol && s.ZoomProportion > 0 {
-		return min(max(int(float64(screenWidth)*s.ZoomProportion), 10), screenWidth)
+		zoomed := min(max(int(float64(screenWidth)*s.ZoomProportion), 10), screenWidth)
+		if s.ZoomPeek > 0 && len(s.Columns) > 1 {
+			zoomed = max(min(zoomed, screenWidth-2*s.ZoomPeek), s.resolveWidth(col, screenWidth))
+		}
+		return zoomed
 	}
 	return s.resolveWidth(col, screenWidth)
 }
@@ -375,6 +384,9 @@ func (s *ScrollingLayout) reveal(screenWidth, margin int) {
 	colX := s.columnX(s.FocusedCol, screenWidth)
 	colW := s.resolveWidthAt(s.FocusedCol, s.Columns[s.FocusedCol], screenWidth)
 
+	if s.FocusedCol == s.ZoomedCol {
+		margin = max(margin, s.ZoomPeek)
+	}
 	if colW+2*margin > screenWidth {
 		margin = max((screenWidth-colW)/2, 0)
 	}

@@ -2082,6 +2082,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				m.syncScratchView()
 				m.maybeFocusScratch()
 				m.leaveEmptyScratchView()
+				m.navigatorRefreshCurrent()
 
 				newWindowCount := m.windowCountForNotice()
 				newMade := m.panesMadeForNotice()
@@ -2280,6 +2281,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case NavigatorLoadedMsg:
 		m.ApplyNavigatorLoaded(msg)
 		return m, nil
+
+	case NavigatorMoveDoneMsg:
+		return m, m.ApplyNavigatorMoveDone(msg)
 
 	case navDeepTickMsg:
 		return m, m.navigatorDeepSearch(msg)
