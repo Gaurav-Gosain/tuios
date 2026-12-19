@@ -608,3 +608,38 @@ func TestToastsGlide(t *testing.T) {
 		t.Fatal("the stack asked for a frame after it settled")
 	}
 }
+
+// TestHostedDialogKeepsLipsClear leaves the lip under a hosted dialog on
+// the default background, so the host can shade what is under it.
+func TestHostedDialogKeepsLipsClear(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		f := overlayFrame(token.TrueColor)
+		d := newDialog()
+		d.Hosted = !own
+		d.Draw(f, f.Rect())
+		r := d.Rect()
+		c := f.Buf.At(r.X+r.W/2, r.Y+r.H)
+		if c.Rune != uint32(f.Glyph.LipBottom) {
+			t.Fatalf("own shadow %v: no lip under the dialog: %q", own, rune(c.Rune))
+		}
+		if clear := f.Buf.Tab.StyleOf(c.Style).Bg == cell.Default; clear == own {
+			t.Fatalf("own shadow %v: lip background clear %v", own, clear)
+		}
+	}
+}
+
+// TestSolidButtonsReadAt16 draws a primary and a danger button in reverse
+// video at 16 colours, in every state, so the label takes the terminal
+// background on the family colour.
+func TestSolidButtonsReadAt16(t *testing.T) {
+	for _, kind := range []ButtonKind{Primary, Danger} {
+		for _, st := range []token.State{0, token.Focused, token.Hover, token.Pressed, token.Focused | token.Hover} {
+			f := overlayFrame(token.Color16)
+			Button(f, 0, 0, "Go", kind, st)
+			s := f.Buf.Tab.StyleOf(f.Buf.At(2, 0).Style)
+			if s.Attrs&cell.Reverse == 0 || s.Bg != cell.Default || s.Fg == cell.Default {
+				t.Fatalf("kind %v state %v: label style %+v, want reverse video on the family colour", kind, st, s)
+			}
+		}
+	}
+}

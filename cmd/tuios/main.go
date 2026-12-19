@@ -1088,6 +1088,7 @@ With --json, the command prints the template as JSON.`,
 	rootCmd.AddGroup(&cobra.Group{ID: groupGettingStarted, Title: "getting started"})
 	rootCmd.AddCommand(newTutorCommand())
 	rootCmd.AddCommand(newThanksCommand())
+	rootCmd.AddCommand(newNoticeCommand())
 
 	addExplorers(rootCmd)
 	rejectUnknownSubcommands(rootCmd)

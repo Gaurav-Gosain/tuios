@@ -1313,6 +1313,11 @@ type OS struct {
 	agentNoticesDismissed     map[string]bool
 	machineOffersShown        map[string]bool
 	machineOffersNever        map[string]bool
+	upgradeSkipped            string
+	noticesSeen               map[string]bool
+	projectNotice             projectNoticeState
+	helpAnswer                helpAnswer
+	helpRows                  helpRowsMemo
 	machineOffersRemoved      map[string]bool
 	settingsAgentsOpen        *bool
 	// SidebarCollapsed is the rail folded down to its glyph strip. It is one of

@@ -211,7 +211,7 @@ func dumpBuffer(buf *Buffer, p *Palette) string {
 			}
 			text.WriteString(c.Content)
 			var k []string
-			if f := name(c.Style.Fg); f != "" && c.Content != " " {
+			if f := name(c.Style.Fg); f != "" && (c.Content != " " || c.Style.Attrs&uv.AttrReverse != 0) {
 				k = append(k, "fg="+f)
 			}
 			if b := name(c.Style.Bg); b != "" {

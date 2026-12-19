@@ -69,7 +69,26 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 	if rest, ok := commandLineQuery(m.paletteList.Query.String()); ok {
 		return m.commandLineRows(rest)
 	}
-	return FilterCommandPalette(m.allPaletteItems(), m.paletteList.Query.String())
+	query := m.paletteList.Query.String()
+	if _, only := helpQuery(query); only {
+		return m.paletteHelpRows(query)
+	}
+	found := FilterCommandPalette(m.allPaletteItems(), query)
+	if help := m.paletteHelpRows(query); len(help) > 0 {
+		found = append(found[:len(found):len(found)], help...)
+	}
+	return found
+}
+
+// HelpToken starts a palette query that searches only the help.
+const HelpToken = "?"
+
+func helpQuery(query string) (rest string, only bool) {
+	q := strings.TrimLeft(query, " ")
+	if rest, ok := strings.CutPrefix(q, HelpToken); ok {
+		return strings.TrimSpace(rest), true
+	}
+	return strings.TrimSpace(q), false
 }
 
 // OpenCommandPalette opens the palette and rebuilds its session/window entries

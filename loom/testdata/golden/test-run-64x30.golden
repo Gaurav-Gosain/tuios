@@ -226,18 +226,18 @@ z: fg=fg bg=success-tint faint
 |a                                                              a|
 |a a jjjjjjjjbbg                                                a|
 |a   eeeeeee               eeee                     kkkk l      a|
-|a amnnnnnnnnnnnnnnnnmmmmmmoooooooooooooommmmmmmmmmmmooooommmmm a|
-|a   dddddddddddddddd      pppppppppppppppp          ppppp      a|
-|a   dddddddddddd          ppppppppppppp             ppppp      a|
-|a   dddddddddddd          ppppppppppppppppppp       ppppp      a|
-|a   dd                    pppppppppppppppppppp      ppppp      a|
+|a ammmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnmmmmmmmmmmmmnnnnnmmmmm a|
+|a   dddddddddddddddd      oooooooooooooooo          ooooo      a|
+|a   dddddddddddd          ooooooooooooo             ooooo      a|
+|a   dddddddddddd          ooooooooooooooooooo       ooooo      a|
+|a   dd                    oooooooooooooooooooo      ooooo      a|
 |a                                                              a|
 |a                                                              a|
 |a                                                              a|
 |a                                                              a|
 |a                                                              a|
-|a lqrqqsssssqssssssql  e t           e                         a|
-|a                                    u eeee uuu eeee uuu eeeee a|
+|a lpqpppppppppppppppl  e r           e                         a|
+|a                                    s eeee sss eeee sss eeeee a|
 |a                                                              a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
@@ -252,15 +252,13 @@ i: fg=error
 j: fg=accent bold
 k: fg=dim bold
 l: fg=accent-bright
-m: reverse
-n: fg=dim reverse
-o: fg=dim bold reverse
-p: fg=fg
-q: bg=accent-bright
-r: fg=pill bg=accent-bright faint
-s: fg=pill bg=accent-bright
-t: faint
-u: fg=accent-bright bold
+m: fg=dim reverse
+n: fg=dim bold reverse
+o: fg=fg
+p: fg=accent-bright reverse
+q: fg=accent-bright reverse faint
+r: faint
+s: fg=accent-bright bold
 === ascii 64x30
 |+- Test run ------------------------- from claude in api-auth -+|
 ||                                                              ||
@@ -319,11 +317,12 @@ u: fg=accent-bright bold
 |                                                                |
 |                                                                |
 |                                                                |
-|    d                  d d           d                          |
+|   bdbbbbbbbbbbbbbbb   e e           e                          |
 |                                     a      aaa      aaa        |
 |                                                                |
 |                                                                |
 a: bold
 b: reverse
 c: bold reverse
-d: faint
+d: reverse faint
+e: faint

@@ -768,6 +768,14 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Search the help",
+			Also:     "how do I, question, docs, guide",
+			Category: "Session",
+			Action: func(m *OS) (*OS, tea.Cmd) {
+				return m, m.OpenHelpSearch()
+			},
+		},
+		{
 			Name:     "Show the release notes",
 			Bind:     "release_notes",
 			Category: "Session",

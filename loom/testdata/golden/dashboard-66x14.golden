@@ -123,8 +123,8 @@ r: fg=fg bg=panel
 |a                                                              d a|
 |a  a jjjjjjjjbbf                                               d a|
 |a    iiiiiii              iiii                          gggg h i a|
-|a  akllllllllllllllllkkkkkmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkmmmmm i a|
-|a    dddddddddddd         nnnnnnnnnnnnn                  nnnnn i a|
+|a  akkkkkkkkkkkkkkkkkkkkkkllllllllllllllkkkkkkkkkkkkkkkkklllll i a|
+|a    dddddddddddd         mmmmmmmmmmmmm                  mmmmm i a|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent
 b: bold
@@ -136,10 +136,9 @@ g: fg=dim bold
 h: fg=accent-bright
 i: fg=mute
 j: fg=accent bold
-k: reverse
-l: fg=dim reverse
-m: fg=dim bold reverse
-n: fg=fg
+k: fg=dim reverse
+l: fg=dim bold reverse
+m: fg=fg
 === ascii 66x14
 |+- go test ./... ---------------------- from claude in api-auth -+|
 ||                                                              # ||

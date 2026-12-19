@@ -162,7 +162,7 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 				t.Fatalf("ASSERTION: the dialog never showed what the upgrade moves: %v\n%s", err, term.Snapshot())
 			}
 			dialog := term.Screen().Text()
-			for _, want := range []string{olderVersion, newerVersion, filepath.Base(filepath.Dir(newer)) + "/tuios", "Not now", "Upgrade", "1 keep running"} {
+			for _, want := range []string{olderVersion, newerVersion, filepath.Base(filepath.Dir(newer)) + "/tuios", "Skip this version", "Not now", "Upgrade", "1 keep running"} {
 				if !strings.Contains(dialog, want) {
 					t.Errorf("ASSERTION: the dialog lacks %q:\n%s", want, dialog)
 				}

@@ -270,7 +270,7 @@ m: fg=fg bg=success-tint
 |                                            |
 |          aaaaaaa bb bbbbbbbbbbb            |
 |         c cccccccc cc ccccc                |
-|         dddddef  g h         g             |
+|         dddddde  f g         f             |
 |                                            |
 |                                            |
 |                                            |
@@ -278,11 +278,10 @@ m: fg=fg bg=success-tint
 a: fg=fg bold
 b: fg=fg
 c: fg=dim
-d: fg=pill bg=accent-bright
-e: bg=accent-bright
-f: fg=accent-bright
-g: fg=mute
-h: faint
+d: fg=accent-bright reverse
+e: fg=accent-bright
+f: fg=mute
+g: faint
 === 16 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
@@ -298,7 +297,7 @@ h: faint
 |   aaaaaa                                   |
 |   bbbbbb ccccccc bb bbbbbbbbbbb            |
 |   d ddddd dddddddd dd ddddd                |
-|   efgffhhhhhhfe  i j         i             |
+|   efgfffffffffe  h i         h             |
 |                                            |
 |                                            |
 |                                            |
@@ -308,11 +307,10 @@ b: fg=fg
 c: fg=fg bold
 d: fg=dim
 e: fg=accent-bright
-f: bg=accent-bright
-g: fg=pill bg=accent-bright faint
-h: fg=pill bg=accent-bright
-i: fg=mute
-j: faint
+f: fg=accent-bright reverse
+g: fg=accent-bright reverse faint
+h: fg=mute
+i: faint
 === 16 44x9 at 500ms
 |                                            |
 | ▾ Deploy                                   |
@@ -328,7 +326,7 @@ j: faint
 | a bbbbbb                                   |
 |   cccccc ddddddd cc ccccccccccc            |
 |   e eeeee eeeeeeee ee eeeee                |
-|   fghggiiiiiigf  j k         j             |
+|   fghgggggggggf  i j         i             |
 |                                            |
 |                                            |
 |                                            |
@@ -339,11 +337,10 @@ c: fg=fg
 d: fg=fg bold
 e: fg=dim
 f: fg=accent-bright
-g: bg=accent-bright
-h: fg=pill bg=accent-bright faint
-i: fg=pill bg=accent-bright
-j: fg=mute
-k: faint
+g: fg=accent-bright reverse
+h: fg=accent-bright reverse faint
+i: fg=mute
+j: faint
 === ascii 44x9 at 0s
 |                                            |
 |                                            |
@@ -380,13 +377,14 @@ k: faint
 |                                            |
 |          aaaaaaa                           |
 |                                            |
-|                  b b         b             |
+|         bbbbbb   c c         c             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: faint
+b: reverse
+c: faint
 === ascii 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
@@ -402,13 +400,15 @@ b: faint
 |   aaaaaa                                   |
 |          aaaaaaa                           |
 |                                            |
-|     b            b b         b             |
+|    bcbbbbbbbbb   d d         d             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: faint
+b: reverse
+c: reverse faint
+d: faint
 === ascii 44x9 at 500ms
 |                                            |
 | v Deploy                                   |
@@ -424,10 +424,12 @@ b: faint
 |   aaaaaa                                   |
 |          aaaaaaa                           |
 |                                            |
-|     b            b b         b             |
+|    bcbbbbbbbbb   d d         d             |
 |                                            |
 |                                            |
 |                                            |
 |                                            |
 a: bold
-b: faint
+b: reverse
+c: reverse faint
+d: faint

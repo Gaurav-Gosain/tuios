@@ -373,6 +373,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	layers = m.renderMessageView(layers)
 	layers = m.renderReleaseNotes(layers)
+	if m.helpAnswer.open {
+		content, geo, rows := m.renderHelpAnswer()
+		layers = m.placeOverlayPanel(layers, overlayKindHelpAnswer, content, geo, rows)
+	}
+	layers = m.renderProjectNotice(layers)
 
 	showScriptIndicator := m.tapeStatusShown()
 	if m.ScriptMode && !m.ScriptFinishedTime.IsZero() {

@@ -96,11 +96,16 @@ func newHelpCommand() *cobra.Command {
 		Long: `Help prints the help of any command.
 Type tuios help [path to command] for full details.
 
+Words that do not name a command search the guide built into tuios, the
+same text tuios --skill prints. The best section prints, and the next
+matches follow it. The search needs no network.
+
 --json prints the command and every command under it, with each flag. It
 also lists a command of another platform, such as daemon-app on macOS,
 with its platform.
 -i opens the same list in an explorer you can search. Press q or esc to leave it.`,
 		Example: `  tuios help checkpoint
+  tuios help how do I send mail to an agent
   tuios help --json
   tuios help -i`,
 		ValidArgsFunction: func(c *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
@@ -123,8 +128,7 @@ with its platform.
 			target, _, err := c.Root().Find(args)
 			if !interactive && !jsonOut {
 				if target == nil || err != nil {
-					c.Printf("Unknown help topic %#q\n", args)
-					cobra.CheckErr(c.Root().Usage())
+					cobra.CheckErr(runHelpSearch(c.OutOrStdout(), strings.Join(args, " ")))
 					return
 				}
 				if target.Context() == nil {
