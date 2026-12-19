@@ -1,9 +1,11 @@
 package app
 
 import (
-	"image/color"
 	"strconv"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -286,31 +288,32 @@ func drawCopyMarks(c *ckCanvas, marks *markStyles, cm *terminal.CopyMode, x0, y0
 	}
 }
 
-func markCell(st lipgloss.Style) func(*uv.Cell) {
+func markCell(st lipgloss.Style) func(string, *kcell.Style) {
 	bg, fg, bold := st.GetBackground(), st.GetForeground(), st.GetBold()
 	_, noBg := bg.(lipgloss.NoColor)
 	_, noFg := fg.(lipgloss.NoColor)
-	var readable map[color.Color]color.Color
-	return func(cell *uv.Cell) {
+	cbg, cfg := cellconv.Color(bg), cellconv.Color(fg)
+	var readable map[kcell.Color]kcell.Color
+	return func(_ string, s *kcell.Style) {
 		if !noBg && bg != nil {
-			cell.Style.Bg = bg
-			if (noFg || fg == nil) && cell.Style.Fg != nil {
-				ink, ok := readable[cell.Style.Fg]
+			s.Bg = cbg
+			if (noFg || fg == nil) && !s.Fg.IsDefault() {
+				ink, ok := readable[s.Fg]
 				if !ok {
 					if readable == nil {
-						readable = make(map[color.Color]color.Color)
+						readable = make(map[kcell.Color]kcell.Color)
 					}
-					ink = chromekit.Readable(cell.Style.Fg, bg)
-					readable[cell.Style.Fg] = ink
+					ink = cellconv.Color(chromekit.Readable(cellconv.ToColor(s.Fg), bg))
+					readable[s.Fg] = ink
 				}
-				cell.Style.Fg = ink
+				s.Fg = ink
 			}
 		}
 		if !noFg && fg != nil {
-			cell.Style.Fg = fg
+			s.Fg = cfg
 		}
 		if bold {
-			cell.Style.Attrs |= uv.AttrBold
+			s.Attrs |= kcell.Bold
 		}
 	}
 }

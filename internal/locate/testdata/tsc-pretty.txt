@@ -1,0 +1,12 @@
+[96msrc/app.ts[0m:[93m1[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m1[0m const n: number = "five";
+[7m [0m [91m      ~[0m
+
+[96msrc/app.ts[0m:[93m5[0m:[93m7[0m - [91merror[0m[90m TS2345: [0mArgument of type 'number' is not assignable to parameter of type 'string'.
+
+[7m5[0m greet(42);
+[7m [0m [91m      ~~[0m
+
+
+Found 2 errors in the same file, starting at: src/app.ts[90m:1[0m

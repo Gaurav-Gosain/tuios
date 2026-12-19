@@ -6,8 +6,10 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -270,7 +272,7 @@ func (p *celebrateParticle) glyph(t, frac float64) (string, bool) {
 	return g[0], false
 }
 
-func (c *celebrationState) draw(canvas cellCanvas) {
+func (c *celebrationState) draw(canvas *frameCanvas) {
 	width, height := canvas.Width(), canvas.Height()
 	for i := range c.particles {
 		p := &c.particles[i]
@@ -284,17 +286,16 @@ func (c *celebrationState) draw(canvas cellCanvas) {
 		if x < 0 || y < 0 || x >= width || y >= height {
 			continue
 		}
-		cell := canvas.CellAt(x, y)
-		if cell == nil || cell.Width != 1 {
+		if canvas.Row(y)[x].Width != 1 {
 			continue
 		}
 		glyph, fading := p.glyph(t, t/p.life.Seconds())
-		style := uv.Style{Fg: p.ink, Bg: cell.Style.Bg}
+		style := kcell.Style{Fg: cellconv.Color(p.ink), Bg: canvas.styleOf(x, y).Bg}
 		if fading {
-			style.Attrs = uv.AttrFaint
+			style.Attrs = kcell.Faint
 		} else if p.kind <= 1 {
-			style.Attrs = uv.AttrBold
+			style.Attrs = kcell.Bold
 		}
-		*cell = uv.Cell{Content: glyph, Width: 1, Style: style}
+		canvas.Row(y)[x] = canvas.Tab.TextCell(glyph, 1, canvas.Tab.Style(style))
 	}
 }

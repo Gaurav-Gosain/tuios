@@ -59,9 +59,9 @@ func TestBusyPaneDoesNotShowAFrameFromBeforeItsCells(t *testing.T) {
 		t.Fatalf("the frame waited %v for the lock of a busy pane", waited)
 	}
 	var sb strings.Builder
-	for _, line := range m.renderCanvas.Lines {
-		for _, c := range line {
-			sb.WriteString(c.Content)
+	for y := range m.renderCanvas.H {
+		for _, c := range m.renderCanvas.Row(y) {
+			sb.WriteString(m.renderCanvas.Tab.Text(c))
 		}
 		sb.WriteByte('\n')
 	}

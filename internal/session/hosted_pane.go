@@ -115,7 +115,7 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 	}
 	env := append(hostedPaneEnv(d, spec, hp), extraEnv...)
 
-	pty, cmd, err := ptyspawn.Spawn(width, height, func() *exec.Cmd {
+	build := func() *exec.Cmd {
 		var cmd *exec.Cmd
 		if len(spec.Command) > 0 {
 			//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
@@ -131,14 +131,35 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 			}
 		}
 		return cmd
-	}, debugLog)
+	}
+	var (
+		pty  xpty.Pty
+		cmd  *exec.Cmd
+		warm *warmShell
+		err  error
+	)
+	if len(spec.Command) == 0 && d.manager != nil && d.manager.warm.enabled() {
+		pty, cmd, warm, err = d.manager.warm.openHosted(width, height, build)
+	} else {
+		pty, cmd, err = ptyspawn.Spawn(width, height, build, debugLog)
+	}
 	if err != nil {
 		return nil, err
 	}
-	panescope.Place(cmd.Process.Pid, log.Printf)
+	if warm == nil {
+		panescope.Place(cmd.Process.Pid, log.Printf)
+	}
 
 	hp.pty, hp.cmd = pty, cmd
 	hp.procStart = processStart(cmd.Process)
+	if warm != nil && len(warm.raw) > 0 {
+		hp.ring = stripTerminalQueries(warm.raw)
+		if over := len(hp.ring) - hostedRingSize; over > 0 {
+			hp.ring = hp.ring[over:]
+		}
+		hp.outSeq = int64(len(hp.ring))
+		warm.raw = nil
+	}
 	id := hp.id
 	hp.onEnd = func() {
 		d.hostedPanesMu.Lock()
@@ -146,6 +167,9 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 			delete(d.hostedPanes, id)
 		}
 		d.hostedPanesMu.Unlock()
+		if warm != nil {
+			_ = os.Remove(warm.envFile)
+		}
 	}
 
 	d.hostedPanesMu.Lock()

@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -29,9 +29,10 @@ type workspaceSlide struct {
 	shown      time.Duration
 	at         float64
 	area       image.Rectangle
-	old, spare *uv.Buffer
+	old, spare *kcell.Buffer
 	fade       bool
 	still      bool
+	gen        uint32
 	costs      [slideCostFrames]time.Duration
 	next       int
 }
@@ -181,14 +182,15 @@ func (m *OS) slideSnapshot(area image.Rectangle, mixed bool) bool {
 		return false
 	}
 	buf := s.spare
-	if buf == nil {
-		buf = uv.NewBuffer(area.Dx(), area.Dy())
+	if buf == nil || buf.Tab != canvas.Tab {
+		buf = kcell.NewBuffer(area.Dx(), area.Dy(), canvas.Tab)
 	} else {
 		buf.Resize(area.Dx(), area.Dy())
 	}
 	for y := range area.Dy() {
-		copy(buf.Lines[y], canvas.Lines[area.Min.Y+y][area.Min.X:area.Max.X])
+		copy(buf.Row(y), canvas.Row(area.Min.Y + y)[area.Min.X:area.Max.X])
 	}
+	s.gen = canvas.Tab.Gen()
 	s.spare, s.old = s.old, buf
 	return true
 }
@@ -245,22 +247,25 @@ func (m *OS) slideAt() (slideFrame, bool) {
 
 func (m *OS) drawSlideOld(canvas *frameCanvas, f slideFrame) {
 	old := m.wsSlide.old
+	if old.Tab != canvas.Tab || m.wsSlide.gen != canvas.Tab.Gen() {
+		return
+	}
 	if f.isFade {
 		a := f.area
-		for y := a.Min.Y; y < a.Max.Y && y < len(canvas.Lines); y++ {
-			line := canvas.Lines[y][a.Min.X:a.Max.X]
-			src := old.Lines[y-a.Min.Y]
+		for y := a.Min.Y; y < a.Max.Y && y < canvas.H; y++ {
+			line := canvas.Row(y)[a.Min.X:a.Max.X]
+			src := old.Row(y - a.Min.Y)
 			for x := range line {
-				m.themeBlendCell(&line[x], &src[x], f.fade)
+				m.themeBlendCell(canvas.Tab, &line[x], &src[x], f.fade)
 			}
 			fixWideEdges(line, 0, len(line))
 		}
 		return
 	}
 	r := f.oldClip
-	for y := r.Min.Y; y < r.Max.Y && y < len(canvas.Lines); y++ {
-		line := canvas.Lines[y]
-		src := old.Lines[y-f.area.Min.Y]
+	for y := r.Min.Y; y < r.Max.Y && y < canvas.H; y++ {
+		line := canvas.Row(y)
+		src := old.Row(y - f.area.Min.Y)
 		copy(line[r.Min.X:r.Max.X], src[f.oldOrigin:f.oldOrigin+r.Dx()])
 		fixWideEdges(line, r.Min.X, r.Min.X)
 		fixWideEdges(line, r.Max.X, r.Max.X)

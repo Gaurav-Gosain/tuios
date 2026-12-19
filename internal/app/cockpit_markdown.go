@@ -3,11 +3,13 @@ package app
 import (
 	"image/color"
 	"math"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	uv "github.com/charmbracelet/ultraviolet"
+	kcell "tuios.dev/cell"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -256,14 +258,18 @@ func ckLinkTarget(u string) string {
 	if len(u) > 2048 {
 		return ""
 	}
+	path := strings.HasPrefix(u, "/")
 	lower := strings.ToLower(u)
-	if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "mailto:") {
+	if !path && !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "mailto:") {
 		return ""
 	}
 	for _, r := range u {
-		if r <= ' ' || r >= 0x7f && r < 0xa0 || r == utf8.RuneError {
+		if r < ' ' || r == ' ' && !path || r >= 0x7f && r < 0xa0 || r == utf8.RuneError {
 			return ""
 		}
+	}
+	if path {
+		return (&url.URL{Scheme: "file", Path: u}).String()
 	}
 	return u
 }
@@ -501,7 +507,7 @@ func ckWrapSegs(segs []ckSeg, width int) [][]ckSeg {
 				endWord()
 				endLine()
 				space = false
-			case r == ' ' && s.bg == nil && s.attrs&uv.AttrReverse == 0:
+			case r == ' ' && s.bg == nil && s.attrs&uint8(kcell.Reverse) == 0:
 				endWord()
 				space = true
 			default:

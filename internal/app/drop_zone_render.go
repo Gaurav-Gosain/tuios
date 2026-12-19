@@ -3,14 +3,16 @@ package app
 import (
 	"image"
 	"image/color"
+	"unicode/utf8"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
 
 	"charm.land/lipgloss/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
-	"tuios.dev/vt"
 )
 
 func (m *OS) applyDropZone(canvas *frameCanvas, id string) {
@@ -36,34 +38,35 @@ func (m *OS) applyDropZone(canvas *frameCanvas, id string) {
 	look := m.dropZoneLook()
 	fill := m.Settings.DropPreview != config.DropPreviewOutline
 	border := dropRingBorder(&m.Settings)
-	ring := uv.Cell{Width: 1, Style: uv.Style{Fg: look.ring, Bg: look.ringBg}}
+	ringStyle := kcell.Style{Fg: cellconv.Color(look.ring), Bg: cellconv.Color(look.ringBg)}
 	if fill {
-		ring.Style.Bg = look.tint
+		ringStyle.Bg = cellconv.Color(look.tint)
 	}
-	for y := clip.Min.Y; y < clip.Max.Y && y < len(canvas.Lines); y++ {
-		row := canvas.Lines[y]
+	ring := canvas.Tab.Style(ringStyle)
+	m.dropMapsAt(canvas.Tab, look)
+	for y := clip.Min.Y; y < clip.Max.Y && y < canvas.H; y++ {
+		row := canvas.Row(y)
 		for x := clip.Min.X; x < clip.Max.X && x < len(row); x++ {
 			if g := dropRingGlyph(&border, rect, x, y); g != "" {
-				ring.Content = g
-				ring.Link = uv.Link{}
-				row.Set(x, &ring)
+				canvas.Set(x, y, canvas.Tab.TextCell(g, 1, ring))
 				continue
 			}
 			if fill {
-				m.washDropCell(&row[x], look)
+				m.washDropCell(canvas.Tab, &row[x], look)
 			}
 		}
 	}
 }
 
 func drawDropRingReverse(canvas *frameCanvas, rect, clip image.Rectangle) {
-	for y := clip.Min.Y; y < clip.Max.Y && y < len(canvas.Lines); y++ {
-		row := canvas.Lines[y]
+	for y := clip.Min.Y; y < clip.Max.Y && y < canvas.H; y++ {
+		row := canvas.Row(y)
 		for x := clip.Min.X; x < clip.Max.X && x < len(row); x++ {
 			if x == rect.Min.X || x == rect.Max.X-1 || y == rect.Min.Y || y == rect.Max.Y-1 {
-				st := &row[x].Style
-				st.Fg, st.Bg = nil, nil
-				st.Attrs |= uv.AttrReverse
+				st := canvas.Tab.StyleOf(row[x].Style)
+				st.Fg, st.Bg = kcell.Default, kcell.Default
+				st.Attrs |= kcell.Reverse
+				row[x].Style = canvas.Tab.Style(st)
 			}
 		}
 	}
@@ -157,31 +160,48 @@ func (m *OS) dropZoneLook() *dropLook {
 	return &m.dropLook
 }
 
-func (m *OS) washDropCell(c *uv.Cell, look *dropLook) {
-	st := &c.Style
-	if vt.IsKittyPlaceholder(c.Content) {
-		st.Bg = look.tint
+func (m *OS) washDropCell(tab *kcell.Table, c *kcell.Cell, look *dropLook) {
+	if c.Width == 0 {
 		return
 	}
-	if solidGlyph(c.Content) {
-		st.Fg, st.Bg = look.tint, look.tint
-		st.UnderlineColor = nil
-		st.Attrs &^= uv.AttrReverse | uv.AttrFaint | uv.AttrBlink | uv.AttrRapidBlink | uv.AttrConceal
-		return
+	wash := &m.dropWashMap
+	switch {
+	case kittyCell(c):
+		c.Style = m.dropTintMap.id(c.Style, func(st *kcell.Style) { st.Bg = cellconv.Color(look.tint) })
+	case c.Flags == 0 && solidRune(rune(c.Rune)):
+		c.Style = m.dropSolidMap.id(c.Style, func(st *kcell.Style) {
+			st.Fg, st.Bg = cellconv.Color(look.tint), cellconv.Color(look.tint)
+			st.Ul = kcell.Default
+			st.Attrs &^= kcell.Reverse | kcell.Faint | kcell.Blink | kcell.RapidBlink | kcell.Conceal
+		})
+	default:
+		c.Style = wash.id(c.Style, func(st *kcell.Style) {
+			src := cellconv.ToColor(st.Fg)
+			if st.Attrs&kcell.Reverse != 0 {
+				src = cellconv.ToColor(st.Bg)
+				if isNilColor(src) {
+					src = look.bg
+				}
+			} else if isNilColor(src) {
+				src = look.fg
+			}
+			st.Fg = cellconv.Color(m.dropWash(src, look))
+			st.Bg = cellconv.Color(look.tint)
+			st.Ul = kcell.Default
+			st.Attrs &^= kcell.Reverse | kcell.Faint | kcell.Blink | kcell.RapidBlink | kcell.Conceal
+		})
 	}
-	src := st.Fg
-	if st.Attrs&uv.AttrReverse != 0 {
-		src = st.Bg
-		if isNilColor(src) {
-			src = look.bg
-		}
-	} else if isNilColor(src) {
-		src = look.fg
-	}
-	st.Fg = m.dropWash(src, look)
-	st.Bg = look.tint
-	st.UnderlineColor = nil
-	st.Attrs &^= uv.AttrReverse | uv.AttrFaint | uv.AttrBlink | uv.AttrRapidBlink | uv.AttrConceal
+}
+
+func (m *OS) dropMapsAt(tab *kcell.Table, look *dropLook) {
+	m.dropWashMap.at(tab, look.key)
+	m.dropTintMap.at(tab, look.key)
+	m.dropSolidMap.at(tab, look.key)
+}
+
+func solidRune(r rune) bool {
+	var b [4]byte
+	return solidGlyph(string(utf8.AppendRune(b[:0], r)))
 }
 
 func (m *OS) dropWash(c color.Color, look *dropLook) color.Color {

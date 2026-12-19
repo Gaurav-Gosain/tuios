@@ -18,7 +18,8 @@ func TestAccordionGrowsAndClosesOthers(t *testing.T) {
 		t.Fatalf("closed height %d, want 4", h)
 	}
 	a.Update(ui.Event{Kind: ui.KeyEvent, Key: "enter"})
-	t0 := f.Now
+	t0 := f.Now.Add(time.Millisecond)
+	a.Height(30, t0)
 	mid := a.Height(30, t0.Add(motion.Base/2))
 	full := a.Height(30, t0.Add(time.Second))
 	if full != 6 || mid <= 4 || mid >= full {

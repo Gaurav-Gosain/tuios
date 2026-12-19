@@ -9,7 +9,9 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -205,9 +207,9 @@ func (m *OS) layerFill(id string, bounds image.Rectangle, w, h int, grounds *fra
 
 const scrollbarLayerSuffix = "-sb"
 
-func paintLayerFill(lines []uv.Line, w, h int, f *layerFill) {
+func paintLayerFill(buf *kcell.Buffer, gm *styleMap[string], w, h int, f *layerFill) {
 	if f.inner.on() && !f.rect.Empty() {
-		paintGround(lines, f.rect, f.inner)
+		paintGround(buf, gm, f.rect, f.inner)
 	}
 	if !f.outer.on() {
 		return
@@ -215,34 +217,40 @@ func paintLayerFill(lines []uv.Line, w, h int, f *layerFill) {
 	full := image.Rect(0, 0, w, h)
 	r := f.rect.Intersect(full)
 	if r.Empty() {
-		paintGround(lines, full, f.outer)
+		paintGround(buf, gm, full, f.outer)
 		return
 	}
-	paintGround(lines, image.Rect(0, 0, w, r.Min.Y), f.outer)
-	paintGround(lines, image.Rect(0, r.Max.Y, w, h), f.outer)
-	paintGround(lines, image.Rect(0, r.Min.Y, r.Min.X, r.Max.Y), f.outer)
-	paintGround(lines, image.Rect(r.Max.X, r.Min.Y, w, r.Max.Y), f.outer)
+	paintGround(buf, gm, image.Rect(0, 0, w, r.Min.Y), f.outer)
+	paintGround(buf, gm, image.Rect(0, r.Max.Y, w, h), f.outer)
+	paintGround(buf, gm, image.Rect(0, r.Min.Y, r.Min.X, r.Max.Y), f.outer)
+	paintGround(buf, gm, image.Rect(r.Max.X, r.Min.Y, w, r.Max.Y), f.outer)
 }
 
-func paintGround(lines []uv.Line, r image.Rectangle, g ground) {
-	for y := max(r.Min.Y, 0); y < r.Max.Y && y < len(lines); y++ {
-		line := lines[y]
-		for x := max(r.Min.X, 0); x < r.Max.X && x < len(line); x++ {
-			c := &line[x]
-			if isNilColor(c.Style.Bg) {
-				c.Style.Bg = g.bg
-			}
-			if g.fg != nil && isNilColor(c.Style.Fg) {
-				c.Style.Fg = g.fg
-			}
+func paintGround(buf *kcell.Buffer, gm *styleMap[string], r image.Rectangle, g ground) {
+	r = r.Intersect(image.Rect(0, 0, buf.W, buf.H))
+	if r.Empty() {
+		return
+	}
+	bg, fg := cellconv.Color(g.bg), cellconv.Color(g.fg)
+	gm.at(buf.Tab, g.key)
+	paint := func(st *kcell.Style) {
+		if st.Bg == kcell.Default {
+			st.Bg = bg
+		}
+		if g.fg != nil && st.Fg == kcell.Default {
+			st.Fg = fg
+		}
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		row := buf.Row(y)
+		for x := r.Min.X; x < r.Max.X; x++ {
+			row[x].Style = gm.id(row[x].Style, paint)
 		}
 	}
 }
 
-func desktopBlank(g ground) uv.Cell {
-	c := uv.EmptyCell
-	c.Style.Bg, c.Style.Fg = g.bg, g.fg
-	return c
+func desktopBlank(tab *kcell.Table, g ground) kcell.Cell {
+	return kcell.BlankStyle(tab.Style(kcell.Style{Bg: cellconv.Color(g.bg), Fg: cellconv.Color(g.fg)}))
 }
 
 func (m *OS) syncReportColors() {

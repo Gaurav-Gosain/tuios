@@ -135,7 +135,7 @@ func (m *OS) renderProjectNotice(layers []*lipgloss.Layer) []*lipgloss.Layer {
 		Hints: []overlay.Hint{{Key: "esc", Label: "close"}},
 		Boxed: kitBoxed(pal),
 	}
-	content := m.drawKitPanel(overlayKindProjectNotice, p, pal, func(f *ui.Frame, r kcell.Rect) {
+	content, _ := m.drawKitPanel(overlayKindProjectNotice, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		pn.md.Draw(f, r)
 	})
 	w, h := p.size()

@@ -75,7 +75,7 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 		return paste
 	}
 	switch {
-	case o.GotoPickerOpen():
+	case o.GotoPickerOpen(), o.LocateOpen():
 		return listPickerPaste(o)
 	case o.ShowAgentMail, o.ShowInbox:
 		return nil

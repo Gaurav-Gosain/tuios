@@ -25,7 +25,7 @@ type overlayPanelHit struct {
 	Rows    []overlayRowHit
 }
 
-var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
+var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
 
 type overlayGate struct {
 	kind string
@@ -48,6 +48,7 @@ func (m *OS) eachOverlayGate(yield func(kind string, open bool) bool) {
 		{"layout", m.ShowLayoutPicker},
 		{"hostpicker", m.ShowHostPicker},
 		{overlayKindPorts, m.ports.open},
+		{overlayKindLocate, m.locate.open},
 		{"settings", m.ShowSettings},
 		{"keybinds", m.ShowKeybindManager},
 		{"themepicker", m.ShowThemePicker},

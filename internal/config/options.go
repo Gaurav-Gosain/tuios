@@ -660,6 +660,12 @@ var optionSpecs = []Option{
 		Zero:    ZeroIsDefault,
 	},
 	{
+		Path: "appearance.zoom_peek_columns", Type: OptionInt, Section: "appearance",
+		Unit:        "cells",
+		Description: "Cells of a neighbouring pane kept visible on the left and right of a zoomed pane when zoom_size is below 100. It wins over zoom_size, up to a quarter of the screen on each side. 0 keeps no peek.",
+		Min:         0, Max: ZoomPeekColumnsMax,
+	},
+	{
 		Path: "appearance.window_button_zoom", Type: OptionBool, Section: "appearance",
 		Description: "Carry the third title bar control on a tiled pane, where it toggles the zoom",
 		Default:     "true",
@@ -2141,6 +2147,12 @@ var optionSpecs = []Option{
 	{
 		Path: "shell.login", Type: OptionBool, Section: "appearance",
 		Description: "Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile",
+	},
+	{
+		Path: "shell.warm_shells", Type: OptionInt, Section: "appearance",
+		Description: "How many shells the daemon starts before you ask for them, so a new pane opens at once. 0 turns this off.",
+		Default:     "1",
+		Min:         0, Max: 8,
 	},
 	{
 		Path: "paste_buffers.limit", Type: OptionInt, Section: "selection",

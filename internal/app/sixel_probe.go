@@ -15,6 +15,9 @@ func (m *OS) sixelProbe() tea.Cmd {
 	if !sixel && kitty == "" {
 		return nil
 	}
+	if m.hostCaps().KittyLate {
+		m.hostCaps().PendingDA1++
+	}
 	return tea.Raw(xtversionQuery + kitty + ansi.RequestPrimaryDeviceAttributes)
 }
 

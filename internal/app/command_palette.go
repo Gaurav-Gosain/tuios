@@ -661,6 +661,15 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Find locations from a command",
+			Also:     "locate grep errors file line",
+			Category: "Files",
+			Action: func(m *OS) (*OS, tea.Cmd) {
+				m.OpenLocateAsk()
+				return m, nil
+			},
+		},
+		{
 			Name:     "Ports",
 			Also:     "Port forwards",
 			Bind:     "ports_picker",

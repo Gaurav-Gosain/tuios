@@ -9,13 +9,15 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -609,9 +611,10 @@ func quickLookLightMatches(c *ckCanvas, pal chromekit.Palette, q, line string, x
 	if quickLookFold(q) {
 		hay = strings.ToLower(line)
 	}
-	light := func(cell *uv.Cell) {
-		cell.Style.Bg = pal.Accent
-		cell.Style.Fg = pal.PillFg
+	bg, fg := cellconv.Color(pal.Accent), cellconv.Color(pal.PillFg)
+	light := func(_ string, s *kcell.Style) {
+		s.Bg = bg
+		s.Fg = fg
 	}
 	p, w := 0, 0
 	for at := 0; ; {

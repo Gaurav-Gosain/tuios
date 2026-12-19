@@ -187,8 +187,8 @@ func (m *OS) renderHelpAnswer() (string, overlay.Geometry, []overlayRowHit) {
 	room := max(m.GetRenderHeight()-10, 6)
 	rows := min(h.md.Height(h.measure, inner-1), room)
 	p := kitPanel{Title: title, Width: inner, Body: max(rows, 1), Hints: m.helpAnswerHints(), Note: note, Boxed: kitBoxed(pal)}
-	content := m.drawKitPanel(overlayKindHelpAnswer, p, pal, func(f *ui.Frame, r kcell.Rect) {
+	content, geo := m.drawKitPanel(overlayKindHelpAnswer, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		h.md.Draw(f, r)
 	})
-	return content, p.geometry(), nil
+	return content, geo, nil
 }

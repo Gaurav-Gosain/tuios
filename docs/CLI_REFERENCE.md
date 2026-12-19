@@ -3512,6 +3512,75 @@ tuios task dispatch cap 4 --machine-cap 2
 tuios task dispatch verify "go test ./..." --verify-timeout 900 --project .
 ```
 
+#### Watch tasks
+
+`tuios task NAME -- COMMAND` runs a command in a new pane and runs it again
+when a file changes. A burst of changes starts one run. tuios skips `.git`
+and the files that `.gitignore` names. In the task pane, ctrl+r runs the
+command again. ctrl+c stops the run, and a second ctrl+c closes the pane.
+Minimize the pane to see the last result in the dock: running, passed, or
+failed with the exit code. A click on the dock item opens the pane.
+
+With no command, `tuios task NAME` runs the task of that name from
+`[[tasks.watch]]` ([CONFIGURATION.md](CONFIGURATION.md#watch-tasks)). A NAME
+that is also a subcommand, such as `add`, runs the subcommand.
+
+**Usage:**
+```bash
+tuios task NAME [--on <glob>]... [--cwd <dir>] [--no-watch] [--here] [-- COMMAND...]
+```
+
+**Flags:**
+- `--on <glob>`: A pattern of the files that start a new run, such as `'**/*.go'`. A pattern with no `/` matches the file name in every folder. Repeatable. Omitted, every file that git does not ignore starts a run
+- `--cwd <dir>`: The folder that the command runs in and that tuios watches. Omitted, the current folder
+- `--no-watch`: Do not watch files. The task runs once, and again on ctrl+r
+- `--here`: Run the task in this terminal, not in a new pane
+
+**Examples:**
+```bash
+# Run the tests again on each change to a Go file
+tuios task tests --on '**/*.go' -- go test ./...
+
+# Run a task from the config file
+tuios task lint
+```
+
+### `tuios locate`
+
+Run a command and show the `file:line` locations that it prints in a picker.
+The picker reads the output of grep -n, rg -n, rg --vimgrep, go vet, go build,
+go test, tsc, eslint, cargo and Python tracebacks. Rows come in while the
+command runs. Type to filter the rows. The picker shows the lines around the
+location under the cursor. Press enter to open the file at that line in your
+editor, in a new pane. ctrl+r runs the command again. Press esc to close the
+picker. tuios uses no CPU for the picker after the command ends.
+
+The output of the command also goes to the terminal. With no command, `tuios
+locate` reads the output of another command from a pipe. The palette entry
+"Find locations from a command" asks for the command in the picker.
+
+**Usage:**
+```bash
+tuios locate [-s <session>] -- COMMAND...
+COMMAND | tuios locate [-s <session>]
+```
+
+**Flags:**
+- `-s, --session <session>`: The session whose client shows the picker. Omitted, the session of this pane, else the session that was active last
+
+**Examples:**
+```bash
+# Find every TODO and open one
+tuios locate -- rg -n TODO
+
+# Pick a vet error or a failed test
+tuios locate -- go vet ./...
+tuios locate -- go test ./...
+
+# Read the locations from a pipe
+rg -n 'func main' | tuios locate
+```
+
 ### `tuios review`
 
 Show what the agent in a pane changed, leave notes on its lines, and send the
@@ -4618,18 +4687,22 @@ Show the tuios rail alone in this terminal.
 tuios rail-view
 ```
 
-The rail shows the sessions, panes and agents of the tuios daemon on this
-machine, with their state. It draws as it does in tuios, at the full size of
-this terminal.
+**Flags:**
+- `--fit`: In a Rex block, set the width of the block to the rail width of the tuios config
+
+The rail is the rail of tuios, with the sections, width, keys and theme of
+your config. It shows the sessions with their hosts, the panes, the agents
+and the files. It draws at the full size of this terminal.
 
 `rail-view` does not attach. It is no client of any session, so the size of
 each pane does not change.
 
-In a Rex block, a click on a pane, an agent or a session shows that pane in
-Rex. A click on a session shows its first pane that waits for you, else its
-first pane. Rex focuses the block that shows the pane, or opens the pane in a
-new split. This needs the tuios integration for Rex. Outside Rex, a click
-does nothing. See [REX.md](REX.md), "See every agent and pane".
+In a Rex block, a click or `Enter` on a row acts in Rex. A pane or an agent
+shows in its block, or in a new split. A session shows its panes in a new
+tab. A session of a host shows over the host link. A file opens in your
+editor in a new split. A second click focuses the block that shows the row.
+This needs the tuios integration for Rex. Outside Rex, these rows do
+nothing. See [REX.md](REX.md), "See every agent and pane".
 
 Press q or Ctrl-C to quit.
 
@@ -6495,7 +6568,7 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 ```bash
 tuios server --listen ADDR [--authorized-keys FILE] [--hold DURATION]
 tuios server pin
-tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
+tuios server token create [--grants LIST] [--stream LIST] [--port LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
 tuios server token list
 tuios server token revoke ID
 ```
@@ -6511,7 +6584,8 @@ the pin by hand.
 `tuios server token create` makes an agent token: an agent or a script on
 another machine uses it in place of an SSH key, and gets only what it names.
 `--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
-`attach`, `transfer` and `forward`, `-s` binds the grants to one session
+`attach`, `transfer` and `forward`, `--port` limits `forward` to some ports
+(without it, `forward` reaches every port and needs `admin`), `-s` binds the grants to one session
 (every grant but `admin` needs it) and `--pane` limits typing to some panes
 of it. `--expires` is 1 hour by
 default, at most 30 days. A token that names nothing is refused. The token is
@@ -6542,6 +6616,9 @@ tuios connect HOST
 - `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output. On by default. `--state-sync=false` turns it off
 - `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does. The default is `on`, which shows it when the round trip is longer than 30 ms. `off` turns it off
 - `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
+- `--forward <port>`: Reach this TCP port on the loopback of the server from this machine, in place of an attach
+- `--local <port>`: With `--forward`, the port to listen on here, 0 for any free port (default: the same port when it is free)
+- `--addr-file <file>`: With `--forward`, also write the local address to this file once the forward listens
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.

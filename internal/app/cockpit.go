@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
+	kcell "tuios.dev/cell"
+
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
@@ -175,7 +176,8 @@ type cockpitState struct {
 	spawnLast                    string
 	spawnPreset                  *spawnPreset
 	spawnFolders                 []string
-	spawnBg                      []uv.Line
+	spawnBg                      [][]kcell.Cell
+	spawnBgGen                   uint32
 	spawnBgAt                    ckFrameKey
 	spawnFade                    map[color.Color]color.Color
 	cmp                          *ckCompare

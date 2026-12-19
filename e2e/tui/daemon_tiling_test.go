@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,9 @@ func parseWindows(jsonOut string) ([]winRect, bool) {
 
 // TestNewPaneShellStartsAtItsSize opens panes into a tiled layout and checks
 // that each new pane's shell starts at the size its tile gives it and takes no
-// SIGWINCH while it starts (#1205).
+// SIGWINCH while it starts (#1205). In a daemon session only shells that are
+// panes count: a warm shell the daemon started and then dropped is in the log
+// too, and it is no pane.
 //
 // The shell was started at the session's size, or at the floating placement
 // box, and resized once the client tiled the pane. zsh started in that window
@@ -224,13 +227,34 @@ func TestNewPaneShellStartsAtItsSize(t *testing.T) {
 				return out
 			}
 			seen := map[string]bool{}
+			panePIDs := func() map[string]bool {
+				if tc.args == nil {
+					return nil
+				}
+				out, err := tuiosCLI(t, base, "list-windows", "-s", "winch", "--json")
+				if err != nil {
+					return map[string]bool{}
+				}
+				var l struct {
+					Windows []struct {
+						PID int `json:"pid"`
+					} `json:"windows"`
+				}
+				_ = json.Unmarshal([]byte(out), &l)
+				pids := map[string]bool{}
+				for _, w := range l.Windows {
+					pids[strconv.Itoa(w.PID)] = true
+				}
+				return pids
+			}
 			awaitNewShell := func(pane string) string {
 				var pid string
 				waitForFileText(t, logPath, func(string) bool {
 					pid = ""
+					panes := panePIDs()
 					for _, f := range events() {
 						switch {
-						case f[1] == "start" && pid == "" && !seen[f[0]]:
+						case f[1] == "start" && pid == "" && !seen[f[0]] && (panes == nil || panes[f[0]]):
 							pid = f[0]
 						case f[1] == "precmd" && f[0] == pid && pid != "":
 							return true
@@ -336,7 +360,7 @@ func TestNewPaneShellStartsAtItsSize(t *testing.T) {
 					to = panes[i+1].from
 				}
 				start, winch := "", 0
-				for _, f := range all[p.from:to] {
+				for _, f := range all[:to] {
 					switch {
 					case f[0] != p.pid:
 					case f[1] == "start":

@@ -20,7 +20,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
 )
@@ -32,18 +31,18 @@ type Screen struct {
 	body bytes.Buffer
 	out  *writer
 
-	scratch  uv.ScreenBuffer
+	scratch  *cell.Buffer
 	w, h     int
 	rows     []bool
 	diffed   int
 	maybe    []bool
 	maybeAll bool
-	passed   *uv.Buffer
+	passed   *cell.Buffer
 
 	started, query, syncd bool
 	pre                   bytes.Buffer
-	staged                *uv.Buffer
-	shown                 uv.Buffer
+	staged                *cell.Buffer
+	shown                 cell.Buffer
 	view                  *tea.View
 	framed                bool
 
@@ -88,11 +87,10 @@ func New(out io.Writer, environ []string, profile colorprofile.Profile, o Output
 }
 
 func shouldQuerySync(environ []string) bool {
-	env := uv.Environ(environ)
-	termType := env.Getenv("TERM")
-	termProg, okTermProg := env.LookupEnv("TERM_PROGRAM")
-	_, okSSHTTY := env.LookupEnv("SSH_TTY")
-	_, okWT := env.LookupEnv("WT_SESSION")
+	termType, _ := getenv(environ, "TERM")
+	termProg, okTermProg := getenv(environ, "TERM_PROGRAM")
+	_, okSSHTTY := getenv(environ, "SSH_TTY")
+	_, okWT := getenv(environ, "WT_SESSION")
 	return (!okTermProg && !okSSHTTY) || okWT ||
 		(okTermProg && !strings.Contains(termProg, "Apple") && !okSSHTTY) ||
 		strings.Contains(termType, "ghostty") || strings.Contains(termType, "wezterm") ||
@@ -141,7 +139,7 @@ func (s *Screen) start() {
 // frames composed before the write merge into one, as Bubble Tea's renderer
 // wrote only the view it held when its flush came. buf must stay as composed
 // until Commit, or be composed again.
-func (s *Screen) Frame(buf *uv.Buffer) bool {
+func (s *Screen) Frame(buf *cell.Buffer) bool {
 	return s.FrameRows(buf, nil)
 }
 
@@ -150,13 +148,13 @@ func (s *Screen) Frame(buf *uv.Buffer) bool {
 // marks every row, and so does a frame in another buffer than the last.
 // Only the marked rows, and those of frames not yet written, are compared
 // with the frame shown.
-func (s *Screen) FrameRows(buf *uv.Buffer, rows []bool) bool {
+func (s *Screen) FrameRows(buf *cell.Buffer, rows []bool) bool {
 	if s.closed || s.released {
 		return false
 	}
 	s.staged = buf
 	defer func() { s.passed = buf }()
-	h := buf.Height()
+	h := buf.H
 	switch {
 	case rows == nil || len(rows) != h || len(s.maybe) != h || buf != s.passed:
 		s.maybeAll = true
@@ -166,11 +164,11 @@ func (s *Screen) FrameRows(buf *uv.Buffer, rows []bool) bool {
 			s.maybe[y] = s.maybe[y] || r
 		}
 	}
-	if s.maybeAll || s.shown.Width() != buf.Width() || s.shown.Height() != h {
+	if s.maybeAll || s.shown.W != buf.W || s.shown.H != h || s.shown.Tab != buf.Tab {
 		return !sameCells(buf, &s.shown)
 	}
 	for y, r := range s.maybe {
-		if r && !SameLine(buf.Lines[y], s.shown.Lines[y]) {
+		if r && !sameRow(buf.Row(y), s.shown.Row(y)) {
 			return true
 		}
 	}
@@ -180,12 +178,20 @@ func (s *Screen) FrameRows(buf *uv.Buffer, rows []bool) bool {
 // FrameString is Frame for a frame drawn as a string, w by h cells.
 func (s *Screen) FrameString(content string, w, h int) bool {
 	w, h = max(w, 1), max(h, 1)
-	if s.scratch.RenderBuffer == nil || s.scratch.Width() != w || s.scratch.Height() != h {
-		s.scratch = uv.NewScreenBuffer(w, h)
+	if s.scratch == nil {
+		tab := s.cf.tab
+		if tab == nil {
+			tab = cell.NewTable()
+		}
+		s.scratch = cell.NewBuffer(w, h, tab)
 	}
+	if s.cf.tab != nil {
+		s.scratch.Tab = s.cf.tab
+	}
+	s.scratch.Resize(w, h)
 	s.scratch.Clear()
-	uv.NewStyledString(content).Draw(s.scratch, s.scratch.Bounds())
-	return s.Frame(s.scratch.Buffer)
+	s.scratch.Parse(0, 0, content, 0)
+	return s.Frame(s.scratch)
 }
 
 // Flush takes the modes v asks for and the cursor, for the next Commit.
@@ -277,7 +283,7 @@ func (s *Screen) Resized() {
 	if s.closed || s.released {
 		return
 	}
-	s.shown = uv.Buffer{}
+	s.shown = cell.Buffer{}
 	s.cf.enc.Invalidate()
 }
 
@@ -286,9 +292,11 @@ func (s *Screen) Resized() {
 // skips the scroll optimizer, which hashes every row to look for one.
 func (s *Screen) Sideways(v bool) { s.sideways = v }
 
-func (s *Screen) diff(buf *uv.Buffer) {
-	w, h := buf.Width(), buf.Height()
-	full := s.shown.Width() != w || s.shown.Height() != h || s.cf.stale()
+func (s *Screen) diff(buf *cell.Buffer) {
+	w, h := buf.W, buf.H
+	s.cf.use(buf.Tab)
+	stale := s.cf.stale()
+	full := stale || s.shown.W != w || s.shown.H != h || s.shown.Tab != buf.Tab
 	s.w, s.h = w, h
 	s.cf.size(w, h)
 	if len(s.rows) != h {
@@ -297,7 +305,7 @@ func (s *Screen) diff(buf *uv.Buffer) {
 	changed := 0
 	all := full || s.maybeAll || len(s.maybe) != h
 	for y := range h {
-		s.rows[y] = full || ((all || s.maybe[y]) && !SameLine(buf.Lines[y], s.shown.Lines[y]))
+		s.rows[y] = full || ((all || s.maybe[y]) && !sameRow(buf.Row(y), s.shown.Row(y)))
 		if s.rows[y] {
 			changed++
 		}
@@ -315,7 +323,7 @@ func (s *Screen) diff(buf *uv.Buffer) {
 	}
 	for y, c := range s.rows {
 		if c {
-			s.cf.row(y, buf.Lines[y], s.profile)
+			s.cf.row(y, buf.Row(y), s.profile)
 		}
 	}
 	if full {
@@ -324,7 +332,7 @@ func (s *Screen) diff(buf *uv.Buffer) {
 	}
 	for y, c := range s.rows {
 		if c {
-			copy(s.shown.Lines[y], buf.Lines[y])
+			copy(s.shown.Row(y), buf.Row(y))
 		}
 	}
 }
@@ -345,78 +353,20 @@ func (s *Screen) ForgetFrame() bool {
 // terminal renderer, for the frame cost benchmarks and budgets.
 func (s *Screen) DiffedRows() int { return s.diffed }
 
-func sameCells(a, b *uv.Buffer) bool {
-	if a.Width() != b.Width() || a.Height() != b.Height() {
+func sameCells(a, b *cell.Buffer) bool {
+	if a.W != b.W || a.H != b.H || a.Tab != b.Tab {
 		return false
 	}
-	for y := range a.Lines {
-		if !SameLine(a.Lines[y], b.Lines[y]) {
-			return false
-		}
-	}
-	return true
+	return sameRow(a.Cells, b.Cells)
 }
 
-// SameLine reports whether two rows hold the same cells, by uv's Cell.Equal.
-func SameLine(a, b uv.Line) bool {
-	if len(a) != len(b) {
-		return false
+func copyCells(dst, src *cell.Buffer) {
+	if dst.W != src.W || dst.H != src.H || len(dst.Cells) != len(src.Cells) {
+		dst.Cells = make([]cell.Cell, len(src.Cells))
+		dst.Dirty = make([]uint64, (src.H+63)/64)
 	}
-	for x := range a {
-		if !SameCell(&a[x], &b[x]) {
-			return false
-		}
-	}
-	return true
-}
-
-// SameCell is uv's Cell.Equal with the colour types the compositor writes
-// compared directly. Cell.Equal converts every colour to RGBA through its
-// interface, which made the compare of a frame cost more than its diff.
-func SameCell(a, b *uv.Cell) bool {
-	return a.Width == b.Width && a.Content == b.Content &&
-		a.Style.Attrs == b.Style.Attrs && a.Style.Underline == b.Style.Underline &&
-		sameColor(a.Style.Fg, b.Style.Fg) && sameColor(a.Style.Bg, b.Style.Bg) &&
-		sameColor(a.Style.UnderlineColor, b.Style.UnderlineColor) &&
-		a.Link == b.Link
-}
-
-func sameColor(a, b color.Color) bool {
-	switch x := a.(type) {
-	case nil:
-		return b == nil
-	case ansi.BasicColor:
-		if y, ok := b.(ansi.BasicColor); ok && x == y {
-			return true
-		}
-	case ansi.IndexedColor:
-		if y, ok := b.(ansi.IndexedColor); ok && x == y {
-			return true
-		}
-	case ansi.RGBColor:
-		if y, ok := b.(ansi.RGBColor); ok && x == y {
-			return true
-		}
-	case color.RGBA:
-		if y, ok := b.(color.RGBA); ok && x == y {
-			return true
-		}
-	}
-	if b == nil {
-		return false
-	}
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
-}
-
-func copyCells(dst, src *uv.Buffer) {
-	if dst.Width() != src.Width() || dst.Height() != src.Height() {
-		*dst = *uv.NewBuffer(src.Width(), src.Height())
-	}
-	for y := range src.Lines {
-		copy(dst.Lines[y], src.Lines[y])
-	}
+	dst.W, dst.H, dst.Tab = src.W, src.H, src.Tab
+	copy(dst.Cells, src.Cells)
 }
 
 // Close puts the terminal back the way Bubble Tea's renderer does when an
@@ -458,7 +408,7 @@ func (s *Screen) Restore() {
 	s.started = false
 	s.last = nil
 	s.w, s.h = 0, 0
-	s.shown = uv.Buffer{}
+	s.shown = cell.Buffer{}
 	s.staged, s.view = nil, nil
 	s.cf = newCellFrame(encoderCaps(s.environ, s.output, s.profile))
 }
@@ -632,8 +582,8 @@ func (s *Screen) Print(str string) {
 
 // Shown is the frame the terminal shows: the cells last written, nil before
 // the first. The caller must not change it.
-func (s *Screen) Shown() *uv.Buffer {
-	if s.shown.Width() == 0 {
+func (s *Screen) Shown() *cell.Buffer {
+	if s.shown.W == 0 {
 		return nil
 	}
 	return &s.shown

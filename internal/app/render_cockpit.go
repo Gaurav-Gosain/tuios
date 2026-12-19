@@ -304,7 +304,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 
 func (m *OS) drawCockpitUnderSheet(c *ckCanvas, l ckLook, top int, now time.Time, key ckFrameKey) {
 	ck := &m.Inbox.ck
-	if ck.spawnBg == nil || ck.spawnBgAt != key || len(ck.spawnBg) != c.h {
+	if ck.spawnBg == nil || ck.spawnBgAt != key || len(ck.spawnBg) != c.h || len(ck.spawnBg[0]) != c.w || ck.spawnBgGen != c.tab.Gen() {
 		m.drawCockpit(c, l, top, now)
 		if ck.spawnFade == nil || ck.spawnBgAt.look != key.look {
 			ck.spawnFade = map[color.Color]color.Color{}
@@ -312,12 +312,12 @@ func (m *OS) drawCockpitUnderSheet(c *ckCanvas, l ckLook, top int, now time.Time
 		c.dim(l, ck.spawnFade)
 		ck.spawnBg = ck.spawnBg[:0]
 		for y := range c.h {
-			ck.spawnBg = append(ck.spawnBg, slices.Clone(c.buf.Lines[y]))
+			ck.spawnBg = append(ck.spawnBg, slices.Clone(c.buf.Row(y)))
 		}
-		ck.spawnBgAt = key
+		ck.spawnBgAt, ck.spawnBgGen = key, c.tab.Gen()
 	} else {
 		for y := range c.h {
-			copy(c.buf.Lines[y], ck.spawnBg[y])
+			copy(c.buf.Row(y), ck.spawnBg[y])
 		}
 	}
 	ck.hits = ck.hits[:0]

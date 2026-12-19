@@ -1687,6 +1687,13 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.portsListed(msg)
 		return m, nil
 
+	case locateFedMsg:
+		return m, m.locateFed(msg)
+
+	case locatePreviewMsg:
+		m.locatePreviewLoaded(msg)
+		return m, nil
+
 	case portAddedMsg:
 		m.portAdded(msg)
 		return m, nil
@@ -2087,6 +2094,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				m.syncScratchView()
 				m.maybeFocusScratch()
 				m.leaveEmptyScratchView()
+				m.navigatorRefreshCurrent()
 
 				newWindowCount := m.windowCountForNotice()
 				newMade := m.panesMadeForNotice()
@@ -2284,6 +2292,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case NavigatorLoadedMsg:
 		m.ApplyNavigatorLoaded(msg)
 		return m, nil
+
+	case NavigatorMoveDoneMsg:
+		return m, m.ApplyNavigatorMoveDone(msg)
 
 	case navDeepTickMsg:
 		return m, m.navigatorDeepSearch(msg)
@@ -2714,6 +2725,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", resultData)
 				}
 				return m, relisten
+			case LocateCommand:
+				data, cmd, err := m.locateRemote(msg.TapeArgs)
+				if m.DaemonClient != nil && msg.RequestID != "" {
+					if err != nil {
+						_ = m.DaemonClient.SendCommandResult(msg.RequestID, false, err.Error())
+					} else {
+						_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", data)
+					}
+				}
+				return m, tea.Batch(cmd, relisten)
 			case "ShareLook":
 				var name, author string
 				if len(msg.TapeArgs) > 0 {

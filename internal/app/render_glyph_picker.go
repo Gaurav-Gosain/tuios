@@ -65,12 +65,12 @@ func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Pa
 		strip, stripW = "", 0
 	}
 
-	name := overlay.Truncate(id, max(width-2-stripW-2, 1))
+	name := overlay.Truncate(id, max(width-2-stripW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
 		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(name)
 
 	shape := overlay.Style(bg).Foreground(pal.Fg).Render(strip)
-	gap := max(width-lipgloss.Width(left)-stripW, 1)
+	gap := max(width-lipgloss.Width(left)-stripW, kitColumnGap)
 	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap)), st) + shape
 }
 

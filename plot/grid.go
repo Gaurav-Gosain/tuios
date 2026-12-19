@@ -144,6 +144,21 @@ type Cell struct {
 type Grid struct {
 	W, H  int
 	Cells []Cell // row-major
+
+	scratch *gridScratch
+}
+
+type gridScratch struct {
+	sub   *Grid
+	px    Pixels
+	edges []fadeEdge
+}
+
+func (g *Grid) scratchOf() *gridScratch {
+	if g.scratch == nil {
+		g.scratch = &gridScratch{}
+	}
+	return g.scratch
 }
 
 // MaxSide is the largest width or height of a grid. A larger size is cut

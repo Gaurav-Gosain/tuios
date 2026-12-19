@@ -384,7 +384,7 @@ func (p Panel) Render(pal chromekit.Palette) (string, Geometry) {
 	top, bottom := blank, blank
 
 	if pal.Framed && sidePad() >= 1 {
-		tl, tr, bl, br, h, v := panelFrame(pal)
+		tl, tr, bl, br, h, v := PanelFrame(pal)
 		edge := Style(bg).Foreground(pal.FrameInk(pal.Edge))
 		side := edge.Render(v)
 		inner := totalW - 2
@@ -473,7 +473,7 @@ func FrameBlock(rows []string, totalW int, bg color.Color, pal chromekit.Palette
 	if !pal.Framed || len(rows) < 2 || totalW < 2 {
 		return rows
 	}
-	tl, tr, bl, br, h, v := panelFrame(pal)
+	tl, tr, bl, br, h, v := PanelFrame(pal)
 	edge := Style(bg).Foreground(pal.FrameInk(pal.Edge))
 	side := edge.Render(v)
 	out := make([]string, len(rows))

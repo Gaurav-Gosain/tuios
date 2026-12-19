@@ -495,6 +495,10 @@ func (m *OS) zoomSize() int {
 	return m.Settings.GetZoomSize()
 }
 
+func (m *OS) zoomPeekColumns() int {
+	return m.Settings.GetZoomPeekColumns()
+}
+
 func (m *OS) settleUnzoomedBorder(w *terminal.Window) {
 	want := !w.IsFloating && m.panesBorderless()
 	if w.Tiled == want {

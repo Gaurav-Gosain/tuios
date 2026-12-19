@@ -61,7 +61,8 @@ func TestContextMenuTitleStripsDecorative(t *testing.T) {
 
 	title, _ := m.paneMenu(0)
 	m.ContextMenu = &ContextMenu{Title: title, Items: []ContextMenuItem{{Label: "Close pane"}}}
-	out, _ := m.renderContextMenu()
+	content, _ := m.renderContextMenu()
+	out := kitPlain(m, "context-menu", content)
 	if strings.ContainsRune(out, '⠂') {
 		t.Errorf("the pane menu drew the spinner frame: %q", out)
 	}

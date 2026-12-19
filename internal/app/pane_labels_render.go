@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"strings"
 
+	kcell "tuios.dev/cell"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -176,10 +178,16 @@ type paneLabelDraw struct {
 }
 
 func (d *paneLabelDraw) set(x, y int, content string, width int, style uv.Style) {
-	if !image.Pt(x, y).In(d.clip) || y >= len(d.canvas.Lines) || x >= len(d.canvas.Lines[y]) {
+	c := d.canvas
+	if !image.Pt(x, y).In(d.clip) || y >= c.H || x >= c.W {
 		return
 	}
-	d.canvas.Lines[y][x] = uv.Cell{Content: content, Width: width, Style: style}
+	st := c.Tab.Style(uvStyle(&style))
+	if width == 0 {
+		c.Row(y)[x] = kcell.Cell{Style: st}
+		return
+	}
+	c.Row(y)[x] = c.Tab.TextCell(content, width, st)
 }
 
 func (d *paneLabelDraw) fill(r image.Rectangle, style uv.Style) {
@@ -210,8 +218,8 @@ func (d *paneLabelDraw) text(x, y, width int, s string, style uv.Style) int {
 }
 
 func (d *paneLabelDraw) repair(r image.Rectangle) {
-	for y := max(r.Min.Y, d.clip.Min.Y); y < min(r.Max.Y, d.clip.Max.Y) && y < len(d.canvas.Lines); y++ {
-		fixHintsWideCells(d.canvas.Lines[y], max(r.Min.X-1, d.clip.Min.X), min(r.Max.X+1, d.clip.Max.X))
+	for y := max(r.Min.Y, d.clip.Min.Y); y < min(r.Max.Y, d.clip.Max.Y) && y < d.canvas.H; y++ {
+		fixHintsWideCells(d.canvas.Row(y), max(r.Min.X-1, d.clip.Min.X), min(r.Max.X+1, d.clip.Max.X))
 	}
 }
 

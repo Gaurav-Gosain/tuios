@@ -120,11 +120,11 @@ func (m *OS) themeRow(id string, selected bool, bg color.Color, pal chromekit.Pa
 	case yours:
 		label += " (yours)"
 	}
-	name := overlay.Truncate(label, max(width-2-swatchW-2, 1))
+	name := overlay.Truncate(label, max(width-2-swatchW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
 		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(name)
 
-	gap := max(width-lipgloss.Width(left)-swatchW, 1)
+	gap := max(width-lipgloss.Width(left)-swatchW, kitColumnGap)
 	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap)), st) + swatch
 }
 

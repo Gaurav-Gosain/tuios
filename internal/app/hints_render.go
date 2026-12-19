@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strings"
 
+	kcell "tuios.dev/cell"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -57,20 +59,40 @@ func (m *OS) applyHints(canvas *frameCanvas, id string, grounds *frameGrounds) {
 		rect = rect.Add(image.Pt(v.dx, v.dy))
 		area = area.Intersect(v.clip)
 	}
+	conv := m.uvCells.on(canvas.Tab)
 	for y := range p.h {
 		cy := rect.Min.Y + y
-		if cy < area.Min.Y || cy >= area.Max.Y || cy >= len(canvas.Lines) {
+		if cy < area.Min.Y || cy >= area.Max.Y || cy >= canvas.H {
 			continue
 		}
-		line := canvas.Lines[cy]
+		line := canvas.Row(cy)
 		labelled := false
 		for x := range p.w {
 			cx := rect.Min.X + x
 			if cx < area.Min.X || cx >= area.Max.X || cx >= len(line) {
 				continue
 			}
-			cell := &line[cx]
-			*cell = p.cells[y][x]
+			uc := p.cells[y][x]
+			cell := &uc
+			if m.hintsCell(cell, p, h, y, x, hintsInks{paneBg, labelFg, labelBg, typedFg, matchFg, ink, ground}, faintOnly) {
+				labelled = true
+			}
+			line[cx] = conv.cell(cell)
+		}
+		if labelled {
+			fixHintsWideCells(line, rect.Min.X, rect.Min.X+p.w)
+		}
+	}
+}
+
+type hintsInks struct {
+	paneBg, labelFg, labelBg, typedFg, matchFg, ink, ground color.Color
+}
+
+func (m *OS) hintsCell(cell *uv.Cell, p *hintsPane, h *hintsState, y, x int, k hintsInks, faintOnly bool) bool {
+	paneBg, labelFg, labelBg, typedFg, matchFg, ink, ground := k.paneBg, k.labelFg, k.labelBg, k.typedFg, k.matchFg, k.ink, k.ground
+	{
+		{
 			if isNilColor(cell.Style.Bg) {
 				cell.Style.Bg = paneBg
 			}
@@ -86,31 +108,28 @@ func (m *OS) applyHints(canvas *frameCanvas, id string, grounds *frameGrounds) {
 					if pos < len(h.typed) {
 						cell.Style = uv.Style{Fg: typedFg, Bg: paneBg, Attrs: uv.AttrBold}
 					}
-					labelled = true
-					continue
+					return true
 				}
 			}
 			if cell.Content == "" && cell.Width == 0 {
-				continue
+				return false
 			}
 			if owner := p.owner[idx]; owner >= 0 && (h.typed == "" || strings.HasPrefix(h.matches[owner].label, h.typed)) {
 				cell.Style.Fg = matchFg
 				cell.Style.Attrs |= uv.AttrBold
 				cell.Style.Attrs &^= uv.AttrFaint
-				continue
+				return false
 			}
 			if faintOnly {
-				if !faintIsInvisible(cell) {
+				if st := uvStyle(&cell.Style); !faintIsInvisible(&st) {
 					cell.Style.Attrs |= uv.AttrFaint
 				}
-				continue
+				return false
 			}
 			cell.Style.Fg = h.dimFg(cell.Style.Fg, cell.Style.Bg, ink, ground)
 		}
-		if labelled {
-			fixHintsWideCells(line, rect.Min.X, rect.Min.X+p.w)
-		}
 	}
+	return false
 }
 
 func (h *hintsState) dimFg(fg, bg, ink, ground color.Color) color.Color {
@@ -134,35 +153,35 @@ func (h *hintsState) dimFg(fg, bg, ink, ground color.Color) color.Color {
 	return c
 }
 
-func fixHintsWideCells(line uv.Line, from, to int) {
+func fixHintsWideCells(line []kcell.Cell, from, to int) {
 	to = min(to, len(line))
 	for x := max(from, 0); x < to; x++ {
 		c := &line[x]
 		switch {
 		case c.Width > 1:
-			whole := x+c.Width <= to
-			for k := 1; whole && k < c.Width; k++ {
-				if t := line[x+k]; t.Content != "" || t.Width != 0 {
+			whole := x+int(c.Width) <= to
+			for k := 1; whole && k < int(c.Width); k++ {
+				if line[x+k].Width != 0 {
 					whole = false
 				}
 			}
 			if !whole {
-				c.Content, c.Width = " ", 1
+				*c = kcell.BlankStyle(c.Style)
 			}
-		case c.Content == "" && c.Width == 0:
+		case c.Width == 0:
 			owned := false
 			for k := 1; k <= 3 && x-k >= from; k++ {
 				p := line[x-k]
-				if p.Width > 1 && p.Width > k {
+				if p.Width > 1 && int(p.Width) > k {
 					owned = true
 					break
 				}
-				if p.Content != "" || p.Width != 0 {
+				if p.Width != 0 {
 					break
 				}
 			}
 			if !owned {
-				c.Content, c.Width = " ", 1
+				*c = kcell.BlankStyle(c.Style)
 			}
 		}
 	}

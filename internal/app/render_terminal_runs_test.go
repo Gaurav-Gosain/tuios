@@ -3,8 +3,6 @@ package app
 import (
 	"fmt"
 	"testing"
-
-	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // TestRenderTerminalKeepsEveryStyleRun reads the focused pane's frame back
@@ -40,10 +38,8 @@ func TestRenderTerminalKeepsEveryStyleRun(t *testing.T) {
 		win.MarkContentDirty()
 		win.InvalidateCache()
 		frame := m.renderTerminal(win, focused, true)
-		canvas := &frameCanvas{}
-		canvas.Resize(cols, rows)
-		canvas.Clear()
-		uv.NewStyledString(frame).Draw(canvas, canvas.Bounds())
+		canvas := newTestCanvas(cols, rows)
+		canvas.drawString(frame)
 		for y := range rows {
 			for x := range cols {
 				want := win.Terminal.CellAt(x, y)

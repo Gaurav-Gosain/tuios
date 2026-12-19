@@ -141,11 +141,11 @@ func launcherRow(item LauncherItem, selected bool, bg color.Color, pal chromekit
 	}
 	icon := overlay.Style(bg).Render(strings.Repeat(" ", iconW))
 
-	name := overlay.Truncate(item.Entry.Label(), max(width-2-iconW-detailW-1, 1))
+	name := overlay.Truncate(item.Entry.Label(), max(width-2-iconW-detailW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Render(marker) +
 		icon + launcherRowName(name, item.Match, bg, nameColor, selected, pal)
 
-	gap := max(width-lipgloss.Width(left)-detailW, 1)
+	gap := max(width-lipgloss.Width(left)-detailW, kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + detail
 }
 

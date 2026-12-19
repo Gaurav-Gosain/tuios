@@ -59,6 +59,7 @@ const (
 	sidebarRowCustomLink
 	sidebarRowProject
 	sidebarRowProjectPane
+	sidebarRowCustomAction
 )
 
 func sidebarAddGlyph(s *config.Settings) string { return s.GetRailAddGlyph() }
@@ -1048,7 +1049,14 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		filesRows = 1
 	}
 	customRows := m.railCustomRows()
+	rowSet, rowSetErr, isRowSet := m.railCustomRowSet()
 	nC := len(customRows)
+	if isRowSet {
+		nC = len(rowSet)
+		if rowSetErr != "" {
+			nC = 1
+		}
+	}
 	if nC == 0 && m.railCustomEnabled() {
 		nC = 1
 	}
@@ -1585,6 +1593,39 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 
 	drawCustom := func() {
 		lines = append(lines, compose(sidebarHeaderRowRuled(m.railCustomTitle(), "", cw, pal, &m.Settings)))
+		if isRowSet {
+			if rowSetErr != "" {
+				if count[sidebarSectionCustom] > 0 {
+					lines = append(lines, compose(m.sidebarRowSetError(rowSetErr, cw, pal)))
+				}
+				return
+			}
+			if len(rowSet) == 0 {
+				if count[sidebarSectionCustom] > 0 {
+					lines = append(lines, blank)
+				}
+				return
+			}
+			for i := range count[sidebarSectionCustom] {
+				idx := start[sidebarSectionCustom] + i
+				if idx >= len(rowSet) {
+					break
+				}
+				r := rowSet[idx]
+				cursor := false
+				if r.Action.Kind != "" {
+					key := railRowActionKey(r.Action)
+					recordHit(sidebarRowCustomAction, strconv.Itoa(idx), key, -1, 1)
+					cursor = isCursor(sidebarRowCustomAction, strconv.Itoa(idx), key)
+				}
+				st := m.railRowState(idx == hoverRow[sidebarSectionCustom] && r.Action.Kind != "", cursor)
+				lines = append(lines, compose(st.mark(pal, m.sidebarRowSetRow(r, cw, pal, st))))
+			}
+			if h := hidden[sidebarSectionCustom]; h > 0 {
+				lines = append(lines, overflowRow(h, 0))
+			}
+			return
+		}
 		if len(customRows) == 0 {
 			if count[sidebarSectionCustom] > 0 {
 				lines = append(lines, blank)
@@ -2136,7 +2177,8 @@ func (m *OS) sidebarFooter(variant, cw int, pal chromekit.Palette,
 	hoverLine, hoverX int, isCursor func(sidebarRowKind) bool,
 ) ([]string, []sidebarFooterZone) {
 	stepGlyph, canStep := m.sidebarCollapseGlyph(variant)
-	if !canStep || m.railStandalone != nil {
+	standalone := m.railStandalone != nil
+	if !canStep && !standalone {
 		return nil, nil
 	}
 
@@ -2151,14 +2193,17 @@ func (m *OS) sidebarFooter(variant, cw int, pal chromekit.Palette,
 		facing = 1
 	}
 	line := 0
-	items := []placed{{sidebarFooterZone{Kind: sidebarRowCollapse, Line: line, X0: facing, X1: facing + stepW}, stepGlyph}}
+	var items []placed
+	if !standalone {
+		items = append(items, placed{sidebarFooterZone{Kind: sidebarRowCollapse, Line: line, X0: facing, X1: facing + stepW}, stepGlyph})
+	}
 
 	filesX := 1
 	if m.railEdge() == sidebarRight {
 		filesX = max(cw-1-sidebarFilesLabelW, 1)
 	}
 	filesEnd := filesX + sidebarFilesLabelW
-	if m.Settings.SidebarFilesButton && (filesEnd < facing-1 || filesX > facing+stepW) {
+	if m.Settings.SidebarFilesButton && (standalone || filesEnd < facing-1 || filesX > facing+stepW) {
 		items = append(items, placed{
 			sidebarFooterZone{Kind: sidebarRowFiles, Line: line, X0: filesX, X1: filesEnd},
 			sidebarFilesLabel,

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/motion"
@@ -38,8 +38,11 @@ var slotGround = ui.SlotOf("hint")
 var inl struct {
 	sync.Mutex
 	frame *ui.Frame
+	tab   *cell.Table
+	buf   *cell.Buffer
 	blit  Blitter
-	line  uv.Line
+	r     cellconv.Renderer
+	out   []byte
 }
 
 // Inline draws a kit part on one row w cells wide, on the chrome ground on,
@@ -65,26 +68,43 @@ func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *
 	g := groundOf(p, on)
 	f.On(g, 0)
 	draw(f)
-	ground := Color(f.Buf.Tab.StyleOf(f.StyleOn(slotGround, g, 0)).Bg)
-	if cap(inl.line) < w {
-		inl.line = make(uv.Line, w)
+	ground := f.Buf.Tab.StyleOf(f.StyleOn(slotGround, g, 0)).Bg
+	if inl.tab == nil || inl.tab.Full() {
+		inl.tab = cell.NewTable()
+		inl.buf = nil
 	}
-	line := inl.line[:w]
-	clear(line)
-	inl.blit.Blit([]uv.Line{line}, 0, 0, f.Buf)
-	if chromekit.IsNoColor(on) {
-		on = nil
+	if inl.buf == nil || inl.buf.W != w {
+		inl.buf = cell.NewBuffer(w, 1, inl.tab)
 	}
-	for i := range line {
-		if bg := line[i].Style.Bg; bg == nil || bg == Beneath || same(bg, ground) {
-			line[i].Style.Bg = on
+	inl.buf.Clear()
+	inl.blit.Blit(inl.buf, 0, 0, f.Buf)
+	under := cell.Default
+	if !chromekit.IsNoColor(on) {
+		under = CellColor(on)
+	}
+	src := f.Buf.Row(0)
+	row := inl.buf.Row(0)
+	for i := range row {
+		c := &row[i]
+		wide := c.Width == 0 && i > 0 && row[i-1].Width == 2
+		st := inl.tab.StyleOf(c.Style)
+		st.Link = 0
+		if c.Flags&FlagBeneath != 0 || st.Bg == cell.Default || st.Bg == ground || same(Color(st.Bg), Color(ground)) {
+			st.Bg = under
 		}
-		if line[i].Content == "" && line[i].Width == 0 && i > 0 && line[i-1].Width == 2 {
+		c.Style = inl.tab.Style(st)
+		if wide {
 			continue
 		}
-		if line[i].Content == "" {
-			line[i].Content, line[i].Width = " ", 1
+		switch {
+		case c.Width == 0 || (c.Rune == 0 && c.Flags == 0):
+			c.Rune, c.Flags, c.Width = ' ', 0, 1
+		case src[i].Flags&^cell.FlagCluster != 0:
+			c.Rune, c.Flags = ' ', 0
+		default:
+			c.Flags &^= FlagBeneath
 		}
 	}
-	return line.Render()
+	inl.out = inl.r.AppendLine(inl.out[:0], inl.tab, row)
+	return string(inl.out)
 }

@@ -5,9 +5,10 @@ import (
 	"math"
 
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -56,6 +57,7 @@ type cellShade struct {
 
 	blend map[spotBlendKey]color.Color
 	run   spotlightRun
+	maps  [config.SpotlightLevels]styleMap[shadeKey]
 }
 
 func (m *OS) spotlightConfig() config.SpotlightConfig {
@@ -107,20 +109,14 @@ func (m *OS) spotlightAnchor() (int, int) {
 	return m.spotlight.x, m.spotlight.y
 }
 
-type cellCanvas interface {
-	Width() int
-	Height() int
-	CellAt(x, y int) *uv.Cell
-}
-
-func (m *OS) applySpotlight(canvas cellCanvas) {
+func (m *OS) applySpotlight(canvas *frameCanvas) {
 	cfg := m.spotlightConfig()
 	cx, cy := m.spotlightAnchor()
 	m.spotlight.apply(canvas, cx, cy, cfg.RadiusRows(), cfg.DimPercent(),
 		cfg.EdgeStyle() == config.SpotlightEdgeSoft, m.spotlightLitSpans())
 }
 
-func (s *spotlightState) apply(canvas cellCanvas, cx, cy, radius, dim int, soft bool, keep [2]spotlightSpan) {
+func (s *spotlightState) apply(canvas *frameCanvas, cx, cy, radius, dim int, soft bool, keep [2]spotlightSpan) {
 	width, height := canvas.Width(), canvas.Height()
 	if width <= 0 || height <= 0 || radius <= 0 {
 		return
@@ -147,12 +143,12 @@ func (s *spotlightState) apply(canvas cellCanvas, cx, cy, radius, dim int, soft 
 		if keep[1].y == y {
 			k1 = keep[1]
 		}
+		row := canvas.Row(y)
 		for x := range width {
 			if (x >= k0.x0 && x < k0.x1) || (x >= k1.x0 && x < k1.x1) {
 				continue
 			}
-			cell := canvas.CellAt(x, y)
-			if cell == nil || cell.Content == "" {
+			if row[x].Width == 0 {
 				continue
 			}
 			level := uint8(maxLevel)
@@ -166,7 +162,7 @@ func (s *spotlightState) apply(canvas cellCanvas, cx, cy, radius, dim int, soft 
 			if level == 0 {
 				continue
 			}
-			s.dimCell(cell, level)
+			row[x].Style = s.dimID(canvas.Tab, row[x].Style, level)
 		}
 	}
 }
@@ -193,15 +189,35 @@ func spotlightLevel(dx, dy, full, rim float64) uint8 {
 	return uint8(min(max(level, 0), config.SpotlightLevels-1))
 }
 
-func (s *cellShade) dimCell(cell *uv.Cell, level uint8) {
-	fg, bg := cell.Style.Fg, cell.Style.Bg
+type shadeKey struct {
+	theme   uint64
+	dim     int
+	desat   float64
+	toward  uint32
+	towards bool
+	noFaint bool
+}
+
+func (s *cellShade) key() shadeKey {
+	return shadeKey{theme: s.groundTheme, dim: s.levelsDim, desat: s.desat,
+		toward: packColor8(s.toward), towards: !isNilColor(s.toward), noFaint: s.noFaint}
+}
+
+func (s *cellShade) dimID(tab *kcell.Table, id uint16, level uint8) uint16 {
+	m := &s.maps[level]
+	m.at(tab, s.key())
+	return m.id(id, func(st *kcell.Style) { s.dimStyle(st, level) })
+}
+
+func (s *cellShade) dimStyle(st *kcell.Style, level uint8) {
+	fg, bg := cellconv.ToColor(st.Fg), cellconv.ToColor(st.Bg)
 	r := &s.run
 	if !r.have || r.level != level || r.inFg != fg || r.inBg != bg {
 		s.buildRun(fg, bg, level)
 	}
-	cell.Style.Fg, cell.Style.Bg = r.outFg, r.outBg
+	st.Fg, st.Bg = cellconv.Color(r.outFg), cellconv.Color(r.outBg)
 	if r.outFaint {
-		cell.Style.Attrs |= uv.AttrFaint
+		st.Attrs |= kcell.Faint
 	}
 }
 

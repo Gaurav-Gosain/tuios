@@ -13,7 +13,7 @@ var ansiEscape = regexp.MustCompile("\x1b\\[[0-9;]*m")
 func plainFrame(t *testing.T, m *OS) ([]string, overlay.Geometry) {
 	t.Helper()
 	content, geo, _ := m.renderSettings()
-	lines := strings.Split(content, "\n")
+	lines := strings.Split(kitPlain(m, "settings", content), "\n")
 	for i, ln := range lines {
 		lines[i] = ansiEscape.ReplaceAllString(ln, "")
 	}

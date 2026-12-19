@@ -70,10 +70,11 @@ func TestLayerOverTheDirectPaneIsDrawn(t *testing.T) {
 }
 
 func canvasHasText(c *frameCanvas, text string) bool {
-	for y := range c.Lines {
+	cl := c.testLines()
+	for y := range cl {
 		var b strings.Builder
-		for x := range c.Lines[y] {
-			b.WriteString(c.Lines[y][x].Content)
+		for x := range cl[y] {
+			b.WriteString(cl[y][x].Content)
 		}
 		if strings.Contains(b.String(), text) {
 			return true

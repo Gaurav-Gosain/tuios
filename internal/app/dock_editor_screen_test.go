@@ -40,7 +40,7 @@ func selectedDockRow(t *testing.T, f *apptest.Fixture) dockRow {
 			region = dockRegionLabels[label]
 			continue
 		}
-		if name, ok := strings.CutPrefix(text, "› "); ok {
+		if name, ok := strings.CutPrefix(strings.TrimLeft(text, "▎ "), "› "); ok {
 			name, _, _ = strings.Cut(name, "  ")
 			return dockRow{region, strings.TrimSpace(name)}
 		}
@@ -91,8 +91,10 @@ func dockEditorBox(t *testing.T, f *apptest.Fixture) apptest.Box {
 	screen := f.Screen()
 	whole, _ := f.Panels()
 	for _, b := range whole {
-		if strings.HasPrefix(strings.TrimSpace(panelRow(screen[b.Y0+1], b)), dockEditorTitle) {
-			return b
+		for y := b.Y0 + 1; y <= min(b.Y0+2, b.Y1); y++ {
+			if strings.HasPrefix(strings.TrimSpace(panelRow(screen[y], b)), dockEditorTitle) {
+				return b
+			}
 		}
 	}
 	t.Fatalf("no whole dock editor panel on screen:\n%s", f.Text())

@@ -60,40 +60,20 @@ func (m *OS) currentSettingsHints() []overlay.Hint {
 	return settingsHints
 }
 
-func (m *OS) settingsLayout(cats []settingsCategory) (tabs []string, width, rows int, hints []overlay.Hint, descLines int) {
-	tabs = make([]string, len(cats))
-	preferred := settingsVisibleRows
-	for i, c := range cats {
-		tabs[i] = c.Name
-		preferred = max(preferred, len(c.Items))
-	}
-	width = m.panelWidth(settingsMaxInnerWidth)
-	rh := m.GetRenderHeight()
-	footer := m.currentSettingsHints()
-	search := 0
-	if m.settingsSearch.open {
-		search = 1
-	}
+type settingsControl struct {
+	width    int
+	stepless bool
+}
 
-	for n := settingsDescLines; n > 0; n-- {
-		extra := n + 1 + search
-		rows, hints = m.panelBody(preferred, extra, width, tabs, footer)
-		if rh <= 0 || rows+extra+panelChrome(0, width, tabs, hints) <= rh {
-			return tabs, width, rows, hints, n
-		}
-	}
-	rows, hints = m.panelBody(preferred, search, width, tabs, footer)
-	return tabs, width, rows, hints, 0
+func (m *OS) settingsLayout(cats []settingsCategory) (width, rows int, hints []overlay.Hint) {
+	return m.listOverlayLayout(m.settingsOverlay(cats, nil))
 }
 
 func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
 	return m.renderSettingsWith(m.settingsCategories())
 }
 
-func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geometry, []overlayRowHit) {
-	if len(cats) == 0 {
-		return "", overlay.Geometry{}, nil
-	}
+func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsControl) listOverlay {
 	m.SettingsCategory = clampInt(m.SettingsCategory, 0, len(cats)-1)
 	searching := m.settingsSearch.open
 	items := cats[m.SettingsCategory].Items
@@ -101,71 +81,17 @@ func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geomet
 	if searching {
 		items, hits = m.settingsSearchRows(cats)
 	}
-	if len(items) > 0 {
-		m.settingsList.Cursor = clampInt(m.settingsList.Cursor, 0, len(items)-1)
-	} else {
-		m.settingsList.Cursor = 0
+	m.settingsList.Cursor = clampInt(m.settingsList.Cursor, 0, max(len(items)-1, 0))
+
+	tabs := make([]string, len(cats))
+	preferred := settingsVisibleRows
+	for i, c := range cats {
+		tabs[i] = c.Name
+		preferred = max(preferred, len(c.Items))
 	}
-
-	pal := m.overlayUI()
-	bg := pal.Surface
-
 	activeTab := m.SettingsCategory
 	if searching && len(hits) > 0 {
 		activeTab = hits[m.settingsList.Cursor].cat
-	}
-
-	tabs, width, visible, hints, descLines := m.settingsLayout(cats)
-	m.settingsList.Scroll = scrollWindow(m.settingsList.Scroll, m.settingsList.Cursor, len(items), visible)
-	start := m.settingsList.Scroll
-	end := min(start+visible, len(items))
-
-	var lines []string
-	rowsAt := 0
-	if searching {
-		lines = append(lines, m.settingsSearchLine(len(hits), width, pal))
-		rowsAt = 1
-	}
-
-	type rowInfo struct {
-		control  string
-		stepless bool
-		idx      int
-	}
-	infos := make([]rowInfo, 0, end-start)
-	for i := start; i < end; i++ {
-		var extra settingsRowExtra
-		if searching {
-			extra.tag = cats[hits[i].cat].Name
-			if hits[i].field == settingsFieldLabel {
-				extra.match = hits[i].pos
-			}
-		}
-		line, control, stepless := m.settingsRow(items[i], i == m.settingsList.Cursor, pal, width, extra)
-		lines = append(lines, pal.Row(line, width, chromekit.RowState{Cursor: i == m.settingsList.Cursor, Focused: true}, bg))
-		infos = append(infos, rowInfo{control: control, stepless: stepless, idx: i})
-	}
-	if searching && len(items) == 0 {
-		lines = append(lines, settingsSearchEmpty(m.settingsSearch.query.String(), width, pal))
-	}
-	for len(lines) < visible+rowsAt {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-	}
-
-	if descLines > 0 {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-		if searching {
-			lines = append(lines, m.settingsSearchDescription(items, hits, cats, width, descLines, pal)...)
-		} else {
-			desc := ""
-			if len(items) > 0 {
-				desc = joinSentences(items[m.settingsList.Cursor].Desc, m.settingsDefaultNote(items[m.settingsList.Cursor]))
-			}
-			if len(items) > visible {
-				desc = lipgloss.Sprintf("(%d/%d) ", m.settingsList.Cursor+1, len(items)) + desc
-			}
-			lines = append(lines, settingsDescription(desc, width, descLines, pal)...)
-		}
 	}
 
 	title := "Settings"
@@ -176,38 +102,92 @@ func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geomet
 		title += " › " + m.settingsPagePath()
 	}
 
-	panel := overlay.Panel{
-		Title:     title,
-		Width:     width,
-		Tabs:      tabs,
-		ActiveTab: activeTab,
-		Body:      strings.Join(lines, "\n"),
-		Hints:     hints,
+	pal := m.overlayUI()
+	cfg := listOverlay{
+		Kind:         "settings",
+		Title:        title,
+		Width:        settingsMaxInnerWidth,
+		MaxVisible:   preferred,
+		Count:        len(items),
+		Selected:     m.settingsList.Cursor,
+		Scroll:       &m.settingsList.Scroll,
+		Hints:        m.currentSettingsHints(),
+		Tabs:         tabs,
+		Tab:          activeTab,
+		DetailStyled: true,
+		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+			var extra settingsRowExtra
+			if searching {
+				extra.tag = cats[hits[i].cat].Name
+				if hits[i].field == settingsFieldLabel {
+					extra.match = hits[i].pos
+				}
+			}
+			line, control, stepless := m.settingsRow(items[i], selected, bg, pal, width, extra)
+			if controls != nil {
+				controls[i] = settingsControl{width: lipgloss.Width(control), stepless: stepless}
+			}
+			return line
+		},
+		DetailFor: func(width int) []string {
+			if searching {
+				return m.settingsSearchDescription(items, hits, cats, width, settingsDescLines, pal)
+			}
+			desc := ""
+			if len(items) > 0 {
+				desc = joinSentences(items[m.settingsList.Cursor].Desc, m.settingsDefaultNote(items[m.settingsList.Cursor]))
+			}
+			return settingsDescription(desc, width, settingsDescLines, pal)
+		},
 	}
-	content, geo := panel.Render(pal)
-
-	rows := make([]overlayRowHit, 0, len(infos))
-	for i, info := range infos {
-		rowY := geo.BodyY + rowsAt + i
-		full := overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1}
-		ctrlW := lipgloss.Width(info.control)
-		ctrlX := geo.BodyX + geo.InnerWidth - ctrlW
-		hit := overlayRowHit{Rect: full, Idx: info.idx}
-		if info.stepless {
-			hit.Inc = overlay.Rect{X0: ctrlX, Y0: rowY, X1: ctrlX + ctrlW, Y1: rowY + 1}
-		} else {
-			hit.Dec = overlay.Rect{X0: ctrlX, Y0: rowY, X1: ctrlX + 2, Y1: rowY + 1}
-			hit.Inc = overlay.Rect{X0: ctrlX + ctrlW - 2, Y0: rowY, X1: ctrlX + ctrlW, Y1: rowY + 1}
+	if searching {
+		cfg.Search = true
+		cfg.QueryParts = m.settingsSearch.query.Parts
+		cfg.Status = settingsMatchCount(m.settingsSearch.query.String(), len(hits))
+		cfg.Placeholder = "name, key, value or description"
+		cfg.EmptyMsg = "No settings match"
+		if strings.TrimSpace(m.settingsSearch.query.String()) == "" {
+			cfg.EmptyMsg = "Type to search every tab"
 		}
-		rows = append(rows, hit)
+		cfg.EmptyHint = overlay.Hint{Key: "esc", Label: "clear search"}
 	}
+	return cfg
+}
 
+func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geometry, []overlayRowHit) {
+	if len(cats) == 0 {
+		return "", overlay.Geometry{}, nil
+	}
+	controls := map[int]settingsControl{}
+	content, geo, rows := m.renderListOverlay(m.settingsOverlay(cats, controls))
+	right := geo.BodyX + geo.InnerWidth - 1
+	if theme.Depth() == chromekit.Depth16 {
+		right++
+	}
+	for i := range rows {
+		c, ok := controls[rows[i].Idx]
+		if !ok {
+			continue
+		}
+		y := rows[i].Rect.Y0
+		x := right - c.width
+		if c.stepless {
+			rows[i].Inc = overlay.Rect{X0: x, Y0: y, X1: right, Y1: y + 1}
+			continue
+		}
+		rows[i].Dec = overlay.Rect{X0: x, Y0: y, X1: x + 2, Y1: y + 1}
+		rows[i].Inc = overlay.Rect{X0: right - 2, Y0: y, X1: right, Y1: y + 1}
+	}
 	return content, geo, rows
 }
 
 func settingsDescription(desc string, width, n int, pal chromekit.Palette) []string {
+	return describeLines(desc, "", width, n, pal)
+}
+
+func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []string {
 	style := overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true)
-	avail := width - 2
+	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
 	out := make([]string, 0, n)
 	for i := range n {
@@ -218,17 +198,16 @@ func settingsDescription(desc string, width, n int, pal chromekit.Palette) []str
 		case i < len(wrapped):
 			text = wrapped[i]
 		}
-		out = append(out, style.Render("  "+text))
+		out = append(out, style.Render(indent+text))
 	}
 	return out
 }
 
-func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
+func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
 	var ex settingsRowExtra
 	if len(extra) > 0 {
 		ex = extra[0]
 	}
-	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
 	marker := "  "
 	if selected {
 		marker = "› "
@@ -265,7 +244,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 	if !selected {
 		labelColor = pal.FgDim
 	}
-	avail := max(width-lipgloss.Width(control)-3, 1)
+	avail := max(width-lipgloss.Width(control)-2-kitColumnGap, 1)
 	changed := ""
 	if m.settingDiffers(item) {
 		changed = " •"
@@ -301,7 +280,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 		left += overlay.Style(bg).Foreground(pal.FgDim).Render(aside)
 	}
 
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), 1)
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + control, control, stepless
 }
 

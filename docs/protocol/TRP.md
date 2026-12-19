@@ -70,7 +70,9 @@ A client SHOULD connect with QUIC version 1 (RFC 9000), TLS 1.3 and the ALPN
 value `tuios/1`. A client MUST close a connection when the server does not
 agree to `tuios/1`. QUIC datagrams (RFC 9221) are on. A client MAY use
 0-RTT data when it holds a session ticket from the server. Section 5.4 limits
-what 0-RTT data can carry.
+what 0-RTT data can carry. A server that started again cannot read the ticket
+and refuses the 0-RTT data. A client that sent 0-RTT data MUST then send its
+control stream again, from StreamOpen and Hello, on the same connection.
 
 ### 2.2. Server key
 
@@ -221,6 +223,8 @@ A sender splits a payload that is more than 1 MiB into more than one frame.
 | 0x3a | TransferChunk | TransferChunk | 9 |
 | 0x3b | TransferEnd | TransferEnd | 9 |
 | 0x40 | Agent | Agent | 6.3 |
+| 0x48 | ForwardOpen | ForwardOpen | 9.1 |
+| 0x49 | ForwardData | ForwardData | 9.1 |
 
 The schema repeats these numbers in the enum `FrameType`.
 
@@ -604,7 +608,11 @@ last byte that it holds for each pane.
   client proves, and the server still holds the session, the server
   continues the session. `Welcome.session_id` is the earlier id and
   `Welcome.resumed` is true.
-- Otherwise the server starts a new session. It does not send an error.
+- Otherwise the server starts a new session. It does not send an error. A
+  server MUST NOT set `Welcome.resumed` for a session whose state it lost,
+  for example after its detach grace or after it started again. The client
+  then knows that its streams, its pane offsets and its input numbers are of
+  no use.
 - For each pane, the server sends the bytes after the offset of the client
   when the ring still holds them. When it does not, it starts at the oldest
   byte that it holds and sets `PaneOutputHeader.gap`. The client then
@@ -784,6 +792,24 @@ the hash, a receiver can continue a transfer after a lost link:
   ends with `ok` false. A sender that started above 0 then starts again at
   0.
 - `offset` MUST NOT be more than `size`.
+
+### 9.1. Forwards
+
+A client reaches a TCP port on the loopback of the server with one forward
+stream for each connection.
+
+1. The client opens a forward stream. `StreamOpen.transfer` holds a forward
+   id that is unique in the session.
+2. The client sends ForwardOpen with the port.
+3. The server connects to the port on 127.0.0.1, then on ::1. When it has a
+   connection, it sends an empty ForwardData. When it has none, or when it
+   does not allow the forward, it sends Error and closes the stream.
+4. Each side sends the bytes of the connection in ForwardData frames. When
+   one side of the connection ends, that side closes its side of the stream,
+   and the peer passes the half-close on.
+
+A server MUST NOT connect to an address other than its own loopback for a
+forward. A server SHOULD limit how many forwards one session holds open.
 
 ## 10. Flow control and heartbeat
 

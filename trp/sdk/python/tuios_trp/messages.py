@@ -40,6 +40,8 @@ class FrameType(IntEnum):
     FRAME_TYPE_TRANSFER_CHUNK = 58
     FRAME_TYPE_TRANSFER_END = 59
     FRAME_TYPE_AGENT = 64
+    FRAME_TYPE_FORWARD_OPEN = 72
+    FRAME_TYPE_FORWARD_DATA = 73
 
 
 class Family(IntEnum):
@@ -75,7 +77,7 @@ class CandidateKind(IntEnum):
 
 
 ENUMS: dict[str, dict[str, int]] = {
-    'FrameType': {'FRAME_TYPE_UNSPECIFIED': 0, 'FRAME_TYPE_STREAM_OPEN': 1, 'FRAME_TYPE_ERROR': 2, 'FRAME_TYPE_PING': 3, 'FRAME_TYPE_PONG': 4, 'FRAME_TYPE_PATHS': 5, 'FRAME_TYPE_HELLO': 8, 'FRAME_TYPE_WELCOME': 9, 'FRAME_TYPE_AUTH': 10, 'FRAME_TYPE_AUTH_RESULT': 11, 'FRAME_TYPE_VERB': 16, 'FRAME_TYPE_VERB_RESULT': 17, 'FRAME_TYPE_EVENT': 18, 'FRAME_TYPE_ATTACH': 19, 'FRAME_TYPE_PANE_OUTPUT_HEADER': 32, 'FRAME_TYPE_PANE_OUTPUT': 33, 'FRAME_TYPE_PANE_STATE': 34, 'FRAME_TYPE_PANE_STATE_ACK': 35, 'FRAME_TYPE_INPUT': 36, 'FRAME_TYPE_INPUT_ACK': 37, 'FRAME_TYPE_PRESENCE': 38, 'FRAME_TYPE_IMAGE_BEGIN': 48, 'FRAME_TYPE_IMAGE_CHUNK': 49, 'FRAME_TYPE_IMAGE_REF': 50, 'FRAME_TYPE_IMAGE_HAVE': 51, 'FRAME_TYPE_TRANSFER_OFFER': 56, 'FRAME_TYPE_TRANSFER_ACCEPT': 57, 'FRAME_TYPE_TRANSFER_CHUNK': 58, 'FRAME_TYPE_TRANSFER_END': 59, 'FRAME_TYPE_AGENT': 64},
+    'FrameType': {'FRAME_TYPE_UNSPECIFIED': 0, 'FRAME_TYPE_STREAM_OPEN': 1, 'FRAME_TYPE_ERROR': 2, 'FRAME_TYPE_PING': 3, 'FRAME_TYPE_PONG': 4, 'FRAME_TYPE_PATHS': 5, 'FRAME_TYPE_HELLO': 8, 'FRAME_TYPE_WELCOME': 9, 'FRAME_TYPE_AUTH': 10, 'FRAME_TYPE_AUTH_RESULT': 11, 'FRAME_TYPE_VERB': 16, 'FRAME_TYPE_VERB_RESULT': 17, 'FRAME_TYPE_EVENT': 18, 'FRAME_TYPE_ATTACH': 19, 'FRAME_TYPE_PANE_OUTPUT_HEADER': 32, 'FRAME_TYPE_PANE_OUTPUT': 33, 'FRAME_TYPE_PANE_STATE': 34, 'FRAME_TYPE_PANE_STATE_ACK': 35, 'FRAME_TYPE_INPUT': 36, 'FRAME_TYPE_INPUT_ACK': 37, 'FRAME_TYPE_PRESENCE': 38, 'FRAME_TYPE_IMAGE_BEGIN': 48, 'FRAME_TYPE_IMAGE_CHUNK': 49, 'FRAME_TYPE_IMAGE_REF': 50, 'FRAME_TYPE_IMAGE_HAVE': 51, 'FRAME_TYPE_TRANSFER_OFFER': 56, 'FRAME_TYPE_TRANSFER_ACCEPT': 57, 'FRAME_TYPE_TRANSFER_CHUNK': 58, 'FRAME_TYPE_TRANSFER_END': 59, 'FRAME_TYPE_AGENT': 64, 'FRAME_TYPE_FORWARD_OPEN': 72, 'FRAME_TYPE_FORWARD_DATA': 73},
     'Family': {'FAMILY_UNSPECIFIED': 0, 'FAMILY_CONTROL': 1, 'FAMILY_EVENTS': 2, 'FAMILY_PANE_OUTPUT': 3, 'FAMILY_INPUT': 4, 'FAMILY_GRAPHICS': 5, 'FAMILY_TRANSFER': 6, 'FAMILY_FORWARD': 7, 'FAMILY_ATTACH': 8, 'FAMILY_DAEMON': 9, 'FAMILY_PANE_STATE': 10, 'FAMILY_LINK': 11, 'FAMILY_LINK_BULK': 12},
     'ErrorCode': {'ERROR_CODE_OK': 0, 'ERROR_CODE_PROTOCOL': 1, 'ERROR_CODE_NOT_AUTHORIZED': 2, 'ERROR_CODE_TIMEOUT': 3, 'ERROR_CODE_NOT_ALLOWED': 4},
     'CandidateKind': {'CANDIDATE_KIND_UNSPECIFIED': 0, 'CANDIDATE_KIND_LOCAL': 1, 'CANDIDATE_KIND_REFLEXIVE': 2, 'CANDIDATE_KIND_OBSERVED': 3, 'CANDIDATE_KIND_MAPPED': 4},
@@ -619,6 +621,26 @@ class TransferEnd(Message):
 
 
 @dataclass(eq=True, slots=True)
+class ForwardOpen(Message):
+    NAME: ClassVar[str] = 'ForwardOpen'
+    FRAME_TYPE: ClassVar[int | None] = 72
+    FIELDS: ClassVar[tuple[Field, ...]] = (
+        Field(1, 'port', 'uint32', False, 'uint32', 'port'),
+    )
+    port: int = 0
+
+
+@dataclass(eq=True, slots=True)
+class ForwardData(Message):
+    NAME: ClassVar[str] = 'ForwardData'
+    FRAME_TYPE: ClassVar[int | None] = 73
+    FIELDS: ClassVar[tuple[Field, ...]] = (
+        Field(1, 'data', 'bytes', False, 'bytes', 'data'),
+    )
+    data: bytes = b""
+
+
+@dataclass(eq=True, slots=True)
 class AgentState(Message):
     NAME: ClassVar[str] = 'AgentState'
     FRAME_TYPE: ClassVar[int | None] = None
@@ -746,6 +768,8 @@ MESSAGES: dict[str, type[Message]] = {
     'TransferAccept': TransferAccept,
     'TransferChunk': TransferChunk,
     'TransferEnd': TransferEnd,
+    'ForwardOpen': ForwardOpen,
+    'ForwardData': ForwardData,
     'AgentState': AgentState,
     'AgentStart': AgentStart,
     'Approval': Approval,
@@ -782,4 +806,6 @@ BY_FRAME_TYPE: dict[int, type[Message]] = {
     58: TransferChunk,
     59: TransferEnd,
     64: Agent,
+    72: ForwardOpen,
+    73: ForwardData,
 }

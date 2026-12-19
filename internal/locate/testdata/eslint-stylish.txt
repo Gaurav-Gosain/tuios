@@ -1,0 +1,10 @@
+
+/src/demo/web/src/app.js
+   3:7   error    'unused' is assigned a value but never used  no-unused-vars
+  12:3   warning  Unexpected console statement                no-console
+
+/src/demo/web/src/util.js
+  1:10  error  'fs' is defined but never used  no-unused-vars
+
+✖ 3 problems (2 errors, 1 warning)
+

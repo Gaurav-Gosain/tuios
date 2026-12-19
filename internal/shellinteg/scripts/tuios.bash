@@ -32,7 +32,11 @@ fi
 # PS0, which sends C, and the ${var@a} below need bash 4.4. An older bash
 # would mark its prompts and never its commands, which is worse than no marks:
 # the output of every command would sit inside an open prompt.
-if [[ $- == *i* && -z ${__tuios_marks+x} ]] &&
+if [[ -n ${TUIOS_WARM_ENV-} && -r ${BASH_SOURCE[0]%/*}/warm.bash ]]; then
+    builtin source -- "${BASH_SOURCE[0]%/*}/warm.bash"
+fi
+
+if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
     ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))); then
     __tuios_init() {
         # The options go back as they were when the function returns, so a
@@ -145,3 +149,4 @@ if [[ $- == *i* && -z ${__tuios_marks+x} ]] &&
     __tuios_init
     builtin unset -f __tuios_init
 fi
+builtin unset TUIOS_NO_MARKS

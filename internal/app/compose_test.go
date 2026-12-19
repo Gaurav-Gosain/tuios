@@ -31,9 +31,7 @@ func composeUnderTest(t *testing.T, w, h int, layers []*lipgloss.Layer) (first, 
 	t.Helper()
 	m := &OS{Settings: config.Global}
 	for range 2 {
-		canvas := &frameCanvas{}
-		canvas.Resize(w, h)
-		canvas.Clear()
+		canvas := newFrameCanvas(m.frameTable(), &m.frameFx, w, h)
 		m.composeLayersIn(canvas, layers, 0)
 		if first == "" {
 			first = canvas.Render()

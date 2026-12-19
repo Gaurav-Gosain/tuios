@@ -143,3 +143,4 @@ tuios.dev/loom v0.2.3-0.20261218053305-92e67b402594/go.mod h1:yK6JuobfyQ0Cdcb8O2
 tuios.dev/trp v0.0.0-20261216062728-b7546f92e171/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/ui v0.0.0-20261217105612-3dd59325f3e2/go.mod h1:C8Qv0mMlm1GRjKrlwruUX8SHTXVgotz/SL9tq9fHQlw=
 tuios.dev/ui v0.0.0-20261218053230-1a308e8aefaf/go.mod h1:AMyFt3nO7Y7HjPZTXDe+y2jbsTOlTCx5A5aK4COme3c=
+tuios.dev/ui/cli v0.0.0-20261219082327-2df165733629/go.mod h1:XSNM7aio+8fs6dXrejL5k/2w7O6FLwuficclL64Q8LE=

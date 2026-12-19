@@ -11,14 +11,17 @@ import (
 
 // TestIdleClientFreesItsFrameBuffers: once the client has been idle for the
 // cleanup interval, it frees the compositor's canvas. It is a cell buffer the
-// size of the screen, 1.35 MB at 207x55, and an idle client held it for as
+// size of the screen, 8 bytes a cell (91 KB at 207x55), and an idle client held it for as
 // long as nothing moved. The next key builds it again and draws the pane as
 // before.
 //
 // The client records every allocation in its heap profile
 // (GODEBUG=memprofilerate=1), so a held buffer always shows. The test reads
 // the profile in its binary form: the text form of that profile is about
-// 60 MB and took over 10 s on a CI runner.
+// 60 MB and took over 10 s on a CI runner. The canvas is matched by its
+// whole allocation stack down to GetCanvas: other cell buffers come from the
+// same cell.(*Buffer).Resize, and the frame check's scratch canvas lives for
+// the whole run.
 //
 // NEGATIVE CONTROL (e2e/tui/NEGATIVE_CONTROLS.md,
 // TestIdleClientFreesItsFrameBuffers): with the releaseFrameBuffers call cut
@@ -50,9 +53,10 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the client heap profile: %v", err)
 	}
-	busy := heapBytesFrom(heap, frameBufferAllocs...)
-	if busy < 1<<20 {
-		t.Fatalf("the busy client holds %d KiB of canvas, want at least 1 MiB: the profile does not see them", busy/1024)
+	canvas := uint64(perfCols * perfRows * 8)
+	busy := heapBytesFrom(heap, frameBufferAllocs)
+	if busy < canvas {
+		t.Fatalf("the busy client holds %d KiB of canvas, want at least %d KiB: the profile does not see them", busy/1024, canvas/1024)
 	}
 	t.Logf("the busy client holds %d KiB of canvas", busy/1024)
 
@@ -62,8 +66,8 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 		if err != nil {
 			return false, err.Error()
 		}
-		held = heapBytesFrom(heap, frameBufferAllocs...)
-		return held < 512<<10, fmt.Sprintf("the idle client still holds %d KiB of canvas", held/1024)
+		held = heapBytesFrom(heap, frameBufferAllocs)
+		return held < canvas/2, fmt.Sprintf("the idle client still holds %d KiB of canvas", held/1024)
 	})
 	t.Logf("the idle client holds %d KiB of canvas", held/1024)
 
@@ -97,7 +101,7 @@ func readHeapProfile(addr string) (*profile.Profile, error) {
 	return profile.Parse(strings.NewReader(body))
 }
 
-func heapBytesFrom(p *profile.Profile, pairs ...[2]string) uint64 {
+func heapBytesFrom(p *profile.Profile, chains [][]string) uint64 {
 	inuse := -1
 	for i, st := range p.SampleType {
 		if st.Type == "inuse_space" {
@@ -109,12 +113,8 @@ func heapBytesFrom(p *profile.Profile, pairs ...[2]string) uint64 {
 	}
 	var total uint64
 	for _, s := range p.Sample {
-		frames := callers(s, 2)
-		if len(frames) < 2 {
-			continue
-		}
-		for _, pair := range pairs {
-			if strings.Contains(frames[0], pair[0]) && strings.Contains(frames[1], pair[1]) {
+		for _, chain := range chains {
+			if stackStartsWith(callers(s, len(chain)), chain) {
 				total += uint64(s.Value[inuse])
 				break
 			}
@@ -139,6 +139,18 @@ func callers(s *profile.Sample, n int) []string {
 	return names
 }
 
-var frameBufferAllocs = [][2]string{
-	{"ultraviolet.NewBuffer", "(*OS).GetCanvas"},
+func stackStartsWith(frames, chain []string) bool {
+	if len(frames) < len(chain) {
+		return false
+	}
+	for i, want := range chain {
+		if !strings.Contains(frames[i], want) {
+			return false
+		}
+	}
+	return true
+}
+
+var frameBufferAllocs = [][]string{
+	{"cell.(*Buffer).Resize", "cell.NewBuffer", "app.newFrameCanvas", "(*OS).GetCanvas"},
 }

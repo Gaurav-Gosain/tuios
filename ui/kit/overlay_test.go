@@ -109,6 +109,30 @@ func TestDialogCloseWaitsForExit(t *testing.T) {
 	}
 }
 
+// TestDialogExitAfterIdle closes the dialog with the clock of the last
+// frame, drawn long ago, as an app that saves f.Now does. The exit still
+// runs over the frames after the close.
+func TestDialogExitAfterIdle(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Full
+	d := newDialog()
+	drawn := t0.Add(time.Second)
+	f.Begin(drawn)
+	d.Draw(f, f.Rect())
+	f.End()
+	d.Close(drawn)
+	late := drawn.Add(10 * time.Second)
+	for i, want := range []bool{true, true, false} {
+		now := late.Add(time.Duration(i) * motion.Fast * 2 / 3)
+		if got := d.Visible(now); got != want {
+			t.Fatalf("frame %d of the exit: visible %v, want %v", i, got, want)
+		}
+		f.Begin(now)
+		d.Draw(f, f.Rect())
+		f.End()
+	}
+}
+
 func newMenu() *Menu {
 	sub := &Menu{Items: []MenuItem{{Label: "Copy the name"}, {Label: "Copy the path"}}}
 	m := &Menu{ID: 20, Anchor: cell.Rect{X: 10, Y: 5, W: 1, H: 1}, Items: []MenuItem{
@@ -429,7 +453,7 @@ func TestToastsQueue(t *testing.T) {
 	if live != MaxToasts {
 		t.Fatalf("%d toasts show, want %d", live, MaxToasts)
 	}
-	ts.Dismiss(t0, 0)
+	ts.Dismiss(f.Now.Add(time.Millisecond), 0)
 	if ts.list[3].until.IsZero() {
 		t.Fatal("the fourth toast did not start when one left")
 	}

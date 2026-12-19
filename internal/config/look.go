@@ -91,6 +91,7 @@ var lookKeys = []string{
 	"appearance.master_ratio",
 	"appearance.scroll_column_width",
 	"appearance.zoom_size",
+	"appearance.zoom_peek_columns",
 	"appearance.zoom_max_width",
 	"appearance.motion",
 	"appearance.animation_speed",
@@ -190,6 +191,7 @@ var hostReaching = map[string]bool{
 	"appearance.sidebar.file_delete":    true,
 	"shell.integration":                 true,
 	"shell.login":                       true,
+	"shell.warm_shells":                 true,
 }
 
 // ReachesHost reports whether the option at path runs a program, names a file

@@ -58,7 +58,12 @@ func (o *Overlay) frame(f *ui.Frame) motion.Frame {
 	if !o.p.Visible(f.Now) && o.opened {
 		return motion.Frame{Pos: 1, Alpha: 1}
 	}
-	return f.Motion.Mover(o.p.Value(f.Now))
+	v := o.p.Value(f.Now)
+	m := f.Motion.Mover(v)
+	if f.Motion == motion.Full {
+		m.Alpha = min(1, v*1.5)
+	}
+	return m
 }
 
 func rise(m motion.Frame) int {
@@ -215,7 +220,9 @@ func (fd *fader) end(f *ui.Frame, alpha float64) {
 			a, b := tab.StyleOf(was.Style), tab.StyleOf(now.Style)
 			out := b
 			out.Bg = blend(f, a.Bg, b.Bg, alpha, cv)
-			if alpha < 0.5 && !was.IsBlank() {
+			if was.Rune == now.Rune && was.Width == now.Width && was.Flags == now.Flags {
+				out.Fg = blend(f, a.Fg, b.Fg, alpha, ink)
+			} else if alpha < 0.5 && !was.IsBlank() {
 				out.Fg = blend(f, a.Fg, b.Bg, alpha*2, ink)
 				now.Rune, now.Width, now.Flags = was.Rune, was.Width, was.Flags
 			} else {

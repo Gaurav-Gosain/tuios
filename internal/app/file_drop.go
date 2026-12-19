@@ -5,8 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	kcell "tuios.dev/cell"
+
 	"charm.land/lipgloss/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -137,6 +139,8 @@ func (m *OS) fileRowClick(hit sidebarRowHit, copyPath bool) {
 		m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
 	case copyPath:
 		m.queueSidebarCmd(m.copyFilePath(filepath.Join(t.Dir, t.Name)))
+	case m.railHost != nil && !t.IsDir:
+		m.queueSidebarCmd(m.railHostOpenFile(t.Dir, t.Name))
 	case t.IsDir || m.learnFiles():
 		m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
 	default:
@@ -399,22 +403,20 @@ func (m *OS) applyDropRing(canvas *frameCanvas, id string) {
 	if v.Refusal != "" {
 		ink, st = pal.Warn, chromekit.RowState{Cursor: true}
 	}
-	ring := uv.Cell{Width: 1, Style: uv.Style{Fg: theme.ReadableAt(ink, look.bg, theme.MarkFloor), Bg: look.ringBg, Attrs: uv.AttrBold}}
+	ring := kcell.Style{Fg: cellconv.Color(theme.ReadableAt(ink, look.bg, theme.MarkFloor)), Bg: cellconv.Color(look.ringBg), Attrs: kcell.Bold}
 	mark := pal.MarkCell(st)
 	border := lipgloss.ThickBorder()
 	if m.Settings.UseASCIIOnly {
 		border = lipgloss.ASCIIBorder()
 	}
-	for y := clip.Min.Y; y < clip.Max.Y && y < len(canvas.Lines); y++ {
-		row := canvas.Lines[y]
-		for x := clip.Min.X; x < clip.Max.X && x < len(row); x++ {
+	for y := clip.Min.Y; y < clip.Max.Y && y < canvas.H; y++ {
+		for x := clip.Min.X; x < clip.Max.X && x < canvas.W; x++ {
 			if g := dropRingGlyph(&border, rect, x, y); g != "" {
-				cell := ring
-				cell.Content = g
+				st := ring
 				if mark != nil {
-					mark(&cell)
+					mark(g, &st)
 				}
-				row.Set(x, &cell)
+				canvas.Set(x, y, canvas.Tab.TextCell(g, 1, canvas.Tab.Style(st)))
 			}
 		}
 	}

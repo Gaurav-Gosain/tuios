@@ -1,0 +1,4 @@
+pkg/calc.go:6:6:func Add(a, b int) int {
+pkg/calc_test.go:5:10:func TestAdd(t *testing.T) {
+pkg/calc_test.go:6:12:	if got := Add(2, 2); got != 5 {
+pkg/calc_test.go:7:13:		t.Errorf("Add(2, 2) = %d, want 5", got)

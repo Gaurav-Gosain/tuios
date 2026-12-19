@@ -1910,6 +1910,11 @@ a working negative control look like a broken one for half an hour.
 | The per-message sync parsed the refresh on every message | n/a, injected | `railCustomWanted` in `internal/app/sidebar_custom.go` calls `railCustomRunnable()` instead of reading `railCustom.runnable` | unit `TestIdleTickRailCustomAllocatesNoMore` ("an idle tick allocates 6 times with the rail's custom section running and 5 without it") | **caught** |
 | A folded or hidden rail ran the section's command with a width of zero, so five triggers while shut stopped it | n/a, injected, cuts the gate line | drop the `if rail.Width <= 0` skip from `runOnce` in `internal/app/dock_engine.go` | `TestRailCustomSectionWaitsWhileTheRailIsShut/folded`, `/off` and `/position-hidden` ("the command ran 5 times while the rail was shut, with widths [0 0 0 0 0], want none") | **caught** (3 of 3); the build before the fix fails the same three with the same message, and one focus change with the rail open, one run at 26, is the positive half |
 | Opening the rail did not re-run the section, so it kept the rows from before it shut | n/a, injected, cuts the call site | drop the `m.dockEngine.Rerun(railCustomComponent)` call from `syncRailContext` in `internal/app/sidebar_custom.go` | `TestRailCustomSectionWaitsWhileTheRailIsShut/folded`, `/off` and `/position-hidden` ("after opening the rail: the rail never showed "AFTER"", with BEFORE still on the rail) | **caught** (3 of 3) |
+| A stream source read as text, so the section drew the JSON lines | n/a, injected | `RailComponentFor` in `internal/dockengine/engine.go` sets `Rows` only for the json source | `TestRailCustomStream/live` and `/burst` ("the stream writes its second set: the rail never showed "TICK-2"") | **caught** (2 of 2) |
+| A click on a row of a row set did nothing | n/a, injected, cuts the call site | drop the `sidebarRowCustomAction` case from the click switch in `internal/app/sidebar_mouse.go` | `TestRailCustomJSONActions` ("a click on a focus row did not focus the pane") | **caught** |
+| A failing row-set source drew its title over nothing, with no error row | n/a, injected | `drawCustom` in `internal/app/render_sidebar.go` draws a blank row in place of `sidebarRowSetError` | `TestRailCustomJSONErrorRow` ("output that is not JSON: the rail never showed "bad JSON"") | **caught** |
+| The source of the custom section had no settings row | n/a, injected | give `appearance.sidebar.custom.source` a `FileOnly` reason in `internal/config/file_keys.go` | `TestRailCustomSourceSettingsRow` ("the search did not land on the source row") | **caught** |
+| A quiet stream redrew its last set on a clock | n/a, injected | the emitter of `drainRows` waits on a timer in place of its signal channel and keeps the last set waiting | unit `TestIdleRailCustomRowSetsCostNothing/stream` ("the engine woke 1 times in a quiet second with a stream section") | **caught** |
 | Which-key sub-prefix menus showed the default keys after a rebind | n/a, injected | pass `nil` for the registry in `whichKeyMenu`'s menu helper (`internal/app/render_whichkey.go`), so the menus read the shipped keymap | `TestWhichKeyShowsTheConfiguredKeys/dark` and `/light` (the rename row shows `r`, want `e`, and the switch row `1-9`, want `1-4/6-9`) | **caught** (2 of 2 run) |
 | Which-key menus kept the old keys after a runtime rebind | n/a, injected | drop `r.live = nil` from `buildMappings` in `internal/config/registry.go`, so the live-key cache outlives a Reload | `TestWhichKeyShowsTheConfiguredKeys/dark` and `/light` (after the saved rebind the rename row still shows `e`, want `y`) | **caught** (2 of 2 run) |
 | A which-key row named a key that does not run its action | n/a, injected | pass `nil` for the registry in `whichKeyMenu`'s menu helper (`internal/app/render_whichkey.go`) | `TestWhichKeyRowsAreTheKeysThatRun` ("the new window row shows key \"n\", want y"). The same test presses `y`, `n` and the unbound `x`, and the window count moves only for `y` | **caught** |
@@ -21052,7 +21057,8 @@ Repeat from `e2e/tui` with
 ## TestIdleClientFreesItsFrameBuffers
 
 Once the client has been idle for the cleanup interval, it must hold under
-512 KiB of compositor canvas in its heap profile (GODEBUG=memprofilerate=1).
+half a canvas (8 bytes a cell) of compositor canvas in its heap profile
+(GODEBUG=memprofilerate=1). The busy client must hold at least one canvas.
 A theme change with a circle transition must then start from the frame on
 the terminal, and the next typed line must show with the text drawn before
 it.
@@ -21065,6 +21071,7 @@ Run on 2026-11-25 on Linux (amd64).
 | The release marked due only while the frame ticker was stopped (the first head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" (that head counted the layers too) | **caught** |
 | A canvas built again by a quiet frame arms no release (the second head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" | **caught** |
 | The old frame of a theme transition drawn from the frame text alone, with no canvas (the third head) | "the theme transition after the release started from a blank frame" | **caught** |
+| On tuios.dev/cell canvases (2026-12-19, Linux): the `releaseFrameBuffers` call in View removed | "the idle client never freed its canvas" (96 KiB held, 0 KiB with the call) | **caught** |
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleClientFreesItsFrameBuffers$' -v .`.
@@ -22047,6 +22054,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestFarPath'
 ## TRP
 
 `TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh. `TestTRPLimitsPerKey` sets the `daemon.trp_*` limits low on the server and goes one over each: sessions, verbs at the same time, daemon connections and attaches. `TestSettingsShowsTRPLimits` searches the settings and finds the limits on the Daemon page.
+`TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh. `TestTRPKeptPinWinsOverAGivenPin` keeps the right pin, then gives another pin in the URI and in `--pin`. `tuios connect` and `tuios cp` must refuse it before they dial, and the file must not arrive.
 
 Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637 with the changes not yet committed.
 
@@ -22057,6 +22065,7 @@ Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637
 | Hello carries no pane offsets | `internal/trpclient/client.go` sends `Panes: nil` | none: the test passes | **not caught** |
 | No limits for one key | the four checks in `internal/trpserver/quota.go` and `server.go` always pass (run on 2026-12-08 on Linux) | each subtest of `TestTRPLimitsPerKey` fails at its ASSERTION | **caught** |
 | No settings rows | the `daemon.trp_*` rows are dropped from `internal/app/settings.go` (run on 2026-12-08 on Linux) | the search finds the limits on the Advanced page only, "the settings search shows no TRP limits" | **caught** |
+| A URI pin replaces the kept pin in `tuios cp` | `runTRPCopy` in `cmd/tuios/trp_commands.go` skips `trpclient.CheckPin` (run on 2026-12-08 on Linux) | "tuios cp took the pin of the URI over the kept pin" | **caught** |
 
 The third control is not caught because it is not a loss. With no offset, the server serves the pane from the start of its ring, and the client drops the bytes it already has. The offsets save the resend, they do not hold the order.
 
@@ -22082,6 +22091,31 @@ Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with 
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
+## The Rex rail is the tuios rail
+
+`tuios rail-view` in a Rex block must draw the tuios rail from the same
+config, and each row must act in Rex. `TestRexRailViewParity`
+(`rex_rail_parity_test.go`) runs a real Rex server, a tuios client in one
+block and the rail-view in another. A second scratch daemon is the host
+`build`, reached through a fake ssh. The test checks the sections, the host
+group and the files of the focused block in both rails. It clicks the
+session `rex`, the remote session `build:far`, the local session `side`
+and a file. A second click on a shown session must focus its block and open
+no new block.
+
+Run on 2026-12-05 on Linux, real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No host groups | `withHostGroups` cut from `railView.tree` | "the rail-view shows the sections, the host build and the folder of the focused block" | **caught** |
+| No files section | `railViewSections` drops `files` | "the rail-view shows the sections, the host build and the folder of the focused block" | **caught** |
+| Remote blocks not found | the pane-view scan cut from `M.shown_blocks` | "the second click on far opens no block" | **caught** |
+
+The frames are `rex-rail-parity` (the rail-view beside the tuios client)
+and `rex-rail-parity-file` under `TUIOS_E2E_FRAMES`.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexRailViewParity$' .
 ```
 ## TRP transfers
 
@@ -23097,3 +23131,76 @@ Run on 2026-12-16 on Linux. The branch passes the test.
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitQuickLookPicture$' -v .`.
+## TRP forwards
+
+`TestTRPForwardReachesAPortOnTheServer` (`trp_forward_test.go`) runs `tuios connect URI --forward PORT --local 0` against a `tuios server --listen` on another isolated base. The client machine has no `[hosts]` entry and no ssh stand-in. A line sent to the local address must come back from an echo program on the loopback of the server, and the server must log the forward. 5 MB and a half-close sent to a second program must get its answer, which it gives only after it reads EOF. A forward to a port where nothing listens must fail within 20 s with "nothing answers on port N". The artifact is `trp-forward.txt` under `TUIOS_E2E_FRAMES`: each command, what came back, and the server log.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not serve forward streams | `acceptStreams` in `internal/trpserver/server.go` drops the `FamilyForward` case | "tuios connect --forward printed no address; stderr ... the server does not take a stream of family forward from a client" | **caught** |
+| A forward drops the half-close | `ForwardConn.CloseWrite` in `trp/session/forward.go` returns nil and closes nothing | "after 5 MB and a half-close the far program said \"\" (... i/o timeout), want \"got 5242880\"" | **caught** |
+| The server opens a forward to a closed port | `serveForward` in `internal/trpserver/forward.go` sends Ready before it refuses | "a forward to a closed port was not refused with the reason: signal: killed" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPForwardReachesAPortOnTheServer$' .
+```
+
+## TRP forwards of agent tokens
+
+`TestTRPTokenForwardPorts` (`trp_token_forward_test.go`) makes three agent tokens and opens forwards with them over a real TRP server, with no SSH key the server takes. A token with `forward` and one port forwards that port and gets the answer of an echo program. It is refused a second port where a second echo program listens, with "does not allow a forward to port N", and the server log holds the refusal and no forward to that port. An admin token with `forward` and no port list reaches the second port, as a control. A read token without `forward` is refused with "the agent token does not allow the stream forward", for the port the first token reaches. `forward` with no port list and no admin, a port list with no `forward`, and a port over 65535 are refused when the token is made. The artifact is `trp-token-forward.txt` under `TUIOS_E2E_FRAMES`: each command, what came back, and the server log.
+
+`TestSettingsAgentTokens` also makes a token with `forward` and port 8080 on the settings form. A port that is not a number is refused on the page. The CLI must list the port, and the token list on the page must show "Ports: 8080.".
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on the merge of the heads of #2876 and #2867 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token forwards with no stream | `streamRefusal` in `internal/trpserver/token.go` allows `FamilyForward` for every token | "reader: the forward to N was not refused with \"the agent token does not allow the stream forward\"" | **caught** |
+| No port check | `portRefusal` in `internal/trpserver/token.go` allows every port | "porter: the forward to N was not refused with \"does not allow a forward to port N\": signal: killed" | **caught** |
+| Every port with no admin | `validPorts` in `internal/trptoken/trptoken.go` drops the admin check | "forward to every port with no admin: the token was made, or refused without \"needs the admin grant\"" | **caught** |
+| The form drops the ports | `makeAgentTokenCmd` in `internal/app/settings_agent_tokens.go` does not send `ports` | "the forward token never showed on the page" (the daemon refuses `forward` with no ports and no admin) | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestTRPTokenForwardPorts|TestSettingsAgentTokens)$' .
+## Move a workspace to another session in the navigator
+
+`TestNavigatorMovesAWorkspaceToAnotherSession` in `navigator_move_test.go` (issue #2309). It marks a named workspace of `home` with three panes, one minimized, and presses `p` on the header of `work`. The preview must say the workspace lands as a new workspace 2 of `work` before `p` is pressed. After the move all three panes are on workspace 2 of `work`, its two own panes are still alone on workspace 1, `home` keeps none of them, and `work` names workspace 2 `Build`. `u` puts the panes and the name back in `home`.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The landing workspace of a workspace dropped on a session is the workspace that session shows, not its first free one | "the preview never said where it lands" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorMovesAWorkspaceToAnotherSession$' -v .`.
+
+## Undo of a workspace that was closed up
+
+`TestNavigatorUndoKeepsTheWorkspaceAfterIt` in `navigator_move_test.go` (issue #2309). `home` has workspace 2 `Alpha` and workspace 3 `Beta`. Moving workspace 2 to `work` makes the daemon close workspace 3 up into 2, with its name. The undo must put `Alpha` back on 2 and `Beta` on 3, as two workspaces.
+
+Run on Linux on 2026-12-01, real backend, on this branch with one change.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The undo moves the panes back to workspace 2 by number, as before the restore | "alpha1 is on workspace 2 and beta1 on 2, want 2 and 3 with no merge" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorUndoKeepsTheWorkspaceAfterIt$' -v .`.
+## Hover help: the meters and the pane on top
+
+Two fixes from the review of the hover help pull requests. The CPU and RAM readouts share one dock segment, and each recorded its columns with the segment's two-column margin counted in, so the first two columns of the RAM readout explained the CPU. The pointer picked the part with the smallest rectangle under it, so a pane hidden under a larger floating pane or popup was explained through it.
+
+Run on 2026-11-25 on Linux, real backend. Each control is a local build of the branch with the one fix taken out. It is not committed.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Meter width measured with `meterStyle.Render(part)` again, in `renderDockRightCells` | `TestHoverHelpExplainsEachMeter` | "the RAM page at the readout's first column" times out on "Dock › CPU" | **caught** |
+| `helpSmallestAt` ranks by size alone, with no `layer` | `TestHoverHelpExplainsThePaneOnTop` | "the page of the popup drawn over the pane" times out on "Terminal: Terminal 34df0690", the pane under the popup | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -v -run '^TestHoverHelpExplains(EachMeter|ThePaneOnTop)$' .
+```

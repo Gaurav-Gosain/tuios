@@ -408,12 +408,17 @@ func (b *Buffer) String() string {
 	return string(out)
 }
 
-func (b *Buffer) appendText(out []byte, c Cell) []byte {
+func (b *Buffer) appendText(out []byte, c Cell) []byte { return b.Tab.AppendText(out, c) }
+
+// AppendText appends the text c shows to out: nothing for the right half of
+// a wide character, the cluster for a cluster cell, and the placeholder
+// rune with its marks for a kitty image placeholder.
+func (t *Table) AppendText(out []byte, c Cell) []byte {
 	switch {
 	case c.Width == 0:
 		return out
 	case c.Flags&FlagCluster != 0:
-		return append(out, b.Tab.ClusterOf(c.Rune)...)
+		return append(out, t.ClusterOf(c.Rune)...)
 	case c.Flags&FlagPlaceholder != 0:
 		out = appendRune(out, placeholderRune)
 		row, col, high := c.PlaceholderMarks()
@@ -429,6 +434,27 @@ func (b *Buffer) appendText(out []byte, c Cell) []byte {
 	}
 	return appendRune(out, rune(c.Rune))
 }
+
+// Text returns the text c shows, as AppendText writes it.
+func (t *Table) Text(c Cell) string {
+	switch {
+	case c.Width == 0:
+		return ""
+	case c.Flags&FlagCluster != 0:
+		return t.ClusterOf(c.Rune)
+	case c.Flags == 0 && c.Rune < 0x80:
+		return asciiText[c.Rune]
+	}
+	var buf [16]byte
+	return string(t.AppendText(buf[:0], c))
+}
+
+var asciiText = func() (s [0x80]string) {
+	for i := range s {
+		s[i] = string(rune(i))
+	}
+	return s
+}()
 
 func appendRune(out []byte, r rune) []byte {
 	switch {

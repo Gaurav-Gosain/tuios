@@ -408,14 +408,6 @@ func renderStyledText(style lipgloss.Style, text string) string {
 	return prefix + text + suffix
 }
 
-func shouldApplyStyle(cell *uv.Cell) bool {
-	if cell == nil {
-		return false
-	}
-	return cell.Style.Fg != nil || cell.Style.Bg != nil || cell.Style.Attrs != 0 ||
-		cell.Style.Underline != uv.UnderlineNone || cell.Style.UnderlineColor != nil
-}
-
 func buildCellStyleCachedANSI(cell *uv.Cell, isCursor bool) (lipgloss.Style, string, string) {
 	return GetGlobalStyleCache().GetWithANSI(cell, isCursor)
 }

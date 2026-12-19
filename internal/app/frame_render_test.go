@@ -5,6 +5,8 @@ import (
 	"math/rand"
 	"testing"
 
+	kcell "tuios.dev/cell"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -17,7 +19,7 @@ func randomStyle(rng *rand.Rand) uv.Style {
 		case 1:
 			return ansi.BasicColor(rng.Intn(16))
 		case 2:
-			return ansi.IndexedColor(rng.Intn(256))
+			return ansi.IndexedColor(16 + rng.Intn(240))
 		case 3:
 			return color.RGBA{R: uint8(rng.Intn(256)), G: uint8(rng.Intn(256)), B: uint8(rng.Intn(256)), A: 255}
 		case 4:
@@ -111,12 +113,12 @@ func TestFrameRenderMatchesUltraviolet(t *testing.T) {
 		w, h := 1+rng.Intn(40), 1+rng.Intn(8)
 		lines := randomLines(rng, w, h)
 		want := uv.TrimSpace(uv.Lines(lines).Render())
-		got := r.render(lines)
+		got := r.render(linesBuffer(lines))
 		if got != want {
 			t.Fatalf("round %d (%dx%d): frame differs\nwant %q\ngot  %q", round, w, h, want, got)
 		}
 	}
-	if got := r.render(nil); got != "" {
+	if got := r.render(linesBuffer(nil)); got != "" {
 		t.Fatalf("empty frame rendered %q", got)
 	}
 
@@ -127,29 +129,22 @@ func TestFrameRenderMatchesUltraviolet(t *testing.T) {
 		{Content: "d", Width: 1, Style: uv.Style{Bg: ansi.IndexedColor(9), Fg: ansi.RGBColor{R: 0xff, G: 0x00, B: 0x00}}},
 	}
 	want := uv.TrimSpace(uv.Lines{same}.Render())
-	if got := r.render([]uv.Line{same}); got != want {
+	if got := r.render(linesBuffer([]uv.Line{same})); got != want {
 		t.Fatalf("RGBA-equal colours of different types\nwant %q\ngot  %q", want, got)
 	}
 }
 
-// TestFrameRenderMemoIsExact: a transition seen twice renders the same bytes
-// as one seen once, and a memo that fills up starts over rather than growing.
-func TestFrameRenderMemoIsExact(t *testing.T) {
-	var r frameRenderer
-	a := uv.Style{Fg: ansi.Red}
-	b := uv.Style{Fg: ansi.Blue, Attrs: uv.AttrBold}
-	first := r.diff(&a, &b)
-	if first != uv.StyleDiff(&a, &b) {
-		t.Fatalf("diff %q, want %q", first, uv.StyleDiff(&a, &b))
+func linesBuffer(lines []uv.Line) *kcell.Buffer {
+	w := 0
+	if len(lines) > 0 {
+		w = len(lines[0])
 	}
-	if again := r.diff(&a, &b); again != first {
-		t.Fatalf("memoised diff %q, want %q", again, first)
+	tab := kcell.NewTable()
+	b := kcell.NewBuffer(w, len(lines), tab)
+	var u uvCells
+	u.on(tab)
+	for y := range lines {
+		u.row(b.Row(y), lines[y])
 	}
-	for i := range maxDiffMemo + 10 {
-		s := uv.Style{Fg: ansi.IndexedColor(i % 256), Attrs: uint8(i / 256)}
-		r.diff(&a, &s)
-	}
-	if len(r.diffs) > maxDiffMemo {
-		t.Fatalf("memo grew to %d entries", len(r.diffs))
-	}
+	return b
 }

@@ -41,6 +41,33 @@ type TasksConfig struct {
 	AttachmentMaxMiB     int `toml:"attachment_max_mib,omitempty"`
 	AttachmentsPerCard   int `toml:"attachments_per_card,omitempty"`
 	AttachmentSessionMiB int `toml:"attachment_session_mib,omitempty"`
+	// Watch are the [[tasks.watch]] entries: commands tuios task NAME runs in
+	// a pane, and runs again when the files they watch change.
+	Watch []WatchTask `toml:"watch,omitempty"`
+}
+
+// WatchTask is one [[tasks.watch]] entry.
+type WatchTask struct {
+	// Name is the name tuios task NAME and the palette use.
+	Name string `toml:"name"`
+	// Cmd is the command line, run with sh -c.
+	Cmd string `toml:"cmd"`
+	// Watch are the patterns of the files that run the task again, such as
+	// "**/*.go". Empty watches every file git does not ignore.
+	Watch []string `toml:"watch,omitempty"`
+	// Cwd is the folder the task runs in. Empty is the folder of the pane
+	// that starts it. A leading ~ is the home folder.
+	Cwd string `toml:"cwd,omitempty"`
+}
+
+// WatchTaskNamed is the [[tasks.watch]] entry called name.
+func (c TasksConfig) WatchTaskNamed(name string) (WatchTask, bool) {
+	for _, t := range c.Watch {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return WatchTask{}, false
 }
 
 // The attachment limits' defaults and bounds. A file travels base64 in one
