@@ -54,5 +54,5 @@ tuios.dev/glint v0.0.0-20261218134205-1310751152f9 h1:/bv76u+bkL3S0a0i4szixObAwb
 tuios.dev/glint v0.0.0-20261218134205-1310751152f9/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b h1:YZgxMMV2es3lLeK5OcAYXq3v07sv+zjI6iSXYLF+DKU=
-tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b/go.mod h1:kBwR8OHolcUZ3gFXftDzO71qbrbgvYPILf+5fYqH75A=
+tuios.dev/ui v0.0.0-20261218230041-0c8f984c00a5 h1:Fxkw6xLOsuVklYCJNwEjz52Khi7xPRhFYaw0iVvLDOQ=
+tuios.dev/ui v0.0.0-20261218230041-0c8f984c00a5/go.mod h1:kBwR8OHolcUZ3gFXftDzO71qbrbgvYPILf+5fYqH75A=

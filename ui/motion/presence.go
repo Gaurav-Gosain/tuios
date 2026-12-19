@@ -14,12 +14,14 @@ type Presence struct {
 	from, to float64
 	start    time.Time
 	hideAt   time.Time
+	seen     time.Time
+	pending  bool
 }
 
 // Show starts the enter motion at now.
 func (p *Presence) Show(now time.Time) {
 	p.hideAt = time.Time{}
-	p.retarget(now, 1)
+	p.retarget(now, 1, true)
 }
 
 // ShowFor shows the thing at now and hides it after d.
@@ -31,28 +33,38 @@ func (p *Presence) ShowFor(now time.Time, d time.Duration) {
 // Hide starts the exit motion at now.
 func (p *Presence) Hide(now time.Time) {
 	p.hideAt = time.Time{}
-	p.retarget(now, 0)
+	p.retarget(now, 0, true)
 }
 
-func (p *Presence) retarget(now time.Time, to float64) {
+func (p *Presence) retarget(now time.Time, to float64, anchor bool) {
 	if p.to == to && !p.start.IsZero() {
 		return
 	}
 	cur := p.raw(now)
 	p.from, p.to, p.start = cur, to, now
+	p.pending = anchor && !p.seen.IsZero() && !now.After(p.seen)
 }
 
 func (p *Presence) settle(now time.Time) {
+	if p.pending && now.After(p.start) {
+		p.start, p.pending = now, false
+	}
 	if !p.hideAt.IsZero() && !now.Before(p.hideAt) {
 		at := p.hideAt
 		p.hideAt = time.Time{}
-		p.retarget(at, 0)
+		p.retarget(at, 0, false)
+	}
+	if now.After(p.seen) {
+		p.seen = now
 	}
 }
 
 func (p *Presence) raw(now time.Time) float64 {
 	if p.start.IsZero() {
 		return p.to
+	}
+	if p.pending {
+		return p.from
 	}
 	span := p.to - p.from
 	if span == 0 {
@@ -69,12 +81,24 @@ func (p *Presence) raw(now time.Time) float64 {
 	return p.from + span*max(k, 0)
 }
 
+// Drawn records that a frame drew the thing at now, for a presence made
+// between frames. A motion asked to start at or before now then starts at
+// the next frame that reads it.
+func (p *Presence) Drawn(now time.Time) {
+	if now.After(p.seen) {
+		p.seen = now
+	}
+}
+
 // Settles is when the current motion reaches its end: the time Value
 // stops changing. It is the zero time before the first Show or Hide.
 func (p *Presence) Settles(now time.Time) time.Time {
 	p.settle(now)
 	if p.start.IsZero() {
 		return time.Time{}
+	}
+	if p.pending {
+		return now.Add(time.Duration(float64(p.Dur) * abs(p.to-p.from)))
 	}
 	return p.start.Add(time.Duration(float64(p.Dur) * abs(p.to-p.from)))
 }
@@ -107,7 +131,7 @@ func (p *Presence) Shown(now time.Time) bool {
 // hide time while a timed one waits.
 func (p *Presence) Next(now time.Time) (time.Time, bool) {
 	p.settle(now)
-	if r := p.raw(now); r != p.to {
+	if r := p.raw(now); r != p.to || p.pending {
 		return now, true
 	}
 	if !p.hideAt.IsZero() {
