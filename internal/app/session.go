@@ -1635,30 +1635,6 @@ func (m *OS) noteStateGiven(state *session.SessionState) {
 	m.tilingGiven, m.tilingGivenSet = tilingKey(state), true
 }
 
-func (m *OS) warnOnBuildMismatch() {
-	if m.DaemonClient == nil || !m.IsDaemonSession || m.restartLater {
-		return
-	}
-	clientBuild, daemonBuild := m.DaemonClient.BuildMismatch()
-	if clientBuild == "" {
-		return
-	}
-	m.LogWarn("Build mismatch: client %s, daemon %s", clientBuild, daemonBuild)
-	if !m.DaemonRestartAvailable() {
-		m.ShowNotification("The daemon runs "+daemonBuild+" and this window runs "+clientBuild+
-			". Run 'tuios restart-server' on the machine that runs the daemon.", "warning", 0)
-		return
-	}
-	how := "Click it to restart it."
-	if key := contextMenuHint(m.KeybindRegistry, "prefix_jump_notif", &m.Settings, m.Mode); key != "" {
-		how = key + " restarts it."
-	}
-	m.ShowNotificationFrom("The daemon runs "+daemonBuild+". "+how, "warning", 0, NotifTarget{DaemonRestart: true})
-	if n := len(m.Notifications); n > 0 && isRestartNotice(m.Notifications[n-1].Target) {
-		m.Notifications[n-1].Sticky = true
-	}
-}
-
 func (m *OS) announceRestart() {
 	if !m.afterRestart || m.DaemonClient == nil {
 		return

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"image/color"
 	"strings"
 	"time"
@@ -28,10 +27,20 @@ var launcherHints = []overlay.Hint{
 	{Key: "esc", Label: "close"},
 }
 
+func (m *OS) launcherOverlay() listOverlay {
+	return listOverlay{
+		Kind:       "launcher",
+		Title:      "Run a program",
+		Width:      launcherInnerWidth,
+		MaxVisible: launcherMaxVisible,
+		Search:     true,
+		QueryParts: launcherPicker().parts(m),
+		Hints:      launcherHints,
+	}
+}
+
 func (m *OS) launcherLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(launcherInnerWidth)
-	rows, hints = m.panelBody(launcherMaxVisible, 2, width, nil, launcherHints)
-	return width, rows, hints
+	return m.listOverlayLayout(m.launcherOverlay())
 }
 
 func (m *OS) launcherIconWidth() int {
@@ -45,64 +54,32 @@ func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 	items := m.launcherItems()
 	filter, _ := m.launcherQuery()
 	filtered := FilterLauncherItems(items, filter, m.launchHistory)
-
-	pal := m.overlayUI()
-	bg := pal.Surface
-
-	width, visible, hints := m.launcherLayout()
+	_, visible, _ := m.launcherLayout()
 	iconW := m.launcherIconWidth()
 	m.launcherList.Fit(len(filtered), visible)
 
-	var lines []string
-
-	search := launcherPicker().searchLine(m, width)
-	count := ""
-	if len(filtered) > visible {
-		count = fmt.Sprintf("%d of %d programs", len(filtered), len(items))
+	cfg := m.launcherOverlay()
+	cfg.Count = len(filtered)
+	cfg.Selected = m.launcherList.Cursor
+	cfg.Scroll = &m.launcherList.Scroll
+	cfg.EmptyMsg = m.launcherEmptyLine()
+	cfg.Pending = cfg.EmptyMsg == ""
+	cfg.RenderRow = func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		return launcherRow(filtered[i], selected, rowBg, pal, width, iconW)
 	}
-	lines = append(lines, searchWithCount(search, count, width, bg, pal), overlay.Rule(width, bg, pal))
+	content, geo, rows := m.renderListOverlay(cfg)
 
-	start, end := 0, 0
-	if len(filtered) == 0 {
-		if msg := m.launcherEmptyLine(); msg != "" {
-			lines = append(lines, overlay.Empty{Message: msg, Hint: overlay.Hint{Key: "esc", Label: "close"}}.Lines(width, visible, bg, pal)...)
-		}
-		for len(lines) < visible+2 {
-			lines = append(lines, overlay.Style(bg).Render(" "))
-		}
-	} else {
-		start = m.launcherList.Scroll
-		end = min(start+visible, len(filtered))
-		for i := start; i < end; i++ {
-			lines = append(lines, launcherRow(filtered[i], i == m.launcherList.Cursor, pal, width, iconW))
-		}
-		for len(lines) < visible+2 {
-			lines = append(lines, overlay.Style(bg).Render(" "))
-		}
-	}
-
-	panel := overlay.Panel{
-		Title:    "Run a program",
-		Width:    width,
-		Body:     strings.Join(lines, "\n"),
-		Hints:    hints,
-		FieldRow: 1,
-	}
-	content, geo := panel.Render(pal)
-
-	var rows []overlayRowHit
 	m.launcherIconCells = m.launcherIconCells[:0]
-	for i := start; i < end; i++ {
-		rowY := geo.BodyY + (i - start) + 2
-		rows = append(rows, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-			Idx:  i,
-		})
-		if iconW > 0 {
+	if iconW > 0 {
+		x := geo.BodyX + 3
+		if theme.Depth() == chromekit.Depth16 {
+			x = geo.BodyX + 2
+		}
+		for _, r := range rows {
 			m.launcherIconCells = append(m.launcherIconCells, launcherIconPlacement{
-				Name: filtered[i].Entry.Icon,
-				X:    geo.BodyX + 2,
-				Y:    rowY,
+				Name: filtered[r.Idx].Entry.Icon,
+				X:    x,
+				Y:    r.Rect.Y0,
 			})
 		}
 	}
@@ -142,9 +119,7 @@ func (m *OS) launcherEmptyLine() string {
 	return "No program matches"
 }
 
-func launcherRow(item LauncherItem, selected bool, pal chromekit.Palette, width, iconW int) string {
-	st := chromekit.RowState{Cursor: selected, Focused: true}
-	bg := pal.Ground(st, pal.Surface)
+func launcherRow(item LauncherItem, selected bool, bg color.Color, pal chromekit.Palette, width, iconW int) string {
 	nameColor := pal.FgDim
 	if selected {
 		nameColor = pal.Fg
@@ -171,7 +146,7 @@ func launcherRow(item LauncherItem, selected bool, pal chromekit.Palette, width,
 		icon + launcherRowName(name, item.Match, bg, nameColor, selected, pal)
 
 	gap := max(width-lipgloss.Width(left)-detailW, 1)
-	return pal.Row(left+overlay.Style(bg).Render(strings.Repeat(" ", gap))+detail, width, st, pal.Surface)
+	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + detail
 }
 
 func launcherDetail(e applist.Entry) string {

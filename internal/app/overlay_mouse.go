@@ -429,6 +429,8 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		return m.SessionCloseActivate(row.Idx)
 	case overlayKindRestart:
 		return m.DaemonRestartActivate(row.Idx)
+	case overlayKindUpgradeOffer:
+		return m.UpgradeOfferActivate(row.Idx)
 	case "filedialog":
 		m.filePrompt.List.Cursor = row.Idx
 		return m.FileConfirmActivate(row.Idx)
@@ -515,6 +517,8 @@ func (m *OS) closeOverlay(kind string) {
 		if !(m.restart.phase == restartFailed && m.restart.lost) {
 			_ = m.CloseDaemonRestart()
 		}
+	case overlayKindUpgradeOffer:
+		m.CloseUpgradeOffer()
 	case "filedialog":
 		m.FilePromptCancel()
 	case overlayKindLogs:

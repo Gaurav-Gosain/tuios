@@ -300,6 +300,20 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbDaemonUpgrade,
 		},
+		"daemon-upgrade-check": {
+			scope: scopeDeny,
+			link:  needRelay,
+			returns: []verbParam{
+				{Name: "live", Type: "bool"},
+				{Name: "reason", Type: "string"},
+				{Name: "blocked", Type: "[]string"},
+				{Name: "close_exited", Type: "[]string"},
+				{Name: "panes", Type: "int"},
+				{Name: "from", Type: "string"},
+				{Name: "handoff", Type: "int"},
+			},
+			handler: (*Daemon).verbDaemonUpgradeCheck,
+		},
 		"restrict-connection": {
 			scope: scopeOpen,
 			link:  needNothing,

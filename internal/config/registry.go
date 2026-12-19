@@ -291,6 +291,9 @@ func buildPressesByAction(r *KeybindRegistry) map[string][]string {
 		if b.Unbound || b.Shadowed || b.Press == "" {
 			continue
 		}
+		if strings.HasPrefix(b.Press, OpenMenuPrefix) {
+			continue
+		}
 		if contextOnlyScope(b.Scope) {
 			continue
 		}

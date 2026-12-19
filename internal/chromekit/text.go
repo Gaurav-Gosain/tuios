@@ -1,7 +1,6 @@
 package chromekit
 
 import (
-	"errors"
 	"image/color"
 	"strconv"
 	"strings"
@@ -39,8 +38,8 @@ func Fill(s string, width int, bg color.Color) string {
 // number counts as its absolute value. Anything else is NoColor.
 func Color(s string) color.Color {
 	if strings.HasPrefix(s, "#") {
-		c, err := parseHexColor(s)
-		if err != nil {
+		c, ok := ParseHex(s)
+		if !ok {
 			return NoColor
 		}
 		return c
@@ -59,35 +58,4 @@ func Color(s string) color.Color {
 	}
 	r, g, b := uint8((i>>16)&0xff), uint8(i>>8&0xff), uint8(i&0xff) //nolint:gosec // each is masked to a byte
 	return color.RGBA{R: r, G: g, B: b, A: 0xff}
-}
-
-var errHexFormat = errors.New("invalid hex format")
-
-func parseHexColor(s string) (c color.RGBA, err error) {
-	c.A = 0xff
-	hexToByte := func(b byte) byte {
-		switch {
-		case b >= '0' && b <= '9':
-			return b - '0'
-		case b >= 'a' && b <= 'f':
-			return b - 'a' + 10
-		case b >= 'A' && b <= 'F':
-			return b - 'A' + 10
-		}
-		err = errHexFormat
-		return 0
-	}
-	switch len(s) {
-	case 7:
-		c.R = hexToByte(s[1])<<4 + hexToByte(s[2])
-		c.G = hexToByte(s[3])<<4 + hexToByte(s[4])
-		c.B = hexToByte(s[5])<<4 + hexToByte(s[6])
-	case 4:
-		c.R = hexToByte(s[1]) * 17
-		c.G = hexToByte(s[2]) * 17
-		c.B = hexToByte(s[3]) * 17
-	default:
-		err = errHexFormat
-	}
-	return c, err
 }

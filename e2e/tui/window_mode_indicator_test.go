@@ -30,7 +30,8 @@ func wmiCells(s tuitest.Screen) (marker, border tuitest.Cell, ok bool) {
 func dockPill(s tuitest.Screen) tuitest.Cell {
 	cols, rows := s.Size()
 	for c := range cols {
-		if cell := s.Cell(c, rows-1); cell.Bg != (tuitest.Color{}) {
+		if cell := s.Cell(c, rows-1); cellGround(cell) != (tuitest.Color{}) {
+			cell.Bg = cellGround(cell)
 			return cell
 		}
 	}

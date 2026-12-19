@@ -7,19 +7,25 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 	"tuios.dev/cellstr"
+	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type listOverlay struct {
+	Kind         string
 	Title        string
 	Width        int
 	MaxVisible   int
 	Search       bool
 	Query        string
-	SearchLine   func(width int) string
+	QueryParts   func() (before, at, after string)
 	Count        int
 	Selected     int
 	Scroll       *int
@@ -33,113 +39,122 @@ type listOverlay struct {
 	RenderRow    func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string
 	Position     func() (n, of int)
 	Unfocused    bool
+	Marked       bool
 }
 
 func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overlay.Hint) {
 	width = m.panelWidth(cfg.Width)
-	extra := 1
-	if cfg.Search {
-		extra += 2
-	}
+	hints = m.listHints(cfg.Hints)
+	extra := 0
 	if cfg.DetailFor != nil {
 		if n := len(cfg.DetailFor(width)); n > 0 {
 			extra += n + 1
 		}
 	}
-	rows, hints = m.panelBody(cfg.MaxVisible, extra, width, nil, cfg.Hints)
+	rows = cfg.MaxVisible
+	if rh := m.panelRoomHeight(); rh > 0 {
+		boxed := kitBoxed(m.overlayUI())
+		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(hints) > 0, boxed) + extra
+		if len(hints) > 0 && rows+chrome > rh {
+			hints = nil
+			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, false, boxed) + extra
+		}
+		rows = max(min(rows, rh-chrome), 1)
+	}
 	return width, rows, hints
 }
 
 func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
-	bg := pal.Surface
-
 	cfg.Width, cfg.MaxVisible, cfg.Hints = m.listOverlayLayout(cfg)
 	scroll := 0
 	if cfg.Scroll != nil {
 		*cfg.Scroll = scrollWindow(*cfg.Scroll, cfg.Selected, cfg.Count, cfg.MaxVisible)
 		scroll = *cfg.Scroll
 	}
-
-	var lines []string
-	rowYOffset := 0
-	if cfg.Search {
-		search := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil()) +
-			overlay.Style(bg).Foreground(pal.Fg).Render(cfg.Query) +
-			overlay.Cursor(" ", bg, pal.Fg)
-		if cfg.SearchLine != nil {
-			search = cfg.SearchLine(cfg.Width)
-		}
-		lines = append(lines, search, overlay.Rule(cfg.Width, bg, pal))
-		rowYOffset = 2
+	var detail []string
+	if cfg.DetailFor != nil {
+		detail = cfg.DetailFor(cfg.Width)
 	}
-
-	start := scroll
-	end := min(start+cfg.MaxVisible, cfg.Count)
-	shown := 0
-	for i := start; i < end; i++ {
-		st := chromekit.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
-		rowBg := pal.Ground(st, bg)
-		lines = append(lines, pal.Row(cfg.RenderRow(i, i == cfg.Selected, rowBg, pal, cfg.Width), cfg.Width, st, bg))
-		shown++
+	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitBoxed(pal)}
+	if len(detail) > 0 {
+		p.Body += 1 + len(detail)
 	}
-	if cfg.Count == 0 && !cfg.Pending {
-		empty := overlay.Empty{Message: cfg.EmptyMsg, Hint: cfg.EmptyHint}
-		if empty.Message == "" {
-			empty.Message = "Nothing here"
-		}
-		if empty.Hint.Key == "" {
-			empty.Hint = overlay.Hint{Key: "esc", Label: "close"}
-		}
-		lines = append(lines, empty.Lines(cfg.Width, cfg.MaxVisible, bg, pal)...)
-		shown = cfg.MaxVisible
-	}
-	for shown < cfg.MaxVisible {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-		shown++
-	}
+	pos := ""
 	if cfg.Count > cfg.MaxVisible {
 		n, of := cfg.Selected+1, cfg.Count
 		if cfg.Position != nil {
 			n, of = cfg.Position()
 		}
-		info := fmt.Sprintf("%d of %d", n, of)
-		lines = append(lines, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("  "+info))
-	} else {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-	}
-	detailRow := -1
-	if cfg.DetailFor != nil {
-		if detail := cfg.DetailFor(cfg.Width); len(detail) > 0 {
-			lines = append(lines, overlay.Rule(cfg.Width, bg, pal))
-			detailRow = len(lines)
-			for _, l := range detail {
-				if cfg.DetailStyled {
-					lines = append(lines, l)
-					continue
-				}
-				lines = append(lines, overlay.Style(bg).Foreground(pal.Fg).Render(l))
-			}
-		}
-	}
-
-	panel := overlay.Panel{
-		Title: cfg.Title,
-		Width: cfg.Width,
-		Body:  strings.Join(lines, "\n"),
-		Hints: cfg.Hints,
+		pos = fmt.Sprintf("%d of %d", n, of)
 	}
 	if cfg.Search {
-		panel.FieldRow = 1
+		fd := &kitField{Before: cfg.Query, Count: pos}
+		if cfg.QueryParts != nil {
+			fd.Before, fd.At, fd.After = cfg.QueryParts()
+		}
+		p.Field = fd
+	} else {
+		p.Note = pos
 	}
-	content, geo := panel.Render(pal)
-	if cfg.DetailAt != nil && detailRow >= 0 {
-		cfg.DetailAt(geo.BodyX, geo.BodyY+detailRow)
+	if _, h := p.size(); len(detail) > 0 && m.panelRoomHeight() > 0 && h > m.panelRoomHeight() {
+		detail, p.Body = nil, cfg.MaxVisible
 	}
-
+	geo := p.geometry()
+	start, end := scroll, min(scroll+cfg.MaxVisible, cfg.Count)
+	content := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		if cfg.Count == 0 && !cfg.Pending {
+			msg, hint := cfg.EmptyMsg, cfg.EmptyHint
+			if msg == "" {
+				msg = "Nothing here"
+			}
+			if hint.Key == "" {
+				hint = overlay.Hint{Key: "esc", Label: "close"}
+			}
+			kit.Empty{Title: msg, Hint: kit.Hint{Key: overlay.HintKey(hint.Key), Label: hint.Label}}.Draw(f, kcell.Rect{X: r.X, Y: r.Y, W: r.W, H: cfg.MaxVisible})
+		}
+		for i := start; i < end; i++ {
+			var st token.State
+			if i == cfg.Selected {
+				st = token.Selected
+				if !cfg.Unfocused {
+					st |= token.Focused
+				}
+			}
+			y := r.Y + i - start
+			if f.Flat() {
+				rs := chromekit.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
+				ground := pal.Ground(rs, pal.Surface)
+				line := cfg.RenderRow(i, rs.Cursor, ground, pal, cfg.Width)
+				if cfg.Marked {
+					line = chromekit.Fill(line, cfg.Width, ground)
+				} else {
+					line = pal.Row(line, cfg.Width, rs, pal.Surface)
+				}
+				kitText(f, r.X, y, r.W, line, f.Style(kpSurface, 0))
+				continue
+			}
+			ground := kitRow(f, kcell.Rect{X: r.X, Y: y, W: r.W, H: 1}, st)
+			line := cfg.RenderRow(i, i == cfg.Selected, kitlook.Color(ground.Bg), pal, r.W-2)
+			kitText(f, r.X+1, y, r.W-2, line, f.Style(kpRow, st))
+			kitLegible(f, r.X+1, y, r.W-2)
+		}
+		y := r.Y + cfg.MaxVisible + 1
+		for _, l := range detail {
+			if cfg.DetailStyled {
+				kitText(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
+			} else {
+				f.TextCut(r.X, y, l, f.Style(ui.TextInk, 0), r.W)
+			}
+			y++
+		}
+	})
+	if cfg.DetailAt != nil && len(detail) > 0 {
+		cfg.DetailAt(geo.BodyX, geo.BodyY+cfg.MaxVisible+1)
+	}
 	rows := make([]overlayRowHit, 0, max(end-start, 0))
 	for i := start; i < end; i++ {
-		rowY := geo.BodyY + (i - start) + rowYOffset
+		rowY := geo.BodyY + i - start
 		rows = append(rows, overlayRowHit{
 			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
 			Idx:  i,
@@ -148,24 +163,20 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	return content, geo, rows
 }
 
-func (m *OS) simpleOverlayPanel(title string, bodyLines []string, hints []overlay.Hint) (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
-	bg := pal.Surface
+func (m *OS) simpleOverlayPanel(kind, title string, bodyLines []string, hints []overlay.Hint) (string, overlay.Geometry, []overlayRowHit) {
 	width := m.panelWidth(simplePanelWidth)
-	var styled []string
+	var lines []string
 	for _, l := range bodyLines {
-		for _, wrapped := range wrapPlain(l, width-2) {
-			styled = append(styled, overlay.Style(bg).Foreground(pal.FgDim).Render("  "+wrapped))
+		lines = append(lines, wrapPlain(l, width-2)...)
+	}
+	pal := m.overlayUI()
+	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal)}
+	content := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		for i, l := range lines {
+			f.TextCut(r.X, r.Y+i, l, f.Style(kpMuted, 0), r.W)
 		}
-	}
-	panel := overlay.Panel{
-		Title: title,
-		Width: width,
-		Body:  strings.Join(styled, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
-	return content, geo, nil
+	})
+	return content, p.geometry(), nil
 }
 
 const simplePanelWidth = 52

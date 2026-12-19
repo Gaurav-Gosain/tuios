@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/apptest"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/layouttmpl"
 )
 
@@ -199,11 +200,11 @@ func TestPickersShareTheEditorAndTheListKeys(t *testing.T) {
 			f.Type("qz")
 			f.Keys("left")
 			f.Type("x")
-			if _, _, ok := f.Find("qxz"); !ok {
+			if !queryShows(f, "qxz") {
 				t.Fatalf("ASSERTION: typing x after moving the caret back one did not give qxz:\n%s", f.Text())
 			}
 			f.Keys("ctrl+u")
-			if _, _, ok := f.Find("qxz"); ok {
+			if queryShows(f, "qxz") {
 				t.Errorf("ASSERTION: ctrl+u left the filter on screen:\n%s", f.Text())
 			}
 		})
@@ -254,7 +255,7 @@ func TestTheOldSwitchersOpenGoto(t *testing.T) {
 	}
 	queryLine := func(f *apptest.Fixture) string {
 		for _, row := range f.Screen() {
-			if strings.Contains(row, "› ") && !strings.Contains(row, "Go to") {
+			if strings.ContainsRune(row, kitlook.Glyphs(true).Search) || strings.ContainsRune(row, kitlook.Glyphs(false).Search) {
 				return row
 			}
 		}
@@ -308,4 +309,12 @@ func TestTheOldSwitchersOpenGoto(t *testing.T) {
 			t.Fatalf("ASSERTION: All windows did not open go-to on kind:pane:\n%s", f.Text())
 		}
 	})
+}
+
+func queryShows(f *apptest.Fixture, q string) bool {
+	text := f.Text()
+	for _, nerd := range []bool{true, false} {
+		text = strings.ReplaceAll(text, string(kitlook.Glyphs(nerd).Caret), "")
+	}
+	return strings.Contains(text, q)
 }

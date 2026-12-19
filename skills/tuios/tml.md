@@ -77,7 +77,7 @@ Layout:
 
 Text:
 
-- `code` from lang lines: holds raw text
+- `code` from lang lines value: holds raw text
 - `diff` lang layout=unified|split: holds raw text
 - `heading` level role: holds text
 - `markdown`: holds raw text
@@ -92,6 +92,7 @@ Inside text:
 
 Data:
 
+- `data` bind*=path cmd* every format=json|lines|csv|text
 - `column` align=left|center|right field* format sort title
 - `item` k* role v
 - `kv`: holds `item`

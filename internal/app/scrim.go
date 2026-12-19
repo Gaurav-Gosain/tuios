@@ -47,6 +47,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: "quit", open: func(m *OS) bool { return m.ShowQuitMenu }, scrim: true},
 	{id: "sessionclose", open: func(m *OS) bool { return m.ShowSessionClose }, scrim: true},
 	{id: overlayKindRestart, open: func(m *OS) bool { return m.DaemonRestartOpen() }, scrim: true},
+	{id: overlayKindUpgradeOffer, open: func(m *OS) bool { return m.UpgradeOfferOpen() }, scrim: true},
 	{id: "filedialog", open: func(m *OS) bool { return m.FilePromptOpen() }, scrim: true},
 	{id: "worktreeprompt", open: func(m *OS) bool { return m.WorktreePromptOpen() }, scrim: true},
 	{id: overlayKindCopyDialog, open: func(m *OS) bool { return m.CopyDialogOpen() }, scrim: true},
@@ -137,7 +138,6 @@ func scrimDesat(dim int) float64 {
 
 const (
 	scrimDesatMax  = 90
-	shadowDim      = 45
 	shadowDimLight = 14
 )
 
@@ -146,17 +146,13 @@ func (m *OS) dropShadow(canvas *frameCanvas, r image.Rectangle) {
 	if r.Empty() || theme.Depth() == chromekit.Depth16 || r.Max.X >= area.Max.X && r.Max.Y >= area.Max.Y {
 		return
 	}
-	if r.Dx() >= area.Dx() && r.Dy() >= area.Dy()-1 {
+	if r.Dx() >= area.Dx() && r.Dy() >= area.Dy()-1 || m.scrimToward() == nil {
 		return
 	}
 	s := &m.motion.shadow
 	s.noFaint = true
 	s.syncGround()
-	if m.scrimToward() != nil {
-		s.syncLevels(shadowDimLight)
-	} else {
-		s.syncLevels(shadowDim)
-	}
+	s.syncLevels(shadowDimLight)
 	s.run.have = false
 	const level = config.SpotlightLevels - 1
 	x := r.Max.X

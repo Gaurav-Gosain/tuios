@@ -49,6 +49,8 @@ type bufferChooser struct {
 	err     string
 	gen     uint64
 	target  string
+	moves   int
+	enter   bool
 }
 
 // PasteBuffersLoadedMsg carries the buffer list for the chooser.
@@ -225,8 +227,9 @@ func (m *OS) pasteBufferNamed(name, window string, version uint64) tea.Cmd {
 }
 
 type pasteHold struct {
-	pending int
-	keys    []tea.Msg
+	pending    int
+	keys       []tea.Msg
+	chooserGen uint64
 }
 
 func (m *OS) holdKeyForPaste(msg tea.Msg) bool {
@@ -362,8 +365,7 @@ func (m *OS) OpenBufferChooser() tea.Cmd {
 	}
 	m.buffers = bufferChooser{open: true, gen: m.buffers.gen + 1, loading: true, target: target}
 	if !m.buffersInDaemon() {
-		m.handlePasteBuffersLoaded(PasteBuffersLoadedMsg{Gen: m.buffers.gen, Items: bufferItems(m.localBuffers().List(nil))})
-		return nil
+		return m.handlePasteBuffersLoaded(PasteBuffersLoadedMsg{Gen: m.buffers.gen, Items: bufferItems(m.localBuffers().List(nil))})
 	}
 	call, gen := m.bufferCall(), m.buffers.gen
 	return func() tea.Msg {
@@ -389,18 +391,41 @@ func bufferItems(list []pastebuf.Buffer) []PasteBufferItem {
 	return out
 }
 
-func (m *OS) handlePasteBuffersLoaded(msg PasteBuffersLoadedMsg) {
-	if !m.buffers.open || msg.Gen != m.buffers.gen {
-		return
+func (m *OS) handlePasteBuffersLoaded(msg PasteBuffersLoadedMsg) tea.Cmd {
+	held := m.pasteHold.chooserGen != 0 && m.pasteHold.chooserGen == msg.Gen
+	if held {
+		m.pasteHold.chooserGen = 0
 	}
+	if !m.buffers.open || msg.Gen != m.buffers.gen {
+		if held {
+			return m.releasePasteHold()
+		}
+		return nil
+	}
+	moves, enter := m.buffers.moves, m.buffers.enter
+	m.buffers.moves, m.buffers.enter = 0, false
 	m.buffers.loading = false
 	m.buffers.err = ""
 	if msg.Err != nil {
 		m.buffers.err = msg.Err.Error()
-		return
+		if held {
+			return m.releasePasteHold()
+		}
+		return nil
 	}
 	m.buffers.items = msg.Items
 	m.buffers.list.Cursor = clampInt(m.buffers.list.Cursor, 0, max(len(msg.Items)-1, 0))
+	if moves != 0 {
+		m.BufferChooserMove(moves)
+	}
+	if !enter {
+		return nil
+	}
+	paste := m.BufferChooserActivate(m.buffers.list.Cursor)
+	if held {
+		return tea.Batch(paste, m.releasePasteHold())
+	}
+	return paste
 }
 
 // BufferChooserOpen reports whether the buffer chooser is up.
@@ -414,8 +439,13 @@ func (m *OS) CloseBufferChooser() {
 // BufferChooserSelected is the chooser's selected row.
 func (m *OS) BufferChooserSelected() int { return m.buffers.list.Cursor }
 
-// BufferChooserMove steps the chooser's selection.
+// BufferChooserMove steps the chooser's selection. A step taken while the
+// list loads applies once it arrives.
 func (m *OS) BufferChooserMove(delta int) {
+	if m.buffers.loading {
+		m.buffers.moves += delta
+		return
+	}
 	m.buffers.list.Move(delta, len(m.buffers.items), bufferChooserRows, m.listWraps(), nil)
 }
 
@@ -427,7 +457,17 @@ func (m *OS) BufferChooserSelect(idx int) {
 }
 
 // BufferChooserActivate pastes the buffer on row idx and closes the chooser.
+// An activation while the list loads pastes the selected row once it
+// arrives, and holds the keys typed after it until then.
 func (m *OS) BufferChooserActivate(idx int) tea.Cmd {
+	if m.buffers.loading {
+		if !m.buffers.enter {
+			m.buffers.enter = true
+			m.pasteHold.pending++
+			m.pasteHold.chooserGen = m.buffers.gen
+		}
+		return nil
+	}
 	if idx < 0 || idx >= len(m.buffers.items) {
 		return nil
 	}
@@ -484,6 +524,7 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 		empty = "Could not read the paste buffers: " + m.buffers.err
 	}
 	return m.renderListOverlay(listOverlay{
+		Kind:       overlayKindBuffers,
 		Title:      "Paste buffers",
 		Width:      bufferChooserWidth,
 		MaxVisible: bufferChooserRows,

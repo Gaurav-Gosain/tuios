@@ -67,10 +67,10 @@ type markdownDemo struct {
 
 func newMarkdownDemo() Demo {
 	d := &markdownDemo{}
-	d.doc = kit.Markdown{ID: hit.Key("gallery.markdown"), Name: "notes", Source: sampleMarkdown, Focused: true, MaxImageRows: 6,
-		Image: func(url, alt string) *kit.Image {
+	d.doc = kit.Markdown{ID: hit.Key("gallery.markdown"), Name: "notes", Source: sampleMarkdown, Focused: true,
+		Image: func(url, alt string) kit.Embed {
 			if url == "mark.png" {
-				return &kit.Image{Data: markPNG, Alt: alt}
+				return kit.Picture(&kit.Image{Data: markPNG, Alt: alt}, 6)
 			}
 			return nil
 		}}
