@@ -969,6 +969,13 @@ type SessionState struct {
 	// gets. A string rather than a list, so there is nothing to bound: the
 	// daemon reads the first sixteen well-formed entries and ignores the rest.
 	PaneReportPalette string `json:"pane_report_palette,omitempty"`
+	// NextPaneCols and NextPaneRows are the content size the pushing client
+	// would give a new pane on its current workspace now. The daemon keeps a
+	// warm shell at that size, so the next pane can take it. Zero means the
+	// client cannot tell, which is what an older client sends. The daemon
+	// reads them from a push and does not keep them in the session.
+	NextPaneCols int `json:"next_pane_cols,omitempty"`
+	NextPaneRows int `json:"next_pane_rows,omitempty"`
 	// PaneGeometry is the session's agreed intra-box layout arithmetic: the
 	// inputs that decide how the panes' box is partitioned and how much of each
 	// rectangle a guest may draw in. See PaneGeometryState for why it is session
@@ -1325,6 +1332,7 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	warmNext       warmNext
 	preselect      atomic.Int32
 	layoutCycle    atomic.Int32
 	fileClipMu     sync.Mutex
@@ -1626,6 +1634,7 @@ type SessionConfig struct {
 	// Nil, or an empty answer, leaves the variable unset. See pane_token.go.
 	PaneToken func(windowID string) string
 	grants    *paneGrantTable
+	warm      *warmPool
 	paneLife  *sync.RWMutex
 	history   *HistoryPolicy
 	// Global creates the session as a global one. See SessionState.Global.
@@ -2024,6 +2033,7 @@ type ptySpawn struct {
 	closeOnExit           bool
 	shellIntegration      string
 	cellWidth, cellHeight int
+	warm                  *warmShell
 }
 
 func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
@@ -2081,6 +2091,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	var (
 		ptyInstance paneIO
 		cmd         *exec.Cmd
+		warm        *warmShell
 		err         error
 	)
 	if sp.waitHost {
@@ -2100,7 +2111,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				sp.cellWidth, sp.cellHeight = w, h
 			}
 		}
-		ptyInstance, cmd, err = ptyspawn.SpawnTTY(width, height, sp.cellWidth, sp.cellHeight, func(tty string) *exec.Cmd {
+		build := func(tty string) *exec.Cmd {
 			var cmd *exec.Cmd
 			if len(sp.command) > 0 {
 				//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
@@ -2132,12 +2143,19 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				cmd.Dir = startDir
 			}
 			return cmd
-		}, debugLog)
+		}
+		if pool := s.warmPool(); pool.enabled() && sp.warmable() {
+			ptyInstance, cmd, warm, err = s.openWarm(pool, width, height, sp, build)
+		} else {
+			ptyInstance, cmd, err = ptyspawn.SpawnTTY(width, height, sp.cellWidth, sp.cellHeight, build, debugLog)
+		}
 		if err != nil {
 			cancel()
 			return nil, err
 		}
-		panescope.Place(cmd.Process.Pid, log.Printf)
+		if warm == nil {
+			panescope.Place(cmd.Process.Pid, log.Printf)
+		}
 	}
 
 	var terminal vt.Terminal
@@ -2147,6 +2165,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			startedIn, _ = os.Getwd()
 		}
 		terminal = newRestoredEmulator(width, height, s.scrollbackLines(), startedIn, sp.restored)
+	} else if warm != nil {
+		terminal = warm.term
+		sp.warm = warm
 	} else {
 		terminal = vt.NewWithScrollback(width, height, s.scrollbackLines())
 	}
@@ -2155,6 +2176,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		pty.proc = cmd.Process
 		pty.procStart = processStart(cmd.Process)
 		pty.resume = resume
+	}
+	if warm != nil {
+		pty.seedWarmOutput(warm, width, height)
 	}
 	pty.startPTY()
 	s.TouchActive()
@@ -2218,7 +2242,7 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		}
 	}
 
-	s.setUpPaneTerminal(pty, terminal)
+	callbacks := s.setUpPaneTerminal(pty, terminal)
 
 	if cmd != nil {
 		if seed := cmd.Dir; seed != "" {
@@ -2232,6 +2256,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 	s.ptys[id] = pty
 	if sp.host == "" {
 		s.places.Store(id, pty)
+	}
+	if sp.warm != nil {
+		sp.warm.replay(callbacks)
 	}
 
 	return pty
@@ -4519,7 +4546,7 @@ type vtChunk struct {
 	notice        bool
 }
 
-func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
+func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks {
 	scrollclear.Apply(terminal)
 	if pty.host == "" && ptyspawn.HostIsConPTY() {
 		terminal.DisableKittyKeyboardProtocol()
@@ -4529,7 +4556,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 	}
 
 	pty.marks = terminal.SemanticMarkers()
-	terminal.SetCallbacks(vt.Callbacks{
+	callbacks := vt.Callbacks{
 		Bell: func() { pty.emit(SessionEvent{Type: EventBell}) },
 		Title: func(title string) {
 			pty.title.Store(&title)
@@ -4589,7 +4616,8 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 				pty.owner().publishLiveFactsSoon()
 			}
 		},
-	})
+	}
+	terminal.SetCallbacks(callbacks)
 
 	terminal.SetSixelAdvertised(func() bool { return pty.owner().SixelAdvertised() })
 	terminal.SetSixelPassthroughFunc(func(cmd *vt.SixelCommand, x, y int) uint32 {
@@ -4624,6 +4652,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 			releaseUnreadKittyMedium(cmd)
 		}
 	})
+	return callbacks
 }
 
 func (p *PTY) vtWriter() {

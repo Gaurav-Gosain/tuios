@@ -70,6 +70,8 @@ func StateFingerprint(s *SessionState) uint64 {
 	str(s.PaneReportBg)
 	str(s.PaneReportFg)
 	str(s.PaneReportPalette)
+	num(s.NextPaneCols)
+	num(s.NextPaneRows)
 	num(len(s.Tasks))
 	for i := range s.Tasks {
 		tk := &s.Tasks[i]

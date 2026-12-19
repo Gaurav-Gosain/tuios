@@ -2,6 +2,7 @@ package session
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 	"sort"
@@ -50,6 +51,7 @@ type Manager struct {
 	paneTokenKey        []byte
 	grants              *paneGrantTable
 	paneLife            sync.RWMutex
+	warm                *warmPool
 
 	onCreate func(*Session)
 	onDelete func(*Session)
@@ -83,7 +85,22 @@ func NewManager() *Manager {
 		inheritCwd:   true,
 		paneTokenKey: newPaneTokenKey(),
 		grants:       newPaneGrantTable(),
+		warm:         newWarmPool(),
 	}
+}
+
+// SetWarmShells sets how many started shells each recent request key keeps
+// ready, from [shell] warm_shells. Zero stops the pool. See warm_pool.go.
+func (m *Manager) SetWarmShells(n int) {
+	if n > 0 {
+		if dir, err := warmDirFor(m.SocketPath()); err == nil {
+			m.warm.setDir(dir)
+		} else {
+			log.Printf("Warm shells are off: %v", err)
+			n = 0
+		}
+	}
+	m.warm.setSize(n)
 }
 
 // SetScrollbackLines sets the history depth every session made from now on
@@ -394,6 +411,9 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 		cfg.grants = m.grants
 	}
 	cfg.paneLife = &m.paneLife
+	if cfg.warm == nil {
+		cfg.warm = m.warm
+	}
 
 	if cfg.restoreID != "" {
 		if _, err := uuid.Parse(cfg.restoreID); err != nil || m.byID[cfg.restoreID] != nil {
@@ -702,6 +722,7 @@ func (m *Manager) Shutdown() {
 	m.aliases = make(map[string]string)
 	m.mu.Unlock()
 
+	m.warm.Close()
 	for _, session := range sessions {
 		session.Stop()
 	}

@@ -13,6 +13,22 @@ type ShellConfig struct {
 	// terminal does on macOS, so it reads the login files (.zprofile,
 	// .bash_profile, .profile). Off by default. See shellinteg.Login.
 	Login bool `toml:"login"`
+	// WarmShells is how many shells tuios starts ahead of time, so a new
+	// pane opens on a prompt that is already drawn. The default is 1. 0
+	// turns it off. See internal/session/warm_pool.go.
+	WarmShells *int `toml:"warm_shells"`
+}
+
+// DefaultWarmShells is the [shell] warm_shells default.
+const DefaultWarmShells = 1
+
+// WarmShellCount is warm_shells, with the default for unset and 0 for a
+// negative value.
+func (c ShellConfig) WarmShellCount() int {
+	if c.WarmShells == nil {
+		return DefaultWarmShells
+	}
+	return max(0, *c.WarmShells)
 }
 
 const (
