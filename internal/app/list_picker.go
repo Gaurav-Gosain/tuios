@@ -147,6 +147,8 @@ func (m *OS) openListPicker() *listPicker {
 		return hostPicker()
 	case m.ports.open:
 		return portsPicker()
+	case m.locate.open:
+		return locatePicker()
 	}
 	return nil
 }
@@ -171,6 +173,8 @@ func listPickerOfKind(kind string) *listPicker {
 		return hostPicker()
 	case overlayKindPorts:
 		return portsPicker()
+	case overlayKindLocate:
+		return locatePicker()
 	}
 	return nil
 }

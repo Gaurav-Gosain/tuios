@@ -29,6 +29,7 @@ var clientQueryCommands = map[string]bool{
 	"GetSessionInfo": true,
 	"GetWindow":      true,
 	"ShareLook":      true,
+	"Locate":         true,
 }
 
 func resolveCommandName(name string, args []string) (string, []string, bool) {

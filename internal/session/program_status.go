@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
+	"github.com/Gaurav-Gosain/tuios/internal/watchtask"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 )
@@ -306,7 +307,7 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 		return false
 	}
 	sum, ok := ProgramStatusSummary(wire)
-	if !ok || (progstatus.State(sum.State) == progstatus.Idle && !s.paneRunsAgent(windowID) &&
+	if !ok || sum.App == watchtask.App || (progstatus.State(sum.State) == progstatus.Idle && !s.paneRunsAgent(windowID) &&
 		(isHarness == nil || !isHarness(sum.App))) {
 		return s.releaseProgramStatusClaim(windowID, fromPane)
 	}

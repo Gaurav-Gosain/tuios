@@ -787,6 +787,7 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| <a id="tasks.watch"></a>`tasks.watch` | tables | none | Watch tasks: a name, a command, the files to watch and a folder. tuios task NAME runs the task in a pane and runs it again when a watched file changes. |
 | <a id="tasks.stages"></a>`tasks.stages` | list | `["todo", "plan", "doing", "verify", "review", "shipped", "done"]` | The stages that the task board shows. The order stays todo, plan, doing, verify, review, shipped, done. Values: `todo`, `plan`, `doing`, `verify`, `review`, `shipped`, `done`. |
 
 ### ssh

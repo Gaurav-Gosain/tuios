@@ -162,7 +162,7 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleFilesViewInput(msg, o)
 	case "navigator":
 		out, cmd = handleNavigatorInput(msg, o)
-	case "goto":
+	case "goto", "locate":
 		out, cmd = handleGotoPickerInput(msg, o)
 	case "buffers":
 		out, cmd = handleBufferChooserInput(msg, o)
