@@ -2149,6 +2149,12 @@ var optionSpecs = []Option{
 		Description: "Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile",
 	},
 	{
+		Path: "shell.warm_shells", Type: OptionInt, Section: "appearance",
+		Description: "How many shells the daemon starts before you ask for them, so a new pane opens at once. 0 turns this off.",
+		Default:     "1",
+		Min:         0, Max: 8,
+	},
+	{
 		Path: "paste_buffers.limit", Type: OptionInt, Section: "selection",
 		Description: "How many yanks to keep to paste again. When it is full, the oldest goes. 0 keeps none.",
 		Min:         0, Max: 1000,

@@ -35,6 +35,7 @@ import (
 // Daemon manages the persistent TUIOS server process.
 // It owns PTYs and stores session state. Clients run the TUI.
 type Daemon struct {
+	warmShells  int
 	sigCh       chan os.Signal
 	execRunning atomic.Int32
 
@@ -507,6 +508,10 @@ type DaemonConfig struct {
 	ShellIntegration string
 	// ShellLogin is [shell] login: new panes start a login shell.
 	ShellLogin bool
+	// WarmShells is [shell] warm_shells: how many shells the daemon starts
+	// ahead of time for new panes. Zero, the zero value, is off. See
+	// warm_pool.go.
+	WarmShells int
 	// HerdrProtocol is [agents] herdr_protocol: which panes are told about
 	// the herdr protocol socket. See Manager.HerdrEnv.
 	HerdrProtocol string
@@ -811,6 +816,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.SetPreferredShell(cfg.PreferredShell)
 	d.manager.SetShellIntegration(cfg.ShellIntegration)
 	d.manager.SetShellLogin(cfg.ShellLogin)
+	d.warmShells = cfg.WarmShells
 	d.manager.SetHerdrProtocol(cfg.HerdrProtocol)
 	d.manager.SetAskpass(cfg.Askpass)
 	d.acpVersion.Store(int32(cfg.ACPVersion))
@@ -1121,6 +1127,7 @@ func (d *Daemon) Start() error {
 		return err
 	}
 	d.startLock = startLock
+	d.manager.SetWarmShells(d.warmShells)
 	defer func() {
 		if d.listener == nil {
 			d.releaseStartLock()

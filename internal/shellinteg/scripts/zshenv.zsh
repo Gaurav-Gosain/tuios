@@ -21,8 +21,12 @@ fi
     'builtin' 'typeset' _tuios_file=${ZDOTDIR-$HOME}"/.zshenv"
     [[ ! -r "$_tuios_file" ]] || 'builtin' 'source' '--' "$_tuios_file"
 } always {
-    if [[ -o 'interactive' && -r "$_tuios_dir/tuios.zsh" ]]; then
+    if [[ -o 'interactive' && -n "${TUIOS_WARM_ENV-}" && -r "$_tuios_dir/warm.zsh" ]]; then
+        'builtin' 'source' '--' "$_tuios_dir/warm.zsh"
+    fi
+    if [[ -o 'interactive' && -z "${TUIOS_NO_MARKS-}" && -r "$_tuios_dir/tuios.zsh" ]]; then
         'builtin' 'source' '--' "$_tuios_dir/tuios.zsh"
     fi
+    'builtin' 'unset' 'TUIOS_NO_MARKS'
     'builtin' 'unset' '_tuios_file' '_tuios_dir'
 }

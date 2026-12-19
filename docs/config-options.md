@@ -168,6 +168,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.zoom_size"></a>`appearance.zoom_size` | int | `95` | How much of the screen a zoomed pane takes, as a percent. Below 100 the layout around it stays visible at the edges. Range: 50 to 100. |
 | <a id="shell.integration"></a>`shell.integration` | string | `auto` | Turn on prompt marks in the bash and zsh shells that new panes start. Your files do not change. off starts each shell as it is Values: `auto`, `off`. |
 | <a id="shell.login"></a>`shell.login` | bool | `false` | Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile |
+| <a id="shell.warm_shells"></a>`shell.warm_shells` | int | `1` | How many shells the daemon starts before you ask for them, so a new pane opens at once. 0 turns this off. Range: 0 to 8. |
 
 ## dock
 
