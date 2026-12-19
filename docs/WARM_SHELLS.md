@@ -29,8 +29,8 @@ In a tiled layout, each new pane has a different size. The client tells the
 daemon the size of the next pane on the workspace on screen. The daemon keeps
 the warm shell at that size. When the layout, the workspace or the size of
 the terminal changes, the daemon stops the warm shell and starts one at the
-new size. It waits until the layout is still for one second, so a burst of
-changes starts no shells. A pane that you open within that second starts its
+new size. It waits until the layout is still for 0.4 seconds, so a burst of
+changes starts no shells. A pane that you open within that time starts its
 shell the usual way.
 
 The bash, zsh and fish shells can wait in the pool. Other shells always start

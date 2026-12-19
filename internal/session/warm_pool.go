@@ -35,7 +35,7 @@ const (
 	warmRawMax         = 256 << 10
 	warmRefillAfter    = 150 * time.Millisecond
 	warmFirstFillAfter = 750 * time.Millisecond
-	warmHintSettle     = time.Second
+	warmHintSettle     = 400 * time.Millisecond
 	warmReadyWait      = 500 * time.Millisecond
 )
 
