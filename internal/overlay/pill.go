@@ -8,7 +8,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 // PillCaps holds the two round cap glyphs a pill is drawn with.
@@ -56,25 +58,11 @@ func raised(pal chromekit.Palette) bool {
 	return filled() && !pal.Framed && pal.Frame == nil
 }
 
-// Button draws a button label as a pill. A primary button is the one Enter
-// presses: accent fill. Any other button sits on Card.
-func Button(label string, primary bool, ground color.Color, pal chromekit.Palette) string {
-	if primary {
-		return Pill(label, pal.Accent, pal.PillFg, ground, true)
-	}
-	return Pill(label, pal.Card, chromekit.Readable(pal.Fg, pal.Card), ground, false)
-}
-
 // Badge draws label as a kit badge in tone on ground: the tone as ink on
 // the tone carried most of the way into ground. At 16 colours it is the
 // tone as text.
 func Badge(label string, tone ui.Tone, ground color.Color, pal chromekit.Palette) string {
-	if !filled() {
-		t := kitlook.Slot(pal, "text.tone", tone, ground)
-		return Style(ground).Foreground(t.Fg).Render(" " + label + " ")
-	}
-	b := kitlook.Slot(pal, "badge", tone, ground)
-	return Pill(label, b.Bg, b.Fg, ground, b.Bold)
+	return kitlook.Inline(pal, ground, UseNerdFonts(), cellstr.Width(label)+2, func(f *ui.Frame) { kit.Badge(f, 0, 0, label, tone) })
 }
 
 // Reground returns s with every span on from's ground moved to to's ground.

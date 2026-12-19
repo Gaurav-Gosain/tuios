@@ -16,11 +16,12 @@ func (m *OS) renderHostPicker() (string, overlay.Geometry, []overlayRowHit) {
 	m.hostList.Fit(len(filtered), listOverlayRows)
 
 	return m.renderListOverlay(listOverlay{
+		Kind:       "hostpicker",
 		Title:      m.hostPickerTitle(),
 		Width:      hostPickerWidth,
 		MaxVisible: 10,
 		Search:     true,
-		SearchLine: func(width int) string { return hostPicker().searchLine(m, width) },
+		QueryParts: hostPicker().parts(m),
 		Count:      len(filtered),
 		Selected:   m.hostList.Cursor,
 		Scroll:     &m.hostList.Scroll,

@@ -169,7 +169,7 @@ func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal chr
 	side := overlay.Style(bg).Render(" ")
 
 	owner, title, _ := tmlWindowParts(window)
-	dock := overlay.Button("dock", false, bg, pal)
+	dock := overlay.Pill("dock", pal.Card, chromekit.Readable(pal.Fg, pal.Card), bg, false)
 	dockW := lipgloss.Width(dock)
 	room := w - 1
 	showDock := room-dockW-2 >= 8

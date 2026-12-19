@@ -163,7 +163,6 @@ func scrimDesat(dim int) float64 {
 
 const (
 	scrimDesatMax  = 90
-	shadowDim      = 45
 	shadowDimLight = 14
 )
 
@@ -172,17 +171,13 @@ func (m *OS) dropShadow(canvas *frameCanvas, r image.Rectangle) {
 	if r.Empty() || theme.Depth() == chromekit.Depth16 || r.Max.X >= area.Max.X && r.Max.Y >= area.Max.Y {
 		return
 	}
-	if r.Dx() >= area.Dx() && r.Dy() >= area.Dy()-1 {
+	if r.Dx() >= area.Dx() && r.Dy() >= area.Dy()-1 || m.scrimToward() == nil {
 		return
 	}
 	s := &m.motion.shadow
 	s.noFaint = true
 	s.syncGround()
-	if m.scrimToward() != nil {
-		s.syncLevels(shadowDimLight)
-	} else {
-		s.syncLevels(shadowDim)
-	}
+	s.syncLevels(shadowDimLight)
 	s.run.have = false
 	const level = config.SpotlightLevels - 1
 	x := r.Max.X
