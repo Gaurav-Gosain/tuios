@@ -473,7 +473,7 @@ func pillCapPairs(s tuitest.Screen) (pairs int, bad []string) {
 			if in < 0 || in >= cols {
 				continue
 			}
-			fill := s.Cell(in, y).Bg
+			fill := cellGround(s.Cell(in, y))
 			if fill.Kind == tuitest.ColorDefault {
 				continue
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 // Hint is one key/label pair shown in a panel footer. Priority says what a
@@ -308,13 +309,30 @@ func footerKey(hints []Hint, bg color.Color, pal chromekit.Palette, width int) s
 }
 
 func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) (string, int) {
+	w := hintsWidth(f.Hints, sep, f.Truncated)
+	if chipKeys() {
+		return kitlook.Inline(pal, bg, UseNerdFonts(), w, func(fr *ui.Frame) {
+			x := 0
+			for i, h := range f.Hints {
+				if i > 0 {
+					x += sep
+				}
+				if h.Label == "" {
+					x += kit.Kbd(fr, x, 0, hintKey(h.Key))
+				} else {
+					x += kit.DrawHint(fr, x, 0, kit.Hint{Key: hintKey(h.Key), Label: h.Label})
+				}
+			}
+			if f.Truncated {
+				if len(f.Hints) > 0 {
+					x += sep
+				}
+				fr.Text(x, 0, chromekit.Ellipsis(), fr.Style(ui.SlotOf("hint"), 0), w-x)
+			}
+		}), w
+	}
 	keyStyle := Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true)
 	labelStyle := Style(bg).Foreground(pal.FgDim)
-	if chipKeys() {
-		kbd := kitlook.Slot(pal, "kbd", ui.Neutral, bg)
-		keyStyle = Style(kbd.Bg).Foreground(kbd.Fg).Bold(kbd.Bold).Padding(0, 1)
-		labelStyle = Style(bg).Foreground(kitlook.Slot(pal, "hint", ui.Neutral, bg).Fg)
-	}
 	gap := labelStyle.Render(strings.Repeat(" ", sep))
 	var b strings.Builder
 	for i, h := range f.Hints {
@@ -332,7 +350,7 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) 
 		}
 		b.WriteString(labelStyle.Render(chromekit.Ellipsis()))
 	}
-	return b.String(), hintsWidth(f.Hints, sep, f.Truncated)
+	return b.String(), w
 }
 
 // Render assembles the panel and returns the rendered string plus the geometry

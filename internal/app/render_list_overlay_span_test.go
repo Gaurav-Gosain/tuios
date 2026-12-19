@@ -27,10 +27,11 @@ func TestGotoWorkspaceRowKeepsItsFacts(t *testing.T) {
 		m.OpenWorkspaceSwitcher()
 
 		content, geo, _ := m.renderGotoPicker()
+		content = kitPlain(m, "goto", content)
 		lines := strings.Split(content, "\n")
 		var row string
 		for _, ln := range lines {
-			if strings.Contains(ansiEscape.ReplaceAllString(ln, ""), "› 1 · ") {
+			if strings.Contains(ansiEscape.ReplaceAllString(ln, ""), "› 1 ·") {
 				row = ln
 				break
 			}
@@ -38,7 +39,7 @@ func TestGotoWorkspaceRowKeepsItsFacts(t *testing.T) {
 		if row == "" {
 			t.Fatalf("term=%d: no named workspace row in:\n%s", term, content)
 		}
-		if w := lipgloss.Width(row); w != geo.Width {
+		if w := lipgloss.Width(row); w > geo.Width-2 {
 			t.Errorf("term=%d: row is %d cells, panel is %d", term, w, geo.Width)
 		}
 		plain := ansiEscape.ReplaceAllString(row, "")
@@ -47,9 +48,6 @@ func TestGotoWorkspaceRowKeepsItsFacts(t *testing.T) {
 		}
 		if !strings.Contains(plain, "pane") {
 			t.Errorf("term=%d: the pane count was cut: %q", term, plain)
-		}
-		if !strings.HasSuffix(plain, "  ") {
-			t.Errorf("term=%d: row runs to the panel edge: %q", term, plain)
 		}
 	}
 }

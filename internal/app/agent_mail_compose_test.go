@@ -7,13 +7,12 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func renderMailPlain(t *testing.T, m *OS) string {
 	t.Helper()
 	content, _, _ := m.renderAgentMail()
-	return ansi.Strip(content)
+	return kitPlain(m, "agentmail", content)
 }
 
 // TestMailThreadFencesEachBody: a body in the thread view sits between the

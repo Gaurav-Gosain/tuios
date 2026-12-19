@@ -23,11 +23,12 @@ func (m *OS) renderPortsPicker() (string, overlay.Geometry, []overlayRowHit) {
 		empty = "No forward matches"
 	}
 	return m.renderListOverlay(listOverlay{
+		Kind:       overlayKindPorts,
 		Title:      "Ports",
 		Width:      portsPickerWidth,
 		MaxVisible: 10,
 		Search:     true,
-		SearchLine: func(width int) string { return portsPicker().searchLine(m, width) },
+		QueryParts: portsPicker().parts(m),
 		Count:      len(rows),
 		Selected:   m.ports.list.Cursor,
 		Scroll:     &m.ports.list.Scroll,

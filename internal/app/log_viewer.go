@@ -28,6 +28,7 @@ func logViewerHints() []overlay.Hint {
 func (m *OS) logViewerList() listOverlay {
 	n := len(m.LogMessages)
 	return listOverlay{
+		Kind:       overlayKindLogs,
 		Title:      "logs",
 		Width:      logViewerWidth,
 		MaxVisible: max(n, minPanelRows),
