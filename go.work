@@ -50,16 +50,16 @@ replace tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f => ./tml
 
 replace tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1 => ./cell
 
-replace tuios.dev/loom v0.2.3-0.20261219035133-1f05d98f7855 => ./loom
-
 replace tuios.dev/plot v0.2.3-0.20261219035133-1f05d98f7855 => ./plot
-
-replace tuios.dev/sketch v0.4.1-0.20261219035133-1f05d98f7855 => ./sketch
 
 replace tuios.dev/ui v0.0.0-20261219035133-1f05d98f7855 => ./ui
 
-replace tuios.dev/ui/chart v0.0.0-20261219035133-1f05d98f7855 => ./ui/chart
-
-replace tuios.dev/ui/cli v0.0.0-20261219035133-1f05d98f7855 => ./ui/cli
-
 replace tuios.dev/vt v0.3.4-0.20261219035133-1f05d98f7855 => ./vt
+
+replace tuios.dev/loom v0.2.3-0.20261219035210-cabd62995d9f => ./loom
+
+replace tuios.dev/sketch v0.4.1-0.20261219035210-cabd62995d9f => ./sketch
+
+replace tuios.dev/ui/chart v0.0.0-20261219035210-cabd62995d9f => ./ui/chart
+
+replace tuios.dev/ui/cli v0.0.0-20261219035210-cabd62995d9f => ./ui/cli

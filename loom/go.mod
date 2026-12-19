@@ -11,10 +11,10 @@ require (
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
 	tuios.dev/plot v0.2.3-0.20261219035133-1f05d98f7855
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/sketch v0.4.1-0.20261219035133-1f05d98f7855
+	tuios.dev/sketch v0.4.1-0.20261219035210-cabd62995d9f
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
 	tuios.dev/ui v0.0.0-20261219035133-1f05d98f7855
-	tuios.dev/ui/chart v0.0.0-20261219035133-1f05d98f7855
+	tuios.dev/ui/chart v0.0.0-20261219035210-cabd62995d9f
 )
 
 require (
