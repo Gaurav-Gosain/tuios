@@ -12,6 +12,7 @@ import (
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
@@ -121,6 +122,20 @@ func (l hostLink) Err() error {
 }
 
 func (l hostLink) Close() error { return l.c.Close() }
+
+func (l hostLink) PathStats() federation.PathStats {
+	l.c.mu.Lock()
+	conn := l.c.conn
+	l.c.mu.Unlock()
+	if conn == nil {
+		return federation.PathStats{}
+	}
+	st := federation.PathStats{RTT: conn.RTTStats().Smoothed}
+	if lr, ok := conn.(transport.LossReporter); ok {
+		st.Sent, st.Lost = lr.LossStats()
+	}
+	return st
+}
 
 // ErrLinkRefused reports a link stream the server did not take.
 var ErrLinkRefused = errors.New("the TRP server refused the link stream")

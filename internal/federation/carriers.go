@@ -3,7 +3,9 @@ package federation
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -12,21 +14,39 @@ import (
 )
 
 const (
-	bulkLanesMax   = 4
+	bulkLanesMax   = 8
+	sshLanes       = 4
 	carrierIdle    = 30 * time.Second
 	carrierBackoff = time.Minute
+	laneTarget     = 200e6
+	quicWindow     = 15 << 20
+	lossSample     = 2000
+	lossUnknownRTT = 10 * time.Millisecond
 )
 
+// PathStats is what a link knows about its path: the smoothed round trip
+// time, and the packets it sent and declared lost since it opened.
+type PathStats struct {
+	RTT        time.Duration
+	Sent, Lost uint64
+}
+
+// PathStater is a StreamLink that reports PathStats.
+type PathStater interface {
+	PathStats() PathStats
+}
+
 type carrier struct {
-	tr    Transport
-	m     *mux
+	open  func(stall time.Duration, info StreamOpen) (io.ReadWriteCloser, error)
+	done  <-chan struct{}
+	shut  func()
 	users int
 	idle  *time.Timer
 }
 
 func (c *carrier) alive() bool {
 	select {
-	case <-c.m.Done():
+	case <-c.done:
 		return false
 	default:
 		return true
@@ -37,8 +57,7 @@ func (c *carrier) close() {
 	if c.idle != nil {
 		c.idle.Stop()
 	}
-	_ = c.m.Close()
-	_ = c.tr.Close()
+	c.shut()
 }
 
 type laneStream struct {
@@ -54,20 +73,46 @@ func (s *laneStream) Close() error {
 }
 
 // BulkLanes is how many separate connections a copy to host can spread its
-// bulk streams over. It is 1 for a host that links over TRP, or that is not
-// up. Each connection past the first is its own ssh process, opened when a
-// copy asks for it and closed when no copy has used it for a while.
+// bulk streams over, 1 for a host that is not up. An ssh host gets 4, since
+// one ssh channel carries at most 2 MB a round trip. A TRP host gets as many
+// as it takes for the path's round trip time and loss to carry 200 MB/s, at
+// most 8, and 4 on a path of 10 ms or more whose loss is not known yet. Each connection past the first is opened when a copy asks for it
+// and closed when no copy has used it for a while.
 func (m *Manager) BulkLanes(host string) int {
 	l := m.link(host)
-	if l == nil || l.host.Transport == TransportTRP {
+	if l == nil {
 		return 1
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if _, ok := l.mux.(*mux); !ok {
+	ls := l.mux
+	l.mu.Unlock()
+	switch ls := ls.(type) {
+	case *mux:
+		return sshLanes
+	case streamLinks:
+		if n, err := strconv.Atoi(testknob.String("trp_lanes")); err == nil && n > 0 {
+			return min(n, bulkLanesMax)
+		}
+		if ps, ok := ls.StreamLink.(PathStater); ok {
+			return lanesFor(ps.PathStats())
+		}
+	}
+	return 1
+}
+
+func lanesFor(st PathStats) int {
+	if st.RTT <= 0 {
 		return 1
 	}
-	return bulkLanesMax
+	each := quicWindow / st.RTT.Seconds()
+	if st.Sent < lossSample && st.RTT >= lossUnknownRTT {
+		return sshLanes
+	}
+	if st.Sent >= lossSample && st.Lost > 0 {
+		p := float64(st.Lost) / float64(st.Sent)
+		each = min(each, 1.22*1200/(st.RTT.Seconds()*math.Sqrt(p)))
+	}
+	return min(max(int(math.Ceil(laneTarget/each)), 1), bulkLanesMax)
 }
 
 // OpenBulk opens a bulk stream to the daemon on host over lane, a number
@@ -93,7 +138,7 @@ func (l *link) openLane(ctx context.Context, i int, info StreamOpen) io.ReadWrit
 	l.laneMu[i].Lock()
 	defer l.laneMu[i].Unlock()
 	l.mu.Lock()
-	if _, ok := l.mux.(*mux); !ok || l.host.Transport == TransportTRP {
+	if l.mux == nil {
 		l.mu.Unlock()
 		return nil
 	}
@@ -139,7 +184,7 @@ func (l *link) openLane(ctx context.Context, i int, info StreamOpen) io.ReadWrit
 		c.idle = nil
 	}
 	l.mu.Unlock()
-	s, err := c.m.openStream(l.opts.connStallLimit, info)
+	s, err := c.open(l.opts.connStallLimit, info)
 	if err != nil {
 		l.releaseLane(i, c)
 		return nil
@@ -189,6 +234,17 @@ func (l *link) dialCarrier(ctx context.Context, h Host) (*carrier, error) {
 	h.fresh = true
 	dctx, cancel := context.WithTimeout(ctx, h.connectTimeout())
 	defer cancel()
+	if h.Transport == TransportTRP {
+		if l.opts.DialStreams == nil {
+			return nil, errors.New("this build cannot reach a host over TRP")
+		}
+		sl, err := l.opts.DialStreams(dctx, h)
+		if err != nil {
+			return nil, err
+		}
+		s := streamLinks{sl}
+		return &carrier{open: s.openStream, done: sl.Done(), shut: func() { _ = sl.Close() }}, nil
+	}
 	tr, err := l.opts.Dial(dctx, h)
 	if err != nil {
 		return nil, err
@@ -212,5 +268,8 @@ func (l *link) dialCarrier(ctx context.Context, h Host) (*carrier, error) {
 	m.stallLimit = l.opts.stallLimit
 	m.self = l.opts.Self
 	go func() { _ = m.run() }()
-	return &carrier{tr: tr, m: m}, nil
+	return &carrier{open: m.openStream, done: m.Done(), shut: func() {
+		_ = m.Close()
+		_ = tr.Close()
+	}}, nil
 }
