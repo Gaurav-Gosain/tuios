@@ -80,7 +80,7 @@ func (m *OS) kitPanelRows(preferred, extra int, title, field, tabs bool, hints [
 
 func (m *OS) kitLinesPanel(kind, title string, width int, lines []string, hints []overlay.Hint, note string) (string, overlay.Geometry) {
 	pal := m.overlayUI()
-	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Note: note, Boxed: kitBoxed(pal)}
+	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: m.listHints(hints), Note: note, Boxed: kitBoxed(pal)}
 	return m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		base := f.Style(kpSurface, 0)
 		for i, l := range lines {

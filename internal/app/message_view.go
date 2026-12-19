@@ -253,7 +253,7 @@ func (m *OS) renderMessageView(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	head := overlay.Style(bg).Foreground(pal.FgDim).Render(e.Time.Format("15:04:05")+"  ") +
 		overlay.Style(bg).Foreground(messageLevelColor(e.Level, pal)).Render(messageLevelWord(e.Level)) +
 		overlay.Style(bg).Foreground(pal.FgDim).Render("  from "+source)
-	body := []string{clipStyled(head, width), overlay.Rule(width, bg, pal)}
+	body := []string{head, overlay.Rule(width, bg, pal)}
 
 	end := min(m.msgView.scroll+rows, len(lines))
 	for _, l := range lines[m.msgView.scroll:end] {
