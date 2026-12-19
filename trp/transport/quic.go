@@ -104,10 +104,15 @@ func (q *quicConn) CloseWithError(code uint64, msg string) error {
 	q.mu.Unlock()
 	for _, tr := range trs {
 		if tr != nil {
-			_ = tr.Close()
+			closeTransport(tr)
 		}
 	}
 	return err
+}
+
+func closeTransport(tr *quic.Transport) {
+	_ = tr.Close()
+	_ = tr.Conn.Close()
 }
 
 func (q *quicConn) RetryAfterEarlyReject(ctx context.Context) error {
@@ -129,17 +134,17 @@ func (q *quicConn) Migrate(ctx context.Context) error {
 	tr := &quic.Transport{Conn: udp}
 	path, err := q.c.AddPath(tr)
 	if err != nil {
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	if err := path.Probe(ctx); err != nil {
 		_ = path.Close()
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	if err := path.Switch(); err != nil {
 		_ = path.Close()
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	q.mu.Lock()
@@ -211,7 +216,7 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 	tr := &quic.Transport{Conn: udp}
 	c, err := tr.DialEarly(ctx, raddr, tlsConf, quicConfig())
 	if err != nil {
-		_ = tr.Close()
+		closeTransport(tr)
 		return nil, err
 	}
 	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c)}, nil
