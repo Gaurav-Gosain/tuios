@@ -27,6 +27,8 @@ var actionSpecs = [...]actionSpec{
 	{"fold", 1, 1, 1},
 	{"open", 1, 1, 1},
 	{"pane", 1, 2, 1},
+	{"refresh", 1, 1, 1},
+	{"run", 2, 2, 1},
 	{"set", 2, 2, 1},
 	{"sort", 1, 2, 2},
 	{"tab", 1, 1, 1},
@@ -129,7 +131,7 @@ func (a Action) Literal(i int) string {
 
 func checkActionArgs(a Action) error {
 	switch a.Name {
-	case "set", "toggle":
+	case "set", "toggle", "refresh", "run":
 		if _, err := PathPointer(a.Literal(0)); err != nil {
 			return err
 		}
@@ -183,4 +185,28 @@ func splitTop(s string, sep byte) [][2]int {
 func parseSort(s string) bool {
 	f, dir, has := strings.Cut(s, ":")
 	return f != "" && (!has || dir == "asc" || dir == "desc")
+}
+
+// HasCommands reports whether doc runs commands: a data element, or a run or
+// refresh action. Only a host that the person trusts with the file runs them.
+func HasCommands(doc *Node) bool {
+	found := false
+	doc.Walk(func(n *Node, _ string) bool {
+		if n.Type == "data" {
+			found = true
+		}
+		for _, a := range n.Attrs {
+			if found || !strings.HasPrefix(a.Name, "on-") {
+				continue
+			}
+			acts, _ := ParseActions(a.Value.Text())
+			for _, act := range acts {
+				if act.Name == "run" || act.Name == "refresh" {
+					found = true
+				}
+			}
+		}
+		return !found
+	})
+	return found
 }

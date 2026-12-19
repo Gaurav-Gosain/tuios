@@ -5,17 +5,19 @@ go 1.27
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
-	tuios.dev/plot v0.2.3-0.20261217195947-1cbc376f638e
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
+	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
+	tuios.dev/loom v0.2.3-0.20261218232201-9272794acb18
+	tuios.dev/plot v0.2.3-0.20261218190856-f7b518fadbdb
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b
-	tuios.dev/ui/chart v0.0.0-20261218223932-ef10ef1b2f36
-	tuios.dev/ui/tea v0.0.0-20261218223932-ef10ef1b2f36
+	tuios.dev/tml v0.1.2-0.20261218231715-8bb9f41b5996
+	tuios.dev/ui v0.0.0-20261218231755-aaaf4ea5a7fc
+	tuios.dev/ui/chart v0.0.0-20261218231846-389e13144945
+	tuios.dev/ui/tea v0.0.0-20261218231944-8f14ec684443
 )
 
 require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // indirect
 	github.com/charmbracelet/x/ansi v0.12.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
@@ -35,4 +37,5 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
+	tuios.dev/sketch v0.4.1-0.20261218190944-5d27dac3b361 // indirect
 )

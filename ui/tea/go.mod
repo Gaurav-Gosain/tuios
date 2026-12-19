@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	charm.land/bubbletea/v2 v2.4.1
-	tuios.dev/cell v0.0.0-20261217195830-a6b9fd7e829b
-	tuios.dev/ui v0.0.0-20261218223924-b3027f7a1a9b
+	tuios.dev/cell v0.0.0-20261218190742-40736e7b7f31
+	tuios.dev/ui v0.0.0-20261218231755-aaaf4ea5a7fc
 )
 
 require (
