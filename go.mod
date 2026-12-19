@@ -48,7 +48,7 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
-	tuios.dev/cell v0.0.0-20261219011234-1b1bde26a1af
+	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
 	tuios.dev/harness v0.0.0-20261210182415-24060ff74506
@@ -63,7 +63,7 @@ require (
 	tuios.dev/trp v0.0.0-20261217082819-5301bdf47eee
 	tuios.dev/ui v0.0.0-20261219012615-1ff0f3114dcb
 	tuios.dev/ui/cli v0.0.0-20261219012823-e50da0f321eb
-	tuios.dev/vt v0.3.4-0.20261218130402-4bad6c9a578d
+	tuios.dev/vt v0.3.4-0.20261218175908-a2876b3c5864
 )
 
 require (

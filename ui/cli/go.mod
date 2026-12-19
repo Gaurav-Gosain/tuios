@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	golang.org/x/term v0.49.0
-	tuios.dev/cell v0.0.0-20261219011234-1b1bde26a1af
+	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
 	tuios.dev/loom v0.2.3-0.20261219012741-ef142a12f1fc
 	tuios.dev/plot v0.2.3-0.20261219012524-01588971d11f
