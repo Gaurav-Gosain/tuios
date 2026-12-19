@@ -94,7 +94,7 @@ func (b *Blitter) Blit(lines []uv.Line, x, y int, src *cell.Buffer) {
 			dst := &line[lx]
 			switch {
 			case c.Width == 0:
-				*dst = uv.Cell{Style: b.style(src.Tab, c.Style)}
+				*dst = uv.Cell{}
 				continue
 			case c.Rune == 0 && c.Flags == 0:
 				*dst = uv.Cell{}
