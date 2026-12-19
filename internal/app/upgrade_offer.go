@@ -178,6 +178,11 @@ func pickOffer(daemon, installed string) (kind offerKind, ordered bool) {
 	return offerUpgrade, false
 }
 
+const (
+	upgradeSkipLabel   = "Skip this version"
+	upgradeNotNowLabel = "Not now"
+)
+
 func (m *OS) handleUpgradeProbe(msg upgradeProbeMsg) {
 	if m.DaemonClient == nil || m.restartLater {
 		return
@@ -191,6 +196,11 @@ func (m *OS) handleUpgradeProbe(msg upgradeProbeMsg) {
 		if !m.followUpgrades {
 			kind = offerNone
 		}
+	}
+	if kind != offerNone && msg.version != "" && msg.version == m.upgradeSkipped {
+		m.upgradeOffer = upgradeOffer{gen: m.upgradeOffer.gen + 1}
+		m.restartLater = true
+		return
 	}
 	before := m.lastNotificationID()
 	defer m.sinkNotification(before, msg.at)
@@ -249,7 +259,7 @@ func (m *OS) OpenUpgradeOffer() {
 		return
 	}
 	o.phase = offerAsk
-	o.dlg.Focus = 1
+	o.dlg.Focus = len(m.upgradeOfferButtons()) - 1
 }
 
 func (m *OS) upgradeOfferCmd() tea.Cmd {
@@ -290,7 +300,7 @@ func (m *OS) handleUpgradeMsg(msg tea.Msg) tea.Cmd {
 		}
 		o.check = msg.check
 		o.phase = offerAsk
-		o.dlg.Focus = 1
+		o.dlg.Focus = len(m.upgradeOfferButtons()) - 1
 	case upgradeRunMsg:
 		if msg.gen != o.gen || o.phase != offerRunning {
 			return nil
@@ -316,15 +326,20 @@ func (m *OS) upgradeOfferButtons() []kit.DialogButton {
 	o := &m.upgradeOffer
 	switch o.phase {
 	case offerChecking:
-		return []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}}
+		return []kit.DialogButton{{Label: upgradeNotNowLabel, Kind: kit.Secondary}}
 	case offerAsk:
+		primary := "Upgrade"
 		switch {
 		case o.kind == offerFollow:
-			return []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}, {Label: "Restart window", Kind: kit.Primary}}
+			primary = "Restart window"
 		case !o.check.Live:
-			return []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}, {Label: "Restart daemon", Kind: kit.Primary}}
+			primary = "Restart daemon"
 		}
-		return []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}, {Label: "Upgrade", Kind: kit.Primary}}
+		btns := make([]kit.DialogButton, 0, 3)
+		if o.to != "" {
+			btns = append(btns, kit.DialogButton{Label: upgradeSkipLabel, Kind: kit.Ghost})
+		}
+		return append(btns, kit.DialogButton{Label: upgradeNotNowLabel, Kind: kit.Secondary}, kit.DialogButton{Label: primary, Kind: kit.Primary})
 	case offerRunning:
 		return []kit.DialogButton{{Label: "Hide", Kind: kit.Secondary}}
 	case offerFailed:
@@ -357,20 +372,15 @@ func (m *OS) UpgradeOfferActivate(idx int) tea.Cmd {
 	if idx < 0 || idx >= len(btns) {
 		return nil
 	}
-	if idx == 0 {
-		if o.phase == offerRunning {
-			o.hidden = true
-			return nil
-		}
-		if o.phase == offerFailed {
-			o.phase = offerClosed
-			o.kind = offerNone
-			return nil
-		}
-		m.upgradeNotNow()
+	if idx == 0 && btns[idx].Kind == kit.Secondary {
+		m.CloseUpgradeOffer()
 		return nil
 	}
 	switch btns[idx].Label {
+	case upgradeNotNowLabel:
+		m.upgradeNotNow()
+	case upgradeSkipLabel:
+		m.skipUpgradeVersion()
 	case "Upgrade":
 		return m.startUpgrade()
 	case "Restart window":
@@ -401,6 +411,18 @@ func (m *OS) upgradeNotNow() {
 	m.upgradeOffer.phase = offerClosed
 	m.upgradeOffer.gen++
 	m.restartLater = true
+}
+
+func (m *OS) skipUpgradeVersion() {
+	v := m.upgradeOffer.to
+	m.upgradeOffer = upgradeOffer{gen: m.upgradeOffer.gen + 1}
+	m.restartLater = true
+	if v == "" {
+		return
+	}
+	m.upgradeSkipped = v
+	m.saveSidebarState()
+	m.ShowNotification("tuios does not offer "+v+" again. A newer version shows the offer again.", "info", m.Settings.NotificationDuration)
 }
 
 func (m *OS) startUpgrade() tea.Cmd {

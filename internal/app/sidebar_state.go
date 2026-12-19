@@ -53,6 +53,7 @@ type sidebarStateFile struct {
 	Socket                 string              `json:"socket,omitempty"`
 	ReleaseNotes           string              `json:"release_notes,omitempty"`
 	FilesMachineHint       bool                `json:"files_machine_hint,omitempty"`
+	UpgradeSkipped         string              `json:"upgrade_skipped,omitempty"`
 }
 
 func (m *OS) loadSidebarState() {
@@ -65,6 +66,7 @@ func (m *OS) loadSidebarState() {
 		return
 	}
 	m.releaseNotesSeen = st.ReleaseNotes
+	m.upgradeSkipped = st.UpgradeSkipped
 	m.filesMachineHintDone = st.FilesMachineHint
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
@@ -167,6 +169,9 @@ func (m *OS) saveSidebarState() {
 				m.releaseNotesSeen = disk.ReleaseNotes
 			}
 			m.filesMachineHintDone = m.filesMachineHintDone || disk.FilesMachineHint
+			if m.upgradeSkipped == "" {
+				m.upgradeSkipped = disk.UpgradeSkipped
+			}
 			for _, k := range disk.AgentNoticesDismissed {
 				if m.agentNoticesDismissed == nil {
 					m.agentNoticesDismissed = map[string]bool{}
@@ -221,6 +226,7 @@ func (m *OS) saveSidebarState() {
 		Socket:                 m.sidebarStateSocket,
 		ReleaseNotes:           m.releaseNotesSeen,
 		FilesMachineHint:       m.filesMachineHintDone,
+		UpgradeSkipped:         m.upgradeSkipped,
 	})
 	if err != nil {
 		return
