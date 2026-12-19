@@ -20,6 +20,7 @@ type directPane struct {
 	locked bool
 	held   bool
 	lone   bool
+	snap   bool
 }
 
 const maxDirectPanes = 64
@@ -36,6 +37,9 @@ type paneDraw struct {
 	rect   image.Rectangle
 	gen    uint64
 	stamps []vt.RowStamp
+
+	snap               []uv.Cell
+	snapRows, snapCols int
 
 	linkTerm   vt.Terminal
 	linkCols   int
@@ -155,6 +159,9 @@ func (m *OS) chooseDirectPanes() {
 			continue
 		}
 		if !w.TryRLockIO() {
+			if m.hasSnap(w) {
+				d.list = append(d.list, directPane{w: w, held: true, snap: true})
+			}
 			continue
 		}
 		p := directPane{w: w, locked: true}
@@ -227,6 +234,9 @@ func (m *OS) chooseDirectPane() directPane {
 	native, _ := m.paneCursor()
 	if !w.TryRLockIO() {
 		if !m.directHeld(w) {
+			if m.hasSnap(w) {
+				return directPane{w: w, held: true, snap: true}
+			}
 			return directPane{}
 		}
 		if time.Since(m.directHold.fresh) < m.framePeriod() || !w.StreamChunkHeld() {
@@ -249,6 +259,14 @@ func (m *OS) chooseDirectPane() directPane {
 		d.held = true
 	}
 	return d
+}
+
+func (m *OS) hasSnap(w *terminal.Window) bool {
+	pd := m.direct.draws[w.ID]
+	if pd == nil || pd.snap == nil || pd.term != w.Terminal || w.CachedContent != "" || w.HasLastFrame() {
+		return false
+	}
+	return m.renderCanvas != nil && pd.rect == paneContentRect(w).Intersect(m.renderCanvas.Bounds())
 }
 
 func (m *OS) directHeld(w *terminal.Window) bool {
@@ -369,6 +387,7 @@ func (m *OS) copyDirectPane(canvas *frameCanvas, d *directPane, kept bool) {
 	w.CachedContent = ""
 	w.CachedContentCols, w.CachedContentRows = 0, 0
 	w.SyncHoldContent = ""
+	w.DropLastFrame()
 	if !w.Terminal.IsSyncActive() {
 		w.ResetSyncHold()
 	}
@@ -381,6 +400,10 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 		if y < len(rows) {
 			rows[y] = true
 		}
+	}
+	if d.snap {
+		m.snapCells(canvas, d, r, kept, mark)
+		return
 	}
 	if d.held {
 		if held != nil && held.Bounds().Eq(canvas.Bounds()) {
@@ -399,6 +422,9 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 	if st, ok := screen.(rowStamper); ok {
 		m.paneRows(canvas, d, st, r, n, cols, kept, mark)
 		return
+	}
+	if pd := m.direct.draws[d.w.ID]; pd != nil {
+		pd.snap, pd.snapRows, pd.snapCols = nil, 0, 0
 	}
 	for y := range n {
 		line := canvas.Lines[r.Min.Y+y]
@@ -425,6 +451,7 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 	pd := m.paneDrawFor(d.w.ID)
 	screen := d.w.Terminal
 	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n
+	fresh = pd.sizeSnap(n, cols, fresh)
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
@@ -442,7 +469,31 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 				line[x] = uv.EmptyCell
 			}
 		}
+		copy(pd.snap[y*cols:(y+1)*cols], line)
 		mark(r.Min.Y + y)
 	}
 	pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
+}
+
+func (pd *paneDraw) sizeSnap(n, cols int, fresh bool) bool {
+	if pd.snapRows == n && pd.snapCols == cols && len(pd.snap) == n*cols {
+		return fresh
+	}
+	pd.snap = slices.Grow(pd.snap[:0], n*cols)[:n*cols]
+	pd.snapRows, pd.snapCols = n, cols
+	return true
+}
+
+func (m *OS) snapCells(canvas *frameCanvas, d *directPane, r image.Rectangle, kept bool, mark func(int)) {
+	pd := m.direct.draws[d.w.ID]
+	n, cols := min(r.Dy(), pd.snapRows), min(r.Dx(), pd.snapCols)
+	for y := range n {
+		dst, src := canvas.Lines[r.Min.Y+y][r.Min.X:r.Min.X+cols], pd.snap[y*pd.snapCols:y*pd.snapCols+cols]
+		if kept && termio.SameLine(dst, src) {
+			continue
+		}
+		copy(dst, src)
+		mark(r.Min.Y + y)
+	}
+	pd.gen = m.direct.gen
 }
