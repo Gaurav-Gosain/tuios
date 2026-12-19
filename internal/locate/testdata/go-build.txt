@@ -1,0 +1,4 @@
+# example.com/demo
+./main.go:4:6: declared and not used: x
+./main.go:4:14: cannot use "s" (untyped string constant) as int value in variable declaration
+./main.go:5:6: undefined: undefinedThing
