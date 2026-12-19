@@ -398,6 +398,9 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 		}
 		return out
 	}
+	if f.Flat() && sp.Bg == Solid && tone != Neutral {
+		return cell.Style{Fg: cell.Color(t.Family(families[tone], g, st).Solid), Attrs: sp.Attrs | cell.Reverse, Underline: sp.Line}
+	}
 	bg, bgState, ramp := g, st, true
 	switch sp.Bg {
 	case Rest:
