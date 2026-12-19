@@ -126,7 +126,8 @@ type Emulator struct {
 	semanticMarkers *SemanticMarkerList
 	historyDropped  atomic.Int64
 
-	onReflow func(remap func(absLine int) int)
+	onReflow    func(remap func(absLine int) int)
+	onLineShift func(alt bool, y, n int, area uv.Rectangle)
 
 	pending []byte
 
@@ -186,6 +187,14 @@ func NewEmulator(w, h int) *Emulator {
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
 		t.semanticMarkers.moveRows(t.ScrollbackLen(), y, n, area)
+		if t.onLineShift != nil {
+			t.onLineShift(false, y, n, area)
+		}
+	}
+	t.scrs[1].lineShift = func(y, n int, area uv.Rectangle) {
+		if t.onLineShift != nil {
+			t.onLineShift(true, y, n, area)
+		}
 	}
 
 	if sb := t.scrs[0].Scrollback(); sb != nil {
@@ -1143,12 +1152,14 @@ func (e *Emulator) Resize(width int, height int) {
 	x = clamp(x, 0, width-1)
 
 	sb := main.scrollback
-	var cursorNumber int64
+	var cursorNumber, oldBase int64
 	if sb != nil {
+		oldBase = sb.base
 		cursorNumber = sb.base + int64(sb.Len()+main.cur.Y)
 	}
+	var remap func(int) int
 	if reflowMain {
-		e.reflowMain(width, height)
+		remap = e.reflowMain(width, height)
 		if e.scr == main {
 			x = main.cur.X
 		}
@@ -1159,6 +1170,10 @@ func (e *Emulator) Resize(width int, height int) {
 		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
 			sb.base = base
 			sb.epoch++
+		}
+		if remap != nil {
+			newBase := sb.base
+			e.onReflow(func(n int) int { return int(newBase) + remap(n-int(oldBase)) })
 		}
 	}
 	if e.altSized {
@@ -1197,7 +1212,7 @@ func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
 	e.RestoreOpenCluster(open)
 }
 
-func (e *Emulator) reflowMain(width, height int) {
+func (e *Emulator) reflowMain(width, height int) func(int) int {
 	main := &e.scrs[0]
 	sb := main.scrollback
 	var phantom *bool
@@ -1246,9 +1261,10 @@ func (e *Emulator) reflowMain(width, height int) {
 	if trimmed > 0 && onTrim != nil {
 		onTrim(trimmed)
 	}
-	if e.onReflow != nil {
-		e.onReflow(func(abs int) int { return remap(abs) - trimmed })
+	if e.onReflow == nil {
+		return nil
 	}
+	return func(index int) int { return remap(index) - trimmed }
 }
 
 // Read reads data from the terminal input buffer.
@@ -1870,6 +1886,12 @@ func (e *Emulator) sixelOn() bool {
 // Terminal.SetReflowFunc.
 func (e *Emulator) SetReflowFunc(fn func(remap func(absLine int) int)) {
 	e.onReflow = fn
+}
+
+// SetLineShiftFunc sets the function told of rows that move inside a scroll
+// region. See Terminal.SetLineShiftFunc.
+func (e *Emulator) SetLineShiftFunc(fn func(alt bool, y, n int, area uv.Rectangle)) {
+	e.onLineShift = fn
 }
 
 // SetTextSizingFunc installs the function that takes each OSC 66 text

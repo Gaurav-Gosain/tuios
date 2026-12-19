@@ -173,6 +173,11 @@ so that entry is gone. These differ by design and have no entry:
   row after a narrowing on the library backend.
 - `SetScrollbackMaxLines` after construction is a no-op on the library
   backend (the limit is a construction option).
+- The library backend does not number its history (`ScrollbackBase`) and
+  does not say where rows go (`SetReflowFunc` and `SetLineShiftFunc` are
+  no-ops). A kitty image there keeps its screen row when the alternate
+  screen scrolls, when a line is inserted or deleted, when the text scrolls
+  under a history at its limit, and on a resize that reflows.
 - The pen's open OSC 8 hyperlink is not carried across a wire snapshot
   (cell hyperlinks are).
 - Grapheme clustering (DEC mode 2027) is set by default on both backends,

@@ -57,11 +57,11 @@ func feedTBFrameBorder(t *testing.T, stream []byte, screenW, screenH, border int
 		WindowX: winX, WindowY: winY,
 		ContentOffsetX: border, ContentOffsetY: border,
 		Width: winW, Height: winH,
-		Visible:       true,
-		ScreenWidth:   screenW,
-		ScreenHeight:  screenH,
-		IsAltScreen:   em.IsAltScreen(),
-		ScrollbackLen: em.ScrollbackLen(),
+		Visible:      true,
+		ScreenWidth:  screenW,
+		ScreenHeight: screenH,
+		IsAltScreen:  em.IsAltScreen(),
+		ScreenTop:    em.ScrollbackLen(),
 	}
 	kp.RefreshAllPlacements(func() map[string]*WindowPositionInfo {
 		return map[string]*WindowPositionInfo{winID: winInfo}

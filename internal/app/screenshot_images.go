@@ -448,12 +448,14 @@ func hitIDs(hits []shotCellHit) (sixelIDs, kittyIDs []uint32) {
 	return sixelIDs, kittyIDs
 }
 
-func (m *OS) windowShotPieces(windowID string, alt bool, t vt.Terminal, g *shot.Grid) []shotPiece {
+func (m *OS) windowShotPieces(windowID string, alt bool, t vt.Terminal, top int, g *shot.Grid) []shotPiece {
 	hits := scanImageCells(t, g)
 	sixelIDs, kittyIDs := hitIDs(hits)
 	placements, kept, boxes, cellW, cellH := m.KittyPassthrough.captureKitty(windowID, alt, kittyIDs)
+	if alt {
+		top = 0
+	}
 	var pieces []shotPiece
-	top := t.ScrollbackLen() //tuios:allow-history the kitty placements count rows in the client emulator
 	for _, p := range placements {
 		pieces = append(pieces, kittyPiece(p, p.guestX, p.absoluteLine-top, cellW, cellH))
 	}

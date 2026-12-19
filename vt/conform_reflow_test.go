@@ -297,10 +297,10 @@ func emuText(emu *vt.Emulator) string {
 }
 
 // TestReflowReportsWhereRowsWent: the client places kitty images and
-// text-sizing runs at a row counted from the oldest history row, and moves
+// text-sizing runs at a row's number, as ScrollbackBase numbers it, and moves
 // them with the remap a reflow reports. The remap has to send each row to the
-// row its text is on now, in history or on the screen, across a ring that
-// evicts lines as the reflow pushes rows back.
+// number of the row its text is on now, in history or on the screen, across a
+// ring that evicts lines as the reflow pushes rows back.
 func TestReflowReportsWhereRowsWent(t *testing.T) {
 	for _, ringCap := range []int{1000, 3} {
 		emu := vt.NewEmulator(10, 4)
@@ -309,25 +309,28 @@ func TestReflowReportsWhereRowsWent(t *testing.T) {
 			_, _ = emu.WriteString("r" + string(rune('0'+i)) + "-abcdefg\r\n")
 		}
 		_, _ = emu.WriteString("$ ")
-		rowText := func(abs int) string {
+		rowText := func(number int) string {
+			base, _ := emu.ScrollbackBase()
+			abs := number - int(base)
 			n := emu.ScrollbackLen()
 			var b strings.Builder
-			if abs < n {
+			if abs >= 0 && abs < n {
 				for _, c := range emu.ScrollbackLine(abs) {
 					b.WriteString(c.Content)
 				}
-			} else if abs-n < emu.Height() {
+			} else if abs >= n && abs-n < emu.Height() {
 				for x := range emu.Width() {
 					b.WriteString(emu.CellAt(x, abs-n).Content)
 				}
 			}
 			return strings.TrimSpace(b.String())
 		}
+		base, _ := emu.ScrollbackBase()
 		rows := map[int]string{}
 		for y := range emu.Height() {
-			abs := emu.ScrollbackLen() + y
-			if txt := rowText(abs); txt != "" {
-				rows[abs] = txt
+			number := int(base) + emu.ScrollbackLen() + y
+			if txt := rowText(number); txt != "" {
+				rows[number] = txt
 			}
 		}
 		var remap func(int) int
@@ -336,13 +339,14 @@ func TestReflowReportsWhereRowsWent(t *testing.T) {
 		if remap == nil {
 			t.Fatalf("ring %d: the reflow reported nothing", ringCap)
 		}
-		for abs, txt := range rows {
-			now := remap(abs)
-			if now < 0 {
+		base, _ = emu.ScrollbackBase()
+		for number, txt := range rows {
+			now := remap(number)
+			if now < int(base) {
 				continue
 			}
 			if got := rowText(now); !strings.HasPrefix(txt, got) || got == "" {
-				t.Errorf("ring %d: row %d %q went to row %d, which holds %q", ringCap, abs, txt, now, got)
+				t.Errorf("ring %d: row %d %q went to row %d, which holds %q", ringCap, number, txt, now, got)
 			}
 		}
 	}

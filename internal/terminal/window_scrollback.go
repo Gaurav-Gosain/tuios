@@ -40,6 +40,35 @@ func (w *Window) ScrollbackLen() int {
 	return w.remoteLines().n + w.Terminal.ScrollbackLen()
 }
 
+// TopRowNumber returns the number of the main screen's top row, as
+// vt.Terminal.ScrollbackBase numbers rows: it keeps counting once the history
+// is at its limit, and a daemon pane's rows carry the daemon's numbers. A
+// backend that does not number its history counts from its oldest row. It
+// takes no lock, as ScrollbackLen.
+func (w *Window) TopRowNumber() int {
+	if w.Terminal == nil {
+		return 0
+	}
+	base, _ := w.Terminal.ScrollbackBase()
+	return int(base) + w.Terminal.ScrollbackLen()
+}
+
+// RowNumbersSync returns the number of the oldest history row the window can
+// show, its daemon's included, and TopRowNumber. Like ScrollbackLenSync, it
+// does not wait for the I/O lock and returns what it last read when the lock
+// is busy.
+func (w *Window) RowNumbersSync() (first, top int) {
+	if !w.ioMu.TryRLock() {
+		return int(w.lastFirstRow.Load()), int(w.lastTopRow.Load())
+	}
+	defer w.ioMu.RUnlock()
+	top = w.TopRowNumber()
+	first = top - w.ScrollbackLen()
+	w.lastFirstRow.Store(int64(first))
+	w.lastTopRow.Store(int64(top))
+	return first, top
+}
+
 // ScrollbackLine returns a line from the scrollback buffer at the given index.
 // Index 0 is the oldest line. Returns nil if index is out of bounds, and for a
 // line only the daemon holds that has not been read yet.
