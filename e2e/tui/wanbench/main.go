@@ -58,6 +58,8 @@ func main() {
 		log.Fatal("usage: wanbench link|run|flood|report ...")
 	}
 	switch os.Args[1] {
+	case "time":
+		timeMain(os.Args[2:])
 	case "link":
 		linkMain(os.Args[2:])
 	case "run":
@@ -778,5 +780,31 @@ func reportMain(dirs []string) {
 		for _, l := range idle {
 			fmt.Println(l)
 		}
+	}
+}
+
+func timeMain(args []string) {
+	fs := flag.NewFlagSet("time", flag.ExitOnError)
+	out := fs.String("o", "", "file for the times")
+	_ = fs.Parse(args)
+	argv := fs.Args()
+	if len(argv) == 0 {
+		log.Fatal("time needs a command")
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err := cmd.Run()
+	if cmd.ProcessState == nil {
+		log.Fatal(err)
+	}
+	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
+		line := fmt.Sprintf("%.2f %.2f %d\n", time.Duration(ru.Utime.Nano()).Seconds(), time.Duration(ru.Stime.Nano()).Seconds(), ru.Maxrss)
+		_ = os.WriteFile(*out, []byte(line), 0o644)
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		os.Exit(ee.ExitCode())
+	}
+	if err != nil {
+		log.Fatal(err)
 	}
 }
