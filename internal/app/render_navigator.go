@@ -67,7 +67,7 @@ func (m *OS) navigatorHints() []overlay.Hint {
 
 func (m *OS) navigatorGeometry() (width, listW, previewW, lines int, hints []overlay.Hint) {
 	width = m.panelWidth(navigatorWidth)
-	lines, hints = m.panelBody(navigatorRowsWanted, navigatorChrome+2*navigatorMarginRows, width, nil, m.navigatorHints())
+	lines, hints = m.kitPanelRows(navigatorRowsWanted, navigatorChrome+2*navigatorMarginRows, true, false, false, m.listHints(m.navigatorHints()))
 	listW = max(width-2, 1)
 	if width-5-navigatorListMin >= navigatorPreviewMin {
 		listW = min(max(width*2/5, navigatorListMin), navigatorListMax)
@@ -158,13 +158,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 		body = append(body, listBox...)
 	}
 
-	panel := overlay.Panel{
-		Title: "Navigator",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: hints,
-	}
-	content, geo := panel.Render(pal)
+	content, geo := m.kitLinesPanel("navigator", "Navigator", width, body, hints, "")
 	hits := make([]overlayRowHit, 0, end-nav.list.Scroll)
 	for i := nav.list.Scroll; i < end; i++ {
 		y := geo.BodyY + navigatorListTop + (i-nav.list.Scroll)*itemH
