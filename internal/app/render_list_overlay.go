@@ -40,12 +40,18 @@ type listOverlay struct {
 	Position     func() (n, of int)
 	Unfocused    bool
 	Marked       bool
+	Tabs         []string
+	Tab          int
+	Subtitle     string
 }
 
 func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overlay.Hint) {
 	width = m.panelWidth(cfg.Width)
 	hints = m.listHints(cfg.Hints)
 	extra := 0
+	if cfg.Subtitle != "" {
+		extra = kitSubtitleRows
+	}
 	if cfg.DetailFor != nil {
 		if n := len(cfg.DetailFor(width)); n > 0 {
 			extra += n + 1
@@ -54,10 +60,10 @@ func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overla
 	rows = cfg.MaxVisible
 	if rh := m.panelRoomHeight(); rh > 0 {
 		boxed := kitBoxed(m.overlayUI())
-		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(hints) > 0, boxed) + extra
+		chrome := kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, len(hints) > 0, boxed) + extra
 		if len(hints) > 0 && rows+chrome > rh {
 			hints = nil
-			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, false, boxed) + extra
+			chrome = kitPanelChrome(cfg.Title != "", cfg.Search, len(cfg.Tabs) > 0, false, boxed) + extra
 		}
 		rows = max(min(rows, rh-chrome), 1)
 	}
@@ -76,7 +82,11 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	if cfg.DetailFor != nil {
 		detail = cfg.DetailFor(cfg.Width)
 	}
-	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitBoxed(pal)}
+	lead := 0
+	if cfg.Subtitle != "" {
+		lead = kitSubtitleRows
+	}
+	p := kitPanel{Title: cfg.Title, Width: cfg.Width, Body: lead + cfg.MaxVisible, Hints: cfg.Hints, Boxed: kitBoxed(pal), Tabs: cfg.Tabs, Tab: cfg.Tab}
 	if len(detail) > 0 {
 		p.Body += 1 + len(detail)
 	}
@@ -98,11 +108,14 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		p.Note = pos
 	}
 	if _, h := p.size(); len(detail) > 0 && m.panelRoomHeight() > 0 && h > m.panelRoomHeight() {
-		detail, p.Body = nil, cfg.MaxVisible
+		detail, p.Body = nil, lead+cfg.MaxVisible
 	}
-	geo := p.geometry()
 	start, end := scroll, min(scroll+cfg.MaxVisible, cfg.Count)
-	content := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+	content, geo := m.drawKitPanel(cfg.Kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		if cfg.Subtitle != "" {
+			f.TextCut(r.X, r.Y, cfg.Subtitle, f.Style(kpMuted, 0), r.W)
+			r.Y += lead
+		}
 		if cfg.Count == 0 && !cfg.Pending {
 			msg, hint := cfg.EmptyMsg, cfg.EmptyHint
 			if msg == "" {
@@ -150,11 +163,11 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		}
 	})
 	if cfg.DetailAt != nil && len(detail) > 0 {
-		cfg.DetailAt(geo.BodyX, geo.BodyY+cfg.MaxVisible+1)
+		cfg.DetailAt(geo.BodyX, geo.BodyY+lead+cfg.MaxVisible+1)
 	}
 	rows := make([]overlayRowHit, 0, max(end-start, 0))
 	for i := start; i < end; i++ {
-		rowY := geo.BodyY + i - start
+		rowY := geo.BodyY + lead + i - start
 		rows = append(rows, overlayRowHit{
 			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
 			Idx:  i,
@@ -171,12 +184,12 @@ func (m *OS) simpleOverlayPanel(kind, title string, bodyLines []string, hints []
 	}
 	pal := m.overlayUI()
 	p := kitPanel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitBoxed(pal)}
-	content := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
+	content, geo := m.drawKitPanel(kind, p, pal, func(f *ui.Frame, r kcell.Rect) {
 		for i, l := range lines {
 			f.TextCut(r.X, r.Y+i, l, f.Style(kpMuted, 0), r.W)
 		}
 	})
-	return content, p.geometry(), nil
+	return content, geo, nil
 }
 
 const simplePanelWidth = 52
@@ -195,6 +208,11 @@ func wrapPlain(s string, width int) []string {
 
 const listOverlayRows = 10
 
+const (
+	kitSubtitleRows = 3
+	kitColumnGap    = 2
+)
+
 func listRowMarker(selected bool) string {
 	if selected {
 		return chromekit.Sigil()
@@ -205,11 +223,11 @@ func listRowMarker(selected bool) string {
 func listRowSpans(width int, marker, left, right string, bg color.Color, pal chromekit.Palette) string {
 	m := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker)
 	ell := overlay.Style(bg).Foreground(pal.FgMute).Render(chromekit.Ellipsis())
-	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - 1
+	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - kitColumnGap
 	if lipgloss.Width(left) > avail {
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
 	}
-	gap := max(width-lipgloss.Width(m)-lipgloss.Width(left)-lipgloss.Width(right), 1)
+	gap := max(width-lipgloss.Width(m)-lipgloss.Width(left)-lipgloss.Width(right), kitColumnGap)
 	return m + left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
 }
 
@@ -220,6 +238,6 @@ func listRowLine(width int, marker, label, trailing string, labelColor, trailing
 	if trailing != "" {
 		trail = overlay.Style(bg).Foreground(trailingColor).Render(trailing)
 	}
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), 1)
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + trail
 }

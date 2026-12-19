@@ -206,8 +206,12 @@ func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geomet
 }
 
 func settingsDescription(desc string, width, n int, pal chromekit.Palette) []string {
+	return describeLines(desc, "  ", width, n, pal)
+}
+
+func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []string {
 	style := overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true)
-	avail := width - 2
+	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
 	out := make([]string, 0, n)
 	for i := range n {
@@ -218,7 +222,7 @@ func settingsDescription(desc string, width, n int, pal chromekit.Palette) []str
 		case i < len(wrapped):
 			text = wrapped[i]
 		}
-		out = append(out, style.Render("  "+text))
+		out = append(out, style.Render(indent+text))
 	}
 	return out
 }
@@ -265,7 +269,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 	if !selected {
 		labelColor = pal.FgDim
 	}
-	avail := max(width-lipgloss.Width(control)-3, 1)
+	avail := max(width-lipgloss.Width(control)-2-kitColumnGap, 1)
 	changed := ""
 	if m.settingDiffers(item) {
 		changed = " •"
@@ -301,7 +305,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette,
 		left += overlay.Style(bg).Foreground(pal.FgDim).Render(aside)
 	}
 
-	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), 1)
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), kitColumnGap)
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + control, control, stepless
 }
 

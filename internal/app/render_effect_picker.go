@@ -25,64 +25,34 @@ var effectPickerHints = []overlay.Hint{
 	{Key: "esc", Label: "cancel"},
 }
 
+func (m *OS) effectPickerPanel() livePickerPanel {
+	items := m.effectPickerItems()
+	return livePickerPanel{
+		Kind:    "effectpicker",
+		Title:   "Screen saver effect",
+		Items:   items,
+		List:    &m.effectList,
+		Width:   effectPickerInnerWidth,
+		Visible: effectPickerVisibleRows,
+		Hints:   effectPickerHints,
+		Empty:   "No matching effects",
+		Row:     m.effectRow,
+		Footer: func(pal chromekit.Palette, width int) []string {
+			return m.effectPickerDetail(items, pal, width)
+		},
+	}
+}
+
 func (m *OS) effectPickerLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(effectPickerInnerWidth)
-	rows, hints = m.panelBody(effectPickerVisibleRows, 3+effectPickerDetailRows, width, nil, effectPickerHints)
-	return width, rows, hints
+	return m.livePickerLayout(m.effectPickerPanel())
 }
 
 func (m *OS) renderEffectPicker() (string, overlay.Geometry, []overlayRowHit) {
-	items := m.effectPickerItems()
-	pal := m.overlayUI()
-	bg := pal.Surface
-
-	width, visible, hints := m.effectPickerLayout()
-	m.effectList.Fit(len(items), visible)
-
-	var lines []string
-	lines = append(lines, effectPicker().searchLine(m, width), overlay.Rule(width, bg, pal))
-
-	start := m.effectList.Scroll
-	end := min(start+visible, len(items))
-	shown := 0
-	for i := start; i < end; i++ {
-		lines = append(lines, m.effectRow(items[i], i == m.effectList.Cursor, pal, width))
-		shown++
-	}
-	if len(items) == 0 {
-		lines = append(lines, overlay.Empty{Message: "No matching effects", Hint: overlay.Hint{Key: "esc", Label: "close"}}.Lines(width, visible, bg, pal)...)
-		shown = visible
-	}
-	for shown < visible {
-		lines = append(lines, overlay.Style(bg).Render(" "))
-		shown++
-	}
-
-	lines = append(lines, m.effectPickerDetail(items, pal, width)...)
-
-	panel := overlay.Panel{
-		Title:    "Screen saver effect",
-		Width:    width,
-		Body:     strings.Join(lines, "\n"),
-		Hints:    hints,
-		FieldRow: 1,
-	}
-	content, geo := panel.Render(pal)
-
-	var rows []overlayRowHit
-	for i := start; i < end; i++ {
-		rowY := geo.BodyY + (i - start) + 2
-		rows = append(rows, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-			Idx:  i,
-		})
-	}
-	return content, geo, rows
+	return m.renderLivePicker(m.effectPickerPanel())
 }
 
-func (m *OS) effectRow(name string, selected bool, pal chromekit.Palette, width int) string {
+func (m *OS) effectRow(name string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
-	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
 	if selected {
@@ -101,13 +71,13 @@ func (m *OS) effectRow(name string, selected bool, pal chromekit.Palette, width 
 		timing, timingW = "", 0
 	}
 
-	label := overlay.Truncate(name, max(width-2-timingW-2, 1))
+	label := overlay.Truncate(name, max(width-2-timingW-kitColumnGap, 1))
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
 		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(label)
 
 	right := overlay.Style(bg).Foreground(timingColor).Render(timing)
-	gap := max(width-lipgloss.Width(left)-timingW, 1)
-	return pal.Row(left+overlay.Style(bg).Render(strings.Repeat(" ", gap))+right, width, st, pal.Surface)
+	gap := max(width-lipgloss.Width(left)-timingW, kitColumnGap)
+	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap))+right, st)
 }
 
 func effectOpeningWord(band effectOpeningBand) string {
@@ -148,13 +118,13 @@ func (m *OS) effectPickerDetail(items []string, pal chromekit.Palette, width int
 	name := items[m.effectList.Cursor]
 
 	description, status := m.effectDetailText(name)
-	lines := settingsDescription(description, width, effectPickerDetailRows, pal)
+	lines := describeLines(description, "", width, effectPickerDetailRows, pal)
 
 	style := overlay.Style(bg).Foreground(pal.FgMute).Italic(true)
 	if m.effectPreview.resized || effectOpeningBandOf(name, &m.Settings) == effectOpeningLong {
 		style = overlay.Style(bg).Foreground(pal.Warning)
 	}
-	return append(lines, style.Render("  "+overlay.Truncate(status, max(width-2, 1))))
+	return append(lines, style.Render(overlay.Truncate(status, max(width, 1))))
 }
 
 func (m *OS) effectDetailText(name string) (description, status string) {
