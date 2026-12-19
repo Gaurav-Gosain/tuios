@@ -17,8 +17,10 @@ go install tuios.dev/ui/examples/gallery@latest
 gallery
 ```
 
-Press tab to go to the next page. Press ctrl+t to change the theme and ctrl+d
-to change the colour depth. `gallery -shot DIR` writes every page at every
+The first page opens six small apps: a system monitor, a music player, a task
+board, a chat, a settings app and a motion playground. Press ctrl+k to go to a
+page, a theme, a colour depth or a motion level. Press tab to go to the next
+page. Press ctrl+t to change the theme and ctrl+d to change the colour depth. `gallery -shot DIR` writes every page at every
 theme and depth as PNG frames.
 
 ## Packages

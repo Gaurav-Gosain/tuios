@@ -30,8 +30,14 @@ type dashDemo struct {
 	area, legend *plot.Grid
 	plotAt       cell.Rect
 	hover        int
+	drawn        dashKey
 	rows         [3]chart.ReadoutRow
 	title        string
+}
+
+type dashKey struct {
+	chartKey
+	hover int
 }
 
 func newDashDemo() Demo {
@@ -96,7 +102,10 @@ func (d *dashDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.line = plot.Line{Fill: true, Fade: true, Axis: pin.H >= 4 && pin.W >= 24, Labels: d.labels, Marked: true, Mark: d.hover,
 		Series: []plot.Series{{Name: "Requests", Values: d.req, Role: plot.Series2}, {Name: "Cache hits", Values: d.hits, Role: plot.Series6}}}
 	d.plotAt = pin
-	d.area = d.line.DrawTo(d.area, pin.W, pin.H, m)
+	if key := (dashKey{chartKey{pin.W, pin.H, m}, d.hover}); key != d.drawn || d.area == nil {
+		d.drawn = key
+		d.area = d.line.DrawTo(d.area, pin.W, pin.H, m)
+	}
 	chart.Draw(f, pin.X, pin.Y, d.area)
 	if items := d.line.Legend(); plot.LegendWidth(items)+24 <= card.W {
 		lw := plot.LegendWidth(items)
