@@ -10,9 +10,11 @@ import (
 	"image/color"
 	"image/draw"
 	"image/gif"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,7 +38,7 @@ func previewPlay(ctx context.Context, f *os.File, size int64, ext string, maxPx 
 		previewGIFPlay(ctx, f, size, maxPx, max(want.FrameFrom, 0), count, out)
 	case previewVideoExt[ext]:
 		out["kind"] = "video"
-		previewFilmPlay(ctx, f, maxPx, max(want.AtMs, 0), count, min(max(want.FPS, 1), previewPlayFPSMax), out)
+		previewFilmPlay(ctx, f, maxPx, max(want.AtMs, 0), count, min(max(want.FPS, 1), previewPlayFPSMax), previewRawOf(want), out)
 	default:
 		out["kind"] = "binary"
 		out["note"] = "This file does not play."
@@ -131,7 +133,19 @@ func previewGIFPlay(ctx context.Context, f *os.File, size int64, maxPx, from, co
 	out["frames"], out["delays"] = frames, delays
 }
 
-func previewFilmPlay(ctx context.Context, f *os.File, maxPx int, atMs int64, count, fps int, out map[string]any) {
+type previewRaw struct {
+	dir  string
+	w, h int
+}
+
+func previewRawOf(want PreviewWant) previewRaw {
+	if want.RawDir == "" || want.RawW <= 0 || want.RawH <= 0 || want.RawW > previewPlayPxMax || want.RawH > previewPlayPxMax {
+		return previewRaw{}
+	}
+	return previewRaw{dir: want.RawDir, w: want.RawW, h: want.RawH}
+}
+
+func previewFilmPlay(ctx context.Context, f *os.File, maxPx int, atMs int64, count, fps int, raw previewRaw, out map[string]any) {
 	out["at_ms"] = atMs
 	out["frame_from"] = 0
 	if !previewToolsReadFD || previewToolMissing("ffmpeg") {
@@ -142,11 +156,21 @@ func previewFilmPlay(ctx context.Context, f *os.File, maxPx int, atMs int64, cou
 	step := 1000 / fps
 	ended := false
 	previewFilmStreams.Lock()
-	s, err := previewFilmStreamFor(f, atMs, maxPx, fps)
+	s, err := previewFilmStreamFor(f, atMs, maxPx, fps, raw)
 	if err == nil {
 		stop := context.AfterFunc(ctx, s.stop)
 		held := 0
 		for len(frames) < count && held <= previewPlayBytesMax {
+			if raw.dir != "" {
+				path, rerr := s.rawFrame(raw.dir)
+				if rerr != nil {
+					ended = !errors.Is(rerr, errPreviewRawWrite)
+					break
+				}
+				frames = append(frames, path)
+				delays = append(delays, step)
+				continue
+			}
 			jpg, rerr := s.frame()
 			if rerr != nil {
 				ended = true
@@ -170,8 +194,13 @@ func previewFilmPlay(ctx context.Context, f *os.File, maxPx int, atMs int64, cou
 		out["note"] = "No frame could be read from the film."
 		return
 	}
-	out["frames"], out["delays"] = frames, delays
 	out["mime"] = "image/jpeg"
+	if raw.dir != "" {
+		out["files"], out["raw_w"], out["raw_h"] = frames, raw.w, raw.h
+		frames = []string{}
+		out["mime"] = "image/x-rgb24"
+	}
+	out["frames"], out["delays"] = frames, delays
 	if ended {
 		out["ended"] = true
 	}
@@ -186,15 +215,18 @@ type previewFilmStream struct {
 	cmd  *exec.Cmd
 	out  *bufio.Reader
 	idle *time.Timer
+	buf  []byte
 }
+
+var errPreviewRawWrite = errors.New("a frame could not be written")
 
 var previewFilmStreams struct {
 	sync.Mutex
 	s *previewFilmStream
 }
 
-func previewFilmStreamFor(f *os.File, atMs int64, maxPx, fps int) (*previewFilmStream, error) {
-	key := f.Name() + "|" + strconv.Itoa(maxPx) + "|" + strconv.Itoa(fps)
+func previewFilmStreamFor(f *os.File, atMs int64, maxPx, fps int, raw previewRaw) (*previewFilmStream, error) {
+	key := f.Name() + "|" + strconv.Itoa(maxPx) + "|" + strconv.Itoa(fps) + "|" + strconv.Itoa(raw.w) + "x" + strconv.Itoa(raw.h)
 	if fi, err := f.Stat(); err == nil {
 		key += "|" + strconv.FormatInt(fi.Size(), 10) + "|" + strconv.FormatInt(fi.ModTime().UnixNano(), 10)
 	}
@@ -212,12 +244,20 @@ func previewFilmStreamFor(f *os.File, atMs int64, maxPx, fps int) (*previewFilmS
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"-v", "error", "-nostdin", "-protocol_whitelist", previewProtocols, "-format_whitelist", previewFormats}
+	args := []string{"-v", "error", "-nostdin", "-threads", "1", "-filter_threads", "1", "-protocol_whitelist", previewProtocols, "-format_whitelist", previewFormats}
+	if raw.w > 0 && previewFilmFPS(f) >= float64(fps)*1.8 {
+		args = append(args, "-skip_frame", "noref")
+	}
 	if atMs > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(float64(atMs)/1000, 'f', 3, 64))
 	}
 	scale := "fps=" + strconv.Itoa(fps) + ",scale='min(" + strconv.Itoa(maxPx) + ",iw)':'min(" + strconv.Itoa(maxPx) + ",ih)':force_original_aspect_ratio=decrease"
-	args = append(args, "-i", fdArg, "-an", "-sn", "-vf", scale, "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "-")
+	if raw.w > 0 {
+		scale = "fps=" + strconv.Itoa(fps) + ",scale=" + strconv.Itoa(raw.w) + ":" + strconv.Itoa(raw.h) + ":flags=fast_bilinear"
+		args = append(args, "-i", fdArg, "-an", "-sn", "-vf", scale, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+	} else {
+		args = append(args, "-i", fdArg, "-an", "-sn", "-vf", scale, "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "-")
+	}
 	cmd := childproc.Command(bin, args...)
 	cmd.ExtraFiles = []*os.File{f}
 	pipe, err := cmd.StdoutPipe()
@@ -228,6 +268,9 @@ func previewFilmStreamFor(f *os.File, atMs int64, maxPx, fps int) (*previewFilmS
 		return nil, err
 	}
 	s := &previewFilmStream{key: key, next: atMs, step: int64(1000 / fps), cmd: cmd, out: bufio.NewReaderSize(pipe, 256<<10)}
+	if raw.w > 0 {
+		s.buf = make([]byte, raw.w*raw.h*3)
+	}
 	previewFilmStreams.s = s
 	return s, nil
 }
@@ -284,4 +327,40 @@ func (s *previewFilmStream) frame() ([]byte, error) {
 			return nil, errors.New("a frame is too large")
 		}
 	}
+}
+
+func (s *previewFilmStream) rawFrame(dir string) (string, error) {
+	if len(s.buf) == 0 {
+		return "", errPreviewRawWrite
+	}
+	if _, err := io.ReadFull(s.out, s.buf); err != nil {
+		return "", err
+	}
+	fh, err := os.CreateTemp(dir, "f-*.rgb")
+	if err != nil {
+		return "", errPreviewRawWrite
+	}
+	_, werr := fh.Write(s.buf)
+	if cerr := fh.Close(); werr != nil || cerr != nil {
+		_ = os.Remove(fh.Name())
+		return "", errPreviewRawWrite
+	}
+	return fh.Name(), nil
+}
+
+func previewFilmFPS(f *os.File) float64 {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b, err := previewTool(ctx, f, "ffprobe", "-v", "error", "-protocol_whitelist", previewProtocols, "-format_whitelist", previewFormats,
+		"-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0", fdArg)
+	if err != nil {
+		return 0
+	}
+	num, den, ok := strings.Cut(strings.TrimSpace(string(b)), "/")
+	n, _ := strconv.ParseFloat(num, 64)
+	d, _ := strconv.ParseFloat(den, 64)
+	if !ok || d <= 0 {
+		return n
+	}
+	return n / d
 }

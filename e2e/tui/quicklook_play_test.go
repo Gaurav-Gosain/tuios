@@ -197,9 +197,17 @@ func TestQuickLookPlaysAFilm(t *testing.T) {
 		seen[clock()] = true
 		return len(seen) >= 3 && placed() > n+5, fmt.Sprintf("clocks seen %v, placements %d then %d\n%s", seen, n, placed(), term.Snapshot())
 	})
+	if !strings.Contains(out.String(), "t=t,") {
+		t.Errorf("ASSERTION: the film frames did not go to the terminal as files")
+	}
 	saveCockpitFrames(t, term, "quick-look-film-play", hostPictures(t, []byte(out.String()))...)
+	stills := func() int { return strings.Count(out.String(), "a=t,f=100") }
+	s0 := stills()
 	sendKeys(t, term, " ")
 	railLists(t, term, "space did not pause the film", []string{"space play"}, nil)
+	waitUntil(t, "the paused film kept no still of its own", uiTimeout, func() (bool, string) {
+		return stills() > s0, fmt.Sprintf("still pictures %d then %d", s0, stills())
+	})
 	_ = term.WaitStable(uiTimeout)
 	c, n := clock(), placed()
 	stayTrue(t, "the film went on while paused", time.Second, func() (bool, string) {

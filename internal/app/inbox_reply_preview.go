@@ -47,14 +47,20 @@ type previewKey struct {
 type previewPicture struct {
 	lines []string
 	png   []byte
+	file  string
+	sent  bool
 	w, h  int
+}
+
+func (pic *previewPicture) sendable() bool {
+	return pic != nil && (len(pic.png) > 0 || pic.file != "" && !pic.sent)
 }
 
 func (pic *previewPicture) size() int {
 	if pic == nil {
 		return 0
 	}
-	n := cap(pic.png)
+	n := cap(pic.png) + len(pic.file)
 	for _, l := range pic.lines {
 		n += len(l)
 	}
@@ -267,6 +273,12 @@ func (m *OS) applyReplyPreview(msg replyPreviewMsg) {
 }
 
 func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground color.Color) *previewPicture {
+	if img.Format == quickLookRawFormat {
+		if k.mode != composer.PreviewPixels {
+			return nil
+		}
+		return &previewPicture{file: string(img.Data), w: img.Width, h: img.Height}
+	}
 	if img.Width <= 0 || img.Height <= 0 || img.Width > replyPreviewMaxPixels/img.Height {
 		return nil
 	}

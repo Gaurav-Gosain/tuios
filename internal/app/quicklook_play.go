@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -47,7 +49,12 @@ type quickLookPlay struct {
 	out     bool
 	cancel  context.CancelFunc
 	still   *composer.Image
+	rawDir  string
+	rawW    int
+	rawH    int
 }
+
+const quickLookRawFormat = "rgb24-file"
 
 type quickLookPlayTick struct{ gen int }
 
@@ -66,6 +73,9 @@ type quickLookPlayMsg struct {
 
 type quickLookPlayReply struct {
 	Frames    *[]string `json:"frames"`
+	Files     []string  `json:"files"`
+	RawW      int       `json:"raw_w"`
+	RawH      int       `json:"raw_h"`
 	Delays    []int     `json:"delays"`
 	FrameFrom int       `json:"frame_from"`
 	Pages     int       `json:"pages"`
@@ -180,9 +190,17 @@ func (m *OS) quickLookPlayStop(drop bool) {
 		return
 	}
 	p.on = false
+	if r := ql.res; r != nil && r.img != nil && r.img.Format == quickLookRawFormat {
+		n := *r
+		n.atMs = -1
+		ql.res = &n
+	}
 	if drop {
 		if p.cancel != nil {
 			p.cancel()
+		}
+		if dir := p.rawDir; dir != "" {
+			time.AfterFunc(2*time.Second, func() { _ = os.RemoveAll(dir) })
 		}
 		ql.play = nil
 		ql.playGen++
@@ -235,11 +253,17 @@ func (m *OS) quickLookPlayRead() tea.Cmd {
 	from := -1
 	count := quickLookPlayGIFRun
 	var atMs int64
+	raw := p.film && m.quickLookPlayRaw(p)
 	if p.film {
-		if p.ended || len(p.frames)-p.at > m.quickLookPlayFilmFPS() {
+		ahead := m.quickLookPlayFilmFPS()
+		count = ahead * quickLookPlayFilmRunSec
+		if raw {
+			ahead = max(ahead/2, 1)
+			count = ahead
+		}
+		if p.ended || len(p.frames)-p.at > ahead {
 			return nil
 		}
-		count = m.quickLookPlayFilmFPS() * quickLookPlayFilmRunSec
 		atMs = p.startMs + int64(len(p.frames))*p.stepMs
 		from = len(p.frames)
 	} else {
@@ -263,6 +287,9 @@ func (m *OS) quickLookPlayRead() tea.Cmd {
 	want := session.PreviewWant{MaxPx: maxPx, Frames: count, FrameFrom: from, FPS: m.quickLookPlayFilmFPS()}
 	if p.film {
 		want.FrameFrom, want.Seek, want.AtMs, want.DurationKnown = 0, true, atMs, true
+	}
+	if raw {
+		want.RawDir, want.RawW, want.RawH = p.rawDir, p.rawW, p.rawH
 	}
 	var call func(host, verb string, params map[string]any) (json.RawMessage, error)
 	if t.host != "" {
@@ -292,6 +319,18 @@ func (m *OS) quickLookPlayRead() tea.Cmd {
 			return msg
 		}
 		msg.answered = true
+		for i, path := range r.Files {
+			if r.RawW <= 0 || r.RawH <= 0 {
+				break
+			}
+			img := &composer.Image{Data: []byte(path), Format: quickLookRawFormat, Width: r.RawW, Height: r.RawH, Sum: sha256.Sum256([]byte(path)), Name: t.name}
+			d := 100
+			if i < len(r.Delays) {
+				d = r.Delays[i]
+			}
+			msg.frames = append(msg.frames, img)
+			msg.delays = append(msg.delays, d)
+		}
 		for i, b64 := range *r.Frames {
 			data, derr := base64.StdEncoding.DecodeString(b64)
 			if derr != nil {
@@ -381,7 +420,7 @@ func (m *OS) applyQuickLookPlayTick(msg quickLookPlayTick) {
 	}
 	if next >= len(p.frames) {
 		if p.film && p.ended {
-			p.on = false
+			m.quickLookPlayStop(false)
 		}
 		return
 	}
@@ -514,4 +553,58 @@ func (m *OS) quickLookPlayClick(x, y int) bool {
 		return false
 	}
 	return m.QuickLookPlayPause()
+}
+
+func (m *OS) quickLookPlayRaw(p *quickLookPlay) bool {
+	if m.quickLookPlayFar() || m.replyPreviewer().Mode() != composer.PreviewPixels || !m.hostCaps().KittyFileTransfer {
+		return false
+	}
+	r := m.quickLook.res
+	if r == nil || p.still == nil || p.still.Width <= 0 || p.still.Height <= 0 {
+		return false
+	}
+	innerW, bodyH := m.quickLookSize()
+	_, _, cols, rows := m.quickLookPicBox(p.still, innerW, bodyH)
+	cw, ch := m.quickLookCell()
+	bw, bh := float64(cols*cw), float64(rows*ch)
+	sw, sh := float64(p.still.Width), float64(p.still.Height)
+	if r.width > 0 && r.height > 0 {
+		sw, sh = float64(r.width), float64(r.height)
+	}
+	f := min(1, float64(quickLookPlayPx)/max(sw, sh))
+	if box := min(bw/sw, bh/sh); box < f*0.6 {
+		f = box
+	}
+	w, h := max(int(sw*f+0.5), 1), max(int(sh*f+0.5), 1)
+	if p.rawDir != "" && (w != p.rawW || h != p.rawH) {
+		dir := p.rawDir
+		time.AfterFunc(2*time.Second, func() { _ = os.RemoveAll(dir) })
+		p.rawDir = ""
+	}
+	if p.rawDir == "" {
+		quickLookRawSweep()
+		dir, err := os.MkdirTemp(quickLookRawBase(), "tuios-tty-graphics-protocol-")
+		if err != nil {
+			return false
+		}
+		p.rawDir = dir
+	}
+	p.rawW, p.rawH = w, h
+	return true
+}
+
+func quickLookRawBase() string {
+	if fi, err := os.Stat("/dev/shm"); err == nil && fi.IsDir() {
+		return "/dev/shm"
+	}
+	return os.TempDir()
+}
+
+func quickLookRawSweep() {
+	old, _ := filepath.Glob(filepath.Join(quickLookRawBase(), "tuios-tty-graphics-protocol-*"))
+	for _, dir := range old {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() && time.Since(fi.ModTime()) > 10*time.Minute {
+			_ = os.RemoveAll(dir)
+		}
+	}
 }

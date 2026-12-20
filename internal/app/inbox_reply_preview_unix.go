@@ -3,6 +3,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"fmt"
 	"image"
 	"slices"
@@ -71,16 +72,16 @@ func (m *OS) flushReplyPreviewForFrame() {
 			continue
 		}
 		pic := p.pics[pl.key]
-		if pic == nil || len(pic.png) == 0 {
+		id, up := p.hostID[pl.key]
+		if !up && !pic.sendable() {
 			continue
 		}
-		id, up := p.hostID[pl.key]
 		if !up {
 			id = p.nextID
 			p.nextID++
 			p.hostID[pl.key] = id
 			p.hostOrder = append(p.hostOrder, pl.key)
-			buf = appendKittyTransmitPNG(buf, id, pic.png)
+			buf = appendPictureTransmit(buf, id, pic)
 		}
 		at := previewID{img: id, placement: uint32(i + 1)}
 		next[at] = pl
@@ -138,11 +139,11 @@ func (p *replyPreview) flushPlaceholders(buf []byte, want []previewPlacement) []
 
 func (p *replyPreview) sendPlaceholder(buf []byte, k previewKey, ph *placeholderPic) []byte {
 	pic := p.pics[k]
-	if pic == nil || len(pic.png) == 0 {
+	if !ph.up && !pic.sendable() {
 		return buf
 	}
 	if !ph.up {
-		buf = appendKittyTransmitPNG(buf, ph.id, pic.png)
+		buf = appendPictureTransmit(buf, ph.id, pic)
 		ph.up, ph.placed = true, false
 	}
 	cols, rows := ph.cells(k)
@@ -203,13 +204,13 @@ func (p *replyPreview) hostErased(kept bool) []byte {
 	for at, pl := range p.shown {
 		if _, up := p.hostID[pl.key]; !up {
 			pic := p.pics[pl.key]
-			if pic == nil || len(pic.png) == 0 {
+			if !pic.sendable() {
 				delete(p.shown, at)
 				continue
 			}
 			p.hostID[pl.key] = at.img
 			p.hostOrder = append(p.hostOrder, pl.key)
-			buf = appendKittyTransmitPNG(buf, at.img, pic.png)
+			buf = appendPictureTransmit(buf, at.img, pic)
 		}
 		var pw, ph int
 		if pic := p.pics[pl.key]; pic != nil {
@@ -225,4 +226,12 @@ func appendPreviewPlace(buf []byte, at previewID, pl previewPlacement, pw, ph in
 		return appendKittyPlaceRows(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.skip, pl.key.rows, pw, ph)
 	}
 	return appendKittyPlaceSrc(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, quickLookCropRect(pl.crop, pw, ph))
+}
+
+func appendPictureTransmit(buf []byte, id uint32, pic *previewPicture) []byte {
+	if pic.file == "" {
+		return appendKittyTransmitPNG(buf, id, pic.png)
+	}
+	pic.sent = true
+	return fmt.Appendf(buf, "\x1b_Ga=t,f=24,t=t,s=%d,v=%d,i=%d,q=2;%s\x1b\\", pic.w, pic.h, id, base64.StdEncoding.EncodeToString([]byte(pic.file)))
 }

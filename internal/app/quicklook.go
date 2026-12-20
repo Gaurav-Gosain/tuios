@@ -1023,12 +1023,18 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	}
 	meta := quickLookMeta(r)
 	right := []ckSeg{}
+	addRight := func(s ckSeg) {
+		if len(right) > 0 {
+			right = append(right, ckSeg{t: "· ", fg: pal.FgMute})
+		}
+		right = append(right, s, ckSeg{t: " "})
+	}
 	if ql.inside {
 		inside := "Inside the file"
 		if r := ql.res; r != nil && r.kind == "dir" {
 			inside = "Inside the folder"
 		}
-		right = append(right, ckSeg{t: inside, fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: " "})
+		addRight(ckSeg{t: inside, fg: pal.AccentBright, attrs: ckBold})
 	}
 	ql.pageBar, ql.playBtn = quickLookBarBox{}, quickLookBarBox{}
 	if len(m.quickLookViews()) > 1 {
@@ -1053,14 +1059,14 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	}
 	if r.table != nil {
 		if s := quickLookColumnsShown(r.table, ql.column, w); s != "" {
-			right = append(right, ckSeg{t: s, fg: pal.FgMute}, ckSeg{t: " "})
+			addRight(ckSeg{t: s, fg: pal.FgMute})
 		}
 	}
 	if quickLookPaged(r) {
-		right = append(right, ckSeg{t: quickLookPagePosition(r, ql.pageWant), fg: pal.Fg}, ckSeg{t: " "})
+		addRight(ckSeg{t: quickLookPagePosition(r, ql.pageWant), fg: pal.Fg})
 	}
 	if quickLookFilm(r) && r.atMs != ql.filmWant && !r.older && m.replyPreviewer().Mode() != composer.PreviewText {
-		right = append(right, ckSeg{t: "Reading", fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: "Reading", fg: pal.FgMute})
 	}
 	if quickLookHasBar(r) {
 		bodyRows = max(bodyRows-1, 1)
@@ -1078,10 +1084,10 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 		}
 	}
 	if pos := quickLookPosition(r, ql.scroll, bodyRows); pos != "" {
-		right = append(right, ckSeg{t: pos, fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: pos, fg: pal.FgMute})
 	}
 	if t.host != "" {
-		right = append(right, ckSeg{t: "on " + t.host, fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: "on " + t.host, fg: pal.FgMute})
 	}
 	rx := c.textR(w, 0, right...)
 	if r.kind == "dir" {

@@ -168,6 +168,8 @@ type PreviewWant struct {
 	Frames        int
 	FrameFrom     int
 	FPS           int
+	RawDir        string
+	RawW, RawH    int
 }
 
 // PreviewLocalWant is PreviewLocalFile with a PreviewWant. A cancelled ctx kills the
