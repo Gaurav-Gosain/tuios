@@ -158,8 +158,7 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	term := startIn(t, base, startOpts{daemonDefault: true, animations: true, env: env})
 	dir := artifactDir(t)
 
-	waitTextOf(t, "the keep-awake cup on the dock", uiTimeout, func() string { return term.Screen().Text() },
-		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && !lit })
+	waitMutedCup(t, term)
 	col, row, _, _ := awakeCup(term)
 	off := term.Screen().Cell(col, row)
 	mouseHover(t, term, 2, 2)
@@ -291,8 +290,8 @@ func TestKeepAwakeCupSaysItCannotHold(t *testing.T) {
 	term := startIn(t, base, startOpts{daemonDefault: true, animations: true, env: env})
 	dir := artifactDir(t)
 
-	waitTextOf(t, "the keep-awake cup on the dock", uiTimeout, func() string { return term.Screen().Text() },
-		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && !lit })
+	waitMutedCup(t, term)
+	hoverCup(t, term, "the tooltip of the muted cup", "Keep awake is off.")
 	col, row, _, _ := awakeCup(term)
 	clickAt(t, term, col, row, 1)
 	waitText(t, term, "the error notice", "Keep awake cannot hold the computer awake")
@@ -310,4 +309,11 @@ func TestKeepAwakeCupSaysItCannotHold(t *testing.T) {
 	hoverCup(t, term, "the tooltip of the failed cup", "The computer is not held awake")
 	saveArtifact(t, term, dir, "2-tooltip-failed")
 	awakePNG(t, term.Screen(), dir, "2-tooltip-failed", tooltipRect(term, "Keep awake is on while"))
+}
+
+func waitMutedCup(t *testing.T, term *tuitest.Terminal) {
+	t.Helper()
+	waitTextOf(t, "the muted keep-awake cup on the dock, once the startup notice is gone", 30*time.Second,
+		func() string { return term.Screen().Text() },
+		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && !lit })
 }
