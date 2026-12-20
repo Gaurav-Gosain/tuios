@@ -166,12 +166,15 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	col, row, _, _ = awakeCup(term)
 	clickAt(t, term, col, row, 1)
 	waitText(t, term, "the coffee animation", "Keep awake is on", "while a pane is busy")
+	if !strings.Contains(term.Screen().Text(), "▀") {
+		t.Fatalf("the coffee animation shows its caption but no shaded mug:\n%s", term.Screen().Text())
+	}
 	saveArtifact(t, term, dir, "3-animation")
 	cols, rows := term.Screen().Size()
-	card := image.Rect(cols/2-16, rows/2-10, cols/2+16, rows/2+10)
+	card := image.Rect(cols/2-28, rows/2-11, cols/2+28, rows/2+11)
 	for i := 0; i < 20 && strings.Contains(term.Screen().Text(), "while a pane is busy"); i++ {
 		awakePNG(t, term.Screen(), dir, fmt.Sprintf("3-animation-%02d", i), card)
-		pause(t, "space the animation frames out over its 1.5 seconds", 90*time.Millisecond)
+		pause(t, "space the animation frames out over its still frame and fade", 90*time.Millisecond)
 	}
 	waitGone(t, term, "the coffee animation after it ends", "while a pane is busy")
 	if st := keepAwakeJSON(t, base); st["mode"] != "busy" {
