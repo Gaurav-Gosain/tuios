@@ -616,7 +616,7 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 }
 
 func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
-	if m.Settings.TimeMarks {
+	if m.Settings.TimeMarks || m.hoverHelp.on {
 		return nil, false
 	}
 	return m.loneWindow(false)
