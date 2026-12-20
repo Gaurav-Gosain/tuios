@@ -1195,6 +1195,8 @@ type SidebarConfig struct {
 	// AgentRestFold is how long an agent row rests before the rail folds it
 	// into one line: a duration, or off (default: 1h).
 	AgentRestFold string `toml:"agent_rest_fold"`
+	// DoneHold keeps the done mark until this long after completion.
+	DoneHold string `toml:"done_hold"`
 	// SubagentRows is how an agent row shows its subagents: rows, one row
 	// each under it, or count, the count alone (default: rows).
 	SubagentRows string `toml:"subagent_rows"`
@@ -1499,6 +1501,7 @@ func DefaultConfig() *UserConfig {
 				Density:              RailDensityNormal,
 				FileDelete:           SidebarFileDeleteTrash,
 				AgentRestFold:        "1h",
+				DoneHold:             "off",
 				SubagentRows:         SidebarSubagentRowsRows,
 				SubagentCollapse:     SidebarSubagentCollapseOff,
 				SubagentFields:       DefaultSubagentFields,
@@ -3001,6 +3004,7 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	s.RailRoomy = sb.Density == RailDensityRoomy
 	s.SidebarAgentRow = ParseSidebarAgentRow(sb.AgentRow)
 	s.SidebarAgentRestFold, _ = ParseAgentRestFold(sb.AgentRestFold)
+	s.SidebarDoneHold, _ = ParseDoneHold(sb.DoneHold)
 	s.SidebarSubagents = ResolveSidebarSubagentView(cfg.Appearance.Sidebar, primary)
 	if cfg.Appearance.DockWorkspaceLabelMax != nil {
 		s.DockWorkspaceLabelMax = max(*cfg.Appearance.DockWorkspaceLabelMax, 0)

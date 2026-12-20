@@ -1305,7 +1305,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.idleFrameTicker(time.Time(msg))
 		m.releaseEmulatorScratch(time.Time(msg))
 
-		if !m.tickNeedsWork() {
+		doneExpired := m.expireSidebarDone(time.Time(msg))
+		if !doneExpired && !m.tickNeedsWork() {
 			m.renderSkipped = true
 			return m, nil
 		}
@@ -1362,14 +1363,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmds = append(cmds, settle)
 		}
 
-		needsRender := hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		needsRender := doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
 			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed
 		if !needsRender {
 			m.renderSkipped = true
 			return m, tea.Batch(cmds...)
 		}
-		m.quietFrame = !(hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		m.quietFrame = !(doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
 			railTitleChanged || zenCrossed || m.pointerMotionPending)
 		m.renderSkipped = false

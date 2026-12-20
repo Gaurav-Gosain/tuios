@@ -130,6 +130,18 @@ func (m *OS) sidebarSortAgents(agents []sidebarAgentEntry) {
 	}
 }
 
+// donePresentation returns the seen flag for displayState and the next
+// change to the mark. Attention and folding always use the real DoneSeen.
+func (e *sidebarAgentEntry) donePresentation(hold time.Duration, now time.Time) (bool, time.Time) {
+	if hold > 0 && e.State == "done" && e.DoneSeen && e.StateAt > 0 && e.Subagents == 0 {
+		until := time.Unix(0, e.StateAt).Add(hold)
+		if now.Before(until) {
+			return false, until
+		}
+	}
+	return e.DoneSeen, time.Time{}
+}
+
 var sidebarFoldClock = time.Now
 
 const sidebarAgentFoldID = "\x00fold"

@@ -141,6 +141,7 @@ func (m *OS) nextWake(now time.Time) (time.Time, bool) {
 	if fr := &m.frameRate; fr.program != nil && !fr.idle {
 		at(fr.lastFrame.Add(idleTickerAfter))
 	}
+	m.sidebarDoneDeadlines(now, at)
 	m.railReadsDue(at)
 	if m.secondarySidebarWidth() > 0 {
 		m.withSecondaryRail(func() bool {
@@ -155,6 +156,44 @@ func (m *OS) nextWake(now time.Time) (time.Time, bool) {
 		due = now.Add(m.tickPollPeriod())
 	}
 	return due, true
+}
+
+func (m *OS) sidebarDoneDeadlines(now time.Time, at func(time.Time)) {
+	for _, until := range [...]time.Time{m.sidebarCache.doneUntil, m.secondarySidebarCache.doneUntil} {
+		if !until.IsZero() {
+			at(until)
+		}
+	}
+
+	// Update schedules the next tick before View records newly seen marks.
+	hold := m.Settings.SidebarDoneHold
+	if hold <= 0 || len(m.SidebarAgentSeen) == 0 || !m.agentsOn() {
+		return
+	}
+	check := func(id, state string, stateAt int64, running int) {
+		e := sidebarAgentEntry{State: state, DoneSeen: m.agentSeen(id), StateAt: stateAt, Subagents: running}
+		if _, until := e.donePresentation(hold, now); !until.IsZero() {
+			at(until)
+		}
+	}
+	for _, w := range m.Windows {
+		if w != nil && !hiddenFromLists(w) {
+			check(w.ID, w.AgentState, w.AgentStateAt, w.AgentSubagents)
+		}
+	}
+	if m.DaemonClient != nil {
+		for _, session := range m.DaemonClient.CachedSessions() {
+			if session.Name == m.SessionName {
+				continue
+			}
+			for i := range session.Windows {
+				w := &session.Windows[i]
+				if !w.Scratch {
+					check(w.ID, w.AgentState, w.AgentStateAt, w.Subagents)
+				}
+			}
+		}
+	}
 }
 
 func (m *OS) railReadsDue(at func(time.Time)) {

@@ -1260,6 +1260,11 @@ var optionSpecs = []Option{
 		Check:       checkAgentRestFold,
 	},
 	{
+		Path: "appearance.sidebar.done_hold", Type: OptionString, Section: "sidebar",
+		Description: "How long a seen agent keeps its done mark from turn completion. Use a positive duration such as 1h, off or 0",
+		Check:       checkDoneHold,
+	},
+	{
 		Path: "appearance.sidebar.subagent_rows", Type: OptionString, Section: "sidebar",
 		Description: "How an agent row shows its subagents: a row for each under it, the rows on tree lines, or the count alone",
 		Accepted:    SidebarSubagentRowsValues,

@@ -354,6 +354,13 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 			Message: fmt.Sprintf("'%s' is not a duration such as 1h, or off. tuios reads it as 1h", cfg.Appearance.Sidebar.AgentRestFold),
 		})
 	}
+	if err := checkDoneHold(cfg.Appearance.Sidebar.DoneHold); err != nil {
+		result.Warnings = append(result.Warnings, ValidationError{
+			Field:   "appearance.sidebar",
+			Key:     "done_hold",
+			Message: err.Error() + ". tuios reads it as off",
+		})
+	}
 	validateSidebarSubagents(cfg.Appearance.Sidebar, result)
 	if cfg.Appearance.Sidebar.Workspaces != "" {
 		result.Warnings = append(result.Warnings, ValidationError{

@@ -404,6 +404,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 	var folded []settingsRow
 	agentSidebarRows := []settingsRow{
 		opt("appearance.sidebar.agent_rest_fold"),
+		opt("appearance.sidebar.done_hold"),
 		opt("appearance.sidebar.subagent_rows"),
 		opt("appearance.sidebar.subagent_collapse"),
 		opt("appearance.sidebar.subagent_fields"),
