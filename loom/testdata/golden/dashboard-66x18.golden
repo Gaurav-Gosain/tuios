@@ -33,7 +33,7 @@
 |addddeeeeeeeeeeeeddddddddddtttttttttttttddddddddddddddddddtttttdda|
 |addddeeddddddddddddddddddddttttttttttttttttttttdddddddddddtttttdda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adduqvqqwwwwwqwwwwwwqudduqvqqwwwwqwwwqudddddddddddddddnnndnnnnndda|
+|adduvwvvxxxxxvxxxxxxvudduvwvvxxxxvxxxvudddddddddddddddnnndnnnnndda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: fg=accent bg=panel
@@ -56,9 +56,10 @@ q: bg=surface
 r: fg=dim bg=surface
 s: fg=fg bg=surface bold
 t: fg=fg bg=panel
-u: fg=surface bg=panel
-v: fg=fg bg=surface faint
-w: fg=fg bg=surface
+u: fg={67 66 77 255} bg=panel
+v: bg={67 66 77 255}
+w: fg=fg bg={67 66 77 255} faint
+x: fg=fg bg={67 66 77 255}
 === 256 66x18
 |╭─ go test ./... ────────────────────── from claude in api-auth ─╮|
 |│                                                                │|

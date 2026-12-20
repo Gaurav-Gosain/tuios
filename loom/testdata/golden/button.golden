@@ -11,15 +11,15 @@ b: bg=accent
 c: fg={255 252 245 255} bg=accent faint
 d: fg={255 252 245 255} bg=accent
 e: bg=panel
-f: fg=surface bg=panel
-g: bg=surface
-h: fg=fg bg=surface faint
-i: fg=fg bg=surface
+f: fg={67 66 77 255} bg=panel
+g: bg={67 66 77 255}
+h: fg=fg bg={67 66 77 255} faint
+i: fg=fg bg={67 66 77 255}
 j: fg=error bg=panel
 k: bg=error
 l: fg={20 20 24 255} bg=error faint
 m: fg={20 20 24 255} bg=error
-n: fg={133 131 135 255} bg=surface
+n: fg={143 141 146 255} bg={67 66 77 255}
 o: fg=info bg=panel
 p: fg=dim bg=panel
 q: fg=warning bg=panel
