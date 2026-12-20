@@ -152,3 +152,25 @@ func TestWelcomeLogoKeepsTheFirstLineIndent(t *testing.T) {
 		}
 	}
 }
+
+// TestWelcomeLogoDrawsWholeOrFallsBack checks that at every height the splash
+// draws the whole art or the word TUIOS, never the hints alone, and that the
+// art needs the same six rows under it as the built-in art.
+func TestWelcomeLogoDrawsWholeOrFallsBack(t *testing.T) {
+	m := newNarrowOS(t, 100, 40)
+	withWelcomeLogo(t, m, "AAAA\nBBBB\nCCCC")
+	for h := 6; h <= 20; h++ {
+		lines := welcomeBoxLines(m, 100, h)
+		a := rowWith(lines, "AAAA")
+		whole := a >= 0 && a+2 < len(lines) &&
+			colOf(lines[a+1], "BBBB") == colOf(lines[a], "AAAA") &&
+			colOf(lines[a+2], "CCCC") == colOf(lines[a], "AAAA")
+		fallback := rowWith(lines, "TUIOS") >= 0
+		if whole == fallback {
+			t.Errorf("height %d: art whole %v, TUIOS %v, want exactly one:\n%s", h, whole, fallback, strings.Join(lines, "\n"))
+		}
+		if wantArt := h-boxRows >= 3+6; whole != wantArt {
+			t.Errorf("height %d: art whole %v, want %v", h, whole, wantArt)
+		}
+	}
+}
