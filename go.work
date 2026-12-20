@@ -56,10 +56,10 @@ replace tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 => ./sketch
 
 replace tuios.dev/trp v0.0.0-20261219225805-2874976be306 => ./trp
 
-replace tuios.dev/loom v0.0.0-20261220144714-fc1e66bc01f9 => ./loom
+replace tuios.dev/loom v0.0.0-20261220173902-c127b7cedf56 => ./loom
 
-replace tuios.dev/ui v0.0.0-20261220144537-fc5ce9b5b153 => ./ui
+replace tuios.dev/ui v0.0.0-20261220170245-0498f2f59265 => ./ui
 
-replace tuios.dev/ui/chart v0.0.0-20261220144629-f59797532be4 => ./ui/chart
+replace tuios.dev/ui/chart v0.0.0-20261220173826-5dd3ba837a0c => ./ui/chart
 
-replace tuios.dev/ui/cli v0.0.0-20261220144756-53ebbfd89421 => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261220173945-6bc8336901a4 => ./ui/cli
