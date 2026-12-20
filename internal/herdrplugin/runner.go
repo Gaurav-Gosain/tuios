@@ -18,6 +18,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 )
 
 // Bounds on what plugins run, as herdr has them where herdr has one.
@@ -121,7 +122,7 @@ func ResolveProgram(program, root string) (string, *Error) {
 	case strings.ContainsRune(program, '/') || (filepath.Separator == '\\' && strings.ContainsRune(program, '\\')):
 		program = filepath.Join(root, program)
 	default:
-		found, err := exec.LookPath(program)
+		found, err := loginenv.LookPath(program)
 		if err != nil {
 			return "", errf("plugin_command_not_found", "%s is not on PATH", program)
 		}
@@ -197,7 +198,7 @@ func (r *Runner) Start(j Job) (LogEntry, *Error) {
 	//tuios:allow-exec detach sets CREATE_NO_WINDOW with the flags the job needs
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec // an enabled plugin's own manifest names the command
 	cmd.Dir = j.Plugin.PluginRoot
-	cmd.Env = append(cleanEnv(os.Environ()), j.Env...)
+	cmd.Env = append(cleanEnv(loginenv.Environ()), j.Env...)
 	if len(r.Reaper) > 0 {
 		cmd.Env = reaperEnv(cmd.Env)
 	}

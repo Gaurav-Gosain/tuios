@@ -713,6 +713,14 @@ How the service and the daemon work together:
   your login shell (`$SHELL -l -c`), so the programs in a pane find what a
   terminal finds. The service runs the tuios it names. When tuios moves, run
   `install-service` again.
+- **Programs get the PATH of your interactive shell.** A login shell does
+  not read `.zshrc` or `.bashrc`. When it starts, a service daemon runs
+  `$SHELL -l -i` one time, with no input and a limit of 3 seconds, and reads
+  the variables it ends with. A program that a pane runs in place of a shell,
+  such as `tuios start-agent` or `tuios new-window NAME -- PROGRAM`, and
+  plugin commands get these variables and its PATH. A shell pane reads its
+  own startup files and does not use them. The capture shell has
+  `TUIOS_ENV_CAPTURE=1`, so a startup file can skip slow work.
 - **The display follows the client.** The unit removes `DISPLAY`,
   `WAYLAND_DISPLAY` and `XAUTHORITY`. With `[daemon] display = "follow"`, the
   default, each session gets the display of the local client that attached

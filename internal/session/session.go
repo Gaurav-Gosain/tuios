@@ -42,6 +42,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
@@ -2128,6 +2129,11 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			if len(sp.command) > 0 {
 				//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
 				cmd = exec.Command(sp.command[0], sp.command[1:]...)
+				if cmd.Err != nil && loginenv.Active() {
+					if p, err := loginenv.LookPath(sp.command[0]); err == nil {
+						cmd.Path, cmd.Err = p, nil
+					}
+				}
 			} else {
 				//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
 				cmd = exec.Command(shell)
@@ -3509,7 +3515,11 @@ func (s *Session) buildEnvWith(windowID string, restored bool, extra []string) [
 }
 
 func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, extra, command []string) []string {
-	env := guestenv.WithoutHostMultiplexer(os.Environ())
+	base := os.Environ()
+	if len(command) > 0 {
+		base = loginenv.Environ()
+	}
+	env := guestenv.WithoutHostMultiplexer(base)
 	if len(extra) > 0 {
 		replaced := make(map[string]bool, len(extra))
 		for _, kv := range extra {

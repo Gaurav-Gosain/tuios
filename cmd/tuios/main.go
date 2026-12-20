@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -397,6 +398,9 @@ Debug log levels:
 			}
 			defer stopCPUProfile()
 			if daemonAdoptFD > 0 {
+				if daemonService {
+					loginenv.Start(os.Getenv("SHELL"))
+				}
 				return runAdoptingDaemon(daemonAdoptFD)
 			}
 			if daemonService {

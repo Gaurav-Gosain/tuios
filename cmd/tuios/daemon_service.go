@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/service"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
@@ -265,6 +266,7 @@ func runServiceDaemon(noRestore bool) error {
 		fmt.Fprintf(os.Stderr, "A daemon already runs (PID %d). The service does not start another one.\n", session.GetDaemonPID())
 		return nil
 	}
+	loginenv.Start(os.Getenv("SHELL"))
 	err := runDaemon(true, noRestore)
 	if err != nil && session.IsDaemonRunning() {
 		fmt.Fprintf(os.Stderr, "Another daemon started first (PID %d). The service does not start another one.\n", session.GetDaemonPID())
