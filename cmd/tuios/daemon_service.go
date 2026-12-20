@@ -10,12 +10,13 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/service"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/spf13/cobra"
 )
 
 const serviceOffEnv = "TUIOS_NO_SERVICE"

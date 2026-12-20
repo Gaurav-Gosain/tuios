@@ -10,10 +10,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/adrg/xdg"
+
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/tape/trust"
-	"github.com/adrg/xdg"
 )
 
 // Entry is one approved file: its path, the SHA-256 of the bytes the
@@ -84,7 +86,7 @@ func (s *Store) loadLocked() {
 		return
 	}
 	var list []Entry
-	if err := json.Unmarshal(data, &list); err != nil {
+	if err := jsonx.Unmarshal(data, &list); err != nil {
 		s.warning = "the approvals file " + s.path + " is damaged. tuios does not use it"
 		return
 	}
@@ -194,8 +196,8 @@ func (s *Store) Resolve(dir, home string, lookup func(string) (string, bool)) Re
 		return res
 	}
 	set := map[string]int{}
-	for i := len(paths) - 1; i >= 0; i-- {
-		f := Read(paths[i])
+	for _, p := range slices.Backward(paths) {
+		f := Read(p)
 		if f.Reason != "" {
 			continue
 		}

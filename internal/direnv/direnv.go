@@ -255,4 +255,3 @@ func Visible(s string) string {
 	}
 	return b.String()
 }
-

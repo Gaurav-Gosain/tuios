@@ -1913,7 +1913,7 @@ The verbs, grouped by what they do. [protocol-verbs.md](protocol-verbs.md) lists
 
 ### Sessions
 
-[`list-sessions`](protocol-verbs.md#list-sessions), [`list-clients`](protocol-verbs.md#list-clients), [`new-session`](protocol-verbs.md#new-session), [`switch-session`](protocol-verbs.md#switch-session), [`detach-client`](protocol-verbs.md#detach-client), [`ssh-agent-path`](protocol-verbs.md#ssh-agent-path), [`display-env`](protocol-verbs.md#display-env), [`session-info`](protocol-verbs.md#session-info), [`kill-session`](protocol-verbs.md#kill-session), [`rename-session`](protocol-verbs.md#rename-session), [`set-session-name`](protocol-verbs.md#set-session-name), [`set-session-accent`](protocol-verbs.md#set-session-accent), [`set-session-space`](protocol-verbs.md#set-session-space).
+[`list-sessions`](protocol-verbs.md#list-sessions), [`list-clients`](protocol-verbs.md#list-clients), [`new-session`](protocol-verbs.md#new-session), [`switch-session`](protocol-verbs.md#switch-session), [`detach-client`](protocol-verbs.md#detach-client), [`ssh-agent-path`](protocol-verbs.md#ssh-agent-path), [`display-env`](protocol-verbs.md#display-env), [`session-info`](protocol-verbs.md#session-info), [`kill-session`](protocol-verbs.md#kill-session), [`rename-session`](protocol-verbs.md#rename-session), [`set-session-name`](protocol-verbs.md#set-session-name), [`set-session-accent`](protocol-verbs.md#set-session-accent), [`set-session-space`](protocol-verbs.md#set-session-space), [`env-list`](protocol-verbs.md#env-list), [`env-show`](protocol-verbs.md#env-show), [`env-approve`](protocol-verbs.md#env-approve), [`env-revoke`](protocol-verbs.md#env-revoke).
 
 ### Windows
 

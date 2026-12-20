@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/direnv"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -130,7 +130,7 @@ panel on the screen, and you approve the file there.`,
 			var done struct {
 				File session.DirEnvAsk `json:"file"`
 			}
-			_ = json.Unmarshal(raw, &done)
+			_ = jsonx.Unmarshal(raw, &done)
 			fmt.Fprintf(w, "You approved %s. New shells in its folder get its variables.\n", done.File.Path)
 			return nil
 		},
@@ -188,7 +188,7 @@ func newEnvListCommand() *cobra.Command {
 				} `json:"files"`
 				Warning string `json:"warning"`
 			}
-			if err := json.Unmarshal(raw, &res); err != nil {
+			if err := jsonx.Unmarshal(raw, &res); err != nil {
 				return err
 			}
 			w := cmd.OutOrStdout()

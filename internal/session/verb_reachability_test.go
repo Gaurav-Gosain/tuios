@@ -23,6 +23,7 @@ type exampleOutcome struct {
 
 var exampleOutcomes = map[string]exampleOutcome{
 	"swap-window#0":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
+	"env-approve#0":          {errCode: ErrVerbInvalidParams, why: "the example names a .tuios-env file that the fixture does not have"},
 	"rex-close#0":            {errCode: ErrVerbHostUnreachable, why: "no Rex server runs for the fixture"},
 	"rex-show#0":             {errCode: ErrVerbHostUnreachable, why: "no Rex server runs for the fixture"},
 	"rex-pane#0":             {errCode: ErrVerbInvalidParams, why: "the fixture's caller is not in a tuios pane"},

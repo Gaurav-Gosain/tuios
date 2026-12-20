@@ -3,12 +3,12 @@ package herdrplugin
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"os/exec"
 	"slices"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 )
 
@@ -72,7 +72,7 @@ func RunSpawn(ctx context.Context, p *Plugin, argv, extra []string, plan SpawnPl
 	if perr != nil {
 		return SpawnChange{}, perr
 	}
-	in, err := json.Marshal(plan)
+	in, err := jsonx.Marshal(plan)
 	if err != nil {
 		return SpawnChange{}, err
 	}
@@ -98,7 +98,7 @@ func RunSpawn(ctx context.Context, p *Plugin, argv, extra []string, plan SpawnPl
 	}
 	var change SpawnChange
 	if b := bytes.TrimSpace(out.Bytes()); len(b) > 0 {
-		if err := json.Unmarshal(b, &change); err != nil {
+		if err := jsonx.Unmarshal(b, &change); err != nil {
 			return SpawnChange{}, err
 		}
 	}

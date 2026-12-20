@@ -12,10 +12,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
 	"github.com/Gaurav-Gosain/tuios/internal/winpath"
-	"github.com/pelletier/go-toml/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
@@ -240,27 +241,27 @@ type Source struct {
 // Plugin is one loaded manifest, in herdr's InstalledPluginInfo shape, so a
 // tool built for herdr reads tuios's plugin.list as it reads herdr's.
 type Plugin struct {
-	PluginID        string        `json:"plugin_id"`
-	Name            string        `json:"name"`
-	Version         string        `json:"version"`
-	MinHerdrVersion string        `json:"min_herdr_version"`
-	Description     string        `json:"description,omitempty"`
-	ManifestPath    string        `json:"manifest_path"`
-	PluginRoot      string        `json:"plugin_root"`
-	Enabled         bool          `json:"enabled"`
-	Platforms       []string      `json:"platforms,omitempty"`
-	Build           []Command     `json:"build,omitempty"`
-	Startup         []Command     `json:"startup,omitempty"`
-	Actions         []Action      `json:"actions,omitempty"`
-	Events          []EventHook   `json:"events,omitempty"`
+	PluginID        string      `json:"plugin_id"`
+	Name            string      `json:"name"`
+	Version         string      `json:"version"`
+	MinHerdrVersion string      `json:"min_herdr_version"`
+	Description     string      `json:"description,omitempty"`
+	ManifestPath    string      `json:"manifest_path"`
+	PluginRoot      string      `json:"plugin_root"`
+	Enabled         bool        `json:"enabled"`
+	Platforms       []string    `json:"platforms,omitempty"`
+	Build           []Command   `json:"build,omitempty"`
+	Startup         []Command   `json:"startup,omitempty"`
+	Actions         []Action    `json:"actions,omitempty"`
+	Events          []EventHook `json:"events,omitempty"`
 	// Spawn are the spawn hooks of a native plugin: commands that may change
 	// the program, arguments, folder and variables of a new shell pane.
-	Spawn []Command `json:"spawn,omitempty"`
-	Panes           []Pane        `json:"panes,omitempty"`
-	LinkHandlers    []LinkHandler `json:"link_handlers,omitempty"`
-	Source          Source        `json:"source"`
-	Warnings        []string      `json:"warnings,omitempty"`
-	Cells           []Cell        `json:"cells,omitempty"`
+	Spawn        []Command     `json:"spawn,omitempty"`
+	Panes        []Pane        `json:"panes,omitempty"`
+	LinkHandlers []LinkHandler `json:"link_handlers,omitempty"`
+	Source       Source        `json:"source"`
+	Warnings     []string      `json:"warnings,omitempty"`
+	Cells        []Cell        `json:"cells,omitempty"`
 	// Themes are the theme files of a native plugin, absolute paths in its
 	// folder.
 	Themes []string `json:"themes,omitempty"`

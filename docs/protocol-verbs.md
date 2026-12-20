@@ -52,6 +52,10 @@ It also has more about the verbs that need it.
 - [`dismiss-attention`](#dismiss-attention)
 - [`display-env`](#display-env)
 - [`drop-files`](#drop-files)
+- [`env-approve`](#env-approve)
+- [`env-list`](#env-list)
+- [`env-revoke`](#env-revoke)
+- [`env-show`](#env-show)
 - [`exec`](#exec)
 - [`explain-agent-detect`](#explain-agent-detect)
 - [`explain-agent-screen`](#explain-agent-screen)
@@ -1415,6 +1419,70 @@ Give a pane on a machine the paths of files on this machine. For this machine th
 
 ```json
 {"id":1,"verb":"drop-files","params":{"host":"build","paths":["~/Desktop/screenshot.png"]}}
+```
+
+### `env-approve`
+
+Approve the exact text of a .tuios-env file, so new shells in its folder get its variables. Only the person approves. A caller in a pane is refused with forbidden, and the approval panel opens on the screen instead. The call is refused when the file changed after the caller read it.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  | The absolute path of the .tuios-env file. |
+| `hash` | string | yes |  | The hash env-show returned for the text the person saw. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `file` | object | The approved file, as env-show returns it. |
+
+```json
+{"id":1,"verb":"env-approve","params":{"path":"/home/me/src/app/.tuios-env","hash":"9f86d0..."}}
+```
+
+### `env-list`
+
+List the approved .tuios-env files. A new shell pane gets the variables of every approved file from its folder up to the home folder. Each file has a status: approved, changed (an edit cancelled the approval), or unused with the reason.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `files` | array | One object for each approved file: path, status, sha256 (of the text that was approved) and approved_at. |
+| `warning` | string | Why the approvals file on disk is not used, or empty. tuios does not use a file that others can read or write. |
+
+```json
+{"id":1,"verb":"env-list"}
+```
+
+### `env-revoke`
+
+Remove the approval of a .tuios-env file. New shells do not get its variables. Shells that are open keep them.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  | The absolute path of the .tuios-env file. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `revoked` | bool | False when the file was not approved. |
+
+```json
+{"id":1,"verb":"env-revoke","params":{"path":"/home/me/src/app/.tuios-env"}}
+```
+
+### `env-show`
+
+Read one .tuios-env file as the approval panel shows it. The path must name a file called .tuios-env. A symbolic link, a file that others can write and a file larger than 64 KiB are not read: reason says why.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  | The absolute path of the .tuios-env file. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `file` | object | The file: path, hash (SHA-256 of the text), content, problems (lines that set nothing), approved, and reason when tuios cannot use it. |
+
+```json
+{"id":1,"verb":"env-show","params":{"path":"/home/me/src/app/.tuios-env"}}
 ```
 
 ### `exec`
