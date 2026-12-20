@@ -208,6 +208,10 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 			title = "Search files (partial)"
 		}
 	}
+	if strings.HasPrefix(m.paletteList.Query.String(), ":") && m.prompt.req == nil {
+		title = "Run a tuios command"
+		visible = max(min(visible, len(list)), 1)
+	}
 	if m.kitPaletteOn() {
 		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
