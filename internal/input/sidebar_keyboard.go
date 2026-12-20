@@ -380,7 +380,9 @@ func quickLookPlayKey(msg tea.KeyPressMsg, o *app.OS) bool {
 	if !o.QuickLookInside() || tableAction(o, msg, o.KeybindRegistry, config.TableQuickLookInside) != "play_pause" {
 		return false
 	}
-	o.QuickLookPlayPause()
+	if !o.QuickLookPlayPause() {
+		return false
+	}
 	noteRailAction(o, "play_pause")
 	return true
 }

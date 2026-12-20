@@ -129,6 +129,19 @@ func reachQuickLookOS(t *testing.T) *app.OS {
 	return o
 }
 
+func reachQuickLookGIFInsideOS(t *testing.T) *app.OS {
+	t.Helper()
+	o := reachFilesOS(t)
+	if !o.QuickLookOpenGIFForTest() || !o.QuickLookGoInside() {
+		t.Fatal("the fixture's GIF cannot be moved through")
+	}
+	return o
+}
+
+var reachActionOS = map[string]func(*testing.T) *app.OS{
+	"quick_look_inside/play_pause": reachQuickLookGIFInsideOS,
+}
+
 func reachQuickLookInsideOS(t *testing.T) *app.OS {
 	t.Helper()
 	o := reachQuickLookOS(t)
@@ -248,7 +261,11 @@ func checkDefaultBindingsReach(t *testing.T, helpUp bool) {
 						if unit, pending := pendingActions[action]; pending {
 							t.Skipf("%s is bound ahead of its work (%s)", action, unit)
 						}
-						o := sec.newOS(t)
+						newOS := sec.newOS
+						if f, ok := reachActionOS[sec.name+"/"+action]; ok {
+							newOS = f
+						}
+						o := newOS(t)
 						if helpUp && !o.HoverHelpOn() {
 							o.ToggleHoverHelp()
 						}

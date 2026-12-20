@@ -1552,6 +1552,20 @@ func (m *OS) QuickLookGoBack() {
 // QuickLookFullSize fills the area of the panes, or goes back.
 func (m *OS) QuickLookFullSize() { m.quickLook.full = !m.quickLook.full }
 
+// QuickLookOpenGIFForTest opens the preview on the row under the cursor as a
+// GIF of four frames, with no read. It reports false off a file row.
+func (m *OS) QuickLookOpenGIFForTest() bool {
+	t, ok := m.quickLookCursorTarget()
+	if !ok {
+		return false
+	}
+	t.name, t.path = "spin.gif", t.path+".gif"
+	ql := &m.quickLook
+	ql.open, ql.target, ql.pageWant = true, t, 1
+	ql.res = &quickLookResult{target: t, kind: "image", pages: 4, page: 1, width: 8, height: 8}
+	return true
+}
+
 // QuickLookOpenTextForTest opens the preview on the row under the cursor with
 // text as its result, with no read. It reports false off a file row.
 func (m *OS) QuickLookOpenTextForTest(text string) bool {

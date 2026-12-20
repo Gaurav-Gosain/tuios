@@ -213,5 +213,11 @@ func TestQuickLookPlaysAFilm(t *testing.T) {
 	stayTrue(t, "the film went on while paused", time.Second, func() (bool, string) {
 		return clock() == c && placed() == n, fmt.Sprintf("clock %s then %s, placements %d then %d", c, clock(), n, placed())
 	})
+	sendKeys(t, term, tuitest.Esc, tuitest.Esc)
+	if err := term.WaitFor(func(tuitest.Screen) bool {
+		return len(hostPictures(t, []byte(out.String()))) == 0 && strings.Contains(out.String(), "\x1b_Ga=d,d=i,i=")
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: closing the film did not take its picture down: %v", err)
+	}
 	alive(t, term, "after the film")
 }
