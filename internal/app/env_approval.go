@@ -2,17 +2,20 @@ package app
 
 import (
 	"fmt"
-	"image/color"
 	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	kcell "tuios.dev/cell"
+	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/direnv"
+	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"tuios.dev/ui"
 )
 
 const overlayKindEnvApproval = "envapproval"
@@ -99,6 +102,17 @@ func (m *OS) EnvApprovalSelect(idx int) {
 	}
 }
 
+func (m *OS) envMoveFocus(delta int) {
+	btns := m.envButtons()
+	at := 0
+	for i, b := range btns {
+		if b == m.envApproval.selected {
+			at = i
+		}
+	}
+	m.envApproval.selected = btns[(at+delta+len(btns))%len(btns)]
+}
+
 func (m *OS) envScroll(delta int) {
 	st := &m.envApproval
 	st.top = min(max(st.top+delta, 0), max(len(st.lines)-envViewRows, 0))
@@ -117,10 +131,16 @@ func (m *OS) EnvApprovalKey(key string) tea.Cmd {
 	switch key {
 	case "esc", "q":
 		m.CloseEnvApproval()
-	case "up", "shift+tab":
-		st.selected = max(st.selected-1, 0)
-	case "down", "tab":
-		st.selected = min(st.selected+1, len(envApprovalRows)-1)
+	case "a":
+		return m.EnvApprovalActivate(envRowApprove)
+	case "r":
+		if st.open.Approved {
+			return m.EnvApprovalActivate(envRowRevoke)
+		}
+	case "left", "shift+tab", "up":
+		m.envMoveFocus(-1)
+	case "right", "tab", "down":
+		m.envMoveFocus(1)
 	case "pgdown", "space", "ctrl+d":
 		m.envScroll(envViewRows - 1)
 	case "pgup", "ctrl+u":
@@ -181,19 +201,28 @@ func (m *OS) envApprovalDone(msg envApprovalDoneMsg) {
 	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
 }
 
+func (m *OS) envButtons() []int {
+	if m.envApproval.open != nil && m.envApproval.open.Approved {
+		return []int{envRowLater, envRowRevoke, envRowApprove}
+	}
+	return []int{envRowLater, envRowApprove}
+}
+
+var envButtonKeys = [...]string{envRowApprove: "a", envRowRevoke: "r", envRowLater: "esc"}
+
+var (
+	envSlotCode    = ui.SlotOf("code")
+	envSlotGutter  = ui.SlotOf("code.gutter")
+	envSlotComment = ui.SlotOf("code.comment")
+	envSlotWarn    = ui.DefineSlot("envapproval.warn", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Warning})
+)
+
 func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.envApproval
 	a := st.open
 	pal := m.overlayUI()
-	bg := pal.Canvas
-	width := overlay.DialogFitWidth(envApprovalWidth, m.modalRoomWidth())
-	inner := max(width-2, 1)
-	var body []string
-	line := func(text string, ink color.Color) {
-		body = append(body, dialogBodyLine(text, width, ink, bg))
-	}
-	body = append(body, dialogTitleLine("Approve the variables in this file?", inner, width, pal.Fg, bg))
-	line(truncPathLeft(shortenHome(a.Path), inner), pal.FgDim)
+	inner := max(min(envApprovalWidth, m.modalRoomWidth()-6), 30)
+
 	status := "It is not approved. New shells in its folder do not get its variables."
 	switch {
 	case a.Reason != "":
@@ -201,62 +230,124 @@ func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 	case a.Approved:
 		status = "It is approved. New shells in its folder get its variables."
 	}
-	for _, w := range wrapPlain(status, inner) {
-		line(w, pal.FgDim)
-	}
-	for _, p := range a.Problems {
-		for _, w := range wrapPlain(p+".", inner) {
-			line(w, pal.Warn)
+	statusLines := wrapPlain(status, inner)
+	var alert kit.Alert
+	alertH := 0
+	if len(a.Problems) > 0 {
+		body := make([]string, len(a.Problems))
+		for i, p := range a.Problems {
+			body[i] = p + "."
 		}
+		alert = kit.Alert{Tone: ui.Warning, Title: "tuios does not use some lines", Body: strings.Join(body, "\n")}
+		alertH = alert.Height(inner)
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	gutter := len(strconv.Itoa(max(len(st.lines), 1)))
+	shown := min(len(st.lines), envViewRows)
+	blockH := max(shown, 1) + 2
 	end := min(st.top+envViewRows, len(st.lines))
-	for i := st.top; i < end; i++ {
-		num := fmt.Sprintf("%*d ", gutter, i+1)
-		row := overlay.Style(bg).Render(" ") +
-			overlay.Style(bg).Foreground(pal.FgMute).Render(num) +
-			overlay.Style(bg).Foreground(pal.Fg).Render(overlay.Truncate(st.lines[i], max(inner-len(num)-1, 1)))
-		body = append(body, chromekit.Fill(row, width, bg))
-	}
-	if len(st.lines) == 0 && a.Reason == "" {
-		line("The file is empty.", pal.FgMute)
-	}
-	note, ink := "", pal.FgMute
+	note, noteWarn := "", false
 	if len(st.lines) > envViewRows {
-		note = fmt.Sprintf("Lines %d to %d of %d. Page Down and Page Up move the view.", st.top+1, end, len(st.lines))
+		note = fmt.Sprintf("Lines %d to %d of %d. Press Page Down to see more.", st.top+1, end, len(st.lines))
 	}
 	switch {
 	case st.busy:
 		note = "Sending your answer..."
 	case st.err != "":
-		note, ink = st.err, pal.Warn
+		note, noteWarn = st.err, true
 	}
+	var noteLines []string
 	if note != "" {
-		for _, w := range wrapPlain(note, inner) {
-			line(w, ink)
-		}
+		noteLines = wrapPlain(note, inner)
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	for i, label := range envApprovalRows {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == envRowRevoke, width, pal))
+
+	rows := 1 + len(statusLines) + 1 + blockH + 1
+	if alertH > 0 {
+		rows += alertH + 1
 	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}}
+	if len(noteLines) > 0 {
+		rows += len(noteLines)
+	}
+	rows++
+
+	hints := []overlay.Hint{{Key: "tab", Label: "move"}, {Key: overlay.EnterKey(), Label: "choose"}}
 	if len(st.lines) > envViewRows {
-		hints = append(hints, overlay.Hint{Key: "pgdn", Label: "scroll"})
+		hints = append(hints, overlay.Hint{Key: "pgdn", Label: "more"})
 	}
-	hints = append(hints, overlay.Hint{Key: "esc", Label: "not now"})
-	content, geo := overlay.Dialog{
-		Title: "env approval",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
+	p := kitpanel.Panel{
+		Title: "Approve the variables in this file?",
+		Width: inner,
+		Body:  rows,
 		Hints: hints,
-	}.Render(pal)
-	hits := make([]overlayRowHit, 0, len(envApprovalRows))
-	for i := range envApprovalRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
+		Boxed: kitpanel.Boxed(pal),
 	}
+	var hits []overlayRowHit
+	content, geo := m.drawKitPanel(overlayKindEnvApproval, p, pal, func(f *ui.Frame, r kcell.Rect) {
+		muted, ink := f.Style(ui.TextMuted, 0), f.Style(ui.TextInk, 0)
+		y := r.Y
+		f.TextCut(r.X, y, truncPathLeft(shortenHome(a.Path), r.W), ink, r.W)
+		y++
+		for _, l := range statusLines {
+			f.TextCut(r.X, y, l, muted, r.W)
+			y++
+		}
+		y++
+		if alertH > 0 {
+			alert.Draw(f, kcell.Rect{X: r.X, Y: y, W: r.W, H: alertH})
+			y += alertH + 1
+		}
+		block := kcell.Rect{X: r.X, Y: y, W: r.W, H: blockH}
+		code := f.Style(envSlotCode, 0)
+		f.Fill(block, code)
+		gw := len(strconv.Itoa(max(len(st.lines), 1))) + 2
+		tx := block.X + gw
+		tw := max(block.X+block.W-1-tx, 1)
+		if len(st.lines) == 0 {
+			f.TextCut(tx, y+1, "The file is empty.", f.Style(envSlotComment, 0), tw)
+		}
+		for i := st.top; i < end; i++ {
+			ry := y + 1 + i - st.top
+			f.TextR(block.X+gw-2, ry, strconv.Itoa(i+1), f.Style(envSlotGutter, 0))
+			line := st.lines[i]
+			s := code
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				s = f.Style(envSlotComment, 0)
+			}
+			f.TextCut(tx, ry, line, s, tw)
+		}
+		y += blockH
+		if len(noteLines) > 0 {
+			ns := muted
+			if noteWarn {
+				ns = f.Style(envSlotWarn, 0)
+			}
+			for _, l := range noteLines {
+				f.TextCut(r.X, y, l, ns, r.W)
+				y++
+			}
+		}
+		y = r.Y + r.H - 1
+		btns := m.envButtons()
+		x := r.X + r.W
+		for i := len(btns) - 1; i >= 0; i-- {
+			idx := btns[i]
+			label := envApprovalRows[idx]
+			key := envButtonKeys[idx]
+			bw := kit.ButtonKeyWidth(key, label)
+			x -= bw
+			kind := kit.Secondary
+			var bs token.State
+			if idx == envRowApprove {
+				kind = kit.Primary
+				if a.Reason != "" {
+					bs |= token.Disabled
+				}
+			}
+			if st.selected == idx {
+				bs |= token.Focused
+			}
+			kit.ButtonKey(f, x, y, key, label, kind, bs)
+			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: x, Y0: y, X1: x + bw, Y1: y + 1}, Idx: idx})
+			x -= 2
+		}
+	})
 	return content, geo, hits
 }

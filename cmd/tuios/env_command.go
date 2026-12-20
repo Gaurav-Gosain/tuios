@@ -124,6 +124,10 @@ panel on the screen, and you approve the file there.`,
 				}
 			}
 			raw, err := localVerb("env-approve", map[string]any{"path": path, "hash": a.Hash}, 0, false)
+			if err != nil && inPane && verbCode(err, session.ErrVerbForbidden) {
+				fmt.Fprintln(cmd.ErrOrStderr(), "The approval panel is open on the screen. Approve the file there. Nothing is approved yet.")
+				return exitStatusError(1)
+			}
 			if err != nil {
 				return err
 			}
