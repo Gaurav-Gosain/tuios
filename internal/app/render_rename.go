@@ -1,7 +1,11 @@
 package app
 
 import (
+	"unicode/utf8"
+
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const renameDialogWidth = 35
@@ -16,6 +20,19 @@ func renameHints() []overlay.Hint {
 		{Key: "ctrl+u", Label: "clear"},
 		{Key: "esc", Label: "cancel"},
 	}
+}
+
+func (m *OS) renameCaretCol(inner int) int {
+	before, at, _ := m.rename.Parts()
+	if _, _, ok := m.rename.Selection(); ok {
+		s, c := m.rename.String(), min(max(m.rename.Caret(), 0), len(m.rename.String()))
+		before, at = s[:c], ""
+		if c < len(s) {
+			_, n := utf8.DecodeRuneInString(s[c:])
+			at = s[c : c+n]
+		}
+	}
+	return 1 + ansi.StringWidth(chromekit.Sigil()) + overlay.FieldCaretCol(before, at, max(inner-4, 1))
 }
 
 func (m *OS) renderRenameDialog() (string, overlay.Geometry, int, int, bool) {

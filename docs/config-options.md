@@ -119,6 +119,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.preferred_shell"></a>`appearance.preferred_shell` | string | empty | Shell that new panes run. Empty picks one for your platform. |
 | <a id="appearance.prefix_repeat_time"></a>`appearance.prefix_repeat_time` | int | `500` | Milliseconds the prefix stays armed after a repeatable command. 0 turns it off. Range: 0 to 5000. |
 | <a id="appearance.right_click_opens_menu"></a>`appearance.right_click_opens_menu` | bool | `false` | A plain right-click on a pane in terminal mode opens the pane menu, for pasting without selecting first |
+| <a id="appearance.screen_reader"></a>`appearance.screen_reader` | bool | `false` | Show the cursor on the selected row of a panel and on the focused pane's title, so a screen reader can read it |
 | <a id="appearance.scroll_column_max"></a>`appearance.scroll_column_max` | int | `90` | Highest a column's width may be set to in the scrolling layout, as a percent. 100 lets a column fill the screen, at the cost of the next one peeking in at the edge. Range: 20 to 100. |
 | <a id="appearance.scroll_column_width"></a>`appearance.scroll_column_width` | int | `55` | Width of a column in the scrolling layout, as a percent of the screen Range: 20 to 100. |
 | <a id="appearance.scroll_lines"></a>`appearance.scroll_lines` | int | `3` | Lines scrolled per mouse wheel notch Range: 1 to 50. |

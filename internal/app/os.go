@@ -929,6 +929,8 @@ type OS struct {
 	PostRenderWriter *PostRenderWriter
 	settleOwed       []string
 	cursorPark       *cursorPark
+	menuCaret        *image.Point
+	renameCaret      image.Point
 	// Hooks manager for shell-command hooks
 	HookManager *hooks.Manager
 	// PendingClipboardSet receives clipboard content from guest apps via OSC 52.

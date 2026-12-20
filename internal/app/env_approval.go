@@ -345,7 +345,7 @@ func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 				bs |= token.Focused
 			}
 			kit.ButtonKey(f, x, y, key, label, kind, bs)
-			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: x, Y0: y, X1: x + bw, Y1: y + 1}, Idx: idx})
+			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: x, Y0: y, X1: x + bw, Y1: y + 1}, Idx: idx, Focus: st.selected == idx})
 			x -= 2
 		}
 	})

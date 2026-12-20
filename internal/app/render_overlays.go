@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"time"
 
@@ -201,6 +202,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	if content, geo, x, y, ok := m.renderRenameDialog(); ok {
 		m.renameHit = overlay.Rect{X0: x, Y0: y, X1: x + geo.Width, Y1: y + geo.Height}
+		m.renameCaret = image.Pt(x+geo.BodyX+m.renameCaretCol(geo.InnerWidth), y+geo.BodyY)
 		m.renameClearHit = overlay.Rect{}
 		if renameHintClear < len(geo.Hints) && !geo.Hints[renameHintClear].Empty() {
 			r := geo.Hints[renameHintClear]

@@ -268,8 +268,9 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 			}
 			rowY := geo.BodyY + fieldY + 2 + i
 			rows = append(rows, overlayRowHit{
-				Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-				Idx:  l.item,
+				Rect:  overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
+				Idx:   l.item,
+				Focus: l.item == m.paletteList.Cursor,
 			})
 		}
 	}
