@@ -125,7 +125,7 @@ func (m *OS) renderIntegrationAsk() (string, overlay.Geometry, []overlayRowHit) 
 	hits := make([]overlayRowHit, 0, integrationRows)
 	for i := range integrationRows {
 		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
+		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i, Focus: i == a.selected})
 	}
 	return content, geo, hits
 }

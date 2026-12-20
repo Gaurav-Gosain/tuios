@@ -37,10 +37,11 @@ func motionRank(level string) int {
 }
 
 // MotionAllows reports whether motion of the given level may run now: the
-// configured level reaches it and nothing has suppressed animations for the
-// moment (a remote command in flight, a tape being played).
+// configured level reaches it, calm mode and screen reader mode are off, and
+// nothing has suppressed animations for the moment (a remote command in
+// flight, a tape being played).
 func (s *Settings) MotionAllows(level string) bool {
-	if s.AnimationsSuppressed || s.Calm {
+	if s.AnimationsSuppressed || s.Calm || s.ScreenReader {
 		return false
 	}
 	return motionRank(s.Motion) >= motionRank(level)

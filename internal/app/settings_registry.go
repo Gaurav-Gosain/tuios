@@ -100,6 +100,7 @@ var settingLabels = map[string]string{
 	"appearance.niri_hover_reveals":       "Hover reveals column",
 	"appearance.motion":                   "Motion",
 	"appearance.calm":                     "Calm mode",
+	"appearance.screen_reader":            "Screen reader",
 	"appearance.modal_dim":                "Dim behind panels",
 	"appearance.popup_dim":                "Dim behind popups",
 	"appearance.confirm_close":            "Confirm pane close",

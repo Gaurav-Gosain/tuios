@@ -192,8 +192,9 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	for i := start; i < end; i++ {
 		rowY := geo.BodyY + lead + i - start
 		rows = append(rows, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
+			Idx:   i,
+			Focus: i == cfg.Selected && !cfg.Unfocused,
 		})
 	}
 	return content, geo, rows

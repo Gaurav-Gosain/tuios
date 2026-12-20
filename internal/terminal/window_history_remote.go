@@ -231,8 +231,12 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 			})
 		}
 	}
-	r.mu.Lock()
 	w.RUnlockIO()
+	w.LockIO()
+	if held && (w.Terminal == nil || w.Terminal.ScrollbackEpoch() != local) {
+		held = false
+	}
+	r.mu.Lock()
 	stale := !held || (local != want.local && !(r.known && local == r.localEpoch))
 	switch {
 	case err != nil:
@@ -256,6 +260,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 	}
 	r.gen++
 	r.mu.Unlock()
+	w.UnlockIO()
 
 	w.wakeRenderer()
 	if err != nil {

@@ -7139,6 +7139,13 @@ Headless Chromium without a GPU, 1400x900, three runs each:
 With a GPU (`--gpu`) the page keeps WebGL: key to screen p95 16 ms, 5 ms of
 main thread per typed frame.
 
+The wasm size limit is 11.1 MB of brotli. It was 11.0 MB until the screen
+reader work. That work adds 18 KB to the raw wasm and 3 KB to the gzip file.
+The brotli file grew by 58 KB, from 10,961,884 to 11,020,380 bytes. Brotli at
+quality 11 is not proportional on a 62 MB input: a small change in the input
+moves its matches, so the brotli size can move much more than the raw size.
+The limit keeps about 80 KB of room for that.
+
 ## 2026-12 TRP on an impaired link
 
 `tuios connect` (TRP, experimental) against ssh, mosh and Eternal Terminal

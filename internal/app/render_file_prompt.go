@@ -126,8 +126,9 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	for i := range fileConfirmRowCount {
 		y := geo.BodyY + 4 + i
 		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1},
+			Idx:   i,
+			Focus: i == m.filePrompt.List.Cursor,
 		})
 	}
 	return content, geo, hits

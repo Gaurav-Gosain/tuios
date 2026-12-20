@@ -282,6 +282,8 @@ With no theme set, tuios uses the terminal's own colors.
 - `plum`: A muted aubergine with an orchid accent
 - `dune`: Warm sand on a light ground, with a terracotta accent
 - `fjord`: Cold mist on a light ground, with a deep blue accent
+- `high_contrast_dark`: White on black, every colour at 7:1 or more
+- `high_contrast_light`: Black on white, every colour at 7:1 or more
 - `tokyonight`: A clean, dark theme with vibrant colors
 - `dracula`: Dark theme with purple accent
 - `nord`: An arctic, north-bluish color palette

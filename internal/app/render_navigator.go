@@ -163,8 +163,9 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 	for i := nav.list.Scroll; i < end; i++ {
 		y := geo.BodyY + navigatorListTop + (i-nav.list.Scroll)*itemH
 		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.BodyX + 1 + listW, Y1: y + itemH},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: y, X1: geo.BodyX + 1 + listW, Y1: y + itemH},
+			Idx:   i,
+			Focus: i == nav.list.Cursor,
 		})
 	}
 	return content, geo, hits

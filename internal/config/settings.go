@@ -129,6 +129,11 @@ type Settings struct {
 	// See internal/app/calm.go.
 	Calm bool
 
+	// ScreenReader is appearance.screen_reader: the terminal cursor is shown
+	// where the keyboard is when tuios has it, on a panel's selected row or the
+	// focused pane's title. With it off the cursor is parked there hidden.
+	ScreenReader bool `opt:"appearance.screen_reader"`
+
 	// NoAnimationsFlag records --no-animations, so re-applying the config at
 	// runtime keeps the level at none until something sets the level itself
 	// (OS.SetMotion).

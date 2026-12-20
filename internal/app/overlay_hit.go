@@ -10,10 +10,11 @@ import (
 )
 
 type overlayRowHit struct {
-	Rect overlay.Rect
-	Idx  int
-	Dec  overlay.Rect
-	Inc  overlay.Rect
+	Rect  overlay.Rect
+	Idx   int
+	Dec   overlay.Rect
+	Inc   overlay.Rect
+	Focus bool
 }
 
 type overlayPanelHit struct {

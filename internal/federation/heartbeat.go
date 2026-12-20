@@ -21,7 +21,27 @@ const (
 	heartbeatMisses         = 2
 	sleepJump               = 5 * time.Second
 	loadMaxAgeBeats         = 4
+	resumeGrace             = 30 * time.Minute
+	quietDown               = 10 * time.Second
 )
+
+// Resumer is a StreamLink that resumes its session on a new connection by
+// itself, so a lost connection keeps the link and its streams.
+type Resumer interface {
+	// Reconnect drops the connection so the link connects again now.
+	Reconnect()
+	// Down is how long the link has had no connection, or zero.
+	Down() time.Duration
+}
+
+func resumerOf(m linkStreams) Resumer {
+	if s, ok := m.(streamLinks); ok {
+		if r, ok := s.StreamLink.(Resumer); ok {
+			return r
+		}
+	}
+	return nil
+}
 
 type sleepWatch struct{ last time.Time }
 
@@ -61,6 +81,8 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 	t := time.NewTimer(l.opts.Heartbeat)
 	defer t.Stop()
 	misses := 0
+	res := resumerOf(m)
+	shownDown := false
 	for {
 		asked := false
 		select {
@@ -76,6 +98,10 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			t.Stop()
 		}
 		woke := clock.slept()
+		if res != nil && woke {
+			l.logf("host %s: the computer woke from sleep, so the link connects again and resumes its session.", l.host.Name)
+			res.Reconnect()
+		}
 		if !asked && !woke && misses == 0 && !l.loadStale() {
 			if next := m.quietCheckIn(l.opts.Heartbeat); next > 0 {
 				t.Reset(next)
@@ -93,6 +119,11 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 		}
 		if ok || m.readSince(start) {
 			misses = 0
+			if shownDown {
+				shownDown = false
+				l.logf("host %s: the link resumed its session.", l.host.Name)
+				l.set(StatusUp, "The host is answering.", "")
+			}
 			t.Reset(l.opts.Heartbeat)
 			continue
 		}
@@ -100,6 +131,20 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 		if !woke && !asked && misses < heartbeatMisses {
 			t.Reset(heartbeatRetry)
 			continue
+		}
+		if res != nil {
+			if down := res.Down(); down < resumeGrace {
+				if down == 0 {
+					l.logf("host %s: a ping got no answer, so the link connects again and resumes its session.", l.host.Name)
+					res.Reconnect()
+				} else if down >= quietDown && !shownDown {
+					shownDown = true
+					l.set(StatusReconnecting, "The host does not answer. tuios is connecting again and keeps the open work.", "")
+				}
+				misses = 0
+				t.Reset(heartbeatRetry)
+				continue
+			}
 		}
 		select {
 		case <-ctx.Done():

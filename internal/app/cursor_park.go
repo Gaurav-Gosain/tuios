@@ -123,15 +123,27 @@ func (p *cursorPark) set(cur *tea.Cursor, visible bool) {
 }
 
 func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
+	if c := m.menuCaret; m.ContextMenu != nil && c != nil && (m.cursorPark != nil || m.Settings.ScreenReader) {
+		return tea.NewCursor(c.X, c.Y), m.Settings.ScreenReader
+	}
+	if m.Renaming() && len(m.OverlayHits) == 0 && (m.cursorPark != nil || m.Settings.ScreenReader) {
+		return tea.NewCursor(m.renameCaret.X, m.renameCaret.Y), m.Settings.ScreenReader
+	}
 	cur, hidden := m.paneCursor()
 	if cur != nil && !hidden {
 		return cur, true
 	}
-	if m.cursorPark == nil {
+	if m.cursorPark == nil && !m.Settings.ScreenReader {
 		return nil, false
 	}
 	if c := m.draftCaret(); c != nil {
-		return c, false
+		return c, m.Settings.ScreenReader
+	}
+	if c := m.focusCaret(); c != nil {
+		return c, m.Settings.ScreenReader
+	}
+	if m.cursorPark == nil {
+		return nil, false
 	}
 	return cur, false
 }
