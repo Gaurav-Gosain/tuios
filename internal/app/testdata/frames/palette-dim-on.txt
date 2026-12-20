@@ -161,7 +161,7 @@
   8-8 w1 fg=#fffaf1 bg=#495064 ul=- a=0 u=0 link=""
   9-21 w1 fg=#fffaf1 bg=#495064 ul=- a=1 u=0 link=""
   22-80 w1 fg=#fffaf1 bg=#495064 ul=- a=0 u=0 link=""
-  81-91 w1 fg=#fffaf1 bg=#575e72 ul=- a=0 u=0 link=""
+  81-91 w1 fg=#fffaf1 bg=#61697d ul=- a=0 u=0 link=""
   92-93 w1 fg=#fffaf1 bg=#495064 ul=- a=0 u=0 link=""
   94-94 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   95-98 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
