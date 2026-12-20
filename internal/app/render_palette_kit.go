@@ -111,7 +111,7 @@ func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width
 	var rows []overlayRowHit
 	for y := range h {
 		if it := p.ItemAt(y); it >= 0 {
-			rows = append(rows, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: w, Y1: y + 1}, Idx: it})
+			rows = append(rows, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: w, Y1: y + 1}, Idx: it, Focus: it == m.paletteList.Cursor})
 		}
 	}
 	return content, geo, rows

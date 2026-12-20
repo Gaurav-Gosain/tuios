@@ -47,8 +47,8 @@ func badgeStyle(badgeBg color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(theme.ContrastText(badgeBg)).Background(badgeBg)
 }
 
-func titleBadgeText(windowName, agentState string, badgeBg color.Color) string {
-	nameStyle := badgeStyle(badgeBg)
+func titleBadgeText(windowName, agentState string, badgeBg color.Color, focused bool) string {
+	nameStyle := focusMark(badgeStyle(badgeBg), focused)
 	glyph := agentStateIndicator(agentState)
 	if glyph == "" || !strings.HasPrefix(windowName, glyph) {
 		return nameStyle.Render(" " + windowName + " ")
@@ -76,20 +76,27 @@ func borderRowGlyphs(isTop bool, s *config.Settings) (fill, cornerLeft, cornerRi
 	return s.GetWindowBorderBottom(), s.GetWindowBorderBottomLeft(), s.GetWindowBorderBottomRight()
 }
 
-func windowTitleBadge(windowName, agentState string, col color.Color, s *config.Settings) string {
+func windowTitleBadge(windowName, agentState string, col color.Color, focused bool, s *config.Settings) string {
 	switch s.WindowTitleStyle {
 	case "tab":
-		return titleBadgeText(windowName, agentState, col)
+		return titleBadgeText(windowName, agentState, col, focused)
 	case "plain":
-		return titlePlainText(windowName, agentState, col)
+		return titlePlainText(windowName, agentState, col, focused)
 	}
 	return sgrFg(col, s.GetWindowPillLeft()) +
-		titleBadgeText(windowName, agentState, col) +
+		titleBadgeText(windowName, agentState, col, focused) +
 		sgrFg(col, s.GetWindowPillRight())
 }
 
-func titlePlainText(windowName, agentState string, col color.Color) string {
-	nameStyle := lipgloss.NewStyle().Foreground(col)
+func focusMark(st lipgloss.Style, focused bool) lipgloss.Style {
+	if !focused {
+		return st
+	}
+	return st.Bold(true).Underline(theme.Depth() == chromekit.Depth16)
+}
+
+func titlePlainText(windowName, agentState string, col color.Color, focused bool) string {
+	nameStyle := focusMark(lipgloss.NewStyle().Foreground(col), focused)
 	glyph := agentStateIndicator(agentState)
 	if glyph == "" || !strings.HasPrefix(windowName, glyph) {
 		return nameStyle.Render(" " + windowName + " ")
@@ -293,7 +300,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 
 	badge := ""
 	if titlePos == "top" && windowName != "" {
-		badge = windowTitleBadge(windowName, markState, m.titleInk(window, color), &m.Settings)
+		badge = windowTitleBadge(windowName, markState, m.titleInk(window, color), m.GetFocusedWindow() == window, &m.Settings)
 	}
 	badge += ownerTag
 	row := layoutBorderRow(badge, buttons, width, color, true, &m.Settings)
@@ -308,7 +315,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 	}
 
 	if titlePos == "bottom" && windowName != "" {
-		bottomBorder = renderTitleBadge(windowName, markState, width, color, m.titleInk(window, color), false, &m.Settings)
+		bottomBorder = renderTitleBadge(windowName, markState, width, color, m.titleInk(window, color), m.GetFocusedWindow() == window, false, &m.Settings)
 	} else if scrollIndicator != "" {
 		indicatorStyle := lipgloss.NewStyle().Foreground(theme.ScrollIndicator()).Bold(true)
 		indicator := indicatorStyle.Render(scrollIndicator)
@@ -329,7 +336,7 @@ func (m *OS) titleInk(window *terminal.Window, border color.Color) color.Color {
 	return theme.UI().FgDim
 }
 
-func renderTitleBadge(windowName, agentState string, width int, color, ink color.Color, isTop bool, s *config.Settings) string {
+func renderTitleBadge(windowName, agentState string, width int, color, ink color.Color, focused, isTop bool, s *config.Settings) string {
 	style := lipgloss.NewStyle()
 	borderStyle := style.Foreground(color)
 
@@ -339,7 +346,7 @@ func renderTitleBadge(windowName, agentState string, width int, color, ink color
 		return borderStyle.Render(cornerLeft + strings.Repeat(borderChar, width) + cornerRight)
 	}
 
-	nameBadge := windowTitleBadge(windowName, agentState, ink, s)
+	nameBadge := windowTitleBadge(windowName, agentState, ink, focused, s)
 	badgeWidth := lipgloss.Width(nameBadge)
 	totalPadding := width - badgeWidth
 

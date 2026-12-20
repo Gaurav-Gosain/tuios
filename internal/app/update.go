@@ -416,6 +416,10 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, cmd)
 	}
 
+	if cmd := m.startA11y(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+
 	if cmd := m.startConfigWatch(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
@@ -1489,6 +1493,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = false
 		return m, nil
 
+	case a11yReadyMsg:
+		m.handleA11yReady(msg)
+		m.renderSkipped = false
+		return m, nil
 	case NotificationMsg:
 		if msg.Bell {
 			if msg.WindowID != "" {
@@ -2579,6 +2587,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case hostReconnectResultMsg:
 		return m, m.handleHostReconnectResult(msg)
+
+	case hostDropNoticeMsg:
+		return m, m.handleHostDropNotice(msg)
 
 	case SessionEndedMsg:
 		if m.restart.running() {

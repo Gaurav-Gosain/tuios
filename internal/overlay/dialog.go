@@ -308,6 +308,24 @@ func FieldLine(before, at, after string, width int, bg, fg color.Color) string {
 	return text.Render(before) + Cursor(caret, bg, fg) + text.Render(after)
 }
 
+// FieldCaretCol is the column, from the field's left edge, where FieldLine
+// draws the caret for the same before, at and width. A host parks the terminal
+// cursor there so a screen reader can follow the caret.
+func FieldCaretCol(before, at string, width int) int {
+	if width <= 0 {
+		return 0
+	}
+	if at == "" {
+		at = " "
+	}
+	room := width - ansi.StringWidth(at)
+	for room >= 0 && ansi.StringWidth(before) > room && before != "" {
+		_, size := firstRune(before)
+		before = before[size:]
+	}
+	return ansi.StringWidth(before)
+}
+
 // FieldLineSelect is FieldLine for a field with text selected: text, the
 // caret's byte offset into it, and the selection's byte offsets [lo, hi). Every
 // selected cell wears selBg with selFg, at 16 colours (selBg NoColor) in

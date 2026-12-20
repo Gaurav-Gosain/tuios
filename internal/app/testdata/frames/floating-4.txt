@@ -162,7 +162,7 @@
   99-99 w1 fg=#cb6784 bg=- ul=- a=0 u=0 link=""
 14|╰──────────────────── test ────────────────────╯╰──────────────────── test ────────────────────╯
   0-21 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
-  22-27 w1 fg=#201f26 bg=#c6ffc1 ul=- a=0 u=0 link=""
+  22-27 w1 fg=#201f26 bg=#c6ffc1 ul=- a=1 u=0 link=""
   28-49 w1 fg=#c6ffc1 bg=- ul=- a=0 u=0 link=""
   50-71 w1 fg=#cb6784 bg=- ul=- a=0 u=0 link=""
   72-77 w1 fg=#201f26 bg=#cb6784 ul=- a=0 u=0 link=""

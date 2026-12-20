@@ -165,3 +165,43 @@ func TestTheSamePanesAreKeptAcrossAReconnect(t *testing.T) {
 		t.Error("ASSERTION: an attach that returned no state is treated as an unchanged session")
 	}
 }
+
+// TestAShortDropShowsNoNotice is the grace on the drop notice. A link that
+// comes back within a few seconds, as after a wake from sleep, must not
+// raise a warning: the notice waits for hostDropNoticeGrace, and only a
+// reconnect still running then shows it.
+//
+// How it could pass wrongly: the notice could be dropped for good. The
+// test fires the grace tick and checks the warning appears then.
+func TestAShortDropShowsNoNotice(t *testing.T) {
+	win := newTestWindow(t, "recon-0004", 40, 10)
+	m := newTestOS(win)
+	m.Settings = config.Global
+	m.AttachedHost = "oci"
+	m.SessionName = "work"
+	m.hostReturn = "home"
+	m.Width, m.Height = 80, 24
+	dropped := func() bool {
+		for _, n := range m.Notifications {
+			if strings.Contains(n.Message, "The link to oci dropped") {
+				return true
+			}
+		}
+		return false
+	}
+
+	if cmd := m.beginHostReconnect(errors.New("the pipe closed")); cmd == nil {
+		t.Fatal("a dropped link started no attempt to get it back")
+	}
+	if dropped() {
+		t.Fatal("ASSERTION: the drop notice shows at once, before the grace")
+	}
+	m.handleHostDropNotice(hostDropNoticeMsg{gen: m.hostReconnect.gen + 1})
+	if dropped() {
+		t.Fatal("ASSERTION: a grace tick of an older reconnect raised the notice")
+	}
+	m.handleHostDropNotice(hostDropNoticeMsg{gen: m.hostReconnect.gen})
+	if !dropped() {
+		t.Fatal("ASSERTION: a reconnect still running after the grace shows no notice")
+	}
+}
