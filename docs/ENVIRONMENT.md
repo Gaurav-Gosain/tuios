@@ -39,6 +39,7 @@ Set these in the shell that starts tuios, or in the environment of a service.
 | `TUIOS_HARNESS_DIR` | A folder of harness manifests to read, in place of the user folder under the XDG config home. |
 | `TUIOS_KITTY_ANIMATION` | 1 or 0 forces the host's kitty animation support on or off, in place of what tuios detects. |
 | `TUIOS_KITTY_GRAPHICS` | 1 or 0 forces the host's kitty graphics support on or off, in place of what tuios detects. |
+| `TUIOS_KITTY_MEDIUM` | 0 sends each image to the host terminal as base64, also when the terminal reads images from shared memory or a temporary file. |
 | `TUIOS_KITTY_PLACEHOLDERS` | 1 or 0 forces the host's unicode placeholder support on or off, in place of what tuios detects. |
 | `TUIOS_NO_DAEMON` | Set to 1 to run in one process with no daemon, as --standalone does, for a shell that has to keep working. |
 | `TUIOS_NO_DAEMON_APP` | Set to 1 to start the daemon directly even when the desktop app is installed. |

@@ -296,6 +296,8 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		return err
 	}
 
+	defer app.SweepKittyTempMedia()
+
 	local := host == "" && connectedRemote == ""
 	var probe session.NestProbe
 	if local && session.NestProbeSafe(os.Getenv("TERM")) {

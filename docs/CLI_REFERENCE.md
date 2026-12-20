@@ -8873,6 +8873,13 @@ as VS Code or Netcatty. That terminal cannot clear an image, so tuios draws
 images as block glyphs. Set `TUIOS_KITTY_GRAPHICS=1` or
 `TUIOS_SIXEL_GRAPHICS=1` to turn a protocol on again.
 
+### `TUIOS_KITTY_MEDIUM`
+
+A terminal on the same machine, such as kitty or Ghostty, can read an image
+from shared memory or a temporary file. tuios asks the terminal, and then
+sends a large image that way in place of base64. Set `TUIOS_KITTY_MEDIUM=0`
+to send every image as base64.
+
 
 ### `$SHELL`
 

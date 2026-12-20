@@ -27,6 +27,7 @@ func dropCellBoundGraphics(caps *HostCapabilities, response string, getenv func(
 	caps.CellBoundImages = true
 	caps.KittyGraphics = false
 	caps.KittyFileTransfer = false
+	caps.KittyTempMedium = 0
 	caps.KittyAnimation = false
 	caps.KittyPlaceholders = false
 	caps.HostPlaceholders = false
@@ -51,6 +52,7 @@ func (m *OS) handleHostVersion(msg tea.Msg) bool {
 	if !caps.KittyPinned {
 		caps.KittyGraphics = false
 		caps.KittyFileTransfer = false
+		caps.KittyTempMedium = 0
 		caps.KittyAnimation = false
 		caps.KittyPlaceholders = false
 		m.KittyPassthrough.disableForHost()

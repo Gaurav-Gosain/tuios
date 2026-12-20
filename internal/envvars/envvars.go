@@ -145,6 +145,7 @@ var All = []Var{
 	{"TUIOS_SERVER", Setting, "The name of the daemon to use when --server does not name one. Each name has its own socket and saved sessions.", "internal/serverscope, internal/service"},
 	{"TUIOS_SESSION", Pane, "The name of the session the pane belongs to. A command run in the pane uses it as the default session.", "internal/guestenv sets it; cmd/tuios reads it"},
 	{"TUIOS_SESSION_REMOTE", Pane, "Set when the session is on another machine.", "internal/guestenv sets it"},
+	{"TUIOS_KITTY_MEDIUM", Setting, "0 sends each image to the host terminal as base64, also when the terminal reads images from shared memory or a temporary file.", "internal/app/capabilities.go"},
 	{"TUIOS_SIXEL_GRAPHICS", Setting, "1 or 0 forces the host's sixel support on or off, in place of what tuios detects.", "internal/app/capabilities.go, internal/server"},
 	{"TUIOS_SOCKET", Pane, "The path of the daemon's socket. A tuios command in the pane connects there.", "internal/guestenv sets it; cmd/tuios, internal/herdrplugin read it"},
 	{"TUIOS_SSH", Setting, "The ssh program tuios runs for another machine, in place of ssh.", "cmd/tuios/host_sync.go, internal/federation"},

@@ -39,6 +39,11 @@ type HostCapabilities struct {
 	// a direct (t=d) transmission, and tells guests that file media are
 	// unsupported so they stream instead.
 	KittyFileTransfer bool
+	// KittyTempMedium is 's' when the host terminal reads an image from a
+	// shared memory object (t=s), 't' when it reads one from a temporary file
+	// (t=t), and 0 when it reads neither. The passthrough then hands a large
+	// image over in that medium in place of base64.
+	KittyTempMedium byte
 	// KittyAnimation reports whether the host terminal implements the kitty
 	// animation protocol, specifically an a=f frame edit of an image that is
 	// already on screen.
@@ -347,6 +352,12 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 		fmt.Fprintf(&q, "\x1b_Gi=2,a=q,t=f,f=24,s=1,v=1;%s\x1b\\",
 			base64.StdEncoding.EncodeToString([]byte(probeFile)))
 	}
+	medium, mediumPath, mediumName, mediumErr := writeKittyMediumProbe()
+	if mediumErr == nil {
+		defer func() { _ = os.Remove(mediumPath) }()
+		fmt.Fprintf(&q, "\x1b_Gi=5,a=q,t=%c,f=24,s=1,v=1;%s\x1b\\",
+			medium, base64.StdEncoding.EncodeToString([]byte(mediumName)))
+	}
 	writeAnimationProbe(&q)
 	writeFontQuery(&q)
 	writePaletteQuery(&q)
@@ -360,6 +371,9 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 
 	parsePixelGeometry(caps, response)
 	parseGraphicsSupport(caps, response, probeFileErr == nil)
+	if mediumErr == nil && caps.KittyGraphics && kittyProbeOK(response, kittyMediumProbeID) {
+		caps.KittyTempMedium = medium
+	}
 	parseHostFont(caps, response)
 	parseHostPalette(caps, response)
 	caps.HostPlaceholders = hostDrawsPlaceholders(response)
@@ -640,6 +654,10 @@ func applyEnvironmentOverrides(caps *HostCapabilities) {
 		caps.KittyAnimation = true
 	case "0":
 		caps.KittyAnimation = false
+	}
+
+	if os.Getenv("TUIOS_KITTY_MEDIUM") == "0" {
+		caps.KittyTempMedium = 0
 	}
 
 	applyCellSizeOverride(caps, os.Getenv("TUIOS_CELL_SIZE"))

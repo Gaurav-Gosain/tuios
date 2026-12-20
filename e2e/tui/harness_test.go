@@ -279,7 +279,7 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 			t.Fatalf("start: mkdir %s: %v", dir, err)
 		}
 	}
-	env = append(env, "SHELL=/bin/sh", "ENV=", "PS1=$ ")
+	env = append(env, "SHELL=/bin/sh", "ENV=", "PS1=$ ", "TUIOS_KITTY_MEDIUM=0")
 	if !o.daemonDefault {
 		env = append(env, "TUIOS_NO_DAEMON=1")
 	}

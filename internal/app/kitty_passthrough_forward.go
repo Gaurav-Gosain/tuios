@@ -1042,7 +1042,25 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 	})
 }
 
+func (kp *KittyPassthrough) tempMedium() byte {
+	if kp.inlineGraphics || kp.remoteClient {
+		return 0
+	}
+	return kp.hostCaps().KittyTempMedium
+}
+
 func (kp *KittyPassthrough) buildInlineChunks(hostID uint32, format vt.KittyGraphicsFormat, compression vt.KittyGraphicsCompression, width, height int, raw []byte) []byte {
+	if m := kp.tempMedium(); m != 0 && len(raw) >= kittyTempMediumMin {
+		if name, ok := writeKittyTempMedium(m, raw); ok {
+			out := fmt.Appendf(nil, "\x1b_Ga=t,t=%c,i=%d,f=%d,s=%d,v=%d,S=%d,q=2", m, hostID, format, width, height, len(raw))
+			if compression == vt.KittyCompressionZlib {
+				out = append(out, ",o=z"...)
+			}
+			out = append(out, ';')
+			out = base64.StdEncoding.AppendEncode(out, []byte(name))
+			return append(out, "\x1b\\"...)
+		}
+	}
 	encoded := base64.StdEncoding.EncodeToString(raw)
 	const chunkSize = 4096
 	var out bytes.Buffer

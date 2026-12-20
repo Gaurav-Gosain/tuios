@@ -23044,6 +23044,29 @@ Run on 2026-12-21 on Linux, real backend, over main at dfe659df6 with the change
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImageAfterFarHistory$' .
 ```
 
+## Kitty temp medium
+
+`TestKittyImageGoesToALocalTerminalInAFile` (`kitty_temp_medium_test.go`) shows a 128000 byte raw image on a host terminal that answers the client's medium query (`i=5`) and reads the named file the way kitty does: it reads the file, removes it, and draws it. The picture must have the source pixels, the file must come in the medium, and the host must get no base64 payload of the image. The harness turns the medium off for every other test with `TUIOS_KITTY_MEDIUM=0`, because the tuitest emulator answers the query too.
+
+Run on 2026-12-21 on Linux, real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client never uses the medium | `tempMedium` in `internal/app/kitty_passthrough_forward.go` returns 0 | "the image never reached the host terminal in a file ... files read 0, base64 payload 170844 bytes" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyImageGoesToALocalTerminalInAFile
+
+`plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A pane does not get the plugin-ui state | the `PluginUI` check cut from `eventInScope` | `TestPluginUIEventForThePersonsClient`: "a pane's subscription got the plugin-ui state" | **caught** |
+| A subscription gets the state at once | the preface event cut from `verbSubscribe` | `TestPluginUIEventForThePersonsClient`: "a subscription to plugin-ui got no state at once" | **caught** |
+| A change of the waiting plugins is an event | the `publishPluginUI` call cut from `notePluginAsks` | `TestPluginUIEventForThePersonsClient`: "after the allow the plugin-ui event still lists a plugin, or none came" | **caught** |
+| A presence with dialogs counts as a client that shows them | the presence clause cut from `dialogClients` | `TestPanePluginConfirmShownByAPresence`: "the install did not wait for the presence's dialog" | **caught** |
+| A presence without dialogs does not count, and an answer without upgrade_dialog is refused | in the test | checked on every run | **in the test** |
+
 ## Plugin UI for a client without an attach
 
 `plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:
