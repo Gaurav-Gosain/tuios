@@ -139,14 +139,14 @@ func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
 	if c := m.draftCaret(); c != nil {
 		return c, m.Settings.ScreenReader
 	}
+	if c := m.quickLookCaretCursor(); c != nil {
+		return c, m.Settings.ScreenReader
+	}
 	if c := m.focusCaret(); c != nil {
 		return c, m.Settings.ScreenReader
 	}
 	if m.cursorPark == nil {
 		return nil, false
-	}
-	if c := m.quickLookCaretCursor(); c != nil {
-		return c, false
 	}
 	return cur, false
 }
