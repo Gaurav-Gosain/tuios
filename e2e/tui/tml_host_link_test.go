@@ -179,7 +179,7 @@ func TestTMLSurfacesCrossAHostLink(t *testing.T) {
 		t.Fatalf("patch the far sidebar while the link is down: %v\n%s", err, out)
 	}
 	saveTMLFrame(t, term, "4-link-down")
-	if err := term.WaitForText("The link to build is back", 60*time.Second); err != nil {
+	if err := waitLinkBack(term, 60*time.Second); err != nil {
 		t.Fatalf("the client never got the link back: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -212,7 +212,7 @@ func TestTMLSurfacesCrossAHostLink(t *testing.T) {
 		t.Fatalf("the local set did not draw while the link was down: %v\n%s", err, term.Snapshot())
 	}
 	saveTMLFrame(t, term, "7-set-while-down")
-	if err := term.WaitForText("The link to build is back", 60*time.Second); err != nil {
+	if err := waitLinkBack(term, 60*time.Second); err != nil {
 		t.Fatalf("the client never got the link back again: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
