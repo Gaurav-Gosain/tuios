@@ -61,6 +61,7 @@ func (m *OS) handleLateKittyProbe(msg tea.Msg) bool {
 func (m *OS) enableLateKitty() {
 	caps := m.hostCaps()
 	caps.KittyGraphics = true
+	caps.KittyPlaceholders = caps.HostPlaceholders
 	if kp := m.KittyPassthrough; kp != nil {
 		kp.mu.Lock()
 		kp.enabled = true
