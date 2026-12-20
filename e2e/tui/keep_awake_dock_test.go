@@ -171,7 +171,7 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	card := image.Rect(cols/2-16, rows/2-10, cols/2+16, rows/2+10)
 	for i := 0; i < 20 && strings.Contains(term.Screen().Text(), "while a pane is busy"); i++ {
 		awakePNG(t, term.Screen(), dir, fmt.Sprintf("3-animation-%02d", i), card)
-		time.Sleep(90 * time.Millisecond)
+		pause(t, "space the animation frames out over its 1.5 seconds", 90*time.Millisecond)
 	}
 	waitGone(t, term, "the coffee animation after it ends", "while a pane is busy")
 	if st := keepAwakeJSON(t, base); st["mode"] != "busy" {
