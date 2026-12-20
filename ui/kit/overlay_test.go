@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -644,6 +645,30 @@ func TestSolidButtonsReadAt16(t *testing.T) {
 			s := f.Buf.Tab.StyleOf(f.Buf.At(2, 0).Style)
 			if s.Attrs&cell.Reverse == 0 || s.Bg != cell.Default || s.Fg == cell.Default {
 				t.Fatalf("kind %v state %v: label style %+v, want reverse video on the family colour", kind, st, s)
+			}
+		}
+	}
+}
+
+// TestPaletteHidesThePage opens the palette over a page of text. From the
+// first frame of the enter, no page glyph shows ink inside the palette box.
+func TestPaletteHidesThePage(t *testing.T) {
+	p := newPalette()
+	for ms := 16; ms <= 200; ms += 16 {
+		f := overlayFrame(token.TrueColor)
+		f.Begin(t0.Add(time.Duration(ms) * time.Millisecond))
+		for y := range f.Buf.H {
+			f.Text(0, y, strings.Repeat("#", f.Buf.W), f.Style(ui.TextStrong, 0), f.Buf.W)
+		}
+		p.Draw(f, f.Rect())
+		r := p.rect
+		for y := r.Y; y < r.Y+r.H; y++ {
+			for x := r.X; x < r.X+r.W; x++ {
+				c := f.Buf.At(x, y)
+				st := f.Buf.Tab.StyleOf(c.Style)
+				if c.Rune == '#' && st.Fg != st.Bg {
+					t.Fatalf("%d ms: page glyph shows at %d,%d inside the palette", ms, x, y)
+				}
 			}
 		}
 	}

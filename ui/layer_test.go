@@ -78,3 +78,45 @@ func TestBlendFlatCuts(t *testing.T) {
 		}
 	}
 }
+
+// TestBlendKeepsGlyphsWhole fades a toast over a line of text. At every
+// alpha the cells that differ all show the old glyphs or all show the new
+// ones, so the two texts never splice into one word.
+func TestBlendKeepsGlyphsWhole(t *testing.T) {
+	under, over := "Build passed", "  cells ok  "
+	for k := 0; k <= 20; k++ {
+		a := float64(k) / 20
+		f := NewFrame(12, 1, fitted(t, token.TrueColor))
+		f.Begin(time.Now())
+		f.Text(0, 0, under, f.Style(TextInk, 0), 12)
+		l := f.Layer(f.Rect())
+		f.FillSlot(f.Rect(), Surface, 0)
+		f.Text(0, 0, over, f.Style(TextStrong, 0), 12)
+		f.Blend(l, a)
+		got := make([]rune, 12)
+		for x := range got {
+			got[x] = rune(f.Buf.At(x, 0).Rune)
+			if got[x] == 0 {
+				got[x] = ' '
+			}
+		}
+		oldSide, newSide := false, false
+		for x, r := range []rune(under) {
+			n := []rune(over)[x]
+			if r == n {
+				continue
+			}
+			switch got[x] {
+			case r:
+				oldSide = oldSide || r != ' '
+			case n:
+				newSide = newSide || n != ' '
+			default:
+				t.Fatalf("alpha %.2f: cell %d shows %q, want %q or %q", a, x, got[x], r, n)
+			}
+		}
+		if oldSide && newSide {
+			t.Errorf("alpha %.2f shows %q, a mix of %q and %q", a, string(got), under, over)
+		}
+	}
+}

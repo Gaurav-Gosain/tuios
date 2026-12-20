@@ -33,18 +33,18 @@ type blendKey struct {
 
 const (
 	blendColour = iota
-	blendNew
-	blendOld
 	blendNewCross
 	blendOldCross
 )
 
 // Blend shows what was drawn in l since Layer at opacity alpha over what
 // was under it: alpha 1 leaves the new cells, 0 puts the old ones back.
-// Backgrounds mix, and a glyph fades toward the mixed background. Where
-// both have a glyph, the old one fades out over the first half and the new
-// one in over the second. At 16 colours and below nothing can mix, so the
-// new cells show from alpha one half.
+// Backgrounds mix over the whole range. Glyphs never mix: below one half
+// every cell shows its old glyph, gone by one quarter, and from one half
+// every cell shows its new glyph, fading in. So the text of the two layers
+// is never spliced together, and the text under an opening layer leaves
+// at once. At 16 colours and below nothing can mix, so the new cells show
+// from alpha one half.
 func (f *Frame) Blend(l Layer, alpha float64) {
 	k := int(alpha*blendSteps + 0.5)
 	if k >= blendSteps || l.r.Empty() || l.at+l.r.W*l.r.H > len(f.under) {
@@ -71,25 +71,15 @@ func (f *Frame) Blend(l Layer, alpha float64) {
 				}
 				continue
 			}
-			whole := was.Width != 1 || now.Width != 1 || (was.Flags|now.Flags)&^cell.FlagCluster != 0
 			mode := uint8(blendColour)
-			oldHas, newHas := !blank(was), !blank(now)
-			switch {
-			case whole:
-				mode = blendNew
-				if 2*k < blendSteps {
-					mode = blendOld
+			if 2*k >= blendSteps {
+				if !blank(now) {
+					mode = blendNewCross
 				}
-			case newHas && oldHas && 2*k >= blendSteps:
-				mode = blendNewCross
-			case newHas && oldHas:
-				mode = blendOldCross
-			case newHas:
-				mode = blendNew
-			case oldHas:
-				mode = blendOld
-			}
-			if mode == blendOld || mode == blendOldCross {
+			} else {
+				if !blank(was) {
+					mode = blendOldCross
+				}
 				now.Rune, now.Width, now.Flags = was.Rune, was.Width, was.Flags
 			}
 			now.Style = f.blendStyle(blendKey{was: was.Style, now: row[x].Style, k: uint8(k), mode: mode})
@@ -114,14 +104,12 @@ func (f *Frame) blendStyle(key blendKey) uint16 {
 	var src cell.Style
 	var s float64
 	switch key.mode {
-	case blendNew, blendColour:
+	case blendColour:
 		src, s = n, a
-	case blendOld:
-		src, s = o, 1-a
 	case blendNewCross:
 		src, s = n, 2*a-1
 	case blendOldCross:
-		src, s = o, 1-2*a
+		src, s = o, max(0, 1-4*a)
 	}
 	if key.mode != blendColour {
 		out = src
