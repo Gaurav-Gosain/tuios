@@ -43,6 +43,7 @@ type Manager struct {
 	hostGraphicsBits    atomic.Uint32
 	cellSource          atomic.Pointer[func(sessionID string) (w, h int, ok bool)]
 	dirEnvSource        atomic.Pointer[func(dir string) []string]
+	spawnHookSource     atomic.Pointer[spawnHookFunc]
 	herdrSocket         atomic.Pointer[string]
 	herdrMode           atomic.Pointer[string]
 	herdrBin            atomic.Pointer[string]
@@ -401,6 +402,7 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	}
 	if cfg.DirEnv == nil {
 		cfg.DirEnv = m.dirEnv
+		cfg.SpawnHook = m.spawnHook
 	}
 	if cfg.HostGraphics == nil {
 		cfg.HostGraphics = m.hostGraphics

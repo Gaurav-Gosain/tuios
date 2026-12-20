@@ -164,7 +164,7 @@ type Command struct {
 // plugin of files only, such as themes. It needs no approval to load.
 func (p *Plugin) RunsNothing() bool {
 	return len(p.Build) == 0 && len(p.Startup) == 0 && len(p.Actions) == 0 && len(p.Panes) == 0 &&
-		len(p.Events) == 0 && len(p.LinkHandlers) == 0 && len(p.Grants) == 0 && len(p.Previewers) == 0
+		len(p.Events) == 0 && len(p.LinkHandlers) == 0 && len(p.Grants) == 0 && len(p.Previewers) == 0 && len(p.Spawn) == 0
 }
 
 // Previewer is one [[previewer]] entry: a command quick look runs for the
@@ -253,6 +253,9 @@ type Plugin struct {
 	Startup         []Command     `json:"startup,omitempty"`
 	Actions         []Action      `json:"actions,omitempty"`
 	Events          []EventHook   `json:"events,omitempty"`
+	// Spawn are the spawn hooks of a native plugin: commands that may change
+	// the program, arguments, folder and variables of a new shell pane.
+	Spawn []Command `json:"spawn,omitempty"`
 	Panes           []Pane        `json:"panes,omitempty"`
 	LinkHandlers    []LinkHandler `json:"link_handlers,omitempty"`
 	Source          Source        `json:"source"`

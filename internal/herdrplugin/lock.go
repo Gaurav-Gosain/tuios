@@ -276,6 +276,10 @@ func TrustHash(source string, p *Plugin, grants []string) string {
 		put('e', append([]string{e.On}, e.Command...)...)
 		put('P', e.Platforms...)
 	}
+	for _, w := range p.Spawn {
+		put('w', w.Command...)
+		put('P', w.Platforms...)
+	}
 	for _, a := range p.Actions {
 		put('a', append([]string{a.ID}, a.Command...)...)
 		put('P', a.Platforms...)

@@ -23204,3 +23204,22 @@ Run on 2026-11-25 on Linux, real backend. Each control is a local build of the b
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^TestHoverHelpExplains(EachMeter|ThePaneOnTop)$' .
 ```
+
+## Approved .tuios-env files and spawn hooks
+
+A shell pane gets the variables of a `.tuios-env` file only after the person approves its exact bytes. A process plugin can change a new shell pane with a spawn hook, within 200 ms.
+
+Run on 2026-12-20 on Linux, real backend. Each control is a local build with one change. It is not committed.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| `Store.Approved` checks the path only, not the hash and the bytes | `TestDirEnvNeedsApproval` | "an edit did not cancel the approval: G=changed P=unset" | **caught** |
+| The manager does not give sessions the spawn hook | `TestSpawnHookChangesTheShell` | "pane 0 did not get the change of the hook: H=unset D=here W=cwd" | **caught** |
+| `SpawnLimit` is 20 s instead of 200 ms | `TestSpawnHookChangesTheShell` | "a slow hook held the pane for 20.279110627s" | **caught** |
+
+The unit tests `TestHostileFileNeedsApproval` and `TestChangeBetweenViewAndApprove` in `internal/direnv` fail on the first control too.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -v -run '^(TestDirEnvNeedsApproval|TestSpawnHookChangesTheShell)$' .
+```

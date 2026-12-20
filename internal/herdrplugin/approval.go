@@ -178,6 +178,9 @@ func CodeHash(p *Plugin) string {
 	for _, e := range p.Events {
 		argvs = append(argvs, e.Command)
 	}
+	for _, w := range p.Spawn {
+		argvs = append(argvs, w.Command)
+	}
 	for _, x := range p.Panes {
 		argvs = append(argvs, x.Command)
 	}

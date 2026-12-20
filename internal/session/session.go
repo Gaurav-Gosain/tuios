@@ -42,6 +42,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/panescope"
@@ -1626,6 +1627,9 @@ type SessionConfig struct {
 	// shell in dir gets, nil for none. The manager stamps it. See
 	// dir_env.go.
 	DirEnv func(dir string) []string
+	// SpawnHook runs the spawn hooks of process plugins for a new shell
+	// pane. ok is false when nothing changes.
+	SpawnHook func(plan herdrplugin.SpawnPlan) (change herdrplugin.SpawnChange, ok bool)
 	// HostGraphics returns the graphics of the daemon's most recent client,
 	// which a session no client has attached to tells its shells. The
 	// manager stamps it. See Manager.noteHostGraphics.
@@ -2060,6 +2064,45 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		s.noteStartDir(sp.windowID, dir)
 	}
 
+	shell, missingShell := s.resolveShell()
+	if missingShell != "" {
+		log.Printf("Warning: configured shell %q not found, using %s", missingShell, shell)
+	}
+	var hookEnv, hookUnset, hookArgs []string
+	ownShell := len(sp.command) == 0 && sp.host == "" && !sp.waitHost
+	if ownShell && s.config != nil && s.config.SpawnHook != nil {
+		cwd := startDir
+		if cwd == "" {
+			cwd, _ = os.Getwd()
+		}
+		if ch, ok := s.config.SpawnHook(herdrplugin.SpawnPlan{Program: shell, Cwd: cwd, Session: s.Name(), PaneID: sp.windowID}); ok {
+			if ch.Program != nil && *ch.Program != "" {
+				shell = *ch.Program
+			}
+			if ch.Args != nil {
+				hookArgs = *ch.Args
+			}
+			if ch.Cwd != nil {
+				if info, err := os.Stat(*ch.Cwd); err == nil && info.IsDir() {
+					startDir = *ch.Cwd
+				} else {
+					log.Printf("[PLUGINS] a spawn hook gave the folder %q, which is not a folder. The pane starts in its own folder", *ch.Cwd)
+				}
+			}
+			hookEnv, hookUnset = hookVars(ch)
+		}
+	}
+	var dirVars []string
+	if ownShell && s.config != nil && s.config.DirEnv != nil {
+		dir := startDir
+		if dir == "" {
+			dir, _ = os.Getwd()
+		}
+		dirVars = underEnv(s.config.DirEnv(dir), hookEnv)
+	} else if hookEnv != nil {
+		dirVars = hookEnv
+	}
+
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
 	if s.stopped {
@@ -2088,11 +2131,6 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 
 	resume := newPaneResume(s.newResumeToken(sp.host))
 
-	shell, missingShell := s.resolveShell()
-	if missingShell != "" {
-		log.Printf("Warning: configured shell %q not found, using %s", missingShell, shell)
-	}
-
 	var (
 		ptyInstance paneIO
 		cmd         *exec.Cmd
@@ -2116,14 +2154,6 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				sp.cellWidth, sp.cellHeight = w, h
 			}
 		}
-		var dirVars []string
-		if len(sp.command) == 0 && s.config != nil && s.config.DirEnv != nil {
-			dir := startDir
-			if dir == "" {
-				dir, _ = os.Getwd()
-			}
-			dirVars = s.config.DirEnv(dir)
-		}
 		build := func(tty string) *exec.Cmd {
 			var cmd *exec.Cmd
 			if len(sp.command) > 0 {
@@ -2139,11 +2169,20 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				cmd = exec.Command(shell)
 			}
 			cmd.Env = append(s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, underEnv(dirVars, sp.env), sp.command), resume.env()...)
+			if len(hookUnset) > 0 {
+				cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+					k, _, _ := strings.Cut(kv, "=")
+					return slices.Contains(hookUnset, k)
+				})
+			}
 			if len(sp.command) == 0 && s.shellIntegrationFor(sp.shellIntegration) {
 				if args, env, ok := shellinteg.Setup(shell, cmd.Env); ok {
 					cmd.Args = append(cmd.Args, args...)
 					cmd.Env = env
 				}
+			}
+			if len(sp.command) == 0 {
+				cmd.Args = append(cmd.Args, hookArgs...)
 			}
 			if len(sp.command) == 0 && s.config != nil && s.config.ShellLogin != nil && s.config.ShellLogin() {
 				shellinteg.Login(cmd)

@@ -227,14 +227,30 @@ func parseNative(data []byte, root string) (*Plugin, *Error) {
 	} else {
 		host := HostVersion
 		raw := rawManifest{ID: n.ID, Name: n.Name, Version: n.Version, MinHerdrVersion: &host, Description: n.Description, Platforms: n.Platforms, Build: n.Build}
+		var spawn []Command
 		for _, x := range n.Process {
+			if x.Run != nil && *x.Run == "spawn" {
+				if x.Command == nil {
+					return nil, missingField("command")
+				}
+				c, perr := command(rawCommand{Platforms: x.Platforms, Command: x.Command})
+				if perr != nil {
+					return nil, perr
+				}
+				spawn = append(spawn, c)
+				continue
+			}
 			if perr := addProcess(&raw, x); perr != nil {
 				return nil, perr
 			}
 		}
+		if len(spawn) > 0 && !slices.Contains(grants, "admin") {
+			return nil, errf("plugin_manifest_parse_failed", "a spawn process needs the admin grant. Add admin to [permissions] grants")
+		}
 		if p, perr = parseRaw(&raw); perr != nil {
 			return nil, perr
 		}
+		p.Spawn = spawn
 		p.MinHerdrVersion = ""
 		p.Warnings = slices.DeleteFunc(p.Warnings, func(w string) bool { return w == noPlatformsWarning })
 	}
@@ -310,7 +326,7 @@ func addProcess(raw *rawManifest, x rawProcess) *Error {
 			raw.Events = append(raw.Events, rawEvent{On: &on, Platforms: x.Platforms, Command: x.Command})
 		}
 	default:
-		return errf("plugin_manifest_parse_failed", "unknown run %q. Use startup, action, pane or event. %s", *x.Run, orUpdate)
+		return errf("plugin_manifest_parse_failed", "unknown run %q. Use startup, action, pane, event or spawn. %s", *x.Run, orUpdate)
 	}
 	return nil
 }

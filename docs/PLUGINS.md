@@ -246,6 +246,7 @@ A `[[process]]` has `id`, `run` and `command`. `run` says when it runs:
 | `pane` | When a person opens it from the palette or `tuios plugins open` | `title`, `description`, `placement`, `width`, `height` | None |
 | `event` | Each time an event in `on` happens, such as a focus. The command runs and exits | `on` | None. A run when the event happens |
 | `startup` | Once, when the daemon starts or you enable the plugin | | A process and a reaper for as long as it runs |
+| `spawn` | Before each new shell pane starts. It can change the program, the arguments, the folder and the variables of the pane | | None. A run before each new shell pane |
 
 `placement` is `popup`, `overlay`, `split`, `tab` or `zoomed`. A `command` is an
 argv array. No shell reads it. A program with a `/` in its name is found from the
@@ -260,6 +261,31 @@ The events are `pane.created`, `pane.closed`, `pane.focused`, `pane.moved`,
 in `data.path` of `TUIOS_PLUGIN_EVENT_JSON`. It does not send
 `worktree.created` or `worktree.opened` yet. A plugin runs at most 20 event
 commands in 10 seconds. tuios drops the rest.
+
+### Spawn hooks
+
+A `spawn` process needs the `admin` grant. It reads one JSON object on stdin:
+
+```json
+{"program": "/bin/zsh", "args": [], "cwd": "/home/me/src", "session": "work", "pane_id": "3f2a..."}
+```
+
+It prints one JSON object on stdout, or nothing. Each key is optional. A key
+that is not there changes nothing.
+
+| Key | Meaning |
+|---|---|
+| `program` | The shell to start instead. |
+| `args` | The arguments after the program. tuios puts its shell integration arguments first. |
+| `cwd` | The folder for the pane. tuios ignores a path that is not a folder. |
+| `env` | Variables to set, as an object of names and values. They replace the variables of an approved `.tuios-env` file. |
+| `unset` | Names of variables to remove. |
+
+- All the spawn hooks of one pane have 200 ms together. After that, tuios stops the hooks and starts the pane without a change. The daemon log says which hook was too slow.
+- A hook that exits with an error or prints text that is not JSON changes nothing. The daemon log shows the error.
+- Hooks run in the order of the plugin id. A later hook wins.
+- A hook cannot set or remove a `TUIOS_*` or `HERDR_*` variable.
+- A hook runs for shell panes only. A pane that runs a command does not run it.
 
 **Use an action, a pane or an event when you can.** They cost nothing until a
 person uses them or the event happens. A `startup` process stays in memory and wakes up for as long as it runs.
@@ -396,6 +422,7 @@ a plugin does nothing. `tuios --skill tml` has the components.
 
 | tuios | Change | What to do |
 |---|---|---|
+| next | New: `run = "spawn"`. A spawn hook changes a new shell pane before it starts. It needs `admin`. | A plugin that uses it sets `min_tuios`. |
 | next | New: `tuios plugin-cell set --pane`. A click on the cell opens a pane of the plugin, with `TUIOS_PLUGIN_CELL`. | A plugin that uses it sets `min_tuios`. |
 | next | tuios sends `worktree.removed`, with `data.path`. | A plugin that needs it sets `min_tuios`. |
 | next | New: `tuios plugins update`. | Nothing. |

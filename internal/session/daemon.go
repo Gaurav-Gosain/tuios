@@ -847,6 +847,8 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.configPath = cfg.ConfigPath
 	d.SetPaneLogDefaults(cfg.PaneLogDir, cfg.PaneLogMaxMB, cfg.PaneLogKeep)
 	d.plugins = newPluginHost(d, cfg.Plugins)
+	spawnHook := spawnHookFunc(d.plugins.spawnHook)
+	d.manager.spawnHookSource.Store(&spawnHook)
 	d.hostDial = cfg.HostDial
 	d.hostDialStreams = cfg.HostDialStreams
 	d.fleet = newHostFleet(d)

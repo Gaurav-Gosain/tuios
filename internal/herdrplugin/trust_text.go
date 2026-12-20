@@ -61,6 +61,9 @@ func RunsLines(p *Plugin) []string {
 	for _, x := range p.Previewers {
 		out = append(out, "preview  "+ShownArgv(x.Command...)+", in quick look")
 	}
+	for _, w := range p.Spawn {
+		out = append(out, "spawn    "+ShownArgv(w.Command...)+", before each new shell pane, and it can change what the pane runs")
+	}
 	if p.PluginID == SketchID {
 		out = append(out, "mermaid  bin/sketch, for the diagrams tuios does not draw, in tuios mermaid, TML panels, the agents view and quick look")
 	}
