@@ -342,7 +342,6 @@ func (v *view) reveal(id string) {
 }
 
 func (v *view) update(ev ui.Event) bool {
-	v.host.Frame.Seen = max(v.host.Frame.Seen, ev.Agent)
 	v.poll()
 	switch ev.Kind {
 	case ui.KeyEvent:
