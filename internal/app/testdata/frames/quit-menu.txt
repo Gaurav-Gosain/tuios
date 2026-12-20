@@ -106,11 +106,11 @@
   29-70 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   71-91 w1 fg=#3a4841 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-13|                               Quit TUIOS                              tent content content
+13|                                Quit TUIOS                             tent content content
   0-28 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-  29-30 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
-  31-40 w1 fg=#fffaf1 bg=#3a3943 ul=- a=1 u=0 link=""
-  41-70 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  29-31 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  32-41 w1 fg=#fffaf1 bg=#3a3943 ul=- a=1 u=0 link=""
+  42-70 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   71-91 w1 fg=#3c4949 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 14|                                                                       tent content content

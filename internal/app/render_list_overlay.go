@@ -178,15 +178,15 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		y := r.Y + cfg.MaxVisible + 1
 		for _, l := range detail {
 			if cfg.DetailStyled {
-				kitpanel.Text(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
+				kitpanel.Text(f, r.X+1, y, r.W-2, l, f.Style(kpSurface, 0))
 			} else {
-				f.TextCut(r.X, y, l, f.Style(ui.TextInk, 0), r.W)
+				f.TextCut(r.X+1, y, l, f.Style(ui.TextInk, 0), r.W-2)
 			}
 			y++
 		}
 	})
 	if cfg.DetailAt != nil && len(detail) > 0 {
-		cfg.DetailAt(geo.BodyX, geo.BodyY+lead+cfg.MaxVisible+1)
+		cfg.DetailAt(geo.BodyX+1, geo.BodyY+lead+cfg.MaxVisible+1)
 	}
 	rows := make([]overlayRowHit, 0, max(end-start, 0))
 	for i := start; i < end; i++ {
