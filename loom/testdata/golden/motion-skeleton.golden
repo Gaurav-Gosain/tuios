@@ -233,11 +233,11 @@ c: fg=panel bg=panel bold
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeffffffffffgaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeefffffffffffffffgaaaaaaaaaa|
+|aaadeeeeeeeefffffggggggghaaaaaaaaaaaaaaa|
+|aaadeeeeeeeefffffgggggggggggghaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeefffffffffffffffgaaaaaaaaaa|
-|aaadeeeeeeeeeeffgaaaaaaaaaaaaaaaaaaaaaaa|
+|aaadeeeeeeeefffffgggggggggggghaaaaaaaaaa|
+|aaadeeeeeeeeffffiaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
@@ -246,7 +246,9 @@ c: fg=fg bg=panel bold
 d: fg=edge bg=panel
 e: bg=edge
 f: bg=success-tint
-g: fg=success-tint bg=panel
+g: bg=surface
+h: fg=surface bg=panel
+i: fg=success-tint bg=panel
 === 256 40x9 at 1s
 |                                        |
 | ▾ Host                                 |
@@ -260,20 +262,22 @@ g: fg=success-tint bg=panel
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeeffgaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeefffffffgaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeeffffgaaaaaaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffhhhhiaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeefffffffgaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffhhhhiaaaaaaaaaa|
 |aaadeeeeeeeeeeeedaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=mute bg=panel
 c: fg=fg bg=panel bold
-d: fg=success-tint bg=panel
-e: bg=success-tint
-f: bg=edge
-g: fg=edge bg=panel
+d: fg=surface bg=panel
+e: bg=surface
+f: bg=success-tint
+g: fg=success-tint bg=panel
+h: bg=edge
+i: fg=edge bg=panel
 === 256 40x9 at 1.1s
 |                                        |
 | ▾ Host                                 |
@@ -287,20 +291,22 @@ g: fg=edge bg=panel
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeeffgaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeefffffffgaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeeffffgaaaaaaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffhhhhiaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeefffffffgaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffhhhhiaaaaaaaaaa|
 |aaadeeeeeeeeeeeedaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=mute bg=panel
 c: fg=fg bg=panel bold
-d: fg=success-tint bg=panel
-e: bg=success-tint
-f: bg=edge
-g: fg=edge bg=panel
+d: fg=surface bg=panel
+e: bg=surface
+f: bg=success-tint
+g: fg=success-tint bg=panel
+h: bg=edge
+i: fg=edge bg=panel
 === 256 40x9 at 1.16s
 |                                        |
 | ▾ Host                                 |
@@ -314,19 +320,20 @@ g: fg=edge bg=panel
 --- styles
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeeeefaaaaaaaaaaaaaaa|
-|aaadeeeeeeeeeeeeeeeeeeeeeeeeefaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeeffffgaaaaaaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffffffgaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|aaafeeeeeeeeeeeeeeeeeeeeeeeeefaaaaaaaaaa|
-|aaafeeeeeeeeeeeefaaaaaaaaaaaaaaaaaaaaaaa|
+|aaadeeeeeeeeeeeeeeeefffffffffgaaaaaaaaaa|
+|aaadeeeeeeeeeeeedaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 a: bg=panel
 b: fg=242 bg=panel
 c: fg=dim bg=panel bold
 d: fg=surface bg=panel
-e: bg=success-tint
-f: fg=success-tint bg=panel
+e: bg=surface
+f: bg=success-tint
+g: fg=success-tint bg=panel
 === 256 40x9 at 1.5s
 |                                        |
 | ▾ Host                                 |

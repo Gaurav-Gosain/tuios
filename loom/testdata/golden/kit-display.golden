@@ -72,11 +72,11 @@ a: fg={168 165 165 255} bg=panel
 b: bg=panel
 c: fg={119 117 122 255} bg=panel
 d: fg=fg bg=panel bold
-e: fg=warning bg={67 66 77 255}
-f: bg={67 66 77 255}
-g: fg=warning bg={67 66 77 255} bold
-h: bg={67 66 77 255} bold
-i: fg={179 175 175 255} bg={67 66 77 255}
+e: fg=warning bg=surface
+f: bg=surface
+g: fg=warning bg=surface bold
+h: bg=surface bold
+i: fg={174 171 171 255} bg=surface
 j: fg={138 134 255 255} bg=panel
 k: fg={68 67 78 255} bg=panel
 l: fg={56 55 95 255} bg=panel
@@ -124,32 +124,32 @@ q: fg={255 252 245 255} bg=accent bold
 |aaaabcbaaaaaaaabcbaaaaabcbddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
-|efgfhhhihhhhhihhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffff|
-|efffjjjfjjjjfjjjjjjjfjjjfjjjjfjjjjjjjjjjfjjjfjjjfjjjjjjjfjjjjjjfffffffff|
+|efefggghggggghgggggggfffffffffffffffffffffffffffffffffffffffffffffffffff|
+|efffiiifiiiifiiiiiiifiiifiiiifiiiiiiiiiifiiifiiifiiiiiiifiiiiiifffffffff|
 |efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbkbkkkkkkkkkkkkkkkbkbkkkkkkkkkkkkkkkbkblllllllllllllllbcbbbbbbbb|
+|bbbbbbbbbjbjjjjjjjjjjjjjjjbjbjjjjjjjjjjjjjjjbjbkkkkkkkkkkkkkkkbcbbbbbbbb|
 |bbbbbbbaaaabbbbbbbbbbbbbbaaaaabbbbbbbbbbbbbddddbbbbbbbbbbbbbbccccbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|babbbabbabbabmnmbabbcbbaabbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|babbbabbabbablmlbabbcbbaabbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ddddoddoddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|ddddnddnddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
 |abaaaaaabaaabaaaaaaaabaaaaabaaaabaaaaaabaaaaabaaabaaaaabaaaaaabbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
-|ddddoddoddddododddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
-|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
-|dddododddddodddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
-|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
+|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+|ddddnddnddddndndddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+|dddndndddddndddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|aaaabaaabbbbbbbabbbbbddddddddoddddbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|aaaabaaabbbbbbbabbbbbddddddddnddddbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbccbbccbbccbbccbbccbbccbbccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbccbbccbbbpbbbpbbbpbbbpbbbpbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbpbbbpbbbpbbbpbbppbbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbppbbppbbppbbppbbppbbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbppbbppbbppbbppbqrrqbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbppbbppbbppbbppbbppbbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbccbbccbbbobbbobbbobbbobbbobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbobbbobbbobbbobboobboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbboobboobboobboobboobboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbboobboobboobboobpqqpboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbboobboobboobboobboobbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbcbbbcbbbcbbbcbbbcbbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -159,20 +159,19 @@ a: fg=248 bg=panel
 b: bg=panel
 c: fg=244 bg=panel
 d: fg=fg bg=panel bold
-e: fg=warning bg=success-tint
-f: bg=success-tint
-g: fg=216 bg=success-tint
-h: fg=216 bg=success-tint bold
-i: bg=success-tint bold
-j: fg=249 bg=success-tint
-k: fg=141 bg=panel
-l: fg=edge bg=panel
-m: fg=surface bg=panel
-n: fg=141 bg=surface bold
-o: bg=panel bold
-p: fg=fg bg=panel
-q: fg=accent bg=panel
-r: fg=fg bg=accent bold
+e: fg=warning bg=surface
+f: bg=surface
+g: fg=warning bg=surface bold
+h: bg=surface bold
+i: fg=249 bg=surface
+j: fg=141 bg=panel
+k: fg=edge bg=panel
+l: fg=surface bg=panel
+m: fg=141 bg=surface bold
+n: bg=panel bold
+o: fg=fg bg=panel
+p: fg=accent bg=panel
+q: fg=fg bg=accent bold
 === 16 72x34
 |home › projects › tuios › loom                                          |
 |                                                                        |
