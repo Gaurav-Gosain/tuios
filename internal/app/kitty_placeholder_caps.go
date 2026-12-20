@@ -63,9 +63,15 @@ func parseVersionTriple(s string) [3]int {
 
 func hostDrawsPlaceholders(response string) bool {
 	name, version, ok := parseHostIdentity(response)
-	if !ok {
-		return false
-	}
+	return ok && drawsPlaceholders(name, version)
+}
+
+func versionDrawsPlaceholders(text string) bool {
+	name, version, ok := parseVersionName(text)
+	return ok && drawsPlaceholders(name, version)
+}
+
+func drawsPlaceholders(name string, version [3]int) bool {
 	minimum, known := placeholderMinimum[name]
 	if !known {
 		return false
@@ -94,6 +100,17 @@ func (m *OS) placeholdersEnabled() bool {
 	default:
 		return m.hostCaps().KittyPlaceholders
 	}
+}
+
+func (m *OS) learnHostPlaceholders(version string) {
+	caps := m.hostCaps()
+	if caps.PlaceholdersPinned || caps.HostPlaceholders || !versionDrawsPlaceholders(version) {
+		return
+	}
+	caps.HostPlaceholders = true
+	caps.KittyPlaceholders = caps.KittyGraphics
+	m.LogInfo("host %q answered XTVERSION late: kitty placeholders %v", version, caps.KittyPlaceholders)
+	m.refreshKittyPlaceholderMode()
 }
 
 func (m *OS) refreshKittyPlaceholderMode() {

@@ -231,6 +231,11 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	}
 	if st&token.Focused != 0 {
 		body = f.Style(slotButtonFocus.Tone(tone), st&^token.Focused)
+		if f.Theme.Depth() <= token.Color256 {
+			body, cp = liftButton(f, body, cp)
+		} else {
+			cp = f.Style(slotButtonRing, 0)
+		}
 	}
 	if st&(token.Hover|token.Pressed) != 0 && st&token.Disabled == 0 {
 		c := f.Buf.Tab.StyleOf(cp)
@@ -276,7 +281,18 @@ var (
 	slotButtonOffCap = ui.DefineSlot("button.disabled.cap", ui.Spec{Fg: ui.Step, Bg: ui.Fill})
 )
 
-var slotButtonFocus = ui.DefineSlot("button.focus", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid, Attrs: cell.Bold, Line: cell.SingleUnderline})
+var (
+	slotButtonFocus = ui.DefineSlot("button.focus", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid, Attrs: cell.Bold})
+	slotButtonRing  = ui.DefineSlot("button.focus.cap", ui.Spec{Fg: ui.Ring, Bg: ui.Fill})
+)
+
+func liftButton(f *ui.Frame, body, cp uint16) (uint16, uint16) {
+	tab := f.Buf.Tab
+	b, c := tab.StyleOf(body), tab.StyleOf(cp)
+	b.Bg = blend(f, b.Bg, tab.StyleOf(f.Style(ui.TextInk, 0)).Fg, 0.2, token.RGB{})
+	c.Fg = b.Bg
+	return tab.Style(b), tab.Style(c)
+}
 
 // Checkbox draws a checkbox and its label and returns the width.
 func Checkbox(f *ui.Frame, x, y int, label string, on bool, st token.State) int {

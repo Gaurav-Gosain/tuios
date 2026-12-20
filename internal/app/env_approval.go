@@ -297,7 +297,7 @@ func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 		block := kcell.Rect{X: r.X, Y: y, W: r.W, H: blockH}
 		code := f.Style(envSlotCode, 0)
 		f.Fill(block, code)
-		gw := len(strconv.Itoa(max(len(st.lines), 1))) + 2
+		gw := len(strconv.Itoa(max(len(st.lines), 1))) + 3
 		tx := block.X + gw
 		tw := max(block.X+block.W-1-tx, 1)
 		if len(st.lines) == 0 {

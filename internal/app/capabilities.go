@@ -54,7 +54,15 @@ type HostCapabilities struct {
 	// version; see kitty_placeholder_caps.go for why, and for why guessing
 	// wrong here costs nothing.
 	KittyPlaceholders bool
-	SixelGraphics     bool
+	// HostPlaceholders is whether the host's name and version say it draws
+	// kitty Unicode placeholders, kitty graphics or not. KittyPlaceholders
+	// is set from it once kitty graphics are known to work, which can be
+	// after the startup probe gave up.
+	HostPlaceholders bool
+	// PlaceholdersPinned says TUIOS_KITTY_PLACEHOLDERS set KittyPlaceholders,
+	// so a late answer from the terminal does not change it.
+	PlaceholdersPinned bool
+	SixelGraphics      bool
 	// SixelPinned says SixelGraphics was set by TUIOS_SIXEL_GRAPHICS, or by a
 	// host that stores images in its cells, so no later answer from the
 	// terminal changes it.
@@ -354,7 +362,8 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 	parseGraphicsSupport(caps, response, probeFileErr == nil)
 	parseHostFont(caps, response)
 	parseHostPalette(caps, response)
-	caps.KittyPlaceholders = caps.KittyGraphics && hostDrawsPlaceholders(response)
+	caps.HostPlaceholders = hostDrawsPlaceholders(response)
+	caps.KittyPlaceholders = caps.KittyGraphics && caps.HostPlaceholders
 	dropCellBoundGraphics(caps, response, os.Getenv)
 	caps.KittyLate = caps.DA1Late && !caps.KittyGraphics && !caps.CellBoundImages
 	if caps.KittyLate {
@@ -607,9 +616,9 @@ func applyEnvironmentOverrides(caps *HostCapabilities) {
 
 	switch os.Getenv("TUIOS_KITTY_PLACEHOLDERS") {
 	case "1":
-		caps.KittyPlaceholders = true
+		caps.KittyPlaceholders, caps.HostPlaceholders, caps.PlaceholdersPinned = true, true, true
 	case "0":
-		caps.KittyPlaceholders = false
+		caps.KittyPlaceholders, caps.HostPlaceholders, caps.PlaceholdersPinned = false, false, true
 	}
 
 	switch os.Getenv("TUIOS_SIXEL_GRAPHICS") {

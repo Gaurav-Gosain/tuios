@@ -142,10 +142,10 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 		frame(f, kcell.Rect{W: w, H: h}, pal)
 	}
 	if p.Title != "" {
-		f.TextCut(2, 2-e, p.Title, f.Style(slotTitle, 0), w-4)
+		f.TextCut(3, 2-e, p.Title, f.Style(slotTitle, 0), w-6)
 	}
 	if len(p.Tabs) > 0 {
-		geo.Tabs, geo.TabPrev, geo.TabNext = tabs(f, kcell.Rect{X: 2, Y: p.tabsY(), W: w - 4, H: 1}, p.Tabs, p.Tab)
+		geo.Tabs, geo.TabPrev, geo.TabNext = tabs(f, kcell.Rect{X: 1, Y: p.tabsY(), W: w - 4, H: 1}, p.Tabs, p.Tab)
 	}
 	if p.Field != nil {
 		DrawField(f, kcell.Rect{X: 2, Y: p.FieldY(), W: w - 4, H: 1}, p.Field, pal)

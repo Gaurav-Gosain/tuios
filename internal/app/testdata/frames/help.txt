@@ -51,12 +51,12 @@
   11-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   89-91 w1 fg=#1c2840 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-04|link after   Keybindings                                                                 nt
+04|link after    Keybindings                                                                nt
   0-3 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link="https://tuios.dev"
   4-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-  11-12 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
-  13-23 w1 fg=#fffaf1 bg=#3a3943 ul=- a=1 u=0 link=""
-  24-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  11-13 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  14-24 w1 fg=#fffaf1 bg=#3a3943 ul=- a=1 u=0 link=""
+  25-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   89-91 w1 fg=#23314e bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 05|                                                                                         nt
@@ -64,16 +64,16 @@
   11-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   89-91 w1 fg=#252f24 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-06|               Windows  Spaces   Snap   Tiling   BSP   Mouse   Rail   Copy   Modes  ›  nt
+06|              Windows  Spaces   Snap   Tiling   BSP   Mouse   Rail   Copy   Modes  ›   nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-  11-12 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
-  13-14 w1 fg=#c7c4cd bg=#3a3943 ul=- a=0 u=0 link=""
-  15-15 w1 fg=#4b5268 bg=#3a3943 ul=- a=0 u=0 link=""
-  16-22 w1 fg=#fffaf1 bg=#4b5268 ul=- a=1 u=0 link=""
-  23-23 w1 fg=#4b5268 bg=#3a3943 ul=- a=0 u=0 link=""
-  24-85 w1 fg=#c7c4cd bg=#3a3943 ul=- a=0 u=0 link=""
-  86-86 w1 fg=#a29fa9 bg=#3a3943 ul=- a=0 u=0 link=""
-  87-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  11-11 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
+  12-13 w1 fg=#c7c4cd bg=#3a3943 ul=- a=0 u=0 link=""
+  14-14 w1 fg=#4b5268 bg=#3a3943 ul=- a=0 u=0 link=""
+  15-21 w1 fg=#fffaf1 bg=#4b5268 ul=- a=1 u=0 link=""
+  22-22 w1 fg=#4b5268 bg=#3a3943 ul=- a=0 u=0 link=""
+  23-84 w1 fg=#c7c4cd bg=#3a3943 ul=- a=0 u=0 link=""
+  85-85 w1 fg=#a29fa9 bg=#3a3943 ul=- a=0 u=0 link=""
+  86-88 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   89-91 w1 fg=#283231 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 07|                                                                                         nt
