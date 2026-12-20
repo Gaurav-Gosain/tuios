@@ -119,7 +119,13 @@ func TestSlowCommandTellsTheUserWhenItEnds(t *testing.T) {
 	if strings.Index(text, first) > strings.Index(text, second) {
 		t.Errorf("ASSERTION: the panel does not list the newest command first:\n%s", text)
 	}
-	if strings.Contains(text, "1049") || strings.Contains(text, "true ") {
+	var rows []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, " ago") {
+			rows = append(rows, line)
+		}
+	}
+	if listed := strings.Join(rows, "\n"); strings.Contains(listed, "1049") || strings.Contains(listed, "true ") {
 		t.Errorf("ASSERTION: the panel lists the full-screen or the fast command:\n%s", text)
 	}
 	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), "slow-commands-panel")
