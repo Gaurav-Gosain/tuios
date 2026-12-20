@@ -174,7 +174,7 @@ func Capture(shell string, limit time.Duration) ([]string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	marker := "TUIOS_ENV_" + hex.EncodeToString(b)
+	marker := "tuios-env-capture-" + hex.EncodeToString(b)
 	script := "printf '%s' " + marker + "; command env -0; printf '%s' " + marker
 	out, err := run(shell, []string{"-l", "-i", "-c", script}, append(os.Environ(), CaptureEnv+"=1"), limit)
 	if err != nil && len(out) == 0 {

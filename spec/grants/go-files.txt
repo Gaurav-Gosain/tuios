@@ -10,6 +10,7 @@ internal/session/child_clamp.go
 internal/session/conn_scope.go
 internal/session/daemon_command.go
 internal/session/daemon_native.go
+internal/session/dir_env.go
 internal/session/drop_files.go
 internal/session/fan_judge.go
 internal/session/grants_spec_test.go

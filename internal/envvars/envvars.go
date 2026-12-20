@@ -91,6 +91,7 @@ var All = []Var{
 	{"TUIOS_DEBUG_INTERNAL", Internal, "Set to 1 by --debug so the processes tuios starts, the daemon included, write their debug logs.", "internal/debuglog"},
 	{"TUIOS_DISPATCH_READY_SECONDS", Timing, "Seconds the task dispatcher waits for a new agent to be ready for its prompt.", "internal/session/task_dispatch_auto.go"},
 	{"TUIOS_ENV", Test, "A marker the test environment filters keep, so a test can tell its variables from the host's.", "internal/testutil"},
+	{"TUIOS_ENV_CAPTURE", Internal, "Set to 1 in the login shell that tuios runs once to learn the environment of your prompt. Skip work in it that only a prompt needs.", "internal/loginenv/loginenv.go sets it"},
 	{"TUIOS_EVENTS_LOG", Debug, "A file that records every key and mouse event the client reads. It records passwords too: use it for a test or a bug report only.", "internal/debuglog"},
 	{"TUIOS_FRAME_CHECK", Test, "Names a file. Each frame that draws a direct pane is also drawn afresh, and a difference is written there.", "internal/app/frame_check.go"},
 	{"TUIOS_GUI_BRIDGE_PPROF", Internal, "An address on which tuios gui-bridge serves pprof.", "cmd/tuios/gui_bridge_command.go"},
