@@ -17,6 +17,7 @@ const (
 	hostReconnectFirstDelay = time.Second
 	hostReconnectMaxDelay   = 15 * time.Second
 	hostReconnectBudget     = 3 * time.Minute
+	hostDropNoticeGrace     = 5 * time.Second
 )
 
 var reconnectBudget = sync.OnceValue(func() time.Duration {
@@ -36,9 +37,12 @@ type hostReconnect struct {
 	since         time.Time
 	reason        string
 	width, height int
+	noticed       bool
 }
 
 type hostReconnectTickMsg struct{ gen int }
+
+type hostDropNoticeMsg struct{ gen int }
 
 type hostReconnectResultMsg struct {
 	gen    int
@@ -68,11 +72,22 @@ func (m *OS) beginHostReconnect(cause error) tea.Cmd {
 		height:      m.Height,
 	}
 	m.LogWarn("The link to %s dropped: %v. Connecting again.", m.hostReconnect.host, cause)
-	m.ShowNotification(
-		fmt.Sprintf("The link to %s dropped. tuios is connecting again.", m.hostReconnect.host),
-		"warning", m.Settings.NotificationWarningDuration)
 	m.MarkAllDirty()
-	return m.hostReconnectWait()
+	gen := m.hostReconnectGen
+	notice := m.tickUntilStop(hostDropNoticeGrace, func(time.Time) tea.Msg { return hostDropNoticeMsg{gen: gen} })
+	return tea.Batch(m.hostReconnectWait(), notice)
+}
+
+func (m *OS) handleHostDropNotice(msg hostDropNoticeMsg) tea.Cmd {
+	r := m.hostReconnect
+	if r == nil || r.gen != msg.gen || r.noticed {
+		return nil
+	}
+	r.noticed = true
+	m.ShowNotification(
+		fmt.Sprintf("The link to %s dropped. tuios is connecting again.", r.host),
+		"warning", m.Settings.NotificationWarningDuration)
+	return nil
 }
 
 func (m *OS) hostReconnectWait() tea.Cmd {
@@ -169,6 +184,7 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	r := m.hostReconnect
 	host := r.host
 	took := time.Since(r.since).Round(time.Second)
+	noticed := r.noticed
 	m.hostReconnect = nil
 	m.cancelHostOpen()
 
@@ -199,7 +215,9 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	m.SyncDockContext()
 	m.MarkAllDirty()
 	m.LogInfo("The link to %s is back after %s", host, took)
-	m.ShowNotification(fmt.Sprintf("The link to %s is back.", host), "success", m.Settings.NotificationDuration)
+	if noticed {
+		m.ShowNotification(fmt.Sprintf("The link to %s is back.", host), "success", m.Settings.NotificationDuration)
+	}
 	return m.CockpitSideFetch()
 }
 

@@ -940,6 +940,9 @@ func (l *link) controlStreamFailed(failed *caller) {
 		}
 	}
 
+	if r := resumerOf(m); r != nil && r.Down() < resumeGrace {
+		return
+	}
 	l.mu.Lock()
 	l.ctrl = nil
 	l.mu.Unlock()

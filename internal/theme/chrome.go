@@ -314,6 +314,16 @@ func (c *Chrome) deriveRamp() {
 	}
 }
 
+const aaaFloor = 7.0
+
+func (c *Chrome) raiseText(text, mute float64) {
+	for _, g := range []color.Color{c.Canvas, c.Panel, c.Surface, c.Card} {
+		c.fg = chromekit.ReadableAt(c.fg, g, text)
+		c.fgDim = chromekit.ReadableAt(c.fgDim, g, text)
+		c.fgMute = chromekit.ReadableAt(c.fgMute, g, mute)
+	}
+}
+
 func chromeOr(pick func(*Chrome) color.Color, fallback color.Color) color.Color {
 	if c := CurrentChrome(); c != nil {
 		if got := pick(c); got != nil {

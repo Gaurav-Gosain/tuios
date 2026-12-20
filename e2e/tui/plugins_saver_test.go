@@ -61,7 +61,7 @@ func TestPluginFramesSaver(t *testing.T) {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
 
-	term := startIn(t, base, startOpts{cols: 100, rows: 30})
+	term := startIn(t, base, startOpts{cols: 100, rows: 30, animations: true})
 	waitBoot(t, term)
 	if err := term.SendKeys("S"); err != nil {
 		t.Fatal(err)

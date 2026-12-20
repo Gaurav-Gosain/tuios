@@ -598,7 +598,7 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 	for i := len(o.dlg.Actions) - 1; i >= 0; i-- {
 		bw := kit.ButtonWidth(o.dlg.Actions[i].Label)
 		bx -= bw
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: bx, Y0: by, X1: bx + bw, Y1: by + 1}, Idx: i})
+		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: bx, Y0: by, X1: bx + bw, Y1: by + 1}, Idx: i, Focus: i == o.dlg.Focus})
 		bx -= 2
 	}
 	geo := overlay.Geometry{Width: fw, Height: fh, BodyX: r.X + 3, BodyY: 1, InnerWidth: inner,

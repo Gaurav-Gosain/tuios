@@ -71,8 +71,9 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 			y++
 		}
 		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1},
+			Idx:   i,
+			Focus: i == m.closeList.Cursor,
 		})
 	}
 	return content, geo, hits

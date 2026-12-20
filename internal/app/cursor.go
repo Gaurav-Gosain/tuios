@@ -4,6 +4,7 @@ import (
 	"image"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
 )
@@ -83,7 +84,7 @@ func (m *OS) paneCursor() (cur *tea.Cursor, hidden bool) {
 
 	cursor := tea.NewCursor(screenX, screenY)
 	cursor.Shape = mapCursorStyle(style)
-	cursor.Blink = !steady && !m.Settings.Calm
+	cursor.Blink = !steady && !m.Settings.Calm && m.Settings.Motion != config.MotionNone && !m.Settings.ScreenReader
 	cursor.Color = col
 	return cursor, hidden
 }

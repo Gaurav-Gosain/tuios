@@ -25,6 +25,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
@@ -54,10 +55,26 @@ type Options struct {
 	// --predict says otherwise.
 	Predict Predict
 	// Once makes the client give up when it loses its connection, in place
-	// of connecting again. A host link sets it, because the link connects
-	// again itself and counts each drop.
+	// of connecting again.
 	Once bool
+	// LinkResume makes the client resume its session after a lost
+	// connection and give up when the server no longer holds it. Its link
+	// streams then go on across the change of connection. A host link sets
+	// it.
+	LinkResume bool
+	// PreferQUIC makes a client that connected over TCP try QUIC again in the
+	// background, and move the session to QUIC when it works. TCP cannot
+	// outlive a change of network path, QUIC can.
+	PreferQUIC bool
+	// UpgradeAfter is the first wait before a PreferQUIC client tries QUIC.
+	// Zero means 10 seconds. Each failed try doubles the wait, up to 5
+	// minutes.
+	UpgradeAfter time.Duration
 }
+
+// ErrSessionLost reports a resume the server refused because it no longer
+// held the session, for a client with LinkResume.
+var ErrSessionLost = errors.New("the server no longer holds the session")
 
 // ErrClosed reports a call on a closed Client.
 var ErrClosed = errors.New("the TRP connection is closed")
@@ -88,11 +105,16 @@ type Client struct {
 	node  transport.NodeID
 	err   error
 
+	connMu sync.Mutex
+	lostAt time.Time
+	moves  atomic.Uint64
+
 	nextID   atomic.Uint64
 	pmu      sync.Mutex
 	pending  map[uint64]chan *msg.VerbResult
 	incoming map[uint64]chan transport.Stream
 	bridges  map[uint64]*bridge
+	links    map[*linkresume.Conn]struct{}
 	images   imageCache
 }
 
@@ -114,6 +136,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		pending:  map[uint64]chan *msg.VerbResult{},
 		incoming: map[uint64]chan transport.Stream{},
 		bridges:  map[uint64]*bridge{},
+		links:    map[*linkresume.Conn]struct{}{},
 		cleanup:  func() {},
 	}
 	c.signers = opts.Signers
@@ -163,6 +186,7 @@ func (c *Client) Close() error {
 	for _, b := range bridges {
 		b.end(ErrClosed)
 	}
+	c.failLinks(ErrClosed)
 	if conn != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 	}
@@ -208,12 +232,21 @@ func (c *Client) connect(ctx context.Context) error {
 		}
 		return err
 	}
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	return c.establish(ctx, conn)
+}
+
+func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
 	caps := uint64(session.CapOutputAcks)
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
+	}
+	if c.opts.LinkResume {
+		caps |= linkresume.Cap
 	}
 	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps, Pin: c.opts.Pin})
 	if err != nil {
@@ -227,17 +260,35 @@ func (c *Client) connect(ctx context.Context) error {
 		}
 		return err
 	}
+	lostSession := token != nil && !cs.Resumed
+	if lostSession && c.opts.LinkResume {
+		_ = conn.CloseWithError(session.CodeOK, "")
+		return ErrSessionLost
+	}
 	ctl := session.ClientControl(cs, c.interval)
 	c.mu.Lock()
-	lostSession := token != nil && !cs.Resumed
+	old := c.conn
 	c.conn, c.ctl, c.token, c.sid, c.caps, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps, cs.Node
-	close(c.up)
+	select {
+	case <-c.up:
+	default:
+		close(c.up)
+	}
+	c.lostAt = time.Time{}
 	c.mu.Unlock()
+	if old != nil && old != conn {
+		c.moves.Add(1)
+		_ = old.CloseWithError(session.CodeOK, "the session moved to a new connection")
+		c.failPending()
+	}
 	how := "new session"
 	if cs.Resumed {
 		how = "resumed the session"
 	}
 	c.opts.Logf("trp: connected to %s over %s, %s", c.opts.Addr, conn.Kind(), how)
+	if c.opts.PreferQUIC && conn.Kind() == transport.KindTCP && !c.dialer.NoQUIC {
+		go c.upgrade(conn)
+	}
 	go c.readControl(ctl)
 	go c.acceptStreams(conn)
 	if cs.Caps&session.CapStateSync != 0 {
@@ -275,7 +326,13 @@ func (c *Client) supervise() {
 		if c.ctx.Err() != nil {
 			return
 		}
-		if c.opts.Once {
+		c.mu.Lock()
+		moved := c.conn != conn
+		c.mu.Unlock()
+		if moved {
+			continue
+		}
+		if c.opts.Once || c.opts.LinkResume && !c.linkResume() {
 			_ = conn.CloseWithError(session.CodeOK, "")
 			if why == nil {
 				why = errors.New("the server closed the connection")
@@ -285,6 +342,7 @@ func (c *Client) supervise() {
 		}
 		c.mu.Lock()
 		c.up = make(chan struct{})
+		c.lostAt = time.Now()
 		c.mu.Unlock()
 		_ = conn.CloseWithError(session.CodeOK, "")
 		c.failPending()
@@ -298,11 +356,14 @@ func (c *Client) supervise() {
 			if err == nil {
 				break
 			}
-			if errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) {
+			if errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) || errors.Is(err, ErrSessionLost) {
 				c.fail(err)
 				return
 			}
 			wait := min(time.Duration(50<<min(try, 6))*time.Millisecond, 2*time.Second)
+			if c.opts.LinkResume && c.Down() > slowRetryAfter {
+				wait = slowRetry
+			}
 			wait += time.Duration(rand.Int64N(int64(wait / 4)))
 			select {
 			case <-c.ctx.Done():
@@ -310,6 +371,109 @@ func (c *Client) supervise() {
 			case <-time.After(wait):
 			}
 		}
+	}
+}
+
+const (
+	slowRetryAfter = 30 * time.Second
+	slowRetry      = 10 * time.Second
+	upgradeFirst   = 10 * time.Second
+	upgradeMax     = 5 * time.Minute
+	upgradeDial    = 10 * time.Second
+)
+
+// Down is how long the client has had no connection, or zero while it has
+// one.
+func (c *Client) Down() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lostAt.IsZero() {
+		return 0
+	}
+	return time.Since(c.lostAt)
+}
+
+// Reconnect drops the connection now, so the client connects again and
+// resumes the session. A heartbeat that got no answer calls it. It does
+// nothing while the client has no connection.
+func (c *Client) Reconnect() {
+	c.mu.Lock()
+	conn, up := c.conn, c.up
+	c.mu.Unlock()
+	select {
+	case <-up:
+	default:
+		return
+	}
+	if conn != nil {
+		_ = conn.CloseWithError(session.CodeOK, "the client connects again")
+	}
+}
+
+// Moves counts the times the session moved to a new connection while the
+// old one still worked, as from TCP to QUIC.
+func (c *Client) Moves() uint64 { return c.moves.Load() }
+
+func (c *Client) upgrade(tcp transport.Conn) {
+	gap := upgradeFirst
+	if c.opts.UpgradeAfter > 0 {
+		gap = c.opts.UpgradeAfter
+	}
+	for {
+		t := time.NewTimer(gap)
+		select {
+		case <-c.ctx.Done():
+			t.Stop()
+			return
+		case <-tcp.Context().Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		if c.moveToQUIC(tcp) {
+			return
+		}
+		gap = min(gap*2, upgradeMax)
+	}
+}
+
+func (c *Client) moveToQUIC(tcp transport.Conn) bool {
+	d := &transport.Dialer{Pin: c.opts.Pin, NoTCP: true}
+	ctx, cancel := context.WithTimeout(c.ctx, upgradeDial)
+	defer cancel()
+	qc, err := d.Dial(ctx, c.opts.Addr)
+	if err != nil {
+		return false
+	}
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	c.mu.Lock()
+	same := c.conn == tcp
+	c.mu.Unlock()
+	if !same || tcp.Context().Err() != nil {
+		_ = qc.CloseWithError(session.CodeOK, "")
+		return true
+	}
+	if err := c.establish(ctx, qc); err != nil {
+		if errors.Is(err, ErrSessionLost) {
+			c.fail(err)
+			return true
+		}
+		return false
+	}
+	c.opts.Logf("trp: moved the session to %s from TCP to QUIC", c.opts.Addr)
+	return true
+}
+
+func (c *Client) failLinks(err error) {
+	c.pmu.Lock()
+	links := make([]*linkresume.Conn, 0, len(c.links))
+	for rc := range c.links {
+		links = append(links, rc)
+	}
+	c.pmu.Unlock()
+	for _, rc := range links {
+		rc.Fail(err)
 	}
 }
 
@@ -371,6 +535,7 @@ func (c *Client) fail(err error) {
 	for _, b := range bridges {
 		b.end(err)
 	}
+	c.failLinks(err)
 }
 
 func (c *Client) failPending() {

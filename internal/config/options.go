@@ -380,6 +380,11 @@ var optionSpecs = []Option{
 		Default:     "false",
 	},
 	{
+		Path: "appearance.screen_reader", Type: OptionBool, Section: "appearance",
+		Description: "Show the cursor on the selected row of a panel and on the focused pane's title, so a screen reader can read it",
+		Default:     "false",
+	},
+	{
 		Path: "appearance.modal_dim", Type: OptionInt, Section: "appearance",
 		Description: "How much the screen behind a modal panel is darkened, as a percent. 0 is off.",
 		Min:         0, Max: ModalDimMax,

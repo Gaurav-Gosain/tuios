@@ -130,7 +130,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 		case l.row < 0:
 			body = append(body, "")
 		default:
-			hits = append(hits, overlayRowHit{Idx: l.row})
+			hits = append(hits, overlayRowHit{Idx: l.row, Focus: l.row == st.lists[st.tab].Cursor})
 			hits[len(hits)-1].Rect.Y0 = len(body)
 			body = append(body, m.themeEditorRowLine(rows[l.row], l.row == st.lists[st.tab].Cursor, inner, pal))
 		}

@@ -728,7 +728,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 		content, geo := overlay.Dialog{Title: d.title(), Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
 		for i := range d.rowCount() {
 			y := geo.BodyY + top + i
-			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
+			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i, Focus: i == d.list.Cursor})
 		}
 		return content, geo, hits
 	}

@@ -28,6 +28,7 @@ import (
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
@@ -126,7 +127,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | linkresume.Cap, Node: id.Node()}
 	return s, nil
 }
 
@@ -342,6 +343,11 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 	if lc.stateSync {
 		go readDatagrams(lc, cs)
 	}
+	defer func() {
+		if ctx.Err() == nil {
+			s.cfg.Logf("trp: the connection from %s over %s ended: %v", c.RemoteAddr(), c.Kind(), connEnd(ctl, c))
+		}
+	}()
 	for {
 		f, err := ctl.Recv(cctx)
 		if err != nil {
@@ -365,6 +371,16 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 			cs.verb(lc, &v)
 		}()
 	}
+}
+
+func connEnd(ctl *session.Control, c transport.Conn) error {
+	if err := transport.Cause(c); err != nil {
+		return err
+	}
+	if err := ctl.Err(); err != nil {
+		return err
+	}
+	return errors.New("no cause was given")
 }
 
 func paneSeqs(ps []session.PaneSeq) map[string]uint64 {
@@ -466,6 +482,8 @@ type clientSession struct {
 	inputsMu sync.Mutex
 	sends    imageSends
 	forwards int
+	links    map[string]*linkresume.Conn
+	ended    bool
 }
 
 type inputKey struct {
@@ -536,7 +554,15 @@ func (cs *clientSession) end() {
 	for _, a := range cs.attaches {
 		attaches = append(attaches, a)
 	}
+	links := make([]*linkresume.Conn, 0, len(cs.links))
+	for _, rc := range cs.links {
+		links = append(links, rc)
+	}
+	cs.ended = true
 	cs.mu.Unlock()
+	for _, rc := range links {
+		rc.Fail(errLinkGone)
+	}
 	for _, a := range attaches {
 		a.close(errors.New("the server ended the session"))
 	}
