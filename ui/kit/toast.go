@@ -38,6 +38,10 @@ type Toast struct {
 // MaxToasts is the most toasts that show at once. More wait in the queue.
 const MaxToasts = 3
 
+// toastDrift is how far a leaving toast moves right while it fades, in
+// cells. An exit moves less than an enter.
+const toastDrift = 4
+
 type toastState struct {
 	Toast
 	p       motion.Presence
@@ -54,7 +58,7 @@ type toastState struct {
 
 // Toasts is a stack of notes at the bottom right. At most MaxToasts show;
 // the rest wait. A toast rises and fades in while the stack opens room for
-// it. When its time is up it slides out to the edge, then its room closes
+// it. When its time is up it fades and drifts right, then its room closes
 // and the toasts above glide down. The pointer over a toast holds its timer. A click on the toast runs
 // its action, a click on the close mark dismisses it.
 type Toasts struct {
@@ -80,8 +84,8 @@ func (t *Toasts) Push(now time.Time, n Toast) {
 	t.last = now
 	t.list = append(t.list, toastState{
 		Toast: n,
-		p:     motion.Presence{Dur: motion.Base, Ease: motion.OutCubic},
-		slot:  motion.Presence{Dur: motion.Base, Ease: motion.InOutCubic},
+		p:     motion.NewPresence(motion.Base),
+		slot:  motion.Presence{Dur: motion.Base, Ease: motion.InOutCubic, ExitDur: motion.Base, ExitEase: motion.InOutCubic},
 	})
 	t.promote(now)
 }
@@ -134,7 +138,7 @@ func (t *Toasts) prune(now time.Time, lvl motion.Level) {
 		s := t.list[i]
 		if !s.until.IsZero() && !s.held && !s.p.Shown(now) {
 			end := s.p.Settles(now)
-			at := end.Add(-s.p.Dur / 2)
+			at := end.Add(-s.p.ExitDur / 2)
 			if lvl != motion.Full {
 				at = end
 			}
@@ -269,12 +273,9 @@ func (t *Toasts) Draw(f *ui.Frame, r cell.Rect) {
 		}
 		mo := f.Motion.Mover(v)
 		alpha := mo.Alpha
-		if f.Motion == motion.Full {
-			alpha = min(1, v*1.5)
-		}
 		box := cell.Rect{X: r.X + r.W - w - 2, Y: top, W: w, H: h}
 		if !s.p.Shown(f.Now) {
-			box.X += int((1 - mo.Pos) * float64(w+3))
+			box.X += int((1 - mo.Pos) * toastDrift)
 		}
 		s.rect = box.Intersect(room)
 		if s.rect.Empty() {

@@ -30,8 +30,7 @@ func (o *Overlay) now() time.Time { return o.last }
 // Open shows the overlay from now.
 func (o *Overlay) Open(now time.Time) {
 	if o.p.Dur == 0 {
-		o.p.Dur = motion.Fast
-		o.p.Ease = motion.OutCubic
+		o.p = motion.NewPresence(motion.Fast)
 	}
 	o.opened = true
 	o.p.Show(now)
@@ -58,12 +57,7 @@ func (o *Overlay) frame(f *ui.Frame) motion.Frame {
 	if !o.p.Visible(f.Now) && o.opened {
 		return motion.Frame{Pos: 1, Alpha: 1}
 	}
-	v := o.p.Value(f.Now)
-	m := f.Motion.Mover(v)
-	if f.Motion == motion.Full {
-		m.Alpha = min(1, v*1.5)
-	}
-	return m
+	return f.Motion.Mover(o.p.Value(f.Now))
 }
 
 func rise(m motion.Frame) int {
@@ -183,55 +177,24 @@ func unsafeString(b []byte) string {
 	return unsafe.String(&b[0], len(b))
 }
 
+// fader fades a floating thing as a whole: begin marks the cells under it,
+// end blends what was drawn over them at alpha.
 type fader struct {
-	snap []cell.Cell
-	r    cell.Rect
+	l  ui.Layer
+	on bool
 }
 
 func (fd *fader) begin(f *ui.Frame, r cell.Rect, alpha float64) bool {
-	fd.r = r.Intersect(cell.Rect{W: f.Buf.W, H: f.Buf.H})
-	if alpha >= 1 || fd.r.Empty() || f.Theme.Depth() >= token.Color16 {
-		fd.r = cell.Rect{}
-		return false
+	fd.on = alpha < 1
+	if fd.on {
+		fd.l = f.Layer(r)
 	}
-	fd.snap = fd.snap[:0]
-	for y := fd.r.Y; y < fd.r.Y+fd.r.H; y++ {
-		fd.snap = append(fd.snap, f.Buf.Row(y)[fd.r.X:fd.r.X+fd.r.W]...)
-	}
-	return true
+	return fd.on
 }
 
 func (fd *fader) end(f *ui.Frame, alpha float64) {
-	if fd.r.Empty() {
-		return
-	}
-	tab := f.Buf.Tab
-	ink := f.Theme.Shown(f.Theme.Ink(token.Canvas, 0).Fg.Color)
-	cv := f.Theme.Shown(f.Theme.Fill(token.Canvas, 0).Bg)
-	i := 0
-	for y := fd.r.Y; y < fd.r.Y+fd.r.H; y++ {
-		row := f.Buf.Row(y)
-		for x := fd.r.X; x < fd.r.X+fd.r.W; x++ {
-			was, now := fd.snap[i], row[x]
-			i++
-			if was == now {
-				continue
-			}
-			a, b := tab.StyleOf(was.Style), tab.StyleOf(now.Style)
-			out := b
-			out.Bg = blend(f, a.Bg, b.Bg, alpha, cv)
-			if was.Rune == now.Rune && was.Width == now.Width && was.Flags == now.Flags {
-				out.Fg = blend(f, a.Fg, b.Fg, alpha, ink)
-			} else if alpha < 0.5 && !was.IsBlank() {
-				out.Fg = blend(f, a.Fg, b.Bg, alpha*2, ink)
-				now.Rune, now.Width, now.Flags = was.Rune, was.Width, was.Flags
-			} else {
-				out.Fg = blend(f, a.Bg, b.Fg, alpha, ink)
-			}
-			now.Style = tab.Style(out)
-			row[x] = now
-		}
-		f.Buf.Touch(y)
+	if fd.on {
+		f.Blend(fd.l, alpha)
 	}
 }
 

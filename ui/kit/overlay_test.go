@@ -123,7 +123,7 @@ func TestDialogExitAfterIdle(t *testing.T) {
 	d.Close(drawn)
 	late := drawn.Add(10 * time.Second)
 	for i, want := range []bool{true, true, false} {
-		now := late.Add(time.Duration(i) * motion.Fast * 2 / 3)
+		now := late.Add(time.Duration(i) * motion.Fast / 3)
 		if got := d.Visible(now); got != want {
 			t.Fatalf("frame %d of the exit: visible %v, want %v", i, got, want)
 		}
@@ -419,6 +419,8 @@ func TestSelect(t *testing.T) {
 		t.Fatal("enter did not open")
 	}
 	s.DrawMenu(f, f.Rect())
+	f.Begin(t0.Add(2 * time.Second))
+	s.DrawMenu(f, f.Rect())
 	if !contains(screen(f), "sonnet") {
 		t.Fatal("menu not drawn")
 	}
@@ -519,6 +521,9 @@ func TestTipDelay(t *testing.T) {
 		t.Fatalf("wake %v %v, want at the delay", when, ok)
 	}
 	f.Begin(t0.Add(time.Second))
+	tip.Draw(f, at, "Close the window")
+	f.End()
+	f.Begin(t0.Add(time.Second + motion.Fast))
 	tip.Draw(f, at, "Close the window")
 	if !contains(screen(f), "Close the window") {
 		t.Fatal("tooltip not shown after the delay")

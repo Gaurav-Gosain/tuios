@@ -151,7 +151,7 @@ func TestTween(t *testing.T) {
 }
 
 func TestPresence(t *testing.T) {
-	p := Presence{Dur: 100 * ms}
+	p := Presence{Dur: 100 * ms, ExitDur: 100 * ms}
 	if p.Visible(t0.Add(-ms)) {
 		t.Fatal("a new presence is visible")
 	}
@@ -184,7 +184,7 @@ func TestPresence(t *testing.T) {
 // an idle app does when it passes its last frame time to Close. The exit
 // starts at the next frame, so it is drawn in full.
 func TestPresenceStaleClock(t *testing.T) {
-	p := Presence{Dur: 100 * ms}
+	p := Presence{Dur: 100 * ms, ExitDur: 100 * ms}
 	p.Show(t0)
 	if p.Value(t0.Add(time.Second)) != 1 {
 		t.Fatal("not shown after the enter")
@@ -206,7 +206,7 @@ func TestPresenceStaleClock(t *testing.T) {
 }
 
 func TestPresenceShowFor(t *testing.T) {
-	p := Presence{Dur: 100 * ms}
+	p := Presence{Dur: 100 * ms, ExitDur: 100 * ms}
 	p.ShowFor(t0, time.Second)
 	if at, ok := p.Next(t0.Add(500 * ms)); !ok || !at.Equal(t0.Add(time.Second)) {
 		t.Errorf("idle toast wakes at %v %v, want its hide time only", at, ok)
@@ -224,6 +224,47 @@ func TestPresenceShowFor(t *testing.T) {
 	q.Show(t0)
 	if q.Value(t0) != 1 {
 		t.Error("a presence with no duration does not show at once")
+	}
+}
+
+// TestPresenceExit checks the defaults: the exit takes two thirds of the
+// enter, speeds up toward its end instead of trailing off, and a turn half
+// way starts from the value on screen.
+func TestPresenceExit(t *testing.T) {
+	p := NewPresence(300 * ms)
+	p.Show(t0)
+	p.Hide(t0.Add(time.Second))
+	if end := p.Settles(t0.Add(time.Second)); !end.Equal(t0.Add(1200 * ms)) {
+		t.Errorf("exit ends at %v, want 200ms after the hide", end.Sub(t0))
+	}
+	prev, step := 1.0, 0.0
+	for at := 1000 * ms; at <= 1200*ms; at += 10 * ms {
+		v := p.Value(t0.Add(at))
+		if d := prev - v; d < step-1e-9 {
+			t.Fatalf("exit slows down at %v: step %v after %v", at, d, step)
+		} else {
+			step = d
+		}
+		prev = v
+	}
+	if p.Visible(t0.Add(1200 * ms)) {
+		t.Error("visible after the exit")
+	}
+
+	q := NewPresence(300 * ms)
+	q.Show(t0)
+	for _, at := range []time.Duration{30 * ms, 90 * ms, 150 * ms, 240 * ms} {
+		r := q
+		before := r.Value(t0.Add(at))
+		r.Hide(t0.Add(at))
+		if after := r.Value(t0.Add(at)); math.Abs(after-before) > 1e-9 {
+			t.Errorf("hide at %v jumps from %v to %v", at, before, after)
+		}
+		r.Show(t0.Add(at + 20*ms))
+		mid := r.Value(t0.Add(at + 20*ms))
+		if mid > before || mid < 0 {
+			t.Errorf("show again at %v starts at %v, from %v", at+20*ms, mid, before)
+		}
 	}
 }
 
@@ -289,7 +330,7 @@ func TestIdleSchedulesNothing(t *testing.T) {
 }
 
 func TestLevel(t *testing.T) {
-	if f := Full.Mover(0.3); f != (Frame{0.3, 1}) {
+	if f := Full.Mover(0.3); f != (Frame{0.3, 0.3}) {
 		t.Errorf("full = %+v", f)
 	}
 	if f := Basic.Mover(0.3); f != (Frame{1, 0.3}) {
