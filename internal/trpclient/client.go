@@ -332,7 +332,7 @@ func (c *Client) supervise() {
 		if moved {
 			continue
 		}
-		if c.opts.Once {
+		if c.opts.Once || c.opts.LinkResume && !c.linkResume() {
 			_ = conn.CloseWithError(session.CodeOK, "")
 			if why == nil {
 				why = errors.New("the server closed the connection")
