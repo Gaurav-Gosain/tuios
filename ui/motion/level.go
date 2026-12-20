@@ -51,8 +51,8 @@ type Frame struct {
 }
 
 // Mover maps the progress t of a moving thing (slide, wipe, scale) to how it
-// draws at this level. Full moves it. Basic leaves it at its end and fades
-// it in over the same time. Off shows the end at once.
+// draws at this level. Full moves it and fades it with the same progress.
+// Basic leaves it at its end and only fades it. Off shows the end at once.
 func (l Level) Mover(t float64) Frame {
 	t = clamp01(t)
 	switch l {
@@ -61,7 +61,7 @@ func (l Level) Mover(t float64) Frame {
 	case Basic:
 		return Frame{Pos: 1, Alpha: t}
 	}
-	return Frame{Pos: t, Alpha: 1}
+	return Frame{Pos: t, Alpha: t}
 }
 
 // Fade maps the progress t of a fade. A fade is kept at Basic.

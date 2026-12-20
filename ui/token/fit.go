@@ -542,6 +542,13 @@ func (f *Fitted) fit16(t *Theme, none bool) {
 	if none || Contrast(t.ansi[8], t.ground) < floorFaint {
 		muted = Pen{Attrs: Faint}
 	}
+	border := muted.Color
+	if !none && border == Default {
+		border = ANSI(7)
+		if Contrast(t.ansi[8], t.ground) >= floorLine {
+			border = ANSI(8)
+		}
+	}
 	for g := range nGround {
 		for s := range State(nState) {
 			n := norm(s)
@@ -592,7 +599,7 @@ func (f *Fitted) fit16(t *Theme, none bool) {
 				f.fam[fm][g][s] = v
 			}
 		}
-		f.lines[g] = Lines{Border: muted.Color, Strong: Default, Ring: c(ANSI(fam[Accent]))}
+		f.lines[g] = Lines{Border: border, Strong: Default, Ring: c(ANSI(fam[Accent]))}
 	}
 	f.series[0] = c(ANSI(fam[Accent]))
 	i := 1

@@ -274,7 +274,7 @@ func (d *homeDemo) drawHero(f *ui.Frame, r cell.Rect) int {
 		if cx+kit.BadgeWidth(f, c) > r.X+r.W {
 			break
 		}
-		cx += kit.Badge(f, cx, cy, c, [...]ui.Tone{ui.Accent, ui.Info, ui.Success, ui.Neutral}[i%4]) + 1
+		cx += kit.Badge(f, cx, cy, c, [...]ui.Tone{ui.Accent, ui.Neutral, ui.Neutral, ui.Neutral}[i%4]) + 1
 	}
 	if k < 1 {
 		f.Fade(cell.Rect{X: x, Y: ty, W: r.X + r.W - x, H: cy - ty + 1}, k)

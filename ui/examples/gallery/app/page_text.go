@@ -150,7 +150,7 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	y += 2
 	hints := []kit.Hint{{Key: "↑↓", Label: "history", Priority: 1}, {Key: "↵", Label: "save", Priority: 3}, {Key: "esc", Label: "leave", Priority: 2}}
-	kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, hints, 2)
+	textHints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, hints, 2)
 	y += 2
 	for _, k := range []string{"ctrl a select all", "shift ←→ select", "alt ←→ words", "ctrl z undo, ctrl y redo"} {
 		if y >= card.Y+card.H {
@@ -265,7 +265,7 @@ func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	if y < card.Y+card.H {
-		kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, []kit.Hint{
+		textHints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, []kit.Hint{
 			{Key: "↵", Label: "send", Priority: 3},
 			{Key: "shift ↵", Label: "new line", Priority: 3},
 			{Key: "ctrl e", Label: "open the paste", Priority: 1},
