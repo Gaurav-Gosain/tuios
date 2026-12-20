@@ -696,27 +696,33 @@ display = "follow"
 - `XAUTHORITY` must be a file that you own, in folders that pass the same checks.
 - The daemon removes its links when it stops and when you set the option to `"off"`. At start, it removes the links that a stopped daemon left.
 
-`keep_awake` in `[daemon]` (default `"off"`) keeps the machine from sleeping while agents work.
+`keep_awake` in `[daemon]` (default `"off"`) keeps the machine from sleeping while panes are busy.
 
 | Value | The machine stays awake |
 |---|---|
 | `off` (default) | Never. The machine sleeps as its own settings say. |
+| `busy` | While a pane on this machine runs a command or holds an agent with the state `working`. |
 | `agents` | While an agent pane on this machine has the state `working`. |
 | `on` | While the daemon runs. |
 
 ```toml
 [daemon]
-keep_awake = "agents"
+keep_awake = "busy"
 ```
+
+- The cup on the dock shows the value. A click on the cup sets `busy`, and a second click sets `off`. The cup is lit while the daemon holds the machine awake. Its tooltip says why, since when, and what a closed lid does. The command palette item "Keep this computer awake" and the `toggle_keep_awake` action do the same as the click.
+- In `busy`, the hold starts when a pane is busy for 3 seconds. It ends 15 seconds after the last busy pane stops. A pane counts as busy for a command only when its shell sends the shell integration marks (`tuios doctor shell`).
 
 - The daemon holds the machine awake, so it works when no client is attached, over ssh, and on a host.
 - On Linux the daemon runs `systemd-inhibit` for idle and sleep. `systemd-inhibit --list` shows a `tuios` row while it holds. On macOS it runs `caffeinate`. On Windows it calls `SetThreadExecutionState`.
-- Only sleep is held off. The display can still dim and lock. On a Mac, a closed lid still sleeps.
+- Only sleep is held off. The display can still dim and lock.
+- On a Mac on the power adapter, the hold keeps the Mac awake when you close the lid. On battery, a closed lid still puts the Mac to sleep. The tooltip and `tuios keep-awake` show the power source, and a message tells you when the Mac runs on battery.
+- On Linux, logind can still suspend the machine when you close the lid. `LidSwitchIgnoreInhibited` in `logind.conf` decides it.
 - A pane whose program runs on another machine, in a global session, does not count. That machine runs the agent.
 - With `[agents] enabled = false`, no agent works, so `agents` holds nothing.
 - The daemon does no work while nothing changes. It counts the working panes only when the state of a pane changes or a pane closes.
 - When the daemon stops, or a live upgrade replaces it, the hold ends. The new daemon takes it again.
-- `tuios keep-awake agents` sets the value, applies it at once and saves it to the config file. `tuios keep-awake` shows the hold. `tuios doctor keep-awake` checks that this machine can be held awake. The Daemon tab of the settings has the same option. A change in the config file applies at once.
+- `tuios keep-awake busy` (or `tuios awake busy`) sets the value, applies it at once and saves it to the config file. `tuios keep-awake` shows the hold. `tuios doctor keep-awake` checks that this machine can be held awake. The Daemon tab of the settings has the same option. A change in the config file applies at once.
 
 `[hints]` sets what hints mode (`Ctrl+B F`) labels. See [HINTS.md](HINTS.md).
 
@@ -5812,6 +5818,19 @@ The change applies to new panes. `tuios new-window --shell-integration off` choo
 These options are in the [option reference](config-options.md): [`scratch.width`](config-options.md#scratch.width), [`scratch.height`](config-options.md#scratch.height).
 
 The old `session` key is no longer used. TUIOS ignores it, and the config warnings tell you to remove it.
+
+## The `[awake]` table
+
+`[awake]` sets how this client shows keep awake. The mode is `keep_awake` in [`[daemon]`](#the-daemon-table).
+
+```toml
+[awake]
+animation = true   # a short coffee animation when you turn keep awake on
+```
+
+Calm mode and `appearance.motion = "none"` skip the animation. Any key or click stops it, and the key or click still does its work.
+
+These options are in the [option reference](config-options.md): [`awake.animation`](config-options.md#awake.animation).
 
 ## The `[pip]` table
 

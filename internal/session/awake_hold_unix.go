@@ -22,6 +22,7 @@ type awakeHolder struct {
 
 type awakeProc struct {
 	cmd      *exec.Cmd
+	unwatch  func()
 	w        *os.File
 	released atomic.Bool
 	exited   chan struct{}
@@ -43,7 +44,7 @@ func awakeMethod() string {
 
 const awakeHoldStartWait = 300 * time.Millisecond
 
-func (h *awakeHolder) take(why string, lost chan<- error) error {
+func (h *awakeHolder) take(why string, lost chan<- error, power chan string) error {
 	name, args := awakeCommand(why)
 	path, err := exec.LookPath(name)
 	if err != nil {
@@ -97,6 +98,7 @@ func (h *awakeHolder) take(why string, lost chan<- error) error {
 		default:
 		}
 	}()
+	p.unwatch = watchPowerSource(power)
 	h.cur = p
 	return nil
 }
@@ -108,6 +110,9 @@ func (h *awakeHolder) release() {
 		return
 	}
 	p.released.Store(true)
+	if p.unwatch != nil {
+		p.unwatch()
+	}
 	_ = p.w.Close()
 	select {
 	case <-p.exited:

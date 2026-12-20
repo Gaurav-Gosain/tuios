@@ -411,6 +411,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "hold_window_mode", Desc: "Hold for window management mode", Run: RunView},
 	{Name: "toggle_help", Desc: "Toggle help", Mobile: MobileButton{Label: "help", Order: 11}, Aliases: []Action{"prefix_help"}},
 	{Name: "toggle_hover_help", Desc: "Explain the part of the screen under the pointer, or stop"},
+	{Name: "toggle_keep_awake", Desc: "Keep this computer awake while a pane is busy, or let it sleep"},
 	{Name: "open_settings", Desc: "Open settings", Mobile: MobileButton{Label: "config", Order: 10}, Aliases: []Action{"prefix_settings"}},
 	{Name: "quit", Desc: "Quit"},
 	{Name: "focus_sidebar", Desc: "Focus sidebar"},

@@ -205,6 +205,8 @@ type TUIClient struct {
 	tmlSurfaceHandler      func(*TMLSurfacePayload)
 	pluginAsksHandler      func(PluginApprovalsPayload)
 	dirEnvHandler          func(DirEnvPayload)
+	keepAwakeHandler       func(KeepAwakePayload)
+	keepAwakeLast          *KeepAwakePayload
 	pluginAsksLast         *PluginApprovalsPayload
 	promptHandler          func(PromptPayload)
 	promptLast             *PromptPayload
@@ -1155,6 +1157,21 @@ func (c *TUIClient) OnDirEnv(handler func(DirEnvPayload)) {
 	c.multiClientMu.Unlock()
 }
 
+// OnKeepAwake registers the handler for MsgKeepAwake, the daemon's
+// keep-awake state. A push that came before the handler is handed to it
+// now. It runs on the read-loop goroutine, so it only queues. See
+// keep_awake_push.go.
+func (c *TUIClient) OnKeepAwake(handler func(KeepAwakePayload)) {
+	c.multiClientMu.Lock()
+	c.keepAwakeHandler = handler
+	last := c.keepAwakeLast
+	c.keepAwakeLast = nil
+	c.multiClientMu.Unlock()
+	if handler != nil && last != nil {
+		handler(*last)
+	}
+}
+
 // OnPluginApprovals registers the handler for MsgPluginApprovals, the
 // daemon's list of native plugins that wait for the person. A push that
 // came before the handler is handed to it now. It runs on the read-loop
@@ -1963,6 +1980,22 @@ func (c *TUIClient) handleMessage(msg *Message) {
 		c.multiClientMu.RLock()
 		handler := c.dirEnvHandler
 		c.multiClientMu.RUnlock()
+		if handler != nil {
+			handler(payload)
+		}
+
+	case MsgKeepAwake:
+		var payload KeepAwakePayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a keep-awake message: %v", err)
+			return
+		}
+		c.multiClientMu.Lock()
+		handler := c.keepAwakeHandler
+		if handler == nil {
+			c.keepAwakeLast = &payload
+		}
+		c.multiClientMu.Unlock()
 		if handler != nil {
 			handler(payload)
 		}

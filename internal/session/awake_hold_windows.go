@@ -50,7 +50,7 @@ func (h *awakeHolder) ask(on bool) error {
 	return nil
 }
 
-func (h *awakeHolder) take(_ string, _ chan<- error) error { return h.ask(true) }
+func (h *awakeHolder) take(string, chan<- error, chan string) error { return h.ask(true) }
 
 func (h *awakeHolder) release() {
 	if h.asks != nil {

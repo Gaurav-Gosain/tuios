@@ -1560,9 +1560,14 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "daemon.keep_awake", Type: OptionString, Section: "daemon",
-		Description: "Keep the machine from sleeping: while an agent works on this machine, while the daemon runs, or never. The display can still lock.",
+		Description: "Keep the machine from sleeping: while a pane is busy, while an agent works, while the daemon runs, or never. The display can still lock.",
 		Accepted:    KeepAwakeModes,
 		Fallback:    KeepAwakeOff,
+	},
+	{
+		Path: "awake.animation", Type: OptionBool, Section: "daemon",
+		Description: "Play a short coffee animation when you turn on keep awake. Calm mode and motion none skip it.",
+		Default:     "true",
 	},
 	{
 		Path: "daemon.resume_agents", Type: OptionString, Section: "daemon",

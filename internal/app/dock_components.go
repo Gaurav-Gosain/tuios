@@ -149,6 +149,9 @@ func (m *OS) dockCustomCell(name string) string {
 	if name == config.DockComponentHelp {
 		return m.dockHelpCell()
 	}
+	if name == config.DockComponentAwake {
+		return m.dockAwakeCell()
+	}
 	text := m.dockEngine.Text(name)
 	if name == config.DockComponentClock && text == "" {
 		text = m.DockClockText()
@@ -231,12 +234,13 @@ func (m *OS) dockCustomCells(names []string) (cells []string, widths []int, keys
 
 func dockCellComponent(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentClock ||
-		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp
+		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp ||
+		name == config.DockComponentAwake
 }
 
 func dockCellClickable(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) ||
-		name == config.DockComponentTransfers || name == config.DockComponentHelp
+		name == config.DockComponentTransfers || name == config.DockComponentHelp || name == config.DockComponentAwake
 }
 
 func (m *OS) dockHelpCell() string {

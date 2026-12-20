@@ -76,6 +76,9 @@ type UserConfig struct {
 	QuickLook QuickLookConfig `toml:"quick_look"`
 	// Rex is the [rex] table: the daemon's bridge to a Rex server. See rex.go.
 	Rex RexConfig `toml:"rex"`
+	// Awake is the [awake] table: how this client shows keep awake. See
+	// awake.go.
+	Awake AwakeConfig `toml:"awake"`
 
 	// Profile is a set of defaults: "simple" or "keyboard", the default. See
 	// profile.go.
@@ -485,8 +488,9 @@ type DaemonConfig struct {
 	// internal/session/display_follow.go.
 	Display string `toml:"display"`
 	// KeepAwake keeps the machine from sleeping: "on" while the daemon runs,
-	// "agents" while an agent pane on this machine works, and "off", the
-	// default, never. The display can still dim and lock. See
+	// "busy" while a pane on this machine runs a command or holds a working
+	// agent, "agents" while an agent pane on this machine works, and "off",
+	// the default, never. The display can still dim and lock. See
 	// internal/session/keep_awake.go.
 	KeepAwake string `toml:"keep_awake"`
 }
@@ -544,10 +548,11 @@ const (
 	KeepAwakeOff    = "off"
 	KeepAwakeOn     = "on"
 	KeepAwakeAgents = "agents"
+	KeepAwakeBusy   = "busy"
 )
 
 // KeepAwakeModes lists the valid values for daemon.keep_awake.
-var KeepAwakeModes = []string{KeepAwakeOff, KeepAwakeAgents, KeepAwakeOn}
+var KeepAwakeModes = []string{KeepAwakeOff, KeepAwakeBusy, KeepAwakeAgents, KeepAwakeOn}
 
 // ResolveKeepAwake is the mode a daemon.keep_awake value means. Empty is the
 // default, off, and so is an unknown value, so a typo never keeps a machine

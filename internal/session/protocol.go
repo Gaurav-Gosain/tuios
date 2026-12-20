@@ -246,6 +246,11 @@ const (
 	// that read MsgPluginApprovals. An older client ignores the type. See
 	// dir_env.go.
 	MsgDirEnv
+	// MsgKeepAwake carries the daemon's keep-awake state (KeepAwakePayload)
+	// to the clients that read MsgPluginApprovals: once on attach, and each
+	// time the mode, the hold, the busy count or the power source changes. An
+	// older client ignores the type. See keep_awake_push.go.
+	MsgKeepAwake
 
 	msgTypeEnd
 )

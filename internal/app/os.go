@@ -481,6 +481,7 @@ type OS struct {
 
 	shake                 shakeState
 	celebration           celebrationState
+	keepAwake             keepAwakeState
 	themeFx               themeTransition
 	wsSlide               workspaceSlide
 	arriving              bool

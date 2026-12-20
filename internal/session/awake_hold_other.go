@@ -8,7 +8,7 @@ type awakeHolder struct{}
 
 func awakeMethod() string { return "none" }
 
-func (h *awakeHolder) take(string, chan<- error) error {
+func (h *awakeHolder) take(string, chan<- error, chan string) error {
 	return errors.New("tuios cannot keep this system awake. It can on Linux with systemd, macOS and Windows")
 }
 
