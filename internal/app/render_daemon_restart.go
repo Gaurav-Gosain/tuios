@@ -127,7 +127,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 		if r.phase != restartConfirm {
 			idx = RestartRowCancel
 		}
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: idx})
+		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: idx, Focus: i == r.list.Cursor})
 	}
 	return content, geo, hits
 }

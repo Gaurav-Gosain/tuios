@@ -79,14 +79,14 @@ func dockRefreshableComponents(cfg *config.UserConfig, plan dockPlan, showClock 
 			},
 		})
 	}
-	if plan.Has(config.DockComponentCPU) && s.ShowCPU {
+	if plan.Has(config.DockComponentCPU) && s.ShowCPU && !s.ScreenReader {
 		comps = append(comps, &dockengine.Component{
 			Name:    config.DockComponentCPU,
 			Builtin: true,
 			Refresh: config.DockRefresh{Kind: config.DockRefreshInterval, Interval: time.Duration(s.DockMeterIntervalMS) * time.Millisecond},
 		})
 	}
-	if plan.Has(config.DockComponentRAM) && s.ShowRAM {
+	if plan.Has(config.DockComponentRAM) && s.ShowRAM && !s.ScreenReader {
 		comps = append(comps, &dockengine.Component{
 			Name:    config.DockComponentRAM,
 			Builtin: true,
@@ -137,7 +137,7 @@ func (m *OS) DockCustomComponentAt(x, y int) string {
 }
 
 func (m *OS) dockCustomCell(name string) string {
-	if name == config.DockComponentClock && (!m.Settings.ShowClock || m.Settings.HideClock) {
+	if name == config.DockComponentClock && (!m.Settings.ShowClock || m.Settings.HideClock || m.Settings.ScreenReader) {
 		return ""
 	}
 	if name == config.DockComponentTransfers {

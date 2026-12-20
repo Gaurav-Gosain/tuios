@@ -23,7 +23,7 @@ func (m *OS) InitDockComponents() tea.Cmd {
 	m.rebuildDockPlan()
 	m.dockEngine.Stop()
 
-	comps := dockRefreshableComponents(m.UserConfig, m.dockPlan, m.Settings.ShowClock, &m.Settings)
+	comps := dockRefreshableComponents(m.UserConfig, m.dockPlan, m.Settings.ShowClock && !m.Settings.ScreenReader, &m.Settings)
 	m.railCustom.runnable = m.railCustomRunnable()
 	rail := m.railCustomComponent()
 	m.railCustom.on = rail != nil

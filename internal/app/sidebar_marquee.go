@@ -27,7 +27,7 @@ func (m *OS) sidebarMarquee(key, s string, avail int, hovered bool) string {
 	if lipgloss.Width(s) > avail {
 		m.railNameCut = s
 	}
-	if !hovered || !m.Settings.SidebarMarquee || lipgloss.Width(s) <= avail {
+	if !hovered || !m.Settings.SidebarMarquee || !m.Settings.MotionAllows(config.MotionBasic) || lipgloss.Width(s) <= avail {
 		return overlay.Truncate(s, avail)
 	}
 

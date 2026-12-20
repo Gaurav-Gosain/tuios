@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"image/color"
 	"strings"
 
@@ -160,6 +161,10 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 		return layers
 	}
 	x, y := m.contextMenuOrigin(cm, geo)
+	m.menuCaret = nil
+	if row := cm.List.Cursor - cm.ScrollFrom; row >= 0 && row < geo.Height-geo.BodyY {
+		m.menuCaret = &image.Point{X: x + geo.BodyX, Y: y + geo.BodyY + row}
+	}
 
 	z := config.ZIndexContextMenu
 	hits := m.hits.put(hitMenu)
