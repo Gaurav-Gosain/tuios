@@ -28,7 +28,7 @@ type attentionUndo struct {
 
 func attentionSnoozable(it *AttentionItem) (bool, string) {
 	switch it.Kind {
-	case AttentionFinished, AttentionErrored, AttentionMail, AttentionResume, AttentionQuestion:
+	case AttentionFinished, AttentionErrored, AttentionMail, AttentionResume, AttentionQuestion, AttentionCommand:
 		return true, ""
 	case AttentionApproval:
 		if it.RequestID != "" {

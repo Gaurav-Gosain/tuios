@@ -63,6 +63,10 @@ type shellTrack struct {
 	startedPrompt int
 	startedCwd    string
 	history       []shellCommandRecord
+
+	alt      bool
+	altSince time.Time
+	altRun   time.Duration
 }
 
 // ShellFacts is what a pane's shell has said about its commands. Seen is false
@@ -167,6 +171,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 		t.phase = shellRunning
 		t.cmdline = shellCmdline(m.CapturedText)
 		t.started = now
+		t.altRun, t.altSince = 0, now
 		t.startedLine = m.AbsLine
 		t.startedCwd = mc.cwd
 		out = append(out, SessionEvent{Type: EventCommandStarted, Cmdline: t.cmdline})
@@ -205,6 +210,11 @@ func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
 	t.lastExit = code
 	t.lastDuration = max(now.Sub(t.started), 0)
 	t.lastAt = now
+	alt := t.altRun
+	if t.alt {
+		alt += now.Sub(t.altSince)
+	}
+	fullScreen := alt*2 > t.lastDuration
 	if t.cmdline != "" {
 		rec := shellCommandRecord{
 			Seq:          t.seq,
@@ -230,12 +240,29 @@ func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
 		Cmdline:    t.lastCmdline,
 		DurationMS: t.lastDuration.Milliseconds(),
 		CommandSeq: t.seq,
+		fullScreen: fullScreen,
 	}
 	if code != nil {
 		c := *code
 		ev.ExitCode = &c
 	}
 	return ev
+}
+
+func (t *shellTrack) noteAlt(on bool, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if on == t.alt {
+		return
+	}
+	t.alt = on
+	if on {
+		t.altSince = now
+		return
+	}
+	if t.phase == shellRunning {
+		t.altRun += now.Sub(t.altSince)
+	}
 }
 
 func (t *shellTrack) commandHistory() []shellCommandRecord {

@@ -1732,6 +1732,7 @@ func DefaultConfig() *UserConfig {
 				ActionTogglePaneLog:    {"o"},
 				ActionToggleTimeMarks:  {"m"},
 				"ports_picker":         {"P"},
+				"slow_commands":        {"C"},
 				"prefix_cancel":        {"esc"},
 				"swap_left":            {"H"},
 				"swap_down":            {"J"},

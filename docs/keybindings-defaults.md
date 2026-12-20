@@ -608,6 +608,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b t {`, `ctrl+b t shift+[` | `resize_height_shrink` | Decrease focused window height |
 | `ctrl+b t >`, `ctrl+b t shift+.` | `resize_master_grow` | Increase pane width |
 | `ctrl+b t <`, `ctrl+b t shift+,` | `resize_master_shrink` | Decrease pane width |
+| `ctrl+b t C` | `slow_commands` | Show the slow commands |
 | `ctrl+b t J` | `swap_down` | Swap down |
 | `ctrl+b t H` | `swap_left` | Swap left |
 | `ctrl+b t L` | `swap_right` | Swap right |

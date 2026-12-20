@@ -191,6 +191,7 @@ var hostReaching = map[string]bool{
 	"appearance.sidebar.file_delete":    true,
 	"shell.integration":                 true,
 	"shell.login":                       true,
+	"shell.slow_command_seconds":        true,
 	"shell.warm_shells":                 true,
 }
 

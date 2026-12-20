@@ -232,6 +232,7 @@ var fileKeys = []FileKey{
 	{Path: "notify.triggers.mail", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for agent mail to you."},
 	{Path: "notify.triggers.errored", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that stopped on an error."},
 	{Path: "notify.triggers.finished", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that finished a turn."},
+	{Path: "notify.triggers.command", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for a slow shell command that ended."},
 	{Path: "notify.ntfy", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token. A panel that any client can open does not show it", Default: "none",
 		Description: "Send with ntfy: url (the topic), priority (1 to 5), and token, token_env or token_file."},
 	{Path: "notify.pushover", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret user key and token. A panel that any client can open does not show it", Default: "none",

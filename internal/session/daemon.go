@@ -36,6 +36,7 @@ import (
 // It owns PTYs and stores session state. Clients run the TUI.
 type Daemon struct {
 	warmShells  int
+	slowCmds    slowCommands
 	sigCh       chan os.Signal
 	execRunning atomic.Int32
 
@@ -513,6 +514,10 @@ type DaemonConfig struct {
 	// ahead of time for new panes. Zero, the zero value, is off. See
 	// warm_pool.go.
 	WarmShells int
+	// SlowCommandAfter is [shell] slow_command_seconds: a shell command
+	// that runs this long tells the person when it ends. Zero is off. See
+	// slow_commands.go.
+	SlowCommandAfter time.Duration
 	// HerdrProtocol is [agents] herdr_protocol: which panes are told about
 	// the herdr protocol socket. See Manager.HerdrEnv.
 	HerdrProtocol string
@@ -820,6 +825,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.SetShellIntegration(cfg.ShellIntegration)
 	d.manager.SetShellLogin(cfg.ShellLogin)
 	d.warmShells = cfg.WarmShells
+	d.slowCmds.setAfter(cfg.SlowCommandAfter)
 	d.manager.SetHerdrProtocol(cfg.HerdrProtocol)
 	d.manager.SetAskpass(cfg.Askpass)
 	d.acpVersion.Store(int32(cfg.ACPVersion))
@@ -1028,6 +1034,9 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
 		}
 		d.activity.noteSessionEvent(s, ev)
+		if ev.Type == EventCommandFinished {
+			d.noteCommandFinished(s, ev)
+		}
 		if ev.Type == EventAgentState {
 			d.noteDispatchAgentState(s, ev.Window, ev.State)
 		}

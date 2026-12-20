@@ -33,7 +33,7 @@ func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleLayoutPickerInput(msg, o)
 	case o.ShowHostPicker:
 		out, cmd = handleHostPickerInput(msg, o)
-	case o.PortsOpen():
+	case o.PortsOpen(), o.SlowCommandsOpen():
 		out, cmd = handleHostPickerInput(msg, o)
 	default:
 		return o, nil, false
@@ -142,7 +142,7 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 	case "help":
 		out, cmd = handleHelpOverlayKey(msg, o)
 	case "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker",
-		"effectpicker", "dockeditor", "sectioneditor", "layout", "hostpicker", "ports":
+		"effectpicker", "dockeditor", "sectioneditor", "layout", "hostpicker", "ports", "slowcommands":
 		return routeSettingsOverlayKey(msg, o)
 	case "palette":
 		out, cmd = handleCommandPaletteInput(msg, o)

@@ -2155,6 +2155,12 @@ var optionSpecs = []Option{
 		Min:         0, Max: 8,
 	},
 	{
+		Path: "shell.slow_command_seconds", Type: OptionInt, Section: "appearance",
+		Description: "Seconds a shell command runs before tuios tells you that it ended, with a toast and an Inbox item. 0 turns this off.",
+		Default:     "15",
+		Min:         0, Max: 86400,
+	},
+	{
 		Path: "paste_buffers.limit", Type: OptionInt, Section: "selection",
 		Description: "How many yanks to keep to paste again. When it is full, the oldest goes. 0 keeps none.",
 		Min:         0, Max: 1000,

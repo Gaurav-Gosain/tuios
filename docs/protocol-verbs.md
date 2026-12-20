@@ -120,6 +120,7 @@ It also has more about the verbs that need it.
 - [`list-rex`](#list-rex)
 - [`list-routes`](#list-routes)
 - [`list-sessions`](#list-sessions)
+- [`list-slow-commands`](#list-slow-commands)
 - [`list-tasks`](#list-tasks)
 - [`list-themes`](#list-themes)
 - [`list-verbs`](#list-verbs)
@@ -1371,7 +1372,7 @@ Close one Inbox item for the person. Only a client attached right now can do it,
 | Result field | Type | Description |
 |---|---|---|
 | `id` | string | The item that was closed. |
-| `kind` | string | Its kind. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
+| `kind` | string | Its kind. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `command`, `rex_run`, `outbox` or `held_mail`. |
 | `session` | string | Its session. |
 | `host` | string | The linked host the item came from. Omitted for this machine. |
 | `dismissed` | bool | Always true on success. |
@@ -2547,7 +2548,7 @@ List the Inbox: everything in every session waiting for the person, on this mach
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Only list items in this session. Omit for every session. Unlike most verbs, an omitted session does not mean the most recently active one. Without host it names a session on this machine. |
-| `kinds` | []string |  |  | Only list these kinds. Omit for all of them. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
+| `kinds` | []string |  |  | Only list these kinds. Omit for all of them. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `command`, `rex_run`, `outbox` or `held_mail`. |
 | `host` | string |  |  | Only list items of this machine: "local" for this one, or a linked host by name. Omit for every machine. |
 | `select` | string |  |  | A selector: space-separated key:value terms, all of which must match, each with comma-separated alternatives. Keys: harness (id or program name), state, needs:you, session (glob), group (fan-out group, glob), host (local or a host name, glob), name (window name, glob), cwd (the directory or under it; ~ is home), task (a task card the pane holds, by id, glob), stage (the stage of a card the pane holds), parent and root (the parent agent pane, or the first of its chain, by window id or a start of it). Keeps the items it matches. An item's state is the one its kind stands for: needs_input for an approval or a question, errored, and done for finished; mail and resume have none. group and cwd are known only for items of this machine. |
 | `include_snoozed` | bool |  | `false` | Also list the items the person snoozed, each with snoozed_until. |
@@ -2991,6 +2992,23 @@ No params.
 {"id":1,"verb":"list-sessions"}
 ```
 
+### `list-slow-commands`
+
+List the last 50 shell commands that ran longer than [shell] slow_command_seconds, newest first, in every session. A command counts when the shell marks it with OSC 133, it spent most of its run off the alternate screen, and its pane runs no known agent. Each one also opens an Inbox item of kind command.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Only list the commands of this session. Omit for every session. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `commands` | []object | One entry per command: session, window, name (the pane's name when the command ended), cmdline, duration_ms, exit_code (absent when the shell sent no status) and at (when it ended, in unix nanoseconds). |
+| `after_seconds` | int | The slow_command_seconds in force. 0 means tuios does not record slow commands. |
+
+```json
+{"id":1,"verb":"list-slow-commands","params":{}}
+```
+
 ### `list-tasks`
 
 List a session's task cards, oldest first.
@@ -3129,7 +3147,7 @@ Snooze an Inbox item, wake it, mark a finished pane unread, restore an item clos
 | `id` | string |  |  | The item. Or name it with session, window and kind. With unsettle: the id settle returned, to put that item back in the Inbox. |
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
-| `kind` | string |  |  | The item's kind, with session and window. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
+| `kind` | string |  |  | The item's kind, with session and window. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `command`, `rex_run`, `outbox` or `held_mail`. |
 | `action` | string | yes |  | snooze hides it until a time or until its fact changes, wake shows it again, unread reopens a finished pane's item, restore reopens an item dismissed or snoozed in the last 10 seconds. settle puts the agent in the pane named by session and window on the Settled shelf until it needs the person again, and closes its finished turn. unsettle takes it off the shelf. One of `snooze`, `wake`, `unread`, `restore`, `settle` or `unsettle`. |
 | `until` | int |  |  | With snooze: when it opens again, in unix milliseconds. |
 | `for_ms` | int |  |  | With snooze: how long, in milliseconds. |

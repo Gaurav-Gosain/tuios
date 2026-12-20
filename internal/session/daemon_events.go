@@ -160,6 +160,7 @@ type SessionEvent struct {
 	Cursor string
 
 	agentQuiet        bool
+	fullScreen        bool
 	hookTitle         string
 	hookWorkspace     int
 	hookPrevState     string

@@ -676,6 +676,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Slow commands",
+			Also:     "long running shell command finished",
+			Bind:     "slow_commands",
+			Category: "Session",
+		},
+		{
 			Name:     "Next machine",
 			Bind:     "next_host",
 			Category: "Session",

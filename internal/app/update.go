@@ -1687,6 +1687,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case linkForwardDoneMsg:
 		return m, m.linkForwardDone(msg)
 
+	case slowCmdsListedMsg:
+		m.slowCmdsListed(msg)
+		return m, nil
+
 	case portsListedMsg:
 		m.portsListed(msg)
 		return m, nil

@@ -7576,5 +7576,27 @@
     "examples": [
       "{\"id\":1,\"verb\":\"list-programs\",\"params\":{\"session\":\"work\"}}"
     ]
+  },
+  "list-slow-commands": {
+    "description": "List the last 50 shell commands that ran longer than [shell] slow_command_seconds, newest first, in every session. A command counts when the shell marks it with OSC 133, it spent most of its run off the alternate screen, and its pane runs no known agent. Each one also opens an Inbox item of kind command.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Only list the commands of this session. Omit for every session."
+      }
+    ],
+    "returns": [
+      {
+        "name": "commands",
+        "description": "One entry per command: session, window, name (the pane's name when the command ended), cmdline, duration_ms, exit_code (absent when the shell sent no status) and at (when it ended, in unix nanoseconds)."
+      },
+      {
+        "name": "after_seconds",
+        "description": "The slow_command_seconds in force. 0 means tuios does not record slow commands."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-slow-commands\",\"params\":{}}"
+    ]
   }
 }

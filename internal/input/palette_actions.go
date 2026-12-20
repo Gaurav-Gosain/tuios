@@ -83,6 +83,9 @@ func (d *ActionDispatcher) registerPaletteHandlers() {
 	d.Register("ports_picker", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.OpenPorts()
 	})
+	d.Register("slow_commands", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.OpenSlowCommands()
+	})
 	d.Register("open_mailbox", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.OpenAgentMail()
 	})

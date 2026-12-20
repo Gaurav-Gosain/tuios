@@ -55,6 +55,10 @@ const (
 	// block. It closes when the layer is shown again or the block ends. See
 	// rex_runs.go.
 	AttentionRexRun = "rex_run"
+	// AttentionCommand is a shell command that ran longer than [shell]
+	// slow_command_seconds and ended. It closes when the person focuses the
+	// pane, or the pane closes. See slow_commands.go.
+	AttentionCommand = "command"
 )
 
 // AttentionKindNames lists the kinds in the order the Inbox groups them: what
@@ -63,7 +67,7 @@ const (
 // waiting to leave. list-attention sorts by it. A plan follows the approvals
 // it is a larger kind of, and an ask sits with them: something is waiting on
 // the answer.
-var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionRexRun, AttentionOutbox, AttentionHeldMail}
+var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionCommand, AttentionRexRun, AttentionOutbox, AttentionHeldMail}
 
 // Close reasons an attention event carries on its closing action.
 const (
@@ -564,6 +568,7 @@ func (a *attentionStore) noteSessionEvent(sessionName string, ev SessionEvent) {
 		a.noteCompletionSeen(sessionName, ev.Window, ev.completionSeq)
 	case eventPaneFocused:
 		a.noteFocused(sessionName, ev.Window)
+		a.commandSeen(sessionName, ev.Window)
 	}
 }
 
@@ -673,7 +678,7 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume} {
+	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
 	a.releaseChildrenOfLocked(window)
@@ -1138,7 +1143,7 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	kept := make([]AttentionItem, 0, len(f.Items))
 	for _, it := range f.Items {
 		switch it.Kind {
-		case AttentionErrored, AttentionFinished:
+		case AttentionErrored, AttentionFinished, AttentionCommand:
 			if it.ID == "" || !live(it.Session, it.Window) {
 				continue
 			}

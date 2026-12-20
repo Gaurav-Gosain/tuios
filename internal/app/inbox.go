@@ -612,6 +612,12 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 			if ev.Action == session.AttentionOpened && m.inboxPopAsk(*it) {
 				continue
 			}
+			if it.Kind == session.AttentionCommand {
+				if ev.Action == session.AttentionOpened {
+					m.slowCommandToast(*it)
+				}
+				continue
+			}
 			if (ev.Action == session.AttentionOpened || more || released) && !m.inboxAskedFor(*it) {
 				alert = append(alert, it.ID)
 			}
@@ -888,6 +894,8 @@ func inboxKindWords(it session.AttentionItem) string {
 		return "mail for this machine waits there"
 	case session.AttentionRexRun:
 		return "runs minimized in Rex"
+	case session.AttentionCommand:
+		return "ran a slow command"
 	}
 	return it.Kind
 }
@@ -1026,6 +1034,8 @@ func inboxGroupTitle(kind string) string {
 		return "Waiting elsewhere"
 	case session.AttentionRexRun:
 		return "Minimized in Rex"
+	case session.AttentionCommand:
+		return "Slow commands"
 	}
 	return kind
 }
@@ -1930,7 +1940,7 @@ func (m *OS) applyInboxDismissed(msg InboxDismissedMsg) {
 }
 
 func inboxNeedsYou(it session.AttentionItem) bool {
-	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && it.Kind != session.AttentionRexRun && !it.Stale
+	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && it.Kind != session.AttentionRexRun && it.Kind != session.AttentionCommand && !it.Stale
 }
 
 // JumpToNextAttention goes to the oldest item that needs the person, in Inbox
@@ -2011,6 +2021,8 @@ func inboxKindGlyph(kind string) string {
 		return "↻"
 	case session.AttentionRexRun:
 		return rexMinimizedGlyph()
+	case session.AttentionCommand:
+		return "$"
 	}
 	return agentStateIndicator(inboxAlertState(kind))
 }

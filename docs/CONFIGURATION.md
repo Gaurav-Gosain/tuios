@@ -2238,6 +2238,38 @@ window on another machine (`--host`). To get marks there, add the lines that
 `tuios doctor shell` prints to the rc file on that machine. Then open a new
 pane.
 
+## Slow commands
+
+A shell command that runs for 15 seconds or more tells you when it ends. The
+pane must send prompt marks (see [Shell integration](#shell-integration)).
+
+- Attached clients show a toast, such as "cargo build finished in 1m 12s" or
+  "make failed after 40s, exit 2". Press the jump key or click the toast to go
+  to the pane.
+- The Inbox gets an item of kind `command`. The item closes when you focus the
+  pane.
+- There is no toast when the pane has the focus and you typed in it in the
+  last 30 seconds. The Inbox item is still added.
+- A phone notice goes out through the [`[notify]`](#push-notifications-to-your-phone)
+  providers when you set `notify.triggers.command = true`. It is off by
+  default.
+- Commands that use the alternate screen for most of their run, such as
+  `vim`, `less`, `htop` or `ssh`, do not count. Panes that run a known
+  agent do not count either.
+
+Press the leader, then <kbd>t</kbd>, then <kbd>C</kbd>, or run "Slow commands"
+in the command palette (`slow_commands`). The list shows the last 50 slow
+commands, newest first. Each row shows the command line, the pane, the run
+time, the exit status and the age. <kbd>Enter</kbd> goes to the pane.
+
+```toml
+[shell]
+slow_command_seconds = 15   # 0 turns it off
+```
+
+The daemon measures the run time, so a pane that no client shows counts too.
+`tuios` scripts can read the list with the `list-slow-commands` verb.
+
 ## Login shells
 
 By default tuios starts the shell of a new pane as an interactive shell that
@@ -3432,6 +3464,7 @@ ask = true
 mail = false
 errored = false
 finished = false
+command = false
 
 [notify.ntfy]
 url = "https://ntfy.sh/a-long-random-topic"
@@ -3451,7 +3484,8 @@ These options are in the [option reference](config-options.md): [`notify.enabled
 `[notify.triggers]` selects the Inbox kinds that send a notification. The
 kinds that wait for you are on by default: `approval`, `plan`, `question` and
 `ask` (a question from `tuios ask-human`). The kinds that only report are off:
-`mail`, `errored` and `finished`.
+`mail`, `errored`, `finished` and `command` (a [slow command](#slow-commands)
+that ended).
 
 Each item sends one notification at most. A repeated state report, or a new
 line on the same item, sends nothing. An item from a linked host sends
@@ -5769,6 +5803,8 @@ integration = "off"   # default: "auto"
 
 The change applies to new panes. `tuios new-window --shell-integration off` chooses for one pane, and `tuios doctor shell` shows which panes send marks. A pane that runs `ssh`, or a window on another machine, gets no marks from TUIOS: add the lines `tuios doctor shell` prints to the rc file there.
 
+`slow_command_seconds` (default 15) is how long a command runs before TUIOS tells you that it ended. 0 turns it off. See [Slow commands](#slow-commands).
+
 ## The `[scratch]` table
 
 `[scratch]` sets the size of the scratch terminal that <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>g</kbd> shows in a popup. See [Scratch terminal](https://tuios.dev/docs/sessions#scratch-terminal).
@@ -6121,7 +6157,7 @@ token_file = "~/.config/tuios/ntfy-token"   # optional
 
 These options are in the [option reference](config-options.md): [`notify.enabled`](config-options.md#notify.enabled), [`notify.web_url`](config-options.md#notify.web_url), [`notify.content`](config-options.md#notify.content), [`notify.quiet_active_seconds`](config-options.md#notify.quiet_active_seconds), [`notify.cooldown_seconds`](config-options.md#notify.cooldown_seconds), [`notify.max_per_hour`](config-options.md#notify.max_per_hour), [`notify.allow_http_redirects`](config-options.md#notify.allow_http_redirects).
 
-`[notify.triggers]` selects the Inbox kinds: `approval`, `plan`, `question` and `ask` are on by default, `mail`, `errored` and `finished` are off. Like `[hosts]`, `[notify]` is not in `list-options`, and `tuios set-config` cannot change it. A new address or a new source for a secret waits for `tuios config apply` from a terminal outside TUIOS. `tuios notify test` sends a test notification through each provider. See [Push Notifications](https://tuios.dev/docs/push-notifications) for the providers and the secrets.
+`[notify.triggers]` selects the Inbox kinds: `approval`, `plan`, `question` and `ask` are on by default, `mail`, `errored`, `finished` and `command` are off. Like `[hosts]`, `[notify]` is not in `list-options`, and `tuios set-config` cannot change it. A new address or a new source for a secret waits for `tuios config apply` from a terminal outside TUIOS. `tuios notify test` sends a test notification through each provider. See [Push Notifications](https://tuios.dev/docs/push-notifications) for the providers and the secrets.
 
 ### Web Push
 

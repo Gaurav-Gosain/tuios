@@ -65,6 +65,8 @@ func attentionGroupTitle(kind string) string {
 		return "Waiting to send"
 	case session.AttentionRexRun:
 		return "Minimized in Rex"
+	case session.AttentionCommand:
+		return "Slow commands"
 	}
 	return kind
 }

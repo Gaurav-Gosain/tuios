@@ -84,6 +84,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.manager.SetShellLogin(cfg.Shell.Login)
 	d.warmShells = cfg.Shell.WarmShellCount()
 	d.manager.SetWarmShells(d.warmShells)
+	d.slowCmds.setAfter(cfg.Shell.SlowCommandAfter())
 	d.manager.SetHerdrProtocol(cfg.Agents.HerdrProtocol)
 	d.manager.SetAskpass(cfg.Agents.Askpass)
 	d.acpVersion.Store(int32(cfg.Agents.ACPVersionOr()))
