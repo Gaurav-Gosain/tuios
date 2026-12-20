@@ -8,6 +8,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,9 +29,10 @@ import (
 //     line printed after it. A client that counts rows in its own history
 //     only puts the picture rows above, or off the screen, so the pane looks
 //     blank.
-//   - The image is raw RGBA with no id, a first command with no payload and a
+//   - The image is raw RGBA in blocks of one colour, with no id, a first command with no payload and a
 //     last command with no payload, as chafa -f kitty writes it. The host
-//     must get the source pixels each time.
+//     must get the source pixels each time. The server must send the first
+//     show compressed with deflate, to less than half its size.
 //   - On both paths the second show goes by reference only. Before the host
 //     link attached through TRP, it sent the whole image again.
 //
@@ -81,7 +84,7 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 	}
 
 	const imgRows = 8
-	pic := noiseRGBA(200, 160, 5)
+	pic := blockRGBA(200, 160, 5)
 	if err := os.WriteFile(filepath.Join(farHome(remote), "img.chafa"), chafaSequence(pic, 20, imgRows), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -135,6 +138,16 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 	}
 
 	show("A")
+	waitUntil(t, "the server never sent the first image compressed", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		m := sentImage.FindStringSubmatch(log)
+		if m == nil {
+			return false, log
+		}
+		raw, _ := strconv.Atoi(m[1])
+		wire, _ := strconv.Atoi(m[2])
+		return wire < raw/2, "the server sent " + m[0] + ", not compressed to half:\n" + log
+	})
 	farType("seq 1 200000; echo FLOOD-$((1+1))")
 	if err := term.WaitForText("FLOOD-2", shellTimeout); err != nil {
 		t.Fatalf("the flood never ended on the client: %v\n%s", err, term.Snapshot())
@@ -156,13 +169,19 @@ func chafaSequence(img *image.RGBA, cols, rows int) []byte {
 	return out.Bytes()
 }
 
-func noiseRGBA(w, h int, seed uint64) *image.RGBA {
+var sentImage = regexp.MustCompile(`sent image \w+ \((\d+) bytes, (\d+) on the wire\)`)
+
+func blockRGBA(w, h int, seed uint64) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	r := rand.New(rand.NewPCG(seed, 3))
-	for i := range img.Pix {
-		img.Pix[i] = uint8(r.Uint32())
-		if i%4 == 3 {
-			img.Pix[i] = 255
+	colors := make([][4]uint8, (w/8+1)*(h/8+1))
+	for i := range colors {
+		colors[i] = [4]uint8{uint8(r.Uint32()), uint8(r.Uint32()), uint8(r.Uint32()), 255}
+	}
+	for y := range h {
+		for x := range w {
+			c := colors[(y/8)*(w/8+1)+x/8]
+			copy(img.Pix[y*img.Stride+x*4:], c[:])
 		}
 	}
 	return img

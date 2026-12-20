@@ -245,7 +245,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	caps := uint64(session.CapOutputAcks)
+	caps := uint64(session.CapOutputAcks | session.CapImageDeflate)
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
 	}

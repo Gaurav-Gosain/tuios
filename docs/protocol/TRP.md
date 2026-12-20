@@ -755,6 +755,12 @@ graphics stream: ImageBegin, then ImageChunk frames.
   again.
 - An image with `preview` set is a small version. The full version follows
   with another hash.
+- With caps bit 3 in Hello and in Welcome, the server MAY send the bytes of
+  an `rgb` or `rgba` image compressed with deflate (RFC 1951). `ImageBegin.encoding` is
+  then `deflate`, `size` is the compressed size, and `raw_size` is the size
+  of the image. The hash is the hash of the image, not of the compressed
+  bytes. A server never sends an encoding to a client that did not set the
+  bit, and a PNG image always goes as it is.
 
 ## 9. Transfers
 

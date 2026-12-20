@@ -1887,6 +1887,8 @@ pub struct ImageBegin {
     pub width: u32,
     pub height: u32,
     pub preview: bool,
+    pub encoding: String,
+    pub raw_size: u64,
 }
 
 impl Message for ImageBegin {
@@ -1901,6 +1903,8 @@ impl Message for ImageBegin {
         wire::put::<kinds::Uint32>(b, 5, &self.width);
         wire::put::<kinds::Uint32>(b, 6, &self.height);
         wire::put::<kinds::Bool>(b, 7, &self.preview);
+        wire::put::<kinds::Str>(b, 8, &self.encoding);
+        wire::put::<kinds::Uint64>(b, 9, &self.raw_size);
     }
 
     fn merge_field(&mut self, num: u32, wt: u8, r: &mut Reader<'_>, depth: usize) -> Result<bool, DecodeError> {
@@ -1913,6 +1917,8 @@ impl Message for ImageBegin {
             (5, wt) if wt == <kinds::Uint32 as Kind>::WT => self.width = <kinds::Uint32 as Kind>::get(r)?,
             (6, wt) if wt == <kinds::Uint32 as Kind>::WT => self.height = <kinds::Uint32 as Kind>::get(r)?,
             (7, wt) if wt == <kinds::Bool as Kind>::WT => self.preview = <kinds::Bool as Kind>::get(r)?,
+            (8, wt) if wt == <kinds::Str as Kind>::WT => self.encoding = <kinds::Str as Kind>::get(r)?,
+            (9, wt) if wt == <kinds::Uint64 as Kind>::WT => self.raw_size = <kinds::Uint64 as Kind>::get(r)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -1941,12 +1947,18 @@ impl Message for ImageBegin {
         if !<kinds::Bool as Kind>::is_default(&self.preview) {
             out.insert("preview".into(), <kinds::Bool as Kind>::to_json(&self.preview));
         }
+        if !<kinds::Str as Kind>::is_default(&self.encoding) {
+            out.insert("encoding".into(), <kinds::Str as Kind>::to_json(&self.encoding));
+        }
+        if !<kinds::Uint64 as Kind>::is_default(&self.raw_size) {
+            out.insert("raw_size".into(), <kinds::Uint64 as Kind>::to_json(&self.raw_size));
+        }
         Value::Object(out)
     }
 
     fn from_json(v: &Value) -> Result<Self, String> {
         let mut m = Self::default();
-        for (i, x) in wire::json_fields("ImageBegin", v, &["image", "hash", "size", "format", "width", "height", "preview"])? {
+        for (i, x) in wire::json_fields("ImageBegin", v, &["image", "hash", "size", "format", "width", "height", "preview", "encoding", "raw_size"])? {
             match i {
                 0 => m.image = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("ImageBegin.image: {e}"))?,
                 1 => m.hash = <kinds::Bytes as Kind>::from_json(x).map_err(|e| format!("ImageBegin.hash: {e}"))?,
@@ -1955,6 +1967,8 @@ impl Message for ImageBegin {
                 4 => m.width = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ImageBegin.width: {e}"))?,
                 5 => m.height = <kinds::Uint32 as Kind>::from_json(x).map_err(|e| format!("ImageBegin.height: {e}"))?,
                 6 => m.preview = <kinds::Bool as Kind>::from_json(x).map_err(|e| format!("ImageBegin.preview: {e}"))?,
+                7 => m.encoding = <kinds::Str as Kind>::from_json(x).map_err(|e| format!("ImageBegin.encoding: {e}"))?,
+                8 => m.raw_size = <kinds::Uint64 as Kind>::from_json(x).map_err(|e| format!("ImageBegin.raw_size: {e}"))?,
                 _ => unreachable!(),
             }
         }

@@ -34,9 +34,39 @@ func SendImage(st transport.Stream, b ImageBegin, data []byte) error {
 	return nil
 }
 
+// SendImageEncoded writes one image on a graphics stream, as SendImage does,
+// with the chunks carrying wire: data in encoding. Only a client that set the
+// caps bit of the encoding may get one.
+func SendImageEncoded(st transport.Stream, b ImageBegin, data []byte, encoding string, wire []byte) error {
+	w := frame.NewWriter(st)
+	sum := sha256.Sum256(data)
+	b.Hash, b.Size, b.Encoding, b.RawSize = sum[:], uint64(len(wire)), encoding, uint64(len(data))
+	if err := w.WriteFrame(frame.TypeImageBegin, b.Append(nil)); err != nil {
+		return err
+	}
+	for off := 0; off < len(wire); off += imageChunk {
+		c := ImageChunk{Image: b.Image, Offset: uint64(off), Data: wire[off:min(off+imageChunk, len(wire))]}
+		if err := w.WriteFrame(frame.TypeImageChunk, c.Append(nil)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ImageDecoder decodes the chunks of an image that came in an encoding. It
+// returns at most rawSize bytes.
+type ImageDecoder func(encoding string, wire []byte, rawSize int) ([]byte, error)
+
 // ReadImage reads one image from a graphics stream. It refuses an image of
-// more than limit bytes, and image bytes that do not match their hash.
+// more than limit bytes, an image in an encoding, and image bytes that do not
+// match their hash.
 func ReadImage(st transport.Stream, limit int) (ImageBegin, []byte, error) {
+	return ReadImageDecoded(st, limit, nil)
+}
+
+// ReadImageDecoded reads one image as ReadImage does, and decodes an image
+// that came in an encoding with decode. Nil decode refuses every encoding.
+func ReadImageDecoded(st transport.Stream, limit int, decode ImageDecoder) (ImageBegin, []byte, error) {
 	r := frame.NewReader(st)
 	f, err := r.Next()
 	if err != nil {
@@ -46,8 +76,11 @@ func ReadImage(st transport.Stream, limit int) (ImageBegin, []byte, error) {
 	if f.Type != frame.TypeImageBegin || b.Decode(f.Body) != nil || len(b.Hash) != sha256.Size {
 		return ImageBegin{}, nil, ErrProtocol
 	}
-	if b.Size > uint64(limit) {
+	if b.Size > uint64(limit) || b.RawSize > uint64(limit) {
 		return b, nil, frame.ErrTooLarge
+	}
+	if b.Encoding != "" && decode == nil {
+		return b, nil, ErrProtocol
 	}
 	data := make([]byte, 0, b.Size)
 	for uint64(len(data)) < b.Size {
@@ -63,6 +96,14 @@ func ReadImage(st transport.Stream, limit int) (ImageBegin, []byte, error) {
 			return b, nil, ErrProtocol
 		}
 		data = append(data, c.Data...)
+	}
+	if b.Encoding != "" {
+		if data, err = decode(b.Encoding, data, int(b.RawSize)); err != nil {
+			return b, nil, err
+		}
+		if uint64(len(data)) != b.RawSize {
+			return b, nil, ErrImageHash
+		}
 	}
 	if sum := sha256.Sum256(data); !bytes.Equal(sum[:], b.Hash) {
 		return b, nil, ErrImageHash

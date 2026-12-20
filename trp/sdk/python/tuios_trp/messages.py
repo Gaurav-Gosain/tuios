@@ -494,6 +494,8 @@ class ImageBegin(Message):
         Field(5, 'width', 'uint32', False, 'uint32', 'width'),
         Field(6, 'height', 'uint32', False, 'uint32', 'height'),
         Field(7, 'preview', 'bool', False, 'bool', 'preview'),
+        Field(8, 'encoding', 'string', False, 'string', 'encoding'),
+        Field(9, 'raw_size', 'uint64', False, 'uint64', 'raw_size'),
     )
     image: int = 0
     hash: bytes = b""
@@ -502,6 +504,8 @@ class ImageBegin(Message):
     width: int = 0
     height: int = 0
     preview: bool = False
+    encoding: str = ""
+    raw_size: int = 0
 
 
 @dataclass(eq=True, slots=True)

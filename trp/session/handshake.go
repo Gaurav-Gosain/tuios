@@ -80,6 +80,11 @@ const CapStateSync = 1
 // follows the input (section 7.4). The ack and the echo then go in one packet.
 const CapOutputAcks = 4
 
+// CapImageDeflate is the caps bit of compressed images: the server may send the
+// bytes of an rgb or rgba image compressed with deflate, with ImageBegin.encoding
+// "deflate" (section 8). The hash stays the hash of the decoded image.
+const CapImageDeflate = 8
+
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer

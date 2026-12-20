@@ -434,6 +434,8 @@ export interface ImageBegin {
   width: number;
   height: number;
   preview: boolean;
+  encoding: string;
+  rawSize: bigint;
 }
 
 export const ImageBegin: MessageType<ImageBegin> = defineMessage<ImageBegin>("ImageBegin", 48, [
@@ -444,6 +446,8 @@ export const ImageBegin: MessageType<ImageBegin> = defineMessage<ImageBegin>("Im
   field(5, "width", "width", "uint32", false, ""),
   field(6, "height", "height", "uint32", false, ""),
   field(7, "preview", "preview", "bool", false, ""),
+  field(8, "encoding", "encoding", "string", false, ""),
+  field(9, "raw_size", "rawSize", "uint64", false, ""),
 ]);
 
 export interface ImageChunk {

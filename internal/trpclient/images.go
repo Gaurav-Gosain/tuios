@@ -10,6 +10,7 @@ import (
 	"tuios.dev/trp/transport"
 
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 // ImageCache is how many bytes of images a client keeps and tells the server
@@ -70,7 +71,7 @@ func (ic *imageCache) add(hash string, data []byte) bool {
 }
 
 func (c *Client) readImage(st transport.Stream) {
-	b, data, err := session.ReadImage(st, MaxImage)
+	b, data, err := session.ReadImageDecoded(st, MaxImage, trplink.DecodeImage)
 	if err != nil {
 		st.Abort(session.CodeOK)
 		c.opts.Logf("trp: an image from the server failed: %v", err)

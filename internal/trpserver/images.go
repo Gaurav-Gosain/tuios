@@ -12,6 +12,8 @@ import (
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
+
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 // MinImage is the smallest image, in bytes, that the server takes out of
@@ -320,7 +322,7 @@ func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) {
 	id := s.nextID
 	s.mu.Unlock()
 	go func() {
-		ok := cs.pushImage(lc, ref, id, data)
+		ok, sent := cs.pushImage(lc, ref, id, data)
 		s.mu.Lock()
 		if ok {
 			if s.held == nil {
@@ -333,24 +335,36 @@ func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) {
 		}
 		s.mu.Unlock()
 		if ok {
-			cs.s.cfg.Logf("trp: sent image %s (%d bytes) to the client", short, len(data))
+			cs.s.cfg.Logf("trp: sent image %s (%d bytes, %d on the wire) to the client", short, len(data), sent)
 		}
 	}()
 }
 
-func (cs *clientSession) pushImage(lc *linkConn, ref session.ImageRef, id uint64, data []byte) bool {
+func (cs *clientSession) pushImage(lc *linkConn, ref session.ImageRef, id uint64, data []byte) (bool, int) {
 	st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyGraphics), Pane: ref.Pane, Transfer: id}, lc.pacer)
 	if err != nil {
-		return false
+		return false, 0
 	}
-	if err := session.SendImage(st, session.ImageBegin{Image: id, Format: imageFormat(ref.Keys)}, data); err != nil {
+	begin := session.ImageBegin{Image: id, Format: imageFormat(ref.Keys)}
+	var wire []byte
+	if lc.deflate && begin.Format != "png" && !strings.Contains(ref.Keys, "o=z") {
+		wire = trplink.CompressImage(data)
+	}
+	sent := len(data)
+	if wire != nil {
+		sent = len(wire)
+		err = session.SendImageEncoded(st, begin, data, "deflate", wire)
+	} else {
+		err = session.SendImage(st, begin, data)
+	}
+	if err != nil {
 		st.Abort(session.CodeOK)
-		return false
+		return false, 0
 	}
 	_ = st.SetReadDeadline(time.Now().Add(time.Minute))
 	have, err := session.ReadImageHave(st)
 	_ = st.Close()
-	return err == nil && len(have.Hashes) > 0 && bytes.Equal(have.Hashes[0], ref.Hash)
+	return err == nil && len(have.Hashes) > 0 && bytes.Equal(have.Hashes[0], ref.Hash), sent
 }
 
 func imageFormat(keys string) string {

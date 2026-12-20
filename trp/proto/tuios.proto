@@ -441,6 +441,12 @@ message ImageBegin {
   // preview is true for a small first version. A full version with another
   // hash follows.
   bool preview = 7;
+  // encoding is "" for the image bytes as they are, or "deflate" for rgb or
+  // rgba bytes compressed with deflate. Only a client that set caps bit 3 gets
+  // "deflate". size is then the compressed size.
+  string encoding = 8;
+  // raw_size is the length of the decoded image when encoding is set.
+  uint64 raw_size = 9;
 }
 
 // ImageChunk carries image bytes at an offset. Frame type 0x31.

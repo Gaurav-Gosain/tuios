@@ -128,7 +128,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
 	return s, nil
 }
 
@@ -332,7 +332,7 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0, deflate: ss.Caps&session.CapImageDeflate != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
 	if cs.token != nil {
@@ -463,6 +463,7 @@ type linkConn struct {
 	panes      map[string]uint64
 	stateSync  bool
 	outputAcks bool
+	deflate    bool
 }
 
 type clientSession struct {
