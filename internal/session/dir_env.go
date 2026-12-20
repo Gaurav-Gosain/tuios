@@ -72,7 +72,7 @@ func (d *Daemon) noteDirEnvWaiting(f direnv.File) {
 		return
 	}
 	log.Printf("[ENV] A new shell did not get the variables in %s. The file is not approved", f.Path)
-	d.broadcastDirEnv(&DirEnvPayload{Notice: "A new shell did not get the variables in " + shortHome(f.Path) + ". The file is not approved. To look at it, run tuios env approve in that folder."})
+	d.broadcastDirEnv(&DirEnvPayload{Notice: shortHome(f.Path) + " is not approved. A new shell did not get its variables. To look at the file, run tuios env approve in that folder."})
 }
 
 func underEnv(base, over []string) []string {

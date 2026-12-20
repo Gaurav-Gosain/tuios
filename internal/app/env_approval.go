@@ -232,19 +232,26 @@ func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 	case st.err != "":
 		note, ink = st.err, pal.Warn
 	}
-	for _, w := range wrapPlain(note, inner) {
-		line(w, ink)
+	if note != "" {
+		for _, w := range wrapPlain(note, inner) {
+			line(w, ink)
+		}
 	}
 	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	top := len(body)
 	for i, label := range envApprovalRows {
 		body = append(body, dialogAnswerRow(label, st.selected == i, i == envRowRevoke, width, pal))
 	}
+	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}}
+	if len(st.lines) > envViewRows {
+		hints = append(hints, overlay.Hint{Key: "pgdn", Label: "scroll"})
+	}
+	hints = append(hints, overlay.Hint{Key: "esc", Label: "not now"})
 	content, geo := overlay.Dialog{
-		Title: ".tuios-env",
+		Title: "env approval",
 		Width: width,
 		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "pgdn", Label: "scroll"}, {Key: "esc", Label: "not now"}},
+		Hints: hints,
 	}.Render(pal)
 	hits := make([]overlayRowHit, 0, len(envApprovalRows))
 	for i := range envApprovalRows {
