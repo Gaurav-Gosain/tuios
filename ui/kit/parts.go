@@ -20,7 +20,7 @@ var (
 	slotDot        = ui.DefineSlot("dot", ui.Spec{Fg: ui.Mark, Bg: ui.Fill})
 	slotKbd        = ui.DefineSlot("kbd", ui.Spec{Fg: ui.Ink, Bg: ui.Step})
 	slotHint       = ui.DefineSlot("hint", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
-	slotHintKey    = ui.DefineSlot("hint.key", ui.Spec{Fg: ui.Ink, Bg: ui.Fill, Attrs: cell.Bold})
+	slotHintKey    = ui.DefineSlot("hint.key", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
 	slotButton     = ui.DefineSlot("button", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid})
 	slotButtonCap  = ui.DefineSlot("button.cap", ui.Spec{Fg: ui.Solid, Bg: ui.Fill})
 	slotButtonText = ui.DefineSlot("button.ghost", ui.Spec{Fg: ui.Ink, Bg: ui.Fill})
@@ -122,8 +122,8 @@ type HintLook uint8
 const (
 	// ChipKeys draws each key as a Kbd chip.
 	ChipKeys HintLook = iota
-	// TextKeys draws each key as bold ink with no chip. A long row of
-	// hints stays quieter than the content it describes.
+	// TextKeys draws each key in the accent colour with no chip. A long
+	// row of hints stays quieter than the content it describes.
 	TextKeys
 )
 
