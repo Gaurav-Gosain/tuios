@@ -10,7 +10,7 @@ require (
 	tuios.dev/loom v0.0.0-20261220103433-8b92cb84a4ab
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261220103057-0edaff575c70
+	tuios.dev/ui v0.0.0-20261220130416-83a9b7c74e42
 	tuios.dev/ui/chart v0.0.0-20261220103202-22f8d19435a8
 )
 
