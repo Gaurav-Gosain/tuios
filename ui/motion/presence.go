@@ -5,11 +5,19 @@ import "time"
 // Presence is a 0 to 1 value for a thing that comes and goes: a toast, a
 // dialog, a tooltip. It stays visible until its exit motion ends, so the host
 // keeps drawing it while it leaves. Showing or hiding half way through turns
-// it around from where it is.
+// it around from the value it shows, with no jump.
+//
+// An exit is shorter than an enter and speeds up as it goes, so the thing
+// leaves without a slow tail. NewPresence sets these defaults.
 type Presence struct {
-	// Dur is the time of a full enter or exit. Zero shows and hides at once.
-	Dur  time.Duration
+	// Dur is the time of a full enter. Zero shows and hides at once.
+	Dur time.Duration
+	// Ease is the enter curve.
 	Ease Ease
+	// ExitDur is the time of a full exit. Zero means two thirds of Dur.
+	ExitDur time.Duration
+	// ExitEase is the exit curve, from shown toward hidden.
+	ExitEase Ease
 
 	from, to float64
 	start    time.Time
@@ -36,11 +44,32 @@ func (p *Presence) Hide(now time.Time) {
 	p.retarget(now, 0, true)
 }
 
+// NewPresence is a presence that enters in d on OutCubic and leaves in two
+// thirds of d on Exit.
+func NewPresence(d time.Duration) Presence {
+	return Presence{Dur: d, Ease: OutCubic, ExitDur: d * 2 / 3, ExitEase: Exit}
+}
+
+func (p *Presence) exitDur() time.Duration {
+	if p.ExitDur > 0 && p.Dur > 0 {
+		return p.ExitDur
+	}
+	return p.Dur * 2 / 3
+}
+
+func (p *Presence) span() time.Duration {
+	d := p.Dur
+	if p.to < p.from {
+		d = p.exitDur()
+	}
+	return time.Duration(float64(d) * abs(p.to-p.from))
+}
+
 func (p *Presence) retarget(now time.Time, to float64, anchor bool) {
 	if p.to == to && !p.start.IsZero() {
 		return
 	}
-	cur := p.raw(now)
+	cur := p.value(now)
 	p.from, p.to, p.start = cur, to, now
 	p.pending = anchor && !p.seen.IsZero() && !now.After(p.seen)
 }
@@ -59,26 +88,26 @@ func (p *Presence) settle(now time.Time) {
 	}
 }
 
-func (p *Presence) raw(now time.Time) float64 {
+func (p *Presence) value(now time.Time) float64 {
 	if p.start.IsZero() {
 		return p.to
 	}
 	if p.pending {
 		return p.from
 	}
-	span := p.to - p.from
-	if span == 0 {
-		return p.to
-	}
-	full := float64(p.Dur) * abs(span)
+	full := p.span()
 	if full <= 0 {
 		return p.to
 	}
-	k := float64(now.Sub(p.start)) / full
+	k := float64(now.Sub(p.start)) / float64(full)
 	if k >= 1 {
 		return p.to
 	}
-	return p.from + span*max(k, 0)
+	e := p.Ease
+	if p.to < p.from {
+		e = p.ExitEase
+	}
+	return p.from + (p.to-p.from)*e.At(max(k, 0))
 }
 
 // Drawn records that a frame drew the thing at now, for a presence made
@@ -98,26 +127,22 @@ func (p *Presence) Settles(now time.Time) time.Time {
 		return time.Time{}
 	}
 	if p.pending {
-		return now.Add(time.Duration(float64(p.Dur) * abs(p.to-p.from)))
+		return now.Add(p.span())
 	}
-	return p.start.Add(time.Duration(float64(p.Dur) * abs(p.to-p.from)))
+	return p.start.Add(p.span())
 }
 
 // Value is the eased presence at now: 0 hidden, 1 fully shown.
 func (p *Presence) Value(now time.Time) float64 {
 	p.settle(now)
-	r := p.raw(now)
-	if p.to >= p.from {
-		return p.Ease.At(r)
-	}
-	return 1 - p.Ease.At(1-r)
+	return p.value(now)
 }
 
 // Visible reports whether the thing must be drawn at now: shown, entering or
 // leaving.
 func (p *Presence) Visible(now time.Time) bool {
 	p.settle(now)
-	return p.to > 0 || p.raw(now) > 0
+	return p.to > 0 || p.value(now) > 0
 }
 
 // Shown reports whether the thing is shown or entering, as opposed to
@@ -131,7 +156,7 @@ func (p *Presence) Shown(now time.Time) bool {
 // hide time while a timed one waits.
 func (p *Presence) Next(now time.Time) (time.Time, bool) {
 	p.settle(now)
-	if r := p.raw(now); r != p.to || p.pending {
+	if r := p.value(now); r != p.to || p.pending {
 		return now, true
 	}
 	if !p.hideAt.IsZero() {

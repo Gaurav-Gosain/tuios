@@ -54,24 +54,25 @@ var musicTracks = []track{
 const musicBands = 48
 
 type musicDemo struct {
-	queue   []int
-	playing bool
-	cur     int
-	pos     time.Duration
-	at      time.Time
-	cursor  int
-	scrub   kit.Slider
-	volume  kit.Slider
-	levels  [musicBands]motion.Spring
-	rows    []cell.Rect
-	drag    int
-	dragTo  int
-	btns    [5]cell.Rect
-	cols    []cell.Rect
-	clock   [2]string
-	clockAt [2]int
-	shuffle bool
-	now     time.Time
+	queue    []int
+	playing  bool
+	cur      int
+	pos      time.Duration
+	at       time.Time
+	cursor   int
+	scrub    kit.Slider
+	volume   kit.Slider
+	levels   [musicBands]motion.Spring
+	levelsOn bool
+	rows     []cell.Rect
+	drag     int
+	dragTo   int
+	btns     [5]cell.Rect
+	cols     []cell.Rect
+	clock    [2]string
+	clockAt  [2]int
+	shuffle  bool
+	now      time.Time
 }
 
 func newMusicDemo() Demo {
@@ -390,7 +391,7 @@ func (d *musicDemo) drawLevels(f *ui.Frame, r cell.Rect, seed float64) {
 			target = target * (0.55 + 0.45*wave(seed, t*6+float64(i)*0.2))
 		}
 		s := &d.levels[i]
-		if f.Motion == motion.Full {
+		if f.Motion == motion.Full && d.levelsOn {
 			s.Target = target
 			s.Update(f.Now)
 			if at, ok := s.Next(f.Now); ok {
@@ -417,6 +418,7 @@ func (d *musicDemo) drawLevels(f *ui.Frame, r cell.Rect, seed float64) {
 			}
 		}
 	}
+	d.levelsOn = true
 	if d.playing {
 		f.Wake(f.Now.Add(time.Second / 30))
 	}
@@ -440,7 +442,7 @@ func (d *musicDemo) drawControls(f *ui.Frame, r cell.Rect) {
 		w += 7
 	}
 	x := r.X
-	kit.Hints(f, cell.Rect{X: r.X + w + 4, Y: r.Y, W: r.W - w - 4, H: 1}, musicHints, 2)
+	textHints(f, cell.Rect{X: r.X + w + 4, Y: r.Y, W: r.W - w - 4, H: 1}, musicHints, 2)
 	for i, c := range musicCtl {
 		icon := c.icon
 		if i == 2 && d.playing {

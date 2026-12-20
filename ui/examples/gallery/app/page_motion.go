@@ -29,7 +29,7 @@ var (
 var mpEases = []struct {
 	name string
 	ease motion.Ease
-}{{"Linear", motion.Linear}, {"Out cubic", motion.OutCubic}, {"In-out cubic", motion.InOutCubic}, {"Out quart", motion.OutQuart}}
+}{{"Linear", motion.Linear}, {"Out cubic", motion.OutCubic}, {"In-out cubic", motion.InOutCubic}, {"Exit", motion.Exit}}
 
 var mpDurs = []struct {
 	name string
@@ -54,14 +54,19 @@ type motionDemo struct {
 	cols    []cell.Rect
 	now     time.Time
 	started bool
-	levels  [3]cell.Rect
+	level   kit.RadioGroup
 }
 
 func (d *motionDemo) attach(m *Model) { d.m = m }
 
 func newMotionDemo() Demo {
 	d := &motionDemo{dur: 2}
-	d.panel = motion.Presence{Dur: motion.Slow, Ease: motion.OutCubic}
+	d.panel = motion.NewPresence(motion.Slow)
+	d.level = kit.RadioGroup{ID: hit.Key("gallery.motion.level"), Name: "motion level", Options: []kit.RadioOption{
+		{Label: "Full", Help: "Moves, fades and springs."},
+		{Label: "Basic", Help: "Fades only. Nothing moves."},
+		{Label: "Off", Help: "Each end state shows at once."},
+	}}
 	return d
 }
 
@@ -94,12 +99,10 @@ func (d *motionDemo) Update(ev ui.Event) ui.Action {
 			d.play = d.now
 			return ui.Action{Kind: ui.Handled}
 		}
-		for i, lr := range d.levels {
-			if m.Action == ui.Press && d.m != nil && inRect(lr, m.X, m.Y) {
-				d.m.motion = motionLevels[i]
-				d.play = d.now
-				return ui.Action{Kind: ui.Handled}
-			}
+		if a := d.level.Update(ev); a.Used() && d.m != nil {
+			d.m.motion = motionLevels[max(d.level.Value, 0)]
+			d.play = d.now
+			return ui.Action{Kind: ui.Handled}
 		}
 		if m.Action == ui.Press && len(d.cards) > 1 && inRect(d.cards[1], m.X, m.Y) {
 			d.toggle()
@@ -298,26 +301,28 @@ func (d *motionDemo) drawPresence(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	m := f.Motion.Mover(v)
-	if f.Motion == motion.Full {
-		m.Alpha = min(1, v*1.5)
-	}
-	pw, ph := min(in.W-4, 34), min(in.H-3, 7)
-	box := cell.Rect{X: in.X + (in.W-pw)/2, Y: in.Y + 2 + int((1-m.Pos)*3), W: pw, H: ph}
-	if box.Y+box.H > in.Y+in.H {
-		box.H = in.Y + in.H - box.Y
-	}
-	if box.H < 3 {
+	pw, ph := min(in.W-4, 34), min(in.H-5, 7)
+	if ph < 3 {
 		return
 	}
+	drop := 0
+	if m.Pos < 0.5 {
+		drop = 1
+	}
+	box := cell.Rect{X: in.X + (in.W-pw)/2, Y: in.Y + 3 + drop, W: pw, H: ph}
+	var under ui.Layer
+	if m.Alpha < 1 {
+		under = f.Layer(cell.Rect{X: box.X, Y: box.Y - 1, W: box.W, H: box.H + 2})
+	}
 	pc := kit.Card(f, box, token.Overlay)
-	defer f.Restore(pc)
 	f.Text(box.X+2, box.Y+1, "Your changes are saved", f.Style(ui.TextStrong, 0), box.W-4)
-	f.TextCut(box.X+2, box.Y+2, "The panel fades and rises in.", f.Style(ui.TextMuted, 0), box.W-4)
+	f.TextCut(box.X+2, box.Y+2, "The panel fades in and rises a row.", f.Style(ui.TextMuted, 0), box.W-4)
 	if box.H > 4 {
 		kit.Button(f, box.X+2, box.Y+box.H-2, "Close", kit.Secondary, 0)
 	}
+	f.Restore(pc)
 	if m.Alpha < 1 {
-		f.Fade(cell.Rect{X: box.X, Y: box.Y - 1, W: box.W, H: box.H + 2}, m.Alpha)
+		f.Blend(under, m.Alpha)
 	}
 }
 
@@ -327,26 +332,10 @@ func (d *motionDemo) drawLevel(f *ui.Frame, r cell.Rect) {
 	}
 	in, prev := chartCard(f, r, "Motion level", "m changes it for the whole gallery")
 	defer f.Restore(prev)
-	help := []string{
-		"Full moves, fades and springs.",
-		"Basic keeps the fades and drops the moves.",
-		"Off shows each end state at once.",
-	}
 	for i, l := range motionLevels {
-		y := in.Y + 1 + i*2
-		if y >= in.Y+in.H {
-			break
+		if l == f.Motion {
+			d.level.Value = i
 		}
-		on := l == f.Motion
-		row := cell.Rect{X: in.X, Y: y, W: in.W, H: 1}
-		d.levels[i] = row
-		id := hit.Key("gallery.motion.level").Sub(i)
-		var st token.State
-		if f.Hovered(id) {
-			st = token.Hover
-		}
-		f.Region(hit.Region{Rect: row, ID: id, Kind: hit.Row, Cursor: hit.CursorPointer, Index: i})
-		kit.Switch(f, in.X, y, l.String(), on, st)
-		f.TextCut(in.X+10, y, help[i], f.Style(ui.TextMuted, 0), in.W-10)
 	}
+	d.level.Draw(f, cell.Rect{X: in.X, Y: in.Y + 1, W: in.W, H: in.H - 1})
 }

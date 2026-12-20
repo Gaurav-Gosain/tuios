@@ -14,6 +14,9 @@ const (
 	OutCubic
 	InOutCubic
 	OutQuart
+	// Exit starts at half speed and speeds up, with no tail: the curve for
+	// a thing that leaves.
+	Exit
 )
 
 // At is the curve at t, 0 to 1.
@@ -31,6 +34,8 @@ func (e Ease) At(t float64) float64 {
 		return 1 - u*u*u/2
 	case OutQuart:
 		return 1 - math.Pow(1-t, 4)
+	case Exit:
+		return t * (1 + t) / 2
 	}
 	return t
 }
