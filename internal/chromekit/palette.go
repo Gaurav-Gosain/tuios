@@ -156,7 +156,7 @@ const (
 )
 
 func (p *Palette) liftInks() {
-	for _, ink := range [...]*color.Color{&p.Accent, &p.Warn, &p.Success, &p.Info, &p.Warning, &p.Attention, &p.Busy} {
+	for _, ink := range [...]*color.Color{&p.Warn, &p.Success, &p.Info, &p.Warning, &p.Attention, &p.Busy} {
 		if *ink != nil {
 			*ink = FixLightness(*ink, p.Surface, MarkFloor)
 		}

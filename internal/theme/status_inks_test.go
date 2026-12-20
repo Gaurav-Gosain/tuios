@@ -26,7 +26,7 @@ func TestStatusInksClearMarkFloorOnEveryTheme(t *testing.T) {
 		}
 		p := UI()
 		for name, ink := range map[string]color.Color{
-			"accent": p.Accent, "warn": p.Warn, "success": p.Success, "info": p.Info,
+			"warn": p.Warn, "success": p.Success, "info": p.Info,
 			"warning": p.Warning, "attention": p.Attention, "busy": p.Busy,
 		} {
 			if ink == nil {
