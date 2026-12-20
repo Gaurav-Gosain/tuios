@@ -519,6 +519,13 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 			"clients are attached. Clicking it opens the session switcher."
 		c.keys = m.helpKeys("prefix_session_switcher", "prefix_close_session")
 		c.cli = []string{"tuios rename-session <name>", "tuios set-session-accent <colour>", "tuios ls"}
+	case name == config.DockComponentAwake:
+		c.title = "Keep awake"
+		c.purpose = "The cup keeps this computer awake. A click turns keep awake on while a pane " +
+			"runs a command or an agent works, and a second click turns it off. The cup is lit " +
+			"while the daemon holds the computer awake. On a Mac on battery, a closed lid still sleeps."
+		c.keys = m.helpKeys("toggle_keep_awake")
+		c.cli = []string{"tuios keep-awake busy", "tuios keep-awake off", "tuios keep-awake"}
 	case name == config.DockComponentHelp:
 		c.title = "Help control"
 		c.purpose = "The ? control. A click turns hover help on or off, and it is lit while " +

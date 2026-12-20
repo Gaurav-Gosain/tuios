@@ -859,6 +859,7 @@
       "description": "The built-in cells in the middle of the dock, in order. An empty list draws nothing there.",
       "default": "[\"windows\"]",
       "items": [
+        "awake",
         "buttons",
         "clock",
         "copy-help",
@@ -875,7 +876,7 @@
         "windows",
         "workspaces"
       ],
-      "max_items": 30,
+      "max_items": 32,
       "max_bytes": 32
     },
     {
@@ -890,6 +891,7 @@
       "description": "The built-in cells on the left end of the dock, in order. An empty list draws nothing there.",
       "default": "[\"mode\", \"workspaces\", \"trail\", \"tape\"]",
       "items": [
+        "awake",
         "buttons",
         "clock",
         "copy-help",
@@ -906,15 +908,16 @@
         "windows",
         "workspaces"
       ],
-      "max_items": 30,
+      "max_items": 32,
       "max_bytes": 32
     },
     {
       "path": "dock.right",
       "type": "list",
       "description": "The built-in cells on the right end of the dock, in order. An empty list draws nothing there.",
-      "default": "[\"transfers\", \"notifications\", \"copy-help\", \"cpu\", \"ram\", \"clock\", \"session-controls\"]",
+      "default": "[\"transfers\", \"notifications\", \"copy-help\", \"awake\", \"cpu\", \"ram\", \"clock\", \"session-controls\"]",
       "items": [
+        "awake",
         "buttons",
         "clock",
         "copy-help",
@@ -931,7 +934,7 @@
         "windows",
         "workspaces"
       ],
-      "max_items": 30,
+      "max_items": 32,
       "max_bytes": 32
     },
     {

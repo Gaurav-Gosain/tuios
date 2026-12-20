@@ -827,6 +827,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "View",
 		},
 		{
+			Name:     "Keep this computer awake: on while a pane is busy, or off",
+			Bind:     "toggle_keep_awake",
+			Category: "Session",
+		},
+		{
 			Name:     "Scratch: show or hide the scratch terminal",
 			Bind:     "toggle_scratch",
 			Category: "Session",

@@ -191,6 +191,12 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 	return out
 }
 
+func (t *shellTrack) running() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.phase == shellRunning && !t.promptOnly
+}
+
 func (t *shellTrack) expect() {
 	t.mu.Lock()
 	defer t.mu.Unlock()

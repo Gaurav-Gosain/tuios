@@ -786,7 +786,8 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.dirEnvSource.Store(&dirEnvSource)
 	d.SetDisplay(cfg.Display)
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
-	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)
+	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
+	d.awake.push = d.broadcastKeepAwake
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
 	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
@@ -1044,8 +1045,11 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			d.noteCheckpointEvent(s, ev)
 			d.noteTurnStart(s, ev)
 		}
-		if ev.Type == EventAgentState || ev.Type == EventWindowClosed {
+		switch ev.Type {
+		case EventAgentState, EventWindowClosed:
 			d.awake.agentEvent()
+		case EventCommandStarted, EventCommandFinished:
+			d.awake.commandEvent()
 		}
 		d.fireSessionHooks(s, ev)
 		if !d.agentsOff.Load() || !isAgentEvent(ev.Type) {
