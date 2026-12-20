@@ -133,17 +133,19 @@ func TestTRPHostLinkRefusesAWrongPin(t *testing.T) {
 	noSSH(t, mark)
 }
 
-// TestTRPHostLinkComesBackAfterADrop cuts the TRP connection of a host link
-// once. The link must count the drop, come back up, and list the far session
-// again.
+// TestTRPHostLinkResumesAfterADrop cuts the TRP connection of a host link
+// once. The TRP client must resume the session under the link: the link
+// counts no drop, stays up, and lists the far session again.
 //
 // How it could pass wrongly, and what holds each case:
-//   - The TRP client could reconnect under the link, which then stays up on
-//     a dead control stream: the drop count must go to 1, and the listing
-//     after the cut must reach the far session.
-//   - The cut could miss the link: the count is 0 before the cut.
+//   - The link could stay up on a dead control stream: the listing after the
+//     cut must reach the far session.
+//   - The cut could miss the link: the cut file must be gone, which only a
+//     TRP connection that read it and closed does.
+//   - The link could be dialed again from the start: the drop count must
+//     stay 0.
 //   - The link could come back over ssh: the ssh stand-in leaves a mark.
-func TestTRPHostLinkComesBackAfterADrop(t *testing.T) {
+func TestTRPHostLinkResumesAfterADrop(t *testing.T) {
 	cut := filepath.Join(t.TempDir(), "cut")
 	near, env, mark := trpHostRig(t, func(s trpServer) string { return s.pin }, "trp_cut="+cut)
 	listsWork := func(why string) {
@@ -165,14 +167,14 @@ func TestTRPHostLinkComesBackAfterADrop(t *testing.T) {
 	if err := os.WriteFile(cut, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the link never counted the TRP drop and came back up", 30*time.Second, func() (bool, string) {
-		h, out := farHost(t, near, env)
-		return h.Drops == 1 && h.Status == "up", out
+	waitUntil(t, "no TRP connection read the cut file", 30*time.Second, func() (bool, string) {
+		_, err := os.Stat(cut)
+		return err != nil, ""
 	})
-	if _, err := os.Stat(cut); err == nil {
-		t.Fatal("ASSERTION: the cut file is still there, so no TRP connection read it")
+	listsWork("ASSERTION: tuios ls --all-hosts did not list the far session after the cut")
+	if h, out := farHost(t, near, env); h.Drops != 0 || h.Status != "up" {
+		t.Fatalf("ASSERTION: the link was dialed again instead of resumed: %+v\n%s", h, out)
 	}
-	listsWork("ASSERTION: tuios ls --all-hosts did not list the far session after the link came back")
 	noSSH(t, mark)
 }
 

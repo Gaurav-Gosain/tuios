@@ -2,13 +2,16 @@ package trpclient
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
@@ -17,6 +20,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 const maxLinkAnswer = 2048
@@ -25,6 +30,9 @@ type linkOpen struct {
 	Human     bool   `json:"human,omitempty"`
 	From      string `json:"from,omitempty"`
 	HalfClose bool   `json:"half_close,omitempty"`
+	Resume    string `json:"resume,omitempty"`
+	Again     bool   `json:"again,omitempty"`
+	Recv      uint64 `json:"recv,omitempty"`
 }
 
 // OpenLink opens one stream of a host link: a connection to the daemon on
@@ -35,6 +43,9 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	conn, _, err := c.waitUp(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !open.Bulk && c.linkResume() {
+		return c.openResumable(ctx, conn, linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	}
 	body, err := jsonx.Marshal(linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	if err != nil {
@@ -97,12 +108,139 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 	if !ok {
 		return nil, errfmt.Errorf("no TRP pin is kept for %s. Set transport = \"ssh\" for %s, run 'tuios connect %s' to keep the pin, then set transport = \"trp\" again", addr, h.Name, h.Name)
 	}
-	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", Once: true})
+	logf := func(format string, args ...any) {
+		tuiosession.LogBasic("host "+h.Name+": "+format, args...)
+	}
+	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, Logf: logf})
 	if err != nil {
 		return nil, err
 	}
 	return hostLink{c}, nil
 }
+
+func (c *Client) linkResume() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.opts.LinkResume && c.caps&linkresume.Cap != 0
+}
+
+func newStreamID() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo linkOpen) (net.Conn, error) {
+	lo.Resume = newStreamID()
+	var rc *linkresume.Conn
+	rc = linkresume.New(linkresume.Options{OnLost: func() { c.reattach(rc, lo) }})
+	c.pmu.Lock()
+	c.links[rc] = struct{}{}
+	c.pmu.Unlock()
+	go func() {
+		<-rc.Done()
+		c.pmu.Lock()
+		delete(c.links, rc)
+		c.pmu.Unlock()
+	}()
+	st, err := c.openLinkStream(ctx, conn, lo)
+	if err != nil {
+		rc.Fail(err)
+		return nil, err
+	}
+	go func() {
+		peer, err := answerAndAck(st)
+		if err != nil {
+			st.Abort(session.CodeOK)
+			if errors.Is(err, ErrLinkRefused) {
+				rc.Fail(err)
+				return
+			}
+			c.reattach(rc, lo)
+			return
+		}
+		_ = rc.Attach(st, peer)
+	}()
+	return &resumableConn{Conn: rc, c: c, conn: conn}, nil
+}
+
+func (c *Client) openLinkStream(ctx context.Context, conn transport.Conn, lo linkOpen) (transport.Stream, error) {
+	body, err := jsonx.Marshal(lo)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > session.MaxLinkOpen {
+		return nil, errfmt.Errorf("the link stream header is %d bytes, more than %d", len(body), session.MaxLinkOpen)
+	}
+	return session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyLink), Link: body}, nil)
+}
+
+func answerAndAck(st transport.Stream) (uint64, error) {
+	if err := readLinkAnswer(st); err != nil {
+		return 0, err
+	}
+	return linkresume.ReadAck(st)
+}
+
+const reattachGap = 200 * time.Millisecond
+
+func (c *Client) reattach(rc *linkresume.Conn, lo linkOpen) {
+	lo.Again = true
+	for {
+		select {
+		case <-rc.Done():
+			return
+		default:
+		}
+		conn, _, err := c.waitUp(c.ctx)
+		if err != nil {
+			rc.Fail(err)
+			return
+		}
+		lo.Recv = rc.Received()
+		ctx, cancel := context.WithTimeout(c.ctx, streamOpenWait)
+		st, err := c.openLinkStream(ctx, conn, lo)
+		cancel()
+		if err == nil {
+			peer, aerr := answerAndAck(st)
+			if aerr == nil {
+				_ = rc.Attach(st, peer)
+				return
+			}
+			st.Abort(session.CodeOK)
+			if errors.Is(aerr, ErrLinkRefused) {
+				rc.Fail(aerr)
+				return
+			}
+		}
+		select {
+		case <-rc.Done():
+			return
+		case <-c.ctx.Done():
+			rc.Fail(ErrClosed)
+			return
+		case <-conn.Context().Done():
+		case <-time.After(reattachGap):
+		}
+	}
+}
+
+const streamOpenWait = 10 * time.Second
+
+type resumableConn struct {
+	*linkresume.Conn
+	c    *Client
+	conn transport.Conn
+}
+
+func (r *resumableConn) LocalAddr() net.Addr  { return r.conn.LocalAddr() }
+func (r *resumableConn) RemoteAddr() net.Addr { return r.conn.RemoteAddr() }
+
+func (l hostLink) Reconnect() { l.c.Reconnect() }
+
+func (l hostLink) Down() time.Duration { return l.c.Down() }
+
+func (l hostLink) Kind() string { return l.c.Kind() }
 
 type hostLink struct{ c *Client }
 
