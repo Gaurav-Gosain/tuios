@@ -1484,6 +1484,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleA11yReady(msg)
 		m.renderSkipped = false
 		return m, nil
+	case inspectExpireMsg:
+		return m, m.handleInspectExpire()
 	case NotificationMsg:
 		if msg.Bell {
 			if msg.WindowID != "" {
@@ -1935,6 +1937,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 		}
 		m.renderSkipped = false
+
+		if m.inspectPickInput(msg) {
+			return m, nil
+		}
 
 		if m.screensaver.active {
 			return m, m.dismissScreensaver()
@@ -2752,6 +2758,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", resultData)
 				}
 				return m, relisten
+			case InspectCommand:
+				return m, tea.Batch(m.inspectRemote(msg.TapeArgs, msg.RequestID), relisten)
 			case LocateCommand:
 				data, cmd, err := m.locateRemote(msg.TapeArgs)
 				if m.DaemonClient != nil && msg.RequestID != "" {

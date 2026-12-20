@@ -12,7 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
 )
 
-var warmCutNames = []string{envvars.PaneID, envvars.WindowID, envvars.Session, envvars.PaneToken, envvars.PaneGrants, "HERDR_"}
+var warmCutNames = []string{envvars.PaneID, envvars.WindowID, envvars.Session, envvars.PaneToken, envvars.PaneGrants, envvars.UISocket, "HERDR_"}
 
 type warmRCScan struct {
 	stamp      string

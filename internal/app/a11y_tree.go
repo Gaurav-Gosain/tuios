@@ -36,9 +36,16 @@ var a11yPanelNames = map[string]string{
 }
 
 func (m *OS) a11yTree() a11y.Tree {
-	t := a11y.Tree{Root: a11y.Node{ID: "app", Role: a11y.RoleApplication, Name: "tuios"}}
+	t := m.a11yChrome()
+	t.Say = m.a11yNewMessages()
+	return t
+}
+
+func (m *OS) a11yChrome() a11y.Tree {
+	t := a11y.Tree{Root: a11y.Node{ID: "app", Role: a11y.RoleApplication, Name: "tuios",
+		Rect: a11y.Rect{W: m.GetRenderWidth(), H: m.GetRenderHeight()}}}
 	shown := a11y.States(0).With(a11y.Enabled, a11y.Sensitive, a11y.Showing, a11y.Visible)
-	frame := a11y.Node{ID: "frame", Role: a11y.RoleFrame, Name: m.a11yFrameName(), States: shown.With(a11y.Active)}
+	frame := a11y.Node{ID: "frame", Role: a11y.RoleFrame, Name: m.a11yFrameName(), States: shown.With(a11y.Active), Rect: t.Root.Rect}
 	focused := m.GetFocusedWindow()
 	top, panel := m.topOverlayHit()
 	if panel {
@@ -48,7 +55,8 @@ func (m *OS) a11yTree() a11y.Tree {
 		if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized {
 			continue
 		}
-		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable)}
+		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable),
+			Rect: a11y.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}}
 		if w == focused {
 			n.States = n.States.With(a11y.Focused)
 			t.Focus = n.ID
@@ -57,7 +65,8 @@ func (m *OS) a11yTree() a11y.Tree {
 	}
 	if panel {
 		read := m.a11yReader()
-		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active)}
+		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active),
+			Rect: a11y.Rect{X: top.OriginX, Y: top.OriginY, W: top.Geo.Width, H: top.Geo.Height}}
 		d.Name = read(top.OriginY+top.Geo.TitleBar.Y0, top.OriginX+top.Geo.TitleBar.X0, top.OriginX+top.Geo.TitleBar.X1)
 		if d.Name == "" {
 			d.Name = a11yPanelNames[top.Kind]
@@ -75,7 +84,8 @@ func (m *OS) a11yTree() a11y.Tree {
 			if x1 <= x0 {
 				x1 = top.Geo.BodyX + top.Geo.InnerWidth
 			}
-			item := a11y.Node{ID: d.ID + ":" + strconv.Itoa(r.Idx), Role: a11y.RoleListItem, States: shown.With(a11y.Selectable, a11y.Focusable)}
+			item := a11y.Node{ID: d.ID + ":" + strconv.Itoa(r.Idx), Role: a11y.RoleListItem, States: shown.With(a11y.Selectable, a11y.Focusable),
+				Rect: a11y.Rect{X: top.OriginX + x0, Y: top.OriginY + r.Rect.Y0, W: x1 - x0, H: max(r.Rect.Y1-r.Rect.Y0, 1)}}
 			item.Name = read(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1)
 			if item.Name == "" {
 				continue
@@ -89,7 +99,6 @@ func (m *OS) a11yTree() a11y.Tree {
 		frame.Kids = append(frame.Kids, d)
 	}
 	t.Root.Kids = []a11y.Node{frame}
-	t.Say = m.a11yNewMessages()
 	return t
 }
 

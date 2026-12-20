@@ -66,6 +66,10 @@ var effects = [...]effect{
 		step:  func(m *OS, now time.Time) (bool, tea.Cmd) { return m.expireThemeTransition(now), nil },
 	},
 	{
+		name: "inspect outline", live: (*OS).inspectOutlineLive,
+		draw: (*OS).drawInspectOutline,
+	},
+	{
 		name: "workspace slide", live: func(m *OS) bool { return m.wsSlide.running() },
 		every: (*OS).slideFrameInterval,
 		step:  func(m *OS, now time.Time) (bool, tea.Cmd) { return m.expireWorkspaceSlide(now), nil },
