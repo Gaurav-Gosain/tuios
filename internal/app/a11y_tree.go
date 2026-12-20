@@ -44,11 +44,17 @@ func (m *OS) a11yTree() a11y.Tree {
 	if panel {
 		focused = nil
 	}
+	var panes []*terminal.Window
 	for _, w := range m.Windows {
-		if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized {
-			continue
+		if w != nil && w.Workspace == m.CurrentWorkspace && !w.Minimized {
+			panes = append(panes, w)
 		}
+	}
+	for i, w := range panes {
 		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable)}
+		if len(panes) > 1 {
+			n.Desc = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
+		}
 		if w == focused {
 			n.States = n.States.With(a11y.Focused)
 			t.Focus = n.ID
@@ -57,7 +63,7 @@ func (m *OS) a11yTree() a11y.Tree {
 	}
 	if panel {
 		read := m.a11yReader()
-		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active)}
+		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active, a11y.Focusable)}
 		d.Name = read(top.OriginY+top.Geo.TitleBar.Y0, top.OriginX+top.Geo.TitleBar.X0, top.OriginX+top.Geo.TitleBar.X1)
 		if d.Name == "" {
 			d.Name = a11yPanelNames[top.Kind]
@@ -85,6 +91,9 @@ func (m *OS) a11yTree() a11y.Tree {
 				t.Focus = item.ID
 			}
 			d.Kids = append(d.Kids, item)
+		}
+		if t.Focus == d.ID {
+			d.States = d.States.With(a11y.Focused)
 		}
 		frame.Kids = append(frame.Kids, d)
 	}
@@ -158,7 +167,7 @@ func (m *OS) a11yReader() func(y, x0, x1 int) string {
 
 func a11yWords(s string) string {
 	f := strings.FieldsFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || r >= 0x2500 && r <= 0x259f
+		return unicode.IsSpace(r) || r >= 0x2500 && r <= 0x259f || r == '‹' || r == '›' || unicode.Is(unicode.Co, r)
 	})
 	for len(f) > 0 && strings.IndexFunc(f[0], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) < 0 {
 		f = f[1:]

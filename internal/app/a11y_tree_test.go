@@ -39,3 +39,35 @@ func TestA11yTreeNamesPaneState(t *testing.T) {
 		t.Fatalf("focused node is %+v", n)
 	}
 }
+
+// TestA11yTreeTellsSamePanesApart: two panes with the same title carry their
+// position, so a reader can tell which one has the focus. Negative control:
+// drop the Desc line from a11yTree.
+func TestA11yTreeTellsSamePanesApart(t *testing.T) {
+	a := newTestWindow(t, "probe-0001", 40, 10)
+	b := newTestWindow(t, "probe-0002", 40, 10)
+	a.CustomName, b.CustomName = "shell", "shell"
+	m := newTestOS(a)
+	m.Windows = append(m.Windows, b)
+	tr := m.a11yTree()
+	frame := tr.Root.Kids[0]
+	var descs []string
+	for _, k := range frame.Kids {
+		descs = append(descs, k.Desc)
+	}
+	if !slices.Equal(descs, []string{"Pane 1 of 2", "Pane 2 of 2"}) {
+		t.Fatalf("pane descriptions are %q", descs)
+	}
+}
+
+// TestA11yWordsDropsIconGlyphs: icon font glyphs and the arrows around a
+// choice are not spoken. Negative control: drop the unicode.Co check from
+// a11yWords.
+func TestA11yWordsDropsIconGlyphs(t *testing.T) {
+	if got := a11yWords("Agent features \ue0b6 on \ue0b4"); got != "Agent features on" {
+		t.Fatalf("toggle row reads %q", got)
+	}
+	if got := a11yWords("Theme ‹ none ›"); got != "Theme none" {
+		t.Fatalf("choice row reads %q", got)
+	}
+}
