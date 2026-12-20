@@ -693,8 +693,7 @@ func (m *OS) badgeRowReserved() bool {
 func (m *OS) welcomeBox(contentW, contentH int) string {
 	asciiArt := builtInWelcomeArt
 	artCols, artRows := builtInCols, builtInRows
-	if logo := strings.TrimSpace(m.Settings.WelcomeLogo); logo != "" {
-		logo = strings.Trim(logo, "\n")
+	if logo := welcomeLogoArt(m.Settings.WelcomeLogo); logo != "" {
 		asciiArt = logo
 		artCols = lipgloss.Width(logo)
 		artRows = lipgloss.Height(logo)
@@ -769,6 +768,17 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 		lipgloss.Center, lipgloss.Center,
 		box,
 	)
+}
+
+func welcomeLogoArt(logo string) string {
+	lines := strings.Split(strings.ReplaceAll(logo, "\r\n", "\n"), "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
 }
 
 const (
