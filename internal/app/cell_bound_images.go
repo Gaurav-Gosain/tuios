@@ -29,6 +29,7 @@ func dropCellBoundGraphics(caps *HostCapabilities, response string, getenv func(
 	caps.KittyFileTransfer = false
 	caps.KittyAnimation = false
 	caps.KittyPlaceholders = false
+	caps.HostPlaceholders = false
 	caps.SixelGraphics = false
 	caps.SixelPinned = true
 }
@@ -39,7 +40,11 @@ func (m *OS) handleHostVersion(msg tea.Msg) bool {
 		return false
 	}
 	caps := m.hostCaps()
-	if caps.CellBoundImages || !isCellBoundImageHost(v.Name) {
+	if caps.CellBoundImages {
+		return true
+	}
+	if !isCellBoundImageHost(v.Name) {
+		m.learnHostPlaceholders(v.Name)
 		return true
 	}
 	caps.CellBoundImages = true
