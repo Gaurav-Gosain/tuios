@@ -1,8 +1,8 @@
 package tuie2e
 
 import (
+	"fmt"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -27,19 +27,14 @@ func TestPaletteParksCursorOnSelectedRow(t *testing.T) {
 
 func waitCursorOnMark(t *testing.T, term *tuitest.Terminal, not int, what string) int {
 	t.Helper()
-	deadline := time.Now().Add(uiTimeout)
-	var col, row, mark int
-	var visible, found bool
-	for time.Now().Before(deadline) {
+	row := -1
+	waitUntil(t, what+": the host cursor hidden on the selected row", uiTimeout, func() (bool, string) {
 		s := term.Screen()
-		col, row, visible = s.Cursor()
-		_, mark, found = textCell(s, "›")
-		if found && mark != not && row == mark && !visible {
-			return row
-		}
-		time.Sleep(80 * time.Millisecond)
-	}
-	t.Fatalf("%s: the host cursor is at (%d,%d) visible=%v, want it hidden on the selected row %d (found=%v)\n%s",
-		what, col, row, visible, mark, found, term.Snapshot())
-	return -1
+		col, at, visible := s.Cursor()
+		_, mark, found := textCell(s, "›")
+		row = at
+		return found && mark != not && at == mark && !visible,
+			fmt.Sprintf("cursor (%d,%d) visible=%v, selected row %d (found=%v)\n%s", col, at, visible, mark, found, term.Snapshot())
+	})
+	return row
 }
