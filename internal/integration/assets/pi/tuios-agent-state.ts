@@ -157,6 +157,47 @@ function report(event, ctx, extra, key) {
   enqueue(payload, key || (event === "transcript_update" ? sessionID + "\0" + sessionFile : ""));
 }
 
+// mailAfterTool asks the hook, once per tool call, whether mail waits for this
+// pane, and returns what it prints: a mail notice, or nothing. Unlike the
+// state reports it is not queued, because its output must reach the agent.
+let mailAsking = false;
+async function mailAfterTool(ctx) {
+  if (mailAsking) return "";
+  mailAsking = true;
+  try {
+    let sessionID = "";
+    try {
+      const id = ctx?.sessionManager?.getSessionId?.();
+      if (typeof id === "string") sessionID = id;
+    } catch {}
+    const payload = JSON.stringify({ hook_event_name: "tool_result", session_id: sessionID });
+    const out = await hookViaSocket("pi", payload, 2000);
+    if (out !== null) return out;
+    return await new Promise(resolve => {
+      let text = "";
+      try {
+        const child = spawn(TUIOS, ["agent-hook", "pi", "--integration", "__TUIOS_VERSION__"], {
+          stdio: ["pipe", "pipe", "ignore"],
+          windowsHide: true,
+          timeout: 2000,
+        });
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", chunk => { if (text.length < 64 * 1024) text += chunk; });
+        child.on("error", () => resolve(""));
+        child.on("close", () => resolve(text));
+        child.stdin.on("error", () => {});
+        child.stdin.end(payload);
+      } catch {
+        resolve("");
+      }
+    });
+  } catch {
+    return "";
+  } finally {
+    mailAsking = false;
+  }
+}
+
 export default function (pi) {
   if (process.env.TUIOS_ENV !== "1" && !process.env.TUIOS_AGENT) {
     return;
@@ -218,6 +259,21 @@ export default function (pi) {
   });
   pi.on("agent_start", (_event, ctx) => {
     if (tui) report("agent_start", ctx, {});
+  });
+  // After each tool call, a busy pi hears about its unread mail the way Claude
+  // Code does after PostToolUse: the hook prints a notice, and it is steered
+  // into the conversation before the next model call. An idle pi gets the
+  // daemon's wake line instead.
+  pi.on("tool_result", (_event, ctx) => {
+    if (!tui) return;
+    const current = epoch;
+    void mailAfterTool(ctx).then(text => {
+      const notice = typeof text === "string" ? text.trim() : "";
+      if (!notice || !tui || epoch !== current) return;
+      try {
+        pi.sendMessage({ customType: "tuios-mail", content: notice, display: true }, { deliverAs: "steer" });
+      } catch {}
+    });
   });
   pi.on("agent_settled", (_event, ctx) => {
     if (tui && ctx?.isIdle?.() !== false) report("agent_settled", ctx, {});

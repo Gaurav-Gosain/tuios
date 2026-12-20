@@ -123,6 +123,9 @@ func translatePi(in Input, p fields) Decision {
 		r.SessionOnly = true
 	case "agent_settled":
 		r.State = "done"
+	case "tool_result":
+		r = Report{SessionID: p.str("session_id"), State: "working", IfState: claudeClearsBlock}
+		return withContext(send(Pi, event, r), p)
 	case "ui_prompt_start":
 		r.State, r.Kind = "needs_input", "question"
 		if p.str("kind") == "confirm" {
