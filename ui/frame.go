@@ -414,7 +414,7 @@ func (f *Frame) resolve(s Slot, g token.Ground, st token.State) cell.Style {
 	case Up:
 		bg = up(g)
 	case Step:
-		bgState = st | token.Pressed
+		bgState = stepState(st)
 	case Default, Fill:
 	default:
 		ramp = false
@@ -490,7 +490,7 @@ func (f *Frame) color(r Ref, g token.Ground, st token.State, tone Tone) token.Co
 	case Up:
 		return t.Fill(up(g), st).Bg
 	case Step:
-		return t.Fill(g, st|token.Pressed).Bg
+		return t.Fill(g, stepState(st)).Bg
 	case Ink:
 		return t.Ink(g, st).Fg.Color
 	case Muted:
@@ -704,4 +704,11 @@ func appendRune(b []byte, r rune) []byte {
 		return append(b, 0xe0|byte(r>>12), 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
 	}
 	return append(b, 0xf0|byte(r>>18), 0x80|byte(r>>12)&0x3f, 0x80|byte(r>>6)&0x3f, 0x80|byte(r)&0x3f)
+}
+
+func stepState(st token.State) token.State {
+	if st&(token.Hover|token.Pressed) != 0 {
+		return st | token.Pressed
+	}
+	return st | token.Hover
 }
