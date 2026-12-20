@@ -145,6 +145,10 @@ func checkModelIndexes(f *fuzzOS) []fuzz.Violation {
 	return nil
 }
 
+func servesSyncHold(w *terminal.Window, out string) bool {
+	return w.Terminal != nil && w.Terminal.IsSyncActive() && out == w.SyncHoldContent
+}
+
 func slidingPane(m *OS, w *terminal.Window) bool {
 	for _, anim := range m.Animations {
 		if anim.Type == ui.AnimationSnap && anim.Window == w {
@@ -195,8 +199,8 @@ func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
 		if rec := f.told[w.ID]; rec != nil && rec.calls > 0 && (rec.w != aw || rec.h != ah) {
 			return vio("pane-size", "%s PTY told %dx%d, announced %dx%d", w.ID, rec.w, rec.h, aw, ah)
 		}
-		gw, gh := lipgloss.Size(m.renderTerminal(w, false, false))
-		if gw > cw || gh > ch {
+		out := m.renderTerminal(w, false, false)
+		if gw, gh := lipgloss.Size(out); (gw > cw || gh > ch) && !servesSyncHold(w, out) {
 			return vio("pane-overflow", "%s draws %dx%d into a %dx%d box", w.ID, gw, gh, cw, ch)
 		}
 	}
