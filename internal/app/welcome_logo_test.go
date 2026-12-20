@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const markerLogo = `                   ▄▄▄▄▄▀
@@ -106,5 +107,48 @@ func TestWelcomeLogoChangeRedrawsTheSplash(t *testing.T) {
 	}
 	if !strings.Contains(boxB, "▞▞▞▞▞") {
 		t.Errorf("the new logo did not draw:\n%s", boxB)
+	}
+}
+
+func welcomeBoxLines(m *OS, w, h int) []string {
+	return strings.Split(ansi.Strip(m.welcomeBox(w, h)), "\n")
+}
+
+func colOf(line, sub string) int {
+	before, _, ok := strings.Cut(line, sub)
+	if !ok {
+		return -1
+	}
+	return ansi.StringWidth(before)
+}
+
+// TestWelcomeLogoKeepsTheFirstLineIndent checks the first art line keeps its
+// leading spaces, and that only blank first and last lines are dropped.
+func TestWelcomeLogoKeepsTheFirstLineIndent(t *testing.T) {
+	m := newNarrowOS(t, 100, 40)
+	w, h := m.ViewContentWidth(), m.ViewUsableHeight()
+	withWelcomeLogo(t, m, markerLogo)
+
+	lines := welcomeBoxLines(m, w, h)
+	top := rowWith(lines, "▄▄▄▄▄▀")
+	if top < 0 || rowWith(lines, "▄▄▄▄███████▀▀") != top+1 {
+		t.Fatalf("the logo's first two lines are not on adjacent rows:\n%s", strings.Join(lines, "\n"))
+	}
+	if got := colOf(lines[top], "▄▄▄▄▄▀") - colOf(lines[top+1], "▄▄▄▄███████▀▀"); got != 10 {
+		t.Errorf("the first line starts %d columns right of the second, want 10:\n%s", got, strings.Join(lines, "\n"))
+	}
+
+	withWelcomeLogo(t, m, "  AB\nCD")
+	want := m.welcomeBox(w, h)
+	plain := strings.Split(ansi.Strip(want), "\n")
+	ab := rowWith(plain, "AB")
+	if ab < 0 || ab+1 >= len(plain) || colOf(plain[ab], "AB")-colOf(plain[ab+1], "CD") != 2 {
+		t.Errorf("the indented first line lost its two spaces:\n%s", strings.Join(plain, "\n"))
+	}
+	for _, logo := range []string{"\n  AB\nCD\n", "   \n\t\n  AB\nCD\n  \n", "  AB\r\nCD\r\n"} {
+		withWelcomeLogo(t, m, logo)
+		if got := m.welcomeBox(w, h); got != want {
+			t.Errorf("logo %q did not draw like %q:\n%s", logo, "  AB\nCD", ansi.Strip(got))
+		}
 	}
 }
