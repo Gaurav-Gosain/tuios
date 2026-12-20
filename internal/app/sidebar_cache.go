@@ -12,6 +12,7 @@ type sidebarRenderCache struct {
 	valid      bool
 	sig        uint64
 	lines      []string
+	doneUntil  time.Time
 	panel      string
 	w          int
 	hits       []sidebarRowHit
@@ -24,6 +25,25 @@ type sidebarRenderCache struct {
 }
 
 func (c *sidebarRenderCache) invalidate() { c.valid = false }
+
+func (c *sidebarRenderCache) doneExpired(now time.Time) bool {
+	return !c.doneUntil.IsZero() && !now.Before(c.doneUntil)
+}
+
+func (m *OS) expireSidebarDone(now time.Time) bool {
+	expired := false
+	for _, c := range [...]*sidebarRenderCache{&m.sidebarCache, &m.secondarySidebarCache} {
+		if c.doneExpired(now) {
+			c.doneUntil = time.Time{}
+			expired = true
+		}
+	}
+	if expired {
+		m.sidebarCache.invalidate()
+		m.secondarySidebarCache.invalidate()
+	}
+	return expired
+}
 
 func (m *OS) sidebarPanel() (string, int) {
 	lines, w := m.sidebarPanelLines()
@@ -78,6 +98,9 @@ func (m *OS) sidebarPanelLines() ([]string, int) {
 		ext = m.railExternalGens()
 	}
 	sig := m.sidebarSignature()
+	if m.sidebarCache.doneExpired(m.railClock()) {
+		m.sidebarCache.invalidate()
+	}
 	if !animating && m.sidebarCache.valid && m.sidebarCache.sig == sig {
 		m.checkRailCache(ext)
 		m.SidebarHits = append(m.SidebarHits[:0], m.sidebarCache.hits...)
@@ -92,11 +115,13 @@ func (m *OS) sidebarPanelLines() ([]string, int) {
 	}
 
 	m.tickStats.Rail++
+	m.sidebarCache.doneUntil = time.Time{}
 	lines, w := m.sidebarPanelLinesForTree(m.BuildSessionTree())
 
 	m.sidebarCache = sidebarRenderCache{
 		valid:      !animating,
 		sig:        sig,
+		doneUntil:  m.sidebarCache.doneUntil,
 		lines:      lines,
 		w:          w,
 		hits:       append([]sidebarRowHit(nil), m.SidebarHits...),
@@ -225,6 +250,7 @@ func (m *OS) sidebarSignature() uint64 {
 	mixS(m.sidebarAgentsFilter())
 	mixS(m.sidebarAgentsSort())
 	mixB(m.sidebarAgentsUnfolded)
+	mixU(uint64(m.Settings.SidebarDoneHold))
 	mixI(int(m.Settings.SidebarAgentRestFold / time.Second))
 	if m.Settings.SidebarAgentRestFold > 0 && m.SidebarAgentsSeen {
 		mixI(int(sidebarFoldClock().Unix() / 60))
@@ -418,6 +444,9 @@ func (m *OS) sidebarSignature() uint64 {
 		mixS(m.paneIconName(w))
 		mixS(w.AgentState)
 		mixU(w.AgentCompletionSeq)
+		if m.Settings.SidebarDoneHold > 0 && w.AgentState == "done" {
+			mixU(uint64(w.AgentStateAt))
+		}
 		mixS(w.AgentHarness)
 		mixS(w.AgentMessage)
 		mixS(w.AgentKind)

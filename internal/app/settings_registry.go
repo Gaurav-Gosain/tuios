@@ -204,6 +204,7 @@ var settingLabels = map[string]string{
 	"files.remote.preview_ask_mb":               "Ask before a far preview above (MiB)",
 	"files.remote.cache_mb":                     "Far copy cache size (MiB)",
 	"appearance.sidebar.agent_rest_fold":        "Fold agents at rest after",
+	"appearance.sidebar.done_hold":              "Keep done mark after completion",
 	"appearance.sidebar.subagent_rows":          "Show subagents as",
 	"appearance.sidebar.subagent_collapse":      "Subagent heading",
 	"appearance.sidebar.subagent_fields":        "Subagent fields",

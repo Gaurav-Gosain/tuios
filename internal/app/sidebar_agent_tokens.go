@@ -44,7 +44,8 @@ func (m *OS) sidebarAgentTokenValue(name string, e sidebarAgentEntry, variant in
 	case "name":
 		tk.Text = sidebarAgentName(e)
 	case "state":
-		tk.Text = sidebarStateWords(displayState(e.State, e.DoneSeen, e.Subagents))
+		seen, _ := e.donePresentation(m.Settings.SidebarDoneHold, now)
+		tk.Text = sidebarStateWords(displayState(e.State, seen, e.Subagents))
 	case "progress":
 		if sum, ok := programSummary(e.Program); ok {
 			if tk.Text = programProgressText(sum); tk.Text != "" {
@@ -322,7 +323,7 @@ func sidebarAgentMetaValue(meta []sessiontree.MetaToken, key string) string {
 }
 
 func (m *OS) sidebarAgentsHaveNotes(agents []sidebarAgentEntry, variant int) bool {
-	now := time.Now()
+	now := m.railClock()
 	for _, e := range agents {
 		if (!e.Head && e.sidebarSubRow() && m.Settings.SidebarSubagents.Fields.Note) || len(m.sidebarAgentTokensFor(e, variant, true, now).Note) > 0 {
 			return true

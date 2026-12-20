@@ -365,6 +365,10 @@ type Settings struct {
 	// Zero never folds. From appearance.sidebar.agent_rest_fold.
 	SidebarAgentRestFold time.Duration
 
+	// SidebarDoneHold keeps a seen done mark visible from completion.
+	// Zero shows idle immediately. From appearance.sidebar.done_hold.
+	SidebarDoneHold time.Duration
+
 	// SidebarGroupMain gives each repository a row of its own, with the main
 	// checkout under it. Off, the main checkout's row is the repository's row.
 	// From appearance.sidebar.group_main.

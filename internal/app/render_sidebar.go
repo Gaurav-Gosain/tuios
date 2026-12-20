@@ -2546,7 +2546,7 @@ func (m *OS) sidebarAgentNoteRow(e sidebarAgentEntry, variant, cw int, pal chrom
 	rowBg := sidebarRowBg(st, pal)
 	indent := sidebarNameCol() + 1 + e.nestIndent()
 	avail := sidebarNameAvailIn(cw, 0, e.nestIndent()) - 1
-	plan := m.sidebarAgentTokensFor(e, variant, true, time.Now())
+	plan := m.sidebarAgentTokensFor(e, variant, true, m.railClock())
 	quiet := sidebarStyle(rowBg, pal.FgMute)
 	note := plan.Note
 	if sidebarAgentGroup(e.State, e.DoneSeen) == sidebarGroupNeedsYou {
@@ -2677,14 +2677,19 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 		fg = pal.Fg
 	}
 
-	plan := m.sidebarAgentTokensFor(e, variant, tall, time.Now())
+	now := m.railClock()
+	seen, until := e.donePresentation(m.Settings.SidebarDoneHold, now)
+	if !until.IsZero() && (m.sidebarCache.doneUntil.IsZero() || until.Before(m.sidebarCache.doneUntil)) {
+		m.sidebarCache.doneUntil = until
+	}
+	plan := m.sidebarAgentTokensFor(e, variant, tall, now)
 	nest := e.nestIndent()
 	if st.lit() && plan.Right.Name == "elapsed" && plan.Right.Text == "" && variant == sidebarVariantFull {
-		plan.Right.Text = agentElapsed(e.State, e.StateAt, time.Now())
+		plan.Right.Text = agentElapsed(e.State, e.StateAt, now)
 	}
 	name := plan.Name.Text
 	if name == "" && len(plan.Prefix) == 0 && len(plan.After) == 0 {
-		plan.Name = m.sidebarAgentTokenValue("name", e, variant, time.Now())
+		plan.Name = m.sidebarAgentTokenValue("name", e, variant, now)
 		name = plan.Name.Text
 	}
 
@@ -2724,7 +2729,7 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 	if len(plan.After) > 0 {
 		baseFor := func(tk sidebarAgentToken) lipgloss.Style {
 			if tk.Name == "state" {
-				return sidebarStyle(rowBg, agentGlyphColor(displayState(e.State, e.DoneSeen, e.Subagents), pal))
+				return sidebarStyle(rowBg, agentGlyphColor(displayState(e.State, seen, e.Subagents), pal))
 			}
 			return quiet
 		}
@@ -2768,5 +2773,5 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 		bodyW = 0
 	}
 	return sidebarComposeGroupRow(nest, gutter,
-		sidebarGlyph(e.State, e.DoneSeen, e.Subagents, rowBg, pal, &m.Settings), body, right, cw, rowBg), bodyW
+		sidebarGlyph(e.State, seen, e.Subagents, rowBg, pal, &m.Settings), body, right, cw, rowBg), bodyW
 }

@@ -292,3 +292,24 @@ func checkAgentRestFold(v string) error {
 	}
 	return nil
 }
+
+// ParseDoneHold reads how long a completed turn keeps its done mark.
+// An invalid setting leaves the hold disabled.
+func ParseDoneHold(v string) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "0" || strings.EqualFold(v, "off") {
+		return 0, true
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, false
+	}
+	return d, true
+}
+
+func checkDoneHold(v string) error {
+	if _, ok := ParseDoneHold(v); !ok {
+		return errfmt.Errorf("%q is not a positive duration such as 1h, off or 0", v)
+	}
+	return nil
+}
