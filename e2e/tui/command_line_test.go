@@ -42,10 +42,28 @@ func cmdlineFocused(t *testing.T, base, sess string) cmdlineRow {
 	return cmdlineRow{}
 }
 
+const commandLineTitle = "Run a tuios command"
+
+func waitCommandLineOpen(t *testing.T, term *tuitest.Terminal, when string) {
+	t.Helper()
+	if err := term.WaitForText(commandLineTitle, uiTimeout); err != nil {
+		t.Fatalf("the command line did not open %s: %v\n%s", when, err, term.Snapshot())
+	}
+}
+
+func waitCommandLineClosed(t *testing.T, term *tuitest.Terminal, when string) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), commandLineTitle)
+	}, uiTimeout); err != nil {
+		t.Fatalf("the command line did not close %s: %v\n%s", when, err, term.Snapshot())
+	}
+}
+
 func runCommandLineKeys(t *testing.T, term *tuitest.Terminal, line string) {
 	t.Helper()
 	sendKeys(t, term, tuitest.Ctrl('b'), ":")
-	waitPaletteOpen(t, term, "after ctrl+b :")
+	waitCommandLineOpen(t, term, "after ctrl+b :")
 	if err := term.Type(line); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +71,7 @@ func runCommandLineKeys(t *testing.T, term *tuitest.Terminal, line string) {
 		t.Fatalf("the command line never showed the row for %q: %v\n%s", line, err, term.Snapshot())
 	}
 	sendKeys(t, term, tuitest.Enter)
-	waitPaletteClosed(t, term, "after running "+line)
+	waitCommandLineClosed(t, term, "after running "+line)
 }
 
 // TestCommandLineRunsATuiosCommand (discussion #2689): ctrl+b : opens the
@@ -91,7 +109,7 @@ func TestCommandLineRunsATuiosCommand(t *testing.T) {
 
 	line := "new-window probe -- sh -c 'echo PROBE-$((6*7)); exec sleep 300'"
 	sendKeys(t, term, tuitest.Ctrl('b'), ":")
-	waitPaletteOpen(t, term, "after ctrl+b :")
+	waitCommandLineOpen(t, term, "after ctrl+b :")
 	if err := term.Type(line); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +118,7 @@ func TestCommandLineRunsATuiosCommand(t *testing.T) {
 	}
 	saveArtifact(t, term, dir, "1-typed")
 	sendKeys(t, term, tuitest.Enter)
-	waitPaletteClosed(t, term, "after enter on the command line")
+	waitCommandLineClosed(t, term, "after enter on the command line")
 	waitCmdlineFocus(t, base, sess, "probe")
 	if err := term.WaitForText("PROBE-42", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the probe window does not show its command's output: %v\n%s", err, term.Snapshot())
@@ -114,7 +132,7 @@ func TestCommandLineRunsATuiosCommand(t *testing.T) {
 	saveArtifact(t, term, dir, "3-error")
 
 	sendKeys(t, term, tuitest.Ctrl('b'), ":")
-	waitPaletteOpen(t, term, "for the history")
+	waitCommandLineOpen(t, term, "for the history")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		txt := s.Text()
 		a, b := strings.Index(txt, "tuios no-such-command"), strings.Index(txt, "tuios "+cmdlineHead(line))
@@ -124,7 +142,7 @@ func TestCommandLineRunsATuiosCommand(t *testing.T) {
 	}
 	saveArtifact(t, term, dir, "4-history")
 	sendKeys(t, term, tuitest.Esc)
-	waitPaletteClosed(t, term, "after the history")
+	waitCommandLineClosed(t, term, "after the history")
 
 	enterTerminalMode(t, term)
 	runCommandLineKeys(t, term, "new-window shellA")
