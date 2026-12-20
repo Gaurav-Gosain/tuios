@@ -23031,6 +23031,18 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImagesByHash$' .
 ```
 
+`TestTRPImageAfterFarHistory` (`trp_chafa_test.go`) attaches a client with `tuios connect` to a far session that already printed 5000 lines. A far pane shows a chafa-style image: raw RGBA (`f=32`), no image id, a first command with no payload and a last command with no payload. It shows the image once, then floods the pane with 200000 lines, then shows the image again. Each time the picture must have the source pixels and sit on the 8 rows right above the line printed after it. The second time the server must send the image by reference. The artifact is `trp-image-far-history.txt`, with the client log, the server log and the host commands, and `trp-image-far-history-*.png` for each show.
+
+Run on 2026-12-21 on Linux, real backend, over main at dfe659df6 with the change not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A placement counts rows in the client emulator only | the change to `internal/app` reverted, so `setupKittyPassthrough` in `kitty_passthrough_lifecycle.go` reads `win.Terminal.ScrollbackLen()` again | "show A: the picture is not on the rows the image took ... the host has []" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImageAfterFarHistory$' .
+```
+
 ## Plugin UI for a client without an attach
 
 `plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:

@@ -281,6 +281,7 @@ func (a *attachment) cutImages(pane string, data []byte) {
 		ring.AddRef(imageRef(pane, keys, hash))
 		if v != nil {
 			v.noteImage()
+			v.layOutImage(keys)
 		}
 		return true
 	})

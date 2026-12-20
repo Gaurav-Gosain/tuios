@@ -122,7 +122,7 @@ func (m *OS) UpdateAnimations() {
 
 		if isComplete {
 			if m.KittyPassthrough != nil && anim.Window != nil && anim.Window.Terminal != nil {
-				scrollbackLen := anim.Window.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
+				scrollbackLen := anim.Window.ScrollbackLen()
 				viewportHeight := anim.Window.ContentHeight()
 				m.KittyPassthrough.OnWindowMove(
 					anim.Window.ID,

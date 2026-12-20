@@ -227,7 +227,7 @@ func (m *OS) windowShot(win *terminal.Window, palette *shot.Palette, cursor bool
 	if g == nil {
 		return nil, nil
 	}
-	return g, m.windowShotPieces(win.ID, win.IsAltScreen(), win.Terminal, g)
+	return g, m.windowShotPieces(win.ID, win.IsAltScreen(), win.Terminal, win.ScrollbackLen(), g)
 }
 
 func terminalGrid(t vt.Terminal, palette *shot.Palette, cursor bool) *shot.Grid {

@@ -1,0 +1,144 @@
+package tuie2e
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Gaurav-Gosain/tuitest"
+)
+
+// TestTRPImageAfterFarHistory shows a chafa-style kitty image on a far pane
+// through tuios connect, once before and once after a flood, in a session
+// that already holds thousands of history lines.
+//
+// What it must do, and how each check could pass wrongly:
+//   - The client holds only part of the far history: the rest stays on the
+//     daemon, and a flood brings frames that clear the client's own history.
+//     The picture must still sit on the rows the image took, right above the
+//     line printed after it. A client that counts rows in its own history
+//     only puts the picture rows above, or off the screen, so the pane looks
+//     blank.
+//   - The image is raw RGBA with no id, a first command with no payload and a
+//     last command with no payload, as chafa -f kitty writes it. The host
+//     must get the source pixels each time.
+//   - The second time, the server sends the image by reference only.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
+func TestTRPImageAfterFarHistory(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	killDaemon(t, base)
+	trpAuthorize(t, remote, trpKey(t, base))
+	if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+		t.Fatalf("create the far session: %v: %s", err, out)
+	}
+	farType := func(line string) {
+		t.Helper()
+		if out, err := tuiosCLI(t, remote, "send-text", "-s", "work", "-w", "0", line+"\n"); err != nil {
+			t.Fatalf("type into the far shell: %v: %s", err, out)
+		}
+	}
+	farType("seq 1 5000; echo HIST-$((1+1))")
+	waitUntil(t, "the far pane never printed its history", shellTimeout, func() (bool, string) {
+		out, _ := tuiosCLI(t, remote, "capture-pane", "-s", "work")
+		return strings.Contains(out, "HIST-2"), out
+	})
+	srv := startTRPServer(t, remote)
+	if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
+		t.Fatalf("keep the pin of the server: %v: %s", err, out)
+	}
+
+	const imgRows = 8
+	pic := noiseRGBA(200, 160, 5)
+	if err := os.WriteFile(filepath.Join(farHome(remote), "img.chafa"), chafaSequence(pic, 20, imgRows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	art := artifactDir(t)
+	clientLog := filepath.Join(t.TempDir(), "client.log")
+	host := newKittyHost()
+	term := startIn(t, base, startOpts{
+		cols: 120, rows: 40,
+		args: []string{"connect", srv.uri("/work"), "--log", clientLog},
+		env:  []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="},
+		out:  host,
+	})
+	host.answerProbe(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "HIST-2")
+	}, bootTimeout); err != nil {
+		t.Fatalf("ASSERTION: the client never drew the far session: %v\n%s\n%s", err, term.Snapshot(), trpReadLog(clientLog))
+	}
+	defer func() {
+		_ = os.WriteFile(filepath.Join(art, "trp-image-far-history.txt"), fmt.Appendf(nil,
+			"--- the client log\n%s\n--- the TRP server log\n%s\n--- the host commands\n%s\n",
+			trpReadLog(clientLog), trpReadLog(srv.log), hostCommandList(host.bytes())), 0o644)
+	}()
+
+	show := func(mark string) {
+		t.Helper()
+		host.mark(mark)
+		farType("clear; cat ~/img.chafa; echo IMG-" + mark + "-$((1+1))")
+		if err := term.WaitForText("IMG-"+mark+"-2", shellTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: the far shell never finished the image: %v\n%s", mark, err, term.Snapshot())
+		}
+		markRow := -1
+		for y, line := range strings.Split(term.Screen().Text(), "\n") {
+			if strings.Contains(line, "IMG-"+mark+"-2") {
+				markRow = y
+			}
+		}
+		waitUntil(t, "show "+mark+": the picture is not on the rows the image took", uiTimeout, func() (bool, string) {
+			var seen []string
+			for _, p := range hostPictures(t, host.bytes()) {
+				if p.Row == markRow-imgRows && p.Rows == imgRows && samePixels(p.Pixels, pic) {
+					return true, ""
+				}
+				seen = append(seen, fmt.Sprintf("%v at row %d, %d rows", p.Pixels.Bounds(), p.Row, p.Rows))
+			}
+			return false, fmt.Sprintf("the line after the image is on row %d, so the picture belongs on row %d; the host has %v\n%s",
+				markRow, markRow-imgRows, seen, trpReadLog(clientLog))
+		})
+		saveScreenPNG(t, term.Screen(), "trp-image-far-history-"+mark, hostPictures(t, host.bytes())...)
+	}
+
+	show("A")
+	farType("seq 1 200000; echo FLOOD-$((1+1))")
+	if err := term.WaitForText("FLOOD-2", shellTimeout); err != nil {
+		t.Fatalf("the flood never ended on the client: %v\n%s", err, term.Snapshot())
+	}
+	show("B")
+	if !strings.Contains(trpReadLog(srv.log), "held by the client") {
+		t.Fatalf("ASSERTION: the server did not send the second image by reference:\n%s", trpReadLog(srv.log))
+	}
+}
+
+func chafaSequence(img *image.RGBA, cols, rows int) []byte {
+	b64 := base64.StdEncoding.EncodeToString(img.Pix)
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "\x1b[?25l\x1b_Ga=T,f=32,s=%d,v=%d,c=%d,r=%d,m=1,q=2\x1b\\", img.Rect.Dx(), img.Rect.Dy(), cols, rows)
+	for i := 0; i < len(b64); i += 4096 {
+		fmt.Fprintf(&out, "\x1b_Gm=1;%s\x1b\\", b64[i:min(i+4096, len(b64))])
+	}
+	out.WriteString("\x1b_Gm=0\x1b\\\r\n\x1b[?25h")
+	return out.Bytes()
+}
+
+func noiseRGBA(w, h int, seed uint64) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	r := rand.New(rand.NewPCG(seed, 3))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(r.Uint32())
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	return img
+}

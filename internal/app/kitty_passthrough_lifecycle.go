@@ -188,7 +188,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		} else if replayed {
 			cursorPos.X, cursorPos.Y = replayX, replayY
 		}
-		scrollbackLen := win.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
+		scrollbackLen := win.ScrollbackLen()
 		geo := win.LastGeometry()
 		result := kp.ForwardCommand(
 			cmd, rawData, win.ID,

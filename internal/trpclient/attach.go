@@ -458,7 +458,7 @@ func (b *bridge) pump() {
 				}
 				p.inserts = p.inserts[1:]
 				b.mu.Unlock()
-				err := writeImage(b.remote, name, ins.keys, img)
+				err := b.writeImage(name, ins.keys, img)
 				b.mu.Lock()
 				if err != nil {
 					b.pumpFailedLocked(err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -1549,6 +1550,7 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 	decoded := map[uint32]image.Image{}
 	live := map[gfxKey]placed{}
 	arriving := map[uint32]bool{}
+	keysOf := map[uint32]map[string]string{}
 	var sending uint32
 	for _, m := range placedAPC.FindAllSubmatch(stream, -1) {
 		if bytes.Equal(m[0], []byte("\x1b[2J")) {
@@ -1562,6 +1564,7 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 		switch p["a"] {
 		case "t", "T":
 			sending = id
+			keysOf[id] = p
 			data[id] = append([]byte(nil), m[4]...)
 			delete(decoded, id)
 			arriving[id] = p["m"] == "1"
@@ -1607,7 +1610,9 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 		if !ok {
 			raw, err := base64.StdEncoding.DecodeString(string(data[k.img]))
 			if err == nil {
-				img, err = png.Decode(bytes.NewReader(raw))
+				if img = decodeKitty(keysOf[k.img], raw); img == nil {
+					err = errors.New("not a picture in the format its keys name")
+				}
 			}
 			if err != nil {
 				t.Errorf("ASSERTION: image %d is placed but its picture does not decode: %v", k.img, err)

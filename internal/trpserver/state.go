@@ -105,6 +105,19 @@ func (v *paneView) noteImage() {
 	v.wakeLocked()
 }
 
+func (v *paneView) layOutImage(keys string) {
+	cmd, err := vt.ParseKittyHeader([]byte(keys))
+	if err != nil {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if r, ok := v.term.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+		r.ReserveKittyPlacement(cmd)
+		v.wakeLocked()
+	}
+}
+
 func (v *paneView) cutLocked() (uint64, []byte) {
 	if v.cutFrame != nil && v.cutAt < v.ring.Start() {
 		v.cutFrame = nil
