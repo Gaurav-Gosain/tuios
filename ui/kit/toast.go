@@ -38,8 +38,6 @@ type Toast struct {
 // MaxToasts is the most toasts that show at once. More wait in the queue.
 const MaxToasts = 3
 
-// toastDrift is how far a leaving toast moves right while it fades, in
-// cells. An exit moves less than an enter.
 const toastDrift = 4
 
 type toastState struct {

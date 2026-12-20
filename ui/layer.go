@@ -24,8 +24,6 @@ func (f *Frame) Layer(r cell.Rect) Layer {
 	return l
 }
 
-// blendSteps is how finely Blend takes alpha. Each step keeps its own
-// styles, so a fade has blendSteps+1 distinct frames.
 const blendSteps = 32
 
 type blendKey struct {

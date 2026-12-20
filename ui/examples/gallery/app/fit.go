@@ -104,8 +104,6 @@ func (p panel) render(f *ui.Frame, r cell.Rect) {
 	f.Restore(prev)
 }
 
-// hints draws a hint row with text keys, one cell wider apart than gap:
-// without chips the keys need that cell to stay apart.
 func hints(f *ui.Frame, r cell.Rect, hs []kit.Hint, gap int) int {
 	return kit.HintsAs(f, r, hs, gap+1, kit.TextKeys)
 }

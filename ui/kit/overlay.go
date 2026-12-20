@@ -177,8 +177,6 @@ func unsafeString(b []byte) string {
 	return unsafe.String(&b[0], len(b))
 }
 
-// fader fades a floating thing as a whole: begin marks the cells under it,
-// end blends what was drawn over them at alpha.
 type fader struct {
 	l  ui.Layer
 	on bool

@@ -69,8 +69,6 @@ func TestPresenceMotionSmooth(t *testing.T) {
 	}
 }
 
-// light is the lightness of every cell in r: its ground, and its ink where
-// it shows a glyph.
 func light(h *uitest.Host, r cell.Rect) []float64 {
 	th := h.Frame.Theme
 	ground := th.Shown(token.Default)
@@ -98,8 +96,6 @@ func light(h *uitest.Host, r cell.Rect) []float64 {
 
 func lum(c token.RGB) float64 { return c.Lab().L }
 
-// jumps returns the share of the whole change that the largest frame and
-// the last changing frame carry, and how many frames change.
 func jumps(frames [][]float64) (largest, last float64, moving int) {
 	total, top, end := 0.0, 0.0, 0.0
 	for i := 1; i < len(frames); i++ {

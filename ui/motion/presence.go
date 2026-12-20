@@ -57,8 +57,6 @@ func (p *Presence) exitDur() time.Duration {
 	return p.Dur * 2 / 3
 }
 
-// span is the time of the current motion: the full time of its direction,
-// scaled by how far it has to go.
 func (p *Presence) span() time.Duration {
 	d := p.Dur
 	if p.to < p.from {

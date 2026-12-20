@@ -542,9 +542,6 @@ func (f *Fitted) fit16(t *Theme, none bool) {
 	if none || Contrast(t.ansi[8], t.ground) < floorFaint {
 		muted = Pen{Attrs: Faint}
 	}
-	// A border sits beside text, never behind it, so it needs far less
-	// contrast than ink. Grey 8 is often too dim to read as text yet still
-	// draws a quiet line. Without it, grey 7 beats the ink colour.
 	border := muted.Color
 	if !none && border == Default {
 		border = ANSI(7)
