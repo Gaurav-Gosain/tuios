@@ -117,6 +117,7 @@ func Derive(p Palette) Palette {
 	if d == Depth16 {
 		return derive16(p)
 	}
+	p.liftInks()
 	p.RowSel = p.selGround(selTint)
 	p.RowSelQuiet = p.selGround(selTintQuiet)
 	if p.Hover == nil {
@@ -153,6 +154,14 @@ const (
 	selTintMax   = 0.96
 	selTintStep  = 0.02
 )
+
+func (p *Palette) liftInks() {
+	for _, ink := range [...]*color.Color{&p.Accent, &p.Warn, &p.Success, &p.Info, &p.Warning, &p.Attention, &p.Busy} {
+		if *ink != nil {
+			*ink = FixLightness(*ink, p.Surface, MarkFloor)
+		}
+	}
+}
 
 func (p *Palette) checkContrast() {
 	grounds := [...]color.Color{p.Surface, p.RowSel, p.RowSelQuiet, p.Hover}
