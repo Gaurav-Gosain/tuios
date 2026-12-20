@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -129,11 +130,14 @@ func (m *OS) slowCmdsAccept() tea.Cmd {
 	return nil
 }
 
+func slowCmdsVisible(n int) int { return min(max(n, 5), 10) }
+
 func slowCmdsPicker() *listPicker {
 	return &listPicker{
-		kind:  overlayKindSlowCmds,
-		state: func(m *OS) *listnav.State { return &m.slowCmds.list },
-		count: func(m *OS) int { return len(m.slowCmdsRows()) },
+		kind:    overlayKindSlowCmds,
+		state:   func(m *OS) *listnav.State { return &m.slowCmds.list },
+		count:   func(m *OS) int { return len(m.slowCmdsRows()) },
+		visible: func(m *OS) int { return slowCmdsVisible(len(m.slowCmdsRows())) },
 		keys: func(m *OS, key string) (tea.Cmd, bool) {
 			if key == "ctrl+c" {
 				m.CloseSlowCommands()
@@ -170,7 +174,8 @@ func (m *OS) slowCmdPane(r session.SlowCommand) string {
 
 func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 	rows := m.slowCmdsRows()
-	m.slowCmds.list.Fit(len(rows), listOverlayRows)
+	visible := slowCmdsVisible(len(rows))
+	m.slowCmds.list.Fit(len(rows), visible)
 	empty := "No slow commands yet"
 	if m.slowCmds.list.Query.String() != "" {
 		empty = "No slow command matches"
@@ -180,7 +185,7 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 		Kind:       overlayKindSlowCmds,
 		Title:      "Slow commands",
 		Width:      slowCmdsWidth,
-		MaxVisible: 10,
+		MaxVisible: visible,
 		Search:     true,
 		QueryParts: slowCmdsPicker().parts(m),
 		Count:      len(rows),
@@ -198,14 +203,19 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 			if selected {
 				nameFg = pal.Fg
 			}
-			trail := m.slowCmdPane(r) + "  " + units.Duration(time.Duration(r.DurationMS)*time.Millisecond) +
-				"  " + slowCmdStatus(r) + "  " + units.Waited(r.At, now) + " ago"
-			label := overlay.Truncate(printableTitle(r.Cmdline), max(width-lipgloss.Width(trail)-6, 1))
-			trailFg := pal.FgMute
+			mute := overlay.Style(rowBg).Foreground(pal.FgMute)
+			statusFg := pal.FgMute
 			if r.ExitCode != nil && *r.ExitCode != 0 {
-				trailFg = pal.Warn
+				statusFg = pal.Warn
 			}
-			return listRowLine(width, listRowMarker(selected), label, trail, nameFg, trailFg, selected, rowBg, pal)
+			trail := mute.Render(fmt.Sprintf("%-12s %7s  ", overlay.Truncate(m.slowCmdPane(r), 12), units.Duration(time.Duration(r.DurationMS)*time.Millisecond))) +
+				overlay.Style(rowBg).Foreground(statusFg).Render(fmt.Sprintf("%-9s", slowCmdStatus(r))) +
+				mute.Render(fmt.Sprintf(" %7s", units.Waited(r.At, now)+" ago"))
+			label := overlay.Truncate(printableTitle(r.Cmdline), max(width-lipgloss.Width(trail)-6, 1))
+			left := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(listRowMarker(selected)) +
+				overlay.Style(rowBg).Foreground(nameFg).Bold(selected).Render(label)
+			gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
+			return left + overlay.Style(rowBg).Render(strings.Repeat(" ", gap)) + trail
 		},
 	})
 }
