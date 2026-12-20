@@ -14,9 +14,6 @@ func (m *OS) panelWidth(preferred int) int {
 
 const modalClearMin = 72
 
-// A tall panel keeps panelMarginRows free above and below it, so it does not
-// cover the pane title row or the bottom border, while that still leaves
-// panelClearMin rows.
 const (
 	panelMarginRows = 1
 	panelClearMin   = 20

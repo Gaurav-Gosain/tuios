@@ -286,8 +286,6 @@ var (
 	slotButtonRing  = ui.DefineSlot("button.focus.cap", ui.Spec{Fg: ui.Ring, Bg: ui.Fill})
 )
 
-// liftButton moves a focused pill's fill a step toward the text ink, away
-// from the ground, so focus reads as a brighter pill and not as an underline.
 func liftButton(f *ui.Frame, body, cp uint16) (uint16, uint16) {
 	tab := f.Buf.Tab
 	b, c := tab.StyleOf(body), tab.StyleOf(cp)
