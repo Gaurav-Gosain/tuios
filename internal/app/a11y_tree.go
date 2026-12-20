@@ -1,0 +1,167 @@
+package app
+
+import (
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/a11y"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+)
+
+var a11yStateWords = map[string]string{
+	"working":     "working",
+	"needs_input": "needs input",
+	"done":        "done",
+	"errored":     "error",
+	"idle":        "idle",
+}
+
+var a11yPanelNames = map[string]string{
+	"palette":      "Commands",
+	"help":         "Help",
+	"settings":     "Settings",
+	"inbox":        "Inbox",
+	"launcher":     "Launcher",
+	"navigator":    "Panes",
+	"themepicker":  "Themes",
+	"quit":         "Quit",
+	"sessionclose": "Close session",
+	"keybinds":     "Keys",
+	"layout":       "Layouts",
+	"goto":         "Go to",
+}
+
+func (m *OS) a11yTree() a11y.Tree {
+	t := a11y.Tree{Root: a11y.Node{ID: "app", Role: a11y.RoleApplication, Name: "tuios"}}
+	shown := a11y.States(0).With(a11y.Enabled, a11y.Sensitive, a11y.Showing, a11y.Visible)
+	frame := a11y.Node{ID: "frame", Role: a11y.RoleFrame, Name: m.a11yFrameName(), States: shown.With(a11y.Active)}
+	focused := m.GetFocusedWindow()
+	top, panel := m.topOverlayHit()
+	if panel {
+		focused = nil
+	}
+	for _, w := range m.Windows {
+		if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized {
+			continue
+		}
+		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable)}
+		if w == focused {
+			n.States = n.States.With(a11y.Focused)
+			t.Focus = n.ID
+		}
+		frame.Kids = append(frame.Kids, n)
+	}
+	if panel {
+		read := m.a11yReader()
+		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active)}
+		d.Name = read(top.OriginY+top.Geo.TitleBar.Y0, top.OriginX+top.Geo.TitleBar.X0, top.OriginX+top.Geo.TitleBar.X1)
+		if d.Name == "" {
+			d.Name = a11yPanelNames[top.Kind]
+		}
+		if d.Name == "" {
+			d.Name = top.Kind
+		}
+		t.Focus = d.ID
+		for _, r := range top.Rows {
+			x0 := r.Rect.X0
+			if x0 == 0 {
+				x0 = top.Geo.BodyX
+			}
+			x1 := r.Rect.X1
+			if x1 <= x0 {
+				x1 = top.Geo.BodyX + top.Geo.InnerWidth
+			}
+			item := a11y.Node{ID: d.ID + ":" + strconv.Itoa(r.Idx), Role: a11y.RoleListItem, States: shown.With(a11y.Selectable, a11y.Focusable)}
+			item.Name = read(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1)
+			if item.Name == "" {
+				continue
+			}
+			if r.Focus {
+				item.States = item.States.With(a11y.Selected, a11y.Focused)
+				t.Focus = item.ID
+			}
+			d.Kids = append(d.Kids, item)
+		}
+		frame.Kids = append(frame.Kids, d)
+	}
+	t.Root.Kids = []a11y.Node{frame}
+	t.Say = m.a11yNewMessages()
+	return t
+}
+
+func (m *OS) a11yFrameName() string {
+	if name := m.sessionTitle(m.SessionName); name != "" {
+		return "tuios, " + name
+	}
+	return "tuios"
+}
+
+func (m *OS) a11yPaneName(w *terminal.Window) string {
+	name := paneName(w, &m.Settings)
+	if name == "" {
+		name = "Pane " + strconv.Itoa(m.workspacePosition(w))
+	}
+	state, _ := m.railAgentState(w.ID, w.AgentState, w.AgentCompletionSeq)
+	if word := a11yStateWords[state]; word != "" {
+		name += ", " + word
+	}
+	return name
+}
+
+func (m *OS) a11yNewMessages() []string {
+	live := make(map[string]bool, len(m.Notifications))
+	var out []string
+	for _, n := range m.Notifications {
+		live[n.ID] = true
+		if !m.a11yHeard[n.ID] {
+			out = append(out, n.Message)
+		}
+	}
+	m.a11yHeard = live
+	return out
+}
+
+func (m *OS) a11yReader() func(y, x0, x1 int) string {
+	if c := m.renderCanvas; m.screen != nil && c != nil {
+		return func(y, x0, x1 int) string {
+			if y < 0 || y >= c.H {
+				return ""
+			}
+			var b strings.Builder
+			for x := max(x0, 0); x < min(x1, c.W); x++ {
+				cl := c.At(x, y)
+				switch {
+				case cl.Width == 0:
+				case cl.Flags&kcell.FlagCluster != 0:
+					b.WriteString(c.Tab.ClusterOf(cl.Rune))
+				case cl.Rune == 0:
+					b.WriteByte(' ')
+				default:
+					b.WriteRune(rune(cl.Rune))
+				}
+			}
+			return a11yWords(b.String())
+		}
+	}
+	lines := strings.Split(string(m.cachedViewContent), "\n")
+	return func(y, x0, x1 int) string {
+		if y < 0 || y >= len(lines) || x1 <= x0 {
+			return ""
+		}
+		return a11yWords(ansi.Strip(ansi.Cut(lines[y], x0, x1)))
+	}
+}
+
+func a11yWords(s string) string {
+	f := strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || r >= 0x2500 && r <= 0x259f
+	})
+	for len(f) > 0 && strings.IndexFunc(f[0], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) < 0 {
+		f = f[1:]
+	}
+	return strings.Join(f, " ")
+}

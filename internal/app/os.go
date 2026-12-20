@@ -931,6 +931,8 @@ type OS struct {
 	cursorPark       *cursorPark
 	menuCaret        *image.Point
 	renameCaret      image.Point
+	a11y             a11yBridge
+	a11yHeard        map[string]bool
 	// Hooks manager for shell-command hooks
 	HookManager *hooks.Manager
 	// PendingClipboardSet receives clipboard content from guest apps via OSC 52.
