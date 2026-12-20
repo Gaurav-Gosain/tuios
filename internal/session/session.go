@@ -1621,6 +1621,10 @@ type SessionConfig struct {
 	// session's newest local client while [daemon] display follows, nil
 	// otherwise. The manager stamps it. See display_follow.go.
 	DisplayEnv func(sessionID string) []string
+	// DirEnv returns the variables of the approved .tuios-env files a new
+	// shell in dir gets, nil for none. The manager stamps it. See
+	// dir_env.go.
+	DirEnv func(dir string) []string
 	// HostGraphics returns the graphics of the daemon's most recent client,
 	// which a session no client has attached to tells its shells. The
 	// manager stamps it. See Manager.noteHostGraphics.
@@ -2111,6 +2115,14 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				sp.cellWidth, sp.cellHeight = w, h
 			}
 		}
+		var dirVars []string
+		if len(sp.command) == 0 && s.config != nil && s.config.DirEnv != nil {
+			dir := startDir
+			if dir == "" {
+				dir, _ = os.Getwd()
+			}
+			dirVars = s.config.DirEnv(dir)
+		}
 		build := func(tty string) *exec.Cmd {
 			var cmd *exec.Cmd
 			if len(sp.command) > 0 {
@@ -2120,7 +2132,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
 				cmd = exec.Command(shell)
 			}
-			cmd.Env = append(s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, sp.env, sp.command), resume.env()...)
+			cmd.Env = append(s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, underEnv(dirVars, sp.env), sp.command), resume.env()...)
 			if len(sp.command) == 0 && s.shellIntegrationFor(sp.shellIntegration) {
 				if args, env, ok := shellinteg.Setup(shell, cmd.Env); ok {
 					cmd.Args = append(cmd.Args, args...)

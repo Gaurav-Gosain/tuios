@@ -39,6 +39,7 @@ func verbDocGroups() []struct {
 		{"verb_protocol_agents.verbs.json", agentWorkVerbs()},
 		{"verb_receipts.verbs.json", receiptVerbs()},
 		{"holds.verbs.json", holdVerbs()},
+		{"dir_env.verbs.json", dirEnvVerbs()},
 		{"host_switches.verbs.json", hostSwitchVerbs()},
 		{"verb_rex.verbs.json", rexVerbs()},
 		{"verb_task_dispatch.verbs.json", taskDispatchVerbs(verbParam{})},

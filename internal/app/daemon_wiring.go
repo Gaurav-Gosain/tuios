@@ -104,6 +104,11 @@ func (m *OS) WireDaemonClient(client *session.TUIClient) {
 			clientLog("ClientEventChan full, displaced an event for plugin approvals")
 		}
 	})
+	client.OnDirEnv(func(p session.DirEnvPayload) {
+		if m.QueueClientEvent(ClientEvent{Type: "dir-env", DirEnv: p}) {
+			clientLog("ClientEventChan full, displaced an event for a .tuios-env file")
+		}
+	})
 	client.OnPrompt(func(p session.PromptPayload) {
 		if m.QueueClientEvent(ClientEvent{Type: "prompt", Prompt: p}) {
 			clientLog("ClientEventChan full, displaced an event for a prompt")

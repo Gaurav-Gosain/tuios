@@ -221,6 +221,8 @@ type ClientEvent struct {
 	PluginAsks []session.PluginApprovalAsk
 	// PluginUI is the push behind a "plugin-ui" event.
 	PluginUI session.PluginUIPayload
+	// DirEnv is the push behind a "dir-env" event.
+	DirEnv session.DirEnvPayload
 	// Prompt is the push behind a "prompt" event.
 	Prompt session.PromptPayload
 	// Attach is the client's attach generation when a session's own event
@@ -534,6 +536,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return PluginApprovalsMsg{Asks: event.PluginAsks}
 	case "plugin-ui":
 		return PluginUIMsg{Payload: event.PluginUI}
+	case "dir-env":
+		return DirEnvMsg{Payload: event.DirEnv}
 	case "prompt":
 		return PromptMsg{Payload: event.Prompt}
 	case "paste-refused":
@@ -1793,6 +1797,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case pluginApprovalDoneMsg:
 		m.pluginApprovalDone(msg)
+		return m, nil
+
+	case DirEnvMsg:
+		m.handleDirEnv(msg.Payload)
+		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
+
+	case envApprovalDoneMsg:
+		m.envApprovalDone(msg)
 		return m, nil
 
 	case PaneMarkMsg:

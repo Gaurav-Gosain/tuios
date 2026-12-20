@@ -1089,6 +1089,7 @@ With --json, the command prints the template as JSON.`,
 	rootCmd.AddCommand(newTutorCommand())
 	rootCmd.AddCommand(newThanksCommand())
 	rootCmd.AddCommand(newNoticeCommand())
+	rootCmd.AddCommand(newEnvCommand())
 
 	addExplorers(rootCmd)
 	rejectUnknownSubcommands(rootCmd)

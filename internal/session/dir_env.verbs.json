@@ -1,0 +1,77 @@
+{
+  "env-list": {
+    "description": "List the approved .tuios-env files. A new shell pane gets the variables of every approved file from its folder up to the home folder. Each file has a status: approved, changed (an edit cancelled the approval), or unused with the reason.",
+    "params": [],
+    "returns": [
+      {
+        "name": "files",
+        "description": "One object for each approved file: path, status, sha256 (of the text that was approved) and approved_at."
+      },
+      {
+        "name": "warning",
+        "description": "Why the approvals file on disk is not used, or empty. tuios does not use a file that others can read or write."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"env-list\"}"
+    ]
+  },
+  "env-show": {
+    "description": "Read one .tuios-env file as the approval panel shows it. The path must name a file called .tuios-env. A symbolic link, a file that others can write and a file larger than 64 KiB are not read: reason says why.",
+    "params": [
+      {
+        "name": "path",
+        "description": "The absolute path of the .tuios-env file."
+      }
+    ],
+    "returns": [
+      {
+        "name": "file",
+        "description": "The file: path, hash (SHA-256 of the text), content, problems (lines that set nothing), approved, and reason when tuios cannot use it."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"env-show\",\"params\":{\"path\":\"/home/me/src/app/.tuios-env\"}}"
+    ]
+  },
+  "env-approve": {
+    "description": "Approve the exact text of a .tuios-env file, so new shells in its folder get its variables. Only the person approves. A caller in a pane is refused with forbidden, and the approval panel opens on the screen instead. The call is refused when the file changed after the caller read it.",
+    "params": [
+      {
+        "name": "path",
+        "description": "The absolute path of the .tuios-env file."
+      },
+      {
+        "name": "hash",
+        "description": "The hash env-show returned for the text the person saw."
+      }
+    ],
+    "returns": [
+      {
+        "name": "file",
+        "description": "The approved file, as env-show returns it."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"env-approve\",\"params\":{\"path\":\"/home/me/src/app/.tuios-env\",\"hash\":\"9f86d0...\"}}"
+    ]
+  },
+  "env-revoke": {
+    "description": "Remove the approval of a .tuios-env file. New shells do not get its variables. Shells that are open keep them.",
+    "params": [
+      {
+        "name": "path",
+        "description": "The absolute path of the .tuios-env file."
+      }
+    ],
+    "returns": [
+      {
+        "name": "revoked",
+        "description": "False when the file was not approved."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"env-revoke\",\"params\":{\"path\":\"/home/me/src/app/.tuios-env\"}}"
+    ]
+  }
+}

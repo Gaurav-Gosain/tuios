@@ -309,6 +309,11 @@ func (s *Store) Check(tapePath string) (Result, error) {
 	}, nil
 }
 
+// Hygiene says why a file with info may not be trusted: not a regular
+// file, not owned by the person, writable by others, or larger than
+// MaxTapeSize. ok is true when none of these holds.
+func Hygiene(info os.FileInfo) (why string, ok bool) { return hygieneReason(info) }
+
 // Trust records trust for a (canonical path, hash) pair, replacing any earlier
 // hash for that path and clearing any deny entry, then persists the store. The
 // hash must be the one from a Result the caller has already displayed; there is

@@ -127,6 +127,7 @@ type Daemon struct {
 	pluginsWaiting       atomic.Bool
 	pluginAsksMu         sync.Mutex
 	pluginAsks           []PluginApprovalAsk
+	dirEnv               dirEnvState
 	prompts              promptStore
 	notify               *pushNotifier
 	approvalsWaiting     atomic.Bool
@@ -776,6 +777,8 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.displaySource.Store(&displaySource)
 	cellSource := d.newPaneCellSize
 	d.manager.cellSource.Store(&cellSource)
+	dirEnvSource := d.dirEnvVars
+	d.manager.dirEnvSource.Store(&dirEnvSource)
 	d.SetDisplay(cfg.Display)
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
 	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)

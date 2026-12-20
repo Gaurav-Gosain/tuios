@@ -1281,6 +1281,7 @@ type OS struct {
 	filePrompt          filePromptState
 	worktreePrompt      worktreePromptState
 	pluginApproval      pluginApprovalState
+	envApproval         envApprovalState
 	upgradeConfirm      upgradeConfirmState
 	worktreeUnlock      worktreeUnlockState
 	askpass             askpassState

@@ -241,6 +241,11 @@ const (
 	// when the link to its client drops and when the client resumes, only to
 	// a daemon that listed FeatureClientAway. See client_away.go.
 	MsgClientAway
+	// MsgDirEnv carries a .tuios-env file for the approval panel, or a
+	// notice that a new shell skipped one (DirEnvPayload), to the clients
+	// that read MsgPluginApprovals. An older client ignores the type. See
+	// dir_env.go.
+	MsgDirEnv
 
 	msgTypeEnd
 )

@@ -457,6 +457,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.PluginApprovalOpen() {
 		return o, o.PluginApprovalKey(msg.String(), msg.Text)
 	}
+	if o.EnvApprovalOpen() {
+		return o, o.EnvApprovalKey(msg.String())
+	}
 	if o.IntegrationAskOpen() {
 		return o, o.IntegrationAskKey(msg.String())
 	}

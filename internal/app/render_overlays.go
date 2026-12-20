@@ -277,6 +277,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindPluginApproval, content, geo, rows)
 	}
 
+	if m.EnvApprovalOpen() {
+		content, geo, rows := m.renderEnvApproval()
+		layers = m.placeOverlayPanel(layers, overlayKindEnvApproval, content, geo, rows)
+	}
+
 	if m.IntegrationAskOpen() {
 		content, geo, rows := m.renderIntegrationAsk()
 		layers = m.placeOverlayPanel(layers, overlayKindIntegrationAsk, content, geo, rows)

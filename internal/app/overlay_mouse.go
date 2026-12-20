@@ -205,6 +205,8 @@ func (m *OS) overlayRowHover(kind string, idx int) {
 		m.CopyDialogSelect(idx)
 	case overlayKindPluginApproval:
 		m.PluginApprovalSelect(idx)
+	case overlayKindEnvApproval:
+		m.EnvApprovalSelect(idx)
 	case overlayKindIntegrationAsk:
 		m.IntegrationAskSelect(idx)
 	case overlayKindSimpleAsk:
@@ -413,6 +415,8 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		return m.CopyDialogActivate(row.Idx)
 	case overlayKindPluginApproval:
 		return m.PluginApprovalActivate(row.Idx)
+	case overlayKindEnvApproval:
+		return m.EnvApprovalActivate(row.Idx)
 	case overlayKindIntegrationAsk:
 		return m.IntegrationAskActivate(row.Idx)
 	case overlayKindSimpleAsk:
@@ -499,6 +503,8 @@ func (m *OS) closeOverlay(kind string) {
 		m.CloseCopyDialog()
 	case overlayKindPluginApproval:
 		m.ClosePluginApproval()
+	case overlayKindEnvApproval:
+		m.CloseEnvApproval()
 	case overlayKindIntegrationAsk:
 		m.CloseIntegrationAsk()
 	case overlayKindSimpleAsk:

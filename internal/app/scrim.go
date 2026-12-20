@@ -53,6 +53,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: "worktreeprompt", open: func(m *OS) bool { return m.WorktreePromptOpen() }, scrim: true},
 	{id: overlayKindCopyDialog, open: func(m *OS) bool { return m.CopyDialogOpen() }, scrim: true},
 	{id: overlayKindPluginApproval, open: func(m *OS) bool { return m.PluginApprovalOpen() }, scrim: true},
+	{id: overlayKindEnvApproval, open: func(m *OS) bool { return m.EnvApprovalOpen() }, scrim: true},
 	{id: overlayKindIntegrationAsk, open: func(m *OS) bool { return m.IntegrationAskOpen() }, scrim: true},
 	{id: overlayKindSimpleAsk, open: func(m *OS) bool { return m.SimpleAskOpen() }, scrim: true},
 	{id: overlayKindMachineSheet, open: func(m *OS) bool { return m.MachineSheetOpen() }, scrim: true},

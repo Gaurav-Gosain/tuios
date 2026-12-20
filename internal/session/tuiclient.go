@@ -204,6 +204,7 @@ type TUIClient struct {
 	paneMarkHandler        func(PaneMarkPayload)
 	tmlSurfaceHandler      func(*TMLSurfacePayload)
 	pluginAsksHandler      func(PluginApprovalsPayload)
+	dirEnvHandler          func(DirEnvPayload)
 	pluginAsksLast         *PluginApprovalsPayload
 	promptHandler          func(PromptPayload)
 	promptLast             *PromptPayload
@@ -1145,6 +1146,15 @@ func (c *TUIClient) OnPluginUI(handler func(PluginUIPayload)) {
 	}
 }
 
+// OnDirEnv registers the handler for MsgDirEnv: a .tuios-env file for the
+// approval panel, or a notice. It runs on the read-loop goroutine, so it
+// only queues. See dir_env.go.
+func (c *TUIClient) OnDirEnv(handler func(DirEnvPayload)) {
+	c.multiClientMu.Lock()
+	c.dirEnvHandler = handler
+	c.multiClientMu.Unlock()
+}
+
 // OnPluginApprovals registers the handler for MsgPluginApprovals, the
 // daemon's list of native plugins that wait for the person. A push that
 // came before the handler is handed to it now. It runs on the read-loop
@@ -1940,6 +1950,19 @@ func (c *TUIClient) handleMessage(msg *Message) {
 			c.promptLast = &payload
 		}
 		c.multiClientMu.Unlock()
+		if handler != nil {
+			handler(payload)
+		}
+
+	case MsgDirEnv:
+		var payload DirEnvPayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a .tuios-env message: %v", err)
+			return
+		}
+		c.multiClientMu.RLock()
+		handler := c.dirEnvHandler
+		c.multiClientMu.RUnlock()
 		if handler != nil {
 			handler(payload)
 		}

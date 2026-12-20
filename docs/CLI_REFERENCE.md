@@ -42,6 +42,7 @@ This document provides a complete reference for TUIOS command-line interface.
   - [tuios completion](#tuios-completion)
   - [tuios help](#tuios-help)
   - [tuios notice](#tuios-notice)
+  - [tuios env](#tuios-env)
 - [Global Flags](#global-flags)
 - [Common Usage Examples](#common-usage-examples)
 - [Environment Variables](#environment-variables)
@@ -8506,6 +8507,49 @@ shows again after an edit.
 tuios notice show             # Print the notice and its trust state
 tuios notice trust            # Print the notice and trust it
 tuios notice trust ~/src/app  # Trust the notice of another folder
+```
+
+---
+
+### `tuios env`
+
+Approve the variables in `.tuios-env` files. A new shell pane gets the
+variables of every `.tuios-env` file from its folder up to your home folder.
+The nearest file wins. A program that a pane runs in place of a shell does
+not get them.
+
+tuios uses a file only after you approve its exact text. An edit to the file
+cancels the approval. tuios does not use a file that is a symbolic link, that
+others can write, or that is larger than 64 KiB. When a new shell skips a file
+that is not approved, a toast tells you.
+
+```bash
+# .tuios-env
+# Lines that start with # are comments.
+NODE_ENV=development
+PATH=${HOME}/src/app/bin:${PATH}
+GREETING='${NOT_EXPANDED}'
+```
+
+Each line is `NAME=value`. `${NAME}` is the value of NAME in the tuios
+daemon. Single quotes keep the text as written. tuios runs no commands from
+the file: `$( )` and backquotes stay as text. A file cannot set `ZDOTDIR`,
+`BASH_ENV`, `ENV`, `PROMPT_COMMAND`, `SHELLOPTS`, `BASHOPTS`,
+`LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT`, `XDG_CONFIG_HOME`, or a
+name that starts with `DYLD_`, `TUIOS_` or `HERDR_`. The approval panel
+shows a warning for each of these lines.
+
+`tuios env approve` shows the file. Outside tuios, type `yes` to approve it,
+or add `--yes`. Inside a pane, the command opens the approval panel on the
+screen, and you approve the file there. The panel shows every line of the
+file. Approve works after the whole file was on the screen.
+
+```bash
+tuios env approve                        # The .tuios-env file in this folder
+tuios env approve ~/src/app/.tuios-env   # Another file
+tuios env list                           # The approved files and their state
+tuios env list --json                    # The same, as JSON
+tuios env revoke ~/src/app               # New shells stop getting its variables
 ```
 
 ---
