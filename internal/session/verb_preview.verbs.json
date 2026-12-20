@@ -43,6 +43,18 @@
         "description": "Send the file's permissions, what git says of it, its diff and a PDF page's words, in place of the preview."
       },
       {
+        "name": "frames",
+        "description": "Send this many frames to play, at most 48: GIF frames from frame_from, or film frames from at_ms."
+      },
+      {
+        "name": "frame_from",
+        "description": "The first GIF frame to send, from 0."
+      },
+      {
+        "name": "fps",
+        "description": "The frames each second of a film, at most 30."
+      },
+      {
         "name": "offset",
         "description": "Send a window of a text file from this byte, whole lines only, in place of the preview."
       },
@@ -203,6 +215,22 @@
       {
         "name": "previewers",
         "description": "The names of this machine's quick look previewers that match the file, in order. Absent when none does. file-preview-run runs one."
+      },
+      {
+        "name": "frames",
+        "description": "The frames to play, each a base64 picture."
+      },
+      {
+        "name": "delays",
+        "description": "How long each frame shows, in milliseconds."
+      },
+      {
+        "name": "frame_from",
+        "description": "The number of the first GIF frame sent."
+      },
+      {
+        "name": "ended",
+        "description": "The film ends before the frames asked for."
       }
     ],
     "examples": [

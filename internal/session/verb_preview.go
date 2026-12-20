@@ -74,6 +74,9 @@ func (d *Daemon) verbFilePreview(cs *connState, params json.RawMessage) (any, *v
 		From          int64  `json:"from"`
 		Back          bool   `json:"back"`
 		Line          int64  `json:"line"`
+		Frames        int    `json:"frames"`
+		FrameFrom     int    `json:"frame_from"`
+		FPS           int    `json:"fps"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -119,7 +122,7 @@ func (d *Daemon) verbFilePreview(cs *connState, params json.RawMessage) (any, *v
 		previewWindow(f, fi.Size(), *p.Offset, p.Limit, out)
 		return out, nil
 	}
-	return previewOpened(ctx, f, fi, err, path, maxPx, PreviewWant{Page: page, PagesKnown: p.PagesKnown, Words: p.Words, Seek: p.AtMs != nil, AtMs: atMs, DurationKnown: p.DurationKnown && p.AtMs != nil, NoFrame: p.NoFrame, Format: p.Format, Details: p.Details}), nil
+	return previewOpened(ctx, f, fi, err, path, maxPx, PreviewWant{Page: page, PagesKnown: p.PagesKnown, Words: p.Words, Seek: p.AtMs != nil, AtMs: atMs, DurationKnown: p.DurationKnown && p.AtMs != nil, NoFrame: p.NoFrame, Format: p.Format, Details: p.Details, Frames: p.Frames, FrameFrom: p.FrameFrom, FPS: p.FPS}), nil
 }
 
 // PreviewLocalFile makes the preview of a file on this machine, in this
@@ -162,6 +165,9 @@ type PreviewWant struct {
 	NoFrame       bool
 	Format        bool
 	Details       bool
+	Frames        int
+	FrameFrom     int
+	FPS           int
 }
 
 // PreviewLocalWant is PreviewLocalFile with a PreviewWant. A cancelled ctx kills the
@@ -253,6 +259,10 @@ func previewOpened(ctx context.Context, f *os.File, fi fs.FileInfo, openErr erro
 	ext := strings.ToLower(filepath.Ext(path))
 	if pdf.Details {
 		previewDetails(ctx, f, fi, path, pdf, out)
+		return out
+	}
+	if pdf.Frames > 0 {
+		previewPlay(ctx, f, fi.Size(), ext, maxPx, pdf, out)
 		return out
 	}
 
@@ -385,7 +395,7 @@ func previewImage(ctx context.Context, f *os.File, ext string, size int64, maxPx
 	var img image.Image
 	r := io.NewSectionReader(f, 0, size)
 	if format == "gif" {
-		if img = previewGIFFrame(f, size, cfg, page, out); img == nil {
+		if img = previewGIFFrame(f, size, page, out); img == nil {
 			img, err = gif.Decode(r)
 		}
 	} else {
@@ -917,6 +927,9 @@ func previewVerbs() map[string]verbEntry {
 				{Name: "no_frame", Type: "bool", Default: "false"},
 				{Name: "format", Type: "bool", Default: "false"},
 				{Name: "details", Type: "bool", Default: "false"},
+				{Name: "frames", Type: "int"},
+				{Name: "frame_from", Type: "int"},
+				{Name: "fps", Type: "int"},
 				{Name: "offset", Type: "int"},
 				{Name: "limit", Type: "int", Default: "262144"},
 				{Name: "find", Type: "string"},
@@ -959,6 +972,10 @@ func previewVerbs() map[string]verbEntry {
 				{Name: "size", Type: "int"},
 				{Name: "mtime", Type: "int"},
 				{Name: "previewers", Type: "[]string"},
+				{Name: "frames", Type: "[]string"},
+				{Name: "delays", Type: "[]int"},
+				{Name: "frame_from", Type: "int"},
+				{Name: "ended", Type: "bool"},
 			},
 			handler: (*Daemon).verbFilePreview,
 		},

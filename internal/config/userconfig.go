@@ -2382,6 +2382,7 @@ func getDefaultQuickLookInsideKeybinds() map[string][]string {
 		"go_to":          {":"},
 		"wrap":           {"w"},
 		"filmstrip":      {"t"},
+		"play_pause":     {"space"},
 		ActionCopyMode:   {"["},
 		"open_editor":    {"e"},
 		"parent":         {"backspace"},

@@ -57,6 +57,9 @@ func handleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			return o, nil
 		}
 	}
+	if quickLookPlayKey(msg, o) {
+		return o, nil
+	}
 	if act := tableAction(o, msg, o.KeybindRegistry, config.TableSidebarFiles); act == sidebarActFileQuickLook &&
 		(o.QuickLookOpen() || o.SidebarCursorOnListing()) {
 		noteRailAction(o, act)
@@ -339,6 +342,8 @@ func quickLookInsideAction(o *app.OS, act string) tea.Cmd {
 		o.QuickLookWrap()
 	case "filmstrip":
 		o.QuickLookFilmstrip()
+	case "play_pause":
+		o.QuickLookPlayPause()
 	case "open_details":
 		o.QuickLookOpenDetails()
 	case "column_left":
@@ -371,6 +376,15 @@ func quickLookInsideAction(o *app.OS, act string) tea.Cmd {
 	return nil
 }
 
+func quickLookPlayKey(msg tea.KeyPressMsg, o *app.OS) bool {
+	if !o.QuickLookInside() || tableAction(o, msg, o.KeybindRegistry, config.TableQuickLookInside) != "play_pause" {
+		return false
+	}
+	o.QuickLookPlayPause()
+	noteRailAction(o, "play_pause")
+	return true
+}
+
 func quickLookPromptKey(msg tea.KeyPressMsg, o *app.OS) {
 	key := msg.String()
 	switch {
@@ -398,6 +412,9 @@ func handleFreeQuickLookKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if msg.String() == "esc" {
 			return o, nil
 		}
+	}
+	if quickLookPlayKey(msg, o) {
+		return o, nil
 	}
 	if tableAction(o, msg, o.KeybindRegistry, config.TableSidebarFiles) == sidebarActFileQuickLook {
 		o.CloseQuickLook()

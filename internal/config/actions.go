@@ -102,6 +102,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "find_next", Desc: "Preview: go to the next match", Run: RunView},
 	{Name: "find_prev", Desc: "Preview: go to the match before", Run: RunView},
 	{Name: "filmstrip", Desc: "Preview: show the filmstrip of a film, or hide it", Run: RunView},
+	{Name: "play_pause", Desc: "Preview: play a GIF or a film, or pause it", Run: RunView},
 	{Name: "copy_mode", Desc: "Preview: copy mode on the text, to select and copy it", Run: RunView},
 	{Name: "next_view", Desc: "Preview: show the next view of the file", Run: RunView},
 	{Name: "select_text", Desc: "Preview: start copy mode at the cursor and select text", Run: RunView},

@@ -133,6 +133,9 @@ func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
 	if c := m.draftCaret(); c != nil {
 		return c, false
 	}
+	if c := m.quickLookCaretCursor(); c != nil {
+		return c, false
+	}
 	return cur, false
 }
 

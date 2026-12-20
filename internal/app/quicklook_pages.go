@@ -57,6 +57,7 @@ func (m *OS) quickLookDropPages() {
 		ql.pageCancel()
 		ql.pageCancel = nil
 	}
+	m.quickLookPlayStop(true)
 	ql.pageHeld = nil
 	ql.pageWant = 0
 	ql.pageSlow = false
@@ -118,6 +119,9 @@ func (m *OS) quickLookPageRead() tea.Cmd {
 		return nil
 	}
 	want := ql.pageWant
+	if r.page != want && m.quickLookPlayFrameAt(want) {
+		return nil
+	}
 	if r.page != want {
 		if held := ql.quickLookHeldPage(want); held != nil {
 			ql.res, r = held, held
@@ -132,7 +136,7 @@ func (m *OS) quickLookPageRead() tea.Cmd {
 	if r.page != want {
 		return m.quickLookReadPage(want)
 	}
-	if ql.pageSlow || ql.quickLookPagesSize()+quickLookPageSize(r) > quickLookPagesBytes {
+	if ql.playOf() != nil || ql.pageSlow || ql.quickLookPagesSize()+quickLookPageSize(r) > quickLookPagesBytes {
 		return nil
 	}
 	for _, page := range []int{want + 1, want - 1} {
@@ -205,6 +209,9 @@ func quickLookWantReply(ctx context.Context, call func(host, verb string, params
 	if want.Details {
 		params["details"] = true
 	}
+	if want.Frames > 0 {
+		params["frames"], params["frame_from"], params["fps"] = want.Frames, want.FrameFrom, want.FPS
+	}
 	return call(t.host, "file-preview", params)
 }
 
@@ -251,15 +258,23 @@ func quickLookUnit(r *quickLookResult) string {
 	return "Page"
 }
 
-func quickLookDrawBar(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, here, last string, pos, span int64, y, w int) {
+func quickLookDrawBar(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, btn, here, last string, pos, span int64, y, w int) {
 	label := ckSeg{t: here + "  ", fg: pal.Fg}
 	end := ckSeg{t: "  " + last, fg: pal.FgMute}
-	x0 := 1 + ckWidth(label)
+	lx := 1
+	if btn != "" {
+		lx += ckWidth(ckSeg{t: btn}) + 2
+	}
+	x0 := lx + ckWidth(label)
 	x1 := w - 1 - ckWidth(end)
 	if x1-x0 < 2 {
 		return
 	}
-	c.text(1, y, x0, label)
+	if btn != "" {
+		c.text(1, y, lx, ckSeg{t: btn, fg: pal.AccentBright, attrs: ckBold})
+		ql.playBtn = quickLookBarBox{ok: true, x0: 0, x1: lx - 1, row: y}
+	}
+	c.text(lx, y, x0, label)
 	c.text(x1, y, w, end)
 	done, thumb, rest := "━", "●", "─"
 	if chromekit.UseASCII() {

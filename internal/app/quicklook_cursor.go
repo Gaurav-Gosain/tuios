@@ -26,7 +26,9 @@ func (ql *quickLookState) cursorShown() bool {
 
 // QuickLookCursorShown reports whether the preview shows a text with its
 // cursor, where v and V select. Other views keep v for the next view.
-func (m *OS) QuickLookCursorShown() bool { return m.quickLook.cursorShown() }
+func (m *OS) QuickLookCursorShown() bool {
+	return m.quickLook.cursorShown() || m.quickLook.mdCursorShown()
+}
 
 func (ql *quickLookState) cursorTo(line, col int) { ql.cur = quickLookCursor{line: line, col: col} }
 
@@ -143,6 +145,9 @@ func (ql *quickLookState) cursorIntoView(from int) {
 // cursor, and the key then acts as before.
 func (m *OS) QuickLookCursorMove(act string) bool {
 	ql := &m.quickLook
+	if ql.mdCursorShown() {
+		return m.quickLookMDCursorMove(act)
+	}
 	if !ql.cursorShown() {
 		return false
 	}
@@ -191,6 +196,15 @@ func (m *OS) QuickLookCursorMove(act string) bool {
 // click. It reports false off the text, or when the text shows no cursor.
 func (m *OS) QuickLookCursorAt(x, y int) bool {
 	ql := &m.quickLook
+	if ql.mdCursorShown() && m.QuickLookCopyOnText(x, y) {
+		cx, cy, _, _ := m.QuickLookCopyCell(x, y)
+		if row := ql.scroll + cy; cy >= 0 && row < len(ql.mdLines) && !ql.mdPictureRow(row) {
+			ql.cur = quickLookCursor{line: row, col: cx}
+			ql.mdClampCol()
+			return true
+		}
+		return false
+	}
 	if !ql.cursorShown() || !m.QuickLookCopyOnText(x, y) {
 		return false
 	}
@@ -226,5 +240,6 @@ func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal chromekit.Palette, x, y, w,
 	}
 	if cx := ccol - col; cx >= 0 && cx < w {
 		c.restyle(x+cx, y, 1, 1, markCell(m.marks().cursor))
+		ql.caret = quickLookCaret{ok: true, x: x + cx, y: y}
 	}
 }
