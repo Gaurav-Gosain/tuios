@@ -2567,6 +2567,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case hostReconnectResultMsg:
 		return m, m.handleHostReconnectResult(msg)
 
+	case hostDropNoticeMsg:
+		return m, m.handleHostDropNotice(msg)
+
 	case SessionEndedMsg:
 		if m.restart.running() {
 			return m, listenDaemonExitUntil(m.stopSignal(), m.daemonExitChan())
