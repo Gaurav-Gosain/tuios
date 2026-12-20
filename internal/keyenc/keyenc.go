@@ -63,28 +63,11 @@ func Legacy(key uv.Key, applicationCursorKeys bool) []byte {
 		}
 
 		if actualMod&uv.ModCtrl != 0 {
-			switch key.Code {
-			case uv.KeySpace:
-				return []byte{0x00}
-			case uv.KeyBackspace:
-				return []byte{0x08}
-			case uv.KeyTab:
-				return []byte{0x09}
-			case uv.KeyEnter:
-				return []byte{0x0A}
-			case uv.KeyEscape:
-				return []byte{0x1B}
-			}
-
-			if key.Code >= 'a' && key.Code <= 'z' {
-				return []byte{byte(key.Code - 'a' + 1)}
-			}
-			if key.Code >= 'A' && key.Code <= 'Z' {
-				return []byte{byte(key.Code - 'A' + 1)}
-			}
-
-			if ctrlCode, ok := ctrlKeyMap[key.Code]; ok {
-				return []byte{ctrlCode}
+			if b, ok := ctrlCode(key.Code); ok {
+				if actualMod&uv.ModAlt != 0 {
+					return []byte{0x1b, b}
+				}
+				return []byte{b}
 			}
 		}
 
@@ -310,6 +293,31 @@ func getFunctionKeySequence(code rune, modParam int) []byte {
 	}
 
 	return baseSeq
+}
+
+func ctrlCode(code rune) (byte, bool) {
+	switch code {
+	case uv.KeySpace:
+		return 0x00, true
+	case uv.KeyBackspace:
+		return 0x08, true
+	case uv.KeyTab:
+		return 0x09, true
+	case uv.KeyEnter:
+		return 0x0A, true
+	case uv.KeyEscape:
+		return 0x1B, true
+	}
+	if code >= 'a' && code <= 'z' {
+		return byte(code - 'a' + 1), true
+	}
+	if code >= 'A' && code <= 'Z' {
+		return byte(code - 'A' + 1), true
+	}
+	if b, ok := ctrlKeyMap[code]; ok {
+		return b, true
+	}
+	return 0, false
 }
 
 func buildCSISequence(num, modParam int) []byte {

@@ -50,6 +50,16 @@ func TestLegacyKeyEncoding(t *testing.T) {
 		{"shift+F1", getFunctionKeySequence(uv.KeyF1, 2), []byte("\x1b[1;2P")},
 		{"shift+F5", getFunctionKeySequence(uv.KeyF5, 2), []byte("\x1b[15;2~")},
 		{"function unknown", getFunctionKeySequence('x', 1), nil},
+
+		{"ctrl+h", Legacy(uv.Key{Code: 'h', Mod: uv.ModCtrl}, false), []byte{0x08}},
+		{"ctrl+alt+h", Legacy(uv.Key{Code: 'h', Mod: uv.ModCtrl | uv.ModAlt}, false), []byte{0x1b, 0x08}},
+		{"ctrl+a", Legacy(uv.Key{Code: 'a', Mod: uv.ModCtrl}, false), []byte{0x01}},
+		{"ctrl+alt+a", Legacy(uv.Key{Code: 'a', Mod: uv.ModCtrl | uv.ModAlt}, false), []byte{0x1b, 0x01}},
+		{"ctrl+alt+z", Legacy(uv.Key{Code: 'z', Mod: uv.ModCtrl | uv.ModAlt}, false), []byte{0x1b, 0x1a}},
+		{"ctrl+alt+space", Legacy(uv.Key{Code: uv.KeySpace, Mod: uv.ModCtrl | uv.ModAlt}, false), []byte{0x1b, 0x00}},
+		{"ctrl+alt+backspace", Legacy(uv.Key{Code: uv.KeyBackspace, Mod: uv.ModCtrl | uv.ModAlt}, false), []byte{0x1b, 0x08}},
+		{"ctrl+c", Legacy(uv.Key{Code: 'c', Mod: uv.ModCtrl}, false), []byte{0x03}},
+		{"alt+h", Legacy(uv.Key{Code: 'h', Mod: uv.ModAlt}, false), []byte{0x1b, 'h'}},
 	}
 	for _, tt := range tests {
 		if !bytes.Equal(tt.got, tt.want) {
