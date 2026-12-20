@@ -22,6 +22,7 @@ type awakeKeeper struct {
 	publish   func(streamEvent)
 	push      func(awakeStatus)
 	power     chan string
+	probed    atomic.Bool
 
 	mu      sync.Mutex
 	hold    awakeHolder
@@ -69,6 +70,7 @@ func (k *awakeKeeper) setMode(mode string) bool {
 	k.mu.Lock()
 	k.failure = ""
 	k.mu.Unlock()
+	k.probed.Store(false)
 	k.poke()
 	return true
 }
@@ -163,7 +165,23 @@ func (k *awakeKeeper) settle() {
 	}
 }
 
+func (k *awakeKeeper) checkHolder() {
+	if k.Mode() == config.KeepAwakeOff || k.probed.Swap(true) {
+		return
+	}
+	err := k.hold.probe()
+	if err == nil {
+		return
+	}
+	k.mu.Lock()
+	k.failure = err.Error()
+	k.mu.Unlock()
+	log.Printf("Keep awake: the machine cannot be kept awake: %v", err)
+	k.announce()
+}
+
 func (k *awakeKeeper) sync() {
+	k.checkHolder()
 	working, busy := 0, 0
 	want := false
 	switch k.Mode() {

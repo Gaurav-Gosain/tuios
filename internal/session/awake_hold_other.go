@@ -13,3 +13,5 @@ func (h *awakeHolder) take(string, chan<- error, chan string) error {
 }
 
 func (h *awakeHolder) release() {}
+
+func (h *awakeHolder) probe() error { return h.take("", nil, nil) }

@@ -32,6 +32,7 @@ type keepAwakeSetMsg struct {
 	mode    string
 	err     error
 	saveErr string
+	holdErr string
 }
 
 const (
@@ -111,13 +112,17 @@ func (m *OS) SetKeepAwake(mode string) tea.Cmd {
 		}
 		var out struct {
 			SaveError string `json:"save_error"`
+			Error     string `json:"error"`
 		}
 		_ = jsonx.Unmarshal(raw, &out)
-		return keepAwakeSetMsg{mode: mode, saveErr: out.SaveError}
+		return keepAwakeSetMsg{mode: mode, saveErr: out.SaveError, holdErr: out.Error}
 	}
 }
 
 func (m *OS) handleKeepAwakeSet(msg keepAwakeSetMsg) {
+	if msg.holdErr != "" {
+		m.stopAwakeAnim()
+	}
 	switch {
 	case msg.err != nil:
 		m.keepAwake.asked = false

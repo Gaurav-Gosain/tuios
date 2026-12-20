@@ -129,7 +129,7 @@ func keepAwakeJSON(t *testing.T, base string) map[string]any {
 }
 
 func logindHolds() bool {
-	if runtime.GOOS != "linux" {
+	if runtime.GOOS != "linux" || os.Getenv("TUIOS_E2E_FAKE_LOGIND") != "" {
 		return false
 	}
 	if exec.Command("systemd-inhibit", "--list", "--no-pager").Run() != nil {
@@ -148,7 +148,14 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	base := t.TempDir()
 	writeConfig(t, base, "[startup]\ndaemon = true\nopen_default_window = true\nstart_in_terminal_mode = true\n\n"+
 		"[appearance]\ntheme = \"catppuccin_mocha\"\n")
-	term := startIn(t, base, startOpts{daemonDefault: true, animations: true})
+	holds := logindHolds()
+	var env []string
+	fakeLog := ""
+	if !holds && runtime.GOOS == "linux" {
+		t.Log("logind gives no inhibitor lock here, so a fake systemd-inhibit takes the hold")
+		env, fakeLog = fakeInhibitor(t, true)
+	}
+	term := startIn(t, base, startOpts{daemonDefault: true, animations: true, env: env})
 	dir := artifactDir(t)
 
 	waitTextOf(t, "the keep-awake cup on the dock", uiTimeout, func() string { return term.Screen().Text() },
@@ -186,14 +193,14 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	waitTextOf(t, "the cup armed", uiTimeout, func() string { return term.Screen().Text() },
 		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && lit })
 
-	holds := logindHolds()
 	pid := 0
 	status := func() string { out, _ := tuiosCLI(t, base, "keep-awake"); return out }
 	if holds {
 		pid = daemonPID(t, base)
 		waitInhibitors(t, pid, 0, "keep awake armed, no pane busy", status)
-	} else {
-		t.Log("logind gives no inhibitor lock here, so only keep-awake --json shows the hold")
+	}
+	if fakeLog != "" {
+		waitFakeHolds(t, fakeLog, 0, "keep awake armed, no pane busy")
 	}
 	typeLine(t, term, `printf '\033]133;C\007'; sleep 30`)
 	waitTextOf(t, "the cup lit while a pane runs a command", 15*time.Second, func() string { return term.Screen().Text() },
@@ -211,6 +218,9 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	if holds {
 		waitInhibitors(t, pid, 1, "a pane runs a command", status)
 	}
+	if fakeLog != "" {
+		waitFakeHolds(t, fakeLog, 1, "a pane runs a command")
+	}
 	mouseHover(t, term, 2, 2)
 	waitGone(t, term, "the tooltip after the pointer left the cup", "Click to turn it off.")
 	saveArtifact(t, term, dir, "4-held")
@@ -224,10 +234,80 @@ func TestKeepAwakeDockCup(t *testing.T) {
 	if holds {
 		waitInhibitors(t, pid, 0, "keep awake turned off", status)
 	}
+	if fakeLog != "" {
+		waitFakeHolds(t, fakeLog, 0, "keep awake turned off")
+	}
 	waitTextOf(t, "the cup muted again", uiTimeout, func() string { return term.Screen().Text() },
 		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && !lit })
 	if st := keepAwakeJSON(t, base); st["mode"] != "off" || st["held"] == true {
 		t.Fatalf("a second click did not turn keep awake off: %v", st)
 	}
 	saveArtifact(t, term, dir, "6-off-again")
+}
+
+func fakeInhibitor(t *testing.T, works bool) ([]string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "holds.log")
+	script := "#!/bin/sh\necho 'Failed to connect to bus: No such file or directory' >&2\nexit 1\n"
+	if works {
+		script = "#!/bin/sh\nfor a; do last=$a; done\necho \"start $last\" >> '" + logPath + "'\n\"$last\"\necho \"end $last\" >> '" + logPath + "'\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "systemd-inhibit"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")}, logPath
+}
+
+func fakeHolds(logPath string) int {
+	data, _ := os.ReadFile(logPath)
+	n := 0
+	for line := range strings.Lines(string(data)) {
+		switch {
+		case strings.HasPrefix(line, "start ") && strings.HasSuffix(strings.TrimSpace(line), "/cat"):
+			n++
+		case strings.HasPrefix(line, "end ") && strings.HasSuffix(strings.TrimSpace(line), "/cat"):
+			n--
+		}
+	}
+	return n
+}
+
+func waitFakeHolds(t *testing.T, logPath string, want int, why string) {
+	t.Helper()
+	waitTextOf(t, fmt.Sprintf("%d fake systemd-inhibit holds: %s", want, why), uiTimeout,
+		func() string { data, _ := os.ReadFile(logPath); return string(data) },
+		func(string) bool { return fakeHolds(logPath) == want })
+}
+
+func TestKeepAwakeCupSaysItCannotHold(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the fake systemd-inhibit stands in for logind, which only Linux uses")
+	}
+	base := t.TempDir()
+	writeConfig(t, base, "[startup]\ndaemon = true\nopen_default_window = true\nstart_in_terminal_mode = true\n\n"+
+		"[appearance]\ntheme = \"catppuccin_mocha\"\n")
+	env, _ := fakeInhibitor(t, false)
+	term := startIn(t, base, startOpts{daemonDefault: true, animations: true, env: env})
+	dir := artifactDir(t)
+
+	waitTextOf(t, "the keep-awake cup on the dock", uiTimeout, func() string { return term.Screen().Text() },
+		func(string) bool { _, _, lit, ok := awakeCup(term); return ok && !lit })
+	col, row, _, _ := awakeCup(term)
+	clickAt(t, term, col, row, 1)
+	waitText(t, term, "the error notice", "Keep awake cannot hold the computer awake")
+	waitGone(t, term, "the coffee animation, which must not say keep awake is on", "while a pane is busy")
+	st := keepAwakeJSON(t, base)
+	if st["held"] == true || !strings.Contains(fmt.Sprint(st["error"]), "Failed to connect to bus") {
+		t.Fatalf("keep awake without an inhibitor shows %v, want no hold and the systemd-inhibit error", st)
+	}
+	saveArtifact(t, term, dir, "1-failed")
+	if err := term.SendKeys("\x1b"); err != nil {
+		t.Fatal(err)
+	}
+	waitTextOf(t, "the cup back on the dock after esc closes the error notice", uiTimeout, func() string { return term.Screen().Text() },
+		func(string) bool { _, _, _, ok := awakeCup(term); return ok })
+	hoverCup(t, term, "the tooltip of the failed cup", "The computer is not held awake")
+	saveArtifact(t, term, dir, "2-tooltip-failed")
+	awakePNG(t, term.Screen(), dir, "2-tooltip-failed", tooltipRect(term, "Keep awake is on while"))
 }

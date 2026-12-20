@@ -52,6 +52,8 @@ func (h *awakeHolder) ask(on bool) error {
 
 func (h *awakeHolder) take(string, chan<- error, chan string) error { return h.ask(true) }
 
+func (h *awakeHolder) probe() error { return nil }
+
 func (h *awakeHolder) release() {
 	if h.asks != nil {
 		_ = h.ask(false)
