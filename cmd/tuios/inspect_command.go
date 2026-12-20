@@ -464,7 +464,7 @@ func (s *chromeSource) outline(ctx context.Context, pane string, n *inspect.Node
 		return err
 	}
 	r := n.Rect
-	_, err := s.call(ctx, inspectCallWait, "outline", pane, strconv.Itoa(r.X), strconv.Itoa(r.Y), strconv.Itoa(r.W), strconv.Itoa(r.H), n.Role)
+	_, err := s.call(ctx, inspectCallWait, "outline", pane, strconv.Itoa(r.X), strconv.Itoa(r.Y), strconv.Itoa(r.W), strconv.Itoa(r.H), n.Label())
 	return err
 }
 

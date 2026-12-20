@@ -239,7 +239,7 @@ func (v *view) mark(k string) kit.Mark {
 func (v *view) take(t Tree) {
 	if v.have {
 		for _, c := range Diff(&v.tree, &t) {
-			v.changes = append(v.changes, c.String())
+			v.changes = append(v.changes, changeText(c, &v.tree, &t))
 		}
 		if len(v.changes) > viewChanges {
 			v.changes = v.changes[len(v.changes)-viewChanges:]
@@ -698,4 +698,24 @@ func (v *view) drawFooter(f *ui.Frame, r cell.Rect) {
 		{Key: "y", Label: "copy JSON", Priority: 3},
 		{Key: "q", Label: "quit", Priority: 7},
 	}, 3)
+}
+
+func changeText(c Change, before, after *Tree) string {
+	name := func(id string) string {
+		for _, t := range []*Tree{after, before} {
+			if n, _, ok := t.Find(id); ok && n.Name != "" {
+				return n.Name
+			}
+		}
+		return orNone(id)
+	}
+	switch c.Field {
+	case "added":
+		return "added " + c.To
+	case "removed":
+		return "removed " + c.From
+	case "focus":
+		return "focus moved to " + name(c.To)
+	}
+	return name(c.ID) + " " + c.Field + ": " + c.From + " -> " + c.To
 }

@@ -27,6 +27,7 @@ const (
 	inspectWatchMax   = 25 * time.Second
 	inspectPickMax    = 90 * time.Second
 	inspectOutlineFor = 10 * time.Second
+	inspectTint       = 0.25
 )
 
 type inspectWaiter struct {
@@ -48,7 +49,7 @@ type inspectState struct {
 	swallowUp   bool
 	outline     *inspectOutline
 	outlineSeen time.Time
-	styles      map[uint16]uint16
+	styles      map[uint32]uint16
 	stylesTab   *kcell.Table
 	stylesGen   uint32
 }
@@ -339,6 +340,10 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 	return false
 }
 
+func inspectShapeRune(r uint32) bool {
+	return r >= 0x2580 && r <= 0x259f || r >= 0xe0a0 && r <= 0xe0d4
+}
+
 func (m *OS) inspectOutlineLive() bool { return m.inspect.outline != nil }
 
 func (m *OS) drawInspectOutline(c *frameCanvas, _ time.Time) {
@@ -348,7 +353,7 @@ func (m *OS) drawInspectOutline(c *frameCanvas, _ time.Time) {
 	}
 	s := &m.inspect
 	if s.styles == nil || s.stylesTab != c.Tab || s.stylesGen != c.Tab.Gen() {
-		s.styles, s.stylesTab, s.stylesGen = map[uint16]uint16{}, c.Tab, c.Tab.Gen()
+		s.styles, s.stylesTab, s.stylesGen = map[uint32]uint16{}, c.Tab, c.Tab.Gen()
 	}
 	pal := theme.GetANSIPalette()
 	hi := pal[13]
@@ -357,17 +362,24 @@ func (m *OS) drawInspectOutline(c *frameCanvas, _ time.Time) {
 	for y := max(r.Y, 0); y < min(r.Y+r.H, c.H); y++ {
 		row := c.Row(y)
 		for x := max(r.X, 0); x < min(r.X+r.W, c.W); x++ {
-			id := row[x].Style
-			to, ok := s.styles[id]
+			key := uint32(row[x].Style)
+			shape := inspectShapeRune(row[x].Rune)
+			if shape {
+				key |= 1 << 16
+			}
+			to, ok := s.styles[key]
 			if !ok {
-				st := c.Tab.StyleOf(id)
+				st := c.Tab.StyleOf(row[x].Style)
 				bg := cellconv.ToColor(st.Bg)
 				if isNilColor(bg) {
 					bg = ground
 				}
-				st.Bg = cellconv.Color(chromekit.MixColors(bg, hi, 0.35))
+				st.Bg = cellconv.Color(chromekit.MixColors(bg, hi, inspectTint))
+				if fg := cellconv.ToColor(st.Fg); shape && !isNilColor(fg) {
+					st.Fg = cellconv.Color(chromekit.MixColors(fg, hi, inspectTint))
+				}
 				to = c.Tab.Style(st)
-				s.styles[id] = to
+				s.styles[key] = to
 			}
 			row[x].Style = to
 		}
