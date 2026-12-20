@@ -310,7 +310,7 @@ func TestPaletteHostPlaced(t *testing.T) {
 	p.Select(1)
 	p.Draw(f, f.Rect())
 	s := screen(f)
-	for _, want := range []string{"Command Palette", "› ● New window", "all", "esc close"} {
+	for _, want := range []string{"Command Palette", "› ● New window", "all", "esc  close"} {
 		if !contains(s, want) {
 			t.Fatalf("%q missing:\n%s", want, s)
 		}

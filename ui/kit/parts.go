@@ -116,31 +116,60 @@ type Hint struct {
 	Priority int
 }
 
-func (h Hint) width() int { return ui.Width(h.Key) + 1 + ui.Width(h.Label) }
+// HintLook is how a hint draws its key.
+type HintLook uint8
 
-// HintWidth is the width a hint draws at.
-func HintWidth(h Hint) int { return h.width() }
+const (
+	// ChipKeys draws each key as a Kbd chip.
+	ChipKeys HintLook = iota
+	// TextKeys draws each key as bold ink with no chip. A long row of
+	// hints stays quieter than the content it describes.
+	TextKeys
+)
 
-// DrawHint draws one key in bold ink and its muted label, and returns the
-// width. A row of hints keeps its keys as text: a chip on every key makes
-// the row louder than what it describes. Kbd draws a chip for a key that
-// stands alone.
-func DrawHint(f *ui.Frame, x, y int, h Hint) int {
-	n := f.Text(x, y, h.Key, f.Style(slotHintKey, 0), 32)
+func (h Hint) width(look HintLook) int {
+	if look == TextKeys {
+		return ui.Width(h.Key) + 1 + ui.Width(h.Label)
+	}
+	return KbdWidth(h.Key) + 1 + ui.Width(h.Label)
+}
+
+// HintWidth is the width a hint draws at with chip keys.
+func HintWidth(h Hint) int { return h.width(ChipKeys) }
+
+// HintWidthAs is the width a hint draws at in look.
+func HintWidthAs(h Hint, look HintLook) int { return h.width(look) }
+
+// DrawHint draws one key chip and its muted label, and returns the width.
+func DrawHint(f *ui.Frame, x, y int, h Hint) int { return DrawHintAs(f, x, y, h, ChipKeys) }
+
+// DrawHintAs draws one hint in look and returns the width.
+func DrawHintAs(f *ui.Frame, x, y int, h Hint, look HintLook) int {
+	var n int
+	if look == TextKeys {
+		n = f.Text(x, y, h.Key, f.Style(slotHintKey, 0), 32)
+	} else {
+		n = Kbd(f, x, y, h.Key)
+	}
 	return n + 1 + f.Text(x+n+1, y, h.Label, f.Style(slotHint, 0), 64)
 }
 
-// Hints draws a row of hints in r, gap cells apart. When they do not fit it
-// drops the lowest priority first, and keeps the order of the rest. It
-// returns how many it drew.
+// Hints draws a row of hints with chip keys in r, gap cells apart. When
+// they do not fit it drops the lowest priority first, and keeps the order
+// of the rest. It returns how many it drew.
 func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
+	return HintsAs(f, r, hints, gap, ChipKeys)
+}
+
+// HintsAs is Hints with the keys drawn in look.
+func HintsAs(f *ui.Frame, r cell.Rect, hints []Hint, gap int, look HintLook) int {
 	const maxHints = 32
 	var keep [maxHints]bool
 	n := min(len(hints), maxHints)
 	total := 0
 	for i := range n {
 		keep[i] = true
-		total += hints[i].width()
+		total += hints[i].width(look)
 		if i > 0 {
 			total += gap
 		}
@@ -156,7 +185,7 @@ func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
 			break
 		}
 		keep[drop] = false
-		total -= hints[drop].width() + gap
+		total -= hints[drop].width(look) + gap
 	}
 	x, drawn := r.X, 0
 	for i := range n {
@@ -166,7 +195,7 @@ func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
 		if drawn > 0 {
 			x += gap
 		}
-		x += DrawHint(f, x, r.Y, hints[i])
+		x += DrawHintAs(f, x, r.Y, hints[i], look)
 		drawn++
 	}
 	return drawn
@@ -375,7 +404,7 @@ func (e Empty) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	if e.Hint.Key != "" {
-		DrawHint(f, center(e.Hint.width()), y+1, e.Hint)
+		DrawHint(f, center(e.Hint.width(ChipKeys)), y+1, e.Hint)
 	}
 }
 
