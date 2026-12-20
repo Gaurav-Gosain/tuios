@@ -97,6 +97,13 @@ type Conn interface {
 	CloseWithError(code uint64, msg string) error
 }
 
+// LossReporter is implemented by a QUIC Conn. LossStats returns the packets
+// the connection sent and the packets it declared lost, both since it opened.
+// A TCP Conn hides its losses in the kernel, so it does not implement it.
+type LossReporter interface {
+	LossStats() (sent, lost uint64)
+}
+
 // EarlyRetrier is a client connection that can continue after
 // ErrEarlyRejected. RetryAfterEarlyReject waits for the TLS handshake and
 // makes the connection usable again. The caller must send again all that it

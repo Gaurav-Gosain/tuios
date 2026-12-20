@@ -28,35 +28,36 @@ func transferJournalDir() string {
 }
 
 type transferRecord struct {
-	Version     int           `json:"version"`
-	ID          string        `json:"id"`
-	Socket      string        `json:"socket"`
-	Src         Endpoint      `json:"src"`
-	Dst         Endpoint      `json:"dst"`
-	Move        bool          `json:"move,omitempty"`
-	Conflict    string        `json:"conflict,omitempty"`
-	Each        string        `json:"each,omitempty"`
-	Place       string        `json:"place,omitempty"`
-	Label       string        `json:"label,omitempty"`
-	Private     bool          `json:"private,omitempty"`
-	NoPerms     bool          `json:"no_perms,omitempty"`
-	NoTimes     bool          `json:"no_times,omitempty"`
-	NoCompress  bool          `json:"no_compress,omitempty"`
-	RateLimit   int64         `json:"rate_limit,omitempty"`
-	Pane        string        `json:"pane,omitempty"`
-	PaneSession string        `json:"pane_session,omitempty"`
-	PaneRoot    string        `json:"pane_root,omitempty"`
-	Link        *transferLink `json:"link,omitempty"`
-	Created     int64         `json:"created"`
-	State       string        `json:"state"`
-	Target      string        `json:"target,omitempty"`
-	Final       string        `json:"final,omitempty"`
-	Finished    []string      `json:"finished,omitempty"`
-	Same        int           `json:"same,omitempty"`
-	Skips       int           `json:"conflicts_skipped,omitempty"`
-	Error       string        `json:"error,omitempty"`
-	Code        string        `json:"code,omitempty"`
-	Ended       int64         `json:"ended,omitempty"`
+	Version     int                      `json:"version"`
+	ID          string                   `json:"id"`
+	Socket      string                   `json:"socket"`
+	Src         Endpoint                 `json:"src"`
+	Dst         Endpoint                 `json:"dst"`
+	Move        bool                     `json:"move,omitempty"`
+	Conflict    string                   `json:"conflict,omitempty"`
+	Each        string                   `json:"each,omitempty"`
+	Place       string                   `json:"place,omitempty"`
+	Label       string                   `json:"label,omitempty"`
+	Private     bool                     `json:"private,omitempty"`
+	NoPerms     bool                     `json:"no_perms,omitempty"`
+	NoTimes     bool                     `json:"no_times,omitempty"`
+	NoCompress  bool                     `json:"no_compress,omitempty"`
+	RateLimit   int64                    `json:"rate_limit,omitempty"`
+	Pane        string                   `json:"pane,omitempty"`
+	PaneSession string                   `json:"pane_session,omitempty"`
+	PaneRoot    string                   `json:"pane_root,omitempty"`
+	Link        *transferLink            `json:"link,omitempty"`
+	Created     int64                    `json:"created"`
+	State       string                   `json:"state"`
+	Target      string                   `json:"target,omitempty"`
+	Final       string                   `json:"final,omitempty"`
+	Finished    []string                 `json:"finished,omitempty"`
+	Ranges      map[string][]rangeRecord `json:"ranges,omitempty"`
+	Same        int                      `json:"same,omitempty"`
+	Skips       int                      `json:"conflicts_skipped,omitempty"`
+	Error       string                   `json:"error,omitempty"`
+	Code        string                   `json:"code,omitempty"`
+	Ended       int64                    `json:"ended,omitempty"`
 }
 
 const transferJournalFinishedMax = 50000
@@ -73,6 +74,14 @@ func (j *transferJob) recordLocked(socket string) transferRecord {
 	}
 	if !j.ended.IsZero() {
 		r.Ended = j.ended.UnixMilli()
+	}
+	for to, rs := range j.ranges {
+		if r.Ranges == nil {
+			r.Ranges = map[string][]rangeRecord{}
+		}
+		for _, br := range rs {
+			r.Ranges[to] = append(r.Ranges[to], rangeRecord{Off: br.off, End: br.end, Done: br.done.Load()})
+		}
 	}
 	if len(j.finished) <= transferJournalFinishedMax {
 		for rel := range j.finished {
@@ -91,6 +100,10 @@ func (m *transferManager) socket() string {
 }
 
 func (m *transferManager) save(j *transferJob) {
+	m.saveSync(j, true)
+}
+
+func (m *transferManager) saveSync(j *transferJob, sync bool) {
 	j.mu.Lock()
 	rec := j.recordLocked(m.socket())
 	j.saved = time.Now()
@@ -107,7 +120,7 @@ func (m *transferManager) save(j *transferJob) {
 		return
 	}
 	m.journalMu.Lock()
-	err = atomicfile.WritePrivate(path, data, true)
+	err = atomicfile.WritePrivate(path, data, sync)
 	m.journalMu.Unlock()
 	if err != nil {
 		LogError("Transfer %s: the journal entry could not be saved, so a restart loses this copy: %v", rec.ID, err)
@@ -252,6 +265,7 @@ func (m *transferManager) load() {
 			}
 		}
 		j.filesDone = len(j.finished)
+		j.ranges = restoreRanges(rec.Ranges)
 		switch rec.State {
 		case transferPaused:
 			j.to(transferPaused)

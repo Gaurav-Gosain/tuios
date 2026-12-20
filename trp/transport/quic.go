@@ -77,6 +77,11 @@ func (q *quicConn) HandshakeComplete() <-chan struct{} { return q.c.HandshakeCom
 func (q *quicConn) Used0RTT() bool                     { return q.c.ConnectionState().Used0RTT }
 func (q *quicConn) RTT() time.Duration                 { return q.c.ConnectionStats().SmoothedRTT }
 
+func (q *quicConn) LossStats() (sent, lost uint64) {
+	s := q.c.ConnectionStats()
+	return s.PacketsSent, s.PacketsLost
+}
+
 func (q *quicConn) RTTStats() RTTStats {
 	s := q.c.ConnectionStats()
 	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT}
@@ -99,10 +104,15 @@ func (q *quicConn) CloseWithError(code uint64, msg string) error {
 	q.mu.Unlock()
 	for _, tr := range trs {
 		if tr != nil {
-			_ = tr.Close()
+			closeTransport(tr)
 		}
 	}
 	return err
+}
+
+func closeTransport(tr *quic.Transport) {
+	_ = tr.Close()
+	_ = tr.Conn.Close()
 }
 
 func (q *quicConn) RetryAfterEarlyReject(ctx context.Context) error {
@@ -124,17 +134,17 @@ func (q *quicConn) Migrate(ctx context.Context) error {
 	tr := &quic.Transport{Conn: udp}
 	path, err := q.c.AddPath(tr)
 	if err != nil {
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	if err := path.Probe(ctx); err != nil {
 		_ = path.Close()
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	if err := path.Switch(); err != nil {
 		_ = path.Close()
-		_ = tr.Close()
+		closeTransport(tr)
 		return err
 	}
 	q.mu.Lock()
@@ -206,7 +216,7 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 	tr := &quic.Transport{Conn: udp}
 	c, err := tr.DialEarly(ctx, raddr, tlsConf, quicConfig())
 	if err != nil {
-		_ = tr.Close()
+		closeTransport(tr)
 		return nil, err
 	}
 	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c)}, nil

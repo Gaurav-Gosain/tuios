@@ -378,6 +378,11 @@ xfer_bench() {
 			clean
 			measure "host-$via up $s" "$(size "$data/$s")" "$recv" "${NEAR[@]}" cp --conflict replace -q "$data/$s" far:
 			check "$data/$s" "$recv/$s"
+			if [ -f "$data/$s" ]; then
+				mkdir -p "$C/HOME/down"
+				measure "host-$via down $s" "$(size "$data/$s")" "$C/HOME/down" "${NEAR[@]}" cp --conflict replace -q "far:$recv/$s" "$C/HOME/down/"
+				check "$data/$s" "$C/HOME/down/$s"
+			fi
 		done
 		near kill-server >/dev/null 2>&1 || true
 	done

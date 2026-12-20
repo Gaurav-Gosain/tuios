@@ -273,7 +273,7 @@ func cutSlowLink(t *testing.T, dir string) int {
 	return killed
 }
 
-func hubWithFileHost(t *testing.T, base, remote, ssh string) []string {
+func hubWithFileHost(t *testing.T, base, remote, ssh string, extra ...string) []string {
 	t.Helper()
 	cfg := filepath.Join(xdgDir(remote, "XDG_CONFIG_HOME"), "tuios", "config.toml")
 	if _, err := os.Stat(cfg); errors.Is(err, os.ErrNotExist) {
@@ -283,7 +283,7 @@ func hubWithFileHost(t *testing.T, base, remote, ssh string) []string {
 		t.Fatalf("start build's daemon: %v\n%s", err, out)
 	}
 	writeOneHostConfig(t, base, tuiosBin)
-	env := []string{"TUIOS_SSH=" + ssh}
+	env := append([]string{"TUIOS_SSH=" + ssh}, extra...)
 	killDaemon(t, base)
 	if out, err := tuiosCLIEnv(t, base, env, "new", "home", "--detach"); err != nil {
 		t.Fatalf("start the hub daemon: %v\n%s", err, out)
@@ -500,8 +500,11 @@ func TestATransferFromAHostResumesAfterTheLinkDrops(t *testing.T) {
 		t.Fatalf("no link to cut")
 	}
 	t.Logf("cut the link at %d of %d bytes", atCut, size)
-	part := filepath.Join(base, ".copy of big.bin.tuios-part-"+row.ID)
-	if f, err := os.OpenFile(part, os.O_WRONLY, 0); err != nil {
+	parts, _ := filepath.Glob(filepath.Join(base, ".copy of big.bin.tuios-part-"+row.ID+"*"))
+	if len(parts) != 1 {
+		t.Fatalf("want one part file, found %v", parts)
+	}
+	if f, err := os.OpenFile(parts[0], os.O_WRONLY, 0); err != nil {
 		t.Fatalf("open the part: %v", err)
 	} else {
 		if _, err := f.WriteAt([]byte{0xA5, 0x5A, 0xA5, 0x5A}, 4096); err != nil {

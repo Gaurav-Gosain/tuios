@@ -194,6 +194,7 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 	defer releaseStream()
 	bw := bufio.NewWriterSize(out, 64<<10)
 	buf := make([]byte, 256<<10)
+	rd := &realDirs{}
 	dirty := map[string]int{}
 	syncDirs := func(fsys fileFS) {
 		for dir := range dirty {
@@ -295,7 +296,7 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 		}
 		p := filepath.Join(root, filepath.FromSlash(hdr.Rel))
 		if hdr.Kind == "dir" {
-			fsys, verr := d.accWriteFS(acc, p)
+			fsys, verr := d.accWriteFSIn(acc, rd, p)
 			if verr == nil {
 				last.Close()
 				last = fsys
@@ -317,7 +318,7 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 			_ = bw.Flush()
 			return errTreeStream
 		}
-		a, pf, err := takeTreeFile(d, acc, p, partID, hdr, in, buf)
+		a, pf, err := takeTreeFile(d, acc, rd, p, partID, hdr, in, buf)
 		if err != nil {
 			return err
 		}
@@ -406,7 +407,7 @@ func syncPending(batch []*treePending) {
 	wg.Wait()
 }
 
-func takeTreeFile(d *Daemon, acc access, p, partID string, hdr treeHeader, in *bufio.Reader, buf []byte) (treeAck, *treePending, error) {
+func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr treeHeader, in *bufio.Reader, buf []byte) (treeAck, *treePending, error) {
 	part := partPath(p, partID)
 	var src io.Reader = in
 	var fr io.ReadCloser
@@ -435,7 +436,7 @@ func takeTreeFile(d *Daemon, acc access, p, partID string, hdr treeHeader, in *b
 		return drop(verr.Code, verr.Message)
 	}
 	cs := acc.cs
-	fsys, verr := d.accWriteFS(acc, p, part)
+	fsys, verr := d.accWriteFSIn(acc, rd, p, part)
 	if verr != nil {
 		return drop(verr.Code, verr.Message)
 	}
@@ -454,7 +455,7 @@ func takeTreeFile(d *Daemon, acc access, p, partID string, hdr treeHeader, in *b
 		return drop(v.Code, v.Message)
 	}
 	confined := fsys.confine(part)
-	release, verr := d.claimLinkWriteIn(cs, fsys.confine(p), confined, 0, hdr.Size, false)
+	release, verr := d.claimLinkWriteIn(cs, rd, fsys.confine(p), confined, 0, hdr.Size, false)
 	if verr != nil {
 		return drop(verr.Code, verr.Message)
 	}
@@ -474,11 +475,13 @@ func takeTreeFile(d *Daemon, acc access, p, partID string, hdr treeHeader, in *b
 		return drop(v.Code, v.Message)
 	}
 	d.transfers.parts.note(filepath.Dir(confined))
-	if err := f.Truncate(0); err != nil {
-		_ = f.Close()
-		fail()
-		v := fileError("write", part, err)
-		return drop(v.Code, v.Message)
+	if fi, err := f.Stat(); err != nil || fi.Size() != 0 {
+		if err := f.Truncate(0); err != nil {
+			_ = f.Close()
+			fail()
+			v := fileError("write", part, err)
+			return drop(v.Code, v.Message)
+		}
 	}
 	h := sha256.New()
 	sink := &firstErrWriter{w: f}
