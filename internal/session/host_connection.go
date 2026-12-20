@@ -20,11 +20,18 @@ func openHostConnectionOn(conn net.Conn, br *bufio.Reader, host string) (HostCon
 }
 
 func openHostConnectionAgent(conn net.Conn, br *bufio.Reader, host, agent string) (HostConnectionInfo, error) {
+	return openHostConnectionParams(conn, br, host, hostConnectionParams(host, agent, false))
+}
+
+func hostConnectionParams(host, agent string, attach bool) map[string]any {
 	params := map[string]any{"host": host}
 	if agent != "" {
 		params["ssh_auth_sock"] = agent
 	}
-	return openHostConnectionParams(conn, br, host, params)
+	if attach {
+		params["attach"] = true
+	}
+	return params
 }
 
 func openHostConnectionParams(conn net.Conn, br *bufio.Reader, host string, params map[string]any) (HostConnectionInfo, error) {

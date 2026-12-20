@@ -960,6 +960,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "host", Type: "string"},
 				{Name: "ssh_auth_sock", Type: "string"},
 				{Name: "half_close", Type: "bool"},
+				{Name: "attach", Type: "bool"},
 			},
 			returns: []verbParam{
 				{Name: "host", Type: "string"},

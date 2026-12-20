@@ -26,7 +26,7 @@ func (c *TUIClient) ConnectThroughHost(host, version string, width, height int, 
 	if remoteDaemon.Load() != nil {
 		agent = ""
 	}
-	info, err := openHostConnectionAgent(conn, c.reader(), host, agent)
+	info, err := openHostConnectionParams(conn, c.reader(), host, hostConnectionParams(host, agent, true))
 	if err != nil {
 		_ = conn.Close()
 		return HostConnectionInfo{}, err

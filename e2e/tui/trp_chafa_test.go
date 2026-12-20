@@ -30,7 +30,8 @@ import (
 //   - The image is raw RGBA with no id, a first command with no payload and a
 //     last command with no payload, as chafa -f kitty writes it. The host
 //     must get the source pixels each time.
-//   - Over tuios connect the second show goes by reference only.
+//   - On both paths the second show goes by reference only. Before the host
+//     link attached through TRP, it sent the whole image again.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
 func TestTRPImageAfterFarHistory(t *testing.T) {
@@ -139,7 +140,7 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 		t.Fatalf("the flood never ended on the client: %v\n%s", err, term.Snapshot())
 	}
 	show("B")
-	if !viaHost && !strings.Contains(trpReadLog(srv.log), "held by the client") {
+	if !strings.Contains(trpReadLog(srv.log), "held by the client") {
 		t.Fatalf("ASSERTION: the server did not send the second image by reference:\n%s", trpReadLog(srv.log))
 	}
 }

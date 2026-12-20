@@ -23031,13 +23031,14 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImagesByHash$' .
 ```
 
-`TestTRPImageAfterFarHistory` (`trp_chafa_test.go`) attaches a client to a far session that already printed 5000 lines. The `connect` subtest attaches with `tuios connect`. The `host` subtest links the far machine as a TRP host and attaches with `attach --host`, as the sidebar does. A far pane shows a chafa-style image: raw RGBA (`f=32`), no image id, a first command with no payload and a last command with no payload. It shows the image once, then floods the pane with 200000 lines, then shows the image again. Each time the picture must have the source pixels and sit on the 8 rows right above the line printed after it. Over `tuios connect`, the second time the server must send the image by reference. The artifact is `trp-image-far-history.txt`, with the client log, the server log and the host commands, and `trp-image-far-history-*.png` for each show.
+`TestTRPImageAfterFarHistory` (`trp_chafa_test.go`) attaches a client to a far session that already printed 5000 lines. The `connect` subtest attaches with `tuios connect`. The `host` subtest links the far machine as a TRP host and attaches with `attach --host`, as the sidebar does. A far pane shows a chafa-style image: raw RGBA (`f=32`), no image id, a first command with no payload and a last command with no payload. It shows the image once, then floods the pane with 200000 lines, then shows the image again. Each time the picture must have the source pixels and sit on the 8 rows right above the line printed after it. On both paths, the second time the server must send the image by reference. The artifact is `trp-image-far-history.txt`, with the client log, the server log and the host commands, and `trp-image-far-history-*.png` for each show.
 
 Run on 2026-12-21 on Linux, real backend, over main at dfe659df6 with the change not yet committed.
 
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | A placement counts rows in the client emulator only | the change to `internal/app` reverted, so `setupKittyPassthrough` in `kitty_passthrough_lifecycle.go` reads `win.Terminal.ScrollbackLen()` again | both subtests: "the line after the image is on row 9, so the picture belongs on row 1; the host has []" (row 18 and row 10 on the host link) | **caught** |
+| The host link relays the raw daemon stream | `hostLink.OpenStream` in `internal/trpclient/link.go` ignores `Attach`, so the attach goes over an ordinary link stream | `host`: "the server did not send the second image by reference" | **caught** |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImageAfterFarHistory$' .

@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 const maxLinkAnswer = 2048
@@ -111,7 +112,7 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 	logf := func(format string, args ...any) {
 		tuiosession.LogBasic("host "+h.Name+": "+format, args...)
 	}
-	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, Logf: logf})
+	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, HostAttach: true, StateSync: true, Predict: PredictOn, Logf: logf})
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +246,16 @@ func (l hostLink) Kind() string { return l.c.Kind() }
 type hostLink struct{ c *Client }
 
 func (l hostLink) OpenStream(ctx context.Context, info federation.StreamOpen) (io.ReadWriteCloser, error) {
+	if info.Attach && l.c.hostAttach() {
+		return l.c.Attach()
+	}
 	return l.c.OpenLink(ctx, info)
+}
+
+func (c *Client) hostAttach() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.caps&trplink.CapHostAttach != 0
 }
 
 func (l hostLink) Done() <-chan struct{} { return l.c.ctx.Done() }

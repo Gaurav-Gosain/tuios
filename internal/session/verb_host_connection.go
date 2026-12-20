@@ -25,6 +25,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 		Host        string `json:"host"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		HalfClose   bool   `json:"half_close"`
+		Attach      bool   `json:"attach"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -44,7 +45,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose})
+	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose})
 	if err != nil {
 		return nil, hostConnectionError(p.Host, err)
 	}

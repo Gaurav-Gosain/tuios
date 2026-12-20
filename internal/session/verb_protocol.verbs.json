@@ -2900,6 +2900,10 @@
       {
         "name": "half_close",
         "description": "For a connection that will carry a TCP connection (port-connect): pass on a half-close in each direction instead of closing the whole connection, so a client that shuts its write side still reads the answer."
+      },
+      {
+        "name": "attach",
+        "description": "For a connection that will carry an attach. Over a TRP link that may attach, the connection goes through the TRP attach path, which sends images once and predicts keys."
       }
     ],
     "returns": [

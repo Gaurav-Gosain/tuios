@@ -22,6 +22,11 @@ import (
 // MaxPart is the most bytes of a message that one Attach frame carries.
 const MaxPart = 1000 << 10
 
+// CapHostAttach is the cap of a host link that may open attach streams. A
+// hub with it attaches a session on the host the way tuios connect does, so
+// images go by hash and keys are predicted.
+const CapHostAttach uint64 = 1 << 17
+
 // ErrOutboxFull reports more unacknowledged bytes than the outbox may keep.
 // The attach cannot go on without a gap, so it ends.
 var ErrOutboxFull = errors.New("trp: the peer did not acknowledge the attach in time")

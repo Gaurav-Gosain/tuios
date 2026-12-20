@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 type linkAuth struct {
@@ -148,6 +149,13 @@ func shellWords(s string) ([]string, bool) {
 		words = append(words, cur.String())
 	}
 	return words, true
+}
+
+func linkOnlyCaps(p session.Principal, caps uint64) uint64 {
+	if p.Command != "" {
+		return caps &^ trplink.CapHostAttach
+	}
+	return caps
 }
 
 func (cs *clientSession) linkRefusal(fam frame.Family) string {

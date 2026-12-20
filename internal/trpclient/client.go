@@ -28,6 +28,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 // Options sets up a Client.
@@ -66,6 +67,9 @@ type Options struct {
 	// background, and move the session to QUIC when it works. TCP cannot
 	// outlive a change of network path, QUIC can.
 	PreferQUIC bool
+	// HostAttach asks the server to let a host link open attach streams. A
+	// host link sets it.
+	HostAttach bool
 	// UpgradeAfter is the first wait before a PreferQUIC client tries QUIC.
 	// Zero means 10 seconds. Each failed try doubles the wait, up to 5
 	// minutes.
@@ -247,6 +251,9 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	}
 	if c.opts.LinkResume {
 		caps |= linkresume.Cap
+	}
+	if c.opts.HostAttach {
+		caps |= trplink.CapHostAttach
 	}
 	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps, Pin: c.opts.Pin})
 	if err != nil {
