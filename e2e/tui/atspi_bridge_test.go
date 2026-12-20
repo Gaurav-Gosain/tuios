@@ -17,7 +17,9 @@ import (
 // client joins a private accessibility bus. A reader that walks the AT-SPI
 // tree over D-Bus, as Orca does, finds the focused pane, then the open
 // palette as a dialog with its selected row focused, and the focus moves
-// with the selection. Negative control: make publishA11y a no-op.
+// with the selection. The move is announced, and the bridge sends no focus
+// event: one would make Orca stop reading the terminal that tuios runs in.
+// Negative controls: make publishA11y a no-op; emit a Focus event again.
 func TestScreenReaderBridgeShowsFocusAndPanel(t *testing.T) {
 	bus := startA11yBus(t)
 	base := t.TempDir()
@@ -51,7 +53,12 @@ func TestScreenReaderBridgeShowsFocusAndPanel(t *testing.T) {
 	first := waitFocus(t, conn, "the selected palette row", func(n a11yNode) bool {
 		return n.role == 32 && n.selected && n.name != "" && n.parentRole == 16
 	})
-	if err := conn.AddMatchSignal(dbus.WithMatchInterface("org.a11y.atspi.Event.Object"), dbus.WithMatchMember("StateChanged")); err != nil {
+	for _, member := range []string{"StateChanged", "Announcement"} {
+		if err := conn.AddMatchSignal(dbus.WithMatchInterface("org.a11y.atspi.Event.Object"), dbus.WithMatchMember(member)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := conn.AddMatchSignal(dbus.WithMatchInterface("org.a11y.atspi.Event.Focus")); err != nil {
 		t.Fatal(err)
 	}
 	events := make(chan *dbus.Signal, 64)
@@ -59,14 +66,11 @@ func TestScreenReaderBridgeShowsFocusAndPanel(t *testing.T) {
 	if err := term.SendKeys(tuitest.Down); err != nil {
 		t.Fatal(err)
 	}
-	focusEvent := waitFocusEvent(t, conn, events)
 	next := waitFocus(t, conn, "the next palette row", func(n a11yNode) bool {
 		return n.role == 32 && n.selected && n.name != first.name
 	})
 	t.Logf("focus moved from %q to %q", first.name, next.name)
-	if focusEvent != next.name {
-		t.Fatalf("the focus event names %q, the tree focus is %q", focusEvent, next.name)
-	}
+	waitAnnouncement(t, events, next.name)
 	libatspiCheck(t, bus, next.name)
 }
 
@@ -141,25 +145,34 @@ func waitFocus(t *testing.T, conn *dbus.Conn, what string, match func(a11yNode) 
 	return got
 }
 
-func waitFocusEvent(t *testing.T, conn *dbus.Conn, events <-chan *dbus.Signal) string {
+func waitAnnouncement(t *testing.T, events <-chan *dbus.Signal, want string) {
 	t.Helper()
 	var seen []string
+	heard := false
 	timeout := time.After(uiTimeout)
+	var settle <-chan time.Time
 	for {
 		select {
 		case s := <-events:
-			if len(s.Body) < 2 || s.Body[0] != "focused" || s.Body[1] != int32(1) {
-				seen = append(seen, fmt.Sprint(s.Path, s.Body))
+			claim := strings.HasSuffix(s.Name, ".Focus.Focus") ||
+				strings.HasSuffix(s.Name, ".StateChanged") && len(s.Body) >= 2 && s.Body[0] == "focused" && s.Body[1] == int32(1)
+			if claim {
+				t.Fatalf("ASSERTION: the bridge sent a focus event (%s %v); Orca would stop reading the terminal", s.Name, s.Body)
+			}
+			seen = append(seen, fmt.Sprint(s.Name, s.Body))
+			if heard || !strings.HasSuffix(s.Name, ".Announcement") || len(s.Body) < 4 {
 				continue
 			}
-			v, err := conn.Object(s.Sender, s.Path).GetProperty("org.a11y.atspi.Accessible.Name")
-			if err != nil {
-				t.Fatalf("read the name of the focused object %s: %v", s.Path, err)
+			if v, ok := s.Body[3].(dbus.Variant); ok {
+				if said, _ := v.Value().(string); strings.Contains(said, want) {
+					heard = true
+					settle = time.After(500 * time.Millisecond)
+				}
 			}
-			name, _ := v.Value().(string)
-			return name
+		case <-settle:
+			return
 		case <-timeout:
-			t.Fatalf("ASSERTION: no focused event came after the selection moved; other events: %v", seen)
+			t.Fatalf("ASSERTION: no announcement said %q after the selection moved; events: %v", want, seen)
 		}
 	}
 }
