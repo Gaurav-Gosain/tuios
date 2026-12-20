@@ -293,12 +293,23 @@ func (m *OS) renderDockAwakeTooltip() *lipgloss.Layer {
 	for _, l := range lines {
 		width = max(width, lipgloss.Width(l))
 	}
-	width = min(width, max(room-2*tooltipPad, 1))
-	rows := make([]string, len(lines))
+	const padX = 2
+	width = min(width, max(room-2*padX, 1))
+	pad := strings.Repeat(" ", padX)
+	text := lipgloss.NewStyle().Background(pal.Surface).Foreground(pal.Fg)
+	dim := lipgloss.NewStyle().Background(pal.Surface).Foreground(pal.FgDim)
+	blank := text.Render(strings.Repeat(" ", width+2*padX))
+	rows := make([]string, 0, len(lines)+2)
+	rows = append(rows, blank)
 	for i, l := range lines {
 		l = overlay.Truncate(l, width)
-		rows[i] = tooltipLabel(l+strings.Repeat(" ", width-lipgloss.Width(l)), room, pal)
+		ink := text
+		if i == len(lines)-1 && len(lines) > 1 {
+			ink = dim
+		}
+		rows = append(rows, ink.Render(pad+l+strings.Repeat(" ", width-lipgloss.Width(l))+pad))
 	}
+	rows = append(rows, blank)
 	label := strings.Join(rows, "\n")
 	return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-awake-tooltip")
 }

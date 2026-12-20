@@ -109,7 +109,7 @@ func tooltipRect(term *tuitest.Terminal, first string) image.Rectangle {
 	for y := range rows {
 		if x := strings.Index(s.Line(y), first); x >= 0 {
 			x = len([]rune(s.Line(y)[:x]))
-			return image.Rect(max(x-1, 0), max(y-1, 0), cols, rows)
+			return image.Rect(max(x-4, 0), max(y-3, 0), cols, rows)
 		}
 	}
 	return dockEnd(term, 72, 6)
