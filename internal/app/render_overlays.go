@@ -771,7 +771,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 }
 
 func welcomeLogoArt(logo string) string {
-	lines := strings.Split(strings.ReplaceAll(logo, "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(logo), "\n")
 	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
 		lines = lines[1:]
 	}

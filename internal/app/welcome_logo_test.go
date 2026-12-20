@@ -174,3 +174,22 @@ func TestWelcomeLogoDrawsWholeOrFallsBack(t *testing.T) {
 		}
 	}
 }
+
+// TestWelcomeLogoMeasuresTabsAsDrawn checks a tab counts as the four columns
+// it draws as: the 34-column art fits a 40-column region whole and gives way
+// to TUIOS at 39 columns instead of being clipped.
+func TestWelcomeLogoMeasuresTabsAsDrawn(t *testing.T) {
+	m := newNarrowOS(t, 100, 40)
+	withWelcomeLogo(t, m, "▛\t\t\t\t\t\t\t\t▜")
+
+	lines := welcomeBoxLines(m, 40, 30)
+	r := rowWith(lines, "▛")
+	if r < 0 || colOf(lines[r], "▜")-colOf(lines[r], "▛") != 33 {
+		t.Errorf("the art did not draw whole with each tab as four columns:\n%s", strings.Join(lines, "\n"))
+	}
+
+	lines = welcomeBoxLines(m, 39, 30)
+	if rowWith(lines, "TUIOS") < 0 || rowWith(lines, "▛") >= 0 || rowWith(lines, "▜") >= 0 {
+		t.Errorf("the art too wide once its tabs draw did not give way to TUIOS:\n%s", strings.Join(lines, "\n"))
+	}
+}
