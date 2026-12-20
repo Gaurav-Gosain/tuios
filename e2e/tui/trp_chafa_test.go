@@ -10,13 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// TestTRPImageAfterFarHistory shows a chafa-style kitty image on a far pane
-// through tuios connect, once before and once after a flood, in a session
-// that already holds thousands of history lines.
+// TestTRPImageAfterFarHistory shows a chafa-style kitty image on a far pane,
+// once before and once after a flood, in a session that already holds
+// thousands of history lines. It runs over tuios connect and over a host
+// that links over TRP, as the sidebar attaches it.
 //
 // What it must do, and how each check could pass wrongly:
 //   - The client holds only part of the far history: the rest stays on the
@@ -28,17 +30,31 @@ import (
 //   - The image is raw RGBA with no id, a first command with no payload and a
 //     last command with no payload, as chafa -f kitty writes it. The host
 //     must get the source pixels each time.
-//   - The second time, the server sends the image by reference only.
+//   - Over tuios connect the second show goes by reference only.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
 func TestTRPImageAfterFarHistory(t *testing.T) {
+	for _, path := range []string{"connect", "host"} {
+		t.Run(path, func(t *testing.T) { trpImageAfterFarHistory(t, path == "host") })
+	}
+}
+
+func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 	t.Setenv("SSH_AUTH_SOCK", "")
-	base := t.TempDir()
-	remote := remoteMachine(t)
-	killDaemon(t, base)
-	trpAuthorize(t, remote, trpKey(t, base))
-	if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
-		t.Fatalf("create the far session: %v: %s", err, out)
+	var base, remote string
+	var env []string
+	var srv trpServer
+	if viaHost {
+		base, env, _, srv = trpHostRigServer(t, func(s trpServer) string { return s.pin }, "")
+		remote = srv.base
+	} else {
+		base = t.TempDir()
+		remote = remoteMachine(t)
+		killDaemon(t, base)
+		trpAuthorize(t, remote, trpKey(t, base))
+		if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+			t.Fatalf("create the far session: %v: %s", err, out)
+		}
 	}
 	farType := func(line string) {
 		t.Helper()
@@ -51,9 +67,16 @@ func TestTRPImageAfterFarHistory(t *testing.T) {
 		out, _ := tuiosCLI(t, remote, "capture-pane", "-s", "work")
 		return strings.Contains(out, "HIST-2"), out
 	})
-	srv := startTRPServer(t, remote)
-	if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
-		t.Fatalf("keep the pin of the server: %v: %s", err, out)
+	if viaHost {
+		waitUntil(t, "the TRP host never came up", 30*time.Second, func() (bool, string) {
+			h, out := farHost(t, base, env)
+			return h.Status == "up", out
+		})
+	} else {
+		srv = startTRPServer(t, remote)
+		if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
+			t.Fatalf("keep the pin of the server: %v: %s", err, out)
+		}
 	}
 
 	const imgRows = 8
@@ -64,12 +87,13 @@ func TestTRPImageAfterFarHistory(t *testing.T) {
 	art := artifactDir(t)
 	clientLog := filepath.Join(t.TempDir(), "client.log")
 	host := newKittyHost()
-	term := startIn(t, base, startOpts{
-		cols: 120, rows: 40,
-		args: []string{"connect", srv.uri("/work"), "--log", clientLog},
-		env:  []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="},
-		out:  host,
-	})
+	args := []string{"connect", srv.uri("/work"), "--log", clientLog}
+	termEnv := []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="}
+	if viaHost {
+		args = []string{"attach", "--host", "far", "work"}
+		termEnv = append(termEnv, env...)
+	}
+	term := startIn(t, base, startOpts{cols: 120, rows: 40, args: args, env: termEnv, out: host})
 	host.answerProbe(t, term)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "HIST-2")
@@ -115,7 +139,7 @@ func TestTRPImageAfterFarHistory(t *testing.T) {
 		t.Fatalf("the flood never ended on the client: %v\n%s", err, term.Snapshot())
 	}
 	show("B")
-	if !strings.Contains(trpReadLog(srv.log), "held by the client") {
+	if !viaHost && !strings.Contains(trpReadLog(srv.log), "held by the client") {
 		t.Fatalf("ASSERTION: the server did not send the second image by reference:\n%s", trpReadLog(srv.log))
 	}
 }
