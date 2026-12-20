@@ -135,7 +135,7 @@ func newSettingsDemo() Demo {
 	none := func(bool) {}
 	d.groups = []setGroup{
 		{"General", 0xf0ad, []setRow{
-			{label: "Display name", help: "Other people see this name.", h: 3, update: d.name.Update,
+			{label: "Display name", help: "Other people see this name.", h: 1, update: d.name.Update,
 				focus: func(bool) {}, draw: func(f *ui.Frame, r cell.Rect, st token.State) { d.name.Draw(f, r, st) }},
 			{label: "Start page", help: "The page that opens first.", update: d.start.Update, sel: &d.start,
 				focus: func(on bool) { d.start.Focused = on }, draw: func(f *ui.Frame, r cell.Rect, _ token.State) { d.start.Draw(f, r) }},

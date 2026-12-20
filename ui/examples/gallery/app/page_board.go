@@ -219,7 +219,7 @@ func (d *boardDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if msg == "" {
 		msg = "Drag a card, or press shift and an arrow to move the selected card."
 	}
-	kit.Hints(f, cell.Rect{X: foot.X, Y: foot.Y, W: foot.W/2 + 10, H: 1}, boardHints, 2)
+	textHints(f, cell.Rect{X: foot.X, Y: foot.Y, W: foot.W/2 + 10, H: 1}, boardHints, 2)
 	f.TextR(foot.X+foot.W, foot.Y, msg, f.Style(ui.TextMuted, 0))
 	if d.drag && d.moved > 0 {
 		d.drawGhost(f, r)

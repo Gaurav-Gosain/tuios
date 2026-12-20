@@ -104,6 +104,6 @@ func (p panel) render(f *ui.Frame, r cell.Rect) {
 	f.Restore(prev)
 }
 
-func hints(f *ui.Frame, r cell.Rect, hs []kit.Hint, gap int) int {
+func textHints(f *ui.Frame, r cell.Rect, hs []kit.Hint, gap int) int {
 	return kit.HintsAs(f, r, hs, gap+1, kit.TextKeys)
 }

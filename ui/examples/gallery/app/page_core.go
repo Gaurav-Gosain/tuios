@@ -160,10 +160,10 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 			draw: func(f *ui.Frame, r cell.Rect) {
 				n := flow(r.X, r.Y, r.W, 1, 0, kw, func(i, x, y int) { kit.Kbd(f, x, y, partKeys[i]) })
 				y := r.Y + n + 1
-				hints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 2)
+				textHints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 2)
 				y++
 				nw := min(18, r.W)
-				hints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 2)
+				textHints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 2)
 				for _, note := range []string{"narrow: drops low first", "narrow"} {
 					if r.W-nw-2 >= ui.Width(note) {
 						f.Text(r.X+r.W-ui.Width(note), y, note, f.Style(ui.TextFaint, 0), ui.Width(note))
@@ -224,6 +224,7 @@ type agent struct {
 	name, status, age string
 	tone              ui.Tone
 	section           string
+	gap               bool
 }
 
 var agents = []agent{
@@ -231,12 +232,14 @@ var agents = []agent{
 	{name: "build", status: "working", age: "2m", tone: ui.Info},
 	{name: "design-lib", status: "working", age: "12m", tone: ui.Info},
 	{name: "review", status: "needs you", age: "5m", tone: ui.Warning},
+	{gap: true},
 	{section: "Finished"},
 	{name: "docs", status: "done", age: "1h", tone: ui.Success},
 	{name: "flaky-ci", status: "failed", age: "3h", tone: ui.Danger},
 	{name: "triage", status: "idle", age: "1d", tone: ui.Neutral},
 	{name: "release-notes", status: "done", age: "1d", tone: ui.Success},
 	{name: "sec-audit", status: "done", age: "2d", tone: ui.Success},
+	{gap: true},
 	{section: "Archived"},
 	{name: "old-menu", status: "idle", age: "5d", tone: ui.Neutral},
 	{name: "perf-pass", status: "done", age: "6d", tone: ui.Success},
@@ -256,14 +259,14 @@ func newListDemo() Demo {
 	for i, l := range []*kit.List[agent]{&d.a, &d.b} {
 		l.Items = func(i int) agent { return agents[i] }
 		l.Len = func() int { return len(agents) }
-		l.Section = func(i int) (string, bool) { return agents[i].section, agents[i].section != "" }
+		l.Section = func(i int) (string, bool) { return agents[i].section, agents[i].section != "" || agents[i].gap }
 		l.Label = func(i int) string { return agents[i].name }
 		l.ID = hit.Key("list.demo").Sub(i)
 		l.Sticky = true
 	}
 	d.a.Jump(1)
-	d.b.Jump(5)
-	d.b.Offset = 6
+	d.b.Jump(6)
+	d.b.Offset = 7
 	return d
 }
 
@@ -348,7 +351,7 @@ func (d *listDemo) Draw(f *ui.Frame, r cell.Rect) {
 		H := layout.Inset(keys, 0, 2, 0, 2)
 		prev := kit.Card(f, H, token.Surface)
 		f.Text(H.X+2, H.Y+1, "Keys", f.Style(ui.TextStrong, 0), 20)
-		kit.Hints(f, cell.Rect{X: H.X + 2, Y: H.Y + 3, W: H.W - 4, H: 1}, []kit.Hint{
+		textHints(f, cell.Rect{X: H.X + 2, Y: H.Y + 3, W: H.W - 4, H: 1}, []kit.Hint{
 			{Key: "↑↓", Label: "move", Priority: 6}, {Key: "pgup pgdn", Label: "page", Priority: 2}, {Key: "home end", Label: "ends", Priority: 1},
 			{Key: "a-z", Label: "jump to name", Priority: 3}, {Key: "↵", Label: "open", Priority: 5}, {Key: "←→", Label: "switch list", Priority: 4},
 		}, 3)

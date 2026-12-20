@@ -373,5 +373,5 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		}
 		hs = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
 	}
-	hints(f, foot, hs, 2)
+	textHints(f, foot, hs, 2)
 }
