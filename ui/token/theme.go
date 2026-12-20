@@ -63,10 +63,9 @@ const (
 type State uint8
 
 const (
-	// Hover is the pointer over the thing: one step toward the ink.
+	// Hover is the pointer over the thing: half a step toward the ink.
 	Hover State = 1 << iota
-	// Pressed is the thing held down: one and three quarter steps toward
-	// the ink.
+	// Pressed is the thing held down: one full step toward the ink.
 	Pressed
 	// Selected is the accent tint.
 	Selected
@@ -91,8 +90,8 @@ const (
 
 	stateStep = 0.05
 
-	tintSelected = 0.18
-	tintFocused  = 0.26
+	tintSelected = 0.14
+	tintFocused  = 0.22
 	tintFamily   = 0.22
 )
 
@@ -263,11 +262,11 @@ func (t *Theme) fill(g Ground, s State) RGB {
 	case s&Pressed != 0 && !t.dark && t.raises(c):
 		c = t.raise(c)
 	case s&(Pressed|Hover) == Pressed|Hover:
-		c = t.toward(c, 2.25)
+		c = t.toward(c, 1.5)
 	case s&Pressed != 0:
-		c = t.toward(c, 1.75)
-	case s&Hover != 0:
 		c = t.toward(c, 1)
+	case s&Hover != 0:
+		c = t.toward(c, 0.5)
 	}
 	return c
 }
