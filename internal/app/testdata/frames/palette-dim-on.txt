@@ -115,7 +115,7 @@
   93-94 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""
   95-98 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   99-99 w1 fg=#604f53 bg=#0f0f12 ul=- a=0 u=0 link=""
-09|│       ▏                                                              146 of 146 commands        │
+09|│       ▏                                                              147 of 147 commands        │
   0-0 w1 fg=#8d968c bg=#0f0f12 ul=- a=0 u=0 link=""
   1-3 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   4-5 w1 fg=#fffaf1 bg=#3a3943 ul=- a=0 u=0 link=""

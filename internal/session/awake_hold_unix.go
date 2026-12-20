@@ -4,6 +4,7 @@ package session
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ type awakeHolder struct {
 
 type awakeProc struct {
 	cmd      *exec.Cmd
+	unwatch  func()
 	w        *os.File
 	released atomic.Bool
 	exited   chan struct{}
@@ -43,7 +45,35 @@ func awakeMethod() string {
 
 const awakeHoldStartWait = 300 * time.Millisecond
 
-func (h *awakeHolder) take(why string, lost chan<- error) error {
+func (h *awakeHolder) probe() error {
+	name, args := awakeCommand("tuios checks that it can keep the computer awake")
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return errfmt.Errorf("%s is not installed", name)
+	}
+	if runtime.GOOS == "darwin" {
+		return nil
+	}
+	truePath, err := exec.LookPath("true")
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	cmd := childproc.CommandContext(ctx, path, append(args, truePath)...)
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(out.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return errfmt.Errorf("%s failed: %s", name, msg)
+	}
+	return nil
+}
+
+func (h *awakeHolder) take(why string, lost chan<- error, power chan string) error {
 	name, args := awakeCommand(why)
 	path, err := exec.LookPath(name)
 	if err != nil {
@@ -97,6 +127,7 @@ func (h *awakeHolder) take(why string, lost chan<- error) error {
 		default:
 		}
 	}()
+	p.unwatch = watchPowerSource(power)
 	h.cur = p
 	return nil
 }
@@ -108,6 +139,9 @@ func (h *awakeHolder) release() {
 		return
 	}
 	p.released.Store(true)
+	if p.unwatch != nil {
+		p.unwatch()
+	}
 	_ = p.w.Close()
 	select {
 	case <-p.exited:

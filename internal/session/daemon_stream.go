@@ -226,6 +226,7 @@ func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
 		sessionID = holder.ID
 	}
 	debugLog("[DEBUG] notifyPTYClosed: sessionID=%s, ptyID=%s", shortID(sessionID), shortID(ptyID))
+	d.awake.commandEvent()
 
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()

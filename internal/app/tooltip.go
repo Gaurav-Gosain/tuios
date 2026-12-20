@@ -27,6 +27,7 @@ const (
 	tooltipDockButton
 	tooltipRailName
 	tooltipDockItem
+	tooltipDockAwake
 )
 
 type tooltipState struct {
@@ -155,6 +156,8 @@ func (m *OS) renderTooltipOnRail() *lipgloss.Layer {
 		return m.renderRailNameTooltip()
 	case tooltipDockItem:
 		return m.renderDockItemTooltip()
+	case tooltipDockAwake:
+		return m.renderDockAwakeTooltip()
 	}
 	return nil
 }

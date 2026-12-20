@@ -177,6 +177,9 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("enter_window_mode", handleEnterWindowMode)
 	d.Register("toggle_help", handleToggleHelp)
 	d.Register(config.ActionToggleHoverHelp, handleToggleHoverHelp)
+	d.Register("toggle_keep_awake", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.ToggleKeepAwake()
+	})
 	d.Register("open_settings", handleOpenSettings)
 	d.Register("open_keybind_presets", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.OpenKeybindPresets()

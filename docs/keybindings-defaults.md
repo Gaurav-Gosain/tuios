@@ -1036,6 +1036,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `toggle_cache_stats` | Toggle cache statistics |
 |  | `toggle_focus_follows_mouse` | Toggle focus follows mouse |
 |  | `toggle_hover_help` | Explain the part of the screen under the pointer, or stop |
+|  | `toggle_keep_awake` | Keep this computer awake while a pane is busy, or let it sleep |
 |  | `toggle_logs` | Toggle log viewer |
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |

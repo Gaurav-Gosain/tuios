@@ -3,14 +3,15 @@
 // Package atspi hands the a11y tree to the desktop over AT-SPI, the D-Bus
 // protocol that Orca and other Linux screen readers read. It joins the
 // accessibility bus as one application, answers the Accessible calls from
-// the latest tree, and sends focus, name and announcement events as the tree
-// changes.
+// the latest tree, and sends name, children and announcement events as the
+// tree changes.
 package atspi
 
 import (
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/godbus/dbus/v5"
@@ -75,6 +76,11 @@ func busAddress() (string, error) {
 }
 
 // Bridge is one application on the accessibility bus.
+//
+// It never sends a focus event. tuios has no window of its own: it draws
+// inside a terminal that holds the desktop focus. A focus event from tuios
+// makes Orca switch to tuios and stop reading the terminal, and nothing tuios
+// sends switches it back. The bridge announces each move of the focus instead.
 type Bridge struct {
 	conn   *dbus.Conn
 	parent ref
@@ -208,21 +214,42 @@ func (b *Bridge) emitChanges(old, cur *a11y.Tree, gone map[string]dbus.ObjectPat
 			b.emit(parent, "Object", "ChildrenChanged", "remove", int32(idx), ref{b.conn.Names()[0], gone[n.ID]})
 		}
 	})
-	if old.Focus != cur.Focus {
-		if _, _, ok := cur.Find(old.Focus); ok {
-			b.emit(old.Focus, "Object", "StateChanged", "focused", 0, nil)
-		}
-		if n, _, ok := cur.Find(cur.Focus); ok {
-			if n.States.Has(a11y.Selected) {
-				b.emit(cur.Focus, "Object", "StateChanged", "selected", 1, nil)
-			}
-			b.emit(cur.Focus, "Object", "StateChanged", "focused", 1, nil)
-			b.emit(cur.Focus, "Focus", "Focus", "", 0, nil)
-		}
+	if s := focusSay(old, cur); s != "" {
+		b.emit("app", "Object", "Announcement", "", livePolite, s)
 	}
 	for _, s := range cur.Say {
-		b.emit("app", "Object", "Announcement", "", 1, s)
+		b.emit("app", "Object", "Announcement", "", livePolite, s)
 	}
+}
+
+const livePolite = 1
+
+func focusSay(old, cur *a11y.Tree) string {
+	if cur.Focus == "" || cur.Focus == old.Focus {
+		return ""
+	}
+	n, parent, ok := cur.Find(cur.Focus)
+	if !ok {
+		return ""
+	}
+	say := n.Name
+	switch {
+	case strings.HasPrefix(n.Desc, n.Name+" "):
+		say = n.Desc
+	case n.Desc != "":
+		say += ", " + n.Desc
+	}
+	switch n.Role {
+	case a11y.RoleDialog:
+		return n.Name + " dialog"
+	case a11y.RoleListItem:
+		if _, _, open := old.Find(parent); !open {
+			if p, _, ok := cur.Find(parent); ok && p.Role == a11y.RoleDialog {
+				return p.Name + " dialog, " + say
+			}
+		}
+	}
+	return say
 }
 
 func walkPairs(other *a11y.Tree, n *a11y.Node, parent string, fn func(n *a11y.Node, parent string, idx int, match *a11y.Node)) {

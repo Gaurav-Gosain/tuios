@@ -223,6 +223,8 @@ type ClientEvent struct {
 	PluginUI session.PluginUIPayload
 	// DirEnv is the push behind a "dir-env" event.
 	DirEnv session.DirEnvPayload
+	// KeepAwake is the push behind a "keep-awake" event.
+	KeepAwake session.KeepAwakePayload
 	// Prompt is the push behind a "prompt" event.
 	Prompt session.PromptPayload
 	// Attach is the client's attach generation when a session's own event
@@ -542,6 +544,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return PluginUIMsg{Payload: event.PluginUI}
 	case "dir-env":
 		return DirEnvMsg{Payload: event.DirEnv}
+	case "keep-awake":
+		return KeepAwakeMsg{Payload: event.KeepAwake}
 	case "prompt":
 		return PromptMsg{Payload: event.Prompt}
 	case "paste-refused":
@@ -1817,6 +1821,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleDirEnv(msg.Payload)
 		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
 
+	case KeepAwakeMsg:
+		m.handleKeepAwake(msg.Payload)
+		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
+
+	case keepAwakeSetMsg:
+		m.handleKeepAwakeSet(msg)
+		return m, m.motionCmd()
+
 	case envApprovalDoneMsg:
 		m.envApprovalDone(msg)
 		return m, nil
@@ -1916,10 +1928,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.NotifHoldEnd()
 			m.hideSetupCard()
 			m.hidePastePreview()
+			m.DismissAwakeAnim()
 		case tea.MouseWheelMsg:
 			m.notePointerEvent(time.Now())
 		case tea.MouseClickMsg:
 			m.hidePastePreview()
+			m.DismissAwakeAnim()
 			m.notePointerEvent(time.Now())
 			m.dndHostMouseSeen()
 			m.pointerDown = true
