@@ -703,7 +703,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 	ui := welcomeUI()
 	titleText := asciiArt
-	if avail < artCols || availRows < artRows {
+	if avail < artCols || availRows < artRows+belowArtRows {
 		titleText = "TUIOS"
 	}
 	title := lipgloss.NewStyle().
@@ -783,7 +783,8 @@ func welcomeLogoArt(logo string) string {
 
 const (
 	builtInCols  = 38
-	builtInRows  = 12
+	builtInRows  = 6
+	belowArtRows = 6
 	subtitleCols = 28
 	boxCols      = 6
 	boxRows      = 4
