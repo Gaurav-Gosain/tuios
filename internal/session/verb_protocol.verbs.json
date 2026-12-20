@@ -1617,7 +1617,7 @@
     ]
   },
   "get-keep-awake": {
-    "description": "Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes on this machine, and the method the system uses.",
+    "description": "Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes and the busy panes on this machine, the power source, and the method the system uses.",
     "returns": [
       {
         "name": "mode",
@@ -1632,12 +1632,24 @@
         "description": "Agent panes that work now on this machine."
       },
       {
+        "name": "busy",
+        "description": "Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent."
+      },
+      {
         "name": "method",
         "description": "How the hold is made: systemd-inhibit, caffeinate, SetThreadExecutionState, or none."
       },
       {
         "name": "error",
         "description": "Why the machine could not be held awake. Absent when nothing failed."
+      },
+      {
+        "name": "power",
+        "description": "The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes."
+      },
+      {
+        "name": "since",
+        "description": "When the current hold started, in RFC 3339. Absent while no hold is held."
       }
     ],
     "examples": [
@@ -5462,7 +5474,7 @@
     ]
   },
   "set-keep-awake": {
-    "description": "Set [daemon] keep_awake: off, on (while the daemon runs) or agents (while an agent pane on this machine works). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.",
+    "description": "Set [daemon] keep_awake: off, busy (while a pane on this machine runs a command or holds a working agent), agents (while an agent pane on this machine works) or on (while the daemon runs). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.",
     "params": [
       {
         "name": "mode",
@@ -5483,12 +5495,24 @@
         "description": "Agent panes that work now on this machine."
       },
       {
+        "name": "busy",
+        "description": "Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent."
+      },
+      {
         "name": "method",
         "description": "How the hold is made."
       },
       {
         "name": "error",
         "description": "Why the machine could not be held awake. Absent when nothing failed."
+      },
+      {
+        "name": "power",
+        "description": "The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes."
+      },
+      {
+        "name": "since",
+        "description": "When the current hold started, in RFC 3339. Absent while no hold is held."
       },
       {
         "name": "saved",

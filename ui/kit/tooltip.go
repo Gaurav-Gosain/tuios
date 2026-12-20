@@ -84,7 +84,7 @@ func (t *Tip) Point(now time.Time, id hit.ID, x, y int) {
 	}
 	t.target, t.since = id, now
 	if t.p.Dur == 0 {
-		t.p = motion.Presence{Dur: motion.Fast, Ease: motion.OutCubic}
+		t.p = motion.NewPresence(motion.Fast)
 	}
 	t.p.Hide(now)
 }
@@ -133,11 +133,15 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	w += 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: t.nline, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: cell.Rect{X: t.x, Y: t.y, W: 1, H: 1}}, tipPlane(f))
 	st := f.Style(tipSlot, 0)
+	var under ui.Layer
+	if alpha < 1 {
+		under = f.Layer(r)
+	}
 	f.Fill(r, st)
 	for i, l := range t.lines[:t.nline] {
 		f.Text(r.X+1, r.Y+i, l, st, w-2)
 	}
 	if alpha < 1 {
-		f.Fade(r, alpha)
+		f.Blend(under, alpha)
 	}
 }

@@ -86,11 +86,12 @@ const (
 	floorMuted = 4.5
 	floorFaint = 3.0
 	floorText  = 4.5
+	floorLine  = 1.4
 
 	stateStep = 0.05
 
 	tintSelected = 0.14
-	tintFocused  = 0.30
+	tintFocused  = 0.22
 	tintFamily   = 0.22
 )
 

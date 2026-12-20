@@ -367,6 +367,7 @@ var messageTypeNames = [...]string{
 	MsgPTYGraphicsTaken:  "PTYGraphicsTaken",
 	MsgClientAway:        "ClientAway",
 	MsgDirEnv:            "DirEnv",
+	MsgKeepAwake:         "KeepAwake",
 }
 
 // MessageTypeName returns a human-readable name for a message type.

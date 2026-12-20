@@ -45,7 +45,7 @@ type Accordion struct {
 
 func (a *Accordion) grow() {
 	for len(a.open) < len(a.Items) {
-		a.open = append(a.open, motion.Presence{Ease: motion.InOutCubic})
+		a.open = append(a.open, motion.Presence{Ease: motion.InOutCubic, ExitEase: motion.InOutCubic})
 	}
 }
 

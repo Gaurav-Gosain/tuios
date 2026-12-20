@@ -255,6 +255,20 @@ func Test16(t *testing.T) {
 	if a := f.Family(Warning, Canvas, 0).Text.Attrs; a != Underline {
 		t.Errorf("red warning: warning marks = %v, want underline", a)
 	}
+
+	ansi[8] = Hex("#414868")
+	f = MustDerive(Seeds{Ground: Hex("#1a1b26"), Accent: Hex("#7aa2f7"), ANSI: ansi}).Fit(Color16)
+	if m := f.Ink(Canvas, 0).Muted; m != (Pen{Attrs: Faint}) {
+		t.Errorf("dim grey 8: muted = %+v, want faint", m)
+	}
+	if b := f.Lines(Canvas).Border; b != ANSI(8) {
+		t.Errorf("dim grey 8: border = %v, want grey 8, which still draws a quiet line", b)
+	}
+	ansi[8] = Hex("#1c1d28")
+	f = MustDerive(Seeds{Ground: Hex("#1a1b26"), Accent: Hex("#7aa2f7"), ANSI: ansi}).Fit(Color16)
+	if b := f.Lines(Canvas).Border; b != ANSI(7) {
+		t.Errorf("grey 8 on the ground: border = %v, want grey 7", b)
+	}
 }
 
 func TestNoColor(t *testing.T) {

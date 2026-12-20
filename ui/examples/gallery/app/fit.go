@@ -103,3 +103,7 @@ func (p panel) render(f *ui.Frame, r cell.Rect) {
 	p.draw(f, cell.Rect{X: r.X + 2, Y: r.Y + 3, W: r.W - 4, H: r.H - 4})
 	f.Restore(prev)
 }
+
+func textHints(f *ui.Frame, r cell.Rect, hs []kit.Hint, gap int) int {
+	return kit.HintsAs(f, r, hs, gap+1, kit.TextKeys)
+}
