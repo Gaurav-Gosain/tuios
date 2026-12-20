@@ -1068,6 +1068,7 @@ type OS struct {
 	linkFwd           *linkForwardSet
 	linkFwdAsks       linkForwardAsks
 	ports             portsState
+	slowCmds          slowCmdsState
 	agentsSwitchedOff bool
 
 	// FederationHosts is what the daemon last said about the machines in the

@@ -2691,6 +2691,16 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbListAttention,
 		},
+		"list-slow-commands": {
+			scope:  scopeGlobal,
+			link:   needList,
+			params: []verbParam{{Name: "session", Type: "string"}},
+			returns: []verbParam{
+				{Name: "commands", Type: "[]object"},
+				{Name: "after_seconds", Type: "int"},
+			},
+			handler: (*Daemon).verbListSlowCommands,
+		},
 		"dismiss-attention": {
 			scope: scopeDeny,
 			link:  needWrite,

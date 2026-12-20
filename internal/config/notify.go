@@ -135,6 +135,7 @@ type NotifyTriggers struct {
 	Mail     *bool `toml:"mail,omitempty"`     // agent mail to you. Default: false.
 	Errored  *bool `toml:"errored,omitempty"`  // an agent that stopped on an error. Default: false.
 	Finished *bool `toml:"finished,omitempty"` // a finished turn. Default: false.
+	Command  *bool `toml:"command,omitempty"`  // a slow shell command that ended. Default: false.
 }
 
 // NtfyConfig is [notify.ntfy]: a topic on an ntfy server.
@@ -288,6 +289,8 @@ func (n *NotifyConfig) Triggered(kind string) bool {
 		return on(t.Errored, false)
 	case "finished":
 		return on(t.Finished, false)
+	case "command":
+		return on(t.Command, false)
 	}
 	return false
 }

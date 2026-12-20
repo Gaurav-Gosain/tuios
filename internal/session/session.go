@@ -4569,6 +4569,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 		},
 		AltScreen: func(on bool) {
 			pty.kittyReplay.clearScreen(true)
+			pty.shell.noteAlt(on, time.Now())
 			pty.emit(SessionEvent{Type: EventModeChanged, Mode: "alt-screen", Enabled: on})
 		},
 		WorkingDirectory: func(raw string) {

@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 // ShellConfig is the [shell] table: what tuios does to the shells it starts
 // in panes. The daemon reads it when it spawns a pane, so a change applies to
 // the next pane.
@@ -17,6 +19,23 @@ type ShellConfig struct {
 	// pane opens on a prompt that is already drawn. The default is 1. 0
 	// turns it off. See internal/session/warm_pool.go.
 	WarmShells *int `toml:"warm_shells"`
+	// SlowCommandSeconds is how long a shell command runs before tuios tells
+	// the person that it ended: a toast in attached clients, an Inbox item,
+	// and a phone notice when notify.triggers.command is on. The default is
+	// 15. 0 turns it off. See internal/session/slow_commands.go.
+	SlowCommandSeconds *int `toml:"slow_command_seconds"`
+}
+
+// DefaultSlowCommandSeconds is the [shell] slow_command_seconds default.
+const DefaultSlowCommandSeconds = 15
+
+// SlowCommandAfter is slow_command_seconds as a duration, with the default
+// for unset and 0 (off) for a negative value.
+func (c ShellConfig) SlowCommandAfter() time.Duration {
+	if c.SlowCommandSeconds == nil {
+		return DefaultSlowCommandSeconds * time.Second
+	}
+	return time.Duration(max(0, *c.SlowCommandSeconds)) * time.Second
 }
 
 // DefaultWarmShells is the [shell] warm_shells default.

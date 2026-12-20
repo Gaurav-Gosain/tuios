@@ -136,7 +136,7 @@ func settingsFieldPaste(o *app.OS) (paste func(string) tea.Cmd, ok bool) {
 			return typed(o.LayoutSavePaste), true
 		}
 		return listPickerPaste(o), true
-	case o.ShowHostPicker, o.PortsOpen():
+	case o.ShowHostPicker, o.PortsOpen(), o.SlowCommandsOpen():
 		return listPickerPaste(o), true
 	}
 	return nil, false

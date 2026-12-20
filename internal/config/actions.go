@@ -656,6 +656,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "toggle_focus_follows_mouse", Desc: "Toggle focus follows mouse"},
 	{Name: "add_machine", Desc: "Add a machine"},
 	{Name: "ports_picker", Desc: "Show the port forwards: open, stop or add one"},
+	{Name: "slow_commands", Desc: "Show the last slow shell commands and go to their panes"},
 	{Name: "open_mailbox", Desc: "Open the agents' mailbox"},
 	{Name: "dispatch_pause", Desc: "Pause all task dispatch"},
 	{Name: "dispatch_resume", Desc: "Start task dispatch again"},

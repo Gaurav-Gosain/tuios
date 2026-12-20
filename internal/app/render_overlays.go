@@ -135,6 +135,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindLocate, content, geo, rows)
 	}
 
+	if m.slowCmds.open {
+		content, geo, rows := m.renderSlowCommands()
+		layers = m.placeOverlayPanel(layers, overlayKindSlowCmds, content, geo, rows)
+	}
+
 	if m.ports.open {
 		content, geo, rows := m.renderPortsPicker()
 		layers = m.placeOverlayPanel(layers, overlayKindPorts, content, geo, rows)

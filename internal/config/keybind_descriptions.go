@@ -44,6 +44,7 @@ var scopedDescriptions = map[string]map[string]string{
 		"toggle_tiling":        "Toggle tiling mode",
 		"window_prefix_float":  "Float or tile the pane",
 		"ports_picker":         "Show the port forwards",
+		"slow_commands":        "Show the slow commands",
 		"prefix_cancel":        "Cancel the window prefix",
 	},
 	ScopePrefixMinimize: {

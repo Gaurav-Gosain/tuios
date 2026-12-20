@@ -61,6 +61,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.ShellIntegration = uc.Shell.Integration
 	cfg.ShellLogin = uc.Shell.Login
 	cfg.WarmShells = uc.Shell.WarmShellCount()
+	cfg.SlowCommandAfter = uc.Shell.SlowCommandAfter()
 	cfg.StayOnEmptyWorkspace = !uc.Workspaces.ReturnsWhenEmpty()
 	cfg.PasteBufferLimit, cfg.PasteBufferMaxBytes = uc.PasteBuffers.Resolved()
 	cfg.PasteBuffersOff = cfg.PasteBufferLimit == 0
