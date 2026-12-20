@@ -49,7 +49,7 @@ func scrollPicFixture(pngData []byte, shift int, done string) []byte {
 }
 
 func pageSwitchFixture(done string) []byte {
-	return []byte(fmt.Sprintf("\x1b_Ga=d,d=I,i=%d,q=2\x1b\\\x1b[3;1H\x1b[J\x1b[%d;1H%s", scrollPicID, 5+scrollPicRows, done))
+	return fmt.Appendf(nil, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\\x1b[3;1H\x1b[J\x1b[%d;1H%s", scrollPicID, 5+scrollPicRows, done)
 }
 
 type hostPlaceholder struct{ x, y, row, col int }
