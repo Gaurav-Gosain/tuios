@@ -56,13 +56,12 @@
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adavwvvxxxxxvxxxxxxvaddyzAzzBBBBzBBBzyddddddddddddddddddddddddda|
-|addddddddddddddddddddddddddddddddddddCdffffdCCCdffffdCCCdfffffda|
+|adavwvvxxxxxvxxxxxxvaddyszssAAAAsAAAsyddddddddddddddddddddddddda|
+|addddddddddddddddddddddddddddddddddddBdffffdBBBdffffdBBBdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-A: fg=fg bg={67 66 77 255} faint
-B: fg=fg bg={67 66 77 255}
-C: fg=accent-bright bg=panel bold
+A: fg=fg bg=surface
+B: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
@@ -87,8 +86,8 @@ u: fg=fg bg=surface bold
 v: bg=accent
 w: fg={255 252 245 255} bg=accent faint
 x: fg={255 252 245 255} bg=accent
-y: fg={67 66 77 255} bg=panel
-z: bg={67 66 77 255}
+y: fg=surface bg=panel
+z: fg=fg bg=surface faint
 === 256 64x30
 |╭─ Test run ───────────────────────── from claude in api-auth ─╮|
 |│                                                              │|

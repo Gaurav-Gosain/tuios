@@ -124,32 +124,32 @@ q: fg={255 252 245 255} bg=accent bold
 |aaaabcbaaaaaaaabcbaaaaabcbddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
-|efefggghggggghgggggggfffffffffffffffffffffffffffffffffffffffffffffffffff|
-|efffiiifiiiifiiiiiiifiiifiiiifiiiiiiiiiifiiifiiifiiiiiiifiiiiiifffffffff|
+|efgfhhhihhhhhihhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffff|
+|efffjjjfjjjjfjjjjjjjfjjjfjjjjfjjjjjjjjjjfjjjfjjjfjjjjjjjfjjjjjjfffffffff|
 |efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbjbjjjjjjjjjjjjjjjbjbjjjjjjjjjjjjjjjbjbkkkkkkkkkkkkkkkbcbbbbbbbb|
+|bbbbbbbbbkbkkkkkkkkkkkkkkkbkbkkkkkkkkkkkkkkkbkblllllllllllllllbcbbbbbbbb|
 |bbbbbbbaaaabbbbbbbbbbbbbbaaaaabbbbbbbbbbbbbddddbbbbbbbbbbbbbbccccbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|babbbabbabbablmlbabbcbbaabbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|babbbabbabbabmnmbabbcbbaabbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|ddddnddnddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|ddddoddoddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
 |abaaaaaabaaabaaaaaaaabaaaaabaaaabaaaaaabaaaaabaaabaaaaabaaaaaabbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
-|ddddnddnddddndndddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
-|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
-|dddndndddddndddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
-|kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk|
+|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
+|ddddoddoddddododddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
+|dddododddddodddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba|
+|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|aaaabaaabbbbbbbabbbbbddddddddnddddbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|aaaabaaabbbbbbbabbbbbddddddddoddddbbbbbbabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbccbbccbbccbbccbbccbbccbbccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbccbbccbbbobbbobbbobbbobbbobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbbbobbbobbbobbbobboobboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbboobboobboobboobboobboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbboobboobboobboobpqqpboobboobbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bbbbbbbbbbbbbbboobboobboobboobboobbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbccbbccbbbpbbbpbbbpbbbpbbbpbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbpbbbpbbbpbbbpbbppbbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbppbbppbbppbbppbbppbbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbppbbppbbppbbppbqrrqbppbbppbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbppbbppbbppbbppbbppbbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbcbbbcbbbcbbbcbbbcbbbcbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -159,19 +159,20 @@ a: fg=248 bg=panel
 b: bg=panel
 c: fg=244 bg=panel
 d: fg=fg bg=panel bold
-e: fg=warning bg=surface
-f: bg=surface
-g: fg=warning bg=surface bold
-h: bg=surface bold
-i: fg=249 bg=surface
-j: fg=141 bg=panel
-k: fg=edge bg=panel
-l: fg=surface bg=panel
-m: fg=141 bg=surface bold
-n: bg=panel bold
-o: fg=fg bg=panel
-p: fg=accent bg=panel
-q: fg=fg bg=accent bold
+e: fg=warning bg=success-tint
+f: bg=success-tint
+g: fg=216 bg=success-tint
+h: fg=216 bg=success-tint bold
+i: bg=success-tint bold
+j: fg=249 bg=success-tint
+k: fg=141 bg=panel
+l: fg=edge bg=panel
+m: fg=surface bg=panel
+n: fg=141 bg=surface bold
+o: bg=panel bold
+p: fg=fg bg=panel
+q: fg=accent bg=panel
+r: fg=fg bg=accent bold
 === 16 72x34
 |home › projects › tuios › loom                                          |
 |                                                                        |

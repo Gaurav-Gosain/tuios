@@ -46,10 +46,10 @@ d: fg=dim bg=panel
 e: fg={255 252 245 255} bg=accent
 f: bg=accent
 g: fg=accent bg=panel
-h: fg={67 66 77 255} bg=panel
-i: bg={67 66 77 255}
-j: fg=fg bg={67 66 77 255} faint
-k: fg=fg bg={67 66 77 255}
+h: fg=surface bg=panel
+i: bg=surface
+j: fg=fg bg=surface faint
+k: fg=fg bg=surface
 === truecolor 44x9 at 180ms
 |                                            |
 |   Deploy                                   |
@@ -79,10 +79,10 @@ f: fg=accent bg=panel
 g: bg=accent
 h: fg={255 252 245 255} bg=accent faint
 i: fg={255 252 245 255} bg=accent
-j: fg={67 66 77 255} bg=panel
-k: bg={67 66 77 255}
-l: fg=fg bg={67 66 77 255} faint
-m: fg=fg bg={67 66 77 255}
+j: fg=surface bg=panel
+k: bg=surface
+l: fg=fg bg=surface faint
+m: fg=fg bg=surface
 === truecolor 44x9 at 500ms
 |                                            |
 | ▾ Deploy                                   |
@@ -112,10 +112,10 @@ f: fg=dim bg=panel
 g: bg=accent
 h: fg={255 252 245 255} bg=accent faint
 i: fg={255 252 245 255} bg=accent
-j: fg={67 66 77 255} bg=panel
-k: bg={67 66 77 255}
-l: fg=fg bg={67 66 77 255} faint
-m: fg=fg bg={67 66 77 255}
+j: fg=surface bg=panel
+k: bg=surface
+l: fg=fg bg=surface faint
+m: fg=fg bg=surface
 === 256 44x9 at 0s
 |                                            |
 |                                            |

@@ -3,39 +3,37 @@
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ● Deploying      |
 --- styles
-|abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeenopppon|
+|abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeefgnnngf|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|qerrrrreeserrrrrerrrrreeterrrreejerrrrrrreeuevvvvvvvvveeeeee|
+|oepppppeeqepppppepppppeereppppeejepppppppeesettttttttteeeeee|
 a: fg=accent bg=panel
 b: bg=accent
 c: fg={255 252 245 255} bg=accent faint
 d: fg={255 252 245 255} bg=accent
 e: bg=panel
-f: fg={67 66 77 255} bg=panel
-g: bg={67 66 77 255}
-h: fg=fg bg={67 66 77 255} faint
-i: fg=fg bg={67 66 77 255}
+f: fg=surface bg=panel
+g: bg=surface
+h: fg=fg bg=surface faint
+i: fg=fg bg=surface
 j: fg=error bg=panel
 k: bg=error
 l: fg={20 20 24 255} bg=error faint
 m: fg={20 20 24 255} bg=error
-n: fg=surface bg=panel
-o: bg=surface
-p: fg={133 131 135 255} bg=surface
-q: fg=info bg=panel
-r: fg=dim bg=panel
-s: fg=warning bg=panel
-t: fg=success bg=panel
-u: fg={138 134 255 255} bg=panel
-v: fg={168 165 165 255} bg=panel
+n: fg={133 131 135 255} bg=surface
+o: fg=info bg=panel
+p: fg=dim bg=panel
+q: fg=warning bg=panel
+r: fg=success bg=panel
+s: fg={138 134 255 255} bg=panel
+t: fg={168 165 165 255} bg=panel
 === 256 60x3
 | r  Rerun failed    o  Open log    d  Delete    Off |
 |                                                            |
 |» tests  ● needs input  ✓ done  ✕ errored  ● Deploying      |
 --- styles
-|abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeenopppon|
+|abcbbdddddbddddddbaeefghggiiiigiiigfeejklkkmmmmmmkjeefgnnngf|
 |eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|qerrrrreeserrrrrerrrrreeterrrreejerrrrrrreeuevvvvvvvvveeeeee|
+|oepppppeeqepppppepppppeereppppeejepppppppeesettttttttteeeeee|
 a: fg=accent bg=panel
 b: bg=accent
 c: fg=fg bg=accent faint
@@ -49,15 +47,13 @@ j: fg=error bg=panel
 k: bg=error
 l: fg=233 bg=error faint
 m: fg=233 bg=error
-n: fg=surface bg=panel
-o: bg=surface
-p: fg=mute bg=surface
-q: fg=info bg=panel
-r: fg=dim bg=panel
-s: fg=warning bg=panel
-t: fg=success bg=panel
-u: fg=141 bg=panel
-v: fg=248 bg=panel
+n: fg=246 bg=success-tint
+o: fg=info bg=panel
+p: fg=dim bg=panel
+q: fg=warning bg=panel
+r: fg=success bg=panel
+s: fg=141 bg=panel
+t: fg=248 bg=panel
 === 16 60x3
 | r  Rerun failed   [ o  Open log ]   d  Delete   [ Off ]|
 |                                                            |

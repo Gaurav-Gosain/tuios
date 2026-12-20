@@ -65,7 +65,7 @@
 |aduuuuuuuuuuuuuuuuuudwwwwwdwwwwdwwwdwwwwwdwwwwwwdyyyyydyydydyydyyydyyyydyydyyyyyddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
-|adaGHGGIIIIIGIIIIIIGaddJKLKKMMMMKMMMKJddJKLKKMMMMKMMKMMMMMMKJddJKLKKMMMMKMMMMMKJdddddddddddddddddddddddddddddddddddddddddNdffffdNNNdffffdNNNdfffffda|
+|adaGHGGIIIIIGIIIIIIGaddJiKiillllillliJddJiKiillllillilllllliJddJiKiillllillllliJdddddddddddddddddddddddddddddddddddddddddLdffffdLLLdffffdLLLdfffffda|
 |adddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddda|
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 A: fg=accent bg=panel bold
@@ -77,11 +77,9 @@ F: bg=surface bold
 G: bg=accent
 H: fg={255 252 245 255} bg=accent faint
 I: fg={255 252 245 255} bg=accent
-J: fg={67 66 77 255} bg=panel
-K: bg={67 66 77 255}
-L: fg=fg bg={67 66 77 255} faint
-M: fg=fg bg={67 66 77 255}
-N: fg=accent-bright bg=panel bold
+J: fg=surface bg=panel
+K: fg=fg bg=surface faint
+L: fg=accent-bright bg=panel bold
 a: fg=accent bg=panel
 b: bg=panel bold
 c: fg=fg bg=panel bold
