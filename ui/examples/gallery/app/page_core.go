@@ -160,10 +160,10 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 			draw: func(f *ui.Frame, r cell.Rect) {
 				n := flow(r.X, r.Y, r.W, 1, 0, kw, func(i, x, y int) { kit.Kbd(f, x, y, partKeys[i]) })
 				y := r.Y + n + 1
-				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 3)
+				hints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 2)
 				y++
 				nw := min(18, r.W)
-				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 3)
+				hints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 2)
 				for _, note := range []string{"narrow: drops low first", "narrow"} {
 					if r.W-nw-2 >= ui.Width(note) {
 						f.Text(r.X+r.W-ui.Width(note), y, note, f.Style(ui.TextFaint, 0), ui.Width(note))

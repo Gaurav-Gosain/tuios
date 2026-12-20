@@ -367,13 +367,13 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		f.TextCut(foot.X, foot.Y, m.footer, f.Style(ui.TextMuted, 0), foot.W)
 		return
 	}
-	hints := footHints
+	hs := footHints
 	if m.pixels() {
 		label := "pictures: " + strings.ToLower(m.support.Protocol.String())
 		if m.cellsOnly {
 			label = "pictures: cells"
 		}
-		hints = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
+		hs = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
 	}
-	kit.Hints(f, foot, hints, 3)
+	hints(f, foot, hs, 2)
 }
