@@ -99,10 +99,10 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 		kw[i] = kit.KbdWidth(k)
 	}
 	return []panel{
-		{title: "Badges and dots", rows: func(w int) int { return flowRows(w, 1, badgeWidths(f)) + 2 },
+		{title: "Badges and dots", rows: func(w int) int { return flowRows(w, 1, badgeWidths(f))*2 + 1 },
 			draw: func(f *ui.Frame, r cell.Rect) {
-				n := flow(r.X, r.Y, r.W, 1, 0, badgeWidths(f), func(i, x, y int) { kit.Badge(f, x, y, partBadges[i].l, partBadges[i].t) })
-				y := r.Y + n + 1
+				n := flow(r.X, r.Y, r.W, 1, 1, badgeWidths(f), func(i, x, y int) { kit.Badge(f, x, y, partBadges[i].l, partBadges[i].t) })
+				y := r.Y + n*2
 				dx := r.X
 				for _, t := range []ui.Tone{ui.Info, ui.Warning, ui.Success, ui.Danger, ui.Accent, ui.Neutral} {
 					dx += kit.Dot(f, dx, y, t) + 1
@@ -139,6 +139,7 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 				}
 				f.Text(r.X, y, "Upload", f.Style(ui.TextMuted, 0), 10)
 				kit.Indeterminate(f, r.X+10, y, bw, start, ui.Info)
+				f.TextR(r.X+r.W, y, "busy", f.Style(ui.TextMuted, 0))
 				y += 2
 				sx := r.X
 				for _, t := range []ui.Tone{ui.Accent, ui.Info, ui.Success, ui.Warning} {
@@ -159,12 +160,15 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 			draw: func(f *ui.Frame, r cell.Rect) {
 				n := flow(r.X, r.Y, r.W, 1, 0, kw, func(i, x, y int) { kit.Kbd(f, x, y, partKeys[i]) })
 				y := r.Y + n + 1
-				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 2)
+				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 3)
 				y++
-				nw := min(24, r.W)
-				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 2)
-				if note := "narrow: drops low first"; r.W-nw-1 >= ui.Width(note) {
-					f.Text(r.X+nw+1, y, note, f.Style(ui.TextFaint, 0), r.W-nw-1)
+				nw := min(18, r.W)
+				kit.Hints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 3)
+				for _, note := range []string{"narrow: drops low first", "narrow"} {
+					if r.W-nw-2 >= ui.Width(note) {
+						f.Text(r.X+r.W-ui.Width(note), y, note, f.Style(ui.TextFaint, 0), ui.Width(note))
+						break
+					}
 				}
 			}},
 		{title: "Choices", note: "space flips", rows: func(int) int { return 5 },

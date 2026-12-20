@@ -327,8 +327,10 @@ func (m *Model) Draw(f *ui.Frame) {
 	if f.Buf.H < 6 {
 		return
 	}
-	prev := f.Clip(cell.Rect{X: 0, Y: 1, W: f.Buf.W, H: f.Buf.H - 2})
-	m.demos[m.page].Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 4})
+	// The page stops two rows above the footer, so a card's lower lip
+	// still leaves one empty row before the hints.
+	prev := f.Clip(cell.Rect{X: 0, Y: 1, W: f.Buf.W, H: f.Buf.H - 3})
+	m.demos[m.page].Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 5})
 	f.Restore(prev)
 	m.drawPalette(f)
 	m.frameDur = time.Since(start)
@@ -373,5 +375,5 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		}
 		hints = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
 	}
-	kit.Hints(f, foot, hints, 2)
+	kit.Hints(f, foot, hints, 3)
 }
