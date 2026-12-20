@@ -8,7 +8,7 @@ import (
 )
 
 // TestStatusInksClearMarkFloorOnEveryTheme: every status ink of the chrome
-// palette (accent, warn, success, info, warning, attention, busy) measures at
+// palette (warn, success, info, warning, attention, busy) measures at
 // least 3:1 on the chrome surface, on every shipped theme, the floor WCAG sets
 // for a mark. Negative control: drop liftInks from chromekit.Derive.
 func TestStatusInksClearMarkFloorOnEveryTheme(t *testing.T) {
