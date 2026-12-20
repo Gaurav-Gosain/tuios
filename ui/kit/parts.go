@@ -20,6 +20,7 @@ var (
 	slotDot        = ui.DefineSlot("dot", ui.Spec{Fg: ui.Mark, Bg: ui.Fill})
 	slotKbd        = ui.DefineSlot("kbd", ui.Spec{Fg: ui.Ink, Bg: ui.Step})
 	slotHint       = ui.DefineSlot("hint", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
+	slotHintKey    = ui.DefineSlot("hint.key", ui.Spec{Fg: ui.Ink, Bg: ui.Fill, Attrs: cell.Bold})
 	slotButton     = ui.DefineSlot("button", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid})
 	slotButtonCap  = ui.DefineSlot("button.cap", ui.Spec{Fg: ui.Solid, Bg: ui.Fill})
 	slotButtonText = ui.DefineSlot("button.ghost", ui.Spec{Fg: ui.Ink, Bg: ui.Fill})
@@ -115,14 +116,17 @@ type Hint struct {
 	Priority int
 }
 
-func (h Hint) width() int { return KbdWidth(h.Key) + 1 + ui.Width(h.Label) }
+func (h Hint) width() int { return ui.Width(h.Key) + 1 + ui.Width(h.Label) }
 
 // HintWidth is the width a hint draws at.
 func HintWidth(h Hint) int { return h.width() }
 
-// DrawHint draws one key chip and its muted label, and returns the width.
+// DrawHint draws one key in bold ink and its muted label, and returns the
+// width. A row of hints keeps its keys as text: a chip on every key makes
+// the row louder than what it describes. Kbd draws a chip for a key that
+// stands alone.
 func DrawHint(f *ui.Frame, x, y int, h Hint) int {
-	n := Kbd(f, x, y, h.Key)
+	n := f.Text(x, y, h.Key, f.Style(slotHintKey, 0), 32)
 	return n + 1 + f.Text(x+n+1, y, h.Label, f.Style(slotHint, 0), 64)
 }
 
