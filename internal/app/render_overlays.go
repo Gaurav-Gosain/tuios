@@ -149,6 +149,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.ShowSettings {
 		content, geo, rows := m.fadingPanel("settings", m.renderSettings)
 		layers = m.placeSettings(layers, content, geo, rows)
+		m.stackedOverlays = true
+		defer func() { m.stackedOverlays = false }()
 	}
 
 	if m.ShowKeybindManager {

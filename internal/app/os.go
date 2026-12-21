@@ -1163,6 +1163,7 @@ type OS struct {
 	settingsUndo     []settingsUndoEntry
 	settingsPages    []settingsPage
 	styleTab         int
+	stackedOverlays  bool
 	wheelMoving      bool
 
 	configApplyPending bool

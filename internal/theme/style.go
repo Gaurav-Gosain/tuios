@@ -9,6 +9,34 @@ import (
 
 const lookStep = 0.15
 
+// Stacked is p for a panel that opens over another panel: one look step
+// further from the ground, so the two panels stay apart. A framed look and
+// the classic look keep p, since an edge or a float already separates them.
+func Stacked(p chromekit.Palette) chromekit.Palette {
+	l := chromekit.CurrentLook()
+	if l == (token.Look{}) || l.Framed() || chromekit.CurrentDepth() == chromekit.Depth16 || p.Surface == nil {
+		return p
+	}
+	light := ContrastRatio(p.Surface, color.Black) > ContrastRatio(p.Surface, color.White)
+	up := func(c color.Color) color.Color {
+		if c == nil {
+			return nil
+		}
+		if light {
+			return chromekit.Darker(c, 1+lookStep)
+		}
+		return chromekit.Lighter(c, 1+lookStep)
+	}
+	band := p.Panel != p.Surface
+	under := p.Surface
+	p.Surface, p.Panel, p.Card = up(p.Surface), up(p.Panel), up(p.Card)
+	if band {
+		p.Panel = chromekit.MixColors(p.Surface, under, 0.5)
+	}
+	p.RowSel, p.RowSelQuiet, p.Hover = up(p.RowSel), up(p.RowSelQuiet), up(p.Hover)
+	return p
+}
+
 func lookRamp(p *chromekit.Palette, d chromekit.Depth, ground, pane color.Color, light bool) {
 	l := chromekit.CurrentLook()
 	if l == (token.Look{}) || d == chromekit.Depth16 {

@@ -15,6 +15,9 @@ func (m *OS) overlayUI() chromekit.Palette {
 		p.Framed = true
 	}
 	p.Frame = m.overlayFrameInk()
+	if m.stackedOverlays {
+		p = theme.Stacked(p)
+	}
 	return p
 }
 
