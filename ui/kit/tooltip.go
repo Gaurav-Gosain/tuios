@@ -71,6 +71,7 @@ type Tip struct {
 	p      motion.Presence
 	last   time.Time
 	text   string
+	rect   cell.Rect
 	lines  [4]string
 	nline  int
 }
@@ -84,7 +85,7 @@ func (t *Tip) Point(now time.Time, id hit.ID, x, y int) {
 	}
 	t.target, t.since = id, now
 	if t.p.Dur == 0 {
-		t.p = motion.NewPresence(motion.Fast)
+		t.p = motion.PopoverSpan.Presence()
 	}
 	t.p.Hide(now)
 }
@@ -112,7 +113,7 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	if next, ok := t.p.Next(f.Now); ok {
 		f.Wake(next)
 	}
-	if !t.p.Visible(f.Now) {
+	if !t.p.Visible(f.Now) || (f.Motion == motion.Off && !t.p.Shown(f.Now)) {
 		return
 	}
 	alpha := f.Motion.Fade(t.p.Value(f.Now))
@@ -132,6 +133,7 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	}
 	w += 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: t.nline, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: cell.Rect{X: t.x, Y: t.y, W: 1, H: 1}}, tipPlane(f))
+	t.rect = r
 	st := f.Style(tipSlot, 0)
 	var under ui.Layer
 	if alpha < 1 {

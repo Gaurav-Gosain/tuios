@@ -3,12 +3,11 @@
   "name": "random-3",
   "message": "ImageBegin",
   "input": "random-3.bin",
-  "input_hex": "08808080800812021b5b30ac023801",
-  "canonical_hex": "08808080800812021b5b30ac023801",
+  "input_hex": "08ac0212021b5b3801",
+  "canonical_hex": "08ac0212021b5b3801",
   "value": {
     "hash": "G1s=",
-    "height": 300,
-    "image": "2147483648",
+    "image": "300",
     "preview": true
   },
   "note": "random field values, fields in number order"

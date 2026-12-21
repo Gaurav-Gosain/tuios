@@ -1,9 +1,12 @@
 package kit
 
 import (
+	"time"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
 )
 
 var (
@@ -110,3 +113,6 @@ func (s *Sheet) Draw(f *ui.Frame, screen cell.Rect, body func(f *ui.Frame, r cel
 		s.fd.end(f, m.Alpha)
 	}
 }
+
+// Open shows the sheet from now.
+func (x *Sheet) Open(now time.Time) { x.open(now, motion.SheetSpan) }

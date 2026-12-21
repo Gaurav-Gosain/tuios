@@ -8,6 +8,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -656,3 +657,6 @@ func appendInt(b []byte, n int) []byte {
 	}
 	return append(b, byte('0'+n%10))
 }
+
+// Open shows the palette from now.
+func (x *Palette) Open(now time.Time) { x.open(now, motion.DialogSpan) }

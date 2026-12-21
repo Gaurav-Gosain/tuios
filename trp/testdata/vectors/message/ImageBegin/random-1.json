@@ -3,9 +3,10 @@
   "name": "random-1",
   "message": "ImageBegin",
   "input": "random-1.bin",
-  "input_hex": "08ffffffffffffffffff012201613801",
-  "canonical_hex": "08ffffffffffffffffff012201613801",
+  "input_hex": "08ffffffffffffffffff0122016138014204776f726b",
+  "canonical_hex": "08ffffffffffffffffff0122016138014204776f726b",
   "value": {
+    "encoding": "work",
     "format": "a",
     "image": "18446744073709551615",
     "preview": true

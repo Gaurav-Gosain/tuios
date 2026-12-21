@@ -23,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // Update is one component's new state, travelling from an engine
@@ -622,7 +623,10 @@ func (e *Engine) runOnce(c *Component) {
 
 	out := &dockCappedWriter{limit: config.DockCustomMaxOutput + 1, kill: func() { _ = dockKillGroup(cmd) }}
 	cmd.Stdout = out
-	err := cmd.Run()
+	err := procprio.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
 
 	text := FirstLine
 	if c.MultiLine {
@@ -730,7 +734,7 @@ func (e *Engine) readPushed(c *Component) {
 		dockSupervise(cmd)
 		pipe, err := cmd.StdoutPipe()
 		lines := 0
-		if err == nil && cmd.Start() == nil {
+		if err == nil && procprio.Start(cmd) == nil {
 			if c.Rows {
 				lines = e.drainRows(c, pipe)
 			} else {

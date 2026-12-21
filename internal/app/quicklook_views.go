@@ -333,7 +333,7 @@ func (m *OS) applyQuickLookDetails(msg quickLookDetailsMsg) {
 }
 
 func (ql *quickLookState) quickLookSetView(v string) {
-	if v != ql.view && ql.zoom.scale > 0 {
+	if v != ql.view && ql.zoom.Scale > 0 {
 		ql.quickLookZoomEnd()
 	}
 	ql.view, ql.viewScroll = v, 0

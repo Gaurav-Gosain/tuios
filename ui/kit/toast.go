@@ -82,8 +82,8 @@ func (t *Toasts) Push(now time.Time, n Toast) {
 	t.last = now
 	t.list = append(t.list, toastState{
 		Toast: n,
-		p:     motion.NewPresence(motion.Base),
-		slot:  motion.Presence{Dur: motion.Base, Ease: motion.InOutCubic, ExitDur: motion.Base, ExitEase: motion.InOutCubic},
+		p:     motion.ToastSpan.Presence(),
+		slot:  motion.Presence{Dur: motion.ToastSpan.In, Ease: motion.InOutCubic, ExitDur: motion.ToastSpan.Out, ExitEase: motion.InOutCubic},
 	})
 	t.promote(now)
 }

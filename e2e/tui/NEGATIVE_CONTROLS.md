@@ -23327,3 +23327,20 @@ Run on 2026-12-21 on Linux:
 | --- | --- | --- | --- |
 | The binary from main, which marks no move | `TestReviewMarksChangedWordsAndMovedBlocks` | "the review never showed the edit and the move": the moved function shows as 6 lines removed and 6 added | caught |
 | The first word diff look, with plain changed words and a navy fill on moved lines | `TestReviewMarksChangedWordsAndMovedBlocks` (256, tokyonight, latte) | "only the changed words are bold" in all three, and "a moved line is filled louder than an added one" at 256 and in tokyonight | caught |
+## Quick look keeps the picture through a zoom
+
+`TestQuickLookZoomKeepsThePicture` opens a 2400x1600 picture in quick look on
+a kitty host, zooms it in wheel steps, drags it, fits it and zooms with + and
+-. It replays the host bytes and counts the placed pictures at the end of each
+synchronized update.
+
+| Control | Fails at | Result |
+|---------|----------|--------|
+| `quickLookKeepShown` returns the new key unchanged, as on main | "a frame after the zoom showed no picture: frame 28 of 47" | **caught** |
+| this branch | 5 of 5 runs pass | passes |
+
+The unit test `TestQuickLookKeepsThePictureThroughASharpRead` fails on the same
+control at "the view placed a key with no pixels".
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookZoomKeepsThePicture$' -v .`.
