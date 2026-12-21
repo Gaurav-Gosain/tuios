@@ -62,4 +62,4 @@ replace tuios.dev/ui v0.0.0-20261220174611-185738ef5f88 => ./ui
 
 replace tuios.dev/ui/chart v0.0.0-20261220174831-ca7d2e411dac => ./ui/chart
 
-replace tuios.dev/ui/cli v0.0.0-20261220202633-2614542a6c5d => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261221002816-5a5631335018 => ./ui/cli
