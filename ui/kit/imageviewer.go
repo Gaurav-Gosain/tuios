@@ -324,7 +324,7 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 		frame := im.frameAt(f, c)
 		s, _, _ := v.geom.Now(&z)
 		if v.anim.on {
-			if !v.scaleRegion(f, c.frames[frame], frame, s, view, dst, r) {
+			if !v.scaleRegion(f, c.frames[frame], frame, s, view, src, dst, r) {
 				v.place(f, ui.Picture{Rect: dst, Clip: r, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
 			}
 		} else {
@@ -340,10 +340,13 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	}
 }
 
-func (v *ImageViewer) scaleRegion(f *ui.Frame, pic image.Image, frame int, s float64, view ZoomView, dst, clip cell.Rect) bool {
+func (v *ImageViewer) scaleRegion(f *ui.Frame, pic image.Image, frame int, s float64, view ZoomView, src image.Rectangle, dst, clip cell.Rect) bool {
 	g := &v.region
 	if g.key == "" || g.src.Empty() || g.frame != frame {
 		return false
+	}
+	if !src.In(g.src) {
+		*g = viewerRegion{key: "region", src: image.Rect(0, 0, v.im.w, v.im.h), frame: frame}
 	}
 	cw, ch := float64(v.geom.CellW), float64(v.geom.CellH)
 	x0 := float64(dst.X) + (float64(g.src.Min.X)-view.SrcX)*s/cw

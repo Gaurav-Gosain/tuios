@@ -339,3 +339,46 @@ func TestImageViewerZoomReusesThePicture(t *testing.T) {
 		t.Fatal("the zoom did not end larger than the fit")
 	}
 }
+
+// TestImageViewerZoomOutShowsTheWholeView zooms in, drags, and wheels out
+// ten notches. Every frame of the zoom out places a picture that covers the
+// whole view, not the old zoomed part shrunk on an empty box.
+func TestImageViewerZoomOutShowsTheWholeView(t *testing.T) {
+	f := viewerFrame(t, motion.Off)
+	v := &ImageViewer{Picture: grid(1600, 900), Focused: true}
+	v.Draw(f, viewerBox)
+	x, y := viewerBox.X+20, viewerBox.Y+7
+	for range 8 {
+		v.Update(wheelAt(x, y, true))
+	}
+	next(f, f.Now.Add(time.Second))
+	v.Draw(f, viewerBox)
+	v.Update(mouseAt(x, y, ui.Press, 1))
+	v.Update(mouseAt(x+6, y+3, ui.Motion, 0))
+	v.Update(mouseAt(x+6, y+3, ui.Release, 0))
+	next(f, f.Now.Add(time.Second))
+	v.Draw(f, viewerBox)
+	f.End()
+	f.Motion = motion.Full
+	next(f, f.Now.Add(time.Second))
+	v.Draw(f, viewerBox)
+	f.End()
+	for range 10 {
+		v.Update(wheelAt(x, y, false))
+	}
+	for i := range 30 {
+		next(f, f.Now.Add(16*time.Millisecond))
+		v.Draw(f, viewerBox)
+		f.End()
+		z := v.shown
+		view := v.geom.ViewOf(&z)
+		dst := cell.Rect{X: viewerBox.X + view.X, Y: viewerBox.Y + view.Y, W: view.Cols, H: view.Rows}
+		pics := f.Pictures()
+		if len(pics) == 0 {
+			t.Fatalf("frame %d of the zoom out placed no picture", i)
+		}
+		if p := pics[0].Rect; p.X > dst.X+1 || p.Y > dst.Y+1 || p.X+p.W < dst.X+dst.W-1 || p.Y+p.H < dst.Y+dst.H-1 {
+			t.Fatalf("frame %d of the zoom out places the picture at %+v, which leaves part of the view %+v empty", i, p, dst)
+		}
+	}
+}
