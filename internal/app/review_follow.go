@@ -18,6 +18,11 @@ const reviewFollowOff = "Follow off: you moved. f follows again."
 func reviewHunkKey(path string, h review.Hunk) string {
 	var b strings.Builder
 	b.WriteString(path)
+	if h.Rows > 0 {
+		b.WriteString("\x00@")
+		b.WriteString(h.Header)
+		return b.String()
+	}
 	for _, l := range h.Lines {
 		if l.Op != "context" {
 			b.WriteByte(0)

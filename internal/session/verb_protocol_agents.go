@@ -100,6 +100,8 @@ func agentWorkVerbs() map[string]verbEntry {
 				{Name: "highlight", Type: "bool", Default: "false"},
 				{Name: "origins", Type: "bool", Default: "false"},
 				{Name: "dir", Type: "string"},
+				{Name: "paged", Type: "bool", Default: "false"},
+				{Name: "page", Type: "object"},
 			},
 			returns: []verbParam{
 				{Name: "session", Type: "string"},
@@ -119,6 +121,7 @@ func agentWorkVerbs() map[string]verbEntry {
 				{Name: "truncated", Type: "bool"},
 				{Name: "notes", Type: "[]object"},
 				{Name: "authors", Type: "[]object"},
+				{Name: "page", Type: "object"},
 				{Name: "untrusted", Type: "bool"},
 			},
 			handler: (*Daemon).verbReviewDiff,

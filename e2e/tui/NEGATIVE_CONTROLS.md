@@ -23327,3 +23327,14 @@ Run on 2026-12-21 on Linux:
 | --- | --- | --- | --- |
 | The binary from main, which marks no move | `TestReviewMarksChangedWordsAndMovedBlocks` | "the review never showed the edit and the move": the moved function shows as 6 lines removed and 6 added | caught |
 | The first word diff look, with plain changed words and a navy fill on moved lines | `TestReviewMarksChangedWordsAndMovedBlocks` (256, tokyonight, latte) | "only the changed words are bold" in all three, and "a moved line is filled louder than an added one" at 256 and in tokyonight | caught |
+
+## The review pages a huge file
+
+`TestReviewPagesAHugeFile` opens the review on a 20000-line file with every
+line changed, 40000 lines of diff.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |

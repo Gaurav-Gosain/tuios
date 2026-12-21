@@ -159,6 +159,8 @@ type reviewState struct {
 	listBack      int
 	look          *reviewLook
 	hunks         map[*review.File][]*reviewHunkLook
+	pages         map[reviewPageKey]uint8
+	pageSeen      reviewPageSeen
 	origins       map[*review.File]int
 	originsOf     *reviewDiffResult
 	index         *review.Index
@@ -429,26 +431,9 @@ func (m *OS) CloseReview() {
 func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 	call := m.reviewCaller()
 	gen := m.review.gen
-	params := map[string]any{}
-	if q.Session != "" {
-		params["session"] = q.Session
-	}
-	if q.Window != "" {
-		params["window"] = q.Window
-	}
-	if q.Dir != "" {
-		params["dir"] = q.Dir
-	}
-	if q.Against != "" {
-		params["against"] = q.Against
-	} else {
-		params["origins"] = true
-		if q.Base != "" {
-			params["base"] = q.Base
-		}
-		if q.Uncommitted {
-			params["uncommitted"] = true
-		}
+	params := reviewQueryParams(q)
+	if q.Against == "" {
+		params["origins"], params["paged"] = true, true
 	}
 	return func() tea.Msg {
 		msg := ReviewDiffMsg{Gen: gen, Query: q, ProbeFan: probeFan}
@@ -468,6 +453,30 @@ func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+func reviewQueryParams(q reviewQuery) map[string]any {
+	params := map[string]any{}
+	if q.Session != "" {
+		params["session"] = q.Session
+	}
+	if q.Window != "" {
+		params["window"] = q.Window
+	}
+	if q.Dir != "" {
+		params["dir"] = q.Dir
+	}
+	if q.Against != "" {
+		params["against"] = q.Against
+	} else {
+		if q.Base != "" {
+			params["base"] = q.Base
+		}
+		if q.Uncommitted {
+			params["uncommitted"] = true
+		}
+	}
+	return params
 }
 
 func reviewDiffCall(call inboxVerbCall, params map[string]any) (*reviewDiffResult, error) {
@@ -517,7 +526,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 		prevPath = e.path
 	}
 	r.pending, r.open, r.loadErr = false, true, ""
+	prev := r.diff
 	r.diff = msg.Diff
+	r.reviewKeepPages(prev)
 	r.hunks, r.stageMarks = nil, nil
 	r.notes = msg.Diff.Notes
 	r.query = msg.Query
@@ -839,6 +850,10 @@ func (m *OS) ReviewNote(hunk bool) {
 			return
 		}
 		ln := h.Lines[row.line]
+		if ln.Op == "" {
+			m.reviewNotify("This line is still loading. Try again in a moment.", "info", m.Settings.NotificationDuration)
+			return
+		}
 		ed.lineIdx = row.line
 		ed.quote = ln.Text
 		if ln.Op == review.OpDelete {
