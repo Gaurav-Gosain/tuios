@@ -170,7 +170,7 @@ func (d *formsDemo) Update(ev ui.Event) ui.Action {
 
 func (d *formsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.now = f.Now
-	area := layout.Inset(r, 0, 0, 1, 1)
+	area := layout.Inset(r, 0, 0, 2, 1)
 	d.cols = layout.Grid(cell.Rect{X: area.X + 1, W: area.W - 3, H: 1 << 14}, 3, 30, 4, d.cols)
 	d.hs = d.hs[:0]
 	for _, p := range d.panels {

@@ -12,6 +12,7 @@ var (
 	scrollTrack = ui.DefineSlot("scroll.track", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
 	scrollHover = ui.DefineSlot("scroll.thumb.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Strong})
 	scrollDrag  = ui.DefineSlot("scroll.thumb.drag", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
+	scrollEdge  = ui.DefineSlot("scroll.edge", ui.Spec{Bg: ui.Fill, Fg: ui.Border})
 )
 
 // Scroll is a scrolled view with a thin bar at its right edge. The bar shows
@@ -30,9 +31,15 @@ type Scroll struct {
 
 // Draw lays out the view in r, calls content with the rect to draw in and
 // the first line to show, and draws the bar. The content rect is one column
-// narrower while the bar shows.
+// narrower and one row shorter while the bar shows. The spare row is the
+// edge: a faint rule while more content is below, blank at the end.
 func (s *Scroll) Draw(f *ui.Frame, r cell.Rect, content func(f *ui.Frame, r cell.Rect, first int)) {
-	s.SetSize(s.Content, r.H)
+	edge := s.Content > r.H && r.H > 2
+	if edge {
+		s.SetSize(s.Content, r.H-1)
+	} else {
+		s.SetSize(s.Content, r.H)
+	}
 	at := s.Shown(f.Now, f.Motion)
 	if t, ok := s.Next(f.Now); ok {
 		f.Wake(t)
@@ -41,15 +48,38 @@ func (s *Scroll) Draw(f *ui.Frame, r cell.Rect, content func(f *ui.Frame, r cell
 	if s.Overflows() && r.W > 1 {
 		view.W--
 	}
+	if edge {
+		view.H--
+	}
 	s.view = view
 	f.Region(hit.Region{Rect: r, ID: s.ID, Kind: hit.Area, Focusable: true})
 	content(f, view, int(at+0.5))
+	if edge {
+		drawEdge(f, view.X, view.X+view.W, r.Y+r.H-1, at < float64(s.Max())-0.5)
+	}
 	s.track = cell.Rect{X: r.X + r.W - 1, Y: r.Y, W: 1, H: r.H}
 	if view.W == r.W {
 		s.track = cell.Rect{}
 		return
 	}
 	drawBar(f, s.track, &s.Scroll, at, s.drag, s.ID.Sub(0))
+}
+
+func drawEdge(f *ui.Frame, x0, x1, y int, more bool) {
+	g, ok := lookRule(f)
+	switch {
+	case !more:
+		g = ' '
+	case !ok:
+		g = '╌'
+		if f.Glyph.Rule < 0x80 {
+			g = f.Glyph.Rule
+		}
+	}
+	st := f.Style(scrollEdge, 0)
+	for x := x0; x < x1; x++ {
+		f.Set(x, y, g, st)
+	}
 }
 
 func drawBar(f *ui.Frame, r cell.Rect, sc *behavior.Scroll, at float64, drag bool, id hit.ID) {
