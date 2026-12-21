@@ -58,7 +58,8 @@ func (m *OS) emptyPanel(kind, title string, preferredWidth, rows int, message st
 			f.TextCut(center(min(ui.Width(d), r.W)), y+1+i, d, f.Style(ui.TextMuted, 0), r.W)
 		}
 		h := kit.Hint{Key: overlay.HintKey(hint.Key), Label: hint.Label}
-		kit.DrawHint(f, center(kit.HintWidth(h)), y+2+len(wrapped), h)
+		look := kit.HintLookOf(f)
+		kit.DrawHintAs(f, center(kit.HintWidthAs(h, look)), y+2+len(wrapped), h, look)
 	})
 	return content, geo, nil
 }
