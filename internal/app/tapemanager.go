@@ -370,7 +370,7 @@ func (m *OS) RenderTapeManager() string {
 		lines = append(lines,
 			dim("Name this tape"),
 			"",
-			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(chromekit.Sigil())+
+			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(chromekit.FieldSigil())+
 				m.tapeNameField(max(width-4, 1), bg, pal.Fg))
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "save"}, {Key: "esc", Label: "cancel"}}
 

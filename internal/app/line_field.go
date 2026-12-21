@@ -42,7 +42,7 @@ func cleanName(text string) string {
 
 func fieldRow(l *textedit.Line, width int, bg color.Color, pal chromekit.Palette) string {
 	head := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())
+		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.FieldSigil())
 	if lo, hi, ok := l.Selection(); ok {
 		return head + overlay.FieldLineSelect(l.String(), l.Caret(), lo, hi, max(width-4, 1), bg, pal.Fg,
 			pal.Selected, chromekit.Readable(pal.Fg, pal.Selected))

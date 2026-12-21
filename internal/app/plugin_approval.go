@@ -256,7 +256,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	field := fieldTail(printableRunes(st.typed), max(width-4, 1))
 	body = append(body, chromekit.Fill(
 		overlay.Style(bg).Render(" ")+
-			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())+
+			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.FieldSigil())+
 			overlay.Style(bg).Foreground(pal.Fg).Render(field)+
 			overlay.Cursor(" ", bg, pal.Fg), width, bg))
 	note, ink := "Not now leaves it off. You can answer later with tuios plugins approve.", pal.FgMute

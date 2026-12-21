@@ -210,7 +210,7 @@ func (m *OS) navigatorCount(rows []navRow) string {
 func (m *OS) navigatorSearchLine(width int, bg color.Color, pal chromekit.Palette) string {
 	nav := &m.navigator
 	st := overlay.Style(bg)
-	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.Sigil())
+	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.FieldSigil())
 	room := max(width-3, 1)
 	query := nav.list.Query.String()
 	switch {

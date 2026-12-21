@@ -32,7 +32,7 @@ func (m *OS) renameCaretCol(inner int) int {
 			at = s[c : c+n]
 		}
 	}
-	return 1 + ansi.StringWidth(chromekit.Sigil()) + overlay.FieldCaretCol(before, at, max(inner-4, 1))
+	return 1 + ansi.StringWidth(chromekit.FieldSigil()) + overlay.FieldCaretCol(before, at, max(inner-4, 1))
 }
 
 func (m *OS) renderRenameDialog() (string, overlay.Geometry, int, int, bool) {

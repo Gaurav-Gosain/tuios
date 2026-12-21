@@ -115,6 +115,14 @@ func SigilMark() string {
 	if CurrentLook().Select != token.SelectDefault {
 		return " "
 	}
+	return fieldMark()
+}
+
+// FieldSigil is the mark and space before a text field. A style that drops
+// the row marker keeps it: it says where typing goes.
+func FieldSigil() string { return fieldMark() + " " }
+
+func fieldMark() string {
 	def := "›"
 	if UseASCII() {
 		def = ">"
