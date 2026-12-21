@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"tuios.dev/ui/kit"
 )
 
 // TestQuickLookKeepsThePictureThroughASharpRead zooms a picture, lets the
@@ -29,8 +30,8 @@ func TestQuickLookKeepsThePictureThroughASharpRead(t *testing.T) {
 		t.Fatalf("a ready key was replaced: got %+v", got.key)
 	}
 
-	ql.zoom.scale = 2
-	g := quickLookZoomGeom{availW: 100, availH: 30, cw: 8, ch: 16, bw: 2400, bh: 1600, fit: 0.25}
+	ql.zoom.Scale = 2
+	g := quickLookZoomGeom{kit.ZoomBox{Cols: 100, Rows: 30, CellW: 8, CellH: 16, PicW: 2400, PicH: 1600, Fit: 0.25}}
 	if m.quickLookSharpRead(g) == nil {
 		t.Fatal("a zoom past the picture's pixels asked for no sharper read")
 	}

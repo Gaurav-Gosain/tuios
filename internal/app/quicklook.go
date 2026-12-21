@@ -1268,10 +1268,10 @@ func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, 
 		}
 		return quickLookPic{ok: true, key: k, x: x, y: y, cols: cols, rows: rows}
 	}
-	if m.quickLook.zoom.scale > 0 {
+	if m.quickLook.zoom.Scale > 0 {
 		if g, ok := m.quickLookZoomGeomAt(w, h); ok {
 			z := &m.quickLook.zoom
-			v, _, _ := g.view(z.scale, z.ox, z.oy)
+			v, _, _ := g.view(z.Scale, z.X, z.Y)
 			return m.quickLookKeepShown(r, m.quickLookZoomPic(r.img, cols, rows, v))
 		}
 	}
@@ -1430,7 +1430,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		if zoom {
 			h = m.quickLookZoomHints(h, config.TableQuickLookInside)
 		}
-		if ql.zoom.scale > 0 {
+		if ql.zoom.Scale > 0 {
 			h = add(h, first(in("full_size")), "full size")
 			return add(h, closeKey, "close")
 		}
@@ -1537,7 +1537,7 @@ func (m *OS) QuickLookInside() bool { return m.quickLook.open && m.quickLook.ins
 // file with nothing to move through.
 func (m *OS) QuickLookGoInside() bool {
 	ql := &m.quickLook
-	if !ql.open || !quickLookMoves(ql.res) && !ql.quickLookOffMain() && ql.zoom.scale <= 0 {
+	if !ql.open || !quickLookMoves(ql.res) && !ql.quickLookOffMain() && ql.zoom.Scale <= 0 {
 		return false
 	}
 	ql.inside = true
