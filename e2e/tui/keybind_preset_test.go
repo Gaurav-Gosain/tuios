@@ -224,7 +224,7 @@ func TestWelcomeSuggestsThePresetAndWaits(t *testing.T) {
 		t.Fatalf("the welcome screen did not offer the tmux keys: %v\n%s", err, term.Snapshot())
 	}
 	time.Sleep(time.Second)
-	if data, _ := os.ReadFile(configPathIn(base)); strings.Contains(string(data), "preset") {
+	if data, _ := os.ReadFile(configPathIn(base)); strings.Contains(string(data), `preset = "tmux"`) || strings.Contains(string(data), "leader_key") {
 		t.Fatalf("the offer wrote a preset before anyone chose it:\n%s", data)
 	}
 

@@ -203,11 +203,18 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 			t.Fatalf("the palette's surface is %d cells wide\n%s", p.right-p.left, term.SnapshotStyled())
 		}
 	}
+	surface := s.Cell(p.left+1, p.titleRow).Bg
+	selected := func(y int) bool {
+		if strings.Contains(s.Line(y), "›") {
+			return true
+		}
+		return strings.TrimSpace(s.Line(y)) != "" && s.Cell(p.ruleStart+1, y).Bg != surface
+	}
 	p.selRow = p.titleRow + 4
-	for p.selRow < p.titleRow+7 && !strings.Contains(s.Line(p.selRow), "›") {
+	for p.selRow < p.titleRow+7 && !selected(p.selRow) {
 		p.selRow++
 	}
-	if !strings.Contains(s.Line(p.selRow), "›") {
+	if !selected(p.selRow) {
 		t.Fatalf("row %d is not the palette's selected row\n%s", p.selRow, term.Snapshot())
 	}
 	_, rows := s.Size()

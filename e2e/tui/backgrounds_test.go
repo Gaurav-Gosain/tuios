@@ -12,8 +12,10 @@ import (
 func openBackgrounds(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	openSettings(t, term)
-	if err := term.SendKeys("]"); err != nil {
-		t.Fatalf("next tab: %v", err)
+	for range 2 {
+		if err := term.SendKeys("]"); err != nil {
+			t.Fatalf("next tab: %v", err)
+		}
 	}
 	if err := term.WaitForText("All surfaces", uiTimeout); err != nil {
 		t.Fatalf("the Backgrounds tab did not open: %v\n%s", err, term.Snapshot())

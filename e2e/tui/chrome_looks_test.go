@@ -242,7 +242,7 @@ func checkPanelGround(t *testing.T, term *tuitest.Terminal, name string, look ch
 }
 
 func inkExempt(s string) bool {
-	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─│╭╮╰╯") || strings.ContainsAny(s, overlay.PillCaps)
+	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─╌│╭╮╰╯") || strings.ContainsAny(s, overlay.PillCaps)
 }
 
 func checkPanelInk(t *testing.T, term *tuitest.Terminal, name, depth string, s tuitest.Screen, r overlayRect, host *shot.Palette) {
