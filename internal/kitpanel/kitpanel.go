@@ -64,6 +64,9 @@ func BodyY(title, field, tabs, boxed bool) int {
 	y := 2 + 2*t
 	if field {
 		y = 6 + t
+		if title && titleInEdge(boxed) {
+			y = 5
+		}
 	}
 	return y + tabRows(tabs) - edge(boxed) + protoAir()
 }
@@ -112,7 +115,10 @@ func Boxed(pal chromekit.Palette) bool {
 // FieldY is the row of the search field.
 func (p Panel) FieldY() int {
 	t := 3
-	if p.Title != "" && !titleInEdge(p.Boxed) {
+	switch {
+	case p.Title != "" && titleInEdge(p.Boxed):
+		t = 2
+	case p.Title != "":
 		t = 4
 	}
 	return t + tabRows(len(p.Tabs) > 0) - edge(p.Boxed) + protoAir()
