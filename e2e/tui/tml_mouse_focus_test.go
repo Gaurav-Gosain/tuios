@@ -132,8 +132,9 @@ func TestTMLWheelScrollsAnUnfocusedSurface(t *testing.T) {
 	saveTMLFrame(t, term, "wheel-unfocused")
 }
 
-// TestTMLHoverMarksTheButton moves the pointer over a button and off it. The
-// button changes its look under the pointer and goes back after.
+// TestTMLHoverMarksTheButton moves the pointer over a button and off it while
+// the shell has the focus. The button changes its look under the pointer and
+// goes back after.
 func TestTMLHoverMarksTheButton(t *testing.T) {
 	const sess = "e2e-tmlhover"
 	term, base, doc := tmlProbeSession(t, sess, 120, 36, "TERM=xterm-256color", "COLORTERM=truecolor")
@@ -141,6 +142,10 @@ func TestTMLHoverMarksTheButton(t *testing.T) {
 		t.Fatalf("tml show --pane: %v\n%s", err, out)
 	}
 	waitProbe(t, term, "docked surface")
+	if !strings.Contains(term.Screen().Text(), "Window mode") {
+		leaveTerminalMode(t, term)
+	}
+	mouseClick(t, term, 5, 10, tuitest.MouseLeft, 0)
 	col, row := tmlLocate(t, term, "Add one")
 	bg := func() string { return fmt.Sprint(term.Screen().Cell(col+1, row).Bg) }
 	rest := bg()
