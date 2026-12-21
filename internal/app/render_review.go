@@ -889,8 +889,11 @@ func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 	if cursor && st.Focused && (row.kind != reviewRowNote || row.first) {
 		mark = chromekit.SigilMark()
 	} else if row.kind == reviewRowLine && d.file != nil {
-		if ln := d.file.Hunks[row.hunk].Lines[row.line]; ln.Op != "context" && ln.Origin > 0 {
+		switch ln := d.file.Hunks[row.hunk].Lines[row.line]; {
+		case ln.Op != "context" && ln.Origin > 0:
 			mark, markInk = reviewAuthorBar(), d.m.review.reviewAuthorInk(ln.Origin, pal)
+		case ln.Moved > 0:
+			mark, markInk = reviewAuthorBar(), d.look.dv.MoveInk()
 		}
 	}
 	markCell := func(bg color.Color) string {
