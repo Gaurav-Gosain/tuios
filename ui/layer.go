@@ -35,16 +35,21 @@ const (
 	blendColour = iota
 	blendNewCross
 	blendOldCross
+	blendSame
 )
+
+const crossAt = blendSteps / 4
 
 // Blend shows what was drawn in l since Layer at opacity alpha over what
 // was under it: alpha 1 leaves the new cells, 0 puts the old ones back.
-// Backgrounds mix over the whole range. Glyphs never mix: below one half
-// every cell shows its old glyph, gone by one quarter, and from one half
-// every cell shows its new glyph, fading in. So the text of the two layers
-// is never spliced together, and the text under an opening layer leaves
-// at once. At 16 colours and below nothing can mix, so the new cells show
-// from alpha one half.
+// Backgrounds mix over the whole range. A cell that keeps its glyph, such
+// as page text under a scrim, keeps it at every alpha and mixes its ink.
+// Other glyphs never mix: below one quarter every cell shows its old glyph,
+// and from one quarter every cell shows its new glyph. Ink fades from full
+// to half toward the switch. So the text of the two layers is never
+// spliced together, the text under an opening layer leaves in its first
+// frame, and at no alpha is the layer blank. At 16 colours and below nothing can mix, so the new
+// cells show from alpha one half.
 func (f *Frame) Blend(l Layer, alpha float64) {
 	k := int(alpha*blendSteps + 0.5)
 	if k >= blendSteps || l.r.Empty() || l.at+l.r.W*l.r.H > len(f.under) {
@@ -72,11 +77,16 @@ func (f *Frame) Blend(l Layer, alpha float64) {
 				continue
 			}
 			mode := uint8(blendColour)
-			if 2*k >= blendSteps {
+			switch {
+			case was.Rune == now.Rune && was.Width == now.Width && was.Flags == now.Flags:
+				if !blank(now) {
+					mode = blendSame
+				}
+			case k >= crossAt:
 				if !blank(now) {
 					mode = blendNewCross
 				}
-			} else {
+			default:
 				if !blank(was) {
 					mode = blendOldCross
 				}
@@ -107,14 +117,26 @@ func (f *Frame) blendStyle(key blendKey) uint16 {
 	case blendColour:
 		src, s = n, a
 	case blendNewCross:
-		src, s = n, 2*a-1
+		src, s = n, 0.5+0.5*float64(int(key.k)-crossAt)/float64(blendSteps-crossAt)
 	case blendOldCross:
-		src, s = o, max(0, 1-4*a)
+		src, s = o, 0.5+0.5*float64(crossAt-int(key.k))/crossAt
 	}
-	if key.mode != blendColour {
+	switch key.mode {
+	case blendSame:
+		if 2*int(key.k) < blendSteps {
+			out = o
+		}
+	case blendNewCross, blendOldCross:
 		out = src
 	}
-	out.Fg = f.out(token.Mix(bg, f.shown(src.Fg, f.inkRGB), s))
+	switch key.mode {
+	case blendSame:
+		out.Fg = f.out(token.Mix(f.shown(o.Fg, f.inkRGB), f.shown(n.Fg, f.inkRGB), a))
+	case blendColour:
+		out.Fg = f.out(token.Mix(bg, f.shown(src.Fg, f.inkRGB), s))
+	default:
+		out.Fg = f.out(lift(bg, f.shown(src.Fg, f.inkRGB), f.shown(src.Bg, f.ground), s))
+	}
 	if o.Bg == cell.Default && n.Bg == cell.Default {
 		out.Bg = cell.Default
 	} else {
@@ -126,6 +148,14 @@ func (f *Frame) blendStyle(key blendKey) uint16 {
 	id := tab.Style(out)
 	f.blends[key] = id
 	return id
+}
+
+func lift(bg, fg, ground token.RGB, s float64) token.RGB {
+	ch := func(b, f, g uint8) uint8 {
+		v := float64(b) + s*(float64(f)-float64(g))
+		return uint8(min(max(v, 0), 255) + 0.5)
+	}
+	return token.RGB{R: ch(bg.R, fg.R, ground.R), G: ch(bg.G, fg.G, ground.G), B: ch(bg.B, fg.B, ground.B)}
 }
 
 func blank(c cell.Cell) bool { return (c.Rune == ' ' || c.Rune == 0) && c.Flags == 0 && c.Width == 1 }

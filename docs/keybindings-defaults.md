@@ -1042,6 +1042,9 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |
 |  | `toggle_shared_borders` | Toggle shared borders between neighbouring panes |
+|  | `url_copy` | Link: copy the web link under the pointer |
+|  | `url_forward` | Link: forward the port of the link under the pointer from the machine of its pane |
+|  | `url_open` | Link: open the web link under the pointer, through a forward for a pane on another machine |
 |  | `use_keyboard_controls` | Use keyboard controls: the leader key and window mode |
 |  | `use_simple_controls` | Use simple controls: buttons on the dock, no window mode |
 |  | `workspace_pill_switch` | Switch to workspace |

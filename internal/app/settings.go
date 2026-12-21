@@ -330,6 +330,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.link_opener"),
 			opt("appearance.link_forward"),
 			opt("appearance.link_forward_ask"),
+			opt("appearance.port_detect"),
 			opt("appearance.session_colors"),
 			opt("appearance.session_border"),
 			opt("appearance.session_agent_title"),

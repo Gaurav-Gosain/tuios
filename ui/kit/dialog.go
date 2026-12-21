@@ -1,10 +1,13 @@
 package kit
 
 import (
+	"time"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -260,3 +263,6 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 		d.fd.end(f, m.Alpha)
 	}
 }
+
+// Open shows the dialog from now.
+func (x *Dialog) Open(now time.Time) { x.open(now, motion.DialogSpan) }

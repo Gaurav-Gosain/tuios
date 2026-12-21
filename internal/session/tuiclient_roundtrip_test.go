@@ -2,23 +2,17 @@ package session
 
 import (
 	"net"
+	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// TestSendAndWaitResponseSerializesSharedTypes reproduces the response-misrouting
-// bug: two concurrent round-trips that await the same response type
-// ({MsgSessionList, MsgError}) both register their channel under that type in
-// pendingResponses, so the second overwrites the first and the daemon's replies
-// route to the wrong waiter (or orphan one until its timeout).
-//
-// The fix keeps at most one round-trip outstanding, so a shared response type is
-// never contended. The daemon here holds each reply until released, letting the
-// test observe how many round-trips reach the wire concurrently: exactly one when
-// serialized, two under the old type-keyed collision.
-func TestSendAndWaitResponseSerializesSharedTypes(t *testing.T) {
+// TestConcurrentRoundTripsGetTheirOwnReplies runs two round-trips that await
+// the same response type at once. Replies carry the request id, so both go
+// out together and each waiter gets its own reply, even when the daemon
+// answers them in reverse order.
+func TestConcurrentRoundTripsGetTheirOwnReplies(t *testing.T) {
 	server, client := net.Pipe()
 	defer server.Close()
 
@@ -26,33 +20,18 @@ func TestSendAndWaitResponseSerializesSharedTypes(t *testing.T) {
 	c.StartReadLoop()
 	defer c.Close()
 
-	var inFlight atomic.Int32
-	arrived := make(chan int32, 4)
-	release := make(chan struct{}, 4)
-	var writeMu sync.Mutex
-
+	type req struct {
+		typ MessageType
+		id  uint64
+	}
+	arrived := make(chan req, 4)
 	go func() {
 		for {
 			m, err := ReadMessage(server)
 			if err != nil {
 				return
 			}
-			arrived <- inFlight.Add(1)
-			go func(reqType MessageType, reqID uint64) {
-				<-release
-				marker := "list"
-				if reqType == MsgKill {
-					marker = "kill"
-				}
-				resp, _ := NewMessage(MsgSessionList, &SessionListPayload{
-					Sessions: []SessionInfo{{Name: marker}},
-				})
-				resp.ReqID = reqID
-				writeMu.Lock()
-				_ = WriteMessage(server, resp)
-				writeMu.Unlock()
-				inFlight.Add(-1)
-			}(m.Type, m.ReqID)
+			arrived <- req{m.Type, m.ReqID}
 		}
 	}()
 
@@ -61,7 +40,6 @@ func TestSendAndWaitResponseSerializesSharedTypes(t *testing.T) {
 		err  error
 	}
 	results := make(chan result, 2)
-
 	roundTrip := func(reqType MessageType, want string) {
 		msg, err := NewMessage(reqType, &KillPayload{SessionName: want})
 		if err != nil {
@@ -88,28 +66,28 @@ func TestSendAndWaitResponseSerializesSharedTypes(t *testing.T) {
 	go roundTrip(MsgKill, "kill")
 	go roundTrip(MsgList, "list")
 
-	select {
-	case n := <-arrived:
-		if n != 1 {
-			t.Fatalf("first arrival saw in-flight=%d, want 1", n)
+	var reqs []req
+	for range 2 {
+		select {
+		case r := <-arrived:
+			reqs = append(reqs, r)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("only %d of 2 round-trips reached the daemon before any reply; they ran one at a time", len(reqs))
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("no request reached the daemon")
 	}
 
-	select {
-	case n := <-arrived:
-		t.Fatalf("two round-trips outstanding at once (in-flight=%d); responses can misroute", n)
-	case <-time.After(300 * time.Millisecond):
+	var writeMu sync.Mutex
+	for _, r := range slices.Backward(reqs) {
+		marker := "list"
+		if r.typ == MsgKill {
+			marker = "kill"
+		}
+		resp, _ := NewMessage(MsgSessionList, &SessionListPayload{Sessions: []SessionInfo{{Name: marker}}})
+		resp.ReqID = r.id
+		writeMu.Lock()
+		_ = WriteMessage(server, resp)
+		writeMu.Unlock()
 	}
-
-	release <- struct{}{}
-	select {
-	case <-arrived:
-	case <-time.After(2 * time.Second):
-		t.Fatal("second request never reached the daemon after releasing the first")
-	}
-	release <- struct{}{}
 
 	got := map[string]bool{}
 	for range 2 {

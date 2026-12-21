@@ -104,6 +104,9 @@ func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS, tea.Cmd) {
+	if o.QueueSwitchKey(msg) {
+		return o, nil
+	}
 	if typeIntoRailPane(msg, o) {
 		return o, nil
 	}

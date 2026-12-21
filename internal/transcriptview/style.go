@@ -74,12 +74,12 @@ func styleHunk(file string, lines []DiffLine, spans bool) int {
 		if p.Left < 0 || p.Right < 0 || p.Left == p.Right {
 			continue
 		}
-		o, w := diffview.Changed(lines[p.Left].Text, lines[p.Right].Text)
-		if !o.Empty() {
-			lines[p.Left].Words = []Range{{S: units[p.Left].at(o.Start), E: units[p.Left].at(o.End)}}
+		o, w := diffview.Words(lines[p.Left].Text, lines[p.Right].Text)
+		for _, r := range o {
+			lines[p.Left].Words = append(lines[p.Left].Words, Range{S: units[p.Left].at(r.Start), E: units[p.Left].at(r.End)})
 		}
-		if !w.Empty() {
-			lines[p.Right].Words = []Range{{S: units[p.Right].at(w.Start), E: units[p.Right].at(w.End)}}
+		for _, r := range w {
+			lines[p.Right].Words = append(lines[p.Right].Words, Range{S: units[p.Right].at(r.Start), E: units[p.Right].at(r.End)})
 		}
 	}
 	if !spans || !diffview.Enabled {

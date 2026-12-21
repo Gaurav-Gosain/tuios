@@ -22,6 +22,9 @@ var markPNG []byte
 //go:embed media/mark.webp
 var markWebP []byte
 
+//go:embed media/folds.jpg
+var foldsJPEG []byte
+
 func init() {
 	register(Page{Name: "media", Order: 26, New: newMediaDemo})
 }
@@ -140,6 +143,12 @@ func newMediaDemo() Demo {
 			photo.Draw(f, r)
 		}},
 		photo.Update, func(on bool) { photo.Focused = on })
+
+	viewer := &kit.ImageViewer{ID: hit.Key("gallery.viewer"), Name: "viewer", Data: foldsJPEG,
+		Alt: "Folded rock layers in the Aladaghlar Mountains of Iran, photographed from the International Space Station"}
+	d.add(panel{title: "Image viewer", note: "wheel zooms · drag moves · 0 fits", rows: func(int) int { return 16 },
+		draw: func(f *ui.Frame, r cell.Rect) { viewer.Draw(f, r) }},
+		viewer.Update, func(on bool) { viewer.Focused = on })
 
 	png := &kit.Image{Data: markPNG, Alt: "The tuios mark", Caption: "PNG"}
 	webp := &kit.Image{Data: markWebP, Alt: "The tuios mark", Caption: "WebP"}

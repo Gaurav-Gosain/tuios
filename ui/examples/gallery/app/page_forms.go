@@ -160,6 +160,11 @@ func (d *formsDemo) Update(ev ui.Event) ui.Action {
 	if d.modal != nil {
 		return d.modal(ev)
 	}
+	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Wheel {
+		if a := d.ring.update(ev); a.Used() {
+			return a
+		}
+	}
 	if ev.Kind == ui.MouseEvent || ev.Is("pgup", "pgdown") {
 		if a := d.scroll.Update(ev); a.Used() {
 			return a

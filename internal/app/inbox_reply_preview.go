@@ -119,6 +119,13 @@ func (m *OS) replyPreviewer() *replyPreview {
 	return m.replyPreview
 }
 
+func (p *replyPreview) ready(k previewKey) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, up := p.hostID[k]
+	return up || p.pics[k].sendable()
+}
+
 func (p *replyPreview) Mode() composer.PreviewMode {
 	m := p.m
 	if m.replyPixelsReady() {

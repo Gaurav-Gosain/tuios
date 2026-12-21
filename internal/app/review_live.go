@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
 const reviewLiveGap = 150 * time.Millisecond
@@ -19,7 +21,10 @@ const reviewLiveCostShare = 4
 
 const reviewLiveHold = 300 * time.Millisecond
 
-const reviewLiveMax = 256
+const (
+	reviewLiveMax  = 256
+	reviewLiveDirs = 2048
+)
 
 type reviewLive struct {
 	mu   sync.Mutex
@@ -95,9 +100,27 @@ func (m *OS) reviewLiveSync() tea.Cmd {
 	r.live.key = key
 	gen := r.gen
 	lv := &m.reviewLive
+	root := ""
+	if r.diff != nil {
+		root = r.diff.Worktree
+	}
 	return func() tea.Msg {
 		ok := lv.retarget(gen, key, dirs, files)
+		if ok {
+			lv.widen(gen, key, reviewTrackedDirs(root, dirs))
+		}
 		return ReviewLiveReadyMsg{Gen: gen, Key: key, OK: ok}
+	}
+}
+
+func (lv *reviewLive) widen(gen uint64, key string, dirs []string) {
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.set == nil || lv.gen != gen || lv.key != key {
+		return
+	}
+	for _, dir := range dirs {
+		_ = lv.set.Add(dir)
 	}
 }
 
@@ -351,4 +374,39 @@ func absInt(n int) int {
 		return -n
 	}
 	return n
+}
+
+func reviewTrackedDirs(root string, have []string) []string {
+	if root == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := review.Git(ctx, root, nil, "ls-tree", "-r", "-d", "-z", "--name-only", "HEAD")
+	if err != nil {
+		return nil
+	}
+	seen := make(map[string]bool, len(have))
+	for _, d := range have {
+		seen[d] = true
+	}
+	var rel []string
+	for p := range strings.SplitSeq(out, "\x00") {
+		if p != "" {
+			rel = append(rel, p)
+		}
+	}
+	slices.SortStableFunc(rel, func(a, b string) int { return strings.Count(a, "/") - strings.Count(b, "/") })
+	var dirs []string
+	for _, p := range rel {
+		if len(have)+len(dirs) >= reviewLiveDirs {
+			break
+		}
+		d := filepath.Join(root, filepath.FromSlash(p))
+		if !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
 }

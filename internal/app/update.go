@@ -229,6 +229,8 @@ type ClientEvent struct {
 	DirEnv session.DirEnvPayload
 	// KeepAwake is the push behind a "keep-awake" event.
 	KeepAwake session.KeepAwakePayload
+	// PortSeen is the push behind a "port-seen" event.
+	PortSeen session.PortSeenPayload
 	// Prompt is the push behind a "prompt" event.
 	Prompt session.PromptPayload
 	// Attach is the client's attach generation when a session's own event
@@ -400,6 +402,7 @@ func (m *OS) Init() tea.Cmd {
 		listenForFileChange(m.stopSignal(), m.fileWatchChan(), time.Time{}),
 		listenNvimNavigationUntil(m.stopSignal(), m.ensureNvimNavigationChan()),
 		listenDnDUntil(m.stopSignal(), m.ensureDnDInbox()),
+		listenPanePrimesUntil(m.stopSignal(), m.ensurePanePrimeChan()),
 	}
 
 	if cmd := m.sixelProbe(); cmd != nil {
@@ -550,6 +553,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return DirEnvMsg{Payload: event.DirEnv}
 	case "keep-awake":
 		return KeepAwakeMsg{Payload: event.KeepAwake}
+	case "port-seen":
+		return PortSeenMsg{Payload: event.PortSeen}
 	case "prompt":
 		return PromptMsg{Payload: event.Prompt}
 	case "paste-refused":
@@ -1433,13 +1438,13 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.attachScreens = msg.Screens
 			open := m.finishHostOpen(msg)
 			m.attachScreens = nil
-			return m, tea.Batch(cmd, open, m.startPaneLoads())
+			return m, tea.Batch(cmd, open, m.startPaneLoads(), m.takeSwitchKeys())
 		}
 		if msg.Switched {
 			m.attachScreens = msg.Screens
 			m.finishHostSwitch(msg)
 			m.attachScreens = nil
-			return m, tea.Batch(cmd, m.startPaneLoads())
+			return m, tea.Batch(cmd, m.startPaneLoads(), m.takeSwitchKeys())
 		}
 		if msg.Err != nil {
 			m.ShowNotification("Create failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
@@ -1846,6 +1851,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case KeepAwakeMsg:
 		m.handleKeepAwake(msg.Payload)
 		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
+
+	case PortSeenMsg:
+		return m, tea.Batch(m.notePortSeen(msg.Payload), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+
+	case portForwardDoneMsg:
+		return m, m.portForwardDone(msg)
 
 	case keepAwakeSetMsg:
 		m.handleKeepAwakeSet(msg)
@@ -2298,6 +2309,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case paneLoadedMsg:
 		return m, m.handlePaneLoaded(msg)
+
+	case panePrimedMsg:
+		return m, m.handlePanePrimed(msg)
 
 	case InboxRewatchMsg:
 		return m, tea.Batch(m.restartInboxWatch(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))

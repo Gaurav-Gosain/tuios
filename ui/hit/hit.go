@@ -63,6 +63,12 @@ const (
 	CursorText
 	CursorResizeH
 	CursorResizeV
+	// CursorGrab is a picture or a surface that a drag moves.
+	CursorGrab
+	// CursorGrabbing is a drag that moves a picture or a surface.
+	CursorGrabbing
+	// CursorZoomIn is a picture that the wheel zooms.
+	CursorZoomIn
 )
 
 // String is the OSC 22 name of the cursor.
@@ -76,6 +82,12 @@ func (c Cursor) String() string {
 		return "ew-resize"
 	case CursorResizeV:
 		return "ns-resize"
+	case CursorGrab:
+		return "grab"
+	case CursorGrabbing:
+		return "grabbing"
+	case CursorZoomIn:
+		return "zoom-in"
 	}
 	return "default"
 }

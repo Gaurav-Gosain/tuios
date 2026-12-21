@@ -21,24 +21,36 @@ var (
 // it. The zero value is closed.
 type Overlay struct {
 	p      motion.Presence
+	span   motion.Span
 	opened bool
+	still  bool
 	last   time.Time
 }
 
 func (o *Overlay) now() time.Time { return o.last }
 
-// Open shows the overlay from now.
-func (o *Overlay) Open(now time.Time) {
-	if o.p.Dur == 0 {
-		o.p = motion.NewPresence(motion.Fast)
+// Open shows the overlay from now, with the popover motion.
+func (o *Overlay) Open(now time.Time) { o.open(now, motion.PopoverSpan) }
+
+func (o *Overlay) open(now time.Time, s motion.Span) {
+	o.span = s
+	switch {
+	case o.still:
+		o.p = motion.Presence{}
+	case o.p.Dur != s.In:
+		o.p = s.Presence()
 	}
 	o.opened = true
 	o.p.Show(now)
 }
 
-// Close starts the exit motion. Visible stays true until it ends.
+// Close starts the exit motion. Visible stays true until it ends. With
+// motion off the overlay goes at once.
 func (o *Overlay) Close(now time.Time) {
 	o.opened = false
+	if o.still {
+		o.p = motion.Presence{}
+	}
 	o.p.Hide(now)
 }
 
@@ -51,6 +63,7 @@ func (o *Overlay) Visible(now time.Time) bool { return o.opened || o.p.Visible(n
 
 func (o *Overlay) frame(f *ui.Frame) motion.Frame {
 	o.last = f.Now
+	o.still = f.Motion == motion.Off
 	if t, ok := o.p.Next(f.Now); ok {
 		f.Wake(t)
 	}
@@ -68,10 +81,14 @@ func rise(m motion.Frame) int {
 }
 
 func surface(f *ui.Frame, r cell.Rect) ui.Ctx {
-	return raise(f, r, true)
+	return raiseCard(f, r, true, true)
 }
 
 func raise(f *ui.Frame, r cell.Rect, shadow bool) ui.Ctx {
+	return raiseCard(f, r, shadow, false)
+}
+
+func raiseCard(f *ui.Frame, r cell.Rect, shadow, solid bool) ui.Ctx {
 	if f.Flat() {
 		f.Float()
 		return Card(f, r, token.Overlay)
@@ -84,10 +101,10 @@ func raise(f *ui.Frame, r cell.Rect, shadow bool) ui.Ctx {
 		drawFrame(f, r)
 		f.Float()
 	case shadow:
-		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, solid)
 		f.Shadow(r)
 	default:
-		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, solid)
 		f.Float()
 	}
 	f.Clip(r)
@@ -104,7 +121,7 @@ func panel(f *ui.Frame, r cell.Rect) ui.Ctx {
 	if f.Look.Framed() {
 		drawFrame(f, r)
 	} else {
-		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, false)
 	}
 	return prev
 }
@@ -161,7 +178,7 @@ func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
 	}
 }
 
-func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color) {
+func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color, solid bool) {
 	tab := f.Buf.Tab
 	top, bot := f.Glyph.LipTop, f.Glyph.LipBottom
 	for _, e := range [2]struct {
@@ -171,11 +188,27 @@ func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color) {
 		if e.y < 0 || e.y >= f.Buf.H {
 			continue
 		}
+		if solid && glyphsIn(f.Buf, e.y, max(r.X, 0), min(r.X+r.W, f.Buf.W)) {
+			st := tab.Style(cell.Style{Bg: fill})
+			for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
+				f.Buf.Set(x, e.y, cell.Cell{Rune: ' ', Width: 1, Style: st})
+			}
+			continue
+		}
 		for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
 			under := tab.StyleOf(f.Buf.At(x, e.y).Style).Bg
 			f.Buf.Set(x, e.y, cell.Cell{Rune: uint32(e.g), Width: 1, Style: tab.Style(cell.Style{Fg: fill, Bg: under})})
 		}
 	}
+}
+
+func glyphsIn(b *cell.Buffer, y, x0, x1 int) bool {
+	for _, c := range b.Row(y)[x0:max(x0, x1)] {
+		if c.Rune != ' ' && c.Rune != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func cursorState(f *ui.Frame) token.State {

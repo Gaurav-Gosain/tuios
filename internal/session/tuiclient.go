@@ -58,7 +58,11 @@ type TUIClient struct {
 	// EarlyAttach, when set, is sent right after the Hello of the next
 	// handshake. See EarlyAttach.
 	EarlyAttach *EarlyAttach
-	earlySent   *earlyAttachSent
+	// EarlyScreens names panes whose visible screens are asked for right
+	// after an EarlyAttach, in the same flight. See TakeEarlyScreens.
+	EarlyScreens []string
+	earlyScreens map[string]chan *Message
+	earlySent    *earlyAttachSent
 	// OnHostLinked, when set, is called by ConnectThroughHost once this
 	// machine's daemon has opened the connection to the host, before the
 	// hello to the host's daemon. The attach command uses it to say which
@@ -206,6 +210,7 @@ type TUIClient struct {
 	pluginAsksHandler      func(PluginApprovalsPayload)
 	dirEnvHandler          func(DirEnvPayload)
 	keepAwakeHandler       func(KeepAwakePayload)
+	portSeenHandler        func(PortSeenPayload)
 	keepAwakeLast          *KeepAwakePayload
 	pluginAsksLast         *PluginApprovalsPayload
 	promptHandler          func(PromptPayload)
@@ -382,6 +387,9 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 			return err
 		}
 		c.earlySent = &earlyAttachSent{EarlyAttach: *ea, width: width, height: height}
+		if err := c.sendEarlyScreens(); err != nil {
+			return err
+		}
 	}
 
 	resp, err := c.recv()
@@ -1170,6 +1178,16 @@ func (c *TUIClient) OnKeepAwake(handler func(KeepAwakePayload)) {
 	if handler != nil && last != nil {
 		handler(*last)
 	}
+}
+
+// OnPortSeen registers the handler for MsgPortSeen: a process in a pane
+// started or stopped listening on a TCP port. A push with no handler is
+// dropped. It runs on the read-loop goroutine, so it only queues. See
+// port_watch.go.
+func (c *TUIClient) OnPortSeen(handler func(PortSeenPayload)) {
+	c.multiClientMu.Lock()
+	c.portSeenHandler = handler
+	c.multiClientMu.Unlock()
 }
 
 // OnPluginApprovals registers the handler for MsgPluginApprovals, the
@@ -2000,6 +2018,19 @@ func (c *TUIClient) handleMessage(msg *Message) {
 			handler(payload)
 		}
 
+	case MsgPortSeen:
+		var payload PortSeenPayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a port message: %v", err)
+			return
+		}
+		c.multiClientMu.RLock()
+		handler := c.portSeenHandler
+		c.multiClientMu.RUnlock()
+		if handler != nil {
+			handler(payload)
+		}
+
 	case MsgPluginApprovals:
 		var payload PluginApprovalsPayload
 		if err := msg.ParsePayload(&payload); err != nil {
@@ -2675,12 +2706,11 @@ func (c *TUIClient) sendAndWaitResponse(msg *Message, expectedTypes ...MessageTy
 }
 
 func (c *TUIClient) sendAndWaitMatching(msg *Message, accept func(*Message) bool, expectedTypes ...MessageType) (*Message, error) {
-	c.roundTripMu.Lock()
-	defer c.roundTripMu.Unlock()
-
 	msg.ReqID = c.nextReqID.Add(1)
 
 	if !c.readLoopRunning {
+		c.roundTripMu.Lock()
+		defer c.roundTripMu.Unlock()
 		if err := c.send(msg); err != nil {
 			return nil, err
 		}

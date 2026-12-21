@@ -32,13 +32,9 @@ func reviewHighlight(files []review.File) {
 				if p.Left < 0 || p.Right < 0 || p.Left == p.Right {
 					continue
 				}
-				o, n := diffview.Changed(lines[p.Left].Text, lines[p.Right].Text)
-				if !o.Empty() {
-					lines[p.Left].Changed = []int{o.Start, o.End}
-				}
-				if !n.Empty() {
-					lines[p.Right].Changed = []int{n.Start, n.End}
-				}
+				o, n := diffview.Words(lines[p.Left].Text, lines[p.Right].Text)
+				lines[p.Left].Changed = flatRanges(o)
+				lines[p.Right].Changed = flatRanges(n)
 			}
 			if !diffview.Enabled {
 				continue
@@ -70,6 +66,17 @@ func reviewSpans(spans []diffview.Span) [][3]int {
 			continue
 		}
 		out = append(out, [3]int{s.Start, s.End, int(s.Class)})
+	}
+	return out
+}
+
+func flatRanges(rs []diffview.Range) []int {
+	if len(rs) == 0 {
+		return nil
+	}
+	out := make([]int, 0, 2*len(rs))
+	for _, r := range rs {
+		out = append(out, r.Start, r.End)
 	}
 	return out
 }

@@ -590,6 +590,26 @@ func (a AppearanceConfig) LinkForwardOn() bool {
 	return a.LinkForward == nil || *a.LinkForward
 }
 
+// The values of appearance.port_detect.
+const (
+	PortDetectOff     = "off"
+	PortDetectOffer   = "offer"
+	PortDetectForward = "forward"
+)
+
+// PortDetectModes lists the valid values for appearance.port_detect.
+var PortDetectModes = []string{PortDetectOff, PortDetectOffer, PortDetectForward}
+
+// PortDetectMode reports what tuios does when a program in a pane opens a
+// port. Unset or unknown is offer.
+func (a AppearanceConfig) PortDetectMode() string {
+	switch a.PortDetect {
+	case PortDetectOff, PortDetectForward:
+		return a.PortDetect
+	}
+	return PortDetectOffer
+}
+
 // AppearanceConfig holds appearance-related settings
 type AppearanceConfig struct {
 	BorderStyle              string                  `toml:"border_style"`                 // Border style: rounded, normal, thick, double, hidden, block, ascii, outer-half-block, inner-half-block, glyphs
@@ -604,6 +624,7 @@ type AppearanceConfig struct {
 	LinkOpener               string                  `toml:"link_opener"`                  // Command that opens a web link; empty uses $BROWSER, then the system opener
 	LinkForward              *bool                   `toml:"link_forward"`                 // Open a localhost link of a pane on another machine through a forward to that machine (default: true)
 	LinkForwardAsk           bool                    `toml:"link_forward_ask"`             // Ask before such a forward starts (default: false)
+	PortDetect               string                  `toml:"port_detect"`                  // What tuios does when a pane program opens a port: off, offer, forward (default: offer)
 	HideWindowButtons        bool                    `toml:"hide_window_buttons"`          // Hide window control buttons (minimize, maximize, close)
 	WindowButtonStyle        string                  `toml:"window_button_style"`          // Window control style: pill, dots (default: dots)
 	WindowButtonPosition     string                  `toml:"window_button_position"`       // Which end of the title bar the window controls sit on: right, left (default: left)
@@ -1428,6 +1449,7 @@ func DefaultConfig() *UserConfig {
 			ZenMode:                  ZenModeDisabled,
 			Links:                    LinksAll,
 			LinkClick:                LinkClickBoth,
+			PortDetect:               PortDetectOffer,
 			LinkHover:                LinkHoverSafe,
 			LinkLabel:                LinkLabelOn,
 			DropPreview:              DropPreviewOutline,

@@ -114,6 +114,11 @@ func (m *OS) WireDaemonClient(client *session.TUIClient) {
 			clientLog("ClientEventChan full, displaced an event for keep awake")
 		}
 	})
+	client.OnPortSeen(func(p session.PortSeenPayload) {
+		if m.QueueClientEvent(ClientEvent{Type: "port-seen", PortSeen: p}) {
+			clientLog("ClientEventChan full, displaced an event for a port")
+		}
+	})
 	client.OnPrompt(func(p session.PromptPayload) {
 		if m.QueueClientEvent(ClientEvent{Type: "prompt", Prompt: p}) {
 			clientLog("ClientEventChan full, displaced an event for a prompt")

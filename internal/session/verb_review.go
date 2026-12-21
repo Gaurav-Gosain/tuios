@@ -208,6 +208,7 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 		}
 		opt.Base = base
 	}
+	opt.Engine = d.reviewEngines.get(repo.root, p.Index)
 	diff, err := review.Build(ctx, opt)
 	if err != nil {
 		return nil, reviewGitFailed(err)

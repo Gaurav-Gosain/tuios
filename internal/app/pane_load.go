@@ -1,15 +1,19 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
+
+const earlyScreensWait = 10 * time.Second
 
 type paneLoad struct {
 	quick    bool
@@ -26,10 +30,11 @@ type paneLoadedMsg struct {
 }
 
 func prefetchScreens(client *session.TUIClient, state *session.SessionState) map[string]*session.TerminalState {
-	out := map[string]*session.TerminalState{}
 	if client == nil || state == nil {
-		return out
+		return map[string]*session.TerminalState{}
 	}
+	early := client.TakeEarlyScreens(earlyScreensWait)
+	out := maps.Clone(early)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, w := range state.Windows {
@@ -37,6 +42,9 @@ func prefetchScreens(client *session.TUIClient, state *session.SessionState) map
 			continue
 		}
 		id := w.PTYID
+		if early[id] != nil {
+			continue
+		}
 		wg.Go(func() {
 			st, err := client.GetTerminalState(id, -1, 0)
 			if err != nil || st == nil {

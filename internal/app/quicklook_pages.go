@@ -331,8 +331,9 @@ func (m *OS) QuickLookBarDrag(x, y int) bool {
 // QuickLookBarRelease ends a drag. It reports whether one was going on.
 func (m *OS) QuickLookBarRelease() bool {
 	ql := &m.quickLook
-	drag := ql.barDrag || ql.rulerDrag || ql.zoom.drag
-	ql.barDrag, ql.rulerDrag, ql.zoom.drag = false, false, false
+	drag := ql.barDrag || ql.rulerDrag || ql.zoom.Dragging()
+	ql.barDrag, ql.rulerDrag = false, false
+	ql.zoom.Release()
 	return drag
 }
 

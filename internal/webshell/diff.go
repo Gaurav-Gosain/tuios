@@ -8,10 +8,8 @@ import (
 
 type diffOp = linediff.Op
 
-const maxDiffCells = 1 << 20
-
 func lineDiff(a, b string) []diffOp {
-	return linediff.Bounded(linediff.Split(a), linediff.Split(b), maxDiffCells)
+	return linediff.Diff(linediff.Split(a), linediff.Split(b))
 }
 
 func unifiedHunks(ops []diffOp) string {

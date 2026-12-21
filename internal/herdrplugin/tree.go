@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // RunTree runs cmd and waits for it. When ctx ends, it kills the command
@@ -19,7 +20,7 @@ import (
 func RunTree(ctx context.Context, cmd *exec.Cmd) error {
 	detach(cmd)
 	deathSignal(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := procprio.Start(cmd); err != nil {
 		return err
 	}
 	g, err := track(cmd)

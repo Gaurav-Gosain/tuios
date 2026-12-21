@@ -28,7 +28,7 @@ func (m *OS) noteCopyFlash(f copyFlash) bool {
 	if !m.copyFlashAllowed() {
 		return false
 	}
-	f.At = time.Now()
+	f.At = m.now()
 	m.copyFlash = &f
 	m.copyFlashMore = nil
 	return true
@@ -210,7 +210,7 @@ func (m *OS) copyFlashClock() (float64, bool) {
 	if m.copyFlash == nil {
 		return 0, false
 	}
-	elapsed := time.Since(m.copyFlash.At)
+	elapsed := m.now().Sub(m.copyFlash.At)
 	total := m.copyFlashDuration()
 	if total <= 0 || elapsed >= total {
 		m.copyFlash = nil
@@ -225,7 +225,7 @@ func (m *OS) CopyFlashActive() bool {
 	if m.copyFlash == nil {
 		return false
 	}
-	if time.Since(m.copyFlash.At) >= m.copyFlashDuration() {
+	if m.now().Sub(m.copyFlash.At) >= m.copyFlashDuration() {
 		m.copyFlash = nil
 		return false
 	}
