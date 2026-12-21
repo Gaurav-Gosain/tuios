@@ -74,7 +74,7 @@ require (
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 	tuios.dev/harness v0.0.0-20261218230912-6ce3c65b3de1 // indirect
-	tuios.dev/loom v0.0.0-20261220175100-a63cf5350845 // indirect
+	tuios.dev/loom v0.0.0-20261221071251-5f7d63cea285 // indirect
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
@@ -82,8 +82,8 @@ require (
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f // indirect
 	tuios.dev/ui v0.0.0-20261221070434-56f622888b16 // indirect
-	tuios.dev/ui/chart v0.0.0-20261220174831-ca7d2e411dac // indirect
-	tuios.dev/ui/cli v0.0.0-20261221002816-5a5631335018 // indirect
+	tuios.dev/ui/chart v0.0.0-20261221071120-ad55bc01b8fc // indirect
+	tuios.dev/ui/cli v0.0.0-20261221071401-2c97ba523b5b // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
