@@ -91,3 +91,24 @@ func TestA11yPaneNameIsShort(t *testing.T) {
 		t.Fatalf("with the shell in front the name is %q", n)
 	}
 }
+
+// TestA11yRowKeyHintIsDescription: a key hint at the end of a row is the
+// row's description, "shortcut S", and not part of its name. A choice
+// value stays in the name. Negative control: return a11yWords(raw), "" at
+// the top of a11yRowParts.
+func TestA11yRowKeyHintIsDescription(t *testing.T) {
+	cases := []struct{ raw, name, key string }{
+		{"▎ › Run a program                      alt+space   ", "Run a program", "alt+space"},
+		{"▎ › Start the screen saver                     S   ", "Start the screen saver", "S"},
+		{"  Run a tuios command               prefix+:", "Run a tuios command", "prefix+:"},
+		{"▎› Theme                          ‹ none ›   ", "Theme none", ""},
+		{"  Tab width                              4", "Tab width 4", ""},
+		{"  Open the help                        F1", "Open the help", "F1"},
+		{"  Agent features   \ue0b6 on \ue0b4", "Agent features on", ""},
+	}
+	for _, c := range cases {
+		if name, key := a11yRowParts(c.raw); name != c.name || key != c.key {
+			t.Errorf("%q: name %q key %q, want %q %q", c.raw, name, key, c.name, c.key)
+		}
+	}
+}

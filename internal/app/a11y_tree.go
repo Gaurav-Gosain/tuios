@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -73,7 +74,8 @@ func (m *OS) a11yChrome() a11y.Tree {
 		frame.Kids = append(frame.Kids, n)
 	}
 	if panel {
-		read := m.a11yReader()
+		raw := m.a11yRawReader()
+		read := func(y, x0, x1 int) string { return a11yWords(raw(y, x0, x1)) }
 		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active, a11y.Focusable),
 			Rect: a11y.Rect{X: top.OriginX, Y: top.OriginY, W: top.Geo.Width, H: top.Geo.Height}}
 		d.Name = read(top.OriginY+top.Geo.TitleBar.Y0, top.OriginX+top.Geo.TitleBar.X0, top.OriginX+top.Geo.TitleBar.X1)
@@ -95,7 +97,11 @@ func (m *OS) a11yChrome() a11y.Tree {
 			}
 			item := a11y.Node{ID: d.ID + ":" + strconv.Itoa(r.Idx), Role: a11y.RoleListItem, States: shown.With(a11y.Selectable, a11y.Focusable),
 				Rect: a11y.Rect{X: top.OriginX + x0, Y: top.OriginY + r.Rect.Y0, W: x1 - x0, H: max(r.Rect.Y1-r.Rect.Y0, 1)}}
-			item.Name = read(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1)
+			var key string
+			item.Name, key = a11yRowParts(raw(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1))
+			if key != "" {
+				item.Desc = "shortcut " + key
+			}
 			if item.Name == "" {
 				continue
 			}
@@ -187,7 +193,7 @@ func (m *OS) a11yNewMessages() []string {
 	return out
 }
 
-func (m *OS) a11yReader() func(y, x0, x1 int) string {
+func (m *OS) a11yRawReader() func(y, x0, x1 int) string {
 	if c := m.renderCanvas; m.screen != nil && c != nil {
 		return func(y, x0, x1 int) string {
 			if y < 0 || y >= c.H {
@@ -206,7 +212,7 @@ func (m *OS) a11yReader() func(y, x0, x1 int) string {
 					b.WriteRune(rune(cl.Rune))
 				}
 			}
-			return a11yWords(b.String())
+			return b.String()
 		}
 	}
 	lines := strings.Split(string(m.cachedViewContent), "\n")
@@ -214,7 +220,7 @@ func (m *OS) a11yReader() func(y, x0, x1 int) string {
 		if y < 0 || y >= len(lines) || x1 <= x0 {
 			return ""
 		}
-		return a11yWords(ansi.Strip(ansi.Cut(lines[y], x0, x1)))
+		return ansi.Strip(ansi.Cut(lines[y], x0, x1))
 	}
 }
 
@@ -226,4 +232,32 @@ func a11yWords(s string) string {
 		f = f[1:]
 	}
 	return strings.Join(f, " ")
+}
+
+var a11yGap = regexp.MustCompile(`\s{2,}`)
+
+func a11yRowParts(raw string) (name, key string) {
+	var parts []string
+	for _, p := range a11yGap.Split(strings.TrimSpace(raw), -1) {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if n := len(parts); n >= 2 && a11yIsKey(parts[n-1]) {
+		return a11yWords(strings.Join(parts[:n-1], " ")), parts[n-1]
+	}
+	return a11yWords(raw), ""
+}
+
+func a11yIsKey(s string) bool {
+	r := []rune(s)
+	switch {
+	case len(r) == 1:
+		return a11yWords(s) == s && !unicode.IsDigit(r[0])
+	case len(r) > 24 || strings.ContainsFunc(s, unicode.IsSpace):
+		return false
+	case strings.Contains(s, "+"):
+		return true
+	}
+	return len(r) <= 3 && r[0] == 'F' && strings.Trim(string(r[1:]), "0123456789") == ""
 }
