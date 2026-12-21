@@ -61,6 +61,10 @@ type Textarea struct {
 	Cursor ui.CursorMode
 	// CursorStyle is the shape and the blink of the caret.
 	CursorStyle ui.CursorStyle
+	// Pad is the blank columns between each side of the field and its text,
+	// past the one column every field keeps. A composer sets it to look
+	// roomy, so it draws no second box around the field.
+	Pad int
 
 	blink  blink
 	top    int
@@ -83,7 +87,7 @@ func NewTextarea() *Textarea {
 // Rows is the height the field wants at width w, the width Draw is given:
 // the rows of its text, held between MinRows and MaxRows.
 func (t *Textarea) Rows(w int) int {
-	t.SetWidth(textWidth(w))
+	t.SetWidth(textWidth(w - 2*max(t.Pad, 0)))
 	n := len(t.TextEdit.Rows())
 	lo := max(t.MinRows, 1)
 	hi := t.MaxRows
@@ -290,7 +294,8 @@ func (t *Textarea) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 	}
 	prev := f.On(g, st&(token.Hover|token.Disabled))
 	f.FillSlot(r, slotInput, 0)
-	t.text = cell.Rect{X: r.X + 1, Y: r.Y, W: textWidth(r.W), H: r.H}
+	pad := min(max(t.Pad, 0), max(r.W-4, 0)/2)
+	t.text = cell.Rect{X: r.X + 1 + pad, Y: r.Y, W: textWidth(r.W - 2*pad), H: r.H}
 	t.SetWidth(t.text.W)
 	t.drawRows(f, focused)
 	f.Restore(prev)
