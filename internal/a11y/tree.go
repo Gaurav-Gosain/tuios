@@ -68,6 +68,9 @@ type Node struct {
 	States States
 	Rect   Rect
 	Kids   []Node
+	// Pos is the node's place among its peers, such as "Pane 2 of 3". A
+	// bridge speaks it with the name when the focus moves.
+	Pos string
 	// Text is the text a pane shows, one line per row, and Caret is the
 	// offset of the cursor in it, in runes. Only the focused pane fills
 	// them.

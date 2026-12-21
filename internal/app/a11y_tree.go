@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -59,10 +60,11 @@ func (m *OS) a11yChrome() a11y.Tree {
 		}
 	}
 	for i, w := range panes {
-		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable),
+		name, path := m.a11yPaneName(w)
+		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: name, Desc: path, States: shown.With(a11y.Focusable),
 			Rect: a11y.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}}
 		if len(panes) > 1 {
-			n.Desc = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
+			n.Pos = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
 		}
 		if w == focused {
 			n.States = n.States.With(a11y.Focused)
@@ -119,8 +121,38 @@ func (m *OS) a11yFrameName() string {
 	return "tuios"
 }
 
-func (m *OS) a11yPaneName(w *terminal.Window) string {
-	name := paneName(w, &m.Settings)
+func (m *OS) a11yPaneName(w *terminal.Window) (name, path string) {
+	path = w.CWD()
+	if path == "" {
+		path = a11yTitlePath(w.Title())
+	}
+	if w.CustomName != "" || m.DrawsTML(w) {
+		name = paneName(w, &m.Settings)
+	} else {
+		prog := ""
+		if w.ForegroundCmd != "" {
+			prog = strings.ToLower(filepath.Base(w.ForegroundCmd))
+		} else if w.Host == "" {
+			if m.a11yShell == "" {
+				m.a11yShell = m.navClientShell()
+			}
+			prog = m.a11yShell
+		}
+		dir := ""
+		if path != "" {
+			dir = filepath.Base(path)
+		}
+		switch {
+		case prog != "" && dir != "":
+			name = prog + " in " + dir
+		case prog != "":
+			name = prog
+		case dir != "":
+			name = dir
+		default:
+			name = paneName(w, &m.Settings)
+		}
+	}
 	if name == "" {
 		name = "Pane " + strconv.Itoa(m.workspacePosition(w))
 	}
@@ -128,7 +160,18 @@ func (m *OS) a11yPaneName(w *terminal.Window) string {
 	if word := a11yStateWords[state]; word != "" {
 		name += ", " + word
 	}
-	return name
+	return name, path
+}
+
+func a11yTitlePath(title string) string {
+	if i := strings.LastIndexByte(title, ':'); i >= 0 {
+		title = title[i+1:]
+	}
+	title = strings.TrimSpace(title)
+	if strings.HasPrefix(title, "/") || strings.HasPrefix(title, "~") {
+		return title
+	}
+	return ""
 }
 
 func (m *OS) a11yNewMessages() []string {

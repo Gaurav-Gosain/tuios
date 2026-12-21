@@ -283,10 +283,17 @@ func focusSay(old, cur *a11y.Tree) string {
 	}
 	say := n.Name
 	switch {
+	case n.Role == a11y.RoleTerminal:
 	case strings.HasPrefix(n.Desc, n.Name+" "):
 		say = n.Desc
 	case n.Desc != "":
 		say += ", " + n.Desc
+	}
+	switch {
+	case strings.HasPrefix(n.Pos, n.Name+" "):
+		say = n.Pos
+	case n.Pos != "":
+		say += ", " + n.Pos
 	}
 	switch n.Role {
 	case a11y.RoleDialog:

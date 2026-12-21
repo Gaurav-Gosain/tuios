@@ -10,8 +10,8 @@ import (
 
 func paneTree(focus string, panel *a11y.Node) a11y.Tree {
 	frame := a11y.Node{ID: "frame", Role: a11y.RoleFrame, Kids: []a11y.Node{
-		{ID: "pane:a", Role: a11y.RoleTerminal, Name: "shell", Desc: "Pane 1 of 2"},
-		{ID: "pane:b", Role: a11y.RoleTerminal, Name: "shell", Desc: "Pane 2 of 2"},
+		{ID: "pane:a", Role: a11y.RoleTerminal, Name: "shell", Desc: "/home/me/src/tuios", Pos: "Pane 1 of 2"},
+		{ID: "pane:b", Role: a11y.RoleTerminal, Name: "shell", Desc: "/home/me/src/tuios", Pos: "Pane 2 of 2"},
 	}}
 	if panel != nil {
 		frame.Kids = append(frame.Kids, *panel)
@@ -28,8 +28,9 @@ func untitled(focus string) a11y.Tree {
 
 // TestFocusSayFollowsTheKeyboard: each move of the focus gives one
 // announcement that names the new place, with the pane position when pane
-// names are the same and the dialog name when a dialog opens. Negative
-// control: return n.Name alone from focusSay.
+// names are the same and the dialog name when a dialog opens. A pane's
+// path is its description and is not spoken. Negative control: return
+// n.Name alone from focusSay.
 func TestFocusSayFollowsTheKeyboard(t *testing.T) {
 	palette := &a11y.Node{ID: "panel:palette", Role: a11y.RoleDialog, Name: "Commands", Kids: []a11y.Node{
 		{ID: "panel:palette:0", Role: a11y.RoleListItem, Name: "Run a program"},

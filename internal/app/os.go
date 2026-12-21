@@ -940,6 +940,7 @@ type OS struct {
 	a11y             a11yBridge
 	a11yHeard        map[string]bool
 	a11yOut          a11yOutput
+	a11yShell        string
 	inspect          inspectState
 	// Hooks manager for shell-command hooks
 	HookManager *hooks.Manager
