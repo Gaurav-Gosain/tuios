@@ -141,9 +141,28 @@ func itemRow(f *ui.Frame, x, y, w int, st token.State) {
 		x, w = x+1, w-2
 	}
 	f.Fill(cell.Rect{X: x, Y: y, W: w, H: 1}, f.Style(overlayRow, st))
-	if st&token.Selected != 0 && st&token.Focused != 0 {
+	if st&token.Selected == 0 || st&token.Focused == 0 {
+		return
+	}
+	switch f.Look.Select {
+	case token.SelectFill, token.SelectText:
+	case token.SelectPill:
+		pillEnds(f, x, y, w, st)
+	default:
 		f.Set(x, y, f.Glyph.Bar, f.Style(overlayBar, st))
 	}
+}
+
+func pillEnds(f *ui.Frame, x, y, w int, st token.State) {
+	if f.Flat() || w < 3 || f.Glyph.CapL == ' ' {
+		return
+	}
+	row := f.Buf.Tab.StyleOf(f.Style(overlayRow, st))
+	cap := row
+	cap.Fg, cap.Bg, cap.Attrs = row.Bg, f.Buf.Tab.StyleOf(f.Style(ui.Surface, 0)).Bg, 0
+	s := f.Buf.Tab.Style(cap)
+	f.Set(x, y, f.Glyph.CapL, s)
+	f.Set(x+w-1, y, f.Glyph.CapR, s)
 }
 
 func focusRing(f *ui.Frame, r cell.Rect) {

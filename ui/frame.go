@@ -67,6 +67,9 @@ type Frame struct {
 	Now    time.Time
 	Motion motion.Level
 	Glyph  *Glyphs
+	// Look is the shape of floating parts: edge, title, padding, selection,
+	// group breaks and key hints. The zero Look draws the kit's own shape.
+	Look token.Look
 	// G and S are the current context. A container sets them with On while
 	// its children draw, and puts them back with Restore.
 	G token.Ground

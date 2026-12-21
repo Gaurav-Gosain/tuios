@@ -137,6 +137,14 @@ func (h Hint) width(look HintLook) int {
 // HintWidth is the width a hint draws at with chip keys.
 func HintWidth(h Hint) int { return h.width(ChipKeys) }
 
+// HintLookOf is the hint look the frame's Look asks for.
+func HintLookOf(f *ui.Frame) HintLook {
+	if f.Look.Keys == token.KeysText {
+		return TextKeys
+	}
+	return ChipKeys
+}
+
 // HintWidthAs is the width a hint draws at in look.
 func HintWidthAs(h Hint, look HintLook) int { return h.width(look) }
 
@@ -154,11 +162,11 @@ func DrawHintAs(f *ui.Frame, x, y int, h Hint, look HintLook) int {
 	return n + 1 + f.Text(x+n+1, y, h.Label, f.Style(slotHint, 0), 64)
 }
 
-// Hints draws a row of hints with chip keys in r, gap cells apart. When
-// they do not fit it drops the lowest priority first, and keeps the order
-// of the rest. It returns how many it drew.
+// Hints draws a row of hints in r, gap cells apart, with the keys the
+// frame's Look asks for. When they do not fit it drops the lowest priority
+// first, and keeps the order of the rest. It returns how many it drew.
 func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
-	return HintsAs(f, r, hints, gap, ChipKeys)
+	return HintsAs(f, r, hints, gap, HintLookOf(f))
 }
 
 // HintsAs is Hints with the keys drawn in look.
