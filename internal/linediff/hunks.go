@@ -2,35 +2,6 @@ package linediff
 
 import "strconv"
 
-// Bounded is the edit script from a to b. The lines a and b share at the
-// start and the end are kept without the table. The rest is compared by LCS
-// when its table has at most maxCells cells, and is Replace otherwise, which
-// is still a correct diff.
-func Bounded(a, b []string, maxCells int) []Op {
-	pre := 0
-	for pre < len(a) && pre < len(b) && a[pre] == b[pre] {
-		pre++
-	}
-	suf := 0
-	for suf < len(a)-pre && suf < len(b)-pre && a[len(a)-1-suf] == b[len(b)-1-suf] {
-		suf++
-	}
-	ops := make([]Op, 0, len(a)+len(b))
-	for _, l := range a[:pre] {
-		ops = append(ops, Op{Op: ' ', Line: l})
-	}
-	ma, mb := a[pre:len(a)-suf], b[pre:len(b)-suf]
-	if (len(ma)+1)*(len(mb)+1) > maxCells {
-		ops = append(ops, Replace(ma, mb)...)
-	} else {
-		ops = append(ops, LCS(ma, mb)...)
-	}
-	for _, l := range a[len(a)-suf:] {
-		ops = append(ops, Op{Op: ' ', Line: l})
-	}
-	return ops
-}
-
 // Hunk is one hunk of an edit script: the line it starts on in each text,
 // counted from 1, how many lines of each text it covers, and its lines.
 type Hunk struct {
@@ -58,14 +29,16 @@ func (h Hunk) Header() string {
 func Hunks(ops []Op, context int) []Hunk {
 	show := make([]bool, len(ops))
 	changed := false
+	last := -1
 	for i, op := range ops {
 		if op.Op == ' ' {
 			continue
 		}
 		changed = true
-		for k := max(0, i-context); k <= min(len(ops)-1, i+context); k++ {
+		for k := max(0, i-context, last+1); k <= min(len(ops)-1, i+context); k++ {
 			show[k] = true
 		}
+		last = min(len(ops)-1, i+context)
 	}
 	if !changed {
 		return nil
