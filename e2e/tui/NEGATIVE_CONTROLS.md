@@ -23061,6 +23061,18 @@ The saved cursor alone is covered by `TestSnapshotVTRebuildsThePane` in `vt/snap
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPChafaAnimation$' .
 ```
 
+`TestTRPChafaPictureAfterGIF` (`trp_chafa_test.go`) plays the same kind of GIF in one far pane, then shows a 240x120 picture with a chafa-style stream in a second pane of the same session, over a TRP host attached with `attach --host`. The server gets a budget of three GIF frames (`trp_image_budget` test knob), so the picture fits only when the server drops frames that the other pane holds. The host must get the picture's own pixels on the 6 rows right above the line printed after it, and the server log must never say it had no room for an image. The artifact is `trp-chafa-picture-after-gif.txt`, with the server log and the host commands, and `trp-chafa-picture-after-gif.png`.
+
+Run on 2026-12-21 on Linux, real backend. A replay of real chafa 1.18.3 recordings of two 1920x1080 PNG screenshots, after the real GIF recording played in another pane, left the second pane blank before the change. The server log said it had no room for the 8 MB pictures, as the log of the far server did when the owner reported it.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Only the pane that needs room drops its images | the build of c593cfbd7, where `cutImages` calls `DropOldestImage` on its own ring only | "the picture is not on the rows above the line after it" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPChafaPictureAfterGIF$' .
+```
+
 ## Kitty temp medium
 
 `TestKittyImageGoesToALocalTerminalInAFile` (`kitty_temp_medium_test.go`) shows a 128000 byte raw image on a host terminal that answers the client's medium query (`i=5`) and reads the named file the way kitty does: it reads the file, removes it, and draws it. The picture must have the source pixels, the file must come in the medium, and the host must get no base64 payload of the image. The harness turns the medium off for every other test with `TUIOS_KITTY_MEDIUM=0`, because the tuitest emulator answers the query too.
