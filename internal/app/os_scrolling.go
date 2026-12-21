@@ -464,6 +464,19 @@ func (m *OS) ScrollingOnWindowRemoved(windowIntID int) {
 	}
 }
 
+func (m *OS) scrollingMoveWindow(w *terminal.Window, from, to int) {
+	intID := m.GetWindowIntID(w.ID)
+	if sl := m.WorkspaceScrollingLayouts[from]; sl != nil {
+		sl.RemoveWindow(intID)
+	}
+	sl := m.WorkspaceScrollingLayouts[to]
+	if sl == nil || sl.HasWindow(intID) || w.Minimized || w.IsFloating {
+		return
+	}
+	at := min(max(sl.FocusedCol+1, 0), len(sl.Columns))
+	sl.Columns = slices.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{intID}})
+}
+
 func (m *OS) scrollingLayoutStale() bool {
 	sl := m.WorkspaceScrollingLayouts[m.CurrentWorkspace]
 	if sl == nil || len(sl.Columns) == 0 {

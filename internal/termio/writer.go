@@ -8,6 +8,8 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
+var maxPending = 4 << 20
+
 type writer struct {
 	out     io.Writer
 	wmu     sync.Mutex
@@ -33,6 +35,27 @@ func (w *writer) enqueue(b []byte) {
 		return
 	}
 	w.pending = append(w.pending, b...)
+	w.queued = true
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (w *writer) over(n int) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.pending) > 0 && len(w.pending)+n > maxPending
+}
+
+func (w *writer) replace(b []byte) {
+	w.mu.Lock()
+	if w.stopped {
+		w.mu.Unlock()
+		return
+	}
+	w.pending = append([]byte(nil), b...)
 	w.queued = true
 	w.mu.Unlock()
 	select {
