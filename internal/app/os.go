@@ -689,6 +689,11 @@ type OS struct {
 	// RestoredStreamSeq is the stream position each pane's snapshot was taken
 	// at, from the restore that precedes the subscribe on the attach path.
 	RestoredStreamSeq map[string]int64
+
+	attachScreens  map[string]*session.TerminalState
+	paneLoads      map[string]paneLoad
+	paneLoadsFresh bool
+	paneLoadCh     chan paneLoadedMsg
 	// ExitReason records why the program stopped, for the caller to report and
 	// to pick an exit status. Empty means the user quit or detached normally.
 	// It is written only on the Bubble Tea goroutine, in Update.

@@ -1183,6 +1183,10 @@ func (m *OS) RestoreTerminalStates() error {
 	if m.DaemonClient == nil {
 		return nil
 	}
+	if m.attachScreens != nil {
+		m.restoreFromScreens(m.attachScreens)
+		return nil
+	}
 
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
@@ -1326,7 +1330,11 @@ func (m *OS) SetupPTYOutputHandlers() error {
 	for i, w := range m.Windows {
 		m.LogInfo("[SETUP] Window %d: DaemonMode=%v, PTYID=%s, Workspace=%d", i, w.DaemonMode, w.PTYID, w.Workspace)
 		if w.DaemonMode && w.PTYID != "" {
-			m.wireDaemonPTY(w, func() { m.subscribeToPTY(w, m.RestoredStreamSeq[w.PTYID]) })
+			m.wireDaemonPTY(w, func() {
+				if !m.paneLoadPending(w.PTYID) {
+					m.subscribeToPTY(w, m.RestoredStreamSeq[w.PTYID])
+				}
+			})
 		}
 	}
 

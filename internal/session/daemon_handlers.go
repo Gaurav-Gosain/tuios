@@ -886,6 +886,9 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		return d.replyError(cs, msg, ErrCodePTYNotFound, fmt.Sprintf("PTY %s not found", payload.PTYID))
 	}
 
+	if hold := slowPaneState(); hold > 0 && (payload.Graphics || payload.IncludeScrollback) {
+		time.Sleep(hold)
+	}
 	maxScrollback := -1
 	if payload.IncludeScrollback {
 		maxScrollback = payload.MaxScrollbackLines

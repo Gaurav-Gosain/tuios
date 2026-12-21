@@ -103,7 +103,11 @@ func (m *OS) dialHostOpen(p *hostOpenPending) {
 	gen, host := p.gen, p.host
 	go func() {
 		client, state, err := d.open()
-		ch <- SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, Switched: true, OpenGen: gen}
+		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, Switched: true, OpenGen: gen}
+		if err == nil && host != federation.LocalHostName {
+			msg.Screens = prefetchScreens(client, state)
+		}
+		ch <- msg
 	}()
 }
 
@@ -231,7 +235,7 @@ func hostOpenWaitNote(p *hostOpenPending) string {
 func (m *OS) hostOpenNote() string {
 	p := m.hostOpen
 	if p == nil {
-		return ""
+		return m.paneLoadNote()
 	}
 	name := p.host
 	const room = 12
