@@ -29,6 +29,7 @@ var preV080Pins = []lookPin{
 	{table: "appearance.sidebar", key: "position", value: `"left"`, legacy: "sidebar_position"},
 	{table: "appearance.sidebar", key: "width", value: `28`, legacy: "sidebar_width"},
 	{table: "appearance", key: "modal_dim", value: `0`},
+	{table: "style", key: "preset", value: `"classic"`},
 }
 
 var shippedLooksBases sync.Map

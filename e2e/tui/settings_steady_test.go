@@ -29,8 +29,8 @@ func TestSettingsPanelHoldsItsPlaceAcrossTabs(t *testing.T) {
 	if err := term.SendKeys("]"); err != nil {
 		t.Fatalf("next tab: %v", err)
 	}
-	if err := term.WaitForText("All surfaces", uiTimeout); err != nil {
-		t.Fatalf("the Backgrounds tab did not open: %v\n%s", err, term.Snapshot())
+	if err := term.WaitForText("Panel edge", uiTimeout); err != nil {
+		t.Fatalf("the Style tab did not open: %v\n%s", err, term.Snapshot())
 	}
 	s = term.Screen()
 	if got := findRow(s, "Appearance"); got != strip {

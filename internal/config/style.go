@@ -10,7 +10,7 @@ import (
 // pickers and toasts. Preset picks a whole style. Each other key changes one
 // part of it, and an empty key keeps what the preset says.
 type StyleConfig struct {
-	// Preset is card, hairline or slab (default: card).
+	// Preset is card, hairline, slab or classic (default: card).
 	Preset string `toml:"preset"`
 	// Border is none, hairline, rounded or spine.
 	Border string `toml:"border"`
@@ -28,7 +28,7 @@ type StyleConfig struct {
 
 // The values each [style] key takes. An empty value keeps the preset's.
 var (
-	StylePresets    = []string{"card", "hairline", "slab"}
+	StylePresets    = []string{"card", "hairline", "slab", "classic"}
 	StyleBorders    = []string{"", "none", "hairline", "rounded", "spine"}
 	StyleSelections = []string{"", "fill", "bar", "text", "pill"}
 	StyleSeparators = []string{"", "dashed", "solid", "blank"}
@@ -36,6 +36,10 @@ var (
 	StyleKeys       = []string{"", "text", "chips"}
 	StyleTitles     = []string{"", "tab", "edge", "accent", "plain"}
 )
+
+// StyleClassic is the preset that draws the panels as they were before
+// styles.
+const StyleClassic = "classic"
 
 // DefaultStylePreset is the preset a config with no [style] section gets.
 const DefaultStylePreset = "card"
@@ -49,7 +53,7 @@ func (s *Settings) StyleLook() token.Look {
 		return token.Look{}
 	}
 	l, ok := token.LookNamed(s.StylePreset)
-	if !ok {
+	if !ok && !strings.EqualFold(strings.TrimSpace(s.StylePreset), StyleClassic) {
 		l, _ = token.LookNamed(DefaultStylePreset)
 	}
 	custom := false

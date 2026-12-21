@@ -67,20 +67,22 @@ func (m *OS) styleTabShown() bool {
 }
 
 func (m *OS) placeSettings(layers []*lipgloss.Layer, content string, geo overlay.Geometry, rows []overlayRowHit) []*lipgloss.Layer {
+	layers = m.placeOverlayPanel(layers, "settings", content, geo, rows)
 	if !m.styleTabShown() {
-		return m.placeOverlayPanel(layers, "settings", content, geo, rows)
+		return layers
 	}
-	rw := m.GetRenderWidth()
 	x, y := m.overlayOrigin("settings", geo)
-	pw := stylePreviewWidth
-	if rw < geo.Width+stylePreviewGap+pw {
-		return m.placeOverlayPanel(layers, "settings", content, geo, rows)
-	}
-	x = (rw - geo.Width - stylePreviewGap - pw) / 2
 	z := m.overlayZ("settings")
-	m.addOverlayPanel(overlayPanelHit{Kind: "settings", OriginX: x, OriginY: y, Z: z, Geo: geo, Rows: rows})
-	layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID("settings"))
-	px, py := x+geo.Width+stylePreviewGap, y
+	pw := stylePreviewWidth
+	px := x + geo.Width + stylePreviewGap
+	switch {
+	case px+pw <= m.GetRenderWidth():
+	case x-stylePreviewGap-pw >= 0:
+		px = x - stylePreviewGap - pw
+	default:
+		return layers
+	}
+	py := y
 	room := m.GetRenderHeight() - py
 	for _, b := range m.stylePreviewBlocks(pw) {
 		h := lipgloss.Height(b.content)
