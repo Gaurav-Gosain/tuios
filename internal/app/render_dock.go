@@ -519,6 +519,9 @@ func (m *OS) renderDockString() (string, int) {
 	var hasNotif bool
 	if rightRoom > 0 {
 		notif, hasNotif = m.dockNotificationBlock(barWidth, rightRoom)
+		if hasNotif && m.a11y != nil && len(notif.Choices) == 0 {
+			hasNotif = false
+		}
 	}
 
 	var rightCustom, rightHelp []dockCustomHit
@@ -532,6 +535,9 @@ func (m *OS) renderDockString() (string, int) {
 	}
 
 	legend := m.dockModeLegend()
+	if m.a11y != nil {
+		legend = nil
+	}
 	switch {
 	case hasNotif:
 		m.notifDrawn = notif.drawn
