@@ -506,7 +506,7 @@ func (ws *warmShell) hand(want []string, w, h, cellWidth, cellHeight int) error 
 
 func warmIdentityVar(k string) bool {
 	switch k {
-	case envvars.PaneID, envvars.WindowID, envvars.PaneToken, envvars.PaneGrants,
+	case envvars.PaneID, envvars.WindowID, envvars.PaneToken, envvars.PaneGrants, envvars.UISocket,
 		envvars.Session, envvars.SessionRemote, envvars.Restored, progresume.TokenEnv:
 		return true
 	}

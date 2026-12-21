@@ -889,6 +889,7 @@ func (m *OS) View() tea.View {
 	m.cursorPark.set(view.Cursor, cursorShown)
 	if composed {
 		m.publishA11y()
+		m.inspectFrame()
 	}
 	view.WindowTitle = m.ClientTitle
 	if view.WindowTitle == "" {

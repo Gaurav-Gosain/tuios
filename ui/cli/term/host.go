@@ -180,6 +180,7 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 				return nil
 			}
 		case ev := <-h.posted:
+			h.Frame.Seen = max(h.Frame.Seen, ev.Agent)
 			if update(ev) {
 				return nil
 			}

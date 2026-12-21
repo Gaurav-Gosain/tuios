@@ -3628,6 +3628,9 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 	env = append(env, "TUIOS_ENV=1")
 	if s.config != nil && s.config.SocketPath != "" {
 		env = append(env, envvars.Socket+"="+s.config.SocketPath)
+		if ui := UISocketPath(s.config.SocketPath, windowID); ui != "" {
+			env = append(env, envvars.UISocket+"="+ui)
+		}
 	}
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, serverscope.Env+"=") })
 	if name := serverscope.Name(); name != "" {

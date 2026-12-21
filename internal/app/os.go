@@ -934,6 +934,7 @@ type OS struct {
 	renameCaret      image.Point
 	a11y             a11yBridge
 	a11yHeard        map[string]bool
+	inspect          inspectState
 	// Hooks manager for shell-command hooks
 	HookManager *hooks.Manager
 	// PendingClipboardSet receives clipboard content from guest apps via OSC 52.

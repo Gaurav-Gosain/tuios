@@ -30,6 +30,7 @@ var clientQueryCommands = map[string]bool{
 	"GetWindow":      true,
 	"ShareLook":      true,
 	"Locate":         true,
+	"Inspect":        true,
 }
 
 func resolveCommandName(name string, args []string) (string, []string, bool) {
@@ -103,6 +104,10 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 	}
 
 	tuiClient := d.findTUIClient(session.ID)
+	if tuiClient == nil && payload.CommandType == "Inspect" {
+		return d.sendCommandResult(cs, payload.RequestID, false,
+			"no client is attached to session "+session.Name()+". The chrome tree comes from an attached client. Attach to the session, or give a pane with -w")
+	}
 	if tuiClient == nil || daemonOwnedCommands[payload.CommandType] || d.runsAction(session, payload.CommandType, payload.Args) {
 		if payload.TapeScript != "" {
 			return d.sendCommandResult(cs, payload.RequestID, false,

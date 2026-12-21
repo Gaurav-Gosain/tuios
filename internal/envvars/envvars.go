@@ -161,7 +161,7 @@ var All = []Var{
 	{"TUIOS_TMUX_SHIM_LOG_ALL", Debug, "Set to 1 to log every call of the tmux shim, not only the ones it could not fully answer.", "internal/tmuxcompat/log.go"},
 	{"TUIOS_TRANSFER_KEEP_SECONDS", Timing, "Seconds a finished copy stays in the list of transfers.", "internal/session/transfer_expiry.go"},
 	{"TUIOS_TRP_TOKEN", Setting, "An agent token for tuios connect and tuios cp to give a TRP server in place of an SSH key. --token-file reads it from a file instead.", "cmd/tuios/trp_commands.go"},
-	{"TUIOS_UI_SOCKET", Pane, "The socket a tuios/ui app in the pane serves agents on.", "tuios.dev/ui/agent reads it"},
+	{"TUIOS_UI_SOCKET", Pane, "The socket a tuios/ui app in the pane serves agents on. tuios inspect reads the app's tree from it.", "internal/session sets it; tuios.dev/ui/agent and cmd/tuios read it"},
 	{"TUIOS_VIEW_ONLY", Test, "Set to 1 to attach as a viewer that sends no input.", "internal/session/tuiclient_window_size.go"},
 	{"TUIOS_WARM_ENV", Internal, "Names the file a warm shell reads its pane variables from when a pane takes it. The warm hook unsets it.", "internal/shellinteg; internal/session/warm_pool.go sets it"},
 	{"TUIOS_WEB_PASSWORD", Setting, "The password for tuios-web, in place of a flag, so it does not show in the process list.", "cmd/tuios-web/access.go"},

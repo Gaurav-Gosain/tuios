@@ -3584,6 +3584,65 @@ tuios locate -- go test ./...
 rg -n 'func main' | tuios locate
 ```
 
+### `tuios inspect`
+
+Show the tree of parts that tuios shows: panes, panels and their rows. A
+screen reader reads the same tree. With no command, `tuios inspect` opens the
+inspector. The tree is on the left, with a search field. The selected part is
+on the right, with its role, name, states, place on the screen and actions.
+tuios marks the selected part on the screen. Press p and click a part of the
+screen to select it. The tree follows the screen while it changes. Press c to
+copy the path of the part, and y to copy its JSON.
+
+With `-w`, `tuios inspect` shows the tree of a tuios/ui app in that pane in
+place of the tuios tree. The inspector is a tuios/ui app too, so you can
+inspect it from another pane.
+
+tuios builds the tree only while a command reads it. From inside a pane, the
+tuios tree needs the admin grant. An action on an app needs the admin or
+respond grant.
+
+- `tuios inspect tree` prints the tree, one part per line: its role, its name,
+  its ID, its place as `x,y width x height`, its states and its actions.
+- `tuios inspect watch` prints each change to the tree: a part that comes or
+  goes, a new name, value, state or place, and a move of the focus.
+- `tuios inspect find QUERY` prints the parts that match `role:NAME`,
+  `name:TEXT` or plain text. The exit status is 1 when no part matches.
+- `tuios inspect act ID ACTION [VALUE...]` presses, focuses or fills a part.
+- `tuios inspect pick` waits for a click on the tuios screen and prints the
+  part under the clicked cell.
+
+**Usage:**
+```bash
+tuios inspect [-s <session>] [-w <pane>]
+tuios inspect tree [-s <session>] [-w <pane>] [--json]
+tuios inspect watch [-s <session>] [-w <pane>] [--count N] [--json]
+tuios inspect find [-s <session>] [-w <pane>] [--json] QUERY
+tuios inspect act [-s <session>] [-w <pane>] ID ACTION [VALUE...]
+tuios inspect pick [-s <session>] [-w <pane>] [--json]
+```
+
+**Flags:**
+- `-s, --session <session>`: The session to inspect. Omitted, the session of this pane, else the session that was active last
+- `-w, --window <pane>`: Show the tree of the tuios/ui app in this pane, by name or ID
+- `--json`: Print JSON
+- `--count N`: With watch, stop after this many changes of the tree
+
+**Examples:**
+```bash
+# Open the inspector
+tuios inspect
+
+# Find the open panel and its selected row
+tuios inspect find role:dialog
+
+# Press the third row of the open panel
+tuios inspect act panel:palette:2 press
+
+# Fill a field of the app in a pane
+tuios inspect act -w form name fill Ada
+```
+
 ### `tuios review`
 
 Show what the agent in a pane changed, leave notes on its lines, and send the

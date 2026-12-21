@@ -48,6 +48,16 @@ func (s States) With(st ...State) States {
 // Has reports whether st is set.
 func (s States) Has(st State) bool { return s&(1<<st) != 0 }
 
+// Rect is where a node is on the screen, in cells.
+type Rect struct {
+	X, Y, W, H int
+}
+
+// Contains reports whether the cell at x, y is inside r.
+func (r Rect) Contains(x, y int) bool {
+	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+}
+
 // Node is one part of the tree. ID stays the same while the part is on
 // screen, so a bridge keeps one object for it from frame to frame.
 type Node struct {
@@ -56,7 +66,45 @@ type Node struct {
 	Name   string
 	Desc   string
 	States States
+	Rect   Rect
 	Kids   []Node
+}
+
+var roleNames = map[Role]string{
+	RoleDialog:      "dialog",
+	RoleFrame:       "frame",
+	RoleListItem:    "list item",
+	RoleTerminal:    "terminal",
+	RoleApplication: "application",
+	RoleList:        "list",
+}
+
+// String is the role's name, as a screen reader says it.
+func (r Role) String() string {
+	if s, ok := roleNames[r]; ok {
+		return s
+	}
+	return "unknown"
+}
+
+var stateNames = []struct {
+	st   State
+	name string
+}{
+	{Focused, "focused"}, {Selected, "selected"}, {Active, "active"}, {Modal, "modal"},
+	{Focusable, "focusable"}, {Selectable, "selectable"}, {Enabled, "enabled"},
+	{Sensitive, "sensitive"}, {Showing, "showing"}, {Visible, "visible"},
+}
+
+// Names lists the states that are set, the ones a person cares about first.
+func (s States) Names() []string {
+	var out []string
+	for _, n := range stateNames {
+		if s.Has(n.st) {
+			out = append(out, n.name)
+		}
+	}
+	return out
 }
 
 // Tree is the chrome at one frame. Focus is the ID of the node the keyboard
