@@ -90,7 +90,11 @@ func (m *OS) TooltipPending() bool {
 func tooltipLabel(text string, room int, pal chromekit.Palette) string {
 	pad := strings.Repeat(" ", tooltipPad)
 	body := pad + overlay.Truncate(text, max(room-2*tooltipPad, 1)) + pad
-	return lipgloss.NewStyle().Background(pal.Surface).Foreground(pal.Fg).Render(body)
+	bg := pal.Surface
+	if chromekit.CurrentLook().Framed() {
+		bg = pal.Card
+	}
+	return lipgloss.NewStyle().Background(bg).Foreground(chromekit.Readable(pal.Fg, bg)).Render(body)
 }
 
 func tooltipLayer(label string, anchor overlay.Rect, side overlay.Side, screen overlay.Rect, id string) *lipgloss.Layer {
