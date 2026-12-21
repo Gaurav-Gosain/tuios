@@ -23344,3 +23344,14 @@ control at "the view placed a key with no pixels".
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookZoomKeepsThePicture$' -v .`.
+
+## The review pages a huge file
+
+`TestReviewPagesAHugeFile` opens the review on a 20000-line file with every
+line changed, 40000 lines of diff.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |

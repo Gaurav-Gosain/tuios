@@ -100,6 +100,9 @@ type Hunk struct {
 	NewStart int    `json:"new_start"`
 	NewLines int    `json:"new_lines"`
 	Lines    []Line `json:"lines"`
+	// Rows is how many lines a hunk of a paged file holds. Its Lines are
+	// then empty, and Engine.Page reads them a window at a time.
+	Rows int `json:"rows,omitempty"`
 	// Origin is who made most of the hunk's lines, an index into the
 	// review's authors plus one, and Also the next most, 0 for none. Both
 	// are 0 when the review was not asked for origins. See NameHunks.
@@ -126,6 +129,9 @@ type File struct {
 	// Truncated marks a file past a limit: its counts are right and its
 	// hunks are left out.
 	Truncated bool `json:"truncated,omitempty"`
+	// Paged marks a file past the line limit of a read with Options.Paged:
+	// its hunks carry their headers and Rows, and no lines.
+	Paged bool `json:"paged,omitempty"`
 	// Skipped marks an untracked file larger than Options.MaxUntracked. It
 	// was never read, so it has no counts and no hunks.
 	Skipped          bool   `json:"skipped,omitempty"`

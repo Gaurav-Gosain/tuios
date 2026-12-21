@@ -230,7 +230,7 @@ func reviewNumW(f *review.File) int {
 const reviewSplitMinCode = 24
 
 func reviewSplitFits(f *review.File, width int) bool {
-	if f == nil || len(f.Hunks) == 0 {
+	if f == nil || len(f.Hunks) == 0 || f.Paged {
 		return false
 	}
 	return width >= 2+2*(reviewNumW(f)+1+diffview.SignWidth+reviewSplitMinCode)
@@ -257,6 +257,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 	if e == nil {
 		return nil
 	}
+	r.reviewPagedLines(e.file)
 	now := time.Now()
 	split := m.reviewSplitOn(width)
 	noteW := width - reviewNoteIndent(e.file, split) - 2

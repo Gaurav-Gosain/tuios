@@ -87,6 +87,15 @@ func (m *OS) addAnimation(anim *ui.Animation) {
 	m.Animations = append(m.Animations, anim)
 }
 
+func (m *OS) windowAnimating(w *terminal.Window) bool {
+	for _, a := range m.Animations {
+		if a.Window == w && !a.Complete {
+			return true
+		}
+	}
+	return false
+}
+
 // HasActiveAnimations returns true if there are any active animations
 func (m *OS) HasActiveAnimations() bool {
 	return len(m.Animations) > 0

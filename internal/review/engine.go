@@ -37,6 +37,7 @@ type Engine struct {
 const (
 	engineCacheMax = 32 << 20
 	engineNameMax  = 1 << 16
+	pageMaxLines   = 1 << 20
 	binaryProbe    = 8000
 	racyGap        = time.Second
 	renamePairsMax = 64
@@ -60,6 +61,7 @@ type cachedFile struct {
 	file    File
 	lines   int
 	textLen int
+	script  *script
 }
 
 type change struct {
@@ -135,7 +137,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		changes = append(changes, change{path: p, untracked: true})
 	}
 
-	sides, err := e.readSides(ctx, top, changes, opt.Context, lim.LinesPerFile)
+	sides, err := e.readSides(ctx, top, changes, opt.Context, lim.LinesPerFile, opt.Paged)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +158,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	seen := map[string]bool{}
 	for _, i := range order {
 		c := changes[i]
-		f, lines, textLen := e.fileDiff(c, &sides[i], opt.Context, lim.LinesPerFile)
+		f, lines, textLen := e.fileDiff(c, &sides[i], opt.Context, lim.LinesPerFile, opt.Paged)
 		seen[c.path] = true
 		if f.Status == "" {
 			continue
@@ -164,8 +166,10 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		switch {
 		case f.Binary:
 		case len(d.Files) >= lim.Files || total > lim.Bytes:
-			f.Truncated, f.Hunks = true, nil
+			f.Truncated, f.Paged, f.Hunks = true, false, nil
 			d.Truncated = true
+		case f.Paged:
+			total += 64 * len(f.Hunks)
 		case lines > lim.LinesPerFile:
 			f.Truncated, f.Hunks = true, nil
 			d.Truncated = true
@@ -309,11 +313,11 @@ type side struct {
 	readAt       time.Time
 }
 
-func cacheKey(c change, ctxLines, maxLines int) string {
-	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines) + "\x00" + strconv.Itoa(maxLines)
+func cacheKey(c change, ctxLines, maxLines int, paged bool) string {
+	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines) + "\x00" + strconv.Itoa(maxLines) + "\x00" + strconv.FormatBool(paged)
 }
 
-func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines, maxLines int) ([]side, error) {
+func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines, maxLines int, paged bool) ([]side, error) {
 	sides := make([]side, len(changes))
 	now := time.Now()
 	var want []string
@@ -329,7 +333,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 		if !s.newOK {
 			s.newMode = ""
 		}
-		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == cacheKey(c, ctxLines, maxLines) && cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap {
+		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == cacheKey(c, ctxLines, maxLines, paged) && cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap {
 			s.cached = cf
 			continue
 		}
@@ -652,7 +656,7 @@ func similarity(a, b []byte) float64 {
 	return float64(2*common) / float64(len(la)+len(lb))
 }
 
-func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int) (File, int, int) {
+func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int, paged bool) (File, int, int) {
 	if s.cached != nil {
 		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen
 	}
@@ -675,21 +679,38 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int) (File, int,
 		return File{}, 0, 0
 	}
 	lines, textLen := 0, 0
+	var sc *script
 	if s.binary {
 		f.Binary = true
 		f.Hunks = nil
 	} else {
-		f.Added, f.Removed, f.Hunks, lines = diffText(s.old, s.new, ctxLines, maxLines)
+		sc = newScript(s.old, s.new, ctxLines)
+		f.Added, f.Removed, lines = sc.added, sc.removed, sc.lines
+		switch {
+		case maxLines <= 0 || lines <= maxLines:
+			f.Hunks = sc.hunks(true)
+			sc = nil
+		case paged && lines <= pageMaxLines && sc.bytes <= engineCacheMax/8:
+			f.Paged, f.Hunks = true, sc.hunks(false)
+		default:
+			f.Hunks, sc = nil, nil
+		}
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
 				textLen += len(l.raw) + 2
 			}
 		}
 	}
-	if s.newOK {
+	if s.newOK || sc != nil {
+		size := 256 + len(c.path) + textLen + 96*len(f.Hunks)
+		if sc == nil {
+			size += 96 * lines
+		} else {
+			size += sc.bytes
+		}
 		e.mu.Lock()
-		cf := &cachedFile{key: cacheKey(c, ctxLines, maxLines), fp: s.fp, readAt: s.readAt, file: cloneFile(f), lines: lines, textLen: textLen}
-		e.cache.put("f"+c.path, lruItem{size: 256 + len(c.path) + textLen + 96*lines, file: cf})
+		cf := &cachedFile{key: cacheKey(c, ctxLines, maxLines, paged), fp: s.fp, readAt: s.readAt, file: cloneFile(f), lines: lines, textLen: textLen, script: sc}
+		e.cache.put("f"+c.path, lruItem{size: size, file: cf})
 		e.mu.Unlock()
 	}
 	return f, lines, textLen
@@ -724,43 +745,51 @@ func textLines(b []byte) (lines, keys []string, noNewline bool) {
 	return lines, keys, noNewline
 }
 
-func diffText(old, new []byte, ctxLines, maxLines int) (added, removed int, hunks []Hunk, lines int) {
+type scriptPos struct{ i, j int32 }
+
+type scriptSpan struct {
+	start, n                       int
+	aStart, aCount, bStart, bCount int
+}
+
+type script struct {
+	a, b                  []string
+	aNoNL, bNoNL          bool
+	at                    []scriptPos
+	spans                 []scriptSpan
+	added, removed, lines int
+	bytes                 int
+}
+
+func newScript(old, new []byte, ctxLines int) *script {
 	a, ka, aNoNL := textLines(old)
 	b, kb, bNoNL := textLines(new)
 	ra, rb := linediff.Changes(ka, kb)
+	s := &script{a: a, b: b, aNoNL: aNoNL, bNoNL: bNoNL}
 	ops := make([]linediff.Op, 0, max(len(a), len(b)))
-	type pos struct{ i, j int }
-	at := make([]pos, 0, cap(ops))
+	s.at = make([]scriptPos, 0, cap(ops))
 	i, j := 0, 0
 	for i < len(a) || j < len(b) {
 		switch {
 		case i < len(a) && ra[i]:
 			ops = append(ops, linediff.Op{Op: '-'})
-			at = append(at, pos{i, -1})
-			removed++
+			s.at = append(s.at, scriptPos{int32(i), -1})
+			s.removed++
 			i++
 		case j < len(b) && rb[j]:
 			ops = append(ops, linediff.Op{Op: '+'})
-			at = append(at, pos{-1, j})
-			added++
+			s.at = append(s.at, scriptPos{-1, int32(j)})
+			s.added++
 			j++
 		default:
 			ops = append(ops, linediff.Op{Op: ' '})
-			at = append(at, pos{i, j})
+			s.at = append(s.at, scriptPos{int32(i), int32(j)})
 			i++
 			j++
 		}
 	}
-	spans := linediff.Hunks(ops, max(ctxLines, 0))
-	for _, h := range spans {
-		lines += len(h.Ops)
-	}
-	if maxLines > 0 && lines > maxLines {
-		return added, removed, nil, lines
-	}
-	hunks = make([]Hunk, 0, len(spans))
 	base := 0
-	for _, h := range spans {
+	for _, h := range linediff.Hunks(ops, max(ctxLines, 0)) {
 		start := base
 		for k := range ops[base:] {
 			if &ops[base+k] == &h.Ops[0] {
@@ -769,32 +798,77 @@ func diffText(old, new []byte, ctxLines, maxLines int) (added, removed int, hunk
 			}
 		}
 		base = start + len(h.Ops)
-		hk := Hunk{OldStart: h.AStart, OldLines: h.ACount, NewStart: h.BStart, NewLines: h.BCount, Lines: make([]Line, 0, len(h.Ops))}
+		s.spans = append(s.spans, scriptSpan{start, len(h.Ops), h.AStart, h.ACount, h.BStart, h.BCount})
+		s.lines += len(h.Ops)
+	}
+	s.bytes = len(old) + len(new) + 16*(len(a)+len(b)) + 8*len(s.at) + 48*len(s.spans)
+	return s
+}
+
+func (s *script) hunks(withLines bool) []Hunk {
+	hunks := make([]Hunk, 0, len(s.spans))
+	for k, sp := range s.spans {
+		hk := Hunk{OldStart: sp.aStart, OldLines: sp.aCount, NewStart: sp.bStart, NewLines: sp.bCount}
 		if hk.OldLines == 0 {
 			hk.OldStart--
 		}
 		if hk.NewLines == 0 {
 			hk.NewStart--
 		}
-		for k := range h.Ops {
-			p := at[start+k]
-			var ln Line
-			switch h.Ops[k].Op {
-			case '-':
-				ln = Line{Op: OpDelete, Old: p.i + 1, raw: a[p.i], NoNewline: aNoNL && p.i == len(a)-1}
-			case '+':
-				ln = Line{Op: OpAdd, New: p.j + 1, raw: b[p.j], NoNewline: bNoNL && p.j == len(b)-1}
-			default:
-				ln = Line{Op: OpContext, Old: p.i + 1, New: p.j + 1, raw: a[p.i], NoNewline: aNoNL && p.i == len(a)-1}
-			}
-			ln.raw = strings.Clone(ln.raw)
-			ln.Text = strings.TrimSuffix(ln.raw, "\r")
-			hk.Lines = append(hk.Lines, ln)
+		hk.Header = hunkHeader(hk, funcLine(s.a, sp.aStart-1))
+		if withLines {
+			hk.Lines = s.slice(k, 0, sp.n)
+		} else {
+			hk.Rows = sp.n
 		}
-		hk.Header = hunkHeader(hk, funcLine(a, h.AStart-1))
 		hunks = append(hunks, hk)
 	}
-	return added, removed, hunks, lines
+	return hunks
+}
+
+func (s *script) slice(k, from, to int) []Line {
+	sp := s.spans[k]
+	out := make([]Line, 0, to-from)
+	for _, p := range s.at[sp.start+from : sp.start+to] {
+		i, j := int(p.i), int(p.j)
+		var ln Line
+		switch {
+		case j < 0:
+			ln = Line{Op: OpDelete, Old: i + 1, raw: s.a[i], NoNewline: s.aNoNL && i == len(s.a)-1}
+		case i < 0:
+			ln = Line{Op: OpAdd, New: j + 1, raw: s.b[j], NoNewline: s.bNoNL && j == len(s.b)-1}
+		default:
+			ln = Line{Op: OpContext, Old: i + 1, New: j + 1, raw: s.a[i], NoNewline: s.aNoNL && i == len(s.a)-1}
+		}
+		ln.raw = strings.Clone(ln.raw)
+		ln.Text = strings.TrimSuffix(ln.raw, "\r")
+		out = append(out, ln)
+	}
+	return out
+}
+
+// Page reads count lines from line from of hunk hunk of path's paged diff,
+// as the last Build with Paged set made it. ok is false when that Build did
+// not page the file, when the Engine has dropped it since, or when the hunk
+// there no longer has this header.
+func (e *Engine) Page(path, header string, hunk, from, count int) (lines []Line, ok bool) {
+	e.mu.Lock()
+	cf := e.file(path)
+	e.mu.Unlock()
+	if cf == nil || cf.script == nil || hunk < 0 || hunk >= len(cf.file.Hunks) || cf.file.Hunks[hunk].Header != header {
+		return nil, false
+	}
+	n := cf.script.spans[hunk].n
+	from = min(max(from, 0), n)
+	return cf.script.slice(hunk, from, min(from+max(count, 0), n)), true
+}
+
+func diffText(old, new []byte, ctxLines, maxLines int) (added, removed int, hunks []Hunk, lines int) {
+	s := newScript(old, new, ctxLines)
+	if maxLines > 0 && s.lines > maxLines {
+		return s.added, s.removed, nil, s.lines
+	}
+	return s.added, s.removed, s.hunks(true), s.lines
 }
 
 func funcLine(a []string, before int) string {

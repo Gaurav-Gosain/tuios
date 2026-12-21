@@ -207,10 +207,14 @@ func (m *OS) applyReviewLiveReady(msg ReviewLiveReadyMsg) tea.Cmd {
 	}
 	was := r.live.on
 	r.live.on, r.live.off = msg.OK, !msg.OK
-	if msg.OK && !was {
-		return m.reviewLiveListen(msg.Gen)
+	if !msg.OK {
+		return nil
 	}
-	return nil
+	var listen tea.Cmd
+	if !was {
+		listen = m.reviewLiveListen(msg.Gen)
+	}
+	return tea.Batch(listen, m.reviewLiveRead())
 }
 
 func (m *OS) applyReviewLiveChanged(msg ReviewLiveChangedMsg) tea.Cmd {

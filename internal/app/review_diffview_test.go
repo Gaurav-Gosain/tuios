@@ -94,6 +94,47 @@ func BenchmarkReviewFrame(b *testing.B) {
 	}
 }
 
+// BenchmarkReviewFramePaged measures a frame of a paged file of 40000 lines,
+// with the first page loaded: the frame at the top, and the jump to the end,
+// where no page is loaded yet.
+func BenchmarkReviewFramePaged(b *testing.B) {
+	paged := func(b *testing.B) *OS {
+		m := shotOS(b)
+		m.Width, m.Height = 120, 40
+		m.IsDaemonSession = true
+		const n = 40000
+		f := review.File{Path: "big.txt", Status: "M", Added: n / 2, Removed: n / 2, Paged: true, Hunks: []review.Hunk{{
+			Header: "@@ -1,20000 +1,20000 @@", OldStart: 1, OldLines: n / 2, NewStart: 1, NewLines: n / 2, Rows: n,
+		}}}
+		m.review = reviewState{open: true, diff: &reviewDiffResult{Session: "s", Files: []review.File{f}, Totals: review.Totals{Files: 1}}}
+		m.review.rebuildFiles()
+		m.review.reviewPagedLines(&m.review.diff.Files[0])
+		lines := m.review.diff.Files[0].Hunks[0].Lines
+		for j := range reviewPageSize {
+			lines[j] = review.Line{Op: "delete", Old: j + 1, Text: fmt.Sprintf("row %05d", j+1)}
+		}
+		return m
+	}
+	b.Run("top", func(b *testing.B) {
+		m := paged(b)
+		m.renderReview()
+		b.ResetTimer()
+		for range b.N {
+			m.renderReview()
+		}
+	})
+	b.Run("end", func(b *testing.B) {
+		m := paged(b)
+		m.renderReview()
+		b.ResetTimer()
+		for range b.N {
+			m.ReviewEdge(true)
+			m.renderReview()
+			m.ReviewEdge(false)
+		}
+	})
+}
+
 // BenchmarkReviewFrameDepth is BenchmarkReviewFrame's first and cached frames
 // at each colour depth: the diff theme is built per depth, and a frame at 256
 // and 16 colours has to cost what a truecolor one does.

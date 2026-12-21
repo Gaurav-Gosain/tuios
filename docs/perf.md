@@ -7146,6 +7146,12 @@ quality 11 is not proportional on a 62 MB input: a small change in the input
 moves its matches, so the brotli size can move much more than the raw size.
 The limit keeps about 80 KB of room for that.
 
+The limit is 11.2 MB from 2026-12-22. Instant session switching, the live
+review diff and the overlay motion fixes together add 188 KB to the raw wasm.
+On CI the brotli file grew by 52 KB, from 11,064,201 to 11,115,987 bytes. Each
+of the three changes alone adds 43 KB to 52 KB of brotli, so the old limit
+left room for one of them at most. The new limit keeps about 84 KB of room.
+
 ## 2026-12 TRP on an impaired link
 
 `tuios connect` (TRP, experimental) against ssh, mosh and Eternal Terminal

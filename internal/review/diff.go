@@ -164,6 +164,10 @@ type Options struct {
 	// read: it is listed as Skipped, with no counts and no hunks. Zero or
 	// less is no limit.
 	MaxUntracked int64
+	// Paged sends a file past Limits.LinesPerFile as a paged file in place
+	// of a truncated one, when Engine is set and the diff is of the working
+	// state. Engine.Page then reads its lines.
+	Paged bool
 	// Engine, when set, keeps old blobs and per-file diffs between reads of
 	// the same worktree, so a read after one file changed diffs that file
 	// alone. Nil reads everything again.
