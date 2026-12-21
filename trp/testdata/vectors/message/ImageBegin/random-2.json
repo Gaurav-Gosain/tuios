@@ -3,13 +3,15 @@
   "name": "random-2",
   "message": "ImageBegin",
   "input": "random-2.bin",
-  "input_hex": "08ac0212021b5b18ffffffff0f3801",
-  "canonical_hex": "08ac0212021b5b18ffffffff0f3801",
+  "input_hex": "12041b5b6d0028800130808080800838014204776f726b48808080808020",
+  "canonical_hex": "12041b5b6d0028800130808080800838014204776f726b48808080808020",
   "value": {
-    "hash": "G1s=",
-    "image": "300",
+    "encoding": "work",
+    "hash": "G1ttAA==",
+    "height": 2147483648,
     "preview": true,
-    "size": "4294967295"
+    "raw_size": "1099511627776",
+    "width": 128
   },
   "note": "random field values, fields in number order"
 }
