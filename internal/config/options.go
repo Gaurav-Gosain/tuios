@@ -2065,7 +2065,7 @@ var optionSpecs = []Option{
 
 	{
 		Path: "style.preset", Type: OptionString, Section: "style",
-		Description: "Style of menus, popups, dialogs, pickers and toasts. card: one tone a step off the ground. hairline: a thin frame. slab: a raised panel with a pill on the selected row",
+		Description: "Style of menus, popups, dialogs, pickers and toasts: card, hairline or slab. Frame panels and the screen reader option keep the classic panels",
 		Accepted:    StylePresets,
 	},
 	{

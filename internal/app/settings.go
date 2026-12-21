@@ -759,10 +759,11 @@ func (m *OS) settingsCategories() []settingsCategory {
 	}
 
 	cats := []settingsCategory{
-		appearance, backgrounds, sidebar, selection, dock, behavior, motion,
+		appearance, m.styleCategory(), backgrounds, sidebar, selection, dock, behavior, motion,
 		notifications, startup, screenshot, recording, screensaver, spotlight, advanced, daemon,
 		m.hostsCategory(),
 	}
+	m.styleTab = 1
 	m.agentsPage.tab = -1
 	if m.agentsPageAvailable() {
 		m.agentsPage.tab = len(cats)

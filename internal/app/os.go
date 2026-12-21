@@ -1162,6 +1162,7 @@ type OS struct {
 	settingsSearch   settingsSearchState
 	settingsUndo     []settingsUndoEntry
 	settingsPages    []settingsPage
+	styleTab         int
 	wheelMoving      bool
 
 	configApplyPending bool
