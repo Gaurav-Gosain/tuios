@@ -638,7 +638,7 @@ func recordVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"record-pane": {
 			scope: scopeDeny,
-			link:  needFiles,
+			link:  needList | needFiles,
 			params: []verbParam{
 				sessionParam,
 				windowParam,
@@ -659,7 +659,7 @@ func recordVerbs() map[string]verbEntry {
 		},
 		"stop-recording": {
 			scope:  scopeDeny,
-			link:   needFiles,
+			link:   needList | needFiles,
 			params: []verbParam{sessionParam, windowParam},
 			returns: []verbParam{
 				{Name: "path", Type: "string"},
