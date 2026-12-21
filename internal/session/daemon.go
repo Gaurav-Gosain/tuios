@@ -201,11 +201,10 @@ type Daemon struct {
 	reviewNotes   reviewNoteStore
 	reviewReverts reviewRevertStore
 
-	checkpoints       checkpointer
-	reviewOriginCache reviewOriginCache
-	reviewEngines     reviewEngines
-	turnMarks         turnMarks
-	reviewEditCache   reviewEditCache
+	checkpoints     checkpointer
+	reviewEngines   reviewEngines
+	turnMarks       turnMarks
+	reviewEditCache reviewEditCache
 
 	agentPresets atomic.Pointer[map[string]config.AgentPreset]
 
