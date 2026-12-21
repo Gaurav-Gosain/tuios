@@ -35,14 +35,16 @@ type remoteHistory struct {
 	failed map[int64]time.Time
 	gen    uint64
 
+	revision uint64 // fences reads across source or numbering changes
 	wanted   []wantedPage
 	reading  bool
 	inFlight wantedPage
 }
 
 type wantedPage struct {
-	idx   int64
-	local uint64
+	idx      int64
+	local    uint64
+	revision uint64
 }
 
 type historyPage struct {
@@ -58,12 +60,15 @@ func pageIndex(n int64) int64 {
 	return n / historyPageLines
 }
 
-// SetHistorySource sets how the window reads lines only its daemon holds,
-// or with nil, that it reads none.
+// SetHistorySource sets how the window reads lines only its daemon holds and
+// abandons unfinished requests from the previous source. Call
+// ForgetDaemonHistory when changing daemons to discard the cached rows too.
 func (w *Window) SetHistorySource(fetch HistoryFetch) {
 	r := w.remoteState()
 	r.mu.Lock()
 	r.fetch = fetch
+	r.revision++
+	r.wanted, r.failed = nil, nil
 	r.mu.Unlock()
 }
 
@@ -90,6 +95,8 @@ func (w *Window) NoteDaemonHistory(base int64, epoch uint64, numbered bool) {
 	}
 	if epoch != r.epoch {
 		r.dropPages()
+	} else if r.known {
+		base = max(base, r.daemonBase)
 	}
 	r.known, r.lost, r.daemonBase, r.epoch, r.localEpoch = true, false, base, epoch, local
 }
@@ -148,19 +155,17 @@ func (r *remoteHistory) line(w *Window, n int64, local uint64, ask bool) (line u
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	idx := pageIndex(n)
-	p := r.pages[idx]
-	if p == nil {
-		if ask {
-			r.requestLocked(w, idx, local)
+	if p := r.pages[idx]; p != nil {
+		i := int(n - p.first)
+		if i >= 0 && i < len(p.lines) {
+			r.touchLocked(idx)
+			return p.lines[i], p.wraps[i], p.pads[i], true
 		}
-		return nil, false, false, false
 	}
-	r.touchLocked(idx)
-	i := int(n - p.first)
-	if i < 0 || i >= len(p.lines) {
-		return nil, false, false, false
+	if ask {
+		r.requestLocked(w, idx, local)
 	}
-	return p.lines[i], p.wraps[i], p.pads[i], true
+	return nil, false, false, false
 }
 
 func (r *remoteHistory) held(first int64, n int) int {
@@ -178,7 +183,8 @@ func (r *remoteHistory) requestLocked(w *Window, idx int64, local uint64) {
 	if r.fetch == nil || time.Since(r.failed[idx]) < historyRetry {
 		return
 	}
-	if r.reading && r.inFlight == (wantedPage{idx: idx, local: local}) {
+	request := wantedPage{idx: idx, local: local, revision: r.revision}
+	if r.reading && r.inFlight == request {
 		return
 	}
 	for i, want := range r.wanted {
@@ -187,7 +193,7 @@ func (r *remoteHistory) requestLocked(w *Window, idx int64, local uint64) {
 			break
 		}
 	}
-	r.wanted = append(r.wanted, wantedPage{idx: idx, local: local})
+	r.wanted = append(r.wanted, request)
 	if len(r.wanted) > maxWantedPages {
 		r.wanted = r.wanted[len(r.wanted)-maxWantedPages:]
 	}
@@ -225,7 +231,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		local = w.Terminal.ScrollbackEpoch()
 		if err == nil && page != nil {
 			p = &historyPage{first: page.First}
-			_ = page.Lines(w.Terminal, func(_ int64, line uv.Line, wrapped, padded bool) {
+			err = page.Lines(w.Terminal, func(_ int64, line uv.Line, wrapped, padded bool) {
 				p.lines = append(p.lines, line)
 				p.wraps = append(p.wraps, wrapped)
 				p.pads = append(p.pads, padded)
@@ -238,33 +244,46 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		held = false
 	}
 	r.mu.Lock()
-	stale := !held || (local != want.local && !(r.known && local == r.localEpoch))
+	sameSourceEpoch := r.known && local == r.localEpoch && page != nil && page.Epoch == r.epoch
+	if !held || want.revision != r.revision || (local != want.local && !sameSourceEpoch) {
+		r.mu.Unlock()
+		w.UnlockIO()
+		return
+	}
+	retry := err != nil
 	switch {
 	case err != nil:
-		if r.failed == nil {
-			r.failed = map[int64]time.Time{}
-		}
-		r.failed[want.idx] = time.Now()
-	case stale:
 	case page == nil:
 		r.known, r.lost = false, false
 		r.dropPages()
 	default:
+		base := page.Base
 		if page.Epoch != r.epoch {
 			r.dropPages()
 			r.epoch = page.Epoch
+		} else if r.known {
+			base = max(base, r.daemonBase)
 		}
-		r.daemonBase, r.known, r.lost, r.localEpoch = page.Base, true, false, local
-		if len(p.lines) > 0 {
+		r.daemonBase, r.known, r.lost, r.localEpoch = base, true, false, local
+		retry = len(p.lines) == 0
+		if len(p.lines) != 0 {
+			prior := r.pages[want.idx]
+			retry = prior != nil && prior.first == p.first && len(prior.lines) == len(p.lines)
 			r.keepLocked(want.idx, p)
 		}
+	}
+	if retry {
+		if r.failed == nil {
+			r.failed = map[int64]time.Time{}
+		}
+		r.failed[want.idx] = time.Now()
 	}
 	r.gen++
 	r.mu.Unlock()
 	w.UnlockIO()
 
 	w.wakeRenderer()
-	if err != nil {
+	if retry {
 		time.AfterFunc(historyRetry+100*time.Millisecond, w.wakeRenderer)
 	}
 }
@@ -300,6 +319,7 @@ func (r *remoteHistory) touchLocked(idx int64) {
 }
 
 func (r *remoteHistory) dropPages() {
+	r.revision++
 	r.pages, r.used, r.failed, r.wanted = nil, nil, nil, nil
 }
 

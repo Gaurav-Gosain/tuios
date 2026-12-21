@@ -782,8 +782,10 @@ that names a row range instead of a count, and a scrollback anchor the client
 can hold across a page arriving.
 
 The request is built: a client reads the lines it does not hold by number
-(`MsgReadHistory`, the `remote-history` feature). The client still keeps
-`scrollback_lines` of its own.
+(`MsgReadHistory`, the `remote-history` feature). A read beyond the cached
+end of a partial page refreshes that page. A clear, renumber, or replacement
+connection invalidates unfinished reads from the old history. The client
+still keeps `scrollback_lines` of its own.
 
 ## A pane sent as frames
 
