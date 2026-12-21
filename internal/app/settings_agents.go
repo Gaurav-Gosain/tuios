@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -39,6 +40,7 @@ type agentsPageState struct {
 
 type agentsOverviewMsg struct {
 	overview integration.Overview
+	at       time.Time
 }
 
 type agentsActionMsg struct {
@@ -64,8 +66,9 @@ func (m *OS) agentsPageAvailable() bool {
 func agentsEnv() integration.Env { return integration.SystemEnv() }
 
 func loadAgentsOverviewCmd() tea.Cmd {
+	at := time.Now()
 	return func() tea.Msg {
-		return agentsOverviewMsg{overview: integration.BuildOverview(agentsEnv(), agentsCommand)}
+		return agentsOverviewMsg{overview: integration.BuildOverview(agentsEnv(), agentsCommand), at: at}
 	}
 }
 
@@ -103,7 +106,7 @@ func (m *OS) applyAgentsOverview(msg agentsOverviewMsg) {
 			m.agentIntegrationInstalled = true
 		}
 	}
-	m.noticeAgentIntegrations(m.agentsPage.loadFor)
+	m.noticeAgentIntegrations(m.agentsPage.loadFor, msg.at)
 	m.agentsPage.loadFor = nil
 }
 
@@ -120,7 +123,7 @@ func (m *OS) agentPanesUnnoticed() map[string]bool {
 	return out
 }
 
-func (m *OS) noticeAgentIntegrations(names map[string]bool) {
+func (m *OS) noticeAgentIntegrations(names map[string]bool, asked time.Time) {
 	p := &m.agentsPage
 	if p.overview == nil || len(names) == 0 {
 		return
@@ -146,6 +149,7 @@ func (m *OS) noticeAgentIntegrations(names map[string]bool) {
 			continue
 		}
 		if text := m.agentIntegrationNotice(st); text != "" {
+			before := m.lastNotificationID()
 			m.ShowNotificationFrom(text, "warning", m.Settings.NotificationWarningDuration, NotifTarget{AgentInstall: st.Harness})
 			if n := len(m.Notifications); n > 0 && m.Notifications[n-1].Message == text {
 				if p.noticeKeys == nil {
@@ -153,6 +157,7 @@ func (m *OS) noticeAgentIntegrations(names map[string]bool) {
 				}
 				p.noticeKeys[m.Notifications[n-1].ID] = key
 			}
+			m.sinkNotification(before, asked)
 		}
 	}
 }

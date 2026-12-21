@@ -7,13 +7,13 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/loom v0.0.0-20261221080430-09493e39995d
+	tuios.dev/loom v0.0.0-20261221071251-5f7d63cea285
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261221080253-77f561ade974
-	tuios.dev/ui/chart v0.0.0-20261221080428-47bf83b6a493
-	tuios.dev/ui/tea v0.0.0-20261221080428-47bf83b6a493
+	tuios.dev/ui v0.0.0-20261221070434-56f622888b16
+	tuios.dev/ui/chart v0.0.0-20261221071120-ad55bc01b8fc
+	tuios.dev/ui/tea v0.0.0-20261219041921-1953bff80b8b
 )
 
 require (

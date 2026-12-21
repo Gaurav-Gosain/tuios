@@ -137,6 +137,9 @@ func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID st
 	go func() {
 		client, state, err := d.open()
 		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, RequestID: requestID, Switched: true, Create: create}
+		if err == nil && host != federation.LocalHostName {
+			msg.Screens = prefetchScreens(client, state)
+		}
 		if client != nil {
 			msg.Name = client.SessionName()
 		}
@@ -197,6 +200,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	m.cancelHostOpen()
 	m.hostReconnectDeferred = false
 
+	m.paneLoads, m.paneLoadCh, m.paneLoadsFresh = nil, nil, false
 	old := m.DaemonClient
 	if old != nil {
 		m.UnwireDaemonClient(old)

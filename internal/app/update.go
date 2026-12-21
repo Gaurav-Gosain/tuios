@@ -78,6 +78,10 @@ type SessionCreatedMsg struct {
 	Create bool
 	// OpenGen is the rail click this dial answers, or 0. See host_open.go.
 	OpenGen uint64
+	// Screens holds a screen-only snapshot of each pane on the session's
+	// current workspace, for a switch to another machine. The switch draws
+	// from them and loads each pane's history and images after it.
+	Screens map[string]*session.TerminalState
 }
 
 // SessionKilledMsg carries the result of killing a session this client is not
@@ -1426,11 +1430,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case SessionCreatedMsg:
 		cmd := listenSessionCreateUntil(m.stopSignal(), m.sessionCreateChan())
 		if msg.OpenGen != 0 {
-			return m, tea.Batch(cmd, m.finishHostOpen(msg))
+			m.attachScreens = msg.Screens
+			open := m.finishHostOpen(msg)
+			m.attachScreens = nil
+			return m, tea.Batch(cmd, open, m.startPaneLoads())
 		}
 		if msg.Switched {
+			m.attachScreens = msg.Screens
 			m.finishHostSwitch(msg)
-			return m, cmd
+			m.attachScreens = nil
+			return m, tea.Batch(cmd, m.startPaneLoads())
 		}
 		if msg.Err != nil {
 			m.ShowNotification("Create failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
@@ -2286,6 +2295,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case agentsActionMsg:
 		return m, m.applyAgentAction(msg)
+
+	case paneLoadedMsg:
+		return m, m.handlePaneLoaded(msg)
 
 	case InboxRewatchMsg:
 		return m, tea.Batch(m.restartInboxWatch(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))

@@ -23,6 +23,7 @@ type OutputRing struct {
 	end   uint64
 	ready chan struct{}
 	refs  []ImageRef
+	floor uint64
 	// Dropped, when set, is called with each reference the ring drops, with
 	// the ring locked.
 	Dropped func(ImageRef)
@@ -155,9 +156,37 @@ func (r *OutputRing) Start() uint64 {
 
 func (r *OutputRing) startLocked() uint64 {
 	if r.end < uint64(r.size) {
-		return 0
+		return r.floor
 	}
-	return r.end - uint64(r.size)
+	return max(r.floor, r.end-uint64(r.size))
+}
+
+// DropOldestImage drops the output up to and including the byte after the
+// oldest image reference, and the reference with it, so the server can free
+// the image. A client that has not read that far resumes from a snapshot, as
+// after any output the ring dropped. It returns false when no reference has
+// output after it.
+//
+// The bytes an image takes are not in the ring, so a program that writes
+// images and little text, such as chafa playing a GIF, keeps every image
+// referenced while the ring still holds its few bytes. A server that holds
+// images up to a budget drops the oldest this way before it gives up on a new
+// one.
+func (r *OutputRing) DropOldestImage() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ref := range r.refs {
+		if ref.mark {
+			continue
+		}
+		if ref.Seq >= r.end {
+			return false
+		}
+		r.floor = max(r.floor, ref.Seq+1)
+		r.dropRefsLocked()
+		return true
+	}
+	return false
 }
 
 // ReadAt copies bytes from offset seq into dst. It returns the bytes, the
@@ -209,6 +238,12 @@ type PaneOutputServe struct {
 	// it goes on the stream, so the server can send the image bytes the
 	// client does not hold.
 	Ref func(ImageRef)
+	// Image, when set, is called in place of Ref and returns the reference
+	// that goes on the stream. It may block, which holds the stream at the
+	// reference until the server has sent the image bytes, and it may name a
+	// later image that draws over this one, so a client that cannot keep up
+	// skips frames in place of falling behind.
+	Image func(ImageRef) ImageRef
 	// InputAck, when set, is called before each PaneOutput frame. When it
 	// returns true, an InputAck with that seq goes on the stream in the same
 	// write as the frame (caps bit 2).
@@ -242,7 +277,9 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 				done++
 				continue
 			}
-			if s.Ref != nil {
+			if s.Image != nil {
+				ref = s.Image(ref)
+			} else if s.Ref != nil {
 				s.Ref(ref)
 			}
 			if err := w.WriteFrame(frame.TypeImageRef, ref.Append(nil)); err != nil {

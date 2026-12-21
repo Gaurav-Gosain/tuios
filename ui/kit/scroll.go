@@ -83,7 +83,8 @@ func drawBar(f *ui.Frame, r cell.Rect, sc *behavior.Scroll, at float64, drag boo
 }
 
 // Update handles page keys, home and end, the wheel, a click on the track
-// and a drag of the thumb. Up and down move one line.
+// and a drag of the thumb. Up and down move one line. The wheel over a view
+// whose content fits is not used, so a scrolled view around it gets it.
 func (s *Scroll) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.KeyEvent:
@@ -95,7 +96,7 @@ func (s *Scroll) Update(ev ui.Event) ui.Action {
 			return ui.Action{Kind: ui.Handled}
 		}
 		m := ev.Mouse
-		if m.Action == ui.Wheel && inside(s.view, m.X, m.Y) {
+		if m.Action == ui.Wheel && s.Overflows() && inside(s.view, m.X, m.Y) {
 			return wheel(&s.Scroll, m)
 		}
 	}
