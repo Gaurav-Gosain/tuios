@@ -50,7 +50,7 @@ replace tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1 => ./cell
 
 replace tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 => ./plot
 
-replace tuios.dev/vt v0.3.4-0.20261219035133-1f05d98f7855 => ./vt
+replace tuios.dev/vt v0.3.4-0.20261221051534-6e8e91fd6159 => ./vt
 
 replace tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 => ./sketch
 

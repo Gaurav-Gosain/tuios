@@ -5,6 +5,41 @@ import (
 	"tuios.dev/vt"
 )
 
+type snapshotHistory struct {
+	daemon, local uint64
+	valid         bool
+}
+
+// SnapshotHistoryCursor reports where the pane can continue its last daemon
+// snapshot. A local resize, clear, or renumber may have invalidated it.
+func (w *Window) SnapshotHistoryCursor() (end int64, epoch uint64, ok bool) {
+	if !w.ioMu.TryRLock() {
+		return 0, 0, false
+	}
+	defer w.ioMu.RUnlock()
+	epoch = w.snapshotHistory.daemon
+	if !w.JoinsSnapshotHistory(epoch) {
+		return 0, 0, false
+	}
+	base, numbered := w.Terminal.ScrollbackBase()
+	return base + int64(w.Terminal.ScrollbackLen()), epoch, numbered
+}
+
+// JoinsSnapshotHistory reports whether the caller may use numbered history
+// from epoch. The caller holds the window's I/O lock.
+func (w *Window) JoinsSnapshotHistory(epoch uint64) bool {
+	last := w.snapshotHistory
+	return w.Terminal != nil && last.valid && last.daemon == epoch && last.local == w.Terminal.ScrollbackEpoch()
+}
+
+// ForgetDaemonHistory invalidates snapshots and cached pages when a
+// surviving window moves to a new daemon connection.
+func (w *Window) ForgetDaemonHistory() {
+	w.LockIO()
+	defer w.UnlockIO()
+	w.NoteDaemonHistory(0, 0, false)
+}
+
 // ScrollbackLenSync returns the scrollback length without blocking on the
 // window's I/O lock. Callers on the render loop must use this rather than
 // ScrollbackLen, because the PTY reader and the daemon outputWriter push

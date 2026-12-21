@@ -123,8 +123,9 @@ func (w *Window) SetAltScreen(v bool) { w.isAltScreen.Store(v) }
 // Each window maintains its own virtual terminal, PTY, and rendering cache.
 // Scrollback buffer support is provided by the vendored vt library.
 type Window struct {
-	paneText atomic.Pointer[paneText]
-	remote   atomic.Pointer[remoteHistory]
+	paneText        atomic.Pointer[paneText]
+	remote          atomic.Pointer[remoteHistory]
+	snapshotHistory snapshotHistory
 
 	modesOnly modesFilter
 

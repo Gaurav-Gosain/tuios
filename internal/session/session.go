@@ -4145,11 +4145,26 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 // only those are sent. ScrollbackLen in the reply is always the true length, so
 // the caller's own arithmetic against it is unaffected by either bound.
 func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
-	state, _ := p.terminalState(maxScrollback, have, false)
+	state, _ := p.terminalState(maxScrollback, have, nil, false)
 	return state
 }
 
-func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
+func (p *PTY) snapshotHaveLocked(have int, history *HistoryCursor) int {
+	if history == nil {
+		return have
+	}
+	base, ok := p.terminal.ScrollbackBase()
+	if !ok || history.Epoch != p.terminal.ScrollbackEpoch() || history.End < base {
+		return 0
+	}
+	rows := uint64(history.End) - uint64(base)
+	if rows > uint64(p.terminal.ScrollbackLen()) {
+		return 0
+	}
+	return int(rows)
+}
+
+func (p *PTY) terminalState(maxScrollback, have int, history *HistoryCursor, graphics bool) (*TerminalState, paneGraphics) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 
@@ -4157,6 +4172,7 @@ func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalSt
 		return nil, paneGraphics{}
 	}
 
+	have = p.snapshotHaveLocked(have, history)
 	state := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
 	return state, p.graphicsLocked(state, graphics)
@@ -4173,16 +4189,17 @@ func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalSt
 // few bytes a cell and not for the packing: 1000 rows of a 207-column pane
 // held it for about 50 ms.
 func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
-	state, _ := p.terminalStatePacked(maxScrollback, have, false)
+	state, _ := p.terminalStatePacked(maxScrollback, have, nil, false)
 	return state
 }
 
-func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
+func (p *PTY) terminalStatePacked(maxScrollback, have int, history *HistoryCursor, graphics bool) (*TerminalState, paneGraphics) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
 		return nil, paneGraphics{}
 	}
+	have = p.snapshotHaveLocked(have, history)
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
 	gfx := p.graphicsLocked(nil, graphics)

@@ -30,7 +30,7 @@ func (m *OS) refreshAllPanesAfterTape() {
 			continue
 		}
 		w.Resize(w.Width, w.Height)
-		if state, err := m.DaemonClient.GetTerminalState(w.PTYID, 0, w.ScrollbackLenSync()); err == nil && state != nil {
+		if state, _, _, err := m.fetchPaneSnapshot(w, 0, false); err == nil && state != nil {
 			m.restoreTerminalContent(w, state)
 		}
 		w.InvalidateCache()

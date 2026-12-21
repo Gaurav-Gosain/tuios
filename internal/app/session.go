@@ -909,7 +909,7 @@ func (m *OS) updateWindowFromState(w *terminal.Window, ws *session.WindowState) 
 		w.Resize(ws.Width, ws.Height)
 
 		if m.ScriptMode && w.DaemonMode && w.PTYID != "" && m.DaemonClient != nil {
-			if state, err := m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w)); err == nil && state != nil {
+			if state, _, _, err := m.fetchPaneSnapshot(w, m.SnapshotScrollback, false); err == nil && state != nil {
 				m.restoreTerminalContent(w, state)
 			}
 			w.HasNewOutput.Store(true)
@@ -1186,15 +1186,7 @@ func (m *OS) RestoreTerminalStates() error {
 
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
-			var state *session.TerminalState
-			var graphics []session.KittyReplay
-			var sixels []session.SixelReplay
-			var err error
-			if m.drawsImages() {
-				state, graphics, sixels, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
-			} else {
-				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
-			}
+			state, graphics, sixels, err := m.fetchPaneSnapshot(w, m.SnapshotScrollback, m.drawsImages())
 			if err != nil {
 				m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), err)
 				continue
@@ -1283,7 +1275,15 @@ func (m *OS) restoreTerminalContent(w *terminal.Window, state *session.TerminalS
 	m.tapSnapshot(w.PTYID, state)
 
 	w.LockIO()
-	session.ApplyTerminalState(w.Terminal, state)
+	if m.DaemonClient != nil && m.DaemonClient.HasFeature(session.FeatureHistoryCursor) && state.ScrollbackNumbered {
+		if err := snapshot.ApplyNumbered(w.Terminal, state, !w.JoinsSnapshotHistory(state.ScrollbackEpoch)); err != nil {
+			w.UnlockIO()
+			m.LogError("Failed to apply terminal state for PTY %s: %v", shortID(w.PTYID), err)
+			return
+		}
+	} else {
+		session.ApplyTerminalState(w.Terminal, state)
+	}
 	w.NoteDaemonHistory(state.ScrollbackBase, state.ScrollbackEpoch, state.ScrollbackNumbered)
 	w.UnlockIO()
 
@@ -1376,7 +1376,7 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 
 	window.DrainPendingOutput()
 
-	state, err := m.DaemonClient.GetTerminalState(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window))
+	state, _, _, err := m.fetchPaneSnapshot(window, m.SnapshotScrollback, false)
 	if err != nil || state == nil {
 		m.subscribeToPTY(window, 0)
 		return
@@ -1385,7 +1385,7 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	if state.Width != window.ContentWidth() || state.Height != window.ContentHeight() {
 		window.SeedAnnouncedSize(state.Width, state.Height)
 		window.Resize(window.Width, window.Height)
-		if fresh, err := m.DaemonClient.GetTerminalState(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window)); err == nil && fresh != nil {
+		if fresh, _, _, err := m.fetchPaneSnapshot(window, m.SnapshotScrollback, false); err == nil && fresh != nil {
 			state = fresh
 		}
 	}

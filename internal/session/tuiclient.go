@@ -1655,7 +1655,7 @@ func (c *TUIClient) KillSessionByName(name string) error {
 // use: an emulator that survived keeps its own history and merges just what
 // scrolled off while it was away. Pass zero for a fresh emulator.
 func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*TerminalState, error) {
-	state, _, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
+	state, _, _, err := c.GetTerminalSnapshot(ptyID, maxScrollback, have, nil, false)
 	return state, err
 }
 
@@ -1665,15 +1665,21 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 // marker cells of the state carry the daemon's ids for the images in sixels
 // (RemapSixelMarkers).
 func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, []SixelReplay, error) {
-	return c.getTerminalState(ptyID, maxScrollback, have, true)
+	return c.GetTerminalSnapshot(ptyID, maxScrollback, have, nil, true)
 }
 
-func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, []SixelReplay, error) {
+// GetTerminalSnapshot requests state with optional graphics and a numbered
+// history cursor. Daemons without FeatureHistoryCursor use the row count have.
+func (c *TUIClient) GetTerminalSnapshot(ptyID string, maxScrollback, have int, history *HistoryCursor, graphics bool) (*TerminalState, []KittyReplay, []SixelReplay, error) {
+	if !c.HasFeature(FeatureHistoryCursor) {
+		history = nil
+	}
 	msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{
 		PTYID:              ptyID,
 		IncludeScrollback:  maxScrollback >= 0,
 		MaxScrollbackLines: max(maxScrollback, 0),
 		HaveScrollback:     max(have, 0),
+		History:            history,
 		Packed:             true,
 		Graphics:           graphics,
 	})

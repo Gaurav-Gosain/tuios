@@ -76,6 +76,7 @@ func (w *Window) NoteDaemonHistory(base int64, epoch uint64, numbered bool) {
 		return
 	}
 	local := w.Terminal.ScrollbackEpoch()
+	w.snapshotHistory = snapshotHistory{daemon: epoch, local: local, valid: numbered}
 	localBase, _ := w.Terminal.ScrollbackBase()
 	r := w.remoteState()
 	r.mu.Lock()

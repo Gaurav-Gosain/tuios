@@ -890,12 +890,16 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 	if payload.IncludeScrollback {
 		maxScrollback = payload.MaxScrollbackLines
 	}
+	history := payload.History
+	if !cs.features.Has(FeatureHistoryCursor) {
+		history = nil
+	}
 	var state *TerminalState
 	var graphics paneGraphics
 	if payload.Packed {
-		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
+		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, history, payload.Graphics)
 	} else {
-		state, graphics = pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
+		state, graphics = pty.terminalState(maxScrollback, payload.HaveScrollback, history, payload.Graphics)
 	}
 	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
 		PTYID:    payload.PTYID,

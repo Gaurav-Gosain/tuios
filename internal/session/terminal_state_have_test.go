@@ -77,3 +77,43 @@ func TestTerminalStateHaveNeverWidensTheWindow(t *testing.T) {
 		t.Fatalf("a caller claiming more than exists got %d rows", len(st.Scrollback))
 	}
 }
+
+func TestHistoryCursorBoundsSnapshot(t *testing.T) {
+	const depth, window = 200, 10
+	pty := wirePTY(t, 80, 24, depth)
+	if _, ok := pty.terminal.ScrollbackBase(); !ok {
+		t.Skip("this backend does not number its history")
+	}
+	pty.terminal.SetScrollbackMaxLines(depth)
+	pty.terminal.SetScrollbackBase(-depth)
+	epoch := pty.terminal.ScrollbackEpoch()
+	for _, capture := range []struct {
+		name string
+		fn   func(int, int, *HistoryCursor, bool) (*TerminalState, paneGraphics)
+	}{{"cells", pty.terminalState}, {"packed", pty.terminalStatePacked}} {
+		t.Run(capture.name, func(t *testing.T) {
+			for _, tc := range []struct {
+				name   string
+				cursor *HistoryCursor
+				want   int
+			}{
+				{"idle at zero", &HistoryCursor{End: 0, Epoch: epoch}, 0},
+				{"missing part", &HistoryCursor{End: -2, Epoch: epoch}, 2},
+				{"different epoch", &HistoryCursor{End: 0, Epoch: epoch + 1}, window},
+				{"before source", &HistoryCursor{End: -depth - 1, Epoch: epoch}, window},
+				{"past source", &HistoryCursor{End: 1, Epoch: epoch}, window},
+				{"legacy count", nil, 5},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					state, _ := capture.fn(window, depth-5, tc.cursor, false)
+					if err := state.Unpack(); err != nil {
+						t.Fatal(err)
+					}
+					if n := len(state.Scrollback); n != tc.want || state.ScrollbackLen != depth {
+						t.Fatalf("sent %d rows of %d, want %d of %d", n, state.ScrollbackLen, tc.want, depth)
+					}
+				})
+			}
+		})
+	}
+}

@@ -999,6 +999,13 @@ type UnsubscribePTYPayload struct {
 	PTYID string `json:"pty_id"`
 }
 
+// HistoryCursor is the first numbered history row a client lacks, in the
+// daemon epoch that assigned the numbers.
+type HistoryCursor struct {
+	End   int64  `json:"end"`
+	Epoch uint64 `json:"epoch"`
+}
+
 // GetTerminalStatePayload requests terminal state for a PTY.
 type GetTerminalStatePayload struct {
 	PTYID              string `json:"pty_id"`
@@ -1014,6 +1021,9 @@ type GetTerminalStatePayload struct {
 	// which is what the caller already handles, so the two directions of
 	// version skew are both safe.
 	HaveScrollback int `json:"have_scrollback,omitempty"`
+	// History takes precedence over HaveScrollback with FeatureHistoryCursor.
+	// The daemon sends a bounded suffix if the cursor is in a different epoch.
+	History *HistoryCursor `json:"history,omitempty"`
 	// Packed asks for the cells in their packed form (TerminalState.Styles and
 	// the Packed fields) instead of as [][]CellState. A daemon that predates
 	// the field ignores it and sends cells, which every client reads.

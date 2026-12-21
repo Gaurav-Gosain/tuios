@@ -48,11 +48,19 @@ func (m *OS) tapSnapshot(ptyID string, state *session.TerminalState) {
 	m.streamTap.Snapshot(ptyID, state)
 }
 
-func (m *OS) snapshotHave(w *terminal.Window) int {
-	if m.streamTap != nil {
-		return 0
+func (m *OS) fetchPaneSnapshot(w *terminal.Window, limit int, graphics bool) (*session.TerminalState, []session.KittyReplay, []session.SixelReplay, error) {
+	have := 0
+	var cursor *session.HistoryCursor
+	if m.streamTap == nil {
+		if m.DaemonClient.HasFeature(session.FeatureHistoryCursor) {
+			if end, epoch, ok := w.SnapshotHistoryCursor(); ok {
+				cursor = &session.HistoryCursor{End: end, Epoch: epoch}
+			}
+		} else {
+			have = w.ScrollbackLenSync()
+		}
 	}
-	return w.ScrollbackLenSync()
+	return m.DaemonClient.GetTerminalSnapshot(w.PTYID, limit, have, cursor, graphics)
 }
 
 // ResyncPaneStreams primes every streamed pane again from a fresh snapshot,

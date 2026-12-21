@@ -26,6 +26,8 @@ const (
 	// not hold from the daemon by number, with MsgReadHistory. Listed only by
 	// a build whose emulator numbers its history. See pty_history.go.
 	FeatureRemoteHistory Feature = "remote-history"
+	// FeatureHistoryCursor accepts an end position in a numbered history epoch.
+	FeatureHistoryCursor Feature = "history-cursor"
 	// FeaturePTYFrames: the daemon sends a pane the client is behind on as
 	// frames of its screen (MsgPTYFrame) instead of bytes, and the client
 	// reports that it is behind with MsgPTYLag. On only with
@@ -56,10 +58,12 @@ const (
 	FeaturePasteFrames Feature = "paste-frames"
 )
 
-var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway, FeaturePasteFrames}
+var knownFeatures = []Feature{FeatureRemoteHistory, FeatureHistoryCursor, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway, FeaturePasteFrames}
 
 func featureOn(f Feature) bool {
 	switch f {
+	case FeatureHistoryCursor:
+		return numbersHistory() && testknob.String("history_cursor") != "off"
 	case FeatureRemoteHistory:
 		return numbersHistory() && testknob.String("remote_history") != "off"
 	case FeaturePTYFrames:

@@ -81,28 +81,16 @@ known bugs all broke, so it is stated separately. Invariants 6 and 7 are the
 second round: a pane can satisfy 1-5 exactly and still be wrong the moment it
 prints its next line or the guest quits.
 
-Invariant 2 is a floor and not the whole rule. It permits a route to throw the
-client's own history away and keep only what the daemon sent, because a shorter
-suffix is still a suffix. The stronger rule is:
+8. **Keep the history that joins the snapshot.** A surviving emulator
+   extends a contiguous history in the same numbering epoch. If history was
+   cleared, a resize changed its rows or numbering, or the snapshot window falls
+   short of the gap, the client installs the returned suffix. The remote
+   history reader can still fetch earlier rows the daemon holds.
 
-8. **A surviving emulator's history only ever gets longer.** A route that finds
-   an emulator that already holds history hands it the lines that scrolled off
-   while it was away, and never replaces what it has. The daemon sends a bounded
-   window of its scrollback and a client keeps far more than that, so replacing
-   the buffer would cut a long history down to the size of that window on every
-   workspace switch.
-
-`ApplyTerminalState` has said this in a comment for as long as its incremental
-branch has existed. It is written here because the ghostty backend broke it and
-invariant 2 alone did not call that a bug: the backend's synthesized restore
-started from a hard reset, which drops the library's history, so the tail the
-daemon sent became the whole history (issue #146). The synthesis now starts from
-a hard reset only when the emulator holds no history; an emulator that holds
-history is cleared and extended. `TestGhosttyWireAgain*`
-(`internal/session/ghostty_wire_test.go`) asserts this on every pairing of the
-two backends, in the shape a workspace switch takes: the destination is brought
-level with the source, the source moves on alone, and a second snapshot carries
-only the rows the destination lacks.
+For the legacy row-count path, `TestGhosttyWireAgain*`
+(`internal/session/ghostty_wire_test.go`) verifies incremental restore across
+the two backends. The guest prints while the destination is away, and the
+next snapshot includes the rows it lacks.
 
 Two more tests assert the rest, and they are not redundant.
 
@@ -136,15 +124,13 @@ backends in each direction.
 `e2e/tui/session_switch_fidelity_test.go` is the third rung: a real client in a
 real terminal, switched away and back, read for what it actually painted.
 
-Two targeted tests sit beside the matrix, for the seams its shapes structurally
-cannot hold. `TestResizeSeamStaysClosed` resizes a pane that produces little
-enough that every row it ever made is still held on both sides, so a line laid
-out at a width the other side never had is a row the comparison reads rather
-than one it lost to eviction; the resized-while-producing shape floods too many
-rows to keep its own seam. `TestSaturatedSwitchNoResize` takes a pane already
-at its scrollback cap through a workspace switch with no resize anywhere,
-which is the shape that found the restore discarding more history than the
-snapshot carries.
+`TestResizeSeamStaysClosed` keeps the rows produced around a resize in both
+histories so the comparison can detect divergent wrapping. The saturated
+workspace-switch tests check that an idle switch preserves local history
+and that a full ring receives lines printed while its pane is hidden. The
+hidden resize and clear tests exercise the numbering epoch. The bounded
+snapshot test checks that copy mode can page in older rows after the client
+installs the new contiguous suffix.
 
 ## The routes
 
@@ -259,10 +245,14 @@ Two things had to be true for that rule to hold, and neither was:
   the daemon and dropped by the client, while the history a pane came back with
   was whatever the ring replay happened to redraw. It is now seeded into the
   client's emulator, which is what makes history survive a route that builds the
-  pane on a new emulator. A pane whose emulator survived keeps what it holds and
-  is handed only the lines that scrolled off while it was away: the daemon sends
-  a bounded window and a client keeps far more, so replacing the buffer would cut
-  a long history down to the size of that window on every workspace switch.
+  pane on a new emulator. With `history-cursor` negotiated, the client can
+  send the first missing line number and the daemon epoch that assigned it.
+  The daemon uses that cursor when its epoch matches and the cursor falls
+  within the retained range. A full ring can advance its line numbers while
+  its size stays fixed. An idle pane in the same epoch needs no history rows.
+  A clear or a resize that changes history invalidates the old cursor. The
+  client extends its own copy when both copies still share that numbering.
+  Existing peers continue to use the row-count hint.
 - **The cursor is restored.** It was serialized and never applied.
 - **The request's own fields are honoured.** `IncludeScrollback` was written by
   the client and never read; `MaxScrollbackLines` was never written or read; and
@@ -638,14 +628,9 @@ guest that does not repaint, which is why it is stated here rather than asserted
 in the matrix: the shape that provokes it cannot tell that bug from ordinary
 resize semantics.
 
-`ApplyTerminalState` seeds a surviving emulator with the lines that scrolled
-off while it was away, counted as the daemon's scrollback length minus the
-client's. Both lengths saturate at the cap, so a pane already full on both
-sides that produced while the client was away computes zero missing rows and
-seeds nothing, and what scrolled off while it was away is absent from the
-client's history. Counting cannot say more once either side is at its cap;
-doing it right needs the wire to carry how many rows scrolled off since a
-stream position.
+When a peer lacks `history-cursor`, state requests still count rows. A full
+ring can keep that count steady as new output evicts older rows, so a legacy
+client can miss output printed while its workspace was hidden.
 
 ## A pane on another machine after a dropped link
 
