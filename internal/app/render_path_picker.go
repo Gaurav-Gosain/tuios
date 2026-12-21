@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui/token"
 )
 
 const (
@@ -113,6 +114,13 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 	pal := m.overlayUI()
 	bg := pal.Canvas
 
+	hints := []overlay.Hint{
+		{Key: "tab", Label: "open"},
+		{Key: "⇧tab", Label: "up", Priority: overlay.HintOptional},
+		{Key: overlay.EnterGlyph, Label: "type"},
+		{Key: "esc", Label: "close"},
+	}
+	width = max(width, overlay.Dialog{Hints: hints}.NeedWidth())
 	p.scroll = scrollWindow(p.scroll, p.cursor, len(p.matches), rows)
 	p.rowIdx = p.rowIdx[:0]
 	lines := make([]string, 0, rows+2)
@@ -149,18 +157,17 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 			p.rowIdx = append(p.rowIdx, i)
 		}
 	}
-	lines = append(lines, overlay.DashRule(width, bg, pal), m.pathPickerFilterLine(p, width, pal))
+	rule := overlay.DashRule(width, bg, pal)
+	if chromekit.CurrentLook() != (token.Look{}) {
+		rule = overlay.Rule(width, bg, pal)
+	}
+	lines = append(lines, rule, m.pathPickerFilterLine(p, width, pal))
 
 	dialog := overlay.Dialog{
 		Title: m.pathPickerTitle(p, width-3),
 		Width: width,
 		Body:  strings.Join(lines, "\n"),
-		Hints: []overlay.Hint{
-			{Key: "tab", Label: "open"},
-			{Key: "⇧tab", Label: "up", Priority: overlay.HintOptional},
-			{Key: overlay.EnterGlyph, Label: "type"},
-			{Key: "esc", Label: "close"},
-		},
+		Hints: hints,
 	}
 	return dialog.Render(pal)
 }
@@ -198,9 +205,13 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 	st := chromekit.RowState{Cursor: i == p.cursor, Focused: true, Hover: i == p.hover}
 	ground := pal.Ground(st, base)
 
+	lk := menuLook()
 	marker := "  "
 	if st.Cursor {
 		marker = chromekit.Sigil()
+		if lk.Select == token.SelectBar {
+			marker = string(barGlyph(&m.Settings)) + " "
+		}
 	}
 	out := overlay.Style(ground).Foreground(pal.Accent).Bold(true).Render(marker)
 
@@ -224,18 +235,21 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 			ink = pal.Fg
 		}
 	}
+	if st.Cursor && lk.Select == token.SelectText {
+		ink = pal.Accent
+	}
 	name := printableTitle(e.Name)
 	room := max(width-lipgloss.Width(out)-boolInt(e.Dir), 1)
 	out += overlay.Style(ground).Foreground(ink).Bold(st.Cursor).Render(overlay.Truncate(name, room))
 	if e.Dir {
 		out += overlay.Style(ground).Foreground(pal.FgMute).Render("/")
 	}
-	return pal.Row(out, width, st, base)
+	return pillRow(pal.Row(out, width, st, base), lk.Select == token.SelectPill && st.Cursor, ground, base)
 }
 
 func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal chromekit.Palette) string {
 	base := pal.Canvas
-	glyph := chromekit.SigilMark()
+	glyph := strings.TrimSuffix(chromekit.FieldSigil(), " ")
 	if !m.Settings.NerdFontsOff() && !chromekit.UseASCII() {
 		glyph = pathPickerSearchGlyph
 	}

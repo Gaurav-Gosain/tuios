@@ -159,6 +159,21 @@ func HintStripWidth(hints []Hint) int {
 	return hintsWidth(hints, dialogSep, false)
 }
 
+// NeedWidth is the inner width at which the hint strip shows every hint that
+// is not optional, in the frame the current style draws.
+func (d Dialog) NeedWidth() int {
+	var need []Hint
+	for _, h := range d.Hints {
+		if h.Priority > HintOptional {
+			need = append(need, h)
+		}
+	}
+	if len(need) == 0 {
+		return 0
+	}
+	return hintsWidth(need, dialogSep, false) + 3
+}
+
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
 func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
