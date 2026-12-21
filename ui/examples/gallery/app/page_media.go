@@ -22,16 +22,15 @@ var markPNG []byte
 //go:embed media/mark.webp
 var markWebP []byte
 
+//go:embed media/folds.jpg
+var foldsJPEG []byte
+
 func init() {
 	register(Page{Name: "media", Order: 26, New: newMediaDemo})
 }
 
-var dunes = sync.OnceValue(func() []byte { return dunesJPEG(320, 180, false) })
-
-var bigDunes = sync.OnceValue(func() []byte { return dunesJPEG(1920, 1080, true) })
-
-func dunesJPEG(w, h int, detail bool) []byte {
-	k := float64(w) / 320
+var dunes = sync.OnceValue(func() []byte {
+	const w, h = 320, 180
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	lerp := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
 	mix := func(a, b color.RGBA, t float64) color.RGBA {
@@ -46,36 +45,23 @@ func dunesJPEG(w, h int, detail bool) []byte {
 			c = mix(mid, low, (t-0.55)*4)
 		}
 		for x := range w {
-			dx, dy := float64(x)/k-220, float64(y)/k-104
+			dx, dy := float64(x-220), float64(y-104)
 			if d := math.Hypot(dx, dy); d < 26 {
 				c2 := mix(color.RGBA{255, 236, 170, 255}, c, d/30)
 				img.SetRGBA(x, y, c2)
 				continue
 			}
-			px := c
-			if detail && t < 0.5 {
-				if n := hash2(x, y); n%997 == 0 {
-					px = mix(c, color.RGBA{255, 244, 220, 255}, 0.4+float64(n%7)/10)
-				}
-			}
-			img.SetRGBA(x, y, px)
+			img.SetRGBA(x, y, c)
 		}
 	}
 	dune := func(base, amp, freq, phase float64, c color.RGBA) {
 		for x := range w {
-			xs := float64(x) / k
-			top := (base + amp*math.Sin(xs*freq+phase)) * k
+			top := base + amp*math.Sin(float64(x)*freq+phase)
 			for y := int(top); y < h; y++ {
-				if y < 0 {
-					continue
+				if y >= 0 {
+					shade := mix(c, color.RGBA{60, 30, 40, 255}, float64(y-int(top))/90)
+					img.SetRGBA(x, y, shade)
 				}
-				depth := float64(y) - top
-				shade := mix(c, color.RGBA{60, 30, 40, 255}, depth/(90*k))
-				if detail {
-					ripple := math.Sin(xs*0.9+depth*0.11+math.Sin(xs*0.05)*3) * math.Min(depth/(6*k), 1)
-					shade = mix(shade, color.RGBA{255, 214, 160, 255}, 0.06+0.06*ripple)
-				}
-				img.SetRGBA(x, y, shade)
 			}
 		}
 	}
@@ -85,14 +71,7 @@ func dunesJPEG(w, h int, detail bool) []byte {
 	var b bytes.Buffer
 	_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
 	return b.Bytes()
-}
-
-func hash2(x, y int) uint32 {
-	h := uint32(x)*0x9e3779b1 ^ uint32(y)*0x85ebca6b // #nosec G115 -- a hash mixes bits.
-	h ^= h >> 13
-	h *= 0xc2b2ae35
-	return h ^ h>>16
-}
+})
 
 var orbit = sync.OnceValue(func() []byte {
 	const cw, ch, cols, rows, frames, steps = 10, 20, 14, 7, 16, 16
@@ -165,7 +144,8 @@ func newMediaDemo() Demo {
 		}},
 		photo.Update, func(on bool) { photo.Focused = on })
 
-	viewer := &kit.ImageViewer{ID: hit.Key("gallery.viewer"), Name: "viewer", Data: bigDunes(), Alt: "Sand dunes at dusk, 1920 by 1080"}
+	viewer := &kit.ImageViewer{ID: hit.Key("gallery.viewer"), Name: "viewer", Data: foldsJPEG,
+		Alt: "Folded rock layers in the Aladaghlar Mountains of Iran, photographed from the International Space Station"}
 	d.add(panel{title: "Image viewer", note: "wheel zooms · drag moves · 0 fits", rows: func(int) int { return 16 },
 		draw: func(f *ui.Frame, r cell.Rect) { viewer.Draw(f, r) }},
 		viewer.Update, func(on bool) { viewer.Focused = on })
