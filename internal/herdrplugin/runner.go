@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // Bounds on what plugins run, as herdr has them where herdr has one.
@@ -217,7 +218,7 @@ func (r *Runner) Start(j Job) (LogEntry, *Error) {
 		}
 		cmd.ExtraFiles = []*os.File{statusW}
 	}
-	err := cmd.Start()
+	err := procprio.Start(cmd)
 	if statusW != nil {
 		_ = statusW.Close()
 	}
