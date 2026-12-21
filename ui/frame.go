@@ -180,8 +180,13 @@ func (f *Frame) Clip(r cell.Rect) Ctx {
 func (f *Frame) Cut(r cell.Rect) Ctx {
 	prev := f.Clip(r)
 	f.cut = f.clip
+	if f.cut.Empty() {
+		f.cut = hiddenCut
+	}
 	return prev
 }
+
+var hiddenCut = cell.Rect{X: -1 << 30, Y: -1 << 30, W: 1, H: 1}
 
 // ClipRect is the current clip.
 func (f *Frame) ClipRect() cell.Rect { return f.clip }

@@ -50,6 +50,9 @@ type Host struct {
 	w, hh   int
 	clicks  behavior.Clicks
 	pressed bool
+	mx, my  int
+	moused  bool
+	shape   hit.Cursor
 }
 
 // NewHost makes a host with a w by h frame for theme t.
@@ -138,6 +141,7 @@ func (h *Host) mouse(m bt.Mouse, a ui.MouseAction) ui.Event {
 	case bt.MouseWheelRight:
 		ev.Mouse.Button = ui.WheelRight
 	}
+	h.mx, h.my, h.moused = m.X, m.Y, true
 	h.Pointer.Hover = 0
 	if h.Frame.Hits != nil {
 		if r, ok := h.Frame.Hits.At(m.X, m.Y); ok {
@@ -146,6 +150,21 @@ func (h *Host) mouse(m bt.Mouse, a ui.MouseAction) ui.Event {
 	}
 	h.Frame.Hover = h.Pointer.Hover
 	return ev
+}
+
+func (h *Host) pointerShape() bt.Cmd {
+	if !h.moused || h.Frame.Hits == nil {
+		return nil
+	}
+	c := hit.CursorDefault
+	if r, ok := h.Frame.Hits.At(h.mx, h.my); ok {
+		c = r.Cursor
+	}
+	if c == h.shape {
+		return nil
+	}
+	h.shape = c
+	return bt.Raw("\x1b]22;" + c.String() + "\x1b\\")
 }
 
 func mods(m bt.KeyMod) ui.Mod {
@@ -187,10 +206,15 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	}
 	h.images = pictures(h.images[:0], f)
 	f.Buf.ClearDirty()
+	shape := h.pointerShape()
 	if !ok {
-		return nil
+		return shape
 	}
-	return bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+	tick := bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+	if shape == nil {
+		return tick
+	}
+	return bt.Batch(shape, tick)
 }
 
 func (h *Host) encode(b *cell.Buffer) bool {
