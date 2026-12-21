@@ -38,6 +38,7 @@ var a11yPanelNames = map[string]string{
 func (m *OS) a11yTree() a11y.Tree {
 	t := m.a11yChrome()
 	t.Say = m.a11yNewMessages()
+	m.a11yPaneText(&t)
 	return t
 }
 

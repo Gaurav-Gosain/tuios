@@ -3,6 +3,8 @@
 package atspi
 
 import (
+	"strings"
+
 	"github.com/godbus/dbus/v5"
 
 	"github.com/Gaurav-Gosain/tuios/internal/a11y"
@@ -73,6 +75,10 @@ func (o object) LookupInterface(name string) (dbus.Interface, bool) {
 	case ifApp:
 		if o.path == rootPath {
 			return table{"GetLocale": ret(func([]any) any { return "" })}, true
+		}
+	case ifText:
+		if o.view().node.Role == a11y.RoleTerminal {
+			return o.text(), true
 		}
 	case ifProps:
 		return o.properties(), true
@@ -149,7 +155,73 @@ func (o object) ifaces() []string {
 	if o.path == rootPath {
 		return []string{ifAcc, ifApp}
 	}
+	if o.view().node.Role == a11y.RoleTerminal {
+		return []string{ifAcc, ifText}
+	}
 	return []string{ifAcc}
+}
+
+const (
+	granChar = 0
+	granLine = 3
+)
+
+func (o object) text() table {
+	runes := func() []rune { return []rune(o.view().node.Text) }
+	span := func(r []rune, from, to int32) string {
+		if to < 0 || int(to) > len(r) {
+			to = int32(len(r))
+		}
+		from = max(from, 0)
+		if from >= to {
+			return ""
+		}
+		return string(r[from:to])
+	}
+	at := func(body []any) ([]any, error) {
+		r := runes()
+		off, _ := body[0].(int32)
+		kind, _ := body[1].(uint32)
+		if off < 0 || int(off) > len(r) {
+			return []any{"", int32(0), int32(0)}, nil
+		}
+		if kind == granChar {
+			if int(off) == len(r) {
+				return []any{"", off, off}, nil
+			}
+			return []any{string(r[off]), off, off + 1}, nil
+		}
+		s := string(r)
+		lo := strings.LastIndexByte(s[:len(string(r[:off]))], '\n') + 1
+		hi := len(s)
+		if i := strings.IndexByte(s[lo:], '\n'); i >= 0 {
+			hi = lo + i + 1
+		}
+		start := int32(len([]rune(s[:lo])))
+		end := int32(len([]rune(s[:hi])))
+		return []any{s[lo:hi], start, end}, nil
+	}
+	three := []any{"", int32(0), int32(0)}
+	return table{
+		"GetText": ret(func(body []any) any {
+			from, _ := body[0].(int32)
+			to, _ := body[1].(int32)
+			return span(runes(), from, to)
+		}),
+		"GetCharacterAtOffset": ret(func(body []any) any {
+			r := runes()
+			off, _ := body[0].(int32)
+			if off < 0 || int(off) >= len(r) {
+				return int32(0)
+			}
+			return int32(r[off])
+		}),
+		"GetStringAtOffset": {out: three, fn: at},
+		"GetTextAtOffset":   {out: three, fn: at},
+		"GetCaretOffset":    ret(func([]any) any { return int32(o.view().node.Caret) }),
+		"SetCaretOffset":    ret(func([]any) any { return false }),
+		"GetNSelections":    ret(func([]any) any { return int32(0) }),
+	}
 }
 
 func (o object) prop(iface, name string) (any, bool) {
@@ -169,6 +241,10 @@ func (o object) prop(iface, name string) (any, bool) {
 		return v.node.ID, true
 	case ifAcc + ".HelpText":
 		return "", true
+	case ifText + ".CharacterCount":
+		return int32(len([]rune(v.node.Text))), true
+	case ifText + ".CaretOffset":
+		return int32(v.node.Caret), true
 	case ifApp + ".ToolkitName":
 		return "tuios", true
 	case ifApp + ".Version":
@@ -184,8 +260,9 @@ func (o object) prop(iface, name string) (any, bool) {
 }
 
 var propNames = map[string][]string{
-	ifAcc: {"Name", "Description", "Parent", "ChildCount", "Locale", "AccessibleId", "HelpText"},
-	ifApp: {"ToolkitName", "Version", "AtspiVersion", "Id"},
+	ifAcc:  {"Name", "Description", "Parent", "ChildCount", "Locale", "AccessibleId", "HelpText"},
+	ifApp:  {"ToolkitName", "Version", "AtspiVersion", "Id"},
+	ifText: {"CharacterCount", "CaretOffset"},
 }
 
 func (o object) properties() table {
