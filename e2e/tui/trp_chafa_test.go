@@ -35,6 +35,10 @@ import (
 //     show compressed with deflate, to less than half its size.
 //   - On both paths the second show goes by reference only. Before the host
 //     link attached through TRP, it sent the whole image again.
+//   - A third show is followed by a flood that rewrites one row below the
+//     picture. The flood moves the server to screen state, and the screen
+//     state ended with a reset that took the picture off the client. The
+//     picture must stay on its rows.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
 func TestTRPImageAfterFarHistory(t *testing.T) {
@@ -110,11 +114,11 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 			trpReadLog(clientLog), trpReadLog(srv.log), hostCommandList(host.bytes())), 0o644)
 	}()
 
-	show := func(mark string) {
+	show := func(mark, after, done string) {
 		t.Helper()
 		host.mark(mark)
-		farType("clear; cat ~/img.chafa; echo IMG-" + mark + "-$((1+1))")
-		if err := term.WaitForText("IMG-"+mark+"-2", shellTimeout); err != nil {
+		farType("clear; cat ~/img.chafa; echo IMG-" + mark + "-$((1+1))" + after)
+		if err := term.WaitForText(done, shellTimeout); err != nil {
 			t.Fatalf("ASSERTION: %s: the far shell never finished the image: %v\n%s", mark, err, term.Snapshot())
 		}
 		markRow := -1
@@ -137,7 +141,7 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 		saveScreenPNG(t, term.Screen(), "trp-image-far-history-"+mark, hostPictures(t, host.bytes())...)
 	}
 
-	show("A")
+	show("A", "", "IMG-A-2")
 	waitUntil(t, "the server never sent the first image compressed", uiTimeout, func() (bool, string) {
 		log := trpReadLog(srv.log)
 		m := sentImage.FindStringSubmatch(log)
@@ -152,10 +156,11 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 	if err := term.WaitForText("FLOOD-2", shellTimeout); err != nil {
 		t.Fatalf("the flood never ended on the client: %v\n%s", err, term.Snapshot())
 	}
-	show("B")
+	show("B", "", "IMG-B-2")
 	if !strings.Contains(trpReadLog(srv.log), "held by the client") {
 		t.Fatalf("ASSERTION: the server did not send the second image by reference:\n%s", trpReadLog(srv.log))
 	}
+	show("C", `; awk 'BEGIN{for(i=0;i<100000;i++)printf "\033[30;1HTICK-%06d",i}'; printf '\033[12;1H'; echo TICKS-$((1+1))`, "TICKS-2")
 }
 
 func chafaSequence(img *image.RGBA, cols, rows int) []byte {
