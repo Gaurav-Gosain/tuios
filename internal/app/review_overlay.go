@@ -504,6 +504,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 		return
 	}
 	first := r.pending
+	if !first && msg.Query != r.query {
+		return
+	}
 	r.loading = false
 	if msg.Err != nil {
 		r.pending = false
