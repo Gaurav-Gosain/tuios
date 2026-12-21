@@ -187,11 +187,18 @@ func Build(ctx context.Context, opt Options) (*Diff, error) {
 			e = NewEngine()
 		}
 		d, err := e.build(ctx, opt, lim)
+		if err == nil {
+			MarkMoves(d.Files)
+		}
 		if !errors.Is(err, errEngineFallback) {
 			return d, err
 		}
 	}
-	return buildWithGit(ctx, opt, lim)
+	d, err := buildWithGit(ctx, opt, lim)
+	if err == nil {
+		MarkMoves(d.Files)
+	}
+	return d, err
 }
 
 func buildWithGit(ctx context.Context, opt Options, lim Limits) (*Diff, error) {

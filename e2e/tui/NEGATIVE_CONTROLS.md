@@ -23314,3 +23314,15 @@ Run on 2026-12-21 on Linux:
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | The daemon binary from main, which keeps no cache to drop | `TestReviewDropsItsCacheWhenIdle` | "the daemon's memory went back near where it was before the review": before 64472 KiB, open 74412 KiB, still 77276 KiB | caught |
+
+## The review lights changed words and marks moved blocks
+
+`TestReviewMarksChangedWordsAndMovedBlocks` opens the review on a file where
+one line had two words changed with an unchanged word between them, and a
+function moved from the top to the bottom.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main, which marks no move | `TestReviewMarksChangedWordsAndMovedBlocks` | "the review never showed the edit and the move": the moved function shows as 6 lines removed and 6 added | caught |

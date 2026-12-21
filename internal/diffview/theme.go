@@ -23,6 +23,8 @@ type Palette struct {
 	Accent color.Color
 	// Add and Delete tint added and removed lines.
 	Add, Delete color.Color
+	// Move tints the lines of a block that moved.
+	Move color.Color
 	// Syntax is each class's colour. A nil entry is drawn in Fg. At 16
 	// colours it is not read: the classes take the terminal's own slots.
 	Syntax [NumClasses]color.Color
@@ -45,11 +47,16 @@ const (
 	addWord256Light = ansi.IndexedColor(157)
 	del256Light     = ansi.IndexedColor(224)
 	delWord256Light = ansi.IndexedColor(217)
+	move256Dark     = ansi.IndexedColor(17)
+	moveWord256Dark = ansi.IndexedColor(18)
+	move256Light    = ansi.IndexedColor(189)
+	moveWord256Lt   = ansi.IndexedColor(147)
 )
 
 const (
 	slotRed   = 1
 	slotGreen = 2
+	slotCyan  = 6
 	slotMuted = 8
 )
 
@@ -112,7 +119,10 @@ func NewTheme(p Palette) *Theme {
 	if p.Delete == nil {
 		p.Delete = tone.Cherry
 	}
-	p.Accent, p.Add, p.Delete = solid(p.Accent), solid(p.Add), solid(p.Delete)
+	if p.Move == nil {
+		p.Move = tone.Malibu
+	}
+	p.Accent, p.Add, p.Delete, p.Move = solid(p.Accent), solid(p.Add), solid(p.Delete), solid(p.Move)
 
 	t := &Theme{pal: p}
 	var g [numKinds][2]grounds
@@ -139,6 +149,9 @@ func NewTheme(p Palette) *Theme {
 			case Delete:
 				numFg = chromekit.ReadableAt(p.Delete, gut, floorQuiet)
 				signFg = chromekit.ReadableAt(p.Delete, l, floorQuiet)
+			case MovedFrom, MovedTo:
+				numFg = chromekit.ReadableAt(p.Move, gut, floorQuiet)
+				signFg = chromekit.ReadableAt(p.Move, l, floorQuiet)
 			}
 			t.gutter[k][c] = seq(numFg, gut, 0)
 			t.sign[k][c] = seq(signFg, l, attrBold)
@@ -165,6 +178,12 @@ func groundsTrueColor(p Palette) [numKinds][2]grounds {
 				chromekit.MixColors(p.Ground, p.Delete, tintWord),
 				chromekit.MixColors(p.Ground, p.Delete, tintGutter),
 			}
+		case MovedFrom, MovedTo:
+			base = grounds{
+				chromekit.MixColors(p.Ground, p.Move, tintLine),
+				chromekit.MixColors(p.Ground, p.Move, tintWord),
+				chromekit.MixColors(p.Ground, p.Move, tintGutter),
+			}
 		case Missing:
 			base = grounds{quiet, quiet, quiet}
 		default:
@@ -185,9 +204,11 @@ func grounds256(p Palette) [numKinds][2]grounds {
 	light := chromekit.ContrastRatio(ground, color.Black) > chromekit.ContrastRatio(ground, color.White)
 	add := grounds{add256Dark, addWord256Dark, add256Dark}
 	del := grounds{del256Dark, delWord256Dark, del256Dark}
+	move := grounds{move256Dark, moveWord256Dark, move256Dark}
 	if light {
 		add = grounds{add256Light, addWord256Light, add256Light}
 		del = grounds{del256Light, delWord256Light, del256Light}
+		move = grounds{move256Light, moveWord256Lt, move256Light}
 	}
 	quiet := chromekit.Shown(chromekit.MixColors(p.Ground, p.Fg, tintQuiet))
 	if quiet == ground {
@@ -207,6 +228,8 @@ func grounds256(p Palette) [numKinds][2]grounds {
 			g[k][0], g[k][1] = add, grounds{add.line, add.word, cursorGutter}
 		case Delete:
 			g[k][0], g[k][1] = del, grounds{del.line, del.word, cursorGutter}
+		case MovedFrom, MovedTo:
+			g[k][0], g[k][1] = move, grounds{move.line, move.word, cursorGutter}
 		case Missing:
 			g[k][0] = grounds{quiet, quiet, quiet}
 			g[k][1] = grounds{cursorLine, cursorLine, cursorGutter}
@@ -234,6 +257,8 @@ func newTheme16(p Palette) *Theme {
 			num, sign = p.Add, p.Add
 		case Delete:
 			num, sign = p.Delete, p.Delete
+		case MovedFrom, MovedTo:
+			num, sign = chromekit.Slot(slotCyan), chromekit.Slot(slotCyan)
 		}
 		for c := range 2 {
 			t.gutterBg[k][c] = chromekit.NoColor

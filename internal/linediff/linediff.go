@@ -33,7 +33,9 @@ func Split(s string) []string {
 }
 
 // Diff is the edit script from a to b. Within each changed run, removed lines
-// come before added ones.
+// come before added ones. A run that could sit at more than one place, as
+// an added function between two blank lines can, is put where it lines up
+// with a change on the other side, or else where it ends on a blank line.
 func Diff(a, b []string) []Op {
 	ca, cb := Changes(a, b)
 	return Script(a, b, ca, cb)
@@ -46,6 +48,8 @@ func Changes(a, b []string) (removed, added []bool) {
 	removed, added = make([]bool, len(a)), make([]bool, len(b))
 	d := &differ{a: ha, b: hb, ra: removed, rb: added}
 	d.compare(0, len(ha), 0, len(hb), false)
+	compact(ha, removed, added, blanks(a))
+	compact(hb, added, removed, blanks(b))
 	return removed, added
 }
 
@@ -300,5 +304,137 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 			return fbest1, fbest - fbest1, true, false
 		}
 		return bbest1, bbest - bbest1, false, true
+	}
+}
+
+func blanks(lines []string) []bool {
+	out := make([]bool, len(lines))
+	for i, l := range lines {
+		out[i] = strings.TrimSpace(l) == ""
+	}
+	return out
+}
+
+type group struct{ start, end int }
+
+type side struct {
+	h    []int32
+	rchg []bool
+}
+
+func (s side) changed(i int) bool { return i >= 0 && i < len(s.rchg) && s.rchg[i] }
+
+func (s side) first() group {
+	g := group{}
+	for s.changed(g.end) {
+		g.end++
+	}
+	return g
+}
+
+func (s side) next(g *group) bool {
+	if g.end >= len(s.h) {
+		return false
+	}
+	g.start = g.end + 1
+	g.end = g.start
+	for s.changed(g.end) {
+		g.end++
+	}
+	return true
+}
+
+func (s side) previous(g *group) bool {
+	if g.start == 0 {
+		return false
+	}
+	g.end = g.start - 1
+	g.start = g.end
+	for s.changed(g.start - 1) {
+		g.start--
+	}
+	return true
+}
+
+func (s side) slideDown(g *group) bool {
+	if g.end < len(s.h) && s.h[g.start] == s.h[g.end] {
+		s.rchg[g.start] = false
+		s.rchg[g.end] = true
+		g.start++
+		g.end++
+		for s.changed(g.end) {
+			g.end++
+		}
+		return true
+	}
+	return false
+}
+
+func (s side) slideUp(g *group) bool {
+	if g.start > 0 && s.h[g.start-1] == s.h[g.end-1] {
+		g.start--
+		g.end--
+		s.rchg[g.start] = true
+		s.rchg[g.end] = false
+		for s.changed(g.start - 1) {
+			g.start--
+		}
+		return true
+	}
+	return false
+}
+
+func compact(h []int32, rchg, other []bool, blank []bool) {
+	s := side{h: h, rchg: rchg}
+	o := side{h: make([]int32, len(other)), rchg: other}
+	g, og := s.first(), o.first()
+	for {
+		if g.end != g.start {
+			var earliest, matching int
+			for {
+				size := g.end - g.start
+				matching = -1
+				for s.slideUp(&g) {
+					o.previous(&og)
+				}
+				earliest = g.end
+				if og.end > og.start {
+					matching = g.end
+				}
+				for s.slideDown(&g) {
+					o.next(&og)
+					if og.end > og.start {
+						matching = g.end
+					}
+				}
+				if size == g.end-g.start {
+					break
+				}
+			}
+			switch {
+			case g.end == earliest:
+			case matching >= 0:
+				for og.end == og.start {
+					s.slideUp(&g)
+					o.previous(&og)
+				}
+			default:
+				target := -1
+				for e := g.end; e >= earliest; e-- {
+					if blank[e-1] {
+						target = e
+						break
+					}
+				}
+				for target >= 0 && g.end > target {
+					s.slideUp(&g)
+					o.previous(&og)
+				}
+			}
+		}
+		if !s.next(&g) {
+			break
+		}
+		o.next(&og)
 	}
 }

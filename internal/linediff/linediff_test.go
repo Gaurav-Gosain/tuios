@@ -117,3 +117,54 @@ func BenchmarkDiffLongFile(b *testing.B) {
 		Diff(x, y)
 	}
 }
+
+func ops(s []Op) string {
+	var b strings.Builder
+	for _, o := range s {
+		b.WriteByte(o.Op)
+		b.WriteString(o.Line)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// TestDiffSlidesRunsToBlankLines: an added or removed function between
+// blank lines is shown whole, ending on its own blank line, and a changed
+// line next to repeated lines stays beside the line that replaced it.
+func TestDiffSlidesRunsToBlankLines(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		a, b []string
+		want string
+	}{
+		{
+			name: "added function",
+			a:    []string{"func a() {", "}", "", "func z() {", "}"},
+			b:    []string{"func a() {", "}", "", "func m() {", "}", "", "func z() {", "}"},
+			want: " func a() {\n }\n \n+func m() {\n+}\n+\n func z() {\n }\n",
+		},
+		{
+			name: "removed function",
+			a:    []string{"func a() {", "\tx()", "}", "", "func m() {", "\tx()", "}", "", "func z() {", "}"},
+			b:    []string{"func a() {", "\tx()", "}", "", "func z() {", "}"},
+			want: " func a() {\n \tx()\n }\n \n-func m() {\n-\tx()\n-}\n-\n func z() {\n }\n",
+		},
+		{
+			name: "function copied above itself and edited",
+			a:    []string{"package p", "", "func f() {", "\tx()", "}"},
+			b:    []string{"package p", "", "func f() {", "\ty()", "}", "", "func f() {", "\tx()", "}"},
+			want: " package p\n \n+func f() {\n+\ty()\n+}\n+\n func f() {\n \tx()\n }\n",
+		},
+		{
+			name: "replaced line among repeats",
+			a:    []string{"x", "x", "old", "x"},
+			b:    []string{"x", "x", "new", "x"},
+			want: " x\n x\n-old\n+new\n x\n",
+		},
+	} {
+		got := ops(Diff(c.a, c.b))
+		if got != c.want {
+			t.Errorf("%s:\ngot\n%s\nwant\n%s", c.name, got, c.want)
+		}
+	}
+}
