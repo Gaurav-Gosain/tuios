@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // TestTRPImageAfterFarHistory shows a chafa-style kitty image on a far pane,
@@ -50,66 +52,21 @@ func TestTRPImageAfterFarHistory(t *testing.T) {
 }
 
 func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
-	t.Setenv("SSH_AUTH_SOCK", "")
-	var base, remote string
-	var env []string
-	var srv trpServer
-	if viaHost {
-		base, env, _, srv = trpHostRigServer(t, func(s trpServer) string { return s.pin }, "")
-		remote = srv.base
-	} else {
-		base = t.TempDir()
-		remote = remoteMachine(t)
-		killDaemon(t, base)
-		trpAuthorize(t, remote, trpKey(t, base))
-		if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
-			t.Fatalf("create the far session: %v: %s", err, out)
-		}
-	}
-	farType := func(line string) {
-		t.Helper()
-		if out, err := tuiosCLI(t, remote, "send-text", "-s", "work", "-w", "0", line+"\n"); err != nil {
-			t.Fatalf("type into the far shell: %v: %s", err, out)
-		}
-	}
-	farType("seq 1 5000; echo HIST-$((1+1))")
-	waitUntil(t, "the far pane never printed its history", shellTimeout, func() (bool, string) {
-		out, _ := tuiosCLI(t, remote, "capture-pane", "-s", "work")
-		return strings.Contains(out, "HIST-2"), out
-	})
-	if viaHost {
-		waitUntil(t, "the TRP host never came up", 30*time.Second, func() (bool, string) {
-			h, out := farHost(t, base, env)
-			return h.Status == "up", out
+	rig := startFarRig(t, viaHost, "", "HIST-2", func(farType func(string), remote string) {
+		farType("seq 1 5000; echo HIST-$((1+1))")
+		waitUntil(t, "the far pane never printed its history", shellTimeout, func() (bool, string) {
+			out, _ := tuiosCLI(t, remote, "capture-pane", "-s", "work")
+			return strings.Contains(out, "HIST-2"), out
 		})
-	} else {
-		srv = startTRPServer(t, remote)
-		if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
-			t.Fatalf("keep the pin of the server: %v: %s", err, out)
-		}
-	}
+	})
+	srv, term, host, clientLog, farType := rig.srv, rig.term, rig.host, rig.clientLog, rig.farType
 
 	const imgRows = 8
 	pic := blockRGBA(200, 160, 5)
-	if err := os.WriteFile(filepath.Join(farHome(remote), "img.chafa"), chafaSequence(pic, 20, imgRows), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(farHome(rig.remote), "img.chafa"), chafaSequence(pic, 20, imgRows), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	art := artifactDir(t)
-	clientLog := filepath.Join(t.TempDir(), "client.log")
-	host := newKittyHost()
-	args := []string{"connect", srv.uri("/work"), "--log", clientLog}
-	termEnv := []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="}
-	if viaHost {
-		args = []string{"attach", "--host", "far", "work"}
-		termEnv = append(termEnv, env...)
-	}
-	term := startIn(t, base, startOpts{cols: 120, rows: 40, args: args, env: termEnv, out: host})
-	host.answerProbe(t, term)
-	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "HIST-2")
-	}, bootTimeout); err != nil {
-		t.Fatalf("ASSERTION: the client never drew the far session: %v\n%s\n%s", err, term.Snapshot(), trpReadLog(clientLog))
-	}
 	defer func() {
 		_ = os.WriteFile(filepath.Join(art, "trp-image-far-history.txt"), fmt.Appendf(nil,
 			"--- the client log\n%s\n--- the TRP server log\n%s\n--- the host commands\n%s\n",
@@ -217,4 +174,172 @@ func blockRGBA(w, h int, seed uint64) *image.RGBA {
 		}
 	}
 	return img
+}
+
+type farRig struct {
+	remote    string
+	srv       trpServer
+	term      *tuitest.Terminal
+	host      *kittyHost
+	clientLog string
+	farType   func(string)
+}
+
+func startFarRig(t *testing.T, viaHost bool, knobs, ready string, prepare func(farType func(string), remote string)) farRig {
+	t.Helper()
+	t.Setenv("SSH_AUTH_SOCK", "")
+	var base, remote string
+	var env []string
+	var srv trpServer
+	if viaHost {
+		base, env, _, srv = trpHostRigServer(t, func(s trpServer) string { return s.pin }, knobs)
+		remote = srv.base
+	} else {
+		base = t.TempDir()
+		remote = remoteMachine(t)
+		killDaemon(t, base)
+		trpAuthorize(t, remote, trpKey(t, base))
+		if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+			t.Fatalf("create the far session: %v: %s", err, out)
+		}
+	}
+	farType := func(line string) {
+		t.Helper()
+		if out, err := tuiosCLI(t, remote, "send-text", "-s", "work", "-w", "0", line+"\n"); err != nil {
+			t.Fatalf("type into the far shell: %v: %s", err, out)
+		}
+	}
+	prepare(farType, remote)
+	if viaHost {
+		waitUntil(t, "the TRP host never came up", 30*time.Second, func() (bool, string) {
+			h, out := farHost(t, base, env)
+			return h.Status == "up", out
+		})
+	} else {
+		var serverEnv []string
+		if knobs != "" {
+			serverEnv = []string{testknob.Env + "=" + knobs}
+		}
+		srv = startTRPServerEnv(t, remote, serverEnv)
+		if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
+			t.Fatalf("keep the pin of the server: %v: %s", err, out)
+		}
+	}
+	clientLog := filepath.Join(t.TempDir(), "client.log")
+	host := newKittyHost()
+	args := []string{"connect", srv.uri("/work"), "--log", clientLog}
+	termEnv := []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="}
+	if viaHost {
+		args = []string{"attach", "--host", "far", "work"}
+		termEnv = append(termEnv, env...)
+	}
+	term := startIn(t, base, startOpts{cols: 120, rows: 40, args: args, env: termEnv, out: host})
+	host.answerProbe(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), ready)
+	}, bootTimeout); err != nil {
+		t.Fatalf("ASSERTION: the client never drew the far session: %v\n%s\n%s", err, term.Snapshot(), trpReadLog(clientLog))
+	}
+	return farRig{remote: remote, srv: srv, term: term, host: host, clientLog: clientLog, farType: farType}
+}
+
+// TestTRPChafaAnimation plays a GIF the way chafa 1.18 does on a far pane,
+// over tuios connect and over a host that links over TRP, as the sidebar
+// attaches it. The byte stream has the shape of a recording of
+// chafa -f kitty playing a GIF: the cursor moves down and back up to make
+// room, SCOSC saves it, and each frame is a new image with no id, placed with
+// the cursor moving past it, then SCORC puts the cursor back for the next
+// frame. The frames come twice, as a GIF loops.
+//
+// What it must do, and how each check could pass wrongly:
+//   - The server holds images up to a budget, and the ring holds a reference
+//     to each image for as long as it holds the bytes after it. chafa writes
+//     a few bytes per frame, so before the fix every frame stayed referenced,
+//     the budget filled after a few loops, and each later frame went in the
+//     output. That output flooded, the server sent screen state, and its
+//     keyframe began with RIS, which dropped the cursor SCOSC saved: each
+//     frame landed where the last one ended, in a staircase of ghosts. The
+//     server here gets a budget of three frames, so the eleven frames must
+//     fit by dropping the oldest. Its log must never say it had no room.
+//   - Every picture on the host must sit on the rows and columns of the
+//     image, right above the line printed after it, and the last frame must
+//     be one of them. A frame placed from where the last one ended is off
+//     to the right and below.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
+func TestTRPChafaAnimation(t *testing.T) {
+	for _, path := range []string{"connect", "host"} {
+		t.Run(path, func(t *testing.T) { trpChafaAnimation(t, path == "host") })
+	}
+}
+
+func trpChafaAnimation(t *testing.T, viaHost bool) {
+	const cols, rows, w, h = 16, 6, 160, 96
+	frames := make([]*image.RGBA, 11)
+	for i := range frames {
+		frames[i] = blockRGBA(w, h, uint64(100+i))
+	}
+	budget := 3 * w * h * 4
+	rig := startFarRig(t, viaHost, "trp_image_budget="+strconv.Itoa(budget), "READY", func(farType func(string), remote string) {
+		if err := os.WriteFile(filepath.Join(farHome(remote), "gif.chafa"), chafaAnimation(frames, cols, rows, 2), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		farType("echo RE''ADY")
+	})
+	art := artifactDir(t)
+	defer func() {
+		_ = os.WriteFile(filepath.Join(art, "trp-chafa-animation.txt"), fmt.Appendf(nil,
+			"--- the client log\n%s\n--- the TRP server log\n%s\n--- the host commands\n%s\n",
+			trpReadLog(rig.clientLog), trpReadLog(rig.srv.log), hostCommandList(rig.host.bytes())), 0o644)
+	}()
+	rig.farType("clear; cat ~/gif.chafa; echo GIF-$((1+1))")
+	if err := rig.term.WaitForText("GIF-2", shellTimeout); err != nil {
+		t.Fatalf("ASSERTION: the far shell never finished the GIF: %v\n%s", err, rig.term.Snapshot())
+	}
+	markRow, markCol := -1, -1
+	for y, line := range strings.Split(rig.term.Screen().Text(), "\n") {
+		if x := strings.Index(line, "GIF-2"); x >= 0 {
+			markRow, markCol = y, len([]rune(line[:x]))
+		}
+	}
+	last := frames[len(frames)-1]
+	waitUntil(t, "a picture is not where the GIF plays, or the last frame is not shown", uiTimeout, func() (bool, string) {
+		pics := hostPictures(t, rig.host.bytes())
+		var seen []string
+		bad, shown := 0, false
+		for _, p := range pics {
+			if p.Row != markRow-rows || p.Col != markCol || p.Rows != rows || p.Cols != cols {
+				bad++
+			}
+			shown = shown || samePixels(p.Pixels, last)
+			seen = append(seen, fmt.Sprintf("%v at row %d col %d, %dx%d cells", p.Pixels.Bounds(), p.Row, p.Col, p.Cols, p.Rows))
+		}
+		return len(pics) > 0 && bad == 0 && shown, fmt.Sprintf(
+			"the line after the GIF is at row %d col %d, so every picture belongs at row %d col %d, %dx%d cells; %d of %d are elsewhere, the last frame shown: %v; the host has %v",
+			markRow, markCol, markRow-rows, markCol, cols, rows, bad, len(pics), shown, seen)
+	})
+	saveScreenPNG(t, rig.term.Screen(), "trp-chafa-animation", hostPictures(t, rig.host.bytes())...)
+	if log := trpReadLog(rig.srv.log); strings.Contains(log, "no room to hold an image") {
+		t.Errorf("ASSERTION: the server ran out of room for the frames and sent them in the output:\n%s", log)
+	}
+}
+
+func chafaAnimation(frames []*image.RGBA, cols, rows, loops int) []byte {
+	var out bytes.Buffer
+	out.WriteString("\x1b[?25l" + strings.Repeat("\x1bD", rows))
+	fmt.Fprintf(&out, "\x1b[%dA\x1b[s", rows)
+	for i := range loops * len(frames) {
+		img := frames[i%len(frames)]
+		if i > 0 {
+			out.WriteString("\x1b[u")
+		}
+		b64 := base64.StdEncoding.EncodeToString(img.Pix)
+		fmt.Fprintf(&out, "\x1b_Ga=T,f=32,s=%d,v=%d,c=%d,r=%d,m=1,q=2\x1b\\", img.Rect.Dx(), img.Rect.Dy(), cols, rows)
+		for j := 0; j < len(b64); j += 4096 {
+			fmt.Fprintf(&out, "\x1b_Gm=1;%s\x1b\\", b64[j:min(j+4096, len(b64))])
+		}
+		out.WriteString("\x1b_Gm=0\x1b\\")
+	}
+	out.WriteString("\r\n\x1b[?25h")
+	return out.Bytes()
 }

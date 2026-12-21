@@ -13,6 +13,7 @@ import (
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
@@ -203,6 +204,7 @@ type imageStore struct {
 	mu     sync.Mutex
 	images map[string]*heldImage
 	size   int
+	budget int
 }
 
 func (s *imageStore) get(hash []byte) []byte {
@@ -229,9 +231,15 @@ func (s *imageStore) add(data []byte) ([]byte, bool) {
 	if s.images == nil {
 		s.images = map[string]*heldImage{}
 	}
+	if s.budget == 0 {
+		s.budget = ImageBudget
+		if n, err := strconv.Atoi(testknob.String("trp_image_budget")); err == nil && n > 0 {
+			s.budget = n
+		}
+	}
 	h := s.images[key]
 	if h == nil {
-		if s.size+len(data) > ImageBudget {
+		if s.size+len(data) > s.budget {
 			return nil, false
 		}
 		h = &heldImage{data: append([]byte(nil), data...)}
@@ -276,6 +284,9 @@ func (a *attachment) cutImages(pane string, data []byte) {
 		}
 	}, func(keys string, img []byte) bool {
 		hash, ok := a.images.add(img)
+		for !ok && ring.DropOldestImage() {
+			hash, ok = a.images.add(img)
+		}
 		if !ok {
 			a.cs.s.cfg.Logf("trp: no room to hold an image of %d bytes, so it stays in the output", len(img))
 			return false

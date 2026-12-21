@@ -23046,6 +23046,21 @@ Run on 2026-12-21 on Linux, real backend, over main at dfe659df6 with the change
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImageAfterFarHistory$' .
 ```
 
+`TestTRPChafaAnimation` (`trp_chafa_test.go`) plays a GIF on a far pane the way chafa 1.18.3 does, over `tuios connect` and over a TRP host attached with `attach --host`. The stream has the shape of a recording of `chafa -f kitty`: the cursor moves down and back up to make room, SCOSC (`CSI s`) saves it, and each frame is a new image with no id, followed by SCORC (`CSI u`) before the next one. Eleven frames of 160x96 RGBA play twice. The server gets a budget of three frames (`trp_image_budget` test knob). The server log must never say it had no room for an image, and every picture on the host must sit on the 6 rows and 16 columns right above the line printed after the GIF, with the last frame among them. The artifact is `trp-chafa-animation.txt`, with the client log, the server log and the host commands, and `trp-chafa-animation.png`.
+
+Run on 2026-12-21 on Linux, real backend, over the branch at f7de6c067 with the change not yet committed. A replay of the real recording (162 frames, 150 MB) over `tuios connect` before the change left a ghost frame 24 columns right and 8 rows down from the GIF, the step the staircase on the client showed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server gives up when the budget is full | `cutImages` in `internal/trpserver/images.go` does not call `DropOldestImage` | both subtests: "the server ran out of room for the frames and sent them in the output", and on `connect` also "a picture is not where the GIF plays" | **caught** |
+| The ring drop and the saved cursor in the keyframe both reverted | as above, and `defaultSaved` in `vt/snapshot/replay.go` returns true, so a keyframe drops the saved cursor | both subtests: "a picture is not where the GIF plays, or the last frame is not shown ... the last frame shown: false" | **caught** |
+
+The saved cursor alone is covered by `TestSnapshotVTRebuildsThePane` in `vt/snapshot`: with `defaultSaved` returning true, the `saved`, `saved-sco` and `saved-alt` cases fail with "saved cursor differs".
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPChafaAnimation$' .
+```
+
 ## Kitty temp medium
 
 `TestKittyImageGoesToALocalTerminalInAFile` (`kitty_temp_medium_test.go`) shows a 128000 byte raw image on a host terminal that answers the client's medium query (`i=5`) and reads the named file the way kitty does: it reads the file, removes it, and draws it. The picture must have the source pixels, the file must come in the medium, and the host must get no base64 payload of the image. The harness turns the medium off for every other test with `TUIOS_KITTY_MEDIUM=0`, because the tuitest emulator answers the query too.
