@@ -1,6 +1,7 @@
 package snapshot
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strings"
@@ -182,5 +183,154 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 	finish()
 	if page.Len() != 0 {
 		t.Fatalf("a page of lines the source never held has %d lines", page.Len())
+	}
+}
+
+func TestNumberedSnapshotHistory(t *testing.T) {
+	const width, height, limit = 20, 3, 10
+	for _, tc := range []struct {
+		name             string
+		hidden, window   int
+		replace, corrupt bool
+		want             int
+	}{
+		{name: "joins a full ring", hidden: 3, window: limit, want: limit},
+		{name: "replaces a gapped suffix", hidden: 12, window: 4, want: 4},
+		{name: "replaces coincident ends", window: 4, replace: true, want: 4},
+		{name: "preserves history on malformed replacement", window: 4, replace: true, corrupt: true, want: limit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, dst := vt.NewWithScrollback(width, height, limit), vt.NewWithScrollback(width, height, limit)
+			t.Cleanup(func() { _ = src.Close(); _ = dst.Close() })
+			if _, ok := src.ScrollbackBase(); !ok {
+				t.Skip("this backend does not number its history")
+			}
+			write := func(term vt.Terminal, first, count int, prefix string) {
+				for i := first; i < first+count; i++ {
+					_, _ = term.Write(fmt.Appendf(nil, "%s %d\r\n", prefix, i))
+				}
+			}
+			const initial = 30
+			write(dst, 0, initial, "row")
+			if tc.replace {
+				write(src, 0, initial, "replacement")
+			} else {
+				write(src, 0, initial+tc.hidden, "row")
+			}
+			have := 0
+			if !tc.replace {
+				have = max(0, limit-tc.hidden)
+			}
+			st, finish := CapturePacked(src, width, height, tc.window, have)
+			finish()
+			before, _ := dst.ScrollbackBase()
+			oldest := dst.ScrollbackLine(0).String()
+			if tc.corrupt {
+				st.PackedScrollback = st.PackedScrollback[:len(st.PackedScrollback)-1]
+			}
+			err := ApplyNumbered(dst, st, tc.replace)
+			if (err != nil) != tc.corrupt {
+				t.Fatalf("apply: %v", err)
+			}
+			if n := dst.ScrollbackLen(); n != tc.want {
+				t.Fatalf("client retains %d history rows, want %d", n, tc.want)
+			}
+			base, _ := dst.ScrollbackBase()
+			if tc.corrupt {
+				if base != before || dst.ScrollbackLine(0).String() != oldest {
+					t.Fatal("a malformed replacement changed the old history")
+				}
+				return
+			}
+			srcBase, _ := src.ScrollbackBase()
+			for i := range dst.ScrollbackLen() {
+				want := src.ScrollbackLine(int(base-srcBase) + i).String()
+				if got := dst.ScrollbackLine(i).String(); got != want {
+					t.Fatalf("history at %d is %q, want %q", base+int64(i), got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestNumberedIdleSnapshotKeepsHistoryWrapAndPadding(t *testing.T) {
+	e := vt.NewWithScrollback(20, 3, 10)
+	t.Cleanup(func() { _ = e.Close() })
+	if _, ok := e.ScrollbackBase(); !ok {
+		t.Skip("this backend does not number its history")
+	}
+	_, _ = e.Write([]byte("1234567890123456789界\r\nC\r\n"))
+	last := e.ScrollbackLen() - 1
+	if wrapped, _ := e.ScrollbackSoftWrapped(last); !wrapped || !e.ScrollbackPadded(last) {
+		t.Fatal("fixture does not hold a wrapped and padded history row")
+	}
+	st, finish := CapturePacked(e, 20, 3, 0, e.ScrollbackLen())
+	finish()
+	if err := ApplyNumbered(e, st, false); err != nil {
+		t.Fatal(err)
+	}
+	if wrapped, _ := e.ScrollbackSoftWrapped(last); !wrapped || !e.ScrollbackPadded(last) {
+		t.Fatal("idle restore dropped the retained row's wrap or padding")
+	}
+}
+
+func TestInvalidNumberedHistoryLeavesTerminalIntact(t *testing.T) {
+	e := vt.NewWithScrollback(20, 3, 10)
+	t.Cleanup(func() { _ = e.Close() })
+	if _, ok := e.ScrollbackBase(); !ok {
+		t.Skip("this backend does not number its history")
+	}
+	_, _ = e.Write([]byte("FIRST\r\n1234567890123456789界\r\nC\r\n"))
+	last := e.ScrollbackLen() - 1
+	if wrapped, _ := e.ScrollbackSoftWrapped(last); !wrapped || !e.ScrollbackPadded(last) {
+		t.Fatal("fixture does not hold a wrapped and padded history row")
+	}
+	state, finish := CapturePacked(e, 20, 3, 0, 0)
+	finish()
+	state.Width -= 10
+	state.Height += 4
+	invalid := []struct {
+		name string
+		edit func(*State)
+	}{
+		{"out-of-range row count", func(s *State) { s.PackedScrollback = binary.AppendUvarint(nil, math.MaxInt) }},
+		{"zero undercounts packed rows", func(s *State) { s.PackedScrollback = append([]byte{0}, s.PackedScrollback[1:]...) }},
+		{"one undercounts packed rows", func(s *State) { s.PackedScrollback = append([]byte{1}, s.PackedScrollback[1:]...) }},
+		{"missing styles", func(s *State) { s.Styles = nil }},
+		{"mixed forms", func(s *State) {
+			s.PackedScrollback = nil
+			s.Scrollback = [][]CellState{{{Content: "x", Width: 1}}}
+		}},
+		{"zero-width packed row", func(s *State) { s.PackedScrollback = []byte{1, 0, 0} }},
+		{"zero-width unpacked row", func(s *State) {
+			s.Styles, s.PackedScrollback = nil, nil
+			s.Scrollback = [][]CellState{{}}
+		}},
+		{"oversized unpacked row", func(s *State) {
+			s.Styles, s.PackedScrollback = nil, nil
+			s.Scrollback = [][]CellState{make([]CellState, maxPackedRowWidth+1)}
+		}},
+		{"overflowing end", func(s *State) { s.ScrollbackBase = math.MaxInt64 }},
+		{"oversized run", func(s *State) {
+			s.PackedScrollback = append(binary.AppendUvarint([]byte{1, 2, 2, 0, 1, 1, 0}, math.MaxUint64), 1, 1)
+		}},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			bogus := *state
+			tc.edit(&bogus)
+			if err := bogus.CheckPacked(); err == nil {
+				t.Fatal("wire validation accepted invalid numbered history")
+			}
+			if err := ApplyNumbered(e, &bogus, true); err == nil {
+				t.Fatal("restore accepted invalid numbered history")
+			}
+			if e.Width() != 20 || e.Height() != 3 || e.ScrollbackLen() != last+1 {
+				t.Fatal("rejected history changed the terminal dimensions or history length")
+			}
+			if wrapped, _ := e.ScrollbackSoftWrapped(last); !wrapped || !e.ScrollbackPadded(last) {
+				t.Fatal("rejected history dropped the retained row's wrap or padding")
+			}
+		})
 	}
 }

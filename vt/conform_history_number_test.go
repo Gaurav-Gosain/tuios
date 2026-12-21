@@ -107,7 +107,11 @@ func TestConform_HistoryNumbers(t *testing.T) {
 		base, _ := big.ScrollbackBase()
 		end := base + int64(big.ScrollbackLen())
 		for _, e := range both {
-			e.ClearScrollback()
+			epoch := e.ScrollbackEpoch()
+			_, _ = e.Write([]byte("\x1b[3J"))
+			if e.ScrollbackEpoch() == epoch {
+				t.Fatal("a history clear left its previous epoch reusable")
+			}
 			if got, _ := e.ScrollbackBase(); got != end {
 				t.Fatalf("after a clear the oldest line is number %d, want %d", got, end)
 			}
@@ -164,6 +168,52 @@ func TestConform_HistoryNumbers(t *testing.T) {
 		sameNumbers(t, "after a resize to 20x12 and 20 lines", small, big)
 	})
 
+	t.Run("the epoch changes when a reflow rewrites a row at the same number", func(t *testing.T) {
+		e := vt.NewWithScrollback(20, 3, 100)
+		t.Cleanup(func() { _ = e.Close() })
+		_, _ = e.Write([]byte(strings.Repeat("a", 20) + "B" + strings.Repeat("c", 30) + "\r\n"))
+		base, _ := e.ScrollbackBase()
+		epoch := e.ScrollbackEpoch()
+		if got := e.ScrollbackLine(0).String(); got != strings.Repeat("a", 20) {
+			t.Fatalf("before reflow the history contains %q", got)
+		}
+		e.Resize(21, 3)
+		if after, _ := e.ScrollbackBase(); after != base {
+			t.Fatalf("reflow changed base from %d to %d, so it already invalidates the cursor", base, after)
+		}
+		if got := e.ScrollbackLine(0).String(); got != strings.Repeat("a", 20)+"B" {
+			t.Fatalf("after reflow the same row number contains %q", got)
+		}
+		if e.ScrollbackEpoch() == epoch {
+			t.Fatal("reflow reused the epoch of a row it rewrote")
+		}
+	})
+
+	t.Run("editing a row withdrawn on growth can reuse its number", func(t *testing.T) {
+		e := vt.NewWithScrollback(20, 4, 100)
+		t.Cleanup(func() { _ = e.Close() })
+		feedAll([]vt.Terminal{e}, lines(0, 20, 0))
+		base, _ := e.ScrollbackBase()
+		count := e.ScrollbackLen()
+		epoch := e.ScrollbackEpoch()
+		e.Resize(20, 6)
+		if got := e.ScrollbackLen(); got != count-2 || e.ScrollbackEpoch() == epoch {
+			t.Fatalf("growth left history with %d rows and epoch %d", got, e.ScrollbackEpoch())
+		}
+		grownEpoch := e.ScrollbackEpoch()
+		_, _ = e.Write([]byte("\x1b[HEDIT\x1b[6;1H"))
+		e.Resize(20, 4)
+		if after, _ := e.ScrollbackBase(); after != base || e.ScrollbackLen() != count {
+			t.Fatalf("resize did not return to the same numbered window: %d+%d", after, e.ScrollbackLen())
+		}
+		if got := e.ScrollbackLine(count - 2).String(); !strings.HasPrefix(got, "EDIT") {
+			t.Fatalf("withdrawn row did not return with its edit: %q", got)
+		}
+		if e.ScrollbackEpoch() == grownEpoch {
+			t.Fatal("shrinking pushed an edited screen row without changing the epoch")
+		}
+	})
+
 	t.Run("the epoch changes when a resize moves the numbers", func(t *testing.T) {
 		e := vt.NewWithScrollback(20, 4, 10)
 		feedAll([]vt.Terminal{e}, lines(0, 30, 12))
@@ -179,9 +229,10 @@ func TestConform_HistoryNumbers(t *testing.T) {
 			t.Fatal("setting the base it already has changed the epoch or the generation")
 		}
 		e.Resize(20, 8)
-		if e.ScrollbackEpoch() != epoch {
-			t.Fatal("a taller screen that only took rows back changed the epoch")
+		if e.ScrollbackEpoch() == epoch {
+			t.Fatal("a taller screen withdrew history without changing the epoch")
 		}
+		epoch = e.ScrollbackEpoch()
 		before, _ := e.ScrollbackBase()
 		e.Resize(10, 8)
 		after, _ := e.ScrollbackBase()

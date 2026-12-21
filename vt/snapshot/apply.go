@@ -21,11 +21,45 @@ import (
 // applied. The error names the parts that were skipped, and is nil when none
 // was.
 func Apply(t vt.Terminal, state *State) error {
+	return apply(t, state, legacyHistory)
+}
+
+// ApplyNumbered restores a pane from a snapshot with numbered history. The
+// caller sets replace when its local rows and the snapshot are from different
+// history epochs. A window that cannot join the local rows becomes the new
+// contiguous suffix. Malformed history leaves local rows and flags intact.
+func ApplyNumbered(t vt.Terminal, state *State, replace bool) error {
+	mode := mergeNumberedHistory
+	if replace {
+		mode = replaceNumberedHistory
+	}
+	return apply(t, state, mode)
+}
+
+type historyMode uint8
+
+const (
+	legacyHistory historyMode = iota
+	mergeNumberedHistory
+	replaceNumberedHistory
+)
+
+func apply(t vt.Terminal, state *State, mode historyMode) error {
 	if t == nil || state == nil {
 		return nil
 	}
-	var dropped []error
+	var historyEpoch uint64
+	if mode != legacyHistory {
+		if _, ok := t.ScrollbackBase(); !ok || !state.ScrollbackNumbered {
+			return errors.New("snapshot: expected numbered history")
+		}
+		if err := state.checkNumberedHistory(); err != nil {
+			return err
+		}
+		historyEpoch = t.ScrollbackEpoch()
+	}
 	state.Pack()
+	var dropped []error
 	styles := resolveStyles(t, state.Styles)
 
 	if state.Width > t.Width() || state.Height > t.Height() {
@@ -35,6 +69,9 @@ func Apply(t vt.Terminal, state *State) error {
 		t.Resize(state.Width, state.Height)
 	}
 
+	if mode == mergeNumberedHistory && t.ScrollbackEpoch() != historyEpoch {
+		mode = replaceNumberedHistory
+	}
 	t.RestoreAltScreenMode(state.IsAltScreen)
 
 	if len(state.Modes) > 0 {
@@ -89,21 +126,9 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreSavedCursor(true, savedCursorFromWire(t, *sc))
 	}
 
-	skip := 0
-	if have := t.ScrollbackLen(); have > 0 {
-		missing := state.ScrollbackLen - have
-		skip = packedRowCount(state.PackedScrollback) - max(missing, 0)
-	}
-	if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
-		if y >= skip {
-			t.PushScrollbackLine(packedLine(row, styles, make(uv.Line, len(row))))
-		}
-		return nil
-	}); err != nil {
-		dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
-	}
-	if state.ScrollbackNumbered {
-		t.SetScrollbackBase(state.ScrollbackBase + int64(state.ScrollbackLen-t.ScrollbackLen()))
+	historyErr := applyScrollback(t, state, styles, mode)
+	if historyErr != nil {
+		dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", historyErr))
 	}
 
 	var line uv.Line
@@ -143,14 +168,19 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreProtectedCells(true, runsFromWire(state.MainProtected))
 	}
 
-	t.RestoreSoftWraps(
-		wrapFlags(state.ScreenWraps, state.Height),
-		wrapFlags(state.ScrollbackWraps, packedRowCount(state.PackedScrollback)),
-	)
-	t.RestorePads(
-		wrapFlags(state.ScreenPads, state.Height),
-		wrapFlags(state.ScrollbackPads, packedRowCount(state.PackedScrollback)),
-	)
+	rows := packedRowCount(state.PackedScrollback)
+	var wraps, pads []bool
+	if historyErr != nil || (mode != legacyHistory && rows == 0) {
+		if last := t.ScrollbackLen() - 1; last >= 0 {
+			wrapped, _ := t.ScrollbackSoftWrapped(last)
+			wraps, pads = []bool{wrapped}, []bool{t.ScrollbackPadded(last)}
+		}
+	} else {
+		wraps = wrapFlags(state.ScrollbackWraps, rows)
+		pads = wrapFlags(state.ScrollbackPads, rows)
+	}
+	t.RestoreSoftWraps(wrapFlags(state.ScreenWraps, state.Height), wraps)
+	t.RestorePads(wrapFlags(state.ScreenPads, state.Height), pads)
 
 	if state.GuestColors != nil {
 		t.RestoreGuestColors(guestColorsFromWire(t, state.GuestColors))
@@ -189,4 +219,42 @@ func packedLine(row []packedCell, styles []wireStyle, line uv.Line) uv.Line {
 		line[x] = uv.Cell{Content: pc.content, Width: pc.width, Style: ws.style, Link: ws.link}
 	}
 	return line
+}
+
+func applyScrollback(t vt.Terminal, state *State, styles []wireStyle, mode historyMode) error {
+	blob := state.PackedScrollback
+	rows := packedRowCount(blob)
+	have := t.ScrollbackLen()
+	missing := int64(state.ScrollbackLen - have)
+	replace := mode == replaceNumberedHistory
+	if mode != legacyHistory {
+		base, _ := t.ScrollbackBase()
+		end := state.ScrollbackBase + int64(state.ScrollbackLen)
+		first := end - int64(rows)
+		localEnd := base + int64(have)
+		if localEnd < first || localEnd > end {
+			replace = true
+		} else {
+			missing = end - localEnd
+		}
+	}
+
+	skip := 0
+	if have > 0 && !replace {
+		skip = rows - int(min(max(missing, 0), int64(rows)))
+	}
+
+	if replace && have > 0 {
+		t.ClearScrollback()
+	}
+	err := walkPacked(blob, len(styles), func(y int, row []packedCell) error {
+		if y >= skip {
+			t.PushScrollbackLine(packedLine(row, styles, make(uv.Line, len(row))))
+		}
+		return nil
+	})
+	if state.ScrollbackNumbered {
+		t.SetScrollbackBase(state.ScrollbackBase + int64(state.ScrollbackLen-t.ScrollbackLen()))
+	}
+	return err
 }

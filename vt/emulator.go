@@ -1144,8 +1144,10 @@ func (e *Emulator) Resize(width int, height int) {
 
 	sb := main.scrollback
 	var cursorNumber int64
+	var historyGeneration uint64
 	if sb != nil {
 		cursorNumber = sb.base + int64(sb.Len()+main.cur.Y)
+		historyGeneration = sb.gen
 	}
 	if reflowMain {
 		e.reflowMain(width, height)
@@ -1156,7 +1158,7 @@ func (e *Emulator) Resize(width int, height int) {
 		main.Resize(width, height)
 	}
 	if sb != nil && main.scrollback == sb {
-		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
+		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base || sb.gen != historyGeneration {
 			sb.base = base
 			sb.epoch++
 		}

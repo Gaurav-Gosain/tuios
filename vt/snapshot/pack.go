@@ -3,6 +3,7 @@ package snapshot
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 )
 
 // PackedFormatVersion names the packed layout below. Bump it with any change
@@ -10,6 +11,8 @@ import (
 // (scrollback_persist.go) stores packed rows on disk and takes its version
 // from this one.
 const PackedFormatVersion = 1
+
+const maxPackedRowWidth = 1 << 16
 
 func (c *CellState) isBlank() bool {
 	return c.Content == " " && c.Width == 1 && c.StyleState == StyleState{}
@@ -58,20 +61,59 @@ func (st *State) Unpack() error {
 }
 
 // CheckPacked reports whether every packed grid decodes, without keeping the
-// cells. A client runs it on receipt, so a malformed snapshot fails the
-// request instead of being applied up to its first bad byte. A state that is
-// not packed passes.
+// cells. It also checks the numbered history range. A client runs it before
+// applying the snapshot.
 func (st *State) CheckPacked() error {
-	if st == nil || !st.Packed() {
+	if st == nil {
+		return nil
+	}
+	if st.ScrollbackNumbered {
+		if err := st.checkNumberedHistory(); err != nil {
+			return err
+		}
+	}
+	if !st.Packed() {
 		return nil
 	}
 	nop := func(int, []packedCell) error { return nil }
-	for _, blob := range [][]byte{st.PackedScreen, st.PackedScrollback, st.PackedMain} {
+	if !st.ScrollbackNumbered {
+		if err := walkPacked(st.PackedScrollback, len(st.Styles), nop); err != nil {
+			return err
+		}
+	}
+	for _, blob := range [][]byte{st.PackedScreen, st.PackedMain} {
 		if err := walkPacked(blob, len(st.Styles), nop); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (st *State) checkNumberedHistory() error {
+	if st.Packed() && len(st.Scrollback) != 0 {
+		return fmt.Errorf("snapshot: numbered history mixes cells and packed styles")
+	}
+	rows := len(st.Scrollback)
+	if st.PackedScrollback != nil {
+		if !st.Packed() {
+			return fmt.Errorf("packed snapshot: numbered history has no style table")
+		}
+		rows = packedRowCount(st.PackedScrollback)
+	}
+	if rows < 0 || rows > st.ScrollbackLen || st.ScrollbackBase > math.MaxInt64-int64(st.ScrollbackLen) {
+		return fmt.Errorf("snapshot: invalid numbered history window")
+	}
+	for _, row := range st.Scrollback {
+		if len(row) == 0 || len(row) > maxPackedRowWidth {
+			return fmt.Errorf("snapshot: numbered history row of %d cells", len(row))
+		}
+	}
+	return walkPacked(st.PackedScrollback, len(st.Styles), func(_ int, row []packedCell) error {
+		if len(row) == 0 {
+			return fmt.Errorf("snapshot: numbered history contains a zero-width row")
+		}
+		return nil
+	})
 }
 
 type rowPacker struct {
@@ -192,7 +234,7 @@ func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) err
 		if kept > width {
 			return fmt.Errorf("packed snapshot: row keeps %d cells of %d", kept, width)
 		}
-		if width > 1<<16 {
+		if width > maxPackedRowWidth {
 			return fmt.Errorf("packed snapshot: row of %d cells", width)
 		}
 		if uint64(cap(row)) < width {
@@ -211,7 +253,7 @@ func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) err
 			if err != nil {
 				return err
 			}
-			if run == 0 || i+run > kept {
+			if run == 0 || run > kept-i {
 				return fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
 			}
 			for range run {
@@ -242,6 +284,9 @@ func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) err
 		if err := fn(y, row); err != nil {
 			return err
 		}
+	}
+	if r.pos != len(r.s) {
+		return fmt.Errorf("packed snapshot: %d trailing bytes", len(r.s)-r.pos)
 	}
 	return nil
 }

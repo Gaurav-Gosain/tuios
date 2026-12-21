@@ -836,6 +836,7 @@ func (sb *Scrollback) Clear() {
 	sb.wraps = nil
 	sb.slab = nil
 	sb.base += int64(count)
+	sb.epoch++
 	sb.gen++
 	if sb.onTrim != nil && count > 0 {
 		sb.onTrim(count)
@@ -898,10 +899,9 @@ func (sb *Scrollback) SetBase(base int64) {
 	sb.gen++
 }
 
-// Epoch changes whenever the lines are numbered anew: a resize that moved
-// the numbers, or a SetBase that changed them. A drop from the old end does
-// not change it, since it moves no number. A reader that keeps lines by
-// number drops them when the epoch changes.
+// Epoch changes when history is cleared, rows are renumbered, or a resize
+// moves rows into or out of history. Eviction during ordinary output leaves
+// the epoch alone because each surviving row keeps its number.
 func (sb *Scrollback) Epoch() uint64 {
 	return sb.epoch
 }
