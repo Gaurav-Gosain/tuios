@@ -25,7 +25,7 @@ import (
 	"tuios.dev/shot/mosaic"
 )
 
-const replyPreviewMax = 64
+const replyPreviewMax = 128
 
 const replyPreviewBytes = 32 << 20
 
@@ -41,19 +41,26 @@ type previewKey struct {
 	colors     mosaic.Colors
 	kind       mosaic.Kind
 	ground     [4]uint32
+	fast       bool
 }
 
 type previewPicture struct {
 	lines []string
 	png   []byte
+	file  string
+	sent  bool
 	w, h  int
+}
+
+func (pic *previewPicture) sendable() bool {
+	return pic != nil && (len(pic.png) > 0 || pic.file != "" && !pic.sent)
 }
 
 func (pic *previewPicture) size() int {
 	if pic == nil {
 		return 0
 	}
-	n := cap(pic.png)
+	n := cap(pic.png) + len(pic.file)
 	for _, l := range pic.lines {
 		n += len(l)
 	}
@@ -266,6 +273,12 @@ func (m *OS) applyReplyPreview(msg replyPreviewMsg) {
 }
 
 func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground color.Color) *previewPicture {
+	if img.Format == quickLookRawFormat {
+		if k.mode != composer.PreviewPixels {
+			return nil
+		}
+		return &previewPicture{file: string(img.Data), w: img.Width, h: img.Height}
+	}
 	if img.Width <= 0 || img.Height <= 0 || img.Width > replyPreviewMaxPixels/img.Height {
 		return nil
 	}
@@ -280,7 +293,13 @@ func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground 
 			f = min(f, math.Sqrt(float64(quickLookZoomUploadPx)/float64(img.Width*img.Height)))
 			w, h = max(int(float64(img.Width)*f+0.5), 1), max(int(float64(img.Height)*f+0.5), 1)
 		}
+		if sb := src.Bounds(); k.fast && k.zoom <= 1 && sb.Dx() <= w && sb.Dy() <= h {
+			w, h = sb.Dx(), sb.Dy()
+		}
 		dst := boxScale(src, w, h)
+		if k.fast && dst.Opaque() {
+			return &previewPicture{png: fastPNG(dst), w: dst.Bounds().Dx(), h: dst.Bounds().Dy()}
+		}
 		var b bytes.Buffer
 		if png.Encode(&b, dst) != nil {
 			return nil
@@ -305,6 +324,14 @@ func boxScale(src image.Image, w, h int) *image.RGBA {
 	b := src.Bounds()
 	if b.Dx() <= 0 || b.Dy() <= 0 {
 		return dst
+	}
+	if _, ok := src.(*image.RGBA); !ok {
+		rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(rgba, rgba.Bounds(), src, b.Min, draw.Src)
+		src, b = rgba, rgba.Bounds()
+		if b.Dx() == w && b.Dy() == h {
+			return rgba
+		}
 	}
 	if w >= b.Dx() && h >= b.Dy() {
 		shot.ScaleBilinear(dst, dst.Bounds(), src, b, false)

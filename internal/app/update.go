@@ -848,6 +848,9 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if qc := m.quickLookFilmRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
+	if qc := m.quickLookPlayAfter(); qc != nil {
+		cmd = tea.Batch(cmd, qc)
+	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.WindowSizeMsg:
 		cmd = tea.Batch(cmd, m.refreshSidebarSessions())
@@ -1178,6 +1181,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		cmd := m.applyQuickLookFilm(msg)
 		m.renderSkipped = false
 		return m, cmd
+
+	case quickLookPlayMsg:
+		cmd := m.applyQuickLookPlay(msg)
+		m.renderSkipped = false
+		return m, cmd
+
+	case quickLookPlayTick:
+		m.applyQuickLookPlayTick(msg)
+		m.renderSkipped = false
+		return m, nil
 
 	case quickLookSharpMsg:
 		m.applyQuickLookSharp(msg)

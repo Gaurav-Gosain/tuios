@@ -12,9 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
-	"image/color"
-	"image/draw"
-	"image/gif"
 	"io"
 	"os"
 	"path/filepath"
@@ -431,43 +428,22 @@ func previewGIFCut(b []byte, limit int) (int, []byte) {
 	return frames, nil
 }
 
-func previewGIFFrame(f *os.File, size int64, cfg image.Config, page int, out map[string]any) image.Image {
-	if size > previewImageMax {
-		return nil
-	}
-	b, err := readAllOf(f, previewImageMax)
-	if err != nil {
-		return nil
-	}
-	frames, cut := previewGIFCut(b, previewGIFFrames)
-	if frames < 2 || cut == nil || int64(cfg.Width)*int64(cfg.Height)*int64(frames+previewGIFCanvases) > previewDecodeMax {
-		return nil
-	}
-	all, err := gif.DecodeAll(bytes.NewReader(cut))
-	if err != nil || len(all.Image) == 0 {
+func previewGIFFrame(f *os.File, size int64, page int, out map[string]any) image.Image {
+	all, cfg, ok := previewGIFAll(f, size)
+	if !ok || len(all.Image) < 2 {
 		return nil
 	}
 	n := min(max(page, 1), len(all.Image))
-	canvas := image.NewRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
-	for i := range n {
-		frame := all.Image[i]
-		before := []uint8(nil)
-		if all.Disposal[i] == gif.DisposalPrevious && i < n-1 {
-			before = bytes.Clone(canvas.Pix)
-		}
-		draw.Draw(canvas, frame.Bounds(), frame, frame.Bounds().Min, draw.Over)
+	var img *image.RGBA
+	previewGIFWalk(all, cfg, n-1, func(i int, canvas *image.RGBA) bool {
 		if i == n-1 {
-			break
+			img = canvas
+			return false
 		}
-		switch all.Disposal[i] {
-		case gif.DisposalBackground:
-			draw.Draw(canvas, frame.Bounds(), image.NewUniform(color.Transparent), image.Point{}, draw.Src)
-		case gif.DisposalPrevious:
-			copy(canvas.Pix, before)
-		}
-	}
+		return true
+	})
 	out["pages"], out["page"] = len(all.Image), n
-	return canvas
+	return img
 }
 
 func previewHead(f *os.File, size int64, out map[string]any) {

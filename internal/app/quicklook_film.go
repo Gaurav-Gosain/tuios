@@ -46,6 +46,13 @@ func (m *OS) quickLookFilmTo(atMs int64) bool {
 	}
 	ql.filmWant = max(min(atMs, ql.res.durationMs-quickLookFilmEndMs), 0)
 	ql.status = ""
+	if p := ql.playOf(); p != nil {
+		on := p.on
+		m.quickLookPlayStop(true)
+		if on {
+			m.QuickLookPlayPause()
+		}
+	}
 	return true
 }
 
@@ -70,7 +77,7 @@ func (m *OS) quickLookFilmRead() tea.Cmd {
 	ql := &m.quickLook
 	r := ql.res
 	if !ql.open || !quickLookFilm(r) || r.target != ql.target || r.older ||
-		m.replyPreviewer().Mode() == composer.PreviewText {
+		m.replyPreviewer().Mode() == composer.PreviewText || ql.playing() {
 		return nil
 	}
 	want := ql.filmWant

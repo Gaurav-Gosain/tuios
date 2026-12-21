@@ -118,7 +118,7 @@ func (m *OS) quickLookCopyBegin(implicit bool) bool {
 	switch {
 	case r.kind == "text" && len(r.lines) > 0 && (implicit || ql.inside):
 		q = newQuickLookCopy(r.lines, ql.textW, ql.bodyRows, implicit && !ql.wrap)
-	case r.kind == "markdown" && implicit && len(ql.mdLines) > 0:
+	case r.kind == "markdown" && (implicit || ql.inside) && len(ql.mdLines) > 0:
 		rows := ckCopyOf(ql.look, ql.mdLines, nil, ql.textW)
 		for i, ln := range ql.mdLines {
 			if strings.HasPrefix(ln.hit, "qimg:") {
@@ -142,6 +142,13 @@ func (m *OS) quickLookCopyBegin(implicit bool) bool {
 		top++
 	}
 	at, x := top, 0
+	if !implicit && q.md != nil && ql.mdCursorShown() && ql.cur.line < len(q.rows) {
+		at, x = max(ql.cur.line, 0), min(ql.cur.col, q.w-1)
+		top = min(top, at)
+		if at >= top+q.h {
+			top = at - q.h + 1
+		}
+	}
 	if !implicit && q.md == nil && ql.cursorShown() {
 		at, x = q.cursorRow(ql)
 		top = min(top, at)
@@ -182,6 +189,10 @@ func (m *OS) QuickLookCopyEnd() {
 	ql.wrap = q.wrap
 	if t := q.top(); t >= 0 && t < len(q.rows) {
 		ql.scroll = q.rows[t].line
+	}
+	if abs := q.top() + q.cm.CursorY; q.md != nil && !q.cm.Implicit && abs >= 0 && abs < len(q.rows) {
+		ql.cur = quickLookCursor{line: abs, col: q.cm.CursorX}
+		ql.mdFollow()
 	}
 	if abs := q.top() + q.cm.CursorY; q.md == nil && abs >= 0 && abs < len(q.rows) {
 		row := q.rows[abs]

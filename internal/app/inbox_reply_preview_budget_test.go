@@ -151,8 +151,8 @@ func TestReplyPreviewHoldsItsBytes(t *testing.T) {
 	})
 }
 
-// TestReplyPreviewHoldsItsCount holds the quick look's picture cache to 64
-// pictures however small they are, the newest kept, and keeps a picture on
+// TestReplyPreviewHoldsItsCount holds the quick look's picture cache to
+// replyPreviewMax pictures however small they are, the newest kept, and keeps a picture on
 // screen past that bound.
 func TestReplyPreviewHoldsItsCount(t *testing.T) {
 	key := func(i int) previewKey {
@@ -165,10 +165,11 @@ func TestReplyPreviewHoldsItsCount(t *testing.T) {
 			m.applyReplyPreview(replyPreviewMsg{pics: map[previewKey]*previewPicture{key(i): {png: make([]byte, 64)}}})
 		}
 	}
+	const n = replyPreviewMax
 	check := func(when string, kept func(i int) bool, last int) {
 		t.Helper()
-		if len(p.pics) != 64 || len(p.order) != 64 {
-			t.Fatalf("%s: %d pictures and %d in order kept, want 64", when, len(p.pics), len(p.order))
+		if len(p.pics) != n || len(p.order) != n {
+			t.Fatalf("%s: %d pictures and %d in order kept, want %d", when, len(p.pics), len(p.order), n)
 		}
 		for _, k := range p.order {
 			if _, ok := p.pics[k]; !ok {
@@ -185,17 +186,17 @@ func TestReplyPreviewHoldsItsCount(t *testing.T) {
 				sum += cap(pic.png)
 			}
 		}
-		if p.held != sum || p.held != 64*64 {
-			t.Errorf("%s: held is %d bytes, want %d: the kept pictures' sizes add up to %d", when, p.held, 64*64, sum)
+		if p.held != sum || p.held != n*64 {
+			t.Errorf("%s: held is %d bytes, want %d: the kept pictures' sizes add up to %d", when, p.held, n*64, sum)
 		}
 	}
 
-	apply(1, 100)
-	check("after 100 small pictures", func(i int) bool { return i >= 37 }, 100)
+	apply(1, n+36)
+	check("after n+36 small pictures", func(i int) bool { return i >= 37 }, n+36)
 
 	p.shown[previewID{img: 1, placement: 1}] = previewPlacement{key: key(37), cols: 37, rows: 1}
-	apply(101, 170)
-	check("after 70 more with picture 37 on screen", func(i int) bool { return i == 37 || i >= 108 }, 170)
+	apply(n+37, n+106)
+	check("after 70 more with picture 37 on screen", func(i int) bool { return i == 37 || i >= 108 }, n+106)
 }
 
 // TestPreparePictureKeepsThePNGExact holds a prepared picture's PNG at its
