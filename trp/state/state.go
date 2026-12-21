@@ -224,7 +224,9 @@ func Apply(base *Screen, ps *msg.PaneState) (*Screen, error) {
 }
 
 // Repaint returns the VT bytes that turn a terminal that shows from into one
-// that shows to. A nil from, or one of another size, paints the whole screen.
+// that shows to. A nil from, or one of another size, paints every row. It
+// erases rows with EL, not the whole screen with ED 2, so a terminal that
+// drops its kitty pictures on ED 2 keeps the pictures the rows hold.
 // The bytes reset the pen, insert mode, origin mode, the scroll margins and
 // the G0 character set first, so they draw the same on a terminal whose
 // modes went stale.
@@ -232,8 +234,8 @@ func Repaint(from, to *Screen) []byte {
 	b := make([]byte, 0, 256)
 	b = append(b, "\x1b[0m\x1b(B\x1b[4l\x1b[?6l\x1b[r"...)
 	var old []Line
-	if from == nil || from.Cols != to.Cols || from.Rows != to.Rows {
-		b = append(b, "\x1b[H\x1b[2J"...)
+	full := from == nil || from.Cols != to.Cols || from.Rows != to.Rows
+	if full {
 		old = make([]Line, to.Rows)
 	} else {
 		s := Scroll(from, to)
@@ -246,7 +248,7 @@ func Repaint(from, to *Screen) []byte {
 		old = shifted(from, s)
 	}
 	for y, l := range to.Lines {
-		if slices.Equal(l, old[y]) {
+		if !full && slices.Equal(l, old[y]) {
 			continue
 		}
 		b = cup(b, 0, y)

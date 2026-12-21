@@ -35,10 +35,12 @@ import (
 //     show compressed with deflate, to less than half its size.
 //   - On both paths the second show goes by reference only. Before the host
 //     link attached through TRP, it sent the whole image again.
-//   - A third show is followed by a flood that rewrites one row below the
-//     picture. The flood moves the server to screen state, and the screen
-//     state ended with a reset that took the picture off the client. The
-//     picture must stay on its rows.
+//   - A third show is followed by a flood of 1.8 MB that rewrites one row
+//     below the picture. The server must send the flood as screen state:
+//     its log must show at least 1 MB skipped. A server that streams output
+//     while a picture is on screen fails that. The picture must stay on its
+//     rows: screen state painted the client from a cleared screen (ED 2),
+//     which took every kitty picture off it.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
 func TestTRPImageAfterFarHistory(t *testing.T) {
@@ -160,7 +162,13 @@ func trpImageAfterFarHistory(t *testing.T, viaHost bool) {
 	if !strings.Contains(trpReadLog(srv.log), "held by the client") {
 		t.Fatalf("ASSERTION: the server did not send the second image by reference:\n%s", trpReadLog(srv.log))
 	}
+	before := len(trpReadLog(srv.log))
 	show("C", `; awk 'BEGIN{for(i=0;i<100000;i++)printf "\033[30;1HTICK-%06d",i}'; printf '\033[12;1H'; echo TICKS-$((1+1))`, "TICKS-2")
+	waitUntil(t, "show C: the server did not send the flood under the picture as screen state", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)[before:]
+		skipped := stateSkipped(log)
+		return skipped >= 1<<20, fmt.Sprintf("screen state skipped %d bytes of the 1.8 MB flood, want at least 1 MB:\n%s", skipped, log)
+	})
 }
 
 func chafaSequence(img *image.RGBA, cols, rows int) []byte {
@@ -172,6 +180,25 @@ func chafaSequence(img *image.RGBA, cols, rows int) []byte {
 	}
 	out.WriteString("\x1b_Gm=0\x1b\\\r\n\x1b[?25h")
 	return out.Bytes()
+}
+
+var (
+	stateFrom = regexp.MustCompile(`sending screen state from output (\d+)`)
+	stateTo   = regexp.MustCompile(`caught up, sending output from (\d+)`)
+)
+
+func stateSkipped(log string) int {
+	skipped, from := 0, -1
+	for line := range strings.Lines(log) {
+		if m := stateFrom.FindStringSubmatch(line); m != nil {
+			from, _ = strconv.Atoi(m[1])
+		} else if m := stateTo.FindStringSubmatch(line); m != nil && from >= 0 {
+			to, _ := strconv.Atoi(m[1])
+			skipped += to - from
+			from = -1
+		}
+	}
+	return skipped
 }
 
 var sentImage = regexp.MustCompile(`sent image \w+ \((\d+) bytes, (\d+) on the wire\)`)

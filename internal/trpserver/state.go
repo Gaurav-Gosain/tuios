@@ -53,7 +53,6 @@ type paneView struct {
 	notify   chan struct{}
 	cutAt    uint64
 	cutFrame []byte
-	image    bool
 
 	rateAt    time.Time
 	rateBytes int
@@ -115,24 +114,8 @@ func (v *paneView) layOutImage(keys string) {
 	defer v.mu.Unlock()
 	if r, ok := v.term.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
 		r.ReserveKittyPlacement(cmd)
-		v.image = true
 		v.wakeLocked()
 	}
-}
-
-func (v *paneView) imageShownLocked() bool {
-	if !v.image || v.term == nil {
-		return false
-	}
-	for y := range v.term.Height() {
-		for x := range v.term.Width() {
-			if c := v.term.CellAt(x, y); c != nil && vt.IsSixelMarker(c.Content) {
-				return true
-			}
-		}
-	}
-	v.image = false
-	return false
 }
 
 func (v *paneView) cutLocked() (uint64, []byte) {
@@ -211,9 +194,6 @@ func (v *paneView) floodingLocked(now time.Time) bool {
 func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Duration) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.imageShownLocked() {
-		return false, 0
-	}
 	end := v.ring.End()
 	if v.term != nil && v.floodingLocked(now) && v.cutFrame == nil {
 		return true, 0
@@ -272,9 +252,9 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 			}
 			inState = true
 			if v.flooding(time.Now()) {
-				a.cs.s.cfg.Logf("trp: pane %s floods, sending screen state", v.pane)
+				a.cs.s.cfg.Logf("trp: pane %s floods, sending screen state from output %d", v.pane, v.ring.End())
 			} else {
-				a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
+				a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state from output %d", v.pane, v.ring.End())
 			}
 			continue
 		}
