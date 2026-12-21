@@ -5,6 +5,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/motion"
+	"tuios.dev/ui/token"
 )
 
 var (
@@ -15,7 +16,34 @@ var (
 	toggleChosen = ui.DefineSlot("toggle.chosen", ui.Spec{Bg: ui.Tint, Fg: ui.Ink, Tone: ui.Accent})
 	toggleOff    = ui.DefineSlot("toggle.disabled", ui.Spec{Bg: ui.Down, Fg: ui.Faint})
 	toggleFlat   = ui.DefineSlot("toggle.on.flat", ui.Spec{Bg: ui.Default, Fg: ui.Default, Attrs: cell.Reverse | cell.Bold})
+	toggleBlock  = ui.DefineSlot("toggle.block", ui.Spec{Bg: ui.Step, Fg: ui.Ink, Attrs: cell.Bold})
+	toggleBare   = ui.DefineSlot("toggle.line.well", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
+	toggleBareH  = ui.DefineSlot("toggle.line.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
+	toggleBareX  = ui.DefineSlot("toggle.line.disabled", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
+	toggleLineOn = ui.DefineSlot("toggle.line.on", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
+	toggleLine   = ui.DefineSlot("toggle.line", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 )
+
+type toggleMode uint8
+
+const (
+	togglePill toggleMode = iota
+	toggleFill
+	toggleBar
+)
+
+func toggleModeOf(f *ui.Frame) toggleMode {
+	if f.Flat() {
+		return togglePill
+	}
+	switch f.Look.Select {
+	case token.SelectFill:
+		return toggleFill
+	case token.SelectBar:
+		return toggleBar
+	}
+	return togglePill
+}
 
 // ToggleItem is one segment of a ToggleGroup.
 type ToggleItem struct {
@@ -50,6 +78,7 @@ type ToggleGroup struct {
 	live     bool
 	xs, ws   []int
 	rect     cell.Rect
+	bar      [2]int
 }
 
 // Width is the width Draw needs for the items.
@@ -167,18 +196,29 @@ func (t *ToggleGroup) Draw(f *ui.Frame, r cell.Rect) {
 	w := min(t.Width(), r.W)
 	t.rect = cell.Rect{X: r.X, Y: r.Y, W: w, H: 1}
 	flat := f.Flat()
+	mode := toggleModeOf(f)
+	well, hover, off, on := toggleWell, toggleHover, toggleOff, toggleOn
+	switch mode {
+	case toggleFill:
+		on = toggleBlock
+	case toggleBar:
+		well, hover, off, on = toggleBare, toggleBareH, toggleBareX, toggleLineOn
+	}
 	f.Region(hit.Region{Rect: t.rect, ID: t.ID, Kind: hit.Area, Focusable: !t.Disabled})
-	f.Fill(t.rect, f.Style(toggleWell, 0))
-	if !flat {
+	f.Fill(t.rect, f.Style(well, 0))
+	if !flat && mode == togglePill {
 		f.Lips(t.rect, f.Well(f.G))
 	}
 	x := r.X + 1
+	if mode == toggleBar {
+		x = r.X - 1
+	}
 	for i, it := range t.Items {
 		t.xs[i], t.ws[i] = x, toggleItemWidth(it)
 		x += t.ws[i]
 	}
 	if !t.Multiple {
-		t.slide(f, flat)
+		t.slide(f, flat, mode)
 	}
 	for i, it := range t.Items {
 		id := t.ID.Sub(i)
@@ -187,16 +227,16 @@ func (t *ToggleGroup) Draw(f *ui.Frame, r cell.Rect) {
 			continue
 		}
 		f.Region(hit.Region{Rect: seg, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
-		s := toggleWell
+		s := well
 		switch {
 		case t.Disabled || it.Disabled:
-			s = toggleOff
-		case t.IsOn(i) && t.Multiple:
+			s = off
+		case t.IsOn(i) && t.Multiple && mode != toggleBar:
 			s = toggleChosen
 		case t.IsOn(i):
-			s = toggleOn
+			s = on
 		case f.Hovered(id):
-			s = toggleHover
+			s = hover
 		}
 		st := f.Style(s, 0)
 		if flat && t.IsOn(i) {
@@ -205,12 +245,15 @@ func (t *ToggleGroup) Draw(f *ui.Frame, r cell.Rect) {
 		if t.Multiple && t.IsOn(i) || flat && t.IsOn(i) {
 			f.Fill(seg, st)
 		}
-		lx := seg.X + 1
+		lx := t.xs[i] + 1
 		if it.Icon != 0 {
 			f.Set(lx, r.Y, it.Icon, st)
 			lx += 2
 		}
 		lw := f.TextCut(lx, r.Y, it.Label, st, seg.X+seg.W-lx-1)
+		if mode == toggleBar && t.Multiple && t.IsOn(i) {
+			underline(f, t.xs[i]+1, seg.X+seg.W-1, r.Y, f.Buf.Tab.StyleOf(f.Style(toggleLine, 0)).Fg)
+		}
 		ring := i == t.Value
 		if t.Multiple {
 			ring = i == t.cursor
@@ -219,12 +262,15 @@ func (t *ToggleGroup) Draw(f *ui.Frame, r cell.Rect) {
 			focusRing(f, cell.Rect{X: lx, Y: r.Y, W: lw, H: 1})
 		}
 	}
+	if mode == toggleBar && !t.Multiple {
+		underline(f, t.bar[0], t.bar[1], r.Y, f.Buf.Tab.StyleOf(f.Style(toggleLine, 0)).Fg)
+	}
 	if f.Reporting() {
 		t.report(f)
 	}
 }
 
-func (t *ToggleGroup) slide(f *ui.Frame, flat bool) {
+func (t *ToggleGroup) slide(f *ui.Frame, flat bool, mode toggleMode) {
 	if len(t.Items) == 0 {
 		return
 	}
@@ -249,6 +295,14 @@ func (t *ToggleGroup) slide(f *ui.Frame, flat bool) {
 	px, pw := int(t.pos.Pos+0.5), int(t.wid.Pos+0.5)
 	l, r := max(px, t.rect.X), min(px+pw, t.rect.X+t.rect.W)
 	if r-l < 2 {
+		return
+	}
+	switch mode {
+	case toggleFill:
+		f.Fill(cell.Rect{X: l, Y: t.rect.Y, W: r - l, H: 1}, f.Style(toggleBlock, 0))
+		return
+	case toggleBar:
+		t.bar = [2]int{max(px+1, t.rect.X), r - 1}
 		return
 	}
 	f.Fill(cell.Rect{X: l, Y: t.rect.Y, W: r - l, H: 1}, f.Style(toggleOn, 0))

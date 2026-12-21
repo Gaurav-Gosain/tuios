@@ -9,9 +9,21 @@ import (
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/layout/anchor"
 	"tuios.dev/ui/motion"
+	"tuios.dev/ui/token"
 )
 
-var tipSlot = ui.DefineSlot("tooltip", ui.Spec{Bg: ui.Ink, Fg: ui.Ink})
+var (
+	tipSlot = ui.DefineSlot("tooltip", ui.Spec{Bg: ui.Ink, Fg: ui.Ink})
+	tipNote = ui.DefineSlot("tooltip.note", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
+)
+
+func tipOn(f *ui.Frame) (uint16, func()) {
+	if f.Flat() || f.Look == (token.Look{}) {
+		return f.Style(tipSlot, 0), func() {}
+	}
+	prev := f.On(token.Overlay, 0)
+	return f.Style(tipNote, 0), func() { f.Restore(prev) }
+}
 
 // TipDelay is how long the pointer rests on a thing before its tooltip
 // shows.
@@ -25,9 +37,10 @@ const tipMax = 48
 func Tooltip(f *ui.Frame, at cell.Rect, text string, avoid cell.Rect) cell.Rect {
 	w := min(ui.Width(text), tipMax) + 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: 1, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: avoid}, tipPlane(f))
-	st := f.Style(tipSlot, 0)
+	st, done := tipOn(f)
 	f.Fill(r, st)
 	f.TextCut(r.X+1, r.Y, text, st, w-2)
+	done()
 	return r
 }
 
@@ -41,9 +54,10 @@ func Unfold(f *ui.Frame, at cell.Rect, text string) cell.Rect {
 		r.X -= over
 	}
 	r.X = max(r.X, 0)
-	st := f.Style(tipSlot, 0)
+	st, done := tipOn(f)
 	f.Fill(r, st)
 	f.TextCut(r.X+1, r.Y, text, st, w-2)
+	done()
 	return r
 }
 
@@ -134,7 +148,8 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	w += 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: t.nline, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: cell.Rect{X: t.x, Y: t.y, W: 1, H: 1}}, tipPlane(f))
 	t.rect = r
-	st := f.Style(tipSlot, 0)
+	st, done := tipOn(f)
+	defer done()
 	var under ui.Layer
 	if alpha < 1 {
 		under = f.Layer(r)
