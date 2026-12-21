@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 // Hint is one key/label pair shown in a panel footer. Priority says what a
@@ -45,7 +46,15 @@ func FitWidth(preferred, screenW int) int {
 	return max(preferred, 1)
 }
 
-func chipKeys() bool { return filled() && !chromekit.FramePanels() }
+func chipKeys() bool {
+	switch chromekit.CurrentLook().Keys {
+	case token.KeysText:
+		return false
+	case token.KeysChips:
+		return filled()
+	}
+	return filled() && !chromekit.FramePanels()
+}
 
 func hintWidth(h Hint) int {
 	w := lipgloss.Width(hintKey(h.Key))

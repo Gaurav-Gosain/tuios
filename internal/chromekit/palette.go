@@ -111,7 +111,7 @@ func Derive(p Palette) Palette {
 	if p.Busy == nil {
 		p.Busy = p.Info
 	}
-	if FramePanels() {
+	if FramePanels() || CurrentLook().Framed() {
 		p.Framed = true
 	}
 	if d == Depth16 {
