@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -35,5 +36,29 @@ func TestCutKeepsRealSpills(t *testing.T) {
 	f.Restore(in)
 	if _, n := f.Spills(); n == before {
 		t.Fatal("the cut stayed after Restore")
+	}
+}
+
+// TestCutOffScreenIsNoSpill nests a scroll view whose view is below the
+// screen inside a page that scrolls. Nothing under it shows, so what it
+// draws is no spill.
+//
+// NEGATIVE CONTROL: with Cut keeping the empty clip as the cut, the empty
+// cut reads as no cut, and the test fails at "a view off screen spilled".
+func TestCutOffScreenIsNoSpill(t *testing.T) {
+	f := NewFrame(20, 10, fitted(t, token.TrueColor))
+	f.Begin(time.Now())
+	page := f.Cut(cell.Rect{W: 20, H: 10})
+	inner := f.Cut(cell.Rect{Y: 12, W: 20, H: 4})
+	f.Fill(cell.Rect{Y: 12, W: 20, H: 4}, 0)
+	f.Set(3, 13, 'x', 0)
+	f.Restore(inner)
+	if _, n := f.Spills(); n != 0 {
+		t.Fatalf("ASSERTION: a view off screen spilled %d cells", n)
+	}
+	f.Set(3, 9, 'y', 0)
+	f.Restore(page)
+	if got := f.Buf.String(); !strings.Contains(got, "y") || strings.Contains(got, "x") {
+		t.Fatalf("the page clip moved:\n%s", got)
 	}
 }
