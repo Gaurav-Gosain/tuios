@@ -76,13 +76,18 @@ func raise(f *ui.Frame, r cell.Rect, shadow bool) ui.Ctx {
 		f.Float()
 		return Card(f, r, token.Overlay)
 	}
-	prev := f.On(token.Overlay, 0)
+	prev := f.On(floatGround(f.Look), 0)
 	st := f.Style(ui.Surface, 0)
 	f.Fill(r, st)
-	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
-	if shadow {
+	switch {
+	case f.Look.Framed():
+		drawFrame(f, r)
+		f.Float()
+	case shadow:
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
 		f.Shadow(r)
-	} else {
+	default:
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
 		f.Float()
 	}
 	f.Clip(r)
@@ -93,11 +98,55 @@ func panel(f *ui.Frame, r cell.Rect) ui.Ctx {
 	if f.Flat() {
 		return Card(f, r, token.Overlay)
 	}
-	prev := f.On(token.Overlay, 0)
+	prev := f.On(floatGround(f.Look), 0)
 	st := f.Style(ui.Surface, 0)
 	f.Fill(r, st)
-	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+	if f.Look.Framed() {
+		drawFrame(f, r)
+	} else {
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+	}
 	return prev
+}
+
+// LookGround is the ground a floating part draws on in look l: the overlay
+// level for the zero look, else the ground l.Surface steps up the ramp, or
+// the sunken well for a negative lift.
+func LookGround(l token.Look) token.Ground {
+	if l == (token.Look{}) {
+		return token.Overlay
+	}
+	switch {
+	case l.Surface < 0:
+		return token.Sunken
+	case l.Surface == 0:
+		return token.Canvas
+	case l.Surface == 1:
+		return token.Surface
+	case l.Surface == 2:
+		return token.Raised
+	}
+	return token.Overlay
+}
+
+func floatGround(l token.Look) token.Ground {
+	if l.Framed() {
+		return LookGround(l)
+	}
+	return token.Overlay
+}
+
+func lookRule(f *ui.Frame) (rune, bool) {
+	switch f.Look.Rule {
+	case token.RuleBlank:
+		return ' ', false
+	case token.RuleDashed:
+		if f.Glyph.Rule < 0x80 {
+			return f.Glyph.Rule, true
+		}
+		return '╌', true
+	}
+	return f.Glyph.Rule, true
 }
 
 func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
