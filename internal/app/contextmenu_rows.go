@@ -91,9 +91,9 @@ var (
 		{action: "split_horizontal", icon: glyphSplitH, label: "Split down", dim: rowCond{none: mfCanSplit}},
 		sep,
 		{action: "rename_window", icon: glyphRename, label: "Rename"},
-		{action: "set_accent", icon: glyphPalette, label: "Accent color", dim: rowCond{none: mfSidebar}},
+		{action: "set_accent", icon: glyphColor, label: "Accent color", dim: rowCond{none: mfSidebar}},
 		{action: "toggle_zoom", icon: glyphZoom, label: "Zoom"},
-		{action: "screenshot_window", icon: glyphCopy, label: "Screenshot this window"},
+		{action: "screenshot_window", icon: glyphCamera, label: "Screenshot this window"},
 		{action: "minimize_window", icon: glyphMinimize, label: "Minimize", dim: rowCond{all: mfScratch}},
 		{action: "close_window", icon: glyphClose, label: "Close pane", warn: true},
 	}
@@ -127,7 +127,7 @@ var (
 	}
 	menuSessionRows = slices.Concat([]menuRow{
 		{action: "rename_session", icon: glyphRename, label: "Rename"},
-		{action: "set_session_accent", icon: glyphPalette, label: "Session color"},
+		{action: "set_session_accent", icon: glyphColor, label: "Session color"},
 		{action: "set_note", icon: glyphRename, label: "Note..."},
 		{action: "prefix_detach", icon: glyphDetach, label: "Detach", dim: rowCond{none: mfAttached}},
 		{action: "prefix_session_switcher", icon: glyphSwitch, label: "Switch session..."},
@@ -156,7 +156,7 @@ var (
 		{action: "restart_daemon", icon: glyphRestore, label: "Restart the daemon", show: rowCond{all: mfRestart}},
 	}
 	menuPathRows = []menuRow{
-		{action: "path_preview", icon: glyphPalette, label: "Preview", dim: rowCond{none: mfCanOpen}},
+		{action: "path_preview", icon: glyphPreview, label: "Preview", dim: rowCond{none: mfCanOpen}},
 		{action: "path_edit", icon: glyphFile, label: "Open in editor", dim: rowCond{all: mfFar, none: mfFarMenu}},
 		{action: "path_open_system", icon: glyphFile, label: "Open with system app", show: rowCond{none: mfReadOnly}, dim: rowCond{none: mfOn}},
 		{action: "path_open_system", icon: glyphFile, label: "Open a read-only copy here", show: rowCond{all: mfReadOnly}, dim: rowCond{none: mfOn}},
@@ -171,7 +171,7 @@ var (
 		{action: "file_open", icon: glyphFolder, label: "Open folder", show: rowCond{all: mfDir | mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_open", icon: glyphCopy, label: "Copy path", show: rowCond{all: mfNamed, none: mfUp | mfDir}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_open", icon: glyphFile, label: "Open", show: rowCond{none: mfUp | mfNamed}, dim: rowCond{none: mfCanOpen}},
-		{action: "file_quick_look", icon: glyphPalette, label: "Preview", show: rowCond{all: mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
+		{action: "file_quick_look", icon: glyphPreview, label: "Preview", show: rowCond{all: mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_edit", icon: glyphFile, label: "Edit", show: rowCond{all: mfNamed, none: mfUp | mfDir}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_open_system", icon: glyphFile, label: "Open with system", show: rowCond{all: mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_copy_path", icon: glyphCopy, label: "Copy path", show: rowCond{all: mfNamed | mfDir, none: mfUp}, dim: rowCond{none: mfCanOpen}},

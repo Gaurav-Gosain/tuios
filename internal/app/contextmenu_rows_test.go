@@ -17,9 +17,9 @@ func legacyPane(m *OS, f menuFact) []ContextMenuItem {
 		m.item(glyphSplitH, "Split down", "split_horizontal", !f.has(mfCanSplit)),
 		separator(),
 		m.item(glyphRename, "Rename", "rename_window", false),
-		m.item(glyphPalette, "Accent color", "set_accent", !f.has(mfSidebar)),
+		m.item(glyphColor, "Accent color", "set_accent", !f.has(mfSidebar)),
 		m.item(glyphZoom, "Zoom", "toggle_zoom", false),
-		m.item(glyphCopy, "Screenshot this window", "screenshot_window", false),
+		m.item(glyphCamera, "Screenshot this window", "screenshot_window", false),
 		m.item(glyphMinimize, "Minimize", "minimize_window", f.has(mfScratch)),
 		closeItem,
 	}
@@ -90,7 +90,7 @@ func legacySession(m *OS, f menuFact) []ContextMenuItem {
 	}
 	rows := []ContextMenuItem{
 		m.item(glyphRename, "Rename", "rename_session", false),
-		m.item(glyphPalette, "Session color", "set_session_accent", false),
+		m.item(glyphColor, "Session color", "set_session_accent", false),
 		m.item(glyphRename, "Note...", "set_note", false),
 		m.item(glyphDetach, "Detach", "prefix_detach", !f.has(mfAttached)),
 		m.item(glyphSwitch, "Switch session...", "prefix_session_switcher", false),
@@ -146,7 +146,7 @@ func legacyFile(m *OS, f menuFact) []ContextMenuItem {
 	forever.Warn = true
 	rows := []ContextMenuItem{open}
 	if f.has(mfNamed) && !f.has(mfUp) {
-		rows = append(rows, m.item(glyphPalette, "Preview", "file_quick_look", !canOpen))
+		rows = append(rows, m.item(glyphPreview, "Preview", "file_quick_look", !canOpen))
 	}
 	if f.has(mfNamed) && !f.has(mfDir) && !f.has(mfUp) {
 		rows = append(rows, m.item(glyphFile, "Edit", "file_edit", !canOpen))
