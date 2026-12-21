@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 var (
@@ -123,6 +125,11 @@ func (p *cursorPark) set(cur *tea.Cursor, visible bool) {
 }
 
 func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
+	defer func() {
+		if cur != nil && (m.Settings.Calm || m.Settings.Motion == config.MotionNone || m.Settings.ScreenReader) {
+			cur.Blink = false
+		}
+	}()
 	if c := m.menuCaret; m.ContextMenu != nil && c != nil && (m.cursorPark != nil || m.Settings.ScreenReader) {
 		return tea.NewCursor(c.X, c.Y), m.Settings.ScreenReader
 	}
