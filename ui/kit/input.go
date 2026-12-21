@@ -273,7 +273,7 @@ func (in *Input) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 	focused := st&token.Focused != 0
 	r.X += in.shakeOffset(f)
 	g := f.Well(f.G)
-	if f.Flat() {
+	if f.Flat() || f.Look.Framed() {
 		in.flatFrame(f, r, focused)
 	} else {
 		f.LipsIn(r, g, st&token.Hover)
@@ -304,6 +304,12 @@ func (in *Input) Draw(f *ui.Frame, r cell.Rect, st token.State) {
 }
 
 func (in *Input) flatFrame(f *ui.Frame, r cell.Rect, focused bool) {
+	fieldBox(f, r, focused)
+}
+
+func framedField(f *ui.Frame) bool { return f.Look.Framed() && !f.Flat() }
+
+func fieldBox(f *ui.Frame, r cell.Rect, focused bool) {
 	s := slotInputFrame
 	if focused {
 		s = slotInputRing

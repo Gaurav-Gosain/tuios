@@ -64,13 +64,13 @@
   11-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#252f24 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-06|              Windows  Spaces   Snap   Tiling   BSP   Mouse   Rail   Copy   Modes  ›   nt
+06|               Windows   Spaces   Snap   Tiling   BSP   Mouse   Rail   Copy   Modes  ›   nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-11 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   12-13 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
-  14-14 w1 fg=#3d4462 bg=#29293d ul=- a=0 u=0 link=""
-  15-21 w1 fg=#fffaf1 bg=#3d4462 ul=- a=1 u=0 link=""
-  22-22 w1 fg=#3d4462 bg=#29293d ul=- a=0 u=0 link=""
+  14-14 w1 fg=#fffaf1 bg=#3a3a4e ul=- a=0 u=0 link=""
+  15-21 w1 fg=#fffaf1 bg=#3a3a4e ul=- a=1 u=0 link=""
+  22-22 w1 fg=#fffaf1 bg=#3a3a4e ul=- a=0 u=0 link=""
   23-84 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   85-85 w1 fg=#93919d bg=#29293d ul=- a=0 u=0 link=""
   86-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""

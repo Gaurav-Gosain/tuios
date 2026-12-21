@@ -148,7 +148,7 @@ func (t *TagInput) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	r.X += t.in.shakeOffset(f)
 	g := f.Well(f.G)
-	if f.Flat() {
+	if f.Flat() || framedField(f) {
 		t.in.flatFrame(f, r, st&token.Focused != 0)
 	} else {
 		f.LipsIn(r, g, 0)

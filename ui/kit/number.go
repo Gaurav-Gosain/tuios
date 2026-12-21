@@ -227,6 +227,8 @@ func (n *NumberInput) Draw(f *ui.Frame, r cell.Rect) {
 	if f.Flat() {
 		f.Set(r.X, r.Y, '[', f.Style(numberStep, 0))
 		f.Set(r.X+r.W-1, r.Y, ']', f.Style(numberStep, 0))
+	} else if framedField(f) {
+		fieldBox(f, r, false)
 	} else {
 		f.Lips(r, f.Well(f.G))
 	}

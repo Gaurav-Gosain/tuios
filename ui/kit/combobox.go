@@ -185,7 +185,7 @@ func (c *Combobox) Draw(f *ui.Frame, r cell.Rect) {
 	f.FillSlot(cell.Rect{X: r.X + r.W - 2, Y: r.Y, W: 2, H: 1}, slotInput, 0)
 	f.Set(r.X+r.W-2, r.Y, f.Glyph.Expand, f.Style(comboChevron, 0))
 	f.Restore(prev)
-	if !f.Flat() {
+	if !f.Flat() && !framedField(f) {
 		f.LipsIn(cell.Rect{X: r.X + r.W - 2, Y: r.Y, W: 2, H: 1}, f.Well(f.G), 0)
 		return
 	}

@@ -22,6 +22,10 @@ var (
 	tabsArrowH = ui.DefineSlot("tabs.arrow.hover", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
 	tabsRing   = ui.DefineSlot("tabs.focus", ui.Spec{Bg: ui.Fill, Fg: ui.Ring})
 	tabsFlat   = ui.DefineSlot("tabs.pill.flat", ui.Spec{Bg: ui.Default, Fg: ui.Default, Attrs: cell.Reverse | cell.Bold})
+	tabsBlock  = ui.DefineSlot("tabs.block", ui.Spec{Bg: ui.Step, Fg: ui.Ink})
+	tabsBlockA = ui.DefineSlot("tabs.block.label", ui.Spec{Bg: ui.Step, Fg: ui.Ink, Attrs: cell.Bold})
+	tabsLine   = ui.DefineSlot("tabs.line.label", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
+	tabsMark   = ui.DefineSlot("tabs.line", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 )
 
 // Tab is one tab.
@@ -77,6 +81,17 @@ func (t *Tabs) measure() int {
 		total += w
 	}
 	return total
+}
+
+func underline(f *ui.Frame, x0, x1, y int, ink cell.Color) {
+	for x := max(x0, 0); x < x1 && x < f.Buf.W; x++ {
+		c := f.Buf.At(x, y)
+		st := f.Buf.Tab.StyleOf(c.Style)
+		st.Underline = cell.SingleUnderline
+		st.Ul = ink
+		c.Style = f.Buf.Tab.Style(st)
+		f.Buf.Set(x, y, c)
+	}
 }
 
 // Draw draws the strip on the first row of r.
@@ -147,9 +162,15 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 		fs = token.Focused
 	}
 	pill, active := f.Style(tabsPill, fs), f.Style(tabsActive, fs)
-	if flat {
+	caps := !flat
+	switch {
+	case flat:
 		pill = f.Style(tabsFlat, 0)
 		active = pill
+	case f.Look.Select == token.SelectFill:
+		pill, active, caps = f.Style(tabsBlock, fs), f.Style(tabsBlockA, fs), false
+	case f.Look.Select == token.SelectBar:
+		pill, active, caps = base, f.Style(tabsLine, fs), false
 	}
 	if pr-pl >= 2 {
 		f.Fill(cell.Rect{X: pl, Y: r.Y, W: pr - pl, H: 1}, pill)
@@ -183,7 +204,10 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 			span(f, lx+1, r.Y, it.Badge, on, off, pl, pr)
 		}
 	}
-	if pr-pl >= 2 && !flat {
+	if pr-pl >= 2 && !flat && f.Look.Select == token.SelectBar {
+		underline(f, pl+1, pr-1, r.Y, f.Buf.Tab.StyleOf(f.Style(tabsMark, 0)).Fg)
+	}
+	if pr-pl >= 2 && caps {
 		cp := f.Style(tabsCap, fs)
 		if f.Buf.At(pl, r.Y).Rune == ' ' {
 			f.Set(pl, r.Y, g.capL, cp)

@@ -147,7 +147,11 @@ func (s *Select) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	st := f.Style(field, 0)
 	f.Fill(r, st)
-	f.Lips(r, f.Well(f.G))
+	if framedField(f) {
+		fieldBox(f, r, false)
+	} else {
+		f.Lips(r, f.Well(f.G))
+	}
 	if f.Flat() {
 		f.Set(r.X, r.Y, '[', st)
 		f.Set(r.X+r.W-1, r.Y, ']', st)
