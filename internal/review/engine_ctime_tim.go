@@ -1,4 +1,4 @@
-//go:build aix || solaris || illumos
+//go:build aix || dragonfly || illumos || openbsd || solaris
 
 package review
 

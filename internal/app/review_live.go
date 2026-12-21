@@ -105,11 +105,22 @@ func (m *OS) reviewLiveSync() tea.Cmd {
 		root = r.diff.Worktree
 	}
 	return func() tea.Msg {
-		if len(dirs) > 0 {
-			dirs = append(dirs, reviewTrackedDirs(root, dirs)...)
-		}
 		ok := lv.retarget(gen, key, dirs, files)
+		if ok {
+			lv.widen(gen, key, reviewTrackedDirs(root, dirs))
+		}
 		return ReviewLiveReadyMsg{Gen: gen, Key: key, OK: ok}
+	}
+}
+
+func (lv *reviewLive) widen(gen uint64, key string, dirs []string) {
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.set == nil || lv.gen != gen || lv.key != key {
+		return
+	}
+	for _, dir := range dirs {
+		_ = lv.set.Add(dir)
 	}
 }
 

@@ -85,8 +85,11 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	if !ok {
 		return nil, errEngineFallback
 	}
+	if _, err := os.Lstat(filepath.Join(top, ".gitmodules")); err == nil {
+		return nil, errEngineFallback
+	}
 	spec := pathspec(opt.Paths)
-	st, err := git(ctx, top, nil, append([]string{"-c", "core.quotePath=false", "-c", "status.relativePaths=false", "status", "--porcelain=v2", "-z", "--branch", "--find-renames", "--untracked-files=all", "--ignore-submodules=none"}, spec...)...)
+	st, err := git(ctx, top, nil, append([]string{"-c", "core.quotePath=false", "-c", "status.relativePaths=false", "status", "--porcelain=v2", "-z", "--branch", "--find-renames", "--untracked-files=all", "--ignore-submodules=dirty"}, spec...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -923,9 +926,13 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 			for _, l := range h.Lines {
 				switch l.Op {
 				case OpAdd:
-					out.WriteString("+" + l.raw + "\n")
+					out.WriteString("+")
+					out.WriteString(l.raw)
+					out.WriteByte('\n')
 				case OpDelete:
-					out.WriteString("-" + l.raw + "\n")
+					out.WriteString("-")
+					out.WriteString(l.raw)
+					out.WriteByte('\n')
 				}
 			}
 		}

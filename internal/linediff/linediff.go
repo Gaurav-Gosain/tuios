@@ -32,19 +32,6 @@ func Split(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// Replace is the script that removes every line of a and then adds every line
-// of b. It is a correct diff of any two texts.
-func Replace(a, b []string) []Op {
-	ops := make([]Op, 0, len(a)+len(b))
-	for _, l := range a {
-		ops = append(ops, Op{'-', l})
-	}
-	for _, l := range b {
-		ops = append(ops, Op{'+', l})
-	}
-	return ops
-}
-
 // Diff is the edit script from a to b. Within each changed run, removed lines
 // come before added ones.
 func Diff(a, b []string) []Op {

@@ -95,15 +95,6 @@ func (r *reviewEngines) expire(idle time.Duration) {
 	}
 }
 
-func (r *reviewEngines) held() (engines, bytes int) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, e := range r.m {
-		bytes += e.eng.Bytes()
-	}
-	return len(r.m), bytes
-}
-
 func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDiffs {
 	return func(ctx context.Context, from, to string, paths []string) (string, error) {
 		if to == "" {
