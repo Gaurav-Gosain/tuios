@@ -272,6 +272,7 @@ type Daemon struct {
 	agentsSwitchMu sync.Mutex
 	paneCreators   sync.Map
 	ports          portsCache
+	portWatch      portWatch
 	usage          usageCache
 
 	evidenceClock func() time.Time
@@ -789,6 +790,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
 	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
 	d.awake.push = d.broadcastKeepAwake
+	d.portWatch.publish = d.broadcastPortSeen
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
 	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
@@ -1046,6 +1048,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			d.noteCheckpointEvent(s, ev)
 			d.noteTurnStart(s, ev)
 		}
+		d.notePortEvent(s, ev)
 		switch ev.Type {
 		case EventAgentState, EventWindowClosed:
 			d.awake.agentEvent()

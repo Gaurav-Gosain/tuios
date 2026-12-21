@@ -123,6 +123,7 @@ type ContextMenu struct {
 	// way TakeMenuSession is one.
 	File          fileMenuTarget
 	Path          pathMenuTarget
+	URL           urlMenuTarget
 	secondaryRail bool
 
 	AnchorX int
@@ -219,6 +220,7 @@ func (m *OS) ContextMenuSelectedAction() string {
 func (m *OS) carryMenuTarget(cm *ContextMenu) {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = cm.Workspace, cm.SessionID, cm.Repo, cm.File
 	m.menuPath = cm.Path
+	m.menuURL = cm.URL
 	m.menuFrom = cm
 }
 
@@ -243,6 +245,7 @@ func (m *OS) TakeMenuRepo() string { return m.menuRepo }
 func (m *OS) ClearMenuTarget() {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = 0, "", "", fileMenuTarget{}
 	m.menuPath = pathMenuTarget{}
+	m.menuURL = urlMenuTarget{}
 	m.menuFrom = nil
 }
 

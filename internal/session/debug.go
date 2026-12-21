@@ -368,6 +368,7 @@ var messageTypeNames = [...]string{
 	MsgClientAway:        "ClientAway",
 	MsgDirEnv:            "DirEnv",
 	MsgKeepAwake:         "KeepAwake",
+	MsgPortSeen:          "PortSeen",
 }
 
 // MessageTypeName returns a human-readable name for a message type.

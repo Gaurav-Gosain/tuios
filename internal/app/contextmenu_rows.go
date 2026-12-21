@@ -166,6 +166,12 @@ var (
 		{action: "path_copy", icon: glyphCopy, label: "Copy path"},
 		{action: "path_copy_far", icon: glyphCopy, label: "Copy host:path", show: rowCond{all: mfFar | mfFarMenu}},
 	}
+	menuURLRows = []menuRow{
+		{action: "url_open", icon: glyphLink, label: "Open in browser", dim: rowCond{none: mfOn}},
+		{action: "url_forward", icon: glyphLink, label: "Forward port", show: rowCond{all: mfFar}},
+		sep,
+		{action: "url_copy", icon: glyphCopy, label: "Copy URL"},
+	}
 	menuFileRows = []menuRow{
 		{action: "file_open", icon: glyphUp, label: "Go up", show: rowCond{all: mfUp}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_open", icon: glyphFolder, label: "Open folder", show: rowCond{all: mfDir | mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
@@ -213,6 +219,8 @@ func shippedRows(name string) []menuRow {
 		return menuFileRows
 	case "path":
 		return menuPathRows
+	case "url":
+		return menuURLRows
 	}
 	return nil
 }

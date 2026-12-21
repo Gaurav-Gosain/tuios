@@ -24,6 +24,16 @@ func machineOfferText(machine string) string {
 
 func isMachineOffer(t *NotifTarget) bool { return t != nil && t.OfferTarget != "" }
 
+func (m *OS) notifChoices(t *NotifTarget) []string {
+	switch {
+	case isMachineOffer(t):
+		return offerChoices[:]
+	case isPortAsk(t):
+		return m.portAskChoices(t.PortAsk)
+	}
+	return nil
+}
+
 func (m *OS) noteMachineOffer(w *terminal.Window, offer *session.SSHOffer) {
 	if offer == nil || w == nil || w.Host != "" || !m.Settings.NotificationMachineOffer {
 		return

@@ -255,6 +255,12 @@ func (d *ActionDispatcher) registerHandlers() {
 		})
 	}
 
+	for _, action := range []string{"url_open", "url_forward", "url_copy"} {
+		d.Register(action, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+			return o, o.URLMenuAction(action)
+		})
+	}
+
 	d.Register(sidebarActReorderUp, makeSidebarReorderHandler(-1))
 	d.Register(sidebarActReorderDown, makeSidebarReorderHandler(1))
 

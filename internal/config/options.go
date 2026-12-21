@@ -250,6 +250,12 @@ var optionSpecs = []Option{
 		Description: "Ask before tuios starts a forward for a localhost link. The message names the machine and the port. Click it to start the forward",
 	},
 	{
+		Path: "appearance.port_detect", Type: OptionString, Section: "appearance",
+		Description: "What tuios does when a program in a pane starts to listen on a port. Offer shows a message with Forward, Open in browser and Ignore. Forward forwards a port of another machine at once. Off does nothing",
+		Default:     PortDetectOffer,
+		Accepted:    PortDetectModes,
+	},
+	{
 		Path: "appearance.hide_window_buttons", Type: OptionBool, Section: "appearance",
 		Description: "Hide the minimize, maximize and close buttons",
 		Flag:        "hide-window-buttons",

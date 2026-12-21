@@ -30,17 +30,18 @@ type linkForwardKey struct {
 }
 
 type linkForward struct {
-	key    linkForwardKey
-	local  int
-	v6     bool
-	pinned bool
-	lns    []net.Listener
-	panes  map[string]bool
-	conns  map[net.Conn]bool
-	idle   *time.Timer
-	slots  chan struct{}
-	ctx    context.Context
-	stop   context.CancelFunc
+	key     linkForwardKey
+	local   int
+	v6      bool
+	pinned  bool
+	watched bool
+	lns     []net.Listener
+	panes   map[string]bool
+	conns   map[net.Conn]bool
+	idle    *time.Timer
+	slots   chan struct{}
+	ctx     context.Context
+	stop    context.CancelFunc
 }
 
 type linkForwardSet struct {
@@ -66,7 +67,7 @@ func loopbackWebPort(rawURL string) (*url.URL, int, bool) {
 		return nil, 0, false
 	}
 	h := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-	if h != "localhost" && !strings.HasSuffix(h, ".localhost") && h != "127.0.0.1" && h != "::1" {
+	if h != "localhost" && !strings.HasSuffix(h, ".localhost") && h != "127.0.0.1" && h != "::1" && !wildcardHost(h) {
 		return nil, 0, false
 	}
 	p := u.Port()
@@ -160,7 +161,7 @@ func (m *OS) linkForwardDone(msg linkForwardDoneMsg) tea.Cmd {
 	}
 	u := *t.u
 	host := u.Hostname()
-	if !msg.v6 && (host == "::1" || strings.EqualFold(host, "localhost")) {
+	if wildcardHost(host) || !msg.v6 && (host == "::1" || strings.EqualFold(host, "localhost")) {
 		host = "127.0.0.1"
 	}
 	if msg.local != t.key.port || host != u.Hostname() {
@@ -182,6 +183,40 @@ func linkForwardReason(err error) string {
 
 func (s *linkForwardSet) open(key linkForwardKey, pane string) (int, bool, error) {
 	return s.openAt(key, -1, pane, false)
+}
+
+func (s *linkForwardSet) openWatched(key linkForwardKey, pane string) (int, bool, error) {
+	local, v6, err := s.openAt(key, -1, pane, false)
+	if err != nil {
+		return 0, false, err
+	}
+	s.mu.Lock()
+	if f := s.byKey[key]; f != nil {
+		f.watched = true
+		if f.idle != nil {
+			f.idle.Stop()
+			f.idle = nil
+		}
+	}
+	s.mu.Unlock()
+	return local, v6, nil
+}
+
+func (s *linkForwardSet) dropPane(key linkForwardKey, pane string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.byKey[key]
+	if f == nil || !f.watched {
+		return
+	}
+	delete(f.panes, pane)
+	if len(f.panes) == 0 && !f.pinned {
+		s.closeLocked(f)
+	}
+}
+
+func wildcardHost(h string) bool {
+	return h == "0.0.0.0" || h == "::" || h == "[::]"
 }
 
 func (s *linkForwardSet) openAt(key linkForwardKey, local int, pane string, pinned bool) (int, bool, error) {
@@ -251,9 +286,17 @@ func (f *linkForward) addLocked(pane string, pinned bool) {
 	f.pinned = f.pinned || pinned
 }
 
+const linkForwardTries = 20
+
 func listenLinkForward(port int) ([]net.Listener, error) {
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
+	var ln net.Listener
+	var err error
+	for p := port; p <= min(port+linkForwardTries, 65535); p++ {
+		if ln, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p))); err == nil {
+			break
+		}
+	}
+	if ln == nil {
 		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			return nil, err
 		}
@@ -363,7 +406,7 @@ func (s *linkForwardSet) armIdleLocked(f *linkForward) {
 		f.idle.Stop()
 		f.idle = nil
 	}
-	if f.pinned {
+	if f.pinned || f.watched {
 		return
 	}
 	f.idle = time.AfterFunc(s.idle, func() {
@@ -444,6 +487,7 @@ func (s *linkForwardSet) rows() []linkForwardRow {
 }
 
 func (m *OS) linkForwardPaneClosed(id string) {
+	m.portSeenPaneClosed(id)
 	if m.linkFwd != nil {
 		m.linkFwd.paneClosed(id)
 	}

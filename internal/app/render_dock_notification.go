@@ -225,7 +225,15 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	chromeW := notifChromeWidth + max(lipgloss.Width(mark)-2, 0)
 
+	labels := m.notifChoices(s.msg.Target)
 	budget := notifBudget(renderWidth)
+	if len(labels) > 0 {
+		extra := 0
+		for _, l := range labels {
+			extra += 2 + lipgloss.Width(l)
+		}
+		budget = min(budget+extra, max(renderWidth-config.NotificationDockReserve, budget))
+	}
 	if avail > 0 {
 		budget = min(budget, max(avail-1, chromeW))
 	}
@@ -242,13 +250,13 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	room := budget - chromeW - lipgloss.Width(meta)
 
-	offer := isMachineOffer(s.msg.Target)
+	offer := len(labels) > 0
 	var choiceText []string
 	if offer {
 		fg := theme.Readable(ground.Fg, bg)
-		for i, label := range offerChoices {
+		for i, label := range labels {
 			st := lipgloss.NewStyle().Foreground(fg).Underline(true)
-			if i == offerAdd {
+			if i == 0 {
 				st = st.Foreground(theme.Readable(ground.Accent, bg)).Bold(true)
 			}
 			choiceText = append(choiceText, st.Render(label))
@@ -273,7 +281,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	if offer {
 		x := lipgloss.Width(lead + mark + body)
 		for i, c := range choiceText {
-			w := lipgloss.Width(offerChoices[i])
+			w := lipgloss.Width(labels[i])
 			choices = append(choices, notifSpan{X0: x + 2, X1: x + 2 + w})
 			x += 2 + w
 			body += "  " + c
@@ -289,7 +297,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		Rule:     notifBurnRule(s, width, lit, &m.Settings, m.railRule()),
 		Width:    width,
 		DismissW: lipgloss.Width(meta) + 2,
-		Cut:      cut && !offer,
+		Cut:      cut,
 		Choices:  choices,
 		drawn: notifDrawn{
 			id:     s.msg.ID,
