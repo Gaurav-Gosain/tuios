@@ -524,6 +524,14 @@ func (m *OS) DrawsTML(w *terminal.Window) bool {
 	return w != nil && w.Kind == session.WindowKindTML && (m.tml.local != nil || m.DaemonClient != nil && m.DaemonClient.DrawsTML())
 }
 
+func (m *OS) tmlHoverAt(x, y int) bool {
+	if m.tml.hoverWin != "" {
+		return true
+	}
+	i := m.WindowAt(x, y)
+	return i >= 0 && m.DrawsTML(m.Windows[i])
+}
+
 func (m *OS) tmlCaller() inboxVerbCall {
 	if m.tml.local != nil {
 		return m.tml.local

@@ -26,9 +26,11 @@ type reviewOriginCache struct {
 const reviewOriginCacheMax = 512
 
 type reviewEngines struct {
-	mu    sync.Mutex
-	m     map[string]*reviewEngine
-	timer *time.Timer
+	mu      sync.Mutex
+	m       map[string]*reviewEngine
+	timer   *time.Timer
+	origins reviewOriginCache
+	unfreed int
 }
 
 type reviewEngine struct {
@@ -88,11 +90,28 @@ func (r *reviewEngines) expire(idle time.Duration) {
 		r.timer.Reset(next)
 	} else {
 		r.timer = nil
+		freed += r.origins.drop()
+	}
+	r.unfreed += freed
+	trim := r.unfreed >= reviewEngineFree || (next == 0 && r.unfreed > 0)
+	if trim {
+		r.unfreed = 0
 	}
 	r.mu.Unlock()
-	if freed >= reviewEngineFree {
+	if trim {
 		debug.FreeOSMemory()
 	}
+}
+
+func (c *reviewOriginCache) drop() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for key, out := range c.diff {
+		n += len(key) + len(out)
+	}
+	c.diff = nil
+	return n
 }
 
 func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDiffs {
@@ -249,7 +268,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 		}
 	}
 	steps = append(steps, final)
-	if err := review.Origins(ctx, diff.Files, steps, d.reviewOriginCache.read(repo.root, d.reviewEngines.get(repo.root, "origins")), last); err != nil {
+	if err := review.Origins(ctx, diff.Files, steps, d.reviewEngines.origins.read(repo.root, d.reviewEngines.get(repo.root, "origins")), last); err != nil {
 		return nil, err
 	}
 	review.NameHunks(diff.Files, authors)

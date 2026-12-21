@@ -274,6 +274,10 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
+	if movedCell && m.tmlHoverAt(mouse.X, mouse.Y) {
+		return msg
+	}
+
 	if movedCell && (m.InDockBand(mouse.Y) || m.DockHoverActive()) && m.dockHoverChangesAt(mouse.X, mouse.Y) {
 		return msg
 	}
