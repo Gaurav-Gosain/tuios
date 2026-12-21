@@ -48,8 +48,10 @@ func TestStateJumpKeepsAnUnackedImage(t *testing.T) {
 	}
 
 	ring.AddRef(session.ImageRef{Pane: "p", Seq: ring.End()})
-	if !ring.DropOldestImage() || !ring.DropOldestImage() {
-		t.Fatal("the ring did not drop its images")
+	for range 2 {
+		if !ring.DropOldestImage() {
+			t.Fatal("the ring did not drop its images")
+		}
 	}
 	v.write([]byte(" last"))
 	ring.AddRef(session.ImageRef{Pane: "p", Seq: ring.End()})
