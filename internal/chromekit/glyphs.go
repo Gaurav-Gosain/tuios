@@ -1,8 +1,10 @@
 package chromekit
 
-import "tuios.dev/ui/token"
+import (
+	"sync/atomic"
 
-import "sync/atomic"
+	"tuios.dev/ui/token"
+)
 
 var ascii atomic.Bool
 

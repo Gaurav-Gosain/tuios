@@ -3,11 +3,11 @@ package theme
 import (
 	"image/color"
 	"sync"
-	"tuios.dev/ui/token"
 
 	"charm.land/tone"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	tint "github.com/lrstanley/bubbletint/v2"
+	"tuios.dev/ui/token"
 )
 
 // The contrast math lives in the overlay package, which owns the palette these

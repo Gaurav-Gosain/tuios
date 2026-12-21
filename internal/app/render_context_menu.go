@@ -109,8 +109,7 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	case it.Dim:
 		ks, label = token.Disabled, "menu.label.disabled"
 	case it.Warn:
-		label, tone = "menu.label.danger", ui.Warning
-		tone = ui.Danger
+		label, tone = "menu.label.danger", ui.Danger
 	}
 	if st.Cursor {
 		ks = token.Selected | token.Focused
