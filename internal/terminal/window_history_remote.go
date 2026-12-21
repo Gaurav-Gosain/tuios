@@ -35,7 +35,7 @@ type remoteHistory struct {
 	failed map[int64]time.Time
 	gen    uint64
 
-	revision uint64 // fences reads across source or numbering changes
+	revision uint64
 	wanted   []wantedPage
 	reading  bool
 	inFlight wantedPage
