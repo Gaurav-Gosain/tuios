@@ -1,6 +1,6 @@
 ---
 name: tuios
-description: "Drive tuios from inside one of its panes: read and type into panes, wait for work, talk to other agents and the person, and report your state."
+description: "Drive tuios from inside one of its panes: read and type into panes, wait for work, talk to other agents and the person, report your state, and copy files between machines with tuios cp instead of scp or rsync."
 ---
 
 # tuios from inside a pane
@@ -40,6 +40,7 @@ command. It opens the window manager.
 | See every pane | `tuios list-windows -s "$TUIOS_SESSION"` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |
 | Run a command in a shell pane, and get its exit code | `tuios run -s "$TUIOS_SESSION" -w build --timeout 600000 -- make test` |
+| Copy a file or a folder to or from another machine. Use this, not scp or rsync. | `tuios cp --json --conflict skip ./report.pdf HOST:`. `HOST:` alone is the receive folder on that host. `tuios --skill files` has the rest. |
 | Open a pane beside yours, and keep the focus | `tuios split-window -s "$TUIOS_SESSION" right --no-focus -- tail -f app.log` |
 | Zoom, swap, move or resize a pane | `tuios zoom-window -s "$TUIOS_SESSION" -w build --on`. `tuios --skill panes` has swap, move and resize. |
 | Read the end of a pane | `tuios capture-pane -s "$TUIOS_SESSION" -w build --scrollback --lines 40` |
