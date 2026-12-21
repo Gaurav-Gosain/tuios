@@ -67,6 +67,9 @@ func BodyY(title, field, tabs, boxed bool) int {
 		if title && titleInEdge(boxed) {
 			y = 5
 		}
+		if bareField(boxed) {
+			y--
+		}
 	}
 	return y + tabRows(tabs) - edge(boxed) + protoAir()
 }
@@ -94,6 +97,11 @@ func protoAir() int {
 
 func titleInEdge(boxed bool) bool {
 	return boxed && chromekit.CurrentLook().Title == token.TitleEdge
+}
+
+func bareField(boxed bool) bool {
+	l := chromekit.CurrentLook()
+	return boxed && l.Framed() && l.Surface <= 0
 }
 
 func edge(boxed bool) int {
