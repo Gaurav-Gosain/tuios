@@ -33,6 +33,26 @@ const (
 	Slow = 280 * time.Millisecond
 )
 
+// Span is how long a thing that comes and goes takes to enter and to leave.
+type Span struct {
+	In, Out time.Duration
+}
+
+// Overlay motion tokens. Every kit overlay takes its times from one of
+// these: an enter eases out, an exit eases in.
+var (
+	DialogSpan  = Span{In: 160 * time.Millisecond, Out: 120 * time.Millisecond}
+	SheetSpan   = Span{In: 240 * time.Millisecond, Out: 180 * time.Millisecond}
+	PopoverSpan = Span{In: 140 * time.Millisecond, Out: 100 * time.Millisecond}
+	ToastSpan   = Span{In: 220 * time.Millisecond, Out: 160 * time.Millisecond}
+)
+
+// Presence is a presence that enters in s.In on OutCubic and leaves in
+// s.Out on Exit.
+func (s Span) Presence() Presence {
+	return Presence{Dur: s.In, Ease: OutCubic, ExitDur: s.Out, ExitEase: Exit}
+}
+
 // Dur is d at this level: zero when motion is off.
 func (l Level) Dur(d time.Duration) time.Duration {
 	if l == Off {
