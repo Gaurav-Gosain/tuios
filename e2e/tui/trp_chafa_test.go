@@ -324,6 +324,82 @@ func trpChafaAnimation(t *testing.T, viaHost bool) {
 	}
 }
 
+// TestTRPChafaPictureAfterGIF plays a GIF in one far pane, then shows a
+// picture with chafa in a second pane of the same session, over a host that
+// links over TRP, as the sidebar attaches it.
+//
+// What it must do, and how each check could pass wrongly:
+//   - The server holds the images of a session up to one budget. The GIF
+//     frames of the first pane filled it, and only the second pane could
+//     drop its own old images to make room, so the picture found none. It
+//     went in the output, the output flooded, and screen state took it off
+//     the screen: chafa printed nothing and the prompt came back. The server
+//     here gets a budget of three frames, so the picture fits only if the
+//     server drops the oldest frames of the other pane. Its log must never
+//     say it had no room.
+//   - The host must get the picture's own pixels, on the rows right above
+//     the line printed after it. A frame of the GIF there does not count.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP images").
+func TestTRPChafaPictureAfterGIF(t *testing.T) {
+	const cols, rows, w, h = 16, 6, 160, 96
+	frames := make([]*image.RGBA, 11)
+	for i := range frames {
+		frames[i] = blockRGBA(w, h, uint64(200+i))
+	}
+	const picRows = 6
+	pic := blockRGBA(240, 120, 7)
+	rig := startFarRig(t, true, "trp_image_budget="+strconv.Itoa(3*w*h*4), "READY", func(farType func(string), remote string) {
+		home := farHome(remote)
+		if err := os.WriteFile(filepath.Join(home, "gif.chafa"), chafaAnimation(frames, cols, rows, 2), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "pic.chafa"), chafaSequence(pic, 24, picRows), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		farType("echo RE''ADY")
+	})
+	art := artifactDir(t)
+	defer func() {
+		_ = os.WriteFile(filepath.Join(art, "trp-chafa-picture-after-gif.txt"), fmt.Appendf(nil,
+			"--- the TRP server log\n%s\n--- the host commands\n%s\n",
+			trpReadLog(rig.srv.log), hostCommandList(rig.host.bytes())), 0o644)
+	}()
+	rig.farType("clear; cat ~/gif.chafa; echo GIF-$((1+1))")
+	if err := rig.term.WaitForText("GIF-2", shellTimeout); err != nil {
+		t.Fatalf("ASSERTION: the far shell never finished the GIF: %v\n%s", err, rig.term.Snapshot())
+	}
+	if out, err := tuiosCLI(t, rig.remote, "new-window", "-s", "work", "pic"); err != nil {
+		t.Fatalf("open a second far pane: %v: %s", err, out)
+	}
+	if out, err := tuiosCLI(t, rig.remote, "send-text", "-s", "work", "-w", "pic", "clear; cat ~/pic.chafa; echo PIC-$((1+1))\n"); err != nil {
+		t.Fatalf("type into the second far pane: %v: %s", err, out)
+	}
+	if err := rig.term.WaitForText("PIC-2", shellTimeout); err != nil {
+		t.Fatalf("ASSERTION: the second far pane never finished the picture: %v\n%s", err, rig.term.Snapshot())
+	}
+	markRow := -1
+	for y, line := range strings.Split(rig.term.Screen().Text(), "\n") {
+		if strings.Contains(line, "PIC-2") {
+			markRow = y
+		}
+	}
+	waitUntil(t, "the picture is not on the rows above the line after it", uiTimeout, func() (bool, string) {
+		var seen []string
+		for _, p := range hostPictures(t, rig.host.bytes()) {
+			if p.Row == markRow-picRows && p.Rows == picRows && samePixels(p.Pixels, pic) {
+				return true, ""
+			}
+			seen = append(seen, fmt.Sprintf("%v at row %d, %d rows", p.Pixels.Bounds(), p.Row, p.Rows))
+		}
+		return false, fmt.Sprintf("the line after the picture is on row %d, so the picture belongs on row %d; the host has %v", markRow, markRow-picRows, seen)
+	})
+	saveScreenPNG(t, rig.term.Screen(), "trp-chafa-picture-after-gif", hostPictures(t, rig.host.bytes())...)
+	if log := trpReadLog(rig.srv.log); strings.Contains(log, "no room to hold an image") {
+		t.Errorf("ASSERTION: the server had no room for the picture and sent it in the output:\n%s", log)
+	}
+}
+
 func chafaAnimation(frames []*image.RGBA, cols, rows, loops int) []byte {
 	var out bytes.Buffer
 	out.WriteString("\x1b[?25l" + strings.Repeat("\x1bD", rows))

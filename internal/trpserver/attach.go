@@ -37,6 +37,8 @@ type attachment struct {
 	rings     map[string]*session.OutputRing
 	views     map[string]*paneView
 	cuts      map[string]*imageCut
+	placed    map[string][]placement
+	moved     map[string]bool
 	acks      map[string]*heldAcks
 	lc        *linkConn
 	stateSync bool
@@ -180,7 +182,7 @@ func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRi
 			if err != nil {
 				return
 			}
-			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
+			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
 			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
 				_ = st.Close()
 				return

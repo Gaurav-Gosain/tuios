@@ -105,6 +105,16 @@ func (v *paneView) noteImage() {
 	v.wakeLocked()
 }
 
+func (v *paneView) cursor() (x, y int, ok bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.term == nil {
+		return 0, 0, false
+	}
+	p := v.term.CursorPosition()
+	return p.X, p.Y, true
+}
+
 func (v *paneView) layOutImage(keys string) {
 	cmd, err := vt.ParseKittyHeader([]byte(keys))
 	if err != nil {
@@ -277,7 +287,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 	errc := make(chan error, 1)
 	go func() {
-		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
+		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
 	}()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
