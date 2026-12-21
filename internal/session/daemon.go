@@ -203,6 +203,7 @@ type Daemon struct {
 
 	checkpoints       checkpointer
 	reviewOriginCache reviewOriginCache
+	reviewEngines     reviewEngines
 	turnMarks         turnMarks
 	reviewEditCache   reviewEditCache
 

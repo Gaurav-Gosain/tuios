@@ -71,9 +71,10 @@ type Line struct {
 	// asked to highlight: [start, end, class] runs in bytes of Text, class
 	// a diffview.Class. Absent for a plain line.
 	HL [][3]int `json:"hl,omitempty"`
-	// Changed is the part of a removed or added line that changed against
-	// the line it pairs with, [start, end] in bytes of Text, filled in like
-	// HL. Absent when there is no such part.
+	// Changed is the parts of a removed or added line that changed against
+	// the line it pairs with, word by word: [start, end, start, end, ...] in
+	// bytes of Text, in order, filled in like HL. Absent when there is no
+	// such part.
 	Changed []int `json:"changed,omitempty"`
 	// Origin says who made the line: an index into the review's authors,
 	// plus one, so 0 is "not asked". See Origins.
@@ -81,7 +82,14 @@ type Line struct {
 	// Unsure marks an origin that may be wrong: an agent's turn the line is
 	// credited to, that the agent's own edits do not show.
 	Unsure bool `json:"unsure,omitempty"`
-	raw    string
+	// Moved marks a line of a block that moved: on a removed line, the line
+	// of the new side it moved to, and on an added line, the line of the old
+	// side it came from. Zero for a line that did not move. See MarkMoves.
+	Moved int `json:"moved,omitempty"`
+	// MovedPath is the other file of a line that moved between files, empty
+	// for a move inside one file.
+	MovedPath string `json:"moved_path,omitempty"`
+	raw       string
 }
 
 // Hunk is one hunk of a file's diff.

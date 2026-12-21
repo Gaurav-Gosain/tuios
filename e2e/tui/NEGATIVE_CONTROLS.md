@@ -23288,3 +23288,42 @@ The unit tests `TestHostileFileNeedsApproval` and `TestChangeBetweenViewAndAppro
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^(TestDirEnvNeedsApproval|TestSpawnHookChangesTheShell)$' .
 ```
+
+## The live review sees a first edit in any tracked folder
+
+The live review watched the top of the worktree, the git folders and the
+folders of files already in the diff. An edit in a folder with no change yet
+never woke it. `TestReviewIsLiveInAFolderWithNoChange` opens the review on a
+worktree changed only at the top, edits a tracked file in `pkg/deep` and then
+adds a file there, from outside the client.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client binary from main, which watches no tracked folder outside the diff | `TestReviewIsLiveInAFolderWithNoChange` | "an edit in a folder with no change never reached the review": the header stays at 1 file, +2 -0 | caught |
+
+## The daemon drops the review cache when no client reads the review
+
+`TestReviewDropsItsCacheWhenIdle` sets `review_cache_idle_ms=1500`, opens the
+review on a 20000-line file rewritten, closes it and reads the daemon's
+memory until it is back within 6 MiB of where it was before the open.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The daemon binary from main, which keeps no cache to drop | `TestReviewDropsItsCacheWhenIdle` | "the daemon's memory went back near where it was before the review": before 64472 KiB, open 74412 KiB, still 77276 KiB | caught |
+
+## The review lights changed words and marks moved blocks
+
+`TestReviewMarksChangedWordsAndMovedBlocks` opens the review on a file where
+one line had two words changed with an unchanged word between them, and a
+function moved from the top to the bottom.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main, which marks no move | `TestReviewMarksChangedWordsAndMovedBlocks` | "the review never showed the edit and the move": the moved function shows as 6 lines removed and 6 added | caught |
+| The first word diff look, with plain changed words and a navy fill on moved lines | `TestReviewMarksChangedWordsAndMovedBlocks` (256, tokyonight, latte) | "only the changed words are bold" in all three, and "a moved line is filled louder than an added one" at 256 and in tokyonight | caught |

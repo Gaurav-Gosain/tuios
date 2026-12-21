@@ -107,7 +107,7 @@ type reviewHunkLook struct {
 	text    []string
 	kinds   []diffview.Kind
 	pairs   []diffview.Pair
-	changed []diffview.Range
+	changed [][]diffview.Range
 	spans   [][]diffview.Span
 	done    []bool
 }
@@ -128,18 +128,18 @@ func (r *reviewState) reviewHunk(f *review.File, h, line int) *reviewHunkLook {
 		hl = &reviewHunkLook{
 			text:    make([]string, n),
 			kinds:   make([]diffview.Kind, n),
-			changed: make([]diffview.Range, n),
+			changed: make([][]diffview.Range, n),
 			spans:   make([][]diffview.Span, n),
 			done:    make([]bool, (n+reviewHighlightChunk-1)/reviewHighlightChunk),
 		}
 		for i, ln := range lines {
 			hl.text[i] = reviewText(ln.Text)
-			hl.kinds[i] = lineKind(ln)
+			hl.kinds[i] = opKind(ln)
 		}
 		hl.pairs = diffview.Pairs(hl.kinds)
 		for _, p := range hl.pairs {
 			if p.Left >= 0 && p.Right >= 0 && p.Left != p.Right {
-				hl.changed[p.Left], hl.changed[p.Right] = diffview.Changed(hl.text[p.Left], hl.text[p.Right])
+				hl.changed[p.Left], hl.changed[p.Right] = diffview.Words(hl.text[p.Left], hl.text[p.Right])
 			}
 		}
 		looks[h] = hl

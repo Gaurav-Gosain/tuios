@@ -133,8 +133,9 @@ func (t *Theme) Gutter(n, width int, kind Kind, cursor bool) string {
 const SignWidth = 2
 
 // Sign draws the mark before a line's code: "+" for an added line, "-" for
-// a removed one, blank otherwise, then an ellipsis when the code is scrolled
-// sideways and there is code to its left that does not show.
+// a removed one, "<" for a line that moved away and ">" for a line that moved
+// here, blank otherwise, then an ellipsis when the code is scrolled sideways
+// and there is code to its left that does not show.
 func (t *Theme) Sign(kind Kind, cursor, scrolled bool) string {
 	mark := " "
 	switch kind {
@@ -142,6 +143,10 @@ func (t *Theme) Sign(kind Kind, cursor, scrolled bool) string {
 		mark = "+"
 	case Delete:
 		mark = "-"
+	case MovedFrom:
+		mark = "<"
+	case MovedTo:
+		mark = ">"
 	}
 	after := " "
 	if scrolled {

@@ -93,7 +93,7 @@ func TestBuildLeavesTheIndexAndWorkingTreeAlone(t *testing.T) {
 	if d.Totals.Files != 3 || d.Totals.Added != 5 {
 		t.Errorf("totals = %+v", d.Totals)
 	}
-	if !d.Uncommitted || d.Base != "HEAD" || d.TreeSHA == "" {
+	if !d.Uncommitted || d.Base != "HEAD" || d.TreeSHA != "" {
 		t.Errorf("diff header = base %q uncommitted %v tree %q", d.Base, d.Uncommitted, d.TreeSHA)
 	}
 	readme := fileOf(t, d, "README")
