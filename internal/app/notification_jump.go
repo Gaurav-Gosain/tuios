@@ -63,6 +63,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 		m.acceptLinkForward(t.LinkForward)
 		return
 	}
+	if t.PortAsk != 0 {
+		m.queueSidebarCmd(m.answerPortAsk(t.PortAsk, 0))
+		return
+	}
 	if t.Thread != 0 {
 		if m.OpenAgentMailThread(t.Thread) != nil {
 			m.QueueClientEvent(ClientEvent{Type: "agent-mail-mark", Mail: session.AgentMailPayload{ReadIDs: []uint64{t.Thread}}})
@@ -130,6 +134,18 @@ func (m *OS) NotificationClick(x, y int) bool {
 		}
 		return true
 	}
+	if top := m.Notifications[len(m.Notifications)-1]; isPortAsk(top.Target) && sameDrawnNotification(top, z.Drawn) {
+		for i, c := range z.Choices {
+			if x >= c.X0 && x < c.X1 {
+				m.queueSidebarCmd(m.answerPortAsk(top.Target.PortAsk, i))
+				return true
+			}
+		}
+		if x >= z.DismissX0 {
+			m.dismissVisibleNotification()
+		}
+		return true
+	}
 	if x >= z.DismissX0 {
 		if top := m.Notifications[len(m.Notifications)-1]; sameDrawnNotification(top, z.Drawn) {
 			m.noteNoticesDismissed([]Notification{top})
@@ -154,7 +170,7 @@ func (m *OS) clickVisibleNotification() {
 		return
 	}
 	m.Notifications = m.Notifications[:n-1]
-	if m.notifHit.Cut && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) {
+	if m.notifHit.Cut && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) && !isPortAsk(visible.Target) {
 		m.notifHoverEnd()
 		m.openMessageView(m.notificationEntry(visible))
 		return

@@ -206,6 +206,7 @@ type TUIClient struct {
 	pluginAsksHandler      func(PluginApprovalsPayload)
 	dirEnvHandler          func(DirEnvPayload)
 	keepAwakeHandler       func(KeepAwakePayload)
+	portSeenHandler        func(PortSeenPayload)
 	keepAwakeLast          *KeepAwakePayload
 	pluginAsksLast         *PluginApprovalsPayload
 	promptHandler          func(PromptPayload)
@@ -1172,6 +1173,16 @@ func (c *TUIClient) OnKeepAwake(handler func(KeepAwakePayload)) {
 	}
 }
 
+// OnPortSeen registers the handler for MsgPortSeen: a process in a pane
+// started or stopped listening on a TCP port. A push with no handler is
+// dropped. It runs on the read-loop goroutine, so it only queues. See
+// port_watch.go.
+func (c *TUIClient) OnPortSeen(handler func(PortSeenPayload)) {
+	c.multiClientMu.Lock()
+	c.portSeenHandler = handler
+	c.multiClientMu.Unlock()
+}
+
 // OnPluginApprovals registers the handler for MsgPluginApprovals, the
 // daemon's list of native plugins that wait for the person. A push that
 // came before the handler is handed to it now. It runs on the read-loop
@@ -1996,6 +2007,19 @@ func (c *TUIClient) handleMessage(msg *Message) {
 			c.keepAwakeLast = &payload
 		}
 		c.multiClientMu.Unlock()
+		if handler != nil {
+			handler(payload)
+		}
+
+	case MsgPortSeen:
+		var payload PortSeenPayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a port message: %v", err)
+			return
+		}
+		c.multiClientMu.RLock()
+		handler := c.portSeenHandler
+		c.multiClientMu.RUnlock()
 		if handler != nil {
 			handler(payload)
 		}

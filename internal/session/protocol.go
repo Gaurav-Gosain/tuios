@@ -251,6 +251,11 @@ const (
 	// time the mode, the hold, the busy count or the power source changes. An
 	// older client ignores the type. See keep_awake_push.go.
 	MsgKeepAwake
+	// MsgPortSeen says a process in a pane started or stopped listening on a
+	// TCP port (PortSeenPayload). It goes to the clients that read
+	// MsgPluginApprovals. An older client ignores the type. See
+	// port_watch.go.
+	MsgPortSeen
 
 	msgTypeEnd
 )

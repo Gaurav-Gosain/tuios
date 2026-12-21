@@ -3068,6 +3068,28 @@
       "{\"id\":1,\"verb\":\"pane-agent\",\"params\":{\"pane\":\"f2c1\"}}"
     ]
   },
+  "pane-ports": {
+    "description": "The TCP ports that the processes of a pane this machine runs for another machine listen on. The daemon that owns the window calls it to notice a server that starts in the pane. Ports above 32767 are left out.",
+    "params": [
+      {
+        "name": "pane",
+        "description": "The pane id open-pane returned."
+      }
+    ],
+    "returns": [
+      {
+        "name": "pane",
+        "description": "The pane asked about."
+      },
+      {
+        "name": "ports",
+        "description": "One row per port: port, addr (the address it listens on) and comm (the process name)."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"pane-ports\",\"params\":{\"pane\":\"f2c1\"}}"
+    ]
+  },
   "pane-calls": {
     "description": "Open the report channel of a pane this machine runs for another machine. Only the daemon that owns the window holds the token. After the reply this machine writes one request line per report the pane's process sends naming its pane ({\"id\",\"verb\",\"params\"}: set-agent-state, set-agent-meta, set-agent-session, read-agent-messages, send-agent-message, or wait-for agent-message), and the owner answers each with {\"id\",\"result\"} or {\"id\",\"error\"}. The owner runs every request as its own window, whatever it says.",
     "params": [

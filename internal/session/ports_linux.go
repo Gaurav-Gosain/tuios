@@ -14,6 +14,25 @@ func paneTrees(roots map[int]paneProc) map[int]paneProc {
 	return walkProcTree(roots, readChildren)
 }
 
+func listenFingerprint() (uint64, bool) {
+	var ids []uint64
+	read := false
+	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		read = true
+		for _, l := range parseProcNetTCP(string(data)) {
+			ids = append(ids, l.inode)
+		}
+	}
+	if !read {
+		return 0, false
+	}
+	return listenFingerprintOf(ids), true
+}
+
 func listeningSockets(owner map[int]paneProc) []listenHit {
 	byInode := map[uint64]procNetListen{}
 	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {

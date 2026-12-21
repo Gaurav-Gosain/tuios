@@ -1326,6 +1326,8 @@ type OS struct {
 	agentNoticesDismissed     map[string]bool
 	machineOffersShown        map[string]bool
 	machineOffersNever        map[string]bool
+	portsIgnored              map[string]bool
+	portWatch                 portWatchState
 	upgradeSkipped            string
 	noticesSeen               map[string]bool
 	projectNotice             projectNoticeState
@@ -1530,6 +1532,7 @@ type OS struct {
 	menuRepo      string
 	menuFile      fileMenuTarget
 	menuPath      pathMenuTarget
+	menuURL       urlMenuTarget
 
 	// UserConfig is the loaded user configuration. The settings page mutates
 	// it in place and persists it so live changes survive a restart. May be
@@ -1642,6 +1645,9 @@ type NotifTarget struct {
 	// LinkForward names an ask to forward a port of another machine for a
 	// link: activating the message starts the forward. See link_forward.go.
 	LinkForward uint64
+	// PortAsk names the notice for a port that a program in a pane opened:
+	// its choices are in portAskChoices. See port_offer.go.
+	PortAsk uint64
 	// ClipboardVersion counts the changes to that ask's text. It is part of
 	// the target, so a message drawn with one text is not the same message as
 	// one holding another. See clickVisibleNotification.

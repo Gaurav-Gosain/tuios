@@ -116,6 +116,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.paste_preview"></a>`appearance.paste_preview` | bool | `true` | Show a pasted image in a card at the cursor for a few seconds |
 | <a id="appearance.paste_preview_ms"></a>`appearance.paste_preview_ms` | int | `6000` | Milliseconds the paste card stays up with nothing pressed Range: 500 to 60000. |
 | <a id="appearance.popup_dim"></a>`appearance.popup_dim` | int | `0` | How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it. Range: 0 to 90. |
+| <a id="appearance.port_detect"></a>`appearance.port_detect` | string | `offer` | What tuios does when a program in a pane starts to listen on a port. Offer shows a message with Forward, Open in browser and Ignore. Forward forwards a port of another machine at once. Off does nothing Values: `off`, `offer`, `forward`. |
 | <a id="appearance.preferred_shell"></a>`appearance.preferred_shell` | string | empty | Shell that new panes run. Empty picks one for your platform. |
 | <a id="appearance.prefix_repeat_time"></a>`appearance.prefix_repeat_time` | int | `500` | Milliseconds the prefix stays armed after a repeatable command. 0 turns it off. Range: 0 to 5000. |
 | <a id="appearance.right_click_opens_menu"></a>`appearance.right_click_opens_menu` | bool | `false` | A plain right-click on a pane in terminal mode opens the pane menu, for pasting without selecting first |

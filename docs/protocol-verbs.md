@@ -144,6 +144,7 @@ It also has more about the verbs that need it.
 - [`pane-grants`](#pane-grants)
 - [`pane-history`](#pane-history)
 - [`pane-kitty-medium`](#pane-kitty-medium)
+- [`pane-ports`](#pane-ports)
 - [`pane-usage`](#pane-usage)
 - [`paste-buffer`](#paste-buffer)
 - [`paste-image`](#paste-image)
@@ -3654,6 +3655,23 @@ The connection stays open after the reply.
 
 ```json
 {"id":1,"verb":"pane-kitty-medium","params":{"pane":"f2c1","token":"<from the open-pane reply>","id":"<from the marker>"}}
+```
+
+### `pane-ports`
+
+The TCP ports that the processes of a pane this machine runs for another machine listen on. The daemon that owns the window calls it to notice a server that starts in the pane. Ports above 32767 are left out.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `pane` | string |  |  | The pane id open-pane returned. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `pane` | string | The pane asked about. |
+| `ports` | array | One row per port: port, addr (the address it listens on) and comm (the process name). |
+
+```json
+{"id":1,"verb":"pane-ports","params":{"pane":"f2c1"}}
 ```
 
 ### `pane-usage`

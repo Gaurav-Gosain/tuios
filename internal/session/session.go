@@ -1250,6 +1250,7 @@ type PTY struct {
 
 	progStatus         progstatus.Store
 	progStatusDirty    atomic.Bool
+	portHint           atomic.Bool
 	progStatusOriginMu sync.Mutex
 	progStatusOutside  bool
 	resume             *paneResume
@@ -4540,6 +4541,9 @@ func (p *PTY) readOutput() {
 			}
 
 			reportGroup := p.readerReportGroup(data)
+			if portHintIn(data) {
+				p.portHint.Store(true)
+			}
 
 			p.rawLog.Write(data)
 
