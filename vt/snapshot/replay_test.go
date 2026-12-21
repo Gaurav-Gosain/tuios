@@ -25,7 +25,9 @@ import (
 //     emulator where the tracking modes share one state;
 //   - the tab stops, the title, a pending wrap or a half-parsed sequence are
 //     dropped (the gui-bridge's own encoder dropped all four);
-//   - the kitty keyboard stack, the margins or the pen are dropped.
+//   - the kitty keyboard stack, the margins or the pen are dropped;
+//   - the cursor DECSC or SCOSC saved is dropped, so a DECRC after the
+//     snapshot puts the cursor at the top left.
 func TestSnapshotVTRebuildsThePane(t *testing.T) {
 	history := ""
 	for i := range 40 {
@@ -48,6 +50,9 @@ func TestSnapshotVTRebuildsThePane(t *testing.T) {
 		"title":       "\x1b]2;a title\x07$ ",
 		"pending":     "\x1b[1;35H123456",
 		"half-parsed": "before\x1b[3",
+		"saved":       "\x1b[3;7H\x1b[1;33m\x1b7\x1b[0m\x1b[8;2Hafter",
+		"saved-sco":   "\x1b[4;9H\x1b[s\x1b[1;1Hx",
+		"saved-alt":   "shell\x1b[2;5H\x1b7\x1b[?1049h\x1b[6;6H\x1b7\x1b[1;1Hin vim",
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -78,6 +83,7 @@ func TestSnapshotVTRebuildsThePane(t *testing.T) {
 			check("title", want.Title, got.Title)
 			check("pending wrap", want.PendingWrap, got.PendingWrap)
 			check("pending input", want.PendingInput, got.PendingInput)
+			check("saved cursor", want.SavedCursor, got.SavedCursor)
 			for _, m := range append([]int{6, 47, 1047, 1049}, snapshotModes...) {
 				if want.Modes[m] != got.Modes[m] {
 					t.Errorf("mode %d: want %v got %v (want %v)", m, want.Modes[m], got.Modes[m], maps.Clone(want.Modes))
