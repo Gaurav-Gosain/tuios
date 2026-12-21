@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui/token"
 )
 
 const (
@@ -487,16 +489,48 @@ func (m *OS) renderWhichKey() (string, int, int) {
 
 	pad := overlay.Style(bg).Render("  ")
 	blank := overlay.Style(bg).Render(strings.Repeat(" ", contentWidth+4))
-	lines := []string{blank,
-		pad + chromekit.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)), contentWidth, bg) + pad,
-		pad + overlay.Rule(contentWidth, bg, pal) + pad,
+	name := overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)
+	look := chromekit.CurrentLook()
+	inEdge := look.Title == token.TitleEdge && pal.Framed
+	lines := []string{blank}
+	if inEdge {
+		lines = append(lines, blank)
+	} else {
+		lines = append(lines,
+			pad+chromekit.Fill(whichKeyTitleText(name, contentWidth, look.Title, bg, pal), contentWidth, bg)+pad,
+			pad+overlay.Rule(contentWidth, bg, pal)+pad)
 	}
 	for _, l := range body {
 		lines = append(lines, pad+l+pad)
 	}
+	if inEdge {
+		lines = append(lines, blank)
+	}
 	lines = append(lines, blank)
 	lines = overlay.FrameBlock(lines, contentWidth+4, bg, pal)
+	if inEdge {
+		tl, tr, _, _, h, _ := overlay.PanelFrame(pal)
+		edge := overlay.Style(bg).Foreground(pal.FrameInk(pal.Edge))
+		label := overlay.Style(bg).Foreground(pal.FgDim).Render(" " + name + " ")
+		rest := max(contentWidth+4-2-1-lipgloss.Width(label), 0)
+		lines[0] = edge.Render(tl+h) + label + edge.Render(strings.Repeat(h, rest)+tr)
+	}
 	return strings.Join(lines, "\n"), contentWidth + 4, len(lines)
+}
+
+func whichKeyTitleText(name string, width int, t token.Title, bg color.Color, pal chromekit.Palette) string {
+	switch t {
+	case token.TitleTab:
+		if width < 3 {
+			return overlay.Style(bg).Foreground(pal.FgDim).Render(name)
+		}
+		return overlay.Style(pal.Card).Foreground(pal.FgDim).Render(" " + overlay.Truncate(name, width-2) + " ")
+	case token.TitlePlain, token.TitleEdge:
+		return overlay.Style(bg).Foreground(pal.FgDim).Render(name)
+	case token.TitleAccent:
+		return overlay.Style(bg).Foreground(pal.Accent).Render(name)
+	}
+	return overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(name)
 }
 
 func whichKeyTitle(title string, declared bool) string {
