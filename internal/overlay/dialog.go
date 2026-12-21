@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 // Dialog is a hairline micro-dialog: a muted frame with its title set
@@ -168,14 +169,18 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
 
-	frame := Style(bg).Foreground(pal.FrameInk(pal.FgMute))
+	ink := pal.FrameInk(pal.FgMute)
+	if chromekit.CurrentLook().Framed() {
+		ink = chromekit.MixColors(bg, pal.Fg, 0.20)
+	}
+	frame := Style(bg).Foreground(ink)
 	rule := func(n int) string { return frame.Render(strings.Repeat(h, max(n, 0))) }
 
 	top := frame.Render(tl)
 	if title := Truncate(d.Title, max(w-3, 1)); title != "" {
 		top += rule(1) +
 			Style(bg).Render(" ") +
-			Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(title) +
+			edgeTitleStyle(bg, pal).Render(title) +
 			Style(bg).Render(" ") +
 			rule(w-lipgloss.Width(title)-3)
 	} else {
@@ -237,13 +242,32 @@ func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
 	return Style(bg).Foreground(t.Fg).Bold(t.Bold)
 }
 
+func edgeTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
+	if chromekit.CurrentLook().Title == token.TitleEdge {
+		return Style(bg).Foreground(pal.FgDim)
+	}
+	return Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true)
+}
+
+func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
+	switch chromekit.CurrentLook().Title {
+	case token.TitleTab:
+		return Style(pal.Card).Foreground(pal.FgDim).Render(" " + title + " ")
+	case token.TitlePlain, token.TitleEdge:
+		return Style(bg).Foreground(pal.FgDim).Render(title)
+	case token.TitleAccent:
+		return Style(bg).Foreground(pal.Accent).Render(title)
+	}
+	return dialogTitleStyle(bg, pal).Render(title)
+}
+
 func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 	bg := DialogGround(pal)
 	w := max(d.Width, MinDialogWidth)
 	totalW := w + 2
 	side := Style(bg).Render(" ")
 
-	top := side + side + dialogTitleStyle(bg, pal).Render(Truncate(d.Title, max(w-2, 1)))
+	top := side + side + raisedTitle(Truncate(d.Title, max(w-3, 1)), bg, pal)
 	lines := []string{chromekit.Fill(top, totalW, bg)}
 	for bodyLine := range strings.SplitSeq(d.Body, "\n") {
 		if lipgloss.Width(bodyLine) > w {
@@ -257,7 +281,9 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 	var stripW int
 	band := bg
 	if len(d.Hints) > 0 {
-		band = FieldGround(pal)
+		if l := chromekit.CurrentLook(); l == (token.Look{}) || l.Surface >= 2 {
+			band = FieldGround(pal)
+		}
 		strip, stripW = renderHints(fitted, dialogSep, band, pal)
 	}
 	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip

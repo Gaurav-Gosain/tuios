@@ -3,7 +3,7 @@ package token
 import "strings"
 
 // Look is the shape of the parts that float: menus, popups, dialogs,
-// pickers, toasts and tooltips. A theme gives the colours. A look gives the
+// pickers, toasts and tooltips. A theme gives the colors. A look gives the
 // structure: how far the surface sits from the ground, what draws its edge,
 // where the title goes, how much air is inside, and how a selected row, a
 // group break and a key hint are drawn. The zero Look draws what the kit drew
@@ -33,7 +33,7 @@ const LiftDefault Lift = 0
 type Edge uint8
 
 const (
-	// EdgeDefault is the kit's own edge: none on a fill, a frame at 16 colours.
+	// EdgeDefault is the kit's own edge: none on a fill, a frame at 16 colors.
 	EdgeDefault Edge = iota
 	// EdgeNone draws no outline: the fill alone sets the panel apart.
 	EdgeNone
@@ -106,7 +106,7 @@ const (
 type Rule uint8
 
 const (
-	// RuleDefault is a blank row on a fill and a line at 16 colours.
+	// RuleDefault is a blank row on a fill and a line at 16 colors.
 	RuleDefault Rule = iota
 	// RuleDashed is a faint dashed line, inset one cell.
 	RuleDashed

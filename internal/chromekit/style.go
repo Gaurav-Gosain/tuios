@@ -18,7 +18,7 @@ func SetLook(l token.Look) {
 }
 
 // CurrentLook is the style SetLook last recorded. The zero Look draws the
-// panels as they were before styles. At 16 colours a style has no tones to
+// panels as they were before styles. At 16 colors a style has no tones to
 // work with, so the panels keep the zero Look.
 func CurrentLook() token.Look {
 	if CurrentDepth() == Depth16 {

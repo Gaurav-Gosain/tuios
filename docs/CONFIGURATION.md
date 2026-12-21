@@ -5868,9 +5868,9 @@ title = ""            # tab, edge, accent or plain
 - `slab` draws a raised panel two steps off the ground. A pill marks the selected row. Blank rows split the groups.
 - `classic` draws the panels as tuios drew them before styles. A `›` marks the selected row.
 
-The Style tab in Settings shows a menu, a picker, a dialog and a toast in the current style. A change shows at once and goes to `[style]`.
+The Style tab in Settings shows a menu, a picker, a dialog and a toast in the current style, under the rows. A change shows at once and goes to `[style]`.
 
-When `appearance.frame_panels` or `appearance.screen_reader` is on, the panels keep the classic look: a frame around each panel, and a `›` on the selected row. At 16 colours the panels keep the classic look too.
+When `appearance.frame_panels` or `appearance.screen_reader` is on, the panels keep the classic look: a frame around each panel, and a `›` on the selected row. At 16 colors the panels keep the classic look too.
 
 These options are in the [option reference](config-options.md): [`style.preset`](config-options.md#style.preset), [`style.border`](config-options.md#style.border), [`style.selection`](config-options.md#style.selection), [`style.separators`](config-options.md#style.separators), [`style.padding`](config-options.md#style.padding), [`style.keys`](config-options.md#style.keys), [`style.title`](config-options.md#style.title).
 

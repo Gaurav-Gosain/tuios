@@ -16,9 +16,7 @@ import (
 )
 
 const (
-	styleTabName      = "Style"
-	stylePreviewWidth = 36
-	stylePreviewGap   = 2
+	styleTabName = "Style"
 )
 
 var styleTokenPaths = []string{
@@ -30,6 +28,9 @@ func (m *OS) styleCategory() settingsCategory {
 	items := []settingItem{m.stylePresetItem()}
 	for _, p := range styleTokenPaths {
 		item := m.registryItem(p)
+		if !strings.HasSuffix(item.Desc, ".") {
+			item.Desc += "."
+		}
 		value := item.value
 		item.value = func(m *OS) string {
 			if v := value(m); v != "" {
@@ -44,6 +45,7 @@ func (m *OS) styleCategory() settingsCategory {
 
 func (m *OS) stylePresetItem() settingItem {
 	item := m.registryItem("style.preset")
+	item.Desc = "Pick the look of menus, popups, dialogs, pickers and toasts."
 	item.value = func(m *OS) string {
 		if v := m.optionEffective("style.preset"); v != "" {
 			return v
@@ -68,30 +70,51 @@ func (m *OS) styleTabShown() bool {
 
 func (m *OS) placeSettings(layers []*lipgloss.Layer, content string, geo overlay.Geometry, rows []overlayRowHit) []*lipgloss.Layer {
 	layers = m.placeOverlayPanel(layers, "settings", content, geo, rows)
-	if !m.styleTabShown() {
+	if !m.styleTabShown() || len(rows) == 0 {
 		return layers
 	}
+	_, visible, _ := m.settingsLayout(m.settingsCategories())
+	top := rows[len(rows)-1].Rect.Y1 + 1
+	room := rows[0].Rect.Y0 + visible - top
 	x, y := m.overlayOrigin("settings", geo)
-	z := m.overlayZ("settings")
-	pw := stylePreviewWidth
-	px := x + geo.Width + stylePreviewGap
-	switch {
-	case px+pw <= m.GetRenderWidth():
-	case x-stylePreviewGap-pw >= 0:
-		px = x - stylePreviewGap - pw
-	default:
-		return layers
+	return append(layers, m.stylePreviewLayers(x+geo.BodyX, y+top, geo.InnerWidth, room, m.overlayZ("settings")+1)...)
+}
+
+func (m *OS) stylePreviewLayers(x, y, width, room, z int) []*lipgloss.Layer {
+	const gap = 2
+	cw := (width - 3*gap) / 2
+	if cw < 24 || room < 4 {
+		return nil
 	}
-	py := y
-	room := m.GetRenderHeight() - py
-	for _, b := range m.stylePreviewBlocks(pw) {
-		h := lipgloss.Height(b.content)
-		if h > room {
-			break
+	blocks := m.stylePreviewBlocks(cw)
+	grid := [][2]stylePreviewBlock{{blocks[0], blocks[1]}, {blocks[2], blocks[3]}}
+	rowH := func(r [2]stylePreviewBlock) int {
+		return max(lipgloss.Height(r[0].content), lipgloss.Height(r[1].content))
+	}
+	height := func(rows [][2]stylePreviewBlock) int {
+		h := 1
+		for _, r := range rows {
+			h += rowH(r) + 1
 		}
-		layers = append(layers, lipgloss.NewLayer(b.content).X(px).Y(py).Z(z).ID(b.id))
-		py += h + 1
-		room -= h + 1
+		return h
+	}
+	for len(grid) > 0 && height(grid) > room {
+		grid = grid[:len(grid)-1]
+	}
+	if len(grid) == 0 {
+		return nil
+	}
+	pal := m.overlayUI()
+	line := overlay.Style(pal.Canvas).Render(strings.Repeat(" ", width))
+	well := strings.TrimSuffix(strings.Repeat(line+"\n", height(grid)), "\n")
+	layers := []*lipgloss.Layer{lipgloss.NewLayer(well).X(x).Y(y).Z(z).ID("style-preview")}
+	cy := y + 1
+	for _, r := range grid {
+		for i, b := range r {
+			dy := (rowH(r) - lipgloss.Height(b.content)) / 2
+			layers = append(layers, lipgloss.NewLayer(b.content).X(x+gap+i*(cw+gap)).Y(cy+dy).Z(z+1).ID(b.id))
+		}
+		cy += rowH(r) + 1
 	}
 	return layers
 }
@@ -120,6 +143,7 @@ func (m *OS) stylePreviewMenu(inner int) string {
 	pal := m.overlayUI()
 	items := []ContextMenuItem{
 		{Icon: glyphSplitV, Label: "Split right", Hint: "%"},
+		{Icon: glyphSplitH, Label: "Split down", Hint: "\""},
 		{Icon: glyphZoom, Label: "Zoom", Hint: "z"},
 		{Icon: glyphRename, Label: "Rename", Hint: "r", Dim: true},
 		{Sep: true},
