@@ -87,7 +87,7 @@ func colourDiffLine(l string) string {
 
 func unifiedHunks(a, b []string, ctx int) []string {
 	var out []string
-	for _, h := range linediff.Hunks(linediff.Bounded(a, b, maxLineDiffOps), ctx) {
+	for _, h := range linediff.Hunks(linediff.Diff(a, b), ctx) {
 		out = append(out, h.Header())
 		for _, o := range h.Ops {
 			out = append(out, string(o.Op)+o.Line)

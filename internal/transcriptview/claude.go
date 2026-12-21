@@ -478,7 +478,7 @@ func lineDiff(a, b []string, budget *int) lineDiffResult {
 		ops = appendSide(ops, '+', mb, DiffLinesMax/2, &res.cut)
 	default:
 		*budget -= cells
-		lcs := linediff.LCS(ma, mb)
+		lcs := linediff.Diff(ma, mb)
 		res.added, res.removed = 0, 0
 		for _, o := range lcs {
 			switch o.Op {

@@ -23,8 +23,33 @@ type reviewOriginCache struct {
 
 const reviewOriginCacheMax = 512
 
-func (c *reviewOriginCache) read(dir string) review.OriginDiffs {
+type reviewEngines struct {
+	mu sync.Mutex
+	m  map[string]*review.Engine
+}
+
+const reviewEnginesMax = 16
+
+func (r *reviewEngines) get(root, kind string) *review.Engine {
+	key := root + "\x00" + kind
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.m[key]; e != nil {
+		return e
+	}
+	if r.m == nil || len(r.m) >= reviewEnginesMax {
+		r.m = map[string]*review.Engine{}
+	}
+	e := review.NewEngine()
+	r.m[key] = e
+	return e
+}
+
+func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDiffs {
 	return func(ctx context.Context, from, to string, paths []string) (string, error) {
+		if to == "" {
+			return review.WorkStepDiff(ctx, dir, from, paths, eng)
+		}
 		key := from + " " + to + " " + strings.Join(paths, "\x00")
 		c.mu.Lock()
 		out, ok := c.diff[key]
@@ -174,7 +199,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 		}
 	}
 	steps = append(steps, final)
-	if err := review.Origins(ctx, diff.Files, steps, d.reviewOriginCache.read(repo.root), last); err != nil {
+	if err := review.Origins(ctx, diff.Files, steps, d.reviewOriginCache.read(repo.root, d.reviewEngines.get(repo.root, "origins")), last); err != nil {
 		return nil, err
 	}
 	review.NameHunks(diff.Files, authors)

@@ -22,9 +22,8 @@ const (
 )
 
 const (
-	maxDiffLines   = 200
-	maxToolText    = 5
-	maxLineDiffOps = 4_000_000
+	maxDiffLines = 200
+	maxToolText  = 5
 )
 
 func clean(s string) string {
