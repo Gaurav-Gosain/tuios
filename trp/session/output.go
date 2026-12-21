@@ -23,6 +23,7 @@ type OutputRing struct {
 	end   uint64
 	ready chan struct{}
 	refs  []ImageRef
+	floor uint64
 	// Dropped, when set, is called with each reference the ring drops, with
 	// the ring locked.
 	Dropped func(ImageRef)
@@ -155,9 +156,37 @@ func (r *OutputRing) Start() uint64 {
 
 func (r *OutputRing) startLocked() uint64 {
 	if r.end < uint64(r.size) {
-		return 0
+		return r.floor
 	}
-	return r.end - uint64(r.size)
+	return max(r.floor, r.end-uint64(r.size))
+}
+
+// DropOldestImage drops the output up to and including the byte after the
+// oldest image reference, and the reference with it, so the server can free
+// the image. A client that has not read that far resumes from a snapshot, as
+// after any output the ring dropped. It returns false when no reference has
+// output after it.
+//
+// The bytes an image takes are not in the ring, so a program that writes
+// images and little text, such as chafa playing a GIF, keeps every image
+// referenced while the ring still holds its few bytes. A server that holds
+// images up to a budget drops the oldest this way before it gives up on a new
+// one.
+func (r *OutputRing) DropOldestImage() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ref := range r.refs {
+		if ref.mark {
+			continue
+		}
+		if ref.Seq >= r.end {
+			return false
+		}
+		r.floor = max(r.floor, ref.Seq+1)
+		r.dropRefsLocked()
+		return true
+	}
+	return false
 }
 
 // ReadAt copies bytes from offset seq into dst. It returns the bytes, the
