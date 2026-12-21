@@ -1380,6 +1380,9 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	if m.DaemonClient == nil || window.PTYID == "" {
 		return
 	}
+	if m.paneLoadPending(window.PTYID) && window.Workspace == m.CurrentWorkspace {
+		return
+	}
 	holdPanePrimeForTest()
 
 	window.DrainPendingOutput()
