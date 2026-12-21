@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // SpawnLimit is how long all spawn hooks of one new pane may take
@@ -85,7 +86,7 @@ func RunSpawn(ctx context.Context, p *Plugin, argv, extra []string, plan SpawnPl
 	cmd.Stdout = &limitWriter{w: &out, n: spawnOutputCap}
 	cmd.WaitDelay = 50 * time.Millisecond
 	ownGroup(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := procprio.Start(cmd); err != nil {
 		return SpawnChange{}, err
 	}
 	err = cmd.Wait()

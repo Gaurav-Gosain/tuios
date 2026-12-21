@@ -23,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // Event represents a hook event type.
@@ -185,7 +186,7 @@ func (m *Manager) HookStart(pid int) (uint64, bool) {
 func (m *Manager) start(cmd *exec.Cmd) (forget func(), err error) {
 	m.pidsMu.Lock()
 	defer m.pidsMu.Unlock()
-	if err = cmd.Start(); err != nil {
+	if err = procprio.Start(cmd); err != nil {
 		return nil, err
 	}
 	pid := cmd.Process.Pid
