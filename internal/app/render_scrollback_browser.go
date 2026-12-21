@@ -465,6 +465,9 @@ func browserFrameInk(pal chromekit.Palette) color.Color {
 	if !isNilColor(pal.Frame) {
 		return pal.Frame
 	}
+	if chromekit.CurrentLook().Framed() {
+		return chromekit.MixColors(pal.Surface, pal.Fg, 0.20)
+	}
 	return pal.AccentBright
 }
 
