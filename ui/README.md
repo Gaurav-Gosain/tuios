@@ -45,6 +45,8 @@ theme and depth as PNG frames.
   select, split, scroll and status bar.
 - Overlays: dialog, menu, command palette, toast and tooltip.
 - Text: input and text area, with history, paste chips and word moves.
+- Media: image, image viewer, code block, markdown and QR code. The image
+  viewer zooms with the wheel around the pointer and moves with a drag.
 
 Key hints drop the lowest priority first when the row is too narrow. The
 spinner and the other parts that move ask the frame clock for the next

@@ -137,6 +137,7 @@ type quickLookState struct {
 	files                         bool
 	box                           overlay.Rect
 	pic                           quickLookPic
+	shown                         quickLookShown
 	zoom                          quickLookZoom
 	pageWant                      int
 	pageHeld                      []*quickLookResult
@@ -338,6 +339,7 @@ func (m *OS) dropQuickLook() {
 	ql.wrapSet = false
 	ql.box = overlay.Rect{}
 	ql.pic = quickLookPic{}
+	ql.shown = quickLookShown{}
 	ql.quickLookZoomReset()
 	ql.mdLines = nil
 	ql.framed = quickLookFrame{}
@@ -1266,14 +1268,14 @@ func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, 
 		}
 		return quickLookPic{ok: true, key: k, x: x, y: y, cols: cols, rows: rows}
 	}
-	if m.quickLook.zoom.scale > 0 {
+	if m.quickLook.zoom.Scale > 0 {
 		if g, ok := m.quickLookZoomGeomAt(w, h); ok {
 			z := &m.quickLook.zoom
-			v, _, _ := g.view(z.scale, z.ox, z.oy)
-			return m.quickLookZoomPic(r.img, cols, rows, v)
+			v, _, _ := g.view(z.Scale, z.X, z.Y)
+			return m.quickLookKeepShown(r, m.quickLookZoomPic(r.img, cols, rows, v))
 		}
 	}
-	return quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows}
+	return m.quickLookKeepShown(r, quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows})
 }
 
 func quickLookMeta(r *quickLookResult) string {
@@ -1428,7 +1430,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		if zoom {
 			h = m.quickLookZoomHints(h, config.TableQuickLookInside)
 		}
-		if ql.zoom.scale > 0 {
+		if ql.zoom.Scale > 0 {
 			h = add(h, first(in("full_size")), "full size")
 			return add(h, closeKey, "close")
 		}
@@ -1535,7 +1537,7 @@ func (m *OS) QuickLookInside() bool { return m.quickLook.open && m.quickLook.ins
 // file with nothing to move through.
 func (m *OS) QuickLookGoInside() bool {
 	ql := &m.quickLook
-	if !ql.open || !quickLookMoves(ql.res) && !ql.quickLookOffMain() && ql.zoom.scale <= 0 {
+	if !ql.open || !quickLookMoves(ql.res) && !ql.quickLookOffMain() && ql.zoom.Scale <= 0 {
 		return false
 	}
 	ql.inside = true
