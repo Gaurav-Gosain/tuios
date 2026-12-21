@@ -41,8 +41,13 @@ var (
 const DefaultStylePreset = "card"
 
 // StyleLook is the look the [style] settings in s ask for: the preset, with
-// each key that is set laid over it.
+// each key that is set laid over it. Frame panels and the screen reader keep
+// the classic panels: a frame around each panel, and a › on the selected row
+// that a screen reader can read.
 func (s *Settings) StyleLook() token.Look {
+	if s.FramePanels || s.ScreenReader {
+		return token.Look{}
+	}
 	l, ok := token.LookNamed(s.StylePreset)
 	if !ok {
 		l, _ = token.LookNamed(DefaultStylePreset)
