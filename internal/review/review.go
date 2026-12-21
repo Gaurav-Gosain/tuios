@@ -71,9 +71,10 @@ type Line struct {
 	// asked to highlight: [start, end, class] runs in bytes of Text, class
 	// a diffview.Class. Absent for a plain line.
 	HL [][3]int `json:"hl,omitempty"`
-	// Changed is the part of a removed or added line that changed against
-	// the line it pairs with, [start, end] in bytes of Text, filled in like
-	// HL. Absent when there is no such part.
+	// Changed is the parts of a removed or added line that changed against
+	// the line it pairs with, word by word: [start, end, start, end, ...] in
+	// bytes of Text, in order, filled in like HL. Absent when there is no
+	// such part.
 	Changed []int `json:"changed,omitempty"`
 	// Origin says who made the line: an index into the review's authors,
 	// plus one, so 0 is "not asked". See Origins.
@@ -81,7 +82,14 @@ type Line struct {
 	// Unsure marks an origin that may be wrong: an agent's turn the line is
 	// credited to, that the agent's own edits do not show.
 	Unsure bool `json:"unsure,omitempty"`
-	raw    string
+	// Moved marks a line of a block that moved: on a removed line, the line
+	// of the new side it moved to, and on an added line, the line of the old
+	// side it came from. Zero for a line that did not move. See MarkMoves.
+	Moved int `json:"moved,omitempty"`
+	// MovedPath is the other file of a line that moved between files, empty
+	// for a move inside one file.
+	MovedPath string `json:"moved_path,omitempty"`
+	raw       string
 }
 
 // Hunk is one hunk of a file's diff.
@@ -92,6 +100,9 @@ type Hunk struct {
 	NewStart int    `json:"new_start"`
 	NewLines int    `json:"new_lines"`
 	Lines    []Line `json:"lines"`
+	// Rows is how many lines a hunk of a paged file holds. Its Lines are
+	// then empty, and Engine.Page reads them a window at a time.
+	Rows int `json:"rows,omitempty"`
 	// Origin is who made most of the hunk's lines, an index into the
 	// review's authors plus one, and Also the next most, 0 for none. Both
 	// are 0 when the review was not asked for origins. See NameHunks.
@@ -118,6 +129,9 @@ type File struct {
 	// Truncated marks a file past a limit: its counts are right and its
 	// hunks are left out.
 	Truncated bool `json:"truncated,omitempty"`
+	// Paged marks a file past the line limit of a read with Options.Paged:
+	// its hunks carry their headers and Rows, and no lines.
+	Paged bool `json:"paged,omitempty"`
 	// Skipped marks an untracked file larger than Options.MaxUntracked. It
 	// was never read, so it has no counts and no hunks.
 	Skipped          bool   `json:"skipped,omitempty"`

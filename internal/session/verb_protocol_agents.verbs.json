@@ -793,6 +793,14 @@
       {
         "name": "dir",
         "description": "A folder on this machine, in place of session and window: the diff is of the repository that holds it, and has no notes. It takes no against and no index. Only a caller on this machine may give it: a link, and a pane without admin, are refused."
+      },
+      {
+        "name": "paged",
+        "description": "Send a file past the line limit as paged in place of truncated: its hunks have header and rows, and no lines. Read the lines with page."
+      },
+      {
+        "name": "page",
+        "description": "Read lines of one hunk of a paged file in place of the diff: path, hunk (its index), header, from and count (at most 2000). The answer has page, and no files. Takes paged."
       }
     ],
     "returns": [
@@ -846,7 +854,7 @@
       },
       {
         "name": "files",
-        "description": "One entry per changed file: path, old_path, status (A, M, D, R, or U for untracked), added, removed, binary, truncated, and hunks, each with header, old_start, old_lines, new_start, new_lines and lines of op (context, add or delete), old, new, text and no_newline. With highlight a line also has hl, its colour as [start, end, class] runs in bytes of text, and changed, the [start, end] bytes that changed against its paired line. With origins a line also has origin and unsure, and a hunk has origin (who made most of its lines), also (who made the next most), unsure, and who, the words the review view shows: \"claude-code · turn 2\", \"you · not in a turn\". Each is absent when empty."
+        "description": "One entry per changed file: path, old_path, status (A, M, D, R, or U for untracked), added, removed, binary, truncated, paged, and hunks, each with header, old_start, old_lines, new_start, new_lines, rows (a paged file only) and lines of op (context, add or delete), old, new, text and no_newline. With highlight a line also has hl, its colour as [start, end, class] runs in bytes of text, and changed, the [start, end] bytes that changed against its paired line. With origins a line also has origin and unsure, and a hunk has origin (who made most of its lines), also (who made the next most), unsure, and who, the words the review view shows: \"claude-code · turn 2\", \"you · not in a turn\". Each is absent when empty."
       },
       {
         "name": "totals",
@@ -863,6 +871,10 @@
       {
         "name": "authors",
         "description": "With origins: who made the lines. The first is the person between turns. Each other is an agent turn, or the person while that turn ran: kind, agent, pane, session, turn, working and at. A line's origin is its place in this list, from 1."
+      },
+      {
+        "name": "page",
+        "description": "With page: path, hunk, header, from, and lines, the lines read. A hunk that no longer has this header is an error, so read the diff again."
       },
       {
         "name": "untrusted",

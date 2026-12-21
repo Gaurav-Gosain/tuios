@@ -164,16 +164,48 @@ type Options struct {
 	// read: it is listed as Skipped, with no counts and no hunks. Zero or
 	// less is no limit.
 	MaxUntracked int64
+	// Paged sends a file past Limits.LinesPerFile as a paged file in place
+	// of a truncated one, when Engine is set and the diff is of the working
+	// state. Engine.Page then reads its lines.
+	Paged bool
+	// Engine, when set, keeps old blobs and per-file diffs between reads of
+	// the same worktree, so a read after one file changed diffs that file
+	// alone. Nil reads everything again.
+	Engine *Engine
 }
 
 // Build reads the diff. Nothing in the repository, its index or its working
-// tree is changed: the working state is written as a tree through a
-// temporary index, whose objects git gc collects like any other loose object.
+// tree is changed. The diff of a worktree's working state is computed in this
+// process (see Engine), and TreeSHA is then empty. Any other diff, and a
+// worktree the Engine does not cover, goes through git diff: the working
+// state is written as a tree through a temporary index, whose objects git gc
+// collects like any other loose object.
 func Build(ctx context.Context, opt Options) (*Diff, error) {
 	lim := opt.Limits
 	if lim.Files <= 0 {
 		lim = DefaultLimits
 	}
+	if engineFits(opt) {
+		e := opt.Engine
+		if e == nil {
+			e = NewEngine()
+		}
+		d, err := e.build(ctx, opt, lim)
+		if err == nil {
+			MarkMoves(d.Files)
+		}
+		if !errors.Is(err, errEngineFallback) {
+			return d, err
+		}
+	}
+	d, err := buildWithGit(ctx, opt, lim)
+	if err == nil {
+		MarkMoves(d.Files)
+	}
+	return d, err
+}
+
+func buildWithGit(ctx context.Context, opt Options, lim Limits) (*Diff, error) {
 	tree := opt.Tree
 	var skipped []string
 	var err error

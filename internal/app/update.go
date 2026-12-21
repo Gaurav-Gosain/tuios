@@ -848,6 +848,9 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if qc := m.quickLookPageRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
+	if rc := m.reviewPageRead(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
+	}
 	if qc := m.quickLookDirStatsRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
@@ -2441,6 +2444,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case paneLogDoneMsg:
 		m.applyPaneLogDone(msg)
+		return m, nil
+
+	case ReviewPageMsg:
+		m.applyReviewPage(msg)
 		return m, nil
 
 	case ReviewDiffMsg:

@@ -111,18 +111,30 @@ func within(root, dir string) bool {
 }
 
 type reviewParams struct {
-	Session     string   `json:"session"`
-	Window      string   `json:"window"`
-	Base        string   `json:"base"`
-	Against     string   `json:"against"`
-	Uncommitted bool     `json:"uncommitted"`
-	Paths       []string `json:"paths"`
-	Context     *int     `json:"context"`
-	Index       string   `json:"index"`
-	Highlight   bool     `json:"highlight"`
-	Origins     bool     `json:"origins"`
-	Dir         string   `json:"dir"`
+	Session     string            `json:"session"`
+	Window      string            `json:"window"`
+	Base        string            `json:"base"`
+	Against     string            `json:"against"`
+	Uncommitted bool              `json:"uncommitted"`
+	Paths       []string          `json:"paths"`
+	Context     *int              `json:"context"`
+	Index       string            `json:"index"`
+	Highlight   bool              `json:"highlight"`
+	Origins     bool              `json:"origins"`
+	Dir         string            `json:"dir"`
+	Paged       bool              `json:"paged"`
+	Page        *reviewPageParams `json:"page"`
 }
+
+type reviewPageParams struct {
+	Path   string `json:"path"`
+	Hunk   int    `json:"hunk"`
+	Header string `json:"header"`
+	From   int    `json:"from"`
+	Count  int    `json:"count"`
+}
+
+const reviewPageMax = 2000
 
 func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p reviewParams
@@ -157,6 +169,18 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 	}
 	if p.Index != "" && (p.Base != "" || p.Against != "" || p.Uncommitted) {
 		return nil, invalidParam("index", "index reads the worktree's own index, so it takes no base, against or uncommitted")
+	}
+	if pg := p.Page; pg != nil {
+		if !p.Paged || p.Against != "" {
+			return nil, invalidParam("page", "page reads a paged file, so it takes paged and no against")
+		}
+		if err := review.ValidPath(pg.Path); err != nil {
+			return nil, invalidParam("page", err.Error())
+		}
+		if pg.Hunk < 0 || pg.From < 0 || pg.Count < 1 || pg.Count > reviewPageMax {
+			return nil, invalidParam("page", "page takes a hunk and from of 0 or more, and a count of 1 to "+strconv.Itoa(reviewPageMax))
+		}
+		p.Paths = []string{pg.Path}
 	}
 	var (
 		sess   *Session
@@ -208,9 +232,25 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 		}
 		opt.Base = base
 	}
+	opt.Engine = d.reviewEngines.get(repo.root, p.Index)
+	opt.Paged = p.Paged
 	diff, err := review.Build(ctx, opt)
 	if err != nil {
 		return nil, reviewGitFailed(err)
+	}
+	if pg := p.Page; pg != nil {
+		lines, ok := opt.Engine.Page(pg.Path, pg.Header, pg.Hunk, pg.From, pg.Count)
+		if !ok {
+			return nil, hintedVerbError(ErrVerbInvalidParams, "hunk "+strconv.Itoa(pg.Hunk)+" of "+echoName(pg.Path)+" is not paged with this header", &VerbHint{
+				Param:  "page",
+				Detail: "Nothing was read. The file changed or is no longer paged. Read the diff again.",
+			})
+		}
+		return map[string]any{
+			"type":      "review_diff",
+			"page":      map[string]any{"path": pg.Path, "hunk": pg.Hunk, "header": pg.Header, "from": pg.From, "lines": lines},
+			"untrusted": true,
+		}, nil
 	}
 
 	notes := []review.Note{}
