@@ -1068,6 +1068,18 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbPaneCwd,
 		},
+		"pane-ports": {
+			scope: scopeDeny,
+			link:  needOpen,
+			params: []verbParam{
+				{Name: "pane", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "pane", Type: "string"},
+				{Name: "ports", Type: "array"},
+			},
+			handler: (*Daemon).verbPanePorts,
+		},
 		"pane-agent": {
 			scope: scopeDeny,
 			link:  needOpen,

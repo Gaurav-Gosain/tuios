@@ -209,6 +209,7 @@ func (b *bridge) readPane(st transport.Stream) {
 	case po.Replay != nil:
 		resynced = p.shown != nil
 		p.buf, p.jumps = nil, nil
+		p.inserts, p.refsAtRecv = nil, 0
 		p.paint = append(p.paint, po.Replay...)
 		p.recv, p.delivered = po.Seq, po.Seq
 		p.shown, p.shownSeq, p.states = nil, 0, nil

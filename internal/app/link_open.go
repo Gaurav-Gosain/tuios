@@ -109,6 +109,7 @@ func (m *OS) openLinkFrom(src *terminal.Window, rawURL string) tea.Cmd {
 	if t, ok := m.linkForwardFor(src, rawURL); ok {
 		return m.openLinkForward(t)
 	}
+	rawURL = loopbackForWildcard(rawURL)
 	return m.openWebLink(rawURL, "Opening "+linkHostLabel(rawURL)+".")
 }
 
@@ -134,6 +135,19 @@ func (m *OS) openWebLink(rawURL, note string) tea.Cmd {
 	}
 	m.ShowNotification(note, "success", m.Settings.NotificationDuration)
 	return watch
+}
+
+func loopbackForWildcard(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !wildcardHost(u.Hostname()) {
+		return rawURL
+	}
+	if p := u.Port(); p != "" {
+		u.Host = "localhost:" + p
+	} else {
+		u.Host = "localhost"
+	}
+	return u.String()
 }
 
 func frameLink(u string) bool {

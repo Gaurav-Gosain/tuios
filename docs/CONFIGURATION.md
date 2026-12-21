@@ -470,6 +470,34 @@ opens the link through it. A message names the host and the ports:
 - A plain `ssh` in a local pane is not a host that tuios knows, so its links
   open as they are.
 
+### Open ports
+
+When a program in a pane starts to listen on a port, tuios shows a message in
+the dock, for example "Port 8888 is open in build-shell."
+
+- For a pane on another machine, the message has three choices. Forward
+  forwards the port to this machine. Open in browser forwards the port and
+  opens it. Ignore stops the message for that port on that machine.
+- For a pane on this machine, the message has Open in browser and Ignore.
+- tuios shows one message for each port in each pane.
+- If the port is in use on this machine, the forward uses the next free port.
+  The message names the port.
+- A forward from this message stops when the program stops listening, or when
+  the pane closes. The Ports list shows it.
+- tuios sees ports that listen on 0.0.0.0, ::, 127.0.0.1 or ::1, from 1 to
+  32767.
+- `port_detect = "forward"` forwards a port of another machine at once. The
+  message shows the local address, with Open in browser and Stop.
+- `port_detect = "off"` turns the messages off.
+
+```toml
+[appearance]
+port_detect = "offer"   # off, offer or forward
+```
+
+Right-click a web link in a pane to open the link menu. The menu has Open in
+browser, Forward port for a link to a port of another machine, and Copy URL.
+
 ### The Ports list
 
 Press the leader, then <kbd>t</kbd>, then <kbd>P</kbd>, or run "Ports" in the
