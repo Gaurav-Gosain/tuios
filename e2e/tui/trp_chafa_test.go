@@ -402,7 +402,8 @@ func TestTRPChafaPictureAfterGIF(t *testing.T) {
 
 func chafaAnimation(frames []*image.RGBA, cols, rows, loops int) []byte {
 	var out bytes.Buffer
-	out.WriteString("\x1b[?25l" + strings.Repeat("\x1bD", rows))
+	out.WriteString("\x1b[?25l")
+	out.WriteString(strings.Repeat("\x1bD", rows))
 	fmt.Fprintf(&out, "\x1b[%dA\x1b[s", rows)
 	for i := range loops * len(frames) {
 		img := frames[i%len(frames)]

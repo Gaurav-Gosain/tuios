@@ -123,6 +123,11 @@ type Markdown struct {
 	tab     *cell.Table
 	view    cell.Rect
 	pending bool
+	first   int
+	fitIn   int
+	fitH    int
+	fitTo   int
+	sel     mdSelect
 }
 
 type mdStyleKey struct {
@@ -172,6 +177,18 @@ func (m *Markdown) Size(f *ui.Frame, w, h int) (cw, ch int) {
 		}
 	}
 	return min(w, max(cw, 1)), min(h, m.height)
+}
+
+func (m *Markdown) fit(f *ui.Frame, r cell.Rect) {
+	m.parse()
+	if m.laidOut && m.fitIn == r.W && m.fitH == r.H && m.laidW == m.fitTo {
+		return
+	}
+	m.layout(f, max(1, r.W))
+	if m.height > r.H && r.W > 1 {
+		m.layout(f, r.W-1)
+	}
+	m.fitIn, m.fitH, m.fitTo = r.W, r.H, m.laidW
 }
 
 func (m *Markdown) layout(f *ui.Frame, w int) {
@@ -547,11 +564,11 @@ func spansOf(atoms []mdAtom) []mdSpan {
 
 // Draw draws the text in r.
 func (m *Markdown) Draw(f *ui.Frame, r cell.Rect) {
-	if r.Empty() {
+	if r.Empty() || r.Intersect(f.ClipRect()).Empty() {
 		return
 	}
 	f.FillSlot(r, slotMd, 0)
-	m.layout(f, max(1, r.W-1))
+	m.fit(f, r)
 	if m.styles == nil || m.tab != f.Buf.Tab || m.tabGen != f.Buf.Tab.Gen() {
 		m.styles = make(map[mdStyleKey]uint16)
 		m.tab, m.tabGen = f.Buf.Tab, f.Buf.Tab.Gen()
@@ -569,7 +586,7 @@ func (m *Markdown) Draw(f *ui.Frame, r cell.Rect) {
 		m.reveal(r.H)
 	}
 	m.scroll.Draw(f, r, func(f *ui.Frame, v cell.Rect, first int) {
-		m.view = v
+		m.view, m.first = v, first
 		prev := f.Cut(v)
 		for i := range m.items {
 			it := &m.items[i]
@@ -578,6 +595,10 @@ func (m *Markdown) Draw(f *ui.Frame, r cell.Rect) {
 			}
 			m.drawItem(f, it, v.X, v.Y+it.y-first)
 		}
+		if m.sel.on || m.sel.press.Held {
+			m.keepRows(f, v.Intersect(f.ClipRect()), first+max(f.ClipRect().Y-v.Y, 0))
+		}
+		m.drawSelection(f, v, first)
 		f.Restore(prev)
 	})
 	m.report(f, r)
@@ -719,6 +740,16 @@ func (m *Markdown) Update(ev ui.Event) ui.Action {
 	m.parse()
 	switch ev.Kind {
 	case ui.KeyEvent:
+		if m.sel.on {
+			switch {
+			case ev.Is("ctrl+c"):
+				text, _ := m.Selection()
+				return ui.Action{Kind: ui.Copy, Text: text}
+			case ev.Is("esc"):
+				m.sel.on = false
+				return ui.Action{Kind: ui.Handled}
+			}
+		}
 		if !m.Focused {
 			return ui.Action{}
 		}
@@ -755,7 +786,13 @@ func (m *Markdown) Update(ev ui.Event) ui.Action {
 				}
 			}
 		}
-		return m.scroll.Update(ev)
+		if a := m.scroll.Update(ev); a.Used() {
+			return a
+		}
+		if a, ok := m.selectMouse(mo); ok {
+			return a
+		}
+		return ui.Action{}
 	}
 	return ui.Action{}
 }
