@@ -62,6 +62,7 @@ replace tuios.dev/trp v0.0.0-20261221141103-ba10012f9756 => ./trp
 replace (
 	tuios.dev/loom v0.0.0-20261221122710-070cba3c4b79 => ./loom
 	tuios.dev/loom v0.0.0-20261221173719-4ba9769037a3 => ./loom
+	tuios.dev/loom v0.0.0-20261221174009-a09d47624467 => ./loom
 )
 
 replace (
@@ -77,4 +78,5 @@ replace (
 replace (
 	tuios.dev/ui/cli v0.0.0-20261221122713-2dd6cdf18b1d => ./ui/cli
 	tuios.dev/ui/cli v0.0.0-20261221173719-4ba9769037a3 => ./ui/cli
+	tuios.dev/ui/cli v0.0.0-20261221174009-a09d47624467 => ./ui/cli
 )
