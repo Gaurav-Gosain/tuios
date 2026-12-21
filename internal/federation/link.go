@@ -906,10 +906,40 @@ func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessa
 		l.mu.Unlock()
 		return raw, nil
 	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	var remote *RemoteError
+	switch {
+	case errors.As(err, &remote):
+	case errors.Is(err, context.Canceled):
+		l.replaceControlStream(c)
+	default:
 		l.controlStreamFailed(c)
 	}
 	return raw, err
+}
+
+func (l *link) replaceControlStream(failed *caller) bool {
+	l.mu.Lock()
+	m := l.mux
+	if l.ctrl != failed {
+		l.mu.Unlock()
+		return true
+	}
+	l.mu.Unlock()
+	if m == nil {
+		return false
+	}
+	s, err := m.openStream(0, StreamOpen{})
+	if err != nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ctrl != failed {
+		_ = s.Close()
+		return true
+	}
+	l.ctrl = newCaller(s)
+	return true
 }
 
 const maxControlFailures = 3
@@ -926,21 +956,14 @@ func (l *link) controlStreamFailed(failed *caller) {
 	l.mu.Unlock()
 
 	if m != nil && failures < maxControlFailures && m.alive(l.opts.linkQuietLimit) {
-		if s, err := m.openStream(0, StreamOpen{}); err == nil {
-			l.mu.Lock()
-			if l.ctrl == failed {
-				l.ctrl = newCaller(s)
-				l.mu.Unlock()
-				l.logf("host %s: a listing did not answer in time. The link is still carrying traffic, so it is kept and the control stream is replaced.", l.host.Name)
-				return
-			}
-			l.mu.Unlock()
-			_ = s.Close()
+		if l.replaceControlStream(failed) {
+			l.logf("host %s: a listing did not answer in time. The link is still carrying traffic, so it is kept and the control stream is replaced.", l.host.Name)
 			return
 		}
 	}
 
 	if r := resumerOf(m); r != nil && r.Down() < resumeGrace {
+		l.replaceControlStream(failed)
 		return
 	}
 	l.mu.Lock()

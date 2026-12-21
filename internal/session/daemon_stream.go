@@ -372,6 +372,10 @@ var statePushTestHold = sync.OnceValue(func() time.Duration {
 	return min(testknob.Millis("state_push_hold_ms"), time.Minute)
 })
 
+var slowPaneState = sync.OnceValue(func() time.Duration {
+	return min(testknob.Millis("slow_pane_state_ms"), time.Minute)
+})
+
 func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payload any) error {
 	msg, err := NewMessage(msgType, payload)
 	if err != nil {

@@ -362,3 +362,42 @@ func TestALinkKeepsAnAttachWhileAListingTimesOut(t *testing.T) {
 		t.Errorf("ASSERTION: the link is %q after a listing timed out, want up", r.Status)
 	}
 }
+
+// TestAListingTheCallerGaveUpOnDoesNotEndListings is the stale rail of
+// 2026-12-21: one listing whose caller went away closed the control stream,
+// and every listing after it failed at once with "the link stream is closed"
+// while the heartbeat kept the host up. The rail showed sessions two hours old.
+func TestAListingTheCallerGaveUpOnDoesNotEndListings(t *testing.T) {
+	hang := make(chan struct{})
+	stub := startStubDaemon(t, func(verb string, _ json.RawMessage) (any, *RemoteError) {
+		switch verb {
+		case "hello":
+			return Handshake{Protocol: 1, MinProtocol: 1, DaemonVersion: "1.0.0"}, nil
+		case "list-sessions":
+			return map[string]any{"ok": true}, nil
+		}
+		<-hang
+		return nil, &RemoteError{Code: "internal", Message: "test over"}
+	})
+	t.Cleanup(func() { close(hang) })
+	m := managerFor(t, testOptions(proxyDialer(t, stub)), Host{Name: "build", Addr: "unused"})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if r := m.Reports(ctx)[0]; r.Status != StatusUp {
+		t.Fatalf("status is %q (%s), want up", r.Status, r.Reason)
+	}
+	if _, err := m.Call(ctx, "build", "list-sessions", nil); err != nil {
+		t.Fatalf("the first listing failed: %v", err)
+	}
+
+	gone, leave := context.WithCancel(ctx)
+	time.AfterFunc(100*time.Millisecond, leave)
+	if _, err := m.Call(gone, "build", "slow-listing", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the listing the caller left returned %v, want context.Canceled", err)
+	}
+
+	if _, err := m.Call(ctx, "build", "list-sessions", nil); err != nil {
+		t.Fatalf("ASSERTION: a listing after one the caller gave up on failed: %v", err)
+	}
+}
