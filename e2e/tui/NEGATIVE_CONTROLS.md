@@ -23261,3 +23261,21 @@ The unit tests `TestHostileFileNeedsApproval` and `TestChangeBetweenViewAndAppro
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^(TestDirEnvNeedsApproval|TestSpawnHookChangesTheShell)$' .
 ```
+
+## Quick look keeps the picture through a zoom
+
+`TestQuickLookZoomKeepsThePicture` opens a 2400x1600 picture in quick look on
+a kitty host, zooms it in wheel steps, drags it, fits it and zooms with + and
+-. It replays the host bytes and counts the placed pictures at the end of each
+synchronized update.
+
+| Control | Fails at | Result |
+|---------|----------|--------|
+| `quickLookKeepShown` returns the new key unchanged, as on main | "a frame after the zoom showed no picture: frame 28 of 47" | **caught** |
+| this branch | 5 of 5 runs pass | passes |
+
+The unit test `TestQuickLookKeepsThePictureThroughASharpRead` fails on the same
+control at "the view placed a key with no pixels".
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookZoomKeepsThePicture$' -v .`.

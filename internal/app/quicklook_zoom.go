@@ -370,6 +370,27 @@ func (m *OS) quickLookZoomPic(img *composer.Image, cols, rows int, v quickLookZo
 	return quickLookPic{ok: true, key: k, x: v.x, y: v.y, cols: v.cols, rows: v.rows, crop: v.crop}
 }
 
+type quickLookShown struct {
+	key    previewKey
+	target quickLookTarget
+	page   int
+	ok     bool
+}
+
+func (m *OS) quickLookKeepShown(r *quickLookResult, pic quickLookPic) quickLookPic {
+	ql := &m.quickLook
+	p := m.replyPreviewer()
+	if p.ready(pic.key) {
+		ql.shown = quickLookShown{key: pic.key, target: r.target, page: r.page, ok: true}
+		return pic
+	}
+	s := ql.shown
+	if s.ok && s.target == r.target && s.page == r.page && ql.playOf() == nil && p.ready(s.key) {
+		pic.key = s.key
+	}
+	return pic
+}
+
 func (m *OS) quickLookZoomPrepare(innerW, bodyH int) tea.Cmd {
 	ql := &m.quickLook
 	if ql.zoom.scale <= 0 {

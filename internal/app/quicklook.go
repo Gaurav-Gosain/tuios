@@ -137,6 +137,7 @@ type quickLookState struct {
 	files                         bool
 	box                           overlay.Rect
 	pic                           quickLookPic
+	shown                         quickLookShown
 	zoom                          quickLookZoom
 	pageWant                      int
 	pageHeld                      []*quickLookResult
@@ -338,6 +339,7 @@ func (m *OS) dropQuickLook() {
 	ql.wrapSet = false
 	ql.box = overlay.Rect{}
 	ql.pic = quickLookPic{}
+	ql.shown = quickLookShown{}
 	ql.quickLookZoomReset()
 	ql.mdLines = nil
 	ql.framed = quickLookFrame{}
@@ -1270,10 +1272,10 @@ func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, 
 		if g, ok := m.quickLookZoomGeomAt(w, h); ok {
 			z := &m.quickLook.zoom
 			v, _, _ := g.view(z.scale, z.ox, z.oy)
-			return m.quickLookZoomPic(r.img, cols, rows, v)
+			return m.quickLookKeepShown(r, m.quickLookZoomPic(r.img, cols, rows, v))
 		}
 	}
-	return quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows}
+	return m.quickLookKeepShown(r, quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows})
 }
 
 func quickLookMeta(r *quickLookResult) string {
