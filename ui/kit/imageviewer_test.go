@@ -101,8 +101,13 @@ func TestImageViewerAlwaysPlacesThePicture(t *testing.T) {
 			f.End()
 			n++
 			pics := f.Pictures()
-			if len(pics) != 1 {
-				t.Fatalf("ASSERTION: frame %d placed %d pictures, want 1", n, len(pics))
+			if len(pics) == 0 {
+				t.Fatalf("ASSERTION: frame %d placed 0 pictures, want 1", n)
+			}
+			for _, q := range pics[1:] {
+				if q.Key != pics[0].Key || q.Rect != pics[0].Rect {
+					t.Fatalf("ASSERTION: frame %d placed two different pictures: %+v and %+v", n, pics[0], q)
+				}
 			}
 			p := pics[0]
 			if p.Image == nil || p.Image.Bounds().Empty() || p.Clip.Empty() || p.Key == "" {
@@ -233,7 +238,7 @@ func TestImageViewerReadout(t *testing.T) {
 	v := &ImageViewer{Picture: grid(1600, 900), Focused: true}
 	v.Draw(f, viewerBox)
 	for _, c := range []struct{ key, want string }{
-		{"", "Fit 25%"}, {"1", "1:1"}, {"f", "Fill 31%"}, {"0", "Fit 25%"}, {"+", "38%"},
+		{"", "Fit 25%"}, {"1", "1:1"}, {"f", "Fill 33%"}, {"0", "Fit 25%"}, {"+", "38%"},
 	} {
 		if c.key != "" {
 			v.Update(ui.Key(c.key))
@@ -250,27 +255,59 @@ func TestImageViewerReadout(t *testing.T) {
 }
 
 // TestImageViewerKeepsTheReadoutClear zooms until the picture fills the box
-// and checks that no picture covers the readout row.
+// and checks that the picture fills the bottom row up to the readout chip,
+// and that no picture covers the chip.
 func TestImageViewerKeepsTheReadoutClear(t *testing.T) {
 	f := viewerFrame(t, motion.Off)
-	v := &ImageViewer{Picture: grid(1600, 900)}
+	v := &ImageViewer{Picture: grid(1600, 900), Focused: true}
 	v.Draw(f, viewerBox)
-	for range 4 {
+	for range 5 {
 		v.Update(ui.Key("+"))
 	}
-	v.Focused = true
-	v.Update(ui.Key("+"))
 	next(f, f.Now.Add(time.Second))
 	v.Draw(f, viewerBox)
 	f.End()
-	foot := viewerBox.Y + viewerBox.H - 1
+	chip := v.hole
+	if chip.Empty() {
+		t.Fatal("the zoomed viewer drew no readout chip")
+	}
+	bottom := viewerBox.Y + viewerBox.H - 1
+	coversBottom := false
 	for _, p := range f.Pictures() {
-		if p.Clip.Y+p.Clip.H > foot {
-			t.Fatalf("ASSERTION: a picture clipped to %+v covers the readout row %d", p.Clip, foot)
+		if !p.Clip.Intersect(chip).Empty() {
+			t.Fatalf("ASSERTION: a picture clipped to %+v covers the readout chip %+v", p.Clip, chip)
+		}
+		if p.Clip.Y+p.Clip.H-1 >= bottom && p.Clip.X == viewerBox.X {
+			coversBottom = true
 		}
 	}
-	if row := rowText(f, foot); !strings.Contains(row, v.Readout()) {
-		t.Fatalf("the readout row %q does not show %q", row, v.Readout())
+	if !coversBottom {
+		t.Fatalf("ASSERTION: the zoomed picture stops short of the bottom row %d: %+v", bottom, f.Pictures())
+	}
+	if row := rowText(f, chip.Y); !strings.Contains(row, v.Readout()) {
+		t.Fatalf("the chip row %q does not show %q", row, v.Readout())
+	}
+}
+
+// TestImageViewerReadoutFollowsThePicture starts a zoom at full motion and
+// checks that the chip shows the zoom on screen, not the zoom the motion
+// ends at.
+func TestImageViewerReadoutFollowsThePicture(t *testing.T) {
+	f := viewerFrame(t, motion.Full)
+	v := &ImageViewer{Picture: grid(1600, 900), Focused: true}
+	v.Draw(f, viewerBox)
+	f.End()
+	v.Update(ui.Key("1"))
+	next(f, f.Now.Add(16*time.Millisecond))
+	v.Draw(f, viewerBox)
+	f.End()
+	if row := rowText(f, v.hole.Y); strings.Contains(row, "1:1") {
+		t.Fatalf("ASSERTION: the first frame of a zoom to 1:1 already shows 1:1 over a smaller picture: %q", row)
+	}
+	next(f, f.Now.Add(time.Second))
+	v.Draw(f, viewerBox)
+	if row := rowText(f, v.hole.Y); !strings.Contains(row, "1:1") {
+		t.Fatalf("the zoom ended without 1:1 on the chip: %q", row)
 	}
 }
 

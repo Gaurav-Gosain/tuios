@@ -13,8 +13,7 @@ import (
 )
 
 var (
-	slotViewer        = ui.DefineSlot("viewer", ui.Spec{Fg: ui.Faint, Bg: ui.Down})
-	slotViewerReadout = ui.DefineSlot("viewer.readout", ui.Spec{Fg: ui.Muted, Bg: ui.Down})
+	slotViewer = ui.DefineSlot("viewer", ui.Spec{Fg: ui.Faint, Bg: ui.Down})
 )
 
 // ImageViewer shows a picture that a person can zoom into and move around.
@@ -22,12 +21,13 @@ var (
 // it with kitty graphics, sixel or iTerm2 images on a host that shows
 // pixels, and with block glyphs on any other.
 //
-// The wheel zooms around the pointer. A drag moves a zoomed picture, and a
+// The wheel zooms around the pointer. A drag moves a zoomed picture. A
 // double click goes between the fit and one picture pixel to one screen
-// pixel. Keys, when focused: + and - zoom, 0 fits, f fills the box, 1 shows
-// the picture at its own size, and the arrows or h, j, k and l move it. A
-// zoom moves smoothly when motion is full and jumps at any other level. A
-// readout in the corner shows the zoom.
+// pixel, or a closer zoom when the fit is already larger than that. Keys,
+// when focused: + and - zoom, 0 fits, f fills the box, 1 shows the picture
+// at its own size, and the arrows or h, j, k and l move it. A zoom moves
+// smoothly when motion is full and jumps at any other level. A chip in the
+// corner shows the zoom on screen.
 type ImageViewer struct {
 	ID   hit.ID
 	Name string
@@ -47,16 +47,18 @@ type ImageViewer struct {
 	// NoReadout hides the zoom readout.
 	NoReadout bool
 
-	im     Image
-	synced bool
-	box    cell.Rect
-	area   cell.Rect
-	geom   ZoomBox
-	shown  Zoom
-	anim   viewerAnim
-	region viewerRegion
-	now    time.Time
-	smooth bool
+	im       Image
+	synced   bool
+	box      cell.Rect
+	area     cell.Rect
+	hole     cell.Rect
+	chipText string
+	geom     ZoomBox
+	shown    Zoom
+	anim     viewerAnim
+	region   viewerRegion
+	now      time.Time
+	smooth   bool
 }
 
 type viewerAnim struct {
@@ -112,11 +114,13 @@ func (v *ImageViewer) Err() error { return v.im.err }
 
 // Readout is the zoom as the corner shows it: "Fit 25%", "Fill 60%",
 // "1:1" or a percent of the picture's own size.
-func (v *ImageViewer) Readout() string {
+func (v *ImageViewer) Readout() string { return v.readoutOf(&v.Zoom) }
+
+func (v *ImageViewer) readoutOf(z *Zoom) string {
 	if !v.geom.Ok() {
 		return ""
 	}
-	s := v.Zoom.Scale
+	s := z.Scale
 	switch {
 	case s <= 0:
 		return "Fit " + ZoomPercent(v.geom.FitScale())
@@ -246,7 +250,11 @@ func (v *ImageViewer) mouse(m ui.Mouse) ui.Action {
 		if v.Zoom.Zoomed() {
 			return v.zoomTo(0, m.X, m.Y)
 		}
-		return v.zoomTo(max(1, v.geom.FitScale()*ZoomStep*ZoomStep), m.X, m.Y)
+		target := 1.0
+		if fit := v.geom.FitScale(); fit >= 1 {
+			target = fit * ZoomStep * ZoomStep
+		}
+		return v.zoomTo(target, m.X, m.Y)
 	case m.Action == ui.Press && m.Button == ui.Left && over:
 		if v.Zoom.Zoomed() {
 			v.Zoom.Press(m.X, m.Y)
@@ -283,12 +291,7 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 		im.drawAlt(f, r)
 		return
 	}
-	full := r
-	if !v.NoReadout && r.H >= 3 {
-		r.H--
-	}
 	v.box = r
-	defer v.drawFooter(f, full, r)
 	cw, ch := f.CellSize()
 	v.geom = ZoomBox{PicW: float64(im.w), PicH: float64(im.h), Cols: r.W, Rows: r.H, CellW: cw, CellH: ch}
 	switch {
@@ -301,6 +304,8 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	z := v.current(f)
 	v.shown = z
+	v.hole = v.chip(f, r, &z)
+	defer v.drawChip(f)
 	view := v.geom.ViewOf(&z)
 	dst := cell.Rect{X: r.X + view.X, Y: r.Y + view.Y, W: view.Cols, H: view.Rows}
 	src := image.Rect(int(view.SrcX), int(view.SrcY),
@@ -320,7 +325,7 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 		s, _, _ := v.geom.Now(&z)
 		if v.anim.on {
 			if !v.scaleRegion(f, c.frames[frame], frame, s, view, dst, r) {
-				f.Picture(ui.Picture{Rect: dst, Clip: r, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
+				v.place(f, ui.Picture{Rect: dst, Clip: r, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
 			}
 		} else {
 			v.placeRegion(f, c.frames[frame], frame, s, view, dst, r)
@@ -350,7 +355,7 @@ func (v *ImageViewer) scaleRegion(f *ui.Frame, pic image.Image, frame int, s flo
 	if rect.W <= 0 || rect.H <= 0 || rect.W > maxScaledCells || rect.H > maxScaledCells {
 		return false
 	}
-	f.Picture(ui.Picture{Rect: rect, Clip: dst.Intersect(clip), Image: crop(pic, g.src), Key: v.im.key(frame, g.src), Fit: ui.FitStretch})
+	v.place(f, ui.Picture{Rect: rect, Clip: dst.Intersect(clip), Image: crop(pic, g.src), Key: v.im.key(frame, g.src), Fit: ui.FitStretch})
 	return true
 }
 
@@ -368,7 +373,7 @@ func (v *ImageViewer) placeRegion(f *ui.Frame, pic image.Image, frame int, s flo
 		cy = int(math.Round((view.SrcY - g.y0) * s / ch))
 	}
 	key := v.im.key(frame, g.src)
-	f.Picture(ui.Picture{Rect: cell.Rect{X: dst.X - cx, Y: dst.Y - cy, W: g.cols, H: g.rows}, Clip: dst.Intersect(clip),
+	v.place(f, ui.Picture{Rect: cell.Rect{X: dst.X - cx, Y: dst.Y - cy, W: g.cols, H: g.rows}, Clip: dst.Intersect(clip),
 		Image: crop(pic, g.src), Key: key, Fit: ui.FitStretch})
 }
 
@@ -402,24 +407,46 @@ func (v *ImageViewer) hitRegion(f *ui.Frame, r cell.Rect, cur hit.Cursor) {
 	}
 }
 
-func (v *ImageViewer) drawFooter(f *ui.Frame, full, pic cell.Rect) {
-	if full.H == pic.H {
+func (v *ImageViewer) chip(f *ui.Frame, r cell.Rect, z *Zoom) cell.Rect {
+	if v.NoReadout {
+		return cell.Rect{}
+	}
+	v.chipText = v.readoutOf(z)
+	w := BadgeWidth(f, v.chipText)
+	if v.chipText == "" || r.W < w+4 || r.H < 3 {
+		return cell.Rect{}
+	}
+	return cell.Rect{X: r.X + r.W - w - 1, Y: r.Y + r.H - 2, W: w, H: 1}
+}
+
+func (v *ImageViewer) drawChip(f *ui.Frame) {
+	if v.hole.Empty() {
 		return
 	}
-	y := full.Y + full.H - 1
-	text := v.Readout()
-	w := ui.Width(text)
-	if text == "" || full.W < w+2 {
+	tone := ui.Neutral
+	if v.Focused {
+		tone = ui.Accent
+	}
+	Badge(f, v.hole.X, v.hole.Y, v.chipText, tone)
+}
+
+func (v *ImageViewer) place(f *ui.Frame, p ui.Picture) {
+	c := p.Rect.Intersect(p.Clip)
+	if v.hole.Intersect(c).Empty() {
+		f.Picture(p)
 		return
 	}
-	st := f.Style(slotViewerReadout, 0)
-	f.Text(full.X+full.W-w-1, y, text, st, w)
-	if !v.Focused {
-		return
-	}
-	hint := "+ - zoom · 0 fit · arrows move"
-	if hw := ui.Width(hint); full.W >= hw+w+4 {
-		f.Text(full.X+1, y, hint, f.Style(slotImageRing, 0), hw)
+	h := v.hole.Intersect(c)
+	for _, part := range [...]cell.Rect{
+		{X: c.X, Y: c.Y, W: c.W, H: h.Y - c.Y},
+		{X: c.X, Y: h.Y + h.H, W: c.W, H: c.Y + c.H - h.Y - h.H},
+		{X: c.X, Y: h.Y, W: h.X - c.X, H: h.H},
+		{X: h.X + h.W, Y: h.Y, W: c.X + c.W - h.X - h.W, H: h.H},
+	} {
+		if part.W > 0 && part.H > 0 {
+			p.Clip = part
+			f.Picture(p)
+		}
 	}
 }
 
