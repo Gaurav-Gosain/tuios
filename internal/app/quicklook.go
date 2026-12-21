@@ -182,6 +182,10 @@ type quickLookState struct {
 	runGen                        int
 	runCancel                     context.CancelFunc
 	runProbed                     bool
+	play                          *quickLookPlay
+	playGen                       int
+	playBtn                       quickLookBarBox
+	caret                         quickLookCaret
 }
 
 type quickLookFrame struct {
@@ -761,8 +765,8 @@ func (m *OS) quickLookPicture() tea.Cmd {
 		return nil
 	}
 	innerW, bodyH := m.quickLookSize()
-	_, _, cols, rows := m.quickLookPicBox(r.img, innerW, bodyH)
-	cmd := m.quickLookPrepare(r.img, cols, rows)
+	_, _, cols, rows := m.quickLookPicBox(m.quickLookBoxImage(r.img), innerW, bodyH)
+	cmd := tea.Batch(m.quickLookPrepare(r.img, cols, rows), m.quickLookPlayPrepare(cols, rows))
 	if p := m.replyPreviewer(); p.Mode() == composer.PreviewPixels {
 		cmd = tea.Batch(cmd, m.quickLookZoomPrepare(innerW, bodyH))
 	}
@@ -779,7 +783,7 @@ func (m *OS) quickLookPicture() tea.Cmd {
 
 func (m *OS) quickLookPrepare(img *composer.Image, cols, rows int) tea.Cmd {
 	p := m.replyPreviewer()
-	k := pixelsKey(img, cols, rows)
+	k := m.quickLookPixelsKey(img, cols, rows)
 	if p.Mode() == composer.PreviewCells {
 		k = quickLookCellsKey(p, img, cols, rows)
 	}
@@ -819,6 +823,9 @@ func (m *OS) QuickLookMouseClick(x, y int) bool {
 		}
 		if cmd, ok := m.quickLookFolderClick(x, y); ok {
 			m.queueSidebarCmd(cmd)
+			return true
+		}
+		if m.quickLookPlayClick(x, y) {
 			return true
 		}
 		if !m.quickLookRulerClick(x, y) {
@@ -977,6 +984,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) quickLookPic {
 	ql := &m.quickLook
 	ql.textW = 0
+	ql.caret = quickLookCaret{}
 	ql.ruler = quickLookRuler{}
 	ql.mdPics = ql.mdPics[:0]
 	pal := l.pal
@@ -1015,14 +1023,20 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	}
 	meta := quickLookMeta(r)
 	right := []ckSeg{}
+	addRight := func(s ckSeg) {
+		if len(right) > 0 {
+			right = append(right, ckSeg{t: "· ", fg: pal.FgMute})
+		}
+		right = append(right, s, ckSeg{t: " "})
+	}
 	if ql.inside {
 		inside := "Inside the file"
 		if r := ql.res; r != nil && r.kind == "dir" {
 			inside = "Inside the folder"
 		}
-		right = append(right, ckSeg{t: inside, fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: " "})
+		addRight(ckSeg{t: inside, fg: pal.AccentBright, attrs: ckBold})
 	}
-	ql.pageBar = quickLookBarBox{}
+	ql.pageBar, ql.playBtn = quickLookBarBox{}, quickLookBarBox{}
 	if len(m.quickLookViews()) > 1 {
 		m.quickLookDrawTabs(c, pal, r, bodyTop, w)
 		bodyTop, bodyRows = bodyTop+2, max(bodyRows-2, 1)
@@ -1045,31 +1059,35 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	}
 	if r.table != nil {
 		if s := quickLookColumnsShown(r.table, ql.column, w); s != "" {
-			right = append(right, ckSeg{t: s, fg: pal.FgMute}, ckSeg{t: " "})
+			addRight(ckSeg{t: s, fg: pal.FgMute})
 		}
 	}
 	if quickLookPaged(r) {
-		right = append(right, ckSeg{t: quickLookPagePosition(r, ql.pageWant), fg: pal.Fg}, ckSeg{t: " "})
+		addRight(ckSeg{t: quickLookPagePosition(r, ql.pageWant), fg: pal.Fg})
 	}
 	if quickLookFilm(r) && r.atMs != ql.filmWant && !r.older && m.replyPreviewer().Mode() != composer.PreviewText {
-		right = append(right, ckSeg{t: "Reading", fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: "Reading", fg: pal.FgMute})
 	}
 	if quickLookHasBar(r) {
 		bodyRows = max(bodyRows-1, 1)
+		btn := ""
+		if m.quickLookPlays(r) {
+			btn = m.quickLookPlayGlyph()
+		}
 		switch {
 		case m.quickLookSearchRow():
 			quickLookDrawSearchRow(c, pal, ql, h-1, w)
 		case quickLookPaged(r):
-			quickLookDrawBar(c, pal, ql, quickLookUnit(r)+" "+strconv.Itoa(ql.pageWant), strconv.Itoa(r.pages), int64(ql.pageWant-1), int64(r.pages-1), h-1, w)
+			quickLookDrawBar(c, pal, ql, btn, quickLookUnit(r)+" "+strconv.Itoa(ql.pageWant), strconv.Itoa(r.pages), int64(ql.pageWant-1), int64(r.pages-1), h-1, w)
 		default:
-			quickLookDrawBar(c, pal, ql, quickLookClock(ql.filmWant), quickLookClock(r.durationMs), ql.filmWant, r.durationMs, h-1, w)
+			quickLookDrawBar(c, pal, ql, btn, quickLookClock(ql.filmWant), quickLookClock(r.durationMs), ql.filmWant, r.durationMs, h-1, w)
 		}
 	}
 	if pos := quickLookPosition(r, ql.scroll, bodyRows); pos != "" {
-		right = append(right, ckSeg{t: pos, fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: pos, fg: pal.FgMute})
 	}
 	if t.host != "" {
-		right = append(right, ckSeg{t: "on " + t.host, fg: pal.FgMute}, ckSeg{t: " "})
+		addRight(ckSeg{t: "on " + t.host, fg: pal.FgMute})
 	}
 	rx := c.textR(w, 0, right...)
 	if r.kind == "dir" {
@@ -1181,6 +1199,9 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 		marks := quickLookMDHeadMarks(ql.mdHeadAt, ql.mdHeadLevel, len(ql.mdLines), bodyRows)
 		m.drawQuickLookRuler(c, l, quickLookRuler{r: ckRuler{lines: len(ql.mdLines), start: from, marks: marks, track: true}}, w-1, bodyTop, bodyRows)
 		m.quickLookMDMarks(ql.mdLines, from, bodyRows, bodyTop)
+		if ql.mdCursorShown() {
+			m.drawQuickLookMDCursor(c, pal, 1, bodyTop, from, bodyRows, width)
+		}
 		ql.mdFrom = from
 	case "table":
 		quickLookDrawTable(c, pal, ql, r.table, bodyTop, bodyRows, w)
@@ -1225,7 +1246,7 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 
 func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, h int, center func(int, string, bool), mid int) quickLookPic {
 	p := m.replyPreviewer()
-	x, y, cols, rows := m.quickLookPicBox(r.img, w, h)
+	x, y, cols, rows := m.quickLookPicBox(m.quickLookBoxImage(r.img), w, h)
 	if m.quickLookStripShows(h) {
 		m.drawQuickLookStrip(c, w, h)
 	}
@@ -1252,7 +1273,7 @@ func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, 
 			return m.quickLookZoomPic(r.img, cols, rows, v)
 		}
 	}
-	return quickLookPic{ok: true, key: pixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows}
+	return quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows}
 }
 
 func quickLookMeta(r *quickLookResult) string {
@@ -1431,6 +1452,13 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		if quickLookHasDetails(ql) {
 			h = add(h, first(in("open_details")), "open details")
 		}
+		if m.quickLookPlays(ql.res) {
+			label := "play"
+			if ql.playing() {
+				label = "pause"
+			}
+			h = add(h, first(in("play_pause")), label)
+		}
 		if quickLookPaged(ql.res) {
 			unit := strings.ToLower(quickLookUnit(ql.res))
 			h = add(h, first(in("go_to")), "go to "+unit)
@@ -1451,9 +1479,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		}
 		if quickLookText(ql.res) {
 			h = add(h, first(in("find")), "search")
-			if ql.res.kind == "text" {
-				h = add(h, first(in("select_text")), "select")
-			}
+			h = add(h, first(in("select_text")), "select")
 			wrap := "wrap"
 			if ql.wrap {
 				wrap = "cut lines"
@@ -1463,9 +1489,11 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 			if ql.target.host == "" {
 				h = add(h, first(in("open_editor")), "editor")
 			}
-			if ql.res.kind == "text" {
-				h = add(h, first(in(config.ActionCopyMode)), "copy mode")
-			}
+			h = add(h, first(in(config.ActionCopyMode)), "copy mode")
+		}
+		if ql.res != nil && ql.res.kind == "markdown" {
+			h = add(h, first(in("select_text")), "select")
+			h = add(h, first(in(config.ActionCopyMode)), "copy mode")
 		}
 		h = add(h, pair(in, "line_down", "line_up"), "line")
 		h = add(h, pair(in, "half_down", "half_up"), "half page")
@@ -1523,6 +1551,20 @@ func (m *OS) QuickLookGoBack() {
 
 // QuickLookFullSize fills the area of the panes, or goes back.
 func (m *OS) QuickLookFullSize() { m.quickLook.full = !m.quickLook.full }
+
+// QuickLookOpenGIFForTest opens the preview on the row under the cursor as a
+// GIF of four frames, with no read. It reports false off a file row.
+func (m *OS) QuickLookOpenGIFForTest() bool {
+	t, ok := m.quickLookCursorTarget()
+	if !ok {
+		return false
+	}
+	t.name, t.path = "spin.gif", t.path+".gif"
+	ql := &m.quickLook
+	ql.open, ql.target, ql.pageWant = true, t, 1
+	ql.res = &quickLookResult{target: t, kind: "image", pages: 4, page: 1, width: 8, height: 8}
+	return true
+}
 
 // QuickLookOpenTextForTest opens the preview on the row under the cursor with
 // text as its result, with no read. It reports false off a file row.

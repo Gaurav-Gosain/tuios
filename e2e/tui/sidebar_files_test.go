@@ -2690,7 +2690,7 @@ func TestQuickLookMovesInAFilm(t *testing.T) {
 	if err := term.WaitFor(func(tuitest.Screen) bool { return len(hostPictures(t, []byte(out.String()))) == 1 }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: t did not hide the filmstrip: %v", err)
 	}
-	sendKeys(t, term, " ")
+	sendKeys(t, term, tuitest.Esc, tuitest.Esc)
 	if err := term.WaitFor(func(tuitest.Screen) bool { return len(hostPictures(t, []byte(out.String()))) == 0 }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: closing the preview did not take the frames down: %v", err)
 	}

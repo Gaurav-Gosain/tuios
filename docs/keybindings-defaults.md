@@ -243,6 +243,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `enter` | `open_details` | Preview: open the closed sections of a Markdown file, or the selected row of a folder |
 | `e` | `open_editor` | Preview: open the file in your editor, in a new pane |
 | `backspace` | `parent` | Preview: show the folder above, or the folder of the file |
+| `space` | `play_pause` | Preview: play a GIF or a film, or pause it |
 | `r` | `reveal_in_rail` | Preview: show this folder in the rail's files section |
 | `V` | `select_lines` | Preview: start copy mode at the cursor and select whole lines |
 | `v` | `select_text` | Preview: start copy mode at the cursor and select text |

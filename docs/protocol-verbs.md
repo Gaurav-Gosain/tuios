@@ -1787,6 +1787,9 @@ Make the preview of a file on this machine. An image comes scaled to max_px on i
 | `no_frame` | bool |  | `false` | Send only the film's facts. |
 | `format` | bool |  | `false` | Lay out a JSON file for reading. |
 | `details` | bool |  | `false` | Send the file's permissions, what git says of it, its diff and a PDF page's words, in place of the preview. |
+| `frames` | int |  |  | Send this many frames to play, at most 48: GIF frames from frame_from, or film frames from at_ms. |
+| `frame_from` | int |  |  | The first GIF frame to send, from 0. |
+| `fps` | int |  |  | The frames each second of a film, at most 30. |
 | `offset` | int |  |  | Send a window of a text file from this byte, whole lines only, in place of the preview. |
 | `limit` | int |  | `262144` | The most bytes in that window, at most 1 MiB. |
 | `find` | string |  |  | Look for this text in a text file, in place of the preview. Lower case ignores case. |
@@ -1830,6 +1833,10 @@ Make the preview of a file on this machine. An image comes scaled to max_px on i
 | `size` | int | The file's size. |
 | `mtime` | int | The file's modification time, Unix ms. |
 | `previewers` | []string | The names of this machine's quick look previewers that match the file, in order. Absent when none does. file-preview-run runs one. |
+| `frames` | []string | The frames to play, each a base64 picture. |
+| `delays` | []int | How long each frame shows, in milliseconds. |
+| `frame_from` | int | The number of the first GIF frame sent. |
+| `ended` | bool | The film ends before the frames asked for. |
 
 ```json
 {"id":1,"verb":"file-preview","params":{"path":"~/Pictures/cat.jpg","max_px":1200}}
