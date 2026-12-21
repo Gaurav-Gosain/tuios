@@ -21,7 +21,7 @@ func TestSettingsPanelHoldsItsPlaceAcrossTabs(t *testing.T) {
 
 	openSettings(t, term)
 	s := term.Screen()
-	strip, footer := findRow(s, "Appearance"), findRow(s, "esc close")
+	strip, footer := findRow(s, "Appearance"), findRow(s, "tab section")
 	if strip < 0 || footer < 0 {
 		t.Fatalf("the section strip or the footer is not on screen\n%s", term.Snapshot())
 	}
@@ -36,7 +36,7 @@ func TestSettingsPanelHoldsItsPlaceAcrossTabs(t *testing.T) {
 	if got := findRow(s, "Appearance"); got != strip {
 		t.Errorf("the section strip moved from row %d to row %d on a tab change\n%s", strip, got, term.Snapshot())
 	}
-	if got := findRow(s, "esc close"); got != footer {
+	if got := findRow(s, "tab section"); got != footer {
 		t.Errorf("the footer moved from row %d to row %d on a tab change\n%s", footer, got, term.Snapshot())
 	}
 
