@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -141,4 +142,126 @@ func TestReviewIsLive(t *testing.T) {
 	hint("esc drop")
 	until("the held change never landed once the note was dropped", func(s tuitest.Screen) bool { return screenHas(s, "+10 -6") })
 	frame("6-held-lands")
+}
+
+// TestReviewIsLiveInAFolderWithNoChange opens the review on a worktree whose
+// only change is at the top, then, from outside the client, edits a tracked
+// file deep in a folder that has no change yet, and then adds a file next to
+// it. Both must show up with no key pressed.
+//
+// How it could pass wrongly, written down first:
+//   - The diff could be read again on a timer. The header must say "live",
+//     and an idle client with the review open is held to the idle budget in
+//     TestIdleCostStaysLow ("live review").
+//   - The deep edit could show only because something else woke the watcher.
+//     Nothing at the top of the worktree changes after the open, and each
+//     step waits for its own file.
+//
+// Artifact: a frame of each step under artifactDir, as text, styled text
+// and PNG.
+func TestReviewIsLiveInAFolderWithNoChange(t *testing.T) {
+	base, repo := fanFixture(t)
+	put := func(dir, name, text string) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(repo, "main.go", "package main\n")
+	put(repo, "pkg/deep/util.go", "package deep\n\nfunc One() int { return 1 }\n")
+	testutil.Git(t, repo, "add", ".")
+	testutil.Git(t, repo, "commit", "-q", "-m", "tree")
+	session, path := reviewFanAt(t, base, repo, "folder")
+	put(path, "main.go", "package main\n\n// TOP-CHANGE\n")
+
+	term := attachIn(t, base, session, startOpts{cols: 140, rows: 36})
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the review never opened live", "Review", "TOP-CHANGE", "● live")
+	art := artifactDir(t)
+	frame := func(name string) {
+		t.Helper()
+		saveArtifact(t, term, art, name)
+		savePNG(t, term.Screen(), shot.XTermPalette(), art, name)
+	}
+	frame("1-open")
+	until := func(what string, ok func(tuitest.Screen) bool) {
+		t.Helper()
+		if err := term.WaitFor(ok, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: %v\n%s", what, err, term.Snapshot())
+		}
+	}
+
+	put(path, "pkg/deep/util.go", "package deep\n\nfunc One() int { return 11 }\n")
+	until("an edit in a folder with no change never reached the review", func(s tuitest.Screen) bool { return screenHas(s, "util.go", "+3 -1") })
+	frame("2-deep-edit")
+
+	put(path, "pkg/deep/extra.go", "package deep\n")
+	until("a new file in that folder never joined the list", func(s tuitest.Screen) bool { return screenHas(s, "extra.go", "+4 -1") })
+	frame("3-deep-new-file")
+}
+
+// TestReviewDropsItsCacheWhenIdle opens the review on a worktree with a long
+// file rewritten, closes it, and waits: the daemon keeps the file's old blob
+// and diff while the review is read, and drops them once no client has read
+// it for review_cache_idle_ms, so its memory goes back near where it was.
+//
+// How it could pass wrongly, written down first:
+//   - The review could never load the long file, so there is nothing to
+//     drop. The rewritten file's counts must be on screen before the close,
+//     and the daemon's memory must grow while it is open.
+//   - Memory could fall for another reason, such as the client detaching.
+//     The client stays attached the whole time.
+//
+// Artifact: the daemon's memory before, open and after, in rss.txt under
+// artifactDir.
+func TestReviewDropsItsCacheWhenIdle(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads the daemon's memory from /proc")
+	}
+	setKnobs(t, "review_cache_idle_ms=1500")
+	base, repo := fanFixture(t)
+	var old, now strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&old, "\tv%d := a*%d + b // step %d of the long file\n", i, i, i)
+		fmt.Fprintf(&now, "\tv%d := a*%d - b // stage %d of the long file\n", i, i, i)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "long.go"), []byte(old.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, repo, "add", ".")
+	testutil.Git(t, repo, "commit", "-q", "-m", "long")
+	session, path := reviewFanAt(t, base, repo, "idle")
+	if err := os.WriteFile(filepath.Join(path, "long.go"), []byte(now.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	term := attachIn(t, base, session, startOpts{cols: 140, rows: 36})
+	pid := daemonPID(t, base)
+	pause(t, "the daemon settles after the attach", time.Second)
+	before := rssOf(t, pid)
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the review never showed the long file", "long.go", "+20000 -20000")
+	open := rssOf(t, pid)
+	sendKeys(t, term, tuitest.Esc, tuitest.Esc)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !screenHas(s, "long.go") }, uiTimeout); err != nil {
+		t.Fatalf("esc did not close the review: %v\n%s", err, term.Snapshot())
+	}
+	var after int
+	const slack = 6 << 10
+	waitUntil(t, "the daemon's memory went back near where it was before the review", 15*time.Second, func() (bool, string) {
+		after = rssOf(t, pid)
+		return after <= before+slack, fmt.Sprintf("before %d KiB, open %d KiB, now %d KiB", before, open, after)
+	})
+	report := fmt.Sprintf("before %d KiB\nopen %d KiB\nafter %d KiB\n", before, open, after)
+	if err := os.WriteFile(filepath.Join(artifactDir(t), "rss.txt"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(report)
+	if open < before+slack {
+		t.Errorf("ASSERTION: the daemon's memory did not grow with the long file open: before %d KiB, open %d KiB", before, open)
+	}
 }

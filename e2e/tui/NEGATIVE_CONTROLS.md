@@ -23288,3 +23288,29 @@ The unit tests `TestHostileFileNeedsApproval` and `TestChangeBetweenViewAndAppro
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^(TestDirEnvNeedsApproval|TestSpawnHookChangesTheShell)$' .
 ```
+
+## The live review sees a first edit in any tracked folder
+
+The live review watched the top of the worktree, the git folders and the
+folders of files already in the diff. An edit in a folder with no change yet
+never woke it. `TestReviewIsLiveInAFolderWithNoChange` opens the review on a
+worktree changed only at the top, edits a tracked file in `pkg/deep` and then
+adds a file there, from outside the client.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client binary from main, which watches no tracked folder outside the diff | `TestReviewIsLiveInAFolderWithNoChange` | "an edit in a folder with no change never reached the review": the header stays at 1 file, +2 -0 | caught |
+
+## The daemon drops the review cache when no client reads the review
+
+`TestReviewDropsItsCacheWhenIdle` sets `review_cache_idle_ms=1500`, opens the
+review on a 20000-line file rewritten, closes it and reads the daemon's
+memory until it is back within 6 MiB of where it was before the open.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The daemon binary from main, which keeps no cache to drop | `TestReviewDropsItsCacheWhenIdle` | "the daemon's memory went back near where it was before the review": before 64472 KiB, open 74412 KiB, still 77276 KiB | caught |

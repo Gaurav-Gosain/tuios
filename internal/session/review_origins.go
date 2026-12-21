@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -24,25 +26,82 @@ type reviewOriginCache struct {
 const reviewOriginCacheMax = 512
 
 type reviewEngines struct {
-	mu sync.Mutex
-	m  map[string]*review.Engine
+	mu    sync.Mutex
+	m     map[string]*reviewEngine
+	timer *time.Timer
 }
 
-const reviewEnginesMax = 16
+type reviewEngine struct {
+	eng  *review.Engine
+	used time.Time
+}
+
+const (
+	reviewEnginesMax = 16
+	reviewEngineIdle = 2 * time.Minute
+	reviewEngineFree = 4 << 20
+)
+
+func reviewEngineIdleFor() time.Duration {
+	if d := testknob.Millis("review_cache_idle_ms"); d > 0 {
+		return d
+	}
+	return reviewEngineIdle
+}
 
 func (r *reviewEngines) get(root, kind string) *review.Engine {
 	key := root + "\x00" + kind
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	now := time.Now()
 	if e := r.m[key]; e != nil {
-		return e
+		e.used = now
+		return e.eng
 	}
 	if r.m == nil || len(r.m) >= reviewEnginesMax {
-		r.m = map[string]*review.Engine{}
+		r.m = map[string]*reviewEngine{}
 	}
-	e := review.NewEngine()
+	e := &reviewEngine{eng: review.NewEngine(), used: now}
 	r.m[key] = e
-	return e
+	if r.timer == nil {
+		idle := reviewEngineIdleFor()
+		r.timer = time.AfterFunc(idle, func() { r.expire(idle) })
+	}
+	return e.eng
+}
+
+func (r *reviewEngines) expire(idle time.Duration) {
+	r.mu.Lock()
+	freed, next := 0, time.Duration(0)
+	now := time.Now()
+	for key, e := range r.m {
+		if left := idle - now.Sub(e.used); left > 0 {
+			if next == 0 || left < next {
+				next = left
+			}
+			continue
+		}
+		freed += e.eng.Bytes()
+		delete(r.m, key)
+	}
+	if next > 0 {
+		r.timer.Reset(next)
+	} else {
+		r.timer = nil
+	}
+	r.mu.Unlock()
+	if freed >= reviewEngineFree {
+		debug.FreeOSMemory()
+	}
+}
+
+func (r *reviewEngines) held() (engines, bytes int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.m {
+		bytes += e.eng.Bytes()
+	}
+	return len(r.m), bytes
 }
 
 func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDiffs {

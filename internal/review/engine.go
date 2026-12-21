@@ -29,15 +29,13 @@ import (
 //
 // One Engine serves one worktree. It is safe for concurrent use.
 type Engine struct {
-	mu        sync.Mutex
-	blobs     map[string][]byte
-	blobBytes int
-	names     map[string]string
-	files     map[string]*cachedFile
+	mu    sync.Mutex
+	cache lru
+	names map[string]string
 }
 
 const (
-	engineBlobMax  = 64 << 20
+	engineCacheMax = 32 << 20
 	engineNameMax  = 1 << 16
 	binaryProbe    = 8000
 	racyGap        = time.Second
@@ -46,7 +44,7 @@ const (
 
 // NewEngine returns an empty Engine.
 func NewEngine() *Engine {
-	return &Engine{blobs: map[string][]byte{}, names: map[string]string{}, files: map[string]*cachedFile{}}
+	return &Engine{cache: newLRU(engineCacheMax), names: map[string]string{}}
 }
 
 type fingerprint struct {
@@ -134,7 +132,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		changes = append(changes, change{path: p, untracked: true})
 	}
 
-	sides, err := e.readSides(ctx, top, changes, opt.Context)
+	sides, err := e.readSides(ctx, top, changes, opt.Context, lim.LinesPerFile)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +153,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	seen := map[string]bool{}
 	for _, i := range order {
 		c := changes[i]
-		f, lines, textLen := e.fileDiff(c, &sides[i], opt.Context)
+		f, lines, textLen := e.fileDiff(c, &sides[i], opt.Context, lim.LinesPerFile)
 		seen[c.path] = true
 		if f.Status == "" {
 			continue
@@ -308,11 +306,11 @@ type side struct {
 	readAt       time.Time
 }
 
-func cacheKey(c change, ctxLines int) string {
-	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines)
+func cacheKey(c change, ctxLines, maxLines int) string {
+	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines) + "\x00" + strconv.Itoa(maxLines)
 }
 
-func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines int) ([]side, error) {
+func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines, maxLines int) ([]side, error) {
 	sides := make([]side, len(changes))
 	now := time.Now()
 	var want []string
@@ -328,12 +326,12 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 		if !s.newOK {
 			s.newMode = ""
 		}
-		if cf := e.files[c.path]; cf != nil && cf.fp == s.fp && cf.key == cacheKey(c, ctxLines) && cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap {
+		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == cacheKey(c, ctxLines, maxLines) && cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap {
 			s.cached = cf
 			continue
 		}
 		if !isZeroOID(c.oldOID) {
-			if _, ok := e.blobs[c.oldOID]; !ok && !slices.Contains(want, c.oldOID) {
+			if _, ok := e.blob(c.oldOID); !ok && !slices.Contains(want, c.oldOID) {
 				want = append(want, c.oldOID)
 			}
 		}
@@ -363,7 +361,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 		if s.cached != nil || s.oldOK || isZeroOID(c.oldOID) {
 			continue
 		}
-		s.old, s.oldOK = e.blobs[c.oldOID]
+		s.old, s.oldOK = e.blob(c.oldOID)
 	}
 	e.mu.Unlock()
 	for i, c := range changes {
@@ -428,25 +426,37 @@ func isBinary(b []byte) bool {
 }
 
 func (e *Engine) putBlob(id string, b []byte) {
-	if len(b) > engineBlobMax/4 {
-		return
+	e.cache.put("b"+id, lruItem{size: len(b) + 64, blob: b})
+}
+
+func (e *Engine) blob(id string) ([]byte, bool) {
+	it := e.cache.get("b" + id)
+	if it == nil {
+		return nil, false
 	}
-	if e.blobBytes+len(b) > engineBlobMax {
-		clear(e.blobs)
-		e.blobBytes = 0
+	return it.blob, true
+}
+
+func (e *Engine) file(path string) *cachedFile {
+	if it := e.cache.get("f" + path); it != nil {
+		return it.file
 	}
-	if _, ok := e.blobs[id]; !ok {
-		e.blobs[id] = b
-		e.blobBytes += len(b)
-	}
+	return nil
+}
+
+// Bytes is about how much memory the Engine's caches hold.
+func (e *Engine) Bytes() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.cache.bytes
 }
 
 func (e *Engine) prune(seen map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for p := range e.files {
-		if !seen[p] {
-			delete(e.files, p)
+	for key := range e.cache.byKey {
+		if p, ok := strings.CutPrefix(key, "f"); ok && !seen[p] {
+			e.cache.remove(key)
 		}
 	}
 }
@@ -639,7 +649,7 @@ func similarity(a, b []byte) float64 {
 	return float64(2*common) / float64(len(la)+len(lb))
 }
 
-func (e *Engine) fileDiff(c change, s *side, ctxLines int) (File, int, int) {
+func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int) (File, int, int) {
 	if s.cached != nil {
 		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen
 	}
@@ -666,7 +676,7 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines int) (File, int, int) {
 		f.Binary = true
 		f.Hunks = nil
 	} else {
-		f.Added, f.Removed, f.Hunks, lines = diffText(s.old, s.new, ctxLines)
+		f.Added, f.Removed, f.Hunks, lines = diffText(s.old, s.new, ctxLines, maxLines)
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
 				textLen += len(l.raw) + 2
@@ -675,7 +685,8 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines int) (File, int, int) {
 	}
 	if s.newOK {
 		e.mu.Lock()
-		e.files[c.path] = &cachedFile{key: cacheKey(c, ctxLines), fp: s.fp, readAt: s.readAt, file: cloneFile(f), lines: lines, textLen: textLen}
+		cf := &cachedFile{key: cacheKey(c, ctxLines, maxLines), fp: s.fp, readAt: s.readAt, file: cloneFile(f), lines: lines, textLen: textLen}
+		e.cache.put("f"+c.path, lruItem{size: 256 + len(c.path) + textLen + 96*lines, file: cf})
 		e.mu.Unlock()
 	}
 	return f, lines, textLen
@@ -710,7 +721,7 @@ func textLines(b []byte) (lines, keys []string, noNewline bool) {
 	return lines, keys, noNewline
 }
 
-func diffText(old, new []byte, ctxLines int) (added, removed int, hunks []Hunk, lines int) {
+func diffText(old, new []byte, ctxLines, maxLines int) (added, removed int, hunks []Hunk, lines int) {
 	a, ka, aNoNL := textLines(old)
 	b, kb, bNoNL := textLines(new)
 	ra, rb := linediff.Changes(ka, kb)
@@ -737,9 +748,16 @@ func diffText(old, new []byte, ctxLines int) (added, removed int, hunks []Hunk, 
 			j++
 		}
 	}
-	hunks = []Hunk{}
+	spans := linediff.Hunks(ops, max(ctxLines, 0))
+	for _, h := range spans {
+		lines += len(h.Ops)
+	}
+	if maxLines > 0 && lines > maxLines {
+		return added, removed, nil, lines
+	}
+	hunks = make([]Hunk, 0, len(spans))
 	base := 0
-	for _, h := range linediff.Hunks(ops, max(ctxLines, 0)) {
+	for _, h := range spans {
 		start := base
 		for k := range ops[base:] {
 			if &ops[base+k] == &h.Ops[0] {
@@ -772,7 +790,6 @@ func diffText(old, new []byte, ctxLines int) (added, removed int, hunks []Hunk, 
 		}
 		hk.Header = hunkHeader(hk, funcLine(a, h.AStart-1))
 		hunks = append(hunks, hk)
-		lines += len(hk.Lines)
 	}
 	return added, removed, hunks, lines
 }
@@ -839,7 +856,7 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 				have[i] = true
 				continue
 			}
-			if b, ok := e.blobs[id]; ok {
+			if b, ok := e.blob(id); ok {
 				olds[i], have[i] = b, true
 				continue
 			}
@@ -900,7 +917,7 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		} else {
 			out.WriteString("+++ /dev/null\n")
 		}
-		_, _, hunks, _ := diffText(old, nb, 0)
+		_, _, hunks, _ := diffText(old, nb, 0, 0)
 		for _, h := range hunks {
 			fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 			for _, l := range h.Lines {
@@ -923,6 +940,6 @@ func (e *Engine) knownEmpty(name string) bool {
 	if !ok || id == "" {
 		return false
 	}
-	b, ok := e.blobs[id]
+	b, ok := e.blob(id)
 	return ok && len(b) == 0
 }

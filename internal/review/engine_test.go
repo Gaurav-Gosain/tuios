@@ -3,10 +3,10 @@ package review
 import (
 	"fmt"
 	"maps"
-	"slices"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -69,7 +69,11 @@ func compareWithGit(t *testing.T, opt Options, hunks bool) *Diff {
 	if got.TreeSHA != "" {
 		t.Fatal("the diff went through git, not the engine")
 	}
-	want, err := buildWithGit(ctx(t), opt, DefaultLimits)
+	lim := opt.Limits
+	if lim.Files <= 0 {
+		lim = DefaultLimits
+	}
+	want, err := buildWithGit(ctx(t), opt, lim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +131,8 @@ func TestEngineMatchesGit(t *testing.T) {
 		compareWithGit(t, Options{Dir: repo, Base: base, Context: c}, true)
 	}
 	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Paths: []string{"mod.go", "new"}}, true)
+	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Limits: Limits{Files: 400, Bytes: 2 << 20, LinesPerFile: 4}}, true)
+	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Limits: Limits{Files: 3, Bytes: 2 << 20, LinesPerFile: 100}}, true)
 
 	unstaged, err := IndexOptions(ctx(t), repo, IndexUnstaged)
 	if err != nil {
@@ -264,13 +270,13 @@ func TestEngineReusesUnchangedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.Files[0].Hunks[0].Lines[0].Origin = 9
-	cached := e.files["b.txt"]
+	cached := e.file("b.txt")
 	write(t, repo, "a.txt", "a\nA\nAA\n")
 	second, err := Build(ctx(t), opt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.files["b.txt"] != cached {
+	if cached == nil || e.file("b.txt") != cached {
 		t.Error("b.txt was diffed again though it did not change")
 	}
 	if a := fileOf(t, second, "a.txt"); a.Added != 2 {
@@ -278,5 +284,24 @@ func TestEngineReusesUnchangedFiles(t *testing.T) {
 	}
 	if second.Files[0].Hunks[0].Lines[0].Origin != 0 {
 		t.Error("the second read shares lines with the first")
+	}
+}
+
+// TestEngineCacheStaysUnderItsCap: the blobs and diffs an Engine keeps never
+// add up to more than its cap, the oldest going first.
+func TestEngineCacheStaysUnderItsCap(t *testing.T) {
+	c := newLRU(1000)
+	for i := range 100 {
+		c.put(fmt.Sprintf("b%d", i), lruItem{size: 90})
+		if c.bytes > 1000 {
+			t.Fatalf("after %d puts the cache holds %d bytes, over its cap of 1000", i+1, c.bytes)
+		}
+	}
+	if c.get("b0") != nil || c.get("b99") == nil {
+		t.Error("the cache dropped the newest item, or kept the oldest")
+	}
+	c.put("big", lruItem{size: 400})
+	if c.get("big") != nil {
+		t.Error("the cache kept an item larger than a quarter of its cap")
 	}
 }
