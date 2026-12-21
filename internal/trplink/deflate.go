@@ -8,9 +8,6 @@ import (
 	"sync"
 )
 
-// deflateLevel 2 measured within 4% of zstd's fastest level on chafa
-// frames and photos, at about 1.5x its encode time, without the 418 KB a
-// zstd package adds to the binary.
 const deflateLevel = 2
 
 var deflateWriters = sync.Pool{New: func() any {

@@ -68,8 +68,6 @@ func twoWorkspaces(t *testing.T, term *tuitest.Terminal) {
 	}
 	waitDockWorkspace(t, term, 2)
 	newWindow(t, term)
-	// The new shell's first prompt is output: if it lands after the switch
-	// back, workspace 2 takes the activity marker.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "│$")
 	}, uiTimeout); err != nil {
