@@ -58,14 +58,14 @@ func Chrome(title, field, tabs, hints, boxed bool) int {
 // BodyY is the row the body starts on.
 func BodyY(title, field, tabs, boxed bool) int {
 	t := 0
-	if title {
+	if title && !titleInEdge(boxed) {
 		t = 1
 	}
 	y := 2 + 2*t
 	if field {
 		y = 6 + t
 	}
-	return y + tabRows(tabs) - edge(boxed)
+	return y + tabRows(tabs) - edge(boxed) + protoAir()
 }
 
 func tabRows(tabs bool) int {
@@ -77,9 +77,20 @@ func tabRows(tabs bool) int {
 
 func foot(hints, boxed bool) int {
 	if hints {
-		return 3 - edge(boxed)
+		return 3 - edge(boxed) + protoAir()
 	}
-	return 2 - edge(boxed)
+	return 2 - edge(boxed) + protoAir()
+}
+
+func protoAir() int {
+	if chromekit.CurrentLook().Pad == token.PadRoomy {
+		return 1
+	}
+	return 0
+}
+
+func titleInEdge(boxed bool) bool {
+	return boxed && chromekit.CurrentLook().Title == token.TitleEdge
 }
 
 func edge(boxed bool) int {
@@ -92,23 +103,26 @@ func edge(boxed bool) int {
 // Boxed reports whether panels draw a frame: with frame_panels on, and at 16
 // colours, where a fill alone does not set a panel apart.
 func Boxed(pal chromekit.Palette) bool {
+	if chromekit.CurrentLook().Framed() {
+		return true
+	}
 	return pal.Framed || theme.Depth() == chromekit.Depth16
 }
 
 // FieldY is the row of the search field.
 func (p Panel) FieldY() int {
 	t := 3
-	if p.Title != "" {
+	if p.Title != "" && !titleInEdge(p.Boxed) {
 		t = 4
 	}
-	return t + tabRows(len(p.Tabs) > 0) - edge(p.Boxed)
+	return t + tabRows(len(p.Tabs) > 0) - edge(p.Boxed) + protoAir()
 }
 
 func (p Panel) tabsY() int {
-	if p.Title != "" {
-		return 4 - edge(p.Boxed)
+	if p.Title != "" && !titleInEdge(p.Boxed) {
+		return 4 - edge(p.Boxed) + protoAir()
 	}
-	return 2 - edge(p.Boxed)
+	return 2 - edge(p.Boxed) + protoAir()
 }
 
 // BodyY is the row the body starts on.
@@ -137,12 +151,14 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 	e := edge(p.Boxed)
 	prev := f.On(token.Overlay, 0)
 	f.Fill(kcell.Rect{W: w, H: h}, f.Style(ui.Surface, 0))
-	if p.Boxed {
+	if p.Boxed && !chromekit.CurrentLook().Framed() {
 		f.Float()
+	}
+	if p.Boxed {
 		frame(f, kcell.Rect{W: w, H: h}, pal)
 	}
 	if p.Title != "" {
-		f.TextCut(3, 2-e, p.Title, f.Style(slotTitle, 0), w-6)
+		drawTitle(f, pal, p.Title, w, e, p.Boxed)
 	}
 	if len(p.Tabs) > 0 {
 		geo.Tabs, geo.TabPrev, geo.TabNext = tabs(f, kcell.Rect{X: 1, Y: p.tabsY(), W: w - 4, H: 1}, p.Tabs, p.Tab)
@@ -154,7 +170,7 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 		body(f, kcell.Rect{X: 2, Y: p.BodyY(), W: w - 4, H: p.Body})
 	}
 	if len(p.Hints) > 0 {
-		foot := kcell.Rect{X: 0, Y: h - 1, W: w, H: 1}
+		foot := kcell.Rect{X: 0, Y: h - 1 - protoAir(), W: w, H: 1}
 		if p.Boxed {
 			foot = kcell.Rect{X: 1, Y: h - 2, W: w - 2, H: 1}
 		}
@@ -167,9 +183,10 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 			f.Text(w-2-nw, foot.Y, p.Note, fs, nw)
 			room -= nw + 2
 		}
-		kit.Hints(f, kcell.Rect{X: 2, Y: foot.Y, W: max(room, 0), H: 1}, hintRow(p.Hints, room, 3), 3)
+		kit.Hints(f, kcell.Rect{X: 2, Y: foot.Y, W: max(room, 0), H: 1}, hintRow(p.Hints, room, 3, kit.HintLookOf(f)), 3)
 		f.Restore(inner)
 	}
+	drawSpine(f, pal, h)
 	f.Restore(prev)
 	return geo
 }
@@ -266,9 +283,9 @@ func kitHints(hints []overlay.Hint) []kit.Hint {
 	return out
 }
 
-func hintRow(hints []overlay.Hint, room, gap int) []kit.Hint {
+func hintRow(hints []overlay.Hint, room, gap int, look kit.HintLook) []kit.Hint {
 	hs := kitHints(hints)
-	if hintsWidth(hs, gap) <= room {
+	if hintsWidth(hs, gap, look) <= room {
 		return hs
 	}
 	for i := range hs {
@@ -277,13 +294,13 @@ func hintRow(hints []overlay.Hint, room, gap int) []kit.Hint {
 	return hs
 }
 
-func hintsWidth(hs []kit.Hint, gap int) int {
+func hintsWidth(hs []kit.Hint, gap int, look kit.HintLook) int {
 	w := 0
 	for i, h := range hs {
 		if i > 0 {
 			w += gap
 		}
-		w += kit.HintWidth(h)
+		w += kit.HintWidthAs(h, look)
 	}
 	return w
 }
@@ -301,7 +318,9 @@ func Text(f *ui.Frame, x, y, w int, s string, base uint16) {
 
 func frame(f *ui.Frame, r kcell.Rect, pal chromekit.Palette) {
 	st := f.Style(slotFrame, 0)
-	if pal.Frame != nil {
+	if ink := frameInk(pal); ink != nil {
+		st = styleWith(f, st, ink, nil, false)
+	} else if pal.Frame != nil {
 		s := f.Buf.Tab.StyleOf(st)
 		s.Fg = kitlook.CellColor(pal.Frame)
 		st = f.Buf.Tab.Style(s)

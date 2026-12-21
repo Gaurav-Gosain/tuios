@@ -28,7 +28,12 @@ func (m *OS) drawKitPanel(id string, p kitpanel.Panel, pal chromekit.Palette, bo
 func kitRow(f *ui.Frame, r kcell.Rect, st token.State) kcell.Style {
 	f.Fill(r, f.Style(kpRow, st))
 	if st&token.Selected != 0 && st&token.Focused != 0 && !f.Flat() {
-		f.Set(r.X, r.Y, f.Glyph.Bar, f.Style(kpBar, st))
+		switch f.Look.Select {
+		case token.SelectDefault, token.SelectBar:
+			f.Set(r.X, r.Y, f.Glyph.Bar, f.Style(kpBar, st))
+		case token.SelectPill:
+			pillCaps(f, r, f.Style(kpRow, st), f.Style(kpSurface, 0))
+		}
 	}
 	return f.Buf.Tab.StyleOf(f.Style(kpRow, st))
 }
@@ -53,4 +58,16 @@ func kitLegible(f *ui.Frame, x, y, w int) {
 
 func kitShapeRune(r rune) bool {
 	return r >= 0xE0B0 && r <= 0xE0BF || r >= 0x2580 && r <= 0x259F
+}
+
+func pillCaps(f *ui.Frame, r kcell.Rect, row, surface uint16) {
+	if f.Glyph.CapL == ' ' || r.W < 3 {
+		return
+	}
+	rs, ss := f.Buf.Tab.StyleOf(row), f.Buf.Tab.StyleOf(surface)
+	cs := rs
+	cs.Fg, cs.Bg, cs.Attrs = rs.Bg, ss.Bg, 0
+	st := f.Buf.Tab.Style(cs)
+	f.Set(r.X, r.Y, f.Glyph.CapL, st)
+	f.Set(r.X+r.W-1, r.Y, f.Glyph.CapR, st)
 }

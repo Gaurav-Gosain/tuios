@@ -42,6 +42,7 @@ func (k *kitLayers) begin(id string, w, h int, pal chromekit.Palette, nerd bool)
 	f.Theme = th
 	f.Motion = motion.Off
 	f.Glyph = kitlook.Glyphs(nerd)
+	f.Look = chromekit.CurrentLook()
 	f.Begin(time.Now())
 	f.Buf.Fill(kcell.Rect{W: w, H: h}, kcell.Cell{Width: 1})
 	s.boxed = false

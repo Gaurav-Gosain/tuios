@@ -25,6 +25,7 @@ tells more about the options that need it.
 | [`[panes]`](#the-panes-table) | The keys of the pane labels that <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Q</kbd> shows |
 | [`[scratch]`](#the-scratch-table) | The size of the scratch terminal that <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>g</kbd> shows |
 | [`[pip]`](#the-pip-table) | The size and corner of the picture-in-picture view that <kbd>p</kbd> pins |
+| [`[style]`](#the-style-table) | The style of menus, popups, dialogs, pickers and toasts |
 | [`[spotlight]`](#the-spotlight-table) | The beam that dims all but one part of the screen |
 | [`[dock]`](#the-dock-table) | Which components the bar draws, and your own |
 | [`[hosts]`](#the-hosts-table) | Other machines this daemon links to, and what each may do here |
@@ -5846,6 +5847,27 @@ corner = "bottom-center" # or a corner, or top-center
 See [Picture in picture](SESSIONS.md#picture-in-picture).
 
 These options are in the [option reference](config-options.md): [`pip.width`](config-options.md#pip.width), [`pip.height`](config-options.md#pip.height), [`pip.corner`](config-options.md#pip.corner).
+
+## The `[style]` table
+
+`[style]` sets the style of menus, popups, dialogs, pickers and toasts. `preset` picks a whole style. Each other key changes one part of the preset. An empty key keeps the part of the preset.
+
+```toml
+[style]
+preset = "card"       # card, hairline or slab
+border = ""           # none, hairline, rounded or spine
+selection = ""        # fill, bar, text or pill
+separators = ""       # dashed, solid or blank
+padding = ""          # compact, normal or roomy
+keys = ""             # text or chips
+title = ""            # tab, edge, accent or plain
+```
+
+- `card` draws one tone a step off the ground, with no border. The title is a small tab. Dashed lines split the groups.
+- `hairline` draws the ground in a thin round frame. The title sits in the top edge. An accent bar marks the selected row.
+- `slab` draws a raised panel two steps off the ground. A pill marks the selected row. Blank rows split the groups.
+
+These options are in the [option reference](config-options.md): [`style.preset`](config-options.md#style.preset), [`style.border`](config-options.md#style.border), [`style.selection`](config-options.md#style.selection), [`style.separators`](config-options.md#style.separators), [`style.padding`](config-options.md#style.padding), [`style.keys`](config-options.md#style.keys), [`style.title`](config-options.md#style.title).
 
 ## The `[paste_buffers]` table
 

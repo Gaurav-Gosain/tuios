@@ -2064,6 +2064,42 @@ var optionSpecs = []Option{
 	},
 
 	{
+		Path: "style.preset", Type: OptionString, Section: "style",
+		Description: "Style of menus, popups, dialogs, pickers and toasts. card: one tone a step off the ground. hairline: a thin frame. slab: a raised panel with a pill on the selected row",
+		Accepted:    StylePresets,
+	},
+	{
+		Path: "style.border", Type: OptionString, Section: "style",
+		Description: "Edge of a panel. Empty uses the preset",
+		Accepted:    StyleBorders,
+	},
+	{
+		Path: "style.selection", Type: OptionString, Section: "style",
+		Description: "Look of the selected row: fill, bar, text or pill. Empty uses the preset",
+		Accepted:    StyleSelections,
+	},
+	{
+		Path: "style.separators", Type: OptionString, Section: "style",
+		Description: "Line between groups of rows: dashed, solid or blank. Empty uses the preset",
+		Accepted:    StyleSeparators,
+	},
+	{
+		Path: "style.padding", Type: OptionString, Section: "style",
+		Description: "Space inside a panel: compact, normal or roomy. Empty uses the preset",
+		Accepted:    StylePaddings,
+	},
+	{
+		Path: "style.keys", Type: OptionString, Section: "style",
+		Description: "Look of a key in a hint: text or chips. Empty uses the preset",
+		Accepted:    StyleKeys,
+	},
+	{
+		Path: "style.title", Type: OptionString, Section: "style",
+		Description: "Look of a panel title: tab, edge, accent or plain. Empty uses the preset",
+		Accepted:    StyleTitles,
+	},
+
+	{
 		Path: "mermaid.theme", Type: OptionString, Section: "mermaid",
 		Description: "Colours of tuios mermaid: tuios for the colours of your theme, or a named theme such as flexoki, nord or rose-pine",
 	},

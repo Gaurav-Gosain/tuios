@@ -71,6 +71,9 @@ type UserConfig struct {
 	// PiP is the [pip] table: the size and corner of the picture-in-picture
 	// view that toggle_pip pins. Client-local, like the spotlight. See pip.go.
 	PiP PiPConfig `toml:"pip"`
+	// Style is the [style] table: the shape of menus, popups, dialogs,
+	// pickers and toasts. See style.go.
+	Style StyleConfig `toml:"style"`
 	// QuickLook is the [quick_look] table: the previewers quick look runs.
 	// See quicklook.go.
 	QuickLook QuickLookConfig `toml:"quick_look"`
@@ -1560,6 +1563,7 @@ func DefaultConfig() *UserConfig {
 		Hints:        defaultHintsConfig(),
 		Scratch:      defaultScratchConfig(),
 		PiP:          defaultPiPConfig(),
+		Style:        StyleConfig{Preset: DefaultStylePreset},
 		SSH:          defaultSSHConfig(),
 		Mermaid:      MermaidConfig{Theme: "tuios", Background: "theme"},
 		Panes:        defaultPanesConfig(),

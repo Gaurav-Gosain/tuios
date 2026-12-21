@@ -20,6 +20,13 @@ func custom(covers string, item settingItem) settingsRow {
 }
 
 var settingLabels = map[string]string{
+	"style.preset":                        "Style",
+	"style.border":                        "Panel edge",
+	"style.selection":                     "Selected row",
+	"style.separators":                    "Group lines",
+	"style.padding":                       "Panel padding",
+	"style.keys":                          "Hint keys",
+	"style.title":                         "Panel title",
 	"daemon.trp_max_sessions":             "TRP sessions per key",
 	"daemon.trp_max_verbs":                "TRP verbs per key",
 	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",

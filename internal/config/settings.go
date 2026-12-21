@@ -184,6 +184,16 @@ type Settings struct {
 	// Set via --border-style flag or appearance.border_style config
 	BorderStyle string `opt:"appearance.border_style,keep"`
 
+	// StylePreset and the Style keys after it are the [style] section: the
+	// shape of menus, popups, dialogs, pickers and toasts. See StyleLook.
+	StylePreset     string `opt:"style.preset"`
+	StyleBorder     string `opt:"style.border"`
+	StyleSelection  string `opt:"style.selection"`
+	StyleSeparators string `opt:"style.separators"`
+	StylePadding    string `opt:"style.padding"`
+	StyleKeys       string `opt:"style.keys"`
+	StyleTitle      string `opt:"style.title"`
+
 	// FramePanels frames every overlay panel in OverlayBorder, not only the
 	// panels at 16 colours that need a frame. Set via appearance.frame_panels.
 	FramePanels bool `opt:"appearance.frame_panels"`

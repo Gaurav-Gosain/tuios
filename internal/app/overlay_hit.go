@@ -337,4 +337,5 @@ func syncOverlaySettings(s *config.Settings) {
 		Horizontal: b.Top, Vertical: b.Left,
 	})
 	chromekit.SetFramePanels(s.FramePanels)
+	chromekit.SetLook(s.StyleLook())
 }

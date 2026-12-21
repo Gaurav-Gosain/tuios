@@ -529,6 +529,18 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="startup.tiled"></a>`startup.tiled` | bool | `true` | Start a new session tiled instead of floating. False when the config file has no [startup] table. |
 | <a id="startup.window"></a>`startup.window` | string | empty | Pane, by name or id, that a bare "tuios" focuses in startup.session before it attaches. It needs startup.session. When no pane has that name, the focus does not change. |
 
+## style
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| <a id="style.border"></a>`style.border` | string | empty | Edge of a panel. Empty uses the preset Values: `(empty)`, `none`, `hairline`, `rounded`, `spine`. |
+| <a id="style.keys"></a>`style.keys` | string | empty | Look of a key in a hint: text or chips. Empty uses the preset Values: `(empty)`, `text`, `chips`. |
+| <a id="style.padding"></a>`style.padding` | string | empty | Space inside a panel: compact, normal or roomy. Empty uses the preset Values: `(empty)`, `compact`, `normal`, `roomy`. |
+| <a id="style.preset"></a>`style.preset` | string | `card` | Style of menus, popups, dialogs, pickers and toasts. card: one tone a step off the ground. hairline: a thin frame. slab: a raised panel with a pill on the selected row Values: `card`, `hairline`, `slab`. |
+| <a id="style.selection"></a>`style.selection` | string | empty | Look of the selected row: fill, bar, text or pill. Empty uses the preset Values: `(empty)`, `fill`, `bar`, `text`, `pill`. |
+| <a id="style.separators"></a>`style.separators` | string | empty | Line between groups of rows: dashed, solid or blank. Empty uses the preset Values: `(empty)`, `dashed`, `solid`, `blank`. |
+| <a id="style.title"></a>`style.title` | string | empty | Look of a panel title: tab, edge, accent or plain. Empty uses the preset Values: `(empty)`, `tab`, `edge`, `accent`, `plain`. |
+
 ## tape
 
 | Option | Type | Default | Description |

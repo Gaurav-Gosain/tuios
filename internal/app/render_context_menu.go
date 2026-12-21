@@ -5,6 +5,9 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui/token"
+
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -13,7 +16,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"tuios.dev/ui"
-	"tuios.dev/ui/token"
 )
 
 const (
@@ -37,6 +39,9 @@ func (m *OS) contextMenuWidth(cm *ContextMenu) int {
 		if w > widest {
 			widest = w
 		}
+	}
+	if menuLook().Select == token.SelectBar {
+		widest += 2
 	}
 	widest = max(min(widest, contextMenuMaxWidth), contextMenuMinWidth)
 	return m.panelWidth(widest)
@@ -105,6 +110,7 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		ks, label = token.Disabled, "menu.label.disabled"
 	case it.Warn:
 		label, tone = "menu.label.danger", ui.Warning
+		tone = ui.Danger
 	}
 	if st.Cursor {
 		ks = token.Selected | token.Focused
@@ -115,13 +121,42 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		iconColor = labelColor
 	}
 	hintColor := kitlook.SlotIn(pal, "menu.key", ui.Neutral, ks, bg).Fg
+	lk := menuLook()
+	styled := lk != token.Look{}
+	if styled {
+		hintColor = pal.FgMute
+		if !st.Cursor {
+			iconColor = chromekit.MixColors(pal.FgDim, pal.FgMute, 0.5)
+		}
+		if it.Dim {
+			labelColor, iconColor = pal.FgMute, pal.FgMute
+		}
+		if it.Warn {
+			labelColor, iconColor = pal.Warn, pal.Warn
+		}
+	}
 
 	marker := "  "
 	if selected && !it.Dim {
 		marker = chevron(&m.Settings) + " "
 	}
+	markerFg := pal.Accent
+	switch lk.Select {
+	case token.SelectFill, token.SelectPill:
+		marker = "  "
+	case token.SelectText:
+		marker = " "
+	case token.SelectBar:
+		marker = "  "
+		if selected && !it.Dim {
+			marker = string(barGlyph(&m.Settings)) + " "
+		}
+	}
+	if lk.Select == token.SelectText && st.Cursor {
+		labelColor, iconColor = pal.Accent, pal.Accent
+	}
 
-	left := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(marker)
+	left := overlay.Style(rowBg).Foreground(markerFg).Bold(!styled).Render(marker)
 	if it.Icon != "" && !m.Settings.NerdFontsOff() {
 		left += overlay.Style(rowBg).Foreground(iconColor).Render(it.Icon + " ")
 	}
@@ -133,15 +168,22 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	labelRoom := max(width-lipgloss.Width(left)-hintW, 1)
 	left += overlay.Style(rowBg).
 		Foreground(labelColor).
-		Bold(selected && !it.Dim).
+		Bold(selected && !it.Dim && !styled).
 		Render(overlay.Truncate(it.Label, labelRoom))
 
-	if it.Hint == "" {
-		return pal.Row(left, width, st, bg)
+	pad := ""
+	switch lk.Select {
+	case token.SelectFill, token.SelectText, token.SelectPill:
+		pad = " "
+	case token.SelectBar:
+		pad = "  "
 	}
-	hint := overlay.Style(rowBg).Foreground(hintColor).Render(it.Hint)
+	if it.Hint == "" {
+		return pillRow(pal.Row(left, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
+	}
+	hint := overlay.Style(rowBg).Foreground(hintColor).Render(it.Hint + pad)
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(hint), 1)
-	return pal.Row(left+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+hint, width, st, bg)
+	return pillRow(pal.Row(left+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+hint, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
 }
 
 func (m *OS) contextMenuOrigin(cm *ContextMenu, geo overlay.Geometry) (int, int) {
@@ -178,6 +220,32 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 	return append(layers, lipgloss.NewLayer(content).
 		X(x).Y(y).Z(z).ID("context-menu"))
+}
+
+func menuLook() token.Look { return chromekit.CurrentLook() }
+
+func pillRow(row string, on bool, rowBg, bg color.Color) string {
+	if !on || chromekit.UseASCII() {
+		return row
+	}
+	w := ansi.StringWidth(row)
+	if w < 3 {
+		return row
+	}
+	c := overlay.Style(bg).Foreground(rowBg)
+	return c.Render(string(capLeft)) + ansi.Cut(row, 1, w-1) + c.Render(string(capRight))
+}
+
+const (
+	capLeft  = rune(0xe0b6)
+	capRight = rune(0xe0b4)
+)
+
+func barGlyph(s *config.Settings) rune {
+	if s.UseASCIIOnly {
+		return '|'
+	}
+	return '▎'
 }
 
 func chevron(s *config.Settings) string {

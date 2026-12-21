@@ -12,6 +12,7 @@ import (
 	"tuios.dev/cellstr"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 var nerdFonts atomic.Bool
@@ -126,6 +127,23 @@ func Toggle(on, selected bool, bg color.Color, pal chromekit.Palette) string {
 // degrades like DashRule does: a panel's own separator was the last unguarded
 // glyph the family drew in ASCII mode.
 func Rule(width int, bg color.Color, pal chromekit.Palette) string {
+	rule := chromekit.CurrentLook().Rule
+	if width < 3 {
+		rule = token.RuleDefault
+	}
+	switch rule {
+	case token.RuleDashed:
+		ink := chromekit.MixColors(bg, pal.Fg, 0.16)
+		return Style(bg).Render(" ") + Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.DashRuleGlyph(), max(width-2, 0))) + Style(bg).Render(" ")
+	case token.RuleSolid:
+		ink := chromekit.MixColors(bg, pal.Fg, 0.20)
+		if chromekit.CurrentLook().Framed() {
+			return Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
+		}
+		return Style(bg).Render(" ") + Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.RuleGlyph(), max(width-2, 0))) + Style(bg).Render(" ")
+	case token.RuleBlank:
+		return Style(bg).Render(strings.Repeat(" ", max(width, 0)))
+	}
 	if filled() {
 		return Style(bg).Render(strings.Repeat(" ", max(width, 0)))
 	}
