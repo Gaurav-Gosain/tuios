@@ -124,7 +124,7 @@ func TestDialogExitAfterIdle(t *testing.T) {
 	d.Close(drawn)
 	late := drawn.Add(10 * time.Second)
 	for i, want := range []bool{true, true, false} {
-		now := late.Add(time.Duration(i) * motion.Fast / 3)
+		now := late.Add(time.Duration(i) * motion.DialogSpan.Out / 2)
 		if got := d.Visible(now); got != want {
 			t.Fatalf("frame %d of the exit: visible %v, want %v", i, got, want)
 		}
