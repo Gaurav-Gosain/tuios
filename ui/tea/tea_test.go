@@ -70,3 +70,33 @@ func TestDrawTicksOnlyWhileMoving(t *testing.T) {
 		t.Fatal("View has no content")
 	}
 }
+
+// TestDrawSendsThePointerShape hovers a region that asks for a grab pointer
+// and checks that the draw sends OSC 22 once, and the default on the way out.
+func TestDrawSendsThePointerShape(t *testing.T) {
+	h := NewHost(10, 3, theme())
+	draw := func(f *ui.Frame) {
+		f.Region(hit.Region{Rect: cell.Rect{X: 2, Y: 1, W: 4, H: 1}, ID: hit.Key("pic"), Cursor: hit.CursorGrab})
+	}
+	now := time.Now()
+	h.Draw(now, draw)
+	raw := func(cmd bt.Cmd) string {
+		if cmd == nil {
+			return ""
+		}
+		m, _ := cmd().(bt.RawMsg)
+		s, _ := m.Msg.(string)
+		return s
+	}
+	h.Event(bt.MouseMotionMsg{X: 3, Y: 1})
+	if got := raw(h.Draw(now, draw)); got != "\x1b]22;grab\x1b\\" {
+		t.Fatalf("ASSERTION: hover over a grab region sent %q, want OSC 22 grab", got)
+	}
+	if got := raw(h.Draw(now, draw)); got != "" {
+		t.Fatalf("a second draw sent the shape again: %q", got)
+	}
+	h.Event(bt.MouseMotionMsg{X: 8, Y: 2})
+	if got := raw(h.Draw(now, draw)); got != "\x1b]22;default\x1b\\" {
+		t.Fatalf("leaving the region sent %q, want OSC 22 default", got)
+	}
+}
