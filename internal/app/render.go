@@ -39,7 +39,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers := (*layersPtr)[:0]
 	defer pool.PutLayerSlice(layersPtr)
 
-	if render {
+	if render && !m.switchPreviewOn() {
 		m.chooseDirectPanes()
 		if len(m.direct.list) == 0 || !m.direct.list[0].lone {
 			m.directHold.drawn = false
@@ -296,6 +296,10 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers = append(layers, m.renderTimeMarks()...)
 
 	paneLayers := len(layers)
+	if m.switchPreviewOn() {
+		layers = append(layers[:0], m.switchPreviewLayer())
+		paneLayers = 1
+	}
 
 	if render {
 		if sidebarLayer := m.renderSidebar(); sidebarLayer != nil {
@@ -619,7 +623,7 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 }
 
 func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
-	if m.anyEffectLive() || m.Renaming() {
+	if m.anyEffectLive() || m.Renaming() || m.switchPreviewOn() {
 		return nil, false
 	}
 	if m.Settings.BorderFocusedGradient != "" && m.gradientOn() {
@@ -934,7 +938,7 @@ func (m *OS) flushGraphicsForView() {
 		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ports.open || m.slowCmds.open || m.locate.open || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
 		m.ShowLogs || m.msgView.open || m.relNotes.open || m.helpAnswer.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||
-		m.ShotPreview.Open || m.review.open || m.quickLook.open
+		m.ShotPreview.Open || m.review.open || m.quickLook.open || m.switchPreviewOn()
 	if m.KittyPassthrough != nil {
 		m.KittyPassthrough.SetOverlayActive(hideImages)
 		m.KittyPassthrough.SetChromeOccluders(m.pipOccluders(m.kittyChrome))
