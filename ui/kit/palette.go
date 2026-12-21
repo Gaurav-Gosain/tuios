@@ -417,7 +417,11 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 	}
 	w = min(w, screen.W-4)
 	top := p.top()
-	h := min(p.rowsShown()+7+top, screen.H-4)
+	lift := 0
+	if f.Look.Framed() && !f.Flat() {
+		lift = 1
+	}
+	h := min(p.rowsShown()+7+top-2*lift, screen.H-4)
 	r := cell.Rect{X: screen.X + (screen.W-w)/2, Y: screen.Y + max(min(6, (screen.H-h)/3), 1), W: w, H: h}
 	if p.At.W > 0 {
 		r = p.inset(f)
@@ -441,8 +445,8 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 	if top > 0 {
 		f.TextCut(r.X+3, r.Y+1, p.Title, f.Style(paletteTitle, 0), r.W-6)
 	}
-	p.field(f, cell.Rect{X: r.X + 2, Y: r.Y + 2 + top, W: r.W - 4, H: 1})
-	lr := cell.Rect{X: r.X + 1, Y: r.Y + 5 + top, W: r.W - 2, H: r.H - 7 - top}
+	p.field(f, cell.Rect{X: r.X + 2, Y: r.Y + 2 + top - lift, W: r.W - 4, H: 1})
+	lr := cell.Rect{X: r.X + 1, Y: r.Y + 5 + top - 2*lift, W: r.W - 2, H: r.H - 7 - top + 2*lift}
 	p.list.Rect = lr
 	p.list.Offset = min(p.list.Offset, max(len(p.rows)-lr.H, 0))
 	p.list.Clamp(len(p.rows))
@@ -490,7 +494,9 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	st := f.Style(paletteField, 0)
 	f.Fill(r, st)
-	f.Lips(r, f.Well(f.G))
+	if !f.Look.Framed() {
+		f.Lips(r, f.Well(f.G))
+	}
 	f.Set(r.X+1, r.Y, f.Glyph.Search, f.Style(paletteIcon, 0))
 	x := r.X + 3
 	shown, total := p.Count()
