@@ -224,9 +224,9 @@ func scrim(c token.RGB, dark, grey bool) token.RGB {
 func shade(c token.RGB, dark bool) token.RGB {
 	v := c.Lab()
 	if dark {
-		v.L *= 0.55
+		v.L *= 0.72
 	} else {
-		v.L *= 0.92
+		v.L *= 0.94
 	}
 	return v.RGB()
 }

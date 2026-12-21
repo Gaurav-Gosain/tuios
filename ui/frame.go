@@ -116,6 +116,8 @@ type Frame struct {
 	fade    [8][]uint16
 	fadeK   int
 	lips    map[lipKey]uint16
+	blends  map[blendKey]uint16
+	under   []cell.Cell
 	inkRGB  token.RGB
 	ground  token.RGB
 }
@@ -154,6 +156,7 @@ func (f *Frame) Begin(now time.Time) {
 	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
 	clear(f.pictures)
 	f.pictures = f.pictures[:0]
+	f.under = f.under[:0]
 	f.seq++
 	f.sync()
 }
@@ -311,6 +314,7 @@ func (f *Frame) sync() {
 		clear(f.fade[i])
 	}
 	clear(f.lips)
+	clear(f.blends)
 	f.inkRGB = f.Theme.Shown(f.Theme.Ink(token.Canvas, 0).Fg.Color)
 	f.ground = f.Theme.Shown(token.Default)
 }

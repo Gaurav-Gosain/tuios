@@ -434,6 +434,7 @@ func TestReachabilityTableCoversEveryBindingSection(t *testing.T) {
 
 var actionsWithNoDefaultBinding = map[string]string{
 	"toggle_hover_help":       "dock ? control and the command palette",
+	"toggle_keep_awake":       "dock keep-awake cup and the command palette",
 	"path_preview":            "path menu row, and ctrl+click on a path",
 	"path_edit":               "path menu row",
 	"path_open_system":        "path menu row",

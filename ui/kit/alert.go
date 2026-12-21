@@ -8,17 +8,18 @@ import (
 )
 
 var (
-	alertFill  = ui.DefineSlot("alert", ui.Spec{Bg: ui.Tint, Fg: ui.Ink})
-	alertBar   = ui.DefineSlot("alert.bar", ui.Spec{Bg: ui.Tint, Fg: ui.Solid})
-	alertIcon  = ui.DefineSlot("alert.icon", ui.Spec{Bg: ui.Tint, Fg: ui.Mark})
-	alertTitle = ui.DefineSlot("alert.title", ui.Spec{Bg: ui.Tint, Fg: ui.Ink, Attrs: cell.Bold})
-	alertBody  = ui.DefineSlot("alert.body", ui.Spec{Bg: ui.Tint, Fg: ui.Muted})
-	alertClose = ui.DefineSlot("alert.close", ui.Spec{Bg: ui.Tint, Fg: ui.Faint})
+	alertFill  = ui.DefineSlot("alert", ui.Spec{Bg: ui.Step, Fg: ui.Ink})
+	alertBar   = ui.DefineSlot("alert.bar", ui.Spec{Bg: ui.Step, Fg: ui.Solid})
+	alertIcon  = ui.DefineSlot("alert.icon", ui.Spec{Bg: ui.Step, Fg: ui.Mark})
+	alertTitle = ui.DefineSlot("alert.title", ui.Spec{Bg: ui.Step, Fg: ui.Text, Attrs: cell.Bold})
+	alertBody  = ui.DefineSlot("alert.body", ui.Spec{Bg: ui.Step, Fg: ui.Muted})
+	alertClose = ui.DefineSlot("alert.close", ui.Spec{Bg: ui.Step, Fg: ui.Faint})
 	alertFlat  = ui.DefineSlot("alert.flat", ui.Spec{Bg: ui.Fill, Fg: ui.Mark})
 )
 
-// Alert is a callout in the page: a tinted block with a bar in its tone on
-// the left, an icon, a bold title and a muted body that wraps. At 16
+// Alert is a callout in the page: a block one step off its ground with a
+// bar in its tone on the left, an icon, a bold title in the tone and a muted
+// body that wraps. A tinted block was louder than the text it held. At 16
 // colours it draws on the ground, with the bar and the icon in the tone.
 type Alert struct {
 	// ID, when set, adds a close mark at the top right. Update reports

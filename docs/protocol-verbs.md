@@ -2154,17 +2154,20 @@ Read a held approval or plan whole: the summary, the tool and its target, the an
 
 ### `get-keep-awake`
 
-Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes on this machine, and the method the system uses.
+Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes and the busy panes on this machine, the power source, and the method the system uses.
 
 No params.
 
 | Result field | Type | Description |
 |---|---|---|
-| `mode` | string | [daemon] keep_awake in force. One of `off`, `agents` or `on`. |
+| `mode` | string | [daemon] keep_awake in force. One of `off`, `busy`, `agents` or `on`. |
 | `held` | bool | True while the daemon holds the machine awake. |
 | `working` | int | Agent panes that work now on this machine. |
+| `busy` | int | Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent. |
 | `method` | string | How the hold is made: systemd-inhibit, caffeinate, SetThreadExecutionState, or none. |
 | `error` | string | Why the machine could not be held awake. Absent when nothing failed. |
+| `power` | string | The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes. |
+| `since` | string | When the current hold started, in RFC 3339. Absent while no hold is held. |
 
 ```json
 {"id":1,"verb":"get-keep-awake"}
@@ -5469,19 +5472,22 @@ Record a judge's pick among the attempts of a fan: the attempt it recommends, th
 
 ### `set-keep-awake`
 
-Set [daemon] keep_awake: off, on (while the daemon runs) or agents (while an agent pane on this machine works). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.
+Set [daemon] keep_awake: off, busy (while a pane on this machine runs a command or holds a working agent), agents (while an agent pane on this machine works) or on (while the daemon runs). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `mode` | string | yes |  | The new mode. One of `off`, `agents` or `on`. |
+| `mode` | string | yes |  | The new mode. One of `off`, `busy`, `agents` or `on`. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `mode` | string | [daemon] keep_awake in force. |
 | `held` | bool | True while the daemon holds the machine awake. |
 | `working` | int | Agent panes that work now on this machine. |
+| `busy` | int | Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent. |
 | `method` | string | How the hold is made. |
 | `error` | string | Why the machine could not be held awake. Absent when nothing failed. |
+| `power` | string | The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes. |
+| `since` | string | When the current hold started, in RFC 3339. Absent while no hold is held. |
 | `saved` | bool | True when config.toml now holds the mode. |
 | `save_error` | string | Why config.toml could not be written. The mode applies until the daemon stops. |
 

@@ -281,6 +281,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| <a id="awake.animation"></a>`awake.animation` | bool | `true` | Play a short coffee animation when you turn on keep awake. Calm mode and motion none skip it. |
 | <a id="daemon.agent_autodetect"></a>`daemon.agent_autodetect` | bool | `true` | Detect a pane's foreground agent CLI and set its state glyph The `TUIOS_AGENT_AUTODETECT` environment variable sets it too, and wins over the file. |
 | <a id="daemon.agent_detect_seconds"></a>`daemon.agent_detect_seconds` | int | `2` | Seconds between checks. 0 uses 2. A negative number turns checks off. The `TUIOS_AGENT_DETECT_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.agent_stall_seconds"></a>`daemon.agent_stall_seconds` | int | `30` | Seconds of silence after which a working agent shows as unknown. 0 uses 30. A negative number turns it off. The `TUIOS_AGENT_STALL_SECONDS` environment variable sets it too, and wins over the file. |
@@ -291,7 +292,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.host_call_timeout_seconds"></a>`daemon.host_call_timeout_seconds` | int | `8` | Seconds one listing over a live link may take before the link is dialed again. 0 uses 8 Range: 0 to 120. |
 | <a id="daemon.host_heartbeat_seconds"></a>`daemon.host_heartbeat_seconds` | int | `15` | Seconds a link to another machine may carry nothing before the daemon pings it. 0 uses 15 Range: 0 to 300. |
 | <a id="daemon.host_heartbeat_timeout_seconds"></a>`daemon.host_heartbeat_timeout_seconds` | int | `5` | Seconds one ping to another machine waits for its reply. Two misses end the link. 0 uses 5 Range: 0 to 60. |
-| <a id="daemon.keep_awake"></a>`daemon.keep_awake` | string | `off` | Keep the machine from sleeping: while an agent works on this machine, while the daemon runs, or never. The display can still lock. Values: `off`, `agents`, `on`. |
+| <a id="daemon.keep_awake"></a>`daemon.keep_awake` | string | `off` | Keep the machine from sleeping: while a pane is busy, while an agent works, while the daemon runs, or never. The display can still lock. Values: `off`, `busy`, `agents`, `on`. |
 | <a id="daemon.log_level"></a>`daemon.log_level` | string | `off` | How much the daemon logs Values: `off`, `errors`, `basic`, `messages`, `verbose`, `trace`. |
 | <a id="daemon.pane_log_dir"></a>`daemon.pane_log_dir` | string | empty | The folder for pane logs that the pane log key and tuios pipe-pane --log start. An absolute path, or one that starts with ~. Empty uses pane-logs beside the daemon log |
 | <a id="daemon.pane_log_keep"></a>`daemon.pane_log_keep` | int | `0` | How many full files a pane log keeps beside the file it writes. The oldest goes first. 0 uses 3 Range: 0 to 20. |
@@ -687,9 +688,9 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| <a id="dock.left"></a>`dock.left` | list | `["mode", "workspaces", "trail", "tape"]` | The built-in cells on the left end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
-| <a id="dock.center"></a>`dock.center` | list | `["windows"]` | The built-in cells in the middle of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
-| <a id="dock.right"></a>`dock.right` | list | `["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]` | The built-in cells on the right end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.left"></a>`dock.left` | list | `["mode", "workspaces", "trail", "tape"]` | The built-in cells on the left end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.center"></a>`dock.center` | list | `["windows"]` | The built-in cells in the middle of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.right"></a>`dock.right` | list | `["transfers", "notifications", "copy-help", "awake", "cpu", "ram", "clock", "session-controls"]` | The built-in cells on the right end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
 | <a id="dock.custom.NAME.command"></a>`dock.custom.NAME.command` | string | required | The command of your own dock cell, run with sh -c. The first line of its output is the text of the cell. |
 | <a id="dock.custom.NAME.refresh"></a>`dock.custom.NAME.refresh` | string | `once` | When the command runs: once, a duration such as 30s, push (it stays running and each line is an update), or event:TYPE[,TYPE]. |
 | <a id="dock.custom.NAME.on-click"></a>`dock.custom.NAME.on-click` | string | empty | A command to run with sh -c when you click the cell. |

@@ -260,6 +260,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	d.sendTMLSurfaces(cs, session.ID)
 	d.sendPluginAsks(cs)
 	d.sendPrompt(cs)
+	d.sendKeepAwake(cs)
 	go d.applyWaitingOptions(session)
 
 	if inside == nil && !cs.viaLink {
