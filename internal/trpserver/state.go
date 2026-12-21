@@ -99,7 +99,7 @@ func (v *paneView) write(data []byte) {
 func (v *paneView) noteImage() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.term != nil && v.cutFrame == nil {
+	if v.term != nil && (v.cutFrame == nil || v.cutAt < v.ring.Start()) {
 		v.cutAt, v.cutFrame = v.ring.End(), keyframe(v.term)
 	}
 	v.wakeLocked()
