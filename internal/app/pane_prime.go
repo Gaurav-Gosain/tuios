@@ -83,7 +83,9 @@ func (m *OS) applyPanePrime(msg panePrimedMsg) {
 		m.afterPanePrime(w)
 		return
 	}
-	if !msg.resized && (st.Width != w.ContentWidth() || st.Height != w.ContentHeight()) {
+	if !msg.resized && m.windowAnimating(w) {
+		w.SeedAnnouncedSize(st.Width, st.Height)
+	} else if !msg.resized && (st.Width != w.ContentWidth() || st.Height != w.ContentHeight()) {
 		w.SeedAnnouncedSize(st.Width, st.Height)
 		w.Resize(w.Width, w.Height)
 		m.panePrimes.inFlight[msg.ptyID] = msg.client
