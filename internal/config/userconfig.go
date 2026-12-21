@@ -1844,6 +1844,7 @@ func DefaultConfig() *UserConfig {
 			Global: map[string][]string{
 				"command_palette": {"ctrl+p"},
 				"launcher":        {"alt+space"},
+				"open_pane_menu":  {"shift+f10", "menu"},
 			},
 			Script: map[string][]string{
 				"script_pause": {"ctrl+p"},
@@ -2527,6 +2528,10 @@ func getDefaultLayoutKeybinds() map[string][]string {
 		"split_vertical":           {"|", "\\"},
 		"rotate_split":             {"R"},
 		"equalize_splits":          {"="},
+		"nudge_window_left":        {"ctrl+shift+left"},
+		"nudge_window_right":       {"ctrl+shift+right"},
+		"nudge_window_up":          {"ctrl+shift+up"},
+		"nudge_window_down":        {"ctrl+shift+down"},
 	}
 
 	if isMacOS() {

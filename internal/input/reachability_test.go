@@ -718,6 +718,7 @@ var namedBindingKeys = map[string]rune{
 	"backspace": tea.KeyBackspace,
 	"delete":    tea.KeyDelete,
 	"insert":    tea.KeyInsert,
+	"menu":      tea.KeyMenu,
 	"up":        tea.KeyUp,
 	"down":      tea.KeyDown,
 	"left":      tea.KeyLeft,
