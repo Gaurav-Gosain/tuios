@@ -514,6 +514,7 @@ func (p *pace) step(now time.Time) {
 		if p.base <= p.low+target {
 			break
 		}
+		p.raised = now
 		p.startDrain(now, drain{at: r.at, sent: r.sent, carried: p.rate, top: r.min, last: r.min})
 	default:
 		p.queued = 0

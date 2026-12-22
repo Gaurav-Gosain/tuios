@@ -113,3 +113,27 @@ func TestPacerFasterLongPath(t *testing.T) {
 		}
 	})
 }
+
+func TestPacerRechecksRaisedBase(t *testing.T) {
+	inBubble(t, func(t *testing.T, _ context.Context) {
+		p := NewPacer(nil)
+		p.low, p.base = 25*ms, 175*ms
+		p.raised = time.Now()
+		for range 2 {
+			time.Sleep(pacerCheck)
+			p.last = time.Now()
+			p.round = round{at: p.last.Add(-p.base), min: p.base, sent: p.rate * p.base.Seconds(), samples: 3}
+			time.Sleep(ms)
+			p.step(time.Now())
+			if !p.drain.on {
+				t.Fatal("the pacer stopped checking a raised base")
+			}
+			time.Sleep(p.base)
+			p.round.min, p.round.samples = p.base, 3
+			p.step(time.Now())
+			if p.drain.on {
+				t.Fatal("the check did not finish at the raised base")
+			}
+		}
+	})
+}
