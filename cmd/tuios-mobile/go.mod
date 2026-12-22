@@ -10,7 +10,7 @@ require (
 	golang.org/x/crypto v0.61.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261222181718-3150114df1ab
-	tuios.dev/vt v0.3.4-0.20261222181718-3150114df1ab
+	tuios.dev/vt v0.3.4-0.20261222202851-f0d8d2b7836b
 )
 
 require (

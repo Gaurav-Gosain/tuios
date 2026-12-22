@@ -211,5 +211,5 @@ tuios.dev/ui/chart v0.0.0-20261222181750-1d2ec3dacb21 h1:4Smti5nN4/Gi0QNCo8pNw7H
 tuios.dev/ui/chart v0.0.0-20261222181750-1d2ec3dacb21/go.mod h1:pYa/M+WkpH61ndDQfmP14+kF8vXSKNj5Aqt/+7XoN64=
 tuios.dev/ui/cli v0.0.0-20261222181840-533085cc2565 h1:3MfGhT2M5/bCdeQ/5Z886wGMHasfKe8QGe4VAb8oANM=
 tuios.dev/ui/cli v0.0.0-20261222181840-533085cc2565/go.mod h1:/LpdtXZSZSa4r3+vYuLsJSsU+gWihCRZhHtBQP5OiYc=
-tuios.dev/vt v0.3.4-0.20261222181718-3150114df1ab h1:Fauo4S4yt8e8Virt+BRseaGm9S/3xwIHWYihsp0cUtw=
-tuios.dev/vt v0.3.4-0.20261222181718-3150114df1ab/go.mod h1:nC6CQfPTpkNXF2ql1mkhxxHLJSed9xEB2liKGAqHhKk=
+tuios.dev/vt v0.3.4-0.20261222202851-f0d8d2b7836b h1:lMCc1xyPRaW8yHl3jgLS+mySB/xa9edwPXbwgnDBAv0=
+tuios.dev/vt v0.3.4-0.20261222202851-f0d8d2b7836b/go.mod h1:nC6CQfPTpkNXF2ql1mkhxxHLJSed9xEB2liKGAqHhKk=
