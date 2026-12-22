@@ -102,7 +102,6 @@ type App struct {
 	sbLabels  map[string]string
 	sbSeen    map[[2]string]int
 	motion    motionWatch
-	lease     leaseMath
 	usage     *usageView
 	usageOpen bool
 	sampler   usageSampler
@@ -425,9 +424,6 @@ func (a *App) setState(h *host, st proto.State) {
 	a.mergeState(h, st)
 	a.loaded = true
 	a.adoptDaemonFocus(prevFocus)
-	if !h.remote() || a.hostOf(a.selected) == h {
-		a.stateEndGrids(a.session(a.selected))
-	}
 	if !h.remote() {
 		a.followPanes()
 	}
@@ -764,10 +760,7 @@ type gated struct {
 	mu   sync.Mutex
 	past [][]byte
 
-	lmu      sync.Mutex
-	lastSent [4]int
-	end      [4]int
-	endAt    time.Time
+	resize paneResize
 }
 
 func (g *gated) Write(p []byte) (int, error) {
@@ -856,7 +849,6 @@ func (a *App) ensureTerm(id string) {
 				return
 			}
 			e.term, e.stream, e.gate = term, stream, g
-			a.attachedEnd(id, g)
 			a.flushTypeahead(id, e)
 			if a.selected == id {
 				a.focusTerminal()
@@ -1313,7 +1305,7 @@ func (a *App) newNamedSession(h *host, projectID, name string) {
 				p.Dir = cur.WorkDir()
 			}
 		}
-		p.Cols, p.Rows = cur.Cols, cur.Rows
+		p.Cols, p.Rows = max(cur.Cols, shownPaneCols), cur.Rows
 	}
 	home := proto.Home()
 	if h.remote() {

@@ -1168,11 +1168,14 @@ func (a *App) splitPane(s *proto.Session, at, direction string) {
 }
 
 func splitGrid(box ui.Rect, cols, rows int, down bool) (int, int) {
+	if cols > 0 {
+		cols = max(cols, shownPaneCols)
+	}
 	if box.W <= 0 || box.H <= 0 || cols <= 0 || rows <= 0 {
 		if down {
 			return cols, max(rows/2, 4)
 		}
-		return max(cols/2, 10), rows
+		return max(cols/2, shownPaneCols), rows
 	}
 	padX, padY := float32(2*termPadX), float32(2*termPadY)
 	cellW := (box.W - padX) / float32(cols)
@@ -1182,7 +1185,7 @@ func splitGrid(box ui.Rect, cols, rows int, down bool) (int, int) {
 		return cols, max(int(h/cellH), 4)
 	}
 	w := (box.W-paneGap)/2 - padX
-	return max(int(w/cellW), 10), rows
+	return max(int(w/cellW), shownPaneCols), rows
 }
 
 func (a *App) split(s *proto.Session, p proto.CreateParams) {

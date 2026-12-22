@@ -138,7 +138,7 @@ func (a *App) resumeConversation(h *host, cv proto.Conversation) {
 	}
 	p := proto.ConversationParams{Agent: cv.Agent, ID: cv.ID}
 	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
-		p.Cols, p.Rows = cur.Cols, cur.Rows
+		p.Cols, p.Rows = max(cur.Cols, shownPaneCols), cur.Rows
 		if cur.Project == cv.Project {
 			p.After = cur.ID
 		}
