@@ -785,7 +785,7 @@ func (g *gated) Read(p []byte) (int, error) {
 
 func (a *App) ensureTerm(id string) {
 	h := a.hostOf(id)
-	if a.terms[id] != nil || h.conn != connReady || a.isBrowser(id) {
+	if a.terms[id] != nil || h.conn != connReady || !h.loaded || a.isBrowser(id) {
 		return
 	}
 	e := &termEntry{started: time.Now()}
