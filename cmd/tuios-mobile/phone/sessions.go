@@ -174,51 +174,145 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 }
 
 type stageState struct {
-	tree   *Tree
-	err    string
-	at     time.Time
-	loaded bool
-	titles map[string]string
+	tree                      *Tree
+	err                       string
+	at                        time.Time
+	titles                    map[string]string
+	gen                       int
+	workspace                 int
+	tabs                      []int
+	selected                  map[int]string
+	loading, saving, dragging bool
+	save                      func() error
+}
+
+func (a *App) loadStage(r Route, st *stageState) {
+	if st.loading || st.dragging || st.saving || st.gen == a.listGen && !st.at.IsZero() && a.now().Sub(st.at) < 4*time.Second {
+		return
+	}
+	st.loading, st.at, st.gen = true, a.now(), a.listGen
+	workspace := st.workspace
+	go func() {
+		ws, err := a.B.Windows(r.Machine, r.Session)
+		groups := map[int][]dc.WindowRow{}
+		var tabs []int
+		for _, w := range ws {
+			if _, ok := groups[w.Workspace]; !ok {
+				tabs = append(tabs, w.Workspace)
+			}
+			groups[w.Workspace] = append(groups[w.Workspace], w)
+			if w.ID == r.Window || r.Window == "" && w.Focused && workspace == 0 {
+				workspace = w.Workspace
+			}
+		}
+		slices.Sort(tabs)
+		if len(groups[workspace]) == 0 && len(tabs) > 0 {
+			workspace = tabs[0]
+		}
+		rows := groups[workspace]
+		tree, layoutErr := a.B.Layout(r.Machine, r.Session)
+		save := func() error { return a.B.SetLayout(r.Machine, r.Session, tree) }
+		leaves := tree.Leaves()
+		if len(tabs) > 1 && !slices.ContainsFunc(rows, func(w dc.WindowRow) bool { return slices.Contains(leaves, w.ID) }) {
+			tree, save, layoutErr = a.workspaceLayout(r, workspace)
+		}
+		if tree == nil || layoutErr != nil {
+			save = nil
+			tree = chain(rows)
+		}
+		a.pending <- func() {
+			st.loading = false
+			if st.dragging || st.saving {
+				return
+			}
+			st.tree, st.save = tree, save
+			st.workspace, st.tabs = workspace, tabs
+			st.err = ""
+			if err != nil {
+				st.err = err.Error()
+			} else if tree == nil && layoutErr != nil {
+				st.err = layoutErr.Error()
+			}
+			for _, w := range ws {
+				st.titles[w.ID] = windowTitle(w)
+				a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
+				if !slices.ContainsFunc(groups[w.Workspace], func(row dc.WindowRow) bool { return row.ID == st.selected[w.Workspace] }) {
+					st.selected[w.Workspace] = w.ID
+				}
+			}
+		}
+		a.redraw()
+	}()
+}
+
+func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, error) {
+	var data struct {
+		Tree   map[string]any
+		Leaves map[string]string
+	}
+	params := map[string]any{"session": r.Session, "workspace": workspace}
+	err := a.B.Call(r.Machine, "layout-tree", params, &data)
+	root, _ := data.Tree["root"].(map[string]any)
+	if root == nil || err != nil {
+		return nil, nil, err
+	}
+	nodes := map[*Tree]map[string]any{}
+	var parse func(map[string]any) *Tree
+	parse = func(n map[string]any) *Tree {
+		left, _ := n["left"].(map[string]any)
+		right, _ := n["right"].(map[string]any)
+		if left == nil || right == nil {
+			id, _ := n["window_id"].(float64)
+			return &Tree{Pane: data.Leaves[itoa(int(id))]}
+		}
+		ratio, _ := n["split_ratio"].(float64)
+		t := &Tree{Row: n["split_type"] == float64(1), Ratio: ratio, A: parse(left), B: parse(right)}
+		nodes[t] = n
+		return t
+	}
+	return parse(root), func() error {
+		for t, n := range nodes {
+			n["split_ratio"] = t.Ratio
+		}
+		params["tree"], params["leaves"] = data.Tree, data.Leaves
+		return a.B.Call(r.Machine, "set-layout-tree", params, nil)
+	}, nil
+}
+
+func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
+	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(44).Shrink(0).Margin(0, 0, 8, 0).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
+			for _, id := range st.tabs {
+				label := "Workspace " + itoa(id)
+				b := paneTab(c.Key(label), s, label, id == st.workspace)
+				b.Children(func() { s.Txt(c, label, fontNav, s.Text) })
+				if b.Clicked() && id != st.workspace {
+					a.focusStage(st.selected[id])
+					st.at = time.Time{}
+				}
+			}
+		})
+	})
 }
 
 func (a *App) stage(c *ui.Context, s *Style, r Route) {
-	body := ui.Column(c.Key("stage-" + r.Machine + r.Session)).Grow(1).Basis(0).Padding(appui.StageGap)
-	st := ui.Local(body, "stage", func() stageState { return stageState{titles: map[string]string{}} })
-	if !st.loaded || a.now().Sub(st.at) > 4*time.Second {
-		st.loaded, st.at = true, a.now()
-		go func() {
-			t, err := a.B.Layout(r.Machine, r.Session)
-			ws, _ := a.B.Windows(r.Machine, r.Session)
-			a.pending <- func() {
-				st.tree, st.err = t, ""
-				if err != nil {
-					st.err = err.Error()
-				}
-				for _, w := range ws {
-					st.titles[w.ID] = windowTitle(w)
-					a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
-				}
-				if st.tree == nil && len(ws) > 0 {
-					st.tree = chain(ws)
-				}
-			}
-			a.redraw()
-		}()
-	}
+	body := ui.Column(c.Key("stage-" + r.Machine + "\x00" + r.Session)).Grow(1).Basis(0).Padding(appui.StageGap)
+	st := ui.Local(body, "stage", func() stageState { return stageState{titles: map[string]string{}, selected: map[int]string{}} })
+	a.loadStage(r, st)
 	tree := st.tree
 	focus := r.Window
 	waits := func(w string) bool {
 		_, it := a.agentOf(r.Machine, r.Session, w)
 		return it != nil && appui.Answerable(it)
 	}
-	if leaves := tree.Leaves(); focus == "" && len(leaves) > 0 {
+	if leaves := tree.Leaves(); !slices.Contains(leaves, focus) && len(leaves) > 0 {
 		focus = leaves[0]
 		if i := slices.IndexFunc(leaves, waits); i >= 0 {
 			focus = leaves[i]
 		}
 	}
-	if a.lay.Panes == 2 && tree != nil {
-		tree = neighbours(tree, focus)
+	if focus != "" && (r.Window == "" || r.Window == focus) {
+		st.selected[st.workspace] = focus
 	}
 	var hidden []string
 	b := body.Bounds()
@@ -226,14 +320,15 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		c.Invalidate()
 	}
 	if tree != nil && b.W > 0 {
-		h := b.H
+		h := b.H - 44 - 3*appui.StageGap
 		if a.keyBarShown() && !a.tabletopOn() {
 			h -= appui.KeyBarHeight
 		}
-		cols := max(1, int(b.W/minTileW))
+		width := b.W - 2*appui.StageGap
+		cols := max(1, int(width/minTileW))
 		rows := max(1, int(h/minTileH))
 		tree, hidden = fit(tree, focus, cols, rows, waits)
-		if hidden == nil && !roomy(tree, float64(b.W), float64(h)) {
+		if hidden == nil && !roomy(tree, float64(width), float64(h)) {
 			tree = grid(tree.Leaves(), cols)
 		}
 	}
@@ -245,6 +340,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		if tree == nil {
 			a.emptyDetail(c, s)
 			return
+		}
+		a.workspaceTabs(c, s, st)
+		if tree != st.tree || st.save == nil && len(tree.Leaves()) > 1 {
+			s.Txt(c, "Fitted view", s.Type.Meta, s.Text2).Padding(0, 6, 6, 6)
 		}
 		if len(hidden) > 0 {
 			a.hiddenPanes(c, s, hidden, st, waits)
@@ -261,8 +360,8 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 }
 
 const (
-	minTileW   = 420
-	minTileH   = 280
+	minTileW   = 300
+	minTileH   = 176
 	narrowTile = 560
 )
 
@@ -309,8 +408,10 @@ func roomy(t *Tree, w, h float64) bool {
 			r = 0.5
 		}
 		if t.Row {
+			w -= appui.StageGap
 			return tile(t.A, w*r, h) && tile(t.B, w*(1-r), h)
 		}
+		h -= appui.StageGap
 		return tile(t.A, w, h*r) && tile(t.B, w, h*(1-r))
 	}
 	return tile(t, w, h)
@@ -351,20 +452,15 @@ func (a *App) hiddenPanes(c *ui.Context, s *Style, ids []string, st *stageState,
 				if name == "" {
 					name = id
 				}
-				chip := ui.ButtonBase(c.Key(id)).Height(36).PaddingX(14).Radius(18).Background(s.Fill).Label(name).Row().AlignItems(ui.Center).Gap(8)
+				chip := paneTab(c.Key(id), s, name, false)
 				chip.Children(func() {
 					if waits(id) {
 						ui.Box(c).Size(8, 8).Radius(4).Background(s.Need)
 					}
-					s.Txt(c, name, fontNav, s.Text)
+					s.paneTitle(c, name, fontNav)
 				})
 				if chip.Clicked() {
-					w := id
-					a.pending <- func() {
-						if top := a.top(); top != nil {
-							top.Window = w
-						}
-					}
+					a.focusStage(id)
 				}
 			}
 		})
@@ -379,25 +475,6 @@ func chain(ws []dc.WindowRow) *Tree {
 		return &Tree{Pane: ws[0].ID}
 	}
 	return &Tree{Row: true, Ratio: 1 / float64(len(ws)), A: &Tree{Pane: ws[0].ID}, B: chain(ws[1:])}
-}
-
-func neighbours(t *Tree, focus string) *Tree {
-	leaves := t.Leaves()
-	if len(leaves) < 2 {
-		return t
-	}
-	i := 0
-	for j, l := range leaves {
-		if l == focus {
-			i = j
-		}
-	}
-	j := i + 1
-	if j >= len(leaves) {
-		j = i - 1
-	}
-	a, b := leaves[min(i, j)], leaves[max(i, j)]
-	return &Tree{Row: true, Ratio: 0.5, A: &Tree{Pane: a}, B: &Tree{Pane: b}}
 }
 
 func (a *App) drawTree(c *ui.Context, s *Style, r Route, t *Tree, focus string, st *stageState, root *Tree) {
@@ -427,21 +504,54 @@ func (a *App) drawTree(c *ui.Context, s *Style, r Route, t *Tree, focus string, 
 		} else {
 			gap.Height(appui.StageGap).Cursor(ui.CursorResizeRow)
 		}
-		if a.lay.Resize {
-			if dx, dy, ok := gap.Dragged(); ok {
-				w, h := box.Bounds().W, box.Bounds().H
-				if t.Row && w > 0 {
-					t.Ratio = float64(min(max(ratio+dx/w, 0.15), 0.85))
-				} else if h > 0 {
-					t.Ratio = float64(min(max(ratio+dy/h, 0.15), 0.85))
+		if a.lay.Resize && st.save != nil && root == st.tree && !st.saving && !st.loading {
+			handle := ui.Box(c.Key("divider")).Absolute().ZIndex(1).Center()
+			w, h := box.Bounds().W-appui.StageGap, box.Bounds().H-appui.StageGap
+			if t.Row {
+				handle.Width(44).Top(0).Bottom(0).Left(w*ratio - 18).Cursor(ui.CursorResizeColumn)
+			} else {
+				handle.Height(44).Left(0).Right(0).Top(h*ratio - 18).Cursor(ui.CursorResizeRow)
+			}
+			handle.Children(func() {
+				grip := ui.Box(c).Radius(2).Background(s.Text3)
+				if t.Row {
+					grip.Size(4, 36)
+				} else {
+					grip.Size(36, 4)
+				}
+			})
+			if handle.PressCanceled() {
+				st.dragging = false
+				st.at = time.Time{}
+			}
+			if dx, dy, ok := handle.Dragged(); ok && w > 0 && h > 0 {
+				delta := dy / h
+				if t.Row {
+					delta = dx / w
+				}
+				if delta != 0 {
+					next := *t
+					next.Ratio = float64(min(max(ratio+delta, 0.06), 0.94))
+					if roomy(&next, float64(w+appui.StageGap), float64(h+appui.StageGap)) {
+						st.dragging = true
+						t.Ratio = next.Ratio
+					}
+					c.Invalidate()
 				}
 			}
-			if _, _, ended := gap.DragEnded(); ended {
-				tree := root
+			if _, _, ended := handle.DragEnded(); ended && st.dragging {
+				st.dragging, st.saving = false, true
+				save := st.save
 				go func() {
-					if err := a.B.SetLayout(r.Machine, r.Session, tree); err != nil {
-						a.Toast("The layout did not change: " + err.Error())
+					err := save()
+					a.pending <- func() {
+						st.saving = false
+						if err != nil {
+							st.at = time.Time{}
+							a.Toast("The layout did not change. Try again.")
+						}
 					}
+					a.redraw()
 				}()
 			}
 		}
@@ -468,14 +578,15 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 	pr.Title, pr.Harness = name, harness
 	card := ui.Column(c.Key("p-" + window)).Grow(1).Basis(0).Radius(appui.PaneRadius).Background(s.Pane).Clip()
 	if window == focus {
-		card.Border(1.5, s.Line2)
+		card.Border(2, s.Accent)
 	} else {
-		card.Border(1, s.Line)
+		card.Border(2, s.Line)
 	}
 	card.Children(func() {
-		ui.Row(c).Height(36).Padding(0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c).Height(48).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			s.Tile(c, harness, 20, s.StateColor(stateOf(ag), it), s.Pane)
-			s.Txt(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+			s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+			a.splitButton(c, s, pr)
 		})
 		if a.terminal(c.Key("t-"+window), s, pr, p) && window != focus {
 			a.focusStage(window)
@@ -498,6 +609,7 @@ func (a *App) focusStage(window string) {
 	a.pending <- func() {
 		if top := a.top(); top != nil {
 			top.Window = window
+			a.focusTerm = top.key()
 		}
 	}
 	a.redraw()
@@ -508,4 +620,51 @@ func stateOf(ag *dc.Agent) string {
 		return ""
 	}
 	return ag.State
+}
+
+func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
+	strip := ui.Scroll(c.Key("switch-"+r.Machine+"-"+r.Session)).ScrollbarAxes(true, false).Scrollbars(false).Shrink(0)
+	st := ui.Local(strip, "panes", func() windowsState { return windowsState{} })
+	a.loadWindows(r, st)
+	i := slices.IndexFunc(st.ws, func(w dc.WindowRow) bool { return w.ID == r.Window })
+	if i < 0 {
+		return
+	}
+	var panes []dc.WindowRow
+	for _, w := range st.ws {
+		if w.Workspace == st.ws[i].Workspace {
+			panes = append(panes, w)
+		}
+	}
+	if len(panes) < 2 {
+		return
+	}
+	strip.Height(50).Children(func() {
+		ui.Row(c).Gap(8).PaddingX(14).Children(func() {
+			for n, w := range panes {
+				name := windowTitle(w)
+				b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID)
+				b.Children(func() {
+					s.Txt(c, itoa(n+1), fontNav, s.Text2)
+					s.paneTitle(c, name, fontNav).SingleLine().Ellipsis("...").MaxWidth(150)
+				})
+				if b.Clicked() && r.Window != w.ID {
+					a.selectPane(r, w.ID, name)
+				}
+			}
+		})
+	})
+}
+
+func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {
+	b := ui.ButtonBase(c).Height(44).PaddingX(14).Radius(16).Background(s.Fill).Label(label).Row().AlignItems(ui.Center).Gap(8).AccessSelected(active)
+	if active {
+		b.Border(1.5, s.Accent).Background(s.Sel)
+	}
+	last := ui.Local(b, "selected", func() bool { return false })
+	if active && !*last {
+		b.ScrollIntoView()
+	}
+	*last = active
+	return b
 }

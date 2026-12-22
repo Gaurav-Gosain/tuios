@@ -106,6 +106,14 @@ tap "Rename" || fail "tap Rename"
 until_daemon "panes phone | grep -c build" 1 || fail "the daemon has panes $(panes phone | tr '\n' ' '), none named build"
 pass "Rename the pane renames it on the computer"
 
+tap "Split" || fail "open the split choices"
+see "Right" 5 || fail "show Right"
+see "Below" 5 || fail "show Below"
+shot "$out/manage-split.png"
+tap "Cancel" || fail "cancel the split"
+gone "Below" 5 || fail "close the split choices"
+[ "$(panes phone | wc -l)" -eq 2 ] || fail "Cancel created a pane"
+
 step=7
 menu "Pane menu" "Close the pane" || fail "the pane menu offers Close the pane"
 see "Close the pane build?" 10 || fail "a sheet asks before the pane closes"

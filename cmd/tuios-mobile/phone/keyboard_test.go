@@ -65,7 +65,7 @@ func tile(t *testing.T, tt *ui.Tester, title string) (float32, float32) {
 	if !ok {
 		t.Fatalf("no pane %q: %q", title, tt.Texts())
 	}
-	return r.X + 20, r.Y + r.H + 60
+	return r.X + 20, r.Y + r.H + 66
 }
 
 func frames(tt *ui.Tester) {

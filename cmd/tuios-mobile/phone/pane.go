@@ -113,7 +113,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if hn := harnessName(harness); hn != "" {
 		sub = append(sub, hn)
 	}
-	ui.Row(c.Key("pane-header")).Padding(8, 12, 8, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row(c.Key("pane-header")).Padding(6, 8, 6, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
 			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
 				a.Back()
@@ -126,6 +126,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
+		a.splitButton(c, s, r)
 		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
@@ -181,6 +182,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			}
 		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 	})
+	a.paneSwitcher(c, s, r)
 	if e := p.Err(); e != "" {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
