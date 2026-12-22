@@ -279,3 +279,16 @@ keep_source  = "openai/codex at b5c5d46: shared_options.rs, tui/src/cli.rs, cli/
 # its alias, and the values SandboxModeCliArg::DangerFullAccess and
 # ApprovalModeCliArg::Never (codex-rs/utils/cli/src, kebab-case).
 keep_risky   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--sandbox=danger-full-access", "-s=danger-full-access", "--ask-for-approval=never", "-a=never"]
+
+[launch]
+model_flag        = "--model"
+models            = ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
+effort_flag       = "-c"
+effort_key        = "model_reasoning_effort"
+efforts           = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+permission_flag   = "--sandbox"
+permissions       = ["read-only", "workspace-write", "danger-full-access", "on-request", "never"]
+permission_flags  = { on-request = "--ask-for-approval", never = "--ask-for-approval" }
+risky_permissions = ["danger-full-access", "never"]
+add_dir_flag      = "--add-dir"
+source            = "codex --help and the local model catalog, codex-cli 0.179.0"

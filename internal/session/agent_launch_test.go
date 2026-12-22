@@ -223,3 +223,28 @@ func envValue(env []string, key string) string {
 	}
 	return ""
 }
+
+func TestHarnessLaunchChoices(t *testing.T) {
+	d := &Daemon{agentMatcher: newAgentMatcher(nil)}
+	for _, tc := range []struct {
+		id, model, effort, mode, want string
+	}{
+		{"codex", "gpt-6.3-astra", "low", "read-only", "--model gpt-6.3-astra -c model_reasoning_effort=low --sandbox read-only"},
+		{"codex", "", "high", "on-request", "-c model_reasoning_effort=high --ask-for-approval on-request"},
+		{"codex", "", "", "never", "--ask-for-approval never"},
+		{"antigravity", "gemini-4-neon-low", "low", "plan", "--model gemini-4-neon-low --effort low --mode plan"},
+		{"antigravity", "", "none", "", "--effort none"},
+		{"codex", "", "low=high", "", ""},
+		{"codex", "", "", "auto", ""},
+		{"antigravity", "", "", "never", ""},
+	} {
+		got, err := d.withChoice(agentLaunch{harness: tc.id}, launchChoice{Model: tc.model, Effort: tc.effort, PermissionMode: tc.mode})
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted invalid choice %+v", tc)
+			}
+		} else if err != nil || !slices.Equal(got.argv, strings.Fields(tc.want)) {
+			t.Errorf("%+v: got %q, %v", tc, got.argv, err)
+		}
+	}
+}

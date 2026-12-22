@@ -29,7 +29,7 @@ func LaunchArgs(m *harness.Manifest, c LaunchChoice) ([]string, error) {
 		name, l = m.DisplayName, m.Launch
 	}
 	var out []string
-	add := func(what, flag, v string, values []string, free bool) error {
+	add := func(what, flag, v, key string, values []string, free bool) error {
 		if v == "" {
 			return nil
 		}
@@ -42,19 +42,26 @@ func LaunchArgs(m *harness.Manifest, c LaunchChoice) ([]string, error) {
 		if !free && !slices.Contains(values, v) {
 			return errfmt.Errorf("%s %q is not one %s takes: %s", what, v, name, strings.Join(values, ", "))
 		}
+		if key != "" {
+			v = key + "=" + v
+		}
 		out = append(out, flag, v)
 		return nil
 	}
-	if err := add("model", l.ModelFlag, c.Model, l.Models, true); err != nil {
+	if err := add("model", l.ModelFlag, c.Model, "", l.Models, true); err != nil {
 		return nil, err
 	}
-	if err := add("effort", l.EffortFlag, c.Effort, l.Efforts, false); err != nil {
+	if err := add("effort", l.EffortFlag, c.Effort, l.EffortKey, l.Efforts, false); err != nil {
 		return nil, err
 	}
 	if c.Permission != "" && c.Permission == l.DefaultPermission {
 		return out, nil
 	}
-	if err := add("permission mode", l.PermissionFlag, c.Permission, l.Permissions, false); err != nil {
+	flag := l.PermissionFlag
+	if override := l.PermissionFlags[c.Permission]; override != "" {
+		flag = override
+	}
+	if err := add("permission mode", flag, c.Permission, "", l.Permissions, false); err != nil {
 		return nil, err
 	}
 	return out, nil
