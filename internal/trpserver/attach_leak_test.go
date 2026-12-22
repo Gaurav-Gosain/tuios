@@ -18,7 +18,7 @@ func paneWorkers() []string {
 	_ = pprof.Lookup("goroutine").WriteTo(&buf, 1)
 	var left []string
 	for g := range strings.SplitSeq(buf.String(), "\n\n") {
-		for _, f := range []string{"(*attachment).servePane", "(*paneView).serve", "(*clientSession).serveInput", "(*bridge).readPane", "(*bridge).watchInput"} {
+		for _, f := range []string{"(*attachment).servePane", "(*paneView).serve", "(*clientSession).serveInput", "(*bridge).readPane", "(*bridge).watchInput", "trplink.Run"} {
 			if strings.Contains(g, f) {
 				left = append(left, g)
 				break
