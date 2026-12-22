@@ -1,0 +1,9 @@
+# A pane is dropped on another one while the sizes of a terminal resize are
+# still deferred. The swap exchanged the rectangles and not the deferred sizes,
+# so the settle gave each pane the size of the slot it had left.
+sidebar-collapse
+press 4 0 1
+resize 60 20
+motion 45 8 1
+release 45 8 1
+tick
