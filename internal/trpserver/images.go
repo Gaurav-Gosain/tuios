@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,16 @@ const MinImage = 16 << 10
 // output.
 const ImageBudget = 64 << 20
 
-const maxAPC = 16 << 20
+// MaxPaneImages is how many image references the server holds for one pane.
+// The oldest go first, and a client that has not read them resumes from a
+// snapshot.
+const MaxPaneImages = 4096
+
+const (
+	maxAPC      = 16 << 20
+	maxKeyValue = 11
+	kittyKeys   = "aqftSOsvoiIpxywhXYcrCUzPQHV"
+)
 
 var (
 	apcStart = []byte("\x1b_G")
@@ -156,14 +166,35 @@ func transmitKeys(ctrl string) (keys string, more, ok bool) {
 			more = v == "1"
 			continue
 		}
-		if kv != "" {
-			kept = append(kept, kv)
+		if len(k) != 1 || !strings.Contains(kittyKeys, k) {
+			continue
 		}
+		if !plainValue(v) {
+			return "", false, false
+		}
+		if i := slices.IndexFunc(kept, func(o string) bool { return o[0] == k[0] }); i >= 0 {
+			kept[i] = k + "=" + v
+			continue
+		}
+		kept = append(kept, k+"="+v)
 	}
 	if (action != "t" && action != "T") || medium != "d" {
 		return "", false, false
 	}
 	return strings.Join(kept, ","), more, true
+}
+
+func plainValue(v string) bool {
+	if v == "" || len(v) > maxKeyValue {
+		return false
+	}
+	for i := range len(v) {
+		c := v[i]
+		if c != '-' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 func continuation(ctrl string) bool {
@@ -207,6 +238,12 @@ type imageStore struct {
 	budget int
 	stamp  uint64
 	byPane map[string][]uint64
+}
+
+func (s *imageStore) refs(pane string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.byPane[pane])
 }
 
 func (s *imageStore) get(hash []byte) []byte {
@@ -287,6 +324,19 @@ func (s *imageStore) drop(ref session.ImageRef) {
 	}
 }
 
+func (a *attachment) addImage(pane string, ring *session.OutputRing, img []byte) ([]byte, bool) {
+	for a.images.refs(pane) >= MaxPaneImages {
+		if !ring.DropOldestImage() {
+			return nil, false
+		}
+	}
+	hash, ok := a.images.add(pane, img)
+	for !ok && a.dropOldestImage() {
+		hash, ok = a.images.add(pane, img)
+	}
+	return hash, ok
+}
+
 func (a *attachment) cutImages(pane string, data []byte) {
 	ring := a.ring(pane)
 	v := a.view(pane)
@@ -307,10 +357,7 @@ func (a *attachment) cutImages(pane string, data []byte) {
 			_, _ = ring.Write(b)
 		}
 	}, func(keys string, img []byte) bool {
-		hash, ok := a.images.add(pane, img)
-		for !ok && a.dropOldestImage() {
-			hash, ok = a.images.add(pane, img)
-		}
+		hash, ok := a.addImage(pane, ring, img)
 		if !ok {
 			a.cs.s.cfg.Logf("trp: no room to hold an image of %d bytes, so it stays in the output", len(img))
 			return false
