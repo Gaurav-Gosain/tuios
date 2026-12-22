@@ -146,6 +146,7 @@ func (a *App) loadKept() {
 		return
 	}
 	a.out.load(a.Hooks.Kept(keptUnsent))
+	a.loadNotes()
 	var drafts map[string]string
 	if json.Unmarshal(a.Hooks.Kept(keptDrafts), &drafts) == nil {
 		for k, v := range drafts {
@@ -238,12 +239,20 @@ func (a *App) rescueDrafts() {
 	}
 }
 
+func (o *outbox) has(id string) bool {
+	return slices.ContainsFunc(o.all(), func(u Unsent) bool { return u.ID == id })
+}
+
 func (a *App) sendText(r Route, ag *dc.Agent, text string) bool {
+	return a.sendTextAs("phone-"+rand.Text(), r, ag, text)
+}
+
+func (a *App) sendTextAs(id string, r Route, ag *dc.Agent, text string) bool {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return false
 	}
-	u := Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness,
+	u := Unsent{ID: id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness,
 		Text: text, At: a.now().UnixNano(), State: sendWaits}
 	if ag != nil {
 		u.Harness = ag.Harness

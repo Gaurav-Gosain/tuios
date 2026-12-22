@@ -28,6 +28,17 @@ type safeBackend struct {
 	prompt   dc.Prompt
 	approval dc.Approval
 	err      error
+	changes  func(verb string, params map[string]any, out any) error
+}
+
+func (b *safeBackend) Call(_, verb string, params map[string]any, out any) error {
+	b.mu.Lock()
+	fn := b.changes
+	b.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(verb, params, out)
 }
 
 func lostReply(t *testing.T) error {

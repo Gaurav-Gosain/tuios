@@ -53,6 +53,7 @@ const (
 	routeCheckpoints
 	routeCheckpoint
 	routeTalk
+	routeReview
 )
 
 // Route is a screen on the stack over a tab.
@@ -60,7 +61,8 @@ type Route struct {
 	Kind                     routeKind
 	Machine, Session, Window string
 	Title, Harness           string
-	// N and Label name a checkpoint, for routeCheckpoint.
+	// N and Label name a checkpoint, for routeCheckpoint. N is 0 for
+	// routeReview, the changes as they are now.
 	N     int
 	Label string
 }
@@ -208,6 +210,10 @@ type App struct {
 	asks       map[string]*askView
 	surfaces   map[string]*askSurface
 
+	notes   map[string]reviewNotes
+	reviews map[string]*reviewState
+	jump    *reviewState
+
 	pair pairState
 	add  addState
 
@@ -241,6 +247,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
+		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
 	a.loadKept()
 	return a
@@ -305,6 +312,10 @@ func (a *App) Back() bool {
 	}
 	if a.restore != nil {
 		a.restore = nil
+		return true
+	}
+	if a.jump != nil {
+		a.jump = nil
 		return true
 	}
 	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
@@ -444,6 +455,7 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.dropAsks()
+	a.dropReviews()
 	a.rescueDrafts()
 	a.pump(c)
 	defer a.keepDrafts(c)
@@ -480,6 +492,9 @@ func (a *App) View(c *ui.Context) {
 	}
 	if a.ask != nil {
 		a.askSheet(c, s)
+	}
+	if a.jump != nil {
+		a.jumpSheet(c, s, a.jump)
 	}
 	if a.restore != nil {
 		a.restoreSheet(c, s, *a.restore)
@@ -537,7 +552,7 @@ func (a *App) regions(c *ui.Context, s *Style) {
 	}
 	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
 		a.rail(c, s)
-		if l.Regions == 1 {
+		if l.Regions == 1 || a.reviewFills(c) {
 			ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
 				if r := a.top(); r != nil {
 					a.route(c, s, *r, true)
@@ -684,8 +699,8 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.machineScreen(c, s, r, alone)
 	case routeCheckpoints:
 		a.checkpointsScreen(c, s, r, alone)
-	case routeCheckpoint:
-		a.checkpointScreen(c, s, r, alone)
+	case routeCheckpoint, routeReview:
+		a.reviewScreen(c, s, r, alone)
 	}
 }
 

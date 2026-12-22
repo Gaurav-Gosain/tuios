@@ -252,8 +252,8 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   message alone for done. `qa/mutants/progress-no-bar.patch` and
   `qa/mutants/progress-window-only.patch` are bugs it must catch.
 - `qa/checkpoints.sh` checks the checkpoints of an agent pane: the list,
-  the newest first, the diff of one, a restore that waits for the confirm
-  sheet, and a refused restore while the agent works.
+  the newest first, the diff of one, a note on a line, a restore that
+  waits for the confirm sheet, and a refused restore while the agent works.
   `qa/mutants/checkpoints-no-confirm.patch` and
   `qa/mutants/checkpoints-oldest-first.patch` are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark

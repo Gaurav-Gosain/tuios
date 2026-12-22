@@ -15,6 +15,7 @@ import (
 )
 
 type talk struct {
+	r     Route
 	conv  appui.Conversation
 	list  ui.ListState
 	open  map[string]bool
@@ -212,6 +213,7 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if ag != nil && ag.Name != "" {
 		r.Title = ag.Name
 	}
+	t.r = r
 	a.followTalk(c, r, t, m, ag)
 	row := Row{Machine: r.Machine, Agent: ag, Item: it}
 	if ag != nil {
@@ -323,6 +325,9 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool) 
 			if m.Item("Messages").Chosen() {
 				a.openOver(r, routeThread)
 			}
+			if m.Item("Changes").Chosen() {
+				a.openOver(r, routeReview)
+			}
 			if m.Item("Checkpoints").Chosen() {
 				a.openOver(r, routeCheckpoints)
 			}
@@ -420,7 +425,7 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 	stage.Children(func() {
 		ui.List(c.Key("turns"), &t.list, n, func(i int) {
 			ui.Row(c).Justify(ui.Center).PaddingX(appui.PhoneMargin).Children(func() {
-				col := ui.Column(c).Grow(1).Basis(0).MaxWidth(talkWidth)
+				col := ui.Column(c).Grow(1).Basis(0).MinWidth(0).MaxWidth(talkWidth)
 				top := float32(8)
 				if i < len(blocks) && blocks[i].Kind == appui.BlockPrompt {
 					top = 20
@@ -842,8 +847,20 @@ func (a *App) editRow(c *ui.Context, s *Style, t *talk, st *appui.Step) {
 	if head.Clicked() {
 		a.unfold(t, key)
 	}
-	if open {
-		a.diffLines(c, s, d)
+	if !open {
+		return
+	}
+	a.diffLines(c, s, d)
+	if st.Status == transcriptview.StatusError || st.Status == transcriptview.StatusDeclined {
+		return
+	}
+	s.Hairline(c, 14)
+	see := ui.ButtonBase(c.Key("changes")).Row().MinHeight(48).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label("Review in Changes").Children(func() {
+		s.Txt(c, "Review in Changes", s.Type.Meta, s.Text2).Grow(1).Basis(0)
+		Icon(c, "arrow-right", 18, s.Text3).Shrink(0)
+	})
+	if see.Clicked() {
+		a.openChange(t.r, d, name)
 	}
 }
 

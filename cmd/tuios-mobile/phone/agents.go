@@ -276,5 +276,8 @@ func (a *App) shownTalk() *Route {
 
 func (a *App) overTalk() bool {
 	n := len(a.stack)
+	if n > 1 && slices.Contains([]routeKind{routeThread, routeCheckpoints, routeCheckpoint, routeReview}, a.stack[n-1].Kind) {
+		return true
+	}
 	return n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-1].key() == a.stack[n-2].key()
 }

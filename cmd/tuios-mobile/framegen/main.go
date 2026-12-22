@@ -42,13 +42,14 @@ type fixture struct {
 	queued   []phone.Queued
 	answer   error
 	unsent   [2]int
+	changes  string
+	light    bool
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
 	return phone.Snapshot{Machines: f.machines, Fold: f.fold, Keyboard: f.keyboard}
 }
-func (f *fixture) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
-func (f *fixture) Call(string, string, map[string]any, any) error { return nil }
+func (f *fixture) Thread(string, string) ([]dc.Message, error) { return nil, nil }
 func (f *fixture) Windows(m, s string) ([]dc.WindowRow, error) {
 	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, nil
 }
@@ -58,6 +59,9 @@ func (f *fixture) Layout(string, string) (*phone.Tree, error) {
 func (f *fixture) SetLayout(string, string, *phone.Tree) error { return nil }
 func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	screen := claudeScreen
+	if f.light {
+		screen = strings.NewReplacer("48;2;48;24;32m", "48;2;255;228;230m", "48;2;24;40;24m", "48;2;220;244;224m").Replace(screen)
+	}
 	if w == "w2" {
 		screen = shellScreen
 	}
@@ -330,6 +334,7 @@ func main() {
 		}},
 	}
 	shots = append(shots, safeShots(click)...)
+	shots = append(shots, reviewShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
@@ -337,7 +342,7 @@ func main() {
 				continue
 			}
 			f := fixtures()
-			f.fold = sh.fold
+			f.fold, f.light = sh.fold, !dark
 			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: fakeCamera, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }

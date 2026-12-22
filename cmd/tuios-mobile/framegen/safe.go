@@ -52,6 +52,12 @@ const plan = "## Refresh tokens before they expire\n\n" +
 	"4. Run the auth tests with the race detector.\n\n" +
 	"The public API does not change. No migration is necessary."
 
+var sizes = []struct {
+	name string
+	w, h int
+	zoom float32
+}{{"phone", 390, 844, 0}, {"phone-large", 390, 844, 1.4}, {"phone-wide", 844, 390, 0}, {"tablet", 1280, 800, 0}, {"tablet-tall", 800, 1280, 0}}
+
 func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	sheet := func(a *phone.App, f *fixture, i int) {
 		it := f.machines[0].State.Items[i]
@@ -61,6 +67,7 @@ func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	long := func(a *phone.App, f *fixture) {
 		f.item(0, func(it *dc.AttentionItem) {
 			it.Summary = "approve Bash: " + strings.SplitN(longCommand(), "\n", 2)[0] + "…"
+			it.AlwaysScope = []string{"Bash(./scripts/migrate.sh:*)"}
 		})
 		f.approval = dc.Approval{Target: longCommand()}
 		sheet(a, f, 0)
@@ -119,11 +126,7 @@ func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	}
 	var out []shot
 	each := func(name string, prep func(a *phone.App, f *fixture), kept map[string]string, act func(tt *ui.Tester)) {
-		for _, size := range []struct {
-			name string
-			w, h int
-			zoom float32
-		}{{"phone", 390, 844, 0}, {"phone-large", 390, 844, 1.4}, {"phone-wide", 844, 390, 0}, {"tablet", 1280, 800, 0}, {"tablet-tall", 800, 1280, 0}} {
+		for _, size := range sizes {
 			out = append(out, shot{name: "safe-" + name + "-" + size.name, w: size.w, h: size.h, zoom: size.zoom, prep: prep, kept: kept, act: act})
 		}
 	}

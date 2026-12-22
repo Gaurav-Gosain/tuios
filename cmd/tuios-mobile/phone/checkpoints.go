@@ -8,7 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
-	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
 type checkpoint struct {
@@ -30,26 +29,11 @@ func (k checkpoint) title() string {
 	return "Turn " + itoa(k.Turn)
 }
 
-type checkpointFile struct {
-	Path    string        `json:"path"`
-	Status  string        `json:"status"`
-	Added   int           `json:"added"`
-	Removed int           `json:"removed"`
-	Hunks   []review.Hunk `json:"hunks"`
-}
-
 type checkpointList struct {
 	list   []checkpoint
 	err    string
 	loaded bool
 	at     time.Time
-}
-
-type checkpointDiff struct {
-	base   string
-	files  []checkpointFile
-	err    string
-	loaded bool
 }
 
 type restoreAsk struct {
@@ -117,90 +101,6 @@ func (a *App) checkpointsScreen(c *ui.Context, s *Style, r Route, alone bool) {
 					s.Hairline(c, 22)
 				}
 			})
-		})
-	})
-}
-
-func (a *App) checkpointScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	a.header(c, s, "Checkpoint "+itoa(r.N), r.Label, alone, nil)
-	body := ui.Column(c.Key("cp-" + r.key() + "-" + itoa(r.N))).Grow(1).Basis(0)
-	st := ui.Local(body, "cp", func() checkpointDiff { return checkpointDiff{} })
-	if !st.loaded {
-		st.loaded = true
-		go func() {
-			var out struct {
-				Base  string           `json:"base"`
-				Files []checkpointFile `json:"files"`
-			}
-			p := ckParams(r)
-			p["n"] = r.N
-			err := a.B.Call(r.Machine, "checkpoint-diff", p, &out)
-			a.pending <- func() {
-				st.err = ""
-				if err != nil {
-					st.err = err.Error()
-					return
-				}
-				st.base, st.files = out.Base, out.Files
-			}
-			a.redraw()
-		}()
-	}
-	body.Children(func() {
-		ui.Scroll(c.Key("diff")).Grow(1).Basis(0).Children(func() {
-			ui.Column(c).Padding(8, appui.PhoneMargin, 16, appui.PhoneMargin).Gap(12).Children(func() {
-				if st.err != "" {
-					s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
-					return
-				}
-				added, removed := 0, 0
-				for _, f := range st.files {
-					added += f.Added
-					removed += f.Removed
-				}
-				files := itoa(len(st.files)) + " files"
-				if len(st.files) == 1 {
-					files = "1 file"
-				}
-				line := files + ", +" + itoa(added) + " -" + itoa(removed)
-				if st.base != "" {
-					line += ", against " + st.base
-				}
-				s.Txt(c, line, s.Type.Meta, s.Text2).FontFeatures("tnum")
-				for _, f := range st.files {
-					a.checkpointFile(c, s, f)
-				}
-			})
-		})
-		ui.Column(c).Padding(8, appui.PhoneMargin, 12, appui.PhoneMargin).Shrink(0).Children(func() {
-			if s.Pill(c.Key("restore"), "Restore this checkpoint", btnSecondary, 48).Clicked() {
-				a.restore = &restoreAsk{r: r}
-			}
-		})
-	})
-}
-
-func (a *App) checkpointFile(c *ui.Context, s *Style, f checkpointFile) {
-	ui.Column(c.Key("f-" + f.Path)).Gap(4).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			s.Mono(c, f.Path, s.Type.Command, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-			s.Txt(c, "+"+itoa(f.Added), s.Type.Meta, s.Ok).FontFeatures("tnum")
-			s.Txt(c, "-"+itoa(f.Removed), s.Type.Meta, s.Err).FontFeatures("tnum")
-		})
-		ui.Column(c).Padding(8, 10).Radius(10).Background(s.Well).Children(func() {
-			for _, h := range f.Hunks {
-				s.Mono(c, h.Header, s.Type.Terminal, s.Text3).SingleLine().Ellipsis("...")
-				for _, l := range h.Lines {
-					mark, clr := "  ", s.Text2
-					switch l.Op {
-					case "add":
-						mark, clr = "+ ", s.Ok
-					case "delete":
-						mark, clr = "- ", s.Err
-					}
-					s.Mono(c, mark+l.Text, s.Type.Terminal, clr).Wrap()
-				}
-			}
 		})
 	})
 }
