@@ -91,8 +91,6 @@ func nextNamed(t *testing.T, states <-chan *session.SessionState, name string) (
 	}
 }
 
-// pushAndWait returns when the daemon holds everything the rig pushed. A push
-// does not wait for the daemon, and an attach on another connection can pass it.
 func pushAndWait(t *testing.T, r *rig, states <-chan *session.SessionState) {
 	t.Helper()
 	r.win(0).CustomName = "ready"
