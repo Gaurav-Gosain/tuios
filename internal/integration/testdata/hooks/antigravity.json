@@ -10,6 +10,21 @@
     "want": {"session_only": true, "agent_session_id": "ag-2"}
   },
   {
+    "name": "PreInvocation root conversation",
+    "payload": {"hookEventName": "PreInvocation", "conversationId": "ag-root", "rootConversationId": "ag-root"},
+    "want": {"session_only": true, "agent_session_id": "ag-root"}
+  },
+  {
+    "name": "PreInvocation child subagent",
+    "payload": {"hookEventName": "PreInvocation", "conversationId": "ag-child", "rootConversationId": "ag-root"},
+    "skip": "subagent event"
+  },
+  {
+    "name": "PreInvocation child subagent snake_case",
+    "payload": {"hook_event_name": "PreInvocation", "conversation_id": "ag-child", "root_conversation_id": "ag-root"},
+    "skip": "subagent event"
+  },
+  {
     "name": "no conversation",
     "payload": {"hook_event_name": "PreInvocation"},
     "skip": "names no session"

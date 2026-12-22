@@ -52,5 +52,10 @@ func translateIdentity(id string, in Input, p fields) Decision {
 	if sid == "" {
 		return skip(id, event, "the payload names no session")
 	}
+	if id == Antigravity {
+		if root := p.first("rootConversationId", "root_conversation_id"); root != "" && root != sid {
+			return skip(id, event, "subagent event")
+		}
+	}
 	return send(id, event, Report{SessionOnly: true, SessionID: sid})
 }
