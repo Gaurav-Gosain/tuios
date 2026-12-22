@@ -25,6 +25,7 @@ printf '%s\n' \
 stty raw -echo
 c=$(dd bs=1 count=1 2>/dev/null)
 stty sane
+printf '\033[2J\033[H'
 echo "GOT-$c"
 exec sleep 600
 `
