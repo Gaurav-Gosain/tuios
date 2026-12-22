@@ -32,7 +32,8 @@ type caller struct {
 	rw io.ReadWriteCloser
 	br *bufio.Reader
 
-	one sync.Mutex
+	one    sync.Mutex
+	broken bool
 
 	mu     sync.Mutex
 	nextID int
@@ -42,11 +43,27 @@ func newCaller(rw io.ReadWriteCloser) *caller {
 	return &caller{rw: rw, br: bufio.NewReaderSize(rw, 64<<10)}
 }
 
-func (c *caller) call(ctx context.Context, verb string, params any) (json.RawMessage, error) {
+var errCallNotSent = errors.New("federation: the call was not sent")
+
+func (c *caller) call(ctx context.Context, verb string, params any, failed func(error)) (json.RawMessage, error) {
 	if !lockOrDone(ctx, &c.one) {
-		return nil, ctx.Err()
+		return nil, errors.Join(errCallNotSent, ctx.Err())
 	}
 	defer c.one.Unlock()
+	if c.broken {
+		return nil, errCallNotSent
+	}
+	raw, err := c.exchange(ctx, verb, params)
+	if _, answered := errors.AsType[*RemoteError](err); err != nil && !answered {
+		c.broken = true
+		if failed != nil {
+			failed(err)
+		}
+	}
+	return raw, err
+}
+
+func (c *caller) exchange(ctx context.Context, verb string, params any) (json.RawMessage, error) {
 
 	c.mu.Lock()
 	c.nextID++
