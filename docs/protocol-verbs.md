@@ -6602,7 +6602,7 @@ List the time marks of one pane: the OSC 133 command marks and the agent turn ma
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | The session of the pane. Omit for the most recently active session. |
-| `window` | string | yes |  | The pane, by window id or name. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
 
 | Result field | Type | Description |
 |---|---|---|
