@@ -215,6 +215,14 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		ck.tabMin = ckTabMinEdit
 	}
 	cardUnder := ck.cardShown && ck.tab == tabThread && a.ckThreadEmpty(ag)
+	if ck.cardShown && (ck.tab == tabThread || ck.tab == tabMail) {
+		if cardUnder {
+			ck.tabMin = sp3
+		} else if f := ck.focusRect; f.H > 0 && ck.replyBox.H > 0 {
+			available := f.Y + f.H - ck.tabY - ck.replyBox.H - ckReplyMarginB
+			ck.tabMin = min(ck.tabMin, max(sp3, available-ckCardKeepH))
+		}
+	}
 	tabCol := ui.Column(c.Key("tab-" + ck.tab))
 	replyFull := ck.reply.full && (ck.tab == tabThread || ck.tab == tabMail)
 	switch {
@@ -252,8 +260,11 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			compact = room < ckCardKeepH
 			keep = min(keep, room)
 		} else if f.H > 0 && ck.replyBox.H > 0 {
-			room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB
-			compact = cardUnder && room < ckCardKeepH
+			room := f.Y + f.H - ck.tabY - ck.tabMin - ck.replyBox.H - ckReplyMarginB
+			compact = room <= ckCardKeepH || ckHeld(*r.item) && room < 320
+			if ckHeld(*r.item) {
+				keep = min(ck.cardH, room)
+			}
 			if room < keep {
 				cut = min(ckCardCutGap, max(0, room-64))
 				keep = room - cut
