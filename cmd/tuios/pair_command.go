@@ -103,6 +103,10 @@ default is list and mail. Then it adds the key. A device name that is in use
 here is refused: the name of a [hosts] table, of a key that opens a link
 already, or of this machine.
 
+You can pair a device again. When its name or its key is already paired here,
+tuios asks if the new key replaces the old pairing. It keeps the old allow
+list when you do not give --allow.
+
 The code works one time. It stops when one phone pairs, when the time runs
 out, or after three wrong requests. The phone must reach this machine on the
 network, for example on the same Wi-Fi network or on your tailnet. A request
@@ -138,7 +142,7 @@ code and the fingerprint on the phone with the ones here before you accept.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&o.name, "name", "", "Name for the device. It replaces the name the phone sends")
-	f.StringVar(&o.machine, "machine", "", "Name of this machine in the code, which the phone shows (default the host name)")
+	f.StringVar(&o.machine, "machine", "", "Name of this machine in the code, which the phone shows (default the tailnet name, or the host name)")
 	f.StringVar(&o.listen, "listen", "", "Address for the pairing listener, as HOST:PORT. Port 0 picks a free port")
 	f.StringVar(&o.authorizedKeys, "authorized-keys", "", "File to add the key to (default ~/.ssh/authorized_keys)")
 	f.StringSliceVar(&o.allow, "allow", nil, "Capabilities for the new [hosts.DEVICE] table: list, mail, open, write, respond, files (default list,mail)")
@@ -263,6 +267,9 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		return machines
 	})
 
+	if o.machine == "" {
+		machine = pairMachineName(machine, tailnet())
+	}
 	ownNames := []string{machine}
 	if h, err := os.Hostname(); err == nil {
 		short, _, _ := strings.Cut(h, ".")
@@ -357,6 +364,7 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		deadline:  deadline,
 		name:      o.name,
 		allow:     allow,
+		keepAllow: len(o.allow) == 0,
 		config:    configPath,
 		ownNames:  ownNames,
 		peers:     peers,
@@ -620,6 +628,15 @@ func pairSameFile(a, b string) bool {
 	return os.SameFile(fa, fb)
 }
 
+func pairMachineName(hostname string, machines []federation.TailnetMachine) string {
+	for _, m := range machines {
+		if name, _, _ := strings.Cut(m.DNSName, "."); m.Self && session.ValidLinkPeerName(name) == nil {
+			return name
+		}
+	}
+	return hostname
+}
+
 func discoverPairAddrs(machines []federation.TailnetMachine) []pairAddr {
 	var out []pairAddr
 	for _, a := range federation.LocalAddrs(machines, pairLANLimit) {
@@ -749,6 +766,7 @@ type pairServer struct {
 	deadline  time.Time
 	name      string
 	allow     []string
+	keepAllow bool
 	config    string
 	ownNames  []string
 	peers     map[netip.Addr]string
@@ -1021,9 +1039,6 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	if err != nil {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot read its config file."}, nil
 	}
-	if why := pairNameInUse(device, hosts, s.keysPath, s.ownNames); why != "" {
-		return http.StatusConflict, pairReply{Error: "The name " + device + " is in use on this computer. Give the phone another name."}, nil
-	}
 	pub, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(req.Key))
 	if err != nil || strings.TrimSpace(string(rest)) != "" || strings.ContainsAny(strings.TrimRight(req.Key, "\r\n"), "\r\n") {
 		return http.StatusBadRequest, pairReply{Error: "The key is not one OpenSSH public key line."}, nil
@@ -1032,19 +1047,33 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	if refusal != "" {
 		return http.StatusBadRequest, pairReply{Error: refusal}, nil
 	}
+	fp := ssh.FingerprintSHA256(pub)
+	var old []string
+	if !s.yes {
+		old = pairedBefore(device, fp, hosts, s.keysPath)
+	}
+	if !slices.ContainsFunc(old, func(name string) bool { return strings.EqualFold(name, device) }) {
+		if why := pairNameInUse(device, hosts, s.keysPath, s.ownNames); why != "" {
+			return http.StatusConflict, pairReply{Error: "The name " + device + " is in use on this computer. Give the phone another name."}, nil
+		}
+	}
 	present, err := hostsetup.AuthorizedKeysHas(s.keysPath, pub)
 	if err != nil {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot read its authorized keys file."}, nil
 	}
-	if present {
+	if present && !slices.ContainsFunc(hostsetup.PinnedKeys(s.keysPath), func(k hostsetup.PinnedKey) bool {
+		return k.Fingerprint == fp && slices.Contains(old, k.Name)
+	}) {
 		return http.StatusConflict, pairReply{Error: "This key is in the authorized keys file already."}, nil
+	}
+	if len(old) > 0 && s.keepAllow && hosts[old[0]].Allow != nil {
+		s.allow = slices.Clone(hosts[old[0]].Allow)
 	}
 
 	s.used = true
-	fp := ssh.FingerprintSHA256(pub)
 	check := pairCheckCode(s.token, req.Key)
 	if !s.yes {
-		ok, why := s.confirm(device, keyType, fp, check, r.remote)
+		ok, why := s.confirm(device, keyType, fp, check, r.remote, old)
 		if !ok {
 			s.finish(nil, errors.New(why))
 			return http.StatusForbidden, pairReply{Error: "The person at the computer did not accept the key."}, nil
@@ -1057,6 +1086,11 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	case <-s.done:
 		return http.StatusGone, pairReply{Error: "Pairing is stopped. Run tuios pair again."}, nil
 	default:
+	}
+
+	if err := s.dropOld(old); err != nil {
+		s.finish(nil, err)
+		return http.StatusInternalServerError, pairReply{Error: "The computer cannot remove the old key of this device. It did not add the new key."}, nil
 	}
 
 	pairID := rand.Text()
@@ -1121,9 +1155,54 @@ func pairOwnAddr(a netip.Addr) bool {
 	return false
 }
 
-func (s *pairServer) confirm(device, keyType, fp, check, from string) (bool, string) {
-	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n  Allow: %s\nCompare the check code and the key with the phone. Add this key? [y/N] ",
-		device, check, keyType, fp, from, strings.Join(s.allow, ", "))
+func pairedBefore(device, fp string, hosts map[string]config.HostConfig, keysPath string) []string {
+	keys := hostsetup.PinnedKeys(keysPath)
+	mine := func(name string) bool {
+		h, ok := hosts[name]
+		if !ok || h.Pair == "" || strings.TrimSpace(h.Addr) != "" {
+			return false
+		}
+		for _, k := range keys {
+			if strings.EqualFold(k.Name, name) && k.Pair != h.Pair {
+				return false
+			}
+		}
+		return true
+	}
+	var out []string
+	for name := range hosts {
+		if strings.EqualFold(name, device) && mine(name) {
+			out = append(out, name)
+		}
+	}
+	for _, k := range keys {
+		if k.Fingerprint == fp && mine(k.Name) && !slices.Contains(out, k.Name) {
+			out = append(out, k.Name)
+		}
+	}
+	return out
+}
+
+func (s *pairServer) dropOld(names []string) error {
+	for _, name := range names {
+		if _, err := hostsetup.RemoveAuthorizedKeys(s.keysPath, name); err != nil {
+			return errfmt.Errorf("cannot remove the old key of %s from %s: %w. tuios did not add the new key", name, s.keysPath, err)
+		}
+		if _, err := config.RemoveHostFromFile(s.config, name); err != nil {
+			return errfmt.Errorf("the old key of %s is removed, but tuios cannot remove [hosts.%s] from %s: %w. tuios did not add the new key", name, name, s.config, err)
+		}
+	}
+	return nil
+}
+
+func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string) (bool, string) {
+	was, ask := "", "Add this key?"
+	if len(old) > 0 {
+		was = "  Replaces: the pairing of " + strings.Join(old, " and ") + "\n"
+		ask = "Add this key and remove the old pairing?"
+	}
+	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n  Allow: %s\n%sCompare the check code and the key with the phone. %s [y/N] ",
+		device, check, keyType, fp, from, strings.Join(s.allow, ", "), was, ask)
 	answer := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(s.stdin).ReadString('\n')
@@ -1220,7 +1299,7 @@ func renderQR(text string, colour bool) string {
 	if err != nil {
 		return "The link is too long for a QR code.\n"
 	}
-	const quiet = 2
+	const quiet = 4
 	n := code.Size + 2*quiet
 	dark := func(x, y int) bool {
 		x, y = x-quiet, y-quiet

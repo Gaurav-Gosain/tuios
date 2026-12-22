@@ -2,6 +2,7 @@ package federation
 
 import (
 	"net"
+	"runtime"
 	"strings"
 )
 
@@ -72,5 +73,5 @@ func skipLocalInterface(name string) bool {
 			return true
 		}
 	}
-	return false
+	return runtime.GOOS == "darwin" && strings.HasPrefix(name, "bridge1")
 }

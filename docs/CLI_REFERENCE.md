@@ -6270,10 +6270,16 @@ is in use when:
   (`stdio-proxy --as NAME`).
 - It is the name of this machine.
 
+You can pair a device again, for example after you install the app again. When
+its name or its key is paired here already, the question has one more line,
+such as `Replaces: the pairing of phone`. Type `y` to remove the old key and
+its `[hosts]` table and to add the new ones. tuios keeps the old `allow` list
+when you do not give `--allow`. With `--yes`, tuios refuses the name instead.
+
 | Flag | What it does |
 |------|--------------|
 | `--name DEVICE` | The device name. It replaces the name the phone sends. Use letters, digits, dot, dash and underscore |
-| `--machine NAME` | The machine name in the code. The phone shows it. The default is the host name, up to the first dot |
+| `--machine NAME` | The machine name in the code. The phone shows it. The default is the tailnet name of this machine. Without a tailnet, it is the host name, up to the first dot |
 | `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. The default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
 | `--timeout D` | The time the code works. The default is 5 minutes. The maximum is 1 hour |
 | `--listen HOST:PORT` | Listen on this address. Port 0 picks a free port. Without it, tuios listens on each address in the code |
@@ -6318,8 +6324,8 @@ refuse it.
 The code stops when one phone pairs, when the time runs out, or after three
 wrong requests. A wrong request is a pairing request with a `mac` that does
 not match. A request that is not a pairing request gets an error and does not
-count. A key that is in the file already is refused. The key must be ECDSA
-P-256, Ed25519, or RSA with 3072 bits or more.
+count. A key that is in the file already, and that `tuios pair` did not add,
+is refused. The key must be ECDSA P-256, Ed25519, or RSA with 3072 bits or more.
 
 A request with a good `mac` from this machine, or from a machine in the
 `[hosts]` table, stops the pairing. A program on such a machine can read the

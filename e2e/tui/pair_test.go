@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"regexp"
 	"strconv"
 	"strings"
@@ -1398,6 +1399,61 @@ func TestPairRefusesANameInUse(t *testing.T) {
 	}
 	_, _ = run.wait(t, 15*time.Second)
 	tr.save(t, "pair-names.txt")
+}
+
+// TestPairReplacesThePairingOfTheSameDevice: a phone that pairs again under
+// its name, first with a new key and then with that same key, is asked about
+// and replaces its old pairing. One key and one table are left each time, the
+// allow list the person set stays, and a no changes nothing.
+func TestPairReplacesThePairingOfTheSameDevice(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	base, hostPub, firstLine := pairSetup(t)
+	_, secondLine := keygen(t, filepath.Join(base, "keys"), "second", "-t", "ed25519")
+	ak := filepath.Join(base, "authorized_keys")
+	cfgPath := filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml")
+	own := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ0000000000000000000000000000000000000000000 me\n"
+	if err := os.WriteFile(ak, []byte(own), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := pairArgs(ak, hostPub)[1:]
+	pair := func(answer, key string, more ...string) (pairReplyT, string) {
+		t.Helper()
+		run := startPairInput(t, base, answer+"\n", nil, append(slices.Clone(args), more...)...)
+		ph := run.phone(t)
+		_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "Tab-9", key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = run.wait(t, 15*time.Second)
+		return reply, run.stderr.String()
+	}
+	files := func() (string, string) {
+		keys, _ := os.ReadFile(ak)
+		cfg, _ := os.ReadFile(cfgPath)
+		return string(keys), string(cfg)
+	}
+
+	if reply, prompt := pair("y", firstLine, "--allow", "list,mail,open"); !reply.OK || strings.Contains(prompt, "Replaces:") {
+		t.Fatalf("ASSERTION: the first pairing: %+v\n%s", reply, prompt)
+	}
+	keys1, cfg1 := files()
+	reply, prompt := pair("n", secondLine)
+	if keys, cfg := files(); reply.OK || keys != keys1 || cfg != cfg1 {
+		t.Fatalf("ASSERTION: a no changed something: %+v\n%s\n%s", reply, keys, cfg)
+	}
+	if !strings.Contains(prompt, "Replaces: the pairing of Tab-9") || !strings.Contains(prompt, "Allow: list, mail, open\n") {
+		t.Errorf("ASSERTION: the question does not name the old pairing and its allow list:\n%s", prompt)
+	}
+	for _, step := range []string{"new key", "same key"} {
+		reply, prompt = pair("y", secondLine)
+		keys, cfg := files()
+		if !reply.OK || strings.Contains(keys, keyBody(firstLine)) || strings.Count(keys, keyBody(secondLine)) != 1 || !strings.HasPrefix(keys, own) {
+			t.Errorf("ASSERTION: %s: reply %+v, authorized_keys:\n%s\n%s", step, reply, keys, prompt)
+		}
+		if strings.Count(cfg, "[hosts.Tab-9]") != 1 || !strings.Contains(cfg, "allow = [\"list\", \"mail\", \"open\"]") {
+			t.Errorf("ASSERTION: %s: config.toml:\n%s", step, cfg)
+		}
+	}
 }
 
 // TestPairRefusesRequestsFromThisMachine: a request with the code that comes

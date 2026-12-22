@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"charm.land/ssh"
+	gossh "golang.org/x/crypto/ssh"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
@@ -97,6 +99,8 @@ func CheckAuthorizedKeysModes(path string, stderr io.Writer) error {
 type PinnedKey struct {
 	Name string
 	Pair string
+	// Fingerprint is the SHA256 fingerprint of the key.
+	Fingerprint string
 }
 
 var (
@@ -113,7 +117,7 @@ func PinnedKeys(path string) []PinnedKey {
 	}
 	var keys []PinnedKey
 	for line := range strings.SplitSeq(string(data), "\n") {
-		_, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
+		pub, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
 		if err != nil {
 			continue
 		}
@@ -125,7 +129,7 @@ func PinnedKeys(path string) []PinnedKey {
 			if m == nil {
 				continue
 			}
-			k := PinnedKey{Name: m[1]}
+			k := PinnedKey{Name: m[1], Fingerprint: gossh.FingerprintSHA256(pub)}
 			if p := pinnedPairPattern().FindStringSubmatch(opt); p != nil {
 				k.Pair = p[1]
 			}
