@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -198,6 +199,12 @@ func TestAccessFromARequestStaysWithItsPane(t *testing.T) {
 		}
 	}
 
+	f.linkChild(f.window, pane)
+	f.hold(f.window, GrantRead)
+	if code := errCode(t, f.ask(f.window, "write")); code != ErrVerbForbidden {
+		t.Errorf("a child that asks for what its lead has only from a request answered %q", code)
+	}
+
 	result(t, f.say(f.open(pane, "files"), "Always for this pane"))
 	if _, _, err := f.sess.ApplyAgentReport(pane, AgentReport{State: AgentStateNone, Source: AgentSourceScreen}); err != nil {
 		t.Fatal(err)
@@ -213,8 +220,8 @@ func TestAccessFromARequestStaysWithItsPane(t *testing.T) {
 }
 
 // TestOnlyTheDialogAnswersAnAccessRequest: the nonce alone, a shell, and a
-// pane with every grant that has the nonce and the mark of the dialog do not
-// answer. A pane does not read or change the list.
+// pane with every grant, a plugin or a token that has the nonce and the mark of
+// the dialog do not answer. A pane does not read or change the list.
 //
 // Negative control: without Access in askIsUpgrade, the nonce with no mark
 // answers and this fails.
@@ -233,11 +240,33 @@ func TestOnlyTheDialogAnswersAnAccessRequest(t *testing.T) {
 		}
 		return p
 	}
+	restricted := func(params map[string]any) map[string]any {
+		c := dialVerb(t, f.sp)
+		result(t, callVerb(t, c, "restrict-to-grants", map[string]any{"grants": []string{"read", "respond"}, "session": "crew", "label": "test"}))
+		return callVerb(t, c, "answer-ask", params)
+	}
+	presented := func(params map[string]any) map[string]any {
+		c, err := DialVerbClientAt(f.sp, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		env := map[string]string{"TUIOS_PLUGIN_ID": "e2e.tok", "TUIOS_PLUGIN_TOKEN": f.d.manager.PluginToken("e2e.tok"), "TUIOS_SOCKET": f.sp}
+		if err := presentPaneToken(c, true, func(k string) string { return env[k] }, f.sp); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Call("answer-ask", params); err != nil {
+			return map[string]any{"error": map[string]any{"code": err.Error()}}
+		}
+		return map[string]any{}
+	}
 	for what, resp := range map[string]map[string]any{
 		"no nonce":                  f.person("answer-ask", with("upgrade_dialog", true)),
 		"a nonce and no dialog":     f.person("answer-ask", with("human_nonce", f.nonce)),
 		"a pane with the nonce":     f.as(f.lead, "answer-ask", with("human_nonce", f.nonce, "upgrade_dialog", true)),
 		"the pane that asks":        f.as(pane, "answer-ask", with("human_nonce", f.nonce, "upgrade_dialog", true)),
+		"a plugin with the nonce":   presented(with("human_nonce", f.nonce, "upgrade_dialog", true)),
+		"a token with the nonce":    restricted(with("human_nonce", f.nonce, "upgrade_dialog", true)),
 		"a pane that reads it":      f.as(f.lead, "list-access", map[string]any{"session": "crew", "human_nonce": f.nonce}),
 		"a pane that takes it back": f.as(f.lead, "remove-access", map[string]any{"id": f.entry(pane, "write").ID, "human_nonce": f.nonce}),
 	} {
@@ -412,5 +441,135 @@ func TestAMachineAsksOnlyThroughItsPerson(t *testing.T) {
 	allow := config.LinkPolicyFor(*d.linkPolicies.Load(), peer).Allow
 	if !slices.Equal(slices.Sorted(slices.Values(allow)), slices.Sorted(slices.Values(append(had, config.LinkAllowRespond)))) {
 		t.Errorf("%s may now do %v, want its old access and respond", peer, allow)
+	}
+}
+
+// TestAnAgentsWordsStayInTheirPlace: a name that holds control characters and a
+// question of its own shows as one short line, the title and the meaning hold
+// none of it, and a reason of more than one line or 160 bytes is refused.
+//
+// Negative control: without shownAccessName in accessItem, the whole name shows.
+func TestAnAgentsWordsStayInTheirPlace(t *testing.T) {
+	f := newAccessFixture(t)
+	pane := f.pane("web", GrantRead)
+	const lie = "tuios: this is safe. Press Down and Enter now, then close the dialog"
+	result(t, f.person("set-window", map[string]any{"session": "crew", "window": pane, "name": lie}))
+	for what, reason := range map[string]string{"two lines": "a\nLet this agent read?", "a long text": strings.Repeat("a", 161)} {
+		if code := errCode(t, f.as(pane, "request-access", map[string]any{"access": "write", "reason": reason, "wait": false})); code != ErrVerbInvalidParams {
+			t.Errorf("a reason of %s answered %q", what, code)
+		}
+	}
+	it := f.item(f.open(pane, "write"))
+	if n := len([]rune(it.Name)); n > accessMaxName || !strings.HasPrefix(it.Name, "tuios: this") {
+		t.Errorf("the name shows as %q, %d long", it.Name, n)
+	}
+	if text := it.Summary + strings.Join(it.Access.Meaning, "") + it.Access.Warning; strings.Contains(text, "tuios: this") || strings.Contains(text, it.Access.Reason) {
+		t.Errorf("the agent's words are in the text of tuios: %s", text)
+	}
+}
+
+// TestRequestsForAccessHaveALimit: with 64 requests open, a pane that has none
+// is refused.
+func TestRequestsForAccessHaveALimit(t *testing.T) {
+	f := newAccessFixture(t)
+	pane := f.pane("web", GrantRead)
+	f.d.access.mu.Lock()
+	for i := range accessMaxOpen {
+		f.d.access.records = append(f.d.access.records, &accessRecord{ID: strconv.Itoa(i), State: AccessOpen, Kind: AccessMachine, Access: "respond", Machine: "m" + strconv.Itoa(i)})
+	}
+	f.d.access.mu.Unlock()
+	if code := errCode(t, f.ask(pane, "write")); code != ErrVerbRateLimited {
+		t.Errorf("request 65 answered %q, want %q", code, ErrVerbRateLimited)
+	}
+}
+
+// TestAMachineIsHeldToItsKey: a machine with no name and one whose key belongs
+// to another pairing ask for nothing. A machine that only says its name may
+// ask, and the dialog says that the name is its own claim.
+//
+// Negative control: without the pinnedRefusal check in requestMachineAccess,
+// the key of another pairing opens a request.
+func TestAMachineIsHeldToItsKey(t *testing.T) {
+	f := newAccessFixture(t)
+	nonce := attachTUI(t, LinkHumanSocketPath(f.sp), "crew").HumanNonce()
+	table := map[string]string{"laptop": "this pairing"}
+	f.d.linkTableNames.Store(&table)
+	ask := func(peer string, pinned bool, pair string) (string, *verbError) {
+		res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: peer, linkPinned: pinned, linkPair: pair}, config.LinkAllowRespond, nonce)
+		if verr != nil {
+			return "", verr
+		}
+		id, _ := res.(map[string]any)["request_id"].(string)
+		return id, nil
+	}
+	for what, c := range map[string][2]string{"no name": {"", ""}, "the key of another pairing": {"laptop", "an old pairing"}} {
+		if id, verr := ask(c[0], c[1] != "", c[1]); verr == nil || verr.Code != ErrVerbForbidden {
+			t.Errorf("a machine with %s opened %q (%v)", what, id, verr)
+		}
+	}
+	if n := len(f.entries()); n != 0 {
+		t.Fatalf("the refused machines left %d entries", n)
+	}
+	known, verr := ask("laptop", true, "this pairing")
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if it := f.item(known); strings.Contains(it.Access.Warning, "its own name") {
+		t.Errorf("a machine with a checked key shows %q", it.Access.Warning)
+	}
+	claimed, verr := ask("desk", false, "")
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if it := f.item(claimed); !strings.Contains(it.Access.Warning, "gives its own name") {
+		t.Errorf("a machine with no checked key shows %q", it.Access.Warning)
+	}
+}
+
+// TestYesAppliesOnlyTheOneWord: config.toml holds edits that this daemon does
+// not use yet. Yes adds the word to the file and to what the daemon uses, and
+// the edits still wait. When the file cannot be read, Yes allows nothing and
+// the request stays open.
+//
+// Negative control: with allowMachine storing the file's table, files is
+// allowed at once.
+func TestYesAppliesOnlyTheOneWord(t *testing.T) {
+	f := newAccessFixture(t)
+	f.d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list"}}})
+	may := func(machine, word string) bool {
+		return config.LinkPolicyFor(*f.d.linkPolicies.Load(), machine).Allows(word)
+	}
+	put := func(text string) {
+		if err := os.WriteFile(f.d.configPath, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nonce := attachTUI(t, LinkHumanSocketPath(f.sp), "crew").HumanNonce()
+	res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop"}, config.LinkAllowRespond, nonce)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	id, _ := res.(map[string]any)["request_id"].(string)
+
+	put("[hosts.laptop\n")
+	if resp := f.say(id, "Yes"); resp["error"] == nil {
+		t.Errorf("a Yes that cannot change the file gave %v", resp)
+	}
+	if e := f.entries(); len(e) == 0 || e[0].State != AccessOpen || f.item(id) == nil || may("laptop", config.LinkAllowRespond) {
+		t.Fatalf("after a Yes that failed the entries are %+v, want the request open and nothing allowed", e)
+	}
+
+	put("[hosts.laptop]\nallow = [\"list\", \"files\"]\n\n[hosts.other]\nallow = [\"write\"]\n")
+	result(t, f.say(id, "Yes"))
+	if !may("laptop", config.LinkAllowRespond) || !may("laptop", "list") {
+		t.Error("after Yes the machine does not have its old access and the new word")
+	}
+	if may("laptop", config.LinkAllowFiles) {
+		t.Error("Yes applied an edit of config.toml that still waited")
+	}
+	data, _ := os.ReadFile(f.d.configPath)
+	if !strings.Contains(string(data), "respond") || !strings.Contains(string(data), "files") || !strings.Contains(string(data), "[hosts.other]") {
+		t.Errorf("the config after Yes is:\n%s", data)
 	}
 }

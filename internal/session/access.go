@@ -96,7 +96,6 @@ type accessStore struct {
 	path    string
 	records []*accessRecord
 	held    atomic.Int32
-	frozen  bool
 }
 
 type accessWords struct {
@@ -237,7 +236,7 @@ func accessPath() string {
 
 func (s *accessStore) saveLocked() {
 	s.held.Store(int32(len(s.records))) //nolint:gosec // at most accessMaxRecords
-	if s.path == "" || s.frozen {
+	if s.path == "" {
 		return
 	}
 	data, err := jsonx.Marshal(s.records)
@@ -519,13 +518,13 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 		return
 	}
 	go func() {
-		if d.ctx.Err() != nil {
-			return
-		}
 		var w WindowState
 		live := false
 		if sess := d.sessionHoldingWindow(ev.Window); sess != nil {
 			w, live = findWindowState(sess.GetState(), ev.Window)
+		}
+		if d.ctx.Err() != nil {
+			return
 		}
 		exited := ev.Type == EventWindowExit
 		if !live || exited || w.AgentState != AgentStateNeedsInput {

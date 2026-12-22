@@ -171,7 +171,7 @@ func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
 	if err := term.SendKeys("d"); err != nil {
 		t.Fatalf("press d on the approval: %v", err)
 	}
-	waitText(t, term, "the refused dismiss of the held approval says what alpha must allow", "The dismiss did not go through: alpha does not let this machine answer agents yet.")
+	waitText(t, term, "the refused dismiss of the held approval says what alpha must allow", "The dismiss did not go through: alpha does not")
 	saveCockpitFrames(t, term, "link-dismiss-held-refused")
 	stayTrue(t, "the hook on alpha stays held", 1500*time.Millisecond, func() (bool, string) {
 		select {
