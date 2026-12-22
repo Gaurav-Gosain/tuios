@@ -314,6 +314,8 @@ type Message struct {
 	// (wireCodecGobTagged), outside the payload, so a reply is matched to its
 	// request without decoding it.
 	ReqID uint64
+
+	attached *AttachedPayload
 }
 
 // HelloPayload is sent by client on initial connection.

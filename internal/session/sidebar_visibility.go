@@ -150,15 +150,14 @@ func (s *Session) SetSidebarVisibility(visibility string) {
 func (c *TUIClient) SendSidebarVisibility(shown, ifAbsent, all bool) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
+	run := c.pushes()
+	seq := run.seq.Load() + 1
 	v := SidebarHidden
 	if shown {
 		v = SidebarShown
 	}
 	p := &SidebarVisibilityPayload{PushSeq: seq, Visibility: v, IfAbsent: ifAbsent, All: all && !ifAbsent}
-	if origin := c.pushOrigin.Load(); origin != nil {
-		p.PushOrigin = *origin
-	}
+	p.PushOrigin = run.origin
 	msg, err := NewMessage(MsgSidebarVisibility, p)
 	if err != nil {
 		return err
@@ -166,6 +165,6 @@ func (c *TUIClient) SendSidebarVisibility(shown, ifAbsent, all bool) error {
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }

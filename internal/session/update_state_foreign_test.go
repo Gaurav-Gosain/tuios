@@ -204,26 +204,26 @@ func pushFrom(t *testing.T, c *TUIClient, state *SessionState) uint64 {
 	if err := c.UpdateState(state); err != nil {
 		t.Fatalf("push: %v", err)
 	}
-	return c.pushSeq.Load()
+	return c.pushes().seq.Load()
 }
 
 func stateOnceCounted(t *testing.T, sess *Session, c *TUIClient, seq uint64) *SessionState {
 	t.Helper()
-	origin := c.pushOrigin.Load()
-	if origin == nil {
+	origin := c.pushes().origin
+	if origin == "" {
 		t.Fatal("the client has no push origin")
 	}
 	deadline := time.Now().Add(5 * time.Second * testDeadlineScale)
 	for {
 		st := sess.GetState()
-		if got := st.PushSeen[*origin]; got >= seq {
+		if got := st.PushSeen[origin]; got >= seq {
 			if got != seq {
 				t.Fatalf("PushSeen for the client says %d, want the push's %d", got, seq)
 			}
 			return st
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("PushSeen for the client says %d, never the push's %d", st.PushSeen[*origin], seq)
+			t.Fatalf("PushSeen for the client says %d, never the push's %d", st.PushSeen[origin], seq)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
