@@ -7,7 +7,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func watchPressure(ctx context.Context, notify func(bool)) {
+func watchPressure(ctx context.Context, _ func(), notify func(bool)) {
 	const (
 		memoryStatus = -14
 		normal       = 1

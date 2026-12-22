@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"image/color"
 	"os"
 	"slices"
@@ -1217,6 +1218,9 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 			name, harness = inboxWho(it), ckHarness(it.Harness)
 			place = m.inboxWhere(it)
 		}
+		if len(r.batch) > 0 {
+			name = strconv.Itoa(len(r.batch)) + " ended"
+		}
 		wait = units.Waited(it.Since, now)
 		switch {
 		case it.Stale:
@@ -1394,6 +1398,13 @@ func ckTokenCount(n int64) string {
 func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest string, ink color.Color, right []ckSeg) {
 	pal := l.pal
 	ink = pal.Attention
+	if len(r.batch) > 0 {
+		verb, ink = m.batchVerb(r.batch), pal.FgDim
+		if verb == "Resume" {
+			ink = pal.AccentBright
+		}
+		return verb, endedNames(r.batch), ink, nil
+	}
 	if r.hasItem && inboxWithParent(r.item) {
 		return ckWithParentVerb, printableTitle(r.item.Summary), pal.FgDim, nil
 	}
@@ -1419,8 +1430,8 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionRexRun {
 			ink = pal.FgDim
 		}
-		if r.item.Kind == session.AttentionResume && m.Inbox.agents.resuming[r.item.ID] {
-			verb, ink = "Resuming", pal.FgDim
+		if w := m.resumeRowWords(r.item); r.item.Kind == session.AttentionResume && w != "" {
+			verb, ink = w, pal.FgDim
 		}
 		return verb, rest, ink, nil
 	}
@@ -1986,6 +1997,12 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		return append(hints, m.kanbanHints()...)
 	}
 	r, ok := m.cockpitSelected()
+	if len(r.batch) > 0 {
+		hints = nil
+		if len(m.resumable(r.batch)) > 0 {
+			hints = m.keyHints(config.ActionInboxResume, "resume all")
+		}
+	}
 	if ok && r.kind == ckRowHead {
 		hints = append(hints, m.keyHints(config.ActionInboxFold, "open group")...)
 	} else if ok && r.kind == ckRowCard {
@@ -2030,7 +2047,9 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
 		}
-		hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
+		if len(r.batch) == 0 {
+			hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
+		}
 		if label := m.settleLabel(r); label != "" {
 			hints = append(hints, m.keyHints(config.ActionInboxSettle, label)...)
 		}
@@ -2038,7 +2057,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, m.keyHints(config.ActionInboxPeek, "peek")...)
 		}
 		blocked := r.agent >= 0 && m.Inbox.ck.agents[r.agent].State == "needs_input"
-		if _, held := m.cockpitHeldItem(); !held && (!blocked || r.item.Kind == session.AttentionMail) {
+		if _, held := m.cockpitHeldItem(); !held && len(r.batch) == 0 && (!blocked || r.item.Kind == session.AttentionMail) {
 			hints = append(hints, m.keyHints(config.ActionInboxReply, "reply")...)
 		}
 		if r.hasItem && m.inboxOffersTrust(r.item) {
@@ -2053,7 +2072,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxLetLead, "let lead answer")...)
 			case r.item.HeldID != 0:
 				hints = append(hints, m.keyHints(config.ActionInboxPassOn, "pass on")...)
-			case r.item.Kind == session.AttentionResume && !m.Inbox.agents.resuming[r.item.ID]:
+			case r.item.Kind == session.AttentionResume && len(r.batch) == 0 && m.resumeRowWords(r.item) == "":
 				hints = append(hints, m.keyHints(config.ActionInboxResume, "resume")...)
 			}
 			switch {
@@ -2583,7 +2602,12 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		detail = inboxApprovalDetail(it, inner+2)
 	} else if fn, ok := m.inboxRecapDetail(it); ok {
 		detail = fn(inner + 2)
+	} else if len(r.batch) > 0 {
+		detail = m.endedDetail(r.batch, inner)
 	} else {
+		if it.Ended != "" {
+			detail = m.endedOneDetail(it, inner)
+		}
 		for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
 			detail = append(detail, "  "+l)
 		}
@@ -2621,6 +2645,19 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	switch {
 	case st.approvals.answer.reason != nil:
+	case len(r.batch) > 0:
+		if n := len(m.resumable(r.batch)); n > 0 {
+			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxResume, "y"), "Resume all", "resume"})
+		}
+		for i, one := range r.batch[:min(len(r.batch), endedShown)] {
+			if m.resumeRowWords(one) == "" {
+				btns = append(btns, btn{strconv.Itoa(i + 1), ckTrunc(inboxWho(one), 16), strconv.Itoa(i + 1)})
+			}
+		}
+	case it.Kind == session.AttentionResume && it.Ended != "" && it.Host == "":
+		if m.resumeRowWords(it) == "" {
+			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxResume, "y"), "Resume", "resume"})
+		}
 	case pk != nil && len(pk.Actions) == 0 && !m.inboxOffersTrust(it) && !m.inboxOffersLead(it):
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane to answer", "go"})
 	case len(qopts) > 0:
@@ -2698,7 +2735,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + quotedName(ckTrunc(printableTitle(one), 24)) + " answer this one", "let-lead"})
 	}
-	wraps := directMenu(pk) || one != ""
+	wraps := directMenu(pk) || one != "" || len(r.batch) > 0
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
 	}
@@ -2776,8 +2813,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if it.Kind == session.AttentionResume {
 		verb = "Resume"
 	}
-	if it.Kind == session.AttentionResume && m.Inbox.agents.resuming[it.ID] {
-		verb = "Resuming"
+	if len(r.batch) > 0 {
+		verb = m.batchVerb(r.batch)
+	} else if it.Kind == session.AttentionResume {
+		verb = cmp.Or(m.resumeRowWords(it), verb)
 	}
 	title := verb
 	switch {
@@ -2804,11 +2843,25 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	case it.SnoozedUntil != 0:
 		when = ", snoozed " + inboxSnoozedWhen(it.SnoozedUntil, now)
 	}
-	who := ckSeg{t: "   " + inboxWho(it) + when, fg: pal.FgMute}
-	if !inboxDaemonNotice(it) || tx+ckWidth(who) <= x+w-17 {
+	name := inboxWho(it)
+	if len(r.batch) > 0 {
+		name = endedTitle(r.batch)
+	}
+	who := ckSeg{t: "   " + name + when, fg: pal.FgMute}
+	room := x + w - 17 - tx
+	if it.Kind == session.AttentionResume && ckWidth(who) > room {
+		who.t = "   " + name
+		if ckWidth(who) > room {
+			who.t = ckTrunc(who.t, max(room, 0))
+		}
+		if len(r.batch) > 0 {
+			who.t = ""
+		}
+	}
+	if !inboxDaemonNotice(it) || ckWidth(who) <= room {
 		c.text(tx, ty, x+w-14, who)
 	}
-	if inboxRisky(it) || len(it.RiskyFlags) > 0 {
+	if inboxRisky(it) || len(it.RiskyFlags) > 0 && len(r.batch) == 0 {
 		c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
 	} else if !answerable && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		cross := "×"
@@ -2877,7 +2930,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		for _, b := range btns {
 			x0 := bx
 			keyBg, keyInk, labelBg := pal.Card, pal.AccentBright, l.cursor
-			if b.action == "a" || b.action == "1" {
+			if b.action == "a" || b.action == "resume" || b.action == "1" && len(r.batch) == 0 {
 				keyBg, keyInk, labelBg = pal.Accent, pal.PillFg, pal.Accent
 			}
 			labelInk := pal.Fg

@@ -40,6 +40,14 @@ type Resume struct {
 	// conversation or run a prompt again.
 	KeepFlags   []string `toml:"keep_flags"`
 	KeepOptions []string `toml:"keep_options"`
+	// KeepLists are the options that take every argument up to the next flag
+	// (Claude Code's --disallowedTools Agent Task). A list is kept whole or
+	// not at all: a part of it can allow more than the person did.
+	KeepLists []string `toml:"keep_lists"`
+	// Leave are the flags that belong to one run: a prompt, a print mode, or
+	// the choice of a conversation. A resume leaves them behind, and nobody
+	// is told that it did.
+	Leave []string `toml:"leave"`
 	// KeepRisky marks the kept flags that turn off approvals or sandboxing:
 	// a name from KeepFlags, a name from KeepOptions (any value), or
 	// name=value for one value of an option (--permission-mode=
@@ -62,7 +70,11 @@ const maxResumeTokens = 16
 
 const (
 	maxKeptTokens = 16
-	maxKeepNames  = 32
+	maxKeepNames  = 64
+
+	maxLaunchTokens = 256
+	maxLaunchBytes  = 64 << 10
+	maxLeftName     = 40
 )
 
 // MaxResumeSessionID bounds an id a resume command takes. It matches the limit
@@ -132,11 +144,11 @@ func (r *Resume) normalize() error {
 		return errors.New("argv does not hold " + ResumePlaceholder + ", so it would not name the conversation")
 	}
 	r.KeepSource = strings.TrimSpace(r.KeepSource)
-	if n := len(r.KeepFlags) + len(r.KeepOptions); n > maxKeepNames {
+	if n := len(r.KeepFlags) + len(r.KeepOptions) + len(r.KeepLists); n > maxKeepNames {
 		return errorf("keep_flags and keep_options name %d flags, limit %d", n, maxKeepNames)
 	}
 	seen := map[string]bool{}
-	for _, name := range slices.Concat(r.KeepFlags, r.KeepOptions) {
+	for _, name := range slices.Concat(r.KeepFlags, r.KeepOptions, r.KeepLists) {
 		if err := r.checkKeepName(name, seen); err != nil {
 			return err
 		}
@@ -179,7 +191,7 @@ func keptValue(v string) bool {
 // Reading stops at "--", after which everything is an argument. nil when
 // nothing is kept.
 func (r *Resume) Keep(argv []string) []string {
-	if len(r.KeepFlags) == 0 && len(r.KeepOptions) == 0 {
+	if len(r.KeepFlags) == 0 && len(r.KeepOptions) == 0 && len(r.KeepLists) == 0 {
 		return nil
 	}
 	var out []string
@@ -196,7 +208,16 @@ func (r *Resume) Keep(argv []string) []string {
 			continue
 		}
 		name, value, inline := strings.Cut(tok, "=")
-		if !slices.Contains(r.KeepOptions, name) {
+		if !inline && slices.Contains(r.KeepLists, name) {
+			end := listEnd(argv, i+1)
+			values := argv[i+1 : end]
+			if len(values) > 0 && len(out)+1+len(values) <= maxKeptTokens && !slices.ContainsFunc(values, func(v string) bool { return !keptValue(v) }) {
+				out = append(append(out, name), values...)
+			}
+			i = end - 1
+			continue
+		}
+		if !slices.Contains(r.KeepOptions, name) && !slices.Contains(r.KeepLists, name) {
 			continue
 		}
 		if !inline {
@@ -213,16 +234,116 @@ func (r *Resume) Keep(argv []string) []string {
 	return out
 }
 
-// Risky returns the flags of kept, the output of Keep, that KeepRisky marks,
-// each as it is typed: "--yolo" or "--sandbox danger-full-access".
+func listEnd(argv []string, from int) int {
+	for from < len(argv) && !strings.HasPrefix(argv[from], "-") {
+		from++
+	}
+	return from
+}
+
+// LaunchOptions returns the options of argv, the arguments a harness was
+// started with, that a resume passes again, as they were written. It keeps
+// what Resume.Keep keeps and the flags of the [launch] block, with any value:
+// the result is for an exec, or for a shell line that quotes it. left names
+// the options that are not kept, in order, for the caller to tell. A prompt
+// and the flags of Resume.Leave are left behind and not named.
+func (m *Manifest) LaunchOptions(argv []string) (kept, left []string) {
+	r, l := &m.Resume, &m.Launch
+	options := slices.Concat(r.KeepOptions, []string{l.ModelFlag, l.EffortFlag, l.PermissionFlag, l.AddDirFlag})
+	for _, flag := range l.PermissionFlags {
+		options = append(options, flag)
+	}
+	if len(l.TrustArgs) > 1 && !strings.Contains(l.TrustArgs[0], "=") {
+		options = append(options, l.TrustArgs[0])
+	}
+	leave := slices.Concat(r.Leave, r.Continue)
+	for i, tok := range r.Argv {
+		if i > 0 && strings.HasPrefix(tok, "-") {
+			name, _, _ := strings.Cut(tok, "=")
+			leave = append(leave, name)
+		}
+	}
+	size := 0
+	for i := 0; i < len(argv); i++ {
+		tok := argv[i]
+		if tok == "--" {
+			break
+		}
+		if len(tok) < 2 || tok[0] != '-' {
+			continue
+		}
+		name, _, inline := strings.Cut(tok, "=")
+		if slices.Contains(leave, name) {
+			continue
+		}
+		end := i + 1
+		switch {
+		case slices.Contains(r.KeepFlags, tok):
+		case slices.Contains(r.KeepLists, name):
+			if !inline {
+				end = listEnd(argv, end)
+			}
+		case slices.Contains(options, name):
+			if !inline {
+				end++
+			}
+		default:
+			left = append(left, name[:min(len(name), maxLeftName)])
+			continue
+		}
+		part := argv[i:min(end, len(argv))]
+		for _, a := range part {
+			size += len(a)
+		}
+		if end > len(argv) || len(kept)+len(part) > maxLaunchTokens || size > maxLaunchBytes {
+			left = append(left, name[:min(len(name), maxLeftName)])
+			i = end - 1
+			continue
+		}
+		kept = append(kept, part...)
+		i = end - 1
+	}
+	return kept, left
+}
+
+// RiskyOptions returns the options of kept, the output of LaunchOptions, that
+// turn off approvals or sandboxing, each as it is typed.
+func (m *Manifest) RiskyOptions(kept []string) []string {
+	out := m.Resume.Risky(kept)
+	for i, tok := range kept {
+		name, value, inline := strings.Cut(tok, "=")
+		if !inline && i+1 < len(kept) {
+			value = kept[i+1]
+		}
+		if !slices.Contains(m.Launch.RiskyPermissions, value) {
+			continue
+		}
+		flag := m.Launch.PermissionFlag
+		if f, ok := m.Launch.PermissionFlags[value]; ok {
+			flag = f
+		}
+		if show := name + " " + value; name == flag && flag != "" && !slices.Contains(out, show) {
+			out = append(out, show)
+		}
+	}
+	return out
+}
+
+// Risky returns the flags of kept, the output of Keep or of
+// Manifest.LaunchOptions, that KeepRisky marks, each as it is typed: "--yolo"
+// or "--sandbox danger-full-access".
 func (r *Resume) Risky(kept []string) []string {
 	var out []string
 	for i := 0; i < len(kept); i++ {
-		name, show := kept[i], kept[i]
-		if slices.Contains(r.KeepOptions, name) && i+1 < len(kept) {
-			i++
-			show += " " + kept[i]
-			if slices.Contains(r.KeepRisky, name+"="+kept[i]) {
+		name, value, inline := strings.Cut(kept[i], "=")
+		show := name
+		if slices.Contains(r.KeepOptions, name) && (inline || i+1 < len(kept)) {
+			if !inline {
+				i++
+				value = kept[i]
+			}
+			show += " " + value
+			if slices.Contains(r.KeepRisky, name+"="+value) {
 				out = append(out, show)
 				continue
 			}

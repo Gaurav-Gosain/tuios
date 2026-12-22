@@ -285,6 +285,9 @@ type WindowState struct {
 	// AgentSessionID. Daemon-owned. A pointer, because WindowState is copied
 	// by value all over the daemon and this is rarely set.
 	AgentFlags *KeptFlags `json:"agent_flags,omitempty"`
+	// AgentLaunch are the options start-agent gave the pane's agent, for a
+	// resume to give again.
+	AgentLaunch *AgentLaunch `json:"agent_launch,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta (model, context, cost, a summary), in the order the keys
 	// first arrived. Daemon-owned like AgentState, display only, and cleared

@@ -4,4 +4,4 @@ package session
 
 import "context"
 
-func watchPressure(context.Context, func(bool)) {}
+func watchPressure(context.Context, func(), func(bool)) {}

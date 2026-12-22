@@ -151,6 +151,15 @@ type AttentionItem struct {
 	// AgentSessionID is, on a resume item, the conversation the command
 	// resumes. A pane that reports this conversation closes the item.
 	AgentSessionID string `json:"agent_session_id,omitempty"`
+	// Ended is, on a resume item, why the agent ended with no request, in
+	// words. Empty for an agent that a daemon restart ended.
+	Ended string `json:"ended,omitempty"`
+	// Batch is the same on the resume items of agents that ended together. A
+	// client can show them as one.
+	Batch string `json:"batch,omitempty"`
+	// WaitsFor says why a resume that was asked for has not run yet: "memory"
+	// or "turn", since tuios resumes one agent after another.
+	WaitsFor string `json:"waits_for,omitempty"`
 	// Options are the answers reply-approval takes for this item, set only
 	// while RequestID is: once, always and deny, or the subset the harness can
 	// honour. See approvals.go.
@@ -485,6 +494,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
+		a.Ended == b.Ended && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
 

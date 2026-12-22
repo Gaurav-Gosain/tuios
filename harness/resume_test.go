@@ -1,9 +1,53 @@
 package harness
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+// TestLaunchOptionsAreWholeOrNamed: a resume passes each option of the first
+// start as it was written. A list is whole, a prompt and the flags of one run
+// stay behind, and an option the manifest does not know is named.
+func TestLaunchOptionsAreWholeOrNamed(t *testing.T) {
+	m, err := parseManifest("x", []byte(`schema_version = 1
+id = "x"
+[detect]
+comm = ["xagent"]
+[launch]
+model_flag = "--model"
+[resume]
+argv = ["xagent", "--resume", "{session_id}"]
+keep_flags = ["--verbose"]
+keep_options = ["--settings"]
+keep_lists = ["--deny"]
+leave = ["--print"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name             string
+		argv, kept, left []string
+	}{
+		{"a value with a space", []string{"--settings", "{\"a\": 1}", "do it"}, []string{"--settings", "{\"a\": 1}"}, nil},
+		{"written with =", []string{"--settings=a b"}, []string{"--settings=a b"}, nil},
+		{"a flag of the launch block", []string{"--model", "opus"}, []string{"--model", "opus"}, nil},
+		{"a whole list", []string{"--deny", "Agent", "Task", "--verbose"}, []string{"--deny", "Agent", "Task", "--verbose"}, nil},
+		{"one run", []string{"--print", "--resume", "old", "--verbose"}, []string{"--verbose"}, nil},
+		{"unknown", []string{"--sandbox-off", "yes", "--verbose"}, []string{"--verbose"}, []string{"--sandbox-off"}},
+		{"after --", []string{"--verbose", "--", "--settings", "x"}, []string{"--verbose"}, nil},
+		{"no value", []string{"--settings"}, nil, []string{"--settings"}},
+		{"a list that is too long", append([]string{"--deny"}, slices.Repeat([]string{"t"}, maxLaunchTokens)...), nil, []string{"--deny"}},
+	} {
+		if kept, left := m.LaunchOptions(tc.argv); !slices.Equal(kept, tc.kept) || !slices.Equal(left, tc.left) {
+			t.Errorf("%s: kept %q and left %q, want %q and %q", tc.name, kept, left, tc.kept, tc.left)
+		}
+	}
+	if got := m.Resume.Keep([]string{"--deny", "Agent", "a b", "--verbose"}); !slices.Equal(got, []string{"--verbose"}) {
+		t.Errorf("Keep gave %q, want no part of the list", got)
+	}
+}
 
 // TestResumeBlockIsChecked holds a manifest's [resume] to tokens every shell
 // reads unquoted, with the placeholder somewhere past the program.

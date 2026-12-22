@@ -150,8 +150,11 @@ type InboxDismissedMsg struct {
 
 // InboxResumedMsg is the answer to a resume: the command typed, or why not.
 type InboxResumedMsg struct {
-	Command string
-	Err     error
+	// Waits says why the resume runs later, empty when it ran. Memory is what
+	// the daemon says about memory then.
+	Waits, Memory string
+	Command       string
+	Err           error
 	// ID is the offer, whose row shows Resume again when Err is set.
 	ID string
 }
@@ -534,6 +537,9 @@ func (m *OS) announceResumes(items []session.AttentionItem) {
 		if slices.ContainsFunc(fresh, resumesProgram) {
 			text = strconv.Itoa(len(fresh)) + " panes can be resumed"
 		}
+		if !slices.ContainsFunc(fresh, func(it session.AttentionItem) bool { return it.Ended == "" }) {
+			text = endedTitle(fresh)
+		}
 	}
 	text += agentAlertSep() + "open the agents view with " + m.pressFor("prefix_inbox", "the prefix key then i")
 	if len(fresh) > 1 {
@@ -886,6 +892,9 @@ func inboxKindWords(it session.AttentionItem) string {
 	case session.AttentionResume:
 		if resumesProgram(it) {
 			return "can resume its program"
+		}
+		if it.Ended != "" {
+			return "ended: " + printableTitle(it.Ended)
 		}
 		if len(it.RiskyFlags) > 0 {
 			return "can resume its conversation with approvals off"
@@ -1377,6 +1386,12 @@ type InboxApprovalRepliedMsg struct {
 // it picks that answer. On a held approval 1, 2 and 3 are allow once, always
 // allow and deny, the order of the harness's own menu.
 func (m *OS) InboxNumber(n int) tea.Cmd {
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		if n > min(len(batch), endedShown) {
+			return nil
+		}
+		return m.resumeBatch(batch[n-1 : n])
+	}
 	if it, ok := m.inboxSelected(); ok && it.Kind == session.AttentionAsk {
 		return m.InboxAnswerAsk(n)
 	}
@@ -1768,6 +1783,10 @@ func (m *OS) InboxReply() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if len(m.selectedBatch()) > 0 {
+		m.ShowNotification("These agents ended. "+m.inboxKeyOr(config.ActionInboxResume, "y")+" resumes them.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	if it.Kind != session.AttentionMail {
 		if cmd, ok := m.inboxReplyAgent(it); ok {
 			return cmd
@@ -1832,6 +1851,9 @@ func (m *OS) InboxDismiss() tea.Cmd {
 	it, ok := m.inboxSelected()
 	if !ok {
 		return nil
+	}
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		return m.dismissBatch(batch)
 	}
 	cmd := m.inboxDismissCmd(it.ID, false)
 	if cmd == nil {
@@ -1930,7 +1952,10 @@ func (m *OS) InboxResume() tea.Cmd {
 		m.ShowNotification("y resumes a conversation a restart left. Enter goes to the pane.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if m.Inbox.agents.resuming[it.ID] {
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		return m.resumeBatch(batch)
+	}
+	if m.resumeRowWords(it) != "" {
 		return nil
 	}
 	if it.Host != "" || m.AttachedHost != "" || m.DaemonClient == nil {
@@ -1944,6 +1969,11 @@ func (m *OS) applyInboxResumed(msg InboxResumedMsg) {
 	if msg.Err != nil {
 		m.unmarkResuming(msg.ID)
 		m.ShowNotification("The resume did not go through: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
+		return
+	}
+	if msg.Waits != "" {
+		m.unmarkResuming(msg.ID)
+		m.ShowNotification(resumeLaterWords(1, msg.Memory), "info", m.Settings.NotificationDuration)
 		return
 	}
 	m.ShowNotification("Resumed: "+printableTitle(msg.Command), "success", m.Settings.NotificationDuration)

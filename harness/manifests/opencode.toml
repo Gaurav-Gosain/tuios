@@ -87,8 +87,10 @@ argv   = ["opencode", "--session", "{session_id}"]
 source = "opencode --help: -s, --session continues a session by id; herdr src/agent_resume.rs"
 # From opencode --help (opencode 2.2.0). --prompt, -c/--continue and
 # -s/--session are left behind.
-keep_flags  = ["--auto"]
-keep_source = "opencode --help, opencode 2.2.0"
+keep_flags  = ["--auto", "--standalone", "--print-logs"]
+keep_options = ["--server", "--log-level"]
+leave       = ["-s", "-p", "--prompt", "-c", "--continue"]
+keep_source = "opencode --help, opencode 2.5.1"
 
 [[screen.rule]]
 state = "needs_input"

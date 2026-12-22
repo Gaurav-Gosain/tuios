@@ -398,6 +398,7 @@ type delegateParams struct {
 	Env          map[string]string `json:"env"`
 	Wait         int               `json:"wait"`
 	ReadyTimeout int               `json:"ready_timeout"`
+	LowMemory    bool              `json:"low_memory"`
 }
 
 func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -467,6 +468,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 		}
 	}
 
+	if verr := d.memoryRefusal(cs, "delegate", p.LowMemory); verr != nil {
+		return nil, verr
+	}
 	var wt *delegateWorktreeMade
 	if isolation == delegateWorktree {
 		if wt, verr = d.delegateMakeWorktree(cs, cwd, role); verr != nil {
@@ -492,6 +496,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	}
 	if p.ReadyTimeout > 0 {
 		start["ready_timeout"] = p.ReadyTimeout
+	}
+	if p.LowMemory {
+		start["low_memory"] = true
 	}
 	raw, _ := jsonx.Marshal(start)
 	res, verr := d.verbStartAgent(cs, raw)

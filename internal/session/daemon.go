@@ -200,6 +200,9 @@ type Daemon struct {
 
 	trustedRepos trustedRepoStore
 	access       accessStore
+	ends         agentEndTable
+	resumes      resumeQueue
+	oom          oomWatch
 
 	leadMailMu sync.Mutex
 	leadMail   map[string]uint64
@@ -1073,6 +1076,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.activity.noteSessionEvent(s, ev)
 		if ev.Type == EventCommandFinished {
 			d.noteCommandFinished(s, ev)
+			d.noteShellAgentEnd(s, ev)
 		}
 		if ev.Type == EventAgentState {
 			d.noteDispatchAgentState(s, ev.Window, ev.State)

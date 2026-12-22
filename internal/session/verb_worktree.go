@@ -174,6 +174,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			Env:     env,
 			Grants:  grants,
 			Name:    worktreeAgentName(branch, command),
+			launch:  d.launchOf("", command, false),
 		}, onExit)
 		if err == nil {
 			d.noteTrustUse(sess, win.ID, trust)
@@ -851,10 +852,14 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		Task         string            `json:"task"`
 		TaskSession  string            `json:"task_session"`
 		HumanNonce   string            `json:"human_nonce"`
+		LowMemory    bool              `json:"low_memory"`
 		setupParam
 		launchChoice
 	}
 	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := d.memoryRefusal(cs, "fan", p.LowMemory); verr != nil {
 		return nil, verr
 	}
 	setup, verr := d.resolveSetup(p.setupParam)

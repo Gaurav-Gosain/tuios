@@ -395,8 +395,8 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		fb.keep(pty.pty)
 		out = append(out, pty)
-		if p.Exited && p.ExitSignal > 0 && w.AgentSessionID != "" {
-			closes = append(closes, func() { d.keepKilledAgent(sess, pty) })
+		if p.Exited && (p.ExitSignal > 0 && w.AgentSessionID != "" || pty.staysOpen() && p.Agent != nil) {
+			closes = append(closes, func() { d.keepEndedAgent(sess, pty, false) })
 		} else if p.Exited && closeWindow != nil {
 			closes = append(closes, func() { closeWindow(p.ID) })
 		}

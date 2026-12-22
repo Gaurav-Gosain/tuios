@@ -145,9 +145,13 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 		AllSessions bool       `json:"all_sessions"`
 		Select      string     `json:"select"`
 		Confirm     string     `json:"confirm"`
+		Memory      string     `json:"memory"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	if res.Memory != "" {
+		fmt.Fprintln(w, plainLine(res.Memory)+" A new agent can make the system stop one that runs.")
 	}
 	if len(res.Agents) == 0 && res.Select != "" {
 		fmt.Fprintf(w, "No pane matches the selector %q.\n", plainLine(res.Select))

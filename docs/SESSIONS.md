@@ -828,7 +828,8 @@ harness again on the same conversation, as `daemon.resume_agents` says: `ask`
 types `claude --resume <id>` (or the harness's own form) into the new shell,
 and `off` does neither. A Resume row goes away when any pane reports that
 conversation, for example after you resume it by hand in another pane.
-`tuios resume-agent -w <pane>` does it by hand. See
+`tuios resume-agent -w <pane>` does it by hand. The resume passes the options of
+the first start again. See
 [Agent state](AGENT_STATE.md#resuming-after-a-restart).
 
 #### Programs that say how to resume

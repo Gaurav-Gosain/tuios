@@ -526,6 +526,7 @@ func (r *handoffRun) commit() error {
 		time.Sleep(r.req.holdAfterWrite)
 	}
 	d.attention.saveNow()
+	d.flushAgentEnds()
 	if !r.bin.stillThere() {
 		if r.req.pinned != nil {
 			r.bin.close()

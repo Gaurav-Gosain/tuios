@@ -207,6 +207,7 @@ type NewWindowOptions struct {
 	extraFiles            []*os.File
 	keepOpen              bool
 	direct                *directAgent
+	launch                *AgentLaunch
 	modeChecked           bool
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
@@ -462,8 +463,10 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 		if opts.Host == "" {
 			win.Grants = grantNamesPtr(opts.Grants)
+			win.AgentLaunch = opts.launch
 			if opts.direct != nil {
 				win.AgentFlags = opts.direct.flags
+				win.AgentLaunch = opts.direct.launch
 			}
 		}
 		if opts.Split != nil {

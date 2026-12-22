@@ -637,7 +637,7 @@ sleep 600
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", base+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
-	writeConfig(t, base, "[daemon]\nagent_detect_seconds = 1\n")
+	writeConfig(t, base, "[daemon]\nagent_detect_seconds = 1\n[agents.mail]\nallow_commands = false\n")
 	const sess = "crashed"
 	mustCLI(t, base, "new", sess, "--detach")
 	out, _ := tuiosCLI(t, base, "start-agent", "claude --model sonnet", "-s", sess, "--name", "worker", "--focus", "--cwd", base, "--ready-timeout", "500", "--json")

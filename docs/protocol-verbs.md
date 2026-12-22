@@ -1250,6 +1250,7 @@ Hand a task to a child agent: start it with start-agent, linked to its parent an
 | `wait` | int |  |  | Milliseconds to wait for the outcome, at most 600000. Omit to return at once and get the answer by mail. |
 | `ready_timeout` | int |  | `120000` | Milliseconds to wait for the child to be ready for its prompt. |
 | `env` | object |  |  | Environment variables for the agent, as start-agent takes them. |
+| `low_memory` | bool |  | `false` | Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
 | `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 
 | Result field | Type | Description |
@@ -1604,6 +1605,7 @@ Fan a prompt out across several agents. Creates count worktrees and sessions, st
 | `model` | string |  |  | The model for every agent, passed with the flag each harness's manifest names ([launch] model_flag). Refused when one of the agents takes no model flag. |
 | `effort` | string |  |  | The effort for every agent, one of each harness's [launch] efforts. |
 | `permission_mode` | string |  |  | The permission mode for every agent, one of each harness's [launch] permissions. From an agent pane it is held to the caller's own mode. |
+| `low_memory` | bool |  | `false` | Start the agents also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
 | `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 | `setup` | string |  |  | A shell line to run with sh -c in each new worktree, in a window named setup, before the agent or shell starts. It holds no grants. Omit for [worktree] setup in config.toml. An empty string runs none. |
 | `setup_async` | bool |  |  | Start the agent at once beside the setup. Omit for [worktree] setup_async. Without it the agent waits for the setup to pass, and a failed setup removes the new worktree and the branch it made when nothing in them is anyone's work. A failed async setup keeps both. |
@@ -2583,6 +2585,7 @@ List the agent panes in a session with the state each reports, the harness behin
 | `select` | string | The selector as parsed, when one was given. |
 | `confirm` | string | With select, and without all or session: the token for exactly the listed panes, which send-agent-message and ask-agent take as confirm to write to them. |
 | `holds` | []object | The holds the daemon keeps, as list-holds gives them, oldest first. Omitted when there are none. |
+| `memory` | string | A sentence that says how much memory is free, present only while memory is low. |
 
 ```json
 {"id":1,"verb":"list-agents","params":{"session":"work"}}
@@ -4853,6 +4856,9 @@ Resume the agent conversation recorded for a window's pane: type the harness's r
 | `argv` | []string | The command, one token per element. |
 | `command` | string | The command as typed. |
 | `typed` | bool | Whether it was typed: false for dry_run. |
+| `left_out` | []string | Options of the first start that the resume does not pass, because tuios does not know if they can go to a resume. |
+| `waits_for` | string | Why the resume runs later: memory (memory is low) or turn (another agent resumes first). Absent when it ran. One of `memory` or `turn`. |
+| `memory` | string | How much memory is free, when waits_for is memory. |
 
 ```json
 {"id":1,"verb":"resume-agent","params":{"session":"work","window":"build"}}
@@ -6300,6 +6306,7 @@ Start an agent in a new pane of a session and answer once it is ready for a prom
 | `preset` | string |  |  | An [agents.presets] entry of this daemon's config to start from. A param the call passes wins over the preset's; args, add_dirs and after_ready are the preset's then the call's; env is the preset's with the call's on top; grants the call passes replace the preset's. An unknown name is refused with the names there are. |
 | `add_dirs` | []string |  |  | More directories the agent may work in, each passed with the harness's [launch] add_dir_flag (Claude Code: --add-dir), before args. ~ is this machine's home folder. Refused for a harness with no such flag. |
 | `after_ready` | []string |  |  | Steps sent once the agent is ready, in order and before prompt: a step that is one key name (Enter, Escape, Tab, C-c) is that key, anything else is typed as text. A step is refused while the pane waits on a prompt of its own, which stops the rest. |
+| `low_memory` | bool |  | `false` | Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
 | `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 | `repo_url` | string |  |  | The repository by its origin URL, for a caller on another machine. This daemon finds its own checkout whose origin is the same repository. Pass repo or repo_url, not both. |
 | `repos_root` | string |  |  | With repo_url, the directory on this machine to look under, and to clone into. Absolute, or starting with ~/. Omit to look under ~/src, ~/dev, ~/code, ~/projects, ~/repos, ~/git, ~/work, ~/go/src, the home directory itself and tuios's own clone directory. |

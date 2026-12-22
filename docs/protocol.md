@@ -1151,6 +1151,20 @@ it started. It is off for every pane. What changes for an existing caller:
   [what a prompt asks](AGENT_STATE.md#what-a-prompt-asks)). An older build
   ignores it.
 
+**An agent that ended with no request.** When an agent that a lead started is
+killed or crashes, its pane stays, the lead gets one message, and the Inbox gets
+a `resume` item. What changes for an existing caller:
+
+- A `resume` item gains `ended` (why the agent ended), `batch` (the same on the
+  items of agents that ended together) and `waits_for` (`memory` or `turn`).
+- `resume-agent` answers `typed: false` with `waits_for` when the resume runs
+  later, with `memory` when memory is low. It names the options it leaves out in
+  `left_out`. It refuses an agent with `forbidden` when options are left out or
+  when the resumed agent has a wider permission mode than the caller.
+- `start-agent`, `delegate` and `fan` take `low_memory`. Without it, a call from
+  an agent is refused with `not_ready` while memory is low.
+- `list-agents` gains `memory` while memory is low.
+
 **An agent asks the person for access.** The new verbs
 [request-access](#request-access), [list-access](#list-access) and
 [remove-access](#remove-access) put a request for access in front of the person.

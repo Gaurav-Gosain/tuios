@@ -99,8 +99,15 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 		"human_unread": unread[AgentInboxHuman],
 	}
 	d.addHolds(out)
+	addMemoryNote(out)
 	addSelection(out, sel, agents, true)
 	return out, nil
+}
+
+func addMemoryNote(out map[string]any) {
+	if mem, ok := readMemory(); ok && mem.low() {
+		out["memory"] = mem.words()
+	}
 }
 
 func addSelection(out map[string]any, sel *Selector, rows []map[string]any, noToken bool) {
@@ -146,6 +153,7 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) ma
 		"human_unread": humanUnread,
 	}
 	d.addHolds(out)
+	addMemoryNote(out)
 	addSelection(out, sel, agents, all)
 	return out
 }

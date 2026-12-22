@@ -4004,35 +4004,77 @@ Every token has to be letters, digits and `_ . / : = + -`, with
 fails to load by name. The id has to be letters, digits and `_ . / : -`, not
 starting with `-`, at most 256 bytes, or it is never typed. That is what keeps
 an id a pane reported from being read by any shell as anything but one
-argument: the command is built from the manifest and the stored id only, and
-nothing from the old command line, its prompt or its environment is replayed.
+argument. The old prompt is never replayed. What is kept from the first start is
+in [Kept flags](#kept-flags).
 
 A pane that ran on another machine comes back without its id. It opens a
 new shell on that machine, and the conversation stays there.
 
+#### An agent that ended with no request
+
+An agent that a lead started can end when nobody asked for it. The system kills
+it when memory runs out, or it crashes. Its pane then stays open, and two things
+happen at once:
+
+- The lead gets one message. It names each agent, says why it ended and gives
+  the exact `tuios resume-agent` command. Agents that end within one second of
+  each other are in one message.
+- The Inbox gets a Resume row. Agents that ended together are one row, such as
+  `3 ended`. `y` resumes them all, `1` to `9` resumes one, and `d` dismisses the
+  row.
+
+The reason is an exit status, a signal, or `memory ran out`. tuios gives the
+last one only on Linux, and only when the system counted a memory kill in the
+same period of memory pressure. An agent that you quit, that ends on `ctrl+c`,
+or whose pane you close gives no message.
+
+tuios never starts such an agent again by itself. When you or the lead resumes
+several, tuios starts one after another. While memory is low, a resume waits,
+and its row says `Waits for memory`. Dismiss the row to stop a resume that
+waits. Memory is low when less than 10 percent of it is free, or less than 2 GiB
+on a large machine. tuios reads this on Linux only.
+
+While memory is low, `tuios list-agents` says so, and tuios refuses an agent
+that starts more agents. `--low-memory` starts them all the same. You are never
+refused.
+
+A lead cannot resume an agent whose options tuios left out, or one in a wider
+permission mode than its own. You can, from the Inbox.
+
 #### Kept flags
 
-A resumed agent keeps the flags you started it with, when its manifest lists
-them. Start Claude Code with `claude --permission-mode plan --model opus`, and
-the resume command is `claude --resume <id> --permission-mode plan --model
-opus`. A prompt, a one-shot flag such as `-p` and the harness's own resume
-flag are never kept.
+A resumed agent keeps the options you started it with. Start Claude Code with
+`claude --permission-mode plan --model opus`, and the resume command is `claude
+--resume <id> --permission-mode plan --model opus`. A prompt, a one-shot flag
+such as `-p` and the harness's own resume flag are never kept.
 
-tuios reads the flags from the agent's command line on the detection poll
-that already reads that process. It does this on Linux and macOS. On another
-platform a resume has no kept flags. A value that is not one plain shell
-token, such as `opus[1m]`, is left out with its flag. Values have the same
-character set as the id.
+For an agent that tuios started (`tuios start-agent`, `tuios delegate`, `tuios
+fan`, the agents view), tuios saves the options at the start. The resume passes
+them as they were written, with any value. An option that the manifest does not
+list is left out, and `tuios resume-agent` and the message to the lead name it.
+The trust of the folder and the permission rules for mail follow your settings
+at the time of the resume.
+
+For an agent that you started in a shell, tuios reads the flags from its
+command line on the detection poll that already reads that process. It does this
+on Linux and macOS. On another platform a resume has no kept flags. A value that
+is not one plain shell token, such as `opus[1m]`, is left out with its flag.
+Values have the same character set as the id.
+
+An option that takes a list, such as `--disallowedTools`, is kept whole or not
+at all.
 
 | Harness | Kept options (take a value) | Kept flags | Source |
 | --- | --- | --- | --- |
-| Claude Code | `--model`, `--permission-mode`, `--effort`, `--agent`, `--fallback-model` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide` | `claude --help`, 2.1.312 |
-| Codex | `--model`/`-m`, `--profile`/`-p`, `--sandbox`/`-s`, `--ask-for-approval`/`-a`, `--local-provider` | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--oss`, `--search` | openai/codex source: `codex resume` takes the options of `codex` |
+| Claude Code | `--model`, `--permission-mode`, `--effort`, `--agent`, `--agents`, `--fallback-model`, `--settings`, `--setting-sources`, `--system-prompt`, `--append-system-prompt`, `--plugin-dir`, `--plugin-url`, `--autocompact`, `--name`/`-n`, `--debug-file`, and the lists `--add-dir`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--betas` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide`, `--strict-mcp-config`, `--disable-slash-commands`, `--restricted`, `--safe-mode`, `--bare`, `--brief`, `--verbose`, `--ax-screen-reader` | `claude --help`, 2.1.356 |
+| Antigravity | `--add-dir`, `--agent`, `--effort`, `--log-file`, `--mode`, `--model`, `--project`, `--settings` | `--dangerously-skip-permissions`, `--sandbox`, `--no-server`, `--server`, `--remote-agent`, `--remote-control` | `agy --help`, 1.6.2 |
+| Codex | `--model`/`-m`, `--profile`/`-p`, `--sandbox`/`-s`, `--ask-for-approval`/`-a`, `--local-provider`, `--config`/`-c`, `--enable`, `--disable`, `--add-dir`, `--cd`/`-C`, `--remote`, `--remote-auth-token-env` | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--oss`, `--search`, `--strict-config`, `--no-alt-screen`, `--no-daemon`, `--dangerously-bypass-hook-trust` | `codex resume --help`, 0.179.0 |
 | Copilot | `--model`, `--reasoning-effort`, `--agent`, `--mode` | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--plan`, `--experimental` | `copilot --help`, 1.0.98 |
-| opencode | | `--auto` | `opencode --help`, 2.2.0 |
-| pi | `--provider`, `--model`, `--thinking` | | `pi --help`, 0.73.1 |
+| opencode | `--server`, `--log-level` | `--auto`, `--standalone`, `--print-logs` | `opencode --help`, 2.5.1 |
+| pi | `--provider`, `--model`, `--thinking`, `--system-prompt`, `--append-system-prompt`, `--session-dir`, `--models`, `--tools`/`-t`, `--extension`/`-e`, `--skill`, `--prompt-template`, `--theme` | `--no-tools`, `--no-builtin-tools`, `--no-extensions`, `--no-skills`, `--no-prompt-templates`, `--no-themes`, `--no-context-files`, `--verbose`, `--offline` | `pi --help`, 0.73.1 |
 
-Every other harness keeps no flags. In Codex `-p` is `--profile`, so it is
+Every other harness keeps only the flags for the model, the effort and the
+permission mode, and only when tuios started it. In Codex `-p` is `--profile`, so it is
 kept there.
 
 Some kept flags turn off approvals or the sandbox. A resume that carries one
@@ -4046,7 +4088,8 @@ tuios does not resume such an agent. It stays a Resume row until you press
 | Harness | Flags that turn approvals off |
 | --- | --- |
 | Claude Code | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--permission-mode bypassPermissions` |
-| Codex | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--sandbox`/`-s danger-full-access`, `--ask-for-approval`/`-a never` |
+| Antigravity | `--dangerously-skip-permissions` |
+| Codex | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--dangerously-bypass-hook-trust`, `--sandbox`/`-s danger-full-access`, `--ask-for-approval`/`-a never` |
 | Copilot | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--mode autopilot` | Add a list to your own manifest:
 
 ```toml
@@ -4054,6 +4097,8 @@ tuios does not resume such an agent. It stays a Resume row until you press
 argv         = ["myagent", "--resume", "{session_id}"]
 keep_options = ["--model"]
 keep_flags   = ["--yolo"]
+keep_lists   = ["--add-dir"]       # an option that takes every word up to the next flag
+leave        = ["--print"]         # a flag of one run: never kept, never named
 keep_risky   = ["--yolo"]          # a flag, or option=value for one value
 keep_source  = "myagent --help"
 ```

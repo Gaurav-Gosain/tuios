@@ -63,6 +63,7 @@ type ckRow struct {
 	card    int
 	item    session.AttentionItem
 	hasItem bool
+	batch   []session.AttentionItem
 	child   sessiontree.Subagent
 	last    bool
 	attempt bool
@@ -399,6 +400,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = m.ckHoldGroup(agentKey(list[idx]), g, now)
 		}
 		groups[g] = append(groups[g], ckRow{kind: kind, group: g, agent: idx, item: it, hasItem: true, key: "i:" + it.ID})
+	}
+	if !searching {
+		groups[ckNeeds] = foldEnded(groups[ckNeeds])
 	}
 	kindFilter := st.Filter != ""
 	for i, e := range list {
@@ -1354,6 +1358,9 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 	case "trust-repo":
 		m.cockpitSync()
 		return m.InboxTrustRepo()
+	case "resume":
+		m.cockpitSync()
+		return m.InboxResume()
 	case "settle":
 		cmd, _ := m.InboxSettle()
 		return cmd

@@ -140,6 +140,16 @@ func StateFingerprint(s *SessionState) uint64 {
 				str(f)
 			}
 		}
+		if l := w.AgentLaunch; l != nil {
+			str(l.Harness)
+			num(len(l.Options))
+			for _, o := range l.Options {
+				str(o)
+			}
+			num(len(l.Left))
+			flag(l.Led)
+			flag(l.Typed)
+		}
 		num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {
 			str(t.Key)

@@ -241,7 +241,15 @@ session_file = "{session_id}/.system_generated/logs/transcript_full.jsonl"
 
 [resume]
 argv   = ["agy", "--conversation", "{session_id}"]
-source = "herdr src/agent_resume.rs; not measured"
+source = "agy --help: --conversation resumes a previous conversation by ID, Antigravity CLI 1.6.2"
+continue = ["--continue", "-c"]
+# The options a resume passes again. A prompt, a print mode and the other
+# names of --conversation belong to one run, so they are left behind.
+keep_options = ["--add-dir", "--agent", "--effort", "--log-file", "--mode", "--model", "--project", "--settings"]
+keep_flags   = ["--dangerously-skip-permissions", "--sandbox", "--no-server", "--server", "--remote-agent", "--remote-control"]
+leave        = ["-p", "--print", "--prompt", "-i", "--prompt-interactive", "-r", "--resume", "--new-project", "--input-format", "--output-format", "--print-timeout"]
+keep_risky   = ["--dangerously-skip-permissions"]
+keep_source  = "agy --help, Antigravity CLI 1.6.2"
 
 [launch]
 model_flag      = "--model"

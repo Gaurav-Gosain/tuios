@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -14,7 +15,7 @@ const (
 )
 
 func (d *Daemon) memoryMonitor() {
-	watchPressure(d.ctx, pressureHandler(d.attention, d.memorySummary))
+	watchPressure(d.ctx, func() { d.oom.pressure(time.Now()) }, pressureHandler(d.attention, d.memorySummary))
 }
 
 func pressureHandler(a *attentionStore, summary func() string) func(bool) {

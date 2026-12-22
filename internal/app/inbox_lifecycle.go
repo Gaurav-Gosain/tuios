@@ -333,6 +333,13 @@ func (m *OS) InboxSnooze() (tea.Cmd, bool) {
 		return nil, true
 	}
 	m.Inbox.life.pickFor = it.ID
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		m.Inbox.agents.snooze = m.Inbox.agents.snooze[:0]
+		for _, one := range batch {
+			m.Inbox.agents.snooze = append(m.Inbox.agents.snooze, one.ID)
+		}
+		m.Inbox.life.pickFor = bulkSnoozeID
+	}
 	return nil, true
 }
 

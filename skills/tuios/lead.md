@@ -125,6 +125,19 @@ tuios wait-for agent-state --select 'session:crew-*' --until done,needs_input,er
 Ask workers to keep mail short and put the detail in a file the mail names.
 One message holds 8 KiB.
 
+## A worker that died
+
+When a worker is killed or crashes, tuios mails you once: which worker, why, and
+the exact `tuios resume-agent` command. Workers that died together are one
+message. Run the commands to go on: the conversation comes back with the options
+of the first start. tuios resumes one worker after another, and waits while
+memory is low. When the message says that only the person can resume a worker,
+ask them.
+
+`list-agents` says `memory` while memory is low. Do not start workers then.
+`start-agent`, `delegate` and `fan` refuse with `not_ready`. Wait, or close a
+worker that is done.
+
 ## A worker's result
 
 Read a worker's result from its mail and the files it names. An agent cannot

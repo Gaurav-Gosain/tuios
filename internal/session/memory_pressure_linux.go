@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func watchPressure(ctx context.Context, notify func(bool)) {
+func watchPressure(ctx context.Context, stalled func(), notify func(bool)) {
 	wake, stop, err := os.Pipe()
 	if err != nil {
 		return
@@ -44,6 +44,7 @@ func watchPressure(ctx context.Context, notify func(bool)) {
 		if (fds[1].Revents|fds[2].Revents)&unix.POLLPRI == 0 {
 			return
 		}
+		stalled()
 		episode.event(time.Now(), fds[2].Revents&unix.POLLPRI != 0, notify)
 	}
 }

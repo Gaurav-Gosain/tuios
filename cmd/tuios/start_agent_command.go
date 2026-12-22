@@ -18,7 +18,7 @@ func newStartAgentCommand() *cobra.Command {
 	var model, effort, permissionMode string
 	var env, grants []string
 	var workspace, readyTimeout int
-	var focus, clone, jsonOutput, printID, noWait bool
+	var focus, clone, jsonOutput, printID, noWait, lowMemory bool
 	cmd := &cobra.Command{
 		Use:   "start-agent [agent] [-- args...]",
 		Short: "Start an agent in a new pane and return once it is ready",
@@ -152,7 +152,7 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 				session: sessionName, agent: positional[0], args: extra, name: name, cwd: cwd, repo: repo, prompt: prompt, protocol: protocol,
 				env: callerEnv, explicitEnv: len(env) > 0, workspace: workspace, readyTimeout: readyTimeout, focus: focus, clone: clone,
 				grants: grants, task: task, parent: parent, model: model, effort: effort, permissionMode: permissionMode,
-				preset: preset, printID: printID, noWait: noWait,
+				preset: preset, printID: printID, noWait: noWait, lowMemory: lowMemory,
 			}, jsonOutput)
 		},
 	}
@@ -176,6 +176,7 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the agent may do through tuios, comma separated: read, write, mail, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
 	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config. Then you can leave out the agent")
 	cmd.Flags().BoolVar(&printID, "print-id", false, "Print only the new pane's full id")
+	cmd.Flags().BoolVar(&lowMemory, "low-memory", false, lowMemoryHelp)
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the agent has started, without waiting for it to be ready; --prompt is typed once it is")
 	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
@@ -196,8 +197,10 @@ type startAgentOptions struct {
 	grants                                  []string
 	preset                                  string
 	printID                                 bool
-	noWait                                  bool
+	noWait, lowMemory                       bool
 }
+
+const lowMemoryHelp = "Start the agent although memory is low. An agent that starts another is refused then without this"
 
 func startAgentEnv(o startAgentOptions, host string) map[string]string {
 	if host != "" && !o.explicitEnv {
@@ -410,6 +413,9 @@ func startAgentParams(o startAgentOptions, host string) map[string]any {
 	}
 	if o.noWait {
 		params["no_wait"] = true
+	}
+	if o.lowMemory {
+		params["low_memory"] = true
 	}
 	if o.readyTimeout > 0 {
 		params["ready_timeout"] = o.readyTimeout

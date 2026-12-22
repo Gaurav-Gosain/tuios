@@ -19,7 +19,7 @@ func newDelegateCommand() *cobra.Command {
 	var env, grants []string
 	var wait time.Duration
 	var readyTimeout int
-	var jsonOutput bool
+	var jsonOutput, lowMemory bool
 	cmd := &cobra.Command{
 		Use:   "delegate [flags] '<task>' [-- args...]",
 		Short: "Hand a task to a child agent and get its answer back by mail",
@@ -106,6 +106,9 @@ From outside every pane, name the parent agent with --parent, or pass --wait.`,
 			if readyTimeout > 0 {
 				params["ready_timeout"] = readyTimeout
 			}
+			if lowMemory {
+				params["low_memory"] = true
+			}
 			return runDelegate(sessionName, params, wait, readyTimeout, jsonOutput)
 		},
 	}
@@ -118,6 +121,7 @@ From outside every pane, name the parent agent with --parent, or pass --wait.`,
 	cmd.Flags().StringVar(&parent, "parent", "", "The agent pane that gets the answer, by window id (default: the agent pane this runs in)")
 	cmd.Flags().DurationVar(&wait, "wait", 0, "Wait this long for the outcome, at most 10m (default: return at once)")
 	cmd.Flags().IntVar(&readyTimeout, "ready-timeout", 0, "Milliseconds to wait for the child to be ready (default 120000)")
+	cmd.Flags().BoolVar(&lowMemory, "low-memory", false, lowMemoryHelp)
 	cmd.Flags().StringArrayVar(&env, "env", nil, "Pass a variable to the agent: NAME for your own value, NAME=VALUE to set one. Repeatable")
 	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the child may do through tuios, comma separated (default: read for research and review, else your own)")
 	addJSONFlag(cmd, &jsonOutput)

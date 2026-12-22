@@ -92,13 +92,13 @@ func TestThePersonHandsOnePromptToALead(t *testing.T) {
 	f.waitNeedsInput("tester")
 	promptID := func() string {
 		t.Helper()
-		raw := mustCLI(t, f.base, "peek-prompt", "-s", f.sess, "-w", "tester", "--json")
 		var peek struct {
 			PromptID string `json:"prompt_id"`
 		}
-		if err := json.Unmarshal([]byte(raw), &peek); err != nil || peek.PromptID == "" {
-			t.Fatalf("peek-prompt gave no prompt_id: %v\n%s", err, raw)
-		}
+		waitUntil(t, "peek-prompt names the prompt", 10*time.Second, func() (bool, string) {
+			raw, _ := tuiosCLI(t, f.base, "peek-prompt", "-s", f.sess, "-w", "tester", "--json")
+			return json.Unmarshal([]byte(raw), &peek) == nil && peek.PromptID != "", raw
+		})
 		return peek.PromptID
 	}
 	first := promptID()

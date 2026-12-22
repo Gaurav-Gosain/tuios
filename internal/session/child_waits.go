@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -141,7 +142,6 @@ type childPrompt struct {
 	key        string
 	lines      []string
 	options    []harness.Option
-	answer     string
 	may        bool
 	mayDeny    bool
 	once       bool
@@ -277,7 +277,7 @@ func promptKey(p harness.Prompt) string {
 		b.WriteString(strings.TrimSpace(strings.TrimLeft(printableLine(l), " \t❯›>│|")))
 	}
 	for _, o := range p.Options {
-		b.WriteString("\n" + strconv.Itoa(o.N) + "." + printableLine(o.Label))
+		fmt.Fprintf(&b, "\n%d.%s", o.N, printableLine(o.Label))
 	}
 	return b.String()
 }

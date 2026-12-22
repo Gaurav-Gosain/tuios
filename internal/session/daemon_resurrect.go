@@ -167,6 +167,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
+			w.AgentLaunch = nil
 		}
 
 		saved[w.ID] = *w
@@ -297,6 +298,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 					st.Windows[i].AgentSessionID = saved.AgentSessionID
 					st.Windows[i].AgentSessionHarness = saved.AgentSessionHarness
 					st.Windows[i].AgentFlags = saved.AgentFlags
+					st.Windows[i].AgentLaunch = saved.AgentLaunch
 				}
 			}
 			return nil

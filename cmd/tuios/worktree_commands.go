@@ -308,7 +308,7 @@ drawn inside the pane.`,
 func newFanCommand() *cobra.Command {
 	var fanAgents, fanEnv, fanPrompts, fanGrants []string
 	var fanRepo, fanBase, fanName, fanHost, fanJoin, fanTask, fanTaskSession string
-	var fanWait, fanJSON, fanClone bool
+	var fanWait, fanJSON, fanClone, fanLowMemory bool
 	var fanSetup setupFlags
 	fanCmd := &cobra.Command{
 		Use:   "fan <count> <prompt>",
@@ -416,13 +416,14 @@ pull HOST:SESSION' brings its work here.`,
 			return runFan(fanOptions{
 				host: fanHost, count: count, agents: fanAgents, prompt: prompt, prompts: fanPrompts, env: env,
 				explicitEnv: len(fanEnv) > 0, repo: fanRepo, base: fanBase, name: fanName, join: fanJoin, clone: fanClone,
-				grants: fanGrants, task: fanTask, taskSession: fanTaskSession, setup: &fanSetup,
+				grants: fanGrants, task: fanTask, taskSession: fanTaskSession, setup: &fanSetup, lowMemory: fanLowMemory,
 			}, fanWait, fanJSON)
 		},
 	}
 	fanCmd.Flags().StringSliceVar(&fanAgents, "agent", nil, "The agent to run, as you would type it, arguments included: claude, \"codex --model o5\". Several, comma-separated or repeated, are cycled across the sessions (required)")
 	fanCmd.Flags().StringArrayVar(&fanEnv, "env", nil, "Pass a variable to every agent: NAME for your own value, NAME=VALUE to set one. Repeatable. PATH is always sent")
 	fanCmd.Flags().StringArrayVar(&fanPrompts, "prompt", nil, "One session's prompt. Repeat it once per session instead of giving one prompt for all")
+	fanCmd.Flags().BoolVar(&fanLowMemory, "low-memory", false, lowMemoryHelp)
 	fanCmd.Flags().StringVar(&fanRepo, "repo", "", "A directory inside the repository (default: the current directory)")
 	fanCmd.Flags().StringVar(&fanBase, "base", "", "Ref every branch starts from (default: HEAD)")
 	fanCmd.Flags().StringVar(&fanName, "name", "", "Branch stem (default: fan/ and the first words of the prompt)")
@@ -910,6 +911,7 @@ type fanOptions struct {
 	grants            []string
 	task, taskSession string
 	setup             *setupFlags
+	lowMemory         bool
 }
 
 func fanCallerEnv(flags []string, getenv func(string) string, environ []string) (map[string]string, error) {
@@ -996,6 +998,9 @@ func runFan(o fanOptions, wait, jsonOutput bool) error {
 	}
 	if o.join != "" {
 		params["join"] = o.join
+	}
+	if o.lowMemory {
+		params["low_memory"] = true
 	}
 	if len(o.grants) > 0 {
 		params["grants"] = o.grants

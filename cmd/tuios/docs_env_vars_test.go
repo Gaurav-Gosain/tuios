@@ -21,6 +21,7 @@ var internalEnvVars = map[string]string{
 	"TUIOS_TEST_ISOLATED":        "tests set it",
 	"TUIOS_TEST_KNOBS":           "tests set it",
 	"TUIOS_LOAD1":                "tests and screenshots set it",
+	"TUIOS_MEMINFO":              "tests and screenshots set it",
 	"TUIOS_VIEW_ONLY":            "tests set it",
 	"TUIOS_TML_LINK_LEGACY":      "tests set it",
 	"TUIOS_GUI_BRIDGE_QUEUE_MAX": "tests set it",

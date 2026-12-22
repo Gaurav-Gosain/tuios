@@ -27,7 +27,7 @@ func newExitNote() *exitNote {
 const exitNoteShowWait = 2 * time.Second
 
 func (p *PTY) staysOpen() bool {
-	return p.keepOpen != nil && (p.keepOpen.direct == nil || p.ExitSignal() != 0)
+	return p.keepOpen != nil && (p.keepOpen.direct == nil || p.ExitSignal() != 0 || p.keepOpen.direct.Led && endedBadly(p))
 }
 
 func (p *PTY) awaitExitNote() {
@@ -79,7 +79,7 @@ func (p *PTY) noteReadEnd() {
 func (p *PTY) writeExitNote() {
 	p.keepOpen.once.Do(func() {
 		defer close(p.keepOpen.shown)
-		if p.keepOpen.direct != nil && p.ExitSignal() == 0 {
+		if p.keepOpen.direct != nil && !p.staysOpen() {
 			return
 		}
 		seq, ok := p.queueExitNote()
@@ -133,6 +133,8 @@ func exitNoteText(p *PTY) string {
 		}
 	case p.keepOpen != nil && p.keepOpen.direct != nil && sig > 0:
 		msg = "The agent was killed."
+	case p.keepOpen != nil && p.keepOpen.direct != nil:
+		msg = fmt.Sprintf("The agent ended with status %d.", code)
 	case sig > 0:
 		msg = fmt.Sprintf("The program stopped on signal %d.", sig)
 	case exitStatusLost(code, sig):

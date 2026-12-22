@@ -23536,3 +23536,22 @@ Run on 2026-12-23 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestThePersonHands' .`.
+
+## An agent that died
+
+`TestALeadHearsThatItsAgentsDied` kills three workers of a lead at the same time
+and resumes them from an attached client, one while memory is low.
+`TestALiveUpgradeKeepsTheOptionsOfAnAgent` swaps the daemon first. The unit
+tests are in `internal/session/agent_ended_test.go`, one for each row of the
+threat list, and each failed with its own check cut.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Ends are not one row | the call of `foldEnded` is cut | "waiting for the key for all of them" | **caught** |
+| The options of the start are not used | `resumeArgsOf` always takes the flags read from the process | "docs starts when memory is free" and "docs starts again": the folder with a space is gone | **caught** |
+| A live agent is resumed twice | the check for an agent that tuios started is cut from `resumeNow` | `TestResumeKilledAgentInPlace`: "resumed a live agent twice" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.

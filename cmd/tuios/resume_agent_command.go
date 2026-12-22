@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -12,12 +13,15 @@ import (
 )
 
 type resumeAgentResult struct {
-	WindowID       string `json:"window_id"`
-	Harness        string `json:"harness"`
-	AgentSessionID string `json:"agent_session_id"`
-	Command        string `json:"command"`
-	Warning        string `json:"warning"`
-	Typed          bool   `json:"typed"`
+	WindowID       string   `json:"window_id"`
+	Harness        string   `json:"harness"`
+	AgentSessionID string   `json:"agent_session_id"`
+	Command        string   `json:"command"`
+	Warning        string   `json:"warning"`
+	Typed          bool     `json:"typed"`
+	LeftOut        []string `json:"left_out"`
+	WaitsFor       string   `json:"waits_for"`
+	Memory         string   `json:"memory"`
 }
 
 func runResumeAgent(sessionName, windowTarget string, dryRun, jsonOutput bool) error {
@@ -53,6 +57,10 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	switch {
+	case res.WaitsFor == "memory":
+		fmt.Fprintf(w, "%s The resume of %s waits until memory is free. You do not need to run this again.\n", plainLine(res.Memory), shortWindowID(res.WindowID))
+	case res.WaitsFor != "":
+		fmt.Fprintf(w, "The resume of %s waits for the one before it. You do not need to run this again.\n", shortWindowID(res.WindowID))
 	case !res.Typed:
 		fmt.Fprintln(w, res.Command)
 	case res.AgentSessionID == "":
@@ -67,6 +75,9 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	if res.Warning != "" {
 		fmt.Fprintln(w, plainLine(res.Warning))
 	}
+	if len(res.LeftOut) > 0 {
+		fmt.Fprintf(w, "Left out, because tuios does not know if a resume can take them: %s\n", plainLine(strings.Join(res.LeftOut, ", ")))
+	}
 	return nil
 }
 
@@ -75,7 +86,7 @@ func newResumeAgentCommand() *cobra.Command {
 	var dryRun, jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "resume-agent",
-		Short: "Resume the agent conversation or the program a pane ran before a daemon restart",
+		Short: "Resume the agent conversation or the program that a pane ran before it ended",
 		Long: `Type a pane's resume command into its shell: the harness's command from its
 manifest's [resume] block, with the conversation id a hook recorded for the pane.
 Claude Code's is 'claude --resume <id>', Codex's is 'codex resume <id>'.
@@ -85,6 +96,11 @@ layout with a new shell in each pane, and daemon.resume_agents says what happens
 to the conversations: ask (the default) puts a Resume item in the Inbox for each
 pane, auto types this command for you, and off does neither. This command is
 the answer to the ask, and works any time a pane has a recorded conversation.
+
+An agent that crashed, or that the system killed, keeps its pane and gets the
+same Resume item. An agent that start-agent started comes back with the options
+of its first start. While memory is low, the resume waits. tuios resumes one
+agent after another.
 
 It types only when the pane's shell is at its prompt, so the command never lands
 in a running program. It brings back the conversation, not the process: whatever

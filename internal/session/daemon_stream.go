@@ -225,7 +225,7 @@ func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) bool {
 	if holder := d.sessionHoldingPTY(ptyID); holder != nil {
 		p := holder.GetPTY(ptyID)
-		if d.keepKilledAgent(holder, p) || p != nil && p.staysOpen() {
+		if d.keepEndedAgent(holder, p, true) || p != nil && p.staysOpen() {
 			return false
 		}
 		sessionID = holder.ID

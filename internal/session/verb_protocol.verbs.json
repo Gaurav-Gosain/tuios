@@ -1042,6 +1042,10 @@
         "description": "Environment variables for the agent, as start-agent takes them."
       },
       {
+        "name": "low_memory",
+        "description": "Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
+      },
+      {
         "name": "grants",
         "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       }
@@ -1402,6 +1406,10 @@
       {
         "name": "permission_mode",
         "description": "The permission mode for every agent, one of each harness's [launch] permissions. From an agent pane it is held to the caller's own mode."
+      },
+      {
+        "name": "low_memory",
+        "description": "Start the agents also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
       },
       {
         "name": "grants",
@@ -1980,6 +1988,10 @@
       {
         "name": "holds",
         "description": "The holds the daemon keeps, as list-holds gives them, oldest first. Omitted when there are none."
+      },
+      {
+        "name": "memory",
+        "description": "A sentence that says how much memory is free, present only while memory is low."
       }
     ],
     "examples": [
@@ -4771,6 +4783,18 @@
       {
         "name": "typed",
         "description": "Whether it was typed: false for dry_run."
+      },
+      {
+        "name": "left_out",
+        "description": "Options of the first start that the resume does not pass, because tuios does not know if they can go to a resume."
+      },
+      {
+        "name": "waits_for",
+        "description": "Why the resume runs later: memory (memory is low) or turn (another agent resumes first). Absent when it ran."
+      },
+      {
+        "name": "memory",
+        "description": "How much memory is free, when waits_for is memory."
       }
     ],
     "examples": [
@@ -6435,6 +6459,10 @@
       {
         "name": "after_ready",
         "description": "Steps sent once the agent is ready, in order and before prompt: a step that is one key name (Enter, Escape, Tab, C-c) is that key, anything else is typed as text. A step is refused while the pane waits on a prompt of its own, which stops the rest."
+      },
+      {
+        "name": "low_memory",
+        "description": "Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
       },
       {
         "name": "grants",

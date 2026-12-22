@@ -6,11 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 )
 
 const (
@@ -46,6 +48,7 @@ type resumeOffer struct {
 	sessionID string
 	argv      []string
 	risky     []string
+	left      []string
 	program   *SavedProgram
 }
 
@@ -96,8 +99,7 @@ func (d *Daemon) recordedOffer(sessionName string, w WindowState) (resumeOffer, 
 	if w.AgentSessionID == "" {
 		return resumeOffer{}, false
 	}
-	hid := resumeHarnessOf(w)
-	argv, err := d.agentMatcher.registry.ResumeArgv(hid, w.AgentSessionID, resumeFlagsOf(w, hid))
+	a, err := d.resumeArgsOf(sessionName, w)
 	if err != nil {
 		return resumeOffer{}, false
 	}
@@ -106,11 +108,81 @@ func (d *Daemon) recordedOffer(sessionName string, w WindowState) (resumeOffer, 
 		window:    w.ID,
 		workspace: w.Workspace,
 		name:      windowLabelOf(w),
-		harness:   hid,
+		harness:   a.harness,
 		sessionID: w.AgentSessionID,
-		argv:      argv,
-		risky:     d.agentMatcher.registry.RiskyFlags(hid, argv),
+		argv:      a.shown,
+		risky:     a.risky,
+		left:      a.left,
 	}, true
+}
+
+type resumeArgs struct {
+	harness     string
+	argv, shown []string
+	risky, left []string
+}
+
+func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, error) {
+	reg := d.agentMatcher.registry
+	a := resumeArgs{harness: resumeHarnessOf(w)}
+	l := w.AgentLaunch
+	if l == nil || l.Harness != a.harness || d.launchReplaced(w) {
+		argv, err := reg.ResumeArgv(a.harness, w.AgentSessionID, resumeFlagsOf(w, a.harness))
+		if err != nil {
+			return a, err
+		}
+		a.argv, a.shown = argv, argv
+		a.risky = d.riskyResume(a.harness, argv)
+		return a, nil
+	}
+	argv, err := reg.ResumeLaunchArgv(a.harness, w.AgentSessionID, l.Options)
+	if err != nil {
+		return a, err
+	}
+	a.argv, a.shown, a.left = argv, argv, l.Left
+	a.risky = d.riskyResume(a.harness, argv)
+	if w.ID != "" {
+		a.argv, _ = d.withFolderTrust(a.harness, a.argv, w.Cwd)
+		if d.mailCommands.Load() {
+			a.argv = withMailCommands(a.harness, a.argv, sessionName, w.ID)
+		}
+	}
+	return a, nil
+}
+
+func (d *Daemon) launchReplaced(w WindowState) bool {
+	l := w.AgentLaunch
+	if !l.Typed || w.AgentFlags == nil {
+		return false
+	}
+	return w.AgentFlags.Harness != l.Harness || !slices.Equal(w.AgentFlags.Flags, d.agentMatcher.registry.KeptFlags(l.Harness, l.Options))
+}
+
+func (d *Daemon) riskyResume(hid string, argv []string) []string {
+	risky := d.agentMatcher.registry.RiskyFlags(hid, argv)
+	if p, ok := harness.PermissionOf(hid, argv, nil); ok && len(risky) == 0 && p.Known && p.Named && p.Level == harness.PermissionFull {
+		return []string{p.Mode}
+	}
+	return risky
+}
+
+const resumeShownValue = 48
+
+func resumeShownLine(argv []string) string {
+	short := make([]string, len(argv))
+	for i, a := range argv {
+		if len(a) > resumeShownValue {
+			a = cutUTF8(a, resumeShownValue) + "…"
+		}
+		short[i] = a
+	}
+	return ProgramCommandText(short)
+}
+
+func plainResume(argv []string) bool {
+	return !slices.ContainsFunc(argv, func(a string) bool {
+		return a == "" || a[0] == '=' || strings.ContainsFunc(a, func(r rune) bool { return r > 126 || !isAlnum(byte(r)) && !strings.ContainsRune("_./:=+-", r) })
+	})
 }
 
 func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
@@ -150,7 +222,7 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 		Workspace:  o.workspace,
 		Harness:    o.harness,
 		Name:       attentionText(o.name, attentionMaxSummary),
-		Summary:    attentionText(harness.ResumeCommandLine(o.argv), attentionMaxSummary),
+		Summary:    attentionText(resumeShownLine(o.argv), attentionMaxSummary),
 		RiskyFlags: o.risky,
 
 		AgentSessionID: o.sessionID,
@@ -167,6 +239,11 @@ func (d *Daemon) autoResume(o resumeOffer, delay time.Duration) {
 	}
 	sess, _ := d.manager.ResolveSession(o.session)
 	if sess == nil {
+		return
+	}
+	if mem, ok := readMemory(); ok && mem.low() {
+		LogBasic("Not resuming %s in %s now: %s", o.what(), shortID(o.window), mem.words())
+		d.attention.openResume(d.resumeItem(o))
 		return
 	}
 	pty, err := d.resolvePTYForTarget(sess, o.window)
@@ -248,7 +325,9 @@ type resumePlan struct {
 	harness   string
 	sessionID string
 	argv      []string
+	shown     []string
 	risky     []string
+	left      []string
 	program   *SavedProgram
 }
 
@@ -256,7 +335,14 @@ func (p resumePlan) command() string {
 	if p.program != nil {
 		return ProgramCommandText(p.argv)
 	}
-	return harness.ResumeCommandLine(p.argv)
+	if plainResume(p.shown) {
+		return harness.ResumeCommandLine(p.shown)
+	}
+	words := make([]string, len(p.shown))
+	for i, a := range p.shown {
+		words[i] = shquote.Word(a)
+	}
+	return strings.Join(words, " ")
 }
 
 func (d *Daemon) planResume(sess *Session, target string) (resumePlan, error) {
@@ -282,14 +368,15 @@ func (d *Daemon) planResume(sess *Session, target string) (resumePlan, error) {
 	if w.AgentSessionID == "" {
 		return resumePlan{window: w}, errResumeNothing
 	}
-	hid := resumeHarnessOf(w)
-	argv, err := d.agentMatcher.registry.ResumeArgv(hid, w.AgentSessionID, resumeFlagsOf(w, hid))
-	if err != nil {
-		return resumePlan{window: w, harness: hid, sessionID: w.AgentSessionID}, err
-	}
-	return resumePlan{window: w, harness: hid, sessionID: w.AgentSessionID, argv: argv,
-		risky: d.agentMatcher.registry.RiskyFlags(hid, argv)}, nil
+	return d.planOf(sess.Name(), w)
 }
+
+func (d *Daemon) planOf(sessionName string, w WindowState) (resumePlan, error) {
+	a, err := d.resumeArgsOf(sessionName, w)
+	return resumePlan{window: w, harness: a.harness, sessionID: w.AgentSessionID, argv: a.argv, shown: a.shown, risky: a.risky, left: a.left}, err
+}
+
+var errResumeChanged = errors.New("the resume command changed while it waited")
 
 func shellHoldsForeground(pty *PTY, w WindowState) bool {
 	pid := pty.ShellPID()
@@ -303,9 +390,16 @@ func shellHoldsForeground(pty *PTY, w WindowState) bool {
 }
 
 func (d *Daemon) typeResume(sess *Session, target string) (resumePlan, error) {
+	return d.typeResumeAs(sess, target, nil)
+}
+
+func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resumePlan, error) {
 	plan, err := d.planResume(sess, target)
 	if err != nil {
 		return plan, err
+	}
+	if want != nil && !slices.Equal(want, plan.argv) {
+		return plan, errResumeChanged
 	}
 	pty, err := d.resolvePTYForTarget(sess, plan.window.ID)
 	if err != nil {
@@ -333,12 +427,37 @@ func (d *Daemon) typeResume(sess *Session, target string) (resumePlan, error) {
 		d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 		return plan, nil
 	}
-	line := harness.ResumeCommandLine(plan.argv) + "\r"
-	if _, err := pty.Write([]byte(line)); err != nil {
+	line, remove := harness.ResumeCommandLine(plan.argv), func() {}
+	if !plainResume(plan.argv) {
+		if line, remove, err = d.programResumeLine(sess, &SavedProgram{Argv: plan.argv}); err != nil {
+			return plan, err
+		}
+	}
+	if _, err := pty.Write([]byte(line + "\r")); err != nil {
+		remove()
 		return plan, err
 	}
+	sess.noteLaunchTyped(plan.window.ID)
 	d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 	return plan, nil
+}
+
+func (s *Session) noteLaunchTyped(window string) {
+	if w, ok := findWindowState(s.GetState(), window); !ok || w.AgentLaunch == nil || w.AgentLaunch.Typed {
+		return
+	}
+	_ = s.mutateState(func(st *SessionState) error {
+		idx, err := findWindowStateIndex(st.Windows, window)
+		if err != nil {
+			return err
+		}
+		if l := st.Windows[idx].AgentLaunch; l != nil {
+			typed := *l
+			typed.Typed = true
+			st.Windows[idx].AgentLaunch = &typed
+		}
+		return nil
+	})
 }
 
 func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -359,6 +478,7 @@ func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *v
 	}
 	var plan resumePlan
 	var err error
+	waits := ""
 	if p.Conversation != "" {
 		if p.Window != "" {
 			return nil, invalidParam("window", "give window or conversation, not both")
@@ -370,12 +490,12 @@ func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *v
 	} else if p.DryRun {
 		plan, err = d.planResume(sess, p.Window)
 	} else {
-		plan, err = d.typeResume(sess, p.Window)
+		plan, waits, err = d.resumeNow(cs, sess, p.Window)
 	}
 	if err != nil {
 		return nil, d.resumeError(sess, plan, err)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"type":             "agent_resumed",
 		"window_id":        plan.window.ID,
 		"harness":          plan.harness,
@@ -384,8 +504,52 @@ func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *v
 		"command":          plan.command(),
 		"risky_flags":      plan.risky,
 		"warning":          ResumeWarning(plan.risky),
-		"typed":            !p.DryRun,
-	}, nil
+		"typed":            !p.DryRun && waits == "",
+	}
+	if len(plan.left) > 0 {
+		out["left_out"] = plan.left
+	}
+	if waits != "" {
+		out["waits_for"] = waits
+		if mem, ok := readMemory(); ok && waits == resumeWaitsMemory {
+			out["memory"] = mem.words()
+		}
+	}
+	return out, nil
+}
+
+func (d *Daemon) resumeNow(cs *connState, sess *Session, target string) (resumePlan, string, error) {
+	plan, err := d.planResume(sess, target)
+	if err != nil {
+		return plan, "", err
+	}
+	if plan.program != nil {
+		plan, err = d.typeResume(sess, target)
+		return plan, "", err
+	}
+	pty, err := d.resolvePTYForTarget(sess, plan.window.ID)
+	if err != nil {
+		return plan, "", err
+	}
+	var env []string
+	direct := pty.keepOpen != nil && pty.keepOpen.direct != nil
+	if direct {
+		env = pty.keepOpen.direct.Env
+	}
+	if verr := d.agentMayResume(cs, plan, env); verr != nil {
+		return plan, "", verr
+	}
+	if !pty.IsExited() && (direct || !shellHoldsForeground(pty, plan.window)) {
+		return plan, "", errResumeBusy
+	}
+	job := resumeJob{session: sess.Name(), window: plan.window.ID, argv: plan.argv}
+	if waits := d.queueResume(job); waits != "" {
+		return plan, waits, nil
+	}
+	if plan, err = d.typeResumeAs(sess, plan.window.ID, plan.argv); err == nil {
+		d.resumeStarted(sess.Name(), plan.window.ID)
+	}
+	return plan, "", err
 }
 
 func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id string, ws int, dryRun bool) (resumePlan, *verbError) {
@@ -395,10 +559,16 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 			Verb: "list-conversations", Command: "tuios call list-conversations",
 		})
 	}
-	argv, err := d.agentMatcher.registry.ResumeArgv(c.Harness, c.ID, c.Flags)
-	plan := resumePlan{harness: c.Harness, sessionID: c.ID, argv: argv, risky: d.agentMatcher.registry.RiskyFlags(c.Harness, argv)}
+	ended := WindowState{AgentSessionID: c.ID, AgentSessionHarness: c.Harness, AgentLaunch: c.Launch}
+	if c.Launch == nil {
+		ended.AgentFlags = &KeptFlags{Harness: c.Harness, Flags: c.Flags}
+	}
+	plan, err := d.planOf(sess.Name(), ended)
 	if err != nil {
 		return plan, d.resumeError(sess, plan, err)
+	}
+	if verr := d.agentMayResume(cs, plan, nil); verr != nil {
+		return plan, verr
 	}
 	if dryRun {
 		return plan, nil
@@ -429,6 +599,9 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 		w := &st.Windows[idx]
 		w.AgentSessionID, w.AgentSessionHarness = c.ID, c.Harness
 		w.AgentFlags = &KeptFlags{Harness: c.Harness, Flags: c.Flags}
+		if c.Launch != nil {
+			w.AgentLaunch = &AgentLaunch{Harness: c.Launch.Harness, Options: c.Launch.Options, Left: c.Launch.Left}
+		}
 		return nil
 	})
 	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
@@ -447,6 +620,10 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 
 func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbError {
 	switch {
+	case errors.Is(err, errResumeChanged):
+		return hintedVerbError(ErrVerbNotReady, "the pane changed while the resume waited, so nothing was typed", &VerbHint{
+			Command: "tuios resume-agent " + paneArgs(sess, plan.window.ID),
+		})
 	case errors.Is(err, errResumeEnded):
 		return hintedVerbError(ErrVerbNotReady, "The program ended. Run the resume command in a new pane.", &VerbHint{
 			Command: plan.command(),
@@ -483,25 +660,9 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 type directAgent struct {
 	Program string
 	Env     []string
+	Led     bool
 	flags   *KeptFlags
-}
-
-func (d *Daemon) keepKilledAgent(sess *Session, p *PTY) bool {
-	if p == nil || p.host != "" || p.ExitSignal() == 0 || p.ctx.Err() != nil {
-		return false
-	}
-	p.resumeMu.Lock()
-	defer p.resumeMu.Unlock()
-	w, ok := findWindowState(sess.GetState(), p.windowID)
-	if !ok || w.PTYID != p.ID || w.AgentSessionID == "" {
-		return false
-	}
-	if d.resumeAgents != resumeModeOff && d.agentsEnabled() {
-		if o, ok := d.recordedOffer(sess.Name(), w); ok {
-			d.attention.openResume(d.resumeItem(o))
-		}
-	}
-	return true
+	launch  *AgentLaunch
 }
 
 func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {

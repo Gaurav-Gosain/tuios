@@ -826,6 +826,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "model", Type: "string"},
 				{Name: "effort", Type: "string"},
 				{Name: "permission_mode", Type: "string"},
+				{Name: "low_memory", Type: "bool", Default: "false"},
 				grantsParam,
 			}, slices.Concat(setupParams, repoSourceParams)...),
 			returns: []verbParam{
@@ -903,6 +904,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "preset", Type: "string"},
 				{Name: "add_dirs", Type: "[]string"},
 				{Name: "after_ready", Type: "[]string"},
+				{Name: "low_memory", Type: "bool", Default: "false"},
 				grantsParam,
 			}, repoSourceParams...),
 			returns: []verbParam{
@@ -1008,6 +1010,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "wait", Type: "int"},
 				{Name: "ready_timeout", Type: "int", Default: "120000"},
 				{Name: "env", Type: "object"},
+				{Name: "low_memory", Type: "bool", Default: "false"},
 				grantsParam,
 			},
 			returns: []verbParam{
@@ -2525,6 +2528,9 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "argv", Type: "[]string"},
 				{Name: "command", Type: "string"},
 				{Name: "typed", Type: "bool"},
+				{Name: "left_out", Type: "[]string"},
+				{Name: "waits_for", Type: "string", Accepted: []string{resumeWaitsMemory, resumeWaitsTurn}},
+				{Name: "memory", Type: "string"},
 			},
 			handler: (*Daemon).verbResumeAgent,
 		},
@@ -2731,6 +2737,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "select", Type: "string"},
 				{Name: "confirm", Type: "string"},
 				{Name: "holds", Type: "[]object"},
+				{Name: "memory", Type: "string"},
 			},
 			handler: (*Daemon).verbListAgents,
 		},

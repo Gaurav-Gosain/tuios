@@ -39,6 +39,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Parent       string            `json:"parent"`
 		AddDirs      []string          `json:"add_dirs"`
 		AfterReady   []string          `json:"after_ready"`
+		LowMemory    bool              `json:"low_memory"`
 		launchChoice
 	}
 	params, verr := d.expandAgentPreset(params)
@@ -62,6 +63,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if verr := d.depthRefusal(cs, "start-agent", parent); verr != nil {
+		return nil, verr
+	}
+	if verr := d.memoryRefusal(cs, "start-agent", p.LowMemory); verr != nil {
 		return nil, verr
 	}
 	if strings.TrimSpace(p.Agent) == "" {
@@ -127,6 +131,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
 		return nil, verr
 	}
+	started := d.launchOf(launch.harness, argv, parent != nil)
 	sess := d.findTargetSession(cs, name)
 	var trust *trustUse
 	if p.Protocol == "" {
@@ -213,7 +218,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			argv = withMailCommands(launch.harness, argv, sess.Name(), windowID)
 			command = argv
 		}
-		direct = &directAgent{Program: command[0], Env: env}
+		direct = &directAgent{Program: command[0], Env: env, Led: parent != nil, launch: started}
 		if launch.harness != "" && d.agentMatcher.registry != nil {
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
@@ -288,6 +293,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		markMu.Unlock()
 	}
 
+	defer d.ends.startWait(win.ID)()
 	timeout := durationOr(p.ReadyTimeout, startAgentDefaultReadyTimeout)
 	var w WindowState
 	var outcome agentStartOutcome

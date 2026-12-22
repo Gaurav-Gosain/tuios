@@ -1110,6 +1110,7 @@ tuios fan verdict [<host>:]<session> --pick <session> --summary <text> [--reason
 - `--join <session>`: Add the attempts to the fan of this session, on purpose, instead of starting a new fan. Your pane must reach that session
 - `--task <id>`: The task card the fan works on. It gets the fan's name and holds no pane, so `tuios task claim --next` skips it while the fan lasts. With `[tasks] auto_stage` on it moves to `doing`, and `fan verify` and the attempts' pull requests then move it (see [`tuios task`](#tuios-task)). Needs what `tuios task claim` needs, and the card must be held by no pane but yours, not blocked and not done. Not with `--host`: the card is on this machine
 - `--task-session <name>`: The session of `--task` (default: this pane's session, else the most recently active)
+- `--low-memory`: Start the agents also when memory is low. Without it, tuios refuses an agent that starts another agent while memory is low. It never refuses you
 - `--repo <dir>`, `--base <ref>`, `--wait`, `--json`
 
 **Examples:**
@@ -1260,7 +1261,7 @@ is ready for a prompt.
 
 **Usage:**
 ```bash
-tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--print-id] [--json] [-- <args>...]
+tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--low-memory] [--print-id] [--json] [-- <args>...]
 ```
 
 `--parent` names the agent pane the new agent reports to, by window id. It
@@ -1334,6 +1335,10 @@ machine's checkout of the repository you are in, found and cloned the way
 `worktree new --host` does it (`--clone` clones it there when it has none).
 Arguments after `--` are passed to the agent as an argv.
 
+While memory is low, tuios refuses an agent that starts another agent, with
+`not_ready`. `--low-memory` starts it all the same. tuios never refuses you.
+tuios reads the memory on Linux only.
+
 Claude Code and Antigravity start with a permission rule for their own mail:
 `tuios read-agent-messages` for their pane, and `tuios send-agent-message`. They
 run these two with no question to you. The rule holds for that session and is
@@ -1389,7 +1394,7 @@ Hand a task to a child agent, and get its answer back as mail.
 
 **Usage:**
 ```bash
-tuios delegate '<task>' [--agent <agent>] [--role <role>] [--isolation shared|worktree] [--wait <duration>] [--name <name>] [-s <session>] [--cwd <dir>] [--parent <window>] [--grants <grant>[,<grant>...]] [--env NAME[=VALUE]]... [--ready-timeout <ms>] [--json] [-- <args>...]
+tuios delegate '<task>' [--agent <agent>] [--role <role>] [--isolation shared|worktree] [--wait <duration>] [--name <name>] [-s <session>] [--cwd <dir>] [--parent <window>] [--grants <grant>[,<grant>...]] [--env NAME[=VALUE]]... [--ready-timeout <ms>] [--low-memory] [--json] [-- <args>...]
 ```
 
 The command starts the agent with `start-agent`, links it to you as its
@@ -1414,7 +1419,8 @@ or `general`. `research` and `review` give the child the `read` grant unless
 A child is never wider than its parent: the grants and permission mode rules
 of `start-agent` apply. From outside every pane, name the parent with
 `--parent` or pass `--wait`. The command exits 1 when the task was not typed
-into the child.
+into the child. While memory is low, tuios refuses an agent that delegates, and
+`--low-memory` starts the child all the same.
 
 **Examples:**
 ```bash
@@ -4092,9 +4098,9 @@ tuios set-agent-session --harness qwen -w "$TUIOS_PANE_ID" "$SESSION_ID"
 ### `tuios resume-agent`
 
 Resume the agent conversation or the program a pane ran before a daemon
-restart: type the harness's resume command, from its manifest's `[resume]` block, with the id a
+restart, or an agent that was killed or crashed: type the harness's resume command, from its manifest's `[resume]` block, with the id a
 hook recorded for the pane (`claude --resume <id>`, `codex resume <id>`). The
-flags the agent was started with that its manifest keeps come after the id,
+options the agent was started with that its manifest keeps come after the id,
 such as `claude --resume <id> --permission-mode plan --model opus`. When a kept
 flag turns approvals off, a second line says so, such as `Resumes with
 approvals off (--dangerously-skip-permissions)`. It brings back the
@@ -4115,6 +4121,13 @@ not one plain shell token, or the pane runs on another machine. Nothing is
 typed on a failure. A pane's Resume row in the Inbox closes when it succeeds.
 It works on any pane with a recorded conversation, including one whose agent
 had exited before the restart, which the restore itself does not offer.
+
+While memory is low, the resume waits, and it runs when memory is free. Several
+resumes run one after another. The command returns at once and says what the
+resume waits for. When an option of the first start is left out, the command
+names it. An agent cannot resume an agent whose options were left out, or one in
+a wider permission mode than its own. See [An agent that ended with no
+request](AGENT_STATE.md#an-agent-that-ended-with-no-request).
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
