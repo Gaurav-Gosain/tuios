@@ -1,0 +1,206 @@
+package quota
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+)
+
+type Window struct {
+	Used    float64 `json:"used_percent"`
+	Reset   string  `json:"resets_at,omitempty"`
+	Minutes int     `json:"window_minutes"`
+}
+
+type Reading struct {
+	Harness string    `json:"harness"`
+	Model   string    `json:"model,omitempty"`
+	Week    *Window   `json:"week,omitempty"`
+	Short   *Window   `json:"short,omitempty"`
+	At      time.Time `json:"read_at,omitzero"`
+	Age     int64     `json:"age_seconds"`
+}
+
+var names = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
+
+func Supported(h string) bool { return names[h] != "" }
+
+func (r Reading) Text(now time.Time) string { return r.text(now, true) }
+
+func (r Reading) Brief(now time.Time) string { return r.text(now, false) }
+
+func (r Reading) text(now time.Time, resets bool) string {
+	label := names[r.Harness]
+	if r.Model != "" {
+		label += " " + r.Model
+	}
+	if r.At.IsZero() {
+		return label + "  Quota unavailable"
+	}
+	parts := []string{label}
+	for _, w := range []*Window{r.Week, r.Short} {
+		if w == nil {
+			continue
+		}
+		period := "the week"
+		if w == r.Short {
+			period = strings.TrimSuffix(units.Duration(time.Duration(w.Minutes)*time.Minute), " 00m")
+		}
+		s := fmt.Sprintf("%g%% of %s used", w.Used, period)
+		if resets && w.Reset != "" {
+			reset := w.Reset
+			if t, err := time.Parse(time.RFC3339, reset); err == nil {
+				reset = t.Local().Format("Jan 2 15:04")
+			}
+			s += ", resets " + reset
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "  ") + "  " + units.Waited(r.At.UnixNano(), now) + " ago"
+}
+
+var harnesses = [...]string{"claude-code", "codex", "antigravity"}
+
+const keep = 10 * time.Minute
+
+type Cache struct {
+	entries [len(harnesses)]entry
+}
+
+type entry struct {
+	mu   sync.Mutex
+	last time.Time
+	rows []Reading
+}
+
+func (c *Cache) Read(ctx context.Context, active map[string]bool) []Reading {
+	var groups [len(harnesses)][]Reading
+	for i, h := range harnesses {
+		if active[h] {
+			groups[i] = c.entries[i].get(ctx, h)
+		}
+	}
+	rows := slices.Concat(groups[:]...)
+	for i, r := range rows {
+		if !r.At.IsZero() {
+			rows[i].Age = max(0, int64(time.Since(r.At).Seconds()))
+		}
+	}
+	return rows
+}
+
+func (e *entry) get(ctx context.Context, h string) []Reading {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if time.Since(e.last) >= keep {
+		e.last = time.Now()
+		if rows := read(ctx, h); len(rows) > 0 {
+			e.rows = rows
+		}
+	}
+	if len(e.rows) == 0 {
+		return []Reading{{Harness: h}}
+	}
+	return e.rows
+}
+
+func read(ctx context.Context, h string) []Reading {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	if h == "codex" {
+		return codex(home)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	args := []string{"agy", "usage"}
+	if h == "claude-code" {
+		args = []string{"claude", "-p", "/usage"}
+	}
+	cmd := childproc.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = home
+	childproc.OwnGroup(cmd)
+	cmd.WaitDelay = time.Second
+	for _, s := range cmd.Environ() {
+		if !strings.HasPrefix(s, "TUIOS_") {
+			cmd.Env = append(cmd.Env, s)
+		}
+	}
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return parse(h, ansi.ReplaceAllString(string(data), ""))
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
+var claudeLine = regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
+
+func parse(h, output string) []Reading {
+	var rows []Reading
+	now := time.Now()
+	for line := range strings.SplitSeq(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.ContainsAny(line, "\x1b\x00\r") || len(line) > 512 {
+			continue
+		}
+		var model, pct, reset string
+		var week bool
+		if h == "claude-code" {
+			m := claudeLine.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			pct = m[2]
+			week = strings.HasPrefix(strings.ToLower(m[1]), "week")
+			if i := strings.Index(strings.ToLower(line), "resets "); i >= 0 {
+				reset, _, _ = strings.Cut(line[i+7:], "(")
+			}
+		} else {
+			f := strings.Split(line, "\t")
+			if len(f) < 3 {
+				continue
+			}
+			var ok bool
+			pct, _, ok = strings.Cut(strings.TrimSpace(f[2]), "%")
+			if !ok {
+				continue
+			}
+			model = strings.TrimSpace(f[0])
+			week = strings.Contains(strings.ToLower(f[1]), "week")
+			if len(f) > 3 {
+				reset = f[3]
+			}
+		}
+		used, err := strconv.ParseFloat(pct, 64)
+		if err != nil || !(used >= 0 && used <= 100) {
+			continue
+		}
+		if h == "antigravity" {
+			used = 100 - used
+		}
+		idx := slices.IndexFunc(rows, func(r Reading) bool { return r.Model == model })
+		if idx < 0 {
+			idx = len(rows)
+			rows = append(rows, Reading{Harness: h, Model: model, At: now})
+		}
+		w := &Window{Used: used, Reset: strings.TrimSpace(reset), Minutes: 300}
+		if week {
+			w.Minutes = 10080
+			rows[idx].Week = w
+		} else {
+			rows[idx].Short = w
+		}
+	}
+	return rows
+}

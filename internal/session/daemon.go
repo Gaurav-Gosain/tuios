@@ -1283,6 +1283,7 @@ func (d *Daemon) serve() {
 	d.goTracked(d.stallMonitor)
 	d.goTracked(d.silentMonitor)
 	d.goTracked(d.agentMonitor)
+	d.goTracked(d.memoryMonitor)
 	d.goTracked(d.listingNotifier)
 	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }

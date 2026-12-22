@@ -5547,6 +5547,24 @@ These agent commands have a section of their own elsewhere in this file:
 | `herdr <herdr arguments>` | tuios run through the `herdr` link that the daemon makes beside its socket, which every pane gets as `HERDR_BIN_PATH`. It answers herdr's command line (`pane`, `tab`, `workspace`, `agent`, `worktree`, `notification show`, `api snapshot`), so tools built for herdr work in a tuios pane: `"$HERDR_BIN_PATH" pane split --pane "$HERDR_PANE_ID" --direction right`. It prints herdr's JSON and uses herdr's exit codes. `tuios pane ...` and `tuios notification ...` answer the same two groups. See [herdr's command line](AGENT_STATE.md#herdrs-command-line) |
 | `tuios whoami` | Show the pane, session, grants, daemon and host this runs in, as the daemon sees them now, with the focused pane, the workspace shown and the attached clients, and the `TUIOS_*` variables that are out of date (`--json`). See [below](#tuios-whoami) |
 
+### `tuios quota`
+
+Show the weekly and short limits for active local agents across all sessions.
+Each row shows the percentage used, the reset time and the age of the reading.
+A plan can omit a limit or a reset time.
+
+TUIOS reads Codex session logs. It runs `claude -p /usage` for Claude Code and
+`agy usage` for Antigravity. It uses the daemon's account for each harness.
+The Agents view shows the same readings while it is open.
+TUIOS reads each limit again after 10 minutes at the earliest.
+A narrow terminal does not show the reset times.
+If a refresh fails, the previous reading keeps its original time.
+
+Use `tuios quota --json` to get the `quota` array.
+The `pane-usage` verb includes this array when you set `quota` to `true`.
+Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
+Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
+
 ### `tuios list-agents`
 
 List the agent panes of a session and what each one does: the state, the
