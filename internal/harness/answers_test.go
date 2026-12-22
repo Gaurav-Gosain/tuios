@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -312,5 +313,81 @@ func TestScreenAnswersFromSource(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAntigravityMenus(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ name, actions, action, value, keys string }{
+		{"command", "approve approve_always deny text", "approve_always", "", "2"},
+		{"wrapped", "approve approve_always deny text", "deny", "", "4"},
+		{"edit", "approve deny text", "deny", "", "2"},
+		{"edit-reject", "approve deny text", "approve", "", "1"},
+		{"question", "choose text skip", "choose", "3", "3"},
+		{"write-in", "text", "text", "mint", ""},
+		{"reason", "text", "text", "stop", ""},
+		{"edit-reason", "text", "text", "stop", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("../../harness/testdata/screens/antigravity-" + tc.name + ".txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, body, _ := strings.Cut(string(data), "\n---\n")
+			lines := strings.Split(strings.TrimSpace(body), "\n")
+			p := screenPrompt(t, reg, "antigravity", lines)
+			if got := strings.Join(p.Actions(), " "); got != tc.actions {
+				t.Fatalf("actions %q", got)
+			}
+			reply, err := p.Resolve(tc.action, tc.value)
+			if err != nil || string(reply.Keys) != tc.keys || reply.Text != tc.value && tc.action == "text" {
+				t.Fatalf("%+v %v", reply, err)
+			}
+			if tc.name == "question" {
+				if _, err := p.Resolve("choose", "4"); err == nil {
+					t.Fatal("write-in is not a complete answer")
+				}
+			}
+			for i, line := range lines {
+				if strings.HasPrefix(line, "> ") {
+					lines[i] = "  " + line[2:]
+				}
+			}
+			if p, ok := reg.ScreenPrompt("antigravity", lines, lines); ok && len(p.Actions()) != 0 {
+				t.Fatal("answered without a cursor")
+			}
+		})
+	}
+}
+
+func TestAntigravityCursorAndAmend(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, name := range []string{"command", "edit", "question"} {
+		data, err := os.ReadFile("../../harness/testdata/screens/antigravity-" + name + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, body, _ := strings.Cut(string(data), "\n---\n")
+		body = strings.Replace(strings.TrimSpace(body), "> 1.", "  1.", 1)
+		rows := 4
+		if name == "edit" {
+			rows = 2
+		}
+		for n := 1; n <= rows; n++ {
+			row := fmt.Sprintf("%d. ", n)
+			lines := strings.Split(strings.Replace(body, "  "+row, "> "+row, 1), "\n")
+			p := screenPrompt(t, reg, "antigravity", lines)
+			action, want := "deny", strings.Repeat("\x1b[B", rows-n)+"\t"
+			if name == "question" {
+				action, want = "text", "4"
+				if got := sent(t, p, ActionSkip, ""); got != `"\x1b"` {
+					t.Errorf("skip sends %s", got)
+				}
+			}
+			r, err := p.Resolve(action, "later")
+			if err != nil || string(r.BeforeText) != want || r.Text != "later" {
+				t.Fatalf("%s row %d: %+v %v", name, n, r, err)
+			}
+		}
 	}
 }

@@ -344,18 +344,40 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	}
 	who := inboxWho(p.Item)
 	text := "Sent " + inboxSentWords(msg.Res.Sent) + " to " + who
+	if directMenu(p.Peek) {
+		switch msg.Action {
+		case harness.ActionApprove:
+			text = "Allowed once for " + who
+		case harness.ActionApproveAlways:
+			text = "Allowed matching commands in this chat for " + who
+		case harness.ActionDeny:
+			text = "Rejected the request from " + who
+		case harness.ActionSkip:
+			text = "Skipped the question from " + who
+		case harness.ActionChoose:
+			text = "Chose option " + msg.Res.Sent + " for " + who
+		}
+	}
 	switch msg.Res.SettledBy {
 	case "timeout":
-		text += ". The prompt is still on the screen"
+		p.Err = "The prompt is still on the screen. Open the pane to answer."
+		p.Peek.Actions = nil
+		p.Peek.Answerable = false
+		m.cockpitTouch()
+		return nil
 	case "gone":
 		text += ". The pane closed"
 	case "prompt":
 		text += ". The prompt is gone"
 	default:
-		text += "; it is " + sidebarStateWords(msg.Res.State) + " now"
+		text += ". The agent is " + sidebarStateWords(msg.Res.State)
 	}
+	m.Inbox.approvals.question = inboxQuestionView{}
 	m.Inbox.Peek = nil
 	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
+	if directMenu(p.Peek) {
+		return m.InboxQuestionFetch()
+	}
 	return nil
 }
 
@@ -379,7 +401,11 @@ func (m *OS) InboxPeekStartText() {
 		return
 	}
 	p.Composing, p.Err = true, ""
-	p.Answer = newLineEditor(inboxPeekAnswerMax, "Type the answer.")
+	hint := "Type the answer."
+	if directMenu(p.Peek) && p.Peek.Kind == harness.PromptKindApproval {
+		hint = "Type the reason for rejecting this request."
+	}
+	p.Answer = newLineEditor(inboxPeekAnswerMax, hint)
 	if m.ProcessingRemoteKeys {
 		p.Answer.MarkAutomated()
 	}

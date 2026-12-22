@@ -35,3 +35,17 @@ func TestPrintPromptPeekFencesTheScreen(t *testing.T) {
 		t.Errorf("a control character from the pane reached the terminal:\n%q", got)
 	}
 }
+
+func TestPrintPromptPeekAntigravity(t *testing.T) {
+	for _, tc := range []struct{ payload, want string }{
+		{`"kind":"approval","answerable":true,"actions":["approve","approve_always","deny","text"]`, "in this conversation"},
+		{`"kind":"question","answerable":true,"actions":["choose","text","skip"]`, "--prompt-id current choose 1"},
+		{`"kind":"question","answerable":false,"actions":[]`, "Open the pane to answer"},
+	} {
+		raw := []byte(`{"window":"abcd1234","blocked":true,"found":true,"harness":"antigravity","prompt_id":"current",` + tc.payload + "}")
+		var out bytes.Buffer
+		if err := printPromptPeek(&out, raw); err != nil || !strings.Contains(out.String(), tc.want) {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+	}
+}

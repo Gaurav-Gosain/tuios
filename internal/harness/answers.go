@@ -11,7 +11,7 @@ import (
 )
 
 // AnswerActions lists the actions in the order a peek offers them.
-var AnswerActions = []string{ActionApprove, ActionApproveAlways, ActionDeny, ActionChoose, ActionText}
+var AnswerActions = []string{ActionApprove, ActionApproveAlways, ActionDeny, ActionChoose, ActionText, ActionSkip}
 
 // Option is one numbered choice a prompt shows.
 type Option struct {
@@ -36,6 +36,7 @@ type Prompt struct {
 	FolderTrust bool
 	// Message is the prompt line the rule matched, or the rule's message.
 	Message string
+	Detail  []string
 	// Lines is what the rule read: its region of the screen, or the title.
 	Lines []string
 	// Options are the numbered choices at the bottom of the screen, in order,
@@ -43,6 +44,7 @@ type Prompt struct {
 	Options []Option
 
 	answers *harness.Answers
+	menu    *agentMenu
 }
 
 // Prompt sources.
@@ -94,9 +96,10 @@ func (p *Prompt) sampleValue(action string) string {
 // are, or Text to paste and submit as a prompt. Exactly one is set. Sent says
 // in words what was pressed, for the caller and the log.
 type Reply struct {
-	Keys []byte
-	Text string
-	Sent string
+	BeforeText []byte
+	Keys       []byte
+	Text       string
+	Sent       string
 }
 
 // ErrNoAnswer is the error Resolve returns for an action the prompt does not
@@ -113,8 +116,11 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 	}
 	a := p.answers
 	switch action {
-	case ActionApprove, ActionApproveAlways, ActionDeny:
-		ans := map[string]*Answer{ActionApprove: a.Approve, ActionApproveAlways: a.ApproveAlways, ActionDeny: a.Deny}[action]
+	case ActionApprove, ActionApproveAlways, ActionDeny, ActionSkip:
+		if action == ActionDeny && value != "" && p.menu != nil && a.Deny != nil {
+			return p.Resolve(ActionText, value)
+		}
+		ans := map[string]*Answer{ActionApprove: a.Approve, ActionApproveAlways: a.ApproveAlways, ActionDeny: a.Deny, ActionSkip: a.Skip}[action]
 		if ans == nil {
 			return Reply{}, ErrNoAnswer{"this prompt has no " + action + " answer"}
 		}
@@ -143,7 +149,11 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 		if strings.TrimSpace(value) == "" {
 			return Reply{}, ErrNoAnswer{"text needs the answer as its value"}
 		}
-		return Reply{Text: value, Sent: "text"}, nil
+		reply := Reply{Text: value, Sent: "text"}
+		if p.menu != nil {
+			reply.BeforeText = p.menu.beforeText
+		}
+		return reply, nil
 	}
 	return Reply{}, ErrNoAnswer{"unknown action " + strconv.Quote(action)}
 }
@@ -203,7 +213,7 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 	if msg == "" {
 		msg = r.RuleMessage(id, rule)
 	}
-	return Prompt{
+	p := Prompt{
 		Source:      PromptSourceScreen,
 		Rule:        rule,
 		Kind:        r.RuleKind(id, rule),
@@ -213,7 +223,11 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		Lines:       append([]string(nil), lines...),
 		Options:     options,
 		answers:     answers,
-	}, true
+	}
+	if m.ID == "antigravity" && !rl.FolderTrust && p.Answerable() {
+		p.readAntigravityMenu(context, first)
+	}
+	return p, true
 }
 
 const linesAboveOptions = 6

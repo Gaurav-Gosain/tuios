@@ -25,7 +25,7 @@ type InboxQuestionPeekMsg struct {
 }
 
 func inboxAsksInPane(it session.AttentionItem) bool {
-	return it.Kind == session.AttentionQuestion && it.RequestID == "" && it.Window != ""
+	return inboxPeekable(it) && it.RequestID == ""
 }
 
 // InboxQuestionFetch reads the prompt of the question under the cursor, once
@@ -74,10 +74,11 @@ func (m *OS) applyInboxQuestionPeek(msg InboxQuestionPeekMsg) tea.Cmd {
 	qv.loading = false
 	if msg.Err != nil {
 		qv.err = msg.Err.Error()
+		qv.peek = &session.PromptPeek{}
 		return nil
 	}
 	qv.peek = msg.Peek
-	if msg.Peek != nil && msg.Peek.Found && len(msg.Peek.Options) > 0 {
+	if msg.Peek != nil && msg.Peek.Found && (len(msg.Peek.Options) > 0 || len(msg.Peek.Actions) > 0) {
 		return nil
 	}
 	id, sum := msg.ItemID, msg.Summary
@@ -89,28 +90,33 @@ func (m *OS) applyInboxQuestionRetry(msg inboxQuestionRetryMsg) tea.Cmd {
 	if qv.itemID != msg.itemID || qv.summary != msg.summary || qv.loading {
 		return nil
 	}
-	if qv.peek != nil && qv.peek.Found && len(qv.peek.Options) > 0 {
+	if qv.peek != nil && qv.peek.Found && (len(qv.peek.Options) > 0 || len(qv.peek.Actions) > 0) {
 		return nil
 	}
 	*qv = inboxQuestionView{}
 	return m.InboxQuestionFetch()
 }
 
-func (m *OS) inboxQuestionOptions(it session.AttentionItem) []harness.Option {
+func (m *OS) inboxPanePrompt(it session.AttentionItem) *session.PromptPeek {
 	qv := &m.Inbox.approvals.question
-	if !inboxAsksInPane(it) || qv.itemID != it.ID || qv.summary != it.Summary || qv.peek == nil || !qv.peek.Found {
+	if !inboxAsksInPane(it) || qv.itemID != it.ID || qv.summary != it.Summary || qv.peek == nil {
 		return nil
 	}
-	if !qv.peek.Offers(harness.ActionChoose) {
+	return qv.peek
+}
+
+func (m *OS) inboxQuestionOptions(it session.AttentionItem) []harness.Option {
+	pk := m.inboxPanePrompt(it)
+	if pk == nil || !pk.Found || it.Kind != session.AttentionQuestion || !pk.Offers(harness.ActionChoose) {
 		return nil
 	}
-	return qv.peek.Options
+	return pk.Options
 }
 
 func (m *OS) inboxQuestionChoose(it session.AttentionItem, n int) (tea.Cmd, bool) {
 	opts := m.inboxQuestionOptions(it)
 	if opts == nil {
-		if inboxAsksInPane(it) {
+		if inboxAsksInPane(it) && it.Kind == session.AttentionQuestion {
 			m.ShowNotification("The options of this question are not read yet. Space reads the prompt", "info", m.Settings.NotificationDuration)
 			return nil, true
 		}
@@ -126,12 +132,62 @@ func (m *OS) inboxQuestionChoose(it session.AttentionItem, n int) (tea.Cmd, bool
 		m.ShowNotification("No option "+strconv.Itoa(n)+" is on the screen", "warning", m.Settings.NotificationDuration)
 		return nil, true
 	}
-	if m.refuseRemoteAnswer("An answer") {
+	if m.inboxMenuBlocked(it) || m.refuseRemoteAnswer("An answer") {
 		return nil, true
 	}
 	m.Inbox.peekGen++
 	m.Inbox.Peek = &inboxPeek{Item: it, Peek: m.Inbox.approvals.question.peek, gen: m.Inbox.peekGen}
-	m.InboxPeekAsk(harness.ActionChoose, strconv.Itoa(n))
 	m.cockpitTouch()
-	return nil, true
+	return m.InboxPeekKey(harness.ActionChoose, strconv.Itoa(n)), true
+}
+
+func directMenu(pk *session.PromptPeek) bool {
+	return pk != nil && pk.Found && pk.Harness == "antigravity" && (pk.Offers(harness.ActionText) || pk.Offers(harness.ActionSkip))
+}
+
+func (m *OS) inboxMenuKey(it session.AttentionItem, key string) (tea.Cmd, bool) {
+	pk := m.inboxPanePrompt(it)
+	if !directMenu(pk) {
+		return nil, false
+	}
+	action := map[string]string{"a": harness.ActionApprove, "A": harness.ActionApproveAlways, "X": harness.ActionDeny, "R": harness.ActionText}[key]
+	if key == "X" && pk.Offers(harness.ActionSkip) {
+		action = harness.ActionSkip
+	}
+	if !pk.Offers(action) {
+		return nil, false
+	}
+	if m.inboxMenuBlocked(it) || m.refuseRemoteAnswer("An answer") {
+		return nil, true
+	}
+	m.Inbox.peekGen++
+	m.Inbox.Peek = &inboxPeek{Item: it, Peek: pk, gen: m.Inbox.peekGen}
+	m.cockpitTouch()
+	if action == harness.ActionText {
+		m.InboxPeekStartText()
+		return nil, true
+	}
+	return m.InboxAnswer(action, ""), true
+}
+
+func (m *OS) InboxPeekKey(action, value string) tea.Cmd {
+	if p := m.Inbox.Peek; p != nil && directMenu(p.Peek) {
+		if action == harness.ActionDeny && p.Peek.Offers(harness.ActionSkip) {
+			action = harness.ActionSkip
+		}
+		return m.InboxAnswer(action, value)
+	}
+	m.InboxPeekAsk(action, value)
+	return nil
+}
+
+func (m *OS) inboxMenuBlocked(it session.AttentionItem) bool {
+	if !directMenu(m.inboxPanePrompt(it)) {
+		return false
+	}
+	if m.inboxCut(it) {
+		m.ShowNotification("Open the pane to answer", "warning", m.Settings.NotificationDuration)
+		return true
+	}
+	return m.inboxTypingRefused(it)
 }

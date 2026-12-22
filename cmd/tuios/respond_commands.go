@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,12 +92,27 @@ func printPromptPeek(w io.Writer, raw json.RawMessage) error {
 		}
 	}
 	if !p.Answerable {
-		fmt.Fprintf(w, "%s. Answer it in the pane.\n", capitalFirst(plainLine(p.Reason)))
+		fmt.Fprintln(w, "Open the pane to answer.")
 		return nil
 	}
 	fmt.Fprintf(w, "Answers: %s\n", strings.Join(p.Actions, ", "))
+	if p.Harness == "antigravity" && p.Kind == harness.PromptKindApproval {
+		if slices.Contains(p.Actions, "approve_always") {
+			fmt.Fprintln(w, "approve_always allows matching commands in this conversation.")
+		}
+		if slices.Contains(p.Actions, "text") {
+			fmt.Fprintln(w, "Use text to reject with a reason.")
+		}
+	}
 	fmt.Fprintf(w, "Prompt id: %s\n", p.PromptID)
-	fmt.Fprintf(w, "Answer with: tuios respond -w %s --prompt-id %s %s\n", shortWindowID(p.Window), p.PromptID, p.Actions[0])
+	example := p.Actions[0]
+	switch example {
+	case harness.ActionChoose:
+		example += " 1"
+	case harness.ActionText:
+		example += " 'your answer'"
+	}
+	fmt.Fprintf(w, "Answer with: tuios respond -w %s --prompt-id %s %s\n", shortWindowID(p.Window), p.PromptID, example)
 	return nil
 }
 
@@ -128,9 +144,6 @@ func runRespond(sessionName, windowTarget, action, value, promptID string, timeo
 	if err != nil {
 		return reportVerbError(t.explain("respond", err), jsonOutput)
 	}
-	if jsonOutput {
-		return printVerbResultOn(t, raw, true)
-	}
 	var res struct {
 		Sent      string `json:"sent"`
 		SettledBy string `json:"settled_by"`
@@ -139,12 +152,20 @@ func runRespond(sessionName, windowTarget, action, value, promptID string, timeo
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
+	if res.SettledBy == "timeout" {
+		if jsonOutput {
+			if err := printVerbResultOn(t, raw, true); err != nil {
+				return err
+			}
+		}
+		return errfmt.Errorf("The prompt is still on the screen. Open the pane to answer.")
+	}
+	if jsonOutput {
+		return printVerbResultOn(t, raw, true)
+	}
 	fmt.Printf("sent %s. The pane now reports %s", plainLine(res.Sent), res.State)
-	switch res.SettledBy {
-	case "prompt":
+	if res.SettledBy == "prompt" {
 		fmt.Print(" and the prompt is gone")
-	case "timeout":
-		fmt.Print(": the prompt is still on the screen, so look at the pane")
 	}
 	fmt.Println()
 	return nil
@@ -188,7 +209,7 @@ func newRespondCommand() *cobra.Command {
 		Short: "Answer the prompt an agent is blocked on",
 		Long: `Answer the prompt an agent is blocked on with the keys its harness's
 manifest declares, without attaching. The action is approve, approve_always,
-deny, choose (with the option's number) or text (with the answer). peek-prompt
+deny, skip, choose (with the option's number) or text (with the answer). peek-prompt
 lists the ones the prompt takes.
 
 The daemon reads the prompt again before it presses anything, and refuses with

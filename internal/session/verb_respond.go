@@ -77,6 +77,10 @@ type promptLook struct {
 }
 
 func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verbError) {
+	return d.readPrompt(sess, windowID, false)
+}
+
+func (d *Daemon) readPrompt(sess *Session, windowID string, checking bool) (promptLook, *verbError) {
 	st := sess.GetState()
 	i, err := findWindowStateIndex(st.Windows, windowID)
 	if err != nil {
@@ -84,7 +88,7 @@ func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verb
 	}
 	w := st.Windows[i]
 	look := promptLook{window: w}
-	if w.AgentState != AgentStateNeedsInput {
+	if !checking && w.AgentState != AgentStateNeedsInput {
 		look.reason = "the pane is not waiting on a prompt: its state is " + w.AgentState.Name()
 		return look, nil
 	}
@@ -105,7 +109,8 @@ func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verb
 	var screen harness.Prompt
 	screenOK := false
 	if lines := reg.ScreenLines(hid); lines > 0 {
-		screen, screenOK = reg.ScreenPrompt(hid, pty.tailText(lines), pty.tailText(max(lines, promptContextLines)))
+		tail := pty.tailText(max(lines, promptContextLines))
+		screen, screenOK = reg.ScreenPrompt(hid, tail[max(len(tail)-lines, 0):], tail)
 	}
 	title, titleOK := reg.TitlePrompt(hid, pty.Title())
 	switch {
@@ -223,6 +228,7 @@ type PromptPeek struct {
 	Message    string           `json:"message"`
 	PromptID   string           `json:"prompt_id"`
 	Lines      []string         `json:"lines"`
+	Detail     []string         `json:"detail,omitempty"`
 	Options    []harness.Option `json:"options"`
 	Actions    []string         `json:"actions"`
 }
@@ -249,6 +255,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 	if w.AgentState == AgentStateNeedsInput && w.AgentStateAt > 0 {
 		waiting = max(now.Sub(time.Unix(0, w.AgentStateAt)).Milliseconds(), 0)
 	}
+	var detail []string
 	lines := []string{}
 	options := []harness.Option{}
 	actions := []string{}
@@ -256,6 +263,9 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 	rule := -1
 	if look.found {
 		pr := look.prompt
+		for _, l := range pr.Detail {
+			detail = append(detail, printableLine(l))
+		}
 		for _, l := range pr.Lines {
 			lines = append(lines, printableLine(l))
 		}
@@ -289,6 +299,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"message":    message,
 		"prompt_id":  look.id,
 		"lines":      lines,
+		"detail":     detail,
 		"options":    options,
 		"actions":    actions,
 		"untrusted":  true,
@@ -429,9 +440,41 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	hidden := 0
 	if reply.Text != "" {
 		reply.Text, hidden = invisible.StripHidden(reply.Text)
+		if strings.TrimSpace(promptBody(reply.Text)) == "" {
+			return nil, invalidParam("value", "Type an answer.")
+		}
+		if len(reply.BeforeText) > 0 {
+			if _, err := pty.Write(reply.BeforeText); err != nil {
+				return nil, promptWriteError(err)
+			}
+			deadline := time.Now().Add(min(wait, 2*time.Second))
+			for {
+				current, err := d.readPrompt(sess, w.ID, true)
+				if err == nil && look.prompt.SameMenu(current.prompt) && current.prompt.TextEditor() && current.prompt.Answerable() {
+					break
+				}
+				if time.Now().After(deadline) || d.ctx.Err() != nil {
+					return nil, hintedVerbError(ErrVerbTimeout, "The answer field did not open. Open the pane to answer.", nil)
+				}
+				time.Sleep(respondPoll)
+			}
+		}
 	}
 	if reply.Text != "" {
-		if _, werr := submitPrompt(d.ctx, pty, reply.Text, d.inputProfileFor(sess, w.ID)); werr != nil {
+		ctx := d.ctx
+		if len(reply.BeforeText) > 0 || look.prompt.TextEditor() {
+			ctx = withSubmitGuard(ctx, func() *verbError {
+				current, err := d.readPrompt(sess, w.ID, true)
+				if err != nil {
+					return err
+				}
+				if !look.prompt.SameMenu(current.prompt) || !current.prompt.TextEditor() {
+					return hintedVerbError(ErrVerbInvalidParams, "The answer field changed. Open the pane to answer.", nil)
+				}
+				return nil
+			})
+		}
+		if _, werr := submitPrompt(ctx, pty, reply.Text, d.inputProfileFor(sess, w.ID)); werr != nil {
 			return nil, promptWriteError(werr)
 		}
 	} else if _, werr := pty.Write(reply.Keys); werr != nil {
@@ -447,7 +490,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		LogBasic("respond: %s %s on %s/%s (prompt %s)", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id)
 	}
 
-	settledBy, now := d.waitPromptAnswered(sess, w.ID, look.id, wait)
+	settledBy, now := d.waitPromptAnswered(sess, w.ID, look, wait)
 	out := map[string]any{
 		"type":              "prompt_response",
 		"session":           sess.Name(),
@@ -473,26 +516,30 @@ const (
 	respondSettledGone    = "gone"
 )
 
-func (d *Daemon) waitPromptAnswered(sess *Session, windowID, answered string, wait time.Duration) (string, WindowState) {
+func (d *Daemon) waitPromptAnswered(sess *Session, windowID string, answered promptLook, wait time.Duration) (string, WindowState) {
 	deadline := time.Now().Add(wait)
 	var promptGoneAt time.Time
 	for {
-		look, verr := d.lookAtPrompt(sess, windowID)
+		look, verr := d.readPrompt(sess, windowID, true)
+		same := look.found && (answered.prompt.SameMenu(look.prompt) || look.prompt.Source == answered.prompt.Source && slices.Equal(look.prompt.Lines, answered.prompt.Lines))
+		if same {
+			promptGoneAt = time.Time{}
+		}
 		switch {
 		case verr != nil:
 			return respondSettledGone, WindowState{ID: windowID}
-		case look.window.AgentState != AgentStateNeedsInput:
+		case !same && look.window.AgentState != AgentStateNeedsInput:
 			return respondSettledState, look.window
-		case look.id != answered && promptGoneAt.IsZero():
+		case !same && promptGoneAt.IsZero():
 			promptGoneAt = time.Now()
 			if pty := sess.GetPTY(look.window.PTYID); pty != nil {
 				pty.runScreenLook()
 			}
 			continue
-		case look.id != answered && time.Since(promptGoneAt) >= respondStateGrace:
+		case !same && time.Since(promptGoneAt) >= respondStateGrace:
 			return respondSettledPrompt, look.window
 		case !time.Now().Before(deadline):
-			if look.id != answered {
+			if !same {
 				return respondSettledPrompt, look.window
 			}
 			return respondSettledTimeout, look.window

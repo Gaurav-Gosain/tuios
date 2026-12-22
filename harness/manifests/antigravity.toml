@@ -37,7 +37,7 @@ exe_glob = ["**/bin/agy", "**/winget/links/agy.exe"]
 [screen]
 enabled   = true
 fold_case = true
-lines     = 12
+lines     = 24
 
 # Dialogs replace the prompt box and end with a key-hint row directly above
 # the "esc to cancel" footer. Some captures hold only the two footer rows, so
@@ -55,6 +55,36 @@ message  = "Waits for permission."
 region   = "bottom_non_empty_lines(2)"
 all      = ["navigate", "tab amend"]
 
+[screen.rule.answers]
+approve        = { option = "Yes, run command" }
+approve_always = { option = "Yes, and always allow in this conversation" }
+deny           = { option = "No, cancel" }
+text           = true
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 310
+kind     = "approval"
+message  = "Asks to edit a file."
+region   = "bottom_non_empty_lines(2)"
+all      = ["navigate", "f full diff"]
+
+[screen.rule.answers]
+approve = { option = "Yes, accept this change" }
+deny    = { option = "No, reject this change" }
+text    = true
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 320
+kind     = "approval"
+message  = "Asks why you declined."
+region   = "bottom_non_empty_lines(8)"
+all      = ["no, and tell antigravity cli what to do differently", "enter submit"]
+
+[screen.rule.answers]
+text = true
+
 # herdr rule: question_prompt. The question dialog's hint row.
 #
 #   ↑/↓ Navigate · enter Select · esc Skip
@@ -65,6 +95,22 @@ kind     = "question"
 message  = "Asks you a question."
 region   = "bottom_non_empty_lines(2)"
 all      = ["navigate", "esc skip"]
+
+[screen.rule.answers]
+choose = "digit"
+text   = true
+skip   = { keys = ["esc"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 295
+kind     = "question"
+message  = "Asks for your answer."
+region   = "bottom_non_empty_lines(2)"
+all      = ["enter submit", "esc back"]
+
+[screen.rule.answers]
+text = true
 
 # herdr rule: trust_prompt. The folder trust dialog.
 #

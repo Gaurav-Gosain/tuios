@@ -324,6 +324,11 @@ func inboxReplyExtras(it session.AttentionItem, decision string) map[string]any 
 // or plan (n).
 func (m *OS) InboxDenyReason() (tea.Cmd, bool) {
 	it, ok := m.inboxSelected()
+	if ok {
+		if cmd, handled := m.inboxMenuKey(it, "R"); handled {
+			return cmd, true
+		}
+	}
 	if !ok || !inboxHeld(it) || !slices.Contains(inboxOptions(it), session.ApprovalDeny) {
 		return nil, false
 	}

@@ -1,0 +1,16 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane.
+---
+Question
+──────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which color do you want?
+
+> 1. Red
+  2. Blue
+  3. Green
+  4. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                accept-edits · Gemini Neon · high
