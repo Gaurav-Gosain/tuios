@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,8 @@ type upgradeConfirmState struct {
 	selected int
 	openedAt time.Time
 	sent     bool
+	scroll   int
+	page     int
 }
 
 // UpgradeConfirmOpen reports whether the dialog owns the keyboard.
@@ -63,6 +66,10 @@ func (m *OS) UpgradeConfirmKey(key string) tea.Cmd {
 		return m.upgradeConfirmAnswer(st.selected)
 	case "esc", "n":
 		return m.upgradeConfirmAnswer(0)
+	case "pgdown":
+		st.selected, st.scroll = 0, st.scroll+st.page
+	case "pgup":
+		st.selected, st.scroll = 0, max(st.scroll-st.page, 0)
 	default:
 		st.selected = 0
 	}
@@ -113,6 +120,7 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 		}
 		body = append(body, dialogBodyLine("", width, pal.FgDim, bg))
 	}
+	head := len(body)
 	text("Every pane keeps running. The binary gets every pane's terminal. Say yes only if you asked for it.", pal.FgDim)
 	note := "Down moves to Yes, any other key back to No. Enter chooses."
 	if st.sent {
@@ -124,8 +132,26 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && st.selected == i, width, pal))
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo, _ := m.renderAskPanel(body, hints, width, pal)
+	content, geo, _ := m.renderAskPanel(m.fitConfirmBody(body, head, width, pal), hints, width, pal)
 	return content, geo, nil
+}
+
+func (m *OS) fitConfirmBody(body []string, head, width int, pal chromekit.Palette) []string {
+	const title = 2
+	st := &m.upgradeConfirm
+	over := len(body) + 3 - m.askPanelRoom()
+	if over <= 0 {
+		st.scroll, st.page = 0, 0
+		return body
+	}
+	details := body[title:head]
+	st.page = max(len(details)-over-2, 1)
+	st.scroll = min(st.scroll, max(len(details)-st.page, 0))
+	last := min(st.scroll+st.page, len(details))
+	more := fmt.Sprintf("Lines %d to %d of %d. PgDn and PgUp show the rest.", st.scroll+1, last, len(details))
+	out := append(slices.Clone(body[:title]), details[st.scroll:last]...)
+	out = append(out, dialogBodyLine(more, width, pal.Warn, pal.Canvas), dialogBodyLine("", width, pal.FgDim, pal.Canvas))
+	return append(out, body[head:]...)
 }
 
 func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
@@ -158,6 +184,7 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	text(who+" asks to "+a.Change+" this plugin:", pal.Fg)
 	pluginAskLines(&a.PluginApprovalAsk, inner, pal, line)
 	line("", pal.FgDim)
+	head := len(body)
 	text("Say yes only if you asked for it.", pal.FgDim)
 	note := "Down moves to Yes, any other key back to No. Enter chooses."
 	if st.sent {
@@ -169,7 +196,7 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && st.selected == i, width, pal))
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo, _ := m.renderAskPanel(body, hints, width, pal)
+	content, geo, _ := m.renderAskPanel(m.fitConfirmBody(body, head, width, pal), hints, width, pal)
 	return content, geo, nil
 }
 
