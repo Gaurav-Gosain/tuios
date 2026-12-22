@@ -24,6 +24,8 @@ const (
 	kittyChunk   = 4096
 	kittyRedraw  = 120 * time.Millisecond
 	kittyIDSpace = 0x554900
+	kittySettle  = 50 * time.Millisecond
+	kittyRows    = 3
 )
 
 type kittyCopy struct {
@@ -61,6 +63,51 @@ type kittyHost struct {
 	shown  []kittyShown
 	hold   time.Time
 	reset  bool
+
+	changedAt time.Time
+	changed   int
+	settles   uint64
+	placed    time.Time
+}
+
+type kittyAgain struct {
+	k *kittyHost
+	n uint64
+}
+
+func (k *kittyHost) settle(rows int) bt.Cmd {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if rows == 0 || len(k.want) == 0 {
+		return nil
+	}
+	now := time.Now()
+	if now.Sub(k.changedAt) > kittySettle {
+		k.changed = 0
+	}
+	k.changedAt = now
+	k.changed += rows
+	if k.changed < kittyRows {
+		return nil
+	}
+	k.settles++
+	again := kittyAgain{k, k.settles}
+	return bt.Tick(kittySettle, func(time.Time) bt.Msg { return bt.RawMsg{Msg: again} })
+}
+
+func (a kittyAgain) String() string {
+	k := a.k
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.shown) == 0 || !k.hold.IsZero() || a.n != k.settles && time.Since(k.placed) < kittySettle {
+		return ""
+	}
+	k.placed = time.Now()
+	out := []byte("\x1b[?2026h\x1b7")
+	for _, p := range k.shown {
+		out = appendKittyPlace(out, k.images[p.key].id, p)
+	}
+	return string(append(out, "\x1b8\x1b[?2026l"...))
 }
 
 func (k *kittyHost) redraw() {
