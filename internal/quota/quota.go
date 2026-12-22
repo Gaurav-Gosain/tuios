@@ -70,7 +70,14 @@ func (r Reading) text(now time.Time, resets bool) string {
 
 var harnesses = [...]string{"claude-code", "codex", "antigravity"}
 
-const keep = 10 * time.Minute
+const (
+	keep    = 10 * time.Minute
+	readFor = 45 * time.Second
+)
+
+// CallTimeout is how long a client waits for the readings. Claude Code alone
+// takes 12 to 16 seconds to answer.
+const CallTimeout = readFor + 10*time.Second
 
 type Cache struct {
 	entries [len(harnesses)]entry
@@ -83,12 +90,14 @@ type entry struct {
 }
 
 func (c *Cache) Read(ctx context.Context, active map[string]bool) []Reading {
+	var wg sync.WaitGroup
 	var groups [len(harnesses)][]Reading
 	for i, h := range harnesses {
 		if active[h] {
-			groups[i] = c.entries[i].get(ctx, h)
+			wg.Go(func() { groups[i] = c.entries[i].get(ctx, h) })
 		}
 	}
+	wg.Wait()
 	rows := slices.Concat(groups[:]...)
 	for i, r := range rows {
 		if !r.At.IsZero() {
@@ -121,11 +130,11 @@ func read(ctx context.Context, h string) []Reading {
 	if h == "codex" {
 		return codex(home)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
 	args := []string{"agy", "usage"}
 	if h == "claude-code" {
-		args = []string{"claude", "-p", "/usage"}
+		args = []string{"claude", "-p", "/usage", "--strict-mcp-config"}
 	}
 	cmd := childproc.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = home

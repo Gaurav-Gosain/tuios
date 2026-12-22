@@ -21,7 +21,7 @@ func (m *OS) fetchQuota() tea.Cmd {
 		}
 		call := m.inboxActCaller()
 		return func() tea.Msg {
-			raw, err := call("pane-usage", map[string]any{"quota": true}, 25*time.Second)
+			raw, err := call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
 			var res struct {
 				Quota []quota.Reading `json:"quota"`
 			}

@@ -21,7 +21,7 @@ func newQuotaCommand() *cobra.Command {
 				return err
 			}
 			defer t.Close()
-			raw, err := t.client.CallWithTimeout("pane-usage", map[string]any{"quota": true}, 25*time.Second)
+			raw, err := t.client.CallWithTimeout("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
 			if err != nil {
 				return reportVerbError(err, asJSON)
 			}
