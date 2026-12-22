@@ -1187,6 +1187,7 @@ type PTY struct {
 	exitSignal  atomic.Int32
 	closedLive  atomic.Bool
 	keepOpen    *exitNote
+	resumeMu    sync.Mutex
 	closeOnExit bool
 
 	vtWriteChan    chan vtChunk
@@ -4858,7 +4859,7 @@ func (p *PTY) noteExit(code int) {
 
 	p.dropProgramStatusTransient()
 
-	if p.exitedAlone != nil && p.ctx.Err() == nil && (p.keepOpen == nil || p.keepOpen.direct != nil && p.ExitSignal() == 0) {
+	if p.exitedAlone != nil && p.ctx.Err() == nil && !p.staysOpen() {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())
 	}
 

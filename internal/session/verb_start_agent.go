@@ -211,7 +211,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		if launch.harness != "" && d.agentMatcher.registry != nil {
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
-		onExit = d.agentExitHandler(sess)
 	}
 	win, bverr, err := d.addWindowFor(cs, "start-agent", sess, NewWindowOptions{
 		Title:       p.Name,

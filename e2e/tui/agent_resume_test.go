@@ -698,3 +698,42 @@ sleep 600
 		t.Fatalf("offer still open: %s", out)
 	}
 }
+
+func TestResumeKilledNewWindow(t *testing.T) {
+	for _, upgrade := range []bool{false, true} {
+		t.Run(fmt.Sprintf("upgrade=%t", upgrade), func(t *testing.T) {
+			if upgrade {
+				requireReal(t, "live upgrade execs a new binary")
+			}
+			base := t.TempDir()
+			killDaemon(t, base)
+			script := writeAgentScript(t, base, "probe", `#!/bin/sh
+echo "running $1"
+if [ "$1" = initial ]; then
+  read -r line
+  kill -KILL $$
+fi
+exec sleep 600
+`)
+			writeConfigPart(t, base, "harnesses/probe.toml", fmt.Sprintf(
+				"schema_version = 1\nid = 'probe'\ndisplay_name = 'Probe'\n[detect]\ncomm = ['probe']\n[resume]\nargv = [%q, '{session_id}']\n", script))
+			const sess = "crashed"
+			mustCLI(t, base, "new", sess, "--detach")
+			id := newPaneRunning(t, base, sess, "worker", script, "initial")
+			waitCapture(t, base, sess, id, "running initial")
+			mustCLI(t, base, "set-agent-state", "-s", sess, "-w", id, "working", "--harness", "probe", "--agent-session-id", "conv-123")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", id, "stop\n")
+			mustCLI(t, base, "wait-for", "window-exit", "-s", sess, "-w", id)
+			if upgrade {
+				if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+					t.Fatalf("upgrade: %v\n%s", err, out)
+				}
+			}
+			waitTextOf(t, "the Inbox did not offer the conversation", uiTimeout, func() string {
+				return mustCLI(t, base, "list-attention", "-s", sess, "--json")
+			}, func(out string) bool { return containsAll(out, id, "resume", "conv-123") })
+			mustCLI(t, base, "resume-agent", "-s", sess, "-w", id)
+			waitCapture(t, base, sess, id, "running conv-123")
+		})
+	}
+}

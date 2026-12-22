@@ -222,8 +222,12 @@ func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 	return append(batch, c.data...)
 }
 
-func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
+func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) bool {
 	if holder := d.sessionHoldingPTY(ptyID); holder != nil {
+		p := holder.GetPTY(ptyID)
+		if d.keepKilledAgent(holder, p) || p != nil && p.staysOpen() {
+			return false
+		}
 		sessionID = holder.ID
 	}
 	debugLog("[DEBUG] notifyPTYClosed: sessionID=%s, ptyID=%s", shortID(sessionID), shortID(ptyID))
@@ -253,6 +257,7 @@ func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
 			}
 		})
 	}
+	return true
 }
 
 func (d *Daemon) sendMessage(cs *connState, msgType MessageType, payload any) error {

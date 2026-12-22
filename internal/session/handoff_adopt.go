@@ -362,10 +362,7 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
 		var closeWindow func(ptyID string)
 		switch {
-		case p.Agent != nil:
-			onExit = d.agentExitHandler(sess)
-		case p.KeepOpen:
-			onExit = nil
+		case p.Agent != nil || p.KeepOpen:
 		case p.CloseOnExit:
 			closeWindow = func(ptyID string) { d.closeWindowOfPTY(sess, ptyID, false) }
 		case w.Popup && !w.Scratch:
@@ -373,8 +370,9 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		if closeWindow != nil {
 			onExit = func(ptyID string) {
-				d.notifyPTYClosed(sessionID, ptyID)
-				closeWindow(ptyID)
+				if d.notifyPTYClosed(sessionID, ptyID) {
+					closeWindow(ptyID)
+				}
 			}
 		}
 		if d.paneProtocol(w.ID) != "" {
@@ -392,9 +390,10 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		fb.keep(pty.pty)
 		out = append(out, pty)
-		if p.Exited && closeWindow != nil {
-			ptyID := p.ID
-			closes = append(closes, func() { closeWindow(ptyID) })
+		if p.Exited && p.ExitSignal > 0 && w.AgentSessionID != "" {
+			closes = append(closes, func() { d.keepKilledAgent(sess, pty) })
+		} else if p.Exited && closeWindow != nil {
+			closes = append(closes, func() { closeWindow(p.ID) })
 		}
 	}
 	sess.adoptState(st, rec)
