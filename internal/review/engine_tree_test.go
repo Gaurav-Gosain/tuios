@@ -53,14 +53,7 @@ func TestReviewStaysInsideTheRepositoryPastALinkedFolder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		opt := Options{Dir: repo, Base: base, Context: 3}
-		d, err := Build(ctx(t), opt)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if committed {
-			compareWithGit(t, opt, true)
-		}
+		d := compareWithGit(t, Options{Dir: repo, Base: base, Context: 3}, true)
 		if got := diffLines(d); strings.Contains(got, "OUTSIDE") || !strings.Contains(got, "dir/config delete inside") {
 			t.Errorf("committed %v: the diff is\n%s\nwant dir/config deleted and nothing from outside", committed, got)
 		}
