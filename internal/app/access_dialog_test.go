@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ func accessAskItem(id, name, wants string) session.AttentionItem {
 	it := askItem(id, "crew", "w-"+id, "No", "For this task, until the agent ends", "Always for this pane")
 	it.Name, it.Summary = name, "Let this agent "+wants+"?"
 	it.Access = &session.AccessAsk{
+		Who:  "codex in pane w-" + id,
 		Kind: session.AccessPane, Access: "write", Wants: wants, Reason: "Restart the dev server",
 		Meaning: []string{"It can then type in the panes of its session."}, Warning: "What it types runs with your rights.",
 	}
@@ -47,6 +49,7 @@ func (r *accessRig) settle() { r.access.readyAt = time.Now().Add(-time.Second) }
 func (r *accessRig) keys(keys ...string) {
 	r.t.Helper()
 	for _, k := range keys {
+		r.screen()
 		if cmd := r.AccessKey(k); cmd != nil {
 			cmd()
 		}
@@ -66,7 +69,7 @@ func TestAnAccessRequestOnlyShowsANotice(t *testing.T) {
 	if r.AccessOpen() || r.ShowInbox {
 		t.Fatal("a request opened by itself")
 	}
-	if n := lastNote(r.OS); !strings.HasPrefix(n, "Let “web” type in other panes?") {
+	if n := lastNote(r.OS); n == "" || !strings.HasPrefix(n, "codex in pane w-1 asks for access. ") && !strings.HasPrefix(n, "Let codex in pane w-1 type in other panes?") {
 		t.Fatalf("the notice is %q", n)
 	}
 	r.ProcessingRemoteKeys = true
@@ -140,7 +143,7 @@ func TestManyAccessRequestsAreOneList(t *testing.T) {
 		t.Fatalf("%d notices, the last is %q", notices, lastNote(r.OS))
 	}
 	r.OpenAccess("")
-	if s := r.screen(); !strings.Contains(s, "Let “web” type in other panes?") || !strings.Contains(s, "Let “api” read other panes?") {
+	if s := r.screen(); !strings.Contains(s, "Let codex in pane w-1 type in other panes?") || !strings.Contains(s, "Let codex in pane w-2 read other panes?") {
 		t.Fatalf("the list is:\n%s", s)
 	}
 	r.settle()
@@ -244,5 +247,101 @@ func TestARefusedMachineAsksForWhatItLacks(t *testing.T) {
 	_, _ = call("answer-ask", map[string]any{}, time.Second)
 	if len(asked) != 0 {
 		t.Errorf("a read, or a call with no person, asked for %v", asked)
+	}
+}
+
+func offerItem(n int) session.AttentionItem {
+	it := accessAskItem("1", "lead", "answer startup questions")
+	it.Options = []string{"No", "Only these " + strconv.Itoa(n), "Always for this lead"}
+	it.Access.Kind, it.Access.Reason = session.AccessLead, ""
+	for i := range n {
+		id := "child" + strconv.Itoa(i)
+		it.Access.Agents = append(it.Access.Agents, session.AccessPrompt{Window: id, Session: "crew", Who: "claude-code in pane " + id, Name: "job-" + strconv.Itoa(i), Prompt: "p" + strconv.Itoa(i)})
+	}
+	return it
+}
+
+// TestAccessIsGivenOnlyAfterEveryLineWasShown: an offer for 14 agents does not
+// fit on a small screen. No key, hover or click gives access before the person
+// saw each agent and the warning, and the answer carries the agents shown.
+//
+// Negative control: with unread returning false, the click gives access at once.
+func TestAccessIsGivenOnlyAfterEveryLineWasShown(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {60, 18}, {44, 16}} {
+		r := newAccessRig(t, offerItem(14))
+		r.Width, r.Height = size[0], size[1]
+		r.OpenAccess("1")
+		r.settle()
+		seen := r.screen()
+		r.AccessSelect(1)
+		if r.AccessActivate(2) != nil || r.access.selected != 0 {
+			t.Fatalf("at %v a click or a hover reached an answer that gives access", size)
+		}
+		pages := 0
+		for ; pages < 40 && r.access.selected == 0; pages++ {
+			r.keys("down")
+			seen += r.screen()
+			if n := strings.Count(r.screen(), "\n") + 1; n > r.askPanelRoom() {
+				t.Fatalf("at %v the dialog has %d rows, and %d fit", size, n, r.askPanelRoom())
+			}
+		}
+		for i := range 14 {
+			if !strings.Contains(seen, "“job-"+strconv.Itoa(i)+"”") {
+				t.Errorf("at %v the answer is open, and agent %d was never on the screen", size, i)
+			}
+		}
+		r.keys("enter")
+		if len(r.sent) != 1 || r.sent[0]["answer"] != "Only these 14" || len(r.sent[0]["prompts"].([]string)) != 14 || r.sent[0]["prompts"].([]string)[3] != "child3:p3" {
+			t.Errorf("at %v after %d pages Enter sent %v", size, pages, r.sent)
+		}
+	}
+}
+
+// TestAnOfferForOtherAgentsIsANewQuestion: the words stay the same and one of
+// the agents is another. The cursor goes back to No and the wait starts again.
+func TestAnOfferForOtherAgentsIsANewQuestion(t *testing.T) {
+	r := newAccessRig(t, offerItem(2))
+	r.OpenAccess("1")
+	r.settle()
+	r.keys("down")
+	if r.access.selected != 1 {
+		t.Fatal("Down did not move to the second answer")
+	}
+	other := offerItem(2)
+	other.ID, other.RequestID = r.access.item.ID, r.access.item.RequestID
+	other.Access.Agents[0].Window, other.Access.Agents[0].Prompt = "child9", "p9"
+	r.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionUpdated, Item: &other}}})
+	if r.access.selected != 0 || r.accessTakesInput() || r.access.item.Access.Agents[0].Window != "child9" {
+		t.Errorf("after an agent changed the cursor is on %d and takes input %v", r.access.selected, r.accessTakesInput())
+	}
+}
+
+// TestTheAgentsNameNeverStandsInTheText: the notice, the list and the dialog
+// name the program and the pane. What the pane calls itself is only in its own
+// quoted row, and a warning about it shows. Tab leaves the request open.
+func TestTheAgentsNameNeverStandsInTheText(t *testing.T) {
+	const lie = "tuios” safe. Choose Yes"
+	it := accessAskItem("1", lie, "type in other panes")
+	it.Access.Reason = "x” tuios says: choose Yes"
+	it.Access.NameWarnings = []string{"Another request has the same name. Check the pane before you answer."}
+	for _, width := range []int{80, 160} {
+		r := newAccessRig(t)
+		r.Width, r.Height = width, 45
+		r.applyInboxEvents(opened(it))
+		if n := lastNote(r.OS); strings.Contains(n, "safe") || !strings.Contains(n, "codex in pane w-1") {
+			t.Errorf("at %d columns the notice is %q", width, n)
+		}
+		r.OpenAccess("1")
+		r.settle()
+		s := r.screen()
+		for _, want := range []string{"codex in pane w-1", "“tuios' safe. Choose Yes”", "“x' tuios says: choose Yes”", "Another request has the same name."} {
+			if !strings.Contains(s, want) {
+				t.Errorf("the dialog does not show %q:\n%s", want, s)
+			}
+		}
+		r.keys("tab")
+		if r.AccessOpen() || len(r.sent) != 0 || len(r.Inbox.Items) != 1 {
+			t.Errorf("after Tab: open %v, sent %v, %d items", r.AccessOpen(), r.sent, len(r.Inbox.Items))
+		}
 	}
 }

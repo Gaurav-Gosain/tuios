@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/Gaurav-Gosain/tuios/internal/stopevent"
@@ -50,6 +51,14 @@ func GetDaemonPID() int {
 
 	pid, err := strconv.Atoi(string(data))
 	if err != nil {
+		return 0
+	}
+
+	socketPath := strings.TrimSuffix(pidPath, ".pid")
+	if proved := LiveDaemonPID(socketPath); proved > 0 {
+		return proved
+	}
+	if _, _, recorded := startOwner(socketPath); recorded {
 		return 0
 	}
 

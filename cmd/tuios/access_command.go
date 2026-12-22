@@ -180,7 +180,11 @@ func printAccessList(out io.Writer, raw json.RawMessage) error {
 		if e.State == session.AccessAllowed && e.Scope == session.AccessAgent {
 			scope = ", until the agent ends"
 		}
-		fmt.Fprintf(out, "%s: %s\n  %s%s%s  [%s]\n", plainLine(e.Who), plainLine(e.What), e.State, since, scope, plainLine(e.ID))
+		name := ""
+		if e.Name != "" {
+			name = fmt.Sprintf("  name %q", plainLine(e.Name))
+		}
+		fmt.Fprintf(out, "%s: %s\n  %s%s%s  [%s]%s\n", plainLine(e.Who), plainLine(e.What), e.State, since, scope, plainLine(e.ID), name)
 	}
 	return nil
 }

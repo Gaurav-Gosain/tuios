@@ -72,9 +72,9 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 	if why := d.leadMayHold(w, lead, want); why != "" {
 		return nil, hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked. Tell the agent that started you, or the person, what you need."})
 	}
-	r, verr := d.askAccess(accessRecord{
-		Kind: kind, Access: p.Access, Window: pa.window, Reason: attentionText(p.Reason, attentionMaxSummary),
-	})
+	ask := accessRecord{Kind: kind, Access: p.Access, Window: pa.window, Reason: attentionText(p.Reason, attentionMaxSummary)}
+	d.markAccess(cs, sess, w, &ask)
+	r, verr := d.askAccess(ask)
 	if verr != nil {
 		return nil, verr
 	}
@@ -141,6 +141,7 @@ func (d *Daemon) askAccess(want accessRecord) (accessRecord, *verbError) {
 	s := &d.access
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	d.endAccessLocked(func(r *accessRecord) bool { return want.Window != "" && r.Window == want.Window && !d.accessStands(r) })
 	if r := s.findLocked(want.Kind, want.Access, want.Window, want.Machine); r != nil {
 		if r.State != AccessAllowed {
 			return *r, nil
@@ -178,7 +179,7 @@ func (d *Daemon) requestMachineAccess(cs *connState, access, nonce string) (any,
 	if d.linkPolicy(cs).Allows(access) {
 		return accessResult(access, AccessAllowed, "", "This machine has the access already."), nil
 	}
-	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Unsure: !pinned})
+	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Unsure: !pinned, link: cs.clientID})
 	if verr != nil {
 		return nil, verr
 	}

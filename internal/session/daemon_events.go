@@ -187,6 +187,8 @@ const eventCompletionUnseen = "completion-unseen"
 
 const eventAttentionDetail = "attention-detail"
 
+const eventAgentHarness = "agent-harness"
+
 const eventPaneFocused = "pane-focused"
 
 const eventTaskReleased = "task-released"

@@ -119,6 +119,8 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
 - Ask once. After a No, do not ask again and do not do it another way.
 - You cannot ask for `admin`, or for more than the agent that started you holds.
 - What you get is for your pane. An agent that you start does not get it.
+- "For this task" ends when your process ends, or when your task card is finished,
+  released or removed. Ask again for the next task.
 - `startup` and `tools` let a lead answer the prompts of its own agents
   (`tuios --skill lead`). For `startup`, tuios asks the person by itself when
   one of your agents first waits.

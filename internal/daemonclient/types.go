@@ -382,12 +382,31 @@ type AccessAsk struct {
 	Wants string `json:"wants"`
 	// Machine is the machine that asks, for the kind machine.
 	Machine string `json:"machine,omitempty"`
+	// Who is the program and the pane that ask, as tuios knows them. The
+	// item's Name is what the pane calls itself.
+	Who string `json:"who,omitempty"`
+	// NameWarnings say why a name can mislead the reader.
+	NameWarnings []string `json:"name_warnings,omitempty"`
+	// Agents are the agents whose prompts the answer covers. An answer to
+	// answer-ask gives them back in prompts, each as WINDOW:PROMPT.
+	Agents []AccessPrompt `json:"agents,omitempty"`
 	// Reason is what the agent says it needs the access for.
 	Reason string `json:"reason,omitempty"`
 	// Meaning is what the access lets the asker do, one sentence each.
 	Meaning []string `json:"meaning,omitempty"`
 	// Warning is set when the access can do harm that is easy to miss.
 	Warning string `json:"warning,omitempty"`
+}
+
+// AccessPrompt is one agent that waits on a prompt which a request for access
+// covers. Who is the program and the pane, and Name is what the pane calls
+// itself.
+type AccessPrompt struct {
+	Window  string `json:"window"`
+	Session string `json:"session,omitempty"`
+	Who     string `json:"who"`
+	Name    string `json:"name,omitempty"`
+	Prompt  string `json:"prompt"`
 }
 
 // SecretAsk is what the secret dialog shows besides the asking pane. Nothing

@@ -2958,6 +2958,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "human_nonce", Type: "string"},
 				{Name: "question", Type: "string"},
 				{Name: "upgrade_dialog", Type: "bool"},
+				{Name: "prompts", Type: "[]string"},
 				{Name: "secret", Type: "string"},
 				{Name: "cancel", Type: "bool"},
 			},

@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ const (
 	accessLabelWidth  = 16
 	accessListRows    = 8
 	accessNoticeWide  = 120
+	accessNoticeRoom  = config.NotificationMaxWidth - notifChromeWidth - 10
 	accessNoteRows    = 26
 	accessSettle      = 500 * time.Millisecond
 )
@@ -36,6 +38,7 @@ type accessState struct {
 	selected int
 	readyAt  time.Time
 	sent     bool
+	pager    askPager
 
 	noticed string
 	seen    map[string]bool
@@ -94,7 +97,7 @@ func (m *OS) OpenAccess(id string) {
 
 func (m *OS) showAccessItem(it session.AttentionItem, fromList bool) {
 	st := &m.access
-	st.open, st.list, st.item, st.selected, st.sent = true, fromList, it, 0, false
+	st.open, st.list, st.item, st.selected, st.sent, st.pager = true, fromList, it, 0, false, askPager{}
 	st.readyAt = time.Now().Add(accessSettle)
 }
 
@@ -148,7 +151,7 @@ func (m *OS) syncAccessDialog(asks []session.AttentionItem) {
 	}
 	i := slices.IndexFunc(asks, func(it session.AttentionItem) bool { return it.ID == st.item.ID })
 	switch {
-	case i >= 0 && (asks[i].Summary != st.item.Summary || !slices.Equal(asks[i].Options, st.item.Options)):
+	case i >= 0 && !sameAccessAsk(asks[i], st.item):
 		m.showAccessItem(asks[i], st.list)
 	case i >= 0:
 		st.item = asks[i]
@@ -159,18 +162,29 @@ func (m *OS) syncAccessDialog(asks []session.AttentionItem) {
 	}
 }
 
+func sameAccessAsk(a, b session.AttentionItem) bool {
+	return a.Summary == b.Summary && a.Name == b.Name && a.Session == b.Session && a.Window == b.Window &&
+		slices.Equal(a.Options, b.Options) && reflect.DeepEqual(a.Access, b.Access)
+}
+
 func (m *OS) clearAccessNotice() bool {
 	n := len(m.Notifications)
 	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool { return isAccessNotice(n.Target) })
 	return len(m.Notifications) != n
 }
 
-func accessQuestion(it session.AttentionItem) string {
-	who := inboxWho(it)
-	if it.Access.Machine == "" {
-		who = "“" + who + "”"
+func accessWho(it session.AttentionItem) string {
+	if it.Access.Machine != "" {
+		return printableTitle(it.Access.Machine)
 	}
-	return "Let " + who + " " + printableTitle(it.Access.Wants) + "?"
+	if who := printableTitle(it.Access.Who); who != "" {
+		return who
+	}
+	return "pane " + shortID(it.Window)
+}
+
+func accessQuestion(it session.AttentionItem) string {
+	return "Let " + accessWho(it) + " " + printableTitle(it.Access.Wants) + "?"
 }
 
 func (m *OS) accessNoticeText(asks []session.AttentionItem) string {
@@ -179,7 +193,10 @@ func (m *OS) accessNoticeText(asks []session.AttentionItem) string {
 		if len(asks) > 1 {
 			return strconv.Itoa(len(asks)) + " requests for access. " + key
 		}
-		return overlay.Truncate(inboxWho(asks[0]), 10) + " asks for access. " + key
+		if asks[0].Access.Machine == "" {
+			return "1 request for access. " + key
+		}
+		return overlay.Truncate(accessWho(asks[0]), 10) + " asks for access. " + key
 	}
 	if len(asks) > 1 {
 		if key == "" {
@@ -189,13 +206,15 @@ func (m *OS) accessNoticeText(asks []session.AttentionItem) string {
 	}
 	tail := " " + key + " opens it."
 	if key == "" {
-		tail = " Click to open it."
+		key, tail = "Click to open it.", " Click to open it."
 	}
-	text := accessQuestion(asks[0]) + tail
-	if lipgloss.Width(text) > config.NotificationMaxWidth-notifChromeWidth {
-		text = "“" + overlay.Truncate(inboxWho(asks[0]), 24) + "” asks for access." + tail
+	asksFor := accessWho(asks[0]) + " asks for access."
+	for _, text := range []string{accessQuestion(asks[0]) + tail, asksFor + tail} {
+		if lipgloss.Width(text) <= accessNoticeRoom {
+			return text
+		}
 	}
-	return text
+	return overlay.Truncate(asksFor, accessNoticeRoom-lipgloss.Width(key)-1) + " " + key
 }
 
 func (m *OS) accessKeyText() string {
@@ -214,8 +233,9 @@ func (m *OS) accessTakesInput() bool {
 }
 
 // AccessKey handles a key while the dialog is open. Down and Up move, Enter
-// answers, Esc closes with no answer, and any other key goes back to the
-// first answer, which gives nothing.
+// answers, Tab goes to the pane that asks, Esc closes with no answer, and any
+// other key goes back to the first answer, which gives nothing. While a line of
+// the request was not on the screen yet, Down shows the next lines.
 func (m *OS) AccessKey(key string) tea.Cmd {
 	st := &m.access
 	if !m.accessTakesInput() {
@@ -237,9 +257,25 @@ func (m *OS) AccessKey(key string) tea.Cmd {
 	}
 	switch key {
 	case "down":
+		if st.pager.unread() {
+			st.selected = 0
+			st.pager.next()
+			return nil
+		}
 		st.selected = min(st.selected+1, n-1)
 	case "up":
 		st.selected = max(st.selected-1, 0)
+	case "pgdown":
+		st.selected = 0
+		st.pager.next()
+	case "pgup":
+		st.selected = 0
+		st.pager.back()
+	case "tab":
+		if it := st.item; it.Window != "" {
+			m.CloseAccess()
+			m.inboxJump(it)
+		}
 	case "enter":
 		return m.AccessActivate(st.selected)
 	case "esc":
@@ -263,7 +299,9 @@ func (m *OS) AccessSelect(idx int) {
 		m.access.listNav.Select(idx, m.accessRowCount(), accessListRows)
 		return
 	}
-	m.access.selected = idx
+	if idx == 0 || !m.access.pager.unread() {
+		m.access.selected = idx
+	}
 }
 
 // AccessActivate opens request idx of the list, or answers the open request
@@ -277,7 +315,19 @@ func (m *OS) AccessActivate(idx int) tea.Cmd {
 		m.showAccessItem(m.accessAsks()[idx], true)
 		return nil
 	}
-	cmd := m.inboxAnswerAskCmd(st.item, st.item.Options[idx], map[string]any{"upgrade_dialog": true})
+	if idx > 0 && st.pager.unread() {
+		st.selected = 0
+		return nil
+	}
+	params := map[string]any{"upgrade_dialog": true}
+	if agents := st.item.Access.Agents; len(agents) > 0 {
+		prompts := make([]string, len(agents))
+		for i, a := range agents {
+			prompts[i] = a.Window + ":" + a.Prompt
+		}
+		params["prompts"] = prompts
+	}
+	cmd := m.inboxAnswerAskCmd(st.item, st.item.Options[idx], params)
 	st.selected, st.sent = idx, cmd != nil
 	return cmd
 }
@@ -299,11 +349,14 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	width := overlay.DialogFitWidth(accessDialogWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
 
-	body := []string{dialogTitleLine(printableTitle(it.Summary), inner, width, pal.Fg, bg)}
-	gap := func() { body = append(body, dialogBodyLine("", width, pal.FgDim, bg)) }
+	var title, details []string
+	for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
+		title = append(title, dialogTitleLine(l, inner, width, pal.Fg, bg))
+	}
+	gap := func() { details = append(details, dialogBodyLine("", width, pal.FgDim, bg)) }
 	text := func(s string, ink color.Color) {
 		for _, l := range wrapPlain(s, inner) {
-			body = append(body, dialogBodyLine(l, width, ink, bg))
+			details = append(details, dialogBodyLine(l, width, ink, bg))
 		}
 	}
 	row := func(label, value string) {
@@ -311,20 +364,38 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 			if i > 0 {
 				label = ""
 			}
-			body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
+			details = append(details, chromekit.Fill(overlay.Style(bg).Render(" ")+
 				overlay.Style(bg).Foreground(pal.FgMute).Render(label+strings.Repeat(" ", max(accessLabelWidth-lipgloss.Width(label), 0)))+
 				overlay.Style(bg).Foreground(pal.Fg).Render(l), width, bg))
 		}
 	}
-	gap()
 	if it.Access.Machine != "" {
-		row("Machine", printableTitle(it.Access.Machine))
+		row("Machine", accessWho(it))
 	} else {
-		row("Agent", inboxWho(it))
+		row("Agent", accessWho(it))
+		if printableTitle(it.Name) != "" {
+			row("Its name", quotedName(it.Name))
+		}
 		row("Session", printableTitle(m.sessionTitle(it.Session)))
 	}
+	for i, a := range it.Access.Agents {
+		label, who := "", printableTitle(a.Who)
+		if i == 0 {
+			label = "Waiting"
+		}
+		if printableTitle(a.Name) != "" {
+			who += ", " + quotedName(a.Name)
+		}
+		if a.Session != "" && a.Session != it.Session {
+			who += ", session " + printableTitle(m.sessionTitle(a.Session))
+		}
+		row(label, who)
+	}
 	if it.Access.Reason != "" {
-		row("The agent says", "“"+printableTitle(it.Access.Reason)+"”")
+		row("The agent says", quotedName(it.Access.Reason))
+	}
+	for _, w := range it.Access.NameWarnings {
+		text(printableTitle(w), pal.Warn)
 	}
 	gap()
 	for _, l := range it.Access.Meaning {
@@ -332,14 +403,6 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	}
 	if it.Access.Warning != "" {
 		text(printableTitle(it.Access.Warning), pal.Warn)
-	}
-	note := "You can change this later in Settings, Daemon, Access."
-	if st.sent {
-		note = "Sending your answer..."
-	}
-	if st.sent || m.askPanelRoom() >= accessNoteRows {
-		gap()
-		body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
 	}
 	labels := make([]string, len(it.Options))
 	for i, o := range it.Options {
@@ -349,7 +412,18 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	if st.list && len(m.accessAsks()) > 1 {
 		esc = "back"
 	}
-	return m.accessPanel(body, labels, 0, st.selected, []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: esc}}, width, pal)
+	keys := ""
+	if m.askPanelRoom() >= accessNoteRows {
+		keys = "You can change this later in Settings, Daemon, Access."
+	}
+	body, top := m.askPanelBody(&st.pager, askBody{
+		title: title, details: details, keys: keys, sent: st.sent, labels: labels, cursor: &st.selected,
+	}, width, pal)
+	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}}
+	if it.Window != "" {
+		hints = append(hints, overlay.Hint{Key: "tab", Label: "go to pane"})
+	}
+	return m.accessPanel(body, top, len(labels), 0, st.selected, append(hints, overlay.Hint{Key: "esc", Label: esc}), width, pal)
 }
 
 func (m *OS) renderAccessList() (string, overlay.Geometry, []overlayRowHit) {
@@ -367,7 +441,10 @@ func (m *OS) renderAccessList() (string, overlay.Geometry, []overlayRowHit) {
 	for _, it := range asks[from:min(from+accessListRows, len(asks))] {
 		labels = append(labels, overlay.Truncate(accessQuestion(it), max(width-4, 1)))
 	}
-	return m.accessPanel(body, labels, from, st.listNav.Cursor, []overlay.Hint{{Key: overlay.EnterKey(), Label: "open"}, {Key: "esc", Label: "answer later"}}, width, pal)
+	body = append(body, chromekit.Fill(overlay.Style(pal.Canvas).Render(" ")+overlay.DashRule(max(width-2, 0), pal.Canvas, pal), width, pal.Canvas))
+	top := len(body)
+	body = append(body, askAnswerRows(labels, from, st.listNav.Cursor, false, false, width, pal)...)
+	return m.accessPanel(body, top, len(labels), from, st.listNav.Cursor, []overlay.Hint{{Key: overlay.EnterKey(), Label: "open"}, {Key: "esc", Label: "answer later"}}, width, pal)
 }
 
 func (m *OS) askPanelRoom() int {
@@ -387,16 +464,10 @@ func (m *OS) renderAskPanel(body []string, hints []overlay.Hint, width int, pal 
 	return content, geo, shift
 }
 
-func (m *OS) accessPanel(body, labels []string, from, cursor int, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
-	bg := pal.Canvas
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	for i, label := range labels {
-		body = append(body, dialogAnswerRow(label, cursor == from+i, false, width, pal))
-	}
+func (m *OS) accessPanel(body []string, top, n, from, cursor int, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	content, geo, shift := m.renderAskPanel(body, hints, width, pal)
-	hits := make([]overlayRowHit, 0, len(labels))
-	for i := range labels {
+	hits := make([]overlayRowHit, 0, n)
+	for i := range n {
 		y := geo.BodyY + shift + top + i
 		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: from + i, Focus: cursor == from+i})
 	}

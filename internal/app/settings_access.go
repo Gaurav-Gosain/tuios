@@ -87,11 +87,14 @@ func accessEntryDesc(e session.AccessEntry) string {
 	case e.Scope == session.AccessOnce:
 		text = "Allowed" + since + ", for the questions that waited then."
 	}
+	if name := printableTitle(e.Name); name != "" {
+		text += " Its name is " + quotedName(name) + "."
+	}
 	if e.Session != "" {
 		text += " Session " + printableTitle(e.Session) + "."
 	}
 	if e.Reason != "" {
-		text += " The agent said “" + printableTitle(e.Reason) + "”."
+		text += " The agent said " + quotedName(e.Reason) + "."
 	}
 	return text
 }

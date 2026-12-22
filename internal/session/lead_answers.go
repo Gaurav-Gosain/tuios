@@ -315,6 +315,7 @@ func windowNameOrID(w WindowState) string {
 func (d *Daemon) noteChildPromptEvent(ev SessionEvent) {
 	if ev.Type == EventWindowClosed {
 		d.leadAsks.forget(ev.Window)
+		d.fullAsks.forget(ev.Window)
 		d.leadMailMu.Lock()
 		delete(d.leadMail, ev.Window)
 		d.leadMailMu.Unlock()
@@ -381,7 +382,12 @@ func (d *Daemon) childPromptRouted(window string) bool {
 		if !d.attention.setLeadOffer(sess.Name(), window, windowNameOrID(lw)) {
 			return false
 		}
-		d.offerLeadAccess(lw, window, look.id)
+		if verr := d.offerLeadAccess(lw, window, look.id); verr != nil && d.fullAsks.first(window, w.AgentStateAt) {
+			LogError("tuios could not ask the person if agent %s may answer its child %s: %s", shortWindowID(lw.ID), shortWindowID(window), verr.Message)
+			d.mailParent(lead, "", sess, w, "tuios could not ask the person for you", "The agent in pane "+shortWindowID(window)+
+				" waits on a startup question. Too many requests for access wait for the person, so tuios did not ask if you may answer it. "+
+				"tuios asks when a place is free. Tell the person that the agent waits.", "", "")
+		}
 		return true
 	}
 	offered := d.attention.setLeadOffer(sess.Name(), window, "")

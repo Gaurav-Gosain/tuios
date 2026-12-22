@@ -1140,6 +1140,12 @@ What changes for an existing caller:
 - An `ask` item gains `access`: who asks, for what, the reason, and what it
   means. Such an item is answered as a live upgrade is, only with
   `upgrade_dialog` from a client attached on this machine.
+- In `access`, `who` is the program and the pane as tuios knows them. The item's
+  `name` is what the pane calls itself. `name_warnings` holds plain warnings
+  about it. `agents` lists the agents whose prompts the answer covers.
+- `answer-ask` gains `prompts`, each as `WINDOW:PROMPT` from `agents`. An
+  answer whose `prompts` are not the agents that wait gives `applied` false with
+  reason `changed`.
 - A `forbidden` refusal for a missing grant names `request-access` in its hint.
 
 **Trust per repository.** The new verb [trusted-repos](#trusted-repos) lists,
@@ -2688,7 +2694,8 @@ machine that asks. That call does not wait. A process outside every pane is
 refused.
 
 A pane has one open request for each access, and at most three in all. A fourth
-is `rate_limited`. After a No, `status` is `refused` at once, and the person
+is `rate_limited`. One link connection has at most three, machines without a
+checked key have 8 in all, and all machines have 16. After a No, `status` is `refused` at once, and the person
 sees nothing.
 
 Result, where `status` is `open`, `allowed` or `refused`:
@@ -2709,7 +2716,7 @@ Result:
 ```json
 {"result": {"type": "access_list", "entries": [
   {"id": "8cb1056fa8d7955f", "state": "allowed", "kind": "pane", "access": "write",
-   "who": "web", "what": "type in other panes", "scope": "always",
+   "who": "codex in pane 7f3c1a2b", "name": "web", "what": "type in other panes", "scope": "always",
    "since": 1766400000000000000, "session": "work", "window": "7f3c..."}]}}
 ```
 

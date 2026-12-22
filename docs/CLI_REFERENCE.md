@@ -1553,6 +1553,10 @@ save and loses any state written since the last periodic save.
 When no daemon is running, the command reports that and removes a stale socket
 if one is present. It exits 0 in that case.
 
+When the daemon does not answer, the command signals only a process that it can
+prove to be the daemon: the one that holds the start lock. If it cannot prove
+that, it stops nothing, says so, and exits with an error.
+
 `--restart` tells the attached clients that a new daemon follows, so they wait
 for it and attach again. Without it the clients quit at once.
 `tuios restart-server` passes it.
@@ -5981,7 +5985,8 @@ List the access that you gave or refused to agents and other machines, and what
 waits for your answer. The settings page shows the same list under **Daemon**,
 **Access**.
 
-- `tuios access`: list it, with the id of each entry.
+- `tuios access`: list it. Each entry has the program and the pane, the id of the
+  entry, and the name of the pane in quotes.
 - `tuios access remove ID`: take the access back. To remove a No lets the agent
   ask again.
 - `--json`: print the result as JSON.

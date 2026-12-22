@@ -3,7 +3,6 @@ package session
 import (
 	"cmp"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,6 +20,10 @@ import (
 
 // AccessAsk is what the access dialog shows. See daemonclient.AccessAsk.
 type AccessAsk = daemonclient.AccessAsk
+
+// AccessPrompt is one agent that a request for access covers. See
+// daemonclient.AccessPrompt.
+type AccessPrompt = daemonclient.AccessPrompt
 
 // Who asks for access, the kind of an AccessAsk and an AccessEntry.
 const (
@@ -51,20 +54,25 @@ const (
 )
 
 const (
-	accessMaxOpen    = 64
-	accessMaxPerPane = 3
-	accessMaxRecords = 512
-	accessMaxName    = 40
+	accessMaxOpen     = 64
+	accessMaxPerPane  = 3
+	accessMaxPerLink  = 3
+	accessMaxMachines = 16
+	accessMaxUnpinned = 8
+	accessMaxRecords  = 512
+	accessMaxName     = 40
 )
 
 // AccessEntry is one row of the access list: what the person allowed or
-// refused, or what still waits for an answer.
+// refused, or what still waits for an answer. Who is written by tuios. Name is
+// what the pane calls itself.
 type AccessEntry struct {
 	ID      string `json:"id"`
 	State   string `json:"state"`
 	Kind    string `json:"kind"`
 	Access  string `json:"access"`
 	Who     string `json:"who"`
+	Name    string `json:"name,omitempty"`
 	What    string `json:"what"`
 	Scope   string `json:"scope,omitempty"`
 	Since   int64  `json:"since,omitempty"`
@@ -82,6 +90,11 @@ type accessRecord struct {
 	Window  string            `json:"window,omitempty"`
 	Machine string            `json:"machine,omitempty"`
 	Reason  string            `json:"reason,omitempty"`
+	Name    string            `json:"name,omitempty"`
+	Harness string            `json:"harness,omitempty"`
+	PID     int               `json:"pid,omitempty"`
+	Start   uint64            `json:"start,omitempty"`
+	Tasks   []string          `json:"tasks,omitempty"`
 	Offer   bool              `json:"offer,omitempty"`
 	Unsure  bool              `json:"unsure,omitempty"`
 	Set     bool              `json:"set,omitempty"`
@@ -89,6 +102,8 @@ type accessRecord struct {
 	At      int64             `json:"at"`
 
 	request string
+	link    string
+	twin    bool
 }
 
 type accessStore struct {
@@ -96,6 +111,7 @@ type accessStore struct {
 	path    string
 	records []*accessRecord
 	held    atomic.Int32
+	full    map[string]bool
 }
 
 type accessWords struct {
@@ -272,8 +288,11 @@ func (s *accessStore) dropLocked(match func(*accessRecord) bool) bool {
 	return len(s.records) != n
 }
 
+var accessNameQuotes = strings.NewReplacer("“", "'", "”", "'", "„", "'", "‟", "'", "\"", "'")
+
 func shownAccessName(s string) string {
 	name, _ := CleanAgentMetaValue(s)
+	name = accessNameQuotes.Replace(name)
 	if r := []rune(name); len(r) > accessMaxName {
 		name = strings.TrimSpace(string(r[:accessMaxName-1])) + "…"
 	}
@@ -299,18 +318,30 @@ func (d *Daemon) accessItem(r *accessRecord) AttentionItem {
 	if r.Window == "" {
 		return item
 	}
-	lead, ok := d.placeOnPane(r.Window, &item)
-	item.Name = shownAccessName(item.Name)
-	if item.Name == "" {
-		item.Name = shortWindowID(r.Window)
+	pane, ok := d.placeOnPane(r.Window, &item)
+	item.Name = r.Name
+	item.Access.Who = "pane " + shortWindowID(r.Window)
+	if ok {
+		item.Access.Who = d.paneWho(pane)
 	}
-	if ok && r.Offer {
-		item.Access.Meaning = append([]string{d.leadWaitWords(lead.ID, item.Name, len(r.Prompts))}, item.Access.Meaning...)
+	mixed := mixedAlphabets(r.Name)
+	if r.Offer {
+		item.Access.Agents = d.offeredAgents(r)
+		for _, a := range item.Access.Agents {
+			mixed = mixed || mixedAlphabets(a.Name)
+		}
+		item.Access.Meaning = append([]string{d.leadWaitWords(r.Window, len(r.Prompts))}, item.Access.Meaning...)
+	}
+	if r.twin {
+		item.Access.NameWarnings = append(item.Access.NameWarnings, "Another request has the same name. Check the pane before you answer.")
+	}
+	if mixed {
+		item.Access.NameWarnings = append(item.Access.NameWarnings, "A name here mixes alphabets, so it can look like another name.")
 	}
 	return item
 }
 
-func (d *Daemon) leadWaitWords(lead, name string, waiting int) string {
+func (d *Daemon) leadWaitWords(lead string, waiting int) string {
 	started := 0
 	for _, sess := range d.manager.AllSessions() {
 		for _, w := range sess.GetState().Windows {
@@ -322,7 +353,7 @@ func (d *Daemon) leadWaitWords(lead, name string, waiting int) string {
 	started = max(started, waiting)
 	what := " a startup question, such as whether to trust a folder."
 	if started == 1 {
-		return name + " started an agent. It waits on" + what
+		return "This agent started another agent. It waits on" + what
 	}
 	wait := strconv.Itoa(waiting) + " " + plural.Word(waiting, "waits", "wait")
 	switch {
@@ -331,22 +362,12 @@ func (d *Daemon) leadWaitWords(lead, name string, waiting int) string {
 	case waiting == started:
 		wait = "All wait"
 	}
-	return name + " started " + strconv.Itoa(started) + " agents. " + wait + " on" + what
+	return "This agent started " + strconv.Itoa(started) + " agents. " + wait + " on" + what
 }
 
 func (d *Daemon) openAccessLocked(r *accessRecord) *verbError {
 	s := &d.access
-	open, own := 0, 0
-	for _, o := range s.records {
-		if o.State != AccessOpen {
-			continue
-		}
-		open++
-		if o.Window == r.Window && strings.EqualFold(o.Machine, r.Machine) {
-			own++
-		}
-	}
-	if open >= accessMaxOpen || own >= accessMaxPerPane {
+	if s.fullForLocked(r) {
 		return hintedVerbError(ErrVerbRateLimited, "too many requests for access wait for the person", &VerbHint{
 			Detail: "Nothing was asked. Wait until the person answers one, then ask again.",
 		})
@@ -359,6 +380,7 @@ func (d *Daemon) openAccessLocked(r *accessRecord) *verbError {
 	if !slices.Contains(s.records, r) {
 		s.records = append(s.records, r)
 	}
+	d.refreshTwinsLocked()
 	for len(s.records) > accessMaxRecords {
 		old := slices.IndexFunc(s.records, func(o *accessRecord) bool { return o.State == AccessRefused })
 		if old < 0 {
@@ -387,6 +409,7 @@ func (d *Daemon) accessAskEnded(request string, out askOutcome) {
 	} else {
 		s.dropLocked(func(o *accessRecord) bool { return o == r })
 	}
+	d.accessPlaceFreedLocked()
 	s.saveLocked()
 }
 
@@ -405,9 +428,9 @@ func (d *Daemon) leadMayHold(w WindowState, kind leadKinds, g Grants) string {
 	return ""
 }
 
-func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) {
+func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) *verbError {
 	if d.leadMayHold(lead, leadStartup, 0) != "" {
-		return
+		return nil
 	}
 	s := &d.access
 	s.mu.Lock()
@@ -415,14 +438,22 @@ func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) {
 	r := s.findLocked(AccessLead, LeadAnswerStartup, lead.ID, "")
 	switch {
 	case r == nil:
-		_ = d.openAccessLocked(&accessRecord{
-			ID: newApprovalID(), Kind: AccessLead, Access: LeadAnswerStartup, Window: lead.ID,
+		verr := d.openAccessLocked(&accessRecord{
+			ID: newApprovalID(), Kind: AccessLead, Access: LeadAnswerStartup, Window: lead.ID, Name: shownAccessName(windowLabelOf(lead)),
 			Offer: true, Prompts: map[string]string{child: promptID}, At: time.Now().UnixNano(),
 		})
+		if verr != nil {
+			if s.full == nil {
+				s.full = map[string]bool{}
+			}
+			s.full[lead.ID] = true
+			return verr
+		}
 	case r.State == AccessOpen && r.Offer && r.Prompts[child] != promptID:
 		r.Prompts[child] = promptID
 		d.refreshAccessLocked(r)
 	}
+	return nil
 }
 
 func (d *Daemon) refreshAccessLocked(r *accessRecord) {
@@ -501,6 +532,7 @@ func (d *Daemon) accessPromptGone(child string) {
 		}
 	}
 	if changed {
+		d.accessPlaceFreedLocked()
 		s.saveLocked()
 	}
 }
@@ -510,7 +542,7 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 		return
 	}
 	switch ev.Type {
-	case EventWindowClosed, EventWindowExit, EventAgentState:
+	case EventWindowClosed, EventWindowExit, EventWindowForeground, EventAgentState, eventAgentHarness:
 	default:
 		return
 	}
@@ -533,87 +565,16 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 		switch {
 		case !live:
 			d.endPaneAccess(ev.Window, func(*accessRecord) bool { return true })
-		case exited, w.AgentState == AgentStateNone:
+		case exited, w.AgentState == AgentStateNone && ev.Type == EventAgentState:
 			d.endPaneAccess(ev.Window, untilAgentEnds)
+		}
+		if live && !exited {
+			d.checkPaneAccess(w)
 		}
 	}()
 }
 
 func untilAgentEnds(r *accessRecord) bool { return r.State == AccessAllowed && r.Scope == AccessAgent }
-
-func (d *Daemon) endPaneAccess(window string, which func(*accessRecord) bool) {
-	s := &d.access
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.dropLocked(func(r *accessRecord) bool { return r.Window == window && which(r) }) {
-		d.setExtraLocked(window)
-		s.saveLocked()
-	}
-}
-
-func (d *Daemon) setExtraLocked(window string) {
-	var x paneExtra
-	for _, r := range d.access.records {
-		if r.Window != window || r.State != AccessAllowed || r.Scope == AccessOnce || r.Set {
-			continue
-		}
-		switch r.Kind {
-		case AccessPane:
-			x.grants |= grantByName[r.Access]
-		case AccessLead:
-			if r.Scope == AccessAgent {
-				k, _ := leadKindsFrom([]string{r.Access})
-				x.lead |= k
-			}
-		}
-	}
-	d.manager.grants.setExtra(window, x)
-}
-
-func (d *Daemon) applyAccessAnswer(request, answer, shown, by string) *verbError {
-	s := &d.access
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.requestLocked(request)
-	if r == nil {
-		return nil
-	}
-	question, options, open := d.attention.askQuestion(request)
-	n := slices.Index(options, answer)
-	if !open || n < 0 || (shown != "" && shown != question) {
-		return nil
-	}
-	if n == 0 {
-		r.State, r.request, r.Prompts, r.At = AccessRefused, "", nil, time.Now().UnixNano()
-		LogBasic("Access %s for %s refused by %s", r.Access, cmp.Or(r.Machine, shortWindowID(r.Window)), by)
-		s.saveLocked()
-		return nil
-	}
-	scope := r.scopeOf(n)
-	if r.Kind == AccessMachine {
-		if verr := d.allowMachine(r.Machine, r.Access, true); verr != nil {
-			return verr
-		}
-	}
-	if r.Kind == AccessLead && scope == AccessAlways {
-		if verr := d.keepLeadKind(r.Window, r.Access, true); verr != nil {
-			return verr
-		}
-	}
-	r.State, r.Scope, r.request, r.At = AccessAllowed, scope, "", time.Now().UnixNano()
-	if scope != AccessOnce {
-		r.Prompts = nil
-	}
-	if r.Window != "" {
-		d.setExtraLocked(r.Window)
-	}
-	LogBasic("Access %s for %s allowed (%s) by %s", r.Access, cmp.Or(r.Machine, shortWindowID(r.Window)), scope, by)
-	s.saveLocked()
-	if r.Kind == AccessLead {
-		d.routeChildPromptsOf(r.Window)
-	}
-	return nil
-}
 
 func (d *Daemon) keepLeadKind(window, access string, on bool) *verbError {
 	sess := d.sessionHoldingWindow(window)
@@ -745,43 +706,11 @@ func (s *Session) saveGrants(window string, g *Grants) {
 	})
 }
 
-func (d *Daemon) loadAccess(adopted bool) {
-	s := &d.access
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.path = accessPath()
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		return
-	}
-	var saved []*accessRecord
-	if err := jsonx.Unmarshal(data, &saved); err != nil {
-		LogError("Discarding the access list, it could not be read: %v", err)
-		return
-	}
-	for _, r := range saved {
-		if r == nil {
-			continue
-		}
-		live := r.Window == "" || d.holdsWindow(r.Window)
-		lasts := adopted || (!r.Offer && r.Scope != AccessAgent)
-		switch {
-		case r.State == AccessOpen && live && lasts:
-			_ = d.openAccessLocked(r)
-		case r.State == AccessRefused, r.State == AccessAllowed && r.Scope == AccessAlways, r.State == AccessAllowed && live && lasts:
-			s.records = append(s.records, r)
-			if r.Window != "" {
-				d.setExtraLocked(r.Window)
-			}
-		}
-	}
-	s.saveLocked()
-}
-
 func (d *Daemon) accessEntries() []AccessEntry {
 	s := &d.access
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	d.endAccessLocked(func(r *accessRecord) bool { return !d.accessStands(r) })
 	here := d.hereName()
 	out := []AccessEntry{}
 	known := map[string]int64{}
@@ -792,6 +721,9 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		e := AccessEntry{
 			ID: id, State: r.State, Kind: r.Kind, Access: r.Access, Who: who, What: r.words(here).wants,
 			Scope: r.Scope, Since: r.At, Window: r.Window, Reason: r.Reason,
+		}
+		if w, ok := d.windowOf(r.Window); ok {
+			e.Name = shownAccessName(windowLabelOf(w))
 		}
 		if sess != nil {
 			e.Session = sess.Name()
@@ -817,14 +749,14 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		if r.Scope != AccessOnce && !r.Set {
 			known[key(r.Kind, r.Access, r.Window)] = r.At
 		}
-		add(r.ID, *r, sess, cmp.Or(shownAccessName(windowLabelOf(w)), shortWindowID(w.ID)))
+		add(r.ID, *r, sess, d.paneWho(w))
 	}
 	for _, sess := range d.manager.AllSessions() {
 		for _, w := range sess.GetState().Windows {
 			for _, access := range savedLeadKinds(w.LeadAnswers).names() {
 				if _, ok := known[key(AccessLead, access, w.ID)]; !ok {
 					add(AccessLead+":"+access+":"+w.ID, accessRecord{State: AccessAllowed, Kind: AccessLead, Access: access, Scope: AccessAlways, Window: w.ID},
-						sess, cmp.Or(shownAccessName(windowLabelOf(w)), shortWindowID(w.ID)))
+						sess, d.paneWho(w))
 				}
 			}
 		}
@@ -894,10 +826,11 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	if e.Window != "" {
 		d.setExtraLocked(e.Window)
 	}
-	s.saveLocked()
 	if request != "" {
 		d.attention.endAsk(request, AttentionClosedResolved)
 	}
+	d.accessPlaceFreedLocked()
+	s.saveLocked()
 	LogBasic("Access %s (%s) for %s removed by the person", e.Access, e.State, cmp.Or(shortWindowID(e.Window), e.Who))
 	return e, nil
 }

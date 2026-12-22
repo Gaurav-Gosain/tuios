@@ -17,7 +17,7 @@ import (
 // how much is out of sight, PgDn reaches the last of it, and PgDn after Down
 // goes back to No.
 //
-// Negative control: with fitConfirmBody returning body as it is, the dialog is
+// Negative control: with askPanelBody returning all the details, the dialog is
 // taller than the screen and this fails.
 func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 	it := askItem("1", "crew", "w-1", "No", "Yes")
@@ -39,7 +39,7 @@ func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 		if n := strings.Count(text, "\n") + 1; n > m.askPanelRoom() {
 			t.Fatalf("the dialog has %d rows, and %d fit:\n%s", n, m.askPanelRoom(), text)
 		}
-		for _, want := range []string{"Probe?", " No ", "Yes ", "Say yes only if you asked for it.", "PgDn and PgUp show the rest."} {
+		for _, want := range []string{"Probe?", " No ", "Yes ", "Say yes only if you asked for it.", "Lines "} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the dialog does not show %q:\n%s", want, text)
 			}
@@ -51,12 +51,11 @@ func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 	}
 
 	first := screen()
-	if !strings.Contains(first, "web (pane") || strings.Contains(first, "job-39") {
+	if !strings.Contains(first, "ui     Shows cells") || strings.Contains(first, "job-39") {
 		t.Fatalf("the dialog does not start at its top:\n%s", first)
 	}
 	seen := first
 	for range 12 {
-		m.UpgradeConfirmKey("down")
 		m.UpgradeConfirmKey("pgdown")
 		seen += screen()
 	}
@@ -65,13 +64,16 @@ func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 			t.Errorf("PgDn never shows job-%02d", i)
 		}
 	}
-	if !strings.Contains(seen, "Grants are not a sandbox") {
+	if !strings.Contains(seen, "“web”") {
 		t.Error("PgDn never shows the last line")
 	}
+	m.UpgradeConfirmKey("down")
+	m.UpgradeConfirmKey("pgdown")
+	screen()
 	for range 12 {
 		m.UpgradeConfirmKey("pgup")
 	}
-	if got := screen(); got != first {
+	if got := screen(); !strings.Contains(got, "Lines 1 to") {
 		t.Errorf("PgUp does not go back to the top:\n%s", got)
 	}
 

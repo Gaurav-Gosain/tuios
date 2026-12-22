@@ -162,6 +162,10 @@
         "description": "The answer is a key pressed in the dialog of a live upgrade, a plugin change or a request for access. Such an ask takes only an answer that carries it. The TUI sends it from those dialogs alone, and gui-bridge drops it."
       },
       {
+        "name": "prompts",
+        "description": "For a request that lets a lead answer the prompts that wait: the agents that the dialog showed, each as WINDOW:PROMPT from access.agents of the item. When they are not the agents that wait now, nothing is answered: applied is false with reason changed. The TUI always sends it."
+      },
+      {
         "name": "secret",
         "description": "The answer to a secret prompt (see askpass), base64, at most 4096 bytes. A secret prompt takes secret or cancel in place of answer, and only on this machine."
       },
@@ -5802,7 +5806,7 @@
     "returns": [
       {
         "name": "entries",
-        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who, what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason."
+        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason."
       }
     ],
     "examples": [

@@ -38,6 +38,8 @@ func (f *childBoundsFixture) fromPane(pane, name, line string) string {
 	return waitForFileText(f.t, out, func(s string) bool { return strings.Contains(s, "RC=") }, name+" never finished")
 }
 
+func (f *childBoundsFixture) leadWho() string { return "claude-code in pane " + f.lead[:8] }
+
 func accessListed(t *testing.T, base string) string {
 	t.Helper()
 	return mustCLI(t, base, "access")
@@ -57,14 +59,14 @@ func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 	term := attachHome(t, f.base, 160, 45)
 	f.child("worker", "trust.sh", f.lead)
 	f.waitNeedsInput("worker")
-	waitText(t, term, "the message on the dock", "Let “lead” answer startup questions?", accessNoticeKey)
+	waitText(t, term, "the message on the dock", f.leadWho(), accessNoticeKey)
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "notice")
 
 	openAccess(t, term, "Let this agent answer startup questions?")
-	waitText(t, term, "the first worker's wait", "lead started an agent.", "Only this one")
+	waitText(t, term, "the first worker's wait", "This agent started another agent.", "“worker”", "Only this one")
 	f.child("second", "trust.sh", f.lead)
 	f.waitNeedsInput("second")
-	waitText(t, term, "both waits", "Both wait on a startup question", "Only these 2")
+	waitText(t, term, "both waits", "Both wait on a startup question", "“second”", "Only these 2")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "dialog")
 	pause(t, "the dialog changed, so it takes no key for half a second", 700*time.Millisecond)
 	sendKeys(t, term, keyDown, keyDown, keyEnter)
@@ -89,7 +91,7 @@ func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 
 	list := accessListed(t, f.base)
 	id := regexp.MustCompile(`\[(\S+)\]`).FindStringSubmatch(list)
-	if !strings.Contains(list, "lead: answer startup questions") || id == nil {
+	if !strings.Contains(list, f.leadWho()+": answer startup questions") || id == nil {
 		t.Fatalf("ASSERTION: the access list does not name the lead:\n%s", list)
 	}
 	mustCLI(t, f.base, "access", "remove", id[1])
@@ -106,7 +108,7 @@ func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 // others is refused, the refusal names request-access, and the person's "For
 // this task" lets the same command through.
 //
-// NEGATIVE CONTROL: with setExtraLocked cut from applyAccessAnswer, the second
+// NEGATIVE CONTROL: with setExtraLocked cut from answerAccess, the second
 // send-text is refused as the first.
 func TestAnAgentAsksForAccessItWasRefused(t *testing.T) {
 	f := newChildBoundsFixture(t, "", nil)
@@ -122,10 +124,10 @@ func TestAnAgentAsksForAccessItWasRefused(t *testing.T) {
 	}
 	out := filepath.Join(f.base, "ask.out")
 	f.typeIn(f.lead, "tuios request-access write --reason 'Restart the dev server in pane web' > "+out+" 2>&1; echo RC=$? >> "+out)
-	waitText(t, term, "the message on the dock", "Let “lead” type in other panes?")
+	waitText(t, term, "the message on the dock", f.leadWho())
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "notice")
 	openAccess(t, term, "Let this agent type in other panes?")
-	waitText(t, term, "the agent's words, marked", "The agent says", "“Restart the dev server in pane web”")
+	waitText(t, term, "the agent's words, marked", "“lead”", "The agent says", "“Restart the dev server in pane web”")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "dialog")
 	sendKeys(t, term, keyDown, keyEnter)
 	if got := waitForFileText(t, out, func(s string) bool { return strings.Contains(s, "RC=") }, "request-access never finished"); !strings.Contains(got, "RC=0") {
@@ -208,7 +210,7 @@ func TestNothingButTheDialogAnswersARequest(t *testing.T) {
 	if got := f.fromPane(f.lead, "ask", "tuios request-access files --reason 'Copy the build here' --no-wait"); !strings.Contains(got, "RC=2") {
 		t.Fatalf("request-access --no-wait gave:\n%s", got)
 	}
-	waitText(t, term, "the message on the dock", "Let “lead” copy files?")
+	waitText(t, term, "the message on the dock", f.leadWho())
 	request := ""
 	items, _ := mustCall(t, f.base, "list-attention", map[string]any{})["items"].([]any)
 	for _, raw := range items {
@@ -222,7 +224,7 @@ func TestNothingButTheDialogAnswersARequest(t *testing.T) {
 	const yes = "Always for this pane"
 	still := func(what string) {
 		t.Helper()
-		if list := accessListed(t, f.base); !strings.Contains(list, "lead: copy files\n  open") {
+		if list := accessListed(t, f.base); !strings.Contains(list, f.leadWho()+": copy files\n  open") {
 			t.Fatalf("ASSERTION: %s answered the request:\n%s", what, list)
 		}
 		if strings.Contains(term.Screen().Text(), "Let this agent copy files?") {
@@ -264,7 +266,7 @@ func TestNothingButTheDialogAnswersARequest(t *testing.T) {
 
 	waitUntil(t, "the bell that the typed keys rang leaves the dock", uiTimeout, func() (bool, string) {
 		screen := term.Screen().Text()
-		return strings.Contains(screen, "Let “lead” copy files?") && !strings.Contains(screen, "+1"), term.Snapshot()
+		return strings.Contains(screen, f.leadWho()) && !strings.Contains(screen, "+1"), term.Snapshot()
 	})
 	const title = "Let this agent copy files?"
 	sendKeys(t, term, tuitest.Ctrl('b'), "j", keyDown, keyDown, keyEnter)
@@ -276,7 +278,7 @@ func TestNothingButTheDialogAnswersARequest(t *testing.T) {
 	sendKeys(t, term, keyEnter)
 	waitUntil(t, "Enter on the first row refuses", uiTimeout, func() (bool, string) {
 		list := accessListed(t, f.base)
-		return strings.Contains(list, "lead: copy files\n  refused"), list
+		return strings.Contains(list, f.leadWho()+": copy files\n  refused"), list
 	})
 	if got := f.fromPane(f.lead, "again", "tuios request-access files --reason 'Please'"); !strings.Contains(got, "RC=1") {
 		t.Fatalf("ASSERTION: a refused pane asked again:\n%s", got)

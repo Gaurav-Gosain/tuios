@@ -10,6 +10,7 @@ func DaemonFiles(socketPath string) []string {
 		LinkHumanSocketPath(socketPath),
 		HerdrSocketPath(socketPath),
 		socketPath + ".pid",
+		startOwnerPath(socketPath),
 		socketPath,
 	}
 }

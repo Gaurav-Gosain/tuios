@@ -58,7 +58,19 @@ func (f *accessFixture) open(window, access string) string {
 
 func (f *accessFixture) say(request, answer string) map[string]any {
 	f.t.Helper()
-	return f.person("answer-ask", map[string]any{"request_id": request, "answer": answer, "human_nonce": f.nonce, "upgrade_dialog": true})
+	return f.person("answer-ask", map[string]any{
+		"request_id": request, "answer": answer, "human_nonce": f.nonce, "upgrade_dialog": true, "prompts": promptsOf(f.item(request)),
+	})
+}
+
+func promptsOf(it *AttentionItem) []string {
+	var out []string
+	if it != nil {
+		for _, a := range it.Access.Agents {
+			out = append(out, a.Window+":"+a.Prompt)
+		}
+	}
+	return out
 }
 
 func (f *accessFixture) item(request string) *AttentionItem {
@@ -430,8 +442,8 @@ func TestAMachineAsksOnlyThroughItsPerson(t *testing.T) {
 		t.Fatalf("the config changed with no answer:\n%s", got)
 	}
 
-	if verr := d.applyAccessAnswer(request, "Yes", "", "a test"); verr != nil {
-		t.Fatal(verr)
+	if a, verr := d.answerAccess(request, "Yes", "", "a test", nil); verr != nil || a == nil || !a.applied {
+		t.Fatalf("Yes gave %+v (%v)", a, verr)
 	}
 	after, _ := os.ReadFile(d.configPath)
 	if !strings.HasPrefix(string(after), "# my machines\n[hosts.laptop]\n") || strings.Count(string(after), "\n") != strings.Count(before, "\n") || !strings.Contains(string(after), config.LinkAllowRespond) {

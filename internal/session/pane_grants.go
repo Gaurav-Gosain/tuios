@@ -137,19 +137,20 @@ type paneGrantEntry struct {
 type paneExtra struct {
 	grants Grants
 	lead   leadKinds
+	proc   harnessProc
 }
 
 type paneGrantTable struct {
 	mu            sync.RWMutex
 	panes         map[string]paneGrantEntry
-	extra         map[string]paneExtra
+	extra         map[string][]paneExtra
 	explicit      int
 	policy        atomic.Pointer[panePolicy]
 	restartNeeded atomic.Bool
 }
 
 func newPaneGrantTable() *paneGrantTable {
-	return &paneGrantTable{panes: make(map[string]paneGrantEntry), extra: make(map[string]paneExtra)}
+	return &paneGrantTable{panes: make(map[string]paneGrantEntry), extra: make(map[string][]paneExtra)}
 }
 
 func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
@@ -253,21 +254,29 @@ func (t *paneGrantTable) extraOf(windowID string) paneExtra {
 		return paneExtra{}
 	}
 	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.extra[windowID]
+	parts := t.extra[windowID]
+	t.mu.RUnlock()
+	var x paneExtra
+	for _, p := range parts {
+		if !p.proc.exited() {
+			x.grants |= p.grants
+			x.lead |= p.lead
+		}
+	}
+	return x
 }
 
-func (t *paneGrantTable) setExtra(windowID string, x paneExtra) {
+func (t *paneGrantTable) setExtra(windowID string, parts []paneExtra) {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if x == (paneExtra{}) {
+	if len(parts) == 0 {
 		delete(t.extra, windowID)
 		return
 	}
-	t.extra[windowID] = x
+	t.extra[windowID] = parts
 }
 
 func (t *paneGrantTable) base(windowID string) (Grants, bool) {

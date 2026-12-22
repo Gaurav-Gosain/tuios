@@ -444,6 +444,8 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		UpgradeDialog bool   `json:"upgrade_dialog"`
 		Secret        []byte `json:"secret"`
 		Cancel        bool   `json:"cancel"`
+
+		Prompts []string `json:"prompts"`
 	}
 	verr := decodeParams(params, &p)
 	defer clear(p.Secret)
@@ -512,10 +514,15 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		LogBasic("Secret prompt %s %s by %s", p.RequestID, reason, by)
 		return map[string]any{"type": "ask_answered", "request_id": p.RequestID, "applied": applied, "reason": reason}, nil
 	}
-	if verr := d.applyAccessAnswer(p.RequestID, p.Answer, p.Question, by); verr != nil {
+	a, verr := d.answerAccess(p.RequestID, p.Answer, p.Question, by, p.Prompts)
+	if verr != nil {
 		return nil, verr
 	}
-	out, hold, applied, mail, err := d.attention.answerAsk(p.RequestID, p.Answer, by, p.Question)
+	if a == nil {
+		a = &askAnswer{}
+		a.out, a.hold, a.applied, a.mail, a.err = d.attention.answerAsk(p.RequestID, p.Answer, by, p.Question)
+	}
+	out, hold, applied, mail, err := a.out, a.hold, a.applied, a.mail, a.err
 	switch {
 	case errors.Is(err, errNoHold):
 		return nil, invalidParam("request_id", "no question is open under request "+echoName(p.RequestID))

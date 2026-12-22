@@ -6264,8 +6264,20 @@ How the questions behave:
 - Only a key or a click in a client on this machine answers. A pane, a tape,
   `send-keys`, a script and another machine cannot, and they cannot open the
   dialog.
-- The name and the reason of the agent are its own words. tuios shows them in
-  quotes and cuts them. tuios writes the rest.
+- tuios says which program asks and the id of its pane. The name of the pane and
+  the reason are the agent's own words. They stand in rows of their own, in
+  quotes and cut to one line. <kbd>Tab</kbd> closes the dialog and goes to the
+  pane.
+- A line warns you when two open questions have the same name, or when a name
+  mixes alphabets.
+- The dialog names each agent whose question your answer covers. When one of them
+  changes, the question starts again on No.
+- When the dialog does not fit, Down shows the next lines. You can choose Yes
+  only after every line was on the screen. This is the same for a live upgrade
+  and for a change to a plugin.
+- One link connection has at most three open questions, and all machines together
+  have at most 16. The other places are for agents on this machine. When no place
+  is free, the lead gets a message that says so.
 - An agent has one open question for each access, and at most three in all. A No
   holds until you remove it from the list. To dismiss the item is a No.
 - An agent cannot ask for more than the agent that started it holds, and never
@@ -6278,8 +6290,16 @@ How the questions behave:
 one confirmation. The list also holds what you gave with `tuios set-pane-grants`,
 `tuios set-lead-answers` and `config.toml`. `tuios access` prints the same list.
 
-"Until the agent ends" ends when the agent or its task card ends, when the pane
-closes, or when the daemon starts again. It lives through a live upgrade.
+"For this task, until the agent ends" ends at the first of these:
+
+- The process of the agent ends, or another agent runs in the pane.
+- The task card that the agent had is finished, released or removed. An agent
+  with no card gets the first card that it takes.
+- The pane closes.
+- The daemon starts again. A live upgrade does not end it.
+
+When you detach a file from the card, the access stays. "Always" ends when the
+pane is gone.
 
 ### Trusted repositories
 
