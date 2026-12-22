@@ -29,6 +29,8 @@ func transferWorkers() []string {
 	return left
 }
 
+func setLimit[T int64 | uint64](p *T, n uint64) { *p = T(n) }
+
 func limitFileSize(t *testing.T, size uint64) {
 	t.Helper()
 	signal.Ignore(syscall.SIGXFSZ)
@@ -37,7 +39,7 @@ func limitFileSize(t *testing.T, size uint64) {
 		t.Skip(err)
 	}
 	limit := old
-	limit.Cur = size
+	setLimit(&limit.Cur, size)
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 		t.Skip(err)
 	}
