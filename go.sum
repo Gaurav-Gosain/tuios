@@ -203,8 +203,8 @@ tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b h1:Ko4LWog3g9S9+z6zbkOjqQp
 tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f h1:Moqq6yKLm1Qgkqv4lJkSdIZcWajBfBkHJJXzaUH+7Yo=
 tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/trp v0.0.0-20261222075502-f9a5a07a8ae9 h1:BvbWnnVmYWg1fcI09Y+K2kDuaXO6hN5gzDO7mSUQtDo=
-tuios.dev/trp v0.0.0-20261222075502-f9a5a07a8ae9/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
+tuios.dev/trp v0.0.0-20261222143546-add8aaa25dfd h1:2DtXfFfp5+pSr/Q+yGsiq82HSDA3UVK1v/SPLpbG9Ag=
+tuios.dev/trp v0.0.0-20261222143546-add8aaa25dfd/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/ui v0.0.0-20261222084035-7f0a5a9dc9d0 h1:Q0sQdqQkj/3JwW2eVba6nHAw3bFa/JM0xpCUn8ic4J0=
 tuios.dev/ui v0.0.0-20261222084035-7f0a5a9dc9d0/go.mod h1:w5IBPg0p/RSh8RCCRbS8mdhN63gN8FAQCtLsdaghAEE=
 tuios.dev/ui/chart v0.0.0-20261222084052-d36a01bc0c47 h1:bInD8rzBNiRcfD1mafTpUS5SXl+whwbW0ruOVV4Qv4s=

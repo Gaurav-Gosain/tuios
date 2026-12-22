@@ -9,7 +9,7 @@ require (
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
-	tuios.dev/trp v0.0.0-20261222075502-f9a5a07a8ae9
+	tuios.dev/trp v0.0.0-20261222143546-add8aaa25dfd
 	tuios.dev/vt v0.3.4-0.20261222103948-3c64c1cf9a87
 )
 
