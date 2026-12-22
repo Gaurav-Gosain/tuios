@@ -244,8 +244,8 @@ func TestMailThatWasNotTypedIsAnnouncedAgain(t *testing.T) {
 	p.d.queue.rest = time.Hour
 	id := p.mail("critical")
 	eventually(t, "the wake is queued", 5*time.Second, func() bool { return p.d.queue.count(p.window) == 1 })
-	if _, mark := p.d.agents.unannounced("proof", p.window); mark != id {
-		t.Fatalf("the notice mark is %d, want %d", mark, id)
+	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {
+		t.Fatalf("the notice mark is %d while the wake waits, want it under %d", mark, id)
 	}
 	p.d.noteQueueEvent("proof", SessionEvent{Type: EventAgentState, Window: p.window, State: AgentStateNone.Name()})
 	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {

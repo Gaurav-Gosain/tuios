@@ -5438,9 +5438,12 @@ it waited is dropped, and one that waited while more mail came has all of it.
   with no question. Set `[agents.mail] allow_commands = false` to stop it.
 
 - **Once per message.** A hook notice and a wake share one mark per pane. Mail
-  a hook announced during a turn wakes nothing when the turn ends. A burst of
-  mail gives one line, and mail that comes while a wake waits in the queue
-  adds none. Two wakes of one pane are at least 30 seconds apart.
+  a hook announced during a turn wakes nothing when the turn ends. A wake
+  marks its mail when it is typed, not while it waits in the queue. So when a
+  draft holds the wake, the hook of the prompt you send announces the mail,
+  and the wake is dropped. A burst of mail gives one line, and mail that comes
+  while a wake waits in the queue adds none. Two wakes of one pane are at
+  least 30 seconds apart.
 - **Grants.** The wake carries the authority of the caller that sent the
   mail, as its connection proved it, not the `from` the message claims. A
   pane that may not type into the recipient cannot wake it, unless it holds

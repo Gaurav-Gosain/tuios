@@ -52,13 +52,14 @@ type queueEntry struct {
 	parts    []queuePart
 	size     int
 	typed    []string
-	recheck  func() (string, bool)
+	recheck  func() (text string, undo func(), ok bool)
 	done     func(status string)
 	mailWake bool
 	unwatch  chan struct{}
 	heldAt   time.Time
 	told     bool
 	taken    bool
+	claimed  uint64
 
 	typing    bool
 	submitted int64
@@ -612,15 +613,20 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 	}
 	submitted := func() { d.queue.submitted(e) }
 	if e.recheck != nil {
-		text, ok := e.recheck()
+		text, undo, ok := e.recheck()
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
 		why, proof := d.mailProof(sess, target.ID)
 		if why != "" {
+			undo()
 			return PromptNotSent, why, 0, nil
 		}
-		return d.typePromptWhile(sess, target.ID, []string{text}, submitted, func() string { return d.mailProofLost(sess, target.ID, proof) })
+		status, note, at, gate := d.typePromptWhile(sess, target.ID, []string{text}, submitted, func() string { return d.mailProofLost(sess, target.ID, proof) })
+		if status == PromptNotSent {
+			undo()
+		}
+		return status, note, at, gate
 	}
 	pastes, err := d.composeQueued(sess, target, e)
 	if err != nil {

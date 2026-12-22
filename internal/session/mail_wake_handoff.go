@@ -28,7 +28,7 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 	for window, p := range w.panes {
 		var senders []mailWakeSender
 		if p.entry != nil && d.queue.waiting(window, p.entry) {
-			if n, ok := mail.Noticed[window]; ok && n.ID == p.claimed && n.Lease == 0 {
+			if n, ok := mail.Noticed[window]; ok && p.entry.claimed > 0 && n.ID == p.entry.claimed && n.Lease == 0 {
 				n.ID = p.was
 				mail.Noticed[window] = n
 			}

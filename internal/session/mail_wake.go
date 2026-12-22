@@ -22,13 +22,13 @@ type mailWakeSender struct {
 }
 
 type mailWakePane struct {
-	session      string
-	senders      []mailWakeSender
-	timer        *time.Timer
-	entry        *queueEntry
-	answers      []mailWakeSender
-	covered      []mailWakeSender
-	was, claimed uint64
+	session string
+	senders []mailWakeSender
+	timer   *time.Timer
+	entry   *queueEntry
+	answers []mailWakeSender
+	covered []mailWakeSender
+	was     uint64
 }
 
 const mailWakeMaxSenders = 16
@@ -205,9 +205,6 @@ func (d *Daemon) mailWakeLook(window string) {
 				}
 			}
 		}
-		if w.panes[window] == p && p.entry == queued && d.agents.claimNotice(sess.Name(), window, sum.newest, mark) {
-			p.claimed = max(p.claimed, sum.newest)
-		}
 		w.mu.Unlock()
 		return
 	}
@@ -249,14 +246,23 @@ func (d *Daemon) mailWakeLook(window string) {
 		return
 	}
 	var whole []uint64
-	e.recheck = func() (string, bool) {
+	e.recheck = func() (string, func(), bool) {
 		now, _ := d.agents.unannounced(session, window)
-		if now.unread == 0 {
-			return "", false
+		if now.unread == 0 || !d.agents.claimNotice(session, window, now.newest, mark) {
+			return "", nil, false
 		}
+		w.mu.Lock()
+		before := e.claimed
+		e.claimed = now.newest
+		w.mu.Unlock()
 		var text string
 		text, whole = d.typedMail(sess, window, now, tally())
-		return text, true
+		return text, func() {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			d.agents.unclaimNotice(window, now.newest, mark)
+			e.claimed = before
+		}, true
 	}
 	e.done = func(status string) {
 		switch status {
@@ -267,11 +273,7 @@ func (d *Daemon) mailWakeLook(window string) {
 			d.mailWakeDropped(window, e)
 		}
 	}
-	if !d.agents.claimNotice(session, window, sum.newest, mark) {
-		return
-	}
 	if _, verr := d.queuePrompt(sess, target, e); verr != nil {
-		d.agents.unclaimNotice(window, sum.newest, mark)
 		LogBasic("Mail for window %s wakes nothing: %s", shortWindowID(window), verr.Message)
 		return
 	}
@@ -280,11 +282,12 @@ func (d *Daemon) mailWakeLook(window string) {
 		was, covered := mark, slices.Clone(senders)
 		if p.entry != nil {
 			was, covered = min(p.was, mark), mergeWakeSenders(p.covered, senders)
+			e.claimed = max(e.claimed, p.entry.claimed)
 		}
 		p.entry = e
 		p.answers = answers
 		p.covered = covered
-		p.was, p.claimed = was, sum.newest
+		p.was = was
 		p.senders = p.senders[:0]
 	}
 	w.mu.Unlock()
@@ -316,7 +319,9 @@ func (d *Daemon) mailWakeDropped(window string, e *queueEntry) {
 	if p == nil || p.entry != e {
 		return
 	}
-	d.agents.unclaimNotice(window, p.claimed, p.was)
+	if e.claimed > 0 {
+		d.agents.unclaimNotice(window, e.claimed, p.was)
+	}
 	p.senders = mergeWakeSenders(p.covered, p.senders)
 	p.entry, p.answers, p.covered = nil, nil, nil
 	w.armLocked(d, window, p)

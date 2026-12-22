@@ -318,7 +318,7 @@ func (b *agentBus) claimNotice(session, inbox string, id, was uint64) bool {
 func (b *agentBus) unclaimNotice(inbox string, id, was uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if m, ok := b.noticed[inbox]; ok && m.id == id && m.lease == 0 {
+	if m, ok := b.noticed[inbox]; ok && m.id == id {
 		m.id = was
 		b.noticed[inbox] = m
 	}
