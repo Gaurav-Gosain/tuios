@@ -10400,7 +10400,7 @@ go test -count=1 -run '^TestWireCarriesAnOpenCluster$' ./internal/session/
 - `TestDaemonUpgradeFallsBackToPreviousBinary`: with `knob handoff_fail=error`, and with `knob handoff_fail=hang` and a 1.5 s watchdog, the new image cannot adopt the panes. The daemon comes back on `handoff/tuios.prev`, the binary it kept at start, with the same pid and every pane's pid, says it is the fallback, and the counter has no gap.
 - `TestDaemonUpgradeQueuesCLICallsDuringSwap`: `tuios call hello` in a loop through an upgrade held for a second between the manifest write and the exec. None of 70-odd calls fails; calls are answered by each image, and some that started while the daemon was stopped waited in the backlog and were answered by the new one.
 - `TestDaemonUpgradeRefusesWhileVerifyFanRuns`: an upgrade asked for while `fan verify` runs a 4 s check is refused with "a fan check is running", the image is unchanged, and the check's result still arrives as `2 of 2 passed`.
-- `TestDaemonUpgradeRefusesWhileHookOrPluginRuns`: an upgrade asked for while an `after-new-window` hook runs `sleep 4` is refused with "the after-new-window hook is running", and while a plugin action runs `sleep 4` with "a command of plugin e2e.slow is running"; the image is unchanged, and once the command has finished the same upgrade goes through.
+- `TestDaemonUpgradeRefusesWhileHookOrPluginRuns`: an upgrade asked for while an `after-new-window` hook runs `sleep 4` is refused with "the after-new-window hook is running", and while a plugin action runs `sleep 4` with "Plugin e2e.slow is running wait (sh)"; the image is unchanged, and once the command has finished the same upgrade goes through.
 - `TestDaemonUpgradeEndsWhenFallbackExecFails`: the new image hangs in adoption (`knob handoff_fail=hang`, a 1.5 s watchdog), and `handoff/tuios.prev` is removed during a 1.5 s hold before the exec, so the fallback exec fails. The daemon must exit, and the pane's process with it, within 20 s.
 - `TestDaemonUpgradePreflightRefusals`: a copy of tuios with mode 0775 is refused with "can be written by its group or by others (mode 0775) ... chmod go-w"; a script that prints `hello` with "so it is not a tuios this daemon can upgrade to. Check the path names a tuios binary"; a script that answers for `plan9` with "is built for plan9, and this daemon runs on darwin. Upgrade to a tuios built for darwin". The image is unchanged each time. The `owned by another user` subtest runs only as root: it gives a copy of tuios to uid 65534 and expects "is owned by user 65534, not by you or root, so this daemon will not run it". Since 2026-10-30 two fake tuios builds that read only handoff v1, and only the version after this one, are refused with "cannot read this daemon's state" and a pointer to `restart-server`, and the anchor pane keeps its pid.
 - `TestDaemonUpgradeFallsBackAfterInstallerReplacesBinary` (Linux only): the daemon runs a copy of tuios, a new file is renamed over that path as `install.sh` does, and the upgrade to that path fails to adopt on purpose (`knob handoff_fail=error`). The fallback must exec the old, now nameless, inode through the descriptor of `/proc/self/exe` kept at start: same daemon pid and pane pids, `fallback` set, `/proc/<pid>/exe` reading `<path> (deleted)`, and no gap in the pane's counter. On Linux `TestDaemonUpgradeFallsBackToPreviousBinary` also goes through the descriptor, and checks the image runs the binary it ran before; `TestDaemonUpgradeEndsWhenFallbackExecFails` skips there, since a held descriptor cannot be taken away from outside.
@@ -10419,7 +10419,7 @@ Run on 2026-10-17 on macOS arm64, one build per control; the rows dated 2026-10-
 | Close and rebind the listener | the main socket is left out of the manifest, closed and unlinked before the exec, and bound again by the new image | `TestDaemonUpgradeQueuesCLICallsDuringSwap`: "1 of 72 calls made during the upgrade failed" | **caught** |
 | No refusal for a pipe the daemon reads | the `d.pipes.first()` check in `handoffRefusal` cut | `TestDaemonUpgradeRefusesWhileVerifyFanRuns`: "the upgrade was not refused while a fan check ran: <nil>", "the fan check's result did not arrive as passed" | **caught** |
 | No hold for a hook (2026-10-28) | drop `m.SetHold(d.pipes.hold)` in `loadHooks` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/hook`, 2 runs of 2: "the upgrade was not refused while the hook ran (want \"the after-new-window hook is running\"): <nil>" | **caught** |
-| No hold for a plugin command (2026-10-28) | drop the `runner.Hold` assignment in `newPluginHost` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/plugin`, 2 runs of 2: "the upgrade was not refused while the plugin ran (want \"a command of plugin e2e.slow is running\"): <nil>" | **caught** |
+| No hold for a plugin command (2026-10-28) | drop the `runner.Hold` assignment in `newPluginHost` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/plugin`, 2 runs of 2: "the upgrade was not refused while the plugin ran (want \"Plugin e2e.slow is running wait (sh)\"): <nil>" | **caught** |
 | The watchdog does not exit after a failed fallback (2026-10-28) | drop `os.Exit(1)` from the watchdog in `adoptFallback.watch` | `TestDaemonUpgradeEndsWhenFallbackExecFails`, 2 runs of 2: "the daemon (pid N) still runs 20s after its fallback exec failed, holding the panes and serving nothing", and the same for the pane's process | **caught** |
 | No owner and mode check (2026-11-02, Linux) | the `checkBinaryInfo` refusal in `preflightOpen` cut | `TestDaemonUpgradePreflightRefusals/group-writable`: "live_upgrade_test.go:910: ASSERTION: the upgrade to /tmp/TestDaemonUpgradePreflightRefusalsgroup-writable2641134284/002/second/tuios was not refused with \"can be written by its group or by others (mode 0775), so this daemon will not run it. Make it writable only by its owner: chmod go-w\": <nil>", and the daemon moved to the new image | **caught** |
 | The old refusal wording (2026-10-28) | the "not its answer" and "is a tuios for" messages put back in `preflightBinary` | `TestDaemonUpgradePreflightRefusals/no_answer` and `/another_system`, 2 runs of 2: refused, but "was not refused with \"... Check the path names a tuios binary\"" and "... Upgrade to a tuios built for darwin" | **caught** |
@@ -23376,3 +23376,28 @@ Run on 2026-12-21 on Linux:
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |
+
+## The person on a TRP host
+
+`TestTRPHostPersonThread` clicks a session of a TRP host in the sidebar,
+opens the agents view, and must read the conversation that only the far
+machine has. `TestTRPHostPersonVerbs` attaches through the hub and uses the
+nonce of that attach on another connection for every verb of the person.
+Before that, five other callers try the same verbs: a link with no attach, a
+hub with another key, a hub whose key line forces `tuios stdio-proxy`, a
+program in a pane of the hub and a program in a pane of the host. Each must
+get `not_human`. `TestTRPHostAttachKeepsTheHostPolicy` holds the attach to the
+`[hosts]` table of the host.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main at 53b6774c4 | the attach reaches the daemon as a local client | thread: "the host did not show the transcript", and policy: "a hub that may only list attached to a session of the host" | **caught** |
+| The attach goes to the main socket again | `dialAttach` in `internal/trpserver/link.go` always calls `cs.dial` | all three tests. In the verbs test: "a program in a pane of the hub acted as the person on the host" | **caught** |
+| The hub does not say who asked | `AttachLink` leaves out `Human` | thread, and verbs: "the attach of the person's client got no nonce" | **caught** |
+| A link has no id | `humanNonceHolder` does not compare `linkID` | verbs: "another key called agent-transcript with a nonce that is not its own: want not_human, got ok" | **caught** |
+| The hub does not give its name | `streamLinks.openStream` leaves `From` empty | policy: "a hub that may only list attached to a session of the host" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPHostPerson|^TestTRPHostAttachKeeps' .`.

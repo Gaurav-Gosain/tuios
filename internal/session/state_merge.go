@@ -135,6 +135,9 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	if cw.Cwd != "" || w.Cwd == "" {
 		w.Cwd = cw.Cwd
 	}
+	if held && cw.PTYID != "" {
+		w.PTYID = cw.PTYID
+	}
 	if cw.ShellPID != 0 || w.ShellPID == 0 {
 		w.ShellPID = cw.ShellPID
 	}

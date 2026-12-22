@@ -17,6 +17,9 @@ import (
 	"tuios.dev/trp/state"
 	"tuios.dev/trp/transport"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
@@ -44,9 +47,25 @@ const activityEvery = time.Second
 // the client speaks the attach protocol on, as on the local socket. Pane
 // output and input go on streams of their own. The attach goes on after a
 // lost connection, with no lost output.
-func (c *Client) Attach() (net.Conn, error) {
+func (c *Client) Attach() (net.Conn, error) { return c.attach(nil) }
+
+// AttachLink is Attach for a host link. open is what the hub says about the
+// process that asked for the attach. The server attaches with the identity
+// and the rights of a link stream that OpenLink opens with the same open.
+func (c *Client) AttachLink(open federation.StreamOpen) (net.Conn, error) {
+	link, err := jsonx.Marshal(linkOpen{Human: open.Human, From: open.From})
+	if err != nil {
+		return nil, err
+	}
+	if len(link) > session.MaxLinkOpen {
+		return nil, errfmt.Errorf("the link stream header is %d bytes, more than %d", len(link), session.MaxLinkOpen)
+	}
+	return c.attach(link)
+}
+
+func (c *Client) attach(link []byte) (net.Conn, error) {
 	local, remote := net.Pipe()
-	b := &bridge{c: c, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}, predictors: map[string]*predictor{}}
+	b := &bridge{c: c, link: link, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}, predictors: map[string]*predictor{}}
 	b.cond = sync.NewCond(&b.mu)
 	c.pmu.Lock()
 	c.bridges[b.id] = b
@@ -110,6 +129,7 @@ type inputLane struct {
 type bridge struct {
 	c      *Client
 	id     uint64
+	link   []byte
 	local  net.Conn
 	remote net.Conn
 	out    *trplink.Outbox
@@ -179,7 +199,7 @@ func (b *bridge) connected(conn transport.Conn) {
 }
 
 func (b *bridge) runAttach(conn transport.Conn) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id}, nil)
+	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id, Link: b.link}, nil)
 	if err != nil {
 		return
 	}
@@ -650,7 +670,7 @@ func (b *bridge) input(pane string, data []byte) {
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id}, nil)
+	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id, Link: b.link}, nil)
 	lane.mu.Lock()
 	defer lane.mu.Unlock()
 	lane.opening = false

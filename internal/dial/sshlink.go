@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,8 +29,12 @@ const linkHostName = "computer"
 
 // SSHConfig is how a device reaches a computer over SSH.
 type SSHConfig struct {
-	// Addr is host or host:port.
+	// Addr is host or host:port. The link tries it first.
 	Addr string
+	// Addrs are more addresses of the same computer. The link tries the one
+	// that worked last first, then the others after a short wait each. The
+	// host key check is the same on all of them.
+	Addrs []string
 	// User is the account on the computer.
 	User string
 	// Command is the tuios binary on the computer. Empty finds it as the
@@ -59,6 +64,45 @@ type SSHConfig struct {
 type SSHLink struct {
 	addr string
 	mgr  *federation.Manager
+	way  *sshWay
+}
+
+type sshWay struct {
+	mu    sync.Mutex
+	addrs []string
+	used  string
+	err   error
+}
+
+func (w *sshWay) order() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.addrs)
+}
+
+func (w *sshWay) note(addr string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.used, w.err = addr, err
+	if err == nil {
+		w.addrs = First(addr, w.addrs)
+	}
+}
+
+// Addr is the address of the last connection, or "" when the last attempt
+// failed.
+func (t *SSHLink) Addr() string {
+	t.way.mu.Lock()
+	defer t.way.mu.Unlock()
+	return t.way.used
+}
+
+// Err is why the last attempt to connect failed, or nil. It joins one
+// AddrError for each address.
+func (t *SSHLink) Err() error {
+	t.way.mu.Lock()
+	defer t.way.mu.Unlock()
+	return t.way.err
 }
 
 // NewSSHLink starts the link. It connects in the background and dials
@@ -70,6 +114,13 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 	if cfg.HostKey == "" && cfg.KnownHostFile == "" {
 		return nil, errors.New("no host key to check the computer against")
 	}
+	way := &sshWay{}
+	for _, a := range First(cfg.Addr, cfg.Addrs) {
+		if _, _, err := net.SplitHostPort(a); err != nil {
+			a = net.JoinHostPort(a, "22")
+		}
+		way.addrs = append(way.addrs, a)
+	}
 	table, problems := federation.NewTable([]federation.Host{{Name: linkHostName, Addr: cfg.Addr, Command: cfg.Command}})
 	if len(problems) > 0 {
 		return nil, problems[0]
@@ -79,7 +130,7 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 		logf = func(format string, args ...any) { log.Printf("link: "+format, args...) }
 	}
 	m := federation.New(table, federation.Options{
-		Dial:            sshDialer(cfg),
+		Dial:            sshDialer(cfg, way),
 		ClientName:      "tuios-app",
 		ClientVersion:   cfg.ClientVersion,
 		VerbProtocol:    daemonclient.VerbProtocolVersion,
@@ -88,7 +139,7 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 		Log:             logf,
 	})
 	m.Start(context.Background())
-	return &SSHLink{addr: cfg.Addr, mgr: m}, nil
+	return &SSHLink{addr: cfg.Addr, mgr: m, way: way}, nil
 }
 
 // Open opens a stream of the link to the computer's daemon.
@@ -155,37 +206,51 @@ func pipeConn(rw io.ReadWriteCloser) net.Conn {
 	return near
 }
 
-func sshDialer(cfg SSHConfig) federation.Dialer {
-	return func(ctx context.Context, h federation.Host) (federation.Transport, error) {
-		addr := h.Addr
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			addr = net.JoinHostPort(addr, "22")
-		}
-		d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 15 * time.Second}
-		nc, err := d.DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return nil, err
-		}
-		check := pinHostKey(cfg.KnownHostFile)
-		if cfg.HostKey != "" {
-			check, err = fixedHostKey(cfg.HostKey)
-			if err != nil {
-				_ = nc.Close()
-				return nil, err
-			}
-		}
-		conf := &ssh.ClientConfig{
-			User:            cfg.User,
-			Auth:            []ssh.AuthMethod{ssh.PublicKeys(cfg.Key)},
-			HostKeyCallback: check,
-			Timeout:         10 * time.Second,
-		}
-		cc, chans, reqs, err := ssh.NewClientConn(nc, addr, conf)
+func signIn(ctx context.Context, cfg *SSHConfig, addr string) (*ssh.Client, error) {
+	d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 15 * time.Second}
+	nc, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	check := pinHostKey(cfg.KnownHostFile)
+	if cfg.HostKey != "" {
+		check, err = fixedHostKey(cfg.HostKey)
 		if err != nil {
 			_ = nc.Close()
 			return nil, err
 		}
-		client := ssh.NewClient(cc, chans, reqs)
+	}
+	conf := &ssh.ClientConfig{
+		User:            cfg.User,
+		Auth:            []ssh.AuthMethod{ssh.PublicKeys(cfg.Key)},
+		HostKeyCallback: check,
+		Timeout:         10 * time.Second,
+	}
+	stop := context.AfterFunc(ctx, func() { _ = nc.Close() })
+	cc, chans, reqs, err := ssh.NewClientConn(nc, addr, conf)
+	if !stop() && err == nil {
+		_ = cc.Close()
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = nc.Close()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return nil, err
+	}
+	return ssh.NewClient(cc, chans, reqs), nil
+}
+
+func sshDialer(cfg SSHConfig, way *sshWay) federation.Dialer {
+	return func(ctx context.Context, h federation.Host) (federation.Transport, error) {
+		client, addr, err := Race(ctx, way.order(), Stagger,
+			func(ctx context.Context, addr string) (*ssh.Client, error) { return signIn(ctx, &cfg, addr) },
+			func(c *ssh.Client) { _ = c.Close() })
+		way.note(addr, err)
+		if err != nil {
+			return nil, err
+		}
 		s, err := client.NewSession()
 		if err != nil {
 			_ = client.Close()

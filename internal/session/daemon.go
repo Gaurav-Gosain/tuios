@@ -394,6 +394,7 @@ type connState struct {
 	linkPeerSet         bool
 	linkPinned          bool
 	linkPair            string
+	linkID              string
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string
@@ -1282,6 +1283,7 @@ func (d *Daemon) serve() {
 	d.goTracked(d.stallMonitor)
 	d.goTracked(d.silentMonitor)
 	d.goTracked(d.agentMonitor)
+	d.goTracked(d.memoryMonitor)
 	d.goTracked(d.listingNotifier)
 	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }

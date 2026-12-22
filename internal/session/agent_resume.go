@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -85,10 +86,14 @@ func agentWasLive(w WindowState) bool {
 }
 
 func (d *Daemon) resumeOfferFor(sessionName string, w WindowState) (resumeOffer, bool) {
-	if !d.agentsEnabled() {
+	if !d.agentsEnabled() || !agentWasLive(w) {
 		return resumeOffer{}, false
 	}
-	if w.AgentSessionID == "" || !agentWasLive(w) {
+	return d.recordedOffer(sessionName, w)
+}
+
+func (d *Daemon) recordedOffer(sessionName string, w WindowState) (resumeOffer, bool) {
+	if w.AgentSessionID == "" {
 		return resumeOffer{}, false
 	}
 	hid := resumeHarnessOf(w)
@@ -305,6 +310,12 @@ func (d *Daemon) typeResume(sess *Session, target string) (resumePlan, error) {
 	if err != nil {
 		return plan, err
 	}
+	if pty.keepOpen != nil && pty.keepOpen.direct != nil && plan.program == nil {
+		if !pty.IsExited() {
+			return plan, errResumeBusy
+		}
+		return plan, d.restartAgent(sess, pty, plan)
+	}
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
 	}
@@ -456,4 +467,88 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 		})
 	}
 	return mapResolveErr(err, sess)
+}
+
+type directAgent struct {
+	Program string
+	Env     []string
+	flags   *KeptFlags
+}
+
+func (d *Daemon) agentExitHandler(sess *Session) func(string) {
+	return func(id string) {
+		owner := d.sessionHoldingPTY(id)
+		if owner == nil {
+			owner = sess
+		}
+		p := owner.GetPTY(id)
+		if p == nil || p.keepOpen == nil || p.ExitSignal() == 0 {
+			d.notifyPTYClosed(owner.ID, id)
+			return
+		}
+		if d.resumeAgents == resumeModeOff || !d.agentsEnabled() {
+			return
+		}
+		p.keepOpen.resumeMu.Lock()
+		defer p.keepOpen.resumeMu.Unlock()
+		w, ok := findWindowState(owner.GetState(), p.windowID)
+		if !ok || w.PTYID != id {
+			return
+		}
+		if o, ok := d.recordedOffer(owner.Name(), w); ok {
+			d.attention.openResume(d.resumeItem(o))
+		}
+	}
+}
+
+func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
+	release, ok := d.pipes.tryHold("An agent is starting")
+	if !ok {
+		return errResumeGone
+	}
+	defer release()
+	note := old.keepOpen
+	note.resumeMu.Lock()
+	defer note.resumeMu.Unlock()
+	w, ok := findWindowState(sess.GetState(), plan.window.ID)
+	if !ok || w.PTYID != old.ID || w.AgentSessionID != plan.sessionID {
+		return errResumeGone
+	}
+	argv := append([]string(nil), plan.argv...)
+	if filepath.Base(note.direct.Program) == argv[0] {
+		argv[0] = note.direct.Program
+	}
+	cols, rows := old.Size()
+	added := make(chan struct{})
+	defer close(added)
+	exit := d.agentExitHandler(sess)
+	fresh, err := sess.createPTY(cols, rows, ptySpawn{
+		windowID: w.ID, workspace: w.Workspace, cwd: firstNonEmpty(w.Cwd, sess.windowStartDir(w.ID)),
+		command: argv, env: note.direct.Env, direct: note.direct, grants: savedGrants(w.Grants), noStartDir: true,
+		onExit: func(id string) { <-added; exit(id) },
+	})
+	if err != nil {
+		return err
+	}
+	err = sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			pane := &st.Windows[i]
+			if pane.ID != w.ID || pane.PTYID != old.ID {
+				continue
+			}
+			clearLiveAgent(pane)
+			pane.PTYID = fresh.ID
+			pane.ShellPID = fresh.ShellPID()
+			return nil
+		}
+		return errResumeGone
+	})
+	if err != nil {
+		_ = sess.ClosePTY(fresh.ID)
+		return err
+	}
+	_ = sess.ClosePTY(old.ID)
+	d.attention.closeResume(sess.Name(), w.ID, AttentionClosedResolved)
+	d.noteAgentStarted(sess, w.ID)
+	return nil
 }

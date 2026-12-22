@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"strings"
+
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -21,7 +23,8 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 				a.choice(c, s, "Key bar", []string{"When needed", "Always"}, int(a.Set.KeyBar), func(i int) {
 					a.Set.KeyBar = KeyBarMode(i)
 				})
-				a.note(c, s, "With a hardware keyboard the key bar hides, and the keys go to the pane as on a computer.")
+				a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
+				a.hardwareShortcuts(c, s)
 			})
 			s.Section(c, "Notifications", 0)
 			a.group(c, s, func() {
@@ -81,26 +84,31 @@ func (a *App) save() {
 	}
 }
 
+const (
+	segTrack = 48
+	segInset = 4
+)
+
 func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur int, set func(int)) {
 	ui.Column(c.Key("c-"+label)).Padding(14, 16).Gap(10).Children(func() {
 		s.Txt(c, label, s.Type.RowName, s.Text)
-		ui.Row(c).Height(40).Radius(20).Background(s.Fill).Padding(3).Gap(2).Children(func() {
+		ui.Row(c.Key("track")).Height(segTrack).Radius(segTrack / 2).Background(s.Fill).Children(func() {
 			for i, o := range opts {
-				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Radius(17).Center().Label(o).Children(func() {
+				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Height(segTrack).Padding(segInset).Label(o).Children(func() {
 					clr := s.Text2
+					pill := ui.Box(c.Key("pill")).Grow(1).Basis(0).Height(segTrack - 2*segInset).Radius(segTrack/2 - segInset).Center()
 					if i == cur {
 						clr = s.Text
+						if s.Dark {
+							pill.Background(s.Fill2)
+						} else {
+							pill.Background(s.Raised).Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
+						}
 					}
-					s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+					pill.Children(func() {
+						s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+					})
 				})
-				if i == cur {
-					b.Background(s.Raised)
-					if !s.Dark {
-						b.Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
-					} else {
-						b.Background(s.Fill2)
-					}
-				}
 				if b.Clicked() && i != cur {
 					set(i)
 					a.save()
@@ -111,6 +119,13 @@ func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur i
 }
 
 func (a *App) toggle(c *ui.Context, s *Style, label, sub string, v *bool) {
+	if switchRow(c, s, label, sub, *v) {
+		*v = !*v
+		a.save()
+	}
+}
+
+func switchRow(c *ui.Context, s *Style, label, sub string, on bool) bool {
 	row := ui.Row(c.Key("t-"+label)).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 			s.Txt(c, label, s.Type.RowName, s.Text)
@@ -120,19 +135,62 @@ func (a *App) toggle(c *ui.Context, s *Style, label, sub string, v *bool) {
 		})
 		bg := s.Fill2
 		knob := float32(3)
-		if *v {
+		if on {
 			bg, knob = s.Ok, 23
 		}
 		ui.Box(c).Size(48, 28).Radius(14).Background(bg).Children(func() {
 			ui.Box(c).Absolute().Top(3).Left(knob).Size(22, 22).Radius(11).Background(ui.RGB(255, 255, 255))
 		})
 	})
-	if row.Clicked() {
-		*v = !*v
-		a.save()
-	}
+	return row.Clicked()
 }
 
 func (a *App) note(c *ui.Context, s *Style, text string) {
 	s.Txt(c, text, s.Type.Meta, s.Text3).Wrap().Padding(0, 16, 14, 16)
+}
+
+func (a *App) hardwareShortcuts(c *ui.Context, s *Style) {
+	row := ui.Row(c.Key("hardware")).Padding(14, 16).AlignItems(ui.Center)
+	open := ui.Local(row, "expanded", func() bool { return false })
+	if row.Clicked() {
+		*open = !*open
+	}
+	row.Children(func() {
+		s.Txt(c, "Hardware shortcuts", s.Type.RowName, s.Text).Grow(1)
+		icon := "chevron-down"
+		if *open {
+			icon = "chevron-up"
+		}
+		Icon(c, icon, 18, s.Text2)
+	})
+	if !*open {
+		return
+	}
+	a.note(c, s, "Turn off a shortcut to send its keys to the terminal.")
+	for _, item := range []struct{ id, label string }{
+		{actionNextWindow, "Next pane"}, {actionPrevWindow, "Previous pane"},
+		{actionNextSession, "Next session"}, {actionPrevSession, "Previous session"},
+		{actionCopy, "Copy"}, {actionPaste, "Paste"},
+		{actionKeyBar, "Show or hide the key bar"},
+		{actionFontBigger, "Larger text"}, {actionFontSmaller, "Smaller text"}, {actionFontReset, "Reset text size"},
+		{actionInbox, "Open Inbox"}, {actionAttention, "Next request"}, {actionSettings, "Open Settings"},
+	} {
+		for _, k := range appui.DefaultChords[item.id] {
+			parts := strings.Split(k, "+")
+			for i, p := range parts {
+				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			}
+			if switchRow(c, s, item.label, strings.Join(parts, "+"), !a.Set.DisabledShortcuts[k]) {
+				if a.Set.DisabledShortcuts == nil {
+					a.Set.DisabledShortcuts = make(map[string]bool)
+				}
+				if a.Set.DisabledShortcuts[k] {
+					delete(a.Set.DisabledShortcuts, k)
+				} else {
+					a.Set.DisabledShortcuts[k] = true
+				}
+				a.save()
+			}
+		}
+	}
 }

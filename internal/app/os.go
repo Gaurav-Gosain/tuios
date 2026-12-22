@@ -1814,7 +1814,7 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 	m.Width = savedWidth
 	m.Height = savedHeight
 
-	m.rehydrateWindows()
+	m.rehydrateWindows(state)
 	m.TriggerAltScreenRedraws()
 }
 

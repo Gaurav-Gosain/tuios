@@ -115,6 +115,8 @@ type Settings struct {
 	// a UnifiedPush app, so that notifications come also while the app is
 	// closed.
 	PushClosed bool
+
+	DisabledShortcuts map[string]bool
 }
 
 // Hooks are what the screens need from the device.
@@ -330,7 +332,7 @@ func (a *App) OpenLink(link string) {
 		a.tab = TabMachines
 		a.stack = []Route{{Kind: routePair}}
 		if !a.pair.busy {
-			a.startPair(link)
+			a.startPair(link, "")
 		}
 	}
 	a.redraw()

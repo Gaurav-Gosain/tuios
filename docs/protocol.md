@@ -1018,7 +1018,9 @@ daemon's `humanNonceFor` (`internal/session/human_sender.go`). The verbs are
   `list-push` and `remove-push` are such acts.
 - The sender rules apply to both kinds: the caller is outside every pane,
   comes over the same kind of connection, and is the process that holds the
-  nonce when the kernel gives the process ids.
+  nonce when the kernel gives the process ids. The TRP server carries the
+  links of many machines in one process. It names each link to the daemon,
+  and a nonce from one link is refused on another.
 
 **A process inside a pane cannot act as the person.** The daemon reads the
 pid of every caller from its socket (`SO_PEERCRED` on Linux, `LOCAL_PEERPID`

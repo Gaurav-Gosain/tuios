@@ -279,7 +279,17 @@ func PlaceMissing(ti ArrangeTree, wins []WindowRow, focus string, pc PlaceContex
 	switch {
 	case restored:
 	case len(missing) == 1 && !tree.IsEmpty() && pc.Asked && shown[pc.Target]:
-		tree.AddWindow(missing[0], nums[pc.Target], SidePreselection(pc.Side), bounds, gap)
+		side := pc.Side
+		if side == "root_down" || side == "root_right" {
+			side = side[5:]
+		}
+		tree.AddWindow(missing[0], nums[pc.Target], SidePreselection(side), bounds, gap)
+		switch pc.Side {
+		case "root_down":
+			tree.MoveWindowToRoot(missing[0], layout.SideDown)
+		case "root_right":
+			tree.MoveWindowToRoot(missing[0], layout.SideRight)
+		}
 		changed = true
 	case len(missing) > 0:
 		target := pc.Prev

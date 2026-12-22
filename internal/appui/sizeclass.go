@@ -119,10 +119,11 @@ func LayoutFor(w Window) Layout {
 	case Medium:
 		l.Nav, l.Regions, l.List = NavRail, 2, MediumList
 	case Expanded:
-		l.Nav, l.Regions, l.List, l.Panes = NavRail, 3, ListWidth, 2
+		l.Nav, l.Regions, l.List, l.Panes = NavRail, 3, ListWidth, 0
+		l.Resize = true
 	default:
 		l.Nav, l.Regions, l.List, l.Panes = NavRailLabels, 3, ListWidth, 0
-		l.Resize = w.Pointer
+		l.Resize = true
 	}
 	if l.Short {
 		l.KeyBarRows = 1

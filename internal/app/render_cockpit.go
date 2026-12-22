@@ -383,6 +383,7 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 		return
 	}
 
+	colTop += m.drawQuota(c, l, colTop-1, now)
 	fleetW := m.cockpitFleetWidth(c.w)
 	strip := c.w >= ckOneColumn && !ck.board && agents > 0
 	switch m.ckListMode() {
@@ -2713,7 +2714,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	case it.SnoozedUntil != 0:
 		when = ", snoozed " + inboxSnoozedWhen(it.SnoozedUntil, now)
 	}
-	c.text(tx, ty, x+w-14, ckSeg{t: "   " + inboxWho(it) + when, fg: pal.FgMute})
+	who := ckSeg{t: "   " + inboxWho(it) + when, fg: pal.FgMute}
+	if !inboxDaemonNotice(it) || tx+ckWidth(who) <= x+w-17 {
+		c.text(tx, ty, x+w-14, who)
+	}
 	if inboxRisky(it) || len(it.RiskyFlags) > 0 {
 		c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
 	} else if !answerable && !(it.Kind == session.AttentionAsk && it.RequestID != "") {

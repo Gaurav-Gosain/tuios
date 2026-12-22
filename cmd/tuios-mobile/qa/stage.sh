@@ -10,10 +10,9 @@
 # the output folder; the script exits 1 when a check failed.
 #
 #  1. Phone (compact): the session shows its list of windows, no stage.
-#  2. Fold open (expanded): the stage shows 2 panes, the focused one and
-#     its neighbour, and not the third.
+#  2. Fold open (expanded): the stage fits the workspace.
 #  3. Tablet (large): the stage shows all 3 panes.
-#  4. Fold open again: 2 panes again.
+#  4. Fold open again: the same workspace.
 #  5. Phone again: the same session is open.
 #
 # Each file in qa/mutants/stage-*.patch is a bug it must catch.
@@ -33,9 +32,8 @@ done
 
 failed=0
 check() {
-	local msg=$1
-	shift
-	if "$@"; then
+	local result=$1 msg=$2
+	if [ "$result" = 0 ]; then
 		pass "$msg"
 	else
 		printf 'FAIL %2d  %s\n' "$step" "$msg"
@@ -44,11 +42,10 @@ check() {
 	fi
 }
 has() { [ -n "$(node "$1")" ]; }
-panes() {
-	local n=0 t
-	for t in "$@"; do has "$t" && n=$((n + 1)); done
-	echo "$n"
-}
+phone_list() { has shell && has logs && ! has esc; }
+workspace() { has esc && has Split && has "Workspace 1"; }
+tablet_stage() { workspace && has shell && has logs; }
+same_session() { has qa && phone_list; }
 settle() {
 	screen_size "$1"
 	sleep 6
@@ -68,27 +65,37 @@ sleep 3
 dump
 
 step=1
-check "phone: the session lists its 3 windows, with no stage" eval 'has shell && has logs && ! has esc'
+result=0
+phone_list || result=$?
+check "$result" "phone: the session lists its 3 windows, with no stage"
 shot "$out/1-phone.png"
 
 step=2
 settle fold
-check "fold: the stage shows 2 panes and not the third" eval 'has esc && [ "$(panes shell logs)" = 1 ]'
+result=0
+workspace || result=$?
+check "$result" "fold: the workspace shows Split"
 shot "$out/2-fold.png"
 
 step=3
 settle tablet
-check "tablet: the stage shows all 3 panes" eval 'has esc && [ "$(panes shell logs)" = 2 ]'
+result=0
+tablet_stage || result=$?
+check "$result" "tablet: the stage shows all 3 panes"
 shot "$out/3-tablet.png"
 
 step=4
 settle fold
-check "fold again: 2 panes" eval 'has esc && [ "$(panes shell logs)" = 1 ]'
+result=0
+workspace || result=$?
+check "$result" "fold again: the workspace shows Split"
 shot "$out/4-fold-again.png"
 
 step=5
 settle phone
-check "phone again: the same session is open" eval 'has qa && has shell && has logs && ! has esc'
+result=0
+same_session || result=$?
+check "$result" "phone again: the same session is open"
 shot "$out/5-phone-again.png"
 
 echo "frames and log: $out"

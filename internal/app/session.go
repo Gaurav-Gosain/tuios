@@ -455,6 +455,13 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 
 	for _, ws := range state.Windows {
 		if existingWindow, exists := existingByID[ws.ID]; exists {
+			if existingWindow.PTYID != "" && ws.PTYID != "" && existingWindow.PTYID != ws.PTYID {
+				if m.DaemonClient != nil {
+					m.unsubscribeFromPTY(existingWindow)
+				}
+				existingWindow.Close()
+				existingWindow = m.connectSyncedWindow(&ws)
+			}
 			wasFloating := existingWindow.IsFloating
 			wasZoomed := existingWindow.Zoomed
 			wasMinimized := existingWindow.Minimized
@@ -743,7 +750,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	if stripMoved && m.AutoTiling && m.UseScrollingLayout {
 		m.SyncStateToDaemon()
 	}
-	if staleRects && !fromPeer && m.laidOutOffState(incomingByID) {
+	if staleRects && !fromPeer && m.answersLayout() && m.laidOutOffState(incomingByID) {
 		m.SyncStateToDaemon()
 	}
 
@@ -1001,14 +1008,17 @@ func (m *OS) createWindowFromSync(ws *session.WindowState) *terminal.Window {
 		return nil
 	}
 
-	window := m.newWindowFromState(ws)
+	window := m.connectSyncedWindow(ws)
+	m.FireHook(hooks.AfterNewWindow, window.ID, window.Title())
+	return window
+}
 
+func (m *OS) connectSyncedWindow(ws *session.WindowState) *terminal.Window {
+	window := m.newWindowFromState(ws)
 	if m.DaemonClient != nil {
 		m.wireDaemonPTY(window, func() { m.primePaneFromDaemon(window) })
 		window.EnableCallbacks()
 	}
-
-	m.FireHook(hooks.AfterNewWindow, window.ID, window.Title())
 
 	return window
 }

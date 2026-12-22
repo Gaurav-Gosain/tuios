@@ -450,9 +450,11 @@ func findVerbs() map[string]verbEntry {
 			scope: scopeRead,
 			link:  needList,
 			params: []verbParam{
+				{Name: "quota", Type: "bool"},
 				{Name: "session", Type: "string"},
 			},
 			returns: []verbParam{
+				{Name: "quota", Type: "[]object"},
 				{Name: "supported", Type: "bool"},
 				{Name: "panes", Type: "[]object"},
 				{Name: "machine", Type: "object"},

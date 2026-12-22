@@ -63,12 +63,19 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	p.size(80, 24)
 	return p
 }
-func (f *fixture) Pair(context.Context, string, func(string)) error { return errors.New("no") }
-func (f *fixture) Add(context.Context, string, string) error        { return nil }
-func (f *fixture) Forget(string) error                              { return nil }
-func (f *fixture) Mark(string, map[string]any) (string, error)      { return "", nil }
-func (f *fixture) Dismiss(string, string) error                     { return nil }
-func (f *fixture) Refresh()                                         {}
+func (f *fixture) Pair(_ context.Context, link, _ string, _ func(string)) error {
+	if strings.Contains(link, "used-name") {
+		return phone.ErrNameInUse
+	}
+	return errors.New("The app cannot reach studio. Turn on Tailscale on this device, or join the same Wi-Fi network as studio.")
+}
+func (f *fixture) DeviceName() string                          { return "SM-X910" }
+func (f *fixture) Retry(string)                                {}
+func (f *fixture) Add(context.Context, string, string) error   { return nil }
+func (f *fixture) Forget(string) error                         { return nil }
+func (f *fixture) Mark(string, map[string]any) (string, error) { return "", nil }
+func (f *fixture) Dismiss(string, string) error                { return nil }
+func (f *fixture) Refresh()                                    {}
 func (f *fixture) Do(string, string, map[string]any) (map[string]any, error) {
 	return nil, nil
 }
@@ -155,20 +162,31 @@ func fixtures() *fixture {
 		{ID: "a2", Kind: dc.AttentionQuestion, Session: "api", Window: "w3", Harness: "codex", Name: "flaky-tests",
 			Summary: "Quarantine TestUploadRetry, or fix the race in the upload queue?", Since: ago(2 * time.Minute)},
 	}
-	devbox := phone.Machine{Name: "devbox", Addr: "devbox:22", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms"}}
+	devbox := phone.Machine{Name: "devbox", Addrs: []string{"devbox:22"}, Addr: "devbox:7420", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms"}}
 	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "/home/me/src/web"}, {Name: "api", Dir: "/home/me/src/api"}}, Up: true}
 	devbox.State.Inbox = appui.BuildInbox(devbox.State.Agents, devbox.State.Items)
 
-	laptop := phone.Machine{Name: "laptop", Addr: "laptop:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms"}}
+	laptop := phone.Machine{Name: "laptop", Addrs: []string{"192.168.1.20:22", "laptop.example.ts.net:22"}, Addr: "192.168.1.20:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms"}}
 	lagents := []dc.Agent{{Window: "w9", Session: "tuios", Name: "docs-sync", Harness: "gemini", State: dc.AgentWorking, StateAt: ago(65 * time.Second), Message: "Reading cmd/tuios/flags.go"}}
 	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "/home/me/dev/tuios"}}, Up: true}
 	laptop.State.Inbox = appui.BuildInbox(lagents, nil)
 
-	build := phone.Machine{Name: "build-01", Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms"}}
+	build := phone.Machine{Name: "build-01", Addrs: []string{"build-01:22"}, Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms"}}
 	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
 	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
 	build.State.Inbox = appui.BuildInbox(bagents, nil)
 	return &fixture{machines: []phone.Machine{devbox, laptop, build}}
+}
+
+func offline(m phone.Machine) phone.Machine {
+	m.Via, m.Addr, m.State.Up = "", "", false
+	m.Status = dc.TransportStatus{State: dc.TransportDown, Text: "Not connected"}
+	m.Advice = "Turn on Tailscale on this device, or join the same Wi-Fi network as laptop."
+	return m
+}
+
+func fakeCamera(c *ui.Context, _ func(string)) ui.Element {
+	return ui.Box(c).Background(ui.RGB(70, 74, 82))
 }
 
 type shot struct {
@@ -198,6 +216,18 @@ func main() {
 			log.Fatal(err)
 		}
 		tt.Frame()
+	}
+	machine := func(a *phone.App, f *fixture) {
+		a.SetTab(phone.TabMachines)
+		a.Open(phone.Route{Kind: 5, Machine: "laptop", Title: "laptop"}, false)
+	}
+	down := func(a *phone.App, f *fixture) {
+		f.machines[1] = offline(f.machines[1])
+		machine(a, f)
+	}
+	pair := func(a *phone.App, f *fixture) {
+		a.SetTab(phone.TabMachines)
+		a.Open(phone.Route{Kind: 3}, false)
 	}
 	shots := []shot{
 		{name: "phone-inbox", w: 393, h: 852},
@@ -263,6 +293,21 @@ func main() {
 			a.SetTab(phone.TabMachines)
 			a.Open(phone.Route{Kind: 4}, false)
 		}},
+		{name: "phone-machine", w: 393, h: 852, prep: machine},
+		{name: "phone-machine-down", w: 393, h: 852, prep: down},
+		{name: "phone-machines-down", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.machines[1] = offline(f.machines[1])
+			a.SetTab(phone.TabMachines)
+		}},
+		{name: "tablet-machine-down", w: 1280, h: 800, prep: down},
+		{name: "phone-pair", w: 393, h: 852, prep: pair},
+		{name: "phone-pair-landscape", w: 852, h: 393, prep: pair},
+		{name: "tablet-pair", w: 1280, h: 800, prep: pair},
+		{name: "tablet-pair-portrait", w: 800, h: 1280, prep: pair},
+		{name: "phone-pair-name", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?used-name") }},
+		{name: "tablet-pair-name", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?used-name") }},
+		{name: "phone-pair-unreachable", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?off") }},
+		{name: "tablet-settings", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-landscape", w: 852, h: 393, prep: pane},
 		{name: "fold-open", w: 841, h: 701, prep: pane},
@@ -287,7 +332,7 @@ func main() {
 			}
 			f := fixtures()
 			f.fold = sh.fold
-			app := phone.New(f, phone.Hooks{Version: "0.1.0"}, phone.Settings{Notifications: true})
+			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: fakeCamera}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }

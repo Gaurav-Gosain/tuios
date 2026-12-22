@@ -5547,6 +5547,24 @@ These agent commands have a section of their own elsewhere in this file:
 | `herdr <herdr arguments>` | tuios run through the `herdr` link that the daemon makes beside its socket, which every pane gets as `HERDR_BIN_PATH`. It answers herdr's command line (`pane`, `tab`, `workspace`, `agent`, `worktree`, `notification show`, `api snapshot`), so tools built for herdr work in a tuios pane: `"$HERDR_BIN_PATH" pane split --pane "$HERDR_PANE_ID" --direction right`. It prints herdr's JSON and uses herdr's exit codes. `tuios pane ...` and `tuios notification ...` answer the same two groups. See [herdr's command line](AGENT_STATE.md#herdrs-command-line) |
 | `tuios whoami` | Show the pane, session, grants, daemon and host this runs in, as the daemon sees them now, with the focused pane, the workspace shown and the attached clients, and the `TUIOS_*` variables that are out of date (`--json`). See [below](#tuios-whoami) |
 
+### `tuios quota`
+
+Show the weekly and short limits for active local agents across all sessions.
+Each row shows the percentage used, the reset time and the age of the reading.
+A plan can omit a limit or a reset time.
+
+TUIOS reads Codex session logs. It runs `claude -p /usage` for Claude Code and
+`agy usage` for Antigravity. It uses the daemon's account for each harness.
+The Agents view shows the same readings while it is open.
+TUIOS reads each limit again after 10 minutes at the earliest.
+A narrow terminal does not show the reset times.
+If a refresh fails, the previous reading keeps its original time.
+
+Use `tuios quota --json` to get the `quota` array.
+The `pane-usage` verb includes this array when you set `quota` to `true`.
+Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
+Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
+
 ### `tuios list-agents`
 
 List the agent panes of a session and what each one does: the state, the
@@ -6270,10 +6288,16 @@ is in use when:
   (`stdio-proxy --as NAME`).
 - It is the name of this machine.
 
+You can pair a device again, for example after you install the app again. When
+its name or its key is paired here already, the question has one more line,
+such as `Replaces: the pairing of phone`. Type `y` to remove the old key and
+its `[hosts]` table and to add the new ones. tuios keeps the old `allow` list
+when you do not give `--allow`. With `--yes`, tuios refuses the name instead.
+
 | Flag | What it does |
 |------|--------------|
 | `--name DEVICE` | The device name. It replaces the name the phone sends. Use letters, digits, dot, dash and underscore |
-| `--machine NAME` | The machine name in the code. The phone shows it. The default is the host name, up to the first dot |
+| `--machine NAME` | The machine name in the code. The phone shows it. The default is the tailnet name of this machine. Without a tailnet, it is the host name, up to the first dot |
 | `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. The default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
 | `--timeout D` | The time the code works. The default is 5 minutes. The maximum is 1 hour |
 | `--listen HOST:PORT` | Listen on this address. Port 0 picks a free port. Without it, tuios listens on each address in the code |
@@ -6318,8 +6342,8 @@ refuse it.
 The code stops when one phone pairs, when the time runs out, or after three
 wrong requests. A wrong request is a pairing request with a `mac` that does
 not match. A request that is not a pairing request gets an error and does not
-count. A key that is in the file already is refused. The key must be ECDSA
-P-256, Ed25519, or RSA with 3072 bits or more.
+count. A key that is in the file already, and that `tuios pair` did not add,
+is refused. The key must be ECDSA P-256, Ed25519, or RSA with 3072 bits or more.
 
 A request with a good `mac` from this machine, or from a machine in the
 `[hosts]` table, stops the pairing. A program on such a machine can read the

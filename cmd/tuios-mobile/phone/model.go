@@ -2,6 +2,7 @@ package phone
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -15,16 +16,51 @@ import (
 type Machine struct {
 	// Name is the computer's name, as the pairing code gave it.
 	Name string
-	// Addr is where the phone reaches it: an ssh address or a tuios:// URI.
-	Addr string
-	// Via names the transport in use: "tuios://" or "SSH".
-	Via    string
-	Status dc.TransportStatus
+	// Addrs are the addresses the phone knows for it, the one that worked
+	// last first: ssh addresses or a tuios:// URI.
+	Addrs []string
+	// Via names the transport in use, "tuios://" or "SSH", and Addr the
+	// address in use. Both are empty while the phone is not connected.
+	Via, Addr string
+	Status    dc.TransportStatus
+	// Advice says what to do about a failed connection, in plain words.
+	Advice string
 	State  appui.State
 }
 
 // Up reports whether the phone is connected to the machine.
 func (m Machine) Up() bool { return m.Status.State == dc.TransportUp }
+
+// Over is the transport and the address in use, or empty.
+func (m Machine) Over() string {
+	if !m.Up() || m.Via == "" {
+		return ""
+	}
+	if m.Addr == "" {
+		return m.Via
+	}
+	return m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+}
+
+// ErrNameInUse says that the computer has another device of this name.
+var ErrNameInUse = errors.New("Another device has this name on the machine. Give this device another name.")
+
+// DeviceName makes a name for a device out of s, such as its model: letters,
+// digits, dot, dash and underscore, with a letter or a digit first.
+func DeviceName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		alnum := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		switch {
+		case b.Len() >= 32:
+		case alnum, b.Len() > 0 && (r == '.' || r == '_' || r == '-'):
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	return strings.TrimRight(b.String(), "-._")
+}
 
 // Snapshot is what the screens show, read once a frame.
 type Snapshot struct {
@@ -73,8 +109,14 @@ type Backend interface {
 	// OpenPane starts showing a pane. changed runs after each change of
 	// its screen.
 	OpenPane(machine, session, window string, changed func()) Pane
-	// Pair adds a computer from a tuios://pair link.
-	Pair(ctx context.Context, link string, progress func(string)) error
+	// Pair adds a computer from a tuios://pair link. name is the name of
+	// this device there, and empty takes DeviceName. ErrNameInUse asks for
+	// another name.
+	Pair(ctx context.Context, link, name string, progress func(string)) error
+	// DeviceName is the name this device gives itself.
+	DeviceName() string
+	// Retry connects to a computer again now.
+	Retry(machine string)
 	// Add adds a computer by address and user, for a key added by hand.
 	Add(ctx context.Context, addr, user string) error
 	// Mark changes an Inbox item or an agent for the person, as the

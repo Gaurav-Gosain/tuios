@@ -1,0 +1,83 @@
+package session
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+)
+
+const (
+	memoryNotice     = "Low memory"
+	memoryNearlyFull = 85
+)
+
+func (d *Daemon) memoryMonitor() {
+	watchPressure(d.ctx, pressureHandler(d.attention, d.memorySummary))
+}
+
+func pressureHandler(a *attentionStore, summary func() string) func(bool) {
+	warned := false
+	return func(low bool) {
+		if low == warned {
+			return
+		}
+		if !low {
+			a.closeConfigNotice(memoryNotice)
+			warned = false
+			return
+		}
+		if msg := summary(); msg != "" {
+			a.noteConfigNotice(memoryNotice, msg)
+			warned = true
+		}
+	}
+}
+
+func (d *Daemon) memorySummary() string {
+	labels := map[string]string{}
+	active := false
+	for _, s := range d.manager.AllSessions() {
+		for _, w := range s.GetState().Windows {
+			if w.Host != "" {
+				continue
+			}
+			if isAgentWindow(w) {
+				if p := s.GetPTY(w.PTYID); p != nil && !p.IsExited() {
+					active = true
+				}
+			}
+			label := w.CustomName
+			if label == "" {
+				label = w.ID[:min(8, len(w.ID))]
+			}
+			labels[w.ID] = s.Name() + "/" + label
+		}
+	}
+	if !active {
+		return ""
+	}
+	if _, pct, ok := readMachineLoad(); ok && pct > 0 && pct < memoryNearlyFull {
+		return ""
+	}
+	return memoryMessage(d.readUsage(), labels)
+}
+
+func memoryMessage(rows []usageRow, labels map[string]string) string {
+	top := slices.Clone(rows)
+	slices.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
+	var panes []string
+	for _, r := range top {
+		if r.RSS <= 0 || len(panes) == 3 {
+			break
+		}
+		if name := labels[r.Window]; name != "" {
+			panes = append(panes, attentionText(name, 40)+" ("+units.Bytes(r.RSS)+")")
+		}
+	}
+	if len(panes) == 0 {
+		return "Memory is low. Check which programs use the most memory."
+	}
+	return "Memory is low. Check these panes: " + strings.Join(panes, ", ") + "."
+}

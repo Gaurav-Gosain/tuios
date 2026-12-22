@@ -3,6 +3,7 @@ package phone
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
@@ -189,18 +190,18 @@ func (a *App) decisionCard(c *ui.Context, s *Style, r Row, of int) {
 		})
 		s.Txt(c, title, fontCardT, s.Text).LetterSpacing(-0.3)
 		if cmd != "" {
-			s.Mono(c, cmd, appui.Font{Size: 13.5, Line: 20, Weight: 400}, s.Text2).Wrap().MaxLines(3)
+			s.Mono(c, cmd, appui.Font{Size: 13.5, Line: 20, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 		}
 		ui.Row(c).Gap(12).Padding(4, 0, 0, 0).Children(func() {
 			if s.Pill(c.Key("deny"), "Deny", btnSecondary, 48).Grow(1).Basis(0).Clicked() {
 				a.deny(r, "")
 			}
 			allow := "Allow"
-			if risky(r.Item) {
+			if reviewFirst(r.Item) {
 				allow = "Review"
 			}
 			if s.Pill(c.Key("allow"), allow, btnPrimary, 48).Grow(1).Basis(0).Clicked() {
-				if risky(r.Item) {
+				if reviewFirst(r.Item) {
 					a.OpenItem(r)
 				} else {
 					a.approve(r, false)
@@ -211,6 +212,17 @@ func (a *App) decisionCard(c *ui.Context, s *Style, r Row, of int) {
 	if card.Clicked() {
 		a.OpenItem(r)
 	}
+}
+
+const (
+	cardLines = 6
+	cardRunes = 150
+)
+
+func reviewFirst(it *dc.AttentionItem) bool {
+	_, cmd := Decision(it)
+	cut := strings.HasSuffix(cmd, "\u2026")
+	return risky(it) || cut || utf8.RuneCountInString(cmd) > cardRunes || strings.Count(cmd, "\n") > 1
 }
 
 func risky(it *dc.AttentionItem) bool { return it != nil && len(it.Risk) > 0 }
@@ -283,7 +295,7 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 	if el.LongPressed() || el.RightClicked() {
 		a.rowMenu(r)
 	}
-	if dx, _, ended := el.DragEnded(); ended && r.Item != nil && appui.Answerable(r.Item) && !risky(r.Item) {
+	if dx, _, ended := el.DragEnded(); ended && r.Item != nil && appui.Answerable(r.Item) && !reviewFirst(r.Item) {
 		switch a.gesture(gestureForSwipe(dx)) {
 		case actionInboxAllow:
 			a.approve(r, false)

@@ -41,6 +41,9 @@ func (a *App) paneGesture(r Route, g string) {
 }
 
 func (a *App) runAction(r Route, id string) {
+	if r.Kind == routeSession && a.stageFocus != nil && (id == actionCopy || id == actionPaste || id == actionCopyMode) {
+		r = *a.stageFocus
+	}
 	switch id {
 	case "":
 	case actionInbox:
@@ -60,7 +63,7 @@ func (a *App) runAction(r Route, id string) {
 	case actionPaste:
 		if p := a.panes[r.key()]; p != nil && a.clip != nil {
 			if txt := a.clip(); txt != "" {
-				p.Send(p.Term().Paste(txt))
+				pasteText(p, txt)
 			}
 		}
 	case actionSettings:
@@ -96,12 +99,16 @@ func (a *App) copySelection(p Pane) {
 }
 
 func (a *App) stepWindow(r Route, next bool) {
+	window := r.Window
+	if r.Kind == routeSession && a.stageFocus != nil {
+		window = a.stageFocus.Window
+	}
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		if err != nil || len(ws) < 2 {
 			return
 		}
-		i := slices.IndexFunc(ws, func(w windowRow) bool { return w.ID == r.Window })
+		i := slices.IndexFunc(ws, func(w windowRow) bool { return w.ID == window })
 		if next {
 			i = (i + 1) % len(ws)
 		} else {
@@ -146,6 +153,7 @@ func (a *App) replaceRoute(r, n Route) {
 		for i := range a.stack {
 			if a.stack[i].key() == r.key() && a.stack[i].Kind == r.Kind {
 				a.stack[i] = n
+				a.focusTerm = n.key()
 			}
 		}
 	}

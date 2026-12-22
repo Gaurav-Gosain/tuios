@@ -196,6 +196,14 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 		markMu.Unlock()
 	}
+	var direct *directAgent
+	if p.Protocol == "" {
+		direct = &directAgent{Program: command[0], Env: env}
+		if launch.harness != "" && d.agentMatcher.registry != nil {
+			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
+		}
+		onExit = d.agentExitHandler(sess)
+	}
 	win, bverr, err := d.addWindowFor(cs, "start-agent", sess, NewWindowOptions{
 		Title:       p.Name,
 		Name:        p.Name,
@@ -204,6 +212,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Workspace:   p.Workspace,
 		Focus:       p.Focus,
 		Command:     command,
+		direct:      direct,
 		Env:         env,
 		Grants:      grants,
 		modeChecked: true,
