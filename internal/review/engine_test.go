@@ -332,7 +332,6 @@ func TestEnginePromotesCountsOnlyFile(t *testing.T) {
 	if f := fileOf(t, d1, "c.txt"); !f.Truncated || f.Added != 1 || f.Removed != 1 || len(f.Hunks) != 0 {
 		t.Fatalf("first read c.txt = %+v, want truncated counts only", *f)
 	}
-	// Narrowing to c.txt promotes it from counts-only cache to full hunks.
 	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Limits: lim, Paths: []string{"c.txt"}, Engine: e}, true)
 }
 
@@ -365,7 +364,6 @@ func TestEngineDeletedCacheAndBlobEviction(t *testing.T) {
 	for range 3 {
 		compareWithGit(t, opt, true)
 	}
-	// Adding an untracked copy of the cached deleted file still pairs as a rename.
 	write(t, repo, "z_moved.txt", body)
 	d := compareWithGit(t, opt, true)
 	if f := fileOf(t, d, "z_moved.txt"); f.Status != StatusRenamed || f.OldPath != "a_del.txt" {

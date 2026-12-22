@@ -57,10 +57,6 @@ func runBenchGit(dir string, env []string, args ...string) error {
 	return nil
 }
 
-// buildLargeBenchRepo creates a deterministic git repository with 7910 changed
-// files across 100 directories: modified, untracked, deleted, renamed, binary
-// and large paged files. Every working file has its mtime backdated so cache
-// reuse is not blocked by racyGap.
 func buildLargeBenchRepo() (*benchRepo, error) {
 	tmp, err := os.MkdirTemp("", "tuios-review-bench-")
 	if err != nil {
@@ -122,7 +118,6 @@ func buildLargeBenchRepo() (*benchRepo, error) {
 		return os.WriteFile(filepath.Join(dir, rel), data, 0o644)
 	}
 
-	// Base commit files: modified + deleted + renamed + binary + paged.
 	for i := range numModified {
 		rel := fmt.Sprintf("pkg/d%02d/mod_%04d.go", i%numDirs, i)
 		if err := writeFile(rel, makeBody(i, 90+(i%40), false)); err != nil {
@@ -170,7 +165,6 @@ func buildLargeBenchRepo() (*benchRepo, error) {
 		return nil, err
 	}
 
-	// Apply working-tree changes totaling 7910 files.
 	oldTime := time.Now().Add(-10 * time.Second).Truncate(time.Second)
 	setOld := func(rel string) error {
 		return os.Chtimes(filepath.Join(dir, rel), oldTime, oldTime)
