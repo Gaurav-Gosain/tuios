@@ -277,14 +277,14 @@ func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
 }
 
 func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
-	d, _, _, id, _ := scopeFixture(t)
-	sess := d.manager.GetSession("a")
-	attributeHarness(t, sess, id, "codex")
+	d, _ := startTestDaemon(t)
+	// Keep the idle report fixed while only the terminal content changes.
+	// A shell prompt or the background detector would race the replay.
+	sess, id := bareSessionWithSilentWindow(t)
 	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
-	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=codex\x1b\\")
-	eventually(t, "idle report", 5*time.Second, func() bool {
-		return agentStateOf(t, sess, id) == AgentStateIdle
-	})
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
 	const review = clearScreen + "  Hooks need review\r\n› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won't run)\r\n  enter confirm · esc skip"
 	feedVT(t, pty, review)
 	w, outcome := d.waitAgentStart(sess, id, "codex", time.Second, true, false, nil)
