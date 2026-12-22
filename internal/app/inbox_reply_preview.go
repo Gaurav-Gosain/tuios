@@ -23,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 	"tuios.dev/shot/mosaic"
+	"tuios.dev/ui/kit"
 )
 
 const replyPreviewMax = 128
@@ -42,6 +43,7 @@ type previewKey struct {
 	kind       mosaic.Kind
 	ground     [4]uint32
 	fast       bool
+	edged      bool
 }
 
 type previewPicture struct {
@@ -50,6 +52,8 @@ type previewPicture struct {
 	file  string
 	sent  bool
 	w, h  int
+
+	margin int
 }
 
 func (pic *previewPicture) sendable() bool {
@@ -307,13 +311,21 @@ func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground 
 		if k.fast && dst.Opaque() {
 			return &previewPicture{png: fastPNG(dst), w: dst.Bounds().Dx(), h: dst.Bounds().Dy()}
 		}
+		margin := 0
+		if k.edged {
+			margin = max((w+k.cols-1)/k.cols, (h+k.rows-1)/k.rows) + 1
+			wide := image.NewRGBA(image.Rect(0, 0, w+2*margin, h+2*margin))
+			draw.Draw(wide, image.Rect(margin, margin, margin+w, margin+h), dst, image.Point{}, draw.Src)
+			kit.RepeatEdge(wide, image.Rect(margin, margin, margin+w, margin+h))
+			dst = wide
+		}
 		var b bytes.Buffer
 		if png.Encode(&b, dst) != nil {
 			return nil
 		}
 		out := make([]byte, b.Len())
 		copy(out, b.Bytes())
-		return &previewPicture{png: out, w: dst.Bounds().Dx(), h: dst.Bounds().Dy()}
+		return &previewPicture{png: out, w: w, h: h, margin: margin}
 	}
 	const pw, ph = 4, 8
 	dst := image.NewRGBA(image.Rect(0, 0, k.cols*pw, k.rows*ph))
@@ -504,7 +516,7 @@ func (p *replyPreview) shotPieces() []shotPiece {
 		}
 		if c := pl.crop; !c.Empty() {
 			piece.source = func(pix image.Image) image.Rectangle {
-				return quickLookCropRect(c, pix.Bounds().Dx(), pix.Bounds().Dy()).Add(pix.Bounds().Min)
+				return c.Add(pix.Bounds().Min)
 			}
 			piece.row, piece.rows = pl.y, pl.rows
 			piece.sub = image.Rect(0, 0, pl.cols, pl.rows)

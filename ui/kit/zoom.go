@@ -144,21 +144,167 @@ func (b ZoomBox) ViewOf(z *Zoom) ZoomView {
 // it is. ax and ay are screen pixels from the top left of the view. A scale
 // at or below the fit goes back to the fit, and ZoomTo reports false.
 func (b ZoomBox) ZoomTo(z *Zoom, s, ax, ay float64) bool {
+	v := b.ViewOf(z)
+	return b.ZoomAt(z, s, float64(v.X*b.CellW)+ax, float64(v.Y*b.CellH)+ay)
+}
+
+// ZoomAt is ZoomTo with bx and by in screen pixels from the top left of the
+// box. A point beside the picture counts as the nearest edge of it.
+func (b ZoomBox) ZoomAt(z *Zoom, s, bx, by float64) bool {
+	return b.zoomFrom(z, b.posOf(z), s, bx, by)
+}
+
+type zoomPos struct{ s, x, y float64 }
+
+func (b ZoomBox) posOf(z *Zoom) zoomPos {
+	s, x, y := b.Now(z)
+	v := b.View(s, x, y)
+	ox, oy := b.edge(s)
+	return zoomPos{s, ox - v.SrcX*s, oy - v.SrcY*s}
+}
+
+func (b ZoomBox) zoomFrom(z *Zoom, p zoomPos, s, bx, by float64) bool {
 	s = min(s, b.top())
 	if s <= b.FitScale()*1.001 {
 		z.Scale, z.X, z.Y = 0, 0, 0
 		return false
 	}
-	old, x, y := b.Now(z)
-	was := b.View(old, x, y)
-	px, py := was.SrcX+ax/old, was.SrcY+ay/old
-	next := b.View(s, 0, 0)
-	ax += float64((was.X - next.X) * b.CellW)
-	ay += float64((was.Y - next.Y) * b.CellH)
-	z.Scale = s
-	v := b.View(s, px-ax/s, py-ay/s)
-	z.X, z.Y = v.SrcX, v.SrcY
+	nx, ny := b.edge(s)
+	px, py := max(min((bx-p.x)/p.s, b.PicW), 0), max(min((by-p.y)/p.s, b.PicH), 0)
+	bx, by = p.x+px*p.s, p.y+py*p.s
+	v := b.View(s, px-(bx-nx)/s, py-(by-ny)/s)
+	z.Scale, z.X, z.Y = s, v.SrcX, v.SrcY
 	return true
+}
+
+func (p zoomPos) to(q zoomPos, s float64) zoomPos {
+	if p.s == q.s {
+		return q
+	}
+	t := (s - p.s) / (q.s - p.s)
+	return zoomPos{s, p.x + (q.x-p.x)*t, p.y + (q.y-p.y)*t}
+}
+
+func (p zoomPos) still(q zoomPos) (bx, by float64) {
+	t := p.s / (p.s - q.s)
+	return p.x + (q.x-p.x)*t, p.y + (q.y-p.y)*t
+}
+
+func (b ZoomBox) seen(p zoomPos) (x0, y0, x1, y1 float64) {
+	return max(-p.x/p.s, 0), max(-p.y/p.s, 0),
+		min((float64(b.Cols*b.CellW)-p.x)/p.s, b.PicW), min((float64(b.Rows*b.CellH)-p.y)/p.s, b.PicH)
+}
+
+func (b ZoomBox) edge(s float64) (x, y float64) {
+	return max(float64(b.Cols*b.CellW)-b.PicW*s, 0) / 2, max(float64(b.Rows*b.CellH)-b.PicH*s, 0) / 2
+}
+
+// ZoomCopy is a copy of the picture, or of a part of it, that a terminal
+// holds.
+type ZoomCopy struct {
+	// X, Y, SpanW and SpanH are the part of the picture in the copy, in
+	// picture pixels. A zero SpanW is the whole picture.
+	X, Y, SpanW, SpanH float64
+	// W and H are the size of that part in the copy, in the copy's pixels.
+	W, H int
+	// Margin is the transparent pixels on each side of it.
+	Margin int
+}
+
+// ZoomPlace is where a zoomed picture goes on a host that shows pixels.
+type ZoomPlace struct {
+	// X, Y, Cols and Rows are the cells it takes, from the top left of the
+	// box.
+	X, Y, Cols, Rows int
+	// Src is the part of the copy, margin included, that fills them.
+	Src image.Rectangle
+}
+
+// RepeatEdge copies the outer pixels of r one pixel outward. Some terminals
+// smooth a scaled picture over the edge of its source rectangle, so a copy
+// with a clear margin needs this to keep the edges of the picture sharp.
+func RepeatEdge(img *image.RGBA, r image.Rectangle) {
+	r = r.Intersect(img.Rect)
+	if r.Empty() {
+		return
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		if r.Min.X > img.Rect.Min.X {
+			i := img.PixOffset(r.Min.X, y)
+			copy(img.Pix[i-4:i], img.Pix[i:i+4])
+		}
+		if r.Max.X < img.Rect.Max.X {
+			i := img.PixOffset(r.Max.X-1, y)
+			copy(img.Pix[i+4:i+8], img.Pix[i:i+4])
+		}
+	}
+	x0, x1 := max(r.Min.X-1, img.Rect.Min.X), min(r.Max.X+1, img.Rect.Max.X)
+	row := func(to, from int) {
+		copy(img.Pix[img.PixOffset(x0, to):][:(x1-x0)*4], img.Pix[img.PixOffset(x0, from):][:(x1-x0)*4])
+	}
+	if r.Min.Y > img.Rect.Min.Y {
+		row(r.Min.Y-1, r.Min.Y)
+	}
+	if r.Max.Y < img.Rect.Max.Y {
+		row(r.Max.Y, r.Max.Y-1)
+	}
+}
+
+// Place is the cells that show z and the part of c that fills them. The
+// scale and the position are exact to one pixel of c: they do not snap to
+// cells. bx and by are the point that matters most, such as the pointer, in
+// screen pixels from the top left of the box: the rounding to whole pixels
+// of c is smallest there.
+//
+// A picture smaller than the box has edges inside a cell. The margin of c
+// fills the rest of that cell. A copy whose margin is too small loses the
+// part of the picture in its edge cells.
+func (b ZoomBox) Place(z *Zoom, c ZoomCopy, bx, by float64) ZoomPlace {
+	return b.placeAt(b.posOf(z), c, bx, by)
+}
+
+func (b ZoomBox) placeAt(p zoomPos, c ZoomCopy, bx, by float64) ZoomPlace {
+	if c.SpanW <= 0 || c.SpanH <= 0 {
+		c.X, c.Y, c.SpanW, c.SpanH = 0, 0, b.PicW, b.PicH
+	}
+	x0, x1, sx0, sx1 := placeAxis(b.Cols, b.CellW, p.s, p.x, b.PicW, c.X, c.SpanW, c.W, c.Margin, bx)
+	y0, y1, sy0, sy1 := placeAxis(b.Rows, b.CellH, p.s, p.y, b.PicH, c.Y, c.SpanH, c.H, c.Margin, by)
+	return ZoomPlace{X: x0, Y: y0, Cols: x1 - x0, Rows: y1 - y0, Src: image.Rect(sx0, sy0, sx1, sy1)}
+}
+
+func placeAxis(room, cell int, s, org, pic, part, span float64, n, margin int, at float64) (c0, c1, p0, p1 int) {
+	const eps = 1e-6
+	k := float64(n) / span
+	size := n + 2*margin
+	src := func(c int) float64 { return float64(margin) + k*((float64(c*cell)-org)/s-part) }
+	lo, hi := max(org/float64(cell), 0), min((org+pic*s)/float64(cell), float64(room))
+	c0, c1 = max(int(math.Floor(lo+eps)), 0), min(int(math.Ceil(hi-eps)), room)
+	if src(c0) < -0.5 {
+		c0 = int(math.Ceil(lo - eps))
+	}
+	if src(c1) > float64(size)+0.5 {
+		c1 = int(math.Floor(hi + eps))
+	}
+	if c1 <= c0 {
+		c0 = min(max(int((lo+hi)/2), 0), max(room-1, 0))
+		c1 = c0 + 1
+	}
+	e0, e1 := src(c0), src(c1)
+	t := min(max((at-float64(c0*cell))/float64((c1-c0)*cell), 0), 1)
+	best := math.Inf(1)
+	for _, i := range [2]float64{math.Floor(e0), math.Ceil(e0)} {
+		for _, j := range [2]float64{math.Floor(e1), math.Ceil(e1)} {
+			a, z := min(max(i, 0), float64(size-1)), min(max(j, 1), float64(size))
+			if z <= a {
+				z = a + 1
+			}
+			da, dz := a-e0, z-e1
+			if cost := math.Abs((1-t)*da+t*dz) + (math.Abs(da)+math.Abs(dz))/8; cost < best {
+				best, p0, p1 = cost, int(a), int(z)
+			}
+		}
+	}
+	return c0, c1, p0, p1
 }
 
 // Center is the middle of the view of z, in screen pixels from the view's

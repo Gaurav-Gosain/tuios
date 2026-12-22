@@ -30,6 +30,7 @@ type ckImageView struct {
 	box                          overlay.Rect
 	cols, rows                   int
 	mode                         composer.PreviewMode
+	boxX, boxY                   int
 	placeX, plcY                 int
 	zoom                         picZoom
 	fitCols, fitRows             int
@@ -160,8 +161,8 @@ func (m *OS) cockpitImageWheel(x, y int, up bool) {
 	if !ok || !v.box.Contains(x, y) {
 		return
 	}
-	ax, ay := (float64(x-v.placeX)+0.5)*float64(g.CellW), (float64(y-v.plcY)+0.5)*float64(g.CellH)
-	if !g.Wheel(&v.zoom.Zoom, ax, ay, up) {
+	bx, by := (float64(x-v.boxX)+0.5)*float64(g.CellW), (float64(y-v.boxY)+0.5)*float64(g.CellH)
+	if !g.wheel(&v.zoom, bx, by, up) {
 		v.zoom = picZoom{}
 	}
 	m.cockpitTouch()
@@ -340,15 +341,22 @@ func (m *OS) cockpitImageLayout(w, h, top int) {
 	cols, rows := ckFitBox(img, maxCols, maxRows, float64(ch)/float64(cw), 1)
 	px, py := margin+(w-2*margin-cols)/2, ay+(ah-rows)/2
 	v.fitCols, v.fitRows = cols, rows
+	v.boxX, v.boxY = margin+2, top+ay+1
 	v.key, v.crop = pixelsKey(img, cols, rows), image.Rectangle{}
 	v.phCols, v.phRows, v.phCol, v.phRow = cols, rows, 0, 0
 	if g, ok := m.cockpitImageGeom(w, h); ok && v.zoom.Scale > 0 {
 		s := v.zoom.Scale
 		zv, cx, cy := g.view(s, v.zoom.X, v.zoom.Y)
-		px, py, cols, rows = margin+1+zv.x, ay+zv.y, zv.cols, zv.rows
 		if v.zoom.heldOK && v.zoom.held.sum == v.key.sum {
 			v.key = v.zoom.held
 		}
+		if !v.ph {
+			p := m.replyPreviewer()
+			p.mu.Lock()
+			zv = g.place(&v.zoom, p.pics[v.key])
+			p.mu.Unlock()
+		}
+		px, py, cols, rows = margin+1+zv.x, ay+zv.y, zv.cols, zv.rows
 		if v.ph {
 			v.phCols, v.phRows = max(int(g.PicW*s/float64(cw)+0.5), cols), max(int(g.PicH*s/float64(ch)+0.5), rows)
 			v.phCol = max(min(int(cx*s/float64(cw)+0.5), v.phCols-cols), 0)
@@ -394,6 +402,7 @@ func (m *OS) cockpitImageSharp() tea.Cmd {
 	}
 	img := v.imgs[v.idx]
 	want := quickLookZoomKey(g, v.zoom.Scale, img, v.fitCols, v.fitRows)
+	want.edged = !v.ph
 	if want == v.zoom.held && v.zoom.heldOK {
 		return nil
 	}

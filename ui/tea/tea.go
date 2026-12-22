@@ -41,6 +41,7 @@ type Host struct {
 
 	content string
 	images  []bt.Image
+	kitty   kittyHost
 	out     []byte
 	drawn   bool
 	rows    [][]byte
@@ -64,6 +65,7 @@ func NewHost(w, h int, t *token.Fitted) *Host {
 
 // Resize changes the frame size. Every row repaints.
 func (h *Host) Resize(w, hh int) {
+	h.kitty.redraw()
 	h.Frame.Buf.Resize(w, hh)
 	h.Frame.Buf.TouchAll()
 }
@@ -92,6 +94,8 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
 	case bt.ClipboardMsg:
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.ResumeMsg:
+		h.kitty.redraw()
 	case bt.FocusMsg:
 		h.Frame.Clock.Unfocused = false
 		return ui.Event{Kind: ui.FocusEvent}, true
@@ -201,32 +205,42 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	if h.Link != nil {
 		h.Link.End(f)
 	}
-	if h.encode(f.Buf) {
+	rows := h.encode(f.Buf)
+	if rows > 0 {
 		h.content = string(h.out)
 	}
-	h.images = pictures(h.images[:0], f)
+	extra := h.pictures()
+	if again := h.kitty.settle(rows); extra == nil {
+		extra = again
+	} else if again != nil {
+		extra = bt.Batch(extra, again)
+	}
 	f.Buf.ClearDirty()
-	shape := h.pointerShape()
+	if shape := h.pointerShape(); extra == nil {
+		extra = shape
+	} else if shape != nil {
+		extra = bt.Batch(extra, shape)
+	}
 	if !ok {
-		return shape
+		return extra
 	}
 	tick := bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
-	if shape == nil {
+	if extra == nil {
 		return tick
 	}
-	return bt.Batch(shape, tick)
+	return bt.Batch(extra, tick)
 }
 
-func (h *Host) encode(b *cell.Buffer) bool {
+func (h *Host) encode(b *cell.Buffer) int {
 	full := !h.drawn || b.W != h.w || b.H != h.hh || b.Tab != h.tab || b.Tab.Gen() != h.gen
 	if full {
 		h.drawn, h.w, h.hh, h.tab, h.gen = true, b.W, b.H, b.Tab, b.Tab.Gen()
 		h.prev = slices.Grow(h.prev[:0], len(b.Cells))[:len(b.Cells)]
 		h.rows = slices.Grow(h.rows[:0], b.H)[:b.H]
 	} else if b.DirtyRows() == 0 {
-		return false
+		return 0
 	}
-	changed := full
+	changed := 0
 	for y := range b.H {
 		if !full && !b.IsDirty(y) {
 			continue
@@ -237,10 +251,10 @@ func (h *Host) encode(b *cell.Buffer) bool {
 		}
 		copy(old, row)
 		h.rows[y] = encodeRow(h.rows[y][:0], b, y)
-		changed = true
+		changed++
 	}
-	if !changed {
-		return false
+	if changed == 0 && !full {
+		return 0
 	}
 	h.out = h.out[:0]
 	for y, r := range h.rows {
@@ -249,7 +263,7 @@ func (h *Host) encode(b *cell.Buffer) bool {
 		}
 		h.out = append(h.out, r...)
 	}
-	return true
+	return max(changed, 1)
 }
 
 func sameCells(a, b []cell.Cell) bool {
