@@ -194,6 +194,7 @@ func (c *Client) Close() error {
 	if conn != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 	}
+	c.failPending()
 	c.cleanup()
 	return nil
 }
@@ -685,7 +686,7 @@ func (c *Client) call(ctx context.Context, verb string, params any, id uint64) (
 	select {
 	case r, ok := <-ch:
 		if !ok {
-			return nil, ErrLost
+			return nil, c.lostOrClosed()
 		}
 		return verbAnswer(r)
 	case <-ctx.Done():
@@ -694,6 +695,15 @@ func (c *Client) call(ctx context.Context, verb string, params any, id uint64) (
 		c.pmu.Unlock()
 		return nil, errfmt.Errorf("%s did not answer in time over TRP: %w", verb, ctx.Err())
 	}
+}
+
+func (c *Client) lostOrClosed() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if errors.Is(c.err, ErrClosed) {
+		return ErrClosed
+	}
+	return ErrLost
 }
 
 func verbAnswer(r *msg.VerbResult) (json.RawMessage, error) {
