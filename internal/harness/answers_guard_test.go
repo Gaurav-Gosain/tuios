@@ -485,3 +485,15 @@ func TestAntigravityChecksRowBeforeAmend(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+func TestGooseReasonAloneDoesNotIdentifyTheTool(t *testing.T) {
+	reg := bundledRegistry(t)
+	rows := []string{"Reason: the command changes files.", "◆  Do you allow this tool call?", "│  ● Allow", "│  ○ Deny", "│  ○ Cancel", "└"}
+	if p, ok := reg.PanePrompt("goose", rows); !ok || p.Answerable() {
+		t.Fatalf("expected a prompt without actions, got %v", p.Actions())
+	}
+	rows = append([]string{"command: touch sample.txt"}, rows...)
+	if p, ok := reg.PanePrompt("goose", rows); !ok || !p.Answerable() {
+		t.Fatal("visible command needs an answer")
+	}
+}

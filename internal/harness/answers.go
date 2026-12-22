@@ -43,14 +43,15 @@ type Prompt struct {
 	// empty when none are there.
 	Options []Option
 
-	screen  []string
-	answers *harness.Answers
-	menu    *agentMenu
+	identity []string
+	question []string
+	answers  *harness.Answers
+	menu     *agentMenu
 }
 
 func (p Prompt) IdentityLines() []string {
-	if p.screen != nil {
-		return p.screen
+	if p.identity != nil {
+		return p.identity
 	}
 	return p.Lines
 }
@@ -263,6 +264,7 @@ func (r *Registry) PanePrompt(id string, rows []string) (Prompt, bool) {
 			lines = append(lines, s)
 		}
 	}
+	lines = DialogRows(id, lines)
 	tail := lines[max(0, len(lines)-r.ScreenLines(id)):]
 	return r.screenPrompt(id, tail, lines, rows)
 }
@@ -274,7 +276,7 @@ func (r *Registry) PanePrompt(id string, rows []string) (Prompt, bool) {
 // when no needs_input rule is the best match: the pane shows no prompt these
 // rules can read.
 func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool) {
-	return r.screenPrompt(id, tail, context, context)
+	return r.screenPrompt(id, DialogRows(id, tail), DialogRows(id, context), context)
 }
 
 func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prompt, bool) {
@@ -293,7 +295,26 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 		}
 		context = lines
 	}
+	answers := &rl.Answers
+	bounded := false
+	if rl.Show == harness.ShowDialog {
+		if inside, ok := r.RuleDialog(id, rule, tail); ok {
+			lines, context, bounded = inside, inside, true
+		} else {
+			answers = nil
+		}
+	}
 	options, first := parseOptions(context)
+	if !bounded {
+		var start int
+		start, bounded = dialogStart(m.ID, context, first)
+		context = context[start:]
+		if first >= start {
+			first -= start
+		} else if first >= 0 {
+			options, first = nil, -1
+		}
+	}
 	if first >= 0 {
 		start := max(first-linesAboveOptions, 0)
 		if (m.ID == "codex" || m.ID == "claude-code") && rl.Asks == harness.AsksTool {
@@ -309,20 +330,12 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 			lines = context[start:]
 		}
 	}
-	answers := &rl.Answers
-	if rl.Show == harness.ShowDialog {
-		if inside, ok := r.RuleDialog(id, rule, tail); ok {
-			lines = inside
-		} else {
-			answers = nil
-		}
-	}
 	msg := r.RulePrompt(id, rule, tail)
 	if msg == "" {
 		msg = r.RuleMessage(id, rule)
 	}
 	p := Prompt{
-		screen:      screen,
+		identity:    identityRows(m.ID, context, first),
 		Source:      PromptSourceScreen,
 		Rule:        rule,
 		Kind:        r.RuleKind(id, rule),
@@ -333,10 +346,16 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 		Options:     options,
 		answers:     answers,
 	}
+	if bounded {
+		p.question = p.identity
+		if first >= 0 {
+			p.question = p.identity[:first]
+		}
+	}
 	if len(options) > 9 || untrustedPrompt(screen) {
 		return p.WithoutAnswers(), true
 	}
-	p.readDialog(m.ID, context, first)
+	p.readDialog(m.ID, context, first, screen)
 	return p, true
 }
 

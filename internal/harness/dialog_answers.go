@@ -30,7 +30,7 @@ func (p Prompt) TextEditor() bool {
 	return p.menu != nil && p.menu.editing
 }
 
-func (p *Prompt) readDialog(id string, lines []string, first int) {
+func (p *Prompt) readDialog(id string, lines []string, first int, screen []string) {
 	if len(lines) == 0 {
 		p.answers = nil
 		return
@@ -59,7 +59,7 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 		}
 	case "pi", "cline":
 		if p.answers.Choose != "" {
-			p.readSelector(id, lines)
+			p.readSelector(id, lines, screen)
 		}
 	case "kimi", "hermes", "vibe":
 		if p.Kind == PromptKindQuestion && p.answers.Choose == ChooseDigit {
@@ -344,7 +344,7 @@ func rowMovement(from, to int) string {
 	return strings.Repeat("\x1b[A", from-to)
 }
 
-func (p *Prompt) readSelector(id string, lines []string) {
+func (p *Prompt) readSelector(id string, lines, rows []string) {
 	a := p.answers
 	p.answers = nil
 	p.Options = nil
@@ -371,7 +371,6 @@ func (p *Prompt) readSelector(id string, lines []string) {
 		start--
 	}
 	if id == "pi" {
-		rows := p.screen
 		for i, line := range slices.Backward(rows) {
 			if !strings.HasPrefix(strings.TrimSpace(line), footer) {
 				continue
@@ -431,7 +430,7 @@ func (p *Prompt) readGoose(lines []string) {
 	a := p.answers
 	p.answers = nil
 	end := len(lines) - 1
-	if strings.TrimSpace(lines[end]) != "└" {
+	if p.question == nil || strings.TrimSpace(lines[end]) != "└" {
 		return
 	}
 	start := end

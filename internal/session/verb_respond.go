@@ -152,7 +152,11 @@ func promptID(w WindowState, hid string, p harness.Prompt) string {
 	put(strconv.FormatInt(w.AgentStateAt, 10))
 	put(hid)
 	put(p.Source)
-	put(strconv.Itoa(p.Rule))
+	if !p.FolderTrust {
+		put(strconv.Itoa(p.Rule))
+	} else {
+		put("folder trust")
+	}
 	for _, l := range p.IdentityLines() {
 		put(l)
 	}
@@ -454,6 +458,10 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if !current.found || current.id != look.id || !current.prompt.Answerable() {
 		return nil, promptChangedError(look.window, "The prompt changed. Check the pane.")
 	}
+	fresh, resolveErr := current.prompt.Resolve(p.Action, p.Value)
+	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
+		return nil, promptChangedError(look.window, "The selection changed. Check the pane.")
+	}
 	if len(reply.Move) > 0 {
 		if _, err := pty.Write(reply.Move); err != nil {
 			return nil, promptWriteError(err)
@@ -550,7 +558,7 @@ func (d *Daemon) waitPromptAnswered(sess *Session, windowID string, answered pro
 	var promptGoneAt time.Time
 	for {
 		look, verr := d.readPrompt(sess, windowID, true)
-		same := look.found && (answered.sameMenu(look) || look.prompt.Source == answered.prompt.Source && slices.Equal(look.prompt.IdentityLines(), answered.prompt.IdentityLines()))
+		same := look.found && answered.prompt.SameQuestion(look.prompt)
 		if same {
 			promptGoneAt = time.Time{}
 		}

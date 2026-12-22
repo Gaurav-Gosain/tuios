@@ -16,7 +16,7 @@ func screenVerdict(pty *PTY, hid string, reg *harness.Registry) (v agentVerdict,
 	if lines <= 0 {
 		return agentVerdict{}, false
 	}
-	tail := pty.tailText(lines)
+	tail := harness.DialogRows(hid, pty.tailText(lines))
 	if len(tail) == 0 {
 		return agentVerdict{}, false
 	}
