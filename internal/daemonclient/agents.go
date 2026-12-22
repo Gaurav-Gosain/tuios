@@ -311,7 +311,7 @@ func (r *Remote) Decide(it AttentionItem, a ApprovalReply) error {
 		return err
 	}
 	if out.Applied != nil && !*out.Applied && out.Decision == a.Decision && a.Message != "" {
-		return errors.New("Someone already answered. The daemon did not send your message.")
+		return errors.New("Someone already answered. The daemon did not send your message.") //nolint:staticcheck // ST1005: the screen shows these sentences as they are
 	}
 	return answerStands(out.Applied, out.Decision, out.Reason, a.Decision)
 }
