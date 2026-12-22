@@ -4108,8 +4108,9 @@ ready_timeout = 180000
   `tuios review`, review-stage, fan compare and `tuios fan diff`, which never
   read such a file: review lists it as not read. Reading one would copy it
   into the repository's object store, and through a clean filter such as Git
-  LFS's into that store too, on every read. The daemon reads these at start
-  and again when the file changes. See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints).
+  LFS's into that store too, on every read. Review never reads a file larger
+  than 50 MB, tracked or not, whatever this limit is. The daemon reads these at
+  start and again when the file changes. See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints).
 
 One rail option goes with them: [`appearance.sidebar.agent_rest_fold`](config-options.md#appearance.sidebar.agent_rest_fold), how long
 an agent row rests (idle, unknown, or done and already seen) before the rail

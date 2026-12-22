@@ -5257,7 +5257,11 @@ left out, is written as a git tree through a temporary copy of the worktree's
 index, so its index, its files and what the agent staged are not changed.
 An untracked file larger than `[agents.checkpoints] max_untracked_mb` is left
 out of the tree and never read; it is listed with status `U`, `skipped` true
-and no counts or hunks. Every git call of one diff together is bounded at 10 seconds (`git_failed`
+and no counts or hunks. A tracked file is listed the same way, with its own
+status, when one side of it is larger than 50 MB or has more than 2000000
+lines, when the changed files together are larger than 512 MB, or when the two
+sides take longer than 5 seconds to compare.
+`skip_reason` says which limit it is past. Every git call of one diff together is bounded at 10 seconds (`git_failed`
 past it). [AGENT_STATE.md](AGENT_STATE.md#reviewing-an-agents-changes) has the
 whole contract.
 
@@ -5275,7 +5279,8 @@ the diff is of the repository that holds it. It has no `notes`, and its
 `session` and `window` are empty. It takes no `against` and no `index`. The
 Files view reads its git marks this way. Only a caller on this machine may
 give `dir`. A link is `forbidden`, and so is a pane without `admin`, which
-names a pane of its session instead. A folder in no repository is
+names a pane of its session instead. A connection restricted to its own session
+is `forbidden` too. A folder in no repository is
 `not_repo`.
 
 ```json

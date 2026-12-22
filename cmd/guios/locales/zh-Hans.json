@@ -763,6 +763,7 @@
   "cockpitQueuedFor": "已排队等待 {name}。它空闲时会收到。",
   "cockpitSendNotes": "把备注发给代理",
   "cockpitDiffCut": "未显示 {count} 行更改：此视图中的行数过多。",
+  "cockpitNotRead": "未读取：{reason}",
   "tmlNotDrawn": "guios 还不能显示 {kind}。",
   "tmlAllow": "允许",
   "tmlDoNotRun": "不运行",

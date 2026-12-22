@@ -310,7 +310,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 	case e.file == nil:
 		info("No longer changed. Its notes are kept until you resolve them with x.")
 	case e.file.Skipped:
-		info("Untracked and larger than max_untracked_mb, so it was not read.")
+		info("Not read: " + reviewText(e.file.WhySkipped()) + ".")
 	case e.file.Binary:
 		info("Binary file, " + reviewFileCounts(*r, *e) + ". No text is shown.")
 	case e.file.Truncated:

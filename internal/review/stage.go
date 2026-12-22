@@ -82,7 +82,7 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 			return nil, err
 		}
 	}
-	common := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
+	common := []string{"-c", "core.quotePath=false", "-c", bigFileThreshold, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
 	out, err := git(ctx, dir, nil, append(append([]string{}, common...), "--raw", "--numstat", "-z", opt.Base.SHA, tree, "--")...)
 	if err != nil {
 		return nil, err

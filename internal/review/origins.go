@@ -48,7 +48,7 @@ type OriginDiffs func(ctx context.Context, from, to string, paths []string) (str
 // StepDiff is the diff of one step, as Origins reads it: no context, no
 // rename detection, so a moved file is one removed and one added.
 func StepDiff(ctx context.Context, dir, from, to string, paths []string) (string, error) {
-	args := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames", "-U0", from, to}
+	args := []string{"-c", "core.quotePath=false", "-c", bigFileThreshold, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames", "-U0", from, to}
 	return git(ctx, dir, nil, append(args, pathspec(paths)...)...)
 }
 
@@ -60,7 +60,9 @@ func StepDiff(ctx context.Context, dir, from, to string, paths []string) (string
 func Origins(ctx context.Context, files []File, steps []OriginStep, read OriginDiffs, last int) error {
 	var paths []string
 	for _, f := range files {
-		paths = append(paths, f.Path)
+		if !f.Skipped && !f.Binary && !f.Truncated {
+			paths = append(paths, f.Path)
+		}
 	}
 	if len(paths) == 0 {
 		return nil
@@ -139,7 +141,7 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 		case strings.HasPrefix(line, "diff --git "):
 			flush()
 		case strings.HasPrefix(line, "--- "):
-			old = strings.TrimPrefix(strings.TrimPrefix(line, "--- "), "a/")
+			old = stepPath("a/", strings.TrimPrefix(line, "--- "))
 		case strings.HasPrefix(line, "+++ "):
 			p := strings.TrimPrefix(line, "+++ ")
 			if p == "/dev/null" {
@@ -147,7 +149,7 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 				path = ""
 				continue
 			}
-			path = strings.TrimPrefix(p, "b/")
+			path = stepPath("b/", p)
 		case strings.HasPrefix(line, "@@ "):
 			if h, ok := parseStepHunk(line); ok {
 				hunks = append(hunks, h)
@@ -157,6 +159,23 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 		}
 	}
 	flush()
+}
+
+func stepName(prefix, path string) string {
+	if strings.ContainsFunc(path, func(r rune) bool { return r < ' ' || r == 0x7f || r == '"' || r == '\\' }) {
+		return strconv.Quote(prefix + path)
+	}
+	return prefix + path
+}
+
+func stepPath(prefix, name string) string {
+	name = strings.TrimSuffix(name, "\t")
+	if strings.HasPrefix(name, "\"") {
+		if plain, err := strconv.Unquote(name); err == nil {
+			name = plain
+		}
+	}
+	return strings.TrimPrefix(name, prefix)
 }
 
 func moveOwners(own map[int]owner, hunks []stepHunk, added []owner) map[int]owner {

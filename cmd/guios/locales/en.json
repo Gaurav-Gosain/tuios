@@ -1554,6 +1554,7 @@
   "cockpitQueuedFor": "Queued for {name}. It gets it when it rests.",
   "cockpitSendNotes": "Send notes to the agent",
   "cockpitDiffCut": "{count, plural, one {# changed line is not shown: too many for this view.} other {# changed lines are not shown: too many for this view.}}",
+  "cockpitNotRead": "Not read: {reason}.",
   "tmlNotDrawn": "guios does not draw a {kind} yet.",
   "tmlAllow": "Allow",
   "tmlDoNotRun": "Do not run",

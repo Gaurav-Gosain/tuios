@@ -43,14 +43,25 @@ func Diff(a, b []string) []Op {
 
 // Changes marks which lines of a are removed and which lines of b are added.
 func Changes(a, b []string) (removed, added []bool) {
+	removed, added, _ = ChangesUntil(a, b, nil)
+	return removed, added
+}
+
+// ChangesUntil is Changes for texts that may take long to compare. It asks
+// stop now and then while it works, and gives up with ok false when stop
+// reports true. The marks are then not a script. A nil stop never gives up.
+func ChangesUntil(a, b []string, stop func() bool) (removed, added []bool, ok bool) {
 	ids := make(map[string]int32, len(a)+len(b))
 	ha, hb := number(ids, a), number(ids, b)
 	removed, added = make([]bool, len(a)), make([]bool, len(b))
-	d := &differ{a: ha, b: hb, ra: removed, rb: added}
+	d := &differ{a: ha, b: hb, ra: removed, rb: added, stop: stop}
 	d.compare(0, len(ha), 0, len(hb), false)
+	if d.stopped {
+		return removed, added, false
+	}
 	compact(ha, removed, added, blanks(a))
 	compact(hb, added, removed, blanks(b))
-	return removed, added
+	return removed, added, true
 }
 
 // Script turns the marks of Changes into an edit script.
@@ -95,6 +106,17 @@ type differ struct {
 	kvdf, kvdb []int
 	off        int
 	maxCost    int
+	stop       func() bool
+	stopped    bool
+}
+
+const stopEvery = 16
+
+func (d *differ) mustStop() bool {
+	if !d.stopped && d.stop != nil {
+		d.stopped = d.stop()
+	}
+	return d.stopped
 }
 
 func (d *differ) compare(aLo, aHi, bLo, bHi int, needMin bool) {
@@ -118,10 +140,16 @@ func (d *differ) compare(aLo, aHi, bLo, bHi int, needMin bool) {
 		}
 		return
 	}
-	if (aHi-aLo)+(bHi-bLo) >= patienceMin && d.anchored(aLo, aHi, bLo, bHi) {
+	if d.stopped {
+		return
+	}
+	if (aHi-aLo)+(bHi-bLo) >= patienceMin && (d.mustStop() || d.anchored(aLo, aHi, bLo, bHi)) {
 		return
 	}
 	x, y, minLo, minHi := d.split(aLo, aHi, bLo, bHi, needMin)
+	if d.stopped {
+		return
+	}
 	d.compare(aLo, x, bLo, y, minLo)
 	d.compare(x, aHi, y, bHi, minHi)
 }
@@ -217,6 +245,9 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 	*kb(bmid) = lim1
 	const far = int(^uint(0) >> 1)
 	for ec := 1; ; ec++ {
+		if ec%stopEvery == 0 && d.mustStop() {
+			return off1, off2, false, false
+		}
 		if fmin > dmin {
 			fmin--
 			*kf(fmin - 1) = -1
