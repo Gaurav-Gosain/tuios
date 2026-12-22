@@ -488,7 +488,9 @@ the dock, for example "Port 8888 is open in build-shell."
 - tuios sees ports that listen on 0.0.0.0, ::, 127.0.0.1 or ::1, from 1 to
   32767.
 - `port_detect = "forward"` forwards a port of another machine at once. The
-  message shows the local address, with Open in browser and Stop.
+  message shows the local address, with Open in browser and Stop. tuios
+  forwards at most 16 ports of one machine this way. It offers the next ones.
+- tuios shows at most 10 of these messages for one other machine in a minute.
 - `port_detect = "off"` turns the messages off.
 
 ```toml

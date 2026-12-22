@@ -21,6 +21,7 @@ const (
 	portWatchRemoteEvery = 15 * time.Second
 	portWatchRemoteCall  = 5 * time.Second
 	portWatchMaxPort     = 32767
+	portWatchMaxFar      = 64
 	portWatchMaxPanes    = 4096
 )
 
@@ -386,8 +387,8 @@ func farPanePorts(ctx context.Context, rp *remotePane) ([]listenHit, error) {
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return nil, err
 	}
-	hits := make([]listenHit, 0, len(res.Ports))
-	for _, p := range res.Ports {
+	hits := make([]listenHit, 0, min(len(res.Ports), portWatchMaxFar))
+	for _, p := range res.Ports[:min(len(res.Ports), portWatchMaxFar)] {
 		hits = append(hits, listenHit{port: p.Port, addr: p.Addr, comm: p.Comm})
 	}
 	return hits, nil
