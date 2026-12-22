@@ -96,7 +96,7 @@ func (t *Term) HasSelection() bool {
 	return t.selOn
 }
 
-// SelectedText is the selection's text, rows joined by newlines with their
+// SelectedText is the selection's text, logical lines joined by newlines with their
 // trailing blanks cut. A row that went out of the scrollback reads empty.
 func (t *Term) SelectedText() string {
 	t.mu.Lock()
@@ -115,11 +115,16 @@ func (t *Term) SelectedText() string {
 		if row == to.Row {
 			z = min(to.Col+1, len(cells))
 		}
-		if row > from.Row {
-			b.WriteByte('\n')
-		}
+		wrap := row < to.Row && t.wrappedLocked(row)
 		if a < z {
-			b.WriteString(strings.TrimRight(strings.Join(cells[a:z], ""), " "))
+			text := strings.Join(cells[a:z], "")
+			if !wrap {
+				text = strings.TrimRight(text, " ")
+			}
+			b.WriteString(text)
+		}
+		if row < to.Row && !wrap {
+			b.WriteByte('\n')
 		}
 	}
 	return b.String()

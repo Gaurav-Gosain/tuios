@@ -35,18 +35,22 @@ func chordOf(ev ui.InputEvent) string {
 	return appui.ChordOf(ev.Mods&ui.Ctrl != 0, ev.Mods&ui.Alt != 0, ev.Mods&ui.Shift != 0, name)
 }
 
-func chordAction(ev ui.InputEvent) string {
+func (a *App) chordAction(ev ui.InputEvent) string {
 	if ev.Kind != ui.InputKeyDown {
 		return ""
 	}
-	return appui.ChordAction(appui.DefaultChords, chordOf(ev))
+	k := chordOf(ev)
+	if a.Set.DisabledShortcuts[k] {
+		return ""
+	}
+	return appui.ChordAction(appui.DefaultChords, k)
 }
 
 func (a *App) chords(c *ui.Context) {
 	for id, keys := range appui.DefaultChords {
 		for _, k := range keys {
 			mods, key, ok := parseChord(k)
-			if !ok {
+			if !ok || a.Set.DisabledShortcuts[k] {
 				continue
 			}
 			c.OnWindowShortcut(mods, key, func() { a.runAction(a.chordRoute(), id) })
