@@ -644,12 +644,7 @@ func (a *App) ckSelectedAgent() (client.Agent, bool) {
 }
 
 func (a *App) goToAgent(ag client.Agent) {
-	var s *proto.Session
-	for i := range a.st.Sessions {
-		if t := &a.st.Sessions[i]; (t.Name == ag.Session || t.ID == ag.Session) && !a.hostOf(t.ID).remote() {
-			s = t
-		}
-	}
+	s := a.localSession(ag.Session)
 	if s == nil {
 		a.toast(locales.CockpitNoPane())
 		return

@@ -600,7 +600,7 @@ func (c *Client) sessionNamed(name, id string) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 	for _, s := range st.Sessions {
-		if s.ID == id || s.Name == name {
+		if s.ID == id || name != "" && c.SessionName(s.ID) == name {
 			return s, nil
 		}
 	}

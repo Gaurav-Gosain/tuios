@@ -64,3 +64,28 @@ func TestQueuedReplyLeavesTheCardWhole(t *testing.T) {
 		})
 	}
 }
+
+func TestChangesShowsApprovalAction(t *testing.T) {
+	ag := client.Agent{Session: "agents", Window: "w1", Name: "review"}
+	a := &App{hosts: []*host{{conn: connConnecting}}}
+	a.usage = &usageView{panes: map[string]*paneUsage{usageKey(ag.Session, ag.Window): {}}}
+	ck := &a.ck
+	ck.agents = []client.Agent{ag}
+	ck.items = []daemonclient.AttentionItem{{ID: "i1", Kind: daemonclient.AttentionApproval, Session: ag.Session, Window: ag.Window, Name: ag.Name, Summary: "Check the export"}}
+	ck.rows = []ckRow{{kind: ckRowAgent, group: ckNeeds, agent: 0, item: &ck.items[0], key: "a:" + ag.Key()}}
+	ck.sel, ck.tab = ck.rows[0].key, tabChanges
+	ck.peek = &ckPeek{window: ag.Window}
+	tester := ui.NewTester(func(c *ui.Context) {
+		fc := ui.Column(c.Key("focus")).Grow(1).AlignItems(ui.Stretch)
+		ck.focusRect = fc.Bounds()
+		fc.Children(func() { a.cockpitFocus(c, paletteFor(c)) })
+	}, 540, 430)
+	for range 8 {
+		tester.Frame()
+	}
+	r, ok := tester.Find("Open pane")
+	t.Logf("button %+v card %+v tab %v H %v", r, ck.cardView, ck.tabH, ck.cardH)
+	if !ok || r.Y < ck.cardView.Y || r.H < hControl || r.Y+r.H+12 > min(430, ck.cardView.Y+ck.cardView.H) {
+		t.Errorf("Open pane bounds %+v, card %+v, found %v", r, ck.cardView, ok)
+	}
+}

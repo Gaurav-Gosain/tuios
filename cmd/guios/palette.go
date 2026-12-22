@@ -41,20 +41,21 @@ type hostConversation struct {
 const recentConversations = 5
 
 type paletteItem struct {
-	session *proto.Session
-	pane    *proto.Pane
-	conv    *hostConversation
-	title   string
-	detail  string
-	keys    [2]string
-	run     func()
-	score   int
-	hits    []int
-	words   string
-	top     bool
-	danger  bool
-	menu    func(*ui.Menu)
-	swatch  *ui.Color
+	session     *proto.Session
+	pane        *proto.Pane
+	conv        *hostConversation
+	title       string
+	detail      string
+	keys        [2]string
+	run         func()
+	score       int
+	hits        []int
+	words       string
+	top         bool
+	danger      bool
+	unavailable bool
+	menu        func(*ui.Menu)
+	swatch      *ui.Color
 }
 
 var paletteDanger = map[string]bool{"app.quitAll": true, "session.close": true}
@@ -506,7 +507,15 @@ func (a *App) paletteRanked() []paletteItem {
 		items = append(items, it)
 	}
 	if strings.TrimSpace(a.pal.query) != "" {
-		slices.SortStableFunc(items, func(x, y paletteItem) int { return cmp.Compare(y.score, x.score) })
+		slices.SortStableFunc(items, func(x, y paletteItem) int {
+			if x.unavailable != y.unavailable {
+				if x.unavailable {
+					return 1
+				}
+				return -1
+			}
+			return cmp.Compare(y.score, x.score)
+		})
 	}
 	return items
 }
@@ -874,8 +883,9 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string, shown 
 			detail = locales.PaletteViaTui()
 		}
 		out = append(out, paletteItem{title: title, detail: detail, keys: [2]string{"", a.prefixKeys(action)},
-			words: action + " " + strings.ReplaceAll(action, "_", " ") + " " + desc,
-			run:   func() { a.runKeyAction(action) }})
+			unavailable: action == "multi_copy_mode" && len(a.multiCopyPanes(s)) < 2,
+			words:       action + " " + strings.ReplaceAll(action, "_", " ") + " " + desc,
+			run:         func() { a.runKeyAction(action) }})
 	}
 	return out
 }

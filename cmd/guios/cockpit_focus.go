@@ -246,7 +246,12 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	}
 	if card {
 		keep, cut := min(ck.cardH, ckCardKeepH), float32(0)
-		if f := ck.focusRect; f.H > 0 && ck.replyBox.H > 0 {
+		compact := false
+		if f := ck.focusRect; f.H > 0 && ck.tab == tabChanges {
+			room := f.Y + f.H - ck.tabY - ck.tabMin
+			compact = room < ckCardKeepH
+			keep = min(keep, room)
+		} else if f.H > 0 && ck.replyBox.H > 0 {
 			if room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB; room < keep {
 				cut = min(ckCardCutGap, max(0, room-64))
 				keep = room - cut
@@ -262,7 +267,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			inner := ui.Column(c.Key("ck-card-in")).AlignItems(ui.Stretch).Padding(0, 0, 28, 0)
 			ck.cardH = inner.Bounds().H
 			inner.Children(func() {
-				a.approvalCard(c, pal, ag, *r.item)
+				a.approvalCard(c, pal, ag, *r.item, compact)
 			})
 		})
 	}
@@ -349,7 +354,7 @@ type ckPeek struct {
 	at               time.Time
 }
 
-func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daemonclient.AttentionItem) {
+func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daemonclient.AttentionItem, compact bool) {
 	ck := &a.ck
 	now := c.Now()
 	key := ckShownKey(it)
@@ -371,6 +376,11 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
 	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
+	commandPad := float32(12)
+	if compact {
+		card.Padding(12, 24).Gap(6)
+		commandPad = 6
+	}
 	raised(card.Background(pal.raised), pal)
 	card.Children(func() {
 		age := ago(it.Since/int64(time.Millisecond), now)
@@ -424,7 +434,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		} else if target != "" && question {
 			ui.Text(c, target).FontSize(fsProse).LineHeight(22.0 / fsProse).TextColor(pal.text).MaxLines(6).Selectable()
 		} else if tool, _, _ := ckAsk(it.Summary); target != "" && !ckEditTool(tool) {
-			ui.Row(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(12, 16).Gap(8).Children(func() {
+			ui.Row(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(commandPad, 16).Gap(8).Children(func() {
 				ui.Text(c, "$").Font(mono).FontSize(fsCode).TextColor(pal.textFaint).Shrink(0)
 				ui.Text(c, target).Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).MaxLines(6).Selectable()
 			})

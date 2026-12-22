@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"runtime"
 	"time"
 	"unicode/utf8"
@@ -265,6 +266,10 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 	if w > 0 && w < need+address {
 		extra = 34
 	}
+	stackControls := w > 0 && w < need
+	if stackControls {
+		extra += 32
+	}
 	h := ui.Row(c.Key("hdr")).Height(headerH+extra).Shrink(0).AlignItems(ui.Center).Padding(0, 10, extra, pad-6).Gap(2)
 	if h.Pressed() && !focused {
 		a.setFocus(s, p.ID)
@@ -294,13 +299,16 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			gap.DragWindow()
 			rest.DragWindow()
 		}
-		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Children(func() {
+		controls := ui.Row(c.Key("buttons")).AlignItems(ui.Center)
+		if stackControls {
+			controls.Absolute().Left(8).Right(8).Bottom(40).Height(32).Justify(ui.Center)
+		}
+		controls.Children(func() {
 			a.paneControls(c, pal, s, p, hovered && !dragging, multi)
-			if top && right {
-				a.showRightButton(c, pal)
-			}
 		})
+
 		if top && right {
+			a.showRightButton(c, pal)
 			a.controlsRoom(c, 2)
 		}
 	})
@@ -350,8 +358,13 @@ func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto
 				ui.Icon(c, globeIcon).Size(14, 14)
 			}
 		})
+		hint := locales.BrowserAddress()
+		if w := frame.Bounds().W; w > 0 && w < natural(c, hint, fsBody, 0)+48 {
+			hint = locales.CommonSearch()
+			frame.Tooltip(cmp.Or(e.address, locales.BrowserAddress()))
+		}
 		in = ui.TextInputBase(c.Key("in"), &e.address).Grow(1).MinWidth(0).FontSize(fsBody).
-			Placeholder(locales.BrowserAddress()).Label(locales.BrowserAddress())
+			Placeholder(hint).Label(locales.BrowserAddress())
 		if blank {
 			in.Bind(a.paneRef(p.ID))
 		}

@@ -135,8 +135,8 @@ func (a *App) ckBandOf(by string, r ckRow) (key, title string, local bool) {
 	switch by {
 	case ckGroupSession:
 		title := sess
-		if s := a.session(sess); s != nil && s.Name != "" {
-			title = s.Name
+		if s := a.localSession(sess); host == "" && s != nil {
+			title = a.railLabel(s)
 		}
 		if title == "" {
 			title = locales.GroupNoSession()

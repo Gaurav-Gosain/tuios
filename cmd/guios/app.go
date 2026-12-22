@@ -568,6 +568,19 @@ func (a *App) updateTitle() {
 	a.win.SetTitle(title)
 }
 
+func (a *App) localSession(name string) *proto.Session {
+	if name == "" {
+		return nil
+	}
+	for i := range a.st.Sessions {
+		s := &a.st.Sessions[i]
+		if !a.hostOf(s.ID).remote() && (s.ID == name || a.sessionName(s.ID) == name) {
+			return s
+		}
+	}
+	return nil
+}
+
 func (a *App) session(id string) *proto.Session {
 	if id == "" {
 		return nil

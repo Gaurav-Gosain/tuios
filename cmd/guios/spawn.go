@@ -222,10 +222,7 @@ func (a *App) spawnFolder(inAgents bool) (string, string) {
 		}
 	}
 	if s := a.session(a.selected); s != nil && !a.hostOf(s.ID).remote() {
-		name := s.Name
-		if name == "" {
-			name = a.sessionName(s.ID)
-		}
+		name := a.sessionName(s.ID)
 		if dir := s.WorkDir(); dir != "" && filepath.IsAbs(dir) {
 			return filepath.Clean(dir), name
 		}
@@ -623,12 +620,7 @@ func (s *spawnSheet) spec(i int) string {
 }
 
 func (a *App) sessionNamed(name string) bool {
-	for i := range a.st.Sessions {
-		if a.st.Sessions[i].Name == name {
-			return true
-		}
-	}
-	return false
+	return a.localSession(name) != nil
 }
 
 type spawnStarted struct {
@@ -986,10 +978,8 @@ func (a *App) spawnSessionLabel(name string) string {
 	if name == "" {
 		return ""
 	}
-	for i := range a.st.Sessions {
-		if s := &a.st.Sessions[i]; a.sessionName(s.ID) == name || s.Name == name {
-			return a.railLabel(s)
-		}
+	if s := a.localSession(name); s != nil {
+		return a.railLabel(s)
 	}
 	return name
 }

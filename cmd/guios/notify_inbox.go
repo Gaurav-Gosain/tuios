@@ -328,7 +328,7 @@ func (a *App) releaseHeld() {
 
 func (a *App) watchingPane(sessionName, window string) bool {
 	s := a.session(a.selected)
-	if s == nil || s.Name != sessionName && s.ID != sessionName || !a.watching(a.selected) {
+	if s == nil || s != a.localSession(sessionName) || !a.watching(a.selected) {
 		return false
 	}
 	if a.win == nil || !a.winOpen || !a.win.IsFocused() {

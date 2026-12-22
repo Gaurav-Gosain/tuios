@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/multicopy"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -18,10 +19,9 @@ type multiCopy struct {
 	format string
 }
 
-func (a *App) openMultiCopyMode() {
-	s := a.session(a.selected)
+func (a *App) multiCopyPanes(s *proto.Session) []string {
 	if s == nil {
-		return
+		return nil
 	}
 	var ids []string
 	for i := range s.Panes {
@@ -30,6 +30,15 @@ func (a *App) openMultiCopyMode() {
 			ids = append(ids, p.ID)
 		}
 	}
+	return ids
+}
+
+func (a *App) openMultiCopyMode() {
+	s := a.session(a.selected)
+	if s == nil {
+		return
+	}
+	ids := a.multiCopyPanes(s)
 	if len(ids) < 2 {
 		a.toast(locales.MultiCopyNeedsPanes(multifocusClick()))
 		return
