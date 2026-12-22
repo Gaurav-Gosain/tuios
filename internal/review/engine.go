@@ -829,6 +829,7 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	}
 	defer work.close()
 	names := make([]string, 0, len(paths))
+	var broken []string
 	e.mu.Lock()
 	olds := make([][]byte, len(paths))
 	have := make([]bool, len(paths))
@@ -849,10 +850,21 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 				continue
 			}
 		}
+		if lineBreaks(p) {
+			broken = append(broken, p)
+			continue
+		}
 		names = append(names, name)
 	}
 	e.mu.Unlock()
-	if len(names) > 0 {
+	if len(names)+len(broken) > 0 {
+		inTree, err := treeIDs(ctx, top, from, broken)
+		if err != nil {
+			return "", err
+		}
+		for _, id := range inTree {
+			names = append(names, id)
+		}
 		got, err := catBatch(ctx, top, names, e.limit)
 		if err != nil {
 			return "", err
@@ -867,9 +879,13 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 				continue
 			}
 			name := from + ":" + p
-			e.names[name] = got.ids[name]
-			olds[i] = got.blobs[name]
-			_, large[i] = got.over[name]
+			object := name
+			if lineBreaks(p) {
+				object = inTree[p]
+			}
+			e.names[name] = got.ids[object]
+			olds[i] = got.blobs[object]
+			_, large[i] = got.over[object]
 			have[i] = true
 		}
 		e.mu.Unlock()
@@ -909,14 +925,15 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&out, "diff --git a/%s b/%s\n", p, p)
+		aName, bName := stepName("a/", p), stepName("b/", p)
+		fmt.Fprintf(&out, "diff --git %s %s\n", aName, bName)
 		if oldOK {
-			fmt.Fprintf(&out, "--- a/%s\n", p)
+			fmt.Fprintf(&out, "--- %s\n", aName)
 		} else {
 			out.WriteString("--- /dev/null\n")
 		}
 		if newOK {
-			fmt.Fprintf(&out, "+++ b/%s\n", p)
+			fmt.Fprintf(&out, "+++ %s\n", bName)
 		} else {
 			out.WriteString("+++ /dev/null\n")
 		}
@@ -940,7 +957,8 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 }
 
 func forgetFile(out *strings.Builder, p string) {
-	fmt.Fprintf(out, "diff --git a/%s b/%s\n--- a/%s\n+++ /dev/null\n", p, p, p)
+	a := stepName("a/", p)
+	fmt.Fprintf(out, "diff --git %s %s\n--- %s\n+++ /dev/null\n", a, stepName("b/", p), a)
 }
 
 func (e *Engine) knownEmpty(name string) bool {

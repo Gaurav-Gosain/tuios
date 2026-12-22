@@ -141,7 +141,7 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 		case strings.HasPrefix(line, "diff --git "):
 			flush()
 		case strings.HasPrefix(line, "--- "):
-			old = strings.TrimPrefix(strings.TrimPrefix(line, "--- "), "a/")
+			old = stepPath("a/", strings.TrimPrefix(line, "--- "))
 		case strings.HasPrefix(line, "+++ "):
 			p := strings.TrimPrefix(line, "+++ ")
 			if p == "/dev/null" {
@@ -149,7 +149,7 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 				path = ""
 				continue
 			}
-			path = strings.TrimPrefix(p, "b/")
+			path = stepPath("b/", p)
 		case strings.HasPrefix(line, "@@ "):
 			if h, ok := parseStepHunk(line); ok {
 				hunks = append(hunks, h)
@@ -159,6 +159,23 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 		}
 	}
 	flush()
+}
+
+func stepName(prefix, path string) string {
+	if strings.ContainsFunc(path, func(r rune) bool { return r < ' ' || r == 0x7f || r == '"' || r == '\\' }) {
+		return strconv.Quote(prefix + path)
+	}
+	return prefix + path
+}
+
+func stepPath(prefix, name string) string {
+	name = strings.TrimSuffix(name, "\t")
+	if strings.HasPrefix(name, "\"") {
+		if plain, err := strconv.Unquote(name); err == nil {
+			name = plain
+		}
+	}
+	return strings.TrimPrefix(name, prefix)
 }
 
 func moveOwners(own map[int]owner, hunks []stepHunk, added []owner) map[int]owner {

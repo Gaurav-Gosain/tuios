@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -171,10 +172,11 @@ func catEach(ctx context.Context, dir, mode string, names []string, each func(i 
 			rerr = err
 			break
 		}
-		f := strings.Fields(header)
-		if len(f) == 2 && f[1] == "missing" || len(f) >= 2 && f[1] == "ambiguous" {
+		header = strings.TrimSuffix(header, "\n")
+		if header == names[i]+" missing" || header == names[i]+" ambiguous" {
 			continue
 		}
+		f := strings.Fields(header)
 		if len(f) != 3 {
 			rerr = errfmt.Errorf("unexpected header %q", header)
 			break
@@ -199,6 +201,27 @@ func catEach(ctx context.Context, dir, mode string, names []string, each func(i 
 		return errfmt.Errorf("git cat-file: %s", strings.TrimSpace(stderr.String()+" "+werr.Error()))
 	}
 	return nil
+}
+
+func lineBreaks(name string) bool { return strings.ContainsAny(name, "\r\n") }
+
+const treePathsMax = 200
+
+func treeIDs(ctx context.Context, top, tree string, paths []string) (map[string]string, error) {
+	ids := make(map[string]string, len(paths))
+	for some := range slices.Chunk(paths, treePathsMax) {
+		out, err := git(ctx, top, nil, append([]string{"--literal-pathspecs", "ls-tree", "-z", "--full-tree", "--", tree}, some...)...)
+		if err != nil {
+			return nil, err
+		}
+		for entry := range strings.SplitSeq(out, "\x00") {
+			head, name, ok := strings.Cut(entry, "\t")
+			if f := strings.Fields(head); ok && len(f) == 3 {
+				ids[name] = f[2]
+			}
+		}
+	}
+	return ids, nil
 }
 
 func markLarge(ctx context.Context, dir string, files []File, limit int64) error {
