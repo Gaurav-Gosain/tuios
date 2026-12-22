@@ -61,3 +61,13 @@ func TestDaemonSessionIdentity(t *testing.T) {
 		t.Error("a display label selected a pane")
 	}
 }
+
+func TestOpenAgentOverridesPendingSplitFocus(t *testing.T) {
+	a := &App{hosts: []*host{{}}, selected: "s", focus: map[string]string{"s": "new"}, wantFocus: "new"}
+	a.st.Sessions = []proto.Session{{ID: "s", Workspace: 1, Focus: "new", Panes: []proto.Pane{{ID: "waiting"}, {ID: "new"}}}}
+	a.ck.open = true
+	a.goToAgent(client.Agent{Session: "s", Window: "waiting", Workspace: 1})
+	if a.ck.open || a.wantFocus != "waiting" || a.session("s").Focus != "waiting" {
+		t.Fatalf("Open pane left focus at %q with %q pending", a.session("s").Focus, a.wantFocus)
+	}
+}

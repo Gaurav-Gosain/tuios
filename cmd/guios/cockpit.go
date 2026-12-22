@@ -653,7 +653,15 @@ func (a *App) goToAgent(ag client.Agent) {
 	if ag.Workspace > 0 && ag.Workspace != s.Workspace {
 		a.call(sid, "workspace", proto.WorkspaceParams{Session: sid, Workspace: ag.Workspace}, nil)
 	}
-	a.focus[sid] = ag.Window
+	if s.PaneByID(ag.Window) != nil {
+		a.setFocus(s, ag.Window)
+	} else {
+		if a.focus == nil {
+			a.focus = map[string]string{}
+		}
+		a.focus[sid] = ag.Window
+	}
+	a.wantFocus = ag.Window
 	a.selectSession(sid)
 	a.ck.open = false
 	a.reportView()
