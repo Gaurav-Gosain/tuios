@@ -400,6 +400,10 @@ func (d *Daemon) typePromptPastes(sess *Session, windowID string, pastes []strin
 }
 
 func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string, submitted func()) (string, string, int64, *promptGate) {
+	return d.typePromptWhile(sess, windowID, pastes, submitted, nil)
+}
+
+func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), lost func() string) (string, string, int64, *promptGate) {
 	pty, err := d.resolvePTYForTarget(sess, windowID)
 	if err != nil {
 		return PromptNotSent, "The agent's pane is gone.", 0, nil
@@ -410,7 +414,23 @@ func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string
 	}
 	pastes = clean
 	gate := d.newPromptGate(sess, windowID)
-	at, err := submitPastes(d.ctx, pty, pastes, d.inputProfileFor(sess, windowID))
+	held := ""
+	blocked := d.promptOnScreen(sess, windowID, pty)
+	ctx := withSubmitGuard(d.ctx, func() *verbError {
+		if !blocked && d.promptOnScreen(sess, windowID, pty) {
+			held = mailHeldDialog
+		} else if lost != nil {
+			held = lost()
+		}
+		if held == "" {
+			return nil
+		}
+		return newVerbError(ErrVerbAgentBlocked, held)
+	})
+	at, err := submitPastes(ctx, pty, pastes, d.inputProfileFor(sess, windowID))
+	if held != "" {
+		return PromptStalled, held, time.Now().UnixNano(), gate
+	}
 	if err != nil {
 		return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0, nil
 	}
@@ -427,6 +447,15 @@ func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string
 		return PromptStalled, "The prompt was typed and Enter was sent, and the agent showed no sign of taking it within " + stall.String() + ". Look at the pane before sending it again: it may be in the input box, waiting for Enter.", at.UnixNano(), gate
 	}
 	return PromptSent, "", at.UnixNano(), gate
+}
+
+func (d *Daemon) promptOnScreen(sess *Session, windowID string, pty *PTY) bool {
+	w, ok := findWindowState(sess.GetState(), windowID)
+	if !ok {
+		return false
+	}
+	_, blocked := screenBlocked(pty, w.AgentHarness, d.agentMatcher.registry)
+	return blocked
 }
 
 type launchChoice struct {

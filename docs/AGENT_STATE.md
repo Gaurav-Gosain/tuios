@@ -5409,8 +5409,9 @@ it waited is dropped, and one that waited while more mail came has all of it.
   characters are removed, so the text ends no paste and presses no key. "Your
   lead" is there only when the connection that sent the mail proved it is the
   pane that started this agent.
-- **The length.** At most 4 KiB of mail is typed. A longer message is cut, and
-  the prompt ends with the command that reads all of it. A message typed in
+- **The length.** At most 4 KiB of mail is typed, with its names, subjects and
+  fences. A longer message is cut, and mail that does not fit is left out. The
+  prompt ends with the command that reads the rest. A message typed in
   full counts as read once the agent takes the prompt. A cut one stays unread.
 - **The fixed line.** Some panes get one line with the count and the command,
   and no text a sender chose: `You have 2 unread tuios messages. Read them
@@ -5418,10 +5419,20 @@ it waited is dropped, and one that waited while more mail came has all of it.
   pane whose program tuios does not know or that takes no bracketed paste, a
   Claude Code pane that may run that command with no question, and mail from a
   pane that may not type into the recipient.
-- **A prompt and your line come first.** The daemon reads the screen again
-  right before it types. A permission prompt, a question, text that you have
-  not sent and a key you pressed in the last 3 seconds each hold the mail. The
-  daemon log says that the message waits, and why.
+- **A prompt and your line come first.** The daemon looks at the pane again
+  right before it types, and once more before it presses Enter. A permission
+  prompt, a question, text that you have not sent and a key you pressed in the
+  last 3 seconds each hold the mail. When a prompt opens or you press a key
+  while the text is typed, tuios does not press Enter.
+- **The agent and an empty box.** The daemon types only when the agent is the
+  program in front in the pane and its prompt box is empty. It cannot read the
+  prompt box of every agent. For those it types only when you pressed no key
+  in the pane since the agent started. Claude Code, Codex, Antigravity, omp
+  and Vibe have a box that it reads.
+- **Mail that waits.** Mail that is not typed stays unread, and a hook can
+  still announce it. After 30 seconds the lead of the agent gets a message
+  with the reason and the command that shows the pane. When the agent ends
+  before it gets the mail, the next agent in the pane gets it.
 - **The read command.** `tuios start-agent` lets Claude Code and Antigravity
   run the read command for their own pane, and `tuios send-agent-message`,
   with no question. Set `[agents.mail] allow_commands = false` to stop it.

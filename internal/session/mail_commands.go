@@ -46,7 +46,7 @@ func withMailCommands(hid string, argv []string, session, window string) []strin
 func withAntigravityRules(argv []string, at int, rules []string) []string {
 	const flag = "--settings"
 	out := slices.Clone(argv)
-	for i := at; i < len(out); i++ {
+	for i := at; i < len(out) && out[i] != "--"; i++ {
 		if v, ok := strings.CutPrefix(out[i], flag+"="); ok {
 			if merged, ok := mergeAllowRules(v, rules); ok {
 				out[i] = flag + "=" + merged

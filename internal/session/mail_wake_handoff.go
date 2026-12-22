@@ -71,6 +71,6 @@ func (q *agentQueues) waiting(window string, e *queueEntry) bool {
 	defer q.mu.Unlock()
 	pq := q.panes[window]
 	return pq != nil && slices.ContainsFunc(pq.entries, func(x *queueEntry) bool {
-		return x == e && x.state == queueWaiting
+		return x == e && (x.state == queueWaiting || x.state == queueStalled && x.submitted == 0)
 	})
 }

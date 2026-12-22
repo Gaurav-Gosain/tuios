@@ -125,11 +125,20 @@ func modeArgsAt(argv []string) int {
 		return 1
 	}
 	for i := 1; i < len(argv); i++ {
+		if slices.Contains(interpreterValueFlags, argv[i]) {
+			i++
+			continue
+		}
 		if !strings.HasPrefix(argv[i], "-") {
 			return i + 1
 		}
 	}
 	return 1
+}
+
+var interpreterValueFlags = []string{
+	"-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file",
+	"-W", "-X", "--preload", "--cwd", "-c", "--config",
 }
 
 func childModeRefusal(verb, why string) *verbError {

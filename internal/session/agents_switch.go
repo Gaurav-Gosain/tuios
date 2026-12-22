@@ -112,17 +112,20 @@ func (d *Daemon) clearAgentsForOff() {
 func (d *Daemon) dropAllQueued() {
 	q := &d.queue
 	var touched []string
+	var dropped []*queueEntry
 	q.mu.Lock()
 	for id := range q.typed {
 		q.unstampLocked(id)
 	}
 	for id, pq := range q.panes {
 		pq.delivering = false
-		if len(q.removeLocked(id, pq, func(*queueEntry) bool { return true })) > 0 {
+		if gone := q.removeLocked(id, pq, func(*queueEntry) bool { return true }); len(gone) > 0 {
 			touched = append(touched, id)
+			dropped = append(dropped, gone...)
 		}
 	}
 	q.mu.Unlock()
+	endQueued(dropped)
 	if len(touched) > 0 {
 		go d.publishQueued(touched...)
 	}

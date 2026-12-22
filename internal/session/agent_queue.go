@@ -56,6 +56,9 @@ type queueEntry struct {
 	done     func(status string)
 	mailWake bool
 	unwatch  chan struct{}
+	heldAt   time.Time
+	told     bool
+	taken    bool
 
 	typing    bool
 	submitted int64
@@ -357,11 +360,14 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 	}
 	switch ev.Type {
 	case EventWindowClosed:
-		touched := q.dropWindow(ev.Window)
+		touched, gone := q.dropWindow(ev.Window)
+		endQueued(gone)
 		if len(touched) > 0 {
 			go d.publishQueued(touched...)
 		}
 	case EventAgentState:
+		var gone []*queueEntry
+		defer func() { endQueued(gone) }()
 		q.mu.Lock()
 		defer q.mu.Unlock()
 		if ev.State == AgentStateNone.Name() {
@@ -375,7 +381,7 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 		switch ev.State {
 		case AgentStateNone.Name():
 			pq.delivering = false
-			gone := q.removeLocked(ev.Window, pq, func(*queueEntry) bool { return true })
+			gone = q.removeLocked(ev.Window, pq, func(*queueEntry) bool { return true })
 			if len(gone) > 0 {
 				LogBasic("Dropped %d queued for window %s: the agent left the pane", len(gone), shortWindowID(ev.Window))
 				go d.publishQueued(ev.Window)
@@ -383,7 +389,10 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		case AgentStateWorking.Name():
 			if !pq.delivering && len(pq.entries) > 0 && pq.entries[0].state == queueStalled {
-				q.removeLocked(ev.Window, pq, func(e *queueEntry) bool { return e.state == queueStalled })
+				gone = q.removeLocked(ev.Window, pq, func(e *queueEntry) bool { return e.state == queueStalled })
+				for _, e := range gone {
+					e.taken = e.submitted > 0
+				}
 				go d.publishQueued(ev.Window)
 			}
 		}
@@ -393,11 +402,22 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 	}
 }
 
-func (q *agentQueues) dropWindow(window string) []string {
+func endQueued(gone []*queueEntry) {
+	for _, e := range gone {
+		switch {
+		case e.done == nil:
+		case e.taken:
+			go e.done(PromptSent)
+		default:
+			e.done(queueRefused)
+		}
+	}
+}
+
+func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*queueEntry) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.unstampLocked(window)
-	var touched []string
 	if pq := q.panes[window]; pq != nil {
 		pq.delivering = false
 		q.removeLocked(window, pq, func(*queueEntry) bool { return true })
@@ -408,9 +428,10 @@ func (q *agentQueues) dropWindow(window string) []string {
 		if len(gone) > 0 {
 			LogBasic("Dropped %d queued for window %s: window %s that queued them closed", len(gone), shortWindowID(id), shortWindowID(window))
 			touched = append(touched, id)
+			dropped = append(dropped, gone...)
 		}
 	}
-	return touched
+	return touched, dropped
 }
 
 func (d *Daemon) forgetQueuedSession(name string) {
@@ -419,6 +440,7 @@ func (d *Daemon) forgetQueuedSession(name string) {
 		return
 	}
 	var touched []string
+	var dropped []*queueEntry
 	q.mu.Lock()
 	for id, st := range q.typed {
 		if st.session == name {
@@ -433,9 +455,11 @@ func (d *Daemon) forgetQueuedSession(name string) {
 		}
 		if gone := q.removeLocked(id, pq, func(e *queueEntry) bool { return e.origin.kind == "pane" && e.origin.session == name }); len(gone) > 0 {
 			touched = append(touched, id)
+			dropped = append(dropped, gone...)
 		}
 	}
 	q.mu.Unlock()
+	endQueued(dropped)
 	if len(touched) > 0 {
 		go d.publishQueued(touched...)
 	}
@@ -480,9 +504,13 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 	held, changed := q.holdLocked(d, window, pq, gate, time.Now())
 	if held {
+		tell := gate.draft && d.mailHeldLocked(pq.entries[0])
 		q.mu.Unlock()
 		if changed {
 			d.publishQueued(window)
+		}
+		if tell {
+			d.tellMailHeld(sess, target, mailHeldDraft)
 		}
 		return
 	}
@@ -506,7 +534,7 @@ func (d *Daemon) deliverQueued(window string) {
 	q.typedLocked(e)
 	pq.delivering = false
 	live := q.panes[window] == pq
-	var stalled bool
+	var stalled, tell bool
 	var unwatch chan struct{}
 	switch status {
 	case PromptSent:
@@ -525,6 +553,7 @@ func (d *Daemon) deliverQueued(window string) {
 			e.unwatch = unwatch
 		}
 		stalled = live
+		tell = live && e.mailWake
 		LogBasic("Queued %s was typed into window %s and not taken: %s", e.id, shortWindowID(window), note)
 	case queueRefused:
 		q.removeLocked(window, pq, func(x *queueEntry) bool { return x == e })
@@ -535,7 +564,12 @@ func (d *Daemon) deliverQueued(window string) {
 	default:
 		if e.state == queueDelivering {
 			e.state = queueWaiting
-			q.armLocked(d, window, pq, q.quietFor())
+			tell = mailUnproven(note) && d.mailHeldLocked(e)
+			wait := q.quietFor()
+			if e.told {
+				wait = max(wait, mailHeldLook)
+			}
+			q.armLocked(d, window, pq, wait)
 			if note != pq.note {
 				pq.note = note
 				LogBasic("Queued %s waits in window %s: %s", e.id, shortWindowID(window), note)
@@ -558,6 +592,9 @@ func (d *Daemon) deliverQueued(window string) {
 		summary := d.attention.openQueueStalled(sess.Name(), target)
 		go d.watchStalledQueue(sess, window, e, unwatch, prompt, summary)
 	}
+	if tell {
+		d.tellMailHeld(sess, target, note)
+	}
 	if e.done != nil && (status == PromptSent || status == queueRefused || status == PromptStalled) {
 		e.done(status)
 	}
@@ -579,10 +616,11 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
-		if why := d.notReadyForMail(sess, target.ID); why != "" {
+		why, proof := d.mailProof(sess, target.ID)
+		if why != "" {
 			return PromptNotSent, why, 0, nil
 		}
-		return d.typePromptGated(sess, target.ID, []string{text}, submitted)
+		return d.typePromptWhile(sess, target.ID, []string{text}, submitted, func() string { return d.mailProofLost(sess, target.ID, proof) })
 	}
 	pastes, err := d.composeQueued(sess, target, e)
 	if err != nil {
@@ -715,6 +753,11 @@ func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, 
 		return
 	}
 	LogBasic("Window %s took its stalled queued %s late, by %s", shortWindowID(window), e.id, gate.taken)
+	if e.done != nil && e.submitted > 0 {
+		e.done(PromptSent)
+	} else if e.done != nil {
+		e.done(queueRefused)
+	}
 	d.attention.closeHeldPrompt(sess.Name(), window, summary)
 	d.publishQueued(window)
 }

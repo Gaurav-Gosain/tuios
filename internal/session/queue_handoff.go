@@ -223,7 +223,8 @@ func (d *Daemon) resumeQueues() {
 		}
 	}
 	for _, window := range gone {
-		q.dropWindow(window)
+		_, dropped := q.dropWindow(window)
+		endQueued(dropped)
 	}
 	q.mu.Lock()
 	for window, pq := range q.panes {

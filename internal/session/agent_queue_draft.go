@@ -180,35 +180,12 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	}
 	if typing > 0 {
 		q.armLocked(d, window, pq, typing)
+	} else if e := pq.entries[0]; e.mailWake && !e.told {
+		q.armLocked(d, window, pq, d.mailWake.gapFor())
 	} else if pq.timer != nil {
 		pq.timer.Stop()
 	}
 	return true, changed
-}
-
-func (d *Daemon) notReadyForMail(sess *Session, window string) string {
-	target, ok := findWindowState(sess.GetState(), window)
-	if !ok {
-		return "the window is gone"
-	}
-	if target.AgentState == AgentStateNeedsInput {
-		return "the agent waits on a prompt"
-	}
-	return d.screenHoldsMail(sess, target)
-}
-
-func (d *Daemon) screenHoldsMail(sess *Session, target WindowState) string {
-	gate := d.readDraftGate(sess, target)
-	if gate.draft {
-		return "the prompt box holds text"
-	}
-	if gate.keyAt > 0 && time.Since(time.Unix(0, gate.keyAt)) < queueTypingQuiet {
-		return "the person types in the pane"
-	}
-	if _, blocked := screenBlocked(gate.pty, target.AgentHarness, d.agentMatcher.registry); blocked {
-		return "the screen shows a prompt"
-	}
-	return ""
 }
 
 func (q *agentQueues) unholdLocked(pq *paneQueue) bool {

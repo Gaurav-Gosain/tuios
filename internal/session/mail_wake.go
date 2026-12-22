@@ -205,14 +205,10 @@ func (d *Daemon) mailWakeLook(window string) {
 				}
 			}
 		}
-		w.mu.Unlock()
-		if d.agents.claimNotice(sess.Name(), window, sum.newest, mark) {
-			w.mu.Lock()
-			if w.panes[window] == p && p.entry == queued {
-				p.claimed = max(p.claimed, sum.newest)
-			}
-			w.mu.Unlock()
+		if w.panes[window] == p && p.entry == queued && d.agents.claimNotice(sess.Name(), window, sum.newest, mark) {
+			p.claimed = max(p.claimed, sum.newest)
 		}
+		w.mu.Unlock()
 		return
 	}
 	target, ok := findWindowState(sess.GetState(), window)
@@ -263,10 +259,13 @@ func (d *Daemon) mailWakeLook(window string) {
 		return text, true
 	}
 	e.done = func(status string) {
-		if status == PromptSent {
+		switch status {
+		case PromptSent:
 			d.markMailTyped(window, whole)
+			d.mailWakeTyped(window, e)
+		case queueRefused:
+			d.mailWakeDropped(window, e)
 		}
-		d.mailWakeTyped(window, e)
 	}
 	if !d.agents.claimNotice(session, window, sum.newest, mark) {
 		return
@@ -278,10 +277,14 @@ func (d *Daemon) mailWakeLook(window string) {
 	}
 	w.mu.Lock()
 	if w.panes[window] == p {
+		was, covered := mark, slices.Clone(senders)
+		if p.entry != nil {
+			was, covered = min(p.was, mark), mergeWakeSenders(p.covered, senders)
+		}
 		p.entry = e
 		p.answers = answers
-		p.covered = slices.Clone(senders)
-		p.was, p.claimed = mark, sum.newest
+		p.covered = covered
+		p.was, p.claimed = was, sum.newest
 		p.senders = p.senders[:0]
 	}
 	w.mu.Unlock()
@@ -303,6 +306,30 @@ func (d *Daemon) mailWakeTyped(window string, e *queueEntry) {
 	if len(p.senders) == 0 && p.timer == nil {
 		w.dropLocked(window)
 	}
+}
+
+func (d *Daemon) mailWakeDropped(window string, e *queueEntry) {
+	w := &d.mailWake
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.panes[window]
+	if p == nil || p.entry != e {
+		return
+	}
+	d.agents.unclaimNotice(window, p.claimed, p.was)
+	p.senders = mergeWakeSenders(p.covered, p.senders)
+	p.entry, p.answers, p.covered = nil, nil, nil
+	w.armLocked(d, window, p)
+}
+
+func mergeWakeSenders(old, more []mailWakeSender) []mailWakeSender {
+	out := slices.Clone(old)
+	for _, s := range more {
+		if !slices.ContainsFunc(out, func(x mailWakeSender) bool { return x.id == s.id }) {
+			out = append(out, s)
+		}
+	}
+	return out[max(0, len(out)-mailWakeMaxSenders):]
 }
 
 func (q *agentQueues) holds(window string, e *queueEntry) bool {

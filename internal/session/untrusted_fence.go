@@ -37,7 +37,7 @@ func MailSender(from, label string) string {
 	if from == taskByDaemon {
 		return taskByDaemon
 	}
-	id := from
+	id := cleanMailLine(from)
 	if r := []rune(id); len(r) > 8 {
 		id = string(r[:8])
 	}
