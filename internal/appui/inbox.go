@@ -98,6 +98,48 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	return out
 }
 
+// Group is a section of the Agents list.
+type Group int
+
+// The groups, in the order the list shows them.
+const (
+	// GroupNeeds are the agents that wait for the person or failed.
+	GroupNeeds Group = iota
+	// GroupWorking are the agents at work.
+	GroupWorking
+	// GroupDone are the agents that finished a turn the person has not
+	// seen.
+	GroupDone
+	// GroupQuiet are the rest: at rest and seen, or put away.
+	GroupQuiet
+)
+
+const agentDone = "done"
+
+// GroupOf is the group of an agent with the open item about it, or nil.
+// Every agent has one. A snoozed item, which NeedsItem leaves out, takes a
+// waiting agent out of GroupNeeds as it does out of the Inbox.
+func GroupOf(ag dc.Agent, it *dc.AttentionItem) Group {
+	waits := ag.State == dc.AgentNeedsInput || ag.State == dc.AgentErrored
+	if it != nil && it.Kind != dc.AttentionMail {
+		if NeedsItem(it) {
+			return GroupNeeds
+		}
+		waits = waits && it.SnoozedUntil == 0
+	}
+	switch {
+	case waits:
+		return GroupNeeds
+	case ag.State == dc.AgentWorking:
+		return GroupWorking
+	case ag.Settled:
+		return GroupQuiet
+	case ag.State == agentDone || ag.FinishedUnread:
+		return GroupDone
+	}
+	return GroupQuiet
+}
+
 // Snoozable reports whether the person can snooze the item: not an
 // approval, plan or question a hook holds for an answer, not mail that
 // waits for its machine, and not an item of a machine that cannot be

@@ -231,6 +231,14 @@ func (b *backend) Unqueue(machine, session, window, id, text string, now bool) e
 	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
 }
 
+func (b *backend) Transcript(machine, session, window, after, before string) (appui.Page, error) {
+	_, m, err := b.remoteSoon(machine)
+	if err != nil {
+		return appui.Page{}, err
+	}
+	return m.Transcript(session, window, after, before)
+}
+
 func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
 	_, m, err := b.remote(machine)
 	if err != nil {

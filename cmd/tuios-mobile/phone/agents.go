@@ -1,0 +1,280 @@
+package phone
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// AgentList is every agent of every machine, by appui.Group.
+type AgentList [appui.GroupQuiet + 1][]Row
+
+var groupNames = [...]string{appui.GroupNeeds: "Needs you", appui.GroupWorking: "Working", appui.GroupDone: "Done", appui.GroupQuiet: "Quiet"}
+
+// Count is how many agents the list has.
+func (l AgentList) Count() int {
+	n := 0
+	for _, rows := range l {
+		n += len(rows)
+	}
+	return n
+}
+
+// First is the row the list starts with, or nil.
+func (l AgentList) First() *Row {
+	for _, rows := range l {
+		if len(rows) > 0 {
+			return &rows[0]
+		}
+	}
+	return nil
+}
+
+// BuildAgents lists the agents of each machine the filter lets through
+// (empty: all) that match q (Row.Match). Those that wait and those at work
+// come the longest first, the others by their last change, the newest
+// first. An agent that a paired machine sees on another paired machine
+// shows once, under its own.
+func BuildAgents(ms []Machine, filter, q string) AgentList {
+	paired := map[string]bool{}
+	for _, m := range ms {
+		paired[m.Name] = true
+	}
+	var l AgentList
+	for _, m := range ms {
+		if filter != "" && m.Name != filter {
+			continue
+		}
+		for i := range m.State.Agents {
+			ag := m.State.Agents[i]
+			if ag.Host != "" && paired[ag.Host] {
+				continue
+			}
+			r := Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt, Item: itemOf(m.State.Items, ag)}
+			if !r.Match(q) {
+				continue
+			}
+			g := appui.GroupOf(ag, r.Item)
+			l[g] = append(l[g], r)
+		}
+	}
+	for g := range l {
+		slices.SortStableFunc(l[g], func(x, y Row) int {
+			if appui.Group(g) <= appui.GroupWorking {
+				return cmp64(x.Since, y.Since)
+			}
+			return cmp64(y.Since, x.Since)
+		})
+	}
+	return l
+}
+
+func itemOf(items []dc.AttentionItem, ag dc.Agent) *dc.AttentionItem {
+	var snoozed *dc.AttentionItem
+	for i := range items {
+		it := &items[i]
+		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
+			continue
+		}
+		if appui.NeedsItem(it) && it.Kind != dc.AttentionMail {
+			return it
+		}
+		if it.SnoozedUntil != 0 {
+			snoozed = it
+		}
+	}
+	return snoozed
+}
+
+func (a *App) agents(c *ui.Context, s *Style) {
+	l := BuildAgents(a.snap.Machines, a.filter, a.query)
+	if a.searching {
+		a.searchBar(c, s, "Search agents")
+	} else {
+		a.screenTitle(c, s, "Agents", func() {
+			a.machineFilter(c, s)
+			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 44, true).Clicked() {
+				a.searching, a.focusSearch = true, true
+			}
+		})
+	}
+	refresh := ui.Local(ui.Box(c), "refresh", func() ui.RefreshState { return ui.RefreshState{} })
+	sc := ui.Scroll(c.Key("agents")).Grow(1).Basis(0)
+	if sc.PullToRefresh(refresh) {
+		a.B.Refresh()
+		refresh.Refreshing = false
+	}
+	sc.Children(func() {
+		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
+			switch {
+			case len(a.snap.Machines) == 0:
+				a.noMachines(c, s)
+				return
+			case l.Count() == 0 && strings.TrimSpace(a.query) != "":
+				a.noResults(c, s)
+			case l.Count() == 0:
+				a.noAgents(c, s)
+			}
+			shown := a.shownTalk()
+			for g, rows := range l {
+				if len(rows) == 0 {
+					continue
+				}
+				s.Section(c.Key(groupNames[g]), groupNames[g], len(rows))
+				at := slices.IndexFunc(rows, func(r Row) bool { return shown != nil && shown.key() == talkRoute(r).key() })
+				for i, r := range rows {
+					a.agentRow(c, s, r, appui.Group(g), i == at, i == len(rows)-1 || i+1 == at)
+				}
+			}
+			a.downMachines(c, s)
+		})
+	})
+}
+
+func (a *App) noAgents(c *ui.Context, s *Style) {
+	ui.Column(c).Padding(48, 0, 8, 0).Gap(8).Children(func() {
+		title := "No agents yet."
+		if a.filter != "" {
+			title = "No agents on " + a.filter + "."
+		}
+		s.Txt(c, title, fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
+		s.Txt(c, "Start an agent in a tuios pane. It shows here.", s.Type.RowLine, s.Text2).Wrap()
+	})
+}
+
+func (a *App) downMachines(c *ui.Context, s *Style) {
+	for _, m := range a.snap.Machines {
+		if m.Up() || a.filter != "" && a.filter != m.Name {
+			continue
+		}
+		words := m.Name + " is not connected."
+		if len(m.State.Agents) > 0 {
+			words += " Its agents show as they were."
+		}
+		ui.Row(c.Key("down-"+m.Name)).Padding(20, 0, 0, 0).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(8, 8).Radius(4).Background(s.Err).Shrink(0)
+			s.Txt(c, words, s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
+		})
+	}
+}
+
+func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last bool) {
+	el := ui.Row(c.Key("agent-"+talkRoute(r).key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label(r.Name() + ", " + groupNames[g]).Children(func() {
+		s.Tile(c, r.Harness(), appui.PhoneTile, s.groupDot(r, g), s.Ground)
+		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+				if age := Age(a.now(), r.Since, false); age != "" {
+					s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
+				}
+			})
+			if task := r.Task(); task != "" {
+				s.Txt(c, task, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
+			}
+			s.Txt(c, meta(r.Session(), r.Machine), s.Type.Meta, s.Text3).SingleLine().Ellipsis("...")
+			ui.Box(c).Height(12)
+			if !sel && !last {
+				s.Hairline(c, 0)
+			}
+		})
+	})
+	if sel {
+		el.Background(s.Sel).Radius(appui.PhoneSelRadius).Margin(0, -12).Padding(12, 12, 0, 12)
+		if !s.Dark {
+			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
+		}
+	}
+	if el.Clicked() {
+		a.openTalk(talkRoute(r))
+	}
+	if (el.LongPressed() || el.RightClicked()) && r.Item != nil {
+		a.sheet = &r
+	}
+}
+
+func (s *Style) groupDot(r Row, g appui.Group) *ui.Color {
+	switch g {
+	case appui.GroupNeeds:
+		return s.StateColor(r.State, r.Item)
+	case appui.GroupWorking:
+		return &s.Work
+	case appui.GroupDone:
+		return &s.Ok
+	}
+	return nil
+}
+
+// Task is what the agent works on: the question or the error while it
+// waits, else what it does now, else the prompt it got last.
+func (r Row) Task() string {
+	if r.Item != nil && r.Item.SnoozedUntil == 0 || r.State == dc.AgentErrored {
+		if line := r.Line(); line != "" {
+			return line
+		}
+	}
+	if r.Agent == nil {
+		return ""
+	}
+	prompt, _ := r.Agent.Meta["prompt"].(string)
+	prompt = strings.Join(strings.Fields(prompt), " ")
+	if r.State == dc.AgentWorking || prompt == "" {
+		if m := strings.TrimSpace(r.Agent.Message); m != "" {
+			return m
+		}
+	}
+	return prompt
+}
+
+func talkRoute(r Row) Route {
+	return Route{Kind: routeTalk, Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness()}
+}
+
+func (a *App) openTalk(r Route) {
+	a.lastTalk = &r
+	a.Open(r, a.lay.Regions > 1)
+}
+
+// OpenAgent shows the conversation of the agent in a pane over the Agents
+// list.
+func (a *App) OpenAgent(machine, session, window string) {
+	for _, m := range a.B.Snapshot().Machines {
+		for i := range m.State.Agents {
+			if ag := m.State.Agents[i]; m.Name == machine && ag.Session == session && ag.Window == window {
+				a.SetTab(TabAgents)
+				r := talkRoute(Row{Machine: machine, Agent: &ag})
+				a.lastTalk, a.stack = &r, []Route{r}
+			}
+		}
+	}
+}
+
+func (a *App) shownTalk() *Route {
+	if a.lay.Regions < 2 || a.tab != TabAgents {
+		return nil
+	}
+	if len(a.stack) > 0 {
+		if r := a.stack[0]; r.Kind == routeTalk {
+			return &r
+		}
+		return nil
+	}
+	if r := a.lastTalk; r != nil {
+		if ag, _ := a.agentOf(r.Machine, r.Session, r.Window); ag != nil {
+			return r
+		}
+	}
+	if r := BuildAgents(a.snap.Machines, a.filter, a.query).First(); r != nil {
+		t := talkRoute(*r)
+		return &t
+	}
+	return nil
+}
+
+func (a *App) overTalk() bool {
+	n := len(a.stack)
+	return n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-1].key() == a.stack[n-2].key()
+}

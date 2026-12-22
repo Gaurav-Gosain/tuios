@@ -13,7 +13,7 @@ import (
 func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 	b := a.inboxNow(a.filter).Search(a.query)
 	if a.searching {
-		a.searchBar(c, s)
+		a.searchBar(c, s, "Search the Inbox")
 	} else {
 		a.screenTitle(c, s, "Inbox", func() {
 			a.machineFilter(c, s)
@@ -107,11 +107,11 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 	})
 }
 
-func (a *App) searchBar(c *ui.Context, s *Style) {
+func (a *App) searchBar(c *ui.Context, s *Style, hint string) {
 	ui.Row(c.Key("searchbar")).Padding(16, appui.PhoneMargin, 8, appui.PhoneMargin).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Row(c).Height(44).Radius(22).Background(s.Well).Padding(0, 6, 0, 14).Gap(8).AlignItems(ui.Center).Grow(1).Basis(0).Children(func() {
 			Icon(c, "search", 18, s.Text3)
-			in := ui.TextInput(c.Key("query"), &a.query).Placeholder("Search the Inbox").PlaceholderColor(s.Text3).Padding(0).
+			in := ui.TextInput(c.Key("query"), &a.query).Placeholder(hint).PlaceholderColor(s.Text3).Padding(0).
 				Font(UIFont).FontSize(16).TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).
 				ReturnKey(ui.ReturnSearch).Grow(1).Basis(0)
 			if a.focusSearch {
@@ -372,6 +372,7 @@ func (a *App) reply(r Row, text string) {
 	go func() {
 		if err := a.B.Reply(r.Machine, ag, text); err != nil {
 			a.Toast("Not sent: " + err.Error())
+			a.pending <- func() { a.returnDraft(talkRoute(r), text) }
 			return
 		}
 		a.Toast("Sent to " + r.Name())

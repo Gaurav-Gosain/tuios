@@ -35,6 +35,8 @@ type fixture struct {
 	fold     phone.Fold
 	keyboard bool
 	shared   bool
+	refuse   error
+	long     bool
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
@@ -143,6 +145,8 @@ func fixtures() *fixture {
 		{Window: "w1", Session: "web", Name: "auth-refresh", Harness: "claude-code", State: dc.AgentNeedsInput, StateAt: ago(40 * time.Second), Cwd: "/home/me/src/web"},
 		{Window: "w3", Session: "api", Name: "flaky-tests", Harness: "codex", State: dc.AgentNeedsInput, StateAt: ago(2 * time.Minute)},
 		{Window: "w4", Session: "api", Name: "billing-split", Harness: "claude-code", State: dc.AgentWorking, StateAt: ago(4*time.Minute + 12*time.Second), Message: "Editing internal/billing/split.go"},
+		{Window: "w5", Session: "web", Name: "dark-mode", Harness: "codex", State: "done", FinishedUnread: true, StateAt: ago(18 * time.Minute), Meta: map[string]any{"prompt": "Add a dark mode switch to the settings page and keep the choice after a reload."}},
+		{Window: "w6", Session: "api", Name: "rate-limits", Harness: "claude-code", State: dc.AgentIdle, StateAt: ago(3 * time.Hour), Meta: map[string]any{"prompt": "Explain how the rate limiter counts retries."}},
 	}
 	items := []dc.AttentionItem{
 		{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Harness: "claude-code", Name: "auth-refresh",
@@ -172,6 +176,7 @@ type shot struct {
 	w, h int
 	fold phone.Fold
 	prep func(a *phone.App, f *fixture)
+	act  func(tt *ui.Tester)
 }
 
 func main() {
@@ -183,6 +188,16 @@ func main() {
 	}
 	pane := func(a *phone.App, f *fixture) {
 		a.Open(phone.Route{Kind: 0, Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	}
+	talk := func(window string) func(a *phone.App, f *fixture) {
+		return func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "web", window) }
+	}
+	cut := func() {}
+	click := func(tt *ui.Tester, name string) {
+		if err := tt.Click(name); err != nil {
+			log.Fatal(err)
+		}
+		tt.Frame()
 	}
 	shots := []shot{
 		{name: "phone-inbox", w: 393, h: 852},
@@ -199,6 +214,50 @@ func main() {
 			pane(a, f)
 		}},
 		{name: "phone-sessions", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) }},
+		{name: "phone-agents", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabAgents) }},
+		{name: "phone-agents-none", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			for i := range f.machines {
+				f.machines[i].State = appui.State{Up: true}
+			}
+			a.SetTab(phone.TabAgents)
+		}},
+		{name: "phone-talk", w: 393, h: 852, prep: talk("w1")},
+		{name: "phone-talk-working", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "api", "w4") }},
+		{name: "phone-talk-question", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "api", "w3") }},
+		{name: "phone-talk-empty", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "web", "w5") }},
+		{name: "phone-talk-refused", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.refuse = noGrant()
+			a.OpenAgent("devbox", "web", "w5")
+		}},
+		{name: "phone-talk-missing", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.refuse = noTranscript()
+			a.OpenAgent("devbox", "web", "w5")
+		}},
+		{name: "phone-agents-search", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			a.SetTab(phone.TabAgents)
+		}, act: func(tt *ui.Tester) {
+			click(tt, "Search")
+			tt.Type("api")
+		}},
+		{name: "phone-agents-end", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.machines[1].Status.State = dc.TransportDown
+			a.SetTab(phone.TabAgents)
+		}, act: func(tt *ui.Tester) { tt.Wheel(196, 500, 0, 2000) }},
+		{name: "phone-talk-scrolled", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.long = true
+			talk("w1")(a, f)
+		}, act: func(tt *ui.Tester) { tt.Wheel(196, 300, 0, -330) }},
+		{name: "phone-talk-open", w: 393, h: 852, prep: talk("w1"), act: func(tt *ui.Tester) { click(tt, "Edited internal/auth/token.go") }},
+		{name: "phone-talk-steps", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "api", "w4") }, act: func(tt *ui.Tester) {
+			click(tt, "Ran 2 commands and read 1 file")
+			click(tt, "Bash go build ./...")
+		}},
+		{name: "phone-talk-keyboard", w: 393, h: 852, prep: talk("w1"), act: func(tt *ui.Tester) {
+			tt.ClickAt(150, 780)
+			tt.SetInsets(24, 0, 300, 0)
+			tt.Type("Also check the refresh token.\nKeep the test short.")
+		}},
+		{name: "phone-talk-offline", w: 393, h: 852, prep: talk("w1"), act: func(tt *ui.Tester) { cut() }},
 		{name: "phone-machines", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabMachines) }},
 		{name: "phone-add", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
 			a.SetTab(phone.TabMachines)
@@ -209,6 +268,13 @@ func main() {
 		{name: "fold-open", w: 841, h: 701, prep: pane},
 		{name: "fold-book", w: 841, h: 701, fold: phone.Fold{Posture: appui.Book, Hinge: appui.Rect{X: 420.5, Y: 0, W: 0, H: 701}, Separating: true}, prep: pane},
 		{name: "fold-tabletop", w: 701, h: 841, fold: phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{X: 0, Y: 420.5, W: 701, H: 0}, Separating: true}, prep: pane},
+		{name: "tablet-agents", w: 1280, h: 800, prep: talk("w1")},
+		{name: "tablet-agents-working", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "api", "w4") }},
+		{name: "tablet-agents-refused", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) {
+			f.refuse = noGrant()
+			a.SetTab(phone.TabAgents)
+		}},
+		{name: "fold-agents", w: 841, h: 701, prep: talk("w1")},
 		{name: "tablet", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) {
 			a.Open(phone.Route{Kind: 1, Machine: "devbox", Session: "web", Title: "web"}, false)
 		}},
@@ -223,6 +289,7 @@ func main() {
 			f.fold = sh.fold
 			app := phone.New(f, phone.Hooks{Version: "0.1.0"}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
+			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }
 			if sh.prep != nil {
 				sh.prep(app, f)
@@ -230,8 +297,16 @@ func main() {
 			tt := ui.NewTesterWith(app.View, sh.w, sh.h, ui.TesterOptions{Dark: dark, Now: now})
 			tt.SetScale(2)
 			tt.SetInsets(24, 0, 16, 0)
-			for range 4 {
+			for range 6 {
 				tt.Frame()
+				time.Sleep(5 * time.Millisecond)
+			}
+			if sh.act != nil {
+				sh.act(tt)
+				tt.Advance(3 * time.Second)
+				for range 4 {
+					tt.Frame()
+				}
 			}
 			img := tt.Image()
 			path := filepath.Join(*out, name+".png")

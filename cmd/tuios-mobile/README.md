@@ -13,7 +13,15 @@ It shows what your agents need from you and lets you answer:
   with Always allow, and a reply. Then what else waits, what works and
   what failed. A long press on a row snoozes or dismisses it, with Undo,
   and a snoozed row waits in its own section until it wakes.
-- **Agents** and their thread, **sessions** and their panes, **machines**
+- **Agents**: every agent of every machine, by state: needs you, working,
+  done and quiet, with its task, session, machine and last change. A tap
+  opens the conversation: prose, code, collapsed tool calls and edits. It
+  loads older messages as you scroll up, follows new ones, and reads what
+  it missed after a reconnect. Terminal is one tap away, and the way back
+  keeps the place and the draft. On a large screen the list and the
+  conversation are side by side. The machine must allow the device to read
+  conversations (see [Read conversations](#read-conversations)).
+- **Sessions** and their panes, **machines**
   and **settings**. The Sessions tab starts a session; a session's menu
   opens a new pane, renames the session and ends it; a pane's menu
   renames and closes the pane. A sheet asks before a pane closes or a
@@ -75,6 +83,21 @@ key and keeps the machine's host key. Or choose **Type an address**, give
 `tuios server pin` on the machine to see the pin. Add the key the app
 shows to authorized_keys on the machine with
 `command="tuios stdio-proxy --as phone"`.
+
+## Read conversations
+
+A paired device can list agents and send mail. It cannot read
+conversations until you allow it. On the machine, run
+`tuios config edit` and add `transcripts` to the list of the device:
+
+```toml
+[hosts.phone]
+allow = ["list", "mail", "transcripts"]
+```
+
+Save the file. Then run `tuios config apply`. `respond` includes
+`transcripts`. Without it, the app shows this setting in place of the
+conversation.
 
 ## Build and run
 
@@ -229,5 +252,6 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   `qa/mutants/checkpoints-oldest-first.patch` are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
-- `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
-  `e2e/tui` drive the link without a phone.
+- `TestAppTransportOverSSH`, `TestAppModelAnswersAnApprovalOverSSH` and
+  `TestAppModelReadsAConversationOverSSH` in `e2e/tui` drive the link
+  without a phone.

@@ -37,6 +37,7 @@ func (a *App) queue(r Route, ag dc.Agent, text string, qs *queueState) {
 		id, err := a.B.Queue(r.Machine, ag, text)
 		if err != nil {
 			a.Toast("Not sent: " + err.Error())
+			a.pending <- func() { a.returnDraft(r, text) }
 			return
 		}
 		a.pending <- func() {

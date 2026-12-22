@@ -57,6 +57,9 @@ type Backend interface {
 	// Reply sends text to an agent: the answer to its open prompt when it
 	// takes text, else a message.
 	Reply(machine string, ag dc.Agent, text string) error
+	// Transcript reads a page of an agent's conversation: the newest page,
+	// or the one after or before a cursor of an earlier page.
+	Transcript(machine, session, window, after, before string) (appui.Page, error)
 	// Thread reads an agent's messages, the oldest first.
 	Thread(machine, session string) ([]dc.Message, error)
 	// Call runs a daemon verb on a computer and decodes its reply into out.

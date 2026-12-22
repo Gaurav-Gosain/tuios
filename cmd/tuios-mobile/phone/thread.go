@@ -56,28 +56,58 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			a.loadQueue(r, qs)
 			a.queuedRows(c, s, r, qs, it != nil && appui.Answerable(it))
 		}
-		d := a.draft("thread-" + r.key())
-		ui.Row(c).Margin(8, 12, 12, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
-			in := ui.TextInput(c.Key("msg"), d).Placeholder("Message "+r.Title).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
-				TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).ReturnKey(ui.ReturnSend).Grow(1).Basis(0)
-			send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Send").Children(func() {
-				Icon(c, "arrow-up", 20, s.Text2)
-			}).Clicked()
-			if (in.Submitted() || send) && strings.TrimSpace(*d) != "" {
-				text := *d
-				*d = ""
-				target := dc.Agent{Session: r.Session, Window: r.Window, Name: r.Title}
-				if ag != nil {
-					target = *ag
+		a.composer(c, s, r, ag, qs, "Message "+r.Title, func() { ts.loaded = false })
+	})
+}
+
+func (a *App) returnDraft(r Route, text string) {
+	if d := a.draft("thread-" + r.key()); strings.TrimSpace(*d) == "" {
+		*d = text
+	}
+}
+
+func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, qs *queueState, hint string, sent func()) {
+	d := a.draft("thread-" + r.key())
+	submit := func(text string) {
+		target := dc.Agent{Session: r.Session, Window: r.Window, Name: r.Title}
+		if ag != nil {
+			target = *ag
+		}
+		if target.Harness != "" {
+			a.queue(r, target, strings.TrimSpace(text), qs)
+		} else {
+			a.reply(Row{Machine: r.Machine, Agent: &target}, text)
+		}
+		sent()
+	}
+	m := a.machineOf(r.Machine)
+	up := m == nil || m.Up()
+	ready := up && strings.TrimSpace(*d) != ""
+	ui.Row(c.Key("composer")).Margin(8, 12, 12, 12).MinHeight(52).Radius(26).Background(s.Well).Padding(6, 6, 6, 20).AlignItems(ui.End).Gap(8).Shrink(0).Children(func() {
+		ui.TextAreaBase(c.Key("msg"), d).Placeholder(hint).PlaceholderColor(s.Text3).Padding(9, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
+			TextColor(s.Text).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).Grow(1).Basis(0).
+			OnTextKey(func(k ui.TextKey) bool {
+				if k.Key != ui.KeyEnter || k.Mods != 0 {
+					return false
 				}
-				if agent {
-					a.queue(r, target, strings.TrimSpace(text), qs)
-				} else {
-					a.reply(Row{Machine: r.Machine, Agent: &target}, text)
+				if text := k.Text(); up && strings.TrimSpace(text) != "" {
+					k.SetText("")
+					submit(text)
 				}
-				ts.loaded = false
-			}
+				return true
+			})
+		bg, fg := s.Fill2, s.Text3
+		if ready {
+			bg, fg = s.PrimBg, s.PrimFg
+		}
+		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(bg).Center().Label("Send").Children(func() {
+			Icon(c, "arrow-up", 20, fg)
 		})
+		if send.Clicked() && ready {
+			text := *d
+			*d = ""
+			submit(text)
+		}
 	})
 }
 

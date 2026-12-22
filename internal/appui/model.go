@@ -2,8 +2,10 @@ package appui
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -21,7 +23,21 @@ type State struct {
 	Up bool
 	// Err is the last error of a refresh, empty after one that worked.
 	Err string
+	// Opened marks when the event stream opened last, and Grown when the
+	// conversation of a pane, by its window id, grew last. See Mark.
+	Opened uint64
+	Grown  map[string]uint64
 }
+
+// Mark names what a client knows of the conversation in a pane: it changes
+// when the conversation grows, and each time the event stream opens, since
+// what grew before is not told again. A client that read at one mark reads
+// again when the mark is another. It is 0 before the stream opens first.
+func (s State) Mark(window string) uint64 {
+	return max(s.Opened, s.Grown[window])
+}
+
+var marks atomic.Uint64
 
 // Model keeps the lists an app shows up to date from one daemon. Watch
 // keeps it live: an Inbox event changes the items in place, and an event
@@ -85,7 +101,7 @@ func (m *Model) Refresh() error {
 var WatchTypes = []string{
 	dc.EventAttention, dc.EventAgentState, dc.EventSessionCreated, dc.EventSessionClosed,
 	dc.EventSessionLabelled, dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled,
-	dc.EventHostChanged,
+	dc.EventHostChanged, dc.EventTranscript,
 }
 
 // Watch keeps the model live until ctx ends. It reads every list again
@@ -102,8 +118,22 @@ func (m *Model) Watch(ctx context.Context) {
 func (m *Model) Apply(ev dc.Event) bool {
 	switch ev.Type {
 	case dc.WatchUp:
+		m.mu.Lock()
+		m.st.Opened = marks.Add(1)
+		m.mu.Unlock()
 		m.setUp(true)
 		return true
+	case dc.EventTranscript:
+		m.mu.Lock()
+		grown := maps.Clone(m.st.Grown)
+		if grown == nil {
+			grown = map[string]uint64{}
+		}
+		grown[ev.Window] = marks.Add(1)
+		m.st.Grown = grown
+		m.mu.Unlock()
+		m.changed()
+		return false
 	case dc.WatchDown:
 		m.setUp(false)
 		return false

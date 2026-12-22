@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
@@ -21,6 +22,7 @@ type Tab int
 // The tabs, in the order of the navigation.
 const (
 	TabInbox Tab = iota
+	TabAgents
 	TabSessions
 	TabMachines
 	TabSettings
@@ -31,6 +33,7 @@ var tabs = []struct {
 	icon, label string
 }{
 	{TabInbox, "inbox", "Inbox"},
+	{TabAgents, "bot", "Agents"},
 	{TabSessions, "layers", "Sessions"},
 	{TabMachines, "server", "Machines"},
 	{TabSettings, "settings-2", "Settings"},
@@ -47,6 +50,7 @@ const (
 	routeMachine
 	routeCheckpoints
 	routeCheckpoint
+	routeTalk
 )
 
 // Route is a screen on the stack over a tab.
@@ -175,6 +179,10 @@ type App struct {
 	riskyArm    string
 	find        *findState
 	ask         *askState
+	talks       map[string]*talk
+	lastTalk    *Route
+	prose       *markdown.Options
+	proseDark   bool
 	listGen     int
 	queuedText  map[string]string
 	snoozePick  string
@@ -267,7 +275,7 @@ func (a *App) Back() bool {
 		a.restore = nil
 		return true
 	}
-	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
+	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
 		a.endSearch()
 		return true
 	}
@@ -290,6 +298,9 @@ func (a *App) Back() bool {
 
 // SetTab shows a tab, with its stack emptied.
 func (a *App) SetTab(t Tab) {
+	if t != a.tab {
+		a.endSearch()
+	}
 	a.tab, a.stack, a.sheet = t, nil, nil
 }
 
@@ -454,6 +465,9 @@ func (a *App) compact(c *ui.Context, s *Style) {
 	ui.Box(c).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Fill().Padding(0, 0, room, 0).Children(func() { a.tabScreen(c, s, true) })
 		if tabs {
+			clear := s.Ground
+			clear.A = 0
+			ui.Box(c.Key("fade")).Absolute().Left(0).Right(0).Bottom(room).Height(24).Gradient(clear, s.Ground, 180)
 			a.capsule(c, s)
 		}
 	})
@@ -498,6 +512,8 @@ func (a *App) regions(c *ui.Context, s *Style) {
 		}
 		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
 			if r := a.top(); r != nil {
+				a.route(c, s, *r, a.overTalk())
+			} else if r := a.shownTalk(); r != nil {
 				a.route(c, s, *r, false)
 			} else {
 				a.emptyDetail(c, s)
@@ -592,6 +608,8 @@ func (a *App) tabScreen(c *ui.Context, s *Style, compact bool) {
 	switch a.tab {
 	case TabInbox:
 		a.inbox(c, s, compact)
+	case TabAgents:
+		a.agents(c, s)
 	case TabSessions:
 		a.sessions(c, s, compact)
 	case TabMachines:
@@ -613,6 +631,8 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.sessionScreen(c, s, r, alone)
 	case routeThread:
 		a.threadScreen(c, s, r, alone)
+	case routeTalk:
+		a.talkScreen(c, s, r, alone)
 	case routePair:
 		a.pairScreen(c, s, alone)
 	case routeAdd:
@@ -634,19 +654,22 @@ func (a *App) emptyDetail(c *ui.Context, s *Style) {
 
 func (a *App) capsule(c *ui.Context, s *Style) {
 	inbox := a.inboxNow("")
+	w, _ := c.Size()
+	tabW := min(64, (w-24-12-4*float32(len(tabs)-1))/float32(len(tabs)))
 	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
 		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
 		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
-			b := ui.ButtonBase(c.Key(t.label)).Size(60, 48).Radius(24).Center().Label(t.label).Children(func() {
+			b := ui.ButtonBase(c.Key(t.label)).Column().Size(tabW, 48).Radius(24).Center().Gap(1).Label(t.label).Children(func() {
 				clr := s.Text3
 				if sel {
 					clr = s.Text
 				}
-				Icon(c, t.icon, 22, clr)
+				Icon(c, t.icon, 20, clr)
+				s.Txt(c, t.label, appui.Font{Size: 11, Line: 14, Weight: 500}, clr).SingleLine()
 				if t.tab == TabInbox && inbox.Count() > 0 {
-					ui.Box(c).Absolute().Top(8).Right(14).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
+					ui.Box(c).Absolute().Top(4).Left(tabW/2+4).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
 				}
 			})
 			if sel {

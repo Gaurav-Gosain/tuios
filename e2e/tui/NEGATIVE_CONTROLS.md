@@ -22199,6 +22199,26 @@ The artifact is `app-model.txt` under `TUIOS_E2E_FRAMES`. Repeat from
 `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelAnswersAnApprovalOverSSH$' -v .`.
 
+## The apps' model reads a conversation (internal/appui)
+
+`TestAppModelReadsAConversationOverSSH` (`app_transcript_test.go`) drives
+`appui.Model` and `appui.Conversation` over the phone's SSH link. A device
+that may only list is told that `transcripts` is missing and in which table.
+After the grant, the app reads 250 lines page by page, hears that the agent
+wrote 130 more, and reads those. It holds each line once, in order.
+
+Run on 2026-12-22 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `MissingGrant` in `internal/appui/conversation.go` returns an empty `Grant` | `TestAppModelReadsAConversationOverSSH` | `with "list" the refusal names [] in ""` | caught |
+| The `EventTranscript` case is cut from `Model.Apply` | `TestAppModelReadsAConversationOverSSH` | `the app hears of new lines` | caught |
+| `TakeOlder` adds a page below the held entries | `TestAppModelReadsAConversationOverSSH` | `the whole conversation: the app holds 250 entries, want 250 in order` | caught |
+
+The artifact is `app-transcript.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelReadsAConversationOverSSH$' -v .`.
+
 ## TestHeadlessSessionActions
 
 With no TUI client, run-command runs the session, dispatch and screenshot actions
