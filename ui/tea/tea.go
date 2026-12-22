@@ -51,9 +51,13 @@ type Host struct {
 	w, hh   int
 	clicks  behavior.Clicks
 	pressed bool
-	mx, my  int
-	moused  bool
-	shape   hit.Cursor
+	mx, my   int
+	moused   bool
+	shape    hit.Cursor
+	cursor   *bt.Cursor
+	curX     int
+	curY     int
+	curStyle ui.CursorStyle
 }
 
 // NewHost makes a host with a w by h frame for theme t.
@@ -283,7 +287,12 @@ func (h *Host) View() bt.View {
 	v.ReportFocus = true
 	v.Images = h.images
 	if x, y, ok := h.Frame.CursorAt(); ok {
-		v.Cursor = teaCursor(x, y, h.Frame.CursorStyleAt())
+		st := h.Frame.CursorStyleAt()
+		if h.cursor == nil || h.curX != x || h.curY != y || h.curStyle != st {
+			h.curX, h.curY, h.curStyle = x, y, st
+			h.cursor = teaCursor(x, y, st)
+		}
+		v.Cursor = h.cursor
 	}
 	return v
 }
@@ -373,31 +382,38 @@ func appendSGR(dst []byte, s cell.Style) []byte {
 	return append(dst, 'm')
 }
 
+var byteDec = func() [256]string {
+	var a [256]string
+	for i := range a {
+		a[i] = strconv.Itoa(i)
+	}
+	return a
+}()
+
 func appendColor(dst []byte, c cell.Color, base int) []byte {
 	v := uint32(c)
 	switch v >> 24 {
 	case 1:
 		n := int(v & 15)
-		if n < 8 {
-			dst = append(dst, ';')
-			return strconv.AppendInt(dst, int64(base+n), 10)
-		}
 		dst = append(dst, ';')
-		return strconv.AppendInt(dst, int64(base+60+n-8), 10)
+		if n < 8 {
+			return append(dst, byteDec[base+n]...)
+		}
+		return append(dst, byteDec[base+60+n-8]...)
 	case 2:
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, byteDec[base+8]...)
 		dst = append(dst, ";5;"...)
-		return strconv.AppendInt(dst, int64(v&0xff), 10)
+		return append(dst, byteDec[v&0xff]...)
 	case 3:
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, byteDec[base+8]...)
 		dst = append(dst, ";2;"...)
-		dst = strconv.AppendInt(dst, int64(v>>16&0xff), 10)
+		dst = append(dst, byteDec[v>>16&0xff]...)
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(v>>8&0xff), 10)
+		dst = append(dst, byteDec[v>>8&0xff]...)
 		dst = append(dst, ';')
-		return strconv.AppendInt(dst, int64(v&0xff), 10)
+		return append(dst, byteDec[v&0xff]...)
 	}
 	return dst
 }
