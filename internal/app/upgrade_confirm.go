@@ -29,6 +29,7 @@ type upgradeConfirmState struct {
 	selected int
 	openedAt time.Time
 	sent     bool
+	pager    askPager
 }
 
 // UpgradeConfirmOpen reports whether the dialog owns the keyboard.
@@ -58,11 +59,26 @@ func (m *OS) UpgradeConfirmKey(key string) tea.Cmd {
 	}
 	switch key {
 	case "down", "right":
+		if st.pager.unread() {
+			st.selected = 0
+			st.pager.next()
+			return nil
+		}
 		st.selected = 1
 	case "enter":
+		if st.selected != 0 && st.pager.unread() {
+			st.selected = 0
+			return nil
+		}
 		return m.upgradeConfirmAnswer(st.selected)
 	case "esc", "n":
 		return m.upgradeConfirmAnswer(0)
+	case "pgdown":
+		st.selected = 0
+		st.pager.next()
+	case "pgup":
+		st.selected = 0
+		st.pager.back()
 	default:
 		st.selected = 0
 	}
@@ -89,88 +105,75 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 	width := overlay.DialogFitWidth(upgradeConfirmWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
 
-	var body []string
+	var details []string
+	line := func(s string, ink color.Color) { details = append(details, dialogBodyLine(s, width, ink, bg)) }
 	text := func(s string, ink color.Color) {
 		for _, l := range wrapPlain(s, inner) {
-			body = append(body, dialogBodyLine(l, width, ink, bg))
+			line(l, ink)
 		}
 	}
-	body = append(body, dialogTitleLine("Upgrade the daemon?", inner, width, pal.Fg, bg))
-	body = append(body, dialogBodyLine("", width, pal.FgDim, bg))
-	who := inboxWho(*it)
-	if it.Window != "" {
-		who += " (pane " + shortID(it.Window) + " in session " + printableTitle(it.Session) + ")"
-	}
-	text(who+" asks to run the daemon as this binary, version "+it.Upgrade.Version+":", pal.Fg)
+	text(askingPane(*it)+" asks to run the daemon as this binary, version "+it.Upgrade.Version+":", pal.Fg)
 	for _, l := range breakEvery(it.Upgrade.Binary, inner-2) {
-		body = append(body, dialogBodyLine("  "+l, width, pal.Warn, bg))
+		line("  "+l, pal.Warn)
 	}
-	body = append(body, dialogBodyLine("", width, pal.FgDim, bg))
+	if name := askingName(*it); name != "" {
+		text(strings.TrimSpace(name), pal.FgDim)
+	}
+	line("", pal.FgDim)
 	if n := len(it.Upgrade.CloseExited); n > 0 {
 		text(fmt.Sprintf("It closes %d exited %s on other machines:", n, plural.Word(n, "pane", "panes")), pal.Fg)
 		for _, label := range it.Upgrade.CloseExited {
 			text("  "+printableTitle(label), pal.Warn)
 		}
-		body = append(body, dialogBodyLine("", width, pal.FgDim, bg))
+		line("", pal.FgDim)
 	}
-	text("Every pane keeps running. The binary gets every pane's terminal. Say yes only if you asked for it.", pal.FgDim)
-	note := "Down moves to Yes, any other key back to No. Enter chooses."
-	if st.sent {
-		note = "Sending your answer..."
-	}
-	body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	for i, label := range upgradeConfirmRows {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
-	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "live upgrade", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	text("Every pane keeps running. The binary gets every pane's terminal.", pal.FgDim)
+	return m.renderConfirm("Upgrade the daemon?", nil, details, width, pal)
+}
+
+func (m *OS) renderConfirm(title string, pinned, details []string, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+	st := &m.upgradeConfirm
+	bg := pal.Canvas
+	body, _ := m.askPanelBody(&st.pager, askBody{
+		title:   []string{dialogTitleLine(title, max(width-2, 1), width, pal.Fg, bg)},
+		pinned:  pinned,
+		details: details,
+		notes:   []string{dialogBodyLine("Say yes only if you asked for it.", width, pal.FgDim, bg)},
+		keys:    "Down moves to Yes, any other key back to No. Enter chooses.",
+		sent:    st.sent,
+		labels:  upgradeConfirmRows,
+		cursor:  &st.selected,
+		risky:   true,
+	}, width, pal)
+	content, geo, _ := m.renderAskPanel(body, []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}, width, pal)
 	return content, geo, nil
 }
 
 func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
-	st := &m.upgradeConfirm
-	it := st.open
+	it := m.upgradeConfirm.open
 	a := it.Plugin
 	pal := m.overlayUI()
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(pluginApprovalWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
 
-	var body []string
-	line := func(s string, ink color.Color) { body = append(body, dialogBodyLine(s, width, ink, bg)) }
-	text := func(s string, ink color.Color) {
-		for _, l := range wrapPlain(s, inner) {
-			line(l, ink)
-		}
-	}
+	var details, pinned []string
+	line := func(s string, ink color.Color) { details = append(details, dialogBodyLine(s, width, ink, bg)) }
 	name := herdrplugin.ShownName(a.Name)
 	if name == "" {
 		name = a.ID
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
-		overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(session.PluginChangeQuestion(a.Change, name), inner)), width, bg))
+	pluginAskLines(&a.PluginApprovalAsk, inner, true, pal, line)
 	line("", pal.FgDim)
-	who := inboxWho(*it)
-	if it.Window != "" {
-		who += " (pane " + shortID(it.Window) + " in session " + printableTitle(it.Session) + ")"
+	for _, l := range wrapPlain(askingPane(*it)+" asks to "+a.Change+" this plugin."+askingName(*it), inner) {
+		line(l, pal.Fg)
 	}
-	text(who+" asks to "+a.Change+" this plugin:", pal.Fg)
-	pluginAskLines(&a.PluginApprovalAsk, inner, pal, line)
-	line("", pal.FgDim)
-	text("Say yes only if you asked for it.", pal.FgDim)
-	note := "Down moves to Yes, any other key back to No. Enter chooses."
-	if st.sent {
-		note = "Sending your answer..."
+	for _, s := range pluginPowers(&a.PluginApprovalAsk) {
+		for _, l := range wrapPlain(s, inner) {
+			pinned = append(pinned, dialogBodyLine(l, width, pal.Warn, bg))
+		}
 	}
-	line(note, pal.FgMute)
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	for i, label := range upgradeConfirmRows {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
-	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "plugin change", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
-	return content, geo, nil
+	return m.renderConfirm(session.PluginChangeQuestion(a.Change, name), pinned, details, width, pal)
 }
 
 func breakEvery(s string, width int) []string {

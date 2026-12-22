@@ -45,6 +45,7 @@ type attentionRow struct {
 	LeadOffer       string              `json:"lead_offer"`
 	TrustOffer      *session.TrustOffer `json:"trust_offer"`
 	Parent          *session.PaneRef    `json:"parent"`
+	Access          *session.AccessAsk  `json:"access"`
 }
 
 const attentionHeldNote = "held: answer in the Inbox"
@@ -175,7 +176,11 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 			for i, o := range it.Options {
 				opts[i] = strconv.Itoa(i+1) + " " + plainLine(o)
 			}
-			fmt.Fprintf(w, "  (%s; answer in the Inbox)", strings.Join(opts, ", "))
+			where := "answer in the Inbox"
+			if it.Access != nil {
+				where = "answer in the dialog that tuios opens"
+			}
+			fmt.Fprintf(w, "  (%s; %s)", strings.Join(opts, ", "), where)
 		case it.RequestID != "":
 			fmt.Fprintf(w, "  (%s)", attentionHeldNote)
 		}

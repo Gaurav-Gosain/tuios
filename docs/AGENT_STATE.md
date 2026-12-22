@@ -6075,6 +6075,9 @@ proof, as before.
 | `respond` from a pane, to approve its own tool call or another agent's | Refused with `not_human`, with or without a copied nonce, and with or without `respond_from_shell`, which only grants callers outside every pane. Nothing is pressed. Only a pane the person gave the `respond` grant may answer, and no pane can give itself that grant. |
 | `set-pane-grants` from a pane, to widen itself or another pane | Refused with `forbidden`: a pane may change only its own grants unless it holds `admin`, and never give more than it holds. `admin` cannot give `respond`. |
 | `set-lead-answers` from a pane, to answer its own children's prompts | Refused with `forbidden`, whatever grants the pane holds. Only a process outside every pane or the person's attached client sets it. |
+| `answer-ask` from a pane, a tape or another machine, to answer a request for access | Refused with `not_human`. The answer needs a client attached on this machine, its nonce, and a key pressed in the dialog. No grant changes that. |
+| `request-access` from a pane, to get `admin` or more than its lead holds | Refused with `forbidden`, and the person sees nothing. |
+| `list-access` or `remove-access` from a pane | Refused with `forbidden`, whatever grants the pane holds. |
 | `trusted-repos` from a pane, a hook or a plugin, to trust a repository | Refused with `forbidden`, whatever grants the pane holds. Only a process outside every pane or the person's attached client reads or changes the list. A caller over a link cannot change it. |
 | `respond` from a lead, to an approval the person did not let it answer | Refused with `forbidden`, and the refusal names the command the person needs. The same holds for a sibling's child, for an answer without the prompt's id, and for keys. |
 | `send-text`, `send-keys`, `run` or `ask-agent` into a sibling pane that holds more, to have its shell run `tuios set-pane-grants` | Refused with `forbidden` for a pane without `admin`: a pane types only into panes that hold nothing it does not, since what it types runs with the target's grants. |
@@ -6251,8 +6254,10 @@ such as whether to trust the folder. `tools` is the approval of one tool call.
 [What a prompt asks](#what-a-prompt-asks) says how tuios tells them apart. A
 prompt whose rule does not say stays the person's.
 
-- It is off for every pane. Only the person sets it, in a terminal outside tuios
-  or with <kbd>Y</kbd> on the item in the Inbox. The config file has no key for
+- It is off for every pane. tuios asks the person when the first agent of a lead
+  waits ([An agent asks you for access](#an-agent-asks-you-for-access)). Only the
+  person sets it: in that dialog, in a terminal outside tuios, or with
+  <kbd>Y</kbd> on the item in the Inbox. The config file has no key for
   it, because a pane can take the name of another pane.
 - It covers the pane's direct children. A sibling, a parent, a grandchild and
   the pane itself are out. A child does not inherit it.
@@ -6269,6 +6274,73 @@ prompt whose rule does not say stays the person's.
 
 It is saved with the pane, so a restored lead keeps it. `tuios pane-grants` in
 the lead's pane and `tuios list-windows --json` show it.
+
+### An agent asks you for access
+
+You do not have to know the name of a grant or of a pane to give access. tuios
+asks you. A line on the dock says who wants what, and <kbd>Ctrl</kbd>+<kbd>B</kbd>
+<kbd>J</kbd>, a click, or <kbd>Enter</kbd> on the item in the Inbox opens the
+dialog. The dialog never opens by itself. The question stays in the Inbox until
+you answer it.
+
+There are three kinds of question:
+
+- **A lead and its agents.** An agent that a lead started waits on a startup
+  question, and the lead may not answer it. tuios asks you: `Not now`, `Only
+  this one`, or `Always for this lead`. To let a lead approve commands is a
+  question of its own, and only the lead asks it.
+- **An agent that was refused.** The refusal names `tuios request-access`. The
+  agent runs it with a reason. You answer `No`, `For this task, until the agent
+  ends`, or `Always for this pane`.
+- **Another machine.** You press a key on one machine, and the other machine
+  does not allow it. The first machine says so. The other machine shows the
+  question. `Yes` adds one word to the `allow` list of that machine in
+  `config.toml` and applies only that change.
+
+How the questions behave:
+
+- The dialog starts on No. Keys in the first half second do nothing. A key other
+  than Down, Up and Enter goes back to No. Esc closes the dialog, and the
+  question stays.
+- Only a key or a click in a client on this machine answers. A pane, a tape,
+  `send-keys`, a script and another machine cannot, and they cannot open the
+  dialog.
+- tuios says which program asks and the id of its pane. The name of the pane and
+  the reason are the agent's own words. They stand in rows of their own, in
+  quotes and cut to one line. <kbd>Tab</kbd> closes the dialog and goes to the
+  pane.
+- A line warns you when two open questions have the same name, or when a name
+  mixes alphabets.
+- The dialog names each agent whose question your answer covers. When one of them
+  changes, the question starts again on No.
+- When the dialog does not fit, Down shows the next lines. You can choose Yes
+  only after every line was on the screen. This is the same for a live upgrade
+  and for a change to a plugin.
+- One link connection has at most three open questions, and all machines together
+  have at most 16. The other places are for agents on this machine. When no place
+  is free, the lead gets a message that says so.
+- An agent has one open question for each access, and at most three in all. A No
+  holds until you remove it from the list. To dismiss the item is a No.
+- An agent cannot ask for more than the agent that started it holds, and never
+  for `admin`.
+- Access from a question belongs to that pane. The agent cannot give it to
+  another pane, and an agent that it starts does not get it.
+
+**The access list.** The settings page lists all of it under **Daemon**,
+**Access**: who, what, and since when. <kbd>Enter</kbd> removes an entry, after
+one confirmation. The list also holds what you gave with `tuios set-pane-grants`,
+`tuios set-lead-answers` and `config.toml`. `tuios access` prints the same list.
+
+"For this task, until the agent ends" ends at the first of these:
+
+- The process of the agent ends, or another agent runs in the pane.
+- The task card that the agent had is finished, released or removed. An agent
+  with no card gets the first card that it takes.
+- The pane closes.
+- The daemon starts again. A live upgrade does not end it.
+
+When you detach a file from the card, the access stays. "Always" ends when the
+pane is gone.
 
 ### Trusted repositories
 

@@ -371,6 +371,7 @@ func (d *Daemon) publishDispatch(action, reason string) {
 
 func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, row TaskRow) {
 	d.kickAuto()
+	d.noteTaskAccess(sess, action, row)
 	if row.Stage != TaskStageVerify {
 		d.verifies.stop(verifyKey(row.Session, row.ID), 0)
 	}

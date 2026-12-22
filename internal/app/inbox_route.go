@@ -10,7 +10,12 @@ import (
 
 func (m *OS) inboxDialer() inboxDial { return m.attachedDialer() }
 
-func (m *OS) inboxActCaller() inboxVerbCall { return m.machineCaller(m.attachedMachine()) }
+func (m *OS) inboxActCaller() inboxVerbCall {
+	if m.AttachedHost == "" {
+		return m.machineCaller(m.attachedMachine())
+	}
+	return asksForAccess(m.machineCaller(m.attachedMachine()))
+}
 
 func (m *OS) inboxCanAct(what string) bool {
 	if m.DaemonClient != nil || m.Inbox.call != nil {
@@ -47,6 +52,9 @@ func (m *OS) restartInboxWatch() tea.Cmd {
 }
 
 func inboxActErr(err error, host string) string {
+	if e, ok := errors.AsType[*machineAccessErr](err); ok && host != "" {
+		return machineAccessText(e, host)
+	}
 	ce, ok := errors.AsType[*session.VerbCallError](err)
 	if !ok || ce.Code != session.ErrVerbForbidden || ce.Hint == nil || len(ce.Hint.Missing) == 0 || host == "" {
 		return err.Error()

@@ -249,7 +249,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 		name = a.ID
 	}
 	body = append(body, dialogTitleLine("Allow the plugin "+name+"?", inner, width, pal.Fg, bg))
-	pluginAskLines(a, inner, pal, line)
+	pluginAskLines(a, inner, false, pal, line)
 	line("", pal.FgDim)
 	word := pluginApprovalWord(a)
 	line("To allow it, type "+word+" and press Enter:", pal.Fg)
@@ -286,43 +286,34 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	return content, geo, hits
 }
 
-func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palette, line func(string, color.Color)) {
-	line(a.ID+" "+herdrplugin.ShownName(a.Version), pal.FgDim)
-	from, src := "from ", a.Source
-	if p, ok := strings.CutPrefix(src, "folder "); ok {
-		from, src = "from the folder ", p
+func pluginPowers(a *session.PluginApprovalAsk) []string {
+	var out []string
+	switch {
+	case slices.Contains(a.Grants, "admin"):
+		out = append(out, "Admin: it does all that you can do in tuios.")
+	case slices.Contains(a.Grants, "write"):
+		out = append(out, "Write: it types in your panes and can run commands as you.")
 	}
-	src, commit, _ := strings.Cut(src, " @ ")
-	line(from+truncPathLeft(src, max(inner-len(from), 1)), pal.FgDim)
-	if commit != "" {
-		line("commit "+overlay.Truncate(commit, max(inner-7, 1)), pal.FgDim)
-	}
-	line("", pal.FgDim)
-	for _, r := range a.Report {
-		for i, w := range wrapPlain(r.Text, max(inner-8, 10)) {
-			label := ""
-			if i == 0 {
-				label = r.Label
-			}
-			line(fmt.Sprintf("%-7s %s", label, w), pal.FgDim)
+	own, asked := false, false
+	for _, r := range a.Runs {
+		switch kind, _, _ := strings.Cut(r, " "); kind {
+		case "actions", "panes", "links":
+			asked = true
+		case "themes", "cells":
+		default:
+			own = true
 		}
 	}
-	if len(a.Report) > 0 {
-		line("", pal.FgDim)
+	switch {
+	case own:
+		out = append(out, "It runs programs on its own, with your rights.")
+	case asked:
+		out = append(out, "It runs programs with your rights when you use it.")
 	}
-	line("It runs on its own, with your rights:", pal.FgDim)
-	runs := a.Runs
-	if len(runs) == 0 {
-		runs = []string{"nothing"}
-	}
-	for i, r := range runs {
-		if i == pluginApprovalMaxRuns {
-			line(fmt.Sprintf("  and %d more. Run tuios plugins info %s to see all.", len(runs)-pluginApprovalMaxRuns, a.ID), pal.FgDim)
-			break
-		}
-		line("  "+r, pal.FgDim)
-	}
-	line("", pal.FgDim)
+	return out
+}
+
+func pluginAskLines(a *session.PluginApprovalAsk, inner int, all bool, pal chromekit.Palette, line func(string, color.Color)) {
 	if len(a.Grants) == 0 {
 		line("It can use tuios only for what every pane may do.", pal.FgDim)
 	} else {
@@ -341,7 +332,61 @@ func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palet
 			}
 		}
 	}
+	line("It runs on its own, with your rights:", pal.FgDim)
+	runs := a.Runs
+	if len(runs) == 0 {
+		runs = []string{"nothing"}
+	}
+	for i, r := range runs {
+		if !all && i == pluginApprovalMaxRuns {
+			line(fmt.Sprintf("  and %d more. Run tuios plugins info %s to see all.", len(runs)-pluginApprovalMaxRuns, a.ID), pal.FgDim)
+			break
+		}
+		if !all {
+			line("  "+r, pal.FgDim)
+			continue
+		}
+		for j, w := range breakEvery(printableRunes(r), max(inner-4, 1)) {
+			indent := "  "
+			if j > 0 {
+				indent = "    "
+			}
+			line(indent+w, pal.FgDim)
+		}
+	}
 	line("Grants are not a sandbox. It can read your files.", pal.FgDim)
+	line("", pal.FgDim)
+	from, src := "from ", a.Source
+	if p, ok := strings.CutPrefix(src, "folder "); ok {
+		from, src = "from the folder ", p
+	}
+	src, commit, _ := strings.Cut(src, " @ ")
+	id := a.ID + " " + herdrplugin.ShownName(a.Version)
+	if all {
+		for _, s := range []string{id, from + src} {
+			for _, l := range breakEvery(printableRunes(s), inner) {
+				line(l, pal.FgDim)
+			}
+		}
+	} else {
+		line(id, pal.FgDim)
+		line(from+truncPathLeft(src, max(inner-len(from), 1)), pal.FgDim)
+	}
+	if commit != "" {
+		line("commit "+overlay.Truncate(commit, max(inner-7, 1)), pal.FgDim)
+	}
+	if len(a.Report) > 0 {
+		line("", pal.FgDim)
+	}
+	for _, r := range a.Report {
+		for i, w := range wrapPlain(r.Text, max(inner-8, 10)) {
+			label := ""
+			if i == 0 {
+				label = r.Label
+			}
+			line(fmt.Sprintf("%-7s %s", label, w), pal.FgDim)
+		}
+	}
 }
 
 func (m *OS) pluginApprovalRow(idx, width int, pal chromekit.Palette) string {

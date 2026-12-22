@@ -226,6 +226,13 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 		}
 	}
 
+	for i := range after.windows {
+		w := &after.windows[i]
+		if j, ok := before.find(i, w.id); ok && before.windows[j].agentHarness != w.agentHarness {
+			events = append(events, SessionEvent{Type: eventAgentHarness, Window: w.id, PTYID: w.ptyID})
+		}
+	}
+
 	var renamed []int
 	for ws, name := range after.wsNames {
 		if before.wsNames[ws] != name {

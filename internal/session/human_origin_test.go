@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -169,13 +168,6 @@ func waitHelper(t *testing.T, out string) string {
 	}
 	t.Fatal("the helper process wrote nothing")
 	return ""
-}
-
-func skipWithoutPeerPID(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("the peer pid is read on Linux and macOS only")
-	}
 }
 
 // TestPeerPIDIsTheCaller checks the kernel's record: a connection made from

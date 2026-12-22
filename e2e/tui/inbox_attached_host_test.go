@@ -114,8 +114,8 @@ func TestInboxActsOnTheAttachedHost(t *testing.T) {
 // with alpha's default link policy, which leaves respond out. A dismiss only
 // hides a card for the person, so d on a Done card goes through. Answering a
 // held approval still needs respond, and so does a dismiss of it, because the
-// dismiss ends the hold. Both are refused, the client names respond and
-// alpha, and the hook on alpha stays held.
+// dismiss ends the hold. Both are refused, the client says what
+// alpha must allow, and the hook on alpha stays held.
 //
 // Negative control: with dismiss-attention back on needRespond in the verb
 // registry, the first d is refused with "it needs \"respond\"" and the Done
@@ -165,13 +165,13 @@ func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
 	if err := term.SendKeys("a", tuitest.Enter); err != nil {
 		t.Fatalf("answer the approval: %v", err)
 	}
-	waitText(t, term, "the refused answer naming respond on alpha", "Not answered: it needs \"respond\" on alpha")
+	waitText(t, term, "the refused answer says what alpha must allow", "alpha does not let this machine answer agents yet. tuios asked there.")
 	saveCockpitFrames(t, term, "link-dismiss-answer-refused")
 
 	if err := term.SendKeys("d"); err != nil {
 		t.Fatalf("press d on the approval: %v", err)
 	}
-	waitText(t, term, "the refused dismiss of the held approval naming respond", "The dismiss did not go through: it needs")
+	waitText(t, term, "the refused dismiss of the held approval says what alpha must allow", "The dismiss did not go through: alpha does not")
 	saveCockpitFrames(t, term, "link-dismiss-held-refused")
 	stayTrue(t, "the hook on alpha stays held", 1500*time.Millisecond, func() (bool, string) {
 		select {

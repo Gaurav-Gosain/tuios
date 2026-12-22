@@ -27,7 +27,7 @@ var agentOnlyVerbs = []string{
 	"send-agent-message", "release-agent-message", "read-agent-messages", "agent-mail-notice",
 	"list-attention", "dismiss-attention", "mark-attention",
 	"peek-prompt", "respond", "request-approval", "reply-approval",
-	"get-approval", "ask-human", "answer-ask", "askpass",
+	"get-approval", "ask-human", "answer-ask", "askpass", "request-access",
 	"queue-prompt", "list-queued", "cancel-queued", "send-review",
 	"reply-history", "add-reply-history",
 }

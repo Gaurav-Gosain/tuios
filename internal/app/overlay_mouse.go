@@ -211,6 +211,8 @@ func (m *OS) overlayRowHover(kind string, idx int) {
 		m.IntegrationAskSelect(idx)
 	case overlayKindSimpleAsk:
 		m.SimpleAskSelect(idx)
+	case overlayKindAccess:
+		m.AccessSelect(idx)
 	case "navigator":
 		m.NavigatorSelect(idx)
 	case "quit":
@@ -421,6 +423,8 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		return m.IntegrationAskActivate(row.Idx)
 	case overlayKindSimpleAsk:
 		return m.SimpleAskActivate(row.Idx)
+	case overlayKindAccess:
+		return m.AccessActivate(row.Idx)
 	case "navigator":
 		m.NavigatorSelect(row.Idx)
 		if !m.NavigatorClickFolds(row.Idx) {
@@ -509,6 +513,8 @@ func (m *OS) closeOverlay(kind string) {
 		m.CloseIntegrationAsk()
 	case overlayKindSimpleAsk:
 		m.CloseSimpleAsk()
+	case overlayKindAccess:
+		m.CloseAccess()
 	case "worktreeprompt":
 		m.WorktreePromptCancel()
 	case "navigator":

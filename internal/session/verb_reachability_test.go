@@ -47,6 +47,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"list-dock-components#0": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"daemon-upgrade#0":       {errCode: ErrVerbUpgradeRefused, why: "the fixture daemon has no tuios command line to exec"},
 	"trp-token-revoke#0":     {errCode: ErrVerbInvalidParams, why: "the fixture holds no token with the id of the example"},
+	"request-access#0":       {errCode: ErrVerbForbidden, why: "the fixture's caller is not in a tuios pane"},
+	"remove-access#0":        {errCode: ErrVerbInvalidParams, why: "the fixture's daemon holds no access"},
 	"apply-config#0":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"apply-config#1":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"list-dock-components#1": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},

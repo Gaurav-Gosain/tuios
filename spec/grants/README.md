@@ -127,6 +127,8 @@ a window or `any_session`, so such a wait reaches no other session.
   still on the screen after its state changed (`promptStillShown`).
 - What the person lets a lead pane answer (`set-lead-answers`), in `respond`
   and in the typing rule. No pane of the test daemon has it.
+- What a pane got from a request (`request-access`). It adds to the grants of the
+  pane in `paneAuthority`. No pane of the test daemon has it.
 - The list of trusted repositories (`trusted-repos`). No grant reaches it: the
   handler takes only the person.
 - A start that names a parent pane. `depthRefusal` then also takes the

@@ -26,7 +26,7 @@ type overlayPanelHit struct {
 	Rows    []overlayRowHit
 }
 
-var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindSlowCmds, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindEnvApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
+var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindSlowCmds, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindEnvApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindAccess, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
 
 type overlayGate struct {
 	kind string
@@ -74,6 +74,7 @@ func (m *OS) eachOverlayGate(yield func(kind string, open bool) bool) {
 		{overlayKindSimpleAsk, m.SimpleAskOpen()},
 		{overlayKindMachineSheet, m.MachineSheetOpen()},
 		{overlayKindTaskCapture, m.TaskCaptureOpen()},
+		{overlayKindAccess, m.AccessOpen()},
 		{overlayKindUpgradeConfirm, m.UpgradeConfirmOpen()},
 		{overlayKindWorktreeUnlock, m.WorktreeUnlockOpen()},
 		{overlayKindAskpass, m.AskpassOpen()},
@@ -231,6 +232,9 @@ func (m *OS) screenOrigin(kind string, geo overlay.Geometry) (int, int) {
 	off := m.overlayOffset(kind)
 	x := (rw-geo.Width)/2 + off[0]
 	top, room := m.modalBand(geo.Height)
+	if r := m.viewReserve(); (kind == overlayKindAccess || kind == overlayKindUpgradeConfirm) && geo.Height <= rh-r.Top-r.Bottom {
+		top, room = r.Top, rh-r.Top-r.Bottom
+	}
 	y := top + m.overlayAnchorY(kind, geo.Height, room) + off[1]
 	x = max(min(x, rw-geo.Width), 0)
 	y = max(min(y, rh-geo.Height), 0)

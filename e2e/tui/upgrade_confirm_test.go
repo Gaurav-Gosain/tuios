@@ -154,7 +154,7 @@ func TestPaneUpgradeConfirmedAtTheClient(t *testing.T) {
 	shows := map[string]bool{
 		"path":    dialogShows(screen, r.second),
 		"version": dialogShows(screen, "version "+r.img.Version),
-		"pane":    dialogShows(screen, "agent (pane "+r.agent[:min(8, len(r.agent))]+" in session "+r.sess+") asks"),
+		"pane":    dialogShows(screen, "Pane "+r.agent[:min(8, len(r.agent))]+" in session "+r.sess+" asks"),
 	}
 	pressKeys(t, term, keyDown, keyEnter)
 	code, took := done()

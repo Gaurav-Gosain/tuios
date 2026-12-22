@@ -122,6 +122,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		lock := adoptedFile(m.Daemon.LockFD, startLockPath(socketPath))
 		fb.keep(lock)
 		d.startLock = lock
+		d.writeStartOwner(socketPath)
 	}
 
 	d.listener = listeners["main"]
@@ -179,6 +180,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		select {}
 	}
 	setProcessName(filepath.Base(os.Args[0]))
+	d.readAccess(true)
 	for _, p := range started {
 		p.startPTY()
 	}

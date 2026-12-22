@@ -194,7 +194,7 @@ func (m *OS) callerOn(host string) inboxVerbCall {
 	if host == "" || m.Inbox.call != nil {
 		return m.inboxActCaller()
 	}
-	return m.personLinkTo(host).call
+	return asksForAccess(m.personLinkTo(host).call)
 }
 
 func (m *OS) hostNotPerson(host string) string {

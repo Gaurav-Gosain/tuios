@@ -1302,6 +1302,7 @@ type OS struct {
 	pluginApproval      pluginApprovalState
 	envApproval         envApprovalState
 	upgradeConfirm      upgradeConfirmState
+	access              accessState
 	worktreeUnlock      worktreeUnlockState
 	askpass             askpassState
 	prompt              promptState
@@ -1331,6 +1332,7 @@ type OS struct {
 	agentIntegrationInstalled bool
 	agentsPage                agentsPageState
 	trustedRepos              trustedReposState
+	accessList                accessListState
 	agentNoticesDismissed     map[string]bool
 	machineOffersShown        map[string]bool
 	machineOffersNever        map[string]bool
@@ -1642,6 +1644,9 @@ type NotifTarget struct {
 	// DaemonUpgrade marks the version notice that offers an upgrade:
 	// activating it opens the upgrade dialog. See upgrade_offer.go.
 	DaemonUpgrade bool
+	// Access marks the notice for requests for access: activating it opens
+	// the access dialog. See access_dialog.go.
+	Access bool
 	// AgentInstall names the harness of an integration notice: activating
 	// the message asks to install or update that integration, then does it
 	// the way the Agents tab's action row does. See installFromNotice.

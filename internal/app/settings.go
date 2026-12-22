@@ -710,7 +710,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 		daemon.Items = append(daemon.Items, m.agentTokensItem())
 	}
 	if m.trustedReposAvailable() {
-		daemon.Items = append(daemon.Items, m.trustedReposItem())
+		daemon.Items = append(daemon.Items, m.trustedReposItem(), m.accessItem())
 	}
 
 	tape := settingsCategory{

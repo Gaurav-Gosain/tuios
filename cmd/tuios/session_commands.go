@@ -1095,6 +1095,20 @@ func runKillDaemon(restart bool) error {
 	}
 	printServerLine(diag.SocketPath)
 
+	if diag.State != session.DaemonRunning {
+		if pid := session.LiveDaemonPID(diag.SocketPath); pid > 0 {
+			fmt.Println("The daemon runs, but its socket does not answer.")
+			return stopDaemon(pid, diag.SocketPath, func() bool { return session.ProvedDaemon(diag.SocketPath, pid) })
+		}
+		if session.DaemonLockHeld(diag.SocketPath) {
+			return &diagnosticError{
+				What:  "A process holds the start lock of the TUIOS daemon, but tuios cannot prove which one. Nothing was stopped.",
+				Cause: "the daemon is starting, an older version of tuios started it, or this command runs in a sandbox that hides it.",
+				Fix:   "wait a few seconds, then run 'tuios kill-server' again. If it fails again, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
+			}
+		}
+	}
+
 	switch diag.State {
 	case session.DaemonRunning:
 		pid := diag.PID
@@ -1102,7 +1116,7 @@ func runKillDaemon(restart bool) error {
 			pid = session.GetDaemonPID()
 		}
 		if pid > 0 {
-			return stopDaemon(pid, diag.SocketPath)
+			return stopDaemon(pid, diag.SocketPath, nil)
 		}
 		return &diagnosticError{
 			What:  "The TUIOS daemon is running but its process id could not be determined.",
@@ -1122,16 +1136,35 @@ func runKillDaemon(restart bool) error {
 		fmt.Printf("TUIOS daemon was not running. Removed a stale socket at %s.\n", diag.SocketPath)
 		return nil
 
-	default:
+	case session.DaemonAbsent:
 		fmt.Println("TUIOS daemon is not running.")
 		return nil
+
+	default:
+		return &diagnosticError{
+			What:  fmt.Sprintf("Could not find out if a TUIOS daemon runs: %v.", diag.Err),
+			Cause: "the daemon did not answer in time, or its socket belongs to another user.",
+			Fix:   "run 'tuios kill-server' again. If it fails again, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
+			Err:   diag.Err,
+		}
 	}
 }
 
 const killServerTimeout = 10 * time.Second
 
-func awaitDaemonShutdown(pid int, socketPath string) error {
+func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
+	deadline := time.Now().Add(killServerTimeout)
 	err := session.WaitForDaemonShutdown(socketPath, killServerTimeout)
+	for err == nil && !ended() && session.ProvedDaemon(socketPath, pid) {
+		if time.Now().After(deadline) {
+			err = session.ErrShutdownTimeout
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for exit := time.Now().Add(time.Second); err == nil && !ended() && time.Now().Before(exit); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if err == nil {
 		fmt.Println("TUIOS daemon stopped. Session state was saved.")
 		return nil

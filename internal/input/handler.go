@@ -390,6 +390,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.AskpassOpen() {
 		return o, o.AskpassKey(msg)
 	}
+	if o.AccessOpen() {
+		return o, o.AccessKey(msg.String())
+	}
 	if o.TaskCaptureOpen() {
 		return o, o.TaskCaptureKey(msg)
 	}

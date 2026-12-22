@@ -253,6 +253,9 @@ type AttentionItem struct {
 	// as an ssh key's passphrase (askpass.go). A client shows it as a dialog
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
+	// Access is set on a request for access (access.go). A client shows it in
+	// the access dialog, and answer-ask takes only an answer from there.
+	Access *AccessAsk `json:"access,omitempty"`
 
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
@@ -1076,7 +1079,7 @@ func (a *attentionStore) changedLocked() {
 func (a *attentionStore) encodeLocked() []byte {
 	f := attentionFile{Version: 1, NextID: a.nextID, Rev: a.rev, Items: make([]AttentionItem, 0, len(a.items)+len(a.snoozed))}
 	for _, id := range a.sortedIDsLocked() {
-		if a.items[id].Upgrade == nil && a.items[id].Plugin == nil && a.items[id].Secret == nil {
+		if a.items[id].Upgrade == nil && a.items[id].Plugin == nil && a.items[id].Secret == nil && a.items[id].Access == nil {
 			f.Items = append(f.Items, *a.items[id])
 		}
 	}

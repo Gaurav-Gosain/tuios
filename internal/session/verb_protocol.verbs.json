@@ -139,7 +139,7 @@
     ]
   },
   "answer-ask": {
-    "description": "Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade and a plugin change take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.",
+    "description": "Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade, a plugin change and a request for access take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.",
     "params": [
       {
         "name": "request_id",
@@ -159,7 +159,11 @@
       },
       {
         "name": "upgrade_dialog",
-        "description": "The answer is a key pressed in a client's live upgrade dialog. A live upgrade's ask takes only an answer that carries it. The TUI sends it from that dialog alone, and gui-bridge drops it."
+        "description": "The answer is a key pressed in the dialog of a live upgrade, a plugin change or a request for access. Such an ask takes only an answer that carries it. The TUI sends it from those dialogs alone, and gui-bridge drops it."
+      },
+      {
+        "name": "prompts",
+        "description": "For a request that lets a lead answer the prompts that wait: the agents that the dialog showed, each as WINDOW:PROMPT from access.agents of the item. When they are not the agents that wait now, nothing is answered: applied is false with reason changed. The TUI always sends it."
       },
       {
         "name": "secret",
@@ -559,8 +563,8 @@
       {
         "name": "dialogs",
         "description": "True when the client shows the person the dialog of a live upgrade or a plugin change that a pane asks for, and answers it only with a key the person pressed in it. The presence then counts as a client that shows them, as an attached TUI does."
-        },
-        {
+      },
+      {
         "name": "draws_popups",
         "description": "Set it to true when this app draws popups. The popup verb and tml-open with target popup then work while no TUI client is attached, as long as the presence lasts."
       }
@@ -5739,6 +5743,104 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"set-lead-answers\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"allow\":[\"startup\"]}}"
+    ]
+  },
+  "request-access": {
+    "description": "Ask the person for access. From a pane, an agent asks for a grant that a call was refused for, or to answer prompts of the agents it started. The person sees who asks, the reason and what the access means, and answers in the access dialog of a client attached to this machine. It asks for no more than the pane's own lead holds, and never for admin. One request for each pane and access is open at a time: a second call joins it. A No holds until the person removes it from the access list. Over a link, the person's client asks for a link capability that this machine refused it.",
+    "params": [
+      {
+        "name": "access",
+        "description": "What to ask for. A pane asks for read, write, mail, fan, respond, files or task (see pane-grants), startup or tools (see set-lead-answers). A machine asks for a link capability, as in allow of [hosts.NAME]."
+      },
+      {
+        "name": "reason",
+        "description": "Why the agent needs it: one printable line, at most 160 bytes. Required from a pane. The dialog shows it as the agent's words."
+      },
+      {
+        "name": "wait",
+        "description": "Wait for the answer. A request over a link never waits."
+      },
+      {
+        "name": "timeout",
+        "description": "How long to wait, in milliseconds, at most one hour. The request stays open after it."
+      },
+      {
+        "name": "human_nonce",
+        "description": "Over a link: the nonce of the person's client. Without it, a machine cannot ask."
+      }
+    ],
+    "returns": [
+      {
+        "name": "access",
+        "description": "The access asked for."
+      },
+      {
+        "name": "status",
+        "description": "open while the person has not answered, allowed, or refused."
+      },
+      {
+        "name": "request_id",
+        "description": "The Inbox item's request, when one was made."
+      },
+      {
+        "name": "note",
+        "description": "What to do next, in one or two sentences."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"request-access\",\"params\":{\"access\":\"write\",\"reason\":\"Restart the dev server in pane web\",\"wait\":false}}"
+    ]
+  },
+  "list-access": {
+    "description": "List what the person allowed or refused, and the requests that wait. It holds access from the access dialog, what leads may answer, what other machines may do here beyond the default, and grants the person set by hand. Only the person may call it, as trusted-repos.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The session the nonce's client is attached to."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The TUI sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "entries",
+        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-access\"}"
+    ]
+  },
+  "remove-access": {
+    "description": "Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow list in config.toml. Only the person may call it, and never over a link.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The id of the entry, from list-access."
+      },
+      {
+        "name": "session",
+        "description": "The session the nonce's client is attached to."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The TUI sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "removed",
+        "description": "The entry that was removed."
+      },
+      {
+        "name": "entries",
+        "description": "The list after it, as list-access gives it."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"remove-access\",\"params\":{\"id\":\"0123456789abcdef\"}}"
     ]
   },
   "trusted-repos": {

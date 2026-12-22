@@ -1560,6 +1560,10 @@ save and loses any state written since the last periodic save.
 When no daemon is running, the command reports that and removes a stale socket
 if one is present. It exits 0 in that case.
 
+When the daemon does not answer, the command signals only a process that it can
+prove to be the daemon: the one that holds the start lock. If it cannot prove
+that, it stops nothing, says so, and exits with an error.
+
 `--restart` tells the attached clients that a new daemon follows, so they wait
 for it and attach again. Without it the clients quit at once.
 `tuios restart-server` passes it.
@@ -5957,6 +5961,48 @@ into the agent log of the child and into your Inbox.
 tuios set-lead-answers -s work -w lead --allow startup
 tuios set-lead-answers -s work -w lead --allow startup,tools
 tuios set-lead-answers -s work -w lead --allow none
+```
+
+### `tuios request-access`
+
+Ask the person for access that a pane does not have. An agent runs it in its own
+pane after a refusal names it. tuios shows the question to the person, with the
+reason. See [An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access).
+
+- `ACCESS`: one of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`,
+  `startup` or `tools`. `startup` and `tools` are the two choices of
+  [`tuios set-lead-answers`](#tuios-set-lead-answers).
+- `--reason TEXT`: one line that says why. It is required, at most 160 bytes.
+- `--no-wait`: ask, and do not wait for the answer.
+- `--timeout`: how long to wait. Without it, the command waits 2 minutes.
+- `--json`: print the result as JSON.
+
+It exits 0 when you allow it, 1 when you refuse, and 2 when the time runs out.
+The question then stays open, and the answer comes to the pane as mail. After a No, the same request is refused until the person
+removes the No from the list.
+
+```bash
+tuios request-access write --reason 'Restart the dev server in pane web'
+tuios request-access startup --reason 'I start three workers' --no-wait
+```
+
+### `tuios access`
+
+List the access that you gave or refused to agents and other machines, and what
+waits for your answer. The settings page shows the same list under **Daemon**,
+**Access**.
+
+- `tuios access`: list it. Each entry has the program and the pane, the id of the
+  entry, and the name of the pane in quotes.
+- `tuios access remove ID`: take the access back. To remove a No lets the agent
+  ask again.
+- `--json`: print the result as JSON.
+
+Run it in a terminal outside tuios. It is refused in every pane.
+
+```bash
+tuios access
+tuios access remove 8cb1056fa8d7955f
 ```
 
 ### `tuios trusted-repos`

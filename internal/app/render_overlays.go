@@ -311,6 +311,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindTaskCapture, content, geo, nil)
 	}
 
+	if m.AccessOpen() {
+		content, geo, rows := m.renderAccess()
+		layers = m.placeOverlayPanel(layers, overlayKindAccess, content, geo, rows)
+	}
+
 	if m.UpgradeConfirmOpen() {
 		content, geo, rows := m.renderUpgradeConfirm()
 		layers = m.placeOverlayPanel(layers, overlayKindUpgradeConfirm, content, geo, rows)

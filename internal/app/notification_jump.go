@@ -33,6 +33,9 @@ func (m *OS) JumpToNotification() bool {
 		return false
 	}
 	target := *m.Notifications[i].Target
+	if target.Access && m.notThePersonsKey() {
+		return false
+	}
 	m.Notifications = append(m.Notifications[:i], m.Notifications[i+1:]...)
 	m.jumpToNotifTarget(target)
 	return true
@@ -45,6 +48,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 	}
 	if t.DaemonUpgrade {
 		m.OpenUpgradeOffer()
+		return
+	}
+	if t.Access {
+		m.OpenAccess("")
 		return
 	}
 	if t.OfferTarget != "" {
@@ -170,7 +177,7 @@ func (m *OS) clickVisibleNotification() {
 		return
 	}
 	m.Notifications = m.Notifications[:n-1]
-	if m.notifHit.Cut && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) && !isPortAsk(visible.Target) {
+	if m.notifHit.Cut && !isAccessNotice(visible.Target) && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) && !isPortAsk(visible.Target) {
 		m.notifHoverEnd()
 		m.openMessageView(m.notificationEntry(visible))
 		return

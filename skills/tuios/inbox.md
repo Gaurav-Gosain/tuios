@@ -186,7 +186,7 @@ tuios respond -s work -w review choose 2
 ```
 
 For an agent you started yourself, `respond` does not reach an approval even with
-that grant. The person lets you with `set-lead-answers` (`tuios --skill lead`).
+that grant. Ask the person with `tuios request-access startup` or `tools` (`tuios --skill lead`).
 
 `prompt_changed` means the prompt moved or was answered first, and nothing was
 pressed. Without that grant, tell the person which pane waits and on what.

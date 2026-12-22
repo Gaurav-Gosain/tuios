@@ -198,8 +198,10 @@ type Daemon struct {
 	delegates delegates
 	childAsks childAskTable
 	leadAsks  childAskTable
+	fullAsks  childAskTable
 
 	trustedRepos trustedRepoStore
+	access       accessStore
 
 	leadMailMu sync.Mutex
 	leadMail   map[string]uint64
@@ -1038,6 +1040,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			}
 			return
 		}
+		if ev.Type == eventAgentHarness {
+			d.noteAccessEvent(ev)
+			return
+		}
 		if ev.Type == eventCompletionUnseen {
 			d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "unread"})
 			return
@@ -1085,6 +1091,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.noteDelegateEvent(ev)
 		d.noteChildQuestionEvent(ev)
 		d.noteChildPromptEvent(ev)
+		d.noteAccessEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,
 			Session:    name,
@@ -1166,6 +1173,7 @@ func (d *Daemon) Start() error {
 		return err
 	}
 	d.startLock = startLock
+	d.writeStartOwner(socketPath)
 	d.manager.SetWarmShells(d.warmShells)
 	defer func() {
 		if d.listener == nil {
@@ -1248,6 +1256,10 @@ func (d *Daemon) loadStores(adopted bool) {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
 	}
+	if !adopted {
+		d.readAccess(false)
+	}
+	d.reopenAccess()
 	d.noteHostProblems(d.configProblems())
 	d.outbox.load(outboxPath())
 	d.dispatch.load(dispatchPath())
@@ -1523,6 +1535,9 @@ func (d *Daemon) shutdown() error {
 		d.stopDisplayFollow()
 
 		_ = os.Remove(d.manager.SocketPath() + ".pid")
+		if d.startLock != nil {
+			_ = os.Remove(startOwnerPath(d.manager.SocketPath()))
+		}
 
 		_ = os.Remove(d.manager.SocketPath())
 
