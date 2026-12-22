@@ -604,7 +604,7 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 				}
 				st.released[it.ID] = true
 			}
-			if it.Upgrade != nil || it.Plugin != nil {
+			if it.Upgrade != nil || it.Plugin != nil || it.Access != nil {
 				continue
 			}
 			if w := m.GetFocusedWindow(); it.Secret != nil && w != nil && w.ID == it.Window && !m.ShowInbox {
@@ -654,6 +654,7 @@ func (m *OS) inboxChanged() {
 	m.clampInboxSelection()
 	m.sidebarCache.invalidate()
 	m.syncUpgradeConfirm()
+	m.syncAccess()
 }
 
 func (m *OS) inboxAttached(it session.AttentionItem) bool {
@@ -1323,6 +1324,10 @@ func (m *OS) InboxActivate() tea.Cmd {
 		m.CloseInbox()
 		return openRexBlockCmd(it.Rex.Server, it.Rex.Block, m.SessionName)
 	}
+	if it.Access != nil {
+		m.inboxOpenAccess(it)
+		return nil
+	}
 	m.CloseInbox()
 	if it.Kind == session.AttentionMail {
 		return m.inboxOpenMail(it, false)
@@ -1398,6 +1403,10 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 	}
 	if it.Upgrade != nil || it.Plugin != nil {
 		m.ShowNotification("A live upgrade or a plugin change is answered in its own dialog, which every client attached here shows", "info", m.Settings.NotificationDuration)
+		return nil
+	}
+	if it.Access != nil {
+		m.inboxOpenAccess(it)
 		return nil
 	}
 	if it.Secret != nil {
@@ -1487,8 +1496,17 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 	}
 }
 
+func (m *OS) inboxOpenAccess(it session.AttentionItem) {
+	if m.AttachedHost != "" {
+		m.ShowNotification("Answer this at a tuios on "+printableTitle(m.AttachedHost)+". No other machine can answer it.", "info", m.Settings.NotificationDuration*2)
+		return
+	}
+	m.OpenAccess(it.ID)
+}
+
 func (m *OS) applyInboxAskAnswered(msg InboxAskAnsweredMsg) {
 	m.askpassAnswered(msg)
+	m.accessAnswered(msg)
 	switch {
 	case msg.Err != nil:
 		m.ShowNotification("The answer did not go through: "+inboxActErr(msg.Err, m.hostOr(msg.Host)), "error", m.Settings.NotificationDuration*2)

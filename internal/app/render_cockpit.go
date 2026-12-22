@@ -2012,7 +2012,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if r.hasItem {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
 		}
-		if r.hasItem && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" {
+		if r.hasItem && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
 			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
 		}
 		if r.hasItem {
@@ -2023,6 +2023,9 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		goLabel := "open pane"
 		if r.hasItem && r.item.Kind == session.AttentionMail {
 			goLabel = "open"
+		}
+		if r.hasItem && r.item.Access != nil {
+			goLabel = "answer"
 		}
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
@@ -2616,6 +2619,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 			btns = append(btns, btn{strconv.Itoa(o.N), ckTrunc(printableTitle(o.Label), 24), strconv.Itoa(o.N)})
 		}
+	case it.Access != nil && it.RequestID != "":
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Answer this request", "go"})
 	case it.Kind == session.AttentionAsk && it.RequestID != "":
 		for i, o := range it.Options {
 			if i == 9 {

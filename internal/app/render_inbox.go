@@ -283,7 +283,7 @@ var inboxAnswerOrder = []struct{ key, decision, label string }{
 }
 
 func inboxAnswerKeys(it session.AttentionItem) string {
-	if it.RequestID == "" {
+	if it.RequestID == "" || it.Access != nil {
 		return ""
 	}
 	if it.Kind == session.AttentionAsk {
@@ -362,6 +362,14 @@ func inboxAskDetail(it session.AttentionItem, width int) []string {
 	var lines []string
 	for _, l := range wrapPlain(printableTitle(it.Summary), width) {
 		lines = append(lines, "  "+l)
+	}
+	if it.Access != nil {
+		if it.Access.Reason != "" {
+			for _, l := range wrapPlain("The agent says: “"+printableTitle(it.Access.Reason)+"”", width) {
+				lines = append(lines, "  "+l)
+			}
+		}
+		return lines
 	}
 	for i, o := range it.Options {
 		if i >= 9 {

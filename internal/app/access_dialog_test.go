@@ -1,0 +1,248 @@
+package app
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+type accessRig struct {
+	*OS
+	t    *testing.T
+	sent []map[string]any
+}
+
+func accessAskItem(id, name, wants string) session.AttentionItem {
+	it := askItem(id, "crew", "w-"+id, "No", "For this task, until the agent ends", "Always for this pane")
+	it.Name, it.Summary = name, "Let this agent "+wants+"?"
+	it.Access = &session.AccessAsk{
+		Kind: session.AccessPane, Access: "write", Wants: wants, Reason: "Restart the dev server",
+		Meaning: []string{"It can then type in the panes of its session."}, Warning: "What it types runs with your rights.",
+	}
+	return it
+}
+
+func newAccessRig(t *testing.T, items ...session.AttentionItem) *accessRig {
+	t.Helper()
+	r := &accessRig{OS: inboxOS(t, zeroSettle()), t: t}
+	r.Width, r.Height = 160, 45
+	r.SetInboxVerbCaller(func(verb string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb == "answer-ask" {
+			r.sent = append(r.sent, p)
+		}
+		return json.RawMessage(`{"applied":true}`), nil
+	}, func() string { return "nonce" })
+	r.applyInboxEvents(opened(items...))
+	return r
+}
+
+func (r *accessRig) settle() { r.access.readyAt = time.Now().Add(-time.Second) }
+
+func (r *accessRig) keys(keys ...string) {
+	r.t.Helper()
+	for _, k := range keys {
+		if cmd := r.AccessKey(k); cmd != nil {
+			cmd()
+		}
+	}
+}
+
+func (r *accessRig) screen() string {
+	out, _, _ := r.renderAccess()
+	return ansi.Strip(out)
+}
+
+// TestAnAccessRequestOnlyShowsANotice: a request opens no dialog and no Inbox,
+// and leaves the keyboard alone. The key that the notice names opens it, and a
+// key from send-keys or a tape does not, and leaves the notice.
+func TestAnAccessRequestOnlyShowsANotice(t *testing.T) {
+	r := newAccessRig(t, accessAskItem("1", "web", "type in other panes"))
+	if r.AccessOpen() || r.ShowInbox {
+		t.Fatal("a request opened by itself")
+	}
+	if n := lastNote(r.OS); !strings.HasPrefix(n, "Let “web” type in other panes?") {
+		t.Fatalf("the notice is %q", n)
+	}
+	r.ProcessingRemoteKeys = true
+	if r.JumpToNotification() || r.AccessOpen() || lastNote(r.OS) == "" {
+		t.Fatal("a key from send-keys opened the dialog or took the notice")
+	}
+	r.ProcessingRemoteKeys = false
+	if !r.JumpToNotification() || !r.AccessOpen() || lastNote(r.OS) != "" {
+		t.Fatal("the person's key did not open the dialog and clear the notice")
+	}
+}
+
+// TestTheAccessDialogStartsOnNo: keys in the first half second do nothing, the
+// dialog starts on No, a key with no meaning goes back to No, and a key from
+// send-keys never answers.
+//
+// Negative control: with accessSettle at 0, the first keys send an answer.
+func TestTheAccessDialogStartsOnNo(t *testing.T) {
+	r := newAccessRig(t, accessAskItem("1", "web", "type in other panes"))
+	r.OpenAccess("1")
+	r.keys("down", "enter")
+	if len(r.sent) != 0 || r.access.selected != 0 {
+		t.Fatalf("keys in the first half second moved to %d and sent %v", r.access.selected, r.sent)
+	}
+	r.settle()
+	r.ProcessingRemoteKeys = true
+	r.keys("down", "enter")
+	r.ProcessingRemoteKeys = false
+	if len(r.sent) != 0 || r.access.selected != 0 {
+		t.Fatalf("keys from send-keys moved to %d and sent %v", r.access.selected, r.sent)
+	}
+	r.keys("down", "down", "y")
+	if r.access.selected != 0 {
+		t.Fatalf("y left the cursor on %d, want No", r.access.selected)
+	}
+	r.keys("enter", "enter")
+	if len(r.sent) != 1 || r.sent[0]["answer"] != "No" || r.sent[0]["upgrade_dialog"] != true || r.sent[0]["human_nonce"] != "nonce" {
+		t.Fatalf("enter twice sent %v, want one No from the dialog", r.sent)
+	}
+}
+
+// TestEscKeepsTheAccessRequest: esc closes the dialog with no answer, and the
+// request stays in the Inbox, where enter opens it again.
+func TestEscKeepsTheAccessRequest(t *testing.T) {
+	r := newAccessRig(t, accessAskItem("1", "web", "type in other panes"))
+	r.OpenAccess("1")
+	r.settle()
+	r.keys("down", "esc")
+	if r.AccessOpen() || len(r.sent) != 0 || len(r.Inbox.Items) != 1 {
+		t.Fatalf("after esc: open %v, sent %v, %d items", r.AccessOpen(), r.sent, len(r.Inbox.Items))
+	}
+	r.OpenInbox("")
+	r.InboxActivate()
+	if !r.AccessOpen() {
+		t.Fatal("enter on the Inbox item did not open the dialog")
+	}
+}
+
+// TestManyAccessRequestsAreOneList: two requests give one notice and one list,
+// and a request that changes under the person starts again on No.
+func TestManyAccessRequestsAreOneList(t *testing.T) {
+	a, b := accessAskItem("1", "web", "type in other panes"), accessAskItem("2", "api", "read other panes")
+	r := newAccessRig(t, a, b)
+	notices := 0
+	for _, n := range r.Notifications {
+		if isAccessNotice(n.Target) {
+			notices++
+		}
+	}
+	if notices != 1 || !strings.HasPrefix(lastNote(r.OS), "2 requests for access") {
+		t.Fatalf("%d notices, the last is %q", notices, lastNote(r.OS))
+	}
+	r.OpenAccess("")
+	if s := r.screen(); !strings.Contains(s, "Let “web” type in other panes?") || !strings.Contains(s, "Let “api” read other panes?") {
+		t.Fatalf("the list is:\n%s", s)
+	}
+	r.settle()
+	r.keys("enter")
+	r.settle()
+	r.keys("down")
+	open := r.access.item
+	open.Summary = "Let this agent answer questions for you?"
+	r.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionUpdated, Item: &open}}})
+	if r.access.selected != 0 || r.accessTakesInput() {
+		t.Errorf("after the question changed the cursor is on %d and takes input %v", r.access.selected, r.accessTakesInput())
+	}
+}
+
+// TestTheAccessDialogHasEvenPadding: an empty row is above the first line and
+// under the last answer, on a small screen the note goes first, and each
+// answer row is where a click finds it.
+func TestTheAccessDialogHasEvenPadding(t *testing.T) {
+	for _, h := range []int{24, 45} {
+		r := newAccessRig(t, accessAskItem("1", "web", "type in other panes"))
+		r.Width, r.Height = 80, h
+		r.OpenAccess("1")
+		out, _, hits := r.renderAccess()
+		lines := strings.Split(ansi.Strip(out), "\n")
+		if strings.TrimSpace(lines[0]) != "" || strings.TrimSpace(lines[len(lines)-2]) != "" || !strings.Contains(lines[1], "Let this agent") {
+			t.Errorf("at %d rows the dialog is not padded:\n%s", h, strings.Join(lines, "\n"))
+		}
+		if got := strings.Contains(strings.Join(lines, ""), "You can change this later"); got != (h == 45) {
+			t.Errorf("at %d rows the note shows: %v", h, got)
+		}
+		for i, hit := range hits {
+			if !strings.Contains(lines[hit.Rect.Y0], r.access.item.Options[i]) {
+				t.Errorf("at %d rows a click on answer %d is on %q", h, i, lines[hit.Rect.Y0])
+			}
+		}
+	}
+}
+
+// TestTheAccessPageRemovesAnEntry: the page says who, what and since when in
+// plain words, and removes an entry on the second enter.
+func TestTheAccessPageRemovesAnEntry(t *testing.T) {
+	r := newAccessRig(t)
+	entries := []session.AccessEntry{
+		{ID: "a", State: session.AccessAllowed, Kind: session.AccessLead, Access: "startup", Who: "lead", What: "answer startup questions", Scope: session.AccessAlways, Since: time.Now().UnixNano(), Session: "crew", Window: "w-1"},
+		{ID: "b", State: session.AccessRefused, Kind: session.AccessMachine, Access: "respond", Who: "laptop", What: "answer agents here"},
+	}
+	var removed []string
+	r.SetInboxVerbCaller(func(verb string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb == "remove-access" {
+			removed = append(removed, p["id"].(string))
+			entries = slices.DeleteFunc(slices.Clone(entries), func(e session.AccessEntry) bool { return e.ID == p["id"] })
+		}
+		return json.Marshal(map[string]any{"entries": entries})
+	}, func() string { return "nonce" })
+	press := func(i int) {
+		t.Helper()
+		if cmd := r.accessRows()[i].activate(r.OS); cmd != nil {
+			r.applyAccessList(cmd().(AccessListMsg))
+		}
+	}
+	r.applyAccessList(r.accessItem().activate(r.OS)().(AccessListMsg))
+	rows := r.accessRows()
+	if len(rows) != 2 || rows[0].Label != "lead: answer startup questions" || !strings.Contains(rows[0].Desc, "Allowed since") || !strings.Contains(rows[1].Desc, "Refused") {
+		t.Fatalf("the page is %+v", rows)
+	}
+	press(0)
+	if len(removed) != 0 || r.accessRows()[0].Label != "Remove this?" {
+		t.Fatalf("one enter removed %v and shows %q", removed, r.accessRows()[0].Label)
+	}
+	press(0)
+	if !slices.Equal(removed, []string{"a"}) || len(r.accessRows()) != 1 {
+		t.Errorf("two enters removed %v and left %d rows", removed, len(r.accessRows()))
+	}
+}
+
+// TestARefusedMachineAsksForWhatItLacks: an answer that another machine
+// refuses for a missing access asks that machine once and says so in plain
+// words. A verb that is not an act of the person asks for nothing.
+func TestARefusedMachineAsksForWhatItLacks(t *testing.T) {
+	var asked []string
+	status := session.AccessOpen
+	call := asksForAccess(func(verb string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb == "request-access" {
+			asked = append(asked, p["access"].(string))
+			return json.Marshal(map[string]any{"status": status})
+		}
+		return nil, &session.VerbCallError{Code: session.ErrVerbForbidden, Message: "refused", Hint: &session.VerbHint{Missing: []string{"respond"}}}
+	})
+	params := map[string]any{"human_nonce": "nonce"}
+	_, err := call("answer-ask", params, time.Second)
+	if got := inboxActErr(err, "alpha"); got != "alpha does not let this machine answer agents yet. tuios asked there. Choose Yes on alpha, then try again." {
+		t.Errorf("the refusal says %q", got)
+	}
+	status = session.AccessRefused
+	_, err = call("answer-ask", params, time.Second)
+	if got := inboxActErr(err, "alpha"); !strings.Contains(got, "The answer there was No.") {
+		t.Errorf("after a No the refusal says %q", got)
+	}
+	asked = nil
+	_, _ = call("list-attention", params, time.Second)
+	_, _ = call("answer-ask", map[string]any{}, time.Second)
+	if len(asked) != 0 {
+		t.Errorf("a read, or a call with no person, asked for %v", asked)
+	}
+}

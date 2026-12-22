@@ -121,10 +121,10 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 	body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
 	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	for i, label := range upgradeConfirmRows {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
+		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && st.selected == i, width, pal))
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "live upgrade", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	content, geo, _ := m.renderAskPanel(body, hints, width, pal)
 	return content, geo, nil
 }
 
@@ -166,10 +166,10 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	line(note, pal.FgMute)
 	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	for i, label := range upgradeConfirmRows {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
+		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && st.selected == i, width, pal))
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "plugin change", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	content, geo, _ := m.renderAskPanel(body, hints, width, pal)
 	return content, geo, nil
 }
 

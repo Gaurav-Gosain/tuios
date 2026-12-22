@@ -59,6 +59,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: overlayKindSimpleAsk, open: func(m *OS) bool { return m.SimpleAskOpen() }, scrim: true},
 	{id: overlayKindMachineSheet, open: func(m *OS) bool { return m.MachineSheetOpen() }, scrim: true},
 	{id: overlayKindTaskCapture, open: func(m *OS) bool { return m.TaskCaptureOpen() }, scrim: true},
+	{id: overlayKindAccess, open: func(m *OS) bool { return m.AccessOpen() }, scrim: true},
 	{id: overlayKindUpgradeConfirm, open: func(m *OS) bool { return m.UpgradeConfirmOpen() }, scrim: true},
 	{id: overlayKindWorktreeUnlock, open: func(m *OS) bool { return m.WorktreeUnlockOpen() }, scrim: true},
 	{id: overlayKindAskpass, open: func(m *OS) bool { return m.AskpassOpen() }, scrim: true},
