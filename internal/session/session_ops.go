@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -201,6 +202,7 @@ type NewWindowOptions struct {
 	// workspace and its process starts at RailWidth by RailHeight cells.
 	Rail                  string
 	RailWidth, RailHeight int
+	id                    string
 	stdout                *os.File
 	extraFiles            []*os.File
 	keepOpen              bool
@@ -307,7 +309,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		width, height = ptyWidth+2, ptyHeight+2
 	}
 
-	windowID := uuid.New().String()
+	windowID := cmp.Or(opts.id, uuid.New().String())
 	if title == "" {
 		title = "Terminal " + windowID[:8]
 	}

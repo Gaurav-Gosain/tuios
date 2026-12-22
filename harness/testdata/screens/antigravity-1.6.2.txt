@@ -18,6 +18,7 @@ Antigravity CLI requires permission to read, edit, and execute files here.
 =====
 # harness: antigravity
 # want: idle
+# box: empty
 # how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
 ---
 ──────────────────────────────────────────────────────────────────────────────
@@ -38,6 +39,7 @@ esc to cancel                                         auto · Gemini Neon · low
 =====
 # harness: antigravity
 # want: idle
+# box: empty
 # how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
 ---
 > Reply OK only.
@@ -62,3 +64,39 @@ esc to cancel                                         auto · Gemini Neon · low
 ---
 > Reply OK only.
 ? for shortcuts                                       auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: none
+# box: draft
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane, with text typed and not sent.
+---
+──────────────────────────────────────────────────────────────────────────────
+> half a line
+──────────────────────────────────────────────────────────────────────────────
+                                                      auto · Gemini Neon · high
+=====
+# harness: antigravity
+# want: none
+# box: empty
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane, with a background task after its turn.
+---
+● Running (sleep 200) (ctrl+o to expand)
+  STARTED
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+  ● [22:47:04] sleep 200 running
+──────────────────────────────────────────────────────────────────────────────
+? for shortcuts                 auto · Gemini Neon · high · 1 task(s) · /tasks
+=====
+# harness: antigravity
+# want: none
+# box: draft
+# how: derived from the background task capture, with text typed in the box.
+---
+──────────────────────────────────────────────────────────────────────────────
+> half a line
+──────────────────────────────────────────────────────────────────────────────
+  ● [22:47:04] sleep 200 running
+──────────────────────────────────────────────────────────────────────────────
+                                auto · Gemini Neon · high · 1 task(s) · /tasks

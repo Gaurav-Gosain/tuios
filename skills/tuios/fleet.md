@@ -352,8 +352,8 @@ End your turn now. tuios wakes you when the child agent finishes. Do not wait or
 
 End your turn after the command. When the child finishes, tuios sends you one
 message from the child. Its subject is `Delegated task done: ROLE`, and its body
-is the child's last answer. When you are at rest, tuios types one line that says
-you have mail. Read it:
+is the child's last answer. When you are at rest, tuios types the
+mail, or one line that says you have mail. After the line, read it:
 
 ```sh
 tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread

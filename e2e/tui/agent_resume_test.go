@@ -671,7 +671,7 @@ sleep 600
 		}
 	}
 	term := startIn(t, base, startOpts{args: []string{"attach", sess}})
-	if err := term.WaitForText("started --model sonnet", bootTimeout); err != nil {
+	if err := term.WaitForText("--model sonnet", bootTimeout); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(base, "crash"), nil, 0o600); err != nil {

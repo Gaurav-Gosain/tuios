@@ -17,7 +17,7 @@ here=$(pwd -P)
 for a in "$@"; do
   case $me:$a in
   codex:"projects={\"$here\"={trust_level=\"trusted\"}}") trusted=1;;
-  agy:"{\"trustedWorkspaces\":[\"$here\"]}") trusted=1;;
+  agy:*"\"trustedWorkspaces\":[\"$here\"]"*) trusted=1;;
   esac
 done
 stty raw -echo
@@ -116,7 +116,7 @@ func (f *trustFixture) start(agent, dir string, trusted bool) trustStart {
 	got.window, _ = res["window_id"].(string)
 	args, _ := os.ReadFile(filepath.Join(log, "args"))
 	keys, _ := os.ReadFile(filepath.Join(log, "keys"))
-	for end := time.Now().Add(5 * time.Second * testDeadlineScale); trusted && agent == "claude" && len(keys) == 0 && time.Now().Before(end); {
+	for end := time.Now().Add(5 * time.Second * testDeadlineScale); trusted && agent == "claude" && len(keys) < len("\x1b[B\r") && time.Now().Before(end); {
 		time.Sleep(10 * time.Millisecond)
 		keys, _ = os.ReadFile(filepath.Join(log, "keys"))
 	}
@@ -158,10 +158,10 @@ func TestAWorktreeOfATrustedRepositoryStartsTrusted(t *testing.T) {
 			if agent == "claude" && got.keys != "\x1b[B\r" {
 				t.Errorf("claude read %q, want down and enter", got.keys)
 			}
-			log := jsonParams(result(t, callVerb(t, dialVerb(t, f.sp), "agent-activity", map[string]any{"session": got.session, "window": got.window})))
-			if !strings.Contains(log, `"trust"`) || !strings.Contains(log, f.repo) {
-				t.Errorf("%s: the use is not on record: %s", agent, log)
-			}
+			eventually(t, agent+": the use is on record", 5*time.Second, func() bool {
+				log := jsonParams(result(t, callVerb(t, dialVerb(t, f.sp), "agent-activity", map[string]any{"session": got.session, "window": got.window})))
+				return strings.Contains(log, `"trust"`) && strings.Contains(log, f.repo)
+			})
 		}
 		for what, dir := range map[string]string{"a folder outside": outside, "a clone": clone} {
 			if agent == "codex" && dir == clone {

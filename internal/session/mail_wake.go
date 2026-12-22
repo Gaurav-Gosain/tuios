@@ -252,14 +252,22 @@ func (d *Daemon) mailWakeLook(window string) {
 		LogBasic("Mail for window %s wakes nothing: no sender of it may type into the pane", shortWindowID(window))
 		return
 	}
+	var whole []uint64
 	e.recheck = func() (string, bool) {
 		now, _ := d.agents.unannounced(session, window)
 		if now.unread == 0 {
 			return "", false
 		}
-		return mailWakeText(now, session, window, tally()), true
+		var text string
+		text, whole = d.typedMail(sess, window, now, tally())
+		return text, true
 	}
-	e.done = func() { d.mailWakeTyped(window, e) }
+	e.done = func(status string) {
+		if status == PromptSent {
+			d.markMailTyped(window, whole)
+		}
+		d.mailWakeTyped(window, e)
+	}
 	if !d.agents.claimNotice(session, window, sum.newest, mark) {
 		return
 	}

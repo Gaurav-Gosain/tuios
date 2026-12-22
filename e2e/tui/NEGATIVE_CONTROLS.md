@@ -23469,3 +23469,22 @@ Run on 2026-12-22 on Linux, real backend, with v0.13.3 as the older version:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OLD_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestTRPRemoteThread|^TestRemoteThreadOfAnOlder|^TestTRPHostPersonVerbs' .`.
+
+## Mail typed into an agent
+
+`TestMailTextIsTypedIntoAnAgentWithNoHook` starts a stand-in for Antigravity,
+which draws the screens of 1.6.2 and records each prompt it takes. The mail
+waits behind a line that is not sent and behind a permission dialog, then comes
+as one prompt with its text, and counts as read.
+`TestMailCommandsCanBeTurnedOff` holds the config key.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The fixed line for every pane | `typedMail` returns its line at once | "the agent took "You have 1 unread tuios message. Read it with: ...", want the mail behind its fence" | **caught** |
+| Typed mail stays unread | the call of `markMailTyped` is cut | "mail the agent took is still unread" | **caught** |
+| The prompt box is not read | `HasBoxRule` is taken as false in `readDraftGate` | the e2e test passes, because Antigravity does not read idle while its box holds text. `TestMailWaitsForThePromptAndTheDraft` holds the box read: "a half written line holds the mail: not within 5s" | **caught by the unit test** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestMailTextIsTyped|^TestMailCommandsCan' .`.

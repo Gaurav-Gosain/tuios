@@ -4002,6 +4002,7 @@ max = 8
 
 [agents.mail]
 wake = true
+allow_commands = true
 questions_to_parent = true
 archive = true
 
@@ -4061,13 +4062,24 @@ ready_timeout = 180000
   reads it at start and again when the file changes; a queue already longer
   keeps what it holds. The queue is built: see
   [AGENT_STATE.md](AGENT_STATE.md#queued-messages).
-- `[agents.mail]` `wake` types one line into an agent at rest that has mail
-  nobody told it about, through the delivery queue: the count, the senders
-  and the command that reads the mail, never the mail itself. It is true by
-  default. Set it to false to stop it. The daemon reads it at start. A file
+- `[agents.mail]` `wake` types mail into an agent at rest that has mail
+  nobody told it about, through the delivery queue. A known agent gets the
+  text of the mail, marked as mail and not as a request from you. Any other
+  program gets one line with the count and the command that reads the mail.
+  It is true by default. Set it to false to stop it. The daemon reads it at start. A file
   change turns it off at once. Turning it on again waits for `tuios config
   apply` from outside tuios, or a restart. See
   [AGENT_STATE.md](AGENT_STATE.md#mail-that-wakes-an-agent-at-rest).
+- `[agents.mail]` `allow_commands` lets an agent that `tuios start-agent`
+  starts read its own mail and send mail without a question to you. It adds a
+  permission rule for two commands to the start command of Claude Code
+  (`--allowedTools`) and Antigravity (`--settings`). The rule holds for that
+  session only, and tuios writes no settings file. The two commands are
+  `tuios read-agent-messages` for the agent's own pane and `tuios
+  send-agent-message`. Codex has no such option, and gets the text of its
+  mail from `wake`. It is true by default. A file change turns it off for the
+  next start. Turning it on again waits for `tuios config apply` from outside
+  tuios, or a restart.
 - `[agents.mail]` `archive` keeps the direct mail that a session's ring drops
   in a file in the state folder, `mail/SESSION.jsonl` under the tuios state
   folder, with mode 0600. The file holds the mail text, so mail is kept on
@@ -6206,7 +6218,8 @@ test_patterns = ["go test", "pytest"]
 max = 8                                 # at most 64
 
 [agents.mail]
-wake = true                             # type one line into an idle agent with unread mail
+wake = true                             # type unread mail into an idle agent
+allow_commands = true                   # let an agent read and send its mail without a question
 
 [agents.checkpoints]
 enabled = true
@@ -6214,7 +6227,7 @@ keep = 50                               # at most 1000
 max_untracked_mb = 50                   # a negative value means no limit
 ```
 
-These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
+These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
 
 After turning on `approvals.enabled`, run `tuios integration install` for that harness again, so its hook is the version that waits. The grants are `read`, `write`, `fan`, `respond`, `files` and `admin`. See [What a pane may do](AGENT_STATE.md#what-a-pane-may-do).
 

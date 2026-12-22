@@ -53,7 +53,7 @@ type queueEntry struct {
 	size     int
 	typed    []string
 	recheck  func() (string, bool)
-	done     func()
+	done     func(status string)
 	mailWake bool
 	unwatch  chan struct{}
 
@@ -70,6 +70,7 @@ type paneQueue struct {
 	draftSince int64
 	surface    *time.Timer
 	watched    *PTY
+	note       string
 }
 
 type typedStamp struct {
@@ -534,6 +535,11 @@ func (d *Daemon) deliverQueued(window string) {
 	default:
 		if e.state == queueDelivering {
 			e.state = queueWaiting
+			q.armLocked(d, window, pq, q.quietFor())
+			if note != pq.note {
+				pq.note = note
+				LogBasic("Queued %s waits in window %s: %s", e.id, shortWindowID(window), note)
+			}
 		}
 	}
 	if len(pq.entries) == 0 {
@@ -553,7 +559,7 @@ func (d *Daemon) deliverQueued(window string) {
 		go d.watchStalledQueue(sess, window, e, unwatch, prompt, summary)
 	}
 	if e.done != nil && (status == PromptSent || status == queueRefused || status == PromptStalled) {
-		e.done()
+		e.done(status)
 	}
 	d.publishQueued(window)
 }
@@ -572,6 +578,9 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		text, ok := e.recheck()
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
+		}
+		if why := d.notReadyForMail(sess, target.ID); why != "" {
+			return PromptNotSent, why, 0, nil
 		}
 		return d.typePromptGated(sess, target.ID, []string{text}, submitted)
 	}

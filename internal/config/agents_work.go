@@ -137,6 +137,10 @@ type MailConfig struct {
 	// minutes with no answer. False sends it to the Inbox at once. Unset
 	// means true.
 	QuestionsToParent *bool `toml:"questions_to_parent,omitempty"`
+	// AllowCommands makes start-agent pass a rule for that one session to a
+	// harness that takes one, so the agent reads its own mail and sends mail
+	// without a question. Unset means true.
+	AllowCommands *bool `toml:"allow_commands,omitempty"`
 	// Archive keeps the direct mail a session's ring drops in a file in the
 	// state folder, until the session ends. Unset means true.
 	Archive *bool `toml:"archive,omitempty"`
@@ -145,6 +149,10 @@ type MailConfig struct {
 // WakeOn reports whether an idle agent is told about its mail. It is unless
 // the file says wake = false.
 func (c MailConfig) WakeOn() bool { return c.Wake == nil || *c.Wake }
+
+// AllowCommandsOn reports whether a started agent may use its mail without a
+// question of its harness. It may unless the file says allow_commands = false.
+func (c MailConfig) AllowCommandsOn() bool { return c.AllowCommands == nil || *c.AllowCommands }
 
 // ArchiveOn reports whether the mail a ring drops is kept on disk. It is
 // unless the file says archive = false.

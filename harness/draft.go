@@ -2,6 +2,7 @@ package harness
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -18,17 +19,23 @@ type BoxRule struct {
 	// empty when one of them matches. Write them anchored, with \A and \z,
 	// since a pattern that matches part of the text matches a draft too.
 	Empty []string `toml:"empty"`
+	// Marker matches the start of the row the person types on, for a harness
+	// that draws its placeholder faint on that row. When the last such row
+	// holds faint text and nothing else, the box is empty, whatever the rows
+	// under it wrap to in a narrow pane.
+	Marker string `toml:"marker"`
 	// Source says how the patterns were obtained, the way [input] does:
 	// measured on a release, or derived from a description.
 	Source string `toml:"source"`
 
-	empty []*regexp.Regexp
+	empty  []*regexp.Regexp
+	marker *regexp.Regexp
 }
 
 func (b *BoxRule) check(lines int, screenOn bool) error {
 	if len(b.Empty) == 0 {
-		if strings.TrimSpace(b.Region) != "" {
-			return errorf("region without empty patterns")
+		if strings.TrimSpace(b.Region) != "" || b.Marker != "" {
+			return errorf("region or marker without empty patterns")
 		}
 		return nil
 	}
@@ -48,7 +55,29 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		return err
 	}
 	b.empty = res
+	if b.Marker != "" {
+		marker, err := compilePatterns([]string{b.Marker})
+		if err != nil {
+			return err
+		}
+		b.marker = marker[0]
+	}
 	return nil
+}
+
+func (b *BoxRule) showsPlaceholder(tail, shown []string) bool {
+	if b.marker == nil {
+		return false
+	}
+	for i, line := range slices.Backward(tail) {
+		at := b.marker.FindStringIndex(line)
+		if at == nil {
+			continue
+		}
+		left := b.marker.FindStringIndex(shown[i])
+		return left != nil && strings.TrimSpace(line[at[1]:]) != "" && strings.TrimSpace(shown[i][left[1]:]) == ""
+	}
+	return false
 }
 
 // HasBoxRule reports whether the harness says what its empty input box looks
@@ -85,6 +114,9 @@ func (r *Registry) BoxDraft(id string, tail, shown []string) (draft, known bool)
 	}
 	if m.Box.Region == RegionPromptBox && lo == hi {
 		return false, false
+	}
+	if m.Box.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
+		return false, true
 	}
 	var kept []string
 	for _, line := range shown[lo:hi] {

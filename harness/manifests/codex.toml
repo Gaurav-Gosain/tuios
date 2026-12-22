@@ -333,7 +333,10 @@ empty  = [
 	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*(?:\n[^\n]*)?\z',
 	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*\n[^\n]*\n[^\n]* for agents\b[^\n]*\z',
 ]
-source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer snapshots; the two-row footer measured on live codex-cli 0.166.0 and 0.167.0 screens (issue #1588)"
+# A narrow pane wraps the status line and the hints over more rows. The
+# placeholder is faint at every width, so it says the box is empty there.
+marker = '\A[›»]'
+source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer snapshots; the two-row footer measured on live codex-cli 0.166.0 and 0.167.0 screens (issue #1588); the faint placeholder measured on live codex-cli 0.179.0 at 80, 20 and 10 columns"
 
 [input]
 submit          = "cr"

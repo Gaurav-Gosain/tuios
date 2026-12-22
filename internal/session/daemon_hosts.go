@@ -117,6 +117,12 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 		log.Printf("[agents.mail] wake = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The wake stays off.")
 	}
 	d.SetMailWake(wake)
+	mailCommands := cfg.Agents.Mail.AllowCommandsOn()
+	if mailCommands && !byPerson && !d.mailCommands.Load() {
+		mailCommands = false
+		log.Printf("[agents.mail] allow_commands = true in the file waits for tuios config apply from outside tuios, or a daemon restart. New agents ask before they read their mail until then.")
+	}
+	d.mailCommands.Store(mailCommands)
 	archive := cfg.Agents.Mail.ArchiveOn()
 	if archive && !byPerson && !d.agents.archive.isOn() {
 		archive = false

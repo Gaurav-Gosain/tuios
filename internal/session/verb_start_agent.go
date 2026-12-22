@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	"github.com/google/uuid"
 )
 
 const startAgentDefaultReadyTimeout = 2 * time.Minute
@@ -205,8 +206,13 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 		markMu.Unlock()
 	}
+	windowID := uuid.NewString()
 	var direct *directAgent
 	if p.Protocol == "" {
+		if d.mailCommands.Load() {
+			argv = withMailCommands(launch.harness, argv, sess.Name(), windowID)
+			command = argv
+		}
 		direct = &directAgent{Program: command[0], Env: env}
 		if launch.harness != "" && d.agentMatcher.registry != nil {
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
@@ -221,6 +227,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Focus:       p.Focus,
 		Command:     command,
 		direct:      direct,
+		id:          windowID,
 		Env:         env,
 		Grants:      grants,
 		modeChecked: true,

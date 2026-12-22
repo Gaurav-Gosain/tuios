@@ -176,6 +176,15 @@ func TestBoxDraftLeavesFaintTextOut(t *testing.T) {
 	if draft, known := r.BoxDraft("codex", codex, codexShown); !known || draft {
 		t.Errorf("codex, faint left out: draft %v known %v, want an empty box", draft, known)
 	}
+	narrow := []string{"• Done.", "› Ask C", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	narrowShown := []string{"• Done.", "›", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	if draft, known := r.BoxDraft("codex", narrow, narrowShown); !known || draft {
+		t.Errorf("codex 0.179.0 at 10 columns: draft %v known %v, want an empty box", draft, known)
+	}
+	typed := []string{"• Done.", "› fix it", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	if draft, known := r.BoxDraft("codex", typed, typed); !known || !draft {
+		t.Errorf("codex at 10 columns with typed text: draft %v known %v, want a draft", draft, known)
+	}
 	if _, known := r.BoxDraft("gemini-cli", tail, nil); known {
 		t.Errorf("gemini-cli has no [prompt_box] block and must not judge a box")
 	}

@@ -217,6 +217,7 @@ type Daemon struct {
 	agentPresets atomic.Pointer[map[string]config.AgentPreset]
 
 	replyMarkers atomic.Bool
+	mailCommands atomic.Bool
 
 	shipMu   sync.Mutex
 	shipAsks shipAsks
@@ -699,6 +700,10 @@ type DaemonConfig struct {
 	// MailWakeOff is [agents.mail] wake = false: an agent at rest is not
 	// told about its mail by a typed prompt. See mail_wake.go.
 	MailWakeOff bool
+	// MailCommandsOff is [agents.mail] allow_commands = false: start-agent
+	// does not let the agent it starts read and send mail without a question
+	// of the harness. See mail_commands.go.
+	MailCommandsOff bool
 	// MailArchiveOff is [agents.mail] archive = false: the mail a ring
 	// drops is not kept on disk (mail_archive.go).
 	MailArchiveOff bool
@@ -812,6 +817,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetQueueMax(cfg.QueueMax)
 	d.silent.ns.Store(int64(resolveSilentAfter(cfg.AgentSilentAfter)))
 	d.SetMailWake(!cfg.MailWakeOff)
+	d.mailCommands.Store(!cfg.MailCommandsOff)
 	d.SetMailArchive(!cfg.MailArchiveOff)
 	d.SetChildQuestionsToParent(!cfg.ChildQuestionsToPerson)
 	d.taskAutoOff.Store(cfg.TaskAutoStageOff)

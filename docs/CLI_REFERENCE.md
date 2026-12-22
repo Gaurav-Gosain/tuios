@@ -1334,6 +1334,13 @@ machine's checkout of the repository you are in, found and cloned the way
 `worktree new --host` does it (`--clone` clones it there when it has none).
 Arguments after `--` are passed to the agent as an argv.
 
+Claude Code and Antigravity start with a permission rule for their own mail:
+`tuios read-agent-messages` for their pane, and `tuios send-agent-message`. They
+run these two with no question to you. The rule holds for that session and is
+written to no settings file. Set
+[`[agents.mail] allow_commands`](config-options.md#agents.mail.allow_commands)
+to false to start them without it.
+
 ```bash
 tuios start-agent -s build:api claude --prompt 'Profile the build.' -- --model opus
 ```
@@ -1389,7 +1396,7 @@ The command starts the agent with `start-agent`, links it to you as its
 parent, and types the task as its first prompt. Without `--wait` it returns at
 once, and you end your turn. When the child finishes, tuios sends its answer
 to you as mail from the child, with the subject `Delegated task done: ROLE`.
-The mail wake then types one line into your pane once you are at rest. A
+The mail wake then types the mail into your pane once you are at rest. A
 question the child stops on comes as mail too. An approval stays in the Inbox,
 unless you let the parent answer it with [`tuios set-lead-answers`](#tuios-set-lead-answers).
 

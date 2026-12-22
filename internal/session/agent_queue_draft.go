@@ -165,6 +165,7 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 		pq.draftSince = now.UnixNano()
 		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.surfaceDraft(window) })
 		changed = true
+		LogBasic("Queued %s waits in window %s: the prompt box holds text", pq.entries[0].id, shortWindowID(window))
 	} else if !g.draft && pq.draftSince != 0 {
 		q.endDraftLocked(pq)
 		changed = true
@@ -183,6 +184,31 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 		pq.timer.Stop()
 	}
 	return true, changed
+}
+
+func (d *Daemon) notReadyForMail(sess *Session, window string) string {
+	target, ok := findWindowState(sess.GetState(), window)
+	if !ok {
+		return "the window is gone"
+	}
+	if target.AgentState == AgentStateNeedsInput {
+		return "the agent waits on a prompt"
+	}
+	return d.screenHoldsMail(sess, target)
+}
+
+func (d *Daemon) screenHoldsMail(sess *Session, target WindowState) string {
+	gate := d.readDraftGate(sess, target)
+	if gate.draft {
+		return "the prompt box holds text"
+	}
+	if gate.keyAt > 0 && time.Since(time.Unix(0, gate.keyAt)) < queueTypingQuiet {
+		return "the person types in the pane"
+	}
+	if _, blocked := screenBlocked(gate.pty, target.AgentHarness, d.agentMatcher.registry); blocked {
+		return "the screen shows a prompt"
+	}
+	return ""
 }
 
 func (q *agentQueues) unholdLocked(pq *paneQueue) bool {

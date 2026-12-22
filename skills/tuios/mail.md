@@ -59,9 +59,12 @@ waits:
   message is announced once, and again after a compaction or a resume while it
   is still unread.
 - **At rest.** When mail stays unread for 5 seconds and nobody told the agent,
-  tuios types a line with the count and the command into the agent's pane
-  once it has rested for a second. It never types into a pane on `needs_input`. A burst of mail gives
-  one line. The person can turn this off with `[agents.mail] wake = false`.
+  tuios types the mail into the agent's pane once it has rested for a second.
+  Claude Code panes that may run the read command, and programs tuios does not
+  know, get a line with the count and the command instead. It never types into
+  a pane on `needs_input` or over a line the person has not sent. A burst of
+  mail gives one prompt. Mail typed in full counts as read. When the end of the
+  prompt says that the mail is cut, run the command it gives. The person can turn this off with `[agents.mail] wake = false`.
 
 So you do not need to follow a message with `ask-agent` to make sure it is
 read. Use `ask-agent` when you need the answer now.
