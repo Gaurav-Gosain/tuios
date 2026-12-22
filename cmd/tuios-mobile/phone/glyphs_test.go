@@ -35,22 +35,24 @@ func (b *artBackend) Prompt(string, string, string) (dc.Prompt, error)        { 
 func (b *artBackend) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResult, error) {
 	return dc.PromptResult{}, nil
 }
-func (b *artBackend) Mail(string, string, string, string) error                { return nil }
-func (b *artBackend) Thread(string, string) ([]dc.Message, error)              { return nil, nil }
-func (b *artBackend) Call(string, string, map[string]any, any) error           { return nil }
-func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error)           { return nil, nil }
-func (b *artBackend) Layout(string, string) (*Tree, error)                     { return nil, errors.New("none") }
-func (b *artBackend) SetLayout(string, string, *Tree) error                    { return nil }
-func (b *artBackend) OpenPane(string, string, string, func()) Pane             { return artPane{b.t} }
-func (b *artBackend) Pair(context.Context, string, string, func(string)) error { return nil }
-func (b *artBackend) DeviceName() string                                       { return "" }
-func (b *artBackend) Retry(string)                                             {}
-func (b *artBackend) Add(context.Context, string, string) error                { return nil }
-func (b *artBackend) Forget(string) error                                      { return nil }
-func (b *artBackend) Mark(string, map[string]any) (string, error)              { return "", nil }
-func (b *artBackend) Dismiss(string, string) error                             { return nil }
-func (b *artBackend) Refresh()                                                 {}
-func (b *artBackend) PublicKey() string                                        { return "" }
+func (b *artBackend) Mail(string, string, string, string) error      { return nil }
+func (b *artBackend) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
+func (b *artBackend) Call(string, string, map[string]any, any) error { return nil }
+func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error) { return nil, nil }
+func (b *artBackend) Layout(string, string) (*Tree, error)           { return nil, errors.New("none") }
+func (b *artBackend) SetLayout(string, string, *Tree) error          { return nil }
+func (b *artBackend) OpenPane(string, string, string, func()) Pane   { return artPane{b.t} }
+func (b *artBackend) Pair(context.Context, string, string, func(PairStep)) (Paired, error) {
+	return Paired{}, nil
+}
+func (b *artBackend) DeviceName() string                                  { return "" }
+func (b *artBackend) Retry(string)                                        {}
+func (b *artBackend) Add(context.Context, string, string) (string, error) { return "", nil }
+func (b *artBackend) Forget(string) error                                 { return nil }
+func (b *artBackend) Mark(string, map[string]any) (string, error)         { return "", nil }
+func (b *artBackend) Dismiss(string, string) error                        { return nil }
+func (b *artBackend) Refresh()                                            {}
+func (b *artBackend) PublicKey() string                                   { return "" }
 func (b *artBackend) Transcript(string, string, string, string, string) (appui.Page, error) {
 	return appui.Page{}, nil
 }

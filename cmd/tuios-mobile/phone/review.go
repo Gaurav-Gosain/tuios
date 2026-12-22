@@ -593,6 +593,29 @@ func (a *App) changeNotes(st *reviewState, fn func(n *reviewNotes)) bool {
 	return true
 }
 
+func (a *App) renameNotes(move func(string) string) {
+	next := map[string]reviewNotes{}
+	moved := false
+	for k, n := range a.notes {
+		to := move(k)
+		moved = moved || to != k
+		if old, ok := next[to]; ok {
+			n.Notes = append(slices.Clone(old.Notes), n.Notes...)
+		}
+		next[to] = n
+	}
+	if !moved {
+		return
+	}
+	a.notes = next
+	if a.Hooks.Keep == nil {
+		return
+	}
+	if data, err := json.Marshal(next); err == nil {
+		_ = a.Hooks.Keep(keptReviews, data)
+	}
+}
+
 func (a *App) anchorNotes(st *reviewState) {
 	type fix struct {
 		line int

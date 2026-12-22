@@ -7,8 +7,6 @@
 package main
 
 import (
-	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"image/png"
@@ -44,6 +42,8 @@ type fixture struct {
 	unsent   [2]int
 	changes  string
 	light    bool
+	lens     phone.CameraState
+	code     string
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
@@ -69,15 +69,8 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	p.size(80, 24)
 	return p
 }
-func (f *fixture) Pair(_ context.Context, link, _ string, _ func(string)) error {
-	if strings.Contains(link, "used-name") {
-		return phone.ErrNameInUse
-	}
-	return errors.New("The app cannot reach studio. Turn on Tailscale on this device, or join the same Wi-Fi network as studio.")
-}
 func (f *fixture) DeviceName() string                          { return "SM-X910" }
 func (f *fixture) Retry(string)                                {}
-func (f *fixture) Add(context.Context, string, string) error   { return nil }
 func (f *fixture) Forget(string) error                         { return nil }
 func (f *fixture) Mark(string, map[string]any) (string, error) { return "", nil }
 func (f *fixture) Dismiss(string, string) error                { return nil }
@@ -192,10 +185,6 @@ func offline(m phone.Machine) phone.Machine {
 	return m
 }
 
-func fakeCamera(c *ui.Context, _ func(string)) ui.Element {
-	return ui.Box(c).Background(ui.RGB(70, 74, 82))
-}
-
 type shot struct {
 	name string
 	w, h int
@@ -233,10 +222,6 @@ func main() {
 	down := func(a *phone.App, f *fixture) {
 		f.machines[1] = offline(f.machines[1])
 		machine(a, f)
-	}
-	pair := func(a *phone.App, f *fixture) {
-		a.SetTab(phone.TabMachines)
-		a.Open(phone.Route{Kind: 3}, false)
 	}
 	shots := []shot{
 		{name: "phone-inbox", w: 393, h: 852},
@@ -309,13 +294,6 @@ func main() {
 			a.SetTab(phone.TabMachines)
 		}},
 		{name: "tablet-machine-down", w: 1280, h: 800, prep: down},
-		{name: "phone-pair", w: 393, h: 852, prep: pair},
-		{name: "phone-pair-landscape", w: 852, h: 393, prep: pair},
-		{name: "tablet-pair", w: 1280, h: 800, prep: pair},
-		{name: "tablet-pair-portrait", w: 800, h: 1280, prep: pair},
-		{name: "phone-pair-name", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?used-name") }},
-		{name: "tablet-pair-name", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?used-name") }},
-		{name: "phone-pair-unreachable", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.OpenLink("tuios://pair?off") }},
 		{name: "tablet-settings", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-landscape", w: 852, h: 393, prep: pane},
@@ -335,6 +313,7 @@ func main() {
 	}
 	shots = append(shots, safeShots(click)...)
 	shots = append(shots, reviewShots(click)...)
+	shots = append(shots, pairShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
@@ -343,7 +322,7 @@ func main() {
 			}
 			f := fixtures()
 			f.fold, f.light = sh.fold, !dark
-			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: fakeCamera, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
+			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }

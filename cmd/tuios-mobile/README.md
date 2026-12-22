@@ -83,12 +83,21 @@ the stream closes.
 
 ## Pair
 
-On the machine, run `tuios pair` and scan the code. The phone sends its
-key and keeps the machine's host key. Or choose **Type an address**, give
-`host:port` for SSH or `tuios://host:port?pin=PIN` for TRP. Run
-`tuios server pin` on the machine to see the pin. Add the key the app
-shows to authorized_keys on the machine with
-`command="tuios stdio-proxy --as phone"`.
+On the machine, run `tuios pair` and scan the code. The app shows the name
+of the machine and a code of six digits. Check that the machine shows the
+same digits, then accept the device there. The phone sends its key and
+keeps the machine's host key.
+
+If you cannot scan, copy the link that `tuios pair` shows and paste it on
+the same screen. If the pairing fails, the screen says why and what to do
+next. The camera does not scan again until you tap **Scan again**. A
+machine that you pair again keeps its place in the list.
+
+Or choose **Type an address** and give `USER@HOST:PORT` for SSH, or
+`tuios://HOST:PORT?pin=PIN` for TRP. Run `tuios server pin` on the machine
+to see the pin. Copy the line that the app shows to
+`~/.ssh/authorized_keys` on the machine. The app saves the machine after
+it connects.
 
 ## Read conversations
 

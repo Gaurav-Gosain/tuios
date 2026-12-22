@@ -28,6 +28,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Gaurav-Gosain/tuios/internal/dial"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -53,6 +54,9 @@ type Link struct {
 	token       []byte
 }
 
+// ErrVersion says that a link is from a tuios that pairs in a newer way.
+var ErrVersion = errors.New("this pairing code is from a newer tuios. Update the app")
+
 // IsLink reports whether s looks like a pairing link.
 func IsLink(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "tuios://pair") }
 
@@ -64,7 +68,7 @@ func Parse(raw string) (Link, error) {
 	}
 	q := u.Query()
 	if v := q.Get("v"); v != "1" {
-		return Link{}, errfmt.Errorf("this pairing code is version %q. Update the app", v)
+		return Link{}, errfmt.Errorf("version %q: %w", v, ErrVersion)
 	}
 	l := Link{Machine: q.Get("m"), User: q.Get("u"), Fingerprint: q.Get("fp"), SSH: split(q.Get("s")), PairAddrs: split(q.Get("p"))}
 	l.token, err = base64.RawURLEncoding.DecodeString(q.Get("t"))
@@ -129,7 +133,8 @@ type Error struct {
 func (e *Error) Error() string { return e.Text }
 
 // Pair sends key (one authorized_keys line) as device to the first pairing
-// address that answers, and checks the answer. The person at the computer
+// address that answers, and checks the answer. It looks for an address that
+// connects on all of them at once, so one that is dead costs no wait. The person at the computer
 // accepts the key there, so a call can take as long as they take.
 func (l Link) Pair(ctx context.Context, device, key string) (Result, error) {
 	key = strings.TrimSpace(key)
@@ -138,8 +143,12 @@ func (l Link) Pair(ctx context.Context, device, key string) (Result, error) {
 		"key":    key,
 		"mac":    MAC(l.token, Protocol+"\n"+device+"\n"+key),
 	})
+	addrs, err := l.reach(ctx)
+	if err != nil {
+		return Result{}, errfmt.Errorf("could not reach the computer to pair. Check that the phone is on the same network or tailnet. %w", err)
+	}
 	var errs []error
-	for _, addr := range l.PairAddrs {
+	for _, addr := range addrs {
 		res, err := l.post(ctx, addr, body)
 		if err == nil {
 			res.SSH = l.SSH
@@ -153,6 +162,20 @@ func (l Link) Pair(ctx context.Context, device, key string) (Result, error) {
 	return Result{}, errfmt.Errorf("could not reach the computer to pair. Check that the phone is on the same network or tailnet. %w", errors.Join(errs...))
 }
 
+func (l Link) reach(ctx context.Context) ([]string, error) {
+	d := net.Dialer{Timeout: dialTimeout}
+	c, first, err := dial.Race(ctx, l.PairAddrs, dial.Stagger, func(ctx context.Context, addr string) (net.Conn, error) {
+		return d.DialContext(ctx, "tcp", addr)
+	}, func(c net.Conn) { _ = c.Close() })
+	if err != nil {
+		return nil, err
+	}
+	_ = c.Close()
+	return dial.First(first, l.PairAddrs), nil
+}
+
+const dialTimeout = 5 * time.Second
+
 func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error) {
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		return Result{}, err
@@ -162,7 +185,7 @@ func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error
 		return Result{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	c := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}}
+	c := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: dialTimeout}).DialContext}}
 	resp, err := c.Do(req)
 	if err != nil {
 		return Result{}, err

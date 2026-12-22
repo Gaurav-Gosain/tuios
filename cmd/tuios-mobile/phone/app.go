@@ -130,6 +130,12 @@ type Hooks struct {
 	Scan func(c *ui.Context, found func(code string)) ui.Element
 	// ScanDone stops the camera when the pairing screen goes.
 	ScanDone func()
+	// Camera says whether Scan can show the camera. Nil is CameraOn.
+	Camera func() CameraState
+	// AskCamera asks the system to let the app use the camera.
+	AskCamera func()
+	// CameraSettings opens the settings of the app on the device.
+	CameraSettings func()
 	// SaveSettings keeps the settings.
 	SaveSettings func(Settings)
 	// Copy puts text on the clipboard.

@@ -445,18 +445,27 @@ func (b *backend) kickPanes() {
 	}
 }
 
-func (b *backend) Pair(ctx context.Context, link, name string, progress func(string)) error {
+func (b *backend) Pair(ctx context.Context, link, name string, progress func(phone.PairStep)) (phone.Paired, error) {
+	var none phone.Paired
 	l, err := pairclient.Parse(link)
-	if err != nil {
-		return errors.New("This is not a code from tuios pair.")
+	switch {
+	case errors.Is(err, pairclient.ErrVersion):
+		return none, &phone.PairError{Text: "This code is from a newer tuios.", Next: "Update the app, then scan the code again."}
+	case err != nil && pairclient.IsLink(link):
+		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "The link is not complete.", Next: "Copy all of the link that tuios pair shows."}
+	case err != nil:
+		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "This is not a link from tuios pair."}
 	}
-	progress("Check that the machine shows the code " + l.Check(b.pub) + ", then wait.")
+	if l.Machine == "" {
+		l.Machine = "machine"
+	}
+	progress(phone.PairStep{Machine: l.Machine, Check: l.Check(b.pub)})
 	if name = phone.DeviceName(name); name == "" {
 		name = b.DeviceName()
 	}
 	res, err := l.Pair(ctx, name, b.pub)
 	if err != nil {
-		return pairError(l, err)
+		return none, pairError(l, err)
 	}
 	var addrs []string
 	for _, a := range res.SSH {
@@ -466,32 +475,37 @@ func (b *backend) Pair(ctx context.Context, link, name string, progress func(str
 		addrs = append(addrs, a)
 	}
 	addrs = dial.First("", addrs)
-	if len(addrs) == 0 {
-		return errors.New(l.Machine + " sent no address. Connect it to a network, then run tuios pair again.")
-	}
 	cmd, _, _ := strings.Cut(res.Command, " ")
 	m := saved{Name: l.Machine, Addr: addrs[0], Addrs: addrs, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
-	progress("Paired. Connecting to " + m.Name + ".")
-	b.add(m)
-	return nil
+	m, was := b.add(m)
+	return phone.Paired{Name: m.Name, Was: was}, nil
 }
 
 func pairError(l pairclient.Link, err error) error {
+	again := "Run tuios pair on " + l.Machine + " again, then scan the new code."
+	fault := func(f phone.PairFault, text, next string) error {
+		return &phone.PairError{Fault: f, Text: text, Next: next, Machine: l.Machine}
+	}
 	if refused, ok := errors.AsType[*pairclient.Error](err); ok {
-		if refused.Status == http.StatusConflict && strings.HasPrefix(refused.Text, "The name ") {
+		switch {
+		case refused.Status == http.StatusConflict && strings.HasPrefix(refused.Text, "The name "):
 			return phone.ErrNameInUse
+		case refused.Status == http.StatusConflict:
+			return fault(phone.PairFailed, "The key of this device is on "+l.Machine+" already.",
+				"Type the address of "+l.Machine+". Or remove the key from ~/.ssh/authorized_keys there, then run tuios pair again.")
+		case refused.Status == http.StatusGone:
+			return fault(phone.PairUsed, "This code does not work any more.", again)
+		case refused.Status == http.StatusForbidden && strings.Contains(refused.Text, "did not accept"):
+			return fault(phone.PairRejected, "This device was not accepted on "+l.Machine+".", again)
 		}
-		return err
+		return fault(phone.PairFailed, refused.Text, "")
 	}
 	log.Printf("pair: %v", err)
-	if errors.Is(err, context.Canceled) {
-		return errors.New("Pairing is stopped.")
-	}
 	m := saved{Name: l.Machine, Addrs: l.PairAddrs}
-	if advice := m.advice(dial.FaultOf(err)); advice != "" && dial.FaultOf(err) == dial.FaultUnreachable {
-		return errors.New("The app cannot reach " + l.Machine + ". " + advice)
+	if f := dial.FaultOf(err); f == dial.FaultUnreachable {
+		return fault(phone.PairUnreachable, "The app cannot reach "+l.Machine+".", m.advice(f))
 	}
-	return errors.New("The code does not work any more. Run tuios pair on " + l.Machine + " again.")
+	return fault(phone.PairUsed, "This code does not work any more.", again)
 }
 
 func (b *backend) DeviceName() string {
@@ -536,21 +550,57 @@ func (b *backend) networkChanged() {
 	b.kickPanes()
 }
 
-func (b *backend) add(m saved) *conn {
-	c := b.start(m)
+func (b *backend) knownHost(name string) string {
+	return filepath.Join(b.dir, "known_host-"+name)
+}
+
+func (b *backend) hostKey(m saved) string {
+	if m.HostKey == "" {
+		data, _ := os.ReadFile(b.knownHost(m.Name))
+		m.HostKey = string(data)
+	}
+	return strings.TrimSpace(m.HostKey)
+}
+
+func (b *backend) sameMachine(x, m saved) bool {
+	xk, mk := b.hostKey(x), b.hostKey(m)
+	if xk != "" && mk != "" && xk == mk || x.TRPPin != "" && x.TRPPin == m.TRPPin {
+		return true
+	}
+	shares := x.TRPAddr != "" && x.TRPAddr == m.TRPAddr || slices.ContainsFunc(m.sshAddrs(), func(a string) bool { return slices.Contains(x.sshAddrs(), a) })
+	return x.Name == m.Name && shares
+}
+
+func (b *backend) add(m saved) (now saved, was string) {
 	b.mu.Lock()
-	b.conns = slices.DeleteFunc(b.conns, func(x *conn) bool {
-		if x.name() == m.Name {
-			x.stop()
-			return true
+	taken := map[string]bool{}
+	var old []*conn
+	for _, c := range b.conns {
+		if x := c.saved(); b.sameMachine(x, m) {
+			old = append(old, c)
+			if was == "" {
+				was = x.Name
+			}
+			if m.TRPAddr == "" && b.hostKey(x) == b.hostKey(m) {
+				m.TRPAddr, m.TRPPin = x.TRPAddr, x.TRPPin
+			}
+		} else {
+			taken[x.Name] = true
 		}
-		return false
-	})
-	b.conns = append(b.conns, c)
+	}
+	for base, n := m.Name, 2; taken[m.Name]; n++ {
+		m.Name = base + "-" + strconv.Itoa(n)
+	}
+	for _, c := range old {
+		c.stop()
+		_ = os.Remove(b.knownHost(c.name()))
+	}
+	b.conns = slices.DeleteFunc(b.conns, func(c *conn) bool { return slices.Contains(old, c) })
+	b.conns = append(b.conns, b.start(m))
 	b.mu.Unlock()
 	b.save()
 	b.changed()
-	return c
+	return m, was
 }
 
 var errPinChanged = errors.New("This machine is in the list with a different pin. Remove the machine first if you trust the new pin.")
@@ -566,34 +616,90 @@ func (b *backend) keptPin(addr string) string {
 	return ""
 }
 
+var errNoUser = errors.New("Give the user on the machine.")
+
 var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the machine to see the pin.")
 
-func (b *backend) Add(ctx context.Context, addr, user string) error {
+func (b *backend) Add(ctx context.Context, addr, user string) (string, error) {
 	m := saved{Addr: addr, User: user, Device: b.DeviceName()}
 	if trpclient.IsURI(addr) {
 		t, err := trpclient.ParseURI(addr)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if t.Pin.IsZero() {
-			return errNoPin
+			return "", errNoPin
 		}
 		m.Name, m.Addr, m.TRPAddr, m.TRPPin = t.Host, "tuios://"+t.Addr(), t.Addr(), t.Pin.String()
 		if old := b.keptPin(m.TRPAddr); old != "" && old != m.TRPPin {
-			return errPinChanged
+			return "", errPinChanged
 		}
 	} else {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {
-			host = addr
-			m.Addr = net.JoinHostPort(addr, "22")
+			host = strings.Trim(addr, "[]")
+			m.Addr = net.JoinHostPort(host, "22")
 		}
 		m.Name = host
 		if user == "" {
-			return errors.New("Give the user on the machine.")
+			return "", errNoUser
+		}
+		m.HostKey = b.keptHostKey(m.Addr)
+	}
+	pins, err := os.MkdirTemp(b.dir, "adding-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(pins) }()
+	c := b.newConn(m)
+	c.pins = filepath.Join(pins, "known_host")
+	go c.run(c.ctx)
+	defer c.stop()
+	if err := c.waitUp(ctx); err != nil {
+		return "", err
+	}
+	if m.HostKey == "" && m.TRPPin == "" {
+		key, err := os.ReadFile(c.pins)
+		if err != nil {
+			return "", err
+		}
+		m.HostKey = strings.TrimSpace(string(key))
+	}
+	m = b.known(m)
+	m, _ = b.add(m)
+	return m.Name, nil
+}
+
+func (b *backend) known(m saved) saved {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if x := c.saved(); b.sameMachine(x, m) {
+			m.Name = x.Name
+			if len(m.sshAddrs()) > 0 {
+				m.Addrs = dial.First(m.Addr, x.sshAddrs())
+			} else if len(x.sshAddrs()) > 0 {
+				x.TRPAddr, x.TRPPin = m.TRPAddr, m.TRPPin
+				return x
+			}
+			return m
 		}
 	}
-	c := b.add(m)
+	return m
+}
+
+func (b *backend) keptHostKey(addr string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if m := c.saved(); slices.Contains(m.sshAddrs(), addr) {
+			return b.hostKey(m)
+		}
+	}
+	return ""
+}
+
+func (c *conn) waitUp(ctx context.Context) error {
 	for {
 		if r, _ := c.live(); r != nil {
 			return nil
@@ -606,8 +712,8 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("The machine did not answer.")
-		case <-time.After(250 * time.Millisecond):
+			return errors.New("The machine did not answer. " + c.saved().advice(dial.FaultUnreachable))
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 }
@@ -617,6 +723,7 @@ func (b *backend) Forget(machine string) error {
 	b.conns = slices.DeleteFunc(b.conns, func(c *conn) bool {
 		if c.name() == machine {
 			c.stop()
+			_ = os.Remove(b.knownHost(machine))
 			return true
 		}
 		return false
@@ -728,7 +835,9 @@ func (b *backend) resumeLocked() bool {
 
 type conn struct {
 	b      *backend
+	ctx    context.Context
 	cancel context.CancelFunc
+	pins   string
 	kick   chan struct{}
 	moved  chan struct{}
 
@@ -743,10 +852,14 @@ type conn struct {
 }
 
 func (b *backend) start(m saved) *conn {
-	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{b: b, m: m, cancel: cancel, kick: make(chan struct{}, 1), moved: make(chan struct{}, 1), status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
-	go c.run(ctx)
+	c := b.newConn(m)
+	go c.run(c.ctx)
 	return c
+}
+
+func (b *backend) newConn(m saved) *conn {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &conn{b: b, m: m, ctx: ctx, cancel: cancel, pins: b.knownHost(m.Name), kick: make(chan struct{}, 1), moved: make(chan struct{}, 1), status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
 }
 
 func (c *conn) name() string {
@@ -1011,7 +1124,7 @@ func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err 
 	}
 	link, err := dial.NewSSHLink(dial.SSHConfig{
 		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
-		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: filepath.Join(c.b.dir, "known_host-"+m.Name),
+		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: c.pins,
 		ClientVersion: appVersion,
 	})
 	if err != nil {

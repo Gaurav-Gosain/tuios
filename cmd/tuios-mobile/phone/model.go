@@ -116,15 +116,17 @@ type Backend interface {
 	// its screen.
 	OpenPane(machine, session, window string, changed func()) Pane
 	// Pair adds a computer from a tuios://pair link. name is the name of
-	// this device there, and empty takes DeviceName. ErrNameInUse asks for
-	// another name.
-	Pair(ctx context.Context, link, name string, progress func(string)) error
+	// this device there, and empty takes DeviceName. It returns the machine
+	// once it is saved, which can be before it connects. ErrNameInUse asks
+	// for another name, and a PairError says what to do next.
+	Pair(ctx context.Context, link, name string, progress func(PairStep)) (Paired, error)
 	// DeviceName is the name this device gives itself.
 	DeviceName() string
 	// Retry connects to a computer again now.
 	Retry(machine string)
-	// Add adds a computer by address and user, for a key added by hand.
-	Add(ctx context.Context, addr, user string) error
+	// Add adds a computer by address and user, for a key added by hand. It
+	// saves the computer only when it connects, and returns its name.
+	Add(ctx context.Context, addr, user string) (string, error)
 	// Mark changes an Inbox item or an agent for the person, as the
 	// mark-attention verb does: params name the item by id, or the agent by
 	// session and window, and the action: snooze, wake, restore, settle or

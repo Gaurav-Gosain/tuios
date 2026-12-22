@@ -18,19 +18,39 @@ type pairBackend struct {
 	fail    []error
 	retried []string
 	list    []Machine
+	hold    chan struct{}
+	was     string
+	addErr  error
+	added   [2]string
+}
+
+func (b *pairBackend) Add(_ context.Context, addr, user string) (string, error) {
+	b.added = [2]string{addr, user}
+	return addr, b.addErr
 }
 
 func (b *pairBackend) Snapshot() Snapshot { return Snapshot{Machines: b.list} }
 func (b *pairBackend) DeviceName() string { return "SM-X910" }
 func (b *pairBackend) Retry(name string)  { b.retried = append(b.retried, name) }
 
-func (b *pairBackend) Pair(_ context.Context, _, name string, _ func(string)) error {
+func (b *pairBackend) Pair(ctx context.Context, _, name string, step func(PairStep)) (Paired, error) {
+	step(PairStep{Machine: "studio", Check: "482913"})
+	if b.hold != nil {
+		select {
+		case <-b.hold:
+		case <-ctx.Done():
+			return Paired{}, ctx.Err()
+		}
+	}
 	var err error
 	if len(b.fail) > 0 {
 		err, b.fail = b.fail[0], b.fail[1:]
 	}
 	b.names <- name
-	return err
+	if err != nil {
+		return Paired{}, err
+	}
+	return Paired{Name: "studio", Was: b.was}, nil
 }
 
 func waitFor(t *testing.T, tt *ui.Tester, text string) {
@@ -83,7 +103,7 @@ func TestAimFrameIsSquareAndCentered(t *testing.T) {
 // this device sends. The person gives another name and the same code goes
 // again.
 func TestNameInUseAsksForAnotherName(t *testing.T) {
-	b := &pairBackend{names: make(chan string, 4), fail: []error{ErrNameInUse}}
+	b := &pairBackend{names: make(chan string, 4), fail: []error{ErrNameInUse}, list: studioUp()}
 	a := New(b, Hooks{Scan: fakeCamera}, Settings{})
 	tt := ui.NewTesterWith(a.View, 393, 852, ui.TesterOptions{Dark: true})
 	a.OpenLink("tuios://pair?x")
@@ -91,13 +111,13 @@ func TestNameInUseAsksForAnotherName(t *testing.T) {
 	if got := <-b.names; got != "" {
 		t.Fatalf("the first try sends the name %q, want the default", got)
 	}
-	if tt.HasText("Or paste the link that tuios pair shows.") {
+	if tt.HasText("Or paste the link that tuios pair shows.") || tt.HasText("Aim here") {
 		t.Fatal("the scanner shows with the name field")
 	}
 	if err := tt.Click("Try again"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, "The machine is paired.")
+	waitFor(t, tt, "Paired and connected.")
 	if got := <-b.names; got != "SM-X910-2" {
 		t.Fatalf("the second try sends the name %q, want SM-X910-2", got)
 	}
@@ -106,7 +126,7 @@ func TestNameInUseAsksForAnotherName(t *testing.T) {
 // TestFailedPairingWaitsForTryAgain: the camera still sees the code after a
 // pairing fails. The app shows the error until the person taps Try again.
 func TestFailedPairingWaitsForTryAgain(t *testing.T) {
-	b := &pairBackend{names: make(chan string, 9), fail: []error{context.DeadlineExceeded}}
+	b := &pairBackend{names: make(chan string, 9), fail: []error{&PairError{Fault: PairUnreachable, Text: "The app cannot reach studio.", Machine: "studio"}}, list: studioUp()}
 	scan := func(c *ui.Context, got func(string)) ui.Element {
 		got("tuios://pair?x")
 		return ui.Box(c.Key("lens"))
@@ -114,7 +134,7 @@ func TestFailedPairingWaitsForTryAgain(t *testing.T) {
 	a := New(b, Hooks{Scan: scan}, Settings{})
 	a.Open(Route{Kind: routePair}, false)
 	tt := ui.NewTesterWith(a.View, 393, 852, ui.TesterOptions{Dark: true})
-	waitFor(t, tt, context.DeadlineExceeded.Error())
+	waitFor(t, tt, "The app cannot reach studio.")
 	frames(tt)
 	if n := len(b.names); n != 1 {
 		t.Fatalf("the app paired %d times, want one try until a tap", n)
@@ -122,7 +142,7 @@ func TestFailedPairingWaitsForTryAgain(t *testing.T) {
 	if err := tt.Click("Try again"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, "The machine is paired.")
+	waitFor(t, tt, "Paired and connected.")
 }
 
 // TestConnectedOverShowsOnlyWhileConnected: the machine screen names the

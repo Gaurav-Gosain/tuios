@@ -88,7 +88,16 @@ func start() {
 		}
 	}
 	go checkNotify()
-	mygo.App.OnDidBecomeActive(func() { go checkNotify() })
+	gate := newCameraGate(func() {
+		if app != nil {
+			app.Redraw()
+		}
+	})
+	go gate.check()
+	mygo.App.OnDidBecomeActive(func() {
+		go checkNotify()
+		go gate.check()
+	})
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
@@ -146,12 +155,21 @@ func start() {
 				}})
 				if err != nil {
 					log.Printf("camera: %v", err)
+					cam = nil
+					gate.none()
 				}
 			}
 			if cam == nil {
 				return ui.Box(c)
 			}
 			return ui.WebView(c, cam)
+		},
+		Camera:    gate.state,
+		AskCamera: gate.ask,
+		CameraSettings: func() {
+			if err := permissionflow.OpenSettings(permissionflow.Camera); err != nil {
+				log.Printf("camera: settings: %v", err)
+			}
 		},
 		ScanDone: func() {
 			if cam != nil {

@@ -145,7 +145,7 @@ pass "a new app opens on Pair a machine (cold start $cold ms)"
 step=3
 tap "Type an address" || fail "open Type an address"
 dump
-key=$(tr '>' '\n' <"$out/ui.xml" | grep -o 'text="ssh-ed25519 [^"]*"' | head -1 | sed -E 's/^text="(.*)"$/\1/' || true)
+key=$(tr '>' '\n' <"$out/ui.xml" | grep -o 'ssh-ed25519 [^"&]*' | head -1 || true)
 [ -n "$key" ] || fail "the screen shows the phone's key"
 echo "$key" >"$dir/dev/authorized_keys"
 "$dir/bin/devhost" -dir "$dir/dev" -listen "127.0.0.1:$port" -tuios "$dir/bin/tuios" -device phone >"$out/devhost.log" 2>&1 &
