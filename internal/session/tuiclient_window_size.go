@@ -112,6 +112,8 @@ func (c *TUIClient) ReportActivity(now time.Time) {
 	_ = c.send(msg)
 }
 
-func (c *TUIClient) viewOnly() bool {
+// IsViewOnly reports whether this client only watches the session, so what it
+// draws must not change the session for the others.
+func (c *TUIClient) IsViewOnly() bool {
 	return c.ViewOnly || os.Getenv("TUIOS_VIEW_ONLY") == "1"
 }

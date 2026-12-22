@@ -99,6 +99,53 @@ func TestSettledTiledLayoutIsNeverStale(t *testing.T) {
 	}
 }
 
+// TestMasterStackStaleness covers the master-stack side of tiledLayoutStale: a
+// layout the tiler made and one the user resized by hand are settled, and a
+// pane over another pane or a gap where a pane was is stale even though the
+// outer edges are right.
+func TestMasterStackStaleness(t *testing.T) {
+	prevAnim, prevGap := config.Global.Motion, config.Global.PaneGap
+	config.Global.Motion = config.MotionNone
+	t.Cleanup(func() { config.Global.Motion, config.Global.PaneGap = prevAnim, prevGap })
+
+	for _, gap := range []int{0, 2} {
+		config.Global.PaneGap = gap
+		fresh := func(panes int) *OS {
+			m := nPaneTiledOS(t, panes, 160, 48)
+			m.UseBSPLayout = false
+			m.WorkspaceTrees = map[int]*layout.BSPTree{}
+			m.TileAllWindows()
+			return m
+		}
+		for panes := 1; panes <= 7; panes++ {
+			if fresh(panes).tiledLayoutStale() {
+				t.Errorf("gap %d, %d panes: a layout just made reads as stale", gap, panes)
+			}
+		}
+
+		m := fresh(3)
+		a, b := m.Windows[1], m.Windows[2]
+		a.Height += 5
+		b.Y += 5
+		b.Height -= 5
+		if m.tiledLayoutStale() {
+			t.Errorf("gap %d: a split the user moved reads as stale", gap)
+		}
+
+		m = fresh(4)
+		m.Windows[1].X, m.Windows[1].Width = m.Windows[0].X, m.Windows[0].Width
+		if !m.tiledLayoutStale() {
+			t.Errorf("gap %d: a pane over another pane reads as settled", gap)
+		}
+
+		m = fresh(5)
+		m.Windows = append(m.Windows[:1], m.Windows[2:]...)
+		if !m.tiledLayoutStale() {
+			t.Errorf("gap %d: the place of a closed pane reads as settled", gap)
+		}
+	}
+}
+
 // TestLayoutFromASmallerScreenIsStale is the true-positive direction, taken at
 // the check itself rather than through a whole sync.
 func TestLayoutFromASmallerScreenIsStale(t *testing.T) {
