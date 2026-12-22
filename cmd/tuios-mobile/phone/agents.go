@@ -97,7 +97,7 @@ func (a *App) agents(c *ui.Context, s *Style) {
 	} else {
 		a.screenTitle(c, s, "Agents", func() {
 			a.machineFilter(c, s)
-			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 44, true).Clicked() {
+			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 48, true).Clicked() {
 				a.searching, a.focusSearch = true, true
 			}
 		})

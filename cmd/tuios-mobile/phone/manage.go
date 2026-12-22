@@ -224,7 +224,7 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 	if len(up) == 0 {
 		return
 	}
-	b := s.IconButton(c.Key("new-session"), "plus", "New session", 44, true)
+	b := s.IconButton(c.Key("new-session"), "plus", "New session", 48, true)
 	if len(up) == 1 {
 		if b.Clicked() {
 			a.newSession(up[0])
@@ -241,7 +241,7 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 }
 
 func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
-	s.IconButton(c.Key("session-menu"), "ellipsis", "Session menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
+	s.IconButton(c.Key("session-menu"), "ellipsis", "Session menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("New pane").Chosen() {
 			a.newPane(r.Machine, r.Session)
 		}
@@ -266,7 +266,7 @@ func splitDiagram(c *ui.Context, s *Style, below bool, w, h float32) {
 }
 
 func (a *App) splitButton(c *ui.Context, s *Style, r Route) {
-	button := ui.ButtonBase(c.Key("split-" + r.Window)).Label("Split").Height(44).Shrink(0).Center()
+	button := ui.ButtonBase(c.Key("split-" + r.Window)).Label("Split").Height(48).Shrink(0).Center()
 	button.Children(func() {
 		ui.Row(c).Height(32).Radius(16).PaddingX(10).Gap(6).AlignItems(ui.Center).Background(s.Fill2).Children(func() {
 			splitDiagram(c, s, false, 18, 15)

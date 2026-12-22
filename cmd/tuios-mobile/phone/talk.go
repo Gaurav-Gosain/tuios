@@ -225,7 +225,7 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	typing := bottom >= keyboardAtLeast
 	up := m != nil && m.Up()
 	if !up && t.conv.Loaded() {
-		a.talkNote(c, s, r.Machine+" is not connected. Your draft stays here.")
+		a.talkNote(c, s, r.Machine+" is not connected. Messages you send wait here.")
 	} else if t.failed != "" && t.conv.Loaded() {
 		a.talkNote(c, s, "New messages did not load. The app tries again.")
 	}
@@ -247,29 +247,23 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			})
 		}
 	})
-	if !up {
-		it = nil
-	}
-	if it != nil && appui.Answerable(it) {
+	if appui.Answerable(it) {
 		if !typing {
 			a.column(c.Key("ask"), func() { a.floatingCard(c, s, row, false) })
 		}
-	} else if it != nil && it.Kind != dc.AttentionErrored && it.Kind != dc.AttentionMail {
-		a.column(c.Key("ask"), func() { a.questionCard(c, s, it, typing) })
+	} else if waitsForAnswer(it) {
+		a.column(c.Key("ask"), func() { a.promptCard(c, s, row, typing) })
 	}
 	if t.why != nil && t.why.grant {
 		return
 	}
 	a.column(c.Key("compose"), func() {
+		a.unsentRows(c, s, r)
 		if ag != nil && ag.Harness != "" && up {
 			a.loadQueue(r, &t.queue)
-			a.queuedRows(c, s, r, &t.queue, it != nil && appui.Answerable(it))
+			a.queuedRows(c, s, r, &t.queue, waitsForAnswer(it))
 		}
-		hint := "Message " + r.Title
-		if it != nil && it.Kind == dc.AttentionQuestion {
-			hint = "Answer " + r.Title
-		}
-		a.composer(c, s, r, ag, &t.queue, hint, func() { t.list.ScrollToEnd() })
+		a.composer(c, s, r, ag, a.answerable(row), func() { t.list.ScrollToEnd() })
 	})
 }
 
@@ -301,29 +295,31 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool) 
 	}
 	ui.Row(c.Key("talk-header")).Padding(8, 12, 8, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
 			}
 		} else {
 			ui.Box(c).Width(8)
 		}
-		s.Tile(c, r.Harness, appui.PhoneTile, dot, ring)
+		if w, _ := c.Size(); w >= largeTextWidth {
+			s.Tile(c, r.Harness, appui.PhoneTile, dot, ring)
+		}
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
 			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
 			s.Txt(c, words+" · "+meta(r.Session, r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
 		if a.lay.Regions > 1 {
-			term := ui.ButtonBase(c.Key("terminal")).Row().Height(44).Radius(22).PaddingX(16).Gap(8).AlignItems(ui.Center).Background(s.Fill).Label("Terminal").Children(func() {
+			term := ui.ButtonBase(c.Key("terminal")).Row().Height(48).Radius(24).PaddingX(16).Gap(8).AlignItems(ui.Center).Background(s.Fill).Label("Terminal").Children(func() {
 				Icon(c, "terminal", 18, s.Text2)
 				s.Txt(c, "Terminal", fontNav, s.Text).SingleLine()
 			})
 			if term.Clicked() {
 				a.openTerminal(r)
 			}
-		} else if s.IconButton(c.Key("terminal"), "terminal", "Terminal", 44, true).Clicked() {
+		} else if s.IconButton(c.Key("terminal"), "terminal", "Terminal", 48, true).Clicked() {
 			a.openTerminal(r)
 		}
-		s.IconButton(c.Key("menu"), "ellipsis", "Conversation menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
+		s.IconButton(c.Key("menu"), "ellipsis", "Conversation menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Messages").Chosen() {
 				a.openOver(r, routeThread)
 			}
@@ -389,7 +385,7 @@ func (a *App) settingBox(c *ui.Context, s *Style, w whyNot) {
 	}
 	ui.Row(c.Key("setting")).Radius(14).Background(s.Well).Padding(6, 6, 6, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 		s.Mono(c, text, s.Type.Command, s.Text).Wrap().Selectable().Grow(1).Basis(0).PaddingY(8)
-		if s.IconButton(c.Key("copy"), "copy", "Copy", 44, false).Clicked() && a.Hooks.Copy != nil {
+		if s.IconButton(c.Key("copy"), "copy", "Copy", 48, false).Clicked() && a.Hooks.Copy != nil {
 			a.Hooks.Copy(clip)
 			a.toast, a.toastAt = "Copied "+clip, a.now()
 		}
@@ -399,6 +395,9 @@ func (a *App) settingBox(c *ui.Context, s *Style, w whyNot) {
 func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 	blocks := t.conv.Blocks()
 	if len(blocks) == 0 && row.State != dc.AgentWorking {
+		if len(a.unsentFor(r)) > 0 {
+			return
+		}
 		ui.Column(c).Fill().Center().Gap(6).Padding(24).Children(func() {
 			s.Txt(c, "No messages yet.", s.Type.RowName, s.Text)
 			s.Txt(c, "Send the first prompt below.", s.Type.RowLine, s.Text2)
@@ -474,7 +473,7 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 		label = itoa(unseen) + " new"
 	}
 	ui.Row(c.Key("latest")).Absolute().Bottom(12).Left(0).Right(0).Justify(ui.Center).Children(func() {
-		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(40).Radius(20).Padding(0, 16, 0, 12).Gap(6).AlignItems(ui.Center).
+		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
 			Background(s.Raised).Border(1, s.Line2).Shadow(0, 8, 24, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Label("Jump to the latest message").Children(func() {
 			Icon(c, "arrow-down", 16, s.Text2)
 			s.Txt(c, label, fontNav, s.Text).SingleLine().FontFeatures("tnum")
@@ -500,29 +499,65 @@ func (a *App) workingRow(c *ui.Context, s *Style, row Row, blocks []appui.Block)
 	})
 }
 
-func (a *App) questionCard(c *ui.Context, s *Style, it *dc.AttentionItem, brief bool) {
-	text := strings.TrimSpace(it.Summary)
-	if text == "" {
-		text = "The agent waits for you."
+func (a *App) hasDetail(r Row, v *askView) bool {
+	it := r.Item
+	switch {
+	case it.Kind == dc.AttentionApproval, risky(it), v.busy && !v.loaded:
+		return true
+	case asksInPane(it) && v.prompt != nil && v.prompt.Found:
+		text := strings.TrimSpace(promptText(v.prompt, true))
+		return text != "" && text != strings.TrimSpace(askTitle(r, v))
 	}
-	card := ui.Column(c.Key("question")).Margin(8, 12, 4, 12).Padding(14, 18).Gap(4).Radius(appui.FloatRadius).Background(s.Raised)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 10, 30, -8, ui.RGBA(20, 20, 30, 0.18)).Border(1, s.Line)
+	return false
+}
+
+func (a *App) promptCard(c *ui.Context, s *Style, r Row, brief bool) {
+	it := r.Item
+	v := a.askOf(r)
+	a.readAsk(c, r, v)
+	armed, swapped := a.surface(c, "talk-"+talkRoute(r).key(), askSig(r))
+	_, h := c.Size()
+	pad, room := float32(16), max(104, h*0.32)
+	if a.lay.Short {
+		pad, room = 12, 176
 	}
-	card.Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Start).Children(func() {
+	card := s.card(c.Key("question"))
+	width := card.LayoutBounds().W - 36
+	title := func() {
+		ui.Row(c.Key("title")).Gap(10).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Size(8, 8).Radius(4).Background(s.Need).Margin(7, 0, 0, 0).Shrink(0)
-			ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
-				lines := 6
-				if brief {
-					lines = 2
+			lines := 6
+			if brief {
+				lines = 2
+			}
+			s.Txt(c, askTitle(r, v), s.Type.RowName, s.Text).Wrap().MaxLines(lines).Grow(1).Basis(0)
+		})
+	}
+	held := heldItem(it) && !isAsk(it) || a.lay.Short && a.hasDetail(r, v) && !a.needsPane(r, v)
+	inside := a.lay.Short && !brief && !held
+	card.Margin(8, 12, 4, 12).Padding(pad, 18).Gap(12).Radius(appui.FloatRadius).Shrink(0).Children(func() {
+		if !inside {
+			title()
+		}
+		if brief {
+			return
+		}
+		if !held && a.hasDetail(r, v) {
+			ui.Scroll(c.Key("detail-" + v.sig + promptOf(v))).MaxHeight(max(96, h*0.24)).Children(func() {
+				ui.Column(c).Gap(10).Children(func() { a.askDetail(c, s, r, v) })
+			})
+		}
+		a.askState(c, s, r, v, swapped)
+		if held {
+			a.quickAnswers(c, s, r, v, armed, true)
+			return
+		}
+		ui.Scroll(c.Key("options-" + v.sig + promptOf(v))).MaxHeight(room).Children(func() {
+			ui.Column(c).Gap(12).Children(func() {
+				if inside {
+					title()
 				}
-				s.Txt(c, text, s.Type.RowName, s.Text).Wrap().MaxLines(lines)
-				if !brief {
-					s.Txt(c, "Answer below or in the terminal.", s.Type.Meta, s.Text3)
-				}
+				a.askRow(c, s, r, v, armed, width)
 			})
 		})
 	})
@@ -615,13 +650,13 @@ func (a *App) markdown(c *ui.Context, s *Style, text string) {
 func (a *App) codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	s := a.Style()
 	ui.Column(c).Radius(14).Background(s.Well).Clip().Children(func() {
-		ui.Row(c).Height(36).Padding(0, 6, 0, 14).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(48).Padding(0, 4, 0, 14).AlignItems(ui.Center).Children(func() {
 			lang := b.Language
 			if lang == "" {
 				lang = "Code"
 			}
 			s.Txt(c, lang, s.Type.Meta, s.Text3).Grow(1).Basis(0).Unselectable()
-			if s.IconButton(c.Key("copy"), "copy", "Copy the code", 36, false).Clicked() && a.Hooks.Copy != nil {
+			if s.IconButton(c.Key("copy"), "copy", "Copy the code", 48, false).Clicked() && a.Hooks.Copy != nil {
 				a.Hooks.Copy(strings.TrimSuffix(b.Code(), "\n"))
 				a.toast, a.toastAt = "Copied the code", a.now()
 			}
@@ -642,7 +677,7 @@ func (a *App) workBlock(c *ui.Context, s *Style, t *talk, b *appui.Block) {
 	}
 	open := t.open[b.Key]
 	ui.Column(c).Radius(14).Background(s.Well).Clip().Children(func() {
-		head := ui.ButtonBase(c.Key("head")).Row().MinHeight(44).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label(b.Summary()).Children(func() {
+		head := ui.ButtonBase(c.Key("head")).Row().MinHeight(48).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label(b.Summary()).Children(func() {
 			Icon(c, workIcon(b), 18, s.Text2).Shrink(0)
 			s.Txt(c, b.Summary(), appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text2).Wrap().TextAlign(ui.Start).Grow(1).Basis(0)
 			if n := b.Failed(); n > 0 {
@@ -718,7 +753,7 @@ func (a *App) stepRow(c *ui.Context, s *Style, t *talk, st *appui.Step, card boo
 		box.Radius(14).Background(s.Well).Clip()
 	}
 	box.Children(func() {
-		head := ui.ButtonBase(c.Key("step")).Row().MinHeight(44).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label(strings.TrimSpace(name + " " + target)).Children(func() {
+		head := ui.ButtonBase(c.Key("step")).Row().MinHeight(48).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label(strings.TrimSpace(name + " " + target)).Children(func() {
 			icon := "ellipsis"
 			if !thought {
 				icon = actionIcon(transcriptview.ToolAction(st.Tool, false))
@@ -781,7 +816,7 @@ func (a *App) editRow(c *ui.Context, s *Style, t *talk, st *appui.Step) {
 	if name == "" {
 		name = st.Target
 	}
-	head := ui.ButtonBase(c.Key("edit")).Row().MinHeight(44).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label("Edited " + name).Children(func() {
+	head := ui.ButtonBase(c.Key("edit")).Row().MinHeight(48).Padding(10, 12, 10, 14).Gap(10).AlignItems(ui.Center).Label("Edited " + name).Children(func() {
 		Icon(c, "file-pen", 18, s.Text2).Shrink(0)
 		ui.Row(c).Gap(8).Grow(1).Basis(0).AlignItems(ui.Center).Children(func() {
 			s.Mono(c, path.Base(name), appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text).SingleLine().Ellipsis("...").Shrink(1)
@@ -836,7 +871,7 @@ func (a *App) diffLines(c *ui.Context, s *Style, d *transcriptview.Diff) {
 				ui.Row(c.Key(hi*100000+li)).Padding(0, 12, 0, 8).Gap(8).AlignItems(ui.Start).Background(bg).Children(func() {
 					s.Mono(c, itoa(n), font, s.Text3).Width(32).Shrink(0).TextAlign(ui.End).Unselectable()
 					s.Mono(c, l.Op, font, fg).Width(8).Shrink(0).Unselectable()
-					s.Mono(c, strings.ReplaceAll(l.Text, "\t", "    "), font, fg).Wrap().Grow(1).Basis(0)
+					s.Mono(c, strings.ReplaceAll(l.Text, "\t", "    "), font, fg).Wrap().Grow(1).Basis(0).MinWidth(0)
 				})
 			}
 		}

@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,10 +33,11 @@ type notifier struct {
 	items  map[string]phone.Row
 	choice map[string][]string
 	pushed map[string]bool
+	keep   func(r phone.Row, text, why string) error
 }
 
-func newNotifier(b *backend, dir string, on func() bool) *notifier {
-	n := &notifier{b: b, on: on, dir: dir, front: true, shown: map[string]*mygo.Notification{}, items: map[string]phone.Row{}, choice: map[string][]string{}, pushed: map[string]bool{}}
+func newNotifier(b *backend, dir string, on func() bool, keep func(r phone.Row, text, why string) error) *notifier {
+	n := &notifier{b: b, keep: keep, on: on, dir: dir, front: true, shown: map[string]*mygo.Notification{}, items: map[string]phone.Row{}, choice: map[string][]string{}, pushed: map[string]bool{}}
 	mygo.App.OnNotificationAction(n.action)
 	mygo.App.OnDidBecomeActive(func() { n.setFront(true) })
 	mygo.App.OnDidResignActive(func() { n.setFront(false) })
@@ -129,12 +132,12 @@ func (n *notifier) options(id string, r phone.Row) mygo.NotificationOptions {
 		o.Title = r.Name() + ": " + title
 		o.Body = cmd
 		if len(it.Risk) > 0 {
-			o.Actions = []mygo.NotificationAction{{ID: "deny", Title: "Deny", Destructive: true, Authenticate: true}}
+			o.Actions = []mygo.NotificationAction{{ID: "deny", Title: "Reject", Destructive: true, Authenticate: true}}
 			return o
 		}
 		o.Actions = []mygo.NotificationAction{
-			{ID: "allow", Title: "Allow", Authenticate: true},
-			{ID: "deny", Title: "Deny", Destructive: true, Authenticate: true},
+			{ID: "allow", Title: "Allow once", Authenticate: true},
+			{ID: "deny", Title: "Reject", Destructive: true, Authenticate: true},
 			reply,
 		}
 		return o
@@ -291,15 +294,19 @@ func (n *notifier) action(id, action, text string) {
 	go func() {
 		var err error
 		for try := 0; try < 20; try++ {
-			if err = n.run(r, it, choices, action, text); err == nil {
+			if err = n.run(r, it, choices, action, text); err == nil || !phone.CanRetry(err) {
 				break
 			}
 			time.Sleep(time.Second)
 		}
 		if err != nil {
-
 			log.Printf("notify: %s on %s: %v", action, id, err)
-			note := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: r.Name(), Body: "Not sent: " + err.Error(), Level: mygo.NotificationPassive})
+			why := phone.AnswerWords(r.Machine, err)
+			body := why
+			if strings.TrimSpace(text) != "" && n.keep(r, text, why) == nil {
+				body += " Your text is in the Inbox."
+			}
+			note := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: r.Name(), Body: body, Level: mygo.NotificationPassive})
 			_ = note.Show()
 			return
 		}
@@ -317,29 +324,64 @@ func (n *notifier) action(id, action, text string) {
 }
 
 func (n *notifier) run(r phone.Row, it dc.AttentionItem, choices []string, action, text string) error {
+	deny := func(why string) error {
+		return n.b.Decide(r.Machine, it, dc.ApprovalReply{Decision: dc.DecideDeny, Message: why})
+	}
+	text = strings.TrimSpace(text)
 	switch {
 	case action == "allow":
-		return n.b.Approve(r.Machine, it, false)
+		return n.b.Decide(r.Machine, it, dc.ApprovalReply{Decision: dc.DecideOnce})
 	case action == "deny":
-		return n.b.Deny(r.Machine, it, "")
-	case action == "reply" && strings.TrimSpace(text) != "":
-		if it.Kind == dc.AttentionApproval {
-			return n.b.Deny(r.Machine, it, text)
+		return deny("")
+	case action == "reply" && text != "":
+		if it.Kind == dc.AttentionApproval || it.Kind == dc.AttentionPlan {
+			return deny(text)
 		}
-		return n.reply(r, text)
+		return n.answer(r.Machine, it, text, false)
 	case strings.HasPrefix(action, "choice-"):
 		i := int(action[len("choice-")] - '0')
 		if i >= 0 && i < len(choices) {
-			return n.reply(r, choices[i])
+			return n.answer(r.Machine, it, choices[i], true)
 		}
 	}
 	return nil
 }
 
-func (n *notifier) reply(r phone.Row, text string) error {
-	ag := dc.Agent{Session: r.Item.Session, Window: r.Item.Window}
-	if r.Agent != nil {
-		ag = *r.Agent
+func (n *notifier) answer(machine string, it dc.AttentionItem, words string, choice bool) error {
+	if it.RequestID != "" {
+		return n.b.AnswerAsk(machine, it, words)
 	}
-	return n.b.Reply(r.Machine, ag, text)
+	p, err := n.b.Prompt(machine, it.Session, it.Window)
+	if err != nil {
+		return err
+	}
+	if !p.Found || !n.asked(machine, it) {
+		return dc.ErrAnswerChanged
+	}
+	ans := dc.PromptAnswer{Action: "text", Value: words, PromptID: p.PromptID}
+	if choice {
+		if i := slices.IndexFunc(p.Options, func(o dc.PromptOption) bool { return o.Label == words }); i >= 0 {
+			ans.Action, ans.Value = "choose", strconv.Itoa(p.Options[i].N)
+		}
+	}
+	if !p.Offers(ans.Action) {
+		return phone.ErrOpenPane
+	}
+	res, err := n.b.Answer(machine, it.Session, it.Window, ans)
+	if err == nil && res.Stuck() {
+		return phone.ErrOpenPane
+	}
+	return err
+}
+
+func (n *notifier) asked(machine string, it dc.AttentionItem) bool {
+	var out struct {
+		Items []dc.AttentionItem `json:"items"`
+	}
+	if n.b.Call(machine, "list-attention", nil, &out) != nil {
+		return false
+	}
+	return slices.ContainsFunc(out.Items, func(x dc.AttentionItem) bool {
+		return x.ID == it.ID && x.Kind == it.Kind && (it.Summary == "" || x.Summary == it.Summary)
+	})
 }

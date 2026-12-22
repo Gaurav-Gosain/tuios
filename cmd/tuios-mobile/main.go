@@ -117,6 +117,11 @@ func start() {
 				log.Printf("save holds: %v", err)
 			}
 		},
+		Keep: func(name string, data []byte) error { return writeKept(dir, name, data) },
+		Kept: func(name string) []byte {
+			data, _ := os.ReadFile(filepath.Join(dir, name+".json"))
+			return data
+		},
 		Version: appVersion,
 		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
 		SaveSettings: func(s phone.Settings) {
@@ -162,7 +167,7 @@ func start() {
 			app.OpenLink(url)
 		}
 	})
-	note = newNotifier(b, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note = newNotifier(b, dir, func() bool { return app.Settings().Notifications && allowed.Load() }, app.KeepUnsent)
 	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 	go push.sync()
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
@@ -195,6 +200,21 @@ func start() {
 		})
 	})
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
+}
+
+func writeKept(dir, name string, data []byte) error {
+	path := filepath.Join(dir, name+".json")
+	f, err := os.CreateTemp(dir, name+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(data)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func loadSettings(dir string) phone.Settings {

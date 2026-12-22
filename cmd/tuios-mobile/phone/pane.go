@@ -50,7 +50,7 @@ func (a *App) closeUnused() {
 		a.find = nil
 	}
 	for k, p := range a.panes {
-		if !keep[k] {
+		if waiting, late := p.Unsent(); !keep[k] && waiting+late == 0 {
 			p.Close()
 			delete(a.panes, k)
 		}
@@ -115,7 +115,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	}
 	ui.Row(c.Key("pane-header")).Padding(6, 8, 6, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
 			}
 		} else {
@@ -127,7 +127,10 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
 		a.splitButton(c, s, r)
-		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
+		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
+			if harness != "" && m.Item("Conversation").Chosen() {
+				a.openTalkOf(r, harness)
+			}
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
@@ -186,13 +189,14 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if e := p.Err(); e != "" {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
+	a.unsentKeys(c, s, p)
 	if a.find != nil && a.find.pane == r.key() {
 		a.findBar(c, s, p)
 	}
 	a.flush = alone
 	a.terminal(c.Key("term-"+r.key()), s, r, p)
 	a.flush = false
-	if it != nil && appui.Answerable(it) && !a.tabletopOn() {
+	if heldItem(it) && !a.tabletopOn() {
 		row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since}
 		if ag != nil {
 			row.State = ag.State
@@ -204,18 +208,29 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	}
 }
 
-func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
-	title, cmd := Decision(r.Item)
-	if (a.lay.Regions > 1 || a.lay.Short) && !narrow {
-		a.floatingBar(c, s, r, title, cmd)
+func (a *App) openTalkOf(r Route, harness string) {
+	if n := len(a.stack); n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-2].key() == r.key() {
+		a.Back()
 		return
 	}
-	card := ui.Column(c.Key("float")).Margin(0, 12, 12, 12).Padding(18, 20).Gap(10).Radius(appui.FloatRadius).Background(s.Raised).Shrink(0)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 10, 30, -8, ui.RGBA(20, 20, 30, 0.18)).Border(1, s.Line)
+	a.Open(Route{Kind: routeTalk, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
+}
+
+func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
+	v := a.askOf(r)
+	if !appui.Answerable(r.Item) {
+		a.readAsk(c, r, v)
 	}
+	title, cmd := askTitle(r, v), ""
+	if appui.Answerable(r.Item) {
+		title, cmd = Decision(r.Item)
+	}
+	if (a.lay.Regions > 1 || a.lay.Short) && !narrow {
+		a.floatingBar(c, s, r)
+		return
+	}
+	armed, swapped := a.surface(c, "float-"+talkRoute(r).key(), askSig(r))
+	card := s.card(c.Key("float")).Margin(0, 12, 12, 12).Padding(18, 20).Gap(10).Radius(appui.FloatRadius).Shrink(0)
 	card.Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(10, 10).Radius(5).Background(s.Need)
@@ -225,25 +240,11 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 		if cmd != "" {
 			s.Mono(c, cmd, appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 		}
-		ui.Row(c).Gap(12).Children(func() {
-			if s.Pill(c.Key("deny"), "Deny", btnSecondary, 44).Grow(1).Basis(0).Clicked() {
-				a.deny(r, "")
-			}
-			label := "Allow"
-			if reviewFirst(r.Item) {
-				label = "Review"
-			}
-			if s.Pill(c.Key("allow"), label, btnPrimary, 44).Grow(1).Basis(0).Clicked() {
-				if reviewFirst(r.Item) {
-					a.OpenItem(r)
-				} else {
-					a.approve(r, false)
-				}
-			}
-		})
+		a.askState(c, s, r, v, swapped)
+		a.quickAnswers(c, s, r, v, armed, true)
 	})
 	if card.Clicked() {
-		a.OpenItem(r)
+		a.review(r)
 	}
 }
 
@@ -336,6 +337,9 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		}
 		if m.Item("Find in pane").Chosen() {
 			a.openFind(r)
+		}
+		if ag, _ := a.agentOf(r.Machine, r.Session, r.Window); ag != nil && ag.Harness != "" && m.Item("Conversation").Chosen() {
+			a.openTalkOf(r, ag.Harness)
 		}
 		if m.Item("Messages").Chosen() {
 			a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
@@ -925,58 +929,61 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	if ag == nil {
 		return
 	}
-	d := a.draft("reply-" + r.key())
-	ui.Row(c.Key("replyrow")).Margin(8, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
-		in := ui.TextInput(c.Key("reply"), d).Placeholder("Message "+r.Title).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
-			TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).ReturnKey(ui.ReturnSend).Grow(1).Basis(0)
-		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Send").Children(func() {
-			Icon(c, "arrow-up", 20, s.Text2)
-		}).Clicked()
-		if (in.Submitted() || send) && strings.TrimSpace(*d) != "" {
-			text := *d
-			*d = ""
-			a.reply(Row{Machine: r.Machine, Agent: ag}, text)
+	d := a.draft("thread-" + r.key())
+	a.messageBox(c.Key("replyrow"), s, d, "Message "+r.Title, true, func(text string) bool { return a.sendText(r, ag, text) }).Margin(8, 12)
+}
+
+func (a *App) unsentKeys(c *ui.Context, s *Style, p Pane) {
+	waiting, late := p.Unsent()
+	if waiting == 0 && late == 0 {
+		return
+	}
+	words := "Your typing waits until the pane connects."
+	if late > 0 {
+		words = "Some of your typing did not reach the pane."
+	}
+	ui.Column(c.Key("unsent-keys")).Margin(4, 12, 8, 12).Padding(12, 16).Gap(10).Radius(appui.PhoneSelRadius).Background(s.Well).Shrink(0).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(8, 8).Radius(4).Background(s.Need).Shrink(0)
+			s.Txt(c, words, s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
+		})
+		if late == 0 {
+			return
 		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if s.Pill(c.Key("drop"), "Discard", btnGhost, 48).Clicked() {
+				p.DropUnsent()
+			}
+			if s.Pill(c.Key("send"), "Send now", btnSecondary, 48).Disabled(p.Err() != "").DimDisabled(true).Clicked() {
+				p.SendUnsent()
+			}
+		})
 	})
 }
 
-func (a *App) floatingBar(c *ui.Context, s *Style, r Row, title, cmd string) {
-	if title == "" {
+func (a *App) floatingBar(c *ui.Context, s *Style, r Row) {
+	v := a.askOf(r)
+	title, cmd := askTitle(r, v), ""
+	if appui.Answerable(r.Item) {
 		title, cmd = Decision(r.Item)
 	}
-	card := ui.Row(c.Key("floatbar")).Margin(0, 12, 12, 12).Padding(14, 14, 14, 20).Gap(12).AlignItems(ui.Center).Radius(appui.FloatRadius).Background(s.Raised).Shrink(0)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 10, 30, -8, ui.RGBA(20, 20, 30, 0.18)).Border(1, s.Line)
-	}
+	armed, swapped := a.surface(c, "float-"+talkRoute(r).key(), askSig(r))
+	card := s.card(c.Key("floatbar")).Row().Margin(0, 12, 12, 12).Padding(14, 14, 14, 20).Gap(16).AlignItems(ui.Center).Radius(appui.FloatRadius).Shrink(0)
 	card.Children(func() {
 		ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(8, 8).Radius(4).Background(s.Need)
-				s.Txt(c, title, appui.Font{Size: 17, Line: 22, Weight: 600}, s.Text).SingleLine().Ellipsis("...")
+				s.Txt(c, title, appui.Font{Size: 17, Line: 22, Weight: 600}, s.Text).SingleLine().Ellipsis("...").Shrink(1)
 			})
 			if cmd != "" {
 				s.Mono(c, cmd, appui.Font{Size: 13, Line: 18, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 			}
+			a.askState(c, s, r, v, swapped)
 		})
-		if s.Pill(c.Key("deny"), "Deny", btnSecondary, 44).Clicked() {
-			a.deny(r, "")
-		}
-		label := "Allow"
-		if reviewFirst(r.Item) {
-			label = "Review"
-		}
-		if s.Pill(c.Key("allow"), label, btnPrimary, 44).Clicked() {
-			if reviewFirst(r.Item) {
-				a.OpenItem(r)
-			} else {
-				a.approve(r, false)
-			}
-		}
+		a.quickAnswers(c, s, r, v, armed, false)
 	})
 	if card.Clicked() {
-		a.OpenItem(r)
+		a.review(r)
 	}
 }
 

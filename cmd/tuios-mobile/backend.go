@@ -207,20 +207,44 @@ func (b *backend) remoteSoon(name string) (*dc.Remote, *appui.Model, error) {
 	}
 }
 
-func (b *backend) Approve(machine string, it dc.AttentionItem, always bool) error {
-	_, m, err := b.remoteSoon(machine)
+func (b *backend) Decide(machine string, it dc.AttentionItem, reply dc.ApprovalReply) error {
+	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	return m.Approve(it, always)
+	return r.Decide(it, reply)
 }
 
-func (b *backend) Deny(machine string, it dc.AttentionItem, message string) error {
-	_, m, err := b.remoteSoon(machine)
+func (b *backend) AnswerAsk(machine string, it dc.AttentionItem, answer string) error {
+	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	return m.Deny(it, message)
+	return r.AnswerAsk(it, answer)
+}
+
+func (b *backend) Approval(machine, requestID string) (dc.Approval, error) {
+	r, _, err := b.remote(machine)
+	if err != nil {
+		return dc.Approval{}, err
+	}
+	return r.Approval(requestID)
+}
+
+func (b *backend) Prompt(machine, session, window string) (dc.Prompt, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return dc.Prompt{}, err
+	}
+	return r.Peek(session, window)
+}
+
+func (b *backend) Answer(machine, session, window string, answer dc.PromptAnswer) (dc.PromptResult, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return dc.PromptResult{}, err
+	}
+	return r.Answer(session, window, answer)
 }
 
 func (b *backend) Mark(machine string, params map[string]any) (string, error) {
@@ -239,33 +263,20 @@ func (b *backend) Dismiss(machine, id string) error {
 	return m.Dismiss(id)
 }
 
-func (b *backend) Reply(machine string, ag dc.Agent, text string) error {
+func (b *backend) Mail(machine, session, window, text string) error {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	if p, err := r.Peek(ag.Session, ag.Window); err == nil && p.Found && slices.Contains(p.Actions, "text") {
-		_, err = r.Respond(ag.Session, ag.Window, "text", text, p.PromptID)
-		return err
-	}
-	return r.Call("send-agent-message", map[string]any{"session": ag.Session, "to": ag.Window, "text": text}, nil)
+	return r.Call("send-agent-message", map[string]any{"session": session, "to": window, "text": text}, nil)
 }
 
-func (b *backend) Queue(machine string, ag dc.Agent, text string) (string, error) {
+func (b *backend) Queue(machine string, q dc.QueuedPrompt) (string, error) {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return "", err
 	}
-	if p, err := r.Peek(ag.Session, ag.Window); err == nil && p.Found && slices.Contains(p.Actions, "text") {
-		_, err = r.Respond(ag.Session, ag.Window, "text", text, p.PromptID)
-		return "", err
-	}
-	var out struct {
-		ID string `json:"id"`
-	}
-	err = r.CallHuman("queue-prompt", map[string]any{"session": ag.Session, "window": ag.Window, "text": text,
-		"client_id": fmt.Sprintf("phone-%d", time.Now().UnixNano())}, &out)
-	return out.ID, err
+	return r.QueuePrompt(q)
 }
 
 func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error) {
@@ -280,16 +291,18 @@ func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error
 	return out.Entries, err
 }
 
-func (b *backend) Unqueue(machine, session, window, id, text string, now bool) error {
+func (b *backend) Unqueue(machine, session, window, id string) error {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	if err := r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil); err != nil {
+	return r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil)
+}
+
+func (b *backend) SendNow(machine, session, window, text string) error {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
 		return err
-	}
-	if !now {
-		return nil
 	}
 	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
 }
@@ -1047,6 +1060,7 @@ type livePane struct {
 	fitTimer  *time.Timer
 	held      []byte
 	heldAt    time.Time
+	late      []byte
 	input     [][]byte
 	sending   bool
 }
@@ -1102,12 +1116,7 @@ func (p *livePane) Send(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ps == nil {
-		if len(p.held) == 0 {
-			p.heldAt = time.Now()
-		}
-		if len(p.held)+len(b) <= holdInputMax {
-			p.held = append(p.held, b...)
-		}
+		p.holdLocked(b)
 		return
 	}
 	p.input = append(p.input, b)
@@ -1117,18 +1126,68 @@ func (p *livePane) Send(b []byte) {
 	}
 }
 
+func (p *livePane) holdLocked(b []byte) {
+	if len(p.late) > 0 || len(p.held)+len(b) > holdInputMax {
+		p.late = append(p.late, b...)
+		return
+	}
+	if len(p.held) == 0 {
+		p.heldAt = time.Now()
+	}
+	p.held = append(p.held, b...)
+}
+
+func (p *livePane) Unsent() (waiting, late int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.held), len(p.late)
+}
+
+func (p *livePane) SendUnsent() {
+	p.mu.Lock()
+	if p.ps == nil {
+		p.mu.Unlock()
+		return
+	}
+	late := p.late
+	p.late = nil
+	p.mu.Unlock()
+	p.Send(late)
+}
+
+func (p *livePane) DropUnsent() {
+	p.mu.Lock()
+	p.late = nil
+	p.mu.Unlock()
+}
+
 func (p *livePane) sendInput(ps *dc.PaneStream) {
 	for {
 		p.mu.Lock()
-		if len(p.input) == 0 || p.ps != ps {
-			p.input, p.sending = nil, false
+		if p.ps != ps {
+			for _, b := range p.input {
+				p.holdLocked(b)
+			}
+			p.input = nil
+		}
+		if len(p.input) == 0 {
+			p.sending = false
 			p.mu.Unlock()
 			return
 		}
 		b := p.input[0]
 		p.input = p.input[1:]
 		p.mu.Unlock()
-		_ = ps.Input(b)
+		p.inputOrKeep(ps, b)
+	}
+}
+
+func (p *livePane) inputOrKeep(ps *dc.PaneStream, b []byte) {
+	if err := ps.Input(b); err != nil {
+		p.mu.Lock()
+		p.late = append(p.late, b...)
+		p.mu.Unlock()
+		p.changed()
 	}
 }
 
@@ -1136,15 +1195,14 @@ func (p *livePane) sendHeld(ps *dc.PaneStream) {
 	p.mu.Lock()
 	held, at := p.held, p.heldAt
 	p.held = nil
-	p.mu.Unlock()
-	if len(held) == 0 {
-		return
-	}
 	if time.Since(at) > holdInput {
-		log.Printf("pane: %d bytes typed while it connected again are too old to send", len(held))
-		return
+		p.late = append(held, p.late...)
+		held = nil
 	}
-	_ = ps.Input(held)
+	p.mu.Unlock()
+	if len(held) > 0 {
+		p.inputOrKeep(ps, held)
+	}
 }
 
 func (p *livePane) Close() {

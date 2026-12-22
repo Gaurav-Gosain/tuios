@@ -38,7 +38,7 @@ func (b *talkBackend) OpenPane(string, string, string, func()) Pane {
 	return artPane{termview.New(40, 12, termview.Palette{}, nil)}
 }
 
-func (b *talkBackend) Queue(string, dc.Agent, string) (string, error) { return "", b.noSend }
+func (b *talkBackend) Queue(string, dc.QueuedPrompt) (string, error) { return "", b.noSend }
 
 func (b *talkBackend) Transcript(_, _, window, after, before string) (appui.Page, error) {
 	if before != "" {
@@ -254,7 +254,7 @@ func TestReconnectReadsWhatWasMissed(t *testing.T) {
 	openReader(t, b, tt)
 	b.set(func(m *Machine) { m.Status.State = dc.TransportDown })
 	b.grow(250)
-	until(t, tt, "the app does not say it is offline", func() bool { return tt.HasText("devbox is not connected. Your draft stays here.") })
+	until(t, tt, "the app does not say it is offline", func() bool { return tt.HasText("devbox is not connected. Messages you send wait here.") })
 	if !tt.HasText(lineOf(60)) {
 		t.Fatalf("the conversation is gone while offline: %q", tt.Texts())
 	}
@@ -380,9 +380,9 @@ func TestKeyboardLeavesTheEndInView(t *testing.T) {
 	}
 }
 
-// TestFailedSendKeepsTheDraft: words that did not go out come back to the
-// message box.
-func TestFailedSendKeepsTheDraft(t *testing.T) {
+// TestFailedSendKeepsTheWords: words that did not go out stay over the message
+// box, and Edit brings them back into it.
+func TestFailedSendKeepsTheWords(t *testing.T) {
 	b, a, tt := talkApp(t, 5, 393, 852)
 	b.noSend = errors.New("the link closed")
 	openReader(t, b, tt)
@@ -390,5 +390,9 @@ func TestFailedSendKeepsTheDraft(t *testing.T) {
 	*d = "keep me"
 	frames(tt)
 	click(t, tt, "Send")
-	until(t, tt, "the draft does not come back", func() bool { return *d == "keep me" })
+	until(t, tt, "the message does not wait", func() bool { return tt.HasText("Not sent yet. The app tries again.") })
+	click(t, tt, "Edit: keep me")
+	if *d != "keep me" || len(a.out.all()) != 0 {
+		t.Fatalf("the draft is %q and %d messages wait", *d, len(a.out.all()))
+	}
 }

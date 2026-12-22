@@ -15,8 +15,8 @@
 #     computer, and Settings says so.
 #  2. The app does not run. An approval comes: Android starts the app
 #     without a window, the app decrypts the push and shows the
-#     notification, with Allow and Deny.
-#  3. Deny on the notification reaches the hook.
+#     notification, with Allow once and Reject.
+#  3. Reject on the notification reaches the hook.
 #  4. A second approval comes while the app does not run, and its pane
 #     closes on the computer while the app again does not run: the close
 #     push removes the notification.
@@ -123,16 +123,16 @@ adb shell cmd statusbar expand-notifications
 sleep 2
 dump
 shot "$out/2-shade-approval.png"
-see "Deny" 5 || fail "the notification has Deny"
-see "Allow" 2 || fail "the notification has Allow"
+see "Reject" 5 || fail "the notification has Reject"
+see "Allow once" 2 || fail "the notification has Allow once"
 pass "a push with the app closed shows the approval"
 
 step=3
-tap "Deny" || fail "tap Deny"
+tap "Reject" || fail "tap Reject"
 ans=$(answer auth 30) || fail "the hook gets an answer"
 echo "$ans" | grep -q '"deny"' || fail "the hook gets deny: $ans"
 adb shell cmd statusbar collapse
-pass "Deny on the notification reaches the hook"
+pass "Reject on the notification reaches the hook"
 
 step=4
 closed || fail "the app process ends again"

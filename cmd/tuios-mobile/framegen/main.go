@@ -37,14 +37,16 @@ type fixture struct {
 	shared   bool
 	refuse   error
 	long     bool
+	prompt   dc.Prompt
+	approval dc.Approval
+	queued   []phone.Queued
+	answer   error
+	unsent   [2]int
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
 	return phone.Snapshot{Machines: f.machines, Fold: f.fold, Keyboard: f.keyboard}
 }
-func (f *fixture) Approve(string, dc.AttentionItem, bool) error   { return nil }
-func (f *fixture) Deny(string, dc.AttentionItem, string) error    { return nil }
-func (f *fixture) Reply(string, dc.Agent, string) error           { return nil }
 func (f *fixture) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
 func (f *fixture) Call(string, string, map[string]any, any) error { return nil }
 func (f *fixture) Windows(m, s string) ([]dc.WindowRow, error) {
@@ -59,7 +61,7 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	if w == "w2" {
 		screen = shellScreen
 	}
-	p := &fakePane{screen: screen, shared: f.shared}
+	p := &fakePane{screen: screen, shared: f.shared, unsent: f.unsent}
 	p.size(80, 24)
 	return p
 }
@@ -79,9 +81,6 @@ func (f *fixture) Refresh()                                    {}
 func (f *fixture) Do(string, string, map[string]any) (map[string]any, error) {
 	return nil, nil
 }
-func (f *fixture) Queue(string, dc.Agent, string) (string, error)             { return "", nil }
-func (f *fixture) Queued(string, string, string) ([]phone.Queued, error)      { return nil, nil }
-func (f *fixture) Unqueue(string, string, string, string, string, bool) error { return nil }
 
 func (f *fixture) PublicKey() string {
 	return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyForFramesOnlyNotARealKey0000 tuios-mobile"
@@ -91,6 +90,7 @@ type fakePane struct {
 	t      *termview.Term
 	screen string
 	shared bool
+	unsent [2]int
 }
 
 func (p *fakePane) size(cols, rows int) {
@@ -105,6 +105,9 @@ func (p *fakePane) size(cols, rows int) {
 func (p *fakePane) Term() *termview.Term { return p.t }
 func (p *fakePane) Send([]byte)          {}
 func (p *fakePane) Err() string          { return "" }
+func (p *fakePane) Unsent() (int, int)   { return p.unsent[0], p.unsent[1] }
+func (p *fakePane) SendUnsent()          {}
+func (p *fakePane) DropUnsent()          {}
 func (p *fakePane) Close()               {}
 func (p *fakePane) Fit(cols, rows int) {
 	f := p.t.Frame()
@@ -195,6 +198,8 @@ type shot struct {
 	fold phone.Fold
 	prep func(a *phone.App, f *fixture)
 	act  func(tt *ui.Tester)
+	kept map[string]string
+	zoom float32
 }
 
 func main() {
@@ -324,6 +329,7 @@ func main() {
 			a.Open(phone.Route{Kind: 1, Machine: "devbox", Session: "web", Title: "web"}, false)
 		}},
 	}
+	shots = append(shots, safeShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
@@ -332,7 +338,7 @@ func main() {
 			}
 			f := fixtures()
 			f.fold = sh.fold
-			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: fakeCamera}, phone.Settings{Notifications: true})
+			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: fakeCamera, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }
@@ -342,6 +348,9 @@ func main() {
 			tt := ui.NewTesterWith(app.View, sh.w, sh.h, ui.TesterOptions{Dark: dark, Now: now})
 			tt.SetScale(2)
 			tt.SetInsets(24, 0, 16, 0)
+			if sh.zoom > 0 {
+				tt.SetZoom(sh.zoom)
+			}
 			for range 6 {
 				tt.Frame()
 				time.Sleep(5 * time.Millisecond)

@@ -17,7 +17,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 	} else {
 		a.screenTitle(c, s, "Inbox", func() {
 			a.machineFilter(c, s)
-			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 44, true).Clicked() {
+			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 48, true).Clicked() {
 				a.searching, a.focusSearch = true, true
 			}
 		})
@@ -34,7 +34,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 				a.noMachines(c, s)
 				return
 			}
-			if b.Count() == 0 && len(b.Working) == 0 {
+			if b.Count() == 0 && len(b.Working) == 0 && len(a.out.all()) == 0 {
 				if strings.TrimSpace(a.query) != "" {
 					a.noResults(c, s)
 				} else {
@@ -55,9 +55,11 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 				}
 				a.rows(c, s, "Needs you", append(need, b.Waiting...))
 			}
+			a.unsentSection(c, s)
 			a.rows(c, s, "Working", b.Working)
 			a.rows(c, s, "Failed", b.Failed)
 			a.rows(c, s, "Snoozed", b.Snoozed)
+			a.downMachines(c, s)
 		})
 	})
 }
@@ -109,7 +111,7 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 
 func (a *App) searchBar(c *ui.Context, s *Style, hint string) {
 	ui.Row(c.Key("searchbar")).Padding(16, appui.PhoneMargin, 8, appui.PhoneMargin).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Row(c).Height(44).Radius(22).Background(s.Well).Padding(0, 6, 0, 14).Gap(8).AlignItems(ui.Center).Grow(1).Basis(0).Children(func() {
+		ui.Row(c).Height(48).Radius(24).Background(s.Well).Padding(0, 0, 0, 14).Gap(8).AlignItems(ui.Center).Grow(1).Basis(0).Children(func() {
 			Icon(c, "search", 18, s.Text3)
 			in := ui.TextInput(c.Key("query"), &a.query).Placeholder(hint).PlaceholderColor(s.Text3).Padding(0).
 				Font(UIFont).FontSize(16).TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).
@@ -119,7 +121,7 @@ func (a *App) searchBar(c *ui.Context, s *Style, hint string) {
 				in.Focus()
 			}
 			if a.query != "" {
-				clr := ui.ButtonBase(c.Key("clear")).Size(32, 32).Radius(16).Center().Label("Clear the search").Children(func() {
+				clr := ui.ButtonBase(c.Key("clear")).Size(48, 48).Radius(24).Center().Label("Clear the search").Children(func() {
 					Icon(c, "x", 16, s.Text2)
 				})
 				if clr.Clicked() {
@@ -170,14 +172,19 @@ func (a *App) allClear(c *ui.Context, s *Style) {
 	})
 }
 
+func (s *Style) card(c *ui.Context) ui.Element {
+	card := ui.Column(c).Background(s.Raised)
+	if s.Dark {
+		return card.Border(1, s.Line2)
+	}
+	return card.Shadow(0, 8, 28, -6, ui.RGBA(20, 20, 30, 0.14)).Border(1, s.Line)
+}
+
 func (a *App) decisionCard(c *ui.Context, s *Style, r Row, of int) {
 	title, cmd := Decision(r.Item)
-	card := ui.Column(c.Key("card-"+r.Key())).Padding(20).Gap(12).Radius(appui.CardRadius).Background(s.Raised).Margin(8, 0, 8, 0)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 8, 28, -6, ui.RGBA(20, 20, 30, 0.14)).Border(1, s.Line)
-	}
+	v := a.askOf(r)
+	armed, swapped := a.surface(c, "card", askSig(r))
+	card := s.card(c.Key("card-"+r.Key())).Padding(20).Gap(12).Radius(appui.CardRadius).Margin(8, 0, 8, 0)
 	card.Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			s.Tile(c, r.Harness(), 24, nil, s.Raised)
@@ -191,26 +198,61 @@ func (a *App) decisionCard(c *ui.Context, s *Style, r Row, of int) {
 		if cmd != "" {
 			s.Mono(c, cmd, appui.Font{Size: 13.5, Line: 20, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 		}
-		ui.Row(c).Gap(12).Padding(4, 0, 0, 0).Children(func() {
-			if s.Pill(c.Key("deny"), "Deny", btnSecondary, 48).Grow(1).Basis(0).Clicked() {
-				a.deny(r, "")
-			}
-			allow := "Allow"
-			if reviewFirst(r.Item) {
-				allow = "Review"
-			}
-			if s.Pill(c.Key("allow"), allow, btnPrimary, 48).Grow(1).Basis(0).Clicked() {
-				if reviewFirst(r.Item) {
-					a.OpenItem(r)
-				} else {
-					a.approve(r, false)
-				}
-			}
-		})
+		a.askState(c, s, r, v, swapped)
+		a.quickAnswers(c, s, r, v, armed, true)
 	})
 	if card.Clicked() {
-		a.OpenItem(r)
+		a.review(r)
 	}
+}
+
+func (a *App) quickAnswers(c *ui.Context, s *Style, r Row, v *askView, armed, wide bool) {
+	m := a.machineOf(r.Machine)
+	off := !armed || v.flying != "" || v.done != "" || m == nil || !m.Up()
+	w, _ := c.Size()
+	tall := wide && w < largeTextWidth && appui.Answerable(r.Item)
+	pill := func(id, label string, kind int, run func()) {
+		if v.flying == id {
+			label = "Sending"
+		}
+		b := s.Pill(c.Key(v.sig+id), label, kind, 48).Disabled(off).DimDisabled(armed && v.flying != id)
+		if wide && !tall {
+			b.Grow(1).Basis(0)
+		}
+		if b.Clicked() && !off {
+			run()
+		}
+	}
+	reject := func() { pill("deny", "Reject", btnSecondary, func() { a.deny(r) }) }
+	first := func() {
+		if !appui.Answerable(r.Item) || reviewFirst(r.Item) {
+			pill("review", "Review", btnPrimary, func() { a.review(r) })
+			return
+		}
+		pill("once", "Allow once", btnPrimary, func() { a.allow(r) })
+	}
+	switch {
+	case !appui.Answerable(r.Item):
+		ui.Row(c.Key("answers")).Shrink(0).Children(first)
+	case tall:
+		ui.Column(c.Key("answers")).Gap(8).Shrink(0).Children(func() {
+			first()
+			reject()
+		})
+	default:
+		ui.Row(c.Key("answers")).Gap(12).Shrink(0).Children(func() {
+			reject()
+			first()
+		})
+	}
+}
+
+func (a *App) allow(r Row) {
+	a.decide(r, a.askOf(r), "once", dc.ApprovalReply{Decision: dc.DecideOnce}, "Allowed once for "+r.Name(), "")
+}
+
+func (a *App) deny(r Row) {
+	a.decide(r, a.askOf(r), "deny", dc.ApprovalReply{Decision: dc.DecideDeny}, "Rejected the request from "+r.Name(), "")
 }
 
 const (
@@ -297,12 +339,12 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 	if el.LongPressed() || el.RightClicked() {
 		a.rowMenu(r)
 	}
-	if dx, _, ended := el.DragEnded(); ended && r.Item != nil && appui.Answerable(r.Item) && !reviewFirst(r.Item) {
+	if dx, _, ended := el.DragEnded(); ended && a.connected(r.Machine) && r.Item != nil && appui.Answerable(r.Item) && !reviewFirst(r.Item) {
 		switch a.gesture(gestureForSwipe(dx)) {
 		case actionInboxAllow:
-			a.approve(r, false)
+			a.allow(r)
 		case actionInboxDismiss:
-			a.deny(r, "")
+			a.deny(r)
 		}
 	}
 }
@@ -322,8 +364,12 @@ func (a *App) rowMenu(r Row) {
 }
 
 func (a *App) openRow(r Row) {
-	if r.Item != nil && r.Item.SnoozedUntil != 0 {
+	if it := r.Item; it != nil && (it.SnoozedUntil != 0 || heldItem(it) && !appui.Answerable(it)) {
 		a.OpenItem(r)
+		return
+	}
+	if asksInPane(r.Item) && r.Harness() != "" {
+		a.openTalk(talkRoute(r))
 		return
 	}
 	if a.lay.Regions > 1 && r.Window() != "" {
@@ -345,55 +391,20 @@ func (a *App) openPane(machine, session, window, title, harness string) {
 	a.Open(Route{Kind: routePane, Machine: machine, Session: session, Window: window, Title: title, Harness: harness}, a.lay.Regions > 1)
 }
 
-func (a *App) approve(r Row, always bool) {
-	if r.Item == nil {
-		return
-	}
-	it := *r.Item
-	a.sheet = nil
-	go func() {
-		if err := a.B.Approve(r.Machine, it, always); err != nil {
-			a.Toast("Not sent: " + err.Error())
-			return
-		}
-		a.Toast("Allowed " + r.Name())
-		a.B.Refresh()
-	}()
+func (a *App) connected(machine string) bool {
+	m := a.machineOf(machine)
+	return m != nil && m.Up()
 }
 
-func (a *App) deny(r Row, msg string) {
-	if r.Item == nil {
-		return
-	}
-	it := *r.Item
-	a.sheet = nil
-	go func() {
-		if err := a.B.Deny(r.Machine, it, msg); err != nil {
-			a.Toast("Not sent: " + err.Error())
-			return
-		}
-		a.Toast("Denied " + r.Name())
-		a.B.Refresh()
-	}()
-}
-
-func (a *App) reply(r Row, text string) {
-	text = strings.TrimSpace(text)
-	if text == "" || r.Agent == nil {
-		return
-	}
-	ag := *r.Agent
-	go func() {
-		if err := a.B.Reply(r.Machine, ag, text); err != nil {
-			a.Toast("Not sent: " + err.Error())
-			a.pending <- func() { a.returnDraft(talkRoute(r), text) }
-			return
-		}
-		a.Toast("Sent to " + r.Name())
-	}()
-}
+const sheetShort = 560
 
 func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
+	v := a.askOf(r)
+	asks := waitsForAnswer(r.Item)
+	if asks {
+		a.readAsk(c, r, v)
+	}
+	armed, swapped := a.surface(c, "sheet", askSig(r))
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		scrim := ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim)
@@ -401,9 +412,13 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			a.sheet = nil
 		}
 		sw := min(w, 560)
-		_, _, bottom, _ := c.SafeArea()
-		sheet := ui.Column(c.Key("sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).MaxHeight(h-48).
-			Padding(10, 24, 24+bottom, 24).Gap(16).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
+		top, _, bottom, _ := c.SafeArea()
+		short := h-bottom < sheetShort
+		if short {
+			sw = min(w, 720)
+		}
+		sheet := ui.Column(c.Key("sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).MaxHeight(h-top-12).
+			Padding(10, 0, 20+bottom, 0).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
 		if !s.Dark {
 			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
 		} else {
@@ -413,18 +428,10 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			a.sheet = nil
 		}
 		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Children(func() {
+			ui.Row(c).Justify(ui.Center).Shrink(0).Children(func() {
 				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
 			})
-			title, cmd := Decision(r.Item)
-			kind := ""
-			if r.Item != nil {
-				kind = r.Item.Kind
-			}
-			if kind != dc.AttentionApproval {
-				title = questionTitle(r)
-			}
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(12).Padding(16, 24, 12, 24).AlignItems(ui.Center).Shrink(0).Children(func() {
 				s.Tile(c, r.Harness(), 28, nil, s.Sheet)
 				ui.Column(c).Grow(1).Basis(0).Children(func() {
 					s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
@@ -438,60 +445,41 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 					s.Txt(c, strings.Join(parts, " · "), s.Type.Meta, s.Text2).SingleLine().Ellipsis("...")
 				})
 			})
-			s.Txt(c, title, fontSheetT, s.Text).LetterSpacing(-0.5).Wrap()
-			if line := sheetLine(r); line != "" {
-				s.Txt(c, line, appui.Font{Size: 16, Line: 22, Weight: 400}, s.Text2).Wrap()
+			tail := func() {
+				a.sheetReply(c, s, r, v)
+				a.sheetActions(c, s, r)
 			}
-			if r.Item != nil && r.Item.SnoozedUntil != 0 {
-				s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil)+".", appui.Font{Size: 16, Line: 22, Weight: 400}, s.Text2).Wrap()
-			}
-			if cmd != "" && strings.TrimSpace(cmd) != strings.TrimSpace(title) {
-				ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
-					s.Mono(c, cmd, s.Type.Command, s.Text).Wrap()
+			ui.Scroll(c.Key("body-" + v.sig)).Shrink(1).Children(func() {
+				ui.Column(c).Gap(14).Padding(4, 24, 16, 24).Children(func() {
+					s.Txt(c, askTitle(r, v), fontSheetT, s.Text).LetterSpacing(-0.5).Wrap()
+					if it := r.Item; it != nil && it.SnoozedUntil != 0 {
+						s.Txt(c, snoozedWords(a.now(), it.SnoozedUntil)+".", s.Type.RowLine, s.Text2).Wrap()
+					}
+					a.askDetail(c, s, r, v)
+					if why := a.Ended(r); why != "" {
+						s.Txt(c, why, s.Type.RowLine, s.Text2).Wrap()
+					}
+					if short {
+						tail()
+					}
 				})
-			}
-			if r.Item != nil && appui.Answerable(r.Item) {
-				a.sheetButtons(c, s, r)
-			} else if why := a.Ended(r); why != "" {
-				s.Txt(c, why, s.Type.RowLine, s.Text2).Wrap()
-				if r.Window() != "" && s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
-					a.sheet = nil
-					a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
+			})
+			s.Hairline(c, 0)
+			ui.Column(c.Key("foot")).Gap(12).Padding(14, 24, 0, 24).Shrink(0).Children(func() {
+				if asks {
+					a.askState(c, s, r, v, swapped)
+					a.askRow(c, s, r, v, armed, sw-48)
+				} else if r.Window() != "" && r.Item != nil && r.Item.Host == "" {
+					if s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
+						a.sheet = nil
+						a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
+					}
 				}
-			}
-			a.sheetActions(c, s, r)
-			a.sheetReply(c, s, r)
+				if !short {
+					tail()
+				}
+			})
 		})
-	})
-}
-
-func (a *App) sheetButtons(c *ui.Context, s *Style, r Row) {
-	it := r.Item
-	ui.Column(c).Gap(12).Children(func() {
-		label := "Allow once"
-		armed := a.riskyArm == it.ID
-		if risky(it) {
-			if armed {
-				label = "Press again to allow"
-			}
-			s.Txt(c, "This action matches a risk rule: "+strings.Join(it.Risk, ", ")+".", s.Type.Meta, s.Err).Wrap()
-		}
-		if s.Pill(c.Key("once"), label, btnPrimary, 52).Clicked() {
-			if risky(it) && !armed {
-				a.riskyArm = it.ID
-			} else {
-				a.riskyArm = ""
-				a.approve(r, false)
-			}
-		}
-		if slices.Contains(it.Options, dc.DecideAlways) && len(it.AlwaysScope) > 0 && !risky(it) {
-			if s.Pill(c.Key("always"), "Always allow "+alwaysWords(it.AlwaysScope[0])+" here", btnSecondary, 52).Clicked() {
-				a.approve(r, true)
-			}
-		}
-		if s.Pill(c.Key("deny"), "Deny", btnDanger, 44).Clicked() {
-			a.deny(r, "")
-		}
 	})
 }
 
@@ -511,28 +499,44 @@ func alwaysWords(rule string) string {
 	return rule
 }
 
-func (a *App) sheetReply(c *ui.Context, s *Style, r Row) {
-	d := a.draft("sheet-" + r.Key())
-	ph := "Reply to " + r.Name()
-	if r.Item != nil && appui.Answerable(r.Item) {
-		ph = "Tell " + r.Name() + " what to do instead"
+func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
+	it := r.Item
+	reason := heldItem(it) && !isAsk(it) && (it.Kind == dc.AttentionApproval || it.Kind == dc.AttentionPlan)
+	if r.Window() == "" && !reason {
+		return
 	}
-	ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
-		in := ui.TextInput(c.Key("reply"), d).Placeholder(ph).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
-			TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).Autocorrect(true).ReturnKey(ui.ReturnSend).Grow(1).Basis(0)
-		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Send").Children(func() {
-			Icon(c, "arrow-up", 20, s.Text2)
-		}).Clicked()
-		if (in.Submitted() || send) && strings.TrimSpace(*d) != "" {
-			text := *d
-			*d = ""
-			if r.Item != nil && appui.Answerable(r.Item) {
-				a.deny(r, text)
-			} else {
-				a.sheet = nil
-				a.reply(r, text)
-			}
+	key := "sheet-" + r.Key()
+	d := a.draft(key)
+	ans := a.answerable(r)
+	hint := "Message " + r.Name()
+	w, _ := c.Size()
+	switch {
+	case reason:
+		hint = "Reject and say why"
+		if it.Kind == dc.AttentionPlan && w >= largeTextWidth {
+			hint = "Keep planning and say why"
 		}
+	case ans != nil:
+		hint = "Answer " + r.Name()
+	}
+	can := v.flying == "" && v.done == "" && (!reason || a.connected(r.Machine))
+	id := ""
+	if ans != nil {
+		id = ans.id
+	}
+	a.messageBox(c.Key("reply-"+id), s, d, hint, can, func(text string) bool {
+		text = strings.TrimSpace(text)
+		switch {
+		case reason:
+			return a.decide(r, v, "reason", dc.ApprovalReply{Decision: dc.DecideDeny, Message: text}, "Rejected the request from "+r.Name(), key)
+		case ans != nil:
+			return a.press(r, v, answerText, dc.PromptAnswer{Action: answerText, Value: text, PromptID: ans.id}, "Answered "+r.Name(), text, key)
+		}
+		if !a.sendText(talkRoute(r), r.Agent, text) {
+			return false
+		}
+		a.sheet = nil
+		return true
 	})
 }
 

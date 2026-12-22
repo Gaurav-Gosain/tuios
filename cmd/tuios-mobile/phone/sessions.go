@@ -280,7 +280,7 @@ func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, erro
 }
 
 func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
-	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(44).Shrink(0).Margin(0, 0, 8, 0).Children(func() {
+	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(48).Shrink(0).Margin(0, 0, 8, 0).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			for _, id := range st.tabs {
 				label := "Workspace " + itoa(id)
@@ -320,7 +320,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		c.Invalidate()
 	}
 	if tree != nil && b.W > 0 {
-		h := b.H - 44 - 3*appui.StageGap
+		h := b.H - 48 - 3*appui.StageGap
 		if a.keyBarShown() && !a.tabletopOn() {
 			h -= appui.KeyBarHeight
 		}
@@ -657,7 +657,7 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 }
 
 func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {
-	b := ui.ButtonBase(c).Height(44).PaddingX(14).Radius(16).Background(s.Fill).Label(label).Row().AlignItems(ui.Center).Gap(8).AccessSelected(active)
+	b := ui.ButtonBase(c).Height(48).PaddingX(14).Radius(16).Background(s.Fill).Label(label).Row().AlignItems(ui.Center).Gap(8).AccessSelected(active)
 	if active {
 		b.Border(1.5, s.Accent).Background(s.Sel)
 	}

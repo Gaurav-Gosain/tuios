@@ -14,7 +14,7 @@ import (
 
 func (a *App) machines(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Machines", func() {
-		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 44, true).Clicked() {
+		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 48, true).Clicked() {
 			a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
 		}
 	})
@@ -128,7 +128,7 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
 			}
 			ui.Row(c).Padding(24, 0, 0, 0).Children(func() {
-				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 44).Clicked() {
+				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 48).Clicked() {
 					name := m.Name
 					go func() {
 						if err := a.B.Forget(name); err != nil {
@@ -234,14 +234,14 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 			ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
 				in := ui.TextInput(c.Key("link"), &ps.typed).Placeholder("tuios://pair?...").PlaceholderColor(s.Text3).Padding(0).Font(MonoFont).FontSize(14).
 					TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).Autocorrect(false).Capitalize(ui.CapitalizeNone).Keyboard(ui.KeyboardURL).Grow(1).Basis(0)
-				go1 := ui.ButtonBase(c.Key("go")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Pair").Children(func() {
+				go1 := ui.ButtonBase(c.Key("go")).Size(48, 48).Radius(24).Background(s.Fill2).Center().Label("Pair").Children(func() {
 					Icon(c, "arrow-right", 20, s.Text2)
 				}).Clicked()
 				if (in.Submitted() || go1) && strings.TrimSpace(ps.typed) != "" && !ps.busy {
 					a.startPair(ps.typed, "")
 				}
 			})
-			if s.Pill(c.Key("addr"), "Type an address instead", btnGhost, 44).Clicked() {
+			if s.Pill(c.Key("addr"), "Type an address instead", btnGhost, 48).Clicked() {
 				a.Open(Route{Kind: routeAdd}, false)
 			}
 		})

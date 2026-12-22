@@ -9,9 +9,10 @@ built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 It shows what your agents need from you and lets you answer:
 
 - **Inbox**: a search by agent, session, machine, harness and question,
-  and a machine pill. An approval as a card with Allow and Deny, an approve sheet
-  with Always allow, and a reply. Then what else waits, what works and
-  what failed. A long press on a row snoozes or dismisses it, with Undo,
+  and a machine pill. An approval is a card with Allow once and Reject. A
+  long command opens in a sheet that scrolls above its buttons. The sheet
+  also has Always allow and Reject and say why. Then come the messages that
+  are not sent, what else waits, what works and what failed. A long press on a row snoozes or dismisses it, with Undo,
   and a snoozed row waits in its own section until it wakes.
 - **Agents**: every agent of every machine, by state: needs you, working,
   done and quiet, with its task, session, machine and last change. A tap
@@ -42,7 +43,12 @@ It shows what your agents need from you and lets you answer:
   the hinge, and its keys and reply box are below it, above the on-screen
   keyboard. A fold, an unfold or a turn of the screen keeps the focused
   pane, the line of its history in view, and the draft reply.
-- **Notifications** with Allow, Deny and an inline reply, also from the
+- **Lost links**: the app stays readable and says that it is not
+  connected. A message that you send then waits on the phone, also when
+  the app starts again, and goes one time when the link is back. The app
+  asks before it sends a message again if it cannot tell that the first
+  one arrived. An answer goes only to the question that it was for.
+- **Notifications** with Allow once, Reject and an inline reply, also from the
   shade while the app is in the background. The app asks for the
   permission once: after the first machine is added, or when the person
   turns notifications on.
@@ -142,9 +148,9 @@ app decrypts it in Go (internal/pushnotify, Decrypt). The UnifiedPush app
 and its server see only ciphertext.
 
 A push that comes while the app does not run starts it without a window
-(`upush`, a MyGo plugin). The app shows the notification with Allow, Deny
-and Reply, as when it runs, and a close push removes it. A risky approval
-has only Deny. With `[notify.webpush] content_free = true` on the
+(`upush`, a MyGo plugin). The app shows the notification with Allow once,
+Reject and Reply, as when it runs, and a close push removes it. A risky approval
+has only Reject. With `[notify.webpush] content_free = true` on the
 computer, the notification says only how many items wait.
 
 This needs the MyGo fork with plugin queries (mygo pull request 5), so
@@ -165,7 +171,7 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   `fit-medium-as-tiles.patch` are bugs it must catch. The QA
   scripts share `qa/lib.sh`.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
-  approval on the card, and Allow reaches that agent and not the other.
+  approval on the card, and Allow once reaches that agent and not the other.
   `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
 - `qa/find.sh` checks Find in pane: it counts matches in any case, steps
   through them both ways deep into the scrollback, and copies and pastes
@@ -184,7 +190,7 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   and `qa/mutants/queue-now-keeps-entry.patch` are bugs it must catch.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
-  the sheet and the row say why and offer no Allow button.
+  the sheet and the row say why and offer no Allow once button.
 - `qa/polish.sh` checks at phone width, with the on-screen keyboard: the
   tab bar covers no part of a screen and hides with the keyboard, the key
   bar shows only whole keys, the app asks for notifications once, after a

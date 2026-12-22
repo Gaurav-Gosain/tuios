@@ -85,13 +85,13 @@ func (a *App) findBar(c *ui.Context, s *Style, p Pane) {
 		if word := findCount(f); word != "" {
 			s.Txt(c, word, s.Type.Meta, s.Text3).FontFeatures("tnum").SingleLine().Padding(0, 4)
 		}
-		if s.IconButton(c.Key("older"), "chevron-up", "Previous match", 40, false).Clicked() {
+		if s.IconButton(c.Key("older"), "chevron-up", "Previous match", 48, false).Clicked() {
 			a.findStep(p, true)
 		}
-		if s.IconButton(c.Key("newer"), "chevron-down", "Next match", 40, false).Clicked() {
+		if s.IconButton(c.Key("newer"), "chevron-down", "Next match", 48, false).Clicked() {
 			a.findStep(p, false)
 		}
-		if s.IconButton(c.Key("close"), "x", "Close the search", 40, false).Clicked() {
+		if s.IconButton(c.Key("close"), "x", "Close the search", 48, false).Clicked() {
 			a.closeFind(p)
 		}
 	})
@@ -197,7 +197,7 @@ func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps
 	}
 	ui.Row(c.Key("selection-actions")).Absolute().Left(x).Top(y).Width(w).Height(48).Radius(24).Background(s.Raised).Border(1, s.Line2).AlignItems(ui.Center).Children(func() {
 		button := func(label string) bool {
-			return ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(44).Radius(22).Center().Label(label).Children(func() {
+			return ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(48).Radius(24).Center().Label(label).Children(func() {
 				s.Txt(c, label, s.Type.Button, s.Text)
 			}).Clicked()
 		}

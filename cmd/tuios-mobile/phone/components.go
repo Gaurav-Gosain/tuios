@@ -77,6 +77,14 @@ const (
 
 // Pill is a full pill button, h tall.
 func (s *Style) Pill(c *ui.Context, label string, kind int, h float32) ui.Element {
+	f := s.Type.Button
+	if h >= 50 {
+		f.Size = 17
+	}
+	return s.pill(c, label, kind, f, false).Height(h).Radius(h / 2).PaddingX(20)
+}
+
+func (s *Style) pill(c *ui.Context, label string, kind int, f appui.Font, wrap bool) ui.Element {
 	bg, fg := s.PrimBg, s.PrimFg
 	switch kind {
 	case btnSecondary:
@@ -86,17 +94,23 @@ func (s *Style) Pill(c *ui.Context, label string, kind int, h float32) ui.Elemen
 	case btnGhost:
 		bg, fg = ui.Color{}, s.Text2
 	}
-	f := s.Type.Button
-	if h >= 50 {
-		f.Size = 17
-	}
-	b := ui.ButtonBase(c).Height(h).Radius(h / 2).Background(bg).PaddingX(20).Center().Children(func() {
-		s.Txt(c, label, f, fg).SingleLine()
+	b := ui.ButtonBase(c).Background(bg).Center().Children(func() {
+		t := s.Txt(c, label, f, fg)
+		if wrap {
+			t.Wrap().TextAlign(ui.Center)
+		} else {
+			t.SingleLine()
+		}
 	})
 	if b.Pressed() {
 		b.Opacity(0.8)
 	}
 	return b.Label(label)
+}
+
+// WrapPill is a pill whose label goes to a second line when it does not fit.
+func (s *Style) WrapPill(c *ui.Context, label string, kind int) ui.Element {
+	return s.pill(c, label, kind, s.Type.Button, true).MinHeight(48).Radius(24).Padding(12, 20)
 }
 
 // IconButton is a bare round icon button.

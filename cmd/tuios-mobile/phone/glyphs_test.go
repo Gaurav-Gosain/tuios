@@ -27,10 +27,15 @@ const blockArt = "\x1b[H\x1b[2J" +
 
 type artBackend struct{ t *termview.Term }
 
-func (b *artBackend) Snapshot() Snapshot                                       { return Snapshot{} }
-func (b *artBackend) Approve(string, dc.AttentionItem, bool) error             { return nil }
-func (b *artBackend) Deny(string, dc.AttentionItem, string) error              { return nil }
-func (b *artBackend) Reply(string, dc.Agent, string) error                     { return nil }
+func (b *artBackend) Snapshot() Snapshot                                      { return Snapshot{} }
+func (b *artBackend) Decide(string, dc.AttentionItem, dc.ApprovalReply) error { return nil }
+func (b *artBackend) AnswerAsk(string, dc.AttentionItem, string) error        { return nil }
+func (b *artBackend) Approval(string, string) (dc.Approval, error)            { return dc.Approval{}, nil }
+func (b *artBackend) Prompt(string, string, string) (dc.Prompt, error)        { return dc.Prompt{}, nil }
+func (b *artBackend) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResult, error) {
+	return dc.PromptResult{}, nil
+}
+func (b *artBackend) Mail(string, string, string, string) error                { return nil }
 func (b *artBackend) Thread(string, string) ([]dc.Message, error)              { return nil, nil }
 func (b *artBackend) Call(string, string, map[string]any, any) error           { return nil }
 func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error)           { return nil, nil }
@@ -52,9 +57,10 @@ func (b *artBackend) Transcript(string, string, string, string, string) (appui.P
 func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {
 	return nil, nil
 }
-func (b *artBackend) Queue(string, dc.Agent, string) (string, error)             { return "", nil }
-func (b *artBackend) Queued(string, string, string) ([]Queued, error)            { return nil, nil }
-func (b *artBackend) Unqueue(string, string, string, string, string, bool) error { return nil }
+func (b *artBackend) Queue(string, dc.QueuedPrompt) (string, error)   { return "", nil }
+func (b *artBackend) Queued(string, string, string) ([]Queued, error) { return nil, nil }
+func (b *artBackend) Unqueue(string, string, string, string) error    { return nil }
+func (b *artBackend) SendNow(string, string, string, string) error    { return nil }
 
 type artPane struct{ t *termview.Term }
 
@@ -62,6 +68,9 @@ func (p artPane) Term() *termview.Term { return p.t }
 func (p artPane) Send([]byte)          {}
 func (p artPane) Err() string          { return "" }
 func (p artPane) Fit(int, int)         {}
+func (p artPane) Unsent() (int, int)   { return 0, 0 }
+func (p artPane) SendUnsent()          {}
+func (p artPane) DropUnsent()          {}
 func (p artPane) Close()               {}
 
 // TestBlockArtHasNoSeams draws block art at three text sizes and at the

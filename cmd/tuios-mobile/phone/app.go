@@ -6,7 +6,9 @@
 package phone
 
 import (
+	"crypto/rand"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -147,6 +149,10 @@ type Hooks struct {
 	// the app starts again.
 	LoadHolds func() []byte
 	SaveHolds func([]byte)
+	// Keep writes a small file of the app's by name before it returns, and
+	// Kept reads it back. The app keeps unsent messages and drafts there.
+	Keep func(name string, data []byte) error
+	Kept func(name string) []byte
 	// PushStatus says how the pushes of PushClosed come, or why they do
 	// not. Nil on a device without push.
 	PushStatus func() string
@@ -191,10 +197,21 @@ type App struct {
 	undo        *undoOffer
 	dismissed   map[string]int64
 
+	out        *outbox
+	keptDrafts map[string]string
+	draftsAt   time.Time
+	draftsDue  bool
+	draftAsk   map[string]string
+	flying     map[string]string
+	sendAfter  map[string]time.Time
+	queueGen   int
+	asks       map[string]*askView
+	surfaces   map[string]*askSurface
+
 	pair pairState
 	add  addState
 
-	invalidate                  func()
+	invalidate                  atomic.Pointer[func()]
 	pending                     chan func()
 	stageKeys                   []string
 	stageFocus                  *Route
@@ -222,8 +239,21 @@ type paneLink struct {
 // New is the app over b.
 func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
-	return &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
+	a := &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
+		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
+	a.loadKept()
+	return a
+}
+
+// KeepUnsent keeps a message that something outside the screens could not
+// send, such as a reply to a notification. The Inbox shows it with why. It is
+// safe on any goroutine.
+func (a *App) KeepUnsent(r Row, text, why string) error {
+	err := a.out.add(Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness(),
+		Text: text, At: time.Now().UnixNano(), State: sendRefused, Why: why, Mail: r.Harness() == ""})
+	a.redraw()
+	return err
 }
 
 func (a *App) now() time.Time {
@@ -315,7 +345,11 @@ func (a *App) Search(q string) {
 // OpenItem opens the approve sheet of an Inbox row.
 func (a *App) OpenItem(r Row) {
 	a.tab = TabInbox
-	a.sheet = &r
+	a.review(r)
+}
+
+func (a *App) review(r Row) {
+	a.sheet, a.riskyArm, a.snoozePick = &r, "", ""
 }
 
 // Toast shows a short line at the bottom for a few seconds. It is safe on
@@ -345,8 +379,8 @@ func (a *App) Redraw() { a.redraw() }
 func (a *App) Settings() Settings { return a.Set }
 
 func (a *App) redraw() {
-	if a.invalidate != nil {
-		a.invalidate()
+	if f := a.invalidate.Load(); f != nil {
+		(*f)()
 	}
 }
 
@@ -374,7 +408,8 @@ func (a *App) window(w, h float32) appui.Window {
 // View draws the app. Give it to ui.View.
 func (a *App) View(c *ui.Context) {
 	a.SystemDark = c.Theme().Dark
-	a.invalidate = c.Invalidate
+	invalidate := c.Invalidate
+	a.invalidate.Store(&invalidate)
 	a.clip = c.ReadClipboard
 	for drained := false; !drained; {
 		select {
@@ -402,10 +437,16 @@ func (a *App) View(c *ui.Context) {
 		if r, ok := a.liveRow(*a.sheet); ok {
 			a.sheet = &r
 		} else {
+			if a.askOf(*a.sheet).flying == "" {
+				a.toast, a.toastAt = "This question is closed.", a.now()
+			}
 			a.sheet = nil
-			a.Toast("This question is closed.")
 		}
 	}
+	a.dropAsks()
+	a.rescueDrafts()
+	a.pump(c)
+	defer a.keepDrafts(c)
 	defer a.closeUnused()
 	scanned := a.scanDrawn
 	a.scanDrawn = false
@@ -584,11 +625,11 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 		}
 		if r != nil && r.Kind == routePane {
 			ag, it := a.agentOf(r.Machine, r.Session, r.Window)
-			waits := it != nil && appui.Answerable(it)
+			waits := heldItem(it)
 			if !typing {
 				ui.Box(c.Key("gap")).Height(12)
 				if waits {
-					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
+					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)})
 				}
 			}
 			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
@@ -736,7 +777,12 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 	c.After(4 * time.Second)
 	ui.Overlay(c, func() {
 		w, h := c.Size()
-		ui.Box(c.Key("toast")).Absolute().Left(20).Top(h - 140).Width(w - 40).Center().Children(func() {
+		y := h - 140
+		if t := a.top(); t != nil && t.Kind != routeMachine {
+			top, _, _, _ := c.SafeArea()
+			y = top + 76
+		}
+		ui.Box(c.Key("toast")).Absolute().Left(20).Top(y).Width(w - 40).Center().Children(func() {
 			ui.Box(c).Padding(12, 18).Radius(22).Background(s.PrimBg).Children(func() {
 				s.Txt(c, a.toast, s.Type.RowLine, s.PrimFg).Wrap()
 			})
@@ -747,7 +793,7 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, right func()) {
 	ui.Row(c.Key("header")).Padding(12, 12, 12, 8).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
 			}
 		} else {

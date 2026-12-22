@@ -35,7 +35,7 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 				}
 				if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
 					a.note(c, s, "The phone blocks notifications from tuios.")
-					if a.Hooks.NotifySettings != nil && s.Pill(c.Key("notify-settings"), "Open the phone settings", btnSecondary, 40).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
+					if a.Hooks.NotifySettings != nil && s.Pill(c.Key("notify-settings"), "Open the phone settings", btnSecondary, 48).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
 						a.Hooks.NotifySettings()
 					}
 				}
@@ -55,7 +55,7 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 				ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
 					s.Txt(c, "Public key", s.Type.RowName, s.Text)
 					s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text2).Wrap().Selectable()
-					if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 40).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
+					if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
 						a.Hooks.Copy(a.B.PublicKey())
 						a.Toast("Copied the key.")
 					}

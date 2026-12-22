@@ -2,7 +2,7 @@
 # first10.sh: the first ten minutes of a new tuios-mobile user, on an
 # Android device or emulator, against a scratch tuios daemon on this
 # computer. It starts from a clean app, adds the computer by address,
-# answers one approval with Allow and one with Deny, and checks that each
+# answers one approval with Allow once and one with Reject, and checks that each
 # answer reaches the agent's hook. Then it opens Sessions and Settings.
 #
 #   qa/first10.sh [-s SERIAL] [-a APK]
@@ -173,19 +173,19 @@ see "qa-allow" 30 || fail "the Inbox shows the approval"
 # A wide screen lists the approvals, and shows one when it is chosen.
 see "Allow Bash?" 3 || tap "qa-allow" || fail "choose the approval"
 see "Allow Bash?" 10 || fail "the approval asks Allow Bash?"
-tap "Allow" || fail "tap Allow"
+tap "Allow once" || fail "tap Allow once"
 got=$(answer qa-allow) || fail "the hook of qa-allow got no answer"
 echo "$got" | grep -q '"behavior":"allow"' || fail "Allow reached the hook as: $got"
-pass "Allow reaches the agent"
+pass "Allow once reaches the agent"
 
 step=6
 approval qa-deny
 see "qa-deny" 30 || fail "the Inbox shows the second approval"
-see "Deny" 3 || tap "qa-deny" || fail "choose the second approval"
-tap "Deny" || fail "tap Deny"
+see "Reject" 3 || tap "qa-deny" || fail "choose the second approval"
+tap "Reject" || fail "tap Reject"
 got=$(answer qa-deny) || fail "the hook of qa-deny got no answer"
-echo "$got" | grep -q '"behavior":"deny"' || fail "Deny reached the hook as: $got"
-pass "Deny reaches the agent"
+echo "$got" | grep -q '"behavior":"deny"' || fail "Reject reached the hook as: $got"
+pass "Reject reaches the agent"
 
 step=7
 tap "Sessions" || fail "open Sessions"

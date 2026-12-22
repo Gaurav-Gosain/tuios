@@ -50,49 +50,83 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			})
 		})
 		ag, it := a.agentOf(r.Machine, r.Session, r.Window)
-		agent := ag != nil && ag.Harness != ""
 		qs := ui.Local(body, "queue", func() queueState { return queueState{} })
-		if agent {
+		a.unsentRows(c, s, r)
+		if ag != nil && ag.Harness != "" {
 			a.loadQueue(r, qs)
-			a.queuedRows(c, s, r, qs, it != nil && appui.Answerable(it))
+			a.queuedRows(c, s, r, qs, waitsForAnswer(it))
 		}
-		a.composer(c, s, r, ag, qs, "Message "+r.Title, func() { ts.loaded = false })
+		a.composer(c, s, r, ag, nil, func() { ts.loaded = false })
 	})
 }
 
-func (a *App) returnDraft(r Route, text string) {
-	if d := a.draft("thread-" + r.key()); strings.TrimSpace(*d) == "" {
-		*d = text
-	}
+type answerTo struct {
+	r  Row
+	v  *askView
+	id string
 }
 
-func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, qs *queueState, hint string, sent func()) {
-	d := a.draft("thread-" + r.key())
-	submit := func(text string) {
-		target := dc.Agent{Session: r.Session, Window: r.Window, Name: r.Title}
-		if ag != nil {
-			target = *ag
-		}
-		if target.Harness != "" {
-			a.queue(r, target, strings.TrimSpace(text), qs)
+func (a *App) answerable(r Row) *answerTo {
+	m := a.machineOf(r.Machine)
+	if !asksInPane(r.Item) || m == nil || !m.Up() {
+		return nil
+	}
+	v := a.askOf(r)
+	if v.prompt == nil || !v.prompt.Found || !v.prompt.Offers(answerText) || v.done != "" || v.stuck != "" {
+		return nil
+	}
+	return &answerTo{r: r, v: v, id: v.prompt.PromptID}
+}
+
+func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answerTo, sent func()) {
+	key := "thread-" + r.key()
+	d := a.draft(key)
+	if strings.TrimSpace(*d) == "" {
+		if ans != nil {
+			a.draftAsk[key] = ans.id
 		} else {
-			a.reply(Row{Machine: r.Machine, Agent: &target}, text)
+			delete(a.draftAsk, key)
+		}
+	}
+	answers := ans != nil && a.draftAsk[key] == ans.id
+	if ans != nil && !answers {
+		ui.Row(c.Key("use")).Margin(8, 12, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+			s.Txt(c, "This text goes to the queue.", s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0).PaddingX(8)
+			if s.Pill(c.Key("answer"), "Use as the answer", btnSecondary, 48).Clicked() {
+				a.draftAsk[key] = ans.id
+			}
+		})
+	}
+	hint := "Message " + r.Title
+	if answers {
+		hint = "Answer " + r.Title
+	}
+	can := !answers || ans.v.flying == ""
+	a.messageBox(c.Key("composer"), s, d, hint, can, func(text string) bool {
+		text = strings.TrimSpace(text)
+		if answers {
+			if !a.press(ans.r, ans.v, answerText, dc.PromptAnswer{Action: answerText, Value: text, PromptID: ans.id}, "Answered "+r.Title, text, key) {
+				return false
+			}
+		} else if !a.sendText(r, ag, text) {
+			return false
 		}
 		sent()
-	}
-	m := a.machineOf(r.Machine)
-	up := m == nil || m.Up()
-	ready := up && strings.TrimSpace(*d) != ""
-	ui.Row(c.Key("composer")).Margin(8, 12, 12, 12).MinHeight(52).Radius(26).Background(s.Well).Padding(6, 6, 6, 20).AlignItems(ui.End).Gap(8).Shrink(0).Children(func() {
-		ui.TextAreaBase(c.Key("msg"), d).Placeholder(hint).PlaceholderColor(s.Text3).Padding(9, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
+		return true
+	}).Margin(8, 12, 12, 12)
+}
+
+func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bool, submit func(text string) bool) ui.Element {
+	ready := can && strings.TrimSpace(*d) != ""
+	return ui.Row(c).MinHeight(56).Radius(28).Background(s.Well).Padding(4, 4, 4, 20).AlignItems(ui.End).Gap(8).Shrink(0).Children(func() {
+		ui.TextAreaBase(c.Key("msg"), d).Label(hint).Placeholder(hint).PlaceholderColor(s.Text3).Padding(13, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
 			TextColor(s.Text).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).Grow(1).Basis(0).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
-				if text := k.Text(); up && strings.TrimSpace(text) != "" {
+				if text := k.Text(); can && strings.TrimSpace(text) != "" && submit(text) {
 					k.SetText("")
-					submit(text)
 				}
 				return true
 			})
@@ -100,13 +134,11 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, qs *queue
 		if ready {
 			bg, fg = s.PrimBg, s.PrimFg
 		}
-		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(bg).Center().Label("Send").Children(func() {
+		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
-		if send.Clicked() && ready {
-			text := *d
+		if send.Clicked() && ready && submit(*d) {
 			*d = ""
-			submit(text)
 		}
 	})
 }
