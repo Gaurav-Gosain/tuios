@@ -2,6 +2,7 @@ package session
 
 import (
 	"log"
+	"net"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -280,6 +281,9 @@ func (d *Daemon) reply(cs *connState, req *Message, msgType MessageType, payload
 	}
 	if req != nil {
 		msg.ReqID = req.ReqID
+	}
+	if !d.requests.mayAnswer(cs.done) {
+		return net.ErrClosed
 	}
 	return d.sendEncoded(cs, msg)
 }

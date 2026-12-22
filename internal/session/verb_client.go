@@ -67,6 +67,7 @@ func DialVerbClientAt(socketPath, clientVersion string) (*VerbClient, error) {
 		_ = c.Close()
 		return nil, err
 	}
+	c.SetRedial(func() (*VerbClient, error) { return DialVerbClientAt(socketPath, clientVersion) })
 	if err := presentPaneToken(c, peerPIDSupported, os.Getenv, socketPath); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -131,5 +132,9 @@ func dialVerbClientThroughHost(host, clientVersion string, params map[string]any
 		return nil, info, errfmt.Errorf("tuios on %s did not accept this client: %w", host, err)
 	}
 	c.SetHost(host)
+	c.SetRedial(func() (*VerbClient, error) {
+		next, _, err := dialVerbClientThroughHost(host, clientVersion, params)
+		return next, err
+	})
 	return c, info, nil
 }

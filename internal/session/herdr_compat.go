@@ -296,7 +296,16 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
+	if !d.requests.enter(cs.done) {
+		defer d.requests.turnedAway()
+		writeHerdr(conn, req.ID, nil, ErrVerbUpgradeTryAgain, upgradeTryAgainText)
+		return
+	}
+	defer d.requests.leave()
 	result, code, msg := d.herdrCall(cs, req)
+	if !d.requests.mayAnswer(cs.done) {
+		return
+	}
 	_ = conn.SetWriteDeadline(time.Now().Add(herdrIOTimeout))
 	writeHerdr(conn, req.ID, result, code, msg)
 }

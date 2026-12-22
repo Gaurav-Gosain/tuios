@@ -225,6 +225,9 @@ func (r *handoffRun) prepare() error {
 		d.awake.start(d.ctx)
 	})
 
+	r.undo = append(r.undo, d.requests.open)
+	d.requests.shut(requestDrainWait)
+
 	shut := map[*PTY]bool{}
 	shutAll := func() {
 		for _, sess := range d.manager.AllSessions() {

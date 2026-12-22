@@ -58,6 +58,7 @@ type Daemon struct {
 	handoffArgs        func(manifestFD int) []string
 	handoffRefusalWhy  string
 	handoffMu          sync.Mutex
+	requests           requestGate
 	sessionOrderMu     sync.Mutex
 	adopting           atomic.Bool
 	pipes              pipeHolds
@@ -387,6 +388,7 @@ type connState struct {
 	away           bool
 
 	verbCall inflightVerb
+	held     heldMessages
 
 	takeover func(br *bufio.Reader)
 	abandon  func()
@@ -1814,7 +1816,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 			return
 		}
 
-		d.serveMessage(cs, msg, release)
+		d.serveOrHold(cs, msg, release)
 		if cs.refused {
 			return
 		}
@@ -1905,11 +1907,11 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handlePTYGraphicsTaken(cs, msg)
 	case MsgExecuteCommand:
 		if d.tuiActionIntent(cs, msg) {
-			cs.runIntent(func() {
+			cs.runIntent(d.gated(cs, func() {
 				if err := d.handleExecuteCommand(cs, msg); err != nil {
 					LogError("An action from %s failed: %v", cs.clientID, err)
 				}
-			})
+			}))
 			return nil
 		}
 		return d.handleExecuteCommand(cs, msg)

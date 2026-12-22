@@ -13,6 +13,9 @@ const (
 	// ErrVerbTooManyConnections is the verb error a JSON client gets when the
 	// daemon refuses its connection over the cap.
 	ErrVerbTooManyConnections = "too_many_connections"
+	// ErrVerbUpgradeTryAgain refuses a call that came while a live upgrade
+	// was under way. The daemon did not run it.
+	ErrVerbUpgradeTryAgain = "upgrade_try_again"
 )
 
 // ErrTooManyConnections is the error a client gets when the daemon refused

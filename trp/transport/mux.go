@@ -20,7 +20,7 @@ const (
 	muxStreamWindow = 1 << 20
 	muxConnWindow   = 16 << 20
 
-	muxAcceptQueue   = 64
+	muxAcceptQueue   = MaxStreams
 	muxDatagramQueue = 128
 	muxControlQueue  = 512
 	muxMaxReason     = 1024

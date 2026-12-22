@@ -77,5 +77,10 @@ func dialRemoteVerbClient(r *RemoteDaemon, clientVersion string) (*VerbClient, e
 	if err != nil {
 		return nil, err
 	}
-	return daemonclient.NewConn(conn, clientVersion)
+	c, err := daemonclient.NewConn(conn, clientVersion)
+	if err != nil {
+		return nil, err
+	}
+	c.SetRedial(func() (*VerbClient, error) { return dialRemoteVerbClient(r, clientVersion) })
+	return c, nil
 }

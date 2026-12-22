@@ -67,6 +67,10 @@ const (
 	// new image answers it. A call that changes something may have partly
 	// run, so its caller checks what it did before making it again.
 	ErrVerbDaemonUpgrading = "daemon_upgrading"
+	// ErrVerbUpgradeTryAgain refuses a call that came while a live upgrade
+	// was under way. The daemon did not run it, so it may go again on a new
+	// connection. A VerbClient that knows how to dial does that by itself.
+	ErrVerbUpgradeTryAgain = daemonclient.ErrVerbUpgradeTryAgain
 
 	// ErrVerbNotReady reports that a cross-agent verb declined to act because
 	// the target agent was mid-turn. It is distinct from timeout: nothing was
@@ -3250,21 +3254,20 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 			}))
 	}
 
-	entry, params, verr := d.admitVerb(cs, req.Verb, req.Params)
-	if verr != nil {
-		return d.writeVerbError(cs, req.ID, req.Verb, verr)
-	}
-	req.Params = params
-
-	if result, verr, handled := d.forwardHostedCall(cs, req.Verb, req.Params); handled {
-		if verr != nil {
-			return d.writeVerbError(cs, req.ID, req.Verb, verr)
+	gated := !outsideRequestGate(req.Verb)
+	if gated {
+		if !d.requests.enter(cs.done) {
+			defer d.requests.turnedAway()
+			return d.writeVerbError(cs, req.ID, req.Verb, errUpgradeTryAgain())
 		}
-		return d.writeVerbResponse(cs, &verbResponse{ID: req.ID, Result: result})
+		defer d.requests.leave()
 	}
 
 	cs.verbCall.begin(req.ID, req.Verb)
-	result, verr := entry.handler(d, cs, req.Params)
+	result, verr := d.runVerb(cs, req.Verb, req.Params)
+	if gated && !d.requests.mayAnswer(cs.done) {
+		return errVerbAnswered
+	}
 	if !cs.verbCall.end() {
 		return errVerbAnswered
 	}
@@ -3281,6 +3284,17 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 	}
 	d.startPendingStream(cs)
 	return nil
+}
+
+func (d *Daemon) runVerb(cs *connState, verb string, params json.RawMessage) (any, *verbError) {
+	entry, params, verr := d.admitVerb(cs, verb, params)
+	if verr != nil {
+		return nil, verr
+	}
+	if result, verr, handled := d.forwardHostedCall(cs, verb, params); handled {
+		return result, verr
+	}
+	return entry.handler(d, cs, params)
 }
 
 func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (verbEntry, json.RawMessage, *verbError) {

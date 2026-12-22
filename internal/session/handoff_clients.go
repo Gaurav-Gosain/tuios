@@ -57,6 +57,7 @@ func (d *Daemon) tuiClientCount() int {
 }
 
 func (d *Daemon) closeClientsForHandoff(version, binary string) {
+	d.requests.end()
 	d.clientsMu.Lock()
 	clients := make([]*connState, 0, len(d.clients))
 	for _, cs := range d.clients {
@@ -83,6 +84,7 @@ func (d *Daemon) closeClientsForHandoff(version, binary string) {
 		})
 	}
 	done := make(chan struct{})
+	wg.Go(func() { d.requests.awaitTurnedAway(handoffNoticeWait) })
 	go func() {
 		wg.Wait()
 		close(done)
