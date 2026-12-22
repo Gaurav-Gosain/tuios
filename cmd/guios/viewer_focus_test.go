@@ -82,3 +82,15 @@ func TestOpenBrowserLeavesAgents(t *testing.T) {
 		t.Fatal("opening a browser must reveal its address field and move focus out of Agents")
 	}
 }
+
+func TestNewTerminalLeavesAgents(t *testing.T) {
+	for _, action := range []string{"pane.new", "pane.split.right", "pane.split.down", "gui_split_root_right", "gui_split_root_down", "session.new", "session.newHome"} {
+		a := &App{hosts: []*host{{}}, selected: "s", loaded: true}
+		a.st.Sessions = []proto.Session{{ID: "s", Workspace: 1, Focus: "p", Panes: []proto.Pane{{ID: "p", Cols: 100, Rows: 30}}}}
+		a.ck.open = true
+		a.run(action, nil)
+		if a.ck.open {
+			t.Errorf("%s left the terminal behind Agents", action)
+		}
+	}
+}

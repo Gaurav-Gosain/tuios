@@ -17,6 +17,13 @@ import (
 
 func (a *App) run(id string, args map[string]string) {
 	a.tourSaw(id)
+	if a.ck.open {
+		switch id {
+		case "pane.new", "pane.split.right", "pane.split.down", "gui_split_root_right", "gui_split_root_down",
+			"session.new", "session.newHome", "session.newWorktree":
+			a.closeCockpit()
+		}
+	}
 	s := a.session(a.selected)
 	switch id {
 	case "settings.open":
