@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -32,6 +33,7 @@ type Engine struct {
 	cache lru
 	names map[string]string
 	limit readLimits
+	gen   uint64
 }
 
 const (
@@ -53,8 +55,17 @@ type fingerprint struct {
 	mode               string
 }
 
+type fileKey struct {
+	oldPath  string
+	oldOID   string
+	oldMode  string
+	ctxLines int
+	maxLines int
+	paged    bool
+}
+
 type cachedFile struct {
-	key        string
+	key        fileKey
 	fp         fingerprint
 	readAt     time.Time
 	file       File
@@ -62,6 +73,7 @@ type cachedFile struct {
 	textLen    int
 	script     *script
 	countsOnly bool
+	gen        atomic.Uint64
 }
 
 type change struct {
@@ -124,25 +136,20 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 			return nil, errEngineFallback
 		}
 	}
-	tracked := map[string]bool{}
-	for _, c := range changes {
-		tracked[c.path] = true
-	}
-	var skipped []string
-	for _, p := range untracked {
-		if tracked[p] {
-			continue
+	if len(untracked) > 0 {
+		tracked := make(map[string]struct{}, len(changes))
+		for _, c := range changes {
+			tracked[c.path] = struct{}{}
 		}
-		if opt.MaxUntracked > 0 {
-			if fp, ok := work.stat(p); ok && fp.mode != linkMode && fp.size > opt.MaxUntracked {
-				skipped = append(skipped, p)
+		for _, p := range untracked {
+			if _, ok := tracked[p]; ok {
 				continue
 			}
+			changes = append(changes, change{path: p, untracked: true})
 		}
-		changes = append(changes, change{path: p, untracked: true})
 	}
 
-	sides, left, err := e.readSides(ctx, work, changes, opt.Context, lim.LinesPerFile, opt.Paged)
+	sides, skipped, left, err := e.readSides(ctx, work, changes, opt.Context, lim.LinesPerFile, opt.Paged, opt.MaxUntracked)
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +160,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		return nil, err
 	}
 
-	d := &Diff{Files: []File{}, Base: opt.Base.Name, BaseSHA: opt.Base.SHA, Uncommitted: opt.Base.Uncommitted}
-	var order []int
+	order := make([]int, 0, len(changes))
 	for i := range changes {
 		if !sides[i].drop {
 			order = append(order, i)
@@ -164,8 +170,14 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	if err := e.promoteCountsOnly(ctx, work, top, changes, sides, order, lim.Files, left); err != nil {
 		return nil, err
 	}
+	d := &Diff{Files: make([]File, 0, len(order)+len(skipped)), Base: opt.Base.Name, BaseSHA: opt.Base.SHA, Uncommitted: opt.Base.Uncommitted}
+	e.mu.Lock()
+	e.gen++
+	gen := e.gen
+	evictions := e.cache.fileEvictions
+	e.mu.Unlock()
 	total := 0
-	seen := map[string]bool{}
+	cachedSeen := 0
 	for _, i := range order {
 		if err := ctx.Err(); err != nil {
 			return nil, errfmt.Errorf("review diff: %w", err)
@@ -175,11 +187,13 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		}
 		c := changes[i]
 		countsOnly := len(d.Files) >= lim.Files || total > lim.Bytes
-		f, lines, textLen, err := e.fileDiff(ctx, c, &sides[i], opt.Context, lim.LinesPerFile, opt.Paged, countsOnly)
+		f, lines, textLen, cached, err := e.fileDiff(ctx, c, &sides[i], opt.Context, lim.LinesPerFile, opt.Paged, countsOnly, gen)
 		if err != nil {
 			return nil, err
 		}
-		seen[c.path] = true
+		if cached {
+			cachedSeen++
+		}
 		if f.Status == "" {
 			continue
 		}
@@ -207,15 +221,29 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		d.Totals.Removed += f.Removed
 	}
 	if len(opt.Paths) == 0 {
-		e.prune(seen)
+		e.prune(gen, cachedSeen, evictions)
 	}
 	return d, nil
 }
 
+func nextSpaceField(s string) (field, rest string, ok bool) {
+	i := strings.IndexByte(s, ' ')
+	if i < 0 {
+		return "", "", false
+	}
+	return s[:i], s[i+1:], true
+}
+
 func parseStatus(out string) (head string, entries []statusEntry, untracked []string, err error) {
-	tokens := strings.Split(out, "\x00")
-	for i := 0; i < len(tokens); i++ {
-		tok := tokens[i]
+	rest := out
+	for len(rest) > 0 {
+		nul := strings.IndexByte(rest, 0)
+		var tok string
+		if nul >= 0 {
+			tok, rest = rest[:nul], rest[nul+1:]
+		} else {
+			tok, rest = rest, ""
+		}
 		if tok == "" {
 			continue
 		}
@@ -230,21 +258,29 @@ func parseStatus(out string) (head string, entries []statusEntry, untracked []st
 		case 'u':
 			return "", nil, nil, errEngineFallback
 		case '1', '2':
-			n := 9
+			var f [9]string
+			rem := tok
+			n := 8
 			if tok[0] == '2' {
-				n = 10
+				n = 9
 			}
-			f := strings.SplitN(tok, " ", n)
-			if len(f) < n {
-				return "", nil, nil, errfmt.Errorf("unexpected status line %q", tok)
-			}
-			e := statusEntry{xy: f[1], sub: f[2], mH: f[3], mI: f[4], mW: f[5], hH: f[6], hI: f[7], path: f[n-1]}
-			if tok[0] == '2' {
-				if i+1 >= len(tokens) {
+			for k := range n {
+				var ok bool
+				f[k], rem, ok = nextSpaceField(rem)
+				if !ok {
 					return "", nil, nil, errfmt.Errorf("unexpected status line %q", tok)
 				}
-				i++
-				e.orig = tokens[i]
+			}
+			e := statusEntry{xy: f[1], sub: f[2], mH: f[3], mI: f[4], mW: f[5], hH: f[6], hI: f[7], path: rem}
+			if tok[0] == '2' {
+				if nul < 0 {
+					return "", nil, nil, errfmt.Errorf("unexpected status line %q", tok)
+				}
+				if nul2 := strings.IndexByte(rest, 0); nul2 >= 0 {
+					e.orig, rest = rest[:nul2], rest[nul2+1:]
+				} else {
+					e.orig, rest = rest, ""
+				}
 			}
 			if e.sub[0] == 'S' {
 				return "", nil, nil, errEngineFallback
@@ -334,12 +370,20 @@ type side struct {
 	readAt       time.Time
 }
 
-func cacheKey(c change, ctxLines, maxLines int, paged bool) string {
-	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines) + "\x00" + strconv.Itoa(maxLines) + "\x00" + strconv.FormatBool(paged)
+func makeFileKey(c change, ctxLines, maxLines int, paged bool) fileKey {
+	return fileKey{
+		oldPath:  c.oldPath,
+		oldOID:   c.oldOID,
+		oldMode:  c.oldMode,
+		ctxLines: ctxLines,
+		maxLines: maxLines,
+		paged:    paged,
+	}
 }
 
-func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change, ctxLines, maxLines int, paged bool) ([]side, int64, error) {
+func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change, ctxLines, maxLines int, paged bool, maxUntracked int64) ([]side, []string, int64, error) {
 	sides := make([]side, len(changes))
+	var skipped []string
 	now := time.Now()
 	left := e.limit.total
 	var want []string
@@ -349,6 +393,11 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 		s := &sides[i]
 		s.readAt = now
 		s.fp, s.newOK = work.stat(c.path)
+		if c.untracked && maxUntracked > 0 && s.newOK && s.fp.mode != linkMode && s.fp.size > maxUntracked {
+			s.drop = true
+			skipped = append(skipped, c.path)
+			continue
+		}
 		s.newMode = c.newMode
 		if c.untracked || s.newMode == "" || isZeroMode(s.newMode) {
 			s.newMode = s.fp.mode
@@ -359,7 +408,7 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 				deletedCount++
 			}
 		}
-		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == cacheKey(c, ctxLines, maxLines, paged) && (!s.newOK || cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap) {
+		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == makeFileKey(c, ctxLines, maxLines, paged) && (!s.newOK || cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap) {
 			s.cached = cf
 			continue
 		}
@@ -377,7 +426,7 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 	}
 	for i, c := range changes {
 		s := &sides[i]
-		if s.cached != nil {
+		if s.drop || s.cached != nil {
 			continue
 		}
 		if s.newOK && s.newMode != linkMode {
@@ -405,14 +454,14 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 		lim.total = left
 		got, err := catBatch(ctx, work.top, want, lim)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 		e.mu.Lock()
 		e.keep(got)
 		e.mu.Unlock()
 		for i, c := range changes {
 			s := &sides[i]
-			if s.cached != nil || s.skip != "" || s.oldOK {
+			if s.drop || s.cached != nil || s.skip != "" || s.oldOK {
 				continue
 			}
 			if b, ok := got.blobs[c.oldOID]; ok {
@@ -424,14 +473,14 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 	}
 	for i, c := range changes {
 		s := &sides[i]
-		if s.cached != nil {
+		if s.drop || s.cached != nil {
 			continue
 		}
 		if err := e.loadNewSide(ctx, work, c, s); err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 	}
-	return sides, left, nil
+	return sides, skipped, left, nil
 }
 
 func (e *Engine) loadNewSide(ctx context.Context, work *workTree, c change, s *side) error {
@@ -594,11 +643,14 @@ func (e *Engine) Bytes() int {
 	return e.cache.bytes
 }
 
-func (e *Engine) prune(seen map[string]bool) {
+func (e *Engine) prune(gen uint64, cachedSeen int, evictionsBefore uint64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for key := range e.cache.byKey {
-		if p, ok := strings.CutPrefix(key, "f"); ok && !seen[p] {
+	if e.cache.files <= cachedSeen && e.cache.fileEvictions == evictionsBefore {
+		return
+	}
+	for key, el := range e.cache.byKey {
+		if it := el.Value.(*lruItem); it.file != nil && it.file.gen.Load() != gen {
 			e.cache.remove(key)
 		}
 	}
@@ -657,8 +709,9 @@ func (e *Engine) checkAttrs(ctx context.Context, top string, changes []change, s
 	return nil
 }
 
-func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxLines int, paged, countsOnly bool) (File, int, int, error) {
+func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxLines int, paged, countsOnly bool, gen uint64) (File, int, int, bool, error) {
 	if s.cached != nil {
+		s.cached.gen.Store(gen)
 		if countsOnly {
 			f := s.cached.file
 			if !f.Skipped {
@@ -666,9 +719,9 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 			} else {
 				f.Hunks = []Hunk{}
 			}
-			return f, s.cached.lines, s.cached.textLen, nil
+			return f, s.cached.lines, s.cached.textLen, true, nil
 		}
-		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen, nil
+		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen, true, nil
 	}
 	f := File{Path: c.path, OldPath: c.oldPath, oldMode: c.oldMode, newMode: s.newMode, Hunks: []Hunk{}}
 	switch {
@@ -686,11 +739,11 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 	case s.oldOK && s.newOK:
 		f.Status = StatusModified
 	default:
-		return File{}, 0, 0, nil
+		return File{}, 0, 0, false, nil
 	}
 	if s.skip != "" {
 		f.Skipped, f.SkipReason = true, s.skip
-		return f, 0, 0, nil
+		return f, 0, 0, false, nil
 	}
 	lines, textLen := 0, 0
 	var sc *script
@@ -703,7 +756,7 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 		if errors.Is(err, errTooSlow) {
 			f.Skipped, f.SkipReason = true, skipSlow
 		} else if err != nil {
-			return File{}, 0, 0, err
+			return File{}, 0, 0, false, err
 		} else {
 			f.Added, f.Removed = added, removed
 			f.Hunks = nil
@@ -713,7 +766,7 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 		if errors.Is(err, errTooSlow) {
 			f.Skipped, f.SkipReason = true, skipSlow
 		} else if err != nil {
-			return File{}, 0, 0, err
+			return File{}, 0, 0, false, err
 		} else {
 			sc = made
 			f.Added, f.Removed, lines = sc.added, sc.removed, sc.lines
@@ -733,13 +786,14 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 			}
 		}
 	}
+	cached := false
 	if s.newOK || s.oldOK || sc != nil {
-		var cached File
+		var cfFile File
 		size := 256 + len(c.path)
 		if countsOnly {
-			cached = f
+			cfFile = f
 		} else {
-			cached = cloneFile(f)
+			cfFile = cloneFile(f)
 			size += textLen + 96*len(f.Hunks)
 			if sc != nil {
 				size += sc.bytes
@@ -749,19 +803,21 @@ func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxL
 		}
 		e.mu.Lock()
 		cf := &cachedFile{
-			key:        cacheKey(c, ctxLines, maxLines, paged),
+			key:        makeFileKey(c, ctxLines, maxLines, paged),
 			fp:         s.fp,
 			readAt:     s.readAt,
-			file:       cached,
+			file:       cfFile,
 			lines:      lines,
 			textLen:    textLen,
 			script:     sc,
 			countsOnly: countsOnly && !f.Binary && !f.Skipped,
 		}
+		cf.gen.Store(gen)
 		e.cache.put("f"+c.path, lruItem{size: size, file: cf})
+		cached = e.cache.byKey["f"+c.path] != nil
 		e.mu.Unlock()
 	}
-	return f, lines, textLen, nil
+	return f, lines, textLen, cached, nil
 }
 
 func countBytesLines(b []byte) int {

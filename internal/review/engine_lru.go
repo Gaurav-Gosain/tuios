@@ -10,9 +10,11 @@ type lruItem struct {
 }
 
 type lru struct {
-	max, bytes int
-	order      *list.List
-	byKey      map[string]*list.Element
+	max, bytes    int
+	files         int
+	fileEvictions uint64
+	order         *list.List
+	byKey         map[string]*list.Element
 }
 
 func newLRU(max int) lru {
@@ -37,8 +39,15 @@ func (c *lru) put(key string, it lruItem) {
 	it.key = key
 	c.byKey[key] = c.order.PushFront(&it)
 	c.bytes += it.size
+	if it.file != nil {
+		c.files++
+	}
 	for c.bytes > c.max {
-		c.remove(c.order.Back().Value.(*lruItem).key)
+		back := c.order.Back().Value.(*lruItem)
+		if back.file != nil {
+			c.fileEvictions++
+		}
+		c.remove(back.key)
 	}
 }
 
@@ -47,7 +56,11 @@ func (c *lru) remove(key string) {
 	if !ok {
 		return
 	}
-	c.bytes -= el.Value.(*lruItem).size
+	it := el.Value.(*lruItem)
+	c.bytes -= it.size
+	if it.file != nil {
+		c.files--
+	}
 	c.order.Remove(el)
 	delete(c.byKey, key)
 }
