@@ -56,19 +56,19 @@ var homeApps = []homeApp{
 }
 
 type homeDemo struct {
-	m       *Model
-	start   time.Time
-	focus   int
-	cards   []cell.Rect
-	at      []cell.Rect
-	chips   []cell.Rect
-	widths  []int
-	rowH    []int
-	boardW  int
-	descW   int
-	descN   int
-	desc    [][]string
-	board   [3][][]string
+	m          *Model
+	start      time.Time
+	focus      int
+	cards      []cell.Rect
+	at         []cell.Rect
+	chips      []cell.Rect
+	widths     []int
+	rowH       []int
+	boardW     int
+	descW      int
+	descN      int
+	desc       [][]string
+	board      [3][][]string
 	spark      [6][96]float64
 	sparkOK    bool
 	chipsInit  bool

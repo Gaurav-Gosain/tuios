@@ -39,18 +39,18 @@ type Host struct {
 	// it only while an agent waits. Set its Post to Program.Send.
 	Link *agent.Link
 
-	content string
-	images  []bt.Image
-	kitty   kittyHost
-	out     []byte
-	drawn   bool
-	rows    [][]byte
-	prev    []cell.Cell
-	tab     *cell.Table
-	gen     uint32
-	w, hh   int
-	clicks  behavior.Clicks
-	pressed bool
+	content  string
+	images   []bt.Image
+	kitty    kittyHost
+	out      []byte
+	drawn    bool
+	rows     [][]byte
+	prev     []cell.Cell
+	tab      *cell.Table
+	gen      uint32
+	w, hh    int
+	clicks   behavior.Clicks
+	pressed  bool
 	mx, my   int
 	moused   bool
 	shape    hit.Cursor

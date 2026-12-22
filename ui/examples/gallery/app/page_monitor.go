@@ -25,12 +25,12 @@ const (
 )
 
 type proc struct {
-	name, user      string
-	pid, threads    int
-	pidS, threadsS  string
-	seed            float64
-	cpu, mem        float64
-	cpuS, memS      string
+	name, user     string
+	pid, threads   int
+	pidS, threadsS string
+	seed           float64
+	cpu, mem       float64
+	cpuS, memS     string
 }
 
 var monProcs = []proc{
@@ -54,40 +54,40 @@ type monKey struct {
 }
 
 type monitorDemo struct {
-	ver              int
-	cpuKey, netKey   monKey
-	memKey           monKey
-	readoutHover     int
-	readoutVer       int
-	readoutTitle     string
-	tick             ticker
-	live             bool
-	lastInput        time.Time
-	cores            [monCores][]float64
-	user, sys        []float64
-	total            []float64
-	rx, tx           []float64
-	mem, cache       float64
-	procs            []proc
-	table            kit.Table[*proc]
-	rows, cols       []cell.Rect
-	top              []cell.Rect
-	colItems         [3]layout.Item
-	rowItems         [2]layout.Item
-	cpuSeries        [2]plot.Series
-	ml               markedLine
-	net              *plot.Grid
-	memSpan          [3]*plot.Grid
-	swatch           [3]*plot.Grid
-	hover            int
-	cpuAt            cell.Rect
-	labels           []string
-	agoLabels        []string
-	pct              [monCores]string
-	stat             [4]string
-	pauseAt          cell.Rect
-	readout          [2]chart.ReadoutRow
-	t                float64
+	ver            int
+	cpuKey, netKey monKey
+	memKey         monKey
+	readoutHover   int
+	readoutVer     int
+	readoutTitle   string
+	tick           ticker
+	live           bool
+	lastInput      time.Time
+	cores          [monCores][]float64
+	user, sys      []float64
+	total          []float64
+	rx, tx         []float64
+	mem, cache     float64
+	procs          []proc
+	table          kit.Table[*proc]
+	rows, cols     []cell.Rect
+	top            []cell.Rect
+	colItems       [3]layout.Item
+	rowItems       [2]layout.Item
+	cpuSeries      [2]plot.Series
+	ml             markedLine
+	net            *plot.Grid
+	memSpan        [3]*plot.Grid
+	swatch         [3]*plot.Grid
+	hover          int
+	cpuAt          cell.Rect
+	labels         []string
+	agoLabels      []string
+	pct            [monCores]string
+	stat           [4]string
+	pauseAt        cell.Rect
+	readout        [2]chart.ReadoutRow
+	t              float64
 }
 
 var pctTable = func() [101]string {

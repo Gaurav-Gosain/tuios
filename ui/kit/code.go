@@ -99,14 +99,14 @@ type Code struct {
 	NoHeader bool
 	Focused  bool
 
-	scroll   Scroll
-	left     int
-	maxW     int
-	src      string
-	lang     glint.Lang
-	langIn   string
-	fileIn   string
-	lines    []string
+	scroll  Scroll
+	left    int
+	maxW    int
+	src     string
+	lang    glint.Lang
+	langIn  string
+	fileIn  string
+	lines   []string
 	toks    [][]glint.Token
 	rows    []codeRow
 	rowsW   int
