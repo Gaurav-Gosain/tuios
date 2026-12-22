@@ -3796,7 +3796,7 @@ Read the prompt an agent is blocked on without attaching: the lines the harness'
 | `prompt_id` | string | Names this prompt. Pass it to respond so an answer never lands on a different prompt. |
 | `lines` | []string | The prompt as the pane shows it, bottom last. |
 | `options` | []object | The numbered options at the bottom of the screen: n and label. |
-| `actions` | []string | The answers respond accepts now. One of `approve`, `approve_always`, `deny`, `choose` or `text`. |
+| `actions` | []string | The answers respond accepts now. One of `approve`, `approve_always`, `deny`, `choose`, `text` or `skip`. |
 | `untrusted` | bool | Always true. The lines were written by the program in the pane. |
 
 ```json
@@ -4643,7 +4643,7 @@ Answer the prompt an agent is blocked on, with the keys its harness's manifest d
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | The blocked pane: window id or name. |
-| `action` | string |  |  | The answer. approve, approve_always and deny press the keys the rule declares; choose presses an option's number; text types value and submits it. One of `approve`, `approve_always`, `deny`, `choose` or `text`. |
+| `action` | string |  |  | The answer. approve, approve_always and deny press the keys the rule declares; choose presses an option's number; text types value and submits it. One of `approve`, `approve_always`, `deny`, `choose`, `text` or `skip`. |
 | `value` | string |  |  | The option number for choose, or the answer for text. |
 | `prompt_id` | string |  |  | The prompt_id peek-prompt gave. With it, a prompt that changed since the peek is refused rather than answered. Without it, whatever prompt is on the pane now is answered. |
 | `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |

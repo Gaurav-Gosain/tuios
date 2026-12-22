@@ -127,6 +127,9 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.listener = listeners["main"]
 	d.linkListener = listeners["link"]
 	d.linkHumanListener = listeners["link-human"]
+	if err := claimListener(d.listener); err != nil {
+		LogError("Live upgrade: claiming the socket: %v", err)
+	}
 	if err := d.writePidFile(); err != nil {
 		LogError("Live upgrade: writing the pid file: %v", err)
 	}

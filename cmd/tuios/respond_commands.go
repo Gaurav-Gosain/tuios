@@ -158,7 +158,7 @@ func runRespond(sessionName, windowTarget, action, value, promptID string, timeo
 				return err
 			}
 		}
-		return errfmt.Errorf("The prompt is still on the screen. Open the pane to answer.")
+		return errfmt.Errorf("the prompt is still on the screen, open the pane to answer")
 	}
 	if jsonOutput {
 		return printVerbResultOn(t, raw, true)
