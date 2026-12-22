@@ -34,7 +34,12 @@ func Mode(f *ui.Frame) plot.Mode {
 // Draw paints g with its top left at x, y, on the frame's current ground.
 // Blank cells keep what is under them.
 func Draw(f *ui.Frame, x, y int, g *plot.Grid) {
-	g.Paint(f.Buf, x, y, stylerOf(f))
+	if g == nil {
+		return
+	}
+	s := stylerOf(f)
+	s.prepare()
+	g.Paint(f.Buf, x, y, s)
 }
 
 // Role is the plot role that draws tone t: Neutral is muted ink.
@@ -72,6 +77,7 @@ func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
 		top = 1
 	}
 	s := stylerOf(f)
+	s.prepare()
 	s.grid = plot.Sparkline{Values: values, Role: Role(tone), Max: top, Min: 0}.DrawTo(s.grid, w, 1, Mode(f))
 	s.grid.Paint(f.Buf, x, y, s)
 }
@@ -83,12 +89,28 @@ type key struct {
 	st     token.State
 }
 
+type fastEntry struct {
+	fg, bg plot.Role
+	bold   bool
+	used   bool
+	id     uint16
+}
+
 type styler struct {
-	f     *ui.Frame
-	theme *token.Fitted
-	gen   uint32
-	ids   map[key]uint16
-	grid  *plot.Grid
+	f        *ui.Frame
+	theme    *token.Fitted
+	gen      uint32
+	g        token.Ground
+	st       token.State
+	fastOK   bool
+	lastFg   plot.Role
+	lastBg   plot.Role
+	lastBold bool
+	lastID   uint16
+	lastOK   bool
+	fast     [64]fastEntry
+	ids      map[key]uint16
+	grid     *plot.Grid
 }
 
 var (
@@ -112,27 +134,78 @@ func stylerOf(f *ui.Frame) *styler {
 	return s
 }
 
-func (s *styler) Style(fg, bg plot.Role, bold bool) uint16 {
+func (s *styler) prepare() {
 	f := s.f
-	if s.theme != f.Theme || s.gen != f.Buf.Tab.Gen() || s.ids == nil {
-		s.theme, s.gen = f.Theme, f.Buf.Tab.Gen()
-		s.ids = make(map[key]uint16, 32)
+	gen := f.Buf.Tab.Gen()
+	if s.theme != f.Theme || s.gen != gen || s.ids == nil {
+		s.theme, s.gen = f.Theme, gen
+		if s.ids == nil {
+			s.ids = make(map[key]uint16, 64)
+		} else {
+			clear(s.ids)
+		}
+		s.fastOK = false
 	}
-	k := key{fg, bg, bold, f.G, f.S}
-	if id, ok := s.ids[k]; ok {
-		return id
+	if !s.fastOK || s.g != f.G || s.st != f.S {
+		s.g, s.st = f.G, f.S
+		clear(s.fast[:])
+		s.lastOK = false
+		s.fastOK = true
 	}
-	t := f.Theme
-	ground := t.Fill(f.G, f.S).Bg
-	st := cell.Style{Fg: cell.Color(s.color(fg, ground)), Bg: cell.Color(ground)}
-	if bg != plot.None {
-		st.Bg = cell.Color(s.color(bg, ground))
+}
+
+func fastSlot(fg, bg plot.Role, bold bool) uint32 {
+	var h uint32
+	if n := len(fg); n > 0 {
+		h = uint32(n)*31 ^ uint32(fg[0])*7 ^ uint32(fg[n-1])*13
+		if n > 2 {
+			h ^= uint32(fg[n-2]) * 29
+		}
+	}
+	if n := len(bg); n > 0 {
+		h ^= uint32(n)*37 ^ uint32(bg[0])*11 ^ uint32(bg[n-1])*19
+		if n > 2 {
+			h ^= uint32(bg[n-2]) * 41
+		}
 	}
 	if bold {
-		st.Attrs |= cell.Bold
+		h ^= 0x55
 	}
-	id := f.Buf.Tab.Style(st)
-	s.ids[k] = id
+	return h & 63
+}
+
+func (s *styler) Style(fg, bg plot.Role, bold bool) uint16 {
+	if s.lastOK && s.lastFg == fg && s.lastBg == bg && s.lastBold == bold {
+		return s.lastID
+	}
+	slot := fastSlot(fg, bg, bold)
+	e := &s.fast[slot]
+	if e.used && e.fg == fg && e.bg == bg && e.bold == bold {
+		s.lastFg, s.lastBg, s.lastBold, s.lastID, s.lastOK = fg, bg, bold, e.id, true
+		return e.id
+	}
+	f := s.f
+	if !s.fastOK || s.theme != f.Theme || s.gen != f.Buf.Tab.Gen() || s.g != f.G || s.st != f.S {
+		s.prepare()
+		e = &s.fast[slot]
+	}
+	k := key{fg, bg, bold, s.g, s.st}
+	id, ok := s.ids[k]
+	if !ok {
+		t := f.Theme
+		ground := t.Fill(s.g, s.st).Bg
+		st := cell.Style{Fg: cell.Color(s.color(fg, ground)), Bg: cell.Color(ground)}
+		if bg != plot.None {
+			st.Bg = cell.Color(s.color(bg, ground))
+		}
+		if bold {
+			st.Attrs |= cell.Bold
+		}
+		id = f.Buf.Tab.Style(st)
+		s.ids[k] = id
+	}
+	*e = fastEntry{fg: fg, bg: bg, bold: bold, used: true, id: id}
+	s.lastFg, s.lastBg, s.lastBold, s.lastID, s.lastOK = fg, bg, bold, id, true
 	return id
 }
 
