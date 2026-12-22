@@ -7614,10 +7614,12 @@ asking daemon reattaches on a new connection:
 ```
 
 `offset` is how many bytes of output it has received. The reply is
-`{"type":"pane","pane":...,"resumed":true,"gap":false,"grace":600}`, and after
-it the connection carries what was missed from `offset` on, then the live
-stream, exactly as after an open. `gap` is true when more was missed than the
-ring holds; the whole ring is sent then. A wrong token is `forbidden`, and a
+`{"type":"pane","pane":...,"resumed":true,"gap":false,"start":18234,"grace":600}`,
+and after it the connection carries what was missed from `offset` on, then the
+live stream, exactly as after an open. `gap` is true when more was missed than
+the ring holds; the whole ring is sent then. `start` is the offset of the first
+byte that the connection carries. The next `offset` counts from there. A far
+daemon from before this sends no `start`. A wrong token is `forbidden`, and a
 pane whose process exited or whose grace ran out is `unknown_pane`: both are
 final. A reattach closes a connection still attached to the pane.
 

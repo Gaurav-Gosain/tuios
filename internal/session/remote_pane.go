@@ -148,6 +148,7 @@ type paneOpened struct {
 	Grace           int64  `json:"grace"`
 	Resumed         bool   `json:"resumed"`
 	Gap             bool   `json:"gap"`
+	Start           *int64 `json:"start"`
 	KittyMediaToken string `json:"kitty_media_token"`
 	Pixels          bool   `json:"pixels"`
 }
@@ -526,6 +527,9 @@ func (p *remotePane) reconnect(cause error) error {
 			p.mu.Lock()
 			old := p.stream
 			p.stream, p.br = stream, br
+			if opened.Start != nil {
+				p.received = *opened.Start
+			}
 			width, height, closed := p.width, p.height, p.closed
 			p.mu.Unlock()
 			_ = old.Close()
