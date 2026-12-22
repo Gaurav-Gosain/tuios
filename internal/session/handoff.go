@@ -43,6 +43,11 @@ const (
 	MinHandoffVersion = 2
 )
 
+// UnreportedHandoffVersion is the manifest version of a daemon that has
+// daemon-upgrade and sends no handoff field in its hello reply. Every release
+// of that kind, v0.13.0 to v0.13.3, writes version 3.
+const UnreportedHandoffVersion = 3
+
 // ErrHandoffUnsupported is a platform with no live handoff. Its message is
 // built when it is shown, so the restart-server it names carries the --server
 // of the daemon or command that returns it.
