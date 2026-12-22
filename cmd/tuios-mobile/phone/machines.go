@@ -2,6 +2,7 @@ package phone
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -59,7 +60,11 @@ func (a *App) machineRow(c *ui.Context, s *Style, m Machine) {
 					s.Txt(c, itoa(n)+" waiting", s.Type.Meta, s.Text3)
 				}
 			})
-			s.Txt(c, machineLine(m), s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
+			line := machineLine(m)
+			if m.Advice != "" {
+				line += ". " + m.Advice
+			}
+			s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(4)
 			ui.Box(c).Height(12)
 			s.Hairline(c, 0)
 		})
@@ -96,15 +101,29 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	ui.Scroll(c.Key("machine")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(0).Children(func() {
 			a.group(c, s, func() {
-				a.field(c, s, "Address", m.Addr)
-				a.field(c, s, "Connected over", m.Via)
 				a.field(c, s, "Status", machineLine(*m))
+				if over := m.Over(); over != "" {
+					a.field(c, s, "Connected over", over)
+				}
+				label := "Address"
+				if len(m.Addrs) > 1 {
+					label = "Addresses"
+				}
+				a.field(c, s, label, strings.Join(m.Addrs, "\n")).MaxLines(2 * len(m.Addrs))
 				if m.Status.DaemonVersion != "" {
 					a.field(c, s, "tuios", m.Status.DaemonVersion)
 				}
 				a.field(c, s, "Sessions", itoa(len(m.State.Sessions)))
 				a.field(c, s, "Agents", itoa(len(m.State.Agents)))
 			})
+			if m.Status.State == dc.TransportDown {
+				if m.Advice != "" {
+					s.Txt(c, m.Advice, s.Type.RowLine, s.Text).Wrap().Padding(8, 4)
+				}
+				if s.Pill(c.Key("retry"), "Try again", btnPrimary, 48).Margin(8, 0).AlignSelf(ui.Start).Clicked() {
+					a.B.Retry(m.Name)
+				}
+			}
 			if m.Status.Detail != "" {
 				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
 			}
@@ -131,11 +150,12 @@ func (a *App) group(c *ui.Context, s *Style, rows func()) {
 	g.Children(rows)
 }
 
-func (a *App) field(c *ui.Context, s *Style, label, value string) {
+func (a *App) field(c *ui.Context, s *Style, label, value string) (v ui.Element) {
 	ui.Row(c.Key("f-"+label)).MinHeight(52).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 		s.Txt(c, label, s.Type.RowName, s.Text).Shrink(0)
-		s.Txt(c, value, s.Type.RowLine, s.Text2).Grow(1).Basis(0).TextAlign(ui.End).Wrap().MaxLines(2)
+		v = s.Txt(c, value, s.Type.RowLine, s.Text2).Grow(1).Basis(0).TextAlign(ui.End).Wrap().MaxLines(2)
 	})
+	return v
 }
 
 type pairState struct {
@@ -145,6 +165,21 @@ type pairState struct {
 	done  string
 	last  string
 	typed string
+	link  string
+	named bool
+	name  string
+}
+
+const (
+	cameraHeight = 320
+	aimSide      = 240
+	aimMargin    = 40
+	aboveCamera  = 170
+)
+
+func scanSize(window float32) (camera, aim float32) {
+	camera = min(cameraHeight, max(window-aboveCamera, 160))
+	return camera, min(aimSide, camera-aimMargin)
 }
 
 func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
@@ -152,7 +187,6 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 	ps := &a.pair
 	ui.Scroll(c.Key("pair")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(16).Children(func() {
-			s.Txt(c, "On the machine, run tuios pair. Then point the camera at the code.", appui.Font{Size: 17, Line: 24, Weight: 400}, s.Text).Wrap()
 			if ps.done != "" {
 				ui.Column(c).Padding(16).Radius(16).Background(s.Raised).Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -166,16 +200,25 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 				}
 				return
 			}
+			if ps.named && !ps.busy {
+				a.nameAgain(c, s)
+				return
+			}
+			s.Txt(c, "On the machine, run tuios pair. Then point the camera at the code.", appui.Font{Size: 17, Line: 24, Weight: 400}, s.Text).Wrap()
 			if !ps.busy && a.Hooks.Scan != nil {
 				a.scanDrawn = true
-				ui.Box(c.Key("camera")).Height(320).Radius(24).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
+				_, h := c.Size()
+				camera, aim := scanSize(h)
+				ui.Box(c.Key("camera")).Label("Camera").Height(camera).Radius(24).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
 					a.Hooks.Scan(c, func(code string) {
 						if code != ps.last && !ps.busy {
 							ps.last = code
-							a.startPair(code)
+							a.startPair(code, "")
 						}
 					}).Fill()
-					ui.Box(c).Absolute().Top(60).Left(60).Right(60).Bottom(60).Radius(20).Border(2, ui.RGBA(255, 255, 255, 0.8))
+					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
+						ui.Box(c.Key("aim")).Size(aim, aim).Radius(20).Border(2, ui.RGBA(255, 255, 255, 0.8)).Label("Aim here")
+					})
 				})
 			}
 			if ps.step != "" {
@@ -183,6 +226,9 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 			}
 			if ps.err != "" {
 				s.Txt(c, ps.err, s.Type.RowLine, s.Err).Wrap()
+				if s.Pill(c.Key("retry"), "Try again", btnPrimary, 48).AlignSelf(ui.Start).Clicked() {
+					a.startPair(ps.link, ps.name)
+				}
 			}
 			s.Txt(c, "Or paste the link that tuios pair shows.", s.Type.Meta, s.Text3)
 			ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -192,7 +238,7 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 					Icon(c, "arrow-right", 20, s.Text2)
 				}).Clicked()
 				if (in.Submitted() || go1) && strings.TrimSpace(ps.typed) != "" && !ps.busy {
-					a.startPair(ps.typed)
+					a.startPair(ps.typed, "")
 				}
 			})
 			if s.Pill(c.Key("addr"), "Type an address instead", btnGhost, 44).Clicked() {
@@ -202,13 +248,30 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 	})
 }
 
-func (a *App) startPair(link string) {
+func (a *App) nameAgain(c *ui.Context, s *Style) {
 	ps := &a.pair
-	ps.busy, ps.err, ps.step = true, "", "Sending this phone's key to the machine."
+	s.Txt(c, ps.err, s.Type.RowLine, s.Err).Wrap()
+	a.input(c, s, "Name of this device", &ps.name, "tablet", ui.KeyboardDefault)
+	ui.Row(c).Gap(12).Wrap().Children(func() {
+		name := DeviceName(ps.name)
+		if s.Pill(c.Key("again"), "Try again", btnPrimary, 48).Disabled(name == "").Clicked() {
+			a.startPair(ps.link, name)
+		}
+		if s.Pill(c.Key("other"), "Use another code", btnSecondary, 48).Clicked() {
+			*ps = pairState{}
+		}
+	})
+	s.Txt(c, "The code still works. You do not need to run tuios pair again.", s.Type.Meta, s.Text3).Wrap()
+}
+
+func (a *App) startPair(link, name string) {
+	ps := &a.pair
+	ps.busy, ps.err, ps.step = true, "", "Sending the key of this device to the machine."
+	ps.link, ps.last, ps.name = link, link, name
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 		defer cancel()
-		err := a.B.Pair(ctx, strings.TrimSpace(link), func(step string) {
+		err := a.B.Pair(ctx, strings.TrimSpace(link), name, func(step string) {
 			a.pending <- func() { ps.step = step }
 			a.redraw()
 		})
@@ -216,11 +279,16 @@ func (a *App) startPair(link string) {
 			ps.busy = false
 			if err != nil {
 				ps.err, ps.step = err.Error(), ""
-				ps.last = ""
+				if ps.named = errors.Is(err, ErrNameInUse); ps.named {
+					if name == "" {
+						name = a.B.DeviceName()
+					}
+					ps.name = name + "-2"
+				}
 				return
 			}
 			ps.done = "The machine is paired."
-			ps.step = ""
+			ps.step, ps.named = "", false
 			a.askNotify()
 		}
 		a.redraw()

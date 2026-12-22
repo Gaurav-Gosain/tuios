@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,6 +37,67 @@ type saved struct {
 	HostKey string `json:"host_key,omitempty"`
 	TRPAddr string `json:"trp_addr,omitempty"`
 	TRPPin  string `json:"trp_pin,omitempty"`
+
+	Addrs []string `json:"addrs,omitempty"`
+}
+
+func (m saved) sshAddrs() []string {
+	if trpclient.IsURI(m.Addr) {
+		return nil
+	}
+	return dial.First(m.Addr, m.Addrs)
+}
+
+func (m saved) trpAddrs() []string {
+	if m.TRPAddr == "" {
+		return nil
+	}
+	_, port, err := net.SplitHostPort(m.TRPAddr)
+	if err != nil {
+		return []string{m.TRPAddr}
+	}
+	var out []string
+	for _, a := range m.sshAddrs() {
+		if host, _, err := net.SplitHostPort(a); err == nil {
+			out = append(out, net.JoinHostPort(host, port))
+		}
+	}
+	if len(out) == 0 || !slices.Contains(out, m.TRPAddr) {
+		out = append(out, m.TRPAddr)
+	}
+	return out
+}
+
+func (m saved) used(addr string) saved {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return m
+	}
+	for _, a := range m.sshAddrs() {
+		if h, _, err := net.SplitHostPort(a); err == nil && h == host {
+			m.Addrs = dial.First(a, m.sshAddrs())
+			m.Addr = a
+			break
+		}
+	}
+	return m
+}
+
+func (m saved) advice(f dial.Fault) string {
+	switch f {
+	case dial.FaultUnreachable:
+		if slices.ContainsFunc(append(m.sshAddrs(), m.TRPAddr), dial.OnTailnet) {
+			return "Turn on Tailscale on this device, or join the same Wi-Fi network as " + m.Name + "."
+		}
+		return "Join the same Wi-Fi network as " + m.Name + ". Check that " + m.Name + " is on."
+	case dial.FaultRefused:
+		return "A machine answers, but it takes no SSH connections. Turn on SSH (Remote Login on a Mac) on " + m.Name + "."
+	case dial.FaultHostKey:
+		return "Another machine answers at this address, or " + m.Name + " has a new host key. Join its network, or pair it again."
+	case dial.FaultAuth:
+		return m.Name + " does not accept the key of this device. Pair the machine again."
+	}
+	return ""
 }
 
 type backend struct {
@@ -45,6 +107,7 @@ type backend struct {
 	changed func()
 
 	mu    sync.Mutex
+	model string
 	conns []*conn
 	facts phone.Snapshot
 
@@ -361,35 +424,95 @@ func (b *backend) kickPanes() {
 	}
 }
 
-func (b *backend) Pair(ctx context.Context, link string, progress func(string)) error {
+func (b *backend) Pair(ctx context.Context, link, name string, progress func(string)) error {
 	l, err := pairclient.Parse(link)
 	if err != nil {
 		return errors.New("This is not a code from tuios pair.")
 	}
 	progress("Check that the machine shows the code " + l.Check(b.pub) + ", then wait.")
-	res, err := l.Pair(ctx, deviceName(), b.pub)
+	if name = phone.DeviceName(name); name == "" {
+		name = b.DeviceName()
+	}
+	res, err := l.Pair(ctx, name, b.pub)
 	if err != nil {
-		return err
+		return pairError(l, err)
 	}
-	addr := ""
-	if len(res.SSH) > 0 {
-		addr = res.SSH[0]
+	var addrs []string
+	for _, a := range res.SSH {
+		if _, _, err := net.SplitHostPort(a); err != nil {
+			a = net.JoinHostPort(a, "22")
+		}
+		addrs = append(addrs, a)
 	}
-	if _, _, err := net.SplitHostPort(addr); err != nil && addr != "" {
-		addr = net.JoinHostPort(addr, "22")
+	addrs = dial.First("", addrs)
+	if len(addrs) == 0 {
+		return errors.New(l.Machine + " sent no address. Connect it to a network, then run tuios pair again.")
 	}
 	cmd, _, _ := strings.Cut(res.Command, " ")
-	m := saved{Name: l.Machine, Addr: addr, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
+	m := saved{Name: l.Machine, Addr: addrs[0], Addrs: addrs, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
 	progress("Paired. Connecting to " + m.Name + ".")
 	b.add(m)
 	return nil
 }
 
-func deviceName() string {
+func pairError(l pairclient.Link, err error) error {
+	if refused, ok := errors.AsType[*pairclient.Error](err); ok {
+		if refused.Status == http.StatusConflict && strings.HasPrefix(refused.Text, "The name ") {
+			return phone.ErrNameInUse
+		}
+		return err
+	}
+	log.Printf("pair: %v", err)
+	if errors.Is(err, context.Canceled) {
+		return errors.New("Pairing is stopped.")
+	}
+	m := saved{Name: l.Machine, Addrs: l.PairAddrs}
+	if advice := m.advice(dial.FaultOf(err)); advice != "" && dial.FaultOf(err) == dial.FaultUnreachable {
+		return errors.New("The app cannot reach " + l.Machine + ". " + advice)
+	}
+	return errors.New("The code does not work any more. Run tuios pair on " + l.Machine + " again.")
+}
+
+func (b *backend) DeviceName() string {
 	if v := os.Getenv("TUIOS_MOBILE_DEVICE"); v != "" {
 		return v
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n := phone.DeviceName(b.model); n != "" {
+		return n
+	}
 	return "phone"
+}
+
+func (b *backend) setModel(model string) {
+	b.mu.Lock()
+	b.model = model
+	b.mu.Unlock()
+}
+
+func (b *backend) Retry(machine string) {
+	c, err := b.conn(machine)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	c.advice = ""
+	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
+	c.mu.Unlock()
+	c.retry()
+	b.changed()
+}
+
+func (b *backend) networkChanged() {
+	b.mu.Lock()
+	conns := slices.Clone(b.conns)
+	b.mu.Unlock()
+	log.Printf("the network changed: links checked")
+	for _, c := range conns {
+		c.retry()
+	}
+	b.kickPanes()
 }
 
 func (b *backend) add(m saved) *conn {
@@ -425,7 +548,7 @@ func (b *backend) keptPin(addr string) string {
 var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the machine to see the pin.")
 
 func (b *backend) Add(ctx context.Context, addr, user string) error {
-	m := saved{Addr: addr, User: user, Device: deviceName()}
+	m := saved{Addr: addr, User: user, Device: b.DeviceName()}
 	if trpclient.IsURI(addr) {
 		t, err := trpclient.ParseURI(addr)
 		if err != nil {
@@ -454,8 +577,11 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 		if r, _ := c.live(); r != nil {
 			return nil
 		}
-		if st := c.machine().Status; st.State == dc.TransportDown && st.Text != "" {
-			return errors.New(st.Text)
+		if m := c.machine(); m.Status.State == dc.TransportDown && m.Status.Text != "" {
+			if m.Advice != "" {
+				return errors.New(m.Status.Text + ". " + m.Advice)
+			}
+			return errors.New(m.Status.Text)
 		}
 		select {
 		case <-ctx.Done():
@@ -582,6 +708,8 @@ func (b *backend) resumeLocked() bool {
 type conn struct {
 	b      *backend
 	cancel context.CancelFunc
+	kick   chan struct{}
+	moved  chan struct{}
 
 	mu     sync.Mutex
 	m      saved
@@ -590,11 +718,12 @@ type conn struct {
 	model  *appui.Model
 	via    string
 	status dc.TransportStatus
+	advice string
 }
 
 func (b *backend) start(m saved) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{b: b, m: m, cancel: cancel, status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
+	c := &conn{b: b, m: m, cancel: cancel, kick: make(chan struct{}, 1), moved: make(chan struct{}, 1), status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
 	go c.run(ctx)
 	return c
 }
@@ -631,17 +760,34 @@ func (c *conn) retry() {
 	c.mu.Lock()
 	t := c.t
 	c.mu.Unlock()
-	if r, ok := t.(interface{ Retry() }); ok {
-		r.Retry()
+	switch t := t.(type) {
+	case nil:
+		poke(c.kick)
+	case interface{ Retry() }:
+		t.Retry()
+	case interface{ Reconnect() }:
+		t.Reconnect()
+	}
+}
+
+func poke(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
 	}
 }
 
 func (c *conn) machine() phone.Machine {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m := phone.Machine{Name: c.m.Name, Addr: c.m.Addr, Via: c.via, Status: c.status}
+	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice}
 	if c.t != nil {
-		m.Status = c.t.Status()
+		m.Status, m.Advice = c.t.Status(), ""
+		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
+			if m.Advice = c.m.advice(dial.FaultOf(link.Err())); m.Advice != "" {
+				m.Status.Text = "Not connected"
+			}
+		}
 	}
 	if c.model != nil {
 		m.State = c.model.State()
@@ -649,63 +795,188 @@ func (c *conn) machine() phone.Machine {
 			m.Status.State = dc.TransportConnecting
 		}
 	}
-	if m.Addr == "" {
-		m.Addr = "tuios://" + c.m.TRPAddr
+	if len(m.Addrs) == 0 {
+		m.Addrs = []string{"tuios://" + c.m.TRPAddr}
+	}
+	if m.Up() {
+		m.Via, m.Addr = c.via, c.m.Addr
+		if c.via != "SSH" {
+			m.Addr = c.m.TRPAddr
+		}
 	}
 	return m
 }
 
-func (c *conn) setStatus(st dc.TransportState, text, detail string) {
+func (c *conn) failed(err error, detail string) {
 	c.mu.Lock()
-	c.status = dc.TransportStatus{Name: c.m.Name, State: st, Text: text, Detail: detail}
+	text := "Not connected"
+	c.advice = c.m.advice(dial.FaultOf(err))
+	if c.advice == "" {
+		text += ": " + err.Error()
+	} else if detail == "" {
+		detail = err.Error()
+	}
+	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportDown, Text: text, Detail: detail}
 	c.mu.Unlock()
 	c.b.changed()
+}
+
+func (c *conn) use(addr string) {
+	if addr == "" {
+		return
+	}
+	c.mu.Lock()
+	old := c.m
+	c.m = c.m.used(addr)
+	if c.via != "SSH" {
+		c.m.TRPAddr = addr
+	}
+	same := c.m.Addr == old.Addr && c.m.TRPAddr == old.TRPAddr
+	name := c.m.Name
+	c.mu.Unlock()
+	if !same {
+		log.Printf("%s: connected at %s", name, addr)
+		c.b.save()
+	}
 }
 
 func (c *conn) run(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
-		t, via, err := c.dial(ctx)
+		t, via, addr, err := c.dial(ctx)
 		if err == nil {
 			r := dc.NewRemote(t, appVersion)
-			model := appui.NewModel(r, c.b.changed)
+			model := appui.NewModel(r, func() {
+				poke(c.moved)
+				c.b.changed()
+			})
 			if err = model.Refresh(); err == nil {
+				if link, ok := t.(*dial.SSHLink); ok {
+					addr = link.Addr()
+				}
 				c.mu.Lock()
-				c.t, c.r, c.model, c.via = t, r, model, via
+				c.t, c.r, c.model, c.via, c.advice = t, r, model, via, ""
 				c.mu.Unlock()
+				c.use(addr)
 				c.b.changed()
 				c.b.kickPanes()
 				if via == "SSH" {
 					go c.learnTRP(r)
 				}
-				model.Watch(ctx)
-				return
+				c.follow(ctx, t, model)
+				wait = time.Second
+				continue
 			}
 			detail := t.Status().Detail
+			if link, ok := t.(*dial.SSHLink); ok && link.Err() != nil {
+				err = link.Err()
+			}
 			_ = t.Close()
-			c.setStatus(dc.TransportDown, "Not connected: "+err.Error(), detail)
+			c.failed(err, detail)
 		} else {
-			c.setStatus(dc.TransportDown, "Not connected: "+err.Error(), "")
+			c.failed(err, "")
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
+		if c.rest(ctx, wait) {
+			wait = time.Second
+		} else {
+			wait = min(wait*2, 30*time.Second)
 		}
-		wait = min(wait*2, 30*time.Second)
 	}
 }
 
-func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
+const (
+	routeCheck = 3 * time.Second
+	moveAfter  = 9 * time.Second
+)
+
+func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
+	addrs := c.saved().sshAddrs()
+	route := dial.Route(addrs)
+	end := time.After(wait)
+	tick := time.NewTicker(routeCheck)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-end:
+			return false
+		case <-c.kick:
+			return true
+		case <-tick.C:
+			if dial.Route(addrs) != route {
+				return true
+			}
+		}
+	}
+}
+
+func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		model.Watch(wctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	link, overSSH := t.(*dial.SSHLink)
+	addrs := c.saved().sshAddrs()
+	var tick <-chan time.Time
+	var route string
+	var down time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.moved:
+			switch up := t.Status().State == dc.TransportUp; {
+			case up:
+				tick = nil
+				if overSSH {
+					c.use(link.Addr())
+				}
+			case tick == nil:
+				route, down = dial.Route(addrs), time.Now()
+				tick = time.After(routeCheck)
+			}
+		case <-tick:
+			if t.Status().State == dc.TransportUp {
+				tick = nil
+				continue
+			}
+			tick = time.After(routeCheck)
+			if now := dial.Route(addrs); now != route {
+				route = now
+				c.retry()
+			}
+			if !overSSH && time.Since(down) >= moveAfter {
+				c.mu.Lock()
+				c.t, c.r = nil, nil
+				c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
+				c.mu.Unlock()
+				_ = t.Close()
+				return
+			}
+		}
+	}
+}
+
+func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err error) {
 	m := c.saved()
 	var trpErr error
 	if m.TRPAddr != "" && m.TRPPin != "" {
 		pin, err := transport.ParsePin(m.TRPPin)
 		if err == nil {
 			dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			cl, derr := trpclient.Dial(dctx, trpclient.Options{Addr: m.TRPAddr, Pin: pin, Signers: []ssh.Signer{c.b.signer}, Build: appVersion})
+			cl, at, derr := dial.Race(dctx, m.trpAddrs(), dial.Stagger, func(ctx context.Context, addr string) (*trpclient.Client, error) {
+				return trpclient.Dial(ctx, trpclient.Options{Addr: addr, Pin: pin, Signers: []ssh.Signer{c.b.signer}, Build: appVersion})
+			}, func(cl *trpclient.Client) { _ = cl.Close() })
 			cancel()
 			if derr == nil {
-				return cl, "tuios://", nil
+				return cl, "tuios://", at, nil
 			}
 			trpErr = derr
 			log.Printf("%s: tuios:// did not connect, so ssh: %v", m.Name, derr)
@@ -715,17 +986,17 @@ func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
 		if trpErr == nil {
 			trpErr = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
 		}
-		return nil, "", trpErr
+		return nil, "", "", trpErr
 	}
 	link, err := dial.NewSSHLink(dial.SSHConfig{
-		Addr: m.Addr, User: m.User, Command: m.Command, Device: m.Device,
+		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
 		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: filepath.Join(c.b.dir, "known_host-"+m.Name),
 		ClientVersion: appVersion,
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	return link, "SSH", nil
+	return link, "SSH", "", nil
 }
 
 func (c *conn) learnTRP(r *dc.Remote) {
