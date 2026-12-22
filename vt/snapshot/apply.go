@@ -89,11 +89,7 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreSavedCursor(true, savedCursorFromWire(t, *sc))
 	}
 
-	skip := 0
-	if have := t.ScrollbackLen(); have > 0 {
-		missing := state.ScrollbackLen - have
-		skip = packedRowCount(state.PackedScrollback) - max(missing, 0)
-	}
+	skip := scrollbackHeld(t, state)
 	if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
 		if y >= skip {
 			t.PushScrollbackLine(packedLine(row, styles, make(uv.Line, len(row))))
@@ -168,6 +164,25 @@ func Apply(t vt.Terminal, state *State) error {
 		}
 	}
 	return errors.Join(dropped...)
+}
+
+func scrollbackHeld(t vt.Terminal, state *State) int {
+	have := t.ScrollbackLen()
+	if have == 0 {
+		return 0
+	}
+	sent := packedRowCount(state.PackedScrollback)
+	base, ok := t.ScrollbackBase()
+	held, end := base+int64(have), state.ScrollbackBase+int64(state.ScrollbackLen)
+	if !ok || !state.ScrollbackNumbered || held > end {
+		return sent - max(state.ScrollbackLen-have, 0)
+	}
+	first := end - int64(sent)
+	if held < first || held <= state.ScrollbackBase {
+		t.ClearScrollback()
+		return 0
+	}
+	return int(held - first)
 }
 
 type wireStyle struct {

@@ -95,6 +95,8 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.events.restore(m.Daemon.Events)
 	d.agents.restore(m.Daemon.Mail)
 	d.restoreHolds(m.Daemon.Holds)
+	d.queue.restore(m.Daemon.Queue)
+	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
 	listeners := map[string]net.Listener{}
 	var inherited []*os.File
@@ -199,6 +201,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.serve()
 	d.plugins.refreshDock()
 	d.resumeDelegations()
+	d.resumeQueues()
 	d.restoreMailWakes(m.Daemon.MailWakes)
 	state := "upgraded"
 	if stats.Fallback {

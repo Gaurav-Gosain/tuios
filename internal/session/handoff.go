@@ -191,6 +191,9 @@ func (r *handoffRun) prepare() error {
 	d.pauseAccepting()
 	r.undo = append(r.undo, d.resumeAccepting)
 
+	r.undo = append(r.undo, func() { d.queue.open(d) })
+	d.queue.shut(queueTypingWait)
+
 	d.verifies.hold(verifyWaitDelay + time.Second)
 	r.undo = append(r.undo, func() {
 		d.verifies.release()
@@ -416,6 +419,8 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Stats:        r.stats,
 		FarHolds:     d.remoteHolds.far(),
 		Holds:        d.holds.handoffState(),
+		Queue:        d.queue.handoffState(),
+		Buffers:      d.handoffBuffers(),
 	}
 	if dr.FallbackFD >= 0 {
 		r.fds = append(r.fds, dr.FallbackFD)

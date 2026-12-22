@@ -836,7 +836,7 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 		"client":   opts.ClientName,
 		"version":  opts.ClientVersion,
 		"protocol": opts.VerbProtocol,
-	})
+	}, nil)
 	if err != nil {
 		var rerr *RemoteError
 		switch {
@@ -890,31 +890,40 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 }
 
 func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessage, error) {
-	l.mu.Lock()
-	c, status, reason := l.ctrl, l.status, l.reason
-	l.mu.Unlock()
-	if c == nil {
-		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
-	}
-
 	callCtx, cancel := context.WithTimeout(ctx, l.opts.CallTimeout)
 	defer cancel()
-	raw, err := c.call(callCtx, verb, params)
-	if err == nil {
+	var last *caller
+	for {
 		l.mu.Lock()
-		l.ctrlFailures = 0
+		c, status, reason := l.ctrl, l.status, l.reason
 		l.mu.Unlock()
-		return raw, nil
+		if c == nil {
+			return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
+		}
+		if c == last {
+			return nil, ErrStreamClosed
+		}
+		raw, err := c.call(callCtx, verb, params, func(err error) {
+			if errors.Is(err, context.Canceled) {
+				l.replaceControlStream(c)
+				return
+			}
+			l.controlStreamFailed(c)
+		})
+		if err == nil {
+			l.mu.Lock()
+			l.ctrlFailures = 0
+			l.mu.Unlock()
+			return raw, nil
+		}
+		if !errors.Is(err, errCallNotSent) {
+			return raw, err
+		}
+		if cerr := callCtx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		last = c
 	}
-	var remote *RemoteError
-	switch {
-	case errors.As(err, &remote):
-	case errors.Is(err, context.Canceled):
-		l.replaceControlStream(c)
-	default:
-		l.controlStreamFailed(c)
-	}
-	return raw, err
 }
 
 func (l *link) replaceControlStream(failed *caller) bool {

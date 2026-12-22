@@ -202,7 +202,7 @@ func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration)
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		at := time.Now()
-		raw, err := p.c.call(callCtx, "hello", nil)
+		raw, err := p.c.call(callCtx, "hello", nil, nil)
 		var remote *RemoteError
 		if err == nil || errors.As(err, &remote) {
 			a := pingAnswer{ok: true, rtt: time.Since(at)}

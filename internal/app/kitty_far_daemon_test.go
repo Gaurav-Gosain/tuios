@@ -44,7 +44,10 @@ func TestFarDaemonPaneCannotNameALocalFile(t *testing.T) {
 			path := base64.StdEncoding.EncodeToString([]byte(secretFile(t, dir, "picture")))
 			r.m.KittyPassthrough = kp
 			r.m.setupKittyPassthrough(w)
-			if _, err := fmt.Fprintf(w.Terminal, "\x1b_Ga=T,t=f,f=32,s=2,v=2,i=7,q=2;%s\x1b\\", path); err != nil {
+			w.LockIO()
+			_, err := fmt.Fprintf(w.Terminal, "\x1b_Ga=T,t=f,f=32,s=2,v=2,i=7,q=2;%s\x1b\\", path)
+			w.UnlockIO()
+			if err != nil {
 				t.Fatal(err)
 			}
 			if data := kp.FlushPending(); len(data) > 0 {

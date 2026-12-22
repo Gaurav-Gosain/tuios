@@ -26,6 +26,7 @@ while IFS= read -r -n1 -d '' c; do
 	$'\r' | $'\n')
 		if [ "$(cat "$mode")" = take ]; then
 			sent="> $draft"
+			printf '%s\n' "$draft" >>"$mode.taken"
 			draft=""
 		fi
 		spin="✻ Brewing… (1s · ↑ 1.2k tokens)"
@@ -53,6 +54,11 @@ func newStallStage(t *testing.T, logName string) *stallStage {
 	t.Helper()
 	base := t.TempDir()
 	killDaemon(t, base)
+	return newStallStageAt(t, base, logName)
+}
+
+func newStallStageAt(t *testing.T, base, logName string) *stallStage {
+	t.Helper()
 	const session = "e2e-stall"
 	if out, err := tuiosCLI(t, base, "new", session, "--detach"); err != nil {
 		t.Fatalf("create session: %v\n%s", err, out)

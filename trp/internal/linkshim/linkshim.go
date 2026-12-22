@@ -59,6 +59,7 @@ type Shim struct {
 	udp *net.UDPConn
 	tcp net.Listener
 
+	dialErr  atomic.Pointer[error]
 	blockUDP atomic.Bool
 	blockAll atomic.Bool
 
@@ -108,6 +109,15 @@ func New(target string, up, down Profile, seed uint64) (*Shim, error) {
 
 // Addr is the host:port clients dial.
 func (s *Shim) Addr() string { return s.tcp.Addr().String() }
+
+// DialError is the last error the shim got when it opened a TCP connection to
+// the target. The client sees only a closed connection.
+func (s *Shim) DialError() error {
+	if err := s.dialErr.Load(); err != nil {
+		return *err
+	}
+	return nil
+}
 
 // BlockUDP drops every UDP packet in both directions while on, as a network
 // that blocks UDP does.
@@ -316,6 +326,7 @@ func (s *Shim) serveTCP() {
 		}
 		u, err := net.Dial("tcp", s.target)
 		if err != nil {
+			s.dialErr.Store(&err)
 			_ = c.Close()
 			continue
 		}

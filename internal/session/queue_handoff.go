@@ -1,0 +1,253 @@
+package session
+
+import (
+	"cmp"
+	"slices"
+	"time"
+)
+
+const queueTypingWait = 5 * time.Second
+
+type handoffQueue struct {
+	Seq   uint64              `json:"seq,omitempty"`
+	Panes []handoffQueuePane  `json:"panes,omitempty"`
+	Typed []handoffQueueTyped `json:"typed,omitempty"`
+}
+
+type handoffQueuePane struct {
+	Window  string              `json:"window"`
+	Session string              `json:"session"`
+	Entries []handoffQueueEntry `json:"entries"`
+}
+
+type handoffQueueEntry struct {
+	ID      string             `json:"id"`
+	Text    []byte             `json:"text,omitempty"`
+	By      string             `json:"by,omitempty"`
+	From    string             `json:"from,omitempty"`
+	Origin  handoffQueueOrigin `json:"origin"`
+	At      int64              `json:"at"`
+	Stalled bool               `json:"stalled,omitempty"`
+	Parts   []handoffQueuePart `json:"parts,omitempty"`
+	Size    int                `json:"size,omitempty"`
+	Typed   [][]byte           `json:"typed,omitempty"`
+}
+
+type handoffQueuePart struct {
+	Kind string `json:"kind"`
+	Text []byte `json:"text,omitempty"`
+	N    int    `json:"n,omitempty"`
+	Data []byte `json:"data,omitempty"`
+}
+
+type handoffQueueOrigin struct {
+	Kind    string `json:"kind"`
+	Window  string `json:"window,omitempty"`
+	Session string `json:"session,omitempty"`
+	Hosted  bool   `json:"hosted,omitempty"`
+	Outside bool   `json:"outside,omitempty"`
+	Peer    string `json:"peer,omitempty"`
+	Conn    string `json:"conn,omitempty"`
+}
+
+type handoffQueueTyped struct {
+	Window  string `json:"window"`
+	Session string `json:"session"`
+	At      int64  `json:"at"`
+}
+
+func (q *agentQueues) shut(wait time.Duration) {
+	q.mu.Lock()
+	q.closed = true
+	if q.typing == 0 {
+		q.mu.Unlock()
+		return
+	}
+	idle := make(chan struct{})
+	q.idle = idle
+	q.mu.Unlock()
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-idle:
+	case <-t.C:
+		LogError("Live upgrade: a queued message was still being typed after %s", wait)
+	}
+}
+
+func (q *agentQueues) open(d *Daemon) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed, q.idle = false, nil
+	q.armAllLocked(d)
+}
+
+func (q *agentQueues) armAllLocked(d *Daemon) {
+	for window, pq := range q.panes {
+		if !pq.delivering && len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
+			q.armLocked(d, window, pq, q.restFor())
+		}
+	}
+}
+
+func (q *agentQueues) typedLocked(e *queueEntry) {
+	if !e.typing {
+		return
+	}
+	e.typing = false
+	q.typing--
+	if q.typing == 0 && q.idle != nil {
+		close(q.idle)
+		q.idle = nil
+	}
+}
+
+func (q *agentQueues) submitted(e *queueEntry) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	e.submitted = time.Now().UnixNano()
+	q.typedLocked(e)
+}
+
+func (q *agentQueues) handoffState() handoffQueue {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := handoffQueue{Seq: q.seq}
+	stamps := make(map[string]typedStamp, len(q.typed))
+	for window, st := range q.typed {
+		stamps[window] = st
+	}
+	for window, pq := range q.panes {
+		rec := handoffQueuePane{Window: window, Session: pq.session}
+		for _, e := range pq.entries {
+			if e.submitted > 0 && e.state == queueDelivering {
+				stamps[window] = typedStamp{at: e.submitted, session: pq.session}
+				continue
+			}
+			if e.mailWake {
+				continue
+			}
+			rec.Entries = append(rec.Entries, e.handoffRecord())
+		}
+		if len(rec.Entries) > 0 {
+			out.Panes = append(out.Panes, rec)
+		}
+	}
+	for window, st := range stamps {
+		out.Typed = append(out.Typed, handoffQueueTyped{Window: window, Session: st.session, At: st.at})
+	}
+	slices.SortFunc(out.Panes, func(a, b handoffQueuePane) int { return cmp.Compare(a.Window, b.Window) })
+	slices.SortFunc(out.Typed, func(a, b handoffQueueTyped) int { return cmp.Compare(a.Window, b.Window) })
+	return out
+}
+
+func (e *queueEntry) handoffRecord() handoffQueueEntry {
+	o := e.origin
+	rec := handoffQueueEntry{
+		ID: e.id, Text: []byte(e.text), By: e.by, From: e.from, At: e.at, Size: e.size,
+		Stalled: e.state != queueWaiting,
+		Origin: handoffQueueOrigin{
+			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
+			Outside: o.outside, Peer: o.peer, Conn: o.conn,
+		},
+	}
+	for _, p := range e.parts {
+		rec.Parts = append(rec.Parts, handoffQueuePart{Kind: p.Kind, Text: []byte(p.Text), N: p.N, Data: p.Data})
+	}
+	for _, s := range e.typed {
+		rec.Typed = append(rec.Typed, []byte(s))
+	}
+	return rec
+}
+
+func (q *agentQueues) restore(in handoffQueue) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.seq = in.Seq
+	for _, st := range in.Typed {
+		q.stampLocked(st.Window, st.Session, st.At)
+	}
+	for _, rec := range in.Panes {
+		pq := &paneQueue{session: rec.Session}
+		for _, r := range rec.Entries {
+			o := r.Origin
+			e := &queueEntry{
+				id: r.ID, text: string(r.Text), by: r.By, from: r.From, at: r.At, size: r.Size, state: queueWaiting,
+				origin: queueOrigin{
+					kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
+					outside: o.Outside, peer: o.Peer, conn: o.Conn,
+				},
+			}
+			if r.Stalled {
+				e.state = queueStalled
+			}
+			for _, p := range r.Parts {
+				e.parts = append(e.parts, queuePart{Kind: p.Kind, Text: string(p.Text), N: p.N, Data: p.Data})
+			}
+			for _, s := range r.Typed {
+				e.typed = append(e.typed, string(s))
+			}
+			pq.entries = append(pq.entries, e)
+			pq.bytes += e.size
+			q.bytes += e.size
+			q.total.Add(1)
+		}
+		if len(pq.entries) == 0 {
+			continue
+		}
+		if q.panes == nil {
+			q.panes = make(map[string]*paneQueue)
+		}
+		q.panes[rec.Window] = pq
+	}
+}
+
+func (d *Daemon) resumeQueues() {
+	type stalledEntry struct {
+		window  string
+		e       *queueEntry
+		unwatch chan struct{}
+		at      int64
+	}
+	q := &d.queue
+	var gone, windows []string
+	var stalled []stalledEntry
+	q.mu.Lock()
+	for window := range q.panes {
+		windows = append(windows, window)
+	}
+	q.mu.Unlock()
+	for _, window := range windows {
+		if d.sessionHolding(window) == nil {
+			gone = append(gone, window)
+		}
+	}
+	for _, window := range gone {
+		q.dropWindow(window)
+	}
+	q.mu.Lock()
+	for window, pq := range q.panes {
+		if len(pq.entries) > 0 && pq.entries[0].state == queueStalled && pq.entries[0].unwatch == nil {
+			s := stalledEntry{window: window, e: pq.entries[0], unwatch: make(chan struct{}), at: q.typed[window].at}
+			s.e.unwatch = s.unwatch
+			stalled = append(stalled, s)
+		}
+	}
+	q.armAllLocked(d)
+	q.mu.Unlock()
+	for _, s := range stalled {
+		sess := d.sessionHolding(s.window)
+		if sess == nil {
+			continue
+		}
+		target, ok := findWindowState(sess.GetState(), s.window)
+		if !ok {
+			continue
+		}
+		gate := d.newPromptGate(sess, s.window)
+		gate.submittedAt = s.at
+		summary := d.attention.openQueueStalled(sess.Name(), target)
+		go d.watchStalledQueue(sess, s.window, s.e, s.unwatch, gate, summary)
+	}
+	d.publishQueued(windows...)
+}

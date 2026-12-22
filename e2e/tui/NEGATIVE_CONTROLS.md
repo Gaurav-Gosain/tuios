@@ -10715,6 +10715,20 @@ Run on 2026-12-22 on Linux amd64, 3 runs of 3.
 
 The gate now stops the requests of `TestSelfExecFreezesPaneDuringHandoff` and `TestHandoffHoldsHooks/exec` before they reach a pane or a hook, so those tests no longer reach the controls above that cut the pane freeze, the colour hold and the hook hold. The put-back halves run the same calls after the put-back.
 
+### Queued messages and paste buffers over a handoff
+
+- `TestDaemonUpgradeKeepsQueuedMessages`: two messages wait for a working agent. After a handoff the new image lists the same messages, gives a third one a new id, and types each once as the agent rests. Then five handoffs start at different moments of the typing of a message, and the agent takes each message one time.
+- `TestDaemonUpgradeKeepsAStalledMessage`: a message the agent left in its input box is still stalled in the new image, is not typed again, and leaves the queue when the agent takes it.
+- `TestDaemonUpgradeKeepsPasteBuffers`: automatic, named and binary paste buffers are the same after a handoff, and the next automatic buffer gets a new number.
+
+Run on 2026-12-22 on Linux amd64.
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| The queue is not restored | `d.queue.restore` cut from `adopt` | both: "the new daemon lists []" and "the new daemon does not list the stalled message" | **caught** |
+| The buffers are not restored | `d.restoreBuffers` cut from `adopt` | `TestDaemonUpgradeKeepsPasteBuffers`: "the new daemon lists" no buffer | **caught** |
+| A message sent just before the handoff is carried as waiting | `agentQueues.handoffState` does not look at `submitted` | `TestDaemonUpgradeKeepsQueuedMessages`: "the queue is empty" times out | **caught** |
+
 ### An upgrade runs the binary it checked
 
 - `TestDaemonUpgradeRunsTheFileItChecked` (Linux): a folder `race/` holds a tuios copy at `race/next/tuios` and, at `race/alt/tuios`, a script anyone can write that appends to a marker outside `race/` and then runs another tuios copy. `test-handoff`'s test-only `swap_in_window` and `swap_after_check` swap `race/next` and `race/alt` inside the exec window and right after the preflight's check. Each case first checks the swap happened. "exec": the new image answers with the same pid, the probe pane keeps its process, `/proc/<pid>/comm` reads `tuios`, the marker does not exist, and the new daemon holds no O_PATH descriptor of the checked file (its read-only fallback descriptor of the same file is expected). "preflight": once the commit has settled, the marker does not exist, the daemon keeps its pid and image, and it holds neither file.

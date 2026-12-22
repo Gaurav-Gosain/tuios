@@ -25,8 +25,9 @@
 //
 // The daemon holds one store, so every client and every session can share the
 // buffers, as tmux's server does. A client with no daemon behind it holds its
-// own. Nothing is written to disk: buffers often hold what a person copied
-// out of a terminal, which includes secrets, and they end with the process.
+// own. No buffer is in a file that has a name: buffers often hold what a person
+// copied out of a terminal, which includes secrets. They end with the process,
+// except that a live upgrade hands them to the next image of the daemon.
 package pastebuf
 
 import (
@@ -34,6 +35,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -156,6 +158,26 @@ func (s *Store) Limits() (limit, maxBytes int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.limit, s.maxBytes
+}
+
+// State returns every buffer, newest first, and the number of the next
+// automatic name, for a daemon that hands its buffers to its next image.
+func (s *Store) State() (bufs []Buffer, next int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.bufs), s.next
+}
+
+// Restore puts the buffers of a State call in an empty store. The limits of
+// this store apply.
+func (s *Store) Restore(bufs []Buffer, next int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bufs, s.next, s.bytes = slices.Clone(bufs), next, 0
+	for _, b := range bufs {
+		s.bytes += len(b.Data)
+	}
+	s.trim()
 }
 
 func (s *Store) trim() int {

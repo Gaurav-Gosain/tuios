@@ -136,8 +136,7 @@ type TUIClient struct {
 	rig         atomic.Bool
 
 	pushMu     sync.Mutex
-	pushOrigin atomic.Pointer[string]
-	pushSeq    atomic.Uint64
+	pushRun    atomic.Pointer[pushRun]
 	appliedSeq atomic.Uint64
 
 	availableSessions []SessionInfo
@@ -548,32 +547,37 @@ func (c *TUIClient) attachMessage(name string, createNew bool, width, height int
 }
 
 func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
-	var payload AttachedPayload
-	if err := resp.ParsePayload(&payload); err != nil {
-		return nil, err
+	payload := resp.attached
+	if payload == nil {
+		payload = &AttachedPayload{}
+		if err := resp.ParsePayload(payload); err != nil {
+			return nil, err
+		}
+		c.noteAttached(payload)
 	}
 	c.sessionID = payload.SessionID
 	c.setSessionName(payload.SessionName)
 	c.humanNonce.Store(&payload.HumanNonce)
 	c.rig.Store(payload.Rig)
-	if !c.readLoopRunning {
-		c.attachGen.Store(attachCounter.Add(1))
-	}
-	c.startPushes()
-	c.appliedSeq.Store(stateSeq(payload.State))
 	if err := validateSessionState(payload.State); err != nil {
 		return nil, errfmt.Errorf("attach: the session state the daemon sent was refused: %w", err)
 	}
 	c.NoteSession(payload.SessionName)
-	c.multiClientMu.Lock()
-	c.sessionLayoutGen = 0
-	c.multiClientMu.Unlock()
-	c.noteSessionLayout(payload.Generation, payload.Reserve)
 	c.noteSizePolicy(payload.Policy)
 	c.sizedBy.Store(&sessionSizer{machine: payload.SizedBy, client: payload.SizedByClient, kind: payload.SizedByKind})
 	c.selfID.Store(&payload.ClientID)
 	c.attachClients.Store(int64(payload.ClientCount))
 	return payload.State, nil
+}
+
+func (c *TUIClient) noteAttached(payload *AttachedPayload) {
+	c.attachGen.Store(attachCounter.Add(1))
+	c.startPushes()
+	c.appliedSeq.Store(stateSeq(payload.State))
+	c.multiClientMu.Lock()
+	c.sessionLayoutGen = 0
+	c.multiClientMu.Unlock()
+	c.noteSessionLayout(payload.Generation, payload.Reserve)
 }
 
 type attachRefused struct {
@@ -1489,10 +1493,9 @@ func (c *TUIClient) sendNewWindow(payload *ExecuteCommandPayload) error {
 func (c *TUIClient) UpdateState(state *SessionState) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
-	if origin := c.pushOrigin.Load(); origin != nil {
-		state.PushOrigin, state.PushSeq = *origin, seq
-	}
+	run := c.pushes()
+	seq := run.seq.Load() + 1
+	state.PushOrigin, state.PushSeq = run.origin, seq
 	msg, err := NewMessage(MsgUpdateState, state)
 	if err != nil {
 		return err
@@ -1503,7 +1506,7 @@ func (c *TUIClient) UpdateState(state *SessionState) error {
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }
 
@@ -1520,11 +1523,10 @@ func (c *TUIClient) UpdateState(state *SessionState) error {
 func (c *TUIClient) SendLayoutTree(ws int, tree *SerializedBSPTree, leaves map[int]string, base int) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
+	run := c.pushes()
+	seq := run.seq.Load() + 1
 	p := &LayoutTreePayload{PushSeq: seq, Workspace: ws, Tree: tree, Leaves: leaves, BaseVersion: base}
-	if origin := c.pushOrigin.Load(); origin != nil {
-		p.PushOrigin = *origin
-	}
+	p.PushOrigin = run.origin
 	msg, err := NewMessage(MsgLayoutTree, p)
 	if err != nil {
 		return err
@@ -1535,7 +1537,7 @@ func (c *TUIClient) SendLayoutTree(ws int, tree *SerializedBSPTree, leaves map[i
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }
 
@@ -1545,10 +1547,20 @@ func (c *TUIClient) startPushes() {
 	if _, err := rand.Read(raw[:]); err == nil {
 		origin = hex.EncodeToString(raw[:])
 	}
-	c.pushMu.Lock()
-	defer c.pushMu.Unlock()
-	c.pushOrigin.Store(&origin)
-	c.pushSeq.Store(0)
+	c.pushRun.Store(&pushRun{origin: origin})
+}
+
+type pushRun struct {
+	origin string
+	seq    atomic.Uint64
+}
+
+func (c *TUIClient) pushes() *pushRun {
+	if run := c.pushRun.Load(); run != nil {
+		return run
+	}
+	c.pushRun.CompareAndSwap(nil, &pushRun{})
+	return c.pushRun.Load()
 }
 
 var attachCounter atomic.Uint64
@@ -1629,11 +1641,11 @@ func (c *TUIClient) PredatesOwnPush(state *SessionState) bool {
 	if state == nil || (state.PushSeen == nil && !state.PushTable) {
 		return false
 	}
-	origin := c.pushOrigin.Load()
-	if origin == nil || *origin == "" {
+	run := c.pushes()
+	if run.origin == "" {
 		return false
 	}
-	return state.PushSeen[*origin] < c.pushSeq.Load()
+	return state.PushSeen[run.origin] < run.seq.Load()
 }
 
 // KillSession terminates the currently attached session.
@@ -2693,7 +2705,11 @@ func (c *TUIClient) routeReply(msg *Message) replyRoute {
 		delete(c.pendingResponses, msg.Type)
 	}
 	if msg.Type == MsgAttached {
-		c.attachGen.Store(attachCounter.Add(1))
+		payload := &AttachedPayload{}
+		if err := msg.ParsePayload(payload); err == nil {
+			msg.attached = payload
+			c.noteAttached(payload)
+		}
 	}
 	select {
 	case p.ch <- msg:

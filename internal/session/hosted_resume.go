@@ -85,11 +85,11 @@ func (hp *hostedPane) replayFromLocked(from int64) ([]byte, bool) {
 	return hp.ring[from-start:], false
 }
 
-func (hp *hostedPane) resumeGap(offset int64) bool {
+func (hp *hostedPane) resumeFrom(offset int64) (start int64, gap bool) {
 	hp.out.Lock()
 	defer hp.out.Unlock()
-	_, gap := hp.replayFromLocked(offset)
-	return gap
+	replay, gap := hp.replayFromLocked(offset)
+	return hp.outSeq - int64(len(replay)), gap
 }
 
 func (hp *hostedPane) attach(c net.Conn, from int64) bool {

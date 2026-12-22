@@ -5135,7 +5135,7 @@ The watch ends early once the message leaves the queue.
 
 **What ends a queue.** It lives in the daemon's memory only. A daemon restart
 drops every queue, since the conversation a message was for ended with the
-process. A queue is also dropped when its pane closes, when the agent leaves
+process. A live upgrade (`tuios daemon upgrade`) keeps every queue. A queue is also dropped when its pane closes, when the agent leaves
 the pane (state `none`), and when its session ends, and a message a pane
 queued is dropped when that pane closes. A pane holds at most
 `[agents.queue] max` messages (8 by default), each at most 16 KiB of typed
