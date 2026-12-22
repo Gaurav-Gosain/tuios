@@ -153,18 +153,14 @@ func (a *App) view(c *ui.Context) {
 		a.winSeen = ws
 		c.AnimationFrame()
 	}
-	// Keep a readable terminal between the panels, including at larger font sizes.
 	cw, _ := a.fontCell(a.set.FontSize*c.Zoom(), a.displayScale())
 	minWork := 20*cw + 2*cardGap + 24
-	// Limit only the rendered widths. A saved wide sidebar must leave room
-	// for the workspace controls and a usable preview when the window shrinks.
 	limit := max(minSidebar, winW0-defaultSidebar-2*cardGap)
 	sidebarW := min(a.prefs.SidebarWidth, limit)
 	rightW := min(a.rightWidth(), limit)
 	tight := winW0 > 0 && winW0-sidebarW-rightW < max(minWork, minSidebar+2*cardGap)
 	a.leftCrowded = winW0 > 0 && (winW0 < narrowWindow || a.panesCrowded || tight)
 	if tight && a.leftForced && a.side.forced && !a.ck.open {
-		// The most recently opened sidebar takes the other one's place.
 		if a.sidebarSlide.to == 0 {
 			a.side.forced = false
 		} else {
@@ -204,7 +200,6 @@ func (a *App) view(c *ui.Context) {
 	rightPad := float32(math.Round(float64(cardGap * (1 - right/rightW))))
 	a.side.edge = rightPad
 	a.side.rowW = winW - a.chrome.sideW - right - a.chrome.mainPad - rightPad
-	// Clip the terminal behind an oversized sidebar instead of shrinking its PTY.
 	a.side.coverWidth = 0
 	if (a.side.rowW < minWork && (right > 0 || a.chrome.sideW > 0)) ||
 		(right > 0 && rightW < a.rightWidth()) ||

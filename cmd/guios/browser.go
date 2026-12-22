@@ -251,7 +251,6 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		strip, compact = a.stripRoom(c, s, p.ID)
 		pad = a.chrome.headerPad + strip
 	}
-	// Keep the input in the same focus scope when it moves below the buttons.
 	w, ok := a.motion.width[p.ID]
 	if !ok {
 		w = a.paneRef("card-" + p.ID).Bounds(c).W

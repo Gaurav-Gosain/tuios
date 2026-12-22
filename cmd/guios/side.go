@@ -184,7 +184,6 @@ func (a *App) closeView(s *proto.Session) {
 	a.closeViewThen(s, nil)
 }
 
-// Run the focus change only after any pending edits are resolved.
 func (a *App) closeViewThen(s *proto.Session, then func()) {
 	v := a.viewOf(s)
 	if v == nil {
@@ -316,7 +315,6 @@ func (a *App) drawerWidth(w float32) float32 {
 	if w <= 0 {
 		return sw
 	}
-	// A sliver of terminal beside a preview is neither readable nor useful.
 	if w < minSide+drawerPeek+paneGap {
 		return w
 	}

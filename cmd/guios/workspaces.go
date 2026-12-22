@@ -167,8 +167,6 @@ func (a *App) stageBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		if shown < 0.5 {
 			a.sidebarButtons(c, pal, bar, shown, s, false, false)
 		}
-		// Reserve the controls first. Long workspace names can scroll without
-		// pushing the panel button into the window controls.
 		room := max(0, a.side.rowW-a.chrome.headerPad-a.cornerW(true)-2*sp2)
 		tabs := float32(12)
 		for _, ws := range s.Workspaces {
