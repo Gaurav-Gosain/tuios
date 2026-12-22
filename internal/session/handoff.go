@@ -198,6 +198,11 @@ func (r *handoffRun) prepare() error {
 			d.resumeVerifies(sess)
 		}
 	})
+	d.plugins.runner.Pause()
+	if what := d.pipes.first(); what != "" {
+		d.plugins.runner.Resume()
+		return pipeRefusal(what)
+	}
 	d.plugins.stop()
 	d.fleet.stop()
 	if d.federation != nil {

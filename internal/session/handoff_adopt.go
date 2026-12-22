@@ -197,6 +197,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()
+	d.plugins.refreshDock()
 	d.resumeDelegations()
 	d.restoreMailWakes(m.Daemon.MailWakes)
 	state := "upgraded"

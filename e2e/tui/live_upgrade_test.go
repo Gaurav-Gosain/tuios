@@ -709,7 +709,7 @@ func TestDaemonUpgradeRefusesWhileHookOrPluginRuns(t *testing.T) {
 					t.Fatalf("plugins run: %v\n%s", err, out)
 				}
 			},
-			refuse: "a command of plugin e2e.slow is running",
+			refuse: "Plugin e2e.slow is running wait (sh)",
 			putBack: func(t *testing.T, base string) map[string]any {
 				bin := copyTuios(t)
 				_ = mustCall(t, base, "test-handoff", map[string]any{"binary": bin, "hold_ms": 1500})

@@ -61,14 +61,26 @@ var PluginReaper []string
 func newPluginHost(d *Daemon, cfg config.PluginsConfig) *pluginHost {
 	runner := herdrplugin.NewRunner()
 	runner.Reaper = PluginReaper
-	runner.Hold = func(pluginID string) (func(), bool) {
-		return d.pipes.tryHold("a command of plugin " + pluginID + " is running")
+	runner.Hold = func(j herdrplugin.Job) (func(), bool) {
+		if j.ActionID == "" {
+			switch j.Event {
+			case "startup", "pane.focused", "tab.focused", "workspace.focused":
+				return func() {}, true
+			}
+		}
+		command := filepath.Base(j.Command[0])
+		if j.ActionID != "" {
+			command = j.ActionID + " (" + command + ")"
+		}
+		return d.pipes.tryHold("Plugin " + j.Plugin.PluginID + " is running " + command)
 	}
-	return &pluginHost{
+	h := &pluginHost{
 		d: d, runner: runner,
 		enabled: slices.Clone(cfg.Enabled), dirs: slices.Clone(cfg.Dirs),
 		startedUp: map[string]bool{}, roots: map[string]string{}, panes: map[string]pluginPane{}, burst: map[string]int{},
 	}
+	h.eventSeq.Store(uint64(max(0, time.Now().UnixNano())))
+	return h
 }
 
 func (h *pluginHost) pluginDirs() herdrplugin.Dirs {
@@ -139,6 +151,7 @@ func (h *pluginHost) restart() {
 	h.mu.Unlock()
 	if running {
 		h.runStartups()
+		h.refreshDock()
 	}
 }
 
@@ -359,7 +372,7 @@ func (h *pluginHost) followEvents() {
 				tr = h.d.newHerdrTranslator()
 			}
 			for _, e := range tr.translate(ev) {
-				h.fireHooks(e)
+				h.fireHooks(e, false)
 			}
 		}
 	}
@@ -375,7 +388,20 @@ func (h *pluginHost) hooksOn() (on bool, fresh *herdrTranslator) {
 	return true, fresh
 }
 
-func (h *pluginHost) fireHooks(e herdrEvent) {
+func (h *pluginHost) refreshDock() {
+	h.mu.Lock()
+	enabled := len(h.enabled) > 0
+	h.mu.Unlock()
+	if !enabled {
+		return
+	}
+	ctx := h.d.pluginContextCurrent("pane.focused")
+	if ctx.FocusedPaneID != "" {
+		h.fireHooks(global("pane_focused", &herdrEventData{PaneID: ctx.FocusedPaneID, WorkspaceID: ctx.WorkspaceID}), true)
+	}
+}
+
+func (h *pluginHost) fireHooks(e herdrEvent, dockOnly bool) {
 	name := e.sub
 	if !slices.Contains(herdrplugin.HookEvents, name) {
 		return
@@ -385,7 +411,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 	built := false
 	seq := h.eventSeq.Add(1)
 	for _, ent := range h.entries(false) {
-		if !ent.Runnable() {
+		if !ent.Runnable() || dockOnly && len(ent.Plugin.Cells) == 0 {
 			continue
 		}
 		for _, hook := range ent.Plugin.Events {
