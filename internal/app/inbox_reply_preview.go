@@ -23,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 	"tuios.dev/shot/mosaic"
+	"tuios.dev/ui/kit"
 )
 
 const replyPreviewMax = 128
@@ -315,6 +316,7 @@ func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground 
 			margin = max((w+k.cols-1)/k.cols, (h+k.rows-1)/k.rows) + 1
 			wide := image.NewRGBA(image.Rect(0, 0, w+2*margin, h+2*margin))
 			draw.Draw(wide, image.Rect(margin, margin, margin+w, margin+h), dst, image.Point{}, draw.Src)
+			kit.RepeatEdge(wide, image.Rect(margin, margin, margin+w, margin+h))
 			dst = wide
 		}
 		var b bytes.Buffer
