@@ -480,6 +480,7 @@ func (c *copyImage) RGBA() *image.RGBA {
 	full := image.NewRGBA(c.Bounds())
 	if n == 1 {
 		draw.Draw(full, image.Rect(m, m, m+c.w, m+c.h), c.pic, c.part.Min, draw.Src)
+		RepeatEdge(full, image.Rect(m, m, m+c.w, m+c.h))
 		return full
 	}
 	band := image.NewRGBA(image.Rect(0, 0, c.w*n, n))
@@ -499,6 +500,7 @@ func (c *copyImage) RGBA() *image.RGBA {
 			}
 		}
 	}
+	RepeatEdge(full, image.Rect(m, m, m+c.w, m+c.h))
 	return full
 }
 

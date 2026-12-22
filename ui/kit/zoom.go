@@ -220,6 +220,36 @@ type ZoomPlace struct {
 	Src image.Rectangle
 }
 
+// RepeatEdge copies the outer pixels of r one pixel outward. Some terminals
+// smooth a scaled picture over the edge of its source rectangle, so a copy
+// with a clear margin needs this to keep the edges of the picture sharp.
+func RepeatEdge(img *image.RGBA, r image.Rectangle) {
+	r = r.Intersect(img.Rect)
+	if r.Empty() {
+		return
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		if r.Min.X > img.Rect.Min.X {
+			i := img.PixOffset(r.Min.X, y)
+			copy(img.Pix[i-4:i], img.Pix[i:i+4])
+		}
+		if r.Max.X < img.Rect.Max.X {
+			i := img.PixOffset(r.Max.X-1, y)
+			copy(img.Pix[i+4:i+8], img.Pix[i:i+4])
+		}
+	}
+	x0, x1 := max(r.Min.X-1, img.Rect.Min.X), min(r.Max.X+1, img.Rect.Max.X)
+	row := func(to, from int) {
+		copy(img.Pix[img.PixOffset(x0, to):][:(x1-x0)*4], img.Pix[img.PixOffset(x0, from):][:(x1-x0)*4])
+	}
+	if r.Min.Y > img.Rect.Min.Y {
+		row(r.Min.Y-1, r.Min.Y)
+	}
+	if r.Max.Y < img.Rect.Max.Y {
+		row(r.Max.Y, r.Max.Y-1)
+	}
+}
+
 // Place is the cells that show z and the part of c that fills them. The
 // scale and the position are exact to one pixel of c: they do not snap to
 // cells. bx and by are the point that matters most, such as the pointer, in

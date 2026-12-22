@@ -529,3 +529,25 @@ func TestImageViewerSendsAPartOfAHugePicture(t *testing.T) {
 		}
 	}
 }
+
+// TestImageViewerCopyRepeatsItsEdge checks the margin of a copy: the pixels
+// beside the picture repeat its edge, so a terminal that smooths over the
+// source rectangle keeps the edge sharp, and the rest of the margin is clear.
+func TestImageViewerCopyRepeatsItsEdge(t *testing.T) {
+	for _, level := range []int{0, 1} {
+		c := &copyImage{pic: grid(80, 60), part: image.Rect(0, 0, 80, 60), w: 80 >> level, h: 60 >> level, level: level, margin: 5}
+		img := c.RGBA()
+		in := image.Rect(5, 5, 5+c.w, 5+c.h)
+		for y := range img.Rect.Dy() {
+			for x := range img.Rect.Dx() {
+				var want color.RGBA
+				if image.Pt(x, y).In(in.Inset(-1)) {
+					want = img.RGBAAt(min(max(x, in.Min.X), in.Max.X-1), min(max(y, in.Min.Y), in.Max.Y-1))
+				}
+				if got := img.RGBAAt(x, y); got != want {
+					t.Fatalf("level %d: pixel %d,%d is %v, want %v", level, x, y, got, want)
+				}
+			}
+		}
+	}
+}
