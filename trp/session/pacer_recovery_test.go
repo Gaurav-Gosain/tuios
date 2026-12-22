@@ -137,3 +137,29 @@ func TestPacerRechecksRaisedBase(t *testing.T) {
 		}
 	})
 }
+
+type slowReaderStream struct{ *simStream }
+
+func (s slowReaderStream) Write(b []byte) (int, error) {
+	time.Sleep(40 * ms)
+	return s.simStream.Write(b)
+}
+
+func TestPacerSlowReaderWithReverseQueue(t *testing.T) {
+	inBubble(t, func(t *testing.T, _ context.Context) {
+		l := newSimLink(40, 25*ms, 200*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		p.base, p.low, p.rate = l.base, l.base, l.rate
+		l.base += 40 * ms
+		s := PaceStream(slowReaderStream{&simStream{c: c}}, p)
+		for range 100 {
+			if _, err := s.Write(make([]byte, 1024)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if st := p.Stats(); st.Slack > ms || st.Cuts != 0 {
+			t.Errorf("the slow reader changed the path estimates: %+v", st)
+		}
+	})
+}

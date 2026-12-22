@@ -153,7 +153,7 @@ func (s *pacedStream) Write(b []byte) (int, error) {
 		}
 		at := s.p.now()
 		m, err := s.Stream.Write(b[:n])
-		s.p.wrote(s.p.now().Sub(at))
+		s.p.wrote(m, s.p.now().Sub(at))
 		written += m
 		if err != nil {
 			return written, err

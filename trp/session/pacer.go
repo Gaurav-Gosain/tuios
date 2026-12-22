@@ -273,14 +273,17 @@ func (p *pace) chunk() int {
 	return min(max(int(p.rate*pacerChunk.Seconds()), pacerPacket), pacedChunk)
 }
 
-func (p *pace) wrote(d time.Duration) {
+func (p *pace) wrote(n int, d time.Duration) {
 	if d < time.Millisecond {
 		return
 	}
 	p.mu.Lock()
 	now := p.now()
 	if now.Sub(p.last) < pacerCheck {
-		p.round.stuck += d
+		// A blocked reply smaller than one packet says little about capacity.
+		if n >= pacerPacket {
+			p.round.stuck += d
+		}
 		p.last = now
 	}
 	p.mu.Unlock()
