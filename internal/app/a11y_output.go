@@ -27,7 +27,7 @@ func (m *OS) a11yPaneText(t *a11y.Tree) {
 		m.a11yOut.ok = false
 		return
 	}
-	if w.Terminal == nil || w.IsAltScreen() || w.ScrollbackOffset > 0 || m.DrawsTML(w) {
+	if w.Terminal == nil || m.DrawsTML(w) {
 		m.a11yOut.ok = false
 		return
 	}
@@ -35,7 +35,11 @@ func (m *OS) a11yPaneText(t *a11y.Tree) {
 		return
 	}
 	defer w.RUnlockIO()
-	n.Text, n.Caret = a11yScreenText(w)
+	n.Text, n.Caret, n.Top = a11yScreenText(w)
+	if w.IsAltScreen() || w.ScrollbackOffset > 0 || w.InCopyMode() {
+		m.a11yOut.ok = false
+		return
+	}
 	t.Output, t.More = m.a11yOut.next(w)
 }
 
@@ -99,23 +103,31 @@ func writeCell(b *strings.Builder, c *uv.Cell) {
 	}
 }
 
-func a11yScreenText(w *terminal.Window) (string, int) {
+func a11yScreenText(w *terminal.Window) (text string, caret int, top int64) {
 	term := w.Terminal
-	cur := term.CursorPosition()
+	pos := term.CursorPosition()
+	curX, curY := pos.X, pos.Y
+	if w.InCopyMode() {
+		curX, curY = w.CopyMode.CursorX, w.CopyMode.CursorY
+	}
+	held, top := 0, int64(-1)
+	if !w.IsAltScreen() {
+		held = term.ScrollbackLen() //tuios:allow-history copy mode shows these rows, and the reader reads what the screen shows
+		base, _ := term.ScrollbackBase()
+		top = base + int64(held-w.ScrollbackOffset)
+	}
 	rows := make([]string, term.Height())
-	caret := 0
-	var b strings.Builder
 	for y := range rows {
-		b.Reset()
-		for x := range term.Width() {
-			writeCell(&b, term.CellAt(x, y))
-		}
-		rows[y] = strings.TrimRight(b.String(), " ")
-		if y < cur.Y {
-			caret += utf8.RuneCountInString(rows[y]) + 1
-		} else if y == cur.Y {
-			caret += min(cur.X, utf8.RuneCountInString(rows[y]))
+		rows[y] = a11yRowText(term, int64(held-w.ScrollbackOffset+y), held)
+		width := utf8.RuneCountInString(rows[y])
+		if y < curY {
+			caret += width + 1
+		} else if y == curY {
+			if width < curX {
+				rows[y] += strings.Repeat(" ", curX-width)
+			}
+			caret += curX
 		}
 	}
-	return strings.Join(rows, "\n"), caret
+	return strings.Join(rows, "\n"), caret, top
 }

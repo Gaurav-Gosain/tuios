@@ -80,10 +80,15 @@ func busAddress() (string, error) {
 
 // Bridge is one application on the accessibility bus.
 //
-// It never sends a focus event. tuios has no window of its own: it draws
-// inside a terminal that holds the desktop focus. A focus event from tuios
-// makes Orca switch to tuios and stop reading the terminal, and nothing tuios
-// sends switches it back. The bridge announces each move of the focus instead.
+// tuios has no window of its own: it draws inside a terminal that holds the
+// desktop focus. When that terminal is on the accessibility bus too, a reader
+// that follows it reads whole screen rows, side panel and dock included. The
+// bridge then claims the focus for the pane or row the keyboard is on, so the
+// reader reads tuios instead, and hands the focus back to the terminal when
+// the keyboard goes to something the tree does not hold and on Close.
+//
+// With no such terminal it never sends a focus event, since nothing would
+// take the focus back. It announces each move of the focus instead.
 type Bridge struct {
 	conn   *dbus.Conn
 	parent ref
@@ -92,6 +97,11 @@ type Bridge struct {
 	due    chan struct{}
 	talk   speaker
 	timer  *time.Timer
+	ended  chan struct{}
+	seen   chan *dbus.Signal
+	host   ref
+	held   string
+	tried  bool
 
 	mu     sync.Mutex
 	tree   a11y.Tree
@@ -113,6 +123,8 @@ func Start() (*Bridge, error) {
 		kick:  make(chan struct{}, 1),
 		done:  make(chan struct{}),
 		due:   make(chan struct{}, 1),
+		ended: make(chan struct{}),
+		seen:  make(chan *dbus.Signal, 16),
 		paths: map[string]dbus.ObjectPath{"app": rootPath},
 		ids:   map[dbus.ObjectPath]string{rootPath: "app"},
 		tree:  a11y.Tree{Root: a11y.Node{ID: "app", Role: a11y.RoleApplication, Name: "tuios"}},
@@ -127,6 +139,8 @@ func Start() (*Bridge, error) {
 		conn.Close()
 		return nil, err
 	}
+	conn.Signal(b.seen)
+	_ = conn.AddMatchSignal(dbus.WithMatchInterface(registry), dbus.WithMatchMember("EventListenerRegistered"))
 	go b.loop()
 	return b, nil
 }
@@ -134,7 +148,7 @@ func Start() (*Bridge, error) {
 // Publish hands the bridge a new tree. It never blocks.
 func (b *Bridge) Publish(t a11y.Tree) {
 	b.mu.Lock()
-	b.next, b.fresh = t, true
+	b.next, b.fresh = carry(b.next, t, b.fresh), true
 	b.mu.Unlock()
 	select {
 	case b.kick <- struct{}{}:
@@ -142,7 +156,23 @@ func (b *Bridge) Publish(t a11y.Tree) {
 	}
 }
 
-// Close leaves the accessibility bus.
+func carry(last, t a11y.Tree, unread bool) a11y.Tree {
+	if unread {
+		t.Say = append(last.Say, t.Say...)
+		t.Output = append(last.Output, t.Output...)
+		t.More += last.More
+	}
+	n, _, ok := t.Find(t.Focus)
+	if !ok || n.Role != a11y.RoleTerminal || n.Text != "" {
+		return t
+	}
+	if was, _, ok := last.Find(n.ID); ok {
+		n.Text, n.Caret, n.Top = was.Text, was.Caret, was.Top
+	}
+	return t
+}
+
+// Close hands the focus back to the terminal and leaves the accessibility bus.
 func (b *Bridge) Close() {
 	select {
 	case <-b.done:
@@ -150,15 +180,36 @@ func (b *Bridge) Close() {
 	default:
 	}
 	close(b.done)
+	select {
+	case <-b.ended:
+	case <-time.After(2 * hostWait):
+	}
 	b.conn.Object(registry, rootPath).Go("org.a11y.atspi.Socket.Unembed", dbus.FlagNoReplyExpected, nil, ref{b.conn.Names()[0], rootPath})
 	b.conn.Close()
 }
 
 func (b *Bridge) loop() {
+	defer close(b.ended)
+	claim := time.NewTimer(time.Hour)
+	claim.Stop()
+	defer claim.Stop()
 	for {
 		select {
 		case <-b.done:
+			if b.release(&b.tree) {
+				time.Sleep(releaseWait)
+			}
 			return
+		case _, ok := <-b.seen:
+			if !ok {
+				b.seen = nil
+				continue
+			}
+			claim.Reset(readerWait)
+			continue
+		case <-claim.C:
+			b.claim(&b.tree)
+			continue
 		case <-b.due:
 			if s := b.talk.flush(time.Now()); s != "" {
 				b.emit("app", "Object", "Announcement", "", livePolite, s)
@@ -184,6 +235,19 @@ func (b *Bridge) loop() {
 		b.register(&b.tree.Root)
 		cur := b.tree
 		b.mu.Unlock()
+		switch {
+		case !cur.Own:
+			b.tried = false
+			claim.Stop()
+			if cur.Away {
+				b.held = ""
+			} else {
+				b.release(&cur)
+			}
+		case b.held == "" && !b.tried:
+			b.tried = true
+			claim.Reset(claimWait)
+		}
 		b.emitChanges(&old, &cur, gone)
 	}
 }
@@ -221,7 +285,7 @@ func (b *Bridge) emitChanges(old, cur *a11y.Tree, gone map[string]dbus.ObjectPat
 		switch {
 		case was == nil && parent != "":
 			b.emit(parent, "Object", "ChildrenChanged", "add", int32(idx), b.ref(n.ID))
-		case was != nil && was.Name != n.Name:
+		case was != nil && was.Name != n.Name && !(n.ID == b.held && n.Role == a11y.RoleTerminal):
 			b.emit(n.ID, "Object", "PropertyChange", "accessible-name", 0, n.Name)
 		}
 	})
@@ -230,7 +294,20 @@ func (b *Bridge) emitChanges(old, cur *a11y.Tree, gone map[string]dbus.ObjectPat
 			b.emit(parent, "Object", "ChildrenChanged", "remove", int32(idx), ref{b.conn.Names()[0], gone[n.ID]})
 		}
 	})
-	if s := focusSay(old, cur); s != "" {
+	say := focusSay(old, cur)
+	s := say
+	if b.held != "" {
+		s = ""
+		if b.held != cur.Focus {
+			b.moveFocus(cur)
+			if n, _, ok := cur.Find(cur.Focus); ok && n.Role == a11y.RoleTerminal {
+				s = say
+			}
+		} else {
+			b.emitText(old, cur)
+		}
+	}
+	if s != "" {
 		b.emit("app", "Object", "Announcement", "", livePolite, s)
 	}
 	for _, s := range cur.Say {
@@ -243,7 +320,7 @@ func (b *Bridge) emitOutput(cur *a11y.Tree) {
 	if len(cur.Output)+cur.More == 0 {
 		return
 	}
-	if n, _, ok := cur.Find(cur.Focus); ok && n.Text != "" {
+	if n, _, ok := cur.Find(cur.Focus); ok && n.Text != "" && b.held == "" {
 		add := strings.Join(cur.Output, "\n")
 		if at := strings.LastIndex(n.Text, add); at >= 0 && add != "" {
 			b.emit2(n.ID, "Object", "TextChanged", "insert", int32(utf8.RuneCountInString(n.Text[:at])), int32(utf8.RuneCountInString(add)), add)

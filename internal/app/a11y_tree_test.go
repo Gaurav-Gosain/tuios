@@ -112,3 +112,23 @@ func TestA11yRowKeyHintIsDescription(t *testing.T) {
 		}
 	}
 }
+
+// TestA11yTreeOwnsTheFocus: the tree owns the focus while keys go to a pane
+// it reports. It gives the focus up when the rail has the keyboard and when
+// the terminal loses the focus. Negative control: return true from
+// a11yOwnsFocus.
+func TestA11yTreeOwnsTheFocus(t *testing.T) {
+	m := newTestOS(newTestWindow(t, "probe-0001", 40, 10))
+	if tr := m.a11yTree(); !tr.Own || tr.Away {
+		t.Fatalf("on a pane: own %v, away %v", tr.Own, tr.Away)
+	}
+	m.SidebarFocused = true
+	if tr := m.a11yTree(); tr.Own || tr.Away {
+		t.Fatalf("on the rail: own %v, away %v", tr.Own, tr.Away)
+	}
+	m.SidebarFocused = false
+	m.hostFocus = hostFocusOut
+	if tr := m.a11yTree(); tr.Own || !tr.Away {
+		t.Fatalf("in the background: own %v, away %v", tr.Own, tr.Away)
+	}
+}

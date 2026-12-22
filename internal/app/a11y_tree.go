@@ -41,7 +41,24 @@ func (m *OS) a11yTree() a11y.Tree {
 	t := m.a11yChrome()
 	t.Say = m.a11yNewMessages()
 	m.a11yPaneText(&t)
+	t.Away = !m.HostLooking()
+	t.Own = !t.Away && m.a11yOwnsFocus(&t)
 	return t
+}
+
+func (m *OS) a11yOwnsFocus(t *a11y.Tree) bool {
+	if m.ContextMenu != nil {
+		return false
+	}
+	n, _, ok := t.Find(t.Focus)
+	if !ok {
+		return false
+	}
+	if n.Role != a11y.RoleTerminal {
+		return n.States.Has(a11y.Selected)
+	}
+	w := m.GetFocusedWindow()
+	return w != nil && w.Terminal != nil && !m.DrawsTML(w) && !m.OverlayOwnsKeyboard() && !m.quickLook.inside
 }
 
 func (m *OS) a11yChrome() a11y.Tree {

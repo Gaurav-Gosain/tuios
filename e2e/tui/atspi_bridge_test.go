@@ -74,6 +74,119 @@ func TestScreenReaderBridgeShowsFocusAndPanel(t *testing.T) {
 	libatspiCheck(t, bus, next.name)
 }
 
+// TestScreenReaderFollowsThePaneNotTheTerminal: when the terminal that tuios
+// runs in is on the accessibility bus, tuios takes the reader's focus for the
+// pane, so the reader does not also read whole rows of the terminal. A line a
+// command prints is announced once, and detach gives the focus back to the
+// terminal. Negative controls: return false from findHost; drop the emit from
+// release.
+func TestScreenReaderFollowsThePaneNotTheTerminal(t *testing.T) {
+	bus := startA11yBus(t)
+	host := startHostTerminal(t, bus)
+	base := t.TempDir()
+	writeConfig(t, base, "[appearance]\nscreen_reader = true\n")
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "new", "e2e-atspi-host", "--detach"); err != nil {
+		t.Fatalf("create detached session: %v: %s", err, out)
+	}
+	conn, err := dbus.Connect(bus)
+	if err != nil {
+		t.Fatalf("connect to the test bus: %v", err)
+	}
+	defer conn.Close()
+	if err := conn.AddMatchSignal(dbus.WithMatchInterface("org.a11y.atspi.Event.Object")); err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan *dbus.Signal, 256)
+	conn.Signal(events)
+
+	env := []string{"AT_SPI_BUS_ADDRESS=" + bus, "DBUS_SESSION_BUS_ADDRESS=" + bus}
+	term := startIn(t, base, startOpts{args: []string{"attach", "e2e-atspi-host"}, env: env})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
+		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
+	}
+	waitEvent(t, events, "a focus claim for the pane", func(member string, body []any) bool {
+		return member == "StateChanged" && body[0] == "focused" && body[1] == int32(1)
+	})
+
+	if err := term.Type("echo one$((1+1))three"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	said := func(member string, body []any) bool {
+		v, _ := body[3].(dbus.Variant)
+		s, _ := v.Value().(string)
+		return strings.Contains(s, "one2three")
+	}
+	waitEvent(t, events, "the printed line", said)
+
+	if err := term.SendKeys(tuitest.Ctrl('b'), "d"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, events, "the focus back on the terminal", func(member string, body []any) bool {
+		if said(member, body) {
+			t.Fatalf("ASSERTION: the printed line was read again: %s %v", member, body)
+		}
+		v, _ := body[3].(dbus.Variant)
+		var to a11yRef
+		return member == "ActiveDescendantChanged" && v.Store(&to) == nil && to == host
+	})
+}
+
+func waitEvent(t *testing.T, events <-chan *dbus.Signal, what string, match func(member string, body []any) bool) {
+	t.Helper()
+	var seen []string
+	timeout := time.After(uiTimeout)
+	for {
+		select {
+		case s := <-events:
+			member := s.Name[strings.LastIndexByte(s.Name, '.')+1:]
+			if len(s.Body) >= 4 && match(member, s.Body) {
+				return
+			}
+			seen = append(seen, fmt.Sprint(member, s.Body))
+		case <-timeout:
+			t.Fatalf("ASSERTION: no event for %s; events: %v", what, seen)
+		}
+	}
+}
+
+type hostNode struct {
+	role   uint32
+	states []uint32
+	kids   []a11yRef
+}
+
+func (n hostNode) GetRole() (uint32, *dbus.Error)        { return n.role, nil }
+func (n hostNode) GetState() ([]uint32, *dbus.Error)     { return n.states, nil }
+func (n hostNode) GetChildren() ([]a11yRef, *dbus.Error) { return n.kids, nil }
+
+func startHostTerminal(t *testing.T, bus string) a11yRef {
+	t.Helper()
+	conn, err := dbus.Connect(bus)
+	if err != nil {
+		t.Fatalf("connect to the test bus: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	const root, acc = "/org/a11y/atspi/accessible/root", "org.a11y.atspi.Accessible"
+	term := a11yRef{conn.Names()[0], "/org/a11y/atspi/accessible/1"}
+	for path, n := range map[dbus.ObjectPath]hostNode{
+		root:      {role: 75, states: []uint32{0, 0}, kids: []a11yRef{term}},
+		term.Path: {role: 60, states: []uint32{1 << 12, 0}, kids: []a11yRef{}},
+	} {
+		if err := conn.Export(n, path, acc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var parent a11yRef
+	if err := conn.Object("org.a11y.atspi.Registry", root).Call("org.a11y.atspi.Socket.Embed", 0, a11yRef{term.Name, root}).Store(&parent); err != nil {
+		t.Fatalf("put the terminal on the test bus: %v", err)
+	}
+	return term
+}
+
 const libatspiProbe = `
 import sys, gi
 gi.require_version("Atspi", "2.0")

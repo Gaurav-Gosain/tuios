@@ -73,9 +73,12 @@ type Node struct {
 	Pos string
 	// Text is the text a pane shows, one line per row, and Caret is the
 	// offset of the cursor in it, in runes. Only the focused pane fills
-	// them.
+	// them. Top is the number of the first row counted from the start of the
+	// history, so a bridge can tell a scroll from a change, and -1 on the
+	// alternate screen.
 	Text  string
 	Caret int
+	Top   int64
 }
 
 var roleNames = map[Role]string{
@@ -118,13 +121,18 @@ func (s States) Names() []string {
 // Tree is the chrome at one frame. Focus is the ID of the node the keyboard
 // is on. Say holds messages that appeared since the last tree. Output holds
 // the lines the focused pane printed since the last tree, and More counts
-// the new lines that Output leaves out.
+// the new lines that Output leaves out. Own reports that the host terminal
+// has the desktop focus and that Focus is where the next key goes, so a bridge
+// can take the reader's focus. It is false while the keyboard is on something
+// the tree does not hold, and Away tells apart a terminal that lost the focus.
 type Tree struct {
 	Root   Node
 	Focus  string
 	Say    []string
 	Output []string
 	More   int
+	Own    bool
+	Away   bool
 }
 
 // Find returns the node with the given ID and its parent's ID.

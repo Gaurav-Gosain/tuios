@@ -39,7 +39,7 @@ func TestA11yOutputReadsNewLines(t *testing.T) {
 		t.Fatalf("after a scroll the tree reads %q", got.Output)
 	}
 	n, _, _ := got.Find(got.Focus)
-	if !strings.HasSuffix(n.Text, "line j\n$") || n.Caret != len([]rune(n.Text)) {
+	if !strings.HasSuffix(n.Text, "line j\n$ ") || n.Caret != len([]rune(n.Text)) {
 		t.Fatalf("pane text %q caret %d", n.Text, n.Caret)
 	}
 }
