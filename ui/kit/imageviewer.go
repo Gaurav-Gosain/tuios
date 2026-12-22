@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"math/bits"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -318,20 +320,19 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	v.hole = v.chip(f, r, &z)
 	defer v.drawChip(f)
 	if f.Graphics == ui.GraphicsPixels {
-		c := im.decode()
-		if c == nil {
+		frame := im.frameAt(f, im.timing)
+		pic := im.pixels(frame)
+		if pic == nil {
 			im.drawAlt(f, r)
 			return
 		}
-		im.timing = c
 		f.Keep(v)
-		frame := im.frameAt(f, c)
 		bx, by := float64(r.W*cw)/2, float64(r.H*ch)/2
 		if v.anim.on {
 			bx, by = v.anim.from.still(v.anim.to)
 		}
 		var p ui.Picture
-		for i, c := range v.copies(c.frames[frame], frame) {
+		for i, c := range v.copies(pic, frame) {
 			at := v.geom.placeAt(v.pos, c.ZoomCopy, bx, by)
 			if i == 0 {
 				p = ui.Picture{Rect: cell.Rect{X: r.X + at.X, Y: r.Y + at.Y, W: at.Cols, H: at.Rows}, Clip: r,
@@ -373,7 +374,7 @@ func (v *ImageViewer) copies(pic image.Image, frame int) []viewerCopy {
 	}
 	level := copyLevel(s)
 	first := v.wholeCopy(pic, frame, level)
-	if first.level != level && !v.anim.on {
+	if first.level > level && !v.anim.on {
 		first = v.partCopy(pic, frame, level)
 	}
 	out := append(make([]viewerCopy, 0, 3), first)
@@ -400,6 +401,8 @@ func (v *ImageViewer) copyMargin(level int) int {
 	return int(math.Ceil(float64(max(v.geom.CellW, v.geom.CellH))/v.geom.FitScale()/float64(int(1)<<level))) + 1
 }
 
+func spareMargin(need int) int { return 1 << bits.Len(uint(need+need/2)) }
+
 func (v *ImageViewer) shows(c *viewerCopy) bool {
 	x0, y0, x1, y1 := v.geom.seen(v.pos)
 	return c.img != nil && c.Margin >= v.copyMargin(c.level) && x0 >= c.X && y0 >= c.Y && x1 <= c.X+c.SpanW && y1 <= c.Y+c.SpanH
@@ -410,16 +413,21 @@ func (v *ImageViewer) wholeCopy(pic image.Image, frame, level int) viewerCopy {
 	for !v.copyFits(all, level) {
 		level++
 	}
-	margin := v.copyMargin(level)
+	finer := -1
 	for i := range v.whole {
-		if c := &v.whole[i]; c.level == level {
-			if c.Margin < margin {
-				*c = v.newCopy(pic, frame, all, level, margin)
-			}
+		switch c := &v.whole[i]; {
+		case c.Margin < v.copyMargin(c.level):
+		case c.level == level:
 			return *c
+		case c.level == level-1:
+			finer = i
 		}
 	}
-	v.whole = append(v.whole, v.newCopy(pic, frame, all, level, margin))
+	if finer >= 0 {
+		return v.whole[finer]
+	}
+	v.whole = slices.DeleteFunc(v.whole, func(c viewerCopy) bool { return c.level == level })
+	v.whole = append(v.whole, v.newCopy(pic, frame, all, level, spareMargin(v.copyMargin(level))))
 	return v.whole[len(v.whole)-1]
 }
 
@@ -444,7 +452,7 @@ func (v *ImageViewer) partCopy(pic image.Image, frame, level int) viewerCopy {
 }
 
 func (v *ImageViewer) copyFits(r image.Rectangle, level int) bool {
-	m := 2 * v.copyMargin(level)
+	m := 2 * spareMargin(v.copyMargin(level))
 	w, h := r.Dx()>>level+m, r.Dy()>>level+m
 	return level >= 16 || w <= viewerCopySide && h <= viewerCopySide && w*h <= viewerCopyPixels
 }
@@ -471,22 +479,32 @@ func (c *copyImage) At(x, y int) color.Color { return c.kept().At(x, y) }
 func (c *copyImage) SubImage(r image.Rectangle) image.Image { return c.kept().SubImage(r) }
 
 func (c *copyImage) kept() *image.RGBA {
-	c.once.Do(func() { c.img = c.RGBA() })
+	c.once.Do(func() {
+		if c.img = c.RGBA(); c.img == nil {
+			c.img = image.NewRGBA(c.Bounds())
+		}
+	})
 	return c.img
 }
 
 func (c *copyImage) RGBA() *image.RGBA {
 	n, m := 1<<c.level, c.margin
+	pic := loaded(c.pic)
+	if pic == nil {
+		return nil
+	}
+	from := c.part.Min.Sub(c.pic.Bounds().Min).Add(pic.Bounds().Min)
 	full := image.NewRGBA(c.Bounds())
 	if n == 1 {
-		draw.Draw(full, image.Rect(m, m, m+c.w, m+c.h), c.pic, c.part.Min, draw.Src)
+		draw.Draw(full, image.Rect(m, m, m+c.w, m+c.h), pic, from, draw.Src)
 		RepeatEdge(full, image.Rect(m, m, m+c.w, m+c.h))
 		return full
 	}
 	band := image.NewRGBA(image.Rect(0, 0, c.w*n, n))
 	for y := range c.h {
 		clear(band.Pix)
-		draw.Draw(band, image.Rect(0, 0, c.part.Dx(), min(n, c.part.Dy()-y*n)), c.pic, c.part.Min.Add(image.Pt(0, y*n)), draw.Src)
+		rows := min(n, c.part.Dy()-y*n)
+		draw.Draw(band, image.Rect(0, 0, c.part.Dx(), rows), pic, from.Add(image.Pt(0, y*n)), draw.Src)
 		out := full.Pix[full.PixOffset(m, m+y):]
 		for x := range c.w {
 			var sum [4]int
@@ -495,8 +513,9 @@ func (c *copyImage) RGBA() *image.RGBA {
 					sum[i&3] += int(p)
 				}
 			}
+			count := rows * min(n, c.part.Dx()-x*n)
 			for i := range sum {
-				out[x*4+i] = uint8((sum[i] + n*n/2) / (n * n))
+				out[x*4+i] = uint8((sum[i] + count/2) / count)
 			}
 		}
 	}

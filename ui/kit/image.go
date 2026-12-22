@@ -90,7 +90,9 @@ type Image struct {
 	w, h    int
 	format  string
 	err     error
+	name    string
 	clip    *clip
+	src     *source
 	timing  *clip
 	cells   cellsCache
 	played  time.Duration
@@ -109,14 +111,14 @@ func (im *Image) Set(data []byte, path string, img image.Image) {
 func (im *Image) reset() {
 	im.ver++
 	im.cfgDone, im.w, im.h, im.format, im.err = false, 0, 0, "", nil
-	im.clip, im.timing, im.cells = nil, nil, cellsCache{}
+	im.name, im.clip, im.src, im.timing, im.cells = "", nil, nil, nil, cellsCache{}
 	im.played, im.playing = 0, false
 }
 
 // Release frees the decoded pixels. The frame calls it once the image is
 // off screen.
 func (im *Image) Release() {
-	im.clip = nil
+	im.clip, im.src = nil, nil
 	im.cells = cellsCache{}
 	if im.playing {
 		im.played += im.now.Sub(im.since)
@@ -172,8 +174,11 @@ func (im *Image) config() bool {
 	im.w, im.h, im.format = cfg.Width, cfg.Height, format
 	if im.w <= 0 || im.h <= 0 || im.w > maxImagePixels/im.h {
 		im.err = errTooLarge
+		return false
 	}
-	return im.err == nil
+	im.name = contentKey(data)
+	im.timing = clipTiming(data, im.w, im.h, format)
+	return true
 }
 
 func (im *Image) decode() *clip {
@@ -184,12 +189,35 @@ func (im *Image) decode() *clip {
 		im.clip = &clip{frames: []image.Image{im.Picture}}
 		return im.clip
 	}
-	data, err := im.read()
-	if err == nil {
-		im.clip, err = decodeClip(data)
-	}
-	im.err = err
+	src := im.source()
+	im.clip = src.get()
+	im.err = src.err()
 	return im.clip
+}
+
+func (im *Image) source() *source {
+	if im.src == nil {
+		data, path := im.Data, im.Path
+		im.src = &source{load: func() (*clip, error) {
+			b, err := (&Image{Data: data, Path: path}).read()
+			if err != nil {
+				return nil, err
+			}
+			return decodeClip(b)
+		}}
+	}
+	return im.src
+}
+
+func (im *Image) pixels(n int) image.Image {
+	if im.Picture != nil {
+		return im.Picture
+	}
+	src := im.source()
+	if im.err = src.err(); im.err != nil {
+		return nil
+	}
+	return &lazyFrame{src: src, n: n, w: im.w, h: im.h, part: image.Rect(0, 0, im.w, im.h)}
 }
 
 // Bounds is the size of the picture in pixels, read from its header. ok is
@@ -300,16 +328,15 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	if f.Graphics == ui.GraphicsPixels {
-		c := im.decode()
-		if c == nil {
+		frame := im.frameAt(f, im.timing)
+		pic := im.pixels(frame)
+		if pic == nil {
 			im.drawAlt(f, body)
 			return
 		}
-		im.timing = c
 		f.Keep(im)
-		frame := im.frameAt(f, c)
 		f.FillSlot(dst, slotImage, 0)
-		f.Picture(ui.Picture{Rect: dst, Clip: body, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
+		f.Picture(im.picture(pic, frame, src, dst, body))
 	} else {
 		if !im.encode(f, dst, src) {
 			im.drawAlt(f, body)
@@ -326,12 +353,41 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 	}
 }
 
+func (im *Image) picture(pic image.Image, frame int, src image.Rectangle, dst, body cell.Rect) ui.Picture {
+	whole := image.Rect(0, 0, im.w, im.h)
+	if src.Dx()*src.Dy()*4 < im.w*im.h {
+		return ui.Picture{Rect: dst, Clip: body, Image: crop(pic, src), Src: image.Rect(0, 0, src.Dx(), src.Dy()),
+			Key: im.key(frame, src), Fit: ui.FitStretch, Else: im.earlier(pic, frame, src, src)}
+	}
+	return ui.Picture{Rect: dst, Clip: body, Image: pic, Src: src, Key: im.key(frame, whole), Fit: ui.FitStretch,
+		Else: im.earlier(pic, frame, whole, src)}
+}
+
+func (im *Image) earlier(pic image.Image, frame int, name, src image.Rectangle) []ui.PictureCopy {
+	if !im.timing.animated() {
+		return nil
+	}
+	if name == src {
+		src = image.Rect(0, 0, src.Dx(), src.Dy())
+	}
+	n := len(im.timing.delays)
+	out := make([]ui.PictureCopy, 0, 2)
+	for i := 1; i <= min(2, n-1); i++ {
+		out = append(out, ui.PictureCopy{Image: pic, Key: im.key((frame-i+n)%n, name), Src: src})
+	}
+	return out
+}
+
 func (im *Image) key(frame int, src image.Rectangle) string {
-	b := make([]byte, 0, 48)
-	b = append(b, "kit.image."...)
-	b = strconv.AppendUint(b, im.serial, 10)
-	b = append(b, '.')
-	b = strconv.AppendUint(b, im.ver, 10)
+	b := make([]byte, 0, 64)
+	if im.name != "" {
+		b = append(b, im.name...)
+	} else {
+		b = append(b, "kit.image."...)
+		b = strconv.AppendUint(b, im.serial, 10)
+		b = append(b, '.')
+		b = strconv.AppendUint(b, im.ver, 10)
+	}
 	b = append(b, '.')
 	b = strconv.AppendInt(b, int64(frame), 10)
 	for _, v := range [4]int{src.Min.X, src.Min.Y, src.Max.X, src.Max.Y} {
@@ -394,7 +450,7 @@ func (im *Image) frameAt(f *ui.Frame, c *clip) int {
 		at += f.Now.Sub(im.since)
 	}
 	if c.loops > 0 && at >= c.total*time.Duration(c.loops+1) {
-		return len(c.frames) - 1
+		return len(c.delays) - 1
 	}
 	i, next := c.at(at)
 	if im.playing {

@@ -350,6 +350,30 @@ func TestImageViewerZoomReusesThePicture(t *testing.T) {
 	}
 }
 
+// TestImageViewerResizeReusesThePicture draws the viewer in boxes of other
+// sizes, as a resize of the window does, and scrolls it out of view twice.
+// Each box places the picture that the first box sent.
+func TestImageViewerResizeReusesThePicture(t *testing.T) {
+	f := viewerFrame(t, motion.Off)
+	v := &ImageViewer{Picture: grid(1600, 1067)}
+	key := ""
+	for i, r := range []cell.Rect{{W: 46, H: 17}, {W: 44, H: 17}, {W: 34, H: 13}, {W: 50, H: 19}, {W: 46, H: 17}} {
+		next(f, f.Now.Add(time.Second))
+		v.Draw(f, r)
+		f.End()
+		p := f.Pictures()[0]
+		if i == 0 {
+			key = p.Key
+		}
+		if p.Key != key {
+			t.Fatalf("ASSERTION: a box of %d by %d sent a new picture %q, want the sent %q", r.W, r.H, p.Key, key)
+		}
+		if i == 0 || i == 3 {
+			v.Release()
+		}
+	}
+}
+
 // TestImageViewerZoomOutShowsTheWholeView zooms in, drags, and wheels out
 // ten notches. Every frame of the zoom out places a picture that covers the
 // whole view, not the old zoomed part shrunk on an empty box.
