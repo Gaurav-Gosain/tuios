@@ -25,11 +25,12 @@ const (
 )
 
 type proc struct {
-	name, user   string
-	pid, threads int
-	seed         float64
-	cpu, mem     float64
-	cpuS, memS   string
+	name, user      string
+	pid, threads    int
+	pidS, threadsS  string
+	seed            float64
+	cpu, mem        float64
+	cpuS, memS      string
 }
 
 var monProcs = []proc{
@@ -53,35 +54,52 @@ type monKey struct {
 }
 
 type monitorDemo struct {
-	ver            int
-	cpuKey, netKey monKey
-	tick           ticker
-	live           bool
-	lastInput      time.Time
-	cores          [monCores][]float64
-	user, sys      []float64
-	total          []float64
-	rx, tx         []float64
-	mem, cache     float64
-	procs          []proc
-	table          kit.Table[*proc]
-	rows, cols     []cell.Rect
-	top            []cell.Rect
-	line, net      *plot.Grid
-	row            *plot.Grid
-	hover          int
-	cpuAt          cell.Rect
-	lineDraw       plot.Line
-	labels         []string
-	pct            [monCores]string
-	stat           [4]string
-	pauseAt        cell.Rect
-	readout        [2]chart.ReadoutRow
-	t              float64
+	ver              int
+	cpuKey, netKey   monKey
+	memKey           monKey
+	readoutHover     int
+	readoutVer       int
+	readoutTitle     string
+	tick             ticker
+	live             bool
+	lastInput        time.Time
+	cores            [monCores][]float64
+	user, sys        []float64
+	total            []float64
+	rx, tx           []float64
+	mem, cache       float64
+	procs            []proc
+	table            kit.Table[*proc]
+	rows, cols       []cell.Rect
+	top              []cell.Rect
+	colItems         [3]layout.Item
+	rowItems         [2]layout.Item
+	cpuSeries        [2]plot.Series
+	ml               markedLine
+	net              *plot.Grid
+	memSpan          [3]*plot.Grid
+	swatch           [3]*plot.Grid
+	hover            int
+	cpuAt            cell.Rect
+	labels           []string
+	agoLabels        []string
+	pct              [monCores]string
+	stat             [4]string
+	pauseAt          cell.Rect
+	readout          [2]chart.ReadoutRow
+	t                float64
 }
 
+var pctTable = func() [101]string {
+	var a [101]string
+	for i := range a {
+		a[i] = strconv.Itoa(i) + "%"
+	}
+	return a
+}()
+
 func newMonitorDemo() Demo {
-	d := &monitorDemo{live: true, hover: -1}
+	d := &monitorDemo{live: true, hover: -1, readoutHover: -1}
 	d.tick.every = 250 * time.Millisecond
 	for i := range d.cores {
 		d.cores[i] = make([]float64, 40)
@@ -92,21 +110,36 @@ func newMonitorDemo() Demo {
 	d.rx = make([]float64, 200)
 	d.tx = make([]float64, 200)
 	d.labels = make([]string, monHistory)
+	d.agoLabels = make([]string, monHistory)
 	for i := range d.labels {
 		d.labels[i] = strconv.Itoa(monHistory-i) + "s"
+		d.agoLabels[i] = d.labels[i] + " ago"
+	}
+	d.cpuSeries = [2]plot.Series{
+		{Name: "total", Values: d.total, Role: plot.Series2},
+		{Name: "system", Values: d.sys, Role: plot.Series6},
+	}
+	for i, role := range [...]plot.Role{plot.Series1, plot.Series3, plot.Track} {
+		g := (&plot.Grid{}).Reset(1, 1)
+		g.Text(0, 0, "■", role, false)
+		d.swatch[i] = g
 	}
 	d.procs = append([]proc(nil), monProcs...)
+	for i := range d.procs {
+		d.procs[i].pidS = strconv.Itoa(d.procs[i].pid)
+		d.procs[i].threadsS = strconv.Itoa(d.procs[i].threads)
+	}
 	d.table = kit.Table[*proc]{
 		ID:  hit.Key("gallery.monitor.procs"),
 		Len: func() int { return len(d.procs) },
 		Row: func(i int) *proc { return &d.procs[i] },
 		Columns: []kit.Column[*proc]{
 			{Title: "Process", Min: 12, Grow: 1, Text: func(p *proc) string { return p.name }, Compare: func(a, b *proc) int { return cmpStr(a.name, b.name) }},
-			{Title: "PID", Width: 6, Text: func(p *proc) string { return strconv.Itoa(p.pid) }, Compare: func(a, b *proc) int { return a.pid - b.pid }, Priority: 1},
+			{Title: "PID", Width: 6, Text: func(p *proc) string { return p.pidS }, Compare: func(a, b *proc) int { return a.pid - b.pid }, Priority: 1},
 			{Title: "User", Width: 6, Text: func(p *proc) string { return p.user }, Priority: 2},
 			{Title: "CPU", Width: 7, Text: func(p *proc) string { return p.cpuS }, Compare: func(a, b *proc) int { return cmpF(a.cpu, b.cpu) }},
 			{Title: "Memory", Width: 9, Text: func(p *proc) string { return p.memS }, Compare: func(a, b *proc) int { return cmpF(a.mem, b.mem) }},
-			{Title: "Threads", Width: 8, Text: func(p *proc) string { return strconv.Itoa(p.threads) }, Priority: 3},
+			{Title: "Threads", Width: 8, Text: func(p *proc) string { return p.threadsS }, Priority: 3},
 		},
 		Sort: 4, Desc: true,
 	}
@@ -150,7 +183,7 @@ func (d *monitorDemo) step() {
 		v = min(v, 1)
 		push(d.cores[i], v)
 		total += v
-		d.pct[i] = strconv.Itoa(int(v*100+0.5)) + "%"
+		d.pct[i] = pctTable[min(max(int(v*100+0.5), 0), 100)]
 	}
 	total /= monCores
 	push(d.user, total*100*0.78)
@@ -168,7 +201,7 @@ func (d *monitorDemo) step() {
 		p.memS = strconv.Itoa(int(p.mem)) + " MB"
 	}
 	d.table.Resort()
-	d.stat[0] = strconv.Itoa(int(total*100+0.5)) + "%"
+	d.stat[0] = pctTable[min(max(int(total*100+0.5), 0), 100)]
 	d.stat[1] = strconv.FormatFloat((d.mem)*32, 'f', 1, 64) + " GB"
 	d.stat[2] = strconv.FormatFloat(d.rx[len(d.rx)-1], 'f', 1, 64) + " MB/s"
 	d.stat[3] = strconv.FormatFloat(d.tx[len(d.tx)-1], 'f', 1, 64) + " MB/s"
@@ -193,7 +226,7 @@ func (d *monitorDemo) Update(ev ui.Event) ui.Action {
 		next := -1
 		p := d.cpuAt
 		if inRect(p, ev.Mouse.X, ev.Mouse.Y) {
-			if i, ok := d.lineDraw.Index(p.W, p.H, ev.Mouse.X-p.X); ok {
+			if i, ok := d.ml.index(ev.Mouse.X - p.X); ok {
 				next = i
 			}
 		}
@@ -233,21 +266,23 @@ func (d *monitorDemo) Draw(f *ui.Frame, r cell.Rect) {
 	lw := min(max(body.W*2/5, 36), body.W)
 	left := cell.Rect{X: body.X, Y: body.Y, W: lw, H: body.H}
 	right := cell.Rect{X: body.X + lw + 2, Y: body.Y, W: body.W - lw - 2, H: body.H}
-	d.cols = layout.Column(left, 2, []layout.Item{
+	d.colItems = [3]layout.Item{
 		{Min: monCores + 3, Max: monCores + 3, Priority: 3},
 		{Min: 6, Max: 6, Priority: 1},
 		{Min: 6, Grow: 1, Priority: 2},
-	}, d.cols)
+	}
+	d.cols = layout.Column(left, 2, d.colItems[:], d.cols)
 	d.drawCores(f, d.cols[0])
 	d.drawMemory(f, d.cols[1])
 	d.drawNet(f, d.cols[2])
 	if right.W < 30 {
 		return
 	}
-	d.rows = layout.Column(right, 2, []layout.Item{
+	d.rowItems = [2]layout.Item{
 		{Min: 8, Grow: 1, Priority: 2},
 		{Min: len(d.procs) + 5, Max: len(d.procs) + 5, Priority: 1},
-	}, d.rows)
+	}
+	d.rows = layout.Column(right, 2, d.rowItems[:], d.rows)
 	d.drawCPU(f, d.rows[0])
 	d.drawProcs(f, d.rows[1])
 }
@@ -320,21 +355,25 @@ func (d *monitorDemo) drawMemory(f *ui.Frame, r cell.Rect) {
 	defer f.Restore(prev)
 	used, cache := d.mem, d.cache
 	m := chart.Mode(f)
-	for _, s := range [...]struct {
-		a, b float64
-		role plot.Role
-	}{{0, 1, plot.Track}, {0, used, plot.Series1}, {used, used + cache, plot.Series3}} {
-		d.row = plot.Span{Start: s.a, End: s.b, Min: 0, Max: 1, Role: s.role}.DrawTo(d.row, in.W, m)
-		chart.Draw(f, in.X, in.Y, d.row)
+	if key := (monKey{chartKey{in.W, 1, m}, 0, d.ver}); key != d.memKey || d.memSpan[0] == nil {
+		d.memKey = key
+		spans := [3]struct {
+			a, b float64
+			role plot.Role
+		}{{0, 1, plot.Track}, {0, used, plot.Series1}, {used, used + cache, plot.Series3}}
+		for i, s := range spans {
+			d.memSpan[i] = plot.Span{Start: s.a, End: s.b, Min: 0, Max: 1, Role: s.role}.DrawTo(d.memSpan[i], in.W, m)
+		}
+	}
+	for i := range d.memSpan {
+		chart.Draw(f, in.X, in.Y, d.memSpan[i])
 	}
 	if in.H < 3 {
 		return
 	}
 	x := in.X
 	for i, l := range [...]string{"Used", "Cache", "Free"} {
-		d.row = d.row.Reset(1, 1)
-		d.row.Text(0, 0, "■", [...]plot.Role{plot.Series1, plot.Series3, plot.Track}[i], false)
-		chart.Draw(f, x, in.Y+2, d.row)
+		chart.Draw(f, x, in.Y+2, d.swatch[i])
 		x += 2 + f.Text(x+2, in.Y+2, l, f.Style(ui.TextMuted, 0), 10) + 3
 	}
 }
@@ -358,30 +397,33 @@ func (d *monitorDemo) drawCPU(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	m := chart.Mode(f)
-	d.lineDraw = plot.Line{Fill: true, Fade: true, Axis: in.W >= 24 && in.H >= 5, Labels: d.labels, Marked: d.hover >= 0, Mark: d.hover, Max: 100,
-		Series: []plot.Series{{Name: "total", Values: d.total, Role: plot.Series2}, {Name: "system", Values: d.sys, Role: plot.Series6}}}
 	d.cpuAt = in
-	if key := (monKey{chartKey{in.W, in.H, m}, d.hover, d.ver}); key != d.cpuKey || d.line == nil {
+	if key := (monKey{chartKey{in.W, in.H, m}, 0, d.ver}); key != d.cpuKey || d.ml.base == nil {
 		d.cpuKey = key
-		d.line = d.lineDraw.DrawTo(d.line, in.W, in.H, m)
+		line := plot.Line{Fill: true, Fade: true, Axis: in.W >= 24 && in.H >= 5, Labels: d.labels, Max: 100, Series: d.cpuSeries[:]}
+		d.ml.sync(line, in.W, in.H, m)
 	}
-	chart.Draw(f, in.X, in.Y, d.line)
-	x, ok := d.lineDraw.Column(in.W, in.H, d.hover)
+	d.ml.draw(f, in.X, in.Y, d.hover, d.hover >= 0)
+	x, ok := d.ml.column(d.hover)
 	if !ok || d.hover < 0 || in.H < 8 {
 		return
 	}
 	i := d.hover
-	d.readout = [2]chart.ReadoutRow{
-		{Role: plot.Series2, Label: "Total", Value: pctText(d.total[i])},
-		{Role: plot.Series6, Label: "System", Value: pctText(d.sys[i])},
+	if d.readoutHover != i || d.readoutVer != d.ver {
+		d.readoutHover, d.readoutVer = i, d.ver
+		d.readoutTitle = d.agoLabels[i]
+		d.readout = [2]chart.ReadoutRow{
+			{Role: plot.Series2, Label: "Total", Value: pctText(d.total[i])},
+			{Role: plot.Series6, Label: "System", Value: pctText(d.sys[i])},
+		}
 	}
-	w, h := chart.ReadoutSize(d.labels[i]+" ago", d.readout[:])
+	w, h := chart.ReadoutSize(d.readoutTitle, d.readout[:])
 	rx := in.X + x - w - 1
 	if rx < in.X {
 		rx = in.X + x + 2
 	}
 	if rx+w <= in.X+in.W {
-		chart.Readout(f, cell.Rect{X: rx, Y: in.Y + 1, W: w, H: h}, d.labels[i]+" ago", d.readout[:])
+		chart.Readout(f, cell.Rect{X: rx, Y: in.Y + 1, W: w, H: h}, d.readoutTitle, d.readout[:])
 	}
 }
 

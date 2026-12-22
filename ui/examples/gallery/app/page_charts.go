@@ -34,9 +34,15 @@ var (
 )
 
 type chartsDemo struct {
-	cols, rows, cards                  []cell.Rect
-	line, bars, mirror, pie, heat, row *plot.Grid
-	rx, tx                             []float64
+	cols, rows, cards        []cell.Rect
+	drawn                    chartKey
+	line, bars, mirror, heat *plot.Grid
+	heatLegend               *plot.Grid
+	shares                   [5]*plot.Grid
+	shareSwatch              [5]*plot.Grid
+	shareLabels              [5]string
+	gauges                   [2]*plot.Grid
+	rx, tx                   []float64
 }
 
 func (d *chartsDemo) Update(ui.Event) ui.Action { return ui.Action{} }
@@ -54,7 +60,8 @@ func chartGrid(r cell.Rect, cols, rows, out []cell.Rect) ([]cell.Rect, []cell.Re
 	in := layout.Inset(r, 1, 2, 0, 2)
 	cols = layout.Grid(in, 2, 34, 3, cols)
 	n := (6 + len(cols) - 1) / len(cols)
-	items := make([]layout.Item, n)
+	var itemBuf [6]layout.Item
+	items := itemBuf[:n]
 	for i := range items {
 		items[i] = layout.Item{Min: 8, Grow: 1, Priority: n - i}
 	}
@@ -75,46 +82,68 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.cols, d.rows, d.cards = chartGrid(r, d.cols, d.rows, d.cards)
 	cards := d.cards
 	m := chart.Mode(f)
+	key := chartKey{w: r.W, h: r.H, m: m}
+	fresh := key != d.drawn
+	d.drawn = key
 
-	in, prev := chartCard(f, cards[0], "Frame time", "ms")
-	d.line = plot.Line{Axis: in.W >= 24, Thick: true, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line, in.W, in.H, m)
-	chart.Draw(f, in.X, in.Y, d.line)
-	f.Restore(prev)
-
-	in, prev = chartCard(f, cards[1], "Slowest packages", "over 5s in red")
-	d.bars = plot.Bar{Values: pkgTime, Labels: pkgName, Horizontal: true, Thin: true, Guide: true,
-		Role: plot.Accent, Roles: []plot.Role{plot.Error, plot.Accent, plot.Accent, plot.Accent, plot.Accent},
-		Format: func(v float64) string { return plot.Compact(v) + "s" }}.DrawTo(d.bars, in.W, min(in.H, len(pkgTime)), m)
-	chart.Draw(f, in.X, in.Y, d.bars)
-	f.Restore(prev)
-
-	in, prev = chartCard(f, cards[2], "Traffic", "rx and tx")
 	if d.rx == nil {
 		for i := range 96 {
 			d.rx = append(d.rx, rx[i%len(rx)]*(0.7+0.3*math.Sin(float64(i)/9)))
 			d.tx = append(d.tx, tx[(i+5)%len(tx)]*(0.8+0.2*math.Cos(float64(i)/7)))
 		}
+		total := 0.0
+		for _, v := range langs {
+			total += v
+		}
+		for i, name := range langName {
+			d.shareLabels[i] = name + " " + strconv.Itoa(int(langs[i]/total*100+0.5)) + "%"
+			g := (&plot.Grid{}).Reset(1, 1)
+			g.Text(0, 0, "■", plot.SeriesRole(i), false)
+			d.shareSwatch[i] = g
+		}
 	}
-	d.mirror = plot.Mirror{Up: plot.Series{Name: "rx", Values: d.rx}, Down: plot.Series{Name: "tx", Values: d.tx}, Peaks: true}.DrawTo(d.mirror, in.W, in.H, m)
+
+	in, prev := chartCard(f, cards[0], "Frame time", "ms")
+	if fresh || d.line == nil {
+		d.line = plot.Line{Axis: in.W >= 24, Thick: true, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line, in.W, in.H, m)
+	}
+	chart.Draw(f, in.X, in.Y, d.line)
+	f.Restore(prev)
+
+	in, prev = chartCard(f, cards[1], "Slowest packages", "over 5s in red")
+	if fresh || d.bars == nil {
+		d.bars = plot.Bar{Values: pkgTime, Labels: pkgName, Horizontal: true, Thin: true, Guide: true,
+			Role: plot.Accent, Roles: []plot.Role{plot.Error, plot.Accent, plot.Accent, plot.Accent, plot.Accent},
+			Format: func(v float64) string { return plot.Compact(v) + "s" }}.DrawTo(d.bars, in.W, min(in.H, len(pkgTime)), m)
+	}
+	chart.Draw(f, in.X, in.Y, d.bars)
+	f.Restore(prev)
+
+	in, prev = chartCard(f, cards[2], "Traffic", "rx and tx")
+	if fresh || d.mirror == nil {
+		d.mirror = plot.Mirror{Up: plot.Series{Name: "rx", Values: d.rx}, Down: plot.Series{Name: "tx", Values: d.tx}, Peaks: true}.DrawTo(d.mirror, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.mirror)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[3], "Languages", "share of lines")
-	d.drawShares(f, in, m)
+	d.drawShares(f, in, m, fresh)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[4], "Commits", "")
 	if !in.Empty() {
-		d.heatKey(f, cards[4], m)
+		d.heatKey(f, cards[4], m, fresh)
 	}
-	d.heat = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours, Wide: true, NoScale: true}.DrawTo(d.heat, in.W, in.H, m)
+	if fresh || d.heat == nil {
+		d.heat = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours, Wide: true, NoScale: true}.DrawTo(d.heat, in.W, in.H, m)
+	}
 	chart.Draw(f, in.X, in.Y, d.heat)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[5], "Live", "last 24")
 	y := in.Y
 	lw := min(8, in.W/3)
-	for i, row := range []struct {
+	for i, row := range [...]struct {
 		l    string
 		v    []float64
 		tone ui.Tone
@@ -126,14 +155,16 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 		chart.Sparkline(f, in.X+lw, y, in.W-lw, row.v, row.tone)
 		y++
 	}
-	for i, v := range []float64{0.62, 0.31} {
+	for i, v := range [...]float64{0.62, 0.31} {
 		if y+1 >= in.Y+in.H {
 			break
 		}
 		y++
 		f.Text(in.X, y, [...]string{"Disk", "Queue"}[i], f.Style(ui.TextMuted, 0), lw)
-		d.row = plot.Gauge{Value: v, Role: chart.Role([...]ui.Tone{ui.Warning, ui.Accent}[i])}.DrawTo(d.row, in.W-lw, 1, m)
-		chart.Draw(f, in.X+lw, y, d.row)
+		if fresh || d.gauges[i] == nil {
+			d.gauges[i] = plot.Gauge{Value: v, Role: chart.Role([...]ui.Tone{ui.Warning, ui.Accent}[i])}.DrawTo(d.gauges[i], in.W-lw, 1, m)
+		}
+		chart.Draw(f, in.X+lw, y, d.gauges[i])
 	}
 	f.Restore(prev)
 }
@@ -216,29 +247,33 @@ func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	f.Restore(prev)
 }
 
-func (d *chartsDemo) drawShares(f *ui.Frame, in cell.Rect, m plot.Mode) {
+func (d *chartsDemo) drawShares(f *ui.Frame, in cell.Rect, m plot.Mode, fresh bool) {
 	if in.Empty() {
 		return
 	}
-	total := 0.0
-	for _, v := range langs {
-		total += v
-	}
-	at := 0.0
-	for i, v := range langs {
-		d.pie = plot.Span{Start: at, End: at + v, Min: 0, Max: total, Role: plot.SeriesRole(i)}.DrawTo(d.pie, in.W, m)
-		for y := range min(2, in.H) {
-			chart.Draw(f, in.X, in.Y+y, d.pie)
+	if fresh || d.shares[0] == nil {
+		total := 0.0
+		for _, v := range langs {
+			total += v
 		}
-		at += v
+		at := 0.0
+		for i, v := range langs {
+			d.shares[i] = plot.Span{Start: at, End: at + v, Min: 0, Max: total, Role: plot.SeriesRole(i)}.DrawTo(d.shares[i], in.W, m)
+			at += v
+		}
+	}
+	for i := range langs {
+		for y := range min(2, in.H) {
+			chart.Draw(f, in.X, in.Y+y, d.shares[i])
+		}
 	}
 	y := in.Y + 3
 	x := in.X
-	for i, name := range langName {
+	for i := range langName {
 		if y >= in.Y+in.H {
 			break
 		}
-		label := name + " " + strconv.Itoa(int(langs[i]/total*100+0.5)) + "%"
+		label := d.shareLabels[i]
 		w := 2 + ui.Width(label)
 		if x > in.X && x+w > in.X+in.W {
 			x, y = in.X, y+1
@@ -246,28 +281,28 @@ func (d *chartsDemo) drawShares(f *ui.Frame, in cell.Rect, m plot.Mode) {
 				break
 			}
 		}
-		d.row = d.row.Reset(1, 1)
-		d.row.Text(0, 0, "■", plot.SeriesRole(i), false)
-		chart.Draw(f, x, y, d.row)
+		chart.Draw(f, x, y, d.shareSwatch[i])
 		f.Text(x+2, y, label, f.Style(ui.TextMuted, 0), in.X+in.W-x-2)
 		x += w + 2
 	}
 }
 
-func (d *chartsDemo) heatKey(f *ui.Frame, card cell.Rect, m plot.Mode) {
+func (d *chartsDemo) heatKey(f *ui.Frame, card cell.Rect, m plot.Mode, fresh bool) {
 	hi := "9"
 	end := card.X + card.W - 2
 	x := end - ui.Width(hi)
 	f.Text(x, card.Y, hi, f.Style(ui.TextFaint, 0), 2)
-	d.row = d.row.Reset(5, 1)
-	for i, r := range []plot.Role{plot.Heat1, plot.Heat2, plot.Heat3, plot.Heat4, plot.Heat5} {
-		g := "█"
-		if m == plot.ASCII {
-			g = [...]string{".", ":", "+", "#", "@"}[i]
+	if fresh || d.heatLegend == nil {
+		d.heatLegend = d.heatLegend.Reset(5, 1)
+		for i, r := range [...]plot.Role{plot.Heat1, plot.Heat2, plot.Heat3, plot.Heat4, plot.Heat5} {
+			g := "█"
+			if m == plot.ASCII {
+				g = [...]string{".", ":", "+", "#", "@"}[i]
+			}
+			d.heatLegend.Text(i, 0, g, r, false)
 		}
-		d.row.Text(i, 0, g, r, false)
 	}
 	x -= 6
-	chart.Draw(f, x, card.Y, d.row)
+	chart.Draw(f, x, card.Y, d.heatLegend)
 	f.Text(x-2, card.Y, "0", f.Style(ui.TextFaint, 0), 1)
 }
