@@ -167,7 +167,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		}
 	}
 	slices.SortFunc(order, func(a, b int) int { return strings.Compare(changes[a].path, changes[b].path) })
-	if err := e.promoteCountsOnly(ctx, work, top, changes, sides, order, lim.Files, left); err != nil {
+	if err := e.promoteCountsOnly(ctx, work, top, changes, sides, order, lim, left); err != nil {
 		return nil, err
 	}
 	d := &Diff{Files: make([]File, 0, len(order)+len(skipped)), Base: opt.Base.Name, BaseSHA: opt.Base.SHA, Uncommitted: opt.Base.Uncommitted}
@@ -520,14 +520,28 @@ func (e *Engine) loadNewSide(ctx context.Context, work *workTree, c change, s *s
 	return nil
 }
 
-func (e *Engine) promoteCountsOnly(ctx context.Context, work *workTree, top string, changes []change, sides []side, order []int, fileLimit int, left int64) error {
+func (e *Engine) promoteCountsOnly(ctx context.Context, work *workTree, top string, changes []change, sides []side, order []int, lim Limits, left int64) error {
 	var promote []int
+	total := 0
 	for k, i := range order {
-		if k >= fileLimit {
+		if k >= lim.Files || total > lim.Bytes {
 			break
 		}
-		if sides[i].cached != nil && sides[i].cached.countsOnly {
+		cf := sides[i].cached
+		if cf == nil {
+			continue
+		}
+		if cf.countsOnly {
 			promote = append(promote, i)
+			continue
+		}
+		switch {
+		case cf.file.Skipped, cf.file.Binary:
+		case cf.file.Paged:
+			total += 64 * len(cf.file.Hunks)
+		case cf.lines > lim.LinesPerFile || cf.textLen > lim.Bytes:
+		default:
+			total += cf.textLen
 		}
 	}
 	if len(promote) == 0 {
