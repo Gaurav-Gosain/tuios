@@ -57,9 +57,14 @@ These variables name the pane. A waiting shell does not have them:
 
 When a pane takes a shell, the daemon writes these variables to a file that
 only you can read. It sends `SIGUSR2` to zsh and fish, and a hook reads the
-file at once. In bash, the `DEBUG` trap reads the file before the first command.
-The hook puts your own `DEBUG` trap back after that.
+file at once. In bash, a `DEBUG` trap reads the file before the first command.
 Then the hook deletes the file.
+
+bash has one `DEBUG` trap. The hook goes in after the first `PROMPT_COMMAND`,
+when your files and bash-preexec have set theirs. It runs your trap after
+itself, and puts your trap back once it has read the file. If `PROMPT_COMMAND`
+is read-only, the hook cannot go in. The warm shell then ends, and the pane
+starts its shell the usual way.
 
 The daemon gives a waiting shell `TUIOS_WARM_ENV`, the path of this file.
 The hook removes the variable. A waiting zsh or bash with `[shell]
