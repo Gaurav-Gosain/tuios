@@ -10,7 +10,7 @@ import (
 func TestACommandThatDoesNotFitAsksForAReview(t *testing.T) {
 	for cmd, want := range map[string]bool{
 		"Bash: go test ./internal/auth/... -run Refresh -count=1": false,
-		"Bash: echo ok && " + strings.Repeat("a", 160):            true,
+		"Bash: echo ok && " + strings.Repeat("a", 130):            true,
 		"Bash: one\ntwo\nthree":                                   true,
 		"Bash: curl example.com \u2026":                           true,
 	} {

@@ -3,7 +3,6 @@ package phone
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
@@ -216,13 +215,16 @@ func (a *App) decisionCard(c *ui.Context, s *Style, r Row, of int) {
 
 const (
 	cardLines = 6
-	cardRunes = 150
+	cardBytes = 140
 )
 
 func reviewFirst(it *dc.AttentionItem) bool {
+	if it == nil {
+		return false
+	}
 	_, cmd := Decision(it)
 	cut := strings.HasSuffix(cmd, "\u2026")
-	return risky(it) || cut || utf8.RuneCountInString(cmd) > cardRunes || strings.Count(cmd, "\n") > 1
+	return risky(it) || cut || len(it.Summary) > cardBytes || strings.Count(cmd, "\n") > 1
 }
 
 func risky(it *dc.AttentionItem) bool { return it != nil && len(it.Risk) > 0 }
