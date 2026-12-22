@@ -228,3 +228,24 @@ func TestASymlinkedDotGitIsTheTreeItSitsIn(t *testing.T) {
 		t.Errorf("Read through a broken .git symlink = %+v, want no tree", st)
 	}
 }
+
+// TestLocateSkipsAGitDirectoryWithNoHead checks an empty ".git" directory, in a
+// plain folder and inside a repository. git does not stop at one.
+func TestLocateSkipsAGitDirectoryWithNoHead(t *testing.T) {
+	repo := t.TempDir()
+	sub := filepath.Join(repo, "sub")
+	for _, d := range []string{filepath.Join(repo, ".git"), filepath.Join(sub, ".git")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, root, ok := Locate(sub); ok {
+		t.Fatalf("two empty .git directories gave the repository %q", root)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, root, ok := Locate(sub); !ok || root != repo {
+		t.Fatalf("Locate gave %q, %v, want the repository above, %q", root, ok, repo)
+	}
+}

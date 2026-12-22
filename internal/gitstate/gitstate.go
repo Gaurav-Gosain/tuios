@@ -192,7 +192,11 @@ func Forget() {
 // the case this is for. A ".git" file whose git directory has no commondir
 // pointer also reports the two as the same.
 //
-// The first ".git" found ends the walk, whatever it is. A ".git" that is a
+// A ".git" directory with no HEAD is not a repository, and the walk goes on
+// above it, as in git. The Codex sandbox leaves such empty directories in the
+// folders it may write to.
+//
+// Any other ".git" ends the walk, whatever it is. A ".git" that is a
 // symlink is followed, so a checkout whose git directory lives elsewhere reports
 // its own branch. A broken one, a ".git" file with no "gitdir:" line, or any
 // other kind of file answers "no tree" rather than moving up: git itself stops
@@ -210,7 +214,9 @@ func Locate(dir string) (gitdir, commondir, root string, ok bool) {
 		switch {
 		case err != nil:
 		case st.IsDir():
-			return entry, entry, p, true
+			if _, err := os.Lstat(filepath.Join(entry, "HEAD")); err == nil {
+				return entry, entry, p, true
+			}
 		case !st.Mode().IsRegular():
 			return "", "", "", false
 		default:
