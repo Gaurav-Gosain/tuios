@@ -342,6 +342,7 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 		Goodbye:     true,
 	}
 	hello.TMLSurfaces = true
+	hello.FarClient = c.viaHost != ""
 	hello.PluginApprovals = c.viaHost == ""
 	hello.Prompts = c.viaHost == ""
 

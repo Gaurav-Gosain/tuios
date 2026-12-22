@@ -453,7 +453,8 @@ type DaemonConfig struct {
 	// shell. Nil means on, the default. The files hold whatever the panes
 	// printed, secrets included, so false is for the person who does not want
 	// that on disk; turning it off deletes what was saved when the daemon
-	// next starts.
+	// next starts. It also covers the last screen of each session, which a
+	// client saves to draw a switch at once.
 	PersistScrollback *bool `toml:"persist_scrollback"`
 	// ClientFollowsUpgrade makes a client on this machine follow a live
 	// upgrade of its daemon to a newer build: once the new image takes the

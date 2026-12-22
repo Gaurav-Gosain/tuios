@@ -393,6 +393,11 @@ type HelloPayload struct {
 	// leaves. It is a label and nothing else: no check reads it. The daemon
 	// keeps it only when it is a valid link peer name.
 	Machine string `json:"machine,omitempty"`
+	// FarClient says the client reached the daemon from another machine, by a
+	// host link or over TRP. It cannot open a file that a pane names, so the
+	// daemon sends it the bytes of an image file. Machine does not tell: two
+	// machines can have one name. A client that predates it sends none.
+	FarClient bool `json:"far_client,omitempty"`
 	// ClientKind says what serves the client when it is not a terminal on
 	// Machine: "ssh" for the SSH server, "web" for tuios-web. The hint names
 	// such a client by its kind, since Machine is the server's.

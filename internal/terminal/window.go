@@ -983,6 +983,11 @@ func (w *Window) SetHost(host string) {
 	w.hostElsewhere.Store(host != "")
 }
 
+// SetProcessElsewhere says that the pane's process runs on another machine
+// although Host names none: the daemon that owns the pane is itself on another
+// machine, and Host is empty for its own panes.
+func (w *Window) SetProcessElsewhere() { w.hostElsewhere.Store(true) }
+
 // ProcessElsewhere reports whether the pane's process runs on another
 // machine. It is safe from any goroutine.
 func (w *Window) ProcessElsewhere() bool { return w.hostElsewhere.Load() }

@@ -151,6 +151,7 @@ func (m *OS) persistSettings() tea.Cmd {
 	if m.UserConfig == nil {
 		return nil
 	}
+	m.keepsSwitchFrames()
 	if m.ConfigReadOnly {
 		cmd := m.applyAgentsSwitch()
 		if !m.configReadOnlyTold && !m.LearnMode {

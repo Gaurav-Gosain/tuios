@@ -64,6 +64,27 @@ func (b *Budget) Take(n int) bool {
 	return true
 }
 
+// TakeSpare reserves n bytes, or reports false when less than a quarter of
+// the budget would be free after it. It is for bytes the holder can do
+// without, such as kept images, so that they never take the room the attach
+// itself needs.
+func (b *Budget) TakeSpare(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used+n > b.limit-b.limit/4 {
+		return false
+	}
+	b.used += n
+	return true
+}
+
+// Used is how many bytes are reserved.
+func (b *Budget) Used() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.used
+}
+
 // Release gives back n bytes.
 func (b *Budget) Release(n int) {
 	b.mu.Lock()

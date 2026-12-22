@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,17 @@ const MinImage = 16 << 10
 // output.
 const ImageBudget = 64 << 20
 
-const maxAPC = 16 << 20
+// MaxPaneImages is how many image references the server holds for one pane.
+// The oldest go first, and a client that has not read them resumes from a
+// snapshot.
+const MaxPaneImages = 4096
+
+const (
+	maxAPC      = 16 << 20
+	maxKeyValue = 11
+	kittyKeys   = "aqftSOsvoiIpxywhXYcrCUzPQHV"
+	refOverhead = 256
+)
 
 var (
 	apcStart = []byte("\x1b_G")
@@ -96,6 +107,17 @@ func (c *imageCut) feed(p []byte, text func([]byte), image func(keys string, dat
 	}
 }
 
+func (c *imageCut) size() int { return cap(c.hold) + cap(c.raw) + cap(c.data) }
+
+func (c *imageCut) flush(text func([]byte)) {
+	c.abort(text)
+	hold := c.hold
+	c.hold, c.scanned = nil, 0
+	if len(hold) > 0 {
+		text(hold)
+	}
+}
+
 func partialPrefix(b []byte) int {
 	for k := min(len(apcStart)-1, len(b)); k > 0; k-- {
 		if bytes.HasPrefix(apcStart, b[len(b)-k:]) {
@@ -156,14 +178,35 @@ func transmitKeys(ctrl string) (keys string, more, ok bool) {
 			more = v == "1"
 			continue
 		}
-		if kv != "" {
-			kept = append(kept, kv)
+		if len(k) != 1 || !strings.Contains(kittyKeys, k) {
+			continue
 		}
+		if !plainValue(v) {
+			return "", false, false
+		}
+		if i := slices.IndexFunc(kept, func(o string) bool { return o[0] == k[0] }); i >= 0 {
+			kept[i] = k + "=" + v
+			continue
+		}
+		kept = append(kept, k+"="+v)
 	}
 	if (action != "t" && action != "T") || medium != "d" {
 		return "", false, false
 	}
 	return strings.Join(kept, ","), more, true
+}
+
+func plainValue(v string) bool {
+	if v == "" || len(v) > maxKeyValue {
+		return false
+	}
+	for i := range len(v) {
+		c := v[i]
+		if c != '-' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 func continuation(ctrl string) bool {
@@ -207,6 +250,70 @@ type imageStore struct {
 	budget int
 	stamp  uint64
 	byPane map[string][]uint64
+
+	memory  *trplink.Budget
+	taken   int
+	partial map[string]int
+	closed  bool
+}
+
+func refCost(pane, keys string) int { return refOverhead + 2*(len(pane)+len(keys)) }
+
+func (s *imageStore) takeLocked(n int) bool {
+	if s.closed || (s.memory != nil && !s.memory.TakeSpare(n)) {
+		return false
+	}
+	s.taken += n
+	return true
+}
+
+func (s *imageStore) giveLocked(n int) {
+	if s.closed {
+		return
+	}
+	s.taken -= n
+	if s.memory != nil {
+		s.memory.Release(n)
+	}
+}
+
+func (s *imageStore) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.giveLocked(s.taken)
+	s.closed = true
+	s.images, s.byPane, s.partial, s.size = nil, nil, nil, 0
+}
+
+func (s *imageStore) refs(pane string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.byPane[pane])
+}
+
+func (s *imageStore) holdPartial(pane string, n int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n < MinImage {
+		n = 0
+	}
+	was := s.partial[pane]
+	switch {
+	case n == was:
+		return true
+	case n < was:
+		s.giveLocked(was - n)
+	case !s.takeLocked(n - was):
+		return false
+	}
+	if s.closed {
+		return false
+	}
+	if s.partial == nil {
+		s.partial = map[string]int{}
+	}
+	s.partial[pane] = n
+	return true
 }
 
 func (s *imageStore) get(hash []byte) []byte {
@@ -225,11 +332,14 @@ type imageSends struct {
 	sending map[*linkConn]map[string]chan struct{}
 }
 
-func (s *imageStore) add(pane string, data []byte) ([]byte, bool) {
+func (s *imageStore) add(pane, keys string, data []byte) ([]byte, bool) {
 	sum := sha256.Sum256(data)
 	key := string(sum[:])
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil, false
+	}
 	if s.images == nil {
 		s.images = map[string]*heldImage{}
 	}
@@ -240,10 +350,17 @@ func (s *imageStore) add(pane string, data []byte) ([]byte, bool) {
 		}
 	}
 	h := s.images[key]
+	cost := refCost(pane, keys)
 	if h == nil {
 		if s.size+len(data) > s.budget {
 			return nil, false
 		}
+		cost += len(data)
+	}
+	if !s.takeLocked(cost) {
+		return nil, false
+	}
+	if h == nil {
 		h = &heldImage{data: append([]byte(nil), data...)}
 		s.images[key] = h
 		s.size += len(data)
@@ -273,8 +390,12 @@ func (s *imageStore) oldestPane() (string, bool) {
 func (s *imageStore) drop(ref session.ImageRef) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	if stamps := s.byPane[ref.Pane]; len(stamps) > 0 {
 		s.byPane[ref.Pane] = stamps[1:]
+		s.giveLocked(refCost(ref.Pane, ref.Keys))
 	}
 	key := string(ref.Hash)
 	h := s.images[key]
@@ -284,7 +405,21 @@ func (s *imageStore) drop(ref session.ImageRef) {
 	if h.refs--; h.refs <= 0 {
 		delete(s.images, key)
 		s.size -= len(h.data)
+		s.giveLocked(len(h.data))
 	}
+}
+
+func (a *attachment) addImage(pane, keys string, ring *session.OutputRing, img []byte) ([]byte, bool) {
+	for a.images.refs(pane) >= MaxPaneImages {
+		if !ring.DropOldestImage() {
+			return nil, false
+		}
+	}
+	hash, ok := a.images.add(pane, keys, img)
+	for !ok && a.dropOldestImage() {
+		hash, ok = a.images.add(pane, keys, img)
+	}
+	return hash, ok
 }
 
 func (a *attachment) cutImages(pane string, data []byte) {
@@ -297,7 +432,7 @@ func (a *attachment) cutImages(pane string, data []byte) {
 		a.cuts[pane] = cut
 	}
 	a.mu.Unlock()
-	cut.feed(data, func(b []byte) {
+	text := func(b []byte) {
 		a.cutText(pane, b)
 		switch {
 		case len(b) == 0:
@@ -306,11 +441,9 @@ func (a *attachment) cutImages(pane string, data []byte) {
 		default:
 			_, _ = ring.Write(b)
 		}
-	}, func(keys string, img []byte) bool {
-		hash, ok := a.images.add(pane, img)
-		for !ok && a.dropOldestImage() {
-			hash, ok = a.images.add(pane, img)
-		}
+	}
+	cut.feed(data, text, func(keys string, img []byte) bool {
+		hash, ok := a.addImage(pane, keys, ring, img)
 		if !ok {
 			a.cs.s.cfg.Logf("trp: no room to hold an image of %d bytes, so it stays in the output", len(img))
 			return false
@@ -324,6 +457,14 @@ func (a *attachment) cutImages(pane string, data []byte) {
 		}
 		return true
 	})
+	for !a.images.holdPartial(pane, cut.size()) {
+		if a.dropOldestImage() {
+			continue
+		}
+		cut.flush(text)
+		a.images.holdPartial(pane, 0)
+		return
+	}
 }
 
 func (a *attachment) dropOldestImage() bool {

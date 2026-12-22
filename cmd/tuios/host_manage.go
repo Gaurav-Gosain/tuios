@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -263,6 +264,7 @@ func runHostRemove(name string) error {
 		}
 		return errfmt.Errorf("no host is named %q. Run 'tuios hosts' to see the names", name)
 	}
+	framecache.RemoveHost(name)
 	fmt.Printf("Host %s is removed. A running daemon closes the link now.\n", name)
 	return nil
 }

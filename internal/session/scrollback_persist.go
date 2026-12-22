@@ -16,6 +16,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
 )
@@ -152,6 +153,7 @@ func cleanOrphanHistory() {
 func (d *Daemon) dropHistoryWhenOff() {
 	if d.manager.HistoryPolicy().TurnedOff {
 		RemoveAllHistory()
+		framecache.RemoveAll()
 	}
 }
 

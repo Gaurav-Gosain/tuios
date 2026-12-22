@@ -65,6 +65,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 	m.keepSessionSidebar(false)
 	m.applyAppearanceLive(true)
 	cmd := m.ReloadDockComponents(cfg)
+	m.keepsSwitchFrames()
 	m.pruneOrphanScratches()
 	if m.KeybindRegistry != nil {
 		m.KeybindRegistry.Reload(cfg)

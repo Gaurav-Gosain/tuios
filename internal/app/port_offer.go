@@ -4,6 +4,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -19,6 +20,12 @@ const (
 )
 
 const portAskMax = 32
+
+const (
+	portAutoMax    = 16
+	portNoticeMax  = 10
+	portNoticeSpan = time.Minute
+)
 
 // PortSeenMsg is the daemon's report that a port in a pane opened or closed.
 type PortSeenMsg struct{ Payload session.PortSeenPayload }
@@ -41,6 +48,49 @@ type portWatchState struct {
 	asks    map[uint64]portAsk
 	offered map[portSeenKey]bool
 	fwd     map[portSeenKey]linkForwardKey
+	auto    map[portSeenKey]string
+	notices map[string]*portNotices
+}
+
+type portNotices struct {
+	from time.Time
+	n    int
+}
+
+func (st *portWatchState) takeAuto(key portSeenKey, host string) bool {
+	if _, ok := st.auto[key]; ok {
+		return true
+	}
+	n := 0
+	for _, h := range st.auto {
+		if h == host {
+			n++
+		}
+	}
+	if n >= portAutoMax {
+		return false
+	}
+	if st.auto == nil {
+		st.auto = map[portSeenKey]string{}
+	}
+	st.auto[key] = host
+	return true
+}
+
+func (st *portWatchState) takeNotice(host string, now time.Time) (ok, last bool) {
+	c := st.notices[host]
+	if c == nil {
+		c = &portNotices{from: now}
+		if st.notices == nil {
+			st.notices = map[string]*portNotices{}
+		}
+		st.notices[host] = c
+	}
+	if now.Sub(c.from) >= portNoticeSpan {
+		c.from, c.n = now, 0
+	}
+	c.n++
+	return c.n <= portNoticeMax, c.n == portNoticeMax+1
 }
 
 type portForwardDoneMsg struct {
@@ -85,6 +135,7 @@ func (m *OS) notePortSeen(p session.PortSeenPayload) tea.Cmd {
 	key := portSeenKey{window: p.Window, port: p.Port}
 	if !p.Open {
 		m.dropPortAsks(key)
+		delete(st.auto, key)
 		if fk, ok := st.fwd[key]; ok {
 			delete(st.fwd, key)
 			m.linkForwards().dropPane(fk, p.Window)
@@ -114,17 +165,26 @@ func (m *OS) notePortSeen(p session.PortSeenPayload) tea.Cmd {
 		st.offered = map[portSeenKey]bool{}
 	}
 	seen := st.offered[key]
-	st.offered[key] = true
+	quiet := seen
+	if host != "" && !seen {
+		ok, last := st.takeNotice(host, time.Now())
+		if last {
+			m.ShowNotification("Many ports opened on "+sanitizeLinkText(host)+". tuios shows no more of them for one minute.", "warning", m.Settings.NotificationWarningDuration)
+		}
+		quiet = !ok
+	}
 	ask := portAsk{key: key, host: host}
 	if host != "" && mode == config.PortDetectForward {
-		if on, _ := m.linkForwardRules(); on {
+		if on, _ := m.linkForwardRules(); on && st.takeAuto(key, host) {
+			st.offered[key] = true
 			ask.auto = true
-			return m.startPortForward(ask, false, seen)
+			return m.startPortForward(ask, false, quiet)
 		}
 	}
-	if seen {
+	if quiet {
 		return nil
 	}
+	st.offered[key] = true
 	m.showPortAsk(ask, "Port "+strconv.Itoa(p.Port)+" is open in "+m.portPaneName(p.Window, "")+".")
 	return nil
 }
@@ -198,6 +258,7 @@ func (m *OS) answerPortAsk(id uint64, choice int) tea.Cmd {
 	case portChoiceStop:
 		fk := linkForwardKey{host: a.host, port: a.key.port}
 		delete(m.portWatch.fwd, a.key)
+		delete(m.portWatch.auto, a.key)
 		if m.linkForwards().close(fk) {
 			m.ShowNotification("Stopped the forward of "+portWhere(a.host, a.key.port)+".", "success", m.Settings.NotificationDuration)
 		}
@@ -227,6 +288,9 @@ func (m *OS) portForwardDone(msg portForwardDoneMsg) tea.Cmd {
 	where := portWhere(a.host, a.key.port)
 	if msg.err != nil {
 		m.LogError("Port forward to %s failed: %v", where, msg.err)
+		if a.auto {
+			delete(m.portWatch.auto, a.key)
+		}
 		if !msg.quiet {
 			m.ShowNotification("tuios did not forward "+where+": "+sanitizeLinkText(linkForwardReason(msg.err)),
 				"warning", m.Settings.NotificationWarningDuration)
@@ -235,6 +299,7 @@ func (m *OS) portForwardDone(msg portForwardDoneMsg) tea.Cmd {
 	}
 	if m.windowByID(a.key.window) == nil {
 		m.linkForwards().paneClosed(a.key.window)
+		delete(m.portWatch.auto, a.key)
 		return nil
 	}
 	if m.portWatch.fwd == nil {
@@ -267,6 +332,11 @@ func (m *OS) portSeenPaneClosed(id string) {
 	for k := range st.fwd {
 		if k.window == id {
 			delete(st.fwd, k)
+		}
+	}
+	for k := range st.auto {
+		if k.window == id {
+			delete(st.auto, k)
 		}
 	}
 }

@@ -926,6 +926,13 @@ Where it goes and how big it gets:
 > the pane or the session goes. To stop this, set `persist_scrollback = false`
 > in `[daemon]`. The next time the daemon starts, it deletes the history it
 > saved before.
+>
+> A client also saves the last screen of each session you switch away from, in
+> `tuios/frames` in your cache folder. It uses the screen to draw the session at
+> once when you switch back. This includes sessions on other machines. A screen
+> goes when its session ends or when you remove its host. With
+> `persist_scrollback = false`, tuios keeps these screens in memory only and
+> deletes the folder.
 
 ```toml
 [daemon]

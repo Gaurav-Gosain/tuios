@@ -70,6 +70,7 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 		return nil, err
 	}
 	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: stateSync, done: make(chan struct{})}
+	a.images.memory = cs.q.memory
 	cs.attaches[id] = a
 	go a.readDaemon()
 	return a, nil
@@ -121,6 +122,7 @@ func (a *attachment) close(err error) {
 		a.cs.q.memory.Release(a.ringBytes)
 		a.ringBytes = 0
 		a.mu.Unlock()
+		a.images.close()
 		a.cs.q.giveAttach()
 	})
 }

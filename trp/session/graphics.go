@@ -67,6 +67,16 @@ func ReadImage(st transport.Stream, limit int) (ImageBegin, []byte, error) {
 // ReadImageDecoded reads one image as ReadImage does, and decodes an image
 // that came in an encoding with decode. Nil decode refuses every encoding.
 func ReadImageDecoded(st transport.Stream, limit int, decode ImageDecoder) (ImageBegin, []byte, error) {
+	return ReadImageReserved(st, limit, decode, nil)
+}
+
+// ReadImageReserved reads one image as ReadImageDecoded does. Before it reads
+// or allocates the chunks it calls reserve with the most bytes the read holds
+// at once: the chunks, and the decoded image when it came in an encoding. That
+// is at most twice limit. Reserve can wait until other reads end, so a reader
+// of many streams can bound what they hold together. An error from reserve
+// ends the read.
+func ReadImageReserved(st transport.Stream, limit int, decode ImageDecoder, reserve func(size int) error) (ImageBegin, []byte, error) {
 	r := frame.NewReader(st)
 	f, err := r.Next()
 	if err != nil {
@@ -81,6 +91,15 @@ func ReadImageDecoded(st transport.Stream, limit int, decode ImageDecoder) (Imag
 	}
 	if b.Encoding != "" && decode == nil {
 		return b, nil, ErrProtocol
+	}
+	if reserve != nil {
+		need := b.Size
+		if b.Encoding != "" {
+			need += b.RawSize
+		}
+		if err := reserve(int(need)); err != nil {
+			return b, nil, err
+		}
 	}
 	data := make([]byte, 0, b.Size)
 	for uint64(len(data)) < b.Size {

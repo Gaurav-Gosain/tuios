@@ -1593,7 +1593,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "daemon.persist_scrollback", Type: OptionBool, Section: "daemon",
-		Description: "Save each pane's history and show it again after a daemon restart. A change applies when the daemon next starts.",
+		Description: "Save each pane's history and show it again after a daemon restart. Off, a client also saves no session screens. A change applies to the history when the daemon next starts.",
 		Default:     "true",
 	},
 	{

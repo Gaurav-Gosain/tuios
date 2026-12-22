@@ -208,6 +208,7 @@ func (m *OS) KillSessionGoNext(next string) tea.Cmd {
 			m.ShowNotification("Kill failed: "+err.Error(), "error", m.Settings.NotificationDuration*2)
 			return nil
 		}
+		m.forgetSwitchFrame(m.attachedMachine(), old)
 	}
 	m.ShowNotification("Killed session: "+oldLabel, "success", m.Settings.NotificationDuration)
 	return nil

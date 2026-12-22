@@ -29,6 +29,7 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	cs.scrollOps = payload.ScrollColumnOps
 	cs.holdOptions = payload.HoldOptions
 	cs.machine, cs.kind = helloMachine(payload.Machine), helloKind(payload.ClientKind)
+	cs.farClient = payload.FarClient
 	cs.mu.Unlock()
 
 	if protocolMismatch(payload.Protocol) {

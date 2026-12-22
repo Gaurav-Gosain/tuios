@@ -69,7 +69,7 @@ func TestBudgetDropsAnotherPanesFrames(t *testing.T) {
 	}
 	gif := a.rings["gif"]
 	for i := range 3 {
-		hash, ok := a.images.add("gif", frameOf(byte(i), 255))
+		hash, ok := a.images.add("gif", "a=T,f=32", frameOf(byte(i), 255))
 		if !ok {
 			t.Fatalf("frame %d does not fit an empty budget", i)
 		}
@@ -77,9 +77,9 @@ func TestBudgetDropsAnotherPanesFrames(t *testing.T) {
 		_, _ = gif.Write([]byte("\x1b[u"))
 	}
 	pic := frameOf(9, 255)
-	_, ok := a.images.add("pic", pic)
+	_, ok := a.images.add("pic", "a=T,f=32", pic)
 	for !ok && a.dropOldestImage() {
-		_, ok = a.images.add("pic", pic)
+		_, ok = a.images.add("pic", "a=T,f=32", pic)
 	}
 	if !ok {
 		t.Fatal("the picture found no room while another pane held old frames")

@@ -11,10 +11,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"tuios.dev/ui/agent"
 
 	"github.com/Gaurav-Gosain/tuios/internal/a11y"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -110,9 +113,38 @@ func fromA11y(n *a11y.Node) Node {
 	return out
 }
 
+// Clean replaces the control and invisible characters in the parts of the
+// tree that are shown as they are: ids, roles, states, actions and the focus.
+// A name and a value are quoted when they are shown, so they stay whole.
+// Call it on each tree that comes from another program.
+func (t *Tree) Clean() {
+	t.Pane, t.Focus = CleanText(t.Pane), CleanText(t.Focus)
+	t.Walk(func(n *Node, _ int) bool {
+		n.ID, n.Role = CleanText(n.ID), CleanText(n.Role)
+		for i, s := range n.States {
+			n.States[i] = CleanText(s)
+		}
+		for i, s := range n.Actions {
+			n.Actions[i] = CleanText(s)
+		}
+		return true
+	})
+}
+
+// CleanText returns s with each control and invisible character replaced by
+// U+FFFD, so that the text can go to a terminal.
+func CleanText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || invisible.Rune(r) {
+			return utf8.RuneError
+		}
+		return r
+	}, s)
+}
+
 // FromAgent turns the tree of a tuios.dev/ui app into an inspect tree. The
 // parts sit under one root for the app. A part with items gets a node for
-// each item.
+// each item. The tree is clean, as Clean leaves it.
 func FromAgent(t *agent.Tree, pane string) Tree {
 	root := Node{ID: "app", Role: "application", Rect: Rect{W: t.W, H: t.H}}
 	for _, p := range t.Parts {
@@ -133,7 +165,9 @@ func FromAgent(t *agent.Tree, pane string) Tree {
 		}
 		root.Kids = append(root.Kids, n)
 	}
-	return Tree{Source: SourceApp, Pane: pane, Focus: t.Focus, Root: root}
+	out := Tree{Source: SourceApp, Pane: pane, Focus: t.Focus, Root: root}
+	out.Clean()
+	return out
 }
 
 // Walk calls fn for each node, parents first, with its depth. A false

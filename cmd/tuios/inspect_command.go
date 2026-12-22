@@ -57,6 +57,8 @@ place of the tuios tree.
 
 From inside a pane, the tuios tree needs the admin grant. The tree of an
 app needs no grant. An action on an app needs the admin or respond grant.
+Only this command checks that grant. The app takes actions from every
+program that you run, so the check does not stop another program.
 
 Commands:
   tree    Print the tree
@@ -237,7 +239,8 @@ panes also take focus. A tuios/ui app part can take press, select, fill,
 type and toggle. Select, fill and type take a VALUE.
 
 From inside a pane, an action on the tuios tree needs the admin grant. An
-action on an app needs the admin or respond grant.`,
+action on an app needs the admin or respond grant. Only this command checks
+that grant. The app takes actions from every program that you run.`,
 		Example: `  # Press the third row of the open panel
   tuios inspect act panel:palette:2 press
 
@@ -411,7 +414,9 @@ func inspectTreeOf(data map[string]any) (inspect.Tree, error) {
 	if raw == "" {
 		return t, errors.New("the client sent no tree")
 	}
-	return t, jsonx.Unmarshal([]byte(raw), &t)
+	err := jsonx.Unmarshal([]byte(raw), &t)
+	t.Clean()
+	return t, err
 }
 
 func (s *chromeSource) Tree(ctx context.Context) (inspect.Tree, error) {
@@ -486,7 +491,11 @@ func (s *appSource) do(req agent.Request) (agent.Response, error) {
 		return agent.Response{}, errfmt.Errorf("pane %s runs no tuios/ui app that serves agents: %w", shortWindowID(s.pane), err)
 	}
 	defer c.Close()
-	return c.Do(req)
+	resp, err := c.Do(req)
+	if err != nil {
+		err = errors.New(inspect.CleanText(err.Error()))
+	}
+	return resp, err
 }
 
 func (s *appSource) Tree(context.Context) (inspect.Tree, error) {

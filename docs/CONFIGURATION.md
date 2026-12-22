@@ -488,7 +488,9 @@ the dock, for example "Port 8888 is open in build-shell."
 - tuios sees ports that listen on 0.0.0.0, ::, 127.0.0.1 or ::1, from 1 to
   32767.
 - `port_detect = "forward"` forwards a port of another machine at once. The
-  message shows the local address, with Open in browser and Stop.
+  message shows the local address, with Open in browser and Stop. tuios
+  forwards at most 16 ports of one machine this way. It offers the next ones.
+- tuios shows at most 10 of these messages for one other machine in a minute.
 - `port_detect = "off"` turns the messages off.
 
 ```toml
@@ -629,7 +631,7 @@ In the scrolling layout, up and down wrap inside the column. Left and right
 move along the strip and do not wrap. With tiling off, focus does not wrap.
 The tmux shim always wraps, as tmux does, and does not read this option.
 
-`persist_scrollback` in `[daemon]` (default `true`) saves each pane's history with its session. After a daemon restart or a reboot, the restored pane shows that history above a dim divider, and the new shell starts under it. `persist_scrollback_lines` (default 1000) and `persist_scrollback_kb` (default 2048) set the most lines and the most KiB one pane saves. The files hold what your panes printed, secrets included. Set `persist_scrollback = false` to stop this. The next time the daemon starts, it deletes the history it saved before. See [SESSIONS.md](SESSIONS.md#pane-history).
+`persist_scrollback` in `[daemon]` (default `true`) saves each pane's history with its session. After a daemon restart or a reboot, the restored pane shows that history above a dim divider, and the new shell starts under it. `persist_scrollback_lines` (default 1000) and `persist_scrollback_kb` (default 2048) set the most lines and the most KiB one pane saves. The files hold what your panes printed, secrets included. Set `persist_scrollback = false` to stop this. The next time the daemon starts, it deletes the history it saved before. The setting also covers the last screen of each session, which a client saves to draw a switch at once. See [SESSIONS.md](SESSIONS.md#pane-history).
 
 The daemon's timings are in `[daemon]` as whole seconds. `0` is the default.
 The daemon reads them when it starts, and each has an environment variable,

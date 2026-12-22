@@ -38,6 +38,9 @@ type FederationHost struct {
 	Reason   string
 	LastOK   int64
 	Sessions []FederationSession
+	// Listed says Sessions is the machine's own answer to this poll: every
+	// session it has, and none that ended.
+	Listed bool
 	// Queued is how many messages the daemon holds for the machine until its
 	// link is back.
 	Queued int
@@ -179,6 +182,8 @@ func refreshFederationCmd() tea.Cmd {
 				Host     string `json:"host"`
 				Status   string `json:"status"`
 				Reason   string `json:"reason"`
+				Error    string `json:"error"`
+				Stale    bool   `json:"stale"`
 				Sessions []struct {
 					Name         string            `json:"name"`
 					DisplayName  string            `json:"display_name"`
@@ -223,6 +228,7 @@ func refreshFederationCmd() tea.Cmd {
 				msg.Configured++
 			}
 			fh := FederationHost{Name: h.Host, Status: h.Status, Reason: h.Reason, LastOK: lastOK[h.Host], Queued: queued[h.Host], ApprovalURL: signIn[h.Host], ApprovalRefused: signInRefused[h.Host], Muted: loads[h.Host].Muted}
+			fh.Listed = h.Status == string(federation.StatusUp) && h.Error == "" && !h.Stale
 			if r := loads[h.Host]; r.Cores > 0 {
 				fh.Cores, fh.Load1, fh.RTTMillis, fh.LoadOK = r.Cores, r.Load1, r.RTTMillis, r.LoadKnown()
 			}
@@ -273,6 +279,7 @@ func (m *OS) applyFederationSnapshot(msg FederationHostsMsg) {
 	m.federationPushed = msg.Pushed
 	m.FederationHosts = msg.Snapshot.Hosts
 	m.LocalLoad = msg.Local
+	m.keepSwitchFrameHosts()
 	m.federationGen++
 	if m.AttachedHost == "" {
 		m.fillWaitingHostPicker()

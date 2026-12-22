@@ -206,4 +206,15 @@ func TestE2EImageGoesWholeOrNotAtAll(t *testing.T) {
 		t.Fatalf("an image over the limit gave %v, want ErrTooLarge", err)
 	}
 	st.Abort(CodeOK)
+
+	go send(img, ImageBegin{Image: 4}, false)
+	_, st, err = AcceptStream(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, asked := errors.New("no memory"), 0
+	if _, _, err := ReadImageReserved(st, 1<<20, nil, func(n int) error { asked = n; return refused }); !errors.Is(err, refused) || asked != len(img) {
+		t.Fatalf("a refused reserve of %d bytes gave %v, want the error of reserve for %d bytes", asked, err, len(img))
+	}
+	st.Abort(CodeOK)
 }
