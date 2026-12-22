@@ -5,10 +5,8 @@
 #   go run ./herdrconv
 # herdr's evidence is Antigravity CLI 1.2.17 live pane reads and reporter
 # captures from 1.1.28 through 1.2.16.
-# herdr has no idle rule for it, so none ships: an idle Antigravity pane is
-# left to the other tiers. Background tasks and subagents left running once
-# the agent is back at its prompt do not count as working, so herdr's
-# background_tasks_working rule is gone and none ships here.
+# Antigravity CLI 1.6.2 shows the mode and model beside its key hints.
+# Background tasks alone do not indicate a live turn.
 
 schema_version = 1
 id             = "antigravity"
@@ -100,6 +98,8 @@ state    = "working"
 priority = 110
 message  = "Works on a turn."
 region   = "bottom_non_empty_lines(2)"
+# 1.6.2 places the hint on the next row. A dialog can also say
+# "esc to cancel", so require the border in both layouts.
 regex    = ['^\s*─{3,}\s*esc to cancel\b']
 
 # herdr rule: spinner_working. A braille spinner in front of a word or a
@@ -113,12 +113,19 @@ message  = "Works on a turn."
 region   = "bottom_non_empty_lines(12)"
 regex    = ['^\s*[\x{2801}-\x{28FF}]+\s+\S']
 
-# How a prompt is typed in. Not measured: Antigravity is not installed on the
-# machine these values were written on.
+# At rest the shortcut hint replaces the cancel hint. The first prompt
+# contains a mode hint. After a turn only the marker remains.
+[[screen.rule]]
+state    = "idle"
+priority = 50
+message  = "Waits at its prompt."
+region   = "bottom_non_empty_lines(4)"
+regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n\? for shortcuts\b']
+
 [input]
 submit          = "cr"
 bracketed_paste = true
-source          = "default: Enter sends CR in raw mode; not measured"
+source          = "measured on Antigravity CLI 1.6.2 with tuios ask-agent: bracketed paste followed by CR"
 
 # Antigravity CLI writes a conversation as JSONL steps in
 # ~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/

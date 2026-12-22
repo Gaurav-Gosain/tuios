@@ -146,10 +146,10 @@ priority = 6
 message  = "Stopped on the usage limit."
 region   = "bottom_non_empty_lines(5)"
 all      = ["hit your usage limit"]
-regex    = ['^›(?:\s|$)']
+regex    = ['^[›»](?:\s|$)']
 not      = ["to interrupt"]
 
-# The composer at rest: its "›" marker at column zero and the footer under it.
+# The composer at rest: its "›" or "»" marker at column zero and the footer under it.
 # An approval menu numbers its choices behind the same marker, and a turn in
 # progress shows the interrupt hint, so either refuses the rule.
 #
@@ -160,10 +160,10 @@ not      = ["to interrupt"]
 state     = "idle"
 priority  = 5
 message   = "Waits at its prompt."
-regex     = ['^›(?:\s|$)']
+regex     = ['^[›»](?:\s|$)']
 any       = ["? for shortcuts", "context left"]
 not       = ["to interrupt"]
-not_regex = ['^›\s*[0-9]+\.']
+not_regex = ['^[›»]\s*[0-9]+\.']
 
 # Codex writes "Action Required" into the window title when it is waiting on a
 # person, and a braille spinner while a turn runs.
@@ -213,8 +213,7 @@ regex    = ['\S']
 # raw mode reads a carriage return as Enter and a line feed as Ctrl+J, and Codex
 # turns bracketed paste on. It also detects an unbracketed paste by timing and
 # turns an Enter inside the burst into a newline, which is why the submitter
-# waits between the paste and the Enter. Not measured here: Codex is not
-# installed on the machine these values were written on.
+# waits between the paste and the Enter.
 # Codex writes each session to a rollout, one JSON record per line, at
 # ~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl (codex-rs/
 # rollout in openai/codex). The hook (tuios integration install codex) reports
@@ -261,7 +260,7 @@ source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer s
 [input]
 submit          = "cr"
 bracketed_paste = true
-source          = "crossterm reads CR as Enter and LF as Ctrl+J in raw mode; paste-burst handling per herdr src/app/api/agents.rs; not measured"
+source          = "measured on codex-cli 0.179.0 with tuios ask-agent: bracketed paste followed by CR"
 images          = "path_paste"
 images_source   = "a paste that is one image path attaches it (chat_composer.rs); not measured"
 
