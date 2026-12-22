@@ -27,6 +27,35 @@ type VerbClient struct {
 	daemon *DaemonHandshake
 	host   string
 	broken error
+	redial func() (*VerbClient, error)
+
+	connMu sync.Mutex
+	closed bool
+}
+
+// SetRedial gives the client a way to open a new connection to the same
+// daemon. A call the daemon did not run (VerbNotSent), such as one a live
+// upgrade refused, then goes again on a new connection, and the caller does
+// not see the failure.
+func (c *VerbClient) SetRedial(dial func() (*VerbClient, error)) { c.redial = dial }
+
+func (c *VerbClient) moveToNewConnection() bool {
+	if c.redial == nil {
+		return false
+	}
+	next, err := c.redial()
+	if err != nil {
+		return false
+	}
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	if c.closed {
+		_ = next.conn.Close()
+		return false
+	}
+	_ = c.conn.Close()
+	c.conn, c.r, c.nextID, c.daemon, c.broken = next.conn, next.r, next.nextID, next.daemon, next.broken
+	return true
 }
 
 // ErrVerbClientBroken is wrapped by every call on a connection an earlier
@@ -43,12 +72,12 @@ type verbNotSentError struct{ err error }
 func (e *verbNotSentError) Error() string { return e.err.Error() }
 func (e *verbNotSentError) Unwrap() error { return e.err }
 
-// VerbNotSent reports whether a call failed before its request reached the
-// daemon, so the daemon did not run it. Such a call may go again on a new
-// connection. A call that failed later may have run.
+// VerbNotSent reports whether the daemon did not run a call: its request did
+// not reach the daemon, or a live upgrade refused it first. Such a call may go
+// again on a new connection. A call that failed later may have run.
 func VerbNotSent(err error) bool {
 	_, ok := errors.AsType[*verbNotSentError](err)
-	return ok
+	return ok || VerbErrCode(err) == ErrVerbUpgradeTryAgain
 }
 
 // VerbCallError is returned by VerbClient.Call when the daemon answers with an
@@ -116,7 +145,9 @@ func (c *VerbClient) Hello(clientVersion string) error {
 	if err != nil {
 		return err
 	}
+	c.connMu.Lock()
 	c.daemon = hs
+	c.connMu.Unlock()
 	return nil
 }
 
@@ -137,13 +168,23 @@ func (c *VerbClient) Detach() (net.Conn, *bufio.Reader) {
 // Daemon returns what the daemon reported during the handshake. Its Protocol is
 // zero when the daemon predates the handshake verb. It is nil only for a client
 // built without dialing.
-func (c *VerbClient) Daemon() *DaemonHandshake { return c.daemon }
+func (c *VerbClient) Daemon() *DaemonHandshake {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	return c.daemon
+}
 
 // Close closes the underlying connection. It is safe on a nil client.
 //
 //go:noinline
 func (c *VerbClient) Close() error {
-	if c == nil || c.conn == nil {
+	if c == nil {
+		return nil
+	}
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	c.closed = true
+	if c.conn == nil {
 		return nil
 	}
 	return c.conn.Close()
@@ -169,6 +210,8 @@ func (c *VerbClient) ReadEventLine(timeout time.Duration) ([]byte, error) {
 }
 
 const defaultCallTimeout = 30 * time.Second
+
+const notRunResends = 3
 
 // Call sends a verb request with the given params (may be nil) and returns the
 // raw result object. A daemon error envelope is returned as a *VerbCallError.
@@ -211,7 +254,17 @@ func (c *VerbClient) CallWithTimeout(verb string, params any, timeout time.Durat
 	if c.broken != nil {
 		return nil, &verbNotSentError{errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)}
 	}
+	raw, err := c.exchange(verb, params, timeout)
+	for range notRunResends {
+		if !VerbNotSent(err) || !c.moveToNewConnection() {
+			break
+		}
+		raw, err = c.exchange(verb, params, timeout)
+	}
+	return raw, err
+}
 
+func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	c.nextID++
 	id := c.nextID
 

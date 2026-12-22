@@ -98,7 +98,10 @@ func (d *Daemon) peerHookIO(cs *connState, env map[string]string, forwarder bool
 	}, nil
 }
 
-func writeForwarded(cs *connState, body []byte) {
+func (d *Daemon) writeForwarded(cs *connState, body []byte) {
+	if !d.requests.mayAnswer(cs.done) {
+		return
+	}
 	if _, _, ok := cs.verbCall.take(); ok {
 		cs.sendMu.Lock()
 		_ = cs.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
@@ -132,7 +135,7 @@ func (d *Daemon) verbAgentHookEvent(cs *connState, params json.RawMessage) (any,
 	hio.Stdout, hio.Stderr = &stdout, &stderr
 	agenthook.Run(agenthook.Options{Explain: p.Explain}, args, hio)
 	if p.Forwarder {
-		writeForwarded(cs, stdout.Bytes())
+		d.writeForwarded(cs, stdout.Bytes())
 		return nil, nil
 	}
 	res := map[string]any{"stdout": stdout.String()}
@@ -166,7 +169,7 @@ func (d *Daemon) verbAgentStatusLineEvent(cs *connState, params json.RawMessage)
 	}
 	out := agenthook.ReportStatusLine(agenthook.StatusLineOptions{TurnEnd: p.TurnEnd}, p.Harness, payload, hio)
 	if p.Forwarder {
-		writeForwarded(cs, nil)
+		d.writeForwarded(cs, nil)
 		return nil, nil
 	}
 	res := map[string]any{"sent": out.Sent, "skip": out.Skip}

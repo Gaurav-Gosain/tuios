@@ -74,7 +74,7 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 		if err == nil {
 			return raw, nil
 		}
-		if _, ok := errors.AsType[*VerbCallError](err); ok {
+		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
 			return nil, err
 		}
 		_ = r.vc.Close()
@@ -107,7 +107,7 @@ func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
 			}
 			return jsonx.Unmarshal(raw, out)
 		}
-		if _, ok := errors.AsType[*VerbCallError](err); ok {
+		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
 			return err
 		}
 		_ = r.human.Close()

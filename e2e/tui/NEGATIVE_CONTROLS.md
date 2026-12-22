@@ -10668,7 +10668,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OLD_BIN=/path/to/tuios-v0.12.
 
 ### A quiesced pane is frozen
 
-- `TestSelfExecFreezesPaneDuringHandoff`: a probe pane turns on modes 2048 and 2031 and prints, through `cat -v`, every reply it hears, and on `SIGWINCH` or `SIGUSR1` the size the kernel gives it. A `test-handoff` is held 2.5 s between the manifest and the exec, and in the hold a `resize` to 117x33 and a `stream-pane` with a light `viewer` report go out on connections opened before the handoff; the test checks the old image answered them. After the exec the pane must be the size it was written down at, the kernel must give the program the same size, and the program must have heard no size report, no `SIGWINCH` and no scheme report in the span. A resize and a light push to the new image must then reach the program.
+- `TestSelfExecFreezesPaneDuringHandoff`: a probe pane turns on modes 2048 and 2031 and prints, through `cat -v`, every reply it hears, and on `SIGWINCH` or `SIGUSR1` the size the kernel gives it. A `test-handoff` is held 2.5 s between the manifest and the exec, and in the hold a `resize` to 117x33 and a `stream-pane` with a light `viewer` report go out on connections opened before the handoff; the test checks the old image refused them with `upgrade_try_again`. After the exec the pane must be the size it was written down at, the kernel must give the program the same size, and the program must have heard no size report, no `SIGWINCH` and no scheme report in the span. A resize and a light push to the new image must then reach the program.
 - `TestHandoffPutBackAppliesWhatWasHeld`: the same calls in the hold of a handoff to a copy of the binary, which is replaced in the hold by a script that is not a tuios, so the exec runs the preflight again, it fails, and the daemon is put back with its clients attached. The pane must then be 117x33, the kernel must give the program 117x33, and the program's last size report must be 33x117 and its last scheme report light.
 
 Run on 2026-10-17 on macOS arm64 (Darwin 27, Go 1.26.9) against feat/live-handoff, one build per control. The first two controls were run again on 2026-10-31 (Go 1.27.3) against `pr/live-handoff-5`, where this fix follows the keeper, and were caught with the same messages.
@@ -10689,7 +10689,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
 
 ### Hooks are held across a handoff
 
-- `TestHandoffHoldsHooks`: an `after-workspace-switch` hook sleeps 3 s and appends to a file. A `select-workspace` on a connection opened before the handoff, answered by the old image, lands in a 1.5 s hold between the manifest and the exec. "exec": after the handoff, once the hook would have ended, the daemon must have no `<defunct>` child and the file must be empty. "put back": the binary is replaced in the hold, the handoff is put back, and the hook must run once.
+- `TestHandoffHoldsHooks`: an `after-workspace-switch` hook sleeps 3 s and appends to a file. A `select-workspace` on a connection opened before the handoff lands in a 1.5 s hold between the manifest and the exec. "exec": the old image refuses it with `upgrade_try_again`. After the handoff, once the hook would have ended, the daemon must have no `<defunct>` child and the file must be empty. "put back": the binary is replaced in the hold, the handoff is put back, and the switch and its hook must run once.
 
 The hooks wait on the pipe holds of `handoff_refuse.go`, which shut once the panes are frozen; there is no hold of their own in the hooks manager. Run on 2026-10-31 on macOS arm64 (Darwin 27, Go 1.27.3) against `pr/live-handoff-5`, one build per control.
 
@@ -10701,6 +10701,19 @@ The hooks wait on the pipe holds of `handoff_refuse.go`, which shut once the pan
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHandoffHoldsHooks$' .
 ```
+
+### Requests during a handoff
+
+- `TestDaemonUpgradeKeepsWhatItAnswered`: loops send mail, take holds, add tasks and push states on open connections across a `test-handoff` held 300 ms. Each request answered ok must be in the new image, and each one refused with `upgrade_try_again` must be absent. A `VerbClient` that sends mail through the same handoff must see no error, and each message must arrive once.
+- `TestDaemonUpgradePutBackServesHeldRequests`: a call made in the hold of a handoff that is put back is answered ok by the same daemon on the same connection, and its message is there.
+
+Run on 2026-12-22 on Linux amd64, 3 runs of 3.
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| Requests are answered after the manifest is written | `d.requests.shut` cut from `prepare` | `TestDaemonUpgradeKeepsWhatItAnswered`: "mail: 15 of 64 calls answered ok are not in the new daemon", the same for holds, tasks and resent mail, "the last state push answered was push-0038, and the new daemon has: … push-0023"; `TestDaemonUpgradePutBackServesHeldRequests` | **caught** |
+
+The gate now stops the requests of `TestSelfExecFreezesPaneDuringHandoff` and `TestHandoffHoldsHooks/exec` before they reach a pane or a hook, so those tests no longer reach the controls above that cut the pane freeze, the colour hold and the hook hold. The put-back halves run the same calls after the put-back.
 
 ### An upgrade runs the binary it checked
 

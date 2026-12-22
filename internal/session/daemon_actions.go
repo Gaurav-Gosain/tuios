@@ -140,11 +140,11 @@ func (d *Daemon) afterIntents(cs *connState, msg *Message, handle func(*connStat
 	if cs.intentsQueued.Load() == 0 {
 		return handle(cs, msg)
 	}
-	cs.runIntent(func() {
+	cs.runIntent(d.gated(cs, func() {
 		if err := handle(cs, msg); err != nil {
 			LogError("Error handling message from %s: %v", cs.clientID, err)
 			_ = d.replyError(cs, msg, ErrCodeInternal, err.Error())
 		}
-	})
+	}))
 	return nil
 }
