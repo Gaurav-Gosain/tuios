@@ -110,6 +110,11 @@ type pace struct {
 	waiting []*turn
 	served  float64
 
+	paceState
+}
+
+// Only the link estimates expire. Streams keep their place in line.
+type paceState struct {
 	rate   float64
 	tokens float64
 	last   time.Time
@@ -167,8 +172,11 @@ type turn struct {
 // NewPacer returns a pacer that reads the connection's round trip times from
 // rtt, usually Conn.RTTStats.
 func NewPacer(rtt func() transport.RTTStats) *Pacer {
-	now := time.Now()
-	return &Pacer{pace: &pace{rtt: rtt, now: time.Now, rate: pacerStartRate, tokens: 2 * pacerPacket, last: now, since: now, round: round{at: now}, start: true}}
+	return &Pacer{pace: &pace{rtt: rtt, now: time.Now, paceState: initialPace(time.Now())}}
+}
+
+func initialPace(now time.Time) paceState {
+	return paceState{rate: pacerStartRate, tokens: 2 * pacerPacket, last: now, since: now, round: round{at: now}, start: true}
 }
 
 var paces struct {
@@ -270,8 +278,11 @@ func (p *pace) wrote(d time.Duration) {
 		return
 	}
 	p.mu.Lock()
-	p.round.stuck += d
-	p.last = p.now()
+	now := p.now()
+	if now.Sub(p.last) < pacerCheck {
+		p.round.stuck += d
+		p.last = now
+	}
 	p.mu.Unlock()
 }
 
@@ -284,6 +295,9 @@ func (p *Pacer) Wait(ctx context.Context, n int) error {
 	for {
 		if p.first(t, p) {
 			now := p.now()
+			if now.Sub(p.last) >= pacerCheck {
+				p.paceState = initialPace(now)
+			}
 			p.sample(now, st)
 			p.step(now)
 			wait := p.take(now, n)
