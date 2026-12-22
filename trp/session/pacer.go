@@ -90,8 +90,9 @@ const (
 //
 // A busy CPU looks like a slow path. A timer that fires later than the target
 // shows a stall: the next sample does not count, and what the lane carried in
-// that round says nothing about the link. The same holds for a small queue in a
-// round that did not use the rate: the CPU held the lane back, not the link.
+// that round says nothing about the link. On a path with a round trip under
+// pacerMinTarget the same holds for a small queue in a round that did not use
+// the rate: the CPU held the lane back, not the link.
 //
 // The TCP carrier has one ping out at a time. The age of that ping is a lower
 // bound for the round trip, so a deep queue shows before the answer comes. A
@@ -470,7 +471,7 @@ func (p *pace) step(now time.Time) {
 	}
 	used := r.sent / (p.rate * elapsed.Seconds())
 	limited := r.held && used >= 0.8
-	stalled := r.late > target || !limited && r.min <= full+target
+	stalled := r.late > target || !limited && p.base < pacerMinTarget && r.min <= full+target
 	grew := max(r.min-p.before, 0)
 	p.before = r.min
 	switch {

@@ -72,6 +72,7 @@ func TestPacerHoldsEachLink(t *testing.T) {
 		{name: "5M buffer 1s", mbit: 5, base: 25 * ms, queue: time.Second, quic: true, tcp: true, share: 0.85, wait: 20 * ms},
 		{name: "40M", mbit: 40, base: 25 * ms, queue: 200 * ms, quic: true, tcp: true, share: 0.85, wait: 12 * ms},
 		{name: "400M", mbit: 400, base: 25 * ms, queue: 50 * ms, quic: true, tcp: true, share: 0.85, wait: 15 * ms},
+		{name: "40M far", mbit: 40, base: 200 * ms, queue: 100 * ms, quic: true, tcp: true, share: 0.8, wait: 40 * ms},
 		{name: "relay jitter 8ms", mbit: 40, base: 20 * ms, queue: 30 * ms, jitter: 8 * ms, quic: true, tcp: true, share: 0.8, wait: 20 * ms},
 		{name: "relay jitter 16ms", mbit: 40, base: 20 * ms, queue: 30 * ms, jitter: 16 * ms, quic: true, tcp: true, share: 0.7, wait: 20 * ms},
 		{name: "four lanes 40M", mbit: 40, base: 25 * ms, queue: 100 * ms, quic: true, tcp: true, lanes: 4, share: 0.7, wait: 30 * ms},
@@ -80,7 +81,7 @@ func TestPacerHoldsEachLink(t *testing.T) {
 		{name: "route 100ms longer", mbit: 40, base: 20 * ms, queue: 50 * ms, quic: true, tcp: true, change: longer(100 * ms), share: 0.8, wait: 35 * ms},
 		{name: "route 200ms longer", mbit: 40, base: 20 * ms, queue: 50 * ms, quic: true, tcp: true, change: longer(200 * ms), share: 0.8, wait: 35 * ms},
 		{name: "route flips 50ms", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: flip(50*ms, 3*time.Second), share: 0.7, wait: 25 * ms},
-		{name: "route flips 150ms", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, change: flip(150*ms, 5*time.Second), share: 0.7, wait: 35 * ms},
+		{name: "route flips 150ms", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: flip(150*ms, 5*time.Second), share: 0.7, wait: 35 * ms},
 		{name: "ten times slower", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: times(0.1), share: 0.8, wait: 20 * ms},
 		{name: "ten times faster", mbit: 4, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: times(10), share: 0.8, wait: 20 * ms},
 	} {
