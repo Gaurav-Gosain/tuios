@@ -145,6 +145,7 @@ type App struct {
 	ads           adBlock
 	icons         favicons
 	lru           []string
+	closedPane    proto.CreateParams
 	refs          map[string]*ui.Handle
 	focus         map[string]string
 	focusAsk      map[string]string
@@ -412,6 +413,14 @@ func (a *App) setState(h *host, st proto.State) {
 	inPane := ""
 	if s := a.session(a.selected); s != nil {
 		inPane = a.focusOf(s)
+	}
+	if old := a.session(a.selected); old != nil && a.hostOf(old.ID) == h {
+		for i := range st.Sessions {
+			if st.Sessions[i].ID == old.ID {
+				a.rememberClosed(old, &st.Sessions[i])
+				break
+			}
+		}
 	}
 	a.mergeState(h, st)
 	a.loaded = true
