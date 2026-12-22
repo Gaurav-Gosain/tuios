@@ -392,11 +392,11 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 }
 
 func (d *Daemon) typePromptPastes(sess *Session, windowID string, pastes []string) (string, string, int64) {
-	status, note, at, _ := d.typePromptGated(sess, windowID, pastes)
+	status, note, at, _ := d.typePromptGated(sess, windowID, pastes, nil)
 	return status, note, at
 }
 
-func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string) (string, string, int64, *promptGate) {
+func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string, submitted func()) (string, string, int64, *promptGate) {
 	pty, err := d.resolvePTYForTarget(sess, windowID)
 	if err != nil {
 		return PromptNotSent, "The agent's pane is gone.", 0, nil
@@ -412,6 +412,9 @@ func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string
 		return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0, nil
 	}
 	gate.markSubmitted(at)
+	if submitted != nil {
+		submitted()
+	}
 	stall := d.promptStall()
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
 	switch {

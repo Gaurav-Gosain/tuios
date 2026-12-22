@@ -704,7 +704,7 @@ The session state, the pane records and the daemon record of versions 2 and 3 ca
 | Daemon: protocol panes | no | yes: `list-agents` loses the protocol, and the pane's `request-approval` falls back to `[agents.approvals]` | carried, `ProtocolPanes` |
 | Daemon: pane creators | no | yes, with the agent features off: a pane can no longer type into a pane it opened | carried, `PaneCreators` |
 | Daemon: moved windows | no | yes: a hook in a moved pane names the session in its `TUIOS_SESSION` and gets `window_not_found` | carried, `MovedWindows` |
-| Daemon: delivery queue (`queue-prompt`) | no | yes: waiting prompts are dropped | not carried: an entry being typed is in the prompt gate's hands, and the queue's timers and stall marks need a design of their own. Completeness step |
+| Daemon: delivery queue (`queue-prompt`) | no | yes: waiting prompts are dropped | carried, `Queue`: each message with its id, sender and parts, and when each pane was last typed into. The upgrade first closes the queue and waits up to 5 seconds for a message being typed. A message that was typed and sent is not carried, so it is never typed twice. A message the agent did not take is carried as stalled and watched again. A mail wake is carried with the mail (`MailWakes`) |
 | Daemon: agent activity rings (`agent-activity`) | no | yes: the recap is empty until the agent's next event | not carried: completeness step |
 | Daemon: paste buffers | no | yes, but not per window | outside this inventory; a completeness step like the mailbox |
 | Daemon: Inbox question an outbound `ship` call waits on | no | rarely: a caller that comes back with its `request_id` after the upgrade is asked again | not carried |

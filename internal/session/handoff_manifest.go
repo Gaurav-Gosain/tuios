@@ -87,6 +87,7 @@ type handoffDaemon struct {
 	Stats        HandoffStats        `json:"stats"`
 	FarHolds     []handoffFarHold    `json:"far_holds,omitempty"`
 	Holds        []handoffHold       `json:"holds,omitempty"`
+	Queue        handoffQueue        `json:"queue,omitzero"`
 
 	PluginPanes   map[string]handoffPluginPane `json:"plugin_panes,omitempty"`
 	ProtocolPanes map[string]string            `json:"protocol_panes,omitempty"`

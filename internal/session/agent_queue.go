@@ -56,6 +56,9 @@ type queueEntry struct {
 	done     func()
 	mailWake bool
 	unwatch  chan struct{}
+
+	typing    bool
+	submitted int64
 }
 
 type paneQueue struct {
@@ -86,6 +89,9 @@ type agentQueues struct {
 	rest       time.Duration
 	quiet      time.Duration
 	beforeType func(window string)
+	closed     bool
+	typing     int
+	idle       chan struct{}
 }
 
 // SetQueueMax applies [agents.queue] max. A queue already longer keeps its
@@ -455,7 +461,7 @@ func (d *Daemon) deliverQueued(window string) {
 
 	q.mu.Lock()
 	pq := q.panes[window]
-	if d.agentsOff.Load() || pq == nil || pq.delivering || len(pq.entries) == 0 || pq.entries[0].state != queueWaiting {
+	if q.closed || d.agentsOff.Load() || pq == nil || pq.delivering || len(pq.entries) == 0 || pq.entries[0].state != queueWaiting {
 		q.mu.Unlock()
 		return
 	}
@@ -482,6 +488,8 @@ func (d *Daemon) deliverQueued(window string) {
 	e := pq.entries[0]
 	e.state = queueDelivering
 	pq.delivering = true
+	e.typing = true
+	q.typing++
 	hook := q.beforeType
 	q.mu.Unlock()
 
@@ -494,6 +502,7 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 
 	q.mu.Lock()
+	q.typedLocked(e)
 	pq.delivering = false
 	live := q.panes[window] == pq
 	var stalled bool
@@ -558,19 +567,20 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 	if verr := d.refuseBlockedAgent(sess, target.ID); verr != nil {
 		return PromptNotSent, verr.Message, 0, nil
 	}
+	submitted := func() { d.queue.submitted(e) }
 	if e.recheck != nil {
 		text, ok := e.recheck()
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
-		return d.typePromptGated(sess, target.ID, []string{text})
+		return d.typePromptGated(sess, target.ID, []string{text}, submitted)
 	}
 	pastes, err := d.composeQueued(sess, target, e)
 	if err != nil {
 		d.attention.openQueueFailed(sess.Name(), target, err.Error())
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
-	return d.typePromptGated(sess, target.ID, pastes)
+	return d.typePromptGated(sess, target.ID, pastes, submitted)
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowState) string {
