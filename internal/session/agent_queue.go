@@ -52,8 +52,8 @@ type queueEntry struct {
 	parts    []queuePart
 	size     int
 	typed    []string
-	recheck  func() (string, bool)
-	done     func()
+	recheck  func() (text string, undo func(), ok bool)
+	done     func(typed bool)
 	mailWake bool
 	unwatch  chan struct{}
 }
@@ -544,7 +544,7 @@ func (d *Daemon) deliverQueued(window string) {
 		go d.watchStalledQueue(sess, window, e, unwatch, prompt, summary)
 	}
 	if e.done != nil && (status == PromptSent || status == queueRefused || status == PromptStalled) {
-		e.done()
+		e.done(status != queueRefused)
 	}
 	d.publishQueued(window)
 }
@@ -559,11 +559,15 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		return PromptNotSent, verr.Message, 0, nil
 	}
 	if e.recheck != nil {
-		text, ok := e.recheck()
+		text, undo, ok := e.recheck()
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
-		return d.typePromptGated(sess, target.ID, []string{text})
+		status, note, at, gate := d.typePromptGated(sess, target.ID, []string{text})
+		if status == PromptNotSent {
+			undo()
+		}
+		return status, note, at, gate
 	}
 	pastes, err := d.composeQueued(sess, target, e)
 	if err != nil {

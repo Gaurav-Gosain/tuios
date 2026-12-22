@@ -407,6 +407,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		LockFD:       -1,
 		PaneTokenKey: d.manager.paneTokenKey,
 		Events:       d.events.handoffState(),
+		MailWakes:    d.handoffMailWakes(),
 		Mail:         d.agents.handoffState(),
 		Fallback:     r.prev.path,
 		FallbackFD:   r.prev.fd(),
@@ -418,7 +419,6 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
 	d.handoffWindowRecords(&dr)
-	dr.MailWakes = d.handoffMailWakes(&dr.Mail)
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {

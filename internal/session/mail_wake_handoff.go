@@ -20,7 +20,7 @@ type handoffWakeSender struct {
 	Conn     string `json:"conn,omitempty"`
 }
 
-func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
+func (d *Daemon) handoffMailWakes() []handoffWake {
 	w := &d.mailWake
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -28,10 +28,6 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 	for window, p := range w.panes {
 		var senders []mailWakeSender
 		if p.entry != nil && d.queue.waiting(window, p.entry) {
-			if n, ok := mail.Noticed[window]; ok && n.ID == p.claimed && n.Lease == 0 {
-				n.ID = p.was
-				mail.Noticed[window] = n
-			}
 			senders = append(senders, p.covered...)
 		}
 		for _, s := range p.senders {

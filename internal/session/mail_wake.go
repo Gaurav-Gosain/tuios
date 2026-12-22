@@ -22,13 +22,12 @@ type mailWakeSender struct {
 }
 
 type mailWakePane struct {
-	session      string
-	senders      []mailWakeSender
-	timer        *time.Timer
-	entry        *queueEntry
-	answers      []mailWakeSender
-	covered      []mailWakeSender
-	was, claimed uint64
+	session string
+	senders []mailWakeSender
+	timer   *time.Timer
+	entry   *queueEntry
+	answers []mailWakeSender
+	covered []mailWakeSender
 }
 
 const mailWakeMaxSenders = 16
@@ -181,10 +180,11 @@ func (d *Daemon) mailWakeLook(window string) {
 		w.mu.Unlock()
 		return
 	}
+	held := queued != nil && d.queue.holds(window, queued)
 	sum, mark := d.agents.unannounced(sess.Name(), window)
-	if sum.unread == 0 || sum.newest <= mark {
+	if sum.unread == 0 || sum.newest <= mark || !held && len(senders) == 0 {
 		w.mu.Lock()
-		if w.panes[window] == p && p.timer == nil && (p.entry == nil || !d.queue.holds(window, p.entry)) {
+		if w.panes[window] == p && p.timer == nil && !held {
 			w.dropLocked(window)
 		}
 		w.mu.Unlock()
@@ -196,7 +196,7 @@ func (d *Daemon) mailWakeLook(window string) {
 			answers = append(answers, s)
 		}
 	}
-	if queued != nil && d.queue.holds(window, queued) {
+	if held {
 		w.mu.Lock()
 		if w.panes[window] == p {
 			for _, a := range answers {
@@ -206,13 +206,6 @@ func (d *Daemon) mailWakeLook(window string) {
 			}
 		}
 		w.mu.Unlock()
-		if d.agents.claimNotice(sess.Name(), window, sum.newest, mark) {
-			w.mu.Lock()
-			if w.panes[window] == p && p.entry == queued {
-				p.claimed = max(p.claimed, sum.newest)
-			}
-			w.mu.Unlock()
-		}
 		return
 	}
 	target, ok := findWindowState(sess.GetState(), window)
@@ -252,19 +245,15 @@ func (d *Daemon) mailWakeLook(window string) {
 		LogBasic("Mail for window %s wakes nothing: no sender of it may type into the pane", shortWindowID(window))
 		return
 	}
-	e.recheck = func() (string, bool) {
+	e.recheck = func() (string, func(), bool) {
 		now, _ := d.agents.unannounced(session, window)
-		if now.unread == 0 {
-			return "", false
+		if now.unread == 0 || !d.agents.claimNotice(session, window, now.newest, mark) {
+			return "", nil, false
 		}
-		return mailWakeText(now, session, window, tally()), true
+		return mailWakeText(now, session, window, tally()), func() { d.agents.unclaimNotice(window, now.newest, mark) }, true
 	}
-	e.done = func() { d.mailWakeTyped(window, e) }
-	if !d.agents.claimNotice(session, window, sum.newest, mark) {
-		return
-	}
+	e.done = func(typed bool) { d.mailWakeDone(window, e, typed) }
 	if _, verr := d.queuePrompt(sess, target, e); verr != nil {
-		d.agents.unclaimNotice(window, sum.newest, mark)
 		LogBasic("Mail for window %s wakes nothing: %s", shortWindowID(window), verr.Message)
 		return
 	}
@@ -273,23 +262,28 @@ func (d *Daemon) mailWakeLook(window string) {
 		p.entry = e
 		p.answers = answers
 		p.covered = slices.Clone(senders)
-		p.was, p.claimed = mark, sum.newest
 		p.senders = p.senders[:0]
 	}
 	w.mu.Unlock()
 }
 
-func (d *Daemon) mailWakeTyped(window string, e *queueEntry) {
+func (d *Daemon) mailWakeDone(window string, e *queueEntry, typed bool) {
 	w := &d.mailWake
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.recent == nil {
-		w.recent = map[string]time.Time{}
+	if typed {
+		if w.recent == nil {
+			w.recent = map[string]time.Time{}
+		}
+		w.recent[window] = time.Now()
 	}
-	w.recent[window] = time.Now()
 	p := w.panes[window]
 	if p == nil || p.entry != e {
 		return
+	}
+	if !typed {
+		p.senders = append(p.covered, p.senders...)
+		w.armLocked(d, window, p)
 	}
 	p.entry, p.answers, p.covered = nil, nil, nil
 	if len(p.senders) == 0 && p.timer == nil {
