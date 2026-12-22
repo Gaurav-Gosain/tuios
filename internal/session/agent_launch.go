@@ -248,7 +248,7 @@ func readyBy(w WindowState) string {
 	return w.AgentState.Name()
 }
 
-func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout time.Duration, stopOnBlocked, reportedOnly bool, held func(WindowState)) (WindowState, agentStartOutcome) {
+func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeout time.Duration, stopOnBlocked, reportedOnly bool, held func(WindowState)) (WindowState, agentStartOutcome) {
 	sub := d.events.subscribe(eventFilter{
 		session: sess.Name(),
 		sess:    sess,
@@ -270,13 +270,15 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 			d.attention.closeHeldPrompt(sess.Name(), windowID, heldSummary)
 		}
 	}()
+	var authCheck <-chan time.Time
+	authChecked := false
 	check := func() (WindowState, agentStartOutcome, bool) {
 		w, ok := current()
 		if !ok {
 			return w, agentStartWindowClosed, true
 		}
 		judged := w
-		judged.AgentHarness = firstNonEmpty(w.AgentHarness, harness)
+		judged.AgentHarness = firstNonEmpty(w.AgentHarness, harnessID)
 		ready := fanReadyStates[w.AgentState.Name()]
 		if !reportedOnly {
 			ready = d.agentReady(judged, fanReadyStates)
@@ -285,6 +287,15 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
+			// Antigravity 1.6.2 briefly reports blocked/auth via OSC 7501
+			// while it signs in. Recheck once before declaring it blocked.
+			// Only a subsequent ready state can release the first prompt.
+			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
+				if authCheck == nil {
+					authCheck = time.After(250 * time.Millisecond)
+				}
+				return w, "", false
+			}
 			return w, agentStartBlocked, true
 		}
 		return w, "", false
@@ -298,8 +309,16 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 	defer heldTimer.Stop()
 	for {
 		select {
+		case <-authCheck:
+			authChecked = true
+			if w, outcome, done := check(); done {
+				return w, outcome
+			}
 		case <-deadline.C:
 			w, _ := current()
+			if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
+				return w, agentStartBlocked
+			}
 			return w, agentStartTimeout
 		case <-d.ctx.Done():
 			w, _ := current()

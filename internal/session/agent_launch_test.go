@@ -248,3 +248,30 @@ func TestHarnessLaunchChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
+	d, _, _, id, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, id, "antigravity")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	block := func() {
+		feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=auth:app=antigravity\x1b\\")
+		eventually(t, "sign-in prompt", 5*time.Second, func() bool {
+			return agentStateOf(t, sess, id) == AgentStateNeedsInput
+		})
+	}
+	block()
+	if _, outcome := d.waitAgentStart(sess, id, "antigravity", time.Second, true, false, nil); outcome != agentStartBlocked {
+		t.Fatalf("persistent sign-in prompt: got %s, want blocked", outcome)
+	}
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "antigravity", time.Second, true, false, nil)
+		done <- outcome
+	}()
+	time.Sleep(30 * time.Millisecond)
+	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=antigravity\x1b\\")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("automatic sign-in: got %s, want ready", outcome)
+	}
+}
