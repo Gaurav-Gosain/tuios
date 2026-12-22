@@ -69,7 +69,7 @@ func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 	waitText(t, term, "the first worker's wait", "lead started an agent.", "Only this one")
 	f.child("second", "trust.sh", f.lead)
 	f.waitNeedsInput("second")
-	waitText(t, term, "both waits", "2 wait on a startup question", "Only these 2")
+	waitText(t, term, "both waits", "Both wait on a startup question", "Only these 2")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "dialog")
 	pause(t, "the dialog changed, so it takes no key for half a second", 700*time.Millisecond)
 	sendKeys(t, term, keyDown, keyDown, keyEnter)
