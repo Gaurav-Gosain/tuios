@@ -12,6 +12,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/adrg/xdg"
 )
@@ -177,6 +179,9 @@ func CleanResurrectionDir() {
 	}
 
 	cleanOrphanHistory()
+	if names, err := ListResurrectableSessions(); err == nil {
+		framecache.KeepSessions(federation.LocalHostName, names)
+	}
 
 	for _, d := range []string{
 		filepath.Dir(outboxPath()), filepath.Dir(attentionPath()),
@@ -336,6 +341,7 @@ func RemoveResurrectionState(sessionName string) {
 	}
 	_ = os.Remove(path)
 	RemoveHistory(sessionName)
+	framecache.Remove(federation.LocalHostName, sessionName)
 }
 
 func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64, save func(*SessionState) error) func() {

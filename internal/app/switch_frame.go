@@ -1,21 +1,18 @@
 package app
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/adrg/xdg"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 )
 
 type switchFrame struct {
@@ -24,9 +21,12 @@ type switchFrame struct {
 	rw, rh     int
 	panes      []string
 	at         time.Time
+	gone       atomic.Bool
 }
 
 type switchFrames struct {
+	listed  map[string]string
+	hosts   []string
 	byKey   map[string]*switchFrame
 	preview *switchFrame
 	layer   *lipgloss.Layer
@@ -35,7 +35,7 @@ type switchFrames struct {
 }
 
 const (
-	switchFrameKeep = 32
+	switchFrameKeep = framecache.Max
 	switchKeysMax   = 256
 )
 
@@ -198,67 +198,92 @@ func (m *OS) switchFrameOf(key string) *switchFrame {
 }
 
 func (m *OS) keepsSwitchFrames() bool {
-	return m.DaemonClient != nil && !m.DaemonClient.Served && switchFrameDir() != ""
-}
-
-func switchFrameDir() string {
-	if xdg.CacheHome == "" {
-		return ""
+	if m.DaemonClient == nil || m.DaemonClient.Served {
+		return false
 	}
-	return filepath.Join(xdg.CacheHome, "tuios", "frames")
+	on := m.UserConfig == nil || m.UserConfig.Daemon.PersistScrollback == nil || *m.UserConfig.Daemon.PersistScrollback
+	framecache.SetOff(!on)
+	return on && framecache.Dir() != ""
 }
 
-func switchFramePath(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return filepath.Join(switchFrameDir(), hex.EncodeToString(sum[:12]))
+func (m *OS) forgetSwitchFrame(host, name string) {
+	fs := &m.switchFrames
+	key := switchFrameKey(host, name)
+	if f := fs.byKey[key]; f != nil {
+		f.gone.Store(true)
+		delete(fs.byKey, key)
+	}
+	if m.keepsSwitchFrames() {
+		host, name, _ = strings.Cut(key, "\x00")
+		framecache.Remove(host, name)
+	}
+}
+
+func (m *OS) keepSwitchFrames(host string, sessions []string) {
+	fs := &m.switchFrames
+	for key, f := range fs.byKey {
+		if h, name, _ := strings.Cut(key, "\x00"); h == host && !slices.Contains(sessions, name) {
+			f.gone.Store(true)
+			delete(fs.byKey, key)
+		}
+	}
+	sessions = slices.Sorted(slices.Values(sessions))
+	listed := strings.Join(sessions, "\x00")
+	if last, ok := fs.listed[host]; ok && last == listed {
+		return
+	}
+	if fs.listed == nil {
+		fs.listed = make(map[string]string)
+	}
+	fs.listed[host] = listed
+	if m.keepsSwitchFrames() {
+		go framecache.KeepSessions(host, sessions)
+	}
+}
+
+func (m *OS) keepSwitchFrameHosts() {
+	if len(m.FederationHosts) == 0 {
+		return
+	}
+	hosts := []string{federation.LocalHostName, m.attachedMachine()}
+	for _, h := range m.FederationHosts {
+		hosts = append(hosts, h.Name)
+		if !h.Listed {
+			continue
+		}
+		names := make([]string, len(h.Sessions))
+		for i, s := range h.Sessions {
+			names[i] = s.Name
+		}
+		m.keepSwitchFrames(h.Name, names)
+	}
+	fs := &m.switchFrames
+	for key, f := range fs.byKey {
+		if h, _, _ := strings.Cut(key, "\x00"); !slices.Contains(hosts, h) {
+			f.gone.Store(true)
+			delete(fs.byKey, key)
+		}
+	}
+	if slices.Equal(fs.hosts, hosts) {
+		return
+	}
+	fs.hosts = hosts
+	if m.keepsSwitchFrames() {
+		go framecache.KeepHosts(hosts)
+	}
 }
 
 const switchFrameMagic = "tuios-frame 1"
 
 func saveSwitchFrame(key string, f *switchFrame) {
-	dir := switchFrameDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return
-	}
 	head := fmt.Sprintf("%s %d %d %d %d %d %d %d %s\n%s\n", switchFrameMagic, f.x, f.y, f.w, f.h, f.rw, f.rh, f.at.Unix(), strings.Join(f.panes, ","), key)
-	path := switchFramePath(key)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(head+f.text), 0o600); err != nil {
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return
-	}
-	pruneSwitchFrameDir(dir)
-}
-
-func pruneSwitchFrameDir(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) <= switchFrameKeep {
-		return
-	}
-	type aged struct {
-		name string
-		at   time.Time
-	}
-	files := make([]aged, 0, len(entries))
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
-			files = append(files, aged{e.Name(), info.ModTime()})
-		}
-	}
-	slices.SortFunc(files, func(a, b aged) int { return b.at.Compare(a.at) })
-	for _, f := range files[min(switchFrameKeep, len(files)):] {
-		_ = os.Remove(filepath.Join(dir, f.name))
-	}
+	host, name, _ := strings.Cut(key, "\x00")
+	framecache.Save(host, name, []byte(head+f.text), func() bool { return !f.gone.Load() })
 }
 
 func loadSwitchFrame(key string) *switchFrame {
-	data, err := os.ReadFile(switchFramePath(key))
-	if err != nil {
-		return nil
-	}
+	host, name, _ := strings.Cut(key, "\x00")
+	data := framecache.Load(host, name)
 	head, rest, ok := strings.Cut(string(data), "\n")
 	if !ok {
 		return nil

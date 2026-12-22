@@ -379,6 +379,7 @@ func (m *OS) reportConfigWarnings() {
 // in the View() method as per bubbletea v2.0.0-beta.5 API changes.
 func (m *OS) Init() tea.Cmd {
 	m.reportConfigWarnings()
+	m.keepsSwitchFrames()
 	if m.sidebarSessionEvents == nil {
 		m.sidebarSessionEvents = make(chan sidebarSessionEvent, 64)
 		m.sidebarSessionDone = make(chan struct{})
@@ -1762,6 +1763,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case foreignSessionsChangedMsg:
 		m.pruneWindowKeyedState()
+		if m.DaemonClient != nil {
+			m.keepSwitchFrames(m.attachedMachine(), m.DaemonClient.AvailableSessionNames())
+		}
 		m.renderSkipped = false
 		return m, m.threadRetryOnState()
 
@@ -2656,6 +2660,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		if m.DaemonClient != nil && m.DaemonClient.DetachedReason() != "" {
 			m.ExitReason = ExitDetached
+		}
+		if m.ExitReason == ExitSessionKilled {
+			m.forgetSwitchFrame(m.attachedMachine(), msg.SessionName)
 		}
 		return m, m.QuitCmd()
 
