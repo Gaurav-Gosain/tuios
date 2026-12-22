@@ -456,6 +456,7 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 		if err != nil {
 			return nil, nil, 0, err
 		}
+		left = got.left
 		e.mu.Lock()
 		e.keep(got)
 		e.mu.Unlock()

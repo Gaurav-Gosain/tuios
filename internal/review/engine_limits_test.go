@@ -158,3 +158,49 @@ func TestWorkStepDiffDropsALargeFile(t *testing.T) {
 		}
 	}
 }
+
+func TestEnginePromoteCountsOnlyRespectsOldBlobReadBudget(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	body := func(ch string, lines int) string {
+		return strings.Repeat(strings.Repeat(ch, 13)+"\n", lines)
+	}
+	write(t, repo, "a.txt", body("a", 40))
+	write(t, repo, "b.txt", body("b", 40))
+	write(t, repo, "c.txt", body("c", 65))
+	commitAll(t, repo, "base")
+	write(t, repo, "a.txt", body("A", 40))
+	write(t, repo, "b.txt", body("B", 40))
+	old := testTime()
+	for _, rel := range []string{"a.txt", "b.txt"} {
+		if err := os.Chtimes(filepath.Join(repo, rel), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	e.limit.total = int64(2*len(body("a", 40)) + 2*len(body("b", 40)) + 10)
+	opt := Options{Dir: repo, Base: base, Context: 3, Engine: e, Limits: Limits{Files: 1, Bytes: 2 << 20, LinesPerFile: 5000}}
+	d1, err := Build(ctx(t), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := fileOf(t, d1, "b.txt"); !f.Truncated || f.Skipped {
+		t.Fatalf("first read b.txt = %+v, want truncated counts-only", *f)
+	}
+	write(t, repo, "c.txt", body("C", 65))
+	if err := os.Chtimes(filepath.Join(repo, "c.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	opt.Limits.Files = 3
+	d2, err := Build(ctx(t), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSkipped(t, d2, "b.txt", StatusModified, skipTogether)
+	if f := fileOf(t, d2, "c.txt"); f.Skipped || f.Added != 65 {
+		t.Fatalf("second read c.txt = %+v, want diffed within budget", *f)
+	}
+}
