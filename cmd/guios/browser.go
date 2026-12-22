@@ -173,22 +173,30 @@ func (a *App) openBrowser(url string) {
 	if s == nil {
 		return
 	}
-	at := a.focusOf(s)
-	if e := a.webs[at]; e != nil && url == "" {
-		e.focusAddress = true
-		return
-	}
-	if url == "" {
-		url = proto.BlankURL
-	}
-	a.split(s, proto.CreateParams{Split: at, Direction: "right", URL: url})
+	sid := s.ID
+	a.closeViewThen(s, func() {
+		s := a.session(sid)
+		if s == nil || a.selected != sid {
+			return
+		}
+		if a.side.coverWidth > 0 {
+			a.leftForced, a.side.forced = false, false
+		}
+		at := a.focusOf(s)
+		if e := a.webs[at]; e != nil && url == "" {
+			e.focusAddress = true
+			return
+		}
+		if url == "" {
+			url = proto.BlankURL
+		}
+		a.split(s, proto.CreateParams{Split: at, Direction: "right", URL: url})
+	})
 }
 
 func (a *App) focusAddress() {
-	if s := a.session(a.selected); s != nil {
-		if e := a.webs[a.focusOf(s)]; e != nil {
-			e.focusAddress = true
-		}
+	if s := a.session(a.selected); s != nil && a.webs[a.focusOf(s)] != nil {
+		a.openBrowser("")
 	}
 }
 

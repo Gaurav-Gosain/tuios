@@ -181,8 +181,16 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 }
 
 func (a *App) closeView(s *proto.Session) {
+	a.closeViewThen(s, nil)
+}
+
+// Run the focus change only after any pending edits are resolved.
+func (a *App) closeViewThen(s *proto.Session, then func()) {
 	v := a.viewOf(s)
 	if v == nil {
+		if then != nil {
+			then()
+		}
 		return
 	}
 	a.askToSave(a.viewTargets(v), func() {
@@ -195,6 +203,9 @@ func (a *App) closeView(s *proto.Session) {
 		if a.side.focused {
 			a.side.focused = false
 			a.focusTerminal()
+		}
+		if then != nil {
+			then()
 		}
 	})
 }
