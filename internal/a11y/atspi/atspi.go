@@ -373,12 +373,12 @@ func focusSay(old, cur *a11y.Tree) string {
 		say += ", " + n.Pos
 	}
 	switch n.Role {
-	case a11y.RoleDialog:
-		return n.Name + " dialog"
-	case a11y.RoleListItem:
+	case a11y.RoleDialog, a11y.RoleMenu:
+		return n.Name + " " + n.Role.String()
+	case a11y.RoleListItem, a11y.RoleMenuItem:
 		if _, _, open := old.Find(parent); !open {
-			if p, _, ok := cur.Find(parent); ok && p.Role == a11y.RoleDialog {
-				return p.Name + " dialog, " + say
+			if p, _, ok := cur.Find(parent); ok && (p.Role == a11y.RoleDialog || p.Role == a11y.RoleMenu) {
+				return p.Name + " " + p.Role.String() + ", " + say
 			}
 		}
 	}

@@ -12,6 +12,8 @@ const (
 	RoleDialog      Role = 16
 	RoleFrame       Role = 23
 	RoleListItem    Role = 32
+	RoleMenu        Role = 33
+	RoleMenuItem    Role = 35
 	RoleTerminal    Role = 60
 	RoleApplication Role = 75
 	RoleList        Role = 31
@@ -85,6 +87,8 @@ var roleNames = map[Role]string{
 	RoleDialog:      "dialog",
 	RoleFrame:       "frame",
 	RoleListItem:    "list item",
+	RoleMenu:        "menu",
+	RoleMenuItem:    "menu item",
 	RoleTerminal:    "terminal",
 	RoleApplication: "application",
 	RoleList:        "list",
