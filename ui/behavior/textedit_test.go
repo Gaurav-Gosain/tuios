@@ -586,6 +586,7 @@ var fuzzKeys = []string{
 func FuzzTextEdit(f *testing.F) {
 	f.Add([]byte("hello\x01world\x05\x09"), "日本 👩‍💻 e\u0301")
 	f.Add([]byte{0, 1, 2, 3, 200, 201}, "a\nb\nc\nd")
+	f.Add([]byte{200, 201}, "\u0600\U00100005")
 	f.Fuzz(func(t *testing.T, ops []byte, text string) {
 		e := TextEdit{ChipLines: 2, MaxBytes: 4096}
 		e.SetWidth(7)
