@@ -25,6 +25,11 @@ func screenVerdict(pty *PTY, hid string, reg *harness.Registry) (v agentVerdict,
 		return agentVerdict{}, true
 	}
 	msg, kind := screenRuleMessage(reg, hid, rule, tail), reg.RuleKind(hid, rule)
+	if hid == "antigravity" && AgentState(state) == AgentStateNeedsInput {
+		if p, ok := reg.ScreenPrompt(hid, tail, tail); ok && p.Answerable() && !p.FolderTrust {
+			msg = p.Kind + ": " + p.Message
+		}
+	}
 	if AgentState(state) == AgentStateLimitReached {
 		kind = ""
 		line := strings.TrimLeft(reg.RulePrompt(hid, rule, tail), "⎿ ")

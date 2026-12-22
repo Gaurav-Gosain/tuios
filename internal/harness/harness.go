@@ -86,6 +86,7 @@ const (
 	PromptKindAuth      = harness.PromptKindAuth
 	ActionApprove       = harness.ActionApprove
 	ActionApproveAlways = harness.ActionApproveAlways
+	ActionSkip          = harness.ActionSkip
 	ActionDeny          = harness.ActionDeny
 	ActionChoose        = harness.ActionChoose
 	ActionText          = harness.ActionText

@@ -1160,6 +1160,11 @@ func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
 			m.cockpitSync()
 			return m.inboxTrustFolder(r.item), true
 		}
+		if r, ok := m.cockpitSelected(); ok && r.hasItem {
+			if cmd, handled := m.inboxMenuKey(r.item, key); handled {
+				return cmd, true
+			}
+		}
 		if m.cockpitUnheldApproval() {
 			m.ShowNotification(inboxNotHeldWords, "warning", m.Settings.NotificationDuration)
 			return nil, true

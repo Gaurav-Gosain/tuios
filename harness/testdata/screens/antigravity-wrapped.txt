@@ -1,0 +1,21 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane.
+---
+Command
+──────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   printf '%s' 'the quick brown fox jumps over the lazy dog and then
+walks across the river to find a comfortable place to take a nap'
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with
+'printf'
+  3. Yes, and always allow for commands that start with 'printf' (Persist to
+settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                     ⚑ 1 needs you · alt+[ agents

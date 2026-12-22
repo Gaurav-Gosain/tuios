@@ -78,10 +78,10 @@ func (m *OS) keyHints(pairs ...string) []overlay.Hint {
 
 const inboxPeekMaxLines = 14
 
-func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
 	bg := pal.Surface
-	width := m.panelWidth(inboxWidth)
+	width := min(m.panelWidth(inboxWidth), max(room-4, 1))
 	textW := max(width-2, 1)
 	it := p.Item
 	pk := p.Peek
@@ -102,7 +102,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 		what = "is " + sidebarStateWords(pk.State) + " now, not waiting on a prompt"
 	}
 	add(pal.Fg, inboxWho(it)+" in "+m.inboxWhere(it)+" "+what+sepWord()+"waited "+units.Waited(since, now))
-	if it.Host == "" {
+	if it.Host == "" && !directMenu(pk) && (pk == nil || len(pk.Actions) > 0) {
 		if facts := m.agentFactsLine(it.Session, it.Window, it.Harness); facts != "" {
 			add(pal.FgDim, facts)
 		}
@@ -131,10 +131,19 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 	case pk == nil:
 	case !pk.Found:
 		body = append(body, "")
-		add(pal.FgDim, capitalize(printableTitle(pk.Reason))+".")
+		add(pal.FgDim, "Open the pane to answer")
 	default:
 		body = append(body, "")
 		lines := pk.Lines
+		if directMenu(pk) && len(pk.Detail) > 0 {
+			lines = nil
+			for _, line := range pk.Detail {
+				lines = append(lines, wrapPlain(printableTitle(line), textW-2)...)
+			}
+		}
+		if len(pk.Actions) == 0 && p.Err != "" {
+			lines = nil
+		}
 		if len(lines) > inboxPeekMaxLines {
 			lines = lines[len(lines)-inboxPeekMaxLines:]
 		}
@@ -150,9 +159,9 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 					overlay.Style(bg).Foreground(pal.Fg).Render("  "+overlay.Truncate(printableTitle(o.Label), max(textW-len(key)-2, 1))))
 			}
 		}
-		if !pk.Answerable {
+		if len(pk.Actions) == 0 && p.Err == "" {
 			body = append(body, "")
-			add(pal.FgDim, capitalize(printableTitle(pk.Reason))+". Enter goes to the pane.")
+			add(pal.FgDim, "Open the pane to answer")
 		}
 		hints = m.inboxPeekHints(pk)
 	}
@@ -240,18 +249,29 @@ func (m *OS) inboxPeekHints(pk *session.PromptPeek) []overlay.Hint {
 		}
 		hints = append(hints, overlay.Hint{Key: key, Label: "choose"})
 	} else {
+		once, always := "approve", "always"
+		if directMenu(pk) {
+			once, always = "allow once", "allow in this chat"
+		}
 		if pk.Offers(harness.ActionApprove) {
-			hints = append(hints, m.keyHints(config.ActionPeekApprove, "approve")...)
+			hints = append(hints, m.keyHints(config.ActionPeekApprove, once)...)
 		}
 		if pk.Offers(harness.ActionApproveAlways) {
-			hints = append(hints, m.keyHints(config.ActionPeekApproveAlways, "always")...)
+			hints = append(hints, m.keyHints(config.ActionPeekApproveAlways, always)...)
 		}
 		if pk.Offers(harness.ActionDeny) {
 			hints = append(hints, m.keyHints(config.ActionPeekDeny, "reject")...)
 		}
 	}
+	if pk.Offers(harness.ActionSkip) {
+		hints = append(hints, m.keyHints(config.ActionPeekDeny, "skip")...)
+	}
 	if pk.Offers(harness.ActionText) {
-		hints = append(hints, m.keyHints(config.ActionPeekType, "type")...)
+		label := "type"
+		if directMenu(pk) && pk.Kind == harness.PromptKindApproval {
+			label = "reject with reason"
+		}
+		hints = append(hints, m.keyHints(config.ActionPeekType, label)...)
 	}
 	return hints
 }

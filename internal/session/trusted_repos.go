@@ -352,7 +352,7 @@ func (d *Daemon) answerTrust(sess *Session, look promptLook, home worktree.Home)
 	}
 	slot.answered = look.id
 	d.recordTrustUse(sess, window, now.window.AgentHarness, home, "trust prompt answered")
-	settled, _ := d.waitPromptAnswered(sess, window, look.id, trustAnswerWait)
+	settled, _ := d.waitPromptAnswered(sess, window, look, trustAnswerWait)
 	return settled != respondSettledTimeout
 }
 

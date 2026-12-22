@@ -2293,7 +2293,7 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 
 	switch {
 	case st.Peek != nil:
-		content, _, _ := m.renderInboxPeek(st.Peek, now)
+		content, _, _ := m.renderInboxPeek(st.Peek, now, w)
 		for i, s := range strings.Split(content, "\n") {
 			if bodyTop+i >= bodyBot {
 				break
@@ -2593,8 +2593,22 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	type btn struct{ key, label, action string }
 	var btns []btn
 	qopts := m.inboxQuestionOptions(it)
+	pk := m.inboxPanePrompt(it)
+	if directMenu(pk) {
+		inset, detail, plain, cut = nil, nil, false, false
+		for _, line := range pk.Detail {
+			for _, s := range wrapPlain(printableTitle(line), inner) {
+				detail = append(detail, "  "+s)
+			}
+		}
+		if len(detail) == 0 {
+			detail = append(detail, "  "+printableTitle(pk.Message))
+		}
+	}
 	switch {
 	case st.approvals.answer.reason != nil:
+	case pk != nil && len(pk.Actions) == 0 && !m.inboxOffersTrust(it) && !m.inboxOffersLead(it):
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane to answer", "go"})
 	case len(qopts) > 0:
 		for _, o := range qopts {
 			if o.N < 1 || o.N > 9 {
@@ -2636,6 +2650,22 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxDenyReason, "R"), labels[3], "R"})
 		}
 	}
+	if directMenu(pk) && st.approvals.answer.reason == nil {
+		add := func(action, binding, key, label string) {
+			if pk.Offers(action) {
+				btns = append(btns, btn{m.inboxKeyOr(binding, key), label, key})
+			}
+		}
+		add(harness.ActionApprove, config.ActionInboxAllow, "a", "Allow once")
+		add(harness.ActionApproveAlways, config.ActionInboxAllowAlways, "A", "Allow in this chat")
+		add(harness.ActionDeny, config.ActionInboxReject, "X", "Reject")
+		add(harness.ActionSkip, config.ActionInboxReject, "X", "Skip")
+		label := "Write in"
+		if pk.Kind == harness.PromptKindApproval {
+			label = "Reject with reason"
+		}
+		add(harness.ActionText, config.ActionInboxDenyReason, "R", label)
+	}
 	trusts := len(btns) == 0 && st.approvals.answer.reason == nil && m.inboxOffersTrust(it)
 	if trusts {
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxAllow, "a"), "Trust this folder", "a"})
@@ -2649,20 +2679,33 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
 	}
+	buttonHeight := 2
+	widthOf := func(b btn) int { return ckWidth(ckSeg{t: " " + b.key + "  " + b.label + " "}) }
+	if directMenu(pk) {
+		used := 0
+		for _, b := range btns {
+			width := widthOf(b)
+			if used > 0 && used+width > w-5 {
+				buttonHeight++
+				used = 0
+			}
+			used += width + 2
+		}
+	}
 	size := func() int {
 		h := base + len(detail)
 		if len(inset) > 0 {
 			h += len(inset)
 		}
 		if len(btns) > 0 {
-			h += 2
+			h += buttonHeight
 		}
 		return h
 	}
 	h := size()
 	if over := h - (y1 - y0); over > 0 && len(detail) > 0 {
 		if len(btns) > 0 && over > len(detail)-1 {
-			btns, h, over = nil, h-2, over-2
+			btns, h, over = nil, h-buttonHeight, over-buttonHeight
 		}
 		keep := max(len(detail)-max(over, 0), 1)
 		cut = cut || keep < len(detail)
@@ -2670,7 +2713,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		detail = detail[len(detail)-keep:]
 	}
 	cut = cut || h > y1-y0
-	answerable := held
+	answerable := held || directMenu(pk)
 	if cut && answerable {
 		inset, btns = nil, nil
 		key := m.inboxKeyOr(config.ActionInboxGo, "enter")
@@ -2813,8 +2856,13 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			if labelBg == pal.Accent {
 				labelInk = pal.PillFg
 			}
-			if bx+ckWidth(ckSeg{t: " " + b.key + "  " + b.label + " "}) > x+w-2 {
-				break
+			if bx+widthOf(b) > x+w-2 {
+				if !directMenu(pk) || yy+2 >= y1 {
+					break
+				}
+				yy++
+				bx = x + 3
+				x0 = bx
 			}
 			bx = c.text(bx, yy+1, 0, ckSeg{t: " " + b.key + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
 				ckSeg{t: " " + b.label + " ", fg: chromekit.Readable(labelInk, labelBg), bg: labelBg})
