@@ -355,7 +355,7 @@ func focusSay(old, cur *a11y.Tree) string {
 		return ""
 	}
 	n, parent, ok := cur.Find(cur.Focus)
-	if !ok {
+	if !ok || n.Role == a11y.RoleFrame {
 		return ""
 	}
 	say := n.Name

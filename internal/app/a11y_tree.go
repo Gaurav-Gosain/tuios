@@ -51,6 +51,9 @@ func (m *OS) a11yOwnsFocus(t *a11y.Tree) bool {
 	if !ok {
 		return false
 	}
+	if n.Role == a11y.RoleFrame {
+		return !m.OverlayOwnsKeyboard()
+	}
 	if n.Role != a11y.RoleTerminal {
 		return n.States.Has(a11y.Selected)
 	}
@@ -145,6 +148,11 @@ func (m *OS) a11yChrome() a11y.Tree {
 			}
 		}
 		frame.Kids = append(frame.Kids, menu)
+	}
+	if t.Focus == "" {
+		frame.Desc = "No pane is open"
+		frame.States = frame.States.With(a11y.Focusable, a11y.Focused)
+		t.Focus = frame.ID
 	}
 	t.Root.Kids = []a11y.Node{frame}
 	return t

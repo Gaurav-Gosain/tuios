@@ -132,3 +132,17 @@ func TestA11yTreeOwnsTheFocus(t *testing.T) {
 		t.Fatalf("in the background: own %v, away %v", tr.Own, tr.Away)
 	}
 }
+
+// TestA11yTreeOwnsTheFocusWithNoPane: with no pane open the tuios window
+// holds the focus, so the reader does not read the dock from the terminal
+// when the pane count changes. Negative control: drop the frame focus from
+// a11yChrome.
+func TestA11yTreeOwnsTheFocusWithNoPane(t *testing.T) {
+	m := newTestOS(newTestWindow(t, "probe-0001", 40, 10))
+	m.Windows, m.FocusedWindow = nil, -1
+	tr := m.a11yTree()
+	n, _, ok := tr.Find(tr.Focus)
+	if !ok || !tr.Own || n.Role != a11y.RoleFrame || n.Desc != "No pane is open" || !n.States.Has(a11y.Focused) {
+		t.Fatalf("own %v, the focus is on %+v", tr.Own, n)
+	}
+}
