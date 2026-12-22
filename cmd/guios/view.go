@@ -153,22 +153,38 @@ func (a *App) view(c *ui.Context) {
 		a.winSeen = ws
 		c.AnimationFrame()
 	}
-	a.leftCrowded = winW0 > 0 && (winW0 < narrowWindow || a.panesCrowded)
+	// Keep a readable terminal between the panels, including at larger font sizes.
+	cw, _ := a.fontCell(a.set.FontSize*c.Zoom(), a.displayScale())
+	minWork := 20*cw + 2*cardGap + 24
+	// Limit only the rendered widths. A saved wide sidebar must leave room
+	// for the workspace controls and a usable preview when the window shrinks.
+	limit := max(minSidebar, winW0-defaultSidebar-2*cardGap)
+	sidebarW := min(a.prefs.SidebarWidth, limit)
+	rightW := min(a.rightWidth(), limit)
+	tight := winW0 > 0 && winW0-sidebarW-rightW < max(minWork, minSidebar+2*cardGap)
+	a.leftCrowded = winW0 > 0 && (winW0 < narrowWindow || a.panesCrowded || tight)
+	if tight && a.leftForced && a.side.forced && !a.ck.open {
+		// The most recently opened sidebar takes the other one's place.
+		if a.sidebarSlide.to == 0 {
+			a.side.forced = false
+		} else {
+			a.leftForced = false
+		}
+	}
 	a.crowdedLast, a.panesCrowded = a.panesCrowded, false
 	if !a.leftCrowded {
 		a.leftForced = false
 	}
-	progress := a.sidebarSlide.step(c, b2f(a.sidebarShown()), a.prefs.SidebarWidth)
-	a.chrome = chromeFor(progress, a.prefs.SidebarWidth, bar)
+	progress := a.sidebarSlide.step(c, b2f(a.sidebarShown()), sidebarW)
+	a.chrome = chromeFor(progress, sidebarW, bar)
 	shown := a.chrome.shown
 	work := a.workSession()
-	rightW := a.rightWidth()
-	winW, _ := c.Size()
+	winW := winW0
 	leftW := float32(0)
 	if a.sidebarShown() {
-		leftW = a.prefs.SidebarWidth
+		leftW = sidebarW
 	}
-	a.side.crowded = winW > 0 && (winW-leftW-rightW < minCards || a.crowdedLast)
+	a.side.crowded = winW > 0 && (winW-leftW-rightW < max(minCards, minWork) || a.crowdedLast)
 	if !a.side.crowded {
 		a.side.forced = false
 	}
@@ -188,6 +204,13 @@ func (a *App) view(c *ui.Context) {
 	rightPad := float32(math.Round(float64(cardGap * (1 - right/rightW))))
 	a.side.edge = rightPad
 	a.side.rowW = winW - a.chrome.sideW - right - a.chrome.mainPad - rightPad
+	// Clip the terminal behind an oversized sidebar instead of shrinking its PTY.
+	a.side.coverWidth = 0
+	if (a.side.rowW < minWork && (right > 0 || a.chrome.sideW > 0)) ||
+		(right > 0 && rightW < a.rightWidth()) ||
+		(a.chrome.sideW > 0 && sidebarW < a.prefs.SidebarWidth) {
+		a.side.coverWidth = winW - 2*cardGap
+	}
 	a.side.cf = nil
 	a.side.files.showed, a.side.files.shown = a.side.files.shown, false
 	row.Children(func() {
@@ -204,7 +227,7 @@ func (a *App) view(c *ui.Context) {
 			}
 		}
 		side.Children(func() {
-			ui.Column(c).Width(a.prefs.SidebarWidth).Shrink(0).Margin(0, 0, 0, w-a.prefs.SidebarWidth).
+			ui.Column(c).Width(sidebarW).Shrink(0).Margin(0, 0, 0, w-sidebarW).
 				Opacity(0.4 + 0.6*shown).Children(func() { a.sidebar(c, pal, bar) })
 		})
 		main := ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, rightPad, cardGap, a.chrome.mainPad).DragWindow()
@@ -217,7 +240,7 @@ func (a *App) view(c *ui.Context) {
 		if right > 0 && work != nil {
 			ui.Row(c.Key("right")).Width(right).Shrink(0).AlignItems(ui.Stretch).ClipX().Children(func() {
 				ui.Column(c).Width(rightW).Shrink(0).AlignItems(ui.Stretch).Opacity(0.4 + 0.6*right/rightW).
-					Children(func() { a.rightSidebar(c, pal, work) })
+					Children(func() { a.rightSidebar(c, pal, work, rightW) })
 			})
 			a.rightHandle(c, right)
 		}
@@ -1093,7 +1116,7 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				a.panes(c, pal, bar, shown, s, v.full)
 			})
 			if v.full {
-				pw := min(max(w-2*lookInset, 320), lookPanelMax)
+				pw := min(w, max(w-2*lookInset, 320), lookPanelMax)
 				veil := ui.Box(c.Key("look-veil")).Absolute().Left(0).Top(0).Bottom(0).Width(w).Radius(14).Background(pal.overlay.Alpha(0.5))
 				if veil.Clicked() {
 					sid := s.ID
@@ -1112,8 +1135,10 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 					a.focusTerminal()
 				})
 			}
-			ui.Row(c.Key("drawer")).Absolute().Right(0).Top(0).Bottom(0).Width(dw + paneGap).AlignItems(ui.Stretch).Children(func() {
-				a.sideEdge(c, pal, w)
+			ui.Row(c.Key("drawer")).Absolute().Right(0).Top(0).Bottom(0).Width(min(w, dw+paneGap)).AlignItems(ui.Stretch).Children(func() {
+				if dw < w {
+					a.sideEdge(c, pal, w)
+				}
 				a.viewerCard(c, pal, s, v, dw)
 			})
 		})
@@ -1180,11 +1205,16 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 			{"empty-machine", locales.EmptyCardMachine(), "host.add", machineIcon},
 			{"empty-resume", locales.EmptyCardResume(), "conversation.resume", revertIcon},
 		}
+		cols := 2
+		if a.side.rowW < emptyGridW+2*sp6 {
+			cols = 1
+		}
+		compact := a.side.rowW < 2*sp6+emptyGridW/2
 		ui.Column(c).Gap(sp2).Margin(sp6, 0, 0, 0).Width(emptyGridW).MaxWidthPercent(100).Shrink(1).Children(func() {
-			for row := 0; row < 2; row++ {
+			for row := 0; row < len(cards); row += cols {
 				ui.Row(c).Gap(sp2).Children(func() {
-					for _, cd := range cards[row*2 : row*2+2] {
-						if startCard(c, pal, cd.key, cd.label, a.keys(cd.action), cd.icon) {
+					for _, cd := range cards[row : row+cols] {
+						if startCard(c, pal, cd.key, cd.label, a.keys(cd.action), cd.icon, compact) {
 							a.run(cd.action, nil)
 						}
 					}
@@ -1196,7 +1226,7 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 
 const emptyGridW = 600
 
-func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SVG) bool {
+func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SVG, compact bool) bool {
 	b := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Height(hRow2+sp4).Padding(0, sp4).Gap(sp3).
 		Radius(rCard).AlignItems(ui.Center).Label(label)
 	base := pal.popover
@@ -1215,6 +1245,15 @@ func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SV
 		ui.Box(c).Size(hControl, hControl).Radius(rControl).Center().Background(pal.accent.Alpha(0.14)).TextColor(pal.accentText).Shrink(0).Children(func() {
 			ui.Icon(c, icon).Size(16, 16)
 		})
+		if compact {
+			ui.Column(c).Gap(sp1).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Start).Children(func() {
+				oneLine(c, label, fsBody, wMedium).TextColor(pal.text)
+				if keys != "" {
+					kbd(c, pal, keys)
+				}
+			})
+			return
+		}
 		oneLine(c, label, fsBody, wMedium).TextColor(pal.text)
 		ui.Spacer(c)
 		if keys != "" {

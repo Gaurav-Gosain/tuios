@@ -148,6 +148,10 @@ func (a *App) panes(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 	}
 	area.Children(func() {
 		ws := ui.Column(c.Key("ws-" + view)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		if a.side.coverWidth > 0 && a.stageShown {
+			area.ClipX()
+			ws.MinWidth(a.side.coverWidth)
+		}
 		switch {
 		case sl == nil:
 		case s.Workspace == sl.to:

@@ -173,22 +173,30 @@ func (a *App) openBrowser(url string) {
 	if s == nil {
 		return
 	}
-	at := a.focusOf(s)
-	if e := a.webs[at]; e != nil && url == "" {
-		e.focusAddress = true
-		return
-	}
-	if url == "" {
-		url = proto.BlankURL
-	}
-	a.split(s, proto.CreateParams{Split: at, Direction: "right", URL: url})
+	sid := s.ID
+	a.closeViewThen(s, func() {
+		s := a.session(sid)
+		if s == nil || a.selected != sid {
+			return
+		}
+		if a.side.coverWidth > 0 {
+			a.leftForced, a.side.forced = false, false
+		}
+		at := a.focusOf(s)
+		if e := a.webs[at]; e != nil && url == "" {
+			e.focusAddress = true
+			return
+		}
+		if url == "" {
+			url = proto.BlankURL
+		}
+		a.split(s, proto.CreateParams{Split: at, Direction: "right", URL: url})
+	})
 }
 
 func (a *App) focusAddress() {
-	if s := a.session(a.selected); s != nil {
-		if e := a.webs[a.focusOf(s)]; e != nil {
-			e.focusAddress = true
-		}
+	if s := a.session(a.selected); s != nil && a.webs[a.focusOf(s)] != nil {
+		a.openBrowser("")
 	}
 }
 
@@ -243,7 +251,22 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		strip, compact = a.stripRoom(c, s, p.ID)
 		pad = a.chrome.headerPad + strip
 	}
-	h := ui.Row(c.Key("hdr")).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, pad-6).Gap(2)
+	// Keep the input in the same focus scope when it moves below the buttons.
+	w, ok := a.motion.width[p.ID]
+	if !ok {
+		w = a.paneRef("card-" + p.ID).Bounds(c).W
+	}
+	buttons := float32(2 * hControl)
+	if multi {
+		buttons *= 2
+	}
+	need := pad + 10 + 3*hControl + 2*8 + 7*2 + buttons + a.cornerW(top && right)
+	address := max(120, natural(c, locales.BrowserAddress(), fsBody, 0)+48)
+	extra := float32(0)
+	if w > 0 && w < need+address {
+		extra = 34
+	}
+	h := ui.Row(c.Key("hdr")).Height(headerH+extra).Shrink(0).AlignItems(ui.Center).Padding(0, 10, extra, pad-6).Gap(2)
 	if h.Pressed() && !focused {
 		a.setFocus(s, p.ID)
 		a.paneRef(p.ID).Focus()
@@ -266,7 +289,7 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			})
 		}
 		gap := ui.Box(c.Key("drag-l")).Width(8).Shrink(0).AlignSelf(ui.Stretch)
-		dragging = a.addressBar(c, pal, s, p, e, multi)
+		dragging = a.addressBar(c, pal, s, p, e, multi, extra > 0)
 		rest := ui.Box(c.Key("drag")).Grow(1).MinWidth(8).AlignSelf(ui.Stretch)
 		if top {
 			gap.DragWindow()
@@ -301,10 +324,13 @@ func navButton(c *ui.Context, key string, svg *ui.SVG, label string, enabled boo
 	}
 }
 
-func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, e *webEntry, multi bool) (dragging bool) {
+func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, e *webEntry, multi, below bool) (dragging bool) {
 	blank := e.url == proto.BlankURL
 	frame := ui.Row(c.Key("address")).Grow(100).MinWidth(120).MaxWidth(760).Height(28).Padding(0, 10, 0, 4).Gap(3).Radius(rControl).
 		AlignItems(ui.Center).Background(pal.chip).Cursor(ui.CursorText)
+	if below {
+		frame.Absolute().Left(10).Right(10).Bottom(6).MinWidth(0)
+	}
 	var in ui.Element
 	frame.Children(func() {
 		grip := ui.Row(c.Key("grip")).Size(22, 22).Radius(rRow).Center().Shrink(0).TextColor(pal.textFaint)

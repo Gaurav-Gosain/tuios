@@ -37,6 +37,7 @@ type sideState struct {
 	barW            float32
 	crowded, forced bool
 	rowW            float32
+	coverWidth      float32
 	edge            float32
 	focused         bool
 	changes         changesState
@@ -180,8 +181,16 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 }
 
 func (a *App) closeView(s *proto.Session) {
+	a.closeViewThen(s, nil)
+}
+
+// Run the focus change only after any pending edits are resolved.
+func (a *App) closeViewThen(s *proto.Session, then func()) {
 	v := a.viewOf(s)
 	if v == nil {
+		if then != nil {
+			then()
+		}
 		return
 	}
 	a.askToSave(a.viewTargets(v), func() {
@@ -194,6 +203,9 @@ func (a *App) closeView(s *proto.Session) {
 		if a.side.focused {
 			a.side.focused = false
 			a.focusTerminal()
+		}
+		if then != nil {
+			then()
 		}
 	})
 }
@@ -237,9 +249,9 @@ func (a *App) rightHandle(c *ui.Context, right float32) {
 	}
 }
 
-func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
+func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session, width float32) {
 	tab := a.sideTab()
-	w := a.rightWidth() - 10
+	w := width - 10
 	shown := w
 	if ownControls && a.win != nil && controlsW() > 0 {
 		w -= controlsW() + 8
@@ -304,11 +316,15 @@ func (a *App) drawerWidth(w float32) float32 {
 	if w <= 0 {
 		return sw
 	}
-	return max(min(sw, w-drawerPeek-paneGap), min(minSide, w-paneGap))
+	// A sliver of terminal beside a preview is neither readable nor useful.
+	if w < minSide+drawerPeek+paneGap {
+		return w
+	}
+	return min(sw, w-drawerPeek-paneGap)
 }
 
 const (
-	drawerPeek  = 96
+	drawerPeek  = 192
 	drawerShare = 0.45
 )
 
@@ -385,13 +401,15 @@ func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *u
 			after()
 		}
 		ui.Box(c.Key("drag")).Grow(1).AlignSelf(ui.Stretch).DragWindow()
-		if buttons != nil && roomy {
+		if buttons != nil {
 			buttons()
 		}
 		sid := s.ID
 		closeButton(c, pal, locales.SideClose(), dirty, func() { a.defer_(func() { a.closeView(a.session(sid)) }) })
 		a.showRightButton(c, pal)
-		a.controlsRoom(c, 8)
+		if !a.stageShown {
+			a.controlsRoom(c, 8)
+		}
 	})
 }
 
