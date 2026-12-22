@@ -102,6 +102,8 @@ type muxConn struct {
 	accept    chan *muxStream
 	datagrams chan []byte
 
+	openMu sync.Mutex
+
 	mu          sync.Mutex
 	streams     map[uint32]*muxStream
 	nextID      uint32
@@ -357,6 +359,8 @@ func (m *muxConn) controlLoop() {
 }
 
 func (m *muxConn) OpenStream(ctx context.Context) (Stream, error) {
+	m.openMu.Lock()
+	defer m.openMu.Unlock()
 	m.mu.Lock()
 	if m.closeErr != nil {
 		err := m.closeErr
