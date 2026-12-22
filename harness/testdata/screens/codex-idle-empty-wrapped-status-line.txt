@@ -1,0 +1,37 @@
+# harness: codex
+# want: idle
+# how: measured on codex-cli 0.179.0 (issue #3187): capture-pane of an idle
+# pane after one turn, with faint cells left out as the daemon does (the dim
+# "Ask Codex to do anything" placeholder becomes the glyph alone). The status
+# line takes two rows of a pane 78 columns wide.
+# box: empty
+---
+• done
+
+  Worked for <1s • 05:19
+
+›
+
+  gpt-5 default · /private/tmp/work/a-project-with-a-long-name/services/
+  billing-api · Read the billing service and list every place that rounds a…
+  ← for agents · ? for shortcuts                     ⚠ 1 warning · f2 to view
+=====
+# harness: codex
+# want: none
+# how: measured on codex-cli 0.179.0 (issue #3187): capture-pane of an idle
+# pane after one turn, with faint cells left out as the daemon does (the dim
+# "Ask Codex to do anything" placeholder becomes the glyph alone). The status
+# line takes three rows of a pane 50 columns wide, the most Codex draws, and
+# the "? for shortcuts" hint no longer fits.
+# box: empty
+---
+• done
+
+  Worked for <1s • 05:19
+
+›
+
+  gpt-5 default · /private/tmp/work/a-project-
+  with-a-long-name/services/billing-api · Read the
+  billing service and list every place that round…
+  ← for agents           ⚠ 1 warning · f2 to view

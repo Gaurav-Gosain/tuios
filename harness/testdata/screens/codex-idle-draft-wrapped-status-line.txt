@@ -1,0 +1,20 @@
+# harness: codex
+# want: none
+# how: measured on codex-cli 0.179.0 (issue #3187): capture-pane of an idle
+# pane with typed text, with faint cells left out as the daemon does (the dim
+# "Ask Codex to do anything" placeholder becomes the glyph alone). The text is
+# on the second composer line, and Codex takes the "← for agents" hint away
+# while the box holds text.
+# box: draft
+---
+• done
+
+  Worked for <1s • 05:19
+
+›
+  rounding · keep it for agents
+
+  gpt-5 default · /private/tmp/work/a-project-
+  with-a-long-name/services/billing-api · Read the
+  billing service and list every place that round…
+                         ⚠ 1 warning · f2 to view
