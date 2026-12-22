@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/sync/semaphore"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -19,6 +20,11 @@ const ImageCache = 256 << 20
 
 // MaxImage is the largest image a client takes from a server.
 const MaxImage = 64 << 20
+
+// ImageMemory is how many bytes the images a client reads at one time hold
+// together, before and after they are decoded. An image that needs more than
+// is free waits until other reads end. It takes the largest image.
+const ImageMemory = 192 << 20
 
 type imageInsert struct {
 	at   uint64
@@ -35,6 +41,14 @@ type imageCache struct {
 	mu   sync.Mutex
 	m    map[string]*cachedImage
 	size int
+
+	once    sync.Once
+	reading *semaphore.Weighted
+}
+
+func (ic *imageCache) reads() *semaphore.Weighted {
+	ic.once.Do(func() { ic.reading = semaphore.NewWeighted(ImageMemory) })
+	return ic.reading
 }
 
 func (ic *imageCache) get(hash string) ([]byte, bool) {
@@ -71,7 +85,15 @@ func (ic *imageCache) add(hash string, data []byte) bool {
 }
 
 func (c *Client) readImage(st transport.Stream) {
-	b, data, err := session.ReadImageDecoded(st, MaxImage, trplink.DecodeImage)
+	held := int64(0)
+	defer func() { c.images.reads().Release(held) }()
+	b, data, err := session.ReadImageReserved(st, MaxImage, trplink.DecodeImage, func(size int) error {
+		if err := c.images.reads().Acquire(c.ctx, int64(size)); err != nil {
+			return err
+		}
+		held = int64(size)
+		return nil
+	})
 	if err != nil {
 		st.Abort(session.CodeOK)
 		c.opts.Logf("trp: an image from the server failed: %v", err)
