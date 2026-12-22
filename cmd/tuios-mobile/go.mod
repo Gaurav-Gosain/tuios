@@ -10,7 +10,7 @@ require (
 	golang.org/x/crypto v0.61.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261222152944-2b919981c081
-	tuios.dev/vt v0.3.4-0.20261222152944-2b919981c081
+	tuios.dev/vt v0.3.4-0.20261222172933-e5dbdd6f80bc
 )
 
 require (
@@ -67,7 +67,7 @@ require (
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1 // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/harness v0.0.0-20261222140554-df8a16f1235a // indirect
+	tuios.dev/harness v0.0.0-20261222172933-e5dbdd6f80bc // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect

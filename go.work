@@ -58,8 +58,8 @@ replace tuios.dev/ui/chart v0.0.0-20261222084052-d36a01bc0c47 => ./ui/chart
 
 replace tuios.dev/ui/cli v0.0.0-20261222084053-d55c10f79eba => ./ui/cli
 
-replace tuios.dev/harness v0.0.0-20261222140554-df8a16f1235a => ./harness
-
 replace tuios.dev/trp v0.0.0-20261222152944-2b919981c081 => ./trp
 
-replace tuios.dev/vt v0.3.4-0.20261222152944-2b919981c081 => ./vt
+replace tuios.dev/harness v0.0.0-20261222172933-e5dbdd6f80bc => ./harness
+
+replace tuios.dev/vt v0.3.4-0.20261222172933-e5dbdd6f80bc => ./vt
