@@ -55,6 +55,7 @@ type askHold struct {
 	waiting  bool
 	done     chan askOutcome
 	secret   chan []byte
+	onEnd    func(requestID string, out askOutcome)
 }
 
 var (
@@ -63,12 +64,16 @@ var (
 )
 
 func (a *attentionStore) openAsk(it AttentionItem, waiting bool) (*askHold, error) {
+	return a.openAskEnding(it, waiting, nil)
+}
+
+func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd func(string, askOutcome)) (*askHold, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	outside, secrets := 0, 0
 	for _, id := range a.sortedIDsLocked() {
 		cur := a.items[id]
-		if cur.Kind != AttentionAsk || cur.Session != it.Session {
+		if cur.Kind != AttentionAsk || cur.Session != it.Session || cur.Access != nil || it.Access != nil {
 			continue
 		}
 		switch {
@@ -97,6 +102,7 @@ func (a *attentionStore) openAsk(it AttentionItem, waiting bool) (*askHold, erro
 		options:  slices.Clone(it.Options),
 		waiting:  waiting,
 		done:     make(chan askOutcome, 1),
+		onEnd:    onEnd,
 	}
 	if it.Secret != nil {
 		h.secret = make(chan []byte, 1)
@@ -124,6 +130,9 @@ func (a *attentionStore) endAskLocked(requestID string, out askOutcome) {
 	}
 	delete(a.asks, requestID)
 	out.window = h.window
+	if h.onEnd != nil {
+		go h.onEnd(requestID, out)
+	}
 	if a.askSettled == nil {
 		a.askSettled = make(map[string]askOutcome)
 	}
@@ -211,7 +220,7 @@ func (a *attentionStore) answerAsk(requestID, answer, by, shown string) (out ask
 		return askOutcome{Reason: approvalEndChanged}, *hold, false, false, nil
 	}
 	out = askOutcome{Answer: answer, Index: idx + 1, By: by, Reason: AskAnswered}
-	mail = !hold.waiting && hold.window != ""
+	mail = !hold.waiting && hold.window != "" && !a.askIsLeadOfferLocked(hold)
 	h = *hold
 	a.endAskLocked(requestID, out)
 	a.closeWithLocked(hold.itemID, AttentionClosedAnswered, func(it *AttentionItem) {
@@ -459,18 +468,23 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		})
 	}
 	if d.attention.askIsUpgrade(p.RequestID) {
+		if cs != nil && !cs.viaLink && d.paneAuthority(cs) != nil {
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is never confirmed from a pane", &VerbHint{
+				Detail: "Nothing was answered. The person answers it in the dialog that a tuios client shows.",
+			})
+		}
 		if shell {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only at an attached client", &VerbHint{
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at an attached client", &VerbHint{
 				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
 			})
 		}
 		if cs != nil && cs.viaLink {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only at a client attached on this machine", &VerbHint{
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at a client attached on this machine", &VerbHint{
 				Detail: "Nothing was answered. Answer it in the dialog of a client attached to this machine.",
 			})
 		}
 		if !p.UpgradeDialog {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only by a key pressed in its dialog", &VerbHint{
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only by a key pressed in its dialog", &VerbHint{
 				Param:  "upgrade_dialog",
 				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
 			})
@@ -497,6 +511,9 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		}
 		LogBasic("Secret prompt %s %s by %s", p.RequestID, reason, by)
 		return map[string]any{"type": "ask_answered", "request_id": p.RequestID, "applied": applied, "reason": reason}, nil
+	}
+	if verr := d.applyAccessAnswer(p.RequestID, p.Answer, p.Question, by); verr != nil {
+		return nil, verr
 	}
 	out, hold, applied, mail, err := d.attention.answerAsk(p.RequestID, p.Answer, by, p.Question)
 	switch {

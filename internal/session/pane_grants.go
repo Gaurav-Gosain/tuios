@@ -134,16 +134,22 @@ type paneGrantEntry struct {
 	lead    leadKinds
 }
 
+type paneExtra struct {
+	grants Grants
+	lead   leadKinds
+}
+
 type paneGrantTable struct {
 	mu            sync.RWMutex
 	panes         map[string]paneGrantEntry
+	extra         map[string]paneExtra
 	explicit      int
 	policy        atomic.Pointer[panePolicy]
 	restartNeeded atomic.Bool
 }
 
 func newPaneGrantTable() *paneGrantTable {
-	return &paneGrantTable{panes: make(map[string]paneGrantEntry)}
+	return &paneGrantTable{panes: make(map[string]paneGrantEntry), extra: make(map[string]paneExtra)}
 }
 
 func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
@@ -238,6 +244,33 @@ func (t *paneGrantTable) lookup(windowID string) (paneGrantEntry, bool) {
 }
 
 func (t *paneGrantTable) effective(windowID string) (Grants, bool) {
+	g, explicit := t.base(windowID)
+	return g | t.extraOf(windowID).grants, explicit
+}
+
+func (t *paneGrantTable) extraOf(windowID string) paneExtra {
+	if t == nil {
+		return paneExtra{}
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.extra[windowID]
+}
+
+func (t *paneGrantTable) setExtra(windowID string, x paneExtra) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if x == (paneExtra{}) {
+		delete(t.extra, windowID)
+		return
+	}
+	t.extra[windowID] = x
+}
+
+func (t *paneGrantTable) base(windowID string) (Grants, bool) {
 	if e, ok := t.lookup(windowID); ok && e.grants != nil {
 		return *e.grants, true
 	}
@@ -333,6 +366,7 @@ type paneAuth struct {
 	grants    Grants
 	explicit  bool
 	hosted    bool
+	extra     Grants
 	linkTable string
 	plugin    string
 	panes     []string
@@ -437,6 +471,7 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	}
 	table := d.manager.grants
 	g, explicit := table.effective(window)
+	base, _ := table.base(window)
 	session, sessionID := "", ""
 	if sess := d.sessionHoldingWindow(window); sess != nil {
 		session, sessionID = sess.Name(), sess.ID
@@ -446,8 +481,10 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 			session = e.session
 		}
 	}
-	return &paneAuth{window: window, session: session, sessionID: sessionID, via: via, grants: g, explicit: explicit}
+	return &paneAuth{window: window, session: session, sessionID: sessionID, via: via, grants: g, explicit: explicit, extra: g &^ base}
 }
+
+func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
 
 const unplacedWindow = "unknown"
 
@@ -477,7 +514,7 @@ func grantKind(verb string) scopeKind {
 	switch verb {
 	case "request-approval":
 		return scopeSelf
-	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers", "trusted-repos":
+	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers", "trusted-repos", "request-access", "list-access", "remove-access":
 		return scopeOpen
 	}
 	kind, ok := verbScope(verb)
@@ -513,6 +550,16 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	source := "the default of [agents.permissions]"
 	if pa.explicit {
 		source = "the grants it was given"
+	}
+	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused for this pane: "+why, &VerbHint{
+			Verb:    "request-access",
+			Command: requestAccessCommand(access),
+			Detail: "Pane " + shortWindowID(pa.window) + " holds " + pa.grants.String() + ", " + source + ". Nothing was done. " +
+				"To ask the person for it, run " + requestAccessCommand(access) + ". They see your reason and answer in tuios. " +
+				"Do not try another verb or another process to do the same thing. " +
+				"The person can also run tuios set-pane-grants " + target + " --grants <names> in a terminal outside tuios.",
+		})
 	}
 	return hintedVerbError(ErrVerbForbidden, verb+" is refused for this pane: "+why, &VerbHint{
 		Verb:    "pane-grants",
@@ -1198,11 +1245,11 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 		if pa.grants.Has(GrantAdmin) {
 			return d.clampDefaultGrants(pa), nil
 		}
-		g := pa.grants
+		g := pa.own()
 		return &g, nil
 	}
-	if !pa.grants.Covers(*want) {
-		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.grants.String(), &VerbHint{
+	if !pa.own().Covers(*want) {
+		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.own().String(), &VerbHint{
 			Param:   "grants",
 			Verb:    "pane-grants",
 			Command: "tuios pane-grants",
@@ -1408,7 +1455,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		if w.ID != caller.window && !caller.grants.Has(GrantAdmin) {
 			return nil, grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
 		}
-		if !caller.grants.Covers(next) {
+		if !caller.own().Covers(next) {
 			return nil, grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
 		}
 	}
@@ -1416,14 +1463,8 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	if !d.manager.grants.set(w.ID, want) {
 		return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", &VerbHint{Param: "window"})
 	}
-	_ = sess.mutateState(func(st *SessionState) error {
-		for i := range st.Windows {
-			if st.Windows[i].ID == w.ID {
-				st.Windows[i].Grants = grantNamesPtr(want)
-			}
-		}
-		return nil
-	})
+	sess.saveGrants(w.ID, want)
+	d.noteGrantsSet(w.ID, want, caller == nil)
 	by := "the person"
 	if caller != nil {
 		by = "pane " + shortWindowID(caller.window)

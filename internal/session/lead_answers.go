@@ -77,6 +77,10 @@ func leadKindOf(p harness.Prompt) leadKinds {
 }
 
 func (t *paneGrantTable) leadOf(windowID string) leadKinds {
+	return t.baseLead(windowID) | t.extraOf(windowID).lead
+}
+
+func (t *paneGrantTable) baseLead(windowID string) leadKinds {
 	e, _ := t.lookup(windowID)
 	return e.lead
 }
@@ -104,7 +108,11 @@ func (d *Daemon) leadKindsFor(pa *paneAuth, target WindowState) leadKinds {
 	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken || !isOwnChild(pa.window, target) {
 		return 0
 	}
-	return d.manager.grants.leadOf(pa.window)
+	held := d.manager.grants.leadOf(pa.window)
+	if d.access.mayAnswerOnce(pa.window, target.ID, "") {
+		held |= leadStartup
+	}
+	return held
 }
 
 func (d *Daemon) leadRespondParams(pa *paneAuth, params json.RawMessage) (out json.RawMessage, verr *verbError, held bool) {
@@ -181,13 +189,20 @@ func (d *Daemon) childRefusalWay(caller string, target WindowState) string {
 }
 
 func (d *Daemon) letLead(caller string, kinds leadKinds) string {
-	return "To let this pane answer such prompts, the person runs " + setLeadCommand(d.sessionOfWindow(caller), caller, kinds) + " in a terminal outside tuios"
+	ask := LeadAnswerStartup
+	if (kinds&^d.manager.grants.leadOf(caller))&leadStartup == 0 {
+		ask = LeadAnswerTools
+	}
+	return "To ask the person to let this pane answer such prompts, run " + requestAccessCommand(ask) + ". Or the person runs " + setLeadCommand(d.sessionOfWindow(caller), caller, kinds) + " in a terminal outside tuios"
 }
 
 func (d *Daemon) leadRefusal(sess *Session, look promptLook, caller string, held leadKinds, promptID, action, value string) *verbError {
 	w := look.window
 	who := "window " + shortWindowID(w.ID)
 	kind := leadKindOf(look.prompt)
+	if kind == leadStartup && d.manager.grants.leadOf(caller)&leadStartup == 0 && !d.access.mayAnswerOnce(caller, w.ID, look.id) {
+		held &^= leadStartup
+	}
 	switch {
 	case !isOwnChild(caller, w):
 		return childApprovalForbidden(who+" is a child agent of another pane, and its screen shows an approval. Only the person answers it", "A lead answers only for the agents that it started itself.")
@@ -359,8 +374,15 @@ func (d *Daemon) childPromptRouted(window string) bool {
 	if !ok {
 		return true
 	}
-	if d.manager.grants.leadOf(lead.Window)&kind == 0 {
-		return kind != leadStartup || d.attention.setLeadOffer(sess.Name(), window, windowNameOrID(lw))
+	if d.manager.grants.leadOf(lead.Window)&kind == 0 && !d.access.mayAnswerOnce(lead.Window, window, look.id) {
+		if kind != leadStartup {
+			return true
+		}
+		if !d.attention.setLeadOffer(sess.Name(), window, windowNameOrID(lw)) {
+			return false
+		}
+		d.offerLeadAccess(lw, window, look.id)
+		return true
 	}
 	offered := d.attention.setLeadOffer(sess.Name(), window, "")
 	if d.leadAsks.first(window, w.AgentStateAt) {
@@ -483,7 +505,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		if w.Host != "" {
 			return nil, invalidParam("window", "window "+shortWindowID(w.ID)+" runs on "+w.Host+". Set it on that machine")
 		}
-		prev := d.manager.grants.leadOf(w.ID)
+		prev := d.manager.grants.baseLead(w.ID)
 		next := want
 		if p.Add {
 			next |= prev
@@ -492,6 +514,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 			return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon", &VerbHint{Param: "window"})
 		}
 		sess.saveLeadAnswers(w.ID, next)
+		d.noteLeadSet(w.ID, next)
 		LogBasic("Pane %s may answer [%s] prompts of its own children, was [%s], set by the person", shortWindowID(w.ID), strings.Join(next.names(), ","), strings.Join(prev.names(), ","))
 		panes = append(panes, map[string]any{"window": w.ID, "name": windowLabelOf(w), "allow": next.names(), "previous": prev.names()})
 		d.routeChildPromptsOf(w.ID)

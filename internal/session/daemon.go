@@ -200,6 +200,7 @@ type Daemon struct {
 	leadAsks  childAskTable
 
 	trustedRepos trustedRepoStore
+	access       accessStore
 
 	leadMailMu sync.Mutex
 	leadMail   map[string]uint64
@@ -1079,6 +1080,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.noteDelegateEvent(ev)
 		d.noteChildQuestionEvent(ev)
 		d.noteChildPromptEvent(ev)
+		d.noteAccessEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,
 			Session:    name,
@@ -1242,6 +1244,7 @@ func (d *Daemon) loadStores(adopted bool) {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
 	}
+	d.loadAccess(adopted)
 	d.noteHostProblems(d.configProblems())
 	d.outbox.load(outboxPath())
 	d.dispatch.load(dispatchPath())

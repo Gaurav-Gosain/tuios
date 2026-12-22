@@ -96,6 +96,7 @@ It also has more about the verbs that need it.
 - [`layout-template`](#layout-template)
 - [`layout-tree`](#layout-tree)
 - [`link-peer`](#link-peer)
+- [`list-access`](#list-access)
 - [`list-agents`](#list-agents)
 - [`list-attention`](#list-attention)
 - [`list-buffers`](#list-buffers)
@@ -169,6 +170,7 @@ It also has more about the verbs that need it.
 - [`release-agent-message`](#release-agent-message)
 - [`release-hold`](#release-hold)
 - [`release-task`](#release-task)
+- [`remove-access`](#remove-access)
 - [`remove-push`](#remove-push)
 - [`remove-task`](#remove-task)
 - [`remove-worktree`](#remove-worktree)
@@ -178,6 +180,7 @@ It also has more about the verbs that need it.
 - [`report-agent-activity`](#report-agent-activity)
 - [`report-program-status`](#report-program-status)
 - [`report-viewer`](#report-viewer)
+- [`request-access`](#request-access)
 - [`request-approval`](#request-approval)
 - [`resize`](#resize)
 - [`resize-pane`](#resize-pane)
@@ -544,7 +547,7 @@ Read the conversation of the agent in a pane, for a client that shows it to the 
 
 ### `answer-ask`
 
-Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade and a plugin change take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.
+Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade, a plugin change and a request for access take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -552,7 +555,7 @@ Answer an ask-human question for the person. Only a client attached right now ca
 | `answer` | string |  |  | One of the item's options. |
 | `human_nonce` | string |  |  | The nonce the daemon issued in an attach reply, for a client attached now over the same kind of connection. The TUI sends its own. |
 | `question` | string |  |  | The question the answer was picked from. When given and it is not the item's, nothing is answered: applied is false with reason changed. The TUI always sends it. |
-| `upgrade_dialog` | bool |  |  | The answer is a key pressed in a client's live upgrade dialog. A live upgrade's ask takes only an answer that carries it. The TUI sends it from that dialog alone, and gui-bridge drops it. |
+| `upgrade_dialog` | bool |  |  | The answer is a key pressed in the dialog of a live upgrade, a plugin change or a request for access. Such an ask takes only an answer that carries it. The TUI sends it from those dialogs alone, and gui-bridge drops it. |
 | `secret` | string |  |  | The answer to a secret prompt (see askpass), base64, at most 4096 bytes. A secret prompt takes secret or cancel in place of answer, and only on this machine. |
 | `cancel` | bool |  |  | End a secret prompt with no answer. |
 
@@ -2520,6 +2523,23 @@ The connection stays open after the reply.
 {"id":1,"verb":"link-peer","params":{"peer":"laptop"}}
 ```
 
+### `list-access`
+
+List what the person allowed or refused, and the requests that wait. It holds access from the access dialog, what leads may answer, what other machines may do here beyond the default, and grants the person set by hand. Only the person may call it, as trusted-repos.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The session the nonce's client is attached to. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The TUI sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `entries` | []object | One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who, what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason. |
+
+```json
+{"id":1,"verb":"list-access"}
+```
+
 ### `list-agents`
 
 List the agent panes in a session with the state each reports, the harness behind it, where it is working, and how much unread mail is waiting for it. This is how an agent discovers who else is here and what to address. A pane with the mail grant lists every session, and gets the rows of a session it may not read cut to what addressing needs.
@@ -4327,6 +4347,25 @@ Let a task card go without finishing it. It keeps its stage, and another pane ca
 {"id":1,"verb":"release-task","params":{"session":"work","id":"t1"}}
 ```
 
+### `remove-access`
+
+Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow list in config.toml. Only the person may call it, and never over a link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The id of the entry, from list-access. |
+| `session` | string |  |  | The session the nonce's client is attached to. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The TUI sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `removed` | object | The entry that was removed. |
+| `entries` | []object | The list after it, as list-access gives it. |
+
+```json
+{"id":1,"verb":"remove-access","params":{"id":"0123456789abcdef"}}
+```
+
 ### `remove-push`
 
 Remove a phone registered with register-push. Only the person, by the rules of register-push.
@@ -4524,6 +4563,29 @@ Report the terminal a viewer shows a pane in, without streaming the pane, for a 
 
 ```json
 {"id":1,"verb":"report-viewer","params":{"session":"work","window":"build","viewer":{"rex_block":"block:01a2"}}}
+```
+
+### `request-access`
+
+Ask the person for access. From a pane, an agent asks for a grant that a call was refused for, or to answer prompts of the agents it started. The person sees who asks, the reason and what the access means, and answers in the access dialog of a client attached to this machine. It asks for no more than the pane's own lead holds, and never for admin. One request for each pane and access is open at a time: a second call joins it. A No holds until the person removes it from the access list. Over a link, the person's client asks for a link capability that this machine refused it.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `access` | string | yes |  | What to ask for. A pane asks for read, write, mail, fan, respond, files or task (see pane-grants), startup or tools (see set-lead-answers). A machine asks for a link capability, as in allow of [hosts.NAME]. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `startup`, `tools`, `list`, `mail`, `open`, `write`, `respond`, `files`, `transcripts` or `x11`. |
+| `reason` | string |  |  | Why the agent needs it: one printable line, at most 160 bytes. Required from a pane. The dialog shows it as the agent's words. |
+| `wait` | bool |  | `true` | Wait for the answer. A request over a link never waits. |
+| `timeout` | int |  | `120000` | How long to wait, in milliseconds, at most one hour. The request stays open after it. |
+| `human_nonce` | string |  |  | Over a link: the nonce of the person's client. Without it, a machine cannot ask. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `access` | string | The access asked for. |
+| `status` | string | open while the person has not answered, allowed, or refused. One of `open`, `allowed` or `refused`. |
+| `request_id` | string | The Inbox item's request, when one was made. |
+| `note` | string | What to do next, in one or two sentences. |
+
+```json
+{"id":1,"verb":"request-access","params":{"access":"write","reason":"Restart the dev server in pane web","wait":false}}
 ```
 
 ### `request-approval`

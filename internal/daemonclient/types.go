@@ -320,6 +320,9 @@ type AttentionItem struct {
 	// as an ssh key's passphrase (askpass.go). A client shows it as a dialog
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
+	// Access is set on a request for access. A client shows it in the access
+	// dialog, and answer-ask takes only an answer from there.
+	Access *AccessAsk `json:"access,omitempty"`
 
 	// LeadOffer is set on a child agent's start-up prompt that the agent which
 	// started it may not answer yet: the name of that agent, which Parent
@@ -365,6 +368,26 @@ type UpgradeAsk struct {
 	// CloseExited names the exited panes on other machines the upgrade
 	// closes (session: name (id) on machine), so it does not happen unasked.
 	CloseExited []string `json:"close_exited,omitempty"`
+}
+
+// AccessAsk is what the access dialog shows besides the asking pane. The
+// daemon writes Meaning and Warning. Only Reason is the agent's text.
+type AccessAsk struct {
+	// Kind is who asks: lead, pane or machine.
+	Kind string `json:"kind"`
+	// Access is what is asked for: a lead answer, a pane grant or a link
+	// capability, by its name in the protocol.
+	Access string `json:"access"`
+	// Wants finishes the sentence "NAME asks to", for a one-line notice.
+	Wants string `json:"wants"`
+	// Machine is the machine that asks, for the kind machine.
+	Machine string `json:"machine,omitempty"`
+	// Reason is what the agent says it needs the access for.
+	Reason string `json:"reason,omitempty"`
+	// Meaning is what the access lets the asker do, one sentence each.
+	Meaning []string `json:"meaning,omitempty"`
+	// Warning is set when the access can do harm that is easy to miss.
+	Warning string `json:"warning,omitempty"`
 }
 
 // SecretAsk is what the secret dialog shows besides the asking pane. Nothing

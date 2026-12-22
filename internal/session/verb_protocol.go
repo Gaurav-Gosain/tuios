@@ -397,6 +397,50 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbSetLeadAnswers,
 		},
+		"request-access": {
+			scope: scopeOpen,
+			link:  needNothing,
+			params: []verbParam{
+				{Name: "access", Type: "string", Required: true, Accepted: requestAccessAccepted},
+				{Name: "reason", Type: "string"},
+				{Name: "wait", Type: "bool", Default: "true"},
+				{Name: "timeout", Type: "int", Default: "120000"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "access", Type: "string"},
+				{Name: "status", Type: "string", Accepted: []string{AccessOpen, AccessAllowed, AccessRefused}},
+				{Name: "request_id", Type: "string"},
+				{Name: "note", Type: "string"},
+			},
+			handler: (*Daemon).verbRequestAccess,
+		},
+		"list-access": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "entries", Type: "[]object"},
+			},
+			handler: (*Daemon).verbListAccess,
+		},
+		"remove-access": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "id", Type: "string", Required: true},
+				{Name: "session", Type: "string"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "removed", Type: "object"},
+				{Name: "entries", Type: "[]object"},
+			},
+			handler: (*Daemon).verbRemoveAccess,
+		},
 		"trusted-repos": {
 			scope: scopeDeny,
 			link:  needRelay,

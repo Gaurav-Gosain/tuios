@@ -1,5 +1,7 @@
 # The Go files of internal/session that hold the grant checks the model
 # describes. spec/grants/go-files.sh writes this list. Do not edit it.
+internal/session/access.go
+internal/session/access_verbs.go
 internal/session/agent_depth.go
 internal/session/agent_parent.go
 internal/session/agent_state.go
