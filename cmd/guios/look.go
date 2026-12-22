@@ -39,6 +39,8 @@ type fileLook struct {
 	since      time.Time
 	view       int
 	checking   bool
+	checked    time.Time
+	stamp      string
 	marked     map[string]bool
 	viewPx     int
 
@@ -324,7 +326,8 @@ func lookFailed(c *ui.Context, pal *palette, msg string) {
 	})
 }
 
-func (a *App) lookMeta(l *fileLook) string {
+func (a *App) lookMeta(fv *fileView) string {
+	l := fv.look
 	if l == nil || !l.detected {
 		return ""
 	}
@@ -351,7 +354,9 @@ func (a *App) lookMeta(l *fileLook) string {
 			parts = append(parts, locales.LookEntries(len(l.arc.entries)))
 		}
 	case viewText:
-		if l.big != nil && l.big.tf != nil {
+		if l.wantsText() && fv.st != nil {
+			parts = append(parts, locales.LookLines(fv.st.Buffer.LineCount()))
+		} else if l.big != nil && l.big.tf != nil {
 			n, done := l.big.tf.Count()
 			if done {
 				parts = append(parts, locales.LookLines(int(n)))
@@ -486,7 +491,8 @@ func filmClock(ms int64) string {
 	return itoa(int(m)) + ":" + two(s)
 }
 
-func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
+func (a *App) lookBar(c *ui.Context, pal *palette, fv *fileView) {
+	l := fv.look
 	if l == nil || !l.detected {
 		return
 	}
@@ -511,7 +517,7 @@ func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
 			}
 		}
 		ui.Box(c).Grow(1).MinWidth(8)
-		if meta := a.lookMeta(l); meta != "" {
+		if meta := a.lookMeta(fv); meta != "" {
 			ui.Text(c, meta).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).Tooltip(meta)
 		}
 	})
