@@ -323,6 +323,10 @@ func roleName(r a11y.Role) string {
 		return "list"
 	case a11y.RoleListItem:
 		return "list item"
+	case a11y.RoleMenu:
+		return "menu"
+	case a11y.RoleMenuItem:
+		return "menu item"
 	}
 	return "unknown"
 }

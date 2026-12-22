@@ -41,7 +41,27 @@ func (m *OS) a11yTree() a11y.Tree {
 	t := m.a11yChrome()
 	t.Say = m.a11yNewMessages()
 	m.a11yPaneText(&t)
+	t.Away = !m.HostLooking()
+	t.Own = !t.Away && m.a11yOwnsFocus(&t)
 	return t
+}
+
+func (m *OS) a11yOwnsFocus(t *a11y.Tree) bool {
+	n, _, ok := t.Find(t.Focus)
+	if !ok {
+		return false
+	}
+	if n.Role == a11y.RoleFrame {
+		return !m.OverlayOwnsKeyboard()
+	}
+	if n.Role != a11y.RoleTerminal {
+		return n.States.Has(a11y.Selected)
+	}
+	if m.pathPicker != nil && !m.pathPicker.visible {
+		return true
+	}
+	w := m.GetFocusedWindow()
+	return w != nil && w.Terminal != nil && !m.DrawsTML(w) && !m.OverlayOwnsKeyboard() && !m.quickLook.inside
 }
 
 func (m *OS) a11yChrome() a11y.Tree {
@@ -51,7 +71,8 @@ func (m *OS) a11yChrome() a11y.Tree {
 	frame := a11y.Node{ID: "frame", Role: a11y.RoleFrame, Name: m.a11yFrameName(), States: shown.With(a11y.Active), Rect: t.Root.Rect}
 	focused := m.GetFocusedWindow()
 	top, panel := m.topOverlayHit()
-	if panel {
+	menu, menuOpen := m.a11yMenu()
+	if panel || menuOpen {
 		focused = nil
 	}
 	var panes []*terminal.Window
@@ -106,15 +127,32 @@ func (m *OS) a11yChrome() a11y.Tree {
 				continue
 			}
 			if r.Focus {
-				item.States = item.States.With(a11y.Selected, a11y.Focused)
+				item.States = item.States.With(a11y.Selected)
+				if !menuOpen {
+					item.States = item.States.With(a11y.Focused)
+				}
 				t.Focus = item.ID
 			}
 			d.Kids = append(d.Kids, item)
 		}
-		if t.Focus == d.ID {
+		if t.Focus == d.ID && !menuOpen {
 			d.States = d.States.With(a11y.Focused)
 		}
 		frame.Kids = append(frame.Kids, d)
+	}
+	if menuOpen {
+		t.Focus = menu.ID
+		for _, row := range menu.Kids {
+			if row.States.Has(a11y.Focused) {
+				t.Focus = row.ID
+			}
+		}
+		frame.Kids = append(frame.Kids, menu)
+	}
+	if t.Focus == "" {
+		frame.Desc = "No pane is open"
+		frame.States = frame.States.With(a11y.Focusable, a11y.Focused)
+		t.Focus = frame.ID
 	}
 	t.Root.Kids = []a11y.Node{frame}
 	return t

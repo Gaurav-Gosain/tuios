@@ -1850,6 +1850,10 @@ func (m *OS) Cleanup() {
 		m.FireDetached()
 	}
 
+	if m.a11y != nil {
+		m.a11y.Close()
+		m.a11y = nil
+	}
 	m.flushSessionOrders(time.Second)
 	if m.settingsSaves != nil {
 		m.settingsSaves.flush()
