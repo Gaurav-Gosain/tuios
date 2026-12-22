@@ -152,6 +152,9 @@ type Hooks struct {
 	NotifyBlocked func() bool
 	// NotifySettings opens the system's settings of the app's notifications.
 	NotifySettings func()
+	// Looked runs on the main thread after the requests on the screen
+	// change (see OnScreen).
+	Looked func()
 	// LoadHolds and SaveHolds keep the holds of approvals while the app is
 	// not running, so that an ended hold still says why (see Ended) after
 	// the app starts again.
@@ -220,6 +223,12 @@ type App struct {
 	reviews map[string]*reviewState
 	jump    *reviewState
 
+	want     *wanted
+	judging  []string
+	judged   atomic.Pointer[[]string]
+	litRows  map[string]bool
+	litPanes map[string]bool
+
 	pair pairState
 	add  addState
 
@@ -253,6 +262,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
 	a.loadKept()
@@ -450,6 +460,9 @@ func (a *App) View(c *ui.Context) {
 	_, _, bottom, _ := c.SafeArea()
 	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
+	clear(a.litRows)
+	clear(a.litPanes)
+	defer a.lookedAt()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
 			a.sheet = &r
@@ -479,6 +492,7 @@ func (a *App) View(c *ui.Context) {
 	was := a.lay
 	a.lay = appui.LayoutFor(a.window(w, h))
 	a.keepFocus(was, lastFocus)
+	a.openWanted(c)
 	if a.lay.KeyBar != a.barNeed {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}

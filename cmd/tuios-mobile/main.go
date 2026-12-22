@@ -131,6 +131,11 @@ func start() {
 			data, _ := os.ReadFile(filepath.Join(dir, name+".json"))
 			return data
 		},
+		Looked: func() {
+			if note != nil {
+				go note.sync()
+			}
+		},
 		Version: appVersion,
 		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
 		SaveSettings: func(s phone.Settings) {
@@ -185,7 +190,8 @@ func start() {
 			app.OpenLink(url)
 		}
 	})
-	note = newNotifier(b, dir, func() bool { return app.Settings().Notifications && allowed.Load() }, app.KeepUnsent)
+	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note.watch()
 	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 	go push.sync()
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })

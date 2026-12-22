@@ -56,6 +56,7 @@ type pushPayload struct {
 	Summary   string   `json:"summary,omitempty"`
 	Risk      []string `json:"risk,omitempty"`
 	RequestID string   `json:"request_id,omitempty"`
+	HeldEdit  bool     `json:"held_edit,omitempty"`
 	Options   []string `json:"options,omitempty"`
 	Machine   string   `json:"machine"`
 	Truncated bool     `json:"truncated,omitempty"`
@@ -385,7 +386,7 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string, ex pushExtras) {
 	p := pushPayload{
 		V: 1, Type: typ, ID: it.ID, Kind: it.Kind, Session: it.Session, Window: it.Window,
 		Host: it.Host, Harness: it.Harness, Name: it.Name, Summary: it.Summary,
-		Risk: it.Risk, RequestID: it.RequestID, Options: it.Options, Machine: machine,
+		Risk: it.Risk, RequestID: it.RequestID, HeldEdit: it.HeldEdit, Options: it.Options, Machine: machine,
 		PromptID: ex.promptID, Question: ex.question, Choices: ex.choices, Actions: ex.actions, PlanHead: ex.planHead,
 	}
 	if typ == pushClose {

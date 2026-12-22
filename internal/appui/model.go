@@ -21,6 +21,8 @@ type State struct {
 	Inbox Inbox
 	// Up is set while the event stream is open.
 	Up bool
+	// Read is the Opened that the lists were last read after. See Fresh.
+	Read uint64
 	// Err is the last error of a refresh, empty after one that worked.
 	Err string
 	// Opened marks when the event stream opened last, and Grown when the
@@ -59,6 +61,10 @@ func NewModel(r *dc.Remote, changed func()) *Model {
 	return &Model{r: r, changed: changed}
 }
 
+// Fresh reports whether the lists are from after the event stream opened, so
+// that an item that is not in them is closed.
+func (s State) Fresh() bool { return s.Up && s.Read == s.Opened }
+
 // State is a copy of what the model knows now.
 func (m *Model) State() State {
 	m.mu.Lock()
@@ -72,6 +78,9 @@ func (m *Model) State() State {
 
 // Refresh reads every list again.
 func (m *Model) Refresh() error {
+	m.mu.Lock()
+	opened := m.st.Opened
+	m.mu.Unlock()
 	agents, err := m.r.Agents()
 	var items []dc.AttentionItem
 	if err == nil {
@@ -91,6 +100,7 @@ func (m *Model) Refresh() error {
 		m.st.Err = err.Error()
 	} else {
 		m.st.Agents, m.st.Items, m.st.Sessions, m.st.Hosts, m.st.Local, m.st.Err = agents, items, sessions, hosts, local, ""
+		m.st.Read = opened
 	}
 	m.mu.Unlock()
 	m.changed()

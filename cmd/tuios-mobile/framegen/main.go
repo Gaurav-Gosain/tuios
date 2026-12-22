@@ -314,6 +314,7 @@ func main() {
 	shots = append(shots, safeShots(click)...)
 	shots = append(shots, reviewShots(click)...)
 	shots = append(shots, pairShots(click)...)
+	shots = append(shots, alertShots()...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]

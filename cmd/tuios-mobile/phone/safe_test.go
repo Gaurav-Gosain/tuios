@@ -160,7 +160,7 @@ func (r *safeRig) pass(d time.Duration) {
 func safeApp(t *testing.T, w, h int, items ...dc.AttentionItem) *safeRig {
 	t.Helper()
 	b := &safeBackend{run: "run-1", got: map[string]bool{}, err: lostReply(t)}
-	b.machine = Machine{Name: "devbox", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{Up: true, Opened: 1,
+	b.machine = Machine{Name: "devbox", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{Up: true, Opened: 1, Read: 1,
 		Agents: []dc.Agent{{Window: "w1", Session: "web", Name: "reader", Harness: "claude-code", State: dc.AgentIdle}}}}
 	b.items(items...)
 	b.grow(3)

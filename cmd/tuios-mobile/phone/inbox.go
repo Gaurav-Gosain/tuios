@@ -333,6 +333,7 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
 		}
 	}
+	a.litRow(c, el, r)
 	if el.Clicked() {
 		a.openRow(r)
 	}

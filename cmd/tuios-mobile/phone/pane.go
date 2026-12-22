@@ -314,6 +314,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		}
 		return ev.Kind == ui.InputScroll
 	})
+	a.litPanes[key] = true
 	clicked := box.Clicked()
 	if _, _, dragged := box.DragEnded(); clicked && ps.tapped && !dragged && !ps.gestured {
 		a.openKeyboard(c, key)

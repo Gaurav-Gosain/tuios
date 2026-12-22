@@ -48,9 +48,12 @@ It shows what your agents need from you and lets you answer:
   the app starts again, and goes one time when the link is back. The app
   asks before it sends a message again if it cannot tell that the first
   one arrived. An answer goes only to the question that it was for.
-- **Notifications** with Allow once, Reject and an inline reply, also from the
-  shade while the app is in the background. The app asks for the
-  permission once: after the first machine is added, or when the person
+- **Notifications** for each request that is not on the screen: approvals,
+  plans and questions. A tap opens that request. A short approval that
+  matches no risk rule has Allow once, Reject and Reject with reason. A
+  risky or long one has no Allow once. A question has its answers when the
+  machine can take them. The notification goes when another device answers.
+  The app asks for the permission once: after the first machine is added, or when the person
   turns notifications on.
 
 The app links the client side of tuios only. It reaches the daemon with
@@ -157,10 +160,10 @@ app decrypts it in Go (internal/pushnotify, Decrypt). The UnifiedPush app
 and its server see only ciphertext.
 
 A push that comes while the app does not run starts it without a window
-(`upush`, a MyGo plugin). The app shows the notification with Allow once,
-Reject and Reply, as when it runs, and a close push removes it. A risky approval
-has only Reject. With `[notify.webpush] content_free = true` on the
-computer, the notification says only how many items wait.
+(`upush`, a MyGo plugin). The app shows the same notification as when it
+runs, and a close push removes it. A push that comes twice shows once. With `[notify.webpush] content_free = true` on the
+computer, the notification says only how many requests wait, also when
+the app is connected.
 
 This needs the MyGo fork with plugin queries (mygo pull request 5), so
 that the app can see the UnifiedPush apps on Android 11 and later.

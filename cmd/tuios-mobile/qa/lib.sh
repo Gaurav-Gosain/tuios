@@ -160,21 +160,22 @@ approvals='[agents.approvals]
 enabled = ["claude-code"]
 hold_seconds = 600'
 
-# approval NAME: a pane NAME whose Claude Code hook asks to run a command.
+# approval NAME [COMMAND]: a pane NAME whose Claude Code hook asks to run
+# COMMAND.
 # Its answer goes to $dir/work/NAME.json.
 approval() {
 	if [ ! -x "$dir/approve.sh" ]; then
 		cat >"$dir/approve.sh" <<EOF
 #!/usr/bin/env bash
 printf 'Running the auth tests now.\r\n'
-printf '%s' '{"hook_event_name":"PermissionRequest","session_id":"qa-'"\$1"'","cwd":"$dir/work","tool_name":"Bash","tool_input":{"command":"go test ./internal/auth/... -count=1"}}' \
+printf '%s' '{"hook_event_name":"PermissionRequest","session_id":"qa-'"\$1"'","cwd":"$dir/work","tool_name":"Bash","tool_input":{"command":"'"\$2"'"}}' \
 	| TUIOS_AGENT=claude-code "$dir/bin/tuios" agent-hook claude-code >"$dir/work/\$1.tmp" 2>&1
 mv "$dir/work/\$1.tmp" "$dir/work/\$1.json"
 sleep 600
 EOF
 		chmod +x "$dir/approve.sh"
 	fi
-	tuios new-window -s qa --no-focus "$1" -- "$dir/approve.sh" "$1" >/dev/null
+	tuios new-window -s qa --no-focus "$1" -- "$dir/approve.sh" "$1" "${2:-go test ./internal/auth/... -count=1}" >/dev/null
 }
 
 # answer NAME [SECONDS]: wait for the hook of NAME to get its answer, and

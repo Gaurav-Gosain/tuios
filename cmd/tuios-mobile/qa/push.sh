@@ -20,7 +20,10 @@
 #  4. A second approval comes while the app does not run, and its pane
 #     closes on the computer while the app again does not run: the close
 #     push removes the notification.
-#  5. With the setting off, the computer has no phone registered.
+#  5. A risky approval that comes twice is one notification without Allow
+#     once, and its close push removes it.
+#  6. With content_free = true, the notification has a count and no command.
+#  7. With the setting off, the computer has no phone registered.
 #
 # Each file in qa/mutants/push-*.patch is a bug it must catch.
 set -euo pipefail
@@ -125,6 +128,7 @@ dump
 shot "$out/2-shade-approval.png"
 see "Reject" 5 || fail "the notification has Reject"
 see "Allow once" 2 || fail "the notification has Allow once"
+see "Reject with reason" 2 || fail "the notification has Reject with reason"
 pass "a push with the app closed shows the approval"
 
 step=3
@@ -153,7 +157,40 @@ shot "$out/4-shade-after-close.png"
 adb shell cmd statusbar collapse
 pass "a close push removes the notification"
 
+# notes TEXT: how many notifications of the app have the text.
+notes() {
+	adb shell dumpsys notification --noredact 2>/dev/null | grep -c "android.title=.*$1\|android.text=.*$1" || true
+}
+
 step=5
+closed || fail "the app process ends before the risky approval"
+approval clean "rm -rf build"
+shade_has "risk rule" 40 || fail "the notification of the risky approval shows"
+adb shell cmd statusbar expand-notifications
+sleep 2
+dump
+shot "$out/5-shade-risky.png"
+see "Reject with reason" 5 || fail "the notification has Reject with reason"
+[ -z "$(node "Allow once")" ] || fail "a risky approval has no Allow once"
+[ "$(notes "risk rule")" = 1 ] || fail "a risky approval is one notification"
+adb shell cmd statusbar collapse
+closed || fail "the app process ends after the risky approval"
+tuios close-window -s qa clean >/dev/null || fail "close the pane clean"
+shade_lacks "risk rule" 30 || fail "the close push removes the risky approval"
+pass "a risky approval is refused only"
+
+step=6
+closed || fail "the app process ends before the count"
+echo "content_free = true" >>"$XDG_CONFIG_HOME/tuios/config.toml"
+tuios config apply >/dev/null || fail "apply content_free"
+approval count
+shade_has "Agents need you" 40 || fail "the notification with a count shows"
+[ "$(notes "go test")" = 0 ] || fail "the notification with a count has no command"
+tuios close-window -s qa count >/dev/null || fail "close the pane count"
+shade_lacks "Agents need you" 30 || fail "the close push removes the count"
+pass "count only notifications have no command"
+
+step=7
 adb shell am start -W -n "$pkg/$act" >/dev/null
 tap "Settings" || fail "open Settings"
 tap "Also while the app is closed" || fail "turn off push"
@@ -162,7 +199,7 @@ while phones | grep -q "phone-"; do
 	[ "$(date +%s)" -gt "$end" ] && fail "the computer forgets the phone"
 	sleep 1
 done
-shot "$out/5-settings-off.png"
+shot "$out/7-settings-off.png"
 pass "with push off the computer has no phone"
 
 echo "done in $(($(date +%s) - started)) s"

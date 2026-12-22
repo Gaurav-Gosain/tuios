@@ -151,12 +151,15 @@ func (a *App) downMachines(c *ui.Context, s *Style) {
 		if m.Up() || a.filter != "" && a.filter != m.Name {
 			continue
 		}
-		words := m.Name + " is not connected."
+		words, dot := m.Name+" is not connected.", s.Err
+		if m.Status.State == dc.TransportConnecting {
+			words, dot = "Connecting to "+m.Name+".", s.Text3
+		}
 		if len(m.State.Agents) > 0 {
 			words += " Its agents show as they were."
 		}
 		ui.Row(c.Key("down-"+m.Name)).Padding(20, 0, 0, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(s.Err).Shrink(0)
+			ui.Box(c).Size(8, 8).Radius(4).Background(dot).Shrink(0)
 			s.Txt(c, words, s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
 		})
 	}

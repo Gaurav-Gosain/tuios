@@ -4504,6 +4504,7 @@ The plain text is JSON, at most 3 KiB, with no HTML escapes:
 | `harness`, `name`, `summary` | What the Inbox row shows. |
 | `risk` | The risk rules the call matched, as the Inbox item has them. |
 | `request_id`, `options` | A held prompt's request and its answers, for `reply-approval`. |
+| `held_edit` | `true` when the held request is an edit. An allow needs its `edit_sha`, so a phone offers no allow without the change on the screen. |
 | `machine` | The name of the machine that sent the push. |
 | `truncated` | `true` when text was cut to fit 3 KiB. |
 | `prompt_id`, `question`, `choices`, `actions` | Set when a rule reads an answerable prompt on the pane, on an `approval` with no held request or a `question`: the `prompt_id` that [respond](#respond) takes, the prompt line (at most 200 bytes), the numbered options as `{"n": 1, "label": "Yes"}` (respond `choose` with value `n`), and the answers respond takes. A phone answers without a fetch. |

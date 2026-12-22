@@ -29,19 +29,19 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 			s.Section(c, "Notifications", 0)
 			a.group(c, s, func() {
 				was := a.Set.Notifications
-				a.toggle(c, s, "Agents that need you", "A notification with Allow, Deny and Reply while the app runs.", &a.Set.Notifications)
+				a.toggle(c, s, "Agents that need you", "A notification for each request that is not on the screen.", &a.Set.Notifications)
 				if a.Set.Notifications && !was {
 					a.askNotify()
 				}
 				if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
-					a.note(c, s, "The phone blocks notifications from tuios.")
-					if a.Hooks.NotifySettings != nil && s.Pill(c.Key("notify-settings"), "Open the phone settings", btnSecondary, 48).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
+					a.note(c, s, "The device blocks notifications from tuios.")
+					if a.Hooks.NotifySettings != nil && s.WrapPill(c.Key("notify-settings"), "Open the device settings", btnSecondary).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
 						a.Hooks.NotifySettings()
 					}
 				}
 				if a.Hooks.PushStatus != nil {
 					wasPush := a.Set.PushClosed
-					a.toggle(c, s, "Also while the app is closed", "Each computer sends the notification encrypted for this phone, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
+					a.toggle(c, s, "Also while the app is closed", "Each machine sends the notification encrypted for this device, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
 					if a.Set.PushClosed && !wasPush {
 						a.askNotify()
 					}
@@ -50,7 +50,7 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 					}
 				}
 			})
-			s.Section(c, "This phone", 0)
+			s.Section(c, "This device", 0)
 			a.group(c, s, func() {
 				ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
 					s.Txt(c, "Public key", s.Type.RowName, s.Text)
