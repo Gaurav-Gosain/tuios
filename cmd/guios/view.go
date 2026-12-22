@@ -1116,7 +1116,7 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				a.panes(c, pal, bar, shown, s, v.full)
 			})
 			if v.full {
-				pw := min(max(w-2*lookInset, 320), lookPanelMax)
+				pw := min(w, max(w-2*lookInset, 320), lookPanelMax)
 				veil := ui.Box(c.Key("look-veil")).Absolute().Left(0).Top(0).Bottom(0).Width(w).Radius(14).Background(pal.overlay.Alpha(0.5))
 				if veil.Clicked() {
 					sid := s.ID
@@ -1135,8 +1135,10 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 					a.focusTerminal()
 				})
 			}
-			ui.Row(c.Key("drawer")).Absolute().Right(0).Top(0).Bottom(0).Width(dw + paneGap).AlignItems(ui.Stretch).Children(func() {
-				a.sideEdge(c, pal, w)
+			ui.Row(c.Key("drawer")).Absolute().Right(0).Top(0).Bottom(0).Width(min(w, dw+paneGap)).AlignItems(ui.Stretch).Children(func() {
+				if dw < w {
+					a.sideEdge(c, pal, w)
+				}
 				a.viewerCard(c, pal, s, v, dw)
 			})
 		})

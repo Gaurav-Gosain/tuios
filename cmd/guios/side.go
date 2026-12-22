@@ -305,11 +305,15 @@ func (a *App) drawerWidth(w float32) float32 {
 	if w <= 0 {
 		return sw
 	}
-	return max(min(sw, w-drawerPeek-paneGap), min(minSide, w-paneGap))
+	// A sliver of terminal beside a preview is neither readable nor useful.
+	if w < minSide+drawerPeek+paneGap {
+		return w
+	}
+	return min(sw, w-drawerPeek-paneGap)
 }
 
 const (
-	drawerPeek  = 96
+	drawerPeek  = 192
 	drawerShare = 0.45
 )
 
@@ -386,13 +390,15 @@ func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *u
 			after()
 		}
 		ui.Box(c.Key("drag")).Grow(1).AlignSelf(ui.Stretch).DragWindow()
-		if buttons != nil && roomy {
+		if buttons != nil {
 			buttons()
 		}
 		sid := s.ID
 		closeButton(c, pal, locales.SideClose(), dirty, func() { a.defer_(func() { a.closeView(a.session(sid)) }) })
 		a.showRightButton(c, pal)
-		a.controlsRoom(c, 8)
+		if !a.stageShown {
+			a.controlsRoom(c, 8)
+		}
 	})
 }
 
