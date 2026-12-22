@@ -1,197 +1,315 @@
 package session
 
 import (
+	"context"
+	"math"
+	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"tuios.dev/trp/transport"
 )
 
-type pacerLink struct {
-	p                        *Pacer
-	now                      time.Time
-	rate                     float64
-	base                     time.Duration
-	feed                     time.Duration
-	queue                    float64
-	st                       transport.RTTStats
-	next                     time.Time
-	slowAt, slowFor, slowAdd time.Duration
-	start                    time.Time
+const ms = time.Millisecond
 
-	queueSum   float64
-	queueTicks int
-	nsamples   int
-	sentSum    float64
-
-	noise func(n int) time.Duration
+type linkCase struct {
+	name   string
+	mbit   float64
+	base   time.Duration
+	queue  time.Duration
+	jitter time.Duration
+	quic   bool
+	tcp    bool
+	lanes  int
+	change func(l *simLink)
+	share  float64
+	wait   time.Duration
 }
 
-func newPacerLink(rate float64, base, feed time.Duration) *pacerLink {
-	start := time.Unix(1000, 0)
-	l := &pacerLink{rate: rate, base: base, feed: feed, now: start, start: start, next: start.Add(feed)}
-	l.p = NewPacer(func() transport.RTTStats { return l.st })
-	l.p.now = func() time.Time { return l.now }
-	l.p.last, l.p.round = start, start
-	return l
+func longer(d time.Duration) func(l *simLink) {
+	return func(l *simLink) { l.set(func() { l.base += d }) }
 }
 
-func (l *pacerLink) delay() time.Duration {
-	return l.base + time.Duration(l.queue/l.rate*float64(time.Second))
+func times(f float64) func(l *simLink) {
+	return func(l *simLink) { l.set(func() { l.rate *= f }) }
 }
 
-func (l *pacerLink) run(d time.Duration) {
-	const tick = time.Millisecond
-	for end := l.now.Add(d); l.now.Before(end); {
-		l.now = l.now.Add(tick)
-		if !l.now.Before(l.next) {
-			l.nsamples++
-			rtt := l.delay() + time.Duration(l.nsamples%7)*10*time.Microsecond
-			if l.slow() {
-				rtt += l.slowAdd
+func flip(d, every time.Duration) func(l *simLink) {
+	return func(l *simLink) {
+		go func() {
+			for i := range 20 {
+				l.set(func() { l.base += d * time.Duration(1-2*(i%2)) })
+				time.Sleep(every)
 			}
-			if l.noise != nil {
-				rtt += l.noise(l.nsamples)
-			}
-			l.st.Latest = rtt
-			if l.st.Min == 0 || rtt < l.st.Min {
-				l.st.Min = rtt
-			}
-			l.st.Smoothed = rtt
-			l.next = l.now.Add(l.feed)
-		}
-		slow := l.slow()
-		if !slow || l.now.Sub(l.start)%(4*tick) == 0 {
-			p := l.p
-			p.mu.Lock()
-			if slow {
-				p.late = max(p.late, l.slowAdd)
-			}
-			p.sample(p.rtt())
-			p.step(l.now)
-			p.tokens += l.now.Sub(p.last).Seconds() * p.rate
-			p.last = l.now
-			burst := max(p.rate*pacerBurst.Seconds(), float64(32<<10))
-			p.tokens = min(p.tokens, burst)
-			const chunk = 1 << 10
-			for p.tokens >= chunk {
-				p.tokens -= chunk
-				p.sent += chunk
-				l.sentSum += chunk
-				l.queue += chunk
-			}
-			p.blocked = true
-			p.mu.Unlock()
-		}
-		l.queue = max(0, l.queue-l.rate*tick.Seconds())
-		l.queueSum += l.queue / l.rate
-		l.queueTicks++
+		}()
 	}
 }
 
-func (l *pacerLink) slow() bool {
-	off := l.now.Sub(l.start)
-	return l.slowFor > 0 && off >= l.slowAt && off < l.slowAt+l.slowFor
-}
-
-func (l *pacerLink) meanQueue() time.Duration {
-	if l.queueTicks == 0 {
-		return 0
-	}
-	return time.Duration(l.queueSum / float64(l.queueTicks) * float64(time.Second))
-}
-
-// The pacer must find the link on each RTT feed a carrier can give it. The
-// test steps the pacer on a fake clock against one bottleneck: a link with a
-// FIFO queue in front of it. The feed takes a sample of the round trip every
-// feed, as QUIC does from its acks and the TCP carrier from its pings. A
-// sample jitters by tens of microseconds, as real ones do. The TCP feed here
-// is the slowest one, a sample per 200 ms, so a round sees at most one fresh
-// sample. A pacer that waits for more never cuts, and its rate stays above
-// the link with a standing queue.
-func TestPacerFindsTheLinkOnEachFeed(t *testing.T) {
-	const link = 1 << 20
-	for _, tc := range []struct {
-		name  string
-		feed  time.Duration
-		every time.Duration
-	}{
-		{"quic acks", 2 * time.Millisecond, 0},
-		{"quic slow acks", 20 * time.Millisecond, 0},
-		{"tcp pings", 200 * time.Millisecond, 200 * time.Millisecond},
+// A copy must carry most of the link and keep a keystroke fast on every path:
+// a slow link with a deep buffer, a relay with jitter, a route that gets
+// longer or flips, a link that gets slower. Wait is the most a keystroke may
+// wait at p95 above the round trip of the path. The change happens after ten
+// seconds, and the measurement starts ten seconds later.
+//
+// The link is one bottleneck in virtual time: a rate, a drop-tail queue, a
+// delay, and a jitter that keeps packets in order. The real Wait runs on it
+// with its timers and goroutines. The QUIC carrier has a congestion window
+// that halves on loss, and a sample per ack. The TCP one never loses, holds a
+// megabyte in front of the queue, and has one ping out at a time.
+//
+// Each case fails with a pacer that takes any delay above the lifetime
+// minimum for its own queue, or that keeps a learned delay for a while, or
+// that needs a sample in each round to cut.
+func TestPacerHoldsEachLink(t *testing.T) {
+	for _, c := range []linkCase{
+		{name: "0.5M buffer 1s", mbit: 0.5, base: 25 * ms, queue: time.Second, quic: true, tcp: true, share: 0.7, wait: 100 * ms},
+		{name: "1M buffer 50ms", mbit: 1, base: 25 * ms, queue: 50 * ms, quic: true, tcp: true, share: 0.65, wait: 75 * ms},
+		{name: "1M buffer 200ms", mbit: 1, base: 25 * ms, queue: 200 * ms, quic: true, tcp: true, share: 0.65, wait: 75 * ms},
+		{name: "1M buffer 1s", mbit: 1, base: 25 * ms, queue: time.Second, quic: true, tcp: true, share: 0.65, wait: 75 * ms},
+		{name: "5M buffer 50ms", mbit: 5, base: 25 * ms, queue: 50 * ms, quic: true, tcp: true, share: 0.85, wait: 20 * ms},
+		{name: "5M buffer 200ms", mbit: 5, base: 25 * ms, queue: 200 * ms, quic: true, tcp: true, share: 0.85, wait: 20 * ms},
+		{name: "5M buffer 1s", mbit: 5, base: 25 * ms, queue: time.Second, quic: true, tcp: true, share: 0.85, wait: 20 * ms},
+		{name: "40M", mbit: 40, base: 25 * ms, queue: 200 * ms, quic: true, tcp: true, share: 0.85, wait: 12 * ms},
+		{name: "400M", mbit: 400, base: 25 * ms, queue: 50 * ms, quic: true, tcp: true, share: 0.85, wait: 15 * ms},
+		{name: "relay jitter 8ms", mbit: 40, base: 20 * ms, queue: 30 * ms, jitter: 8 * ms, quic: true, tcp: true, share: 0.8, wait: 20 * ms},
+		{name: "relay jitter 16ms", mbit: 40, base: 20 * ms, queue: 30 * ms, jitter: 16 * ms, quic: true, tcp: true, share: 0.7, wait: 20 * ms},
+		{name: "four lanes 40M", mbit: 40, base: 25 * ms, queue: 100 * ms, quic: true, tcp: true, lanes: 4, share: 0.7, wait: 30 * ms},
+		{name: "two lanes 1M buffer 1s", mbit: 1, base: 25 * ms, queue: time.Second, quic: true, tcp: true, lanes: 2, share: 0.75, wait: 100 * ms},
+		{name: "route 15ms longer", mbit: 40, base: 20 * ms, queue: 50 * ms, quic: true, tcp: true, change: longer(15 * ms), share: 0.8, wait: 15 * ms},
+		{name: "route 100ms longer", mbit: 40, base: 20 * ms, queue: 50 * ms, quic: true, tcp: true, change: longer(100 * ms), share: 0.8, wait: 35 * ms},
+		{name: "route 200ms longer", mbit: 40, base: 20 * ms, queue: 50 * ms, quic: true, tcp: true, change: longer(200 * ms), share: 0.8, wait: 35 * ms},
+		{name: "route flips 50ms", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: flip(50*ms, 3*time.Second), share: 0.7, wait: 25 * ms},
+		{name: "route flips 150ms", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, change: flip(150*ms, 5*time.Second), share: 0.7, wait: 35 * ms},
+		{name: "ten times slower", mbit: 40, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: times(0.1), share: 0.8, wait: 20 * ms},
+		{name: "ten times faster", mbit: 4, base: 20 * ms, queue: 200 * ms, quic: true, tcp: true, change: times(10), share: 0.8, wait: 20 * ms},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			l := newPacerLink(link, 40*time.Millisecond, tc.feed)
-			l.st.Every = tc.every
-			l.run(20 * time.Second)
-			l.queueSum, l.queueTicks = 0, 0
-			l.run(20 * time.Second)
-			st := l.p.Stats()
-			t.Logf("rate %.0f KB/s, link %d KB/s, cuts %d, knee %.0f KB/s, peak %.0f KB/s, startup %v, mean queue %v",
-				st.Rate/1024, link>>10, st.Cuts, l.p.capEst/1024, l.p.peak/1024, st.Startup, l.meanQueue())
-			if st.Cuts == 0 {
-				t.Fatalf("the pacer never cut on a %v feed", tc.feed)
+		for _, tcp := range []bool{false, true} {
+			if tcp && !c.tcp || !tcp && !c.quic {
+				continue
 			}
-			if st.Startup {
-				t.Fatalf("the pacer never left startup on a %v feed", tc.feed)
+			t.Run(map[bool]string{false: "quic ", true: "tcp "}[tcp]+c.name, func(t *testing.T) {
+				inBubble(t, func(t *testing.T, ctx context.Context) {
+					l := newSimLink(c.mbit, c.base, c.queue)
+					l.jitter = c.jitter
+					var conns []*simConn
+					for range max(c.lanes, 1) {
+						cn := newSimConn(l, tcp)
+						simCopy(ctx, &simStream{c: cn}, NewPacer(cn.RTTStats), 64<<10)
+						conns = append(conns, cn)
+						time.Sleep(300 * ms)
+					}
+					time.Sleep(10 * time.Second)
+					if c.change != nil {
+						c.change(l)
+					}
+					time.Sleep(10 * time.Second)
+					r := simMeasure(l, 24*time.Second, conns...)
+					t.Logf("%.0f%% of the link, a keystroke waits p50 %v p95 %v", 100*r.share, r.wait50, r.wait95)
+					if r.share < c.share {
+						t.Errorf("the copy carries %.0f%% of the link, want %.0f%%", 100*r.share, 100*c.share)
+					}
+					if r.wait95 > c.wait {
+						t.Errorf("a keystroke waits %v at p95, want at most %v", r.wait95, c.wait)
+					}
+				})
+			})
+		}
+	}
+}
+
+// A copy next to an unpaced flow that holds the queue cannot make a keystroke
+// fast. It must not stop, and once the other flow ends it must have the link
+// with a short queue again: the delay of that queue must not stay as the
+// delay of the path.
+func TestPacerForgetsTheQueueOfAnotherFlow(t *testing.T) {
+	for _, queue := range []time.Duration{50 * ms, 200 * ms, time.Second} {
+		t.Run(queue.String(), func(t *testing.T) {
+			inBubble(t, func(t *testing.T, ctx context.Context) {
+				l := newSimLink(5, 25*ms, queue)
+				c, rival := newSimConn(l, false), newSimConn(l, false)
+				simCopy(ctx, &simStream{c: c}, NewPacer(c.RTTStats), 64<<10)
+				time.Sleep(5 * time.Second)
+				rctx, stop := context.WithCancel(ctx)
+				simCopy(rctx, &simStream{c: rival}, nil, 64<<10)
+				time.Sleep(5 * time.Second)
+				with := simMeasure(l, 20*time.Second, c)
+				stop()
+				time.Sleep(3 * time.Second)
+				alone := simMeasure(l, 10*time.Second, c)
+				t.Logf("beside the flow %.0f%%, after it %.0f%% and a wait of %v at p95", 100*with.share, 100*alone.share, alone.wait95)
+				if with.share < 0.05 {
+					t.Errorf("the copy carries %.0f%% of the link beside another flow", 100*with.share)
+				}
+				if alone.share < 0.7 || alone.wait95 > 25*ms {
+					t.Errorf("after the other flow the copy carries %.0f%% and a keystroke waits %v", 100*alone.share, alone.wait95)
+				}
+			})
+		})
+	}
+}
+
+// Every stream of a connection gets the same share, also a stream of small
+// writes beside large ones. With one token bucket that all of them poll, the
+// small writes took every token.
+func TestPacerSharesTheRateBetweenStreams(t *testing.T) {
+	for _, sizes := range [][]int{{512, 64 << 10}, {512, 16 << 10, 1 << 20}, make([]int, 20)} {
+		inBubble(t, func(t *testing.T, ctx context.Context) {
+			l := newSimLink(20, 25*ms, 50*ms)
+			c := newSimConn(l, false)
+			p := NewPacer(c.RTTStats)
+			var streams []*simStream
+			for _, size := range sizes {
+				s := &simStream{c: c}
+				streams = append(streams, s)
+				simCopy(ctx, s, p, max(size, 1200))
 			}
-			if q := l.meanQueue(); q > 100*time.Millisecond {
-				t.Fatalf("a standing queue of %v on a %v feed: the rate stays above the link", q, tc.feed)
+			time.Sleep(10 * time.Second)
+			low, high, sum := int64(math.MaxInt64), int64(0), int64(0)
+			for _, s := range streams {
+				n := s.sent()
+				low, high, sum = min(low, n), max(high, n), sum+n
 			}
-			if st.Rate > 1.5*link || st.Rate < 0.3*link {
-				t.Fatalf("rate %.0f KB/s is far from the %d KB/s link", st.Rate/1024, link>>10)
+			t.Logf("%d streams sent %d to %d KB", len(sizes), low>>10, high>>10)
+			if low*10 < high*8 {
+				t.Errorf("of %d streams one sent %d KB and another %d KB", len(sizes), low>>10, high>>10)
+			}
+			if float64(sum) < 0.7*10*l.rate {
+				t.Errorf("%d streams sent %d KB in 10 seconds", len(sizes), sum>>10)
 			}
 		})
 	}
 }
 
-// On a loaded machine each round trip sample runs a few milliseconds late,
-// because the scheduler runs the endpoints late. On the TCP carrier a round
-// holds one ping sample, so now and then two rounds in a row read over the
-// queue target with no queue on the path. A cut from such rounds is noise.
-// The pacer must climb back to the link after it: a knee set by noise must
-// not hold the lane at a fraction of the link for the rest of the transfer.
-func TestPacerNoisySamplesKeepTheLink(t *testing.T) {
-	const link = 2.5e6
-	l := newPacerLink(link, 50*time.Millisecond, 50*time.Millisecond)
-	l.st.Every = 50 * time.Millisecond
-	seed := uint32(1)
-	l.noise = func(int) time.Duration {
-		seed = seed*1664525 + 1013904223
-		return time.Duration(seed>>8%9000) * time.Microsecond
-	}
-	l.run(10 * time.Second)
-	l.sentSum, l.queueSum, l.queueTicks = 0, 0, 0
-	const window = 30 * time.Second
-	l.run(window)
-	st := l.p.Stats()
-	got := l.sentSum / window.Seconds()
-	t.Logf("goodput %.0f KB/s, link %.0f KB/s, cuts %d, knee %.0f KB/s, peak %.0f KB/s, mean queue %v",
-		got/1024, link/1024, st.Cuts, l.p.capEst/1024, l.p.peak/1024, l.meanQueue())
-	if got < 0.7*link {
-		t.Fatalf("the pacer held the lane at %.0f%% of the link on noisy samples", 100*got/link)
-	}
-	if q := l.meanQueue(); q > 25*time.Millisecond {
-		t.Fatalf("a standing queue of %v", q)
+// A stream whose reader stopped blocks in the carrier. The others must go on,
+// and the small replies beside it must not cut the rate because of the queue
+// of a copy the other way.
+func TestPacerStalledReaderHoldsNothing(t *testing.T) {
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(40, 25*ms, 200*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		stuck := &simStream{c: c, stall: make(chan struct{})}
+		simCopy(ctx, stuck, p, 64<<10)
+		copyCtx, stop := context.WithCancel(ctx)
+		simCopy(copyCtx, &simStream{c: c}, p, 64<<10)
+		time.Sleep(5 * time.Second)
+		if r := simMeasure(l, 5*time.Second, c); r.share < 0.8 {
+			t.Errorf("beside a stalled reader the copy carries %.0f%% of the link", 100*r.share)
+		}
+		stop()
+		time.Sleep(time.Second)
+		before := p.Stats().Rate
+		l.set(func() { l.base += 30 * ms })
+		replies := PaceStream(&simStream{c: c}, p)
+		for range 250 {
+			_, _ = replies.Write(make([]byte, 20))
+			time.Sleep(20 * ms)
+		}
+		if after := p.Stats().Rate; after < before/2 {
+			t.Errorf("small replies cut the rate from %.0f to %.0f KB/s", before/1e3, after/1e3)
+		}
+		close(stuck.stall)
+	})
+}
+
+// A suspended laptop and a clock that jumps must cost a moment, not the copy.
+func TestPacerSurvivesClockJumps(t *testing.T) {
+	for _, jump := range []time.Duration{-10 * time.Second, 10 * time.Second, time.Hour} {
+		t.Run(jump.String(), func(t *testing.T) {
+			inBubble(t, func(t *testing.T, ctx context.Context) {
+				l := newSimLink(40, 25*ms, 200*ms)
+				c := newSimConn(l, false)
+				p := NewPacer(c.RTTStats)
+				var ahead atomic.Int64
+				p.now = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+				simCopy(ctx, &simStream{c: c}, p, 64<<10)
+				time.Sleep(5 * time.Second)
+				for range 4 {
+					ahead.Add(int64(jump))
+					time.Sleep(130 * ms)
+				}
+				r := simMeasure(l, 5*time.Second, c)
+				t.Logf("%.0f%% of the link, a wait of %v at p95", 100*r.share, r.wait95)
+				if r.share < 0.7 || r.wait95 > 25*ms {
+					t.Errorf("after the jumps the copy carries %.0f%% and a keystroke waits %v", 100*r.share, r.wait95)
+				}
+			})
+		})
 	}
 }
 
-// A busy CPU in startup is not a queue on the path. In the busy span the
-// sender runs one tick in four, its timers fire late, and it reads each ack
-// late, so the samples of that span grow. It must not end slow
-// start, or a transfer on a loaded machine climbs at PacerGrow from about
-// half the peak.
+// A busy CPU in startup is not a queue on the path. Its timers fire late and
+// it reads the acks late. That must not end slow start.
 func TestPacerStallKeepsStartup(t *testing.T) {
-	l := newPacerLink(64<<20, 40*time.Millisecond, 2*time.Millisecond)
-	l.slowAt, l.slowFor, l.slowAdd = 200*time.Millisecond, 150*time.Millisecond, 20*time.Millisecond
-	l.run(200 * time.Millisecond)
-	if !l.p.Stats().Startup {
-		t.Fatal("the pacer left startup before the CPU got busy")
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(4000, 40*ms, 200*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		simCopy(ctx, &simStream{c: c}, p, 64<<10)
+		time.Sleep(150 * ms)
+		l.set(func() { l.base += 20 * ms })
+		for range 150 {
+			p.mu.Lock()
+			p.round.late = 20 * ms
+			p.mu.Unlock()
+			time.Sleep(ms)
+		}
+		l.set(func() { l.base -= 20 * ms })
+		if !p.Stats().Startup {
+			t.Error("a busy CPU ended startup on a link with no queue")
+		}
+	})
+}
+
+type addrConn struct {
+	transport.Conn
+	ctx  context.Context
+	addr string
+	rtt  time.Duration
+}
+
+func (c *addrConn) RemoteAddr() net.Addr {
+	a, _ := net.ResolveUDPAddr("udp", c.addr)
+	return a
+}
+func (c *addrConn) RTTStats() transport.RTTStats {
+	return transport.RTTStats{Min: c.rtt, Smoothed: c.rtt, Latest: c.rtt}
+}
+func (c *addrConn) Context() context.Context { return c.ctx }
+
+// Two clients behind one address have a path each, so they share nothing. The
+// streams of one connection share all. The state goes with the connection.
+func TestPacerForIsPerConnection(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	near := &addrConn{ctx: ctx, addr: "203.0.113.10:50001", rtt: 5 * ms}
+	far := &addrConn{ctx: ctx, addr: "203.0.113.10:50002", rtt: 80 * ms}
+	for _, c := range []*addrConn{near, far} {
+		if err := PacerFor(c).Wait(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
 	}
-	l.run(150 * time.Millisecond)
-	st := l.p.Stats()
-	t.Logf("after the busy span: rate %.0f KB/s, cuts %d, startup %v", st.Rate/1024, st.Cuts, st.Startup)
-	if !st.Startup {
-		t.Fatal("a busy CPU ended startup on a link with no queue")
+	if PacerFor(near).pace != PacerFor(near).pace {
+		t.Error("two streams of one connection do not share a rate")
+	}
+	for _, c := range []*addrConn{near, far} {
+		if st, ok := PacerStatsFor(c); !ok || st.MinRTT != c.rtt {
+			t.Errorf("the client at %s has a lowest round trip of %v, want %v", c.addr, st.MinRTT, c.rtt)
+		}
+	}
+	cancel()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		paces.Lock()
+		_, a := paces.m[near]
+		_, b := paces.m[far]
+		paces.Unlock()
+		if !a && !b {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a closed connection left its state behind")
+		}
+		time.Sleep(ms)
 	}
 }

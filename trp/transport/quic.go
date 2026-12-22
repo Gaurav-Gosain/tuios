@@ -84,7 +84,7 @@ func (q *quicConn) LossStats() (sent, lost uint64) {
 
 func (q *quicConn) RTTStats() RTTStats {
 	s := q.c.ConnectionStats()
-	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT}
+	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT, Sent: s.PacketsSent, Lost: s.PacketsLost}
 }
 func (q *quicConn) LocalAddr() net.Addr      { return q.c.LocalAddr() }
 func (q *quicConn) RemoteAddr() net.Addr     { return q.c.RemoteAddr() }

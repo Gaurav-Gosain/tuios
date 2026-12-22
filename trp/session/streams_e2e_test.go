@@ -366,3 +366,67 @@ func pacedKeysFast(t *testing.T, quic, accepted bool) {
 		t.Fatalf("the pacer starved the transfer: %d bytes against %d unpaced", paced.bulkBytes, unpaced.bulkBytes)
 	}
 }
+
+// Several bulk streams share the link, and the route gets longer while they
+// send. They must keep the link, and must not blame the queue of each other on
+// the path: then each would let the queue grow, and keystrokes would wait
+// behind it.
+func TestE2EBulkStreamsKeepALongerRoute(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a timing test of 15 seconds")
+	}
+	const rate = 40e6
+	prof := linkshim.Profile{Delay: 6 * time.Millisecond, Rate: rate, Queue: 30 * time.Millisecond}
+	c, s, sh := pairShim(t, true, prof)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var got atomic.Int64
+	for i := range uint64(4) {
+		go func() {
+			_, st, err := AcceptStream(ctx, c)
+			if err != nil {
+				return
+			}
+			buf := make([]byte, 64<<10)
+			for {
+				n, err := st.Read(buf)
+				got.Add(int64(n))
+				if err != nil {
+					return
+				}
+			}
+		}()
+		go func() {
+			st, err := OpenStream(ctx, s, StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: i + 1}, PacerFor(s))
+			if err != nil {
+				return
+			}
+			chunk := make([]byte, 64<<10)
+			for ctx.Err() == nil {
+				if _, err := st.Write(chunk); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	waitFor(t, "the streams did not fill half the link", func() bool { return got.Load() > rate/8/2 })
+	prof.Delay = 10 * time.Millisecond
+	sh.Shape(prof, prof)
+	at := time.Now()
+	waitFor(t, "the streams did not send for 5 seconds", func() bool { return time.Since(at) > 5*time.Second })
+	from, waits, at := got.Load(), downWaits(sh), time.Now()
+	waitFor(t, "the streams did not send for 8 seconds", func() bool { return time.Since(at) > 8*time.Second })
+	carried := float64(got.Load()-from) / time.Since(at).Seconds() / (rate / 8)
+	wait := waitAt(waits, downWaits(sh), 50)
+	st, ok := PacerStatsFor(s)
+	t.Logf("%.0f%% of the link, bottleneck wait p50 %v, slack %v", 100*carried, wait, st.Slack)
+	if !ok {
+		t.Fatal("no state for the bulk streams while they send")
+	}
+	if carried < 0.5 {
+		t.Fatalf("the streams carry %.0f%% of the link after the route got longer", 100*carried)
+	}
+	if wait > prof.Queue/2 {
+		t.Fatalf("the streams keep a queue of %v", wait)
+	}
+}

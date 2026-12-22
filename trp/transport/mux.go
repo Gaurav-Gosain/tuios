@@ -168,11 +168,15 @@ func (m *muxConn) armPing() {
 	}
 	m.pingMu.Lock()
 	defer m.pingMu.Unlock()
+	wait := muxPingEvery
+	if m.latest == 0 {
+		wait = 0
+	}
 	if m.pingTimer == nil {
-		m.pingTimer = time.AfterFunc(muxPingEvery, m.ping)
+		m.pingTimer = time.AfterFunc(wait, m.ping)
 		return
 	}
-	m.pingTimer.Reset(muxPingEvery)
+	m.pingTimer.Reset(wait)
 }
 
 func (m *muxConn) ping() {
@@ -257,7 +261,11 @@ func (m *muxConn) RTTStats() RTTStats {
 	if every < muxPingFloor {
 		every = muxPingEvery
 	}
-	return RTTStats{Min: m.minRTT, Smoothed: m.srtt, Latest: m.latest, Every: every}
+	st := RTTStats{Min: m.minRTT, Smoothed: m.srtt, Latest: m.latest, Every: every}
+	if !m.pingAt.IsZero() {
+		st.Waiting = time.Since(m.pingAt)
+	}
+	return st
 }
 
 func (m *muxConn) RTT() time.Duration {

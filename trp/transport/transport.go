@@ -121,6 +121,12 @@ type RTTStats struct {
 	// 5 ms, so there it is about one round trip. On a faster path it pings
 	// every 200 ms.
 	Every time.Duration
+	// Waiting is how long the TCP carrier's ping has been out with no answer.
+	// The round trip is at least that long now. It is zero on QUIC.
+	Waiting time.Duration
+	// Sent and Lost count the packets this end sent and declared lost. Both
+	// are zero on TCP.
+	Sent, Lost uint64
 }
 
 // Migrator is implemented by a client QUIC Conn. Migrate moves the

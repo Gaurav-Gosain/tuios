@@ -64,7 +64,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	}
 	var pacer *session.Pacer
 	if open.Bulk {
-		pacer = session.NewPacer(conn.RTTStats)
+		pacer = session.PacerFor(conn)
 	}
 	st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(fam), Link: body}, pacer)
 	if err != nil {

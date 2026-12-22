@@ -61,7 +61,7 @@ func PaceStream(st transport.Stream, p *Pacer) transport.Stream {
 	if p == nil {
 		return st
 	}
-	return &pacedStream{Stream: st, p: p}
+	return &pacedStream{Stream: st, p: p.stream()}
 }
 
 // AcceptStream waits for the peer's next stream and reads its StreamOpen
@@ -147,11 +147,13 @@ type pacedStream struct {
 func (s *pacedStream) Write(b []byte) (int, error) {
 	written := 0
 	for len(b) > 0 {
-		n := min(len(b), pacedChunk)
+		n := min(len(b), s.p.chunk())
 		if err := s.p.Wait(context.Background(), n); err != nil {
 			return written, err
 		}
+		at := s.p.now()
 		m, err := s.Stream.Write(b[:n])
+		s.p.wrote(s.p.now().Sub(at))
 		written += m
 		if err != nil {
 			return written, err

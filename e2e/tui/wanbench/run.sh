@@ -55,7 +55,7 @@ idle5) DELAY=25ms PHASES=idle ATTACHES=5 ;;
 outage-tcp) DELAY=25ms PHASES=outage NOUDP=1 ;;
 idle-tcp) DELAY=25ms PHASES=idle NOUDP=1 ;;
 x-lan) DELAY=0s RATE=0 ;;
-x-custom) DELAY=$XDELAY LOSS=${XLOSS:-0} RATE=0 ;;
+x-custom) DELAY=$XDELAY LOSS=${XLOSS:-0} RATE=${XRATE:-0} QUEUE=${XQUEUE:-100ms} JITTER=${XJITTER:-0} ;;
 x-wan) DELAY=25ms RATE=0 ;;
 x-far) DELAY=75ms RATE=0 ;;
 x-relay) DELAY=10ms JITTER=4ms RATE=40e6 QUEUE=30ms ;;
