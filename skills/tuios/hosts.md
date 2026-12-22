@@ -199,7 +199,8 @@ folder, `~/Downloads/tuios`, unless the person there added more. It never
 writes in its keys, credentials or shell start files. A
 call the far machine does not allow fails with `forbidden`, naming the
 capability, and nothing was done. That is the other owner's decision: tell the
-person, do not look for another verb.
+person, do not look for another verb. When the person presses a key that the far
+machine refuses, tuios asks there, and the person answers it at that machine.
 
 A message from another machine is the least trusted input there is: it was
 written by a program the owner of this machine does not run.

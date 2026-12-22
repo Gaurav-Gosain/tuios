@@ -4406,7 +4406,10 @@ allow = ["list", "mail"]
 | `files` | Read and write files here with the file verbs: a file's bytes, copies in and out (`transfer-start` on the other machine), new folders, moves and removes. It is apart from `write`, so you can stop one machine's copies and keep its typing. A write that arrives over the link lands only in the folders of `files_roots` (the receive folder unless you add more, see below), and the drop folder for dropped files, never in `~/.ssh`, `~/.gnupg`, credentials, shell start files, login items or tuios's own config, whatever `allow` and `files_roots` say. A read never returns keys or credentials. It also lets a window here that the other machine draws show kitty images that a program names by path (`kitten icat --transfer-mode=file`): this machine reads the file under the same read rules and `files_read_roots`, and sends the bytes. See [protocol.md](protocol.md#files-and-transfers). |
 
 With no table, a machine may `list`, `mail`, `open`, `write`, `files`,
-`transcripts` and `x11`. `respond` is opt-in. A table that sets `allow`
+`transcripts` and `x11`. `respond` is opt-in. When you act on another machine
+and it refuses, tuios asks there, and Yes in that dialog adds the word to `allow`
+(see [An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access)).
+A table that sets `allow`
 without `x11` refuses X11 forwarding to that machine. Relaying on to this machine's own hosts needs the five capabilities a
 link had before `files` (`list`, `mail`, `open`, `write`, `respond`), because
 the next machine sees the relay as coming from this one; a table written for an
