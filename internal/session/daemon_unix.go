@@ -3,10 +3,15 @@
 package session
 
 import (
+	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"syscall"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 func (d *Daemon) catchSignals() {
@@ -35,7 +40,10 @@ func (d *Daemon) handleSignals() {
 	}
 }
 
-// GetDaemonPID returns the PID of the running daemon.
+// GetDaemonPID returns the PID of the running daemon, or 0 when this process
+// cannot tell. On Linux the socket gives the id, because the number in the pid
+// file is the id in the pid namespace of the daemon. It can name a process that
+// is not the daemon in another one.
 func GetDaemonPID() int {
 	pidPath, err := GetPidFilePath()
 	if err != nil {
@@ -52,6 +60,10 @@ func GetDaemonPID() int {
 		return 0
 	}
 
+	if peer, ok := daemonSocketPID(); ok {
+		return peer
+	}
+
 	process, err := os.FindProcess(pid)
 	if err != nil {
 		return 0
@@ -62,4 +74,20 @@ func GetDaemonPID() int {
 	}
 
 	return pid
+}
+
+func daemonSocketPID() (int, bool) {
+	if runtime.GOOS != "linux" {
+		return 0, false
+	}
+	socketPath, err := GetSocketPath()
+	if err != nil {
+		return 0, false
+	}
+	conn, err := net.DialTimeout("unix", socketPath, time.Second)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = conn.Close() }()
+	return procinfo.PeerPID(conn), true
 }

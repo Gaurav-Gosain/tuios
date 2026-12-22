@@ -288,11 +288,13 @@ func (c *Conn) readLoop(st io.ReadWriteCloser, gen uint64) {
 				<-ch
 				c.mu.Lock()
 			}
-			if c.gen != gen || c.err != nil || c.closed {
+			if c.gen != gen || c.err != nil {
 				c.mu.Unlock()
 				return
 			}
-			c.rbuf = append(c.rbuf, payload...)
+			if !c.closed {
+				c.rbuf = append(c.rbuf, payload...)
+			}
 			c.recvd += uint64(len(payload))
 			c.scheduleAckLocked()
 		case frameAck:

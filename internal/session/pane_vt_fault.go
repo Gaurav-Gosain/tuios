@@ -123,11 +123,17 @@ func (p *PTY) rebuildTerminal(width, height int, seq int64) {
 	p.respMu.Lock()
 	p.terminalMu.Lock()
 	s.setUpPaneTerminal(p, term)
+	p.termCloseMu.Lock()
 	p.terminal = term
+	closed := p.termClosed
+	p.termCloseMu.Unlock()
 	p.vtSeq = seq
 	p.terminalMu.Unlock()
 	p.respMu.Unlock()
 	term.OnResponse(p.wakeResponses)
+	if closed {
+		_ = term.Close()
+	}
 }
 
 func (p *PTY) injectStream(data []byte) {

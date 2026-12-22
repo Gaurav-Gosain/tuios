@@ -7,6 +7,7 @@ package trpinfo
 import (
 	"crypto/rand"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -39,40 +40,57 @@ func Dir() string {
 
 const infoName = "server.json"
 
-// WriteInfo records the server that runs.
-func WriteInfo(in Info) error {
+// WriteInfo records the server that runs, and holds a lock on the record while
+// the server runs. Call remove when the server stops. It leaves the record of a
+// server that started later.
+func WriteInfo(in Info) (remove func(), err error) {
 	data, err := jsonx.Marshal(in)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := os.MkdirAll(Dir(), 0o700); err != nil {
-		return err
+		return nil, err
 	}
-	return atomicfile.WritePrivate(filepath.Join(Dir(), infoName), data, false)
-}
-
-// RemoveInfo removes the record, when the server stops.
-func RemoveInfo() {
-	_ = os.Remove(filepath.Join(Dir(), infoName))
+	path := filepath.Join(Dir(), infoName)
+	if err := atomicfile.WritePrivate(path, data, false); err != nil {
+		return nil, err
+	}
+	mine, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	lock := holdRecord(path)
+	return func() {
+		if now, err := os.Stat(path); err == nil && os.SameFile(mine, now) {
+			_ = os.Remove(path)
+		}
+		_ = lock.Close()
+	}, nil
 }
 
 // ErrNotRunning reports that no TRP server runs here.
 var ErrNotRunning = errors.New("no TRP server runs on this machine. Start one with 'tuios server --listen :PORT'")
 
-// ReadInfo reads the record of the server that runs.
+// ReadInfo reads the record of the server that runs. A server in another pid
+// namespace shows by the lock it holds, because its id means nothing here.
 func ReadInfo() (Info, error) {
 	var in Info
-	data, err := os.ReadFile(filepath.Join(Dir(), infoName))
+	f, err := os.Open(filepath.Join(Dir(), infoName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return in, ErrNotRunning
 	}
 	if err != nil {
 		return in, err
 	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return in, err
+	}
 	if err := jsonx.Unmarshal(data, &in); err != nil {
 		return in, err
 	}
-	if !processAlive(in.PID) {
+	if !recordHeld(f) && !processAlive(in.PID) {
 		return in, ErrNotRunning
 	}
 	return in, nil

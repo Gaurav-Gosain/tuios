@@ -568,6 +568,12 @@ func (r *handoffRun) abandon() bool {
 	return true
 }
 
+func (r *handoffRun) callerLeft() {
+	if r.abandon() {
+		LogBasic("Live upgrade abandoned: the caller left before the answer")
+	}
+}
+
 func (r *handoffRun) putBack() {
 	for i := len(r.undo) - 1; i >= 0; i-- {
 		r.undo[i]()

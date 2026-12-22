@@ -132,10 +132,11 @@ func runTRPServer(listen, authorizedKeys string, hold time.Duration) error {
 	if err != nil {
 		return errfmt.Errorf("cannot start the TRP server on %s: %w", listen, err)
 	}
-	if err := trpinfo.WriteInfo(srv.Info()); err != nil {
+	removeInfo, err := trpinfo.WriteInfo(srv.Info())
+	if err != nil {
 		return err
 	}
-	defer trpinfo.RemoveInfo()
+	defer removeInfo()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fmt.Printf("TRP server on %s (experimental). Pin: %s. Node: %s\n", srv.Addr(), srv.Pin(), srv.Node())

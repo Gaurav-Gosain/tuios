@@ -60,6 +60,7 @@ type hostOutbox struct {
 	retry    map[string]*time.Timer
 	backoff  map[string]time.Duration
 	failCall func(params json.RawMessage) error
+	upCall   func(host string) bool
 }
 
 func newHostOutbox(d *Daemon) *hostOutbox {
@@ -87,6 +88,12 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 }
 
 func (o *hostOutbox) hostUp(host string) bool {
+	o.mu.Lock()
+	up := o.upCall
+	o.mu.Unlock()
+	if up != nil {
+		return up(host)
+	}
 	if o.d.federation == nil {
 		return false
 	}
@@ -293,10 +300,12 @@ func (o *hostOutbox) flush(host string) {
 			LogBasic("Queued message %d to %s was refused there: %v", next.ID, host, err)
 			o.remove(next.ID, &outboxFailure{Session: next.Session, To: next.To, Reason: err.Error(), At: time.Now().UnixNano()})
 		default:
-			up := o.hostUp(host)
 			o.mu.Lock()
 			delete(o.flushing, host)
-			if up && o.retry[host] == nil && o.d.ctx.Err() == nil {
+			o.mu.Unlock()
+			up := o.hostUp(host)
+			o.mu.Lock()
+			if up && !o.flushing[host] && o.hasLocked(host) && o.retry[host] == nil && o.d.ctx.Err() == nil {
 				wait := o.backoff[host]
 				if wait == 0 {
 					wait = outboxRetryMin
