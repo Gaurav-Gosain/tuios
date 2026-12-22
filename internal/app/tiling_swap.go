@@ -31,6 +31,9 @@ func (m *OS) swapWindows(index1, index2 int, dur time.Duration) {
 	x1, y1, w1, h1 := m.destinationOf(window1)
 	x2, y2, w2, h2 := m.destinationOf(window2)
 
+	m.retargetPendingResize(window1, w2, h2)
+	m.retargetPendingResize(window2, w1, h1)
+
 	if dur > 0 {
 		m.animateWindow(window1, x2, y2, w2, h2, dur)
 		m.animateWindow(window2, x1, y1, w1, h1, dur)
@@ -96,6 +99,9 @@ func (m *OS) SwapWindowsWithOriginal(draggedIndex, targetIndex int, origX, origY
 	case targetIndex:
 		m.FocusedWindow = draggedIndex
 	}
+
+	m.retargetPendingResize(draggedWindow, targetW, targetH)
+	m.retargetPendingResize(targetWindow, origWidth, origHeight)
 
 	anim1 := ui.NewSnapAnimation(
 		draggedWindow,

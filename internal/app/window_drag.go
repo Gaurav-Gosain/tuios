@@ -66,7 +66,7 @@ func (m *OS) ReturnToDragSlot(win *terminal.Window) {
 	win.Y = m.TiledY
 	win.Width = m.TiledWidth
 	win.Height = m.TiledHeight
-	win.Resize(m.TiledWidth, m.TiledHeight)
+	m.resizeNow(win, m.TiledWidth, m.TiledHeight)
 	win.MarkPositionDirty()
 	win.InvalidateCache()
 }
