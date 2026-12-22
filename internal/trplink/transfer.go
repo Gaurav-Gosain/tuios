@@ -84,6 +84,16 @@ const restartedMark = " The bytes kept from the cut transfer were removed, so a 
 // the target; when it matches, no byte is sent. It returns when the receiver
 // says it wrote the whole file and the hash matches.
 func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
+	res, err := sendFile(ctx, st, id, path, target, progress)
+	if err != nil {
+		st.Abort(0)
+	} else {
+		_ = st.Close()
+	}
+	return res, err
+}
+
+func sendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
 	f, err := os.Open(path)
@@ -142,7 +152,7 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		if n > 0 {
 			c := msg.TransferChunk{Transfer: id, Offset: uint64(at), Data: buf[:n]}
 			if werr := w.WriteFrame(frame.TypeTransferChunk, c.AppendProto(nil)); werr != nil {
-				return res, &LinkError{werr}
+				return res, stopReason(st, r, werr)
 			}
 			at += int64(n)
 			if progress != nil {
@@ -175,8 +185,18 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		}
 		return res, e
 	}
-	_ = st.CloseWrite()
 	return res, nil
+}
+
+const reasonWait = 5 * time.Second
+
+func stopReason(st transport.Stream, r *frame.Reader, werr error) error {
+	_ = st.SetReadDeadline(time.Now().Add(reasonWait))
+	var end msg.TransferEnd
+	if err := next(r, frame.TypeTransferEnd, &end); err == nil && !end.Ok && end.Error != "" {
+		return &TransferError{Msg: end.Error}
+	}
+	return &LinkError{werr}
 }
 
 func hashFile(ctx context.Context, f *os.File, size int64) func(context.Context) ([]byte, error) {
@@ -257,6 +277,14 @@ type Resolve func(offer *msg.TransferOffer) (string, error)
 // close its side, so a process that ends right after it does not cut that
 // frame off.
 func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (Result, error) {
+	res, err := receiveFile(ctx, st, resolve, progress)
+	if err != nil {
+		_ = st.Close()
+	}
+	return res, err
+}
+
+func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (Result, error) {
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
 	w := frame.NewWriter(st)
@@ -269,7 +297,6 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	refuse := func(err error) (Result, error) {
 		a := msg.TransferAccept{Transfer: offer.Transfer, Refuse: true, Reason: err.Error()}
 		_ = w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil))
-		_ = st.Close()
 		return res, err
 	}
 	target, err := resolve(&offer)
