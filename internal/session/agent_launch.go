@@ -243,6 +243,8 @@ const startAgentEarlyExit = time.Second
 
 const antigravitySignInGrace = 2800 * time.Millisecond
 
+const codexBoxGrace = 2 * time.Second
+
 func readyBy(w WindowState) string {
 	if w.AgentState == AgentStateUnknown {
 		return "quiet"
@@ -273,6 +275,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		}
 	}()
 	var authCheck, boxCheck <-chan time.Time
+	var boxSince time.Time
 	authChecked := false
 	check := func() (WindowState, agentStartOutcome, bool) {
 		w, ok := current()
@@ -288,12 +291,14 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if ready && !reportedOnly && judged.AgentHarness == "codex" {
 			pty := sess.GetPTY(w.PTYID)
 			reg := d.agentMatcher.registry
-			ready = promptBoxEmpty(pty, "codex", reg)
-			if !ready && stopOnBlocked && pty != nil {
-				if v, _ := screenVerdict(pty, "codex", reg); v.state == AgentStateNeedsInput {
-					w.AgentState, w.AgentKind = v.state, v.kind
-					return w, agentStartBlocked, true
-				}
+			if boxSince.IsZero() {
+				boxSince = time.Now()
+			}
+			v, blocked := screenBlocked(pty, "codex", reg)
+			ready = !blocked && (promptBoxEmpty(pty, "codex", reg) || time.Since(boxSince) >= codexBoxGrace)
+			if blocked && stopOnBlocked {
+				w.AgentState, w.AgentKind = v.state, v.kind
+				return w, agentStartBlocked, true
 			}
 			if !ready && boxCheck == nil {
 				boxCheck = time.After(screenScanInterval)
@@ -360,8 +365,12 @@ func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string
 	}
 	if harnessID == "codex" && d.paneProtocol(windowID) == "" {
 		w, ok := findWindowState(sess.GetState(), windowID)
-		if !ok || w.AgentState == AgentStateNeedsInput || !promptBoxEmpty(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry) {
-			return PromptNotSent, "Codex has no empty prompt box. Check the pane before you send the prompt.", 0
+		blocked := ok && w.AgentState == AgentStateNeedsInput
+		if ok && !blocked {
+			_, blocked = screenBlocked(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry)
+		}
+		if blocked {
+			return PromptNotSent, "Codex shows a dialog. Answer it, then send the prompt.", 0
 		}
 	}
 	return d.typePromptPastes(sess, windowID, []string{text})

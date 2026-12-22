@@ -54,6 +54,14 @@ func promptBoxEmpty(pty *PTY, hid string, reg *harness.Registry) bool {
 	return known && !draft
 }
 
+func screenBlocked(pty *PTY, hid string, reg *harness.Registry) (agentVerdict, bool) {
+	if pty == nil {
+		return agentVerdict{}, false
+	}
+	v, _ := screenVerdict(pty, hid, reg)
+	return v, v.state == AgentStateNeedsInput
+}
+
 func (s *Session) releaseScreenIdle(windowID string) {
 	if claim, held := s.agentClaimHeld(windowID); !held || claim.source != AgentSourceScreen {
 		return

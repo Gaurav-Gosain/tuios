@@ -308,3 +308,19 @@ func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
 		t.Fatalf("dialog replaced the composer: got %s, want no prompt", status)
 	}
 }
+
+func TestCodexLaunchWithoutAReadableBoxStillTakesItsPrompt(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
+	feedVT(t, pty, "\x1b[?2004h"+clearScreen+"a build of codex that draws another box")
+	if _, outcome := d.waitAgentStart(sess, id, "codex", codexBoxGrace+3*time.Second, true, false, nil); outcome != agentStartReady {
+		t.Fatalf("no readable box: got %s, want ready", outcome)
+	}
+	if status, note, _ := d.typeFirstPrompt(sess, id, "codex", "hello"); status == PromptNotSent {
+		t.Fatalf("no readable box: the prompt was not typed: %s", note)
+	}
+}
