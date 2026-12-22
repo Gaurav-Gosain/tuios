@@ -183,23 +183,24 @@ type App struct {
 	pair pairState
 	add  addState
 
-	invalidate func()
-	pending    chan func()
-	stageKeys  []string
-	stageFocus *Route
-	termFocus  bool
-	focusTerm  bool
-	flush      bool
-	scanDrawn  bool
-	snap       Snapshot
-	lay        appui.Layout
-	st         *Style
-	fontScale  float32
-	holds      map[string]hold
-	titles     map[string]string
-	curPane    *Route
-	lastPane   *Route
-	link       paneLink
+	invalidate                  func()
+	pending                     chan func()
+	stageKeys                   []string
+	stageFocus                  *Route
+	termFocus                   string
+	focusTerm, typing, typeNext string
+	kbShown                     bool
+	flush                       bool
+	scanDrawn                   bool
+	snap                        Snapshot
+	lay                         appui.Layout
+	st                          *Style
+	fontScale                   float32
+	holds                       map[string]hold
+	titles                      map[string]string
+	curPane                     *Route
+	lastPane                    *Route
+	link                        paneLink
 }
 
 type paneLink struct {
@@ -370,7 +371,15 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.snap = a.B.Snapshot()
 	lastFocus := a.stageFocus
-	a.stageFocus, a.termFocus = nil, false
+	if a.typing != a.termFocus && a.typing != a.focusTerm {
+		a.typing = ""
+	}
+	if a.typeNext != "" {
+		a.typing, a.typeNext = a.typeNext, ""
+	}
+	a.stageFocus, a.termFocus = nil, ""
+	_, _, bottom, _ := c.SafeArea()
+	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
@@ -536,10 +545,10 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
 				}
 			}
-			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus) {
+			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
 				a.keyBar(c, s, p, *r)
 			}
-			if !short || !a.termFocus {
+			if !short || a.termFocus == "" {
 				a.paneReply(c, s, *r)
 			}
 			if !waits && !typing {

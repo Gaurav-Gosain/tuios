@@ -1,0 +1,126 @@
+package phone
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+type tilesBackend struct {
+	artBackend
+	panes map[string]*typedPane
+}
+
+type typedPane struct {
+	artPane
+	got string
+}
+
+func (p *typedPane) Send(b []byte) { p.got += string(b) }
+
+func (b *tilesBackend) Windows(string, string) ([]dc.WindowRow, error) {
+	return []dc.WindowRow{{ID: "one", Title: "one"}, {ID: "two", Title: "two"}, {ID: "three", Title: "three"}}, nil
+}
+
+func (b *tilesBackend) Layout(string, string) (*Tree, error) { return nil, errors.New("none") }
+
+func (b *tilesBackend) OpenPane(_, _, window string, _ func()) Pane {
+	p := &typedPane{artPane: artPane{termview.New(40, 12, termview.Palette{}, nil)}}
+	b.panes[window] = p
+	return p
+}
+
+func tablet(t *testing.T) (*tilesBackend, *ui.Tester) {
+	t.Helper()
+	b := &tilesBackend{panes: map[string]*typedPane{}}
+	a := New(b, Hooks{}, Settings{})
+	a.Open(Route{Kind: routeSession, Machine: "m", Session: "s", Title: "s"}, false)
+	tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: true})
+	for end := time.Now().Add(10 * time.Second); !tt.HasText("three") || len(b.panes) < 3; tt.Frame() {
+		if time.Now().After(end) {
+			t.Fatalf("the session does not show its three panes: %q", tt.Texts())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return b, tt
+}
+
+func tile(t *testing.T, tt *ui.Tester, title string) (float32, float32) {
+	t.Helper()
+	r, ok := tt.Find(title)
+	if !ok {
+		t.Fatalf("no pane %q: %q", title, tt.Texts())
+	}
+	return r.X + 20, r.Y + r.H + 60
+}
+
+func frames(tt *ui.Tester) {
+	for range 4 {
+		tt.Frame()
+	}
+}
+
+func (b *tilesBackend) want(t *testing.T, one, two, three string) {
+	t.Helper()
+	if g := b.panes; g["one"].got != one || g["two"].got != two || g["three"].got != three {
+		t.Fatalf("the panes got %q, %q, %q, want %q, %q, %q", g["one"].got, g["two"].got, g["three"].got, one, two, three)
+	}
+}
+
+// TestTapOnPaneOpensTheKeyboard: the system opens its on-screen keyboard
+// only for an element that takes text, so a tap on a pane must make it one.
+func TestTapOnPaneOpensTheKeyboard(t *testing.T) {
+	b, tt := tablet(t)
+	if on, _ := tt.TextInputActive(); on {
+		t.Fatal("the keyboard shows before a tap")
+	}
+	x, y := tile(t, tt, "two")
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frames(tt)
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("a tap on a pane does not open the keyboard")
+	}
+	tt.Type("ls")
+	b.want(t, "", "ls", "")
+}
+
+// TestScrollOnPaneKeepsTheKeyboardAway: a finger that scrolls the history
+// must not cover it with the keyboard.
+func TestScrollOnPaneKeepsTheKeyboardAway(t *testing.T) {
+	_, tt := tablet(t)
+	x, y := tile(t, tt, "two")
+	tt.FingerDown(x, y)
+	for i := range 10 {
+		tt.FingerMove(x, y+float32(10*i))
+	}
+	tt.FingerUp(x, y+90)
+	frames(tt)
+	if on, _ := tt.TextInputActive(); on {
+		t.Fatal("a scroll on a pane opens the keyboard")
+	}
+}
+
+// TestKeyboardButtonTypesIntoTheChosenPane: with tiles, the Keyboard button
+// must open the keyboard for the chosen pane and not for the first one.
+func TestKeyboardButtonTypesIntoTheChosenPane(t *testing.T) {
+	b, tt := tablet(t)
+	x, y := tile(t, tt, "two")
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frames(tt)
+	if err := tt.Click("Keyboard"); err != nil {
+		t.Fatal(err)
+	}
+	frames(tt)
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("the Keyboard button does not open the keyboard")
+	}
+	tt.Type("ls")
+	b.want(t, "", "ls", "")
+}

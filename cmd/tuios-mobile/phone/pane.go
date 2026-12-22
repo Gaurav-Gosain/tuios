@@ -260,13 +260,20 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 		fitPane(p, ps, least)
 	})
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
+	key := r.key()
+	if a.typing == key {
+		box.HandleInput(func(ui.InputEvent) bool { return false }).Autocorrect(false).Capitalize(ui.CapitalizeNone)
+	}
 	clicked := box.Clicked()
-	if clicked || a.focusTerm {
-		a.focusTerm = false
+	if _, _, dragged := box.DragEnded(); clicked && !dragged && !ps.gestured {
+		a.openKeyboard(c, key)
+	}
+	if a.focusTerm == key {
+		a.focusTerm = ""
 		box.Focus()
 	}
 	if box.Focused() {
-		a.termFocus = true
+		a.termFocus = key
 	}
 	a.termGestures(box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
@@ -284,6 +291,16 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 		}
 	})
 	return clicked
+}
+
+func (a *App) openKeyboard(c *ui.Context, pane string) {
+	a.focusTerm = pane
+	if a.kbShown {
+		a.typing = pane
+		return
+	}
+	a.typing, a.typeNext = "", pane
+	c.Invalidate()
 }
 
 const termMinSize = 7.5
@@ -748,7 +765,7 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 			Icon(c, "keyboard", 20, s.Text)
 		})
 		if kb.Clicked() {
-			a.focusTerm = true
+			a.openKeyboard(c, r.key())
 		}
 	})
 }
