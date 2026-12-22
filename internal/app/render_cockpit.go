@@ -383,6 +383,7 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 		return
 	}
 
+	colTop += m.drawQuota(c, l, colTop-1, now)
 	fleetW := m.cockpitFleetWidth(c.w)
 	strip := c.w >= ckOneColumn && !ck.board && agents > 0
 	switch m.ckListMode() {

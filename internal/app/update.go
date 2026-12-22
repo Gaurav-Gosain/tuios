@@ -1103,6 +1103,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyReplyImage(msg)
 		return m, m.replyPreviewCmd()
 
+	case quotaMsg:
+		m.Inbox.agents.quota.rows = msg.rows
+		m.cockpitTouch()
+		return m, nil
 	case inboxAgentsTickMsg:
 		return m, m.applyInboxAgentsTick(msg)
 

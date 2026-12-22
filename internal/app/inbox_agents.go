@@ -28,6 +28,7 @@ const (
 const inboxAgentsTick = time.Minute
 
 type inboxAgentsState struct {
+	quota    quotaMsg
 	on       bool
 	sort     int
 	query    string
@@ -71,7 +72,7 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 	stop := make(chan struct{})
 	a.tickStop = stop
 	ended := m.stopSignal()
-	return func() tea.Msg {
+	tick := func() tea.Msg {
 		t := time.NewTimer(inboxAgentsTick)
 		defer t.Stop()
 		select {
@@ -83,6 +84,7 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 			return nil
 		}
 	}
+	return tea.Batch(tick, m.fetchQuota())
 }
 
 func (m *OS) stopInboxAgentsTick() {
