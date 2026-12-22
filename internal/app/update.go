@@ -1126,6 +1126,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyThreadWatchEnded(msg)
 		return m, m.InboxThreadFetch()
 
+	case personItemsMsg:
+		return m, m.applyPersonItems(msg)
+
 	case mentionFolderMsg:
 		m.applyMentionFolder(msg)
 		return m, nil

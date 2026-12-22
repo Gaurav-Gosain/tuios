@@ -460,6 +460,7 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 	case nil:
 		return nil
 	}
+	m.mergePersonItems()
 	return tea.Batch(cmd, m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch(), listenForInbox(m.inboxEvents))
 }
 
@@ -1255,6 +1256,7 @@ func (m *OS) CloseInbox() {
 	m.cockpitLiveRelease()
 	m.stopInboxAgentsTick()
 	m.stopThreadWatch()
+	m.personLinksIdle()
 	m.Inbox.threads.open = false
 	m.Inbox.Peek = nil
 	m.Inbox.life.pickFor, m.Inbox.life.closeAfterPick = "", false
@@ -1347,6 +1349,8 @@ type inboxJumpMsg struct {
 // InboxApprovalRepliedMsg is the answer to a reply-approval.
 type InboxApprovalRepliedMsg struct {
 	Name string
+	// Host is the machine of the approval, empty for this one.
+	Host string
 	// RequestID is the hold the answer was for.
 	RequestID string
 	Decision  string
@@ -1424,7 +1428,9 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 
 // InboxAskAnsweredMsg is the answer to an answer-ask.
 type InboxAskAnsweredMsg struct {
-	Name   string
+	Name string
+	// Host is the machine of the question, empty for this one.
+	Host   string
 	Answer string
 	// From is where the agents view's cursor was when the answer was sent.
 	From ckAnswerFrom
@@ -1437,7 +1443,7 @@ type InboxAskAnsweredMsg struct {
 }
 
 func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra map[string]any) tea.Cmd {
-	if !m.inboxCanAct("Answering") || m.inboxElsewhere(it, "The answer") {
+	if !m.inboxCanAct("Answering") {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1449,7 +1455,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 		m.Inbox.replied = make(map[string]bool)
 	}
 	m.Inbox.replied[it.RequestID] = true
-	call := m.inboxActCaller()
+	call := m.callerOn(it.Host)
 	name := inboxWho(it)
 	from := m.ckAnswerFromNow(it)
 	return func() tea.Msg {
@@ -1467,7 +1473,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			clear(b)
 		}
 		if err != nil {
-			return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
 		var res struct {
 			Answer  string `json:"answer"`
@@ -1475,9 +1481,9 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			Reason  string `json:"reason"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
-		return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
+		return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
 	}
 }
 
@@ -1485,7 +1491,7 @@ func (m *OS) applyInboxAskAnswered(msg InboxAskAnsweredMsg) {
 	m.askpassAnswered(msg)
 	switch {
 	case msg.Err != nil:
-		m.ShowNotification("The answer did not go through: "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
+		m.ShowNotification("The answer did not go through: "+inboxActErr(msg.Err, m.hostOr(msg.Host)), "error", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Reason == inboxReplyChanged:
 		m.ShowNotification(msg.Name+" is asking something else now, so nothing was answered. Read it again", "warning", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Standing != "":
@@ -1607,7 +1613,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 		m.ShowNotification(inboxEditWords, "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if !m.inboxCanAct("Answering") || m.inboxElsewhere(it, "The answer") {
+	if !m.inboxCanAct("Answering") {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1619,7 +1625,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 		m.Inbox.replied = make(map[string]bool)
 	}
 	m.Inbox.replied[it.RequestID] = true
-	call := m.inboxActCaller()
+	call := m.callerOn(it.Host)
 	name := inboxWho(it)
 	from := m.ckAnswerFromNow(it)
 	params := map[string]any{
@@ -1635,7 +1641,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 	return func() tea.Msg {
 		raw, err := call("reply-approval", params, 5*time.Second)
 		if err != nil {
-			return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
+			return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
 		}
 		var res struct {
 			Decision string `json:"decision"`
@@ -1643,9 +1649,9 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 			Reason   string `json:"reason"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
+			return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
 		}
-		return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Standing: res.Decision, Applied: res.Applied, Reason: res.Reason}
+		return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Standing: res.Decision, Applied: res.Applied, Reason: res.Reason}
 	}
 }
 
@@ -1655,7 +1661,7 @@ func (m *OS) applyInboxApprovalReplied(msg InboxApprovalRepliedMsg) {
 	case msg.Err != nil && msg.Decision == session.ApprovalAsk:
 		m.refuseAnswer(it, "The prompt did not go back to the pane: "+msg.Err.Error()+". Answer it in the agents view", "error")
 	case msg.Err != nil:
-		m.refuseAnswer(it, "Not answered: "+inboxActErr(msg.Err, m.AttachedHost), "error")
+		m.refuseAnswer(it, "Not answered: "+inboxActErr(msg.Err, m.hostOr(msg.Host)), "error")
 	case !msg.Applied && msg.Reason == inboxReplyChanged:
 		m.refuseAnswer(it, "Not answered: "+msg.Name+" is asking about something else now. Read it again", "warning")
 	case !msg.Applied:

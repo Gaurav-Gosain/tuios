@@ -270,6 +270,9 @@ func (m *OS) ReviewOpenEditor() tea.Cmd {
 	case m.ProcessingRemoteKeys:
 		m.reviewNotify(reviewRemoteRefusal, "error", m.Settings.NotificationDuration)
 		return nil
+	case r.host != "":
+		m.reviewNotify("This file is on "+printableTitle(r.host)+". Attach there to open it", "info", m.Settings.NotificationDuration)
+		return nil
 	}
 	line := 0
 	if row, ok := m.reviewRowUnderCursor(); ok && row.hunk >= 0 && row.hunk < len(e.file.Hunks) {

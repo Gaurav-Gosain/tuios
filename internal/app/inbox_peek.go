@@ -157,10 +157,6 @@ func (m *OS) InboxPeek() tea.Cmd {
 		m.ShowNotification("tuios holds this approval: answer it with "+inboxAnswerKeys(it)+", or enter to answer in the pane", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if it.Host != "" {
-		m.ShowNotification("That prompt is on another machine: tuios peek-prompt -w HOST:SESSION:WINDOW reads it", "warning", m.Settings.NotificationDuration)
-		return nil
-	}
 	if m.DaemonClient == nil && m.Inbox.call == nil {
 		m.ShowNotification("Reading a prompt needs a client attached to this machine's daemon", "warning", m.Settings.NotificationDuration)
 		return nil
@@ -178,7 +174,7 @@ func (m *OS) inboxPeekRead() tea.Cmd {
 	p.Loading = true
 	p.LoadingSince = time.Now()
 	p.Err = ""
-	call, gen := m.inboxActCaller(), p.gen
+	call, gen := m.callerOn(p.Item.Host), p.gen
 	params := map[string]any{"session": p.Item.Session, "window": p.Item.Window}
 	return func() tea.Msg {
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)
@@ -286,7 +282,7 @@ func (m *OS) inboxAnswer(action, value string, confirmed bool) tea.Cmd {
 	if len(ack) > 0 {
 		params["risk_ack"] = ack
 	}
-	call, gen := m.inboxActCaller(), p.gen
+	call, gen := m.callerOn(p.Item.Host), p.gen
 	return func() tea.Msg {
 		raw, err := call("respond", params, inboxRespondTimeout)
 		if err != nil {
@@ -343,7 +339,7 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 			p.Composing, p.Answer = false, nil
 			return m.inboxPeekRead()
 		}
-		p.Err = "The answer did not go through: " + inboxActErr(msg.Err, m.AttachedHost)
+		p.Err = "The answer did not go through: " + inboxActErr(msg.Err, m.hostOr(p.Item.Host))
 		return nil
 	}
 	who := inboxWho(p.Item)

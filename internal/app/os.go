@@ -989,6 +989,7 @@ type OS struct {
 	TapeReview     *TapeReviewState
 	review         reviewState
 	reviewFar      tmlFar
+	personLinks    map[string]*personLink
 	reviewLive     reviewLive
 	filesGit       filesGitState
 	filesGitLive   reviewLive
@@ -1872,6 +1873,7 @@ func (m *OS) Cleanup() {
 	m.stopRailGitWatch()
 	m.stopFileWatch()
 	m.stopThreadWatch()
+	m.closePersonLinks()
 	m.signalStop()
 	m.KittyPassthrough.stopAsyncWriter()
 	m.StopDockComponents()

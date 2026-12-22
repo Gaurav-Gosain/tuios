@@ -25,7 +25,7 @@ type InboxQuestionPeekMsg struct {
 }
 
 func inboxAsksInPane(it session.AttentionItem) bool {
-	return it.Kind == session.AttentionQuestion && it.RequestID == "" && it.Window != "" && it.Host == ""
+	return it.Kind == session.AttentionQuestion && it.RequestID == "" && it.Window != ""
 }
 
 // InboxQuestionFetch reads the prompt of the question under the cursor, once
@@ -46,7 +46,7 @@ func (m *OS) InboxQuestionFetch() tea.Cmd {
 		return nil
 	}
 	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, loading: true}
-	call, id, sum := m.inboxActCaller(), it.ID, it.Summary
+	call, id, sum := m.callerOn(it.Host), it.ID, it.Summary
 	params := map[string]any{"session": it.Session, "window": it.Window}
 	return func() tea.Msg {
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)

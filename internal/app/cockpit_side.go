@@ -336,12 +336,6 @@ func (m *OS) drawCheckpoints(c *ckCanvas, l ckLook, e sidebarAgentEntry, x, y, w
 	drawSideSection(c, l, x, y, w, "Checkpoints", count)
 	y++
 	switch {
-	case e.Host != "":
-		for _, s := range wrapPlain("The checkpoints of an agent on "+printableTitle(e.Host)+" are kept there. Attach to it to see them.", w) {
-			c.text(x, y, x+w, ckSeg{t: s, fg: pal.FgMute})
-			y++
-		}
-		return y
 	case cp == nil || (cp.loading && cp.list == nil):
 		c.text(x, y, x+w, ckSeg{t: "Reading...", fg: pal.FgMute})
 		return y + 1
@@ -423,7 +417,7 @@ func (m *OS) CockpitSideFetch() tea.Cmd {
 		return follow
 	}
 	e, ok := m.cockpitAgent()
-	if !ok || e.Host != "" || (m.DaemonClient == nil && m.Inbox.call == nil) {
+	if !ok || (e.Host != "" && m.inboxNonce() == "") || (m.DaemonClient == nil && m.Inbox.call == nil) {
 		return follow
 	}
 	akey := agentKey(e)
@@ -443,7 +437,7 @@ func (m *OS) CockpitSideFetch() tea.Cmd {
 		cp.list, cp.off = prev.list, prev.off
 	}
 	ck.cps[akey] = cp
-	call, sess, win := m.agentCaller(), e.SessionID, e.WindowID
+	call, sess, win := m.callerOn(e.Host), e.SessionID, e.WindowID
 	return tea.Batch(follow, func() tea.Msg {
 		raw, err := call("list-checkpoints", map[string]any{"session": sess, "window": win}, threadReadTimeout)
 		msg := ckCheckpointsMsg{agent: akey, key: key, err: err}

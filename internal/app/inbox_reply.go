@@ -189,7 +189,7 @@ func (m *OS) openHostReply(host, sessionID, windowID, who, context string) bool 
 	m.answerEnd(answerArmed, "reply")
 	comp := m.takeInboxDraft(sessionID, windowID)
 	if comp == nil {
-		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
+		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, SendNow: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
 	}
 	wires := m.wireDraft(comp, "", "", false)
 	wires.histSession, wires.histWindow = sessionID, windowID

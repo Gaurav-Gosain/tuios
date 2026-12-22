@@ -134,6 +134,7 @@ type reviewState struct {
 	loading       bool
 	loadingSince  time.Time
 	who           string
+	host          string
 	query         reviewQuery
 	diff          *reviewDiffResult
 	notes         []review.Note
@@ -354,15 +355,11 @@ func (m *OS) InboxReview() (tea.Cmd, bool) {
 		}
 		it = session.AttentionItem{Session: e.SessionID, Window: e.WindowID, Host: e.Host, Name: e.Title}
 	}
-	if machine := m.itemMachine(it.Host); machine != m.attachedMachine() {
-		m.reviewNotify(inboxWho(it)+" is on "+printableTitle(machine)+". Attach there to review it", "info", m.Settings.NotificationDuration)
-		return nil, true
-	}
 	if it.Window == "" {
 		m.reviewNotify("That item has no pane to review", "info", m.Settings.NotificationDuration)
 		return nil, true
 	}
-	return m.openReview(it.Session, it.Window, inboxWho(it)), true
+	return m.openReviewOn(it.Host, it.Session, it.Window, inboxWho(it)), true
 }
 
 // SidebarAgentReview opens the review of the pane of a rail agent row.
@@ -400,6 +397,10 @@ func (m *OS) attachedHostPane(sessionID, windowID string) (label string, ok bool
 }
 
 func (m *OS) openReview(sessionName, windowID, who string) tea.Cmd {
+	return m.openReviewOn("", sessionName, windowID, who)
+}
+
+func (m *OS) openReviewOn(host, sessionName, windowID, who string) tea.Cmd {
 	if !m.IsDaemonSession {
 		m.reviewNotify("Review needs the daemon. Start a daemon session with: tuios new", "info", m.Settings.NotificationDuration)
 		return nil
@@ -409,12 +410,15 @@ func (m *OS) openReview(sessionName, windowID, who string) tea.Cmd {
 		return nil
 	}
 	m.reviewLiveStop()
-	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
+	*r = reviewState{gen: r.gen + 1, pending: true, who: who, host: host, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
 	r.query = reviewQuery{Session: sessionName, Window: windowID, Uncommitted: m.reviewOpensUncommitted()}
 	return m.reviewLoadCmd(r.query, true)
 }
 
 func (m *OS) reviewCaller() inboxVerbCall {
+	if m.review.host != "" {
+		return m.callerOn(m.review.host)
+	}
 	if m.Inbox.call == nil && m.AttachedHost != "" && m.DaemonClient != nil {
 		return m.reviewFar.caller(m.DaemonClient, m.verbDialer())
 	}
