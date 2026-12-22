@@ -26,6 +26,8 @@ type Facts struct {
 	// MultiWindow is set in split view, a free window or picture in
 	// picture.
 	MultiWindow bool `json:"multi_window"`
+	// Model is the device's model, such as "Pixel 9".
+	Model string `json:"model"`
 }
 
 // Watch calls fn on the main thread with the facts now and after each

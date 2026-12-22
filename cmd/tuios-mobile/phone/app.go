@@ -319,7 +319,7 @@ func (a *App) OpenLink(link string) {
 		a.tab = TabMachines
 		a.stack = []Route{{Kind: routePair}}
 		if !a.pair.busy {
-			a.startPair(link)
+			a.startPair(link, "")
 		}
 	}
 	a.redraw()

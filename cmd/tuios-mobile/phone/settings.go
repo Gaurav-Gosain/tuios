@@ -81,26 +81,31 @@ func (a *App) save() {
 	}
 }
 
+const (
+	segTrack = 48
+	segInset = 4
+)
+
 func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur int, set func(int)) {
 	ui.Column(c.Key("c-"+label)).Padding(14, 16).Gap(10).Children(func() {
 		s.Txt(c, label, s.Type.RowName, s.Text)
-		ui.Row(c).Height(40).Radius(20).Background(s.Fill).Padding(3).Gap(2).Children(func() {
+		ui.Row(c.Key("track")).Height(segTrack).Radius(segTrack / 2).Background(s.Fill).Children(func() {
 			for i, o := range opts {
-				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Radius(17).Center().Label(o).Children(func() {
+				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Height(segTrack).Padding(segInset).Label(o).Children(func() {
 					clr := s.Text2
+					pill := ui.Box(c.Key("pill")).Grow(1).Basis(0).Height(segTrack - 2*segInset).Radius(segTrack/2 - segInset).Center()
 					if i == cur {
 						clr = s.Text
+						if s.Dark {
+							pill.Background(s.Fill2)
+						} else {
+							pill.Background(s.Raised).Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
+						}
 					}
-					s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+					pill.Children(func() {
+						s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+					})
 				})
-				if i == cur {
-					b.Background(s.Raised)
-					if !s.Dark {
-						b.Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
-					} else {
-						b.Background(s.Fill2)
-					}
-				}
 				if b.Clicked() && i != cur {
 					set(i)
 					a.save()

@@ -167,6 +167,7 @@ func start() {
 	go push.sync()
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
+	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
 		Title:   "tuios",
@@ -176,6 +177,7 @@ func start() {
 	})
 	hwinput.Watch(func(f hwinput.Facts) {
 		log.Printf("input: keyboard %v, pointer %v, multi-window %v", f.Keyboard, f.Pointer, f.MultiWindow)
+		b.setModel(f.Model)
 		b.setFacts(func(s *phone.Snapshot) { s.Keyboard, s.Pointer = f.Keyboard, f.Pointer })
 	})
 	fold.Watch(func(st fold.State) {
