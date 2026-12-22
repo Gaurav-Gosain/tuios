@@ -5952,7 +5952,8 @@ Without this, only you answer the approval of a child agent.
 
 Run it in a terminal outside tuios. It is refused in every pane, also in one
 with the `admin` and `respond` grants. In the Inbox, <kbd>Y</kbd> on the
-start-up prompt of a child does the same for `startup`.
+start-up prompt of a child does the same for `startup`. On any other prompt of a
+child, <kbd>Y</kbd> lets the lead answer that one prompt.
 
 The lead reads the prompt with `tuios peek-prompt` and answers with
 `tuios respond --prompt-id`. It cannot send keys to the prompt. Each answer goes

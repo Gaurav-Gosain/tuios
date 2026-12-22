@@ -95,6 +95,7 @@ It also has more about the verbs that need it.
 - [`kill-session`](#kill-session)
 - [`layout-template`](#layout-template)
 - [`layout-tree`](#layout-tree)
+- [`let-lead-answer`](#let-lead-answer)
 - [`link-peer`](#link-peer)
 - [`list-access`](#list-access)
 - [`list-agents`](#list-agents)
@@ -2495,6 +2496,29 @@ Read a workspace's BSP tree and layout, for a client that draws the panes itself
 {"id":1,"verb":"layout-tree","params":{"session":"work","workspace":1}}
 ```
 
+### `let-lead-answer`
+
+Let the agent that started a pane answer the prompt that the pane shows now, and only that one. The lead gets the prompt and the command that answers it as mail at once. It ends when the prompt is answered or changes, or when the pane leaves needs_input. The lead allows a tool call once or denies it: an answer that also covers later calls stays with the person. A call that a risk rule matched is refused here. Only the person may call it, with the rules of set-lead-answers. After three tool calls that a lead answered this way, tuios asks the person one time whether that lead may approve commands.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session of the pane that waits. |
+| `window` | string | yes |  | The pane that waits, by window id or name. An agent must have started it. |
+| `prompt_id` | string | yes |  | The prompt that the person saw, as peek-prompt gave it. When the pane shows another prompt now, nothing is changed and the error is prompt_changed. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The session of the pane that waits. |
+| `window` | string | The pane that waits. |
+| `lead` | string | The window id of the lead that may answer. |
+| `lead_name` | string | The name of that lead. |
+| `prompt_id` | string | The prompt that it may answer. |
+
+```json
+{"id":1,"verb":"let-lead-answer","params":{"session":"work","window":"a1b2c3d4","prompt_id":"75f8b9fadb5b5dfc"}}
+```
+
 ### `link-peer`
 
 Name the machine a link connection came from. tuios stdio-proxy sends it as the first line of every connection it opens for a link, and the daemon resolves that machine's link policy from the name. Accepted once per connection, before anything else, and only on a link socket. After the reply the connection is read from scratch, JSON or binary.
@@ -3820,6 +3844,7 @@ Read the prompt an agent is blocked on without attaching: the lines the harness'
 | `lines` | []string | The prompt as the pane shows it, bottom last. |
 | `options` | []object | The numbered options at the bottom of the screen: n and label. |
 | `actions` | []string | The answers respond accepts now. One of `approve`, `approve_always`, `deny`, `choose`, `text` or `skip`. |
+| `lead` | string | The agent that let-lead-answer can hand this prompt to: the one that started the pane. Absent when there is none. |
 | `untrusted` | bool | Always true. The lines were written by the program in the pane. |
 
 ```json

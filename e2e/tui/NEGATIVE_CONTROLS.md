@@ -23519,3 +23519,20 @@ Run on 2026-12-22 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHears' .`.
+
+## One prompt for the lead
+
+`TestThePersonHandsOnePromptToALead` presses <kbd>Y</kbd> on the card of a worker's
+prompt in an attached client. The lead answers that prompt with the command it
+got, and is refused on the next one. The unit tests are in
+`internal/session/hand_prompt_test.go` and hold one row of the threat list each.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The lead is not told | the calls of `again` and `childWaitRouted` are cut from `verbLetLeadAnswer` | "the lead has no command for the prompt" | **caught** |
+| The card does not show the prompt | `inboxPromptLines` is not used in `drawItemCard` | "waiting for the command that waits, on the same card" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestThePersonHands' .`.

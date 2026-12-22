@@ -256,7 +256,7 @@ func (d *Daemon) noteTaskAccess(sess *Session, action string, row TaskRow) {
 		if action == TaskActionClaimed && row.Holder != nil {
 			changed := false
 			for _, r := range s.records {
-				if r.Window == row.Holder.Window && r.endsWithAgent() && len(r.Tasks) == 0 {
+				if r.Window == row.Holder.Window && r.endsWithAgent() && !r.Hand && r.State != accessCounted && len(r.Tasks) == 0 {
 					r.Tasks, changed = []string{key}, true
 				}
 			}
@@ -430,7 +430,7 @@ func (d *Daemon) readAccess(adopted bool) {
 		return
 	}
 	for _, r := range saved {
-		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || (r.State == AccessAllowed && r.Scope == AccessAgent))) {
+		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {
 			continue
 		}
 		if len(r.Prompts) > 0 {

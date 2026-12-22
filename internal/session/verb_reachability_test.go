@@ -157,6 +157,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"peek-prompt#0":        {errCode: ErrVerbWindowNotFound, why: "the example's window id is a placeholder"},
 	"respond#0":            {errCode: ErrVerbWindowNotFound, why: "the example's window id is a placeholder"},
 	"pane-grants#1":        {errCode: ErrVerbForbidden, why: "the pane id and token are placeholders"},
+	"let-lead-answer#0":    {errCode: ErrVerbWindowNotFound, why: "the example's window id is a placeholder"},
 	"set-lead-answers#0":   {errCode: ErrVerbWindowNotFound, why: "the example's window id is a placeholder"},
 	"trusted-repos#1":      {errCode: ErrVerbInvalidParams, why: "the example's repository does not exist"},
 	"set-pane-grants#0":    {errCode: ErrVerbWindowNotFound, why: "the example's window id is a placeholder"},

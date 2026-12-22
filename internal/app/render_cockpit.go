@@ -2049,7 +2049,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		if r.hasItem {
 			switch {
-			case m.inboxOffersLead(r.item):
+			case m.inboxOffersLead(r.item), m.inboxHandsLead(r.item) != "":
 				hints = append(hints, m.keyHints(config.ActionInboxLetLead, "let lead answer")...)
 			case r.item.HeldID != 0:
 				hints = append(hints, m.keyHints(config.ActionInboxPassOn, "pass on")...)
@@ -2608,6 +2608,17 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			detail = append(detail, "  "+printableTitle(pk.Message))
 		}
 	}
+	one := ""
+	if st.approvals.answer.reason == nil {
+		one = m.inboxHandsLead(it)
+	}
+	asked := false
+	if lines := inboxPromptLines(pk, inner); one != "" && !directMenu(pk) && len(lines) > 0 {
+		if !plain {
+			detail = nil
+		}
+		inset, plain, cut, asked = lines, false, false, true
+	}
 	switch {
 	case st.approvals.answer.reason != nil:
 	case pk != nil && len(pk.Actions) == 0 && !m.inboxOffersTrust(it) && !m.inboxOffersLead(it):
@@ -2679,14 +2690,21 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 	}
 	if (len(btns) == 0 || trusts) && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
-		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + ckTrunc(printableTitle(it.LeadOffer), 24) + " answer these", "let-lead"})
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + quotedName(ckTrunc(printableTitle(it.LeadOffer), 24)) + " answer these", "let-lead"})
 	}
+	if one != "" {
+		if len(btns) == 0 {
+			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane to answer", "go"})
+		}
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + quotedName(ckTrunc(printableTitle(one), 24)) + " answer this one", "let-lead"})
+	}
+	wraps := directMenu(pk) || one != ""
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
 	}
 	buttonHeight := 2
 	widthOf := func(b btn) int { return ckWidth(ckSeg{t: " " + b.key + "  " + b.label + " "}) }
-	if directMenu(pk) {
+	if wraps {
 		used := 0
 		for _, b := range btns {
 			width := widthOf(b)
@@ -2734,6 +2752,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			detail[i] = "  " + detail[i]
 		}
 		h = size()
+	}
+	if base == 3 && h < y1-y0 {
+		h++
 	}
 	st.ck.cutKey = ""
 	if cut && answerable {
@@ -2807,7 +2828,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 		c.fill(x+3, yy, w-6, 1, l.canvas)
 		lead := "  "
-		if i == 0 {
+		if asked {
+			lead = ""
+		} else if i == 0 {
 			lead = "$ "
 			if tool, _ := risk.ParseSummary(it.Summary); tool != "Bash" {
 				lead = ""
@@ -2862,7 +2885,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 				labelInk = pal.PillFg
 			}
 			if bx+widthOf(b) > x+w-2 {
-				if !directMenu(pk) || yy+2 >= y1 {
+				if !wraps || yy+2 >= y1 {
 					break
 				}
 				yy++

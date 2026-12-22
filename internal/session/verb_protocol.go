@@ -397,6 +397,24 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbSetLeadAnswers,
 		},
+		"let-lead-answer": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string", Required: true},
+				{Name: "prompt_id", Type: "string", Required: true},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "lead", Type: "string"},
+				{Name: "lead_name", Type: "string"},
+				{Name: "prompt_id", Type: "string"},
+			},
+			handler: (*Daemon).verbLetLeadAnswer,
+		},
 		"request-access": {
 			scope: scopeOpen,
 			link:  needNothing,
@@ -2847,6 +2865,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "lines", Type: "[]string"},
 				{Name: "options", Type: "[]object"},
 				{Name: "actions", Type: "[]string", Accepted: harness.AnswerActions},
+				{Name: "lead", Type: "string"},
 				{Name: "untrusted", Type: "bool"},
 			},
 			handler: (*Daemon).verbPeekPrompt,

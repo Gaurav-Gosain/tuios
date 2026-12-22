@@ -3018,6 +3018,7 @@ Inside the agents view:
 | `1` to `9` | On a question put with `ask-human`, pick that answer. The question and its numbered answers are shown on its card, and the keys work once it has been on screen as it is for 0.4 seconds. See [Questions an agent asks you](#questions-an-agent-asks-you). |
 | `r`, `i` | With no approval waiting: reply to the agent, or to mail, whose thread opens with its reply line. `tab` steps the regions: the list, the focus, the reply, the side column. |
 | `y` | On a Resume row: type the conversation's resume command into its pane. The view stays open, and the row says `Resuming` until the agent is back. With marks, resume every marked Resume row. `enter` goes to the pane. |
+| `Y` | On a prompt of an agent that a lead agent started: let the lead answer this one prompt, or the start-up prompts. See [A lead that answers for its agents](#a-lead-that-answers-for-its-agents). |
 | `p` | On a row that says `held for NAME`: pass the mail another machine sent that agent on to it. See [Mail held from another machine](#mail-held-from-another-machine). |
 | `d` | Dismiss the item. The dock says `u` undoes it, and for 10 seconds it does. |
 | `z` | Snooze the item, then `1` 15 minutes, `2` an hour, `3` until 9:00 tomorrow, `4` until it changes. The footer shows the four while it waits for the digit; any other key cancels. On a snoozed item, wake it. See [Snoozing, undo and unread](#snoozing-undo-and-unread). |
@@ -6287,6 +6288,22 @@ does not count it or alert on it. After that it is yours again. For any other
 prompt, the lead gets one line that says what you press, and the item is yours
 at once. When a risk rule matched the call, the lead can only deny it, so the
 item is yours too.
+
+**One prompt only.** You can also hand your lead the one prompt that waits. Press
+<kbd>Y</kbd> on the item in the agents view, or click `Let “NAME” answer this one`.
+The card shows the prompt. The lead gets it at once, with the exact command.
+
+- It covers the prompt that you saw and no other. It ends when the lead answers,
+  when you answer, or when the prompt changes. If the prompt changed before you
+  pressed the key, nothing is handed over, and the card shows the new prompt.
+- The lead allows the call once or denies it. An answer that also covers later
+  calls stays yours.
+- Only a key or a click in a client on this machine does it. A pane, `send-keys`,
+  a tape and another machine cannot.
+- The button is not there for a call that a risk rule matched, for a sign-in, for
+  an agent on another machine, and for an approval that a hook holds.
+- After three tool calls that you handed to the same lead, tuios asks once if the
+  lead may answer all tool calls of its agents. A No is not asked again.
 
 It is saved with the pane, so a restored lead keeps it. `tuios pane-grants` in
 the lead's pane and `tuios list-windows --json` show it.

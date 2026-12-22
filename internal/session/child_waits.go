@@ -144,6 +144,7 @@ type childPrompt struct {
 	answer     string
 	may        bool
 	mayDeny    bool
+	once       bool
 	startup    bool
 	question   bool
 	answerable bool
@@ -176,6 +177,9 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	blocked := agentBlockedBy(w)
 	if !look.found && !last && blocked != harness.PromptKindAuth {
 		return false
+	}
+	if look.found {
+		d.access.onlyPrompt(window, look.id)
 	}
 	p := d.childPromptOf(sess, w, lead.Window, look)
 	if p.question && w.Delegation != nil && !delegateFinished(w.Delegation.State) {
@@ -252,14 +256,16 @@ func (d *Daemon) childPromptOf(sess *Session, w WindowState, lead string, look p
 		kind := leadKindOf(look.prompt)
 		p.question = false
 		p.startup = kind == leadStartup && p.answerable
-		p.may = p.answerable && kind != 0 && (d.manager.grants.leadOf(lead)&kind != 0 || d.access.mayAnswerOnce(lead, w.ID, look.id))
+		p.once = d.access.mayAnswerOnce(lead, w.ID, look.id)
+		p.may = p.answerable && (p.once || d.manager.grants.leadOf(lead)&kind != 0)
 		if p.may && d.leadMayOnlyDeny(sess, w, look.prompt) {
 			p.may, p.mayDeny = false, true
 		}
 		return p
 	}
 	kind := look.prompt.Kind
-	p.may = p.answerable && p.question && d.attention.parentFirst.Load() && blocked == harness.PromptKindQuestion && (kind == "" || kind == harness.PromptKindQuestion)
+	p.once = d.access.mayAnswerOnce(lead, w.ID, look.id)
+	p.may = p.answerable && p.once || p.answerable && p.question && d.attention.parentFirst.Load() && blocked == harness.PromptKindQuestion && (kind == "" || kind == harness.PromptKindQuestion)
 	return p
 }
 
@@ -296,10 +302,17 @@ func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) str
 	body := "The prompt:\n" + strings.Join(UntrustedBodyLines(strings.Join(lines, "\n"), UntrustedGutter), "\n") + "\n\n"
 	at := paneArgs(sess, w.ID)
 	respond := "tuios respond " + at + " --prompt-id " + p.id + " "
-	if p.question {
-		return body + "[tuios: answer it with " + respond + "choose N. The person is asked if it still waits in a while.]"
+	one := ""
+	if p.once {
+		one = "the person lets you answer this one prompt. "
 	}
-	return body + "[tuios: the person lets you answer this. Read the prompt, then run " + respond + "approve, or " + respond + "deny. The person sees each answer.]"
+	if p.question {
+		return body + "[tuios: " + one + "Answer it with " + respond + "choose N. The person is asked if it still waits in a while.]"
+	}
+	if !p.once {
+		one = "the person lets you answer this. "
+	}
+	return body + "[tuios: " + one + "Read the prompt, then run " + respond + "approve, or " + respond + "deny. The person sees each answer.]"
 }
 
 func personPresses(name string, w WindowState, p childPrompt) string {

@@ -75,10 +75,10 @@ func TestTheInboxLetsALeadAnswerAStartupPrompt(t *testing.T) {
 	waitWindowMode(t, term)
 	pause(t, "no sign on screen says a client that just booted is ready for keys", insertGuard)
 	sendKeys(t, term, tuitest.Ctrl('b'), "i")
-	waitText(t, term, "the offer on the worker's card", "Let lead answer these")
+	waitText(t, term, "the offer on the worker's card", "Let “lead” answer these")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "offer")
 	sendKeys(t, term, "Y")
-	waitText(t, term, "the notice that the lead may answer", "lead now answers")
+	waitText(t, term, "the notice that the lead may answer", "“lead” now answers")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "taken")
 
 	if got := fromLead("after", answer); !strings.Contains(got, "RC=0") {

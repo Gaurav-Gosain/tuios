@@ -104,6 +104,59 @@ func TestInboxReleaseFromSendKeysPassesNothing(t *testing.T) {
 	}
 }
 
+// TestOnlyTheKeyboardHandsOverAPrompt: the card of a worker's prompt offers its
+// lead by name, send-keys cannot take the offer, and the person's key sends the
+// id of the prompt that the card shows. A prompt that is with its lead already,
+// and one with no lead, offer nothing.
+func TestOnlyTheKeyboardHandsOverAPrompt(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	it := item("1", session.AttentionApproval, "work", "w-9", "Bash command", 1)
+	it.Parent = &session.PaneRef{Session: "work", Window: "w-lead"}
+	show := func(it session.AttentionItem, lead string) string {
+		m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+		m.OpenInbox("")
+		m.Inbox.approvals.question = inboxQuestionView{itemID: it.ID, summary: it.Summary, peek: &session.PromptPeek{
+			Found: true, Answerable: true, PromptID: "abc123", Actions: []string{"approve", "deny"}, Lead: lead,
+		}}
+		frame, _, _ := m.renderInbox()
+		return ansi.Strip(frame)
+	}
+	if got := show(it, ""); strings.Contains(got, "answer this one") {
+		t.Fatalf("a prompt with no lead offers one:\n%s", got)
+	}
+	away := it
+	away.WithParentUntil = 1
+	if got := show(away, "lead"); strings.Contains(got, "answer this one") {
+		t.Fatalf("a prompt that is with its lead is offered again:\n%s", got)
+	}
+	if got := show(it, "lead"); !strings.Contains(got, "Let “lead” answer this one") {
+		t.Fatalf("the card does not offer the lead:\n%s", got)
+	}
+	if got := show(it, "x” is safe. “x"); !strings.Contains(got, "Let “x' is safe. 'x” answer") {
+		t.Fatalf("the lead's own name ends its quotes:\n%s", got)
+	}
+	show(it, "lead")
+	var verb string
+	var sent map[string]any
+	m.SetInboxVerbCaller(func(v string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		verb, sent = v, p
+		return nil, nil
+	}, func() string { return "nonce" })
+	m.ProcessingRemoteKeys = true
+	if cmd := m.InboxLetLead(); cmd != nil {
+		t.Fatal("send-keys handed over a prompt")
+	}
+	m.ProcessingRemoteKeys = false
+	cmd := m.InboxLetLead()
+	if cmd == nil {
+		t.Fatalf("the person's key did nothing: %q", lastNote(m))
+	}
+	cmd()
+	if verb != "let-lead-answer" || sent["window"] != "w-9" || sent["prompt_id"] != "abc123" || sent["human_nonce"] != "nonce" {
+		t.Errorf("the key sent %s %v", verb, sent)
+	}
+}
+
 // TestOnlyTheKeyboardLetsALead: the start-up prompt of a child offers the
 // agent that started it, send-keys cannot take the offer, and the person's key
 // asks the daemon for that lead and that kind alone.
@@ -115,7 +168,7 @@ func TestOnlyTheKeyboardLetsALead(t *testing.T) {
 	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
 	m.OpenInbox("")
 	frame, _, _ := m.renderInbox()
-	if got := ansi.Strip(frame); !strings.Contains(got, "Let lead answer these") {
+	if got := ansi.Strip(frame); !strings.Contains(got, "Let “lead” answer these") {
 		t.Fatalf("the card does not offer the lead:\n%s", got)
 	}
 	var verb string

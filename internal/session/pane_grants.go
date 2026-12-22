@@ -523,7 +523,7 @@ func grantKind(verb string) scopeKind {
 	switch verb {
 	case "request-approval":
 		return scopeSelf
-	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers", "trusted-repos", "request-access", "list-access", "remove-access":
+	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers", "let-lead-answer", "trusted-repos", "request-access", "list-access", "remove-access":
 		return scopeOpen
 	}
 	kind, ok := verbScope(verb)

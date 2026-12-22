@@ -216,7 +216,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "inbox_reply", Desc: "Agents view: reply to the agent or the mail", Run: RunView},
 	{Name: "inbox_resume", Desc: "Agents view: resume the conversation in its pane, or every marked one", Run: RunView},
 	{Name: "inbox_pass_on", Desc: "Agents view: pass held mail on to the agent it was for", Run: RunView},
-	{Name: "inbox_let_lead", Desc: "Agents view: let the lead agent answer the start-up prompts of the agents it started", Run: RunView},
+	{Name: "inbox_let_lead", Desc: "Agents view: let the lead agent answer the prompt of an agent that it started", Run: RunView},
 	{Name: "inbox_trust_repo", Desc: "Agents view: trust every work folder of the repository an agent asks about", Run: RunView},
 	{Name: "inbox_filter", Desc: "Agents view: show only what needs you, then each kind, then every agent", Run: RunView},
 	{Name: "inbox_select", Desc: "Agents view: search the agents, with selector terms such as harness:codex", Run: RunView},

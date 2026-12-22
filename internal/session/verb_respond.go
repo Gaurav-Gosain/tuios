@@ -213,7 +213,13 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
-	return peekResult(sess, look, time.Now()), nil
+	out := peekResult(sess, look, time.Now())
+	if look.found {
+		if lead, why := d.promptLeadOf(sess, look); why == "" {
+			out["lead"] = windowNameOrID(lead)
+		}
+	}
+	return out, nil
 }
 
 // PromptPeek is the peek-prompt result as a client decodes it. The daemon
@@ -240,6 +246,9 @@ type PromptPeek struct {
 	Detail     []string         `json:"detail,omitempty"`
 	Options    []harness.Option `json:"options"`
 	Actions    []string         `json:"actions"`
+	// Lead is the name of the agent that let-lead-answer can hand this
+	// prompt to: the one that started the pane. Empty when there is none.
+	Lead string `json:"lead,omitempty"`
 }
 
 // Offers reports whether the peek lists action among the answers.
@@ -421,9 +430,14 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, childApprovalForbidden("tuios cannot see all of the prompt in window "+shortWindowID(look.window.ID)+", so only the person answers it", "The text is cut, or the agent can write a line that looks like the top of the prompt.")
 	}
 	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)
+	handed := !asPerson && asLead && isOwnChild(byPane, look.window) && d.access.mayAnswerOnce(byPane, w.ID, look.id)
 	if gated {
 		if verr := d.leadRefusal(sess, look, byPane, d.leadKindsFor(caller, look.window), p.PromptID, p.Action, p.Value); verr != nil {
 			return nil, verr
+		}
+	} else if !mayAnswerAny && handed {
+		if p.PromptID == "" {
+			return nil, invalidParam("prompt_id", "prompt_id is required: a lead answers only a prompt that it has read. peek-prompt gives it")
 		}
 	} else if !mayAnswerAny {
 		return nil, childApprovalForbidden("the person lets this pane answer only the start-up prompts and the tool calls of its child agents, and window "+shortWindowID(look.window.ID)+" shows another prompt", "")
@@ -508,8 +522,11 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, promptWriteError(werr)
 	}
 	slot.answered = look.id
-	if gated {
-		d.recordLeadAnswer(sess, look.window, byPane, look.prompt, look.id, p.Action, reply)
+	if handed && d.access.useOnce(byPane, w.ID, look.id) {
+		d.countHanded(byPane, leadKindOf(look.prompt))
+	}
+	if gated || handed {
+		d.recordLeadAnswer(sess, look.window, byPane, look.prompt, look.id, p.Action, reply, handed)
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by lead pane %s that the person let answer it", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
 	} else if byPane != "" {
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by pane %s under its respond grant", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))

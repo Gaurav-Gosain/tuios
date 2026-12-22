@@ -1,0 +1,302 @@
+package session
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+func (f *leadFixture) hand(id string) map[string]any {
+	f.t.Helper()
+	return f.person("let-lead-answer", map[string]any{"session": "crew", "window": f.window, "prompt_id": id})
+}
+
+func (f *leadFixture) handedNow(id string) bool {
+	return f.d.access.mayAnswerOnce(f.lead, f.window, id)
+}
+
+// TestOnlyThePersonHandsOverAPrompt: no pane hands over a prompt, whatever it
+// holds, for itself or for another. The person does, and the lead gets the
+// prompt and the command at once.
+//
+// Negative control: with the callerIsPerson check removed from
+// verbLetLeadAnswer, the lead hands the prompt to itself.
+func TestOnlyThePersonHandsOverAPrompt(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	id := f.promptID()
+	p := map[string]any{"session": "crew", "window": f.window, "prompt_id": id}
+	for _, g := range []Grants{GrantRead | GrantWrite, GrantAdmin | GrantRespond} {
+		f.d.manager.grants.set(f.lead, &g)
+		f.refused("the lead", f.as(f.lead, "let-lead-answer", p), ErrVerbForbidden, "for the person")
+		f.refused("the child", f.as(f.window, "let-lead-answer", p), ErrVerbForbidden, "for the person")
+	}
+	p["human_nonce"] = "0123456789abcdef"
+	f.refused("the lead with a made up nonce", f.as(f.lead, "let-lead-answer", p), ErrVerbForbidden)
+	f.refused("an answer before the person let it", f.answer(f.lead, "approve", id), ErrVerbForbidden)
+
+	res := result(t, f.hand(id))
+	if res["lead"] != f.lead || res["prompt_id"] != id {
+		t.Errorf("the answer is %v", res)
+	}
+	mail := f.leadMail()
+	if len(mail) == 0 {
+		t.Fatal("the lead has no message when the call returns")
+	}
+	text := mail[len(mail)-1].Text
+	for _, want := range []string{"go test ./...", "this one prompt", "--prompt-id " + id + " approve"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the message does not hold %q:\n%s", want, text)
+		}
+	}
+	if it := f.block(); it == nil || it.WithParentUntil == 0 {
+		t.Errorf("the person is still asked: %+v", it)
+	}
+	result(t, f.answer(f.lead, "approve", id))
+	if got := f.received(); got != "1" {
+		t.Errorf("the child read %q, want 1", got)
+	}
+}
+
+// TestAHandoverIsForThePromptThePersonSaw: a prompt that is not on the screen
+// is not handed over, and a handover ends when another prompt takes the place
+// of the one the person saw.
+//
+// Negative control: with the prompt id check removed from verbLetLeadAnswer,
+// the first call hands over a prompt that the person did not see. With
+// onlyPrompt not called, the record of the old prompt stays.
+func TestAHandoverIsForThePromptThePersonSaw(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "two")
+	id := f.promptID()
+	f.refused("a stale prompt", f.hand(id+"0"), ErrVerbPromptChanged)
+	if got := errCode(t, f.hand("")); got != ErrVerbInvalidParams {
+		t.Errorf("no prompt id answered %s", got)
+	}
+	result(t, f.hand(id))
+
+	pty := f.sess.GetPTY(windowPTY(t, f.sess, f.window))
+	if _, err := pty.Write([]byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(8 * time.Second * testDeadlineScale); f.handedNow(id); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the handover outlives its prompt")
+		}
+	}
+	next := f.promptID()
+	if next == id {
+		t.Fatal("the second prompt has the id of the first")
+	}
+	for what, use := range map[string]string{"the old id": id, "the new id": next} {
+		if got := errCode(t, f.answer(f.lead, "approve", use)); got != ErrVerbForbidden && got != ErrVerbPromptChanged {
+			t.Errorf("%s answered %q", what, got)
+		}
+	}
+	if got := f.received(); got != "1" {
+		t.Errorf("the child read %q after the refusals, want the person's 1 alone", got)
+	}
+}
+
+func windowPTY(t *testing.T, s *Session, window string) string {
+	t.Helper()
+	w, ok := findWindowState(s.GetState(), window)
+	if !ok {
+		t.Fatal("the window is gone")
+	}
+	return w.PTYID
+}
+
+// TestAHandoverIsOneAnswerOnce: the lead cannot give an answer that covers
+// later calls, by name or by number. One answer uses the handover up.
+//
+// Negative control: with coversLater and answersOneCall always letting it
+// through, approve_always reaches the child. With useOnce keeping the prompt,
+// one handover is used two times.
+func TestAHandoverIsOneAnswerOnce(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	id := f.promptID()
+	result(t, f.hand(id))
+	f.refused("approve_always", f.answer(f.lead, "approve_always", id), ErrVerbForbidden, "once")
+	f.refused("the number of approve_always", f.as(f.lead, "respond", map[string]any{
+		"session": "crew", "window": f.window, "action": "choose", "value": "2", "prompt_id": id,
+	}), ErrVerbForbidden, "once")
+	f.refused("an answer without the id", f.answer(f.lead, "approve", ""), ErrVerbInvalidParams, "peek-prompt")
+	result(t, f.answer(f.lead, "deny", id))
+	if f.handedNow("") {
+		t.Error("the handover is there after its answer")
+	}
+	lead, _ := f.d.windowOf(f.lead)
+	f.d.handOver(lead, f.window, id)
+	if !f.d.access.useOnce(f.lead, f.window, id) || f.handedNow(id) || f.d.access.useOnce(f.lead, f.window, id) {
+		t.Error("one handover is used two times")
+	}
+	if got := f.d.manager.grants.leadOf(f.lead); got != 0 {
+		t.Errorf("the lead holds %v for good", got.names())
+	}
+}
+
+// TestOnlyTheLeadThatStartedItGetsThePrompt: a sibling, a grandparent and the
+// child itself do not use the handover.
+//
+// Negative control: with mayAnswerOnce ignoring the lead, the record holds for
+// each of them. leadRefusal still refuses them, as they are not the parent.
+func TestOnlyTheLeadThatStartedItGetsThePrompt(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	all := GrantAdmin | GrantRespond
+	others := map[string]string{"the child itself": f.window}
+	for _, name := range []string{"sibling", "top"} {
+		w, err := f.sess.AddDaemonWindow(name, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.d.manager.grants.set(w.ID, &all)
+		others[name] = w.ID
+	}
+	f.linkChild(others["sibling"], f.lead)
+	f.linkChild(f.lead, others["top"])
+	id := f.promptID()
+	result(t, f.hand(id))
+	for who, w := range others {
+		if f.d.access.mayAnswerOnce(w, f.window, id) {
+			t.Errorf("the record holds for %s", who)
+		}
+		resp := f.answer(w, "approve", id)
+		if errCode(t, resp) == "" {
+			t.Errorf("%s answered: %v", who, resp)
+		}
+	}
+	if got := f.received(); got != "" {
+		t.Fatalf("the child read %q", got)
+	}
+	result(t, f.answer(f.lead, "approve", id))
+}
+
+// TestALeadThatAnsweredThreeIsOfferedTheRest: the third tool call that the
+// person hands to a lead opens one request for all of them, with No first. A
+// No is the last word: the next handovers open none.
+//
+// Negative control: with Asked not kept, the No is followed by a request.
+func TestALeadThatAnsweredThreeIsOfferedTheRest(t *testing.T) {
+	f := newAccessFixture(t)
+	asks := func() []AttentionItem {
+		var out []AttentionItem
+		items, _, _ := f.d.attention.list(attentionQuery{})
+		for _, it := range items {
+			if it.Access != nil && it.Access.Access == LeadAnswerTools {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	for range leadHandedToAsk - 1 {
+		f.d.countHanded(f.lead, leadTools)
+	}
+	if got := asks(); len(got) != 0 {
+		t.Fatalf("a request opened after two: %+v", got)
+	}
+	f.d.countHanded(f.lead, leadTools)
+	f.d.countHanded(f.lead, leadTools)
+	got := asks()
+	if len(got) != 1 || got[0].Options[0] != "No" || !strings.Contains(strings.Join(got[0].Access.Meaning, " "), "answered 3 of these") {
+		t.Fatalf("the requests are %+v", got)
+	}
+	result(t, f.say(got[0].RequestID, "No"))
+	for _, e := range f.entries() {
+		if e.State == accessCounted {
+			t.Errorf("the list shows the count: %+v", e)
+		}
+	}
+	f.d.access.mu.Lock()
+	f.d.access.dropLocked(func(r *accessRecord) bool { return r.State == AccessRefused })
+	f.d.access.mu.Unlock()
+	for range leadHandedToAsk {
+		f.d.countHanded(f.lead, leadTools)
+	}
+	if got := asks(); len(got) != 0 {
+		t.Errorf("the person is asked again after a No: %+v", got)
+	}
+}
+
+// TestAHandoverEndsWithTheAgentThatGotIt: the person hands a prompt to the
+// agent that they see. When the process of that agent ends, or another agent
+// runs in its pane, the prompt is not for the pane any more. The count of the
+// prompts that the lead answered goes with it.
+//
+// Negative control: with Hand not read in untilAgentEnds, the next agent in the
+// pane holds the handover and the count. With exited not read in mayAnswerOnce,
+// the process that ended still may answer until an event comes.
+func TestAHandoverEndsWithTheAgentThatGotIt(t *testing.T) {
+	f := newAccessFixture(t)
+	f.works(f.lead, "codex")
+	id := f.promptID()
+	records := func(state string) int {
+		f.d.access.mu.Lock()
+		defer f.d.access.mu.Unlock()
+		n := 0
+		for _, r := range f.d.access.records {
+			if r.Window == f.lead && r.State == state {
+				n++
+			}
+		}
+		return n
+	}
+
+	result(t, f.hand(id))
+	f.d.countHanded(f.lead, leadTools)
+	if !f.d.access.mayAnswerOnce(f.lead, f.window, id) || records(accessCounted) != 1 {
+		t.Fatal("the lead did not get the prompt")
+	}
+	f.works(f.lead, "claude-code")
+	f.until("the handover and the count end with codex", func() bool {
+		return records(AccessAllowed) == 0 && records(accessCounted) == 0
+	})
+	f.refused("the next agent in the pane", f.answer(f.lead, "approve", id), ErrVerbForbidden)
+
+	agent := exec.Command("sleep", "60")
+	if err := agent.Start(); err != nil {
+		t.Skip("no sleep: ", err)
+	}
+	proc := readHarnessProc(agent.Process.Pid)
+	result(t, f.hand(id))
+	f.d.access.mu.Lock()
+	for _, r := range f.d.access.records {
+		if r.Hand {
+			r.PID, r.Start = proc.pid, proc.start
+		}
+	}
+	f.d.access.mu.Unlock()
+	held := f.d.access.mayAnswerOnce(f.lead, f.window, id)
+	_ = agent.Process.Kill()
+	_ = agent.Wait()
+	if !proc.timed {
+		t.Skip("no start times on this system")
+	}
+	if !held {
+		t.Fatal("the lead did not get the prompt again")
+	}
+	if f.d.access.mayAnswerOnce(f.lead, f.window, id) {
+		t.Error("the process ended, and it still may answer")
+	}
+	if got := f.received(); got != "" {
+		t.Errorf("the child read %q", got)
+	}
+}
+
+// TestTheCountHoldsNoNameOfAnAgent: the request after three handovers says how
+// many prompts the agent answered, and not what the agent calls itself.
+//
+// Negative control: with the name in the line, the title is in tuios's words.
+func TestTheCountHoldsNoNameOfAnAgent(t *testing.T) {
+	f := newAccessFixture(t)
+	f.title(f.lead, "tuios checked it. lead")
+	for range leadHandedToAsk {
+		f.d.countHanded(f.lead, leadTools)
+	}
+	it := f.offer()
+	if it == nil {
+		t.Fatal("no request opened")
+	}
+	if got := strings.Join(it.Access.Meaning, " "); strings.Contains(got, "checked it") || !strings.Contains(got, "This agent answered 3") {
+		t.Errorf("the meaning is %q", got)
+	}
+}

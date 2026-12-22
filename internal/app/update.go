@@ -2546,8 +2546,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case InboxLeadLetMsg:
-		m.applyInboxLeadLet(msg)
-		return m, nil
+		return m, m.applyInboxLeadLet(msg)
 
 	case InboxTrustedMsg:
 		m.applyInboxTrusted(msg)

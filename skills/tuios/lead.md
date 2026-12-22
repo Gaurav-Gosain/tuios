@@ -188,6 +188,9 @@ question, and `tuios request-access tools --reason '...'` asks for tool calls.
 - `startup`: folder trust, hook review and other questions before the first turn.
 - `tools`: a tool call. Allow it once with `approve`, or `deny` it.
 
+The person can also let you answer one prompt. The mail then says so and has the
+command. It works one time, for that prompt.
+
 You then get mail when a worker waits on such a prompt. Read the prompt, decide,
 and pass the id:
 

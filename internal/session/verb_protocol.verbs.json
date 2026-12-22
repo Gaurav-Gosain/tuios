@@ -3415,6 +3415,10 @@
         "description": "The answers respond accepts now."
       },
       {
+        "name": "lead",
+        "description": "The agent that let-lead-answer can hand this prompt to: the one that started the pane. Absent when there is none."
+      },
+      {
         "name": "untrusted",
         "description": "Always true. The lines were written by the program in the pane."
       }
@@ -5749,6 +5753,52 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"set-lead-answers\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"allow\":[\"startup\"]}}"
+    ]
+  },
+  "let-lead-answer": {
+    "description": "Let the agent that started a pane answer the prompt that the pane shows now, and only that one. The lead gets the prompt and the command that answers it as mail at once. It ends when the prompt is answered or changes, or when the pane leaves needs_input. The lead allows a tool call once or denies it: an answer that also covers later calls stays with the person. A call that a risk rule matched is refused here. Only the person may call it, with the rules of set-lead-answers. After three tool calls that a lead answered this way, tuios asks the person one time whether that lead may approve commands.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session of the pane that waits."
+      },
+      {
+        "name": "window",
+        "description": "The pane that waits, by window id or name. An agent must have started it."
+      },
+      {
+        "name": "prompt_id",
+        "description": "The prompt that the person saw, as peek-prompt gave it. When the pane shows another prompt now, nothing is changed and the error is prompt_changed."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The session of the pane that waits."
+      },
+      {
+        "name": "window",
+        "description": "The pane that waits."
+      },
+      {
+        "name": "lead",
+        "description": "The window id of the lead that may answer."
+      },
+      {
+        "name": "lead_name",
+        "description": "The name of that lead."
+      },
+      {
+        "name": "prompt_id",
+        "description": "The prompt that it may answer."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"let-lead-answer\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"prompt_id\":\"75f8b9fadb5b5dfc\"}}"
     ]
   },
   "request-access": {

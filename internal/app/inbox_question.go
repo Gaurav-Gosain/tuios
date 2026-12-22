@@ -12,6 +12,7 @@ import (
 
 type inboxQuestionView struct {
 	itemID, summary string
+	until           int64
 	loading         bool
 	peek            *session.PromptPeek
 	err             string
@@ -46,13 +47,13 @@ func (m *OS) InboxQuestionFetch() tea.Cmd {
 		return nil
 	}
 	qv := &m.Inbox.approvals.question
-	if qv.itemID == it.ID && qv.summary == it.Summary {
+	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil {
 		return nil
 	}
 	if m.DaemonClient == nil && m.Inbox.call == nil {
 		return nil
 	}
-	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, loading: true}
+	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, until: it.WithParentUntil, loading: true}
 	call, id, sum := m.callerOn(it.Host), it.ID, it.Summary
 	params := map[string]any{"session": it.Session, "window": it.Window}
 	return func() tea.Msg {

@@ -33,6 +33,7 @@ type leadKinds uint8
 const (
 	leadStartup leadKinds = 1 << iota
 	leadTools
+	leadOnce
 )
 
 func (k leadKinds) names() []string {
@@ -109,7 +110,7 @@ func (d *Daemon) leadKindsFor(pa *paneAuth, target WindowState) leadKinds {
 	}
 	held := d.manager.grants.leadOf(pa.window)
 	if d.access.mayAnswerOnce(pa.window, target.ID, "") {
-		held |= leadStartup
+		held |= leadOnce
 	}
 	return held
 }
@@ -199,15 +200,17 @@ func (d *Daemon) leadRefusal(sess *Session, look promptLook, caller string, held
 	w := look.window
 	who := "window " + shortWindowID(w.ID)
 	kind := leadKindOf(look.prompt)
-	if kind == leadStartup && d.manager.grants.leadOf(caller)&leadStartup == 0 && !d.access.mayAnswerOnce(caller, w.ID, look.id) {
-		held &^= leadStartup
-	}
+	once := held&leadOnce != 0 && d.access.mayAnswerOnce(caller, w.ID, look.id)
+	gone := held&leadOnce != 0 && !once
+	held &^= leadOnce
 	switch {
 	case !isOwnChild(caller, w):
 		return childApprovalForbidden(who+" is a child agent of another pane, and its screen shows an approval. Only the person answers it", "A lead answers only for the agents that it started itself.")
-	case kind == 0:
+	case gone && held&kind == 0:
+		return promptChangedError(w, "the person let you answer another prompt of this agent, and that prompt is gone")
+	case kind == 0 && !once:
 		return childApprovalForbidden(who+" is your child agent, and its harness rule does not say whether the prompt is a start-up prompt or a tool call. Only the person answers it", "")
-	case held&kind == 0:
+	case held&kind == 0 && !once:
 		what := "a start-up prompt"
 		if kind == leadTools {
 			what = "a tool call"
@@ -220,10 +223,23 @@ func (d *Daemon) leadRefusal(sess *Session, look promptLook, caller string, held
 			Command: "tuios peek-prompt " + paneArgs(sess, w.ID),
 			Detail:  "Nothing was pressed. Read the prompt with peek-prompt, and pass the prompt_id that it gives.",
 		})
-	case kind == leadTools && !answersOneCall(look.prompt, action, value):
+	case kind != leadStartup && !answersOneCall(look.prompt, action, value), once && coversLater(look.prompt, action, value):
 		return childApprovalForbidden("a lead allows a tool call once or denies it. An answer that also covers later calls is the person's", "Answer with approve or deny.")
 	}
 	return nil
+}
+
+func coversLater(p harness.Prompt, action, value string) bool {
+	reply, err := p.Resolve(action, value)
+	if err != nil {
+		return false
+	}
+	always, err := p.Resolve(harness.ActionApproveAlways, "")
+	if err != nil || reply.Text != "" || !slices.Equal(always.Keys, reply.Keys) || !slices.Equal(always.Move, reply.Move) {
+		return false
+	}
+	once, err := p.Resolve(harness.ActionApprove, "")
+	return err != nil || !slices.Equal(once.Keys, always.Keys) || !slices.Equal(once.Move, always.Move)
 }
 
 func answersOneCall(p harness.Prompt, action, value string) bool {
@@ -253,7 +269,7 @@ func answerWords(p harness.Prompt, action string, reply harness.Reply) string {
 	return action
 }
 
-func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string, prompt harness.Prompt, promptID, action string, reply harness.Reply) {
+func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string, prompt harness.Prompt, promptID, action string, reply harness.Reply, handed bool) {
 	leadSess := d.sessionHoldingWindow(lead)
 	if leadSess == nil {
 		return
@@ -278,7 +294,11 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 	for _, l := range prompt.Lines {
 		fmt.Fprintf(&b, "  %s\n", attentionText(printableLine(l), maxPromptLineRunes))
 	}
-	fmt.Fprintf(&b, "\nTo stop this, run %s", setLeadCommand(leadSess.Name(), lead, 0))
+	if handed {
+		b.WriteString("\nYou handed over this one prompt.")
+	} else {
+		fmt.Fprintf(&b, "\nTo stop this, run %s", setLeadCommand(leadSess.Name(), lead, 0))
+	}
 
 	d.leadMailMu.Lock()
 	thread := d.leadMail[lead]

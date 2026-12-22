@@ -53,6 +53,10 @@ const (
 	AccessAlways = "always"
 )
 
+const accessCounted = "counted"
+
+const leadHandedToAsk = 3
+
 const (
 	accessMaxOpen     = 64
 	accessMaxPerPane  = 3
@@ -98,6 +102,9 @@ type accessRecord struct {
 	Offer   bool              `json:"offer,omitempty"`
 	Unsure  bool              `json:"unsure,omitempty"`
 	Set     bool              `json:"set,omitempty"`
+	Hand    bool              `json:"hand,omitempty"`
+	Count   int               `json:"count,omitempty"`
+	Asked   bool              `json:"asked,omitempty"`
 	Prompts map[string]string `json:"prompts,omitempty"`
 	At      int64             `json:"at"`
 
@@ -199,6 +206,9 @@ func machineAccessWords(access, machine, here string) accessWords {
 }
 
 func (r *accessRecord) words(here string) accessWords {
+	if r.Hand {
+		return accessWords{wants: "answer one prompt"}
+	}
 	switch r.Kind {
 	case AccessLead:
 		return leadAccessWords[r.Access]
@@ -266,7 +276,7 @@ func (s *accessStore) saveLocked() {
 
 func (s *accessStore) findLocked(kind, access, window, machine string) *accessRecord {
 	for _, r := range s.records {
-		if r.Kind == kind && r.Access == access && r.Window == window && strings.EqualFold(r.Machine, machine) && r.Scope != AccessOnce && !r.Set {
+		if r.Kind == kind && r.Access == access && r.Window == window && strings.EqualFold(r.Machine, machine) && r.Scope != AccessOnce && !r.Set && r.State != accessCounted {
 			return r
 		}
 	}
@@ -337,6 +347,9 @@ func (d *Daemon) accessItem(r *accessRecord) AttentionItem {
 	}
 	if mixed {
 		item.Access.NameWarnings = append(item.Access.NameWarnings, "A name here mixes alphabets, so it can look like another name.")
+	}
+	if r.Count > 0 {
+		item.Access.Meaning = append([]string{"This agent answered " + strconv.Itoa(r.Count) + " of these when you handed them over."}, item.Access.Meaning...)
 	}
 	return item
 }
@@ -507,7 +520,7 @@ func (s *accessStore) mayAnswerOnce(lead, child, promptID string) bool {
 	defer s.mu.Unlock()
 	return slices.ContainsFunc(s.records, func(r *accessRecord) bool {
 		id, ok := r.Prompts[child]
-		return ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID)
+		return ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID) && (!r.Hand || !r.proc().exited())
 	})
 }
 
@@ -574,7 +587,9 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 	}()
 }
 
-func untilAgentEnds(r *accessRecord) bool { return r.State == AccessAllowed && r.Scope == AccessAgent }
+func untilAgentEnds(r *accessRecord) bool {
+	return r.State == accessCounted || (r.State == AccessAllowed && (r.Scope == AccessAgent || r.Hand))
+}
 
 func (d *Daemon) keepLeadKind(window, access string, on bool) *verbError {
 	sess := d.sessionHoldingWindow(window)
@@ -731,6 +746,9 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		out = append(out, e)
 	}
 	for _, r := range s.records {
+		if r.State == accessCounted {
+			continue
+		}
 		if r.Kind == AccessMachine {
 			known[key(r.Kind, r.Access, r.Machine)] = r.At
 			if r.State != AccessAllowed {
