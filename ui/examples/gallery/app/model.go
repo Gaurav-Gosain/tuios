@@ -196,8 +196,25 @@ func fitAll() [][]*token.Fitted {
 
 // Init asks the terminal for its background, to pick the dark or the light
 // theme.
-// It also asks how the terminal shows pictures.
-func (m *Model) Init() bt.Cmd { return bt.Batch(bt.RequestBackgroundColor, bt.RequestImageSupport) }
+// It also asks how the terminal shows pictures. Until the terminal answers,
+// or picturesWait is over, a picture shows its place only: to draw them all
+// with block glyphs first takes longer than the answer.
+func (m *Model) Init() bt.Cmd {
+	m.host.Frame.Graphics = ui.GraphicsPixels
+	return bt.Batch(bt.RequestBackgroundColor, bt.RequestImageSupport,
+		bt.Tick(picturesWait, func(time.Time) bt.Msg { return picturesLate{} }))
+}
+
+const picturesWait = 300 * time.Millisecond
+
+type picturesLate struct{}
+
+func (m *Model) quit() bt.Cmd {
+	if h, ok := any(m.host).(interface{ Quit() bt.Cmd }); ok {
+		return h.Quit()
+	}
+	return bt.Quit
+}
 
 func (m *Model) pixels() bool {
 	p := m.support.Protocol
@@ -233,6 +250,12 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 			m.theme = ThemeIndex("light")
 		}
 		return m, m.redraw()
+	case picturesLate:
+		if m.support.Protocol == bt.ImageProtocolAuto {
+			m.host.Frame.Graphics = ui.GraphicsCells
+			return m, m.redraw()
+		}
+		return m, nil
 	case bt.ImageSupportMsg:
 		m.support = msg
 		m.applyPictures()
@@ -252,7 +275,7 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	}
 	m.input = time.Now()
 	if m.handle(ev) {
-		return m, bt.Quit
+		return m, m.quit()
 	}
 	if c := m.clip; c != nil {
 		m.clip = nil
