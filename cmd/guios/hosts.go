@@ -376,6 +376,7 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 		}
 		return
 	}
+	h.loaded = false
 	h.cl, h.conn, h.err, h.retries, h.dialFail = cl, connReady, "", 0, dialOK
 	if !h.remote() {
 		go func() {

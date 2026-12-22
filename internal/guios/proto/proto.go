@@ -459,6 +459,7 @@ type Workspace struct {
 // WorkspaceParams shows a session's workspace, or with Pane moves that
 // pane to it.
 type WorkspaceParams struct {
+	Follow    bool   `json:"follow,omitempty"`
 	Session   string `json:"session"`
 	Pane      string `json:"pane,omitempty"`
 	Workspace int    `json:"workspace"`
