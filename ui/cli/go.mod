@@ -7,11 +7,11 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
-	tuios.dev/loom v0.0.0-20261221202516-f150cfaa230e
+	tuios.dev/loom v0.0.0-20261222080134-a91edc1a1da3
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261221202340-fdb4b2d4f103
-	tuios.dev/ui/chart v0.0.0-20261221202436-28aba43c6ba2
+	tuios.dev/ui v0.0.0-20261222072000-d5559db70c6e
+	tuios.dev/ui/chart v0.0.0-20261222080134-92bf0b267ab9
 )
 
 require (
