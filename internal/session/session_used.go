@@ -9,7 +9,7 @@ const usedSaveGap = 30 * time.Second
 // ReportUsed tells the daemon the person at this client used its session,
 // for one session at most one message per usedInterval.
 func (c *TUIClient) ReportUsed(now time.Time) {
-	if c == nil || c.viewOnly() {
+	if c == nil || c.IsViewOnly() {
 		return
 	}
 	name := c.SessionName()

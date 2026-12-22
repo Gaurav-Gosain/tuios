@@ -743,7 +743,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	if stripMoved && m.AutoTiling && m.UseScrollingLayout {
 		m.SyncStateToDaemon()
 	}
-	if staleRects && !fromPeer && m.laidOutOffState(incomingByID) {
+	if staleRects && !fromPeer && m.answersLayout() && m.laidOutOffState(incomingByID) {
 		m.SyncStateToDaemon()
 	}
 
