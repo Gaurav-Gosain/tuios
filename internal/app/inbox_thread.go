@@ -412,6 +412,9 @@ func threadReadError(err error, host string) string {
 		case session.ErrVerbUnknownVerb:
 			return daemon + " cannot read transcripts. " + restartHintPlain
 		case session.ErrVerbNotHuman:
+			if host != "" {
+				return daemon + " did not accept this client as the person, so it did not send the conversation. Start tuios in a terminal that is not a tuios pane, then open the session again."
+			}
 			return daemon + " did not accept this client as the person, so it did not send the conversation. Attach again from a terminal outside tuios."
 		case session.ErrVerbForbidden:
 			if h := ce.Hint; host != "" && h != nil && len(h.Missing) > 0 && h.Table != "" {

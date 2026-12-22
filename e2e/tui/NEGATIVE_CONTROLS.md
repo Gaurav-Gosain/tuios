@@ -23355,3 +23355,28 @@ Run on 2026-12-21 on Linux:
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |
+
+## The person on a TRP host
+
+`TestTRPHostPersonThread` clicks a session of a TRP host in the sidebar,
+opens the agents view, and must read the conversation that only the far
+machine has. `TestTRPHostPersonVerbs` attaches through the hub and uses the
+nonce of that attach on another connection for every verb of the person.
+Before that, five other callers try the same verbs: a link with no attach, a
+hub with another key, a hub whose key line forces `tuios stdio-proxy`, a
+program in a pane of the hub and a program in a pane of the host. Each must
+get `not_human`. `TestTRPHostAttachKeepsTheHostPolicy` holds the attach to the
+`[hosts]` table of the host.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main at 53b6774c4 | the attach reaches the daemon as a local client | thread: "the host did not show the transcript", and policy: "a hub that may only list attached to a session of the host" | **caught** |
+| The attach goes to the main socket again | `dialAttach` in `internal/trpserver/link.go` always calls `cs.dial` | all three tests. In the verbs test: "a program in a pane of the hub acted as the person on the host" | **caught** |
+| The hub does not say who asked | `AttachLink` leaves out `Human` | thread, and verbs: "the attach of the person's client got no nonce" | **caught** |
+| A link has no id | `humanNonceHolder` does not compare `linkID` | verbs: "another key called agent-transcript with a nonce that is not its own: want not_human, got ok" | **caught** |
+| The hub does not give its name | `streamLinks.openStream` leaves `From` empty | policy: "a hub that may only list attached to a session of the host" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPHostPerson|^TestTRPHostAttachKeeps' .`.

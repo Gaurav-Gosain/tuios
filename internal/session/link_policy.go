@@ -325,6 +325,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		Peer        string `json:"peer"`
 		Pinned      bool   `json:"pinned"`
 		Pair        string `json:"pair"`
+		Link        string `json:"link"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		Closes      string `json:"closes"`
 		X11Display  string `json:"x11_display"`
@@ -344,6 +345,9 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	if peer != "" && (len(peer) > 64 || !linkPeerPattern().MatchString(peer)) {
 		return nil, invalidParam("peer", "a peer name accepts only letters, digits, dot, dash and underscore")
 	}
+	if len(p.Link) > 64 {
+		return nil, invalidParam("link", "a link id has at most 64 bytes")
+	}
 	cs.mu.Lock()
 	if cs.linkPeerSet || cs.linkServed {
 		cs.mu.Unlock()
@@ -353,6 +357,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkPeer = peer
 	cs.linkPinned = p.Pinned
 	cs.linkPair = p.Pair
+	cs.linkID = p.Link
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }

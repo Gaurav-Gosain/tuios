@@ -42,6 +42,12 @@ func trpHostRigServer(t *testing.T, pin func(trpServer) string, knobs string) (n
 		serverEnv = []string{testknob.Env + "=" + knobs}
 	}
 	srv = startTRPServerEnv(t, far, serverEnv)
+	env, sshMark = startTRPHub(t, near, srv, pin(srv), knobs)
+	return near, env, sshMark, srv
+}
+
+func startTRPHub(t *testing.T, near string, srv trpServer, pin, knobs string) (env []string, sshMark string) {
+	t.Helper()
 	addr := "127.0.0.1:" + strconv.Itoa(srv.port)
 
 	dir := filepath.Join(xdgDir(near, "XDG_CONFIG_HOME"), "tuios")
@@ -56,8 +62,8 @@ func trpHostRigServer(t *testing.T, pin func(trpServer) string, knobs string) (n
 	if err := os.MkdirAll(pins, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if p := pin(srv); p != "" {
-		if err := os.WriteFile(filepath.Join(pins, "known_pins"), []byte(addr+" "+p+"\n"), 0o600); err != nil {
+	if pin != "" {
+		if err := os.WriteFile(filepath.Join(pins, "known_pins"), []byte(addr+" "+pin+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -74,7 +80,7 @@ func trpHostRigServer(t *testing.T, pin func(trpServer) string, knobs string) (n
 	if out, err := trpCLI(t, near, env, "new", "here", "--detach"); err != nil {
 		t.Fatalf("start the near daemon: %v: %s", err, out)
 	}
-	return near, env, sshMark, srv
+	return env, sshMark
 }
 
 func farHost(t *testing.T, near string, env []string) (hostState, string) {

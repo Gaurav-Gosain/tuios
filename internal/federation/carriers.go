@@ -242,7 +242,7 @@ func (l *link) dialCarrier(ctx context.Context, h Host) (*carrier, error) {
 		if err != nil {
 			return nil, err
 		}
-		s := streamLinks{sl}
+		s := streamLinks{sl, l.opts.Self}
 		return &carrier{open: s.openStream, done: sl.Done(), shut: func() { _ = sl.Close() }}, nil
 	}
 	tr, err := l.opts.Dial(dctx, h)

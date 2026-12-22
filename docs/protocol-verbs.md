@@ -2500,6 +2500,7 @@ The connection stays open after the reply.
 | `peer` | string |  |  | The machine's name: the one the hub gave for itself, or the one the proxy was pinned to with --as. Empty for none. |
 | `pinned` | bool |  |  | The name came from stdio-proxy --as on this machine, not from the hub. |
 | `pair` | string |  |  | The pair id from stdio-proxy --pair, which tuios pair wrote in the forced command of the key. A pinned connection is refused unless it matches the pair id in the [hosts] table of its name. |
+| `link` | string |  |  | The id of the link, when one process carries the links of several machines, as tuios server does. A human_nonce made on one link is refused on another. Empty when each link has a process of its own. |
 | `ssh_auth_sock` | string |  |  | The SSH_AUTH_SOCK stdio-proxy runs with: the agent the link's ssh forwards. A client attached through the link uses it for ssh_agent = "follow". |
 | `closes` | string |  |  | The close_token of another link connection. The far side closed that connection's stream on purpose, so a size lease it holds ends at once and does not wait for a viewer to come back. |
 | `x11_display` | string |  |  | The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability. |
