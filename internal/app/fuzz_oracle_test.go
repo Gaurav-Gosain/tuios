@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -241,7 +242,16 @@ func checkNoSpuriousResize(f *fuzzOS) []fuzz.Violation {
 	f.settledDrawable, f.settledCalls = now, callCounts(f.told)
 	f.movedSinceSettled = map[string]bool{}
 	f.noteMoves()
+	f.noteOwedResizes()
 	return bad
+}
+
+func (f *fuzzOS) noteOwedResizes() {
+	for id, size := range f.settledDrawable {
+		if rec := f.told[id]; rec != nil && rec.calls > 0 && size != [2]int{rec.w, rec.h} {
+			f.movedSinceSettled[id] = true
+		}
+	}
 }
 
 func checkLayoutIsDisjoint(f *fuzzOS) []fuzz.Violation {
@@ -343,8 +353,9 @@ func checkRailAddressing(f *fuzzOS) []fuzz.Violation {
 		return nil
 	}
 
+	own, second := railHits(m)
 	j := 0
-	for i, hit := range m.SidebarHits {
+	for i, hit := range own {
 		want := navRowOf(hit)
 		for j < len(m.SidebarNav) && !sidebarNavRowsEqual(m.SidebarNav[j], want) {
 			j++
@@ -360,8 +371,41 @@ func checkRailAddressing(f *fuzzOS) []fuzz.Violation {
 	if f.m.Settings.SidebarPosition == "right" {
 		x0 = m.GetRenderWidth() - w
 	}
+	if bad := checkRailBand(m, own, x0, w); bad != nil {
+		return bad
+	}
+	if len(second) > 0 {
+		w2 := m.secondarySidebarWidth()
+		x2 := 0
+		if x0 == 0 {
+			x2 = m.GetRenderWidth() - w2
+		}
+		if bad := checkRailBand(m, second, x2, w2); bad != nil {
+			return bad
+		}
+	}
+
+	if n := len(m.SidebarNav); n == 0 {
+		if m.SidebarCursor != 0 {
+			return vio("rail-cursor", "cursor %d on a rail with no navigable rows", m.SidebarCursor)
+		}
+	} else if m.SidebarCursor < 0 || m.SidebarCursor >= n {
+		return vio("rail-cursor", "cursor %d outside the %d rows the frame published", m.SidebarCursor, n)
+	}
+	return nil
+}
+
+func railHits(m *OS) (own, second []sidebarRowHit) {
+	n := len(m.SidebarHits) - len(m.secondarySidebarHits)
+	if n < 0 || !slices.Equal(m.SidebarHits[n:], m.secondarySidebarHits) {
+		return m.SidebarHits, nil
+	}
+	return m.SidebarHits[:n], m.SidebarHits[n:]
+}
+
+func checkRailBand(m *OS, hits []sidebarRowHit, x0, w int) []fuzz.Violation {
 	top, bottom := m.GetTopMargin(), m.GetTopMargin()+m.GetUsableHeight()
-	for i, h := range m.SidebarHits {
+	for i, h := range hits {
 		if h.X0 < x0 || h.X1 > x0+w || h.X0 >= h.X1 {
 			return vio("rail-hit-band", "hit %d spans columns [%d,%d), the band is [%d,%d)", i, h.X0, h.X1, x0, x0+w)
 		}
@@ -369,7 +413,7 @@ func checkRailAddressing(f *fuzzOS) []fuzz.Violation {
 			return vio("rail-hit-band", "hit %d spans rows [%d,%d), the band is [%d,%d)", i, h.Y0, h.Y1, top, bottom)
 		}
 		if i > 0 {
-			prev := m.SidebarHits[i-1]
+			prev := hits[i-1]
 			if !(h.Y0 > prev.Y0 || (h.Y0 == prev.Y0 && h.X0 >= prev.X1)) {
 				return vio("rail-hit-band", "hit %d at (%d,%d) overlaps or precedes hit %d at (%d,%d)",
 					i, h.X0, h.Y0, i-1, prev.X0, prev.Y0)
@@ -382,14 +426,6 @@ func checkRailAddressing(f *fuzzOS) []fuzz.Violation {
 					i, h.X0, h.X1, h.Y0, h.Y1, c[0], c[1])
 			}
 		}
-	}
-
-	if n := len(m.SidebarNav); n == 0 {
-		if m.SidebarCursor != 0 {
-			return vio("rail-cursor", "cursor %d on a rail with no navigable rows", m.SidebarCursor)
-		}
-	} else if m.SidebarCursor < 0 || m.SidebarCursor >= n {
-		return vio("rail-cursor", "cursor %d outside the %d rows the frame published", m.SidebarCursor, n)
 	}
 	return nil
 }
@@ -446,6 +482,9 @@ func checkGuestCellsAreNotPaintedOver(f *fuzzOS) []fuzz.Violation {
 			continue
 		}
 		if coveredByAPaneAbove(m, panes, i, x, y, n) {
+			continue
+		}
+		if w.Terminal.IsSyncActive() || noRowForTheDivider(panes, w) {
 			continue
 		}
 		if leaderBadgeCovers(m, x, y, n) {
@@ -521,6 +560,18 @@ func coveredByAPaneAbove(m *OS, panes []*terminal.Window, i, x, y, n int) bool {
 	return false
 }
 
+func noRowForTheDivider(panes []*terminal.Window, w *terminal.Window) bool {
+	if !w.Tiled || w.Height != 1 {
+		return false
+	}
+	for _, v := range panes {
+		if v != w && v.Tiled && v.Height == 1 && v.Y+1 == w.Y && v.X < w.X+w.Width && w.X < v.X+v.Width {
+			return true
+		}
+	}
+	return false
+}
+
 func fuzzPaneDrawsAbove(a *terminal.Window, ai int, b *terminal.Window, bi int) bool {
 	az, bz := fuzzPaneZ(a), fuzzPaneZ(b)
 	if az != bz {
@@ -549,6 +600,9 @@ func checkDividersUseTheirOwnGlyphs(f *fuzzOS) []fuzz.Violation {
 	}
 	g := f.renderGrid()
 	for _, c := range dividerCells(m) {
+		if leaderBadgeCovers(m, c.X, c.Y, 1) {
+			continue
+		}
 		if got := cellAt(g, c.X, c.Y); !strings.ContainsRune(own, got) {
 			return vio("divider-glyph", "divider cell (%d,%d) is %q, outside style %q's own glyphs %q",
 				c.X, c.Y, string(got), f.m.Settings.BorderStyle, own)
@@ -571,7 +625,7 @@ func animationInFlight(m *OS) bool {
 
 func (f *fuzzOS) framePaintsPanes() bool {
 	m := f.m
-	if !f.hasRoomToDraw() || m.AnyOverlayOpen() || m.ContextMenuActive() || m.ShowHelp || m.ShowLogs ||
+	if !f.hasRoomToDraw() || m.AnyOverlayOpen() || screenLayerOpen(m) || m.ContextMenuActive() ||
 		m.Dragging || m.Resizing ||
 		m.Renaming() || m.ScreensaverActive() || m.pipWanted() {
 		return false
@@ -591,6 +645,15 @@ func (f *fuzzOS) framePaintsPanes() bool {
 		}
 	}
 	return true
+}
+
+func screenLayerOpen(m *OS) bool {
+	for i := range modalOverlays {
+		if m.modalOpen(i) {
+			return true
+		}
+	}
+	return m.ShowScrollbackBrowser || m.review.open || m.quickLook.open || m.ShowKeys && len(m.RecentKeys) > 0
 }
 
 func (f *fuzzOS) hasRoomToDraw() bool {

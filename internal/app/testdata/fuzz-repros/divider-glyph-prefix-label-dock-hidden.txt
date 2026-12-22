@@ -1,0 +1,14 @@
+# seed 0 (fuzz input a608a1f1452eb2b9). With the dock hidden the prefix label is
+# drawn on the first row, over the top cell of a divider. Not a product bug: the
+# guest-cells rule already knows the label, the divider rule did not.
+sidebar-pos 1
+setting 4 1
+shared-borders
+new-pane
+new-pane
+new-pane
+new-pane
+resize 60 20
+tick
+layout 1
+chord "D"

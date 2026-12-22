@@ -1,0 +1,12 @@
+# seed 0 (fuzz input ad24f154947fe322). The leader D k menu shows the keys the
+# person presses in a box over the panes, here over the last cell of a divider.
+# Not a product bug: the rule did not know the box.
+tiling
+shared-borders
+chord "D"
+key "k"
+chord "X"
+key "ctrl+u"
+tiling
+resize 60 20
+press 0 0 1

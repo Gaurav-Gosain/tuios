@@ -1,0 +1,4 @@
+# seed 0 (fuzz input 1c9c003e3da2525f). The guest opens a synchronized update
+# (DEC 2026) and does not close it, so the pane shows the frame from before the
+# update and not the marker the rule writes. Not a product bug.
+guest "\x1b[?2026h"
