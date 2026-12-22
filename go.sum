@@ -185,8 +185,8 @@ tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b h1:glc7mLcTFAJqdFhbPhnpFmIc
 tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261218134205-1310751152f9 h1:/bv76u+bkL3S0a0i4szixObAwbwZNiVdTi2n9L6jmqA=
 tuios.dev/glint v0.0.0-20261218134205-1310751152f9/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
-tuios.dev/harness v0.0.0-20261222211819-71c456de766b h1:5WaIwvljmYnrQTV73/+jBxVOmRIjSRzWKEFLTFsCGK4=
-tuios.dev/harness v0.0.0-20261222211819-71c456de766b/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
+tuios.dev/harness v0.0.0-20261222230824-b5dadd6ea8e6 h1:/jNmMytOkFqq6KEjAZOaLINW8GS5qYhG8mgbx9cZMuk=
+tuios.dev/harness v0.0.0-20261222230824-b5dadd6ea8e6/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
 tuios.dev/loom v0.2.3-0.20261222181801-0e819797406c h1:1rvxk2u1YUEgZAPD3O4XT02qfCMBPPFNbh1JmeRbu60=
 tuios.dev/loom v0.2.3-0.20261222181801-0e819797406c/go.mod h1:PxAYM1rIPDWmxxOGUGIWC7co3lf55nTtWKkrzPv9QIY=
 tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 h1:ggXF6ealmbI0+DTxmQ9Xhqn+9yddBh2Uxu66apFbAEE=
