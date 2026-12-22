@@ -30,7 +30,10 @@ type Alert struct {
 	Icon        rune
 	Title, Body string
 
-	closeAt cell.Rect
+	closeAt   cell.Rect
+	wrapBody  string
+	wrapWidth int
+	wrapLines []string
 }
 
 // Height is the rows the alert uses at width w: a row of space above and
@@ -47,7 +50,14 @@ func (a *Alert) lines(w int) []string {
 	if a.Body == "" {
 		return nil
 	}
-	return cellstr.Wrap(a.Body, max(a.textWidth(w), 1), cellstr.WrapOptions{})
+	tw := max(a.textWidth(w), 1)
+	if a.wrapWidth == tw && a.wrapBody == a.Body {
+		return a.wrapLines
+	}
+	a.wrapBody = a.Body
+	a.wrapWidth = tw
+	a.wrapLines = cellstr.Wrap(a.Body, tw, cellstr.WrapOptions{})
+	return a.wrapLines
 }
 
 func (a *Alert) textWidth(w int) int {

@@ -1,6 +1,9 @@
 package kit
 
 import (
+	"strings"
+	"sync"
+
 	"tuios.dev/cell"
 	"tuios.dev/cellstr"
 	"tuios.dev/ui"
@@ -33,14 +36,53 @@ type Field struct {
 // Height is the rows Field uses in w cells around a control of h rows: the
 // label, a row for the top lip of the control, the control, a row for its
 // bottom lip, and the lines of the error or the help text, at least one.
-func (fl Field) Height(w, h int) int { return 3 + h + max(len(fl.note(w)), 1) }
+func (fl Field) Height(w, h int) int {
+	var one [1]string
+	return 3 + h + max(len(fl.note(w, &one)), 1)
+}
 
-func (fl Field) note(w int) []string {
+type wrapKey struct {
+	text string
+	w    int
+}
+
+var (
+	wrapMu    sync.Mutex
+	wrapCache = make(map[wrapKey][]string, 32)
+)
+
+func wrapCached(s string, w int, one *[1]string) []string {
+	if s == "" {
+		return nil
+	}
+	w = max(w, 1)
+	if strings.IndexByte(s, '\n') < 0 && ui.Width(s) <= w {
+		one[0] = s
+		return one[:]
+	}
+	k := wrapKey{text: s, w: w}
+	wrapMu.Lock()
+	if lines, ok := wrapCache[k]; ok {
+		wrapMu.Unlock()
+		return lines
+	}
+	wrapMu.Unlock()
+	lines := cellstr.Wrap(s, w, cellstr.WrapOptions{})
+	wrapMu.Lock()
+	if len(wrapCache) > 256 {
+		clear(wrapCache)
+	}
+	wrapCache[k] = lines
+	wrapMu.Unlock()
+	return lines
+}
+
+func (fl Field) note(w int, one *[1]string) []string {
 	switch {
 	case fl.Error != "":
-		return cellstr.Wrap(fl.Error, max(w-2, 1), cellstr.WrapOptions{})
+		return wrapCached(fl.Error, w-2, one)
 	case fl.Help != "":
-		return cellstr.Wrap(fl.Help, max(w, 1), cellstr.WrapOptions{})
+		return wrapCached(fl.Help, w, one)
 	}
 	return nil
 }
@@ -57,7 +99,8 @@ func (fl Field) Draw(f *ui.Frame, r cell.Rect, h int) cell.Rect {
 	}
 	ctl := cell.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: h}
 	y := ctl.Y + h + 1
-	lines := fl.note(r.W)
+	var one [1]string
+	lines := fl.note(r.W, &one)
 	if fl.Error == "" {
 		hs := f.Style(fieldHelp, 0)
 		for i, s := range lines {

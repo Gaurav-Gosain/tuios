@@ -2,7 +2,6 @@ package kit
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"tuios.dev/cell"
@@ -168,7 +167,7 @@ func (t *TagInput) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	x := r.X + 1
 	if first > 0 {
-		x += f.Text(x, r.Y, "+"+strconv.Itoa(first), f.Style(tagMore, 0), 4) + 1
+		x += f.Text(x, r.Y, plusText(first), f.Style(tagMore, 0), 4) + 1
 	}
 	for i := first; i < len(t.Tags); i++ {
 		x = t.chip(f, x, r.Y, i) + 1
@@ -198,7 +197,12 @@ func (t *TagInput) chip(f *ui.Frame, x, y, i int) int {
 		if mark {
 			body = tagFlatMark
 		}
-		f.Text(x, y, "["+s+" "+string(f.Glyph.Dismiss)+"]", f.Style(body, 0), w)
+		st := f.Style(body, 0)
+		f.Set(x, y, '[', st)
+		n := f.Text(x+1, y, s, st, w-4)
+		f.Set(x+1+n, y, ' ', st)
+		f.Set(x+2+n, y, f.Glyph.Dismiss, st)
+		f.Set(x+3+n, y, ']', st)
 		return x + w
 	}
 	body, cp, rm := tagChip, tagCap, tagRemove
