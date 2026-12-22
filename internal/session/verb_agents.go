@@ -161,7 +161,12 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 	held := heldTasks(state.Tasks)
 	for i := range state.Windows {
 		w := state.Windows[i]
-		if !all && !isAgentWindow(w) {
+		ended := false
+		if w.AgentSessionID != "" {
+			p := sess.GetPTY(w.PTYID)
+			ended = p != nil && p.keepOpen != nil && p.keepOpen.direct != nil && p.IsExited()
+		}
+		if !all && !isAgentWindow(w) && !ended {
 			continue
 		}
 		if sel != nil && !sel.Match(d.paneSelectorTarget(sess, w, group, held[w.ID])) {
@@ -175,6 +180,9 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		}
 		finishedUnread := sess.finishedUnread(&w)
 		shownState := w.ShownAgentState().Name()
+		if ended {
+			shownState = "ended"
+		}
 		agents = append(agents, map[string]any{
 			"session":          sess.Name(),
 			"window_id":        w.ID,
@@ -194,7 +202,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"focused":          w.ID == state.FocusedWindowID,
 			"unread":           unread[w.ID],
 			"seen":             seen[w.ID],
-			"ready":            d.agentReady(w, agentRestStates),
+			"ready":            !ended && d.agentReady(w, agentRestStates),
 			"blocked_by":       agentBlockedBy(w),
 			"waits_on":         agentWaitsOn(w),
 			"needs_you":        w.AgentState.NeedsYou(),
@@ -216,8 +224,10 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"subagent_list":    subagentListOut(w.AgentSubagentList),
 			"program_status":   programStatusList(w.ProgramStatus),
 		})
-		if w.HostEnded != "" {
+		if ended || w.HostEnded != "" {
 			agents[len(agents)-1]["exited"] = true
+		}
+		if w.HostEnded != "" {
 			agents[len(agents)-1]["host_ended"] = w.HostEnded
 		}
 		if w.StartedBy != nil {

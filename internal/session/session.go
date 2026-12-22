@@ -2040,6 +2040,7 @@ type ptySpawn struct {
 	workspace             int
 	noStartDir            bool
 	keepOpen              bool
+	direct                *directAgent
 	closeOnExit           bool
 	shellIntegration      string
 	cellWidth, cellHeight int
@@ -2272,8 +2273,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		cellWidth:   sp.cellWidth,
 		cellHeight:  sp.cellHeight,
 	}
-	if sp.keepOpen {
+	if sp.keepOpen || sp.direct != nil {
 		pty.keepOpen = newExitNote()
+		pty.keepOpen.direct = sp.direct
 	}
 	pty.closeOnExit = sp.closeOnExit
 	if sp.host == "" {
@@ -2288,7 +2290,7 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		owner := pty.owner()
 		owner.emit(ev)
 		if ev.Type == EventWindowExit {
-			go owner.endAgentOnExit(sp.windowID)
+			go owner.endAgentOnExit(sp.windowID, id)
 		}
 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
 			owner.notePaneMark(id, sp.windowID, bit)
@@ -4851,7 +4853,7 @@ func (p *PTY) noteExit(code int) {
 
 	p.dropProgramStatusTransient()
 
-	if p.exitedAlone != nil && p.ctx.Err() == nil && p.keepOpen == nil {
+	if p.exitedAlone != nil && p.ctx.Err() == nil && (p.keepOpen == nil || p.keepOpen.direct != nil && p.ExitSignal() == 0) {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())
 	}
 

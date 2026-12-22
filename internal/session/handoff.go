@@ -198,6 +198,11 @@ func (r *handoffRun) prepare() error {
 			d.resumeVerifies(sess)
 		}
 	})
+	d.plugins.runner.Pause()
+	if what := d.pipes.first(); what != "" {
+		d.plugins.runner.Resume()
+		return pipeRefusal(what)
+	}
 	d.plugins.stop()
 	d.fleet.stop()
 	if d.federation != nil {
@@ -592,6 +597,9 @@ func (s *Session) handoffRecord() handoffSession {
 
 func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	rec := handoffPane{ID: p.ID, Session: sess.ID, Window: window, FD: -1, TTY: p.TTYName(), KeepOpen: p.keepOpen != nil, CloseOnExit: p.closeOnExit}
+	if p.keepOpen != nil {
+		rec.Agent = p.keepOpen.direct
+	}
 	if !ptyspawn.ControlMaster(p.pty, func(fd int) { rec.FD = fd }) || rec.FD < 0 {
 		return rec, false
 	}

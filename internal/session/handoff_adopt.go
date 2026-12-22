@@ -197,6 +197,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()
+	d.plugins.refreshDock()
 	d.resumeDelegations()
 	d.restoreMailWakes(m.Daemon.MailWakes)
 	state := "upgraded"
@@ -358,6 +359,8 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
 		var closeWindow func(ptyID string)
 		switch {
+		case p.Agent != nil:
+			onExit = d.agentExitHandler(sess)
 		case p.KeepOpen:
 			onExit = nil
 		case p.CloseOnExit:
@@ -416,11 +419,15 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	sp := ptySpawn{windowID: w.ID, onExit: onExit, workspace: w.Workspace, keepOpen: rec.KeepOpen && !rec.Exited, closeOnExit: rec.CloseOnExit}
+	sp := ptySpawn{windowID: w.ID, onExit: onExit, workspace: w.Workspace, keepOpen: rec.KeepOpen && !rec.Exited, direct: rec.Agent, closeOnExit: rec.CloseOnExit}
 	pty := s.installPTY(ctx, cancel, rec.ID, master, nil, rec.Width, rec.Height, sp, terminal)
 	pty.spawnW, pty.spawnH = rec.SpawnW, rec.SpawnH
 	pty.restoreLive(rec.Live)
 	if rec.Exited {
+		if n := pty.keepOpen; n != nil {
+			n.once.Do(func() { close(n.shown) })
+			n.exitOnce.Do(func() { close(n.exit) })
+		}
 		pty.exitedMu.Lock()
 		pty.exited, pty.exitCode = true, rec.ExitCode
 		pty.exitedMu.Unlock()

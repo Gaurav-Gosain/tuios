@@ -275,3 +275,33 @@ func TestPluginUIGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginUpgradeRestartsDock(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
+	dir, base := t.TempDir(), t.TempDir()
+	manifest := uiManifest + `
+[[process]]
+id = "dock"
+run = "event"
+on = ["pane.focused"]
+command = ["sh", "dock.sh"]
+`
+	writeFiles(t, dir, map[string]string{"tuios-plugin.toml": manifest, "dock.sh": `echo "$$" >> "$TUIOS_PLUGIN_STATE_DIR/watch"
+exec sleep 600
+`, "set.sh": "exec sleep 600\n"})
+	startHandoffDaemon(t, base)
+	mustCLI(t, base, "new", "work", "--detach")
+	mustCLI(t, base, "plugins", "install", dir, "--yes")
+	mustCLI(t, base, "new-window", "-s", "work", "trigger")
+	log := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "plugins", "e2e.ui", "watch")
+	first := waitForFileText(t, log, func(s string) bool { return strings.TrimSpace(s) != "" }, "dock did not start")
+	second := copyTuios(t)
+	if _, out, err := daemonUpgrade(t, base, second); err != nil {
+		t.Fatalf("dock blocked upgrade: %v\n%s", err, out)
+	}
+	waitForFileText(t, log, func(s string) bool { return len(strings.Fields(s)) > len(strings.Fields(first)) }, "dock did not restart")
+	mustCLI(t, base, "plugins", "run", "e2e.ui", "set")
+	if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err == nil || !strings.Contains(out, "e2e.ui") || !strings.Contains(out, "running set") {
+		t.Fatalf("upgrade during action: %v\n%s", err, out)
+	}
+}

@@ -67,6 +67,7 @@ type handoffPane struct {
 	ExitCode    int
 	ExitSignal  int
 	KeepOpen    bool
+	Agent       *directAgent
 	CloseOnExit bool
 	State       *TerminalState
 	Live        handoffLive
