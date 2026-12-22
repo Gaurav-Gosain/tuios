@@ -72,10 +72,8 @@ func (a *App) plainText(msg string) string {
 		msg = strings.Replace(msg, h.old, h.new(), 1)
 	}
 	msg = daemonSession.ReplaceAllStringFunc(msg, func(name string) string {
-		for i := range a.st.Sessions {
-			if s := &a.st.Sessions[i]; s.Name == name || a.sessionName(s.ID) == name {
-				return "\"" + a.railName(s) + "\""
-			}
+		if s := a.localSession(name); s != nil {
+			return "\"" + a.railName(s) + "\""
 		}
 		return name
 	})

@@ -19,7 +19,7 @@ import (
 // did not.
 func TestDaemonToastsReadAsGuiosSentences(t *testing.T) {
 	a := &App{hosts: []*host{{conn: connConnecting}}}
-	a.st.Sessions = []proto.Session{{ID: "s1", Name: "session-9e984392"}}
+	a.st.Sessions = []proto.Session{{ID: "session-9e984392", Name: "session-9e984392"}}
 	a.ck.agents = []client.Agent{{Session: "agents", Window: "w1", Name: "api-server"}}
 	cases := []struct{ in, want string }{
 		{"no pane down of the focused one (window_not_found)", "No pane down of the focused one."},
@@ -44,5 +44,20 @@ func TestDaemonToastsReadAsGuiosSentences(t *testing.T) {
 				t.Errorf("ASSERTION: toast %q still says %q", a.lastToast, bad)
 			}
 		}
+	}
+}
+
+func TestDaemonSessionIdentity(t *testing.T) {
+	a := &App{hosts: []*host{{}}, selected: "sid"}
+	a.st.Sessions = []proto.Session{{ID: "sid", Name: "label"}}
+	if !a.sessionNamed("sid") || a.sessionNamed("label") {
+		t.Error("session lookup must use the daemon identity")
+	}
+	if _, got := a.spawnFolder(false); got != "sid" {
+		t.Errorf("spawn session = %q, want sid", got)
+	}
+	a.goToAgent(client.Agent{Session: "label", Window: "w"})
+	if a.lastToast == "" {
+		t.Error("a display label selected a pane")
 	}
 }
