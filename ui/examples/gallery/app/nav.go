@@ -68,13 +68,17 @@ func (m *Model) markPalette() {
 }
 
 func (m *Model) openPalette(now time.Time) {
+	if !m.palBuilt {
+		m.buildPalette()
+		m.palBuilt = true
+	}
 	m.markPalette()
 	m.pal.SetQuery("")
 	m.pal.Open(now)
 }
 
 func (m *Model) navUpdate(ev ui.Event) bool {
-	if !m.pal.IsOpen() {
+	if !m.palBuilt || !m.pal.IsOpen() {
 		return false
 	}
 	switch a := m.pal.Update(ev); a.Kind {

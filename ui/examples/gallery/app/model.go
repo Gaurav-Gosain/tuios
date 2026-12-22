@@ -91,12 +91,14 @@ type Model struct {
 	theme, depth int
 	themeSet     bool
 	demos        []Demo
-	fitted       [][]*token.Fitted
 	header       kit.Tabs
 	footer       string
 	slots        []cell.Rect
+	chromeItems  [4]layout.Item
+	picHints     []kit.Hint
 	pal          kit.Palette
 	palDo        []navAction
+	palBuilt     bool
 	motion       motion.Level
 	input        time.Time
 	last         time.Time
@@ -108,18 +110,24 @@ type Model struct {
 
 // New makes the gallery at w by h cells, on its first page.
 func New(w, h int) *Model {
-	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs"), Name: "pages"}, motion: motion.Full, input: time.Now()}
+	m := &Model{demos: make([]Demo, len(pages)), header: kit.Tabs{ID: hit.Key("gallery.tabs"), Name: "pages", Items: make([]kit.Tab, len(pages))}, motion: motion.Full, input: time.Now()}
 	for i, p := range pages {
-		m.demos[i] = p.New()
-		if a, ok := m.demos[i].(attacher); ok {
-			a.attach(m)
-		}
-		m.header.Items = append(m.header.Items, kit.Tab{Label: p.Name})
+		m.header.Items[i] = kit.Tab{Label: p.Name}
 	}
-	m.buildPalette()
-	m.fitted = fitted()
-	m.host = uitea.NewHost(w, h, m.fitted[0][0])
+	m.host = uitea.NewHost(w, h, Fitted(0, 0))
 	return m
+}
+
+func (m *Model) demo(i int) Demo {
+	if d := m.demos[i]; d != nil {
+		return d
+	}
+	d := pages[i].New()
+	if a, ok := d.(attacher); ok {
+		a.attach(m)
+	}
+	m.demos[i] = d
+	return d
 }
 
 // Open shows the page called name, when there is one.
@@ -135,11 +143,33 @@ func (m *Model) Open(name string) {
 func (m *Model) Show(page, theme, depth int) {
 	m.page, m.theme, m.depth = page, theme, depth
 	m.themeSet = true
-	m.host.Frame.Theme = m.fitted[theme][depth]
+	m.demo(page)
+	m.host.Frame.Theme = Fitted(theme, depth)
 }
 
 // Fitted is the theme at index theme, fitted to depth index depth.
-func Fitted(theme, depth int) *token.Fitted { return fitted()[theme][depth] }
+func Fitted(theme, depth int) *token.Fitted {
+	fitMu.Lock()
+	defer fitMu.Unlock()
+	if fitCache == nil {
+		fitCache = make([][]*token.Fitted, len(themes))
+		derivedCache = make([]*token.Theme, len(themes))
+	}
+	if fitCache[theme] == nil {
+		fitCache[theme] = make([]*token.Fitted, len(Depths))
+	}
+	if f := fitCache[theme][depth]; f != nil {
+		return f
+	}
+	th := derivedCache[theme]
+	if th == nil {
+		th = token.MustDerive(themes[theme].Seeds)
+		derivedCache[theme] = th
+	}
+	f := th.Fit(Depths[depth])
+	fitCache[theme][depth] = f
+	return f
+}
 
 // UI is the gallery as a kit app, for a host with no terminal such as
 // uitest. Its Draw uses the theme of the frame it gets.
@@ -181,18 +211,11 @@ var footHints = []kit.Hint{
 	{Key: "ctrl c", Label: "quit", Priority: 2},
 }
 
-var fitted = sync.OnceValue(fitAll)
-
-func fitAll() [][]*token.Fitted {
-	out := make([][]*token.Fitted, len(themes))
-	for i, t := range themes {
-		th := token.MustDerive(t.Seeds)
-		for _, d := range Depths {
-			out[i] = append(out[i], th.Fit(d))
-		}
-	}
-	return out
-}
+var (
+	fitMu        sync.Mutex
+	derivedCache []*token.Theme
+	fitCache     [][]*token.Fitted
+)
 
 // Init asks the terminal for its background, to pick the dark or the light
 // theme.
@@ -210,10 +233,20 @@ func (m *Model) applyPictures() {
 		msg.Protocol = bt.ImageProtocolHalfBlocks
 	}
 	m.host.ImageSupport(msg)
+	if m.pixels() {
+		label := "pictures: " + strings.ToLower(m.support.Protocol.String())
+		if m.cellsOnly {
+			label = "pictures: cells"
+		}
+		m.picHints = append(m.picHints[:0], footHints[:len(footHints)-1]...)
+		m.picHints = append(m.picHints, kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
+	} else {
+		m.picHints = nil
+	}
 }
 
 func (m *Model) redraw() bt.Cmd {
-	m.host.Frame.Theme = m.fitted[m.theme][m.depth]
+	m.host.Frame.Theme = Fitted(m.theme, m.depth)
 	return m.host.Draw(time.Now(), m.Draw)
 }
 
@@ -263,7 +296,7 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 
 func (m *Model) handle(ev ui.Event) (quit bool) {
 	if ev.Is("ctrl+c") {
-		return !m.clipboard(m.demos[m.page].Update(ev))
+		return !m.clipboard(m.demo(m.page).Update(ev))
 	}
 	if m.navUpdate(ev) {
 		return false
@@ -278,7 +311,7 @@ func (m *Model) handle(ev ui.Event) (quit bool) {
 			return false
 		}
 	}
-	if a := m.demos[m.page].Update(ev); a.Used() {
+	if a := m.demo(m.page).Update(ev); a.Used() {
 		m.clipboard(a)
 		return false
 	}
@@ -320,7 +353,7 @@ func (m *Model) clipboard(a ui.Action) bool {
 // their lips on the blank rows around them. Nothing it draws leaves them.
 func (m *Model) Draw(f *ui.Frame) {
 	start := time.Now()
-	f.Theme = m.fitted[m.theme][m.depth]
+	f.Theme = Fitted(m.theme, m.depth)
 	f.Motion = m.motion
 	m.last = f.Now
 	m.drawChrome(f, themes[m.theme].Name, Depths[m.depth])
@@ -328,7 +361,7 @@ func (m *Model) Draw(f *ui.Frame) {
 		return
 	}
 	prev := f.Clip(cell.Rect{X: 0, Y: 1, W: f.Buf.W, H: f.Buf.H - 3})
-	m.demos[m.page].Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 5})
+	m.demo(m.page).Draw(f, cell.Rect{X: 0, Y: 2, W: f.Buf.W, H: f.Buf.H - 5})
 	f.Restore(prev)
 	m.drawPalette(f)
 	m.frameDur = time.Since(start)
@@ -339,13 +372,15 @@ func (m *Model) FrameTime() time.Duration { return m.frameDur }
 
 func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 	f.FillSlot(f.Rect(), ui.Surface, 0)
-	label := theme + " · " + depth.String()
-	m.slots = layout.Row(cell.Rect{X: 2, Y: 0, W: f.Buf.W - 4, H: 1}, 2, []layout.Item{
+	ds := depth.String()
+	lw := ui.Width(theme) + 3 + ui.Width(ds)
+	m.chromeItems = [4]layout.Item{
 		{Min: 1, Max: 1, Priority: 4},
 		{Min: 8, Max: 8, Priority: 1},
 		{Min: 16, Grow: 1, Priority: 3},
-		{Min: ui.Width(label), Max: ui.Width(label), Priority: 2},
-	}, m.slots)
+		{Min: lw, Max: lw, Priority: 2},
+	}
+	m.slots = layout.Row(cell.Rect{X: 2, Y: 0, W: f.Buf.W - 4, H: 1}, 2, m.chromeItems[:], m.slots)
 	if s := m.slots[0]; !s.Empty() {
 		f.Set(s.X, 0, '◆', f.Style(ui.TextTone, 0))
 	}
@@ -356,7 +391,7 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 	m.header.Draw(f, m.slots[2])
 	if s := m.slots[3]; !s.Empty() {
 		x := s.X + s.W
-		x -= f.TextR(x, 0, depth.String(), f.Style(ui.TextFaint, 0))
+		x -= f.TextR(x, 0, ds, f.Style(ui.TextFaint, 0))
 		x -= f.TextR(x, 0, " · ", f.Style(ui.TextFaint, 0))
 		f.TextR(x, 0, theme, f.Style(ui.TextMuted, 0))
 	}
@@ -366,12 +401,8 @@ func (m *Model) drawChrome(f *ui.Frame, theme string, depth token.Depth) {
 		return
 	}
 	hs := footHints
-	if m.pixels() {
-		label := "pictures: " + strings.ToLower(m.support.Protocol.String())
-		if m.cellsOnly {
-			label = "pictures: cells"
-		}
-		hs = append(footHints[:len(footHints)-1:len(footHints)-1], kit.Hint{Key: "ctrl g", Label: label, Priority: 1}, footHints[len(footHints)-1])
+	if len(m.picHints) > 0 {
+		hs = m.picHints
 	}
 	textHints(f, foot, hs, 2)
 }
