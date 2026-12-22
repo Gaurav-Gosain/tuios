@@ -72,6 +72,7 @@ func (d *Daemon) resumeHostedPane(cs *connState, r *hostedResume) (any, *verbErr
 	if hp.resumeToken == "" || subtle.ConstantTimeCompare([]byte(hp.resumeToken), []byte(r.Token)) != 1 {
 		return nil, newVerbError(ErrVerbForbidden, "a reattach needs the resume token the open-pane reply carried, and this is not it")
 	}
+	hp.dropConn()
 	gap := hp.resumeGap(r.Offset)
 	LogBasic("Client %s reattached pane %s", cs.clientID, shortID(hp.id))
 	cs.takeover = func(br *bufio.Reader) {

@@ -240,14 +240,14 @@ func (v *paneView) setInState(on bool) {
 	v.mu.Unlock()
 }
 
-func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
+func (v *paneView) serve(ctx context.Context, lc *linkConn, a *attachment, from uint64) {
 	var replay []byte
 	v.mu.Lock()
 	inState := v.inState
 	v.mu.Unlock()
-	for lc.ctx.Err() == nil {
+	for ctx.Err() == nil {
 		if !inState {
-			behind, ok := v.serveOutput(lc, a, from, replay)
+			behind, ok := v.serveOutput(ctx, lc, a, from, replay)
 			if !ok {
 				return
 			}
@@ -268,7 +268,7 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 			}
 			continue
 		}
-		at, rp, ok := v.serveState(lc, a)
+		at, rp, ok := v.serveState(ctx, lc, a)
 		if !ok {
 			return
 		}
@@ -278,8 +278,8 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 	}
 }
 
-func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay []byte) (behind, ok bool) {
-	ctx, cancel := context.WithCancel(lc.ctx)
+func (v *paneView) serveOutput(ctx context.Context, lc *linkConn, a *attachment, from uint64, replay []byte) (behind, ok bool) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	st, err := session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: v.pane, Transfer: a.id}, nil)
 	if err != nil {
@@ -321,7 +321,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 }
 
-func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool) {
+func (v *paneView) serveState(ctx context.Context, lc *linkConn, a *attachment) (uint64, []byte, bool) {
 	var st transport.Stream
 	var sw *frame.Writer
 	defer func() {
@@ -426,7 +426,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 			}
 			if big {
 				if st == nil {
-					st, err = session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneState), Pane: v.pane, Transfer: a.id}, nil)
+					st, err = session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneState), Pane: v.pane, Transfer: a.id}, nil)
 					if err != nil {
 						return 0, nil, false
 					}
@@ -449,7 +449,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		}
 		timer.Reset(max(due, time.Millisecond))
 		select {
-		case <-lc.ctx.Done():
+		case <-ctx.Done():
 			return 0, nil, false
 		case <-wake:
 		case <-timer.C:

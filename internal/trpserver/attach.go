@@ -2,6 +2,7 @@ package trpserver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"slices"
@@ -51,7 +52,8 @@ type attachment struct {
 	awaySent bool
 
 	once sync.Once
-	done chan struct{}
+	ctx  context.Context
+	end  context.CancelFunc
 	err  error
 }
 
@@ -69,7 +71,8 @@ func (cs *clientSession) attachFor(lc *linkConn, id uint64, link []byte) (*attac
 		cs.q.giveAttach()
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: lc.stateSync, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: lc.stateSync}
+	a.ctx, a.end = context.WithCancel(context.Background())
 	a.images.memory = cs.q.memory
 	cs.attaches[id] = a
 	go a.readDaemon()
@@ -97,20 +100,19 @@ func (cs *clientSession) serveAttach(lc *linkConn, open session.StreamOpen, st t
 	}
 }
 
-func (a *attachment) ended() bool {
-	select {
-	case <-a.done:
-		return true
-	default:
-		return false
-	}
+func (a *attachment) ended() bool { return a.ctx.Err() != nil }
+
+func (a *attachment) paneContext(lc *linkConn) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(lc.ctx)
+	stop := context.AfterFunc(a.ctx, cancel)
+	return ctx, func() { stop(); cancel() }
 }
 
 func (a *attachment) close(err error) {
 	a.once.Do(func() {
 		a.cs.s.cfg.Logf("trp: an attach ended: %v", err)
 		a.err = err
-		close(a.done)
+		a.end()
 		a.out.Close(err)
 		a.daemon.close()
 		a.cs.mu.Lock()
@@ -174,18 +176,21 @@ func (a *attachment) welcomed(m *tuiosession.Message) {
 }
 
 func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
-	if v := a.views[pane]; v != nil && lc.stateSync {
-		go v.serve(lc, a, from)
-		return
-	}
+	v := a.views[pane]
 	go func() {
+		ctx, cancel := a.paneContext(lc)
+		defer cancel()
+		if v != nil && lc.stateSync {
+			v.serve(ctx, lc, a, from)
+			return
+		}
 		for {
-			st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
+			st, err := session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
 			if err != nil {
 				return
 			}
-			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
-			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
+			err = session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
+			if !errors.Is(err, session.ErrOutputOverrun) || ctx.Err() != nil {
 				_ = st.Close()
 				return
 			}

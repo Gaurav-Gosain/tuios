@@ -110,14 +110,6 @@ func (hp *hostedPane) attach(c net.Conn, from int64) bool {
 	}
 
 	hp.out.Lock()
-	replay, _ := hp.replayFromLocked(from)
-	if len(replay) > 0 {
-		if _, err := c.Write(replay); err != nil {
-			hp.out.Unlock()
-			hp.detach(c)
-			return true
-		}
-	}
 	hp.connMu.Lock()
 	ok := !hp.closed
 	if ok {
@@ -128,12 +120,30 @@ func (hp *hostedPane) attach(c net.Conn, from int64) bool {
 		}
 	}
 	hp.connMu.Unlock()
-	hp.out.Unlock()
 	if !ok {
+		hp.out.Unlock()
 		return false
 	}
+	replay, _ := hp.replayFromLocked(from)
+	if len(replay) > 0 {
+		if _, err := c.Write(replay); err != nil {
+			hp.out.Unlock()
+			hp.detach(c)
+			return true
+		}
+	}
+	hp.out.Unlock()
 	hp.start()
 	return true
+}
+
+func (hp *hostedPane) dropConn() {
+	hp.connMu.Lock()
+	c := hp.conn
+	hp.connMu.Unlock()
+	if c != nil {
+		hp.detach(c)
+	}
 }
 
 func (hp *hostedPane) detach(c net.Conn) {
