@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -105,5 +106,32 @@ func TestRunTempGuard(t *testing.T) {
 				t.Fatalf("the child removed a folder of another run: %v", err)
 			}
 		})
+	}
+}
+
+func TestRunTempSweepKeepsALiveRunItCannotSee(t *testing.T) {
+	gone := exec.Command("true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join("/tmp", runTempPrefix+strconv.Itoa(gone.Process.Pid))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	mine := runTempHold
+	defer func() { runTempHold = mine }()
+	if err := holdRunTemp(dir); err != nil {
+		t.Fatal(err)
+	}
+	other := runTempHold
+	sweepStaleRunTemps()
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("the sweep removed a run whose lock is held: %v", err)
+	}
+	_ = other.Close()
+	sweepStaleRunTemps()
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("the sweep kept a run that ended")
 	}
 }
