@@ -3,7 +3,9 @@
 package session
 
 import (
+	"hash/fnv"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,6 +33,19 @@ func listenFingerprint() (uint64, bool) {
 		return 0, false
 	}
 	return listenFingerprintOf(ids), true
+}
+
+func listenFingerprintOf(ids []uint64) uint64 {
+	slices.Sort(ids)
+	h := fnv.New64a()
+	var b [8]byte
+	for _, id := range ids {
+		for i := range b {
+			b[i] = byte(id >> (8 * i))
+		}
+		_, _ = h.Write(b[:])
+	}
+	return h.Sum64()
 }
 
 func listeningSockets(owner map[int]paneProc) []listenHit {

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"hash/fnv"
 	"net/netip"
 	"slices"
 	"sync"
@@ -426,19 +425,6 @@ func (p *portPane) busyPane() bool {
 		return first || running && info.pid > 0 && info.pid != info.shellPID
 	}
 	return false
-}
-
-func listenFingerprintOf(ids []uint64) uint64 {
-	slices.Sort(ids)
-	h := fnv.New64a()
-	var b [8]byte
-	for _, id := range ids {
-		for i := range b {
-			b[i] = byte(id >> (8 * i))
-		}
-		_, _ = h.Write(b[:])
-	}
-	return h.Sum64()
 }
 
 func portHintIn(data []byte) bool {
