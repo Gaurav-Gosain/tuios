@@ -28,6 +28,12 @@ type Prompt struct {
 	Rule int
 	// Kind is approval or question.
 	Kind string
+	// Asks is what the rule says the prompt is about: harness.AsksStartup,
+	// harness.AsksTool, or empty.
+	Asks string
+	// FolderTrust says the prompt asks whether to trust the folder, and
+	// nothing else.
+	FolderTrust bool
 	// Message is the prompt line the rule matched, or the rule's message.
 	Message string
 	// Lines is what the rule read: its region of the screen, or the title.
@@ -198,13 +204,15 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		msg = r.RuleMessage(id, rule)
 	}
 	return Prompt{
-		Source:  PromptSourceScreen,
-		Rule:    rule,
-		Kind:    r.RuleKind(id, rule),
-		Message: msg,
-		Lines:   append([]string(nil), lines...),
-		Options: options,
-		answers: answers,
+		Source:      PromptSourceScreen,
+		Rule:        rule,
+		Kind:        r.RuleKind(id, rule),
+		Asks:        rl.Asks,
+		FolderTrust: rl.FolderTrust,
+		Message:     msg,
+		Lines:       append([]string(nil), lines...),
+		Options:     options,
+		answers:     answers,
 	}, true
 }
 
@@ -222,12 +230,14 @@ func (r *Registry) TitlePrompt(id, title string) (Prompt, bool) {
 	m := r.Lookup(id)
 	rl := &m.Title.Rule[rule]
 	return Prompt{
-		Source:  PromptSourceTitle,
-		Rule:    rule,
-		Kind:    r.TitleRuleKind(id, rule),
-		Message: rl.Message,
-		Lines:   []string{title},
-		answers: &rl.Answers,
+		Source:      PromptSourceTitle,
+		Rule:        rule,
+		Kind:        r.TitleRuleKind(id, rule),
+		Asks:        rl.Asks,
+		FolderTrust: rl.FolderTrust,
+		Message:     rl.Message,
+		Lines:       []string{title},
+		answers:     &rl.Answers,
 	}, true
 }
 

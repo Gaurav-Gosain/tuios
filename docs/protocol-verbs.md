@@ -217,6 +217,7 @@ It also has more about the verbs that need it.
 - [`set-layout`](#set-layout)
 - [`set-layout-state`](#set-layout-state)
 - [`set-layout-tree`](#set-layout-tree)
+- [`set-lead-answers`](#set-lead-answers)
 - [`set-note`](#set-note)
 - [`set-option`](#set-option)
 - [`set-pane-grants`](#set-pane-grants)
@@ -271,6 +272,7 @@ It also has more about the verbs that need it.
 - [`trp-token-create`](#trp-token-create)
 - [`trp-token-list`](#trp-token-list)
 - [`trp-token-revoke`](#trp-token-revoke)
+- [`trusted-repos`](#trusted-repos)
 - [`unlock-worktree`](#unlock-worktree)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
@@ -3605,6 +3607,7 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | `explicit` | bool | True when the pane was given grants of its own, false when it holds the default. |
 | `mode` | string | [agents.permissions] mode: open gives a pane started with no grants admin, strict gives it default_grants. One of `open` or `strict`. |
 | `default_grants` | []string | What a pane started with no grants of its own holds now. |
+| `lead_answers` | []string | Which prompts of its own child agents the pane may answer (set-lead-answers). Empty when it may answer none. One of `startup` or `tools`. |
 
 ```json
 {"id":1,"verb":"pane-grants"}
@@ -4634,7 +4637,7 @@ Name the pane a process runs in, from its terminal session id and its ancestor p
 
 ### `respond`
 
-Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin.
+Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it, apart from what set-lead-answers and the respond grant allow: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin. No grant lets a pane answer a start-up prompt or an approval of a child agent. For that the person lets the pane which started the child with set-lead-answers, and the call then needs prompt_id.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5596,6 +5599,27 @@ Replace a workspace's BSP tree for every client. Leaves of other workspaces are 
 
 ```json
 {"id":1,"verb":"set-layout-tree","params":{"session":"work","workspace":1,"tree":null,"leaves":{}}}
+```
+
+### `set-lead-answers`
+
+Let a lead pane answer prompts of the agents it started itself, with respond. Off for every pane until the person sets it. Only the person may call it, from outside every pane or with the nonce of a client attached now: a pane is refused whatever it holds. It covers the pane's direct children only, and a child does not inherit it. It is saved with the pane.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session of the lead pane. With no window, the call applies to each pane that is in the session now and that no agent started. |
+| `window` | string |  |  | The lead pane, by window id or name. |
+| `allow` | []string | yes |  | What the lead may answer. startup is what a harness asks before its first turn: folder trust, hook review, an update offer. tools is the approval of one tool call, once or deny. none is neither. One of `startup`, `tools` or `none`. |
+| `add` | bool |  | `false` | Add to what the lead may answer already, instead of replacing it. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The session of the panes. |
+| `panes` | []object | One object per pane: window, name, allow (what it may answer now) and previous. |
+
+```json
+{"id":1,"verb":"set-lead-answers","params":{"session":"work","window":"a1b2c3d4","allow":["startup"]}}
 ```
 
 ### `set-note`
@@ -6988,6 +7012,32 @@ Revoke an agent token. A TRP server refuses it from then on, closes the connecti
 
 ```json
 {"id":1,"verb":"trp-token-revoke","params":{"id":"mfrggzdfmztwq2lk"}}
+```
+
+### `trusted-repos`
+
+List, add or remove the repositories whose work folders start trusted. An agent that start-agent, new-worktree or fan starts in the main checkout of such a repository, or in a git worktree of it, shows no folder trust prompt. A clone is a repository of its own. Only the person may call it, from outside every pane or with the nonce of a client attached now. A pane, a hook and a plugin are refused whatever they hold, and add and remove are refused over a link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | string |  | `list` | list, add or remove. One of `list`, `add` or `remove`. |
+| `repo` | string |  |  | The repository, by an absolute path in it. A worktree names its main checkout. ~ is this machine's home folder. With window, it must be the repository the window's agent runs in. |
+| `session` | string |  |  | Session of window, or the session the nonce's client is attached to. |
+| `window` | string |  |  | With add: a window whose agent asks whether to trust its folder. Its repository is added, and the prompt is answered. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `repos` | []object | One object per trusted repository: path and added_at, in unix nanoseconds. |
+| `repo` | string | The repository that was added or removed. |
+| `answered` | bool | With window: whether the prompt was answered. |
+
+```json
+{"id":1,"verb":"trusted-repos"}
+```
+
+```json
+{"id":2,"verb":"trusted-repos","params":{"action":"add","repo":"/no/such/repository"}}
 ```
 
 ### `unlock-worktree`

@@ -43,6 +43,7 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for approval of a tool call."
+asks     = "tool"
 all      = ["permission required", "allow for session", "deny"]
 # The peek shows the dialog alone: tool, path, description and command,
 # without the chat on either side of it.

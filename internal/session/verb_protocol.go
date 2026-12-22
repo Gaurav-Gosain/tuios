@@ -354,6 +354,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "explicit", Type: "bool"},
 				{Name: "mode", Type: "string", Accepted: config.PaneModes},
 				{Name: "default_grants", Type: "[]string"},
+				{Name: "lead_answers", Type: "[]string", Accepted: LeadAnswerNames},
 			},
 			handler: (*Daemon).verbPaneGrants,
 		},
@@ -375,6 +376,39 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "previous_explicit", Type: "bool"},
 			},
 			handler: (*Daemon).verbSetPaneGrants,
+		},
+		"set-lead-answers": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "allow", Type: "[]string", Required: true, Accepted: leadAnswerAccepted},
+				{Name: "add", Type: "bool", Default: "false"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "panes", Type: "[]object"},
+			},
+			handler: (*Daemon).verbSetLeadAnswers,
+		},
+		"trusted-repos": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "action", Type: "string", Default: TrustedReposList, Accepted: trustedReposActions},
+				{Name: "repo", Type: "string"},
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "repos", Type: "[]object"},
+				{Name: "repo", Type: "string"},
+				{Name: "answered", Type: "bool"},
+			},
+			handler: (*Daemon).verbTrustedRepos,
 		},
 		"get-keep-awake": {
 			scope: scopeGlobal,

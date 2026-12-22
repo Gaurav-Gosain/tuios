@@ -32,6 +32,20 @@ stubborn)
   stty raw -echo
   menu
   while k=$(dd bs=1 count=1 2>/dev/null); do printf '%s' "$k" >> "$out"; done;;
+trust)
+  stty raw -echo
+  printf '\033[2J\033[H Trust this folder? Codex can read, edit, and run files here.\r\n\r\n \342\200\272 1. Trust and continue\r\n   2. Back to Agent Command Center\r\n\r\n enter continue \302\267 esc back\r\n'
+  k=$(dd bs=1 count=2 2>/dev/null)
+  printf '%s' "$k" >> "$out"
+  printf '\033[2J\033[Hanswered\r\n'
+  sleep 60;;
+tool)
+  stty raw -echo
+  printf '\033[2J\033[H Bash command\r\n   go test ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, and don'\''t ask again for go test commands\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
+  k=$(dd bs=1 count=1 2>/dev/null)
+  printf '%s' "$k" >> "$out"
+  printf '\033[2J\033[Hanswered\r\n'
+  sleep 60;;
 text)
   stty -echo
   printf '\033[2J\033[HWhich branch?\r\n'

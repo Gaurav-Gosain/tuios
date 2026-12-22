@@ -406,6 +406,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.Grants != nil {
 		info["grants"] = w.Grants
 	}
+	if w.LeadAnswers != nil {
+		info["lead_answers"] = w.LeadAnswers
+	}
 	return info
 }
 

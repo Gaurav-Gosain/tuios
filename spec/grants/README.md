@@ -125,6 +125,10 @@ a window or `any_session`, so such a wait reaches no other session.
   of the test daemon has the same folder.
 - The typing rule when the agent features are off, and a prompt that is
   still on the screen after its state changed (`promptStillShown`).
+- What the person lets a lead pane answer (`set-lead-answers`), in `respond`
+  and in the typing rule. No pane of the test daemon has it.
+- The list of trusted repositories (`trusted-repos`). No grant reaches it: the
+  handler takes only the person.
 - A start that names a parent pane. `depthRefusal` then also takes the
   parent's depth.
 - How a caller is placed in a pane (`paneAuthority`). The model takes the

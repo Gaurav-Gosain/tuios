@@ -321,6 +321,13 @@ type AttentionItem struct {
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
 
+	// LeadOffer is set on a child agent's start-up prompt that the agent which
+	// started it may not answer yet: the name of that agent, which Parent
+	// addresses. A client offers to let it, with set-lead-answers.
+	LeadOffer string `json:"lead_offer,omitempty"`
+	// TrustOffer is set on an agent's folder trust prompt: the prompt, and the
+	// repository a client offers to trust with trusted-repos.
+	TrustOffer *TrustOffer `json:"trust_offer,omitempty"`
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
 	// first agent of the chain. A client groups a chain's items under its
@@ -378,4 +385,12 @@ type SecretAsk struct {
 type PaneRef struct {
 	Session string `json:"session"`
 	Window  string `json:"window"`
+}
+
+// TrustOffer is what a client can offer on an agent's folder trust prompt.
+// Repo and Name are empty when there is no repository to offer.
+type TrustOffer struct {
+	PromptID string `json:"prompt_id"`
+	Repo     string `json:"repo,omitempty"`
+	Name     string `json:"name,omitempty"`
 }

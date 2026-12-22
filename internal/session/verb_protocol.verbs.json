@@ -3202,6 +3202,10 @@
       {
         "name": "default_grants",
         "description": "What a pane started with no grants of its own holds now."
+      },
+      {
+        "name": "lead_answers",
+        "description": "Which prompts of its own child agents the pane may answer (set-lead-answers). Empty when it may answer none."
       }
     ],
     "examples": [
@@ -4577,7 +4581,7 @@
     ]
   },
   "respond": {
-    "description": "Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin.",
+    "description": "Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it, apart from what set-lead-answers and the respond grant allow: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin. No grant lets a pane answer a start-up prompt or an approval of a child agent. For that the person lets the pane which started the child with set-lead-answers, and the call then needs prompt_id.",
     "params": [
       {
         "name": "session",
@@ -5697,6 +5701,87 @@
       "{\"id\":1,\"verb\":\"set-option\",\"params\":{\"session\":\"work\",\"key\":\"appearance.sidebar.enabled\",\"value\":\"true\"}}",
       "{\"id\":1,\"verb\":\"set-option\",\"params\":{\"session\":\"work\",\"key\":\"appearance.dockbar_position\",\"value\":\"top\"}}",
       "{\"id\":1,\"verb\":\"set-option\",\"params\":{\"session\":\"work\",\"key\":\"appearance.sidebar.enabled\",\"value\":\"false\",\"no_save\":true}}"
+    ]
+  },
+  "set-lead-answers": {
+    "description": "Let a lead pane answer prompts of the agents it started itself, with respond. Off for every pane until the person sets it. Only the person may call it, from outside every pane or with the nonce of a client attached now: a pane is refused whatever it holds. It covers the pane's direct children only, and a child does not inherit it. It is saved with the pane.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session of the lead pane. With no window, the call applies to each pane that is in the session now and that no agent started."
+      },
+      {
+        "name": "window",
+        "description": "The lead pane, by window id or name."
+      },
+      {
+        "name": "allow",
+        "description": "What the lead may answer. startup is what a harness asks before its first turn: folder trust, hook review, an update offer. tools is the approval of one tool call, once or deny. none is neither."
+      },
+      {
+        "name": "add",
+        "description": "Add to what the lead may answer already, instead of replacing it."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The session of the panes."
+      },
+      {
+        "name": "panes",
+        "description": "One object per pane: window, name, allow (what it may answer now) and previous."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"set-lead-answers\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"allow\":[\"startup\"]}}"
+    ]
+  },
+  "trusted-repos": {
+    "description": "List, add or remove the repositories whose work folders start trusted. An agent that start-agent, new-worktree or fan starts in the main checkout of such a repository, or in a git worktree of it, shows no folder trust prompt. A clone is a repository of its own. Only the person may call it, from outside every pane or with the nonce of a client attached now. A pane, a hook and a plugin are refused whatever they hold, and add and remove are refused over a link.",
+    "params": [
+      {
+        "name": "action",
+        "description": "list, add or remove."
+      },
+      {
+        "name": "repo",
+        "description": "The repository, by an absolute path in it. A worktree names its main checkout. ~ is this machine's home folder. With window, it must be the repository the window's agent runs in."
+      },
+      {
+        "name": "session",
+        "description": "Session of window, or the session the nonce's client is attached to."
+      },
+      {
+        "name": "window",
+        "description": "With add: a window whose agent asks whether to trust its folder. Its repository is added, and the prompt is answered."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "repos",
+        "description": "One object per trusted repository: path and added_at, in unix nanoseconds."
+      },
+      {
+        "name": "repo",
+        "description": "The repository that was added or removed."
+      },
+      {
+        "name": "answered",
+        "description": "With window: whether the prompt was answered."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trusted-repos\"}",
+      "{\"id\":2,\"verb\":\"trusted-repos\",\"params\":{\"action\":\"add\",\"repo\":\"/no/such/repository\"}}"
     ]
   },
   "set-pane-grants": {

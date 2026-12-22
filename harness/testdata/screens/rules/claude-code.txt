@@ -251,3 +251,35 @@ to cancel
   ◼ Write the patch
   ◻ Run the tests
 Opened the PR against main.
+=====
+# harness: claude-code
+# want: needs_input
+# how: measured. Live Claude Code 2.1.355 pane on 2026-12-22; path shortened.
+---
+────────────────────────────────────────────────────────────
+ Trust this repository?
+
+ /home/u/src/app
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this repository
+
+ enter to confirm · esc to cancel
+=====
+# harness: claude-code
+# want: needs_input
+# how: measured. Live Claude Code 2.1.355 pane on 2026-12-22; path shortened.
+---
+────────────────────────────────────────────────────────────
+ Trust this repository?
+
+ /home/u/src/app
+
+ Files here can run code without asking. Learn more
+
+   No, exit
+ ❯ Yes, I trust this repository
+
+ enter to confirm · esc to cancel

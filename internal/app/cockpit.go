@@ -1151,10 +1151,15 @@ func (m *OS) cockpitUnheldApproval() bool {
 }
 
 // CockpitAnswerLetter answers the held approval under the cursor with a
-// letter: a allows once, A always, X rejects. handled is false when no
-// approval waits, and the key then does what it does on any row.
+// letter: a allows once, A always, X rejects. On an agent that asks whether to
+// trust its folder, a trusts that folder. handled is false when no approval
+// waits, and the key then does what it does on any row.
 func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
 	if _, ok := m.cockpitHeldItem(); !ok {
+		if r, sel := m.cockpitSelected(); key == "a" && sel && r.hasItem && m.inboxOffersTrust(r.item) {
+			m.cockpitSync()
+			return m.inboxTrustFolder(r.item), true
+		}
 		if m.cockpitUnheldApproval() {
 			m.ShowNotification(inboxNotHeldWords, "warning", m.Settings.NotificationDuration)
 			return nil, true
@@ -1338,6 +1343,12 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.cockpitSync()
 		cmd, _ := m.InboxReview()
 		return cmd
+	case "let-lead":
+		m.cockpitSync()
+		return m.InboxLetLead()
+	case "trust-repo":
+		m.cockpitSync()
+		return m.InboxTrustRepo()
 	case "settle":
 		cmd, _ := m.InboxSettle()
 		return cmd

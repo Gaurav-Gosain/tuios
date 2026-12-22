@@ -296,7 +296,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			}
 			v, blocked := screenBlocked(pty, "codex", reg)
 			ready = !blocked && (promptBoxEmpty(pty, "codex", reg) || time.Since(boxSince) >= codexBoxGrace)
-			if blocked && stopOnBlocked {
+			if blocked && stopOnBlocked && d.trustAnswerDue(windowID) == nil {
 				w.AgentState, w.AgentKind = v.state, v.kind
 				return w, agentStartBlocked, true
 			}
@@ -307,7 +307,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if ready {
 			return w, agentStartReady, true
 		}
-		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
+		if stopOnBlocked && w.AgentState == AgentStateNeedsInput && d.trustAnswerDue(windowID) == nil {
 			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
 				if authCheck == nil {
 					authCheck = time.After(antigravitySignInGrace)
@@ -325,12 +325,15 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 	defer deadline.Stop()
 	heldTimer := time.NewTimer(agentHeldAfter)
 	defer heldTimer.Stop()
+	trust := d.trustAnswerDue(windowID)
 	for {
 		select {
 		case <-boxCheck:
 			boxCheck = nil
 		case <-authCheck:
 			authChecked = true
+		case <-trust:
+			trust = nil
 		case <-deadline.C:
 			w, _ := current()
 			return w, agentStartTimeout

@@ -229,6 +229,10 @@ func StateFingerprint(s *SessionState) uint64 {
 		for _, g := range w.Grants {
 			str(g)
 		}
+		num(len(w.LeadAnswers))
+		for _, k := range w.LeadAnswers {
+			str(k)
+		}
 	}
 
 	hashIntStr := func(m map[int]string) {

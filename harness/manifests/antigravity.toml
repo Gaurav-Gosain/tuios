@@ -76,8 +76,46 @@ state    = "needs_input"
 priority = 280
 kind     = "approval"
 message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
 region   = "bottom_non_empty_lines(8)"
 all      = ["do you trust the contents of this project?", "yes, i trust this folder", "enter confirm"]
+
+# The same dialog, to answer it. Measured on agy 1.6.2: the rows have no
+# numbers, enter takes the row under the cursor and the list wraps, so there
+# is one rule for each row the cursor can be on.
+#
+#   > Yes, I trust this folder
+#     No, exit
+[[screen.rule]]
+state    = "needs_input"
+priority = 285
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+region   = "bottom_non_empty_lines(8)"
+all      = ["do you trust the contents of this project?", "enter confirm"]
+regex    = ['^\s*>\s*Yes, I trust this folder\s*$', '^\s*No, exit\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["down", "enter"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 285
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+region   = "bottom_non_empty_lines(8)"
+all      = ["do you trust the contents of this project?", "enter confirm"]
+regex    = ['^\s*Yes, I trust this folder\s*$', '^\s*>\s*No, exit\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["down", "enter"] }
+deny    = { keys = ["enter"] }
 
 # herdr rule: legacy_permission_prompt. The pre-1.1.28 permission banner with
 # the proceed question, or with the amend-command hints.
@@ -156,4 +194,9 @@ efforts         = ["none", "low", "medium", "high", "xhigh", "max"]
 permission_flag = "--mode"
 permissions     = ["accept-edits", "auto", "plan"]
 add_dir_flag    = "--add-dir"
+# The person's trust of a repository, passed for one launch. Measured on agy
+# 1.6.2: --settings holds for the session, settings.json is not written, and
+# trustedWorkspaces matches the exact folder. agy reads --settings one time.
+trust_args      = ["--settings", '{"trustedWorkspaces":["{path}"]}']
+trust_flag_once = true
 source          = "agy --help and agy models, Antigravity CLI 1.6.2"

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"path/filepath"
 	"strconv"
@@ -122,6 +123,18 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if argv, verr = d.clampChildMode(cs, "start-agent", launch.harness, argv, env, p.Protocol != ""); verr != nil {
 		return nil, verr
 	}
+	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
+		return nil, verr
+	}
+	sess := d.findTargetSession(cs, name)
+	var trust *trustUse
+	if p.Protocol == "" {
+		dir := cwd
+		if dir == "" && sess != nil {
+			dir = cmp.Or(sess.inheritedCwd(d.callerCwd(cs)), sess.StartDir())
+		}
+		argv, trust = d.withFolderTrust(launch.harness, argv, dir)
+	}
 	command := argv
 	if p.Protocol != "" {
 		var verr *verbError
@@ -130,10 +143,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 
-	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
-		return nil, verr
-	}
-	sess := d.findTargetSession(cs, name)
 	var task *taskParam
 	taskHost := strings.TrimSpace(p.TaskHost)
 	if taskHost != "" {
@@ -229,6 +238,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		d.noteStartedBy(cs, win.ID)
 	}
 	d.noteAgentStarted(sess, win.ID)
+	d.noteTrustUse(sess, win.ID, trust)
 	var taskRow *TaskRow
 	taskNote := ""
 	if taskHost != "" {

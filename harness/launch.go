@@ -1,10 +1,12 @@
 package harness
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Launch is how a new agent of this harness is started with a choice the
@@ -54,6 +56,14 @@ type Launch struct {
 	// per directory (Claude Code's --add-dir). A start-agent preset's
 	// add_dirs go through it; a harness without one refuses them.
 	AddDirFlag string `toml:"add_dir_flag"`
+	// TrustArgs start the harness with one folder trusted, for that launch
+	// alone: the harness writes nothing. One of them holds "{path}", in double
+	// quotes, once. TrustArgs passes the folder there. Never name an argument
+	// here that also turns off approvals, a sandbox or the review of hooks.
+	TrustArgs []string `toml:"trust_args"`
+	// TrustFlagOnce says the harness reads the flag of TrustArgs one time, so
+	// a launch that already passes that flag gets no TrustArgs.
+	TrustFlagOnce bool `toml:"trust_flag_once"`
 	// Source is where the flags and values came from, in words.
 	Source string `toml:"source"`
 
@@ -124,6 +134,9 @@ func (l *Launch) normalize() error {
 	if slices.Contains(l.RiskyPermissions, l.DefaultPermission) && l.DefaultPermission != "" {
 		return errorf("default_permission %q is a risky one", l.DefaultPermission)
 	}
+	if err := l.checkTrustArgs(); err != nil {
+		return err
+	}
 	if (len(l.SignedInArgs) == 0) != (l.SignedInMatch == "") {
 		return errorf("signed_in_args and signed_in_match go together")
 	}
@@ -156,3 +169,47 @@ func (l *Launch) SignedIn(output []byte) (signedIn, ok bool) {
 
 // RiskyPermission reports whether mode turns approvals off.
 func (l Launch) RiskyPermission(mode string) bool { return slices.Contains(l.RiskyPermissions, mode) }
+
+const trustPathMark = `"{path}"`
+
+func (l *Launch) checkTrustArgs() error {
+	if len(l.TrustArgs) == 0 {
+		if l.TrustFlagOnce {
+			return errorf("trust_flag_once is set with no trust_args")
+		}
+		return nil
+	}
+	if len(l.TrustArgs) > 4 {
+		return errorf("trust_args has %d arguments, limit 4", len(l.TrustArgs))
+	}
+	if f := l.TrustArgs[0]; len(f) < 2 || f[0] != '-' || !safeResumeToken(f) || strings.Contains(f, "=") {
+		return errorf("trust_args %q: the first argument is a flag", f)
+	}
+	all := strings.Join(l.TrustArgs, "\n")
+	if strings.Count(all, trustPathMark) != 1 || strings.Count(all, "{path}") != 1 {
+		return errorf("trust_args: one argument holds %s, once", trustPathMark)
+	}
+	return nil
+}
+
+// TrustFolder returns the arguments that start the harness with path trusted
+// for that launch. argv is the rest of the command line. ok is false when the
+// manifest has no such arguments, when argv already passes a flag the harness
+// reads one time, or when path cannot be written in them: it is not absolute,
+// not UTF-8, or holds a control character.
+func (l *Launch) TrustFolder(path string, argv []string) (args []string, ok bool) {
+	if len(l.TrustArgs) == 0 || !filepath.IsAbs(path) || !utf8.ValidString(path) || strings.ContainsFunc(path, unicode.IsControl) {
+		return nil, false
+	}
+	if l.TrustFlagOnce && slices.ContainsFunc(argv, func(a string) bool {
+		return a == l.TrustArgs[0] || strings.HasPrefix(a, l.TrustArgs[0]+"=")
+	}) {
+		return nil, false
+	}
+	quoted := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path) + `"`
+	args = make([]string, len(l.TrustArgs))
+	for i, a := range l.TrustArgs {
+		args[i] = strings.Replace(a, trustPathMark, quoted, 1)
+	}
+	return args, true
+}

@@ -1330,6 +1330,7 @@ type OS struct {
 	SidebarAgentsSeen         bool
 	agentIntegrationInstalled bool
 	agentsPage                agentsPageState
+	trustedRepos              trustedReposState
 	agentNoticesDismissed     map[string]bool
 	machineOffersShown        map[string]bool
 	machineOffersNever        map[string]bool

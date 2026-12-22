@@ -345,26 +345,33 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	byPane := ""
 	asPerson := d.mayRespond(cs, p.HumanNonce, sess.ID)
-	asParent := false
+	asParent, asLead := false, false
+	var caller *paneAuth
 	if !asPerson {
-		if pa := d.paneAuthority(cs); pa != nil && d.attention.parentFirst.Load() && parentMayRespond(pa.window, w) {
-			asParent, byPane = true, pa.window
+		if caller = d.paneAuthority(cs); caller != nil {
+			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller.window, w)
+			asLead = d.leadKindsFor(caller, w) != 0
+			byPane = caller.window
 		}
 	}
-	if !asPerson && !asParent {
-		if !d.paneMayRespond(cs, sess.Name()) {
+	mayAnswerAny := asPerson || asParent
+	if !mayAnswerAny {
+		mayAnswerAny = d.paneMayRespond(cs, sess.Name())
+		if !mayAnswerAny && !asLead && isOwnChild(byPane, w) {
+			if why := d.childApprovalRefusal(byPane, w); why != "" {
+				return nil, childApprovalForbidden(why, "")
+			}
+		}
+		if !mayAnswerAny && !asLead {
 			return nil, hintedVerbError(ErrVerbNotHuman, "respond is for the person at an attached client", &VerbHint{
 				Param:  "human_nonce",
 				Detail: "Answering an agent's prompt is acting as the person, so it takes the nonce of a client attached right now, from a process outside every pane: the Inbox's peek sends its own. A shell outside tuios may respond when the daemon runs with [daemon] respond_from_shell = true, and a pane may when the person gave it the respond grant with tuios set-pane-grants. An agent that wants a prompt answered should ask the person with send-agent-message -w human.",
 			})
 		}
-		if pa := d.paneAuthority(cs); pa != nil {
-			byPane = pa.window
-		}
 	}
-	if !asPerson {
+	if !asPerson && !asLead {
 		if why := d.childApprovalRefusal(byPane, w); why != "" {
-			return nil, childApprovalForbidden(why)
+			return nil, childApprovalForbidden(why, "")
 		}
 	}
 	wait := respondDefaultWait
@@ -389,11 +396,16 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	case slot.answered != "" && slot.answered == look.id:
 		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
 	}
-	if !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && look.prompt.Kind == harness.PromptKindApproval {
-		return nil, childApprovalForbidden("window " + shortWindowID(look.window.ID) + " is a child agent, and its screen shows an approval. Only the person answers it")
+	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)
+	if gated {
+		if verr := d.leadRefusal(sess, look, byPane, d.leadKindsFor(caller, look.window), p.PromptID, p.Action, p.Value); verr != nil {
+			return nil, verr
+		}
+	} else if !mayAnswerAny {
+		return nil, childApprovalForbidden("the person lets this pane answer only the start-up prompts and the tool calls of its child agents, and window "+shortWindowID(look.window.ID)+" shows another prompt", "")
 	}
-	if asParent && look.prompt.Kind != "" && look.prompt.Kind != harness.PromptKindQuestion {
-		return nil, childApprovalForbidden("window " + shortWindowID(look.window.ID) + " is your child agent, but its screen shows a " + look.prompt.Kind + " prompt, which only the person answers")
+	if asParent && !gated && look.prompt.Kind != "" && look.prompt.Kind != harness.PromptKindQuestion {
+		return nil, childApprovalForbidden("window "+shortWindowID(look.window.ID)+" is your child agent, but its screen shows a "+look.prompt.Kind+" prompt, which only the person answers", "")
 	}
 	reply, err := look.prompt.Resolve(p.Action, p.Value)
 	if err != nil {
@@ -426,7 +438,10 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, promptWriteError(werr)
 	}
 	slot.answered = look.id
-	if byPane != "" {
+	if gated {
+		d.recordLeadAnswer(sess, look.window, byPane, look.prompt, look.id, p.Action, reply)
+		LogBasic("respond: %s %s on %s/%s (prompt %s), by lead pane %s that the person let answer it", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
+	} else if byPane != "" {
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by pane %s under its respond grant", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
 	} else {
 		LogBasic("respond: %s %s on %s/%s (prompt %s)", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id)
@@ -494,8 +509,11 @@ func isAnswerAction(a string) bool {
 	return slices.Contains(harness.AnswerActions, a)
 }
 
-func childApprovalForbidden(why string) *verbError {
+func childApprovalForbidden(why, way string) *verbError {
+	if way != "" {
+		way += " "
+	}
 	return hintedVerbError(ErrVerbForbidden, "respond is refused: "+why, &VerbHint{
-		Detail: "Nothing was pressed. The approval is in the person's Inbox. Ask the person with send-agent-message -w human.",
+		Detail: "Nothing was pressed. " + way + "The approval is in the person's Inbox. Ask the person with send-agent-message -w human.",
 	})
 }

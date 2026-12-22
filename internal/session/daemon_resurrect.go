@@ -210,6 +210,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	var offers []resumeOffer
 	ids := make(map[string]WindowState, len(kept))
 	grants := make(map[string][]string)
+	leads := make(map[string]leadKinds)
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
 	chainDepths := make(map[string]int)
@@ -224,6 +225,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		}
 		if w.Grants != nil {
 			grants[w.ID] = w.Grants
+		}
+		if k := savedLeadKinds(w.LeadAnswers); k != 0 && w.Host == "" {
+			leads[w.ID] = k
 		}
 		if w.StartedBy != nil {
 			startedBy[w.ID] = w.StartedBy
@@ -307,6 +311,11 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			}
 			return nil
 		})
+	}
+	for id, k := range leads {
+		if d.manager.grants.setLead(id, k) {
+			sess.saveLeadAnswers(id, k)
+		}
 	}
 	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {

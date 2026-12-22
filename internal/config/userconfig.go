@@ -1950,22 +1950,24 @@ func getDefaultSidebarKeybinds() map[string][]string {
 // The actions of the Inbox, the prompt open over it and the mailbox, named
 // once so the input path, the key hints and the defaults cannot drift apart.
 const (
-	ActionInboxDown     = "inbox_down"
-	ActionInboxUp       = "inbox_up"
-	ActionInboxPageDown = "inbox_page_down"
-	ActionInboxPageUp   = "inbox_page_up"
-	ActionInboxFirst    = "inbox_first"
-	ActionInboxLast     = "inbox_last"
-	ActionInboxGo       = "inbox_go"
-	ActionInboxPeek     = "inbox_peek"
-	ActionInboxDismiss  = "inbox_dismiss"
-	ActionInboxReply    = "inbox_reply"
-	ActionInboxResume   = "inbox_resume"
-	ActionInboxPassOn   = "inbox_pass_on"
-	ActionInboxFilter   = "inbox_filter"
-	ActionInboxSelect   = "inbox_select"
-	ActionInboxMailbox  = "inbox_mailbox"
-	ActionInboxClose    = "inbox_close"
+	ActionInboxDown      = "inbox_down"
+	ActionInboxUp        = "inbox_up"
+	ActionInboxPageDown  = "inbox_page_down"
+	ActionInboxPageUp    = "inbox_page_up"
+	ActionInboxFirst     = "inbox_first"
+	ActionInboxLast      = "inbox_last"
+	ActionInboxGo        = "inbox_go"
+	ActionInboxPeek      = "inbox_peek"
+	ActionInboxDismiss   = "inbox_dismiss"
+	ActionInboxReply     = "inbox_reply"
+	ActionInboxResume    = "inbox_resume"
+	ActionInboxPassOn    = "inbox_pass_on"
+	ActionInboxLetLead   = "inbox_let_lead"
+	ActionInboxTrustRepo = "inbox_trust_repo"
+	ActionInboxFilter    = "inbox_filter"
+	ActionInboxSelect    = "inbox_select"
+	ActionInboxMailbox   = "inbox_mailbox"
+	ActionInboxClose     = "inbox_close"
 	// ActionInboxWrite opens the reply editor for the selected agent: tab,
 	// where the next words go. It took tab from inbox_agents, which
 	// switched the Inbox to the agents view before the Inbox became it.
@@ -2118,6 +2120,8 @@ func getDefaultInboxKeybinds() map[string][]string {
 		ActionInboxReply:         {"r"},
 		ActionInboxResume:        {"y"},
 		ActionInboxPassOn:        {"p"},
+		ActionInboxLetLead:       {"Y"},
+		ActionInboxTrustRepo:     {"E"},
 		ActionInboxFilter:        {"f"},
 		ActionInboxSelect:        {"/"},
 		ActionInboxMailbox:       {"m"},

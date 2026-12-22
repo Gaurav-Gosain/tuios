@@ -294,6 +294,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `?` | `inbox_help` | Agents view: show every key |
 | `ctrl+o` | `inbox_jump_back` | Agents view: go back to the thread you opened another agent from |
 | `G`, `end` | `inbox_last` | Agents view: last row |
+| `Y` | `inbox_let_lead` | Agents view: let the lead agent answer the start-up prompts of the agents it started |
 | `<` | `inbox_list_narrower` | Agents view: make the list narrower |
 | `>` | `inbox_list_wider` | Agents view: make the list wider |
 | `m` | `inbox_mailbox` | Agents view: open the whole mailbox |
@@ -327,6 +328,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `]` | `inbox_tab_next` | Agents view: the focus's tab to the right |
 | `[` | `inbox_tab_prev` | Agents view: the focus's tab to the left |
 | `t` | `inbox_take` | Agents view: take the card for the focused pane |
+| `E` | `inbox_trust_repo` | Agents view: trust every work folder of the repository an agent asks about |
 | `u` | `inbox_undo` | Agents view: undo the last dismiss, snooze or settle |
 | `k`, `up` | `inbox_up` | Agents view: previous row |
 | `\` | `inbox_view_list` | Agents view: show the agents as a column or as a strip above the focus |

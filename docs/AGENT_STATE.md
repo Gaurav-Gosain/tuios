@@ -3363,6 +3363,27 @@ dialog. Harnesses whose prompts
 tuios cannot read reliably declare none, and their prompts are answered in the
 pane. Older builds of tuios ignore the block.
 
+### What a prompt asks
+
+`asks` on a `needs_input` rule says what the prompt is about. It decides which
+prompts the person can let a lead agent answer (see
+[A lead that answers for its agents](#a-lead-that-answers-for-its-agents)).
+
+- `asks = "startup"`: a question before the first turn, such as folder trust,
+  hook review or an update offer.
+- `asks = "tool"`: the approval of one tool call.
+
+A rule without `asks` is never a lead's to answer when it is an approval.
+Claude Code, Codex, Antigravity, Gemini CLI, Crush and Kimi rules set it. The
+Codex and Antigravity rules also declare answers for folder trust, and the
+Codex rules for the hook review. An update offer declares no answers, so it is
+answered in the pane.
+
+`folder_trust = true` on a `startup` rule says that the question is whether to
+trust the folder the agent runs in. Only such a prompt offers
+[Trust all work folders](#trusted-repositories). A rule for hook review or for
+another question must not set it.
+
 ### A prompt drawn as a dialog
 
 Some harnesses draw a prompt as a box over their transcript. More keys on a
@@ -4055,6 +4076,8 @@ permission_flag   = "--permission-mode"
 permissions       = ["manual", "plan", "bypassPermissions"]
 risky_permissions = ["bypassPermissions"]  # shown with a warning, never chosen for you
 add_dir_flag      = "--add-dir"            # one per directory of a preset's add_dirs
+trust_args        = ["--trust", "{path}"]  # trust one folder for this launch only
+trust_flag_once   = false                  # true when a second one replaces the first
 default_permission = ""                    # a mode that needs no flag, if any
 signed_in_args    = ["auth", "status", "--json"]
 signed_in_match   = '"loggedIn":\s*true'
@@ -4078,6 +4101,14 @@ flag. `signed_in_args` run on the harness's own program, never on a program
 the manifest names, for at most 2 seconds, and the answer is kept a minute.
 The output is matched and dropped. The `agent-readiness` verb answers with
 it, per machine: installed, and signed in yes, no or unknown.
+
+`trust_args` are the arguments that make the harness trust one folder for one
+launch, without a write to its own files. `{path}` is the folder, with its
+symbolic links resolved. tuios passes them only in a folder of a
+[trusted repository](#trusted-repositories). Do not name an option that also
+turns off approvals, the sandbox or the review of hooks. Set
+`trust_flag_once` when a second use of the option replaces the first. tuios
+then passes nothing when the command already has that option.
 
 ## Passphrases and passwords
 
@@ -6002,6 +6033,9 @@ proof, as before.
 | `dismiss-attention` from a pane, to empty the person's Inbox | Refused with `not_human`, even with a live nonce copied from the person's client: the nonce is checked the way a reply's is. |
 | `respond` from a pane, to approve its own tool call or another agent's | Refused with `not_human`, with or without a copied nonce, and with or without `respond_from_shell`, which only grants callers outside every pane. Nothing is pressed. Only a pane the person gave the `respond` grant may answer, and no pane can give itself that grant. |
 | `set-pane-grants` from a pane, to widen itself or another pane | Refused with `forbidden`: a pane may change only its own grants unless it holds `admin`, and never give more than it holds. `admin` cannot give `respond`. |
+| `set-lead-answers` from a pane, to answer its own children's prompts | Refused with `forbidden`, whatever grants the pane holds. Only a process outside every pane or the person's attached client sets it. |
+| `trusted-repos` from a pane, a hook or a plugin, to trust a repository | Refused with `forbidden`, whatever grants the pane holds. Only a process outside every pane or the person's attached client reads or changes the list. A caller over a link cannot change it. |
+| `respond` from a lead, to an approval the person did not let it answer | Refused with `forbidden`, and the refusal names the command the person needs. The same holds for a sibling's child, for an answer without the prompt's id, and for keys. |
 | `send-text`, `send-keys`, `run` or `ask-agent` into a sibling pane that holds more, to have its shell run `tuios set-pane-grants` | Refused with `forbidden` for a pane without `admin`: a pane types only into panes that hold nothing it does not, since what it types runs with the target's grants. |
 | `send-keys` or `send-text` into another pane's approval menu, to answer it | Refused with `forbidden` for a pane without `admin` unless it holds `respond`: typing into a pane on `needs_input` answers its prompt. |
 | `send-keys` or `run-command` driving the person's Inbox peek, to press `a` | The peek sends no answer for a routed key and says why. |
@@ -6157,6 +6191,83 @@ checked again right before the text is written. A pane's own pane is always
 its own to type into. A pane without `admin` that sends keys always has them
 written to the target's terminal, never through an attached client, where
 the prefix key would drive the window manager.
+
+A pane that may answer its children's prompts (next section) holds more than one
+that may not. A pane without `admin` and without that setting does not type into
+it.
+
+### A lead that answers for its agents
+
+The approval of a child agent is the person's, and no grant changes that. The
+person can let one lead pane answer for the agents it started itself:
+
+```bash
+tuios set-lead-answers -s work -w lead --allow startup
+```
+
+There are two choices. `startup` is what a harness asks before its first turn,
+such as whether to trust the folder. `tools` is the approval of one tool call.
+[What a prompt asks](#what-a-prompt-asks) says how tuios tells them apart. A
+prompt whose rule does not say stays the person's.
+
+- It is off for every pane. Only the person sets it, in a terminal outside tuios
+  or with <kbd>Y</kbd> on the item in the Inbox. The config file has no key for
+  it, because a pane can take the name of another pane.
+- It covers the pane's direct children. A sibling, a parent, a grandchild and
+  the pane itself are out. A child does not inherit it.
+- The lead answers with `tuios respond` and the `prompt_id` that
+  `tuios peek-prompt` gave. Without the id nothing is pressed. Keys and text
+  typed into the prompt stay refused.
+- For a tool call the lead allows it once or denies it. An answer that also
+  covers later calls stays the person's. So does a call that a risk rule
+  matched, which the lead can only deny.
+- An approval that a hook holds for the Inbox is not on the screen, so it stays
+  the person's.
+- Each answer goes into the agent log of the child, and into the Inbox as mail
+  that says who answered, what the prompt said and which option was chosen.
+
+It is saved with the pane, so a restored lead keeps it. `tuios pane-grants` in
+the lead's pane and `tuios list-windows --json` show it.
+
+### Trusted repositories
+
+A harness asks whether to trust each folder that is new to it, so a new git
+worktree asks again. The person can answer once for the repository:
+
+```bash
+tuios trusted-repos add ~/src/app
+```
+
+Then an agent that tuios starts in the main checkout of `app`, or in a git
+worktree of it, starts with no trust question. This holds for `start-agent`,
+`new-worktree` and `fan`. The Inbox offers the same on the first agent that
+asks: <kbd>a</kbd> trusts this folder, and <kbd>E</kbd> trusts all work folders
+of the repository and answers the prompt. The settings page lists and removes
+repositories under **Daemon**, **Trusted repositories**.
+
+| Harness | How the folder starts trusted |
+| --- | --- |
+| Codex | An option for this launch: `-c projects={"PATH"={trust_level="trusted"}}` |
+| Antigravity | An option for this launch: `--settings` with `trustedWorkspaces` |
+| Claude Code | It has no option for this. tuios answers the trust question once, in the pane that it started. |
+
+tuios does not write to the files of a harness for this. Claude Code keeps the
+answer in its own files, as it does when the person answers. When a harness
+asks although it got the option, tuios answers the question once.
+
+- Only the person changes the list. A pane, a hook, a plugin and a machine that
+  connects over a link cannot.
+- tuios resolves symbolic links first. The folder, the repository and its git
+  folder must belong to the user, and no other user can write in them.
+- Git must list the folder as a worktree of the repository, and the folder must
+  point back to it. A folder that only claims to belong is not covered.
+- A clone is a repository of its own, also a local clone. It asks until the
+  person trusts it.
+- It covers folder trust only. The harness still asks about hooks, tool calls
+  and the sandbox.
+- An agent that the person starts by hand in a shell is not covered. Its prompt
+  shows in the Inbox.
+- Each use goes into the agent log of the pane and into the daemon log.
 
 ### A pane's own tree
 

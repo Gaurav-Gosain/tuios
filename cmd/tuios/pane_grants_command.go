@@ -129,11 +129,15 @@ func runPaneGrants(jsonOutput bool) error {
 		DefaultGrants []string `json:"default_grants"`
 		RestartNeeded bool     `json:"restart_needed"`
 		WidenedNote   string   `json:"widened_note"`
+		LeadAnswers   []string `json:"lead_answers"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	fmt.Print(describePaneGrants(res.Pane, res.Window, res.Session, res.Grants, res.Explicit, res.Mode, res.DefaultGrants))
+	if len(res.LeadAnswers) > 0 {
+		fmt.Printf("It %s.\n", leadAnswerWords(res.LeadAnswers))
+	}
 	if res.RestartNeeded {
 		fmt.Println(restartNeededNote)
 	}
