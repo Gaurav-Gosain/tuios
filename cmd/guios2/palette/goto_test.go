@@ -126,7 +126,7 @@ func TestGotoRenameAndCloseTwice(t *testing.T) {
 	if r.gt.Open.Peek() || r.asker.Shown.Peek() == nil {
 		t.Fatal("Ctrl+R did not ask for a name")
 	}
-	r.tt.Key(ui.Ctrl, ui.KeyA)
+	r.tt.Key(ui.Cmd, ui.KeyA)
 	r.tt.Type("api")
 	r.tt.Key(0, ui.KeyEnter)
 	r.tt.Frame()
