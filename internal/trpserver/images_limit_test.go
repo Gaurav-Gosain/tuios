@@ -7,11 +7,14 @@ import (
 	"testing"
 
 	"tuios.dev/trp/session"
+
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
-func limitAttachment(panes ...string) *attachment {
+func limitAttachment(memory *trplink.Budget, panes ...string) *attachment {
 	a := &attachment{cs: &clientSession{s: &Server{cfg: Config{Logf: func(string, ...any) {}}}},
 		rings: map[string]*session.OutputRing{}, cuts: map[string]*imageCut{}, views: map[string]*paneView{}}
+	a.images.memory = memory
 	for _, p := range panes {
 		r := session.NewOutputRing(256 << 10)
 		r.Dropped = a.images.drop
@@ -52,7 +55,7 @@ func TestImageKeysAreBounded(t *testing.T) {
 // references must have a limit of their own, also with no text between them.
 func TestRepeatedImageKeepsFewReferences(t *testing.T) {
 	for _, text := range []string{"", "\x1b[u"} {
-		a := limitAttachment("p")
+		a := limitAttachment(nil, "p")
 		apc := append(imageCommand("a=T,f=32,s=64,v=64", 7, MinImage), text...)
 		most := 0
 		for range MaxPaneImages + MaxPaneImages/2 {
@@ -65,5 +68,36 @@ func TestRepeatedImageKeepsFewReferences(t *testing.T) {
 		if a.images.refs("p") == 0 {
 			t.Errorf("text %q: the newest image is not held", text)
 		}
+	}
+}
+
+// TestAttachesShareImageMemory: every attach of one key takes its images, its
+// references and its half-read images from the memory of the key, leaves room
+// for the attach itself, and gives everything back when it ends.
+func TestAttachesShareImageMemory(t *testing.T) {
+	const limit = 8 << 20
+	memory := trplink.NewBudget(limit)
+	var all []*attachment
+	for i := range 8 {
+		a := limitAttachment(memory, "p", "half")
+		all = append(all, a)
+		for j := range 8 {
+			a.cutImages("p", imageCommand("a=T,f=32", byte(8*i+j), 512<<10))
+		}
+		half := imageCommand("a=T,f=32", 1, 4<<20)
+		a.cutImages("half", half[:len(half)-2])
+		if used := memory.Used(); used > limit*3/4 {
+			t.Fatalf("after %d attaches the images use %d bytes of %d", i+1, used, limit)
+		}
+	}
+	if memory.Used() < limit/4 {
+		t.Fatalf("the images use %d bytes, so the test shows no limit", memory.Used())
+	}
+	for _, a := range all {
+		a.images.close()
+		a.cutImages("p", imageCommand("a=T,f=32", 200, 64<<10))
+	}
+	if used := memory.Used(); used != 0 {
+		t.Fatalf("%d bytes are still taken after every attach ended", used)
 	}
 }
