@@ -91,6 +91,15 @@ func nextNamed(t *testing.T, states <-chan *session.SessionState, name string) (
 	}
 }
 
+// pushAndWait returns when the daemon holds everything the rig pushed. A push
+// does not wait for the daemon, and an attach on another connection can pass it.
+func pushAndWait(t *testing.T, r *rig, states <-chan *session.SessionState) {
+	t.Helper()
+	r.win(0).CustomName = "ready"
+	r.m.SyncStateToDaemon()
+	nextNamed(t, states, "ready")
+}
+
 func stateFills(m *OS, st *session.SessionState) bool {
 	rects := make([]layout.Rect, 0, len(st.Windows))
 	for _, w := range st.Windows {
@@ -129,14 +138,13 @@ func TestArrivingClientSendsOnlyAChangedLayout(t *testing.T) {
 				if tc.broken {
 					shiftPane(r)
 				}
-				r.win(0).CustomName = "ready"
-				r.m.SyncStateToDaemon()
+				states := watchStates(t, r.session)
+				pushAndWait(t, r, states)
 
 				first := arrive(t, r.session, holderCols, holderRows, true)
 				if got := first.LayoutModeName(); got != mode {
 					t.Fatalf("the session is in %s, want %s", got, mode)
 				}
-				states := watchStates(t, r.session)
 
 				m := arrive(t, r.session, holderCols, holderRows, tc.viewOnly)
 				if m.tiledLayoutStale() {
@@ -174,6 +182,7 @@ func TestTwoSizesSettleOnOneLayout(t *testing.T) {
 			r.tile()
 			r.m.SyncStateToDaemon()
 			shiftPane(r)
+			pushAndWait(t, r, watchStates(t, r.session))
 			_ = r.client.Close()
 
 			large := arrive(t, r.session, holderCols, holderRows, false)
