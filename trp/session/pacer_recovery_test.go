@@ -72,3 +72,29 @@ func TestPacerShortBufferDrops(t *testing.T) {
 		}
 	})
 }
+
+func TestPacerSequentialFiles(t *testing.T) {
+	inBubble(t, func(t *testing.T, _ context.Context) {
+		l := newSimLink(20, 50*ms, 200*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		payload := make([]byte, 16<<10)
+		start := time.Now()
+		for range 60 {
+			s := PaceStream(&simStream{c: c}, p)
+			if _, err := s.Write(payload[:16]); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(l.base + l.wait(time.Now())) // Wait for the peer to accept the offer.
+			if _, err := s.Write(payload); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(l.base + l.wait(time.Now()))
+		}
+		// Allow one round trip of pacing over all the files.
+		wire := 60 * (2*l.base + time.Duration(float64(len(payload))/l.rate*float64(time.Second)))
+		if elapsed := time.Since(start); elapsed > wire+l.base {
+			t.Errorf("60 files took %v, want at most %v", elapsed, wire+l.base)
+		}
+	})
+}

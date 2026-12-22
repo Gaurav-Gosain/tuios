@@ -393,6 +393,11 @@ func (p *pace) take(now time.Time, n int) time.Duration {
 	p.tokens += max(now.Sub(p.last), 0).Seconds() * p.rate
 	p.last = now
 	burst := max(p.rate*pacerBurst.Seconds(), min(pacerMinBurst, 4*p.rate*pacerBurst.Seconds()), 2*pacerPacket)
+	// Let small writes use credit saved while the peer accepts a file.
+	// A large write already waiting when the path resets keeps the normal cap.
+	if p.start && !p.drain.on && n <= pacerPacket {
+		burst = max(burst, pacerMinBurst)
+	}
 	p.tokens = min(p.tokens, burst)
 	if need := min(float64(n), burst); p.tokens < need {
 		p.round.held = true
