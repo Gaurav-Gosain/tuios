@@ -2,6 +2,7 @@ package phone
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -178,6 +179,7 @@ type stageState struct {
 	err                       string
 	at                        time.Time
 	titles                    map[string]string
+	names                     map[int]string
 	gen                       int
 	workspace                 int
 	tabs                      []int
@@ -194,6 +196,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 	workspace := st.workspace
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
+		names := a.workspaceNames(r)
 		groups := map[int][]dc.WindowRow{}
 		var tabs []int
 		for _, w := range ws {
@@ -226,7 +229,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 				return
 			}
 			st.tree, st.save = tree, save
-			st.workspace, st.tabs = workspace, tabs
+			st.workspace, st.tabs, st.names = workspace, tabs, names
 			st.err = ""
 			if err != nil {
 				st.err = err.Error()
@@ -243,6 +246,22 @@ func (a *App) loadStage(r Route, st *stageState) {
 		}
 		a.redraw()
 	}()
+}
+
+func (a *App) workspaceNames(r Route) map[int]string {
+	var info struct {
+		Names map[string]string `json:"workspace_names"`
+	}
+	names := map[int]string{}
+	if a.B.Call(r.Machine, "session-info", map[string]any{"session": r.Session}, &info) != nil {
+		return names
+	}
+	for k, v := range info.Names {
+		if n, err := strconv.Atoi(k); err == nil && v != "" {
+			names[n] = v
+		}
+	}
+	return names
 }
 
 func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, error) {
@@ -283,8 +302,12 @@ func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
 	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(44).Shrink(0).Margin(0, 0, 8, 0).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			for _, id := range st.tabs {
-				label := "Workspace " + itoa(id)
-				b := paneTab(c.Key(label), s, label, id == st.workspace)
+				key := "Workspace " + itoa(id)
+				label := key
+				if n := st.names[id]; n != "" {
+					label = n
+				}
+				b := paneTab(c.Key(key), s, label, id == st.workspace)
 				b.Children(func() { s.Txt(c, label, fontNav, s.Text) })
 				if b.Clicked() && id != st.workspace {
 					a.focusStage(st.selected[id])
