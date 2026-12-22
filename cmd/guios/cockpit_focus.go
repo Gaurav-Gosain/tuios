@@ -392,7 +392,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 	openAbove := compact && (ck.focusW == 0 || ck.focusW >= 340) && ag.Window != "" && a.ckCardOpensPane(it)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
-	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
+	card := ui.Column(c.Key("approval")).Shrink(0).Margin(1, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
 	commandPad := float32(12)
 	if compact {
 		card.Padding(12, 24).Gap(6)

@@ -524,12 +524,14 @@ func filmClock(ms int64) string {
 	return itoa(int(m)) + ":" + two(s)
 }
 
-func (a *App) lookBar(c *ui.Context, pal *palette, fv *fileView) {
+func (a *App) lookBar(c *ui.Context, pal *palette, fv *fileView, width float32) {
 	l := fv.look
 	if l == nil || !l.detected {
 		return
 	}
 	vs := l.views()
+	meta := a.lookMeta(fv)
+	stacked := width < 340 && meta != ""
 	ui.Row(c.Key("look-bar")).Height(32).Shrink(0).Padding(0, 12, 0, 12).Gap(2).AlignItems(ui.Center).Children(func() {
 		for i, v := range vs {
 			name := l.viewName(v)
@@ -550,10 +552,13 @@ func (a *App) lookBar(c *ui.Context, pal *palette, fv *fileView) {
 			}
 		}
 		ui.Box(c).Grow(1).MinWidth(8)
-		if meta := a.lookMeta(fv); meta != "" {
+		if !stacked && meta != "" {
 			ui.Text(c, meta).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).Tooltip(meta)
 		}
 	})
+	if stacked {
+		ui.Text(c, meta).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Padding(0, 12, 4, 12).Shrink(0)
+	}
 }
 
 func (a *App) lookHints(c *ui.Context, pal *palette, l *fileLook) {

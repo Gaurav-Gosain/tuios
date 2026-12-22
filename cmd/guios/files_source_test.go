@@ -49,3 +49,19 @@ func TestReopenedSourceReadsDisk(t *testing.T) {
 		t.Fatal("reopened preview skipped the read")
 	}
 }
+
+func TestReopenedSourceNarrowMeta(t *testing.T) {
+	a := paletteTestApp()
+	l := &fileLook{detected: true, kind: preview.Markdown, view: 1, size: 12345}
+	fv := &fileView{look: l, rel: "orders.md", pane: "p1"}
+	showFileText(fv, "# Orders\nExport\n")
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() { a.fileViewer(c, paletteFor(c), &a.st.Sessions[0], fv, 268) })
+	}, 268, 300)
+	tt.Frame()
+	source, ok := tt.Find(locales.LookViewSource())
+	meta, found := tt.Find(a.lookMeta(fv))
+	if !ok || !found || meta.Y < source.Y+source.H {
+		t.Errorf("source %v metadata %v", source, meta)
+	}
+}

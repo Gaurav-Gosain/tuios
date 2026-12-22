@@ -426,7 +426,7 @@ func (a *App) browserError(c *ui.Context, pal *palette, e *webEntry) {
 		if button(c, "retry", locales.CommonTryAgain(), "", false, pal) {
 			e.load(e.url)
 		}
-		iconButton(c, "dismiss", closeIcon, locales.FindClose(), pal, func() { e.err = "" })
+		iconButton(c, "dismiss", closeIcon, locales.CommonClose(), pal, func() { e.err = "" })
 	})
 }
 

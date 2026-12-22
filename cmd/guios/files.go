@@ -476,7 +476,7 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 			iconButton(c, "open", openFileIcon, locales.ChangesOpenFile(), pal, func() { a.openPath(full) })
 		}
 	})
-	a.lookBar(c, pal, fv)
+	a.lookBar(c, pal, fv, width)
 	text := l == nil || l.wantsText()
 	a.refreshFile(fv, h, stamp, working, editing)
 	if l != nil && !text {
