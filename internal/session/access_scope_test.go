@@ -243,8 +243,8 @@ func TestAnOfferThatFindsNoPlaceSaysSo(t *testing.T) {
 	}
 	f.d.access.held.Store(accessMaxOpen)
 	f.d.access.mu.Unlock()
-	f.d.childPromptLook(f.window)
-	f.d.childPromptLook(f.window)
+	f.d.childWaitLook(f.window)
+	f.d.childWaitLook(f.window)
 	if n := f.mailTo(f.lead, "tuios could not ask the person for you"); n != 1 {
 		t.Errorf("the lead got %d messages that tuios could not ask, want 1", n)
 	}

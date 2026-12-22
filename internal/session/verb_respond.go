@@ -533,6 +533,12 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if byPane != "" {
 		out["by_pane"] = byPane
 	}
+	if now.AgentState == AgentStateNeedsInput && settledBy == respondSettledPrompt {
+		d.childWaits.again(w.ID)
+		if now.AgentLink != nil {
+			go d.childWaitLook(w.ID)
+		}
+	}
 	return out, nil
 }
 

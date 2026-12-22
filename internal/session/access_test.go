@@ -303,9 +303,9 @@ func TestOnlyTheDialogAnswersAnAccessRequest(t *testing.T) {
 // passes and this fails.
 func TestALeadIsOfferedOnlyThePromptsThatWait(t *testing.T) {
 	f := newAccessFixture(t)
-	f.d.childPromptLook(f.window)
+	f.d.childWaitLook(f.window)
 	f.until("the offer opens", func() bool { return f.entry(f.lead, LeadAnswerStartup) != nil })
-	f.d.childPromptLook(f.window)
+	f.d.childWaitLook(f.window)
 	open := slices.DeleteFunc(f.entries(), func(e AccessEntry) bool { return e.State != AccessOpen })
 	if len(open) != 1 {
 		t.Fatalf("%d requests are open, want 1: %+v", len(open), open)

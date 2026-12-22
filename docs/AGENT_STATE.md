@@ -6280,6 +6280,14 @@ prompt whose rule does not say stays the person's.
 - Each answer goes into the agent log of the child, and into the Inbox as mail
   that says who answered, what the prompt said and which option was chosen.
 
+The lead hears of each prompt of its agents at once, in one message. For a
+prompt that it may answer, the message has the text, the choices and the exact
+command. The Inbox shows the item as "With the parent agent" for 10 minutes, and
+does not count it or alert on it. After that it is yours again. For any other
+prompt, the lead gets one line that says what you press, and the item is yours
+at once. When a risk rule matched the call, the lead can only deny it, so the
+item is yours too.
+
 It is saved with the pane, so a restored lead keeps it. `tuios pane-grants` in
 the lead's pane and `tuios list-windows --json` show it.
 

@@ -63,10 +63,14 @@ func (d *Daemon) SetChildQuestionsToParent(on bool) {
 	a.armParentLocked()
 }
 
-func (a *attentionStore) parentHoldUntilLocked(key string) int64 {
-	if cur := a.openOrSnoozedLocked(key); cur != nil && cur.Kind == AttentionQuestion {
+func (a *attentionStore) parentHoldUntilLocked(kind, key string) int64 {
+	if cur := a.openOrSnoozedLocked(key); cur != nil && cur.Kind == kind {
 		return cur.WithParentUntil
 	}
+	return a.parentHoldEndLocked()
+}
+
+func (a *attentionStore) parentHoldEndLocked() int64 {
 	hold := a.parentHold
 	if hold <= 0 {
 		hold = childQuestionHoldFor()
@@ -133,6 +137,28 @@ func (a *attentionStore) releaseParentHold(sessionName, window string) {
 	}
 	a.releaseParentLocked(a.items[id])
 	a.armParentLocked()
+}
+
+func (a *attentionStore) holdForLead(sessionName, window string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[attentionKey(AttentionQuestion, sessionName, window, 0)]
+	if !ok || a.items[id].RequestID != "" {
+		return false
+	}
+	it := a.items[id]
+	if it.WithParentUntil != 0 {
+		return true
+	}
+	a.rev++
+	it.WithParentUntil, it.Seq = a.parentHoldEndLocked(), a.rev
+	a.publish(attentionEvent(AttentionUpdated, *it))
+	a.changedLocked()
+	a.armParentLocked()
+	return true
 }
 
 func (a *attentionStore) releaseChildrenOfLocked(window string) {

@@ -23502,3 +23502,20 @@ Repeat from `e2e/tui`:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASlowCopy|^TestHostsTestSaysWhy' .`.
+## The lead of a waiting worker
+
+`TestALeadHearsOfItsWorkersPromptFirst` starts a lead (the Antigravity
+stand-in) and a worker that stops on two commands, one after the other. The lead
+takes each question with the command that answers it. The unit tests are in
+`internal/session/child_waits_test.go`.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The message waits as other mail does | the call of `hurryMailWake` is cut | "the lead heard of the prompt after 5.314125016s" | **caught** |
+| A changed prompt is not looked at | `noteChildWaitEvent` ignores a changed detail, and `noteChildScreen` does nothing | the second question: "the agent took its prompts" | **caught** |
+| Only the changed detail is ignored | the call in `daemon.go` is cut | passes: the look at the screen finds the second prompt too | not caught, two paths |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHears' .`.

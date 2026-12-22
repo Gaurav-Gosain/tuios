@@ -1398,7 +1398,8 @@ once, and you end your turn. When the child finishes, tuios sends its answer
 to you as mail from the child, with the subject `Delegated task done: ROLE`.
 The mail wake then types the mail into your pane once you are at rest. A
 question the child stops on comes as mail too. An approval stays in the Inbox,
-unless you let the parent answer it with [`tuios set-lead-answers`](#tuios-set-lead-answers).
+and the parent gets one line that says so, unless you let the parent answer it
+with [`tuios set-lead-answers`](#tuios-set-lead-answers).
 
 `--wait` returns the outcome instead, at most `10m`: `done`, `errored`,
 `question`, `approval` or `timeout`. The end of the wait does not stop the

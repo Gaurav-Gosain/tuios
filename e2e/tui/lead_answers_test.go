@@ -38,7 +38,7 @@ exec sleep 600
 //   - respond could succeed without the key reaching the worker: the worker
 //     prints the key it read.
 //
-// NEGATIVE CONTROL: with setLeadOffer not called from childPromptRouted, the
+// NEGATIVE CONTROL: with setLeadOffer not called from childWaitRouted, the
 // card has no offer and the wait for it fails.
 func TestTheInboxLetsALeadAnswerAStartupPrompt(t *testing.T) {
 	f := newChildBoundsFixture(t, "", map[string]string{"trust.sh": childTrustReadsAnswer})

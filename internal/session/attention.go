@@ -315,11 +315,12 @@ type attentionStore struct {
 	now           func() time.Time
 	beforeRestore func()
 
-	parentFirst atomic.Bool
-	parentTimer *time.Timer
-	parentAt    int64
-	parentGen   uint64
-	parentHold  time.Duration
+	parentFirst   atomic.Bool
+	leadMayAnswer func(window string) bool
+	parentTimer   *time.Timer
+	parentAt      int64
+	parentGen     uint64
+	parentHold    time.Duration
 
 	risk atomic.Pointer[riskSet]
 }
@@ -437,6 +438,9 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 		}
 		if next.TrustOffer == nil && next.Kind == cur.Kind && next.Summary == cur.Summary {
 			next.TrustOffer = cur.TrustOffer
+		}
+		if next.RequestID != "" {
+			next.WithParentUntil = 0
 		}
 		if attentionSame(*cur, next) {
 			return
@@ -644,8 +648,12 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 			it.Risk = risk.Names(a.riskOfLine(ev.hookMessage, ev.hookRoot, ev.hookRunDir))
 		}
 		it.Summary = attentionText(ev.hookMessage, attentionMaxSummary)
-		if it.Kind == AttentionQuestion && ev.link.asksParent && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load() {
-			it.WithParentUntil = a.parentHoldUntilLocked(attentionKey(AttentionQuestion, sessionName, ev.Window, 0))
+		toLead := it.Kind == AttentionQuestion && ev.link.asksParent && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load()
+		if it.Kind == AttentionApproval && ev.link.linked && a.leadMayAnswer != nil {
+			toLead = a.leadMayAnswer(ev.link.parent.Window)
+		}
+		if toLead {
+			it.WithParentUntil = a.parentHoldUntilLocked(it.Kind, attentionKey(it.Kind, sessionName, ev.Window, 0))
 		}
 		a.upsertLocked(it)
 		if it.WithParentUntil != 0 {

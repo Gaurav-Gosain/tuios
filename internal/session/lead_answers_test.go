@@ -247,7 +247,7 @@ func TestTheInboxOffersTheLeadForAStartupPrompt(t *testing.T) {
 		return ""
 	}
 	f := newLeadFixture(t, "codex", "trust")
-	f.d.childPromptLook(f.window)
+	f.d.childWaitLook(f.window)
 	w, _ := findWindowState(f.sess.GetState(), f.lead)
 	if got := offer(f); got == "" || got != windowNameOrID(w) {
 		t.Fatalf("the item offers %q, want the lead's name", got)
@@ -260,7 +260,7 @@ func TestTheInboxOffersTheLeadForAStartupPrompt(t *testing.T) {
 	}
 
 	g := newLeadFixture(t, "claude-code", "tool")
-	g.d.childPromptLook(g.window)
+	g.d.childWaitLook(g.window)
 	if got := offer(g); got != "" {
 		t.Errorf("a tool call offers %q", got)
 	}

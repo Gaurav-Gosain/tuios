@@ -57,7 +57,7 @@ func TestALeadOfferKeepsTheTitleOutOfTheText(t *testing.T) {
 		return windowLabelOf(w) == lie
 	})
 
-	f.d.childPromptLook(f.window)
+	f.d.childWaitLook(f.window)
 	f.until("the offer opens", func() bool { return f.offer() != nil })
 	it := f.offer()
 	if it.Name != lie || !strings.HasSuffix(it.Access.Who, "pane "+shortWindowID(f.lead)) {
@@ -153,9 +153,9 @@ func TestAnAnswerCoversThePromptsThatThePersonSaw(t *testing.T) {
 		return func() bool { it := f.offer(); return it != nil && len(it.Access.Agents) == n }
 	}
 	b := f.waitingChild("b")
-	f.d.childPromptLook(a)
+	f.d.childWaitLook(a)
 	f.until("the offer opens for a", covers(1))
-	f.d.childPromptLook(b)
+	f.d.childWaitLook(b)
 	f.until("the offer covers a and b", covers(2))
 	seen := *f.offer()
 
@@ -164,7 +164,7 @@ func TestAnAnswerCoversThePromptsThatThePersonSaw(t *testing.T) {
 	}
 	f.until("the offer covers b only", covers(1))
 	c := f.waitingChild("c")
-	f.d.childPromptLook(c)
+	f.d.childWaitLook(c)
 	f.until("the offer covers b and c", covers(2))
 	now := *f.offer()
 	if now.RequestID != seen.RequestID || !slices.Equal(now.Options, seen.Options) || !slices.Equal(now.Access.Meaning, seen.Access.Meaning) {

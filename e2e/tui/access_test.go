@@ -51,7 +51,7 @@ func accessListed(t *testing.T, base string) string {
 // lead" lets the lead's own answer reach its worker. Removing it in the access
 // list takes it away again.
 //
-// NEGATIVE CONTROL: with offerLeadAccess not called from childPromptRouted,
+// NEGATIVE CONTROL: with offerLeadAccess not called from childWaitRouted,
 // no message shows.
 func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 	f := newChildBoundsFixture(t, "", map[string]string{"trust.sh": childTrustReadsAnswer})

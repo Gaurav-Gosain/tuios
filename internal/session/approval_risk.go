@@ -290,6 +290,10 @@ func (d *Daemon) respondRiskRefusal(sess *Session, window string, prompt harness
 	return nil
 }
 
+func (d *Daemon) leadMayOnlyDeny(sess *Session, w WindowState, prompt harness.Prompt) bool {
+	return !d.approvalPolicy().PanesMayAllow && (len(d.attention.riskOn(sess.Name(), w.ID)) > 0 || len(d.promptRisk(sess, w, prompt)) > 0)
+}
+
 func (d *Daemon) promptRisk(sess *Session, w WindowState, prompt harness.Prompt) []string {
 	st := sess.GetState()
 	root := sess.windowApprovalRoot(managedWorktreePath(st.Worktree), w.ID, w.AgentSessionID)

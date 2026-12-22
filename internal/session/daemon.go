@@ -193,12 +193,10 @@ type Daemon struct {
 
 	bundles bundleStore
 
-	queue     agentQueues
-	mailWake  mailWaker
-	delegates delegates
-	childAsks childAskTable
-	leadAsks  childAskTable
-	fullAsks  childAskTable
+	queue      agentQueues
+	mailWake   mailWaker
+	delegates  delegates
+	childWaits childWaitTable
 
 	trustedRepos trustedRepoStore
 	access       accessStore
@@ -812,6 +810,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.dirEnvSource.Store(&dirEnvSource)
 	d.SetDisplay(cfg.Display)
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
+	d.attention.leadMayAnswer = func(window string) bool { return d.manager.grants.leadOf(window) != 0 }
 	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
 	d.awake.push = d.broadcastKeepAwake
 	d.portWatch.publish = d.broadcastPortSeen
@@ -1001,7 +1000,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 				}
 				reg := d.agentMatcher.registry
 				if reg != nil {
-					ptyID := ev.PTYID
+					ptyID, window := ev.PTYID, ev.Window
 					if !pty.hasScreenLook() {
 						pty.setScreenLook(func() {
 							if n, ok := pty.takeAgentNotify(); ok {
@@ -1009,6 +1008,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 							}
 							s.readTranscriptOnOutput(ptyID)
 							s.scanPaneForAgent(ptyID, reg)
+							d.noteChildScreen(window)
 							if d.agentDetectInterval > 0 {
 								s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
 							}
@@ -1043,6 +1043,9 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		if ev.Type == eventCompletionSeen || ev.Type == eventAttentionDetail || ev.Type == eventPaneFocused {
 			d.attention.noteSessionEvent(name, ev)
+			if ev.Type == eventAttentionDetail {
+				d.noteChildWaitEvent(ev)
+			}
 			if ev.Type == eventCompletionSeen {
 				d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "seen"})
 			}
@@ -1097,8 +1100,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
-		d.noteChildQuestionEvent(ev)
-		d.noteChildPromptEvent(ev)
+		d.noteChildWaitEvent(ev)
 		d.noteAccessEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,

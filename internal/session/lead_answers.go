@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -312,97 +311,6 @@ func windowNameOrID(w WindowState) string {
 	return shortWindowID(w.ID)
 }
 
-func (d *Daemon) noteChildPromptEvent(ev SessionEvent) {
-	if ev.Type == EventWindowClosed {
-		d.leadAsks.forget(ev.Window)
-		d.fullAsks.forget(ev.Window)
-		d.leadMailMu.Lock()
-		delete(d.leadMail, ev.Window)
-		d.leadMailMu.Unlock()
-		d.trustedRepos.windowClosed(ev.Window)
-		return
-	}
-	if ev.Type == EventAgentState && ev.State == AgentStateNeedsInput.Name() {
-		go func() {
-			if !d.trustPromptLook(ev.Window) && ev.link.linked {
-				d.childPromptLook(ev.Window)
-			}
-		}()
-	}
-}
-
-const (
-	childLookTries = 6
-	childLookEvery = 250 * time.Millisecond
-)
-
-func (d *Daemon) childPromptLook(window string) {
-	for range childLookTries {
-		if d.childPromptRouted(window) {
-			return
-		}
-		select {
-		case <-d.ctx.Done():
-			return
-		case <-time.After(childLookEvery):
-		}
-	}
-}
-
-func (d *Daemon) childPromptRouted(window string) bool {
-	sess := d.sessionHoldingWindow(window)
-	if sess == nil {
-		return true
-	}
-	w, ok := findWindowState(sess.GetState(), window)
-	if !ok || w.AgentLink == nil || w.StartedBy == nil || w.AgentState != AgentStateNeedsInput {
-		return true
-	}
-	look, verr := d.lookAtPrompt(sess, window)
-	if verr != nil || !look.found {
-		return verr != nil
-	}
-	kind := leadKindOf(look.prompt)
-	if kind == 0 || !look.prompt.Answerable() {
-		return true
-	}
-	lead := *w.StartedBy
-	leadSess := d.sessionHoldingWindow(lead.Window)
-	if leadSess == nil {
-		return true
-	}
-	lw, ok := findWindowState(leadSess.GetState(), lead.Window)
-	if !ok {
-		return true
-	}
-	if d.manager.grants.leadOf(lead.Window)&kind == 0 && !d.access.mayAnswerOnce(lead.Window, window, look.id) {
-		if kind != leadStartup {
-			return true
-		}
-		if !d.attention.setLeadOffer(sess.Name(), window, windowNameOrID(lw)) {
-			return false
-		}
-		if verr := d.offerLeadAccess(lw, window, look.id); verr != nil && d.fullAsks.first(window, w.AgentStateAt) {
-			LogError("tuios could not ask the person if agent %s may answer its child %s: %s", shortWindowID(lw.ID), shortWindowID(window), verr.Message)
-			d.mailParent(lead, "", sess, w, "tuios could not ask the person for you", "The agent in pane "+shortWindowID(window)+
-				" waits on a startup question. Too many requests for access wait for the person, so tuios did not ask if you may answer it. "+
-				"tuios asks when a place is free. Tell the person that the agent waits.", "", "")
-		}
-		return true
-	}
-	offered := d.attention.setLeadOffer(sess.Name(), window, "")
-	if d.leadAsks.first(window, w.AgentStateAt) {
-		lines := make([]string, len(look.prompt.Lines))
-		for i, l := range look.prompt.Lines {
-			lines[i] = printableLine(l)
-		}
-		body := strings.Join(lines, "\n") + "\n\n[tuios: the person lets you answer this. Read it with tuios peek-prompt " + paneArgs(sess, window) +
-			", then run tuios respond " + paneArgs(sess, window) + " --prompt-id ID approve, or deny. The person sees each answer.]"
-		d.mailParent(lead, "", sess, w, "Your agent "+windowNameOrID(w)+" waits on a prompt", body, "", "")
-	}
-	return offered
-}
-
 func (a *attentionStore) setLeadOffer(sessionName, window, lead string) bool {
 	if a == nil {
 		return true
@@ -428,7 +336,7 @@ func (d *Daemon) routeChildPromptsOf(lead string) {
 	for _, sess := range d.manager.AllSessions() {
 		for _, w := range sess.GetState().Windows {
 			if isOwnChild(lead, w) && w.AgentState == AgentStateNeedsInput {
-				go d.childPromptLook(w.ID)
+				go d.childWaitLook(w.ID)
 			}
 		}
 	}

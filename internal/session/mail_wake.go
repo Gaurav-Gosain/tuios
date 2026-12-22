@@ -136,6 +136,23 @@ func (d *Daemon) noteMailSentAs(session, window string, id uint64, origin queueO
 	w.armLocked(d, window, p)
 }
 
+const childWaitGap = 5 * time.Second
+
+func (d *Daemon) hurryMailWake(window string) {
+	w := &d.mailWake
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.panes[window]
+	if p == nil || p.timer == nil {
+		return
+	}
+	wait := time.Duration(0)
+	if last, ok := w.recent[window]; ok {
+		wait = max(min(childWaitGap, w.gapFor())-time.Since(last), 0)
+	}
+	p.timer.Reset(wait)
+}
+
 func (d *Daemon) noteMailWakeEvent(ev SessionEvent) {
 	w := &d.mailWake
 	if w.count.Load() == 0 {
