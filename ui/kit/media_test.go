@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -273,6 +274,76 @@ func TestAnimatedPNGDecodesEveryFrame(t *testing.T) {
 	}
 	if got := color.RGBAModel.Convert(c.frames[1].At(1, 1)); got != green {
 		t.Fatalf("second frame is %v, want green", got)
+	}
+}
+
+// TestClipTimingMatchesTheDecode reads the frame times from the file alone.
+// They must be the times a full decode gives, or the picture on screen and
+// the clock drift apart.
+func TestClipTimingMatchesTheDecode(t *testing.T) {
+	red, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}
+	gif := gifBytes(t, 5, 7)
+	for name, data := range map[string][]byte{
+		"gif": gif, "gif with no delay": gifBytes(t, 3, 0), "gif of one frame": gifBytes(t, 1, 5),
+		"apng": apng(t, red, green, red), "png": pngBytes(t, solid(4, 4, red)), "webp": webp2x2,
+	} {
+		want, err := decodeClip(data)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		im := &Image{Data: data}
+		if !im.config() {
+			t.Fatal(name, im.err)
+		}
+		if got := im.timing; got.animated() != want.animated() || want.animated() &&
+			(!slices.Equal(got.delays, want.delays) || got.loops != want.loops || got.total != want.total) {
+			t.Errorf("ASSERTION: %s: read %v, %d loops, want %v, %d loops", name, got.delays, got.loops, want.delays, want.loops)
+		}
+	}
+	for n := range gif {
+		gifDelays(gif[:n])
+	}
+}
+
+// TestPixelsHostDecodesNothingInDraw draws pictures and a viewer on a host
+// that shows pixels. Draw gives out the picture without a decode, and two
+// images of the same bytes share one key.
+func TestPixelsHostDecodesNothingInDraw(t *testing.T) {
+	f := viewerFrame(t, motion.Full)
+	data := gifBytes(t, 3, 10)
+	a, b := &Image{Data: data}, &Image{Data: slices.Clone(data)}
+	v := &ImageViewer{Data: pngBytes(t, grid(400, 300))}
+	a.Draw(f, cell.Rect{W: 10, H: 5})
+	b.Draw(f, cell.Rect{X: 12, W: 10, H: 5})
+	v.Draw(f, cell.Rect{X: 24, W: 30, H: 12})
+	if a.src.clip != nil || b.src.clip != nil || v.im.src.clip != nil || a.clip != nil || v.im.clip != nil {
+		t.Fatal("ASSERTION: Draw decoded a picture")
+	}
+	p := f.Pictures()
+	if len(p) < 3 || p[0].Key != p[1].Key {
+		t.Fatalf("ASSERTION: the same bytes got the keys %q and %q", p[0].Key, p[1].Key)
+	}
+	got, ok := p[0].Image.(interface{ RGBA() *image.RGBA })
+	if !ok || got.RGBA() == nil || a.src.clip == nil {
+		t.Fatal("ASSERTION: the host cannot load the picture")
+	}
+}
+
+// TestBrokenPictureShowsItsText draws a picture whose header is good and
+// whose pixels are cut. The host finds that out, and the next frame shows
+// the alternative text.
+func TestBrokenPictureShowsItsText(t *testing.T) {
+	f := viewerFrame(t, motion.Full)
+	data := pngBytes(t, grid(200, 100))
+	im := &Image{Data: data[:len(data)/2], Alt: "A grid"}
+	im.Draw(f, cell.Rect{W: 40, H: 10})
+	if got := f.Pictures()[0].Image.(interface{ RGBA() *image.RGBA }).RGBA(); got != nil {
+		t.Fatal("a cut picture decoded")
+	}
+	next(f, f.Now.Add(time.Second))
+	im.Draw(f, cell.Rect{W: 40, H: 10})
+	if len(f.Pictures()) != 0 || !strings.Contains(f.Buf.String(), "A grid") {
+		t.Fatalf("ASSERTION: %d pictures and the text:\n%s", len(f.Pictures()), f.Buf.String())
 	}
 }
 
