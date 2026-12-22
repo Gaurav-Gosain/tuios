@@ -32,3 +32,43 @@ func TestPacerIdleRestart(t *testing.T) {
 		}
 	})
 }
+
+func TestPacerLossNeedsDelay(t *testing.T) {
+	for _, delay := range []time.Duration{0, 4 * ms} {
+		t.Run(delay.String(), func(t *testing.T) {
+			inBubble(t, func(t *testing.T, _ context.Context) {
+				p := NewPacer(nil)
+				p.base, p.low, p.rate = 25*ms, 25*ms, 5e6
+				// A saturated round loses 10% of its packets. Even with the
+				// short queue the delay stays below the normal 5 ms target.
+				p.round = round{at: time.Now(), sent: 125000, held: true, min: p.base + delay, samples: 10, pkts: 100}
+				p.stats = transport.RTTStats{Sent: 200, Lost: 10}
+				time.Sleep(25 * ms)
+				p.step(time.Now())
+				p.round.min, p.round.samples = p.base, 10
+				time.Sleep(25 * ms)
+				p.step(time.Now())
+				if delay == 0 && (!p.start || p.cuts != 0 || p.knee != 0) {
+					t.Errorf("loss without a queue cut the rate: %+v", p.Stats())
+				}
+				if delay > 0 && (p.cuts != 1 || p.rate >= 5e6) {
+					t.Errorf("a short queue with drops did not cut the rate: %+v", p.Stats())
+				}
+			})
+		})
+	}
+}
+
+func TestPacerShortBufferDrops(t *testing.T) {
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(40, 25*ms, 4*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		simCopy(ctx, &simStream{c: c}, p, 64<<10)
+		time.Sleep(4 * time.Second)
+		r := simMeasure(l, 10*time.Second, c)
+		if c.RTTStats().Lost == 0 || p.Stats().Cuts == 0 || r.share < 0.8 {
+			t.Errorf("4 ms buffer: %d drops, %d cuts, %.1f%% share", c.RTTStats().Lost, p.Stats().Cuts, 100*r.share)
+		}
+	})
+}

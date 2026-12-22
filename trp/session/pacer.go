@@ -57,8 +57,8 @@ const (
 // A queue shows when even the lowest round trip of a round is more than the
 // target above the base delay of the path. One late sample is often noise, so
 // a round with fewer than pacerSamples samples needs a second such round.
-// Many lost packets show a queue too: a short buffer drops before the delay
-// gets that far.
+// A short buffer can drop packets at half the target. Loss alone can also
+// come from the radio, so it only lowers the threshold.
 //
 // The delay can be this lane's own queue, or it can belong to the path: a
 // longer route, a relay with jitter, the queue of another flow. A cut clears
@@ -473,7 +473,10 @@ func (p *pace) step(now time.Time) {
 		return
 	}
 	pkts, lost := p.stats.Sent-r.pkts, p.stats.Lost-r.lost
-	lossy := r.pkts > 0 && lost > 2 && float64(lost) > pacerLoss*float64(pkts)
+	// A short queue may empty between drops. Check the smoothed delay too.
+	// QUIC can retract a loss when a late ACK arrives.
+	lossy := r.pkts > 0 && p.stats.Lost > r.lost && lost > 2 && float64(lost) > pacerLoss*float64(pkts) &&
+		max(r.min, p.stats.Smoothed) > p.base+p.noise+target/2
 	p.next(now)
 	if r.samples == 0 {
 		return
@@ -491,7 +494,7 @@ func (p *pace) step(now time.Time) {
 	switch {
 	case used < 0.25 && r.stuck < elapsed/2:
 		p.queued = 0
-	case queued || lossy && limited:
+	case queued || lossy && r.held:
 		p.queued++
 		if r.samples < pacerSamples && p.queued < 2 {
 			return
