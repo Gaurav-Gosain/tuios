@@ -38,7 +38,7 @@ func acquireStartLock(socketPath string) (*os.File, error) {
 		if err == nil {
 			return f, nil
 		}
-		if !errors.Is(err, ErrDaemonStarting) || time.Now().After(end) {
+		if !errors.Is(err, ErrDaemonStarting) || time.Now().After(end) || isDaemonRunningAt(socketPath) {
 			_ = f.Close()
 			return nil, err
 		}

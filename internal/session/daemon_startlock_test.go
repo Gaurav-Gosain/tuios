@@ -3,6 +3,7 @@
 package session
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,5 +70,25 @@ func TestALookAtTheLockDoesNotStopADaemonThatStarts(t *testing.T) {
 	if second, err := acquireStartLock(sock); err == nil {
 		_ = second.Close()
 		t.Error("two daemons hold the start lock")
+	}
+}
+
+// TestAStartGivesUpBesideADaemonThatAnswers: a daemon that starts while another
+// one answers does not wait for the lock. If it did, it would take over when
+// that daemon stops, and a daemon would run after kill-server.
+func TestAStartGivesUpBesideADaemonThatAnswers(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "t.sock")
+	running, err := acquireStartLock(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(startLockWait/4, func() { _ = l.Close(); _ = running.Close() })
+	if late, err := acquireStartLock(sock); err == nil {
+		_ = late.Close()
+		t.Fatal("a second daemon waited for the first one to stop, and took its place")
 	}
 }

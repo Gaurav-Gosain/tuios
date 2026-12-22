@@ -1152,9 +1152,20 @@ func runKillDaemon(restart bool) error {
 
 const killServerTimeout = 10 * time.Second
 
+const lateDaemonLook = 250 * time.Millisecond
+
 func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
 	deadline := time.Now().Add(killServerTimeout)
-	err := session.WaitForDaemonShutdown(socketPath, killServerTimeout)
+	err := session.WaitForDaemonShutdown(socketPath, lateDaemonLook)
+	for errors.Is(err, session.ErrShutdownTimeout) && time.Now().Before(deadline) {
+		if late := session.LiveDaemonPID(socketPath); late > 0 && late != pid && ended() {
+			next := session.WatchProcess(late)
+			if killDaemonProcess(late, func() bool { return session.ProvedDaemon(socketPath, late) }) == nil {
+				pid, ended = late, next
+			}
+		}
+		err = session.WaitForDaemonShutdown(socketPath, lateDaemonLook)
+	}
 	for err == nil && !ended() && session.ProvedDaemon(socketPath, pid) {
 		if time.Now().After(deadline) {
 			err = session.ErrShutdownTimeout

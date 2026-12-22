@@ -54,6 +54,13 @@ func stopDaemon(pid int, socketPath string, proved func() bool) error {
 	return nil
 }
 
+func killDaemonProcess(pid int, proved func() bool) error {
+	if !proved() {
+		return errfmt.Errorf("the daemon (PID %d) ended before tuios could stop it", pid)
+	}
+	return stopevent.Request(session.DiagnoseDaemon().SocketPath)
+}
+
 func terminateDaemon(pid int) error {
 	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // a process id fits
 	if err != nil {
