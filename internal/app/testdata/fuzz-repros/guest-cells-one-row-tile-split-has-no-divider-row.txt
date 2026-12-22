@@ -1,0 +1,12 @@
+# seed 0 (fuzz input 382fd22ed4ab8e51). Nine panes under shared borders leave a
+# tile two rows high, and the ninth pane splits it. Two panes of one row and a
+# divider need three rows, so the divider covers the second pane. Not a pane
+# the rule can ask for cells: the region cannot hold them.
+shared-borders
+resize 206 30
+new-pane
+new-pane
+new-pane
+new-pane
+new-pane
+new-pane

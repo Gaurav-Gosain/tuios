@@ -1,0 +1,11 @@
+# seed 0 (fuzz input 426a150281e21579). The settings panel turns the right rail
+# on beside the left one. The frame appends the second rail's hits to the
+# first's, and the rule looked for all of them in the nav rows and the band of
+# the first rail. Not a product bug.
+chord ","
+key "right"
+overlay-close
+resize 60 20
+press 59 2 2
+chord "space"
+key "left"

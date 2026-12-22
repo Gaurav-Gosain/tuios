@@ -1,0 +1,5 @@
+# seed 0 (fuzz input 3a39526ff2cc8117). The leader D menu opens the cache stats
+# box over the panes. Not a product bug: the rule stood down only for the
+# overlays AnyOverlayOpen lists, and the cache stats box is not one of them.
+chord "D"
+key "c"

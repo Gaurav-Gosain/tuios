@@ -351,3 +351,50 @@ func TestFrameRulesWaitForAnimationsToLand(t *testing.T) {
 		t.Errorf("the landed frame breaks %s: %s", vs[0].Rule, vs[0].Detail)
 	}
 }
+
+// TestADividerIsExcusedOnlyBetweenOneRowTiles is the guard on the one-row
+// escape. Two tiles that touch without room for a divider are excused when both
+// are one row high. A divider painted over a taller pane is still a violation.
+func TestADividerIsExcusedOnlyBetweenOneRowTiles(t *testing.T) {
+	tile := func(y, h int) *terminal.Window {
+		w := &terminal.Window{Tiled: true}
+		w.X, w.Y, w.Width, w.Height = 10, y, 20, h
+		return w
+	}
+	for _, tc := range []struct {
+		name         string
+		above, below *terminal.Window
+		want         bool
+	}{
+		{"touching one-row tiles", tile(5, 1), tile(6, 1), true},
+		{"one-row tiles with a divider row", tile(5, 1), tile(7, 1), false},
+		{"a taller tile below", tile(5, 1), tile(6, 2), false},
+		{"a taller tile above", tile(4, 2), tile(6, 1), false},
+	} {
+		if got := noRowForTheDivider([]*terminal.Window{tc.above, tc.below}, tc.below); got != tc.want {
+			t.Errorf("%s: excused = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestTheSecondRailIsHeldToItsOwnBand checks that the split of the rail hits
+// drops none of them: a hit of the second rail outside that rail's band is a
+// violation, and one inside it is not.
+func TestTheSecondRailIsHeldToItsOwnBand(t *testing.T) {
+	m := gapTestOS(t, 1)
+	first := sidebarRowHit{X0: 0, X1: 3, Y0: 2, Y1: 3}
+	second := sidebarRowHit{X0: 150, X1: 160, Y0: 2, Y1: 3}
+	m.SidebarHits = []sidebarRowHit{first, second}
+	m.secondarySidebarHits = []sidebarRowHit{second}
+
+	own, other := railHits(m)
+	if len(own) != 1 || own[0] != first || len(other) != 1 || other[0] != second {
+		t.Fatalf("the hits split into %v and %v", own, other)
+	}
+	if bad := checkRailBand(m, other, 155, 5); len(bad) == 0 || bad[0].Rule != "rail-hit-band" {
+		t.Errorf("a hit outside the band is reported as %v, want rail-hit-band", bad)
+	}
+	if bad := checkRailBand(m, other, 150, 10); len(bad) > 0 && bad[0].Rule == "rail-hit-band" {
+		t.Errorf("a hit inside the band is reported as %v", bad)
+	}
+}

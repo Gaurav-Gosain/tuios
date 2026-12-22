@@ -1,0 +1,10 @@
+# seed 0 (fuzz input 679d2bf8c441838c). A zoomed pane is minimized, shared
+# borders turn on, and zooming another pane unzooms the minimized one: its
+# drawable grows by the border and its PTY is told at the next layout. Not a
+# product bug: the pane is off screen, and the resize carries a size its guest
+# did not have.
+zoom
+key "m"
+shared-borders
+zoom
+new-pane

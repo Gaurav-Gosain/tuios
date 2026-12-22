@@ -1,0 +1,12 @@
+# seed 0 (fuzz input f3efd3a44b855be4). The scrollback browser covers the frame,
+# the workspace changes under it, and a pane opens there. Not a product bug:
+# the rule did not know the browser.
+tick
+overlay-open 0
+guest "\x1b[110;13F"
+zoom
+guest "$ "
+press 0 0 1
+chord "s"
+workspace 0
+new-pane
