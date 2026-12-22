@@ -3,11 +3,13 @@
 package atspi
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/godbus/dbus/v5"
 
 	"github.com/Gaurav-Gosain/tuios/internal/a11y"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 type relation struct {
@@ -26,15 +28,37 @@ type cacheItem struct {
 }
 
 type call struct {
+	in  []any
 	out []any
 	fn  func(body []any) ([]any, error)
 }
 
-func (c call) Call(args ...any) ([]any, error) { return c.fn(args) }
-func (c call) NumArguments() int               { return 0 }
-func (c call) NumReturns() int                 { return len(c.out) }
-func (c call) ArgumentValue(int) any           { return nil }
-func (c call) ReturnValue(i int) any           { return c.out[i] }
+func (c call) Call(args ...any) (out []any, err error) {
+	if len(args) < len(c.in) {
+		return nil, dbus.ErrMsgInvalidArg
+	}
+	for i, want := range c.in {
+		if reflect.TypeOf(args[i]) != reflect.TypeOf(want) {
+			return nil, dbus.ErrMsgInvalidArg
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = nil, dbus.MakeFailedError(errfmt.Errorf("the call failed: %v", r))
+		}
+	}()
+	return c.fn(args)
+}
+
+func (c call) takes(in ...any) call {
+	c.in = in
+	return c
+}
+
+func (c call) NumArguments() int     { return 0 }
+func (c call) NumReturns() int       { return len(c.out) }
+func (c call) ArgumentValue(int) any { return nil }
+func (c call) ReturnValue(i int) any { return c.out[i] }
 
 func (c call) DecodeArguments(_ *dbus.Conn, _ string, _ *dbus.Message, body []any) ([]any, error) {
 	return body, nil
@@ -137,7 +161,7 @@ func (o object) accessible() table {
 				return ref{me(), "/org/a11y/atspi/null"}
 			}
 			return v.kids[i]
-		}),
+		}).takes(int32(0)),
 		"GetChildren":          ret(func([]any) any { return append([]ref{}, o.view().kids...) }),
 		"GetIndexInParent":     ret(func([]any) any { return o.view().index }),
 		"GetRelationSet":       ret(func([]any) any { return []relation{} }),
@@ -207,7 +231,7 @@ func (o object) text() table {
 			from, _ := body[0].(int32)
 			to, _ := body[1].(int32)
 			return span(runes(), from, to)
-		}),
+		}).takes(int32(0), int32(0)),
 		"GetCharacterAtOffset": ret(func(body []any) any {
 			r := runes()
 			off, _ := body[0].(int32)
@@ -215,9 +239,9 @@ func (o object) text() table {
 				return int32(0)
 			}
 			return int32(r[off])
-		}),
-		"GetStringAtOffset": {out: three, fn: at},
-		"GetTextAtOffset":   {out: three, fn: at},
+		}).takes(int32(0)),
+		"GetStringAtOffset": {in: []any{int32(0), uint32(0)}, out: three, fn: at},
+		"GetTextAtOffset":   {in: []any{int32(0), uint32(0)}, out: three, fn: at},
 		"GetCaretOffset":    ret(func([]any) any { return int32(o.view().node.Caret) }),
 		"SetCaretOffset":    ret(func([]any) any { return false }),
 		"GetNSelections":    ret(func([]any) any { return int32(0) }),
@@ -267,7 +291,7 @@ var propNames = map[string][]string{
 
 func (o object) properties() table {
 	return table{
-		"Get": {out: []any{dbus.Variant{}}, fn: func(body []any) ([]any, error) {
+		"Get": {in: []any{"", ""}, out: []any{dbus.Variant{}}, fn: func(body []any) ([]any, error) {
 			iface, _ := body[0].(string)
 			name, _ := body[1].(string)
 			v, ok := o.prop(iface, name)
@@ -285,8 +309,8 @@ func (o object) properties() table {
 				}
 			}
 			return out
-		}),
-		"Set": {fn: func(body []any) ([]any, error) {
+		}).takes(""),
+		"Set": {in: []any{"", "", dbus.Variant{}}, fn: func(body []any) ([]any, error) {
 			iface, _ := body[0].(string)
 			name, _ := body[1].(string)
 			if v, ok := body[2].(dbus.Variant); ok && iface == ifApp && name == "Id" {
