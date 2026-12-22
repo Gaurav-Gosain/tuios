@@ -9,8 +9,9 @@ import (
 )
 
 type reader struct {
-	b []byte
-	i int
+	b    []byte
+	i    int
+	tabs int
 }
 
 func (r *reader) byte() byte {
@@ -82,9 +83,10 @@ func fuzzTree(r *reader, depth int) *tml.Node {
 			n.Children = append(n.Children, fuzzTree(r, depth+1))
 		}
 	case "tabs":
-		for i := range 1 + r.pick(3) {
+		for range 1 + r.pick(3) {
 			tab := &tml.Node{Type: "tab"}
-			tab.SetAttr("id", tml.StringValue("t"+strconv.Itoa(i)))
+			tab.SetAttr("id", tml.StringValue("t"+strconv.Itoa(r.tabs)))
+			r.tabs++
 			tab.SetAttr("title", tml.StringValue(fuzzTexts[r.pick(len(fuzzTexts))]))
 			tab.Children = []*tml.Node{fuzzTree(r, depth+1)}
 			n.Children = append(n.Children, tab)
