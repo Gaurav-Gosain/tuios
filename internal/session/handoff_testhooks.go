@@ -98,6 +98,7 @@ func (d *Daemon) verbTestHandoff(cs *connState, params json.RawMessage) (any, *v
 		return nil, newVerbError(ErrVerbInternal, err.Error())
 	}
 	cs.takeover = func(*bufio.Reader) { _ = run.commit() }
+	cs.abandon = run.callerLeft
 	return map[string]any{"pid": os.Getpid(), "panes": run.panes, "manifest_bytes": run.manifestBytes}, nil
 }
 

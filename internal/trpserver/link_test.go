@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ type fakeDaemon struct {
 	peers chan linkPeer
 	mu    sync.Mutex
 	main  int
+
+	silent atomic.Bool
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -62,6 +65,10 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 			d.mu.Lock()
 			d.main++
 			d.mu.Unlock()
+			if d.silent.Load() {
+				t.Cleanup(func() { _ = c.Close() })
+				continue
+			}
 			_ = c.Close()
 		}
 	}()

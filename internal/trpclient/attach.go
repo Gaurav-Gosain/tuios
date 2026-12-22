@@ -79,7 +79,7 @@ func (c *Client) attach(link []byte) (net.Conn, error) {
 		b.end(err)
 		return nil, err
 	}
-	b.connected(conn)
+	b.join(conn, false)
 	return local, nil
 }
 
@@ -190,9 +190,11 @@ func (b *bridge) pane(name string) *paneState {
 	return p
 }
 
-func (b *bridge) connected(conn transport.Conn) {
+func (b *bridge) connected(conn transport.Conn) { b.join(conn, true) }
+
+func (b *bridge) join(conn transport.Conn, move bool) {
 	b.mu.Lock()
-	if b.ended {
+	if b.ended || b.conn == conn || (b.conn != nil && !move) {
 		b.mu.Unlock()
 		return
 	}

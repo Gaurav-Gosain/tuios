@@ -38,6 +38,13 @@ func (e *Emulator) handleMode(params ansi.Params, set, isAnsi bool) {
 const modeAltScreenLegacy = ansi.DECMode(47)
 
 func (e *Emulator) setAltScreenMode(on bool) {
+	if !on {
+		e.modesMu.Lock()
+		for _, m := range []ansi.Mode{modeAltScreenLegacy, ansi.ModeAltScreen, ansi.ModeAltScreenSaveCursor} {
+			e.modes[m] = ansi.ModeReset
+		}
+		e.modesMu.Unlock()
+	}
 	if (on && e.scr == &e.scrs[1]) || (!on && e.scr == &e.scrs[0]) {
 		return
 	}

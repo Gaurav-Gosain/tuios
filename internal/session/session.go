@@ -1132,6 +1132,8 @@ type PTY struct {
 	quiesced                 bool
 	resumed                  chan struct{}
 	respMu                   sync.Mutex
+	termCloseMu              sync.Mutex
+	termClosed               bool
 	respWake                 chan struct{}
 	vtDone                   chan struct{}
 	frozen                   atomic.Bool
@@ -4396,8 +4398,12 @@ func (p *PTY) Close() error {
 
 	p.kittyReplay.close()
 
-	if p.terminal != nil {
-		_ = p.terminal.Close()
+	p.termCloseMu.Lock()
+	p.termClosed = true
+	term := p.terminal
+	p.termCloseMu.Unlock()
+	if term != nil {
+		_ = term.Close()
 	}
 
 	p.closeWinsize()

@@ -64,7 +64,7 @@ type SemanticMarker struct {
 type SemanticMarkerList struct {
 	mu       sync.Mutex
 	markers  []SemanticMarker
-	trimmed  int
+	trimmed  atomic.Int64
 	maxItems int
 	nonEmpty atomic.Bool
 }
@@ -94,7 +94,7 @@ func (l *SemanticMarkerList) Add(m SemanticMarker) {
 		trim := max(l.maxItems/10, 1)
 		markers = markers[trim:]
 	}
-	m.AbsLine += l.trimmed
+	m.AbsLine += int(l.trimmed.Load())
 	if m.At == 0 {
 		m.At = time.Now().UnixMilli()
 	}
@@ -120,7 +120,7 @@ func (l *SemanticMarkerList) copyMarkers(all bool) []SemanticMarker {
 		if !all && !m.Type.IsShell() {
 			continue
 		}
-		if m.AbsLine -= l.trimmed; m.AbsLine >= 0 {
+		if m.AbsLine -= int(l.trimmed.Load()); m.AbsLine >= 0 {
 			out = append(out, m)
 		}
 	}
@@ -131,7 +131,7 @@ func (l *SemanticMarkerList) replace(markers []SemanticMarker) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i := range markers {
-		markers[i].AbsLine += l.trimmed
+		markers[i].AbsLine += int(l.trimmed.Load())
 	}
 	l.setMarkersLocked(markers)
 }
@@ -143,7 +143,7 @@ func (l *SemanticMarkerList) replace(markers []SemanticMarker) {
 func (l *SemanticMarkerList) Trimmed() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.trimmed
+	return int(l.trimmed.Load())
 }
 
 // Len returns the number of OSC 133 markers.
@@ -152,7 +152,7 @@ func (l *SemanticMarkerList) Len() int {
 	defer l.mu.Unlock()
 	n := 0
 	for i := range l.markers {
-		if l.markers[i].AbsLine >= l.trimmed && l.markers[i].Type.IsShell() {
+		if l.markers[i].AbsLine >= int(l.trimmed.Load()) && l.markers[i].Type.IsShell() {
 			n++
 		}
 	}
@@ -172,8 +172,8 @@ func (l *SemanticMarkerList) Last(t SemanticMarkerType) *SemanticMarker {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, m := range slices.Backward(l.markers) {
-		if m.Type == t && m.AbsLine >= l.trimmed {
-			m.AbsLine -= l.trimmed
+		if m.Type == t && m.AbsLine >= int(l.trimmed.Load()) {
+			m.AbsLine -= int(l.trimmed.Load())
 			return &m
 		}
 	}
@@ -184,15 +184,15 @@ func (l *SemanticMarkerList) commandStartForCapture() (b, prevC *SemanticMarker)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, m := range slices.Backward(l.markers) {
-		if m.AbsLine < l.trimmed {
+		if m.AbsLine < int(l.trimmed.Load()) {
 			continue
 		}
 		switch m.Type {
 		case MarkerCommandExecuted:
-			m.AbsLine -= l.trimmed
+			m.AbsLine -= int(l.trimmed.Load())
 			return nil, &m
 		case MarkerCommandStart:
-			m.AbsLine -= l.trimmed
+			m.AbsLine -= int(l.trimmed.Load())
 			return &m, nil
 		}
 	}
@@ -208,7 +208,7 @@ func (l *SemanticMarkerList) RemoveOnScreen(scrollbackLen int) {
 	defer l.mu.Unlock()
 	n := 0
 	for i := range l.markers {
-		if line := l.markers[i].AbsLine - l.trimmed; line >= 0 && line < scrollbackLen {
+		if line := l.markers[i].AbsLine - int(l.trimmed.Load()); line >= 0 && line < scrollbackLen {
 			l.markers[n] = l.markers[i]
 			n++
 		}
@@ -224,7 +224,7 @@ func (l *SemanticMarkerList) moveRows(base, y, n int, area uv.Rectangle) {
 	defer l.mu.Unlock()
 	kept := l.markers[:0]
 	for _, m := range l.markers {
-		row := m.AbsLine - l.trimmed - base
+		row := m.AbsLine - int(l.trimmed.Load()) - base
 		if row >= y && row < area.Max.Y && m.Col >= area.Min.X && m.Col < area.Max.X {
 			if row+n >= area.Max.Y || row < y-n {
 				continue
@@ -238,18 +238,22 @@ func (l *SemanticMarkerList) moveRows(base, y, n int, area uv.Rectangle) {
 
 // AdjustForScrollbackTrim moves the list's origin when scrollback lines are
 // trimmed from the ring buffer, which lowers every marker's AbsLine by
-// linesRemoved. Markers that fall before the new origin are removed. It costs
-// nothing when the list is empty, and otherwise only drops what fell off the
-// front.
+// linesRemoved. Markers that fall before the new origin are removed. With
+// an empty list it only adds to the count, and otherwise it also drops what
+// fell off the front.
 func (l *SemanticMarkerList) AdjustForScrollbackTrim(linesRemoved int) {
-	if linesRemoved <= 0 || !l.nonEmpty.Load() {
+	if linesRemoved <= 0 {
+		return
+	}
+	if !l.nonEmpty.Load() {
+		l.trimmed.Add(int64(linesRemoved))
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.trimmed += linesRemoved
+	l.trimmed.Add(int64(linesRemoved))
 	drop := 0
-	for drop < len(l.markers) && l.markers[drop].AbsLine < l.trimmed {
+	for drop < len(l.markers) && l.markers[drop].AbsLine < int(l.trimmed.Load()) {
 		drop++
 	}
 	if drop > 0 {

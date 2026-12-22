@@ -1106,8 +1106,8 @@ func runKillDaemon(restart bool) error {
 		}
 		return &diagnosticError{
 			What:  "The TUIOS daemon is running but its process id could not be determined.",
-			Cause: "the pid file is missing or unreadable, which happens when the daemon was started by an older build or by another user.",
-			Fix:   fmt.Sprintf("find it with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>', or remove %s.", diag.SocketPath),
+			Cause: "the pid file is missing, another user started the daemon, or this command runs in a sandbox that hides the daemon.",
+			Fix:   "run 'tuios kill-server' outside the sandbox, as the user who started the daemon. If that fails, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
 		}
 
 	case session.DaemonStaleSocket:

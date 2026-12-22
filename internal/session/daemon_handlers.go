@@ -794,6 +794,10 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	}
 
 	cs.mu.Lock()
+	if cs.sessionID != sessionID {
+		cs.mu.Unlock()
+		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
+	}
 	if _, already := cs.ptySubscriptions[payload.PTYID]; already {
 		cs.mu.Unlock()
 		debugLog("[DEBUG] PTY %s already subscribed for client %s", payload.PTYID, cs.clientID)
@@ -816,10 +820,15 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
 	sub.mediaReader.Store(mediaReaderFor(cs))
 	cs.mu.Lock()
-	if s, claimed := cs.ptySubscriptions[payload.PTYID]; claimed && s == nil {
+	s, claimed := cs.ptySubscriptions[payload.PTYID]
+	if claimed && s == nil {
 		cs.ptySubscriptions[payload.PTYID] = sub
 	}
 	cs.mu.Unlock()
+	if !claimed {
+		pty.unsubscribeSub(cs.clientID, sub)
+		return nil
+	}
 	pty.rearmPaneMarks()
 	if !paces {
 		pty.SetPacing(cs.clientID, false)

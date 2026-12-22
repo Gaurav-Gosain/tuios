@@ -23404,6 +23404,18 @@ Run on 2026-12-21 on Linux:
 | --- | --- | --- | --- |
 | The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |
 
+## An upgrade whose caller has left
+
+`TestAnUpgradeWhoseCallerLeftFreezesNothing` asks for an upgrade and hangs up
+at once. The same daemon must answer the next caller well before the 5 s after
+which it gives up an upgrade by itself.
+
+Run on 2026-12-22 on Linux:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The upgrade has no abandon hook | `handoff_verb.go` and `handoff_testhooks.go` set only `cs.takeover` | "the daemon answered 5.320596442s after the caller left" | **caught** |
+
 ## The person on a TRP host
 
 `TestTRPHostPersonThread` clicks a session of a TRP host in the sidebar,
