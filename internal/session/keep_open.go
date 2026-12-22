@@ -12,7 +12,6 @@ const exitNoteExitWait = 5 * time.Second
 
 type exitNote struct {
 	direct   *directAgent
-	resumeMu sync.Mutex
 	once     sync.Once
 	exitOnce sync.Once
 	readOnce sync.Once
@@ -26,6 +25,10 @@ func newExitNote() *exitNote {
 }
 
 const exitNoteShowWait = 2 * time.Second
+
+func (p *PTY) staysOpen() bool {
+	return p.keepOpen != nil && (p.keepOpen.direct == nil || p.ExitSignal() != 0)
+}
 
 func (p *PTY) awaitExitNote() {
 	if p == nil || p.keepOpen == nil {

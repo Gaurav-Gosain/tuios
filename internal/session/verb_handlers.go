@@ -380,11 +380,7 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 		if pty := sess.GetPTY(ptyID); pty != nil {
 			exitStatus.recordPTY(pty)
 		}
-		if p.KeepOpen {
-			return
-		}
-		d.notifyPTYClosed(sess.ID, ptyID)
-		if p.CloseOnExit {
+		if d.notifyPTYClosed(sess.ID, ptyID) && p.CloseOnExit {
 			d.closeWindowOfPTY(sess, ptyID, false)
 		}
 	}

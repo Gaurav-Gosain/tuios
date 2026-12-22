@@ -238,6 +238,7 @@ func waitShellPrompt(ctx context.Context, pty *PTY, deadline time.Time, quiet ti
 
 var errResumeNothing = errors.New("no resumable conversation")
 
+var errResumeEnded = errors.New("the program ended")
 var errResumeBusy = errors.New("the pane is running a program")
 
 var errResumeRemote = errors.New("the pane is on another machine")
@@ -310,11 +311,17 @@ func (d *Daemon) typeResume(sess *Session, target string) (resumePlan, error) {
 	if err != nil {
 		return plan, err
 	}
-	if pty.keepOpen != nil && pty.keepOpen.direct != nil && plan.program == nil {
-		if !pty.IsExited() {
-			return plan, errResumeBusy
+	if pty.IsExited() {
+		if plan.program != nil {
+			return plan, errResumeEnded
 		}
-		return plan, d.restartAgent(sess, pty, plan)
+		if err := d.restartAgent(sess, pty, plan); err != nil {
+			return plan, errors.Join(errResumeEnded, err)
+		}
+		return plan, nil
+	}
+	if pty.keepOpen != nil && pty.keepOpen.direct != nil {
+		return plan, errResumeBusy
 	}
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
@@ -440,6 +447,10 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 
 func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbError {
 	switch {
+	case errors.Is(err, errResumeEnded):
+		return hintedVerbError(ErrVerbNotReady, "The program ended. Run the resume command in a new pane.", &VerbHint{
+			Command: plan.command(),
+		})
 	case errors.Is(err, errResumeBusy):
 		return hintedVerbError(ErrVerbNotReady, "the pane is running a program, so nothing was typed", &VerbHint{
 			Verb:    "capture-pane",
@@ -475,30 +486,22 @@ type directAgent struct {
 	flags   *KeptFlags
 }
 
-func (d *Daemon) agentExitHandler(sess *Session) func(string) {
-	return func(id string) {
-		owner := d.sessionHoldingPTY(id)
-		if owner == nil {
-			owner = sess
-		}
-		p := owner.GetPTY(id)
-		if p == nil || p.keepOpen == nil || p.ExitSignal() == 0 {
-			d.notifyPTYClosed(owner.ID, id)
-			return
-		}
-		if d.resumeAgents == resumeModeOff || !d.agentsEnabled() {
-			return
-		}
-		p.keepOpen.resumeMu.Lock()
-		defer p.keepOpen.resumeMu.Unlock()
-		w, ok := findWindowState(owner.GetState(), p.windowID)
-		if !ok || w.PTYID != id {
-			return
-		}
-		if o, ok := d.recordedOffer(owner.Name(), w); ok {
+func (d *Daemon) keepKilledAgent(sess *Session, p *PTY) bool {
+	if p == nil || p.host != "" || p.ExitSignal() == 0 || p.ctx.Err() != nil {
+		return false
+	}
+	p.resumeMu.Lock()
+	defer p.resumeMu.Unlock()
+	w, ok := findWindowState(sess.GetState(), p.windowID)
+	if !ok || w.PTYID != p.ID || w.AgentSessionID == "" {
+		return false
+	}
+	if d.resumeAgents != resumeModeOff && d.agentsEnabled() {
+		if o, ok := d.recordedOffer(sess.Name(), w); ok {
 			d.attention.openResume(d.resumeItem(o))
 		}
 	}
+	return true
 }
 
 func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
@@ -507,25 +510,27 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 		return errResumeGone
 	}
 	defer release()
-	note := old.keepOpen
-	note.resumeMu.Lock()
-	defer note.resumeMu.Unlock()
+	old.resumeMu.Lock()
+	defer old.resumeMu.Unlock()
 	w, ok := findWindowState(sess.GetState(), plan.window.ID)
 	if !ok || w.PTYID != old.ID || w.AgentSessionID != plan.sessionID {
 		return errResumeGone
 	}
 	argv := append([]string(nil), plan.argv...)
-	if filepath.Base(note.direct.Program) == argv[0] {
-		argv[0] = note.direct.Program
+	direct := &directAgent{Program: argv[0]}
+	if note := old.keepOpen; note != nil && note.direct != nil {
+		direct = note.direct
+		if filepath.Base(direct.Program) == argv[0] {
+			argv[0] = direct.Program
+		}
 	}
 	cols, rows := old.Size()
 	added := make(chan struct{})
 	defer close(added)
-	exit := d.agentExitHandler(sess)
 	fresh, err := sess.createPTY(cols, rows, ptySpawn{
 		windowID: w.ID, workspace: w.Workspace, cwd: firstNonEmpty(w.Cwd, sess.windowStartDir(w.ID)),
-		command: argv, env: note.direct.Env, direct: note.direct, grants: savedGrants(w.Grants), noStartDir: true,
-		onExit: func(id string) { <-added; exit(id) },
+		command: argv, env: direct.Env, direct: direct, grants: savedGrants(w.Grants), noStartDir: true,
+		onExit: func(id string) { <-added; d.notifyPTYClosed(sess.ID, id) },
 	})
 	if err != nil {
 		return err

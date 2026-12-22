@@ -115,9 +115,6 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		}
 		keepOpen := payload.KeepOpen && payload.CommandType == "NewWindow" && len(payload.Args) > 1
 		onExit := func(ptyID string) {
-			if keepOpen {
-				return
-			}
 			d.notifyPTYClosed(session.ID, ptyID)
 		}
 		var data map[string]any

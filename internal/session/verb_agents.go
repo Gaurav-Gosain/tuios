@@ -164,7 +164,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		ended := false
 		if w.AgentSessionID != "" {
 			p := sess.GetPTY(w.PTYID)
-			ended = p != nil && p.keepOpen != nil && p.keepOpen.direct != nil && p.IsExited()
+			ended = w.Host == "" && p != nil && p.IsExited()
 		}
 		if !all && !isAgentWindow(w) && !ended {
 			continue
