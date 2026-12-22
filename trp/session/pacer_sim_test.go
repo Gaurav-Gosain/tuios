@@ -294,6 +294,86 @@ func TestPacerStallKeepsStartup(t *testing.T) {
 	})
 }
 
+// A busy CPU also shows as a small delay while the copy cannot use its rate. The
+// speed of that moment is not the speed of the link, so it must not end slow
+// start or hold the rate down.
+func TestPacerSlowWriterKeepsStartup(t *testing.T) {
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(4000, ms, 200*ms)
+		c := newSimConn(l, false)
+		p := NewPacer(c.RTTStats)
+		s := PaceStream(&simStream{c: c}, p)
+		for i := range 400 {
+			if i == 200 {
+				l.set(func() { l.base += 7 * ms })
+			}
+			if i == 240 {
+				l.set(func() { l.base -= 7 * ms })
+			}
+			_, _ = s.Write(make([]byte, 100<<10))
+			time.Sleep(2 * ms)
+		}
+		if st := p.Stats(); !st.Startup {
+			t.Errorf("a slow writer ended startup at %.0f MB/s, cuts %d", st.Rate/1e6, st.Cuts)
+		}
+	})
+}
+
+// The TCP carrier has one ping out at a time, and a busy CPU answers it late.
+// That says little about the link when the round had good samples before it. It
+// must not cut the rate, and a drain that waits for the next ping must not take
+// the slow moment for the speed of the link.
+func TestPacerLatePing(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		rtt  func(at time.Duration) transport.RTTStats
+		late bool
+		cuts int
+	}{
+		{name: "after good samples", rtt: func(at time.Duration) transport.RTTStats {
+			st := transport.RTTStats{Min: ms / 10, Latest: ms/10 + at/ms%7, Every: ms}
+			if in := at % (30 * ms); in > 20*ms {
+				st.Latest, st.Waiting = ms/10, in-20*ms
+			}
+			return st
+		}},
+		{name: "in a drain", late: true, cuts: 1, rtt: func(at time.Duration) transport.RTTStats {
+			st := transport.RTTStats{Min: ms / 10, Latest: ms/10 + at/ms%7, Every: ms}
+			switch {
+			case at > 5*ms && at < 65*ms:
+				st.Latest = 7*ms + at/ms%7
+			case at >= 65*ms && at < 500*ms:
+				st.Latest = 7 * ms
+			}
+			return st
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, ctx context.Context) {
+				start := time.Now()
+				p := NewPacer(func() transport.RTTStats { return c.rtt(time.Since(start)) })
+				p.rate = 200e6
+				low := p.rate
+				for i := 0; time.Since(start) < 900*ms; i++ {
+					if err := p.Wait(ctx, 16<<10); err != nil {
+						t.Fatal(err)
+					}
+					low = min(low, p.Stats().Rate)
+					if at := time.Since(start); c.late && at > 5*ms && i%4 == 0 {
+						p.mu.Lock()
+						p.round.late = 6 * ms
+						p.mu.Unlock()
+						time.Sleep(ms)
+					}
+				}
+				if cuts := p.Stats().Cuts; low < 80e6 || cuts > c.cuts {
+					t.Errorf("a late ping took the rate from 200 to %.0f MB/s with %d cuts", low/1e6, cuts)
+				}
+			})
+		})
+	}
+}
+
 type addrConn struct {
 	transport.Conn
 	ctx  context.Context

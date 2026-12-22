@@ -90,7 +90,12 @@ const (
 //
 // A busy CPU looks like a slow path. A timer that fires later than the target
 // shows a stall: the next sample does not count, and what the lane carried in
-// that round says nothing about the link.
+// that round says nothing about the link. The same holds for a small queue in a
+// round that did not use the rate: the CPU held the lane back, not the link.
+//
+// The TCP carrier has one ping out at a time. The age of that ping is a lower
+// bound for the round trip, so a deep queue shows before the answer comes. A
+// small age counts only in a round without a finished sample.
 type Pacer struct {
 	*pace
 	sent float64
@@ -439,7 +444,7 @@ func (p *pace) step(now time.Time) {
 	target := p.target()
 	full := p.base + p.noise + target
 	w := p.stats.Waiting
-	if w > full && w > r.min && !p.drain.on && now.Sub(p.since) >= w && r.late <= target {
+	if w > full && (r.samples == 0 || w > full+pacerMaxNoise) && w > r.min && !p.drain.on && now.Sub(p.since) >= w && r.late <= target {
 		r.min, r.samples = w, pacerSamples
 	}
 	if d := &p.drain; d.on && w > d.last+target && now.Sub(p.since) >= w {
@@ -463,9 +468,9 @@ func (p *pace) step(now time.Time) {
 		p.drained(now, elapsed, r, target)
 		return
 	}
-	stalled := r.late > target
 	used := r.sent / (p.rate * elapsed.Seconds())
 	limited := r.held && used >= 0.8
+	stalled := r.late > target || !limited && r.min <= full+target
 	grew := max(r.min-p.before, 0)
 	p.before = r.min
 	switch {
@@ -590,7 +595,7 @@ func (p *pace) endDrain(now time.Time, ours bool) {
 	p.rate = d.back
 	if ours {
 		round := max(p.base, pacerMinRound)
-		if busy := now.Sub(d.at) - 2*round; busy > 4*round {
+		if busy := now.Sub(d.at) - 2*round; busy > 4*round && !d.stalled {
 			d.carried = min(d.carried, d.sent/busy.Seconds())
 		}
 		p.best = max(p.best, d.carried)
