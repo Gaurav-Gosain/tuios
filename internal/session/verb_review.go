@@ -396,7 +396,7 @@ func (d *Daemon) reanchorReviewNotes(ctx context.Context, repo reviewRepo, windo
 				n.Outdated = true
 				break
 			}
-			if f.Truncated || f.Binary {
+			if f.Truncated || f.Binary || f.Skipped {
 				continue
 			}
 			h, ok := review.AnchorHunk(f.Hunks, n.Side, n.HunkHeader, n.Line)

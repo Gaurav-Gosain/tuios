@@ -4785,7 +4785,7 @@ Dial the link to one host again now. The backoff starts again from one second. I
 
 ### `review-diff`
 
-Read what the agent in a pane changed: the diff of its worktree against the base it was made from, or for a plain repository against the upstream merge base, untracked files included (one larger than max_untracked_mb is listed as skipped and not read) and ignored files left out. Nothing in the repository, its index or its working tree is changed. The text is the repository's, so it is marked untrusted.
+Read what the agent in a pane changed: the diff of its worktree against the base it was made from, or for a plain repository against the upstream merge base, untracked files included (one larger than max_untracked_mb is listed as skipped and not read, and so is any file larger than 50 MB, with why in skip_reason) and ignored files left out. Nothing in the repository, its index or its working tree is changed. The text is the repository's, so it is marked untrusted.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|

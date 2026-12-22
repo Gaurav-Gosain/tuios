@@ -2,6 +2,7 @@ package review
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"strings"
 )
@@ -27,7 +28,11 @@ func readUnified(r io.Reader, files []File, lim Limits) (truncated, stopped bool
 	u := &unifiedReader{files: files, lim: lim, idx: -1}
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
-		raw, rerr := br.ReadString('\n')
+		raw, rerr := readLine(br, max(lim.Bytes-u.total, 0))
+		if rerr == errTooLarge {
+			u.cutRest(max(u.idx, 0))
+			return u.truncated, true, nil
+		}
 		if raw != "" {
 			if stop := u.line(raw); stop {
 				return u.truncated, true, nil
@@ -40,6 +45,22 @@ func readUnified(r io.Reader, files []File, lim Limits) (truncated, stopped bool
 			return u.truncated, false, rerr
 		}
 	}
+}
+
+func readLine(br *bufio.Reader, limit int) (string, error) {
+	part, err := br.ReadSlice('\n')
+	if err != bufio.ErrBufferFull {
+		return string(part), err
+	}
+	line := bytes.Clone(part)
+	for err == bufio.ErrBufferFull {
+		if len(line) > limit {
+			return "", errTooLarge
+		}
+		part, err = br.ReadSlice('\n')
+		line = append(line, part...)
+	}
+	return string(line), err
 }
 
 func (u *unifiedReader) cutRest(i int) {

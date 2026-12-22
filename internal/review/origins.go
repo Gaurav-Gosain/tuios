@@ -48,7 +48,7 @@ type OriginDiffs func(ctx context.Context, from, to string, paths []string) (str
 // StepDiff is the diff of one step, as Origins reads it: no context, no
 // rename detection, so a moved file is one removed and one added.
 func StepDiff(ctx context.Context, dir, from, to string, paths []string) (string, error) {
-	args := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames", "-U0", from, to}
+	args := []string{"-c", "core.quotePath=false", "-c", bigFileThreshold, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames", "-U0", from, to}
 	return git(ctx, dir, nil, append(args, pathspec(paths)...)...)
 }
 
@@ -60,7 +60,9 @@ func StepDiff(ctx context.Context, dir, from, to string, paths []string) (string
 func Origins(ctx context.Context, files []File, steps []OriginStep, read OriginDiffs, last int) error {
 	var paths []string
 	for _, f := range files {
-		paths = append(paths, f.Path)
+		if !f.Skipped && !f.Binary && !f.Truncated {
+			paths = append(paths, f.Path)
+		}
 	}
 	if len(paths) == 0 {
 		return nil

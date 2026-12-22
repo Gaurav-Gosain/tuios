@@ -182,8 +182,8 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 	if f == nil {
 		return nil, changed()
 	}
-	if f.Binary || f.Truncated || f.Status == review.StatusRenamed {
-		return nil, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the diff caps, so it has no hunk to revert", &VerbHint{
+	if f.Binary || f.Truncated || f.Skipped || f.Status == review.StatusRenamed {
+		return nil, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the size limits, so it has no hunk to revert", &VerbHint{
 			Detail: "Nothing was changed. Change the file yourself.",
 		})
 	}

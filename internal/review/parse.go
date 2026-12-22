@@ -27,7 +27,7 @@ func ParseRawNumstat(out string) ([]File, error) {
 				return nil, errfmt.Errorf("unexpected raw diff line %q", tok)
 			}
 			letter := fields[4][:1]
-			f := File{oldMode: strings.TrimPrefix(fields[0], ":"), newMode: fields[1]}
+			f := File{oldMode: strings.TrimPrefix(fields[0], ":"), newMode: fields[1], oldOID: fields[2], newOID: fields[3]}
 			switch letter {
 			case "R", "C":
 				if i+2 >= len(tokens) {

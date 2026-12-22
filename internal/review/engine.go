@@ -1,12 +1,10 @@
 package review
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,6 +30,7 @@ type Engine struct {
 	mu    sync.Mutex
 	cache lru
 	names map[string]string
+	limit readLimits
 }
 
 const (
@@ -45,7 +44,7 @@ const (
 
 // NewEngine returns an empty Engine.
 func NewEngine() *Engine {
-	return &Engine{cache: newLRU(engineCacheMax), names: map[string]string{}}
+	return &Engine{cache: newLRU(engineCacheMax), names: map[string]string{}, limit: defaultReadLimits}
 }
 
 type fingerprint struct {
@@ -164,13 +163,13 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 			continue
 		}
 		switch {
-		case f.Binary:
+		case f.Skipped, f.Binary:
 		case len(d.Files) >= lim.Files || total > lim.Bytes:
 			f.Truncated, f.Paged, f.Hunks = true, false, nil
 			d.Truncated = true
 		case f.Paged:
 			total += 64 * len(f.Hunks)
-		case lines > lim.LinesPerFile:
+		case lines > lim.LinesPerFile || textLen > lim.Bytes:
 			f.Truncated, f.Hunks = true, nil
 			d.Truncated = true
 		default:
@@ -179,7 +178,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		d.Files = append(d.Files, f)
 	}
 	for _, p := range skipped {
-		d.Files = append(d.Files, File{Path: p, Status: StatusUntracked, Skipped: true, Hunks: []Hunk{}})
+		d.Files = append(d.Files, File{Path: p, Status: StatusUntracked, Skipped: true, SkipReason: skipUntracked, Hunks: []Hunk{}})
 	}
 	for _, f := range d.Files {
 		d.Totals.Files++
@@ -310,6 +309,7 @@ type side struct {
 	cached       *cachedFile
 	drop         bool
 	binary       bool
+	skip         string
 	readAt       time.Time
 }
 
@@ -320,6 +320,7 @@ func cacheKey(c change, ctxLines, maxLines int, paged bool) string {
 func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines, maxLines int, paged bool) ([]side, error) {
 	sides := make([]side, len(changes))
 	now := time.Now()
+	left := e.limit.total
 	var want []string
 	e.mu.Lock()
 	for i, c := range changes {
@@ -337,7 +338,18 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 			s.cached = cf
 			continue
 		}
+		if s.newOK && s.newMode != "120000" {
+			if s.fp.size > e.limit.side || s.fp.size > left {
+				s.skip = e.limit.overSize(s.fp.size)
+				continue
+			}
+			left -= s.fp.size
+		}
 		if !isZeroOID(c.oldOID) {
+			if e.large(c.oldOID) {
+				s.skip = skipSize
+				continue
+			}
 			if _, ok := e.blob(c.oldOID); !ok && !slices.Contains(want, c.oldOID) {
 				want = append(want, c.oldOID)
 			}
@@ -345,27 +357,30 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 	}
 	e.mu.Unlock()
 	if len(want) > 0 {
-		got, err := catBlobs(ctx, top, want)
+		lim := e.limit
+		lim.total = left
+		got, err := catBatch(ctx, top, want, lim)
 		if err != nil {
 			return nil, err
 		}
 		e.mu.Lock()
-		for id, b := range got {
-			e.putBlob(id, b)
-		}
+		e.keep(got)
 		e.mu.Unlock()
 		for i, c := range changes {
-			if sides[i].cached == nil {
-				if b, ok := got[c.oldOID]; ok {
-					sides[i].old, sides[i].oldOK = b, true
-				}
+			if sides[i].cached != nil || sides[i].skip != "" {
+				continue
+			}
+			if b, ok := got.blobs[c.oldOID]; ok {
+				sides[i].old, sides[i].oldOK = b, true
+			} else if size, ok := got.over[c.oldOID]; ok {
+				sides[i].skip = e.limit.overSize(size)
 			}
 		}
 	}
 	e.mu.Lock()
 	for i, c := range changes {
 		s := &sides[i]
-		if s.cached != nil || s.oldOK || isZeroOID(c.oldOID) {
+		if s.cached != nil || s.skip != "" || s.oldOK || isZeroOID(c.oldOID) {
 			continue
 		}
 		s.old, s.oldOK = e.blob(c.oldOID)
@@ -376,18 +391,30 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 		if s.cached != nil {
 			continue
 		}
+		if s.skip != "" {
+			s.oldOK = !isZeroOID(c.oldOID)
+			continue
+		}
 		if !isZeroOID(c.oldOID) && !s.oldOK {
 			return nil, errfmt.Errorf("git cat-file: object %s of %s is missing", c.oldOID, c.path)
 		}
 		if s.newOK {
-			b, err := readSide(filepath.Join(top, filepath.FromSlash(c.path)), s.newMode)
-			if err != nil {
+			b, err := readSide(filepath.Join(top, filepath.FromSlash(c.path)), s.newMode, e.limit.side)
+			switch {
+			case errors.Is(err, errTooLarge):
+				s.skip, s.old = skipSize, nil
+				continue
+			case err != nil:
 				s.newOK = false
-			} else {
+			default:
 				s.new = b
 			}
 		}
 		s.binary = isBinary(s.old) || isBinary(s.new)
+		if !s.binary && (e.limit.tooManyLines(s.old) || e.limit.tooManyLines(s.new)) {
+			s.skip, s.old, s.new = skipLines, nil, nil
+			continue
+		}
 		if s.newOK && s.oldOK && !s.binary && bytes.Equal(s.old, s.new) && s.newMode == c.oldMode && c.oldPath == "" {
 			s.drop = true
 		}
@@ -420,12 +447,21 @@ func stat(path string) (fingerprint, bool) {
 	return fp, true
 }
 
-func readSide(path, mode string) ([]byte, error) {
+func readSide(path, mode string, limit int64) ([]byte, error) {
 	if mode == "120000" {
 		t, err := os.Readlink(path)
 		return []byte(t), err
 	}
-	return os.ReadFile(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return readCapped(f, fi.Size(), limit)
 }
 
 func isBinary(b []byte) bool {
@@ -442,6 +478,19 @@ func (e *Engine) blob(id string) ([]byte, bool) {
 		return nil, false
 	}
 	return it.blob, true
+}
+
+func (e *Engine) large(id string) bool { return e.cache.get("x"+id) != nil }
+
+func (e *Engine) keep(got blobSet) {
+	for name, b := range got.blobs {
+		e.putBlob(got.ids[name], b)
+	}
+	for name, size := range got.over {
+		if size > e.limit.side {
+			e.cache.put("x"+got.ids[name], lruItem{size: 128})
+		}
+	}
 }
 
 func (e *Engine) file(path string) *cachedFile {
@@ -466,78 +515,6 @@ func (e *Engine) prune(seen map[string]bool) {
 			e.cache.remove(key)
 		}
 	}
-}
-
-func catBlobs(ctx context.Context, dir string, names []string) (map[string][]byte, error) {
-	out, _, err := catBatch(ctx, dir, names)
-	return out, err
-}
-
-func catBatch(ctx context.Context, dir string, names []string) (map[string][]byte, map[string]string, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	cmd := repoGit(ctx, dir, "cat-file", "--batch")
-	cmd.Env = gitEnv(cmd.Env, nil)
-	var in bytes.Buffer
-	for _, n := range names {
-		in.WriteString(n)
-		in.WriteByte('\n')
-	}
-	cmd.Stdin = &in
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, nil, err
-	}
-	blobs, ids := map[string][]byte{}, map[string]string{}
-	br := bufio.NewReaderSize(stdout, 64<<10)
-	var rerr error
-	for _, n := range names {
-		header, err := br.ReadString('\n')
-		if err != nil {
-			rerr = err
-			break
-		}
-		f := strings.Fields(header)
-		if len(f) == 2 && f[1] == "missing" || len(f) >= 2 && f[1] == "ambiguous" {
-			continue
-		}
-		if len(f) != 3 {
-			rerr = errfmt.Errorf("git cat-file: unexpected header %q", header)
-			break
-		}
-		size, err := strconv.Atoi(f[2])
-		if err != nil {
-			rerr = errfmt.Errorf("git cat-file: unexpected header %q", header)
-			break
-		}
-		body := make([]byte, size+1)
-		if _, err := io.ReadFull(br, body); err != nil {
-			rerr = err
-			break
-		}
-		if f[1] != "blob" {
-			continue
-		}
-		blobs[f[0]] = body[:size]
-		blobs[n] = body[:size]
-		ids[n] = f[0]
-	}
-	if rerr != nil {
-		cancel()
-	}
-	werr := cmd.Wait()
-	if rerr != nil {
-		return nil, nil, errfmt.Errorf("git cat-file: %w", rerr)
-	}
-	if werr != nil {
-		return nil, nil, errfmt.Errorf("git cat-file: %s", strings.TrimSpace(stderr.String()+" "+werr.Error()))
-	}
-	return blobs, ids, nil
 }
 
 func (e *Engine) checkAttrs(ctx context.Context, top string, changes []change, sides []side) error {
@@ -598,7 +575,7 @@ func pairRenames(changes []change, sides []side) {
 	for i, c := range changes {
 		s := &sides[i]
 		switch {
-		case s.drop || s.cached != nil || s.binary:
+		case s.drop || s.cached != nil || s.binary || s.skip != "":
 		case !s.newOK && s.oldOK && c.oldPath == "":
 			gone = append(gone, i)
 		case c.untracked && s.newOK:
@@ -677,6 +654,10 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int, paged bool)
 		f.Status = StatusModified
 	default:
 		return File{}, 0, 0
+	}
+	if s.skip != "" {
+		f.Skipped, f.SkipReason = true, s.skip
+		return f, 0, 0
 	}
 	lines, textLen := 0, 0
 	var sc *script
@@ -926,11 +907,16 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	e.mu.Lock()
 	olds := make([][]byte, len(paths))
 	have := make([]bool, len(paths))
+	large := make([]bool, len(paths))
 	for i, p := range paths {
 		name := from + ":" + p
 		if id, ok := e.names[name]; ok {
 			if id == "" {
 				have[i] = true
+				continue
+			}
+			if e.large(id) {
+				large[i], have[i] = true, true
 				continue
 			}
 			if b, ok := e.blob(id); ok {
@@ -942,7 +928,7 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	}
 	e.mu.Unlock()
 	if len(names) > 0 {
-		blobs, ids, err := catBatch(ctx, top, names)
+		got, err := catBatch(ctx, top, names, e.limit)
 		if err != nil {
 			return "", err
 		}
@@ -950,17 +936,15 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		if len(e.names) > engineNameMax {
 			clear(e.names)
 		}
+		e.keep(got)
 		for i, p := range paths {
 			if have[i] {
 				continue
 			}
 			name := from + ":" + p
-			id := ids[name]
-			e.names[name] = id
-			if id != "" {
-				e.putBlob(id, blobs[name])
-				olds[i] = blobs[name]
-			}
+			e.names[name] = got.ids[name]
+			olds[i] = got.blobs[name]
+			_, large[i] = got.over[name]
 			have[i] = true
 		}
 		e.mu.Unlock()
@@ -972,12 +956,19 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		fp, newOK := stat(full)
 		var nb []byte
 		if newOK {
-			b, err := readSide(full, fp.mode)
+			b, err := readSide(full, fp.mode, e.limit.side)
+			if errors.Is(err, errTooLarge) {
+				large[i] = true
+			}
 			if err != nil {
 				newOK = false
 			} else {
 				nb = b
 			}
+		}
+		if large[i] || e.limit.tooManyLines(old) || e.limit.tooManyLines(nb) {
+			fmt.Fprintf(&out, "diff --git a/%s b/%s\n--- a/%s\n+++ /dev/null\n", p, p, p)
+			continue
 		}
 		oldOK := old != nil || e.knownEmpty(from+":"+p)
 		if !oldOK && !newOK || oldOK && newOK && bytes.Equal(old, nb) || isBinary(old) || isBinary(nb) {

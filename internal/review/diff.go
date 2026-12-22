@@ -231,9 +231,9 @@ func buildWithGit(ctx context.Context, opt Options, lim Limits) (*Diff, error) {
 	}
 	spec := pathspec(opt.Paths)
 
-	common := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
+	common := []string{"-c", "core.quotePath=false", "-c", bigFileThreshold, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
 
-	listArgs := append(append([]string{}, common...), "--raw", "--numstat", "-z", from, tree)
+	listArgs := append(append([]string{}, common...), "--raw", "--no-abbrev", "--numstat", "-z", from, tree)
 	out, err := git(ctx, opt.Dir, nil, append(listArgs, spec...)...)
 	if err != nil {
 		return nil, err
@@ -256,10 +256,13 @@ func buildWithGit(ctx context.Context, opt Options, lim Limits) (*Diff, error) {
 			return nil, err
 		}
 		d.Truncated = truncated
+		if err := markLarge(ctx, opt.Dir, files, defaultReadLimits.side); err != nil {
+			return nil, err
+		}
 	}
 	for _, p := range skipped {
 		if underPaths(p, opt.Paths) {
-			files = append(files, File{Path: p, Status: StatusUntracked, Skipped: true, Hunks: []Hunk{}})
+			files = append(files, File{Path: p, Status: StatusUntracked, Skipped: true, SkipReason: skipUntracked, Hunks: []Hunk{}})
 		}
 	}
 	d.Files = files
@@ -391,7 +394,7 @@ func BlobLines(ctx context.Context, dir, rev, path string) ([]string, error) {
 	if err := ValidPath(path); err != nil {
 		return nil, err
 	}
-	out, err := git(ctx, dir, nil, "cat-file", "blob", rev+":"+path)
+	out, err := gitHead(ctx, dir, nil, maxAnchorFile+1, "cat-file", "blob", rev+":"+path)
 	if err != nil {
 		return nil, err
 	}
