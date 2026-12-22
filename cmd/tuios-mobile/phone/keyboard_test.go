@@ -68,6 +68,39 @@ func tile(t *testing.T, tt *ui.Tester, title string) (float32, float32) {
 	return r.X + 20, r.Y + r.H + 66
 }
 
+func tap(t *testing.T, tt *ui.Tester, title string) {
+	t.Helper()
+	x, y := tile(t, tt, title)
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frames(tt)
+}
+
+func typeInto(t *testing.T, tt *ui.Tester, title string) {
+	t.Helper()
+	tap(t, tt, title)
+	tap(t, tt, title)
+}
+
+// TestTapOnAnotherPaneOnlyChoosesIt: the first tap on another pane chooses it
+// and leaves the keyboard closed. A tap on the chosen pane opens it.
+func TestTapOnAnotherPaneOnlyChoosesIt(t *testing.T) {
+	b, tt := tablet(t)
+	tap(t, tt, "two")
+	if on, _ := tt.TextInputActive(); on {
+		t.Fatal("the first tap on another pane opens the keyboard")
+	}
+	tt.Key(0, ui.KeyEnter)
+	frames(tt)
+	b.want(t, "", "\r", "")
+	tap(t, tt, "two")
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("a tap on the chosen pane does not open the keyboard")
+	}
+	tt.Type("ls")
+	b.want(t, "", "\rls", "")
+}
+
 func frames(tt *ui.Tester) {
 	for range 4 {
 		tt.Frame()
@@ -88,10 +121,7 @@ func TestTapOnPaneOpensTheKeyboard(t *testing.T) {
 	if on, _ := tt.TextInputActive(); on {
 		t.Fatal("the keyboard shows before a tap")
 	}
-	x, y := tile(t, tt, "two")
-	tt.FingerDown(x, y)
-	tt.FingerUp(x, y)
-	frames(tt)
+	typeInto(t, tt, "two")
 	if on, _ := tt.TextInputActive(); !on {
 		t.Fatal("a tap on a pane does not open the keyboard")
 	}
@@ -200,10 +230,7 @@ func TestRotationKeepsThePaneFocused(t *testing.T) {
 // tiles are laid out again. That and a turn must not close the keyboard.
 func TestLayoutChangesKeepTheKeyboard(t *testing.T) {
 	b, tt := tablet(t)
-	x, y := tile(t, tt, "two")
-	tt.FingerDown(x, y)
-	tt.FingerUp(x, y)
-	frames(tt)
+	typeInto(t, tt, "two")
 	tt.SetInsets(0, 0, 300, 0)
 	frames(tt)
 	if on, _ := tt.TextInputActive(); !on {

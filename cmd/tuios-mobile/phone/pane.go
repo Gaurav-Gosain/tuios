@@ -201,7 +201,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		a.findBar(c, s, p)
 	}
 	a.flush = alone
-	a.terminal(c.Key("term-"+r.key()), s, r, p)
+	a.terminal(c.Key("term-"+r.key()), s, r, p, true)
 	a.flush = false
 	if heldItem(it) && !a.tabletopOn() {
 		row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since}
@@ -280,16 +280,16 @@ type paneState struct {
 	fitCols, fitRows     int
 }
 
-func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
+func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bool {
 	layer := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).ClipX().ClipY()
 	var clicked bool
 	layer.Children(func() {
-		clicked = a.terminalInput(c, s, layer, r, p)
+		clicked = a.terminalInput(c, s, layer, r, p, chosen)
 	})
 	return clicked
 }
 
-func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, p Pane) bool {
+func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, p Pane, chosen bool) bool {
 	t := p.Term()
 	box := ui.Box(c.Key("terminal")).Grow(1).Basis(0).Focusable().FocusRing(false).ClipX().ClipY()
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
@@ -327,7 +327,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	})
 	a.litPanes[key] = true
 	clicked := box.Clicked()
-	if _, _, dragged := box.DragEnded(); clicked && ps.tapped && !dragged && !ps.gestured {
+	if _, _, dragged := box.DragEnded(); clicked && chosen && ps.tapped && !dragged && !ps.gestured {
 		a.openKeyboard(c, key)
 	}
 	ps.tapped = false
