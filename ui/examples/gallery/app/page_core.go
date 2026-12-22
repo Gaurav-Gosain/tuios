@@ -13,7 +13,7 @@ import (
 )
 
 func init() {
-	register(Page{Name: "parts", Order: 0, New: func() Demo { return &partsDemo{} }})
+	register(Page{Name: "parts", Order: 0, New: newPartsDemo})
 	register(Page{Name: "list", Order: 1, New: newListDemo})
 }
 
@@ -25,6 +25,13 @@ type partsDemo struct {
 	cols  []cell.Rect
 	at    []cell.Rect
 	hs    []int
+	ps    []panel
+}
+
+func newPartsDemo() Demo {
+	d := &partsDemo{}
+	d.ps = d.buildPanels()
+	return d
 }
 
 func (d *partsDemo) Update(ev ui.Event) ui.Action {
@@ -64,27 +71,47 @@ var (
 	}
 )
 
-func badgeWidths(f *ui.Frame) []int {
-	out := make([]int, len(partBadges))
-	for i, b := range partBadges {
-		out[i] = kit.BadgeWidth(f, b.l)
-	}
-	return out
-}
-
-func groupWidths(gi int) []int {
-	g := partButtons[gi]
-	ws := make([]int, len(g))
-	for j, b := range g {
-		ws[j] = kit.ButtonWidth(b.l)
-	}
-	return ws
-}
+var (
+	partBadgeWidths = func() []int {
+		out := make([]int, len(partBadges))
+		for i, b := range partBadges {
+			out[i] = ui.Width(b.l) + 2
+		}
+		return out
+	}()
+	partKeyWidths = func() []int {
+		out := make([]int, len(partKeys))
+		for i, k := range partKeys {
+			out[i] = kit.KbdWidth(k)
+		}
+		return out
+	}()
+	partGroupWidths = func() [][]int {
+		out := make([][]int, len(partButtons))
+		for gi, g := range partButtons {
+			ws := make([]int, len(g))
+			for j, b := range g {
+				ws[j] = kit.ButtonWidth(b.l)
+			}
+			out[gi] = ws
+		}
+		return out
+	}()
+	partProgressItems = [3]struct {
+		l    string
+		v    float64
+		pctS string
+		t    ui.Tone
+	}{{"Context", 0.62, "62%", ui.Accent}, {"Pass rate", 0.86, "86%", ui.Success}, {"Queue", 0.25, "25%", ui.Warning}}
+	partDotTones     = [6]ui.Tone{ui.Info, ui.Warning, ui.Success, ui.Danger, ui.Accent, ui.Neutral}
+	partSpinnerTones = [4]ui.Tone{ui.Accent, ui.Info, ui.Success, ui.Warning}
+	partNarrowNotes  = [2]string{"narrow: drops low first", "narrow"}
+)
 
 func buttonRows(w int) int {
 	n := 0
 	for i := range partButtons {
-		n += flowRows(w, 1, groupWidths(i))*2 - 1
+		n += flowRows(w, 1, partGroupWidths[i])*2 - 1
 		if i > 0 {
 			n++
 		}
@@ -92,19 +119,15 @@ func buttonRows(w int) int {
 	return n
 }
 
-func (d *partsDemo) panels(f *ui.Frame) []panel {
+func (d *partsDemo) buildPanels() []panel {
 	start := ShotTime.Add(-450 * time.Millisecond)
-	kw := make([]int, len(partKeys))
-	for i, k := range partKeys {
-		kw[i] = kit.KbdWidth(k)
-	}
 	return []panel{
-		{title: "Badges and dots", rows: func(w int) int { return flowRows(w, 1, badgeWidths(f))*2 + 1 },
+		{title: "Badges and dots", rows: func(w int) int { return flowRows(w, 1, partBadgeWidths)*2 + 1 },
 			draw: func(f *ui.Frame, r cell.Rect) {
-				n := flow(r.X, r.Y, r.W, 1, 1, badgeWidths(f), func(i, x, y int) { kit.Badge(f, x, y, partBadges[i].l, partBadges[i].t) })
+				n := flow(r.X, r.Y, r.W, 1, 1, partBadgeWidths, func(i, x, y int) { kit.Badge(f, x, y, partBadges[i].l, partBadges[i].t) })
 				y := r.Y + n*2
 				dx := r.X
-				for _, t := range []ui.Tone{ui.Info, ui.Warning, ui.Success, ui.Danger, ui.Accent, ui.Neutral} {
+				for _, t := range partDotTones {
 					dx += kit.Dot(f, dx, y, t) + 1
 				}
 				f.TextCut(dx+1, y, "status marks", f.Style(ui.TextMuted, 0), r.X+r.W-dx-1)
@@ -113,7 +136,7 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 			draw: func(f *ui.Frame, r cell.Rect) {
 				y := r.Y
 				for gi, g := range partButtons {
-					n := flow(r.X, y, r.W, 1, 1, groupWidths(gi), func(i, x, y int) {
+					n := flow(r.X, y, r.W, 1, 1, partGroupWidths[gi], func(i, x, y int) {
 						st := g[i].s
 						if gi == 0 && i == d.focus {
 							st |= token.Focused
@@ -127,14 +150,10 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 			draw: func(f *ui.Frame, r cell.Rect) {
 				bw := max(r.W-16, 4)
 				y := r.Y
-				for _, p := range []struct {
-					l string
-					v float64
-					t ui.Tone
-				}{{"Context", 0.62, ui.Accent}, {"Pass rate", 0.86, ui.Success}, {"Queue", 0.25, ui.Warning}} {
+				for _, p := range partProgressItems {
 					f.Text(r.X, y, p.l, f.Style(ui.TextMuted, 0), 10)
 					kit.Progress(f, r.X+10, y, bw, p.v, p.t)
-					f.TextR(r.X+r.W, y, pct(p.v), f.Style(ui.TextInk, 0))
+					f.TextR(r.X+r.W, y, p.pctS, f.Style(ui.TextInk, 0))
 					y++
 				}
 				f.Text(r.X, y, "Upload", f.Style(ui.TextMuted, 0), 10)
@@ -142,7 +161,7 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 				f.TextR(r.X+r.W, y, "busy", f.Style(ui.TextMuted, 0))
 				y += 2
 				sx := r.X
-				for _, t := range []ui.Tone{ui.Accent, ui.Info, ui.Success, ui.Warning} {
+				for _, t := range partSpinnerTones {
 					kit.Spinner(f, sx, y, start, t)
 					sx += 2
 				}
@@ -156,15 +175,15 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 				chart.Sparkline(f, r.X+10, y, bw, cpu[3:], ui.Accent)
 				f.TextR(r.X+r.W, y, "64 MB", f.Style(ui.TextInk, 0))
 			}},
-		{title: "Keys and hints", rows: func(w int) int { return flowRows(w, 1, kw) + 3 },
+		{title: "Keys and hints", rows: func(w int) int { return flowRows(w, 1, partKeyWidths) + 3 },
 			draw: func(f *ui.Frame, r cell.Rect) {
-				n := flow(r.X, r.Y, r.W, 1, 0, kw, func(i, x, y int) { kit.Kbd(f, x, y, partKeys[i]) })
+				n := flow(r.X, r.Y, r.W, 1, 0, partKeyWidths, func(i, x, y int) { kit.Kbd(f, x, y, partKeys[i]) })
 				y := r.Y + n + 1
 				textHints(f, cell.Rect{X: r.X, Y: y, W: r.W, H: 1}, partHints, 2)
 				y++
 				nw := min(18, r.W)
 				textHints(f, cell.Rect{X: r.X, Y: y, W: nw, H: 1}, partHints, 2)
-				for _, note := range []string{"narrow: drops low first", "narrow"} {
+				for _, note := range partNarrowNotes {
 					if r.W-nw-2 >= ui.Width(note) {
 						f.Text(r.X+r.W-ui.Width(note), y, note, f.Style(ui.TextFaint, 0), ui.Width(note))
 						break
@@ -201,7 +220,7 @@ func (d *partsDemo) panels(f *ui.Frame) []panel {
 }
 
 func (d *partsDemo) Draw(f *ui.Frame, r cell.Rect) {
-	ps := d.panels(f)
+	ps := d.ps
 	d.cols = layout.Grid(layout.Inset(r, 0, 2, 0, 2), 2, 34, 4, d.cols)
 	d.hs = d.hs[:0]
 	for _, p := range ps {
@@ -299,14 +318,26 @@ func agentRow(f *ui.Frame, r cell.Rect, a agent, st token.State) {
 	f.TextR(r.X+r.W-2, r.Y, a.age, f.Style(ui.TextFaint, 0))
 }
 
+var (
+	listRowItems = [2]layout.Item{{Min: 8, Max: 14, Grow: 1, Priority: 2}, {Min: 5, Max: 5, Priority: 1}}
+	listColItems = [3]layout.Item{{Min: 38, Max: 52, Grow: 1, Priority: 3}, {Min: 38, Max: 52, Grow: 1, Priority: 1}, {Min: 26, Grow: 1, Priority: 2}}
+	listStates   = [6]struct {
+		l  string
+		st token.State
+	}{{"rest", 0}, {"hover", token.Hover}, {"selected", token.Selected}, {"selected, focused", token.Selected | token.Focused},
+		{"selected, hover", token.Selected | token.Hover}, {"disabled", token.Disabled}}
+	listKeyHints = []kit.Hint{
+		{Key: "↑↓", Label: "move", Priority: 6}, {Key: "pgup pgdn", Label: "page", Priority: 2}, {Key: "home end", Label: "ends", Priority: 1},
+		{Key: "a-z", Label: "jump to name", Priority: 3}, {Key: "↵", Label: "open", Priority: 5}, {Key: "←→", Label: "switch list", Priority: 4},
+	}
+)
+
 func (d *listDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.a.Focused, d.b.Focused = d.focus == 0, d.focus == 1
-	d.rows = layout.Column(r, 2, []layout.Item{{Min: 8, Max: 14, Grow: 1, Priority: 2}, {Min: 5, Max: 5, Priority: 1}}, d.rows)
+	d.rows = layout.Column(r, 2, listRowItems[:], d.rows)
 	top, keys := d.rows[0], d.rows[1]
-	d.cols = layout.Row(layout.Inset(top, 0, 2, 0, 2), 2, []layout.Item{
-		{Min: 38, Max: 52, Grow: 1, Priority: 3}, {Min: 38, Max: 52, Grow: 1, Priority: 1}, {Min: 26, Grow: 1, Priority: 2},
-	}, d.cols)
-	for i, l := range []*kit.List[agent]{&d.a, &d.b} {
+	d.cols = layout.Row(layout.Inset(top, 0, 2, 0, 2), 2, listColItems[:], d.cols)
+	for i, l := range [2]*kit.List[agent]{&d.a, &d.b} {
 		L := d.cols[i]
 		if L.Empty() {
 			continue
@@ -324,12 +355,7 @@ func (d *listDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if S := d.cols[2]; !S.Empty() {
 		prev := kit.Card(f, S, token.Surface)
 		f.Text(S.X+2, S.Y+1, "Row states", f.Style(ui.TextStrong, 0), S.W-4)
-		states := []struct {
-			l  string
-			st token.State
-		}{{"rest", 0}, {"hover", token.Hover}, {"selected", token.Selected}, {"selected, focused", token.Selected | token.Focused},
-			{"selected, hover", token.Selected | token.Hover}, {"disabled", token.Disabled}}
-		for i, s := range states {
+		for i, s := range listStates {
 			y := S.Y + 3 + i
 			if y >= S.Y+S.H {
 				break
@@ -351,10 +377,7 @@ func (d *listDemo) Draw(f *ui.Frame, r cell.Rect) {
 		H := layout.Inset(keys, 0, 2, 0, 2)
 		prev := kit.Card(f, H, token.Surface)
 		f.Text(H.X+2, H.Y+1, "Keys", f.Style(ui.TextStrong, 0), 20)
-		textHints(f, cell.Rect{X: H.X + 2, Y: H.Y + 3, W: H.W - 4, H: 1}, []kit.Hint{
-			{Key: "↑↓", Label: "move", Priority: 6}, {Key: "pgup pgdn", Label: "page", Priority: 2}, {Key: "home end", Label: "ends", Priority: 1},
-			{Key: "a-z", Label: "jump to name", Priority: 3}, {Key: "↵", Label: "open", Priority: 5}, {Key: "←→", Label: "switch list", Priority: 4},
-		}, 3)
+		textHints(f, cell.Rect{X: H.X + 2, Y: H.Y + 3, W: H.W - 4, H: 1}, listKeyHints, 3)
 		f.Restore(prev)
 	}
 }

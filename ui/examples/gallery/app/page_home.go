@@ -69,8 +69,12 @@ type homeDemo struct {
 	descN   int
 	desc    [][]string
 	board   [3][][]string
-	spark   [6][96]float64
-	sparkOK bool
+	spark      [6][96]float64
+	sparkOK    bool
+	chipsInit  bool
+	chipsBase  [3]string
+	lastFtUS   int64
+	lastFtText string
 }
 
 func (d *homeDemo) attach(m *Model) { d.m = m }
@@ -300,17 +304,30 @@ func heroHeight(r cell.Rect) int {
 }
 
 func (d *homeDemo) chipsText() [4]string {
-	n := 0
-	for _, p := range pages {
-		if !p.App {
-			n++
+	if !d.chipsInit {
+		n := 0
+		for _, p := range pages {
+			if !p.App {
+				n++
+			}
 		}
+		d.chipsBase = [3]string{
+			strconv.Itoa(n) + " part pages",
+			strconv.Itoa(len(themes)) + " themes",
+			strconv.Itoa(len(Depths)) + " colour depths",
+		}
+		d.chipsInit = true
 	}
 	ft := "frame time"
 	if d.m != nil && d.m.FrameTime() > 0 {
-		ft = "frame " + strconv.FormatFloat(float64(d.m.FrameTime().Microseconds())/1000, 'f', 2, 64) + " ms"
+		us := d.m.FrameTime().Microseconds()
+		if d.lastFtText == "" || d.lastFtUS != us {
+			d.lastFtUS = us
+			d.lastFtText = "frame " + strconv.FormatFloat(float64(us)/1000, 'f', 2, 64) + " ms"
+		}
+		ft = d.lastFtText
 	}
-	return [4]string{strconv.Itoa(n) + " part pages", strconv.Itoa(len(themes)) + " themes", strconv.Itoa(len(Depths)) + " colour depths", ft}
+	return [4]string{d.chipsBase[0], d.chipsBase[1], d.chipsBase[2], ft}
 }
 
 const homeCardMax = 19

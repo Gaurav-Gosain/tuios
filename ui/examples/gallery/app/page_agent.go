@@ -19,17 +19,23 @@ var fruitNames = []string{"Apple", "Apricot", "Banana", "Blackberry", "Blueberry
 	"Kiwi", "Lemon", "Lime", "Mango", "Melon", "Orange", "Peach", "Pear", "Plum", "Raspberry", "Strawberry"}
 
 type agentDemo struct {
-	mode   kit.Tabs
-	fruit  kit.List[string]
-	note   kit.Input
-	size   kit.Select
-	gift   bool
-	focus  hit.ID
-	placed string
-	last   string
-	own    uiagent.Recorder
-	order  cell.Rect
-	wrap   cell.Rect
+	mode       kit.Tabs
+	fruit      kit.List[string]
+	note       kit.Input
+	size       kit.Select
+	gift       bool
+	focus      hit.ID
+	placed     string
+	last       string
+	lastLine   string
+	own        uiagent.Recorder
+	order      cell.Rect
+	wrap       cell.Rect
+	lines      []string
+	linesDirty bool
+	lastRect   cell.Rect
+	lastW      int
+	lastH      int
 }
 
 type tee struct{ a, b ui.Reporter }
@@ -50,16 +56,19 @@ func newAgentDemo() Demo {
 	d.note = kit.Input{ID: hit.Key("gallery.agent.note"), Name: "note", Icon: '›', Placeholder: "A note for the shop"}
 	d.size = kit.Select{ID: hit.Key("gallery.agent.size"), Name: "size", Options: []string{"Small", "Medium", "Large"}, Value: 1}
 	d.focus = d.fruit.ID
+	d.linesDirty = true
 	return d
 }
 
 func (d *agentDemo) Update(ev ui.Event) ui.Action {
 	if s := describe(ev); ev.Agent != 0 && s != "" {
 		d.last = s
+		d.lastLine = "Last agent input: " + s
 	}
 	if d.size.IsOpen() {
 		a := d.size.Update(ev)
 		if a.Used() || ev.Kind == ui.KeyEvent {
+			d.linesDirty = true
 			return ui.Action{Kind: ui.Handled}
 		}
 	}
@@ -69,13 +78,15 @@ func (d *agentDemo) Update(ev ui.Event) ui.Action {
 			switch {
 			case inside(d.order, m.X, m.Y):
 				d.placed = "Ordered a " + strings.ToLower(d.size.Options[d.size.Value]) + " box of " + fruitNames[d.fruit.Cursor] + "."
+				d.linesDirty = true
 				return ui.Action{Kind: ui.Activate}
 			case inside(d.wrap, m.X, m.Y):
 				d.gift = !d.gift
+				d.linesDirty = true
 				return ui.Action{Kind: ui.Change}
 			}
 		}
-		for _, p := range []struct {
+		for _, p := range [4]struct {
 			id hit.ID
 			up func(ui.Event) ui.Action
 		}{{d.mode.ID, d.mode.Update}, {d.fruit.ID, d.fruit.Update}, {d.note.ID, d.note.Update}, {d.size.ID, d.size.Update}} {
@@ -83,6 +94,7 @@ func (d *agentDemo) Update(ev ui.Event) ui.Action {
 				if m.Action == ui.Press {
 					d.focus = p.id
 				}
+				d.linesDirty = true
 				return a
 			}
 		}
@@ -91,17 +103,21 @@ func (d *agentDemo) Update(ev ui.Event) ui.Action {
 	if ev.Kind != ui.KeyEvent && ev.Kind != ui.PasteEvent {
 		return ui.Action{}
 	}
+	var a ui.Action
 	switch d.focus {
 	case d.mode.ID:
-		return d.mode.Update(ev)
+		a = d.mode.Update(ev)
 	case d.fruit.ID:
-		return d.fruit.Update(ev)
+		a = d.fruit.Update(ev)
 	case d.note.ID:
-		return d.note.Update(ev)
+		a = d.note.Update(ev)
 	case d.size.ID:
-		return d.size.Update(ev)
+		a = d.size.Update(ev)
 	}
-	return ui.Action{}
+	if a.Used() {
+		d.linesDirty = true
+	}
+	return a
 }
 
 func describe(ev ui.Event) string {
@@ -126,9 +142,12 @@ func (d *agentDemo) Draw(f *ui.Frame, r cell.Rect) {
 	A := cell.Rect{X: r.X + 3, Y: r.Y + 1, W: colW, H: max(r.H-2, 1)}
 	B := cell.Rect{X: A.X + A.W + 3, Y: A.Y, W: max(r.X+r.W-3-(A.X+A.W+3), 1), H: A.H}
 
-	d.own.Reset()
+	needTree := d.linesDirty || d.lastRect != r || d.lastW != f.Buf.W || d.lastH != f.Buf.H
 	prevRep := f.Reporter
-	f.Reporter = tee{&d.own, prevRep}
+	if needTree {
+		d.own.Reset()
+		f.Reporter = tee{&d.own, prevRep}
+	}
 	prev := kit.Card(f, A, token.Surface)
 	x, w := A.X+2, A.W-4
 	y := A.Y + 1
@@ -171,14 +190,20 @@ func (d *agentDemo) Draw(f *ui.Frame, r cell.Rect) {
 	f.Restore(prev)
 	f.Reporter = prevRep
 
-	t := d.own.Tree(f)
-	t.Screen = nil
+	if needTree {
+		t := d.own.Tree(f)
+		t.Screen = nil
+		d.lines = strings.Split(strings.TrimRight(t.Text(), "\n"), "\n")[1:]
+		d.linesDirty = false
+		d.lastRect = r
+		d.lastW, d.lastH = f.Buf.W, f.Buf.H
+	}
 	prev = kit.Card(f, B, token.Surface)
 	x, w = B.X+2, B.W-4
 	y = B.Y + 1
 	f.Text(x, y, "What an agent reads", f.Style(ui.TextStrong, 0), w)
 	y += 2
-	lines := strings.Split(strings.TrimRight(t.Text(), "\n"), "\n")[1:]
+	lines := d.lines
 	for _, l := range lines {
 		if y >= B.Y+B.H-3 {
 			break
@@ -197,8 +222,8 @@ func (d *agentDemo) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	last := "No agent input yet."
-	if d.last != "" {
-		last = "Last agent input: " + d.last
+	if d.lastLine != "" {
+		last = d.lastLine
 	}
 	f.TextCut(x, B.Y+B.H-2, last, f.Style(ui.TextMuted, 0), w)
 	f.Restore(prev)
