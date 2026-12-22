@@ -52,7 +52,7 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for permission."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
 all      = ["navigate", "tab amend"]
 
 # herdr rule: question_prompt. The question dialog's hint row.
@@ -63,7 +63,7 @@ state    = "needs_input"
 priority = 290
 kind     = "question"
 message  = "Asks you a question."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
 all      = ["navigate", "esc skip"]
 
 # herdr rule: trust_prompt. The folder trust dialog.
@@ -135,7 +135,7 @@ any_of   = [ { all = ["do you want to proceed?"] }, { all = ["tab amend", "edit 
 state    = "working"
 priority = 110
 message  = "Works on a turn."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
 # 1.6.2 places the hint on the next row. A dialog can also say
 # "esc to cancel", so require the border in both layouts.
 regex    = ['^\s*─{3,}\s*esc to cancel\b']
@@ -153,11 +153,13 @@ regex    = ['^\s*[\x{2801}-\x{28FF}]+\s+\S']
 
 # At rest the shortcut hint replaces the cancel hint. The first prompt
 # contains a mode hint. After a turn only the marker remains.
+# bottom_non_empty_lines(5) allows one stacked custom statusLine row below
+# the default footer.
 [[screen.rule]]
 state    = "idle"
 priority = 50
 message  = "Waits at its prompt."
-region   = "bottom_non_empty_lines(4)"
+region   = "bottom_non_empty_lines(5)"
 regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n\? for shortcuts\b']
 
 [input]
