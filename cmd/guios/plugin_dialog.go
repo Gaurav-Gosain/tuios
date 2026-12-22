@@ -54,7 +54,7 @@ func pluginAskWord(a *session.PluginApprovalAsk) string {
 }
 
 func dialogAsk(it daemonclient.AttentionItem) bool {
-	return it.Upgrade != nil || len(it.Plugin) > 0 || it.Secret != nil
+	return it.Upgrade != nil || len(it.Plugin) > 0 || it.Secret != nil || it.Access != nil
 }
 
 func (a *App) pluginDialogOpen() bool {
