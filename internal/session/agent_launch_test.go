@@ -261,17 +261,49 @@ func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
 		})
 	}
 	block()
-	if _, outcome := d.waitAgentStart(sess, id, "antigravity", time.Second, true, false, nil); outcome != agentStartBlocked {
+	if _, outcome := d.waitAgentStart(sess, id, "antigravity", 4*time.Second, true, false, nil); outcome != agentStartBlocked {
 		t.Fatalf("persistent sign-in prompt: got %s, want blocked", outcome)
 	}
 	done := make(chan agentStartOutcome, 1)
 	go func() {
-		_, outcome := d.waitAgentStart(sess, id, "antigravity", time.Second, true, false, nil)
+		_, outcome := d.waitAgentStart(sess, id, "antigravity", 4*time.Second, true, false, nil)
 		done <- outcome
 	}()
-	time.Sleep(30 * time.Millisecond)
+	time.Sleep(time.Second)
 	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=antigravity\x1b\\")
 	if outcome := <-done; outcome != agentStartReady {
 		t.Fatalf("automatic sign-in: got %s, want ready", outcome)
+	}
+}
+
+func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
+	d, _, _, id, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, id, "codex")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=codex\x1b\\")
+	eventually(t, "idle report", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, id) == AgentStateIdle
+	})
+	const review = clearScreen + "  Hooks need review\r\n› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won't run)\r\n  enter confirm · esc skip"
+	feedVT(t, pty, review)
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "codex", 3*time.Second, true, false, nil)
+		done <- outcome
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("hook review returned %s before the composer appeared", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Painting the composer need not cause a second idle report.
+	feedVT(t, pty, clearScreen+"› Ask Codex to do anything\r\n  ? for shortcuts")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("empty composer: got %s, want ready", outcome)
+	}
+	feedVT(t, pty, "\x1b[?2004h"+review)
+	if status, _, _ := d.typeFirstPrompt(sess, id, "codex", "hello"); status != PromptNotSent {
+		t.Fatalf("dialog replaced the composer: got %s, want no prompt", status)
 	}
 }

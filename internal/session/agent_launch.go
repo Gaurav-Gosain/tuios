@@ -270,7 +270,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			d.attention.closeHeldPrompt(sess.Name(), windowID, heldSummary)
 		}
 	}()
-	var authCheck <-chan time.Time
+	var authCheck, boxCheck <-chan time.Time
 	authChecked := false
 	check := func() (WindowState, agentStartOutcome, bool) {
 		w, ok := current()
@@ -284,6 +284,14 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			ready = d.agentReady(judged, fanReadyStates)
 		}
 		if ready {
+			// Codex can report idle before its startup dialogs close. The
+			// composer can then appear without another state change.
+			if !reportedOnly && judged.AgentHarness == "codex" && !promptBoxEmpty(sess.GetPTY(w.PTYID), "codex", d.agentMatcher.registry) {
+				if boxCheck == nil {
+					boxCheck = time.After(screenScanInterval)
+				}
+				return w, "", false
+			}
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
@@ -292,7 +300,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			// Only a subsequent ready state can release the first prompt.
 			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
 				if authCheck == nil {
-					authCheck = time.After(250 * time.Millisecond)
+					authCheck = time.After(2 * time.Second)
 				}
 				return w, "", false
 			}
@@ -309,16 +317,12 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 	defer heldTimer.Stop()
 	for {
 		select {
+		case <-boxCheck:
+			boxCheck = nil
 		case <-authCheck:
 			authChecked = true
-			if w, outcome, done := check(); done {
-				return w, outcome
-			}
 		case <-deadline.C:
 			w, _ := current()
-			if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
-				return w, agentStartBlocked
-			}
 			return w, agentStartTimeout
 		case <-d.ctx.Done():
 			w, _ := current()
@@ -336,17 +340,24 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			if ev.Type == EventSessionClosed {
 				return WindowState{}, agentStartSessionEnded
 			}
-			if w, outcome, done := check(); done {
-				return w, outcome
-			}
+		}
+		if w, outcome, done := check(); done {
+			return w, outcome
 		}
 	}
 }
 
-func (d *Daemon) typeFirstPrompt(sess *Session, windowID, text string) (string, string, int64) {
+func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string) (string, string, int64) {
 	if pty, err := d.resolvePTYForTarget(sess, windowID); err == nil && d.harnessKnown(sess, windowID) {
 		if err := waitInputLive(d.ctx, pty, d.inputProfileFor(sess, windowID), inputLiveQuiet, inputLiveMaxWait); err != nil {
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0
+		}
+	}
+	// A dialog may have replaced the composer while input was settling.
+	if harnessID == "codex" && d.paneProtocol(windowID) == "" {
+		w, ok := findWindowState(sess.GetState(), windowID)
+		if !ok || w.AgentState == AgentStateNeedsInput || !promptBoxEmpty(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry) {
+			return PromptNotSent, "Codex has no empty prompt box. Check the pane before you send the prompt.", 0
 		}
 	}
 	return d.typePromptPastes(sess, windowID, []string{text})
