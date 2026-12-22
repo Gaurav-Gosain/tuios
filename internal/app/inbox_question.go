@@ -142,7 +142,7 @@ func (m *OS) inboxQuestionChoose(it session.AttentionItem, n int) (tea.Cmd, bool
 }
 
 func directMenu(pk *session.PromptPeek) bool {
-	return pk != nil && pk.Found && (pk.Offers(harness.ActionSkip) || pk.Harness == "antigravity" && pk.Offers(harness.ActionText))
+	return pk != nil && pk.Found && (pk.Offers(harness.ActionSkip) || pk.Harness == "antigravity" && (pk.Offers(harness.ActionText) || len(pk.Detail) > 0 && pk.Offers(harness.ActionApprove)))
 }
 
 func (m *OS) inboxMenuKey(it session.AttentionItem, key string) (tea.Cmd, bool) {

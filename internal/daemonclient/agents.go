@@ -310,6 +310,9 @@ func (r *Remote) Decide(it AttentionItem, a ApprovalReply) error {
 	if err := r.CallHuman("reply-approval", p, &out); err != nil {
 		return err
 	}
+	if out.Applied != nil && !*out.Applied && out.Decision == a.Decision && a.Message != "" {
+		return errors.New("Someone already answered. The daemon did not send your message.")
+	}
 	return answerStands(out.Applied, out.Decision, out.Reason, a.Decision)
 }
 

@@ -146,7 +146,7 @@ regex    = ['^\s*>\s*Yes, I trust this folder\s*$', '^\s*No, exit\s*$']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
-deny    = { keys = ["down", "enter"] }
+deny    = { keys = ["enter"] }
 
 [[screen.rule]]
 state    = "needs_input"
@@ -160,7 +160,7 @@ all      = ["do you trust the contents of this project?", "enter confirm"]
 regex    = ['^\s*Yes, I trust this folder\s*$', '^\s*>\s*No, exit\s*$']
 
 [screen.rule.answers]
-approve = { keys = ["down", "enter"] }
+approve = { keys = ["enter"] }
 deny    = { keys = ["enter"] }
 
 # herdr rule: legacy_permission_prompt. The pre-1.1.28 permission banner with
@@ -255,3 +255,27 @@ add_dir_flag    = "--add-dir"
 trust_args      = ["--settings", '{"trustedWorkspaces":["{path}"]}']
 trust_flag_once = true
 source          = "agy --help and agy models, Antigravity CLI 1.6.2"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 315
+kind = "approval"
+message = "Asks for file creation outside the workspace."
+region = "bottom_non_empty_lines(7)"
+all = ["allow creation of this file?", "reason: outside workspace", "navigate", "esc to cancel"]
+
+[screen.rule.answers]
+approve = { option = "Yes, allow creation" }
+deny = { option = "No, deny creation" }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 315
+kind = "approval"
+message = "Asks for file access outside the workspace."
+region = "bottom_non_empty_lines(7)"
+all = ["allow access to this file?", "reason: outside workspace", "navigate", "esc to cancel"]
+
+[screen.rule.answers]
+approve = { option = "Yes, allow access" }
+deny = { option = "No, deny access" }

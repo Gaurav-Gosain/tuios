@@ -99,5 +99,5 @@ all = ["do you trust the files in this folder?", "1. yes", "2. yes, and remember
 regex = ['^\s*│\s*❯ [123]\. ']
 
 [screen.rule.answers]
-approve = { keys = ["1"] }
+approve = { option = "yes", keys = ["1"] }
 deny = { keys = ["esc"] }

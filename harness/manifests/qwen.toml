@@ -166,5 +166,5 @@ any = ["apply this change?", "allow execution of:", "allow execution of mcp tool
 regex = ['^\s*│?\s*●\s+[1-9]\. ']
 
 [screen.rule.answers]
-approve = { keys = ["1"] }
+approve = { option = "yes, allow once", keys = ["1"] }
 deny = { keys = ["esc"] }

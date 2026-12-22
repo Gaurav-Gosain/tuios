@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -107,7 +108,7 @@ func (l *personLink) call(verb string, params map[string]any, timeout time.Durat
 	for try := 0; ; try++ {
 		c, nonce, err := l.conn()
 		if err != nil {
-			return nil, err
+			return nil, daemonclient.BeforeRequest(err)
 		}
 		send := params
 		if own, _ := params["human_nonce"].(string); own != "" {

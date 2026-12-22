@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/sound"
@@ -1491,7 +1492,7 @@ func (m *OS) applyInboxAskAnswered(msg InboxAskAnsweredMsg) {
 	m.askpassAnswered(msg)
 	switch {
 	case msg.Err != nil:
-		m.ShowNotification("The answer did not go through: "+inboxActErr(msg.Err, m.hostOr(msg.Host)), "error", m.Settings.NotificationDuration*2)
+		m.ShowNotification(inboxAnswerError(msg.Err, m.hostOr(msg.Host)), "error", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Reason == inboxReplyChanged:
 		m.ShowNotification(msg.Name+" is asking something else now, so nothing was answered. Read it again", "warning", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Standing != "":
@@ -1658,6 +1659,8 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 func (m *OS) applyInboxApprovalReplied(msg InboxApprovalRepliedMsg) {
 	it := session.AttentionItem{RequestID: msg.RequestID}
 	switch {
+	case daemonclient.VerbReplyLost(msg.Err) || daemonclient.VerbNotSent(msg.Err):
+		m.refuseAnswer(it, inboxAnswerError(msg.Err, m.hostOr(msg.Host)), "error")
 	case msg.Err != nil && msg.Decision == session.ApprovalAsk:
 		m.refuseAnswer(it, "The prompt did not go back to the pane: "+msg.Err.Error()+". Answer it in the agents view", "error")
 	case msg.Err != nil:

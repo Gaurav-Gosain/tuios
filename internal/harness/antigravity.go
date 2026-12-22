@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"tuios.dev/harness"
 )
 
 func (p *Prompt) readAntigravityMenu(lines []string, first int) {
@@ -41,7 +43,8 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 			footer = append(footer, s)
 		}
 	}
-	if len(footer) > 0 && strings.HasPrefix(footer[len(footer)-1], "esc to cancel") {
+	cancel := len(footer) > 0 && strings.HasPrefix(footer[len(footer)-1], "esc to cancel")
+	if cancel {
 		footer = footer[:len(footer)-1]
 	}
 	if len(footer) == 0 {
@@ -53,6 +56,7 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 		return
 	}
 	var before []byte
+	var move string
 	heading := "Question"
 	switch p.Kind {
 	case PromptKindQuestion:
@@ -71,6 +75,12 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 		}
 		p.Options = opts[:len(opts)-1]
 	case PromptKindApproval:
+		if last.N == 3 && opts[1].Label == "Yes, and always allow non-workspace access" {
+			if cancel && !editing {
+				p.readOutsideFile(lines, first, hint, a)
+			}
+			return
+		}
 		heading = "Command"
 		if opts[0].Label == "Yes, accept this change" {
 			heading = "Pending edit"
@@ -84,8 +94,14 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 			if cursor != last.N || last.Label != "No, and tell Antigravity CLI what to do differently" {
 				return
 			}
+			if heading == "Command" {
+				p.Options[last.N-1].Label = "No, cancel"
+			} else {
+				p.Options[last.N-1].Label = "No, reject this change"
+			}
 		} else {
-			before = []byte(strings.Repeat("\x1b[B", last.N-cursor) + "\t")
+			move = rowMovement(cursor, last.N)
+			before = []byte("\t")
 		}
 	default:
 		return
@@ -125,11 +141,59 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 		}
 	}
 	p.Detail = parts
-	subject := strings.Join(parts, " ")
-	p.Message = CleanPromptLine(subject)
-	p.menu = &agentMenu{subject: subject, beforeText: before, editing: editing}
+	subject := heading + "\n" + strings.Join(parts, "\n")
+	p.Message = CleanPromptLine(strings.Join(parts, " "))
+	p.menu = &agentMenu{subject: subject, beforeText: before, moveText: move, editing: editing}
 	if editing && !(len(footer) == 2 && (footer[0] == "Your answer:" || footer[0] == ">")) {
 		return
 	}
 	p.answers = a
+}
+
+func (p *Prompt) readOutsideFile(lines []string, first int, hint string, answers *harness.Answers) {
+	if first < 5 || strings.TrimSpace(lines[first-2]) != "Reason: outside workspace" {
+		return
+	}
+	var heading, yes, no string
+	switch strings.TrimSpace(lines[first-1]) {
+	case "Allow creation of this file?":
+		heading, yes, no = "Create file", "Yes, allow creation", "No, deny creation"
+	case "Accept this file edit?":
+		heading, yes, no = "Pending edit", "Yes, accept this change", "No, reject this change"
+	case "Allow access to this file?":
+		heading, yes, no = "File access", "Yes, allow access", "No, deny access"
+	default:
+		return
+	}
+	if p.Options[0].Label != yes || p.Options[2].Label != no {
+		return
+	}
+	if heading == "File access" && hint != "↑/↓ Navigate" || heading != "File access" && hint != "↑/↓ Navigate · f full diff" {
+		return
+	}
+	start := first - 3
+	for start >= 0 && strings.TrimSpace(lines[start]) != heading {
+		start--
+	}
+	if start < 0 || !strings.HasPrefix(strings.TrimSpace(lines[start+1]), "───") {
+		return
+	}
+	var detail []string
+	for _, line := range lines[start+2 : first-2] {
+		if s := strings.TrimSpace(line); s != "" {
+			detail = append(detail, s)
+		}
+	}
+	if len(detail) == 0 || heading == "File access" && !strings.HasPrefix(detail[0], "Read: ") {
+		return
+	}
+	if heading != "File access" && (len(detail) < 2 || !strings.Contains(detail[0], "  +")) {
+		return
+	}
+	a := *answers
+	a.Text = false
+	p.answers = &a
+	p.Lines = slices.Clone(lines[start:])
+	p.Detail = append([]string{heading}, detail...)
+	p.Message = CleanPromptLine(heading + " " + detail[0])
 }

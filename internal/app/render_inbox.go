@@ -241,6 +241,7 @@ func sepWord() string {
 }
 
 func optionKeys(options []harness.Option) string {
+	options = slices.DeleteFunc(slices.Clone(options), func(o harness.Option) bool { return o.N < 1 || o.N > 9 })
 	if len(options) == 0 {
 		return ""
 	}
@@ -250,15 +251,14 @@ func optionKeys(options []harness.Option) string {
 			key += "," + strconv.Itoa(option.N)
 		}
 	} else if last := options[len(options)-1].N; last != options[0].N {
-		key += "-" + strconv.Itoa(min(last, 9))
+		key += "-" + strconv.Itoa(last)
 	}
 	return key
 }
 
 func (m *OS) inboxPeekHints(pk *session.PromptPeek) []overlay.Hint {
 	var hints []overlay.Hint
-	if pk.Offers(harness.ActionChoose) && len(pk.Options) > 0 {
-		key := optionKeys(pk.Options)
+	if key := optionKeys(pk.Options); pk.Offers(harness.ActionChoose) && key != "" {
 		hints = append(hints, overlay.Hint{Key: key, Label: "choose"})
 	} else {
 		once, always := "approve", "always"

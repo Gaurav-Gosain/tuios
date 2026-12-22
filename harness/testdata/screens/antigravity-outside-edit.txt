@@ -1,0 +1,19 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 outside the workspace.
+---
+Pending edit
+──────────────────────────────────────────────────────────────────────────────
+
+~/sample.txt  +1 -1
+  1  -  alpha
+  1  +  beta
+
+Reason: outside workspace
+Accept this file edit?
+> 1. Yes, accept this change
+  2. Yes, and always allow non-workspace access
+  3. No, reject this change
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                            accept-edits · Gemini Neon · high

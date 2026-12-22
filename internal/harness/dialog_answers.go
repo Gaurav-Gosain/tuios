@@ -14,6 +14,7 @@ type agentMenu struct {
 	moveDeny    string
 	moveChoice  string
 	moveSubmit  string
+	moveText    string
 	cursor      int
 	submit      int
 	next        int
@@ -22,7 +23,7 @@ type agentMenu struct {
 }
 
 func (p Prompt) SameMenu(other Prompt) bool {
-	return p.menu != nil && other.menu != nil && p.Kind == other.Kind && p.menu.subject == other.menu.subject
+	return p.menu != nil && other.menu != nil && p.Kind == other.Kind && p.menu.subject == other.menu.subject && slices.Equal(p.Options, other.Options)
 }
 
 func (p Prompt) TextEditor() bool {
@@ -37,7 +38,21 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 	if !p.Answerable() {
 		return
 	}
+	if p.FolderTrust && (id == "antigravity" || id == "claude-code" && p.answers.Choose == "") {
+		p.readTrust(id, lines)
+		return
+	}
 	switch id {
+	case "qwen", "gemini-cli", "letta", "copilot":
+		if p.answers.Approve != nil && p.answers.Approve.Option != "" {
+			mark := "❯"
+			if id == "gemini-cli" || id == "qwen" {
+				mark = "●"
+			}
+			if first < 1 || menuCursor(lines[first:], mark, len(p.Options)) == 0 {
+				p.answers = nil
+			}
+		}
 	case "kilo":
 		if p.answers.Choose == ChooseDigit {
 			p.readKiloQuestion(lines, first)
@@ -69,12 +84,34 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 	case "goose":
 		if p.Kind == PromptKindApproval {
 			p.readGoose(lines)
+		} else if len(lines) <= 3 || clippedOperation(lines[len(lines)-4]) {
+			p.answers = nil
+		} else {
+			p.Lines = slices.Clone(lines[len(lines)-4:])
 		}
 	case "antigravity":
-		if !p.FolderTrust {
-			p.readAntigravityMenu(lines, first)
-		}
+		p.readAntigravityMenu(lines, first)
 	case "codex":
+		if p.Asks == harness.AsksStartup && (p.FolderTrust || p.answers.Approve != nil) {
+			if first < 1 {
+				p.answers = nil
+				return
+			}
+			cursor := menuCursor(lines[first:], "›", len(p.Options))
+			if cursor == 0 {
+				p.answers = nil
+				return
+			}
+			rows := slices.Clone(lines)
+			for i := first; i < len(rows); i++ {
+				rows[i] = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rows[i]), "›"))
+			}
+			p.menu = &agentMenu{subject: strings.Join(rows, "\n"), cursor: cursor}
+		}
+		if p.Asks == harness.AsksTool && !p.codexTool(lines, first) {
+			p.answers = nil
+			return
+		}
 		if p.answers.Choose != "" || p.answers.Text {
 			p.readCodexDialog(lines, first)
 		} else if a := p.answers.ApproveAlways; a != nil && a.Option == "yes, and don't ask again" {
@@ -93,6 +130,14 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 		case p.answers.Text && p.answers.Choose == ChooseDigit:
 			p.readClaudeQuestion(lines, first)
 		case p.Asks == harness.AsksTool && p.answers.Choose == ChooseDigit:
+			if first < 1 || menuCursor(lines[first:], "❯", len(p.Options)) == 0 || !strings.HasPrefix(strings.TrimSpace(lines[first-1]), "Do you want") {
+				p.answers = nil
+				return
+			}
+			if strings.TrimSpace(lines[first-1]) == "Do you want to proceed?" && (first < 2 || clippedOperation(lines[first-2]) || strings.TrimSpace(lines[first-2]) == "Bash command") {
+				p.answers = nil
+				return
+			}
 			p.Options = slices.DeleteFunc(p.Options, func(o Option) bool {
 				return o.Label != "Yes" && !strings.HasPrefix(strings.ToLower(o.Label), "yes, ") && o.Label != "No" && !strings.HasPrefix(o.Label, "No,")
 			})
@@ -121,13 +166,75 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 	}
 }
 
+func clippedOperation(line string) bool {
+	s := strings.TrimSpace(line)
+	return s == "" || strings.HasSuffix(s, "…") || strings.HasSuffix(s, "...") && !strings.HasSuffix(s, "/...") || strings.Contains(s, "lines hidden") || strings.Contains(s, "lines omitted")
+}
+
+func (p *Prompt) codexTool(lines []string, first int) bool {
+	if first < 1 || menuCursor(lines[first:], "›", len(p.Options)) == 0 {
+		return false
+	}
+	if !slices.ContainsFunc(p.Options, func(o Option) bool { return strings.HasPrefix(strings.ToLower(o.Label), "yes,") }) {
+		return true
+	}
+	command := false
+	for i := first - 1; i >= 0; i-- {
+		s := strings.TrimSpace(lines[i])
+		if clippedOperation(s) {
+			return false
+		}
+		if strings.HasPrefix(s, "$ ") {
+			command = true
+		}
+		if strings.HasPrefix(s, "Would you like to ") {
+			return command || !strings.Contains(s, "following command")
+		}
+	}
+	return false
+}
+
+func (p *Prompt) readTrust(id string, lines []string) {
+	mark, yes := "> ", "Yes, I trust this folder"
+	if id == "claude-code" {
+		mark, yes = "❯ ", "Yes, I trust this repository"
+	}
+	rows := slices.Clone(lines)
+	selected := ""
+	for i, line := range rows {
+		s := strings.TrimSpace(line)
+		label, active := strings.CutPrefix(s, mark)
+		if label != yes && label != "No, exit" {
+			continue
+		}
+		rows[i] = label
+		if active {
+			if selected != "" {
+				p.answers = nil
+				return
+			}
+			selected = label
+		}
+	}
+	if selected == "" {
+		p.answers = nil
+		return
+	}
+	p.menu = &agentMenu{subject: strings.Join(rows, "\n")}
+	if selected != yes {
+		p.menu.moveApprove = "\x1b[B"
+	} else if id == "antigravity" {
+		p.menu.moveDeny = "\x1b[B"
+	}
+}
+
 func menuCursor(lines []string, mark string, n int) int {
 	if n < 1 || n > 9 {
 		return 0
 	}
 	cursor := 0
 	for _, line := range lines {
-		s := strings.TrimSpace(line)
+		s := strings.TrimLeft(strings.TrimSpace(line), "│ ")
 		if !strings.HasPrefix(s, mark) {
 			continue
 		}
@@ -263,6 +370,30 @@ func (p *Prompt) readSelector(id string, lines []string) {
 	for start > 0 && (strings.HasPrefix(lines[start-1], mark) || strings.HasPrefix(lines[start-1], indent)) {
 		start--
 	}
+	if id == "pi" {
+		rows := p.screen
+		for i, line := range slices.Backward(rows) {
+			if !strings.HasPrefix(strings.TrimSpace(line), footer) {
+				continue
+			}
+			j := i
+			for j > 0 && strings.TrimSpace(rows[j-1]) == "" {
+				j--
+			}
+			k := j
+			for k > 0 && strings.TrimSpace(rows[k-1]) != "" {
+				k--
+			}
+			if k > 0 && j-k <= end-start {
+				start = end - (j - k)
+			} else {
+				for start < end && !strings.HasPrefix(lines[start], mark) {
+					start++
+				}
+			}
+			break
+		}
+	}
 	if start == 0 || end-start < 1 || end-start > 9 {
 		return
 	}
@@ -271,7 +402,7 @@ func (p *Prompt) readSelector(id string, lines []string) {
 	}
 	cursor := 0
 	var options []Option
-	subject := lines[start-1]
+	subject := strings.Join(lines[:start], "\n")
 	for i, line := range lines[start:end] {
 		if strings.HasPrefix(line, mark) {
 			if cursor != 0 {
@@ -307,7 +438,7 @@ func (p *Prompt) readGoose(lines []string) {
 	for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "│") {
 		start--
 	}
-	if start == 0 || !strings.HasPrefix(strings.TrimSpace(lines[start-1]), "◆") {
+	if start < 2 || !strings.HasPrefix(strings.TrimSpace(lines[start-1]), "◆") || clippedOperation(lines[start-2]) {
 		return
 	}
 	labels := []string{"Allow", "Deny", "Cancel"}
@@ -337,7 +468,7 @@ func (p *Prompt) readGoose(lines []string) {
 	if cursor == 0 {
 		return
 	}
-	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n"), moveApprove: rowMovement(cursor, 1), moveDeny: rowMovement(cursor, len(labels)-1)}
+	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n") + strings.Join(labels, "\n"), moveApprove: rowMovement(cursor, 1), moveDeny: rowMovement(cursor, len(labels)-1)}
 	p.answers = a
 }
 
@@ -362,7 +493,7 @@ func (p *Prompt) readCodexDialog(lines []string, first int) {
 		return
 	}
 	p.Message = CleanPromptLine(lines[first-1])
-	subject := strings.Join(lines[max(0, first-2):first], "\n")
+	subject := strings.Join(lines[:first], "\n")
 	for _, o := range p.Options {
 		subject += "\n" + o.Label
 	}

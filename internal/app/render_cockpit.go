@@ -2016,8 +2016,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
 		}
 		if r.hasItem {
-			if opts := m.inboxQuestionOptions(r.item); len(opts) > 0 {
-				hints = append(hints, overlay.Hint{Key: optionKeys(opts), Label: "choose"})
+			if key := optionKeys(m.inboxQuestionOptions(r.item)); key != "" {
+				hints = append(hints, overlay.Hint{Key: key, Label: "choose"})
 			}
 		}
 		goLabel := "open pane"

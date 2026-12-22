@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -327,6 +328,16 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+func inboxAnswerError(err error, host string) string {
+	if daemonclient.VerbReplyLost(err) {
+		return "The daemon reply was lost. Your answer may have reached the agent. Check the pane before you try again."
+	}
+	if daemonclient.VerbNotSent(err) {
+		return "TUIOS did not send your answer. Check the connection and try again."
+	}
+	return inboxActErr(err, host)
+}
+
 func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	p := m.Inbox.Peek
 	if p == nil || p.gen != msg.Gen {
@@ -339,7 +350,13 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 			p.Composing, p.Answer = false, nil
 			return m.inboxPeekRead()
 		}
-		p.Err = "The answer did not go through: " + inboxActErr(msg.Err, m.hostOr(p.Item.Host))
+		p.Err = inboxAnswerError(msg.Err, m.hostOr(p.Item.Host))
+		if daemonclient.VerbReplyLost(msg.Err) {
+			p.Peek.Actions = nil
+			p.Peek.Answerable = false
+			p.Composing, p.Answer = false, nil
+			m.cockpitTouch()
+		}
 		return nil
 	}
 	who := inboxWho(p.Item)

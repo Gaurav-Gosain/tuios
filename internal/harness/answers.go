@@ -43,8 +43,16 @@ type Prompt struct {
 	// empty when none are there.
 	Options []Option
 
+	screen  []string
 	answers *harness.Answers
 	menu    *agentMenu
+}
+
+func (p Prompt) IdentityLines() []string {
+	if p.screen != nil {
+		return p.screen
+	}
+	return p.Lines
 }
 
 // Prompt sources.
@@ -101,6 +109,14 @@ type Reply struct {
 	Keys       []byte
 	Text       string
 	Sent       string
+	target     int
+}
+
+func (p Prompt) Ready(reply Reply) bool {
+	if reply.target != 0 {
+		return p.menu != nil && p.menu.cursor == reply.target
+	}
+	return len(reply.Move) == 0
 }
 
 // ErrNoAnswer is the error Resolve returns for an action the prompt does not
@@ -126,7 +142,7 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 			return Reply{}, ErrNoAnswer{"this prompt has no " + action + " answer"}
 		}
 		reply, err := p.resolveAnswer(action, ans)
-		if action == ActionApprove && p.menu != nil {
+		if action == ActionApprove && p.menu != nil && reply.target == 0 {
 			reply.Move = []byte(p.menu.moveApprove)
 		} else if action == ActionDeny && p.menu != nil {
 			reply.Move = []byte(p.menu.moveDeny)
@@ -137,7 +153,7 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 			return Reply{}, ErrNoAnswer{"this prompt takes no numbered choice"}
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(value))
-		if err != nil || n <= 0 {
+		if err != nil || n <= 0 || n > 9 {
 			return Reply{}, ErrNoAnswer{"choose needs the number of an option as its value"}
 		}
 		for _, o := range p.Options {
@@ -176,33 +192,79 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 		reply := Reply{Text: value, Sent: "text"}
 		if p.menu != nil {
 			reply.BeforeText = p.menu.beforeText
+			reply.Move = []byte(p.menu.moveText)
 		}
 		return reply, nil
 	}
 	return Reply{}, ErrNoAnswer{"unknown action " + strconv.Quote(action)}
 }
 
+func (p *Prompt) matchesOption(action, want, label string) bool {
+	switch {
+	case action == ActionApprove:
+		if p.FolderTrust && want == "yes" && label == "yes, proceed" {
+			return true
+		}
+		if want == "yes, and switch to default" {
+			return label == "yes, and switch to default (ask each time) for this session"
+		}
+		return label == want
+	case want == "yes,":
+		return strings.HasPrefix(label, "yes, and always allow ") || strings.HasPrefix(label, "yes, and don't ask again") || label == "yes, allow all edits during this session"
+	case want == "no":
+		return label == "no" || strings.HasPrefix(label, "no, ")
+	default:
+		return strings.HasPrefix(label, want)
+	}
+}
+
 func (p *Prompt) resolveAnswer(action string, ans *harness.Answer) (Reply, error) {
 	digit := 0
 	if want := strings.ToLower(strings.TrimSpace(ans.Option)); want != "" {
 		for _, o := range p.Options {
-			if strings.HasPrefix(strings.ToLower(o.Label), want) {
-				digit = o.N
-				break
+			label := strings.ToLower(o.Label)
+			if !p.matchesOption(action, want, label) {
+				continue
 			}
+			if digit != 0 || o.N < 1 || o.N > 9 {
+				return Reply{}, ErrNoAnswer{"Open the pane to select this option."}
+			}
+			digit = o.N
 		}
 		if digit == 0 {
 			return Reply{}, ErrNoAnswer{"no option starting " + strconv.Quote(ans.Option) + " is on the screen, so " + action + " is not offered"}
 		}
 	}
 	if len(ans.Keys) > 0 {
+		if key := ans.Keys[0]; digit != 0 && len(key) == 1 && key[0] >= '0' && key[0] <= '9' && key != strconv.Itoa(digit) {
+			return Reply{}, ErrNoAnswer{"The option moved. Open the pane to answer."}
+		}
 		keys, err := ans.KeyBytes()
 		if err != nil {
 			return Reply{}, ErrNoAnswer{err.Error()}
 		}
-		return Reply{Keys: keys, Sent: strings.Join(ans.Keys, " ")}, nil
+		reply := Reply{Keys: keys, Sent: strings.Join(ans.Keys, " ")}
+		if digit != 0 && len(ans.Keys) == 2 && ans.Keys[1] == "enter" && ans.Keys[0] == strconv.Itoa(digit) {
+			if p.menu == nil || p.menu.cursor == 0 {
+				return Reply{}, ErrNoAnswer{"Open the pane to check the selection."}
+			}
+			reply.Move, reply.Keys = keys[:1], keys[1:]
+			reply.target = digit
+		}
+		return reply, nil
 	}
 	return Reply{Keys: []byte(strconv.Itoa(digit)), Sent: strconv.Itoa(digit)}, nil
+}
+
+func (r *Registry) PanePrompt(id string, rows []string) (Prompt, bool) {
+	lines := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if s := strings.TrimRight(row, " \t"); s != "" {
+			lines = append(lines, s)
+		}
+	}
+	tail := lines[max(0, len(lines)-r.ScreenLines(id)):]
+	return r.screenPrompt(id, tail, lines, rows)
 }
 
 // ScreenPrompt reads the prompt a harness's screen rules find on a pane. tail
@@ -212,6 +274,12 @@ func (p *Prompt) resolveAnswer(action string, ans *harness.Answer) (Reply, error
 // when no needs_input rule is the best match: the pane shows no prompt these
 // rules can read.
 func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool) {
+	return r.screenPrompt(id, tail, context, context)
+}
+
+func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prompt, bool) {
+	tail = joinDialogFooter(id, tail)
+	context = joinDialogFooter(id, context)
 	state, rule, ok := r.Classify(id, tail)
 	if !ok || state != "needs_input" {
 		return Prompt{}, false
@@ -219,9 +287,25 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 	m := r.Lookup(id)
 	rl := &m.Screen.Rule[rule]
 	lines := r.RuleLines(id, rule, tail)
+	if rl.Region == harness.RegionAfterLastRule || rl.Region == harness.RegionFramedAbovePromptBox {
+		if m.ID == "claude-code" && rl.Region == harness.RegionAfterLastRule {
+			lines = claudeForm(context, lines)
+		}
+		context = lines
+	}
 	options, first := parseOptions(context)
 	if first >= 0 {
-		if start := max(first-linesAboveOptions, 0); len(context)-start > len(lines) {
+		start := max(first-linesAboveOptions, 0)
+		if (m.ID == "codex" || m.ID == "claude-code") && rl.Asks == harness.AsksTool {
+			for j := first - 1; j >= 0; j-- {
+				s := strings.TrimSpace(context[j])
+				if strings.HasPrefix(s, "Would you like to ") || s == "Bash command" {
+					start = j
+					break
+				}
+			}
+		}
+		if len(context)-start > len(lines) {
 			lines = context[start:]
 		}
 	}
@@ -238,6 +322,7 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		msg = r.RuleMessage(id, rule)
 	}
 	p := Prompt{
+		screen:      screen,
 		Source:      PromptSourceScreen,
 		Rule:        rule,
 		Kind:        r.RuleKind(id, rule),
@@ -248,8 +333,70 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		Options:     options,
 		answers:     answers,
 	}
+	if len(options) > 9 || untrustedPrompt(screen) {
+		return p.WithoutAnswers(), true
+	}
 	p.readDialog(m.ID, context, first)
 	return p, true
+}
+
+func claudeForm(context, region []string) []string {
+	if len(region) == 0 {
+		return region
+	}
+	n, label, ok := parseOptionLine(region[0])
+	if !ok || label != "Chat about this" || n < 3 || n > 9 {
+		return region
+	}
+	end := len(context)
+	if end > 0 && strings.HasPrefix(strings.TrimSpace(context[end-1]), "───") {
+		end--
+	}
+	i := end - len(region)
+	if i < 2 || !slices.Equal(context[i:end], region) || !strings.HasPrefix(strings.TrimSpace(context[i-1]), "───") {
+		return region
+	}
+	prev, text, ok := parseOptionLine(context[i-2])
+	if !ok || prev != n-1 || text != "Type something." {
+		return region
+	}
+	start := i - 2
+	for start > 0 && !strings.HasPrefix(strings.TrimSpace(context[start-1]), "───") {
+		start--
+	}
+	form := context[start:end]
+	options, first := parseOptions(form)
+	if len(options) != n || first < 1 || menuCursor(form[first:], "❯", n) == 0 {
+		return region
+	}
+	return form
+}
+
+func untrustedPrompt(lines []string) bool {
+	for _, line := range lines {
+		s := strings.TrimSpace(line)
+		if strings.Contains(s, "--- end untrusted content ---") || strings.Contains(s, "--- begin untrusted content") || strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+			return true
+		}
+	}
+	return false
+}
+
+func joinDialogFooter(id string, lines []string) []string {
+	if id != "claude-code" && id != "codex" {
+		return lines
+	}
+	for i := len(lines) - 2; i >= max(0, len(lines)-5); i-- {
+		s := strings.TrimSpace(lines[i])
+		if id == "claude-code" && strings.HasPrefix(s, "↑/↓ to navigate") || id == "codex" && strings.HasPrefix(s, "tab to add notes") {
+			parts := slices.Clone(lines[i:])
+			for j := range parts {
+				parts[j] = strings.TrimSpace(parts[j])
+			}
+			return append(lines[:i:i], strings.Join(parts, " "))
+		}
+	}
+	return lines
 }
 
 const linesAboveOptions = 6
@@ -279,7 +426,7 @@ func (r *Registry) TitlePrompt(id, title string) (Prompt, bool) {
 
 // OptionCursors are the marks a menu draws before its active option. The
 // Inbox peek keeps them when it cleans a dialog line for the panel.
-const OptionCursors = "❯›>▶→*"
+const OptionCursors = "❯›>▶→*●"
 
 var optionLine = lazyre.New(`^(?:[` + OptionCursors + `]\s*)?(?:([0-9]{1,2})[.)]|\[([0-9]{1,2})\])\s+(\S.*)$`)
 

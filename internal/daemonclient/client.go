@@ -72,6 +72,13 @@ type verbNotSentError struct{ err error }
 func (e *verbNotSentError) Error() string { return e.err.Error() }
 func (e *verbNotSentError) Unwrap() error { return e.err }
 
+func BeforeRequest(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &verbNotSentError{err}
+}
+
 // VerbNotSent reports whether the daemon did not run a call: its request did
 // not reach the daemon, or a live upgrade refused it first. Such a call may go
 // again on a new connection. A call that failed later may have run.
@@ -90,7 +97,7 @@ func (e *verbReplyLostError) Unwrap() error { return e.err }
 // go again.
 func VerbReplyLost(err error) bool {
 	_, ok := errors.AsType[*verbReplyLostError](err)
-	return ok
+	return ok && !VerbNotSent(err)
 }
 
 // VerbCallError is returned by VerbClient.Call when the daemon answers with an
@@ -146,7 +153,7 @@ func NewConn(conn net.Conn, clientVersion string) (*VerbClient, error) {
 	c := New(conn, nil)
 	if err := c.Hello(clientVersion); err != nil {
 		_ = c.Close()
-		return nil, err
+		return nil, BeforeRequest(err)
 	}
 	return c, nil
 }
@@ -301,8 +308,11 @@ func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (j
 	line = append(line, '\n')
 
 	_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	if _, err := c.conn.Write(line); err != nil {
+	if n, err := c.conn.Write(line); err != nil {
 		c.broken = err
+		if n == len(line) {
+			return nil, &verbReplyLostError{err}
+		}
 		return nil, &verbNotSentError{errfmt.Errorf("failed to send request: %w", err)}
 	}
 

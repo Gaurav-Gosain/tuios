@@ -115,6 +115,17 @@ func (r *Registry) BoxDraft(id string, tail, shown []string) (draft, known bool)
 	if m.Box.Region == RegionPromptBox && lo == hi {
 		return false, false
 	}
+	if m.Box.marker != nil {
+		markerSeen := false
+		for _, line := range shown[lo:hi] {
+			if m.Box.marker.MatchString(line) {
+				if markerSeen {
+					return true, true
+				}
+				markerSeen = true
+			}
+		}
+	}
 	if m.Box.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
 		return false, true
 	}

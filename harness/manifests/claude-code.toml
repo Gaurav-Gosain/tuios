@@ -111,7 +111,7 @@ all      = ["trust this repository?", "enter to confirm · esc to cancel"]
 regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this repository\s*$']
 
 [screen.rule.answers]
-approve = { keys = ["down", "enter"] }
+approve = { keys = ["enter"] }
 deny    = { keys = ["esc"] }
 
 [[screen.rule]]

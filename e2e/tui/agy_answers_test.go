@@ -28,7 +28,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 	got := filepath.Join(base, "keys")
 	var body strings.Builder
 	body.WriteString("stty raw -echo\n")
-	for _, name := range []string{"command", "question", "edit-reject", "question", "write-in", "wrapped"} {
+	for _, name := range []string{"command", "question", "edit-reject", "create", "outside-edit", "read", "question", "write-in", "wrapped"} {
 		b, err := os.ReadFile("../../harness/testdata/screens/antigravity-" + name + ".txt")
 		if err != nil {
 			t.Fatal(err)
@@ -63,6 +63,12 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 	waitText(t, term, "the file edit", "sample.txt", "Allow once")
 	saveCockpitFrames(t, term, "agy-edit")
 	sendKeys(t, term, "a")
+	waitText(t, term, "create outside the workspace", "Create file", "Allow once")
+	sendKeys(t, term, "a")
+	waitText(t, term, "edit outside the workspace", "alpha", "Reject")
+	sendKeys(t, term, "X")
+	waitText(t, term, "read outside the workspace", "Read:", "Allow once")
+	sendKeys(t, term, "a")
 	waitText(t, term, "the next question", "Write in", "Green")
 	if out, err := tuiosCLI(t, base, "respond", "-s", "e2e-agent", "-w", "colors", "text", "amber"); err != nil {
 		t.Fatalf("write in: %v %s", err, out)
@@ -72,7 +78,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 	if err == nil || !strings.Contains(out, "still on the screen") {
 		t.Fatalf("unchanged prompt: %v %s", err, out)
 	}
-	if b, _ := os.ReadFile(got); string(b) != "1214amber\r4" && string(b) != "1214amber\n4" {
+	if b, _ := os.ReadFile(got); string(b) != "1211314amber\r4" && string(b) != "1211314amber\n4" {
 		t.Fatalf("keys %q", b)
 	}
 }

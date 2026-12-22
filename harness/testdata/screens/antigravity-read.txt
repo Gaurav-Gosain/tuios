@@ -1,0 +1,17 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 outside the workspace.
+---
+File access
+──────────────────────────────────────────────────────────────────────────────
+
+Read: ~/sample.txt
+
+Reason: outside workspace
+Allow access to this file?
+> 1. Yes, allow access
+  2. Yes, and always allow non-workspace access
+  3. No, deny access
+
+  ↑/↓ Navigate
+esc to cancel                            accept-edits · Gemini Neon · high

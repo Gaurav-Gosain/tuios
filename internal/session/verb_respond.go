@@ -14,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
-const promptContextLines = 20
-
 const (
 	respondDefaultWait = 5 * time.Second
 	respondMaxWait     = 30 * time.Second
@@ -109,8 +107,8 @@ func (d *Daemon) readPrompt(sess *Session, windowID string, checking bool) (prom
 	var screen harness.Prompt
 	screenOK := false
 	if lines := reg.ScreenLines(hid); lines > 0 {
-		tail := pty.tailText(max(lines, promptContextLines))
-		screen, screenOK = reg.ScreenPrompt(hid, tail[max(len(tail)-lines, 0):], tail)
+		rows := strings.Split(pty.CaptureContent(false, false), "\n")
+		screen, screenOK = reg.PanePrompt(hid, rows)
 	}
 	title, titleOK := reg.TitlePrompt(hid, pty.Title())
 	switch {
@@ -139,6 +137,10 @@ func (d *Daemon) readPrompt(sess *Session, windowID string, checking bool) (prom
 	return look, nil
 }
 
+func (l promptLook) sameMenu(other promptLook) bool {
+	return other.found && l.window.PTYID == other.window.PTYID && l.window.AgentHarness == other.window.AgentHarness && l.prompt.SameMenu(other.prompt)
+}
+
 func promptID(w WindowState, hid string, p harness.Prompt) string {
 	h := sha256.New()
 	put := func(s string) {
@@ -146,11 +148,12 @@ func promptID(w WindowState, hid string, p harness.Prompt) string {
 		h.Write([]byte{0})
 	}
 	put(w.ID)
+	put(w.PTYID)
 	put(strconv.FormatInt(w.AgentStateAt, 10))
 	put(hid)
 	put(p.Source)
 	put(strconv.Itoa(p.Rule))
-	for _, l := range p.Lines {
+	for _, l := range p.IdentityLines() {
 		put(l)
 	}
 	for _, o := range p.Options {
@@ -437,6 +440,20 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if pty == nil {
 		return nil, hintedVerbError(ErrVerbPTYNotFound, "the pane's shell has exited", nil)
 	}
+	hidden := 0
+	if reply.Text != "" {
+		reply.Text, hidden = invisible.StripHidden(reply.Text)
+		if strings.TrimSpace(promptBody(reply.Text)) == "" {
+			return nil, invalidParam("value", "Type an answer.")
+		}
+	}
+	current, verr := d.lookAtPrompt(sess, w.ID)
+	if verr != nil {
+		return nil, verr
+	}
+	if !current.found || current.id != look.id || !current.prompt.Answerable() {
+		return nil, promptChangedError(look.window, "The prompt changed. Check the pane.")
+	}
 	if len(reply.Move) > 0 {
 		if _, err := pty.Write(reply.Move); err != nil {
 			return nil, promptWriteError(err)
@@ -444,9 +461,9 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		deadline := time.Now().Add(min(wait, 2*time.Second))
 		for {
 			current, err := d.readPrompt(sess, w.ID, true)
-			if err == nil && look.prompt.SameMenu(current.prompt) {
+			if err == nil && look.sameMenu(current) {
 				next, e := current.prompt.Resolve(p.Action, p.Value)
-				if e == nil && len(next.Move) == 0 && slices.Equal(next.Keys, reply.Keys) {
+				if e == nil && current.prompt.Ready(next) && slices.Equal(next.Keys, reply.Keys) && slices.Equal(next.BeforeText, reply.BeforeText) {
 					break
 				}
 			}
@@ -456,27 +473,20 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 			time.Sleep(respondPoll)
 		}
 	}
-	hidden := 0
-	if reply.Text != "" {
-		reply.Text, hidden = invisible.StripHidden(reply.Text)
-		if strings.TrimSpace(promptBody(reply.Text)) == "" {
-			return nil, invalidParam("value", "Type an answer.")
+	if len(reply.BeforeText) > 0 {
+		if _, err := pty.Write(reply.BeforeText); err != nil {
+			return nil, promptWriteError(err)
 		}
-		if len(reply.BeforeText) > 0 {
-			if _, err := pty.Write(reply.BeforeText); err != nil {
-				return nil, promptWriteError(err)
+		deadline := time.Now().Add(min(wait, 2*time.Second))
+		for {
+			current, err := d.readPrompt(sess, w.ID, true)
+			if err == nil && look.sameMenu(current) && current.prompt.TextEditor() && current.prompt.Answerable() {
+				break
 			}
-			deadline := time.Now().Add(min(wait, 2*time.Second))
-			for {
-				current, err := d.readPrompt(sess, w.ID, true)
-				if err == nil && look.prompt.SameMenu(current.prompt) && current.prompt.TextEditor() && current.prompt.Answerable() {
-					break
-				}
-				if time.Now().After(deadline) || d.ctx.Err() != nil {
-					return nil, hintedVerbError(ErrVerbTimeout, "The answer field did not open. Open the pane to answer.", nil)
-				}
-				time.Sleep(respondPoll)
+			if time.Now().After(deadline) || d.ctx.Err() != nil {
+				return nil, hintedVerbError(ErrVerbTimeout, "The answer field did not open. Open the pane to answer.", nil)
 			}
+			time.Sleep(respondPoll)
 		}
 	}
 	if reply.Text != "" {
@@ -487,7 +497,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 				if err != nil {
 					return err
 				}
-				if !look.prompt.SameMenu(current.prompt) || !current.prompt.TextEditor() {
+				if !look.sameMenu(current) || !current.prompt.TextEditor() {
 					return hintedVerbError(ErrVerbInvalidParams, "The answer field changed. Open the pane to answer.", nil)
 				}
 				return nil
@@ -540,7 +550,7 @@ func (d *Daemon) waitPromptAnswered(sess *Session, windowID string, answered pro
 	var promptGoneAt time.Time
 	for {
 		look, verr := d.readPrompt(sess, windowID, true)
-		same := look.found && (answered.prompt.SameMenu(look.prompt) || look.prompt.Source == answered.prompt.Source && slices.Equal(look.prompt.Lines, answered.prompt.Lines))
+		same := look.found && (answered.sameMenu(look) || look.prompt.Source == answered.prompt.Source && slices.Equal(look.prompt.IdentityLines(), answered.prompt.IdentityLines()))
 		if same {
 			promptGoneAt = time.Time{}
 		}

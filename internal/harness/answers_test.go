@@ -45,7 +45,7 @@ func sent(t *testing.T, p Prompt, action, value string) string {
 	if r.Text != "" {
 		return "text:" + r.Text
 	}
-	return fmt.Sprintf("%q", r.Keys)
+	return fmt.Sprintf("%q", string(r.Move)+string(r.Keys))
 }
 
 // TestClaudeApprovalIsAnsweredByItsOwnKeys holds the bundled claude-code rule
@@ -385,9 +385,33 @@ func TestAntigravityCursorAndAmend(t *testing.T) {
 				}
 			}
 			r, err := p.Resolve(action, "later")
-			if err != nil || string(r.BeforeText) != want || r.Text != "later" {
+			if err != nil || string(r.Move)+string(r.BeforeText) != want || r.Text != "later" {
 				t.Fatalf("%s row %d: %+v %v", name, n, r, err)
 			}
 		}
+	}
+}
+
+func TestAntigravityOutsideWorkspace(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, name := range []string{"create", "outside-edit", "read"} {
+		t.Run(name, func(t *testing.T) {
+			lines := dialogLines(t, "antigravity", name)
+			body := strings.Replace(strings.Join(lines, "\n"), "> 1.", "  1.", 1)
+			for n := 1; n <= 3; n++ {
+				row := fmt.Sprintf("%d. ", n)
+				screen := strings.Split(strings.Replace(body, "  "+row, "> "+row, 1), "\n")
+				p := screenPrompt(t, reg, "antigravity", screen)
+				if strings.Join(p.Actions(), " ") != "approve deny" || sent(t, p, ActionApprove, "") != `"1"` || sent(t, p, ActionDeny, "") != `"3"` || !strings.Contains(strings.Join(p.Detail, " "), "sample.txt") {
+					t.Fatalf("cursor %d: %+v", n, p)
+				}
+			}
+			for _, change := range []string{"Reason: outside workspace", "> 1.", "2. Yes,", "3. No,"} {
+				altered := strings.Split(strings.Replace(strings.Join(lines, "\n"), change, "", 1), "\n")
+				if p, ok := reg.ScreenPrompt("antigravity", altered, altered); ok && p.Answerable() {
+					t.Errorf("answered after removing %q", change)
+				}
+			}
+		})
 	}
 }

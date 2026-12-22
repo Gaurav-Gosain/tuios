@@ -41,7 +41,7 @@ const remoteDialTimeout = 20 * time.Second
 func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {
 	conn, err := r.t.Open(ctx, OpenOptions{Human: human})
 	if err != nil {
-		return nil, err
+		return nil, &verbNotSentError{err}
 	}
 	return NewConn(conn, r.version)
 }
@@ -98,8 +98,8 @@ func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
 func (r *Remote) callHuman(verb string, params map[string]any, out any, before func(d *DaemonHandshake) error) error {
 	r.hmu.Lock()
 	defer r.hmu.Unlock()
-	fresh := false
-	for attempt := 0; ; attempt++ {
+	fresh, retried := false, false
+	for {
 		if r.human == nil {
 			if err := r.attachPresenceLocked(); err != nil {
 				return err
@@ -118,7 +118,10 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 			if out == nil {
 				return nil
 			}
-			return jsonx.Unmarshal(raw, out)
+			if err := jsonx.Unmarshal(raw, out); err != nil {
+				return &verbReplyLostError{err}
+			}
+			return nil
 		}
 		if VerbErrCode(err) == ErrVerbNotHuman && !fresh {
 			fresh = true
@@ -131,9 +134,10 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 		}
 		_ = r.human.Close()
 		r.human = nil
-		if attempt > 0 || !VerbNotSent(err) {
+		if retried || !VerbNotSent(err) {
 			return err
 		}
+		retried = true
 	}
 }
 
