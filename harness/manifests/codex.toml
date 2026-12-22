@@ -45,6 +45,7 @@ state    = "needs_input"
 priority = 30
 kind     = "approval"
 message  = "Waits for approval."
+asks     = "tool"
 region   = "bottom_non_empty_lines(3)"
 any      = ["press enter to confirm or esc to cancel", "enter to submit answer", "enter to submit all", "allow command?"]
 
@@ -78,8 +79,48 @@ state    = "needs_input"
 priority = 30
 kind     = "approval"
 message  = "Asks you to trust the directory."
+asks     = "startup"
 regex    = ['(?i)(?:do\s+you\s+trust\s+the\s+contents\s+of\s+this\s+directory\?|trust\s+this\s+folder\?)']
 any      = ["press enter to continue", "enter continue · esc back", "1. yes", "1. trust and continue"]
+
+# The newer form again, above the rule before, to answer it. Measured on
+# Codex 0.179.0: a digit only moves the cursor here, and enter confirms.
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Asks you to trust the directory."
+asks     = "startup"
+all      = ["trust this folder?", "enter continue · esc back"]
+regex    = ['^\s*›?\s*1\. Trust and continue\s*$']
+
+[screen.rule.answers]
+approve = { option = "trust and continue", keys = ["1", "enter"] }
+deny    = { keys = ["esc"] }
+
+# New or changed hooks, asked after the folder. Measured on Codex 0.179.0: 2
+# only moves the cursor, so it takes enter too, and 3 acts at once. Choice 1
+# opens a list to read in the pane, so it is no answer here.
+#
+#     Hooks need review
+#     1 hook is new or changed.
+#     Hooks can run outside the sandbox after you trust them.
+#   › 1. Review hooks
+#     2. Trust all and continue
+#     3. Continue without trusting (hooks won't run)
+#     enter confirm · esc skip
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Asks you to trust its hooks."
+asks     = "startup"
+all      = ["hooks need review", "enter confirm · esc skip"]
+regex    = ['^\s*›?\s*2\. Trust all and continue\s*$', '^\s*›?\s*3\. Continue without trusting\b']
+
+[screen.rule.answers]
+approve = { option = "trust all and continue", keys = ["2", "enter"] }
+deny    = { option = "continue without trusting", keys = ["3"] }
 
 # The update offer at start, which waits for a key before Codex runs.
 #
@@ -92,6 +133,7 @@ state    = "needs_input"
 priority = 30
 kind     = "question"
 message  = "Offers an update and waits."
+asks     = "startup"
 all      = ["update available!", "update now"]
 regex    = ['Skip\s+until\s+next\s+version', 'Press enter to continue\s*\z']
 
@@ -107,6 +149,7 @@ state    = "needs_input"
 priority = 30
 kind     = "question"
 message  = "Offers an update and waits."
+asks     = "startup"
 regex    = ['(?i)^\s*update\s+available\s+·', '(?i)enter\s+continue\s+·\s+esc\s+skip\s*\z']
 
 # The file mention popup, which takes keys until a choice or esc. herdr reads

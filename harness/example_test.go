@@ -50,6 +50,6 @@ func ExampleRegistry_Explain() {
 		}
 	}
 	// Output:
-	// idle 7
-	// rule 2 (needs_input) refused, missing ["update available!" "update now"]
+	// idle 9
+	// rule 2 (needs_input) refused, missing ["trust this folder?" "enter continue · esc back"]
 }
