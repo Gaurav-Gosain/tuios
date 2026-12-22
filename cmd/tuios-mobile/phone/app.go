@@ -111,6 +111,8 @@ type Settings struct {
 	// a UnifiedPush app, so that notifications come also while the app is
 	// closed.
 	PushClosed bool
+
+	DisabledShortcuts map[string]bool
 }
 
 // Hooks are what the screens need from the device.

@@ -270,10 +270,21 @@ type paneState struct {
 }
 
 func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
+	layer := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).ClipX().ClipY()
+	var clicked bool
+	layer.Children(func() {
+		clicked = a.terminalInput(c, s, layer, r, p)
+	})
+	return clicked
+}
+
+func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, p Pane) bool {
 	t := p.Term()
-	box := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).Focusable().FocusRing(false).ClipX().ClipY()
+	box := ui.Box(c.Key("terminal")).Grow(1).Basis(0).Focusable().FocusRing(false).ClipX().ClipY()
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
-	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
+	frame := t.Frame()
+	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
+	a.selectionTools(c, s, layer, p, ps, frame)
 	ps.flush = a.flush
 	least := minFitCols
 	if a.lay.Width == appui.Expanded {
@@ -701,7 +712,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 		}
 	case ui.InputKeyDown:
 		ps.scroll = paneScroll{}
-		if ev.Mods&ui.Super != 0 || chordAction(ev) != "" {
+		if ev.Mods&ui.Super != 0 || a.chordAction(ev) != "" {
 			return
 		}
 		if k, ok := keyEvent(ev); ok {
@@ -811,8 +822,8 @@ func keyEvent(ev ui.InputEvent) (vt.KeyPressEvent, bool) {
 	if code, ok := uiKeys[ev.Key]; ok {
 		return vt.KeyPressEvent{Code: code, Mod: mod}, true
 	}
-	if ev.Mods&(ui.Ctrl|ui.Alt) != 0 && ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ {
-		return vt.KeyPressEvent{Code: rune('a' + int(ev.Key-ui.KeyA)), Mod: mod}, true
+	if ev.Mods&(ui.Ctrl|ui.Alt) != 0 && len(chordKeys[ev.Key]) == 1 {
+		return vt.KeyPressEvent{Code: rune(chordKeys[ev.Key][0]), Mod: mod}, true
 	}
 	return vt.KeyPressEvent{}, false
 }
@@ -824,73 +835,79 @@ var barIcons = map[string]string{
 
 func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	t := p.Term()
-	h := float32(appui.KeyBarHeight)
-	ui.Row(c.Key("keybar")).Height(h).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(keyGap).Border(0, ui.Color{}).Children(func() {
-		keys := ui.Scroll(c.Key("keys")).Grow(1).Basis(0).ScrollbarAxes(true, false).Scrollbars(false)
-		w := keyWidth(keys.LayoutBounds().W, len(a.bar))
-		keys.Children(func() {
-			ui.Row(c).Gap(keyGap).AlignItems(ui.Center).Children(func() {
-				for i, k := range a.bar {
-					latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
-					b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).Radius(appui.KeyRadius).Center().Label(barLabel(k))
-					if w > 0 {
-						b.Width(w).Shrink(0)
-					} else {
-						b.MinWidth(minKey).PaddingX(12)
-					}
-					if latched {
-						b.Border(1.5, s.Accent)
-					} else {
-						b.Background(s.Fill)
-					}
-					b.Children(func() {
-						if ic, ok := barIcons[k.Entry]; ok {
-							Icon(c, ic, 18, s.Text)
-							return
-						}
-						clr := s.Text
-						if latched {
-							clr = s.Accent
-						}
-						s.Txt(c, barLabel(k), fontKey, clr)
-					})
-					if b.Clicked() {
-						send, action := t.Press(k)
-						if len(send) > 0 {
-							t.ScrollToBottom()
-							p.Send(send)
-						}
-						a.runAction(r, action)
+	row := ui.Row(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).AlignItems(ui.Center)
+	width := row.LayoutBounds().W
+	if width == 0 {
+		c.Invalidate()
+	}
+	compact := width < float32(len(a.bar)+1)*56
+	gap, pad := float32(6), float32(8)
+	if compact {
+		gap, pad = 3, 4
+	}
+	press := func(k termview.BarKey) {
+		send, action := t.Press(k)
+		if len(send) > 0 {
+			t.ScrollToBottom()
+			p.Send(send)
+		}
+		a.runAction(r, action)
+		a.focusTerm = r.key()
+	}
+	row.Padding(0, pad).Gap(gap).Children(func() {
+		keys := a.bar
+		if compact {
+			keys = keys[:min(8, len(keys))]
+		}
+		for i, k := range keys {
+			latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
+			bg, fg := s.Fill, s.Text
+			if latched {
+				bg, fg = s.PrimBg, s.PrimFg
+			}
+			b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).Grow(1).Basis(0).Radius(appui.KeyRadius).Center().Background(bg).Label(barLabel(k))
+			if !compact && len(barLabel(k)) >= 4 && barIcons[k.Entry] == "" {
+				b.Grow(1.35)
+			} else if compact && i < 4 {
+				b.Grow(1.25)
+			}
+			b.Children(func() {
+				if ic, ok := barIcons[k.Entry]; ok {
+					Icon(c, ic, 18, fg)
+					return
+				}
+				font := fontKey
+				if compact {
+					font.Size = 14
+					if width < 360 {
+						font.Size = 12
 					}
 				}
+				if latched {
+					font.Weight = 700
+				}
+				s.Txt(c, barLabel(k), font, fg).SingleLine()
 			})
-		})
-		kb := ui.ButtonBase(c.Key("kbd")).Size(52, appui.KeyHeight).Radius(appui.KeyRadius).Background(s.Fill).Center().Label("Keyboard").Children(func() {
-			Icon(c, "keyboard", 20, s.Text)
-		})
-		if kb.Clicked() {
+			if b.Clicked() {
+				press(k)
+			}
+		}
+		button := func(id, icon, label string) ui.Element {
+			return ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).Height(appui.KeyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
+		}
+		if len(keys) < len(a.bar) {
+			button("more", "ellipsis", "More keys").PopoverMenuButton(func(m *ui.Menu) {
+				for _, k := range a.bar[len(keys):] {
+					if m.Item(barLabel(k)).Chosen() {
+						press(k)
+					}
+				}
+			}, ui.PopoverMenuButtonOptions{At: ui.AnchorTopEnd, Self: ui.AnchorBottomEnd})
+		}
+		if button("kbd", "keyboard", "Keyboard").Clicked() {
 			a.openKeyboard(c, r.key())
 		}
 	})
-}
-
-const (
-	minKey = 48
-	keyGap = 8
-)
-
-func keyWidth(avail float32, keys int) float32 {
-	if avail <= 0 || keys == 0 {
-		return 0
-	}
-	fit := int((avail + keyGap) / (minKey + keyGap))
-	if fit < 1 {
-		return avail
-	}
-	if fit >= keys {
-		return minKey
-	}
-	return (avail - keyGap*float32(fit-1)) / float32(fit)
 }
 
 func barLabel(k termview.BarKey) string {
