@@ -1,0 +1,10 @@
+# harness: vibe
+# want: needs_input
+# how: derived from mistral-vibe d2fb532284 approval/input.rs and ui/approval.rs.
+---
+Run the tests?
+  1. Allow once
+  2. Allow for remainder of this session
+  3. Always allow
+  4. Deny
+↑↓/jk navigate  Enter select  Esc reject

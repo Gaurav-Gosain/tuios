@@ -78,3 +78,15 @@ bracketed_paste = true
 source          = "measured on crush v0.96.1 (DECSET 2004 on, kitty flags 1)"
 images          = "path_paste"
 images_source   = "measured on crush v0.98.1: a path pasted on its own became an attachment over the input box (TestHarnessTakesAPastedImagePath)"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for yes or no."
+all = ["←/→ switch", "enter confirm", "y yes", "n no"]
+regex = ['^\s*Yes\s+No\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n"] }

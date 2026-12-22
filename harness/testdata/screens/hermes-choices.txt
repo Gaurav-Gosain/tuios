@@ -1,0 +1,12 @@
+# harness: hermes
+# want: needs_input
+# how: derived from Hermes fefaa465a6 cli_tui_mixin.py and locales/en.yaml.
+---
+╭─ Hermes needs your input ──────╮
+│ 1 question                     │
+│ ▸ Which color?                 │
+│   ❯ 1. Blue                    │
+│     2. Green                   │
+│     3. Other (type your answer)│
+╰────────────────────────────────╯
+↑/↓ to select, Enter to lock, Tab next question

@@ -1,0 +1,9 @@
+# harness: qwen
+# want: needs_input
+# how: derived from qwen-code 8b79280af2 ToolConfirmationMessage and RadioButtonSelect.
+---
+Apply this change?
+  1. Yes, allow once
+● 2. Yes, allow always
+  3. No, suggest changes (esc)
+⠏ Waiting for user confirmation...

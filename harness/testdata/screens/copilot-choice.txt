@@ -1,0 +1,8 @@
+# harness: copilot
+# want: needs_input
+# how: derived from the generic selection rule.
+---
+Choose a model
+  Model A
+  Model B
+↑/↓ to navigate · enter to select · esc to cancel

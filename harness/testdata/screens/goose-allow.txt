@@ -1,0 +1,10 @@
+# harness: goose
+# want: needs_input
+# how: derived from goose 2c15ebd093 and cliclack 0.5.7.
+---
+◆  Goose would like to call the above tool, do you allow?
+│  ○ Allow
+│  ● Always Allow (Always allow the tool call)
+│  ○ Deny
+│  ○ Cancel
+└

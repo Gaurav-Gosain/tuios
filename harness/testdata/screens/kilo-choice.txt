@@ -1,0 +1,11 @@
+# harness: kilo
+# want: needs_input
+# how: derived from Kilo-Org/kilo question.tsx.
+---
+┃ Which color?
+┃ 1. Blue
+┃    Use blue
+┃ 2. Green
+┃    Use green
+┃ 3. Type your own answer
+┃ ↑↓ select  enter submit  esc dismiss

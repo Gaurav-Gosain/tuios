@@ -1,0 +1,9 @@
+# harness: vibe
+# want: needs_input
+# how: derived from mistral-vibe d2fb532284 question_input.rs and ui/question_rows.rs.
+---
+Which color?
+  1. Blue
+  2. Green
+  3. Type your answer...
+↑↓/jk navigate  Enter select  Esc cancel

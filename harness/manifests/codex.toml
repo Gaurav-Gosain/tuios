@@ -374,3 +374,26 @@ add_dir_flag      = "--add-dir"
 # projects."PATH".trust_level="trusted", ends Codex at once.
 trust_args        = ["-c", 'projects={"{path}"={trust_level="trusted"}}']
 source            = "codex --help and the local model catalog, codex-cli 0.179.0"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Asks whether to submit incomplete answers."
+all = ["Submit with unanswered questions?", "1. Proceed", "2. Go back"]
+regex = ['Press enter to confirm or esc to go back\s*\z']
+
+[screen.rule.answers]
+choose = "cursor"
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Waits for notes on the selected option."
+region = "bottom_non_empty_lines(3)"
+all = ["tab or esc to clear notes | enter to submit"]
+
+[screen.rule.answers]
+text = true

@@ -1,0 +1,10 @@
+# harness: cline
+# want: needs_input
+# how: derived from cline/cline 9989d14323 ask-question.tsx.
+---
+  Which color?
+    Blue
+  ❯ Green
+    Red
+    Type a response...
+  ↑/↓ navigate, Enter to select, 1-3 to pick

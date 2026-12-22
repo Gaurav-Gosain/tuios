@@ -121,3 +121,39 @@ source          = "default: Enter sends CR in raw mode; not measured"
 [resume]
 argv   = ["hermes", "--resume", "{session_id}"]
 source = "herdr src/agent_resume.rs; not measured"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 910
+kind = "approval"
+message = "Waits for approval of a command."
+all = ["dangerous command", "1. allow once", "deny", "↑/↓ to select, enter to confirm"]
+regex = ['❯ [1-5]\. ']
+
+[screen.rule.answers]
+approve = { option = "allow once" }
+deny = { option = "deny" }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 910
+kind = "question"
+message = "Waits for your answer."
+all = ["needs your input", "other (type your answer)", "enter to lock, tab next question"]
+regex = ['❯ [1-9]\. ']
+not = ["[ ]", "[x]", "type below"]
+
+[screen.rule.answers]
+choose = "digit"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 910
+kind = "approval"
+message = "Waits for confirmation."
+all = ["[1] approve once", "[2] always approve", "[3] cancel", "type 1/2/3 or use ↑/↓ then enter"]
+regex = ['❯ \[[123]\] ']
+
+[screen.rule.answers]
+approve = { option = "approve once" }
+deny = { option = "cancel" }

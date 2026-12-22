@@ -53,6 +53,9 @@ message  = "Waits for approval of the plan."
 all      = ["plan complete", "enter confirm"]
 any      = ["space toggle parallel", "edit plan"]
 
+[screen.rule.answers]
+skip = { keys = ["esc"] }
+
 # herdr rule: status_bar_spinner_working. The spinner in front of the mode.
 #
 #    ⠧ [BUILD] claude-sonnet · 12k
@@ -91,3 +94,15 @@ not_regex = ['^( [\x{2800}-\x{28FF}]){1,2} ']
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Waits for permission."
+all = ["permission required", "y allow", "n deny", "deny-always"]
+not = ["confirm allow", "confirm deny", "enter deny"]
+
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n", "enter"] }

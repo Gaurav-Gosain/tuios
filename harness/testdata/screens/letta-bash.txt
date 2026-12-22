@@ -1,0 +1,10 @@
+# harness: letta
+# want: needs_input
+# how: derived from letta-code 75850c0ed3 InlineBashApproval.tsx.
+---
+Run this command?
+  go test ./...
+  1. Yes
+❯ 2. Yes, and don't ask again for this project
+  3. No, and tell Letta Code what to do differently
+Enter to select · Esc to cancel

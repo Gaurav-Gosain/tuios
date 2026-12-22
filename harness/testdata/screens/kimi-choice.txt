@@ -1,0 +1,10 @@
+# harness: kimi
+# want: needs_input
+# how: derived from kimi-cli 1.52.0 _question_panel.py.
+---
+╭─ question ────────╮
+│ ? Which color?    │
+│   [1] Blue        │
+│ → [2] Green       │
+│   [3] Other       │
+╰───────────────────╯

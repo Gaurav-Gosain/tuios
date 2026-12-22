@@ -16,8 +16,8 @@ const (
 	ActionText          = "text"
 )
 
-// ChooseDigit is the one choose mode: the option's number, typed as digits.
 const ChooseDigit = "digit"
+const ChooseCursor = "cursor"
 
 const maxAnswerKeys = 8
 
@@ -27,9 +27,7 @@ type Answers struct {
 	ApproveAlways *Answer `toml:"approve_always"`
 	Skip          *Answer `toml:"skip"`
 	Deny          *Answer `toml:"deny"`
-	// Choose is "digit" to let a caller pick a numbered option by number, and
-	// empty to offer no choice.
-	Choose string `toml:"choose"`
+	Choose        string  `toml:"choose"`
 	// Text lets a caller answer in words.
 	Text bool `toml:"text"`
 }
@@ -71,9 +69,9 @@ func (a *Answers) check(block, state string) error {
 		}
 	}
 	switch a.Choose = strings.ToLower(strings.TrimSpace(a.Choose)); a.Choose {
-	case "", ChooseDigit:
+	case "", ChooseDigit, ChooseCursor:
 	default:
-		return errorf("answers.choose %q (digit, or leave it out)", a.Choose)
+		return errorf("answers.choose %q (digit, cursor, or leave it out)", a.Choose)
 	}
 	if a.Choose != "" && block == "title" {
 		return errorf("answers.choose: a title rule has no options on the screen to choose from")

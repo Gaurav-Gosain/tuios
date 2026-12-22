@@ -92,3 +92,15 @@ source = "pi --help: --session <path|id> opens by file path, exact ID, or partia
 # -r/--resume are left behind. pi's --mode is its output mode, so it stays too.
 keep_options = ["--provider", "--model", "--thinking"]
 keep_source  = "pi --help, pi 0.73.1"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for a choice."
+all = ["↑↓ navigate  enter select  escape/ctrl+c cancel"]
+regex = ['^ → \S']
+
+[screen.rule.answers]
+choose = "cursor"
+deny = { keys = ["esc"] }

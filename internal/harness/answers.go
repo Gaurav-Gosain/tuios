@@ -118,7 +118,7 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 	a := p.answers
 	switch action {
 	case ActionApprove, ActionApproveAlways, ActionDeny, ActionSkip:
-		if action == ActionDeny && value != "" && p.menu != nil && a.Deny != nil {
+		if action == ActionDeny && value != "" && p.menu != nil && a.Deny != nil && p.Kind == PromptKindApproval && a.Text {
 			return p.Resolve(ActionText, value)
 		}
 		ans := map[string]*Answer{ActionApprove: a.Approve, ActionApproveAlways: a.ApproveAlways, ActionDeny: a.Deny, ActionSkip: a.Skip}[action]
@@ -128,10 +128,12 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 		reply, err := p.resolveAnswer(action, ans)
 		if action == ActionApprove && p.menu != nil {
 			reply.Move = []byte(p.menu.moveApprove)
+		} else if action == ActionDeny && p.menu != nil {
+			reply.Move = []byte(p.menu.moveDeny)
 		}
 		return reply, err
 	case ActionChoose:
-		if a.Choose != ChooseDigit {
+		if a.Choose != ChooseDigit && !(a.Choose == harness.ChooseCursor && p.menu != nil && p.menu.cursor > 0) {
 			return Reply{}, ErrNoAnswer{"this prompt takes no numbered choice"}
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(value))
@@ -142,8 +144,16 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 			if o.N == n {
 				reply := Reply{Keys: []byte(strconv.Itoa(n)), Sent: strconv.Itoa(n)}
 				if p.menu != nil {
+					if a.Choose == harness.ChooseCursor {
+						reply.Keys = []byte("\r")
+						reply.Move = []byte(rowMovement(p.menu.cursor, n))
+						return reply, nil
+					}
 					reply.Move = []byte(p.menu.moveChoice)
-					if n == p.menu.submit {
+					if n == p.menu.next {
+						reply.Keys = []byte("\t")
+						reply.Sent = "tab"
+					} else if n == p.menu.submit {
 						reply.Move = []byte(p.menu.moveSubmit)
 						reply.Keys = []byte("\r")
 						reply.Sent = "enter"

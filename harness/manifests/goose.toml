@@ -51,6 +51,10 @@ message  = "Waits for approval of a tool call."
 region   = "bottom_non_empty_lines(8)"
 regex    = ['(?i)^\s*◆\s+(?:goose would like to call the above tool, do you allow\?|do you allow this tool call\?)\s*$']
 
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny = { keys = ["enter"] }
+
 # Any other open prompt: a question an extension asks through MCP
 # elicitation, a confirm before summarising, a choice. cliclack closes an open
 # prompt with └ on the bottom line.
@@ -84,3 +88,15 @@ regex    = ['(?i)\.\.\.\s+\(ctrl\+c to interrupt\)\s*$']
 submit          = "cr"
 bracketed_paste = true
 source          = "rustyline reads CR as Enter and enables bracketed paste; not measured"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for yes or no."
+region = "bottom_non_empty_lines(3)"
+regex = ['^\s*◆\s+\S', '^\s*│\s+(?:● Yes / ○ No|○ Yes / ● No)\s*$', '^\s*└\s*\z']
+
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n"] }

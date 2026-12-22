@@ -8,30 +8,75 @@ import (
 	"tuios.dev/harness"
 )
 
+type agentMenu struct {
+	subject     string
+	moveApprove string
+	moveDeny    string
+	moveChoice  string
+	moveSubmit  string
+	cursor      int
+	submit      int
+	next        int
+	beforeText  []byte
+	editing     bool
+}
+
+func (p Prompt) SameMenu(other Prompt) bool {
+	return p.menu != nil && other.menu != nil && p.Kind == other.Kind && p.menu.subject == other.menu.subject
+}
+
+func (p Prompt) TextEditor() bool {
+	return p.menu != nil && p.menu.editing
+}
+
 func (p *Prompt) readDialog(id string, lines []string, first int) {
-	if len(lines) == 0 || !p.Answerable() {
+	if len(lines) == 0 {
+		p.answers = nil
+		return
+	}
+	if !p.Answerable() {
 		return
 	}
 	switch id {
+	case "kilo":
+		if p.answers.Choose == ChooseDigit {
+			p.readKiloQuestion(lines, first)
+		}
+	case "pi", "cline":
+		if p.answers.Choose != "" {
+			p.readSelector(id, lines)
+		}
+	case "kimi", "hermes", "vibe":
+		if p.Kind == PromptKindQuestion && p.answers.Choose == ChooseDigit {
+			other := map[string]string{"kimi": "Other", "hermes": "Other (type your answer)", "vibe": "Type your answer..."}[id]
+			limit := 9
+			if id == "kimi" {
+				limit = 7
+			}
+			if len(p.Options) < 2 || len(p.Options) > limit || !strings.HasPrefix(p.Options[len(p.Options)-1].Label, other) || strings.Contains(strings.Join(p.Lines, " "), "newline") {
+				p.answers = nil
+				return
+			}
+			p.Options = p.Options[:len(p.Options)-1]
+			if first > 0 {
+				p.Message = CleanPromptLine(lines[first-1])
+			}
+			for i, o := range p.Options {
+				label, _, _ := strings.Cut(o.Label, "│")
+				p.Options[i].Label = strings.TrimSpace(label)
+			}
+		}
+	case "goose":
+		if p.Kind == PromptKindApproval {
+			p.readGoose(lines)
+		}
 	case "antigravity":
 		if !p.FolderTrust {
 			p.readAntigravityMenu(lines, first)
 		}
 	case "codex":
-		if p.answers.Choose == ChooseDigit {
-			if p.Kind == PromptKindQuestion {
-				footer := strings.ReplaceAll(strings.Join(p.Lines, ""), " ", "")
-				if !strings.HasSuffix(footer, "esctointerrupt") {
-					p.answers = nil
-					return
-				}
-			}
-			if first < 1 || menuCursor(lines[first:], "›", len(p.Options)) == 0 {
-				p.answers = nil
-				return
-			}
-			p.Message = CleanPromptLine(lines[first-1])
-			p.menu = &agentMenu{subject: strings.Join(lines[max(0, first-2):first], "\n")}
+		if p.answers.Choose != "" || p.answers.Text {
+			p.readCodexDialog(lines, first)
 		}
 	case "claude-code":
 		switch {
@@ -41,20 +86,26 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 			p.Options = slices.DeleteFunc(p.Options, func(o Option) bool {
 				return o.Label != "Yes" && !strings.HasPrefix(o.Label, "Yes, allow all edits during this session") && o.Label != "No" && !strings.HasPrefix(o.Label, "No,")
 			})
-		case p.answers.Approve != nil && p.Kind == PromptKindQuestion && len(lines) >= 4:
+		case p.answers.Approve != nil && p.Kind == PromptKindQuestion:
+			if len(lines) < 4 {
+				p.answers = nil
+				return
+			}
 			row := strings.TrimSpace(lines[len(lines)-2])
-			if strings.Contains(row, "Decline") && strings.Contains(row, "Accept") {
-				if !strings.HasSuffix(strings.TrimSpace(lines[len(lines)-4]), "requests your input") {
-					p.answers = nil
-					return
-				}
-				p.menu = &agentMenu{subject: strings.Join(lines[len(lines)-4:len(lines)-2], "\n")}
-				p.Message = CleanPromptLine(lines[len(lines)-3])
-				if strings.HasSuffix(row, "❯ Decline") {
-					p.menu.moveApprove = "\x1b[D"
-				} else if !strings.HasPrefix(row, "❯ Accept") {
-					p.answers = nil
-				}
+			if !strings.Contains(row, "Decline") || !strings.Contains(row, "Accept") {
+				p.answers = nil
+				return
+			}
+			if !strings.HasSuffix(strings.TrimSpace(lines[len(lines)-4]), "requests your input") {
+				p.answers = nil
+				return
+			}
+			p.menu = &agentMenu{subject: strings.Join(lines[len(lines)-4:len(lines)-2], "\n")}
+			p.Message = CleanPromptLine(lines[len(lines)-3])
+			if strings.HasSuffix(row, "❯ Decline") {
+				p.menu.moveApprove = "\x1b[D"
+			} else if !strings.HasPrefix(row, "❯ Accept") {
+				p.answers = nil
 			}
 		}
 	}
@@ -111,7 +162,7 @@ func (p *Prompt) readClaudeQuestion(lines []string, first int) {
 	}
 	cursor := menuCursor(lines[first:end], "❯", last.N)
 	if submit {
-		if cursor != 0 {
+		if cursor != 0 || strings.Contains(strings.Join(lines[first:end], "\n"), "❯") {
 			return
 		}
 		cursor = last.N + 1
@@ -152,6 +203,9 @@ func (p *Prompt) readClaudeQuestion(lines []string, first int) {
 			return
 		}
 		p.Options = p.Options[:last.N-1]
+		for _, o := range p.Options {
+			menu.subject += "\n" + o.Label
+		}
 		if menu.editing {
 			menu.moveChoice = "\x1b[A"
 		} else {
@@ -164,4 +218,189 @@ func (p *Prompt) readClaudeQuestion(lines []string, first int) {
 		return
 	}
 	p.answers = &a
+}
+
+func rowMovement(from, to int) string {
+	if from < to {
+		return strings.Repeat("\x1b[B", to-from)
+	}
+	return strings.Repeat("\x1b[A", from-to)
+}
+
+func (p *Prompt) readSelector(id string, lines []string) {
+	a := p.answers
+	p.answers = nil
+	p.Options = nil
+	mark, indent, footer := " → ", "   ", "↑↓ navigate  enter select  escape/ctrl+c cancel"
+	if id == "cline" {
+		mark, indent, footer = "  ❯ ", "    ", "↑/↓ navigate, Enter to select, 1-"
+	}
+	end := len(lines) - 1
+	for end >= 0 && !strings.HasPrefix(strings.TrimSpace(lines[end]), footer) {
+		end--
+	}
+	if end < 2 {
+		return
+	}
+	hint := strings.TrimSpace(lines[end])
+	if id == "cline" {
+		end--
+		if strings.TrimSpace(lines[end]) != "Type a response..." {
+			return
+		}
+	}
+	start := end
+	for start > 0 && (strings.HasPrefix(lines[start-1], mark) || strings.HasPrefix(lines[start-1], indent)) {
+		start--
+	}
+	if start == 0 || end-start < 1 || end-start > 9 {
+		return
+	}
+	if id == "cline" && hint != footer+strconv.Itoa(end-start)+" to pick" {
+		return
+	}
+	cursor := 0
+	var options []Option
+	subject := lines[start-1]
+	for i, line := range lines[start:end] {
+		if strings.HasPrefix(line, mark) {
+			if cursor != 0 {
+				return
+			}
+			cursor = i + 1
+			line = strings.TrimPrefix(line, mark)
+		}
+		label := strings.TrimSpace(line)
+		if label == "" {
+			return
+		}
+		subject += "\n" + label
+		options = append(options, Option{N: i + 1, Label: label})
+	}
+	if cursor == 0 {
+		return
+	}
+	p.Message = CleanPromptLine(lines[start-1])
+	p.Options = options
+	p.menu = &agentMenu{subject: subject, cursor: cursor}
+	p.answers = a
+}
+
+func (p *Prompt) readGoose(lines []string) {
+	a := p.answers
+	p.answers = nil
+	end := len(lines) - 1
+	if strings.TrimSpace(lines[end]) != "└" {
+		return
+	}
+	start := end
+	for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "│") {
+		start--
+	}
+	if start == 0 || !strings.HasPrefix(strings.TrimSpace(lines[start-1]), "◆") {
+		return
+	}
+	labels := []string{"Allow", "Deny", "Cancel"}
+	if end-start == 4 {
+		labels = []string{"Allow", "Always Allow", "Deny", "Cancel"}
+	}
+	if end-start != len(labels) {
+		return
+	}
+	cursor := 0
+	for i, line := range lines[start:end] {
+		row := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "│"))
+		if strings.HasPrefix(row, "● ") {
+			if cursor != 0 {
+				return
+			}
+			cursor = i + 1
+		} else if !strings.HasPrefix(row, "○ ") {
+			return
+		}
+		_, label, _ := strings.Cut(row, " ")
+		label, _, _ = strings.Cut(label, " (")
+		if label != labels[i] {
+			return
+		}
+	}
+	if cursor == 0 {
+		return
+	}
+	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n"), moveApprove: rowMovement(cursor, 1), moveDeny: rowMovement(cursor, len(labels)-1)}
+	p.answers = a
+}
+
+func (p *Prompt) readCodexDialog(lines []string, first int) {
+	a := p.answers
+	p.answers = nil
+	if first < 1 || len(p.Options) < 2 {
+		return
+	}
+	end := len(lines)
+	if a.Text {
+		for end > first && !strings.HasPrefix(strings.TrimSpace(lines[end-1]), "───") {
+			end--
+		}
+		if end < first+4 || !strings.HasPrefix(strings.TrimSpace(lines[end-3]), "───") {
+			return
+		}
+		end -= 3
+	}
+	cursor := menuCursor(lines[first:end], "›", len(p.Options))
+	if cursor == 0 {
+		return
+	}
+	p.Message = CleanPromptLine(lines[first-1])
+	subject := strings.Join(lines[max(0, first-2):first], "\n")
+	for _, o := range p.Options {
+		subject += "\n" + o.Label
+	}
+	p.menu = &agentMenu{subject: subject, cursor: cursor}
+	switch {
+	case a.Text:
+		p.menu.editing = true
+		p.menu.subject += "\n" + strconv.Itoa(cursor)
+		p.Message = CleanPromptLine("Add notes to " + p.Options[cursor-1].Label)
+		if strings.TrimSpace(lines[end+1]) != "› Add notes" {
+			return
+		}
+	case a.Choose == harness.ChooseCursor:
+		if len(p.Options) != 2 || !strings.HasPrefix(p.Options[0].Label, "Proceed ") || !strings.HasPrefix(p.Options[1].Label, "Go back ") {
+			return
+		}
+		p.Message = "Submit with unanswered questions?"
+	case p.Kind == PromptKindQuestion:
+		footer := strings.ReplaceAll(strings.Join(p.Lines, ""), " ", "")
+		if !strings.HasSuffix(footer, "esctointerrupt") {
+			return
+		}
+	}
+	p.answers = a
+}
+
+func (p *Prompt) readKiloQuestion(lines []string, first int) {
+	a := p.answers
+	p.answers = nil
+	if first < 1 || len(p.Options) < 2 || len(p.Options) > 9 {
+		return
+	}
+	end := len(lines) - 2
+	n, label, ok := parseOptionLine(lines[end])
+	if !ok || n != len(p.Options) {
+		return
+	}
+	multi := strings.Contains(lines[end+1], "enter toggle")
+	p.Options = p.Options[:n-1]
+	if multi {
+		if label != "[ ] Type your own answer" || !strings.Contains(lines[end+1], "⇆ tab") {
+			return
+		}
+		p.menu = &agentMenu{subject: strings.Join(lines[first-1:end], "\n"), next: n}
+		p.Options = append(p.Options, Option{N: n, Label: "Next page"})
+	} else if label != "Type your own answer" {
+		return
+	}
+	p.Message = CleanPromptLine(lines[first-1])
+	p.answers = a
 }

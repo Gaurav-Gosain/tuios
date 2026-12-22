@@ -122,3 +122,16 @@ verify  = ["cwd"]
 submit          = "cr"
 bracketed_paste = true
 source          = "Ink parse-keypress reads CR as return, LF as another key; not measured"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Waits for approval of a tool call."
+all = ["1. yes, allow once", "no, suggest changes (esc)"]
+any = ["apply this change?", "allow execution of:", "allow execution of mcp tool", "do you want to proceed?"]
+regex = ['^\s*│?\s*●\s+[1-9]\. ']
+
+[screen.rule.answers]
+approve = { keys = ["1"] }
+deny = { keys = ["esc"] }

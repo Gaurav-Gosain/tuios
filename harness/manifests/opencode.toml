@@ -89,3 +89,13 @@ source = "opencode --help: -s, --session continues a session by id; herdr src/ag
 # -s/--session are left behind.
 keep_flags  = ["--auto"]
 keep_source = "opencode --help, opencode 2.2.0"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Waits for permission."
+all = ["△ Permission required", "Allow once", "Reject", "⇆ select", "enter confirm"]
+
+[screen.rule.answers]
+deny = { keys = ["esc"] }

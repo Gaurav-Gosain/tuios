@@ -6,22 +6,6 @@ import (
 	"strings"
 )
 
-type agentMenu struct {
-	subject                             string
-	moveApprove, moveChoice, moveSubmit string
-	submit                              int
-	beforeText                          []byte
-	editing                             bool
-}
-
-func (p Prompt) SameMenu(other Prompt) bool {
-	return p.menu != nil && other.menu != nil && p.Kind == other.Kind && p.menu.subject == other.menu.subject
-}
-
-func (p Prompt) TextEditor() bool {
-	return p.menu != nil && p.menu.editing
-}
-
 func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 	a := p.answers
 	p.answers = nil

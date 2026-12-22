@@ -1,0 +1,11 @@
+# harness: codex
+# want: needs_input
+# how: measured on Codex 0.179.0 with a local test provider.
+---
+  Submit with unanswered questions?
+  1 unanswered question
+
+  › 1. Proceed  Submit with 1 unanswered question
+    2. Go back  Return to the first unanswered question
+
+  Press enter to confirm or esc to go back

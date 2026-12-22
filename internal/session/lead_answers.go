@@ -219,7 +219,7 @@ func answersOneCall(p harness.Prompt, action, value string) bool {
 	}
 	same := func(a string) bool {
 		r, err := p.Resolve(a, "")
-		return err == nil && r.Text == "" && reply.Text == "" && slices.Equal(r.Keys, reply.Keys)
+		return err == nil && r.Text == "" && reply.Text == "" && slices.Equal(r.Move, reply.Move) && slices.Equal(r.Keys, reply.Keys)
 	}
 	if same(harness.ActionDeny) {
 		return true

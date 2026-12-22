@@ -24,7 +24,7 @@ argv_path = ["@github/copilot"]
 [screen]
 enabled   = true
 fold_case = true
-lines     = 8
+lines     = 12
 
 # herdr rule: selection_blocker. A selection dialog is on screen: a cancel
 # hint together with a select, confirm, submit or accept hint.
@@ -89,3 +89,15 @@ keep_source  = "copilot --help, GitHub Copilot CLI 1.0.98"
 # The kept flags that turn approvals off, from copilot --help: the allow-all
 # family ("without confirmation"), --yolo, and autopilot mode.
 keep_risky   = ["--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--allow-all", "--yolo", "--autopilot", "--mode=autopilot"]
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Asks you to trust the folder for this session."
+all = ["do you trust the files in this folder?", "1. yes", "2. yes, and remember this folder for future sessions", "3. no (esc)", "enter to select · esc to cancel"]
+regex = ['^\s*│\s*❯ [123]\. ']
+
+[screen.rule.answers]
+approve = { keys = ["1"] }
+deny = { keys = ["esc"] }

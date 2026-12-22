@@ -1,0 +1,7 @@
+# harness: crush
+# want: needs_input
+# how: derived from Crush v1.1.0 question_yesno.go.
+---
+Use blue?
+   Yes       No
+←/→ switch • enter confirm • y yes • n no

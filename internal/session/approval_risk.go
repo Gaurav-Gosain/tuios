@@ -261,7 +261,7 @@ func respondApproves(prompt harness.Prompt, action string, reply harness.Reply) 
 		return false
 	case harness.ActionChoose:
 		deny, err := prompt.Resolve(harness.ActionDeny, "")
-		return err != nil || deny.Text != "" || !bytes.Equal(deny.Keys, reply.Keys)
+		return err != nil || deny.Text != "" || !bytes.Equal(deny.Move, reply.Move) || !bytes.Equal(deny.Keys, reply.Keys)
 	}
 	return true
 }

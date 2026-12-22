@@ -123,3 +123,144 @@ func TestDialogCursor(t *testing.T) {
 		t.Fatal("ignored changed checkboxes")
 	}
 }
+
+func TestOtherDialogs(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ id, name, action, value, keys string }{
+		{"hermes", "command", "deny", "", "4"},
+		{"hermes", "choices", "choose", "2", "2"},
+		{"hermes", "confirm", "approve", "", "1"},
+		{"kilo", "permission", "deny", "", "\x1b"},
+		{"kilo", "choice", "choose", "2", "2"},
+		{"kilo", "multi", "choose", "3", "\t"},
+		{"kilo", "review", "approve", "", "\r"},
+		{"kimi", "choice", "choose", "1", "1"},
+		{"pi", "selector", "choose", "1", "\r"},
+		{"copilot", "folder", "approve", "", "1"},
+		{"opencode", "reject", "deny", "", "\x1b"},
+		{"gemini-cli", "numbered", "approve", "", "1"},
+		{"crush", "yes-no", "approve", "", "y"},
+		{"cline", "choices", "choose", "3", "3"},
+		{"goose", "allow", "deny", "", "\r"},
+		{"letta", "bash", "approve", "", "1"},
+		{"maki", "once", "approve", "", "y"},
+		{"qwen", "numbered", "approve", "", "1"},
+		{"vibe", "permission", "approve", "", "y"},
+		{"vibe", "question", "choose", "2", "2"},
+	} {
+		t.Run(tc.id+"/"+tc.name, func(t *testing.T) {
+			lines := dialogLines(t, tc.id, tc.name)
+			p, ok := reg.ScreenPrompt(tc.id, lines[max(0, len(lines)-reg.ScreenLines(tc.id)):], lines)
+			if !ok {
+				t.Fatal("no prompt")
+			}
+			r, err := p.Resolve(tc.action, tc.value)
+			if err != nil || string(r.Keys) != tc.keys {
+				t.Fatalf("%+v %v", r, err)
+			}
+			if _, err := p.Resolve(ActionApproveAlways, ""); err == nil {
+				t.Fatal("permanent approval")
+			}
+			if _, err := p.Resolve(ActionChoose, "9"); err == nil {
+				t.Fatal("missing row")
+			}
+			after := []string{"Command complete", ">"}
+			if _, ok := reg.ScreenPrompt(tc.id, after, after); ok {
+				t.Fatal("prompt survived dismissal")
+			}
+		})
+	}
+}
+
+func TestCodexConfirmAndNotes(t *testing.T) {
+	reg := bundledRegistry(t)
+	lines := dialogLines(t, "codex", "unanswered")
+	for _, cursor := range []int{1, 2} {
+		body := strings.Replace(strings.Join(lines, "\n"), "› ", "  ", 1)
+		label := strconv.Itoa(cursor) + ". "
+		p := screenPrompt(t, reg, "codex", strings.Split(strings.Replace(body, "  "+label, "› "+label, 1), "\n"))
+		for _, choice := range []string{"1", "2"} {
+			r, err := p.Resolve(ActionChoose, choice)
+			if err != nil || string(r.Keys) != "\r" || len(r.Move) > 0 != (choice != strconv.Itoa(cursor)) {
+				t.Fatalf("cursor %d choice %s: %+v, %v", cursor, choice, r, err)
+			}
+		}
+	}
+	lines = dialogLines(t, "codex", "notes")
+	p := screenPrompt(t, reg, "codex", lines)
+	if !p.TextEditor() || !strings.Contains(p.Message, "Red") || sent(t, p, ActionText, "Purple") != "text:Purple" {
+		t.Fatal("note does not name the selected option")
+	}
+	filled := strings.Replace(strings.Join(lines, "\n"), "› Add notes", "› Purple", 1)
+	typed := screenPrompt(t, reg, "codex", strings.Split(filled, "\n"))
+	if typed.Answerable() || !p.SameMenu(typed) {
+		t.Fatal("would overwrite an existing note")
+	}
+}
+
+func TestMenuMovement(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ id, name, action, value, move string }{
+		{"pi", "selector", "choose", "3", "\x1b[B\x1b[B"},
+		{"goose", "allow", "approve", "", "\x1b[A"},
+		{"goose", "allow", "deny", "", "\x1b[B"},
+		{"claude-code", "submit", "choose", "1", "\x1b[A\x1b[A"},
+	} {
+		lines := dialogLines(t, tc.id, tc.name)
+		p := screenPrompt(t, reg, tc.id, lines)
+		r, err := p.Resolve(tc.action, tc.value)
+		if err != nil || string(r.Move) != tc.move {
+			t.Fatalf("%s %s: %+v %v", tc.id, tc.action, r, err)
+		}
+	}
+}
+
+func TestMenuStopsAtChangedRows(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ id, name, old, new string }{
+		{"claude-code", "question", "Green", "Orange"},
+		{"claude-code", "multi", "[ ] Green", "[✔] Green"},
+		{"claude-code", "mcp-no", "Use blue?", "Use green?"},
+		{"codex", "notes", "Red", "Yellow"},
+		{"pi", "selector", "Blue", "Red"},
+		{"goose", "allow", "○ Deny", "○ Always Allow"},
+	} {
+		lines := dialogLines(t, tc.id, tc.name)
+		p := screenPrompt(t, reg, tc.id, lines)
+		next := strings.Split(strings.Replace(strings.Join(lines, "\n"), tc.old, tc.new, 1), "\n")
+		q, ok := reg.ScreenPrompt(tc.id, next, next)
+		if ok && p.SameMenu(q) && q.Answerable() {
+			t.Errorf("%s %s still accepts the old answer", tc.id, tc.name)
+		}
+	}
+}
+
+func TestSavedPromptShortcuts(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct {
+		id          string
+		index       int
+		action, key string
+	}{
+		{"codex", 0, "deny", "2"},
+		{"codex", 2, "skip", "\x1b"},
+		{"codex", 3, "skip", "\x1b"},
+		{"cline", 2, "approve", "y"},
+		{"cline", 2, "deny", "n"},
+		{"goose", 2, "approve", "y"},
+		{"goose", 2, "deny", "n"},
+		{"maki", 1, "skip", "\x1b"},
+	} {
+		data, err := os.ReadFile("../../harness/testdata/screens/rules/" + tc.id + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, body, _ := strings.Cut(strings.Split(string(data), "\n=====\n")[tc.index], "\n---\n")
+		lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
+		p := screenPrompt(t, reg, tc.id, lines)
+		r, err := p.Resolve(tc.action, "")
+		if err != nil || string(r.Keys) != tc.key {
+			t.Errorf("%s %d: %+v %v", tc.id, tc.index, r, err)
+		}
+	}
+}

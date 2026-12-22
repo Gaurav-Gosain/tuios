@@ -55,6 +55,10 @@ message  = "Waits for approval."
 region   = "bottom_non_empty_lines(20)"
 all      = ["run this command?", "enter to select · esc to cancel"]
 
+[screen.rule.answers]
+approve = { option = "yes", keys = ["1"] }
+deny = { keys = ["esc"] }
+
 # herdr rule: active_status. The status line of a turn, with the interrupt
 # hint or the word interrupting.
 #

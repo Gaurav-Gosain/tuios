@@ -1,0 +1,12 @@
+# harness: kilo
+# want: needs_input
+# how: derived from Kilo-Org/kilo question.tsx.
+---
+┃ Color  Size  Confirm
+┃ Which colors? (select all that apply)
+┃ 1. [✓] Blue
+┃    Use blue
+┃ 2. [ ] Green
+┃    Use green
+┃ 3. [ ] Type your own answer
+┃ ⇆ tab  ↑↓ select  enter toggle  esc dismiss

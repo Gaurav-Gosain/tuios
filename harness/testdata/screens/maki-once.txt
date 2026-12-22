@@ -1,0 +1,8 @@
+# harness: maki
+# want: needs_input
+# how: derived from maki f1e03200a8 permission_prompt.rs.
+---
+Permission Required
+write sample.txt
+y Allow  a Always (project)  A Always (all projects)  s Session
+n Deny   d Deny-always (project)   D Deny-always (all)

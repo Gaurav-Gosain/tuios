@@ -1,0 +1,8 @@
+# harness: gemini-cli
+# want: needs_input
+# how: derived from Gemini CLI 0.19.4 ToolConfirmationMessage and BaseSelectionList.
+---
+│ Allow execution of: 'go'?           │
+│   1. Yes, allow once                │
+│ ● 2. Yes, allow always ...          │
+│   3. No, suggest changes (esc)      │

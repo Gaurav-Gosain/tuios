@@ -1,0 +1,11 @@
+# harness: hermes
+# want: needs_input
+# how: derived from Hermes fefaa465a6 cli_tui_mixin.py and cli_modal_mixin.py. The warning icon is omitted.
+---
+│ Dangerous Command                         │
+│ rm -r build                               │
+│   1. Allow once                           │
+│   2. Allow for this session               │
+│ ❯ 3. Add to permanent allowlist           │
+│   4. Deny                                 │
+↑/↓ to select, Enter to confirm
