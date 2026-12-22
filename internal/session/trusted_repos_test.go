@@ -26,9 +26,15 @@ if [ -z "$trusted" ]; then
   case $me in
   codex) n=2; printf '\033[2J\033[H Trust this folder? Codex can read, edit, and run files here.\r\n\r\n \342\200\272 1. Trust and continue\r\n   2. Back to Agent Command Center\r\n\r\n enter continue \302\267 esc back\r\n';;
   agy) n=1; printf '\033[2J\033[HDo you trust the contents of this project?\r\n> Yes, I trust this folder\r\n  No, exit\r\n  Navigate enter Confirm\r\n';;
-  claude) n=4; printf '\033]7501;state=blocked:kind=permission:app=claude-code\033\\'; printf '\033[2J\033[H Trust this repository?\r\n %s\r\n \342\235\257 No, exit\r\n   Yes, I trust this repository\r\n enter to confirm \302\267 esc to cancel\r\n' "$here";;
+  claude) n=1; printf '\033]7501;state=blocked:kind=permission:app=claude-code\033\\'; printf '\033[2J\033[H Trust this repository?\r\n %s\r\n \342\235\257 No, exit\r\n   Yes, I trust this repository\r\n enter to confirm \302\267 esc to cancel\r\n' "$here";;
   esac
-  dd bs=1 count=$n 2>/dev/null > "$TRUST_LOG/keys"
+  if [ "$me" = claude ]; then
+    down=$(dd bs=1 count=3 2>/dev/null)
+    printf '%s' "$down" > "$TRUST_LOG/keys"
+    [ "$down" = "$(printf '\033[B')" ] || exit 1
+    printf '\033[2J\033[H Trust this repository?\r\n %s\r\n   No, exit\r\n \342\235\257 Yes, I trust this repository\r\n enter to confirm \302\267 esc to cancel\r\n' "$here"
+  fi
+  dd bs=1 count=$n 2>/dev/null >> "$TRUST_LOG/keys"
 fi
 printf '\033[2J\033[Hstarted\r\n'
 exec sleep 60

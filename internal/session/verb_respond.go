@@ -462,24 +462,8 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
 		return nil, promptChangedError(look.window, "The selection changed. Check the pane.")
 	}
-	if len(reply.Move) > 0 {
-		if _, err := pty.Write(reply.Move); err != nil {
-			return nil, promptWriteError(err)
-		}
-		deadline := time.Now().Add(min(wait, 2*time.Second))
-		for {
-			current, err := d.readPrompt(sess, w.ID, true)
-			if err == nil && look.sameMenu(current) {
-				next, e := current.prompt.Resolve(p.Action, p.Value)
-				if e == nil && current.prompt.Ready(next) && slices.Equal(next.Keys, reply.Keys) && slices.Equal(next.BeforeText, reply.BeforeText) {
-					break
-				}
-			}
-			if time.Now().After(deadline) || d.ctx.Err() != nil {
-				return nil, hintedVerbError(ErrVerbTimeout, "The selection did not change. Open the pane to answer.", nil)
-			}
-			time.Sleep(respondPoll)
-		}
+	if verr := d.moveToAnswer(sess, pty, look, p.Action, p.Value, reply, wait); verr != nil {
+		return nil, verr
 	}
 	if len(reply.BeforeText) > 0 {
 		if _, err := pty.Write(reply.BeforeText); err != nil {
@@ -552,6 +536,27 @@ const (
 	respondSettledTimeout = "timeout"
 	respondSettledGone    = "gone"
 )
+
+func (d *Daemon) moveToAnswer(sess *Session, pty *PTY, look promptLook, action, value string, reply harness.Reply, wait time.Duration) *verbError {
+	if len(reply.Move) == 0 {
+		return nil
+	}
+	if _, err := pty.Write(reply.Move); err != nil {
+		return promptWriteError(err)
+	}
+	for deadline := time.Now().Add(min(wait, 2*time.Second)); ; time.Sleep(respondPoll) {
+		current, err := d.readPrompt(sess, look.window.ID, true)
+		if err == nil && look.sameMenu(current) {
+			next, e := current.prompt.Resolve(action, value)
+			if e == nil && current.prompt.Ready(next) && slices.Equal(next.Keys, reply.Keys) && slices.Equal(next.BeforeText, reply.BeforeText) {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) || d.ctx.Err() != nil {
+			return hintedVerbError(ErrVerbTimeout, "The selection did not change. Open the pane to answer.", nil)
+		}
+	}
+}
 
 func (d *Daemon) waitPromptAnswered(sess *Session, windowID string, answered promptLook, wait time.Duration) (string, WindowState) {
 	deadline := time.Now().Add(wait)

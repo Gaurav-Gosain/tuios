@@ -347,6 +347,9 @@ func (d *Daemon) answerTrust(sess *Session, look promptLook, home worktree.Home)
 	if err != nil || pty == nil || len(reply.Keys) == 0 {
 		return false
 	}
+	if d.moveToAnswer(sess, pty, now, harness.ActionApprove, "", reply, trustAnswerWait) != nil {
+		return false
+	}
 	if _, err := pty.Write(reply.Keys); err != nil {
 		return false
 	}
