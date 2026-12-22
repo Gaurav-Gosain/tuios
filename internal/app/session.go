@@ -455,7 +455,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 
 	for _, ws := range state.Windows {
 		if existingWindow, exists := existingByID[ws.ID]; exists {
-			if ws.PTYID != "" && existingWindow.PTYID != ws.PTYID {
+			if existingWindow.PTYID != "" && ws.PTYID != "" && existingWindow.PTYID != ws.PTYID {
 				if m.DaemonClient != nil {
 					m.unsubscribeFromPTY(existingWindow)
 				}
