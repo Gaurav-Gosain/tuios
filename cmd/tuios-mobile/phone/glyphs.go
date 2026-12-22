@@ -290,3 +290,15 @@ func drawBlock(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32), 
 		}
 	}
 }
+
+func drawSymbol(pt *ui.Painter, cell ui.Rect, sp ui.Span) {
+	sp.Font, sp.Size = symbolsFont, cell.W
+	w, h := pt.MeasureText(0, sp)
+	metrics := ui.Font{Family: symbolsFont, Size: sp.Size}.Metrics()
+	strut := pt.Theme()
+	base := ui.Font{Family: strut.Font, Size: strut.FontSize}.Metrics()
+	baseline := h - max(base.Descent+base.LineGap/2, metrics.Descent+metrics.LineGap/2)
+	pt.Clip(cell, 0, func() {
+		pt.RichText(cell.X+(cell.W-w)/2, cell.Y+(cell.H+metrics.Ascent-metrics.Descent)/2-baseline, 0, sp)
+	})
+}

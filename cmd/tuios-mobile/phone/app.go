@@ -6,6 +6,7 @@
 package phone
 
 import (
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -183,23 +184,25 @@ type App struct {
 	pair pairState
 	add  addState
 
-	invalidate func()
-	pending    chan func()
-	stageKeys  []string
-	stageFocus *Route
-	termFocus  bool
-	focusTerm  bool
-	flush      bool
-	scanDrawn  bool
-	snap       Snapshot
-	lay        appui.Layout
-	st         *Style
-	fontScale  float32
-	holds      map[string]hold
-	titles     map[string]string
-	curPane    *Route
-	lastPane   *Route
-	link       paneLink
+	invalidate                  func()
+	pending                     chan func()
+	stageKeys                   []string
+	stageFocus                  *Route
+	termFocus, lastTerm         string
+	frame, typeAt               uint64
+	focusTerm, typing, typeNext string
+	kbShown, kbHeld, termDrawn  bool
+	flush                       bool
+	scanDrawn                   bool
+	snap                        Snapshot
+	lay                         appui.Layout
+	st                          *Style
+	fontScale                   float32
+	holds                       map[string]hold
+	titles                      map[string]string
+	curPane                     *Route
+	lastPane                    *Route
+	link                        paneLink
 }
 
 type paneLink struct {
@@ -370,7 +373,17 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.snap = a.B.Snapshot()
 	lastFocus := a.stageFocus
-	a.stageFocus, a.termFocus = nil, false
+	a.holdTerm()
+	if a.typeNext != "" {
+		if a.frame > a.typeAt {
+			a.typing, a.typeNext = a.typeNext, ""
+		} else {
+			c.Invalidate()
+		}
+	}
+	a.stageFocus, a.termFocus, a.termDrawn = nil, "", false
+	_, _, bottom, _ := c.SafeArea()
+	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
@@ -418,6 +431,13 @@ func (a *App) View(c *ui.Context) {
 		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
+	if a.termFocus == "" && !a.termDrawn && a.typing != "" && a.typing == a.lastTerm {
+		takeText(ui.Box(c).Width(0).Height(0).TextCaret(ui.Rect{})).Focus()
+	}
+}
+
+func takeText(box ui.Element) ui.Element {
+	return box.HandleInput(func(ui.InputEvent) bool { return false }).Autocorrect(false).Capitalize(ui.CapitalizeNone)
 }
 
 func (a *App) compact(c *ui.Context, s *Style) {
@@ -486,6 +506,23 @@ func (a *App) regions(c *ui.Context, s *Style) {
 	})
 }
 
+func (a *App) holdTerm() {
+	a.frame++
+	top := a.top()
+	switch {
+	case a.termFocus != "":
+		a.lastTerm, a.kbHeld = a.termFocus, a.kbShown
+	case top == nil || top.Kind != routeSession && top.Kind != routePane ||
+		!strings.HasPrefix(a.lastTerm, Route{Machine: top.Machine, Session: top.Session}.key()):
+		a.lastTerm = ""
+	case !a.kbHeld:
+		a.typing = ""
+	}
+	if a.typing != a.lastTerm && a.typing != a.focusTerm {
+		a.typing = ""
+	}
+}
+
 func (a *App) keepFocus(was appui.Layout, focus *Route) {
 	top := a.top()
 	if top == nil || focus == nil || top.Kind != routeSession || top.Window != "" {
@@ -536,10 +573,10 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
 				}
 			}
-			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus) {
+			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
 				a.keyBar(c, s, p, *r)
 			}
-			if !short || !a.termFocus {
+			if !short || a.termFocus == "" {
 				a.paneReply(c, s, *r)
 			}
 			if !waits && !typing {

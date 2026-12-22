@@ -204,3 +204,58 @@ func keep(t *testing.T, img image.Image, path string) {
 		t.Fatal(err)
 	}
 }
+
+func TestPaneSymbols(t *testing.T) {
+	if err := RegisterFonts(); err != nil {
+		t.Fatal(err)
+	}
+	const icons = "│\ue0b0│\uf07b│\uf120│\U000f0219│"
+	for _, percent := range []int{80, 100, 140} {
+		t.Run(fmt.Sprint(percent), func(t *testing.T) {
+			term := termview.New(24, 8, termview.Palette{}, nil)
+			_, _ = term.Write([]byte("\x1b[?25l\x1b[38;2;0;255;255m\x1b[2;3H" + icons + "\x1b[1;38;2;255;255;0m\x1b[4;3H" + icons))
+			a := New(&artBackend{t: term}, Hooks{}, Settings{})
+			a.SystemDark = true
+			a.fontScale = float32(percent) / 100
+			a.Open(Route{Kind: routePane, Machine: "local", Session: "shell", Window: "one", Title: "\uf07b  Projects  \uf120  \U000f0219"}, false)
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				a.View(c)
+				if term.HasSelection() {
+					a.Hooks.Copy = c.WriteClipboard
+					a.copySelection(artPane{term})
+				}
+			}, 393, 280, ui.TesterOptions{Dark: true})
+			tt.SetScale(2)
+			frames(tt)
+			img := tt.Image()
+			if dir := os.Getenv("TUIOS_QA_FRAMES"); dir != "" {
+				keep(t, img, filepath.Join(dir, fmt.Sprintf("symbols-%d.png", percent)))
+			}
+			for _, color := range []rgb{{0, 255, 255}, {255, 255, 0}} {
+				r := bounds(img, color)
+				if r.Empty() {
+					t.Fatal("missing bars")
+				}
+				for i := 1; i < 9; i += 2 {
+					ink := 0
+					for x := r.Min.X + (2*i-1)*r.Dx()/16 + 1; x < r.Min.X+(2*i+1)*r.Dx()/16-1; x++ {
+						for y := r.Min.Y; y < r.Max.Y; y++ {
+							if near(img, x, y, color) {
+								ink++
+							}
+						}
+					}
+					if ink < 4 {
+						t.Errorf("missing %U in row %v", []rune(icons)[i], r)
+					}
+				}
+			}
+			term.Select(term.PointAt(2, 1))
+			term.Extend(term.PointAt(10, 1))
+			tt.Frame()
+			if tt.Clipboard() != icons {
+				t.Fatalf("copied %q", tt.Clipboard())
+			}
+		})
+	}
+}

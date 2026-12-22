@@ -177,13 +177,17 @@ func (t *Term) keepViewLocked() {
 // live screen for a negative n. The alternate screen has no scrollback.
 func (t *Term) ScrollBy(n int) {
 	t.mu.Lock()
+	t.scrollLocked(n)
+	t.mu.Unlock()
+	t.notify()
+}
+
+func (t *Term) scrollLocked(n int) {
 	if t.emu.IsAltScreen() {
 		t.offset = 0
 	} else {
 		t.offset = max(0, min(t.offset+n, t.emu.ScrollbackLen()))
 	}
-	t.mu.Unlock()
-	t.notify()
 }
 
 // ScrollToBottom shows the live screen.
