@@ -398,7 +398,7 @@ func (m *OS) drawInspectOutline(c *frameCanvas, _ time.Time) {
 	style := c.Tab.Style(kcell.Style{Fg: cellconv.Color(chromekit.ContrastText(hi)), Bg: cellconv.Color(hi)})
 	row := c.Row(ty)
 	x := max(r.X, 0)
-	for _, ch := range tag {
+	for _, ch := range inspect.CleanText(tag) {
 		if x >= c.W {
 			break
 		}

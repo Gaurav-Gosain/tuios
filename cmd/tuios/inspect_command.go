@@ -411,7 +411,9 @@ func inspectTreeOf(data map[string]any) (inspect.Tree, error) {
 	if raw == "" {
 		return t, errors.New("the client sent no tree")
 	}
-	return t, jsonx.Unmarshal([]byte(raw), &t)
+	err := jsonx.Unmarshal([]byte(raw), &t)
+	t.Clean()
+	return t, err
 }
 
 func (s *chromeSource) Tree(ctx context.Context) (inspect.Tree, error) {
@@ -486,7 +488,11 @@ func (s *appSource) do(req agent.Request) (agent.Response, error) {
 		return agent.Response{}, errfmt.Errorf("pane %s runs no tuios/ui app that serves agents: %w", shortWindowID(s.pane), err)
 	}
 	defer c.Close()
-	return c.Do(req)
+	resp, err := c.Do(req)
+	if err != nil {
+		err = errors.New(inspect.CleanText(err.Error()))
+	}
+	return resp, err
 }
 
 func (s *appSource) Tree(context.Context) (inspect.Tree, error) {
