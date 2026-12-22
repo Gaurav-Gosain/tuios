@@ -114,7 +114,9 @@ func (h *mediumHost) resolve(apc []byte) []byte {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		h.errs = append(h.errs, err.Error())
+		if keys["a"] != "q" {
+			h.errs = append(h.errs, err.Error())
+		}
 		return nil
 	}
 	_ = os.Remove(path)

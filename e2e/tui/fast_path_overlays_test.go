@@ -145,7 +145,7 @@ func TestDropDialogDrawsOverALoneFullscreenPane(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the drop question: %v\n%s", err, term.Snapshot())
 	}
-	if err := term.SendKeys(tuitest.Ctrl('c')); err != nil {
+	if err := term.SendKeys(tuitest.Ctrl('u')); err != nil {
 		t.Fatal(err)
 	}
 	shellHasKeys(t, term, "FARBACK")
