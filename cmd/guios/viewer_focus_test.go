@@ -94,3 +94,15 @@ func TestNewTerminalLeavesAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitLeavesPreview(t *testing.T) {
+	a := &App{hosts: []*host{{}}, selected: "s", loaded: true}
+	a.st.Sessions = []proto.Session{{ID: "s", Workspace: 1, Focus: "p", Panes: []proto.Pane{{ID: "p", Cols: 100, Rows: 30}}}}
+	s := a.session("s")
+	a.openView(s, sideFiles, &fileView{path: "notes"})
+	a.focusViewer()
+	a.run("pane.split.down", nil)
+	if a.viewOf(s) != nil || a.keyTarget().viewer {
+		t.Fatal("preview kept the keyboard")
+	}
+}

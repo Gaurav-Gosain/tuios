@@ -1217,6 +1217,15 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 		}
 		p.Cols, p.Rows = splitGrid(a.cardBox[pane.ID], cols, rows, down)
 	}
+	a.closeViewThen(s, func() {
+		if current := a.session(s.ID); current != nil {
+			a.createSplit(current, p)
+		}
+	})
+}
+
+func (a *App) createSplit(s *proto.Session, p proto.CreateParams) {
+	h := a.hostOf(s.ID)
 	cl := h.cl
 	if cl == nil {
 		return
