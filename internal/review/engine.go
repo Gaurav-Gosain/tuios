@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
@@ -771,6 +772,54 @@ func countBytesLines(b []byte) int {
 	return bytes.Count(b, []byte{'\n'}) + 1
 }
 
+func trimCommonBytes(old, new []byte) (o, n []byte) {
+	lim := min(len(old), len(new))
+	pre := 0
+	for pre < lim && old[pre] == new[pre] {
+		pre++
+	}
+	if pre > 0 {
+		cut := bytes.LastIndexByte(old[:pre], '\n') + 1
+		if cut > 0 && cut < len(old) && cut < len(new) {
+			old, new = old[cut:], new[cut:]
+		}
+	}
+	oldNoNL := len(old) > 0 && old[len(old)-1] != '\n'
+	newNoNL := len(new) > 0 && new[len(new)-1] != '\n'
+	if oldNoNL == newNoNL {
+		ol, nl := len(old), len(new)
+		suf := 0
+		lim = min(ol, nl)
+		for suf < lim && old[ol-1-suf] == new[nl-1-suf] {
+			suf++
+		}
+		if suf > 0 {
+			if idx := bytes.IndexByte(old[ol-suf:], '\n'); idx >= 0 {
+				if drop := suf - idx - 1; drop > 0 {
+					old, new = old[:ol-drop], new[:nl-drop]
+				}
+			}
+		}
+	}
+	return old, new
+}
+
+func transientLineKeys(b []byte) []string {
+	if len(b) == 0 {
+		return nil
+	}
+	s := unsafe.String(unsafe.SliceData(b), len(b))
+	noNewline := s[len(s)-1] != '\n'
+	if !noNewline {
+		s = s[:len(s)-1]
+	}
+	lines := strings.Split(s, "\n")
+	if noNewline {
+		lines[len(lines)-1] += "\x00"
+	}
+	return lines
+}
+
 func countDiff(ctx context.Context, old, new []byte, oldOK, newOK bool, limit time.Duration) (added, removed int, err error) {
 	if !oldOK {
 		return countBytesLines(new), 0, nil
@@ -781,25 +830,18 @@ func countDiff(ctx context.Context, old, new []byte, oldOK, newOK bool, limit ti
 	if bytes.Equal(old, new) {
 		return 0, 0, nil
 	}
-	_, ka, _ := textLines(old)
-	_, kb, _ := textLines(new)
+	if len(old)+len(new) < 65536 || countBytesLines(old)+countBytesLines(new) <= 65533 {
+		old, new = trimCommonBytes(old, new)
+	}
+	ka := transientLineKeys(old)
+	kb := transientLineKeys(new)
 	until := time.Now().Add(limit)
-	ra, rb, ok := linediff.ChangesUntil(ka, kb, func() bool { return ctx.Err() != nil || time.Now().After(until) })
+	removed, added, ok := linediff.ChangesCountUntil(ka, kb, func() bool { return ctx.Err() != nil || time.Now().After(until) })
 	if err := ctx.Err(); err != nil {
 		return 0, 0, errfmt.Errorf("review diff: %w", err)
 	}
 	if !ok {
 		return 0, 0, errTooSlow
-	}
-	for _, r := range ra {
-		if r {
-			removed++
-		}
-	}
-	for _, a := range rb {
-		if a {
-			added++
-		}
 	}
 	return added, removed, nil
 }

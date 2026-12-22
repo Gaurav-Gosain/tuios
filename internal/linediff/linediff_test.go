@@ -191,4 +191,19 @@ func TestChangesUntilStops(t *testing.T) {
 	if !ok || !slices.Equal(ra, ua) || !slices.Equal(rb, ub) {
 		t.Error("ChangesUntil that is not stopped differs from Changes")
 	}
+	rem, add, ok := ChangesCountUntil(a, b, func() bool { return false })
+	wantRem, wantAdd := 0, 0
+	for _, r := range ra {
+		if r {
+			wantRem++
+		}
+	}
+	for _, x := range rb {
+		if x {
+			wantAdd++
+		}
+	}
+	if !ok || rem != wantRem || add != wantAdd {
+		t.Errorf("ChangesCountUntil = (%d, %d, %v), want (%d, %d, true)", rem, add, ok, wantRem, wantAdd)
+	}
 }
