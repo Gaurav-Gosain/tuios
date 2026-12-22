@@ -223,3 +223,91 @@ func envValue(env []string, key string) string {
 	}
 	return ""
 }
+
+func TestHarnessLaunchChoices(t *testing.T) {
+	d := &Daemon{agentMatcher: newAgentMatcher(nil)}
+	for _, tc := range []struct {
+		id, model, effort, mode, want string
+	}{
+		{"codex", "gpt-6.3-astra", "low", "read-only", "--model gpt-6.3-astra -c model_reasoning_effort=low --sandbox read-only"},
+		{"codex", "", "high", "on-request", "-c model_reasoning_effort=high --ask-for-approval on-request"},
+		{"codex", "", "", "never", "--ask-for-approval never"},
+		{"antigravity", "gemini-4-neon-low", "low", "plan", "--model gemini-4-neon-low --effort low --mode plan"},
+		{"antigravity", "", "none", "", "--effort none"},
+		{"codex", "", "low=high", "", ""},
+		{"codex", "", "", "auto", ""},
+		{"antigravity", "", "", "never", ""},
+	} {
+		got, err := d.withChoice(agentLaunch{harness: tc.id}, launchChoice{Model: tc.model, Effort: tc.effort, PermissionMode: tc.mode})
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted invalid choice %+v", tc)
+			}
+		} else if err != nil || !slices.Equal(got.argv, strings.Fields(tc.want)) {
+			t.Errorf("%+v: got %q, %v", tc, got.argv, err)
+		}
+	}
+}
+
+func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
+	d, _, _, id, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, id, "antigravity")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	block := func() {
+		feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=auth:app=antigravity\x1b\\")
+		eventually(t, "sign-in prompt", 5*time.Second, func() bool {
+			return agentStateOf(t, sess, id) == AgentStateNeedsInput
+		})
+	}
+	block()
+	if _, outcome := d.waitAgentStart(sess, id, "antigravity", antigravitySignInGrace+2*time.Second, true, false, nil); outcome != agentStartBlocked {
+		t.Fatalf("persistent sign-in prompt: got %s, want blocked", outcome)
+	}
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "antigravity", antigravitySignInGrace+2*time.Second, true, false, nil)
+		done <- outcome
+	}()
+	time.Sleep(time.Second)
+	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=antigravity\x1b\\")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("automatic sign-in: got %s, want ready", outcome)
+	}
+}
+
+func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	// Keep the idle report fixed while only the terminal content changes.
+	// A shell prompt or the background detector would race the replay.
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
+	const review = clearScreen + "  Hooks need review\r\n› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won't run)\r\n  enter confirm · esc skip"
+	feedVT(t, pty, review)
+	w, outcome := d.waitAgentStart(sess, id, "codex", time.Second, true, false, nil)
+	if outcome != agentStartBlocked || w.AgentState != AgentStateNeedsInput || w.AgentKind != "approval" {
+		t.Fatalf("hook review: got %s, %s, %s", outcome, w.AgentState, w.AgentKind)
+	}
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "codex", 3*time.Second, false, false, nil)
+		done <- outcome
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("hook review returned %s before the composer appeared", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Painting the composer need not cause a second idle report.
+	feedVT(t, pty, clearScreen+"› Ask Codex to do anything\r\n  ? for shortcuts")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("empty composer: got %s, want ready", outcome)
+	}
+	feedVT(t, pty, "\x1b[?2004h"+review)
+	if status, _, _ := d.typeFirstPrompt(sess, id, "codex", "hello"); status != PromptNotSent {
+		t.Fatalf("dialog replaced the composer: got %s, want no prompt", status)
+	}
+}

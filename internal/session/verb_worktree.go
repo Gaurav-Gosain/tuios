@@ -1088,7 +1088,7 @@ func (d *Daemon) deliverFanPrompt(sess *Session, windowID, harness, text string,
 		return
 	}
 	sess.setPromptReadyBy(readyBy(w))
-	status, note, at := d.typeFirstPrompt(sess, windowID, text)
+	status, note, at := d.typeFirstPrompt(sess, windowID, harness, text)
 	sess.setPromptStatus(status, note, at)
 }
 

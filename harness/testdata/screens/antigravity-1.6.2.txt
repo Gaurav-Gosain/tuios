@@ -1,0 +1,64 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
+---
+Accessing workspace:
+
+~/project
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                                      auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: idle
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
+---
+──────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+──────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                       auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: working
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
+---
+> Reply OK only.
+⢿ Generating...
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+esc to cancel                                         auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: idle
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
+---
+> Reply OK only.
+  OK
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                       auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: working
+# how: derived from the working capture without the spinner.
+---
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+esc to cancel                                         auto · Gemini Neon · low
+=====
+# harness: antigravity
+# want: none
+# how: derived. A shortcut hint without the prompt box.
+---
+> Reply OK only.
+? for shortcuts                                       auto · Gemini Neon · low

@@ -4046,6 +4046,18 @@ signed_in_match   = '"loggedIn":\s*true'
 source            = "myagent --help"
 ```
 
+Set `effort_key` when the effort flag takes a setting.
+Codex uses `effort_flag = "-c"` and `effort_key = "model_reasoning_effort"`.
+For `--effort high`, tuios passes `-c model_reasoning_effort=high`.
+
+Antigravity 1.6.2 uses the effort in the model name when the two choices conflict.
+For example, `--model gemini-4-neon-high --effort low` gives a warning and uses high effort.
+
+Use `permission_flags` to override `permission_flag` for specific entries in `permissions`.
+Codex uses `--sandbox` for `read-only`, `workspace-write` and `danger-full-access`.
+It uses `--ask-for-approval` for `on-request` and `never`.
+Each choice sets one flag and leaves the other setting unchanged.
+
 A harness with no flag for a choice refuses it by name: tuios never guesses a
 flag. `signed_in_args` run on the harness's own program, never on a program
 the manifest names, for at most 2 seconds, and the answer is kept a minute.

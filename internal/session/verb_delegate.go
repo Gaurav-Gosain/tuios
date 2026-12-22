@@ -559,7 +559,8 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 		return nil
 	})
 	d.delegates.add(window, pend)
-	status, note, _ := d.typeFirstPrompt(childSess, window, p.Prompt)
+	harnessID, _ := out["agent"].(string)
+	status, note, _ := d.typeFirstPrompt(childSess, window, harnessID, p.Prompt)
 	out["prompt_status"] = status
 	if note != "" {
 		out["prompt_note"] = note

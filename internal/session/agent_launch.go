@@ -241,6 +241,10 @@ const (
 
 const startAgentEarlyExit = time.Second
 
+// Twice the longest blocked/auth to idle interval (1.383 s) in ten starts
+// of Antigravity CLI 1.6.2, measured from its OSC 7501 reports.
+const antigravitySignInGrace = 2800 * time.Millisecond
+
 func readyBy(w WindowState) string {
 	if w.AgentState == AgentStateUnknown {
 		return "quiet"
@@ -248,7 +252,7 @@ func readyBy(w WindowState) string {
 	return w.AgentState.Name()
 }
 
-func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout time.Duration, stopOnBlocked, reportedOnly bool, held func(WindowState)) (WindowState, agentStartOutcome) {
+func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeout time.Duration, stopOnBlocked, reportedOnly bool, held func(WindowState)) (WindowState, agentStartOutcome) {
 	sub := d.events.subscribe(eventFilter{
 		session: sess.Name(),
 		sess:    sess,
@@ -270,21 +274,48 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 			d.attention.closeHeldPrompt(sess.Name(), windowID, heldSummary)
 		}
 	}()
+	var authCheck, boxCheck <-chan time.Time
+	authChecked := false
 	check := func() (WindowState, agentStartOutcome, bool) {
 		w, ok := current()
 		if !ok {
 			return w, agentStartWindowClosed, true
 		}
 		judged := w
-		judged.AgentHarness = firstNonEmpty(w.AgentHarness, harness)
+		judged.AgentHarness = firstNonEmpty(w.AgentHarness, harnessID)
 		ready := fanReadyStates[w.AgentState.Name()]
 		if !reportedOnly {
 			ready = d.agentReady(judged, fanReadyStates)
+		}
+		// Codex can report idle before its startup dialogs close. The
+		// composer can then appear without another state change.
+		if ready && !reportedOnly && judged.AgentHarness == "codex" {
+			pty := sess.GetPTY(w.PTYID)
+			reg := d.agentMatcher.registry
+			ready = promptBoxEmpty(pty, "codex", reg)
+			if !ready && stopOnBlocked && pty != nil {
+				if v, _ := screenVerdict(pty, "codex", reg); v.state == AgentStateNeedsInput {
+					w.AgentState, w.AgentKind = v.state, v.kind
+					return w, agentStartBlocked, true
+				}
+			}
+			if !ready && boxCheck == nil {
+				boxCheck = time.After(screenScanInterval)
+			}
 		}
 		if ready {
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
+			// Antigravity 1.6.2 briefly reports blocked/auth via OSC 7501
+			// while it signs in. Recheck once before declaring it blocked.
+			// Only a subsequent ready state can release the first prompt.
+			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
+				if authCheck == nil {
+					authCheck = time.After(antigravitySignInGrace)
+				}
+				return w, "", false
+			}
 			return w, agentStartBlocked, true
 		}
 		return w, "", false
@@ -298,6 +329,10 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 	defer heldTimer.Stop()
 	for {
 		select {
+		case <-boxCheck:
+			boxCheck = nil
+		case <-authCheck:
+			authChecked = true
 		case <-deadline.C:
 			w, _ := current()
 			return w, agentStartTimeout
@@ -317,17 +352,24 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harness string, timeout
 			if ev.Type == EventSessionClosed {
 				return WindowState{}, agentStartSessionEnded
 			}
-			if w, outcome, done := check(); done {
-				return w, outcome
-			}
+		}
+		if w, outcome, done := check(); done {
+			return w, outcome
 		}
 	}
 }
 
-func (d *Daemon) typeFirstPrompt(sess *Session, windowID, text string) (string, string, int64) {
+func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string) (string, string, int64) {
 	if pty, err := d.resolvePTYForTarget(sess, windowID); err == nil && d.harnessKnown(sess, windowID) {
 		if err := waitInputLive(d.ctx, pty, d.inputProfileFor(sess, windowID), inputLiveQuiet, inputLiveMaxWait); err != nil {
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0
+		}
+	}
+	// A dialog may have replaced the composer while input was settling.
+	if harnessID == "codex" && d.paneProtocol(windowID) == "" {
+		w, ok := findWindowState(sess.GetState(), windowID)
+		if !ok || w.AgentState == AgentStateNeedsInput || !promptBoxEmpty(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry) {
+			return PromptNotSent, "Codex has no empty prompt box. Check the pane before you send the prompt.", 0
 		}
 	}
 	return d.typePromptPastes(sess, windowID, []string{text})

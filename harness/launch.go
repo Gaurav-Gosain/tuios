@@ -31,17 +31,20 @@ type Launch struct {
 	// models faster than a manifest does.
 	ModelFlag string   `toml:"model_flag"`
 	Models    []string `toml:"models"`
-	// EffortFlag takes one of Efforts.
+	// EffortFlag takes one of Efforts. With EffortKey the argument is key=value.
+	EffortKey  string   `toml:"effort_key"`
 	EffortFlag string   `toml:"effort_flag"`
 	Efforts    []string `toml:"efforts"`
 	// PermissionFlag takes one of Permissions. RiskyPermissions are the
 	// ones that turn approvals off, shown with a warning and never chosen
 	// for the person. DefaultPermission is the mode the harness uses with
 	// no flag, so a choice of it passes no flag.
-	PermissionFlag    string   `toml:"permission_flag"`
-	Permissions       []string `toml:"permissions"`
-	RiskyPermissions  []string `toml:"risky_permissions"`
-	DefaultPermission string   `toml:"default_permission"`
+	// PermissionFlags overrides PermissionFlag for individual modes.
+	PermissionFlags   map[string]string `toml:"permission_flags"`
+	PermissionFlag    string            `toml:"permission_flag"`
+	Permissions       []string          `toml:"permissions"`
+	RiskyPermissions  []string          `toml:"risky_permissions"`
+	DefaultPermission string            `toml:"default_permission"`
 	// SignedInArgs are the arguments that make the harness say whether it
 	// is signed in, and SignedInMatch the pattern its output matches when it
 	// is. Both or neither.
@@ -72,7 +75,15 @@ func LaunchValueOK(v string) bool {
 
 func (l *Launch) normalize() error {
 	l.Source = strings.TrimSpace(l.Source)
-	for _, f := range []struct{ name, flag string }{{"model_flag", l.ModelFlag}, {"effort_flag", l.EffortFlag}, {"permission_flag", l.PermissionFlag}, {"add_dir_flag", l.AddDirFlag}} {
+	type launchFlag struct{ name, flag string }
+	flags := []launchFlag{{"model_flag", l.ModelFlag}, {"effort_flag", l.EffortFlag}, {"permission_flag", l.PermissionFlag}, {"add_dir_flag", l.AddDirFlag}}
+	for mode, flag := range l.PermissionFlags {
+		if !slices.Contains(l.Permissions, mode) || flag == "" {
+			return errorf("permission_flags needs a listed permission and a flag for %q", mode)
+		}
+		flags = append(flags, launchFlag{"permission_flags", flag})
+	}
+	for _, f := range flags {
 		if f.flag != "" && (len(f.flag) < 2 || f.flag[0] != '-' || strings.Contains(f.flag, "=") || !safeResumeToken(f.flag)) {
 			return errorf("%s %q: a flag is - or -- and then letters, digits and _ . / : + -", f.name, f.flag)
 		}
@@ -92,6 +103,9 @@ func (l *Launch) normalize() error {
 				return errorf("%s value %q: one word, not starting with -", list.name, v)
 			}
 		}
+	}
+	if l.EffortKey != "" && (l.EffortFlag == "" || !LaunchValueOK(l.EffortKey) || !safeResumeToken(l.EffortKey) || strings.Contains(l.EffortKey, "=")) {
+		return errorf("effort_key %q needs a valid key and an effort_flag", l.EffortKey)
 	}
 	if l.EffortFlag != "" && len(l.Efforts) == 0 {
 		return errorf("effort_flag %q lists no efforts", l.EffortFlag)

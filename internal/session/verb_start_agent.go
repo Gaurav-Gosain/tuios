@@ -373,7 +373,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			out["prompt_note"] = "The agent was not ready, so the prompt was not typed. Send it with send-text once it is."
 			return out, nil
 		}
-		status, note, _ := d.typeFirstPrompt(sess, win.ID, p.Prompt)
+		status, note, _ := d.typeFirstPrompt(sess, win.ID, launch.harness, p.Prompt)
 		out["prompt_status"] = status
 		if note != "" {
 			out["prompt_note"] = note
@@ -401,6 +401,6 @@ func (d *Daemon) deliverStartAfter(sess *Session, windowID, harness string, time
 		}
 	}
 	if prompt != "" {
-		d.typeFirstPrompt(sess, windowID, prompt)
+		d.typeFirstPrompt(sess, windowID, harness, prompt)
 	}
 }
