@@ -37,6 +37,7 @@ type sideState struct {
 	barW            float32
 	crowded, forced bool
 	rowW            float32
+	coverWidth      float32
 	edge            float32
 	focused         bool
 	changes         changesState
@@ -237,9 +238,9 @@ func (a *App) rightHandle(c *ui.Context, right float32) {
 	}
 }
 
-func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
+func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session, width float32) {
 	tab := a.sideTab()
-	w := a.rightWidth() - 10
+	w := width - 10
 	shown := w
 	if ownControls && a.win != nil && controlsW() > 0 {
 		w -= controlsW() + 8
