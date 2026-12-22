@@ -272,6 +272,7 @@ It also has more about the verbs that need it.
 - [`trp-token-create`](#trp-token-create)
 - [`trp-token-list`](#trp-token-list)
 - [`trp-token-revoke`](#trp-token-revoke)
+- [`trusted-repos`](#trusted-repos)
 - [`unlock-worktree`](#unlock-worktree)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
@@ -7009,6 +7010,32 @@ Revoke an agent token. A TRP server refuses it from then on, closes the connecti
 
 ```json
 {"id":1,"verb":"trp-token-revoke","params":{"id":"mfrggzdfmztwq2lk"}}
+```
+
+### `trusted-repos`
+
+List, add or remove the repositories whose work folders start trusted. An agent that start-agent, new-worktree or fan starts in the main checkout of such a repository, or in a git worktree of it, shows no folder trust prompt. A clone is a repository of its own. Only the person may call it, from outside every pane or with the nonce of a client attached now. A pane, a hook and a plugin are refused whatever they hold, and add and remove are refused over a link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | string |  | `list` | list, add or remove. One of `list`, `add` or `remove`. |
+| `repo` | string |  |  | The repository, by an absolute path in it. A worktree names its main checkout. ~ is this machine's home folder. With window, it must be the repository the window's agent runs in. |
+| `session` | string |  |  | Session of window, or the session the nonce's client is attached to. |
+| `window` | string |  |  | With add: a window whose agent asks whether to trust its folder. Its repository is added, and the prompt is answered. |
+| `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `repos` | []object | One object per trusted repository: path and added_at, in unix nanoseconds. |
+| `repo` | string | The repository that was added or removed. |
+| `answered` | bool | With window: whether the prompt was answered. |
+
+```json
+{"id":1,"verb":"trusted-repos"}
+```
+
+```json
+{"id":2,"verb":"trusted-repos","params":{"action":"add","repo":"/no/such/repository"}}
 ```
 
 ### `unlock-worktree`

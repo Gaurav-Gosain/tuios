@@ -1131,6 +1131,18 @@ it started. It is off for every pane. What changes for an existing caller:
 - A manifest's `needs_input` rule gains the optional key `asks` (see
   [what a prompt asks](AGENT_STATE.md#what-a-prompt-asks)). An older build
   ignores it.
+
+**Trust per repository.** The new verb [trusted-repos](#trusted-repos) lists,
+adds and removes the repositories whose work folders start trusted. The list is
+empty at first. What changes for an existing caller:
+
+- An `approval` item gains `trust_offer` while it is a folder trust prompt:
+  `prompt_id`, and `repo` and `name` when the repository can be trusted.
+- `agent-activity` gains the kind `trust`.
+- A manifest's `needs_input` rule gains the optional key `folder_trust`, and its
+  `[launch]` table gains `trust_args` and `trust_flag_once`. An older build
+  ignores them.
+
 **Approvals answered from the Inbox.** The new verbs `request-approval` and
 `reply-approval` let a harness hook hold a permission prompt until the person
 answers it in the Inbox (see [request-approval](#request-approval)). It is off
@@ -1952,7 +1964,7 @@ Over a link, these verbs need `list`.
 
 ### Agents and messages
 
-[`list-agents`](protocol-verbs.md#list-agents), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
+[`list-agents`](protocol-verbs.md#list-agents), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
 
 ### The Inbox, the queue and review
 
@@ -2646,6 +2658,29 @@ Result:
 ```json
 {"result": {"type": "lead_answers_set", "session": "work", "panes": [
   {"window": "7f3c...", "name": "lead", "allow": ["startup"], "previous": []}]}}
+```
+
+### trusted-repos
+
+List, add or remove the repositories whose work folders start trusted in an
+agent that tuios starts. See
+[Trusted repositories](AGENT_STATE.md#trusted-repositories).
+
+Params: `action` (`list`, which is the default, `add` or `remove`), `repo` (an
+absolute path in the repository), `session`, `window`, `human_nonce`. `add`
+takes a `window` in place of `repo`: the repository is then the one its agent
+runs in, and the trust prompt on its screen is answered too. With both, the call
+is refused when they name different repositories.
+
+Only the person calls it: a process outside every pane, or a client attached now
+that passes its nonce. A pane is refused with `forbidden`, whatever grants it
+holds. A caller over a link cannot add or remove.
+
+Result, with `answered` only for a call with a `window`:
+
+```json
+{"result": {"type": "trusted_repos", "repo": "/home/me/src/app", "answered": true,
+ "repos": [{"path": "/home/me/src/app", "added_at": 1766400000000000000}]}}
 ```
 
 ### list-verbs
@@ -8021,7 +8056,7 @@ the one before. The configuration is in
 | `respond` | `respond`, `reply-approval`, `release-agent-message`, `answer-ask`, `answer-prompt`, `register-push`, `list-push`, `remove-push`, `reply-history`, `add-reply-history` |
 | `transcripts` (or `respond`, which includes it) | `agent-transcript`. The call also needs the nonce of a person's attach. |
 | `files` | `file-read`, `file-preview`, `file-hash`, `file-walk`, `open-file-stream`, `file-mkdir`, `file-rename`, `file-remove`, `file-commit`, `file-abort`, `file-drop-dir`, `file-check`, `open-tree-stream`, `speed-test`. Writes are also held to `files_roots` and the deny list in [Files and transfers](#files-and-transfers), and reads to the read deny list. |
-| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants` and `set-lead-answers` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
+| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants`, `set-lead-answers` and `trusted-repos` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
 
 Binary messages: `MsgList`, the PTY subscribe messages, `MsgGetTerminalState`,
 `MsgReadDir` and `MsgGetLogs` need `list`; `MsgAttach` needs `list` and
@@ -8158,6 +8193,7 @@ Each entry has `seq` (per pane, from 1), `at` (unix nanoseconds) and `kind`:
 | `subagent_stop` | a subagent ending, or a teammate going idle; kept only for one the pane saw start, once | `text` as for a start; `outcome`: done, failed or stopped; `duration_ms`; `tools` |
 | `session_start` | the agent starting a conversation | `text`: how, such as `startup`, `resume` or `clear` |
 | `answer` | the agent that started the pane answered its prompt, under [set-lead-answers](#set-lead-answers) | `target`: what the prompt asked, `text`: the answer and who gave it |
+| `trust` | the agent's folder started trusted, or tuios answered its trust prompt, under [trusted-repos](#trusted-repos) | `target`: the folder, `text`: what tuios did and the repository |
 | `command` | a command the pane's shell finished | `target`: the command line, `exit` when the shell sent one |
 | `state` | the pane's agent state changing | `text`: the new state |
 

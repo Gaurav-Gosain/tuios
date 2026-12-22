@@ -302,10 +302,15 @@ func (d *Daemon) noteChildPromptEvent(ev SessionEvent) {
 		d.leadMailMu.Lock()
 		delete(d.leadMail, ev.Window)
 		d.leadMailMu.Unlock()
+		d.trustedRepos.windowClosed(ev.Window)
 		return
 	}
-	if ev.Type == EventAgentState && ev.link.linked && ev.State == AgentStateNeedsInput.Name() {
-		go d.childPromptLook(ev.Window)
+	if ev.Type == EventAgentState && ev.State == AgentStateNeedsInput.Name() {
+		go func() {
+			if !d.trustPromptLook(ev.Window) && ev.link.linked {
+				d.childPromptLook(ev.Window)
+			}
+		}()
 	}
 }
 
@@ -400,7 +405,7 @@ func (d *Daemon) routeChildPromptsOf(lead string) {
 	}
 }
 
-func (d *Daemon) maySetLeadAnswers(cs *connState, nonce, sessionID string) bool {
+func (d *Daemon) callerIsPerson(cs *connState, nonce, sessionID string) bool {
 	if cs == nil {
 		return true
 	}
@@ -438,7 +443,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 			return nil, verr
 		}
 	}
-	if !d.maySetLeadAnswers(cs, p.HumanNonce, sess.ID) {
+	if !d.callerIsPerson(cs, p.HumanNonce, sess.ID) {
 		return nil, hintedVerbError(ErrVerbForbidden, "set-lead-answers is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
 			Detail: "Nothing was changed, and no grant allows it. The person runs it in a terminal outside tuios, or presses the key on the item in the Inbox. Ask them with tuios ask-human.",
 		})

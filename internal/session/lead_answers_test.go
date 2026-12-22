@@ -94,7 +94,7 @@ func (f *leadFixture) refused(what string, resp map[string]any, code string, say
 // TestOnlyThePersonLetsALeadAnswer: the setting is off, and a pane with every
 // grant sets it neither for itself nor for another pane, by any verb.
 //
-// Negative control: with the maySetLeadAnswers check removed from
+// Negative control: with the callerIsPerson check removed from
 // verbSetLeadAnswers, the lead gives itself the setting and this fails.
 func TestOnlyThePersonLetsALeadAnswer(t *testing.T) {
 	f := newLeadFixture(t, "codex", "trust")

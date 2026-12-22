@@ -166,14 +166,19 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 	sessionID := sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
 	startAgent := func() (WindowState, error) {
-		return sess.AddDaemonWindowWith(NewWindowOptions{
+		argv, trust := d.withFolderTrust("", command, path)
+		win, err := sess.AddDaemonWindowWith(NewWindowOptions{
 			Cwd:     path,
 			Focus:   true,
-			Command: command,
+			Command: argv,
 			Env:     env,
 			Grants:  grants,
 			Name:    worktreeAgentName(branch, command),
 		}, onExit)
+		if err == nil {
+			d.noteTrustUse(sess, win.ID, trust)
+		}
+		return win, err
 	}
 	agentFailed := func(err error) *verbError {
 		return hintedVerbError(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), &VerbHint{

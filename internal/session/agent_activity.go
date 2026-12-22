@@ -66,6 +66,11 @@ const (
 	// answered, because the person lets it (set-lead-answers). Target is what
 	// the prompt asked. Text is the answer and who gave it.
 	ActivityAnswer = "answer"
+	// ActivityTrust is recorded when an agent started trusted, or its folder
+	// trust prompt was answered, because the person trusts the work folders of
+	// the repository (trusted-repos). Target is the folder, and Text says what
+	// was done and names the repository.
+	ActivityTrust = "trust"
 )
 
 // Reserved agent metadata keys. Only the daemon writes them, from hook

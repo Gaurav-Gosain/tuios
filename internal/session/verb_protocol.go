@@ -393,6 +393,23 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbSetLeadAnswers,
 		},
+		"trusted-repos": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "action", Type: "string", Default: TrustedReposList, Accepted: trustedReposActions},
+				{Name: "repo", Type: "string"},
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "repos", Type: "[]object"},
+				{Name: "repo", Type: "string"},
+				{Name: "answered", Type: "bool"},
+			},
+			handler: (*Daemon).verbTrustedRepos,
+		},
 		"get-keep-awake": {
 			scope: scopeGlobal,
 			link:  needList,

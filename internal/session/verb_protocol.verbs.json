@@ -5741,6 +5741,49 @@
       "{\"id\":1,\"verb\":\"set-lead-answers\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"allow\":[\"startup\"]}}"
     ]
   },
+  "trusted-repos": {
+    "description": "List, add or remove the repositories whose work folders start trusted. An agent that start-agent, new-worktree or fan starts in the main checkout of such a repository, or in a git worktree of it, shows no folder trust prompt. A clone is a repository of its own. Only the person may call it, from outside every pane or with the nonce of a client attached now. A pane, a hook and a plugin are refused whatever they hold, and add and remove are refused over a link.",
+    "params": [
+      {
+        "name": "action",
+        "description": "list, add or remove."
+      },
+      {
+        "name": "repo",
+        "description": "The repository, by an absolute path in it. A worktree names its main checkout. ~ is this machine's home folder. With window, it must be the repository the window's agent runs in."
+      },
+      {
+        "name": "session",
+        "description": "Session of window, or the session the nonce's client is attached to."
+      },
+      {
+        "name": "window",
+        "description": "With add: a window whose agent asks whether to trust its folder. Its repository is added, and the prompt is answered."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "repos",
+        "description": "One object per trusted repository: path and added_at, in unix nanoseconds."
+      },
+      {
+        "name": "repo",
+        "description": "The repository that was added or removed."
+      },
+      {
+        "name": "answered",
+        "description": "With window: whether the prompt was answered."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trusted-repos\"}",
+      "{\"id\":2,\"verb\":\"trusted-repos\",\"params\":{\"action\":\"add\",\"repo\":\"/no/such/repository\"}}"
+    ]
+  },
   "set-pane-grants": {
     "description": "Give a pane grants, or with reset the default of [agents.permissions]. Grants are read (its own session and fan group), write (type into its own session), fan (write in its fan group and start agents), respond (answer prompts without the person's nonce) and admin (everything else, as before grants existed). From outside every pane anything may be given. A pane may change only its own grants unless it holds admin, and may never give more than it holds, so a pane cannot widen itself. Refused over a link.",
     "params": [

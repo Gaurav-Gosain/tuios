@@ -198,6 +198,8 @@ type Daemon struct {
 	childAsks childAskTable
 	leadAsks  childAskTable
 
+	trustedRepos trustedRepoStore
+
 	leadMailMu sync.Mutex
 	leadMail   map[string]uint64
 

@@ -178,6 +178,9 @@ type AttentionItem struct {
 	// started it may not answer yet: the name of that agent, which Parent
 	// addresses. A client offers to let it, with set-lead-answers.
 	LeadOffer string `json:"lead_offer,omitempty"`
+	// TrustOffer is set on an agent's folder trust prompt: the prompt, and the
+	// repository a client offers to trust with trusted-repos.
+	TrustOffer *TrustOffer `json:"trust_offer,omitempty"`
 	// Seq is the queue's revision when the item last changed. It only ever
 	// goes up, across restarts too.
 	Seq uint64 `json:"seq"`
@@ -429,6 +432,9 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 		if next.LeadOffer == "" && next.Kind == cur.Kind && next.Summary == cur.Summary {
 			next.LeadOffer = cur.LeadOffer
 		}
+		if next.TrustOffer == nil && next.Kind == cur.Kind && next.Summary == cur.Summary {
+			next.TrustOffer = cur.TrustOffer
+		}
 		if attentionSame(*cur, next) {
 			return
 		}
@@ -464,7 +470,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
-		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost && a.LeadOffer == b.LeadOffer &&
+		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost && a.LeadOffer == b.LeadOffer && sameTrustOffer(a.TrustOffer, b.TrustOffer) &&
 		slices.Equal(a.Options, b.Options) && slices.Equal(a.AlwaysScope, b.AlwaysScope) &&
 		a.SnoozedUntil == b.SnoozedUntil && a.MarkedUnread == b.MarkedUnread &&
 		slices.Equal(a.Risk, b.Risk) && a.DenyMessage == b.DenyMessage &&
