@@ -420,6 +420,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		FarHolds:     d.remoteHolds.far(),
 		Holds:        d.holds.handoffState(),
 		Queue:        d.queue.handoffState(),
+		Buffers:      d.handoffBuffers(),
 	}
 	if dr.FallbackFD >= 0 {
 		r.fds = append(r.fds, dr.FallbackFD)

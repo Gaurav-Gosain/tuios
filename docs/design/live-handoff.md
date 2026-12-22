@@ -706,7 +706,7 @@ The session state, the pane records and the daemon record of versions 2 and 3 ca
 | Daemon: moved windows | no | yes: a hook in a moved pane names the session in its `TUIOS_SESSION` and gets `window_not_found` | carried, `MovedWindows` |
 | Daemon: delivery queue (`queue-prompt`) | no | yes: waiting prompts are dropped | carried, `Queue`: each message with its id, sender and parts, and when each pane was last typed into. The upgrade first closes the queue and waits up to 5 seconds for a message being typed. A message that was typed and sent is not carried, so it is never typed twice. A message the agent did not take is carried as stalled and watched again. A mail wake is carried with the mail (`MailWakes`) |
 | Daemon: agent activity rings (`agent-activity`) | no | yes: the recap is empty until the agent's next event | not carried: completeness step |
-| Daemon: paste buffers | no | yes, but not per window | outside this inventory; a completeness step like the mailbox |
+| Daemon: paste buffers | no | yes, but not per window | carried, `Buffers`: at most 16 MiB by default, with names, owners and the next automatic number |
 | Daemon: Inbox question an outbound `ship` call waits on | no | rarely: a caller that comes back with its `request_id` after the upgrade is asked again | not carried |
 | Daemon: last prompt each window was answered on (`respond`) | no | rarely: a second answer to the same prompt is not caught as a duplicate | not carried |
 | Daemon: herdr workspace metadata tokens | no | until the tool reports again; they expire | not carried |

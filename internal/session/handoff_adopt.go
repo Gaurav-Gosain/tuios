@@ -96,6 +96,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.agents.restore(m.Daemon.Mail)
 	d.restoreHolds(m.Daemon.Holds)
 	d.queue.restore(m.Daemon.Queue)
+	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
 	listeners := map[string]net.Listener{}
 	var inherited []*os.File

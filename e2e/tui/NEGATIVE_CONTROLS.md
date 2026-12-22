@@ -10719,12 +10719,14 @@ The gate now stops the requests of `TestSelfExecFreezesPaneDuringHandoff` and `T
 
 - `TestDaemonUpgradeKeepsQueuedMessages`: two messages wait for a working agent. After a handoff the new image lists the same messages, gives a third one a new id, and types each once as the agent rests. Then five handoffs start at different moments of the typing of a message, and the agent takes each message one time.
 - `TestDaemonUpgradeKeepsAStalledMessage`: a message the agent left in its input box is still stalled in the new image, is not typed again, and leaves the queue when the agent takes it.
+- `TestDaemonUpgradeKeepsPasteBuffers`: automatic, named and binary paste buffers are the same after a handoff, and the next automatic buffer gets a new number.
 
 Run on 2026-12-22 on Linux amd64.
 
 | Control | How | Test that fails | Verdict |
 | --- | --- | --- | --- |
 | The queue is not restored | `d.queue.restore` cut from `adopt` | both: "the new daemon lists []" and "the new daemon does not list the stalled message" | **caught** |
+| The buffers are not restored | `d.restoreBuffers` cut from `adopt` | `TestDaemonUpgradeKeepsPasteBuffers`: "the new daemon lists" no buffer | **caught** |
 | A message sent just before the handoff is carried as waiting | `agentQueues.handoffState` does not look at `submitted` | `TestDaemonUpgradeKeepsQueuedMessages`: "the queue is empty" times out | **caught** |
 
 ### An upgrade runs the binary it checked
