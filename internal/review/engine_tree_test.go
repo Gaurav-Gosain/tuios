@@ -1,6 +1,7 @@
 package review
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ func diffLines(d *Diff) string {
 	for _, f := range d.Files {
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
-				b.WriteString(f.Path + " " + l.Op + " " + l.Text + "\n")
+				fmt.Fprintf(&b, "%s %s %s\n", f.Path, l.Op, l.Text)
 			}
 		}
 	}
