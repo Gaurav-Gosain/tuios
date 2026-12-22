@@ -98,7 +98,7 @@ func warmModel(page string, w, h int) *app.Model {
 	m.Open(page)
 	m.Update(bt.WindowSizeMsg{Width: w, Height: h})
 	f := m.Frame()
-	base := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	base := time.Now().Add(time.Second)
 	for step := range 5 {
 		f.Begin(base.Add(time.Duration(step) * 500 * time.Millisecond))
 		m.Draw(f)
@@ -139,17 +139,15 @@ func measureOp(runs int, fn func(i int)) opMetric {
 func measureSimIdle(page string, w, h int) (wake0to1 int, wakePerSec float64, tickMetric opMetric) {
 	m := app.New(w, h)
 	m.Open(page)
-	m.Update(bt.WindowSizeMsg{Width: w, Height: h})
 	f := m.Frame()
 	t0 := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	f.Begin(t0)
 	m.Draw(f)
 	at, _, ok := f.End()
 
-	end1 := t0.Add(time.Second)
-	end11 := t0.Add(11 * time.Second)
+	end1 := t0.Add(2 * time.Second)
+	end11 := t0.Add(12 * time.Second)
 	wakeSteady := 0
-	var steadyTickTimes []time.Time
 	cur := t0
 	for ok && at.Before(end11) {
 		if !at.After(cur) {
@@ -159,13 +157,10 @@ func measureSimIdle(page string, w, h int) (wake0to1 int, wakePerSec float64, ti
 		f.Begin(cur)
 		m.Draw(f)
 		at, _, ok = f.End()
-		if cur.Before(end1) {
+		if cur.Before(t0.Add(time.Second)) {
 			wake0to1++
-		} else {
+		} else if !cur.Before(end1) {
 			wakeSteady++
-			if len(steadyTickTimes) < 40 {
-				steadyTickTimes = append(steadyTickTimes, cur)
-			}
 		}
 	}
 	wakePerSec = float64(wakeSteady) / 10.0
