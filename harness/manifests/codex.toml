@@ -50,7 +50,8 @@ region   = "bottom_non_empty_lines(3)"
 any      = ["press enter to confirm or esc to cancel", "enter to submit answer", "enter to submit all", "allow command?"]
 
 [screen.rule.answers]
-approve = { option = "yes, proceed (y)", keys = ["y"] }
+approve        = { option = "yes, proceed (y)", keys = ["y"] }
+approve_always = { option = "yes, and don't ask again", keys = ["a"] }
 deny           = { keys = ["esc"] }
 
 # Trusting a directory, asked once when Codex starts somewhere new.

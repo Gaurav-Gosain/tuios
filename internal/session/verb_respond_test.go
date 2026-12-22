@@ -21,14 +21,18 @@ wmenu() {
   printf '\033[2J\033[H Create file\r\n   /etc/tuios-test-target\r\n Do you want to create tuios-test-target?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
 }
 case $1 in
-mcp|stuck)
+mcp|mcp-deny|stuck)
   stty raw -echo
   draw() {
     printf '\033[2J\033[H\033]0;Action Required\007\033]9;Claude needs your permission\007MCP server “demo” requests your input\r\nUse blue?\r\n%s\r\n↑/↓ to navigate · esc to cancel\r\n' "$1"
   }
-  draw '  Accept  ❯ Decline'
-  dd bs=1 count=3 >> "$out" 2>/dev/null
-  if [ "$1" = mcp ]; then draw '❯ Accept    Decline'; fi
+  if [ "$1" = mcp-deny ]; then
+    draw '❯ Accept    Decline'
+  else
+    draw '  Accept  ❯ Decline'
+    dd bs=1 count=3 >> "$out" 2>/dev/null
+    if [ "$1" = mcp ]; then draw '❯ Accept    Decline'; fi
+  fi
   dd bs=1 count=1 >> "$out" 2>/dev/null
   printf '\033[2J\033[Hanswered\r\n'
   sleep 60;;
@@ -295,12 +299,14 @@ func runInPane(t *testing.T, d *Daemon, sess *Session, window, line string) {
 }
 
 func TestRespondAcrossDialogs(t *testing.T) {
-	for _, mode := range []string{"pages", "mcp", "stuck"} {
+	for _, mode := range []string{"pages", "mcp", "mcp-deny", "stuck"} {
 		t.Run(mode, func(t *testing.T) {
 			d, sp := startTestDaemon(t)
 			id, action, want := "claude-code", "approve", "\x1b[D\r"
 			if mode == "pages" {
 				id, action, want = "codex", "choose", "12"
+			} else if mode == "mcp-deny" {
+				action, want = "deny", "\x1b"
 			}
 			ag := startBlockedAgent(t, d, sp, mode, id, mode)
 			tui := attachTUI(t, sp, mode)

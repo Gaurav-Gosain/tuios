@@ -56,13 +56,51 @@ func TestDialogAnswers(t *testing.T) {
 			if _, err := p.Resolve(ActionChoose, "9"); err == nil {
 				t.Fatal("accepted missing row")
 			}
-			if _, err := p.Resolve(ActionApproveAlways, ""); err == nil {
+			if _, err := p.Resolve(ActionApproveAlways, ""); err == nil && !(c.id == "claude-code" && c.name == "command") {
 				t.Fatal("offered a permanent setting")
 			}
 			if _, ok := reg.ScreenPrompt(c.id, []string{"Answered"}, nil); ok {
 				t.Fatal("prompt survived dismissal")
 			}
 		})
+	}
+}
+
+func TestAlwaysOnSavedScreens(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ id, name, key string }{
+		{"claude-code", "permission", "2"},
+		{"claude-code", "command", "2"},
+		{"codex", "approval", "a"},
+	} {
+		t.Run(tc.id+"/"+tc.name, func(t *testing.T) {
+			lines := dialogLines(t, tc.id, tc.name)
+			p := screenPrompt(t, reg, tc.id, lines)
+			r, err := p.Resolve(ActionApproveAlways, "")
+			if err != nil || string(r.Keys) != tc.key || len(r.Move) != 0 {
+				t.Fatalf("Always sent %+v, want %q: %v", r, tc.key, err)
+			}
+		})
+	}
+}
+
+func TestMCPFromOppositeRow(t *testing.T) {
+	reg := bundledRegistry(t)
+	load := func(name string) Prompt {
+		return screenPrompt(t, reg, "claude-code", dialogLines(t, "claude-code", name))
+	}
+	decline, accept := load("mcp-no"), load("mcp-yes")
+	move, err := decline.Resolve(ActionApprove, "")
+	if err != nil || string(move.Move) != "\x1b[D" || !decline.SameMenu(accept) {
+		t.Fatalf("approve from Decline must move left first: %+v, %v", move, err)
+	}
+	confirm, err := accept.Resolve(ActionApprove, "")
+	if err != nil || len(confirm.Move) != 0 || string(confirm.Keys) != "\r" {
+		t.Fatalf("approve on Accept must press Enter: %+v, %v", confirm, err)
+	}
+	cancel, err := accept.Resolve(ActionDeny, "")
+	if err != nil || len(cancel.Move) != 0 || string(cancel.Keys) != "\x1b" {
+		t.Fatalf("deny from Accept must press Esc: %+v, %v", cancel, err)
 	}
 }
 
@@ -81,7 +119,7 @@ func TestDialogCursor(t *testing.T) {
 			moved := strings.Replace(body, "  "+label, tc.mark+" "+label, 1)
 			p := screenPrompt(t, reg, tc.id, strings.Split(moved, "\n"))
 			if tc.name == "command" {
-				if _, err := p.Resolve(ActionChoose, "2"); err == nil {
+				if _, err := p.Resolve(ActionChoose, "2"); err == nil && tc.id == "codex" {
 					t.Fatal("accepted persistent approval")
 				}
 				if _, err := p.Resolve(ActionApprove, ""); err != nil {
@@ -112,11 +150,6 @@ func TestDialogCursor(t *testing.T) {
 	reply, err = editor.Resolve(ActionChoose, "2")
 	if err != nil || string(reply.Move) != "\x1b[A" || string(reply.Keys) != "2" {
 		t.Fatal("typed a digit in the editor")
-	}
-	no, yes := load("mcp-no"), load("mcp-yes")
-	reply, err = no.Resolve(ActionApprove, "")
-	if err != nil || string(reply.Move) != "\x1b[D" || !no.SameMenu(yes) {
-		t.Fatal("accepted Decline")
 	}
 	multi, submit := load("multi"), load("submit")
 	if multi.SameMenu(submit) {

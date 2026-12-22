@@ -64,7 +64,7 @@ any      = ["1. Yes", "❯ 1."]
 
 [screen.rule.answers]
 approve        = { option = "yes" }
-approve_always = { option = "yes, allow all edits during this session" }
+approve_always = { option = "yes, " }
 deny           = { keys = ["esc"] }
 choose         = "digit"
 

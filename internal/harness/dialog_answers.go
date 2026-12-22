@@ -77,6 +77,16 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 	case "codex":
 		if p.answers.Choose != "" || p.answers.Text {
 			p.readCodexDialog(lines, first)
+		} else if a := p.answers.ApproveAlways; a != nil && a.Option == "yes, and don't ask again" {
+			for _, o := range p.Options {
+				label := strings.ToLower(o.Label)
+				if strings.HasPrefix(label, a.Option) && !strings.HasSuffix(label, "(a)") {
+					answers := *p.answers
+					answers.ApproveAlways = nil
+					p.answers = &answers
+					break
+				}
+			}
 		}
 	case "claude-code":
 		switch {
@@ -84,7 +94,7 @@ func (p *Prompt) readDialog(id string, lines []string, first int) {
 			p.readClaudeQuestion(lines, first)
 		case p.Asks == harness.AsksTool && p.answers.Choose == ChooseDigit:
 			p.Options = slices.DeleteFunc(p.Options, func(o Option) bool {
-				return o.Label != "Yes" && !strings.HasPrefix(o.Label, "Yes, allow all edits during this session") && o.Label != "No" && !strings.HasPrefix(o.Label, "No,")
+				return o.Label != "Yes" && !strings.HasPrefix(strings.ToLower(o.Label), "yes, ") && o.Label != "No" && !strings.HasPrefix(o.Label, "No,")
 			})
 		case p.answers.Approve != nil && p.Kind == PromptKindQuestion:
 			if len(lines) < 4 {
