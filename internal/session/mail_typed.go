@@ -114,24 +114,23 @@ func composeTypedMail(msgs []AgentMessage, unread int, session, window, tally, l
 	cut := false
 	for _, m := range msgs {
 		who := typedMailWho(m, lead)
-		var h strings.Builder
-		h.WriteString("\n\n#" + strconv.FormatUint(m.ID, 10) + " from " + who)
+		parts := []string{"\n\n#", strconv.FormatUint(m.ID, 10), " from ", who}
 		if s := cleanMailLine(m.Subject); s != "" {
-			h.WriteString("\nsubject: " + s)
+			parts = append(parts, "\nsubject: ", s)
 		}
 		for _, a := range m.Attachments {
-			h.WriteString("\nattached: " + cleanMailLine(a.Kind) + " " + cleanMailLine(a.Path))
+			parts = append(parts, "\nattached: ", cleanMailLine(a.Kind), " ", cleanMailLine(a.Path))
 		}
-		h.WriteString("\n")
+		head := strings.Join(append(parts, "\n"), "")
 		body := cleanMailBlock(m.Text)
-		room := left - h.Len() - len(UntrustedFence(who, ""))
+		room := left - len(head) - len(UntrustedFence(who, ""))
 		if n := fencedCut(body, room); n < len(body) {
 			if n < mailTypedMinCut {
 				break
 			}
 			body, cut = cutUTF8(body, n), true
 		}
-		text := h.String() + UntrustedFence(who, body)
+		text := head + UntrustedFence(who, body)
 		left -= len(text)
 		put(text)
 		if cut {
