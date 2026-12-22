@@ -839,7 +839,7 @@ func (m *OS) updateWindowFromState(w *terminal.Window, ws *session.WindowState) 
 	if !w.DaemonMode || w.PTYID == "" || !m.SubscribedPTYs[w.PTYID] {
 		w.SetTitle(ws.Title)
 	}
-	adoptWindowHost(w, ws.Host)
+	m.adoptWindowHost(w, ws.Host)
 	m.takeDaemonCwd(w, ws)
 	m.takeDaemonDnD(w, ws)
 	m.noteHostEnded(ws)
@@ -973,7 +973,7 @@ func (m *OS) newWindowFromState(ws *session.WindowState) *terminal.Window {
 		window.DiscardScrollback()
 		window.KeepModesOnly()
 	}
-	adoptWindowHost(window, ws.Host)
+	m.adoptWindowHost(window, ws.Host)
 	m.takeDaemonCwd(window, ws)
 	m.takeDaemonDnD(window, ws)
 	m.noteHostEnded(ws)
@@ -1718,8 +1718,13 @@ func (m *OS) SendInputToDaemon(window *terminal.Window, data []byte) error {
 	return m.DaemonClient.WritePTY(window.PTYID, data)
 }
 
-func adoptWindowHost(w *terminal.Window, host string) {
+func (m *OS) adoptWindowHost(w *terminal.Window, host string) {
 	if w == nil {
+		return
+	}
+	if m.DaemonClient != nil && m.DaemonClient.DaemonElsewhere() {
+		w.Host = host
+		w.SetProcessElsewhere()
 		return
 	}
 	w.SetHost(host)

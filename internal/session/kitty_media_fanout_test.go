@@ -49,6 +49,20 @@ func shmCommand(name string, w, h int) []byte {
 		base64.StdEncoding.EncodeToString([]byte(name)))
 }
 
+// TestFarClientReadsNoFiles: a client that says it is on another machine gets
+// the bytes of an image file, also when both machines have the same name.
+func TestFarClientReadsNoFiles(t *testing.T) {
+	for _, far := range []bool{false, true} {
+		want := mediaLocalReader
+		if far {
+			want = mediaFarReader
+		}
+		if got := mediaReaderFor(&connState{machine: localHostLabel(), farClient: far}); got != want {
+			t.Errorf("far client %v: media reader %d, want %d", far, got, want)
+		}
+	}
+}
+
 func fileSegOf(t *testing.T, segs []gfxSeg) []byte {
 	t.Helper()
 	var found []byte

@@ -24,7 +24,7 @@ const (
 
 func mediaReaderFor(cs *connState) int32 {
 	cs.mu.Lock()
-	far := cs.viaLink || cs.linkPeer != "" || (cs.machine != "" && cs.machine != localHostLabel())
+	far := cs.viaLink || cs.farClient || cs.linkPeer != "" || (cs.machine != "" && cs.machine != localHostLabel())
 	cs.mu.Unlock()
 	if far {
 		return mediaFarReader

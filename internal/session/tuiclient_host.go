@@ -42,6 +42,11 @@ func (c *TUIClient) ConnectThroughHost(host, version string, width, height int, 
 	return info, nil
 }
 
+// DaemonElsewhere reports whether the daemon this client is attached to runs on
+// another machine: through a host link, or over TRP with tuios connect. A path
+// that a pane of such a daemon names is a path on that machine.
+func (c *TUIClient) DaemonElsewhere() bool { return c.viaHost != "" }
+
 // HostHandshakeError reports a host whose daemon answered the connection and
 // then refused the binary handshake, or could not be understood. It is the
 // version skew case for an attach: the link is up, the control protocol

@@ -364,6 +364,7 @@ type connState struct {
 	scrollOps      bool
 	holdOptions    bool
 	machine        string
+	farClient      bool
 	kind           string
 	lastActivity   time.Time
 	lastInput      atomic.Int64
