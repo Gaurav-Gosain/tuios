@@ -151,3 +151,18 @@ func TestTheFirstAnswerStands(t *testing.T) {
 		}
 	}
 }
+
+func TestQueuePictureOrder(t *testing.T) {
+	d := &fakeDaemon{t: t, reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return map[string]any{"id": "q1"}, nil, false
+	}}
+	_, err := NewRemote(d, "test").QueuePrompt(QueuedPrompt{ID: "c1", Text: " caption ", Images: [][]byte{{1}, {2}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := d.calls[0]
+	parts, _ := json.Marshal(p["parts"])
+	if p["text"] != nil || p["client_id"] != "c1" || string(parts) != `[{"kind":"text","text":" caption "},{"data":"AQ==","kind":"image","n":1},{"data":"Ag==","kind":"image","n":2}]` {
+		t.Fatal(p)
+	}
+}

@@ -674,6 +674,10 @@
         "description": "The message as ordered parts, at most 64 and 8 MiB in all: {kind: text, text} for typed text, {kind: paste, text, n} for a pasted block, and {kind: image, data, n} for an image, data being the file in base64 (at most 8 MiB, 8 images a message), where n is the block's number as the person saw it. When the message is typed, its blocks go in their place if it is 12 KiB or less and the pane takes a bracketed paste. Otherwise each block is written to a file in the paste folder on the pane's machine, kept for 24 hours, and the typed text names it: [Pasted text #1: PATH, 42 lines]. Each image is written to a file there too; the harness's [input] images says whether its path goes in a paste of its own (path_paste), in the text (path_text), or is refused (none). The text parts with the labels must fit 16 KiB. Over a link, blocks need files in the link's policy."
       },
       {
+        "name": "check_images",
+        "description": "Set true to check whether the link and agent accept pictures. Omit text, parts, client_id and host. This check queues nothing."
+      },
+      {
         "name": "human_nonce",
         "description": "The attached client's nonce, to queue as the person (by human). One that does not verify is refused with not_human."
       },
@@ -691,6 +695,10 @@
       }
     ],
     "returns": [
+      {
+        "name": "images",
+        "description": "True when the picture check succeeds."
+      },
       {
         "name": "id",
         "description": "The entry, which cancel-queued takes."

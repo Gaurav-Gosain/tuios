@@ -165,6 +165,14 @@ func (f *fixture) reviewReply(verb string, params map[string]any) (map[string]an
 func (f *fixture) Call(_, verb string, params map[string]any, out any) error {
 	var v any
 	switch verb {
+	case "queue-prompt":
+		if f.waitFor != nil {
+			<-f.waitFor
+		}
+		if f.answer != nil {
+			return f.answer
+		}
+		v = map[string]bool{"images": true}
 	case "review-diff", "checkpoint-diff":
 		reply, err := f.reviewReply(verb, params)
 		if err != nil {

@@ -231,6 +231,7 @@ var ErrOtherDaemon = errors.New("the daemon started again since the message was 
 // message of the same ID as the first one, while the same run of the daemon
 // lasts.
 type QueuedPrompt struct {
+	Images                [][]byte
 	Session, Window, Text string
 	// ID is the client's own name for the message.
 	ID string
@@ -245,6 +246,17 @@ type QueuedPrompt struct {
 // QueuePrompt queues a message as the person and returns the entry's id.
 func (r *Remote) QueuePrompt(q QueuedPrompt) (string, error) {
 	params := map[string]any{"session": q.Session, "window": q.Window, "text": q.Text}
+	if len(q.Images) != 0 {
+		delete(params, "text")
+		var parts []map[string]any
+		if q.Text != "" {
+			parts = append(parts, map[string]any{"kind": "text", "text": q.Text})
+		}
+		for i, data := range q.Images {
+			parts = append(parts, map[string]any{"kind": "image", "data": data, "n": i + 1})
+		}
+		params["parts"] = parts
+	}
 	if q.ID != "" {
 		params["client_id"] = q.ID
 	}

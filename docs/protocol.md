@@ -8599,6 +8599,11 @@ harness cannot show working, and so may never change state, also reaches one
 by printing something and then going silent for 5 seconds. [AGENT_STATE.md](AGENT_STATE.md#queued-messages)
 describes the whole lifecycle.
 
+To check picture support, call `queue-prompt` with `session`, `window` and
+`check_images: true` alone. The daemon checks the link and the agent.
+It returns `images: true` on success and queues nothing.
+Send pictures only after this check succeeds.
+
 `queue-prompt` params: `session`, `window` (default the focused window; it
 must run an agent, and `human` is `no_keyboard`), `text` (at most 16 KiB,
 required without `parts`), `parts`, `human_nonce`, `from`.

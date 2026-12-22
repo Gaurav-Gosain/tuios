@@ -21,6 +21,7 @@ type safeBackend struct {
 	talkBackend
 	run      string
 	queued   []string
+	images   [][][]byte
 	got      map[string]bool
 	sends    int
 	dropAck  bool
@@ -64,6 +65,7 @@ func (b *safeBackend) Queue(_ string, q dc.QueuedPrompt) (string, error) {
 	if k := b.run + q.ID; !b.got[k] {
 		b.got[k] = true
 		b.queued = append(b.queued, q.Text)
+		b.images = append(b.images, q.Images)
 	}
 	if b.dropAck {
 		b.dropAck = false

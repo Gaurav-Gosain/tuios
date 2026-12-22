@@ -28,6 +28,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
@@ -101,6 +102,7 @@ func start() {
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
+		Pick: media.Pick, Dictate: media.Dictate,
 		AskNotify: func() {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

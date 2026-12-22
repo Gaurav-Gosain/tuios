@@ -25,14 +25,15 @@ const ErrVerbQueueFull = "queue_full"
 const queueMaxText = 16 << 10
 
 type queuePromptParams struct {
-	Session    string      `json:"session"`
-	Window     string      `json:"window"`
-	Text       string      `json:"text"`
-	HumanNonce string      `json:"human_nonce"`
-	From       string      `json:"from"`
-	Parts      []queuePart `json:"parts"`
-	Host       string      `json:"host"`
-	ClientID   string      `json:"client_id"`
+	CheckImages bool        `json:"check_images"`
+	Session     string      `json:"session"`
+	Window      string      `json:"window"`
+	Text        string      `json:"text"`
+	HumanNonce  string      `json:"human_nonce"`
+	From        string      `json:"from"`
+	Parts       []queuePart `json:"parts"`
+	Host        string      `json:"host"`
+	ClientID    string      `json:"client_id"`
 }
 
 func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -42,6 +43,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	}
 	if len(p.ClientID) > queueClientIDMax {
 		return nil, invalidParam("client_id", "client_id is longer than "+strconv.Itoa(queueClientIDMax)+" bytes")
+	}
+	if p.CheckImages && (p.Host != "" || p.Text != "" || p.Parts != nil || p.ClientID != "") {
+		return nil, invalidParam("check_images", "Check pictures separately from a message or a host.")
 	}
 	if p.Host != "" {
 		if p.ClientID != "" {
@@ -55,7 +59,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		if text, size, verr = checkQueueParts(p.Parts); verr != nil {
 			return nil, verr
 		}
-	} else {
+	} else if !p.CheckImages {
 		if strings.TrimSpace(p.Text) == "" {
 			return nil, invalidParam("text", "text is required: the message to type when the agent is at rest")
 		}
@@ -63,7 +67,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 			return nil, invalidParam("text", "text is longer than "+strconv.Itoa(queueMaxText)+" bytes")
 		}
 	}
-	if cs != nil && cs.viaLink && hasFileParts(p.Parts) && !d.linkPolicy(cs).Allows(config.LinkAllowFiles) {
+	if cs != nil && cs.viaLink && (p.CheckImages || hasFileParts(p.Parts)) && !d.linkPolicy(cs).Allows(config.LinkAllowFiles) {
 		cs.mu.Lock()
 		peer := cs.linkPeer
 		cs.mu.Unlock()
@@ -78,12 +82,15 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
-	if hasImageParts(p.Parts) && d.inputProfileFor(sess, target.ID).Images == harness.ImagesNone {
+	if (p.CheckImages || hasImageParts(p.Parts)) && d.inputProfileFor(sess, target.ID).Images == harness.ImagesNone {
 		return nil, noImagesError(target)
 	}
 	e, verr := d.newQueueEntry(cs, sess, state, text, p.From, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
+	}
+	if p.CheckImages {
+		return map[string]any{"images": true}, nil
 	}
 	e.parts, e.size = p.Parts, size
 	var (

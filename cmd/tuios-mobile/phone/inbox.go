@@ -525,7 +525,7 @@ func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 	if ans != nil {
 		id = ans.id
 	}
-	a.messageBox(c.Key("reply-"+id), s, d, hint, can, func(text string) bool {
+	a.messageBox(c.Key("reply-"+id), s, d, hint, can, Route{}, nil, func(text string) bool {
 		text = strings.TrimSpace(text)
 		switch {
 		case reason:

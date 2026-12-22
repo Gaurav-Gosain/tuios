@@ -29,6 +29,7 @@ var now = time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC)
 func ago(d time.Duration) int64 { return now.Add(-d).UnixNano() }
 
 type fixture struct {
+	waitFor  chan struct{}
 	machines []phone.Machine
 	fold     phone.Fold
 	keyboard bool
@@ -186,6 +187,7 @@ func offline(m phone.Machine) phone.Machine {
 }
 
 type shot struct {
+	keep func(string, []byte) error
 	name string
 	w, h int
 	fold phone.Fold
@@ -315,6 +317,7 @@ func main() {
 	shots = append(shots, reviewShots(click)...)
 	shots = append(shots, pairShots(click)...)
 	shots = append(shots, alertShots()...)
+	shots = append(shots, mediaShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
@@ -323,7 +326,7 @@ func main() {
 			}
 			f := fixtures()
 			f.fold, f.light = sh.fold, !dark
-			app := phone.New(f, phone.Hooks{Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
+			app := phone.New(f, phone.Hooks{Keep: sh.keep, Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }
@@ -348,6 +351,9 @@ func main() {
 				}
 			}
 			img := tt.Image()
+			if f.waitFor != nil {
+				close(f.waitFor)
+			}
 			path := filepath.Join(*out, name+".png")
 			fh, err := os.Create(path)
 			if err != nil {

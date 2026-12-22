@@ -933,8 +933,7 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	if ag == nil {
 		return
 	}
-	d := a.draft("thread-" + r.key())
-	a.messageBox(c.Key("replyrow"), s, d, "Message "+r.Title, true, func(text string) bool { return a.sendText(r, ag, text) }).Margin(8, 12)
+	a.composer(c, s, r, ag, nil, func() {})
 }
 
 func (a *App) unsentKeys(c *ui.Context, s *Style, p Pane) {

@@ -4067,6 +4067,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `window` | string |  |  | The agent's window, by id or name. Omit to target the focused window. It must run an agent tuios knows of; human is refused with no_keyboard. |
 | `text` | string |  |  | The message, at most 16 KiB. Required without parts. With parts it is ignored, so a client can send the message both ways and a daemon older than parts types the text. |
 | `parts` | []object |  |  | The message as ordered parts, at most 64 and 8 MiB in all: {kind: text, text} for typed text, {kind: paste, text, n} for a pasted block, and {kind: image, data, n} for an image, data being the file in base64 (at most 8 MiB, 8 images a message), where n is the block's number as the person saw it. When the message is typed, its blocks go in their place if it is 12 KiB or less and the pane takes a bracketed paste. Otherwise each block is written to a file in the paste folder on the pane's machine, kept for 24 hours, and the typed text names it: [Pasted text #1: PATH, 42 lines]. Each image is written to a file there too; the harness's [input] images says whether its path goes in a paste of its own (path_paste), in the text (path_text), or is refused (none). The text parts with the labels must fit 16 KiB. Over a link, blocks need files in the link's policy. |
+| `check_images` | bool |  |  | Set true to check whether the link and agent accept pictures. Omit text, parts, client_id and host. This check queues nothing. |
 | `human_nonce` | string |  |  | The attached client's nonce, to queue as the person (by human). One that does not verify is refused with not_human. |
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
 | `client_id` | string |  |  | The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, in memory, and forgets them when it restarts. It does not go with host. |
@@ -4074,6 +4075,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 
 | Result field | Type | Description |
 |---|---|---|
+| `images` | bool | True when the picture check succeeds. |
 | `id` | string | The entry, which cancel-queued takes. |
 | `position` | int | Its place in the queue, 1 for next. |
 | `queued` | int | How many entries the queue holds now. |

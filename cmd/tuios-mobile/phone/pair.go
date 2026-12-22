@@ -588,7 +588,14 @@ func (a *App) renamed(was, now string) {
 		}
 	}
 	a.renameNotes(move)
-	for _, u := range a.out.all() {
+	for k, m := range a.media {
+		if to := move(k); to != k {
+			delete(a.media, k)
+			a.media[to] = m
+			m.check = nil
+		}
+	}
+	for _, u := range a.out.records() {
 		if u.Machine == was {
 			_ = a.out.change(u.ID, func(u *Unsent) { u.Machine = now })
 		}

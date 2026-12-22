@@ -23,6 +23,7 @@ const (
 type sendState string
 
 const (
+	sendDraft   sendState = "draft"
 	sendWaits   sendState = "waits"
 	sendGoing   sendState = "going"
 	sendUnsure  sendState = "unsure"
@@ -33,6 +34,7 @@ const (
 // Unsent is a message that did not reach its agent yet, as far as the app
 // knows. The app keeps it on the device until the machine confirms it.
 type Unsent struct {
+	Images  [][]byte  `json:"images,omitempty"`
 	ID      string    `json:"id"`
 	Machine string    `json:"machine"`
 	Session string    `json:"session"`
@@ -80,6 +82,10 @@ func (o *outbox) load(data []byte) {
 }
 
 func (o *outbox) all() []Unsent {
+	return slices.DeleteFunc(o.records(), func(u Unsent) bool { return u.State == sendDraft })
+}
+
+func (o *outbox) records() []Unsent {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return slices.Clone(o.list)
@@ -146,6 +152,11 @@ func (a *App) loadKept() {
 		return
 	}
 	a.out.load(a.Hooks.Kept(keptUnsent))
+	for _, u := range a.out.records() {
+		if u.State == sendDraft {
+			a.mediaFor(u.route()).load(u)
+		}
+	}
 	a.loadNotes()
 	var drafts map[string]string
 	if json.Unmarshal(a.Hooks.Kept(keptDrafts), &drafts) == nil {
@@ -304,12 +315,19 @@ func (a *App) sendNow(u Unsent) {
 	go func() {
 		var id string
 		var err error
+		if len(u.Images) > 0 {
+			if why := a.checkPictures(u.route()); why != "" {
+				a.pending <- func() { a.pictureRefused(u, why) }
+				a.redraw()
+				return
+			}
+		}
 		if u.Mail {
 			if err = going(""); err == nil {
 				err = a.B.Mail(u.Machine, u.Session, u.Window, u.Text)
 			}
 		} else {
-			q := dc.QueuedPrompt{Session: u.Session, Window: u.Window, Text: u.Text, ID: u.ID, Sending: going}
+			q := dc.QueuedPrompt{Session: u.Session, Window: u.Window, Text: u.Text, Images: u.Images, ID: u.ID, Sending: going}
 			if unsure {
 				q.Instance = u.Daemon
 			}
@@ -335,7 +353,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 			t.queue.loaded = false
 		}
 		a.queueGen++
-		if id != "" {
+		if id != "" && len(u.Images) == 0 {
 			a.queuedText[id] = u.Text
 		}
 		words := "Queued for " + u.Title
@@ -442,7 +460,12 @@ func (a *App) unsentRows(c *ui.Context, s *Style, r Route) {
 func (a *App) unsentRow(c *ui.Context, s *Style, r Route, u Unsent, first bool) {
 	asks := u.State == sendAsks || u.State == sendRefused
 	ui.Column(c).Padding(12, 12, 12, 16).Gap(4).Radius(appui.PhoneSelRadius).Background(s.Well).Children(func() {
-		s.Txt(c, u.Text, s.Type.RowLine, s.Text).Wrap().MaxLines(3).PaddingRight(4)
+		if len(u.Images) > 0 {
+			s.Txt(c, plural(len(u.Images), "picture", "pictures"), s.Type.Meta, s.Text2)
+		}
+		if u.Text != "" {
+			s.Txt(c, u.Text, s.Type.RowLine, s.Text).Wrap().MaxLines(3).PaddingRight(4)
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Start).PaddingRight(4).Children(func() {
 			if asks {
 				ui.Box(c).Size(8, 8).Radius(4).Background(s.Need).Margin(5, 0, 0, 0).Shrink(0)
@@ -465,11 +488,13 @@ func (a *App) unsentRow(c *ui.Context, s *Style, r Route, u Unsent, first bool) 
 				kind = btnGhost
 			}
 			if s.Pill(c.Key("edit"), "Edit", kind, 48).Label("Edit: " + u.Text).Clicked() {
-				if u, ok := a.out.take(u.ID); ok {
+				if len(u.Images) > 0 {
+					a.editPictures(r, u)
+				} else if u, ok := a.out.take(u.ID); ok {
 					a.returnDraft(r, u.Text)
 				}
 			}
-			if asks && s.Pill(c.Key("again"), "Send again", btnSecondary, 48).Label("Send again: "+u.Text).Clicked() {
+			if asks && len(u.Images) == 0 && s.Pill(c.Key("again"), "Send again", btnSecondary, 48).Label("Send again: "+u.Text).Clicked() {
 				_ = a.out.change(u.ID, func(u *Unsent) { u.State, u.Why, u.Daemon = sendWaits, "", "" })
 				c.Invalidate()
 			}

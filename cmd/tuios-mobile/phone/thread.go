@@ -81,15 +81,18 @@ func (a *App) answerable(r Row) *answerTo {
 func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answerTo, sent func()) {
 	key := "thread-" + r.key()
 	d := a.draft(key)
-	if strings.TrimSpace(*d) == "" {
+	m := a.mediaFor(r)
+	if strings.TrimSpace(*d) == "" && len(m.images) == 0 {
 		if ans != nil {
 			a.draftAsk[key] = ans.id
 		} else {
 			delete(a.draftAsk, key)
 		}
 	}
-	answers := ans != nil && a.draftAsk[key] == ans.id
-	if ans != nil && !answers {
+	answers := len(m.images) == 0 && ans != nil && a.draftAsk[key] == ans.id
+	if ans != nil && len(m.images) > 0 {
+		s.Txt(c, "Pictures go to the queue after you answer.", s.Type.Meta, s.Text2).Wrap().Margin(8, 20, 0, 20).Shrink(0)
+	} else if ans != nil && !answers {
 		ui.Row(c.Key("use")).Margin(8, 12, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			s.Txt(c, "This text goes to the queue.", s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0).PaddingX(8)
 			if s.Pill(c.Key("answer"), "Use as the answer", btnSecondary, 48).Clicked() {
@@ -101,10 +104,14 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answ
 	if answers {
 		hint = "Answer " + r.Title
 	}
-	can := !answers || ans.v.flying == ""
-	a.messageBox(c.Key("composer"), s, d, hint, can, func(text string) bool {
-		text = strings.TrimSpace(text)
-		if answers {
+	can := a.mediaRows(c, s, r, ag, m, d) && (!answers || ans.v.flying == "")
+	a.messageBox(c.Key("composer"), s, d, hint, can, r, m, func(text string) bool {
+		if len(m.images) > 0 {
+			if !a.sendPictures(r, m, text) {
+				return false
+			}
+		} else if answers {
+			text = strings.TrimSpace(text)
 			if !a.press(ans.r, ans.v, answerText, dc.PromptAnswer{Action: answerText, Value: text, PromptID: ans.id}, "Answered "+r.Title, text, key) {
 				return false
 			}
@@ -116,12 +123,20 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answ
 	}).Margin(8, 12, 12, 12)
 }
 
-func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bool, submit func(text string) bool) ui.Element {
-	ready := can && strings.TrimSpace(*d) != ""
-	return ui.Row(c).MinHeight(56).Radius(28).Background(s.Well).Padding(4, 4, 4, 20).AlignItems(ui.End).Gap(8).Shrink(0).Children(func() {
-		ui.TextAreaBase(c.Key("msg"), d).Label(hint).Placeholder(hint).PlaceholderColor(s.Text3).Padding(13, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
-			TextColor(s.Text).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).Grow(1).Basis(0).
-			OnTextKey(func(k ui.TextKey) bool {
+func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bool, r Route, m *promptMedia, submit func(text string) bool) ui.Element {
+	ready := can && (strings.TrimSpace(*d) != "" || m != nil && len(m.images) > 0)
+	left := float32(20)
+	if m != nil && a.Hooks.Pick != nil {
+		left = 4
+	}
+	return ui.Row(c).MinHeight(56).Radius(28).Background(s.Well).Padding(4, 4, 4, left).AlignItems(ui.End).Gap(4).Shrink(0).Children(func() {
+		if m != nil && a.Hooks.Pick != nil && s.IconButton(c.Key("add"), "image", "Add pictures", 48, false).Clicked() {
+			a.pick(r, m)
+		}
+		field := ui.TextAreaBase(c.Key("msg"), d).Label(hint).Placeholder(hint).PlaceholderColor(s.Text3).Padding(13, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
+			TextColor(s.Text).Lines(1, 6).Autocorrect(true).Grow(1).Basis(0)
+		if m == nil {
+			field.ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
@@ -130,6 +145,10 @@ func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bo
 				}
 				return true
 			})
+		} else if a.Hooks.Dictate != nil && s.IconButton(c.Key("mic"), "mic", "Dictate", 48, false).Clicked() && m.busy == "" {
+			m.consent = !m.consent
+			m.notice = ""
+		}
 		bg, fg := s.Fill2, s.Text3
 		if ready {
 			bg, fg = s.PrimBg, s.PrimFg
@@ -137,7 +156,10 @@ func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bo
 		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
-		if send.Clicked() && ready && submit(*d) {
+		if send.Clicked() && ready && (m == nil || m.busy == "" && !m.consent) && submit(*d) {
+			if m != nil {
+				m.notice = ""
+			}
 			*d = ""
 		}
 	})

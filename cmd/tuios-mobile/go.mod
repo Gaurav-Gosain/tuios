@@ -8,6 +8,7 @@ require (
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.7
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.48.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261222181718-3150114df1ab
 	tuios.dev/vt v0.3.4-0.20261222211819-71c456de766b
@@ -57,7 +58,6 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
-	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

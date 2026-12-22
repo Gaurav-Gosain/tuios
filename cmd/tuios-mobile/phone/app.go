@@ -125,6 +125,8 @@ type Settings struct {
 
 // Hooks are what the screens need from the device.
 type Hooks struct {
+	Pick    func(limit int) ([][]byte, error)
+	Dictate func() (string, error)
 	// Scan shows the camera looking for a QR code, and calls found with
 	// each code it reads. Nil when there is no camera.
 	Scan func(c *ui.Context, found func(code string)) ui.Element
@@ -188,6 +190,7 @@ type App struct {
 	searching   bool
 	focusSearch bool
 	drafts      map[string]*string
+	media       map[string]*promptMedia
 	panes       map[string]Pane
 	bar         []termview.BarKey
 	barFlip     bool
@@ -260,7 +263,7 @@ type paneLink struct {
 // New is the app over b.
 func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
-	a := &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
+	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
 		litRows: map[string]bool{}, litPanes: map[string]bool{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
@@ -733,9 +736,15 @@ func (a *App) emptyDetail(c *ui.Context, s *Style) {
 func (a *App) capsule(c *ui.Context, s *Style) {
 	inbox := a.inboxNow("")
 	w, _ := c.Size()
-	tabW := min(64, (w-24-12-4*float32(len(tabs)-1))/float32(len(tabs)))
+	tabW := min(64, (w-38-4*float32(len(tabs)-1))/float32(len(tabs)))
+	gap := float32(4)
+	if tabW < 56 {
+		gap = 0
+		tabW = max(48, (w-22)/float32(len(tabs)))
+	}
+	labelSize := min(float32(11), (tabW-2)/4.95)
 	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
-		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
+		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(gap).Background(s.Raised).
 		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
@@ -745,7 +754,7 @@ func (a *App) capsule(c *ui.Context, s *Style) {
 					clr = s.Text
 				}
 				Icon(c, t.icon, 20, clr)
-				s.Txt(c, t.label, appui.Font{Size: 11, Line: 14, Weight: 500}, clr).SingleLine()
+				s.Txt(c, t.label, appui.Font{Size: labelSize, Line: 14, Weight: 500}, clr).SingleLine()
 				if t.tab == TabInbox && inbox.Count() > 0 {
 					ui.Box(c).Absolute().Top(4).Left(tabW/2+4).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
 				}
@@ -773,7 +782,7 @@ func (a *App) rail(c *ui.Context, s *Style) {
 	ui.Column(c.Key("rail")).Width(appui.RailWidth).Shrink(0).Padding(16, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
-			b := ui.ButtonBase(c.Key(t.label)).Column().Width(72).Padding(4).Gap(4).AlignItems(ui.Center).Label(t.label).Children(func() {
+			b := ui.ButtonBase(c.Key(t.label)).Column().Width(72).MinHeight(48).Padding(4).Gap(4).AlignItems(ui.Center).Label(t.label).Children(func() {
 				clr := s.Text3
 				if sel {
 					clr = s.Text

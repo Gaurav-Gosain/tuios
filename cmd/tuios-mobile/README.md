@@ -61,6 +61,22 @@ tuios:// (TRP) when the machine runs `tuios server --listen`, and
 otherwise over SSH with `tuios stdio-proxy`, through the desktop link
 layer (`internal/federation` by way of `internal/dial`).
 
+## Pictures and speech on Android
+
+Open an agent’s conversation. Tap **Add pictures** to choose up to eight pictures.
+Tap the cross beside a preview to remove that picture.
+The app saves the pictures with the draft. It reduces large pictures and removes location metadata.
+Tap **Send** to queue the caption and the pictures in preview order.
+A picture message waits for the agent to finish any open question.
+
+The machine must support the picture check in `queue-prompt`.
+The link needs `write` and `files` access. The agent must accept pictures.
+If the check fails, the draft stays on the device. Tap **Retry** after you correct the problem.
+
+Tap **Dictate**. Read the notice before you tap **Speak**.
+Android uses the speech service on your device. This service can send audio to its servers.
+Edit the text in the message box. Tap **Send** when you are ready.
+
 ## Pane size
 
 The phone asks for the grid that fits the pane's space at the text size in
