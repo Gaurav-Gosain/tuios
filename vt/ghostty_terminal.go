@@ -53,6 +53,12 @@ type GhosttyTerminal struct {
 	scrollCache        map[int]uv.Line
 	scrollCacheGen     uint64
 	mainSbLen          int
+	historyStart       int
+	historyAnchor      *gh.TrackedGridRef
+	historyFirst       *gh.TrackedGridRef
+	anchorRow          int
+	historyBatch       int
+	scrollsPending     int
 	modesDirty         bool
 	altHistory         *gh.Terminal
 	altHistoryGen      uint64
@@ -126,7 +132,16 @@ func (t *GhosttyTerminal) bufAt(idx int) *grid {
 
 var _ Terminal = (*GhosttyTerminal)(nil)
 
-const ghosttyScrollbackRowBudget = 4096
+func ghosttyHistoryBytes(lines int) uint {
+	const rowBudget = 4096
+	const pageReserve = 2 << 20
+	return uint(lines)*rowBudget + pageReserve
+}
+
+func ghosttyHistoryCapacity(lines, width int) int {
+	const pageCells = 1 << 16
+	return lines + max(512, 2*pageCells/width)
+}
 
 // NewGhosttyTerminal creates a libghostty-backed terminal with the default
 // scrollback depth.
@@ -144,6 +159,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 	if maxLines <= 0 {
 		maxLines = DefaultScrollbackSize
 	}
+	capacity := ghosttyHistoryCapacity(maxLines, w)
 	t := &GhosttyTerminal{
 		modesDirty:      true,
 		width:           w,
@@ -151,6 +167,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 		cellW:           defaultCellWidth,
 		cellH:           defaultCellHeight,
 		scrollbackMax:   maxLines,
+		historyBatch:    capacity / 6,
 		styleCache:      make(map[uint16]uv.Style),
 		scrollCache:     make(map[int]uv.Line),
 		charsetIDs:      defaultCharsetIDs,
@@ -170,8 +187,8 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 
 	term, err := gh.NewTerminal(
 		gh.WithSize(clampU16(w), clampU16(h)),
-		gh.WithMaxScrollbackLines(uint(t.scrollbackMax)),
-		gh.WithMaxScrollbackBytes(uint(t.scrollbackMax)*ghosttyScrollbackRowBudget),
+		gh.WithMaxScrollbackLines(uint(capacity)),
+		gh.WithMaxScrollbackBytes(ghosttyHistoryBytes(maxLines)),
 		gh.WithModeDefault(gh.ModeGraphemeCluster, true),
 		gh.WithContinuationMaxBytes(uint(MaxPendingInput)),
 		gh.WithWritePty(func(_ *gh.Terminal, data []byte) {
@@ -341,6 +358,14 @@ func (t *GhosttyTerminal) forward(p []byte) {
 	if t.closed.Load() {
 		return
 	}
+	batch := t.historyBatch * max(1, t.width/2)
+	for len(p) > batch {
+		t.term.VTWrite(p[:batch])
+		p = p[batch:]
+		if screen, err := t.term.ActiveScreen(); err == nil && screen == gh.ScreenPrimary {
+			t.updateHistoryLocked()
+		}
+	}
 	t.term.VTWrite(p)
 	t.gridStale = true
 	t.scrollGeneration++
@@ -355,6 +380,7 @@ func (t *GhosttyTerminal) Write(p []byte) (int, error) {
 		return 0, io.ErrClosedPipe
 	}
 	t.flushRestoreLocked()
+	t.scrollsPending = 0
 	t.scanner.Scan(p)
 	t.gridStale = true
 	t.scrollGeneration++
@@ -403,6 +429,10 @@ func (t *GhosttyTerminal) Close() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.dropAltHistoryLocked()
+	t.releaseAnchorLocked()
+	if t.historyFirst != nil {
+		t.historyFirst.Close()
+	}
 	t.rc.Close()
 	t.ri.Close()
 	t.rs.Close()
@@ -428,12 +458,28 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 		return
 	}
 	t.flushRestoreLocked()
+	marks, refs := t.trackMarksLocked()
+	main := !t.activeAltLiveLocked()
+	t.releaseAnchorLocked()
+	if main {
+		t.trackHistoryStartLocked()
+	}
+	restrict := t.historyStart > 0 && (!main || width != t.width || height > t.height+t.mainSbLen)
+	if restrict {
+		_ = t.term.SetResizePullScrollback(false)
+	}
 	if width != t.width {
 		t.tabstops = uv.DefaultTabStops(width)
+		t.setHistoryCapacityLocked(width)
 	}
 	t.width, t.height = width, height
-	marks, refs := t.trackMarksLocked()
 	_ = t.term.Resize(clampU16(width), clampU16(height), uint32(t.cellW), uint32(t.cellH))
+	if restrict {
+		_ = t.term.SetResizePullScrollback(true)
+	}
+	if main {
+		t.updateHistoryLocked()
+	}
 	t.placeMarksLocked(marks, refs)
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
@@ -455,7 +501,7 @@ func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGri
 	marks := t.semanticMarkers.All()
 	refs := make([]*gh.TrackedGridRef, len(marks))
 	for i, m := range marks {
-		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(m.AbsLine)})
+		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(t.historyStart + m.AbsLine)})
 		if err == nil {
 			refs[i] = ref
 		}
@@ -479,7 +525,10 @@ func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.Tr
 		if err != nil {
 			continue
 		}
-		m.AbsLine, m.Col = int(p.Y), int(p.X)
+		if int(p.Y) < t.historyStart {
+			continue
+		}
+		m.AbsLine, m.Col = int(p.Y)-t.historyStart, int(p.X)
 		kept = append(kept, m)
 	}
 	t.semanticMarkers.replace(kept)
@@ -574,9 +623,7 @@ func (t *GhosttyTerminal) refreshCachesLocked() {
 			t.scrollGeneration++
 			t.dropAltHistoryLocked()
 		}
-		if n, err := t.term.ScrollbackRows(); err == nil {
-			t.mainSbLen = int(n)
-		}
+		t.updateHistoryLocked()
 	}
 
 	t.cachedKittyFlags.Store(int32(t.kittyKbd.CurrentFlags()))

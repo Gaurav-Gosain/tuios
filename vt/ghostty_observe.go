@@ -59,6 +59,9 @@ func (t *GhosttyTerminal) observeESC(inter, final byte) {
 	case 0:
 		switch final {
 		case 'c':
+			t.scanner.flushOut()
+			t.scrollbackLenLocked()
+			t.clearHistoryLocked()
 			t.cachedAltScreen.Store(false)
 			t.resetShadowState()
 			t.queue(func(cb Callbacks) {
@@ -127,6 +130,11 @@ func (t *GhosttyTerminal) observeCSI(prefix, inter, final byte, params []byte) {
 		t.modesDirty = true
 	}
 	switch {
+	case final == 'b' && prefix == 0 && inter == 0:
+		n, _ := csiFirstParam(params)
+		t.accountScrollLocked(1 + n/max(1, t.width/2))
+	case final == 'G' || final == 'H' || final == 'f' || final == 'C':
+		t.accountScrollLocked(1)
 	case final == 'r' && prefix == 0 && inter == 0:
 		if csiParamCount(params) > 2 {
 			return
@@ -306,12 +314,14 @@ func (t *GhosttyTerminal) observeDecMode(params []byte, set bool) {
 			if set && !t.cachedAltScreen.Load() {
 				t.scanner.flushOut()
 				if !t.activeAltLiveLocked() {
-					if rows, err := t.term.ScrollbackRows(); err == nil {
-						t.mainSbLen = int(rows)
-					}
+					t.updateHistoryLocked()
+					t.trackHistoryStartLocked()
 					t.gridStale = true
 					t.syncLocked()
 				}
+			}
+			if !set && (t.historyFirst != nil || t.pendingMainSbClear) {
+				t.scanner.afterCSI = t.refreshCachesLocked
 			}
 			t.cachedAltScreen.Store(set)
 			t.kittyKbd.SetAltScreen(set)
@@ -362,7 +372,19 @@ const (
 	shiftReverseIndex
 )
 
+func (t *GhosttyTerminal) accountScrollLocked(n int) {
+	t.scrollsPending += n
+	if t.scrollsPending >= t.historyBatch {
+		t.scanner.flushOut()
+		t.scrollbackLenLocked()
+		t.scrollsPending = n
+	}
+}
+
 func (t *GhosttyTerminal) observeLineShift(kind lineShiftKind, n int) {
+	if kind == shiftIndex || kind == shiftUp {
+		t.accountScrollLocked(n)
+	}
 	if t.semanticMarkers == nil || !t.semanticMarkers.nonEmpty.Load() || t.closed.Load() {
 		return
 	}
@@ -429,10 +451,8 @@ func (t *GhosttyTerminal) observeEraseDisplay(params []byte) {
 		})
 	case 3:
 		if !t.activeAltLiveLocked() {
-			if t.semanticMarkers != nil {
-				t.semanticMarkers.AdjustForScrollbackTrim(t.scrollbackLenLocked())
-			}
-			t.mainSbLen = 0
+			t.updateHistoryLocked()
+			t.clearHistoryLocked()
 			t.scrollGeneration++
 		}
 	}

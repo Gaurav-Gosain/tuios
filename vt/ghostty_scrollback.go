@@ -24,12 +24,79 @@ func (t *GhosttyTerminal) scrollbackLenLocked() int {
 	if t.activeAltLiveLocked() {
 		return t.mainSbLen
 	}
-	n, err := t.term.ScrollbackRows()
-	if err != nil {
-		return t.mainSbLen
-	}
-	t.mainSbLen = int(n)
+	t.updateHistoryLocked()
 	return t.mainSbLen
+}
+
+func (t *GhosttyTerminal) releaseAnchorLocked() {
+	if t.historyAnchor != nil {
+		t.historyAnchor.Close()
+		t.historyAnchor = nil
+	}
+}
+
+func (t *GhosttyTerminal) trackHistoryStartLocked() {
+	if t.historyStart > 0 && t.historyFirst == nil {
+		t.historyFirst, _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, Y: uint32(t.historyStart)})
+	}
+}
+
+func (t *GhosttyTerminal) clearHistoryLocked() {
+	if t.historyFirst != nil {
+		t.historyFirst.Close()
+		t.historyFirst = nil
+	}
+	t.releaseAnchorLocked()
+	t.semanticMarkers.AdjustForScrollbackTrim(t.mainSbLen)
+	t.mainSbLen, t.historyStart = 0, 0
+}
+
+func (t *GhosttyTerminal) updateHistoryLocked() {
+	rows, err := t.term.ScrollbackRows()
+	if err != nil {
+		return
+	}
+	if t.historyFirst != nil {
+		point, err := t.historyFirst.Point(gh.PointTagScreen)
+		t.historyFirst.Close()
+		t.historyFirst = nil
+		t.historyStart = 0
+		if err == nil {
+			t.historyStart = int(point.Y)
+			if point.X > 0 {
+				t.historyStart++
+			}
+		}
+	}
+	n := int(rows)
+	removed := t.historyRowsPrunedLocked(n)
+	start := max(0, t.historyStart-removed, n-t.scrollbackMax)
+	t.semanticMarkers.AdjustForScrollbackTrim(removed + start - t.historyStart)
+	t.historyStart = min(start, n)
+	t.mainSbLen = n - t.historyStart
+}
+
+func (t *GhosttyTerminal) historyRowsPrunedLocked(n int) int {
+	removed := 0
+	if t.historyAnchor != nil {
+		p, err := t.historyAnchor.Point(gh.PointTagHistory)
+		if err == nil {
+			removed = t.anchorRow - int(p.Y)
+			t.anchorRow = int(p.Y)
+		} else {
+			t.releaseAnchorLocked()
+		}
+	}
+	if n >= t.historyBatch && (t.historyAnchor == nil || n-t.anchorRow > t.historyBatch) {
+		t.anchorRow = n - 1
+		point := gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.anchorRow)}
+		if t.historyAnchor == nil {
+			t.historyAnchor, _ = t.term.TrackGridRef(point)
+		} else if t.historyAnchor.Set(t.term, point) != nil {
+			t.releaseAnchorLocked()
+		}
+	}
+	return removed
 }
 
 // ScrollbackLen deliberately does not flush a pending restore:
@@ -82,7 +149,7 @@ func (t *GhosttyTerminal) scrollbackLineLocked(index int) uv.Line {
 }
 
 func (t *GhosttyTerminal) readHistoryLineLocked(src *gh.Terminal, index int) uv.Line {
-	return t.readHistoryLine(src, index, t.width, nil)
+	return t.readHistoryLine(src, t.historyStart+index, t.width, nil)
 }
 
 func (t *GhosttyTerminal) readHistoryLine(src *gh.Terminal, index, width int, pal *ghosttyPalette) uv.Line {
@@ -192,30 +259,37 @@ func (t *GhosttyTerminal) ClearScrollback() {
 		return
 	}
 	t.flushRestoreLocked()
+	t.clearHistoryLocked()
 	if t.activeAltLiveLocked() {
-		t.mainSbLen = 0
 		t.pendingMainSbClear = true
 	} else {
 		t.term.VTWrite([]byte("\x1b[3J"))
-		t.mainSbLen = 0
 	}
 	t.scrollGeneration++
 	t.dropAltHistoryLocked()
-	if t.semanticMarkers != nil {
-		t.semanticMarkers.RemoveOnScreen(0)
-	}
 }
 
-// SetScrollbackMaxLines records the limit. The library takes the limit at
-// construction; a runtime change applies from the next terminal, which the
-// differential harness documents as an accepted divergence.
-// SetScrollbackMaxLines records the depth asked for. libghostty takes the
-// depth only when the terminal is made, so this cannot change what the
-// library keeps; build a pane through NewWithScrollback to set it.
+func (t *GhosttyTerminal) setHistoryCapacityLocked(width int) {
+	capacity := uint(ghosttyHistoryCapacity(t.scrollbackMax, width))
+	_ = t.term.SetScrollbackMaxLines(&capacity)
+	t.historyBatch = int(capacity) / 6
+}
+
 func (t *GhosttyTerminal) SetScrollbackMaxLines(maxLines int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if maxLines <= 0 {
+		maxLines = DefaultScrollbackSize
+	}
+	if t.closed.Load() || maxLines == t.scrollbackMax {
+		return
+	}
 	t.scrollbackMax = maxLines
+	t.setHistoryCapacityLocked(t.width)
+	budget := ghosttyHistoryBytes(maxLines)
+	_ = t.term.SetScrollbackMaxBytes(&budget)
+	t.scrollbackLenLocked()
+	t.scrollGeneration++
 }
 
 // PushScrollbackLine implements [Terminal.PushScrollbackLine].
