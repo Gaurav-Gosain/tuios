@@ -16,5 +16,5 @@ func (c *Client) Forward(ctx context.Context, port uint16) (*session.ForwardConn
 	if err != nil {
 		return nil, err
 	}
-	return session.OpenForward(ctx, conn, c.nextID.Add(1), port, session.NewPacer(conn.RTTStats))
+	return session.OpenForward(ctx, conn, c.nextID.Add(1), port, session.PacerFor(conn))
 }

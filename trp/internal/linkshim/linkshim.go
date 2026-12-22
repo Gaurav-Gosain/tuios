@@ -32,6 +32,9 @@ type Profile struct {
 	// Queue is how much backlog, in time at Rate, the bottleneck holds before
 	// it drops. Zero means 50 ms.
 	Queue time.Duration
+	// Jitter is the most extra delay a UDP packet gets, drawn evenly from
+	// zero to Jitter. Packets stay in order.
+	Jitter time.Duration
 }
 
 // WaitBuckets is the length of a wait histogram in Stats.
@@ -117,6 +120,18 @@ func (s *Shim) BlockUDP(on bool) { s.blockUDP.Store(on) }
 // lost link does.
 func (s *Shim) Outage(on bool) { s.blockAll.Store(on) }
 
+// Shape changes both directions of the link from now on, as a path that gets
+// slower or moves to another route does. Open flows keep their backlog.
+func (s *Shim) Shape(up, down Profile) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.up, s.down = up, down
+	for _, f := range s.flows {
+		f.upPipe.shape(up)
+		f.dnPipe.shape(down)
+	}
+}
+
 // CutTCP closes every relayed TCP connection, as a NAT that forgot them.
 func (s *Shim) CutTCP() {
 	s.mu.Lock()
@@ -164,6 +179,7 @@ type pipe struct {
 
 	mu   sync.Mutex
 	free time.Time
+	last time.Time
 	q    []queued
 	wake chan struct{}
 }
@@ -180,6 +196,21 @@ func newPipe(p Profile, wait *[WaitBuckets]atomic.Int64, drops, count, bytes *at
 	pp := &pipe{prof: p, wait: wait, drops: drops, count: count, bytes: bytes, send: send, wake: make(chan struct{}, 1)}
 	wg.Go(func() { pp.run(done) })
 	return pp
+}
+
+func (p *pipe) loss() float64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.prof.Loss
+}
+
+func (p *pipe) shape(prof Profile) {
+	if prof.Queue == 0 {
+		prof.Queue = 50 * time.Millisecond
+	}
+	p.mu.Lock()
+	p.prof = prof
+	p.mu.Unlock()
 }
 
 func (p *pipe) push(b []byte) {
@@ -199,7 +230,15 @@ func (p *pipe) push(b []byte) {
 		depart = depart.Add(time.Duration(float64(len(b)*8) / p.prof.Rate * float64(time.Second)))
 		p.free = depart
 	}
-	p.q = append(p.q, queued{at: depart.Add(p.prof.Delay), b: b})
+	at := depart.Add(p.prof.Delay)
+	if p.prof.Jitter > 0 {
+		at = at.Add(rand.N(p.prof.Jitter))
+	}
+	if at.Before(p.last) {
+		at = p.last
+	}
+	p.last = at
+	p.q = append(p.q, queued{at: at, b: b})
 	p.mu.Unlock()
 	select {
 	case p.wake <- struct{}{}:
@@ -264,7 +303,7 @@ func (s *Shim) serveUDP() {
 		if err != nil {
 			continue
 		}
-		if s.lose(s.up.Loss) {
+		if s.lose(f.upPipe.loss()) {
 			s.Stats.UpDrops.Add(1)
 			continue
 		}
@@ -298,7 +337,7 @@ func (s *Shim) flow(from *net.UDPAddr) (*udpFlow, error) {
 			if err != nil {
 				return
 			}
-			if s.blockUDP.Load() || s.blockAll.Load() || s.lose(s.down.Loss) {
+			if s.blockUDP.Load() || s.blockAll.Load() || s.lose(f.dnPipe.loss()) {
 				s.Stats.DownDrops.Add(1)
 				continue
 			}
