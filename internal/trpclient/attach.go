@@ -29,6 +29,15 @@ const maxPaneBuf = 4 << 20
 
 const outputChunk = 32 << 10
 
+const (
+	maxPaneInserts = 8192
+	maxPaneMarks   = 4096
+	maxPaneJumps   = 4096
+	maxPaint       = 1 << 20
+)
+
+var imageWait = 30 * time.Second
+
 const activityEvery = time.Second
 
 // Attach opens an attach of a full tuios client and returns the connection
@@ -66,6 +75,14 @@ type paneState struct {
 	paint      []byte
 	inserts    []imageInsert
 	refsAtRecv int
+
+	missing      *imageInsert
+	missingSince time.Time
+	missingConn  transport.Conn
+	missingTimer *time.Timer
+
+	repaintAt   int
+	repaintFrom *state.Screen
 
 	marks       []uint64
 	marksAtRecv int
@@ -202,6 +219,7 @@ func (b *bridge) readPane(st transport.Stream) {
 	b.mu.Lock()
 	p := b.pane(po.Pane)
 	p.gen++
+	b.cond.Broadcast()
 	gen := p.gen
 	at := po.Seq
 	resynced := false
@@ -210,12 +228,21 @@ func (b *bridge) readPane(st transport.Stream) {
 		resynced = p.shown != nil
 		p.buf, p.jumps = nil, nil
 		p.inserts, p.refsAtRecv = nil, 0
+		if len(p.paint)+len(po.Replay) > maxPaint {
+			p.paint = nil
+		}
 		p.paint = append(p.paint, po.Replay...)
+		p.repaintAt, p.repaintFrom = len(p.paint), nil
 		p.recv, p.delivered = po.Seq, po.Seq
 		p.shown, p.shownSeq, p.states = nil, 0, nil
 		p.marks, p.marksAtRecv, p.early = nil, 0, nil
 		b.cond.Broadcast()
 	case po.Seq > p.recv:
+		if len(p.jumps) >= maxPaneJumps {
+			p.buf, p.jumps = nil, nil
+			p.delivered = p.recv
+			resynced = true
+		}
 		p.jumps = append(p.jumps, jump{at: p.recv, to: po.Seq})
 		b.gaps++
 		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
@@ -244,6 +271,12 @@ func (b *bridge) readPane(st transport.Stream) {
 			return
 		}
 		p.refsAtRecv++
+		for len(p.inserts) >= maxPaneInserts && p.gen == gen && !b.ended {
+			b.cond.Wait()
+		}
+		if p.gen != gen || b.ended || ref.Seq < p.recv {
+			return
+		}
 		p.inserts = append(p.inserts, imageInsert{at: ref.Seq, hash: string(ref.Hash), keys: ref.Keys})
 		b.cond.Broadcast()
 	}
@@ -352,6 +385,9 @@ func (b *bridge) addMarkLocked(name string, p *paneState, seq uint64) {
 		p.early = slices.Delete(p.early, i, i+1)
 		return
 	}
+	if len(p.marks) >= maxPaneMarks {
+		return
+	}
 	p.marks = append(p.marks, seq)
 	b.armMarkLocked(name, p)
 	b.cond.Broadcast()
@@ -389,7 +425,7 @@ func (b *bridge) markExpired(name string, p *paneState, g, at uint64) {
 func (b *bridge) screenAtLocked(name string, p *paneState, seq uint64) {
 	i := slices.Index(p.marks, seq)
 	if i < 0 {
-		if seq >= p.recv {
+		if seq >= p.recv && len(p.early) < maxPaneMarks {
 			p.early = append(p.early, seq)
 		}
 		return
@@ -400,6 +436,33 @@ func (b *bridge) screenAtLocked(name string, p *paneState, seq uint64) {
 		p.markTimer = nil
 		b.armMarkLocked(name, p)
 	}
+}
+
+func (b *bridge) imageLostLocked(p *paneState, ins imageInsert) bool {
+	now := time.Now()
+	if p.missing == nil || *p.missing != ins || p.missingConn != b.conn {
+		p.missing, p.missingSince, p.missingConn = &ins, now, b.conn
+	}
+	quiet, idle := b.c.images.quietSince()
+	if !idle || (b.conn != nil && b.conn.Context().Err() != nil) {
+		p.missingSince = now
+	} else if quiet.After(p.missingSince) {
+		p.missingSince = quiet
+	}
+	left := imageWait - now.Sub(p.missingSince)
+	if left <= 0 {
+		p.missing = nil
+		return true
+	}
+	if p.missingTimer == nil {
+		p.missingTimer = time.AfterFunc(left, func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			p.missingTimer = nil
+			b.cond.Broadcast()
+		})
+	}
+	return false
 }
 
 func (b *bridge) pump() {
@@ -454,10 +517,16 @@ func (b *bridge) pump() {
 			if len(p.inserts) > 0 && p.inserts[0].at <= p.delivered {
 				ins := p.inserts[0]
 				img, ok := b.c.images.get(ins.hash)
-				if !ok {
+				if !ok && !b.imageLostLocked(p, ins) {
 					continue
 				}
 				p.inserts = p.inserts[1:]
+				b.cond.Broadcast()
+				if !ok {
+					b.c.opts.Logf("trp: image %x of pane %s did not come. The pane goes on without it.", ins.hash[:min(4, len(ins.hash))], name)
+					wrote = true
+					break
+				}
 				b.mu.Unlock()
 				err := b.writeImage(name, ins.keys, img)
 				b.mu.Lock()

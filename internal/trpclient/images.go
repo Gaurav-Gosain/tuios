@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/semaphore"
 	"tuios.dev/trp/session"
@@ -26,11 +27,17 @@ const MaxImage = 64 << 20
 // is free waits until other reads end. It takes the largest image.
 const ImageMemory = 192 << 20
 
+const maxLooseImages = 4096
+
 type imageInsert struct {
 	at   uint64
 	hash string
 	keys string
 }
+
+// ImageLoose is how many bytes of images past ImageCache a client keeps for
+// the panes that have still to draw them. The newest image always stays.
+const ImageLoose = 64 << 20
 
 type cachedImage struct {
 	data []byte
@@ -41,6 +48,11 @@ type imageCache struct {
 	mu   sync.Mutex
 	m    map[string]*cachedImage
 	size int
+
+	loose     []string
+	looseSize int
+	inFlight  int
+	readAt    time.Time
 
 	once    sync.Once
 	reading *semaphore.Weighted
@@ -70,21 +82,45 @@ func (ic *imageCache) add(hash string, data []byte) bool {
 	if img := ic.m[hash]; img != nil {
 		return img.kept
 	}
-	if ic.size+len(data) > ImageCache {
-		for k, img := range ic.m {
-			if !img.kept {
-				delete(ic.m, k)
-				ic.size -= len(img.data)
-			}
-		}
-	}
 	kept := ic.size+len(data) <= ImageCache
 	ic.m[hash] = &cachedImage{data: data, kept: kept}
-	ic.size += len(data)
-	return kept
+	if kept {
+		ic.size += len(data)
+		return true
+	}
+	for len(ic.loose) > 0 && (ic.looseSize+len(data) > ImageLoose || len(ic.loose) >= maxLooseImages) {
+		old := ic.loose[0]
+		ic.loose = ic.loose[1:]
+		ic.looseSize -= len(ic.m[old].data)
+		delete(ic.m, old)
+	}
+	ic.loose = append(ic.loose, hash)
+	ic.looseSize += len(data)
+	return false
+}
+
+func (ic *imageCache) begin() {
+	ic.mu.Lock()
+	ic.inFlight++
+	ic.mu.Unlock()
+}
+
+func (ic *imageCache) end() {
+	ic.mu.Lock()
+	ic.inFlight--
+	ic.readAt = time.Now()
+	ic.mu.Unlock()
+}
+
+func (ic *imageCache) quietSince() (time.Time, bool) {
+	ic.mu.Lock()
+	defer ic.mu.Unlock()
+	return ic.readAt, ic.inFlight == 0
 }
 
 func (c *Client) readImage(st transport.Stream) {
+	c.images.begin()
+	defer c.images.end()
 	held := int64(0)
 	defer func() { c.images.reads().Release(held) }()
 	b, data, err := session.ReadImageReserved(st, MaxImage, trplink.DecodeImage, func(size int) error {
