@@ -358,7 +358,7 @@ func (d *Daemon) notePortEvent(s *Session, ev SessionEvent) {
 }
 
 func (d *Daemon) broadcastPortSeen(p PortSeenPayload) {
-	LogBasic("Port %d %s in window %s (%s on %s)", p.Port, map[bool]string{true: "opened", false: "closed"}[p.Open], p.Window, p.Comm, p.Addr)
+	LogBasic("Port %d %s in window %s (%q on %q)", p.Port, map[bool]string{true: "opened", false: "closed"}[p.Open], p.Window, p.Comm, p.Addr)
 	msg, err := NewMessage(MsgPortSeen, &p)
 	if err != nil {
 		return
@@ -389,7 +389,7 @@ func farPanePorts(ctx context.Context, rp *remotePane) ([]listenHit, error) {
 	}
 	hits := make([]listenHit, 0, min(len(res.Ports), portWatchMaxFar))
 	for _, p := range res.Ports[:min(len(res.Ports), portWatchMaxFar)] {
-		hits = append(hits, listenHit{port: p.Port, addr: p.Addr, comm: p.Comm})
+		hits = append(hits, listenHit{port: p.Port, addr: attentionText(p.Addr, 64), comm: attentionText(p.Comm, 64)})
 	}
 	return hits, nil
 }
