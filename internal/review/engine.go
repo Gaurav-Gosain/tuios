@@ -89,6 +89,11 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	if _, err := os.Lstat(filepath.Join(top, ".gitmodules")); err == nil {
 		return nil, errEngineFallback
 	}
+	work, err := openWorkTree(top)
+	if err != nil {
+		return nil, err
+	}
+	defer work.close()
 	spec := pathspec(opt.Paths)
 	st, err := git(ctx, top, nil, append([]string{"-c", "core.quotePath=false", "-c", "status.relativePaths=false", "status", "--porcelain=v2", "-z", "--branch", "--find-renames", "--untracked-files=all", "--ignore-submodules=dirty"}, spec...)...)
 	if err != nil {
@@ -128,7 +133,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 			continue
 		}
 		if opt.MaxUntracked > 0 {
-			if fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(p))); err == nil && fi.Mode().IsRegular() && fi.Size() > opt.MaxUntracked {
+			if fp, ok := work.stat(p); ok && fp.mode != linkMode && fp.size > opt.MaxUntracked {
 				skipped = append(skipped, p)
 				continue
 			}
@@ -136,7 +141,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 		changes = append(changes, change{path: p, untracked: true})
 	}
 
-	sides, err := e.readSides(ctx, top, changes, opt.Context, lim.LinesPerFile, opt.Paged)
+	sides, err := e.readSides(ctx, work, changes, opt.Context, lim.LinesPerFile, opt.Paged)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +322,7 @@ func cacheKey(c change, ctxLines, maxLines int, paged bool) string {
 	return c.path + "\x00" + c.oldPath + "\x00" + c.oldOID + "\x00" + c.oldMode + "\x00" + strconv.Itoa(ctxLines) + "\x00" + strconv.Itoa(maxLines) + "\x00" + strconv.FormatBool(paged)
 }
 
-func (e *Engine) readSides(ctx context.Context, top string, changes []change, ctxLines, maxLines int, paged bool) ([]side, error) {
+func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change, ctxLines, maxLines int, paged bool) ([]side, error) {
 	sides := make([]side, len(changes))
 	now := time.Now()
 	left := e.limit.total
@@ -326,7 +331,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 	for i, c := range changes {
 		s := &sides[i]
 		s.readAt = now
-		s.fp, s.newOK = stat(filepath.Join(top, filepath.FromSlash(c.path)))
+		s.fp, s.newOK = work.stat(c.path)
 		s.newMode = c.newMode
 		if c.untracked || s.newMode == "" || isZeroMode(s.newMode) {
 			s.newMode = s.fp.mode
@@ -338,7 +343,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 			s.cached = cf
 			continue
 		}
-		if s.newOK && s.newMode != "120000" {
+		if s.newOK && s.newMode != linkMode {
 			if s.fp.size > e.limit.side || s.fp.size > left {
 				s.skip = e.limit.overSize(s.fp.size)
 				continue
@@ -359,7 +364,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 	if len(want) > 0 {
 		lim := e.limit
 		lim.total = left
-		got, err := catBatch(ctx, top, want, lim)
+		got, err := catBatch(ctx, work.top, want, lim)
 		if err != nil {
 			return nil, err
 		}
@@ -399,7 +404,7 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 			return nil, errfmt.Errorf("git cat-file: object %s of %s is missing", c.oldOID, c.path)
 		}
 		if s.newOK {
-			b, err := readSide(filepath.Join(top, filepath.FromSlash(c.path)), s.newMode, e.limit.side)
+			b, err := work.read(c.path, s.newMode, e.limit.side)
 			switch {
 			case errors.Is(err, errTooLarge):
 				s.skip, s.old = skipSize, nil
@@ -426,43 +431,6 @@ func (e *Engine) readSides(ctx context.Context, top string, changes []change, ct
 }
 
 func isZeroMode(m string) bool { return strings.Trim(m, "0") == "" }
-
-func stat(path string) (fingerprint, bool) {
-	fi, err := os.Lstat(path)
-	if err != nil {
-		return fingerprint{}, false
-	}
-	fp := fingerprint{size: fi.Size(), mtime: fi.ModTime().UnixNano()}
-	fillSys(&fp, fi)
-	switch {
-	case fi.Mode()&os.ModeSymlink != 0:
-		fp.mode = "120000"
-	case fi.Mode().IsRegular() && fi.Mode()&0o111 != 0:
-		fp.mode = "100755"
-	case fi.Mode().IsRegular():
-		fp.mode = "100644"
-	default:
-		return fingerprint{}, false
-	}
-	return fp, true
-}
-
-func readSide(path, mode string, limit int64) ([]byte, error) {
-	if mode == "120000" {
-		t, err := os.Readlink(path)
-		return []byte(t), err
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	return readCapped(f, fi.Size(), limit)
-}
 
 func isBinary(b []byte) bool {
 	return bytes.IndexByte(b[:min(len(b), binaryProbe)], 0) >= 0
@@ -903,6 +871,11 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	if !ok {
 		return "", errEngineFallback
 	}
+	work, err := openWorkTree(top)
+	if err != nil {
+		return "", err
+	}
+	defer work.close()
 	names := make([]string, 0, len(paths))
 	e.mu.Lock()
 	olds := make([][]byte, len(paths))
@@ -952,11 +925,10 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	var out strings.Builder
 	for i, p := range paths {
 		old := olds[i]
-		full := filepath.Join(top, filepath.FromSlash(p))
-		fp, newOK := stat(full)
+		fp, newOK := work.stat(p)
 		var nb []byte
 		if newOK {
-			b, err := readSide(full, fp.mode, e.limit.side)
+			b, err := work.read(p, fp.mode, e.limit.side)
 			if errors.Is(err, errTooLarge) {
 				large[i] = true
 			}
