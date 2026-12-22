@@ -122,6 +122,12 @@ type Target struct {
 	ConfigDir func(Env) string
 	// File is the file tuios edits or writes, relative to ConfigDir.
 	File string
+	// StatusLineDir, when non-nil, overrides ConfigDir for the harness's
+	// statusLine settings file.
+	StatusLineDir func(Env) string
+	// StatusLineFile, when non-empty, overrides File for the statusLine
+	// settings file.
+	StatusLineFile string
 	// Events are the hook events registered, for a target whose file lists
 	// hook commands. A plugin registers its events in its own code and lists
 	// none here.
@@ -139,6 +145,23 @@ type extraFile struct {
 
 // Path is the file this target edits or writes.
 func (t *Target) Path(env Env) string { return filepath.Join(t.ConfigDir(env), t.File) }
+
+// StatusLinePath is the file this target edits for its status line entry,
+// defaulting to Path when StatusLineDir and StatusLineFile are unset.
+func (t *Target) StatusLinePath(env Env) string {
+	file := t.StatusLineFile
+	if file == "" {
+		file = t.File
+	}
+	return filepath.Join(t.statusLineDir(env), file)
+}
+
+func (t *Target) statusLineDir(env Env) string {
+	if t.StatusLineDir != nil {
+		return t.StatusLineDir(env)
+	}
+	return t.ConfigDir(env)
+}
 
 // Paths lists every file the integration touches, File first.
 func (t *Target) Paths(env Env) []string {
@@ -275,11 +298,13 @@ var targets = []*Target{
 	},
 	{
 		ID: Antigravity, Name: "Antigravity CLI", Binary: "agy", Version: 1, Reports: ReportsSession,
-		Source:    "herdr src/integration/targets.rs install_antigravity_cli (~/.gemini/config/hooks.json keyed by hook name, PreInvocation takes a flat handler list, timeout in seconds, stdout a JSON object)",
-		ConfigDir: func(e Env) string { return e.dirFromEnv("ANTIGRAVITY_CLI_CONFIG_DIR", ".gemini", "config") },
-		File:      "hooks.json",
-		format:    namedBlock{key: "tuios"},
-		Events:    []HookEvent{{"PreInvocation", 5}},
+		Source:         "herdr src/integration/targets.rs install_antigravity_cli (~/.gemini/config/hooks.json keyed by hook name, PreInvocation takes a flat handler list, timeout in seconds, stdout a JSON object; statusLine in ~/.gemini/antigravity-cli/settings.json)",
+		ConfigDir:      func(e Env) string { return e.dirFromEnv("ANTIGRAVITY_CLI_CONFIG_DIR", ".gemini", "config") },
+		File:           "hooks.json",
+		StatusLineDir:  func(e Env) string { return filepath.Join(e.Home, ".gemini", "antigravity-cli") },
+		StatusLineFile: "settings.json",
+		format:         namedBlock{key: "tuios"},
+		Events:         []HookEvent{{"PreInvocation", 5}},
 	},
 	{
 		ID: Copilot, Name: "GitHub Copilot CLI", Binary: "copilot", Version: 2, Reports: ReportsState,
@@ -670,7 +695,7 @@ type Status struct {
 	// one with. See mcp.go.
 	MCP *MCPStatus `json:"mcp,omitempty"`
 	// StatusLine is the status line slot, for a harness tuios can feed from
-	// one (Claude Code). See statusline.go.
+	// one (Claude Code and Antigravity CLI). See statusline.go.
 	StatusLine *StatusLineStatus `json:"status_line,omitempty"`
 	// Skill is the skill stub, for a harness install writes one for. See
 	// skill.go.

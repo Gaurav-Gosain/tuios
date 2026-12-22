@@ -86,11 +86,15 @@ func statusLineGuard(program string) string {
 }
 
 func (run Runner) statusLineCommand(then string) string {
+	return run.statusLineCommandFor(ClaudeCode, then)
+}
+
+func (run Runner) statusLineCommandFor(harnessID, then string) string {
 	conn := connector(run.Socket)
 	if runtime.GOOS == "windows" {
-		return StatusLineCommand(run.Program, then)
+		return StatusLineCommandFor(harnessID, run.Program, then)
 	}
-	plain := shellWord(run.Program) + " " + statusLineVerb + " " + ClaudeCode + " " + managedMarker + " " + strconv.Itoa(StatusLineVersion)
+	plain := shellWord(run.Program) + " " + statusLineVerb + " " + harnessID + " " + managedMarker + " " + strconv.Itoa(StatusLineVersion)
 	guard := statusLineGuard(run.Program)
 	if conn == "" {
 		script := guard + `p=$(cat); if [ -n "$1" ]; then printf "%s" "$p" | ` + plain + ` --then "$1"; exit $?; fi; printf "%s" "$p" | exec ` + plain
@@ -101,7 +105,7 @@ func (run Runner) statusLineCommand(then string) string {
 		return cmd
 	}
 	script := guard + `p=$(cat); if [ -n "$TUIOS_SOCKET" ] && [ -n "$p" ]; then w=` + strconv.Itoa(forwarderShortWait) + `; ` +
-		`o=$({ printf "{\"id\":1,\"verb\":\"agent-statusline-event\",\"params\":{\"harness\":\"%s\",\"forwarder\":true,\"env\":{" ` + ClaudeCode + `; ` +
+		`o=$({ printf "{\"id\":1,\"verb\":\"agent-statusline-event\",\"params\":{\"harness\":\"%s\",\"forwarder\":true,\"env\":{" ` + harnessID + `; ` +
 		forwardEnvLoop() +
 		`printf "},\"payload_json\":"; printf "%s" "$p"; printf "}}\n"; } | ` + conn + ` 2>/dev/null; echo .); ` +
 		`case $o in (` + forwarderMark + `*) ;; (*) printf "%s" "$p" | ` + plain + ` >/dev/null 2>&1;; esac; ` +

@@ -123,13 +123,13 @@ panes, waits on them, reports the agent's own state and metadata, and sends
 mail. It cannot type into a pane. --mcp-write registers it with --write, which
 adds the tools that type into panes.
 
-With --statusline, also point Claude Code's status line at "tuios agent-statusline",
-which writes the model, context use and cost to the pane's agent metadata
-for the rail and the Inbox, and prints nothing. It is opt in, and a status
-line of your own is never replaced: install then refuses and prints the
-command that keeps it. --then CMD chains to your command, which is run with
-the same input and whose output is printed unchanged, so your status line
-stays as it was. Uninstall puts your command back.`,
+With --statusline, also point Claude Code's or Antigravity CLI's status line
+at "tuios agent-statusline", which writes the model, context use and cost to
+the pane's agent metadata for the rail and the Inbox, and prints nothing. It is
+opt in, and a status line of your own is never replaced: install then refuses
+and prints the command that keeps it. --then CMD chains to your command, which
+is run with the same input and whose output is printed unchanged, so your
+status line stays as it was. Uninstall puts your command back.`,
 		Example: `  tuios integration install claude-code
   tuios integration install claude-code --mcp
   tuios integration install claude-code --statusline
@@ -170,7 +170,7 @@ stays as it was. Uninstall puts your command back.`,
 			if statusLine && !all {
 				for _, t := range targets {
 					if !t.SupportsStatusLine() {
-						return errfmt.Errorf("%s has no status line command tuios can feed from. Only Claude Code does", t.Name)
+						return errfmt.Errorf("%s has no status line command tuios can feed from. Only Claude Code and Antigravity CLI do", t.Name)
 					}
 				}
 			}
@@ -238,7 +238,7 @@ stays as it was. Uninstall puts your command back.`,
 	cmd.Flags().BoolVar(&force, "force", false, "For rex: replace a tuios.lua with changes of your own (it is kept as tuios.lua"+integration.BackupSuffix+"). For omarchy: replace a tuios.agents plugin that tuios did not write")
 	cmd.Flags().BoolVar(&mcp, "mcp", false, "Also register tuios mcp, without the tools that type into panes, as an MCP server named tuios")
 	cmd.Flags().BoolVar(&mcpWrite, "mcp-write", false, "Register tuios mcp with --write, which adds the tools that type into panes. Implies --mcp")
-	cmd.Flags().BoolVar(&statusLine, "statusline", false, "Also feed the model, context use and cost to tuios from Claude Code's status line")
+	cmd.Flags().BoolVar(&statusLine, "statusline", false, "Also feed the model, context use and cost to tuios from Claude Code's or Antigravity CLI's status line")
 	cmd.Flags().StringVar(&then, "then", "", "Your own status line command, run by the tuios status line with the same input and printed unchanged. Implies --statusline")
 	return cmd
 }
@@ -311,8 +311,9 @@ func newIntegrationUninstallCommand() *cobra.Command {
 		Use:   "uninstall [harness...]",
 		Short: "Remove the hook entries tuios wrote, and nothing else",
 		Long: `Remove what 'tuios integration install' wrote: the hook entries or the
-plugin, the MCP server entry, the skill, and the Claude Code status line. When the status
-line chained to a command of your own, that command is put back.
+plugin, the MCP server entry, the skill, and the Claude Code or Antigravity CLI
+status line. When the status line chained to a command of your own, that
+command is put back.
 
 Entries and files that tuios did not write are not changed. With no harness
 named, give --all.`,
@@ -371,7 +372,7 @@ func newIntegrationStatusCommand() *cobra.Command {
 		Long: `Say, for each harness, whether the tuios integration is installed and current,
 and whether it reports the pane's state or only the conversation id. For the
 harnesses with an MCP registration it says whether 'tuios mcp' is registered.
-For Claude Code it says whether the status line feed is installed.
+For Claude Code and Antigravity CLI it says whether the status line feed is installed.
 
 With no harness named, every harness is listed. --command names the program a
 current install runs, for a tuios that is not on PATH.`,
