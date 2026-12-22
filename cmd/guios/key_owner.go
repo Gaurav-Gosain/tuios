@@ -89,9 +89,9 @@ type heldKey struct {
 const slotWait = 200 * time.Millisecond
 
 type keyTarget struct {
-	pane        string
-	reply, list bool
-	sheet       string
+	pane                string
+	reply, list, viewer bool
+	sheet               string
 }
 
 func (a *App) holdKeys(why string, wait time.Duration, ready func() bool) {
@@ -142,6 +142,9 @@ func (a *App) keysHeld() bool {
 }
 
 func (a *App) ownKey(pane string, ev ui.InputEvent) bool {
+	if a.viewerBlocks(pane) {
+		return true
+	}
 	if !a.keysPending(pane) {
 		return false
 	}
@@ -168,6 +171,9 @@ func (a *App) takeKey(pane string, ev ui.InputEvent) bool {
 }
 
 func (a *App) ownText(pane string, ev ui.InputEvent) bool {
+	if a.viewerBlocks(pane) {
+		return true
+	}
 	if ev.Text == "" || !a.keysPending(pane) {
 		return false
 	}
@@ -406,7 +412,9 @@ func (a *App) landBeforeSheet() {
 	}
 	t := a.paneTarget()
 	keyAudit("land", t.String(), strconv.Itoa(n)+" before the sheet")
-	a.replayPane(t.pane, early)
+	if t.pane != "" {
+		a.replayPane(t.pane, early)
+	}
 }
 
 func (a *App) slotWaits(now time.Time) bool {
@@ -500,13 +508,19 @@ func (a *App) paneTarget() keyTarget {
 		return keyTarget{list: true}
 	}
 	if s := a.session(a.selected); s != nil {
-		return keyTarget{pane: a.focusOf(s)}
+		pane := a.focusOf(s)
+		if a.viewerBlocks(pane) || pane == "" && a.viewOf(s) != nil {
+			return keyTarget{viewer: true}
+		}
+		return keyTarget{pane: pane}
 	}
 	return keyTarget{}
 }
 
 func (a *App) targetRef(t keyTarget) *ui.Handle {
 	switch {
+	case t.viewer:
+		return a.paneRef("side-card")
 	case t.sheet == "other":
 		return nil
 	case t.sheet == "confirm":
@@ -552,6 +566,8 @@ func (a *App) replayKeys(t keyTarget) {
 	}
 	keyAudit("land", t.String(), note)
 	switch {
+	case t.viewer:
+		return
 	case t.sheet != "":
 		a.replaySheet(t.sheet, q)
 	case t.reply:
@@ -741,6 +757,8 @@ func (k heldKey) name() string {
 
 func (t keyTarget) String() string {
 	switch {
+	case t.viewer:
+		return "viewer"
 	case t.reply:
 		return "reply"
 	case t.list:

@@ -60,6 +60,9 @@ func shownPanes(s *proto.Session) []string {
 }
 
 func (a *App) setFocus(s *proto.Session, pane string) {
+	if v := a.viewOf(s); v != nil && !a.viewerCovers(v, pane) {
+		v.pane = pane
+	}
 	if a.focus == nil {
 		a.focus = map[string]string{}
 	}
@@ -269,6 +272,15 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			a.cardBox = map[string]ui.Rect{}
 		}
 		a.cardBox[p.ID] = b
+	}
+	if v := a.viewOf(s); v != nil {
+		if a.viewerCovers(v, p.ID) {
+			card.IgnoreInput(true)
+			if v.pane == p.ID {
+				v.pane = ""
+			}
+		}
+		focused = focused && v.pane == p.ID
 	}
 	hovered := card.Hovered()
 	if a.set.FocusFollowsMouse && multi {

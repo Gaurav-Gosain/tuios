@@ -1123,18 +1123,14 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				return
 			}
 			dw := a.drawerWidth(w)
-			if pane := a.paneRef(a.focusOf(s)); !pane.Focused(c) && c.Shortcut(0, ui.KeyEscape) {
-				sid := s.ID
-				a.defer_(func() {
-					a.closeView(a.session(sid))
-					a.focusTerminal()
-				})
-			}
 			ui.Row(c.Key("drawer")).Absolute().Right(0).Top(0).Bottom(0).Width(min(w, dw+paneGap)).AlignItems(ui.Stretch).Children(func() {
 				if dw < w {
 					a.sideEdge(c, pal, w)
 				}
 				a.viewerCard(c, pal, s, v, dw)
+				if !a.side.focused && !a.keysOwned() && !a.ck.open && !a.paneRef(a.focusOf(s)).Focused(c) && c.Shortcut(0, ui.KeyEscape) {
+					a.closeView(s)
+				}
 			})
 		})
 		return
