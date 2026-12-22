@@ -170,7 +170,11 @@ func TestAMachineAsksForAccess(t *testing.T) {
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "refused")
 
 	there := startIn(t, f.alpha, startOpts{args: []string{"attach", "agents"}, cols: 160, rows: 45, env: f.env})
-	waitText(t, there, "the message on alpha", "answer agents here?")
+	if err := there.WaitFor(func(s tuitest.Screen) bool {
+		return containsAny(s.Text(), "answer agents here?", "asks for access. ctrl+b j opens it.")
+	}, uiTimeout); err != nil {
+		t.Fatalf("no message on alpha, long or short: %v\n%s", err, there.Snapshot())
+	}
 	savePNG(t, there.Screen(), hostPalette(t, ""), artifactDir(t), "notice")
 	pause(t, "no sign on screen says a client that just booted is ready for keys", insertGuard)
 	openAccess(t, there, "answer agents here?")

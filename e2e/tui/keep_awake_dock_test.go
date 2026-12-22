@@ -48,6 +48,9 @@ func hoverCup(t *testing.T, term *tuitest.Terminal, what, want string) {
 			if term.WaitForText(want, 1500*time.Millisecond) == nil {
 				return
 			}
+		} else {
+			mouseHover(t, term, 0, 0)
+			_ = term.WaitFor(func(tuitest.Screen) bool { _, _, _, ok := awakeCup(term); return ok }, time.Second)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%s: no %q\n%s", what, want, term.Snapshot())
