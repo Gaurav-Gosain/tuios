@@ -188,6 +188,9 @@ type HostReport struct {
 	LoadOK    *bool `json:"load_ok,omitempty"`
 	LoadAt    int64 `json:"load_at,omitempty"`
 	RTTMillis int64 `json:"rtt_ms,omitempty"`
+	// Path is the state of the network path of a TRP link that is up. The
+	// daemon fills it for a listing.
+	Path *PathReport `json:"path,omitempty"`
 	// Stalls counts streams this link dropped because nothing was reading
 	// them. It is the one number that separates a slow client from a dead
 	// machine, which would otherwise both read as a lost link.
