@@ -1205,11 +1205,16 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 			{"empty-machine", locales.EmptyCardMachine(), "host.add", machineIcon},
 			{"empty-resume", locales.EmptyCardResume(), "conversation.resume", revertIcon},
 		}
+		cols := 2
+		if a.side.rowW < emptyGridW+2*sp6 {
+			cols = 1
+		}
+		compact := a.side.rowW < 2*sp6+emptyGridW/2
 		ui.Column(c).Gap(sp2).Margin(sp6, 0, 0, 0).Width(emptyGridW).MaxWidthPercent(100).Shrink(1).Children(func() {
-			for row := 0; row < 2; row++ {
+			for row := 0; row < len(cards); row += cols {
 				ui.Row(c).Gap(sp2).Children(func() {
-					for _, cd := range cards[row*2 : row*2+2] {
-						if startCard(c, pal, cd.key, cd.label, a.keys(cd.action), cd.icon) {
+					for _, cd := range cards[row : row+cols] {
+						if startCard(c, pal, cd.key, cd.label, a.keys(cd.action), cd.icon, compact) {
 							a.run(cd.action, nil)
 						}
 					}
@@ -1221,7 +1226,7 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 
 const emptyGridW = 600
 
-func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SVG) bool {
+func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SVG, compact bool) bool {
 	b := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Height(hRow2+sp4).Padding(0, sp4).Gap(sp3).
 		Radius(rCard).AlignItems(ui.Center).Label(label)
 	base := pal.popover
@@ -1240,6 +1245,15 @@ func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SV
 		ui.Box(c).Size(hControl, hControl).Radius(rControl).Center().Background(pal.accent.Alpha(0.14)).TextColor(pal.accentText).Shrink(0).Children(func() {
 			ui.Icon(c, icon).Size(16, 16)
 		})
+		if compact {
+			ui.Column(c).Gap(sp1).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Start).Children(func() {
+				oneLine(c, label, fsBody, wMedium).TextColor(pal.text)
+				if keys != "" {
+					kbd(c, pal, keys)
+				}
+			})
+			return
+		}
 		oneLine(c, label, fsBody, wMedium).TextColor(pal.text)
 		ui.Spacer(c)
 		if keys != "" {
