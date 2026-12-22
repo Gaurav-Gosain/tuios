@@ -38,6 +38,15 @@ type Picture struct {
 	// cut to the clip of the part that placed it.
 	Rect, Clip cell.Rect
 	Image      image.Image
+	// Src is the part of Image that fills Rect, in pixels from Image's top
+	// left. Empty is all of it. A host with kitty graphics sends Image once
+	// and then moves Src over it, so a zoom or a pan sends no pixels. Fit is
+	// not used with Src.
+	Src image.Rectangle
+	// Else is other copies of the same pixels, best first, for a host that
+	// sends Image and does not have it in the terminal yet. The host shows
+	// the first of them that it has. Else is read only when Src is set.
+	Else []PictureCopy
 	// Key names the pixels: pictures with one key show the same pixels, so
 	// the host sends them to the terminal once.
 	Key string
@@ -45,6 +54,13 @@ type Picture struct {
 	// Layer is the frame's layer when the picture was placed. A box on a
 	// later layer covers it.
 	Layer int
+}
+
+// PictureCopy is a copy of a Picture at another size.
+type PictureCopy struct {
+	Image image.Image
+	Key   string
+	Src   image.Rectangle
 }
 
 // Resident is something a part holds only while it is on screen, such as a

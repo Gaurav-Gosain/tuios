@@ -2,7 +2,11 @@ package kit
 
 import (
 	"image"
+	"image/color"
+	"image/draw"
 	"math"
+	"strconv"
+	"sync"
 	"time"
 
 	"tuios.dev/cell"
@@ -55,27 +59,36 @@ type ImageViewer struct {
 	chipText string
 	geom     ZoomBox
 	shown    Zoom
+	pos      zoomPos
 	anim     viewerAnim
-	region   viewerRegion
+	whole    []viewerCopy
+	detail   viewerCopy
+	rested   viewerCopy
 	now      time.Time
 	smooth   bool
 }
 
 type viewerAnim struct {
-	on     bool
-	from   Zoom
-	s0, s1 float64
-	x, y   int
-	start  time.Time
+	on       bool
+	from, to zoomPos
+	start    time.Time
 }
 
-type viewerRegion struct {
-	key        string
-	scale      float64
-	x0, y0     float64
-	cols, rows int
-	src        image.Rectangle
-	frame      int
+type viewerCopy struct {
+	ZoomCopy
+	key   string
+	img   *copyImage
+	level int
+	frame int
+}
+
+type copyImage struct {
+	pic           image.Image
+	part          image.Rectangle
+	w, h          int
+	level, margin int
+	once          sync.Once
+	img           *image.RGBA
 }
 
 // Set changes the picture to data, path or img, the first one set, and
@@ -84,7 +97,8 @@ func (v *ImageViewer) Set(data []byte, path string, img image.Image) {
 	v.Data, v.Path, v.Picture = data, path, img
 	v.im.Set(data, path, img)
 	v.synced = true
-	v.Zoom, v.shown, v.anim, v.region = Zoom{}, Zoom{}, viewerAnim{}, viewerRegion{}
+	v.Zoom, v.shown, v.anim = Zoom{}, Zoom{}, viewerAnim{}
+	v.whole, v.detail, v.rested = nil, viewerCopy{}, viewerCopy{}
 }
 
 func (v *ImageViewer) sync() {
@@ -99,7 +113,7 @@ func (v *ImageViewer) sync() {
 // off screen.
 func (v *ImageViewer) Release() {
 	v.im.Release()
-	v.region = viewerRegion{}
+	v.whole, v.detail, v.rested = nil, viewerCopy{}, viewerCopy{}
 }
 
 // Bounds is the size of the picture in pixels. ok is false when the
@@ -134,33 +148,25 @@ func (v *ImageViewer) readoutOf(z *Zoom) string {
 
 func (v *ImageViewer) current(f *ui.Frame) Zoom {
 	a := &v.anim
-	if !a.on {
-		return v.Zoom
-	}
-	if a.start.IsZero() {
+	if a.on && a.start.IsZero() {
 		a.start = f.Now
 	}
 	tw := motion.Tween{From: 0, To: 1, Start: a.start, Dur: motion.Fast, Ease: motion.OutCubic}
-	if !v.smooth || tw.Done(f.Now) || a.s0 <= 0 || a.s1 <= 0 {
-		a.on = false
+	if !a.on || !v.smooth || tw.Done(f.Now) || a.from.s <= 0 || a.to.s <= 0 {
+		a.on, v.pos = false, v.geom.posOf(&v.Zoom)
 		return v.Zoom
 	}
-	p := tw.At(f.Now)
-	s := math.Exp(math.Log(a.s0) + (math.Log(a.s1)-math.Log(a.s0))*p)
-	z := a.from
-	ax, ay := v.anchor(&z, a.x, a.y)
-	if !v.geom.ZoomTo(&z, s, ax, ay) {
-		z = Zoom{}
-	}
+	v.pos = a.from.to(a.to, math.Exp(math.Log(a.from.s)+(math.Log(a.to.s)-math.Log(a.from.s))*tw.At(f.Now)))
 	f.Wake(f.Now)
-	return z
+	if v.pos.s <= v.geom.FitScale()*1.001 {
+		return Zoom{}
+	}
+	at := v.geom.View(v.pos.s, -v.pos.x/v.pos.s, -v.pos.y/v.pos.s)
+	return Zoom{Scale: v.pos.s, X: at.SrcX, Y: at.SrcY}
 }
 
-func (v *ImageViewer) anchor(z *Zoom, x, y int) (ax, ay float64) {
-	view := v.geom.ViewOf(z)
-	cx := min(max(x-v.box.X-view.X, 0), max(view.Cols-1, 0))
-	cy := min(max(y-v.box.Y-view.Y, 0), max(view.Rows-1, 0))
-	return (float64(cx) + 0.5) * float64(v.geom.CellW), (float64(cy) + 0.5) * float64(v.geom.CellH)
+func (v *ImageViewer) point(x, y int) (bx, by float64) {
+	return (float64(x-v.box.X) + 0.5) * float64(v.geom.CellW), (float64(y-v.box.Y) + 0.5) * float64(v.geom.CellH)
 }
 
 func (v *ImageViewer) middle() (x, y int) {
@@ -172,12 +178,14 @@ func (v *ImageViewer) zoomTo(s float64, x, y int) ui.Action {
 	if !v.geom.Ok() {
 		return ui.Action{}
 	}
-	from := v.shown
-	s0, _, _ := v.geom.Now(&from)
-	ax, ay := v.anchor(&v.Zoom, x, y)
-	v.geom.ZoomTo(&v.Zoom, s, ax, ay)
-	s1, _, _ := v.geom.Now(&v.Zoom)
-	v.anim = viewerAnim{on: v.smooth && s0 != s1, from: from, s0: s0, s1: s1, x: x, y: y}
+	from := v.pos
+	if !v.anim.on {
+		from = v.geom.posOf(&v.Zoom)
+	}
+	bx, by := v.point(x, y)
+	v.geom.zoomFrom(&v.Zoom, from, s, bx, by)
+	to := v.geom.posOf(&v.Zoom)
+	v.anim = viewerAnim{on: v.smooth && from.s != to.s, from: from, to: to}
 	if !v.anim.on {
 		v.shown = v.Zoom
 	}
@@ -293,7 +301,10 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	v.box = r
 	cw, ch := f.CellSize()
-	v.geom = ZoomBox{PicW: float64(im.w), PicH: float64(im.h), Cols: r.W, Rows: r.H, CellW: cw, CellH: ch}
+	geom := ZoomBox{PicW: float64(im.w), PicH: float64(im.h), Cols: r.W, Rows: r.H, CellW: cw, CellH: ch}
+	if geom != v.geom {
+		v.geom, v.anim.on = geom, false
+	}
 	switch {
 	case v.Zoom.Dragging():
 		v.hitRegion(f, r, hit.CursorGrabbing)
@@ -306,13 +317,6 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	v.shown = z
 	v.hole = v.chip(f, r, &z)
 	defer v.drawChip(f)
-	view := v.geom.ViewOf(&z)
-	dst := cell.Rect{X: r.X + view.X, Y: r.Y + view.Y, W: view.Cols, H: view.Rows}
-	src := image.Rect(int(view.SrcX), int(view.SrcY),
-		min(im.w, int(math.Ceil(view.SrcX+view.SrcW))), min(im.h, int(math.Ceil(view.SrcY+view.SrcH))))
-	if src.Empty() {
-		return
-	}
 	if f.Graphics == ui.GraphicsPixels {
 		c := im.decode()
 		if c == nil {
@@ -322,86 +326,180 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 		im.timing = c
 		f.Keep(v)
 		frame := im.frameAt(f, c)
-		s, _, _ := v.geom.Now(&z)
+		bx, by := float64(r.W*cw)/2, float64(r.H*ch)/2
 		if v.anim.on {
-			if !v.scaleRegion(f, c.frames[frame], frame, s, view, src, dst, r) {
-				v.place(f, ui.Picture{Rect: dst, Clip: r, Image: crop(c.frames[frame], src), Key: im.key(frame, src), Fit: ui.FitStretch})
+			bx, by = v.anim.from.still(v.anim.to)
+		}
+		var p ui.Picture
+		for i, c := range v.copies(c.frames[frame], frame) {
+			at := v.geom.placeAt(v.pos, c.ZoomCopy, bx, by)
+			if i == 0 {
+				p = ui.Picture{Rect: cell.Rect{X: r.X + at.X, Y: r.Y + at.Y, W: at.Cols, H: at.Rows}, Clip: r,
+					Image: c.img, Src: at.Src, Key: c.key, Fit: ui.FitStretch}
+				continue
 			}
-		} else {
-			v.placeRegion(f, c.frames[frame], frame, s, view, dst, r)
+			p.Else = append(p.Else, ui.PictureCopy{Image: c.img, Key: c.key, Src: at.Src})
 		}
-	} else {
-		if !im.encode(f, dst, src) {
-			im.drawAlt(f, r)
-			return
+		v.place(f, p)
+		return
+	}
+	view := v.geom.ViewOf(&z)
+	dst := cell.Rect{X: r.X + view.X, Y: r.Y + view.Y, W: view.Cols, H: view.Rows}
+	src := image.Rect(int(view.SrcX), int(view.SrcY),
+		min(im.w, int(math.Ceil(view.SrcX+view.SrcW))), min(im.h, int(math.Ceil(view.SrcY+view.SrcH))))
+	if src.Empty() {
+		return
+	}
+	if !im.encode(f, dst, src) {
+		im.drawAlt(f, r)
+		return
+	}
+	f.Keep(v)
+	im.drawCells(f, im.frameAt(f, im.timing), dst, r)
+}
+
+const (
+	viewerCopyPixels = 8 << 20
+	viewerCopySide   = 8192
+)
+
+func (v *ImageViewer) copies(pic image.Image, frame int) []viewerCopy {
+	if len(v.whole) > 0 && v.whole[0].frame != frame {
+		v.whole, v.detail, v.rested = nil, viewerCopy{}, viewerCopy{}
+	}
+	s := v.pos.s
+	if v.anim.on {
+		s = max(v.anim.from.s, v.anim.to.s)
+	}
+	level := copyLevel(s)
+	first := v.wholeCopy(pic, frame, level)
+	if first.level != level && !v.anim.on {
+		first = v.partCopy(pic, frame, level)
+	}
+	out := append(make([]viewerCopy, 0, 3), first)
+	for _, c := range [2]viewerCopy{v.rested, v.wholeCopy(pic, frame, copyLevel(v.geom.FitScale()))} {
+		if c.key != first.key && v.shows(&c) && (len(out) == 1 || out[1].key != c.key) {
+			out = append(out, c)
 		}
-		f.Keep(v)
-		im.drawCells(f, im.frameAt(f, im.timing), dst, r)
+	}
+	if !v.anim.on {
+		v.rested = first
+	}
+	return out
+}
+
+func copyLevel(s float64) int {
+	level := 0
+	for level < 16 && 0.5/float64(int(1)<<level) >= s {
+		level++
+	}
+	return level
+}
+
+func (v *ImageViewer) copyMargin(level int) int {
+	return int(math.Ceil(float64(max(v.geom.CellW, v.geom.CellH))/v.geom.FitScale()/float64(int(1)<<level))) + 1
+}
+
+func (v *ImageViewer) shows(c *viewerCopy) bool {
+	x0, y0, x1, y1 := v.geom.seen(v.pos)
+	return c.img != nil && c.Margin >= v.copyMargin(c.level) && x0 >= c.X && y0 >= c.Y && x1 <= c.X+c.SpanW && y1 <= c.Y+c.SpanH
+}
+
+func (v *ImageViewer) wholeCopy(pic image.Image, frame, level int) viewerCopy {
+	all := image.Rect(0, 0, v.im.w, v.im.h)
+	for !v.copyFits(all, level) {
+		level++
+	}
+	margin := v.copyMargin(level)
+	for i := range v.whole {
+		if c := &v.whole[i]; c.level == level {
+			if c.Margin < margin {
+				*c = v.newCopy(pic, frame, all, level, margin)
+			}
+			return *c
+		}
+	}
+	v.whole = append(v.whole, v.newCopy(pic, frame, all, level, margin))
+	return v.whole[len(v.whole)-1]
+}
+
+func (v *ImageViewer) partCopy(pic image.Image, frame, level int) viewerCopy {
+	x0, y0, x1, y1 := v.geom.seen(v.pos)
+	part := func(grow float64) image.Rectangle {
+		w, h := (x1-x0)*grow, (y1-y0)*grow
+		return image.Rect(int(max(x0-w, 0)), int(max(y0-h, 0)), min(int(math.Ceil(x1+w)), v.im.w), min(int(math.Ceil(y1+h)), v.im.h))
+	}
+	grow := 0.5
+	for !v.copyFits(part(grow), level) {
+		if grow > 0.1 {
+			grow /= 2
+			continue
+		}
+		level++
+	}
+	if v.detail.level != level || !v.shows(&v.detail) {
+		v.detail = v.newCopy(pic, frame, part(grow), level, v.copyMargin(level))
+	}
+	return v.detail
+}
+
+func (v *ImageViewer) copyFits(r image.Rectangle, level int) bool {
+	m := 2 * v.copyMargin(level)
+	w, h := r.Dx()>>level+m, r.Dy()>>level+m
+	return level >= 16 || w <= viewerCopySide && h <= viewerCopySide && w*h <= viewerCopyPixels
+}
+
+func (v *ImageViewer) newCopy(pic image.Image, frame int, r image.Rectangle, level, margin int) viewerCopy {
+	n := 1 << level
+	w, h := (r.Dx()+n-1)/n, (r.Dy()+n-1)/n
+	return viewerCopy{
+		ZoomCopy: ZoomCopy{X: float64(r.Min.X), Y: float64(r.Min.Y), SpanW: float64(w * n), SpanH: float64(h * n), W: w, H: h, Margin: margin},
+		key:      v.im.key(frame, r) + ".copy." + strconv.Itoa(level) + "." + strconv.Itoa(margin),
+		img:      &copyImage{pic: pic, part: r.Add(pic.Bounds().Min), w: w, h: h, level: level, margin: margin},
+		level:    level, frame: frame,
 	}
 }
 
-func (v *ImageViewer) scaleRegion(f *ui.Frame, pic image.Image, frame int, s float64, view ZoomView, src image.Rectangle, dst, clip cell.Rect) bool {
-	g := &v.region
-	if g.key == "" || g.src.Empty() || g.frame != frame {
-		return false
-	}
-	if !src.In(g.src) {
-		*g = viewerRegion{key: "region", src: image.Rect(0, 0, v.im.w, v.im.h), frame: frame}
-	}
-	cw, ch := float64(v.geom.CellW), float64(v.geom.CellH)
-	x0 := float64(dst.X) + (float64(g.src.Min.X)-view.SrcX)*s/cw
-	y0 := float64(dst.Y) + (float64(g.src.Min.Y)-view.SrcY)*s/ch
-	x1 := float64(dst.X) + (float64(g.src.Max.X)-view.SrcX)*s/cw
-	y1 := float64(dst.Y) + (float64(g.src.Max.Y)-view.SrcY)*s/ch
-	rect := cell.Rect{X: int(math.Round(x0)), Y: int(math.Round(y0))}
-	rect.W, rect.H = int(math.Round(x1))-rect.X, int(math.Round(y1))-rect.Y
-	if rect.W <= 0 || rect.H <= 0 || rect.W > maxScaledCells || rect.H > maxScaledCells {
-		return false
-	}
-	v.place(f, ui.Picture{Rect: rect, Clip: dst.Intersect(clip), Image: crop(pic, g.src), Key: v.im.key(frame, g.src), Fit: ui.FitStretch})
-	return true
+func (c *copyImage) ColorModel() color.Model { return color.RGBAModel }
+
+func (c *copyImage) Bounds() image.Rectangle {
+	return image.Rect(0, 0, c.w+2*c.margin, c.h+2*c.margin)
 }
 
-const maxScaledCells = 280
+func (c *copyImage) At(x, y int) color.Color { return c.kept().At(x, y) }
 
-func (v *ImageViewer) placeRegion(f *ui.Frame, pic image.Image, frame int, s float64, view ZoomView, dst, clip cell.Rect) {
-	g := &v.region
-	cw, ch := float64(v.geom.CellW), float64(v.geom.CellH)
-	cx := int(math.Round((view.SrcX - g.x0) * s / cw))
-	cy := int(math.Round((view.SrcY - g.y0) * s / ch))
-	if g.key == "" || g.scale != s || cx < 0 || cy < 0 || cx+view.Cols > g.cols || cy+view.Rows > g.rows {
-		*g = v.newRegion(s, view)
-		g.frame = frame
-		cx = int(math.Round((view.SrcX - g.x0) * s / cw))
-		cy = int(math.Round((view.SrcY - g.y0) * s / ch))
-	}
-	key := v.im.key(frame, g.src)
-	v.place(f, ui.Picture{Rect: cell.Rect{X: dst.X - cx, Y: dst.Y - cy, W: g.cols, H: g.rows}, Clip: dst.Intersect(clip),
-		Image: crop(pic, g.src), Key: key, Fit: ui.FitStretch})
+func (c *copyImage) SubImage(r image.Rectangle) image.Image { return c.kept().SubImage(r) }
+
+func (c *copyImage) kept() *image.RGBA {
+	c.once.Do(func() { c.img = c.RGBA() })
+	return c.img
 }
 
-func (v *ImageViewer) newRegion(s float64, view ZoomView) viewerRegion {
-	b := v.geom
-	cw, ch := float64(b.CellW), float64(b.CellH)
-	left := min(view.Cols/2, int(view.SrcX*s/cw))
-	top := min(view.Rows/2, int(view.SrcY*s/ch))
-	right := min(view.Cols/2, int((b.PicW-view.SrcX-view.SrcW)*s/cw))
-	bottom := min(view.Rows/2, int((b.PicH-view.SrcY-view.SrcH)*s/ch))
-	g := viewerRegion{scale: s, cols: view.Cols + left + right, rows: view.Rows + top + bottom}
-	g.x0 = view.SrcX - float64(left)*cw/s
-	g.y0 = view.SrcY - float64(top)*ch/s
-	x1 := g.x0 + float64(g.cols)*cw/s
-	y1 := g.y0 + float64(g.rows)*ch/s
-	if view.SrcW >= b.PicW {
-		g.x0, x1 = 0, b.PicW
+func (c *copyImage) RGBA() *image.RGBA {
+	n, m := 1<<c.level, c.margin
+	full := image.NewRGBA(c.Bounds())
+	if n == 1 {
+		draw.Draw(full, image.Rect(m, m, m+c.w, m+c.h), c.pic, c.part.Min, draw.Src)
+		return full
 	}
-	if view.SrcH >= b.PicH {
-		g.y0, y1 = 0, b.PicH
+	band := image.NewRGBA(image.Rect(0, 0, c.w*n, n))
+	for y := range c.h {
+		clear(band.Pix)
+		draw.Draw(band, image.Rect(0, 0, c.part.Dx(), min(n, c.part.Dy()-y*n)), c.pic, c.part.Min.Add(image.Pt(0, y*n)), draw.Src)
+		out := full.Pix[full.PixOffset(m, m+y):]
+		for x := range c.w {
+			var sum [4]int
+			for yy := range n {
+				for i, p := range band.Pix[yy*band.Stride+x*n*4:][:n*4] {
+					sum[i&3] += int(p)
+				}
+			}
+			for i := range sum {
+				out[x*4+i] = uint8((sum[i] + n*n/2) / (n * n))
+			}
+		}
 	}
-	g.src = image.Rect(max(int(g.x0), 0), max(int(g.y0), 0),
-		min(int(math.Ceil(x1)), v.im.w), min(int(math.Ceil(y1)), v.im.h))
-	g.key = "region"
-	return g
+	return full
 }
 
 func (v *ImageViewer) hitRegion(f *ui.Frame, r cell.Rect, cur hit.Cursor) {
@@ -442,9 +540,9 @@ func (v *ImageViewer) place(f *ui.Frame, p ui.Picture) {
 	h := v.hole.Intersect(c)
 	for _, part := range [...]cell.Rect{
 		{X: c.X, Y: c.Y, W: c.W, H: h.Y - c.Y},
-		{X: c.X, Y: h.Y + h.H, W: c.W, H: c.Y + c.H - h.Y - h.H},
-		{X: c.X, Y: h.Y, W: h.X - c.X, H: h.H},
-		{X: h.X + h.W, Y: h.Y, W: c.X + c.W - h.X - h.W, H: h.H},
+		{X: c.X, Y: h.Y, W: h.X - c.X, H: c.Y + c.H - h.Y},
+		{X: h.X + h.W, Y: h.Y, W: c.X + c.W - h.X - h.W, H: c.Y + c.H - h.Y},
+		{X: h.X, Y: h.Y + h.H, W: h.W, H: c.Y + c.H - h.Y - h.H},
 	} {
 		if part.W > 0 && part.H > 0 {
 			p.Clip = part

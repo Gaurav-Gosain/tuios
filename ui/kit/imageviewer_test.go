@@ -51,17 +51,19 @@ func TestZoomKeepsThePointUnderThePointer(t *testing.T) {
 	b := ZoomBox{PicW: 1600, PicH: 900, Cols: 80, Rows: 24, CellW: 10, CellH: 20}
 	var z Zoom
 	ax, ay := 130.0, 210.0
+	at := func() (x, y float64) {
+		s, _, _ := b.Now(&z)
+		v := b.ViewOf(&z)
+		ox, oy := b.edge(s)
+		return v.SrcX + (ax-ox)/s, v.SrcY + (ay-oy)/s
+	}
 	for range 6 {
-		s0, _, _ := b.Now(&z)
-		v0 := b.ViewOf(&z)
-		px, py := v0.SrcX+ax/s0, v0.SrcY+ay/s0
-		if !b.Wheel(&z, ax, ay, true) {
+		px, py := at()
+		s, _, _ := b.Now(&z)
+		if !b.ZoomAt(&z, s*ZoomWheel, ax, ay) {
 			t.Fatal("a wheel step up did not zoom in")
 		}
-		v1 := b.ViewOf(&z)
-		ax += float64((v0.X - v1.X) * b.CellW)
-		ay += float64((v0.Y - v1.Y) * b.CellH)
-		qx, qy := v1.SrcX+ax/z.Scale, v1.SrcY+ay/z.Scale
+		qx, qy := at()
 		if math.Abs(px-qx) > 0.5 || math.Abs(py-qy) > 0.5 {
 			t.Fatalf("ASSERTION: the point under the pointer moved from %.1f,%.1f to %.1f,%.1f", px, py, qx, qy)
 		}
@@ -164,8 +166,8 @@ func TestImageViewerPanMovesOnePicture(t *testing.T) {
 	if moved.Key != first.Key {
 		t.Fatalf("ASSERTION: a drag of 3 cells sent a new picture: %q, then %q", first.Key, moved.Key)
 	}
-	if moved.Rect.X != first.Rect.X-3 || moved.Rect.Y != first.Rect.Y-2 {
-		t.Fatalf("ASSERTION: the drag did not move the picture with the pointer: %+v, then %+v", first.Rect, moved.Rect)
+	if moved.Src != first.Src.Add(image.Pt(3*f.CellW, 2*f.CellH)) {
+		t.Fatalf("ASSERTION: the drag did not move the picture with the pointer: %v, then %v", first.Src, moved.Src)
 	}
 	if moved.Clip != first.Clip {
 		t.Fatalf("the drag moved the view box: %+v, then %+v", first.Clip, moved.Clip)
@@ -178,7 +180,7 @@ func TestImageViewerMotion(t *testing.T) {
 		v := &ImageViewer{Picture: grid(1600, 900), Focused: true}
 		v.Draw(f, viewerBox)
 		f.End()
-		fit := f.Pictures()[0].Rect
+		fit := f.Pictures()[0].Src
 		v.Update(ui.Key("+"))
 		next(f, f.Now.Add(16*time.Millisecond))
 		v.Draw(f, viewerBox)
@@ -203,7 +205,7 @@ func TestImageViewerMotion(t *testing.T) {
 				t.Fatalf("ASSERTION: at motion %s the zoom moved over frames: %.3f, want %.3f at once", lvl, shown, target)
 			}
 		}
-		if f.Pictures()[0].Rect == fit {
+		if f.Pictures()[0].Src == fit {
 			t.Fatalf("at motion %s the zoom did not change the picture", lvl)
 		}
 	}
@@ -312,30 +314,38 @@ func TestImageViewerReadoutFollowsThePicture(t *testing.T) {
 }
 
 // TestImageViewerZoomReusesThePicture checks that the frames of a zoom
-// scale the picture already sent and send no new one until the zoom rests.
+// move the source over the picture already sent and send no new one.
 func TestImageViewerZoomReusesThePicture(t *testing.T) {
 	f := viewerFrame(t, motion.Full)
 	v := &ImageViewer{Picture: grid(1600, 900)}
 	v.Draw(f, viewerBox)
 	f.End()
 	rest := f.Pictures()[0]
+	part := func(p ui.Picture) float64 { return float64(p.Src.Dx()) / float64(p.Image.Bounds().Dx()) }
+	key := ""
 	v.Update(wheelAt(viewerBox.X+20, viewerBox.Y+7, true))
 	for i := range 3 {
 		next(f, f.Now.Add(20*time.Millisecond))
 		v.Draw(f, viewerBox)
 		f.End()
 		p := f.Pictures()[0]
-		if p.Key != rest.Key {
-			t.Fatalf("ASSERTION: frame %d of the zoom sent a new picture %q, want the sent %q", i, p.Key, rest.Key)
+		if i == 0 {
+			key = p.Key
 		}
-		if i > 0 && p.Rect.W <= rest.Rect.W {
-			t.Fatalf("frame %d of the zoom did not grow the picture: %+v", i, p.Rect)
+		if p.Key != key {
+			t.Fatalf("ASSERTION: frame %d of the zoom sent a new picture %q, want the sent %q", i, p.Key, key)
+		}
+		if len(p.Else) != 1 || p.Else[0].Key != rest.Key {
+			t.Fatalf("ASSERTION: frame %d does not name the copy that is on screen: %+v", i, p.Else)
+		}
+		if part(p) >= part(rest) && i > 0 {
+			t.Fatalf("frame %d of the zoom did not grow the picture: %v", i, p.Src)
 		}
 	}
 	next(f, f.Now.Add(time.Second))
 	v.Draw(f, viewerBox)
 	f.End()
-	if f.Pictures()[0].Rect.W <= rest.Rect.W {
+	if p := f.Pictures()[0]; p.Key != key || part(p) >= part(rest) {
 		t.Fatal("the zoom did not end larger than the fit")
 	}
 }
@@ -379,6 +389,143 @@ func TestImageViewerZoomOutShowsTheWholeView(t *testing.T) {
 		}
 		if p := pics[0].Rect; p.X > dst.X+1 || p.Y > dst.Y+1 || p.X+p.W < dst.X+dst.W-1 || p.Y+p.H < dst.Y+dst.H-1 {
 			t.Fatalf("frame %d of the zoom out places the picture at %+v, which leaves part of the view %+v empty", i, p, dst)
+		}
+	}
+}
+
+// TestZoomPlaceIsExact places views at many scales and positions and maps
+// points of the screen through the placement. Each point must show the
+// picture point the view has there, to one pixel of the copy, and to half a
+// pixel at the anchor. The cells must cover the whole picture in the box.
+//
+// NEGATIVE CONTROL: with the edges of the picture rounded to whole cells, as
+// ZoomView.X and ZoomView.Cols are, a letterboxed view is up to 10 px off
+// and the test fails at "off at the anchor".
+func TestZoomPlaceIsExact(t *testing.T) {
+	const margin = 90
+	b := ZoomBox{PicW: 1600, PicH: 900, Cols: 80, Rows: 24, CellW: 10, CellH: 22}
+	c := ZoomCopy{W: 1600, H: 900, Margin: margin}
+	z := Zoom{}
+	for i := range 400 {
+		if i > 0 {
+			s := b.FitScale() * math.Pow(b.top()/b.FitScale(), float64(i)/400)
+			z = Zoom{Scale: s, X: float64(i*37%1600) * 0.9, Y: float64(i*53%900) * 0.9}
+		}
+		s, _, _ := b.Now(&z)
+		v := b.ViewOf(&z)
+		ox, oy := b.edge(s)
+		bx, by := 400.0+float64(i%7)*30, 260.0
+		p := b.Place(&z, c, bx, by)
+		if p.Src.Min.X < 0 || p.Src.Min.Y < 0 || p.Src.Max.X > 1600+2*margin || p.Src.Max.Y > 900+2*margin {
+			t.Fatalf("ASSERTION: at scale %.3f the source %v leaves the copy", s, p.Src)
+		}
+		if float64(p.Y*b.CellH) > oy+1e-6 || float64((p.Y+p.Rows)*b.CellH) < float64(b.Rows*b.CellH)-oy-1e-6 || p.Cols != b.Cols && ox == 0 {
+			t.Fatalf("ASSERTION: at scale %.3f the cells %+v do not cover the picture from row pixel %.1f", s, p, oy)
+		}
+		off := func(x, y float64) float64 {
+			gx := float64(p.Src.Min.X-margin) + (x-float64(p.X*b.CellW))*float64(p.Src.Dx())/float64(p.Cols*b.CellW)
+			gy := float64(p.Src.Min.Y-margin) + (y-float64(p.Y*b.CellH))*float64(p.Src.Dy())/float64(p.Rows*b.CellH)
+			return max(math.Abs(gx-v.SrcX-(x-ox)/s), math.Abs(gy-v.SrcY-(y-oy)/s)) * s
+		}
+		if d := off(bx, by); d > max(0.5*s, 0.5) {
+			t.Fatalf("ASSERTION: at scale %.3f the picture is %.1f px off at the anchor", s, d)
+		}
+		if d := max(off(0, 0), off(800, 528)); d > max(1.01*s, 1) {
+			t.Fatalf("ASSERTION: at scale %.3f the picture is %.1f px off at a corner", s, d)
+		}
+	}
+}
+
+// TestImageViewerZoomHoldsThePointer wheels in and out at 60 frames a second
+// with notches that overlap the motion, and maps the pointer through every
+// placement. It must stay on one picture point while the zoom is free, the
+// last notch out must go straight to the fit, and the frames share a few
+// copies.
+//
+// NEGATIVE CONTROL: with placements rounded to cells the pointer moves
+// 10.8 px. With each frame kept against the edges of the box by View, the
+// picture is 7.6 px beside the straight way to the fit.
+func TestImageViewerZoomHoldsThePointer(t *testing.T) {
+	f := viewerFrame(t, motion.Full)
+	v := &ImageViewer{Picture: grid(1600, 900)}
+	now := time.Unix(1000, 0)
+	draw := func() (_, _, _, _ float64, key string) {
+		now = now.Add(time.Second / 60)
+		next(f, now)
+		v.Draw(f, viewerBox)
+		f.End()
+		p := f.Pictures()[0]
+		c := p.Image.(*copyImage)
+		sx := float64(p.Rect.W*f.CellW) / float64(p.Src.Dx())
+		sy := float64(p.Rect.H*f.CellH) / float64(p.Src.Dy())
+		return sx / float64(int(1)<<c.level), sy / float64(int(1)<<c.level), float64(p.Rect.X*f.CellW) - float64(p.Src.Min.X-c.margin)*sx,
+			float64(p.Rect.Y*f.CellH) - float64(p.Src.Min.Y-c.margin)*sy, p.Key
+	}
+	mx, my := viewerBox.X+17, viewerBox.Y+7
+	px, py := (float64(mx)+0.5)*float64(f.CellW), (float64(my)+0.5)*float64(f.CellH)
+	s, sy, ox, oy, key := draw()
+	sent := map[string]bool{key: true}
+	ax, ay := (px-ox)/s, (py-oy)/sy
+	for i := range 40 {
+		if i%2 == 0 && i < 12 {
+			v.Update(wheelAt(mx, my, true))
+		}
+		s, sy, ox, oy, k := draw()
+		sent[k] = true
+		if d := math.Hypot(ax*s+ox-px, ay*sy+oy-py); d > 3 {
+			t.Fatalf("ASSERTION: frame %d of the zoom in, at scale %.2f, is %.1f px off at the pointer", i, s, d)
+		}
+	}
+	v.Update(mouseAt(mx, my, ui.Press, 1))
+	v.Update(mouseAt(mx+12, my+5, ui.Motion, 0))
+	v.Update(mouseAt(mx+12, my+5, ui.Release, 0))
+	draw()
+	var at [][4]float64
+	for i := range 50 {
+		if i%2 == 0 && i < 14 {
+			v.Update(wheelAt(viewerBox.X+36, viewerBox.Y+13, false))
+		}
+		s, sy, ox, oy, k := draw()
+		sent[k] = true
+		at = append(at, [4]float64{s, ox, sy, oy})
+	}
+	if len(sent) > 3 {
+		t.Fatalf("ASSERTION: the zoom in and out used %d copies of the picture, want at most one for each power of two of its size", len(sent))
+	}
+	if v.Zoom.Zoomed() {
+		t.Fatal("the zoom out did not end at the fit")
+	}
+	from, to := at[11], at[len(at)-1]
+	for i, p := range at[12:] {
+		for a := range 2 {
+			s, o := p[a*2], p[a*2+1]
+			line := to[a*2+1] + (from[a*2+1]-to[a*2+1])*(s-to[a*2])/(from[a*2]-to[a*2])
+			if math.Abs(o-line) > 2 {
+				t.Fatalf("ASSERTION: the zoom out slides: %d frames after the last notch the picture is %.1f px beside the straight way to the fit", i, o-line)
+			}
+		}
+	}
+}
+
+// TestImageViewerSendsAPartOfAHugePicture zooms into a picture too large to
+// send whole. At rest the viewer sends the part in view at full size.
+func TestImageViewerSendsAPartOfAHugePicture(t *testing.T) {
+	f := viewerFrame(t, motion.Off)
+	v := &ImageViewer{Picture: grid(6000, 4000), Focused: true}
+	v.Draw(f, viewerBox)
+	f.End()
+	whole := f.Pictures()[0]
+	v.Update(ui.Key("1"))
+	next(f, f.Now.Add(time.Second))
+	v.Draw(f, viewerBox)
+	f.End()
+	p := f.Pictures()[0]
+	if p.Key == whole.Key || p.Src.Dx() != viewerBox.W*f.CellW {
+		t.Fatalf("ASSERTION: at 1:1 the view shows %d pixels of %s, want %d of a sharper part", p.Src.Dx(), p.Key, viewerBox.W*f.CellW)
+	}
+	for _, q := range []ui.Picture{whole, p} {
+		if b := q.Image.Bounds(); b.Dx()*b.Dy() > viewerCopyPixels {
+			t.Fatalf("ASSERTION: a copy has %v pixels", b)
 		}
 	}
 }
