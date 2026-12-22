@@ -2,9 +2,11 @@ package linediff
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func apply(t *testing.T, ops []Op, a, b []string) {
@@ -166,5 +168,27 @@ func TestDiffSlidesRunsToBlankLines(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s:\ngot\n%s\nwant\n%s", c.name, got, c.want)
 		}
+	}
+}
+
+// TestChangesUntilStops: a comparison that would take many seconds ends soon
+// after stop reports true, and one that is never stopped gives the marks of
+// Changes.
+func TestChangesUntilStops(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	a, b := randomText(r, 300000, 50), randomText(r, 300000, 50)
+	start := time.Now()
+	until := start.Add(50 * time.Millisecond)
+	if _, _, ok := ChangesUntil(a, b, func() bool { return time.Now().After(until) }); ok {
+		t.Error("the comparison ended before its stop, so the test proves nothing")
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the comparison ran for %v after a stop at 50 ms", took)
+	}
+	a, b = a[:3000], b[:3000]
+	ra, rb := Changes(a, b)
+	ua, ub, ok := ChangesUntil(a, b, func() bool { return false })
+	if !ok || !slices.Equal(ra, ua) || !slices.Equal(rb, ub) {
+		t.Error("ChangesUntil that is not stopped differs from Changes")
 	}
 }

@@ -39,7 +39,6 @@ const (
 	pageMaxLines   = 1 << 20
 	binaryProbe    = 8000
 	racyGap        = time.Second
-	renamePairsMax = 64
 )
 
 // NewEngine returns an empty Engine.
@@ -148,7 +147,9 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	if err := e.checkAttrs(ctx, top, changes, sides); err != nil {
 		return nil, err
 	}
-	pairRenames(changes, sides)
+	if err := pairRenames(ctx, changes, sides); err != nil {
+		return nil, err
+	}
 
 	d := &Diff{Files: []File{}, Base: opt.Base.Name, BaseSHA: opt.Base.SHA, Uncommitted: opt.Base.Uncommitted}
 	var order []int
@@ -161,8 +162,14 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 	total := 0
 	seen := map[string]bool{}
 	for _, i := range order {
+		if err := ctx.Err(); err != nil {
+			return nil, errfmt.Errorf("review diff: %w", err)
+		}
 		c := changes[i]
-		f, lines, textLen := e.fileDiff(c, &sides[i], opt.Context, lim.LinesPerFile, opt.Paged)
+		f, lines, textLen, err := e.fileDiff(ctx, c, &sides[i], opt.Context, lim.LinesPerFile, opt.Paged)
+		if err != nil {
+			return nil, err
+		}
 		seen[c.path] = true
 		if f.Status == "" {
 			continue
@@ -403,6 +410,9 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 		if !isZeroOID(c.oldOID) && !s.oldOK {
 			return nil, errfmt.Errorf("git cat-file: object %s of %s is missing", c.oldOID, c.path)
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, errfmt.Errorf("review diff: %w", err)
+		}
 		if s.newOK {
 			b, err := work.read(c.path, s.newMode, e.limit.side)
 			switch {
@@ -538,72 +548,9 @@ func (e *Engine) checkAttrs(ctx context.Context, top string, changes []change, s
 	return nil
 }
 
-func pairRenames(changes []change, sides []side) {
-	var gone, fresh []int
-	for i, c := range changes {
-		s := &sides[i]
-		switch {
-		case s.drop || s.cached != nil || s.binary || s.skip != "":
-		case !s.newOK && s.oldOK && c.oldPath == "":
-			gone = append(gone, i)
-		case c.untracked && s.newOK:
-			fresh = append(fresh, i)
-		}
-	}
-	if len(gone) == 0 || len(fresh) == 0 || len(gone) > renamePairsMax || len(fresh) > renamePairsMax {
-		return
-	}
-	used := map[int]bool{}
-	for _, g := range gone {
-		best, bestScore := -1, 0.5
-		for _, f := range fresh {
-			if used[f] {
-				continue
-			}
-			if score := similarity(sides[g].old, sides[f].new); score >= bestScore {
-				best, bestScore = f, score
-			}
-		}
-		if best < 0 {
-			continue
-		}
-		used[best] = true
-		c := &changes[best]
-		c.oldPath, c.oldOID, c.oldMode, c.untracked = changes[g].path, changes[g].oldOID, changes[g].oldMode, false
-		sides[best].old, sides[best].oldOK = sides[g].old, true
-		sides[g].drop = true
-	}
-}
-
-func similarity(a, b []byte) float64 {
-	if len(a) == 0 || len(b) == 0 {
-		return 0
-	}
-	if bytes.Equal(a, b) {
-		return 1
-	}
-	la, _, _ := textLines(a)
-	lb, _, _ := textLines(b)
-	if min(len(la), len(lb))*2 < max(len(la), len(lb)) {
-		return 0
-	}
-	count := make(map[string]int, len(la))
-	for _, l := range la {
-		count[l]++
-	}
-	common := 0
-	for _, l := range lb {
-		if count[l] > 0 {
-			count[l]--
-			common++
-		}
-	}
-	return float64(2*common) / float64(len(la)+len(lb))
-}
-
-func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int, paged bool) (File, int, int) {
+func (e *Engine) fileDiff(ctx context.Context, c change, s *side, ctxLines, maxLines int, paged bool) (File, int, int, error) {
 	if s.cached != nil {
-		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen
+		return cloneFile(s.cached.file), s.cached.lines, s.cached.textLen, nil
 	}
 	f := File{Path: c.path, OldPath: c.oldPath, oldMode: c.oldMode, newMode: s.newMode, Hunks: []Hunk{}}
 	switch {
@@ -621,19 +568,23 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int, paged bool)
 	case s.oldOK && s.newOK:
 		f.Status = StatusModified
 	default:
-		return File{}, 0, 0
+		return File{}, 0, 0, nil
 	}
 	if s.skip != "" {
 		f.Skipped, f.SkipReason = true, s.skip
-		return f, 0, 0
+		return f, 0, 0, nil
 	}
 	lines, textLen := 0, 0
 	var sc *script
 	if s.binary {
 		f.Binary = true
 		f.Hunks = nil
+	} else if made, err := newScript(ctx, s.old, s.new, ctxLines, e.limit.time); errors.Is(err, errTooSlow) {
+		f.Skipped, f.SkipReason = true, skipSlow
+	} else if err != nil {
+		return File{}, 0, 0, err
 	} else {
-		sc = newScript(s.old, s.new, ctxLines)
+		sc = made
 		f.Added, f.Removed, lines = sc.added, sc.removed, sc.lines
 		switch {
 		case maxLines <= 0 || lines <= maxLines:
@@ -662,7 +613,7 @@ func (e *Engine) fileDiff(c change, s *side, ctxLines, maxLines int, paged bool)
 		e.cache.put("f"+c.path, lruItem{size: size, file: cf})
 		e.mu.Unlock()
 	}
-	return f, lines, textLen
+	return f, lines, textLen, nil
 }
 
 func cloneFile(f File) File {
@@ -710,10 +661,19 @@ type script struct {
 	bytes                 int
 }
 
-func newScript(old, new []byte, ctxLines int) *script {
+var errTooSlow = errors.New("review: the file takes too long to compare")
+
+func newScript(ctx context.Context, old, new []byte, ctxLines int, limit time.Duration) (*script, error) {
 	a, ka, aNoNL := textLines(old)
 	b, kb, bNoNL := textLines(new)
-	ra, rb := linediff.Changes(ka, kb)
+	until := time.Now().Add(limit)
+	ra, rb, ok := linediff.ChangesUntil(ka, kb, func() bool { return ctx.Err() != nil || time.Now().After(until) })
+	if err := ctx.Err(); err != nil {
+		return nil, errfmt.Errorf("review diff: %w", err)
+	}
+	if !ok {
+		return nil, errTooSlow
+	}
 	s := &script{a: a, b: b, aNoNL: aNoNL, bNoNL: bNoNL}
 	ops := make([]linediff.Op, 0, max(len(a), len(b)))
 	s.at = make([]scriptPos, 0, cap(ops))
@@ -751,7 +711,7 @@ func newScript(old, new []byte, ctxLines int) *script {
 		s.lines += len(h.Ops)
 	}
 	s.bytes = len(old) + len(new) + 16*(len(a)+len(b)) + 8*len(s.at) + 48*len(s.spans)
-	return s
+	return s, nil
 }
 
 func (s *script) hunks(withLines bool) []Hunk {
@@ -810,14 +770,6 @@ func (e *Engine) Page(path, header string, hunk, from, count int) (lines []Line,
 	n := cf.script.spans[hunk].n
 	from = min(max(from, 0), n)
 	return cf.script.slice(hunk, from, min(from+max(count, 0), n)), true
-}
-
-func diffText(old, new []byte, ctxLines, maxLines int) (added, removed int, hunks []Hunk, lines int) {
-	s := newScript(old, new, ctxLines)
-	if maxLines > 0 && s.lines > maxLines {
-		return s.added, s.removed, nil, s.lines
-	}
-	return s.added, s.removed, s.hunks(true), s.lines
 }
 
 func funcLine(a []string, before int) string {
@@ -924,6 +876,9 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 	}
 	var out strings.Builder
 	for i, p := range paths {
+		if err := ctx.Err(); err != nil {
+			return "", errfmt.Errorf("review diff: %w", err)
+		}
 		old := olds[i]
 		fp, newOK := work.stat(p)
 		var nb []byte
@@ -939,12 +894,20 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 			}
 		}
 		if large[i] || e.limit.tooManyLines(old) || e.limit.tooManyLines(nb) {
-			fmt.Fprintf(&out, "diff --git a/%s b/%s\n--- a/%s\n+++ /dev/null\n", p, p, p)
+			forgetFile(&out, p)
 			continue
 		}
 		oldOK := old != nil || e.knownEmpty(from+":"+p)
 		if !oldOK && !newOK || oldOK && newOK && bytes.Equal(old, nb) || isBinary(old) || isBinary(nb) {
 			continue
+		}
+		sc, err := newScript(ctx, old, nb, 0, e.limit.time)
+		if errors.Is(err, errTooSlow) {
+			forgetFile(&out, p)
+			continue
+		}
+		if err != nil {
+			return "", err
 		}
 		fmt.Fprintf(&out, "diff --git a/%s b/%s\n", p, p)
 		if oldOK {
@@ -957,8 +920,7 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		} else {
 			out.WriteString("+++ /dev/null\n")
 		}
-		_, _, hunks, _ := diffText(old, nb, 0, 0)
-		for _, h := range hunks {
+		for _, h := range sc.hunks(true) {
 			fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 			for _, l := range h.Lines {
 				switch l.Op {
@@ -975,6 +937,10 @@ func WorkStepDiff(ctx context.Context, dir, from string, paths []string, e *Engi
 		}
 	}
 	return out.String(), nil
+}
+
+func forgetFile(out *strings.Builder, p string) {
+	fmt.Fprintf(out, "diff --git a/%s b/%s\n--- a/%s\n+++ /dev/null\n", p, p, p)
 }
 
 func (e *Engine) knownEmpty(name string) bool {

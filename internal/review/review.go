@@ -132,10 +132,11 @@ type File struct {
 	// Paged marks a file past the line limit of a read with Options.Paged:
 	// its hunks carry their headers and Rows, and no lines.
 	Paged bool `json:"paged,omitempty"`
-	// Skipped marks a file too large to read: an untracked file larger than
+	// Skipped marks a file left out for its size: an untracked file larger than
 	// Options.MaxUntracked, or any file with a side larger than 50 MB or
 	// longer than 2,000,000 lines, or past 512 MB for all the files of one
-	// diff. It was never read whole, so it has no counts and no hunks.
+	// diff. A file whose sides take too long to compare is skipped too. It
+	// has no counts and no hunks.
 	Skipped bool `json:"skipped,omitempty"`
 	// SkipReason says in words why the file was skipped: "larger than 50 MB".
 	SkipReason       string `json:"skip_reason,omitempty"`

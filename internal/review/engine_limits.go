@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -17,20 +18,23 @@ type readLimits struct {
 	side  int64
 	total int64
 	lines int
+	time  time.Duration
 }
 
 const (
 	sideMaxMB  = 50
 	totalMaxMB = 512
 	sideLines  = 2_000_000
+	fileTime   = 5 * time.Second
 )
 
-var defaultReadLimits = readLimits{side: sideMaxMB << 20, total: totalMaxMB << 20, lines: sideLines}
+var defaultReadLimits = readLimits{side: sideMaxMB << 20, total: totalMaxMB << 20, lines: sideLines, time: fileTime}
 
 var bigFileThreshold = "core.bigFileThreshold=" + strconv.Itoa(sideMaxMB) + "m"
 
 const (
 	skipUntracked = "untracked and larger than max_untracked_mb"
+	skipSlow      = "it takes too long to compare"
 	skipTogether  = "the changed files are too large to read together"
 )
 

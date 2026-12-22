@@ -5259,7 +5259,8 @@ An untracked file larger than `[agents.checkpoints] max_untracked_mb` is left
 out of the tree and never read; it is listed with status `U`, `skipped` true
 and no counts or hunks. A tracked file is listed the same way, with its own
 status, when one side of it is larger than 50 MB or has more than 2000000
-lines, or when the changed files together are larger than 512 MB.
+lines, when the changed files together are larger than 512 MB, or when the two
+sides take longer than 5 seconds to compare.
 `skip_reason` says which limit it is past. Every git call of one diff together is bounded at 10 seconds (`git_failed`
 past it). [AGENT_STATE.md](AGENT_STATE.md#reviewing-an-agents-changes) has the
 whole contract.

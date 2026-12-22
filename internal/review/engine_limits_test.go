@@ -103,7 +103,7 @@ func TestReviewBoundsLinesAndTheWholeRead(t *testing.T) {
 	write(t, repo, "c.txt", strings.Repeat("c", 500)+"\n")
 	write(t, repo, "lines.txt", strings.Repeat("\n", 150))
 	e := NewEngine()
-	e.limit = readLimits{side: 1000, total: 1200, lines: 100}
+	e.limit = readLimits{side: 1000, total: 1200, lines: 100, time: fileTime}
 	d := buildUncommitted(t, repo, e)
 	for _, p := range []string{"a.txt", "b.txt"} {
 		if f := fileOf(t, d, p); f.Skipped || f.Added != 1 {
