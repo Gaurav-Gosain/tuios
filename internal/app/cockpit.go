@@ -1338,6 +1338,9 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.cockpitSync()
 		cmd, _ := m.InboxReview()
 		return cmd
+	case "let-lead":
+		m.cockpitSync()
+		return m.InboxLetLead()
 	case "settle":
 		cmd, _ := m.InboxSettle()
 		return cmd

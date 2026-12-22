@@ -2532,6 +2532,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyInboxBulkResumed(msg)
 		return m, nil
 
+	case InboxLeadLetMsg:
+		m.applyInboxLeadLet(msg)
 	case InboxReleasedMsg:
 		m.applyInboxReleased(msg)
 		return m, nil

@@ -2,11 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -99,6 +101,41 @@ func TestInboxReleaseFromSendKeysPassesNothing(t *testing.T) {
 	}
 	if !strings.Contains(lastNote(m), "keyboard") {
 		t.Errorf("the refusal does not say only the keyboard passes mail on: %q", lastNote(m))
+	}
+}
+
+// TestOnlyTheKeyboardLetsALead: the start-up prompt of a child offers the
+// agent that started it, send-keys cannot take the offer, and the person's key
+// asks the daemon for that lead and that kind alone.
+func TestOnlyTheKeyboardLetsALead(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	it := item("1", session.AttentionApproval, "work", "w-9", "Asks you to trust the directory.", 1)
+	it.LeadOffer = "lead"
+	it.Parent = &session.PaneRef{Session: "work", Window: "w-lead"}
+	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+	m.OpenInbox("")
+	frame, _, _ := m.renderInbox()
+	if got := ansi.Strip(frame); !strings.Contains(got, "Let lead answer these") {
+		t.Fatalf("the card does not offer the lead:\n%s", got)
+	}
+	var verb string
+	var sent map[string]any
+	m.SetInboxVerbCaller(func(v string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		verb, sent = v, p
+		return nil, nil
+	}, func() string { return "nonce" })
+	m.ProcessingRemoteKeys = true
+	if cmd := m.InboxLetLead(); cmd != nil {
+		t.Fatal("send-keys let a lead answer")
+	}
+	m.ProcessingRemoteKeys = false
+	cmd := m.InboxLetLead()
+	if cmd == nil {
+		t.Fatalf("the person's key did nothing: %q", lastNote(m))
+	}
+	cmd()
+	if verb != "set-lead-answers" || sent["window"] != "w-lead" || !slices.Equal(sent["allow"].([]string), []string{"startup"}) {
+		t.Errorf("the key sent %s %v", verb, sent)
 	}
 }
 

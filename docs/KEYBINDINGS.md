@@ -2969,7 +2969,7 @@ and `d`, which still work. See
 These keys are in three sections of their own, rebindable like any other:
 `[keybindings.inbox]` (the list: `inbox_down`, `inbox_up`, `inbox_page_down`,
 `inbox_page_up`, `inbox_first`, `inbox_last`, `inbox_go`, `inbox_peek`,
-`inbox_dismiss`, `inbox_reply`, `inbox_resume`, `inbox_pass_on`,
+`inbox_dismiss`, `inbox_reply`, `inbox_resume`, `inbox_pass_on`, `inbox_let_lead`,
 `inbox_filter`, `inbox_select`, `inbox_mailbox`, `inbox_close`,
 `inbox_write`, `inbox_sort`, `inbox_view_pane`, `inbox_new_agent`,
 `inbox_allow`, `inbox_allow_always`, `inbox_reject`, `inbox_open`, `inbox_back`,

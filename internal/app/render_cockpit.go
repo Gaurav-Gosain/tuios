@@ -2036,6 +2036,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		if r.hasItem {
 			switch {
+			case m.inboxOffersLead(r.item):
+				hints = append(hints, m.keyHints(config.ActionInboxLetLead, "let lead answer")...)
 			case r.item.HeldID != 0:
 				hints = append(hints, m.keyHints(config.ActionInboxPassOn, "pass on")...)
 			case r.item.Kind == session.AttentionResume && !m.Inbox.agents.resuming[r.item.ID]:
@@ -2624,7 +2626,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxDenyReason, "R"), labels[3], "R"})
 		}
 	}
-	if fold && !held && len(qopts) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
+	if len(btns) == 0 && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + ckTrunc(printableTitle(it.LeadOffer), 24) + " answer these", "let-lead"})
+	}
+	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
 	}
 	size := func() int {

@@ -1962,6 +1962,7 @@ const (
 	ActionInboxReply    = "inbox_reply"
 	ActionInboxResume   = "inbox_resume"
 	ActionInboxPassOn   = "inbox_pass_on"
+	ActionInboxLetLead  = "inbox_let_lead"
 	ActionInboxFilter   = "inbox_filter"
 	ActionInboxSelect   = "inbox_select"
 	ActionInboxMailbox  = "inbox_mailbox"
@@ -2118,6 +2119,7 @@ func getDefaultInboxKeybinds() map[string][]string {
 		ActionInboxReply:         {"r"},
 		ActionInboxResume:        {"y"},
 		ActionInboxPassOn:        {"p"},
+		ActionInboxLetLead:       {"Y"},
 		ActionInboxFilter:        {"f"},
 		ActionInboxSelect:        {"/"},
 		ActionInboxMailbox:       {"m"},
