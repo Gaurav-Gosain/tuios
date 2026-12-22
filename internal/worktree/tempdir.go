@@ -14,6 +14,7 @@ var tempKinds = []string{"index", "merge-tree"}
 
 type tempDir struct {
 	path   string
+	lock   *os.File
 	cancel context.CancelFunc
 	done   chan struct{}
 	once   sync.Once
@@ -34,12 +35,12 @@ func newTemp(ctx context.Context, kind string) (*tempDir, context.Context, error
 	}
 	temps.mu.Lock()
 	defer temps.mu.Unlock()
-	dir, err := os.MkdirTemp("", tempPattern(kind, os.Getpid()))
+	dir, lock, err := makeTemp(kind)
 	if err != nil {
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	t := &tempDir{path: dir, cancel: cancel, done: make(chan struct{})}
+	t := &tempDir{path: dir, lock: lock, cancel: cancel, done: make(chan struct{})}
 	if temps.live == nil {
 		temps.live = make(map[string]*tempDir)
 	}
@@ -47,10 +48,25 @@ func newTemp(ctx context.Context, kind string) (*tempDir, context.Context, error
 	return t, ctx, nil
 }
 
+func makeTemp(kind string) (string, *os.File, error) {
+	for tries := 0; ; tries++ {
+		dir, err := os.MkdirTemp("", tempPattern(kind, os.Getpid()))
+		if err != nil {
+			return "", nil, err
+		}
+		lock, ok := lockTemp(dir)
+		if ok || tries == 2 {
+			return dir, lock, nil
+		}
+		_ = os.RemoveAll(dir)
+	}
+}
+
 func (t *tempDir) remove() {
 	t.once.Do(func() {
 		t.cancel()
 		_ = os.RemoveAll(t.path)
+		_ = t.lock.Close()
 		temps.mu.Lock()
 		delete(temps.live, t.path)
 		temps.mu.Unlock()
@@ -93,7 +109,8 @@ waiting:
 // SweepTemp removes the temporary folders in the temp dir that a process left
 // behind: those of a process that is not running, and those of this process
 // that are not live. It returns how many it removed. A folder of another user,
-// or of a process that runs, stays.
+// or of a process that runs, stays. A process in another pid namespace has an
+// id that means nothing here, so a folder whose lock is held stays too.
 func SweepTemp() int {
 	root := os.TempDir()
 	entries, err := os.ReadDir(root)
@@ -111,7 +128,7 @@ func SweepTemp() int {
 		if pid == self {
 			temps.mu.Lock()
 			_, live := temps.live[path]
-			if !live && os.RemoveAll(path) == nil {
+			if !live && removeUnheld(path) {
 				removed++
 			}
 			temps.mu.Unlock()
@@ -120,11 +137,20 @@ func SweepTemp() int {
 		if processAlive(pid) || !ownedByMe(path) {
 			continue
 		}
-		if os.RemoveAll(path) == nil {
+		if removeUnheld(path) {
 			removed++
 		}
 	}
 	return removed
+}
+
+func removeUnheld(path string) bool {
+	lock, ok := lockTemp(path)
+	if !ok {
+		return false
+	}
+	defer func() { _ = lock.Close() }()
+	return os.RemoveAll(path) == nil
 }
 
 func tempOwnerPID(name string) (pid int, ok bool) {
