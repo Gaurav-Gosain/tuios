@@ -38,3 +38,30 @@ func TestPaletteLeavesOutPrefixMenus(t *testing.T) {
 		t.Fatalf("the palette has no %q row: the list proves nothing", config.ActionDescriptions["toggle_tiling"])
 	}
 }
+
+func TestPaletteCopyModeTracksMultifocus(t *testing.T) {
+	a := paletteTestApp()
+	a.pal.query = "copy mode"
+	single := actionTitle("gui_copy_mode")
+	multi := tuiDesc("multi_copy_mode", config.ActionDescriptions["multi_copy_mode"])
+	check := func(want string) {
+		t.Helper()
+		rows := a.paletteRanked()
+		if len(rows) == 0 || rows[0].title != want {
+			t.Fatalf("first result should be %q, got %v", want, rows)
+		}
+		for _, row := range rows {
+			if row.title == multi {
+				return
+			}
+		}
+		t.Error("missing multifocus command")
+	}
+	check(single)
+	s := &a.st.Sessions[0]
+	s.Panes = append(s.Panes, proto.Pane{ID: "p2"})
+	a.mf = multifocus{"p1": true, "p2": true}
+	check(multi)
+	s.Panes[1].Surface = "plugin"
+	check(single)
+}
