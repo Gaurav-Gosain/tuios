@@ -23,7 +23,7 @@ func TestQuota(t *testing.T) {
 		}
 	}
 	write(filepath.Join(home, "claude"), `#!/bin/sh
-[ "$*" = "-p /usage" ] || exit 1
+[ "$*" = "-p /usage --strict-mcp-config" ] || exit 1
 echo run >> calls
 echo 'Current session: 0% used, resets 4pm (Asia/Dubai)'
 echo 'Current week (all models): 20% used, resets Dec 23, 12pm (Asia/Dubai)'

@@ -5561,6 +5561,7 @@ The Agents view shows the same readings while it is open.
 TUIOS reads each limit again after 10 minutes at the earliest.
 A narrow terminal does not show the reset times.
 If a refresh fails, the previous reading keeps its original time.
+The first reading of Claude Code takes about 15 seconds.
 
 Use `tuios quota --json` to get the `quota` array.
 The `pane-usage` verb includes this array when you set `quota` to `true`.
