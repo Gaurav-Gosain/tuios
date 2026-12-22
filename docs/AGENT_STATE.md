@@ -2357,7 +2357,7 @@ token draws nothing.
 
 | Feed | Keys | Source | How it is turned on |
 | ---- | ---- | ------ | ------------------- |
-| Claude Code's status line, through `tuios agent-statusline` | `model`, `context`, `cost` | `statusline` | `tuios integration install claude-code --statusline` (opt in) |
+| Claude Code's or Antigravity CLI's status line, through `tuios agent-statusline` | `model`, `context`, `cost` | `statusline` | `tuios integration install <claude-code\|antigravity> --statusline` (opt in) |
 | The opencode and Kilo plugin, through `tuios agent-statusline` | `model`, `cost` (the sum of the session's assistant messages) | `statusline` | the plugin `integration install opencode` writes |
 | A protocol pane (`start-agent --protocol`) | `model`, `context`, `plan` from Codex; `model`, `context`, `cost`, `plan` from ACP | `protocol` | always |
 
@@ -4399,22 +4399,27 @@ not instructions.
 
 ### The status line feed
 
-Claude Code runs one status line command, with a JSON payload on stdin each
-time the conversation changes. `--statusline` points it at tuios:
+Claude Code and Antigravity CLI each run one status line command, with a JSON
+payload on stdin each time the conversation changes. `--statusline` points it
+at tuios:
 
 ```sh
 tuios integration install claude-code --statusline
 tuios integration install claude-code --statusline --then '~/.claude/statusline.sh'
+tuios integration install antigravity --statusline
+tuios integration install antigravity --statusline --then '~/.gemini/statusline.sh'
 ```
 
-It writes `statusLine` in the same `settings.json` as the hooks:
-`{"type": "command", "command": "tuios agent-statusline claude-code --integration 1"}`,
-with `--then '<your command>'` at the end when chaining. The wrapper writes
+For Claude Code it writes `statusLine` in the same `settings.json` as the hooks.
+For Antigravity CLI it writes `statusLine` in `~/.gemini/antigravity-cli/settings.json`
+(separate from `~/.gemini/config/hooks.json`), and sets `stack_with_default: true`
+when installing without `--then` so Antigravity's default footer stays visible.
+The wrapper writes
 `model` (from `model.display_name`, else `model.id`), `context` (from
 `context_window.used_percentage`), `context_tokens` and `context_window` (see
 [Context size](#context-size)) and `cost` (from `cost.total_cost_usd`) to
-the pane's metadata, and prints nothing of its own, so Claude Code's status
-line is empty unless it chains.
+the pane's metadata, and prints nothing of its own, so the harness's custom
+status line is empty unless it chains.
 
 - A status line you wrote is never replaced. Install refuses it and prints
   `tuios integration install claude-code --statusline --then '<your command>'`.

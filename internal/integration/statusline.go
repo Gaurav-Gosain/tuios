@@ -40,7 +40,7 @@ const (
 )
 
 // StatusLineHarnesses lists the harnesses the wrapper reads a payload for.
-func StatusLineHarnesses() []string { return []string{ClaudeCode, OpenCode, Kilo} }
+func StatusLineHarnesses() []string { return []string{ClaudeCode, Antigravity, OpenCode, Kilo} }
 
 // StatusLineValues are what one payload says, formatted for the rail. An
 // empty field is unstated.
@@ -76,11 +76,12 @@ func (v StatusLineValues) Empty() bool {
 
 // ParseStatusLine reads one status line payload for harness.
 //
-// Claude Code: model.display_name, else model.id; context_window.used_percentage;
-// the context's tokens, the input side of context_window.current_usage (the
-// sum used_percentage is computed from); context_window.context_window_size;
-// cost.total_cost_usd; session_id. opencode and Kilo (from tuios's own plugin):
-// modelID, cost, session_id.
+// Claude Code and Antigravity CLI: model.display_name, else model.id;
+// context_window.used_percentage; the context's tokens, the input side of
+// context_window.current_usage (the sum used_percentage is computed from);
+// context_window.context_window_size; cost.total_cost_usd; session_id (or
+// conversation_id). opencode and Kilo (from tuios's own plugin): modelID,
+// cost, session_id.
 func ParseStatusLine(harness string, payload []byte) (StatusLineValues, error) {
 	id, ok := Canonical(harness)
 	if !ok || !slices.Contains(StatusLineHarnesses(), id) {
@@ -96,9 +97,9 @@ func ParseStatusLine(harness string, payload []byte) (StatusLineValues, error) {
 	}
 	p := fields(payloadMap)
 	var v StatusLineValues
-	v.Session = p.str("session_id")
+	v.Session = p.first("session_id", "conversation_id")
 	switch id {
-	case ClaudeCode:
+	case ClaudeCode, Antigravity:
 		m := p.obj("model")
 		v.Model = m.first("display_name", "id")
 		cw := p.obj("context_window")
@@ -189,17 +190,25 @@ func StatusLineForeign(harness string, getenv func(string) string) (string, bool
 	return owner, true
 }
 
-// StatusLineCommand is the command the managed statusLine entry runs. then,
-// when set, is the person's own status line command the wrapper chains to.
+// StatusLineCommand is the command the managed Claude Code statusLine entry
+// runs. then, when set, is the person's own status line command the wrapper
+// chains to.
 func StatusLineCommand(tuios, then string) string {
-	cmd := shellWord(tuios) + " " + statusLineVerb + " " + ClaudeCode + " " + managedMarker + " " + strconv.Itoa(StatusLineVersion)
+	return StatusLineCommandFor(ClaudeCode, tuios, then)
+}
+
+// StatusLineCommandFor is the command the managed statusLine entry runs for
+// harnessID. then, when set, is the person's own status line command the
+// wrapper chains to.
+func StatusLineCommandFor(harnessID, tuios, then string) string {
+	cmd := shellWord(tuios) + " " + statusLineVerb + " " + harnessID + " " + managedMarker + " " + strconv.Itoa(StatusLineVersion)
 	if then != "" {
 		cmd += " --then " + shquote.Word(then)
 	}
 	return cmd
 }
 
-func managedStatusLine(cmd string) (program string, version int, then string, ok bool) {
+func managedStatusLine(harnessID, cmd string) (program string, version int, then string, ok bool) {
 	words, err := splitWords(cmd)
 	if err != nil || len(words) < 4 {
 		return "", 0, "", false
@@ -210,7 +219,7 @@ func managedStatusLine(cmd string) (program string, version int, then string, ok
 		if i < 0 {
 			return "", 0, "", false
 		}
-		program, version, _, ok = managedStatusLine(script[i+len("| exec "):])
+		program, version, _, ok = managedStatusLine(harnessID, script[i+len("| exec "):])
 		if !ok {
 			return "", 0, "", false
 		}
@@ -222,7 +231,7 @@ func managedStatusLine(cmd string) (program string, version int, then string, ok
 	if len(words) < 5 {
 		return "", 0, "", false
 	}
-	if words[1] != statusLineVerb || words[2] != ClaudeCode || words[3] != managedMarker {
+	if words[1] != statusLineVerb || words[2] != harnessID || words[3] != managedMarker {
 		return "", 0, "", false
 	}
 	version, err = strconv.Atoi(words[4])
@@ -289,8 +298,10 @@ func splitWords(s string) ([]string, error) {
 }
 
 // SupportsStatusLine reports whether tuios can install a status line feed for
-// the harness: only Claude Code has a status line command.
-func (t *Target) SupportsStatusLine() bool { return t.ID == ClaudeCode }
+// the harness: Claude Code and Antigravity CLI both have a statusLine command.
+func (t *Target) SupportsStatusLine() bool {
+	return t.ID == ClaudeCode || t.ID == Antigravity
+}
 
 // StatusLineStatus is what holds the harness's status line slot.
 type StatusLineStatus struct {
@@ -352,7 +363,7 @@ func readStatusLineSlot(root *orderedObject) statusLineSlot {
 	return s
 }
 
-func editStatusLine(path string, have []byte, run Runner, then string, install bool) ([]byte, error) {
+func editStatusLine(harnessID, path string, have []byte, run Runner, then string, install bool) ([]byte, error) {
 	root, err := parseObject(have)
 	if err != nil {
 		return nil, err
@@ -361,7 +372,7 @@ func editStatusLine(path string, have []byte, run Runner, then string, install b
 	var managedThen string
 	managed := false
 	if slot.isCmd {
-		if _, _, t, ok := managedStatusLine(slot.command); ok {
+		if _, _, t, ok := managedStatusLine(harnessID, slot.command); ok {
 			managed, managedThen = true, t
 		}
 	}
@@ -383,6 +394,10 @@ func editStatusLine(path string, have []byte, run Runner, then string, install b
 		slot.obj = newObject()
 		typ, _ := marshalPlain("command")
 		slot.obj.set("type", typ)
+		if harnessID == Antigravity && then == "" {
+			stacked, _ := marshalPlain(true)
+			slot.obj.set("stack_with_default", stacked)
+		}
 	case managed:
 		if then == "" {
 			then = managedThen
@@ -395,7 +410,7 @@ func editStatusLine(path string, have []byte, run Runner, then string, install b
 		}
 		return nil, &StatusLineOwnedError{Path: path, Command: cmd}
 	}
-	cmd, _ := marshalPlain(run.statusLineCommand(then))
+	cmd, _ := marshalPlain(run.statusLineCommandFor(harnessID, then))
 	slot.obj.set("command", cmd)
 	root.set("statusLine", slot.obj.compact())
 	return renderIfChanged(root, have)
@@ -416,12 +431,13 @@ func renderIfChanged(root *orderedObject, have []byte) ([]byte, error) {
 // chaining to then when it is set. It refuses, with a StatusLineOwnedError, a
 // slot holding a status line the person wrote, unless then is that command.
 func (t *Target) InstallStatusLine(env Env, tuios, then string) (Result, error) {
-	res := Result{Harness: t.ID, Path: t.Path(env)}
+	res := Result{Harness: t.ID, Path: t.StatusLinePath(env)}
 	if !t.SupportsStatusLine() {
-		return res, errfmt.Errorf("%s has no status line command tuios can feed from. Only Claude Code does", t.Name)
+		return res, errfmt.Errorf("%s has no status line command tuios can feed from. Only Claude Code and Antigravity CLI do", t.Name)
 	}
-	if st, err := os.Stat(t.ConfigDir(env)); err != nil || !st.IsDir() {
-		return res, errfmt.Errorf("%w: %s. Install %s and run it once, then try again", ErrNoConfigDir, t.ConfigDir(env), t.Name)
+	dir := t.statusLineDir(env)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return res, errfmt.Errorf("%w: %s. Install %s and run it once, then try again", ErrNoConfigDir, dir, t.Name)
 	}
 	return retryChanged(func() (Result, error) { r := res; return t.writeStatusLine(env, &r, tuios, then, true) })
 }
@@ -429,7 +445,7 @@ func (t *Target) InstallStatusLine(env Env, tuios, then string) (Result, error) 
 // UninstallStatusLine removes the wrapper, putting back the command it chained
 // to. A status line tuios did not write is left alone.
 func (t *Target) UninstallStatusLine(env Env) (Result, error) {
-	res := Result{Harness: t.ID, Path: t.Path(env)}
+	res := Result{Harness: t.ID, Path: t.StatusLinePath(env)}
 	if !t.SupportsStatusLine() {
 		return res, nil
 	}
@@ -437,7 +453,7 @@ func (t *Target) UninstallStatusLine(env Env) (Result, error) {
 }
 
 func (t *Target) writeStatusLine(env Env, res *Result, tuios, then string, install bool) (Result, error) {
-	path := t.Path(env)
+	path := t.StatusLinePath(env)
 	have, err := readOptional(path)
 	if err != nil {
 		return *res, err
@@ -445,7 +461,7 @@ func (t *Target) writeStatusLine(env Env, res *Result, tuios, then string, insta
 	if !install && have == nil {
 		return *res, nil
 	}
-	out, err := editStatusLine(path, have, t.runner(env, tuios), then, install)
+	out, err := editStatusLine(t.ID, path, have, t.runner(env, tuios), then, install)
 	if err != nil {
 		if _, ok := errors.AsType[*StatusLineOwnedError](err); ok {
 			return *res, err
@@ -473,7 +489,7 @@ func (t *Target) StatusLineState(env Env, tuios string) StatusLineStatus {
 		return StatusLineStatus{}
 	}
 	st := StatusLineStatus{Supported: true}
-	have, err := readOptional(t.Path(env))
+	have, err := readOptional(t.StatusLinePath(env))
 	if err != nil || have == nil {
 		return st
 	}
@@ -486,9 +502,9 @@ func (t *Target) StatusLineState(env Env, tuios string) StatusLineStatus {
 		return st
 	}
 	if slot.isCmd {
-		if program, version, then, ok := managedStatusLine(slot.command); ok {
+		if program, version, then, ok := managedStatusLine(t.ID, slot.command); ok {
 			st.Installed, st.Version, st.Then = true, version, then
-			st.Current = program == tuios && version == StatusLineVersion && slot.command == t.runner(env, tuios).statusLineCommand(then)
+			st.Current = program == tuios && version == StatusLineVersion && slot.command == t.runner(env, tuios).statusLineCommandFor(t.ID, then)
 			return st
 		}
 		st.Command = slot.command

@@ -58,9 +58,9 @@ model, context use and cost it names to the tuios pane it runs in, as agent
 metadata (model, context, cost) for the rail, the Inbox and the peek.
 
 This is what the status line tuios integration install claude-code --statusline
-writes runs. Claude Code runs it with a JSON object on stdin each time the
-conversation changes. The opencode plugin runs it for opencode and Kilo with
-the assistant message's model and cost.
+or antigravity --statusline writes runs. Claude Code and Antigravity CLI run it
+with a JSON object on stdin each time the conversation changes. The opencode
+plugin runs it for opencode and Kilo with the assistant message's model and cost.
 
 It prints nothing of its own, so a Claude Code status line of only this is
 empty. --then runs your own status line command with the same stdin and
