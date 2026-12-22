@@ -278,8 +278,6 @@ func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
 
 func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
 	d, _ := startTestDaemon(t)
-	// Keep the idle report fixed while only the terminal content changes.
-	// A shell prompt or the background detector would race the replay.
 	sess, id := bareSessionWithSilentWindow(t)
 	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
 	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
@@ -301,7 +299,6 @@ func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
 		t.Fatalf("hook review returned %s before the composer appeared", got)
 	case <-time.After(100 * time.Millisecond):
 	}
-	// Painting the composer need not cause a second idle report.
 	feedVT(t, pty, clearScreen+"› Ask Codex to do anything\r\n  ? for shortcuts")
 	if outcome := <-done; outcome != agentStartReady {
 		t.Fatalf("empty composer: got %s, want ready", outcome)

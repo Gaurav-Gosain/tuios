@@ -241,8 +241,6 @@ const (
 
 const startAgentEarlyExit = time.Second
 
-// Twice the longest blocked/auth to idle interval (1.383 s) in ten starts
-// of Antigravity CLI 1.6.2, measured from its OSC 7501 reports.
 const antigravitySignInGrace = 2800 * time.Millisecond
 
 func readyBy(w WindowState) string {
@@ -287,8 +285,6 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if !reportedOnly {
 			ready = d.agentReady(judged, fanReadyStates)
 		}
-		// Codex can report idle before its startup dialogs close. The
-		// composer can then appear without another state change.
 		if ready && !reportedOnly && judged.AgentHarness == "codex" {
 			pty := sess.GetPTY(w.PTYID)
 			reg := d.agentMatcher.registry
@@ -307,9 +303,6 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
-			// Antigravity 1.6.2 briefly reports blocked/auth via OSC 7501
-			// while it signs in. Recheck once before declaring it blocked.
-			// Only a subsequent ready state can release the first prompt.
 			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
 				if authCheck == nil {
 					authCheck = time.After(antigravitySignInGrace)
@@ -365,7 +358,6 @@ func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0
 		}
 	}
-	// A dialog may have replaced the composer while input was settling.
 	if harnessID == "codex" && d.paneProtocol(windowID) == "" {
 		w, ok := findWindowState(sess.GetState(), windowID)
 		if !ok || w.AgentState == AgentStateNeedsInput || !promptBoxEmpty(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry) {
