@@ -241,6 +241,10 @@ const (
 
 const startAgentEarlyExit = time.Second
 
+// Twice the longest blocked/auth to idle interval (1.383 s) in ten starts
+// of Antigravity CLI 1.6.2, measured from its OSC 7501 reports.
+const antigravitySignInGrace = 2800 * time.Millisecond
+
 func readyBy(w WindowState) string {
 	if w.AgentState == AgentStateUnknown {
 		return "quiet"
@@ -283,15 +287,23 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if !reportedOnly {
 			ready = d.agentReady(judged, fanReadyStates)
 		}
-		if ready {
-			// Codex can report idle before its startup dialogs close. The
-			// composer can then appear without another state change.
-			if !reportedOnly && judged.AgentHarness == "codex" && !promptBoxEmpty(sess.GetPTY(w.PTYID), "codex", d.agentMatcher.registry) {
-				if boxCheck == nil {
-					boxCheck = time.After(screenScanInterval)
+		// Codex can report idle before its startup dialogs close. The
+		// composer can then appear without another state change.
+		if ready && !reportedOnly && judged.AgentHarness == "codex" {
+			pty := sess.GetPTY(w.PTYID)
+			reg := d.agentMatcher.registry
+			ready = promptBoxEmpty(pty, "codex", reg)
+			if !ready && stopOnBlocked && pty != nil {
+				if v, _ := screenVerdict(pty, "codex", reg); v.state == AgentStateNeedsInput {
+					w.AgentState, w.AgentKind = v.state, v.kind
+					return w, agentStartBlocked, true
 				}
-				return w, "", false
 			}
+			if !ready && boxCheck == nil {
+				boxCheck = time.After(screenScanInterval)
+			}
+		}
+		if ready {
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput {
@@ -300,7 +312,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			// Only a subsequent ready state can release the first prompt.
 			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
 				if authCheck == nil {
-					authCheck = time.After(2 * time.Second)
+					authCheck = time.After(antigravitySignInGrace)
 				}
 				return w, "", false
 			}

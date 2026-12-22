@@ -261,12 +261,12 @@ func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
 		})
 	}
 	block()
-	if _, outcome := d.waitAgentStart(sess, id, "antigravity", 4*time.Second, true, false, nil); outcome != agentStartBlocked {
+	if _, outcome := d.waitAgentStart(sess, id, "antigravity", antigravitySignInGrace+2*time.Second, true, false, nil); outcome != agentStartBlocked {
 		t.Fatalf("persistent sign-in prompt: got %s, want blocked", outcome)
 	}
 	done := make(chan agentStartOutcome, 1)
 	go func() {
-		_, outcome := d.waitAgentStart(sess, id, "antigravity", 4*time.Second, true, false, nil)
+		_, outcome := d.waitAgentStart(sess, id, "antigravity", antigravitySignInGrace+2*time.Second, true, false, nil)
 		done <- outcome
 	}()
 	time.Sleep(time.Second)
@@ -287,9 +287,13 @@ func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
 	})
 	const review = clearScreen + "  Hooks need review\r\n› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won't run)\r\n  enter confirm · esc skip"
 	feedVT(t, pty, review)
+	w, outcome := d.waitAgentStart(sess, id, "codex", time.Second, true, false, nil)
+	if outcome != agentStartBlocked || w.AgentState != AgentStateNeedsInput || w.AgentKind != "approval" {
+		t.Fatalf("hook review: got %s, %s, %s", outcome, w.AgentState, w.AgentKind)
+	}
 	done := make(chan agentStartOutcome, 1)
 	go func() {
-		_, outcome := d.waitAgentStart(sess, id, "codex", 3*time.Second, true, false, nil)
+		_, outcome := d.waitAgentStart(sess, id, "codex", 3*time.Second, false, false, nil)
 		done <- outcome
 	}()
 	select {

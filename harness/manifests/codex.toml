@@ -165,6 +165,15 @@ any       = ["? for shortcuts", "context left"]
 not       = ["to interrupt"]
 not_regex = ['^[›»]\s*[0-9]+\.']
 
+# New or changed hooks block the first prompt even if Codex reports idle.
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Asks you to trust its hooks."
+all      = ["hooks need review", "enter confirm · esc skip"]
+regex    = ['^\s*›?\s*2\. Trust all and continue\s*$', '^\s*›?\s*3\. Continue without trusting\b']
+
 # Codex writes "Action Required" into the window title when it is waiting on a
 # person, and a braille spinner while a turn runs.
 #

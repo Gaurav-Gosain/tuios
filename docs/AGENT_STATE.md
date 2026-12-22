@@ -4050,6 +4050,9 @@ Set `effort_key` when the effort flag takes a setting.
 Codex uses `effort_flag = "-c"` and `effort_key = "model_reasoning_effort"`.
 For `--effort high`, tuios passes `-c model_reasoning_effort=high`.
 
+Antigravity 1.6.2 uses the effort in the model name when the two choices conflict.
+For example, `--model gemini-4-neon-high --effort low` gives a warning and uses high effort.
+
 Use `permission_flags` to override `permission_flag` for specific entries in `permissions`.
 Codex uses `--sandbox` for `read-only`, `workspace-write` and `danger-full-access`.
 It uses `--ask-for-approval` for `on-request` and `never`.
