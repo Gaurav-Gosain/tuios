@@ -201,7 +201,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		a.agentUsage(c, pal, ag)
 		tabs := ui.Row(c)
 		if ck.narrow {
-			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(0)
+			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(0).Padding(0, 0, 10, 0)
 		}
 		tabs.Gap(2).Margin(12, 0, 8, 0).FocusGroup(ui.Horizontal).Children(func() {
 			for _, t := range ckTabOrder {
@@ -211,6 +211,9 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	})
 	ck.cardShown = r.item != nil && ckAnswerable(*r.item)
 	ck.tabMin = ckTabMinH
+	if ck.tab == tabChanges && ck.focusW > 0 && ck.focusW < 380 {
+		ck.tabMin = 154
+	}
 	if r.item != nil && ckIsEdit(*r.item) {
 		ck.tabMin = ckTabMinEdit
 	}
@@ -257,7 +260,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		compact := false
 		if f := ck.focusRect; f.H > 0 && ck.tab == tabChanges {
 			room := f.Y + f.H - ck.tabY - ck.tabMin
-			compact = room < ckCardKeepH
+			compact = room < ckCardKeepH || ck.focusW > 0 && ck.focusW < 380
 			keep = min(keep, room)
 		} else if f.H > 0 && ck.replyBox.H > 0 {
 			room := f.Y + f.H - ck.tabY - ck.tabMin - ck.replyBox.H - ckReplyMarginB
@@ -386,7 +389,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		a.ckFetchPeek(ag, it)
 	}
 	question := !held && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk)
-	openAbove := compact && ag.Window != "" && a.ckCardOpensPane(it)
+	openAbove := compact && (ck.focusW == 0 || ck.focusW >= 340) && ag.Window != "" && a.ckCardOpensPane(it)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
 	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
