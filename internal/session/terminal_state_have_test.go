@@ -9,10 +9,10 @@ import (
 // parameter adds: the reply carries the rows past what the caller already
 // holds, and nothing else, while still reporting the true scrollback length.
 //
-// The length matters as much as the rows. ApplyTerminalState decides how many
-// of the rows it was sent to merge by subtracting its own length from
-// ScrollbackLen, so a reply that trimmed the rows and the count together would
-// make the client drop the very lines it was missing.
+// The length matters as much as the rows. ApplyTerminalState works out the
+// numbers of the rows it was sent from ScrollbackLen, so a reply that trimmed
+// the rows and the count together would make the client drop the very lines it
+// was missing.
 func TestTerminalStateSendsOnlyWhatTheCallerLacks(t *testing.T) {
 	const depth = 200
 	pty := wirePTY(t, 80, 24, depth)

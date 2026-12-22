@@ -21,7 +21,10 @@ const DefaultScrollback = 1000
 // DefaultScrollback and a negative number means none. The rows carried are
 // the newest ones. have is how many scrollback rows the receiving emulator
 // already holds. Only the rows past it are serialized, because only those can
-// be used. ScrollbackLen in the state is always the true length.
+// be used. A history that dropped lines, by its limit or by a clear, does not
+// say by its length which rows are missing, so have is ignored for one. A
+// backend that does not number its history cannot say that it dropped lines.
+// ScrollbackLen in the state is always the true length.
 func Capture(t vt.Terminal, width, height, maxScrollback, have int) *State {
 	state, finish := capture(t, width, height, maxScrollback, have, false)
 	finish()
@@ -58,6 +61,9 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 	if base, ok := t.ScrollbackBase(); ok {
 		state.ScrollbackBase, state.ScrollbackNumbered = base, true
 		state.ScrollbackEpoch = t.ScrollbackEpoch()
+		if base > 0 {
+			have = 0
+		}
 	}
 
 	pen, link := t.CursorPen()
