@@ -39,10 +39,13 @@ func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 		if n := strings.Count(text, "\n") + 1; n > m.askPanelRoom() {
 			t.Fatalf("the dialog has %d rows, and %d fit:\n%s", n, m.askPanelRoom(), text)
 		}
-		for _, want := range []string{"Probe?", "› No", "Yes", "Say yes only if you asked for it.", "PgDn and PgUp show the rest."} {
+		for _, want := range []string{"Probe?", " No ", "Yes ", "Say yes only if you asked for it.", "PgDn and PgUp show the rest."} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("the dialog does not show %q:\n%s", want, text)
 			}
+		}
+		if m.upgradeConfirm.selected != 0 {
+			t.Fatal("the dialog is not on No")
 		}
 		return text
 	}
