@@ -106,6 +106,8 @@ type Model struct {
 	clip         bt.Cmd
 	support      bt.ImageSupportMsg
 	cellsOnly    bool
+	mx, my       int
+	moused       bool
 }
 
 // New makes the gallery at w by h cells, on its first page.
@@ -279,13 +281,26 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 		}
 		return m, m.redraw()
 	}
+	prevHover := m.host.Frame.Hover
+	prevCursor := hit.CursorDefault
+	if m.moused {
+		prevCursor = hitCursor(m.host.Frame.Hits, m.mx, m.my)
+	}
 	ev, ok := m.host.Event(msg)
 	if !ok {
 		return m, nil
 	}
 	m.input = time.Now()
-	if m.handle(ev) {
+	if ev.Kind == ui.MouseEvent {
+		m.mx, m.my, m.moused = ev.Mouse.X, ev.Mouse.Y, true
+	}
+	quit, changed := m.handleEvent(ev)
+	if quit {
 		return m, bt.Quit
+	}
+	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion && !changed &&
+		m.host.Frame.Hover == prevHover && hitCursor(m.host.Frame.Hits, ev.Mouse.X, ev.Mouse.Y) == prevCursor {
+		return m, nil
 	}
 	if c := m.clip; c != nil {
 		m.clip = nil
@@ -294,44 +309,67 @@ func (m *Model) Update(msg bt.Msg) (bt.Model, bt.Cmd) {
 	return m, m.redraw()
 }
 
+func hitCursor(hm *hit.Map, x, y int) hit.Cursor {
+	if hm == nil {
+		return hit.CursorDefault
+	}
+	if r, ok := hm.At(x, y); ok {
+		return r.Cursor
+	}
+	return hit.CursorDefault
+}
+
 func (m *Model) handle(ev ui.Event) (quit bool) {
+	quit, _ = m.handleEvent(ev)
+	return quit
+}
+
+func (m *Model) handleEvent(ev ui.Event) (quit, changed bool) {
 	if ev.Is("ctrl+c") {
-		return !m.clipboard(m.demo(m.page).Update(ev))
+		return !m.clipboard(m.demo(m.page).Update(ev)), true
 	}
 	if m.navUpdate(ev) {
-		return false
+		if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion {
+			return false, false
+		}
+		return false, true
 	}
 	if ev.Is("ctrl+k") {
 		m.openPalette(m.last)
-		return false
+		return false, true
 	}
 	if ev.Kind == ui.MouseEvent {
 		if a := m.header.Update(ev); a.Used() {
 			m.page = m.header.Active
-			return false
+			return false, true
 		}
 	}
 	if a := m.demo(m.page).Update(ev); a.Used() {
 		m.clipboard(a)
-		return false
+		return false, true
 	}
 	switch {
 	case ev.Is("q"):
-		return true
+		return true, true
 	case ev.Is("ctrl+t"):
 		m.theme = (m.theme + 1) % len(themes)
 		m.themeSet = true
+		return false, true
 	case ev.Is("ctrl+d"):
 		m.depth = (m.depth + 1) % len(Depths)
+		return false, true
 	case ev.Is("ctrl+g") && m.pixels():
 		m.cellsOnly = !m.cellsOnly
 		m.applyPictures()
+		return false, true
 	case ev.Is("tab"):
 		m.page = (m.page + 1) % len(pages)
+		return false, true
 	case ev.Is("shift+tab"):
 		m.page = (m.page + len(pages) - 1) % len(pages)
+		return false, true
 	}
-	return false
+	return false, false
 }
 
 func (m *Model) View() bt.View { return m.host.View() }

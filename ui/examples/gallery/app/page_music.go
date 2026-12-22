@@ -223,10 +223,10 @@ func (d *musicDemo) mouse(m ui.Mouse) ui.Action {
 		}
 	case ui.Motion:
 		if d.drag >= 0 {
-			if i := d.rowAt(m.X, m.Y); i >= 0 {
+			if i := d.rowAt(m.X, m.Y); i >= 0 && i != d.dragTo {
 				d.dragTo = i
+				return ui.Action{Kind: ui.Handled}
 			}
-			return ui.Action{Kind: ui.Handled}
 		}
 	case ui.Release:
 		if d.drag >= 0 {

@@ -74,8 +74,9 @@ func (d *dashDemo) Update(ev ui.Event) ui.Action {
 	case ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion:
 		p := d.plotAt
 		if ev.Mouse.Y >= p.Y && ev.Mouse.Y < p.Y+p.H {
-			if i, ok := d.line.Index(p.W, p.H, ev.Mouse.X-p.X); ok {
+			if i, ok := d.line.Index(p.W, p.H, ev.Mouse.X-p.X); ok && i != d.hover {
 				d.hover = i
+				return ui.Action{Kind: ui.Handled}
 			}
 		}
 	case ev.Is("left"):

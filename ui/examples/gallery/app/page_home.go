@@ -97,12 +97,16 @@ func (d *homeDemo) Update(ev ui.Event) ui.Action {
 			}
 		}
 	case ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion:
-		d.focus = -1
+		next := -1
 		for i, c := range d.at {
 			if inRect(c, ev.Mouse.X, ev.Mouse.Y) {
-				d.focus = i
+				next = i
 			}
 		}
+		if next == d.focus {
+			return ui.Action{}
+		}
+		d.focus = next
 	case ev.Is("right", "l"):
 		d.focus = min(d.focus+1, len(homeApps)-1)
 	case ev.Is("left", "h"):

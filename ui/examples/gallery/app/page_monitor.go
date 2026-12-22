@@ -190,12 +190,16 @@ func (d *monitorDemo) Update(ev ui.Event) ui.Action {
 		return ui.Action{Kind: ui.Handled}
 	}
 	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion {
-		d.hover = -1
+		next := -1
 		p := d.cpuAt
 		if inRect(p, ev.Mouse.X, ev.Mouse.Y) {
 			if i, ok := d.lineDraw.Index(p.W, p.H, ev.Mouse.X-p.X); ok {
-				d.hover = i
+				next = i
 			}
+		}
+		if next != d.hover {
+			d.hover = next
+			return ui.Action{Kind: ui.Handled}
 		}
 	}
 	if a := d.table.Update(ev); a.Used() {
