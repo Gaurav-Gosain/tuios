@@ -148,6 +148,7 @@ func (a *App) view(c *ui.Context) {
 	a.winGrew = [2]float32{}
 	if ws := [2]float32{winW0, winH0}; ws != a.winSeen {
 		if a.winSeen[0] > 0 {
+			holdWindowResize()
 			a.winGrew = [2]float32{ws[0] - a.winSeen[0], ws[1] - a.winSeen[1]}
 		}
 		a.winSeen = ws

@@ -19,6 +19,7 @@ func TestSplitGridMinimum(t *testing.T) {
 
 func TestSettledResize(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		isolateLeaseClock(t)
 		var r paneResize
 		var got [][4]int
 		ask := func(cols int) {
@@ -42,5 +43,35 @@ func TestSettledResize(t *testing.T) {
 		if len(got) != 1 || got[0] != ([4]int{14, 28, 8, 18}) {
 			t.Fatalf("shell sizes %v", got)
 		}
+	})
+}
+
+func TestResizeAcrossSidebarThreshold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isolateLeaseClock(t)
+		var r paneResize
+		var got []int
+		send := func(cols, _, _, _ int) error { got = append(got, cols); return nil }
+		holdWindowResize()
+		r.request([4]int{45, 32, 8, 18}, send)
+		time.Sleep(motionLayout.Duration)
+		r.request([4]int{46, 32, 8, 18}, send)
+		time.Sleep(2 * leaseSettle)
+		synctest.Wait()
+		if len(got) != 1 || got[0] != 46 {
+			t.Fatalf("shell widths %v", got)
+		}
+	})
+}
+
+func isolateLeaseClock(t *testing.T) {
+	leaseHold.Lock()
+	previous := leaseHold.until
+	leaseHold.until = time.Time{}
+	leaseHold.Unlock()
+	t.Cleanup(func() {
+		leaseHold.Lock()
+		leaseHold.until = previous
+		leaseHold.Unlock()
 	})
 }

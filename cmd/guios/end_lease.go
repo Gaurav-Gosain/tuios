@@ -65,3 +65,7 @@ func (r *paneResize) flush(send func(int, int, int, int) error) {
 		r.sent = s
 	}
 }
+
+func holdWindowResize() {
+	holdLeases(motionLayout.Duration + leaseSettle)
+}
