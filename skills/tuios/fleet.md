@@ -372,8 +372,9 @@ question goes to the person. The person can turn this off with
 `[agents.mail] questions_to_parent = false`. Then every question goes to the
 person at once.
 
-An approval of a child always goes to the person. You cannot answer it, with
-any grant: tuios refuses typing into it and `respond`. Every Inbox item of a
+An approval of a child goes to the person. You cannot answer it, with any
+grant: tuios refuses typing into it and `respond`. The person can let you
+answer some with `respond` (`tuios --skill lead`, "A blocked worker"). Every Inbox item of a
 child names its parent and its root agent, and your row in the agents view
 shows "N waiting in children".
 

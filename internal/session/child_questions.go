@@ -64,7 +64,7 @@ func (d *Daemon) childQuestionLook(window string) {
 	}
 	body := strings.Join(q.Lines, "\n") + "\n\n" +
 		"[tuios: answer it with tuios respond -s " + sess.Name() + " -w " + w.ID + " choose N, after tuios peek-prompt shows the choices. " +
-		"The person is asked if it still waits in a while. An approval is never yours to answer.]"
+		"The person is asked if it still waits in a while. An approval is the person's to answer, unless the person let you with tuios set-lead-answers.]"
 	if d.mailParent(*w.StartedBy, "", sess, w, "Your agent "+name+" asks a question", body, "", "") == 0 {
 		d.attention.releaseParentHold(sess.Name(), window)
 	}

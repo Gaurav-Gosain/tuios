@@ -131,6 +131,7 @@ type paneGrantEntry struct {
 	ptyID   string
 	session string
 	grants  *Grants
+	lead    leadKinds
 }
 
 type paneGrantTable struct {
@@ -197,7 +198,8 @@ func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if old, ok := t.panes[windowID]; ok && old.grants != nil {
+	old := t.panes[windowID]
+	if old.grants != nil {
 		if g == nil {
 			g = old.grants
 		}
@@ -208,7 +210,7 @@ func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
 		g = &c
 		t.explicit++
 	}
-	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g}
+	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g, lead: old.lead}
 }
 
 func (t *paneGrantTable) remove(windowID, ptyID string) {
@@ -475,7 +477,7 @@ func grantKind(verb string) scopeKind {
 	switch verb {
 	case "request-approval":
 		return scopeSelf
-	case "resolve-pane", "pane-grants", "set-pane-grants":
+	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers":
 		return scopeOpen
 	}
 	kind, ok := verbScope(verb)
@@ -589,6 +591,11 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 			return params, nil
 		}
 		return nil, deny("the pane runs here for another machine and has no session on this one; its reports go to that machine")
+	}
+	if verb == "respond" {
+		if out, verr, ok := d.leadRespondParams(pa, params); ok {
+			return out, verr
+		}
 	}
 	if out, verr, ok := d.holdToOwnTree(verb, pa, params, deny); ok {
 		return out, verr
@@ -894,6 +901,9 @@ func (d *Daemon) typingRefusal(pa *paneAuth, target WindowState, blockedChecked 
 	if !pa.grants.Has(GrantAdmin) && !pa.grants.Covers(held) {
 		return "window " + shortWindowID(target.ID) + " holds " + held.String() + ", more than this pane holds, and what is typed there runs with that. " +
 			"A pane types only into panes that hold nothing it does not"
+	}
+	if lead := d.manager.grants.leadOf(target.ID); lead != 0 && !pa.grants.Has(GrantAdmin) && lead&^d.manager.grants.leadOf(pa.window) != 0 {
+		return "window " + shortWindowID(target.ID) + " may answer prompts of its own child agents, which this pane may not, and what is typed there runs with that"
 	}
 	if !pa.grants.Has(GrantAdmin) && pa.plugin == "" && held.Has(GrantFiles) {
 		if tf := d.windowFolder(target.ID); tf != "" {
@@ -1291,6 +1301,9 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 	out["via"] = pa.via
 	out["grants"] = pa.grants.Names()
 	out["explicit"] = pa.explicit
+	if pa.inPane() && !pa.hosted {
+		out["lead_answers"] = d.manager.grants.leadOf(pa.window).names()
+	}
 	return out, nil
 }
 

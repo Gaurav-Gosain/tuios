@@ -354,6 +354,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "explicit", Type: "bool"},
 				{Name: "mode", Type: "string", Accepted: config.PaneModes},
 				{Name: "default_grants", Type: "[]string"},
+				{Name: "lead_answers", Type: "[]string", Accepted: LeadAnswerNames},
 			},
 			handler: (*Daemon).verbPaneGrants,
 		},
@@ -375,6 +376,22 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "previous_explicit", Type: "bool"},
 			},
 			handler: (*Daemon).verbSetPaneGrants,
+		},
+		"set-lead-answers": {
+			scope: scopeDeny,
+			link:  needRelay,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "allow", Type: "[]string", Required: true, Accepted: leadAnswerAccepted},
+				{Name: "add", Type: "bool", Default: "false"},
+				{Name: "human_nonce", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "panes", Type: "[]object"},
+			},
+			handler: (*Daemon).verbSetLeadAnswers,
 		},
 		"get-keep-awake": {
 			scope: scopeGlobal,

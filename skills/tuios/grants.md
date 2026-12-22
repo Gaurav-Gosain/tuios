@@ -166,8 +166,10 @@ widen that:
 tuios set-pane-grants --grants read,write,mail,task && exec claude
 ```
 
-A supervisor the person trusts to approve its workers' tool calls is the one
-pane that should hold `respond`, and the person gives it:
+No grant lets you answer an approval of an agent you started. For that the
+person runs `tuios set-lead-answers` outside tuios (`tuios --skill lead`).
+
+`respond` is for a supervisor of panes it did not start. The person gives it:
 
 ```sh
 tuios set-pane-grants -w supervisor --grants read,write,fan,respond

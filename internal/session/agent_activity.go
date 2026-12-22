@@ -62,6 +62,10 @@ const (
 	// ActivitySessionStart is the agent starting a conversation: a new one, a
 	// resumed one, or a fresh one after a clear. Text says which.
 	ActivitySessionStart = "session_start"
+	// ActivityAnswer is a prompt of this pane that the agent which started it
+	// answered, because the person lets it (set-lead-answers). Target is what
+	// the prompt asked. Text is the answer and who gave it.
+	ActivityAnswer = "answer"
 )
 
 // Reserved agent metadata keys. Only the daemon writes them, from hook

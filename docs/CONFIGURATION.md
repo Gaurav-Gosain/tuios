@@ -4086,7 +4086,8 @@ ready_timeout = 180000
   default. Set it to false to send every such question to the Inbox at once.
   A file change turns it off at once. Turning it on again waits for `tuios
   config apply` from outside tuios, or a restart. An approval of a child agent
-  always goes to the person, and no pane can answer it.
+  always goes to the person. No pane can answer it, unless the person lets the
+  lead with `tuios set-lead-answers`.
 - `[agents.presets.NAME]` names a `tuios start-agent --preset NAME`: the
   agent, and any of `cwd`, `args`, `add_dirs`, `grants`, `model`, `effort`,
   `permission_mode`, `env` (each `NAME=VALUE`), `after_ready` and

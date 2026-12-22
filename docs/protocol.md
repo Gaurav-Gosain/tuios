@@ -1120,6 +1120,17 @@ without attaching. What changes for an existing caller:
   An older build ignores them. The bundled Crush manifest uses them and
   declares answers for its permission dialog.
 
+**A lead answers for its children.** The new verb
+[set-lead-answers](#set-lead-answers) lets a pane answer prompts of the agents
+it started. It is off for every pane. What changes for an existing caller:
+
+- An `approval` item gains `lead_offer`, the name of the agent that started the
+  pane, while its start-up prompt could be that agent's to answer.
+- `list-windows` and `pane-grants` gain `lead_answers`.
+- `agent-activity` gains the kind `answer`.
+- A manifest's `needs_input` rule gains the optional key `asks` (see
+  [what a prompt asks](AGENT_STATE.md#what-a-prompt-asks)). An older build
+  ignores it.
 **Approvals answered from the Inbox.** The new verbs `request-approval` and
 `reply-approval` let a harness hook hold a permission prompt until the person
 answers it in the Inbox (see [request-approval](#request-approval)). It is off
@@ -1941,7 +1952,7 @@ Over a link, these verbs need `list`.
 
 ### Agents and messages
 
-[`list-agents`](protocol-verbs.md#list-agents), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
+[`list-agents`](protocol-verbs.md#list-agents), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
 
 ### The Inbox, the queue and review
 
@@ -2613,6 +2624,28 @@ Result:
 ```json
 {"result": {"type": "pane_grants_set", "session": "work", "window": "7f3c...",
  "grants": ["read"], "explicit": true, "previous": ["read", "write", "fan"], "previous_explicit": false}}
+```
+
+### set-lead-answers
+
+Let a lead pane answer prompts of the agents it started itself. See
+[A lead that answers for its agents](AGENT_STATE.md#a-lead-that-answers-for-its-agents).
+
+Params: `session`, `window`, `allow` (`startup`, `tools` or both, or
+`["none"]`), `add` (add to what the pane may answer, instead of replacing it),
+`human_nonce`. With `session` and no `window`, it applies to each pane that is
+in the session now and that no agent started.
+
+Only the person calls it: a process outside every pane, or a client attached now
+that passes its nonce. A pane is refused with `forbidden`, whatever grants it
+holds. The setting is saved with the window and holds again after a restore. A
+child does not inherit it.
+
+Result:
+
+```json
+{"result": {"type": "lead_answers_set", "session": "work", "panes": [
+  {"window": "7f3c...", "name": "lead", "allow": ["startup"], "previous": []}]}}
 ```
 
 ### list-verbs
@@ -7988,7 +8021,7 @@ the one before. The configuration is in
 | `respond` | `respond`, `reply-approval`, `release-agent-message`, `answer-ask`, `answer-prompt`, `register-push`, `list-push`, `remove-push`, `reply-history`, `add-reply-history` |
 | `transcripts` (or `respond`, which includes it) | `agent-transcript`. The call also needs the nonce of a person's attach. |
 | `files` | `file-read`, `file-preview`, `file-hash`, `file-walk`, `open-file-stream`, `file-mkdir`, `file-rename`, `file-remove`, `file-commit`, `file-abort`, `file-drop-dir`, `file-check`, `open-tree-stream`, `speed-test`. Writes are also held to `files_roots` and the deny list in [Files and transfers](#files-and-transfers), and reads to the read deny list. |
-| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants` (whose handler refuses a link caller anyway), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
+| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants` and `set-lead-answers` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
 
 Binary messages: `MsgList`, the PTY subscribe messages, `MsgGetTerminalState`,
 `MsgReadDir` and `MsgGetLogs` need `list`; `MsgAttach` needs `list` and
@@ -8124,6 +8157,7 @@ Each entry has `seq` (per pane, from 1), `at` (unix nanoseconds) and `kind`:
 | `subagent_start` | a subagent starting, or a teammate waking to work, reported with [report-agent-activity](#report-agent-activity); kept only when the pane did not have it running already | `text`: its description and type, "Research tmux (general-purpose)", or its type alone |
 | `subagent_stop` | a subagent ending, or a teammate going idle; kept only for one the pane saw start, once | `text` as for a start; `outcome`: done, failed or stopped; `duration_ms`; `tools` |
 | `session_start` | the agent starting a conversation | `text`: how, such as `startup`, `resume` or `clear` |
+| `answer` | the agent that started the pane answered its prompt, under [set-lead-answers](#set-lead-answers) | `target`: what the prompt asked, `text`: the answer and who gave it |
 | `command` | a command the pane's shell finished | `target`: the command line, `exit` when the shell sent one |
 | `state` | the pane's agent state changing | `text`: the new state |
 

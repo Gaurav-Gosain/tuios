@@ -196,7 +196,12 @@ type Daemon struct {
 	mailWake  mailWaker
 	delegates delegates
 	childAsks childAskTable
-	askTurns  askTurns
+	leadAsks  childAskTable
+
+	leadMailMu sync.Mutex
+	leadMail   map[string]uint64
+
+	askTurns askTurns
 
 	reviewNotes   reviewNoteStore
 	reviewReverts reviewRevertStore
@@ -1069,6 +1074,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
 		d.noteChildQuestionEvent(ev)
+		d.noteChildPromptEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,
 			Session:    name,

@@ -456,6 +456,11 @@ type WindowState struct {
 	// this copy, and it is saved so a restored pane holds what it held.
 	// Older peers and older state read it as absent, which is the default.
 	Grants []string `json:"grants,omitempty"`
+	// LeadAnswers is which prompts of its own child agents this pane may
+	// answer: startup, tools or both. Only the person sets it, with
+	// set-lead-answers, and a child does not inherit it. Daemon-owned like
+	// Grants. Nil means none.
+	LeadAnswers []string `json:"lead_answers,omitempty"`
 	// StartedBy names the pane whose call created this one: a process in
 	// that pane ran new-window, split-window, start-agent, fan or
 	// new-worktree. Nil when the call came from outside every pane or over a

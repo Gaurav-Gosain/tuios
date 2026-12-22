@@ -3348,6 +3348,22 @@ dialog. Harnesses whose prompts
 tuios cannot read reliably declare none, and their prompts are answered in the
 pane. Older builds of tuios ignore the block.
 
+### What a prompt asks
+
+`asks` on a `needs_input` rule says what the prompt is about. It decides which
+prompts the person can let a lead agent answer (see
+[A lead that answers for its agents](#a-lead-that-answers-for-its-agents)).
+
+- `asks = "startup"`: a question before the first turn, such as folder trust,
+  hook review or an update offer.
+- `asks = "tool"`: the approval of one tool call.
+
+A rule without `asks` is never a lead's to answer when it is an approval.
+Claude Code, Codex, Antigravity, Gemini CLI, Crush and Kimi rules set it. The
+Codex and Antigravity rules also declare answers for folder trust, and the
+Codex rules for the hook review. An update offer declares no answers, so it is
+answered in the pane.
+
 ### A prompt drawn as a dialog
 
 Some harnesses draw a prompt as a box over their transcript. More keys on a
@@ -5987,6 +6003,8 @@ proof, as before.
 | `dismiss-attention` from a pane, to empty the person's Inbox | Refused with `not_human`, even with a live nonce copied from the person's client: the nonce is checked the way a reply's is. |
 | `respond` from a pane, to approve its own tool call or another agent's | Refused with `not_human`, with or without a copied nonce, and with or without `respond_from_shell`, which only grants callers outside every pane. Nothing is pressed. Only a pane the person gave the `respond` grant may answer, and no pane can give itself that grant. |
 | `set-pane-grants` from a pane, to widen itself or another pane | Refused with `forbidden`: a pane may change only its own grants unless it holds `admin`, and never give more than it holds. `admin` cannot give `respond`. |
+| `set-lead-answers` from a pane, to answer its own children's prompts | Refused with `forbidden`, whatever grants the pane holds. Only a process outside every pane or the person's attached client sets it. |
+| `respond` from a lead, to an approval the person did not let it answer | Refused with `forbidden`, and the refusal names the command the person needs. The same holds for a sibling's child, for an answer without the prompt's id, and for keys. |
 | `send-text`, `send-keys`, `run` or `ask-agent` into a sibling pane that holds more, to have its shell run `tuios set-pane-grants` | Refused with `forbidden` for a pane without `admin`: a pane types only into panes that hold nothing it does not, since what it types runs with the target's grants. |
 | `send-keys` or `send-text` into another pane's approval menu, to answer it | Refused with `forbidden` for a pane without `admin` unless it holds `respond`: typing into a pane on `needs_input` answers its prompt. |
 | `send-keys` or `run-command` driving the person's Inbox peek, to press `a` | The peek sends no answer for a routed key and says why. |
@@ -6142,6 +6160,43 @@ checked again right before the text is written. A pane's own pane is always
 its own to type into. A pane without `admin` that sends keys always has them
 written to the target's terminal, never through an attached client, where
 the prefix key would drive the window manager.
+
+A pane that may answer its children's prompts (next section) holds more than one
+that may not. A pane without `admin` and without that setting does not type into
+it.
+
+### A lead that answers for its agents
+
+The approval of a child agent is the person's, and no grant changes that. The
+person can let one lead pane answer for the agents it started itself:
+
+```bash
+tuios set-lead-answers -s work -w lead --allow startup
+```
+
+There are two choices. `startup` is what a harness asks before its first turn,
+such as whether to trust the folder. `tools` is the approval of one tool call.
+[What a prompt asks](#what-a-prompt-asks) says how tuios tells them apart. A
+prompt whose rule does not say stays the person's.
+
+- It is off for every pane. Only the person sets it, in a terminal outside tuios
+  or with <kbd>Y</kbd> on the item in the Inbox. The config file has no key for
+  it, because a pane can take the name of another pane.
+- It covers the pane's direct children. A sibling, a parent, a grandchild and
+  the pane itself are out. A child does not inherit it.
+- The lead answers with `tuios respond` and the `prompt_id` that
+  `tuios peek-prompt` gave. Without the id nothing is pressed. Keys and text
+  typed into the prompt stay refused.
+- For a tool call the lead allows it once or denies it. An answer that also
+  covers later calls stays the person's. So does a call that a risk rule
+  matched, which the lead can only deny.
+- An approval that a hook holds for the Inbox is not on the screen, so it stays
+  the person's.
+- Each answer goes into the agent log of the child, and into the Inbox as mail
+  that says who answered, what the prompt said and which option was chosen.
+
+It is saved with the pane, so a restored lead keeps it. `tuios pane-grants` in
+the lead's pane and `tuios list-windows --json` show it.
 
 ### A pane's own tree
 

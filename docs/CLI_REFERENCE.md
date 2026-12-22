@@ -1390,7 +1390,8 @@ parent, and types the task as its first prompt. Without `--wait` it returns at
 once, and you end your turn. When the child finishes, tuios sends its answer
 to you as mail from the child, with the subject `Delegated task done: ROLE`.
 The mail wake then types one line into your pane once you are at rest. A
-question the child stops on comes as mail too. An approval stays in the Inbox.
+question the child stops on comes as mail too. An approval stays in the Inbox,
+unless you let the parent answer it with [`tuios set-lead-answers`](#tuios-set-lead-answers).
 
 `--wait` returns the outcome instead, at most `10m`: `done`, `errored`,
 `question`, `approval` or `timeout`. The end of the wait does not stop the
@@ -5898,6 +5899,37 @@ change.
 tuios set-pane-grants -w reviewer --grants read
 tuios set-pane-grants --grants read,write && exec claude
 tuios set-pane-grants -w reviewer --reset
+```
+
+### `tuios set-lead-answers`
+
+Let a lead agent answer the prompts of the agents that it started itself.
+Without this, only you answer the approval of a child agent.
+
+- `-s, --session NAME`: the session of the lead. Without `--window`, the
+  command applies to each pane that is in the session now and that no agent
+  started.
+- `-w, --window NAME`: the lead pane, by name or id.
+- `--allow LIST`: what the lead may answer, or `none`.
+  - `startup`: what a harness asks before its first turn. That is whether to
+    trust the folder, whether to trust new hooks, and an update offer.
+  - `tools`: the approval of one tool call. The lead allows it once or denies
+    it. An answer that also covers later calls stays yours.
+- `--add`: keep what the lead may answer already, and add to it.
+- `--json`: print the result as JSON.
+
+Run it in a terminal outside tuios. It is refused in every pane, also in one
+with the `admin` and `respond` grants. In the Inbox, <kbd>Y</kbd> on the
+start-up prompt of a child does the same for `startup`.
+
+The lead reads the prompt with `tuios peek-prompt` and answers with
+`tuios respond --prompt-id`. It cannot send keys to the prompt. Each answer goes
+into the agent log of the child and into your Inbox.
+
+```bash
+tuios set-lead-answers -s work -w lead --allow startup
+tuios set-lead-answers -s work -w lead --allow startup,tools
+tuios set-lead-answers -s work -w lead --allow none
 ```
 
 ### `tuios pane-grants`

@@ -174,6 +174,10 @@ type AttentionItem struct {
 	// Since is when the item started waiting, in unix nanoseconds. An update
 	// keeps it, so the wait time an Inbox row shows is the whole wait.
 	Since int64 `json:"since"`
+	// LeadOffer is set on a child agent's start-up prompt that the agent which
+	// started it may not answer yet: the name of that agent, which Parent
+	// addresses. A client offers to let it, with set-lead-answers.
+	LeadOffer string `json:"lead_offer,omitempty"`
 	// Seq is the queue's revision when the item last changed. It only ever
 	// goes up, across restarts too.
 	Seq uint64 `json:"seq"`
@@ -422,6 +426,9 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 			}
 		}
 		next.Risk = stickyRisk(cur.Risk, next.Risk)
+		if next.LeadOffer == "" && next.Kind == cur.Kind && next.Summary == cur.Summary {
+			next.LeadOffer = cur.LeadOffer
+		}
 		if attentionSame(*cur, next) {
 			return
 		}
@@ -457,7 +464,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
-		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost &&
+		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost && a.LeadOffer == b.LeadOffer &&
 		slices.Equal(a.Options, b.Options) && slices.Equal(a.AlwaysScope, b.AlwaysScope) &&
 		a.SnoozedUntil == b.SnoozedUntil && a.MarkedUnread == b.MarkedUnread &&
 		slices.Equal(a.Risk, b.Risk) && a.DenyMessage == b.DenyMessage &&

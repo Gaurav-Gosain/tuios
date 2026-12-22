@@ -321,6 +321,10 @@ type AttentionItem struct {
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
 
+	// LeadOffer is set on a child agent's start-up prompt that the agent which
+	// started it may not answer yet: the name of that agent, which Parent
+	// addresses. A client offers to let it, with set-lead-answers.
+	LeadOffer string `json:"lead_offer,omitempty"`
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
 	// first agent of the chain. A client groups a chain's items under its
