@@ -41,6 +41,7 @@ type Host struct {
 
 	content string
 	images  []bt.Image
+	kitty   kittyHost
 	out     []byte
 	drawn   bool
 	rows    [][]byte
@@ -64,6 +65,7 @@ func NewHost(w, h int, t *token.Fitted) *Host {
 
 // Resize changes the frame size. Every row repaints.
 func (h *Host) Resize(w, hh int) {
+	h.kitty.redraw()
 	h.Frame.Buf.Resize(w, hh)
 	h.Frame.Buf.TouchAll()
 }
@@ -92,6 +94,8 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
 	case bt.ClipboardMsg:
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.ResumeMsg:
+		h.kitty.redraw()
 	case bt.FocusMsg:
 		h.Frame.Clock.Unfocused = false
 		return ui.Event{Kind: ui.FocusEvent}, true
@@ -204,17 +208,21 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	if h.encode(f.Buf) {
 		h.content = string(h.out)
 	}
-	h.images = pictures(h.images[:0], f)
+	extra := h.pictures()
 	f.Buf.ClearDirty()
-	shape := h.pointerShape()
+	if shape := h.pointerShape(); extra == nil {
+		extra = shape
+	} else if shape != nil {
+		extra = bt.Batch(extra, shape)
+	}
 	if !ok {
-		return shape
+		return extra
 	}
 	tick := bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
-	if shape == nil {
+	if extra == nil {
 		return tick
 	}
-	return bt.Batch(shape, tick)
+	return bt.Batch(extra, tick)
 }
 
 func (h *Host) encode(b *cell.Buffer) bool {

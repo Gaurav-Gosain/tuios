@@ -2,6 +2,8 @@ package tea
 
 import (
 	"image"
+	"os"
+	"strings"
 
 	bt "charm.land/bubbletea/v2"
 
@@ -19,15 +21,29 @@ func (h *Host) ImageSupport(m bt.ImageSupportMsg) {
 	if m.Protocol != bt.ImageProtocolHalfBlocks && m.Protocol != bt.ImageProtocolAuto {
 		f.Graphics = ui.GraphicsPixels
 	}
+	if f.CellW != m.CellWidth || f.CellH != m.CellHeight {
+		h.kitty.redraw()
+	}
 	f.CellW, f.CellH = m.CellWidth, m.CellHeight
+	h.kitty.mu.Lock()
+	h.kitty.on = m.Protocol == bt.ImageProtocolKitty && !insideTmux()
+	h.kitty.mu.Unlock()
 	f.Buf.TouchAll()
 }
 
 var fits = [...]bt.Fit{ui.FitContain: bt.FitContain, ui.FitCover: bt.FitCover, ui.FitStretch: bt.FitStretch}
 
-func pictures(dst []bt.Image, f *ui.Frame) []bt.Image {
+func insideTmux() bool {
+	term := os.Getenv("TERM")
+	return os.Getenv("TMUX") != "" || strings.HasPrefix(term, "tmux") || strings.HasPrefix(term, "screen")
+}
+
+func (h *Host) pictures() bt.Cmd {
+	f, dst := h.Frame, h.images[:0]
 	boxes := f.Boxes()
 	var parts, next []cell.Rect
+	var direct []kittyPlace
+	var pics map[string]image.Image
 	for _, p := range f.Pictures() {
 		parts = append(parts[:0], p.Clip)
 		for _, b := range boxes {
@@ -40,6 +56,25 @@ func pictures(dst []bt.Image, f *ui.Frame) []bt.Image {
 			}
 			parts, next = next, parts
 		}
+		if !p.Src.Empty() {
+			for _, r := range parts {
+				if !h.kitty.on {
+					dst = append(dst, sourceImage(p, sourcePart(p.Src, p.Rect, r), r))
+					continue
+				}
+				if pics == nil {
+					pics = map[string]image.Image{}
+				}
+				pics[p.Key] = p.Image
+				at := kittyPlace{at: r}
+				at.copies[0] = kittyCopy{p.Key, sourcePart(p.Src, p.Rect, r)}
+				for i, c := range p.Else[:min(len(p.Else), len(at.copies)-1)] {
+					at.copies[i+1] = kittyCopy{c.Key, sourcePart(c.Src, p.Rect, r)}
+				}
+				direct = append(direct, at)
+			}
+			continue
+		}
 		for _, r := range parts {
 			c := image.Rect(r.X, r.Y, r.X+r.W, r.Y+r.H)
 			dst = append(dst, bt.Image{
@@ -49,7 +84,8 @@ func pictures(dst []bt.Image, f *ui.Frame) []bt.Image {
 			})
 		}
 	}
-	return dst
+	h.images = dst
+	return h.kitty.draw(direct, pics)
 }
 
 func subtract(dst []cell.Rect, r, cut cell.Rect) []cell.Rect {
