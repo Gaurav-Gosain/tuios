@@ -178,6 +178,7 @@ type App struct {
 	clip        func() string
 	toast       string
 	toastAt     time.Time
+	full        bool
 	riskyArm    string
 	find        *findState
 	ask         *askState
@@ -275,6 +276,10 @@ func (a *App) Back() bool {
 	}
 	if a.restore != nil {
 		a.restore = nil
+		return true
+	}
+	if a.fullOn() {
+		a.full = false
 		return true
 	}
 	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
@@ -485,7 +490,35 @@ const keyboardAtLeast = 120
 
 const tabletopRoom = appui.KeyBarHeight + 68
 
+func (a *App) canFull() bool {
+	t := a.top()
+	return a.lay.Regions > 1 && t != nil && (t.Kind == routePane || t.Kind == routeSession)
+}
+
+func (a *App) fullOn() bool { return a.full && a.canFull() }
+
+func (a *App) fullScreen(c *ui.Context, s *Style) {
+	r := *a.top()
+	_, shown := a.focusedPane(r)
+	alone := r.Kind == routePane || shown
+	ui.Column(c.Key("full")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
+		if !alone {
+			ui.Row(c.Key("full-bar")).Padding(6, 8, 0, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if s.IconButton(c.Key("exit-full"), "chevron-left", "Exit full screen", 44, false).Clicked() {
+					a.full = false
+				}
+				s.Txt(c, r.Title, fontHeader, s.Text).SingleLine().Ellipsis("...")
+			})
+		}
+		a.route(c, s, r, alone)
+	})
+}
+
 func (a *App) regions(c *ui.Context, s *Style) {
+	if a.fullOn() {
+		a.fullScreen(c, s)
+		return
+	}
 	l := a.lay
 	listW := l.List
 	gap := float32(0)
@@ -717,6 +750,12 @@ func (a *App) rail(c *ui.Context, s *Style) {
 			})
 			if b.Clicked() {
 				a.SetTab(t.tab)
+			}
+		}
+		if a.canFull() {
+			ui.Box(c).Grow(1)
+			if s.IconButton(c.Key("full"), "columns-2", "Full screen", 44, false).Clicked() {
+				a.full = true
 			}
 		}
 	})
