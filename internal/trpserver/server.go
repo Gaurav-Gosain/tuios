@@ -333,7 +333,7 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0, deflate: ss.Caps&session.CapImageDeflate != 0, hostLink: ss.Caps&trplink.CapHostAttach != 0}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.PacerFor(c), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0, deflate: ss.Caps&session.CapImageDeflate != 0, hostLink: ss.Caps&trplink.CapHostAttach != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
 	if cs.token != nil {

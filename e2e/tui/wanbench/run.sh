@@ -40,6 +40,7 @@ P=$WANBENCH_PROFILE
 JITTER=0
 LOSS=0
 RATE=10e6
+QUEUE=100ms
 PHASES=type,flood
 ATTACHES=1
 NOUDP=
@@ -57,6 +58,7 @@ x-lan) DELAY=0s RATE=0 ;;
 x-custom) DELAY=$XDELAY LOSS=${XLOSS:-0} RATE=0 ;;
 x-wan) DELAY=25ms RATE=0 ;;
 x-far) DELAY=75ms RATE=0 ;;
+x-relay) DELAY=10ms JITTER=4ms RATE=40e6 QUEUE=30ms ;;
 x-lossy) DELAY=25ms LOSS=0.01 RATE=0 ;;
 x-lossy-far) DELAY=75ms LOSS=0.01 RATE=0 ;;
 *)
@@ -75,7 +77,7 @@ unshare -n --keep-caps sleep infinity &
 HOLD=$!
 NS=/proc/$HOLD/ns/net
 sleep 0.2
-"$OUT/wanbench" link -ns "$NS" -delay "$DELAY" -jitter "$JITTER" -loss "$LOSS" -rate "$RATE" -outage 10s -stats /tmp/link.json ${NOUDP:+-no-udp} &
+"$OUT/wanbench" link -ns "$NS" -delay "$DELAY" -jitter "$JITTER" -loss "$LOSS" -rate "$RATE" -queue "$QUEUE" -outage 10s -stats /tmp/link.json ${NOUDP:+-no-udp} &
 LINK=$!
 sleep 1
 FAR="nsenter --net=$NS"
@@ -152,7 +154,7 @@ exec $SSH -T "\$@"
 EOF
 chmod +x "$D/ssh-notty.sh"
 
-echo "profile $P: delay $DELAY each way, jitter $JITTER, loss $LOSS each way, rate $RATE bit/s each way, 100 ms queue" >"$D/summary.txt"
+echo "profile $P: delay $DELAY each way, jitter $JITTER, loss $LOSS each way, rate $RATE bit/s each way, $QUEUE queue" >"$D/summary.txt"
 # run NAME CMD...: runs one client on a far session of its own. @S in CMD
 # is the name of the session.
 run() {

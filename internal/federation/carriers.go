@@ -24,11 +24,58 @@ const (
 	lossUnknownRTT = 10 * time.Millisecond
 )
 
-// PathStats is what a link knows about its path: the smoothed round trip
-// time, and the packets it sent and declared lost since it opened.
+// PathStats is what a link knows about its path: the smoothed and the lowest
+// round trip time, and the packets it sent and declared lost since it opened.
 type PathStats struct {
-	RTT        time.Duration
-	Sent, Lost uint64
+	RTT, MinRTT time.Duration
+	Sent, Lost  uint64
+	// Carrier is "quic" or "tcp", and Remote the address the packets go to.
+	Carrier, Remote string
+	// CopyRate is the rate the pacer allows copies to the host, in bytes a
+	// second, and CopyDelay the delay it holds for the path's own. Both are
+	// zero when no copy ran in the last seconds.
+	CopyRate  float64
+	CopyDelay time.Duration
+}
+
+// PathReport is PathStats as a host listing gives it.
+type PathReport struct {
+	Carrier     string  `json:"carrier,omitempty"`
+	Remote      string  `json:"remote,omitempty"`
+	RTTMillis   float64 `json:"rtt_ms"`
+	MinRTT      float64 `json:"min_rtt_ms"`
+	PacketsSent uint64  `json:"packets_sent,omitempty"`
+	PacketsLost uint64  `json:"packets_lost,omitempty"`
+	CopyRate    int64   `json:"copy_rate,omitempty"`
+	CopyDelay   float64 `json:"copy_delay_ms,omitempty"`
+}
+
+// Path returns what the link to host knows about its path, or nil for a link
+// that is not up or that does not know, such as an ssh link. It reads
+// counters the connection keeps anyway.
+func (m *Manager) Path(host string) *PathReport {
+	l := m.link(host)
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	sl, _ := l.mux.(streamLinks)
+	l.mu.Unlock()
+	ps, ok := sl.StreamLink.(PathStater)
+	if !ok {
+		return nil
+	}
+	st := ps.PathStats()
+	if st.RTT <= 0 {
+		return nil
+	}
+	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+	return &PathReport{
+		Carrier: st.Carrier, Remote: st.Remote,
+		RTTMillis: ms(st.RTT), MinRTT: ms(st.MinRTT),
+		PacketsSent: st.Sent, PacketsLost: st.Lost,
+		CopyRate: int64(st.CopyRate), CopyDelay: ms(st.CopyDelay),
+	}
 }
 
 // PathStater is a StreamLink that reports PathStats.

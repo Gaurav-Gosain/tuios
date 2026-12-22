@@ -47,6 +47,21 @@ func TestABigCopyOverTRPSpreadsOverSeveralConnections(t *testing.T) {
 	if !row.Verified || row.SHA256 != want || fileSHA(t, dst) != want {
 		t.Fatalf("ASSERTION: the copy is not the original: verified %v, sha256 %s, want %s", row.Verified, row.SHA256, want)
 	}
+	var listed struct {
+		Hosts []struct {
+			Host string `json:"host"`
+			Path struct {
+				Carrier string  `json:"carrier"`
+				Remote  string  `json:"remote"`
+				RTT     float64 `json:"rtt_ms"`
+				Sent    uint64  `json:"packets_sent"`
+			} `json:"path"`
+		} `json:"hosts"`
+	}
+	dialFileVerbs(t, near).must("list-hosts", nil, &listed)
+	if len(listed.Hosts) != 1 || listed.Hosts[0].Path.Carrier != "quic" || listed.Hosts[0].Path.Remote == "" || listed.Hosts[0].Path.RTT <= 0 || listed.Hosts[0].Path.Sent == 0 {
+		t.Fatalf("ASSERTION: the host list does not give the path of the TRP link: %+v", listed.Hosts)
+	}
 	if most < before+2 {
 		t.Fatalf("ASSERTION: the copy opened %d more QUIC connections, want at least 2", most-before)
 	}

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -193,5 +194,93 @@ func TestPacerStallKeepsStartup(t *testing.T) {
 	t.Logf("after the busy span: rate %.0f KB/s, cuts %d, startup %v", st.Rate/1024, st.Cuts, st.Startup)
 	if !st.Startup {
 		t.Fatal("a busy CPU ended startup on a link with no queue")
+	}
+}
+
+// A delay that the lane does not cause must not slow it down: a longer route,
+// or a relay that holds packets for up to a few milliseconds and keeps them in
+// order. A cut cannot clear such a delay, so a pacer that reads it as its own
+// queue cuts to pacerMinRate and stays there. A link that got slower is the
+// control: there the queue is real, and the pacer must keep it short.
+func TestPacerKeepsTheLinkOnADelayItDidNotCause(t *testing.T) {
+	const link = 5e6
+	for _, tc := range []struct {
+		name   string
+		jitter int
+		base   time.Duration
+		rate   float64
+	}{
+		{"longer route", 100, 32 * time.Millisecond, link},
+		{"jitter", 8000, 20 * time.Millisecond, link},
+		{"slower link", 100, 20 * time.Millisecond, 0.4 * link},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for seed := range uint64(8) {
+				rng := rand.New(rand.NewPCG(seed, 7))
+				l := newPacerLink(link, 20*time.Millisecond, time.Millisecond)
+				up, down := 0, 0
+				l.noise = func(int) time.Duration {
+					up = max(up-1000, rng.IntN(tc.jitter))
+					down = max(down-1000, rng.IntN(tc.jitter))
+					return time.Duration(up+down) * time.Microsecond
+				}
+				l.run(5 * time.Second)
+				l.base, l.rate = tc.base, tc.rate
+				l.run(5 * time.Second)
+				l.sentSum, l.queueSum, l.queueTicks = 0, 0, 0
+				const window = 60 * time.Second
+				l.run(window)
+				got := l.sentSum / window.Seconds()
+				t.Logf("seed %d: %.0f%% of the link, slack %v, mean queue %v", seed, 100*got/tc.rate, l.p.Stats().Slack, l.meanQueue())
+				if got < 0.8*tc.rate {
+					t.Fatalf("seed %d: the pacer held the lane at %.0f%% of the link", seed, 100*got/tc.rate)
+				}
+				if q := l.meanQueue(); q > 10*time.Millisecond {
+					t.Fatalf("seed %d: a standing queue of %v", seed, q)
+				}
+			}
+		})
+	}
+}
+
+// A lane that sits at the lowest rate must climb back without a new pacer.
+func TestPacerLeavesTheFloor(t *testing.T) {
+	const link = 5e6
+	l := newPacerLink(link, 20*time.Millisecond, time.Millisecond)
+	l.run(5 * time.Second)
+	l.base = 32 * time.Millisecond
+	l.p.rate, l.p.capEst, l.p.peak = pacerMinRate, pacerMinRate, pacerMinRate
+	l.run(5 * time.Second)
+	l.sentSum = 0
+	l.run(5 * time.Second)
+	if got := l.sentSum / 5; got < 0.8*link {
+		t.Fatalf("five seconds after it sat at the lowest rate, the lane carries %.0f%% of the link", 100*got/link)
+	}
+}
+
+// A lane that sends only small replies has no queue of its own. The queue it
+// sees belongs to a copy the other way, so it must keep its rate for the copy
+// that follows.
+func TestPacerReplyLaneKeepsItsRate(t *testing.T) {
+	l := newPacerLink(5e6, 20*time.Millisecond, time.Millisecond)
+	l.run(5 * time.Second)
+	before := l.p.Stats().Rate
+	l.queue = 0.03 * l.rate
+	for i := range 5000 {
+		l.now = l.now.Add(time.Millisecond)
+		l.st.Latest = 50*time.Millisecond + time.Duration(i%7)*10*time.Microsecond
+		if i%20 != 0 {
+			continue
+		}
+		l.p.begin()
+		l.p.mu.Lock()
+		l.p.sample(l.p.rtt())
+		l.p.step(l.now)
+		l.p.sent += 20
+		l.p.mu.Unlock()
+		l.p.end()
+	}
+	if after := l.p.Stats().Rate; after < before/2 {
+		t.Fatalf("small replies cut the lane from %.0f to %.0f KB/s", before/1e3, after/1e3)
 	}
 }

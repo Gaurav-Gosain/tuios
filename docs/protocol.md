@@ -472,6 +472,17 @@ link: the handshake, then the heartbeat. A link that carries traffic is not
 pinged, so its heartbeat now pings once the load is older than a minute. The
 fields are absent until a hello from the host carried a load.
 
+**list-hosts reports the path of a TRP link.** The row of a TRP host that is
+up has a `path` object. `carrier` is `quic` or `tcp`, and `remote` is the
+address that the packets go to. `rtt_ms` is the round trip now, and
+`min_rtt_ms` is the lowest one on this connection. `packets_sent` and
+`packets_lost` count from the start of the connection. They are absent on
+TCP. While this machine sends a copy to the host, `copy_rate` is the rate that
+the link allows copies, in bytes a second. `copy_delay_ms` is the delay that
+the link treats as part of the path. A `copy_rate` far below the speed of the
+network shows that the link holds copies back. `path` is absent for an SSH
+host, and in an answer to another machine.
+
 **send-agent-message takes a message in parts.** `text` is no longer
 required when `parts` is given. `parts` is the form `queue-prompt` takes. A
 message that fits 8 KiB and holds no image has its blocks put in place. Any

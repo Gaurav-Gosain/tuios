@@ -64,7 +64,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	}
 	var pacer *session.Pacer
 	if open.Bulk {
-		pacer = session.NewPacer(conn.RTTStats)
+		pacer = session.PacerFor(conn)
 	}
 	st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(fam), Link: body}, pacer)
 	if err != nil {
@@ -278,7 +278,11 @@ func (l hostLink) PathStats() federation.PathStats {
 	if conn == nil {
 		return federation.PathStats{}
 	}
-	st := federation.PathStats{RTT: conn.RTTStats().Smoothed}
+	rtt := conn.RTTStats()
+	st := federation.PathStats{RTT: rtt.Smoothed, MinRTT: rtt.Min, Carrier: conn.Kind().String(), Remote: conn.RemoteAddr().String()}
+	if p, ok := session.PacerStatsFor(conn); ok {
+		st.CopyRate, st.CopyDelay = p.Rate, p.Slack
+	}
 	if lr, ok := conn.(transport.LossReporter); ok {
 		st.Sent, st.Lost = lr.LossStats()
 	}
