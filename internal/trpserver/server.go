@@ -12,6 +12,7 @@ package trpserver
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"net"
 	"os"
@@ -332,7 +333,7 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0, deflate: ss.Caps&session.CapImageDeflate != 0}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0, outputAcks: ss.Caps&session.CapOutputAcks != 0, deflate: ss.Caps&session.CapImageDeflate != 0, hostLink: ss.Caps&trplink.CapHostAttach != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
 	if cs.token != nil {
@@ -409,9 +410,9 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 		}
 		switch frame.Family(open.Family) {
 		case frame.FamilyAttach:
-			go cs.serveAttach(lc, open.Transfer, st)
+			go cs.serveAttach(lc, open, st)
 		case frame.FamilyInput:
-			go cs.serveInput(lc, open.Transfer, open.Pane, st)
+			go cs.serveInput(lc, open, st)
 		case frame.FamilyForward:
 			go cs.serveForward(st)
 		case frame.FamilyTransfer:
@@ -464,6 +465,7 @@ type linkConn struct {
 	stateSync  bool
 	outputAcks bool
 	deflate    bool
+	hostLink   bool
 }
 
 type clientSession struct {
@@ -473,6 +475,7 @@ type clientSession struct {
 	linkOnly  bool
 	linkPeer  string
 	linkPair  string
+	linkID    string
 	q         *quota
 	verbs     *verbPool
 
@@ -494,7 +497,7 @@ type inputKey struct {
 }
 
 func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
-	cs := &clientSession{s: s, principal: p, token: scopeOf(p), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), linkID: rand.Text(), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
 	if p.Command != "" {
 		k, _ := linkCommand(p.Command)
 		cs.linkPeer, cs.linkPair = k.peer, k.pair

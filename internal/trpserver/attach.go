@@ -55,7 +55,7 @@ type attachment struct {
 	err  error
 }
 
-func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, error) {
+func (cs *clientSession) attachFor(lc *linkConn, id uint64, link []byte) (*attachment, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if a := cs.attaches[id]; a != nil && !a.ended() {
@@ -64,12 +64,12 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 	if !cs.q.takeAttach() {
 		return nil, errTooManyAttaches
 	}
-	d, err := cs.dial()
+	d, err := cs.dialAttach(lc, link)
 	if err != nil {
 		cs.q.giveAttach()
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: stateSync, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: lc.stateSync, done: make(chan struct{})}
 	a.images.memory = cs.q.memory
 	cs.attaches[id] = a
 	go a.readDaemon()
@@ -80,8 +80,8 @@ const minPaneRing = 64 << 10
 
 var errAttachMemory = errors.New("the attaches of this key use all the memory the server allows. Close an attach, then attach again")
 
-func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Stream) {
-	a, err := cs.attachFor(id, lc.stateSync)
+func (cs *clientSession) serveAttach(lc *linkConn, open session.StreamOpen, st transport.Stream) {
+	a, err := cs.attachFor(lc, open.Transfer, open.Link)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
@@ -345,8 +345,9 @@ func (a *attachment) writeInput(pane string, data []byte) error {
 	return tuiosession.WritePTYInput(a.daemon.conn, pane, data)
 }
 
-func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st transport.Stream) {
-	a, err := cs.attachFor(id, lc.stateSync)
+func (cs *clientSession) serveInput(lc *linkConn, open session.StreamOpen, st transport.Stream) {
+	id, pane := open.Transfer, open.Pane
+	a, err := cs.attachFor(lc, id, open.Link)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

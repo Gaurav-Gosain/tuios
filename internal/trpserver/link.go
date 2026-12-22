@@ -1,6 +1,7 @@
 package trpserver
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -152,7 +153,7 @@ func shellWords(s string) ([]string, bool) {
 }
 
 func linkOnlyCaps(p session.Principal, caps uint64) uint64 {
-	if p.Command != "" {
+	if p.Command != "" || p.Token != "" {
 		return caps &^ trplink.CapHostAttach
 	}
 	return caps
@@ -187,7 +188,7 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		return
 	}
 	defer cs.q.giveConn()
-	conn, err := tuiosession.DialForLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair)
+	conn, err := cs.dialLink(lo)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
@@ -208,6 +209,34 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		out = session.PaceStream(st, lc.pacer)
 	}
 	relayLink(st, out, conn, lo.HalfClose)
+}
+
+func (cs *clientSession) dialLink(lo federation.StreamOpen) (net.Conn, error) {
+	return tuiosession.DialForSharedLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair, cs.linkID)
+}
+
+func (cs *clientSession) dialAttach(lc *linkConn, link []byte) (*daemonConn, error) {
+	if !lc.hostLink {
+		if len(link) > 0 {
+			return nil, errNotHostLink
+		}
+		return cs.dial()
+	}
+	var lo federation.StreamOpen
+	if len(link) > 0 {
+		if err := jsonx.Unmarshal(link, &lo); err != nil {
+			return nil, errors.New("the link field of the stream is not JSON")
+		}
+	}
+	if !cs.q.takeConn() {
+		return nil, errTooManyConns
+	}
+	conn, err := cs.dialLink(lo)
+	if err != nil {
+		cs.q.giveConn()
+		return nil, err
+	}
+	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10), release: cs.q.giveConn}, nil
 }
 
 func relayLink(st transport.Stream, out io.Writer, conn net.Conn, halfClose bool) {
@@ -248,6 +277,8 @@ type resumeOpen struct {
 
 var errLinkGone = errors.New("the server no longer holds this link stream")
 
+var errNotHostLink = errors.New("the link field is only for an attach of a host link")
+
 func writeOK(st transport.Stream) error {
 	ok := session.ErrorMsg{Code: session.CodeOK}
 	return frame.NewWriter(st).WriteFrame(frame.TypeError, ok.Append(nil))
@@ -282,7 +313,7 @@ func (cs *clientSession) serveResumable(lo federation.StreamOpen, rs resumeOpen,
 		return
 	}
 	defer cs.q.giveConn()
-	conn, err := tuiosession.DialForLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair)
+	conn, err := cs.dialLink(lo)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

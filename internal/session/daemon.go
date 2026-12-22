@@ -394,6 +394,7 @@ type connState struct {
 	linkPeerSet         bool
 	linkPinned          bool
 	linkPair            string
+	linkID              string
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string

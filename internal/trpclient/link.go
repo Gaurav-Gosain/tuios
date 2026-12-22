@@ -247,7 +247,7 @@ type hostLink struct{ c *Client }
 
 func (l hostLink) OpenStream(ctx context.Context, info federation.StreamOpen) (io.ReadWriteCloser, error) {
 	if info.Attach && l.c.hostAttach() {
-		return l.c.Attach()
+		return l.c.AttachLink(info)
 	}
 	return l.c.OpenLink(ctx, info)
 }

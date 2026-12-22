@@ -1025,6 +1025,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "peer", Type: "string"},
 				{Name: "pinned", Type: "bool"},
 				{Name: "pair", Type: "string"},
+				{Name: "link", Type: "string"},
 				{Name: "ssh_auth_sock", Type: "string"},
 				{Name: "closes", Type: "string"},
 				{Name: "x11_display", Type: "string"},

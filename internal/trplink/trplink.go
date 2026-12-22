@@ -24,8 +24,11 @@ const MaxPart = 1000 << 10
 
 // CapHostAttach is the cap of a host link that may open attach streams. A
 // hub with it attaches a session on the host the way tuios connect does, so
-// images go by hash and keys are predicted.
-const CapHostAttach uint64 = 1 << 17
+// images go by hash and keys are predicted. The StreamOpen of such an attach
+// says in link what the hub says about the connection, and the server attaches
+// over the link sockets of its daemon. Bit 17 was the same without link: the
+// server then attached as a local client, so no peer may use it again.
+const CapHostAttach uint64 = 1 << 18
 
 // ErrOutboxFull reports more unacknowledged bytes than the outbox may keep.
 // The attach cannot go on without a gap, so it ends.

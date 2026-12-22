@@ -64,8 +64,11 @@ func (d *Daemon) humanNonceHolder(nonce, attachSession string, sender *connState
 	if nonce == "" {
 		return humanHolder{}, false
 	}
-	viaLink, linkHuman, pid := false, false, 0
+	viaLink, linkHuman, linkID, pid := false, false, "", 0
 	if sender != nil {
+		sender.mu.Lock()
+		linkID = sender.linkID
+		sender.mu.Unlock()
 		viaLink, linkHuman, pid = sender.viaLink, sender.linkHuman, sender.peerPID
 	}
 	if !d.mayActAsHuman(sender) {
@@ -75,7 +78,7 @@ func (d *Daemon) humanNonceHolder(nonce, attachSession string, sender *connState
 	defer d.clientsMu.RUnlock()
 	for _, cs := range d.clients {
 		cs.mu.Lock()
-		same := cs.viaLink == viaLink && cs.linkHuman == linkHuman &&
+		same := cs.viaLink == viaLink && cs.linkHuman == linkHuman && cs.linkID == linkID &&
 			(pid <= 0 || cs.peerPID <= 0 || cs.peerPID == pid)
 		attach := cs.attached && cs.isTUIClient && (attachSession == "" || cs.sessionID == attachSession) &&
 			cs.humanNonce != "" && subtle.ConstantTimeCompare([]byte(cs.humanNonce), []byte(nonce)) == 1
