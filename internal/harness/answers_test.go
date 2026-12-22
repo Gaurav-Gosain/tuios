@@ -394,7 +394,7 @@ func TestAntigravityCursorAndAmend(t *testing.T) {
 
 func TestAntigravityOutsideWorkspace(t *testing.T) {
 	reg := bundledRegistry(t)
-	for _, name := range []string{"create", "outside-edit", "read"} {
+	for _, name := range []string{"create", "create-long", "outside-edit", "read"} {
 		t.Run(name, func(t *testing.T) {
 			lines := dialogLines(t, "antigravity", name)
 			body := strings.Replace(strings.Join(lines, "\n"), "> 1.", "  1.", 1)
@@ -404,6 +404,13 @@ func TestAntigravityOutsideWorkspace(t *testing.T) {
 				p := screenPrompt(t, reg, "antigravity", screen)
 				if strings.Join(p.Actions(), " ") != "approve deny" || sent(t, p, ActionApprove, "") != `"1"` || sent(t, p, ActionDeny, "") != `"3"` || !strings.Contains(strings.Join(p.Detail, " "), "sample.txt") {
 					t.Fatalf("cursor %d: %+v", n, p)
+				}
+			}
+			if name == "create-long" {
+				for _, cut := range []int{1, 2} {
+					if p, ok := reg.ScreenPrompt("antigravity", lines[cut:], lines[cut:]); ok && p.Answerable() {
+						t.Errorf("answered with the file out of sight, %d rows cut", cut)
+					}
 				}
 			}
 			for _, change := range []string{"Reason: outside workspace", "> 1.", "2. Yes,", "3. No,"} {

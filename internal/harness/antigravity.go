@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"tuios.dev/harness"
 )
 
@@ -150,6 +151,8 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 	p.answers = a
 }
 
+var createdFileRow = lazyre.New(`^(?:~|/|[A-Za-z]:\\).*  \+[0-9]+$`)
+
 func (p *Prompt) readOutsideFile(lines []string, first int, hint string, answers *harness.Answers) {
 	if first < 5 || strings.TrimSpace(lines[first-2]) != "Reason: outside workspace" {
 		return
@@ -175,11 +178,14 @@ func (p *Prompt) readOutsideFile(lines []string, first int, hint string, answers
 	for start >= 0 && strings.TrimSpace(lines[start]) != heading {
 		start--
 	}
-	if start < 0 || !strings.HasPrefix(strings.TrimSpace(lines[start+1]), "───") {
+	body := start + 2
+	if start < 0 && heading == "Create file" && createdFileRow().MatchString(lines[0]) && strings.HasPrefix(strings.TrimSpace(lines[1]), "1  +") {
+		start, body = 0, 0
+	} else if start < 0 || !strings.HasPrefix(strings.TrimSpace(lines[start+1]), "───") {
 		return
 	}
 	var detail []string
-	for _, line := range lines[start+2 : first-2] {
+	for _, line := range lines[body : first-2] {
 		if s := strings.TrimSpace(line); s != "" {
 			detail = append(detail, s)
 		}
