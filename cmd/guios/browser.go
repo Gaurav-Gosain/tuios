@@ -65,6 +65,9 @@ func (a *App) ensureWeb(p *proto.Pane) *webEntry {
 			if a.webs[id] != e {
 				return
 			}
+			if url != e.url {
+				e.title = ""
+			}
 			e.url, e.err, e.iconURL = url, "", ""
 			if !e.editing {
 				e.address = url
@@ -121,6 +124,9 @@ func (e *webEntry) syncNav() {
 
 func (e *webEntry) load(text string) {
 	url := proto.BrowserURL(text)
+	if e.url != url {
+		e.title = ""
+	}
 	e.url, e.address, e.err = url, url, ""
 	if e.view == nil {
 		return
@@ -138,7 +144,10 @@ func (a *App) tellPage(id string, e *webEntry) {
 	e.told = [2]string{e.url, e.title}
 	if s := a.sessionOfPane(id); s != nil {
 		if p := s.PaneByID(id); p != nil {
-			p.URL, p.Title = e.url, e.title
+			p.URL = e.url
+			if !p.Named {
+				p.Title = e.title
+			}
 		}
 	}
 	a.call(id, "pane.page", proto.PageParams{ID: id, URL: e.url, Title: e.title}, nil)
@@ -417,7 +426,7 @@ func (a *App) browserError(c *ui.Context, pal *palette, e *webEntry) {
 		if button(c, "retry", locales.CommonTryAgain(), "", false, pal) {
 			e.load(e.url)
 		}
-		iconButton(c, "dismiss", closeIcon, locales.FindClose(), pal, func() { e.err = "" })
+		iconButton(c, "dismiss", closeIcon, locales.CommonClose(), pal, func() { e.err = "" })
 	})
 }
 

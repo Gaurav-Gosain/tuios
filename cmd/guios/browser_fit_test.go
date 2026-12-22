@@ -32,3 +32,12 @@ func TestBrowserControlsFitSplit(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserTitleSurvivesState(t *testing.T) {
+	h := &host{}
+	a := &App{hosts: []*host{h}, webs: map[string]*webEntry{"web": {url: "http://localhost/", title: "Orders"}}}
+	a.mergeState(h, proto.State{Sessions: []proto.Session{{ID: "s", Panes: []proto.Pane{{ID: "web", URL: "http://localhost/"}}}}})
+	if got := a.session("s").Panes[0].Title; got != "Orders" {
+		t.Errorf("title %q", got)
+	}
+}

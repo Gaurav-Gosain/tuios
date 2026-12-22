@@ -172,6 +172,10 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 	labels := !ck.stacked && level < ckHeadNoLabels
 	iconNew := ck.narrow || level >= ckHeadIconNew
 	counts := !ck.narrow && level < ckHeadNoCounts
+	belowControls := ownControls && a.win != nil && controlsW() > 0 && a.side.rowW > 0 && a.side.rowW < 380
+	if belowControls {
+		ui.Box(c).Height(headerH - 8).Shrink(0).DragWindow()
+	}
 	hr := ui.Row(c.Key("ck-head")).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, ckHeadPadR, 0, a.chrome.headerPad).DragWindow()
 	var title, mid, end ui.Rect
 	hr.Children(func() {
@@ -244,7 +248,9 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 				a.newAgent()
 			}
 			iconButton(c, "ck-close", closeIcon, a.tip(locales.CockpitClose(), "agents.toggle"), pal, a.closeCockpit)
-			a.controlsRoom(c, 0)
+			if !belowControls {
+				a.controlsRoom(c, 0)
+			}
 		})
 	})
 	room := a.side.rowW

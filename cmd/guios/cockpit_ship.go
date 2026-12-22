@@ -20,7 +20,7 @@ const (
 )
 
 func (a *App) shipBar(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff) {
-	ui.Row(c.Key("ship-bar")).Height(40).Shrink(0).Padding(10, 24, 0, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("ship-bar")).Wrap().Shrink(0).Padding(10, 12, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		segmented(c, "diff-scope", &d.scope, []string{scopeAll, scopeUncommitted},
 			[]string{locales.CockpitScopeAll(), locales.CockpitScopeUncommitted()})
 		if d.scope != d.fetched {

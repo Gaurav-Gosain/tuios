@@ -442,6 +442,12 @@ func (a *App) setState(h *host, st proto.State) {
 		}
 	}
 	a.heldPanes(live)
+	for sid, v := range a.side.views {
+		if a.session(sid) == nil && v.file != nil && v.file.look != nil {
+			v.file.look.close()
+			v.file.look = nil
+		}
+	}
 	for id := range a.terms {
 		if !live[id] {
 			a.dropTerm(id)

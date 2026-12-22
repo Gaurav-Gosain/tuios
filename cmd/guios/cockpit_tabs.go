@@ -213,7 +213,7 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 	defer func() { a.diffClip = ui.Rect{} }()
 	page.Children(func() {
 		ui.Column(c).Gap(12).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				ta, tr := 0, 0
 				for _, f := range d.files {
 					ta += f.Added

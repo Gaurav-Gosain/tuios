@@ -557,7 +557,11 @@ func (a *App) mergeState(h *host, st proto.State) {
 		}
 		for _, s := range ss {
 			owner[s.ID] = o
-			for _, p := range s.Panes {
+			for i := range s.Panes {
+				p := &s.Panes[i]
+				if e := a.webs[p.ID]; e != nil && !p.Named && p.URL == e.url && e.title != "" {
+					p.Title = e.title
+				}
 				owner[p.ID] = o
 			}
 			for _, p := range s.Scratch {

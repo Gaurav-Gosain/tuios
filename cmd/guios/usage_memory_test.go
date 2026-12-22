@@ -19,3 +19,10 @@ func TestMachineMemoryFigure(t *testing.T) {
 		}
 	}
 }
+
+func TestMachineMemoryAvailability(t *testing.T) {
+	known, unknown := &usageView{memPct: 0.4}, &usageView{}
+	if draw, _ := usageChanged(known, unknown); !draw {
+		t.Fatal("missing memory sample did not restore N/A")
+	}
+}

@@ -201,7 +201,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		a.agentUsage(c, pal, ag)
 		tabs := ui.Row(c)
 		if ck.narrow {
-			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(0)
+			tabs = ui.ScrollHorizontal(c.Key("tabs")).Shrink(0).Padding(0, 0, 10, 0)
 		}
 		tabs.Gap(2).Margin(12, 0, 8, 0).FocusGroup(ui.Horizontal).Children(func() {
 			for _, t := range ckTabOrder {
@@ -211,10 +211,21 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	})
 	ck.cardShown = r.item != nil && ckAnswerable(*r.item)
 	ck.tabMin = ckTabMinH
+	if ck.tab == tabChanges && ck.focusW > 0 && ck.focusW < 380 {
+		ck.tabMin = 154
+	}
 	if r.item != nil && ckIsEdit(*r.item) {
 		ck.tabMin = ckTabMinEdit
 	}
 	cardUnder := ck.cardShown && ck.tab == tabThread && a.ckThreadEmpty(ag)
+	if ck.cardShown && (ck.tab == tabThread || ck.tab == tabMail) {
+		if cardUnder {
+			ck.tabMin = sp3
+		} else if f := ck.focusRect; f.H > 0 && ck.replyBox.H > 0 {
+			available := f.Y + f.H - ck.tabY - ck.replyBox.H - ckReplyMarginB
+			ck.tabMin = min(ck.tabMin, max(sp3, available-ckCardKeepH))
+		}
+	}
 	tabCol := ui.Column(c.Key("tab-" + ck.tab))
 	replyFull := ck.reply.full && (ck.tab == tabThread || ck.tab == tabMail)
 	switch {
@@ -249,10 +260,15 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		compact := false
 		if f := ck.focusRect; f.H > 0 && ck.tab == tabChanges {
 			room := f.Y + f.H - ck.tabY - ck.tabMin
-			compact = room < ckCardKeepH
+			compact = room < ckCardKeepH || ck.focusW > 0 && ck.focusW < 380
 			keep = min(keep, room)
 		} else if f.H > 0 && ck.replyBox.H > 0 {
-			if room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB; room < keep {
+			room := f.Y + f.H - ck.tabY - ck.tabMin - ck.replyBox.H - ckReplyMarginB
+			compact = room <= ckCardKeepH || ckHeld(*r.item) && room < 320
+			if ckHeld(*r.item) {
+				keep = min(ck.cardH, room)
+			}
+			if room < keep {
 				cut = min(ckCardCutGap, max(0, room-64))
 				keep = room - cut
 			}
@@ -373,9 +389,10 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		a.ckFetchPeek(ag, it)
 	}
 	question := !held && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk)
+	openAbove := compact && (ck.focusW == 0 || ck.focusW >= 340) && ag.Window != "" && a.ckCardOpensPane(it)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
-	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
+	card := ui.Column(c.Key("approval")).Shrink(0).Margin(1, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
 	commandPad := float32(12)
 	if compact {
 		card.Padding(12, 24).Gap(6)
@@ -389,6 +406,9 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 			ui.Text(c, locales.StatusNeedsYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine().Shrink(0)
 			ui.Text(c, "· "+age).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0)
 			ui.Spacer(c)
+			if openAbove && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
+				a.goToAgent(ag)
+			}
 			if risky {
 				chip(c, pal, pal.danger.Alpha(roles.DangerTagTint), pal.dangerTag, func() {
 					ui.Text(c, locales.CockpitRisky()).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
@@ -499,7 +519,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 					ui.Text(c, locales.CockpitAnswerInPane()).FontSize(fsSmall).TextColor(pal.textMuted).MaxLines(2).MinWidth(0).FillWidth()
 				}
 				a.ckApprovalsOffLine(c, pal, it, ag)
-				if ag.Window != "" && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
+				if !openAbove && ag.Window != "" && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
 					a.goToAgent(ag)
 				}
 			}
