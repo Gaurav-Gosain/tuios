@@ -71,3 +71,14 @@ func TestViewerExposedPane(t *testing.T) {
 		t.Fatal("resizing left focus on a covered pane")
 	}
 }
+
+func TestOpenBrowserLeavesAgents(t *testing.T) {
+	a := &App{hosts: []*host{{}}, selected: "s", loaded: true}
+	a.st.Sessions = []proto.Session{{ID: "s", Workspace: 1, Focus: "web", Panes: []proto.Pane{{ID: "web", URL: proto.BlankURL}}}}
+	a.webs = map[string]*webEntry{"web": {}}
+	a.ck.open = true
+	a.openBrowser("")
+	if a.ck.open || !a.webs["web"].focusAddress {
+		t.Fatal("opening a browser must reveal its address field and move focus out of Agents")
+	}
+}

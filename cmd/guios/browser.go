@@ -180,6 +180,9 @@ func (a *App) openBrowser(url string) {
 		if s == nil || a.selected != sid {
 			return
 		}
+		if a.ck.open {
+			a.closeCockpit()
+		}
 		if a.side.coverWidth > 0 {
 			a.leftForced, a.side.forced = false, false
 		}
