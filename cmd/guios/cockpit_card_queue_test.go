@@ -66,6 +66,15 @@ func TestQueuedReplyLeavesTheCardWhole(t *testing.T) {
 }
 
 func TestChangesShowsApprovalAction(t *testing.T) {
+	checkApprovalAction(t, tabChanges)
+}
+
+func TestThreadShowsApprovalAction(t *testing.T) {
+	checkApprovalAction(t, tabThread)
+}
+
+func checkApprovalAction(t *testing.T, tab string) {
+	t.Helper()
 	ag := client.Agent{Session: "agents", Window: "w1", Name: "review"}
 	a := &App{hosts: []*host{{conn: connConnecting}}}
 	a.usage = &usageView{panes: map[string]*paneUsage{usageKey(ag.Session, ag.Window): {}}}
@@ -73,7 +82,7 @@ func TestChangesShowsApprovalAction(t *testing.T) {
 	ck.agents = []client.Agent{ag}
 	ck.items = []daemonclient.AttentionItem{{ID: "i1", Kind: daemonclient.AttentionApproval, Session: ag.Session, Window: ag.Window, Name: ag.Name, Summary: "Check the export"}}
 	ck.rows = []ckRow{{kind: ckRowAgent, group: ckNeeds, agent: 0, item: &ck.items[0], key: "a:" + ag.Key()}}
-	ck.sel, ck.tab = ck.rows[0].key, tabChanges
+	ck.sel, ck.tab = ck.rows[0].key, tab
 	ck.peek = &ckPeek{window: ag.Window}
 	tester := ui.NewTester(func(c *ui.Context) {
 		fc := ui.Column(c.Key("focus")).Grow(1).AlignItems(ui.Stretch)

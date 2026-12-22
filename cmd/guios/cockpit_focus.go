@@ -252,7 +252,9 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			compact = room < ckCardKeepH
 			keep = min(keep, room)
 		} else if f.H > 0 && ck.replyBox.H > 0 {
-			if room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB; room < keep {
+			room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB
+			compact = cardUnder && room < ckCardKeepH
+			if room < keep {
 				cut = min(ckCardCutGap, max(0, room-64))
 				keep = room - cut
 			}
@@ -373,6 +375,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		a.ckFetchPeek(ag, it)
 	}
 	question := !held && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk)
+	openAbove := compact && ag.Window != "" && a.ckCardOpensPane(it)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
 	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 12, a.ckSide(24)).Padding(20, 24).Gap(12).Radius(12)
@@ -389,6 +392,9 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 			ui.Text(c, locales.StatusNeedsYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine().Shrink(0)
 			ui.Text(c, "· "+age).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0)
 			ui.Spacer(c)
+			if openAbove && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
+				a.goToAgent(ag)
+			}
 			if risky {
 				chip(c, pal, pal.danger.Alpha(roles.DangerTagTint), pal.dangerTag, func() {
 					ui.Text(c, locales.CockpitRisky()).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
@@ -499,7 +505,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 					ui.Text(c, locales.CockpitAnswerInPane()).FontSize(fsSmall).TextColor(pal.textMuted).MaxLines(2).MinWidth(0).FillWidth()
 				}
 				a.ckApprovalsOffLine(c, pal, it, ag)
-				if ag.Window != "" && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
+				if !openAbove && ag.Window != "" && sizedButton(c, "ans-open", locales.CockpitOpenPane(), "↵", false, hControl, rControl, pal) {
 					a.goToAgent(ag)
 				}
 			}
