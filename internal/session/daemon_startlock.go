@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"os"
+	"strconv"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -26,6 +27,32 @@ func acquireStartLock(socketPath string) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// LiveDaemonPID returns the process id of the daemon that holds the start lock
+// of socketPath, or 0 when no daemon holds it. A daemon keeps the lock until it
+// ends, so this finds one that runs but cannot be reached on its socket.
+func LiveDaemonPID(socketPath string) int {
+	if socketPath == "" {
+		return 0
+	}
+	f, err := os.OpenFile(startLockPath(socketPath), os.O_RDWR, 0)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	if !errors.Is(lockFileExclusive(f), ErrDaemonStarting) {
+		return 0
+	}
+	data, err := os.ReadFile(socketPath + ".pid")
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(string(data))
+	if err != nil {
+		return 0
+	}
+	return pid
 }
 
 func (d *Daemon) releaseStartLock() {
