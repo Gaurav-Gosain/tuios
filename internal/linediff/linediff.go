@@ -51,17 +51,85 @@ func Changes(a, b []string) (removed, added []bool) {
 // stop now and then while it works, and gives up with ok false when stop
 // reports true. The marks are then not a script. A nil stop never gives up.
 func ChangesUntil(a, b []string, stop func() bool) (removed, added []bool, ok bool) {
-	ids := make(map[string]int32, len(a)+len(b))
-	ha, hb := number(ids, a), number(ids, b)
 	removed, added = make([]bool, len(a)), make([]bool, len(b))
-	d := &differ{a: ha, b: hb, ra: removed, rb: added, stop: stop}
-	d.compare(0, len(ha), 0, len(hb), false)
-	if d.stopped {
+	if !diffMarks(a, b, removed, added, stop) {
 		return removed, added, false
 	}
-	compact(ha, removed, added, blanks(a))
-	compact(hb, added, removed, blanks(b))
+	compact(a, removed, added)
+	compact(b, added, removed)
 	return removed, added, true
+}
+
+// ChangesCountUntil counts how many lines of a are removed and how many lines
+// of b are added. It asks stop now and then while it works, and gives up with
+// ok false when stop reports true. A nil stop never gives up.
+func ChangesCountUntil(a, b []string, stop func() bool) (removed, added int, ok bool) {
+	aLo, aHi := 0, len(a)
+	bLo, bHi := 0, len(b)
+	for aLo < aHi && bLo < bHi && a[aLo] == b[bLo] {
+		aLo++
+		bLo++
+	}
+	for aLo < aHi && bLo < bHi && a[aHi-1] == b[bHi-1] {
+		aHi--
+		bHi--
+	}
+	if aLo == aHi {
+		return 0, bHi - bLo, true
+	}
+	if bLo == bHi {
+		return aHi - aLo, 0, true
+	}
+	ra := make([]bool, aHi-aLo)
+	rb := make([]bool, bHi-bLo)
+	if !diffTrimmed(a[aLo:aHi], b[bLo:bHi], len(a)+len(b)+3, ra, rb, stop) {
+		return 0, 0, false
+	}
+	for _, r := range ra {
+		if r {
+			removed++
+		}
+	}
+	for _, x := range rb {
+		if x {
+			added++
+		}
+	}
+	return removed, added, true
+}
+
+func diffMarks(a, b []string, removed, added []bool, stop func() bool) bool {
+	aLo, aHi := 0, len(a)
+	bLo, bHi := 0, len(b)
+	for aLo < aHi && bLo < bHi && a[aLo] == b[bLo] {
+		aLo++
+		bLo++
+	}
+	for aLo < aHi && bLo < bHi && a[aHi-1] == b[bHi-1] {
+		aHi--
+		bHi--
+	}
+	if aLo == aHi {
+		for j := bLo; j < bHi; j++ {
+			added[j] = true
+		}
+		return true
+	}
+	if bLo == bHi {
+		for i := aLo; i < aHi; i++ {
+			removed[i] = true
+		}
+		return true
+	}
+	return diffTrimmed(a[aLo:aHi], b[bLo:bHi], len(a)+len(b)+3, removed[aLo:aHi], added[bLo:bHi], stop)
+}
+
+func diffTrimmed(a, b []string, totalN int, ra, rb []bool, stop func() bool) bool {
+	ids := make(map[string]int32, max(len(a), len(b)))
+	ha, hb := number(ids, a), number(ids, b)
+	d := &differ{a: ha, b: hb, ra: ra, rb: rb, numIDs: len(ids), totalN: totalN, stop: stop}
+	d.compare(0, len(ha), 0, len(hb), false)
+	return !d.stopped
 }
 
 // Script turns the marks of Changes into an edit script.
@@ -100,12 +168,21 @@ func number(ids map[string]int32, lines []string) []int32 {
 
 const patienceMin = 1024
 
+type anchorSeen struct {
+	gen        uint32
+	na, nb, ib int32
+}
+
 type differ struct {
 	a, b       []int32
 	ra, rb     []bool
 	kvdf, kvdb []int
 	off        int
 	maxCost    int
+	totalN     int
+	numIDs     int
+	seenBuf    []anchorSeen
+	seenGen    uint32
 	stop       func() bool
 	stopped    bool
 }
@@ -155,27 +232,35 @@ func (d *differ) compare(aLo, aHi, bLo, bHi int, needMin bool) {
 }
 
 func (d *differ) anchored(aLo, aHi, bLo, bHi int) bool {
-	type seen struct{ na, nb, ia, ib int }
-	count := make(map[int32]*seen, aHi-aLo)
+	if d.seenBuf == nil {
+		d.seenBuf = make([]anchorSeen, d.numIDs)
+	}
+	d.seenGen++
+	if d.seenGen == 0 {
+		clear(d.seenBuf)
+		d.seenGen = 1
+	}
+	gen := d.seenGen
+	buf := d.seenBuf
 	for i := aLo; i < aHi; i++ {
-		s := count[d.a[i]]
-		if s == nil {
-			s = &seen{}
-			count[d.a[i]] = s
+		s := &buf[d.a[i]]
+		if s.gen != gen {
+			*s = anchorSeen{gen: gen, na: 1}
+		} else {
+			s.na++
 		}
-		s.na++
-		s.ia = i
 	}
 	for j := bLo; j < bHi; j++ {
-		if s := count[d.b[j]]; s != nil {
+		s := &buf[d.b[j]]
+		if s.gen == gen {
 			s.nb++
-			s.ib = j
+			s.ib = int32(j)
 		}
 	}
 	var pairs [][2]int
 	for i := aLo; i < aHi; i++ {
-		if s := count[d.a[i]]; s.na == 1 && s.nb == 1 {
-			pairs = append(pairs, [2]int{i, s.ib})
+		if s := &buf[d.a[i]]; s.gen == gen && s.na == 1 && s.nb == 1 {
+			pairs = append(pairs, [2]int{i, int(s.ib)})
 		}
 	}
 	if len(pairs) == 0 {
@@ -221,7 +306,7 @@ func (d *differ) init() {
 	n := len(d.a) + len(d.b) + 3
 	d.kvdf, d.kvdb = make([]int, n), make([]int, n)
 	d.off = len(d.b) + 1
-	d.maxCost = max(256, isqrt(n))
+	d.maxCost = max(256, isqrt(d.totalN))
 }
 
 func isqrt(n int) int {
@@ -338,19 +423,24 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 	}
 }
 
-func blanks(lines []string) []bool {
-	out := make([]bool, len(lines))
-	for i, l := range lines {
-		out[i] = strings.TrimSpace(l) == ""
+func isBlank(l string) bool {
+	for i := 0; i < len(l); i++ {
+		c := l[i]
+		if c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\v' && c != '\f' {
+			if c < 0x80 {
+				return false
+			}
+			return strings.TrimSpace(l) == ""
+		}
 	}
-	return out
+	return true
 }
 
 type group struct{ start, end int }
 
 type side struct {
-	h    []int32
-	rchg []bool
+	lines []string
+	rchg  []bool
 }
 
 func (s side) changed(i int) bool { return i >= 0 && i < len(s.rchg) && s.rchg[i] }
@@ -364,7 +454,7 @@ func (s side) first() group {
 }
 
 func (s side) next(g *group) bool {
-	if g.end >= len(s.h) {
+	if g.end >= len(s.rchg) {
 		return false
 	}
 	g.start = g.end + 1
@@ -388,7 +478,7 @@ func (s side) previous(g *group) bool {
 }
 
 func (s side) slideDown(g *group) bool {
-	if g.end < len(s.h) && s.h[g.start] == s.h[g.end] {
+	if g.end < len(s.lines) && s.lines[g.start] == s.lines[g.end] {
 		s.rchg[g.start] = false
 		s.rchg[g.end] = true
 		g.start++
@@ -402,7 +492,7 @@ func (s side) slideDown(g *group) bool {
 }
 
 func (s side) slideUp(g *group) bool {
-	if g.start > 0 && s.h[g.start-1] == s.h[g.end-1] {
+	if g.start > 0 && s.lines[g.start-1] == s.lines[g.end-1] {
 		g.start--
 		g.end--
 		s.rchg[g.start] = true
@@ -415,9 +505,9 @@ func (s side) slideUp(g *group) bool {
 	return false
 }
 
-func compact(h []int32, rchg, other []bool, blank []bool) {
-	s := side{h: h, rchg: rchg}
-	o := side{h: make([]int32, len(other)), rchg: other}
+func compact(lines []string, rchg, other []bool) {
+	s := side{lines: lines, rchg: rchg}
+	o := side{rchg: other}
 	g, og := s.first(), o.first()
 	for {
 		if g.end != g.start {
@@ -452,7 +542,7 @@ func compact(h []int32, rchg, other []bool, blank []bool) {
 			default:
 				target := -1
 				for e := g.end; e >= earliest; e-- {
-					if blank[e-1] {
+					if isBlank(lines[e-1]) {
 						target = e
 						break
 					}

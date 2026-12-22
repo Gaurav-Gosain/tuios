@@ -21,11 +21,18 @@ type renameText struct {
 	hashes []uint64
 }
 
+func isCachedRenameDeletion(c change, s side) bool {
+	return !s.drop && s.cached != nil && !s.newOK && !isZeroOID(c.oldOID) && c.oldPath == "" && !s.cached.file.Binary
+}
+
 func pairRenames(ctx context.Context, changes []change, sides []side) error {
 	var gone, fresh []int
+	cachedGone := 0
 	for i, c := range changes {
 		s := &sides[i]
 		switch {
+		case isCachedRenameDeletion(c, *s):
+			cachedGone++
 		case s.drop || s.cached != nil || s.binary || s.skip != "":
 		case !s.newOK && s.oldOK && c.oldPath == "":
 			gone = append(gone, i)
@@ -33,7 +40,7 @@ func pairRenames(ctx context.Context, changes []change, sides []side) error {
 			fresh = append(fresh, i)
 		}
 	}
-	if len(gone) == 0 || len(fresh) == 0 || len(gone) > renamePairsMax || len(fresh) > renamePairsMax {
+	if len(gone) == 0 || len(fresh) == 0 || len(gone)+cachedGone > renamePairsMax || len(fresh) > renamePairsMax {
 		return nil
 	}
 	seed := maphash.MakeSeed()

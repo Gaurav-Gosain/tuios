@@ -305,3 +305,146 @@ func TestEngineCacheStaysUnderItsCap(t *testing.T) {
 		t.Error("the cache kept an item larger than a quarter of its cap")
 	}
 }
+
+func TestEnginePromotesCountsOnlyFile(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	for _, p := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, repo, p, "one\ntwo\n")
+	}
+	commitAll(t, repo, "base")
+	for _, p := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, repo, p, "one\nchanged\n")
+		old := testTime()
+		if err := os.Chtimes(filepath.Join(repo, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	lim := Limits{Files: 1, Bytes: 2 << 20, LinesPerFile: 5000}
+	d1, err := Build(ctx(t), Options{Dir: repo, Base: base, Context: 3, Limits: lim, Engine: e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := fileOf(t, d1, "c.txt"); !f.Truncated || f.Added != 1 || f.Removed != 1 || len(f.Hunks) != 0 {
+		t.Fatalf("first read c.txt = %+v, want truncated counts only", *f)
+	}
+	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Limits: lim, Paths: []string{"c.txt"}, Engine: e}, true)
+}
+
+func TestEngineDeletedCacheAndBlobEviction(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	body := strings.Repeat("alpha beta gamma\n", 40)
+	write(t, repo, "a_del.txt", body)
+	write(t, repo, "b_mod.txt", strings.Repeat("b line\n", 80))
+	write(t, repo, "c_mod.txt", strings.Repeat("c line\n", 80))
+	commitAll(t, repo, "base")
+
+	if err := os.Remove(filepath.Join(repo, "a_del.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, repo, "b_mod.txt", strings.Repeat("b new\n", 80))
+	write(t, repo, "c_mod.txt", strings.Repeat("c new\n", 80))
+	for _, p := range []string{"b_mod.txt", "c_mod.txt"} {
+		old := testTime()
+		if err := os.Chtimes(filepath.Join(repo, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	e.cache = newLRU(3000)
+	opt := Options{Dir: repo, Base: base, Context: 3, Engine: e}
+	for range 3 {
+		compareWithGit(t, opt, true)
+	}
+	write(t, repo, "z_moved.txt", body)
+	d := compareWithGit(t, opt, true)
+	if f := fileOf(t, d, "z_moved.txt"); f.Status != StatusRenamed || f.OldPath != "a_del.txt" {
+		t.Fatalf("z_moved.txt = %+v, want renamed from a_del.txt", *f)
+	}
+}
+
+func TestEngineDoesNotRediffBytesTruncatedFilesOnWarmRead(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	rels := make([]string, 6)
+	var baseBody strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&baseBody, "line %03d %s\n", i, strings.Repeat("z", i%7))
+	}
+	orig := baseBody.String()
+	for i := range rels {
+		rels[i] = fmt.Sprintf("f%d.txt", i)
+		write(t, repo, rels[i], orig)
+	}
+	commitAll(t, repo, "base")
+	editedLines := strings.Split(orig, "\n")
+	for k := 0; k < len(editedLines)-1; k += 30 {
+		editedLines[k] += " changed"
+	}
+	edited := strings.Join(editedLines, "\n")
+	old := testTime()
+	for _, rel := range rels {
+		write(t, repo, rel, edited)
+		if err := os.Chtimes(filepath.Join(repo, rel), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	opt := Options{Dir: repo, Base: base, Context: 3, Engine: e, Limits: Limits{Files: 400, Bytes: 3000, LinesPerFile: 5000}}
+	for range 2 {
+		if _, err := Build(ctx(t), opt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := make(map[string]*cachedFile, len(rels))
+	e.mu.Lock()
+	for _, rel := range rels {
+		before[rel] = e.file(rel)
+	}
+	e.mu.Unlock()
+	d, err := Build(ctx(t), opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cold, err := Build(ctx(t), Options{Dir: repo, Base: base, Context: 3, Engine: NewEngine(), Limits: opt.Limits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameDiff(t, d, cold, true)
+	truncated := 0
+	for _, f := range d.Files {
+		if f.Truncated {
+			truncated++
+		}
+	}
+	if truncated == 0 {
+		t.Fatal("expected byte-limit truncation on warm read")
+	}
+	redone := 0
+	e.mu.Lock()
+	for _, rel := range rels {
+		if e.file(rel) != before[rel] {
+			redone++
+		}
+	}
+	e.mu.Unlock()
+	if redone > 0 {
+		t.Fatalf("warm read re-diffed %d byte-truncated files", redone)
+	}
+	opt.Limits.Bytes = 2 << 20
+	expanded := compareWithGit(t, opt, true)
+	if expanded.Truncated {
+		t.Fatal("expected all files promoted after raising byte limit")
+	}
+}

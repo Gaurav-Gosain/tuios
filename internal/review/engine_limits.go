@@ -81,12 +81,12 @@ type blobSet struct {
 	blobs map[string][]byte
 	ids   map[string]string
 	over  map[string]int64
+	left  int64
 }
 
 func catBatch(ctx context.Context, dir string, names []string, lim readLimits) (blobSet, error) {
-	set := blobSet{blobs: map[string][]byte{}, ids: map[string]string{}, over: map[string]int64{}}
-	left := lim.total
-	next, err := catBlobs(ctx, dir, names, &set, lim.side, &left)
+	set := blobSet{blobs: map[string][]byte{}, ids: map[string]string{}, over: map[string]int64{}, left: lim.total}
+	next, err := catBlobs(ctx, dir, names, &set, lim.side, &set.left)
 	if err != nil || next >= len(names) {
 		return set, err
 	}
@@ -96,7 +96,7 @@ func catBatch(ctx context.Context, dir string, names []string, lim readLimits) (
 		return set, err
 	}
 	fits := make([]string, 0, len(names))
-	room := left
+	room := set.left
 	for _, n := range names {
 		in, ok := infos[n]
 		switch {
@@ -109,7 +109,7 @@ func catBatch(ctx context.Context, dir string, names []string, lim readLimits) (
 			fits = append(fits, n)
 		}
 	}
-	_, err = catBlobs(ctx, dir, fits, &set, lim.side, &left)
+	_, err = catBlobs(ctx, dir, fits, &set, lim.side, &set.left)
 	return set, err
 }
 

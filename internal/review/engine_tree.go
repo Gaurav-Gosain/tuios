@@ -10,7 +10,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
-const linkMode = "120000"
+const (
+	linkMode       = "120000"
+	workTreeDirMax = 128
+)
+
+type cachedDir struct {
+	root *os.Root
+	err  error
+}
 
 type workTree struct {
 	top    string
@@ -18,6 +26,7 @@ type workTree struct {
 	dir    string
 	in     *os.Root
 	dirErr error
+	dirs   map[string]cachedDir
 }
 
 func openWorkTree(top string) (*workTree, error) {
@@ -25,17 +34,25 @@ func openWorkTree(top string) (*workTree, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &workTree{top: top, root: root, dir: ".", in: root}, nil
+	return &workTree{top: top, root: root, dir: ".", in: root, dirs: map[string]cachedDir{}}, nil
 }
 
 func (w *workTree) close() {
 	w.leave()
+	for _, d := range w.dirs {
+		if d.root != nil && d.root != w.root {
+			_ = d.root.Close()
+		}
+	}
+	clear(w.dirs)
 	_ = w.root.Close()
 }
 
 func (w *workTree) leave() {
 	if w.in != nil && w.in != w.root {
-		_ = w.in.Close()
+		if _, cached := w.dirs[w.dir]; !cached {
+			_ = w.in.Close()
+		}
 	}
 	w.in = nil
 }
@@ -50,11 +67,18 @@ func (w *workTree) enter(dir string) (*os.Root, error) {
 		w.in, w.dirErr = w.root, nil
 		return w.in, nil
 	}
+	if d, ok := w.dirs[dir]; ok {
+		w.in, w.dirErr = d.root, d.err
+		return w.in, w.dirErr
+	}
 	w.in, w.dirErr = w.root.OpenRoot(filepath.FromSlash(dir))
 	if w.dirErr != nil && !errors.Is(w.dirErr, fs.ErrNotExist) {
 		if rel, err := w.resolve(dir); err == nil {
 			w.in, w.dirErr = w.root.OpenRoot(rel)
 		}
+	}
+	if len(w.dirs) < workTreeDirMax {
+		w.dirs[dir] = cachedDir{root: w.in, err: w.dirErr}
 	}
 	return w.in, w.dirErr
 }
