@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -234,8 +235,13 @@ func TestTheHerdrSocketServesAtMostItsConnectionCap(t *testing.T) {
 			_ = c.Close()
 		}
 	})
+	dialBy := time.Now().Add(20 * time.Second)
 	for i := range n {
 		c, err := net.DialTimeout("unix", HerdrSocketPath(sp), 3*time.Second)
+		for errors.Is(err, syscall.ECONNREFUSED) && time.Now().Before(dialBy) {
+			time.Sleep(time.Millisecond)
+			c, err = net.DialTimeout("unix", HerdrSocketPath(sp), 3*time.Second)
+		}
 		if err != nil {
 			t.Fatalf("setup: dial %d of %d: %v", i+1, n, err)
 		}
