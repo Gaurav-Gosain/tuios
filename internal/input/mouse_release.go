@@ -355,26 +355,9 @@ func snapBack(o *app.OS, win *terminal.Window) {
 }
 
 func cancelRightClickResize(o *app.OS) {
-	idx := o.DraggedWindowIndex
-	o.Resizing = false
-	o.Dragging = false
-	o.InteractionMode = false
-	o.PendingResizes = make(map[string][2]int)
-	if idx >= 0 && idx < len(o.Windows) {
-		win := o.Windows[idx]
-		win.IsBeingManipulated = false
-		moved := win.X != o.PreResizeState.X || win.Y != o.PreResizeState.Y ||
-			win.Width != o.PreResizeState.Width || win.Height != o.PreResizeState.Height
-		if moved {
-			win.X, win.Y = o.PreResizeState.X, o.PreResizeState.Y
-			win.ResizeVisual(o.PreResizeState.Width, o.PreResizeState.Height)
-			win.MarkPositionDirty()
-			win.InvalidateCache()
-			if o.AutoTiling && !o.UseScrollingLayout {
-				o.TileAllWindows()
-			}
-		}
+	if o.CancelWindowResize() {
+		return
 	}
+	o.InteractionMode = false
 	o.DraggedWindowIndex = -1
-	o.ResizeStartX, o.ResizeStartY = 0, 0
 }
