@@ -6,6 +6,7 @@
 package phone
 
 import (
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -187,7 +188,8 @@ type App struct {
 	pending                     chan func()
 	stageKeys                   []string
 	stageFocus                  *Route
-	termFocus                   string
+	termFocus, lastTerm         string
+	frame                       uint64
 	focusTerm, typing, typeNext string
 	kbShown                     bool
 	flush                       bool
@@ -371,9 +373,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.snap = a.B.Snapshot()
 	lastFocus := a.stageFocus
-	if a.typing != a.termFocus && a.typing != a.focusTerm {
-		a.typing = ""
-	}
+	a.holdTerm()
 	if a.typeNext != "" {
 		a.typing, a.typeNext = a.typeNext, ""
 	}
@@ -493,6 +493,23 @@ func (a *App) regions(c *ui.Context, s *Style) {
 			}
 		})
 	})
+}
+
+func (a *App) holdTerm() {
+	a.frame++
+	top := a.top()
+	switch {
+	case a.termFocus != "":
+		a.lastTerm = a.termFocus
+	case top == nil || top.Kind != routeSession && top.Kind != routePane ||
+		!strings.HasPrefix(a.lastTerm, Route{Machine: top.Machine, Session: top.Session}.key()):
+		a.lastTerm = ""
+	case !a.kbShown:
+		a.typing = ""
+	}
+	if a.typing != a.lastTerm && a.typing != a.focusTerm {
+		a.typing = ""
+	}
 }
 
 func (a *App) keepFocus(was appui.Layout, focus *Route) {

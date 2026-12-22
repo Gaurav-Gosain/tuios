@@ -106,6 +106,54 @@ func TestScrollOnPaneKeepsTheKeyboardAway(t *testing.T) {
 	}
 }
 
+// TestRotationKeepsThePaneFocused: portrait draws one pane where landscape
+// draws tiles, so the terminal is another element. Text typed after the turn
+// must still reach the pane.
+func TestRotationKeepsThePaneFocused(t *testing.T) {
+	b, tt := tablet(t)
+	x, y := tile(t, tt, "two")
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frames(tt)
+	tt.SetSize(800, 1280)
+	frames(tt)
+	tt.Type("a")
+	b.want(t, "", "a", "")
+	tt.SetSize(1280, 800)
+	frames(tt)
+	tt.Type("b")
+	b.want(t, "", "ab", "")
+}
+
+// TestLayoutChangesKeepTheKeyboard: the open keyboard leaves less room, so the
+// tiles are laid out again. That and a turn must not close the keyboard.
+func TestLayoutChangesKeepTheKeyboard(t *testing.T) {
+	b, tt := tablet(t)
+	x, y := tile(t, tt, "two")
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frames(tt)
+	tt.SetInsets(0, 0, 300, 0)
+	frames(tt)
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("the keyboard closes as soon as it is open")
+	}
+	tt.SetSize(800, 1280)
+	frames(tt)
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("a turn closes the keyboard")
+	}
+	tt.Type("a")
+	b.want(t, "", "a", "")
+	tt.SetSize(1280, 800)
+	frames(tt)
+	if on, _ := tt.TextInputActive(); !on {
+		t.Fatal("the turn back closes the keyboard")
+	}
+	tt.Type("b")
+	b.want(t, "", "ab", "")
+}
+
 // TestKeyboardButtonTypesIntoTheChosenPane: with tiles, the Keyboard button
 // must open the keyboard for the chosen pane and not for the first one.
 func TestKeyboardButtonTypesIntoTheChosenPane(t *testing.T) {

@@ -222,6 +222,7 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 }
 
 type paneState struct {
+	drawn              uint64
 	flush              bool
 	keyText            string
 	hwKeys             bool
@@ -268,12 +269,16 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	if _, _, dragged := box.DragEnded(); clicked && !dragged && !ps.gestured {
 		a.openKeyboard(c, key)
 	}
-	if a.focusTerm == key {
+	focus := a.focusTerm == key || a.lastTerm == key && ps.drawn != a.frame-1
+	ps.drawn = a.frame
+	if focus {
 		a.focusTerm = ""
 		box.Focus()
 	}
-	if box.Focused() {
+	if focus || box.Focused() {
 		a.termFocus = key
+	} else if a.lastTerm == key {
+		a.lastTerm = ""
 	}
 	a.termGestures(box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
