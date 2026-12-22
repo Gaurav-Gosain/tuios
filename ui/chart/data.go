@@ -60,7 +60,7 @@ func (t Tile) Draw(f *ui.Frame, r cell.Rect) {
 	m := Mode(f)
 	if r.H >= TileHeight && d.Width(m) <= w {
 		s.grid = d.DrawTo(s.grid, m)
-		s.grid.Paint(f.Buf, x, r.Y+r.H-1-d.Rows(), s)
+		paintGrid(f.Buf, x, r.Y+r.H-1-d.Rows(), s.grid, s)
 		return
 	}
 	if r.H >= 3 {

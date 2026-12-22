@@ -15,6 +15,7 @@ package chart
 import (
 	"math"
 	"sync"
+	"unicode/utf8"
 
 	"tuios.dev/cell"
 	"tuios.dev/plot"
@@ -34,12 +35,56 @@ func Mode(f *ui.Frame) plot.Mode {
 // Draw paints g with its top left at x, y, on the frame's current ground.
 // Blank cells keep what is under them.
 func Draw(f *ui.Frame, x, y int, g *plot.Grid) {
-	if g == nil {
+	if g == nil || f == nil || f.Buf == nil {
 		return
 	}
 	s := stylerOf(f)
 	s.prepare()
-	g.Paint(f.Buf, x, y, s)
+	paintGrid(f.Buf, x, y, g, s)
+}
+
+func paintGrid(b *cell.Buffer, x, y int, g *plot.Grid, s *styler) {
+	if g == nil || b == nil || g.W <= 0 || g.H <= 0 {
+		return
+	}
+	tab := b.Tab
+	bw, bh := b.W, b.H
+	for gy := range g.H {
+		by := y + gy
+		if by < 0 || by >= bh {
+			continue
+		}
+		src := g.Cells[gy*g.W : (gy+1)*g.W]
+		for gx, c := range src {
+			if c.Width == 0 || (c.Text == "" && c.Bg == plot.None) {
+				continue
+			}
+			bx := x + gx
+			if bx < 0 || bx+int(c.Width) > bw {
+				continue
+			}
+			fg := c.Role
+			if fg == plot.None {
+				fg = plot.Fg
+			}
+			st := s.Style(fg, c.Bg, c.Bold)
+			out := cell.Cell{Rune: ' ', Style: st, Width: c.Width}
+			if c.Text == "" {
+				out.Width = 1
+			} else if len(c.Text) == 1 && c.Text[0] < utf8.RuneSelf {
+				out.Rune = uint32(c.Text[0])
+			} else {
+				r, n := utf8.DecodeRuneInString(c.Text)
+				if n == len(c.Text) && r != utf8.RuneError {
+					out.Rune = uint32(r)
+				} else {
+					out.Rune = tab.Cluster(c.Text)
+					out.Flags = cell.FlagCluster
+				}
+			}
+			b.Set(bx, by, out)
+		}
+	}
 }
 
 // Role is the plot role that draws tone t: Neutral is muted ink.
@@ -59,11 +104,16 @@ func Role(t ui.Tone) plot.Role {
 	return plot.Dim
 }
 
+var (
+	sparkEighths = [8]rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
+	sparkASCII   = [8]rune{'_', '.', '-', '~', '=', '+', '*', '#'}
+)
+
 // Sparkline draws the last w values in eighth blocks, one value a cell,
 // scaled from 0 so the largest value fills the cell, in tone. It is plot's
 // sparkline, so a chart and a kit row draw the same marks.
 func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
-	if w <= 0 {
+	if w <= 0 || len(values) == 0 || y < 0 || y >= f.Buf.H {
 		return
 	}
 	if len(values) > w {
@@ -71,15 +121,40 @@ func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
 	}
 	top := 0.0
 	for _, v := range values {
-		top = max(top, v)
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			top = max(top, v)
+		}
 	}
 	if top <= 0 {
 		top = 1
 	}
 	s := stylerOf(f)
 	s.prepare()
-	s.grid = plot.Sparkline{Values: values, Role: Role(tone), Max: top, Min: 0}.DrawTo(s.grid, w, 1, Mode(f))
-	s.grid.Paint(f.Buf, x, y, s)
+	st := s.Style(Role(tone), plot.None, false)
+	glyphs := &sparkEighths
+	if Mode(f) == plot.ASCII {
+		glyphs = &sparkASCII
+	}
+	b := f.Buf
+	bw := b.W
+	inv := 7.0 / top
+	for i, v := range values {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			continue
+		}
+		bx := x + i
+		if bx < 0 || bx >= bw {
+			continue
+		}
+		u := v * inv
+		if u < 0 {
+			u = 0
+		} else if u > 7 {
+			u = 7
+		}
+		k := int(math.Round(u))
+		b.Set(bx, y, cell.Cell{Rune: uint32(glyphs[k]), Style: st, Width: 1})
+	}
 }
 
 type key struct {
