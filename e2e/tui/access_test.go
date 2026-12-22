@@ -12,11 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// Requests for access (internal/session/access.go,
-// internal/app/access_dialog.go). A quiet message on the dock says who asks
-// for what, one key opens the dialog, and only a key pressed at a client
-// attached to this machine answers it.
-
 const accessNoticeKey = "ctrl+b j"
 
 func attachHome(t *testing.T, base string, cols, rows int) *tuitest.Terminal {

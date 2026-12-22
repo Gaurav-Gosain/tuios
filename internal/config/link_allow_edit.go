@@ -51,12 +51,11 @@ func SetLinkAllowInFile(path, name, word string, on bool) (map[string]HostConfig
 		return hosts, WriteNote{}, nil
 	}
 
-	note, restore, err := WriteNote{}, func() error { return nil }, error(nil)
+	change := addAllowTable
 	if exists {
-		note, restore, err = editAllow(path, key, allow)
-	} else {
-		note, restore, err = addAllowTable(path, key, allow)
+		change = editAllow
 	}
+	note, restore, err := change(path, key, allow)
 	if err != nil {
 		return nil, note, err
 	}
