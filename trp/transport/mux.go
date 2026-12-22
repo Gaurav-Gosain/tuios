@@ -193,11 +193,16 @@ func (m *muxConn) ping() {
 }
 
 func (m *muxConn) pong(payload []byte) {
-	seq := binary.BigEndian.Uint64(payload)
+	if next := m.notePong(binary.BigEndian.Uint64(payload)); next != 0 {
+		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, next))
+	}
+}
+
+func (m *muxConn) notePong(seq uint64) (next uint64) {
 	m.pingMu.Lock()
 	defer m.pingMu.Unlock()
 	if seq != m.pingSeq || m.pingAt.IsZero() {
-		return
+		return 0
 	}
 	sample := time.Since(m.pingAt)
 	m.pingAt = time.Time{}
@@ -213,8 +218,9 @@ func (m *muxConn) pong(payload []byte) {
 	if sample >= muxPingFloor && m.bulkWrote.Swap(false) {
 		m.pingSeq++
 		m.pingAt = time.Now()
-		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, m.pingSeq))
+		return m.pingSeq
 	}
+	return 0
 }
 
 func (m *muxConn) admit() {
