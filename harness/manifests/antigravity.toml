@@ -77,6 +77,7 @@ priority = 280
 kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 region   = "bottom_non_empty_lines(8)"
 all      = ["do you trust the contents of this project?", "yes, i trust this folder", "enter confirm"]
 
@@ -92,6 +93,7 @@ priority = 285
 kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 region   = "bottom_non_empty_lines(8)"
 all      = ["do you trust the contents of this project?", "enter confirm"]
 regex    = ['^\s*>\s*Yes, I trust this folder\s*$', '^\s*No, exit\s*$']
@@ -106,6 +108,7 @@ priority = 285
 kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 region   = "bottom_non_empty_lines(8)"
 all      = ["do you trust the contents of this project?", "enter confirm"]
 regex    = ['^\s*Yes, I trust this folder\s*$', '^\s*>\s*No, exit\s*$']
@@ -191,4 +194,9 @@ efforts         = ["none", "low", "medium", "high", "xhigh", "max"]
 permission_flag = "--mode"
 permissions     = ["accept-edits", "auto", "plan"]
 add_dir_flag    = "--add-dir"
+# The person's trust of a repository, passed for one launch. Measured on agy
+# 1.6.2: --settings holds for the session, settings.json is not written, and
+# trustedWorkspaces matches the exact folder. agy reads --settings one time.
+trust_args      = ["--settings", '{"trustedWorkspaces":["{path}"]}']
+trust_flag_once = true
 source          = "agy --help and agy models, Antigravity CLI 1.6.2"

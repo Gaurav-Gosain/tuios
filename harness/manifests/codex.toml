@@ -80,6 +80,7 @@ priority = 30
 kind     = "approval"
 message  = "Asks you to trust the directory."
 asks     = "startup"
+folder_trust = true
 regex    = ['(?i)(?:do\s+you\s+trust\s+the\s+contents\s+of\s+this\s+directory\?|trust\s+this\s+folder\?)']
 any      = ["press enter to continue", "enter continue · esc back", "1. yes", "1. trust and continue"]
 
@@ -91,6 +92,7 @@ priority = 31
 kind     = "approval"
 message  = "Asks you to trust the directory."
 asks     = "startup"
+folder_trust = true
 all      = ["trust this folder?", "enter continue · esc back"]
 regex    = ['^\s*›?\s*1\. Trust and continue\s*$']
 
@@ -342,4 +344,9 @@ permissions       = ["read-only", "workspace-write", "danger-full-access", "on-r
 permission_flags  = { on-request = "--ask-for-approval", never = "--ask-for-approval" }
 risky_permissions = ["danger-full-access", "never"]
 add_dir_flag      = "--add-dir"
+# The person's trust of a repository, passed for one launch. Measured on Codex
+# 0.179.0: the folder starts with no trust prompt, config.toml is not written,
+# and new hooks are still a prompt of their own. The dotted form,
+# projects."PATH".trust_level="trusted", ends Codex at once.
+trust_args        = ["-c", 'projects={"{path}"={trust_level="trusted"}}']
 source            = "codex --help and the local model catalog, codex-cli 0.179.0"

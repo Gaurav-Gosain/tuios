@@ -269,6 +269,10 @@ type ScreenRule struct {
 	// tool call. Empty says neither, and tuios then leaves the prompt to the
 	// person. Only a needs_input screen or title rule takes it.
 	Asks string `toml:"asks"`
+	// FolderTrust marks the start-up prompt that asks whether the harness may
+	// trust the folder it runs in, and nothing else: not its hooks, not an
+	// update. Its approve answer trusts the folder. It needs asks = "startup".
+	FolderTrust bool `toml:"folder_trust"`
 	// Show is what a peek shows of the prompt the rule reads. Empty shows the
 	// rule's region. "dialog" shows only the bordered dialog that holds the
 	// line the rule matched on, cut out of the screen drawn around it, for a
@@ -414,6 +418,9 @@ func (r *ScreenRule) check(block string, states map[string]struct{}, foldCase bo
 		}
 	default:
 		return errorf("unknown asks %q (%s or %s)", r.Asks, AsksStartup, AsksTool)
+	}
+	if r.FolderTrust && r.Asks != AsksStartup {
+		return errorf("folder_trust: only a rule with asks = %q takes it", AsksStartup)
 	}
 	if r.Show = strings.ToLower(strings.TrimSpace(r.Show)); r.Show != "" {
 		if r.Show != ShowDialog {

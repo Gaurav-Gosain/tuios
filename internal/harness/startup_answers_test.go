@@ -61,6 +61,9 @@ Antigravity CLI requires permission to read, edit, and execute files here.
 			if p.Asks != harness.AsksStartup || p.Kind != PromptKindApproval {
 				t.Fatalf("asks %q kind %q, want a start-up approval", p.Asks, p.Kind)
 			}
+			if want := !strings.Contains(c.name, "hooks"); p.FolderTrust != want {
+				t.Errorf("folder trust %v, want %v", p.FolderTrust, want)
+			}
 			if got := sent(t, p, ActionApprove, ""); got != c.approve {
 				t.Errorf("approve sends %s, want %s", got, c.approve)
 			}

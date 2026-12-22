@@ -82,6 +82,7 @@ state    = "needs_input"
 priority = 20
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 all      = ["Do you trust the files in this folder"]
 
 # Yes trusts the folder; No exits Claude Code, which is what denying means here.
@@ -111,6 +112,7 @@ priority = 27
 kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 all      = ["trust this repository?", "enter to confirm · esc to cancel"]
 regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this repository\s*$']
 
@@ -124,6 +126,7 @@ priority = 27
 kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
+folder_trust = true
 all      = ["trust this repository?", "enter to confirm · esc to cancel"]
 regex    = ['^\s*No, exit\s*$', '^\s*❯\s*Yes, I trust this repository\s*$']
 
@@ -496,6 +499,8 @@ permission_flag   = "--permission-mode"
 permissions       = ["manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]
 risky_permissions = ["bypassPermissions"]
 add_dir_flag      = "--add-dir"
+# No trust_args: Claude Code 2.1.355 has no flag that trusts a folder for one
+# launch. The folder_trust rules answer its prompt instead.
 # claude auth status prints JSON with "loggedIn": true when signed in. Only
 # the match is kept: the output also holds the account's email.
 signed_in_args    = ["auth", "status", "--json"]
