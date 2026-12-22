@@ -8,7 +8,7 @@
       },
       {
         "name": "window",
-        "description": "The pane, by window id or name."
+        "description": "Window id or name. Omit to target the focused window."
       }
     ],
     "returns": [

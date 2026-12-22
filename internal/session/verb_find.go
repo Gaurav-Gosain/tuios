@@ -411,7 +411,7 @@ func findVerbs() map[string]verbEntry {
 			link:  needList,
 			params: []verbParam{
 				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string", Required: true},
+				{Name: "window", Type: "string"},
 			},
 			returns: []verbParam{
 				{Name: "marks", Type: "[]object"},
