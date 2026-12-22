@@ -14,35 +14,37 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 type attentionRow struct {
-	ID              string           `json:"id"`
-	Kind            string           `json:"kind"`
-	Host            string           `json:"host"`
-	Session         string           `json:"session"`
-	Window          string           `json:"window"`
-	Workspace       int              `json:"workspace"`
-	Harness         string           `json:"harness"`
-	Name            string           `json:"name"`
-	Summary         string           `json:"summary"`
-	RiskyFlags      []string         `json:"risky_flags"`
-	Since           int64            `json:"since"`
-	Thread          uint64           `json:"thread"`
-	Count           int              `json:"count"`
-	Seen            int              `json:"seen"`
-	RequestID       string           `json:"request_id"`
-	Options         []string         `json:"options"`
-	Stale           bool             `json:"stale"`
-	SeenAt          int64            `json:"seen_at"`
-	HeldFor         string           `json:"held_for"`
-	HeldID          uint64           `json:"held_id"`
-	ForHost         string           `json:"for_host"`
-	SnoozedUntil    int64            `json:"snoozed_until"`
-	WithParentUntil int64            `json:"with_parent_until"`
-	LeadOffer       string           `json:"lead_offer"`
-	Parent          *session.PaneRef `json:"parent"`
+	ID              string              `json:"id"`
+	Kind            string              `json:"kind"`
+	Host            string              `json:"host"`
+	Session         string              `json:"session"`
+	Window          string              `json:"window"`
+	Workspace       int                 `json:"workspace"`
+	Harness         string              `json:"harness"`
+	Name            string              `json:"name"`
+	Summary         string              `json:"summary"`
+	RiskyFlags      []string            `json:"risky_flags"`
+	Since           int64               `json:"since"`
+	Thread          uint64              `json:"thread"`
+	Count           int                 `json:"count"`
+	Seen            int                 `json:"seen"`
+	RequestID       string              `json:"request_id"`
+	Options         []string            `json:"options"`
+	Stale           bool                `json:"stale"`
+	SeenAt          int64               `json:"seen_at"`
+	HeldFor         string              `json:"held_for"`
+	HeldID          uint64              `json:"held_id"`
+	ForHost         string              `json:"for_host"`
+	SnoozedUntil    int64               `json:"snoozed_until"`
+	WithParentUntil int64               `json:"with_parent_until"`
+	LeadOffer       string              `json:"lead_offer"`
+	TrustOffer      *session.TrustOffer `json:"trust_offer"`
+	Parent          *session.PaneRef    `json:"parent"`
 }
 
 const attentionHeldNote = "held: answer in the Inbox"
@@ -176,6 +178,9 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 			fmt.Fprintf(w, "  (%s; answer in the Inbox)", strings.Join(opts, ", "))
 		case it.RequestID != "":
 			fmt.Fprintf(w, "  (%s)", attentionHeldNote)
+		}
+		if it.TrustOffer != nil && it.TrustOffer.Repo != "" && it.Host == "" {
+			fmt.Fprintf(w, "  [trust every work folder of %s: tuios trusted-repos add %s]", plainLine(it.TrustOffer.Name), shquote.Word(plainLine(it.TrustOffer.Repo)))
 		}
 		if it.LeadOffer != "" && it.Parent != nil && it.Host == "" {
 			fmt.Fprintf(w, "  [let %s answer these: tuios set-lead-answers -w %s --allow startup --add]", plainLine(it.LeadOffer), shortWindowID(it.Parent.Window))

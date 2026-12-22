@@ -38,6 +38,11 @@ or an index can be taken again later. `ready` false means the worker stopped
 on a question of its own before your prompt, such as folder trust. The pane is
 kept for the person. Rule 1 applies.
 
+When the person trusts the repository (`tuios trusted-repos`, or `E` in the
+Inbox), a worker in its main checkout or in a git worktree of it does not ask. A
+clone still asks. You cannot add a repository. When many workers stop on folder
+trust, tell the person about that command.
+
 Tell the worker in its brief how to report to you, with your full id:
 
 ```sh

@@ -5932,6 +5932,32 @@ tuios set-lead-answers -s work -w lead --allow startup,tools
 tuios set-lead-answers -s work -w lead --allow none
 ```
 
+### `tuios trusted-repos`
+
+List the repositories that you trust for agents. A harness asks whether to trust
+a folder that is new to it. An agent that tuios starts in a trusted repository,
+or in a git worktree of it, does not ask. This holds for `start-agent`,
+`new-worktree` and `fan`, with Claude Code, Codex and Antigravity.
+
+- `tuios trusted-repos`: list them.
+- `tuios trusted-repos add [PATH]`: trust a repository. The path is any folder of
+  it. Without a path, it is the current folder.
+- `tuios trusted-repos remove [PATH]`: stop. A new agent asks again.
+- `--json`: print the result as JSON.
+
+The folder must belong to you, and no other user can write in it. A clone is a
+repository of its own. The harness still asks about new hooks and tool calls.
+See [Trusted repositories](AGENT_STATE.md#trusted-repositories).
+
+Run it in a terminal outside tuios. It is refused in every pane. In the Inbox,
+<kbd>E</kbd> on a trust prompt adds the repository and answers the prompt.
+
+```bash
+tuios trusted-repos add ~/src/app
+tuios trusted-repos
+tuios trusted-repos remove ~/src/app
+```
+
 ### `tuios pane-grants`
 
 Show what the pane this command runs in may do through tuios.
