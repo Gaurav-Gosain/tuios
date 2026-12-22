@@ -244,7 +244,11 @@ func (m *OS) inboxPeekHints(pk *session.PromptPeek) []overlay.Hint {
 	var hints []overlay.Hint
 	if pk.Offers(harness.ActionChoose) && len(pk.Options) > 0 {
 		key := strconv.Itoa(pk.Options[0].N)
-		if last := pk.Options[len(pk.Options)-1].N; last != pk.Options[0].N {
+		if pk.Options[len(pk.Options)-1].N-pk.Options[0].N+1 != len(pk.Options) {
+			for _, option := range pk.Options[1:] {
+				key += "," + strconv.Itoa(option.N)
+			}
+		} else if last := pk.Options[len(pk.Options)-1].N; last != pk.Options[0].N {
 			key += "-" + strconv.Itoa(min(last, 9))
 		}
 		hints = append(hints, overlay.Hint{Key: key, Label: "choose"})

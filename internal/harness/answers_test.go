@@ -14,7 +14,7 @@ var claudeApproval = []string{
 	"   rm -rf build",
 	" Do you want to proceed?",
 	" ❯ 1. Yes",
-	"   2. Yes, and don't ask again for rm commands in /src/app",
+	"   2. Yes, allow all edits during this session",
 	"   3. No, and tell Claude what to do differently (esc)",
 }
 
@@ -122,7 +122,7 @@ func TestCodexApprovalPressesItsPrintedShortcuts(t *testing.T) {
 		t.Errorf("the prompt's lines are %q", got)
 	}
 	for _, c := range []struct{ action, want string }{
-		{ActionApprove, `"y"`}, {ActionApproveAlways, `"a"`}, {ActionDeny, `"\x1b"`},
+		{ActionApprove, `"y"`}, {ActionDeny, `"\x1b"`},
 	} {
 		if got := sent(t, p, c.action, ""); got != c.want {
 			t.Errorf("%s sends %s, want %s", c.action, got, c.want)

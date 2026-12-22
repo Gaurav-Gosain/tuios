@@ -107,7 +107,7 @@ func (m *OS) inboxPanePrompt(it session.AttentionItem) *session.PromptPeek {
 
 func (m *OS) inboxQuestionOptions(it session.AttentionItem) []harness.Option {
 	pk := m.inboxPanePrompt(it)
-	if pk == nil || !pk.Found || it.Kind != session.AttentionQuestion || !pk.Offers(harness.ActionChoose) {
+	if pk == nil || !pk.Found || (it.Kind != session.AttentionQuestion && pk.Kind != harness.PromptKindQuestion) || !pk.Offers(harness.ActionChoose) {
 		return nil
 	}
 	return pk.Options
@@ -142,7 +142,7 @@ func (m *OS) inboxQuestionChoose(it session.AttentionItem, n int) (tea.Cmd, bool
 }
 
 func directMenu(pk *session.PromptPeek) bool {
-	return pk != nil && pk.Found && pk.Harness == "antigravity" && (pk.Offers(harness.ActionText) || pk.Offers(harness.ActionSkip))
+	return pk != nil && pk.Found && (pk.Offers(harness.ActionSkip) || pk.Harness == "antigravity" && pk.Offers(harness.ActionText))
 }
 
 func (m *OS) inboxMenuKey(it session.AttentionItem, key string) (tea.Cmd, bool) {

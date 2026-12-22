@@ -7,9 +7,11 @@ import (
 )
 
 type agentMenu struct {
-	subject    string
-	beforeText []byte
-	editing    bool
+	subject                             string
+	moveApprove, moveChoice, moveSubmit string
+	submit                              int
+	beforeText                          []byte
+	editing                             bool
 }
 
 func (p Prompt) SameMenu(other Prompt) bool {

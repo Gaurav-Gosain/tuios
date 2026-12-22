@@ -1,0 +1,12 @@
+# harness: codex
+# want: needs_input
+# how: measured on codex 0.179.0 with a local test provider.
+---
+  Question 2/2 (1 unanswered)
+  Which size?
+
+  › 1. Small              Use small
+    2. Large              Use large
+    3. None of the above  Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit all | ←/→ to navigate questions | esc to interrupt

@@ -49,13 +49,8 @@ asks     = "tool"
 region   = "bottom_non_empty_lines(3)"
 any      = ["press enter to confirm or esc to cancel", "enter to submit answer", "enter to submit all", "allow command?"]
 
-# Codex prints each option's own shortcut after its label, "(y)", "(a)" and
-# "(esc)", and those are the keys pressed here. Each is bound to the label it
-# belongs to, so a question form that shares this footer offers deny and
-# nothing else.
 [screen.rule.answers]
-approve        = { option = "yes", keys = ["y"] }
-approve_always = { option = "yes, and don't ask again", keys = ["a"] }
+approve = { option = "yes, proceed (y)", keys = ["y"] }
 deny           = { keys = ["esc"] }
 
 # Trusting a directory, asked once when Codex starts somewhere new.
@@ -83,6 +78,9 @@ asks     = "startup"
 folder_trust = true
 regex    = ['(?i)(?:do\s+you\s+trust\s+the\s+contents\s+of\s+this\s+directory\?|trust\s+this\s+folder\?)']
 any      = ["press enter to continue", "enter continue · esc back", "1. yes", "1. trust and continue"]
+
+[screen.rule.answers]
+deny = { option = "no, quit", keys = ["2"] }
 
 # The newer form again, above the rule before, to answer it. Measured on
 # Codex 0.179.0: a digit only moves the cursor here, and enter confirms.
@@ -140,6 +138,9 @@ asks     = "startup"
 all      = ["update available!", "update now"]
 regex    = ['Skip\s+until\s+next\s+version', 'Press enter to continue\s*\z']
 
+[screen.rule.answers]
+skip = { keys = ["esc"] }
+
 # The update chooser of Codex 0.159 and later, which has a different heading
 # and footer. The passive update notice in the history has neither footer.
 #
@@ -155,6 +156,9 @@ message  = "Offers an update and waits."
 asks     = "startup"
 regex    = ['(?i)^\s*update\s+available\s+·', '(?i)enter\s+continue\s+·\s+esc\s+skip\s*\z']
 
+[screen.rule.answers]
+skip = { keys = ["esc"] }
+
 # The file mention popup, which takes keys until a choice or esc. herdr reads
 # it below the prompt marker; here the three tab names are enough.
 #
@@ -165,7 +169,10 @@ priority = 30
 kind     = "question"
 message  = "Waits for a mention choice."
 region   = "bottom_non_empty_lines(8)"
-all      = ["all results", "filesystem only", "plugins"]
+any_of = [{ all = ["all results", "filesystem only", "plugins"] }, { all = ["enter/tab insert · esc close · ↑/↓ select · ←/→ filter"] }]
+
+[screen.rule.answers]
+skip = { keys = ["esc"] }
 
 # A turn in progress: the status line above the composer carries an elapsed
 # timer and the interrupt hint.
@@ -210,6 +217,31 @@ regex     = ['^[›»](?:\s|$)']
 any       = ["? for shortcuts", "context left"]
 not       = ["to interrupt"]
 not_regex = ['^[›»]\s*[0-9]+\.']
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "Waits for an answer."
+region = "bottom_non_empty_lines(3)"
+all = ["tab to add notes | enter to submit"]
+any = ["enter to submit answer", "enter to submit all"]
+
+[screen.rule.answers]
+choose = "digit"
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "approval"
+message = "Asks whether to implement the plan."
+all = ["Implement this plan?", "Yes, implement this plan", "No, stay in Plan mode"]
+regex = ['enter select · esc back\s*\z']
+
+[screen.rule.answers]
+choose = "digit"
+deny = { option = "no, stay in plan mode" }
 
 # Codex writes "Action Required" into the window title when it is waiting on a
 # person, and a braille spinner while a turn runs.

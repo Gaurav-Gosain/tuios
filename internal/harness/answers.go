@@ -96,6 +96,7 @@ func (p *Prompt) sampleValue(action string) string {
 // are, or Text to paste and submit as a prompt. Exactly one is set. Sent says
 // in words what was pressed, for the caller and the log.
 type Reply struct {
+	Move       []byte
 	BeforeText []byte
 	Keys       []byte
 	Text       string
@@ -124,7 +125,11 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 		if ans == nil {
 			return Reply{}, ErrNoAnswer{"this prompt has no " + action + " answer"}
 		}
-		return p.resolveAnswer(action, ans)
+		reply, err := p.resolveAnswer(action, ans)
+		if action == ActionApprove && p.menu != nil {
+			reply.Move = []byte(p.menu.moveApprove)
+		}
+		return reply, err
 	case ActionChoose:
 		if a.Choose != ChooseDigit {
 			return Reply{}, ErrNoAnswer{"this prompt takes no numbered choice"}
@@ -135,7 +140,16 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 		}
 		for _, o := range p.Options {
 			if o.N == n {
-				return Reply{Keys: []byte(strconv.Itoa(n)), Sent: strconv.Itoa(n)}, nil
+				reply := Reply{Keys: []byte(strconv.Itoa(n)), Sent: strconv.Itoa(n)}
+				if p.menu != nil {
+					reply.Move = []byte(p.menu.moveChoice)
+					if n == p.menu.submit {
+						reply.Move = []byte(p.menu.moveSubmit)
+						reply.Keys = []byte("\r")
+						reply.Sent = "enter"
+					}
+				}
+				return reply, nil
 			}
 		}
 		if len(p.Options) == 0 {
@@ -224,9 +238,7 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		Options:     options,
 		answers:     answers,
 	}
-	if m.ID == "antigravity" && !rl.FolderTrust && p.Answerable() {
-		p.readAntigravityMenu(context, first)
-	}
+	p.readDialog(m.ID, context, first)
 	return p, true
 }
 

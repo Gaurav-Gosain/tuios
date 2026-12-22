@@ -375,7 +375,7 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	m.Inbox.approvals.question = inboxQuestionView{}
 	m.Inbox.Peek = nil
 	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
-	if directMenu(p.Peek) {
+	if directMenu(p.Peek) || msg.Res.SettledBy == "prompt" {
 		return m.InboxQuestionFetch()
 	}
 	return nil

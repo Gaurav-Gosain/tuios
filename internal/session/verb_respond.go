@@ -437,6 +437,25 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if pty == nil {
 		return nil, hintedVerbError(ErrVerbPTYNotFound, "the pane's shell has exited", nil)
 	}
+	if len(reply.Move) > 0 {
+		if _, err := pty.Write(reply.Move); err != nil {
+			return nil, promptWriteError(err)
+		}
+		deadline := time.Now().Add(min(wait, 2*time.Second))
+		for {
+			current, err := d.readPrompt(sess, w.ID, true)
+			if err == nil && look.prompt.SameMenu(current.prompt) {
+				next, e := current.prompt.Resolve(p.Action, p.Value)
+				if e == nil && len(next.Move) == 0 && slices.Equal(next.Keys, reply.Keys) {
+					break
+				}
+			}
+			if time.Now().After(deadline) || d.ctx.Err() != nil {
+				return nil, hintedVerbError(ErrVerbTimeout, "The selection did not change. Open the pane to answer.", nil)
+			}
+			time.Sleep(respondPoll)
+		}
+	}
 	hidden := 0
 	if reply.Text != "" {
 		reply.Text, hidden = invisible.StripHidden(reply.Text)

@@ -62,15 +62,9 @@ asks     = "tool"
 all      = ["Do you want"]
 any      = ["1. Yes", "❯ 1."]
 
-# How the menu is answered without attaching: the menu takes the digit of an
-# option, and esc is its "No, and tell Claude what to do differently". Each
-# answer is bound to a label, so approve_always is offered only while an option
-# starting "Yes, " (don't ask again, allow all edits this session) is on the
-# screen: on a menu with only Yes and No it is not offered at all, rather than
-# pressing 2 for No.
 [screen.rule.answers]
 approve        = { option = "yes" }
-approve_always = { option = "yes, " }
+approve_always = { option = "yes, allow all edits during this session" }
 deny           = { keys = ["esc"] }
 choose         = "digit"
 
@@ -279,6 +273,8 @@ message  = "An MCP server asks for your input."
 all      = ["esc to cancel", "requests your input"]
 regex    = ['^\s*MCP server ["\x{201C}].+["\x{201D}] requests your input\s*$']
 any_of   = [ { regex = ['^\s*\x{276F}?\s*Accept\b'] }, { regex = ['^\s*\x{276F}?\s*Decline\b'] } ]
+[screen.rule.answers]
+deny = { keys = ["esc"] }
 
 # Older blocking prompts that carry one of these phrases. An empty prompt line
 # at the bottom means the prompt was answered and the agent is back at rest.
@@ -290,6 +286,42 @@ priority  = 7
 message   = "Waits for your answer on the screen."
 any       = ["waiting for permission", "do you want to allow this connection?", "tab to amend", "ctrl+e to explain", "review your answers", "skip interview and plan immediately"]
 not_regex = ['^\s*❯\s*$']
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Waits for your answer."
+region = "bottom_non_empty_lines(1)"
+regex = ['^\s*↑/↓ to navigate · (?:←/→ to switch · |← to go back · )?(?:enter to (?:select|submit|confirm)|space to toggle) · (?:ctrl\+g to edit in [^·]+ · )?esc to cancel\s*$']
+
+[screen.rule.answers]
+choose = "digit"
+text = true
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "approval"
+message = "Asks whether to exit plan mode."
+all = ["Exit plan mode?", "Claude wants to exit plan mode", "1. yes, and switch to default (ask each time) for this session", "2. no"]
+regex = ['enter to confirm · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { option = "yes, and switch to default" }
+deny = { option = "no" }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "An MCP server asks for your input."
+regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*(?:❯ Accept +Decline|Accept +❯ Decline)\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny = { keys = ["esc"] }
 
 # /btw, the side-question overlay: it runs a turn of its own until closed.
 [[screen.rule]]

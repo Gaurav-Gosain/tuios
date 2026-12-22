@@ -233,3 +233,17 @@ func TestInboxUnanswerablePromptOpensPane(t *testing.T) {
 		t.Fatal("the pane did not open")
 	}
 }
+
+func TestInboxDialogChoices(t *testing.T) {
+	pk := claudePeek("test")
+	pk.Options = []harness.Option{{N: 1, Label: "Yes"}, {N: 4, Label: "No"}}
+	m := peekOS(t, &fakeDaemon{})
+	if hints := m.inboxPeekHints(&pk); len(hints) == 0 || hints[0].Key != "1,4" {
+		t.Fatalf("hints include hidden settings: %v", hints)
+	}
+	pk.Harness = "codex"
+	pk.Actions = []string{harness.ActionSkip}
+	if !directMenu(&pk) {
+		t.Fatal("the skip key would send deny")
+	}
+}

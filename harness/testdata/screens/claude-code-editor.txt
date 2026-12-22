@@ -1,0 +1,16 @@
+# harness: claude-code
+# want: needs_input
+# how: measured on claude-code 2.1.355 with a local test provider.
+---
+  Ask · Color
+
+  Which color?
+    1. Blue
+       Use blue
+    2. Green
+       Use green
+    3. Red
+       Use red
+  ❯ 4. Type something else
+
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in VS Code · esc to cancel

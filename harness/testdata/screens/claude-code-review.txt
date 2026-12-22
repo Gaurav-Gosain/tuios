@@ -1,0 +1,13 @@
+# harness: claude-code
+# want: needs_input
+# how: measured on claude-code 2.1.355 with a local test provider.
+---
+  Ask  Color ✔   Size ✔   Submit
+
+  Color:  Green
+  Size:   Small
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
