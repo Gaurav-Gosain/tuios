@@ -270,9 +270,14 @@ func (t *GhosttyTerminal) ClearScrollback() {
 }
 
 func (t *GhosttyTerminal) setHistoryCapacityLocked(width int) {
-	capacity := uint(ghosttyHistoryCapacity(t.scrollbackMax, width))
+	n := ghosttyHistoryCapacity(t.scrollbackMax, width)
+	if n == t.historyCapacity {
+		return
+	}
+	t.historyCapacity = n
+	capacity := uint(n)
 	_ = t.term.SetScrollbackMaxLines(&capacity)
-	t.historyBatch = int(capacity) / 6
+	t.historyBatch = n / 6
 }
 
 func (t *GhosttyTerminal) SetScrollbackMaxLines(maxLines int) {

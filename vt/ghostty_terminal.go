@@ -5,6 +5,7 @@ package vt
 import (
 	"image/color"
 	"io"
+	"math/bits"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,6 +59,7 @@ type GhosttyTerminal struct {
 	historyFirst       *gh.TrackedGridRef
 	anchorRow          int
 	historyBatch       int
+	historyCapacity    int
 	scrollsPending     int
 	modesDirty         bool
 	altHistory         *gh.Terminal
@@ -140,7 +142,8 @@ func ghosttyHistoryBytes(lines int) uint {
 
 func ghosttyHistoryCapacity(lines, width int) int {
 	const pageCells = 1 << 16
-	return lines + max(512, 2*pageCells/width)
+	step := 1 << (bits.Len(uint(max(1, width))) - 1)
+	return lines + max(512, 2*pageCells/step)
 }
 
 // NewGhosttyTerminal creates a libghostty-backed terminal with the default
@@ -168,6 +171,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 		cellH:           defaultCellHeight,
 		scrollbackMax:   maxLines,
 		historyBatch:    capacity / 6,
+		historyCapacity: capacity,
 		styleCache:      make(map[uint16]uv.Style),
 		scrollCache:     make(map[int]uv.Line),
 		charsetIDs:      defaultCharsetIDs,
@@ -459,7 +463,7 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	}
 	t.flushRestoreLocked()
 	marks, refs := t.trackMarksLocked()
-	main := !t.activeAltLiveLocked()
+	main := (t.mainSbLen > 0 || t.historyStart > 0) && !t.activeAltLiveLocked()
 	t.releaseAnchorLocked()
 	if main {
 		t.trackHistoryStartLocked()
