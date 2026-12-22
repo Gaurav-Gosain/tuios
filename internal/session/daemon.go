@@ -1833,9 +1833,9 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgHello:
 		return d.handleHello(cs, msg)
 	case MsgAttach:
-		return d.handleAttach(cs, msg)
+		return d.afterIntents(cs, msg, d.handleAttach)
 	case MsgDetach:
-		return d.handleDetach(cs, msg)
+		return d.afterIntents(cs, msg, d.handleDetach)
 	case MsgNew:
 		return d.handleNew(cs, msg)
 	case MsgList:
