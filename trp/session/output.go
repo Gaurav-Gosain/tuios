@@ -257,6 +257,9 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 	w := frame.NewWriter(st)
 	buf := make([]byte, 0, outputChunk)
 	data, at, refs, ready := s.Ring.readRefs(buf, s.Seq, 0)
+	if at != s.Seq && len(s.Replay) > 0 {
+		return ErrOutputOverrun
+	}
 	hdr := PaneOutputHeader{Pane: s.Pane, Seq: at, Gap: at != s.Seq}
 	if at == s.Seq && len(s.Replay) <= frame.MaxSize-len(s.Pane)-32 {
 		hdr.Replay = s.Replay
