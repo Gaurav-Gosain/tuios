@@ -149,6 +149,25 @@ func TestPacerForgetsTheQueueOfAnotherFlow(t *testing.T) {
 	}
 }
 
+// Noise lets a copy keep a longer queue. When the jitter ends, the queue must
+// get short again.
+func TestPacerForgetsTheJitter(t *testing.T) {
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(40, 20*ms, 200*ms)
+		l.jitter = 16 * ms
+		c := newSimConn(l, false)
+		simCopy(ctx, &simStream{c: c}, NewPacer(c.RTTStats), 64<<10)
+		time.Sleep(20 * time.Second)
+		l.set(func() { l.jitter = 0 })
+		time.Sleep(20 * time.Second)
+		r := simMeasure(l, 20*time.Second, c)
+		t.Logf("%.0f%% of the link, a wait of %v at p95", 100*r.share, r.wait95)
+		if r.share < 0.8 || r.wait95 > 12*ms {
+			t.Errorf("after the jitter the copy carries %.0f%% and a keystroke waits %v", 100*r.share, r.wait95)
+		}
+	})
+}
+
 // Every stream of a connection gets the same share, also a stream of small
 // writes beside large ones. With one token bucket that all of them poll, the
 // small writes took every token.
@@ -200,9 +219,11 @@ func TestPacerStalledReaderHoldsNothing(t *testing.T) {
 		stop()
 		time.Sleep(time.Second)
 		before := p.Stats().Rate
-		l.set(func() { l.base += 30 * ms })
 		replies := PaceStream(&simStream{c: c}, p)
-		for range 250 {
+		for i := range 400 {
+			if i%8 == 0 {
+				l.set(func() { l.base += time.Duration(1-2*(i/8%2)) * 60 * ms })
+			}
 			_, _ = replies.Write(make([]byte, 20))
 			time.Sleep(20 * ms)
 		}
@@ -214,6 +235,7 @@ func TestPacerStalledReaderHoldsNothing(t *testing.T) {
 }
 
 // A suspended laptop and a clock that jumps must cost a moment, not the copy.
+// The pacer must still see that the link got slower.
 func TestPacerSurvivesClockJumps(t *testing.T) {
 	for _, jump := range []time.Duration{-10 * time.Second, 10 * time.Second, time.Hour} {
 		t.Run(jump.String(), func(t *testing.T) {
@@ -229,6 +251,8 @@ func TestPacerSurvivesClockJumps(t *testing.T) {
 					ahead.Add(int64(jump))
 					time.Sleep(130 * ms)
 				}
+				l.set(func() { l.rate /= 4 })
+				time.Sleep(2 * time.Second)
 				r := simMeasure(l, 5*time.Second, c)
 				t.Logf("%.0f%% of the link, a wait of %v at p95", 100*r.share, r.wait95)
 				if r.share < 0.7 || r.wait95 > 25*ms {
@@ -248,14 +272,22 @@ func TestPacerStallKeepsStartup(t *testing.T) {
 		p := NewPacer(c.RTTStats)
 		simCopy(ctx, &simStream{c: c}, p, 64<<10)
 		time.Sleep(150 * ms)
-		l.set(func() { l.base += 20 * ms })
-		for range 150 {
-			p.mu.Lock()
-			p.round.late = 20 * ms
-			p.mu.Unlock()
-			time.Sleep(ms)
+		for range 3 {
+			l.set(func() { l.base += 20 * ms })
+			for range 80 {
+				p.mu.Lock()
+				p.round.late = 20 * ms
+				p.mu.Unlock()
+				time.Sleep(ms)
+			}
+			l.set(func() { l.base -= 20 * ms })
+			for range 80 {
+				p.mu.Lock()
+				p.round.late = 20 * ms
+				p.mu.Unlock()
+				time.Sleep(ms)
+			}
 		}
-		l.set(func() { l.base -= 20 * ms })
 		if !p.Stats().Startup {
 			t.Error("a busy CPU ended startup on a link with no queue")
 		}
