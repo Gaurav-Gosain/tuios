@@ -12,8 +12,9 @@ import (
 // TestCockpitImageViewZooms opens the agents view's image view on a thread's
 // image card, on a kitty host, and zooms and moves the picture as quick look
 // does: the wheel zooms around the pointer, a drag and h, j, k and l move the
-// zoomed picture, + zooms in past the fit, and 0 fits it again. A zoom or a
-// move step sends no picture, only a placement.
+// zoomed picture, + zooms in past the fit, and 0 fits it again. The first
+// zoom step sends a copy of the picture with a transparent margin, so its
+// edges can be inside a cell. Every other step sends only a placement.
 //
 // The two paths each have a subtest. With kitty placements the part in view
 // is a source rect of one placement. With Unicode placeholders it is the
@@ -42,16 +43,22 @@ func TestCockpitImageViewZooms(t *testing.T) {
 		mark := len(host.String())
 		wheelZoom(t, term, cx, cy, 3)
 		var crop quickLookCrop
+		var pw, ph int
 		if err := term.WaitFor(func(tuitest.Screen) bool {
 			crop = lastQuickLookCrop(host.String()[mark:])
-			return crop.ok && crop.id == id && crop.w < fit.imgW
+			pw, ph = pictureSize([]byte(host.String()), crop.id)
+			return crop.ok && crop.id != id && crop.w < pw
 		}, uiTimeout); err != nil {
-			t.Fatalf("ASSERTION: the zoom placed no part of the picture: last %+v: %v", crop, err)
+			t.Fatalf("ASSERTION: the zoom placed no part of a copy with a margin: last %+v: %v", crop, err)
 		}
-		if mx, my := crop.x+crop.w/2, crop.y+crop.h/2; abs(mx-fit.imgW/2) > fit.imgW/20 || abs(my-fit.imgH/2) > fit.imgH/20 {
+		if mx, my := crop.x+crop.w/2, crop.y+crop.h/2; abs(mx-pw/2) > pw/20 || abs(my-ph/2) > ph/20 {
 			t.Errorf("ASSERTION: the zoom moved the point under the pointer: the rect %+v has its middle at %d,%d, want about %d,%d",
-				crop, mx, my, fit.imgW/2, fit.imgH/2)
+				crop, mx, my, pw/2, ph/2)
 		}
+		if n := strings.Count(host.String()[mark:], "a=t,"); n != 1 {
+			t.Errorf("ASSERTION: three zoom steps sent %d pictures, want the copy with a margin once", n)
+		}
+		mark, id = len(host.String()), crop.id
 		saveCockpitFrames(t, term, "image-view-zoom", hostPictures(t, []byte(host.String()))...)
 
 		mouseDrag(t, term, cx, cy, cx-8, cy-4, tuitest.MouseLeft, 0)

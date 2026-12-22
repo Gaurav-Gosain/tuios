@@ -225,7 +225,7 @@ func appendPreviewPlace(buf []byte, at previewID, pl previewPlacement, pw, ph in
 	if pl.crop.Empty() || pw <= 0 || ph <= 0 {
 		return appendKittyPlaceRows(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.skip, pl.key.rows, pw, ph)
 	}
-	return appendKittyPlaceSrc(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, quickLookCropRect(pl.crop, pw, ph))
+	return appendKittyPlaceSrc(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.crop)
 }
 
 func appendPictureTransmit(buf []byte, id uint32, pic *previewPicture) []byte {

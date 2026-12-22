@@ -26,6 +26,8 @@ type picZoom struct {
 	kit.Zoom
 	held   previewKey
 	heldOK bool
+
+	atX, atY float64
 }
 
 type quickLookZoom struct {
@@ -83,14 +85,6 @@ func quickLookSetBase(res *quickLookResult) {
 	}
 }
 
-func quickLookCropRect(c image.Rectangle, w, h int) image.Rectangle {
-	u := int64(kit.ZoomCropUnit)
-	x0, y0 := int(int64(c.Min.X)*int64(w)/u), int(int64(c.Min.Y)*int64(h)/u)
-	x1, y1 := int((int64(c.Max.X)*int64(w)+u-1)/u), int((int64(c.Max.Y)*int64(h)+u-1)/u)
-	x0, y0 = max(min(x0, w-1), 0), max(min(y0, h-1), 0)
-	return image.Rect(x0, y0, max(min(x1, w), x0+1), max(min(y1, h), y0+1))
-}
-
 func (m *OS) quickLookCell() (cw, ch int) {
 	cw, ch = m.hostCellSize()
 	if cw <= 0 || ch <= 0 {
@@ -130,11 +124,32 @@ func (m *OS) quickLookZoomGeomNow() (quickLookZoomGeom, bool) {
 
 func (g quickLookZoomGeom) view(s, ox, oy float64) (v quickLookZoomView, cx, cy float64) {
 	kv := g.View(s, ox, oy)
-	return quickLookZoomView{x: 1 + kv.X, y: 1 + kv.Y, cols: kv.Cols, rows: kv.Rows, crop: kv.Crop}, kv.SrcX, kv.SrcY
+	return quickLookZoomView{x: 1 + kv.X, y: 1 + kv.Y, cols: kv.Cols, rows: kv.Rows}, kv.SrcX, kv.SrcY
+}
+
+func (g quickLookZoomGeom) place(z *picZoom, pic *previewPicture) quickLookZoomView {
+	if pic == nil || pic.w <= 0 || pic.h <= 0 {
+		v, _, _ := g.view(z.Scale, z.X, z.Y)
+		return v
+	}
+	p := g.Place(&z.Zoom, kit.ZoomCopy{W: pic.w, H: pic.h, Margin: pic.margin}, z.atX, z.atY)
+	return quickLookZoomView{x: 1 + p.X, y: 1 + p.Y, cols: p.Cols, rows: p.Rows, crop: p.Src}
+}
+
+func (g quickLookZoomGeom) wheel(z *picZoom, bx, by float64, up bool) bool {
+	s, _, _ := g.Now(&z.Zoom)
+	if up {
+		s *= kit.ZoomWheel
+	} else {
+		s /= kit.ZoomWheel
+	}
+	z.atX, z.atY = bx, by
+	return g.ZoomAt(&z.Zoom, s, bx, by)
 }
 
 func (g quickLookZoomGeom) act(z *picZoom, act string) (ok, fit bool) {
 	ax, ay := g.Center(&z.Zoom)
+	z.atX, z.atY = float64(g.Cols*g.CellW)/2, float64(g.Rows*g.CellH)/2
 	dx, dy := 0.0, 0.0
 	switch act {
 	case "line_down":
@@ -205,12 +220,12 @@ func (m *OS) QuickLookPan(act string) bool {
 	return m.quickLook.zoom.Scale > 0 && m.QuickLookZoom(act)
 }
 
-func (m *OS) quickLookOnPicture(g quickLookZoomGeom, x, y int) (ax, ay float64, ok bool) {
+func (m *OS) quickLookOnPicture(g quickLookZoomGeom, x, y int) (bx, by float64, ok bool) {
 	pic := m.quickLook.pic
 	if !pic.ok || x < pic.x || x >= pic.x+pic.cols || y < pic.y || y >= pic.y+pic.rows {
 		return 0, 0, false
 	}
-	return (float64(x-pic.x) + 0.5) * float64(g.CellW), (float64(y-pic.y) + 0.5) * float64(g.CellH), true
+	return (float64(x-pic.x+pic.inX) + 0.5) * float64(g.CellW), (float64(y-pic.y+pic.inY) + 0.5) * float64(g.CellH), true
 }
 
 func (m *OS) quickLookZoomWheel(x, y int, up bool) bool {
@@ -218,12 +233,12 @@ func (m *OS) quickLookZoomWheel(x, y int, up bool) bool {
 	if !ok {
 		return false
 	}
-	ax, ay, on := m.quickLookOnPicture(g, x, y)
+	bx, by, on := m.quickLookOnPicture(g, x, y)
 	if !on {
 		return false
 	}
 	ql := &m.quickLook
-	if !g.Wheel(&ql.zoom.Zoom, ax, ay, up) {
+	if !g.wheel(&ql.zoom.picZoom, bx, by, up) {
 		m.quickLookZoomFit()
 		return true
 	}
@@ -290,13 +305,20 @@ func quickLookZoomKey(g quickLookZoomGeom, s float64, img *composer.Image, cols,
 	return k
 }
 
-func (m *OS) quickLookZoomPic(img *composer.Image, cols, rows int, v quickLookZoomView) quickLookPic {
+func (m *OS) quickLookZoomPic(g quickLookZoomGeom, r *quickLookResult, cols, rows int) quickLookPic {
 	z := &m.quickLook.zoom
-	k := pixelsKey(img, cols, rows)
+	k := pixelsKey(r.img, cols, rows)
 	if z.heldOK && z.held.sum == k.sum {
 		k = z.held
 	}
-	return quickLookPic{ok: true, key: k, x: v.x, y: v.y, cols: v.cols, rows: v.rows, crop: v.crop}
+	pic := m.quickLookKeepShown(r, quickLookPic{ok: true, key: k})
+	p := m.replyPreviewer()
+	p.mu.Lock()
+	v := g.place(&z.picZoom, p.pics[pic.key])
+	p.mu.Unlock()
+	pic.x, pic.y, pic.cols, pic.rows, pic.crop = v.x, v.y, v.cols, v.rows, v.crop
+	pic.inX, pic.inY = v.x-1, v.y-1
+	return pic
 }
 
 type quickLookShown struct {
@@ -332,6 +354,7 @@ func (m *OS) quickLookZoomPrepare(innerW, bodyH int) tea.Cmd {
 	r := ql.res
 	_, _, cols, rows := m.quickLookPicBox(r.img, innerW, bodyH)
 	want := quickLookZoomKey(g, ql.zoom.Scale, r.img, cols, rows)
+	want.edged = true
 	p := m.replyPreviewer()
 	p.mu.Lock()
 	if pic := p.pics[want]; pic != nil && len(pic.png) > 0 {

@@ -228,6 +228,7 @@ type quickLookPic struct {
 	x, y       int
 	cols, rows int
 	crop       image.Rectangle
+	inX, inY   int
 }
 
 type quickLookMDKey struct {
@@ -1270,12 +1271,10 @@ func (m *OS) drawQuickLookPicture(c *ckCanvas, l ckLook, r *quickLookResult, w, 
 	}
 	if m.quickLook.zoom.Scale > 0 {
 		if g, ok := m.quickLookZoomGeomAt(w, h); ok {
-			z := &m.quickLook.zoom
-			v, _, _ := g.view(z.Scale, z.X, z.Y)
-			return m.quickLookKeepShown(r, m.quickLookZoomPic(r.img, cols, rows, v))
+			return m.quickLookZoomPic(g, r, cols, rows)
 		}
 	}
-	return m.quickLookKeepShown(r, quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows})
+	return m.quickLookKeepShown(r, quickLookPic{ok: true, key: m.quickLookPixelsKey(r.img, cols, rows), x: x, y: y, cols: cols, rows: rows, inX: x - 1, inY: y - 1})
 }
 
 func quickLookMeta(r *quickLookResult) string {
