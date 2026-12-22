@@ -297,6 +297,31 @@ func TestReviewDiffOfAFolder(t *testing.T) {
 	}
 }
 
+// TestReviewDiffOfAFolderKeepsToTheConnectionsScope: a connection restricted
+// to its own session may not name a folder, whether its own pane has admin or
+// not. One restricted to read only, with every session in reach, still may.
+func TestReviewDiffOfAFolderKeepsToTheConnectionsScope(t *testing.T) {
+	d, sp, a1, _, b1 := scopeFixture(t)
+	repo := testutil.GitRepo(t)
+	writeIn(t, repo, "other.go", "old\n")
+	testutil.Git(t, repo, "add", ".")
+	testutil.Git(t, repo, "commit", "-q", "-m", "base")
+	writeIn(t, repo, "other.go", "OTHER\n")
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	params := map[string]any{"dir": repo, "uncommitted": true}
+
+	own := dialVerb(t, sp)
+	restrict(t, own, map[string]any{"scope": "own", "read_only": true})
+	wantForbidden(t, "a pane of another session", callP(own, t, "review-diff", map[string]any{"session": "b", "window": b1}))
+	wantForbidden(t, "a folder of another repository", callP(own, t, "review-diff", params))
+
+	all := dialVerb(t, sp)
+	restrict(t, all, map[string]any{"scope": "all", "read_only": true})
+	if files, _ := result(t, callP(all, t, "review-diff", params))["files"].([]any); len(files) != 1 {
+		t.Errorf("review-diff with dir and every session in reach lists %v, want other.go", files)
+	}
+}
+
 // TestReviewAuthorEncodingsAgree: review.Compose labels notes by comparing
 // their author with the sender in the queue's encoding, so the two must
 // spell the person, a shell and a link the same way.

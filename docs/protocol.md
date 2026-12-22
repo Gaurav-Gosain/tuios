@@ -5279,7 +5279,8 @@ the diff is of the repository that holds it. It has no `notes`, and its
 `session` and `window` are empty. It takes no `against` and no `index`. The
 Files view reads its git marks this way. Only a caller on this machine may
 give `dir`. A link is `forbidden`, and so is a pane without `admin`, which
-names a pane of its session instead. A folder in no repository is
+names a pane of its session instead. A connection restricted to its own session
+is `forbidden` too. A folder in no repository is
 `not_repo`.
 
 ```json

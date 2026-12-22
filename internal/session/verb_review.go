@@ -309,6 +309,11 @@ func (d *Daemon) reviewDirTarget(cs *connState, dir string) (reviewRepo, *verbEr
 	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantAdmin) {
 		return reviewRepo{}, grantForbidden("review-diff", pa, "dir needs the admin grant: name a pane of your session instead")
 	}
+	if cs != nil {
+		if sc := cs.scope.Load(); sc != nil && sc.own {
+			return reviewRepo{}, scopeForbidden("review-diff", "dir can name a repository outside the connection's own session")
+		}
+	}
 	full, verr := expandPath(dir)
 	if verr != nil {
 		return reviewRepo{}, verr
