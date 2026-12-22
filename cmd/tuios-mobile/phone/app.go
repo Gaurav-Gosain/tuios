@@ -189,9 +189,9 @@ type App struct {
 	stageKeys                   []string
 	stageFocus                  *Route
 	termFocus, lastTerm         string
-	frame                       uint64
+	frame, typeAt               uint64
 	focusTerm, typing, typeNext string
-	kbShown                     bool
+	kbShown, kbHeld, termDrawn  bool
 	flush                       bool
 	scanDrawn                   bool
 	snap                        Snapshot
@@ -375,9 +375,13 @@ func (a *App) View(c *ui.Context) {
 	lastFocus := a.stageFocus
 	a.holdTerm()
 	if a.typeNext != "" {
-		a.typing, a.typeNext = a.typeNext, ""
+		if a.frame > a.typeAt {
+			a.typing, a.typeNext = a.typeNext, ""
+		} else {
+			c.Invalidate()
+		}
 	}
-	a.stageFocus, a.termFocus = nil, ""
+	a.stageFocus, a.termFocus, a.termDrawn = nil, "", false
 	_, _, bottom, _ := c.SafeArea()
 	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
@@ -427,6 +431,13 @@ func (a *App) View(c *ui.Context) {
 		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
+	if a.termFocus == "" && !a.termDrawn && a.typing != "" && a.typing == a.lastTerm {
+		takeText(ui.Box(c).Width(0).Height(0).TextCaret(ui.Rect{})).Focus()
+	}
+}
+
+func takeText(box ui.Element) ui.Element {
+	return box.HandleInput(func(ui.InputEvent) bool { return false }).Autocorrect(false).Capitalize(ui.CapitalizeNone)
 }
 
 func (a *App) compact(c *ui.Context, s *Style) {
@@ -500,11 +511,11 @@ func (a *App) holdTerm() {
 	top := a.top()
 	switch {
 	case a.termFocus != "":
-		a.lastTerm = a.termFocus
+		a.lastTerm, a.kbHeld = a.termFocus, a.kbShown
 	case top == nil || top.Kind != routeSession && top.Kind != routePane ||
 		!strings.HasPrefix(a.lastTerm, Route{Machine: top.Machine, Session: top.Session}.key()):
 		a.lastTerm = ""
-	case !a.kbShown:
+	case !a.kbHeld:
 		a.typing = ""
 	}
 	if a.typing != a.lastTerm && a.typing != a.focusTerm {

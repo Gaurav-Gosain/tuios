@@ -233,7 +233,7 @@ type paneState struct {
 	fingers            map[uint64][2]float32
 	starts             map[uint64][2]float32
 	pinchFrom          float32
-	gestured           bool
+	gestured, tapped   bool
 	cellW              float32
 	cellH              float32
 	cols, rows         int
@@ -263,14 +263,15 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
 	key := r.key()
 	if a.typing == key {
-		box.HandleInput(func(ui.InputEvent) bool { return false }).Autocorrect(false).Capitalize(ui.CapitalizeNone)
+		takeText(box)
 	}
 	clicked := box.Clicked()
-	if _, _, dragged := box.DragEnded(); clicked && !dragged && !ps.gestured {
+	if _, _, dragged := box.DragEnded(); clicked && ps.tapped && !dragged && !ps.gestured {
 		a.openKeyboard(c, key)
 	}
+	ps.tapped = false
 	focus := a.focusTerm == key || a.lastTerm == key && ps.drawn != a.frame-1
-	ps.drawn = a.frame
+	ps.drawn, a.termDrawn = a.frame, true
 	if focus {
 		a.focusTerm = ""
 		box.Focus()
@@ -304,7 +305,7 @@ func (a *App) openKeyboard(c *ui.Context, pane string) {
 		a.typing = pane
 		return
 	}
-	a.typing, a.typeNext = "", pane
+	a.typing, a.typeNext, a.typeAt = "", pane, a.frame+1
 	c.Invalidate()
 }
 
@@ -659,6 +660,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			a.redraw()
 		}
 	case ui.InputPointerUp:
+		ps.tapped = ev.Button == 0
 		if ps.pressOnly {
 			ps.pressOnly = false
 			t.ClearSelection()
