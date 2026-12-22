@@ -230,6 +230,8 @@ func (d *Daemon) verbListHosts(cs *connState, _ json.RawMessage) (any, *verbErro
 			reports[i].ApprovalURL = ""
 			reports[i].ApprovalRefused = false
 			reports[i].Reason = linkSafeReason(reports[i].Status, reports[i].Reason)
+		} else {
+			reports[i].Path = d.federation.Path(reports[i].Host)
 		}
 	}
 	out["hosts"] = reports

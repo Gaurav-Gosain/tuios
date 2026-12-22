@@ -145,9 +145,11 @@ type pacedStream struct {
 }
 
 func (s *pacedStream) Write(b []byte) (int, error) {
+	s.p.begin()
+	defer s.p.end()
 	written := 0
 	for len(b) > 0 {
-		n := min(len(b), pacedChunk)
+		n := min(len(b), s.p.chunk())
 		if err := s.p.Wait(context.Background(), n); err != nil {
 			return written, err
 		}
