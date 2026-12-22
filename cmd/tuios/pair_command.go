@@ -729,6 +729,12 @@ func openPairListeners(listen string, listenAll bool, found []pairAddr, discover
 }
 
 func pairURL(machine, user string, ssh, pair []string, fp, token string) string {
+	ssh = slices.Clone(ssh)
+	for i, a := range ssh {
+		if host, ok := strings.CutSuffix(a, ":22"); ok && !strings.Contains(host, ":") {
+			ssh[i] = host
+		}
+	}
 	esc := func(s string) string {
 		s = url.QueryEscape(s)
 		return strings.NewReplacer("%3A", ":", "%2C", ",", "%2F", "/").Replace(s)
@@ -1313,12 +1319,12 @@ func renderQR(text string, colour bool) string {
 		for x := range n {
 			top, bottom := dark(x, y), y+1 < n && dark(x, y+1)
 			if colour {
-				fg, bg := "97", "107"
+				fg, bg := "38;5;231", "48;5;231"
 				if top {
-					fg = "30"
+					fg = "38;5;16"
 				}
 				if bottom {
-					bg = "40"
+					bg = "48;5;16"
 				}
 				b.WriteString("\x1b[")
 				b.WriteString(fg)

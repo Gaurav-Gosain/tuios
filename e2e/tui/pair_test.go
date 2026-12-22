@@ -20,8 +20,8 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"slices"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -783,7 +783,7 @@ func TestPairLeavesWhatIsThereAlone(t *testing.T) {
 
 func qrModules(t *testing.T, out string, colour bool) [][]bool {
 	t.Helper()
-	cell := regexp.MustCompile(`\x1b\[(\d+);(\d+)m▀`)
+	cell := regexp.MustCompile(`\x1b\[38;5;(\d+);48;5;(\d+)m▀`)
 	var grid [][]bool
 	for _, line := range strings.Split(out, "\n") {
 		var top, bottom []bool
@@ -793,8 +793,8 @@ func qrModules(t *testing.T, out string, colour bool) [][]bool {
 				continue
 			}
 			for _, c := range cells {
-				top = append(top, c[1] == "30")
-				bottom = append(bottom, c[2] == "40")
+				top = append(top, c[1] == "16")
+				bottom = append(bottom, c[2] == "16")
 			}
 		} else {
 			if !strings.HasPrefix(line, "██") {
