@@ -11,6 +11,8 @@ const exitNoteDrain = 250 * time.Millisecond
 const exitNoteExitWait = 5 * time.Second
 
 type exitNote struct {
+	direct   *directAgent
+	resumeMu sync.Mutex
 	once     sync.Once
 	exitOnce sync.Once
 	readOnce sync.Once
@@ -74,6 +76,9 @@ func (p *PTY) noteReadEnd() {
 func (p *PTY) writeExitNote() {
 	p.keepOpen.once.Do(func() {
 		defer close(p.keepOpen.shown)
+		if p.keepOpen.direct != nil && p.ExitSignal() == 0 {
+			return
+		}
 		seq, ok := p.queueExitNote()
 		if !ok {
 			return
@@ -123,6 +128,8 @@ func exitNoteText(p *PTY) string {
 				msg = "The pane on " + p.host + " ended: " + why + "."
 			}
 		}
+	case p.keepOpen != nil && p.keepOpen.direct != nil && sig > 0:
+		msg = "The agent was killed."
 	case sig > 0:
 		msg = fmt.Sprintf("The program stopped on signal %d.", sig)
 	case exitStatusLost(code, sig):

@@ -204,6 +204,7 @@ type NewWindowOptions struct {
 	stdout                *os.File
 	extraFiles            []*os.File
 	keepOpen              bool
+	direct                *directAgent
 	modeChecked           bool
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
@@ -349,7 +350,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 
 	pty, err := s.createPTY(ptyWidth, ptyHeight, ptySpawn{
 		windowID: windowID, cwd: cwd, command: opts.Command, env: opts.Env, host: opts.Host,
-		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen,
+		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen, direct: opts.direct,
 		workspace: opts.Workspace, noStartDir: noStartDir, closeOnExit: opts.closeOnExit,
 		shellIntegration: opts.ShellIntegration,
 	})
@@ -459,6 +460,9 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 		if opts.Host == "" {
 			win.Grants = grantNamesPtr(opts.Grants)
+			if opts.direct != nil {
+				win.AgentFlags = opts.direct.flags
+			}
 		}
 		if opts.Split != nil {
 			split = newLayoutEdit(state, box)
