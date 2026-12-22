@@ -186,3 +186,119 @@ func TestSimilarityCountsSharedLines(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineRenamePairingMatchesColdWithManyDeletedFiles(t *testing.T) {
+	t.Run("over_64_deleted_files", func(t *testing.T) {
+		repo := testutil.GitRepo(t)
+		bodies := make([]string, 71)
+		for i := range bodies {
+			bodies[i] = manyLines(i+1, 20)
+			write(t, repo, fmt.Sprintf("f%03d.txt", i), bodies[i])
+		}
+		commitAll(t, repo, "base")
+		for i := range 70 {
+			if err := os.Remove(filepath.Join(repo, fmt.Sprintf("f%03d.txt", i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e := NewEngine()
+		buildUncommitted(t, repo, e)
+		if err := os.Remove(filepath.Join(repo, "f070.txt")); err != nil {
+			t.Fatal(err)
+		}
+		write(t, repo, "moved.txt", bodies[70])
+		warm := buildUncommitted(t, repo, e)
+		cold := buildUncommitted(t, repo, NewEngine())
+		sameDiff(t, warm, cold, true)
+		if f := fileOf(t, warm, "moved.txt"); f.Status != StatusUntracked {
+			t.Fatalf("moved.txt = %s from %q, want untracked", f.Status, f.OldPath)
+		}
+	})
+
+	t.Run("64_text_and_one_binary_deleted", func(t *testing.T) {
+		repo := testutil.GitRepo(t)
+		bodies := make([]string, 64)
+		for i := range bodies {
+			bodies[i] = manyLines(i+1, 20)
+			write(t, repo, fmt.Sprintf("f%03d.txt", i), bodies[i])
+		}
+		write(t, repo, "zz.bin", "bin\x00ary\n")
+		commitAll(t, repo, "base")
+		for i := range 64 {
+			if err := os.Remove(filepath.Join(repo, fmt.Sprintf("f%03d.txt", i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Remove(filepath.Join(repo, "zz.bin")); err != nil {
+			t.Fatal(err)
+		}
+		e := NewEngine()
+		buildUncommitted(t, repo, e)
+		write(t, repo, "moved.txt", bodies[0])
+		warm := buildUncommitted(t, repo, e)
+		cold := buildUncommitted(t, repo, NewEngine())
+		sameDiff(t, warm, cold, true)
+		if f := fileOf(t, warm, "moved.txt"); f.Status != StatusRenamed || f.OldPath != "f000.txt" {
+			t.Fatalf("moved.txt = %s from %q, want R from f000.txt", f.Status, f.OldPath)
+		}
+	})
+
+	t.Run("63_cached_plus_text_and_binary_uncached", func(t *testing.T) {
+		repo := testutil.GitRepo(t)
+		bodies := make([]string, 64)
+		for i := range bodies {
+			bodies[i] = manyLines(i+1, 20)
+			write(t, repo, fmt.Sprintf("f%03d.txt", i), bodies[i])
+		}
+		write(t, repo, "zz.bin", "bin\x00ary\n")
+		commitAll(t, repo, "base")
+		for i := range 63 {
+			if err := os.Remove(filepath.Join(repo, fmt.Sprintf("f%03d.txt", i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e := NewEngine()
+		buildUncommitted(t, repo, e)
+		if err := os.Remove(filepath.Join(repo, "f063.txt")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(repo, "zz.bin")); err != nil {
+			t.Fatal(err)
+		}
+		write(t, repo, "moved.txt", bodies[0])
+		warm := buildUncommitted(t, repo, e)
+		cold := buildUncommitted(t, repo, NewEngine())
+		sameDiff(t, warm, cold, true)
+		if f := fileOf(t, warm, "moved.txt"); f.Status != StatusRenamed || f.OldPath != "f000.txt" {
+			t.Fatalf("moved.txt = %s from %q, want R from f000.txt", f.Status, f.OldPath)
+		}
+	})
+
+	t.Run("65_untracked_with_two_binary", func(t *testing.T) {
+		repo := testutil.GitRepo(t)
+		body0 := manyLines(1, 20)
+		write(t, repo, "f000.txt", body0)
+		write(t, repo, "f001.txt", manyLines(2, 20))
+		commitAll(t, repo, "base")
+		if err := os.Remove(filepath.Join(repo, "f000.txt")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(repo, "f001.txt")); err != nil {
+			t.Fatal(err)
+		}
+		e := NewEngine()
+		buildUncommitted(t, repo, e)
+		write(t, repo, "moved.txt", body0)
+		for i := range 62 {
+			write(t, repo, fmt.Sprintf("u%03d.txt", i), manyLines(100+i, 20))
+		}
+		write(t, repo, "ub0.bin", "bin\x000\n")
+		write(t, repo, "ub1.bin", "bin\x001\n")
+		warm := buildUncommitted(t, repo, e)
+		cold := buildUncommitted(t, repo, NewEngine())
+		sameDiff(t, warm, cold, true)
+		if f := fileOf(t, warm, "moved.txt"); f.Status != StatusRenamed || f.OldPath != "f000.txt" {
+			t.Fatalf("moved.txt = %s from %q, want R from f000.txt", f.Status, f.OldPath)
+		}
+	})
+}

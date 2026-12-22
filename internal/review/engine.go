@@ -387,7 +387,7 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 	now := time.Now()
 	left := e.limit.total
 	var want []string
-	newUntracked, deletedCount := 0, 0
+	newUntracked, cachedDeleted := 0, 0
 	e.mu.Lock()
 	for i, c := range changes {
 		s := &sides[i]
@@ -404,22 +404,22 @@ func (e *Engine) readSides(ctx context.Context, work *workTree, changes []change
 		}
 		if !s.newOK {
 			s.newMode = ""
-			if !isZeroOID(c.oldOID) && c.oldPath == "" {
-				deletedCount++
-			}
 		}
 		if cf := e.file(c.path); cf != nil && cf.fp == s.fp && cf.key == makeFileKey(c, ctxLines, maxLines, paged) && (!s.newOK || cf.readAt.Sub(time.Unix(0, s.fp.mtime)) > racyGap) {
 			s.cached = cf
+			if isCachedRenameDeletion(c, *s) {
+				cachedDeleted++
+			}
 			continue
 		}
 		if c.untracked && s.newOK {
 			newUntracked++
 		}
 	}
-	if newUntracked > 0 && newUntracked <= renamePairsMax && deletedCount > 0 && deletedCount <= renamePairsMax {
+	if newUntracked > 0 && cachedDeleted > 0 && cachedDeleted <= renamePairsMax {
 		for i, c := range changes {
 			s := &sides[i]
-			if s.cached != nil && !s.newOK && !isZeroOID(c.oldOID) && c.oldPath == "" {
+			if isCachedRenameDeletion(c, *s) {
 				s.cached = nil
 			}
 		}
