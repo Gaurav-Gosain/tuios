@@ -23401,3 +23401,32 @@ Run on 2026-12-22 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPHostPerson|^TestTRPHostAttachKeeps' .`.
+
+## The thread of an agent on another machine
+
+`TestTRPRemoteThreadWithNoAttach` opens the agents view in a session of this
+machine and selects an agent of a TRP host. With no attach it must show the
+conversation, its picture and a new line, queue a reply there, answer a held
+call there and review the change there. The far session must keep its size, and
+the connections must end after the view closes.
+`TestTRPRemoteThreadSlowThenOffline` does it at 800 ms round trip, then with
+the network off, then with the network back.
+`TestTRPRemoteThreadRefusals` holds the `[hosts]` table and the keys of
+`send-keys`. `TestTRPHostPersonVerbs` also asks for `attach-presence` from a
+program in a pane of the hub, which must get `forbidden`.
+`TestRemoteThreadOfAnOlderHost` reads from a released version, and needs
+`TUIOS_E2E_OLD_BIN`.
+
+Run on 2026-12-22 on Linux, real backend, with v0.13.3 as the older version:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary before this change | no connection opens for a selected agent | no attach: "the thread of the far agent did not show with no attach" | **caught** |
+| The connection never closes | the idle timer of `personLinkTo` calls an empty function | no attach: "the connections to the far machine stay open after the view closed" | **caught** |
+| The far items are not used | `mergePersonItems` returns at once | no attach: "the call the far agent waits on never showed" | **caught** |
+| The hub vouches for every caller | `verbOpenHostConnection` sends `Human: true` | verbs: "a program in a pane of the hub acted as the person on the host" | **caught** |
+| Keys of `send-keys` are not checked first | the nonce check in `InboxThreadFetch` is cut | refusals: "a client that send-keys drove does not say why it shows no conversation" | **caught** |
+| The view does not know that the link is down | `ckLinkDown` is cut from `threadBodyLines`, and the unreachable case from `threadReadError` | offline: "the view of an offline host never settled" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OLD_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestTRPRemoteThread|^TestRemoteThreadOfAnOlder|^TestTRPHostPersonVerbs' .`.

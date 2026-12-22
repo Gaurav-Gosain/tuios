@@ -37,7 +37,7 @@ func (m *OS) InboxReplySendNow() tea.Cmd {
 	if ed == nil {
 		return nil
 	}
-	if len(ed.targets) > 0 || ed.host != "" {
+	if len(ed.targets) > 0 {
 		return m.InboxReplySend()
 	}
 	if ed.comp.Empty() {
@@ -77,8 +77,8 @@ func (m *OS) InboxReplySendNow() tea.Cmd {
 	}
 	st.sendSeq++
 	st.sending[st.sendSeq] = ed.comp
-	m.addEcho("", ed.session, ed.window, ed.who, text, nil, st.sendSeq)
-	call := m.queueCaller("")
+	m.addEcho(ed.host, ed.session, ed.window, ed.who, text, nil, st.sendSeq)
+	call := m.callerOn(ed.host)
 	params := map[string]any{"session": ed.session, "window": ed.window, "text": text, "submit": true}
 	msg := InboxRepliedMsg{Session: ed.session, Window: ed.window, Who: ed.who, Text: text, Send: st.sendSeq, Now: true}
 	return func() tea.Msg {

@@ -810,7 +810,7 @@ func (m *OS) drawMachines(c *ckCanvas, l ckLook, ms []ckMachineRow, w, y, top in
 		if mr.agents != 1 {
 			agents += "s"
 		}
-		c.text(2, yy, right, ckSeg{t: l.g(ckGlyphHost), fg: pal.FgMute}, ckSeg{t: "  " + ckPad(ckTruncMid(mr.name, 9), 10), fg: nameInk},
+		ax := c.text(2, yy, right, ckSeg{t: l.g(ckGlyphHost), fg: pal.FgMute}, ckSeg{t: "  " + ckPad(ckTruncMid(mr.name, 9), 10), fg: nameInk},
 			ckSeg{t: agents, fg: pal.FgDim})
 		link := "local"
 		if mr.host != "" {
@@ -820,6 +820,9 @@ func (m *OS) drawMachines(c *ckCanvas, l ckLook, ms []ckMachineRow, w, y, top in
 			}
 			if !mr.up {
 				link = "link " + strings.ReplaceAll(printableTitle(mr.status), "_", " ")
+				if ax+2+ansi.StringWidth(link) > right {
+					link = strings.TrimPrefix(link, "link ")
+				}
 			}
 		}
 		lx := c.textR(right, yy, ckSeg{t: link, fg: pal.FgMute})
@@ -2419,7 +2422,7 @@ func (m *OS) cockpitTabs(e sidebarAgentEntry, r ckRow) []string {
 		}
 		return tabs
 	}
-	if r.agent < 0 || e.Host != "" {
+	if r.agent < 0 {
 		return nil
 	}
 	checkpoints := "Checkpoints"

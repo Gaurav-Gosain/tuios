@@ -1114,9 +1114,6 @@ func ckRender(c *ckCanvas, width int, ln ckLine) string {
 }
 
 func (m *OS) threadActivityLine(l ckLook, e sidebarAgentEntry, t *agentThread, width int, now time.Time) (string, bool) {
-	if e.Host != "" {
-		return "", false
-	}
 	tool, target := "", ""
 	if v := ckMeta(e, "now"); v != "" {
 		tool, target, _ = strings.Cut(v, ": ")

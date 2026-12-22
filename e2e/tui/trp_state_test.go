@@ -24,6 +24,7 @@ type udpLink struct {
 	rate   float64
 	client atomic.Pointer[net.UDPAddr]
 	down   atomic.Int64
+	cut    atomic.Bool
 	mu     sync.Mutex
 	free   [2]time.Time
 }
@@ -68,6 +69,9 @@ func (l *udpLink) pump(dir int, read func() (int, []byte, error), send func([]by
 		n, b, err := read()
 		if err != nil {
 			return
+		}
+		if l.cut.Load() {
+			continue
 		}
 		pkt := b[:n]
 		now := time.Now()

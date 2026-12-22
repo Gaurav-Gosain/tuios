@@ -21,12 +21,18 @@ const trpPersonAllow = `allow = ["list", "mail", "open", "write", "respond", "fi
 
 func trpPersonPane(t *testing.T, far string) string {
 	t.Helper()
-	win := firstWindowID(t, far, "work")
 	fixture, err := os.ReadFile(filepath.Join("testdata", "transcript", "cockpit-auth.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(atProjects(far), "src-api", "9a1f0c2e.jsonl")
+	win, _ := trpAgentPane(t, far, fixture)
+	return win
+}
+
+func trpAgentPane(t *testing.T, far string, fixture []byte) (win, path string) {
+	t.Helper()
+	win = firstWindowID(t, far, "work")
+	path = filepath.Join(atProjects(far), "src-api", "9a1f0c2e.jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +47,7 @@ func trpPersonPane(t *testing.T, far string) string {
 		t.Fatalf("SessionStart: %v\n%s", err, out)
 	}
 	mustCLI(t, far, "set-agent-state", "working", "-s", "work", "-w", win, "--harness", "claude-code")
-	return win
+	return win, path
 }
 
 // TestTRPHostPersonThread is the owner's report: click a session of a TRP host
@@ -277,7 +283,7 @@ func TestTRPHostPersonVerbs(t *testing.T) {
 		}
 	}
 	got := trpPaneRun(t, near, "here", strings.Join([]string{filepath.Join(helpers, "trpperson"), hubSocket(near), "far", "work", win, nonce}, " "))
-	if !containsAll(got, "ATTACH_NONCE=false", "OWN=not_human", "HANDED=not_human", "DONE") {
+	if !containsAll(got, "ATTACH_NONCE=false", "PRESENCE=forbidden", "OWN=not_human", "HANDED=not_human", "DONE") {
 		t.Errorf("ASSERTION: a program in a pane of the hub acted as the person on the host:\n%s", got)
 	}
 	got = trpPaneRun(t, far, "held", strings.Join([]string{filepath.Join(helpers, "humancall"), hubSocket(far), "work", win, nonce}, " "))

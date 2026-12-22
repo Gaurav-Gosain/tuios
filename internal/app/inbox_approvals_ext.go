@@ -497,7 +497,7 @@ func (m *OS) InboxApprovalFetch() tea.Cmd {
 		return nil
 	}
 	it, ok := m.inboxSelected()
-	if !ok || it.Kind != session.AttentionPlan || it.RequestID == "" || it.Host != "" {
+	if !ok || it.Kind != session.AttentionPlan || it.RequestID == "" {
 		return nil
 	}
 	pv := &m.Inbox.approvals.plan
@@ -509,7 +509,7 @@ func (m *OS) InboxApprovalFetch() tea.Cmd {
 	}
 	seen := pv.seenEnd
 	*pv = inboxPlanView{requestID: it.RequestID, sha: it.PlanSHA, loading: true, seenEnd: seen}
-	call, id, sessName := m.inboxActCaller(), it.RequestID, it.Session
+	call, id, sessName := m.callerOn(it.Host), it.RequestID, it.Session
 	return func() tea.Msg {
 		raw, err := call("get-approval", map[string]any{"request_id": id, "session": sessName}, inboxApprovalFetchTimeout)
 		if err != nil {

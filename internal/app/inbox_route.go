@@ -20,19 +20,12 @@ func (m *OS) inboxCanAct(what string) bool {
 	return false
 }
 
-func (m *OS) inboxElsewhere(it session.AttentionItem, what string) bool {
-	if it.Host == "" {
-		return false
-	}
-	m.ShowNotification(what+" is not sent: this item is on "+printableTitle(it.Host)+". Attach there to act on it", "warning", m.Settings.NotificationDuration)
-	return true
-}
-
 // InboxRewatchMsg starts the Inbox watch again, on the daemon the client is
 // now attached to.
 type InboxRewatchMsg struct{}
 
 func (m *OS) restartInboxWatch() tea.Cmd {
+	m.closePersonLinks()
 	ck := &m.Inbox.ck
 	ck.farCards, ck.dispatch, ck.dispatchBoard, ck.dispatchBusy, ck.card = nil, nil, "", false, nil
 	ck.cardsGen++

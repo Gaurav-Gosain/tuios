@@ -3196,11 +3196,26 @@ person's inbox with `read-agent-messages -w human` marks the mail read, and
 the mail item follows it, but only from outside every pane: from a pane that
 read is a peek.
 
-What it does not do yet: a client attached to a session on another machine
-sees this machine's Inbox and cannot dismiss or answer from it, and the Inbox
-does not answer an item of a linked host, with the peek or with `1`, `2` and
-`3`. `tuios peek-prompt` and `tuios respond` reach a pane on another machine
-by `HOST:SESSION:WINDOW`.
+**Work with an agent on another machine.** Select it in the agents view. You
+do not have to attach to its session. The Thread, Changes and Checkpoints tabs
+read from that machine. A reply waits in the queue there. The card answers an
+approval or a question there, and `v` reviews the change there.
+
+tuios opens a connection to the machine when you select the agent. The view
+says `Connecting to build...` until the conversation is there. The connection
+closes 30 seconds after you close the view. It does not attach to the session,
+so it does not change the size of the session.
+
+The other machine decides what you can do, in its `[hosts]` table. A
+conversation needs `transcripts` and an answer needs `respond`, which is not
+in the default. When the machine refuses, the view names the word to add to
+`allow` and the table to add it to. When the link is down, the view says that
+the machine is not connected. Keys that `send-keys` or a tape typed, and
+programs in a pane, get no conversation.
+
+To see the live pane, press `ctrl+]`, which attaches there. Outside the
+agents view, `tuios peek-prompt` and `tuios respond` reach a pane on another
+machine by `HOST:SESSION:WINDOW`.
 
 ## Selectors
 

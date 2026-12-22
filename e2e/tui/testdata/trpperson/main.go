@@ -1,7 +1,8 @@
 // Command trpperson is what a program in a pane of the hub would run to act as
 // the person on a host. It attaches to a session of the host through the hub,
-// prints whether the attach gave it a nonce, and reads a transcript with that
-// nonce and with one it was handed.
+// prints whether the attach gave it a nonce, asks for the nonce of a person who
+// is present with no attach, and reads a transcript with the nonce of the
+// attach and with one it was handed.
 //
 // Usage: trpperson SOCKET HOST SESSION WINDOW NONCE
 package main
@@ -96,6 +97,7 @@ func main() {
 		}
 	}
 	fmt.Printf("ATTACH_NONCE=%v\n", got.HumanNonce != "")
+	fmt.Println("PRESENCE=" + dial(false).call("attach-presence", map[string]any{}))
 	for name, nonce := range map[string]string{"OWN": got.HumanNonce, "HANDED": os.Args[5]} {
 		fmt.Println(name + "=" + dial(false).call("agent-transcript", map[string]any{"session": os.Args[3], "window": os.Args[4], "human_nonce": nonce}))
 	}

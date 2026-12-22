@@ -28,7 +28,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	verb := "Send"
 	if replyEnterQueues(e.State) {
 		verb = "Queue"
-		if ed := st.reply.editor; e.Host == "" && (ed == nil || (ed.host == "" && len(ed.targets) == 0)) {
+		if ed := st.reply.editor; ed == nil || len(ed.targets) == 0 {
 			hints = append([]ckSeg{{t: m.sendNowKeyName(), fg: key, attrs: ckBold}, {t: " send now   ", fg: label}}, hints...)
 		}
 	}
@@ -63,8 +63,10 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 		y := y1 - h
 		c.hline(x, y-1, w, hzGlyph(), l.edge)
 		c.fill(x, y, w, h, l.panel)
-		c.text(tx, y, right-16, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
-		c.textR(right-2, y, ckSeg{t: when, fg: label})
+		to := c.text(tx, y, right-2, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
+		if to+2+len(when) <= right-2 {
+			c.textR(right-2, y, ckSeg{t: when, fg: label})
+		}
 		prompt := []ckSeg{{t: " ", bg: pal.FgMute}, {t: " Write a reply.", fg: label}}
 		if d := st.reply.drafts[inboxDraftKey(e.SessionID, e.WindowID)]; d != nil && !d.Empty() {
 			prompt = []ckSeg{{t: "Draft: ", fg: label}, {t: ansi.Truncate(ckDraftLine(d), max(w-11, 1), "…"), fg: pal.Fg}}

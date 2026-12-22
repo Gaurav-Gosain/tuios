@@ -40,7 +40,7 @@ func (m *OS) threadImagesCmd(t *agentThread) tea.Cmd {
 		return nil
 	}
 	var cmds []tea.Cmd
-	call, nonce := m.agentCaller(), m.inboxNonce()
+	call, nonce := m.callerOn(t.host), m.inboxNonce()
 	for _, en := range t.entries {
 		if en.Image == nil {
 			continue
