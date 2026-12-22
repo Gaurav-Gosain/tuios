@@ -517,7 +517,7 @@ func (p *pace) step(now time.Time) {
 		p.startDrain(now, drain{at: r.at, sent: r.sent, carried: p.rate, top: r.min, last: r.min})
 	default:
 		p.queued = 0
-		p.grow(limited)
+		p.grow(limited, r.samples, target)
 	}
 }
 
@@ -536,7 +536,7 @@ func (p *pace) need(elapsed time.Duration) int {
 	return min(max(int(elapsed/p.stats.Every), 1), pacerSamples)
 }
 
-func (p *pace) grow(limited bool) {
+func (p *pace) grow(limited bool, samples int, target time.Duration) {
 	if !limited {
 		return
 	}
@@ -549,7 +549,9 @@ func (p *pace) grow(limited bool) {
 		if p.stats.Every > 0 {
 			p.since = p.round.at
 		}
-	case p.rate > 1.25*p.knee:
+	// On a long path a smaller excess would already have queued two
+	// targets of data in a round. Require enough samples to rule that out.
+	case p.rate > 1.25*p.knee || samples >= pacerSamples && (p.rate-p.knee)*float64(p.low) > p.knee*float64(2*target):
 		p.knee = 0
 		p.rate *= pacerGrow
 	case p.rate >= pacerShare*p.knee:

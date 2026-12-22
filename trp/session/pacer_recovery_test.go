@@ -98,3 +98,18 @@ func TestPacerSequentialFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestPacerFasterLongPath(t *testing.T) {
+	inBubble(t, func(t *testing.T, ctx context.Context) {
+		l := newSimLink(4, 250*ms, 200*ms)
+		c := newSimConn(l, false)
+		simCopy(ctx, &simStream{c: c}, NewPacer(c.RTTStats), 64<<10)
+		time.Sleep(10 * time.Second)
+		l.set(func() { l.rate *= 10 })
+		time.Sleep(5 * time.Second)
+		r := simMeasure(l, 10*time.Second, c)
+		if r.share < 0.30 || r.wait95 > 10*ms {
+			t.Errorf("after the speed increase the copy carries %.1f%% with a wait of %v", 100*r.share, r.wait95)
+		}
+	})
+}
