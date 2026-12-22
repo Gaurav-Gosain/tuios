@@ -1,6 +1,7 @@
 package session
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -149,6 +150,7 @@ func TestWarmPoolFillsTakesAndDrains(t *testing.T) {
 	if err := ws.hand(append(slices.Clone(ws.env), envvars.PaneID+"=pane-1"), 80, 24, 0, 0); err != nil {
 		t.Fatal(err)
 	}
+	go func() { _, _ = io.Copy(io.Discard, ws.pty) }()
 	if _, err := ws.pty.Write([]byte("true\r")); err != nil {
 		t.Fatal(err)
 	}
