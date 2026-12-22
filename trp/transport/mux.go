@@ -572,6 +572,8 @@ type muxStream struct {
 	rsig chan struct{}
 	wsig chan struct{}
 
+	sendMu sync.Mutex
+
 	mu         sync.Mutex
 	buf        []byte
 	recvd      uint64
@@ -750,16 +752,31 @@ func (s *muxStream) Read(p []byte) (int, error) {
 func (s *muxStream) Write(p []byte) (int, error) {
 	written := 0
 	for len(p) > 0 {
+		n, err := s.writeChunk(p[:min(len(p), muxChunk)])
+		written += n
+		p = p[n:]
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
+}
+
+func (s *muxStream) writeChunk(p []byte) (int, error) {
+	for {
+		s.sendMu.Lock()
 		s.mu.Lock()
 		switch {
 		case s.reset || s.stopped:
 			s.mu.Unlock()
-			return written, ErrStreamReset
+			s.sendMu.Unlock()
+			return 0, ErrStreamReset
 		case s.sentFin:
 			s.mu.Unlock()
-			return written, ErrClosed
+			s.sendMu.Unlock()
+			return 0, ErrClosed
 		}
-		n := min(len(p), muxChunk)
+		n := len(p)
 		streamRoom := s.sendLimit - s.sent
 		s.m.mu.Lock()
 		connRoom := s.m.connSendLimit - s.m.connSent
@@ -770,29 +787,31 @@ func (s *muxStream) Write(p []byte) (int, error) {
 			s.m.mu.Unlock()
 			bulk := s.bulk
 			s.mu.Unlock()
-			if err := s.m.writeFrame(!bulk, muxData, s.id, p[:n]); err != nil {
-				return written, err
+			err := s.m.writeFrame(!bulk, muxData, s.id, p[:n])
+			s.sendMu.Unlock()
+			if err != nil {
+				return 0, err
 			}
-			written += n
-			p = p[n:]
-			continue
+			return n, nil
 		}
 		s.m.mu.Unlock()
 		deadline := s.wdl
 		s.mu.Unlock()
+		s.sendMu.Unlock()
 		select {
 		case <-s.m.done:
-			return written, s.m.err()
+			return 0, s.m.err()
 		default:
 		}
 		if err := s.wait(s.wsig, deadline); err != nil {
-			return written, err
+			return 0, err
 		}
 	}
-	return written, nil
 }
 
 func (s *muxStream) CloseWrite() error {
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
 	s.mu.Lock()
 	if s.sentFin || s.reset {
 		s.mu.Unlock()
