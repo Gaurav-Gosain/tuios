@@ -3600,7 +3600,8 @@ inspect it from another pane.
 
 tuios builds the tree only while a command reads it. From inside a pane, the
 tuios tree needs the admin grant. An action on an app needs the admin or
-respond grant.
+respond grant. Only `tuios inspect` checks that grant. The app takes actions
+from every program that you run, so the check does not stop another program.
 
 - `tuios inspect tree` prints the tree, one part per line: its role, its name,
   its ID, its place as `x,y width x height`, its states and its actions.

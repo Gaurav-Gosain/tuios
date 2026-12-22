@@ -57,6 +57,8 @@ place of the tuios tree.
 
 From inside a pane, the tuios tree needs the admin grant. The tree of an
 app needs no grant. An action on an app needs the admin or respond grant.
+Only this command checks that grant. The app takes actions from every
+program that you run, so the check does not stop another program.
 
 Commands:
   tree    Print the tree
@@ -237,7 +239,8 @@ panes also take focus. A tuios/ui app part can take press, select, fill,
 type and toggle. Select, fill and type take a VALUE.
 
 From inside a pane, an action on the tuios tree needs the admin grant. An
-action on an app needs the admin or respond grant.`,
+action on an app needs the admin or respond grant. Only this command checks
+that grant. The app takes actions from every program that you run.`,
 		Example: `  # Press the third row of the open panel
   tuios inspect act panel:palette:2 press
 
