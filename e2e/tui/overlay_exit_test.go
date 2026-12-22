@@ -44,14 +44,16 @@ func closePaletteFrames(t *testing.T, term *tuitest.Terminal, tape *hostTape, du
 		t.Fatalf("the palette never settled: %v", err)
 	}
 	mark := tape.mark(t, term)
-	styled := term.SnapshotStyled()
+	open := term.Screen()
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("send esc: %v", err)
 	}
 	if during != nil {
-		waitUntil(t, "the screen to change after esc", 2*time.Second, func() (bool, string) {
-			return term.SnapshotStyled() != styled, term.Snapshot()
-		})
+		if err := term.WaitForDesc("the first changed frame after esc", func(s tuitest.Screen) bool {
+			return !sameCells(s, open)
+		}, 2*time.Second); err != nil {
+			t.Fatalf("wait for the palette to start closing: %v", err)
+		}
 		during()
 	}
 	waitPaletteClosed(t, term, "after esc")
