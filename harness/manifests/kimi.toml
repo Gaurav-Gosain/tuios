@@ -63,6 +63,7 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for approval."
+asks     = "tool"
 all      = ["requesting approval", "reject"]
 any      = ["approve once", "approve for this session"]
 all_of   = [ { any = ["1/2/3/4 choose", "↵ confirm"] } ]

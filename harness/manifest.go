@@ -263,6 +263,12 @@ type ScreenRule struct {
 	// a person can answer it without attaching. See answers.go. Empty on
 	// every other rule.
 	Answers Answers `toml:"answers"`
+	// Asks says what the prompt is about, for a caller that may answer only
+	// some prompts: AsksStartup for a prompt that a harness shows before its
+	// first turn, such as folder trust, and AsksTool for the approval of one
+	// tool call. Empty says neither, and tuios then leaves the prompt to the
+	// person. Only a needs_input screen or title rule takes it.
+	Asks string `toml:"asks"`
 	// Show is what a peek shows of the prompt the rule reads. Empty shows the
 	// rule's region. "dialog" shows only the bordered dialog that holds the
 	// line the rule matched on, cut out of the screen drawn around it, for a
@@ -285,6 +291,12 @@ type ScreenRule struct {
 	// it as cut short. It needs tool_field.
 	HintFields []string `toml:"hint_fields"`
 }
+
+// The values of asks.
+const (
+	AsksStartup = "startup"
+	AsksTool    = "tool"
+)
 
 const maxWhatFields = 8
 
@@ -393,6 +405,15 @@ func (r *ScreenRule) check(block string, states map[string]struct{}, foldCase bo
 	}
 	if err := r.Answers.check(block, r.State); err != nil {
 		return err
+	}
+	switch r.Asks = strings.ToLower(strings.TrimSpace(r.Asks)); r.Asks {
+	case "":
+	case AsksStartup, AsksTool:
+		if block == "notify" || r.State != "needs_input" {
+			return errorf("asks: only a needs_input rule that reads a prompt takes it")
+		}
+	default:
+		return errorf("unknown asks %q (%s or %s)", r.Asks, AsksStartup, AsksTool)
 	}
 	if r.Show = strings.ToLower(strings.TrimSpace(r.Show)); r.Show != "" {
 		if r.Show != ShowDialog {

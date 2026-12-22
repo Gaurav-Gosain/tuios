@@ -28,6 +28,9 @@ type Prompt struct {
 	Rule int
 	// Kind is approval or question.
 	Kind string
+	// Asks is what the rule says the prompt is about: harness.AsksStartup,
+	// harness.AsksTool, or empty.
+	Asks string
 	// Message is the prompt line the rule matched, or the rule's message.
 	Message string
 	// Lines is what the rule read: its region of the screen, or the title.
@@ -201,6 +204,7 @@ func (r *Registry) ScreenPrompt(id string, tail, context []string) (Prompt, bool
 		Source:  PromptSourceScreen,
 		Rule:    rule,
 		Kind:    r.RuleKind(id, rule),
+		Asks:    rl.Asks,
 		Message: msg,
 		Lines:   append([]string(nil), lines...),
 		Options: options,
@@ -225,6 +229,7 @@ func (r *Registry) TitlePrompt(id, title string) (Prompt, bool) {
 		Source:  PromptSourceTitle,
 		Rule:    rule,
 		Kind:    r.TitleRuleKind(id, rule),
+		Asks:    rl.Asks,
 		Message: rl.Message,
 		Lines:   []string{title},
 		answers: &rl.Answers,

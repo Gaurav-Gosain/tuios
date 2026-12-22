@@ -58,6 +58,7 @@ lines     = 10
 state    = "needs_input"
 priority = 30
 message  = "Waits for approval of a tool call."
+asks     = "tool"
 all      = ["Do you want"]
 any      = ["1. Yes", "❯ 1."]
 
@@ -80,6 +81,7 @@ choose         = "digit"
 state    = "needs_input"
 priority = 20
 message  = "Asks you to trust the folder."
+asks     = "startup"
 all      = ["Do you trust the files in this folder"]
 
 # Yes trusts the folder; No exits Claude Code, which is what denying means here.
@@ -87,6 +89,47 @@ all      = ["Do you trust the files in this folder"]
 approve = { option = "yes" }
 deny    = { option = "no" }
 choose  = "digit"
+
+# The same question as Claude Code 2.1.355 asks it, with no numbers and the
+# cursor on No. Enter takes the row under the cursor and the list wraps, so
+# there is one rule for each row the cursor can be on. Above the form rule
+# below, which reads the same footer.
+#
+#    Trust this repository?
+#
+#    /home/u/src/app
+#
+#    Files here can run code without asking. Learn more
+#
+#    ❯ No, exit
+#      Yes, I trust this repository
+#
+#    enter to confirm · esc to cancel
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+all      = ["trust this repository?", "enter to confirm · esc to cancel"]
+regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this repository\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["down", "enter"] }
+deny    = { keys = ["esc"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+all      = ["trust this repository?", "enter to confirm · esc to cancel"]
+regex    = ['^\s*No, exit\s*$', '^\s*❯\s*Yes, I trust this repository\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["esc"] }
 
 # Plan mode, where the agent has stopped and is waiting on approval to act.
 [[screen.rule]]

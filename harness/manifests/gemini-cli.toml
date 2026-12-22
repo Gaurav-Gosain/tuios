@@ -32,6 +32,7 @@ state    = "needs_input"
 priority = 30
 kind     = "approval"
 message  = "Waits for approval of a tool call."
+asks     = "tool"
 any_of   = [
   { any = ["│ apply this change", "│ allow execution"] },
   { all = ["yes"], any = ["waiting for user confirmation", "│ do you want to proceed", "do you want to proceed?"] },
