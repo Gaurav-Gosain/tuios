@@ -305,3 +305,70 @@ func TestEngineCacheStaysUnderItsCap(t *testing.T) {
 		t.Error("the cache kept an item larger than a quarter of its cap")
 	}
 }
+
+func TestEnginePromotesCountsOnlyFile(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	for _, p := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, repo, p, "one\ntwo\n")
+	}
+	commitAll(t, repo, "base")
+	for _, p := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, repo, p, "one\nchanged\n")
+		old := testTime()
+		if err := os.Chtimes(filepath.Join(repo, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	lim := Limits{Files: 1, Bytes: 2 << 20, LinesPerFile: 5000}
+	d1, err := Build(ctx(t), Options{Dir: repo, Base: base, Context: 3, Limits: lim, Engine: e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := fileOf(t, d1, "c.txt"); !f.Truncated || f.Added != 1 || f.Removed != 1 || len(f.Hunks) != 0 {
+		t.Fatalf("first read c.txt = %+v, want truncated counts only", *f)
+	}
+	// Narrowing to c.txt promotes it from counts-only cache to full hunks.
+	compareWithGit(t, Options{Dir: repo, Base: base, Context: 3, Limits: lim, Paths: []string{"c.txt"}, Engine: e}, true)
+}
+
+func TestEngineDeletedCacheAndBlobEviction(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	body := strings.Repeat("alpha beta gamma\n", 40)
+	write(t, repo, "a_del.txt", body)
+	write(t, repo, "b_mod.txt", strings.Repeat("b line\n", 80))
+	write(t, repo, "c_mod.txt", strings.Repeat("c line\n", 80))
+	commitAll(t, repo, "base")
+
+	if err := os.Remove(filepath.Join(repo, "a_del.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, repo, "b_mod.txt", strings.Repeat("b new\n", 80))
+	write(t, repo, "c_mod.txt", strings.Repeat("c new\n", 80))
+	for _, p := range []string{"b_mod.txt", "c_mod.txt"} {
+		old := testTime()
+		if err := os.Chtimes(filepath.Join(repo, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := ResolveBase(ctx(t), repo, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine()
+	e.cache = newLRU(3000)
+	opt := Options{Dir: repo, Base: base, Context: 3, Engine: e}
+	for range 3 {
+		compareWithGit(t, opt, true)
+	}
+	// Adding an untracked copy of the cached deleted file still pairs as a rename.
+	write(t, repo, "z_moved.txt", body)
+	d := compareWithGit(t, opt, true)
+	if f := fileOf(t, d, "z_moved.txt"); f.Status != StatusRenamed || f.OldPath != "a_del.txt" {
+		t.Fatalf("z_moved.txt = %+v, want renamed from a_del.txt", *f)
+	}
+}
