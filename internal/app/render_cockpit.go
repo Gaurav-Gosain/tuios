@@ -2034,6 +2034,12 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if _, held := m.cockpitHeldItem(); !held && (!blocked || r.item.Kind == session.AttentionMail) {
 			hints = append(hints, m.keyHints(config.ActionInboxReply, "reply")...)
 		}
+		if r.hasItem && m.inboxOffersTrust(r.item) {
+			hints = append(hints, m.keyHints(config.ActionInboxAllow, "trust folder")...)
+			if m.inboxOffersRepoTrust(r.item) {
+				hints = append(hints, m.keyHints(config.ActionInboxTrustRepo, "trust all")...)
+			}
+		}
 		if r.hasItem {
 			switch {
 			case m.inboxOffersLead(r.item):
@@ -2626,7 +2632,14 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxDenyReason, "R"), labels[3], "R"})
 		}
 	}
-	if len(btns) == 0 && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
+	trusts := len(btns) == 0 && st.approvals.answer.reason == nil && m.inboxOffersTrust(it)
+	if trusts {
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxAllow, "a"), "Trust this folder", "a"})
+		if m.inboxOffersRepoTrust(it) {
+			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxTrustRepo, "E"), "Trust all work folders of " + ckTrunc(printableTitle(it.TrustOffer.Name), 24), "trust-repo"})
+		}
+	}
+	if (len(btns) == 0 || trusts) && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + ckTrunc(printableTitle(it.LeadOffer), 24) + " answer these", "let-lead"})
 	}
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
@@ -2676,7 +2689,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	typing, _ := m.inboxTypingHeld(it, now)
 	typing = typing && answerable && !cut
-	m.noteInboxShown(it, held && inboxShowsWhole(it) && !(cut && answerable) && !typing, now)
+	m.noteInboxShown(it, (held || trusts) && inboxShowsWhole(it) && !(cut && answerable) && !typing, now)
 	cy := max(y1-h, y0)
 	c.fill(x, cy, w, y1-cy, l.panel)
 	barInk := pal.Attention

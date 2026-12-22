@@ -139,6 +139,59 @@ func TestOnlyTheKeyboardLetsALead(t *testing.T) {
 	}
 }
 
+// TestOnlyTheKeyboardTrustsARepository: the card of a folder trust prompt
+// offers the folder and its repository. A key that send-keys typed takes
+// neither. The person's a answers that one prompt, and E names the repository
+// that the card showed.
+func TestOnlyTheKeyboardTrustsARepository(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	it := item("1", session.AttentionApproval, "work", "w-9", "Asks you to trust the folder.", 1)
+	it.TrustOffer = &session.TrustOffer{PromptID: "p1", Repo: "/src/api", Name: "api"}
+	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+	m.OpenInbox("")
+	frame, _, _ := m.renderInbox()
+	for _, want := range []string{"Trust this folder", "Trust all work folders of api"} {
+		if got := ansi.Strip(frame); !strings.Contains(got, want) {
+			t.Fatalf("the card does not offer %q:\n%s", want, got)
+		}
+	}
+	var verb string
+	var sent map[string]any
+	m.SetInboxVerbCaller(func(v string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		verb, sent = v, p
+		return json.RawMessage(`{"answered":true}`), nil
+	}, func() string { return "nonce" })
+	folder := func() tea.Cmd { cmd, _ := m.CockpitAnswerLetter("a"); return cmd }
+	m.ProcessingRemoteKeys = true
+	if folder() != nil || m.InboxTrustRepo() != nil {
+		t.Fatal("send-keys trusted a folder")
+	}
+	m.ProcessingRemoteKeys = false
+	m.Inbox.shown.since = time.Now().Add(-time.Second)
+	for _, c := range []struct {
+		press func() tea.Cmd
+		verb  string
+		want  map[string]any
+	}{
+		{folder, "respond", map[string]any{"window": "w-9", "action": "approve", "prompt_id": "p1", "human_nonce": "nonce"}},
+		{m.InboxTrustRepo, "trusted-repos", map[string]any{"window": "w-9", "action": "add", "repo": "/src/api", "human_nonce": "nonce"}},
+	} {
+		cmd := c.press()
+		if cmd == nil {
+			t.Fatalf("%s: the person's key did nothing: %q", c.verb, lastNote(m))
+		}
+		msg, _ := cmd().(InboxTrustedMsg)
+		if verb != c.verb || !msg.Answered || msg.Err != nil {
+			t.Errorf("the key sent %s and got %+v, want %s", verb, msg, c.verb)
+		}
+		for k, v := range c.want {
+			if sent[k] != v {
+				t.Errorf("%s sent %s=%v, want %v", c.verb, k, sent[k], v)
+			}
+		}
+	}
+}
+
 // TestThePersonsKeyAnswersDuringASendKeysRun: ProcessingRemoteKeys stays set
 // across the messages of one send-keys run. A key the person presses in
 // between is theirs, and answers.

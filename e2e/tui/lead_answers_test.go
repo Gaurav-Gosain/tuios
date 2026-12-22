@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -89,4 +90,60 @@ func TestTheInboxLetsALeadAnswerAStartupPrompt(t *testing.T) {
 	})
 	waitText(t, term, "the record of the answer in the Inbox", "Answered worker")
 	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "recorded")
+}
+
+// TestTheInboxTrustsAWholeRepository: a worker in a git worktree waits on its
+// folder trust question. The person's Inbox names the repository, one key
+// trusts it and answers the worker. A worker in a second worktree then waits on
+// nobody, and one in a clone waits.
+//
+// How it could pass wrongly, written down first:
+//   - the second worker could never have asked: it prints the key it read, and
+//     no person pressed one;
+//   - every folder could be trusted: the clone still waits.
+func TestTheInboxTrustsAWholeRepository(t *testing.T) {
+	f := newChildBoundsFixture(t, "", map[string]string{"trust.sh": childTrustReadsAnswer})
+	mustCLI(t, f.base, "new", "e2e-home", "--detach")
+	repo := filepath.Join(f.base, "orchard")
+	testutil.Git(t, f.base, "clone", "-q", testutil.GitRepo(t), repo)
+	testutil.Git(t, repo, "worktree", "add", "-q", filepath.Join(f.base, "login-form"))
+	testutil.Git(t, repo, "worktree", "add", "-q", filepath.Join(f.base, "search-page"))
+	testutil.Git(t, f.base, "clone", "-q", repo, filepath.Join(f.base, "copy"))
+	start := func(name, wait string) {
+		t.Helper()
+		_, _ = tuiosCLI(t, f.base, "start-agent", "claude "+filepath.Join(f.base, "trust.sh"), "-s", f.sess, "--name", name, "--cwd", filepath.Join(f.base, name), "--ready-timeout", wait)
+	}
+	answered := func(name string) {
+		t.Helper()
+		waitUntil(t, name+" read an answer", 20*time.Second, func() (bool, string) {
+			screen, _ := tuiosCLI(t, f.base, "capture-pane", "-s", f.sess, "-w", name)
+			return strings.Contains(screen, "GOT-1"), screen
+		})
+	}
+	start("login-form", "20000")
+	f.waitNeedsInput("login-form")
+
+	term := startIn(t, f.base, startOpts{args: []string{"attach", "e2e-home"}, cols: 150, rows: 42})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
+		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, tuitest.Alt(tuitest.Esc))
+	waitWindowMode(t, term)
+	pause(t, "no sign on screen says a client that just booted is ready for keys", insertGuard)
+	sendKeys(t, term, tuitest.Ctrl('b'), "i")
+	waitText(t, term, "the offer on the worker's card", "Trust all work folders of orchard")
+	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "offer")
+	pause(t, "a key pressed before the card settles is refused", answerSettle)
+	sendKeys(t, term, "E")
+	waitText(t, term, "the notice that the repository is trusted", "Agents now start trusted")
+	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "trusted")
+	answered("login-form")
+
+	start("search-page", "1000")
+	answered("search-page")
+	start("copy", "20000")
+	f.waitNeedsInput("copy")
+	if out := mustCLI(t, f.base, "trusted-repos"); !strings.Contains(out, "orchard") || strings.Contains(out, "copy") {
+		t.Fatalf("ASSERTION: the list of trusted repositories is:\n%s", out)
+	}
 }

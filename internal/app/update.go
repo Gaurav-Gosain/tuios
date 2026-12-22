@@ -2534,6 +2534,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case InboxLeadLetMsg:
 		m.applyInboxLeadLet(msg)
+		return m, nil
+
+	case InboxTrustedMsg:
+		m.applyInboxTrusted(msg)
+		return m, nil
+
+	case TrustedReposMsg:
+		m.applyTrustedRepos(msg)
+		return m, nil
+
 	case InboxReleasedMsg:
 		m.applyInboxReleased(msg)
 		return m, nil

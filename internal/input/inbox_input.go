@@ -132,6 +132,8 @@ func handleInboxInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.InboxRelease()
 	case config.ActionInboxLetLead:
 		return o, o.InboxLetLead()
+	case config.ActionInboxTrustRepo:
+		return o, o.InboxTrustRepo()
 	case config.ActionInboxMailbox:
 		return o, o.InboxOpenMailbox()
 	case config.ActionInboxSort:

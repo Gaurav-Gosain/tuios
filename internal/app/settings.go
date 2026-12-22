@@ -709,6 +709,9 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if m.agentTokensAvailable() {
 		daemon.Items = append(daemon.Items, m.agentTokensItem())
 	}
+	if m.trustedReposAvailable() {
+		daemon.Items = append(daemon.Items, m.trustedReposItem())
+	}
 
 	tape := settingsCategory{
 		Name: "Tape",
