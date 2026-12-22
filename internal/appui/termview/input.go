@@ -1,6 +1,7 @@
 package termview
 
 import (
+	"bytes"
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -52,6 +53,10 @@ func (t *Term) Key(k vt.KeyPressEvent) []byte {
 		}
 	}
 	t.latched = 0
+	return t.keyLocked(k)
+}
+
+func (t *Term) keyLocked(k vt.KeyPressEvent) []byte {
 	if enc := vt.EncodePaneKey(k, t.emu.KittyKeyboardFlags(), t.emu.ModifyOtherKeys()); enc != "" {
 		return []byte(enc)
 	}
@@ -114,41 +119,65 @@ func (t *Term) WantsMouse() bool {
 	return t.emu.HasMouseMode()
 }
 
+// WheelMode identifies the destination of a scroll gesture.
+type WheelMode struct {
+	Mouse, Alternate bool
+}
+
+// WheelMode reports how the terminal routes a wheel event.
+func (t *Term) WheelMode() WheelMode {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.wheelModeLocked()
+}
+
+func (t *Term) wheelModeLocked() WheelMode {
+	return WheelMode{Mouse: t.emu.HasMouseMode(), Alternate: t.emu.IsAltScreen()}
+}
+
 // Wheel handles n rows of wheel or swipe at cell x, y: up is positive. A
 // pane that asked for the mouse gets wheel reports, a pane on the alternate
 // screen gets arrow keys, and any other pane scrolls the view. It returns
 // the bytes to send, nil when the view scrolled.
 func (t *Term) Wheel(n, x, y int) []byte {
-	if n == 0 {
-		return nil
-	}
+	b, _ := t.wheel(n, x, y, nil)
+	return b
+}
+
+// Swipe handles wheel rows only while the original mode remains active
+// and there is no selection. A false result ends the gesture.
+func (t *Term) Swipe(n, x, y int, mode WheelMode) ([]byte, bool) {
+	return t.wheel(n, x, y, &mode)
+}
+
+func (t *Term) wheel(n, x, y int, start *WheelMode) ([]byte, bool) {
 	t.mu.Lock()
-	mouse, alt := t.emu.HasMouseMode(), t.emu.IsAltScreen()
-	t.mu.Unlock()
-	switch {
-	case mouse:
-		btn := vt.MouseWheelUp
-		if n < 0 {
-			btn, n = vt.MouseWheelDown, -n
-		}
-		var out []byte
-		for range n {
-			out = append(out, t.Mouse(vt.MouseWheel{X: x, Y: y, Button: btn})...)
-		}
-		return out
-	case alt:
-		code := vt.KeyUp
-		if n < 0 {
-			code, n = vt.KeyDown, -n
-		}
-		var out []byte
-		for range n {
-			out = append(out, t.Key(vt.KeyPressEvent{Code: code})...)
-		}
-		return out
+	mode := t.wheelModeLocked()
+	if start != nil && (*start != mode || t.selOn) {
+		t.mu.Unlock()
+		return nil, false
 	}
-	t.ScrollBy(n)
-	return nil
+	if n == 0 {
+		t.mu.Unlock()
+		return nil, true
+	}
+	if !mode.Mouse && !mode.Alternate {
+		t.scrollLocked(n)
+		t.mu.Unlock()
+		t.notify()
+		return nil, true
+	}
+	defer t.mu.Unlock()
+	btn, code := vt.MouseWheelUp, vt.KeyUp
+	if n < 0 {
+		btn, code, n = vt.MouseWheelDown, vt.KeyDown, -n
+	}
+	if mode.Mouse {
+		t.offset = 0
+		report := t.emu.EncodeMouseEvent(vt.MouseWheel{X: x, Y: y, Button: btn})
+		return bytes.Repeat([]byte(report), n), true
+	}
+	return bytes.Repeat(t.keyLocked(vt.KeyPressEvent{Code: rune(code)}), n), true
 }
 
 func lineCells(line uv.Line) []string {

@@ -3,6 +3,8 @@ package phone
 import (
 	"math"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -78,6 +80,28 @@ func (a *App) agentOf(machine, session, window string) (*dc.Agent, *dc.Attention
 	return nil, nil
 }
 
+func (s *Style) paneTitle(c *ui.Context, title string, f appui.Font) ui.Element {
+	var spans []ui.Span
+	start, font := 0, UIFont
+	for i, r := range title {
+		next := UIFont
+		if unicode.Is(unicode.Co, r) {
+			next = symbolsFont
+		}
+		if next != font {
+			if i > start {
+				spans = append(spans, ui.Span{Text: title[start:i], Font: font})
+			}
+			start, font = i, next
+		}
+	}
+	if start == 0 && font == UIFont {
+		return s.Txt(c, title, f, s.Text)
+	}
+	spans = append(spans, ui.Span{Text: title[start:], Font: font})
+	return ui.RichText(c, spans...).FontSize(f.Size).FixedLineHeight(f.Line).FontWeight(f.Weight).TextColor(s.Text)
+}
+
 func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	p := a.pane(r)
 	ag, it := a.agentOf(r.Machine, r.Session, r.Window)
@@ -99,7 +123,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		s.Tile(c, harness, appui.PhoneTile, nil, s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.Txt(c, r.Title, fontHeader, s.Text).SingleLine().Ellipsis("...")
+			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
 		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
@@ -227,9 +251,7 @@ type paneState struct {
 	keyText            string
 	hwKeys             bool
 	panX               float32
-	dragX              float32
-	dragY              float32
-	scrollRest         float32
+	scroll             paneScroll
 	fingers            map[uint64][2]float32
 	starts             map[uint64][2]float32
 	pinchFrom          float32
@@ -251,7 +273,6 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
 	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
 	ps.flush = a.flush
-	box.TextCaret(ps.caret)
 	least := minFitCols
 	if a.lay.Width == appui.Expanded {
 		least = wideMinCols
@@ -260,11 +281,22 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 		a.drawTerm(pt, rect, s, t, ps)
 		fitPane(p, ps, least)
 	})
-	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
 	key := r.key()
 	if a.typing == key {
-		takeText(box)
+		takeText(box).TextCaret(ps.caret)
 	}
+	box.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputText {
+			a.termInput(r, p, ps, ev)
+		}
+	})
+	box.HandleInput(func(ev ui.InputEvent) bool {
+		switch ev.Kind {
+		case ui.InputPointerDown, ui.InputPointerMove, ui.InputPointerUp, ui.InputScroll:
+			a.termInput(r, p, ps, ev)
+		}
+		return ev.Kind == ui.InputScroll
+	})
 	clicked := box.Clicked()
 	if _, _, dragged := box.DragEnded(); clicked && ps.tapped && !dragged && !ps.gestured {
 		a.openKeyboard(c, key)
@@ -281,7 +313,7 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	} else if a.lastTerm == key {
 		a.lastTerm = ""
 	}
-	a.termGestures(box, r, p, ps)
+	a.termGestures(c, box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
 		if m.Item("Copy").Chosen() {
 			a.copySelection(p)
@@ -445,7 +477,8 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if run.Bg != nil {
 				pt.Fill(cell, col(run.Bg), 0)
 			}
-			if r, n := utf8.DecodeRuneInString(run.Text); n == len(run.Text) && drawn(r) {
+			r, n := utf8.DecodeRuneInString(run.Text)
+			if n == len(run.Text) && drawn(r) {
 				drawBox(pt, r, cell, col(run.Fg))
 				continue
 			}
@@ -455,6 +488,10 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
 			if run.Bold {
 				sp.Weight = 700
+			}
+			if unicode.Is(unicode.Co, r) {
+				drawSymbol(pt, cell, sp)
+				continue
 			}
 			pt.RichText(x0, ly+textY, 0, sp)
 		}
@@ -476,7 +513,7 @@ func (ps *paneState) cellAt(x, y float32) (int, int) {
 	return min(max(cx, 0), ps.cols-1), min(max(cy, 0), ps.rows-1)
 }
 
-func (a *App) termGestures(box ui.Element, r Route, p Pane, ps *paneState) {
+func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneState) {
 	t := p.Term()
 	touches := box.Touches()
 	for _, tc := range touches {
@@ -543,25 +580,77 @@ func (a *App) termGestures(box ui.Element, r Route, p Pane, ps *paneState) {
 			ps.gestured = true
 		}
 	}
+	canceled := box.PressCanceled() || len(touches) == 1 && touches[0].Phase == ui.TouchCanceled
+	if len(touches) > 1 || canceled || ps.gestured || t.HasSelection() {
+		ps.scroll = paneScroll{}
+	}
 	if dx, dy, ok := box.Dragged(); ok && len(touches) <= 1 {
-		if t.HasSelection() && ps.gestured {
-			if x, y, ok := box.PointerPosition(); ok {
-				cx, cy := ps.cellAt(x, y)
-				t.Extend(t.PointAt(cx, cy))
-			}
-		} else if abs(dy) > abs(dx) && ps.cellH > 0 {
-			ps.scrollRest += dy
-			if n := int(ps.scrollRest / ps.cellH); n != 0 {
-				t.ScrollBy(n)
-				ps.scrollRest -= float32(n) * ps.cellH
-			}
-		} else {
+		x, y, over := box.PointerPosition()
+		if t.HasSelection() && ps.gestured && over {
+			cx, cy := ps.cellAt(x, y)
+			t.Extend(t.PointAt(cx, cy))
+		} else if abs(dy) > abs(dx) && ps.cellH > 0 && ps.scroll.active {
+			ps.scroll.x, ps.scroll.y = ps.cellAt(x, y)
+			ps.scroll.move(p, dy/ps.cellH)
+		} else if abs(dx) > abs(dy) {
 			ps.panX -= dx
 		}
 	}
-	if _, _, ended := box.DragEnded(); ended {
-		ps.scrollRest = 0
+	if vx, vy, ended := box.DragEnded(); ended && ps.scroll.active {
+		if abs(vy) <= abs(vx) || ps.cellH <= 0 {
+			ps.scroll = paneScroll{}
+			return
+		}
+		limit := float32(90)
+		if ps.scroll.mode.Mouse || ps.scroll.mode.Alternate {
+			limit = 24
+		}
+		ps.scroll.velocity = min(limit, max(-limit, vy/ps.cellH))
+		ps.scroll.last = c.Now()
+		ps.scroll.rest = 0
 	}
+	ps.scroll.coast(c, p)
+}
+
+type paneScroll struct {
+	active         bool
+	mode           termview.WheelMode
+	x, y           int
+	rest, velocity float32
+	last           time.Time
+}
+
+func (s *paneScroll) move(p Pane, rows float32) {
+	s.rest += rows
+	n := int(s.rest)
+	s.rest -= float32(n)
+	b, ok := p.Term().Swipe(n, s.x, s.y, s.mode)
+	if !ok {
+		*s = paneScroll{}
+		return
+	}
+	if len(b) > 0 {
+		p.Send(b)
+	}
+}
+
+func (s *paneScroll) coast(c *ui.Context, p Pane) {
+	if !s.active || s.last.IsZero() {
+		return
+	}
+	dt := c.Now().Sub(s.last).Seconds()
+	if dt > 0.1 || abs(s.velocity) < 3 {
+		*s = paneScroll{}
+		return
+	}
+	if dt > 0 {
+		decay := float32(math.Exp(-7 * dt))
+		rows := s.velocity * (1 - decay) / 7
+		s.velocity *= decay
+		s.last = c.Now()
+		s.move(p, rows)
+	}
+	c.After(time.Second / 60)
 }
 
 func spread(f map[uint64][2]float32) float32 {
@@ -598,6 +687,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 	t := p.Term()
 	switch ev.Kind {
 	case ui.InputText:
+		ps.scroll = paneScroll{}
 		if ev.Text == ps.keyText && ps.keyText != "" {
 			ps.keyText = ""
 			return
@@ -608,6 +698,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			p.Send(t.Text(ev.Text))
 		}
 	case ui.InputKeyDown:
+		ps.scroll = paneScroll{}
 		if ev.Mods&ui.Super != 0 || chordAction(ev) != "" {
 			return
 		}
@@ -621,6 +712,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			p.Send(t.Text(txt))
 		}
 	case ui.InputScroll:
+		ps.scroll = paneScroll{}
 		cx, cy := ps.cellAt(ev.X, ev.Y)
 		lines := int(-ev.DY / 18)
 		if lines == 0 && ev.DY != 0 {
@@ -629,13 +721,13 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 				lines = -1
 			}
 		}
-		if t.WantsMouse() {
-			p.Send(t.Wheel(lines, cx, cy))
-			return
+		if b := t.Wheel(lines, cx, cy); len(b) > 0 {
+			p.Send(b)
 		}
-		t.ScrollBy(lines)
 		a.redraw()
 	case ui.InputPointerDown:
+		ps.scroll = paneScroll{active: isTouch(ev), mode: t.WheelMode()}
+		ps.gestured = false
 		if ev.Button == 0 && !isTouch(ev) {
 			cx, cy := ps.cellAt(ev.X, ev.Y)
 			if t.WantsMouse() {
@@ -660,7 +752,10 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			a.redraw()
 		}
 	case ui.InputPointerUp:
-		ps.tapped = ev.Button == 0
+		ps.tapped = ev.Button == 0 && !ev.Canceled
+		if ev.Canceled {
+			ps.scroll = paneScroll{}
+		}
 		if ps.pressOnly {
 			ps.pressOnly = false
 			t.ClearSelection()
