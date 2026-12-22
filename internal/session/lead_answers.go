@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -258,12 +259,12 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 
 	var b strings.Builder
 	b.WriteString("[tuios recorded this answer.]\n\n")
-	b.WriteString(name + " (" + shortWindowID(lead) + ") answered a prompt of " + childName + " (" + shortWindowID(child.ID) + ").\n")
-	b.WriteString("Answer: " + chose + "\nPrompt id: " + promptID + "\n\nThe prompt:\n")
+	fmt.Fprintf(&b, "%s (%s) answered a prompt of %s (%s).\n", name, shortWindowID(lead), childName, shortWindowID(child.ID))
+	fmt.Fprintf(&b, "Answer: %s\nPrompt id: %s\n\nThe prompt:\n", chose, promptID)
 	for _, l := range prompt.Lines {
-		b.WriteString("  " + attentionText(printableLine(l), maxPromptLineRunes) + "\n")
+		fmt.Fprintf(&b, "  %s\n", attentionText(printableLine(l), maxPromptLineRunes))
 	}
-	b.WriteString("\nTo stop this, run " + setLeadCommand(leadSess.Name(), lead, 0))
+	fmt.Fprintf(&b, "\nTo stop this, run %s", setLeadCommand(leadSess.Name(), lead, 0))
 
 	d.leadMailMu.Lock()
 	thread := d.leadMail[lead]
