@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, dialog, _ := strings.Cut(string(b), "\n---\n")
-		body.WriteString("printf '\\033[2J\\033[H'\nsed 's/$/\\r/' <<'END'\n" + dialog + "END\n")
+		fmt.Fprintf(&body, "printf '\\033[2J\\033[H'\nsed 's/$/\\r/' <<'END'\n%sEND\n", dialog)
 		if name == "write-in" {
 			body.WriteString("IFS= read -rN6 k\n")
 		} else {
