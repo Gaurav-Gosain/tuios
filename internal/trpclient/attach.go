@@ -122,8 +122,19 @@ type inputLane struct {
 	mu      sync.Mutex
 	log     *session.InputLog
 	sender  *session.InputSender
+	st      transport.Stream
 	opening bool
 	full    bool
+	ended   bool
+}
+
+func (l *inputLane) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ended = true
+	if l.st != nil {
+		_ = l.st.Close()
+	}
 }
 
 type bridge struct {
@@ -677,6 +688,11 @@ func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
 	if err != nil {
 		return
 	}
+	if lane.ended {
+		st.Abort(session.CodeOK)
+		return
+	}
+	lane.st = st
 	s, err := session.NewInputSender(st, lane.log)
 	if err != nil {
 		st.Abort(session.CodeOK)
@@ -786,6 +802,9 @@ func (b *bridge) endLocked(err error) {
 	b.ended = true
 	b.err = err
 	b.cond.Broadcast()
+	for _, lane := range b.inputs {
+		go lane.end()
+	}
 	b.out.Close(err)
 	_ = b.local.Close()
 	_ = b.remote.Close()
