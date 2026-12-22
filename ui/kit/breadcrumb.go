@@ -26,6 +26,7 @@ type Breadcrumb struct {
 	Name    string
 
 	hits []crumbHit
+	show []int
 }
 
 type crumbHit struct {
@@ -87,7 +88,7 @@ func (b *Breadcrumb) Draw(f *ui.Frame, r cell.Rect) {
 	if n == 0 || r.W <= 0 || r.H <= 0 {
 		return
 	}
-	show := make([]int, 0, n)
+	show := b.show[:0]
 	for i := range n {
 		show = append(show, i)
 	}
@@ -104,13 +105,15 @@ func (b *Breadcrumb) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	for len(show) > 2 && width(show) > r.W {
 		if show[1] >= 0 {
-			show = append([]int{show[0], -1}, show[2:]...)
+			show[1] = -1
 		} else if len(show) > 3 {
-			show = append([]int{show[0], -1}, show[3:]...)
+			copy(show[2:], show[3:])
+			show = show[:len(show)-1]
 		} else {
 			break
 		}
 	}
+	b.show = show
 	x, end := r.X, r.X+r.W
 	last := n - 1
 	ss := f.Style(crumbSep, 0)

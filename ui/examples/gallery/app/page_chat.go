@@ -250,6 +250,8 @@ func (d *chatDemo) isDrawn(m *message) bool {
 	return false
 }
 
+var chatColItems = [2]layout.Item{{Min: 26, Max: 30, Priority: 1}, {Min: 40, Grow: 1, Priority: 2}}
+
 func (d *chatDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.now = f.Now
 	if !d.waitFrom.IsZero() {
@@ -273,7 +275,7 @@ func (d *chatDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 40 || in.H < 8 {
 		return
 	}
-	d.cols = layout.Row(in, 2, []layout.Item{{Min: 26, Max: 30, Priority: 1}, {Min: 40, Grow: 1, Priority: 2}}, d.cols)
+	d.cols = layout.Row(in, 2, chatColItems[:], d.cols)
 	if !d.cols[0].Empty() {
 		d.drawThreads(f, d.cols[0])
 	}
@@ -305,7 +307,7 @@ func (d *chatDemo) drawThreads(f *ui.Frame, r cell.Rect) {
 		f.TextCut(in.X+5, y, t.name, f.Style(chatName, st), in.W-9)
 		f.TextCut(in.X+5, y+1, t.last, f.Style(ui.TextMuted, st), in.W-5)
 		if t.unread > 0 && i != d.sel {
-			kit.Badge(f, in.X+in.W-3, y, string(rune('0'+t.unread)), ui.Accent)
+			kit.Badge(f, in.X+in.W-3, y, smallInt(t.unread), ui.Accent)
 		}
 	}
 }

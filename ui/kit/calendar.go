@@ -1,7 +1,6 @@
 package kit
 
 import (
-	"strconv"
 	"time"
 
 	"tuios.dev/cell"
@@ -47,11 +46,21 @@ type Calendar struct {
 	Focused   bool
 	Name      string
 
-	days  [42]time.Time
-	at    [42]cell.Rect
-	prev  cell.Rect
-	next  cell.Rect
-	today time.Time
+	days      [42]time.Time
+	at        [42]cell.Rect
+	prev      cell.Rect
+	next      cell.Rect
+	today     time.Time
+	titleYear int
+	titleMon  time.Month
+	titleText string
+}
+
+var calDayText = [32]string{
+	"", " 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9",
+	"10", "11", "12", "13", "14", "15", "16", "17", "18", "19",
+	"20", "21", "22", "23", "24", "25", "26", "27", "28", "29",
+	"30", "31",
 }
 
 func day(t time.Time) time.Time {
@@ -143,7 +152,11 @@ func (c *Calendar) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	x0 := r.X
 	first := time.Date(cur.Year(), cur.Month(), 1, 0, 0, 0, 0, time.UTC)
-	title := first.Format("January 2006")
+	if c.titleText == "" || c.titleYear != first.Year() || c.titleMon != first.Month() {
+		c.titleYear, c.titleMon = first.Year(), first.Month()
+		c.titleText = first.Format("January 2006")
+	}
+	title := c.titleText
 	f.Text(x0+(CalendarWidth-ui.Width(title))/2, r.Y, title, f.Style(calTitle, 0), CalendarWidth-4)
 	pg, ng := '\uf053', '\uf054'
 	if f.Glyph == &ui.ASCIIGlyphs {
@@ -183,10 +196,7 @@ func (c *Calendar) Draw(f *ui.Frame, r cell.Rect) {
 		if c.ID != 0 {
 			f.Region(hit.Region{Rect: cr, ID: id, Kind: hit.Button, Cursor: hit.CursorPointer, Index: i})
 		}
-		num := strconv.Itoa(d.Day())
-		if len(num) == 1 {
-			num = " " + num
-		}
+		num := calDayText[d.Day()]
 		body, cp := calDay, ui.Slot(0)
 		switch {
 		case !c.Value.IsZero() && d.Equal(day(c.Value)):

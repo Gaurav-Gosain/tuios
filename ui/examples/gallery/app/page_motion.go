@@ -32,9 +32,19 @@ var mpEases = []struct {
 }{{"Linear", motion.Linear}, {"Out cubic", motion.OutCubic}, {"In-out cubic", motion.InOutCubic}, {"Exit", motion.Exit}}
 
 var mpDurs = []struct {
-	name string
-	d    time.Duration
-}{{"Fast", motion.Fast}, {"Base", motion.Base}, {"Slow", motion.Slow}}
+	name  string
+	label string
+	d     time.Duration
+}{
+	{name: "Fast", label: "Fast " + motion.Fast.String(), d: motion.Fast},
+	{name: "Base", label: "Base " + motion.Base.String(), d: motion.Base},
+	{name: "Slow", label: "Slow " + motion.Slow.String(), d: motion.Slow},
+}
+
+var (
+	mpRowItems = [2]layout.Item{{Min: 14, Max: 20, Grow: 1, Priority: 2}, {Min: 10, Grow: 1, Priority: 1}}
+	mpColItems = [2]layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}
+)
 
 const mpTrailN = 14
 
@@ -52,6 +62,7 @@ type motionDemo struct {
 	cards   []cell.Rect
 	rows    []cell.Rect
 	cols    []cell.Rect
+	bcols   []cell.Rect
 	now     time.Time
 	started bool
 	level   kit.RadioGroup
@@ -158,16 +169,16 @@ func (d *motionDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 40 || in.H < 12 {
 		return
 	}
-	d.rows = layout.Column(in, 2, []layout.Item{{Min: 14, Max: 20, Grow: 1, Priority: 2}, {Min: 10, Grow: 1, Priority: 1}}, d.rows)
+	d.rows = layout.Column(in, 2, mpRowItems[:], d.rows)
 	d.cards = d.cards[:0]
-	top := layout.Row(d.rows[0], 2, []layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, d.cols)
+	top := layout.Row(d.rows[0], 2, mpColItems[:], d.cols)
 	d.cards = append(d.cards, top[0], top[1])
 	d.cols = top
 	bottom := d.rows[1]
 	var b0, b1 cell.Rect
 	if !bottom.Empty() {
-		bs := layout.Row(bottom, 2, []layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, nil)
-		b0, b1 = bs[0], bs[1]
+		d.bcols = layout.Row(bottom, 2, mpColItems[:], d.bcols)
+		b0, b1 = d.bcols[0], d.bcols[1]
 	}
 	d.cards = append(d.cards, b0, b1)
 	d.drawEasing(f, top[0])
@@ -215,12 +226,11 @@ func (d *motionDemo) drawEasing(f *ui.Frame, r cell.Rect) {
 	if ny < in.Y+in.H {
 		x := in.X
 		for i, dd := range mpDurs {
-			label := dd.name + " " + dd.d.String()
 			tone := ui.Neutral
 			if i == d.dur {
 				tone = ui.Accent
 			}
-			x += kit.Badge(f, x, ny, label, tone) + 1
+			x += kit.Badge(f, x, ny, dd.label, tone) + 1
 		}
 		f.TextCut(x+1, ny, "shown four times slower", f.Style(ui.TextFaint, 0), in.X+in.W-x-1)
 	}
@@ -231,11 +241,11 @@ func (d *motionDemo) drawSpring(f *ui.Frame, r cell.Rect) {
 	if r.Empty() {
 		return
 	}
-	name := "Snappy"
+	title := "Spring · Snappy"
 	if d.soft {
-		name = "Soft"
+		title = "Spring · Soft"
 	}
-	in, prev := chartCard(f, r, "Spring · "+name, "click or arrows move the target · s changes the spring")
+	in, prev := chartCard(f, r, title, "click or arrows move the target · s changes the spring")
 	defer f.Restore(prev)
 	d.area = cell.Rect{X: in.X, Y: in.Y + 1, W: in.W, H: in.H - 1}
 	if !d.started {

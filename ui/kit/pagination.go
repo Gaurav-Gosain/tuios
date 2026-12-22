@@ -79,22 +79,38 @@ func (p *Pagination) Update(ev ui.Event) ui.Action {
 	return ui.Action{Kind: ui.Change, Index: to}
 }
 
-func (p *Pagination) window() []int {
+var smallInts = func() [1000]string {
+	var a [1000]string
+	for i := range a {
+		a[i] = strconv.Itoa(i)
+	}
+	return a
+}()
+
+func intText(n int) string {
+	if n >= 0 && n < len(smallInts) {
+		return smallInts[n]
+	}
+	return strconv.Itoa(n)
+}
+
+func (p *Pagination) window(buf *[7]int) []int {
 	n, c := p.Pages, p.Page
 	if n <= 7 {
-		out := make([]int, n)
-		for i := range out {
-			out[i] = i
+		for i := range n {
+			buf[i] = i
 		}
-		return out
+		return buf[:n]
 	}
 	switch {
 	case c <= 3:
-		return []int{0, 1, 2, 3, 4, -1, n - 1}
+		*buf = [7]int{0, 1, 2, 3, 4, -1, n - 1}
 	case c >= n-4:
-		return []int{0, -1, n - 5, n - 4, n - 3, n - 2, n - 1}
+		*buf = [7]int{0, -1, n - 5, n - 4, n - 3, n - 2, n - 1}
+	default:
+		*buf = [7]int{0, -1, c - 1, c, c + 1, -1, n - 1}
 	}
-	return []int{0, -1, c - 1, c, c + 1, -1, n - 1}
+	return buf[:]
 }
 
 // Draw draws the pages on the top row of r.
@@ -108,20 +124,33 @@ func (p *Pagination) Draw(f *ui.Frame, r cell.Rect) {
 	if f.Glyph == &ui.ASCIIGlyphs {
 		prev, next = '<', '>'
 	}
-	win := p.window()
+	var wbuf [7]int
+	win := p.window(&wbuf)
 	w := 6
 	for _, i := range win {
 		w++
 		if i >= 0 {
-			w += len(strconv.Itoa(i + 1))
+			w += len(intText(i + 1))
 		}
 		w += 2
 	}
 	x, end := r.X, r.X+r.W
 	x = p.arrow(f, x, r.Y, prev, p.Page-1, 0)
 	if w > r.W {
-		label := strconv.Itoa(p.Page+1) + " / " + strconv.Itoa(p.Pages)
-		x += 1 + f.TextCut(x+1, r.Y, label, f.Style(pagerHover, 0), end-x-4) + 1
+		st := f.Style(pagerHover, 0)
+		a := intText(p.Page + 1)
+		b := intText(p.Pages)
+		maxW := end - x - 4
+		tx := x + 1
+		var drawn int
+		if len(a)+3+len(b) <= maxW {
+			drawn += f.Text(tx+drawn, r.Y, a, st, maxW-drawn)
+			drawn += f.Text(tx+drawn, r.Y, " / ", st, maxW-drawn)
+			drawn += f.Text(tx+drawn, r.Y, b, st, maxW-drawn)
+		} else {
+			drawn = f.TextCut(tx, r.Y, a+" / "+b, st, maxW)
+		}
+		x += 1 + drawn + 1
 		p.arrow(f, x+1, r.Y, next, p.Page+1, 1)
 		p.report(f, r)
 		return
@@ -133,7 +162,7 @@ func (p *Pagination) Draw(f *ui.Frame, r cell.Rect) {
 			x += 3
 			continue
 		}
-		s := strconv.Itoa(i + 1)
+		s := intText(i + 1)
 		cr := cell.Rect{X: x, Y: r.Y, W: len(s) + 2, H: 1}
 		p.number(f, cr, s, i)
 		x += cr.W
@@ -157,7 +186,10 @@ func (p *Pagination) number(f *ui.Frame, cr cell.Rect, s string, i int) {
 		return
 	}
 	if f.Flat() || f.Glyph.CapL == ' ' {
-		f.Text(cr.X, cr.Y, " "+s+" ", f.Style(pagerFlat, 0), cr.W)
+		st := f.Style(pagerFlat, 0)
+		f.Set(cr.X, cr.Y, ' ', st)
+		f.Text(cr.X+1, cr.Y, s, st, len(s))
+		f.Set(cr.X+1+len(s), cr.Y, ' ', st)
 		return
 	}
 	body, cp := pagerCurrent, pagerCap

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
@@ -23,18 +24,21 @@ const AvatarWidth = 4
 // The tone comes from the name, so a name keeps its colour on every screen.
 // At 16 colours it draws the initials in brackets.
 func Avatar(f *ui.Frame, x, y int, name string) int {
-	ini := Initials(name)
+	r0, r1 := initialsRunes(name)
 	tone := AvatarTone(name)
 	if f.Flat() || f.Glyph.CapL == ' ' {
 		st := f.Style(ui.TextTone.Tone(tone), 0)
 		f.Set(x, y, '[', st)
-		f.Text(x+1, y, ini, st, 2)
+		f.Set(x+1, y, r0, st)
+		f.Set(x+2, y, r1, st)
 		f.Set(x+3, y, ']', st)
 		return AvatarWidth
 	}
 	cp := f.Style(avatarCap.Tone(tone), 0)
+	fill := f.Style(avatarFill.Tone(tone), 0)
 	f.Set(x, y, f.Glyph.CapL, cp)
-	f.Text(x+1, y, ini, f.Style(avatarFill.Tone(tone), 0), 2)
+	f.Set(x+1, y, r0, fill)
+	f.Set(x+2, y, r1, fill)
 	f.Set(x+3, y, f.Glyph.CapR, cp)
 	return AvatarWidth
 }
@@ -70,9 +74,74 @@ func AvatarGroup(f *ui.Frame, x, y int, names []string, most int) int {
 		if !flat {
 			x++
 		}
-		x += Badge(f, x, y, "+"+strconv.Itoa(rest), ui.Neutral)
+		x += Badge(f, x, y, plusText(rest), ui.Neutral)
 	}
 	return x - x0
+}
+
+var plusSmall = func() [100]string {
+	var a [100]string
+	for i := range a {
+		a[i] = "+" + strconv.Itoa(i)
+	}
+	return a
+}()
+
+func plusText(n int) string {
+	if n >= 0 && n < len(plusSmall) {
+		return plusSmall[n]
+	}
+	return "+" + strconv.Itoa(n)
+}
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func initialsRunes(name string) (rune, rune) {
+	var w00, w01, w10 rune
+	words := 0
+	inWord := false
+	wordLen := 0
+	for i := 0; i < len(name); {
+		var r rune
+		var sz int
+		if b := name[i]; b < utf8.RuneSelf {
+			r, sz = rune(b), 1
+		} else {
+			r, sz = utf8.DecodeRuneInString(name[i:])
+		}
+		i += sz
+		if isWordRune(r) {
+			if !inWord {
+				inWord = true
+				words++
+				wordLen = 1
+				if words == 1 {
+					w00 = r
+				} else if words == 2 {
+					w10 = r
+					break
+				}
+			} else if words == 1 && wordLen == 1 {
+				w01 = r
+				wordLen = 2
+			}
+		} else {
+			inWord = false
+		}
+	}
+	switch {
+	case words == 0:
+		return '?', ' '
+	case words == 1:
+		if w01 == 0 {
+			return unicode.ToUpper(w00), ' '
+		}
+		return unicode.ToUpper(w00), unicode.ToUpper(w01)
+	default:
+		return unicode.ToUpper(w00), unicode.ToUpper(w10)
+	}
 }
 
 // AvatarTone is the tone Avatar draws name in.

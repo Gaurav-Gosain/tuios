@@ -39,8 +39,15 @@ type Accordion struct {
 
 	open  []motion.Presence
 	heads []cell.Rect
+	wraps []accWrap
 	lvl   motion.Level
 	now   time.Time
+}
+
+type accWrap struct {
+	body  string
+	w     int
+	lines []string
 }
 
 func (a *Accordion) grow() {
@@ -80,15 +87,31 @@ func (a *Accordion) Toggle(i int, now time.Time) {
 }
 
 func (a *Accordion) lines(i, w int) []string {
-	if a.Items[i].Body == "" {
+	body := a.Items[i].Body
+	if body == "" {
 		return nil
 	}
-	return cellstr.Wrap(a.Items[i].Body, max(w, 1), cellstr.WrapOptions{})
+	tw := max(w, 1)
+	for len(a.wraps) < len(a.Items) {
+		a.wraps = append(a.wraps, accWrap{})
+	}
+	c := &a.wraps[i]
+	if c.w == tw && c.body == body {
+		return c.lines
+	}
+	c.body = body
+	c.w = tw
+	c.lines = cellstr.Wrap(body, tw, cellstr.WrapOptions{})
+	return c.lines
 }
 
 func (a *Accordion) rows(i, w int, now time.Time) int {
+	v := a.open[i].Value(now)
+	if v == 0 {
+		return 0
+	}
 	n := len(a.lines(i, w)) + 1
-	return int(math.Round(float64(n) * a.open[i].Value(now)))
+	return int(math.Round(float64(n) * v))
 }
 
 // Height is the rows the accordion uses at width w at now: a title row and
@@ -182,14 +205,16 @@ func (a *Accordion) Draw(f *ui.Frame, r cell.Rect) {
 		f.Set(r.X+r.W-1, y, ch, f.Style(accChevron, 0))
 		y++
 		rows := a.rows(i, r.W, f.Now)
-		bs := f.Style(accBody, 0)
-		for k, l := range a.lines(i, r.W) {
-			if k >= rows || y+k >= end {
-				break
+		if rows > 0 {
+			bs := f.Style(accBody, 0)
+			for k, l := range a.lines(i, r.W) {
+				if k >= rows || y+k >= end {
+					break
+				}
+				f.TextCut(r.X, y+k, l, bs, r.W)
 			}
-			f.TextCut(r.X, y+k, l, bs, r.W)
+			y += rows
 		}
-		y += rows
 		if y < end {
 			rs := f.Style(accRule, 0)
 			for x := r.X; x < r.X+r.W; x++ {

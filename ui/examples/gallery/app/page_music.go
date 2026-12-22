@@ -38,45 +38,58 @@ type track struct {
 	title, artist string
 	secs          int
 	seed          float64
+	durS          string
 }
 
 var musicTracks = []track{
-	{"Night Shift", "Lumen Drive", 232, 1},
-	{"Paper Satellites", "The Quiet Fold", 198, 2},
-	{"Glass Harbour", "Mira Vale", 254, 3},
-	{"Low Tide Static", "Cobalt Rooms", 181, 4},
-	{"Northbound", "Lumen Drive", 219, 5},
-	{"Small Hours", "Ada Kestrel", 243, 6},
-	{"Signal Fire", "The Quiet Fold", 205, 7},
-	{"Afterglow Loop", "Mira Vale", 267, 8},
+	{"Night Shift", "Lumen Drive", 232, 1, "3:52"},
+	{"Paper Satellites", "The Quiet Fold", 198, 2, "3:18"},
+	{"Glass Harbour", "Mira Vale", 254, 3, "4:14"},
+	{"Low Tide Static", "Cobalt Rooms", 181, 4, "3:01"},
+	{"Northbound", "Lumen Drive", 219, 5, "3:39"},
+	{"Small Hours", "Ada Kestrel", 243, 6, "4:03"},
+	{"Signal Fire", "The Quiet Fold", 205, 7, "3:25"},
+	{"Afterglow Loop", "Mira Vale", 267, 8, "4:27"},
 }
+
+var musicColItems = [2]layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 30, Grow: 2, Priority: 1}}
 
 const musicBands = 48
 
 type musicDemo struct {
-	queue    []int
-	playing  bool
-	cur      int
-	pos      time.Duration
-	at       time.Time
-	cursor   int
-	scrub    kit.Slider
-	volume   kit.Slider
-	levels   [musicBands]motion.Spring
-	levelsOn bool
-	rows     []cell.Rect
-	drag     int
-	dragTo   int
-	btns     [5]cell.Rect
-	cols     []cell.Rect
-	clock    [2]string
-	clockAt  [2]int
-	shuffle  bool
-	now      time.Time
+	queue      []int
+	playing    bool
+	cur        int
+	pos        time.Duration
+	at         time.Time
+	cursor     int
+	scrub      kit.Slider
+	volume     kit.Slider
+	levels     [musicBands]motion.Spring
+	levelsOn   bool
+	rows       []cell.Rect
+	drag       int
+	dragTo     int
+	btns       [5]cell.Rect
+	cols       []cell.Rect
+	clock      [2]string
+	clockAt    [2]int
+	metaPlay   bool
+	metaCur    int
+	metaLen    int
+	metaText   string
+	artBuf     *cell.Buffer
+	artTheme   *token.Fitted
+	artTab     *cell.Table
+	artGen     uint32
+	artSeed    float64
+	artW, artH int
+	shuffle    bool
+	now        time.Time
 }
 
 func newMusicDemo() Demo {
-	d := &musicDemo{cursor: 0, drag: -1, playing: true}
+	d := &musicDemo{cursor: 0, drag: -1, playing: true, clockAt: [2]int{-1, -1}, metaCur: -1}
 	for i := range musicTracks {
 		d.queue = append(d.queue, i)
 	}
@@ -223,10 +236,10 @@ func (d *musicDemo) mouse(m ui.Mouse) ui.Action {
 		}
 	case ui.Motion:
 		if d.drag >= 0 {
-			if i := d.rowAt(m.X, m.Y); i >= 0 {
+			if i := d.rowAt(m.X, m.Y); i >= 0 && i != d.dragTo {
 				d.dragTo = i
+				return ui.Action{Kind: ui.Handled}
 			}
-			return ui.Action{Kind: ui.Handled}
 		}
 	case ui.Release:
 		if d.drag >= 0 {
@@ -262,7 +275,7 @@ func (d *musicDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 40 || in.H < 10 {
 		return
 	}
-	d.cols = layout.Row(in, 2, []layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 30, Grow: 2, Priority: 1}}, d.cols)
+	d.cols = layout.Row(in, 2, musicColItems[:], d.cols)
 	d.drawPlayer(f, d.cols[0], t, pos, length)
 	if !d.cols[1].Empty() {
 		d.drawQueue(f, d.cols[1])
@@ -285,11 +298,15 @@ func (d *musicDemo) drawPlayer(f *ui.Frame, r cell.Rect, t track, pos, length ti
 	f.Text(tx, in.Y, "Now playing", f.Style(ui.TextFaint, 0), 20)
 	f.TextCut(tx, in.Y+2, t.title, f.Style(musicNow, 0), in.X+in.W-tx)
 	f.TextCut(tx, in.Y+3, t.artist, f.Style(ui.TextMuted, 0), in.X+in.W-tx)
-	state := "Playing"
-	if !d.playing {
-		state = "Paused"
+	if d.metaText == "" || d.metaPlay != d.playing || d.metaCur != d.cur || d.metaLen != len(d.queue) {
+		state := "Playing"
+		if !d.playing {
+			state = "Paused"
+		}
+		d.metaPlay, d.metaCur, d.metaLen = d.playing, d.cur, len(d.queue)
+		d.metaText = state + " · track " + strconv.Itoa(d.cur+1) + " of " + strconv.Itoa(len(d.queue))
 	}
-	f.TextCut(tx, in.Y+5, state+" · track "+strconv.Itoa(d.cur+1)+" of "+strconv.Itoa(len(d.queue)), f.Style(ui.TextFaint, 0), in.X+in.W-tx)
+	f.TextCut(tx, in.Y+5, d.metaText, f.Style(ui.TextFaint, 0), in.X+in.W-tx)
 	if artH >= 9 {
 		f.Text(tx, in.Y+artH-3, "Volume", f.Style(ui.TextMuted, 0), 8)
 		d.volume.Draw(f, cell.Rect{X: tx + 8, Y: in.Y + artH - 3, W: min(in.X+in.W-tx-8, 40), H: 1})
@@ -304,7 +321,12 @@ func (d *musicDemo) drawPlayer(f *ui.Frame, r cell.Rect, t track, pos, length ti
 	}
 	sy := in.Y + in.H - 3
 	d.scrub.Value = float64(pos) / float64(length)
-	d.clock = [2]string{clockText(pos), clockText(length)}
+	posSec := int(pos / time.Second)
+	if d.clockAt[0] != posSec {
+		d.clockAt[0] = posSec
+		d.clock[0] = clockText(pos)
+	}
+	d.clock[1] = t.durS
 	f.Text(in.X, sy, d.clock[0], f.Style(ui.TextInk, 0), 6)
 	f.TextR(in.X+in.W, sy, d.clock[1], f.Style(ui.TextMuted, 0))
 	d.scrub.Draw(f, cell.Rect{X: in.X + 6, Y: sy, W: in.W - 12, H: 1})
@@ -344,6 +366,16 @@ func (d *musicDemo) drawLyrics(f *ui.Frame, r cell.Rect, pos time.Duration) {
 }
 
 func (d *musicDemo) drawArt(f *ui.Frame, r cell.Rect, seed float64) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	full := r.Intersect(f.ClipRect()) == r
+	tabGen := f.Buf.Tab.Gen()
+	if full && d.artBuf != nil && d.artTheme == f.Theme && d.artTab == f.Buf.Tab &&
+		d.artGen == tabGen && d.artSeed == seed && d.artW == r.W && d.artH == r.H {
+		d.artBuf.Blit(f.Buf, r.X, r.Y, cell.Rect{W: r.W, H: r.H})
+		return
+	}
 	horizon := r.H * 3 / 5
 	sunX, sunY := float64(r.W)/2+float64(int(seed)%3-1)*float64(r.W)/6, float64(horizon)
 	rad := float64(r.H) * 0.32
@@ -375,6 +407,16 @@ func (d *musicDemo) drawArt(f *ui.Frame, r cell.Rect, seed float64) {
 			}
 			f.Set(r.X+x, r.Y+y, g, f.Style(slot, 0))
 		}
+	}
+	if full {
+		if d.artBuf == nil || d.artTab != f.Buf.Tab {
+			d.artBuf = cell.NewBuffer(r.W, r.H, f.Buf.Tab)
+			d.artTab = f.Buf.Tab
+		} else if d.artBuf.W != r.W || d.artBuf.H != r.H {
+			d.artBuf.Resize(r.W, r.H)
+		}
+		f.Buf.Blit(d.artBuf, 0, 0, r)
+		d.artTheme, d.artGen, d.artSeed, d.artW, d.artH = f.Theme, tabGen, seed, r.W, r.H
 	}
 }
 
@@ -432,9 +474,11 @@ var musicHints = []kit.Hint{
 }
 
 var musicCtl = [...]struct {
-	icon rune
-	key  string
-}{{0xf074, "s"}, {0xf048, "p"}, {0xf04b, "space"}, {0xf051, "n"}}
+	label string
+	key   string
+}{{string(rune(0xf074)), "s"}, {string(rune(0xf048)), "p"}, {string(rune(0xf04b)), "space"}, {string(rune(0xf051)), "n"}}
+
+var musicPauseLabel = string(rune(0xf04c))
 
 func (d *musicDemo) drawControls(f *ui.Frame, r cell.Rect) {
 	w := 0
@@ -444,9 +488,9 @@ func (d *musicDemo) drawControls(f *ui.Frame, r cell.Rect) {
 	x := r.X
 	textHints(f, cell.Rect{X: r.X + w + 4, Y: r.Y, W: r.W - w - 4, H: 1}, musicHints, 2)
 	for i, c := range musicCtl {
-		icon := c.icon
+		label := c.label
 		if i == 2 && d.playing {
-			icon = 0xf04c
+			label = musicPauseLabel
 		}
 		kind := kit.Secondary
 		if i == 2 {
@@ -460,7 +504,6 @@ func (d *musicDemo) drawControls(f *ui.Frame, r cell.Rect) {
 		if f.Hovered(id) {
 			st |= token.Hover
 		}
-		label := string(icon)
 		bw := kit.ButtonWidth(label)
 		kit.Button(f, x, r.Y, label, kind, st)
 		d.btns[i] = cell.Rect{X: x, Y: r.Y, W: bw, H: 1}
@@ -504,17 +547,16 @@ func (d *musicDemo) drawQueue(f *ui.Frame, r cell.Rect) {
 			mark := '♪'
 			f.Set(in.X, y, mark, f.Style(musicNow, st))
 		} else {
-			f.Text(in.X, y, strconv.Itoa(show+1), f.Style(ui.TextFaint, st), 2)
+			f.Text(in.X, y, smallInt(show+1), f.Style(ui.TextFaint, st), 2)
 		}
 		if d.drag >= 0 && show == d.drag {
 			title = musicDrag
 		}
 		f.TextCut(in.X+3, y, t.title, f.Style(title, st), in.W-10)
 		f.TextCut(in.X+3, y+1, t.artist, f.Style(ui.TextMuted, st), in.W-10)
-		f.TextR(in.X+in.W, y, clockText(time.Duration(t.secs)*time.Second), f.Style(ui.TextFaint, st))
+		f.TextR(in.X+in.W, y, t.durS, f.Style(ui.TextFaint, st))
 		f.Region(hit.Region{Rect: row, ID: hit.Key("gallery.music.row").Sub(i), Kind: hit.Row, Cursor: hit.CursorPointer, Index: i})
 	}
-	_ = d.clockAt
 }
 
 func dragOrder(i, from, to int) int {

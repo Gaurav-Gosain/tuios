@@ -23,21 +23,20 @@ var dashTiles = []chart.Tile{
 }
 
 type dashDemo struct {
-	cols         []cell.Rect
-	req, hits    []float64
-	labels       []string
-	line         plot.Line
-	area, legend *plot.Grid
-	plotAt       cell.Rect
-	hover        int
-	drawn        dashKey
-	rows         [3]chart.ReadoutRow
-	title        string
-}
-
-type dashKey struct {
-	chartKey
-	hover int
+	cols      []cell.Rect
+	req, hits []float64
+	labels    []string
+	series    [2]plot.Series
+	line      plot.Line
+	ml        markedLine
+	legend    *plot.Grid
+	legendW   int
+	plotAt    cell.Rect
+	hover     int
+	drawn     chartKey
+	rowHover  int
+	rows      [3]chart.ReadoutRow
+	title     string
 }
 
 func newDashDemo() Demo {
@@ -53,6 +52,11 @@ func newDashDemo() Demo {
 		d.labels = append(d.labels, clock(14*3600+32*60+50+i/6))
 	}
 	d.hover = 76
+	d.rowHover = -1
+	d.series = [2]plot.Series{
+		{Name: "Requests", Values: d.req, Role: plot.Series2},
+		{Name: "Cache hits", Values: d.hits, Role: plot.Series6},
+	}
 	return d
 }
 
@@ -74,8 +78,9 @@ func (d *dashDemo) Update(ev ui.Event) ui.Action {
 	case ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion:
 		p := d.plotAt
 		if ev.Mouse.Y >= p.Y && ev.Mouse.Y < p.Y+p.H {
-			if i, ok := d.line.Index(p.W, p.H, ev.Mouse.X-p.X); ok {
+			if i, ok := d.ml.index(ev.Mouse.X - p.X); ok && i != d.hover {
 				d.hover = i
+				return ui.Action{Kind: ui.Handled}
 			}
 		}
 	case ev.Is("left"):
@@ -99,30 +104,33 @@ func (d *dashDemo) Draw(f *ui.Frame, r cell.Rect) {
 	pin, prev := chartCard(f, card, "Edge requests", "per second")
 	defer f.Restore(prev)
 	m := chart.Mode(f)
-	d.line = plot.Line{Fill: true, Fade: true, Axis: pin.H >= 4 && pin.W >= 24, Labels: d.labels, Marked: true, Mark: d.hover,
-		Series: []plot.Series{{Name: "Requests", Values: d.req, Role: plot.Series2}, {Name: "Cache hits", Values: d.hits, Role: plot.Series6}}}
+	d.line = plot.Line{Fill: true, Fade: true, Axis: pin.H >= 4 && pin.W >= 24, Labels: d.labels, Series: d.series[:]}
 	d.plotAt = pin
-	if key := (dashKey{chartKey{pin.W, pin.H, m}, d.hover}); key != d.drawn || d.area == nil {
+	if key := (chartKey{pin.W, pin.H, m}); key != d.drawn || d.ml.base == nil {
 		d.drawn = key
-		d.area = d.line.DrawTo(d.area, pin.W, pin.H, m)
-	}
-	chart.Draw(f, pin.X, pin.Y, d.area)
-	if items := d.line.Legend(); plot.LegendWidth(items)+24 <= card.W {
-		lw := plot.LegendWidth(items)
-		d.legend = d.legend.Reset(lw, 1)
+		d.ml.sync(d.line, pin.W, pin.H, m)
+		items := d.line.Legend()
+		d.legendW = plot.LegendWidth(items)
+		d.legend = d.legend.Reset(d.legendW, 1)
 		plot.DrawLegend(d.legend, 0, 0, items, m)
-		chart.Draw(f, card.X+card.W-2-lw, card.Y, d.legend)
 	}
-	x, ok := d.line.Column(pin.W, pin.H, d.hover)
+	d.ml.draw(f, pin.X, pin.Y, d.hover, true)
+	if d.legendW+24 <= card.W && d.legend != nil {
+		chart.Draw(f, card.X+card.W-2-d.legendW, card.Y, d.legend)
+	}
+	x, ok := d.ml.column(d.hover)
 	if !ok || pin.H < 8 {
 		return
 	}
 	i := d.hover
-	d.title = d.labels[i]
-	d.rows = [3]chart.ReadoutRow{
-		{Role: plot.Series2, Label: "Requests", Value: thousands(d.req[i])},
-		{Role: plot.Series6, Label: "Cache hits", Value: thousands(d.hits[i])},
-		{Label: "Hit rate", Value: strconv.FormatFloat(d.hits[i]/d.req[i]*100, 'f', 1, 64) + "%", Bold: true},
+	if d.rowHover != i {
+		d.rowHover = i
+		d.title = d.labels[i]
+		d.rows = [3]chart.ReadoutRow{
+			{Role: plot.Series2, Label: "Requests", Value: thousands(d.req[i])},
+			{Role: plot.Series6, Label: "Cache hits", Value: thousands(d.hits[i])},
+			{Label: "Hit rate", Value: strconv.FormatFloat(d.hits[i]/d.req[i]*100, 'f', 1, 64) + "%", Bold: true},
+		}
 	}
 	w, h := chart.ReadoutSize(d.title, d.rows[:])
 	rx := pin.X + x - w - 1
