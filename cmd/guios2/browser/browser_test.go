@@ -203,7 +203,7 @@ func TestFindInPage(t *testing.T) {
 	if err := tt.Focus("Address"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyF)
+	tt.Key(ui.Cmd, ui.KeyF)
 	wait(t, tt, "the find bar", func() bool { return tt.Focused("Find") })
 	tt.Type("go")
 	wait(t, tt, "the count", func() bool { return tt.HasText("1 of 3") })
@@ -393,7 +393,7 @@ func TestFrames(t *testing.T) {
 		p.ev.Failed(-105, "The server cannot be found.")
 		tt.Frame()
 		tt.Focus("Address")
-		tt.Key(ui.Ctrl, ui.KeyF)
+		tt.Key(ui.Cmd, ui.KeyF)
 		tt.Frame()
 		tt.Type("tuios")
 		wait(t, tt, "the count", func() bool { return tt.HasText("1 of 3") })
