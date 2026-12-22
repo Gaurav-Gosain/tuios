@@ -1,0 +1,45 @@
+package app
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestA11yOutputReadsNewLines: the lines a command prints reach the reader
+// once, the prompt line the person typed on does not, and lines that
+// scrolled into the history are still read. Negative control: return nil
+// from a11yOutput.next.
+func TestA11yOutputReadsNewLines(t *testing.T) {
+	w := newTestWindow(t, "probe-0001", 40, 6)
+	m := newTestOS(w)
+	write := func(s string) {
+		w.LockIO()
+		_, _ = w.Terminal.Write([]byte(s))
+		w.UnlockIO()
+	}
+	write("$ echo hello two")
+	if got := m.a11yTree().Output; len(got) != 0 {
+		t.Fatalf("the first tree reads %q", got)
+	}
+	write("\r\nhello two\r\n$ ")
+	if got := m.a11yTree().Output; !slices.Equal(got, []string{"hello two"}) {
+		t.Fatalf("after the command the tree reads %q", got)
+	}
+	if got := m.a11yTree().Output; len(got) != 0 {
+		t.Fatalf("the next tree reads %q again", got)
+	}
+	var lines []string
+	for i := range 10 {
+		lines = append(lines, "line "+string(rune('a'+i)))
+	}
+	write("seq\r\n" + strings.Join(lines, "\r\n") + "\r\n$ ")
+	got := m.a11yTree()
+	if !slices.Equal(got.Output, lines) {
+		t.Fatalf("after a scroll the tree reads %q", got.Output)
+	}
+	n, _, _ := got.Find(got.Focus)
+	if !strings.HasSuffix(n.Text, "line j\n$") || n.Caret != len([]rune(n.Text)) {
+		t.Fatalf("pane text %q caret %d", n.Text, n.Caret)
+	}
+}

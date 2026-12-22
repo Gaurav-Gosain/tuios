@@ -674,6 +674,14 @@ With tiling off, `h` and `l` snap the focused window to the left or right half o
 
 In the scrolling layout, left and right move between columns. Up and down move between the windows in one column. With `focus_wrap` on, up and down wrap inside the column. Left and right do not wrap.
 
+## Keys in place of the mouse
+
+- `Shift+F10` or the Menu key opens the menu of the focused pane. It is the menu that a right-click on the pane opens. The action is `open_pane_menu` in `[keybindings.global]`.
+- In window mode, `Ctrl+Shift` and an arrow key move a floating window by two columns or one row.
+- In window mode, `<` and `>` make a floating window narrower and wider. `{` and `}` make it shorter and taller. These are the keys that resize a tiled pane.
+- The move actions are `nudge_window_left`, `nudge_window_right`, `nudge_window_up` and `nudge_window_down` in `[keybindings.layout]`.
+- When the rail has the keyboard, the tooltip of the row under the cursor shows, as it does for the mouse.
+
 ## Finding a pane
 
 ### Pane labels

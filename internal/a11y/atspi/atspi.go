@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"github.com/godbus/dbus/v5"
 
@@ -26,6 +28,7 @@ const (
 	registry                   = "org.a11y.atspi.Registry"
 	ifAcc                      = "org.a11y.atspi.Accessible"
 	ifApp                      = "org.a11y.atspi.Application"
+	ifText                     = "org.a11y.atspi.Text"
 	ifProps                    = "org.freedesktop.DBus.Properties"
 	ifIntro                    = "org.freedesktop.DBus.Introspectable"
 )
@@ -86,6 +89,9 @@ type Bridge struct {
 	parent ref
 	kick   chan struct{}
 	done   chan struct{}
+	due    chan struct{}
+	talk   speaker
+	timer  *time.Timer
 
 	mu     sync.Mutex
 	tree   a11y.Tree
@@ -106,6 +112,7 @@ func Start() (*Bridge, error) {
 	b := &Bridge{
 		kick:  make(chan struct{}, 1),
 		done:  make(chan struct{}),
+		due:   make(chan struct{}, 1),
 		paths: map[string]dbus.ObjectPath{"app": rootPath},
 		ids:   map[dbus.ObjectPath]string{rootPath: "app"},
 		tree:  a11y.Tree{Root: a11y.Node{ID: "app", Role: a11y.RoleApplication, Name: "tuios"}},
@@ -152,6 +159,11 @@ func (b *Bridge) loop() {
 		select {
 		case <-b.done:
 			return
+		case <-b.due:
+			if s := b.talk.flush(time.Now()); s != "" {
+				b.emit("app", "Object", "Announcement", "", livePolite, s)
+			}
+			continue
 		case <-b.kick:
 		}
 		b.mu.Lock()
@@ -188,6 +200,10 @@ func (b *Bridge) register(n *a11y.Node) {
 }
 
 func (b *Bridge) emit(id, iface, member, detail string, d1 int32, v any) {
+	b.emit2(id, iface, member, detail, d1, 0, v)
+}
+
+func (b *Bridge) emit2(id, iface, member, detail string, d1, d2 int32, v any) {
 	b.mu.Lock()
 	p, ok := b.paths[id]
 	b.mu.Unlock()
@@ -197,7 +213,7 @@ func (b *Bridge) emit(id, iface, member, detail string, d1 int32, v any) {
 	if v == nil {
 		v = int32(0)
 	}
-	_ = b.conn.Emit(p, "org.a11y.atspi.Event."+iface+"."+member, detail, d1, int32(0), dbus.MakeVariant(v), map[string]dbus.Variant{})
+	_ = b.conn.Emit(p, "org.a11y.atspi.Event."+iface+"."+member, detail, d1, d2, dbus.MakeVariant(v), map[string]dbus.Variant{})
 }
 
 func (b *Bridge) emitChanges(old, cur *a11y.Tree, gone map[string]dbus.ObjectPath) {
@@ -220,6 +236,39 @@ func (b *Bridge) emitChanges(old, cur *a11y.Tree, gone map[string]dbus.ObjectPat
 	for _, s := range cur.Say {
 		b.emit("app", "Object", "Announcement", "", livePolite, s)
 	}
+	b.emitOutput(cur)
+}
+
+func (b *Bridge) emitOutput(cur *a11y.Tree) {
+	if len(cur.Output)+cur.More == 0 {
+		return
+	}
+	if n, _, ok := cur.Find(cur.Focus); ok && n.Text != "" {
+		add := strings.Join(cur.Output, "\n")
+		if at := strings.LastIndex(n.Text, add); at >= 0 && add != "" {
+			b.emit2(n.ID, "Object", "TextChanged", "insert", int32(utf8.RuneCountInString(n.Text[:at])), int32(utf8.RuneCountInString(add)), add)
+		}
+	}
+	say, wait := b.talk.add(time.Now(), cur.Output, cur.More)
+	if say != "" {
+		b.emit("app", "Object", "Announcement", "", livePolite, say)
+	}
+	if wait <= 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.timer == nil {
+		b.timer = time.AfterFunc(wait, func() {
+			b.mu.Lock()
+			b.timer = nil
+			b.mu.Unlock()
+			select {
+			case b.due <- struct{}{}:
+			default:
+			}
+		})
+	}
 }
 
 const livePolite = 1
@@ -234,10 +283,17 @@ func focusSay(old, cur *a11y.Tree) string {
 	}
 	say := n.Name
 	switch {
+	case n.Role == a11y.RoleTerminal:
 	case strings.HasPrefix(n.Desc, n.Name+" "):
 		say = n.Desc
 	case n.Desc != "":
 		say += ", " + n.Desc
+	}
+	switch {
+	case strings.HasPrefix(n.Pos, n.Name+" "):
+		say = n.Pos
+	case n.Pos != "":
+		say += ", " + n.Pos
 	}
 	switch n.Role {
 	case a11y.RoleDialog:

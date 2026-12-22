@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"strings"
 	"testing"
 
@@ -58,5 +59,30 @@ func TestScreenReaderHidesClock(t *testing.T) {
 	m.Settings.ScreenReader = true
 	if got := m.dockCustomCell(config.DockComponentClock); got != "" {
 		t.Fatalf("the dock clock shows %q in screen reader mode", got)
+	}
+}
+
+// TestCaretStillWithoutMotion: the caret of a menu or a field does not blink
+// under motion = none or calm mode, as the pane cursor does not. Negative
+// control: drop the defer from viewCursor.
+func TestCaretStillWithoutMotion(t *testing.T) {
+	for name, set := range map[string]func(*config.Settings){
+		"motion none": func(s *config.Settings) { s.Motion = config.MotionNone },
+		"calm":        func(s *config.Settings) { s.Calm = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestOS(newTestWindow(t, "probe-0001", 40, 10))
+			m.Settings.Motion = config.MotionFull
+			m.cursorPark = &cursorPark{}
+			m.ContextMenu = &ContextMenu{}
+			m.menuCaret = &image.Point{X: 3, Y: 4}
+			if cur, _ := m.viewCursor(); cur == nil || !cur.Blink {
+				t.Fatalf("with full motion the caret is %+v; the test proves nothing", cur)
+			}
+			set(&m.Settings)
+			if cur, _ := m.viewCursor(); cur == nil || cur.Blink {
+				t.Fatalf("the caret blinks: %+v", cur)
+			}
+		})
 	}
 }

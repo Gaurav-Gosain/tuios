@@ -42,7 +42,7 @@ func TestA11yTreeNamesPaneState(t *testing.T) {
 
 // TestA11yTreeTellsSamePanesApart: two panes with the same title carry their
 // position, so a reader can tell which one has the focus. Negative control:
-// drop the Desc line from a11yTree.
+// drop the Pos line from a11yChrome.
 func TestA11yTreeTellsSamePanesApart(t *testing.T) {
 	a := newTestWindow(t, "probe-0001", 40, 10)
 	b := newTestWindow(t, "probe-0002", 40, 10)
@@ -51,12 +51,12 @@ func TestA11yTreeTellsSamePanesApart(t *testing.T) {
 	m.Windows = append(m.Windows, b)
 	tr := m.a11yTree()
 	frame := tr.Root.Kids[0]
-	var descs []string
+	var pos []string
 	for _, k := range frame.Kids {
-		descs = append(descs, k.Desc)
+		pos = append(pos, k.Pos)
 	}
-	if !slices.Equal(descs, []string{"Pane 1 of 2", "Pane 2 of 2"}) {
-		t.Fatalf("pane descriptions are %q", descs)
+	if !slices.Equal(pos, []string{"Pane 1 of 2", "Pane 2 of 2"}) {
+		t.Fatalf("pane positions are %q", pos)
 	}
 }
 
@@ -69,5 +69,46 @@ func TestA11yWordsDropsIconGlyphs(t *testing.T) {
 	}
 	if got := a11yWords("Theme ‹ none ›"); got != "Theme none" {
 		t.Fatalf("choice row reads %q", got)
+	}
+}
+
+// TestA11yPaneNameIsShort: a pane is named by its program and the last part
+// of its path, and the full path is the description. Negative control:
+// return paneName from a11yPaneName.
+func TestA11yPaneNameIsShort(t *testing.T) {
+	w := newTestWindow(t, "probe-0001", 40, 10)
+	w.ForegroundCmd = "zsh"
+	w.SetTitle("me@box:/home/me/src/tuios")
+	m := newTestOS(w)
+	tr := m.a11yTree()
+	n, _, _ := tr.Find(tr.Focus)
+	if n.Name != "zsh in tuios" || n.Desc != "/home/me/src/tuios" {
+		t.Fatalf("pane name %q, description %q", n.Name, n.Desc)
+	}
+	w.ForegroundCmd = ""
+	m.a11yShell = "fish"
+	if n, _ := m.a11yPaneName(w); n != "fish in tuios" {
+		t.Fatalf("with the shell in front the name is %q", n)
+	}
+}
+
+// TestA11yRowKeyHintIsDescription: a key hint at the end of a row is the
+// row's description, "shortcut S", and not part of its name. A choice
+// value stays in the name. Negative control: return a11yWords(raw), "" at
+// the top of a11yRowParts.
+func TestA11yRowKeyHintIsDescription(t *testing.T) {
+	cases := []struct{ raw, name, key string }{
+		{"▎ › Run a program                      alt+space   ", "Run a program", "alt+space"},
+		{"▎ › Start the screen saver                     S   ", "Start the screen saver", "S"},
+		{"  Run a tuios command               prefix+:", "Run a tuios command", "prefix+:"},
+		{"▎› Theme                          ‹ none ›   ", "Theme none", ""},
+		{"  Tab width                              4", "Tab width 4", ""},
+		{"  Open the help                        F1", "Open the help", "F1"},
+		{"  Agent features   \ue0b6 on \ue0b4", "Agent features on", ""},
+	}
+	for _, c := range cases {
+		if name, key := a11yRowParts(c.raw); name != c.name || key != c.key {
+			t.Errorf("%q: name %q key %q, want %q %q", c.raw, name, key, c.name, c.key)
+		}
 	}
 }
