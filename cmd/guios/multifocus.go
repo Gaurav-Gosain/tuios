@@ -99,9 +99,10 @@ func (a *App) multifocusPeers(id string) []string {
 	if s == nil || a.focusOf(s) != id {
 		return nil
 	}
+	v := a.viewOf(s)
 	var out []string
 	for i := range s.Panes {
-		if p := s.Panes[i].ID; p != id && a.mf[p] {
+		if p := s.Panes[i].ID; p != id && a.mf[p] && (v == nil || !a.viewerCovers(v, p)) {
 			out = append(out, p)
 		}
 	}

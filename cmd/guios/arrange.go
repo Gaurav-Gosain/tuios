@@ -315,6 +315,10 @@ func (a *App) resizeEdges(c *ui.Context, s *proto.Session, p *proto.Pane, r prot
 		if e.edges&edgeBottom != 0 {
 			h.Bottom(-grip / 2)
 		}
+		if h.PressedInside() {
+			a.setFocus(s, p.ID)
+			a.paneRef(p.ID).Focus()
+		}
 		a.dragFloat(c, e.key, h, s, p, e.edges)
 	}
 }

@@ -625,7 +625,7 @@ func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 		a.lookGoTo(l)
 	}
 	if card.Shortcut(0, ui.KeySlash) || card.Shortcut(ui.Cmd, ui.KeyF) {
-		a.lookFind(l)
+		a.findInViewer(v)
 	}
 	if card.Shortcut(0, ui.KeyN) {
 		a.lookFindNext(l, false)

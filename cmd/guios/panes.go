@@ -60,6 +60,9 @@ func shownPanes(s *proto.Session) []string {
 }
 
 func (a *App) setFocus(s *proto.Session, pane string) {
+	if v := a.viewOf(s); v != nil && !a.viewerCovers(v, pane) {
+		v.pane = pane
+	}
 	if a.focus == nil {
 		a.focus = map[string]string{}
 	}
@@ -270,6 +273,15 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		}
 		a.cardBox[p.ID] = b
 	}
+	if v := a.viewOf(s); v != nil {
+		if a.viewerCovers(v, p.ID) {
+			card.IgnoreInput(true)
+			if v.pane == p.ID {
+				v.pane = ""
+			}
+		}
+		focused = focused && v.pane == p.ID
+	}
 	hovered := card.Hovered()
 	if a.set.FocusFollowsMouse && multi {
 		a.followMouse(c, s, p, card, hovered, focused)
@@ -277,9 +289,14 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	if !hovered && top && right {
 		hovered = underControls(card, a.paneRef("card-"+p.ID).Bounds(c).W)
 	}
-	if card.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.paneRef(p.ID).Focus()
+	if (card.Pressed() || card.PressedInside()) && (p.Browser() || c.Modifiers() != ui.Cmd|ui.Shift) {
+		if !focused {
+			a.setFocus(s, p.ID)
+			focused = true
+		}
+		if !card.FocusWithin() {
+			a.paneRef(p.ID).Focus()
+		}
 	}
 
 	zone := zoneNone
@@ -514,9 +531,6 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			sid, pid := s.ID, p.ID
 			a.defer_(func() { a.toggleMultifocusPane(a.session(sid), pid) })
 		}
-	} else if h.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.paneRef(p.ID).Focus()
 	}
 	hsid, hpid := s.ID, p.ID
 	h.ContextMenu(func(m *ui.Menu) {

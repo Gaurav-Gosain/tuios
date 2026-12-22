@@ -965,7 +965,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		},
 		OpenLink: func(link string) bool { return a.openLink(id, link) },
 		OnPaste: func(d transfer.Data) bool {
-			if a.pasteImage(id, d) {
+			if a.viewerBlocks(id) || a.pasteImage(id, d) {
 				return true
 			}
 			a.mirrorPaste(id, d)

@@ -126,15 +126,9 @@ func (a *App) run(id string, args map[string]string) {
 	case "gui_resize_left", "gui_resize_right", "gui_resize_up", "gui_resize_down":
 		a.resizeDirection(s, strings.TrimPrefix(id, "gui_resize_"))
 	case "find.open":
-		if v := a.viewOf(s); a.side.focused && v != nil {
-			if v.kind == sideFiles && v.file != nil && v.file.st != nil {
-				v.file.st.Find("")
-				break
-			}
-			if f := a.side.changes.focus; v.kind == sideChanges && f != nil && f.d != nil {
-				f.d.Find("")
-				break
-			}
+		if v := a.viewOf(s); v != nil && a.paneTarget().viewer {
+			a.findInViewer(v)
+			break
 		}
 		a.openFind()
 	case "find.next":
