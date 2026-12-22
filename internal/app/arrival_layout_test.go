@@ -65,15 +65,22 @@ func shiftPane(r *rig) {
 	r.m.SyncStateToDaemon()
 }
 
-func watchStates(t *testing.T, name string) <-chan *session.SessionState {
+type sentState struct {
+	*session.SessionState
+	byClient bool
+}
+
+func watchStates(t *testing.T, name string) <-chan sentState {
 	t.Helper()
-	states := make(chan *session.SessionState, 256)
+	states := make(chan sentState, 256)
 	c := joinClient(t, name, holderCols, holderRows)
-	c.OnStateSync(func(st *session.SessionState, _, _ string) { states <- st })
+	c.OnStateSync(func(st *session.SessionState, _, source string) {
+		states <- sentState{st, source != ""}
+	})
 	return states
 }
 
-func nextNamed(t *testing.T, states <-chan *session.SessionState, name string) (before []*session.SessionState) {
+func nextNamed(t *testing.T, states <-chan sentState, name string) (before []*session.SessionState) {
 	t.Helper()
 	deadline := time.After(rigWait)
 	for {
@@ -84,14 +91,16 @@ func nextNamed(t *testing.T, states <-chan *session.SessionState, name string) (
 					return before
 				}
 			}
-			before = append(before, st)
+			if st.byClient {
+				before = append(before, st.SessionState)
+			}
 		case <-deadline:
 			t.Fatalf("no state with the pane name %q arrived", name)
 		}
 	}
 }
 
-func pushAndWait(t *testing.T, r *rig, states <-chan *session.SessionState) {
+func pushAndWait(t *testing.T, r *rig, states <-chan sentState) {
 	t.Helper()
 	r.win(0).CustomName = "ready"
 	r.m.SyncStateToDaemon()
