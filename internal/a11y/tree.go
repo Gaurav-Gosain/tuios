@@ -68,6 +68,14 @@ type Node struct {
 	States States
 	Rect   Rect
 	Kids   []Node
+	// Pos is the node's place among its peers, such as "Pane 2 of 3". A
+	// bridge speaks it with the name when the focus moves.
+	Pos string
+	// Text is the text a pane shows, one line per row, and Caret is the
+	// offset of the cursor in it, in runes. Only the focused pane fills
+	// them.
+	Text  string
+	Caret int
 }
 
 var roleNames = map[Role]string{
@@ -108,11 +116,15 @@ func (s States) Names() []string {
 }
 
 // Tree is the chrome at one frame. Focus is the ID of the node the keyboard
-// is on. Say holds messages that appeared since the last tree.
+// is on. Say holds messages that appeared since the last tree. Output holds
+// the lines the focused pane printed since the last tree, and More counts
+// the new lines that Output leaves out.
 type Tree struct {
-	Root  Node
-	Focus string
-	Say   []string
+	Root   Node
+	Focus  string
+	Say    []string
+	Output []string
+	More   int
 }
 
 // Find returns the node with the given ID and its parent's ID.

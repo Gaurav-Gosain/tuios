@@ -1,6 +1,8 @@
 package app
 
 import (
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -38,6 +40,7 @@ var a11yPanelNames = map[string]string{
 func (m *OS) a11yTree() a11y.Tree {
 	t := m.a11yChrome()
 	t.Say = m.a11yNewMessages()
+	m.a11yPaneText(&t)
 	return t
 }
 
@@ -58,10 +61,11 @@ func (m *OS) a11yChrome() a11y.Tree {
 		}
 	}
 	for i, w := range panes {
-		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: m.a11yPaneName(w), States: shown.With(a11y.Focusable),
+		name, path := m.a11yPaneName(w)
+		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: name, Desc: path, States: shown.With(a11y.Focusable),
 			Rect: a11y.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}}
 		if len(panes) > 1 {
-			n.Desc = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
+			n.Pos = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
 		}
 		if w == focused {
 			n.States = n.States.With(a11y.Focused)
@@ -70,7 +74,8 @@ func (m *OS) a11yChrome() a11y.Tree {
 		frame.Kids = append(frame.Kids, n)
 	}
 	if panel {
-		read := m.a11yReader()
+		raw := m.a11yRawReader()
+		read := func(y, x0, x1 int) string { return a11yWords(raw(y, x0, x1)) }
 		d := a11y.Node{ID: "panel:" + top.Kind, Role: a11y.RoleDialog, States: shown.With(a11y.Modal, a11y.Active, a11y.Focusable),
 			Rect: a11y.Rect{X: top.OriginX, Y: top.OriginY, W: top.Geo.Width, H: top.Geo.Height}}
 		d.Name = read(top.OriginY+top.Geo.TitleBar.Y0, top.OriginX+top.Geo.TitleBar.X0, top.OriginX+top.Geo.TitleBar.X1)
@@ -92,7 +97,11 @@ func (m *OS) a11yChrome() a11y.Tree {
 			}
 			item := a11y.Node{ID: d.ID + ":" + strconv.Itoa(r.Idx), Role: a11y.RoleListItem, States: shown.With(a11y.Selectable, a11y.Focusable),
 				Rect: a11y.Rect{X: top.OriginX + x0, Y: top.OriginY + r.Rect.Y0, W: x1 - x0, H: max(r.Rect.Y1-r.Rect.Y0, 1)}}
-			item.Name = read(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1)
+			var key string
+			item.Name, key = a11yRowParts(raw(top.OriginY+r.Rect.Y0, top.OriginX+x0, top.OriginX+x1))
+			if key != "" {
+				item.Desc = "shortcut " + key
+			}
 			if item.Name == "" {
 				continue
 			}
@@ -118,8 +127,38 @@ func (m *OS) a11yFrameName() string {
 	return "tuios"
 }
 
-func (m *OS) a11yPaneName(w *terminal.Window) string {
-	name := paneName(w, &m.Settings)
+func (m *OS) a11yPaneName(w *terminal.Window) (name, path string) {
+	path = w.CWD()
+	if path == "" {
+		path = a11yTitlePath(w.Title())
+	}
+	if w.CustomName != "" || m.DrawsTML(w) {
+		name = paneName(w, &m.Settings)
+	} else {
+		prog := ""
+		if w.ForegroundCmd != "" {
+			prog = strings.ToLower(filepath.Base(w.ForegroundCmd))
+		} else if w.Host == "" {
+			if m.a11yShell == "" {
+				m.a11yShell = m.navClientShell()
+			}
+			prog = m.a11yShell
+		}
+		dir := ""
+		if path != "" {
+			dir = filepath.Base(path)
+		}
+		switch {
+		case prog != "" && dir != "":
+			name = prog + " in " + dir
+		case prog != "":
+			name = prog
+		case dir != "":
+			name = dir
+		default:
+			name = paneName(w, &m.Settings)
+		}
+	}
 	if name == "" {
 		name = "Pane " + strconv.Itoa(m.workspacePosition(w))
 	}
@@ -127,7 +166,18 @@ func (m *OS) a11yPaneName(w *terminal.Window) string {
 	if word := a11yStateWords[state]; word != "" {
 		name += ", " + word
 	}
-	return name
+	return name, path
+}
+
+func a11yTitlePath(title string) string {
+	if i := strings.LastIndexByte(title, ':'); i >= 0 {
+		title = title[i+1:]
+	}
+	title = strings.TrimSpace(title)
+	if strings.HasPrefix(title, "/") || strings.HasPrefix(title, "~") {
+		return title
+	}
+	return ""
 }
 
 func (m *OS) a11yNewMessages() []string {
@@ -143,7 +193,7 @@ func (m *OS) a11yNewMessages() []string {
 	return out
 }
 
-func (m *OS) a11yReader() func(y, x0, x1 int) string {
+func (m *OS) a11yRawReader() func(y, x0, x1 int) string {
 	if c := m.renderCanvas; m.screen != nil && c != nil {
 		return func(y, x0, x1 int) string {
 			if y < 0 || y >= c.H {
@@ -162,7 +212,7 @@ func (m *OS) a11yReader() func(y, x0, x1 int) string {
 					b.WriteRune(rune(cl.Rune))
 				}
 			}
-			return a11yWords(b.String())
+			return b.String()
 		}
 	}
 	lines := strings.Split(string(m.cachedViewContent), "\n")
@@ -170,7 +220,7 @@ func (m *OS) a11yReader() func(y, x0, x1 int) string {
 		if y < 0 || y >= len(lines) || x1 <= x0 {
 			return ""
 		}
-		return a11yWords(ansi.Strip(ansi.Cut(lines[y], x0, x1)))
+		return ansi.Strip(ansi.Cut(lines[y], x0, x1))
 	}
 }
 
@@ -182,4 +232,32 @@ func a11yWords(s string) string {
 		f = f[1:]
 	}
 	return strings.Join(f, " ")
+}
+
+var a11yGap = regexp.MustCompile(`\s{2,}`)
+
+func a11yRowParts(raw string) (name, key string) {
+	var parts []string
+	for _, p := range a11yGap.Split(strings.TrimSpace(raw), -1) {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if n := len(parts); n >= 2 && a11yIsKey(parts[n-1]) {
+		return a11yWords(strings.Join(parts[:n-1], " ")), parts[n-1]
+	}
+	return a11yWords(raw), ""
+}
+
+func a11yIsKey(s string) bool {
+	r := []rune(s)
+	switch {
+	case len(r) == 1:
+		return a11yWords(s) == s && !unicode.IsDigit(r[0])
+	case len(r) > 24 || strings.ContainsFunc(s, unicode.IsSpace):
+		return false
+	case strings.Contains(s, "+"):
+		return true
+	}
+	return len(r) <= 3 && r[0] == 'F' && strings.Trim(string(r[1:]), "0123456789") == ""
 }

@@ -13,6 +13,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |---|---|---|
 | `ctrl+p` | `command_palette` | Open the command palette |
 | `alt+space` | `launcher` | Open the app launcher |
+| `shift+f10`, `menu` | `open_pane_menu` | Open the menu of the focused pane |
 
 ## Window mode
 
@@ -76,6 +77,10 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `=` | `equalize_splits` | Equalize all split ratios |
 | `j` | `focus_down` | Focus the pane below |
 | `k` | `focus_up` | Focus the pane above |
+| `ctrl+shift+down` | `nudge_window_down` | Move the floating window down |
+| `ctrl+shift+left` | `nudge_window_left` | Move the floating window left |
+| `ctrl+shift+right` | `nudge_window_right` | Move the floating window right |
+| `ctrl+shift+up` | `nudge_window_up` | Move the floating window up |
 | `alt+j` | `preselect_down` | Preselect down for next window |
 | `alt+h` | `preselect_left` | Preselect left for next window |
 | `alt+l` | `preselect_right` | Preselect right for next window |
