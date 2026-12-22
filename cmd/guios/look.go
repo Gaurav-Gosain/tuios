@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
@@ -39,6 +40,8 @@ type fileLook struct {
 	since      time.Time
 	view       int
 	checking   bool
+	changed    bool
+	info       os.FileInfo
 	checked    time.Time
 	stamp      string
 	marked     map[string]bool
@@ -127,6 +130,9 @@ func (a *App) openLook(path string) *fileLook {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &fileLook{path: path, name: filepath.Base(path), ctx: ctx, cancel: cancel, busy: true, since: time.Now()}
 	go func() {
+		watchPreview(ctx, path, func() {
+			a.update(func() { l.changed = true })
+		})
 		fi, err := os.Stat(path)
 		var head []byte
 		if err == nil && !fi.IsDir() {
@@ -141,6 +147,7 @@ func (a *App) openLook(path string) *fileLook {
 				l.err = locales.FilesGone()
 				return
 			}
+			l.info = fi
 			l.size, l.mod, l.mode = fi.Size(), fi.ModTime(), fi.Mode()
 			l.kind = preview.Detect(l.name, head)
 			if l.kind == preview.Text && l.size > editMax {
@@ -152,6 +159,36 @@ func (a *App) openLook(path string) *fileLook {
 		})
 	}()
 	return l
+}
+
+func watchPreview(ctx context.Context, path string, changed func()) {
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		return
+	}
+	if err = w.Add(filepath.Dir(path)); err != nil {
+		_ = w.Close()
+		return
+	}
+	go func() {
+		defer w.Close()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case e, ok := <-w.Events:
+				if !ok {
+					return
+				}
+				if e.Name == path && e.Has(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) {
+					changed()
+					return
+				}
+			case <-w.Errors:
+				return
+			}
+		}
+	}()
 }
 
 func readHead(path string, n int) []byte {
@@ -251,14 +288,10 @@ func (a *App) checkLook(fv *fileView) {
 				l.err = locales.FilesGone()
 				return
 			}
-			if fi.ModTime().Equal(l.mod) && fi.Size() == l.size {
+			if os.SameFile(fi, l.info) && fi.ModTime().Equal(l.mod) && fi.Size() == l.size {
 				return
 			}
-			next := a.openLook(path)
-			next.view = l.view
-			keepPlace(l, next)
-			l.close()
-			fv.look = next
+			l.changed = true
 		})
 	}()
 }

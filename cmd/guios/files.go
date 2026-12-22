@@ -436,8 +436,15 @@ func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList
 
 func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *fileView, width float32) {
 	h := a.hostOf(fv.pane)
-	if fv.look == nil && !h.remote() {
+	editing := fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving)
+	if old := fv.look; !h.remote() && (old == nil || old.changed && !editing) {
 		fv.look = a.openLook(fv.path)
+		fv.fetched = time.Time{}
+		if old != nil {
+			fv.look.view = old.view
+			keepPlace(old, fv.look)
+			old.close()
+		}
 	}
 	l := fv.look
 	if l != nil {
@@ -451,8 +458,6 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	if working {
 		c.After(3 * time.Second)
 	}
-	editing := fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving)
-
 	dir, name := path.Split(fv.rel)
 	a.viewerHeader(c, pal, s, fileIcon, name, editing, func() {
 		if dir = strings.TrimSuffix(dir, "/"); dir != "" {
@@ -520,6 +525,7 @@ func (a *App) refreshFile(fv *fileView, h *host, stamp string, working, editing 
 
 func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 	fv.busy = true
+	look := fv.look
 	go func() {
 		var st proto.FSStat
 		var data []byte
@@ -530,7 +536,11 @@ func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 			data = r.Data
 		}
 		a.update(func() {
-			fv.busy, fv.fetched, fv.stamp = false, time.Now(), stamp
+			fv.busy = false
+			if look != fv.look {
+				return
+			}
+			fv.fetched, fv.stamp = time.Now(), stamp
 			if err != nil {
 				fv.err = err.Error()
 				return

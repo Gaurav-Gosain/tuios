@@ -1,7 +1,9 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -30,5 +32,20 @@ func TestMarkdownSourceAfterPreview(t *testing.T) {
 	tester.Frame()
 	if fv.look.big != nil || !tester.HasText(locales.LookLines(2)+" · "+sizeText(0)) {
 		t.Errorf("missing editor line count: %v", tester.Texts())
+	}
+}
+
+func TestReopenedSourceReadsDisk(t *testing.T) {
+	a := paletteTestApp()
+	fv := &fileView{path: filepath.Join(t.TempDir(), "notes.txt"), pane: "p1", fetched: time.Now()}
+	showFileText(fv, "old")
+	tt := ui.NewTester(func(c *ui.Context) { a.fileViewer(c, paletteFor(c), &a.st.Sessions[0], fv, 540) }, 540, 430)
+	tt.Frame()
+	defer fv.look.close()
+	fv.look.detected = true
+	fv.look.kind = preview.Text
+	tt.Frame()
+	if fv.err != locales.StatusDisconnected() {
+		t.Fatal("reopened preview skipped the read")
 	}
 }
