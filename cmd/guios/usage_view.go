@@ -175,7 +175,11 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 		if u.loadOK && u.cores > 0 {
 			usageRow(c, pal, "load", locales.UsageLoad(), u.load, 100, pal.accent, strconv.FormatFloat(u.load1, 'f', 1, 64), locales.UsageOfCores(u.cores))
 		}
-		usageRow(c, pal, "mem", locales.UsageMemory(), u.mem, 100, pal.attention, strconv.Itoa(int(u.memPct+0.5))+"%", "")
+		memory := "N/A"
+		if u.memPct > 0 {
+			memory = strconv.Itoa(int(u.memPct+0.5)) + "%"
+		}
+		usageRow(c, pal, "mem", locales.UsageMemory(), u.mem, 100, pal.attention, memory, "")
 		if len(u.hosts) > 0 {
 			ui.Text(c, locales.UsageHosts()).FontSize(fsSmall).TextColor(pal.textFaint).Margin(4, 0, 0, 0)
 			for _, h := range u.hosts {
