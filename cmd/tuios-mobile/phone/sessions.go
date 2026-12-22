@@ -588,7 +588,7 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 			s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...").Grow(1).Basis(0)
 			a.splitButton(c, s, pr)
 		})
-		if a.terminal(c.Key("t-"+window), s, pr, p) && window != focus {
+		if a.terminal(c.Key("t-"+window), s, pr, p, window == focus) && window != focus {
 			a.focusStage(window)
 		}
 		if it != nil && appui.Answerable(it) && !(a.tabletopOn() && window == focus) {
