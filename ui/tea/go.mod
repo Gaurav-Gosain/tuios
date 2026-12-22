@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/ui v0.0.0-20261222084035-7f0a5a9dc9d0
+	tuios.dev/ui v0.0.0-20261222181718-3150114df1ab
 )
 
 require (
