@@ -31,7 +31,7 @@ type ckReply struct {
 	drafts    map[string]*ckDraft
 	box       ui.Handle
 	queued    map[string][]ckQueued
-	asked     map[string]bool
+	asked     map[string]time.Time
 	focusNext bool
 	boxAgent  client.Agent
 	boxDraft  *ckDraft
@@ -81,6 +81,25 @@ func (a *App) draftFor(ag client.Agent) *ckDraft {
 
 func (a *App) ckFocusReply() { a.ck.reply.box.Focus() }
 
+const queueRefresh = 2 * time.Second
+
+func (r *ckReply) checkQueue(key string, now time.Time) (fetch bool, wait time.Duration) {
+	if r.asked == nil {
+		r.asked = map[string]time.Time{}
+	}
+	pending := len(r.queued[key]) > 0
+	at, seen := r.asked[key]
+	if !seen || pending && !now.Before(at) {
+		fetch = true
+		at = now.Add(queueRefresh)
+		r.asked[key] = at
+	}
+	if pending {
+		wait = at.Sub(now)
+	}
+	return fetch, wait
+}
+
 func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	if ag.Window == "" || ag.Host != "" {
 		a.ck.replyBox = ui.Rect{}
@@ -88,12 +107,12 @@ func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	}
 	r := &a.ck.reply
 	d := a.draftFor(ag)
-	if r.asked == nil {
-		r.asked = map[string]bool{}
-	}
-	if !r.asked[ag.Key()] {
-		r.asked[ag.Key()] = true
+	fetch, wait := r.checkQueue(ag.Key(), c.Now())
+	if fetch {
 		a.fetchQueued(ag)
+	}
+	if wait > 0 {
+		c.After(wait)
 	}
 	col := ui.Column(c.Key("reply")).Shrink(0)
 	a.ck.replyBox = col.Bounds()
