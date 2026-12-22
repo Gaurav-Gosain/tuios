@@ -80,6 +80,19 @@ func VerbNotSent(err error) bool {
 	return ok || VerbErrCode(err) == ErrVerbUpgradeTryAgain
 }
 
+type verbReplyLostError struct{ err error }
+
+func (e *verbReplyLostError) Error() string { return e.err.Error() }
+func (e *verbReplyLostError) Unwrap() error { return e.err }
+
+// VerbReplyLost reports whether a call went to the daemon and no answer came
+// back. The daemon may have run it. Only a call that is safe to run twice may
+// go again.
+func VerbReplyLost(err error) bool {
+	_, ok := errors.AsType[*verbReplyLostError](err)
+	return ok
+}
+
 // VerbCallError is returned by VerbClient.Call when the daemon answers with an
 // error envelope. It exposes the stable string code and the structured hint
 // alongside the message, so a caller can render the remedy the daemon named.
@@ -297,17 +310,17 @@ func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (j
 	respLine, err := c.r.ReadBytes('\n')
 	if err != nil {
 		c.broken = err
-		return nil, errfmt.Errorf("failed to read response: %w", err)
+		return nil, &verbReplyLostError{errfmt.Errorf("failed to read response: %w", err)}
 	}
 
 	var resp response
 	if err := jsonx.Unmarshal(respLine, &resp); err != nil {
 		c.broken = err
-		return nil, errfmt.Errorf("failed to decode response: %w", err)
+		return nil, &verbReplyLostError{errfmt.Errorf("failed to decode response: %w", err)}
 	}
 	if len(resp.ID) > 0 && string(bytes.TrimSpace(resp.ID)) != fmt.Sprintf("%d", id) {
 		c.broken = errfmt.Errorf("reply %s to request %d", resp.ID, id)
-		return nil, errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)
+		return nil, &verbReplyLostError{errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)}
 	}
 	if resp.Error != nil {
 		return nil, &VerbCallError{

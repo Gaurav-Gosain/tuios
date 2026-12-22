@@ -40,6 +40,9 @@ type DaemonHandshake struct {
 	PaneGrants bool `json:"pane_grants"`
 	// OS is the daemon's GOOS. Empty for a daemon from before it was sent.
 	OS string `json:"os"`
+	// Instance names this run of the daemon. It is another after a restart
+	// or a live upgrade, and empty for a daemon from before it was sent.
+	Instance string `json:"instance"`
 }
 
 // ProtocolMismatchError reports that the running daemon cannot speak the control
