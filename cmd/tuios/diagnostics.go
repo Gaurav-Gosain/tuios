@@ -258,15 +258,6 @@ func explainVerbError(verb string, err error) error {
 			Err:   err,
 		}
 	}
-	if stale := session.StaleDaemonError(verb, err); stale != nil {
-		return &diagnosticError{
-			What:  fmt.Sprintf("The running daemon does not know %s.", verb),
-			Cause: "the daemon is older than this tuios.",
-			Fix:   "run 'tuios restart-server'. Saved sessions come back with new shells.",
-			Err:   err,
-		}
-	}
-
 	d := &diagnosticError{
 		What: fmt.Sprintf("%s failed: %s.", verb, strings.TrimSuffix(callErr.Message, ".")),
 		Err:  err,

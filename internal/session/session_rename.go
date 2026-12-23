@@ -140,17 +140,15 @@ func (d *Daemon) followOwnPane(cs *connState, verb string, params json.RawMessag
 	return out
 }
 
-// StaleDaemonError explains an unknown_verb answer for a verb this tuios
-// knows: the daemon that answered is older than the binary. It returns nil
-// for every other error, including an unknown_verb for a verb this tuios
-// does not know either.
+// StaleDaemonError suggests checking the daemon's verbs. An unknown verb
+// alone cannot establish a version mismatch.
 func StaleDaemonError(verb string, err error) error {
 	var call *VerbCallError
 	if !errors.As(err, &call) || call.Code != ErrVerbUnknownVerb {
 		return nil
 	}
-	if !verbKnown(verb) {
+	if !verbKnown(verb) || (call.Hint != nil && call.Hint.Param != "") {
 		return nil
 	}
-	return errfmt.Errorf("the running tuios daemon is older than this tuios and does not know %s. Run 'tuios restart-server'. Saved sessions come back with new shells", verb)
+	return errfmt.Errorf("the daemon does not recognize %s. Run 'tuios list-verbs' to check the available commands", verb)
 }
