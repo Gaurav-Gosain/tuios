@@ -1020,6 +1020,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 	}()
 
+	return m.dispatchMsg(msg)
+}
+
+func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if _, isTick := msg.(TickerMsg); !isTick {
 		m.renderSkipped = false
 	}
