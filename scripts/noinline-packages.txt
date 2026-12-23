@@ -137,3 +137,61 @@ tuios.dev/sketch/raster
 github.com/Gaurav-Gosain/tuios/internal/review
 github.com/Gaurav-Gosain/tuios/internal/gitstate
 charm.land/lipgloss/v2/table
+
+# Accessibility announcements, font parsing, image decoding and mosaics, and
+# SSH/QUIC handshake or setup code. Per-packet QUIC/SSH/TRP streams stay off.
+github.com/Gaurav-Gosain/tuios/internal/a11y/...
+golang.org/x/image/...
+tuios.dev/shot/mosaic
+github.com/quic-go/quic-go/internal/handshake
+github.com/quic-go/quic-go/qlog
+github.com/quic-go/quic-go/qlogwriter
+github.com/charmbracelet/keygen
+charm.land/wish/v2/...
+github.com/Gaurav-Gosain/tuios/internal/server
+
+# Cold CLI, bridge, inspector, preview, diff, highlight, chart and utility
+# packages that run on request and never on the frame, input or PTY hot paths.
+github.com/Gaurav-Gosain/tuios/internal/guibridge
+github.com/Gaurav-Gosain/tuios/internal/inspect
+github.com/Gaurav-Gosain/tuios/internal/awakeart
+github.com/Gaurav-Gosain/tuios/internal/x11fwd
+github.com/Gaurav-Gosain/tuios/internal/rexclient
+github.com/Gaurav-Gosain/tuios/internal/diffview
+github.com/Gaurav-Gosain/tuios/internal/direnv
+github.com/Gaurav-Gosain/tuios/internal/fileops
+github.com/Gaurav-Gosain/tuios/internal/linkresume
+github.com/Gaurav-Gosain/tuios/internal/watchtask
+github.com/Gaurav-Gosain/tuios/internal/shellinteg
+github.com/Gaurav-Gosain/tuios/internal/quota
+github.com/Gaurav-Gosain/tuios/internal/ghpr
+github.com/Gaurav-Gosain/tuios/internal/loginenv
+github.com/Gaurav-Gosain/tuios/internal/logingroups
+github.com/Gaurav-Gosain/tuios/internal/framecache
+github.com/Gaurav-Gosain/tuios/internal/filetrash
+github.com/Gaurav-Gosain/tuios/internal/locate
+github.com/Gaurav-Gosain/tuios/internal/fwdlist
+github.com/Gaurav-Gosain/tuios/internal/procinfo
+github.com/Gaurav-Gosain/tuios/internal/childproc
+github.com/Gaurav-Gosain/tuios/internal/daemonclient
+github.com/Gaurav-Gosain/tuios/internal/trptoken
+github.com/Gaurav-Gosain/tuios/internal/trplink
+github.com/Gaurav-Gosain/tuios/skills
+tuios.dev/progresume
+tuios.dev/plot
+tuios.dev/glint
+tuios.dev/ui/cli/...
+tuios.dev/ui/markdown
+tuios.dev/ui/agent
+tuios.dev/ui/chart
+github.com/adrg/xdg
+github.com/anmitsu/go-shlex
+github.com/epilande/go-devicons
+
+# Request-time codecs and formatting (verbs, CLI, archives, URLs, PEM/X.509).
+encoding/json/...
+encoding/pem
+net/url
+text/tabwriter
+compress/gzip
+crypto/x509/...
