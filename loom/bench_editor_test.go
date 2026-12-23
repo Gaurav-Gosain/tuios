@@ -19,7 +19,9 @@ func benchEditorDesign(parts int, label string) string {
 			first = false
 		}
 		sb.WriteString("    <row gap=\"1\">\n")
-		sb.WriteString("      <stat label=\"" + l + "\" value=\"42\"/>\n")
+		sb.WriteString("      <stat label=\"")
+		sb.WriteString(l)
+		sb.WriteString("\" value=\"42\"/>\n")
 		sb.WriteString("      <stat label=\"T\" value=\"{state.n}\"/>\n")
 		sb.WriteString("      <gauge value=\"50\" w=\"16\"/>\n")
 		sb.WriteString("      <spacer/>\n")

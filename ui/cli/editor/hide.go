@@ -103,10 +103,12 @@ func hide(base edit.Doc) (edit.Doc, hidden, error) {
 func textIn(root *tml.Node) string {
 	var b strings.Builder
 	root.Walk(func(n *tml.Node, _ string) bool {
-		b.WriteString(n.Text + "\n")
+		b.WriteString(n.Text)
+		b.WriteByte('\n')
 		for _, a := range n.Attrs {
 			if a.Name != "state" {
-				b.WriteString(a.Value.Text() + "\n")
+				b.WriteString(a.Value.Text())
+				b.WriteByte('\n')
 			}
 		}
 		return true
