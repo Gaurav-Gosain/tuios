@@ -4,20 +4,20 @@ go 1.26.0
 
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
+	github.com/charmbracelet/x/ansi v0.11.10
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
-	tuios.dev/cell v0.0.0-20261223131601-1beb963628a7
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
 	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
-	tuios.dev/loom v0.2.3-0.20261223131638-52dd74874a0a
-	tuios.dev/plot v0.2.3-0.20261223131610-1206f3ffecfe
-	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261223131610-1206f3ffecfe
-	tuios.dev/ui/chart v0.0.0-20261223131624-bd438a02733c
+	tuios.dev/loom v0.2.3-0.20261223234626-23565e11433d
+	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
+	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40
+	tuios.dev/ui v0.0.0-20261223234558-aa63f2ae7ed3
+	tuios.dev/ui/chart v0.0.0-20261223234610-b54b39cece46
 )
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/x/ansi v0.11.10 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
@@ -32,6 +32,6 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
-	tuios.dev/sketch v0.4.1-0.20261223131624-bd438a02733c // indirect
+	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
+	tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46 // indirect
 )
