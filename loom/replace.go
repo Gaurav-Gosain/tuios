@@ -18,7 +18,8 @@ type nodeDiff struct {
 // plain text changed. It returns false when a full rebuild is needed.
 func (s *Surface) replaceIncremental(doc *tml.Node) bool {
 	var diffs []nodeDiff
-	if !diffTrees(s.doc, doc, nil, &diffs) {
+	var pathBuf [36]int
+	if !diffTrees(s.doc, doc, pathBuf[:0], &diffs) {
 		return false
 	}
 	if len(diffs) == 0 {
@@ -54,7 +55,7 @@ func (s *Surface) replaceIncremental(doc *tml.Node) bool {
 
 const maxIncrementalDiffs = 32
 
-func diffTrees(oldN, newN *tml.Node, path *depPath, diffs *[]nodeDiff) bool {
+func diffTrees(oldN, newN *tml.Node, path []int, diffs *[]nodeDiff) bool {
 	if oldN.IsText() != newN.IsText() || oldN.Type != newN.Type || len(oldN.Children) != len(newN.Children) {
 		return false
 	}
@@ -85,8 +86,7 @@ func diffTrees(oldN, newN *tml.Node, path *depPath, diffs *[]nodeDiff) bool {
 			}
 			continue
 		}
-		cpath := depPath{parent: path, idx: i}
-		if !diffTrees(oc, nc, &cpath, diffs) {
+		if !diffTrees(oc, nc, append(path, i), diffs) {
 			return false
 		}
 	}
@@ -94,7 +94,7 @@ func diffTrees(oldN, newN *tml.Node, path *depPath, diffs *[]nodeDiff) bool {
 		if len(*diffs) >= maxIncrementalDiffs {
 			return false
 		}
-		*diffs = append(*diffs, nodeDiff{ptr: path.str(), old: oldN, new: newN})
+		*diffs = append(*diffs, nodeDiff{ptr: formatPath(path), old: oldN, new: newN})
 	}
 	return true
 }

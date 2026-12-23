@@ -20,37 +20,27 @@ type nodeDeps struct {
 	paths []string
 }
 
-type depPath struct {
-	parent *depPath
-	idx    int
-}
-
-func (p *depPath) str() string {
-	if p == nil {
+func formatPath(path []int) string {
+	if len(path) == 0 {
 		return ""
 	}
-	var idxs [36]int
-	n := 0
-	for cur := p; cur != nil; cur = cur.parent {
-		idxs[n] = cur.idx
-		n++
-	}
 	var b strings.Builder
-	b.Grow(n * 12)
-	for i := n - 1; i >= 0; i-- {
+	b.Grow(len(path) * 12)
+	for _, idx := range path {
 		b.WriteString("/children/")
-		b.WriteString(strconv.Itoa(idxs[i]))
+		b.WriteString(strconv.Itoa(idx))
 	}
 	return b.String()
 }
 
 func buildDeps(doc *tml.Node) *depGraph {
 	d := &depGraph{}
-	d.walk(doc, nil, map[string]string{})
+	var pathBuf [36]int
+	d.walk(doc, pathBuf[:0], map[string]string{})
 	return d
 }
 
-func (d *depGraph) walk(n *tml.Node, path *depPath, scope map[string]string) {
+func (d *depGraph) walk(n *tml.Node, path []int, scope map[string]string) {
 	if n.IsText() {
 		return
 	}
@@ -137,7 +127,7 @@ func (d *depGraph) walk(n *tml.Node, path *depPath, scope map[string]string) {
 		}
 	}
 	if len(paths) > 0 || clock {
-		ptr := path.str()
+		ptr := formatPath(path)
 		if len(paths) > 0 {
 			sort.Strings(paths)
 			d.nodes = append(d.nodes, nodeDeps{ptr, paths})
@@ -147,8 +137,7 @@ func (d *depGraph) walk(n *tml.Node, path *depPath, scope map[string]string) {
 		}
 	}
 	for i, c := range n.Children {
-		cpath := depPath{parent: path, idx: i}
-		d.walk(c, &cpath, childScope)
+		d.walk(c, append(path, i), childScope)
 	}
 }
 
