@@ -71,6 +71,7 @@ func (e *Emulator) softReset() {
 	e.gl, e.gr = 0, 1
 	e.gsingle = 0
 
+	e.scr.cur.fgIndex, e.scr.cur.ulIndex = 0, 0
 	e.scr.cur.Pen = uv.Style{}
 	e.scr.cur.Link = uv.Link{}
 	e.scr.cur.Protected = false

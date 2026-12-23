@@ -520,6 +520,12 @@ func colorFromWire(t vt.Terminal, s string) color.Color {
 	if err != nil {
 		return nil
 	}
+	if t == nil {
+		if (s[0] == 'i' || s[0] == 'a') && n >= 0 && n <= 255 {
+			return ansi.IndexedColor(n)
+		}
+		return nil
+	}
 	switch s[0] {
 	case 'a':
 		return t.PaletteColor(n)

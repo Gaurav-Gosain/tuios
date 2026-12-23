@@ -66,7 +66,7 @@ type GhosttyTerminal struct {
 	altHistoryGen      uint64
 	pendingMainSbClear bool
 
-	styleCache map[uint16]uv.Style
+	styleCache map[uint32]uv.Style
 
 	defaultFg, defaultBg, defaultCur color.Color
 	guestFg, guestBg, guestCur       color.Color
@@ -172,7 +172,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 		scrollbackMax:   maxLines,
 		historyBatch:    capacity / 6,
 		historyCapacity: capacity,
-		styleCache:      make(map[uint16]uv.Style),
+		styleCache:      make(map[uint32]uv.Style),
 		scrollCache:     make(map[int]uv.Line),
 		charsetIDs:      defaultCharsetIDs,
 		pipe:            newBufPipe(),

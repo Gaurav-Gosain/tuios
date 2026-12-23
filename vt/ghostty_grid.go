@@ -299,14 +299,14 @@ func (t *GhosttyTerminal) syncRowLocked(buf *grid, y int) {
 			out.Style = t.backgroundOnlyStyle(&bg, cell, dc.tag, nil)
 		}
 
+		placeholder := IsKittyPlaceholder(out.Content)
 		if dc.styleID != 0 {
-			out.Style = t.styleFor(dc.styleID, x)
+			out.Style = t.styleFor(dc.styleID, x, placeholder)
 		}
-		if IsKittyPlaceholder(out.Content) && t.kittyPlaceholderMode == KittyPlaceholdersDrop {
+		if placeholder && t.kittyPlaceholderMode == KittyPlaceholdersDrop {
 			out.Content = " "
 			out.Width = 1
-		}
-		if IsKittyPlaceholder(out.Content) {
+		} else if placeholder {
 			var left *uv.Cell
 			if x > 0 {
 				left = buf.CellAt(x-1, y)
@@ -328,11 +328,12 @@ func (t *GhosttyTerminal) syncRowLocked(buf *grid, y int) {
 	}
 }
 
-func (t *GhosttyTerminal) styleFor(styleID uint16, x int) uv.Style {
-	if styleID == 0 {
-		return uv.Style{}
+func (t *GhosttyTerminal) styleFor(styleID uint16, x int, placeholder bool) uv.Style {
+	key := uint32(styleID)
+	if placeholder {
+		key |= 1 << 16
 	}
-	if s, ok := t.styleCache[styleID]; ok {
+	if s, ok := t.styleCache[key]; ok {
 		return s
 	}
 	if err := t.ri.Cells(t.rc); err != nil {
@@ -345,16 +346,16 @@ func (t *GhosttyTerminal) styleFor(styleID uint16, x int) uv.Style {
 	if err != nil || gs == nil {
 		return uv.Style{}
 	}
-	s := t.convertStyle(gs)
-	t.styleCache[styleID] = s
+	s := t.convertCellStyle(gs, nil, placeholder)
+	t.styleCache[key] = s
 	return s
 }
 
 func (t *GhosttyTerminal) convertStyle(gs *gh.Style) uv.Style {
-	return t.convertStyleIn(gs, nil)
+	return t.convertCellStyle(gs, nil, false)
 }
 
-func (t *GhosttyTerminal) convertStyleIn(gs *gh.Style, pal *ghosttyPalette) uv.Style {
+func (t *GhosttyTerminal) convertCellStyle(gs *gh.Style, pal *ghosttyPalette, placeholder bool) uv.Style {
 	var s uv.Style
 	if gs.Bold() {
 		s.Attrs |= uv.AttrBold
@@ -389,8 +390,11 @@ func (t *GhosttyTerminal) convertStyleIn(gs *gh.Style, pal *ghosttyPalette) uv.S
 	case gh.UnderlineDashed:
 		s.Underline = ansi.UnderlineDashed
 	}
-	s.Fg = t.resolveStyleColor(gs.FgColor(), pal)
 	s.Bg = t.resolveStyleColor(gs.BgColor(), pal)
+	if placeholder {
+		pal = &unmappedPalette
+	}
+	s.Fg = t.resolveStyleColor(gs.FgColor(), pal)
 	s.UnderlineColor = t.resolveStyleColor(gs.UnderlineColor(), pal)
 	return s
 }
@@ -436,6 +440,9 @@ func (t *GhosttyTerminal) paletteEntryLocked(i int) color.Color {
 }
 
 type ghosttyPalette [256]color.Color
+
+// Placeholder foreground and underline colours carry IDs, even when text shares the style.
+var unmappedPalette ghosttyPalette
 
 func (t *GhosttyTerminal) paletteLocked() *ghosttyPalette {
 	var pal ghosttyPalette

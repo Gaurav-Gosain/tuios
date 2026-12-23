@@ -204,7 +204,7 @@ func (t *GhosttyTerminal) readHistoryLine(src *gh.Terminal, index, width int, pa
 		}
 		if dc.styleID != 0 {
 			if gs, err := ref.Style(); err == nil && gs != nil {
-				out.Style = t.convertStyleIn(gs, pal)
+				out.Style = t.convertCellStyle(gs, pal, IsKittyPlaceholder(out.Content))
 			}
 		}
 		if dc.link {

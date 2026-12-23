@@ -924,6 +924,7 @@ func (e *Emulator) CursorPen() (uv.Style, uv.Link) {
 // output that arrives after the snapshot is painted the colour the guest set
 // rather than whatever this emulator was left in.
 func (e *Emulator) RestoreCursorPen(pen uv.Style, link uv.Link) {
+	e.scr.cur.fgIndex, e.scr.cur.ulIndex = 0, 0
 	e.scr.cur.Pen = pen
 	e.scr.cur.Link = link
 }
