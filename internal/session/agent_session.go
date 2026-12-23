@@ -57,6 +57,10 @@ func (s *Session) applyAgentSession(target string, r AgentSessionReport) (string
 		if w.AgentSessionID == r.SessionID && w.AgentSessionHarness == r.Harness {
 			if r.HarnessPID > 1 && owner != r.HarnessPID {
 				s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
+				if owner > 1 {
+					w.setConversation(r.Harness, r.SessionID, true)
+					return nil
+				}
 			}
 			return errAgentSessionUnchanged
 		}
@@ -65,8 +69,7 @@ func (s *Session) applyAgentSession(target string, r AgentSessionReport) (string
 			reason = agentRefusedForeignSession
 			return errAgentReportRefused(reason)
 		}
-		w.AgentSessionID = r.SessionID
-		w.AgentSessionHarness = r.Harness
+		w.setConversation(r.Harness, r.SessionID, owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID)
 		stored = r.SessionID
 		s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
 		delete(s.agentSharedGuards, w.ID)

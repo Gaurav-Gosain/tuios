@@ -357,11 +357,8 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 		w.AgentStateAt = time.Now().UnixNano()
 		s.noteSharedGuard(w.ID, r)
 		if r.SessionID != "" {
-			w.AgentSessionID = r.SessionID
-			w.AgentSessionHarness = r.Harness
-			if w.AgentSessionHarness == "" {
-				w.AgentSessionHarness = next.harness
-			}
+			owner := s.agentHarnessPIDs[w.ID].pid
+			w.setConversation(firstNonEmpty(r.Harness, next.harness), r.SessionID, owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID)
 			s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
 		}
 		if r.State == AgentStateNone {

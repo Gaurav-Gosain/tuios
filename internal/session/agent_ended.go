@@ -25,9 +25,10 @@ const (
 // names of the ones no resume passes. A value is replaced whole and never
 // changed in place, since copies of a window share it.
 type AgentLaunch struct {
-	Harness string   `json:"harness"`
-	Options []string `json:"options,omitempty"`
-	Left    []string `json:"left,omitempty"`
+	SessionID string   `json:"session_id,omitempty"`
+	Harness   string   `json:"harness"`
+	Options   []string `json:"options,omitempty"`
+	Left      []string `json:"left,omitempty"`
 	// Led says that another agent started this one.
 	Led bool `json:"led,omitempty"`
 	// Typed says that a resume typed the command into a shell since, so the

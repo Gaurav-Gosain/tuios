@@ -78,7 +78,7 @@ func resumeHarnessOf(w WindowState) string {
 }
 
 func resumeFlagsOf(w WindowState, hid string) []string {
-	if w.AgentFlags == nil || w.AgentFlags.Harness != hid {
+	if w.AgentFlags == nil || w.AgentFlags.Harness != hid || w.AgentFlags.SessionID != w.AgentSessionID {
 		return nil
 	}
 	return w.AgentFlags.Flags
@@ -125,8 +125,8 @@ type resumeArgs struct {
 func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, error) {
 	reg := d.agentMatcher.registry
 	a := resumeArgs{harness: resumeHarnessOf(w)}
-	l := w.AgentLaunch
-	if l == nil || l.Harness != a.harness || d.launchReplaced(w) {
+	l := resumeLaunchOf(w)
+	if l == nil {
 		argv, err := reg.ResumeArgv(a.harness, w.AgentSessionID, resumeFlagsOf(w, a.harness))
 		if err != nil {
 			return a, err
@@ -150,12 +150,32 @@ func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, er
 	return a, nil
 }
 
-func (d *Daemon) launchReplaced(w WindowState) bool {
+func resumeLaunchOf(w WindowState) *AgentLaunch {
 	l := w.AgentLaunch
-	if !l.Typed || w.AgentFlags == nil {
-		return false
+	if l == nil || l.Typed || l.Harness != resumeHarnessOf(w) || l.SessionID != w.AgentSessionID {
+		return nil
 	}
-	return w.AgentFlags.Harness != l.Harness || !slices.Equal(w.AgentFlags.Flags, d.agentMatcher.registry.KeptFlags(l.Harness, l.Options))
+	return l
+}
+
+func (w *WindowState) setConversation(hid, id string, replaced bool) {
+	if replaced || w.AgentSessionID != "" && (w.AgentSessionID != id || w.AgentSessionHarness != hid) {
+		w.AgentLaunch = nil
+		if k := w.AgentFlags; k != nil {
+			w.AgentFlags = &KeptFlags{Harness: hid, SessionID: id, PID: k.PID, Start: k.Start}
+		}
+	}
+	if l := w.AgentLaunch; l != nil && l.SessionID == "" && l.Harness == hid {
+		bound := *l
+		bound.SessionID = id
+		w.AgentLaunch = &bound
+	}
+	if k := w.AgentFlags; k != nil && k.SessionID == "" && k.Harness == hid {
+		bound := *k
+		bound.SessionID = id
+		w.AgentFlags = &bound
+	}
+	w.AgentSessionHarness, w.AgentSessionID = hid, id
 }
 
 func (d *Daemon) riskyResume(hid string, argv []string) []string {
@@ -437,24 +457,24 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resu
 		remove()
 		return plan, err
 	}
-	sess.noteLaunchTyped(plan.window.ID)
+	sess.noteLaunchTyped(plan.window)
 	d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 	return plan, nil
 }
 
-func (s *Session) noteLaunchTyped(window string) {
-	if w, ok := findWindowState(s.GetState(), window); !ok || w.AgentLaunch == nil || w.AgentLaunch.Typed {
-		return
-	}
+func (s *Session) noteLaunchTyped(window WindowState) {
 	_ = s.mutateState(func(st *SessionState) error {
-		idx, err := findWindowStateIndex(st.Windows, window)
+		idx, err := findWindowStateIndex(st.Windows, window.ID)
 		if err != nil {
 			return err
 		}
-		if l := st.Windows[idx].AgentLaunch; l != nil {
-			typed := *l
-			typed.Typed = true
-			st.Windows[idx].AgentLaunch = &typed
+		w := &st.Windows[idx]
+		if w.AgentSessionID != window.AgentSessionID || w.AgentLaunch != window.AgentLaunch {
+			return errResumeChanged
+		}
+		w.AgentFlags = nil
+		if l := w.AgentLaunch; l != nil {
+			w.AgentLaunch = &AgentLaunch{Harness: l.Harness, SessionID: l.SessionID, Led: l.Led, Typed: true}
 		}
 		return nil
 	})
@@ -561,7 +581,7 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 	}
 	ended := WindowState{AgentSessionID: c.ID, AgentSessionHarness: c.Harness, AgentLaunch: c.Launch}
 	if c.Launch == nil {
-		ended.AgentFlags = &KeptFlags{Harness: c.Harness, Flags: c.Flags}
+		ended.AgentFlags = &KeptFlags{Harness: c.Harness, SessionID: c.ID, Flags: c.Flags}
 	}
 	plan, err := d.planOf(sess.Name(), ended)
 	if err != nil {
@@ -598,9 +618,9 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 		}
 		w := &st.Windows[idx]
 		w.AgentSessionID, w.AgentSessionHarness = c.ID, c.Harness
-		w.AgentFlags = &KeptFlags{Harness: c.Harness, Flags: c.Flags}
+		w.AgentFlags = &KeptFlags{Harness: c.Harness, SessionID: c.ID, Flags: c.Flags}
 		if c.Launch != nil {
-			w.AgentLaunch = &AgentLaunch{Harness: c.Launch.Harness, Options: c.Launch.Options, Left: c.Launch.Left}
+			w.AgentLaunch = &AgentLaunch{Harness: c.Launch.Harness, SessionID: c.ID, Options: c.Launch.Options, Left: c.Launch.Left}
 		}
 		return nil
 	})
@@ -703,6 +723,7 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 				continue
 			}
 			clearLiveAgent(pane)
+			pane.AgentFlags = nil
 			pane.PTYID = fresh.ID
 			pane.ShellPID = fresh.ShellPID()
 			return nil

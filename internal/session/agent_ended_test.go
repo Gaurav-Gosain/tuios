@@ -306,6 +306,7 @@ func TestAResumeAsksForTheTrustOfToday(t *testing.T) {
 	dir := f.worktree("feature")
 	w := WindowState{ID: "11111111-1111-4111-8111-111111111111", Cwd: dir, AgentSessionID: "conv-x", AgentSessionHarness: "antigravity"}
 	w.AgentLaunch = f.d.launchOf("antigravity", []string{"agy", "--mode", "plan"}, true)
+	w.setConversation("antigravity", "conv-x", false)
 	line := func() string {
 		a, err := f.d.resumeArgsOf("crew", w)
 		if err != nil {
@@ -564,4 +565,35 @@ func TestAnAgentReadsAboutMemoryBeforeItStartsMore(t *testing.T) {
 	}
 	result(t, callAsChildProcess(t, e.sock, "claude", start(map[string]any{"low_memory": true}))[0])
 	result(t, callP(e.c, t, "start-agent", start(nil)["params"].(map[string]any)))
+}
+
+func TestResumeOptionsBelongToOneConversation(t *testing.T) {
+	e := newEndedCrew(t)
+	id := e.start("pane", "claude", true, "--dangerously-skip-permissions", "--add-dir", "/private notes")
+	w, _ := findWindowState(e.sess.GetState(), id)
+	for _, typed := range []bool{false, true} {
+		l := *w.AgentLaunch
+		l.Typed = typed
+		other := w
+		other.AgentLaunch = &l
+		other.AgentSessionID = "another"
+		for _, k := range []*KeptFlags{nil, w.AgentFlags} {
+			other.AgentFlags = k
+			got, err := e.d.resumeArgsOf("crew", other)
+			if err != nil || !slices.Equal(got.argv, []string{"claude", "--resume", "another"}) {
+				t.Fatalf("replacement got %q, %v", got.argv, err)
+			}
+		}
+	}
+	for _, changed := range []bool{false, true} {
+		other := w
+		if changed {
+			other.setConversation("claude-code", "conv-pane", true)
+		} else {
+			other.setConversation("claude-code", "another", false)
+		}
+		if other.AgentLaunch != nil || len(resumeFlagsOf(other, "claude-code")) != 0 {
+			t.Fatal("replacement kept old options")
+		}
+	}
 }

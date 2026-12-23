@@ -98,7 +98,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			agentSession:  w.AgentSessionID,
 			convHarness:   resumeHarnessOf(*w),
 			convFlags:     resumeFlagsOf(*w, resumeHarnessOf(*w)),
-			convLaunch:    w.AgentLaunch,
+			convLaunch:    resumeLaunchOf(*w),
 			cwd:           w.Cwd,
 			link:          childLinkOf(w),
 			x:             w.X,

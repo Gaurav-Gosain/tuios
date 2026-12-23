@@ -96,6 +96,7 @@ type detection struct {
 	via     []string
 	visited []foregroundInfo
 	flags   []string
+	start   uint64
 }
 
 func (m agentMatcher) identifyDetail(info foregroundInfo) (detection, bool) {
@@ -117,6 +118,9 @@ func (m agentMatcher) identifyKept(info foregroundInfo) (detection, bool) {
 	d, ok := m.identifyDetail(info)
 	if ok && d.tier == identityManifest && m.registry != nil {
 		d.flags = m.registry.KeptFlags(d.harness, d.proc.argv)
+		if d.proc.pid > 1 {
+			d.start, _ = procinfo.StartTime(d.proc.pid)
+		}
 	}
 	return d, ok
 }
@@ -514,9 +518,12 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 		det := r.det
 		detected := running && r.isAgent
 		if detected && det.tier == identityManifest && det.harness != "" &&
-			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || !slices.Equal(w.AgentFlags.Flags, det.flags)) {
+			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || w.AgentFlags.PID != det.proc.pid || w.AgentFlags.Start != det.start) {
 			if write {
-				w.AgentFlags = &KeptFlags{Harness: det.harness, Flags: det.flags}
+				if k := w.AgentFlags; k != nil && (k.Harness != det.harness || k.PID > 1) {
+					w.AgentLaunch = nil
+				}
+				w.AgentFlags = &KeptFlags{Harness: det.harness, Flags: det.flags, SessionID: w.AgentSessionID, PID: det.proc.pid, Start: det.start}
 			}
 			out.labels++
 		}
