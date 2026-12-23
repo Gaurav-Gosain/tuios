@@ -80,7 +80,7 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 	if one {
 		label = ms[0].Name
 	}
-	ui.ButtonBase(c.Key("filter")).Row().Gap(6).AlignItems(ui.Center).Padding(8, 4).Label("Machine: " + label).Shrink(1).Children(func() {
+	ui.ButtonBase(c.Key("filter")).MinHeight(48).Row().Gap(6).AlignItems(ui.Center).Padding(8, 4).Label("Machine: " + label).Shrink(1).Children(func() {
 		if one && !ms[0].Up() {
 			ui.Box(c).Size(8, 8).Radius(4).Background(s.Err)
 		}

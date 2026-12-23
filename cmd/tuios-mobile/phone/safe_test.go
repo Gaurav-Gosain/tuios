@@ -534,3 +534,14 @@ func TestApprovalKeepsEarlierToastOffTheButtons(t *testing.T) {
 		t.Fatal("old toast still covers the approval")
 	}
 }
+
+func TestMachineFilterTarget(t *testing.T) {
+	r := safeApp(t, 390, 844)
+	for _, tab := range []Tab{TabInbox, TabAgents} {
+		r.a.SetTab(tab)
+		frames(r.tt)
+		if f, ok := r.tt.Access("Machine: devbox"); !ok || f.Bounds.H < 48 {
+			t.Fatalf("filter on %d: %+v", tab, f.Bounds)
+		}
+	}
+}
