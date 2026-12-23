@@ -194,7 +194,7 @@ func (d *Doc) Replace(pointer, part string) error {
 	if err != nil {
 		return err
 	}
-	text := []byte(strings.TrimSpace(part))
+	text := normalizeNewlines([]byte(strings.TrimSpace(part)), d.newline())
 	p, err := tml.ParseXML(text, nil)
 	if err != nil {
 		return err
@@ -256,7 +256,8 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 	if pointer == "" {
 		return "", ErrRoot
 	}
-	if !validName(box) {
+	typ, _, _ := strings.Cut(box, " ")
+	if p, err := tml.ParseXML([]byte("<"+box+"/>"), nil); err != nil || p.Type != typ || len(p.Children) > 0 {
 		return "", fmt.Errorf("invalid part name: %q", box)
 	}
 	n, err := d.part(pointer)
@@ -264,7 +265,6 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 		return "", err
 	}
 	from, to := n.Pos.Offset, d.end(n)
-	typ, _, _ := strings.Cut(box, " ")
 	open, end := "<"+box+">", "</"+typ+">"
 	text := slices.Concat([]byte(open), d.src[from:to], []byte(end))
 	if in := d.indent(from); d.ownLine(from) {
@@ -294,7 +294,7 @@ func (d *Doc) Set(pointer, name, value string) error {
 			for isSpace(d.src[from]) {
 				from++
 			}
-			return d.apply(splice{from, to, []byte(name + `="` + escape(value) + `"`)})
+			return d.apply(splice{from, to, []byte(Attr(name, value))})
 		}
 		if d.isStateElem(a) {
 			open, inner := d.inner(&tml.Node{Type: "state", Pos: a.Pos})
@@ -305,7 +305,7 @@ func (d *Doc) Set(pointer, name, value string) error {
 			return d.apply(splice{inner.from, inner.to, []byte(">" + body + "</state>")})
 		}
 	}
-	text := name + `="` + escape(value) + `"`
+	text := Attr(name, value)
 	at := n.Pos.Offset + 1 + len(n.Type)
 	for _, a := range n.Attrs {
 		if d.isAttr(a) {

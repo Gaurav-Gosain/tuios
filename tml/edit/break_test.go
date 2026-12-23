@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"tuios.dev/tml"
 )
 
 func TestApplyAtRefusalLeavesDocAndUndoIntact(t *testing.T) {
@@ -699,7 +701,7 @@ func TestStateElementAndNameValidation(t *testing.T) {
 		if err := d.Set("/children/0", "", "1"); err == nil {
 			t.Fatal("empty attribute name succeeded")
 		}
-		if _, err := d.Wrap("/children/0", `card title="x"`); err == nil {
+		if _, err := d.Wrap("/children/0", `card title="x"><text`); err == nil {
 			t.Fatal("invalid box name succeeded")
 		}
 		if string(d.Source()) != src || d.CanUndo() {
@@ -911,14 +913,14 @@ func TestNearLimits(t *testing.T) {
 		}
 	})
 
-	t.Run("near byte limit 256 KiB", func(t *testing.T) {
+	t.Run("near the byte limit", func(t *testing.T) {
 		prefix := "<tml version=\"1\"><text>"
 		suffix := "</text></tml>"
-		padLen := (256 << 10) - len(prefix) - len(suffix) - 2
+		padLen := tml.PersonLimits().DocBytes - len(prefix) - len(suffix) - 2
 		src := prefix + strings.Repeat("a", padLen) + suffix
 		d := open(t, src)
 
-		// Adding an attribute pushes past 256 KiB and must be refused.
+		// Adding an attribute pushes past the limit and must be refused.
 		if err := d.Set("/children/0", "id", "too-big"); err == nil {
 			t.Fatal("expected byte limit error")
 		}
