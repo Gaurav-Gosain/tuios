@@ -52,3 +52,14 @@ func TestReusedHarnessPID(t *testing.T) {
 		t.Fatalf("reused pid kept stale identity: %+v", got)
 	}
 }
+
+func TestCommandOfDirectAgent(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s := makeSessionWithWindow(t, d, "direct")
+	w := s.GetState().Windows[0]
+	p := s.GetPTY(w.PTYID)
+	runInPane(t, d, s, w.ID, "exec -a claude bash -c 'sleep 600 & wait'")
+	eventually(t, "direct agent has a running command", 5*time.Second, func() bool {
+		return runningCommand(p, readHarnessProc(p.ShellPID()), "sleep 600")
+	})
+}

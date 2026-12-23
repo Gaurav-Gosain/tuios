@@ -114,6 +114,9 @@ func runningCommand(pty *PTY, owner harnessProc, command string) bool {
 	if !ok || info.pid != owner.pid && !selfOrAncestor(info.pid, owner.pid) {
 		return false
 	}
+	if info.group == nil && info.pid == owner.pid {
+		info.group = foregroundGroup(info.pid, agentGroupWalkLimit, agentGroupWalkDepth)
+	}
 	return commandInGroup(info, command, owner.pid)
 }
 
