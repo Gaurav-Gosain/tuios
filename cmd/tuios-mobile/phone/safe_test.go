@@ -545,3 +545,27 @@ func TestMachineFilterTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionWaitsForTheFirstSnapshotAfterResume(t *testing.T) {
+	it := heldBash("q1", "go test ./...")
+	r := safeApp(t, 390, 844, it)
+	r.a.SetTab(TabInbox)
+	frames(r.tt)
+	r.a.OpenItem(Row{Machine: "devbox", Item: &it})
+	frames(r.tt)
+	r.b.items()
+	r.link(false)
+	if r.a.sheet == nil || r.tt.HasText("Allow once") || !r.tt.HasText("You can answer when it connects again.") {
+		t.Fatal(r.tt.Texts())
+	}
+	r.b.items(it)
+	r.link(true)
+	if r.a.sheet == nil || !r.tt.HasText("Allow once") {
+		t.Fatal(r.tt.Texts())
+	}
+	r.b.items()
+	frames(r.tt)
+	if r.a.sheet != nil || !r.tt.HasText("This question is closed.") {
+		t.Fatal(r.tt.Texts())
+	}
+}

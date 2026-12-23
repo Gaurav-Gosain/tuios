@@ -474,7 +474,7 @@ func (a *App) View(c *ui.Context) {
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
 			a.sheet = &r
-		} else {
+		} else if m := a.machineOf(a.sheet.Machine); m == nil || m.Up() {
 			if a.askOf(*a.sheet).flying == "" {
 				a.toast, a.toastAt = "This question is closed.", a.now()
 			}
