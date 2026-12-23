@@ -15,6 +15,16 @@ func TestHookDoneWithoutVisibleBox(t *testing.T) {
 	})
 }
 
+func TestHookSessionStartWithoutVisibleBox(t *testing.T) {
+	p := newSmallClaude(t, 7, smallClaudeTop)
+	if _, applied, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateIdle, Harness: "claude-code", SessionStart: true, SessionID: "new"}); err != nil || !applied {
+		t.Fatalf("SessionStart: applied=%v, err=%v", applied, err)
+	}
+	if why, _ := p.d.agentInput(p.sess, p.window, inputAsk); why != "" {
+		t.Fatalf("first ask held: %s", why)
+	}
+}
+
 func TestAgentInputHoldsDraft(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	s := makeSessionWithWindow(t, d, "draft")

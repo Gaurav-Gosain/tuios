@@ -127,8 +127,8 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	if _, blocked := screenBlocked(pty, hid, reg); blocked {
 		return mailHeldScreen, p
 	}
-	reported := claim.source == AgentSourceReport && target.AgentState == AgentStateDone ||
-		claim.source == AgentSourceProgram && rest
+	reported := rest && (claim.source == AgentSourceProgram ||
+		claim.source == AgentSourceReport && (target.AgentState == AgentStateDone || target.AgentSessionID != ""))
 	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt) && !keyBeforeStart(p.keyAt, pid)
 	p.unseen = !typed && (reported || use == inputLaunch)
 	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
