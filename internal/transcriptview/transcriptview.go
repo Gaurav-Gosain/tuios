@@ -189,10 +189,11 @@ type Entry struct {
 	CutFront int    `json:"-"`
 	Key      string `json:"-"`
 
-	line int64
-	sub  int
-	key  string
-	rec  cursorPos
+	turnID string
+	line   int64
+	sub    int
+	key    string
+	rec    cursorPos
 
 	raw *rawEntry
 }
@@ -753,7 +754,7 @@ func (r *reader) finish(e *Entry) {
 	}
 	e.raw = nil
 	switch e.Kind {
-	case KindText, KindThinking, KindError:
+	case KindText, KindThinking, KindError, kindTaskEnd:
 		var cut bool
 		if r.opts.LongText && e.Role == RoleAssistant && e.Kind != KindThinking {
 			r.finishLong(e, raw)

@@ -37,6 +37,9 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	at := parseAt(rec.str("timestamp"))
 	for i := range out {
 		out[i].ID, out[i].At = offID(off, i), at
+		if r.opts.marks {
+			out[i].turnID = cmp.Or(it.str("turn_id"), rec.str("turn_id"))
+		}
 	}
 	return decoded{entries: out}, true
 }
@@ -102,14 +105,15 @@ func codexMark(it jobj, out []Entry) []Entry {
 	case "task_started", "turn_started":
 		return []Entry{{Kind: kindTaskStart, Key: it.str("turn_id")}}
 	case "task_complete", "turn_complete":
-		out = nil
-		if e, ok := textEntry(RoleAssistant, KindError, cmp.Or(it.str("error"), it.obj("error").str("message"))); ok {
-			out = append(out, e)
-		} else if e, ok := textEntry(RoleAssistant, KindText, it.str("last_agent_message")); ok {
+		e, ok := textEntry(RoleAssistant, kindTaskEnd, cmp.Or(it.str("error"), it.obj("error").str("message")))
+		if ok {
+			e.Stage = StageFailed
+		} else if e, ok = textEntry(RoleAssistant, kindTaskEnd, it.str("last_agent_message")); ok {
 			e.Stage = StageFinal
-			out = append(out, e)
+		} else {
+			e.Kind = kindTaskEnd
 		}
-		return append(out, Entry{Kind: kindTaskEnd})
+		return []Entry{e}
 	case "turn_aborted":
 		return []Entry{{Role: RoleUser, Kind: KindInterrupt, Text: it.str("reason")}}
 	}

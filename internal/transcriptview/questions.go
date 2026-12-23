@@ -217,6 +217,7 @@ const (
 )
 
 type turnReader struct {
+	task        *Entry
 	out         []Question
 	cur         *Question
 	start       *Entry
@@ -258,6 +259,9 @@ func (t *turnReader) flush(end string) {
 func (t *turnReader) open(e *Entry) bool { return t.cur != nil && !t.cur.closed(e) }
 
 func (t *turnReader) add(e *Entry, first bool) {
+	if t.task != nil && e.Kind != kindTaskStart && e.turnID != "" && e.turnID != t.task.turnID {
+		return
+	}
 	switch e.Kind {
 	case kindUnknown:
 		t.cur = &Question{local: true, Unsure: true, recorded: t.recorded}
@@ -266,6 +270,7 @@ func (t *turnReader) add(e *Entry, first bool) {
 		t.start, t.gap = nil, true
 	case kindTaskStart:
 		t.flush(EndNoMessage)
+		t.task = e
 		key := cmp.Or(e.Key, e.ID)
 		t.cur = &Question{Key: key, Keys: []string{key}, Started: byHarness, Text: t.asked, AskedAt: e.At, local: true, recorded: true}
 		t.start, t.gap = nil, false
@@ -278,14 +283,22 @@ func (t *turnReader) add(e *Entry, first bool) {
 			t.cur.Continued, t.cur.EndedAt = true, e.At
 		}
 	case kindTurnEnd, kindTaskEnd:
+		if e.Kind == kindTaskEnd && (t.task == nil || e.turnID == "") {
+			return
+		}
 		if t.cur != nil && !t.cur.ended && t.cur.End == "" {
+			if e.Kind == kindTaskEnd && e.said() != "" {
+				message := *e
+				message.Kind = KindText
+				t.cur.take(&message)
+			}
 			t.cur.ended, t.cur.EndedAt = true, cmp.Or(e.At, t.cur.EndedAt)
 		}
 	case KindInterrupt:
 		if t.start != nil {
 			t.work(e)
 		}
-		if t.open(e) {
+		if t.open(e) || t.task != nil && t.cur != nil && t.cur.ended {
 			t.cur.End, t.cur.Detail, t.cur.EndedAt = EndStopped, e.Text, e.At
 		}
 	case KindToolCall, KindTodos, KindPlan, KindError:
@@ -324,6 +337,7 @@ func (t *turnReader) ask(e *Entry, first bool) {
 		}
 	}
 	t.flush(EndNoMessage)
+	t.task = nil
 	t.cur = &Question{Key: key, Keys: []string{key}, Text: text, AskedAt: e.At, local: local, recorded: t.recorded, front: first || t.recorded, record: e.Message, Unsure: e.Stage == stageQueued}
 }
 
@@ -347,6 +361,9 @@ func (q *Question) join(e *Entry, key, text string, again bool) {
 }
 
 func (t *turnReader) work(e *Entry) {
+	if t.task != nil && t.cur != nil && !t.open(e) {
+		return
+	}
 	if !t.open(e) {
 		if t.cur == nil && t.start == nil && !t.gap {
 			return
