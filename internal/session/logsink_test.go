@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func withLogFile(t *testing.T) string {
@@ -18,6 +19,7 @@ func withLogFile(t *testing.T) string {
 
 func readLog(t *testing.T, path string) string {
 	t.Helper()
+	flushDaemonLog()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -116,6 +118,7 @@ func TestFileSinkRotatesAtTheCap(t *testing.T) {
 		LogError("%s", line)
 	}
 
+	flushDaemonLog()
 	oldStat, err := os.Stat(path + ".old")
 	if err != nil {
 		t.Fatalf("no rotated file after passing the cap: %v", err)
@@ -176,4 +179,98 @@ func restoreLevel(t *testing.T, level DebugLevel) {
 	previous := GetDebugLevel()
 	SetDebugLevel(level)
 	t.Cleanup(func() { SetDebugLevel(previous) })
+}
+
+type blockedLogWriter struct {
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (w blockedLogWriter) Write(p []byte) (int, error) {
+	select {
+	case w.started <- struct{}{}:
+	default:
+	}
+	<-w.resume
+	return len(p), nil
+}
+
+func TestListSessionsDuringBlockedLogWrite(t *testing.T) {
+	restoreLevel(t, DebugBasic)
+	withLogFile(t)
+	w := blockedLogWriter{make(chan struct{}, 1), make(chan struct{})}
+	debugMu.RLock()
+	prev := debugLogger
+	debugMu.RUnlock()
+	defer func() {
+		debugMu.Lock()
+		debugLogger = prev
+		debugMu.Unlock()
+	}()
+	SetDebugOutput(w)
+	d := &Daemon{manager: NewManager()}
+	defer d.manager.Shutdown()
+	defer close(w.resume)
+	locked := make(chan struct{})
+	go func() {
+		d.manager.mu.Lock()
+		defer d.manager.mu.Unlock()
+		close(locked)
+		LogBasic("locked")
+	}()
+	<-locked
+	select {
+	case <-w.started:
+	case <-time.After(time.Second):
+		t.Fatal("no log write")
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = d.verbListSessions(nil, nil)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(50 * time.Millisecond):
+		t.Fatal("list-sessions waited for the log writer")
+	}
+}
+
+func TestDaemonLogOverflowAndExit(t *testing.T) {
+	path := withLogFile(t)
+	w := blockedLogWriter{make(chan struct{}, 1), make(chan struct{})}
+	writeDaemonLogFile("warn", "blocked", log.New(w, "", 0))
+	select {
+	case <-w.started:
+	case <-time.After(time.Second):
+		close(w.resume)
+		t.Fatal("no log write")
+	}
+	writeDaemonLogFile("errors", "keep first", nil)
+	writeDaemonLogFile("basic", "drop first", nil)
+	writeDaemonLogFile("warn", "keep second", nil)
+	writeDaemonLogFile("trace", "drop second", nil)
+	for range daemonLogCapacity - 4 {
+		writeDaemonLogFile("basic", "filler", nil)
+	}
+	writeDaemonLogFile("messages", "keep third", nil)
+	writeDaemonLogFile("errors", "last error", nil)
+	start := time.Now()
+	flushDaemonLog()
+	elapsed := time.Since(start)
+	close(w.resume)
+	if elapsed < time.Second || elapsed > 2*time.Second {
+		t.Errorf("flush waited %s for a blocked writer", elapsed)
+	}
+	got := readLog(t, path)
+	if strings.Count(got, "Dropped 2 log lines") != 1 || strings.Contains(got, "drop first") || strings.Contains(got, "drop second") {
+		t.Fatal("incorrect drop count or priority")
+	}
+	for _, msg := range []string{"keep first", "keep second", "keep third", "last error"} {
+		_, rest, ok := strings.Cut(got, msg)
+		if !ok {
+			t.Fatalf("missing or out of order: %s", msg)
+		}
+		got = rest
+	}
 }

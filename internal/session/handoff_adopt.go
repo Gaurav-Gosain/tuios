@@ -28,6 +28,7 @@ import (
 // image ran, which adopts the panes as it wrote them. See adoptFallback.
 func (d *Daemon) RunAdopted(fd int) error {
 	InstallDaemonLogging(d.foreground, d.logFile)
+	defer flushDaemonLog()
 	LogBasic("Daemon %s adopting its predecessor's panes (pid %d)", d.version, os.Getpid())
 	handoffTestCrash(crashAtStart)
 	kept, err := keptDescriptors()

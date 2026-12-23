@@ -1393,10 +1393,12 @@ func (d *Daemon) listeners() []net.Listener {
 // Run starts the daemon and blocks until shutdown.
 func (d *Daemon) Run() error {
 	InstallDaemonLogging(d.foreground, d.logFile)
+	defer flushDaemonLog()
 	LogBasic("Daemon %s starting (pid %d, log level %s)", d.version, os.Getpid(), GetDebugLevel())
 
 	d.paneJob = holdChildrenInJob()
 	if err := d.Start(); err != nil {
+		LogError("The daemon could not start: %v", err)
 		return err
 	}
 	<-d.ctx.Done()
@@ -1409,7 +1411,10 @@ func (d *Daemon) goTracked(f func()) bool {
 	if d.wgClosed {
 		return false
 	}
-	d.wg.Go(f)
+	d.wg.Go(func() {
+		defer flushOnPanic()
+		f()
+	})
 	return true
 }
 

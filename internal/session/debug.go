@@ -229,15 +229,15 @@ func logRaw(level DebugLevel, message string) {
 		logBuffer.Add(level.String(), message)
 	}
 
-	if GetDebugLevel() >= level {
-		debugMu.RLock()
-		logger := debugLogger
-		debugMu.RUnlock()
-		logger.Print(message)
+	debugMu.RLock()
+	enabled := currentDebugLevel >= level
+	var echo *log.Logger
+	if enabled {
+		echo = debugLogger
 	}
-
-	if alwaysFile(level) || GetDebugLevel() >= level {
-		writeDaemonLogFile(level.String(), message)
+	debugMu.RUnlock()
+	if alwaysFile(level) || enabled {
+		writeDaemonLogFile(level.String(), message, echo)
 	}
 }
 

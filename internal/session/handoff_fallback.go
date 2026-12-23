@@ -66,6 +66,7 @@ func (f *adoptFallback) watch(d time.Duration) (stop func()) {
 	t := time.AfterFunc(d, func() {
 		LogError("Live upgrade: adopting the panes took longer than %s", d)
 		if f.reexec(errors.New("the adoption watchdog fired")) {
+			flushDaemonLog()
 			os.Exit(1)
 		}
 	})
@@ -159,6 +160,7 @@ func handoffTestCrash(point string) {
 		return
 	}
 	LogError("Live upgrade: crashing on purpose at %s (handoff_crash=%s)", point, want)
+	flushDaemonLog()
 	if testknob.String("handoff_crash_mode") == "panic" {
 		go func() { panic("the new image crashed on purpose (handoff_crash)") }()
 		select {}
