@@ -125,6 +125,7 @@ type Daemon struct {
 	hostsWatcher         *config.Watcher
 	configPath           string
 	configMu             sync.Mutex
+	setLinkAllow         func(path, name, word string, on bool) (map[string]config.HostConfig, config.WriteNote, error)
 	plugins              *pluginHost
 	pluginsWaiting       atomic.Bool
 	pluginAsksMu         sync.Mutex

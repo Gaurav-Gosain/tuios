@@ -546,7 +546,7 @@ func TestAMachineIsHeldToItsKey(t *testing.T) {
 // the edits still wait. When the file cannot be read, Yes allows nothing and
 // the request stays open.
 //
-// Negative control: with allowMachine storing the file's table, files is
+// Negative control: with writeMachineAllow storing the file's table, files is
 // allowed at once.
 func TestYesAppliesOnlyTheOneWord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")

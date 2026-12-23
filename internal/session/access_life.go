@@ -353,11 +353,69 @@ type askAnswer struct {
 func (d *Daemon) answerAccess(request, answer, shown, by string, prompts []string) (*askAnswer, *verbError) {
 	s := &d.access
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	r := s.requestLocked(request)
+	if r != nil && r.Kind == AccessMachine {
+		machine, access := r.Machine, r.Access
+		s.mu.Unlock()
+		return d.answerMachine(request, answer, shown, by, machine, access)
+	}
+	defer s.mu.Unlock()
 	if r == nil {
 		return nil, nil
 	}
+	return d.answerAccessLocked(r, answer, shown, by, prompts), nil
+}
+
+func (d *Daemon) answerMachine(request, answer, shown, by, machine, access string) (*askAnswer, *verbError) {
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
+	question, options, open := d.attention.askQuestion(request)
+	yes := open && slices.Index(options, answer) > 0 && (shown == "" || shown == question)
+	added := false
+	var policies machinePolicies
+	if yes {
+		added = !d.machineAllows(machine, access)
+		var err error
+		if policies, err = d.writeMachineAllow(machine, access, true); err != nil {
+			return nil, configNotChanged(err)
+		}
+	}
+	a := d.confirmMachine(request, answer, shown, by, yes, policies)
+	if !added || (a != nil && a.applied) {
+		return a, nil
+	}
+	d.stopRevokedTransfers()
+	if _, err := d.writeMachineAllow(machine, access, false); err != nil {
+		return nil, hintedVerbError(ErrVerbCommandFailed, "the request had ended, but config.toml still allows it: "+err.Error(), &VerbHint{
+			Detail: "Remove " + access + " from the allow list of " + echoName(machine) + " in config.toml. If you do not, that machine gets the access when tuios restarts.",
+		})
+	}
+	return a, nil
+}
+
+func (d *Daemon) confirmMachine(request, answer, shown, by string, yes bool, policies machinePolicies) *askAnswer {
+	s := &d.access
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.requestLocked(request)
+	if r == nil {
+		return nil
+	}
+	table, names := d.linkPolicies.Load(), d.linkTableNames.Load()
+	if yes {
+		d.storeLinkPolicies(policies.table, policies.file)
+	}
+	a := d.answerAccessLocked(r, answer, shown, by, nil)
+	if yes && !a.applied {
+		d.linkPolicies.Store(table)
+		d.linkTableNames.Store(names)
+	}
+	return a
+}
+
+func (d *Daemon) answerAccessLocked(r *accessRecord, answer, shown, by string, prompts []string) *askAnswer {
+	s := &d.access
+	request := r.request
 	settle := func() *askAnswer {
 		a := &askAnswer{}
 		a.out, a.hold, a.applied, a.mail, a.err = d.attention.answerAsk(request, answer, by, shown)
@@ -366,30 +424,18 @@ func (d *Daemon) answerAccess(request, answer, shown, by string, prompts []strin
 	question, options, open := d.attention.askQuestion(request)
 	n := slices.Index(options, answer)
 	if !open || n < 0 || (shown != "" && shown != question) {
-		return settle(), nil
+		return settle()
 	}
 	if !d.accessStands(r) {
 		d.endAccessLocked(func(o *accessRecord) bool { return o == r })
-		return settle(), nil
+		return settle()
 	}
 	if r.Offer && !r.covers(prompts) {
-		return &askAnswer{out: askOutcome{Reason: approvalEndChanged}, hold: askHold{id: request, question: question}}, nil
-	}
-	added := false
-	if r.Kind == AccessMachine && n > 0 {
-		added = !d.machineAllows(r.Machine, r.Access)
-		if verr := d.allowMachine(r.Machine, r.Access, true); verr != nil {
-			return nil, verr
-		}
+		return &askAnswer{out: askOutcome{Reason: approvalEndChanged}, hold: askHold{id: request, question: question}}
 	}
 	a := settle()
 	if !a.applied {
-		if added {
-			if verr := d.allowMachine(r.Machine, r.Access, false); verr != nil {
-				return nil, verr
-			}
-		}
-		return a, nil
+		return a
 	}
 	who := cmp.Or(r.Machine, shortWindowID(r.Window))
 	scope := r.scopeOf(n)
@@ -416,7 +462,7 @@ func (d *Daemon) answerAccess(request, answer, shown, by string, prompts []strin
 	if r.Kind == AccessLead && r.State == AccessAllowed {
 		d.routeChildPromptsOf(r.Window)
 	}
-	return a, nil
+	return a
 }
 
 func (d *Daemon) machineAllows(machine, word string) bool {

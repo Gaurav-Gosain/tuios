@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -618,20 +619,22 @@ func (d *Daemon) keepLeadKind(window, access string, on bool) *verbError {
 	return nil
 }
 
-func (d *Daemon) allowMachine(machine, word string, on bool) *verbError {
-	fail := func(why string) *verbError {
-		return hintedVerbError(ErrVerbCommandFailed, "the config file was not changed, so nothing was changed: "+why, &VerbHint{
-			Detail: "Check that tuios can write the config file, then answer again.",
-		})
-	}
+type machinePolicies struct {
+	table linkPolicyTable
+	file  map[string]config.HostConfig
+}
+
+func (d *Daemon) writeMachineAllow(machine, word string, on bool) (machinePolicies, error) {
 	if d.configPath == "" {
-		return fail("this daemon reads no config file")
+		return machinePolicies{}, errors.New("this daemon reads no config file")
 	}
-	d.configMu.Lock()
-	defer d.configMu.Unlock()
-	file, _, err := config.SetLinkAllowInFile(d.configPath, machine, word, on)
+	write := d.setLinkAllow
+	if write == nil {
+		write = config.SetLinkAllowInFile
+	}
+	file, _, err := write(d.configPath, machine, word, on)
 	if err != nil {
-		return fail(err.Error())
+		return machinePolicies{}, err
 	}
 	var cur linkPolicyTable
 	if t := d.linkPolicies.Load(); t != nil {
@@ -658,11 +661,19 @@ func (d *Daemon) allowMachine(machine, word string, on bool) *verbError {
 	h := next[key]
 	h.Allow = allow
 	next[key] = h
-	d.storeLinkPolicies(next, file)
-	if !on && d.transfers != nil {
+	return machinePolicies{table: next, file: file}, nil
+}
+
+func configNotChanged(err error) *verbError {
+	return hintedVerbError(ErrVerbCommandFailed, "the config file was not changed, so nothing was changed: "+err.Error(), &VerbHint{
+		Detail: "Check that tuios can write the config file, then answer again.",
+	})
+}
+
+func (d *Daemon) stopRevokedTransfers() {
+	if d.transfers != nil {
 		d.transfers.failRevoked()
 	}
-	return nil
 }
 
 func (d *Daemon) noteLeadSet(window string, kinds leadKinds) {
@@ -825,6 +836,18 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	}
 	e := entries[i]
 	s := &d.access
+	var machine string
+	var policies machinePolicies
+	if e.State == AccessAllowed && e.Scope == AccessAlways && e.Kind == AccessMachine {
+		_, machine, _ = strings.Cut(strings.TrimPrefix(id, AccessMachine+":"), ":")
+		d.configMu.Lock()
+		defer d.configMu.Unlock()
+		var err error
+		if policies, err = d.writeMachineAllow(machine, e.Access, false); err != nil {
+			return e, configNotChanged(err)
+		}
+		defer d.stopRevokedTransfers()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e.State == AccessAllowed && e.Scope == AccessAlways {
@@ -834,12 +857,9 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 				d.resetGrants(e.Window)
 			}
 		case AccessMachine:
-			_, name, _ := strings.Cut(strings.TrimPrefix(id, AccessMachine+":"), ":")
-			if verr := d.allowMachine(name, e.Access, false); verr != nil {
-				return e, verr
-			}
+			d.storeLinkPolicies(policies.table, policies.file)
 			s.dropLocked(func(r *accessRecord) bool {
-				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, name)
+				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, machine)
 			})
 		case AccessLead:
 			if verr := d.keepLeadKind(e.Window, e.Access, false); verr != nil {
