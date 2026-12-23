@@ -522,6 +522,9 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	}
 	compact := full > sx-3
 	for i, k := range cnts {
+		if k.n == 0 {
+			k.ink = pal.FgMute
+		}
 		on := !ck.board && ck.chip == k.group+1
 		if k.n == 0 && i > 0 && !on {
 			continue
