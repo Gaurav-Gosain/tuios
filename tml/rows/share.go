@@ -3,6 +3,7 @@ package rows
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"tuios.dev/tml"
@@ -16,11 +17,11 @@ func Share(doc *tml.Node) (*tml.Node, error) {
 		return nil, errors.New("cannot copy this document. Open a TML app")
 	}
 	copyDoc := doc.Clone()
-	state, err := tml.NewStore(nil, nil)
-	if err != nil {
-		return nil, err
-	}
+	sets := make(map[string][]any)
 	var failure error
+	sampleID := 0
+	ids := map[string]bool{}
+	doc.Walk(func(n *tml.Node, _ string) bool { ids[n.ID()] = true; return true })
 	copyDoc.Walk(func(n *tml.Node, _ string) bool {
 		if failure != nil {
 			return false
@@ -45,9 +46,23 @@ func Share(doc *tml.Node) (*tml.Node, error) {
 		case "image", "code", "markdown", "diff", "mermaid":
 			*n = tml.Node{Type: "text", Children: []*tml.Node{tml.TextNode("Sample")}}
 			return false
-		case "stat":
+		case "stat", "gauge", "progress":
 			if !strings.Contains(n.AttrString("value"), "{") {
-				n.SetAttr("value", tml.StringValue("42"))
+				if n.Type == "stat" {
+					n.SetAttr("value", tml.StringValue("42"))
+				} else {
+					n.SetAttr("value", tml.NumberValue(0.5))
+				}
+				if n.ID() == "" {
+					for {
+						sampleID++
+						id := "sample-" + strconv.Itoa(sampleID)
+						if !ids[id] {
+							n.SetAttr("id", tml.StringValue(id))
+							break
+						}
+					}
+				}
 			}
 		}
 		attrs := n.Attrs[:0]
@@ -66,10 +81,7 @@ func Share(doc *tml.Node) (*tml.Node, error) {
 					}
 					a.Value.Raw = raw
 				} else if path := a.Value.Text(); strings.HasPrefix(path, "state.") {
-					if _, err := state.Set(path, data); err != nil {
-						failure = err
-						return false
-					}
+					sets[path] = combine(sets[path], data)
 				}
 			} else if a.Value.Kind == tml.KindString && pathText(a.Value.Str) {
 				a.Value = tml.StringValue("Sample")
@@ -82,7 +94,16 @@ func Share(doc *tml.Node) (*tml.Node, error) {
 	if failure != nil {
 		return nil, failure
 	}
-	if len(state.State()) > 0 {
+	if len(sets) > 0 {
+		state, err := tml.NewStore(nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		for path, data := range sets {
+			if _, err := state.Set(path, data); err != nil {
+				return nil, err
+			}
+		}
 		raw, err := json.Marshal(state.State())
 		if err != nil {
 			return nil, err
@@ -98,7 +119,28 @@ func Share(doc *tml.Node) (*tml.Node, error) {
 }
 
 func pathText(s string) bool {
-	return strings.ContainsAny(s, "/\\") || strings.Contains(s, "file:")
+	s = strings.ToLower(s)
+	return strings.ContainsAny(s, "/\\") || strings.Contains(s, "file:") || strings.Contains(s, ".csv") || strings.Contains(s, ".tsv") || strings.Contains(s, ".xlsx")
+}
+
+// A table and chart may read different columns from the same source.
+func combine(old, data []any) []any {
+	if len(old) != len(data) {
+		return data
+	}
+	for i, item := range data {
+		dst, ok := old[i].(map[string]any)
+		if !ok {
+			return data
+		}
+		src, _ := item.(map[string]any)
+		for k, v := range src {
+			if _, exists := dst[k]; !exists {
+				dst[k] = v
+			}
+		}
+	}
+	return old
 }
 
 func examples(n *tml.Node, attr string) []any {
@@ -115,6 +157,15 @@ func examples(n *tml.Node, attr string) []any {
 		if label == "" {
 			label = "name"
 		}
+	case "list":
+		item := n.AttrString("as")
+		if item == "" {
+			item = "item"
+		}
+		if !strings.Contains(string(tml.FormatXML(n)), item+".text") {
+			return []any{"Sample A", "Sample B", "Sample C"}
+		}
+		label = "text"
 	case "table":
 	case "bar", "area", "line", "heatmap", "map":
 		if label == "" && amount == "" {

@@ -78,3 +78,48 @@ func TestShare(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestSharedParts(t *testing.T) {
+	doc, _, err := tml.Check([]byte(`<tml version="1">
+ <state>{"sales":[]}</state>
+ <card title="By hour" meta="From sales.csv">
+ <bar data="state.sales" x="time" y="cups"/>
+ <table rows="state.sales"><column field="drink" title="Drink"/></table>
+ <list items='[{"text":"Private"}]'><text>{item.text}</text></list>
+ <gauge value="0.94"/>
+ </card></tml>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Share(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(tml.FormatXML(result))
+	if strings.Contains(out, "sales.csv") || strings.Contains(out, "Private") || strings.Contains(out, "0.94") {
+		t.Fatal(out)
+	}
+	state, err := result.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := state["sales"].([]any)[0].(map[string]any)
+	if first["cups"] != 8.0 || first["drink"] != "Sample A" {
+		t.Fatal(first)
+	}
+	var count int
+	result.Walk(func(n *tml.Node, _ string) bool {
+		if n.Type == "list" {
+			a, _ := n.Attr("items")
+			data, err := a.Decode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			count = Samples(data.([]any))
+		}
+		return true
+	})
+	if count != 3 {
+		t.Fatal(out)
+	}
+}
