@@ -244,14 +244,14 @@ func transferRoute(row session.TransferRow) string {
 	return transferPlaceShort(row.Src.Host) + " -> " + transferPlaceShort(row.Dst.Host)
 }
 
-func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color) string {
+func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color, room int) string {
 	st := func(c color.Color) lipgloss.Style { return overlay.Style(bg).Foreground(c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
 	switch row.State {
 	case "running", "verifying", "queued", "paused":
-		bar := transferBar(pct, transferPanelBarCells, pal.Accent, pal.FgMute, bg)
-		text := " " + padLeft(strconv.Itoa(pct)+"%", 4) + "  " + bytes
+		percent := " " + padLeft(strconv.Itoa(pct)+"%", 4)
+		text := ""
 		switch row.State {
 		case "running":
 			if row.Rate > 0 {
@@ -267,7 +267,15 @@ func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Col
 		case "paused":
 			text += "  paused"
 		}
-		return bar + st(pal.FgDim).Render(text)
+		if ansi.StringWidth(percent+"  "+bytes+text)+5 <= room {
+			text = "  " + bytes + text
+		}
+		text = percent + text
+		cells := min(transferPanelBarCells, room-ansi.StringWidth(text)-2)
+		if cells < 3 {
+			return st(pal.FgDim).Render(strings.TrimLeft(text, " "))
+		}
+		return transferBar(pct, cells, pal.Accent, pal.FgMute, bg) + st(pal.FgDim).Render(text)
 	case "waiting":
 		text := "waiting for " + transferPlace(transferFarHost(row))
 		if row.RetryInMs > 0 {
@@ -310,14 +318,15 @@ func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color,
 	if row.Kind == "dir" {
 		name += "/"
 	}
-	status := transferStatus(row, pal, rowBg)
+	marker := listRowMarker(selected)
 	route := transferRoute(row)
-	statusW := ansi.StringWidth(status)
-	room := max(width-statusW-ansi.StringWidth(route)-8, 8)
+	room := width - ansi.StringWidth(marker) - kitColumnGap - 2 - ansi.StringWidth(route)
+	status := transferStatus(row, pal, rowBg, room-min(ansi.StringWidth(name), 10))
+	room = max(room-ansi.StringWidth(status), 1)
 	left := overlay.Style(rowBg).Foreground(nameInk).Bold(selected).Render(overlay.Truncate(name, min(room, 28))) +
 		overlay.Style(rowBg).Render("  ") +
 		overlay.Style(rowBg).Foreground(pal.FgMute).Render(route)
-	return listRowSpans(width, listRowMarker(selected), left, status, rowBg, pal)
+	return listRowSpans(width, marker, left, status, rowBg, pal)
 }
 
 func (m *OS) transferDetail(row session.TransferRow, width int) []string {
