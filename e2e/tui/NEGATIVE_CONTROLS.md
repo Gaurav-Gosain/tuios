@@ -23576,3 +23576,16 @@ Run on 2026-12-23 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAnAgentAtRestWaits' .`.
+
+## A phone opens a page after a yes
+
+`phone_preview_test.go` lets a phone that may only list ask for the page of a
+server in a pane, answers Yes in the popup, and reads the page over the link.
+Run on 2026-12-23 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The page needs no right of its own | `port-connect` asks for `needList` in place of `needPreview` | "a phone that may only list got "<title>Harbor Coffee</title>"" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAPhoneOpensAPageAfterAYes$' .`.
