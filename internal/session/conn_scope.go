@@ -120,11 +120,22 @@ func (d *Daemon) heldToSession(cs *connState) *connScope {
 	return nil
 }
 
-func (d *Daemon) heldPane(cs *connState) *connScope {
-	if sc := d.heldToSession(cs); sc != nil && sc.window != "" {
-		return sc
+func provenPane(cs *connState) (window, via string) {
+	if cs == nil {
+		return "", ""
 	}
-	return nil
+	if w := cs.paneBound.Load(); w != nil {
+		return *w, "token"
+	}
+	if sc := cs.scope.Load(); sc != nil && sc.window != "" {
+		return sc.window, sc.via
+	}
+	return "", ""
+}
+
+func provedPane(cs *connState) bool {
+	window, _ := provenPane(cs)
+	return window != ""
 }
 
 func scopeName(s *connScope) string {

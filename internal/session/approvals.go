@@ -786,6 +786,9 @@ func (d *Daemon) paneInFrontOfPerson(sess *Session, window string) bool {
 type peerPlacer func(cs *connState) (fromPane bool, window string)
 
 func (d *Daemon) peerPane(cs *connState) (bool, string) {
+	if window, _ := provenPane(cs); window != "" {
+		return true, window
+	}
 	if place := d.approvalPeer.Load(); place != nil {
 		return (*place)(cs)
 	}

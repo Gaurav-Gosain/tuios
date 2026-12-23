@@ -1,9 +1,12 @@
 package session
 
 import (
+	"maps"
 	"os/exec"
 	"slices"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 func TestAPaneSeesOnlyDispatchBoardsInItsReach(t *testing.T) {
@@ -190,6 +193,75 @@ func TestAConnectionHeldToAPaneActsAsThatPane(t *testing.T) {
 	if b.Verify != "verify-a" || b.Mode != DispatchPull || b.Preset != nil {
 		t.Errorf("ASSERTION: the board is %+v now, want no change", b)
 	}
+}
+
+// TestAConnectionThatProvedAPaneIsNotThePerson: a client outside every pane that
+// proves a pane with its token counts as that pane, whatever the scope it asks
+// for and whichever verb takes the token.
+func TestAConnectionThatProvedAPaneIsNotThePerson(t *testing.T) {
+	t.Chdir(t.TempDir())
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	proof := map[string]any{"pane_id": a1, "pane_token": d.manager.PaneToken(a1)}
+	with := func(more map[string]any) map[string]any {
+		p := maps.Clone(proof)
+		maps.Copy(p, more)
+		return p
+	}
+	if _, person := dialPlaced(t, d, sp); d.connFromPane(person) {
+		t.Fatal("setup: the test counts as a pane before it proves one")
+	}
+	for name, prove := range map[string]func(c *verbConn){
+		"scope all":   func(c *verbConn) { restrict(t, c, with(map[string]any{"scope": "all"})) },
+		"scope own":   func(c *verbConn) { restrict(t, c, with(map[string]any{"scope": "own"})) },
+		"pane-grants": func(c *verbConn) { result(t, callP(c, t, "pane-grants", proof)) },
+	} {
+		setStrict(d, "read", "write", "mail", "task")
+		c, cs := dialPlaced(t, d, sp)
+		prove(c)
+		if d.mayActAsHuman(cs) || d.callerIsPerson(cs, "", "") {
+			t.Errorf("ASSERTION: %s: the connection counts as the person", name)
+		}
+		if fromPane, window := d.peerPane(cs); !fromPane || window != a1 {
+			t.Errorf("ASSERTION: %s: the connection is in pane %q, want %q", name, window, a1)
+		}
+		for verb, params := range map[string]map[string]any{
+			"set-task-dispatch":  {"session": "a", "action": "verify", "verify": "touch ran"},
+			"send-agent-message": {"session": "a", "to": a2, "from": AgentInboxHuman, "text": "yes"},
+			"set-pane-grants":    {"session": "a", "window": a1, "grants": []string{"admin"}},
+			"set-lead-answers":   {"session": "a", "window": a1, "allow": []string{"trust"}},
+			"trusted-repos":      {"action": "list"},
+			"list-access":        {},
+			"trp-token-create":   {"label": "x", "grants": []string{"admin"}, "expires": "1h"},
+			"apply-config":       {},
+			"capture-pane":       {"session": "b", "window": b1},
+		} {
+			wantForbidden(t, "ASSERTION: "+name+": "+verb, callP(c, t, verb, params))
+		}
+		d.manager.SetPanePermissions(config.ResolvedPermissions{})
+		c = dialVerb(t, sp)
+		prove(c)
+		wantForbidden(t, "ASSERTION: "+name+", open mode: set-task-dispatch", callP(c, t, "set-task-dispatch", map[string]any{"session": "a", "action": "verify", "verify": "touch ran"}))
+		wantForbidden(t, "ASSERTION: "+name+", open mode: send-agent-message", callP(c, t, "send-agent-message", map[string]any{"session": "a", "to": a2, "from": AgentInboxHuman, "text": "yes"}))
+	}
+}
+
+func dialPlaced(t *testing.T, d *Daemon, sp string) (*verbConn, *connState) {
+	t.Helper()
+	held := func() map[string]*connState {
+		d.clientsMu.RLock()
+		defer d.clientsMu.RUnlock()
+		return maps.Clone(d.clients)
+	}
+	before := held()
+	c := dialVerb(t, sp)
+	c.call(t, `{"id":1,"verb":"hello","params":{"protocol":1}}`)
+	for id, cs := range held() {
+		if before[id] == nil {
+			return c, cs
+		}
+	}
+	t.Fatal("setup: the daemon holds no new connection")
+	return nil, nil
 }
 
 // TestAMovedPaneKeepsEachArtifactInItsOwnSession: what a pane showed after a

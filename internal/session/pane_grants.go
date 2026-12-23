@@ -467,7 +467,7 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return pa
 	}
-	proven := cs.paneBound.Load() != nil || d.heldPane(cs) != nil
+	proven := provedPane(cs)
 	if !proven && d.approvalPeer.Load() == nil && !d.connFromPane(cs) {
 		return nil
 	}
@@ -504,11 +504,8 @@ func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
 const unplacedWindow = "unknown"
 
 func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
-	if w := cs.paneBound.Load(); w != nil {
-		return *w, "token"
-	}
-	if sc := d.heldPane(cs); sc != nil {
-		return sc.window, sc.via
+	if window, via = provenPane(cs); window != "" {
+		return window, via
 	}
 	if w := cs.panePlaced.Load(); w != nil {
 		return *w, "pid"
@@ -591,7 +588,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
+	if !provedPane(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1184,7 +1181,7 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	if t == MsgHello || t == MsgPing || cs == nil || cs.viaLink || cs.paneOnly {
 		return nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
+	if !provedPane(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
 		return nil
 	}
 	pa := d.paneAuthority(cs)

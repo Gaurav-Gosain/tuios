@@ -136,6 +136,9 @@ func (d *Daemon) connFromPane(cs *connState) bool {
 	if cs == nil {
 		return false
 	}
+	if provedPane(cs) {
+		return true
+	}
 	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
 		return j.fromPane(cs.conn)
 	}
