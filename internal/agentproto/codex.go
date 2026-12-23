@@ -205,7 +205,7 @@ func (c *Codex) handleNotify(method string, params json.RawMessage) {
 		if jsonx.Unmarshal(params, &p) != nil || p.Delta == "" || !c.acceptItem(p.TurnID, p.ItemID, false) {
 			return
 		}
-		c.emit(Text{Text: p.Delta, MessageID: p.ItemID, Thought: method != "item/agentMessage/delta"})
+		c.emit(Text{Text: p.Delta, MessageID: p.ItemID, Progress: true, Thought: method != "item/agentMessage/delta"})
 	case "item/started", "item/completed":
 		var p struct {
 			TurnID string    `json:"turnId"`

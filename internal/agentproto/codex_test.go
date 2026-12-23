@@ -74,8 +74,8 @@ func TestCodexTurn(t *testing.T) {
 	notify(p, "turn/completed", map[string]any{"threadId": "th-1", "turn": map[string]any{"id": "tu-1", "status": "completed"}})
 
 	for _, want := range []Text{
-		{MessageID: "m1", Text: "Hel"},
-		{MessageID: "m1", Text: "lo"},
+		{MessageID: "m1", Text: "Hel", Progress: true},
+		{MessageID: "m1", Text: "lo", Progress: true},
 		{MessageID: "m1", Text: "Hello", Replace: true},
 		{MessageID: "m2", Text: "Unstreamed", Replace: true},
 	} {
@@ -304,5 +304,26 @@ func TestCodexRecordedAnswer(t *testing.T) {
 				t.Errorf("answer %q, screen %q", got.Answer, screen.String())
 			}
 		})
+	}
+}
+
+func TestCodexDeltaOnlyAppearsOnScreen(t *testing.T) {
+	c, p, ev := startCodex(t)
+	done := make(chan TurnResult, 1)
+	go func() {
+		res, _ := c.Prompt(t.Context(), "What blooms?")
+		done <- res
+	}()
+	start := p.expect("turn/start")
+	p.respond(start, map[string]any{"turn": map[string]any{"id": "b"}})
+	notify(p, "item/agentMessage/delta", map[string]any{"turnId": "b", "itemId": "m", "delta": "Yellow"})
+	notify(p, "turn/completed", map[string]any{"turn": map[string]any{"id": "b", "status": "completed"}})
+	res := <-done
+	var screen strings.Builder
+	s := Session{Events: ev.ch, Out: &screen, r: newRenderer()}
+	s.beginRecord("What blooms?")
+	s.drain()
+	if got := s.endRecord(res); got.Answer != "" || screen.String() != "Yellow" {
+		t.Errorf("answer %q, screen %q", got.Answer, screen.String())
 	}
 }
