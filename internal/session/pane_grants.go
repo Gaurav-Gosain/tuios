@@ -101,6 +101,8 @@ func (g Grants) Covers(o Grants) bool { return o.expand()&^g.expand() == 0 }
 
 // Names lists the grants in g as they were given, in documented order. The
 // empty set is an empty list.
+//
+//go:noinline
 func (g Grants) Names() []string {
 	out := []string{}
 	for _, n := range config.PaneGrantNames {

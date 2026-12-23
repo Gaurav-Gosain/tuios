@@ -78,6 +78,8 @@ func info(s State) (Info, bool) {
 var names = []string{"none", "working", "needs_input", "idle", "done", "errored", "unknown", "limit_reached"}
 
 // Info returns the row for s.
+//
+//go:noinline
 func (s State) Info() Info {
 	i, _ := info(s)
 	return i

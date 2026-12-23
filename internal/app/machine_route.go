@@ -15,6 +15,7 @@ func (m *OS) itemMachine(host string) string {
 	return host
 }
 
+//go:noinline
 func (m *OS) machineDialer(machine string) inboxDial {
 	build := ""
 	if m.DaemonClient != nil {

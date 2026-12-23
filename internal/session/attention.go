@@ -452,6 +452,7 @@ func (a *attentionStore) noteOutbox(host string, waiting int, fails []outboxFail
 	a.upsertLocked(it)
 }
 
+//go:noinline
 func attentionEvent(action string, it AttentionItem) streamEvent {
 	return streamEvent{
 		Type:      EventAttention,

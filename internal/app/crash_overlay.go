@@ -9,6 +9,8 @@ const maxRecentActions = 5
 // NoteAction records that a keybind action ran. The action dispatcher calls it
 // for every action it dispatches, which covers keybindings, prefix chords and
 // context menu rows, since all three go through the one dispatcher.
+//
+//go:noinline
 func (m *OS) NoteAction(action string) {
 	if m == nil || action == "" {
 		return

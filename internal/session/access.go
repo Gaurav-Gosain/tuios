@@ -331,6 +331,7 @@ func (s *accessStore) requestLocked(request string) *accessRecord {
 	return nil
 }
 
+//go:noinline
 func (s *accessStore) dropLocked(match func(*accessRecord) bool) bool {
 	n := len(s.records)
 	s.records = sortx.DeleteFunc(s.records, match)

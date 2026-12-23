@@ -101,6 +101,7 @@ func (t *paneGrantTable) setLead(windowID string, k leadKinds) bool {
 	return true
 }
 
+//go:noinline
 func isOwnChild(window string, target WindowState) bool {
 	return window != "" && target.ID != window && target.AgentLink != nil && target.StartedBy != nil && target.StartedBy.Window == window
 }
