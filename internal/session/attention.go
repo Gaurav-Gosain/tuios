@@ -305,6 +305,7 @@ type attentionStore struct {
 	settled      map[string]approvalOutcome
 	settledOrder []string
 
+	savingMachine   string
 	asks            map[string]*askHold
 	askSettled      map[string]askOutcome
 	askSettledOrder []string
@@ -950,6 +951,9 @@ func (a *attentionStore) noteMailRead(sessionName string, thread uint64) {
 func (a *attentionStore) dismiss(id string) (AttentionItem, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if id != "" && a.savingMachine == id {
+		return AttentionItem{ID: id}, false
+	}
 	if it, ok := a.hostItems[id]; ok {
 		out := *it
 		a.hideHostLocked(id)

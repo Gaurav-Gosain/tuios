@@ -376,6 +376,20 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 	added := false
 	var policies machinePolicies
 	if yes {
+		a := d.attention
+		a.mu.Lock()
+		h := a.asks[request]
+		if h == nil {
+			a.mu.Unlock()
+			return nil, nil
+		}
+		a.savingMachine = h.itemID
+		a.mu.Unlock()
+		defer func() {
+			a.mu.Lock()
+			a.savingMachine = ""
+			a.mu.Unlock()
+		}()
 		added = !d.machineAllows(machine, access)
 		var err error
 		if policies, err = d.writeMachineAllow(machine, access, true); err != nil {

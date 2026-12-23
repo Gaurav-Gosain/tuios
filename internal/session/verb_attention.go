@@ -173,6 +173,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 		return nil, verr
 	}
 	it, ok := d.attention.dismiss(p.ID)
+	if !ok && it.ID != "" {
+		return nil, newVerbError(ErrVerbBusy, "TUIOS is saving the answer. Check the access list before you try again.")
+	}
 	if !ok {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "no open attention item has id "+echoName(p.ID), &VerbHint{
 			Param:   "id",

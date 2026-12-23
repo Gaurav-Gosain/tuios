@@ -156,23 +156,22 @@ func TestTwoAnswersAtTheSameTimeBothCount(t *testing.T) {
 	h.want("laptop", true)
 }
 
-// TestAYesForAnEndedRequestIsTakenBack: the person dismisses the request at
-// another client while config.toml is written for the Yes. The machine gets
-// nothing, and the file does not keep the word.
-func TestAYesForAnEndedRequestIsTakenBack(t *testing.T) {
+func TestMachineAnswerAndDismissHaveOneWinner(t *testing.T) {
 	h := newHeldConfig(t)
 	id := h.asks("laptop")
 	yes := h.says(id, "Yes")
 	h.writes()
+	reply := h.person("dismiss-attention", map[string]any{"id": h.item(id).ID, "human_nonce": h.nonce})
+	mustRefuse(t, reply, ErrVerbBusy, "dismissal during a save")
+	h.goOn <- struct{}{}
+	if !h.in("the Yes", yes) {
+		t.Fatal("the grant failed")
+	}
+	h.want("laptop", true)
+	id = h.asks("desk")
 	result(t, h.person("dismiss-attention", map[string]any{"id": h.item(id).ID, "human_nonce": h.nonce}))
-	h.goOn <- struct{}{}
-	h.writes()
-	if live, _ := h.may("laptop"); live {
-		t.Error("the machine has the access although the request had ended")
+	if h.in("a late Yes", h.says(id, "Yes")) {
+		t.Fatal("a dismissed request granted access")
 	}
-	h.goOn <- struct{}{}
-	if h.in("the Yes", yes) {
-		t.Error("a Yes was taken for a request that had ended")
-	}
-	h.want("laptop", false)
+	h.want("desk", false)
 }
