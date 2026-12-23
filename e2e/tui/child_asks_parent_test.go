@@ -30,11 +30,14 @@ exec sleep 600
 
 const childAsksApproval = `sleep 3
 printf '%s\n' \
+ '────────────────────────────────────────' \
  ' Bash command' \
  '   rm -rf build' \
  ' Do you want to proceed?' \
  ' ❯ 1. Yes' \
- '   2. No'
+ '   2. No' \
+ '' \
+ ' Esc to cancel · Tab to amend'
 exec sleep 600
 `
 
