@@ -178,8 +178,19 @@ const tcpListen = "0A"
 func parseProcNetTCP(data string) []procNetListen {
 	var out []procNetListen
 	for line := range strings.Lines(data) {
-		f := strings.Fields(line)
-		if len(f) < 10 || f[3] != tcpListen {
+		if !strings.Contains(line, tcpListen) {
+			continue
+		}
+		var f [10]string
+		n := 0
+		for field := range strings.FieldsSeq(line) {
+			f[n] = field
+			n++
+			if n == len(f) || n == 4 && field != tcpListen {
+				break
+			}
+		}
+		if n < len(f) {
 			continue
 		}
 		host, portHex, ok := strings.Cut(f[1], ":")

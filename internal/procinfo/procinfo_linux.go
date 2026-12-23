@@ -151,11 +151,13 @@ func statToken(stat string, field int) (string, bool) {
 	if rparen < 0 || rparen+2 >= len(stat) || field < 3 {
 		return "", false
 	}
-	fields := strings.Fields(stat[rparen+1:])
-	if len(fields) < field-2 {
-		return "", false
+	for token := range strings.FieldsSeq(stat[rparen+1:]) {
+		if field == 3 {
+			return token, true
+		}
+		field--
 	}
-	return fields[field-3], true
+	return "", false
 }
 
 // StartedAt returns when process pid started, as a wall clock time, and
