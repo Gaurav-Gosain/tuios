@@ -60,6 +60,13 @@ func hintEmpty(h *VerbHint) bool {
 }
 
 //go:noinline
+func withDetail(message, detail string) string {
+	if detail == "" {
+		return message
+	}
+	return strings.TrimSuffix(message, ".") + ". " + detail
+}
+
 func hintedVerbError(code, message string, hint *VerbHint) *verbError {
 	e := newVerbError(code, message)
 	if !hintEmpty(hint) {

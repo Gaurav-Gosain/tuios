@@ -2012,7 +2012,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 			if forbidden, ok := errors.AsType[*FrameForbiddenError](err); ok {
 				text := forbidden.Err.Message
 				if forbidden.Err.Hint != nil {
-					text = strings.TrimSuffix(text, ".") + ". " + forbidden.Err.Hint.Detail
+					text = withDetail(text, forbidden.Err.Hint.Detail)
 				}
 				_ = d.replyError(cs, &Message{ReqID: forbidden.ReqID}, ErrCodeForbidden, text)
 				continue
