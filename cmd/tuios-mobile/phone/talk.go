@@ -164,6 +164,7 @@ type whyNot struct {
 	after       string
 	wait        bool
 	grant       bool
+	missing     []string
 }
 
 func whyNoTalk(r Route, err error) *whyNot {
@@ -410,6 +411,9 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 			}
 			if m.Item("Changes").Chosen() {
 				a.openOver(r, routeReview)
+			}
+			if a.canPreview() && m.Item("Preview").Chosen() {
+				a.openOver(r, routePreview)
 			}
 			if m.Item("Checkpoints").Chosen() {
 				a.openOver(r, routeCheckpoints)

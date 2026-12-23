@@ -179,6 +179,8 @@ func (f *fixture) Call(_, verb string, params map[string]any, out any) error {
 			return err
 		}
 		v = reply
+	case "list-ports":
+		return f.web.ports(out)
 	case "list-checkpoints":
 		v = map[string]any{"checkpoints": []map[string]any{
 			{"n": 1, "kind": "turn", "label": "Read the token code", "turn": 1, "at": ago(16 * 60e9)},

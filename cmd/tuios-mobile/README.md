@@ -29,6 +29,9 @@ It shows what your agents need from you and lets you answer:
   session ends. In an agent's Messages, Send queues the message as
   the agent's next prompt, or answers its open text prompt. The messages
   that wait show above the composer with Send now and Cancel.
+- **Preview**: the web servers that run in panes, first the ones of the
+  session. A tap opens the page in the app, and a comment on a part of the
+  page goes to the agent (see [Preview a page](#preview-a-page)).
 - **Panes**: one pane at a time on a compact screen. On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
   chips for the panes that do not fit. A key bar shows only when no
@@ -118,6 +121,38 @@ Save the file. Then run `tuios config apply`. `respond` includes
 `transcripts`. Without it, the app shows this setting in place of the
 conversation.
 
+## Preview a page
+
+Open the menu of a session, a pane or a conversation. Tap **Preview**.
+The list shows the web servers that run in panes on that machine.
+Tap a server to open its page.
+
+The machine must allow the device to open pages. If it does not, tap **Ask**.
+tuios shows a question on the machine. Choose **Yes** there, and the page opens.
+You can also add the right in `tuios config edit`:
+
+```toml
+[hosts.phone]
+allow = ["list", "mail", "transcripts", "write", "preview"]
+```
+
+Save the file. Then run `tuios config apply`.
+
+`preview` opens only web servers that run in panes. It does not give the
+device a shell. `open` includes `preview`.
+
+To comment, tap **Comment**, then tap the part of the page that you mean.
+Write or dictate the text, and tap **Send**. The agent of the session gets your
+text, the part of the page, its address and the size of the screen. This needs
+`write`.
+
+Limits:
+
+- A server that uses https does not open.
+- A page cannot call a second port of the machine. Use the proxy of your dev
+  server for its API.
+- A server that runs outside a pane does not show in the list.
+
 ## Build and run
 
 The module is its own. Build it outside the workspace with the MyGo CLI
@@ -201,6 +236,10 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   types when the agent stops work. It reads the daemon's queue and what
   the pane got after each step. `qa/mutants/queue-cancel-first.patch`
   and `qa/mutants/queue-now-keeps-entry.patch` are bugs it must catch.
+- `qa/preview.sh` opens the page of a server in a pane, first without the
+  right `preview`, then with it. The page tries to start the phone app, to
+  open a window and to reach a second port. Then a comment on its button must
+  reach the pane of a fake agent, with the words of the button.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
   the sheet and the row say why and offer no Allow once button.

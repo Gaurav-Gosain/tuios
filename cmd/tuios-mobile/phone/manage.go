@@ -245,6 +245,9 @@ func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
 		if m.Item("New pane").Chosen() {
 			a.newPane(r.Machine, r.Session)
 		}
+		if a.canPreview() && m.Item("Preview").Chosen() {
+			a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
+		}
 		if m.Item("Rename the session").Chosen() {
 			a.renameSession(r)
 		}

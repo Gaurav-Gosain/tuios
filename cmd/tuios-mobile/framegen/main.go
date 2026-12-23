@@ -45,6 +45,7 @@ type fixture struct {
 	light    bool
 	lens     phone.CameraState
 	code     string
+	web      *webFixture
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
@@ -176,7 +177,7 @@ func fixtures() *fixture {
 	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
 	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
 	build.State.Inbox = appui.BuildInbox(bagents, nil)
-	return &fixture{machines: []phone.Machine{devbox, laptop, build}}
+	return &fixture{machines: []phone.Machine{devbox, laptop, build}, web: webServers()}
 }
 
 func offline(m phone.Machine) phone.Machine {
@@ -318,6 +319,7 @@ func main() {
 	shots = append(shots, pairShots(click)...)
 	shots = append(shots, alertShots()...)
 	shots = append(shots, mediaShots(click)...)
+	shots = append(shots, previewShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
@@ -326,7 +328,7 @@ func main() {
 			}
 			f := fixtures()
 			f.fold, f.light = sh.fold, !dark
-			app := phone.New(f, phone.Hooks{Keep: sh.keep, Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
+			app := phone.New(f, phone.Hooks{Dictate: f.web.dictate, AskAccess: f.web.access, AskWeb: f.web.ask, OpenPage: f.web.open, Keep: sh.keep, Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
 			app.Now = func() time.Time { return now }

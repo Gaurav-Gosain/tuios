@@ -153,6 +153,9 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if ag != nil && m.Item("Checkpoints").Chosen() {
 				a.Open(Route{Kind: routeCheckpoints, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
+			if a.canPreview() && m.Item("Preview").Chosen() {
+				a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
+			}
 			label := "Show the key bar"
 			if a.keyBarShown() {
 				label = "Hide the key bar"

@@ -55,6 +55,8 @@ const (
 	routeTalk
 	routeReview
 	routeWorkers
+	routePreview
+	routePreviewPage
 )
 
 // Route is a screen on the stack over a tab.
@@ -62,7 +64,8 @@ type Route struct {
 	Kind                     routeKind
 	Machine, Session, Window string
 	Title, Harness           string
-	// N and Label name a checkpoint, for routeCheckpoint. N is 0 for
+	// N and Label name a checkpoint, for routeCheckpoint, and the port and
+	// the name of a web server, for routePreviewPage. N is 0 for
 	// routeReview, the changes as they are now.
 	N     int
 	Label string
@@ -170,6 +173,15 @@ type Hooks struct {
 	// PushStatus says how the pushes of PushClosed come, or why they do
 	// not. Nil on a device without push.
 	PushStatus func() string
+	// AskWeb asks a port of a machine for a page through the app's link, and
+	// OpenPage shows the page in the app. They reach only the loopback of the
+	// machine. Without them the app has no Preview.
+	AskWeb   func(machine string, port int) (WebAnswer, error)
+	OpenPage func(machine string, port int) (PreviewPage, error)
+	// AskAccess asks the person at a machine to give this device a right on
+	// it, and returns the answer so far: open while the question waits,
+	// allowed or refused.
+	AskAccess func(machine, access string) (string, error)
 }
 
 // App is the phone app's screens.
@@ -234,6 +246,7 @@ type App struct {
 	notes   map[string]reviewNotes
 	reviews map[string]*reviewState
 	jump    *reviewState
+	preview *previewState
 
 	want     *wanted
 	judging  []string
@@ -352,6 +365,9 @@ func (a *App) Back() bool {
 	}
 	if a.jump != nil {
 		a.jump = nil
+		return true
+	}
+	if a.previewBack() {
 		return true
 	}
 	if a.sidebarHidden {
@@ -507,6 +523,7 @@ func (a *App) View(c *ui.Context) {
 	a.pump(c)
 	defer a.keepDrafts(c)
 	defer a.closeUnused()
+	defer a.dropPreview()
 	scanned := a.scanDrawn
 	a.scanDrawn = false
 	defer func() {
@@ -778,6 +795,10 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.checkpointsScreen(c, s, r, alone)
 	case routeCheckpoint, routeReview:
 		a.reviewScreen(c, s, r, alone)
+	case routePreview:
+		a.previewScreen(c, s, r, alone)
+	case routePreviewPage:
+		a.pageScreen(c, s, r, alone)
 	}
 }
 

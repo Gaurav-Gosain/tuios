@@ -185,6 +185,11 @@ func start() {
 			}
 		},
 	}
+	newPreviews(b, dir, func() *mygo.Window { return win }, func() {
+		if app != nil {
+			app.Redraw()
+		}
+	}).hooks(&hooks)
 	app = phone.New(b, hooks, set)
 	mygo.App.OnOpenURL(func(url string) {
 		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
