@@ -422,6 +422,21 @@ func agentHook(o Options, args []string, hio IO) agentHookOutcome {
 }
 
 func nameHintOff(out agentHookOutcome, client Caller) bool {
+	// A display title may come from the shell. Only a custom name is explicit.
+	var list struct {
+		Windows []struct {
+			ID   string `json:"window_id"`
+			Name string `json:"custom_name"`
+		} `json:"windows"`
+	}
+	if raw, err := client.Call("list-windows", map[string]any{"session": out.Session}); err == nil && jsonx.Unmarshal(raw, &list) == nil {
+		for _, w := range list.Windows {
+			if w.ID == out.Window && w.Name != "" {
+				return true
+			}
+		}
+	}
+
 	raw, err := client.Call("get-option", map[string]any{"session": out.Session, "key": "agents.name_hint"})
 	if err != nil {
 		return false
