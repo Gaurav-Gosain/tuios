@@ -63,7 +63,10 @@ func carriedFlags() []string {
 	var out []string
 	persistent := ranCommand.Root().PersistentFlags()
 	ranCommand.Flags().Visit(func(f *pflag.Flag) {
-		root := persistent.Lookup(f.Name) != nil && f.Name != "cpuprofile"
+		if f.Name == "cpuprofile" {
+			return
+		}
+		root := persistent.Lookup(f.Name) != nil
 		if root || (!attachOwnFlags[f.Name] && attachCommand.Flags().Lookup(f.Name) != nil) {
 			out = append(out, "--"+f.Name+"="+f.Value.String())
 		}
