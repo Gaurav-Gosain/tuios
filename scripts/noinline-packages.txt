@@ -195,3 +195,43 @@ net/url
 text/tabwriter
 compress/gzip
 crypto/x509/...
+
+# Cold overlay/UI kit, launcher, diff, transcript, spawn and setup packages
+# that never run on the terminal pane draw, keystroke or PTY read hot paths.
+github.com/Gaurav-Gosain/tuios/pkg/applist
+github.com/Gaurav-Gosain/tuios/internal/composer
+github.com/Gaurav-Gosain/tuios/internal/dockengine
+github.com/Gaurav-Gosain/tuios/internal/hints
+github.com/Gaurav-Gosain/tuios/internal/kitpanel
+github.com/Gaurav-Gosain/tuios/internal/kitlook
+github.com/Gaurav-Gosain/tuios/internal/linediff
+github.com/Gaurav-Gosain/tuios/internal/pastebuf
+github.com/Gaurav-Gosain/tuios/internal/sessiontree
+github.com/Gaurav-Gosain/tuios/internal/tmldraw
+github.com/Gaurav-Gosain/tuios/internal/transcript
+github.com/Gaurav-Gosain/tuios/internal/ptyspawn
+github.com/Gaurav-Gosain/tuios/internal/winpath
+tuios.dev/ui
+tuios.dev/ui/kit
+tuios.dev/ui/behavior
+tuios.dev/ui/token
+tuios.dev/ui/motion
+tuios.dev/swatch
+tuios.dev/trp/state
+charm.land/ssh
+golang.org/x/text/...
+
+# Cold stdlib compile-time, archive, image, format and exec packages.
+regexp/syntax
+compress/flate
+compress/zlib
+archive/zip
+image/png
+image/jpeg
+encoding/csv
+encoding/hex
+flag
+html
+mime/multipart
+os/exec
+log
