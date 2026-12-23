@@ -39,12 +39,19 @@ func TestInboxQuota(t *testing.T) {
 	msg.rows = append(msg.rows, quota.Reading{At: now, Harness: "antigravity", Model: "Gemini 4 Neon", Week: &quota.Window{Used: 85, Reset: "Dec 29 13:00"}, Short: &quota.Window{Minutes: 300, Used: 17, Reset: "Dec 22 14:00"}})
 	m.Inbox.agents.quota = msg
 	frame, _, _, _ := m.renderCockpit()
-	for _, s := range []string{"20% of the week used", "85% of the week used", "17% of 5h used"} {
-		if !strings.Contains(frame, s) {
-			t.Fatalf("missing %s in %s", s, frame)
+	for _, s := range []string{"20%", "85%"} {
+		if strings.Count(frame, s) != 1 {
+			t.Fatalf("ASSERTION: the usage line shows %s other than once in %s", s, frame)
 		}
 	}
-	if strings.Count(frame, "2m ago") != 2 {
+	m.cockpitAction(quotaAction)
+	frame, _, _, _ = m.renderCockpit()
+	for _, s := range []string{"20% of the week", "85% of the week, resets Dec 29 13:00", "17% of 5h, resets Dec 22 14:00"} {
+		if !strings.Contains(frame, s) {
+			t.Fatalf("ASSERTION: the details miss %s in %s", s, frame)
+		}
+	}
+	if strings.Count(frame, "2m ago") != 1 {
 		t.Fatal(frame)
 	}
 }

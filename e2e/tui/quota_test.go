@@ -17,6 +17,16 @@ func TestAgentsQuota(t *testing.T) {
 			name := fmt.Sprintf("quota-%s-%d", theme, cols)
 			t.Run(name, func(t *testing.T) {
 				base := t.TempDir()
+				stubs := t.TempDir()
+				for name, out := range map[string]string{
+					"claude": "Current session: 34%% used, resets Dec 23, 11:10am (Asia/Dubai)\\nCurrent week (all models): 35%% used, resets Dec 23, 12pm (Asia/Dubai)\\n",
+					"agy":    "Gemini Models\\tWeekly Limit\\t81%%\\t2026-12-29T08:59:00Z\\nGemini Models\\tFive Hour Limit\\t85%%\\t2026-12-23T06:39:00Z\\nClaude and GPT models\\tWeekly Limit\\t18%%\\t2026-12-29T12:06:00Z\\nClaude and GPT models\\tFive Hour Limit\\t100%%\\t\\n",
+				} {
+					if err := os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\nprintf '"+out+"'\n"), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				t.Setenv("PATH", stubs+string(os.PathListSeparator)+os.Getenv("PATH"))
 				killDaemon(t, base)
 				writeConfig(t, base, "[appearance]\ntheme = \""+theme+"\"\n")
 				dir := filepath.Join(xdgDir(base, "HOME"), ".codex", "sessions", "2026", "12", "22")
@@ -45,16 +55,35 @@ func TestAgentsQuota(t *testing.T) {
 				if out, err := tuiosCLI(t, base, "set-agent-state", "-s", "review", "working", "--harness", "codex", "-m", "Check the release notes"); err != nil {
 					t.Fatalf("%v %s", err, out)
 				}
+				for _, h := range []string{"claude-code", "antigravity"} {
+					if out, err := tuiosCLI(t, base, "new-window", "-s", "review", h); err != nil {
+						t.Fatalf("%v %s", err, out)
+					}
+					if out, err := tuiosCLI(t, base, "set-agent-state", "-s", "review", "-w", h, "working", "--harness", h, "-m", "Check the release notes"); err != nil {
+						t.Fatalf("%v %s", err, out)
+					}
+				}
 				if out, err := tuiosCLI(t, base, "quota"); err != nil || !strings.Contains(out, "20% of the week used") || !strings.Contains(out, "36% of 5h used") {
 					t.Fatalf("%v %s", err, out)
 				}
 				if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 					t.Fatal(err)
 				}
-				if err := term.WaitForText("2m ago", uiTimeout); err != nil {
+				if err := term.WaitForText("82%", uiTimeout); err != nil {
 					t.Fatalf("%v\n%s", err, term.Snapshot())
 				}
+				if n := strings.Count(term.Snapshot(), "36% of 5h"); n != 1 {
+					t.Fatalf("ASSERTION: the usage line shows the Codex limit with the most use %d times, want 1\n%s", n, term.Snapshot())
+				}
 				saveFrame(t, term, name)
+				clickOnText(t, term, "82%")
+				if err := term.WaitForText("2m ago", uiTimeout); err != nil {
+					t.Fatalf("ASSERTION: a click on the usage line shows no details: %v\n%s", err, term.Snapshot())
+				}
+				if s := term.Snapshot(); !strings.Contains(s, "35% of the week") || !strings.Contains(s, "34% of 5h") {
+					t.Fatalf("ASSERTION: the details miss a limit\n%s", s)
+				}
+				saveFrame(t, term, name+"-open")
 			})
 		}
 	}

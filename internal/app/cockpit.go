@@ -1298,7 +1298,7 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 	switch action {
 	case "new":
 		return m.CockpitNewAgent()
-	case "group", "board", "scope", "talked":
+	case "group", "board", "scope", "talked", quotaAction:
 		m.cockpitOpenMenu(action)
 		return nil
 	case "dispatch-mode":

@@ -34,11 +34,35 @@ var names = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "a
 
 func Supported(h string) bool { return names[h] != "" }
 
-func (r Reading) Text(now time.Time) string { return r.text(now, true) }
+// Name returns the name of the program that a harness ID stands for.
+func Name(h string) string { return names[h] }
 
-func (r Reading) Brief(now time.Time) string { return r.text(now, false) }
+// Top returns the limit with the most use, the week first when they are equal.
+func (r Reading) Top() *Window {
+	if r.Week == nil || r.Short != nil && r.Short.Used > r.Week.Used {
+		return r.Short
+	}
+	return r.Week
+}
 
-func (r Reading) text(now time.Time, resets bool) string {
+// Period returns the length of the limit in words, such as "5h" or "the week".
+func (w *Window) Period() string {
+	if w.Minutes <= 0 || w.Minutes >= 10080 {
+		return "the week"
+	}
+	return strings.TrimSuffix(units.Duration(time.Duration(w.Minutes)*time.Minute), " 00m")
+}
+
+// Resets returns the local time at which the limit starts again, or "".
+func (w *Window) Resets() string {
+	if t, err := time.Parse(time.RFC3339, w.Reset); err == nil {
+		return t.Local().Format("Jan 2 15:04")
+	}
+	return w.Reset
+}
+
+// Text returns one line with both limits, their resets and the age of the reading.
+func (r Reading) Text(now time.Time) string {
 	label := names[r.Harness]
 	if r.Model != "" {
 		label += " " + r.Model
@@ -51,16 +75,8 @@ func (r Reading) text(now time.Time, resets bool) string {
 		if w == nil {
 			continue
 		}
-		period := "the week"
-		if w == r.Short {
-			period = strings.TrimSuffix(units.Duration(time.Duration(w.Minutes)*time.Minute), " 00m")
-		}
-		s := fmt.Sprintf("%g%% of %s used", w.Used, period)
-		if resets && w.Reset != "" {
-			reset := w.Reset
-			if t, err := time.Parse(time.RFC3339, reset); err == nil {
-				reset = t.Local().Format("Jan 2 15:04")
-			}
+		s := fmt.Sprintf("%g%% of %s used", w.Used, w.Period())
+		if reset := w.Resets(); reset != "" {
 			s += ", resets " + reset
 		}
 		parts = append(parts, s)

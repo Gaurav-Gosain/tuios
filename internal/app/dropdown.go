@@ -14,6 +14,7 @@ type ddItem struct {
 	label, note    string
 	key            string
 	current, muted bool
+	info           bool
 }
 
 type dropdown struct {
@@ -31,7 +32,7 @@ func newDropdown(items []ddItem) *dropdown {
 		if d.items[i].current {
 			d.list.Cursor = i
 		}
-		if d.items[i].key == "" && n < 9 {
+		if d.items[i].key == "" && !d.items[i].info && n < 9 {
 			n++
 			d.items[i].key = strconv.Itoa(n)
 		}
