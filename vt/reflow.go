@@ -11,8 +11,6 @@ var reflowScratchPool = sync.Pool{
 	New: func() any { return &reflowScratch{} },
 }
 
-// Several slices are filled through a local header or shortened on a second
-// pass. Clear the backing arrays, including references past the current length.
 func clearReflowScratch(sc *reflowScratch) {
 	if sc == nil {
 		return
