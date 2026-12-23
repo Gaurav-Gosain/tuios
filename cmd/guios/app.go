@@ -1200,6 +1200,10 @@ func (a *App) openLink(id, link string) bool {
 	if scheme != "" {
 		return a.openSchemeLink(id, link, scheme)
 	}
+	if name, _, found := strings.Cut(link, ":"); found && !strings.ContainsAny(name, "/\\") {
+		a.toast(locales.LinkRefused(name))
+		return true
+	}
 	return false
 }
 
