@@ -212,6 +212,7 @@ region   = "after_last_horizontal_rule"
 all      = ["esc to cancel"]
 any_of   = [
   { all = ["enter to confirm"] },
+  { all = ["enter to submit"] },
   { all = ["enter to select"], any = ["tab/arrow keys to navigate", "arrow keys to navigate", "arrows to navigate", "↑/↓ to navigate", "↑↓ to navigate"] },
   { all = ["do you want to proceed?"], any_of = [ { regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] }, { regex = ['(?i)^\s*2\.\s*(?:yes|no)\b'] } ] },
 ]

@@ -202,12 +202,28 @@ type Box struct {
 	Cut bool
 }
 
-var formFooter = regexp.MustCompile(`(?i)\benter\s+to\s+(?:confirm|select|submit)\b[\s\S]*\besc\s+to\s+cancel\b`)
+var formFooter = regexp.MustCompile(`(?i)(?:(?:\b(?:enter\s+to\s+(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate)|(?:↑/↓|↑↓)\s+to\s+navigate)\b[\s\S]*\besc\s+to\s+(?:cancel|exit)\b|\besc\s+to\s+cancel\b[\s\S]*\btab\s+to\s+amend\b)`)
 
-const formFooterRows = 3
+var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
+
+const formFooterRows = 4
 
 func formAbove(tail []string, top int) bool {
-	return formFooter.MatchString(strings.Join(tail[max(top-formFooterRows, 0):top], "\n"))
+	above := tail[max(top-formFooterRows, 0):top]
+	if formFooter.MatchString(strings.Join(above, "\n")) {
+		return true
+	}
+	for _, line := range above {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, promptSign) && menuOption(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func dialogFooterBelow(tail []string) bool {
+	return dialogBoxFooter.MatchString(strings.Join(tail[max(len(tail)-formFooterRows, 0):], "\n"))
 }
 
 func (r *Registry) readCutBox(m *Manifest, tail, shown []string, top, below int) Box {
@@ -285,7 +301,16 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 		return Box{Known: true, Draft: true}
 	}
 	if m.Box.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
+		if m.Box.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
+			return Box{}
+		}
 		return Box{Known: true}
 	}
-	return Box{Known: true, Draft: !m.Box.matchesEmpty(shown[lo:hi])}
+	if m.Box.matchesEmpty(shown[lo:hi]) {
+		if m.Box.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
+			return Box{}
+		}
+		return Box{Known: true}
+	}
+	return Box{Known: true, Draft: true}
 }

@@ -52,7 +52,7 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for permission."
-region   = "bottom_non_empty_lines(3)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["navigate", "tab amend"]
 
 [screen.rule.answers]
@@ -66,7 +66,7 @@ state    = "needs_input"
 priority = 310
 kind     = "approval"
 message  = "Asks to edit a file."
-region   = "bottom_non_empty_lines(3)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["navigate", "f full diff"]
 
 [screen.rule.answers]
@@ -93,7 +93,7 @@ state    = "needs_input"
 priority = 290
 kind     = "question"
 message  = "Asks you a question."
-region   = "bottom_non_empty_lines(3)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["navigate", "esc skip"]
 
 [screen.rule.answers]
@@ -106,7 +106,7 @@ state    = "needs_input"
 priority = 295
 kind     = "question"
 message  = "Asks for your answer."
-region   = "bottom_non_empty_lines(3)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["enter submit", "esc back"]
 
 [screen.rule.answers]
