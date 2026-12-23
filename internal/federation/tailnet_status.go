@@ -33,6 +33,78 @@ type tailnetPeer struct {
 	Tags         *[]string
 	Online       bool
 	ShareeNode   bool
+	Active       bool
+	CurAddr      string
+	Relay        string
+	PeerRelay    string
+}
+
+func (p *tailnetPeer) route() (Route, bool) {
+	switch {
+	case !p.Active:
+		return Route{}, false
+	case p.CurAddr != "":
+		return Route{Via: RouteDirect, Addr: p.CurAddr}, true
+	case p.PeerRelay != "":
+		return Route{Via: RoutePeerRelay, Relay: p.PeerRelay}, true
+	case p.Relay != "":
+		return Route{Via: RouteRelay, Relay: p.Relay}, true
+	}
+	return Route{}, false
+}
+
+func tailnetRoutes(ctx context.Context, socket string) (map[netip.Addr]Route, error) {
+	st, err := readTailnetStatus(ctx, socket)
+	if err != nil {
+		return nil, err
+	}
+	out := map[netip.Addr]Route{}
+	for _, p := range st.Peer {
+		if p == nil {
+			continue
+		}
+		if r, ok := p.route(); ok {
+			for _, ip := range p.TailscaleIPs {
+				out[ip] = r
+			}
+		}
+	}
+	return out, nil
+}
+
+func runTailscale(ctx context.Context, socket string, args ...string) []byte {
+	if socket != "" {
+		args = append([]string{"--socket=" + socket}, args...)
+	}
+	for _, name := range tailscaleCommands() {
+		if path, err := exec.LookPath(name); err == nil {
+			cmd := childproc.CommandContext(ctx, path, args...)
+			var stdout bytes.Buffer
+			cmd.Stdout = &stdout
+			if cmd.Run() == nil {
+				return stdout.Bytes()
+			}
+		}
+	}
+	return nil
+}
+
+func tailnetPing(ctx context.Context, socket string, addr netip.Addr) {
+	runTailscale(ctx, socket, "ping", "--c=4", "--timeout=2s", "--until-direct", addr.String())
+}
+
+func tailnetNetCheck(ctx context.Context, socket string) *NetCheck {
+	var r struct {
+		UDP                   *bool
+		MappingVariesByDestIP *bool
+		UPnP, PMP, PCP        *bool
+	}
+	out := runTailscale(ctx, socket, "netcheck", "--format=json")
+	if jsonx.Unmarshal(out, &r) != nil || r.UDP == nil {
+		return nil
+	}
+	yes := func(b *bool) bool { return b != nil && *b }
+	return &NetCheck{UDP: *r.UDP, HardNAT: yes(r.MappingVariesByDestIP), PortMapping: yes(r.UPnP) || yes(r.PMP) || yes(r.PCP)}
 }
 
 func (st *tailnetStatus) peerKeys() []string {

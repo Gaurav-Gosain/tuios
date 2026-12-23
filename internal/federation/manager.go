@@ -63,6 +63,9 @@ type Options struct {
 	// mail it keeps for this machine (MailHeld), and with a zero MailHeld
 	// when the link goes down. Same rules as OnStatus. Nil reports nothing.
 	OnMailHeld func(host string, held MailHeld)
+	// Tailnet returns the socket of tailscaled, empty for the usual one, and
+	// whether tuios may ask Tailscale. Nil asks on the usual socket.
+	Tailnet func() (socket string, ok bool)
 
 	now            func() time.Time
 	stallLimit     time.Duration
@@ -191,6 +194,10 @@ type HostReport struct {
 	// Path is the state of the network path of a TRP link that is up. The
 	// daemon fills it for a listing.
 	Path *PathReport `json:"path,omitempty"`
+	// Route is how Tailscale carries packets to the host. It is absent when
+	// the link does not use a Tailscale address, and while Tailscale does not
+	// say. The daemon fills it for a listing.
+	Route *Route `json:"route,omitempty"`
 	// Stalls counts streams this link dropped because nothing was reading
 	// them. It is the one number that separates a slow client from a dead
 	// machine, which would otherwise both read as a lost link.
@@ -243,6 +250,7 @@ type Manager struct {
 	cancel  context.CancelFunc
 	started bool
 	stopped bool
+	routes  routeBook
 
 	wg sync.WaitGroup
 }
