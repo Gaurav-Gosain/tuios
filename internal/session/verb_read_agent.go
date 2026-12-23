@@ -149,7 +149,12 @@ func questionKey(conversation, key string) string {
 
 type protocolTurns struct {
 	mu    sync.Mutex
-	panes map[string][]ReadAgentTurn
+	panes map[string]*protocolHistory
+}
+
+type protocolHistory struct {
+	current string
+	turns   []ReadAgentTurn
 }
 
 func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
@@ -182,13 +187,25 @@ func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
 func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	turns := p.panes[window]
+	if p.panes == nil {
+		p.panes = make(map[string]*protocolHistory)
+	}
+	h := p.panes[window]
+	if h == nil {
+		h = &protocolHistory{current: t.Conversation}
+		p.panes[window] = h
+	}
+	turns := h.turns
 	if i := slices.IndexFunc(turns, func(o ReadAgentTurn) bool { return o.Key == t.Key }); i >= 0 {
 		if turns[i].End == "" && t.End != "" {
 			t.AskedAt = turns[i].AskedAt
 			turns[i] = t
 		}
 		return
+	}
+	// An end can arrive without its prompt, even after another conversation starts.
+	if t.End == "" {
+		h.current = t.Conversation
 	}
 	turns = append(turns, t)
 	held := 0
@@ -198,16 +215,16 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 			break
 		}
 	}
-	if p.panes == nil {
-		p.panes = make(map[string][]ReadAgentTurn)
-	}
-	p.panes[window] = turns
+	h.turns = turns
 }
 
-func (p *protocolTurns) read(window string) []ReadAgentTurn {
+func (p *protocolTurns) read(window string) ([]ReadAgentTurn, string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Clone(p.panes[window])
+	if h := p.panes[window]; h != nil {
+		return slices.Clone(h.turns), h.current
+	}
+	return nil, ""
 }
 
 func (p *protocolTurns) forget(window string) {
@@ -336,9 +353,8 @@ func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(R
 
 func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, older bool, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
 	if d.paneProtocol(w.ID) != "" {
-		turns := d.protoTurns.read(w.ID)
-		if n := len(turns); key == "" && n > 0 {
-			now := turns[n-1].Conversation
+		turns, now := d.protoTurns.read(w.ID)
+		if key == "" {
 			turns = slices.DeleteFunc(turns, func(t ReadAgentTurn) bool { return t.Conversation != now })
 		}
 		return turns, true, nil
