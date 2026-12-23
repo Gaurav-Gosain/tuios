@@ -56,3 +56,26 @@ func TestDeliveryRecoversOnFirstRetry(t *testing.T) {
 		t.Fatalf("delivered %d times", got)
 	}
 }
+
+func TestReceiptsRecoverWithoutRestart(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "far")
+	path := d.agents.deliveries.path
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	d.agents.loadDeliveries()
+	params := map[string]any{"session": "far", "text": "once", "delivery_id": "retry"}
+	link := dialLink(t, sp)
+	mustRefuse(t, sendJSON(t, link, 1, params), ErrVerbBusy, "receipt read")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result(t, sendJSON(t, link, 2, params))
+	if got := len(readAll(t, dialVerb(t, sp), "far")); got != 1 {
+		t.Fatalf("delivered %d times", got)
+	}
+}
