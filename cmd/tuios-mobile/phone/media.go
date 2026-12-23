@@ -22,6 +22,7 @@ type pictureCheck struct {
 type promptMedia struct {
 	id           string
 	images       [][]byte
+	comments     []replyComment
 	thumbs       []*ui.Bitmap
 	check        *pictureCheck
 	busy, notice string
@@ -37,26 +38,32 @@ func (a *App) mediaFor(r Route) *promptMedia {
 }
 
 func (m *promptMedia) load(u Unsent) {
-	m.id, m.images, m.thumbs, m.check, m.notice = u.ID, u.Images, nil, nil, ""
+	m.id, m.images, m.comments, m.thumbs, m.check, m.notice = u.ID, u.Images, u.Comments, nil, nil, ""
+}
+
+// Pictures and comments share one durable draft. Sending changes this
+// record in place, so a restart cannot leave both a draft and a retry.
+func (a *App) storeAttachments(r Route, id string, images [][]byte, comments []replyComment) (Unsent, error) {
+	u := Unsent{ID: id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, Images: images, Comments: comments, State: sendDraft}
+	switch {
+	case len(images) == 0 && len(comments) == 0:
+		if _, ok := a.out.take(id); !ok {
+			return Unsent{}, errNotKept
+		}
+		return Unsent{}, nil
+	case id == "":
+		u.ID = "phone-" + rand.Text()
+		return u, a.out.add(u)
+	default:
+		return u, a.out.change(id, func(old *Unsent) { *old = u })
+	}
 }
 
 func (a *App) savePictures(r Route, m *promptMedia, images [][]byte) {
-	u := Unsent{ID: m.id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, Images: images, State: sendDraft}
+	id, comments := m.id, m.comments
 	m.busy = "Saving pictures…"
 	go func() {
-		var err error
-		switch {
-		case u.ID == "":
-			u.ID = "phone-" + rand.Text()
-			err = a.out.add(u)
-		case len(images) == 0:
-			if _, ok := a.out.take(u.ID); !ok {
-				err = errNotKept
-			}
-			u = Unsent{}
-		default:
-			err = a.out.change(u.ID, func(old *Unsent) { *old = u })
-		}
+		u, err := a.storeAttachments(r, id, images, comments)
 		a.pending <- func() {
 			m.busy = ""
 			if err != nil {
@@ -83,10 +90,10 @@ func (a *App) thumbnails(m *promptMedia) {
 	}()
 }
 
-func (a *App) editPictures(r Route, u Unsent) {
+func (a *App) editAttachments(r Route, u Unsent) {
 	m := a.mediaFor(r)
 	if m.id != "" || m.busy != "" {
-		m.notice = "Finish this draft before you edit another picture message."
+		m.notice = "Finish this draft before you edit another message."
 		return
 	}
 	u.State, u.Why, u.Daemon = sendDraft, "", ""
@@ -101,16 +108,34 @@ func (a *App) editPictures(r Route, u Unsent) {
 	a.draftsDue = true
 }
 
-func (a *App) sendPictures(r Route, m *promptMedia, text string) bool {
-	if m.check == nil || !m.check.ready || m.busy != "" || !a.connected(r.Machine) {
+func (a *App) sendAttachments(r Route, ag *dc.Agent, m *promptMedia, text string) bool {
+	if m.busy != "" {
 		return false
 	}
-	if len(text)+len(m.images)*280 > 16<<10 {
-		m.notice = "The caption is too long. Shorten it and try again."
+	harness := r.Harness
+	if ag != nil {
+		harness = ag.Harness
+	}
+	if len(m.images) > 0 {
+		if m.check == nil || !m.check.ready || !a.connected(r.Machine) {
+			return false
+		}
+		harness = m.check.harness
+	}
+	if len(m.comments) > 0 {
+		text = strings.TrimSpace(text)
+	}
+	if len(commentMessage(m.comments, text))+len(m.images)*280 > 16<<10 {
+		m.notice = "The message is too long. Shorten it and try again."
 		return false
 	}
 	if a.out.change(m.id, func(u *Unsent) {
-		u.Text, u.State, u.At, u.Harness = text, sendWaits, a.now().UnixNano(), m.check.harness
+		// An edited message is a new request. Retries keep this ID.
+		if len(u.Comments) > 0 {
+			u.ID = "phone-" + rand.Text()
+		}
+		u.Text, u.State, u.At, u.Harness = text, sendWaits, a.now().UnixNano(), harness
+		u.Mail = harness == ""
 	}) != nil {
 		m.notice = "The device cannot save the message. Free some space and try again."
 		return false
@@ -277,7 +302,7 @@ func (a *App) pictureRefused(u Unsent, why string) {
 	}
 	m := a.mediaFor(u.route())
 	if m.id == "" && m.busy == "" && *a.draft("thread-" + u.key()) == "" {
-		a.editPictures(u.route(), u)
+		a.editAttachments(u.route(), u)
 		if m.id == u.ID {
 			m.check = &pictureCheck{why: why, harness: u.Harness}
 			return

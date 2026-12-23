@@ -25,6 +25,7 @@ type talk struct {
 	rail    messageRail
 
 	busy, tried, again bool
+	saved              bool
 	mark               uint64
 	stateAt            int64
 	retryAt            time.Time
@@ -45,8 +46,9 @@ const (
 func (a *App) talkOf(r Route) *talk {
 	t := a.talks[r.key()]
 	if t == nil {
-		t = &talk{open: map[string]bool{}}
+		t = &talk{r: r, open: map[string]bool{}}
 		t.list.FollowEnd = true
+		a.restoreTalk(t, r)
 		if a.talks == nil {
 			a.talks = map[string]*talk{}
 		}
@@ -60,6 +62,9 @@ func (a *App) talkOf(r Route) *talk {
 			}
 			delete(a.talks, oldest)
 		}
+	}
+	if t.used == 0 || t.used+1 < a.frame {
+		a.promoteTalk(r)
 	}
 	t.used = a.frame
 	return t
@@ -108,10 +113,15 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 	go func() {
 		p, err := a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
 		a.pending <- func() {
+			if a.talks[r.key()] != t {
+				return
+			}
 			t.busy = false
 			if err != nil {
 				if why := whyNoTalk(r, err); why != nil {
 					t.conv.Clear()
+					t.saved = false
+					a.saveTalk(t)
 					t.rail = messageRail{}
 					t.reading = readingState{}
 					t.why, t.failed = why, ""
@@ -132,8 +142,15 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 				t.conv.TakeOlder(p)
 				return
 			}
+			if t.saved {
+				t.saved = false
+				p.Reset = true
+			}
 			if t.conv.Take(p) > 0 && t.list.AtEnd() {
 				t.rail.current = ""
+			}
+			if after == "" || p.Reset || len(p.Entries) > 0 {
+				a.saveTalk(t)
 			}
 			t.again = after != "" && p.More && len(p.Entries) > 0
 		}
@@ -249,7 +266,7 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	_, _, bottom, _ := c.SafeArea()
 	typing := bottom >= keyboardAtLeast
 	up := m != nil && m.Up()
-	if !up && t.conv.Loaded() {
+	if !up && t.conv.Loaded() && !t.saved {
 		a.talkNote(c, s, r.Machine+" is not connected. Messages you send wait here.")
 	} else if t.failed != "" && t.conv.Loaded() {
 		a.talkNote(c, s, "New messages did not load. The app tries again.")
@@ -324,6 +341,13 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 			words = "Failed"
 		}
 	}
+	location := meta(r.Session, r.Machine)
+	if t := a.talks[r.key()]; t != nil && t.saved {
+		words, dot = "Connecting", nil
+		if a.lay.Regions == 1 {
+			location = r.Machine
+		}
+	}
 	ring := s.Ground
 	if a.lay.Regions > 1 {
 		ring = s.Pane
@@ -367,7 +391,7 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 			}
 			ui.Column(c).Grow(1).Basis(0).Children(func() {
 				s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
-				s.Txt(c, words+" · "+meta(r.Session, r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+				s.Txt(c, words+" · "+location, fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 			})
 		}
 		if !reading.compact && a.lay.Regions > 1 {
@@ -659,7 +683,16 @@ func (a *App) block(c *ui.Context, s *Style, t *talk, b *appui.Block) {
 		if updates := t.mail.byReply[b.Key]; len(updates) > 0 {
 			a.updateFold(c, s, t, "updates-"+b.Key, updates)
 		}
-		a.markdown(c, s, b.Entry.Text)
+		// Give this reply a fresh selection scope after the bar takes
+		// the selection. Otherwise MyGo restores it when the sheet closes.
+		box := ui.Box(c.Key("reply"))
+		scope := ui.Local(box, "scope", func() int { return 0 })
+		box.Children(func() {
+			view := a.markdown(c.Key(*scope), s, b.Entry.Text)
+			if a.selectReply(c, t.r, view) {
+				*scope++
+			}
+		})
 		if b.Entry.Truncated {
 			s.Txt(c, "The rest is in the terminal.", s.Type.Meta, s.Text3).Margin(6, 0, 0, 0)
 		}
@@ -715,7 +748,7 @@ func clockOf(now time.Time, ms int64) string {
 
 var fontProse = appui.Font{Size: 16, Line: 24, Weight: 400}
 
-func (a *App) markdown(c *ui.Context, s *Style, text string) {
+func (a *App) markdown(c *ui.Context, s *Style, text string) ui.Element {
 	if a.prose == nil || a.proseDark != s.Dark {
 		a.proseDark = s.Dark
 		a.prose = &markdown.Options{
@@ -735,7 +768,7 @@ func (a *App) markdown(c *ui.Context, s *Style, text string) {
 			CodeBlock: a.codeBlock,
 		}
 	}
-	markdown.View(c, text, a.prose)
+	return markdown.View(c, text, a.prose)
 }
 
 func (a *App) codeBlock(c *ui.Context, b *markdown.CodeBlockView) {

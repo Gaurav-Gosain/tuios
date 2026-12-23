@@ -34,21 +34,24 @@ const (
 // Unsent is a message that did not reach its agent yet, as far as the app
 // knows. The app keeps it on the device until the machine confirms it.
 type Unsent struct {
-	Images  [][]byte  `json:"images,omitempty"`
-	ID      string    `json:"id"`
-	Machine string    `json:"machine"`
-	Session string    `json:"session"`
-	Window  string    `json:"window"`
-	Title   string    `json:"title"`
-	Harness string    `json:"harness,omitempty"`
-	Text    string    `json:"text"`
-	At      int64     `json:"at"`
-	State   sendState `json:"state"`
-	Daemon  string    `json:"daemon,omitempty"`
-	SentAt  int64     `json:"sent_at,omitempty"`
-	Why     string    `json:"why,omitempty"`
-	Mail    bool      `json:"mail,omitempty"`
+	Comments []replyComment `json:"comments,omitempty"`
+	Images   [][]byte       `json:"images,omitempty"`
+	ID       string         `json:"id"`
+	Machine  string         `json:"machine"`
+	Session  string         `json:"session"`
+	Window   string         `json:"window"`
+	Title    string         `json:"title"`
+	Harness  string         `json:"harness,omitempty"`
+	Text     string         `json:"text"`
+	At       int64          `json:"at"`
+	State    sendState      `json:"state"`
+	Daemon   string         `json:"daemon,omitempty"`
+	SentAt   int64          `json:"sent_at,omitempty"`
+	Why      string         `json:"why,omitempty"`
+	Mail     bool           `json:"mail,omitempty"`
 }
+
+func (u Unsent) message() string { return commentMessage(u.Comments, u.Text) }
 
 func (u Unsent) key() string {
 	return Route{Machine: u.Machine, Session: u.Session, Window: u.Window}.key()
@@ -165,6 +168,7 @@ func (a *App) loadKept() {
 		}
 	}
 	a.loadNotes()
+	a.loadTalks()
 	var drafts map[string]string
 	if json.Unmarshal(a.Hooks.Kept(keptDrafts), &drafts) == nil {
 		for k, v := range drafts {
@@ -331,10 +335,10 @@ func (a *App) sendNow(u Unsent) {
 		}
 		if u.Mail {
 			if err = going(""); err == nil {
-				err = a.B.Mail(u.Machine, u.Session, u.Window, u.Text)
+				err = a.B.Mail(u.Machine, u.Session, u.Window, u.message())
 			}
 		} else {
-			q := dc.QueuedPrompt{Session: u.Session, Window: u.Window, Text: u.Text, Images: u.Images, ID: u.ID, Sending: going}
+			q := dc.QueuedPrompt{Session: u.Session, Window: u.Window, Text: u.message(), Images: u.Images, ID: u.ID, Sending: going}
 			if unsure {
 				q.Instance = u.Daemon
 			}
@@ -361,7 +365,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 		}
 		a.queueGen++
 		if id != "" && len(u.Images) == 0 {
-			a.queuedText[id] = u.Text
+			a.queuedText[id] = u.message()
 		}
 		words := "Queued for " + u.Title
 		if u.Mail {
@@ -385,7 +389,18 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 	case unsure:
 		set(sendAsks, "")
 	default:
-		set(sendRefused, refusedWords(u.Machine, "write", err))
+		why := refusedWords(u.Machine, "write", err)
+		if len(u.Comments) > 0 {
+			m := a.mediaFor(u.route())
+			if m.id == "" && m.busy == "" && *a.draft("thread-" + u.key()) == "" {
+				a.editAttachments(u.route(), u)
+				if m.id == u.ID {
+					m.notice = "Not sent. " + why
+					return
+				}
+			}
+		}
+		set(sendRefused, why)
 	}
 }
 
@@ -465,13 +480,14 @@ func (a *App) unsentRows(c *ui.Context, s *Style, r Route) {
 }
 
 func (a *App) unsentRow(c *ui.Context, s *Style, r Route, u Unsent, first bool) {
+	text := u.message()
 	asks := u.State == sendAsks || u.State == sendRefused
 	ui.Column(c).Padding(12, 12, 12, 16).Gap(4).Radius(appui.PhoneSelRadius).Background(s.Well).Children(func() {
 		if len(u.Images) > 0 {
 			s.Txt(c, plural(len(u.Images), "picture", "pictures"), s.Type.Meta, s.Text2)
 		}
-		if u.Text != "" {
-			s.Txt(c, u.Text, s.Type.RowLine, s.Text).Wrap().MaxLines(3).PaddingRight(4)
+		if text != "" {
+			s.Txt(c, text, s.Type.RowLine, s.Text).Wrap().MaxLines(3).PaddingRight(4)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Start).PaddingRight(4).Children(func() {
 			if asks {
@@ -487,21 +503,21 @@ func (a *App) unsentRow(c *ui.Context, s *Style, r Route, u Unsent, first bool) 
 			if asks {
 				drop = "Delete"
 			}
-			if s.Pill(c.Key("drop"), drop, btnGhost, 48).Label(drop + ": " + u.Text).Clicked() {
+			if s.Pill(c.Key("drop"), drop, btnGhost, 48).Label(drop + ": " + text).Clicked() {
 				a.out.take(u.ID)
 			}
 			kind := btnSecondary
 			if asks {
 				kind = btnGhost
 			}
-			if s.Pill(c.Key("edit"), "Edit", kind, 48).Label("Edit: " + u.Text).Clicked() {
-				if len(u.Images) > 0 {
-					a.editPictures(r, u)
+			if s.Pill(c.Key("edit"), "Edit", kind, 48).Label("Edit: " + text).Clicked() {
+				if len(u.Images) > 0 || len(u.Comments) > 0 {
+					a.editAttachments(r, u)
 				} else if u, ok := a.out.take(u.ID); ok {
 					a.returnDraft(r, u.Text)
 				}
 			}
-			if asks && len(u.Images) == 0 && s.Pill(c.Key("again"), "Send again", btnSecondary, 48).Label("Send again: "+u.Text).Clicked() {
+			if asks && len(u.Images) == 0 && s.Pill(c.Key("again"), "Send again", btnSecondary, 48).Label("Send again: "+text).Clicked() {
 				_ = a.out.change(u.ID, func(u *Unsent) { u.State, u.Why, u.Daemon = sendWaits, "", "" })
 				c.Invalidate()
 			}
@@ -536,7 +552,7 @@ func (a *App) unsentSection(c *ui.Context, s *Style) {
 					s.Txt(c, u.Title, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
 					s.Txt(c, Age(a.now(), u.At, false), appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 				})
-				s.Txt(c, u.Text, s.Type.RowLine, s.Text2).Wrap().MaxLines(2).TextAlign(ui.Start)
+				s.Txt(c, u.message(), s.Type.RowLine, s.Text2).Wrap().MaxLines(2).TextAlign(ui.Start)
 				why := a.unsentWhy(u, true)
 				if n := count[u.key()]; n > 1 {
 					why = itoa(n) + " messages. " + why

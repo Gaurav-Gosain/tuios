@@ -89,9 +89,11 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answ
 			delete(a.draftAsk, key)
 		}
 	}
-	answers := len(m.images) == 0 && ans != nil && a.draftAsk[key] == ans.id
+	answers := len(m.images) == 0 && len(m.comments) == 0 && ans != nil && a.draftAsk[key] == ans.id
 	if ans != nil && len(m.images) > 0 {
 		s.Txt(c, "Pictures go to the queue after you answer.", s.Type.Meta, s.Text2).Wrap().Margin(8, 20, 0, 20).Shrink(0)
+	} else if ans != nil && len(m.comments) > 0 {
+		s.Txt(c, "Comments go to the queue after you answer.", s.Type.Meta, s.Text2).Wrap().Margin(8, 20, 0, 20).Shrink(0)
 	} else if ans != nil && !answers {
 		ui.Row(c.Key("use")).Margin(8, 12, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			s.Txt(c, "This text goes to the queue.", s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0).PaddingX(8)
@@ -105,9 +107,10 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answ
 		hint = "Answer " + r.Title
 	}
 	can := a.mediaRows(c, s, r, ag, m, d) && (!answers || ans.v.flying == "")
-	a.messageBox(c.Key("composer"), s, d, hint, can, r, m, func(text string) bool {
-		if len(m.images) > 0 {
-			if !a.sendPictures(r, m, text) {
+	a.commentChips(c, s, r, m)
+	a.messageBox(c.Key("composer-"+r.key()), s, d, hint, can, r, m, func(text string) bool {
+		if len(m.images) > 0 || len(m.comments) > 0 {
+			if !a.sendAttachments(r, ag, m, text) {
 				return false
 			}
 		} else if answers {
@@ -124,7 +127,7 @@ func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answ
 }
 
 func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bool, r Route, m *promptMedia, submit func(text string) bool) ui.Element {
-	ready := can && (strings.TrimSpace(*d) != "" || m != nil && len(m.images) > 0)
+	ready := can && (strings.TrimSpace(*d) != "" || m != nil && (len(m.images) > 0 || len(m.comments) > 0))
 	left := float32(20)
 	if m != nil && a.Hooks.Pick != nil {
 		left = 4

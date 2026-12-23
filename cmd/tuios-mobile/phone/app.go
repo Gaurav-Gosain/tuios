@@ -215,6 +215,10 @@ type App struct {
 	snoozePick    string
 	undo          *undoOffer
 	dismissed     map[string]int64
+	comment       *commentEditor
+	commentKey    string
+	savedTalks    []savedTalk
+	talksDirty    bool
 
 	out        *outbox
 	keptDrafts map[string]string
@@ -330,6 +334,10 @@ func (a *App) Open(r Route, replace bool) {
 
 // Back leaves the route on top. It reports whether there was one.
 func (a *App) Back() bool {
+	if a.comment != nil {
+		a.comment = nil
+		return true
+	}
 	if a.ask != nil {
 		a.ask = nil
 		return true
@@ -466,6 +474,7 @@ func (a *App) View(c *ui.Context) {
 	a.snap = a.B.Snapshot()
 	a.reports = nil
 	a.rememberWorkers()
+	a.syncTalks()
 	lastFocus := a.stageFocus
 	a.holdTerm()
 	if a.typeNext != "" {
@@ -519,6 +528,7 @@ func (a *App) View(c *ui.Context) {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
 	a.chords(c)
+	a.commentKey = ""
 	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil {
 		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
 	}
@@ -532,6 +542,13 @@ func (a *App) View(c *ui.Context) {
 			a.regions(c, s)
 		}
 	})
+	if e := a.comment; e != nil {
+		if a.commentKey != e.route.key() {
+			a.comment = nil
+		} else {
+			a.commentSheet(c, s, e)
+		}
+	}
 	if a.sheet != nil {
 		a.approveSheet(c, s, *a.sheet)
 	}
@@ -744,10 +761,12 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		a.sessionScreen(c, s, r, alone)
 	case routeThread:
+		a.commentKey = r.key()
 		a.threadScreen(c, s, r, alone)
 	case routeWorkers:
 		a.workerScreen(c, s, r)
 	case routeTalk:
+		a.commentKey = r.key()
 		a.talkScreen(c, s, r, alone)
 	case routePair:
 		a.pairScreen(c, s, alone)

@@ -295,12 +295,20 @@ func (a *App) openTalk(r Route) {
 // list.
 func (a *App) OpenAgent(machine, session, window string) {
 	for _, m := range a.B.Snapshot().Machines {
+		if m.Name != machine {
+			continue
+		}
 		for i := range m.State.Agents {
-			if ag := m.State.Agents[i]; m.Name == machine && ag.Session == session && ag.Window == window {
+			if ag := m.State.Agents[i]; ag.Session == session && ag.Window == window {
 				a.SetTab(TabAgents)
 				r := talkRoute(Row{Machine: machine, Agent: &ag})
 				a.lastTalk, a.stack = &r, []Route{r}
+				return
 			}
+		}
+		if i := a.savedIndex(Route{Machine: machine, Session: session, Window: window}); i >= 0 && !m.State.Fresh() {
+			a.SetTab(TabAgents)
+			a.openTalk(a.savedTalks[i].route())
 		}
 	}
 }
