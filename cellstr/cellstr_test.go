@@ -70,6 +70,9 @@ func TestCut(t *testing.T) {
 		{"0\x9b3\xd1\xa71mxy", 1, "", "0"},
 		{"ab\x1b\xd1\xa70d", 3, "…", "ab…"},
 		{"a\x1b\xd1\xa7b", 2, "", "a\x1b\xd1\xa7"},
+		{"ab\x1b\x1bécd", 3, "…", "ab…"},
+		{"ab\x1b\x1bécd", 3, ".", "ab."},
+		{"ab\x9b\x1bécd", 3, ".", "ab."},
 	} {
 		got := Cut(c.s, c.n, c.tail)
 		if got != c.want {

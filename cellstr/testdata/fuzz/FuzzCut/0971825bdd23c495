@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\x1b\xf2000000000000000000000000\x1b\xd10000000000Ȕ\x1b\x1bڬ0")
+int(38)
+string("0")
