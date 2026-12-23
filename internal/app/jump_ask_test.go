@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,5 +115,23 @@ func TestJumpAskNeedsAPerson(t *testing.T) {
 	m.DaemonClient = &session.TUIClient{ViewOnly: true}
 	if _, refusal := m.askJump([]string{"main", "beta", "", "", ""}); refusal == "" {
 		t.Error("a client that only watches took the question")
+	}
+}
+
+// TestJumpAskOpensBeforeTheHostListArrives: a client that has just attached
+// has no list of hosts yet. It asks its daemon about the host, so the question
+// opens. A host that the daemon does not know gets a notice.
+func TestJumpAskOpensBeforeTheHostListArrives(t *testing.T) {
+	m, _ := jumpAskTestOS(t)
+	m.FederationHosts = nil
+	openJump(t, m, "main", "beta", "", "", "")
+
+	m, _ = jumpAskTestOS(t)
+	m.Inbox.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) {
+		return nil, &session.HostConnectError{Host: "gamma", Code: session.ErrVerbUnknownHost, Message: "unknown host"}
+	}
+	cmd, _ := m.askJump([]string{"main", "gamma", "", "", ""})
+	if msg := cmd().(jumpCheckedMsg); !strings.Contains(msg.stale, "no host named gamma") {
+		t.Errorf("an unknown host gave %q", msg.stale)
 	}
 }

@@ -37,6 +37,7 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 		return out
 	}
 	far(f.beta, "new", "main", "--detach")
+	far(f.alpha, "new", "spare", "--detach")
 	far(f.beta, "new-window", "build log", "-s", "main", "--no-focus")
 	logs := windowIDByName(t, f.beta, "main", "build log")
 	if focusedIn(t, f.beta, "main") == logs {
@@ -92,6 +93,14 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 	read()
 	sendKeys(t, term, tuitest.Down, tuitest.Esc)
 	stayed("esc")
+
+	ask("spare")
+	waitScreen(t, term, "a bare name did not name the machine of the program", "Go to spare on alpha?")
+	read()
+	saveArtifact(t, term, dir, "ask-bare-name")
+	sendKeys(t, term, tuitest.Esc)
+	waitGone(t, term, "the question", "Go to spare on alpha?")
+	stayed("esc on a bare name")
 
 	for _, c := range []struct {
 		args []string

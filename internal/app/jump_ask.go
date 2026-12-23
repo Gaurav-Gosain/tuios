@@ -2,16 +2,17 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const overlayKindJumpAsk = "jumpask"
@@ -23,6 +24,7 @@ const (
 	jumpAskNameMax = 256
 	jumpAskSettle  = pluginApprovalSettle
 	jumpAskExpiry  = 2 * time.Minute
+	jumpNameMin    = 8
 )
 
 const (
@@ -107,17 +109,6 @@ func (m *OS) askJump(args []string) (tea.Cmd, string) {
 
 func (m *OS) checkJump(yes bool) tea.Cmd {
 	a, gen := m.jumpAsk, m.jumpAskGen
-	stale := ""
-	switch {
-	case a.host == m.attachedMachine(), a.host == federation.LocalHostName:
-	case !m.knownHost(a.host):
-		stale = "This machine has no host named " + printableTitle(a.host) + ". Add it with 'tuios hosts add'."
-	case !m.hostIsUp(a.host):
-		stale = "tuios is not connected to " + printableTitle(a.host) + ". Run 'tuios hosts' to see why."
-	}
-	if stale != "" {
-		return func() tea.Msg { return jumpCheckedMsg{gen: gen, yes: yes, stale: stale} }
-	}
 	call := m.machineCaller(a.host)
 	return func() tea.Msg {
 		raw, err := call("list-windows", map[string]any{"session": a.session}, jumpAskTimeout)
@@ -125,19 +116,22 @@ func (m *OS) checkJump(yes bool) tea.Cmd {
 	}
 }
 
-func (m *OS) knownHost(name string) bool {
-	for _, h := range m.FederationHosts {
-		if h.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
 func jumpTarget(a jumpAsk, raw json.RawMessage, err error, msg jumpCheckedMsg) jumpCheckedMsg {
 	where := printableTitle(a.session) + " on " + jumpPlace(a.host)
 	if session.VerbErrCode(err) == session.ErrVerbSessionNotFound {
 		msg.stale = "There is no session " + where + "."
+		return msg
+	}
+	code := session.VerbErrCode(err)
+	if refused, ok := errors.AsType[*session.HostConnectError](err); ok {
+		code = refused.Code
+	}
+	switch code {
+	case session.ErrVerbUnknownHost:
+		msg.stale = "This machine has no host named " + printableTitle(a.host) + ". Add it with 'tuios hosts add'."
+		return msg
+	case session.ErrVerbHostUnreachable:
+		msg.stale = "tuios is not connected to " + printableTitle(a.host) + ". Run 'tuios hosts' to see why."
 		return msg
 	}
 	if refusal := linkRefusal(a.host, err); refusal != "" {
@@ -317,36 +311,25 @@ func (m *OS) JumpAskActivate(idx int) tea.Cmd {
 	return m.checkJump(true)
 }
 
+func jumpWhere(name, host string, room int) string {
+	const between = " on "
+	host = overlay.Truncate(host, max(room-len(between)-jumpNameMin, jumpNameMin))
+	return overlay.Truncate(name, max(room-len(between)-ansi.StringWidth(host), jumpNameMin)) + between + host
+}
+
 func (m *OS) renderJumpAsk() (string, overlay.Geometry, []overlayRowHit) {
+	const goTo = "Go to "
 	a := &m.jumpAsk
 	pal := m.overlayUI()
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(jumpAskWidth, m.modalRoomWidth())
-	inner := max(width-2, 10)
 	name, host := printableTitle(a.session), jumpPlace(a.host)
-	body := []string{dialogTitleLine("Go to "+name+" on "+host+"?", max(width-1, 1), width, pal.Fg, bg)}
-	text := "A program on " + printableTitle(a.from) + " asks to show this session here."
+	text := []string{dialogTitleLine(goTo+jumpWhere(name, host, width-1-len(goTo+"?"))+"?", max(width-1, 1), width, pal.Fg, bg)}
+	what := "this session"
 	if a.paneName != "" {
-		text = "A program on " + printableTitle(a.from) + " asks to show the pane " + a.paneName + " here."
+		what = "the pane " + overlay.Truncate(a.paneName, jumpAskWidth/2)
 	}
-	for _, l := range wrapPlain(text, inner) {
-		body = append(body, dialogBodyLine(l, width, pal.FgDim, bg))
-	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	body = append(body,
-		dialogAnswerRow("Stay here", a.selected == jumpAskRowStay, false, width, pal),
-		dialogAnswerRow("Go to "+name, a.selected == jumpAskRowGo, false, width, pal))
-	content, geo := overlay.Dialog{
-		Title: "switch session",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "cancel"}},
-	}.Render(pal)
-	hits := make([]overlayRowHit, 0, jumpAskRows)
-	for i := range jumpAskRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i, Focus: i == a.selected})
-	}
-	return content, geo, hits
+	text = dialogWrapped(text, "A program on "+printableTitle(a.from)+" asks to show "+what+" here.", width, pal.FgDim, bg)
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Switch session", Width: width, Hints: answerHints("cancel")},
+		text, answerRows([]string{"Stay here", goTo + jumpWhere(name, host, width-4-len(goTo))}, a.selected, -1, width, pal), pal)
 }
