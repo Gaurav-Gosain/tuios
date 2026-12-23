@@ -434,6 +434,7 @@ func (d *Daemon) loadAccess(adopted bool) {
 
 func (d *Daemon) readAccess(adopted bool) {
 	s := &d.access
+	s.file.wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.path = accessPath()

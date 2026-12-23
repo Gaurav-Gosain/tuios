@@ -1539,6 +1539,7 @@ func (d *Daemon) shutdown() error {
 		case <-time.After(5 * time.Second):
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
+		d.waitSaves()
 
 		d.manager.Shutdown()
 		waitPaneGraces()

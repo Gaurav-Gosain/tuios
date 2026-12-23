@@ -554,6 +554,7 @@ func (r *handoffRun) commit() error {
 	worktree.RemoveTemp(tempRemoveWait)
 	waitPaneGraces()
 	d.manager.warm.Close()
+	d.waitSaves()
 	err := execHandoff(path, argv, withOldCopies(withoutEnv(os.Environ(), handoffFallbackEnv)), r.fds, r.req.inWindow)
 	LogError("Live upgrade: exec %s failed, the daemon carries on: %v", r.bin.path, err)
 	d.manager.warm.reopen()

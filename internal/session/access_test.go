@@ -364,6 +364,7 @@ func TestAccessLivesThroughAnUpgradeAndNotARestart(t *testing.T) {
 	if e := f.entry(pane, "mail"); e == nil || e.State != AccessRefused {
 		t.Errorf("the No is %+v after a restart", e)
 	}
+	f.d.access.file.wait()
 	info, err := os.Stat(accessPath())
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("the access file is %v (%v), want mode 0600", info, err)

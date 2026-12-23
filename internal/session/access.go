@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -116,6 +115,7 @@ type accessRecord struct {
 type accessStore struct {
 	mu      sync.Mutex
 	path    string
+	file    fileSaver
 	records []*accessRecord
 	held    atomic.Int32
 	full    map[string]bool
@@ -268,12 +268,11 @@ func (s *accessStore) saveLocked() {
 		return
 	}
 	data, err := jsonx.Marshal(s.records)
-	if err == nil {
-		err = atomicfile.WritePrivate(s.path, data, false)
-	}
 	if err != nil {
 		LogError("Failed to save the access list: %v", err)
+		return
 	}
+	s.file.save(s.path, data)
 }
 
 func (s *accessStore) findLocked(kind, access, window, machine string) *accessRecord {

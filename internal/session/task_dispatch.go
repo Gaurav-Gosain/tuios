@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -100,6 +99,7 @@ type dispatchFile struct {
 type dispatchStore struct {
 	mu        sync.Mutex
 	path      string
+	file      fileSaver
 	f         dispatchFile
 	pullQuiet *time.Timer
 }
@@ -193,9 +193,7 @@ func (ds *dispatchStore) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := atomicfile.WritePrivate(ds.path, data, false); err != nil {
-		LogError("Failed to save the task dispatch settings: %v", err)
-	}
+	ds.file.save(ds.path, data)
 }
 
 func (ds *dispatchStore) boardLocked(key string, make bool) *dispatchBoard {

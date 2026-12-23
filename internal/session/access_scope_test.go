@@ -168,6 +168,7 @@ func TestAccessOfAPaneThatIsGoneIsNotInForce(t *testing.T) {
 	if !f.holds(here, GrantWrite) || f.entry(here, "write") == nil {
 		t.Error("the pane that is there lost its access, or the list does not show it")
 	}
+	f.d.access.file.wait()
 	data, err = os.ReadFile(accessPath())
 	if err != nil {
 		t.Fatal(err)
