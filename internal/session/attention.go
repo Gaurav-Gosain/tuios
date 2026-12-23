@@ -115,7 +115,10 @@ const attentionMailPerSender = 32
 
 const attentionMaxSummary = 160
 
-const attentionSaveDelay = 500 * time.Millisecond
+const (
+	attentionSaveDelay = 500 * time.Millisecond
+	attentionSaveEvery = 2 * time.Second
+)
 
 // AttentionItem is one thing waiting for the person.
 type AttentionItem struct {
@@ -298,6 +301,7 @@ type attentionStore struct {
 
 	path      string
 	saveTimer *time.Timer
+	savedAt   time.Time
 	file      fileSaver
 	frozen    bool
 
@@ -1091,7 +1095,7 @@ func (a *attentionStore) changedLocked() {
 	if a.saveTimer != nil {
 		return
 	}
-	a.saveTimer = time.AfterFunc(attentionSaveDelay, func() {
+	a.saveTimer = time.AfterFunc(max(attentionSaveDelay, time.Until(a.savedAt.Add(attentionSaveEvery))), func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if a.saveTimer == nil {
@@ -1126,6 +1130,7 @@ func (a *attentionStore) encodeLocked() []byte {
 func (a *attentionStore) saveLocked() {
 	if a.path != "" {
 		if data := a.encodeLocked(); data != nil {
+			a.savedAt = time.Now()
 			a.file.save(a.path, data)
 		}
 	}
