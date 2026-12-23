@@ -300,3 +300,16 @@ github.com/Gaurav-Gosain/tuios/internal/memtrim
 github.com/Gaurav-Gosain/tuios/internal/refreshrate
 github.com/Gaurav-Gosain/tuios/internal/kittyshm
 tuios.dev/vt/dnd
+
+# Configuration, theme loading, screensaver effects, markdown layout, UI chrome
+# widgets, agent harness manifests, multi-host federation, composer, and D-Bus.
+github.com/Gaurav-Gosain/tuios/internal/config
+github.com/Gaurav-Gosain/tuios/internal/theme
+github.com/Gaurav-Gosain/tuios/internal/federation
+github.com/Gaurav-Gosain/tuios/internal/composer
+github.com/Gaurav-Gosain/tuiffects
+tuios.dev/loom
+tuios.dev/ui/kit
+tuios.dev/ui/behavior
+tuios.dev/harness
+github.com/godbus/dbus/v5
