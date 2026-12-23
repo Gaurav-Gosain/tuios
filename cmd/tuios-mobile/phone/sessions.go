@@ -280,7 +280,7 @@ func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, erro
 }
 
 func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
-	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(48).Shrink(0).Margin(0, 0, 8, 0).Children(func() {
+	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(48).Grow(1).Basis(0).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			for _, id := range st.tabs {
 				label := "Workspace " + itoa(id)
@@ -341,7 +341,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			a.emptyDetail(c, s)
 			return
 		}
-		a.workspaceTabs(c, s, st)
+		ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(func() {
+			a.workspaceTabs(c, s, st)
+			a.sessionMenu(c, s, r)
+		})
 		if tree != st.tree || st.save == nil && len(tree.Leaves()) > 1 {
 			s.Txt(c, "Fitted view", s.Type.Meta, s.Text2).Padding(0, 6, 6, 6)
 		}

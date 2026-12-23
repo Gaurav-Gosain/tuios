@@ -235,3 +235,17 @@ func TestBackLeavesTheTopSheetBeforeTheSession(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestSessionActionsBesideTheWorkspaceTabs(t *testing.T) {
+	a, _, tt := splitView(t, true)
+	click(t, tt, "Session menu")
+	for _, label := range []string{"New pane", "Rename the session", "End the session"} {
+		if !tt.HasText(label) {
+			t.Fatal(tt.Texts())
+		}
+	}
+	click(t, tt, "Rename the session")
+	if a.ask == nil || a.ask.value != "web" {
+		t.Fatal(tt.Texts())
+	}
+}
