@@ -135,12 +135,12 @@ type UserConfig struct {
 	FirstRun bool `toml:"-"`
 	// DroppedKeys are the keys the load took out because tuios cannot read
 	// them. Worked out on load and never written. See DropUnreadableKeys.
-	DroppedKeys []DroppedKey `toml:"-"`
+	DroppedKeys    []DroppedKey `toml:"-"`
 	baseline       []byte
 	rawBaseline    []byte
 	hasRawBaseline bool
 	layers         *LayeredConfig
-	holds       *optionHolds
+	holds          *optionHolds
 	// Dock is the [dock] table: the bar as ordered lists of named components.
 	// It sits outside the option registry for the same reason [hooks] and
 	// [keybindings] do, being file-plane config rather than a settable option.
