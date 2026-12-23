@@ -149,12 +149,7 @@ func (o *hostOutbox) load(path string) {
 	o.path = path
 	o.nextID = max(o.nextID, f.NextID)
 	for _, e := range f.Entries {
-		var fields map[string]json.RawMessage
-		if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {
-			fields["delivery_id"] = mustJSON("legacy-" + strconv.FormatInt(e.QueuedAt, 10) + "-" + strconv.FormatUint(e.ID, 10))
-			e.Params = mustJSON(fields)
-		}
-		o.entries = append(o.entries, e)
+		o.entries = append(o.entries, e.withDeliveryID())
 	}
 	for host, fails := range f.Failures {
 		o.failures[host] = append(o.failures[host], fails...)
@@ -214,6 +209,7 @@ func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessag
 	}
 	o.nextID++
 	e := outboxEntry{ID: o.nextID, Host: host, Session: sessionName, To: to, Params: params, QueuedAt: time.Now().UnixNano()}
+	e = e.withDeliveryID()
 	o.entries = append(o.entries, e)
 	e.saveRequested = o.saveLocked()
 	o.mu.Unlock()
@@ -530,4 +526,15 @@ func (o *hostOutbox) resume() {
 			o.kick(h)
 		}
 	}
+}
+
+// Older outboxes have no delivery ID. Derive one from the original entry so
+// that even two reloads of an unchanged file send the same ID.
+func (e outboxEntry) withDeliveryID() outboxEntry {
+	var fields map[string]json.RawMessage
+	if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {
+		fields["delivery_id"] = mustJSON("legacy-" + strconv.FormatInt(e.QueuedAt, 10) + "-" + strconv.FormatUint(e.ID, 10))
+		e.Params = mustJSON(fields)
+	}
+	return e
 }

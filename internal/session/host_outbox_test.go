@@ -352,3 +352,36 @@ func TestLinkedMailReplayAcrossRestarts(t *testing.T) {
 		t.Fatal("a new message reused an old ID")
 	}
 }
+
+func TestOutboxReplayWhileRemovalIsBlocked(t *testing.T) {
+	hub, far, _ := startHubAndGatedFar(t)
+	makeSessionWithWindow(t, far.daemon, "far")
+	waitForHostUp(t, hub, "build")
+	o := newHostOutbox(hub)
+	o.load(filepath.Join(t.TempDir(), "mail.json"))
+	if _, _, err := o.enqueue("build", "far", "", []byte(`{"session":"far","text":"once"}`)); err != nil {
+		t.Fatal(err)
+	}
+	started, release, _ := holdWrites(t, &o.file)
+	done := make(chan struct{})
+	go func() {
+		o.flush("build")
+		close(done)
+	}()
+	select {
+	case <-started:
+	case <-time.After(12 * time.Second):
+		t.Fatal("the removal never reached the writer")
+	}
+	after := newHostOutbox(hub)
+	after.load(o.path)
+	if after.count("build") != 1 {
+		t.Fatal("the original file did not retain the message")
+	}
+	release()
+	<-done
+	after.flush("build")
+	if messages := farMessages(t, far, "far"); len(messages) != 1 || messages[0]["text"] != "once" || after.count("build") != 0 {
+		t.Fatalf("unexpected mail after replay: %v", messages)
+	}
+}
