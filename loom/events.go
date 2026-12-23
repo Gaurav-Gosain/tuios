@@ -344,6 +344,7 @@ func (s *Surface) run(b *box, acts []tml.Action, event map[string]any) (Result, 
 		vars["event"] = event
 	}
 	res, err := runActions(s.doc, s.store, s.view, b.ptr, acts, &tml.Env{Vars: vars, Now: s.opts.Now})
+	s.hear(&res)
 	s.pending = append(s.pending, res.Changed...)
 	if res.View {
 		s.full = true

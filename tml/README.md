@@ -382,6 +382,9 @@ calls separated by `;`.
 | --- | --- | --- |
 | `set('path', expr)` | Locally | Writes document state. |
 | `toggle('path')` | Locally | Flips a boolean. |
+| `tally('path', 'label', 'value', n)` | Locally | Adds n to the row for now. It reads labels such as `10 am`, `14:00`, `Mon` or `22 Dec`, and adds the row when it is missing. |
+| `tally('path', 'label', 'value', n, 'Tea')` | Locally | Adds n to the row with that label. |
+| `say(expr)` | Locally | Shows a message over the document for a few seconds. |
 | `tab('id')` | Locally | Opens a tab. With `tabs value="state.tab"` it writes the state. |
 | `sort('field')`, `sort('table', 'field')` | Locally | Sorts a table. The same field again flips the order. |
 | `filter('id', expr)` | Locally | Filters a table or a list. |
@@ -390,6 +393,7 @@ calls separated by `;`.
 | `close(expr)` | Owner | Closes the surface with a value. |
 | `copy(expr)` | Host | Puts text on the clipboard. |
 | `open('file:path')` | Host | Opens a file under the owner's files folder. |
+| `open('https://...')` | Host | Opens a web page. The host may ask first. |
 | `pane('verb', {...})` | Host | Runs `focus`, `new-window` or `send-text` under the owner's grants. |
 | `run('path', cmd)` | Host | Runs a command and writes its output to the path. A list such as `['git', 'log', state.branch]` runs with no shell. Only a file the person runs runs commands. |
 | `refresh('path')` | Host | Runs the `data` command that fills the path again. |

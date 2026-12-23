@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -137,6 +138,10 @@ func runRun(args []string, sio IO) int {
 				}
 			case "refresh":
 				app.refresh(e.Name)
+			case "link":
+				if *noCmd || openPage(e.Name) != nil {
+					s.Say("Open this page in your browser: " + e.Name)
+				}
 			}
 		}
 		return false
@@ -149,6 +154,22 @@ func runRun(args []string, sio IO) int {
 	out, _ := json.Marshal(value)
 	fmt.Fprintf(sio.Out, "%s\n", out)
 	return OK
+}
+
+func openPage(address string) error {
+	name, args := "xdg-open", []string{address}
+	switch runtime.GOOS {
+	case "darwin":
+		name = "open"
+	case "windows":
+		name, args = "rundll32", []string{"url.dll,FileProtocolHandler", address}
+	}
+	cmd := exec.Command(name, args...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 func readTML(name string, stdin io.Reader) ([]byte, error) {

@@ -18,9 +18,11 @@
       "pane",
       "refresh",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -42,9 +44,11 @@
       "pane",
       "refresh",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -53,7 +57,7 @@
     "line": 7,
     "col": 13,
     "code": "bad_action",
-    "message": "on-press does not parse: open takes a file: path, such as open('file:notes.md').",
+    "message": "on-press does not parse: open takes a file: path or an https:// address, such as open('file:notes.md').",
     "severity": "error",
     "accepted": [
       "close",
@@ -66,9 +70,11 @@
       "pane",
       "refresh",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -90,9 +96,11 @@
       "pane",
       "refresh",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -114,9 +122,11 @@
       "pane",
       "refresh",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },

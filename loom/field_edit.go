@@ -209,6 +209,7 @@ func (s *Surface) submit(b *box) (Result, error) {
 	env["view"] = map[string]any{"width": float64(s.w), "height": float64(s.h), "band": band(s.w)}
 	env["event"] = map[string]any{"value": values}
 	res, err := runActions(s.doc, s.store, s.view, form.ptr, acts, &tml.Env{Vars: env, Now: s.opts.Now})
+	s.hear(&res)
 	s.pending = append(s.pending, res.Changed...)
 	if res.View {
 		s.full = true
@@ -228,7 +229,7 @@ func (s *Surface) press(b *box, acts []tml.Action) (Result, error) {
 	r2, err := s.submit(b)
 	res.Changed = append(res.Changed, r2.Changed...)
 	res.Effects = append(res.Effects, r2.Effects...)
-	res.View = res.View || r2.View
+	res.View, res.Redraw = res.View || r2.View, res.Redraw || r2.Redraw
 	return res, err
 }
 

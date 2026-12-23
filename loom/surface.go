@@ -127,6 +127,7 @@ type Surface struct {
 
 	stats renderStats
 
+	said         said
 	motions      map[string]*motion
 	ghosts       []ghost
 	now          time.Time
@@ -440,6 +441,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	} else {
 		s.now = time.Time{}
 	}
+	s.hush()
 	if s.full || s.root == nil {
 		s.rebuildAll()
 	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint && !s.hoverDue {
@@ -471,6 +473,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if len(s.ghosts) > 0 {
 		s.drawGhosts()
 	}
+	s.paintSaid(c)
 	if len(s.motions) > 0 {
 		s.endMotion()
 	}

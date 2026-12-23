@@ -29,9 +29,11 @@ var actionSpecs = [...]actionSpec{
 	{"pane", 1, 2, 1},
 	{"refresh", 1, 1, 1},
 	{"run", 2, 2, 1},
+	{"say", 1, 1, 0},
 	{"set", 2, 2, 1},
 	{"sort", 1, 2, 2},
 	{"tab", 1, 1, 1},
+	{"tally", 4, 5, 3},
 	{"toggle", 1, 1, 1},
 }
 
@@ -131,14 +133,17 @@ func (a Action) Literal(i int) string {
 
 func checkActionArgs(a Action) error {
 	switch a.Name {
-	case "set", "toggle", "refresh", "run":
+	case "set", "toggle", "refresh", "run", "tally":
 		if _, err := PathPointer(a.Literal(0)); err != nil {
 			return err
 		}
 	case "open":
 		p := a.Literal(0)
+		if isWebAddress(p) {
+			return nil
+		}
 		if !strings.HasPrefix(p, "file:") {
-			return fmt.Errorf("open takes a file: path, such as open('file:notes.md')")
+			return fmt.Errorf("open takes a file: path or an https:// address, such as open('file:notes.md')")
 		}
 		if err := checkFilePath(strings.TrimPrefix(p, "file:")); err != nil {
 			return err
@@ -149,6 +154,11 @@ func checkActionArgs(a Action) error {
 		}
 	}
 	return nil
+}
+
+func isWebAddress(s string) bool {
+	host, ok := strings.CutPrefix(s, "https://")
+	return ok && host != "" && !strings.ContainsFunc(host, func(r rune) bool { return r <= ' ' || r == 0x7f })
 }
 
 func splitTop(s string, sep byte) [][2]int {
