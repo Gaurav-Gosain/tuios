@@ -196,14 +196,10 @@ text/tabwriter
 compress/gzip
 crypto/x509/...
 
-# Cold overlay/UI kit, launcher, diff, transcript, spawn and setup packages
+# Launcher, diff, transcript, spawn and setup packages
 # that never run on the terminal pane draw, keystroke or PTY read hot paths.
 github.com/Gaurav-Gosain/tuios/pkg/applist
-github.com/Gaurav-Gosain/tuios/internal/composer
-github.com/Gaurav-Gosain/tuios/internal/dockengine
 github.com/Gaurav-Gosain/tuios/internal/hints
-github.com/Gaurav-Gosain/tuios/internal/kitpanel
-github.com/Gaurav-Gosain/tuios/internal/kitlook
 github.com/Gaurav-Gosain/tuios/internal/linediff
 github.com/Gaurav-Gosain/tuios/internal/pastebuf
 github.com/Gaurav-Gosain/tuios/internal/sessiontree
@@ -211,11 +207,6 @@ github.com/Gaurav-Gosain/tuios/internal/tmldraw
 github.com/Gaurav-Gosain/tuios/internal/transcript
 github.com/Gaurav-Gosain/tuios/internal/ptyspawn
 github.com/Gaurav-Gosain/tuios/internal/winpath
-tuios.dev/ui
-tuios.dev/ui/kit
-tuios.dev/ui/behavior
-tuios.dev/ui/token
-tuios.dev/ui/motion
 tuios.dev/swatch
 tuios.dev/trp/state
 charm.land/ssh
@@ -279,8 +270,6 @@ github.com/Gaurav-Gosain/tuios/internal/pidwait
 github.com/Gaurav-Gosain/tuios/internal/shimlink
 github.com/Gaurav-Gosain/tuios/internal/multicopy
 github.com/Gaurav-Gosain/tuios/internal/pastequote
-github.com/Gaurav-Gosain/tuios/internal/textedit
-github.com/Gaurav-Gosain/tuios/internal/listnav
 github.com/Gaurav-Gosain/tuios/internal/invisible
 github.com/Gaurav-Gosain/tuios/internal/releasenotes
 github.com/Gaurav-Gosain/tuios/internal/tarpack
