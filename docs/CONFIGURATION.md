@@ -816,9 +816,8 @@ to copy the file or folder here and open the copy. Press `esc` to say not now.
 - The copy uses the same engine as `S` and `tuios cp`. It shows in the Copies
   panel.
 - When the far file did not change since the last copy, `o` opens the copy
-  here at once. When it changed, tuios copies it again. When the copy here
-  changed too, tuios keeps it and opens it. Run
-  `tuios transfers clear-opened` to get a new copy.
+  here at once. When it changed, tuios copies it again. If you also
+  edited the local copy, tuios asks before it replaces that copy.
 - tuios does not send changes back. Changes to the copy stay here.
 - A folder is copied with all it holds. tuios does not copy links, so a link
   cannot bring in a file from outside the folder.
@@ -827,9 +826,8 @@ to copy the file or folder here and open the copy. Press `esc` to say not now.
   it to a folder here instead.
 - tuios replaces each character that a file name cannot hold with `_`. A
   name such as `..\..\x` stays in the folder of its copy.
-- tuios deletes a copy that nobody opened for 7 days when the daemon starts,
-  and each time `o` makes a copy. `tuios transfers clear-opened` deletes them
-  all now.
+- tuios deletes unchanged copies after 7 days without use.
+  `tuios transfers clear-opened` deletes unchanged copies immediately.
 
 ```toml
 [files]
@@ -5844,8 +5842,8 @@ open_programs = false   # let the system app open a program or a script
 - `Copy to this machine` shows the size before the copy starts. You can
   cancel the copy in the transfers panel. A cancelled copy leaves no file.
 - `Open with system app` copies the file into a private cache folder. Only
-  you can read it. The oldest copies go when the cache is full.
-  `tuios transfers clear-opened` deletes all the copies.
+  you can read it. When the cache fills, tuios removes the oldest unchanged copies.
+  `tuios transfers clear-opened` keeps edited copies.
 - The copy is read-only, so an app here cannot save a change that never
   goes back to the file on the other machine. Set `read_only = false` to
   make the copies writable. A change to a copy stays here in both cases.

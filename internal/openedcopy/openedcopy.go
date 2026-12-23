@@ -218,7 +218,7 @@ func LocalFingerprint(path string, dir bool) (string, error) {
 		return "", err
 	}
 	if !dir {
-		return FileFingerprint(fi.Size(), fi.ModTime().UnixMilli()), nil
+		return FileFingerprint(fi.Size(), fi.ModTime().UnixNano()), nil
 	}
 	var entries []Entry
 	err = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
@@ -238,7 +238,7 @@ func LocalFingerprint(path string, dir bool) (string, error) {
 			if err != nil {
 				return err
 			}
-			e.Size, e.MTime = info.Size(), info.ModTime().UnixMilli()
+			e.Size, e.MTime = info.Size(), info.ModTime().UnixNano()
 		}
 		entries = append(entries, e)
 		return nil
@@ -249,10 +249,22 @@ func LocalFingerprint(path string, dir bool) (string, error) {
 	return TreeFingerprint(entries), nil
 }
 
-// Sweep removes every copy under root that was last opened more than keep
-// ago, and a copy that never got a record (one whose copy did not end) by its
-// folder's time. keep of zero or less keeps everything. It answers how many
-// copies it removed.
+// Unchanged checks the entire copy folder, including files an editor
+// might have placed beside the copy. Never discard an unverifiable copy.
+func unchanged(dir string) bool {
+	rec, ok := ReadRecord(dir + recordExt)
+	if !ok {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].IsDir() != rec.Dir || entries[0].Type()&os.ModeSymlink != 0 {
+		return false
+	}
+	local, err := LocalFingerprint(filepath.Join(dir, entries[0].Name()), rec.Dir)
+	return err == nil && local == rec.Local
+}
+
+// Sweep removes unchanged copies older than keep.
 func Sweep(root string, keep time.Duration, now time.Time) (int, error) {
 	if keep <= 0 {
 		return 0, nil
@@ -280,18 +292,13 @@ func Sweep(root string, keep time.Duration, now time.Time) (int, error) {
 				continue
 			}
 			hash, isRecord := strings.CutSuffix(it.Name(), recordExt)
-			if !isRecord && !it.IsDir() {
+			if !isRecord || len(hash) != 16 {
 				continue
-			}
-			if !isRecord {
-				if _, err := os.Lstat(filepath.Join(hostDir, hash+recordExt)); err == nil {
-					continue
-				}
 			}
 			if now.Sub(info.ModTime()) < keep {
 				continue
 			}
-			if Remove(filepath.Join(hostDir, hash)) == nil {
+			if dir := filepath.Join(hostDir, hash); unchanged(dir) && Remove(dir) == nil {
 				_ = os.Remove(filepath.Join(hostDir, hash+recordExt))
 				removed++
 			}
@@ -305,12 +312,22 @@ func Sweep(root string, keep time.Duration, now time.Time) (int, error) {
 // copies hold at most maxBytes. A copy whose folder is keep stays. It answers
 // how many copies it removed.
 func Trim(root string, maxBytes int64, keep string) (int, error) {
+	n, _, err := trimCopies(root, maxBytes, keep)
+	return n, err
+}
+
+// Clear removes only unchanged copies, including empty files.
+func Clear(root string) (int, int64, error) {
+	return trimCopies(root, -1, "")
+}
+
+func trimCopies(root string, maxBytes int64, keep string) (int, int64, error) {
 	hosts, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+		return 0, 0, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	type held struct {
 		dir  string
@@ -352,6 +369,7 @@ func Trim(root string, maxBytes int64, keep string) (int, error) {
 	}
 	sortx.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
 	removed := 0
+	var bytes int64
 	for _, c := range all {
 		if total <= maxBytes {
 			break
@@ -359,38 +377,22 @@ func Trim(root string, maxBytes int64, keep string) (int, error) {
 		if c.dir == filepath.Clean(keep) {
 			continue
 		}
-		if Remove(c.dir) == nil {
-			_ = os.Remove(c.dir + recordExt)
-			total -= c.size
-			removed++
+		if !unchanged(c.dir) {
+			continue
 		}
+		if err := Remove(c.dir); err != nil {
+			return removed, bytes, err
+		}
+		bytes += c.size
+		_ = os.Remove(c.dir + recordExt)
+		total -= c.size
+		removed++
+		_ = os.Remove(filepath.Dir(c.dir))
 	}
-	return removed, nil
-}
-
-// Clear removes every copy under root. It answers how many copies there were
-// and their size.
-func Clear(root string) (copies int, size int64, err error) {
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-		if d.Type().IsRegular() {
-			if strings.HasSuffix(p, recordExt) && filepath.Dir(filepath.Dir(p)) == filepath.Clean(root) {
-				copies++
-			} else if info, err := d.Info(); err == nil {
-				size += info.Size()
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, 0, err
+	if maxBytes < 0 {
+		_ = os.Remove(root)
 	}
-	return copies, size, Remove(root)
+	return removed, bytes, nil
 }
 
 // SetReadOnly takes the write bits off every file under p, or gives the owner

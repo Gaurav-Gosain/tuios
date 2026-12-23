@@ -7165,11 +7165,9 @@ tuios transfers clear [ID...] [--json]
 tuios transfers clear-opened
 ```
 
-`tuios transfers clear-opened` deletes the copies that `o` in the rail made of files
-on other machines. `o` copies the file to the user cache and opens the copy. tuios
-deletes a copy that nobody opened for 7 days when the daemon starts, or after the
-days in `[files] open_copy_keep_days`; this command deletes all of them now. Close
-the programs that have a copy open first.
+`tuios transfers clear-opened` deletes unchanged copies of remote files.
+It keeps copies you edited. To refresh one copy, open the remote file again
+with `o`. If both files changed, tuios asks before it discards your edits.
 
 The list has the copies that `tuios cp` started and the copies that other
 clients started. A copy that ended stays in the list for 30 minutes, or until

@@ -100,13 +100,9 @@ and differs always gives exit 3, as with the default policy of tuios cp.`,
 	addJSONFlag(clear, &clearJSON)
 	clearOpened := &cobra.Command{
 		Use:   "clear-opened",
-		Short: "Delete the copies that o in the rail made of files on other machines",
-		Long: `Delete the copies that o in the rail made of files on other machines.
-
-o on a file of another machine copies it to the user cache, then opens the copy.
-tuios deletes a copy that nobody opened for 7 days when the daemon starts, or
-after the days in [files] open_copy_keep_days. This command deletes all of them
-now. Close the programs that have a copy open first.`,
+		Short: "Delete unchanged copies of remote files",
+		Long: `Delete unchanged copies of remote files. Keep edited copies.
+To refresh one copy, open the remote file again in the file browser.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runClearOpened()
@@ -345,7 +341,7 @@ func runClearOpened() error {
 		return errfmt.Errorf("tuios could not delete the copies in %s: %w", root, err)
 	}
 	if copies == 0 && size == 0 {
-		fmt.Println("There are no copies of far files.")
+		fmt.Println("There are no unchanged copies to delete.")
 		return nil
 	}
 	fmt.Printf("Deleted %s of far files, %s.\n", plural.CountAs(copies, "copy", "copies"), units.Bytes(size))
