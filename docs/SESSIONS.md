@@ -751,6 +751,22 @@ while the shells are still alive, which is what makes the working directories in
 it accurate. The write is atomic: a temp file is renamed into place, so a crash
 mid-write cannot leave a half-written file where a good one used to be.
 
+When you take access away from a pane, tuios first locks the old file. It takes
+every permission off the file (mode `000`). Then it saves the new file in its
+place. If the disk is full or the folder is read-only, the locked file stays:
+
+- The next daemon restores the layout from it, with no grants and no answers for
+  any pane of that session. The Inbox says so. To give a pane the default again,
+  run `tuios set-pane-grants -w PANE --reset` in a terminal outside tuios.
+- An older version of tuios cannot open the file, so it does not restore the
+  session. A daemon that runs as root can.
+- The list of saved access (`access/access.json`) works the same way. Its
+  access ends for every pane.
+
+If the whole file system is read-only, tuios cannot lock the file. The command
+then warns that the access can come back after a restart. A daemon that starts
+while the file system is still read-only gives no saved access.
+
 The state file holds the session's structure: its windows with their geometry,
 titles, custom names, workspace, minimize state, its focus, its BSP trees, its
 layout mode, and each window's working directory. It does not hold anything

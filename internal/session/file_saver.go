@@ -15,13 +15,14 @@ type fileSaver struct {
 	asked, saved uint64
 	busy         chan struct{}
 	write        func(path string, data []byte) error
-	onFailure    func(string, []byte)
+	lock         func(path string, data []byte) bool
+	locked       bool
 }
 
 func (f *fileSaver) save(path string, data []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.path, f.data = path, data
+	f.path, f.data, f.locked = path, data, false
 	f.asked++
 	if f.busy == nil {
 		f.busy = make(chan struct{})
@@ -33,18 +34,21 @@ func (f *fileSaver) run() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for f.busy != nil {
-		path, data, write, failed, n := f.path, f.data, f.write, f.onFailure, f.asked
+		path, data, write, lock, n := f.path, f.data, f.write, f.lock, f.asked
 		f.data = nil
 		f.mu.Unlock()
+		if lock != nil {
+			locked := lock(path, data)
+			f.mu.Lock()
+			f.locked = locked && f.asked == n
+			f.mu.Unlock()
+		}
 		if write == nil {
 			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, true) }
 		}
 		err := write(path, data)
 		if err != nil {
 			LogError("Failed to save %s: %v", path, err)
-			if failed != nil {
-				failed(path, data)
-			}
 		}
 		f.mu.Lock()
 		if err == nil {
@@ -138,24 +142,53 @@ func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 
 const (
 	saveReplyWait   = 2 * time.Second
-	takenAwayUnsafe = "The change is in force, but it is not on disk yet. If tuios crashes now, the access can come back."
+	takenAwayLocked = "The access is gone and stays gone, but tuios cannot save the new state yet. Check the disk. If tuios restarts before that, other panes can lose access too, and an older version may not restore the session."
+	takenAwayUnsafe = "The change holds only until tuios stops. tuios cannot save it, so the access can come back after a restart, a crash, a reboot or a downgrade. Repair the disk, then take the access away again."
 )
+
+func (f *fileSaver) isLocked() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.locked
+}
 
 func (d *Daemon) takenAwayWarning(sess *Session) string {
 	deadline := time.Now().Add(saveReplyWait)
-	state := make(chan bool, 1)
-	if sess == nil || !d.goTracked(func() { state <- sess.persistNow() }) {
-		state <- sess == nil
+	type outcome struct{ saved, locked bool }
+	state := make(chan outcome, 1)
+	locked := make(chan bool, 1)
+	if sess == nil {
+		state <- outcome{true, true}
+	} else {
+		save := func() {
+			var o outcome
+			o.saved, o.locked = sess.persistTaken(func(ok bool) { locked <- ok })
+			state <- o
+		}
+		if !d.goTracked(save) {
+			go save()
+		}
 	}
-	saved := d.access.file.savedBy(deadline) && d.access.allowed.savedBy(deadline)
+	file := &d.access.file
+	saved := file.savedBy(deadline)
+	safe := saved || file.isLocked()
 	select {
-	case ok := <-state:
-		saved = saved && ok
+	case o := <-state:
+		saved, safe = saved && o.saved, safe && (o.saved || o.locked)
 	case <-time.After(time.Until(deadline)):
 		saved = false
+		select {
+		case ok := <-locked:
+			safe = safe && ok
+		default:
+			safe = false
+		}
 	}
-	if saved {
+	switch {
+	case saved:
 		return ""
+	case safe:
+		return takenAwayLocked
 	}
 	return takenAwayUnsafe
 }

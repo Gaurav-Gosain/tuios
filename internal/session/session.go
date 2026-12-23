@@ -1890,9 +1890,25 @@ func (s *Session) persist(state *SessionState) error {
 	return err
 }
 
+func (s *Session) persistTaken(onLocked func(bool)) (saved, locked bool) {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	path, err := getResurrectionPath(s.Name())
+	locked = err == nil && lockSaved(path)
+	onLocked(locked)
+	s.stateMu.RLock()
+	s.savedVersion = max(s.savedVersion, s.state.Version)
+	s.stateMu.RUnlock()
+	return s.persistNowLocked(), locked
+}
+
 func (s *Session) persistNow() bool {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
+	return s.persistNowLocked()
+}
+
+func (s *Session) persistNowLocked() bool {
 	if s.discardHistory.Load() {
 		return false
 	}

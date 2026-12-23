@@ -499,20 +499,15 @@ func (d *Daemon) readAccess(adopted bool) {
 	s.file.wait()
 	s.allowed.wait()
 	path := accessPath()
-	marker := ""
-	if socket := d.manager.SocketPath(); socket != "" {
-		marker = socket + ".revoked"
-	}
-	denied, denyErr := readRevocations(marker)
 	s.file.mu.Lock()
-	s.file.onFailure = func(path string, data []byte) { protectRevocations(path, data, marker) }
+	s.file.lock = lockTakenAccess
 	s.file.mu.Unlock()
-	data, err := os.ReadFile(path)
+	data, doubt, err := readSaved(path)
 	var allowed map[string]bool
 	guard, readErr := os.ReadFile(path + ".allowed")
-	invalid := denyErr != nil || !errors.Is(readErr, os.ErrNotExist) && (readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil)
+	invalid := !errors.Is(readErr, os.ErrNotExist) && (readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil)
 	if invalid {
-		LogError("TUIOS cannot verify saved access. Check %s.allowed and the runtime directory.", path)
+		LogError("TUIOS cannot verify saved access. Check %s.allowed.", path)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -525,14 +520,21 @@ func (d *Daemon) readAccess(adopted bool) {
 		LogError("Discarding the access list, it could not be read: %v", err)
 		return
 	}
+	dropped := 0
 	for _, r := range saved {
-		if r != nil && r.State == AccessAllowed && (invalid || denied[r.ID] || r.Guarded && !allowed[r.ID]) {
-			if !invalid && !denied[r.ID] {
+		if r != nil && r.State == AccessAllowed && !r.Set && doubt {
+			dropped++
+			continue
+		}
+		if r != nil && r.State == AccessAllowed && (invalid || r.Guarded && !allowed[r.ID]) {
+			if invalid {
+				dropped++
+			} else {
 				LogError("TUIOS cannot verify a grant in %s.allowed. Check the file and grant access again.", path)
 			}
 			continue
 		}
-		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {
+		if r == nil || !d.recordMatchesPane(r) || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {
 			continue
 		}
 		if len(r.Prompts) > 0 {
@@ -545,6 +547,10 @@ func (d *Daemon) readAccess(adopted bool) {
 		if r.Window != "" {
 			d.setExtraLocked(r.Window)
 		}
+	}
+	if dropped > 0 {
+		logPrintf("%s", savedAccessDropped)
+		d.attention.noteAccessDropped("", savedAccessDropped)
 	}
 	s.saveLocked()
 }

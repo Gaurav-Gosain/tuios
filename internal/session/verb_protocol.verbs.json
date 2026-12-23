@@ -5792,7 +5792,7 @@
       },
       {
         "name": "warning",
-        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
       }
     ],
     "examples": [
@@ -5940,7 +5940,7 @@
       },
       {
         "name": "warning",
-        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
       }
     ],
     "examples": [
@@ -6037,7 +6037,7 @@
       },
       {
         "name": "warning",
-        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
       }
     ],
     "examples": [

@@ -246,39 +246,50 @@ func saveSessionState(state *SessionState, durable bool) error {
 // LoadResurrectionState loads a saved session state from disk. Corrupt or
 // version-incompatible files are archived (not deleted) and returned as an
 // error, so a single bad file can never crash the daemon or block startup.
+//
+// When the last change of access could not be saved, the state comes back with
+// no access for any pane.
 func LoadResurrectionState(sessionName string) (*SessionState, error) {
+	state, _, err := loadResurrectionState(sessionName)
+	return state, err
+}
+
+func loadResurrectionState(sessionName string) (_ *SessionState, dropped bool, _ error) {
 	path, err := getResurrectionPath(sessionName)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	data, err := os.ReadFile(path) // #nosec G304
+	data, doubt, err := readSaved(path)
 	if err != nil {
-		return nil, errfmt.Errorf("no resurrection data for session %q: %w", sessionName, err)
+		return nil, false, errfmt.Errorf("no resurrection data for session %q: %w", sessionName, err)
 	}
 
 	var state SessionState
 	if err := jsonx.Unmarshal(data, &state); err != nil {
 		dest := archiveResurrectionFile(path)
-		return nil, errfmt.Errorf("saved state for session %q is corrupt and cannot be restored (%s): %w",
+		return nil, false, errfmt.Errorf("saved state for session %q is corrupt and cannot be restored (%s): %w",
 			sessionName, archivedNote(dest), err)
 	}
 
 	if state.ResurrectionVersion > ResurrectionVersion {
 		dest := archiveResurrectionFile(path)
-		return nil, errfmt.Errorf("saved state for session %q was written by a newer TUIOS (state version %d, this build reads up to %d) and cannot be restored (%s)",
+		return nil, false, errfmt.Errorf("saved state for session %q was written by a newer TUIOS (state version %d, this build reads up to %d) and cannot be restored (%s)",
 			sessionName, state.ResurrectionVersion, ResurrectionVersion, archivedNote(dest))
 	}
 
-	if cleanResumeState(&state) {
+	if doubt {
+		state.dropAccess()
+	}
+	if cleanResumeState(&state) && !doubt {
 		clean, err := json.MarshalIndent(&state, "", "  ")
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if err := atomicfile.Write(path, clean, 0o600, false); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
-	return &state, nil
+	return &state, doubt, nil
 }
 
 // ResurrectableInfo summarizes a resurrectable session for listing.

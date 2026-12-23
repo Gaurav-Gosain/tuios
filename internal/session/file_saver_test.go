@@ -278,7 +278,7 @@ func TestFailedRevokeDoesNotRestoreOldGrant(t *testing.T) {
 	s.file.write = func(string, []byte) error { return errors.New("read-only file") }
 	s.file.mu.Unlock()
 	res := result(t, f.person("remove-access", map[string]any{"id": id}))
-	if res["warning"] != takenAwayUnsafe {
+	if res["warning"] != takenAwayLocked {
 		t.Fatalf("missing warning: %v", res)
 	}
 	f.d.readAccess(false)
@@ -308,7 +308,7 @@ func TestReductionRetryWarnsUntilSaved(t *testing.T) {
 	f.sess.signalHold.Store(time.Now().Add(time.Minute).UnixNano())
 	defer f.sess.signalHold.Store(0)
 	for range 2 {
-		if res := set("none"); res["warning"] != takenAwayUnsafe {
+		if res := set("none"); res["warning"] != takenAwayLocked {
 			t.Fatalf("missing warning: %v", res)
 		}
 	}

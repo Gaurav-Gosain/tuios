@@ -43,7 +43,7 @@ func (d *Daemon) restoreAllSessions() {
 		if d.manager.GetSession(name) != nil {
 			continue
 		}
-		state, err := LoadResurrectionState(name)
+		state, err := d.loadSavedSession(name)
 		if err != nil {
 			logPrintf("Skipping resurrection of %q: %v", name, err)
 			continue
