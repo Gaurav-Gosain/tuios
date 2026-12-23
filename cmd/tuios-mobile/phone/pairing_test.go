@@ -201,3 +201,30 @@ func TestAFailedAddressStays(t *testing.T) {
 	click(t, tt, "Connect")
 	waitFor(t, tt, "Paired and connected.")
 }
+
+type forgetBackend struct {
+	pairBackend
+	forgotten chan string
+}
+
+func (b *forgetBackend) Forget(name string) error { b.forgotten <- name; return nil }
+
+func TestForgetNeedsConfirmation(t *testing.T) {
+	b := &forgetBackend{pairBackend: pairBackend{list: studioUp()}, forgotten: make(chan string, 2)}
+	a := New(b, Hooks{}, Settings{})
+	a.SetTab(TabMachines)
+	a.Open(Route{Kind: routeMachine, Machine: "studio"}, false)
+	tt := ui.NewTester(a.View, 390, 844)
+	frames(tt)
+	click(t, tt, "Forget this machine")
+	click(t, tt, "Cancel")
+	if len(b.forgotten) != 0 || a.top() == nil {
+		t.Fatal("cancel lost the machine")
+	}
+	click(t, tt, "Forget this machine")
+	click(t, tt, "Forget")
+	until(t, tt, "machine stays open", func() bool { return a.top() == nil })
+	if len(b.forgotten) != 1 || <-b.forgotten != "studio" {
+		t.Fatal("wrong machine")
+	}
+}

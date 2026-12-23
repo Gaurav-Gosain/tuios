@@ -129,12 +129,18 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			ui.Row(c).Padding(24, 0, 0, 0).Children(func() {
 				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 48).Clicked() {
 					name := m.Name
-					go func() {
+					a.askSure("Forget "+name+"?", "You must pair this machine again to connect.", "Forget", func() {
 						if err := a.B.Forget(name); err != nil {
-							a.Toast(err.Error())
+							a.Toast("Could not forget " + name + ". Try again.")
+							return
 						}
-					}()
-					a.Back()
+						a.pending <- func() {
+							if top := a.top(); top != nil && top.Kind == routeMachine && top.Machine == name {
+								a.Back()
+							}
+						}
+						a.redraw()
+					})
 				}
 			})
 		})
