@@ -99,7 +99,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		if hid == "" && target.AgentLaunch != nil {
 			hid = target.AgentLaunch.Harness
 		}
-		if box := readMailBox(pty, hid, d.agentMatcher.registry); box.Form {
+		if box := d.readMailBox(sess, window, pty, hid); box.Form {
 			return mailHeldScreen, p
 		} else if box.Draft {
 			return mailHeldDraft, p
@@ -137,7 +137,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		}
 		return "", p
 	}
-	switch box := readMailBox(pty, hid, reg); {
+	switch box := d.readMailBox(sess, window, pty, hid); {
 	case box.Form:
 		return mailHeldScreen, p
 	case box.Draft:
@@ -188,7 +188,7 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	}
 	echo := false
 	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
-		box := readMailBox(p.pty, p.harness, reg)
+		box := d.readMailBox(sess, window, p.pty, p.harness)
 		if box.Form || !box.Known && !p.unseen {
 			return mailHeldDialog
 		}
@@ -225,10 +225,10 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 	return ok && time.Unix(0, keyAt).Before(at.Add(agentStartSlack))
 }
 
-func readMailBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {
+func (d *Daemon) readMailBox(sess *Session, window string, pty *PTY, hid string) harness.Box {
 	_, rows := pty.Size()
 	tail, shown, below := pty.tailShownBelow(rows)
-	return reg.ReadMailBox(hid, tail, shown, below)
+	return d.agentMatcher.registry.ReadMailBox(hid, tail, shown, below, d.activity.prompts(sess.ID, window)...)
 }
 
 func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {

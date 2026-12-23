@@ -41,6 +41,25 @@ func (s *Session) confirmWork(id, hid string, at int64) {
 	})
 }
 
+func (a *activityStore) prompts(sessionID, window string) []string {
+	if a == nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.rings[activityKey{sessionID, window}]
+	if r == nil {
+		return nil
+	}
+	var out []string
+	for i := range r.entries {
+		if e := &r.entries[i]; e.Kind == ActivityPrompt && e.Text != "" {
+			out = append(out, e.Text)
+		}
+	}
+	return out
+}
+
 func (a *activityStore) latestWork(sessionID, window string) AgentActivityEntry {
 	if a == nil {
 		return AgentActivityEntry{}

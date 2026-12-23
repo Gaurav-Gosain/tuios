@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,4 +69,19 @@ func TestAgentInputHoldsDraft(t *testing.T) {
 
 func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
 	return d.agentInput(sess, window, inputMail)
+}
+// TestMailAfterANumberedPrompt: the prompt that the hook reported is still above
+// the box, and it starts with a number.
+func TestMailAfterANumberedPrompt(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", "printf '\\033[?2004h\\033[2J\\033[H❯ 1. Fix the login test\\r\\n  2. Update the docs\\r\\n⏺ Done.\\r\\n"+proofBox+"\\r\\n❯\\r\\n"+proofBox+"\\r\\n'\n"+proofReadLine)
+	eventually(t, "the box is drawn", 5*time.Second, func() bool {
+		return slices.Contains(p.pty.tailText(10), "⏺ Done.")
+	})
+	if why, _ := p.d.agentInput(p.sess, p.window, inputMail); why != mailHeldScreen {
+		t.Fatalf("a choice that nobody sent: %q", why)
+	}
+	p.d.activity.add(p.sess.ID, p.sess.Name(), p.window, AgentActivityEntry{Kind: ActivityPrompt, Text: "1. Fix the login test"}, true)
+	if why, _ := p.d.agentInput(p.sess, p.window, inputMail); why != "" {
+		t.Fatalf("held because %q", why)
+	}
 }

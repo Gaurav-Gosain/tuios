@@ -297,3 +297,63 @@ func TestReplyAboveAnEmptyBox(t *testing.T) {
 		t.Fatalf("missing idle screens: %v", boxes)
 	}
 }
+
+// TestMailReadsPastPrompts: a prompt that the agent already took stays on the
+// screen above the box. It is no draft and no menu, and neither is a reply that
+// names a key.
+func TestMailReadsPastPrompts(t *testing.T) {
+	r := testRegistry(t)
+	claude := "\n" + claudeRule + "\n❯\n" + claudeRule + "\n  ? for shortcuts"
+	codex := "\n› Ask Codex to do anything\n  GPT-6.3-Astra low · ~/project\n  ← for agents · ? for shortcuts"
+	for _, tc := range []struct {
+		name, harness, rows string
+		sent                []string
+		empty               bool
+	}{
+		{"Codex prompt", "codex", "› Reply OK only.\n• OK" + codex, nil, true},
+		{"Codex numbered prompt", "codex", "› 1. Fix the login test\n  2. Update the docs\n• Done." + codex, []string{"1. Fix the login test"}, true},
+		{"Claude numbered prompt", "claude-code", "❯ 1. Fix the login test\n  2. Update the docs\n⏺ Done." + claude, []string{"1. Fix the login test"}, true},
+		{"wrapped prompt", "claude-code", "❯ 1. Fix the login\n  test and the docs\n⏺ Done." + claude, []string{"1. Fix the login test and the docs"}, true},
+		{"reply about a key", "claude-code", "⏺ The dialog now shows Esc to cancel.\n  I also moved enter to confirm." + claude, nil, true},
+		{"menu nobody sent", "claude-code", "❯ 1. Fix the login test\n  2. Update the docs" + claude, nil, false},
+		{"menu in a column", "claude-code", "  ❯ 1. Fix the login test\n    2. Skip it" + claude, []string{"1. Fix the login test"}, false},
+		{"short choice", "claude-code", "❯ 1. Yes\n  2. No" + claude, []string{"1. Yes"}, false},
+		{"footer in a narrow pane", "claude-code", "Which one?\n  Keep\n  Drop\n  ↑/↓ to navigate ·\n  enter to select · es\n  c to cancel" + claude, nil, false},
+		{"footer with its start cut off", "claude-code", "navigate · enter to select · esc to cancel" + claude, nil, false},
+		{"Codex footer", "codex", "Allow it?\n  Press enter to confirm or esc to cancel" + codex, nil, false},
+	} {
+		tail := strings.Split(tc.rows, "\n")
+		var shown []string
+		for _, row := range tail {
+			shown = append(shown, strings.TrimRight(strings.ReplaceAll(row, "Ask Codex to do anything", ""), " "))
+		}
+		if got := r.ReadMailBox(tc.harness, tail, shown, 1, tc.sent...); (got.Known && !got.Draft) != tc.empty {
+			t.Errorf("%s: %+v, want empty %v", tc.name, got, tc.empty)
+		}
+	}
+	draft := []string{"› Reply OK only.", "• OK", "› delete", "  the branch", "  ? for shortcuts"}
+	if got := r.ReadMailBox("codex", draft, draft, 0, "delete the branch"); !got.Draft {
+		t.Errorf("a draft under a past prompt: %+v", got)
+	}
+}
+
+func TestRecordedFootersStartAHint(t *testing.T) {
+	seen := 0
+	for _, fx := range loadScreenFixtures(t) {
+		if fx.harness != "claude-code" && fx.harness != "codex" && fx.harness != "antigravity" {
+			continue
+		}
+		for _, row := range fx.screen {
+			if strings.Contains(row, "•") || strings.Contains(row, "⏵⏵") || !formFooter.MatchString(row) {
+				continue
+			}
+			seen++
+			if tail := []string{"a", "b", row, claudeRule, "❯", claudeRule}; !formAbove(tail, 3, nil) {
+				t.Errorf("%s: footer %q is not seen", fx.file, row)
+			}
+		}
+	}
+	if seen < 10 {
+		t.Fatalf("only %d recorded footers", seen)
+	}
+}

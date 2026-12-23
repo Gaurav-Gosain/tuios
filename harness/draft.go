@@ -205,19 +205,46 @@ type Box struct {
 }
 
 var formChoice = regexp.MustCompile(`^\s*[❯›»>]\s*[0-9]+[.)]`)
+var formFooterStart = regexp.MustCompile(`(?i)^[\s─]*(?:press|use|enter|esc|tab|space|shift\+tab|ctrl|arrows?|\^|↑|↓|←|→)`)
 var formFooter = regexp.MustCompile(`(?i)(?:enter to (?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓) to navigate|esc to (?:cancel|exit))\b`)
 
 var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
 
-func formAbove(tail []string, top int) bool {
-	var joined strings.Builder
-	for _, line := range tail[:top] {
-		if formChoice.MatchString(line) {
+const formFooterRows = 4
+
+func formAbove(tail []string, top int, sent []string) bool {
+	for i, line := range tail[:top] {
+		if formChoice.MatchString(line) && !sentPrompt(line, sent) {
 			return true
 		}
-		joined.WriteString(strings.TrimSpace(line))
+		if !formFooterStart.MatchString(line) && (i > 0 || !strings.ContainsAny(line, "·|")) {
+			continue
+		}
+		rows := make([]string, 0, formFooterRows)
+		for _, row := range tail[i:min(i+formFooterRows, top)] {
+			rows = append(rows, strings.TrimSpace(row))
+		}
+		if formFooter.MatchString(strings.Join(rows, "")) || formFooter.MatchString(strings.Join(rows, " ")) {
+			return true
+		}
 	}
-	return formFooter.MatchString(joined.String()) || formFooter.MatchString(strings.Join(tail[:top], " "))
+	return false
+}
+
+const sentPromptMin = 12
+
+func sentPrompt(line string, sent []string) bool {
+	for _, sign := range []string{"❯", "›", ">"} {
+		text, ok := strings.CutPrefix(line, sign)
+		if !ok {
+			continue
+		}
+		text = strings.TrimSpace(text)
+		return len(text) >= sentPromptMin && slices.ContainsFunc(sent, func(s string) bool {
+			return strings.HasPrefix(s, text)
+		})
+	}
+	return false
 }
 
 func dialogFooterBelow(tail []string) bool {
@@ -257,6 +284,10 @@ func (b *BoxRule) matchesEmpty(rows []string) bool {
 // of a box is cut off only when below is 0. A box under a form that waits for
 // an answer is not known, since the keys go to the form.
 func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
+	return r.readBox(id, tail, shown, below, nil)
+}
+
+func (r *Registry) readBox(id string, tail, shown []string, below int, sent []string) Box {
 	if r == nil {
 		return Box{}
 	}
@@ -270,7 +301,7 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 	shown = m.Box.withoutHints(tail, shown)
 	if m.Box.Region == RegionPromptBox {
 		top, ok := promptBoxTop(tail)
-		if !ok || formAbove(tail, top) {
+		if !ok || formAbove(tail, top, sent) {
 			return Box{}
 		}
 		if _, cut := cutPromptBox(tail); cut {
@@ -314,8 +345,10 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 }
 
 // ReadMailBox checks the whole visible screen for a form before reading the
-// input region. A tail rule can have old prompts outside its input region.
-func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
+// input region. A tail rule can have old prompts outside its input region. sent
+// holds the first lines of prompts that the agent already took: such a row
+// above the box is part of the conversation, also when it starts with a number.
+func (r *Registry) ReadMailBox(id string, tail, shown []string, below int, sent ...string) Box {
 	if !r.HasBoxRule(id) {
 		return Box{}
 	}
@@ -325,10 +358,10 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
 		if !found {
 			top = len(tail)
 		}
-		if formAbove(tail, top) {
+		if formAbove(tail, top, sent) {
 			return Box{Form: true}
 		}
-		box := r.ReadBox(id, tail, shown, below)
+		box := r.readBox(id, tail, shown, below, sent)
 		if !box.Known {
 			for _, row := range tail {
 				if strings.HasPrefix(row, promptSign) {
@@ -346,13 +379,16 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
 			break
 		}
 	}
-	if formAbove(tail, top) || top < len(tail) && formChoice.MatchString(tail[top]) {
+	if formAbove(tail, top, sent) || top < len(tail) && formChoice.MatchString(tail[top]) {
 		return Box{Form: true}
 	}
 	if top == len(tail) && (id == "codex" || id == "antigravity") {
 		return Box{}
 	}
 	start := max(0, len(tail)-r.ScreenLines(id))
+	if m.Box.marker != nil && top < len(tail) {
+		start = max(start, top)
+	}
 	if len(shown) == len(tail) {
 		shown = shown[start:]
 	}
