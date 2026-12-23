@@ -1,7 +1,10 @@
 package session
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"io"
 	"maps"
 	"path"
 	"sync/atomic"
@@ -40,25 +43,43 @@ func verbDocTexts() map[string]verbDocText {
 
 func verbDocTextFor(verb string) verbDocText {
 	verbDocsDecoded.Store(true)
-	files, err := tarpack.Unpack(verbDocsArchive)
+	zr, err := gzip.NewReader(bytes.NewReader(verbDocsArchive))
 	if err != nil {
 		LogBasic("verb docs: %v", err)
 		return verbDocText{}
 	}
+	defer zr.Close()
+	tr := tar.NewReader(zr)
 	needle := []byte(`"` + verb + `"`)
-	for name, data := range files {
-		if path.Ext(name) != ".json" || !bytes.Contains(data, needle) {
+	var buf bytes.Buffer
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return verbDocText{}
+		}
+		if err != nil {
+			LogBasic("verb docs: %v", err)
+			return verbDocText{}
+		}
+		if hdr.Typeflag != tar.TypeReg || path.Ext(hdr.Name) != ".json" {
+			continue
+		}
+		buf.Reset()
+		if _, err := io.Copy(&buf, tr); err != nil {
+			LogBasic("verb docs: %v", err)
+			return verbDocText{}
+		}
+		if !bytes.Contains(buf.Bytes(), needle) {
 			continue
 		}
 		var part map[string]verbDocText
-		if err := jsonx.Unmarshal(data, &part); err != nil {
+		if err := jsonx.Unmarshal(buf.Bytes(), &part); err != nil {
 			continue
 		}
 		if doc, ok := part[verb]; ok {
 			return doc
 		}
 	}
-	return verbDocText{}
 }
 
 var verbDocsDecoded atomic.Bool
