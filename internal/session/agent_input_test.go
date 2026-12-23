@@ -1,6 +1,9 @@
 package session
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -314,4 +317,79 @@ func TestInputWithoutAKnownAgentInFront(t *testing.T) {
 	rule := strings.Repeat("─", 40)
 	paintPane(t, pty, "\x1b[2J\x1b[H"+rule+"\r\n❯ half a thought\r\n"+rule+"\r\n  ? for shortcuts")
 	check("draft", inputRaw, mailHeldDraft)
+}
+
+// TestMailNeedsABoxOnTheScreen: the agent reported the end of its turn, and its
+// screen shows something else than its prompt box. Mail and queued lines are not
+// typed. When the screen changes after the text, Enter is not pressed.
+func TestMailNeedsABoxOnTheScreen(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip(err)
+	}
+	image, err := os.ReadFile(bash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "agy"), image, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []struct {
+		id, line, box string
+		source        AgentSource
+	}{
+		{"claude-code", "exec bash -c 'exec -a claude bash -c \"stty raw -echo; read -r line\"'", proofBox + "\r\n❯\r\n" + proofBox, AgentSourceReport},
+		{"codex", "exec bash -c 'exec -a codex bash -c \"stty raw -echo; read -r line\"'", "›\r\n\r\n  ? for shortcuts", AgentSourceReport},
+		{"antigravity", "exec " + filepath.Join(bin, "agy") + " -c 'stty raw -echo; read -r line'", proofBox + "\r\n>\r\n" + proofBox + "\r\n? for shortcuts", AgentSourceProgram},
+	} {
+		for _, sc := range []struct {
+			name, screen string
+			rows         int
+		}{
+			{"settings", "Settings\r\n  Theme: dark\r\n  Auto-approve edits: [off]\r\nPress Enter to toggle, Esc to close\r\n", 24},
+			{"small pane", "Confirm delete production DB? [y/N]\r\n", 5},
+			{"unknown permission", "Approve running command:\r\n  rm -rf /tmp/x\r\n[y] Allow  [n] Reject\r\n", 24},
+		} {
+			t.Run(h.id+"/"+sc.name, func(t *testing.T) {
+				s := makeSessionWithWindow(t, d, h.id+"-"+strings.ReplaceAll(sc.name, " ", "-"))
+				id := s.GetState().Windows[0].ID
+				pty := s.GetPTY(ptyIDOfWindow(t, s, id))
+				if err := pty.Resize(80, sc.rows); err != nil {
+					t.Fatal(err)
+				}
+				runInPane(t, d, s, id, h.line)
+				report := AgentReport{State: AgentStateDone, Source: h.source, Harness: h.id, SessionID: "conv-1"}
+				if _, _, err := s.ApplyAgentReport(id, report); err != nil {
+					t.Fatal(err)
+				}
+				eventually(t, "the agent is in front", 5*time.Second, func() bool {
+					w, _ := findWindowState(s.GetState(), id)
+					_, front := d.agentInFront(s, w)
+					return front
+				})
+				if _, _, err := s.ApplyAgentReport(id, report); err != nil {
+					t.Fatal(err)
+				}
+				for _, use := range []inputUse{inputMail, inputQueued} {
+					paintPane(t, pty, "\x1b[2J\x1b[H"+h.box)
+					why, proof := d.agentInput(s, id, use)
+					if why != "" {
+						t.Fatalf("use %d: an empty box is held because %q", use, why)
+					}
+					paintPane(t, pty, "\x1b[2J\x1b[H"+sc.screen)
+					if d.mailProofLost(s, id, proof) == "" {
+						t.Errorf("use %d: Enter goes into a screen without the box", use)
+					}
+					if why, _ := d.agentInput(s, id, use); why == "" {
+						t.Errorf("use %d: text goes into a screen without the box", use)
+					}
+				}
+			})
+		}
+	}
 }

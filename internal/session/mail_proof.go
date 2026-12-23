@@ -140,7 +140,8 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		claim.source == AgentSourceReport && (target.AgentState == AgentStateDone || target.AgentSessionID != ""))
 	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt && pty.humanDraftAt.Load() < p.keyAt) && !keyBeforeStart(p.keyAt, pid)
 	typed = typed && front
-	p.unseen = !front || !typed && (reported || use == inputLaunch)
+	direct := use != inputMail && use != inputQueued
+	p.unseen = !front || !typed && (use == inputLaunch || reported && direct)
 	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
 		if typed {
 			return mailHeldKeys, p
