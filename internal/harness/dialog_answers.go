@@ -35,6 +35,10 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 		p.answers = nil
 		return
 	}
+	if id == "goose" && p.Kind == PromptKindApproval {
+		p.readGoose(lines)
+		return
+	}
 	if !p.Answerable() {
 		return
 	}
@@ -90,9 +94,7 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 			}
 		}
 	case "goose":
-		if p.Kind == PromptKindApproval {
-			p.readGoose(lines)
-		} else if len(lines) <= 3 || clippedOperation(lines[len(lines)-4]) {
+		if len(lines) <= 3 || clippedOperation(lines[len(lines)-4]) {
 			p.answers = nil
 		} else {
 			p.Lines = slices.Clone(lines[len(lines)-4:])
@@ -435,7 +437,6 @@ func (p *Prompt) readSelector(id string, lines, rows []string) {
 }
 
 func (p *Prompt) readGoose(lines []string) {
-	a := p.answers
 	p.answers = nil
 	end := len(lines) - 1
 	if p.question == nil || strings.TrimSpace(lines[end]) != "└" {
@@ -476,7 +477,8 @@ func (p *Prompt) readGoose(lines []string) {
 		return
 	}
 	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n") + strings.Join(labels, "\n"), moveApprove: rowMovement(cursor, 1), moveDeny: rowMovement(cursor, len(labels)-1)}
-	p.answers = a
+	enter := &harness.Answer{Keys: []string{"enter"}}
+	p.answers = &harness.Answers{Approve: enter, Deny: enter}
 }
 
 func (p *Prompt) readCodexDialog(lines []string, first int) {

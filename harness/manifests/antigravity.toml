@@ -146,7 +146,7 @@ regex    = ['^\s*>\s*Yes, I trust this folder\s*$', '^\s*No, exit\s*$']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
-deny    = { keys = ["enter"] }
+deny    = { keys = ["down", "enter"] }
 
 [[screen.rule]]
 state    = "needs_input"
@@ -160,7 +160,7 @@ all      = ["do you trust the contents of this project?", "enter confirm"]
 regex    = ['^\s*Yes, I trust this folder\s*$', '^\s*>\s*No, exit\s*$']
 
 [screen.rule.answers]
-approve = { keys = ["enter"] }
+approve = { keys = ["up", "enter"] }
 deny    = { keys = ["enter"] }
 
 # herdr rule: legacy_permission_prompt. The pre-1.1.28 permission banner with

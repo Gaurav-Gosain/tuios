@@ -112,7 +112,7 @@ all      = ["enter to confirm · esc to cancel"]
 regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this (?:repository|folder)\s*$']
 
 [screen.rule.answers]
-approve = { keys = ["enter"] }
+approve = { keys = ["down", "enter"] }
 deny    = { keys = ["esc"] }
 
 [[screen.rule]]
@@ -152,7 +152,7 @@ all      = ["adding a new directory:", "enter to confirm · esc to exit"]
 regex    = ['^\s*❯\s*No, start without it\s*$', '^\s*Yes, add it\s*$']
 
 [screen.rule.answers]
-approve = { keys = ["enter"] }
+approve = { keys = ["down", "enter"] }
 deny    = { keys = ["enter"] }
 
 [[screen.rule]]
@@ -165,7 +165,7 @@ regex    = ['^\s*No, start without it\s*$', '^\s*❯\s*Yes, add it\s*$']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
-deny    = { keys = ["enter"] }
+deny    = { keys = ["up", "enter"] }
 
 # Plan mode, where the agent has stopped and is waiting on approval to act.
 [[screen.rule]]

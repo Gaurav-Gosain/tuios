@@ -51,9 +51,19 @@ message  = "Waits for approval of a tool call."
 region   = "bottom_non_empty_lines(8)"
 regex    = ['(?i)^\s*◆\s+(?:goose would like to call the above tool, do you allow\?|do you allow this tool call\?)\s*$']
 
+# The same menu with the cursor on Allow, to answer it. Enter takes the row
+# under the cursor, so it approves only there. How far Deny is depends on the
+# rows goose shows, so deny has no keys here: a caller finds the row first.
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Waits for approval of a tool call."
+region   = "bottom_non_empty_lines(8)"
+regex    = ['(?i)^\s*◆\s+(?:goose would like to call the above tool, do you allow\?|do you allow this tool call\?)\s*$', '^\s*│\s+● Allow(?:\s+\(|\s*$)']
+
 [screen.rule.answers]
 approve = { keys = ["enter"] }
-deny = { keys = ["enter"] }
 
 # Any other open prompt: a question an extension asks through MCP
 # elicitation, a confirm before summarising, a choice. cliclack closes an open

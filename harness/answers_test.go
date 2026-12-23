@@ -96,3 +96,38 @@ func TestAnswerKeyBytes(t *testing.T) {
 		}
 	}
 }
+
+// TestAnswersNeverShareTheirKeys reads every bundled rule that answers a
+// prompt. Two answers that press the same keys, or that name the same option,
+// do the same thing, so one of them does the opposite of its name.
+//
+// Negative control: deny = { keys = ["enter"] } in the folder trust rule of
+// Antigravity with the cursor on Yes.
+func TestAnswersNeverShareTheirKeys(t *testing.T) {
+	r := testRegistry(t)
+	for _, id := range r.IDs() {
+		m := r.Lookup(id)
+		for block, rules := range map[string][]ScreenRule{"screen": m.Screen.Rule, "title": m.Title.Rule} {
+			for i, rl := range rules {
+				names := []string{ActionApprove, ActionApproveAlways, ActionDeny, ActionSkip}
+				answers := []*Answer{rl.Answers.Approve, rl.Answers.ApproveAlways, rl.Answers.Deny, rl.Answers.Skip}
+				for a := range answers {
+					for b := a + 1; b < len(answers); b++ {
+						x, y := answers[a], answers[b]
+						if x == nil || y == nil {
+							continue
+						}
+						xk, xerr := x.KeyBytes()
+						yk, yerr := y.KeyBytes()
+						if xerr != nil || yerr != nil {
+							t.Fatalf("%s %s rule %d: %v, %v", id, block, i, xerr, yerr)
+						}
+						if len(xk) > 0 && string(xk) == string(yk) || x.Option != "" && x.Option == y.Option {
+							t.Errorf("%s %s rule %d: %s and %s are the same answer: keys %q, option %q", id, block, i, names[a], names[b], xk, x.Option)
+						}
+					}
+				}
+			}
+		}
+	}
+}

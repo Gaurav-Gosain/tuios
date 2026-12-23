@@ -148,10 +148,13 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 			return Reply{}, ErrNoAnswer{"this prompt has no " + action + " answer"}
 		}
 		reply, err := p.resolveAnswer(action, ans)
-		if action == ActionApprove && p.menu != nil && reply.target == 0 {
-			reply.Move = []byte(p.menu.moveApprove)
-		} else if action == ActionDeny && p.menu != nil {
-			reply.Move = []byte(p.menu.moveDeny)
+		if p.menu != nil && len(reply.Move) == 0 {
+			switch action {
+			case ActionApprove:
+				reply.Move = []byte(p.menu.moveApprove)
+			case ActionDeny:
+				reply.Move = []byte(p.menu.moveDeny)
+			}
 		}
 		return reply, err
 	case ActionChoose:
@@ -256,6 +259,9 @@ func (p *Prompt) resolveAnswer(action string, ans *harness.Answer) (Reply, error
 			}
 			reply.Move, reply.Keys = keys[:1], keys[1:]
 			reply.target = digit
+		}
+		if digit == 0 && len(ans.Keys) == 2 && (ans.Keys[0] == "up" || ans.Keys[0] == "down") && ans.Keys[1] == "enter" {
+			reply.Move, reply.Keys = keys[:len(keys)-1], keys[len(keys)-1:]
 		}
 		return reply, nil
 	}

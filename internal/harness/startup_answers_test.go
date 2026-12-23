@@ -40,7 +40,7 @@ Antigravity CLI requires permission to read, edit, and execute files here.
   Yes, I trust this folder
 > No, exit
   ↑/↓ Navigate · enter Confirm
-                   auto · Gemini Neon · high`, `"\x1b[B\r"`, `"\r"`},
+                   auto · Gemini Neon · high`, `"\x1b[A\r"`, `"\r"`},
 		{"claude on no", "claude-code", `────────────────────────────────────
  Trust this repository?
  /home/u/src/app
@@ -101,7 +101,7 @@ func TestAddingAFolderIsForThePerson(t *testing.T) {
 	reg := bundledRegistry(t)
 	for _, c := range []struct{ rows, approve, deny string }{
 		{" ❯ No, start without it\n   Yes, add it\n", `"\x1b[B\r"`, `"\r"`},
-		{"   No, start without it\n ❯ Yes, add it\n", `"\r"`, `"\x1b[B\r"`},
+		{"   No, start without it\n ❯ Yes, add it\n", `"\r"`, `"\x1b[A\r"`},
 	} {
 		p := screenPrompt(t, reg, "claude-code", strings.Split(head+c.rows+" enter to confirm · esc to exit", "\n"))
 		if p.Asks != "" || p.FolderTrust || p.Kind != PromptKindApproval {
