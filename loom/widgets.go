@@ -594,6 +594,9 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	} else if s.hovered(b) {
 		state |= token.Hover
 	}
+	if !w.disabled && s.view.Focus == b.key {
+		state |= token.Focused
+	}
 	n := kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
 	f.Restore(prev)
 	if ink := s.pal.cell(RolePill); w.primary && s.pal.exact && state&token.Disabled == 0 && !ink.IsDefault() {

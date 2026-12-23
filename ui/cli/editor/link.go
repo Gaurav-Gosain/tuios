@@ -347,7 +347,7 @@ func (e *Editor) settleLinks() error {
 func ownRows(d *edit.Doc, ptr string) error {
 	var todo []string
 	d.Root().At(ptr).Walk(func(n *tml.Node, rel string) bool {
-		if attr := rowsAttr(n); attr != "" && stateKey(n.AttrString(attr)) != "" {
+		if attr := rowsAttr(n); attr != "" && stateKey(n.AttrString(attr)) != "" && !slices.Contains(keptKeys(d.Root()), stateKey(n.AttrString(attr))) {
 			todo = append(todo, ptr+rel)
 		}
 		return true

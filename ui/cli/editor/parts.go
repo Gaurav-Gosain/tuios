@@ -12,6 +12,7 @@ type part struct {
 	kind string
 	mini string
 	tml  string
+	list string
 }
 
 const week = `[{"day":"Mon","value":3,"_sample":true},{"day":"Tue","value":5,"_sample":true},{"day":"Wed","value":4,"_sample":true},{"day":"Thu","value":7,"_sample":true},{"day":"Fri","value":6,"_sample":true}]`
@@ -19,21 +20,23 @@ const week = `[{"day":"Mon","value":3,"_sample":true},{"day":"Tue","value":5,"_s
 const hills = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAMAgMAAAAFXpXmAAAADFBMVEV8yP//4Ho/rnRWxIyRzGuKAAAANElEQVR42mNgwACi2CgQ4P8DIhv+/z/AwMWw+v//DwyrGFbt//+fC0gBuauA1Kr1r1atAgCUARXZA3mTdQAAAABJRU5ErkJggg=="
 
 var parts = []part{
-	{"Number", "stat", "12", `<card title="Number" role="error"><stat id="sample-1" label="" value="128" role="error"/></card>`},
-	{"Bars", "bar", "▃▆", `<card title="Bars" role="warning"><bar h="fill" x="day" y="value" role="warning" data='` + week + `'/></card>`},
-	{"Ring", "pie", "◕", `<card title="Ring" role="success"><pie style="donut" h="fill" label="name" v="value" data='[{"name":"Done","value":7,"_sample":true},{"name":"To do","value":3,"_sample":true}]'/></card>`},
-	{"List", "list", "≡", `<card title="List" role="series5"><list items='[{"text":"Milk","_sample":true},{"text":"Bread","_sample":true},{"text":"Apples","_sample":true}]'><text><c role="success">●</c> {item.text}</text></list></card>`},
-	{"Table", "table", "┼┼", `<card title="Table" role="info"><table rows='[{"name":"Ana","score":12,"_sample":true},{"name":"Ben","score":9,"_sample":true},{"name":"Caro","score":7,"_sample":true}]'><column field="name" title="Name" w="fill"/><column field="score" title="Score" align="right"/></table></card>`},
-	{"Button", "button", "Go", `<button kind="primary">Go</button>`},
-	{"Switch", "toggle", "◉", `<toggle name="switch" label="Lights" value="true"/>`},
-	{"Words", "text", "Aa", `<text>Hello!</text>`},
-	{"Picture", "image", "▟▙", `<card title="Picture" role="info"><image id="sample-1" alt="A picture" h="fill" src="` + hills + `"/></card>`},
-	{"Level", "gauge", "━╸", `<card title="Level" role="series5"><gauge id="sample-1" value="60" max="100" role="series5"/></card>`},
+	{"Number", "stat", "12", `<card title="Number" role="error"><stat id="sample-1" label="" value="128" role="error"/></card>`, ""},
+	{"Bars", "bar", "▃▆", `<card title="Bars" role="warning"><bar h="fill" x="day" y="value" role="warning" data='` + week + `'/></card>`, ""},
+	{"Ring", "pie", "◕", `<card title="Ring" role="success"><pie style="donut" h="fill" label="name" v="value" data='[{"name":"Done","value":7,"_sample":true},{"name":"To do","value":3,"_sample":true}]'/></card>`, ""},
+	{"List", "list", "≡", `<card title="List" role="series5"><list items='[{"text":"Milk","_sample":true},{"text":"Bread","_sample":true},{"text":"Apples","_sample":true}]'><text><c role="success">●</c> {item.text}</text></list></card>`, ""},
+	{"Table", "table", "┼┼", `<card title="Table" role="info"><table rows='[{"name":"Ana","score":12,"_sample":true},{"name":"Ben","score":9,"_sample":true},{"name":"Caro","score":7,"_sample":true}]'><column field="name" title="Name" w="fill"/><column field="score" title="Score" align="right"/></table></card>`, ""},
+	{"Button", "button", "Go", `<button kind="primary">Go</button>`, ""},
+	{"Switch", "toggle", "◉", `<toggle name="switch" label="Lights" value="true"/>`, ""},
+	{"Checkbox", "checkbox", "✓", `<checkbox name="switch" label="Done"/>`, ""},
+	{"Text box", "input", "I▏", `<card title="To do" role="success"><form on-submit="add('state.todo', 'text', form.todo); set('state.todo_new', '')"><row gap="2" align="center"><input name="todo" bind="state.todo_new" placeholder="Type, then Enter" w="fill"/><button submit="true" kind="primary">Add</button></row></form><list items="state.todo"><checkbox name="done" label="{item.text}" bind="item.done"/></list><spacer h="1"/><button on-press="remove('state.todo', 'done')">Remove ticked</button></card>`, "todo"},
+	{"Words", "text", "Aa", `<text>Hello!</text>`, ""},
+	{"Picture", "image", "▟▙", `<card title="Picture" role="info"><image id="sample-1" alt="A picture" h="fill" src="` + hills + `"/></card>`, ""},
+	{"Level", "gauge", "━╸", `<card title="Level" role="series5"><gauge id="sample-1" value="60" max="100" role="series5"/></card>`, ""},
 }
 
 var words = map[string]string{
 	"stat": "Number", "bar": "Bars", "line": "Lines", "area": "Hills", "pie": "Ring", "gauge": "Level", "progress": "Level",
-	"list": "List", "kv": "List", "table": "Table", "button": "Button", "toggle": "Switch", "checkbox": "Switch",
+	"list": "List", "kv": "List", "table": "Table", "button": "Button", "toggle": "Switch", "checkbox": "Checkbox",
 	"text": "Words", "heading": "Title", "image": "Picture", "sparkline": "Little bars", "card": "Box", "input": "Text box",
 	"textarea": "Text box", "select": "Choices", "radio": "Choices", "badge": "Label", "alert": "Note", "row": "Row", "col": "Column",
 	"grid": "Grid", "tabs": "Tabs", "markdown": "Page of words", "code": "Code", "spacer": "Space",
@@ -55,7 +58,7 @@ func tileOf(kind string) string {
 	switch w {
 	case "Lines", "Hills", "Little bars":
 		return "Bars"
-	case "Title", "Label", "Note", "Code", "Page of words", "Text box":
+	case "Title", "Label", "Note", "Code", "Page of words":
 		return "Words"
 	case "Choices":
 		return "Button"

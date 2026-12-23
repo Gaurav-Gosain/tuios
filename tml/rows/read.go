@@ -56,7 +56,7 @@ func ParseHeader(text string, hasHeader bool) (*Table, error) { return parse(tex
 
 func parse(text string, header *bool) (*Table, error) {
 	if len(text) > MaxBytes {
-		return nil, fmt.Errorf("the table exceeds %d bytes. Use a smaller table", MaxBytes)
+		return nil, fmt.Errorf("the table is larger than %d MB. Use a smaller table", MaxBytes>>20)
 	}
 	if isExcel(text) {
 		records, err := excel(text)
@@ -71,7 +71,7 @@ func parse(text string, header *bool) (*Table, error) {
 	}
 	text = strings.TrimPrefix(text, "\ufeff")
 	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
-		return nil, errors.New("the table contains invalid text. Save it as UTF-8 CSV")
+		return nil, errors.New("the table contains letters that do not open. In your spreadsheet, save it as an Excel file")
 	}
 	if !strings.Contains(text, "\n") {
 		text = strings.ReplaceAll(text, "\r", "\n")

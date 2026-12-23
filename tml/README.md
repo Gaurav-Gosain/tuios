@@ -152,6 +152,10 @@ The rules that hold in both:
 - `id` names a node for patches, focus and events. `key` keeps identity in
   repeated children.
 - `each="state.items" as="item"` repeats a node once per array element.
+- `bind` of a field takes a state path, or a path into the row of a list, such
+  as `bind="item.done"`.
+- `keep="todo"` on the `tml` root names state keys that `tuios tml run` and a
+  built app save between two runs.
 - `if="expr"` drops a node when false. `show="expr"` hides it and keeps its
   space.
 - A data attribute such as `rows`, `data`, `values`, `items` or `options`
@@ -193,7 +197,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
-| `tml` | The document root. | `accent` `on-key` `state` `title` **`version`** | block components |
+| `tml` | The document root. | `accent` `keep` `on-key` `state` `title` **`version`** | block components |
 
 #### Layout
 
@@ -385,6 +389,8 @@ calls separated by `;`.
 | `tally('path', 'label', 'value', n)` | Locally | Adds n to the row for now. It reads labels such as `10 am`, `14:00`, `Mon` or `22 Dec`, and adds the row when it is missing. |
 | `tally('path', 'label', 'value', n, 'Tea')` | Locally | Adds n to the row with that label. |
 | `say(expr)` | Locally | Shows a message over the document for a few seconds. |
+| `add('path', 'field', expr)` | Locally | Adds a row to the list, with the value in that field. It ignores empty text. |
+| `remove('path', 'field')` | Locally | Removes each row of the list where that field is true. |
 | `tab('id')` | Locally | Opens a tab. With `tabs value="state.tab"` it writes the state. |
 | `sort('field')`, `sort('table', 'field')` | Locally | Sorts a table. The same field again flips the order. |
 | `filter('id', expr)` | Locally | Filters a table or a list. |

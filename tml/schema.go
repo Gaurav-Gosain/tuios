@@ -150,7 +150,7 @@ func attrSchema(spec AttrSpec) map[string]any {
 			map[string]any{"type": "array"},
 		}}, spec)
 	case TPath:
-		return withBinding(str(`^state(\.[A-Za-z_][A-Za-z0-9_]*|\[[0-9]+\])+$`), spec)
+		return withBinding(str(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[[0-9]+\])+$`), spec)
 	case TDuration:
 		return withBinding(str(`^[0-9]+(ms|s|m|h)$`), spec)
 	case THref:

@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -55,7 +56,15 @@ func put(d *edit.Doc, p part, s slot) (string, error) {
 		if err != nil {
 			return err
 		}
-		if at, err = d.Insert(parent, s.index, named(d.Root(), p.tml)); err != nil {
+		text := p.tml
+		if p.list != "" {
+			key, err := newKept(d, p.list, json.RawMessage("[]"))
+			if err != nil {
+				return err
+			}
+			text = strings.ReplaceAll(text, p.list, key)
+		}
+		if at, err = d.Insert(parent, s.index, named(d.Root(), text)); err != nil {
 			return err
 		}
 		return settle(d, at)
@@ -202,6 +211,9 @@ func double(d *edit.Doc, ptr string) (string, error) {
 		}
 		var err error
 		if at, err = d.Duplicate(ptr); err != nil {
+			return err
+		}
+		if err := ownKept(d, at); err != nil {
 			return err
 		}
 		if err := ownRows(d, at); err != nil {

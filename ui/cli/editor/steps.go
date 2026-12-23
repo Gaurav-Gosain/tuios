@@ -34,6 +34,7 @@ var stepForms = []struct {
 	{"say", regexp.MustCompile(`^say\(` + quotedText + `\)$`)},
 	{"fresh", regexp.MustCompile(`^refresh\('state\.(\w+)'\)$`)},
 	{"web", regexp.MustCompile(`^open\('(https://[^'\\]+)'\)$`)},
+	{"take", regexp.MustCompile(`^remove\('state\.(\w+)', ` + quotedText + `\)$`)},
 	{"run", regexp.MustCompile(`^run\('state\.(\w+)', ` + quotedText + `\)$`)},
 	{"close", regexp.MustCompile(`^close\(\)$`)},
 }

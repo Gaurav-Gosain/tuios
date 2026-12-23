@@ -122,7 +122,7 @@ func (m *makeApp) hints() []string {
 	if m.app == nil {
 		return []string{"Esc", "to go on building"}
 	}
-	keys := []string{"Open it now", "to use it"}
+	keys := []string{"Arrows", "to look", "Enter", "to press it"}
 	if len(m.made()) > 0 {
 		keys = append(keys, "Change", "to put your own number in")
 	}
@@ -297,10 +297,7 @@ func (m *makeApp) drawPane() {
 
 func (m *makeApp) hit(r cell.Rect, do func()) {
 	if len(m.acts) == m.at {
-		for x := r.X; x < r.X+r.W; x++ {
-			m.e.shade(x, r.Y, token.Mix(m.e.p.h.bg, m.e.p.h.ink, 0.3), false)
-		}
-		m.e.p.over(max(r.X-1, 0), r.Y, "›", m.e.p.h.green, m.e.p.h.bg, true)
+		m.e.p.mark(r, m.e.p.h.ink, m.e.p.h.bg)
 	}
 	m.e.hit(r, "make", -1, do)
 	m.acts = append(m.acts, do)
@@ -483,7 +480,7 @@ func (m *makeApp) lines(items int) []makeLine {
 	})
 	if m.app != nil {
 		add(1, func(y int) {
-			s, link := "For a terminal: ", "Copy command"
+			s, link := "To start it in a terminal: ", "Copy the command"
 			if !wide {
 				s = ""
 			}
@@ -509,7 +506,7 @@ func (m *makeApp) madeUp(out *[]makeLine, items, x, w int) {
 	add := func(space int, draw func(y int)) { *out = append(*out, makeLine{space, draw}) }
 	list := m.made()
 	if len(list) == 0 {
-		add(3, func(y int) { p.text(x, y, cut("All the numbers are yours", w), h.ink, true) })
+		add(3, func(y int) { p.text(x, y, "The numbers are yours", h.ink, true) })
 		return
 	}
 	add(3, func(y int) { p.text(x, y, "Still made up", h.readable(h.yellow, h.bg), true) })

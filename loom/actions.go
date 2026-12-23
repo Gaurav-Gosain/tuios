@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,6 +138,22 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 				return res, err
 			}
 			res.Changed = append(res.Changed, ch...)
+		case "add":
+			v, err := evalArg(a, 2)
+			if err != nil {
+				return res, err
+			}
+			ch, err := addRow(store, a.Literal(0), a.Literal(1), v)
+			if err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, ch...)
+		case "remove":
+			ch, err := removeRows(store, a.Literal(0), a.Literal(1))
+			if err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, ch...)
 		case "tally":
 			ch, err := tally(store, a, env.Now, func(i int) (any, error) { return evalArg(a, i) })
 			if err != nil {
@@ -241,6 +258,48 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 		}
 	}
 	return res, nil
+}
+
+func rowsAt(store *tml.Store, path string) (string, []any, error) {
+	ptr, err := tml.PathPointer(path)
+	if err != nil {
+		return "", nil, err
+	}
+	rows, _ := store.Get(ptr).([]any)
+	return ptr, rows, nil
+}
+
+func addRow(store *tml.Store, path, field string, v any) ([]string, error) {
+	if s, ok := v.(string); ok {
+		v = strings.TrimSpace(s)
+	}
+	if v == nil || v == "" {
+		return nil, nil
+	}
+	ptr, rows, err := rowsAt(store, path)
+	if err != nil {
+		return nil, err
+	}
+	row := map[string]any{field: v}
+	if rows == nil {
+		return store.SetAt(ptr, []any{row})
+	}
+	return store.SetAt(ptr+"/-", row)
+}
+
+func removeRows(store *tml.Store, path, field string) ([]string, error) {
+	ptr, rows, err := rowsAt(store, path)
+	if err != nil {
+		return nil, err
+	}
+	left := slices.DeleteFunc(slices.Clone(rows), func(r any) bool {
+		m, _ := r.(map[string]any)
+		return tml.Truthy(m[field])
+	})
+	if len(left) == len(rows) {
+		return nil, nil
+	}
+	return store.SetAt(ptr, left)
 }
 
 func tally(store *tml.Store, a tml.Action, clock func() time.Time, arg func(int) (any, error)) ([]string, error) {

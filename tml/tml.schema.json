@@ -2765,7 +2765,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -3747,7 +3747,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -4034,7 +4034,7 @@
         },
         "bind": {
           "description": "The state path the output goes to.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "cmd": {
@@ -4266,7 +4266,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -6957,7 +6957,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -9364,7 +9364,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -9684,7 +9684,7 @@
         },
         "bind": {
           "description": "A state path that holds the current page.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -10425,7 +10425,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -11412,7 +11412,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -11688,7 +11688,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -14458,7 +14458,7 @@
         },
         "value": {
           "description": "A state path that holds the open tab's id.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "w": {
@@ -14498,7 +14498,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -15027,7 +15027,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -15407,6 +15407,10 @@
           "description": "Drops the node when false.",
           "type": "string"
         },
+        "keep": {
+          "description": "The state keys that a program saves when they change and reads at the next start, such as todo or todo,done.",
+          "type": "string"
+        },
         "key": {
           "anyOf": [
             {
@@ -15781,7 +15785,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {
@@ -16044,7 +16048,7 @@
         },
         "bind": {
           "description": "A state path the field reads and writes.",
-          "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
         },
         "collapse": {

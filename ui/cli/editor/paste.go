@@ -763,7 +763,8 @@ func (l *pasted) draw() {
 	y++
 	sheet := l.sheetWide()
 	many := len(l.t.Columns) > 2
-	if sheet && r.H >= 26 && len(l.asks) > 0 {
+	below := l.words(w)
+	if sheet && len(l.asks) > 0 {
 		s := "Row " + grouped(l.r+1) + " is the example"
 		if len(s)+6 <= w {
 			s += " here"
@@ -777,7 +778,6 @@ func (l *pasted) draw() {
 	if narrow && gap == 0 {
 		buttons = 2
 	}
-	below := l.words(w)
 	if many {
 		for i := range l.asks {
 			if y+2 > last-buttons {
@@ -810,6 +810,9 @@ func (l *pasted) draw() {
 	}
 	if !sheet {
 		area := cell.Rect{X: x, Y: y, W: w, H: last - buttons - len(below) - 1 - gap - y}
+		if gap == 0 && !narrow {
+			area.H--
+		}
 		if step := 1; area.H >= 3 {
 			area.H = min(area.H, 1+k*step)
 			l.sheet(area)
@@ -831,6 +834,9 @@ func (l *pasted) draw() {
 			p.text(x, y, b.text, b.ink, b.bold)
 			y++
 		}
+	}
+	if gap == 0 && y < last-buttons+1 {
+		gap = 1
 	}
 	l.buttons(x, last, w, narrow, gap)
 }
@@ -998,7 +1004,7 @@ func (l *pasted) sheet(r cell.Rect) {
 		between = 1
 	}
 	wide := r.W - gut
-	n := min(len(l.t.Columns), max((wide+between)/(11+between), 1))
+	n := min(len(l.t.Columns), max((wide+between)/(min(11, r.W/3)+between), 1))
 	l.wide = n
 	l.left = max(min(l.left, len(l.t.Columns)-n), 0)
 	for i := range min(l.room, count) {
@@ -1062,7 +1068,7 @@ func (l *pasted) sheet(r cell.Rect) {
 			default:
 				p.over(x, box.Y, lpad(cut(v, w-3)+"  ", w), ink, bg, bold)
 			}
-			e.hit(box, "side", -1, func() { l.click(row, c, box) })
+			e.hit(box, "side", -2, func() { l.click(row, c, box) })
 		}
 	}
 }

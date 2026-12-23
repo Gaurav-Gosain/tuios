@@ -131,7 +131,15 @@ func (s *Store) Set(path string, value any) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	toks, _ := splitPointer(ptr)
+	return s.SetAt(ptr, value)
+}
+
+// SetAt is Set with a JSON Pointer in place of the state path.
+func (s *Store) SetAt(ptr string, value any) ([]string, error) {
+	toks, err := splitPointer(ptr)
+	if err != nil {
+		return nil, err
+	}
 	var ops []Op
 	cur := any(s.root)
 	for i := 0; i < len(toks)-1; i++ {
@@ -145,7 +153,7 @@ func (s *Store) Set(path string, value any) ([]string, error) {
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
-		return nil, fmt.Errorf("set %s: %v", path, err)
+		return nil, fmt.Errorf("set %s: %v", ptr, err)
 	}
 	ops = append(ops, Op{Op: "add", Path: ptr, Value: raw})
 	return s.Apply(ops)

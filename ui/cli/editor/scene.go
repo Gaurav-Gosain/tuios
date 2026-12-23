@@ -87,6 +87,9 @@ func content(root *tml.Node, ptr string) string {
 	n := root.At(ptr)
 	for n != nil && (n.Type == "card" || n.Type == "row") {
 		kids := seen(n)
+		if i := takesTyping(n); n.Type == "card" && i >= 0 {
+			return childPtr(ptr, i)
+		}
 		if len(kids) == 0 || n.Type == "card" && len(kids) > 1 {
 			break
 		}

@@ -29,13 +29,16 @@ type fieldWidget struct {
 	snug                            bool
 }
 
-const fieldLabelW = 14
+const (
+	fieldLabelW = 14
+	minField    = 24
+)
 
 func (s *Surface) buildField(b *box, vars map[string]any) widget {
 	n := b.src
 	w := &fieldWidget{kind: n.Type, label: s.str(n, "label", vars), placeholder: s.str(n, "placeholder", vars),
 		disabled: s.flag(n, "disabled", vars, false), rows: s.count(n, "rows", vars, 3, 1, 100)}
-	w.vkey, w.vbind = b.base, n.AttrString("bind")
+	w.vkey, w.vbind = b.base, b.scope.place(n.AttrString("bind"))
 	w.key, w.bind = w.vkey, w.vbind
 	if w.kind == "tags" || w.kind == "combobox" {
 		w.key, w.bind = w.vkey+"#typed", ""
@@ -112,9 +115,7 @@ func (s *Surface) buildField(b *box, vars map[string]any) widget {
 func (s *Surface) fieldValue(n *tml.Node, key, bind string, vars map[string]any) any {
 	var v any
 	if bind != "" {
-		if ptr, err := tml.PathPointer(bind); err == nil {
-			v = s.store.Get(ptr)
-		}
+		v = s.store.Get(bind)
 	} else if t, ok := s.view.Text[key]; ok {
 		v = t
 	}
@@ -154,6 +155,10 @@ func (w *fieldWidget) labelW(maxW int) int {
 	return min(fieldLabelW, maxW/2)
 }
 
+func (w *fieldWidget) labelLines(maxW int) []line {
+	return wrap([]span{{text: w.label}}, max(maxW-2, 1), wrapWord)
+}
+
 func (w *fieldWidget) radio() *kit.RadioGroup {
 	g := &kit.RadioGroup{Value: slices.Index(w.options, w.choice), Disabled: w.disabled, Row: w.row}
 	for _, o := range w.options {
@@ -166,6 +171,8 @@ func (w *fieldWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
 	switch {
 	case w.snug:
 		return min(width(w.label)+7, maxW), 1
+	case w.kind == "checkbox":
+		return maxW, len(w.labelLines(maxW))
 	case w.kind == "textarea":
 		return maxW, w.rows + 2
 	case w.kind == "radio":
@@ -205,8 +212,30 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		st |= token.Hover
 	}
 	x, y := r.Min.X, r.Min.Y
+	if focused && s.view.Focus == b.key && (w.kind == "checkbox" || w.kind == "toggle") {
+		bg := f.Buf.Tab.StyleOf(f.Style(ui.TextSelection, token.Selected|token.Focused)).Bg
+		defer func() {
+			for i := x; i < min(x+max(width(w.label), 2)+2, r.Max.X); i++ {
+				at := f.Buf.At(i, r.Min.Y)
+				look := f.Buf.Tab.StyleOf(at.Style)
+				look.Bg = bg
+				at.Style = f.Buf.Tab.Style(look)
+				f.Buf.Set(i, r.Min.Y, at)
+			}
+		}()
+	}
 	if w.kind == "checkbox" {
-		kit.Checkbox(f, x, y, w.label, w.on, st)
+		for i, l := range w.labelLines(r.Dx()) {
+			text := ""
+			if len(l) > 0 {
+				text = l[0].text
+			}
+			if i == 0 {
+				kit.Checkbox(f, x, y, text, w.on, st)
+				continue
+			}
+			f.Text(x+2, y+i, text, f.Style(ui.TextInk, st), r.Dx()-2)
+		}
 		return
 	}
 	if w.well() {

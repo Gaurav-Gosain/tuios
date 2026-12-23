@@ -412,7 +412,7 @@ func TestBarAndPlaceForParts(t *testing.T) {
 			if x, n := h.Frame.Spills(); n > 0 {
 				t.Errorf("%v %s: %d cells spill, first %v", size, u.ptr, n, x)
 			}
-			for _, b := range e.bar {
+			for _, b := range e.targets[e.barFrom:] {
 				if b.r.X+b.r.W > e.geo.pane.X+e.geo.pane.W {
 					t.Errorf("%v %s: %s is outside", size, u.ptr, b.id)
 				}

@@ -316,6 +316,9 @@ func (s *Surface) rowLines(kids []*box, gap, inner int) [][]*box {
 		if k.kind == "spacer" {
 			return 0
 		}
+		if f, ok := k.w.(*fieldWidget); ok && f.well() && k.width.kind == sizeFill {
+			return min(minField, inner)
+		}
 		w, _ := s.measure(k, inner)
 		return w
 	}

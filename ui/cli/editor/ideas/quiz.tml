@@ -6,7 +6,7 @@
       <spacer/>
       <text role="dim">Question 1 of 5</text>
     </row>
-    <card title="Question" role="series5">
+    <card title="Question" role="series5" min-h="7">
       <col gap="1" pad="1 0">
         <heading>Which planet has the most moons?</heading>
         <row gap="2">
@@ -20,10 +20,10 @@
     </card>
     <row gap="2">
       <card title="Scores" role="info" w="fill">
-        <bar h="9" x="team" y="points" role="info" data='[{"team":"Owls","points":9,"_sample":true},{"team":"Foxes","points":12,"_sample":true},{"team":"Bears","points":7,"_sample":true},{"team":"Frogs","points":10,"_sample":true}]'/>
+        <bar h="9" x="team" y="points" role="info" data='[{"team":"Owls","points":5,"_sample":true},{"team":"Foxes","points":12,"_sample":true},{"team":"Frogs","points":9,"_sample":true}]'/>
       </card>
       <card title="Teams" role="success" w="fill">
-        <table rows='[{"team":"Foxes","players":4,"_sample":true},{"team":"Frogs","players":3,"_sample":true},{"team":"Owls","players":5,"_sample":true},{"team":"Bears","players":4,"_sample":true}]'>
+        <table rows='[{"team":"Foxes","players":4,"_sample":true},{"team":"Frogs","players":3,"_sample":true},{"team":"Owls","players":5,"_sample":true}]'>
           <column field="team" title="Team" w="fill"/>
           <column field="players" title="Players" align="right"/>
         </table>

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ var looksOnly = map[string]bool{"version": true, "role": true, "h": true, "w": t
 	"align": true, "justify": true, "kind": true, "cols": true, "grow": true, "wrap": true, "enter": true, "exit": true, "stagger": true, "dir": true, "donut": true,
 	"state": true, "bind": true, "bold": true, "fg": true, "graphics": true, "collapse": true, "sort": true, "submit": true}
 
+var ownNames = regexp.MustCompile(`^(todo(_?\d+)?|text|done)$`)
+
 func insideOf(src []byte) ([]string, error) {
 	limits := tml.PersonLimits()
 	root, err := tml.ParseXML(src, &tml.ParseOptions{Limits: &limits})
@@ -24,7 +27,7 @@ func insideOf(src []byte) ([]string, error) {
 	}
 	var out []string
 	add := func(s string) {
-		if s = strings.Join(strings.Fields(tml.Sanitize(s)), " "); s != "" && !slices.Contains(out, s) {
+		if s = strings.Join(strings.Fields(tml.Sanitize(s)), " "); s != "" && !ownNames.MatchString(s) && !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
@@ -54,7 +57,7 @@ func insideOf(src []byte) ([]string, error) {
 		}
 		if len(list) > 0 && !slices.ContainsFunc(list, func(r record) bool { return !r.sample() }) {
 			names := slices.DeleteFunc(slices.Clone(list[0].keys), func(s string) bool { return s == sampleKey })
-			add(strconv.Itoa(len(list)) + " sample rows with " + strings.Join(names, ", "))
+			add(strconv.Itoa(len(list)) + " rows of made-up samples")
 			for _, r := range list {
 				for _, k := range names {
 					if s := shown(r.vals[k]); !isNumber(r.vals[k]) && !slices.Contains(sampleNames[:], s) {
@@ -70,7 +73,7 @@ func insideOf(src []byte) ([]string, error) {
 				continue
 			}
 			if i == 0 {
-				add(strings.Join(r.keys, ", "))
+				add("Rows with these names: " + strings.Join(r.keys, ", "))
 			}
 			cells := make([]string, 0, len(r.keys))
 			for _, k := range r.keys {
@@ -103,8 +106,10 @@ func insideOf(src []byte) ([]string, error) {
 	})
 	st := stateOf(root)
 	for _, k := range st.keys {
-		if !rows(st.vals[k]) && len(st.vals[k]) > 2 || isNumber(st.vals[k]) {
-			add(k + ": " + shown(st.vals[k]))
+		if isNumber(st.vals[k]) {
+			add("The number " + shown(st.vals[k]))
+		} else if !rows(st.vals[k]) && len(st.vals[k]) > 2 {
+			add(shown(st.vals[k]))
 		}
 	}
 	return out, nil

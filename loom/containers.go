@@ -335,12 +335,13 @@ func (s *Surface) buildList(b *box, vars map[string]any) widget {
 	if alias == "" {
 		alias = "item"
 	}
+	rows := b.scope.place(n.AttrString("items"))
 	for i, it := range w.items {
 		if !s.exp.Take(1) {
 			w.items = w.items[:i]
 			break
 		}
-		g := &box{kind: listItem, src: n, ptr: b.ptr, key: b.key + "#" + strconv.Itoa(i), base: b.base, parent: b, scope: b.scope.with(alias, it, i), dirty: true}
+		g := &box{kind: listItem, src: n, ptr: b.ptr, key: b.key + "#" + strconv.Itoa(i), base: b.base, parent: b, scope: b.scope.row(alias, it, i, rows), dirty: true}
 		g.kids = s.buildChildren(n, b.ptr, g.scope, g)
 		b.kids = append(b.kids, g)
 	}

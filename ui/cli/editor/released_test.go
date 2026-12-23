@@ -77,6 +77,9 @@ func stagesOf(t *testing.T, i int) []stage {
 		break
 	}
 	for k := range parts {
+		if parts[k].list != "" {
+			continue
+		}
 		e.carry(k, "")
 		h.Press("enter")
 	}

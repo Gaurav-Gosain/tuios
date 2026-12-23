@@ -23,25 +23,24 @@ func (s *Surface) build(n *tml.Node, ptr string, sc *scope, parent *box) []*box 
 	if n.Type == "data" {
 		return nil
 	}
-	each, ok := n.Attr("each")
-	if !ok {
+	if _, ok := n.Attr("each"); !ok {
 		if b := s.buildOne(n, ptr, sc, parent); b != nil {
 			return []*box{b}
 		}
 		return nil
 	}
-	_ = each
 	elems := s.data(n, "each", s.vars(sc))
 	alias := n.AttrString("as")
 	if alias == "" {
 		alias = "item"
 	}
+	rows := sc.place(n.AttrString("each"))
 	var out []*box
 	for i, el := range elems {
 		if !s.exp.Take(1) {
 			break
 		}
-		copyScope := sc.with(alias, el, i)
+		copyScope := sc.row(alias, el, i, rows)
 		if n.Type != "table" {
 			if k := s.str(n, "key", s.vars(copyScope)); k != "" {
 				copyScope.ident = "k" + k
@@ -109,6 +108,9 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 			b.pad = parsePad(a.Value.Text())
 			if n.Type == "row" && s.app() && s.h < lowPage {
 				b.pad[2] = 0
+			}
+			if n.Type == "col" && s.app() && s.h < lowPage && b.parent != nil && b.parent.kind == "card" {
+				b.pad[0], b.pad[2] = 0, 0
 			}
 		case "gap":
 			b.gap = s.count(n, "gap", vars, 0, 0, 100)

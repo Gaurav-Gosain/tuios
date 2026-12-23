@@ -7459,8 +7459,9 @@ tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64
 ./dashboard --no-commands
 ```
 
-The app asks you before it runs a command, reads a file or opens a page for the first time.
-It asks again when the command changes.
+An app that you make on this computer runs its commands without a question.
+An app from another person asks you before it runs a command, reads a file or opens a page.
+Your yes counts until the app closes. The app asks again at the next start.
 The app lists data commands and run actions with `--commands`.
 Use `--no-commands` to look at an app without its commands.
 Use `--allow-commands` only for an app that you trust. It runs each command without a question.
@@ -7517,10 +7518,10 @@ the problems when the document is not valid. It needs no daemon.
 `tml run` runs a TML file as an app on the whole screen of this terminal. It
 needs no daemon, so it works in any terminal and over SSH. A `data` element
 fills the state from a command, and a `run` action runs a command when the
-person presses a button. The app asks you before it runs a program, reads a file
-or opens a web page for the first time. It shows the whole command or address.
-It remembers a yes for this file, and asks again when the command changes. A
-program that you typed or a file that you picked in `tml edit` needs no question.
+person presses a button. An app that you make on this computer runs its commands
+without a question. An app from another person asks you before it runs a program,
+reads a file or opens a web page. It shows the whole command or address. Your yes
+counts until the app closes. The app asks again at the next start.
 `--no-commands` shows a file without running its commands. `--allow-commands`
 runs the commands of a file you trust without a question. `tml show` never runs
 the commands of a document.
@@ -7537,6 +7538,14 @@ folder is read-only, it says so and can save the app in another folder. It never
 runs the commands of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
 with this id as an app, with a line around each card. An older tuios opens the
 file too, in the plain card style. `--theme` sets the colors of the editor.
+
+Each action has a key. `F4` goes through the buttons on the screen. `F5` tries the
+app. `F6` opens **Make my app**. The bottom line shows the keys that work now.
+
+A **Text box** part is a list that a person fills in the app, such as a to-do
+list. Each line has a checkbox. **Remove ticked** removes the lines with a tick.
+`tml run` and a built app save the lines on this computer and show them at the next
+start. The `keep` attribute of the root names the lists that the app saves.
 
 A **Picture** part shows a PNG or JPG file. The editor puts a small copy of the
 picture in the app file, so the app does not need the original. The picture shows

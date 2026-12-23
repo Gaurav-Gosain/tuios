@@ -44,7 +44,7 @@ func layout(w, h int, trying, panel, ask bool) geometry {
 		g.ask = cell.Rect{X: g.pad, Y: at, W: w - 2*g.pad, H: high}
 	}
 	listW := 18
-	g.tiles = w >= 120 && bottom-y >= 37
+	g.tiles = w >= 120 && bottom-y >= 38
 	if g.tiles {
 		listW, g.tileCols = 37, 2
 	} else if n := bottom - y - 2; n >= len(parts)*2+1 {
@@ -85,7 +85,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 	}
 	p := &e.p
 	p.begin(f, h)
-	e.targets, e.bar = e.targets[:0], e.bar[:0]
+	e.targets, e.barFrom = e.targets[:0], 0
 	p.fill(f.Rect())
 	if f.Buf.W < 40 || f.Buf.H < 12 {
 		p.center(0, f.Buf.H/2, f.Buf.W, "Make this window bigger", h.ink, true)
@@ -104,6 +104,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 		e.drawHints()
 		e.drawSide()
 		e.drawWish()
+		e.drawTour()
 		return
 	}
 	if e.geo.list.W > 0 && e.side == nil {
@@ -137,6 +138,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 	if e.hasWish() {
 		e.drawWish()
 	}
+	e.drawTour()
 	if e.menu != nil {
 		e.drawMenu()
 	}
@@ -221,7 +223,7 @@ func (e *Editor) drawList() {
 	for i, t := range parts {
 		hot := e.hot == i && e.drag == nil || e.drag != nil && e.drag.tile == i || e.focus == onList && e.listAt == i && e.drag == nil
 		if g.tiles {
-			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 1 + (i/2)*7, W: 16, H: 7}
+			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 1 + (i/2)*6, W: 16, H: 6}
 			p.tile(r, t.name, hot)
 			e.hit(r, "tile", i, nil)
 			continue
@@ -345,6 +347,9 @@ func (e *Editor) drawSelection() {
 	}
 	p, h := &e.p, e.p.h
 	r := e.onScreen(u.r)
+	if !u.framed {
+		r = e.inked(r)
+	}
 	x1, y1 := r.X+r.W-1, r.Y+r.H-1
 	if u.framed && r.W > 2 && r.H > 2 {
 		e.recolorCells(r, func(x, y int, c cell.Cell) (rune, token.RGB, bool) {
@@ -396,6 +401,21 @@ func (e *Editor) drawSelection() {
 		e.hit(cell.Rect{X: x1, Y: y1, W: 1, H: 1}, "corner", -1, nil)
 	}
 	e.drawBar(u, r)
+}
+
+func (e *Editor) inked(r cell.Rect) cell.Rect {
+	b, wide := e.p.f.Buf, 0
+	for y := max(r.Y, 0); y < min(r.Y+r.H, b.H); y++ {
+		for x := max(r.X, 0); x < min(r.X+r.W, b.W); x++ {
+			if c := b.At(x, y); c.Rune != 0 && c.Rune != ' ' {
+				wide = max(wide, x-r.X+max(int(c.Width), 1))
+			}
+		}
+	}
+	if wide > 0 {
+		r.W = min(wide, r.W)
+	}
+	return r
 }
 
 func (e *Editor) empty(r, but cell.Rect) bool {
@@ -461,37 +481,25 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	}
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
-	y := r.Y - 1
-	none := cell.Rect{}
-	if above := (cell.Rect{X: x, Y: y, W: w + 1, H: 1}); y > g.pane.Y && !e.empty(above, none) {
-		places := []cell.Rect{{X: x, Y: r.Y + r.H, W: w + 1, H: 1}}
-		if !u.framed {
-			places = []cell.Rect{{X: r.X + r.W + 1, Y: r.Y + r.H/2, W: w + 1, H: 1}, {X: r.X + r.W - w - 3, Y: r.Y + r.H/2, W: w + 1, H: 1}, places[0]}
-		}
-		for _, at := range places {
-			if e.empty(at, none) {
-				x, y = at.X, at.Y
-				break
-			}
-		}
+	y := g.pane.Y - 1
+	places := []cell.Rect{{X: x, Y: r.Y - 1}, {X: x, Y: r.Y + r.H}, {X: r.X + r.W + 3, Y: r.Y + r.H/2}}
+	if y <= g.top {
+		y = r.Y + r.H
+		places = append(places, cell.Rect{X: x, Y: r.Y - 2}, cell.Rect{X: x, Y: r.Y + r.H + 1})
 	}
-	if y <= g.pane.Y {
-		if y = r.Y + r.H; y >= g.pane.Y+g.pane.H-1 {
-			y = g.pane.Y + 1
+	for _, at := range places {
+		at.W, at.H = w+1, 1
+		if e.empty(at, cell.Rect{}) {
+			x, y = at.X, at.Y
+			break
 		}
 	}
 	p.fill(cell.Rect{X: x, Y: y, W: w + 1, H: 1})
+	e.barFrom = len(e.targets)
 	add := func(at, width int, id string, do func()) {
-		t := target{r: cell.Rect{X: at, Y: y, W: width, H: 1}, id: id, do: do, tile: -1}
-		e.targets = append(e.targets, t)
-		e.bar = append(e.bar, t)
+		e.hit(cell.Rect{X: at, Y: y, W: width, H: 1}, id, -1, do)
 	}
-	on := func(k int) bool { return e.focus == onBar && e.barAt == k }
-	bg := h.ink
-	if on(0) {
-		bg = h.green
-	}
-	k := p.pill(x, y, name, bg, h.bg)
+	k := p.pill(x, y, name, h.ink, h.bg)
 	at := x
 	if looks != nil {
 		add(x, k, "looks", func() { e.openLooks(u.in, looks, at, y+1) })
@@ -499,7 +507,7 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	x += k + 1
 	if do != nil {
 		bg, fg := token.Mix(h.bg, h.dim, 0.5), h.ink
-		if open || on(len(e.bar)) {
+		if open {
 			bg, fg = h.green, h.on
 		}
 		k := p.pill(x, y, " "+act+" ", bg, fg)
@@ -513,10 +521,6 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	if dots {
 		for i, c := range h.swatches() {
 			mark := p.dot()
-			if on(len(e.bar)) {
-				p.over(x-1, y, "‹", h.ink, h.bg, true)
-				p.over(x+1, y, "›", h.ink, h.bg, true)
-			}
 			p.set(x, y, mark, c)
 			role := swatchRoles[i]
 			add(x, 2, "color", func() { e.changed(recolor(e.doc, u.ptr, u.in, role)) })
@@ -525,11 +529,7 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	}
 	x++
 	for _, b := range links {
-		ink, bold := h.dim, false
-		if on(len(e.bar)) {
-			ink, bold = h.ink, true
-		}
-		p.text(x, y, b.name, ink, bold)
+		p.text(x, y, b.name, h.dim, false)
 		at := x
 		add(x, len(b.name), b.name, func() { b.do(at, y+1) })
 		x += len(b.name) + 3
@@ -652,7 +652,7 @@ func (e *Editor) drawGhost(d *drag) {
 }
 
 func (e *Editor) ghost(d *drag) cell.Rect {
-	r := cell.Rect{X: d.x - 15, Y: d.y - 5, W: 18, H: 7}
+	r := cell.Rect{X: d.x - 15, Y: d.y - 5, W: 18, H: 6}
 	r.X = min(max(r.X, 0), e.geo.w-r.W)
 	r.Y = min(max(r.Y, 0), e.geo.h-r.H)
 	return r
@@ -732,6 +732,8 @@ func (e *Editor) drawHints() {
 			e.command(e.opt.Command(), x, g.hint)
 			return
 		}
+	case e.tour.on:
+		keys = []string{"Arrows", "for the next button", "Enter", "to press it", "Esc", "to go back"}
 	case e.wish.look, e.hasWish() && (e.wish.on || e.wish.stop != nil && e.sel == "" && e.side == nil):
 		keys = e.wishHints()
 	case e.drag != nil && e.drag.keys:
@@ -751,16 +753,36 @@ func (e *Editor) drawHints() {
 		keys = []string{"Click", "to choose", "Esc", "to close"}
 	case e.side != nil:
 		keys = e.side.hints()
+		switch e.side.(type) {
+		case *makeApp, *whenPressed, *offer:
+		default:
+			keys = slices.Insert(slices.Clone(keys), 2, "F4", "for the buttons")
+		}
 	case e.focus == onList:
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
-	case e.focus == onBar:
-		keys = []string{"Arrows", "to look", "Enter", "to use it", "Esc", "to go back"}
 	case e.brokenPart():
 		keys = []string{"Pick file", "to show where it is now", "Try again", "to look once more", "Your app", "also looks every minute"}
 	default:
-		keys = []string{"Click", "a part to choose it", "Click again", "to type in it", "Drag", "to move it", "Ctrl+Z", "to undo", "F5", "to try it", "Ctrl+C", "to leave", "Tab", "for the keyboard", "F2", "for day or night"}
+		keys = e.mainHints()
 	}
 	e.keys(keys, x, g.hint)
+}
+
+func (e *Editor) mainHints() []string {
+	keys := []string{"Click", "a part to choose it", "Tab", "for the parts", "F4", "for the buttons", "F5", "to try it", "F6", "to make your app", "Ctrl+Z", "to undo", "Ctrl+C", "to leave", "F2", "for day or night"}
+	switch narrow := e.geo.w < 130; {
+	case e.sel != "" && narrow:
+		keys = []string{"Enter", "type", "F4", "buttons", "Space", "move", "Arrows", "look", "F5", "try it", "F6", "make it", "Ctrl+Z", "undo", "Ctrl+C", "leave"}
+	case e.sel != "":
+		keys = []string{"Enter", "to type in it", "F4", "for its buttons", "Space", "to move it", "Arrows", "to look around", "F5", "to try it", "F6", "to make your app", "Ctrl+Z", "to undo", "Ctrl+C", "to leave"}
+	case narrow:
+		keys = []string{"Tab", "parts", "F4", "buttons", "F5", "try it", "F6", "make it", "Ctrl+Z", "undo", "Ctrl+C", "leave", "F2", "day or night"}
+	}
+	if e.opt.Make == nil {
+		i := slices.Index(keys, "F6")
+		keys = slices.Delete(keys, i, i+2)
+	}
+	return keys
 }
 
 func (e *Editor) brokenPart() bool {

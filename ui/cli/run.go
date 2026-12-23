@@ -124,6 +124,7 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 	if doc.ID() == loom.AppID {
 		app.marks = &editor.Marks{Pick: true}
 	}
+	app.startKept(newKeeper(file, doc, s.State()))
 	app.startData(doc)
 	_ = host.Run(app.Draw, func(ev ui.Event) bool {
 		app.Update(ev)
@@ -168,7 +169,7 @@ func readTML(name string, stdin io.Reader) ([]byte, error) {
 	limit := int64(tml.PersonLimits().DocBytes)
 	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err == nil && int64(len(b)) > limit {
-		err = fmt.Errorf("the file is larger than %d bytes", limit)
+		err = fmt.Errorf("the file is larger than %d MB", limit>>20)
 	}
 	return b, err
 }
@@ -198,6 +199,7 @@ type tmlApp struct {
 	picker *editor.FilePicker
 	pickAt *dataSource
 	keep   func(was, name string) error
+	kept   *keeper
 	list   func(dir string) (editor.Folder, error)
 
 	mu      sync.Mutex
@@ -280,7 +282,13 @@ func (a *tmlApp) Update(ev ui.Event) ui.Action {
 		return did
 	}
 	if err != nil {
+		if a.marks != nil {
+			a.s.Say("This does not fit in your app. Remove something, then try again.")
+		}
 		return did
+	}
+	if len(res.Changed) > 0 {
+		a.saveKept()
 	}
 	for _, e := range res.Effects {
 		switch e.Action {
@@ -547,6 +555,31 @@ func (a *tmlApp) start(ptr string, argv []string) {
 		a.post(ptr+"_error", "")
 	}
 	a.post(ptr+"_running", false)
+}
+
+func (a *tmlApp) startKept(k *keeper) {
+	if k == nil {
+		return
+	}
+	a.kept = k
+	for key, v := range k.start() {
+		a.post("/"+key, v)
+	}
+	a.apply()
+}
+
+func (a *tmlApp) saveKept() {
+	if a.kept == nil {
+		return
+	}
+	news, err := a.kept.save(a.s.State())
+	if err != nil {
+		a.s.Say("Your last change is not saved. The disk is full or read-only.")
+		return
+	}
+	for key, v := range news {
+		a.post("/"+key, v)
+	}
 }
 
 func (a *tmlApp) post(ptr string, v any) {

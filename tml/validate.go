@@ -949,8 +949,8 @@ func (v *validator) dataAttr(a Attr, spec AttrSpec, path *ptrPath, sc scope) {
 		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path of names, such as state.items, not %q.", a.Name, text)}, a.Pos)
 		return
 	}
-	if spec.Type == TPath && root != "state" {
-		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path into the state, such as state.tab.", a.Name)}, a.Pos)
+	if spec.Type == TPath && root != "state" && (!sc.roots[root] || root == "view" || root == "form") {
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path into the state, such as state.tab, or into the row of a list, such as item.done.", a.Name)}, a.Pos)
 		return
 	}
 	v.expr(e, path, a.Name, a.Pos, sc)

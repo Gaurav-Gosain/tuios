@@ -209,7 +209,7 @@ var itemField = regexp.MustCompile(`\{item\.(\w+)\}`)
 func itemFields(n *tml.Node) []string {
 	var out []string
 	n.Walk(func(c *tml.Node, _ string) bool {
-		for _, m := range itemField.FindAllStringSubmatch(c.Text, -1) {
+		for _, m := range itemField.FindAllStringSubmatch(c.Text+c.AttrString("label"), -1) {
 			out = append(out, m[1])
 		}
 		return true
@@ -650,6 +650,8 @@ func (e *Editor) shade(x, y int, bg token.RGB, flip bool) {
 	st.Bg = b.Tab.StyleOf(e.p.pen(e.p.h.ink, bg, 0)).Bg
 	if flip {
 		st = b.Tab.StyleOf(e.p.pen(e.p.h.bg, e.p.h.ink, cell.Bold))
+	} else if bg == e.p.typeBg() {
+		st.Fg = b.Tab.StyleOf(e.p.pen(e.p.h.ink, bg, 0)).Fg
 	}
 	c.Style = b.Tab.Style(st)
 	b.Set(x, y, c)

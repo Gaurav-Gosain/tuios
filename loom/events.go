@@ -77,6 +77,11 @@ func (s *Surface) Focus() string {
 
 func (s *Surface) defaultFocus() *box {
 	for _, b := range s.focus {
+		if w, ok := b.w.(*fieldWidget); ok && s.app() && w.editable() {
+			return b
+		}
+	}
+	for _, b := range s.focus {
 		switch b.w.(type) {
 		case *tableWidget, *listWidget:
 			return b
@@ -133,6 +138,9 @@ func (s *Surface) Key(key string) (Result, error) {
 			return s.press(b, bw.press)
 		}
 	}
+	if s.app() && (key == "down" || key == "up") && s.steps(s.focused()) {
+		key = map[string]string{"down": "tab", "up": "shift+tab"}[key]
+	}
 	switch key {
 	case "tab", "shift+tab":
 		if len(s.focus) == 0 {
@@ -169,6 +177,19 @@ func (s *Surface) Key(key string) (Result, error) {
 		return s.run(s.root, acts, map[string]any{"key": key})
 	}
 	return Result{}, nil
+}
+
+func (s *Surface) steps(b *box) bool {
+	if b == nil {
+		return false
+	}
+	switch w := b.w.(type) {
+	case *buttonWidget:
+		return true
+	case *fieldWidget:
+		return w.kind == "checkbox" || w.kind == "toggle"
+	}
+	return false
 }
 
 func (s *Surface) keyOn(b *box, key string) (Result, bool, error) {

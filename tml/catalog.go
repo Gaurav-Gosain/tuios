@@ -394,6 +394,7 @@ var globals = [...]AttrSpec{
 var table = [...]Component{
 	{Name: "tml", Group: "document", Doc: "The document root.", Content: ContentBlocks, Attrs: []AttrSpec{
 		{Name: "accent", Type: TAccent, Doc: "The accent: a role, or an ANSI slot such as slot:magenta."},
+		{Name: "keep", Type: TField, Doc: "The state keys that a program saves when they change and reads at the next start, such as todo or todo,done."},
 		{Name: "on-key", Type: TAction, Doc: "Runs on a key press no node took. event.key names the key."},
 		{Name: "state", Type: TObject, Doc: "The JSON state store. In TML text, a <state> element."},
 		{Name: "title", Type: TString, Doc: "The title on the frame."},

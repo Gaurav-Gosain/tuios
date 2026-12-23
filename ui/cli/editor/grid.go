@@ -156,6 +156,12 @@ func columnsOf(n *tml.Node, list []record) []column {
 			add(k, word(k), false)
 		}
 	}
+	if len(out) == 0 && n.Type == "list" {
+		for _, f := range itemFields(n) {
+			add(f, "Words", false)
+			break
+		}
+	}
 	if len(out) == 1 && n.Type == "list" {
 		out[0].name = "Words"
 	}
@@ -652,10 +658,10 @@ func (g *grid) draw() {
 		count = g.r + 1
 	}
 	roomy := r.H >= 34
-	named := roomy || g.file != "" && r.H >= 22
+	named := roomy || g.file != ""
 	y, foot := r.Y+1, 4
 	if named {
-		foot = 9
+		foot = 8
 		s := "Filled by hand"
 		if g.file != "" {
 			tail := ""
@@ -890,7 +896,7 @@ func (e *Editor) drawCells(r cell.Rect, step, lines, count int) {
 	}
 }
 
-func (g *grid) left(c int) bool { return g.attr != "data" && !g.cols[c].number }
+func (g *grid) left(c int) bool { return !g.cols[c].number }
 
 func (g *grid) click(r, c int, box cell.Rect) {
 	if g.f != nil && r == g.r && c == g.c {

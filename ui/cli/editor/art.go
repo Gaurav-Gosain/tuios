@@ -139,6 +139,13 @@ func (p *paint) picture(name string, x, y int) {
 	case "Switch":
 		p.pill(x+2, y+1, "      ", h.green, h.on)
 		p.over(x+7, y+1, string(p.dot()), token.RGB{R: 255, G: 255, B: 255}, h.green, false)
+	case "Checkbox":
+		p.text(x+2, y+1, string(p.f.Glyph.Check)+" Done", h.green, true)
+	case "Text box":
+		p.text(x, y, "Milk", h.ink, true)
+		p.over(x+4, y, " ", h.ink, h.ink, false)
+		p.text(x, y+2, string(p.f.Glyph.Check)+" Bread", h.green, false)
+		p.text(x, y+3, string(p.f.Glyph.Box)+" Apples", h.dim, false)
 	case "Words":
 		p.text(x+3, y+1, "Hello!", h.ink, true)
 	case "Picture":
@@ -160,9 +167,8 @@ func (p *paint) tile(r cell.Rect, name string, hot bool) {
 		edge = p.h.green
 	}
 	p.fill(r)
-	p.box(r, edge, "", p.h.ink, solidLine)
+	p.box(r, edge, name, p.h.ink, solidLine)
 	p.picture(name, r.X+(r.W-12)/2, r.Y+1)
-	p.center(r.X, r.Y+5, r.W, name, p.h.ink, hot)
 }
 
 var tilly = []string{

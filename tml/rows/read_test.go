@@ -125,11 +125,11 @@ func TestExcel(t *testing.T) {
 
 func TestBounds(t *testing.T) {
 	for _, tc := range []struct{ input, reason string }{
-		{strings.Repeat("1", MaxBytes+1), "bytes"},
+		{strings.Repeat("1", MaxBytes+1), "1 MB"},
 		{strings.Repeat("1\n", MaxRows+1), "rows"},
 		{strings.Repeat(",", MaxColumns), "columns"},
 		{strings.Repeat("1"+strings.Repeat(",", 99)+"\n", 1001), "cells"},
-		{"a,\"b", "quotes"}, {"\xff", "UTF-8"}, {"", "no data"},
+		{"a,\"b", "quotes"}, {"\xff", "Excel"}, {"", "no data"},
 	} {
 		if tab, err := Read(strings.NewReader(tc.input)); tab != nil || err == nil || !strings.Contains(err.Error(), tc.reason) {
 			t.Errorf("%s: %v", tc.reason, err)

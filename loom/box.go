@@ -112,11 +112,39 @@ type scope struct {
 	value  any
 	index  int
 	ident  string
+	at     string
 	parent *scope
 }
 
 func (s *scope) with(name string, v any, i int) *scope {
 	return &scope{name: name, value: v, index: i, ident: strconv.Itoa(i), parent: s}
+}
+
+func (s *scope) row(name string, v any, i int, rows string) *scope {
+	in := s.with(name, v, i)
+	if rows != "" {
+		in.at = rows + "/" + in.ident
+	}
+	return in
+}
+
+func (s *scope) place(path string) string {
+	root, ptr, err := tml.SplitPath(path)
+	if err != nil {
+		return ""
+	}
+	if root == "state" {
+		return ptr
+	}
+	for ; s != nil; s = s.parent {
+		if s.name == root {
+			if s.at == "" {
+				return ""
+			}
+			return s.at + ptr
+		}
+	}
+	return ""
 }
 
 func (s *scope) idents() string {

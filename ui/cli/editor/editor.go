@@ -75,7 +75,6 @@ type focus uint8
 const (
 	onCanvas focus = iota
 	onList
-	onBar
 )
 
 type pressed struct {
@@ -141,7 +140,6 @@ type Editor struct {
 
 	idea   int
 	listAt int
-	barAt  int
 	sel    string
 	press  *pressed
 	drag   *drag
@@ -154,7 +152,8 @@ type Editor struct {
 
 	p       paint
 	targets []target
-	bar     []target
+	barFrom int
+	tour    tour
 	note    string
 	bad     bool
 	saved   bool
@@ -414,6 +413,15 @@ func (e *Editor) key(ev ui.Event) {
 		e.nextTheme()
 		return
 	}
+	if ev.Is("f6") && e.opt.Make != nil && e.mode != starting {
+		if e.typing == nil || e.endTyping(true) {
+			e.make()
+		}
+		return
+	}
+	if e.tourKey(ev) {
+		return
+	}
 	if e.typing == nil && e.wishKey(ev) {
 		return
 	}
@@ -528,8 +536,6 @@ func (e *Editor) buildKey(ev ui.Event) {
 	switch e.focus {
 	case onList:
 		e.listKey(ev)
-	case onBar:
-		e.barKey(ev)
 	default:
 		e.canvasKey(ev)
 	}
@@ -614,7 +620,7 @@ func (e *Editor) canvasKey(ev ui.Event) {
 	switch {
 	case ev.Is("enter") && e.typeSelected():
 	case ev.Is("enter"):
-		e.focus, e.barAt = onBar, 0
+		e.startTour()
 	case ev.Is("shift+left", "shift+right", "shift+up", "shift+down"):
 		if u, ok := e.sc.unit(e.sel); ok {
 			d := map[string][2]int{"shift+left": {-2, 0}, "shift+right": {2, 0}, "shift+up": {0, -1}, "shift+down": {0, 1}}[ev.Key]
@@ -628,20 +634,6 @@ func (e *Editor) canvasKey(ev ui.Event) {
 		e.copy()
 	case ev.Printable():
 		e.note = "To type in this part, click its words or press Enter."
-	}
-}
-
-func (e *Editor) barKey(ev ui.Event) {
-	n := len(e.bar)
-	switch {
-	case n == 0 || ev.Is("esc", "up"):
-		e.focus = onCanvas
-	case ev.Is("right", "l", "tab"):
-		e.barAt = (e.barAt + 1) % n
-	case ev.Is("left", "h", "shift+tab"):
-		e.barAt = (e.barAt + n - 1) % n
-	case ev.Is("enter", "space", "down"):
-		e.bar[min(e.barAt, n-1)].do()
 	}
 }
 
@@ -773,6 +765,9 @@ func (e *Editor) remove() {
 		if err := e.settleLinks(); err != nil {
 			return err
 		}
+		if err := settleKept(e.doc); err != nil {
+			return err
+		}
 		return settleButtons(e.doc)
 	}))
 }
@@ -803,6 +798,7 @@ func (e *Editor) mouse(m ui.Mouse) {
 	e.hot, e.mx, e.my = -1, m.X, m.Y
 	if m.Action == ui.Press {
 		e.hush()
+		e.tour.on = false
 	}
 	if t != nil && t.tile >= 0 {
 		e.hot = t.tile

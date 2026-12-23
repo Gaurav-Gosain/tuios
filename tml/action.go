@@ -19,6 +19,7 @@ type actionSpec struct {
 }
 
 var actionSpecs = [...]actionSpec{
+	{"add", 3, 3, 2},
 	{"close", 0, 1, 0},
 	{"copy", 1, 1, 0},
 	{"emit", 1, 2, 1},
@@ -28,6 +29,7 @@ var actionSpecs = [...]actionSpec{
 	{"open", 1, 1, 1},
 	{"pane", 1, 2, 1},
 	{"refresh", 1, 1, 1},
+	{"remove", 2, 2, 2},
 	{"run", 2, 2, 1},
 	{"say", 1, 1, 0},
 	{"set", 2, 2, 1},
@@ -133,7 +135,7 @@ func (a Action) Literal(i int) string {
 
 func checkActionArgs(a Action) error {
 	switch a.Name {
-	case "set", "toggle", "refresh", "run", "tally":
+	case "add", "remove", "set", "toggle", "refresh", "run", "tally":
 		if _, err := PathPointer(a.Literal(0)); err != nil {
 			return err
 		}

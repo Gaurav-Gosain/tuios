@@ -18,7 +18,7 @@ import (
 var (
 	errWeb       = plainSentence("Type a web address here, such as https://example.com.")
 	errSays      = plainSentence("Type some words here, or press Esc to put the old ones back.")
-	errNoProgram = plainSentence("Type the command of the program here, such as date.")
+	errNoProgram = plainSentence("Type the words that start the program in a terminal, such as date.")
 )
 
 type whenPressed struct {
@@ -67,9 +67,9 @@ func (w *whenPressed) hints() []string {
 	case w.after != nil:
 		return []string{"Press it", "to press it again", "Esc", "to put the numbers back"}
 	case len(w.steps) == 0:
-		return []string{"Click", "what it should do", "Click", "a part in your app to add to it", "Esc", "to close"}
+		return []string{"Arrows", "to look", "Enter", "to choose", "Click", "a part in your app to add to it", "Esc", "to close"}
 	}
-	return []string{"Click", "a colored word to change it", "Click", "a part in your app to choose it", "Esc", "to close"}
+	return []string{"Arrows", "to look", "Enter", "to change it", "Click", "a part in your app to choose it", "Esc", "to close"}
 }
 
 func (w *whenPressed) rest() {
@@ -749,6 +749,8 @@ func (w *whenPressed) tokens(i int) []bit {
 	case "run":
 		say("run")
 		typed("run", s.text, h.lilac)
+	case "take":
+		say("remove the lines with a tick")
 	case "close":
 		say("close the app")
 	default:
