@@ -268,7 +268,11 @@ func (d *Doc) part(pointer string) (*tml.Node, error) {
 }
 
 func (d *Doc) isTag(n *tml.Node) bool {
-	return !n.IsText() && bytes.HasPrefix(d.src[n.Pos.Offset:], []byte("<"+n.Type))
+	return isTagIn(d.src, n)
+}
+
+func isTagIn(src []byte, n *tml.Node) bool {
+	return !n.IsText() && bytes.HasPrefix(src[n.Pos.Offset:], []byte("<"+n.Type))
 }
 
 func (d *Doc) isAttr(a tml.Attr) bool {
@@ -284,6 +288,11 @@ func (d *Doc) apply(edits ...splice) error {
 	if err != nil {
 		return err
 	}
+	d.commit(src, root)
+	return nil
+}
+
+func (d *Doc) commit(src []byte, root *tml.Node) {
 	a, b := 0, 0
 	for a < len(src) && a < len(d.src) && src[a] == d.src[a] {
 		a++
@@ -294,22 +303,31 @@ func (d *Doc) apply(edits ...splice) error {
 	d.undo = append(d.undo, change{a, bytes.Clone(d.src[a : len(d.src)-b]), bytes.Clone(src[a : len(src)-b])})
 	d.redo = nil
 	d.src, d.root = src, root
-	return nil
 }
 
 func (d *Doc) applyAt(at int, edits ...splice) (string, error) {
-	if err := d.apply(edits...); err != nil {
-		return "", err
+	src := join(d.src, edits)
+	same := bytes.Equal(src, d.src)
+	root := d.root
+	if !same {
+		var err error
+		root, err = check(src)
+		if err != nil {
+			return "", err
+		}
 	}
 	ptr, ok := "", false
-	d.root.Walk(func(n *tml.Node, p string) bool {
-		if !ok && n.Pos.Offset == at && d.isTag(n) {
+	root.Walk(func(n *tml.Node, p string) bool {
+		if !ok && n.Pos.Offset == at && isTagIn(src, n) {
 			ptr, ok = p, true
 		}
 		return !ok
 	})
 	if !ok {
 		return "", ErrNoPart
+	}
+	if !same {
+		d.commit(src, root)
 	}
 	return ptr, nil
 }
