@@ -803,7 +803,7 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(flushMsg); ok {
 		m.handleFlush()
 		m.renderSkipped = true
-		return m, batchCmds(m.frameIdleTickCmd(), m.quickLookPicture())
+		return m, tea.Batch(m.frameIdleTickCmd(), m.quickLookPicture())
 	}
 	if m.takeSettleProbe(msg) {
 		m.MarkTerminalsWithNewContent()
@@ -828,64 +828,64 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
 	switch tm := msg.(type) {
 	case timeMarksMsg:
-		cmd = batchCmds(cmd, m.handleTimeMarksMsg(tm))
+		cmd = tea.Batch(cmd, m.handleTimeMarksMsg(tm))
 	case timeMarksRetryMsg:
-		cmd = batchCmds(cmd, m.handleTimeMarksRetry(tm))
+		cmd = tea.Batch(cmd, m.handleTimeMarksRetry(tm))
 	}
 	if m.Settings.TimeMarks {
-		cmd = batchCmds(cmd, m.timeMarksRefresh())
+		cmd = tea.Batch(cmd, m.timeMarksRefresh())
 	}
 	m.machineSheetAfter()
 	m.syncAskpass()
 	if qc := m.quickLookPicture(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if pc := m.pastePreviewPicture(); pc != nil {
-		cmd = batchCmds(cmd, pc)
+		cmd = tea.Batch(cmd, pc)
 	}
 	if rc := m.hostRoutesCmd(); rc != nil {
-		cmd = batchCmds(cmd, rc)
+		cmd = tea.Batch(cmd, rc)
 	}
 	if qc := m.quickLookWindow(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if qc := m.quickLookPageRead(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if rc := m.reviewPageRead(); rc != nil {
-		cmd = batchCmds(cmd, rc)
+		cmd = tea.Batch(cmd, rc)
 	}
 	if qc := m.quickLookDirStatsRead(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if qc := m.quickLookRunRead(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if qc := m.quickLookFilmRead(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	if qc := m.quickLookPlayAfter(); qc != nil {
-		cmd = batchCmds(cmd, qc)
+		cmd = tea.Batch(cmd, qc)
 	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.WindowSizeMsg:
-		cmd = batchCmds(cmd, m.refreshSidebarSessions())
+		cmd = tea.Batch(cmd, m.refreshSidebarSessions())
 	}
 	if hc := m.hostProgramStatusAfter(); hc != nil {
-		cmd = batchCmds(cmd, hc)
+		cmd = tea.Batch(cmd, hc)
 	}
 	if hc := m.hostResumeAfter(); hc != nil {
-		cmd = batchCmds(cmd, hc)
+		cmd = tea.Batch(cmd, hc)
 	}
 	m.dndHostSync()
 	if hc := m.dndHostFlush(); hc != nil {
-		cmd = batchCmds(cmd, hc)
+		cmd = tea.Batch(cmd, hc)
 	}
 	if dc := m.dndDropDeadline(); dc != nil {
-		cmd = batchCmds(cmd, dc)
+		cmd = tea.Batch(cmd, dc)
 	}
 	if m.frameRate.program != nil && (!m.renderSkipped || isPersonInput(msg) || m.flushWhileIdle(msg)) {
-		cmd = batchCmds(cmd, flushCmd)
+		cmd = tea.Batch(cmd, flushCmd)
 	}
 	return model, cmd
 }
@@ -928,13 +928,13 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	noteCmd := m.noteHostPixelMouse(msg)
 	model, cmd := m.handleMsg(msg)
 	if pixelCmd := m.hostPixelMouseCmd(msg); pixelCmd != nil || noteCmd != nil {
-		cmd = batchCmds(cmd, noteCmd, pixelCmd)
+		cmd = tea.Batch(cmd, noteCmd, pixelCmd)
 	}
 	m.msgClock = time.Time{}
 	m.settleChrome()
 	m.reportFocusChange()
 	if tape := m.tapeFollowFocus(); tape != nil {
-		cmd = batchCmds(cmd, tape)
+		cmd = tea.Batch(cmd, tape)
 	}
 	m.reconcilePrevFocus()
 	m.markSwitchSeen()
@@ -946,7 +946,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.gitShown = false
 	gitSync := m.GitSyncCmd()
 	if projects := m.ProjectsSyncCmd(); projects != nil {
-		gitSync = batchCmds(gitSync, projects)
+		gitSync = tea.Batch(gitSync, projects)
 	}
 	filesShown := m.filesSectionEnabled()
 	var secondFiles, secondGit tea.Cmd
@@ -959,17 +959,17 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.syncGitWatch(m.gitShown)
 	if marks := m.RailGitSyncCmd(filesShown); marks != nil {
-		gitSync = batchCmds(gitSync, marks)
+		gitSync = tea.Batch(gitSync, marks)
 	}
 	dockSync := m.DockMetersSyncCmd()
 	railSync := m.RailCustomSyncCmd()
 	if pane := m.RailPaneSyncCmd(); pane != nil {
-		railSync = batchCmds(railSync, pane)
+		railSync = tea.Batch(railSync, pane)
 	}
 	replan := m.foreignSessionReplanCmd()
 	loading := m.loadingFrameCmd()
 	if hide := m.subagentHideCmd(); hide != nil {
-		loading = batchCmds(loading, hide)
+		loading = tea.Batch(loading, hide)
 	}
 	motion := m.motionCmd()
 	agents := m.agentsSyncCmd()
@@ -979,25 +979,25 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.CockpitLayerCheck()
 	}
 	if side := m.CockpitSideWanted(); side != nil {
-		agents = batchCmds(agents, side)
+		agents = tea.Batch(agents, side)
 	}
 	if arts := m.CockpitArtifactsWanted(); arts != nil {
-		agents = batchCmds(agents, arts)
+		agents = tea.Batch(agents, arts)
 	}
 	if cmp := m.cockpitCompareStale(); cmp != nil {
-		agents = batchCmds(agents, cmp)
+		agents = tea.Batch(agents, cmp)
 	}
 	if plan := m.restartPlanCmd(); plan != nil {
-		agents = batchCmds(agents, plan)
+		agents = tea.Batch(agents, plan)
 	}
 	if check := m.upgradeOfferCmd(); check != nil {
-		agents = batchCmds(agents, check)
+		agents = tea.Batch(agents, check)
 	}
 	tick := m.tickWakeCmd()
 	if sync == nil && replan == nil && gitSync == nil && secondFiles == nil && secondGit == nil && dockSync == nil && railSync == nil && loading == nil && motion == nil && agents == nil && tick == nil {
 		return model, cmd
 	}
-	return model, batchCmds(cmd, sync, replan, gitSync, secondFiles, secondGit, dockSync, railSync, loading, motion, agents, tick)
+	return model, tea.Batch(cmd, sync, replan, gitSync, secondFiles, secondGit, dockSync, railSync, loading, motion, agents, tick)
 }
 
 func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
@@ -1064,7 +1064,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		gesture := m.InteractionMode || m.Dragging || m.Resizing
 		m.renderSkipped = !changed && !(open && gesture)
 		if due != nil {
-			return m, batchCmds(listen, due)
+			return m, tea.Batch(listen, due)
 		}
 		return m, listen
 
