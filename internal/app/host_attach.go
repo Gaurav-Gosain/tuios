@@ -142,7 +142,7 @@ func (m *OS) applyStartupToUnarranged() {
 	}
 }
 
-func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID string) error {
+func (m *OS) switchToHostAsync(host, name string, create bool, cwd, pane, requestID string) error {
 	if m.DaemonClient == nil {
 		return errfmt.Errorf("not in daemon mode")
 	}
@@ -157,7 +157,7 @@ func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID st
 	ch := m.sessionCreateChan()
 	go func() {
 		client, state, err := d.open()
-		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, RequestID: requestID, Switched: true, Create: create}
+		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, RequestID: requestID, Switched: true, Create: create, Pane: pane}
 		if err == nil && host != federation.LocalHostName {
 			msg.Screens = prefetchScreens(client, state)
 		}
@@ -186,6 +186,9 @@ func (m *OS) finishHostSwitch(msg SessionCreatedMsg) {
 	m.adoptHostClient(msg.Client, msg.State, msg.Host)
 	if msg.Create && len(m.Windows) == 0 {
 		m.AddWindow("")
+	}
+	if msg.Pane != "" {
+		m.focusNamedPane(msg.Pane)
 	}
 }
 

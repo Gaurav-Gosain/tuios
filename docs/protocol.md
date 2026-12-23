@@ -2876,13 +2876,16 @@ and `attached: true` for each client in the session.
 Switch an attached client to a different session, in place, as the session
 switcher does.
 
-Params: `name` (required), `host`, `create`, `cwd`, `session`, `client`.
+Params: `name` (required), `host`, `create`, `cwd`, `session`, `client`,
+`window`.
 
 - `name` is the session to show. `host` is a machine from the client's
   `[hosts]` table. Omit it, or pass `local`, for this daemon.
 - `create` makes the session when it is missing. On this daemon it is made as
   `new-session` makes one, with `cwd` as its directory. On a host, the client
   makes it there and opens its first window. `cwd` needs `create`.
+- `window` is a pane of the session to go to, by ID or name. It does not go
+  with `create`.
 - The client to switch is the one `client` names, else the one that shows
   `session`, else the one that shows the caller's session when the caller
   runs in a pane, else the only TUI client attached. With more than one
@@ -2904,6 +2907,12 @@ On this daemon the answer comes when the client shows the session. A missing
 session without `create` fails with `session_not_found`. No client to switch
 fails with `needs_client`. `already: true` says the client showed the session
 already. A pane needs the `admin` grant. Over a link the verb needs `write`.
+
+A client that shows a session of this daemon through a host link does not
+switch by itself. It asks the person, and the answer comes at once with
+`type: switch_asked` and `asked: true`. The client finds `host` in its own
+`[hosts]` table. It does not tell this daemon if the session exists or what
+the person answered.
 
 ### detach-client
 

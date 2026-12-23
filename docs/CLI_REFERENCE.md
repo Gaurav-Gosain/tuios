@@ -669,6 +669,7 @@ tuios switch-session [HOST:]NAME [flags]
 **Flags:**
 - `-s, --session <name>`: Switch the client that shows this session
 - `--client <id>`: Switch the client with this id, from `tuios list-clients`
+- `-w, --window <pane>`: Also go to this pane of the session, by its ID or name
 - `-c, --create`: Create the session if it does not exist
 - `--cwd <dir>`: With `--create`, the directory the new session's windows start in
 - `--json`: Output as JSON
@@ -691,11 +692,21 @@ attach. For example, `startup.tiled = true` tiles a session that
 
 From a pane, the command needs the `admin` grant.
 
+When your client shows a session of another machine, a command that runs on
+that machine only asks. This includes a popup. Your client shows a question
+with the session, its machine and the pane that `-w` names. The view changes
+only after you select **Go to**. **Stay here** and `esc` change nothing. Your
+client finds `HOST` in its own `[hosts]` table and looks for the session and
+the pane there. When one of them does not exist, the client says so and the
+view does not change. `--create` does not work for `HOST` in this case. The
+command does not wait for your answer. With `--json` it prints `"asked": true`.
+
 **Examples:**
 ```bash
 tuios switch-session api                           # From a pane: show the session api
 tuios switch-session --create --cwd ~/dev/api api  # Show api, and make it in ~/dev/api if it is missing
 tuios switch-session build:api                     # Show the session api on the host build
+tuios switch-session -w logs build:api             # Show the pane logs of the session api on build
 tuios switch-session -s work api                   # From outside tuios: switch the client that shows work
 ```
 
@@ -4763,6 +4774,10 @@ With `--size follow` (the default), the pane takes this terminal's size while
 no tuios client shows the session. With several viewers, the largest decides.
 When the last viewer leaves, the pane goes back to its own size. While a
 client shows the session, the pane only gets smaller to fit this terminal.
+A zoomed pane is different. It takes the whole size of this terminal. When that
+is taller than the client, the client shows the top rows of the pane. When the
+zoom ends or the last viewer leaves, the pane goes back to the size of its
+layout.
 With `--size pane`, the pane keeps its size and only gets smaller. The daemon
 makes these decisions, so a client that attaches or detaches, or a rename,
 changes the size at once.
@@ -4774,10 +4789,6 @@ terminal's answers.
 
 When this terminal reads OSC 7501, the Program Status Protocol (Rex does),
 `pane-view` reports the pane's agent state there as one record: working,
-A zoomed pane is different. It takes the whole size of this terminal. When that
-is taller than the client, the client shows the top rows of the pane. When the
-zoom ends or the last viewer leaves, the pane goes back to the size of its
-layout.
 needs input with its kind, done, errored or idle, with the agent's harness as
 `app`, the pane's title and the agent's message. A state that a harness hook
 reports, which the pane's output does not hold, reaches the terminal too.

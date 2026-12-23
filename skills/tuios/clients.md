@@ -59,13 +59,16 @@ session. From outside, name the client's session with `-s` or the client with
 tuios switch-session api
 tuios switch-session --create --cwd /src/api api
 tuios switch-session build:api
+tuios switch-session -w logs build:api
 tuios switch-session -s work api
 ```
 
 `--create` makes the session when it is missing, and `--cwd` sets where its
 windows start. `HOST:` names a machine from `[hosts]`. It moves what the
 person sees, so it needs the `admin` grant. Do not switch the person's client
-unless they asked for it.
+unless they asked for it. When their client shows a session of another machine,
+a command on that machine only asks the person, and `--json` prints
+`"asked": true`. `-w` also goes to one pane of the session.
 
 ## Detaching clients
 

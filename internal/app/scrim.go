@@ -56,6 +56,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: overlayKindEnvApproval, scrim: true},
 	{id: overlayKindIntegrationAsk, scrim: true},
 	{id: overlayKindSimpleAsk, scrim: true},
+	{id: overlayKindJumpAsk, scrim: true},
 	{id: overlayKindMachineSheet, scrim: true},
 	{id: overlayKindTaskCapture, scrim: true},
 	{id: overlayKindAccess, scrim: true},
@@ -149,32 +150,34 @@ func (m *OS) modalOpen(i int) bool {
 	case 36:
 		return m.SimpleAskOpen()
 	case 37:
-		return m.MachineSheetOpen()
+		return m.JumpAskOpen()
 	case 38:
-		return m.TaskCaptureOpen()
+		return m.MachineSheetOpen()
 	case 39:
-		return m.AccessOpen()
+		return m.TaskCaptureOpen()
 	case 40:
-		return m.UpgradeConfirmOpen()
+		return m.AccessOpen()
 	case 41:
-		return m.WorktreeUnlockOpen()
+		return m.UpgradeConfirmOpen()
 	case 42:
-		return m.AskpassOpen()
+		return m.WorktreeUnlockOpen()
 	case 43:
-		return m.ShowHelp
+		return m.AskpassOpen()
 	case 44:
-		return m.ShowTapeManager
+		return m.ShowHelp
 	case 45:
-		return m.ShowTapeReview
+		return m.ShowTapeManager
 	case 46:
-		return m.ShowLogs
+		return m.ShowTapeReview
 	case 47:
-		return m.msgView.open
+		return m.ShowLogs
 	case 48:
-		return m.relNotes.open
+		return m.msgView.open
 	case 49:
-		return m.helpAnswer.open
+		return m.relNotes.open
 	case 50:
+		return m.helpAnswer.open
+	case 51:
 		return m.ShowCacheStats
 	}
 	return false

@@ -26,7 +26,7 @@ type overlayPanelHit struct {
 	Rows    []overlayRowHit
 }
 
-var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindSlowCmds, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindEnvApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindAccess, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
+var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindSlowCmds, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindEnvApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindJumpAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindAccess, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
 
 type overlayGate struct {
 	kind string
@@ -72,6 +72,7 @@ func (m *OS) eachOverlayGate(yield func(kind string, open bool) bool) {
 		{overlayKindEnvApproval, m.EnvApprovalOpen()},
 		{overlayKindIntegrationAsk, m.IntegrationAskOpen()},
 		{overlayKindSimpleAsk, m.SimpleAskOpen()},
+		{overlayKindJumpAsk, m.JumpAskOpen()},
 		{overlayKindMachineSheet, m.MachineSheetOpen()},
 		{overlayKindTaskCapture, m.TaskCaptureOpen()},
 		{overlayKindAccess, m.AccessOpen()},

@@ -48,7 +48,7 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 		return typed(o.FilePromptType)
 	case o.WorktreePromptOpen():
 		return typed(o.WorktreePromptType)
-	case o.PluginApprovalOpen(), o.EnvApprovalOpen(), o.IntegrationAskOpen(), o.SimpleAskOpen():
+	case o.PluginApprovalOpen(), o.EnvApprovalOpen(), o.IntegrationAskOpen(), o.SimpleAskOpen(), o.JumpAskOpen():
 		return nil
 	case o.CopyDialogOpen():
 		return typed(o.CopyDialogPaste)

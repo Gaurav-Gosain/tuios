@@ -1334,6 +1334,9 @@ type OS struct {
 	sidebarPendingCmd   tea.Cmd
 	integrationAsk      integrationAsk
 	simpleAsk           simpleAsk
+	jumpAsk             jumpAsk
+	jumpAskGen          uint64
+	jumpAskQuietUntil   time.Time
 	// SidebarPeek is the session the terminals section is previewing while the
 	// pointer or the rail cursor rests on its row. Gesture-scoped runtime state
 	// like the marquee: never persisted, cleared by the same motion stream that

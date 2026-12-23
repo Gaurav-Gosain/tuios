@@ -305,6 +305,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindSimpleAsk, content, geo, rows)
 	}
 
+	if m.JumpAskOpen() {
+		content, geo, rows := m.renderJumpAsk()
+		layers = m.placeOverlayPanel(layers, overlayKindJumpAsk, content, geo, rows)
+	}
+
 	if m.MachineSheetOpen() {
 		content, geo := m.renderMachineSheet()
 		layers = m.placeOverlayPanel(layers, overlayKindMachineSheet, content, geo, nil)

@@ -6627,6 +6627,7 @@ Switch an attached client to another session in place, as go-to does. The client
 | `cwd` | string |  |  | With create, the directory the new session's windows start in. |
 | `session` | string |  |  | Session the client to switch shows. |
 | `client` | string |  |  | Id of the client to switch, from list-clients. |
+| `window` | string |  |  | Pane of the session to go to, by id or name. Not with create. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6635,6 +6636,7 @@ Switch an attached client to another session in place, as go-to does. The client
 | `client_id` | string | Id of the client that switched. |
 | `created` | bool | True when create made the session on this daemon. |
 | `already` | bool | True when the client already showed the session. Nothing changed. |
+| `asked` | bool | True when the client asked its person first, because it shows this daemon through a host link. The answer does not come back. |
 
 ```json
 {"id":1,"verb":"switch-session","params":{"name":"api"}}

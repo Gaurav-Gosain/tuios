@@ -284,7 +284,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "list-sessions", scope: scopeGlobal, link: needList, handler: (*Daemon).verbListSessions},
 		{name: "list-clients", scope: scopeGlobal, link: needList, returns: "clients:[]object", handler: (*Daemon).verbListClients},
 		{name: "new-session", scope: scopeDeny, link: needOpen, params: "name;width:int=80;height:int=24;window:bool=true;window_name;cwd;command:[]string;space;env:object", returns: "session;space;session_id;width:int;height:int;windows:int;window_id;window_name;pty_id", handler: (*Daemon).verbNewSession},
-		{name: "switch-session", scope: scopeDeny, link: needWrite, params: "name;host;create:bool=false;cwd;session;client", returns: "session;host;client_id;created:bool;already:bool", handler: (*Daemon).verbSwitchSession},
+		{name: "switch-session", scope: scopeDeny, link: needWrite, params: "name;host;create:bool=false;cwd;session;client;window", returns: "session;host;client_id;created:bool;already:bool;asked:bool", handler: (*Daemon).verbSwitchSession},
 		{name: "detach-client", scope: scopeDeny, link: needWrite, params: "client;session;all_other:bool=false", returns: "detached:array", handler: (*Daemon).verbDetachClient},
 		{name: "ssh-agent-path", scope: scopeRead, link: needList, params: "session", returns: "session;path;follow:bool;target", handler: (*Daemon).verbSSHAgentPath},
 		{name: "display-env", scope: scopeRead, link: needList, params: "session", returns: "session;follow:bool;own:bool;link;target;env:object", handler: (*Daemon).verbDisplayEnv},

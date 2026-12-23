@@ -7032,6 +7032,10 @@
       {
         "name": "client",
         "description": "Id of the client to switch, from list-clients."
+      },
+      {
+        "name": "window",
+        "description": "Pane of the session to go to, by id or name. Not with create."
       }
     ],
     "returns": [
@@ -7054,6 +7058,10 @@
       {
         "name": "already",
         "description": "True when the client already showed the session. Nothing changed."
+      },
+      {
+        "name": "asked",
+        "description": "True when the client asked its person first, because it shows this daemon through a host link. The answer does not come back."
       }
     ],
     "examples": [

@@ -70,6 +70,16 @@ func (e *HostHandshakeError) Error() string {
 
 func (e *HostHandshakeError) Unwrap() error { return e.Err }
 
+// AskJumpCommand is what a switch_session from another machine becomes in
+// this client: the client asks the person and goes there only after a yes.
+const AskJumpCommand = "ask_jump"
+
+func (c *TUIClient) askHostSwitch(p *RemoteCommandPayload) {
+	if c.viaHost != "" && p.CommandType == "switch_session" {
+		p.CommandType = AskJumpCommand
+	}
+}
+
 func (c *TUIClient) refuseHostCommand(p *RemoteCommandPayload) string {
 	if c.viaHost == "" {
 		return ""
@@ -88,7 +98,7 @@ func hostCommandAllowed(p *RemoteCommandPayload) bool {
 	switch p.CommandType {
 	case "send_keys":
 		return true
-	case "list_dock_components", "list_hooks", "refresh_dock", "notice":
+	case "list_dock_components", "list_hooks", "refresh_dock", "notice", AskJumpCommand:
 		return true
 	case "tape_command":
 		return hostTapeCommandAllowed(tape.CommandType(p.TapeCommand))

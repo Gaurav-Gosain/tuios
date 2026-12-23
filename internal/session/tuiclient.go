@@ -2108,6 +2108,7 @@ func (c *TUIClient) handleMessage(msg *Message) {
 
 		debugLog("[REMOTE] Received command: type=%s, tapeCmd=%s, args=%v, keys=%s", payload.CommandType, payload.TapeCommand, payload.TapeArgs, payload.Keys)
 
+		c.askHostSwitch(&payload)
 		if why := c.refuseHostCommand(&payload); why != "" {
 			debugLog("[REMOTE] Refused a command from host %s: %s", c.viaHost, why)
 			_ = c.SendCommandResult(payload.RequestID, false, why)

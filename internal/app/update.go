@@ -76,6 +76,8 @@ type SessionCreatedMsg struct {
 	// attach makes is empty, and switch-session's sessions get a first
 	// window, as they do on this machine (finishHostSwitch).
 	Create bool
+	// Pane is the pane that switch-session's window names, or empty.
+	Pane string
 	// OpenGen is the rail click this dial answers, or 0. See host_open.go.
 	OpenGen uint64
 	// Screens holds a screen-only snapshot of each pane on the session's
@@ -152,7 +154,7 @@ type RemoteCommandMsg struct {
 	released     bool
 }
 
-type remoteSwitchSessionMsg struct{ name string }
+type remoteSwitchSessionMsg struct{ name, pane string }
 
 // RemoteKeyMsg represents a single key to be processed from a remote send-keys command.
 // Keys are sent one at a time to allow proper sequential processing.
@@ -2431,11 +2433,14 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case NavigatorMoveDoneMsg:
 		return m, m.ApplyNavigatorMoveDone(msg)
 
-	case navDeepTickMsg:
-		return m, m.navigatorDeepSearch(msg)
+	case jumpCheckedMsg:
+		return m, m.applyJumpChecked(msg)
+
 	case navigatorClosedMsg:
 		return m, m.applyNavigatorClosed(msg)
 
+	case navDeepTickMsg:
+		return m, m.navigatorDeepSearch(msg)
 
 	case NavigatorDeepMsg:
 		m.ApplyNavigatorDeep(msg)
@@ -3052,6 +3057,12 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 			resultData = map[string]any{"changed": m.ClientTitle != title}
 			m.ClientTitle = title
+		case session.AskJumpCommand:
+			ask, refusal := m.askJump(msg.TapeArgs)
+			if m.DaemonClient != nil && msg.RequestID != "" {
+				_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, refusal == "", refusal, map[string]any{"asked": refusal == ""})
+			}
+			return m, batchCmds(ask, relisten)
 		case "switch_session":
 			if len(msg.TapeArgs) < 1 || msg.TapeArgs[0] == "" {
 				err = errfmt.Errorf("switch_session needs a session name")
@@ -3071,7 +3082,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				if len(msg.TapeArgs) > 3 {
 					cwd = msg.TapeArgs[3]
 				}
-				if err = m.switchToHostAsync(host, name, create, cwd, msg.RequestID); err != nil {
+				if err = m.switchToHostAsync(host, name, create, cwd, switchPaneArg(msg.TapeArgs), msg.RequestID); err != nil {
 					break
 				}
 				return m, relisten
@@ -3079,7 +3090,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			if m.DaemonClient != nil && msg.RequestID != "" {
 				_ = m.DaemonClient.SendCommandResult(msg.RequestID, true, "command executed")
 			}
-			return m, batchCmds(func() tea.Msg { return remoteSwitchSessionMsg{name: name} }, relisten)
+			return m, batchCmds(func() tea.Msg { return remoteSwitchSessionMsg{name: name, pane: switchPaneArg(msg.TapeArgs)} }, relisten)
 		case "leave_session":
 			if len(msg.TapeArgs) < 2 || msg.TapeArgs[0] != m.SessionName {
 				err = errfmt.Errorf("leave_session names a session this client does not show")
@@ -3141,7 +3152,14 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, batchCmds(cmd, persistCmd, relisten)
 
 	case remoteSwitchSessionMsg:
-		m.openSession("", msg.name)
+		if msg.name != m.SessionName && !m.openSession("", msg.name) {
+			m.MarkAllDirty()
+			return m, nil
+		}
+		if msg.pane != "" {
+			m.focusSwitchTarget(0, msg.pane)
+			m.SyncStateToDaemon()
+		}
 		m.MarkAllDirty()
 		return m, nil
 

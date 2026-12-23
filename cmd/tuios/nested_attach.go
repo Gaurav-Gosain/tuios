@@ -20,7 +20,7 @@ func showMadeSession(host, name string) error {
 	if !inPane() {
 		return runDaemonSessionOn(host, name, false)
 	}
-	if err := runSwitchSession(name, host, "", "", false, "", false); err != nil {
+	if err := runSwitchSession(name, host, "", "", "", false, "", false); err != nil {
 		attach := "tuios attach " + name
 		if host != "" {
 			attach = "tuios attach --host " + host + " " + name

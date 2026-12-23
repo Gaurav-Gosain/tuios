@@ -16,6 +16,7 @@ func newSwitchSessionCmd() *cobra.Command {
 	var (
 		fromSession string
 		clientID    string
+		window      string
 		create      bool
 		cwd         string
 		jsonOut     bool
@@ -36,7 +37,11 @@ HOST is a machine from the [hosts] table. Without HOST the session is on
 this machine.
 
 With --create a missing session is created first. --cwd sets the
-directory its windows start in.`,
+directory its windows start in. -w also goes to one pane of the session.
+
+When the client shows a session of another machine, a command that runs on
+that machine only asks. The client shows a question and stays where it is
+until you say yes. The client finds HOST in its own [hosts] table.`,
 		Example: `  # From a pane: show the session api
   tuios switch-session api
 
@@ -46,6 +51,9 @@ directory its windows start in.`,
   # Show the session api on the machine named build
   tuios switch-session build:api
 
+  # Show the pane logs of the session api on build
+  tuios switch-session -w logs build:api
+
   # From outside tuios: switch the client that shows work
   tuios switch-session -s work api`,
 		Args:              cobra.ExactArgs(1),
@@ -53,6 +61,9 @@ directory its windows start in.`,
 		RunE: func(_ *cobra.Command, args []string) error {
 			if cwd != "" && !create {
 				return errfmt.Errorf("--cwd sets the directory of a session --create makes. Add --create")
+			}
+			if window != "" && create {
+				return errfmt.Errorf("-w names a pane of a session that exists. Remove --create")
 			}
 			target := federation.ParseSessionTarget(args[0])
 			if target.Session == "" {
@@ -69,21 +80,25 @@ directory its windows start in.`,
 				}
 				cwd = abs
 			}
-			return runSwitchSession(target.Session, host, fromSession, clientID, create, cwd, jsonOut)
+			return runSwitchSession(target.Session, host, window, fromSession, clientID, create, cwd, jsonOut)
 		},
 	}
 	addSessionFlag(cmd, &fromSession, "Switch the client that shows this session")
 	cmd.Flags().StringVar(&clientID, "client", "", "Switch the client with this id, from tuios list-clients")
+	cmd.Flags().StringVarP(&window, "window", "w", "", "Also go to this pane of the session, by its ID or name")
 	cmd.Flags().BoolVarP(&create, "create", "c", false, "Create the session if it does not exist")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "With --create, the directory the new session's windows start in")
 	addJSONFlag(cmd, &jsonOut)
 	return cmd
 }
 
-func runSwitchSession(name, host, fromSession, clientID string, create bool, cwd string, jsonOut bool) error {
+func runSwitchSession(name, host, window, fromSession, clientID string, create bool, cwd string, jsonOut bool) error {
 	params := map[string]any{"name": name}
 	if host != "" {
 		params["host"] = host
+	}
+	if window != "" {
+		params["window"] = window
 	}
 	if create {
 		params["create"] = true
@@ -118,6 +133,7 @@ func runSwitchSession(name, host, fromSession, clientID string, create bool, cwd
 		Host    string `json:"host"`
 		Created bool   `json:"created"`
 		Already bool   `json:"already"`
+		Asked   bool   `json:"asked"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
@@ -127,6 +143,8 @@ func runSwitchSession(name, host, fromSession, clientID string, create bool, cwd
 		where = res.Session + " on " + res.Host
 	}
 	switch {
+	case res.Asked:
+		fmt.Printf("The client asks if you want to go to session %s. Answer on its screen.\n", where)
 	case res.Already:
 		fmt.Printf("The client already shows session %s.\n", where)
 	case res.Created:
