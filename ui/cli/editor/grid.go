@@ -513,11 +513,12 @@ func (e *Editor) openGridAt(x, y int) bool {
 	if !ok {
 		return false
 	}
-	r, ok := e.gridAt(u.in, x, y)
-	if ok {
-		e.openGrid(u.in, r)
+	if n := e.doc.Root().At(u.in); !hasRows(n) || !image.Pt(x, y).In(u.r) {
+		return false
 	}
-	return ok
+	r, _ := e.gridAt(u.in, x, y)
+	e.openGrid(u.in, r)
+	return true
 }
 
 func (e *Editor) drawRowMark() {
@@ -612,14 +613,14 @@ func (e *Editor) drawGrid() {
 		y++
 	}
 	if g.r < len(g.rows) {
-		label := "+ Add a " + g.noun(1)
+		label, tail := "+ Add a "+g.noun(1), " "+strconv.Itoa(g.r+1)
+		if end-left < 27 {
+			label, tail = "+ Add", ""
+		}
 		p.text(left, y, label, h.ink, false)
 		e.hit(cell.Rect{X: left, Y: y, W: len(label), H: 1}, "add row", -1, g.add)
 		if len(g.rows) > 1 {
-			label = "Remove " + g.noun(1) + " " + strconv.Itoa(g.r+1)
-			if end-2-len(label) < left+13 {
-				label = "Remove"
-			}
+			label = "Remove " + g.noun(1) + tail
 			p.text(end-2-len(label), y, label, h.dim, false)
 			e.hit(cell.Rect{X: end - 2 - len(label), Y: y, W: len(label), H: 1}, "drop row", -1, g.drop)
 		}
@@ -696,6 +697,8 @@ func (e *Editor) drawCells(r cell.Rect, step, lines, count int) {
 			}
 			if at == g.r && c == g.c && g.f != nil {
 				g.drawField(p, box)
+			} else if g.left(c) {
+				p.over(x, y, pad(" "+cut(g.value(at, c), w-2), w), ink, bg, bold)
 			} else {
 				p.over(x, y, lpad(cut(g.value(at, c), w-3)+"  ", w), ink, bg, bold)
 			}
@@ -710,9 +713,15 @@ func (e *Editor) drawCells(r cell.Rect, step, lines, count int) {
 	}
 }
 
+func (g *grid) left(c int) bool { return g.attr != "data" && !g.cols[c].number }
+
 func (g *grid) click(r, c int, box cell.Rect) {
 	if g.f != nil && r == g.r && c == g.c {
-		g.f.put(len(g.f.text) - (box.X + box.W - 2 - g.e.mx))
+		if g.left(c) {
+			g.f.put(g.e.mx - box.X - 1)
+		} else {
+			g.f.put(len(g.f.text) - (box.X + box.W - 2 - g.e.mx))
+		}
 		return
 	}
 	g.done()
@@ -735,6 +744,9 @@ func (g *grid) drawField(p *paint, r cell.Rect) {
 	}
 	a, b := g.f.marked()
 	x := r.X + max(r.W-2-ui.Width(string(g.f.text[from:])), 1)
+	if g.left(g.c) {
+		x = r.X + 1
+	}
 	for i := from; i <= len(g.f.text) && x < r.X+r.W; i++ {
 		s := " "
 		if i < len(g.f.text) {
