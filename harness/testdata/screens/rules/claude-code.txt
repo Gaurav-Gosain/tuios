@@ -283,3 +283,79 @@ Opened the PR against main.
  ❯ Yes, I trust this repository
 
  enter to confirm · esc to cancel
+=====
+# harness: claude-code
+# want: needs_input
+# how: measured. Live Claude Code 2.1.356 pane on 2026-12-23; path shortened.
+---
+────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ /home/u/src/new
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+=====
+# harness: claude-code
+# want: needs_input
+# how: derived from the measured screen of 2.1.356, with the cursor on the other row.
+---
+────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ /home/u/src/new
+
+ Files here can run code without asking. Learn more
+
+   No, exit
+ ❯ Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+=====
+# harness: claude-code
+# want: needs_input
+# how: measured. Live Claude Code 2.1.356 pane on 2026-12-23; path shortened.
+---
+────────────────────────────────────────────────────────────
+ Adding a new directory:
+
+ /home/u/notes
+
+ This session hasn't worked here before. Is this a directory you created or one you trust?
+
+ Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run commands, and so can the git settings of
+ its repository. Your answer holds for this session. Starting Claude Code in this directory and trusting it there lasts, and covers its whole repository
+ or everything below it.
+
+ Learn more
+
+ ❯ No, start without it
+   Yes, add it
+
+ enter to confirm · esc to exit
+=====
+# harness: claude-code
+# want: needs_input
+# how: derived from the measured screen of 2.1.356, with the cursor on the other row.
+---
+────────────────────────────────────────────────────────────
+ Adding a new directory:
+
+ /home/u/notes
+
+ This session hasn't worked here before. Is this a directory you created or one you trust?
+
+ Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run commands, and so can the git settings of
+ its repository. Your answer holds for this session. Starting Claude Code in this directory and trusting it there lasts, and covers its whole repository
+ or everything below it.
+
+ Learn more
+
+   No, start without it
+ ❯ Yes, add it
+
+ enter to confirm · esc to exit

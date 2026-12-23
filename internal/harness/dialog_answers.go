@@ -39,7 +39,15 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 		return
 	}
 	if p.FolderTrust && (id == "antigravity" || id == "claude-code" && p.answers.Choose == "") {
-		p.readTrust(id, lines)
+		yes := []string{"Yes, I trust this folder"}
+		if id == "claude-code" {
+			yes = append(yes, "Yes, I trust this repository")
+		}
+		p.readTrust(id, lines, "No, exit", yes)
+		return
+	}
+	if id == "claude-code" && slices.ContainsFunc(lines, func(s string) bool { return strings.TrimSpace(s) == "Adding a new directory:" }) {
+		p.readTrust(id, lines, "No, start without it", []string{"Yes, add it"})
 		return
 	}
 	switch id {
@@ -194,17 +202,17 @@ func (p *Prompt) codexTool(lines []string, first int) bool {
 	return false
 }
 
-func (p *Prompt) readTrust(id string, lines []string) {
-	mark, yes := "> ", "Yes, I trust this folder"
+func (p *Prompt) readTrust(id string, lines []string, no string, yes []string) {
+	mark := "> "
 	if id == "claude-code" {
-		mark, yes = "❯ ", "Yes, I trust this repository"
+		mark = "❯ "
 	}
 	rows := slices.Clone(lines)
 	selected := ""
 	for i, line := range rows {
 		s := strings.TrimSpace(line)
 		label, active := strings.CutPrefix(s, mark)
-		if label != yes && label != "No, exit" {
+		if label != no && !slices.Contains(yes, label) {
 			continue
 		}
 		rows[i] = label
@@ -221,9 +229,9 @@ func (p *Prompt) readTrust(id string, lines []string) {
 		return
 	}
 	p.menu = &agentMenu{subject: strings.Join(rows, "\n")}
-	if selected != yes {
+	if selected == no {
 		p.menu.moveApprove = "\x1b[B"
-	} else if id == "antigravity" {
+	} else if id == "antigravity" || no != "No, exit" {
 		p.menu.moveDeny = "\x1b[B"
 	}
 }

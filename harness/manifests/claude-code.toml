@@ -88,7 +88,7 @@ choose  = "digit"
 # The same question as Claude Code 2.1.355 asks it, with no numbers and the
 # cursor on No. Enter takes the row under the cursor and the list wraps, so
 # there is one rule for each row the cursor can be on. Above the form rule
-# below, which reads the same footer.
+# below, which reads the same footer. Outside a repository it says folder.
 #
 #    Trust this repository?
 #
@@ -107,8 +107,9 @@ kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
 folder_trust = true
-all      = ["trust this repository?", "enter to confirm · esc to cancel"]
-regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this repository\s*$']
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this (?:repository|folder)\s*$']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
@@ -121,12 +122,50 @@ kind     = "approval"
 message  = "Asks you to trust the folder."
 asks     = "startup"
 folder_trust = true
-all      = ["trust this repository?", "enter to confirm · esc to cancel"]
-regex    = ['^\s*No, exit\s*$', '^\s*❯\s*Yes, I trust this repository\s*$']
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*No, exit\s*$', '^\s*❯\s*Yes, I trust this (?:repository|folder)\s*$']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
 deny    = { keys = ["esc"] }
+
+# A folder that --add-dir names, where Claude Code has not worked before. It is
+# not marked as a start-up prompt or as folder trust: the folder is another one
+# than the agent starts in, so only the person answers it. Esc ends Claude Code,
+# so no takes the row that starts without the folder.
+#
+#    Adding a new directory:
+#
+#    /home/u/notes
+#
+#    ❯ No, start without it
+#      Yes, add it
+#
+#    enter to confirm · esc to exit
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*❯\s*No, start without it\s*$', '^\s*Yes, add it\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["enter"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*No, start without it\s*$', '^\s*❯\s*Yes, add it\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["enter"] }
 
 # Plan mode, where the agent has stopped and is waiting on approval to act.
 [[screen.rule]]

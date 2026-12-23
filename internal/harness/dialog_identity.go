@@ -35,7 +35,7 @@ func DialogRows(id string, rows []string) []string {
 
 var dialogHeadings = map[string][]string{
 	"antigravity": {"Accessing workspace:", "Do you trust the contents of this project?"},
-	"claude-code": {"Bash command", "Edit file", "Create file", "Write file", "Trust this repository?", "Do you trust the files in this folder", "Exit plan mode?", "Would you like to proceed", "Ask ", "MCP server "},
+	"claude-code": {"Bash command", "Edit file", "Create file", "Write file", "Trust this repository?", "Trust this folder?", "Adding a new directory:", "Do you trust the files in this folder", "Exit plan mode?", "Would you like to proceed", "Ask ", "MCP server "},
 	"codex":       {"Would you like to ", "Question ", "Submit with unanswered questions?", "Implement this plan?", "Hooks need review", "Update available", "Mentions", "Trust this folder?", "Do you trust the contents of this directory?"},
 	"cline":       {"Cline needs permission"},
 	"copilot":     {"Confirm folder trust"},

@@ -55,6 +55,20 @@ Antigravity CLI requires permission to read, edit, and execute files here.
    No, exit
  ❯ Yes, I trust this repository
  enter to confirm · esc to cancel`, `"\r"`, `"\x1b"`},
+		{"claude folder on no", "claude-code", `────────────────────────────────────
+ Trust this folder?
+ /home/u/src/new
+ Files here can run code without asking. Learn more
+ ❯ No, exit
+   Yes, I trust this folder
+ enter to confirm · esc to cancel`, `"\x1b[B\r"`, `"\x1b"`},
+		{"claude folder on yes", "claude-code", `────────────────────────────────────
+ Trust this folder?
+ /home/u/src/new
+ Files here can run code without asking. Learn more
+   No, exit
+ ❯ Yes, I trust this folder
+ enter to confirm · esc to cancel`, `"\r"`, `"\x1b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := screenPrompt(t, reg, c.harness, strings.Split(c.screen, "\n"))
@@ -71,6 +85,34 @@ Antigravity CLI requires permission to read, edit, and execute files here.
 				t.Errorf("deny sends %s, want %s", got, c.deny)
 			}
 		})
+	}
+}
+
+// TestAddingAFolderIsForThePerson: the folder is not the one the agent starts
+// in, so the prompt carries neither the start-up mark nor folder trust, and no
+// starts without the folder instead of ending the agent.
+func TestAddingAFolderIsForThePerson(t *testing.T) {
+	const head = `────────────────────────────────────
+ Adding a new directory:
+ /home/u/notes
+ This session hasn't worked here before. Is this a directory you created or one you trust?
+ Learn more
+`
+	reg := bundledRegistry(t)
+	for _, c := range []struct{ rows, approve, deny string }{
+		{" ❯ No, start without it\n   Yes, add it\n", `"\x1b[B\r"`, `"\r"`},
+		{"   No, start without it\n ❯ Yes, add it\n", `"\r"`, `"\x1b[B\r"`},
+	} {
+		p := screenPrompt(t, reg, "claude-code", strings.Split(head+c.rows+" enter to confirm · esc to exit", "\n"))
+		if p.Asks != "" || p.FolderTrust || p.Kind != PromptKindApproval {
+			t.Fatalf("asks %q, folder trust %v, kind %q: want an approval for the person", p.Asks, p.FolderTrust, p.Kind)
+		}
+		if got := sent(t, p, ActionApprove, ""); got != c.approve {
+			t.Errorf("approve sends %s, want %s", got, c.approve)
+		}
+		if got := sent(t, p, ActionDeny, ""); got != c.deny {
+			t.Errorf("deny sends %s, want %s", got, c.deny)
+		}
 	}
 }
 
