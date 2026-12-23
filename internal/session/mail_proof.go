@@ -22,15 +22,37 @@ const (
 	mailHeldGone   = "the agent is not in front in the pane"
 	mailHeldDraft  = "the prompt box holds text"
 	mailHeldBox    = "tuios cannot see the prompt box"
+	mailHeldSmall  = "the pane is too small to show the prompt box"
+	mailHeldCut    = "the pane is too small to show all of the prompt box, and the person typed in the pane, so there can be text that tuios cannot see"
 	mailHeldKeys   = "the person typed in the pane, and tuios cannot read the prompt box of this agent"
 )
 
 func mailUnproven(why string) bool {
 	switch why {
-	case mailHeldGone, mailHeldDraft, mailHeldBox, mailHeldKeys:
+	case mailHeldGone, mailHeldDraft, mailHeldBox, mailHeldSmall, mailHeldCut, mailHeldKeys:
 		return true
 	}
 	return false
+}
+
+const mailBoxRows = 8
+
+func mailHeldAdvice(why string) string {
+	switch why {
+	case mailHeldSmall, mailHeldCut:
+		return "Make the pane larger: it needs " + strconv.Itoa(mailBoxRows) + " rows or more inside its border. tuios then sends the mail."
+	case mailHeldDraft, mailHeldKey:
+		return "Ask the person to send or delete the text in the prompt box. tuios does not send mail over it."
+	case mailHeldKeys:
+		return "Ask the person to look at the prompt box and to send the text in it, or tell the agent to read its mail."
+	case mailHeldBox:
+		return "The agent can show a menu or a dialog. Close it, and tuios then sends the mail."
+	case mailHeldDialog:
+		return "Answer the prompt, then look at the prompt box: the text of the mail can be in it."
+	case mailHeldGone:
+		return "Start the agent again in the pane, or stop the program that is in front of it."
+	}
+	return ""
 }
 
 type mailProof struct {
@@ -68,11 +90,16 @@ func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
 		}
 		return "", p
 	}
-	switch draft, known := boxDraft(pty, target.AgentHarness, reg); {
-	case !known:
-		return mailHeldBox, p
-	case draft:
+	switch box := readBox(pty, target.AgentHarness, reg); {
+	case box.Draft:
 		return mailHeldDraft, p
+	case !box.Known:
+		if _, rows := pty.Size(); rows < mailBoxRows {
+			return mailHeldSmall, p
+		}
+		return mailHeldBox, p
+	case box.Cut && p.keyAt > 0 && !keyBeforeStart(p.keyAt, pid):
+		return mailHeldCut, p
 	}
 	return "", p
 }
@@ -113,9 +140,9 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 	return ok && time.Unix(0, keyAt).Before(at.Add(agentStartSlack))
 }
 
-func boxDraft(pty *PTY, hid string, reg *harness.Registry) (draft, known bool) {
-	tail, shown := pty.tailShown(reg.ScreenLines(hid))
-	return reg.BoxDraft(hid, tail, shown)
+func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {
+	tail, shown, below := pty.tailShownBelow(reg.ScreenLines(hid))
+	return reg.ReadBox(hid, tail, shown, below)
 }
 
 func (d *Daemon) mailHeldLocked(e *queueEntry) bool {
@@ -144,6 +171,9 @@ func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
 	messages := "1 unread message"
 	if sum.unread != 1 {
 		messages = strconv.Itoa(sum.unread) + " unread messages"
+	}
+	if advice := mailHeldAdvice(why); advice != "" {
+		why += ". " + advice
 	}
 	d.mailParent(*w.StartedBy, "", sess, w, "Your agent "+name+" did not get its mail",
 		name+" has "+messages+". tuios did not send the mail to the agent: "+strings.TrimSuffix(why, ".")+".\n\n"+

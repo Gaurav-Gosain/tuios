@@ -1468,7 +1468,7 @@ region:
 | --------------------------------- | ------------------------------------------------------- |
 | `tail` (default, or `whole_recent`) | The bottom `lines` non-empty lines                    |
 | `bottom_non_empty_lines(N)`       | The last N lines of the tail                            |
-| `prompt_box` (or `prompt_box_body`) | The lines between the last two border lines of the tail |
+| `prompt_box` (or `prompt_box_body`) | The lines between the last two border lines of the tail. Not on the screen when the end of a short pane cuts the box off |
 | `above_prompt_box`                | Everything in the tail above that box                   |
 | `last_non_empty_above_prompt_box` | The one non-empty line just above that box              |
 | `framed_above_prompt_box`         | The block just above that box, from the border line before it (or the top of the tail) to the box's top border: a form drawn over the input box |
@@ -5174,9 +5174,20 @@ source = "measured on Claude Code 2.1.280"
 newlines. Anchor each pattern with `\A` and `\z`. `marker` is for a harness
 that draws a faint placeholder on the row you type on, as Codex does. When the
 last row that starts with it holds only faint text, the box is empty. So a
-footer that a narrow pane wraps over more rows does not count as a draft. The fixtures under
+footer that a narrow pane wraps over more rows does not count as a draft. `noise`
+matches decoration that the harness draws over that placeholder, such as the
+moving dots Codex shows after it starts. The fixtures under
 `harness/testdata/screens` with a `# box:` line hold each block to
 an empty box and a draft.
+
+**A small pane.** In a pane with 7 rows or less inside its border, Claude Code
+draws the top line of its box and the row with the prompt sign, and the bottom
+line is below the screen. tuios reads that as an empty box when the row is the
+last row of the screen and holds no text. Text on a second row of the box is not
+on the screen then, so mail is typed only when nobody pressed a key in the pane
+since the agent started. Under a form that waits for an answer, the box is never
+read as empty. When mail is not typed, the agent that started this one gets a
+message with the reason and what to do, such as to make the pane larger.
 
 A harness whose rules cannot show working (Aider, Crush, or a pane with no
 harness) may sit on `unknown` before and after it takes a message, so no

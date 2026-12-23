@@ -54,9 +54,8 @@ func promptBoxEmpty(pty *PTY, hid string, reg *harness.Registry) bool {
 	if pty == nil {
 		return false
 	}
-	tail, shown := pty.tailShown(reg.ScreenLines(hid))
-	draft, known := reg.BoxDraft(hid, tail, shown)
-	return known && !draft
+	box := readBox(pty, hid, reg)
+	return box.Known && !box.Draft
 }
 
 func screenBlocked(pty *PTY, hid string, reg *harness.Registry) (agentVerdict, bool) {

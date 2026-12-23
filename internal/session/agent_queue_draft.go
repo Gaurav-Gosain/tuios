@@ -56,22 +56,26 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {
-		tail, shown := pty.tailShown(reg.ScreenLines(hid))
-		g.draft, _ = reg.BoxDraft(hid, tail, shown)
+		g.draft = readBox(pty, hid, reg).Draft
 	}
 	return g
 }
 
 func (p *PTY) tailShown(lines int) (tail, shown []string) {
+	tail, shown, _ = p.tailShownBelow(lines)
+	return tail, shown
+}
+
+func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 	if p.terminal == nil || lines <= 0 {
-		return nil, nil
+		return nil, nil, 0
 	}
 	t := p.terminal
 	w, h := t.Width(), t.Height()
 	if w <= 0 || h <= 0 {
-		return nil, nil
+		return nil, nil, 0
 	}
 	m := min(lines, h)
 	var plainStack, shownStack [64]int
@@ -115,6 +119,9 @@ func (p *PTY) tailShown(lines int) (tail, shown []string) {
 			faintless = faintless[:fs]
 			continue
 		}
+		if len(plainEnds) == 0 {
+			below = h - 1 - y
+		}
 		se := trimBlanks(faintless, fs)
 		faintless = faintless[:se]
 		plainEnds = append(plainEnds, pe)
@@ -122,7 +129,7 @@ func (p *PTY) tailShown(lines int) (tail, shown []string) {
 	}
 	k := len(plainEnds)
 	if k == 0 {
-		return nil, nil
+		return nil, nil, 0
 	}
 	tail = make([]string, k)
 	shown = make([]string, k)
@@ -134,7 +141,7 @@ func (p *PTY) tailShown(lines int) (tail, shown []string) {
 		shown[k-1-i] = fs[sprev:shownEnds[i]]
 		pprev, sprev = plainEnds[i], shownEnds[i]
 	}
-	return tail, shown
+	return tail, shown, below
 }
 
 func trimBlanks(buf []byte, start int) int {

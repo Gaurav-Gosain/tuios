@@ -59,9 +59,8 @@ func (g *promptGate) screenShowsTaken() bool {
 	if v, _ := screenVerdict(g.pty, g.harness, g.reg); !v.ok || v.state != AgentStateWorking {
 		return false
 	}
-	tail, shown := g.pty.tailShown(g.reg.ScreenLines(g.harness))
-	draft, known := g.reg.BoxDraft(g.harness, tail, shown)
-	return known && !draft
+	box := readBox(g.pty, g.harness, g.reg)
+	return box.Known && !box.Draft
 }
 
 func (d *Daemon) outputShowsTaking(sess *Session, w WindowState) bool {
