@@ -4082,6 +4082,7 @@ At an unknown option, tuios stops reading the command.
 It omits a list if it cannot separate the values from the prompt.
 For `--settings`, use a file path. tuios omits inline settings.
 Folder trust and mail rules use your current settings.
+A resume opens a regular pane. Review the omitted `--protocol` option before you resume a protocol pane.
 
 On Linux and macOS, tuios also reads the command of an agent you start in a shell.
 It omits values that need shell quotes.

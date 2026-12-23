@@ -455,3 +455,20 @@ func TestResumeEndedCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestProtocolLaunchKeepsResumeOptions(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	fakeProtoExe(t, d)
+	fakeProgramOnPath(t, "codex")
+	c := dialVerb(t, sp)
+	res := result(t, c.call(t, `{"id":1,"verb":"start-agent","params":{"session":"proto","agent":"codex","args":["-c","model_reasoning_effort=high","--other-policy=private"],"protocol":"codex","no_wait":true}}`))
+	sess := d.manager.GetSession("proto")
+	w, ok := findWindowState(sess.GetState(), res["window_id"].(string))
+	if !ok || w.AgentLaunch == nil {
+		t.Fatal("protocol launch lost the original options")
+	}
+	k := w.AgentLaunch
+	if !slices.Equal(k.Options, []string{"-c", "model_reasoning_effort=high"}) || !slices.Contains(k.Left, "--other-policy") || !slices.Contains(k.Left, "--protocol") {
+		t.Fatalf("resume options %+v", k)
+	}
+}
