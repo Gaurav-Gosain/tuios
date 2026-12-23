@@ -381,6 +381,16 @@ func routeAfterEsc(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	key := msg.String()
+	if !o.DialogTakesKey(key) {
+		return o, nil
+	}
+	m, cmd := routeKeyToOwner(msg, o)
+	m.DialogKeyDone(key)
+	return m, cmd
+}
+
+func routeKeyToOwner(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.UpgradeConfirmOpen() {
 		return o, o.UpgradeConfirmKey(msg.String())
 	}

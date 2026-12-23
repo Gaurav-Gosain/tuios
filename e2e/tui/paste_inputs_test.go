@@ -220,7 +220,12 @@ func TestPasteIntoInputBoxes(t *testing.T) {
 			paneClean(t, "a paste into the "+c.name, c.paste)
 			waitScreen(t, term, "the field never showed the paste on one line", c.want)
 			saveArtifact(t, term, art, "paste-"+strings.ReplaceAll(c.name, " ", "-"))
-			sendKeys(t, term, c.close...)
+			for i, k := range c.close {
+				if i > 0 {
+					pause(t, "the key that closed a dialog is used up for a moment", answerSettle)
+				}
+				sendKeys(t, term, k)
+			}
 			if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), c.gone) }, uiTimeout); err != nil {
 				t.Fatalf("the %s never closed: %v\n%s", c.name, err, term.Snapshot())
 			}

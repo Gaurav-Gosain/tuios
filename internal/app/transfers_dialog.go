@@ -67,6 +67,7 @@ type copyDialog struct {
 	size      int64
 	sizeKnown bool
 	big       bool
+	sent      bool
 }
 
 type dropAsk struct {
@@ -129,7 +130,7 @@ func (m *OS) CopyDialogMove(delta int) {
 
 // CopyDialogSelect puts the cursor on row idx.
 func (m *OS) CopyDialogSelect(idx int) {
-	if d := m.transfers.dialog; d != nil && idx >= 0 && idx < d.rowCount() {
+	if d := m.transfers.dialog; d != nil && !d.sent && idx >= 0 && idx < d.rowCount() {
 		d.list.Cursor = idx
 	}
 }
@@ -189,26 +190,54 @@ func (m *OS) CopyDialogPaste(text string) {
 	}
 }
 
+func (m *OS) closeAnsweredCopy(id string) {
+	if d := m.transfers.dialog; d != nil && d.sent && d.row.ID == id {
+		m.CloseCopyDialog()
+	}
+}
+
+func (m *OS) refreshCopyDialog(row session.TransferRow) {
+	d := m.transfers.dialog
+	if d == nil || d.row.ID != row.ID {
+		return
+	}
+	switch d.kind {
+	case copyDialogCancel:
+		if transferEnded(row.State) {
+			m.CloseCopyDialog()
+		}
+	case copyDialogConflict:
+		switch {
+		case row.State != "conflict" || len(row.Conflicts) == 0:
+			m.CloseCopyDialog()
+		case len(d.row.Conflicts) == 0 || d.row.Conflicts[0].Rel != row.Conflicts[0].Rel:
+			d.all, d.list = false, listnav.State{}
+			d.row = row
+		}
+	}
+}
+
 // CopyDialogActivate answers the dialog with row idx.
 func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	d := m.transfers.dialog
-	if d == nil {
+	if d == nil || d.sent {
 		return nil
 	}
 	d.list.Cursor = idx
 	switch d.kind {
 	case copyDialogCancel:
-		m.CloseCopyDialog()
 		if idx != 1 {
+			m.CloseCopyDialog()
 			return nil
 		}
+		d.sent = true
 		return m.transferCallCmd("transfer-cancel", d.row.Name, map[string]any{"id": d.row.ID})
 	case copyDialogConflict:
 		if idx >= len(d.rows) {
 			d.all = !d.all
 			return nil
 		}
-		m.CloseCopyDialog()
+		d.sent = true
 		params := map[string]any{"id": d.row.ID, "choice": copyConflictWire[idx]}
 		if d.all || len(d.row.Conflicts) == 0 {
 			params["all"] = true
@@ -742,6 +771,9 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 			labels = append(slices.Clone(labels), all)
 			hints = slices.Insert(hints, 1, overlay.Hint{Key: "space", Label: "all files"})
 		}
+	}
+	if d.sent {
+		body, hints = waitingText(body, "Sending your answer...", width, pal), nil
 	}
 	return m.renderAnswerDialog(overlay.Dialog{Title: d.title(), Width: width, Hints: hints}, body, answerRows(labels, d.list.Cursor, risky, width, pal), pal)
 }

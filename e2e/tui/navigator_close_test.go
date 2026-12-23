@@ -41,6 +41,7 @@ func TestNavigatorClosesTheSelectedRow(t *testing.T) {
 		t.Fatalf("ASSERTION: x on the spare row did not ask to close spare: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, dir, "close-pane-asks")
+	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	waitWindowCount(t, term, 1, "the dialog closes spare")
 	out, err := tuiosCLI(t, base, "list-windows", "-s", "home")
@@ -56,6 +57,7 @@ func TestNavigatorClosesTheSelectedRow(t *testing.T) {
 		t.Fatalf("ASSERTION: x on the work row did not ask to close work: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, dir, "close-session-asks")
+	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	gone := func(rows []lsRow) bool {
 		for _, r := range rows {
@@ -144,6 +146,7 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	sendKeys(t, term, ".", "x")
 	waitScreen(t, term, "x in the menu asked nothing", "Close pane 'errors' in builds?")
 	saveArtifact(t, term, dir, "close-pane-elsewhere")
+	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	waitUntil(t, "the errors pane is still in work", uiTimeout, func() (bool, string) {
 		rows := moveListRows(t, base, "work")

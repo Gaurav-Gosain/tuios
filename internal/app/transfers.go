@@ -80,6 +80,7 @@ type transfersLingerMsg struct {
 }
 
 type transferCallMsg struct {
+	ID    string
 	Verb  string
 	Name  string
 	Row   *session.TransferRow
@@ -419,6 +420,7 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 		return nil
 	}
 	prev, had := m.upsertTransferRow(row)
+	m.refreshCopyDialog(row)
 	ended := transferEnded(row.State) && (!had || !transferEnded(prev.State))
 	if row.State == "failed" && m.transfers.open {
 		m.markTransferSeen(row.ID)
@@ -613,9 +615,10 @@ func (m *OS) transferCaller() inboxVerbCall {
 
 func (m *OS) transferCallCmd(verb, name string, params map[string]any) tea.Cmd {
 	call := m.transferCaller()
+	id, _ := params["id"].(string)
 	return func() tea.Msg {
 		raw, err := call(verb, params, transferCallTimeout)
-		msg := transferCallMsg{Verb: verb, Name: name, Err: err}
+		msg := transferCallMsg{ID: id, Verb: verb, Name: name, Err: err}
 		if err == nil {
 			var row session.TransferRow
 			if jsonx.Unmarshal(raw, &row) == nil && row.ID != "" {
@@ -627,6 +630,9 @@ func (m *OS) transferCallCmd(verb, name string, params map[string]any) tea.Cmd {
 }
 
 func (m *OS) applyTransferCall(msg transferCallMsg) tea.Cmd {
+	if msg.Verb == "transfer-answer" || msg.Verb == "transfer-cancel" {
+		m.closeAnsweredCopy(msg.ID)
+	}
 	if msg.Err != nil {
 		m.ShowNotification(transferCallFailed(msg), "error", m.Settings.NotificationDuration*2)
 		return nil

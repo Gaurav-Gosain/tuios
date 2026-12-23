@@ -191,6 +191,7 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 			if err := term.WaitForText("1 keep running", uiTimeout); err != nil {
 				t.Fatalf("ASSERTION: a click on the dot did not open the dialog: %v\n%s", err, term.Snapshot())
 			}
+			dialogReady(t)
 			if err := term.SendKeys(tuitest.Enter); err != nil {
 				t.Fatal(err)
 			}
@@ -290,6 +291,7 @@ func TestUpgradeOfferRestartsThisWindow(t *testing.T) {
 		t.Fatalf("ASSERTION: the click did not open the dialog: %v\n%s", err, term.Snapshot())
 	}
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "dialog")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}

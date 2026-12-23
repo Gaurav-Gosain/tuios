@@ -490,6 +490,9 @@ func (m *OS) layoutPickerActivate(idx int) {
 }
 
 func (m *OS) closeOverlay(kind string) {
+	if m.dialogSent(kind) {
+		return
+	}
 	if p := listPickerOfKind(kind); p != nil {
 		_ = p.close(m)
 		return

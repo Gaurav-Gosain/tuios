@@ -244,6 +244,7 @@ printf '%s|%s|%s|%s|%s|%s\n' "$TUIOS_EVENT" "$TUIOS_SESSION_ID" "$TUIOS_WORKTREE
 		if err := term.WaitForText("Worktree of repo", uiTimeout); err != nil {
 			t.Fatalf("the menu row did not open the dialog on the session's repository: %v\n%s", err, term.Snapshot())
 		}
+		dialogReady(t)
 	}
 
 	openFromSessionRow()

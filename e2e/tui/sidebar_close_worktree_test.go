@@ -127,6 +127,7 @@ func TestSidebarCloseDeletesWorktree(t *testing.T) {
 		if err := term.WaitForText(toll, uiTimeout); err != nil {
 			t.Fatalf("the %s close dialog said nothing about the worktree's toll: %v\n%s", branch, err, term.Snapshot())
 		}
+		dialogReady(t)
 		if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
 			t.Fatalf("take the delete row for %s: %v", branch, err)
 		}
@@ -265,6 +266,7 @@ func TestSidebarCloseRefusesDetachedWorktree(t *testing.T) {
 		t.Fatalf("the close dialog said nothing about the detached HEAD: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "close-worktree-detached-dialog")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
 		t.Fatalf("take the delete row: %v", err)
 	}
@@ -411,6 +413,7 @@ func TestQuitMenuDeletesWorktree(t *testing.T) {
 		t.Fatalf("the worktree session's quit menu offered no worktree delete: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "quit-menu-delete-row")
+	dialogReady(t)
 
 	for i := 0; i < 4; i++ {
 		if err := term.SendKeys(tuitest.Down); err != nil {
@@ -423,6 +426,7 @@ func TestQuitMenuDeletesWorktree(t *testing.T) {
 	if err := term.WaitForText("Delete worktree too", uiTimeout); err != nil {
 		t.Fatalf("taking the quit menu's delete row opened no confirmation: %v\n%s", err, term.Snapshot())
 	}
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
 		t.Fatalf("take the dialog's delete row: %v", err)
 	}
@@ -504,6 +508,7 @@ func TestQuitMenuDeleteFollowsASwitchDuringTheDwell(t *testing.T) {
 	if err := term.WaitForText("Delete worktree and quit", uiTimeout); err != nil {
 		t.Fatalf("the worktree session's quit menu offered no worktree delete: %v\n%s", err, term.Snapshot())
 	}
+	dialogReady(t)
 	for i := 0; i < 4; i++ {
 		if err := term.SendKeys(tuitest.Down); err != nil {
 			t.Fatalf("move down to the delete row: %v", err)
@@ -515,6 +520,7 @@ func TestQuitMenuDeleteFollowsASwitchDuringTheDwell(t *testing.T) {
 	if err := term.WaitForText("Delete worktree too", uiTimeout); err != nil {
 		t.Fatalf("taking the quit menu's delete row opened no confirmation: %v\n%s", err, term.Snapshot())
 	}
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
 		t.Fatalf("take the dialog's delete row: %v", err)
 	}

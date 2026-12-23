@@ -47,6 +47,7 @@ func TestSimpleProfileAsksAboutOverrides(t *testing.T) {
 		t.Fatalf("the dialog lists dock.center, which the Simple profile does not set:\n%s", term.Snapshot())
 	}
 	simpleShot(t, term, "simple-overrides-dialog")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Up, tuitest.Enter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}

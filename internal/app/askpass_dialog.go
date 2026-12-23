@@ -80,7 +80,7 @@ func (m *OS) AskpassKey(msg tea.KeyPressMsg) tea.Cmd {
 	case st.sent:
 		if esc {
 			clear(st.buf)
-			*st = askpassState{buf: st.buf[:0], hidden: st.open.RequestID}
+			*st = askpassState{buf: st.buf[:0], hidden: st.open.RequestID, holdPane: st.holdPane, holdUntil: st.holdUntil}
 		}
 	case esc:
 		st.holdPane, st.holdUntil = st.open.Window, time.Now().Add(askpassHold)

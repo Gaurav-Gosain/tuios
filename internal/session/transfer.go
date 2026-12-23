@@ -2064,6 +2064,7 @@ func (d *Daemon) verbTransferAnswer(cs *connState, params json.RawMessage) (any,
 	for _, rel := range p.Rels {
 		j.answers[rel] = p.Choice
 	}
+	j.pending = slices.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return p.All || j.answers[it.Rel] != "" })
 	j.mu.Unlock()
 	select {
 	case j.answered <- struct{}{}:

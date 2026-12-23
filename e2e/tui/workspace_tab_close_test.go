@@ -114,6 +114,7 @@ func TestWorkspaceTabCloseClosesThatTabsWorkspace(t *testing.T) {
 		t.Fatalf("the dialog does not count workspace 2's two panes\n%s", term.Snapshot())
 	}
 
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("answer the dialog: %v", err)
 	}

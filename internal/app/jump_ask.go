@@ -187,7 +187,7 @@ func (m *OS) jumpAskSettled() bool {
 }
 
 func (m *OS) applyJumpExpired(msg jumpExpiredMsg) {
-	if msg.gen != m.jumpAskGen || !m.jumpAsk.open {
+	if msg.gen != m.jumpAskGen || !m.jumpAsk.open || m.jumpAsk.busy {
 		return
 	}
 	name := printableTitle(m.jumpAsk.session)
@@ -262,7 +262,7 @@ func shortPaneID(id string) string {
 
 // JumpAskSelect puts the cursor on a row, as a hover does.
 func (m *OS) JumpAskSelect(idx int) {
-	if idx >= 0 && idx < jumpAskRows && m.jumpAskSettled() {
+	if idx >= 0 && idx < jumpAskRows && m.jumpAskSettled() && !m.jumpAsk.busy {
 		m.jumpAsk.selected = idx
 	}
 }
@@ -298,16 +298,16 @@ func (m *OS) JumpAskKey(key string) tea.Cmd {
 }
 
 // JumpAskActivate answers with row idx, from enter or a click. A yes reads the
-// target once more before the client goes there.
+// target once more before the client goes there. The dialog stays until then.
 func (m *OS) JumpAskActivate(idx int) tea.Cmd {
-	if !m.jumpAsk.open || !m.jumpAskSettled() {
+	if !m.jumpAsk.open || m.jumpAsk.busy || !m.jumpAskSettled() {
 		return nil
 	}
 	if idx != jumpAskRowGo {
 		m.CloseJumpAsk()
 		return nil
 	}
-	m.jumpAsk.open, m.jumpAsk.busy = false, true
+	m.jumpAsk.busy = true
 	return m.checkJump(true)
 }
 
@@ -330,6 +330,10 @@ func (m *OS) renderJumpAsk() (string, overlay.Geometry, []overlayRowHit) {
 		what = "the pane " + overlay.Truncate(a.paneName, jumpAskWidth/2)
 	}
 	text = dialogWrapped(text, "A program on "+printableTitle(a.from)+" asks to show "+what+" here.", width, pal.FgDim, bg)
-	return m.renderAnswerDialog(overlay.Dialog{Title: "Switch session", Width: width, Hints: answerHints("cancel")},
+	hints := answerHints("cancel")
+	if a.busy {
+		text, hints = waitingText(text, "Opening the session...", width, pal), nil
+	}
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Switch session", Width: width, Hints: hints},
 		text, answerRows([]string{"Stay here", goTo + jumpWhere(name, host, width-4-len(goTo))}, a.selected, -1, width, pal), pal)
 }

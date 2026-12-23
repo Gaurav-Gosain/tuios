@@ -49,6 +49,7 @@ func TestTimeMarksShowWhenCommandsAndTurnsRan(t *testing.T) {
 		}
 	})
 	renameWindow(t, term, "TIMED")
+	pause(t, "the key that closed a dialog is used up for a moment", answerSettle)
 	enterTerminalMode(t, term)
 	runInShell(t, term, "exec bash --noprofile --rcfile "+rc+" -i", "BASH42READY", uiTimeout)
 	runInShell(t, term, "sleep 1.2; echo SLEPT$((1+1)); false", "SLEPT2", uiTimeout)

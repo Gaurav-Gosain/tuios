@@ -1334,6 +1334,7 @@ type OS struct {
 	sidebarPendingCmd   tea.Cmd
 	integrationAsk      integrationAsk
 	simpleAsk           simpleAsk
+	dialogKeys          dialogKeys
 	jumpAsk             jumpAsk
 	jumpAskGen          uint64
 	jumpAskQuietUntil   time.Time

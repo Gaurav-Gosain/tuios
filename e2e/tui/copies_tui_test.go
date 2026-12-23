@@ -275,6 +275,7 @@ func TestCopiesConflictKeepBoth(t *testing.T) {
 		t.Fatalf("ASSERTION: enter did not open the question: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-conflict-dialog")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Down, tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
@@ -373,6 +374,7 @@ func TestSendFromTheRailFilesList(t *testing.T) {
 		t.Fatalf("ASSERTION: send did not ask for a machine: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-send-machine")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
@@ -462,12 +464,14 @@ func TestADroppedFileOnAFarPaneIsSent(t *testing.T) {
 		t.Fatalf("ASSERTION: a dropped path on a pane on build did not ask: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-drop-dialog")
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
 	if err := term.WaitForText("Pasted the path on build.", 30*time.Second); err != nil {
 		t.Fatalf("ASSERTION: the far path was not pasted: %v\n%s", err, term.Snapshot())
 	}
+	pause(t, "the key that answered a dialog is used up for a moment", answerSettle)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
@@ -617,6 +621,30 @@ func TestCopiesNameTheKeysBoundNow(t *testing.T) {
 		t.Fatalf("ASSERTION: the bound key did not open the question, or the question does not say one other file in the singular: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-conflict-singular")
-	dialFileVerbs(t, base).must("transfer-cancel", map[string]any{"id": id}, nil)
+	dialogReady(t)
+	if err := term.SendKeys(tuitest.Enter, tuitest.Enter, tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "1 file there, waits for an answer") && !strings.Contains(s.Text(), "File is there")
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: Enter three times did not answer one file only: %v\n%s", err, term.Snapshot())
+	}
+	pause(t, "the key that answered a dialog is used up for a moment", answerSettle)
+	if err := term.SendKeys("a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("two.txt is there on build.", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the next question is not about the second file: %v\n%s", err, term.Snapshot())
+	}
+	dialogReady(t)
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("Skipped 2 files of docs. They are already on build.", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the end of the copy does not say what it skipped: %v\n%s", err, term.Snapshot())
+	}
+	copiesFrame(t, term, "copies-skipped")
+	waitTransferState(t, base, id, "done", uiTimeout)
 	alive(t, term, "after keys bound again")
 }
