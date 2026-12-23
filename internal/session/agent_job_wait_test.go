@@ -71,10 +71,10 @@ func (f *jobFixture) startJob() {
 	f.t.Helper()
 	runInPane(f.t, f.d, f.sess, f.window, "exec sleep 600")
 	f.is(AgentStateWorking, AgentSourceProgram)
-	f.screen(true)
-	if got := f.now().AgentWaitsOn; got != "1 background task" {
-		f.t.Fatalf("the screen says that the agent waits on %q", got)
-	}
+	eventually(f.t, "the screen says that the agent waits on its job", 5*time.Second*testDeadlineScale, func() bool {
+		f.screen(true)
+		return f.now().AgentWaitsOn == "1 background task"
+	})
 	f.is(AgentStateIdle, AgentSourceScreen)
 }
 
