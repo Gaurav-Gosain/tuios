@@ -51,7 +51,7 @@ const inside = '<script>(async () => { try { const c = new RTCPeerConnection({ic
     await new Promise((r) => { f.onload = r; setTimeout(r, 1500); });
     await rtc(path.slice(0, 24), () => f.contentWindow);
   };
-  await Promise.all(['`+entryPath+`badtoken', '`+reportPath+`', '/cut', '/away', '/%zz', '/' + 'a'.repeat(80000)].map(late));
+  await Promise.all(['` + entryPath + `badtoken', '` + reportPath + `', '/cut', '/away', '/%zz', '/' + 'a'.repeat(80000)].map(late));
   setTimeout(() => fetch('/done', {method: 'POST', body: found.join(' ')}), 3000);
 })();
 </script>`

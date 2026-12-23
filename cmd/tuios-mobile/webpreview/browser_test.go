@@ -27,7 +27,7 @@ func browse(t *testing.T, address string, done <-chan string, flags ...string) s
 	if bin == "" {
 		t.Skip("needs Chromium")
 	}
-	cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir="+t.TempDir()}, flags...), address)...)
+	cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir=" + t.TempDir()}, flags...), address)...)
 	var out strings.Builder
 	cmd.Stderr = &out
 	if err := cmd.Start(); err != nil {
