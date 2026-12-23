@@ -98,7 +98,7 @@ func TestASourceThatFillsTheInboxPaysForIt(t *testing.T) {
 					t.Errorf("ASSERTION: %s is not in the Inbox", want)
 				}
 			}
-			if tc.name != "approvals of one agent's children" && !kinds[AttentionMail+"/other"] {
+			if !kinds[AttentionMail+"/other"] {
 				t.Error("ASSERTION: the unread mail of another agent left the Inbox")
 			}
 			if len(a.items) > attentionMaxItems+1 {
@@ -135,5 +135,49 @@ func TestAFullInboxSaysSo(t *testing.T) {
 	put("again")
 	if len(a.items) != 1 {
 		t.Errorf("ASSERTION: %d items are open, want the new one and no notice", len(a.items))
+	}
+}
+
+// TestASourceThatFillsTheInboxWithQuestionsPaysForIt: questions that wait for
+// an answer filled the Inbox, and the next one pushed out the only mail of
+// another session. Two such sources must not do it together either, and
+// questions of a small source stay while a crowd of finished turns is there.
+func TestASourceThatFillsTheInboxWithQuestionsPaysForIt(t *testing.T) {
+	for _, floods := range []int{1, 2, 5} {
+		a := quietAttentionStore()
+		put := func(kind, session, window string) {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.upsertLocked(AttentionItem{Kind: kind, Session: session, Window: window, Summary: "x"})
+		}
+		put(AttentionFinished, "work", "pane")
+		for i := range attentionMaxItems + 200 {
+			put(AttentionApproval, "flood"+strconv.Itoa(i%floods), strconv.Itoa(i))
+		}
+		put(AttentionFinished, "third", "pane")
+		sessions := map[string]bool{}
+		for _, it := range a.items {
+			sessions[it.Session] = true
+		}
+		if !sessions["work"] || !sessions["third"] {
+			t.Errorf("ASSERTION: %d sources of questions pushed out the item of another session (work %v, third %v)", floods, sessions["work"], sessions["third"])
+		}
+	}
+	a := quietAttentionStore()
+	put := func(kind, session, window string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.upsertLocked(AttentionItem{Kind: kind, Session: session, Window: window, Summary: "x"})
+	}
+	for i := range 3 {
+		put(AttentionApproval, "work", "q"+strconv.Itoa(i))
+	}
+	for i := range attentionMaxItems + 200 {
+		put(AttentionFinished, "s"+strconv.Itoa(i), "pane")
+	}
+	for i := range 3 {
+		if !openKinds(a)[AttentionApproval+"/q"+strconv.Itoa(i)] {
+			t.Errorf("ASSERTION: question %d of a small source left for a finished turn", i)
+		}
 	}
 }

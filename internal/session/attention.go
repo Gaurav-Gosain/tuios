@@ -116,6 +116,8 @@ const (
 
 const attentionMaxItems = 1024
 
+const attentionCrowd = attentionMaxItems / 8
+
 const attentionMailPerSender = 32
 
 const attentionMaxSummary = 160
@@ -621,62 +623,62 @@ func (a *attentionStore) makeRoomLocked(next *AttentionItem) bool {
 	if !a.fullLocked() {
 		return true
 	}
-	if victim := a.crowdedLocked(false); victim != nil {
-		return a.closeLocked(victim.ID, AttentionClosedEvicted)
-	}
-	if !attentionWaits(next.Kind) {
-		return false
-	}
-	victim := a.crowdedLocked(true)
-	if victim == nil || a.waitingFromLocked(attentionSource(next))+1 >= a.waitingFromLocked(attentionSource(victim)) {
-		return false
-	}
-	return a.closeLocked(victim.ID, AttentionClosedEvicted)
+	victim := a.payerLocked(next)
+	return victim != nil && a.closeLocked(victim.ID, AttentionClosedEvicted)
 }
 
-func (a *attentionStore) waitingFromLocked(source string) int {
-	n := 0
-	for _, it := range a.items {
-		if attentionWaits(it.Kind) && attentionSource(it) == source {
-			n++
-		}
+func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
+	type sender struct {
+		source, window string
+		waits          bool
 	}
-	return n
-}
-
-func (a *attentionStore) crowdedLocked(waiting bool) *AttentionItem {
-	type sender struct{ source, window string }
 	sources, senders := map[string]int{}, map[sender]int{}
-	for _, it := range a.items {
-		if attentionWaits(it.Kind) != waiting || attentionNotice(it) {
-			continue
-		}
-		source := attentionSource(it)
-		sources[source]++
-		senders[sender{source, it.Window}]++
+	senderOf := func(it *AttentionItem) sender {
+		return sender{attentionSource(it), it.Window, attentionWaits(it.Kind)}
 	}
-	var victim *AttentionItem
-	before := func(it, than *AttentionItem) bool {
-		s, t := attentionSource(it), attentionSource(than)
-		if n := cmp.Compare(sources[s], sources[t]); n != 0 {
-			return n > 0
+	for _, it := range a.items {
+		if !attentionNotice(it) {
+			sources[attentionSource(it)]++
+			senders[senderOf(it)]++
 		}
-		if n := cmp.Compare(senders[sender{s, it.Window}], senders[sender{t, than.Window}]); n != 0 {
+	}
+	own := attentionSource(next)
+	after := sources[own] + 1
+	crowds := func(it *AttentionItem) bool { return sources[attentionSource(it)] > attentionCrowd }
+	pays := func(it *AttentionItem) bool {
+		source := attentionSource(it)
+		if !attentionWaits(it.Kind) {
+			return source == own || sources[source] >= after
+		}
+		return sources[source] > after && (crowds(it) || attentionWaits(next.Kind))
+	}
+	before := func(it, than *AttentionItem) bool {
+		waits := attentionWaits(it.Kind)
+		size := cmp.Compare(sources[attentionSource(it)], sources[attentionSource(than)])
+		switch crowd := crowds(it); {
+		case crowd != crowds(than):
+			return crowd
+		case crowd && size != 0:
+			return size > 0
+		case waits != attentionWaits(than.Kind):
+			return !waits
+		case size != 0:
+			return size > 0
+		}
+		if n := cmp.Compare(senders[senderOf(it)], senders[senderOf(than)]); n != 0 {
 			return n > 0
 		}
 		if done := it.Kind == AttentionFinished; done != (than.Kind == AttentionFinished) {
 			return done
 		}
-		if waiting {
+		if waits {
 			return it.Since > than.Since
 		}
 		return it.Since < than.Since
 	}
+	var victim *AttentionItem
 	for _, it := range a.items {
-		if attentionWaits(it.Kind) != waiting || attentionNotice(it) {
-			continue
-		}
-		if victim == nil || before(it, victim) {
+		if !attentionNotice(it) && pays(it) && (victim == nil || before(it, victim)) {
 			victim = it
 		}
 	}
