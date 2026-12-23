@@ -13,10 +13,12 @@ import (
 func TestHookDoneWithoutVisibleBox(t *testing.T) {
 	p := newSmallClaude(t, 7, smallClaudeTop)
 	_, _, _ = p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"})
-	p.mail("ready")
-	eventually(t, "delivery after Stop in a short pane", 5*time.Second, func() bool {
-		return strings.Contains(p.received(), "│ ready") && strings.HasSuffix(p.received(), "\r")
-	})
+	if why, _ := p.d.agentInput(p.sess, p.window, inputMail); why != mailHeldSmall {
+		t.Fatalf("mail after Stop in a short pane: held %q, want %q", why, mailHeldSmall)
+	}
+	if why, _ := p.d.agentInput(p.sess, p.window, inputAsk); why != "" {
+		t.Fatalf("ask after Stop in a short pane is held: %s", why)
+	}
 }
 
 func TestHookSessionStartWithoutVisibleBox(t *testing.T) {
