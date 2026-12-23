@@ -89,7 +89,8 @@ source = "opencode --help: -s, --session continues a session by id; herdr src/ag
 # -s/--session are left behind.
 keep_flags  = ["--auto", "--standalone", "--print-logs"]
 keep_options = ["--server", "--log-level"]
-leave       = ["-s", "-p", "--prompt", "-c", "--continue"]
+leave = ["-c", "--continue"]
+leave_options = ["-s", "-p", "--prompt"]
 keep_source = "opencode --help, opencode 2.5.1"
 
 [[screen.rule]]

@@ -35,7 +35,7 @@ leave = ["--print"]
 		{"a flag of the launch block", []string{"--model", "opus"}, []string{"--model", "opus"}, nil},
 		{"a whole list", []string{"--deny", "Agent", "Task", "--verbose"}, []string{"--deny", "Agent", "Task", "--verbose"}, nil},
 		{"one run", []string{"--print", "--resume", "old", "--verbose"}, []string{"--verbose"}, nil},
-		{"unknown", []string{"--sandbox-off", "yes", "--verbose"}, []string{"--verbose"}, []string{"--sandbox-off"}},
+		{"unknown", []string{"--sandbox-off", "yes", "--verbose"}, nil, []string{"--sandbox-off"}},
 		{"after --", []string{"--verbose", "--", "--settings", "x"}, []string{"--verbose"}, nil},
 		{"no value", []string{"--settings"}, nil, []string{"--settings"}},
 		{"a list that is too long", append([]string{"--deny"}, slices.Repeat([]string{"t"}, maxLaunchTokens)...), nil, []string{"--deny"}},
@@ -117,5 +117,32 @@ keep_options = ["--yolo"]`, "twice"},
 				t.Fatalf("parse error = %v, want one naming %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestResumeNeverReadsValuesAsFlags(t *testing.T) {
+	reg := testRegistry(t)
+	for _, tc := range []struct {
+		id   string
+		args []string
+		left []string
+	}{
+		{"claude-code", []string{"-p", "--dangerously-skip-permissions"}, nil},
+		{"claude-code", []string{"--resume", "--dangerously-skip-permissions"}, nil},
+		{"antigravity", []string{"--prompt", "--dangerously-skip-permissions"}, nil},
+		{"codex", []string{"--image", "--yolo"}, nil},
+		{"codex", []string{"--model", "--yolo"}, []string{"--model"}},
+		{"codex", []string{"--unknown", "x", "--yolo"}, []string{"--unknown"}},
+		{"copilot", []string{"--prompt", "--yolo"}, nil},
+		{"claude-code", []string{"--add-dir", "/work", "delete old backups"}, []string{"--add-dir"}},
+		{"claude-code", []string{"--add-dir", "--dangerously-skip-permissions"}, []string{"--add-dir"}},
+	} {
+		m := reg.Lookup(tc.id)
+		if got, left := m.LaunchOptions(tc.args); len(got) != 0 || !slices.Equal(left, tc.left) {
+			t.Errorf("%s %q kept %q, left %q", tc.id, tc.args, got, left)
+		}
+		if got := m.Resume.Keep(tc.args); len(got) != 0 {
+			t.Errorf("%s %q kept %q for the shell", tc.id, tc.args, got)
+		}
 	}
 }

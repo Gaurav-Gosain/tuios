@@ -48,6 +48,8 @@ type Resume struct {
 	// the choice of a conversation. A resume leaves them behind, and nobody
 	// is told that it did.
 	Leave []string `toml:"leave"`
+	// LeaveOptions take a value even when it looks like another flag.
+	LeaveOptions []string `toml:"leave_options"`
 	// KeepRisky marks the kept flags that turn off approvals or sandboxing:
 	// a name from KeepFlags, a name from KeepOptions (any value), or
 	// name=value for one value of an option (--permission-mode=
@@ -191,62 +193,12 @@ func keptValue(v string) bool {
 // Reading stops at "--", after which everything is an argument. nil when
 // nothing is kept.
 func (r *Resume) Keep(argv []string) []string {
-	if len(r.KeepFlags) == 0 && len(r.KeepOptions) == 0 && len(r.KeepLists) == 0 {
-		return nil
-	}
-	var out []string
-	for i := 0; i < len(argv) && len(out) < maxKeptTokens; i++ {
-		tok := argv[i]
-		if tok == "--" {
-			break
-		}
-		if len(tok) < 2 || tok[0] != '-' {
-			continue
-		}
-		if slices.Contains(r.KeepFlags, tok) {
-			out = append(out, tok)
-			continue
-		}
-		name, value, inline := strings.Cut(tok, "=")
-		if !inline && slices.Contains(r.KeepLists, name) {
-			end := listEnd(argv, i+1)
-			values := argv[i+1 : end]
-			if len(values) > 0 && len(out)+1+len(values) <= maxKeptTokens && !slices.ContainsFunc(values, func(v string) bool { return !keptValue(v) }) {
-				out = append(append(out, name), values...)
-			}
-			i = end - 1
-			continue
-		}
-		if !slices.Contains(r.KeepOptions, name) && !slices.Contains(r.KeepLists, name) {
-			continue
-		}
-		if !inline {
-			if i+1 >= len(argv) {
-				break
-			}
-			i++
-			value = argv[i]
-		}
-		if keptValue(value) && len(out)+2 <= maxKeptTokens {
-			out = append(out, name, value)
-		}
-	}
-	return out
+	kept, _ := r.readOptions(argv, r.KeepOptions, true)
+	return kept
 }
 
-func listEnd(argv []string, from int) int {
-	for from < len(argv) && !strings.HasPrefix(argv[from], "-") {
-		from++
-	}
-	return from
-}
-
-// LaunchOptions returns the options of argv, the arguments a harness was
-// started with, that a resume passes again, as they were written. It keeps
-// what Resume.Keep keeps and the flags of the [launch] block, with any value:
-// the result is for an exec, or for a shell line that quotes it. left names
-// the options that are not kept, in order, for the caller to tell. A prompt
-// and the flags of Resume.Leave are left behind and not named.
+// LaunchOptions returns the options to pass on a resume and the names of
+// omitted options. Reading stops at the first unknown option.
 func (m *Manifest) LaunchOptions(argv []string) (kept, left []string) {
 	r, l := &m.Resume, &m.Launch
 	options := slices.Concat(r.KeepOptions, []string{l.ModelFlag, l.EffortFlag, l.PermissionFlag, l.AddDirFlag})
@@ -256,52 +208,80 @@ func (m *Manifest) LaunchOptions(argv []string) (kept, left []string) {
 	if len(l.TrustArgs) > 1 && !strings.Contains(l.TrustArgs[0], "=") {
 		options = append(options, l.TrustArgs[0])
 	}
-	leave := slices.Concat(r.Leave, r.Continue)
+	return r.readOptions(argv, options, false)
+}
+
+func (r *Resume) resumeOption(name string) bool {
 	for i, tok := range r.Argv {
-		if i > 0 && strings.HasPrefix(tok, "-") {
-			name, _, _ := strings.Cut(tok, "=")
-			leave = append(leave, name)
+		if i > 0 && (tok == name || strings.HasPrefix(tok, name+"=")) {
+			return true
 		}
 	}
+	return false
+}
+
+func (r *Resume) readOptions(argv, options []string, shell bool) (kept, left []string) {
+	limit := maxLaunchTokens
+	if shell {
+		limit = maxKeptTokens
+	}
 	size := 0
-	for i := 0; i < len(argv); i++ {
-		tok := argv[i]
+	for i := 0; i < len(argv); {
+		start, tok := i, argv[i]
+		i++
 		if tok == "--" {
 			break
 		}
 		if len(tok) < 2 || tok[0] != '-' {
 			continue
 		}
-		name, _, inline := strings.Cut(tok, "=")
-		if slices.Contains(leave, name) {
-			continue
-		}
-		end := i + 1
+		name, value, inline := strings.Cut(tok, "=")
+		list := slices.Contains(r.KeepLists, name)
 		switch {
-		case slices.Contains(r.KeepFlags, tok):
-		case slices.Contains(r.KeepLists, name):
-			if !inline {
-				end = listEnd(argv, end)
+		case slices.Contains(r.Leave, tok), slices.Contains(r.Continue, tok):
+			continue
+		case slices.Contains(r.LeaveOptions, name), r.resumeOption(name):
+			if !inline && i < len(argv) {
+				if argv[i] == "--" {
+					return kept, left
+				}
+				i++
 			}
-		case slices.Contains(options, name):
+			continue
+		case slices.Contains(r.KeepFlags, tok):
+		case list, slices.Contains(options, name):
 			if !inline {
-				end++
+				if i == len(argv) || argv[i] == "--" {
+					return kept, append(left, name)
+				}
+				value = argv[i]
+				i++
+				if list {
+					for i < len(argv) && !strings.HasPrefix(argv[i], "-") {
+						i++
+					}
+				}
+			}
+			if value == "" || strings.HasPrefix(value, "-") || list && i-start > 2 && (i == len(argv) || name == "--add-dir") {
+				left = append(left, name)
+				continue
 			}
 		default:
-			left = append(left, name[:min(len(name), maxLeftName)])
-			continue
+			return kept, append(left, name[:min(len(name), maxLeftName)])
 		}
-		part := argv[i:min(end, len(argv))]
+		part := argv[start:i]
+		if shell && inline {
+			part = []string{name, value}
+		}
 		for _, a := range part {
 			size += len(a)
 		}
-		if end > len(argv) || len(kept)+len(part) > maxLaunchTokens || size > maxLaunchBytes {
-			left = append(left, name[:min(len(name), maxLeftName)])
-			i = end - 1
+		if len(kept)+len(part) > limit || size > maxLaunchBytes ||
+			shell && slices.ContainsFunc(part[1:], func(v string) bool { return !keptValue(v) }) {
+			left = append(left, name)
 			continue
 		}
 		kept = append(kept, part...)
-		i = end - 1
 	}
 	return kept, left
 }

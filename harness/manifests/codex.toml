@@ -355,7 +355,8 @@ source = "codex resume <SESSION_ID>; herdr src/agent_resume.rs"
 # codex-rs/tui/src/cli.rs. In Codex -p is --profile, not a one-shot print.
 keep_options = ["--model", "-m", "--profile", "-p", "--sandbox", "-s", "--ask-for-approval", "-a", "--local-provider", "--config", "-c", "--enable", "--disable", "--add-dir", "--cd", "-C", "--remote", "--remote-auth-token-env"]
 keep_flags   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me", "--oss", "--search", "--strict-config", "--no-alt-screen", "--no-daemon", "--dangerously-bypass-hook-trust"]
-leave        = ["-i", "--image", "--last", "--all"]
+leave = ["--last", "--all"]
+leave_options = ["-i", "--image"]
 keep_source  = "openai/codex at b5c5d46: shared_options.rs, tui/src/cli.rs, cli/src/main.rs; codex resume --help, codex-cli 0.179.0"
 # The kept flags that turn approvals or the sandbox off: the bypass flag and
 # its alias, and the values SandboxModeCliArg::DangerFullAccess and

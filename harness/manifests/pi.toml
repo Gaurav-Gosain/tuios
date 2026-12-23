@@ -92,7 +92,8 @@ source = "pi --help: --session <path|id> opens by file path, exact ID, or partia
 # -r/--resume are left behind. pi's --mode is its output mode, so it stays too.
 keep_options = ["--provider", "--model", "--thinking", "--system-prompt", "--append-system-prompt", "--session-dir", "--models", "--tools", "-t", "--extension", "-e", "--skill", "--prompt-template", "--theme"]
 keep_flags   = ["--no-tools", "-nt", "--no-builtin-tools", "-nbt", "--no-extensions", "-ne", "--no-skills", "-ns", "--no-prompt-templates", "-np", "--no-themes", "--no-context-files", "-nc", "--verbose", "--offline"]
-leave        = ["-p", "--print", "-c", "--continue", "-r", "--resume", "--fork"]
+leave = ["-c", "--continue"]
+leave_options = ["-p", "--print", "-r", "--resume", "--fork"]
 keep_source  = "pi --help, pi 0.73.1"
 
 [[screen.rule]]

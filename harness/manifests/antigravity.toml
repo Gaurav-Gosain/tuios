@@ -282,7 +282,8 @@ continue = ["--continue", "-c"]
 # names of --conversation belong to one run, so they are left behind.
 keep_options = ["--add-dir", "--agent", "--effort", "--log-file", "--mode", "--model", "--project", "--settings"]
 keep_flags   = ["--dangerously-skip-permissions", "--sandbox", "--no-server", "--server", "--remote-agent", "--remote-control"]
-leave        = ["-p", "--print", "--prompt", "-i", "--prompt-interactive", "-r", "--resume", "--new-project", "--input-format", "--output-format", "--print-timeout"]
+leave = ["--new-project"]
+leave_options = ["-p", "--print", "--prompt", "-i", "--prompt-interactive", "-r", "--resume", "--input-format", "--output-format", "--print-timeout"]
 keep_risky   = ["--dangerously-skip-permissions"]
 keep_source  = "agy --help, Antigravity CLI 1.6.2"
 
