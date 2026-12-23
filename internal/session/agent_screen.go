@@ -163,14 +163,51 @@ func (p *PTY) stopScreenSettle() {
 
 func (s *Session) noteAgentWaitsOn(windowID, waits string) {
 	s.stateMu.RLock()
-	same := false
+	same, shown := false, false
 	if w, ok := findWindowState(s.state, windowID); ok {
-		same = w.AgentWaitsOn == waits
+		same, shown = w.AgentWaitsOn == waits, w.ShownWaitsOn() != ""
 	}
 	s.stateMu.RUnlock()
-	if same {
+	if waits == "" && shown {
+		s.jobEndSoon(windowID)
 		return
 	}
+	s.jobEndMu.Lock()
+	if t := s.jobEnds[windowID]; t != nil {
+		t.Stop()
+		delete(s.jobEnds, windowID)
+	}
+	s.jobEndMu.Unlock()
+	if !same {
+		s.setAgentWaitsOn(windowID, waits)
+	}
+}
+
+func (s *Session) jobEndSoon(windowID string) {
+	s.jobEndMu.Lock()
+	defer s.jobEndMu.Unlock()
+	if s.jobEnds[windowID] != nil {
+		return
+	}
+	if s.jobEnds == nil {
+		s.jobEnds = make(map[string]*time.Timer)
+	}
+	var t *time.Timer
+	t = time.AfterFunc(jobEndSettle, func() {
+		s.jobEndMu.Lock()
+		mine := s.jobEnds[windowID] == t
+		if mine {
+			delete(s.jobEnds, windowID)
+		}
+		s.jobEndMu.Unlock()
+		if mine {
+			s.setAgentWaitsOn(windowID, "")
+		}
+	})
+	s.jobEnds[windowID] = t
+}
+
+func (s *Session) setAgentWaitsOn(windowID, waits string) {
 	_ = s.mutateState(func(st *SessionState) error {
 		i, err := findWindowStateIndex(st.Windows, windowID)
 		if err != nil || st.Windows[i].AgentWaitsOn == waits {

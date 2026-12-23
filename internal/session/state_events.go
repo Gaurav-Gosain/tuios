@@ -15,6 +15,7 @@ type lifecycleWindow struct {
 	minimized              bool
 	agentState             AgentState
 	shownState             AgentState
+	waitsOn                string
 	agentReason            string
 	agentQuiet             bool
 	agentHarness           string
@@ -84,6 +85,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			minimized:     w.Minimized,
 			agentState:    w.AgentState,
 			shownState:    w.ShownAgentState(),
+			waitsOn:       w.ShownWaitsOn(),
 			agentReason:   w.AgentReason,
 			agentQuiet:    w.AgentQuiet,
 			agentHarness:  w.AgentHarness,
@@ -182,7 +184,12 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				PTYID:  w.ptyID,
 			})
 		}
-		if w.agentState != prev.agentState || w.shownState != prev.shownState {
+		endedJob := jobEnded(prev.waitsOn, w.waitsOn, w.agentState)
+		if w.agentState != prev.agentState || w.shownState != prev.shownState || endedJob {
+			prevState := prev.agentState
+			if endedJob {
+				prevState = AgentStateWorking
+			}
 			events = append(events, SessionEvent{
 				Type:          EventAgentState,
 				Window:        w.id,
@@ -191,7 +198,7 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				Reason:        w.agentReason,
 				hookTitle:     w.displayTitle(),
 				hookWorkspace: w.workspace,
-				hookPrevState: prev.agentState.Name(),
+				hookPrevState: prevState.Name(),
 				hookHarness:   w.agentHarness,
 				hookMessage:   w.agentMessage,
 

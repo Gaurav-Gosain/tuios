@@ -8,6 +8,7 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -534,7 +535,7 @@ func (d *Daemon) waitAgentState(cs *connState, sessionName, window, until string
 			if targetID != "" && w.ID != targetID {
 				continue
 			}
-			if states[w.AgentState.Name()] {
+			if agentReached(*w, states) {
 				return w.ID, w.AgentState.Name(), true, false
 			}
 			if targetID != "" {
@@ -555,7 +556,11 @@ func (d *Daemon) waitAgentState(cs *connState, sessionName, window, until string
 	for {
 		select {
 		case <-deadline:
-			return nil, agentStateTimeout(until)
+			watched := slices.Clone(sess.GetState().Windows)
+			if targetID != "" {
+				watched = slices.DeleteFunc(watched, func(w WindowState) bool { return w.ID != targetID })
+			}
+			return nil, agentStateTimeout(until, overJobs(watched, states)...)
 		case <-d.ctx.Done():
 			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case ev := <-sub.ch:
@@ -571,12 +576,32 @@ func (d *Daemon) waitAgentState(cs *connState, sessionName, window, until string
 	}
 }
 
-func agentStateTimeout(until string) *verbError {
-	return hintedVerbError(ErrVerbTimeout, "timed out waiting for agent state "+until, &VerbHint{
+func agentReached(w WindowState, states map[string]bool) bool {
+	return states[w.AgentState.Name()] && w.ShownWaitsOn() == ""
+}
+
+func overJobs(windows []WindowState, states map[string]bool) []WindowState {
+	return slices.DeleteFunc(windows, func(w WindowState) bool {
+		return !states[w.AgentState.Name()] || w.ShownWaitsOn() == ""
+	})
+}
+
+func agentStateTimeout(until string, overJob ...WindowState) *verbError {
+	verr := hintedVerbError(ErrVerbTimeout, "timed out waiting for agent state "+until, &VerbHint{
 		Param:  "until",
 		Verb:   "get-agent-state",
 		Detail: "No agent reached the named state before the timeout. Read the current state, or raise timeout (milliseconds).",
 	})
+	switch len(overJob) {
+	case 0:
+		return verr
+	case 1:
+		verr.Message += ". The agent in window " + shortWindowID(overJob[0].ID) + " waits on " + overJob[0].ShownWaitsOn()
+	default:
+		verr.Message += ". " + strconv.Itoa(len(overJob)) + " agents wait on a job"
+	}
+	verr.Hint.Detail = "An agent that waits on a job counts as still at work. Wait again, or look at the pane and stop the job."
+	return verr
 }
 
 func (d *Daemon) waitAgentStateAnySession(until string, deadline <-chan time.Time) (any, *verbError) {
@@ -594,7 +619,7 @@ func (d *Daemon) waitAgentStateAnySession(until string, deadline <-chan time.Tim
 			state := sess.GetState()
 			for i := range state.Windows {
 				w := &state.Windows[i]
-				if states[w.AgentState.Name()] {
+				if agentReached(*w, states) {
 					return waitMatched("agent-state", map[string]any{
 						"session": sess.Name(), "window": w.ID, "state": w.AgentState.Name(),
 					}), true
@@ -610,7 +635,11 @@ func (d *Daemon) waitAgentStateAnySession(until string, deadline <-chan time.Tim
 	for {
 		select {
 		case <-deadline:
-			return nil, agentStateTimeout(until)
+			var watched []WindowState
+			for _, sess := range d.manager.AllSessions() {
+				watched = append(watched, sess.GetState().Windows...)
+			}
+			return nil, agentStateTimeout(until, overJobs(watched, states)...)
 		case <-d.ctx.Done():
 			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case <-sub.ch:
@@ -632,12 +661,16 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, u
 	}}, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 
-	check := func() (map[string]any, bool) {
+	watched := func() []selectedPane {
 		panes := d.selectPanes(sel, false)
 		if under != "" && len(panes) > 0 {
 			links := d.ownTreeLinks()
 			panes = slices.DeleteFunc(panes, func(p selectedPane) bool { return !inOwnTree(links, p.window.ID, under) })
 		}
+		return panes
+	}
+	check := func() (map[string]any, bool) {
+		panes := watched()
 		if every {
 			if len(panes) == 0 {
 				return nil, false
@@ -645,7 +678,7 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, u
 			matched := make([]map[string]any, 0, len(panes))
 			for _, p := range panes {
 				name := p.window.AgentState.Name()
-				if !states[name] {
+				if !agentReached(p.window, states) {
 					return nil, false
 				}
 				matched = append(matched, map[string]any{"session": p.sess.Name(), "window": p.window.ID, "state": name})
@@ -653,7 +686,7 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, u
 			return waitMatched("agent-state", map[string]any{"select": sel.String(), "every": true, "panes": matched, "total": len(matched)}), true
 		}
 		for _, p := range panes {
-			if name := p.window.AgentState.Name(); states[name] {
+			if name := p.window.AgentState.Name(); agentReached(p.window, states) {
 				return waitMatched("agent-state", map[string]any{
 					"select": sel.String(), "session": p.sess.Name(), "window": p.window.ID, "state": name,
 				}), true
@@ -668,8 +701,16 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, u
 	for {
 		select {
 		case <-deadline:
-			verr := agentStateTimeout(until)
+			var windows []WindowState
+			for _, p := range watched() {
+				windows = append(windows, p.window)
+			}
+			rest := overJobs(windows, states)
+			verr := agentStateTimeout(until, rest...)
 			verr.Hint.Command = "tuios list-agents --select '" + sel.String() + "'"
+			if len(rest) > 0 {
+				return nil, verr
+			}
 			verr.Hint.Detail = "No pane the selector matches reached the named state before the timeout. list-agents with the same selector shows what it matches and where each pane is now."
 			if every {
 				verr.Hint.Detail = "Not every pane the selector matches reached the named state before the timeout. list-agents with the same selector shows which have not."

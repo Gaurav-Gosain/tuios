@@ -170,7 +170,10 @@ question as its message, so `needs:you` finds it. A worker that rests but
 still runs a background job reads `done` or `idle` with `waits_on` (`1
 background shell`) in `list-agents --json` and `get-agent-state --json`, and
 `idle (waits on 1 background task)` in the table: it has not finished
-everything it started. Leave it alone. It goes on when the job ends. A form another harness draws can
+everything it started. Leave it alone. It goes on when the job ends.
+`wait-for agent-state` does not match `idle` or `done` for it, and `delegate`
+gives no answer yet. A wait that times out says that the agent waits on a job.
+Look at the pane when the job never ends. A form another harness draws can
 still show under `done` or `idle`. When a worker is quiet too long, look:
 
 ```sh

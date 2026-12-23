@@ -1482,6 +1482,9 @@ type Session struct {
 
 	idle idleGate
 
+	jobEndMu sync.Mutex
+	jobEnds  map[string]*time.Timer
+
 	agentTurns     map[string]agentTurn
 	completionSeen map[string]uint64
 

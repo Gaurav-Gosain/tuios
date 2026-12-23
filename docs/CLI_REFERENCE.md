@@ -2857,7 +2857,7 @@ tuios wait-for <condition> [flags]
 - `-w, --window <id-or-name>`: Target window (default: focused; `agent-state`: any window)
 - `--pattern <regexp>`: Go regular expression (RE2), required by `window-output`. For `file`: match it against each line
 - `--new`: For `window-output`: match only output written after the wait starts. Text already on the screen or in the scrollback does not match. A program that redraws its screen writes its text again, and that text matches
-- `--until <states>`: Agent state(s) to wait for, comma-separated, required by `agent-state`
+- `--until <states>`: Agent state(s) to wait for, comma-separated, required by `agent-state`. `idle` and `done` do not match an agent that waits on its own background job. The timeout then says what it waits on
 - `--thread <id>`: Only match a message in this thread, for `agent-message`. Pass any message id in it
 - `--idle <ms>`: Milliseconds of silence that count as idle (default: 500)
 - `--timeout <ms>`: Milliseconds to wait before giving up (default: 30000)

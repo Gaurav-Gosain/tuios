@@ -1125,7 +1125,7 @@ func (d *Daemon) herdrWaitAgent(cs *connState, id string, until []string, timeou
 		if !ok {
 			return false, true
 		}
-		return slices.Contains(until, herdrStatus(w.AgentState, sess.finishedUnread(&w))), false
+		return w.ShownWaitsOn() == "" && slices.Contains(until, herdrStatus(w.AgentState, sess.finishedUnread(&w))), false
 	}
 	if ok, gone := matches(); ok {
 		return nil
@@ -1135,7 +1135,11 @@ func (d *Daemon) herdrWaitAgent(cs *connState, id string, until []string, timeou
 	for {
 		select {
 		case <-deadline:
-			return herdrFromVerb(agentStateTimeout(strings.Join(until, ",")), "wait_failed")
+			var overJob []WindowState
+			if w, ok := findWindowState(sess.GetState(), win.ID); ok && w.ShownWaitsOn() != "" {
+				overJob = append(overJob, w)
+			}
+			return herdrFromVerb(agentStateTimeout(strings.Join(until, ","), overJob...), "wait_failed")
 		case <-d.ctx.Done():
 			return herdrErr("internal_error", "daemon is shutting down")
 		case ev := <-sub.ch:

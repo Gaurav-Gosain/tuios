@@ -188,7 +188,7 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 			r.State, r.AskedAt, r.QuestionMail = delegateAsking, now, mail
 		})
 	case w.AgentState == AgentStateIdle || w.AgentState == AgentStateDone || w.AgentState == AgentStateErrored || w.AgentState == AgentStateLimitReached:
-		if w.AgentReason == AgentReasonSilent || w.AgentStateAt <= rec.StartedAt*int64(time.Millisecond) {
+		if w.ShownWaitsOn() != "" || w.AgentReason == AgentReasonSilent || w.AgentStateAt <= rec.StartedAt*int64(time.Millisecond) {
 			return
 		}
 		state := delegateDone
@@ -608,6 +608,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	case "":
 		out["outcome"] = "timeout"
 		note := "The wait ended, and the child agent still works. It was not stopped."
+		if w, ok := findWindowState(childSess.GetState(), window); ok && w.ShownWaitsOn() != "" {
+			note = "The wait ended, and the child agent waits on " + w.ShownWaitsOn() + ". It was not stopped."
+		}
 		if rec.Parent != nil {
 			note += " tuios mails the answer to the parent when the child finishes."
 		} else {

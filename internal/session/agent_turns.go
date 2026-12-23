@@ -8,13 +8,29 @@ import (
 
 const agentMinTurn = 5 * time.Second
 
+const jobEndSettle = 1500 * time.Millisecond
+
 type agentTurn struct {
 	since   int64
 	workEnd int64
+	overJob bool
+	counted bool
+	byJob   bool
 }
 
 func agentStateFinishes(state AgentState) bool {
 	return state == AgentStateIdle || state == AgentStateDone || state == AgentStateUnknown
+}
+
+func (s *Session) setTurnLocked(window string, turn agentTurn) {
+	if s.agentTurns == nil {
+		s.agentTurns = make(map[string]agentTurn)
+	}
+	s.agentTurns[window] = turn
+}
+
+func jobEnded(before, after string, state AgentState) bool {
+	return before != "" && after == "" && (state == AgentStateIdle || state == AgentStateDone)
 }
 
 func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
@@ -25,17 +41,27 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			continue
 		}
 		prev := before.windows[idx]
+		turn, running := s.agentTurns[w.ID]
+		if jobEnded(prev.waitsOn, w.ShownWaitsOn(), w.AgentState) {
+			if !turn.counted {
+				w.CompletionSeq++
+				s.setTurnLocked(w.ID, agentTurn{counted: true, byJob: true})
+			}
+			continue
+		}
 		if w.AgentState == prev.agentState {
 			continue
 		}
-		turn, running := s.agentTurns[w.ID]
+		running = running && !turn.counted
+		overJob := w.ShownWaitsOn() != ""
 		switch {
 		case w.AgentState == AgentStateWorking:
 			if prev.agentState != AgentStateNeedsInput || !running {
-				if s.agentTurns == nil {
-					s.agentTurns = make(map[string]agentTurn)
+				since := now
+				if running && turn.overJob {
+					since = turn.since
 				}
-				s.agentTurns[w.ID] = agentTurn{since: now}
+				s.setTurnLocked(w.ID, agentTurn{since: since})
 				s.timeMarkSoon(w.PTYID, vt.MarkerAgentPrompt, now)
 			}
 		case prev.agentState == AgentStateWorking && agentStateFinishes(w.AgentState):
@@ -47,14 +73,24 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			if turn.workEnd > 0 {
 				end = turn.workEnd
 			}
-			if w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn) && w.ShownWaitsOn() == "" {
+			switch {
+			case overJob:
+				s.setTurnLocked(w.ID, agentTurn{since: since, overJob: true})
+			case w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn):
 				w.CompletionSeq++
+				s.setTurnLocked(w.ID, agentTurn{counted: true})
+			default:
+				delete(s.agentTurns, w.ID)
 			}
 			s.timeMarkSoon(w.PTYID, vt.MarkerAgentDone, now)
-			delete(s.agentTurns, w.ID)
 		case w.AgentState == AgentStateDone && s.agentClaims[w.ID].source == AgentSourceProgram:
-			w.CompletionSeq++
-			delete(s.agentTurns, w.ID)
+			if !overJob && !turn.byJob {
+				w.CompletionSeq++
+				s.setTurnLocked(w.ID, agentTurn{counted: true})
+			}
+		case overJob && running:
+		case turn.counted && agentStateFinishes(w.AgentState):
+			s.setTurnLocked(w.ID, agentTurn{counted: true})
 		case w.AgentState != AgentStateNeedsInput:
 			delete(s.agentTurns, w.ID)
 		}

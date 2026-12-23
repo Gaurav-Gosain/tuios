@@ -313,8 +313,16 @@ in every other state.
 
 Antigravity reports `working` over OSC 7501 for as long as a background task
 runs. When its screen shows the empty prompt box over the task, the screen
-wins and the pane reads `idle`. That rest does not count as a finished turn. The
-`done` it reports after the task does.
+wins and the pane reads `idle`.
+
+An agent that waits on a job counts as still at work:
+
+- The turn does not end. It ends one time, about 1.5 seconds after the job ends,
+  and the Inbox then says that the agent finished. An agent that goes on by
+  itself ends its turn when that work ends.
+- `wait-for agent-state` does not match `idle` or `done`. A wait that times out
+  says what the agent waits on.
+- `tuios delegate` gives the answer when the job has ended.
 
 A manifest names what it reads in `[[screen.waits_on]]` entries: a `region`, a
 `regex` whose first group is the count, and `what` it counts, in the singular.

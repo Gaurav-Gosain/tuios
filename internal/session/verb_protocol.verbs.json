@@ -7423,7 +7423,7 @@
       },
       {
         "name": "until",
-        "description": "Agent state(s) to wait for, comma-separated, required by agent-state. With no window, any window in the session reaching one of them matches."
+        "description": "Agent state(s) to wait for, comma-separated, required by agent-state. With no window, any window in the session reaching one of them matches. idle and done do not match an agent that waits on its own background job, and the timeout then says what it waits on."
       },
       {
         "name": "thread",
