@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -427,11 +426,11 @@ func loadHistory(sessionName string) map[string]*savedHistory {
 		h, err := decodeHistory(f)
 		_ = f.Close()
 		if _, ok := errors.AsType[errHistoryVersion](err); ok {
-			log.Printf("Skipping saved history %s: %v", path, err)
+			logPrintf("Skipping saved history %s: %v", path, err)
 			continue
 		}
 		if err != nil {
-			log.Printf("Discarding saved history %s: %v", path, err)
+			logPrintf("Discarding saved history %s: %v", path, err)
 			_ = os.Remove(path)
 			continue
 		}

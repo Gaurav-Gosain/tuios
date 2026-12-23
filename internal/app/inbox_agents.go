@@ -87,7 +87,7 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 			return nil
 		}
 	}
-	return tea.Batch(tick, m.fetchQuota())
+	return batchCmds(tick, m.fetchQuota())
 }
 
 func (m *OS) stopInboxAgentsTick() {
@@ -108,7 +108,7 @@ func (m *OS) applyInboxAgentsTick(msg inboxAgentsTickMsg) tea.Cmd {
 	m.tickStats.AgentsTicks++
 	a.tickStop = nil
 	if m.ShowInbox && m.ckManyMachines() {
-		return tea.Batch(m.InboxAgentsTick(), refreshFederationCmd(false))
+		return batchCmds(m.InboxAgentsTick(), refreshFederationCmd(false))
 	}
 	return m.InboxAgentsTick()
 }

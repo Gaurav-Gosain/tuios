@@ -135,168 +135,180 @@ func (m *OS) sidebarPanelLines() ([]string, int) {
 	return lines, w
 }
 
+type sigHash uint64
+
+func (h *sigHash) u(v uint64) {
+	const prime = 1099511628211
+	x := uint64(*h)
+	for range 8 {
+		x ^= v & 0xff
+		x *= prime
+		v >>= 8
+	}
+	*h = sigHash(x)
+}
+
+func (h *sigHash) i(v int) { h.u(uint64(v)) }
+
+func (h *sigHash) b(b bool) {
+	if b {
+		h.u(1)
+	} else {
+		h.u(2)
+	}
+}
+
+func (h *sigHash) s(s string) {
+	const prime = 1099511628211
+	h.u(uint64(len(s)))
+	x := uint64(*h)
+	for i := range len(s) {
+		x ^= uint64(s[i])
+		x *= prime
+	}
+	*h = sigHash(x)
+}
+
 func (m *OS) sidebarSignature() uint64 {
 	const prime = 1099511628211
-	h := uint64(1469598103934665603)
-	mixU := func(v uint64) {
-		for range 8 {
-			h ^= v & 0xff
-			h *= prime
-			v >>= 8
-		}
-	}
-	mixI := func(v int) { mixU(uint64(v)) }
-	mixB := func(b bool) {
-		if b {
-			mixU(1)
-		} else {
-			mixU(2)
-		}
-	}
-	mixS := func(s string) {
-		mixU(uint64(len(s)))
-		for i := range len(s) {
-			h ^= uint64(s[i])
-			h *= prime
-		}
-	}
+	sig := sigHash(1469598103934665603)
 
-	mixU(m.host.gen)
-	mixU(theme.Generation())
+	sig.u(m.host.gen)
+	sig.u(theme.Generation())
 
-	mixI(m.GetSidebarWidth())
-	mixI(m.ViewUsableHeight())
-	mixI(m.viewReserve().Top)
-	mixI(m.GetRenderWidth())
-	mixS(m.Settings.SidebarPosition)
-	mixS(m.Settings.SidebarSections)
-	mixI(m.SidebarSectionSplit)
-	mixS(m.Settings.SidebarAgentRow.Fingerprint)
-	mixB(m.sidebarSplit.Active)
-	mixB(m.Settings.SidebarShowGlyphs)
-	mixB(m.Settings.SidebarShowCounts)
-	mixB(m.Settings.SidebarFilesButton)
-	mixU(m.AgentMail.Gen)
-	mixU(m.Inbox.Gen)
-	mixB(m.Inbox.Live)
+	sig.i(m.GetSidebarWidth())
+	sig.i(m.ViewUsableHeight())
+	sig.i(m.viewReserve().Top)
+	sig.i(m.GetRenderWidth())
+	sig.s(m.Settings.SidebarPosition)
+	sig.s(m.Settings.SidebarSections)
+	sig.i(m.SidebarSectionSplit)
+	sig.s(m.Settings.SidebarAgentRow.Fingerprint)
+	sig.b(m.sidebarSplit.Active)
+	sig.b(m.Settings.SidebarShowGlyphs)
+	sig.b(m.Settings.SidebarShowCounts)
+	sig.b(m.Settings.SidebarFilesButton)
+	sig.u(m.AgentMail.Gen)
+	sig.u(m.Inbox.Gen)
+	sig.b(m.Inbox.Live)
 
-	mixB(m.Settings.UseASCIIOnly)
-	mixB(m.Settings.NoNerdFont)
-	mixS(m.Settings.BorderStyle)
+	sig.b(m.Settings.UseASCIIOnly)
+	sig.b(m.Settings.NoNerdFont)
+	sig.s(m.Settings.BorderStyle)
 
-	mixI(m.SidebarScroll[sidebarSectionSessions])
-	mixI(m.SidebarScroll[sidebarSectionTerminals])
-	mixI(m.SidebarScroll[sidebarSectionAgents])
-	mixB(m.sidebarAgentAnchor.Valid)
-	mixI(m.sidebarAgentAnchor.Offset)
-	mixS(m.sidebarAgentAnchor.SessionID)
-	mixS(m.sidebarAgentAnchor.WindowID)
-	mixI(m.FocusedWindow)
-	mixB(m.SidebarHoverActive)
-	mixI(m.SidebarHoverX)
-	mixI(m.SidebarHoverY)
+	sig.i(m.SidebarScroll[sidebarSectionSessions])
+	sig.i(m.SidebarScroll[sidebarSectionTerminals])
+	sig.i(m.SidebarScroll[sidebarSectionAgents])
+	sig.b(m.sidebarAgentAnchor.Valid)
+	sig.i(m.sidebarAgentAnchor.Offset)
+	sig.s(m.sidebarAgentAnchor.SessionID)
+	sig.s(m.sidebarAgentAnchor.WindowID)
+	sig.i(m.FocusedWindow)
+	sig.b(m.SidebarHoverActive)
+	sig.i(m.SidebarHoverX)
+	sig.i(m.SidebarHoverY)
 
-	mixS(m.SidebarPeek)
+	sig.s(m.SidebarPeek)
 
-	mixS(m.Settings.SidebarSections)
-	mixB(m.Settings.SidebarFileIcons)
-	mixB(m.Settings.SidebarFileIconColors)
-	mixI(int(m.filesView.Show))
-	mixS(m.filesView.Dir)
-	mixS(m.filesView.Origin)
-	mixS(m.filesView.Host)
-	mixS(m.filesView.Err)
-	mixB(m.filesView.Loading)
-	mixI(m.SidebarScroll[sidebarSectionFiles])
-	mixU(m.filesView.Gen)
-	mixB(m.Settings.SidebarFilesGitStatus)
-	mixU(m.railGit.gen)
-	mixS(m.fileDragHeldKey())
-	mixS(m.Settings.SidebarFilesStyle)
-	mixU(m.filesTree.gen)
+	sig.s(m.Settings.SidebarSections)
+	sig.b(m.Settings.SidebarFileIcons)
+	sig.b(m.Settings.SidebarFileIconColors)
+	sig.i(int(m.filesView.Show))
+	sig.s(m.filesView.Dir)
+	sig.s(m.filesView.Origin)
+	sig.s(m.filesView.Host)
+	sig.s(m.filesView.Err)
+	sig.b(m.filesView.Loading)
+	sig.i(m.SidebarScroll[sidebarSectionFiles])
+	sig.u(m.filesView.Gen)
+	sig.b(m.Settings.SidebarFilesGitStatus)
+	sig.u(m.railGit.gen)
+	sig.s(m.fileDragHeldKey())
+	sig.s(m.Settings.SidebarFilesStyle)
+	sig.u(m.filesTree.gen)
 	if m.filesTreeOn() {
-		mixS(m.sidebarCurrentSessionID())
+		sig.s(m.sidebarCurrentSessionID())
 	}
 	if m.sidebarDrawing {
-		mixU(m.railCustomSecond.gen)
-		mixS(m.secondaryRailCustomConfig().ResolvedSource())
+		sig.u(m.railCustomSecond.gen)
+		sig.s(m.secondaryRailCustomConfig().ResolvedSource())
 	} else {
-		mixU(m.railCustom.gen)
-		mixS(m.railCustomConfig().ResolvedSource())
+		sig.u(m.railCustom.gen)
+		sig.s(m.railCustomConfig().ResolvedSource())
 	}
-	mixI(m.SidebarScroll[sidebarSectionCustom])
-	mixU(m.railPaneView.gen)
-	mixB(m.RailPaneFocused())
-	mixB(m.railPaneView.stopped)
-	mixS(m.railPaneView.err)
-	mixS(m.railPaneView.windowID)
+	sig.i(m.SidebarScroll[sidebarSectionCustom])
+	sig.u(m.railPaneView.gen)
+	sig.b(m.RailPaneFocused())
+	sig.b(m.railPaneView.stopped)
+	sig.s(m.railPaneView.err)
+	sig.s(m.railPaneView.windowID)
 	if !m.sidebarDrawing && m.UserConfig != nil {
 		pane := m.railPaneConfig()
-		mixS(pane.Command)
-		mixS(pane.Title)
-		mixI(pane.Height)
+		sig.s(pane.Command)
+		sig.s(pane.Title)
+		sig.i(pane.Height)
 	}
-	mixI(m.SidebarScroll[sidebarSectionGit])
-	mixU(m.gitView.gen)
-	mixI(m.SidebarScroll[sidebarSectionProjects])
-	mixU(m.projects.gen)
+	sig.i(m.SidebarScroll[sidebarSectionGit])
+	sig.u(m.gitView.gen)
+	sig.i(m.SidebarScroll[sidebarSectionProjects])
+	sig.u(m.projects.gen)
 	if sidebarLayoutHas(sidebarSectionProjects, &m.Settings) {
 		for _, w := range m.Windows {
-			mixS(firstNonEmptyStr(w.Cwd, w.DaemonCwd))
+			sig.s(firstNonEmptyStr(w.Cwd, w.DaemonCwd))
 		}
 	}
 
-	mixB(m.agentsOn())
-	mixS(m.sidebarAgentsFilter())
-	mixS(m.sidebarAgentsSort())
-	mixB(m.sidebarAgentsUnfolded)
-	mixU(uint64(m.Settings.SidebarDoneHold))
-	mixI(int(m.Settings.SidebarAgentRestFold / time.Second))
+	sig.b(m.agentsOn())
+	sig.s(m.sidebarAgentsFilter())
+	sig.s(m.sidebarAgentsSort())
+	sig.b(m.sidebarAgentsUnfolded)
+	sig.u(uint64(m.Settings.SidebarDoneHold))
+	sig.i(int(m.Settings.SidebarAgentRestFold / time.Second))
 	if m.Settings.SidebarAgentRestFold > 0 && m.SidebarAgentsSeen {
-		mixI(int(sidebarFoldClock().Unix() / 60))
+		sig.i(int(sidebarFoldClock().Unix() / 60))
 	}
 	sv := m.Settings.SidebarSubagents
-	mixB(sv.Rows)
-	mixB(sv.Tree)
-	mixS(sv.Collapse)
-	mixB(sv.Fields.Mark)
-	mixB(sv.Fields.Name)
-	mixB(sv.Fields.Type)
-	mixB(sv.Fields.Time)
-	mixB(sv.Fields.Note)
-	mixI(sv.MaxRows)
-	mixB(sv.Hide)
-	mixI(int(sv.HideAfter / time.Millisecond))
-	mixI(m.sidebarSubagentFoldGen)
+	sig.b(sv.Rows)
+	sig.b(sv.Tree)
+	sig.s(sv.Collapse)
+	sig.b(sv.Fields.Mark)
+	sig.b(sv.Fields.Name)
+	sig.b(sv.Fields.Type)
+	sig.b(sv.Fields.Time)
+	sig.b(sv.Fields.Note)
+	sig.i(sv.MaxRows)
+	sig.b(sv.Hide)
+	sig.i(int(sv.HideAfter / time.Millisecond))
+	sig.i(m.sidebarSubagentFoldGen)
 	var hideNow time.Time
 	if sv.Hide {
 		hideNow = time.Now()
 	}
 
-	mixB(m.sidebarRailFocused())
-	mixI(m.SidebarCursor)
-	mixB(m.sidebarCursorWantSet)
+	sig.b(m.sidebarRailFocused())
+	sig.i(m.SidebarCursor)
+	sig.b(m.sidebarCursorWantSet)
 	if target, ok := m.sidebarCursorTarget(); ok && m.sidebarRailFocused() {
-		mixI(int(target.Kind))
-		mixS(target.SessionID)
-		mixS(target.WindowID)
+		sig.i(int(target.Kind))
+		sig.s(target.SessionID)
+		sig.s(target.WindowID)
 	} else {
-		mixI(-1)
+		sig.i(-1)
 	}
 
-	mixB(m.Settings.SidebarShowNumbers)
-	mixS(m.Settings.RailRowStyle)
-	mixS(m.Settings.RailHeaderStyle)
-	mixS(m.Settings.RailHeaderCase)
-	mixB(m.Settings.RailRoomy)
+	sig.b(m.Settings.SidebarShowNumbers)
+	sig.s(m.Settings.RailRowStyle)
+	sig.s(m.Settings.RailHeaderStyle)
+	sig.s(m.Settings.RailHeaderCase)
+	sig.b(m.Settings.RailRoomy)
 
-	mixI(m.CurrentWorkspace)
+	sig.i(m.CurrentWorkspace)
 	for _, ws := range m.pendingWorkspaceOrder {
-		mixI(ws)
+		sig.i(ws)
 	}
-	mixB(m.dockWorkspaceDrag.Dragging)
+	sig.b(m.dockWorkspaceDrag.Dragging)
 	for _, ws := range m.dockWorkspaceDrag.Order {
-		mixI(ws)
+		sig.i(ws)
 	}
 
 	var wsFold uint64
@@ -309,9 +321,9 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		wsFold ^= e
 	}
-	mixU(wsFold)
+	sig.u(wsFold)
 
-	mixB(m.UseScrollingLayout && m.AutoTiling)
+	sig.b(m.UseScrollingLayout && m.AutoTiling)
 	var stripFold uint64
 	if m.UseScrollingLayout && m.AutoTiling {
 		for ws, sl := range m.WorkspaceScrollingLayouts {
@@ -333,15 +345,15 @@ func (m *OS) sidebarSignature() uint64 {
 			stripFold ^= e
 		}
 	}
-	mixU(stripFold)
+	sig.u(stripFold)
 
-	mixS(m.SessionName)
+	sig.s(m.SessionName)
 	for _, o := range m.SidebarOrder {
-		mixS(o)
+		sig.s(o)
 	}
 	attached := m.attachedMachine()
-	mixB(m.sessionOrderPending(attached))
-	mixB(m.sessionOrderFromDaemon(attached))
+	sig.b(m.sessionOrderPending(attached))
+	sig.b(m.sessionOrderFromDaemon(attached))
 
 	var repoFold uint64
 	for repo, collapsed := range m.SidebarCollapsedRepos {
@@ -355,11 +367,11 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		repoFold ^= e
 	}
-	mixU(repoFold)
+	sig.u(repoFold)
 
-	mixS(m.AttachedHost)
+	sig.s(m.AttachedHost)
 	for _, h := range m.SidebarHostOrder {
-		mixS(h)
+		sig.s(h)
 	}
 	var hostFold uint64
 	for host, collapsed := range m.SidebarCollapsedHosts {
@@ -373,7 +385,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		hostFold ^= e
 	}
-	mixU(hostFold)
+	sig.u(hostFold)
 	var hostOrder uint64
 	for host, order := range m.SidebarHostSessionOrder {
 		e := uint64(1469598103934665603)
@@ -387,135 +399,135 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		hostOrder ^= e
 	}
-	mixU(hostOrder)
+	sig.u(hostOrder)
 	if m.SessionWorktree != nil {
-		mixS(m.SessionWorktree.Repo)
-		mixS(m.SessionWorktree.Branch)
-		mixB(m.SessionWorktree.Gone)
-		mixB(m.SessionWorktree.Locked)
-		mixB(m.SessionWorktree.LockStale)
-		mixS(m.SessionWorktree.PR.Badge())
+		sig.s(m.SessionWorktree.Repo)
+		sig.s(m.SessionWorktree.Branch)
+		sig.b(m.SessionWorktree.Gone)
+		sig.b(m.SessionWorktree.Locked)
+		sig.b(m.SessionWorktree.LockStale)
+		sig.s(m.SessionWorktree.PR.Badge())
 		if s := m.SessionWorktree.Setup; s != nil {
-			mixS(s.State)
+			sig.s(s.State)
 		}
 	} else {
-		mixI(-1)
+		sig.i(-1)
 	}
-	mixS(m.SessionSpace)
-	mixS(m.SessionNote)
+	sig.s(m.SessionSpace)
+	sig.s(m.SessionNote)
 
 	if m.DaemonClient != nil {
-		mixU(m.DaemonClient.CacheGen())
+		sig.u(m.DaemonClient.CacheGen())
 	}
 
-	mixU(m.federationGen)
-	mixU(m.rexGen)
+	sig.u(m.federationGen)
+	sig.u(m.rexGen)
 	if len(m.FederationHosts) > 0 {
 		now := m.railClock()
 		for _, h := range m.FederationHosts {
-			mixS(hostDownLabel(h.Status, h.LastOK, now))
+			sig.s(hostDownLabel(h.Status, h.LastOK, now))
 		}
 	}
 
-	mixB(m.ShowAccentPicker)
+	sig.b(m.ShowAccentPicker)
 	if m.ShowAccentPicker {
-		mixI(int(m.AccentPickerTarget))
-		mixS(m.AccentPickerTargetID)
+		sig.i(int(m.AccentPickerTarget))
+		sig.s(m.AccentPickerTargetID)
 		preview, ok := m.accentPreview(m.AccentPickerTarget, m.AccentPickerTargetID)
 		if !ok {
-			mixI(-1)
+			sig.i(-1)
 		} else {
-			mixU(preview.fold())
+			sig.u(preview.fold())
 		}
 	}
 
-	mixB(m.Settings.SessionColors)
+	sig.b(m.Settings.SessionColors)
 	if m.Settings.SessionColors {
-		mixS(m.SessionAccent)
+		sig.s(m.SessionAccent)
 	}
 
-	mixS(m.sessionTitle(m.SessionName))
+	sig.s(m.sessionTitle(m.SessionName))
 	for _, w := range m.Windows {
 		if w == nil {
 			continue
 		}
-		mixS(w.ID)
-		mixS(m.railTitleShown(w))
-		mixS(m.paneIconName(w))
-		mixS(w.AgentState)
-		mixU(w.AgentCompletionSeq)
+		sig.s(w.ID)
+		sig.s(m.railTitleShown(w))
+		sig.s(m.paneIconName(w))
+		sig.s(w.AgentState)
+		sig.u(w.AgentCompletionSeq)
 		if m.Settings.SidebarDoneHold > 0 {
-			mixU(uint64(w.AgentStateAt))
+			sig.u(uint64(w.AgentStateAt))
 		}
-		mixS(w.AgentHarness)
-		mixS(w.AgentMessage)
-		mixS(w.AgentKind)
+		sig.s(w.AgentHarness)
+		sig.s(w.AgentMessage)
+		sig.s(w.AgentKind)
 		if n := len(w.AgentMeta); n > 0 {
-			mixI(n)
+			sig.i(n)
 			for _, t := range w.AgentMeta {
-				mixS(t.Key)
-				mixS(t.Value)
+				sig.s(t.Key)
+				sig.s(t.Value)
 			}
 		}
 		if w.AgentWaitsOn != "" {
-			mixS(w.AgentWaitsOn)
+			sig.s(w.AgentWaitsOn)
 		}
 		if w.AgentQueued > 0 {
-			mixI(w.AgentQueued)
+			sig.i(w.AgentQueued)
 		}
 		if w.AgentDraftHeld {
-			mixI(1)
+			sig.i(1)
 		}
 		if w.AgentSettled {
-			mixS("settled")
+			sig.s("settled")
 		}
 		if w.AgentQuiet {
-			mixS("quiet")
+			sig.s("quiet")
 		}
-		mixS(w.Cwd)
-		mixS(w.DaemonCwd)
-		mixS(w.DaemonBranch)
+		sig.s(w.Cwd)
+		sig.s(w.DaemonCwd)
+		sig.s(w.DaemonBranch)
 		if w.AgentSubagents > 0 {
-			mixI(w.AgentSubagents)
+			sig.i(w.AgentSubagents)
 		}
 		if n := len(w.AgentSubagentList); n > 0 {
-			mixI(n)
+			sig.i(n)
 			for _, sa := range w.AgentSubagentList {
-				mixS(sa.ID)
-				mixS(sa.State)
-				mixS(sa.Description)
-				mixS(sa.Type)
-				mixS(sa.Now)
-				mixS(sa.Last)
-				mixI(sa.Tools)
-				mixS(sa.Result)
+				sig.s(sa.ID)
+				sig.s(sa.State)
+				sig.s(sa.Description)
+				sig.s(sa.Type)
+				sig.s(sa.Now)
+				sig.s(sa.Last)
+				sig.i(sa.Tools)
+				sig.s(sa.Result)
 				if sv.Hide {
-					mixB(sidebarSubagentHidden(sv, sa, hideNow))
+					sig.b(sidebarSubagentHidden(sv, sa, hideNow))
 				}
 				if sa.EndedAt == 0 {
-					mixI(int(agentElapsedBucket(sa.StartedAt)))
+					sig.i(int(agentElapsedBucket(sa.StartedAt)))
 				} else {
-					mixI(int((sa.EndedAt - sa.StartedAt) / int64(time.Minute)))
+					sig.i(int((sa.EndedAt - sa.StartedAt) / int64(time.Minute)))
 				}
 			}
 		}
 		if n := len(w.ProgramStatus); n > 0 {
-			mixI(n)
+			sig.i(n)
 			for _, r := range w.ProgramStatus {
-				mixS(r.ID)
-				mixS(r.State)
-				mixS(r.App)
-				mixI(r.Progress)
-				mixS(r.Title)
-				mixS(r.Msg)
+				sig.s(r.ID)
+				sig.s(r.State)
+				sig.s(r.App)
+				sig.i(r.Progress)
+				sig.s(r.Title)
+				sig.s(r.Msg)
 			}
 		}
-		mixI(int(agentElapsedBucket(w.AgentStateAt)))
-		mixI(w.Workspace)
+		sig.i(int(agentElapsedBucket(w.AgentStateAt)))
+		sig.i(w.Workspace)
 		if accent, ok := m.WindowAccent(w.ID); ok {
-			mixU(accent.fold())
+			sig.u(accent.fold())
 		} else {
-			mixI(-1)
+			sig.i(-1)
 		}
 	}
 
@@ -531,7 +543,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		seenFold ^= e
 	}
-	mixU(seenFold)
+	sig.u(seenFold)
 	var seqFold uint64
 	for id, seq := range m.SidebarAgentSeenSeq {
 		e := uint64(1469598103934665603) ^ seq
@@ -541,7 +553,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		seqFold ^= e
 	}
-	mixU(seqFold)
+	sig.u(seqFold)
 
-	return h
+	return uint64(sig)
 }

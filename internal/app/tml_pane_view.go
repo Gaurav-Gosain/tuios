@@ -124,7 +124,7 @@ func (t *TMLPaneView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if t.closed || t.err != nil {
 		return t, t.m.QuitCmd()
 	}
-	return t, tea.Batch(cmd, t.timers())
+	return t, batchCmds(cmd, t.timers())
 }
 
 func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
@@ -358,7 +358,7 @@ func (t *TMLPaneView) result(res loom.Result) tea.Cmd {
 	if r.sends() {
 		cmds = append(cmds, t.input(r))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (t *TMLPaneView) input(r tmlInputReq) tea.Cmd {
@@ -408,7 +408,7 @@ func (t *TMLPaneView) timers() tea.Cmd {
 		t.clockArmed = true
 		cmds = append(cmds, tea.Tick(time.Minute, func(time.Time) tea.Msg { return tmlPaneClock{} }))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (t *TMLPaneView) noteText() string {

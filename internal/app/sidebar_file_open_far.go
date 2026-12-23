@@ -334,7 +334,7 @@ func (m *OS) handleFarOpenPrepared(msg farOpenPreparedMsg) tea.Cmd {
 		}
 		cmd := m.applyTransferRow(*msg.Row, false)
 		m.transfersChanged()
-		return tea.Batch(cmd, m.transfersLingerCmd())
+		return batchCmds(cmd, m.transfersLingerCmd())
 	default:
 		m.ShowNotification(msg.Note, msg.Level, m.Settings.NotificationDuration)
 	}

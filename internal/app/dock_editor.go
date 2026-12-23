@@ -316,7 +316,7 @@ func (m *OS) commitDockLists(rebuild bool) tea.Cmd {
 	if rebuild {
 		cmd := m.InitDockComponents()
 		m.MarkAllDirty()
-		return tea.Batch(cmd, m.persistSettings())
+		return batchCmds(cmd, m.persistSettings())
 	}
 	m.rebuildDockPlan()
 	m.MarkAllDirty()

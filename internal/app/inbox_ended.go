@@ -176,5 +176,5 @@ func (m *OS) dismissBatch(batch []session.AttentionItem) tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }

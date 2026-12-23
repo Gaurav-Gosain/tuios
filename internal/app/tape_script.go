@@ -222,7 +222,7 @@ func (m *OS) takeScriptCmds() tea.Cmd {
 	if len(cmds) == 0 {
 		return nil
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) startScriptWait(cmd *tape.Command) {

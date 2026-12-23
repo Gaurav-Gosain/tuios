@@ -769,15 +769,15 @@ func (m *OS) quickLookPicture() tea.Cmd {
 	}
 	innerW, bodyH := m.quickLookSize()
 	_, _, cols, rows := m.quickLookPicBox(m.quickLookBoxImage(r.img), innerW, bodyH)
-	cmd := tea.Batch(m.quickLookPrepare(r.img, cols, rows), m.quickLookPlayPrepare(cols, rows))
+	cmd := batchCmds(m.quickLookPrepare(r.img, cols, rows), m.quickLookPlayPrepare(cols, rows))
 	if p := m.replyPreviewer(); p.Mode() == composer.PreviewPixels {
-		cmd = tea.Batch(cmd, m.quickLookZoomPrepare(innerW, bodyH))
+		cmd = batchCmds(cmd, m.quickLookZoomPrepare(innerW, bodyH))
 	}
 	if m.quickLookStripShows(bodyH) {
 		cols, rows = m.quickLookStripBox(innerW)
 		for _, img := range ql.strip {
 			if img != nil {
-				cmd = tea.Batch(cmd, m.quickLookPrepare(img, cols, rows))
+				cmd = batchCmds(cmd, m.quickLookPrepare(img, cols, rows))
 			}
 		}
 	}
@@ -1393,119 +1393,100 @@ func quickLookMoves(r *quickLookResult) bool {
 func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 	ql := &m.quickLook
 	reg := m.KeybindRegistry
-	pair := func(keys func(string) []string, a, b string) string {
-		ak, bk := keys(a), keys(b)
-		if len(ak) == 0 || len(bk) == 0 {
-			return ""
-		}
-		return ak[0] + " " + bk[0]
-	}
-	add := func(h []overlay.Hint, key, label string) []overlay.Hint {
-		if key == "" {
-			return h
-		}
-		return append(h, overlay.Hint{Key: key, Label: label})
-	}
-	first := func(keys []string) string {
-		if len(keys) == 0 {
-			return ""
-		}
-		return keys[0]
-	}
 	if ql.copy != nil && !ql.copy.cm.Implicit {
 		return m.copyModeLegend(ql.copy.cm.State)
 	}
 	if ql.free && !ql.inside {
-		h := add(nil, "esc", "close")
-		return add(h, first(reg.Keys(config.TableQuickLook, "full_size")), "full size")
+		h := appendHint(nil, "esc", "close")
+		return appendHint(h, firstTableKey(reg, config.TableQuickLook, "full_size"), "full size")
 	}
 	zoom := m.quickLookZoomable()
 	if ql.inside {
-		in := func(action string) []string { return reg.Keys(config.TableQuickLookInside, action) }
-		h := add(nil, first(in("go_back")), "back to files")
+		const tbl = config.TableQuickLookInside
+		h := appendHint(nil, firstTableKey(reg, tbl, "go_back"), "back to files")
 		if ql.free {
-			h, closeKey = add(nil, first(in("go_back")), "close"), ""
+			h, closeKey = appendHint(nil, firstTableKey(reg, tbl, "go_back"), "close"), ""
 		}
 		if zoom {
-			h = m.quickLookZoomHints(h, config.TableQuickLookInside)
+			h = m.quickLookZoomHints(h, tbl)
 		}
 		if ql.zoom.Scale > 0 {
-			h = add(h, first(in("full_size")), "full size")
-			return add(h, closeKey, "close")
+			h = appendHint(h, firstTableKey(reg, tbl, "full_size"), "full size")
+			return appendHint(h, closeKey, "close")
 		}
 		if ql.quickLookOffMain() {
-			h = add(h, first(in("next_view")), "next view")
-			h = add(h, pair(in, "line_down", "line_up"), "line")
-			return add(h, closeKey, "close")
+			h = appendHint(h, firstTableKey(reg, tbl, "next_view"), "next view")
+			h = appendHint(h, pairKeys(reg, tbl, "line_down", "line_up"), "line")
+			return appendHint(h, closeKey, "close")
 		}
 		if ql.quickLookOnFolder() {
 			for _, a := range [...][2]string{{"open_details", "open"}, {"parent", "up"}, {"reveal_in_rail", "show in rail"}, {"line_down", "move"}} {
-				h = add(h, first(in(a[0])), a[1])
+				h = appendHint(h, firstTableKey(reg, tbl, a[0]), a[1])
 			}
-			return add(h, closeKey, "close")
+			return appendHint(h, closeKey, "close")
 		}
 		if ql.walked || ql.free {
-			h = add(h, first(in("parent")), "folder")
+			h = appendHint(h, firstTableKey(reg, tbl, "parent"), "folder")
 		}
 		if ql.res != nil && ql.res.table != nil {
-			h = add(h, pair(in, "column_left", "column_right"), "columns")
+			h = appendHint(h, pairKeys(reg, tbl, "column_left", "column_right"), "columns")
 		}
 		if quickLookHasDetails(ql) {
-			h = add(h, first(in("open_details")), "open details")
+			h = appendHint(h, firstTableKey(reg, tbl, "open_details"), "open details")
 		}
 		if m.quickLookPlays(ql.res) {
 			label := "play"
 			if ql.playing() {
 				label = "pause"
 			}
-			h = add(h, first(in("play_pause")), label)
+			h = appendHint(h, firstTableKey(reg, tbl, "play_pause"), label)
 		}
 		if quickLookPaged(ql.res) {
 			unit := strings.ToLower(quickLookUnit(ql.res))
-			h = add(h, first(in("go_to")), "go to "+unit)
-			h = add(h, pair(in, "line_down", "line_up"), unit)
-			h = add(h, pair(in, "start", "end"), "first, last")
-			h = add(h, first(in("full_size")), "full size")
-			return add(h, closeKey, "close")
+			h = appendHint(h, firstTableKey(reg, tbl, "go_to"), "go to "+unit)
+			h = appendHint(h, pairKeys(reg, tbl, "line_down", "line_up"), unit)
+			h = appendHint(h, pairKeys(reg, tbl, "start", "end"), "first, last")
+			h = appendHint(h, firstTableKey(reg, tbl, "full_size"), "full size")
+			return appendHint(h, closeKey, "close")
 		}
 		if quickLookFilm(ql.res) {
-			h = add(h, pair(in, "line_down", "line_up"), "1 second")
-			h = add(h, pair(in, "half_down", "half_up"), "skip 5%")
+			h = appendHint(h, pairKeys(reg, tbl, "line_down", "line_up"), "1 second")
+			h = appendHint(h, pairKeys(reg, tbl, "half_down", "half_up"), "skip 5%")
 			if m.replyPreviewer().Mode() != composer.PreviewText {
-				h = add(h, first(in("filmstrip")), "filmstrip")
+				h = appendHint(h, firstTableKey(reg, tbl, "filmstrip"), "filmstrip")
 			}
-			h = add(h, pair(in, "start", "end"), "start, end")
-			h = add(h, first(in("full_size")), "full size")
-			return add(h, closeKey, "close")
+			h = appendHint(h, pairKeys(reg, tbl, "start", "end"), "start, end")
+			h = appendHint(h, firstTableKey(reg, tbl, "full_size"), "full size")
+			return appendHint(h, closeKey, "close")
 		}
 		if quickLookText(ql.res) {
-			h = add(h, first(in("find")), "search")
-			h = add(h, first(in("select_text")), "select")
+			h = appendHint(h, firstTableKey(reg, tbl, "find"), "search")
+			h = appendHint(h, firstTableKey(reg, tbl, "select_text"), "select")
 			wrap := "wrap"
 			if ql.wrap {
 				wrap = "cut lines"
 			}
-			h = add(h, first(in("wrap")), wrap)
-			h = add(h, first(in("go_to")), "go to line")
+			h = appendHint(h, firstTableKey(reg, tbl, "wrap"), wrap)
+			h = appendHint(h, firstTableKey(reg, tbl, "go_to"), "go to line")
 			if ql.target.host == "" {
-				h = add(h, first(in("open_editor")), "editor")
+				h = appendHint(h, firstTableKey(reg, tbl, "open_editor"), "editor")
 			}
-			h = add(h, first(in(config.ActionCopyMode)), "copy mode")
+			h = appendHint(h, firstTableKey(reg, tbl, config.ActionCopyMode), "copy mode")
 		}
 		if ql.res != nil && ql.res.kind == "markdown" {
-			h = add(h, first(in("select_text")), "select")
-			h = add(h, first(in(config.ActionCopyMode)), "copy mode")
+			h = appendHint(h, firstTableKey(reg, tbl, "select_text"), "select")
+			h = appendHint(h, firstTableKey(reg, tbl, config.ActionCopyMode), "copy mode")
 		}
-		h = add(h, pair(in, "line_down", "line_up"), "line")
-		h = add(h, pair(in, "half_down", "half_up"), "half page")
-		h = add(h, pair(in, "start", "end"), "start, end")
-		h = add(h, first(in("full_size")), "full size")
-		return add(h, closeKey, "close")
+		h = appendHint(h, pairKeys(reg, tbl, "line_down", "line_up"), "line")
+		h = appendHint(h, pairKeys(reg, tbl, "half_down", "half_up"), "half page")
+		h = appendHint(h, pairKeys(reg, tbl, "start", "end"), "start, end")
+		h = appendHint(h, firstTableKey(reg, tbl, "full_size"), "full size")
+		return appendHint(h, closeKey, "close")
 	}
-	out := func(action string) []string { return reg.Keys(config.TableQuickLook, action) }
-	h := add(nil, closeKey, "close")
+	const tbl = config.TableQuickLook
+	h := appendHint(nil, closeKey, "close")
 	if zoom {
-		h = m.quickLookZoomHints(h, config.TableQuickLook)
+		h = m.quickLookZoomHints(h, tbl)
 	}
 	if quickLookMoves(ql.res) {
 		label := "half page"
@@ -1515,16 +1496,16 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		if quickLookFilm(ql.res) {
 			label = "skip 5%"
 		}
-		h = add(h, pair(out, "seek_down", "seek_up"), label)
+		h = appendHint(h, pairKeys(reg, tbl, "seek_down", "seek_up"), label)
 		if quickLookFilm(ql.res) && m.replyPreviewer().Mode() != composer.PreviewText {
-			h = add(h, first(out("filmstrip")), "filmstrip")
+			h = appendHint(h, firstTableKey(reg, tbl, "filmstrip"), "filmstrip")
 		}
-		h = add(h, first(out("go_inside")), "go inside")
+		h = appendHint(h, firstTableKey(reg, tbl, "go_inside"), "go inside")
 	}
 	h = append(h, overlay.Hint{Key: "↑↓", Label: "other files"})
-	h = add(h, first(out("full_size")), "full size")
+	h = appendHint(h, firstTableKey(reg, tbl, "full_size"), "full size")
 	if ql.res != nil && ql.res.kind != "error" && (ql.res.kind != "dir" || len(ql.res.previewers) > 0) {
-		h = add(h, first(out("next_view")), "next view")
+		h = appendHint(h, firstTableKey(reg, tbl, "next_view"), "next view")
 	}
 	return h
 }

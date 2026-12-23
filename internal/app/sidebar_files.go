@@ -151,7 +151,7 @@ func (m *OS) FilesSyncCmd() tea.Cmd {
 	case root == nil:
 		return tree
 	}
-	return tea.Batch(root, tree)
+	return batchCmds(root, tree)
 }
 
 func (m *OS) filesSyncRoot() tea.Cmd {
@@ -376,7 +376,7 @@ func (m *OS) ToggleFileView() tea.Cmd {
 			"info", m.Settings.NotificationDuration)
 		return nil
 	}
-	return tea.Batch(m.saveFilesInLayout(true), m.requestFileList(dir, window.ID, false))
+	return batchCmds(m.saveFilesInLayout(true), m.requestFileList(dir, window.ID, false))
 }
 
 func (m *OS) saveFilesInLayout(on bool) tea.Cmd {
@@ -431,7 +431,7 @@ func (m *OS) RefreshFileView() tea.Cmd {
 		return nil
 	}
 	if m.filesTreeOn() {
-		return tea.Batch(m.readFileList(m.filesView.Want, m.filesView.Origin, m.filesView.Pinned), m.refreshTreeAll())
+		return batchCmds(m.readFileList(m.filesView.Want, m.filesView.Origin, m.filesView.Pinned), m.refreshTreeAll())
 	}
 	return m.requestFileList(m.filesView.Want, m.filesView.Origin, m.filesView.Pinned)
 }

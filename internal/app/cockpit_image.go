@@ -388,7 +388,7 @@ func (m *OS) CockpitImagePicture() tea.Cmd {
 	}
 	res := m.viewReserve()
 	m.cockpitImageLayout(m.GetRenderWidth(), m.GetRenderHeight()-res.Top-res.Bottom, res.Top)
-	return tea.Batch(m.cockpitImagePicture(), m.cockpitImageSharp())
+	return batchCmds(m.cockpitImagePicture(), m.cockpitImageSharp())
 }
 
 func (m *OS) cockpitImageSharp() tea.Cmd {

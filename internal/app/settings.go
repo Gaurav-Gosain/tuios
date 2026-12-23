@@ -180,7 +180,7 @@ func (m *OS) persistSettings() tea.Cmd {
 		if !note.Empty() {
 			said := func() tea.Msg { return settingsSaveRedirectedMsg{note: note} }
 			if apply != nil {
-				return tea.Batch(said, apply)()
+				return batchCmds(said, apply)()
 			}
 			return said()
 		}
@@ -192,7 +192,7 @@ func (m *OS) persistSettings() tea.Cmd {
 	if agents == nil {
 		return save
 	}
-	return tea.Batch(agents, save)
+	return batchCmds(agents, save)
 }
 
 type settingsSaveFailedMsg struct{ err error }

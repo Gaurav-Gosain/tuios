@@ -118,5 +118,5 @@ func (m *OS) applyLastOutput(msg lastOutputMsg) tea.Cmd {
 	m.CancelPendingCopy()
 	m.NoteCopyFlash(m.GetFocusedWindow())
 	m.ShowNotification(note, "success", dur)
-	return tea.Batch(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }

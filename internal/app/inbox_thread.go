@@ -232,7 +232,7 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 				t.err = why
 				t.gen++
 			}
-			return tea.Batch(cmds...)
+			return batchCmds(cmds...)
 		}
 		cmds = append(cmds, m.personWatch(e.Host))
 		if !t.read && t.err != "" {
@@ -262,7 +262,7 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 			cmds = append(cmds, m.threadRecapCmd(t, rk))
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) threadRetryOnState() tea.Cmd {
@@ -553,7 +553,7 @@ func (m *OS) applyThreadGrew(msg threadGrewMsg) tea.Cmd {
 		return listen
 	}
 	t.loading = true
-	return tea.Batch(listen, m.threadPageCmd(t, t.cursor))
+	return batchCmds(listen, m.threadPageCmd(t, t.cursor))
 }
 
 func (m *OS) applyThreadWatchEnded(msg threadWatchEnded) {

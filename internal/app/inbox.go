@@ -450,9 +450,9 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 		m.noteAgentsSeen()
 		cmd = m.armInboxTypingRelease()
 	case InboxEventsMsg:
-		cmd = tea.Batch(m.applyInboxEvents(inner), m.foreignAgentRefreshCmd(inner.Events))
+		cmd = batchCmds(m.applyInboxEvents(inner), m.foreignAgentRefreshCmd(inner.Events))
 		m.noteAgentsSeen()
-		cmd = tea.Batch(cmd, m.armInboxTypingRelease())
+		cmd = batchCmds(cmd, m.armInboxTypingRelease())
 	case inboxCardsMsg:
 		m.applyBoardSnapshot(inner.InboxSnapshotMsg)
 		m.inboxChanged()
@@ -465,7 +465,7 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 		return nil
 	}
 	m.mergePersonItems()
-	return tea.Batch(cmd, m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch(), listenForInbox(m.inboxEvents))
+	return batchCmds(cmd, m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch(), listenForInbox(m.inboxEvents))
 }
 
 func (m *OS) foreignAgentRefreshCmd(events []InboxEvent) tea.Cmd {
@@ -636,7 +636,7 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 	m.inboxChanged()
 	m.announceResumes(st.Items)
 	m.pruneResuming(st.Items)
-	return tea.Batch(append(cmds, m.scheduleInboxAlerts(alert))...)
+	return batchCmds(append(cmds, m.scheduleInboxAlerts(alert))...)
 }
 
 func (m *OS) inboxIndex(id string) int {

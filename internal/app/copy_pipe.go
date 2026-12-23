@@ -45,7 +45,7 @@ func (m *OS) Yank(text string) tea.Cmd {
 	if cmd := m.Settings.CopyCommand; cmd != "" {
 		return m.PipeYank(text, cmd, config.CopyCommandLabel(cmd))
 	}
-	return tea.Batch(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }
 
 // PipeYank runs command with text on stdin, off the update loop. The
@@ -78,13 +78,13 @@ func (m *OS) handleCopyPipeDone(msg CopyPipeDoneMsg) tea.Cmd {
 	switch {
 	case msg.Err != nil:
 		m.ShowNotification(copyPipeFailure(msg.Label, msg.Err)+fmt.Sprintf(" Copied the selection (%d chars).", len(msg.Selection)), "error", 2*d)
-		return tea.Batch(m.clipboardWriteCmd(msg.Selection), m.SaveToPasteBuffers(msg.Selection))
+		return batchCmds(m.clipboardWriteCmd(msg.Selection), m.SaveToPasteBuffers(msg.Selection))
 	case msg.Output == "":
 		m.ShowNotification(msg.Label+" wrote no output. The clipboard is unchanged.", "info", d)
 		return nil
 	default:
 		m.ShowNotification(fmt.Sprintf("Copied %d chars from %s.", len(msg.Output), msg.Label), "success", d)
-		return tea.Batch(m.clipboardWriteCmd(msg.Output), m.SaveToPasteBuffers(msg.Selection))
+		return batchCmds(m.clipboardWriteCmd(msg.Output), m.SaveToPasteBuffers(msg.Selection))
 	}
 }
 

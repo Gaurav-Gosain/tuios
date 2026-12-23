@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"net"
 	"runtime/debug"
 	"sync"
@@ -249,7 +248,7 @@ func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) bool {
 		d.goTracked(func() {
 			defer func() {
 				if r := recover(); r != nil {
-					log.Printf("PANIC in notifyPTYClosed send goroutine: %v\n%s", r, debug.Stack())
+					logPrintf("PANIC in notifyPTYClosed send goroutine: %v\n%s", r, debug.Stack())
 				}
 			}()
 			if err := d.sendMessage(client, MsgPTYClosed, &ClosePTYPayload{PTYID: ptyID}); err != nil {
@@ -403,7 +402,7 @@ func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
 		defer client.finishBroadcast()
 		defer func() {
 			if r := recover(); r != nil {
-				log.Printf("PANIC in %s send goroutine: %v\n%s", what, r, debug.Stack())
+				logPrintf("PANIC in %s send goroutine: %v\n%s", what, r, debug.Stack())
 			}
 		}()
 		client.awaitBroadcastTurn(ticket)

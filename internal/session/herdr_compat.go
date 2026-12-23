@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -187,7 +186,7 @@ func listenHerdrSocket(path string) net.Listener {
 	_ = os.Remove(path)
 	l, err := net.Listen("unix", path)
 	if err != nil {
-		log.Printf("The herdr protocol socket %s could not be opened: %v. Harnesses that report to herdr are read from the screen instead.", path, err)
+		logPrintf("The herdr protocol socket %s could not be opened: %v. Harnesses that report to herdr are read from the screen instead.", path, err)
 		return nil
 	}
 	if ul, ok := l.(*net.UnixListener); ok {
@@ -196,7 +195,7 @@ func listenHerdrSocket(path string) net.Listener {
 	if err := os.Chmod(path, 0o700); err != nil { //nolint:gosec // a socket, owner only; the execute bit means nothing on it
 		_ = l.Close()
 		_ = os.Remove(path)
-		log.Printf("The herdr protocol socket %s could not be secured: %v", path, err)
+		logPrintf("The herdr protocol socket %s could not be secured: %v", path, err)
 		return nil
 	}
 	return l
@@ -217,7 +216,7 @@ func (d *Daemon) acceptHerdrLoop(l net.Listener) {
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
-			log.Printf("Accept error on the herdr protocol socket: %v", err)
+			logPrintf("Accept error on the herdr protocol socket: %v", err)
 			continue
 		}
 		if !d.admitConnectionWith(conn, &d.openHerdrConns, maxHerdrConnections, d.refuseHerdr) {
@@ -248,7 +247,7 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("PANIC in the herdr protocol socket: %v\n%s", r, debug.Stack())
+			logPrintf("PANIC in the herdr protocol socket: %v\n%s", r, debug.Stack())
 		}
 	}()
 	_ = conn.SetDeadline(time.Now().Add(herdrIOTimeout))

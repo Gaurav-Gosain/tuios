@@ -126,7 +126,7 @@ func (m *OS) reviewPageRead() tea.Cmd {
 		r.pages[k] = reviewPageAsked
 		cmds = append(cmds, m.reviewPageCmd(e.file, k))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) reviewPageCmd(f *review.File, k reviewPageKey) tea.Cmd {

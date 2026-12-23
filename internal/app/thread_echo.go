@@ -257,7 +257,7 @@ func (m *OS) applyEchoTick() tea.Cmd {
 	}
 	ec.list = kept
 	cmds = append(cmds, m.echoPollCmd())
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) echoQueueCmd(host, sessionID, windowID, who string, restore bool) tea.Cmd {

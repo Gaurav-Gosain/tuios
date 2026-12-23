@@ -231,7 +231,7 @@ func (m *OS) quickLookPlayAfter() tea.Cmd {
 	if !p.ticking && m.quickLookPlayVisible() {
 		p.ticking = true
 		gen := p.gen
-		cmd = tea.Batch(cmd, tea.Tick(m.quickLookPlayDelay(p), func(time.Time) tea.Msg { return quickLookPlayTick{gen: gen} }))
+		cmd = batchCmds(cmd, tea.Tick(m.quickLookPlayDelay(p), func(time.Time) tea.Msg { return quickLookPlayTick{gen: gen} }))
 	}
 	return cmd
 }
@@ -520,7 +520,7 @@ func (m *OS) quickLookPlayPrepare(cols, rows int) tea.Cmd {
 			i %= len(p.frames)
 		}
 		if i < len(p.frames) && p.frames[i] != nil {
-			cmd = tea.Batch(cmd, m.quickLookPrepare(p.frames[i], cols, rows))
+			cmd = batchCmds(cmd, m.quickLookPrepare(p.frames[i], cols, rows))
 		}
 	}
 	return cmd

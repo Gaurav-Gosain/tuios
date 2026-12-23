@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +63,7 @@ func newAgentMatcher(extra []string) agentMatcher {
 	}
 	registry, errs := harness.Load(harness.UserDir())
 	for _, e := range errs {
-		log.Printf("harness manifest %s: %v", e.Source, e.Err)
+		logPrintf("harness manifest %s: %v", e.Source, e.Err)
 	}
 	return agentMatcher{names: names, registry: registry, kept: &keptIdentities{}}
 }

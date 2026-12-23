@@ -256,9 +256,9 @@ func (m *OS) filesReadSideAfter(s *filesSide, dir, pick string, wait time.Durati
 	}
 	tick := tea.Tick(wait+filesReadingAfter, func(time.Time) tea.Msg { return filesReadingMsg{id: id, gen: gen} })
 	if wait > 0 {
-		return tea.Batch(tea.Tick(wait, func(time.Time) tea.Msg { return read() }), tick)
+		return batchCmds(tea.Tick(wait, func(time.Time) tea.Msg { return read() }), tick)
 	}
-	return tea.Batch(read, tick)
+	return batchCmds(read, tick)
 }
 
 // HandleFilesList applies a finished read, or drops a stale one. A read of

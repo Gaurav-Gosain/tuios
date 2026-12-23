@@ -361,7 +361,7 @@ func (m *OS) quickLookZoomPrepare(innerW, bodyH int) tea.Cmd {
 		ql.zoom.held, ql.zoom.heldOK = want, true
 	}
 	p.mu.Unlock()
-	return tea.Batch(m.prepareKey(r.img, want, m.overlayUI().Canvas), m.quickLookSharpRead(g))
+	return batchCmds(m.prepareKey(r.img, want, m.overlayUI().Canvas), m.quickLookSharpRead(g))
 }
 
 func (m *OS) quickLookSharpRead(g quickLookZoomGeom) tea.Cmd {

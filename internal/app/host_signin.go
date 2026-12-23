@@ -62,7 +62,7 @@ func (m *OS) openHostSignIn(host string) tea.Cmd {
 	m.hostSignInUntil = now.Add(hostSignInWatch)
 	retry := retryHostCmd(host)
 	if rawURL != "" {
-		return tea.Batch(retry, m.openSignInPage(host, rawURL))
+		return batchCmds(retry, m.openSignInPage(host, rawURL))
 	}
 	if m.hostSignInPending == nil {
 		m.hostSignInPending = map[string]time.Time{}
@@ -134,7 +134,7 @@ func (m *OS) takePendingSignIns() tea.Cmd {
 			cmds = append(cmds, m.openSignInPage(host, rawURL))
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) applyHostRetry(msg hostRetryMsg) tea.Cmd {

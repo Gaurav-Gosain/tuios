@@ -144,7 +144,7 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 		m.motion.drawn = now
 	}
 	m.renderSkipped = !need
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) shimmerCovered(now time.Time) bool {

@@ -245,7 +245,7 @@ func (m *OS) InboxAgentsBulkDeny() tea.Cmd {
 	}
 	m.Inbox.agents.marks = nil
 	m.Inbox.agents.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 // InboxAgentsBulkAllow opens the confirm sheet for allowing the marked
@@ -309,7 +309,7 @@ func (m *OS) InboxAgentsSheetKey(key string) tea.Cmd {
 	if changed > 0 {
 		m.ShowNotification(strconv.Itoa(changed)+" changed after the list showed them and were not allowed. Look at them again", "warning", m.Settings.NotificationDuration*2)
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkSheetLines(width, rows int) []string {
@@ -406,7 +406,7 @@ func (m *OS) InboxAgentsBulkDismiss() tea.Cmd {
 	}
 	m.Inbox.agents.marks = nil
 	m.Inbox.agents.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkItems() []session.AttentionItem {
@@ -462,7 +462,7 @@ func (m *OS) bulkSnoozeCmd(params func() map[string]any, words string) tea.Cmd {
 	}
 	a.snooze, a.marks = nil, nil
 	a.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkHints() []overlay.Hint {

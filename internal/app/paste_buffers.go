@@ -262,7 +262,7 @@ func (m *OS) releasePasteHold() tea.Cmd {
 	if len(m.pasteHold.keys) == 0 {
 		m.pasteHold.keys = nil
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) handlePasteBufferFetched(msg PasteBufferFetchedMsg) tea.Cmd {
@@ -423,7 +423,7 @@ func (m *OS) handlePasteBuffersLoaded(msg PasteBuffersLoadedMsg) tea.Cmd {
 	}
 	paste := m.BufferChooserActivate(m.buffers.list.Cursor)
 	if held {
-		return tea.Batch(paste, m.releasePasteHold())
+		return batchCmds(paste, m.releasePasteHold())
 	}
 	return paste
 }

@@ -31,7 +31,7 @@ func (m *OS) OpenLauncher() tea.Cmd {
 	m.launcherList.Reset()
 	m.rebuildLauncherItems()
 	m.LauncherOpenedAt = time.Now()
-	return tea.Batch(m.ScanPathApps(), m.LauncherIconWork())
+	return batchCmds(m.ScanPathApps(), m.LauncherIconWork())
 }
 
 // LauncherIconWork asks for the icons the rows now on screen need. It is nil

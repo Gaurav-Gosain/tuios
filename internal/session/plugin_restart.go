@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"log"
 
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 )
@@ -28,7 +27,7 @@ func (d *Daemon) herdrPluginRestart(cs *connState, params json.RawMessage) (any,
 	h.mu.Unlock()
 	restarted := in.UnlessRoot == "" || ran == "" || !herdrplugin.SamePath(ran, in.UnlessRoot)
 	if restarted {
-		log.Printf("[PLUGINS] %s restarts from %s", e.ID, e.Plugin.PluginRoot)
+		logPrintf("[PLUGINS] %s restarts from %s", e.ID, e.Plugin.PluginRoot)
 		h.runner.StopPlugin(e.ID)
 		h.dropCells(e.ID)
 		h.mu.Lock()

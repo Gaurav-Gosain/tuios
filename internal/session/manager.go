@@ -2,7 +2,6 @@ package session
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"runtime"
 	"sort"
@@ -98,7 +97,7 @@ func (m *Manager) SetWarmShells(n int) {
 		if dir, err := warmDirFor(m.SocketPath()); err == nil {
 			m.warm.setDir(dir)
 		} else {
-			log.Printf("Warm shells are off: %v", err)
+			logPrintf("Warm shells are off: %v", err)
 			n = 0
 		}
 	}

@@ -2,7 +2,6 @@ package session
 
 import (
 	"bytes"
-	"log"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -52,7 +51,7 @@ func (p *PTY) feedVT(chunk vtChunk, frozen bool) (focusOn bool, fault any, stack
 }
 
 func (p *PTY) vtFault(chunk vtChunk, fault any, stack []byte, faults []time.Time, size [2]int) ([]time.Time, bool) {
-	log.Printf("Warning: pane %s: the terminal emulator panicked: %v\n%s", p.ID, fault, stack)
+	logPrintf("Warning: pane %s: the terminal emulator panicked: %v\n%s", p.ID, fault, stack)
 	now := time.Now()
 	recent := faults[:0]
 	for _, at := range faults {
@@ -70,7 +69,7 @@ func (p *PTY) vtFault(chunk vtChunk, fault any, stack []byte, faults []time.Time
 			s.PublishLiveFacts()
 		}
 		notice = vtFrozenNotice
-		log.Printf("Warning: pane %s: the terminal emulator failed %d times in %v. The daemon stops feeding it", p.ID, len(recent), vtFaultWindow)
+		logPrintf("Warning: pane %s: the terminal emulator failed %d times in %v. The daemon stops feeding it", p.ID, len(recent), vtFaultWindow)
 	}
 	p.queueFaultNotice([]byte("\x1bc" + scrollclear.Drop + "\x1b[2m" + notice + "\x1b[m\r\n"))
 	return recent, frozen

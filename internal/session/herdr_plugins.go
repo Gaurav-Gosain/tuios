@@ -3,7 +3,6 @@ package session
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -235,7 +234,7 @@ func (d *Daemon) closePluginPanes(cs *connState, id string) int {
 	for _, w := range wins {
 		if sess := d.sessionHoldingWindow(w); sess != nil {
 			if _, herr := d.herdrVerb(cs, "close-window", herdrWin(sess, w), "pane_close_failed"); herr != nil {
-				log.Printf("[PLUGINS] the pane %s of %s did not close: %s", w, id, herr.msg)
+				logPrintf("[PLUGINS] the pane %s of %s did not close: %s", w, id, herr.msg)
 			} else {
 				closed++
 			}
@@ -274,7 +273,7 @@ func (d *Daemon) writePlugins(edit func(path string) error, change func(*config.
 	if file, err := config.PluginsInFile(path); err == nil {
 		d.pluginsWaiting.Store(d.plugins.waits(file))
 	}
-	log.Printf("[PLUGINS] the person applied [plugins]: enabled %v", next.Enabled)
+	logPrintf("[PLUGINS] the person applied [plugins]: enabled %v", next.Enabled)
 	return nil
 }
 
@@ -717,7 +716,7 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 	paneID := herdrPaneID(sess.ID, win.ID)
 	if placement == herdrplugin.PlacementZoomed {
 		if _, herr := d.herdrPaneZoom(cs, &herdrIn{PaneID: paneID, Mode: "on"}); herr != nil {
-			log.Printf("[PLUGINS] the pane of %s opened, and zoom failed: %s", e.ID, herr.msg)
+			logPrintf("[PLUGINS] the pane of %s opened, and zoom failed: %s", e.ID, herr.msg)
 		}
 	}
 	if placement == herdrplugin.PlacementPopup {

@@ -259,7 +259,7 @@ func (m *OS) quickLookMDImagesCmd() tea.Cmd {
 			})
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) applyQuickLookMDImage(msg quickLookMDImageMsg) tea.Cmd {

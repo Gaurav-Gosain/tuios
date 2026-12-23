@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,7 +70,7 @@ func (d *Daemon) noteDirEnvWaiting(f direnv.File) {
 	if told {
 		return
 	}
-	log.Printf("[ENV] A new shell did not get the variables in %s. The file is not approved", f.Path)
+	logPrintf("[ENV] A new shell did not get the variables in %s. The file is not approved", f.Path)
 	d.broadcastDirEnv(&DirEnvPayload{Notice: shortHome(f.Path) + " is not approved. A new shell did not get its variables. To look at the file, run tuios env approve in that folder."})
 }
 
@@ -209,7 +208,7 @@ func (d *Daemon) verbEnvApprove(cs *connState, params json.RawMessage) (any, *ve
 	if err := d.dirEnvStore().Approve(f); err != nil {
 		return nil, newVerbError(ErrVerbInternal, err.Error())
 	}
-	log.Printf("[ENV] You approved %s. New shells in its folder get its variables", path)
+	logPrintf("[ENV] You approved %s. New shells in its folder get its variables", path)
 	return map[string]any{"type": "env_approved", "file": dirEnvAskOf(f, true)}, nil
 }
 
@@ -229,7 +228,7 @@ func (d *Daemon) verbEnvRevoke(_ *connState, params json.RawMessage) (any, *verb
 		return nil, newVerbError(ErrVerbInternal, err.Error())
 	}
 	if removed {
-		log.Printf("[ENV] You revoked %s. New shells do not get its variables", path)
+		logPrintf("[ENV] You revoked %s. New shells do not get its variables", path)
 	}
 	return map[string]any{"type": "env_revoked", "revoked": removed}, nil
 }

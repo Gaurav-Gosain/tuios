@@ -315,7 +315,7 @@ func (m *OS) handleTransfersWatch(msg transfersWatchMsg) tea.Cmd {
 	case nil:
 		return nil
 	}
-	return tea.Batch(cmd, listenForTransfers(m.transfers.events))
+	return batchCmds(cmd, listenForTransfers(m.transfers.events))
 }
 
 func newerTransferRow(a, b session.TransferRow) session.TransferRow {
@@ -403,7 +403,7 @@ func (m *OS) applyTransferEvents(events []transferEvent) tea.Cmd {
 	}
 	m.transfersChanged()
 	cmds = append(cmds, m.transfersLingerCmd())
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func transferRemovedEvent(ev transferEvent) bool {
@@ -432,13 +432,13 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 	m.transfers.lastEnd = time.Now()
 	landed := m.filesTransferLanded(row)
 	if cmd, taken := m.farOpenCopyEnded(row); taken {
-		return tea.Batch(cmd, landed)
+		return batchCmds(cmd, landed)
 	}
 	if cmd, taken := m.dropCopyEnded(row); taken {
-		return tea.Batch(cmd, landed)
+		return batchCmds(cmd, landed)
 	}
 	if j := m.filesJobOfCopy(row.ID); j != nil {
-		return tea.Batch(landed, m.filesJobMaybeEnded(j))
+		return batchCmds(landed, m.filesJobMaybeEnded(j))
 	}
 	m.transferEndNotice(row)
 	return landed
@@ -604,7 +604,7 @@ func (m *OS) applyTransferCall(msg transferCallMsg) tea.Cmd {
 	if msg.Verb == "transfer-start" && !msg.Quiet {
 		m.ShowNotification("The copy of "+printableTitle(msg.Row.Name)+" to "+transferPlace(msg.Row.Dst.Host)+" started.", "info", m.Settings.NotificationDuration)
 	}
-	return tea.Batch(cmd, m.transfersLingerCmd())
+	return batchCmds(cmd, m.transfersLingerCmd())
 }
 
 func transferCallFailed(msg transferCallMsg) string {

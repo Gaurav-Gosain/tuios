@@ -85,7 +85,7 @@ func (h railNoHost) OpenURL(string) error                            { return h.
 
 func (v *railView) Init() tea.Cmd {
 	v.m.federationPolling = true
-	return tea.Batch(v.list(), refreshFederationCmd(false))
+	return batchCmds(v.list(), refreshFederationCmd(false))
 }
 
 func (v *railView) list() tea.Cmd {
@@ -108,12 +108,12 @@ func (v *railView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if fit := v.opt.Fit; first && fit != nil {
 			want, have := m.sidebarWidthPreference(), v.w
 			if want > 0 && want != have {
-				cmd = tea.Batch(cmd, func() tea.Msg { fit(want, have); return nil })
+				cmd = batchCmds(cmd, func() tea.Msg { fit(want, have); return nil })
 			}
 		}
 	case railViewListed:
 		v.draw()
-		return v, tea.Batch(v.sync(), tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} }))
+		return v, batchCmds(v.sync(), tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} }))
 	case railViewTick:
 		return v, v.list()
 	case railHostDone:
@@ -167,7 +167,7 @@ func (v *railView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sidebarSetCursor(m.sidebarCurrentSessionNavIndex())
 		v.draw()
 	}
-	return v, tea.Batch(cmd, m.TakeSidebarCmd())
+	return v, batchCmds(cmd, m.TakeSidebarCmd())
 }
 
 func (v *railView) forward(msg tea.Msg) tea.Cmd {

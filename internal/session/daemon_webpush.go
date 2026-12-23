@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -171,10 +170,10 @@ func (w *webPusher) loadLocked() {
 	if err := jsonx.Unmarshal(data, &list); err != nil {
 		bad := pushDevicesPath() + ".bad"
 		if rerr := os.Rename(pushDevicesPath(), bad); rerr != nil {
-			log.Printf("[NOTIFY] cannot read the registered phones (%v), and cannot move the file aside: %v", err, rerr)
+			logPrintf("[NOTIFY] cannot read the registered phones (%v), and cannot move the file aside: %v", err, rerr)
 			return
 		}
-		log.Printf("[NOTIFY] cannot read the registered phones: %v. The file is now %s. Register the phones again", err, bad)
+		logPrintf("[NOTIFY] cannot read the registered phones: %v. The file is now %s. Register the phones again", err, bad)
 		return
 	}
 	for _, d := range list {
@@ -394,7 +393,7 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string, ex pushExtras) {
 	}
 	data, cut := fitPayload(p)
 	if cut {
-		log.Printf("[NOTIFY] item %s: the push payload was cut to fit %d bytes", it.ID, pushnotify.MaxPayload)
+		logPrintf("[NOTIFY] item %s: the push payload was cut to fit %d bytes", it.ID, pushnotify.MaxPayload)
 	}
 	urgency := pushnotify.UrgencyNormal
 	ttl := pushTTLOther
@@ -422,7 +421,7 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string, ex pushExtras) {
 				times = times[cut:]
 				if len(times) >= limit {
 					w.hour[name] = times
-					log.Printf("[NOTIFY] item %s not pushed to %s: %d pushes in the last hour is the max_per_hour limit", it.ID, name, limit)
+					logPrintf("[NOTIFY] item %s not pushed to %s: %d pushes in the last hour is the max_per_hour limit", it.ID, name, limit)
 					continue
 				}
 				w.hour[name] = append(times, now)
@@ -528,7 +527,7 @@ func (w *webPusher) deliver(device string, j pushJob) {
 			return
 		}
 		if kerr != nil {
-			log.Printf("[NOTIFY] no VAPID key, so nothing is pushed: %v", kerr)
+			logPrintf("[NOTIFY] no VAPID key, so nothing is pushed: %v", kerr)
 			return
 		}
 		cfg := w.n.cfg.Load()
@@ -546,16 +545,16 @@ func (w *webPusher) deliver(device string, j pushJob) {
 			return
 		}
 		if errors.Is(err, pushnotify.ErrGone) {
-			log.Printf("[NOTIFY] webpush (%s): the push service no longer knows %s, so it is removed", host, device)
+			logPrintf("[NOTIFY] webpush (%s): the push service no longer knows %s, so it is removed", host, device)
 			if _, rerr := w.remove(device); rerr != nil {
-				log.Printf("[NOTIFY] cannot save the registered phones: %v", rerr)
+				logPrintf("[NOTIFY] cannot save the registered phones: %v", rerr)
 			}
 			w.n.d.attention.notePhone(device, "The push service ("+host+") no longer knows this phone, so tuios removed it. Register the phone again to get pushes.")
 			return
 		}
 		var retry *pushnotify.RetryableError
 		if !errors.As(err, &retry) || attempt >= len(pushRetryDelays) {
-			log.Printf("[NOTIFY] webpush (%s) failed for item %s to %s: %v", host, j.itemID, device, err)
+			logPrintf("[NOTIFY] webpush (%s) failed for item %s to %s: %v", host, j.itemID, device, err)
 			w.record(device, err.Error())
 			return
 		}

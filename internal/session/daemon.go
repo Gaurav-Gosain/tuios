@@ -900,7 +900,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 	table, problems := federation.NewTable(hosts)
 	for _, p := range problems {
 		d.federationProblems = append(d.federationProblems, p.Error())
-		log.Printf("[FEDERATION] %v", p)
+		logPrintf("[FEDERATION] %v", p)
 	}
 	dial := d.hostDial
 	if dial == nil {
@@ -915,7 +915,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 		MinVerbProtocol: MinVerbProtocolVersion,
 		Self:            linkSelfName(d.hostedPaneHostName()),
 		Log: func(format string, args ...any) {
-			log.Printf("[FEDERATION] "+format, args...)
+			logPrintf("[FEDERATION] "+format, args...)
 		},
 		OnStatus:         d.fleet.onStatus,
 		OnMailHeld:       d.onMailHeld,
@@ -1236,10 +1236,10 @@ func (d *Daemon) Start() error {
 		return errfmt.Errorf("failed to write PID file: %w", err)
 	}
 
-	log.Printf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
+	logPrintf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
 
 	if err := ptyspawn.AllowCtrlC(); err != nil {
-		log.Printf("Warning: Ctrl+C could not be turned on for the panes, so a pane's program may ignore it: %v", err)
+		logPrintf("Warning: Ctrl+C could not be turned on for the panes, so a pane's program may ignore it: %v", err)
 	}
 
 	if d.handoffArgs != nil && handoffSupported() {
@@ -1299,7 +1299,7 @@ func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
 		if link, err := herdrcli.InstallLink(HerdrLinkDir(socketPath), exe); err == nil {
 			bin = link
 		} else {
-			log.Printf("The herdr link could not be made: %v. Panes get the tuios binary as HERDR_BIN_PATH, which answers herdr's pane and notification commands only.", err)
+			logPrintf("The herdr link could not be made: %v. Panes get the tuios binary as HERDR_BIN_PATH, which answers herdr's pane and notification commands only.", err)
 		}
 		d.manager.SetHerdrBin(bin)
 	}
@@ -1580,7 +1580,7 @@ func (d *Daemon) acceptLoop() {
 			case <-d.ctx.Done():
 				return
 			default:
-				log.Printf("Accept error: %v", err)
+				logPrintf("Accept error: %v", err)
 				continue
 			}
 		}
@@ -1609,7 +1609,7 @@ func (d *Daemon) acceptLinkOn(l net.Listener, human bool) {
 			case <-d.ctx.Done():
 				return
 			default:
-				log.Printf("Accept error on a link socket: %v", err)
+				logPrintf("Accept error on a link socket: %v", err)
 				continue
 			}
 		}
@@ -1651,7 +1651,7 @@ func listenLinkSocket(path, lost string) net.Listener {
 	_ = os.Remove(path)
 	ll, err := net.Listen("unix", path)
 	if err != nil {
-		log.Printf("The link socket %s could not be opened: %v. %s", path, err, lost)
+		logPrintf("The link socket %s could not be opened: %v. %s", path, err, lost)
 		return nil
 	}
 	if ul, ok := ll.(*net.UnixListener); ok {
@@ -1660,7 +1660,7 @@ func listenLinkSocket(path, lost string) net.Listener {
 	if err := os.Chmod(path, 0700); err != nil { //nolint:gosec // a socket, owner only; the execute bit means nothing on it
 		_ = ll.Close()
 		_ = os.Remove(path)
-		log.Printf("The link socket %s could not be secured: %v. %s", path, err, lost)
+		logPrintf("The link socket %s could not be secured: %v. %s", path, err, lost)
 		return nil
 	}
 	return ll
@@ -1696,7 +1696,7 @@ func (d *Daemon) handleConnectionFrom(conn net.Conn, viaLink bool) {
 func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("PANIC in handleConnection: %v\n%s", r, debug.Stack())
+			logPrintf("PANIC in handleConnection: %v\n%s", r, debug.Stack())
 			_ = conn.Close()
 		}
 	}()

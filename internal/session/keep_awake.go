@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -176,7 +175,7 @@ func (k *awakeKeeper) checkHolder() {
 	k.mu.Lock()
 	k.failure = err.Error()
 	k.mu.Unlock()
-	log.Printf("Keep awake: the machine cannot be kept awake: %v", err)
+	logPrintf("Keep awake: the machine cannot be kept awake: %v", err)
 	k.announce()
 }
 
@@ -257,7 +256,7 @@ func (k *awakeKeeper) apply(want bool, working, busy int) {
 		if err := k.hold.take(k.why(), k.lost, k.power); err != nil {
 			k.failure = err.Error()
 			k.mu.Unlock()
-			log.Printf("Keep awake: the machine cannot be kept awake: %v", err)
+			logPrintf("Keep awake: the machine cannot be kept awake: %v", err)
 			k.announce()
 			return
 		}
@@ -291,7 +290,7 @@ func (k *awakeKeeper) holderLost(err error) {
 	}
 	k.failure = msg
 	k.mu.Unlock()
-	log.Printf("Keep awake: %s. Set daemon.keep_awake again to try again", msg)
+	logPrintf("Keep awake: %s. Set daemon.keep_awake again to try again", msg)
 	k.announce()
 }
 
@@ -469,7 +468,7 @@ func (d *Daemon) verbSetKeepAwake(_ *connState, params json.RawMessage) (any, *v
 	if err := saveKeepAwake(mode); err != nil {
 		out["saved"] = false
 		out["save_error"] = err.Error()
-		log.Printf("Keep awake: config.toml was not written: %v", err)
+		logPrintf("Keep awake: config.toml was not written: %v", err)
 	} else {
 		out["saved"] = true
 	}

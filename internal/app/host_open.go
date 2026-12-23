@@ -67,7 +67,7 @@ func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID
 		m.ShowNotification(hostOpenWaitNote(p)+".", "info", m.Settings.NotificationDuration)
 		cmds = append(cmds, m.federationRefreshTick(hostOpenPoll))
 	}
-	m.queueSidebarCmd(tea.Batch(cmds...))
+	m.queueSidebarCmd(batchCmds(cmds...))
 }
 
 func (m *OS) cancelHostOpen() {
@@ -210,7 +210,7 @@ func (m *OS) finishHostOpen(msg SessionCreatedMsg) tea.Cmd {
 		m.endSwitch(false)
 		if !hostReconnectFinal(msg.Err) && time.Now().Before(p.until) {
 			p.notBefore = time.Now().Add(hostOpenRetryGap)
-			return tea.Batch(retryHostCmd(p.host), m.federationRefreshTick(hostOpenPoll))
+			return batchCmds(retryHostCmd(p.host), m.federationRefreshTick(hostOpenPoll))
 		}
 		m.cancelHostOpen()
 		m.reportSwitchFailure(&hostSwitchError{msg: hostAttachRefusal(p.host, msg.Err)})

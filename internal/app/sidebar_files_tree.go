@@ -145,7 +145,7 @@ func (m *OS) syncFileTree() tea.Cmd {
 	fp.treeGen = t.gen
 	t.synced = fp
 	m.syncTreeWatch(visible)
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) fileTreeForgetGone() {
@@ -221,7 +221,7 @@ func (m *OS) HandleFileTreeList(msg fileTreeListMsg) tea.Cmd {
 	if again == nil {
 		return m.syncFileTree()
 	}
-	return tea.Batch(again, m.syncFileTree())
+	return batchCmds(again, m.syncFileTree())
 }
 
 func (m *OS) refreshChangedTree(dirs []string, root bool) tea.Cmd {
@@ -247,7 +247,7 @@ func (m *OS) refreshChangedTree(dirs []string, root bool) tea.Cmd {
 			}
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) refreshTreeAll() tea.Cmd {

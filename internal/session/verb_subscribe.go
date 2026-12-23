@@ -372,6 +372,7 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 	}
 }
 
+//go:noinline
 func waitMatched(condition string, extra map[string]any) map[string]any {
 	res := map[string]any{"type": "wait_result", "condition": condition, "matched": true}
 	maps.Copy(res, extra)

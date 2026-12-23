@@ -225,7 +225,7 @@ func (m *OS) applyReviewStaged(msg ReviewStagedMsg) tea.Cmd {
 		kind = "error"
 	}
 	m.reviewNotify(text, kind, m.Settings.NotificationDuration)
-	return tea.Batch(m.reviewIndexCmd(), m.nextQueuedReviewStage())
+	return batchCmds(m.reviewIndexCmd(), m.nextQueuedReviewStage())
 }
 
 func (m *OS) queueReviewStage(run func() tea.Cmd) {

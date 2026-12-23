@@ -3,7 +3,6 @@
 package session
 
 import (
-	"log"
 	"net"
 	"syscall"
 	"unsafe"
@@ -25,7 +24,7 @@ func holdChildrenInJob() *paneJob {
 		}
 	}
 	if err != nil {
-		log.Printf("Warning: the daemon could not hold its processes in a job object: %v. Every local caller now counts as a pane, so nothing can act as the person.", err)
+		logPrintf("Warning: the daemon could not hold its processes in a job object: %v. Every local caller now counts as a pane, so nothing can act as the person.", err)
 		j.member = func(int) (bool, bool) { return false, false }
 		return j
 	}

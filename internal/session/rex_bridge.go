@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,7 +103,7 @@ func (b *rexBridge) halt(restore bool) {
 	select {
 	case <-b.done:
 	case <-time.After(rexStopWait):
-		log.Printf("[REX] The bridge did not stop in %s. It stops when its Rex call ends.", rexStopWait)
+		logPrintf("[REX] The bridge did not stop in %s. It stops when its Rex call ends.", rexStopWait)
 	}
 }
 
@@ -130,7 +129,7 @@ func (b *rexBridge) run() {
 			wait = rexRetryMin
 		}
 		if msg := err.Error(); msg != said {
-			log.Printf("[REX] The bridge has no Rex server: %s. It tries again.", msg)
+			logPrintf("[REX] The bridge has no Rex server: %s. It tries again.", msg)
 			said = msg
 		}
 		select {
@@ -160,9 +159,9 @@ func (b *rexBridge) connect() error {
 		return err
 	}
 	if rev := ctl.Revision(); rev < rexclient.TestedRevision {
-		log.Printf("[REX] The bridge is connected to %s. Its Rex API revision is %d, older than %d, so float and minimize stay off.", ep, rev, rexclient.TestedRevision)
+		logPrintf("[REX] The bridge is connected to %s. Its Rex API revision is %d, older than %d, so float and minimize stay off.", ep, rev, rexclient.TestedRevision)
 	} else {
-		log.Printf("[REX] The bridge is connected to %s, Rex API revision %d.", ep, rev)
+		logPrintf("[REX] The bridge is connected to %s, Rex API revision %d.", ep, rev)
 	}
 	b.layers.Store(ctl.Supports("session.new_layer"))
 	defer b.layers.Store(false)
@@ -496,7 +495,7 @@ func (l *rexLink) focusPane(key rexPaneKey) {
 		return
 	}
 	if _, verr := l.b.d.callVerb(l.cs, "focus-window", map[string]any{"session": key.sess.Name(), "window": key.window}); verr != nil {
-		log.Printf("[REX] The bridge did not focus pane %s: %s", key.window, verr.Message)
+		logPrintf("[REX] The bridge did not focus pane %s: %s", key.window, verr.Message)
 	}
 }
 
@@ -507,7 +506,7 @@ func (l *rexLink) zoomPane(key rexPaneKey, on bool) {
 	}
 	l.zoomed[key] = on
 	if _, verr := l.b.d.callVerb(l.cs, "zoom-window", map[string]any{"session": key.sess.Name(), "window": key.window, "zoom": on}); verr != nil {
-		log.Printf("[REX] The bridge did not zoom pane %s: %s", key.window, verr.Message)
+		logPrintf("[REX] The bridge did not zoom pane %s: %s", key.window, verr.Message)
 	}
 }
 
@@ -558,7 +557,7 @@ func (l *rexLink) followFocus(key rexPaneKey) {
 	}
 	b, _, _ := l.find(blocks[0])
 	if err := l.ctl.FocusBlock(b, rexCallWait); err != nil {
-		log.Printf("[REX] The bridge did not focus block %s: %v", b.BlockID, err)
+		logPrintf("[REX] The bridge did not focus block %s: %v", b.BlockID, err)
 		return
 	}
 	if v := l.views[b.SessionID]; v != nil {
@@ -596,7 +595,7 @@ func (l *rexLink) followZoom(sess *Session, workspace int) {
 				continue
 			}
 			if err := l.ctl.ZoomBlock(b, "", true, rexCallWait); err != nil {
-				log.Printf("[REX] The bridge did not zoom block %s: %v", block, err)
+				logPrintf("[REX] The bridge did not zoom block %s: %v", block, err)
 				continue
 			}
 			win.TiledZoomedBlockID, win.FocusedBlockID = block, block
@@ -611,7 +610,7 @@ func (l *rexLink) followZoom(sess *Session, workspace int) {
 				continue
 			}
 			if err := l.ctl.ZoomBlock(b, win.WindowID, false, rexCallWait); err != nil {
-				log.Printf("[REX] The bridge did not end the zoom of block %s: %v", block, err)
+				logPrintf("[REX] The bridge did not end the zoom of block %s: %v", block, err)
 				continue
 			}
 			win.TiledZoomedBlockID = ""
@@ -669,7 +668,7 @@ func (l *rexLink) relabel(block string) {
 func (l *rexLink) writeLabel(b rexclient.Block, lb *rexLabel) {
 	lb.at = time.Now()
 	if err := l.ctl.SetBlockLabel(b, lb.want, rexCallWait); err != nil {
-		log.Printf("[REX] The bridge did not label block %s: %v", b.BlockID, err)
+		logPrintf("[REX] The bridge did not label block %s: %v", b.BlockID, err)
 		return
 	}
 	lb.wrote = lb.want

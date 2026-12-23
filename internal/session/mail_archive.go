@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,7 +103,7 @@ func (a *mailArchive) drain() {
 				}
 			}
 			if err := a.write(session, lines); err != nil {
-				log.Printf("Mail archive: session %s: %v", session, err)
+				logPrintf("Mail archive: session %s: %v", session, err)
 			}
 			batch = rest
 		}
@@ -175,7 +174,7 @@ func (a *mailArchive) forget(session string) {
 	}
 	for _, p := range []string{path, path + ".1"} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("Mail archive: remove %s: %v", p, err)
+			logPrintf("Mail archive: remove %s: %v", p, err)
 		}
 	}
 }
@@ -197,7 +196,7 @@ func (a *mailArchive) rename(old, name string) {
 	}
 	for _, sfx := range []string{"", ".1"} {
 		if err := os.Rename(from+sfx, to+sfx); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("Mail archive: rename %s: %v", from+sfx, err)
+			logPrintf("Mail archive: rename %s: %v", from+sfx, err)
 		}
 	}
 }

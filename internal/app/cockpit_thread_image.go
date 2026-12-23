@@ -76,7 +76,7 @@ func (m *OS) threadImagesCmd(t *agentThread) tea.Cmd {
 	if cmd := m.threadPicturesCmd(t); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) applyThreadImage(msg threadImageMsg) tea.Cmd {

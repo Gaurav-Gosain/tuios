@@ -3,7 +3,6 @@ package session
 import (
 	"bytes"
 	"fmt"
-	"log"
 	"os"
 	"slices"
 	"strings"
@@ -69,7 +68,7 @@ func (p *warmPool) rcReadsCut(kind string, env []string) (string, string, bool) 
 	}
 	p.mu.Unlock()
 	if tell {
-		log.Printf("No warm %s shells: %s uses %s, which a warm shell gets only after it starts. New panes start this shell the usual way.", kind, scan.file, scan.name)
+		logPrintf("No warm %s shells: %s uses %s, which a warm shell gets only after it starts. New panes start this shell the usual way.", kind, scan.file, scan.name)
 	}
 	return scan.file, scan.name, scan.file != ""
 }

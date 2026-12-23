@@ -70,7 +70,7 @@ func (m *OS) RequestHostPaste() tea.Cmd {
 
 	if m.nativeClipboardAllowed() {
 		if tool := DetectClipboardTool(); tool != nil {
-			return tea.Batch(
+			return batchCmds(
 				func() tea.Msg {
 					text, err := tool.Read()
 					if err != nil {
@@ -83,7 +83,7 @@ func (m *OS) RequestHostPaste() tea.Cmd {
 		}
 	}
 
-	return tea.Batch(
+	return batchCmds(
 		tea.ReadClipboard,
 		m.tickUntilStop(hostPasteTimeout, func(time.Time) tea.Msg { return PasteTimeoutMsg{Seq: seq} }),
 	)

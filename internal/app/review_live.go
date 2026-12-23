@@ -215,7 +215,7 @@ func (m *OS) applyReviewLiveReady(msg ReviewLiveReadyMsg) tea.Cmd {
 	if !was {
 		listen = m.reviewLiveListen(msg.Gen)
 	}
-	return tea.Batch(listen, m.reviewLiveRead())
+	return batchCmds(listen, m.reviewLiveRead())
 }
 
 func (m *OS) applyReviewLiveChanged(msg ReviewLiveChangedMsg) tea.Cmd {
@@ -227,7 +227,7 @@ func (m *OS) applyReviewLiveChanged(msg ReviewLiveChangedMsg) tea.Cmd {
 	if !msg.Held {
 		listen = m.reviewLiveListen(msg.Gen)
 	}
-	return tea.Batch(listen, m.reviewLiveRead())
+	return batchCmds(listen, m.reviewLiveRead())
 }
 
 func (m *OS) reviewLiveRead() tea.Cmd {

@@ -87,7 +87,7 @@ func (m *OS) RailGitSyncCmd(shown bool) tea.Cmd {
 		g.lastEnd, g.lastTook = time.Time{}, 0
 		g.seq++
 		g.gen++
-		return tea.Batch(m.railGitRead(), m.railGitWatch())
+		return batchCmds(m.railGitRead(), m.railGitWatch())
 	}
 	if m.railGitCommandEnded() {
 		g.stale = true
@@ -103,7 +103,7 @@ func (m *OS) RailGitSyncCmd(shown bool) tea.Cmd {
 	if len(cmds) == 0 {
 		return nil
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) railGitCommandEnded() bool {
@@ -163,7 +163,7 @@ func (m *OS) applyRailGit(msg railGitMsg) tea.Cmd {
 		g.again = false
 		next = m.railGitRead()
 	}
-	return tea.Batch(next, m.railGitWatch())
+	return batchCmds(next, m.railGitWatch())
 }
 
 func railGitDirs(marks map[string]string, unt []string) map[string]bool {

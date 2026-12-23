@@ -44,7 +44,7 @@ func (m *OS) showPastePreview(window, path string, data []byte) tea.Cmd {
 	gen := m.pastePreview.gen + 1
 	m.pastePreview = pastePreviewState{img: img, window: window, path: path, gen: gen}
 	m.renderSkipped = false
-	return tea.Batch(m.pastePreviewPicture(), tea.Tick(m.Settings.PastePreviewDuration(), func(time.Time) tea.Msg {
+	return batchCmds(m.pastePreviewPicture(), tea.Tick(m.Settings.PastePreviewDuration(), func(time.Time) tea.Msg {
 		return pastePreviewExpireMsg{gen: gen}
 	}))
 }

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"slices"
 
@@ -43,12 +42,12 @@ func (l *rexLink) openPopup(sess *Session, window string) {
 		return l.views[b.SessionID].Focused() == block
 	})
 	if block == "" {
-		log.Printf("[REX] The bridge did not show popup %s: no Rex block shows session %s.", w.ID, sess.Name())
+		logPrintf("[REX] The bridge did not show popup %s: no Rex block shows session %s.", w.ID, sess.Name())
 		return
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		log.Printf("[REX] The bridge did not show popup %s: %v", w.ID, err)
+		logPrintf("[REX] The bridge did not show popup %s: %v", w.ID, err)
 		return
 	}
 	b, _, _ := l.find(block)
@@ -64,7 +63,7 @@ func (l *rexLink) openPopup(sess *Session, window string) {
 	}
 	_, blocks, err := l.ctl.NewLayer(b.SessionID, rwin.WindowID, popupBounds(w, sw, sh), true, layout, rexCallWait)
 	if err != nil {
-		log.Printf("[REX] The bridge did not show popup %s in a Rex layer: %v", w.ID, err)
+		logPrintf("[REX] The bridge did not show popup %s in a Rex layer: %v", w.ID, err)
 		return
 	}
 	l.popups[rexPaneKey{sess, w.ID}] = rexPopup{session: b.SessionID, blocks: blocks}
@@ -79,7 +78,7 @@ func (l *rexLink) closePopup(key rexPaneKey) {
 	for _, id := range p.blocks {
 		err := l.ctl.CloseBlock(rexclient.Block{SessionID: p.session, BlockID: id}, rexCallWait)
 		if err != nil && rexclient.ErrorCode(err) != "not_found" {
-			log.Printf("[REX] The bridge did not close block %s of popup %s: %v", id, key.window, err)
+			logPrintf("[REX] The bridge did not close block %s of popup %s: %v", id, key.window, err)
 		}
 	}
 }

@@ -267,7 +267,7 @@ func (m *OS) applyPersonItems(msg personItemsMsg) tea.Cmd {
 		l.items = nil
 	}
 	m.mergePersonItems()
-	return tea.Batch(l.listen(), m.InboxApprovalFetch(), m.InboxQuestionFetch())
+	return batchCmds(l.listen(), m.InboxApprovalFetch(), m.InboxQuestionFetch())
 }
 
 func (m *OS) mergePersonItems() {

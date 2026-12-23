@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"os/exec"
 	"runtime"
@@ -101,7 +100,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 	if res.Signal != "" {
 		end = "signal " + res.Signal
 	}
-	log.Printf("exec from %s in %s: %q, %s after %dms", who, dir, p.Line, end, res.DurationMS)
+	logPrintf("exec from %s in %s: %q, %s after %dms", who, dir, p.Line, end, res.DurationMS)
 	return res, nil
 }
 

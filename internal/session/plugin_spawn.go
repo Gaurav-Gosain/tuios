@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"log"
 	"slices"
 	"strings"
 
@@ -50,11 +49,11 @@ func (h *pluginHost) spawnHook(plan herdrplugin.SpawnPlan) (herdrplugin.SpawnCha
 			}
 			ch, err := herdrplugin.RunSpawn(ctx, p, w.Command, h.baseEnv(p, dirs), plan)
 			if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-				log.Printf("[PLUGINS] the spawn hook of %s took longer than %s. The pane starts unchanged", p.PluginID, herdrplugin.SpawnLimit)
+				logPrintf("[PLUGINS] the spawn hook of %s took longer than %s. The pane starts unchanged", p.PluginID, herdrplugin.SpawnLimit)
 				return herdrplugin.SpawnChange{}, false
 			}
 			if err != nil {
-				log.Printf("[PLUGINS] the spawn hook of %s failed: %v. The pane starts without its change", p.PluginID, err)
+				logPrintf("[PLUGINS] the spawn hook of %s failed: %v. The pane starts without its change", p.PluginID, err)
 				continue
 			}
 			total.Apply(ch)
@@ -76,14 +75,14 @@ func hookVars(ch herdrplugin.SpawnChange) (env, unset []string) {
 	slices.Sort(keys)
 	for _, k := range keys {
 		if k == "" || strings.ContainsAny(k, "=\x00") || identityName(k) {
-			log.Printf("[PLUGINS] a spawn hook tried to set %q. tuios keeps its own value", k)
+			logPrintf("[PLUGINS] a spawn hook tried to set %q. tuios keeps its own value", k)
 			continue
 		}
 		env = append(env, k+"="+ch.Env[k])
 	}
 	for _, k := range ch.Unset {
 		if identityName(k) {
-			log.Printf("[PLUGINS] a spawn hook tried to unset %q. tuios keeps its own value", k)
+			logPrintf("[PLUGINS] a spawn hook tried to unset %q. tuios keeps its own value", k)
 			continue
 		}
 		unset = append(unset, k)

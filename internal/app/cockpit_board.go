@@ -318,7 +318,7 @@ func (m *OS) CockpitToggleBoard() tea.Cmd {
 	ck.kb.add, ck.kb.drag = nil, nil
 	m.cockpitTouchRows()
 	if ck.board {
-		return tea.Batch(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
+		return batchCmds(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
 	}
 	return nil
 }

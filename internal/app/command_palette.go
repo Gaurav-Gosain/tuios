@@ -74,7 +74,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 	}
 	m.PruneKeyModes()
 	m.SetSpotlight(cfg.Spotlight.IsEnabled())
-	cmd = tea.Batch(cmd, m.applyAgentsSwitch())
+	cmd = batchCmds(cmd, m.applyAgentsSwitch())
 	m.MarkAllDirty()
 	return cmd
 }

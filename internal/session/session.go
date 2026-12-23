@@ -58,7 +58,7 @@ func debugEnabled() bool {
 
 func debugLog(format string, args ...any) {
 	if debugEnabled() {
-		log.Printf(format, args...)
+		logPrintf(format, args...)
 	}
 }
 
@@ -2116,7 +2116,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 
 	shell, missingShell := s.resolveShell()
 	if missingShell != "" {
-		log.Printf("Warning: configured shell %q not found, using %s", missingShell, shell)
+		logPrintf("Warning: configured shell %q not found, using %s", missingShell, shell)
 	}
 	var hookEnv, hookUnset, hookArgs []string
 	ownShell := len(sp.command) == 0 && sp.host == "" && !sp.waitHost
@@ -2136,7 +2136,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				if info, err := os.Stat(*ch.Cwd); err == nil && info.IsDir() {
 					startDir = *ch.Cwd
 				} else {
-					log.Printf("[PLUGINS] a spawn hook gave the folder %q, which is not a folder. The pane starts in its own folder", *ch.Cwd)
+					logPrintf("[PLUGINS] a spawn hook gave the folder %q, which is not a folder. The pane starts in its own folder", *ch.Cwd)
 				}
 			}
 			hookEnv, hookUnset = hookVars(ch)
@@ -3349,7 +3349,7 @@ func (s *Session) Stop() {
 	}
 	final := s.ResurrectionState()
 	if s.holdingCheckpoint() {
-		log.Printf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
+		logPrintf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
 	} else {
 		if err := s.persist(final); err != nil {
 			LogError("Final resurrection save for session %q failed, it will not come back: %v", s.Name(), err)

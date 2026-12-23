@@ -2,7 +2,6 @@ package session
 
 import (
 	"errors"
-	"log"
 	"net"
 	"time"
 
@@ -150,7 +149,7 @@ func (c *TUIClient) pasteHoldExpired(id, ping uint64, rec *pasteRecord) {
 	if !waiting {
 		return
 	}
-	log.Printf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), pasteHoldTimeout)
+	logPrintf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), pasteHoldTimeout)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.releaseHoldLocked(rec.ptyID)

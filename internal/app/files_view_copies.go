@@ -80,7 +80,7 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 	}
 	msg.call.Quiet = true
 	cmd := m.applyTransferCall(msg.call)
-	return tea.Batch(cmd, m.filesJobMaybeEnded(j))
+	return batchCmds(cmd, m.filesJobMaybeEnded(j))
 }
 
 func (m *OS) filesJobRows(j *filesJob) (rows []session.TransferRow, ok bool) {

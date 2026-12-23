@@ -412,7 +412,7 @@ func (m *OS) CockpitSideFetch() tea.Cmd {
 	}
 	ck := &m.Inbox.ck
 	ck.cpWant = false
-	follow := tea.Batch(m.cockpitLiveFollow(), m.cockpitCardFetch())
+	follow := batchCmds(m.cockpitLiveFollow(), m.cockpitCardFetch())
 	if m.GetRenderWidth() < ckWide && m.cockpitTab() != "Checkpoints" {
 		return follow
 	}
@@ -438,7 +438,7 @@ func (m *OS) CockpitSideFetch() tea.Cmd {
 	}
 	ck.cps[akey] = cp
 	call, sess, win := m.callerOn(e.Host), e.SessionID, e.WindowID
-	return tea.Batch(follow, func() tea.Msg {
+	return batchCmds(follow, func() tea.Msg {
 		raw, err := call("list-checkpoints", map[string]any{"session": sess, "window": win}, threadReadTimeout)
 		msg := ckCheckpointsMsg{agent: akey, key: key, err: err}
 		if err == nil {
@@ -468,12 +468,12 @@ func (m *OS) CockpitSideWanted() tea.Cmd {
 	if pv := &m.Inbox.ck.kb.pv; pv.picWant {
 		pv.picWant = false
 		if cmd := m.kbPreviewPictureCmd(); cmd != nil {
-			return tea.Batch(cmd, m.cockpitSideWantedRest())
+			return batchCmds(cmd, m.cockpitSideWantedRest())
 		}
 	}
 	if m.Inbox.ck.kb.pv.fileWant {
 		if cmd := m.kbPreviewFileFetch(); cmd != nil {
-			return tea.Batch(cmd, m.cockpitSideWantedRest())
+			return batchCmds(cmd, m.cockpitSideWantedRest())
 		}
 	}
 	return m.cockpitSideWantedRest()

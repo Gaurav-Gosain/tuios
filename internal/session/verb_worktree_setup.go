@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"runtime"
 	"slices"
@@ -140,7 +139,7 @@ func (t *worktreeSetups) applyConfig(cmd string, async, byPerson bool) bool {
 		t.setConfig(cmd, async)
 		return true
 	}
-	log.Printf("[worktree] The new setup command in config.toml waits for tuios config apply from outside tuios, or a daemon restart. The setup in force stays.")
+	logPrintf("[worktree] The new setup command in config.toml waits for tuios config apply from outside tuios, or a daemon restart. The setup in force stays.")
 	return false
 }
 

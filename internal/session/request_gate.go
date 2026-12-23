@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -217,7 +216,7 @@ func (d *Daemon) serveHeldMessage(cs *connState, m heldMessage) {
 	defer d.requests.leave()
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("PANIC serving a message of %s: %v\n%s", cs.clientID, r, debug.Stack())
+			logPrintf("PANIC serving a message of %s: %v\n%s", cs.clientID, r, debug.Stack())
 			_ = cs.conn.Close()
 		}
 	}()

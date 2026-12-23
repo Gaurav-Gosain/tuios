@@ -853,7 +853,7 @@ func (m *OS) AgentMailKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	m.replyPreviewClosed()
-	return tea.Batch(cmd, m.replyPreviewCmd(), m.replyMentionCmd())
+	return batchCmds(cmd, m.replyPreviewCmd(), m.replyMentionCmd())
 }
 
 func (st *AgentMailState) draftAutomated() bool {

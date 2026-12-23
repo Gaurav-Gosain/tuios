@@ -10,6 +10,11 @@ import (
 	"time"
 )
 
+//go:noinline
+func logPrintf(format string, args ...any) {
+	log.Printf(format, args...)
+}
+
 // DebugLevel controls the verbosity of protocol logging.
 type DebugLevel int
 

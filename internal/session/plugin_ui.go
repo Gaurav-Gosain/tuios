@@ -3,7 +3,6 @@ package session
 import (
 	"cmp"
 	"encoding/json"
-	"log"
 	"slices"
 	"strings"
 	"time"
@@ -258,7 +257,7 @@ func (d *Daemon) broadcastPluginUI(p *PluginUIPayload) {
 	d.publishPluginUI(p.Notice, p.Level)
 	msg, err := NewMessage(MsgPluginUI, p)
 	if err != nil {
-		log.Printf("[PLUGINS] a cell could not be encoded: %v", err)
+		logPrintf("[PLUGINS] a cell could not be encoded: %v", err)
 		return
 	}
 	d.clientsMu.RLock()

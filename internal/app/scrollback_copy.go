@@ -202,7 +202,7 @@ func (m *OS) ScrollbackCopyFinish(text string, clicks int) tea.Cmd {
 	if clicks == 2 {
 		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.scrollbackMouse.count.At))
 	}
-	return tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 }
 
 // ScrollbackCopyWheel scrolls the output delta rows down, or up when delta is

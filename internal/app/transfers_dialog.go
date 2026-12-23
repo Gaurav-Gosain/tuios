@@ -463,7 +463,7 @@ func (m *OS) applyDropSent(msg dropSentMsg) tea.Cmd {
 	if len(pd.ids) == 0 {
 		cmds = append(cmds, m.finishDrop(pd))
 	}
-	return tea.Batch(append(cmds, m.transfersLingerCmd())...)
+	return batchCmds(append(cmds, m.transfersLingerCmd())...)
 }
 
 func (m *OS) dropCopyEnded(row session.TransferRow) (tea.Cmd, bool) {

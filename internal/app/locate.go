@@ -273,7 +273,7 @@ func (m *OS) locateFed(msg locateFedMsg) tea.Cmd {
 		l.full = l.full || full
 		return m.locatePreviewCmd()
 	}
-	return tea.Batch(m.listenLocate(msg.gen, f), m.locatePreviewCmd())
+	return batchCmds(m.listenLocate(msg.gen, f), m.locatePreviewCmd())
 }
 
 func (m *OS) addLocateHits(hits []locate.Hit) {

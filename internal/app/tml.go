@@ -396,7 +396,7 @@ func (m *OS) handleTMLWake() tea.Cmd {
 		m.renderSkipped = len(cmds) == 0
 	}
 	cmds = append(cmds, m.listenForTML(), m.tmlClockCmd())
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
@@ -883,7 +883,7 @@ func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd 
 	if r.sends() {
 		cmds = append(cmds, m.tmlInput(v, r))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 type tmlHost interface {

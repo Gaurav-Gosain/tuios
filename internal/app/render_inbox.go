@@ -62,6 +62,7 @@ func (m *OS) pressFor(action, fallback string) string {
 	return fallback
 }
 
+//go:noinline
 func (m *OS) keyHints(pairs ...string) []overlay.Hint {
 	var hints []overlay.Hint
 	for i := 0; i+1 < len(pairs); i += 2 {

@@ -315,7 +315,7 @@ func (m *OS) InboxReplyPaste(text string) tea.Cmd {
 		return nil
 	}
 	m.noteInboxTyped()
-	return tea.Batch(m.inboxReplyPasteCmd(ed, text), m.armInboxTypingRelease())
+	return batchCmds(m.inboxReplyPasteCmd(ed, text), m.armInboxTypingRelease())
 }
 
 // InboxReplyKey gives a key to the reply editor and does what it asks.
@@ -351,7 +351,7 @@ func (m *OS) InboxReplyKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	m.replyPreviewClosed()
-	return tea.Batch(cmd, m.replyPreviewCmd(), m.replyMentionCmd(), m.armInboxTypingRelease())
+	return batchCmds(cmd, m.replyPreviewCmd(), m.replyMentionCmd(), m.armInboxTypingRelease())
 }
 
 // InboxReplyCancel closes the editor. A draft with text in it is kept for
@@ -446,7 +446,7 @@ func (m *OS) InboxReplySend() tea.Cmd {
 			m.addEcho("", t.session, t.window, t.who, shown, parts, st.sendSeq)
 			cmds = append(cmds, m.inboxQueueCmd(t.session, t.window, t.who, text, nonce, false, st.sendSeq, parts))
 		}
-		return tea.Batch(cmds...)
+		return batchCmds(cmds...)
 	}
 	st.sendSeq++
 	st.sending[st.sendSeq] = ed.comp

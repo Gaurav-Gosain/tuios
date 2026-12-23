@@ -79,7 +79,7 @@ func (m *OS) handleLookShareAuthor(msg lookShareAuthorMsg) tea.Cmd {
 		}
 		return done
 	}
-	return tea.Batch(m.clipboardWriteCmd(comment), work)
+	return batchCmds(m.clipboardWriteCmd(comment), work)
 }
 
 func saveLookShot(req lookShareRequest) (string, error) {

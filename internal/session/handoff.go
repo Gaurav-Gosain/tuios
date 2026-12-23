@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"log"
 	"maps"
 	"net"
 	"os"
@@ -184,7 +183,7 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 	}
 	run.timer = time.AfterFunc(handoffCommitTimeout, func() {
 		if run.abandon() {
-			log.Printf("Live upgrade abandoned: it was not committed within %s", handoffCommitTimeout)
+			logPrintf("Live upgrade abandoned: it was not committed within %s", handoffCommitTimeout)
 		}
 	})
 	return run, nil
@@ -546,7 +545,7 @@ func (r *handoffRun) commit() error {
 	d.closeClientsForHandoff(r.bin.accepts.Version, r.bin.path)
 
 	argv := append([]string{r.bin.path}, d.handoffArgs(fdNum(r.file))...)
-	log.Printf("Live upgrade: exec %s with %d panes (manifest %d bytes, stopped %s)", r.bin.path, r.panes, r.manifestBytes, time.Since(r.started).Round(time.Millisecond))
+	logPrintf("Live upgrade: exec %s with %d panes (manifest %d bytes, stopped %s)", r.bin.path, r.panes, r.manifestBytes, time.Since(r.started).Round(time.Millisecond))
 	path := r.bin.execTarget()
 	worktree.RemoveTemp(tempRemoveWait)
 	waitPaneGraces()

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +46,7 @@ func (l *rexLink) paint() {
 	if l.colorsID != id {
 		c, err := theme.Terminal(id)
 		if err != nil {
-			log.Printf("[REX] The bridge did not read the theme %s: %v", id, err)
+			logPrintf("[REX] The bridge did not read the theme %s: %v", id, err)
 			return
 		}
 		l.colors, l.colorsID = c, id
@@ -65,7 +64,7 @@ func (l *rexLink) paint() {
 		}
 		l.painted[block] = id
 		if err := l.ctl.SetTheme(b, l.colors, rexCallWait); err != nil {
-			log.Printf("[REX] The bridge did not set the colours of block %s: %v", block, err)
+			logPrintf("[REX] The bridge did not set the colours of block %s: %v", block, err)
 		}
 	}
 	l.importTheme(id)
@@ -88,7 +87,7 @@ func (l *rexLink) importTheme(id string) {
 	}
 	apps, err := l.ctl.Clients([]string{"app"}, rexCallWait)
 	if err != nil {
-		log.Printf("[REX] The bridge did not list the Rex apps: %v", err)
+		logPrintf("[REX] The bridge did not list the Rex apps: %v", err)
 		return
 	}
 	asked := map[string]string{}
@@ -109,7 +108,7 @@ func (l *rexLink) importTheme(id string) {
 	}
 	path, err := writeRexTheme(id)
 	if err != nil {
-		log.Printf("[REX] The bridge did not write the theme %s for Rex: %v", id, err)
+		logPrintf("[REX] The bridge did not write the theme %s for Rex: %v", id, err)
 		return
 	}
 	imported := false
@@ -119,7 +118,7 @@ func (l *rexLink) importTheme(id string) {
 			imported = true
 			continue
 		}
-		log.Printf("[REX] The Rex app %s did not import the theme %s (%v). Turn on Remote Control in the app to let tuios set its theme.", a.ID, id, err)
+		logPrintf("[REX] The Rex app %s did not import the theme %s (%v). Turn on Remote Control in the app to let tuios set its theme.", a.ID, id, err)
 	}
 	if !imported {
 		return
@@ -129,7 +128,7 @@ func (l *rexLink) importTheme(id string) {
 	if os.MkdirAll(filepath.Dir(p), 0o700) == nil {
 		_ = os.WriteFile(p, []byte(id+"\n"), 0o600)
 	}
-	log.Printf("[REX] The Rex app imported the theme %s.", id)
+	logPrintf("[REX] The Rex app imported the theme %s.", id)
 }
 
 func writeRexTheme(id string) (string, error) {

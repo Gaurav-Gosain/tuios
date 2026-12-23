@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"maps"
 	"slices"
 	"time"
@@ -46,11 +45,11 @@ func (d *Daemon) restoreAllSessions() {
 		}
 		state, err := LoadResurrectionState(name)
 		if err != nil {
-			log.Printf("Skipping resurrection of %q: %v", name, err)
+			logPrintf("Skipping resurrection of %q: %v", name, err)
 			continue
 		}
 		if len(state.Windows) == 0 {
-			log.Printf("Discarding saved state for %q: it has no windows", name)
+			logPrintf("Discarding saved state for %q: it has no windows", name)
 			RemoveResurrectionState(name)
 			continue
 		}
@@ -60,7 +59,7 @@ func (d *Daemon) restoreAllSessions() {
 			continue
 		}
 		d.pendingResumes = append(d.pendingResumes, offers...)
-		log.Printf("Restored session %q (%d windows)", name, len(state.Windows))
+		logPrintf("Restored session %q (%d windows)", name, len(state.Windows))
 	}
 }
 

@@ -124,7 +124,7 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 	if ql.quickLookOnFolder() && name != "" {
 		e := ql.res.folder.Entries[ql.dirSel]
 		t.path, t.name, t.dir = filepath.Join(dir, e.Name), e.Name, e.Dir
-		return tea.Batch(cmd, m.quickLookShow(t))
+		return batchCmds(cmd, m.quickLookShow(t))
 	}
 	return cmd
 }

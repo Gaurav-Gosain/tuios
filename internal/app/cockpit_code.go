@@ -139,7 +139,7 @@ func (m *OS) cockpitCopyCode(t *agentThread, key string) tea.Cmd {
 	if m.Settings.CopyCommand != "" {
 		return m.Yank(c.text)
 	}
-	return tea.Batch(tea.SetClipboard(c.text), m.SaveToPasteBuffers(c.text))
+	return batchCmds(tea.SetClipboard(c.text), m.SaveToPasteBuffers(c.text))
 }
 
 func (t *agentThread) entryCut(id string) bool {
