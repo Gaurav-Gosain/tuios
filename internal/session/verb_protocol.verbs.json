@@ -5777,6 +5777,10 @@
       {
         "name": "panes",
         "description": "One object per pane: window, name, allow (what it may answer now) and previous."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
       }
     ],
     "examples": [
@@ -5921,6 +5925,10 @@
       {
         "name": "entries",
         "description": "The list after it, as list-access gives it."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
       }
     ],
     "examples": [
@@ -6014,6 +6022,10 @@
       {
         "name": "previous_explicit",
         "description": "Whether what it held before was its own."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back."
       }
     ],
     "examples": [

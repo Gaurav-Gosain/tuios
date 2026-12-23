@@ -149,11 +149,13 @@ remove a refusal, the agent can ask again.`,
 			}
 			var res struct {
 				Removed session.AccessEntry `json:"removed"`
+				Warning string              `json:"warning"`
 			}
 			if err := jsonx.Unmarshal(raw, &res); err != nil {
 				return errfmt.Errorf("failed to parse response: %w", err)
 			}
 			fmt.Printf("Removed. %s: %s.\n", plainLine(res.Removed.Who), plainLine(res.Removed.What))
+			printVerbWarning(res.Warning)
 			return nil
 		},
 	})

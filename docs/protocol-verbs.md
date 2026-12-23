@@ -4395,6 +4395,7 @@ Remove one entry of list-access. An allowed access ends now, and a refused one c
 |---|---|---|
 | `removed` | object | The entry that was removed. |
 | `entries` | []object | The list after it, as list-access gives it. |
+| `warning` | string | Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back. |
 
 ```json
 {"id":1,"verb":"remove-access","params":{"id":"0123456789abcdef"}}
@@ -5716,6 +5717,7 @@ Let a lead pane answer prompts of the agents it started itself, with respond. Of
 |---|---|---|
 | `session` | string | The session of the panes. |
 | `panes` | []object | One object per pane: window, name, allow (what it may answer now) and previous. |
+| `warning` | string | Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back. |
 
 ```json
 {"id":1,"verb":"set-lead-answers","params":{"session":"work","window":"a1b2c3d4","allow":["startup"]}}
@@ -5797,6 +5799,7 @@ Give a pane grants, or with reset the default of [agents.permissions]. Grants ar
 | `explicit` | bool | False after reset: the pane holds the default and follows it when the config changes. |
 | `previous` | []string | What the pane held before. |
 | `previous_explicit` | bool | Whether what it held before was its own. |
+| `warning` | string | Given when access was taken away and the change is not on disk after 2 seconds. A crash of tuios can then bring the access back. |
 
 ```json
 {"id":1,"verb":"set-pane-grants","params":{"session":"work","window":"a1b2c3d4","grants":["read","write"]}}

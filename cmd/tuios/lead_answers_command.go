@@ -92,6 +92,7 @@ func runSetLeadAnswers(sessionName, window string, allow []string, add, jsonOutp
 			Name   string   `json:"name"`
 			Allow  []string `json:"allow"`
 		} `json:"panes"`
+		Warning string `json:"warning"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
@@ -103,6 +104,7 @@ func runSetLeadAnswers(sessionName, window string, allow []string, add, jsonOutp
 		}
 		fmt.Printf("Pane %s %s.\n", who, leadAnswerWords(p.Allow))
 	}
+	printVerbWarning(res.Warning)
 	return nil
 }
 

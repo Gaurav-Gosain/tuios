@@ -95,6 +95,129 @@ func TestTheLastSaveWins(t *testing.T) {
 	}
 }
 
+func (f *accessFixture) always(window, access string) string {
+	f.t.Helper()
+	id := f.open(window, access)
+	if a, verr := f.d.answerAccess(id, "Always for this pane", "", "a test", nil); verr != nil || a == nil || !a.applied {
+		f.t.Fatalf("the answer was not taken: %+v, %v", a, verr)
+	}
+	return f.entry(window, access).ID
+}
+
+// TestARevokeWaitsForTheDisk: the reply to a revoke comes after the list is on
+// disk. On a disk that does not answer it comes after a short wait and says
+// that the change is not saved. The access ends at once in both cases, and a
+// grant does not wait.
+func TestARevokeWaitsForTheDisk(t *testing.T) {
+	f := newAccessFixture(t)
+	first, second := f.pane("web", GrantRead), f.pane("api", GrantRead)
+	f.always(first, "write")
+	_, release, _ := holdWrites(t, &f.d.access.file)
+
+	began := time.Now()
+	given := f.always(second, "write")
+	if took := time.Since(began); took >= saveReplyWait {
+		t.Errorf("a grant waited %v for the disk", took)
+	}
+
+	began = time.Now()
+	res := result(t, f.person("remove-access", map[string]any{"id": given}))
+	if took := time.Since(began); took < saveReplyWait {
+		t.Errorf("the revoke answered after %v, before the wait for the disk ended", took)
+	}
+	if res["warning"] != takenAwayUnsafe {
+		t.Errorf("the reply does not say that the change is not on disk: %v", res["warning"])
+	}
+	if f.holds(second, GrantWrite) {
+		t.Error("the pane holds the access after the revoke")
+	}
+
+	replied := make(chan map[string]any, 1)
+	id := f.entry(first, "write").ID
+	go func() { replied <- f.person("remove-access", map[string]any{"id": id}) }()
+	f.until("the access has ended", func() bool { return !f.holds(first, GrantWrite) })
+	select {
+	case <-replied:
+		t.Fatal("the revoke answered before the list was on disk")
+	default:
+	}
+	release()
+	if res := result(t, <-replied); res["warning"] != nil {
+		t.Errorf("the list is on disk, and the reply warns: %v", res["warning"])
+	}
+}
+
+// TestATakenSettingIsOnDiskWhenTheReplyComes: pane grants and lead answers are
+// saved with the session. When either is made smaller, the reply comes after
+// that file is written, or says that it is not.
+func TestATakenSettingIsOnDiskWhenTheReplyComes(t *testing.T) {
+	f := newAccessFixture(t)
+	pane := f.pane("web", GrantRead)
+	saved := func() WindowState {
+		t.Helper()
+		st, err := LoadResurrectionState("crew")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, ok := findWindowState(st, pane)
+		if !ok {
+			t.Fatal("the saved session does not hold the pane")
+		}
+		return w
+	}
+	lead := func(allow string) map[string]any {
+		return result(t, f.person("set-lead-answers", map[string]any{"session": "crew", "window": pane, "allow": []string{allow}}))
+	}
+	grants := func(names ...string) map[string]any {
+		return result(t, f.person("set-pane-grants", map[string]any{"session": "crew", "window": pane, "grants": names}))
+	}
+	lead("tools")
+	grants("read", "write")
+	if !f.sess.persistNow() {
+		t.Fatal("the session was not saved")
+	}
+	if w := saved(); len(w.LeadAnswers) != 1 || w.Grants == nil || len(w.Grants) != 2 {
+		t.Fatalf("saved lead answers %v and grants %v, so this proves nothing", w.LeadAnswers, w.Grants)
+	}
+	if res := lead("none"); res["warning"] != nil || len(saved().LeadAnswers) != 0 {
+		t.Errorf("warning %v, and the saved lead answers are %v", res["warning"], saved().LeadAnswers)
+	}
+	if res := grants("read"); res["warning"] != nil || !slices.Equal(saved().Grants, []string{"read"}) {
+		t.Errorf("warning %v, and the saved grants are %v", res["warning"], saved().Grants)
+	}
+
+	lead("tools")
+	f.sess.persistMu.Lock()
+	res := lead("none")
+	f.sess.persistMu.Unlock()
+	if res["warning"] != takenAwayUnsafe {
+		t.Errorf("the reply does not say that the change is not on disk: %v", res["warning"])
+	}
+}
+
+// TestAnOlderStateNeverReplacesANewerOne: the periodic save took its copy
+// before a revoke was saved, and writes after it.
+func TestAnOlderStateNeverReplacesANewerOne(t *testing.T) {
+	f := newAccessFixture(t)
+	pane := f.pane("web", GrantRead)
+	f.sess.saveLeadAnswers(pane, leadTools)
+	old := f.sess.ResurrectionState()
+	f.sess.saveLeadAnswers(pane, 0)
+	if !f.sess.persistNow() {
+		t.Fatal("the session was not saved")
+	}
+	if err := f.sess.persist(old); err != nil {
+		t.Fatal(err)
+	}
+	st, err := LoadResurrectionState("crew")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := findWindowState(st, pane); len(w.LeadAnswers) != 0 {
+		t.Errorf("the older state brought back %v", w.LeadAnswers)
+	}
+}
+
 // TestASlowDiskDoesNotHoldConversationsOrMail: the list of ended conversations
 // and the mail that waits for another machine are read while their files are
 // being written.

@@ -378,6 +378,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "explicit", Type: "bool"},
 				{Name: "previous", Type: "[]string"},
 				{Name: "previous_explicit", Type: "bool"},
+				{Name: "warning", Type: "string"},
 			},
 			handler: (*Daemon).verbSetPaneGrants,
 		},
@@ -394,6 +395,7 @@ func buildVerbRegistry() map[string]verbEntry {
 			returns: []verbParam{
 				{Name: "session", Type: "string"},
 				{Name: "panes", Type: "[]object"},
+				{Name: "warning", Type: "string"},
 			},
 			handler: (*Daemon).verbSetLeadAnswers,
 		},
@@ -456,6 +458,7 @@ func buildVerbRegistry() map[string]verbEntry {
 			returns: []verbParam{
 				{Name: "removed", Type: "object"},
 				{Name: "entries", Type: "[]object"},
+				{Name: "warning", Type: "string"},
 			},
 			handler: (*Daemon).verbRemoveAccess,
 		},

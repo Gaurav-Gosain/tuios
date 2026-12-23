@@ -1365,10 +1365,11 @@ type Session struct {
 	optionsWaiting map[string]waitingOption
 
 	// Identity
-	ID        string
-	name      atomic.Pointer[string]
-	persistMu sync.Mutex
-	startDir  atomic.Pointer[string]
+	ID           string
+	name         atomic.Pointer[string]
+	persistMu    sync.Mutex
+	savedVersion int
+	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
 	ptysMu                   sync.RWMutex
@@ -1867,16 +1868,44 @@ func (s *Session) setName(name string) {
 func (s *Session) persist(state *SessionState) error {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
+	if state != nil && state.Version < s.savedVersion {
+		state = s.ResurrectionState()
+	}
 	if state == nil || state.Name != s.Name() {
 		return nil
 	}
 	if s.holdingCheckpoint() {
 		return nil
 	}
-	state.SessionID = s.ID
-	err := SaveSessionForResurrection(state)
+	err := s.writeStateLocked(state)
 	s.saveHistory(state, false)
 	return err
+}
+
+func (s *Session) persistNow() bool {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	if s.discardHistory.Load() {
+		return false
+	}
+	state := s.ResurrectionState()
+	if state.Name != s.Name() || s.holdingCheckpoint() {
+		return false
+	}
+	if err := s.writeStateLocked(state); err != nil {
+		LogError("Resurrection save for session %q failed: %v", state.Name, err)
+		return false
+	}
+	return true
+}
+
+func (s *Session) writeStateLocked(state *SessionState) error {
+	state.SessionID = s.ID
+	if err := SaveSessionForResurrection(state); err != nil {
+		return err
+	}
+	s.savedVersion = state.Version
+	return nil
 }
 
 // SetEventSink installs the control-plane event sink for this session. It is

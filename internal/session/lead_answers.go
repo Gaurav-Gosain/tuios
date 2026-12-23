@@ -445,6 +445,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		}
 	}
 	panes := make([]map[string]any, 0, len(targets))
+	narrowed := false
 	for _, w := range targets {
 		if w.Host != "" {
 			return nil, invalidParam("window", "window "+shortWindowID(w.ID)+" runs on "+w.Host+". Set it on that machine")
@@ -457,13 +458,20 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		if !d.manager.grants.setLead(w.ID, next) {
 			return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon", &VerbHint{Param: "window"})
 		}
+		narrowed = narrowed || prev&^next != 0
 		sess.saveLeadAnswers(w.ID, next)
 		d.noteLeadSet(w.ID, next)
 		LogBasic("Pane %s may answer [%s] prompts of its own children, was [%s], set by the person", shortWindowID(w.ID), strings.Join(next.names(), ","), strings.Join(prev.names(), ","))
 		panes = append(panes, map[string]any{"window": w.ID, "name": windowLabelOf(w), "allow": next.names(), "previous": prev.names()})
 		d.routeChildPromptsOf(w.ID)
 	}
-	return map[string]any{"type": "lead_answers_set", "session": sess.Name(), "panes": panes}, nil
+	res := map[string]any{"type": "lead_answers_set", "session": sess.Name(), "panes": panes}
+	if narrowed {
+		if warning := d.takenAwayWarning(sess); warning != "" {
+			res["warning"] = warning
+		}
+	}
+	return res, nil
 }
 
 func (s *Session) saveLeadAnswers(windowID string, k leadKinds) {

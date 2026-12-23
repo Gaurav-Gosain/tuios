@@ -1479,7 +1479,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		by = "pane " + shortWindowID(caller.window)
 	}
 	LogBasic("Pane %s grants %s -> %s, set by %s", shortWindowID(w.ID), prev.String(), next.String(), by)
-	return map[string]any{
+	res := map[string]any{
 		"type":              "pane_grants_set",
 		"session":           sess.Name(),
 		"window":            w.ID,
@@ -1487,7 +1487,13 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		"explicit":          want != nil,
 		"previous":          prev.Names(),
 		"previous_explicit": prevExplicit,
-	}, nil
+	}
+	if !next.Covers(prev) {
+		if warning := d.takenAwayWarning(sess); warning != "" {
+			res["warning"] = warning
+		}
+	}
+	return res, nil
 }
 
 func (t *paneGrantTable) envValue(windowID string) string {

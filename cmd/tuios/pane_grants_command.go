@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -197,6 +198,7 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 		Grants   []string `json:"grants"`
 		Explicit bool     `json:"explicit"`
 		Previous []string `json:"previous"`
+		Warning  string   `json:"warning"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
@@ -206,5 +208,12 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 		what += ", the default"
 	}
 	fmt.Printf("Pane %s now holds %s (it held %s).\n", shortWindowID(res.Window), what, grantList(res.Previous))
+	printVerbWarning(res.Warning)
 	return nil
+}
+
+func printVerbWarning(text string) {
+	if text != "" {
+		fmt.Fprintln(os.Stderr, "Warning: "+plainLine(text))
+	}
 }

@@ -97,4 +97,26 @@ func (d *Daemon) waitSaves() {
 	d.outbox.file.wait()
 }
 
-const saveReplyWait = 2 * time.Second
+const (
+	saveReplyWait   = 2 * time.Second
+	takenAwayUnsafe = "The change is in force, but it is not on disk yet. If tuios crashes now, the access can come back."
+)
+
+func (d *Daemon) takenAwayWarning(sess *Session) string {
+	deadline := time.Now().Add(saveReplyWait)
+	state := make(chan bool, 1)
+	if sess == nil || !d.goTracked(func() { state <- sess.persistNow() }) {
+		state <- sess == nil
+	}
+	saved := d.access.file.savedBy(deadline)
+	select {
+	case ok := <-state:
+		saved = saved && ok
+	case <-time.After(time.Until(deadline)):
+		saved = false
+	}
+	if saved {
+		return ""
+	}
+	return takenAwayUnsafe
+}

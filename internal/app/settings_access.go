@@ -27,6 +27,7 @@ type accessListState struct {
 type AccessListMsg struct {
 	Entries []session.AccessEntry
 	Removed *session.AccessEntry
+	Warning string
 	Err     error
 }
 
@@ -179,9 +180,10 @@ func (m *OS) accessListCmd(remove *session.AccessEntry) tea.Cmd {
 		}
 		var res struct {
 			Entries []session.AccessEntry `json:"entries"`
+			Warning string                `json:"warning"`
 		}
 		err = jsonx.Unmarshal(raw, &res)
-		return AccessListMsg{Entries: res.Entries, Removed: remove, Err: err}
+		return AccessListMsg{Entries: res.Entries, Removed: remove, Warning: res.Warning, Err: err}
 	}
 }
 
@@ -198,6 +200,10 @@ func (m *OS) applyAccessList(msg AccessListMsg) {
 	}
 	st.loaded, st.list = true, msg.Entries
 	if msg.Removed != nil {
+		if msg.Warning != "" {
+			m.ShowNotification("Removed. "+accessEntryLabel(*msg.Removed)+". "+printableTitle(msg.Warning), "warning", m.Settings.NotificationErrorDuration)
+			return
+		}
 		m.ShowNotification("Removed. "+accessEntryLabel(*msg.Removed)+".", "info", m.Settings.NotificationDuration)
 	}
 }
