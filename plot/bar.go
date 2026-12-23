@@ -371,6 +371,8 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			if show && !b.Half {
 				if units >= 4 {
 					units = (units + 4) / 8 * 8
+				} else if units > 0 {
+					units = 4
 				}
 			}
 		}

@@ -37,7 +37,11 @@ func (e *Editor) startTour() {
 	from := e.barFrom
 	if e.side != nil {
 		e.side.press(&target{id: "side"})
-		from = slices.IndexFunc(e.targets, func(t target) bool { return t.id == "panel" }) + 1
+		for i, t := range e.targets {
+			if t.id == "panel" {
+				from = i + 1
+			}
+		}
 	}
 	e.wish.on = false
 	list, at := e.stops(), 0

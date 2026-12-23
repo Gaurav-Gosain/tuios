@@ -515,9 +515,9 @@ func (l *pasted) hints() []string {
 		return []string{"Type", "what this cell must say", "Enter", "to keep it", "Esc", "for the old words"}
 	}
 	if l.linked() {
-		return []string{"Click", "an answer to look at it", l.use(), l.useHint(), "Esc", "for the old ones"}
+		return []string{"Enter", l.useHint(), "F4", "to choose", "Arrows", "to look", "Esc", "for the old ones"}
 	}
-	return []string{"Click", "an answer to look at it", "Click", "a cell to change it", l.useLabel(), "in your app", "Esc", "for the old ones"}
+	return []string{"Enter", l.useHint(), "F4", "to choose", "Arrows", "to look", "Type", "to change a cell", "Esc", "for the old ones"}
 }
 
 func (l *pasted) useHint() string {

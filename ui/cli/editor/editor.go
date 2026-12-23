@@ -1097,6 +1097,9 @@ func (e *Editor) action(u unit) (name string, open bool, do func()) {
 		return "Choose a picture", open, func() { e.choosePicture(u.in) }
 	}
 	if n.Type == "button" {
+		if n.AttrString("on-press") == "" && !open {
+			return "When pressed: nothing yet", open, func() { e.openPressed(u.in) }
+		}
 		return "When pressed", open, func() { e.openPressed(u.in) }
 	}
 	labelled := false

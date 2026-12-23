@@ -478,6 +478,9 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		if act == getFrom && width() > right-left {
 			act = "From..."
 		}
+		if width() > right-left {
+			act, _, _ = strings.Cut(act, ":")
+		}
 	}
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
@@ -754,7 +757,7 @@ func (e *Editor) drawHints() {
 	case e.side != nil:
 		keys = e.side.hints()
 		switch e.side.(type) {
-		case *makeApp, *whenPressed, *offer:
+		case *makeApp, *whenPressed, *offer, *pasted:
 		default:
 			keys = slices.Insert(slices.Clone(keys), 2, "F4", "for the buttons")
 		}
