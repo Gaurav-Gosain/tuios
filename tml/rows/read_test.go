@@ -25,6 +25,9 @@ func TestShop(t *testing.T) {
 			t.Errorf("%+v", table.Columns[i])
 		}
 	}
+	if len(table.Issues) != 1 || table.Issues[0].Name != "3 pm" || table.HeaderRow[2] != "Cups" {
+		t.Fatal(table)
+	}
 	data := table.Data()
 	if data[3].(map[string]any)["Money"] != 1234.5 || data[1].(map[string]any)["Money"] != 98.0 {
 		t.Fatal(data)
@@ -74,6 +77,7 @@ func TestRecords(t *testing.T) {
 		{"Name,Value\r\n\"a\r\nb\",1\r\n\r\nB\r\n", true, [][]string{{"a\nb", "1"}, {"", ""}, {"B", ""}}},
 		{"7 am,4\r8 am,5", false, [][]string{{"7 am", "4"}, {"8 am", "5"}}},
 		{"\n1\n\n2\n\n", false, [][]string{{""}, {"1"}, {""}, {"2"}, {""}}},
+		{"A,closed\nB,4", false, [][]string{{"A", "closed"}, {"B", "4"}}},
 		{"closed\n2", false, [][]string{{"closed"}, {"2"}}},
 		{"Name,Value\nA,closed\nB,", true, [][]string{{"A", "closed"}, {"B", ""}}},
 	} {

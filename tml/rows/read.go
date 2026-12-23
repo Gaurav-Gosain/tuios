@@ -25,6 +25,8 @@ const (
 // or -1. Names and Heights include the suggestions.
 type Table struct {
 	Header         bool
+	HeaderRow      []string // original first record when Header is true
+	Issues         []Issue  // invalid heights for the suggested Y
 	Columns        []Column
 	Rows           [][]string
 	X, Y           int
@@ -109,6 +111,7 @@ func parse(text string, header *bool) (*Table, error) {
 		t.Header = guessHeader(records)
 	}
 	if t.Header && len(records) > 0 {
+		t.HeaderRow = records[0]
 		t.Rows = records[1:]
 	}
 	if len(t.Rows) == 0 {
@@ -143,6 +146,17 @@ func parse(text string, header *bool) (*Table, error) {
 		t.Columns = append(t.Columns, Column{Name: name, Key: key})
 	}
 	t.infer()
+	if t.Y >= 0 {
+		for i, row := range t.Rows {
+			if _, ok := Number(row[t.Y]); !ok {
+				name := ""
+				if t.X >= 0 {
+					name = row[t.X]
+				}
+				t.Issues = append(t.Issues, invalid(i, name, row[t.Y]))
+			}
+		}
+	}
 	return t, nil
 }
 
@@ -232,6 +246,8 @@ func guessHeader(records [][]string) bool {
 			return false
 		}
 		switch strings.ToLower(v) {
+		case "closed", "unknown", "n/a", "na", "null", "-", "?":
+			return false
 		case "name", "label", "time", "date", "day", "hour", "value", "amount", "count", "cups", "money", "price", "total", "sales", "quantity", "qty", "id":
 			known = true
 		}
@@ -313,7 +329,8 @@ func kind(s string) string {
 }
 
 func (t *Table) infer() {
-	bestName, bestHeight := -1, -100
+	nameScores := make([]int, len(t.Columns))
+	bestHeight := -100
 	for j := range t.Columns {
 		c := &t.Columns[j]
 		seen := map[string]bool{}
@@ -355,11 +372,14 @@ func (t *Table) infer() {
 				bestHeight, t.Y = score, j
 			}
 		}
-		if nums == 0 {
+		if nums == 0 || c.Kind == "mixed" && 2*nums < filled {
+			nameScores[j] = len(seen)
 			t.Names = append(t.Names, j)
-			if len(seen) > bestName {
-				bestName, t.X = len(seen), j
-			}
+		}
+	}
+	for _, j := range t.Names {
+		if j != t.Y && (t.X < 0 || nameScores[j] > nameScores[t.X]) {
+			t.X = j
 		}
 	}
 	if len(t.Names) == 0 && len(t.Heights) > 1 {

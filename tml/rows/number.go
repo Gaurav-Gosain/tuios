@@ -40,19 +40,11 @@ func Calculate(data []any, x, y, op string) Result {
 			f, ok = Number(s)
 		}
 		if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
-			if strings.TrimSpace(name) == "" {
-				name = "Row " + strconv.Itoa(i+1)
-			}
-			issue := Issue{Row: i, Name: name, Reason: "Enter a number."}
+			text := ""
 			if v != nil {
-				issue.Value = fmt.Sprint(v)
+				text = fmt.Sprint(v)
 			}
-			if strings.TrimSpace(issue.Value) == "" {
-				issue.Reason = "The cell is empty. Enter a number."
-			} else {
-				issue.Reason = "This value is not a number. Enter a number."
-			}
-			result.Issues = append(result.Issues, issue)
+			result.Issues = append(result.Issues, invalid(i, name, text))
 			continue
 		}
 		switch op {
@@ -77,6 +69,17 @@ func Calculate(data []any, x, y, op string) Result {
 		result.Value, result.OK = 0, false
 	}
 	return result
+}
+
+func invalid(i int, name, value string) Issue {
+	if strings.TrimSpace(name) == "" {
+		name = "Row " + strconv.Itoa(i+1)
+	}
+	reason := "This value is not a number. Enter a number."
+	if strings.TrimSpace(value) == "" {
+		reason = "The cell is empty. Enter a number."
+	}
+	return Issue{Row: i, Name: name, Value: value, Reason: reason}
 }
 
 // Source holds the most recent successful read and the latest error.
