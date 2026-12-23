@@ -220,6 +220,7 @@ func settingLabels() map[string]string {
 			"files.remote.preview_ask_mb\tAsk before a far preview above (MiB)\n" +
 			"files.remote.cache_mb\tFar copy cache size (MiB)\n" +
 			"appearance.sidebar.agent_rest_fold\tFold agents at rest after\n" +
+			"appearance.sidebar.done_hold\tKeep the done mark for\n" +
 			"appearance.sidebar.subagent_rows\tShow subagents as\n" +
 			"appearance.sidebar.subagent_collapse\tSubagent heading\n" +
 			"appearance.sidebar.subagent_fields\tSubagent fields\n" +

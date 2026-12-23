@@ -1001,15 +1001,6 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
-	if m.crash != nil {
-		if key, ok := msg.(tea.KeyPressMsg); ok {
-			if c, consumed := m.handleCrashKey(key); consumed {
-				m.renderSkipped = false
-				return m, c
-			}
-		}
-	}
-
 	defer func() {
 		if r := recover(); r != nil {
 			stack := debug.Stack()
@@ -1024,6 +1015,15 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 }
 
 func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+	if m.crash != nil {
+		if key, ok := msg.(tea.KeyPressMsg); ok {
+			if c, consumed := m.handleCrashKey(key); consumed {
+				m.renderSkipped = false
+				return m, c
+			}
+		}
+	}
+
 	if _, isTick := msg.(TickerMsg); !isTick {
 		m.renderSkipped = false
 	}
