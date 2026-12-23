@@ -112,6 +112,7 @@ func TestTheRecordJoinsQuestionAndAnswer(t *testing.T) {
 		"codex: a final answer with no end":            {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done")}, "id-A,t1 A open "},
 		"codex: stopped after a final answer":          {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done"), codexItemRec("event_msg", rec{"type": "turn_aborted"})}, "id-A,t1 A stopped "},
 		"codex: no end, then another question":         {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "", "maybe"), started, codexSays("user", "", "B")}, "id-A,t1 A not-sure ; id-B,t1 B open "},
+		"codex: a failure with partial text":           {FormatCodex, []rec{started, codexSays("user", "", "A"), codexItemRec("event_msg", rec{"type": "task_complete", "last_agent_message": "half", "error": "network error"})}, "id-A,t1 A failed "},
 		"codex: a failed turn":                         {FormatCodex, []rec{started, codexSays("user", "", "A"), codexItemRec("event_msg", rec{"type": "task_complete", "error": rec{"message": "no credit"}})}, "id-A,t1 A failed "},
 		"codex: a turn with no prompt":                 {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "one"), complete, started, codexSays("assistant", "final_answer", "two"), complete}, "id-A,t1 A answered one; t1 A answered two by the harness"},
 		"codex: a question in one tag":                 {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "one"), complete, started, codexSays("user", "", "<note>B</note>"), codexSays("assistant", "final_answer", "two"), complete}, "id-A,t1 A answered one; id-<note>B</note>,t1 B answered two"},
@@ -275,5 +276,22 @@ func TestOversizeRecordWithSpacesBreaksTheTurn(t *testing.T) {
 	qs, _, err := ReadQuestions(path, Options{Format: FormatClaude}, all)
 	if err != nil || len(qs) != 2 || qs[0].End != EndUnsure || !qs[1].Unsure || qs[1].Text != "" || qs[1].Answer != "second" {
 		t.Fatalf("got %+v, %v", qs, err)
+	}
+}
+
+func TestCodexWaitsForTheCompleteRecord(t *testing.T) {
+	path := recordFile(t, codexItemRec("event_msg", rec{"type": "task_started"}), codexSays("user", "", "Count"), codexSays("assistant", "final_answer", "Five"))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tail := range []string{"", `{"type":`, `{"type":"event_msg","payload":{"type":"task_complete"}}`} {
+		if err := os.WriteFile(path, append(data, tail...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		qs, _, err := ReadQuestions(path, Options{Format: FormatCodex}, all)
+		if err != nil || len(qs) != 1 || qs[0].End != "" || qs[0].Answer != "" {
+			t.Fatalf("incomplete turn gives %+v, %v", qs, err)
+		}
 	}
 }

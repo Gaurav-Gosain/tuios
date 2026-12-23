@@ -103,10 +103,10 @@ func codexMark(it jobj, out []Entry) []Entry {
 		return []Entry{{Kind: kindTaskStart, Key: it.str("turn_id")}}
 	case "task_complete", "turn_complete":
 		out = nil
-		if e, ok := textEntry(RoleAssistant, KindText, it.str("last_agent_message")); ok {
-			e.Stage = StageFinal
+		if e, ok := textEntry(RoleAssistant, KindError, cmp.Or(it.str("error"), it.obj("error").str("message"))); ok {
 			out = append(out, e)
-		} else if e, ok := textEntry(RoleAssistant, KindError, cmp.Or(it.str("error"), it.obj("error").str("message"))); ok {
+		} else if e, ok := textEntry(RoleAssistant, KindText, it.str("last_agent_message")); ok {
+			e.Stage = StageFinal
 			out = append(out, e)
 		}
 		return append(out, Entry{Kind: kindTaskEnd})
