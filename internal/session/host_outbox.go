@@ -91,7 +91,7 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 	var remote *federation.RemoteError
 	if errors.As(err, &remote) {
 		if remote.Code == ErrVerbBusy && remote.Message == deliveryPending {
-			return nil, errors.New(deliveryPending)
+			return nil, errors.New(remote.Message)
 		}
 		if remote.Code == ErrVerbInvalidParams && remote.Message == "verb send-agent-message has no parameter delivery_id" {
 			var fields map[string]json.RawMessage

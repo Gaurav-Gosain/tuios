@@ -25,8 +25,10 @@ func TestUpgradeDoesNotRequireOptionalFiles(t *testing.T) {
 	d.reviewNotes.mu.Lock()
 	d.reviewNotes.changedLocked()
 	d.reviewNotes.mu.Unlock()
-	if !d.prepareSavedState() || !d.prepareSavedState() {
-		t.Error("optional save failure blocked upgrade")
+	for range 2 {
+		if !d.prepareSavedState() {
+			t.Error("optional save failure blocked upgrade")
+		}
 	}
 	d.attention.file.wait()
 	d.reviewNotes.file.wait()
