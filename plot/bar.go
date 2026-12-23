@@ -32,6 +32,10 @@ type Bar struct {
 	// exact to half a cell. With Guide, the rest of the row is a hairline
 	// track in the track role instead of dots.
 	Thin bool
+	// Above gives each horizontal bar three rows: the label and the value,
+	// the bar under them, and an empty row. A chart too low for that draws
+	// one row for each bar.
+	Above bool
 	// Axis draws tick labels at the left of columns, a base line, and the
 	// first, middle and last label under it.
 	Axis bool
@@ -92,7 +96,11 @@ func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		return g
 	}
 	if b.Horizontal {
-		b.drawRows(g, m)
+		if b.Above && g.H >= 3*len(b.Values)-1 {
+			b.drawAbove(g, m)
+		} else {
+			b.drawRows(g, m)
+		}
 		return g
 	}
 	lo, hi := b.rng()
@@ -119,6 +127,31 @@ func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	}
 	b.drawColumns(g, m, lo, hi, true)
 	return g
+}
+
+func (b Bar) drawAbove(g *Grid, m Mode) {
+	format := b.format()
+	base, top := b.rng()
+	y := min(g.H-(3*len(b.Values)-1), 1)
+	for i, v := range b.Values {
+		value := truncate(format(v), g.W, ellipsis(m))
+		if i < len(b.Labels) {
+			g.Text(0, y, truncate(b.Labels[i], max(g.W-width(value)-1, 0), ellipsis(m)), Fg, false)
+		}
+		g.TextRight(g.W, y, value, Dim, false)
+		n := 0
+		if finite(v) {
+			n = int(math.Round(unit(math.Max(v, base), base, top) * float64(g.W)))
+		}
+		for x := range g.W {
+			if x < n {
+				g.set(x, y+1, block(m, "▀", "#"), b.role(i))
+			} else {
+				g.set(x, y+1, block(m, "▀", "."), Track)
+			}
+		}
+		y += 3
+	}
 }
 
 func (b Bar) drawRows(g *Grid, m Mode) {
@@ -310,7 +343,8 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			}
 		}
 		if withLabels && i < len(labels) {
-			g.Text(x, g.H-1, truncate(labels[i], step, ""), Mute, false)
+			label := truncate(labels[i], step, "")
+			g.Text(x+max(colW-width(label), 0)/2, g.H-1, label, Mute, false)
 		}
 	}
 }
