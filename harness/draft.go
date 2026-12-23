@@ -310,3 +310,31 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 	}
 	return Box{Known: true, Draft: true}
 }
+
+// ReadMailBox checks the whole visible screen for a form before reading the
+// input region. A tail rule can have old prompts outside its input region.
+func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
+	if !r.HasBoxRule(id) {
+		return Box{}
+	}
+	m := r.Lookup(id)
+	if m.Box.Region == RegionPromptBox {
+		return r.ReadBox(id, tail, shown, below)
+	}
+	top := len(tail)
+	for i, row := range slices.Backward(tail) {
+		if m.Box.marker != nil && m.Box.marker.MatchString(row) ||
+			strings.HasPrefix(row, ">") || strings.HasPrefix(row, promptSign) || strings.HasPrefix(row, "╰─") {
+			top = i
+			break
+		}
+	}
+	if formAbove(tail, top) {
+		return Box{}
+	}
+	start := max(0, len(tail)-r.ScreenLines(id))
+	if len(shown) == len(tail) {
+		shown = shown[start:]
+	}
+	return r.ReadBox(id, tail[start:], shown, below)
+}

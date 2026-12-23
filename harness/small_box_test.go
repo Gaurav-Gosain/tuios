@@ -246,3 +246,25 @@ func TestMenuAboveEmptyBox(t *testing.T) {
 		}
 	}
 }
+
+func TestMailChecksFormsBeyondTheInputRegion(t *testing.T) {
+	r := testRegistry(t)
+	for id, box := range map[string][]string{
+		"codex":       {"› Ask Codex to do anything", "  ? for shortcuts"},
+		"antigravity": {claudeRule, ">", claudeRule, "? for shortcuts"},
+	} {
+		if got := r.ReadMailBox(id, box, nil, 0); !got.Known || got.Draft {
+			t.Errorf("%s: ordinary hint held the mail: %+v", id, got)
+		}
+		for _, line := range []string{"Choose a target?", "  2. Keep the change"} {
+			tail := []string{line}
+			for range r.ScreenLines(id) {
+				tail = append(tail, "  wrapped text")
+			}
+			tail = append(tail, box...)
+			if got := r.ReadMailBox(id, tail, nil, 0); got.Known {
+				t.Errorf("%s: %q still accepts mail: %+v", id, line, got)
+			}
+		}
+	}
+}
