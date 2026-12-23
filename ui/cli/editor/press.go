@@ -157,7 +157,7 @@ func (w *whenPressed) keep() bool {
 		s.text = text
 	}
 	if err == nil && s.kind == "run" && w.what != "by" {
-		w.e.allow(text)
+		w.e.allowProgram(text)
 	}
 	if err != nil {
 		w.bad = err.Error()
@@ -414,7 +414,7 @@ func feedKeys(root *tml.Node) []string {
 }
 
 func feedWords(root *tml.Node, key string) string {
-	if _, feed := feedOf(root, key); feed != nil && fileIn(feed.AttrString("cmd")) != "" {
+	if _, feed := feedOf(root, key); feed != nil && fileOf(feed) != "" {
 		return feedName(feed)
 	}
 	parts, _ := usesKey(root, key)

@@ -672,6 +672,9 @@ func (v *validator) attrs(n *Node, comp *Component, path *ptrPath, sc scope) {
 		}
 		v.value(n, a, spec, path, sc)
 	}
+	if n.Type == "data" && (n.AttrString("cmd") == "") == (n.AttrString("file") == "") {
+		v.add(Problem{At: path.node(), Code: CodeMissingAttribute, Message: "<data> needs one source. Give file or cmd.", Accepted: []string{"file", "cmd"}}, n.Pos)
+	}
 	for i := range comp.Attrs {
 		spec := &comp.Attrs[i]
 		if !spec.Required {

@@ -3,6 +3,7 @@ package editor
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"path"
 	"slices"
 	"strconv"
@@ -32,26 +33,11 @@ type Folder struct {
 	Places   []File
 }
 
-const catFile = "cat -- "
+// ErrNotAllowed is the answer of Options.There for a file that the person did
+// not allow this app to read. The editor then does not look for the file.
+var ErrNotAllowed = errors.New("the person did not allow this file")
 
-// FileCommand is the command that the editor writes to read the file name.
-func FileCommand(name string) string { return fileCommand(name) }
-
-func fileCommand(name string) string {
-	return catFile + "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
-}
-
-// FileOf is the file that cmd reads, when cmd is the command that the editor
-// writes for a file, else empty.
-func FileOf(cmd string) string { return fileIn(cmd) }
-
-func fileIn(cmd string) string {
-	s, ok := strings.CutPrefix(cmd, catFile)
-	if !ok || len(s) < 3 || s[0] != '\'' || s[len(s)-1] != '\'' {
-		return ""
-	}
-	return strings.ReplaceAll(s[1:len(s)-1], `'\''`, "'")
-}
+func fileOf(n *tml.Node) string { return n.AttrString("file") }
 
 func baseName(name string) string {
 	return path.Base(strings.ReplaceAll(name, "\\", "/"))
@@ -83,7 +69,7 @@ func feedOfPart(root, n *tml.Node) (key string, feed *tml.Node) {
 }
 
 func feedName(feed *tml.Node) string {
-	if name := fileIn(feed.AttrString("cmd")); name != "" {
+	if name := fileOf(feed); name != "" {
 		return baseName(name)
 	}
 	return "a program"
@@ -93,11 +79,16 @@ func setFeed(d *edit.Doc, key, name string, t *rows.Table, now time.Time) error 
 	if err := fillFeed(d, key, t, now); err != nil {
 		return err
 	}
-	cmd := fileCommand(name)
-	if at, _ := feedOf(d.Root(), key); at != "" {
-		return d.Set(at, "cmd", cmd)
+	if at, n := feedOf(d.Root(), key); at != "" {
+		if n.AttrString("cmd") != "" {
+			if err := d.Remove(at); err != nil {
+				return err
+			}
+		} else {
+			return d.Set(at, "file", name)
+		}
 	}
-	_, err := d.Insert("", len(d.Root().Children), "<data "+edit.Attr("bind", "state."+key)+` format="csv" every="1m" `+edit.Attr("cmd", cmd)+"/>")
+	_, err := d.Insert("", len(d.Root().Children), "<data "+edit.Attr("bind", "state."+key)+` format="csv" every="1m" `+edit.Attr("file", name)+"/>")
 	return err
 }
 
@@ -151,7 +142,7 @@ func dropFeed(d *edit.Doc, key string) error {
 func keyOfFile(root *tml.Node, name string) string {
 	key := ""
 	root.Walk(func(n *tml.Node, _ string) bool {
-		if n.Type == "data" && key == "" && fileIn(n.AttrString("cmd")) == name {
+		if n.Type == "data" && key == "" && fileOf(n) == name {
 			key = stateKey(n.AttrString("bind"))
 		}
 		return key == ""

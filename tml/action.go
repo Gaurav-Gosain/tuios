@@ -205,8 +205,8 @@ func parseSort(s string) bool {
 	return f != "" && (!has || dir == "asc" || dir == "desc")
 }
 
-// HasCommands reports whether doc runs commands: a data element, or a run or
-// refresh action. Only a host that the person trusts with the file runs them.
+// HasCommands reports whether doc reads files or runs commands: a data
+// element, or a run or refresh action. Only a host that the person trusts with the file runs them.
 func HasCommands(doc *Node) bool {
 	found := false
 	doc.Walk(func(n *Node, _ string) bool {

@@ -73,7 +73,7 @@ func Check(src []byte) (*tml.Node, Report) {
 	}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			r.Notes = append(r.Notes, Problem{Line: n.Pos.Line, Col: n.Pos.Col, Message: Note + n.AttrString("cmd")})
+			r.Notes = append(r.Notes, Problem{Line: n.Pos.Line, Col: n.Pos.Col, Message: Note + n.AttrString("cmd") + n.AttrString("file")})
 		}
 		return true
 	})

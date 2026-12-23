@@ -167,7 +167,7 @@ func (e *Editor) wishKey(ev ui.Event) bool {
 }
 
 func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Context, string) (string, error)) (edit.Doc, string, error) {
-	sent, kept, err := withoutSources(base)
+	sent, kept, err := hide(base)
 	if err != nil {
 		return base, "", err
 	}
@@ -177,44 +177,27 @@ func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Co
 		return base, "", err
 	}
 	d, said, err := granted(base, kept, words, answer)
-	if err == nil || errors.Is(err, errOutside) {
+	if err == nil || refused(err) {
 		return d, said, err
 	}
-	again, aerr := ask(ctx, text+"\nYou answered:\n"+answer+"\n\nThat document has an error: "+err.Error()+"\nWrite the whole answer again without the error.\n")
+	again, aerr := ask(ctx, text+"\nYou answered:\n"+answer+"\n\nThat document has an error. Write the whole answer again without the error.\n")
 	if aerr != nil {
 		return base, "", aerr
 	}
-	if d, said, err = granted(base, kept, words, again); err != nil && !errors.Is(err, errOutside) {
+	if d, said, err = granted(base, kept, words, again); err != nil && !refused(err) {
 		err = plainSentence("The change did not work. Your page is as it was. Ask again in other words.")
 	}
 	return d, said, err
 }
 
-var errOutside = plainSentence(outsideAsk)
+var (
+	errOutside = plainSentence(outsideAsk)
+	errFeeds   = plainSentence("A program in this page uses its saved words and numbers. Change them yourself.")
+)
 
-type keptValue struct{ ptr, name, stand, value string }
+func refused(err error) bool { return errors.Is(err, errOutside) || errors.Is(err, errFeeds) }
 
-func withoutSources(d edit.Doc) (edit.Doc, []keptValue, error) {
-	var kept []keptValue
-	d.Root().Walk(func(n *tml.Node, ptr string) bool {
-		stand := "kept-" + strconv.Itoa(len(kept))
-		switch v := n.AttrString("cmd"); {
-		case n.Type == "data" && v != "":
-			kept = append(kept, keptValue{ptr, "cmd", stand, v})
-		case n.Type == "image" && n.AttrString("src") != "":
-			kept = append(kept, keptValue{ptr, "src", "file:" + stand, n.AttrString("src")})
-		}
-		return true
-	})
-	for _, k := range kept {
-		if err := d.Set(k.ptr, k.name, k.stand); err != nil {
-			return d, nil, err
-		}
-	}
-	return d, kept, nil
-}
-
-func granted(base edit.Doc, kept []keptValue, words, answer string) (edit.Doc, string, error) {
+func granted(base edit.Doc, kept hidden, words, answer string) (edit.Doc, string, error) {
 	answer = strings.ReplaceAll(answer, "\r\n", "\n")
 	from, to := strings.Index(answer, "<tml"), strings.LastIndex(answer, "</tml>")
 	said := answer
@@ -230,7 +213,7 @@ func granted(base edit.Doc, kept []keptValue, words, answer string) (edit.Doc, s
 	}
 	d := base
 	err := d.Group(func() error {
-		if err := d.Rewrite(tidy([]byte(answer[from:to] + "</tml>\n"))); err != nil {
+		if err := d.Rewrite(tidy([]byte(kept.wordsBack(answer[from:to] + "</tml>\n")))); err != nil {
 			return err
 		}
 		if id := base.Root().AttrString("id"); id != "" && d.Root().AttrString("id") != id {
@@ -238,14 +221,11 @@ func granted(base edit.Doc, kept []keptValue, words, answer string) (edit.Doc, s
 				return err
 			}
 		}
-		if err := putBack(&d, kept); err != nil {
+		if err := kept.back(&d); err != nil {
 			return err
 		}
-		had := reaches(base.Root())
-		for what := range reaches(d.Root()) {
-			if !had[what] {
-				return errOutside
-			}
+		if err := sameReach(base.Root(), d.Root()); err != nil {
+			return err
 		}
 		return markMadeUp(&d, base, words)
 	})
@@ -263,63 +243,6 @@ func firstWords(s string) string {
 		}
 	}
 	return ""
-}
-
-func putBack(d *edit.Doc, kept []keptValue) error {
-	for {
-		at, put := "", keptValue{}
-		d.Root().Walk(func(n *tml.Node, ptr string) bool {
-			for _, k := range kept {
-				if at == "" && n.AttrString(k.name) == k.stand {
-					at, put = ptr, k
-				}
-			}
-			return at == ""
-		})
-		if at == "" {
-			return nil
-		}
-		if err := d.Set(at, put.name, put.value); err != nil {
-			return err
-		}
-	}
-}
-
-func reaches(root *tml.Node) map[string]bool {
-	out := map[string]bool{}
-	root.Walk(func(n *tml.Node, _ string) bool {
-		if n.IsText() {
-			return true
-		}
-		if n.Type == "data" {
-			out[string(tml.FormatXML(&tml.Node{Type: n.Type, Attrs: n.Attrs}))] = true
-			return true
-		}
-		for _, a := range n.Attrs {
-			text := a.Value.Text()
-			switch {
-			case a.Name == "src", a.Name == "href", a.Name == "cmd":
-				out[a.Name+" "+text] = true
-			case strings.HasPrefix(a.Name, "on-"):
-				acts, err := tml.ParseActions(text)
-				if err != nil {
-					out[text] = true
-				}
-				for i, act := range acts {
-					end := len(text)
-					if i+1 < len(acts) {
-						end = acts[i+1].Off
-					}
-					switch act.Name {
-					case "run", "refresh", "pane", "open":
-						out[strings.Trim(text[act.Off:end], "; \n\t")] = true
-					}
-				}
-			}
-		}
-		return true
-	})
-	return out
 }
 
 var numbersIn = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
@@ -492,7 +415,7 @@ func (e *Editor) wishHints() []string {
 	case w.stop != nil:
 		return []string{"Esc", "to stop", "Your page", "does not change until you say so"}
 	}
-	gets := "gets this page and its numbers, no other files"
+	gets := "gets the words and numbers of this page, no files"
 	if e.geo.w < 100 {
 		gets = "gets only this page"
 	}

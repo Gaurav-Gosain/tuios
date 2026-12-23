@@ -24,7 +24,7 @@ const secretApp = `<tml id="tuios-app" version="1" title="Shop" state='{"cups":[
       <button on-press="set('state.tips', state.tips + 1)">Tip</button>
     </row>
   </col>
-  <data bind="state.cups" format="csv" every="1m" cmd="cat -- '/home/mia/sales.csv'"/>
+  <data bind="state.cups" format="csv" every="1m" file="/home/mia/sales.csv"/>
 </tml>`
 
 func TestShareKeepsPrivateThingsHome(t *testing.T) {

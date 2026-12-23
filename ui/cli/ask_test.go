@@ -189,9 +189,8 @@ func TestPickedFileNeedsNoQuestion(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("AppData", dir)
 	app, sales := filepath.Join(dir, "app.tml"), filepath.Join(dir, "sales.csv")
-	cmd := "cat -- '" + sales + "'"
 	src := `<tml version="1" id="tuios-app"><state>{"s":[{"day":"Mon","cups":1}],"s_time":"09:00","s_error":""}</state>
-<data bind="state.s" format="csv" every="1m" cmd="` + cmd + `"/><col><bar data="state.s" x="day" y="cups"/><text>why: {state.s_error}</text></col></tml>`
+<data bind="state.s" format="csv" every="1m" file="` + sales + `"/><col><bar data="state.s" x="day" y="cups"/><text>why: {state.s_error}</text></col></tml>`
 	for _, f := range []string{app, sales} {
 		if err := os.WriteFile(f, []byte("day,cups\nTue,7\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -199,7 +198,7 @@ func TestPickedFileNeedsNoQuestion(t *testing.T) {
 	}
 	r := start(t, answersFile(), whoIs(app), src)
 	r.shows(t, true, "This app wants to read a file", "Read it")
-	allowCommand(app, cmd)
+	allow(app, fileWanted(sales))
 	r = start(t, answersFile(), whoIs(app), src)
 	r.shows(t, false, "Read it")
 	r.until(t, func() bool { return strings.Contains(r.Text(), "Tue") })
@@ -216,14 +215,14 @@ func TestAppPicksItsFile(t *testing.T) {
 	t.Setenv("AppData", dir)
 	app, was, now := filepath.Join(dir, "app.tml"), filepath.Join(dir, "sales.csv"), filepath.Join(dir, "moved.csv")
 	src := `<tml version="1" id="tuios-app"><state>{"s":[{"day":"Mon","cups":1}],"s_time":"09:00","s_error":""}</state>
-<data bind="state.s" format="csv" every="1m" cmd="cat -- '` + was + `'"/>
+<data bind="state.s" format="csv" every="1m" file="` + was + `"/>
 <col><card title="Total"><stat label="" value="{round(sum(state.s, 'cups'), 2)}"/></card><card title="Days"><bar h="8" data="state.s" x="day" y="cups"/></card></col></tml>`
 	for f, s := range map[string]string{app: src, now: "day,cups\nTue,7\n"} {
 		if err := os.WriteFile(f, []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	allowCommand(app, "cat -- '"+was+"'")
+	allow(app, fileWanted(was))
 	r := start(t, answersFile(), whoIs(app), src)
 	r.app.doc, r.app.file = r.app.s.Document(), app
 	r.app.marks = &editor.Marks{Pick: true}
@@ -237,7 +236,7 @@ func TestAppPicksItsFile(t *testing.T) {
 	r.until(t, func() bool { return strings.Contains(r.Text(), "Tue") })
 	r.shows(t, false, "Try again", "Read it")
 	b, err := os.ReadFile(app)
-	if err != nil || !strings.Contains(string(b), "cat -- '"+now+"'") {
+	if err != nil || !strings.Contains(string(b), `file="`+now+`"`) {
 		t.Fatalf("the app does not remember the new place: %v\n%s", err, b)
 	}
 	r = start(t, answersFile(), whoIs(app), string(b))

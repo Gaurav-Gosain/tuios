@@ -176,7 +176,7 @@ func (f *from) keep() {
 	f.e.changed(nil)
 	f.e.closeSide()
 	if s := f.list[f.pick]; s.file != "" {
-		f.e.allow(fileCommand(s.file))
+		f.e.allowFile(s.file)
 		f.e.offerFile(f.in, s.file)
 	}
 }

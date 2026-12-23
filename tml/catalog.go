@@ -456,10 +456,11 @@ var table = [...]Component{
 	{Name: "kbd", Group: "inline", Doc: "A key name.", Content: ContentRaw, Inline: true},
 	{Name: "s", Group: "inline", Doc: "Strikethrough.", Content: ContentInline, Inline: true},
 	{Name: "u", Group: "inline", Doc: "Underline.", Content: ContentInline, Inline: true},
-	{Name: "data", Group: "data", Doc: "Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
+	{Name: "data", Group: "data", Doc: "Fills a state path with a file or with the output of a command. It shows nothing. Only a file the person runs reads files and runs commands, and the person allows each one first. Give file or cmd.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
 		{Name: "bind", Type: TPath, Required: true, Doc: "The state path the output goes to."},
-		{Name: "cmd", Type: TString, Required: true, Doc: "The command, run by sh -c."},
-		{Name: "every", Type: TDuration, Doc: "Runs the command again after this much time, such as 5s."},
+		{Name: "cmd", Type: TString, Doc: "The command, run by sh -c."},
+		{Name: "every", Type: TDuration, Doc: "Runs the command or reads the file again after this much time, such as 5s."},
+		{Name: "file", Type: TString, Doc: "The file to read, with no command. A path that is not absolute starts in the folder where the app starts."},
 		{Name: "format", Type: TEnum, Enum: []string{"json", "lines", "csv", "text"}, Doc: "How to read the output: JSON, a list of lines, CSV rows as objects, or text. The default is text."},
 	}},
 	{Name: "column", Group: "data", Doc: "A column of a table.", Content: ContentNone, Attrs: []AttrSpec{

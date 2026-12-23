@@ -63,8 +63,8 @@ func (a *tmlApp) moved(name string) {
 		if o.stop != nil {
 			o.stop()
 		}
-		d := &dataSource{ptr: o.ptr, cmd: editor.FileCommand(name), file: name, format: o.format, app: o.app, fields: o.fields, every: o.every, again: make(chan struct{}, 1)}
-		a.known.add(commandKey([]string{"sh", "-c", d.cmd}))
+		d := &dataSource{ptr: o.ptr, file: name, format: o.format, app: o.app, fields: o.fields, every: o.every, again: make(chan struct{}, 1)}
+		a.known.addNow(d.wanted())
 		a.data[i] = d
 		a.again(d)
 	}

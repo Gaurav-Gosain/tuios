@@ -767,7 +767,7 @@ func (e *Editor) brokenPart() bool {
 		return false
 	}
 	key, feed := feedOfPart(e.doc.Root(), e.doc.Root().At(u.in))
-	return feed != nil && fileIn(feed.AttrString("cmd")) != "" && e.why(key) != ""
+	return feed != nil && fileOf(feed) != "" && e.why(key) != ""
 }
 
 func (e *Editor) command(cmd []string, x, y int) {

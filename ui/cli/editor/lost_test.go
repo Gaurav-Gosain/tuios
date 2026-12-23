@@ -16,7 +16,7 @@ const lostApp = `<tml id="tuios-app" version="1" title="Shop" state='{"cups":[{"
     <card title="Cups today" role="error"><stat label="" value="{round(sum(state.cups, 'Cups'), 2)}" role="error"/></card>
     <card title="Cups by hour" role="warning"><bar h="12" x="Time" y="Cups" role="warning" data="state.cups"/></card>
   </col>
-  <data bind="state.cups" format="csv" every="1m" cmd="cat -- '/old/sales.csv'"/>
+  <data bind="state.cups" format="csv" every="1m" file="/old/sales.csv"/>
 </tml>`
 
 type disk struct {
@@ -50,7 +50,7 @@ func lostHost(t *testing.T, d *disk, w, h int) (*Editor, *uitest.Host, func(stri
 	woken := make(chan struct{}, 100)
 	allowed := ""
 	e, host := host(t, Options{Source: []byte(lostApp), Read: d.read, There: d.there, List: d.list,
-		Allow: func(cmd string) { allowed = cmd }, Wake: func() { woken <- struct{}{} }}, w, h)
+		AllowFile: func(name string) { allowed = name }, Wake: func() { woken <- struct{}{} }}, w, h)
 	host.Draw()
 	return e, host, func(want string) {
 		t.Helper()
@@ -97,7 +97,7 @@ func TestFileIsGone(t *testing.T) {
 	until("/new/shop.csv")
 	src := string(e.Source())
 	valid(t, e.Source())
-	if !strings.Contains(src, "cat -- '/new/shop.csv'") || !strings.Contains(src, `{"Time":"9 am","Cups":6}`) || strings.Contains(h.Text(), "Try again") {
+	if !strings.Contains(src, `file="/new/shop.csv"`) || !strings.Contains(src, `{"Time":"9 am","Cups":6}`) || strings.Contains(h.Text(), "Try again") {
 		t.Fatalf("%s\n%s", src, h.Text())
 	}
 	h.Press("esc", "ctrl+z")

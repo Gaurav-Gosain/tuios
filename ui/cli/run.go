@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -197,6 +198,7 @@ type tmlApp struct {
 
 	mu      sync.Mutex
 	pending [][]tml.Op
+	todo    []func()
 	data    []*dataSource
 }
 
@@ -294,6 +296,8 @@ func (a *tmlApp) Update(ev ui.Event) ui.Action {
 			a.refresh(e.Name)
 		case "link":
 			a.link(e.Name)
+		case "open":
+			a.link("file:" + e.Name)
 		}
 	}
 	return did
@@ -333,9 +337,7 @@ func (a *tmlApp) startData(doc *tml.Node) {
 		if every := n.AttrString("every"); every != "" {
 			d.every, _ = time.ParseDuration(every)
 		}
-		if d.app && d.format == "csv" {
-			d.file = editor.FileOf(d.cmd)
-		}
+		d.file = n.AttrString("file")
 		a.data = append(a.data, d)
 		return true
 	})
@@ -343,13 +345,27 @@ func (a *tmlApp) startData(doc *tml.Node) {
 }
 
 func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
-	for {
+	allowed, now := "", d.wanted().now
+	if !a.all {
+		allowed, _ = now()
+	}
+	for first := true; ; first = false {
+		if id, _ := now(); !first && !a.all && id != allowed {
+			a.do(func() {
+				if d.stop != nil {
+					d.stop()
+				}
+				d.stop = nil
+				a.wantData([]*dataSource{d})
+			})
+			return
+		}
 		var out []byte
 		var err error
 		if d.file != "" {
-			out, err = readRows(d.file)
+			out, err = readRows(cmp.Or(allowed, d.file))
 		} else {
-			out, err = runCommand(ctx, []string{"sh", "-c", d.cmd}, d.app)
+			out, err = runCommand(ctx, shellLine(d.cmd), d.app)
 		}
 		if ctx.Err() != nil {
 			return
@@ -495,7 +511,7 @@ func (a *tmlApp) run(path string, cmd any) {
 	var argv []string
 	switch c := cmd.(type) {
 	case string:
-		argv = []string{"sh", "-c", c}
+		argv = shellLine(c)
 	case []any:
 		for _, x := range c {
 			if s, ok := x.(string); ok {
@@ -509,7 +525,7 @@ func (a *tmlApp) run(path string, cmd any) {
 	if len(argv) == 0 {
 		return
 	}
-	a.want(&question{kind: "program", items: []wanted{{key: commandKey(argv), text: commandText(argv)}}, yes: func() { go a.start(ptr, argv) }, no: func() {
+	a.want(&question{kind: "program", items: []wanted{programWanted(argv)}, yes: func() { go a.start(ptr, argv) }, no: func() {
 		a.post(ptr+"_error", notAllowed)
 	}})
 }
@@ -544,11 +560,21 @@ func (a *tmlApp) enqueue(ops []tml.Op) {
 	a.wake()
 }
 
+func (a *tmlApp) do(what func()) {
+	a.mu.Lock()
+	a.todo = append(a.todo, what)
+	a.mu.Unlock()
+	a.wake()
+}
+
 func (a *tmlApp) apply() {
 	a.mu.Lock()
-	ops := a.pending
-	a.pending = nil
+	ops, todo := a.pending, a.todo
+	a.pending, a.todo = nil, nil
 	a.mu.Unlock()
+	for _, what := range todo {
+		what()
+	}
 	for _, batch := range ops {
 		if err := a.s.Patch(batch); err != nil && len(batch) > 1 {
 			issue := batch[len(batch)-1]

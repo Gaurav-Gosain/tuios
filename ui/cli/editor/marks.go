@@ -208,7 +208,7 @@ func (m *marks) line(r cell.Rect, key, in string) {
 	_, feed := feedOf(m.root, key)
 	type button struct{ long, short, what string }
 	buttons := []button{{" Try again ", "Again", tryAgain}}
-	if m.pick && fileIn(feed.AttrString("cmd")) != "" {
+	if m.pick && fileOf(feed) != "" {
 		buttons = []button{{" Pick file ", "Pick", pickFile}, buttons[0]}
 	}
 	why := reasons(m.why(key))

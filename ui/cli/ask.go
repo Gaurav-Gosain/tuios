@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,17 +28,22 @@ const (
 	questionStart = "This app wants to "
 )
 
-type wanted struct{ key, text string }
+type wanted struct {
+	key, text string
+	now       func() (id, text string)
+}
 
 type question struct {
 	kind    string
 	items   []wanted
+	again   bool
 	yes, no func()
 
 	shown time.Time
 	top   int
 	room  int
-	rows  int
+	wide  int
+	seen  []bool
 	read  bool
 }
 
@@ -102,12 +108,33 @@ func (a *answers) add(key string) {
 	_ = f.Close()
 }
 
-func allowCommand(file, cmd string) {
-	who := whoIs(file)
+func allowed(doc, name string) bool {
+	who := whoIs(doc)
 	if who == "" {
+		return false
+	}
+	a, w := readAnswers(answersFile(), who), fileWanted(name)
+	if !a.has(w.key) {
+		return false
+	}
+	id, _ := w.now()
+	return id == "" || a.has(w.key+"\x00"+id)
+}
+
+func allow(doc string, w wanted) {
+	if who := whoIs(doc); who != "" {
+		readAnswers(answersFile(), who).addNow(w)
+	}
+}
+
+func (a *answers) addNow(w wanted) {
+	a.add(w.key)
+	if w.now == nil {
 		return
 	}
-	readAnswers(answersFile(), who).add(commandKey([]string{"sh", "-c", cmd}))
+	if id, _ := w.now(); id != "" {
+		a.add(w.key + "\x00" + id)
+	}
 }
 
 func shareAnswers(from, to string, src []byte) {
@@ -116,14 +143,22 @@ func shareAnswers(from, to string, src []byte) {
 		return
 	}
 	was, now := readAnswers(answersFile(), whoIs(from)), readAnswers(answersFile(), whoIs(to))
-	give := func(cmd string) {
-		if key := commandKey([]string{"sh", "-c", cmd}); was.has(key) {
-			now.add(key)
+	give := func(w wanted) {
+		if !was.has(w.key) {
+			return
+		}
+		now.add(w.key)
+		if id, _ := w.now(); id != "" && was.has(w.key+"\x00"+id) {
+			now.add(w.key + "\x00" + id)
 		}
 	}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			give(n.AttrString("cmd"))
+			if name := n.AttrString("file"); name != "" {
+				give(fileWanted(name))
+			} else {
+				give(programWanted(shellLine(n.AttrString("cmd"))))
+			}
 		}
 		for _, a := range n.Attrs {
 			if !strings.HasPrefix(a.Name, "on-") {
@@ -131,14 +166,16 @@ func shareAnswers(from, to string, src []byte) {
 			}
 			acts, _ := tml.ParseActions(a.Value.Text())
 			for _, act := range acts {
-				if act.Name == "run" {
-					give(act.Literal(1))
+				if act.Name == "run" && act.Literal(1) != "" {
+					give(programWanted(shellLine(act.Literal(1))))
 				}
 			}
 		}
 		return true
 	})
 }
+
+func shellLine(cmd string) []string { return []string{"sh", "-c", cmd} }
 
 func commandKey(argv []string) string {
 	b, _ := json.Marshal(argv)
@@ -159,16 +196,23 @@ func commandText(argv []string) string {
 }
 
 func plainly(s string) string {
+	return escaped(s, func(r rune) bool { return r < unicode.MaxASCII })
+}
+
+func fileText(s string) string {
+	return escaped(s, func(r rune) bool {
+		return unicode.IsPrint(r) && (!unicode.IsLetter(r) || unicode.Is(unicode.Latin, r) || !strings.ContainsFunc(s, func(r rune) bool { return r < unicode.MaxASCII && unicode.IsLetter(r) }))
+	})
+}
+
+func escaped(s string, plain func(r rune) bool) string {
 	var b strings.Builder
 	for _, r := range s {
-		switch {
-		case r == '\n':
+		if r == '\n' || r != unicode.ReplacementChar && unicode.IsPrint(r) && plain(r) {
 			b.WriteRune(r)
-		case r == unicode.ReplacementChar || !unicode.IsPrint(r):
-			b.WriteString(strings.Trim(strconv.QuoteRuneToASCII(r), "'"))
-		default:
-			b.WriteRune(r)
+			continue
 		}
+		b.WriteString(strings.Trim(strconv.QuoteRuneToASCII(r), "'"))
 	}
 	return b.String()
 }
@@ -184,12 +228,8 @@ func (a *tmlApp) wantData(list []*dataSource) {
 			if d.stop != nil || (d.file != "") != file {
 				continue
 			}
-			text := d.cmd
-			if file {
-				text = d.file
-			}
 			mine = append(mine, d)
-			q.items = append(q.items, wanted{key: commandKey([]string{"sh", "-c", d.cmd}), text: text})
+			q.items = append(q.items, d.wanted())
 		}
 		if len(mine) == 0 {
 			continue
@@ -217,51 +257,96 @@ func (a *tmlApp) wantData(list []*dataSource) {
 }
 
 func (a *tmlApp) link(address string) {
+	name, isFile := strings.CutPrefix(address, "file:")
 	show := func() { a.s.Say("Open this page in your browser: " + address) }
+	if isFile {
+		show = func() { a.s.Say("Open this file: " + name) }
+	}
 	if a.quiet {
 		show()
 		return
 	}
-	a.want(&question{kind: "page", items: []wanted{{key: "open " + address, text: strings.Trim(strconv.QuoteToASCII(address), "\"")}}, yes: func() {
-		if a.open(address) != nil {
+	q := &question{kind: "page", items: []wanted{{key: "open " + address, text: plainly(address)}}, no: func() {}}
+	if isFile {
+		q.kind = "open"
+		w := fileWanted(name)
+		w.key = "open " + w.key
+		q.items = []wanted{w}
+	}
+	q.yes = func() {
+		at := address
+		if isFile {
+			at = realFile(name)
+		}
+		if a.open(at) != nil {
 			show()
 		}
-	}, no: func() {}})
+	}
+	a.want(q)
 }
 
 func (a *tmlApp) want(q *question) {
-	ok := a.all && q.kind != "page"
-	if !ok {
-		ok = true
-		for _, w := range q.items {
-			ok = ok && a.known.has(w.key)
-		}
-	}
-	if ok {
+	if a.all && q.kind != "page" && q.kind != "open" {
 		q.yes()
 		return
 	}
+	ask := &question{kind: q.kind, no: q.no, yes: func() { a.want(q) }}
+	var changed []wanted
+	for _, w := range q.items {
+		if !a.known.has(w.key) {
+			ask.items = append(ask.items, w)
+			continue
+		}
+		if w.now == nil {
+			continue
+		}
+		if id, text := w.now(); id != "" && !a.known.has(w.key+"\x00"+id) {
+			changed = append(changed, wanted{key: w.key + "\x00" + id, text: text})
+		}
+	}
+	if len(ask.items) == 0 && len(changed) == 0 {
+		q.yes()
+		return
+	}
+	if len(ask.items) == 0 {
+		ask.items, ask.again = changed, true
+	}
 	for _, o := range a.asks {
-		if o.kind == q.kind && o.items[0] == q.items[0] {
+		if o.kind == ask.kind && o.items[0].key == ask.items[0].key {
 			return
 		}
 	}
-	a.asks = append(a.asks, q)
+	a.asks = append(a.asks, ask)
 }
 
 func (q *question) words() (title, about, yes string) {
-	switch q.kind {
-	case "file":
-		title, about, yes = questionStart+"read a file", "It shows the rows of this file.", "Read it"
-		if len(q.items) > 1 {
-			title, about, yes = questionStart+"read "+strconv.Itoa(len(q.items))+" files", "It shows the rows of these files.", "Read them"
+	n := len(q.items)
+	switch {
+	case q.kind == "file" && q.again:
+		title, about, yes = questionStart+"read another file", "The name that you allowed is a link. It leads to this file.", "Read it"
+		if n > 1 {
+			title, about, yes = questionStart+"read other files", "The names that you allowed are links. They lead to these files.", "Read them"
 		}
-	case "page":
+	case q.kind == "file":
+		title, about, yes = questionStart+"read a file", "It shows the rows of this file.", "Read it"
+		if n > 1 {
+			title, about, yes = questionStart+"read "+strconv.Itoa(n)+" files", "It shows the rows of these files.", "Read them"
+		}
+	case q.kind == "page":
 		title, about, yes = questionStart+"open a web page", "It opens in your browser. Check the address.", "Open it"
+	case q.kind == "open" && q.again:
+		title, about, yes = questionStart+"open another file", "The name that you allowed is a link. It leads to this file. A file can start a program.", "Open it"
+	case q.kind == "open":
+		title, about, yes = questionStart+"open a file", "It opens in another program. A file can also start a program. Say yes only if you know this file.", "Open it"
+	case q.again:
+		title, about, yes = questionStart+"run a changed program", "A file of this program is not the same as when you said yes.", "Run it"
+		if n > 1 {
+			title, yes = questionStart+"run "+strconv.Itoa(n)+" changed programs", "Run them"
+		}
 	default:
 		title, about, yes = questionStart+"run a program", "A program can read and change your files. Say yes only if you trust this app.", "Run it"
-		if len(q.items) > 1 {
-			title, yes = questionStart+"run "+strconv.Itoa(len(q.items))+" programs", "Run them"
+		if n > 1 {
+			title, yes = questionStart+"run "+strconv.Itoa(n)+" programs", "Run them"
 		}
 	}
 	return title, about, yes
@@ -273,7 +358,7 @@ func (q *question) lines(w int) []string {
 		if i > 0 {
 			out = append(out, "")
 		}
-		for part := range strings.SplitSeq(plainly(item.text), "\n") {
+		for part := range strings.SplitSeq(item.text, "\n") {
 			line, n := "", 0
 			for _, r := range part {
 				k := ui.Width(string(r))
@@ -301,18 +386,24 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 	}
 	title, about, yes := q.words()
 	d.ID, d.Title, d.Text = hit.Key("tml.ask"), title, about
-	d.Width = min(64, max(f.Buf.W-4, 24))
-	lines := q.lines(d.Width - 8)
-	q.rows = len(lines)
-	q.room = min(len(lines), max(f.Buf.H-13, 1))
-	q.top = max(min(q.top, q.rows-q.room), 0)
-	q.read = q.read || q.top+q.room >= q.rows
+	d.Width = min(64, f.Buf.W-4)
+	wide := max(d.Width-8, 1)
+	lines := q.lines(wide)
+	if wide != q.wide {
+		q.wide, q.seen = wide, make([]bool, len(lines))
+	}
+	q.room = max(min(len(lines), f.Buf.H-9-linesOf(about, d.Width-6)), 1)
+	q.top = max(min(q.top, len(lines)-q.room), 0)
 	d.BodyH = q.room
 	d.Body = func(f *ui.Frame, r cell.Rect) {
 		st := f.Style(ui.TextStrong, 0)
 		for i := range q.room {
-			f.TextCut(r.X+2, r.Y+i, lines[q.top+i], st, r.W-2)
+			at, line := q.top+i, lines[q.top+i]
+			f.TextCut(r.X+2, r.Y+i, line, st, r.W-2)
 			f.Set(r.X, r.Y+i, '▎', f.Style(ui.TextFaint, 0))
+			if ui.Width(line) <= r.W-2 && r.X >= 0 && r.X+r.W <= f.Buf.W && r.Y+i < f.Buf.H-2 {
+				q.seen[at] = true
+			}
 		}
 	}
 	d.Hint = ""
@@ -321,6 +412,9 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 		d.Actions = append(d.Actions, kit.DialogButton{Label: yes, Kind: kit.Secondary})
 	} else {
 		d.Hint = "Scroll down to read it all"
+		if d.Width < 24 || f.Buf.H < 12 {
+			d.Hint = "Make this window bigger"
+		}
 	}
 	if first {
 		d.Focus = 0
@@ -329,6 +423,22 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 	d.Focus = min(d.Focus, len(d.Actions)-1)
 	d.Actions[d.Focus].Kind = kit.Primary
 	d.Draw(f, f.Rect())
+	if !q.read && !slices.Contains(q.seen, false) {
+		q.read = true
+		f.Wake(f.Now)
+	}
+}
+
+func linesOf(s string, w int) int {
+	n, used := 1, 0
+	for _, word := range strings.Fields(s) {
+		k := ui.Width(word)
+		if used > 0 && used+1+k > w {
+			n, used = n+1, 0
+		}
+		used += k + 1
+	}
+	return n
 }
 
 func (a *tmlApp) answer(ev ui.Event) {
@@ -352,7 +462,11 @@ func (a *tmlApp) answer(ev ui.Event) {
 			break
 		}
 		for _, w := range q.items {
-			a.known.add(w.key)
+			if q.kind == "program" {
+				a.known.addNow(w)
+			} else {
+				a.known.add(w.key)
+			}
 		}
 		q.yes()
 	case ui.Dismiss:

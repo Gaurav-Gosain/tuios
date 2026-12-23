@@ -65,9 +65,10 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var host atomic.Pointer[term.Host]
-	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Picture: readPicture, There: there, Theme: *theme, Helper: who,
-		Allow:   func(cmd string) { allowCommand(save.path, cmd) },
-		Command: func() string { return startWith(sio.prog, "run", save.path) },
+	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Picture: readPicture, There: save.there, Theme: *theme, Helper: who,
+		AllowFile:    func(name string) { allow(save.path, fileWanted(name)) },
+		AllowProgram: func(cmd string) { allow(save.path, programWanted(shellLine(cmd))) },
+		Command:      func() string { return startWith(sio.prog, "run", save.path) },
 		Wake: func() {
 			if h := host.Load(); h != nil {
 				h.Wake()
@@ -290,6 +291,13 @@ func (a *appFile) list(dir string) (editor.Folder, error) {
 		}
 	}
 	return f, nil
+}
+
+func (a *appFile) there(name string) error {
+	if !allowed(a.path, name) {
+		return editor.ErrNotAllowed
+	}
+	return there(name)
 }
 
 func there(name string) error {

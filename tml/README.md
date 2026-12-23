@@ -233,7 +233,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
-| `data` | Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands. | **`bind`** **`cmd`** `every` `format` | nothing |
+| `data` | Fills a state path with a file or with the output of a command. It shows nothing. Only a file the person runs reads files and runs commands, and the person allows each one first. Give file or cmd. | **`bind`** `cmd` `every` `file` `format` | nothing |
 | `column` | A column of a table. | `align` **`field`** `format` `sort` `title` | nothing |
 | `item` | One pair of a kv. | **`k`** `role` `v` | nothing |
 | `kv` | Key and value pairs in two aligned columns. A long value wraps under its value column. | none | `item` only |

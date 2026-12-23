@@ -63,7 +63,7 @@ func newView() *View {
 
 // Effect is an action that leaves the document: the host carries it out.
 type Effect struct {
-	Action string // emit, close, copy, open, pane, say (a Surface shows it itself), or link (a click on a link, or an open action with an https:// address, for the host to confirm)
+	Action string // emit, close, copy, open, pane, say (a Surface shows it itself), or link (a click on a link, or an open action with a web address, for the host to confirm)
 	Name   string // emit: the event name; open: the path; pane: the verb; run and refresh: the state path
 	Value  any
 	// HasValue tells close(null) from close().
@@ -224,7 +224,7 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 				valueArg = 1
 			}
 			if a.Name == "open" {
-				if strings.HasPrefix(eff.Name, "https://") {
+				if strings.HasPrefix(eff.Name, "https://") || strings.HasPrefix(eff.Name, "http://") {
 					eff.Action, eff.Value, eff.HasValue = "link", eff.Name, true
 				}
 				eff.Name = strings.TrimPrefix(eff.Name, "file:")

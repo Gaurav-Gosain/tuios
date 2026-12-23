@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"tuios.dev/cell"
+	"tuios.dev/tml/edit"
 	"tuios.dev/ui"
 	"tuios.dev/ui/cli/editor"
 	"tuios.dev/ui/cli/term"
@@ -103,7 +104,7 @@ func TestCopyForAFriend(t *testing.T) {
 func TestMadeAppRemembersItsFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	src := []byte(`<tml version="1" state='{"a":[]}'><data bind="state.a" format="csv" cmd="cat -- '/old/a.csv'"/></tml>`)
+	src := []byte(`<tml version="1" state='{"a":[]}'><data bind="state.a" format="csv" file="/old/a.csv"/></tml>`)
 	for _, to := range []string{"/new/a.csv", "/newer/it's.csv"} {
 		from := "/old/a.csv"
 		if to != "/new/a.csv" {
@@ -112,7 +113,7 @@ func TestMadeAppRemembersItsFile(t *testing.T) {
 		if err := rememberMove("/apps/shop", from, to); err != nil {
 			t.Fatal(err)
 		}
-		if got := string(movedFiles("/apps/shop", src)); !strings.Contains(got, editor.FileCommand(to)) {
+		if got := string(movedFiles("/apps/shop", src)); !strings.Contains(got, edit.Attr("file", to)) {
 			t.Fatalf("no %s in %s", to, got)
 		}
 	}

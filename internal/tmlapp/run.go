@@ -47,7 +47,9 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 	}
 
 	args := []string{"run"}
-	if !*allow {
+	if *allow {
+		args = append(args, "--allow-commands")
+	} else {
 		args = append(args, "--no-commands")
 	}
 	var answer bytes.Buffer
@@ -65,7 +67,11 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 func Commands(w io.Writer, doc *tml.Node) {
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			fmt.Fprintf(w, "data %q\n", n.AttrString("cmd"))
+			if name := n.AttrString("file"); name != "" {
+				fmt.Fprintf(w, "file %q\n", name)
+			} else {
+				fmt.Fprintf(w, "data %q\n", n.AttrString("cmd"))
+			}
 		}
 		for _, attr := range n.Attrs {
 			if !strings.HasPrefix(attr.Name, "on-") {

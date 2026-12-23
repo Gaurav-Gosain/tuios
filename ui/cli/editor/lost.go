@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"maps"
 	"path"
 	"slices"
@@ -36,7 +37,7 @@ func (e *Editor) files() map[string]string {
 	}
 	e.doc.Root().Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			if name, key := fileIn(n.AttrString("cmd")), stateKey(n.AttrString("bind")); name != "" && key != "" {
+			if name, key := fileOf(n), stateKey(n.AttrString("bind")); name != "" && key != "" {
 				out[key] = name
 			}
 		}
@@ -67,7 +68,7 @@ func (e *Editor) watch(now time.Time) {
 		lost := map[string]string{}
 		for _, name := range files {
 			lost[name] = ""
-			if err := e.opt.There(name); err != nil {
+			if err := e.opt.There(name); err != nil && !errors.Is(err, ErrNotAllowed) {
 				lost[name] = err.Error()
 			}
 		}
@@ -99,6 +100,10 @@ func (e *Editor) selectPart(in string) {
 
 func (e *Editor) again(key, in string) {
 	name := e.files()[key]
+	if e.opt.There != nil && errors.Is(e.opt.There(name), ErrNotAllowed) {
+		e.pickFor(key, in)
+		return
+	}
 	b, err := e.opt.Read(name)
 	var t *rows.Table
 	if err == nil {
@@ -149,7 +154,7 @@ func (e *Editor) refill(key, in, name string, t *rows.Table) {
 	delete(e.lost, name)
 	e.looked = ""
 	if err == nil {
-		e.allow(fileCommand(name))
+		e.allowFile(name)
 	}
 	e.changed(err)
 	if err == nil {
@@ -199,7 +204,7 @@ func fits(root *tml.Node, key string, t *rows.Table) bool {
 	return ok
 }
 
-// MoveFile returns src with each command that reads the file from changed to
+// MoveFile returns src with each data part that reads the file from changed to
 // read the file to.
 func MoveFile(src []byte, from, to string) ([]byte, error) {
 	d, err := edit.Open(src)
@@ -208,13 +213,13 @@ func MoveFile(src []byte, from, to string) ([]byte, error) {
 	}
 	var at []string
 	d.Root().Walk(func(n *tml.Node, ptr string) bool {
-		if n.Type == "data" && fileIn(n.AttrString("cmd")) == from {
+		if n.Type == "data" && fileOf(n) == from {
 			at = append(at, ptr)
 		}
 		return true
 	})
 	for _, ptr := range at {
-		if err := d.Set(ptr, "cmd", fileCommand(to)); err != nil {
+		if err := d.Set(ptr, "file", to); err != nil {
 			return nil, err
 		}
 	}

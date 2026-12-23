@@ -49,11 +49,14 @@ type Options struct {
 	Picture func(name string) ([]byte, error)
 	// There reports why a file of the app does not open, or nil. The editor
 	// asks once a minute, and shows the answer on the parts with its numbers.
+	// It must return ErrNotAllowed, and not look at the disk, for a file that
+	// the person did not allow this app to read.
 	There func(name string) error
-	// Allow says that the person chose cmd for this app: a file that they
-	// picked, or a program that they typed. The host can then run it in the
-	// finished app without a question.
-	Allow func(cmd string)
+	// AllowFile says that the person picked this file for the app, and
+	// AllowProgram that they typed this command for it. The finished app can
+	// then use it without a question.
+	AllowFile    func(name string)
+	AllowProgram func(cmd string)
 	// Helper is an assistant that changes the page as the person asks for it.
 	// Nil hides that line.
 	Helper *Helper
@@ -1010,9 +1013,15 @@ func (e *Editor) near(x, y int) []unit {
 	return nil
 }
 
-func (e *Editor) allow(cmd string) {
-	if e.opt.Allow != nil {
-		e.opt.Allow(cmd)
+func (e *Editor) allowFile(name string) {
+	if e.opt.AllowFile != nil {
+		e.opt.AllowFile(name)
+	}
+}
+
+func (e *Editor) allowProgram(cmd string) {
+	if e.opt.AllowProgram != nil {
+		e.opt.AllowProgram(cmd)
 	}
 }
 
