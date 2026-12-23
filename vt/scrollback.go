@@ -37,6 +37,9 @@ const DefaultScrollbackSize = 10000
 // decode back to uv.Line, padded to the width the line had, through a small
 // cache so a render of a scrolled pane, which asks for the same line once
 // per column, decodes each line once.
+//
+// The ring keeps at most 8 MiB of link addresses. Past that the oldest lines
+// lose their links and keep their text.
 type Scrollback struct {
 	chunks     []sbChunk
 	headOff    int
@@ -54,6 +57,10 @@ type Scrollback struct {
 	colorIdx map[color.Color]uint32
 
 	lineLinks []uv.Link
+	rowLinks  int
+	linkRows  []linkRow
+	linkBytes int
+	stored    int64
 
 	spareEnds  []uint32
 	spareWraps []rowFlag
@@ -130,6 +137,13 @@ const (
 	maxStoredLinkURL    = 2083
 	maxStoredLinkParams = 256
 )
+
+const maxRingLinks = 8 << 20
+
+type linkRow struct {
+	row   int64
+	bytes int
+}
 
 const cacheCap = 256
 
@@ -310,10 +324,105 @@ func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {
 	c.ends = append(c.ends, uint32(len(c.data)))
 	c.wraps = append(c.wraps, f)
 	sb.length++
+	sb.stored++
 	sb.gen++
 	if sb.length > sb.maxLines {
 		sb.dropOldest(1)
 	}
+	if sb.rowLinks > 0 || len(sb.linkRows) > 0 {
+		sb.boundLinks()
+	}
+}
+
+func (sb *Scrollback) boundLinks() {
+	if sb.rowLinks > 0 {
+		sb.linkRows = append(sb.linkRows, linkRow{row: sb.stored - 1, bytes: sb.rowLinks})
+		sb.linkBytes += sb.rowLinks
+		sb.rowLinks = 0
+	}
+	held := sb.stored - int64(sb.length+sb.headOff)
+	gone := 0
+	for gone < len(sb.linkRows) && sb.linkRows[gone].row < held {
+		sb.linkBytes -= sb.linkRows[gone].bytes
+		gone++
+	}
+	sb.linkRows = sb.linkRows[gone:]
+	if sb.linkBytes <= maxRingLinks {
+		return
+	}
+	strip := 0
+	for sb.linkBytes > maxRingLinks || sb.linkBytes > maxRingLinks/2 && strip < len(sb.linkRows)-1 {
+		sb.linkBytes -= sb.linkRows[strip].bytes
+		strip++
+	}
+	for rows := sb.linkRows[:strip]; len(rows) > 0; {
+		first := int(rows[0].row - held)
+		ci, last := first>>sbChunkShift, first
+		for len(rows) > 0 && int(rows[0].row-held)>>sbChunkShift == ci {
+			last = int(rows[0].row - held)
+			rows = rows[1:]
+		}
+		sb.chunks[ci].stripLinks(first&sbChunkMask, last&sbChunkMask)
+	}
+	sb.linkRows = sb.linkRows[strip:]
+	sb.gen++
+}
+
+func (sb *Scrollback) forgetNewestLinks(n int) {
+	sb.stored -= int64(n)
+	for k := len(sb.linkRows); k > 0 && sb.linkRows[k-1].row >= sb.stored; k-- {
+		sb.linkBytes -= sb.linkRows[k-1].bytes
+		sb.linkRows = sb.linkRows[:k-1]
+	}
+}
+
+func (c *sbChunk) stripLinks(first, last int) {
+	packed := c.compressed
+	c.decompressInPlace()
+	out := make([]byte, 0, len(c.data)/4)
+	ends := make([]uint32, 0, sbChunkLines)
+	for li := range c.ends {
+		start, end := c.lineRange(li)
+		if line := c.data[start:end]; li < first || li > last {
+			out = append(out, line...)
+		} else {
+			out = appendWithoutLinks(out, line)
+		}
+		ends = append(ends, uint32(len(out)))
+	}
+	c.data, c.ends = out, ends
+	if packed {
+		c.compress()
+	}
+}
+
+func appendWithoutLinks(out, data []byte) []byte {
+	_, i := lineWidth(data)
+	if i <= 0 {
+		return append(out, data...)
+	}
+	out = append(out, data[:i]...)
+	for i < len(data) {
+		next, ok := i, true
+		switch data[i] {
+		case sbStyle:
+			_, next, ok = readStyle(data, i+1)
+		case sbLink:
+			next, ok = skipLink(data, i+1)
+		case sbCell:
+			next, ok = skipContent(data, i+2)
+		default:
+			next, ok = skipContent(data, i)
+		}
+		if !ok {
+			return out
+		}
+		if data[i] != sbLink {
+			out = append(out, data[i:next]...)
+		}
+		i = next
+	}
+	return out
 }
 
 func (sb *Scrollback) dropOldest(n int) {
@@ -418,7 +527,9 @@ func (sb *Scrollback) truncate(n int) {
 	if drop <= 0 {
 		return
 	}
+	sb.forgetNewestLinks(drop)
 	if keep == 0 {
+		sb.linkRows, sb.linkBytes = nil, 0
 		clear(sb.chunks)
 		sb.chunks = sb.chunks[:0]
 		sb.headOff = 0
@@ -573,6 +684,7 @@ func (sb *Scrollback) appendLink(buf []byte, l uv.Link) []byte {
 		}
 	}
 	sb.lineLinks = append(sb.lineLinks, l)
+	sb.rowLinks += len(l.URL) + len(l.Params)
 	buf = append(buf, 1)
 	buf = appendString(buf, l.URL)
 	return appendString(buf, l.Params)
@@ -1428,6 +1540,7 @@ func (sb *Scrollback) Clear() {
 	sb.chunks = nil
 	sb.headOff = 0
 	sb.length = 0
+	sb.linkRows, sb.linkBytes = nil, 0
 	sb.spareEnds = nil
 	sb.spareWraps = nil
 	sb.base += int64(count)

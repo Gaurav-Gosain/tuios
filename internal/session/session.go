@@ -4530,7 +4530,10 @@ func (p *PTY) captureTerminalStatePacked(maxScrollback, have int, graphics bool)
 }
 
 func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
-	state, finish, gfx := p.captureTerminalStatePacked(maxScrollback, have, graphics)
+	return finishPacked(p.captureTerminalStatePacked(maxScrollback, have, graphics))
+}
+
+func finishPacked(state *TerminalState, finish func(), gfx paneGraphics) (*TerminalState, paneGraphics) {
 	if state == nil {
 		return nil, gfx
 	}

@@ -400,6 +400,10 @@ func (d *Daemon) reply(cs *connState, req *Message, msgType MessageType, payload
 	if err != nil {
 		return err
 	}
+	return d.replyEncoded(cs, req, msg)
+}
+
+func (d *Daemon) replyEncoded(cs *connState, req, msg *Message) error {
 	if req != nil {
 		msg.ReqID = req.ReqID
 	}

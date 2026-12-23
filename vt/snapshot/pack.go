@@ -18,7 +18,8 @@ func (c *CellState) isBlank() bool {
 
 // Pack moves the snapshot's cells into their packed form, if they are not
 // there already. Only the cell grids move; every scalar field stays where the
-// older reader expects it.
+// older reader expects it. The style table holds at most 4 MiB of link
+// addresses. A cell whose link does not fit is packed without it.
 func (st *State) Pack() {
 	if st == nil || st.Packed() {
 		return
@@ -29,6 +30,24 @@ func (st *State) Pack() {
 	st.PackedMain = p.pack(st.MainScreen)
 	st.Styles = p.styles
 	st.Screen, st.Scrollback, st.MainScreen = nil, nil, nil
+}
+
+// DropLinks takes the link off every cell, for a state that is too large to
+// send with them.
+func (st *State) DropLinks() {
+	if st == nil {
+		return
+	}
+	for i := range st.Styles {
+		st.Styles[i].LinkURL, st.Styles[i].LinkParams = "", ""
+	}
+	for _, rows := range [][][]CellState{st.Screen, st.Scrollback, st.MainScreen} {
+		for _, row := range rows {
+			for x := range row {
+				row[x].LinkURL, row[x].LinkParams = "", ""
+			}
+		}
+	}
 }
 
 // Packed reports whether the cells are in the packed form. The style table is
@@ -73,6 +92,8 @@ func (st *State) CheckPacked() error {
 	}
 	return nil
 }
+
+const maxPackedLinks = 4 << 20
 
 type byteReader struct {
 	b   []byte
@@ -189,6 +210,7 @@ func checkPackedBytes(blob []byte, nStyles int) error {
 type rowPacker struct {
 	index  map[StyleState]uint32
 	styles []StyleState
+	links  int
 }
 
 func newRowPacker() *rowPacker {
@@ -198,6 +220,13 @@ func newRowPacker() *rowPacker {
 func (p *rowPacker) styleIndex(s StyleState) uint32 {
 	if i, ok := p.index[s]; ok {
 		return i
+	}
+	if n := len(s.LinkURL) + len(s.LinkParams); n > 0 {
+		if p.links+n > maxPackedLinks {
+			s.LinkURL, s.LinkParams = "", ""
+			return p.styleIndex(s)
+		}
+		p.links += n
 	}
 	i := uint32(len(p.styles))
 	p.styles = append(p.styles, s)
