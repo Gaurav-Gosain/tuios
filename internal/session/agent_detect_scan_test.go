@@ -1,8 +1,10 @@
 package session
 
 import (
+	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -301,4 +303,24 @@ func TestDetectorClearsQuietAgentOnReturnToShell(t *testing.T) {
 	if got := agentStateOf(t, s, id); got != AgentStateNone {
 		t.Fatalf("the shell is back, but the agent still shows %q", got)
 	}
+}
+
+func TestActivityInterruptsDetectionBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		const interval = defaultAgentDetectInterval
+		d := &Daemon{ctx: ctx, manager: &Manager{}, agentDetectInterval: interval}
+		d.wakes.init()
+		go d.agentMonitor()
+		time.Sleep(interval + time.Millisecond)
+		synctest.Wait()
+		before := d.wakes.detectTicks.Load()
+		d.wakes.activity()
+		time.Sleep(interval + time.Millisecond)
+		synctest.Wait()
+		if d.wakes.detectTicks.Load() == before {
+			t.Fatal("the monitor missed the first interval after activity")
+		}
+	})
 }

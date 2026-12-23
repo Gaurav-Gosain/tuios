@@ -2070,7 +2070,7 @@ func (d *Daemon) agentMonitor() {
 		case <-d.ctx.Done():
 			return
 		case <-d.wakes.detect.C():
-			if asleep && d.wakes.detect.Up() {
+			if (asleep || stepTicks > 1) && d.wakes.detect.Up() {
 				asleep, quiet, stepTicks = false, 0, 1
 				timer.Reset(d.agentDetectInterval)
 			}
