@@ -88,7 +88,7 @@ func TestEachButtonHasAKey(t *testing.T) {
 			list, seen := e.stops(), map[string]bool{}
 			for range list {
 				seen[list[e.tour.at].id] = true
-				if h.Draw(); !strings.Contains(h.Text(), "›") {
+				if h.Draw(); !strings.Contains(h.Text(), "›") || strings.Contains(h.Text(), "+›") {
 					t.Errorf("%s at %v: nothing shows that %q is chosen", name, size, list[e.tour.at].id)
 				}
 				h.Press("right")
@@ -102,6 +102,14 @@ func TestEachButtonHasAKey(t *testing.T) {
 			has(t, h, "Make my app", "Give it to a friend")
 		}
 	}
+}
+
+func TestTheSignStaysOutsideThePlus(t *testing.T) {
+	e, h := shop(80, 24, t)
+	putPart(t, e, h, "Bars")
+	click(t, h, "Edit numbers")
+	h.Press("f4")
+	has(t, h, "›+ Add")
 }
 
 func TestToolbarCoversNothing(t *testing.T) {

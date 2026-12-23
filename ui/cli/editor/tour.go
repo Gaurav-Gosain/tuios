@@ -115,8 +115,10 @@ func (p *paint) mark(r cell.Rect, bg, fg token.RGB) {
 	}
 	blank := func(x int) bool { return x >= 0 && x < b.W && (b.At(x, r.Y).Rune == ' ' || b.At(x, r.Y).Rune == 0) }
 	at := r.X
-	for at+2 < r.X+r.W && blank(at+1) {
-		at++
+	if c := b.At(max(r.X, 0), r.Y).Rune; c >= 0xe000 && c < 0xf900 {
+		for at+2 < r.X+r.W && blank(at+1) {
+			at++
+		}
 	}
 	switch {
 	case at > r.X:
