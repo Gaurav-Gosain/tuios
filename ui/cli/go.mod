@@ -5,13 +5,13 @@ go 1.26.0
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	golang.org/x/term v0.49.0
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
-	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
+	tuios.dev/cell v0.0.0-20261223131601-1beb963628a7
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
+	tuios.dev/loom v0.2.3-0.20261223131638-52dd74874a0a
+	tuios.dev/plot v0.2.3-0.20261223131610-1206f3ffecfe
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34
-	tuios.dev/ui/chart v0.0.0-20261223081344-d5adba350480
+	tuios.dev/ui v0.0.0-20261223131610-1206f3ffecfe
+	tuios.dev/ui/chart v0.0.0-20261223131624-bd438a02733c
 )
 
 require (
@@ -33,5 +33,5 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
-	tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 // indirect
+	tuios.dev/sketch v0.4.1-0.20261223131624-bd438a02733c // indirect
 )
