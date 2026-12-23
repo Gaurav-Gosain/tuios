@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 
@@ -66,12 +67,6 @@ func (m *OS) renderAnswerDialog(d overlay.Dialog, text []string, rows []answerRo
 }
 
 func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chromekit.Palette) string {
-	st := chromekit.RowState{Cursor: cursor, Focused: true}
-	bg := pal.Ground(st, pal.Canvas)
-	bar, sigil := " ", " "
-	if cursor {
-		bar, sigil = answerBar(), chromekit.SigilMark()
-	}
 	ink := pal.FgDim
 	switch {
 	case destructive && cursor:
@@ -81,9 +76,22 @@ func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chro
 	case cursor:
 		ink = pal.Fg
 	}
+	return dialogAnswerLine(label, "", ink, cursor, width, pal)
+}
+
+func dialogAnswerLine(label, key string, ink color.Color, cursor bool, width int, pal chromekit.Palette) string {
+	st := chromekit.RowState{Cursor: cursor, Focused: true}
+	bg := pal.Ground(st, pal.Canvas)
+	bar, sigil := " ", " "
+	if cursor {
+		bar, sigil = answerBar(), chromekit.SigilMark()
+	}
 	mark := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true)
 	row := mark.Render(bar) + mark.Render(sigil) + overlay.Style(bg).Render(" ") +
 		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
+	if gap := width - 1 - ansi.StringWidth(row) - ansi.StringWidth(key); key != "" && gap > 0 {
+		row += overlay.Style(bg).Render(strings.Repeat(" ", gap)) + overlay.Style(bg).Foreground(pal.FgMute).Render(key)
+	}
 	return pal.Row(row, width, st, pal.Canvas)
 }
 

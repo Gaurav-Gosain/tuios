@@ -36,6 +36,9 @@ func olderTuios(t *testing.T) string {
 			olderErr = &buildError{err: err, out: string(out)}
 			return
 		}
+		if olderErr = os.Chmod(bin, 0o755); olderErr != nil {
+			return
+		}
 		if resolved, err := filepath.EvalSymlinks(bin); err == nil {
 			bin = resolved
 		}

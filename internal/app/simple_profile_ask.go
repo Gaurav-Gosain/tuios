@@ -52,7 +52,7 @@ func (m *OS) handleSimpleOverrides(msg simpleOverridesMsg) tea.Cmd {
 	if msg.err != nil || len(msg.overrides) == 0 {
 		return m.writeProfile(config.ProfileSimple, nil, "")
 	}
-	m.simpleAsk = simpleAsk{open: true, overrides: msg.overrides}
+	m.simpleAsk = simpleAsk{open: true, overrides: msg.overrides, selected: simpleAskRowKeep}
 	return nil
 }
 

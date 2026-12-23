@@ -160,6 +160,9 @@ func newerTuios(t *testing.T) string {
 			newerErr = &buildError{err: err, out: string(out)}
 			return
 		}
+		if newerErr = os.Chmod(bin, 0o755); newerErr != nil {
+			return
+		}
 		if resolved, err := filepath.EvalSymlinks(bin); err == nil {
 			bin = resolved
 		}

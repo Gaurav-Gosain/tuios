@@ -70,8 +70,14 @@ func dialogCases() []dialogCase {
 			m.integrationAsk = integrationAsk{open: true, verb: agentInstall, st: integration.Status{Name: "Claude Code"}, paths: []string{"~/.claude/settings.json"}}
 		}, []string{"Install", "Not now"}, "Install"},
 		{"simple", "Simple controls", func(m *OS) {
-			m.simpleAsk = simpleAsk{open: true, overrides: []config.ProfileOverride{{Path: []string{"dock", "left"}, Label: "The left side of the dock"}}}
-		}, []string{"Use the Simple values", "Keep my settings"}, "Use the Simple values"},
+			m.handleSimpleOverrides(simpleOverridesMsg{overrides: []config.ProfileOverride{{Path: []string{"dock", "left"}, Label: "The left side of the dock"}}})
+		}, []string{"Use the Simple values", "Keep my settings"}, "Keep my settings"},
+		{"quit", "Quit TUIOS", func(m *OS) { m.OpenQuitMenu() }, []string{"Quit", "Cancel"}, "Quit"},
+		{"quit-session", "Session: work", func(m *OS) {
+			m.IsDaemonSession = true
+			m.OpenQuitMenu()
+		}, []string{"Detach", "Kill and quit"}, "Detach"},
+		{"quit-empty", "Quit TUIOS", func(m *OS) { m.ShowQuitMenu = true }, nil, ""},
 		{"unlock", "Worktree lock", func(m *OS) {
 			m.worktreeUnlock = worktreeUnlockState{open: true, session: "fix-login", branch: "fix-login", path: "/work/fix-login", stale: true}
 		}, []string{"No", "Yes, unlock"}, "No"},
@@ -145,7 +151,10 @@ func TestDialogsHaveAnEmptyRowAroundTheText(t *testing.T) {
 		_, lines := dialogScreen(t, 100, 30, c)
 		text := strings.Join(lines, "\n")
 		first := lineWith(lines, c.title)
-		last := first + lineWith(lines[max(first, 0):], "esc ")
+		last := lineWith(lines, "esc cancel")
+		if last < 0 {
+			last = lineWith(lines, "esc ")
+		}
 		if first < 0 || last <= first {
 			t.Fatalf("%s: no title or no hints\n%s", c.name, text)
 		}
