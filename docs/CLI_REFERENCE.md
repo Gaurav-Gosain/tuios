@@ -1261,7 +1261,7 @@ is ready for a prompt.
 
 **Usage:**
 ```bash
-tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--low-memory] [--print-id] [--json] [-- <args>...]
+tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--low-memory | --force] [--print-id] [--json] [-- <args>...]
 ```
 
 `--parent` names the agent pane the new agent reports to, by window id. It
@@ -1336,7 +1336,8 @@ machine's checkout of the repository you are in, found and cloned the way
 Arguments after `--` are passed to the agent as an argv.
 
 While memory is low, tuios refuses an agent that starts another agent, with
-`not_ready`. `--low-memory` starts it all the same. tuios never refuses you.
+`not_ready`. The error shows the available memory and up to three panes that use the most memory.
+Pass `--force` or `--low-memory` to start the agent anyway. tuios never refuses you.
 tuios reads the memory on Linux only.
 
 Claude Code and Antigravity start with a permission rule for their own mail:

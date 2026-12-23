@@ -529,6 +529,14 @@ func (d *Daemon) memoryRefusal(cs *connState, verb string, anyway bool) *verbErr
 	if _, agent := d.callerAgent(cs); !agent {
 		return nil
 	}
+	if verb == "start-agent" {
+		labels, _ := d.memoryPanes()
+		top := memoryPaneSummary(d.readUsage(), labels)
+		return hintedVerbError(ErrVerbNotReady, mem.words()+" "+top+" The agent did not start.", &VerbHint{
+			Param:  "force",
+			Detail: "Wait until memory is free. To start the agent now, pass --force or --low-memory.",
+		})
+	}
 	return hintedVerbError(ErrVerbNotReady, mem.words()+" "+cmp.Or(verb, "start-agent")+" did not start an agent", &VerbHint{
 		Param:  "low_memory",
 		Detail: "One more agent can make the system kill the agents that run. Wait until memory is free. To start the agent now, pass --low-memory.",

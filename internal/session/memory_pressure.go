@@ -36,7 +36,7 @@ func pressureHandler(a *attentionStore, summary func() string) func(bool) {
 	}
 }
 
-func (d *Daemon) memorySummary() string {
+func (d *Daemon) memoryPanes() (map[string]string, bool) {
 	labels := map[string]string{}
 	active := false
 	for _, s := range d.manager.AllSessions() {
@@ -56,6 +56,11 @@ func (d *Daemon) memorySummary() string {
 			labels[w.ID] = s.Name() + "/" + label
 		}
 	}
+	return labels, active
+}
+
+func (d *Daemon) memorySummary() string {
+	labels, active := d.memoryPanes()
 	if !active {
 		return ""
 	}
@@ -66,6 +71,10 @@ func (d *Daemon) memorySummary() string {
 }
 
 func memoryMessage(rows []usageRow, labels map[string]string) string {
+	return "Memory is low. " + memoryPaneSummary(rows, labels)
+}
+
+func memoryPaneSummary(rows []usageRow, labels map[string]string) string {
 	top := slices.Clone(rows)
 	slices.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
 	var panes []string
@@ -78,7 +87,7 @@ func memoryMessage(rows []usageRow, labels map[string]string) string {
 		}
 	}
 	if len(panes) == 0 {
-		return "Memory is low. Check which programs use the most memory."
+		return "Check which programs use the most memory."
 	}
-	return "Memory is low. Check these panes: " + strings.Join(panes, ", ") + "."
+	return "These panes use the most memory: " + strings.Join(panes, ", ") + "."
 }

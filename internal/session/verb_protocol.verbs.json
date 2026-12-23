@@ -6405,6 +6405,10 @@
         "description": "Milliseconds to wait for the agent to be ready."
       },
       {
+        "name": "force",
+        "description": "Start the agent even when memory is low."
+      },
+      {
         "name": "no_wait",
         "description": "Answer once the agent's process has started and has not exited within a second, without waiting for it to be ready (outcome started). after_ready and prompt are then sent in the background once it is ready, and their status reads pending. An agent that stays unready shows in the Inbox."
       },

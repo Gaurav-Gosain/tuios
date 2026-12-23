@@ -889,6 +889,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "focus", Type: "bool", Default: "false"},
 				{Name: "prompt", Type: "string"},
 				{Name: "ready_timeout", Type: "int", Default: "120000"},
+				{Name: "force", Type: "bool", Default: "false"},
 				{Name: "no_wait", Type: "bool", Default: "false"},
 				{Name: "env", Type: "object"},
 				{Name: "protocol", Type: "string", Accepted: agentproto.Protocols},

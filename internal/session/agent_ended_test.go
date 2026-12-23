@@ -557,12 +557,16 @@ func TestAnAgentReadsAboutMemoryBeforeItStartsMore(t *testing.T) {
 			t.Errorf("%s answered %v", what, out[i])
 		}
 	}
+	if msg := jsonParams(out[0]); !strings.Contains(msg, "--force") || !strings.Contains(msg, "1 GiB") {
+		t.Errorf("missing memory or override in %s", msg)
+	}
 	if n := len(e.sess.GetState().Windows); n != before {
 		t.Fatalf("a refused start opened %d panes", n-before)
 	}
 	if got, _ := result(t, out[3])["memory"].(string); !strings.HasPrefix(got, "Memory is low: ") {
 		t.Errorf("list-agents says %q about memory", got)
 	}
+	result(t, callAsChildProcess(t, e.sock, "claude", start(map[string]any{"force": true}))[0])
 	result(t, callAsChildProcess(t, e.sock, "claude", start(map[string]any{"low_memory": true}))[0])
 	result(t, callP(e.c, t, "start-agent", start(nil)["params"].(map[string]any)))
 }

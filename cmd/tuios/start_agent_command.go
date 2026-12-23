@@ -177,6 +177,7 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config. Then you can leave out the agent")
 	cmd.Flags().BoolVar(&printID, "print-id", false, "Print only the new pane's full id")
 	cmd.Flags().BoolVar(&lowMemory, "low-memory", false, lowMemoryHelp)
+	cmd.Flags().BoolVar(&lowMemory, "force", false, "Start the agent even when memory is low")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the agent has started, without waiting for it to be ready; --prompt is typed once it is")
 	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("grants", completeGrantNames)

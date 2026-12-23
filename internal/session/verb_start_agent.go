@@ -28,6 +28,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Focus        bool              `json:"focus"`
 		Prompt       string            `json:"prompt"`
 		ReadyTimeout int               `json:"ready_timeout"`
+		Force        bool              `json:"force"`
 		NoWait       bool              `json:"no_wait"`
 		Env          map[string]string `json:"env"`
 		Protocol     string            `json:"protocol"`
@@ -66,7 +67,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if verr := d.depthRefusal(cs, "start-agent", parent); verr != nil {
 		return nil, verr
 	}
-	if verr := d.memoryRefusal(cs, "start-agent", p.LowMemory); verr != nil {
+	if verr := d.memoryRefusal(cs, "start-agent", p.LowMemory || p.Force); verr != nil {
 		return nil, verr
 	}
 	if strings.TrimSpace(p.Agent) == "" {
