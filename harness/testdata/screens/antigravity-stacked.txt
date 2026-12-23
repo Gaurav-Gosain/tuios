@@ -1,0 +1,39 @@
+# harness: antigravity
+# want: idle
+# box: empty
+# how: measured on Antigravity CLI 1.6.2 with a 1-line stacked custom statusLine (stack_with_default: true).
+---
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                       auto · Gemini Neon · low
+ BOB demo  ctx 12%
+=====
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 ask_question dialog with a 1-line stacked custom statusLine (stack_with_default: true).
+---
+Question 1/1: Color?
+> 1. Red
+  2. Blue
+  3. Write-in...
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                     auto · Gemini Helium · medium
+ BOB demo  ctx 12%
+=====
+# harness: antigravity
+# want: needs_input
+# how: derived from Antigravity CLI 1.6.2 permission dialog with a 1-line stacked custom statusLine (stack_with_default: true).
+---
+↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                     auto · Gemini Helium · medium
+ BOB demo  ctx 12%
+=====
+# harness: antigravity
+# want: working
+# how: derived from the working capture without the spinner, with a 1-line stacked custom statusLine (stack_with_default: true).
+---
+>
+──────────────────────────────────────────────────────────────────────────────
+esc to cancel                                     auto · Gemini Helium · medium
+ BOB demo  ctx 12%

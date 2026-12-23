@@ -40,7 +40,7 @@ fold_case = true
 lines     = 24
 
 # Dialogs replace the prompt box and end with a key-hint row directly above
-# the "esc to cancel" footer. Some captures hold only the two footer rows, so
+# the "esc to cancel" footer. Some captures hold only the two footer rows. A custom status line can follow them, so
 # the dialog rules read those rows and do not need the question text.
 #
 # herdr rule: permission_prompt. The permission dialog's hint row.
@@ -66,7 +66,7 @@ state    = "needs_input"
 priority = 310
 kind     = "approval"
 message  = "Asks to edit a file."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
 all      = ["navigate", "f full diff"]
 
 [screen.rule.answers]
@@ -106,7 +106,7 @@ state    = "needs_input"
 priority = 295
 kind     = "question"
 message  = "Asks for your answer."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
 all      = ["enter submit", "esc back"]
 
 [screen.rule.answers]
@@ -263,7 +263,7 @@ state = "needs_input"
 priority = 315
 kind = "approval"
 message = "Asks for file creation outside the workspace."
-region = "bottom_non_empty_lines(7)"
+region = "bottom_non_empty_lines(8)"
 all = ["allow creation of this file?", "reason: outside workspace", "navigate", "esc to cancel"]
 
 [screen.rule.answers]
@@ -275,7 +275,7 @@ state = "needs_input"
 priority = 315
 kind = "approval"
 message = "Asks for file access outside the workspace."
-region = "bottom_non_empty_lines(7)"
+region = "bottom_non_empty_lines(8)"
 all = ["allow access to this file?", "reason: outside workspace", "navigate", "esc to cancel"]
 
 [screen.rule.answers]
