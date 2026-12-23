@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -56,14 +57,39 @@ func runRun(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
 		return Usage
 	}
+	return runDoc(fs, fs.Arg(0), src, *noCmd, *allow, *events, false)
+}
+
+// RunApp runs src as the app of the program at file, which Builder made. args
+// are the words after the program name. It returns the exit status.
+func RunApp(file string, src []byte, args []string, sio IO) int {
+	sio.prog = filepath.Base(file)
+	fs := newFlags("app", "[FLAGS]",
+		"Run this app on the whole screen. Press q or esc to quit.\n\n"+
+			"The app asks you before it runs a program, reads a file or opens a page for the\n"+
+			"first time, and shows what it wants to do.", sio)
+	noCmd := fs.Bool("no-commands", false, "show the app, but run none of its commands")
+	allow := fs.Bool("allow-commands", false, "run the commands of an app you trust, without a question")
+	if code, ok := fs.parse(args); !ok {
+		return code
+	}
+	if fs.NArg() > 0 {
+		fs.Usage()
+		return Usage
+	}
+	return runDoc(fs, file, movedFiles(whoIs(file), src), *noCmd, *allow, false, true)
+}
+
+func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, own bool) int {
+	sio := fs.io
 	limits := tml.PersonLimits()
 	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &limits})
 	if err != nil {
 		for _, p := range problems {
 			if p.Line > 0 {
-				fmt.Fprintf(sio.Err, "%s:%d:%d: %s\n", fs.Arg(0), p.Line, p.Col, p.Message)
+				fmt.Fprintf(sio.Err, "%s:%d:%d: %s\n", file, p.Line, p.Col, p.Message)
 			} else {
-				fmt.Fprintf(sio.Err, "%s: %s\n", fs.Arg(0), p.Message)
+				fmt.Fprintf(sio.Err, "%s: %s\n", file, p.Message)
 			}
 		}
 		if len(problems) == 0 {
@@ -82,9 +108,12 @@ func runRun(args []string, sio IO) int {
 		return Usage
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	saved := &appFile{path: fs.Arg(0)}
-	app := &tmlApp{s: s, doc: doc, file: whoIs(fs.Arg(0)), list: saved.list, wake: host.Wake, quiet: *noCmd, all: *allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: readAnswers(answersFile(), whoIs(fs.Arg(0)))}
-	if *events {
+	saved := &appFile{path: file}
+	app := &tmlApp{s: s, doc: doc, file: whoIs(file), list: saved.list, wake: host.Wake, quiet: noCmd, all: allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: readAnswers(answersFile(), whoIs(file))}
+	if own {
+		app.keep = func(was, name string) error { return rememberMove(app.file, was, name) }
+	}
+	if events {
 		app.events = sio.Out
 	}
 	if doc.ID() == loom.AppID {
@@ -163,6 +192,7 @@ type tmlApp struct {
 	marks  *editor.Marks
 	picker *editor.FilePicker
 	pickAt *dataSource
+	keep   func(was, name string) error
 	list   func(dir string) (editor.Folder, error)
 
 	mu      sync.Mutex

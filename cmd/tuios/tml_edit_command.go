@@ -16,7 +16,13 @@ The app is a TML file. The editor saves each change. With no FILE, or a FILE
 that does not exist, the editor asks what you want to make. It then makes a
 new file and never replaces an old one.
 
-The editor never runs the commands of a file. Run your app with tuios tml run.`,
+Make my app writes a program that starts without tuios, beside the TML file. The
+editor starts it to check that it works. It can also write a copy for a friend
+who uses Windows, a Mac or Linux. The first time, it downloads one file from the
+tuios release and checks its checksum.
+
+Building and Try it never run the commands of a file. The finished app asks you
+before it runs a command.`,
 		Example: `  tuios tml edit
   tuios tml edit my-shop.tml
   tuios tml edit --theme day my-shop.tml`,
@@ -27,6 +33,7 @@ The editor never runs the commands of a file. Run your app with tuios tml run.`,
 			}
 			io := cli.Std()
 			io.Out, io.Err = cmd.OutOrStdout(), cmd.ErrOrStderr()
+			io.Builder = newAppBuilder()
 			if code := cli.Main("tuios tml", append([]string{"edit"}, args...), io); code != 0 {
 				return &statusError{code: code}
 			}

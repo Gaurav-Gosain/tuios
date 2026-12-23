@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"tuios.dev/tml"
 	"tuios.dev/ui/cli/editor"
@@ -46,7 +49,11 @@ func (a *tmlApp) moved(name string) {
 		return
 	}
 	was := d.file
-	if err := a.keepFile(was, name); err != nil {
+	keep := a.keepFile
+	if a.keep != nil {
+		keep = a.keep
+	}
+	if err := keep(was, name); err != nil {
 		a.s.Say("This works until you close the app. The app does not remember the new place.")
 	}
 	for i, o := range a.data {
@@ -82,4 +89,47 @@ func (a *tmlApp) keepFile(was, name string) error {
 		return err
 	}
 	return f.write("", src)
+}
+
+type move struct{ App, From, To string }
+
+func movesFile() string { return filepath.Join(filepath.Dir(answersFile()), "tml-moved") }
+
+func rememberMove(app, was, name string) error {
+	if app == "" || answersFile() == "" {
+		return errors.New("the app has no file")
+	}
+	line, err := json.Marshal(move{app, was, name})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(movesFile()), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(movesFile(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(line, '\n'))
+	return errors.Join(err, f.Close())
+}
+
+func movedFiles(app string, src []byte) []byte {
+	if app == "" || answersFile() == "" {
+		return src
+	}
+	b, err := os.ReadFile(movesFile())
+	if err != nil {
+		return src
+	}
+	for line := range strings.Lines(string(b)) {
+		var m move
+		if json.Unmarshal([]byte(line), &m) != nil || m.App != app {
+			continue
+		}
+		if to, err := editor.MoveFile(src, m.From, m.To); err == nil {
+			src = to
+		}
+	}
+	return src
 }

@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"tuios.dev/cell"
+	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/kit"
@@ -22,6 +23,8 @@ const (
 	notAllowed = "You did not allow this program"
 	notRead    = "You did not allow this file"
 	askPause   = 400 * time.Millisecond
+
+	questionStart = "This app wants to "
 )
 
 type wanted struct{ key, text string }
@@ -105,6 +108,36 @@ func allowCommand(file, cmd string) {
 		return
 	}
 	readAnswers(answersFile(), who).add(commandKey([]string{"sh", "-c", cmd}))
+}
+
+func shareAnswers(from, to string, src []byte) {
+	doc, _, err := tml.Check(src, nil)
+	if err != nil || whoIs(from) == "" {
+		return
+	}
+	was, now := readAnswers(answersFile(), whoIs(from)), readAnswers(answersFile(), whoIs(to))
+	give := func(cmd string) {
+		if key := commandKey([]string{"sh", "-c", cmd}); was.has(key) {
+			now.add(key)
+		}
+	}
+	doc.Walk(func(n *tml.Node, _ string) bool {
+		if n.Type == "data" {
+			give(n.AttrString("cmd"))
+		}
+		for _, a := range n.Attrs {
+			if !strings.HasPrefix(a.Name, "on-") {
+				continue
+			}
+			acts, _ := tml.ParseActions(a.Value.Text())
+			for _, act := range acts {
+				if act.Name == "run" {
+					give(act.Literal(1))
+				}
+			}
+		}
+		return true
+	})
 }
 
 func commandKey(argv []string) string {
@@ -219,16 +252,16 @@ func (a *tmlApp) want(q *question) {
 func (q *question) words() (title, about, yes string) {
 	switch q.kind {
 	case "file":
-		title, about, yes = "This app wants to read a file", "It shows the rows of this file.", "Read it"
+		title, about, yes = questionStart+"read a file", "It shows the rows of this file.", "Read it"
 		if len(q.items) > 1 {
-			title, about, yes = "This app wants to read "+strconv.Itoa(len(q.items))+" files", "It shows the rows of these files.", "Read them"
+			title, about, yes = questionStart+"read "+strconv.Itoa(len(q.items))+" files", "It shows the rows of these files.", "Read them"
 		}
 	case "page":
-		title, about, yes = "This app wants to open a web page", "It opens in your browser. Check the address.", "Open it"
+		title, about, yes = questionStart+"open a web page", "It opens in your browser. Check the address.", "Open it"
 	default:
-		title, about, yes = "This app wants to run a program", "A program can read and change your files. Say yes only if you trust this app.", "Run it"
+		title, about, yes = questionStart+"run a program", "A program can read and change your files. Say yes only if you trust this app.", "Run it"
 		if len(q.items) > 1 {
-			title, yes = "This app wants to run "+strconv.Itoa(len(q.items))+" programs", "Run them"
+			title, yes = questionStart+"run "+strconv.Itoa(len(q.items))+" programs", "Run them"
 		}
 	}
 	return title, about, yes

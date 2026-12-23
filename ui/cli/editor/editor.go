@@ -30,10 +30,9 @@ type Options struct {
 	// Save writes the document after each change. title is the name of the
 	// app, for a host that has no file name yet. Nil saves nothing.
 	Save func(title string, src []byte) error
-	// Make turns the document into an app and returns a line that says where
-	// it is. The editor shows the button only when Make is set. It runs on
-	// its own goroutine, and Wake must be set with it.
-	Make func(title string, src []byte) (string, error)
+	// Make turns the document into a finished app. The editor shows the
+	// button "Make my app" only when Make is set.
+	Make Maker
 	// Wake asks the host to call Update with an empty event soon. It must be
 	// safe to call from any goroutine.
 	Wake func()
@@ -157,7 +156,6 @@ type Editor struct {
 	bad     bool
 	saved   bool
 	quit    bool
-	making  bool
 
 	sizing *sizing
 	size   int
@@ -224,6 +222,10 @@ func (e *Editor) load(src []byte) error {
 	e.focus, e.hot = onCanvas, -1
 	return nil
 }
+
+// Tell shows a line at the bottom until the next key or click. bad gives it
+// the colour of an error.
+func (e *Editor) Tell(line string, bad bool) { e.note, e.bad = line, bad }
 
 // Source returns the document, or nil on the page of ideas.
 func (e *Editor) Source() []byte {
@@ -376,9 +378,7 @@ func (e *Editor) pasting() bool {
 }
 
 func (e *Editor) hush() {
-	if !e.making {
-		e.note, e.bad = "", false
-	}
+	e.note, e.bad = "", false
 }
 
 func (e *Editor) key(ev ui.Event) {
@@ -840,6 +840,10 @@ func (e *Editor) mouse(m ui.Mouse) {
 		e.effects(res)
 		return
 	}
+	if a, ok := e.side.(*makeApp); ok {
+		a.mouse(m)
+		return
+	}
 	switch m.Action {
 	case ui.Wheel:
 		e.wheel(m)
@@ -1117,25 +1121,6 @@ func (e *Editor) dragTo(x, y int) {
 		return
 	}
 	d.slot, d.ok = e.sc.slotAt(x-e.canvas.X, y-e.canvas.Y, d.ptr, e.isCard(d.tile, d.ptr))
-}
-
-func (e *Editor) make() {
-	if e.making {
-		return
-	}
-	e.making, e.note, e.bad = true, "Making your app", false
-	title, src := e.title(), e.doc.Source()
-	go func() {
-		s, err := e.opt.Make(title, src)
-		e.later(func() {
-			e.making = false
-			if err != nil {
-				e.fail(err)
-				return
-			}
-			e.note, e.bad = s, false
-		})
-	}()
 }
 
 func (e *Editor) render(w, h int) *cell.Buffer {

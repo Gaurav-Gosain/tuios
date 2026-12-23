@@ -84,6 +84,14 @@ func (e *Editor) Draw(f *ui.Frame) {
 		return
 	}
 	e.drawTop()
+	if m, ok := e.side.(*makeApp); ok {
+		m.acts = m.acts[:0]
+		e.watch(f.Now)
+		m.drawPane()
+		e.drawHints()
+		e.drawSide()
+		return
+	}
 	if e.geo.list.W > 0 && e.side == nil {
 		e.drawList()
 	}

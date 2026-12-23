@@ -9,6 +9,7 @@ package term
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"image/color"
 	"os"
@@ -343,6 +344,12 @@ func (h *Host) Wake() {
 	case h.posted <- ui.Event{}:
 	default:
 	}
+}
+
+// Copy puts text on the clipboard of the terminal. Call it from the function
+// that Run calls.
+func (h *Host) Copy(text string) {
+	_, _ = h.screen.Write([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\x07"))
 }
 
 // Close gives the terminal back: it erases an inline frame unless Keep is

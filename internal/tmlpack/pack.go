@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"os"
 
 	"tuios.dev/tml"
 )
@@ -19,6 +20,20 @@ const (
 )
 
 var damaged = errors.New("the embedded design is missing or damaged. Rebuild the app with tuios tml build")
+
+// ReadFile is Read for the program at path.
+func ReadFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return Read(f, info.Size())
+}
 
 // Read verifies the footer and the design before the runner parses the file.
 func Read(r io.ReaderAt, size int64) ([]byte, error) {

@@ -30,7 +30,9 @@ const (
 type IO struct {
 	In       io.Reader
 	Out, Err io.Writer
-	prog     string
+	// Builder lets the editor make a finished app. Nil hides that button.
+	Builder Builder
+	prog    string
 }
 
 // Std is the process's standard input, output and error.

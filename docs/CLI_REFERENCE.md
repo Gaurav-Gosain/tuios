@@ -7459,10 +7459,15 @@ tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64
 ./dashboard --no-commands
 ```
 
+The app asks you before it runs a command, reads a file or opens a page for the first time.
+It asks again when the command changes.
 The app lists data commands and run actions with `--commands`.
-A run action can use values that change while the app runs.
-Review each expression before you use `--allow-commands`.
-Only start programs from sources you trust.
+Use `--no-commands` to look at an app without its commands.
+Use `--allow-commands` only for an app that you trust. It runs each command without a question.
+
+In `tml edit`, **Make my app** builds the app for this computer, starts it and checks that it shows your page.
+**Save a copy** makes a ZIP file for a person who uses Windows, a Mac with an Apple chip, or Linux.
+A copy has no file names and no commands. Its numbers are samples, unless you choose **My own**.
 
 `tml export` writes Go source to a new or empty directory.
 Run `go build` there. The app embeds `design.tml`.

@@ -42,6 +42,9 @@ func (e *Editor) closeSide() {
 }
 
 func (e *Editor) checkSide() {
+	if _, ok := e.side.(*makeApp); ok && e.mode == building {
+		return
+	}
 	if s := e.side; s != nil && (e.mode != building || e.sel == "" || content(e.doc.Root(), e.sel) != s.part()) {
 		e.closeSide()
 	}

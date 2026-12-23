@@ -11,11 +11,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"tuios.dev/tml/rows"
 	"tuios.dev/ui"
 	"tuios.dev/ui/cli/editor"
+	"tuios.dev/ui/cli/term"
 )
 
 var errChangedOutside = errors.New("Another program changed the file. Your last change is not saved. Leave and open it again.")
@@ -47,29 +49,46 @@ func runEdit(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s edit: %v\n", sio.prog, err)
 		return Usage
 	}
-	var wake func()
-	e, err := editor.New(editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Allow: func(cmd string) { allowCommand(save.path, cmd) }, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
-		if wake != nil {
-			wake()
-		}
-	}})
+	var host atomic.Pointer[term.Host]
+	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Theme: *theme,
+		Allow:   func(cmd string) { allowCommand(save.path, cmd) },
+		Command: func() string { return startWith(sio.prog, "run", save.path) },
+		Wake: func() {
+			if h := host.Load(); h != nil {
+				h.Wake()
+			}
+		}}
+	var made *maker
+	if sio.Builder != nil {
+		made = &maker{b: sio.Builder, app: save, host: &host}
+		opt.Make = made
+	}
+	e, err := editor.New(opt)
 	if err != nil {
 		fmt.Fprintf(sio.Err, "%s edit: %s: %v\n", sio.prog, save.path, err)
 		return Usage
 	}
-	host, code, ok := fs.open(0)
-	if !ok {
-		return code
-	}
-	wake = host.Wake
-	err = host.Run(e.Draw, func(ev ui.Event) bool {
-		e.Update(ev)
-		return e.Done()
-	})
-	host.Close()
-	if err != nil {
-		fmt.Fprintf(sio.Err, "%s edit: %v\n", sio.prog, err)
-		return No
+	for {
+		h, code, ok := fs.open(0)
+		if !ok {
+			return code
+		}
+		host.Store(h)
+		err = h.Run(e.Draw, func(ev ui.Event) bool {
+			e.Update(ev)
+			return e.Done() || made != nil && made.opening
+		})
+		h.Close()
+		if err != nil {
+			fmt.Fprintf(sio.Err, "%s edit: %v\n", sio.prog, err)
+			return No
+		}
+		if made == nil || !made.opening || e.Done() {
+			break
+		}
+		if err := made.run(sio); err != nil {
+			e.Tell("Your app closed with an error: "+err.Error(), true)
+		}
 	}
 	if save.last != nil {
 		fmt.Fprintf(sio.Err, "Your app is saved in %s\n\nTo start it, type:\n  %s\n\nTo change it, type:\n  %s\n",

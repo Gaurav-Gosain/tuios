@@ -59,8 +59,8 @@ func newTMLBuildCommand() *cobra.Command {
 This command downloads a runner from the tuios release and checks its checksum.
 Use --runner with a trusted local runner to build offline.
 
-Run the app with --commands to list its commands. Use --no-commands to preview it.
-Use --allow-commands only if you trust the design.`,
+The app asks you before it runs a command for the first time. Run it with --commands
+to list its commands, or with --no-commands to look at it without them.`,
 		Example: `  tuios tml build dashboard.tml -o dashboard
   tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64`,
 		Args: cobra.ExactArgs(1),

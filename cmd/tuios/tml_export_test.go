@@ -15,6 +15,9 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/charmbracelet/x/xpty"
+	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/cli/editor"
 	"tuios.dev/vt"
 )
 
@@ -84,8 +87,25 @@ func TestTMLBuildRunner(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), "echo ready") || !strings.Contains(string(out), "['echo', state.x]") {
 		t.Fatalf("list commands: %v\n%s", err, out)
 	}
-	if out, err := exec.Command(app).CombinedOutput(); err == nil || !bytes.Contains(out, []byte("--allow-commands")) {
-		t.Fatalf("did not request permission: %v\n%s", err, out)
+	made := &appBuilder{runners: map[string][]byte{}, beside: runner, fetch: func(context.Context, string, string) ([]byte, error) { return os.ReadFile(runner) }}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	view := startApp(t, made, dir, commands)
+	view.until(t, "This app wants to run a program")
+	view.Close()
+
+	view = startApp(t, made, dir, exportExample)
+	view.until(t, "All services are ready")
+	x, y := view.find("Save")
+	view.Mouse(ui.Mouse{X: x, Y: y, Button: ui.Left, Action: ui.Press})
+	view.Mouse(ui.Mouse{X: x, Y: y, Button: ui.Left, Action: ui.Release})
+	for start := time.Now(); !view.Ended(); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("a click on Save does not close the app")
+		}
+	}
+	if _, err := made.Build([]byte(exportExample), "windows"); runtime.GOOS != "windows" && err == nil {
+		t.Fatal("built a Windows app from the runner of this computer")
 	}
 	if runtime.GOOS == "linux" {
 		// macOS rejects a damaged signature before the runner gets control.
@@ -101,6 +121,55 @@ func TestTMLBuildRunner(t *testing.T) {
 			t.Fatalf("cut file: %v\n%s", err, out)
 		}
 	}
+}
+
+type startedApp struct{ *appView }
+
+func startApp(t *testing.T, b *appBuilder, dir, doc string) startedApp {
+	t.Helper()
+	program, err := b.Build([]byte(doc), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(dir, "made")
+	_ = os.Remove(app)
+	if err := os.WriteFile(app, program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !b.Ours(app) || b.Ours("tml_make.go") {
+		t.Fatal("cannot tell a made app from another file")
+	}
+	run, err := b.Start(app, editor.Order{Cols: 80, Rows: 24}, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(run.Close)
+	return startedApp{run.(*appView)}
+}
+
+func (a startedApp) lines() []string {
+	b := cell.NewBuffer(80, 24, cell.NewTable())
+	a.Draw(b, cell.Rect{W: 80, H: 24})
+	return strings.Split(b.String(), "\n")
+}
+
+func (a startedApp) find(s string) (x, y int) {
+	for y, line := range a.lines() {
+		if before, _, ok := strings.Cut(line, s); ok {
+			return ui.Width(before), y
+		}
+	}
+	return -1, -1
+}
+
+func (a startedApp) until(t *testing.T, want string) {
+	t.Helper()
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(10 * time.Millisecond) {
+		if x, _ := a.find(want); x >= 0 {
+			return
+		}
+	}
+	t.Fatalf("no %q:\n%s", want, strings.Join(a.lines(), "\n"))
 }
 
 func compareTMLFrame(t *testing.T, app string) {

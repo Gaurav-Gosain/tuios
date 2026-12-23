@@ -37,11 +37,11 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 		return cli.Usage
 	}
 	if *list {
-		commands(os.Stdout, doc)
+		Commands(os.Stdout, doc)
 		return cli.OK
 	}
 	if !*allow && !*quiet && tml.HasCommands(doc) {
-		commands(os.Stderr, doc)
+		Commands(os.Stderr, doc)
 		fmt.Fprintln(os.Stderr, "This design requests commands. Use --no-commands to preview it. Use --allow-commands only if you trust it.")
 		return cli.Usage
 	}
@@ -60,9 +60,9 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 	return status
 }
 
-// A run argument can depend on state or user input. Show its whole expression
+// Commands lists the commands of doc. A run argument can depend on state or user input. Show its whole expression
 // without evaluating it. Quote control characters to keep each entry on one line.
-func commands(w io.Writer, doc *tml.Node) {
+func Commands(w io.Writer, doc *tml.Node) {
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
 			fmt.Fprintf(w, "data %q\n", n.AttrString("cmd"))
