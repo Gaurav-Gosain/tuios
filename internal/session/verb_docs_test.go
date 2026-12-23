@@ -129,8 +129,8 @@ func TestVerbDocsMatchTheRegistry(t *testing.T) {
 				t.Errorf("verb %s has no doc in %s", name, file)
 				continue
 			}
-			checkFieldNames(t, file, name, "parameter", verbs[name].parsedParams(), doc.Params)
-			checkFieldNames(t, file, name, "result field", verbs[name].parsedReturns(), doc.Returns)
+			checkFieldNames(t, file, name, "parameter", verbs[name].params, doc.Params)
+			checkFieldNames(t, file, name, "result field", verbs[name].returns, doc.Returns)
 		}
 		for _, name := range slices.Sorted(maps.Keys(docs)) {
 			if _, ok := verbs[name]; !ok {
@@ -180,22 +180,5 @@ func TestSingleVerbMatchesFullCatalog(t *testing.T) {
 		if got := describeVerb(want.Verb, entry); !reflect.DeepEqual(got, want) {
 			t.Errorf("the single entry for %q differs from the full catalog", want.Verb)
 		}
-		for _, p := range want.Params {
-			if !entry.hasParam(p.Name) {
-				t.Errorf("%s rejects its parameter %q", want.Verb, p.Name)
-			}
-		}
-	}
-}
-
-func TestRequiredNullableVerbParam(t *testing.T) {
-	const spec = "*?name:string;?count:int=1"
-	for _, p := range parseVerbParams(spec) {
-		if !specHasParam(spec, p.Name) {
-			t.Errorf("the name check rejected %q", p.Name)
-		}
-	}
-	if specHasParam(spec, "?name") {
-		t.Fatal("the name check accepted a modifier as part of the name")
 	}
 }

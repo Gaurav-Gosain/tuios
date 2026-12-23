@@ -45,7 +45,7 @@ func TestUnknownParamIsRefused(t *testing.T) {
 // scrollback/ansi and wait-for source) when the check went in.
 func TestDeclaredParamsAreAllAccepted(t *testing.T) {
 	for name, entry := range verbRegistry() {
-		for _, p := range entry.parsedParams() {
+		for _, p := range entry.params {
 			if verr := checkParamNames(name, entry, json.RawMessage(`{"`+p.Name+`":null}`)); verr != nil {
 				t.Errorf("verb %s refuses its own declared parameter %s: %v", name, p.Name, verr)
 			}
@@ -58,9 +58,8 @@ func TestDeclaredParamsAreAllAccepted(t *testing.T) {
 // with no description, or a parameter with no description or type, is a verb
 // that can only be used by reading the source.
 func TestEveryVerbIsDocumentedWellEnoughToCall(t *testing.T) {
-	docs := verbDocTexts()
 	for name, entry := range verbRegistry() {
-		doc := describeVerbWith(name, entry, docs[name])
+		doc := describeVerb(name, entry)
 		if strings.TrimSpace(doc.Description) == "" {
 			t.Errorf("verb %s has no description", name)
 		}
@@ -74,7 +73,7 @@ func TestEveryVerbIsDocumentedWellEnoughToCall(t *testing.T) {
 				}
 			}
 		}
-		if len(doc.Returns) == 0 {
+		if len(entry.returns) == 0 {
 			switch name {
 			case "hello", "list-verbs", "unsubscribe", "subscribe", "list-sessions",
 				"session-info", "list-windows", "close-window", "resize", "kill-session",
