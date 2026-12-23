@@ -52,14 +52,23 @@ replace tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 => ./sketch
 
 replace tuios.dev/loom v0.2.3-0.20261222181801-0e819797406c => ./loom
 
-replace tuios.dev/ui v0.0.0-20261222181718-3150114df1ab => ./ui
+replace (
+	tuios.dev/ui v0.0.0-20261222181718-3150114df1ab => ./ui
+	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34 => ./ui
+)
 
 replace tuios.dev/ui/chart v0.0.0-20261222181750-1d2ec3dacb21 => ./ui/chart
 
 replace tuios.dev/ui/cli v0.0.0-20261222181840-533085cc2565 => ./ui/cli
 
-replace tuios.dev/vt v0.3.4-0.20261222211819-71c456de766b => ./vt
+replace (
+	tuios.dev/vt v0.3.4-0.20261222211819-71c456de766b => ./vt
+	tuios.dev/vt v0.3.4-0.20261223072100-f1072306b932 => ./vt
+)
 
 replace tuios.dev/trp v0.0.0-20261223001110-fec000638166 => ./trp
 
-replace tuios.dev/harness v0.0.0-20261223031242-cf8967baef82 => ./harness
+replace (
+	tuios.dev/harness v0.0.0-20261223031242-cf8967baef82 => ./harness
+	tuios.dev/harness v0.0.0-20261223072108-ac8bdbbe0fe9 => ./harness
+)

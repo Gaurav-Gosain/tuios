@@ -22,5 +22,5 @@ tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 h1:ggXF6ealmbI0+DTxmQ9Xhqn+9
 tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8/go.mod h1:dXK9Ub+gNzizctHzuXyVBnqJuWJmDrv/QKjy2K8szto=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 h1:aq/ZRx/PzWg2yjZf5LcUjyq4LpnY6Mjb8QCzvsbapwE=
 tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/ui v0.0.0-20261222181718-3150114df1ab h1:6qAcpj8UlRDMb2YXrA4QVeiAkEl0UpAPJYzsM8BlcoU=
-tuios.dev/ui v0.0.0-20261222181718-3150114df1ab/go.mod h1:w5IBPg0p/RSh8RCCRbS8mdhN63gN8FAQCtLsdaghAEE=
+tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34 h1:TU5GRV83zZSZjswg+agyEm31lkno/m6O3k2Vp+Fg2cg=
+tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34/go.mod h1:w5IBPg0p/RSh8RCCRbS8mdhN63gN8FAQCtLsdaghAEE=
