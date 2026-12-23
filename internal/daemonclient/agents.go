@@ -5,8 +5,25 @@ import (
 	"slices"
 )
 
+// AgentParent is the direct parent as resolved by list-agents.
+type AgentParent struct {
+	PaneRef
+	Gone bool `json:"gone"`
+}
+
+// LinkLead names the pane that started a worker over a machine link.
+// An unpinned machine name is a claim. Neither field grants any rights.
+type LinkLead struct {
+	Machine string `json:"machine"`
+	Window  string `json:"window"`
+	Pinned  bool   `json:"pinned"`
+}
+
 // Agent is one row of list-agents.
 type Agent struct {
+	Parent         *AgentParent   `json:"parent,omitempty"`
+	StartedBy      *PaneRef       `json:"started_by,omitempty"`
+	LinkLead       *LinkLead      `json:"link_lead,omitempty"`
 	Window         string         `json:"window_id"`
 	Session        string         `json:"session"`
 	Name           string         `json:"name"`
@@ -109,18 +126,21 @@ func (r HostReport) LoadKnown() bool {
 
 // Message is one agent message as read-agent-messages gives it.
 type Message struct {
-	ID       int64  `json:"id"`
-	From     string `json:"from"`
-	FromName string `json:"from_label"`
-	To       string `json:"to"`
-	ToName   string `json:"to_label"`
-	Subject  string `json:"subject"`
-	Text     string `json:"text"`
-	Thread   int64  `json:"thread_id"`
-	SentAt   int64  `json:"sent_at"`
-	Unread   bool   `json:"was_unread"`
-	Session  string `json:"session"`
-	Held     bool   `json:"held"`
+	OriginLink string `json:"origin_link,omitempty"`
+	OriginPane string `json:"origin_pane,omitempty"`
+	ReadAt     int64  `json:"read_at,omitempty"`
+	ID         int64  `json:"id"`
+	From       string `json:"from"`
+	FromName   string `json:"from_label"`
+	To         string `json:"to"`
+	ToName     string `json:"to_label"`
+	Subject    string `json:"subject"`
+	Text       string `json:"text"`
+	Thread     int64  `json:"thread_id"`
+	SentAt     int64  `json:"sent_at"`
+	Unread     bool   `json:"was_unread"`
+	Session    string `json:"session"`
+	Held       bool   `json:"held"`
 }
 
 // Agents lists the agent panes of every session.
@@ -128,7 +148,7 @@ func (r *Remote) Agents() ([]Agent, error) {
 	var out struct {
 		Agents []Agent `json:"agents"`
 	}
-	err := r.Call("list-agents", map[string]any{"all": true}, &out)
+	err := r.Call("list-agents", map[string]any{"all": true, "all_sessions": true}, &out)
 	return out.Agents, err
 }
 

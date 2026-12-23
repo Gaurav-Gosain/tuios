@@ -488,7 +488,7 @@ func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
 			mono(cmd)
 		}
 	case it.Kind == dc.AttentionApproval && heldItem(it):
-		if v.held != nil && len(v.held.Target) > len(cmd) {
+		if v.held != nil && (len(v.held.Target) > len(cmd) || a.reviewingWorker(r)) {
 			cmd = v.held.Target
 		}
 		mono(cmd)

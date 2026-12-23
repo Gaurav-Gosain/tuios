@@ -232,7 +232,7 @@ func (a *App) quickAnswers(c *ui.Context, s *Style, r Row, v *askView, armed, wi
 	}
 	reject := func() { pill("deny", "Reject", btnSecondary, func() { a.deny(r) }) }
 	first := func() {
-		if !appui.Answerable(r.Item) || reviewFirst(r.Item) {
+		if !appui.Answerable(r.Item) || reviewFirst(r.Item) || a.reviewingWorker(r) {
 			pill("review", "Review", btnPrimary, func() { a.review(r) })
 			return
 		}
@@ -413,6 +413,14 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 		a.readAsk(c, r, v)
 	}
 	armed, swapped := a.surface(c, "sheet", askSig(r))
+	worker := a.reviewingWorker(r)
+	// The Inbox summary can end in the middle of a command.
+	wantCommand := worker && appui.Answerable(r.Item)
+	commandReady := v.held != nil && v.held.RequestID == r.Item.RequestID && strings.TrimSpace(v.held.Target) != ""
+	if worker {
+		m := a.machineOf(r.Machine)
+		armed = armed && m != nil && m.State.Fresh() && m.State.Err == "" && (!wantCommand || commandReady)
+	}
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		scrim := ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim)
@@ -442,6 +450,11 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			ui.Row(c).Gap(12).Padding(16, 24, 12, 24).AlignItems(ui.Center).Shrink(0).Children(func() {
 				s.Tile(c, r.Harness(), 28, nil, s.Sheet)
 				ui.Column(c).Grow(1).Basis(0).Children(func() {
+					if worker {
+						s.Txt(c, r.Name(), s.Type.RowName, s.Text).Wrap()
+						s.Txt(c, r.Machine, s.Type.Meta, s.Text2).Wrap()
+						return
+					}
 					s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
 					parts := []string{onWord(r.Session(), r.Machine)}
 					if hn := harnessName(r.Harness()); hn != "" {
@@ -476,6 +489,9 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			ui.Column(c.Key("foot")).Gap(12).Padding(14, 24, 0, 24).Shrink(0).Children(func() {
 				if asks {
 					a.askState(c, s, r, v, swapped)
+					if wantCommand && v.held != nil && !commandReady {
+						s.Txt(c, "The command is unavailable. Check the pane.", s.Type.Meta, s.Need).Wrap()
+					}
 					a.askRow(c, s, r, v, armed, sw-48)
 				} else if r.Window() != "" && r.Item != nil && r.Item.Host == "" {
 					if s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {

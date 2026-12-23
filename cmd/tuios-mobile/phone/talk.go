@@ -20,6 +20,7 @@ type talk struct {
 	list    ui.ListState
 	open    map[string]bool
 	queue   queueState
+	mail    workerMail
 	reading readingState
 	rail    messageRail
 
@@ -125,6 +126,7 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 				t.reading = readingState{}
 			}
 			t.rail.rows = nil
+			t.mail.byReply = nil
 			if before != "" {
 				t.rail.older = false
 				t.conv.TakeOlder(p)
@@ -236,6 +238,14 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	}
 	t.reading.update(t.list.AtEnd())
 	a.talkHeader(c, s, r, row, alone, &t.reading)
+	var workers AgentList
+	if ag != nil {
+		workers = a.workers(r)
+	}
+	a.followMail(c, t, m, workers)
+	if workers.Count() > 0 {
+		a.workerBar(c, s, r, workers)
+	}
 	_, _, bottom, _ := c.SafeArea()
 	typing := bottom >= keyboardAtLeast
 	up := m != nil && m.Up()
@@ -646,6 +656,9 @@ func (a *App) block(c *ui.Context, s *Style, t *talk, b *appui.Block) {
 	case appui.BlockPrompt:
 		a.promptBlock(c, s, b.Entry)
 	case appui.BlockProse:
+		if updates := t.mail.byReply[b.Key]; len(updates) > 0 {
+			a.updateFold(c, s, t, "updates-"+b.Key, updates)
+		}
 		a.markdown(c, s, b.Entry.Text)
 		if b.Entry.Truncated {
 			s.Txt(c, "The rest is in the terminal.", s.Type.Meta, s.Text3).Margin(6, 0, 0, 0)

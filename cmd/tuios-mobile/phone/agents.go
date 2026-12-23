@@ -125,6 +125,13 @@ func (a *App) agents(c *ui.Context, s *Style) {
 				a.noAgents(c, s)
 			}
 			shown := a.shownTalk()
+			if leads := a.takeLeads(&l); len(leads) > 0 {
+				s.Section(c.Key("leads"), "Leads", len(leads))
+				for i, r := range leads {
+					sel := shown != nil && shown.key() == talkRoute(r).key()
+					a.agentRow(c, s, r, appui.GroupOf(*r.Agent, r.Item), sel, i == len(leads)-1, false)
+				}
+			}
 			for g, rows := range l {
 				if len(rows) == 0 {
 					continue
@@ -132,7 +139,7 @@ func (a *App) agents(c *ui.Context, s *Style) {
 				s.Section(c.Key(groupNames[g]), groupNames[g], len(rows))
 				at := slices.IndexFunc(rows, func(r Row) bool { return shown != nil && shown.key() == talkRoute(r).key() })
 				for i, r := range rows {
-					a.agentRow(c, s, r, appui.Group(g), i == at, i == len(rows)-1 || i+1 == at)
+					a.agentRow(c, s, r, appui.Group(g), i == at, i == len(rows)-1 || i+1 == at, false)
 				}
 			}
 			a.downMachines(c, s)
@@ -170,12 +177,22 @@ func (a *App) downMachines(c *ui.Context, s *Style) {
 	}
 }
 
-func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last bool) {
-	el := ui.Row(c.Key("agent-"+talkRoute(r).key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label(r.Name() + ", " + groupNames[g]).Children(func() {
+func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last, worker bool) {
+	review := worker && waitsForAnswer(r.Item)
+	label := r.Name() + ", " + groupNames[g]
+	if worker {
+		label = "Open conversation with " + r.Name() + " on " + r.Machine
+	}
+	el := ui.Row(c.Key("agent-"+talkRoute(r).key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label(label).Children(func() {
 		s.Tile(c, r.Harness(), appui.PhoneTile, s.groupDot(r, g), s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+				name := s.Txt(c, r.Name(), s.Type.RowName, s.Text).Grow(1).Basis(0)
+				if worker {
+					name.Wrap()
+				} else {
+					name.SingleLine().Ellipsis("...")
+				}
 				if age := Age(a.now(), r.Since, false); age != "" {
 					s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 				}
@@ -183,9 +200,18 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last 
 			if task := r.Task(); task != "" {
 				s.Txt(c, task, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
 			}
-			s.Txt(c, meta(r.Session(), r.Machine), s.Type.Meta, s.Text3).SingleLine().Ellipsis("...")
+			line := meta(r.Session(), r.Machine)
+			if worker && r.Agent.LinkLead != nil && !r.Agent.LinkLead.Pinned {
+				line += " · Unverified link"
+			}
+			sub := s.Txt(c, line, s.Type.Meta, s.Text3)
+			if worker {
+				sub.Wrap()
+			} else {
+				sub.SingleLine().Ellipsis("...")
+			}
 			ui.Box(c).Height(12)
-			if !sel && !last {
+			if !sel && !last && !review {
 				s.Hairline(c, 0)
 			}
 		})
@@ -196,14 +222,29 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last 
 			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
 		}
 	}
+	if review {
+		ui.Row(c.Key("review-"+r.Key())).Margin(0, 0, 12, 40).Children(func() {
+			if s.Pill(c, "Review request", btnSecondary, 48).Clicked() {
+				a.review(r)
+			}
+		})
+		if !last {
+			s.Hairline(c, 40)
+		}
+	}
 	if el.Clicked() {
+		if worker {
+			a.Back()
+			a.Open(talkRoute(r), false)
+			return
+		}
 		if g == groupTerminals {
 			a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), "")
 			return
 		}
 		a.openTalk(talkRoute(r))
 	}
-	if (el.LongPressed() || el.RightClicked()) && r.Item != nil {
+	if !worker && (el.LongPressed() || el.RightClicked()) && r.Item != nil {
 		a.sheet = &r
 	}
 }
@@ -269,6 +310,9 @@ func (a *App) shownTalk() *Route {
 		return nil
 	}
 	if len(a.stack) > 0 {
+		if r := a.top(); r.Kind == routeTalk {
+			return r
+		}
 		if r := a.stack[0]; r.Kind == routeTalk {
 			return &r
 		}
@@ -279,7 +323,15 @@ func (a *App) shownTalk() *Route {
 			return r
 		}
 	}
-	if r := BuildAgents(a.snap.Machines, a.filter, a.query).First(); r != nil {
+	l := BuildAgents(a.snap.Machines, a.filter, a.query)
+	if leads := a.takeLeads(&l); len(leads) > 0 {
+		if len(leads) > 1 {
+			return nil
+		}
+		t := talkRoute(leads[0])
+		return &t
+	}
+	if r := l.First(); r != nil {
 		t := talkRoute(*r)
 		return &t
 	}
@@ -288,7 +340,7 @@ func (a *App) shownTalk() *Route {
 
 func (a *App) overTalk() bool {
 	n := len(a.stack)
-	if n > 1 && slices.Contains([]routeKind{routeThread, routeCheckpoints, routeCheckpoint, routeReview}, a.stack[n-1].Kind) {
+	if n > 1 && slices.Contains([]routeKind{routeTalk, routeThread, routeCheckpoints, routeCheckpoint, routeReview}, a.stack[n-1].Kind) {
 		return true
 	}
 	return n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-1].key() == a.stack[n-2].key()

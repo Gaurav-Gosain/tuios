@@ -54,6 +54,7 @@ const (
 	routeCheckpoint
 	routeTalk
 	routeReview
+	routeWorkers
 )
 
 // Route is a screen on the stack over a tab.
@@ -204,6 +205,8 @@ type App struct {
 	find          *findState
 	ask           *askState
 	talks         map[string]*talk
+	reports       map[paneID]AgentList
+	roster        workerCache
 	lastTalk      *Route
 	prose         *markdown.Options
 	proseDark     bool
@@ -461,6 +464,8 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.snap = a.B.Snapshot()
+	a.reports = nil
+	a.rememberWorkers()
 	lastFocus := a.stageFocus
 	a.holdTerm()
 	if a.typeNext != "" {
@@ -740,6 +745,8 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.sessionScreen(c, s, r, alone)
 	case routeThread:
 		a.threadScreen(c, s, r, alone)
+	case routeWorkers:
+		a.workerScreen(c, s, r)
 	case routeTalk:
 		a.talkScreen(c, s, r, alone)
 	case routePair:

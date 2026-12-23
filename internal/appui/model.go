@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -23,6 +24,8 @@ type State struct {
 	Up bool
 	// Read is the Opened that the lists were last read after. See Fresh.
 	Read uint64
+	// Refreshed is the time of the last successful list refresh.
+	Refreshed time.Time
 	// Err is the last error of a refresh, empty after one that worked.
 	Err string
 	// Opened marks when the event stream opened last, and Grown when the
@@ -101,6 +104,7 @@ func (m *Model) Refresh() error {
 	} else {
 		m.st.Agents, m.st.Items, m.st.Sessions, m.st.Hosts, m.st.Local, m.st.Err = agents, items, sessions, hosts, local, ""
 		m.st.Read = opened
+		m.st.Refreshed = time.Now()
 	}
 	m.mu.Unlock()
 	m.changed()
