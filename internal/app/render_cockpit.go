@@ -2246,12 +2246,20 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	if pill < right {
 		facts = pill - 2
 	}
-	hx := c.text(x, y, facts, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
-	if harness != "" {
-		hx = c.text(hx, y, facts, ckSeg{t: ansi.Truncate("   "+harness, max(facts-hx, 0), "…"), fg: pal.FgDim})
+	nameRoom := facts - x
+	if hw := ansi.StringWidth(harness); hw > 0 && nameRoom >= hw+6 {
+		gap := min(3, max(1, nameRoom-hw-5))
+		harness = strings.Repeat(" ", gap) + harness
+		nameRoom -= hw + gap
+	} else {
+		harness = ""
 	}
-	if model := ckMeta(e, "model"); model != "" {
-		hx = c.text(hx, y, facts, ckSeg{t: " · " + model, fg: pal.FgMute})
+	hx := c.text(x, y, facts, ckSeg{t: ckTrunc(name, nameRoom), fg: pal.Fg, attrs: ckBold})
+	if harness != "" {
+		hx = c.text(hx, y, facts, ckSeg{t: harness, fg: pal.FgDim})
+	}
+	if model := ckMeta(e, "model"); model != "" && facts-hx >= 6 {
+		hx = c.text(hx, y, facts, ckSeg{t: " · " + ckTrunc(model, facts-hx-3), fg: pal.FgMute})
 	}
 	m.drawSettleButton(c, l, r, hx, pill, y, top)
 	var groups [][]ckSeg
@@ -2599,6 +2607,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	st.ck.cardRoom = max(y1-y0-base-2, 0)
 	var detail, inset []string
+	var planDetail func(int) []string
 	plain := it.Kind == session.AttentionApproval && st.approvals.answer.reason == nil && inboxShowsWhole(it)
 	cut := false
 	if plain {
@@ -2621,7 +2630,11 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			inset = append(inset[:3], chromekit.Ellipsis())
 		}
 	} else if fn, ok := m.inboxDetailExtra(it); ok {
-		detail = fn(inner + 2)
+		if it.Kind == session.AttentionPlan && held && !m.InboxReasonOpen() {
+			planDetail = fn
+		} else {
+			detail = fn(inner + 2)
+		}
 	} else if it.Kind == session.AttentionAsk && it.RequestID != "" {
 		detail = inboxAskDetail(it, inner+2)
 	} else if held {
@@ -2645,6 +2658,11 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	type btn struct{ key, label, action string }
 	var btns []btn
+	buttonRoom := w - 5
+	namedButton := func(key, prefix, name, suffix, action string) btn {
+		room := buttonRoom - ansi.StringWidth(key+prefix+suffix) - 4
+		return btn{key, prefix + session.AgentName(name, min(room, 24)) + suffix, action}
+	}
 	qopts := m.inboxQuestionOptions(it)
 	pk := m.inboxPanePrompt(it)
 	if directMenu(pk) {
@@ -2715,7 +2733,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		if it.Kind == session.AttentionPlan {
 			labels = [4]string{"Approve", "Approve, accept edits", "Keep planning", "Keep planning, say why"}
 		} else if len(it.AlwaysScope) > 0 {
-			labels[1] = "Always for " + ckTrunc(ckRuleWords(it.AlwaysScope[0]), 20)
+			labels[1] = "Always for " + ckTrunc(ckRuleWords(it.AlwaysScope[0]), min(20, buttonRoom-16))
 		}
 		for i, d := range [3]string{session.ApprovalOnce, session.ApprovalAlways, session.ApprovalDeny} {
 			if !slices.Contains(inboxOptions(it), d) {
@@ -2749,19 +2767,19 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if trusts {
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxAllow, "a"), "Trust this folder", "a"})
 		if m.inboxOffersRepoTrust(it) {
-			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxTrustRepo, "E"), "Trust all work folders of " + ckTrunc(printableTitle(it.TrustOffer.Name), 24), "trust-repo"})
+			btns = append(btns, namedButton(m.inboxKeyOr(config.ActionInboxTrustRepo, "E"), "Trust all work folders of ", it.TrustOffer.Name, "", "trust-repo"))
 		}
 	}
 	if (len(btns) == 0 || trusts) && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
-		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + session.QuotedAgentName(it.LeadOffer, 24) + " answer these", "let-lead"})
+		btns = append(btns, namedButton(m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let “", it.LeadOffer, "” answer these", "let-lead"))
 	}
 	if one != "" {
 		if len(btns) == 0 {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane to answer", "go"})
 		}
-		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + session.QuotedAgentName(one, 24) + " answer this one", "let-lead"})
+		btns = append(btns, namedButton(m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let “", one, "” answer this one", "let-lead"))
 	}
-	wraps := directMenu(pk) || one != "" || len(r.batch) > 0
+	wraps := len(btns) > 1
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
 	}
@@ -2771,12 +2789,16 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		used := 0
 		for _, b := range btns {
 			width := widthOf(b)
-			if used > 0 && used+width > w-5 {
+			if used > 0 && used+width > buttonRoom {
 				buttonHeight++
 				used = 0
 			}
 			used += width + 2
 		}
+	}
+	if planDetail != nil && !directMenu(pk) && !asked {
+		st.ck.cardRoom = max(y1-y0-base-buttonHeight, 0)
+		detail = planDetail(inner + 2)
 	}
 	size := func() int {
 		h := base + len(detail)
@@ -2816,7 +2838,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 		h = size()
 	}
-	if base == 3 && h < y1-y0 {
+	if h < y1-y0 && (base == 3 || len(btns) > 0) {
 		h++
 	}
 	st.ck.cutKey = ""
@@ -2858,7 +2880,6 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if base == 1 || y1-cy < h {
 		ty, by = cy, cy+1
 	}
-	tx := c.text(x+3, ty, x+w-2, ckSeg{t: g + " ", fg: gInk}, ckSeg{t: title, fg: pal.Fg, attrs: ckBold})
 	when := " waits " + units.Waited(it.Since, now)
 	if !held {
 		when = sepWord() + units.Waited(it.Since, now)
@@ -2873,32 +2894,30 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if len(r.batch) > 0 {
 		name = endedTitle(r.batch)
 	}
-	who := ckSeg{t: "   " + name + when, fg: pal.FgMute}
-	room := x + w - 17 - tx
-	if it.Kind == session.AttentionResume && ckWidth(who) > room {
-		who.t = "   " + name
-		if ckWidth(who) > room {
-			who.t = ckTrunc(who.t, max(room, 0))
-		}
-		if len(r.batch) > 0 {
-			who.t = ""
-		}
-	}
-	if !inboxDaemonNotice(it) || ckWidth(who) <= room {
-		c.text(tx, ty, x+w-14, who)
-	}
+	headerEnd := x + w - 2
 	if inboxRisky(it) || len(it.RiskyFlags) > 0 && len(r.batch) == 0 {
-		c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
+		headerEnd = c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
 	} else if !answerable && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		cross := "×"
 		if chromekit.UseASCII() {
 			cross = "x"
 		}
 		key := m.inboxKeyOr(config.ActionInboxDismiss, "d")
-		dx := c.textR(x+w-2, ty, ckSeg{t: key, fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: " dismiss ", fg: pal.FgMute},
+		headerEnd = c.textR(x+w-2, ty, ckSeg{t: key, fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: " dismiss ", fg: pal.FgMute},
 			ckSeg{t: " " + cross + " ", fg: pal.Fg, bg: l.cursor, attrs: ckBold})
 		c.mark(pal, x+w-5, ty, 3, 1, ckOn)
-		st.ck.hits = append(st.ck.hits, ckHit{x0: dx, y0: top + ty, x1: x + w - 2, y1: top + ty + 1, kind: ckHitAction, action: "dismiss"})
+		st.ck.hits = append(st.ck.hits, ckHit{x0: headerEnd, y0: top + ty, x1: x + w - 2, y1: top + ty + 1, kind: ckHitAction, action: "dismiss"})
+	}
+	tx := c.text(x+3, ty, headerEnd-1, ckSeg{t: g + " ", fg: gInk}, ckSeg{t: title, fg: pal.Fg, attrs: ckBold})
+	if room := headerEnd - tx - 4; room >= 3 {
+		who := name + when
+		if ansi.StringWidth(who) > room {
+			who = ckTrunc(name, room)
+			if len(r.batch) > 0 || inboxDaemonNotice(it) {
+				who = ""
+			}
+		}
+		c.text(tx+3, ty, headerEnd-1, ckSeg{t: who, fg: pal.FgMute})
 	}
 	yy := by
 	for i, s := range inset {
@@ -2971,7 +2990,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 				bx = x + 3
 				x0 = bx
 			}
-			bx = c.text(bx, yy+1, 0, ckSeg{t: " " + b.key + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
+			bx = c.text(bx, yy+1, x+w-2, ckSeg{t: " " + b.key + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
 				ckSeg{t: " " + b.label + " ", fg: chromekit.Readable(labelInk, labelBg), bg: labelBg})
 			c.mark(pal, x0, yy+1, bx-x0, 1, ckOn)
 			st.ck.hits = append(st.ck.hits, ckHit{x0: x0, y0: top + yy + 1, x1: bx, y1: top + yy + 2, kind: ckHitAction, action: b.action})

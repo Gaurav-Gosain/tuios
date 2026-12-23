@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"tuios.dev/cellstr"
 )
 
 const endedShown = 9
@@ -105,17 +106,10 @@ func (m *OS) resumeRowWords(it session.AttentionItem) string {
 }
 
 func (m *OS) endedDetail(batch []session.AttentionItem, width int) []string {
-	wide := 0
-	for _, it := range batch[:min(len(batch), endedShown)] {
-		wide = max(wide, min(ckWidth(ckSeg{t: inboxWho(it)}), 20))
-	}
-	var out []string
-	low := false
-	for i, it := range batch {
-		low = low || it.WaitsFor == "memory"
-		if i >= endedShown {
-			continue
-		}
+	shown := batch[:min(len(batch), endedShown)]
+	var reasons [endedShown]string
+	wide, reasonWidth := 0, 0
+	for i, it := range shown {
 		words := m.resumeRowWords(it)
 		if words == "" {
 			words = endedShort(it.Ended)
@@ -123,13 +117,20 @@ func (m *OS) endedDetail(batch []session.AttentionItem, width int) []string {
 				words += ". Approvals off"
 			}
 		}
-		name := ckTrunc(inboxWho(it), 20)
-		out = append(out, "  "+ckTrunc(strconv.Itoa(i+1)+"  "+name+strings.Repeat(" ", max(wide-ckWidth(ckSeg{t: name}), 0))+"  "+words, width))
+		reasons[i] = words
+		reasonWidth = max(reasonWidth, ckWidth(ckSeg{t: words}))
+		wide = max(wide, ckWidth(ckSeg{t: inboxWho(it)}))
+	}
+	wide = min(wide, 20, max(6, width-5-reasonWidth))
+	var out []string
+	for i, it := range shown {
+		name := cellstr.CutMiddle(inboxWho(it), wide, chromekit.Ellipsis())
+		out = append(out, "  "+ckTrunc(strconv.Itoa(i+1)+"  "+ckPad(name, wide)+"  "+reasons[i], width))
 	}
 	if n := len(batch) - endedShown; n > 0 {
 		out = append(out, "     "+strconv.Itoa(n)+" more"+chromekit.Ellipsis())
 	}
-	if low {
+	if slices.ContainsFunc(batch, func(it session.AttentionItem) bool { return it.WaitsFor == "memory" }) {
 		out = append(out, "")
 		for _, l := range wrapPlain("Memory is low. tuios resumes them when memory is free.", width) {
 			out = append(out, "  "+l)
