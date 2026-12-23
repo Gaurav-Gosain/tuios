@@ -100,7 +100,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `full_screen` | From `clear-history`: a full-screen program uses the pane. Nothing was cleared. Wait for the program to exit. |
 | `no_row_ids` | From `pane-history`: the pane's emulator gives its history rows no ids. Nothing was read. Read the history with `capture-pane`. |
 | `confirm_required` | A write by selector, or a `ship-push` or `ship-pr`. The hint lists the panes, or what would be sent, and a token. Check them, then call again with the token. |
-| `no_transcript`, `unsupported_harness` | From `agent-transcript`: the pane is not joined to a transcript, or its harness keeps none this daemon reads. Read the pane with `capture-pane`. |
+| `no_transcript`, `unsupported_harness` | From `agent-transcript`: the pane is not joined to a transcript, or its harness keeps none this daemon reads. From `read-agent`: there is no conversation it can read yet. Read the pane with `capture-pane`. |
 | `protocol_mismatch` | The caller's protocol version is outside what this daemon accepts. Use a matching tuios. |
 | `unknown_host` | No host by that name. Names are matched exactly and never guessed. |
 | `host_unreachable` | The host is not answering: its link is down or does not answer. Nothing was queued except mail. `tuios hosts` says why. |

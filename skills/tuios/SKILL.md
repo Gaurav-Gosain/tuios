@@ -37,6 +37,7 @@ command. It opens the window manager.
 | I want to | Run |
 | --- | --- |
 | See the agents and their states | `tuios list-agents -s "$TUIOS_SESSION"` |
+| Read the last answer of an agent, whole | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours |
 | See every pane | `tuios list-windows -s "$TUIOS_SESSION"` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |
 | Run a command in a shell pane, and get its exit code | `tuios run -s "$TUIOS_SESSION" -w build --timeout 600000 -- make test` |
