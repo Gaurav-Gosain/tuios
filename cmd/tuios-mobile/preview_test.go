@@ -139,7 +139,8 @@ func TestThePageNameStaysTheSame(t *testing.T) {
 		}
 		return string(k)
 	}
-	if secret("a", 1) != secret("a", 1) || secret("a", 1) == secret("a", 2) || secret("a", 11) == secret("a1", 1) {
+	first, again := secret("a", 1), secret("a", 1)
+	if first != again || first == secret("a", 2) || secret("a", 11) == secret("a1", 1) {
 		t.Error("the secrets of the servers are not their own")
 	}
 }
