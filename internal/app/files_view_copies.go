@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -336,7 +337,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 		if ry >= y+rows {
 			break
 		}
-		m.drawFilesCopyGroup(c, pal, g, gi, ry, w, barX, barW, top)
+		m.drawFilesCopyGroup(c, pal, g, gi, ry, w, barW, top)
 		ry++
 		if r := g.relay(); r != nil && ry < y+rows {
 			host := printableTitle(r.Host)
@@ -360,7 +361,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 	}
 }
 
-func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barX, barW, top int) {
+func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barW, top int) {
 	e := &m.explorer
 	state := g.state()
 	glyph, ink := filesStateGlyph(state, pal)
@@ -398,14 +399,19 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 	var tail []ckSeg
 	switch state {
 	case "running":
-		t := units.Bytes(done) + " of " + units.Bytes(size)
+		percent := strconv.Itoa(int(pct)) + "%"
+		speed := ""
 		if rate > 0 {
-			t += "  " + units.Bytes(int64(rate)) + "/s"
+			speed = "  " + units.Bytes(int64(rate)) + "/s"
 		}
+		detail := "  " + units.Bytes(done) + " of " + units.Bytes(size) + speed
 		if left > 0 {
-			t += " · " + units.Duration(left) + " left"
+			detail += " · " + units.Duration(left) + " left"
 		}
-		tail = []ckSeg{{t: strconv.Itoa(int(pct)) + "%", fg: pal.AccentBright, attrs: ckBold}, {t: "  " + t, fg: pal.FgDim}}
+		if right-ansi.StringWidth(percent+detail)-barW < 30 {
+			detail = speed
+		}
+		tail = []ckSeg{{t: percent, fg: pal.AccentBright, attrs: ckBold}, {t: detail, fg: pal.FgDim}}
 	case "paused":
 		tail = []ckSeg{{t: strconv.Itoa(int(pct)) + "%", fg: pal.Warning}, {t: "  paused", fg: pal.FgDim}}
 	case "asks":
@@ -435,18 +441,53 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 		if state == "paused" {
 			barInk = pal.Warning
 		}
-		bx := min(barX, right-barW)
+		barW = min(barW, max(4, right-24))
+		bx := right - barW
 		filesBar(c, pal, bx, y, barW, pct, barInk)
 		right = bx - 2
 	}
+	if right <= 3 {
+		return
+	}
 	x := c.text(1, y, right, ckSeg{t: glyph + " ", fg: ink})
+	src := printableTitle(m.filesShortOn(srcHost, srcDir))
+	dst := printableTitle(m.filesShortOn(dstHost, dstDir))
 	route := []ckSeg{
-		{t: transferPlaceShort(srcHost), fg: pal.Fg, attrs: ckBold}, {t: ":" + m.filesShortOn(srcHost, srcDir), fg: pal.FgDim},
-		{t: "  " + transferArrow() + "  ", fg: pal.FgMute},
-		{t: transferPlaceShort(dstHost), fg: pal.Fg, attrs: ckBold}, {t: ":" + m.filesShortOn(dstHost, dstDir), fg: pal.FgDim},
+		{t: transferPlaceShort(srcHost), fg: pal.Fg, attrs: ckBold}, {fg: pal.FgDim},
+		{t: " " + transferArrow() + " ", fg: pal.FgMute},
+		{t: transferPlaceShort(dstHost), fg: pal.Fg, attrs: ckBold}, {fg: pal.FgDim},
+	}
+	room := right - x - ckWidth(route...)
+	if room < ansi.StringWidth(path.Base(src))+2 {
+		route = []ckSeg{{t: filesCopyPath(src, right-x), fg: pal.Fg}}
+	} else {
+		srcW := room - 1
+		if room >= ansi.StringWidth(path.Base(src))+ansi.StringWidth(path.Base(dst))+4 {
+			srcW = max(ansi.StringWidth(path.Base(src))+1, min(room/2-1, room-3-ansi.StringWidth(path.Base(dst))))
+			route[4].t = ":" + filesCopyPath(dst, room-2-min(srcW, ansi.StringWidth(src)))
+		}
+		route[1].t = ":" + filesCopyPath(src, srcW)
 	}
 	end := c.text(x, y, right, route...)
 	e.copyHits = append(e.copyHits, filesCopyHit{y: top + y, x0: 0, x1: end, what: "open", group: gi})
+}
+
+func filesCopyPath(s string, width int) string {
+	full := ansi.StringWidth(s)
+	if full <= width {
+		return s
+	}
+	dots := chromekit.Ellipsis()
+	keep := width - ansi.StringWidth(dots)
+	if keep <= 0 {
+		return ansi.Truncate(dots, width, "")
+	}
+	head := min(keep/2, max(0, keep-ansi.StringWidth(path.Base(s))-1))
+	tail := ansi.TruncateLeft(s, full-keep+head, "")
+	if ansi.StringWidth(tail) > keep {
+		tail = ansi.TruncateLeft(s, full-keep+1, "")
+	}
+	return ansi.Truncate(s, keep-ansi.StringWidth(tail), "") + dots + tail
 }
 
 func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
@@ -461,12 +502,19 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.Tra
 		state, nameInk = "queued", pal.FgDim
 	}
 	glyph, ink := filesStateGlyph(state, pal)
-	c.text(4, y, barX-20, ckSeg{t: glyph + " ", fg: ink}, ckSeg{t: printableTitle(r.Name), fg: nameInk})
+
 	size := units.Bytes(r.Size)
 	if r.State == "running" || r.State == "paused" {
 		size = units.Bytes(r.Done) + " of " + units.Bytes(r.Size)
 	}
-	c.textR(barX-3, y, ckSeg{t: size, fg: pal.FgMute})
+	end := barX - 2
+	if end-ansi.StringWidth(size) >= 18 {
+		end = c.textR(end, y, ckSeg{t: size, fg: pal.FgMute}) - 2
+	}
+	x := c.text(4, y, end, ckSeg{t: glyph + " ", fg: ink})
+	if x < end {
+		c.text(x, y, end, ckSeg{t: filesCopyPath(printableTitle(r.Name), end-x), fg: nameInk})
+	}
 	switch r.State {
 	case "done":
 		t := "done"
