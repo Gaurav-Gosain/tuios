@@ -155,7 +155,7 @@ func StartedAt(pid int) (time.Time, bool) {
 	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &uptime); err != nil {
 		return time.Time{}, false
 	}
-	const tick = time.Second / 100 // Linux USER_HZ
+	const tick = time.Second / 100
 	return now.Add(time.Duration(ticks)*tick - time.Duration(uptime.Nano())), true
 }
 

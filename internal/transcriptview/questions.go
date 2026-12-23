@@ -280,7 +280,6 @@ func (t *turnReader) add(e *Entry, first bool) {
 		}
 	case KindInterrupt:
 		if t.start != nil {
-			// A system turn can be canceled before it produces any text.
 			t.work(e)
 		}
 		if t.open(e) {

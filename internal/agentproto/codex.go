@@ -114,8 +114,6 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 	c.mu.Lock()
 	c.turn, c.result = res.Turn.ID, ch
 	c.completed = make(map[string]bool)
-	// The connection reads ahead of Call. Replay in wire order once we know
-	// the turn ID, without holding the lock while sending events to the pane.
 	for len(c.early) > 0 {
 		early := c.early
 		c.early = []codexNotification{}

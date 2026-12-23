@@ -203,7 +203,6 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 		t.AskedAt = turns[i].AskedAt
 		turns[i] = t
 	} else {
-		// An end can arrive without its prompt, even after another conversation starts.
 		if t.End == "" {
 			h.current = t.Conversation
 		}

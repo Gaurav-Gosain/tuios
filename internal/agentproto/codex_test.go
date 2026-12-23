@@ -291,7 +291,6 @@ func TestCodexRecordedAnswer(t *testing.T) {
 				done <- res
 			}()
 			start := p.expect("turn/start")
-			// The reader can see the whole burst before Prompt sees the turn ID.
 			for _, item := range items {
 				p.line(item)
 			}

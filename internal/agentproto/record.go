@@ -35,7 +35,6 @@ type finalMessage struct {
 	progress bool
 }
 
-// add records the whole message and returns just the text still to display.
 func (m *finalMessage) add(t Text) string {
 	if t.clearsOther(m.id) {
 		return ""
