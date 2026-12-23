@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -283,6 +284,14 @@ func TestFailedRevokeDoesNotRestoreOldGrant(t *testing.T) {
 	f.d.readAccess(false)
 	if f.holds(window, GrantWrite) {
 		t.Fatal("the older access list restored a revoked grant")
+	}
+	s.allowed.wait()
+	if err := os.Remove(s.path + ".allowed"); err != nil {
+		t.Fatal(err)
+	}
+	f.d.readAccess(false)
+	if f.holds(window, GrantWrite) {
+		t.Fatal("a missing file restored an unverified grant")
 	}
 }
 

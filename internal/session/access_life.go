@@ -520,7 +520,7 @@ func (d *Daemon) readAccess(adopted bool) {
 		return
 	}
 	for _, r := range saved {
-		if r != nil && r.State == AccessAllowed && allowed != nil && !allowed[r.ID] {
+		if r != nil && r.State == AccessAllowed && (r.Guarded || allowed != nil) && !allowed[r.ID] {
 			continue
 		}
 		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {

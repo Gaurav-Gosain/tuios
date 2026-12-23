@@ -87,6 +87,7 @@ type AccessEntry struct {
 }
 
 type accessRecord struct {
+	Guarded bool              `json:"guarded,omitempty"`
 	ID      string            `json:"id"`
 	State   string            `json:"state"`
 	Kind    string            `json:"kind"`
@@ -271,16 +272,17 @@ func (s *accessStore) saveLocked() {
 	if s.path == "" {
 		return
 	}
+	ids := make(map[string]bool)
+	for _, r := range s.records {
+		if r.State == AccessAllowed {
+			r.Guarded = true
+			ids[r.ID] = true
+		}
+	}
 	data, err := jsonx.Marshal(s.records)
 	if err != nil {
 		LogError("Failed to save the access list: %v", err)
 		return
-	}
-	ids := make(map[string]bool)
-	for _, r := range s.records {
-		if r.State == AccessAllowed {
-			ids[r.ID] = true
-		}
 	}
 	s.allowed.save(s.path+".allowed", mustJSON(ids))
 	s.file.save(s.path, data)
