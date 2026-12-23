@@ -43,6 +43,7 @@ func TestPicturesStayWithDraft(t *testing.T) {
 	click(t, r.tt, "Add pictures")
 	until(t, r.tt, "two pictures", func() bool { _, ok := r.tt.Access("Remove picture 2"); return ok })
 	click(t, r.tt, "Remove picture 1")
+	until(t, r.tt, "the removal did not finish", func() bool { return len(r.a.mediaFor(*r.a.top()).images) == 1 })
 	r.tt.SetSize(1280, 800)
 	frames(r.tt)
 	r.pass(time.Second)
@@ -140,5 +141,43 @@ func TestPicturesCheckAgainBeforeUpload(t *testing.T) {
 	until(t, r.tt, "restored draft", func() bool { return m.check != nil && m.check.why != "" })
 	if *d != "Original text" || len(m.images) != 1 || !r.b.read(func() bool { return r.b.sends == 0 })() {
 		t.Fatal("revoked access lost a draft or sent a picture")
+	}
+}
+
+func TestPictureSaveDoesNotBlockTyping(t *testing.T) {
+	r := safeApp(t, 390, 844)
+	pic := samplePicture(t, 1)
+	r.a.Hooks.Pick = func(int) ([][]byte, error) { return [][]byte{pic}, nil }
+	r.b.changes = allowPictures
+	d := r.openReader(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	r.a.out.keep = func([]byte) error {
+		close(started)
+		select {
+		case <-release:
+			return nil
+		case <-time.After(3 * time.Second):
+			return errors.New("save blocked the view")
+		}
+	}
+	click(t, r.tt, "Add pictures")
+	until(t, r.tt, "save did not start", func() bool {
+		select {
+		case <-started:
+			return true
+		default:
+			return false
+		}
+	})
+	click(t, r.tt, "Message reader")
+	r.tt.Type("Keep typing")
+	frames(r.tt)
+	if *d != "Keep typing" || len(r.a.out.records()) != 0 {
+		t.Fatal("the draft changed before the write finished")
+	}
+	close(release)
+	until(t, r.tt, "no thumbnail", func() bool { _, ok := r.tt.Access("Remove picture 1"); return ok })
+	if len(r.a.out.records()) != 1 || *d != "Keep typing" {
+		t.Fatal("the draft did not survive the save")
 	}
 }

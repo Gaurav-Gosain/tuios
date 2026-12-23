@@ -62,6 +62,7 @@ var errNotKept = errors.New("the message is not in the list any more")
 
 type outbox struct {
 	mu   sync.Mutex
+	view sync.Mutex
 	list []Unsent
 	keep func([]byte) error
 }
@@ -78,16 +79,22 @@ func (o *outbox) load(data []byte) {
 			list[i].State = sendUnsure
 		}
 	}
-	o.list = list
+	o.publish(list)
 }
 
 func (o *outbox) all() []Unsent {
 	return slices.DeleteFunc(o.records(), func(u Unsent) bool { return u.State == sendDraft })
 }
 
+func (o *outbox) publish(list []Unsent) {
+	o.view.Lock()
+	o.list = list
+	o.view.Unlock()
+}
+
 func (o *outbox) records() []Unsent {
-	o.mu.Lock()
-	defer o.mu.Unlock()
+	o.view.Lock()
+	defer o.view.Unlock()
 	return slices.Clone(o.list)
 }
 
@@ -101,7 +108,7 @@ func (o *outbox) store(list []Unsent) error {
 			return err
 		}
 	}
-	o.list = list
+	o.publish(list)
 	return nil
 }
 
@@ -139,7 +146,7 @@ func (o *outbox) sent(id string) {
 	defer o.mu.Unlock()
 	list := slices.DeleteFunc(slices.Clone(o.list), func(u Unsent) bool { return u.ID == id })
 	if o.store(list) != nil {
-		o.list = list
+		o.publish(list)
 	}
 }
 

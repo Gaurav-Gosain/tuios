@@ -42,25 +42,45 @@ func (m *promptMedia) load(u Unsent) {
 
 func (a *App) savePictures(r Route, m *promptMedia, images [][]byte) {
 	u := Unsent{ID: m.id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, Images: images, State: sendDraft}
-	var err error
-	switch {
-	case m.id == "":
-		u.ID = "phone-" + rand.Text()
-		err = a.out.add(u)
-	case len(images) == 0:
-		if _, ok := a.out.take(m.id); !ok {
-			err = errNotKept
+	m.busy = "Saving pictures…"
+	go func() {
+		var err error
+		switch {
+		case u.ID == "":
+			u.ID = "phone-" + rand.Text()
+			err = a.out.add(u)
+		case len(images) == 0:
+			if _, ok := a.out.take(u.ID); !ok {
+				err = errNotKept
+			}
+			u = Unsent{}
+		default:
+			err = a.out.change(u.ID, func(old *Unsent) { *old = u })
 		}
-		u = Unsent{}
-	default:
-		err = a.out.change(m.id, func(old *Unsent) { *old = u })
-	}
-	if err != nil {
-		m.notice = "The device cannot save this change. Free some space and try again."
-		return
-	}
-	m.load(u)
-	a.draftsDue = true
+		a.pending <- func() {
+			m.busy = ""
+			if err != nil {
+				m.notice = "The device cannot save this change. Free some space and try again."
+				return
+			}
+			m.load(u)
+			a.draftsDue = true
+		}
+		a.redraw()
+	}()
+}
+
+func (a *App) thumbnails(m *promptMedia) {
+	m.busy = "Loading pictures…"
+	images := m.images
+	go func() {
+		thumbs := make([]*ui.Bitmap, len(images))
+		for i, data := range images {
+			thumbs[i], _ = ui.DecodeBitmapScaled(data, 160)
+		}
+		a.pending <- func() { m.thumbs, m.busy = thumbs, "" }
+		a.redraw()
+	}()
 }
 
 func (a *App) editPictures(r Route, u Unsent) {
@@ -195,14 +215,11 @@ func (a *App) pictureStatus(r Route, ag *dc.Agent, m *promptMedia) string {
 }
 
 func (a *App) mediaRows(c *ui.Context, s *Style, r Route, ag *dc.Agent, m *promptMedia, d *string) bool {
+	if len(m.images) > 0 && m.thumbs == nil && m.busy == "" {
+		a.thumbnails(m)
+	}
 	can := m.busy == "" && !m.consent
-	if len(m.images) > 0 {
-		if m.thumbs == nil {
-			for _, data := range m.images {
-				bm, _ := ui.DecodeBitmapScaled(data, 160)
-				m.thumbs = append(m.thumbs, bm)
-			}
-		}
+	if len(m.thumbs) > 0 {
 		remove := -1
 		ui.ScrollHorizontal(c.Key("pictures")).Height(68).Shrink(0).Margin(8, 12, 0, 12).Gap(8).Children(func() {
 			for i, bm := range m.thumbs {
