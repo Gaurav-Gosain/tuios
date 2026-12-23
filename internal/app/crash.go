@@ -272,6 +272,8 @@ func (r *CrashReport) shortBody() string {
 	return b.String()
 }
 
+var crashWriter = make(chan struct{}, 1)
+
 // WriteCrashLog writes a report to a timestamped file in the crash log
 // directory and records the path on the report. It returns the path, or "" when
 // the write failed.
@@ -286,9 +288,6 @@ func WriteCrashLog(report *CrashReport) string {
 		return ""
 	}
 	dir := CrashLogDir()
-	if err := os.MkdirAll(dir, 0750); err != nil {
-		return ""
-	}
 
 	filename := fmt.Sprintf("crash-%s.log", report.When.Format("2006-01-02_15-04-05"))
 	path := filepath.Join(dir, filename)
@@ -304,11 +303,29 @@ func WriteCrashLog(report *CrashReport) string {
 	b.WriteString("\n---\nReport this at:\n")
 	b.WriteString("https://github.com/" + release.Repo + "/issues/new\n")
 
-	if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
+	select {
+	case crashWriter <- struct{}{}:
+	default:
 		return ""
 	}
-	report.LogPath = path
-	return path
+	done := make(chan error, 1)
+	go func() {
+		err := os.MkdirAll(dir, 0750)
+		if err == nil {
+			err = os.WriteFile(path, []byte(b.String()), 0600)
+		}
+		<-crashWriter
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			report.LogPath = path
+			return path
+		}
+	case <-time.After(time.Second):
+	}
+	return ""
 }
 
 func (m *OS) crashFacts(where string) (facts []CrashFact) {
