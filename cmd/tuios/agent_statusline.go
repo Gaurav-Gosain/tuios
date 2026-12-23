@@ -57,15 +57,12 @@ func newAgentStatusLineCommand() *cobra.Command {
 model, context use and cost it names to the tuios pane it runs in, as agent
 metadata (model, context, cost) for the rail, the Inbox and the peek.
 
-This is what the status line tuios integration install claude-code --statusline
-or antigravity --statusline writes runs. Claude Code and Antigravity CLI run it
-with a JSON object on stdin each time the conversation changes. The opencode
-plugin runs it for opencode and Kilo with the assistant message's model and cost.
+Claude Code and Antigravity CLI send JSON on stdin when the conversation
+changes. Use tuios integration install with --statusline to enable this feed.
+The opencode plugin reports the model and cost for opencode and Kilo.
 
-It prints nothing of its own, so a Claude Code status line of only this is
-empty. --then runs your own status line command with the same stdin and
-prints its output unchanged, exiting with its status. That is how a status
-line of your own is kept.
+This command prints nothing by default. Use --then to run your own command
+with the same input. tuios returns its output and exit status.
 
 Every field is optional: a field the payload does not have is not written.
 The pane is found from --window, then TUIOS_PANE_ID, then the process's

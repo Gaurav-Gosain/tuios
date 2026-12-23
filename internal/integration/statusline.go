@@ -79,8 +79,8 @@ func (v StatusLineValues) Empty() bool {
 // Claude Code and Antigravity CLI: model.display_name, else model.id;
 // context_window.used_percentage; the context's tokens, the input side of
 // context_window.current_usage (the sum used_percentage is computed from);
-// context_window.context_window_size; cost.total_cost_usd; session_id (or
-// conversation_id). opencode and Kilo (from tuios's own plugin): modelID,
+// context_window.context_window_size; cost.total_cost_usd; session_id (Antigravity CLI also
+// accepts conversation_id). opencode and Kilo (from tuios's own plugin): modelID,
 // cost, session_id.
 func ParseStatusLine(harness string, payload []byte) (StatusLineValues, error) {
 	id, ok := Canonical(harness)
@@ -97,7 +97,10 @@ func ParseStatusLine(harness string, payload []byte) (StatusLineValues, error) {
 	}
 	p := fields(payloadMap)
 	var v StatusLineValues
-	v.Session = p.first("session_id", "conversation_id")
+	v.Session = p.str("session_id")
+	if id == Antigravity && v.Session == "" {
+		v.Session = p.str("conversation_id")
+	}
 	switch id {
 	case ClaudeCode, Antigravity:
 		m := p.obj("model")
@@ -433,7 +436,7 @@ func renderIfChanged(root *orderedObject, have []byte) ([]byte, error) {
 func (t *Target) InstallStatusLine(env Env, tuios, then string) (Result, error) {
 	res := Result{Harness: t.ID, Path: t.StatusLinePath(env)}
 	if !t.SupportsStatusLine() {
-		return res, errfmt.Errorf("%s has no status line command tuios can feed from. Only Claude Code and Antigravity CLI do", t.Name)
+		return res, errfmt.Errorf("%s does not support this feed. Use --statusline with Claude Code or Antigravity CLI", t.Name)
 	}
 	dir := t.statusLineDir(env)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {

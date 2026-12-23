@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -81,6 +82,12 @@ func TestParseStatusLine(t *testing.T) {
 			harness: "agy",
 			payload: `{"conversation_id":"conv-1","model":{"id":"Gemini Neon (High)"},"context_window":{"used_percentage":62.4,"context_window_size":1048576}}`,
 			want:    StatusLineValues{Model: "Gemini Neon (High)", Context: "62%", ContextWindow: "1048576", Session: "conv-1"},
+		},
+		{
+			name:    "Claude ignores unrelated conversation IDs",
+			harness: "claude",
+			payload: `{"conversation_id":"other"}`,
+			want:    StatusLineValues{},
 		},
 		{
 			name:    "opencode plugin",
@@ -197,10 +204,6 @@ func TestStatusLineRefusesUserSlot(t *testing.T) {
 	}
 }
 
-// TestAntigravityStatusLineRoundTrip writes to ~/.gemini/antigravity-cli/settings.json
-// (separate from hooks.json in ~/.gemini/config), keeps stack_with_default=true
-// when installing without --then so agy's default footer stays visible, and
-// restores or removes the slot cleanly on uninstall.
 func TestAntigravityStatusLineRoundTrip(t *testing.T) {
 	env := testEnv(t)
 	tg := mustTarget(t, "antigravity")
@@ -208,6 +211,9 @@ func TestAntigravityStatusLineRoundTrip(t *testing.T) {
 		t.Fatal("antigravity should support statusLine")
 	}
 	settingsPath := tg.StatusLinePath(env)
+	if settingsPath != filepath.Join(env.Home, ".gemini", "antigravity-cli", "settings.json") || settingsPath == tg.Path(env) {
+		t.Fatalf("unexpected Antigravity settings path: %s", settingsPath)
+	}
 	writeFile(t, settingsPath, `{"agentMode": "auto"}`+"\n")
 
 	res, err := tg.InstallStatusLine(env, "tuios", "")

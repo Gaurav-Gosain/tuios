@@ -4399,9 +4399,9 @@ not instructions.
 
 ### The status line feed
 
-Claude Code and Antigravity CLI each run one status line command, with a JSON
-payload on stdin each time the conversation changes. `--statusline` points it
-at tuios:
+Claude Code and Antigravity CLI run one status line command when the
+conversation changes. They send JSON on stdin. Choose the command for
+your harness. Use `--then` to keep your own status line.
 
 ```sh
 tuios integration install claude-code --statusline
@@ -4410,25 +4410,25 @@ tuios integration install antigravity --statusline
 tuios integration install antigravity --statusline --then '~/.gemini/statusline.sh'
 ```
 
-For Claude Code it writes `statusLine` in the same `settings.json` as the hooks.
-For Antigravity CLI it writes `statusLine` in `~/.gemini/antigravity-cli/settings.json`
-(separate from `~/.gemini/config/hooks.json`), and sets `stack_with_default: true`
-when installing without `--then` so Antigravity's default footer stays visible.
-The wrapper writes
-`model` (from `model.display_name`, else `model.id`), `context` (from
-`context_window.used_percentage`), `context_tokens` and `context_window` (see
-[Context size](#context-size)) and `cost` (from `cost.total_cost_usd`) to
-the pane's metadata, and prints nothing of its own, so the harness's custom
-status line is empty unless it chains.
+For Claude Code, tuios writes `statusLine` in the same `settings.json` as the hooks.
+For Antigravity CLI, tuios writes `statusLine` in `~/.gemini/antigravity-cli/settings.json`.
+The hooks stay in `~/.gemini/config/hooks.json`. A new feed without `--then`
+sets `stack_with_default` to `true` to keep the default footer visible.
 
-- A status line you wrote is never replaced. Install refuses it and prints
-  `tuios integration install claude-code --statusline --then '<your command>'`.
-  With that `--then`, the entry keeps every key it had (`padding` included)
-  and only its command changes.
-- Installing again without `--then` keeps a chain installed before.
-- Uninstall (or `integration uninstall claude-code`) removes the entry, or puts
-  your command back when it chained.
-- `integration status` reports it (`status_line` in `--json`).
+The wrapper records these values in the pane metadata when available.
+
+- `model` uses `model.display_name` or `model.id`.
+- `context` uses `context_window.used_percentage`.
+- See [Context size](#context-size) for `context_tokens` and `context_window`.
+- `cost` uses `cost.total_cost_usd`.
+
+The wrapper prints only the output of your command.
+
+- If you already have a status line, tuios shows the install command with
+  `--then`. This changes only the command and keeps all other settings.
+- Installing again without `--then` keeps your command.
+- `integration uninstall` restores your command or removes the entry.
+- `integration status` reports the feed as `status_line` in JSON.
 
 Where the machine has `nc -U` or `socat` (as for the hooks), the command is
 instead a line of sh, `sh -c '...' tuios-statusline '<your command>'`: it hands
