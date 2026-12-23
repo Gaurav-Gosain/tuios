@@ -1107,8 +1107,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.replyPreviewCmd()
 
 	case quotaMsg:
-		m.Inbox.agents.quota.rows = msg.rows
-		m.cockpitTouch()
+		if msg.gen == m.Inbox.agents.quotaGen {
+			m.Inbox.agents.quota = msg
+			m.cockpitTouch()
+		}
 		return m, nil
 	case inboxAgentsTickMsg:
 		return m, m.applyInboxAgentsTick(msg)

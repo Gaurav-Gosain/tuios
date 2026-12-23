@@ -38,11 +38,11 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 {"payload":{"rate_limits":null}}
 {`)
 	var c Cache
-	if len(c.Read(t.Context(), nil)) != 0 {
+	if rows, next := c.Read(t.Context(), nil); len(rows) != 0 || !next.IsZero() {
 		t.Fatal("idle read")
 	}
-	rows := c.Read(t.Context(), map[string]bool{"claude-code": true, "codex": true, "antigravity": true})
-	if len(rows) != 4 {
+	rows, next := c.Read(t.Context(), map[string]bool{"claude-code": true, "codex": true, "antigravity": true})
+	if len(rows) != 4 || next.IsZero() {
 		t.Fatalf("%+v", rows)
 	}
 	if got := rows[0].Text(time.Now()); !strings.Contains(got, "20% of the week used, resets Dec 23, 12pm  0% of 5h used, resets 4pm") {
@@ -57,7 +57,10 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 	if r := rows[3]; r.Week.Used != 0 || r.Short != nil {
 		t.Fatal(r)
 	}
-	c.Read(t.Context(), map[string]bool{"claude-code": true})
+	c.entries[0].last = time.Now().Add(-9 * time.Minute)
+	if _, next := c.Read(t.Context(), map[string]bool{"claude-code": true, "codex": true}); !next.Equal(c.entries[0].last.Add(keep)) {
+		t.Fatalf("the oldest entry expires at %v, got %v", c.entries[0].last.Add(keep), next)
+	}
 	if data, _ := os.ReadFile(filepath.Join(home, "calls")); string(data) != "run\n" {
 		t.Fatal("cache miss")
 	}

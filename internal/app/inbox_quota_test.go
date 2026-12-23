@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ func TestInboxQuota(t *testing.T) {
 }
 
 // TestInboxAgentsTickSkipsRedundantQuotaPolls verifies that minute ticks on an
-// idle agents view do not re-poll pane-usage before quotaRefreshEvery unless
+// idle agents view do not re-poll pane-usage before the cache expires unless
 // the set of local supported harnesses changes.
 func TestInboxAgentsTickSkipsRedundantQuotaPolls(t *testing.T) {
 	m := inboxOS(t, zeroSettle())
@@ -67,7 +68,7 @@ func TestInboxAgentsTickSkipsRedundantQuotaPolls(t *testing.T) {
 			t.Fatalf("%s %v", verb, p)
 		}
 		calls++
-		return json.RawMessage(`{"quota":[{"harness":"claude-code","week":{"used_percent":10}}]}`), nil
+		return json.RawMessage(`{"quota":[{"harness":"claude-code","week":{"used_percent":10}}],"quota_refresh_seconds":600}`), nil
 	}
 	now := time.Unix(1_700_000_000, 0)
 	m.Inbox.agents.quotaNow = func() time.Time { return now }
@@ -77,7 +78,7 @@ func TestInboxAgentsTickSkipsRedundantQuotaPolls(t *testing.T) {
 
 	runQuota := func() {
 		if cmd := m.fetchQuota(); cmd != nil {
-			_ = cmd()
+			m.Update(cmd())
 		}
 	}
 
@@ -106,5 +107,41 @@ func TestInboxAgentsTickSkipsRedundantQuotaPolls(t *testing.T) {
 	runQuota()
 	if calls != 3 {
 		t.Fatalf("new harness did not refresh quota: %d calls, want 3", calls)
+	}
+}
+
+func TestInboxQuotaRefreshAfterFailureAndCachedReading(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.Width, m.Height = 80, 24
+	now := time.Unix(1_700_000_000, 0)
+	m.Inbox.agents.quotaNow = func() time.Time { return now }
+	m.Windows[0].AgentHarness = "codex"
+	m.Windows[0].AgentState = "idle"
+	m.OpenInbox("")
+	calls := 0
+	m.Inbox.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) {
+		calls++
+		switch calls {
+		case 1:
+			return nil, context.DeadlineExceeded
+		case 2:
+			return json.RawMessage(`{"quota":[{"harness":"codex","week":{"used_percent":20},"age_seconds":540,"read_at":"2023-11-14T22:05:20Z"}],"quota_refresh_seconds":60}`), nil
+		default:
+			return json.RawMessage(`{"quota":[{"harness":"codex","week":{"used_percent":30},"read_at":"2023-11-14T22:15:20Z"}],"quota_refresh_seconds":600}`), nil
+		}
+	}
+	for i := range 3 {
+		cmd := m.fetchQuota()
+		if cmd == nil {
+			t.Fatalf("the usage line skipped request %d", i+1)
+		}
+		if msg := cmd(); msg != nil {
+			m.Update(msg)
+		}
+		now = now.Add(time.Minute)
+	}
+	frame, _, _, _ := m.renderCockpit()
+	if !strings.Contains(frame, "30% of the week used") {
+		t.Fatal(frame)
 	}
 }

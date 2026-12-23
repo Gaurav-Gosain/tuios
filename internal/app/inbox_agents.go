@@ -29,14 +29,14 @@ const inboxAgentsTick = time.Minute
 
 type inboxAgentsState struct {
 	quota          quotaMsg
-	quotaFetchedAt time.Time
+	quotaGen       uint64
 	quotaHarnesses string
 	quotaNow       func() time.Time
 	on             bool
-	sort     int
-	query    string
-	tickGen  uint64
-	tickStop chan struct{}
+	sort           int
+	query          string
+	tickGen        uint64
+	tickStop       chan struct{}
 
 	list     []sidebarAgentEntry
 	listAt   agentsListKey

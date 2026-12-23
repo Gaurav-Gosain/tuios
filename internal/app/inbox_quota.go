@@ -13,9 +13,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-const quotaRefreshEvery = 10 * time.Minute
-
-type quotaMsg struct{ rows []quota.Reading }
+type quotaMsg struct {
+	rows      []quota.Reading
+	refreshAt time.Time
+	gen       uint64
+}
 
 func (m *OS) quotaClock() time.Time {
 	if m.Inbox.agents.quotaNow != nil {
@@ -45,27 +47,30 @@ func (m *OS) fetchQuota() tea.Cmd {
 	a := &m.Inbox.agents
 	harnesses := m.localQuotaHarnesses()
 	if harnesses == "" {
-		a.quota.rows = nil
+		a.quota = quotaMsg{}
 		a.quotaHarnesses = ""
-		a.quotaFetchedAt = time.Time{}
+		a.quotaGen++
 		return nil
 	}
 	now := m.quotaClock()
-	if harnesses == a.quotaHarnesses && !a.quotaFetchedAt.IsZero() && now.Sub(a.quotaFetchedAt) < quotaRefreshEvery {
+	if harnesses == a.quotaHarnesses && now.Before(a.quota.refreshAt) {
 		return nil
 	}
 	a.quotaHarnesses = harnesses
-	a.quotaFetchedAt = now
+	a.quota.refreshAt = time.Time{}
+	a.quotaGen++
+	gen := a.quotaGen
 	call := m.inboxActCaller()
 	return func() tea.Msg {
 		raw, err := call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
 		var res struct {
-			Quota []quota.Reading `json:"quota"`
+			Quota          []quota.Reading `json:"quota"`
+			RefreshSeconds int64           `json:"quota_refresh_seconds"`
 		}
 		if err != nil || jsonx.Unmarshal(raw, &res) != nil {
 			return nil
 		}
-		return quotaMsg{res.Quota}
+		return quotaMsg{rows: res.Quota, refreshAt: now.Add(time.Duration(res.RefreshSeconds) * time.Second), gen: gen}
 	}
 }
 

@@ -105,12 +105,14 @@ type entry struct {
 	rows []Reading
 }
 
-func (c *Cache) Read(ctx context.Context, active map[string]bool) []Reading {
+// Read returns the active readings and the first time any entry can refresh.
+func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
 	var wg sync.WaitGroup
 	var groups [len(harnesses)][]Reading
+	var expires [len(harnesses)]time.Time
 	for i, h := range harnesses {
 		if active[h] {
-			wg.Go(func() { groups[i] = c.entries[i].get(ctx, h) })
+			wg.Go(func() { groups[i], expires[i] = c.entries[i].get(ctx, h) })
 		}
 	}
 	wg.Wait()
@@ -120,10 +122,16 @@ func (c *Cache) Read(ctx context.Context, active map[string]bool) []Reading {
 			rows[i].Age = max(0, int64(time.Since(r.At).Seconds()))
 		}
 	}
-	return rows
+	var next time.Time
+	for _, at := range expires {
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	return rows, next
 }
 
-func (e *entry) get(ctx context.Context, h string) []Reading {
+func (e *entry) get(ctx context.Context, h string) ([]Reading, time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if time.Since(e.last) >= keep {
@@ -133,9 +141,9 @@ func (e *entry) get(ctx context.Context, h string) []Reading {
 		}
 	}
 	if len(e.rows) == 0 {
-		return []Reading{{Harness: h}}
+		return []Reading{{Harness: h}}, e.last.Add(keep)
 	}
-	return e.rows
+	return e.rows, e.last.Add(keep)
 }
 
 func read(ctx context.Context, h string) []Reading {

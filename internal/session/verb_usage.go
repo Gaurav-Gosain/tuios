@@ -77,7 +77,9 @@ func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *ver
 				}
 			}
 		}
-		result["quota"] = append([]quota.Reading{}, d.usage.quotas.Read(d.ctx, active)...)
+		readings, next := d.usage.quotas.Read(d.ctx, active)
+		result["quota"] = append([]quota.Reading{}, readings...)
+		result["quota_refresh_seconds"] = max(0, int64(time.Until(next)/time.Second))
 	}
 	return result, nil
 }
