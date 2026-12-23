@@ -92,5 +92,8 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	if err == nil && o != nil && o.creator != "" {
 		d.paneCreators.Store(win.ID, o.creator)
 	}
+	if err == nil && o != nil && o.linkLead != nil && o.linkLead.Stated {
+		d.askLinkLead(*o.linkLead)
+	}
 	return win, err
 }

@@ -306,7 +306,7 @@ func TestTheLeadOverALinkSurvivesARestart(t *testing.T) {
 		{*lead, LeadLinkPinned},
 		{LinkLead{Stated: true, Machine: "laptop", Window: "new-pane", Pinned: true, Pair: lead.Pair}, ""},
 	} {
-		if mark := leadLinkOf(got(), tc.from); mark != tc.want {
+		if mark := d.leadLinkOf(got(), tc.from); mark != tc.want {
 			t.Errorf("ASSERTION: %+v is marked %q, want %q", tc.from, mark, tc.want)
 		}
 	}

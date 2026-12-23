@@ -2036,6 +2036,10 @@
       {
         "name": "pane_agent",
         "description": "An agent runs in pane, so an agent started over this connection has that pane as its lead."
+      },
+      {
+        "name": "key",
+        "description": "The secret that the other machine keeps for its link to this one, as 64 hex digits. Send it only with pane, and only when the name is not pinned. The person here lets this key lead agents, and another key with the same name asks again."
       }
     ],
     "returns": [

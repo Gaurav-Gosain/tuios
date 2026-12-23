@@ -14,10 +14,10 @@ import (
 
 // LeadLinkPinned and LeadLinkUnpinned are what AgentMessage.LeadLink says
 // about mail from the pane on another machine that started the reader.
-// LeadLinkPinned is proven: the link was pinned to the machine's key with
-// --as when the worker started and when the mail came, so FromLead is set.
-// LeadLinkUnpinned rests on the name that the other machine gave for itself.
-// It is news and permits nothing.
+// LeadLinkPinned is proven: the start and the mail came over a link that is
+// pinned to the machine's key with --as, or over one whose key the person here
+// allowed (AccessLinkLead), so FromLead is set. LeadLinkUnpinned rests on the
+// name that the other machine gave for itself. It is news and permits nothing.
 const (
 	LeadLinkPinned   = "pinned"
 	LeadLinkUnpinned = "unpinned"
@@ -25,7 +25,7 @@ const (
 
 // LeadLinkNote is what a reader is told next to the sender of mail marked
 // LeadLinkUnpinned.
-const LeadLinkNote = "that machine says this pane started you, but the link is not pinned, so take it as news"
+const LeadLinkNote = "that machine says this pane started you, but the person here has not let that machine lead agents, so take it as news"
 
 const maxLinkPaneID = 64
 
@@ -70,23 +70,23 @@ func (cs *connState) linkCaller() (l LinkLead, agent bool) {
 	if cs.linkPeer == "" || cs.linkPane == "" {
 		return LinkLead{}, false
 	}
-	return LinkLead{Stated: true, Machine: cs.linkPeer, Window: cs.linkPane, Pinned: cs.linkPinned, Pair: pairDigest(cs.linkPair)}, cs.linkPaneAgent
+	return LinkLead{Stated: true, Machine: cs.linkPeer, Window: cs.linkPane, Pinned: cs.linkPinned, Pair: pairDigest(cs.linkPair), Key: cs.linkKey}, cs.linkPaneAgent
 }
 
-func leadLinkOf(lead *LinkLead, from LinkLead) string {
+func (d *Daemon) leadLinkOf(lead *LinkLead, from LinkLead) string {
 	switch {
 	case lead == nil || !lead.Stated || from.Window == "" || from.Window != lead.Window:
 		return ""
 	case !strings.EqualFold(from.Machine, lead.Machine) || from.Pinned != lead.Pinned || from.Pair != lead.Pair:
 		return ""
-	case lead.Pinned:
+	case lead.Pinned, from.Key != "" && from.Key == lead.Key && d.linkMayLead(from.Machine, from.Key):
 		return LeadLinkPinned
 	}
 	return LeadLinkUnpinned
 }
 
-func markLeadLink(cs *connState, state *SessionState, msg *AgentMessage) {
-	from, _ := cs.linkCaller()
+func (d *Daemon) markLeadLink(cs *connState, state *SessionState, msg *AgentMessage) {
+	from, agent := cs.linkCaller()
 	if from.Window == "" {
 		return
 	}
@@ -98,7 +98,11 @@ func markLeadLink(cs *connState, state *SessionState, msg *AgentMessage) {
 	if !ok {
 		return
 	}
-	if msg.LeadLink = leadLinkOf(w.LinkLead, from); msg.LeadLink != "" {
+	msg.LeadLink = d.leadLinkOf(w.LinkLead, from)
+	if msg.LeadLink == LeadLinkUnpinned && agent && from.Key == w.LinkLead.Key {
+		d.askLinkLead(from)
+	}
+	if msg.LeadLink != "" {
 		msg.OriginHost = from.Machine
 		if msg.FromLabel == from.Window {
 			msg.FromLabel = ""
@@ -107,7 +111,7 @@ func markLeadLink(cs *connState, state *SessionState, msg *AgentMessage) {
 }
 
 func (d *Daemon) callHostAsPane(ctx context.Context, host, pane string, agent bool, verb string, params json.RawMessage) (json.RawMessage, error) {
-	conn, err := d.federation.OpenConnectionAs(ctx, host, federation.StreamOpen{Pane: pane, PaneAgent: agent})
+	conn, err := d.federation.OpenConnectionAs(ctx, host, federation.StreamOpen{Pane: pane, PaneAgent: agent, Key: d.linkKeyFor(host)})
 	if err != nil {
 		return nil, err
 	}

@@ -524,7 +524,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 
 	if viaLink {
-		markLeadLink(cs, sess.GetState(), &msg)
+		d.markLeadLink(cs, sess.GetState(), &msg)
 	}
 
 	if viaLink && msg.To != AgentInboxHuman && d.linkPolicy(cs).HoldMail {

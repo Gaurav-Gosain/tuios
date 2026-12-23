@@ -5658,11 +5658,14 @@ it waited is dropped, and one that waited while more mail came has all of it.
   pane that started this agent.
 - **A lead on another machine.** The daemon of that machine says which pane
   sent the mail. It finds the pane from the process that called, and never from
-  what the process says. "Your lead" needs a link that is pinned to the key of
-  the machine, with `tuios pair` or `stdio-proxy --as`, when the agent started
-  and when the mail came. On a link that is not pinned, the machine gives its
-  own name, so the mail names the machine and says that it is news. It permits
-  nothing. `list-agents --json` shows the machine and the pane in `link_lead`.
+  what the process says. On a link that `tuios pair` made, such mail reads "your
+  lead". On any other link the machine gives its own name, so the person of the
+  worker's machine decides. The first time that an agent there starts an agent
+  here, tuios asks "Let agents on laptop lead agents here?". After Yes, the mail
+  reads "your lead". Before that, and after No, it names the machine and says
+  that it is news. Yes holds for the key of that link. A machine that uses the
+  name with another key asks again. To take it back, open Settings, Daemon,
+  Access. `list-agents --json` shows the machine and the pane in `link_lead`.
 - **The length.** At most 4 KiB of mail is typed, with its names, subjects and
   fences. A longer message is cut, and mail that does not fit is left out. The
   prompt ends with the command that reads the rest. A message typed in

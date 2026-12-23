@@ -36,6 +36,11 @@ type StreamOpen struct {
 	// machine that states it.
 	Pane      string `json:"pane,omitempty"`
 	PaneAgent bool   `json:"pane_agent,omitempty"`
+	// Key is a secret that the hub keeps for this one host and states with a
+	// pane. The far side keeps a digest of it when the person there lets the
+	// agents of this machine lead agents, so another machine that claims From
+	// does not get what the person allowed. Empty from a hub that predates it.
+	Key string `json:"key,omitempty"`
 	// Bulk marks a stream that carries file bytes: it writes small frames,
 	// waits behind every other stream for the pipe, and keeps to a window the
 	// reader grants in credit frames. Only a hub that speaks credit frames

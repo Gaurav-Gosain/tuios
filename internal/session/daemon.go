@@ -211,6 +211,7 @@ type Daemon struct {
 
 	trustedRepos trustedRepoStore
 	access       accessStore
+	linkKeys     linkKeys
 	ends         agentEndTable
 	newsRank     atomic.Int32
 	resumes      resumeQueue
@@ -440,6 +441,7 @@ type connState struct {
 	linkID              string
 	linkPane            string
 	linkPaneAgent       bool
+	linkKey             string
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string

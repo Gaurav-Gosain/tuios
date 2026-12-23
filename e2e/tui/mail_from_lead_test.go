@@ -83,7 +83,8 @@ func TestMailFromYourLeadIsMarked(t *testing.T) {
 // pane here, with the real CLI and the real proxy. On a link that build pins
 // with --as, the lead's mail reads "from your lead" on build and another
 // pane's does not. On a link with no pin, the lead's mail names the machine
-// and says that it is news.
+// and says that it is news, and the person on build is asked to let that
+// machine lead.
 //
 // NEGATIVE CONTROL: on main no mail over a link reads "from your lead".
 func TestMailFromYourLeadCrossesALink(t *testing.T) {
@@ -134,8 +135,12 @@ func TestMailFromYourLeadCrossesALink(t *testing.T) {
 			lead, peer := pane("lead"), pane("peer")
 
 			started := filepath.Join(base, "started")
-			mustCLI(t, base, "send-text", "-s", sess, "-w", lead, "tuios start-agent 'sleep 600' -s build:far --name worker --ready-timeout 3000 > "+started+" 2>&1; echo DONE >> "+started+"\n")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", lead, "tuios start-agent 'sleep 600' -s build:far --cwd "+remote+" --name worker --ready-timeout 3000 > "+started+" 2>&1; echo DONE >> "+started+"\n")
 			waitForFileText(t, started, func(s string) bool { return strings.Contains(s, "DONE") }, "start-agent never came back in the lead pane")
+			if out, _ := tuiosCLI(t, remote, "list-windows", "-s", "far"); !strings.Contains(out, "worker") {
+				text, _ := os.ReadFile(started)
+				t.Fatalf("start-agent in the lead pane started no worker on build:\n%s\n%s", text, out)
+			}
 			sent := filepath.Join(base, "sent")
 			mustCLI(t, base, "send-text", "-s", sess, "-w", lead, "tuios send-agent-message -s build:far -w worker 'LEAD-ASSIGNMENT' >> "+sent+" 2>&1\n")
 			mustCLI(t, base, "send-text", "-s", sess, "-w", peer, "tuios send-agent-message -s build:far -w worker --from "+lead+" 'PEER-CLAIMS-LEAD' >> "+sent+" 2>&1\n")
@@ -146,7 +151,7 @@ func TestMailFromYourLeadCrossesALink(t *testing.T) {
 				return strings.Contains(mail, "LEAD-ASSIGNMENT") && strings.Contains(mail, "PEER-CLAIMS-LEAD"), mail
 			})
 			for _, block := range strings.Split("\n"+mail, "\n#") {
-				marked, news := strings.Contains(block, "from your lead"), strings.Contains(block, "the link is not pinned")
+				marked, news := strings.Contains(block, "from your lead"), strings.Contains(block, "has not let that machine lead agents")
 				switch {
 				case strings.Contains(block, "LEAD-ASSIGNMENT"):
 					if marked != pinned || news == pinned {
@@ -157,6 +162,10 @@ func TestMailFromYourLeadCrossesALink(t *testing.T) {
 						t.Errorf("ASSERTION: another pane's mail that claims the lead is marked:\n%s", block)
 					}
 				}
+			}
+			asks, _ := tuiosCLI(t, remote, "access", "--json")
+			if asked := strings.Contains(asks, "link-lead"); asked == pinned {
+				t.Errorf("ASSERTION: over a link that is %s, the person was asked is %v:\n%s", name, asked, asks)
 			}
 			saveText(t, "mail-from-lead-over-a-link-"+strings.ReplaceAll(name, " ", "-"), mail)
 		})
