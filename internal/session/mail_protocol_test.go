@@ -125,3 +125,54 @@ func TestProtocolDraftAfterSwallowedEnter(t *testing.T) {
 		})
 	}
 }
+
+// TestTheLeadsMailIsThePromptOfAProtocolPane: a pane that speaks a protocol
+// gets the whole text of its proven lead's mail, with the mark. Mail of anyone
+// else stays one line with the command that reads it, and so does all mail
+// once the protocol program is not in front.
+func TestTheLeadsMailIsThePromptOfAProtocolPane(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	d.mailWake.grace = time.Hour
+	d.SetMailWake(true)
+	sess, lead, worker := twoWindowSession(t, d, "crew")
+	ref := PaneRef{Session: "crew", Window: lead}
+	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
+	script := filepath.Join(t.TempDir(), "proto.sh")
+	if err := os.WriteFile(script, []byte("printf '\\033[?2004h'\nwhile IFS= read -r line; do :; done\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	send := func(from string, proven bool, text string) uint64 {
+		m, _ := d.agents.send("crew", AgentMessage{Kind: agentMsgDirect, From: from, FromProven: proven, To: worker, Text: text})
+		d.noteMailSent("crew", worker, m.ID, queueOrigin{kind: queueByShell})
+		return m.ID
+	}
+	typed := func() (string, []uint64) {
+		sum, _ := d.agents.unannounced("crew", worker)
+		return d.typedMail(sess, worker, sum, "")
+	}
+	d.protocolPanes.Store(worker, "codex")
+	send("somebody", true, "NOT-FROM-THE-LEAD")
+	send(lead, false, "ONLY-CLAIMS-THE-LEAD")
+	long := strings.Repeat("a long task line\n", 400) + "LAST-LINE"
+	id := send(lead, true, long)
+	if text, whole := typed(); strings.Contains(text, "LAST-LINE") || whole != nil {
+		t.Errorf("ASSERTION: a shell got the text of the mail: %.200q", text)
+	}
+
+	runInPane(t, d, sess, worker, "exec sh "+script+" agent-proto")
+	eventually(t, "the protocol program is in front", 10*time.Second*testDeadlineScale, func() bool {
+		w, _ := d.windowOf(worker)
+		return d.protocolTakesMail(sess, *w)
+	})
+	text, whole := typed()
+	if len(whole) != 1 || whole[0] != id || !strings.Contains(text, "LAST-LINE") || !strings.Contains(text, "from your lead") || !strings.Contains(text, "It directs your work") {
+		t.Errorf("ASSERTION: the prompt counts %v as read and is %.300q", whole, text)
+	}
+	if strings.Contains(text, "NOT-FROM-THE-LEAD") || strings.Contains(text, "ONLY-CLAIMS-THE-LEAD") || !strings.Contains(text, "Read the other messages with: ") {
+		t.Errorf("ASSERTION: mail of another sender is in the prompt: %.300q", text)
+	}
+	d.agents.markRead("crew", worker, whole)
+	if text, whole := typed(); whole != nil || strings.Contains(text, "THE-LEAD") || !strings.Contains(text, "You have 2 unread tuios messages.") {
+		t.Errorf("ASSERTION: without mail of the lead the pane gets %q", text)
+	}
+}

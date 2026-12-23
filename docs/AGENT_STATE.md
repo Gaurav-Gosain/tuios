@@ -5676,6 +5676,10 @@ it waited is dropped, and one that waited while more mail came has all of it.
   pane whose program tuios does not know or that takes no bracketed paste, a
   Claude Code pane that may run that command with no question, and mail from a
   pane that may not type into the recipient.
+- **An agent behind a protocol.** A pane that runs an agent through `tuios
+  agent-proto`, such as Codex, gets mail from its lead as its next prompt. The
+  prompt has the full text, up to 128 KiB, and says that the mail is from its
+  lead. Mail from any other sender gives the fixed line.
 - **A prompt and your line come first.** The daemon looks at the pane again
   right before it types, and once more before it presses Enter. A permission
   prompt, a question, text that you have not sent and a key you pressed in the

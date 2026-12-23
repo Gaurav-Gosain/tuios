@@ -4089,7 +4089,8 @@ ready_timeout = 180000
   [AGENT_STATE.md](AGENT_STATE.md#queued-messages).
 - `[agents.mail]` `wake` types mail into an agent at rest that has mail
   nobody told it about, through the delivery queue. A known agent gets the
-  text of the mail, marked as mail and not as a request from you. Any other
+  text of the mail, marked as mail and not as a request from you. An agent
+  behind a protocol, such as Codex, gets the text only from its lead. Any other
   program gets one line with the count and the command that reads the mail.
   It is true by default. Set it to false to stop it. The daemon reads it at start. A file
   change turns it off at once. Turning it on again waits for `tuios config
