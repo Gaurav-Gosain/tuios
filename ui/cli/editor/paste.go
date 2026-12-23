@@ -451,6 +451,7 @@ func (l *pasted) keep() {
 	}
 	e := l.e
 	l.t = nil
+	_ = e.doc.Amend(func() error { return settleButtons(e.doc) })
 	e.changed(nil)
 	e.closeSide()
 	e.openGrid(l.in, l.r)

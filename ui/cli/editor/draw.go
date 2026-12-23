@@ -106,6 +106,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 		}
 		e.drawLooks()
 		e.drawChanges()
+		if w, ok := e.side.(*whenPressed); ok {
+			w.drawGrown()
+		}
 		e.drawSide()
 	}
 	if e.menu != nil {

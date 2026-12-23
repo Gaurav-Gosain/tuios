@@ -157,6 +157,8 @@ type Editor struct {
 	typing *typing
 	page   *cell.Buffer
 
+	clock func() time.Time
+
 	mu    sync.Mutex
 	inbox []func()
 }
@@ -733,7 +735,10 @@ func (e *Editor) remove() {
 		if err := drop(e.doc, ptr); err != nil {
 			return err
 		}
-		return e.settleLinks()
+		if err := e.settleLinks(); err != nil {
+			return err
+		}
+		return settleButtons(e.doc)
 	}))
 }
 
@@ -900,6 +905,9 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 	}
 	e.focus = onCanvas
 	under := e.sc.unitsAt(m.X-e.canvas.X, m.Y-e.canvas.Y)
+	if w, ok := e.side.(*whenPressed); ok && m.Button == ui.Left && t == nil && w.clicked() {
+		return
+	}
 	if f, ok := e.side.(*from); ok && m.Button == ui.Left {
 		if i := f.sourceAt(); i >= 0 {
 			f.show(i, 0)
@@ -959,7 +967,8 @@ func (e *Editor) actions(x, y int) {
 	add := func(name string, do func()) { m.items = append(m.items, menuItem{name: name, do: do}) }
 	if name, _, do := e.action(u); do != nil {
 		add(name, do)
-	} else {
+	}
+	if n := e.doc.Root().At(u.in); len(m.items) == 0 || n.Type == "button" {
 		add("Change words", func() { e.typeSelected() })
 	}
 	if colorable(e.doc.Root().At(u.ptr)) {
@@ -1019,6 +1028,9 @@ func (e *Editor) action(u unit) (name string, open bool, do func()) {
 	}
 	if n.Type == "stat" || n.Type == "gauge" {
 		return getFrom, open, func() { e.openFrom(u.in) }
+	}
+	if n.Type == "button" {
+		return "When pressed", open, func() { e.openPressed(u.in) }
 	}
 	labelled := false
 	switch n.Type {

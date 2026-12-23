@@ -122,6 +122,9 @@ func number(f float64) string {
 
 func (e *Editor) valueOf(root, n *tml.Node) string {
 	v := n.AttrString("value")
+	if key, before, after, ok := counterIn(v); ok && isNumber(stateOf(root).vals[key]) {
+		return plain(before) + shown(stateOf(root).vals[key]) + plain(after)
+	}
 	l, before, after, ok := linkIn(v)
 	if !ok {
 		return plain(v)
@@ -372,6 +375,9 @@ func (e *Editor) linkWords(n *tml.Node) []string {
 		name := feedName(feed)
 		at := shown(stateOf(e.doc.Root()).vals[key+"_time"])
 		return []string{"From " + name + ", " + at, "From " + name, name}
+	}
+	if key, _, _, ok := counterIn(n.AttrString("value")); ok && !isSample(n) && e.counts(key) {
+		return []string{"From a button", "Button"}
 	}
 	l, _, _, ok := linkIn(n.AttrString("value"))
 	if !ok {

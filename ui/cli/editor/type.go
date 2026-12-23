@@ -100,6 +100,10 @@ func (e *Editor) spots(ptr string) (out []spot, live []image.Rectangle) {
 func (e *Editor) spotsOf(ptr string, n *tml.Node, r image.Rectangle) (out []spot, live bool) {
 	attr := func(name string, where image.Rectangle) {
 		v := n.AttrString(name)
+		if key, _, _, ok := counterIn(v); ok && name == "value" && isNumber(stateOf(e.doc.Root()).vals[key]) {
+			out = append(out, spot{id: ptr + " value", text: e.valueOf(e.doc.Root(), n), r: where, num: true, set: func(s string) error { return e.setCount(ptr, key, s) }})
+			return
+		}
 		if isLive(v) {
 			live = true
 			return
@@ -155,6 +159,24 @@ func (e *Editor) spotsOf(ptr string, n *tml.Node, r image.Rectangle) (out []spot
 		return e.inOrder(append(out, more...), r), live
 	}
 	return out, live
+}
+
+func (e *Editor) setCount(ptr, key, v string) error {
+	before, n, after, ok := numberIn(strings.TrimSpace(v))
+	if !ok {
+		return errNumber
+	}
+	return e.doc.Group(func() error {
+		if isSample(e.doc.Root().At(ptr)) {
+			if err := e.doc.Unset(ptr, "id"); err != nil {
+				return err
+			}
+		}
+		if err := addState(e.doc, key, n); err != nil {
+			return err
+		}
+		return e.doc.Set(ptr, "value", literal(before)+"{state."+key+"}"+literal(after))
+	})
 }
 
 func (e *Editor) setAttr(ptr, name, v string) error {

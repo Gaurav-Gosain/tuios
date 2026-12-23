@@ -482,6 +482,9 @@ func (e *Editor) marked() (in string, list []record, row int) {
 }
 
 func (e *Editor) shownRoot() *tml.Node {
+	if w, ok := e.side.(*whenPressed); ok && w.after != nil {
+		return w.lit()
+	}
 	in, rows, at := e.marked()
 	if rows == nil || at >= len(rows) || rows[at].vals == nil {
 		return e.doc.Root()
@@ -490,8 +493,15 @@ func (e *Editor) shownRoot() *tml.Node {
 		return e.doc.Root()
 	}
 	list, d := slices.Clone(rows), *e.doc
-	r := &list[at]
-	vals := map[string]json.RawMessage{"role": json.RawMessage(`"info"`)}
+	list[at] = colored(list[at], "info")
+	if setRows(&d, in, list) != nil {
+		return e.doc.Root()
+	}
+	return d.Root()
+}
+
+func colored(r record, role string) record {
+	vals := map[string]json.RawMessage{"role": json.RawMessage(strconv.Quote(role))}
 	for k, v := range r.vals {
 		if k != "role" {
 			vals[k] = v
@@ -501,11 +511,7 @@ func (e *Editor) shownRoot() *tml.Node {
 	if !slices.Contains(keys, "role") {
 		keys = append(keys, "role")
 	}
-	list[at] = record{keys: keys, vals: vals}
-	if setRows(&d, in, list) != nil {
-		return e.doc.Root()
-	}
-	return d.Root()
+	return record{keys: keys, vals: vals}
 }
 
 func barZones(n, w int) (left, step int) {
@@ -575,12 +581,14 @@ func (e *Editor) openGridAt(x, y int) bool {
 }
 
 func (e *Editor) drawRowMark() {
-	p, h := &e.p, e.p.h
 	in, list, row := e.marked()
-	n := e.doc.Root().At(in)
-	if list == nil || n == nil || row >= len(list) {
-		return
+	if n := e.doc.Root().At(in); list != nil && n != nil && row < len(list) {
+		e.markRow(in, n, list, row, e.p.h.blue)
 	}
+}
+
+func (e *Editor) markRow(in string, n *tml.Node, list []record, row int, c token.RGB) {
+	p, h := &e.p, e.p.h
 	r := e.sc.rects[in]
 	names := e.names(n, list, r)
 	if row >= len(names) {
@@ -592,7 +600,7 @@ func (e *Editor) drawRowMark() {
 			return
 		}
 		for x := r.Min.X; x < r.Max.X; x++ {
-			e.tint(x+e.canvas.X, at[0].Y+e.canvas.Y, token.Mix(h.bg, h.blue, 0.35))
+			e.tint(x+e.canvas.X, at[0].Y+e.canvas.Y, token.Mix(h.bg, c, 0.35))
 		}
 		return
 	}
@@ -601,16 +609,16 @@ func (e *Editor) drawRowMark() {
 	b := p.f.Buf
 	for y := zone.Y; y < zone.Y+zone.H; y++ {
 		for x := zone.X; x < zone.X+zone.W; x++ {
-			c := b.At(x, y)
-			if t := b.Tab.Text(c); c.Width > 0 && !blank(t) && !strings.Contains("▁▂▃▄▅▆▇█#", t) {
-				p.over(x, y, t, h.blue, h.bg, true)
+			under := b.At(x, y)
+			if t := b.Tab.Text(under); under.Width > 0 && !blank(t) && !strings.Contains("▁▂▃▄▅▆▇█#", t) {
+				p.over(x, y, t, c, h.bg, true)
 			}
 		}
 	}
 	if len(at) > 1 {
-		for _, c := range at {
-			x, y := c.X+e.canvas.X, c.Y+e.canvas.Y
-			p.over(x, y, b.Tab.Text(b.At(x, y)), h.blue, h.bg, true)
+		for _, g := range at {
+			x, y := g.X+e.canvas.X, g.Y+e.canvas.Y
+			p.over(x, y, b.Tab.Text(b.At(x, y)), c, h.bg, true)
 		}
 	}
 }

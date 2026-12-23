@@ -167,6 +167,7 @@ func (f *from) keep() {
 		return
 	}
 	f.look = false
+	_ = f.e.doc.Amend(func() error { return settleButtons(f.e.doc) })
 	f.e.changed(nil)
 	f.e.closeSide()
 	if s := f.list[f.pick]; s.file != "" {
