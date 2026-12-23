@@ -224,6 +224,20 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 		sb.spareEnds = nil
 		sb.spareWraps = nil
 	}
+	if n := len(sb.chunks); n >= 2 {
+		prev := &sb.chunks[n-1]
+		hint := len(prev.data)
+		if prev.compressed {
+			hint = prev.rawLen
+		}
+		if hint > 0 && hint <= 1<<20 {
+			nc.data = make([]byte, 0, hint)
+		}
+		if nc.ends == nil {
+			nc.ends = make([]uint32, 0, sbChunkLines)
+			nc.wraps = make([]rowFlag, 0, sbChunkLines)
+		}
+	}
 	sb.chunks = append(sb.chunks, nc)
 	if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
 		sb.chunks[ci].compress()

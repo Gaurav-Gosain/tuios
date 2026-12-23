@@ -76,6 +76,10 @@ func lz4Compress(src []byte) []byte {
 		mStart := ip
 		ip += lz4MinMatch
 		match += lz4MinMatch
+		for ip+8 <= matchLimit && binary.LittleEndian.Uint64(src[ip:]) == binary.LittleEndian.Uint64(src[match:]) {
+			ip += 8
+			match += 8
+		}
 		for ip < matchLimit && src[ip] == src[match] {
 			ip++
 			match++
