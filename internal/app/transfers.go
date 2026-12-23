@@ -526,9 +526,22 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		if row.Move {
 			verb = "Moved"
 		}
-		text := verb + " " + name + " to " + transferPlace(row.Dst.Host) + "."
-		if row.Verified {
+		place := transferPlace(row.Dst.Host)
+		text, kind := verb+" "+name+" to "+place+".", "success"
+		copied, skipped := transferCounts(row)
+		switch {
+		case skipped > 0 && copied > 0:
+			text = verb + " " + countOf(copied, "file") + " of " + name + " to " + place + "."
+		case skipped > 0 && row.Kind == "dir":
+			text, kind = skippedAllText(countOf(skipped, "file")+" of "+name, skipped, place), "info"
+		case skipped > 0:
+			text, kind = skippedAllText(name, 1, place), "info"
+		}
+		if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
+		}
+		if skipped > 0 && copied > 0 {
+			text += skippedSomeText(skipped)
 		}
 		if row.FailedFiles > 0 {
 			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
@@ -540,7 +553,7 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 			}
 			text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
 		}
-		m.ShowNotification(text, "success", d)
+		m.ShowNotification(text, kind, d)
 	case "failed":
 		text := transferFailedText(row)
 		if how := m.transfersRetryHow(); how != "" {
@@ -548,6 +561,28 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		}
 		m.ShowNotification(text, "error", d*2)
 	}
+}
+
+func transferCounts(row session.TransferRow) (copied, skipped int) {
+	copied, skipped = row.FilesDone, row.ConflictsSkipped+row.ConflictsLeft
+	if !row.Move {
+		copied, skipped = copied-row.Same, skipped+row.Same
+	}
+	return max(copied, 0), skipped
+}
+
+func skippedAllText(what string, n int, place string) string {
+	if n == 1 {
+		return "Skipped " + what + ". It is already on " + place + "."
+	}
+	return "Skipped " + what + ". They are already on " + place + "."
+}
+
+func skippedSomeText(n int) string {
+	if n == 1 {
+		return " Skipped 1 file that is already there."
+	}
+	return " Skipped " + countOf(n, "file") + " that are already there."
 }
 
 func transferFailedText(row session.TransferRow) string {

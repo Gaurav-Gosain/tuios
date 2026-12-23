@@ -287,7 +287,13 @@ func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Col
 		return st(pal.Warning).Render(countOf(n, "file") + " there, waits for an answer")
 	case "done":
 		text := "done"
-		if row.Kind == "dir" {
+		copied, skipped := transferCounts(row)
+		switch {
+		case row.Kind != "dir" && skipped > 0:
+			return st(pal.FgDim).Render("skipped, it is already there")
+		case skipped > 0:
+			text += ", " + strconv.Itoa(copied) + " copied, " + strconv.Itoa(skipped) + " skipped"
+		case row.Kind == "dir":
 			text += ", " + countOf(row.Files, "file")
 		}
 		if row.Verified {

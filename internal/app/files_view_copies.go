@@ -114,13 +114,18 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 	}
 	j.noticed = true
-	done, checked := 0, true
+	done, whole, skipped, checked := 0, 0, 0, true
 	var why string
 	for _, r := range rows {
 		switch r.State {
 		case "done":
-			done++
-			checked = checked && r.Verified
+			whole++
+			copied, left := transferCounts(r)
+			skipped += left
+			if copied > 0 || left == 0 {
+				done++
+				checked = checked && r.Verified
+			}
 		case "failed":
 			if why == "" {
 				why = transferFailedText(r)
@@ -138,15 +143,27 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	}
 	place := transferPlace(j.dstHost)
 	d := m.Settings.NotificationDuration
+	some := ""
+	if skipped > 0 {
+		some = skippedSomeText(skipped)
+	}
 	switch {
-	case done == len(j.names):
+	case whole == len(j.names) && done == 0:
+		what := countOf(skipped, "file")
+		if len(j.names) == 1 && skipped == 1 {
+			what = printableTitle(j.names[0])
+		}
+		m.ShowNotification(skippedAllText(what, skipped, place), "info", d)
+	case whole == len(j.names):
 		text := verb + " " + countOf(done, "file") + " to " + place + "."
 		if checked {
 			text += " Checked."
 		}
-		m.ShowNotification(text, "success", d)
+		m.ShowNotification(text+some, "success", d)
 	case done > 0:
-		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+". "+why, "warning", d*2)
+		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+"."+some+" "+why, "warning", d*2)
+	case some != "":
+		m.ShowNotification(strings.TrimSpace(some+" "+why), "warning", d*2)
 	case why != "":
 		m.ShowNotification(why, "error", d*2)
 	}
@@ -196,6 +213,30 @@ func (g filesCopyJob) state() string {
 		}
 	}
 	return "done"
+}
+
+func (g filesCopyJob) doneText() string {
+	copied, skipped := 0, 0
+	for _, r := range g.rows {
+		c, s := transferCounts(r)
+		skipped += s
+		if c > 0 || s == 0 {
+			copied++
+		}
+	}
+	text := "done, checked"
+	if g.job != nil && len(g.rows) > 1 {
+		text = countOf(copied, "file") + " done, checked"
+	}
+	switch {
+	case skipped == 0:
+		return text
+	case copied > 0:
+		return text + ", " + strconv.Itoa(skipped) + " skipped"
+	case skipped == 1:
+		return "skipped"
+	}
+	return strconv.Itoa(skipped) + " skipped"
 }
 
 func (g filesCopyJob) relay() *session.TransferRelay {
@@ -425,11 +466,7 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 	case "queued", "waiting":
 		tail = []ckSeg{{t: "queued: starts when a copy ends", fg: pal.FgDim}}
 	case "done":
-		t := "done"
-		if g.job != nil && len(g.rows) > 1 {
-			t = countOf(len(g.rows), "file") + " done"
-		}
-		tail = []ckSeg{{t: t + ", checked", fg: pal.Success}}
+		tail = []ckSeg{{t: g.doneText(), fg: pal.Success}}
 	case "failed":
 		tail = []ckSeg{{t: "stopped", fg: pal.Warn}}
 	}
@@ -518,7 +555,10 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.Tra
 	switch r.State {
 	case "done":
 		t := "done"
-		if r.Verified {
+		switch copied, skipped := transferCounts(r); {
+		case skipped > 0 && copied == 0:
+			t = "skipped"
+		case r.Verified:
 			t = "sha256 matches"
 		}
 		c.textR(w-1, y, ckSeg{t: t, fg: pal.Success})
