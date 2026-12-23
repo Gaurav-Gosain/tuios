@@ -627,12 +627,21 @@ func explainCopyStart(src, dst cpPath, err error) error {
 	status := exitForCode(call.Code)
 	switch call.Code {
 	case session.ErrVerbForbidden:
-		return &diagnosticError{
+		e := &diagnosticError{
 			What:   fmt.Sprintf("The copy of %s to %s was refused.", src.arg, dst.arg),
 			Cause:  shown(call.Message),
 			Fix:    "this is the decision of the person who set the grants or the link policy. Ask them, or copy to a place that is allowed.",
 			Status: status, Err: err,
 		}
+		if h := call.Hint; h != nil {
+			if h.Detail != "" {
+				e.Extra = []string{shown(h.Detail)}
+			}
+			if h.Command != "" {
+				e.Fix = "run: " + shown(h.Command)
+			}
+		}
+		return e
 	case session.ErrVerbBusy:
 		return &diagnosticError{
 			What:   fmt.Sprintf("Another copy writes %s now.", dst.arg),
