@@ -35,15 +35,13 @@ func (d *Daemon) verbSwitchSession(cs *connState, params json.RawMessage) (any, 
 	if p.Window != "" && p.Create {
 		return nil, invalidParam("window", "window is a pane of a session that exists, so it does not go with create")
 	}
-	if p.Host == federation.LocalHostName {
-		p.Host = ""
-	}
 
 	tui, verr := d.switchTarget(cs, p)
 	if verr != nil {
 		return nil, verr
 	}
 	clientID := tui.clientID
+	p.Host = switchHost(tui, p.Host)
 
 	if p.Host != "" {
 		return d.switchToHost(tui, p)
@@ -95,11 +93,9 @@ func (d *Daemon) verbSwitchSession(cs *connState, params json.RawMessage) (any, 
 		"client_id": clientID,
 		"created":   created,
 	}
-	if connSessionID(tui) == sess.ID {
+	if connSessionID(tui) == sess.ID && pane == "" {
 		out["already"] = true
-		if pane == "" {
-			return out, nil
-		}
+		return out, nil
 	}
 
 	res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
@@ -143,12 +139,21 @@ func (d *Daemon) switchToHost(tui *connState, p switchSessionParams) (any, *verb
 	}, nil
 }
 
+const switchArgCount = 5
+
+func switchHost(tui *connState, host string) string {
+	if host == federation.LocalHostName && !tui.viaLink {
+		return ""
+	}
+	return host
+}
+
 func switchArgs(name, host string, create bool, cwd, pane string) []string {
-	args := []string{name, host, "", cwd, pane}
+	args := [switchArgCount]string{name, host, "", cwd, pane}
 	if create {
 		args[2] = "create"
 	}
-	return args
+	return args[:]
 }
 
 func switchAsked(tui *connState, p switchSessionParams) map[string]any {
@@ -161,7 +166,14 @@ func switchAsked(tui *connState, p switchSessionParams) map[string]any {
 
 func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState, *verbError) {
 	if p.Client != "" {
-		return d.attachedClientByID(p.Client)
+		tui, verr := d.attachedClientByID(p.Client)
+		if verr == nil && !canSwitch(tui) {
+			return nil, hintedVerbError(ErrVerbNeedsClient, "client "+echoName(p.Client)+" shows a preview or lost its link, so it cannot switch", &VerbHint{
+				Param:   "client",
+				Command: "tuios list-clients",
+			})
+		}
+		return tui, verr
 	}
 	if p.Session != "" {
 		sess, verr := d.resolveVerbSession(cs, p.Session)
@@ -187,22 +199,27 @@ func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState,
 			})
 		}
 	}
-	var only *connState
-	n := 0
+	var people, watchers []*connState
 	d.clientsMu.RLock()
 	for _, c := range d.clients {
 		c.mu.Lock()
-		ok := c.isTUIClient && c.attached
+		watches := c.viewOnly
 		c.mu.Unlock()
-		if ok {
-			only = c
-			n++
+		switch {
+		case !canSwitch(c):
+		case watches:
+			watchers = append(watchers, c)
+		default:
+			people = append(people, c)
 		}
 	}
 	d.clientsMu.RUnlock()
-	switch n {
+	if len(people) == 0 {
+		people = watchers
+	}
+	switch len(people) {
 	case 1:
-		return only, nil
+		return people[0], nil
 	case 0:
 		return nil, hintedVerbError(ErrVerbNeedsClient, "no client is attached to switch", &VerbHint{
 			Command: "tuios attach",
@@ -214,6 +231,12 @@ func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState,
 		Command: "tuios list-clients",
 		Detail:  "Name the session the client shows with -s, or the client with --client.",
 	})
+}
+
+func canSwitch(c *connState) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.isTUIClient && c.attached && !c.passive && !c.away
 }
 
 func connSessionID(c *connState) string {

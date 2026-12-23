@@ -6622,7 +6622,7 @@ Switch an attached client to another session in place, as go-to does. The client
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `name` | string |  |  | Session to switch to. |
-| `host` | string |  |  | Machine from the client's [hosts] table that holds the session. Omit, or local, for this daemon. |
+| `host` | string |  |  | Machine from the client's [hosts] table that holds the session. Omit for this daemon. local is the machine the client runs on. |
 | `create` | bool |  | `false` | Create the session when it does not exist. |
 | `cwd` | string |  |  | With create, the directory the new session's windows start in. |
 | `session` | string |  |  | Session the client to switch shows. |

@@ -71,11 +71,14 @@ func (e *HostHandshakeError) Error() string {
 func (e *HostHandshakeError) Unwrap() error { return e.Err }
 
 // AskJumpCommand is what a switch_session from another machine becomes in
-// this client: the client asks the person and goes there only after a yes.
+// this client: the client asks the person and goes there only after a yes. A
+// daemon that sends fewer than switchArgCount arguments does not know the
+// answer asked. It would wait for the switch and so learn the person's answer,
+// so the client refuses it.
 const AskJumpCommand = "ask_jump"
 
 func (c *TUIClient) askHostSwitch(p *RemoteCommandPayload) {
-	if c.viaHost != "" && p.CommandType == "switch_session" {
+	if c.viaHost != "" && p.CommandType == "switch_session" && len(p.TapeArgs) >= switchArgCount {
 		p.CommandType = AskJumpCommand
 	}
 }
@@ -86,6 +89,9 @@ func (c *TUIClient) refuseHostCommand(p *RemoteCommandPayload) string {
 	}
 	if hostCommandAllowed(p) {
 		return ""
+	}
+	if p.CommandType == "switch_session" {
+		return fmt.Sprintf("refused: tuios on %s is too old to ask before a switch. Update tuios on %s and restart its daemon", c.viaHost, c.viaHost)
 	}
 	what := p.CommandType
 	if p.CommandType == "tape_command" {

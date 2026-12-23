@@ -2880,7 +2880,8 @@ Params: `name` (required), `host`, `create`, `cwd`, `session`, `client`,
 `window`.
 
 - `name` is the session to show. `host` is a machine from the client's
-  `[hosts]` table. Omit it, or pass `local`, for this daemon.
+  `[hosts]` table. Omit it for this daemon. `local` is the machine that the
+  client runs on. For a client on this machine, that is this daemon.
 - `create` makes the session when it is missing. On this daemon it is made as
   `new-session` makes one, with `cwd` as its directory. On a host, the client
   makes it there and opens its first window. `cwd` needs `create`.
@@ -2912,7 +2913,7 @@ A client that shows a session of this daemon through a host link does not
 switch by itself. It asks the person, and the answer comes at once with
 `type: switch_asked` and `asked: true`. The client finds `host` in its own
 `[hosts]` table. It does not tell this daemon if the session exists or what
-the person answered.
+the person answered. A client that only watches refuses the question.
 
 ### detach-client
 

@@ -409,6 +409,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		cmd, _ := o.ListPickerKey(msg.String(), msg)
 		return o, cmd
 	}
+	if o.JumpAskOnTop() {
+		return o, o.JumpAskKey(msg.String())
+	}
 	if o.ShowSessionClose {
 		return handleSessionCloseInput(msg, o)
 	}

@@ -68,7 +68,8 @@ windows start. `HOST:` names a machine from `[hosts]`. It moves what the
 person sees, so it needs the `admin` grant. Do not switch the person's client
 unless they asked for it. When their client shows a session of another machine,
 a command on that machine only asks the person, and `--json` prints
-`"asked": true`. `-w` also goes to one pane of the session.
+`"asked": true`. There, `local:NAME` goes back to the machine of the person's
+client. `-w` also goes to one pane of the session.
 
 ## Detaching clients
 

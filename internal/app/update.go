@@ -2436,6 +2436,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case jumpCheckedMsg:
 		return m, m.applyJumpChecked(msg)
 
+	case jumpExpiredMsg:
+		m.applyJumpExpired(msg)
+		return m, nil
+
 	case navigatorClosedMsg:
 		return m, m.applyNavigatorClosed(msg)
 

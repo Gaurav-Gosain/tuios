@@ -21,6 +21,8 @@ const (
 	jumpAskQuiet   = 3 * time.Second
 	jumpAskTimeout = 10 * time.Second
 	jumpAskNameMax = 256
+	jumpAskSettle  = pluginApprovalSettle
+	jumpAskExpiry  = 2 * time.Minute
 )
 
 const (
@@ -34,7 +36,10 @@ type jumpAsk struct {
 	from, host, session, pane string
 	paneName                  string
 	selected                  int
+	quietFrom                 time.Time
 }
+
+type jumpExpiredMsg struct{ gen uint64 }
 
 type jumpCheckedMsg struct {
 	gen          uint64
@@ -45,6 +50,23 @@ type jumpCheckedMsg struct {
 
 // JumpAskOpen reports whether the dialog owns the keyboard.
 func (m *OS) JumpAskOpen() bool { return m.jumpAsk.open }
+
+// JumpAskOnTop reports whether the dialog is the panel on top, so the keys are
+// its own before those of a dialog it covers.
+func (m *OS) JumpAskOnTop() bool {
+	if !m.jumpAsk.open || m.Renaming() || m.ContextMenuActive() || m.PathPickerOpen() || m.ReviewOpen() {
+		return false
+	}
+	stack := m.OverlayStack()
+	return len(stack) > 0 && stack[len(stack)-1] == overlayKindJumpAsk
+}
+
+// OpenJumpAskForTest opens the question about session on host, as if it was
+// open for a while. Tests outside this package use it. Production code never
+// calls it.
+func (m *OS) OpenJumpAskForTest(host, session string) {
+	m.jumpAsk = jumpAsk{open: true, from: m.attachedMachine(), host: host, session: session}
+}
 
 // CloseJumpAsk closes the dialog. The view stays as it is.
 func (m *OS) CloseJumpAsk() {
@@ -61,10 +83,12 @@ func (m *OS) askJump(args []string) (tea.Cmd, string) {
 		return ""
 	}
 	a := jumpAsk{busy: true, from: m.attachedMachine(), session: arg(0), host: arg(1), pane: arg(4)}
-	if a.host == "" || a.host == federation.LocalHostName {
+	if a.host == "" {
 		a.host = a.from
 	}
 	switch {
+	case m.DaemonClient != nil && m.DaemonClient.IsViewOnly():
+		return nil, "the client only watches the session, so nobody can answer there"
 	case a.session == "":
 		return nil, "name the session to go to"
 	case arg(2) != "":
@@ -85,7 +109,7 @@ func (m *OS) checkJump(yes bool) tea.Cmd {
 	a, gen := m.jumpAsk, m.jumpAskGen
 	stale := ""
 	switch {
-	case a.host == m.attachedMachine():
+	case a.host == m.attachedMachine(), a.host == federation.LocalHostName:
 	case !m.knownHost(a.host):
 		stale = "This machine has no host named " + printableTitle(a.host) + ". Add it with 'tuios hosts add'."
 	case !m.hostIsUp(a.host):
@@ -111,7 +135,7 @@ func (m *OS) knownHost(name string) bool {
 }
 
 func jumpTarget(a jumpAsk, raw json.RawMessage, err error, msg jumpCheckedMsg) jumpCheckedMsg {
-	where := printableTitle(a.session) + " on " + printableTitle(a.host)
+	where := printableTitle(a.session) + " on " + jumpPlace(a.host)
 	if session.VerbErrCode(err) == session.ErrVerbSessionNotFound {
 		msg.stale = "There is no session " + where + "."
 		return msg
@@ -157,6 +181,26 @@ func jumpTarget(a jumpAsk, raw json.RawMessage, err error, msg jumpCheckedMsg) j
 	return msg
 }
 
+func jumpPlace(host string) string {
+	if host == federation.LocalHostName {
+		return "this machine"
+	}
+	return printableTitle(host)
+}
+
+func (m *OS) jumpAskSettled() bool {
+	return pluginApprovalNow().Sub(m.jumpAsk.quietFrom) >= jumpAskSettle
+}
+
+func (m *OS) applyJumpExpired(msg jumpExpiredMsg) {
+	if msg.gen != m.jumpAskGen || !m.jumpAsk.open {
+		return
+	}
+	name := printableTitle(m.jumpAsk.session)
+	m.CloseJumpAsk()
+	m.ShowNotification("The question about session "+name+" closed, because nobody answered. Your view did not change.", "info", m.Settings.NotificationWarningDuration)
+}
+
 func (m *OS) applyJumpChecked(msg jumpCheckedMsg) tea.Cmd {
 	if msg.gen != m.jumpAskGen || !m.jumpAsk.busy {
 		return nil
@@ -172,9 +216,10 @@ func (m *OS) applyJumpChecked(msg jumpCheckedMsg) tea.Cmd {
 		a.paneName = shortPaneID(a.pane)
 	}
 	if !msg.yes {
-		a.open, a.selected = true, jumpAskRowStay
+		a.open, a.selected, a.quietFrom = true, jumpAskRowStay, pluginApprovalNow()
 		m.MarkAllDirty()
-		return nil
+		gen := m.jumpAskGen
+		return tea.Tick(jumpAskExpiry, func(time.Time) tea.Msg { return jumpExpiredMsg{gen: gen} })
 	}
 	to := *a
 	m.CloseJumpAsk()
@@ -192,6 +237,7 @@ func (m *OS) jumpTo(host, name, pane string) {
 		return
 	}
 	m.focusSwitchTarget(0, pane)
+	m.SyncStateToDaemon()
 	m.MarkAllDirty()
 }
 
@@ -222,31 +268,37 @@ func shortPaneID(id string) string {
 
 // JumpAskSelect puts the cursor on a row, as a hover does.
 func (m *OS) JumpAskSelect(idx int) {
-	if idx >= 0 && idx < jumpAskRows {
+	if idx >= 0 && idx < jumpAskRows && m.jumpAskSettled() {
 		m.jumpAsk.selected = idx
 	}
 }
 
 // JumpAskKey handles a key while the dialog is open. A key that a tape or the
 // other machine sends does nothing, so only the person answers.
+//
+// The question can open while the person types in a pane. So it takes no key
+// until the keyboard was quiet for jumpAskSettle, no letter moves the cursor,
+// and a letter puts the cursor back on Stay here and starts the wait again.
 func (m *OS) JumpAskKey(key string) tea.Cmd {
 	a := &m.jumpAsk
 	if !a.open || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
-	if delta, ok := listDelta(m.ListKeys, key, jumpAskRows); ok {
-		a.selected = min(max(a.selected+delta, 0), jumpAskRows-1)
+	if !m.jumpAskSettled() {
+		a.quietFrom = pluginApprovalNow()
 		return nil
 	}
 	switch key {
-	case "esc", "q":
+	case "esc":
 		m.CloseJumpAsk()
-	case "shift+tab":
+	case "up", "shift+tab":
 		a.selected = max(a.selected-1, 0)
-	case "tab":
+	case "down", "tab":
 		a.selected = min(a.selected+1, jumpAskRows-1)
 	case "enter":
 		return m.JumpAskActivate(a.selected)
+	default:
+		a.selected, a.quietFrom = jumpAskRowStay, pluginApprovalNow()
 	}
 	return nil
 }
@@ -254,7 +306,7 @@ func (m *OS) JumpAskKey(key string) tea.Cmd {
 // JumpAskActivate answers with row idx, from enter or a click. A yes reads the
 // target once more before the client goes there.
 func (m *OS) JumpAskActivate(idx int) tea.Cmd {
-	if !m.jumpAsk.open {
+	if !m.jumpAsk.open || !m.jumpAskSettled() {
 		return nil
 	}
 	if idx != jumpAskRowGo {
@@ -271,7 +323,7 @@ func (m *OS) renderJumpAsk() (string, overlay.Geometry, []overlayRowHit) {
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(jumpAskWidth, m.modalRoomWidth())
 	inner := max(width-2, 10)
-	name, host := printableTitle(a.session), printableTitle(a.host)
+	name, host := printableTitle(a.session), jumpPlace(a.host)
 	body := []string{dialogTitleLine("Go to "+name+" on "+host+"?", max(width-1, 1), width, pal.Fg, bg)}
 	text := "A program on " + printableTitle(a.from) + " asks to show this session here."
 	if a.paneName != "" {

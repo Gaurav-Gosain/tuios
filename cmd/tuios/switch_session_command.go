@@ -41,7 +41,8 @@ directory its windows start in. -w also goes to one pane of the session.
 
 When the client shows a session of another machine, a command that runs on
 that machine only asks. The client shows a question and stays where it is
-until you say yes. The client finds HOST in its own [hosts] table.`,
+until you say yes. The client finds HOST in its own [hosts] table, and
+local is the machine that the client runs on.`,
 		Example: `  # From a pane: show the session api
   tuios switch-session api
 
@@ -70,10 +71,7 @@ until you say yes. The client finds HOST in its own [hosts] table.`,
 				return errfmt.Errorf("name the session to switch to")
 			}
 			host := target.Host
-			if host == federation.LocalHostName {
-				host = ""
-			}
-			if cwd != "" && host == "" {
+			if cwd != "" && (host == "" || host == federation.LocalHostName) {
 				abs, err := checkSessionDir(cwd)
 				if err != nil {
 					return err

@@ -7015,7 +7015,7 @@
       },
       {
         "name": "host",
-        "description": "Machine from the client's [hosts] table that holds the session. Omit, or local, for this daemon."
+        "description": "Machine from the client's [hosts] table that holds the session. Omit for this daemon. local is the machine the client runs on."
       },
       {
         "name": "create",

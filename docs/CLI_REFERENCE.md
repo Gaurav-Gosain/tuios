@@ -697,9 +697,16 @@ that machine only asks. This includes a popup. Your client shows a question
 with the session, its machine and the pane that `-w` names. The view changes
 only after you select **Go to**. **Stay here** and `esc` change nothing. Your
 client finds `HOST` in its own `[hosts]` table and looks for the session and
-the pane there. When one of them does not exist, the client says so and the
-view does not change. `--create` does not work for `HOST` in this case. The
-command does not wait for your answer. With `--json` it prints `"asked": true`.
+the pane there. `local` is the machine that your client runs on, so
+`local:NAME` goes back to it. When the session or the pane does not exist, the
+client says so and the view does not change. `--create` does not work in this
+case.
+
+The question takes no key until you stop typing for half a second. A letter
+does not answer it. After two minutes with no answer, it closes and the view
+does not change. The command does not wait for your answer. With `--json` it
+prints `"asked": true`. The tuios on that machine must have this version or a
+later one. If it is older, the command fails and tells you to update it.
 
 **Examples:**
 ```bash

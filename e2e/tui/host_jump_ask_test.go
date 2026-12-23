@@ -12,7 +12,7 @@ import (
 // session far on alpha, and a program on alpha runs tuios switch-session
 // beta:main. The client asks. It stays on alpha after a cancel, after a target
 // that is gone and after keys that alpha sends, and it goes to the named pane
-// on beta after a yes.
+// on beta after a yes. From beta, local:home goes back to this machine.
 //
 // How it could pass wrongly, written down first:
 //   - The client could move and come back. Each no is read from the daemons:
@@ -53,20 +53,29 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 			t.Fatalf("ASSERTION: %s moved the client: alpha %v, beta %v\n%s", what, attachedSessions(f.alpha), attachedSessions(f.beta), term.Snapshot())
 		}
 	}
-	ask := func(args ...string) {
+	askFrom := func(base, on string, args ...string) {
 		t.Helper()
-		args = append([]string{"switch-session", "-s", "far"}, args...)
+		args = append([]string{"switch-session", "-s", on}, args...)
 		waitUntil(t, "the client took no question", uiTimeout, func() (bool, string) {
-			out, err := tuiosCLIEnv(t, f.alpha, f.env, args...)
+			out, err := tuiosCLIEnv(t, base, f.env, args...)
 			if err != nil && !strings.Contains(out, "a moment ago") {
 				t.Fatalf("ASSERTION: tuios %s: %v\n%s", strings.Join(args, " "), err, out)
 			}
 			return strings.Contains(out, "Answer on its screen"), out
 		})
 	}
+	ask := func(args ...string) {
+		t.Helper()
+		askFrom(f.alpha, "far", args...)
+	}
+	read := func() {
+		t.Helper()
+		pause(t, "the question takes no key in the moment after it opens", answerSettle)
+	}
 
 	ask("beta:main")
 	waitScreen(t, term, "the client asked nothing", "Go to main on beta?", "A program on alpha asks", "Stay here")
+	read()
 	saveArtifact(t, term, dir, "ask")
 	if out, err := tuiosCLIEnv(t, f.alpha, f.env, "switch-session", "-s", "far", "beta:far"); err == nil {
 		t.Errorf("a second question opened over the first one:\n%s", out)
@@ -80,6 +89,7 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 
 	ask("beta:main")
 	waitScreen(t, term, "the client asked nothing", "Go to main on beta?")
+	read()
 	sendKeys(t, term, tuitest.Down, tuitest.Esc)
 	stayed("esc")
 
@@ -105,6 +115,7 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 		return strings.Contains(term.Snapshot(), "Go to main on beta?"), term.Snapshot()
 	})
 	waitScreen(t, term, "the question does not name the pane", "pane build log")
+	read()
 	saveArtifact(t, term, dir, "ask-pane")
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	waitUntil(t, "a yes did not go to main on beta", uiTimeout, func() (bool, string) {
@@ -115,6 +126,15 @@ func TestSwitchSessionFromAHostAsks(t *testing.T) {
 		return got == logs, got
 	})
 	alive(t, term, "after the jump to beta")
+
+	askFrom(f.beta, "main", "local:home")
+	waitScreen(t, term, "local did not name this machine", "Go to home on this machine?")
+	read()
+	sendKeys(t, term, tuitest.Down, tuitest.Enter)
+	waitUntil(t, "a yes did not come back to this machine", uiTimeout, func() (bool, string) {
+		return slices.Contains(attachedSessions(f.here), "home") && !slices.Contains(attachedSessions(f.beta), "main"), term.Snapshot()
+	})
+	alive(t, term, "after the way back")
 }
 
 // TestSwitchSessionGoesToAPane switches a client of this machine to one pane
@@ -141,6 +161,9 @@ func TestSwitchSessionGoesToAPane(t *testing.T) {
 		got := focusedIn(t, base, "api")
 		return got == want && slices.Contains(attachedSessions(base), "api"), got
 	})
+	if out, err := tuiosCLI(t, base, "switch-session", "-s", "api", "-w", "tests", "api"); err != nil || strings.Contains(out, "already") {
+		t.Errorf("switch-session -w to the session the client shows: %v\n%s", err, out)
+	}
 	alive(t, term, "after switch-session -w")
 }
 
