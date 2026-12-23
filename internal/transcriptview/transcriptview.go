@@ -683,7 +683,7 @@ func (r *reader) decode(lines []byte, base int64, b decodeBounds) []Entry {
 		}
 		if !ok {
 			r.skipped++
-			if !r.opts.marks || len(line) > lineMax && !questionMarks[r.opts.Format].asks(line) {
+			if !r.opts.marks {
 				continue
 			}
 			dec = decoded{entries: []Entry{{ID: offID(start, 0), Kind: kindGap}}}

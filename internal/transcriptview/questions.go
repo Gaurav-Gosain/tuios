@@ -71,7 +71,7 @@ type Question struct {
 	SaidAt int64
 
 	worked, local, ended   bool
-	recorded, begun, front bool
+	recorded, front        bool
 	message, stage, record string
 	texts                  []string
 }
@@ -259,16 +259,12 @@ func (t *turnReader) add(e *Entry, first bool) {
 	case kindUnknown:
 		t.cur = &Question{local: true, Unsure: true, recorded: t.recorded}
 	case kindGap:
-		if t.open(e) && t.cur.begun {
-			t.cur.Unsure = true
-			return
-		}
 		t.flush(EndUnsure)
 		t.start, t.gap = nil, true
 	case kindTaskStart:
 		t.flush(EndNoMessage)
 		key := cmp.Or(e.Key, e.ID)
-		t.cur = &Question{Key: key, Keys: []string{key}, Started: byHarness, Text: t.asked, AskedAt: e.At, local: true, recorded: true, begun: true}
+		t.cur = &Question{Key: key, Keys: []string{key}, Started: byHarness, Text: t.asked, AskedAt: e.At, local: true, recorded: true}
 		t.start, t.gap = nil, false
 	case kindHarness:
 		if !t.open(e) {

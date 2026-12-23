@@ -108,6 +108,7 @@ func TestTheRecordJoinsQuestionAndAnswer(t *testing.T) {
 		"claude: a question that is too large":         {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "one"), ccUser("b", strings.Repeat("b", lineMax)), ccSays("2", "end_turn", "two")}, "a A answered one; *  answered two not sure"},
 		"claude: a picture before its caption":         {FormatClaude, []rec{{"type": "user", "uuid": "a", "message": rec{"content": []any{rec{"type": "image"}, rec{"type": "text", "text": "A"}}}}, ccSays("1", "end_turn", "done")}, "a A answered done"},
 		"codex: two prompts in one turn":               {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexSays("user", "", "B"), codexSays("assistant", "final_answer", "both"), complete}, "id-A,t1,id-B A / B answered both"},
+		"codex: a lost prompt after the start":         {FormatCodex, []rec{started, codexSays("user", "", "A"), nil, codexSays("assistant", "final_answer", "two"), complete}, "id-A,t1 A not-sure ; *  answered two not sure"},
 		"codex: a final answer with no end":            {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done")}, "id-A,t1 A open "},
 		"codex: stopped after a final answer":          {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done"), codexItemRec("event_msg", rec{"type": "turn_aborted"})}, "id-A,t1 A stopped "},
 		"codex: no end, then another question":         {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "", "maybe"), started, codexSays("user", "", "B")}, "id-A,t1 A not-sure ; id-B,t1 B open "},
@@ -253,5 +254,24 @@ func TestATurnLongerThanOneRead(t *testing.T) {
 	qs, _, err = ReadQuestions(recordFile(t, work...), Options{Format: FormatClaude}, enough)
 	if err != nil || len(qs) != 1 || qs[0].Key != "" || qs[0].Text != "" || qs[0].Said != "I test the last part." {
 		t.Errorf("no question: %v: %+v", err, qs)
+	}
+}
+
+func TestOversizeRecordWithSpacesBreaksTheTurn(t *testing.T) {
+	path := recordFile(t, ccUser("a", "First"), ccTool("1"))
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(`{"type": "user", "message": {"content": "` + strings.Repeat("x", lineMax) + `"}}` + "\n")
+	if err == nil {
+		err = json.NewEncoder(f).Encode(ccSays("2", "end_turn", "second"))
+	}
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatalf("append: %v, close: %v", err, closeErr)
+	}
+	qs, _, err := ReadQuestions(path, Options{Format: FormatClaude}, all)
+	if err != nil || len(qs) != 2 || qs[0].End != EndUnsure || !qs[1].Unsure || qs[1].Text != "" || qs[1].Answer != "second" {
+		t.Fatalf("got %+v, %v", qs, err)
 	}
 }
