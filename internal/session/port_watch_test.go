@@ -1,0 +1,175 @@
+package session
+
+import (
+	"fmt"
+	"os"
+	"testing"
+	"time"
+)
+
+type fakePortClock struct {
+	now    time.Time
+	armed  bool
+	fireAt time.Time
+	fn     func()
+}
+
+func (c *fakePortClock) clock() time.Time { return c.now }
+
+func (c *fakePortClock) after(d time.Duration, fn func()) func() bool {
+	c.armed = true
+	c.fireAt = c.now.Add(d)
+	c.fn = fn
+	return func() bool {
+		was := c.armed
+		c.armed = false
+		c.fn = nil
+		return was
+	}
+}
+
+func (c *fakePortClock) fireNext() bool {
+	if !c.armed || c.fn == nil {
+		return false
+	}
+	c.now = c.fireAt
+	fn := c.fn
+	c.armed = false
+	c.fn = nil
+	fn()
+	return true
+}
+
+func fakePortSession(n int) (*Session, []string) {
+	s := &Session{
+		ptys: make(map[string]*PTY, n),
+	}
+	name := "bench"
+	s.name.Store(&name)
+	ids := make([]string, n)
+	for i := range n {
+		id := fmt.Sprintf("w-%02d", i)
+		ptyID := fmt.Sprintf("p-%02d", i)
+		s.ptys[ptyID] = &PTY{
+			ID:   ptyID,
+			proc: &os.Process{Pid: 10000 + i},
+		}
+		ids[i] = id
+	}
+	return s, ids
+}
+
+// TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan holds portWatch to
+// three invariants: fifty panes poked together share one timer, scan in one
+// batched pass, and arm no further timer once quiet with no open ports.
+func TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan(t *testing.T) {
+	const n = 50
+	sess, ids := fakePortSession(n)
+	clk := &fakePortClock{now: time.Unix(1_700_000_000, 0)}
+	var scanSizes []int
+	w := &portWatch{
+		clock:       clk.clock,
+		after:       clk.after,
+		fingerprint: func() (uint64, bool) { return 42, true },
+		scanLocal: func(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+			scanSizes = append(scanSizes, len(roots))
+			return roots, nil
+		},
+		busyCheck: func(*portPane) bool { return true },
+	}
+	t.Cleanup(w.stop)
+
+	for i, id := range ids {
+		w.poke(sess, id, fmt.Sprintf("p-%02d", i), portWatchStartDelay)
+	}
+	if arms := w.timerArms.Load(); arms != 1 {
+		t.Fatalf("poking %d panes armed %d timers, want 1", n, arms)
+	}
+	if !clk.fireNext() {
+		t.Fatal("expected initial timer to be armed")
+	}
+	if got := w.fpReads.Load(); got != 1 {
+		t.Fatalf("first pass read fingerprint %d times, want 1", got)
+	}
+	if got := w.treeScans.Load(); got != 1 {
+		t.Fatalf("first pass ran %d local scans, want 1", got)
+	}
+	if len(scanSizes) != 1 || scanSizes[0] != n {
+		t.Fatalf("first pass scanned %v panes, want [%d]", scanSizes, n)
+	}
+
+	if !clk.fireNext() {
+		t.Fatal("expected one quiet follow-up timer for busy panes")
+	}
+	if got := w.fpReads.Load(); got != 2 {
+		t.Fatalf("follow-up read fingerprint %d times total, want 2", got)
+	}
+	if got := w.treeScans.Load(); got != 1 {
+		t.Fatalf("unchanged fingerprint ran a tree scan: got %d, want 1", got)
+	}
+	if clk.armed {
+		t.Fatalf("quiet busy panes with no open ports still armed a timer for %v", clk.fireAt.Sub(clk.now))
+	}
+	if clk.fireNext() {
+		t.Fatal("unexpected wakeup after quiet busy panes settled")
+	}
+}
+
+// TestPortWatchDetectsOpenedAndClosedPortPromptly verifies that stopping timers
+// on quiet panes does not delay port open or close notifications.
+func TestPortWatchDetectsOpenedAndClosedPortPromptly(t *testing.T) {
+	sess, ids := fakePortSession(5)
+	clk := &fakePortClock{now: time.Unix(1_700_000_000, 0)}
+	sig := uint64(1)
+	open := false
+	var events []PortSeenPayload
+	w := &portWatch{
+		clock:       clk.clock,
+		after:       clk.after,
+		publish:     func(ev PortSeenPayload) { events = append(events, ev) },
+		fingerprint: func() (uint64, bool) { return sig, true },
+		scanLocal: func(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+			if !open {
+				return roots, nil
+			}
+			return roots, []listenHit{{pid: 10002, port: 8080, addr: "127.0.0.1", comm: "node"}}
+		},
+		busyCheck: func(*portPane) bool { return true },
+	}
+	t.Cleanup(w.stop)
+
+	for i, id := range ids {
+		w.poke(sess, id, fmt.Sprintf("p-%02d", i), portWatchStartDelay)
+	}
+	for clk.fireNext() {
+	}
+	if clk.armed {
+		t.Fatal("expected idle panes to disarm")
+	}
+
+	sig = 2
+	open = true
+	w.poke(sess, ids[2], "p-02", portWatchHintDelay)
+	if !clk.armed || clk.fireAt.Sub(clk.now) != portWatchHintDelay {
+		t.Fatalf("hint poke armed=%v delay=%v, want %v", clk.armed, clk.fireAt.Sub(clk.now), portWatchHintDelay)
+	}
+	clk.fireNext()
+	if len(events) != 1 || !events[0].Open || events[0].Port != 8080 || events[0].Window != ids[2] {
+		t.Fatalf("events after open = %+v, want port 8080 open on %s", events, ids[2])
+	}
+	if !clk.armed {
+		t.Fatal("pane with an open port must stay watched for close")
+	}
+
+	sig = 3
+	open = false
+	clk.fireNext()
+	if len(events) != 2 || events[1].Open || events[1].Port != 8080 {
+		t.Fatalf("events after close = %+v, want port 8080 closed", events)
+	}
+	for clk.fireNext() {
+	}
+	if clk.armed {
+		t.Fatal("expected portWatch to disarm again after port closed and pane settled")
+	}
+}

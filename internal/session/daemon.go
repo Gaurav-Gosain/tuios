@@ -1453,6 +1453,7 @@ func (d *Daemon) shutdown() error {
 		d.stopPipes("daemon stopped")
 
 		d.awake.stop()
+		d.portWatch.stop()
 		d.stopRexBridge()
 		d.stopRexDirectory()
 

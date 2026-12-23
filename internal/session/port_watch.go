@@ -8,21 +8,24 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 const (
-	portWatchHintDelay   = 300 * time.Millisecond
-	portWatchStartDelay  = 1500 * time.Millisecond
-	portWatchLocalEvery  = 5 * time.Second
-	portWatchQuietEvery  = 60 * time.Second
-	portWatchRemoteEvery = 15 * time.Second
-	portWatchRemoteCall  = 5 * time.Second
-	portWatchMaxPort     = 32767
-	portWatchMaxFar      = 64
-	portWatchMaxPanes    = 4096
+	portWatchHintDelay    = 300 * time.Millisecond
+	portWatchStartDelay   = 1500 * time.Millisecond
+	portWatchCoalesce     = 50 * time.Millisecond
+	portWatchLocalEvery   = 5 * time.Second
+	portWatchQuietEvery   = 60 * time.Second
+	portWatchRemoteEvery  = 15 * time.Second
+	portWatchRemoteCall   = 5 * time.Second
+	portWatchQuietChecks  = 1
+	portWatchMaxPort      = 32767
+	portWatchMaxFar       = 64
+	portWatchMaxPanes     = 4096
 )
 
 // PortSeenPayload is the body of MsgPortSeen: a process in a pane started or
@@ -46,28 +49,40 @@ type portOpen struct {
 }
 
 type portPane struct {
-	sess    *Session
-	window  string
-	ptyID   string
-	known   map[int]portOpen
-	timer   *time.Timer
-	due     time.Time
-	busy    bool
-	again   bool
-	sig     uint64
-	sigOK   bool
-	farAt   time.Time
-	removed bool
+	sess        *Session
+	window      string
+	ptyID       string
+	known       map[int]portOpen
+	due         time.Time
+	every       time.Duration
+	quietChecks int
+	lastOutput  int64
+	sig         uint64
+	sigOK       bool
+	farAt       time.Time
+	removed     bool
 }
 
 type portWatch struct {
-	mu    sync.Mutex
-	panes map[string]*portPane
-	tick  *time.Timer
-	every time.Duration
+	mu      sync.Mutex
+	panes   map[string]*portPane
+	stopFn  func() bool
+	timerAt time.Time
+	running bool
+	stopped bool
 
-	publish func(PortSeenPayload)
-	clock   func() time.Time
+	publish     func(PortSeenPayload)
+	clock       func() time.Time
+	after       func(time.Duration, func()) func() bool
+	fingerprint func() (uint64, bool)
+	scanLocal   func(map[int]paneProc) (map[int]paneProc, []listenHit)
+	busyCheck   func(*portPane) bool
+
+	timerArms  atomic.Int64
+	timerFires atomic.Int64
+	fpReads    atomic.Int64
+	treeScans  atomic.Int64
+	paneChecks atomic.Int64
 }
 
 func (w *portWatch) now() time.Time {
@@ -77,12 +92,43 @@ func (w *portWatch) now() time.Time {
 	return time.Now()
 }
 
+func (w *portWatch) readFingerprint() (uint64, bool) {
+	w.fpReads.Add(1)
+	if w.fingerprint != nil {
+		return w.fingerprint()
+	}
+	return listenFingerprint()
+}
+
+func (w *portWatch) runLocalScan(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+	w.treeScans.Add(1)
+	if w.scanLocal != nil {
+		return w.scanLocal(roots)
+	}
+	owner := paneTrees(roots)
+	return owner, listeningSockets(owner)
+}
+
+func (w *portWatch) isBusy(p *portPane) bool {
+	if w.busyCheck != nil {
+		return w.busyCheck(p)
+	}
+	return p.busyPane()
+}
+
 func (w *portWatch) poke(s *Session, window, ptyID string, delay time.Duration) {
 	if s == nil || window == "" || ptyID == "" {
 		return
 	}
+	var curOut int64
+	if pty := s.GetPTY(ptyID); pty != nil {
+		curOut = pty.lastOutput.Load()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.stopped {
+		return
+	}
 	if w.panes == nil {
 		w.panes = map[string]*portPane{}
 	}
@@ -96,24 +142,14 @@ func (w *portWatch) poke(s *Session, window, ptyID string, delay time.Duration) 
 	}
 	p.ptyID = ptyID
 	p.sigOK = false
-	w.every = 0
-	w.scheduleLocked(p, delay)
-}
-
-func (w *portWatch) scheduleLocked(p *portPane, delay time.Duration) {
-	if p.busy {
-		p.again = true
-		return
-	}
+	p.quietChecks = 0
+	p.every = 0
+	p.lastOutput = curOut
 	at := w.now().Add(delay)
-	if p.timer != nil {
-		if !p.due.After(at) {
-			return
-		}
-		p.timer.Stop()
+	if p.due.IsZero() || at.Before(p.due) {
+		p.due = at
 	}
-	p.due = at
-	p.timer = time.AfterFunc(delay, func() { w.run(p) })
+	w.armLocked()
 }
 
 func (w *portWatch) forget(window string) {
@@ -124,74 +160,232 @@ func (w *portWatch) forget(window string) {
 		return
 	}
 	p.removed = true
-	if p.timer != nil {
-		p.timer.Stop()
-	}
 	delete(w.panes, window)
+	w.armLocked()
 }
 
-func (w *portWatch) run(p *portPane) {
+func (w *portWatch) stop() {
 	w.mu.Lock()
-	if p.removed {
-		w.mu.Unlock()
-		return
+	w.stopped = true
+	if w.stopFn != nil {
+		w.stopFn()
+		w.stopFn = nil
 	}
-	p.timer = nil
-	p.busy = true
-	w.mu.Unlock()
-
-	w.check(p)
-
-	w.mu.Lock()
-	p.busy = false
-	if p.again && !p.removed {
-		p.again = false
-		w.scheduleLocked(p, portWatchHintDelay)
-	}
-	w.armTickLocked()
+	w.timerAt = time.Time{}
 	w.mu.Unlock()
 }
 
-func (w *portWatch) check(p *portPane) {
-	pty := p.sess.GetPTY(p.ptyID)
-	if pty == nil {
+func (w *portWatch) armLocked() {
+	if w.running || w.stopped {
 		return
 	}
-	var hits []listenHit
-	if shell := pty.ShellPID(); shell > 0 {
-		if !portsSupported {
-			return
+	var next time.Time
+	for _, p := range w.panes {
+		if p.removed || p.due.IsZero() {
+			continue
 		}
-		sig, ok := listenFingerprint()
-		w.mu.Lock()
-		same := ok && p.sigOK && p.sig == sig
-		w.mu.Unlock()
-		if same {
-			return
+		if next.IsZero() || p.due.Before(next) {
+			next = p.due
 		}
-		hits = listeningSockets(paneTrees(map[int]paneProc{shell: {window: p.window}}))
-		w.mu.Lock()
-		p.sig, p.sigOK = sig, ok
+	}
+	if next.IsZero() {
+		if w.stopFn != nil {
+			w.stopFn()
+			w.stopFn = nil
+		}
+		w.timerAt = time.Time{}
+		return
+	}
+	if w.stopFn != nil && !next.Before(w.timerAt) {
+		return
+	}
+	if w.stopFn != nil {
+		w.stopFn()
+	}
+	w.timerAt = next
+	wait := max(next.Sub(w.now()), 0)
+	w.timerArms.Add(1)
+	if w.after != nil {
+		w.stopFn = w.after(wait, w.fire)
+		return
+	}
+	t := time.AfterFunc(wait, w.fire)
+	w.stopFn = t.Stop
+}
+
+func (w *portWatch) fire() {
+	w.mu.Lock()
+	if w.running || w.stopped {
 		w.mu.Unlock()
-	} else if rp, ok := pty.pty.(*remotePane); ok && rp.fed != nil && rp.id != "" {
+		return
+	}
+	w.stopFn = nil
+	w.timerAt = time.Time{}
+	w.running = true
+	w.mu.Unlock()
+	w.timerFires.Add(1)
+	w.step()
+}
+
+func (w *portWatch) step() {
+	type localItem struct {
+		p     *portPane
+		pty   *PTY
+		shell int
+	}
+	type remoteItem struct {
+		p   *portPane
+		pty *PTY
+		rp  *remotePane
+	}
+	type resultItem struct {
+		p       *portPane
+		pty     *PTY
+		remote  bool
+		changed bool
+	}
+
+	w.mu.Lock()
+	now := w.now()
+	cutoff := now.Add(portWatchCoalesce)
+	var due []*portPane
+	for _, p := range w.panes {
+		if p.removed || p.due.IsZero() || p.due.After(cutoff) {
+			continue
+		}
+		p.due = time.Time{}
+		due = append(due, p)
+	}
+	w.mu.Unlock()
+
+	var local []localItem
+	var remote []remoteItem
+	for _, p := range due {
+		pty := p.sess.GetPTY(p.ptyID)
+		if pty == nil {
+			continue
+		}
+		if shell := pty.ShellPID(); shell > 0 {
+			if portsSupported || w.scanLocal != nil {
+				local = append(local, localItem{p: p, pty: pty, shell: shell})
+			}
+		} else if rp, ok := pty.pty.(*remotePane); ok && rp.fed != nil && rp.id != "" {
+			remote = append(remote, remoteItem{p: p, pty: pty, rp: rp})
+		}
+	}
+
+	var results []resultItem
+	if len(local) > 0 {
+		sig, sigOK := w.readFingerprint()
+		var needScan []localItem
+		w.mu.Lock()
+		for _, item := range local {
+			if item.p.removed {
+				continue
+			}
+			w.paneChecks.Add(1)
+			if sigOK && item.p.sigOK && item.p.sig == sig {
+				results = append(results, resultItem{p: item.p, pty: item.pty})
+				continue
+			}
+			needScan = append(needScan, item)
+		}
+		w.mu.Unlock()
+
+		if len(needScan) > 0 {
+			roots := make(map[int]paneProc, len(needScan))
+			for _, item := range needScan {
+				roots[item.shell] = paneProc{window: item.p.window}
+			}
+			owner, hits := w.runLocalScan(roots)
+			byWin := make(map[string][]listenHit)
+			for _, h := range hits {
+				if pp, ok := owner[h.pid]; ok {
+					byWin[pp.window] = append(byWin[pp.window], h)
+				}
+			}
+			for _, item := range needScan {
+				changed := w.applyHits(item.p, byWin[item.p.window], sig, sigOK, true)
+				results = append(results, resultItem{p: item.p, pty: item.pty, changed: changed})
+			}
+		}
+	}
+
+	for _, item := range remote {
+		w.paneChecks.Add(1)
 		ctx, cancel := context.WithTimeout(context.Background(), portWatchRemoteCall)
-		got, err := farPanePorts(ctx, rp)
+		hits, err := farPanePorts(ctx, item.rp)
 		cancel()
 		w.mu.Lock()
-		p.farAt = w.now()
+		item.p.farAt = w.now()
 		w.mu.Unlock()
 		if err != nil {
-			return
+			results = append(results, resultItem{p: item.p, pty: item.pty, remote: true})
+			continue
 		}
-		hits = got
-	} else {
-		return
+		changed := w.applyHits(item.p, hits, 0, false, false)
+		results = append(results, resultItem{p: item.p, pty: item.pty, remote: true, changed: changed})
 	}
+
+	busyMap := make(map[*portPane]bool, len(results))
+	for _, r := range results {
+		busyMap[r.p] = w.isBusy(r.p)
+	}
+
+	w.mu.Lock()
+	afterNow := w.now()
+	for _, r := range results {
+		p := r.p
+		if p.removed || !p.due.IsZero() {
+			continue
+		}
+		curOut := r.pty.lastOutput.Load()
+		changed := r.changed || curOut != p.lastOutput
+		p.lastOutput = curOut
+		base := portWatchLocalEvery
+		if r.remote {
+			base = portWatchRemoteEvery
+		}
+		if len(p.known) > 0 {
+			if changed {
+				p.every = 0
+			}
+			p.quietChecks = 0
+			p.every = min(max(p.every*2, base), portWatchQuietEvery)
+			p.due = afterNow.Add(p.every)
+			continue
+		}
+		if !busyMap[p] {
+			p.every = 0
+			p.quietChecks = 0
+			continue
+		}
+		if changed {
+			p.quietChecks = 0
+			p.every = base
+			p.due = afterNow.Add(p.every)
+		} else if p.quietChecks < portWatchQuietChecks {
+			p.quietChecks++
+			p.every = min(max(p.every*2, base), portWatchQuietEvery)
+			p.due = afterNow.Add(p.every)
+		} else {
+			p.every = 0
+		}
+	}
+	w.running = false
+	w.armLocked()
+	w.mu.Unlock()
+}
+
+func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, setSig bool) bool {
 	now := collapseListens(hits)
 	w.mu.Lock()
 	if p.removed {
 		w.mu.Unlock()
-		return
+		return false
+	}
+	if setSig {
+		p.sig, p.sigOK = sig, sigOK
 	}
 	var out []PortSeenPayload
 	for port, o := range now {
@@ -205,9 +399,6 @@ func (w *portWatch) check(p *portPane) {
 		}
 	}
 	p.known = now
-	if len(out) > 0 {
-		w.every = 0
-	}
 	pub := w.publish
 	w.mu.Unlock()
 	slices.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
@@ -216,6 +407,7 @@ func (w *portWatch) check(p *portPane) {
 			pub(ev)
 		}
 	}
+	return len(out) > 0
 }
 
 func collapseListens(hits []listenHit) map[int]portOpen {
@@ -245,23 +437,6 @@ func listenRank(addr string) int {
 	return 1
 }
 
-func (w *portWatch) armTickLocked() {
-	if w.tick != nil || !w.wantTickLocked() {
-		return
-	}
-	w.every = min(max(w.every*2, portWatchLocalEvery), portWatchQuietEvery)
-	w.tick = time.AfterFunc(w.every, w.onTick)
-}
-
-func (w *portWatch) wantTickLocked() bool {
-	for _, p := range w.panes {
-		if len(p.known) > 0 || p.busyPane() {
-			return true
-		}
-	}
-	return false
-}
-
 func (p *portPane) busyPane() bool {
 	pty := p.sess.GetPTY(p.ptyID)
 	if pty == nil {
@@ -275,30 +450,6 @@ func (p *portPane) busyPane() bool {
 		return running && info.pid > 0 && info.pid != info.shellPID
 	}
 	return false
-}
-
-func (w *portWatch) onTick() {
-	w.mu.Lock()
-	w.tick = nil
-	now := w.now()
-	for _, p := range w.panes {
-		if p.busy || p.timer != nil {
-			continue
-		}
-		if len(p.known) == 0 && !p.busyPane() {
-			continue
-		}
-		pty := p.sess.GetPTY(p.ptyID)
-		if pty == nil {
-			continue
-		}
-		if pty.ShellPID() <= 0 && now.Sub(p.farAt) < portWatchRemoteEvery {
-			continue
-		}
-		w.scheduleLocked(p, 0)
-	}
-	w.armTickLocked()
-	w.mu.Unlock()
 }
 
 func listenFingerprintOf(ids []uint64) uint64 {
