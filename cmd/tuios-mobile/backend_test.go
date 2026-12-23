@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -70,5 +71,29 @@ func TestAdviceNamesTheNetwork(t *testing.T) {
 	}
 	if got := tail.advice(dial.FaultUnreachable); got != "Turn on Tailscale on this device, or join the same Wi-Fi network as studio." {
 		t.Errorf("with a Tailscale address: %q", got)
+	}
+}
+
+func TestOlderDaemonRefusesYield(t *testing.T) {
+	for _, param := range []string{"yield", "window"} {
+		calls := 0
+		open := func(_ context.Context, p map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error) {
+			calls++
+			if calls == 1 {
+				return nil, dc.PaneStreamReply{}, &dc.VerbCallError{Code: "invalid_params", Hint: &dc.VerbHint{Param: param}}
+			}
+			if len(p) != 2 || p["session"] != "atlas" || p["window"] != "console" {
+				t.Fatalf("retry changed target or requested a resize: %v", p)
+			}
+			return nil, dc.PaneStreamReply{Cols: 100}, nil
+		}
+		_, reply, err := openPaneStream(t.Context(), open, map[string]any{"session": "atlas", "window": "console", "yield": true, "lease_cols": 44, "lease_rows": 20})
+		if param == "yield" {
+			if calls != 2 || err != nil || reply.Cols != 100 {
+				t.Fatal(calls, reply, err)
+			}
+		} else if calls != 1 || err == nil {
+			t.Fatal("retried an unrelated error")
+		}
 	}
 }

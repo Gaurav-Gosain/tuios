@@ -1374,6 +1374,17 @@ func (p *livePane) run(ctx context.Context, session, window string) {
 	}
 }
 
+func openPaneStream(ctx context.Context, open func(context.Context, map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error), params map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error) {
+	ps, reply, err := open(ctx, params)
+	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && ve.Code == "invalid_params" && ve.Hint != nil && ve.Hint.Param == "yield" {
+		delete(params, "yield")
+		delete(params, "lease_cols")
+		delete(params, "lease_rows")
+		return open(ctx, params)
+	}
+	return ps, reply, err
+}
+
 func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
 	params := map[string]any{"session": session, "window": window, "yield": true}
 	p.mu.Lock()
@@ -1382,7 +1393,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 	if fit[0] > 0 && fit[1] > 0 {
 		params["lease_cols"], params["lease_rows"] = fit[0], fit[1]
 	}
-	ps, reply, err := r.OpenPane(ctx, params)
+	ps, reply, err := openPaneStream(ctx, r.OpenPane, params)
 	if err != nil {
 		return false, err
 	}
