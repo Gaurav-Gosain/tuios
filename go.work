@@ -50,7 +50,10 @@ replace tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 => ./plot
 
 replace tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 => ./sketch
 
-replace tuios.dev/loom v0.2.3-0.20261222181801-0e819797406c => ./loom
+replace (
+	tuios.dev/loom v0.2.3-0.20261222181801-0e819797406c => ./loom
+	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17 => ./loom
+)
 
 replace (
 	tuios.dev/ui v0.0.0-20261222181718-3150114df1ab => ./ui
