@@ -491,6 +491,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 				return nil
 			}
 			debugLog("[DEBUG] Writing %d bytes to PTY %s", len(data), shortID(ptyID))
+			d.typedAt(pty.windowID, data)
 			if _, err := pty.Write(data); errors.Is(err, errPaneInputBusy) {
 				_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")
 				return nil

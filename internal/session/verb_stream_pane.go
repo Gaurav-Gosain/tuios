@@ -736,6 +736,7 @@ func (ps *paneStream) writeInput() {
 	for {
 		frames, wake := ps.in.pop()
 		for _, data := range frames {
+			ps.d.typedAt(ps.window, data)
 			if _, err := ps.pty.Write(data); err != nil {
 				LogBasic("Stream of pane %s could not type %d bytes: %v", shortWindowID(ps.window), len(data), err)
 				ps.writeError(ptyWriteError(err))

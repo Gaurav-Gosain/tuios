@@ -300,3 +300,50 @@ func TestTheCountHoldsNoNameOfAnAgent(t *testing.T) {
 		t.Errorf("the meaning is %q", got)
 	}
 }
+
+// TestAnAnswerOfThePersonEndsAHandover: the person hands a prompt to a lead
+// and then answers it, or types in the pane. The prompt stays on the screen,
+// as a slow agent leaves it. The lead cannot answer it any more, also when
+// tuios forgets which prompt it answered, as after a live upgrade. The person
+// gets the prompt back.
+//
+// Negative control: with personAnswers doing nothing, the lead approves a
+// command that the person denied.
+func TestAnAnswerOfThePersonEndsAHandover(t *testing.T) {
+	for _, how := range []string{"deny", "approve", "keys in the pane"} {
+		t.Run(how, func(t *testing.T) {
+			f := newLeadFixture(t, "claude-code", "stubborn")
+			id := f.promptID()
+			result(t, f.hand(id))
+			if !f.handedNow(id) {
+				t.Fatal("the lead did not get the prompt")
+			}
+			tui := attachTUI(t, f.sp, "crew")
+			if how == "keys in the pane" {
+				if err := tui.WritePTY(windowPTY(t, f.sess, f.window), []byte("3")); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				result(t, f.person("respond", map[string]any{
+					"session": "crew", "window": f.window, "action": how, "prompt_id": id, "timeout": 100, "human_nonce": tui.HumanNonce(),
+				}))
+			}
+			eventually(t, "the child reads the person's key", 5*time.Second*testDeadlineScale, func() bool { return f.received() != "" })
+			if f.handedNow("") {
+				t.Error("the handover is there when the keys are out")
+			}
+			f.d.responds = respondSlots{}
+			before := f.received()
+			if got := errCode(t, f.answer(f.lead, "approve", id)); got != ErrVerbForbidden && got != ErrVerbPromptChanged {
+				t.Errorf("the lead's answer gave %q", got)
+			}
+			if got := f.received(); got != before {
+				t.Errorf("the child read %q after the lead's answer, want %q", got, before)
+			}
+			eventually(t, "the person has the prompt again", 5*time.Second*testDeadlineScale, func() bool {
+				it := f.block()
+				return it != nil && it.WithParentUntil == 0
+			})
+		})
+	}
+}

@@ -391,6 +391,7 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 		text = bracketedPasteStart + text + bracketedPasteEnd
 		bracketed = true
 	}
+	d.typedAt(pty.windowID, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}

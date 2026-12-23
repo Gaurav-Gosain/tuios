@@ -990,6 +990,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			}
 			return d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked)
 		})
+		d.typedAt(window, []byte(p.Text+"\r"))
 		if _, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window)); err != nil {
 			return nil, ptyWriteError(err)
 		}
@@ -1002,6 +1003,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			text = bracketedPasteStart + text + bracketedPasteEnd
 		}
 	}
+	d.typedAt(pty.windowID, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}

@@ -482,6 +482,10 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
 		return nil, promptChangedError(look.window, "The selection changed. Check the pane.")
 	}
+	ended := asPerson && d.personAnswers(w.ID)
+	if ended {
+		defer func() { go d.childWaitAgain(w.ID) }()
+	}
 	if verr := d.moveToAnswer(sess, pty, look, p.Action, p.Value, reply, wait); verr != nil {
 		return nil, verr
 	}

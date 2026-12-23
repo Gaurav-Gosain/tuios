@@ -106,6 +106,44 @@ func (d *Daemon) handOver(lead WindowState, child, promptID string) {
 	s.saveLocked()
 }
 
+func (d *Daemon) personAnswers(child string) bool {
+	s := &d.access
+	if s.held.Load() == 0 || child == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hit := false
+	for _, r := range s.records {
+		if _, ok := r.Prompts[child]; ok && r.State == AccessAllowed && r.Scope == AccessOnce {
+			delete(r.Prompts, child)
+			hit = true
+		}
+	}
+	if hit {
+		s.dropLocked(func(r *accessRecord) bool {
+			return r.State == AccessAllowed && r.Scope == AccessOnce && len(r.Prompts) == 0
+		})
+		s.saveLocked()
+		LogBasic("The person answers the prompt of %s, so no lead may answer it now", shortWindowID(child))
+	}
+	return hit
+}
+
+func (d *Daemon) typedAt(window string, data []byte) {
+	if d.access.held.Load() == 0 || len(data) == 0 || isFocusReport(data) || isMouseReport(data) {
+		return
+	}
+	if d.personAnswers(window) {
+		go d.childWaitAgain(window)
+	}
+}
+
+func (d *Daemon) childWaitAgain(window string) {
+	d.childWaits.again(window)
+	d.childWaitLook(window)
+}
+
 func (s *accessStore) onlyPrompt(child, promptID string) {
 	if s.held.Load() == 0 {
 		return
