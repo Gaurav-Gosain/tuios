@@ -19,9 +19,7 @@ func TestABusyListenerNamesTheRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = l.Shutdown() }()
-	l.gate.mu.Lock()
-	l.gate.rate = 0
-	l.gate.mu.Unlock()
+	fillGate(l, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	d := &Dialer{Pin: id.Pin(), NoQUIC: true}

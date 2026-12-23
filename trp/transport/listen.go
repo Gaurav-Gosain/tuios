@@ -38,14 +38,16 @@ type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
 	// MaxPending caps the first-time connections not admitted yet. Zero means
-	// DefaultMaxPending. The listener takes a quarter of it as new ones in a
-	// second, and at least 64, and refuses the rest. When all places are
-	// taken, a new one closes the oldest one of the network that has the
-	// most.
+	// DefaultMaxPending. A client keeps its place for four seconds to prove
+	// its key. When all places are taken, a new client gets the oldest place
+	// that is past its four seconds. The network and then the address with
+	// the most places pays, and it pays before the four seconds when the
+	// network or the address of the new client has fewer. Else the listener
+	// refuses the new client, which costs that client no more than a retry.
 	MaxPending int
 	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6. A new
-	// one over the cap closes the oldest one of the same address. Zero means
-	// DefaultMaxPendingPerHost.
+	// one over the cap closes the oldest one of the same address if that one
+	// is past its four seconds. Zero means DefaultMaxPendingPerHost.
 	MaxPendingPerHost int
 	// KnownPath is a file that keeps the addresses that signed in during the
 	// last week, so their connections keep places of their own after a

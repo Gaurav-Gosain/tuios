@@ -168,11 +168,16 @@ key. The client then connects again with what the new line allows.
 **A flood of connections.** Anyone who can reach the port can open connections
 that prove no key. The server holds places for them:
 
-- Each first-time client keeps its place for at least 4 seconds, however many
-  connections come. With no flood, it has 30 seconds to prove a key.
-- The server takes at most 256 new connections a second, and at most 128 of
-  them over TCP. It refuses the rest before it does any work for them. The
-  tuios client then tries again for 20 seconds.
+- A first-time client has 4 seconds in its place to prove its key. With no
+  flood, it has 30 seconds.
+- One address holds at most 8 places.
+- When all places are taken, the network with the most places gives one up, and
+  in it the address with the most. It gives up the oldest one that is past its
+  4 seconds.
+- A client from a network or an address that has fewer places does not wait for
+  those 4 seconds. It gets the newest place of the crowd.
+- Else the server refuses the client before it does any work for it. A refused
+  client loses nothing. The tuios client tries again for 20 seconds.
 - A client that signed in during the last week has a place of its own. tuios
   knows it by its address, or by the resume token that it got from the server.
   Neither one signs the client in. The addresses are in the file
@@ -181,13 +186,12 @@ that prove no key. The server holds places for them:
   to 30 seconds.
 
 The places can cost 100 MB of memory while a flood goes on. A machine with less
-than 4 GB has fewer places and takes fewer new connections a second.
+than 4 GB has fewer places, and at least 256.
 
-This has limits. When more than 256 connections a second come from many
-networks, a new client can need several tries. At 2000 a second almost every
-client gets in within the 20 seconds, and at 5000 a second about 4 of 5 do.
-When UDP is blocked and the flood comes over TCP, about 6 of 7 clients get in at
-2000 a second, and about 3 of 5 at 5000.
+This has limits. A client gets in at once while the flood comes from fewer
+networks than there are places. A flood from the network of the client itself,
+with a new address for each connection, is harder. At 5000 connections a second
+about 4 of 5 clients get in within the 20 seconds.
 A client on a new network counts as new until the server reads its resume token.
 When you need more than 4 seconds for a passphrase or a hardware key during a
 flood, the server can close the connection. Then connect again.

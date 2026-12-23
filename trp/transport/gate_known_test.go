@@ -51,6 +51,16 @@ func (r *gateRig) signIn(addr string, delay time.Duration, perSecond int, next f
 	return false
 }
 
+func fillGate(l *Listener, age time.Duration) {
+	l.gate.mu.Lock()
+	l.gate.max = 1
+	l.gate.mu.Unlock()
+	t := l.gate.enter(tcpFrom("127.0.0.9"), true)
+	l.gate.mu.Lock()
+	defer l.gate.mu.Unlock()
+	t.at = t.at.Add(-age)
+}
+
 func changing(network func(i int) (a, b byte)) func() string {
 	i := 0
 	return func() string {
@@ -145,24 +155,67 @@ func TestAFirstTimeClientKeepsItsPlaceForFourSeconds(t *testing.T) {
 	}
 }
 
-// TestTCPTakesHalfOfTheNewConnections: the places for TCP are half of all, so
-// a second takes half of the new connections on TCP and leaves the rest.
-func TestTCPTakesHalfOfTheNewConnections(t *testing.T) {
-	r := newGateRig(0, nil)
-	next := changing(func(i int) (byte, byte) { return byte(20 + i%7), byte(i % 251) })
-	took := func(tcp bool) (n int) {
-		for range 1000 {
-			if r.enter(tcpFrom(next()), tcp) != nil {
-				n++
+// TestAFewHostsShutNobodyOut: hosts that open new connections all the time
+// kept every place young, and the listener refused every new client. A client
+// that needs two seconds for its key must sign in beside them, also when it is
+// in their network, while fewer networks than places take part.
+func TestAFewHostsShutNobodyOut(t *testing.T) {
+	for _, room := range []int{128, 256, DefaultMaxPending} {
+		for _, hosts := range []int{1, 16, 64, 128} {
+			for _, perSecond := range []int{256, 1000} {
+				for kind, network := range map[string]func(i int) (byte, byte){
+					"each in its own network": func(i int) (byte, byte) { return byte(20 + i%hosts), 1 },
+					"in one network":          func(int) (byte, byte) { return 20, 1 },
+					"beside the client":       func(int) (byte, byte) { return 198, 51 },
+				} {
+					if hosts >= room && kind == "each in its own network" {
+						continue
+					}
+					where := strconv.Itoa(hosts) + " hosts " + kind + ", " + strconv.Itoa(perSecond) + " a second, room " + strconv.Itoa(room)
+					r := newGateRig(room, nil)
+					i := 0
+					next := func() string {
+						i++
+						a, b := network(i)
+						return net.IPv4(a, b, 1, byte(i%hosts)).String()
+					}
+					r.flood(8*time.Second, perSecond, next)
+					in := 0
+					for c := range 50 {
+						r.flood(rand.N(time.Second), perSecond, next)
+						if r.signIn(net.IPv4(198, 51, 100, byte(c+1)).String(), 2*time.Second, perSecond, next) {
+							in++
+						}
+					}
+					if in < 45 {
+						t.Errorf("ASSERTION: %s: %d of 50 clients signed in", where, in)
+					}
+					if n := len(r.waiting); n > room {
+						t.Errorf("ASSERTION: %s: the gate holds %d connections", where, n)
+					}
+				}
 			}
 		}
-		return n
 	}
-	if n := took(true); n != 128 {
-		t.Errorf("ASSERTION: one second took %d connections on TCP, want 128", n)
+}
+
+// TestARefusedConnectionTakesNothing: connections that the listener refused
+// used up the new connections of that second, so a client was refused while
+// places were ready to be given.
+func TestARefusedConnectionTakesNothing(t *testing.T) {
+	r := newGateRig(256, nil)
+	for i := range 256 {
+		r.enter(tcpFrom(net.IPv4(byte(20+i%200), byte(i), 1, 1).String()), true)
 	}
-	if n := took(false); n != 128 {
-		t.Errorf("ASSERTION: the same second took %d connections on UDP, want 128", n)
+	r.at = r.at.Add(keepPlace - time.Millisecond)
+	for i := range 1000 {
+		if r.enter(tcpFrom(net.IPv4(220, byte(i), byte(i>>8), 1).String()), true) != nil {
+			t.Fatal("ASSERTION: a new client took the place of one that has less than four seconds")
+		}
+	}
+	r.at = r.at.Add(time.Millisecond)
+	if r.enter(tcpFrom("198.51.100.7"), true) == nil {
+		t.Error("ASSERTION: a client was refused after the places passed their four seconds")
 	}
 }
 
@@ -328,10 +381,14 @@ func TestAnAddressOverItsShareClosesOnlyItsOwn(t *testing.T) {
 	for i := range 8 {
 		other = append(other, r.enter(tcpFrom(net.IPv4(198, 51, 100, byte(i+1)).String()), false))
 	}
-	for range 20 {
-		if r.enter(tcpFrom("203.0.113.5"), false) == nil {
-			t.Fatal("ASSERTION: the address was refused")
+	for i := range 20 {
+		if got := r.enter(tcpFrom("203.0.113.5"), false) != nil; got != (i < 8) {
+			t.Fatalf("ASSERTION: connection %d of the address got a place: %v", i+1, got)
 		}
+	}
+	r.at = r.at.Add(keepPlace)
+	if r.enter(tcpFrom("203.0.113.5"), false) == nil {
+		t.Error("ASSERTION: the address got no place of its own after four seconds")
 	}
 	for i, o := range other {
 		if o.evicted {
@@ -398,15 +455,13 @@ func TestADialWaitsForABusyServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := Listen("127.0.0.1:0", id, ListenOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Shutdown() }()
 	for name, d := range map[string]*Dialer{"quic": {Pin: id.Pin(), NoTCP: true}, "tcp": {Pin: id.Pin(), NoQUIC: true}, "both": {Pin: id.Pin(), Failures: NewFailureCache("")}} {
-		ln.gate.mu.Lock()
-		ln.gate.second, ln.gate.turns = time.Now(), ln.gate.rate
-		ln.gate.mu.Unlock()
+		ln, err := Listen("127.0.0.1:0", id, ListenOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Shutdown() }()
+		fillGate(ln, 3*time.Second)
 		if _, err := d.dialOnce(t.Context(), ln.Addr().String()); !errors.Is(err, ErrDialRefused) {
 			t.Errorf("ASSERTION: %s: a busy server gives %v, want ErrDialRefused", name, err)
 		}
