@@ -28,6 +28,38 @@ func TestUprightValues(t *testing.T) {
 			}
 		}
 	}
+	b.Labels, b.Values = nil, []float64{31, 9, 14, 23, 8}
+	top := func(g *Grid, x int) int {
+		for y := range g.H {
+			if g.At(x, y).Role == Series1 {
+				return y
+			}
+		}
+		return g.H
+	}
+	b.Roles = nil
+	for w := 15; w < 60; w++ {
+		g := b.Draw(w, 14, Blocks)
+		var starts []int
+		for x := range w {
+			if g.At(x, g.H-1).Role == Series1 && (x == 0 || g.At(x-1, g.H-1).Role != Series1) {
+				starts = append(starts, x)
+				y := top(g, x)
+				if g.At(x, y).Text != "█" {
+					t.Fatalf("a bar ends inside a cell, so its value floats over it:\n%s", g)
+				}
+			}
+		}
+		if len(starts) != 5 {
+			t.Fatal(g)
+		}
+		for i := 2; i < 5; i++ {
+			if starts[i]-starts[i-1] != starts[1]-starts[0] {
+				t.Fatalf("uneven bars at width %d:\n%s", w, g)
+			}
+		}
+	}
+	b.Values, b.Labels = []float64{31, math.NaN(), 0}, []string{"10 am", "11 am", "12 pm"}
 	b.Format = func(v float64) string { return "$31" }
 	if s := b.Draw(30, 6, Blocks).String(); !strings.Contains(s, "$31") || !strings.Contains(s, "12 pm") {
 		t.Fatal(s)

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"tuios.dev/cell"
+	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/tml/edit"
 	"tuios.dev/tml/rows"
@@ -507,6 +508,11 @@ func (e *Editor) shownRoot() *tml.Node {
 	return d.Root()
 }
 
+func barZones(n, w int) (left, step int) {
+	left, step, size := plot.Bar{Values: make([]float64, n), ShowValues: true}.Columns(w)
+	return left - (step-size)/2, step
+}
+
 func (e *Editor) gridAt(in string, x, y int) (int, bool) {
 	n, r, p := e.doc.Root().At(in), e.sc.rects[in], image.Pt(x, y)
 	if n == nil || !p.In(r) || !e.hasRows(n) {
@@ -517,7 +523,8 @@ func (e *Editor) gridAt(in string, x, y int) (int, bool) {
 		return 0, true
 	}
 	if n.Type == "bar" && n.AttrString("dir") != "h" {
-		return (x - r.Min.X) * len(list) / r.Dx(), true
+		left, step := barZones(len(list), r.Dx())
+		return max(0, min((x-r.Min.X-left)/step, len(list)-1)), true
 	}
 	best := 0
 	for i, s := range e.names(n, list, r) {
@@ -589,9 +596,8 @@ func (e *Editor) drawRowMark() {
 		}
 		return
 	}
-	k := len(list)
-	zone := cell.Rect{X: e.canvas.X + r.Min.X + row*r.Dx()/k, Y: e.canvas.Y + r.Min.Y, H: r.Dy() - 1}
-	zone.W = e.canvas.X + r.Min.X + (row+1)*r.Dx()/k - zone.X
+	left, step := barZones(len(list), r.Dx())
+	zone := cell.Rect{X: e.canvas.X + r.Min.X + left + row*step, Y: e.canvas.Y + r.Min.Y, W: step, H: r.Dy() - 1}
 	b := p.f.Buf
 	for y := zone.Y; y < zone.Y+zone.H; y++ {
 		for x := zone.X; x < zone.X+zone.W; x++ {
@@ -602,7 +608,10 @@ func (e *Editor) drawRowMark() {
 		}
 	}
 	if len(at) > 1 {
-		p.pill(at[0].X+e.canvas.X-1, at[0].Y+e.canvas.Y, shown(list[row].at(columnsOf(n, list)[0].key)), h.blue, h.on)
+		for _, c := range at {
+			x, y := c.X+e.canvas.X, c.Y+e.canvas.Y
+			p.over(x, y, b.Tab.Text(b.At(x, y)), h.blue, h.bg, true)
+		}
 	}
 }
 

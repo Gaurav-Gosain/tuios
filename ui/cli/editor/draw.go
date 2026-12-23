@@ -143,10 +143,10 @@ func (e *Editor) drawTop() {
 		on   bool
 		do   func()
 	}{{"Undo", e.doc.CanUndo(), e.undo}, {"Redo", e.doc.CanRedo(), e.redo}}
-	if e.mode == trying || g.w < 100 {
+	if room := mid - x - len(state) - 20; e.mode == trying || room < min(ui.Width(e.title()), 24) {
 		steps = nil
 	}
-	room := mid - x - len(state) - 4 - 7*len(steps)
+	room := mid - x - len(state) - 4 - 8*len(steps)
 	x += p.text(x, g.top, cut(e.title(), room), h.ink, true) + 2
 	if e.saved || e.opt.Save != nil {
 		p.text(x, g.top, state, ink, false)

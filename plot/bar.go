@@ -271,6 +271,33 @@ func (b Bar) drawThin(g *Grid, i, x0, cells int, v, base, top float64) {
 	}
 }
 
+// Columns returns where the upright bars stand in a chart w cells wide with
+// no axis: the first cell of the first bar, the cells from one bar to the
+// next, and the width of a bar. A chart that shows its values keeps every gap
+// the same and puts the cells that are left over at its two sides.
+func (b Bar) Columns(w int) (left, step, size int) {
+	n := min(len(b.Values), w)
+	if n <= 0 {
+		return 0, 1, 1
+	}
+	gapOf := func(step int) int {
+		if step == 1 {
+			return 0
+		}
+		return max(1, step/4)
+	}
+	step = max(1, w/n)
+	even := b.ShowValues && !b.Axis
+	if even && n*(step+1)-gapOf(step+1) <= w {
+		step++
+	}
+	size = min(max(1, step-gapOf(step)), 8)
+	if even {
+		left = max(w-(n-1)*step-size, 0) / 2
+	}
+	return left, step, size
+}
+
 func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 	vals, labels, roles := b.Values, b.Labels, b.Roles
 	rows := g.H
@@ -288,13 +315,8 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		roles = shift(roles, drop)
 	}
 	n := len(vals)
-	step := max(1, g.W/n)
-	gap := 0
-	if step > 1 {
-		gap = max(1, step/4)
-	}
-	colW := min(max(1, step-gap), 8)
-	spread := withLabels && gap > 0 && n > 1
+	left, step, colW := b.Columns(g.W)
+	spread := withLabels && step > 1 && n > 1 && !b.ShowValues
 	markOf := map[Role]string{}
 	for _, r := range roles {
 		if _, ok := markOf[r]; !ok && r != None {
@@ -318,7 +340,7 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		height--
 	}
 	for i, v := range vals {
-		x := i * step
+		x := left + i*step
 		if spread {
 			x = i * (g.W - colW) / (n - 1)
 		}
@@ -334,6 +356,9 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			units = int(math.Round(unit(v, lo, hi) * float64(scale)))
 			if v > lo && units == 0 && !b.Half {
 				units = 1
+			}
+			if show && !b.Half {
+				units = max(units+4, min(units, 1)*8) / 8 * 8
 			}
 		}
 		role := b.Role
