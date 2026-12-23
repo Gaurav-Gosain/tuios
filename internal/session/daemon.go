@@ -314,8 +314,15 @@ func detectQuietTicks(interval time.Duration) int32 {
 }
 
 func (p *PTY) detectScanDue(now int64, quietTicks int32) bool {
+	return p.detectScanDueStep(now, 1, quietTicks)
+}
+
+func (p *PTY) detectScanDueStep(now int64, stepTicks, quietTicks int32) bool {
 	last := p.lastDetectScan.Load()
-	if last == 0 || p.lastOutput.Load() > last || p.detectSkips.Add(1) >= quietTicks {
+	if stepTicks < 1 {
+		stepTicks = 1
+	}
+	if last == 0 || p.lastOutput.Load() > last || p.detectSkips.Add(stepTicks) >= quietTicks {
 		p.lastDetectScan.Store(now)
 		p.detectSkips.Store(0)
 		return true
@@ -2055,6 +2062,7 @@ func (d *Daemon) agentMonitor() {
 	defer timer.Stop()
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	quiet := int32(0)
+	stepTicks := int32(1)
 	asleep := false
 
 	for {
@@ -2063,7 +2071,7 @@ func (d *Daemon) agentMonitor() {
 			return
 		case <-d.wakes.detect.C():
 			if asleep && d.wakes.detect.Up() {
-				asleep, quiet = false, 0
+				asleep, quiet, stepTicks = false, 0, 1
 				timer.Reset(d.agentDetectInterval)
 			}
 		case <-timer.C:
@@ -2075,25 +2083,27 @@ func (d *Daemon) agentMonitor() {
 					asleep = true
 					continue
 				}
-				pending = d.sshOfferScan()
+				pending = d.sshOfferScan(stepTicks)
 			} else {
-				pending = d.agentDetectScan()
+				pending = d.agentDetectScan(stepTicks)
 			}
-			if active {
-				quiet = 0
-			} else {
-				quiet++
+			if active || pending {
+				quiet, stepTicks = 0, 1
+				timer.Reset(d.agentDetectInterval)
+				continue
 			}
-			if quiet >= quietTicks && !pending {
+			quiet += stepTicks
+			if quiet >= quietTicks {
 				asleep = true
 				continue
 			}
-			timer.Reset(d.agentDetectInterval)
+			stepTicks = min(stepTicks*2, quietTicks-quiet)
+			timer.Reset(time.Duration(stepTicks) * d.agentDetectInterval)
 		}
 	}
 }
 
-func (d *Daemon) agentDetectScan() bool {
+func (d *Daemon) agentDetectScan(stepTicks int32) bool {
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	reg := d.agentMatcher.registry
 	now := time.Now().UnixNano()
@@ -2106,7 +2116,7 @@ func (d *Daemon) agentDetectScan() bool {
 	for _, sess := range sessions {
 		due := func(ptyID string) bool {
 			pty := sess.GetPTY(ptyID)
-			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDue(now, quietTicks)
+			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDueStep(now, stepTicks, quietTicks)
 		}
 		sess.scanAgentDetection(d.foregroundResolver(sess), d.agentMatcher.identifyKept, due)
 		for _, ptyID := range sess.takeHarnessNamed() {
@@ -2126,14 +2136,14 @@ func (d *Daemon) agentDetectScan() bool {
 	return pending
 }
 
-func (d *Daemon) sshOfferScan() bool {
+func (d *Daemon) sshOfferScan(stepTicks int32) bool {
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	now := time.Now().UnixNano()
 	pending := false
 	for _, sess := range d.manager.AllSessions() {
 		due := func(ptyID string) bool {
 			pty := sess.GetPTY(ptyID)
-			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDue(now, quietTicks)
+			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDueStep(now, stepTicks, quietTicks)
 		}
 		sess.scanSSHOffers(d.foregroundResolver(sess), due)
 		if sess.sshOfferWaiting() {
@@ -2170,6 +2180,7 @@ func (d *Daemon) foregroundResolver(sess *Session) func(ptyID string) (foregroun
 		if pty == nil || pty.IsExited() {
 			return foregroundInfo{}, false
 		}
+		d.wakes.detectProbes.Add(1)
 		if info, running, remote := pty.remoteForeground(); remote {
 			return info, running
 		}

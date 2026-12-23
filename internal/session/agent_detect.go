@@ -401,7 +401,7 @@ func (s *Session) scanAgentDetection(
 ) int {
 	type target struct {
 		windowID, ptyID string
-		holdsAgent      bool
+		pendingMiss     bool
 	}
 	s.stateMu.RLock()
 	targets := make([]target, 0, len(s.state.Windows))
@@ -410,15 +410,15 @@ func (s *Session) scanAgentDetection(
 		if w.PTYID == "" {
 			continue
 		}
-		_, claimed := s.agentClaims[w.ID]
-		holdsAgent := w.AgentState != AgentStateNone || claimed || s.agentHarnessPIDs[w.ID].pid != 0
-		targets = append(targets, target{w.ID, w.PTYID, holdsAgent})
+		claim, claimed := s.agentClaims[w.ID]
+		pendingMiss := claimed && claim.misses > 0
+		targets = append(targets, target{w.ID, w.PTYID, pendingMiss})
 	}
 	s.stateMu.RUnlock()
 
 	readings := make(map[string]detectReading, len(targets))
 	for _, t := range targets {
-		if due != nil && !t.holdsAgent && !due(t.ptyID) {
+		if due != nil && !t.pendingMiss && !due(t.ptyID) {
 			continue
 		}
 		at := time.Now().UnixNano()

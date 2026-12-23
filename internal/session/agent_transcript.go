@@ -21,6 +21,15 @@ const transcriptDebounce = 150 * time.Millisecond
 
 const transcriptJoinRetry = 10 * time.Second
 
+const transcriptJoinRetryMax = time.Minute
+
+type transcriptTry struct {
+	next       time.Time
+	backoff    time.Duration
+	lastOutput int64
+	stopped    bool
+}
+
 type transcriptWatch interface {
 	Watch(path, key string, onChange func()) error
 	Unwatch(path, key string)
@@ -50,7 +59,7 @@ const transcriptMissingLimit = 3
 type agentTranscriptState struct {
 	mu      sync.Mutex
 	joins   map[string]*transcriptJoin
-	nextTry map[string]time.Time
+	nextTry map[string]transcriptTry
 	viewTry map[string]*viewSearch
 	watcher transcriptWatch
 }
@@ -469,7 +478,11 @@ func (s *Session) maintainAgentTranscripts(reg *harness.Registry, cwdOf func(pty
 		if tr == nil || tr.Reader != harness.ReaderJSONL {
 			continue
 		}
-		if !s.joinSearchDue(p.windowID) {
+		var lastOut int64
+		if pty := s.GetPTY(p.ptyID); pty != nil {
+			lastOut = pty.lastOutput.Load()
+		}
+		if !s.joinSearchDue(p.windowID, lastOut) {
 			continue
 		}
 		id := cwdOf(p.ptyID)
@@ -491,17 +504,49 @@ func (s *Session) addJoinedTranscripts(taken map[string]string) {
 	}
 }
 
-func (s *Session) joinSearchDue(windowID string) bool {
-	now := time.Now()
+func (s *Session) joinSearchDue(windowID string, lastOutput int64) bool {
+	return s.joinSearchDueAt(windowID, lastOutput, time.Now())
+}
+
+func (s *Session) joinSearchDueAt(windowID string, lastOutput int64, now time.Time) bool {
 	s.transcripts.mu.Lock()
 	defer s.transcripts.mu.Unlock()
-	if next, ok := s.transcripts.nextTry[windowID]; ok && now.Before(next) {
+	if s.transcripts.nextTry == nil {
+		s.transcripts.nextTry = make(map[string]transcriptTry)
+	}
+	prev, ok := s.transcripts.nextTry[windowID]
+	if !ok {
+		s.transcripts.nextTry[windowID] = transcriptTry{
+			next:       now.Add(transcriptJoinRetry),
+			backoff:    transcriptJoinRetry,
+			lastOutput: lastOutput,
+		}
+		return true
+	}
+	if lastOutput != prev.lastOutput {
+		prev.stopped = false
+		prev.backoff = transcriptJoinRetry
+		prev.lastOutput = lastOutput
+		if now.Before(prev.next) {
+			s.transcripts.nextTry[windowID] = prev
+			return false
+		}
+		prev.next = now.Add(transcriptJoinRetry)
+		s.transcripts.nextTry[windowID] = prev
+		return true
+	}
+	if prev.stopped || now.Before(prev.next) {
 		return false
 	}
-	if s.transcripts.nextTry == nil {
-		s.transcripts.nextTry = make(map[string]time.Time)
+	if prev.backoff >= transcriptJoinRetryMax {
+		prev.stopped = true
+		s.transcripts.nextTry[windowID] = prev
+		return false
 	}
-	s.transcripts.nextTry[windowID] = now.Add(transcriptJoinRetry)
+	nextBackoff := min(prev.backoff*2, transcriptJoinRetryMax)
+	prev.backoff = nextBackoff
+	prev.next = now.Add(nextBackoff)
+	s.transcripts.nextTry[windowID] = prev
 	return true
 }
 

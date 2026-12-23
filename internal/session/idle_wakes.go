@@ -18,6 +18,7 @@ type idleWakes struct {
 	listingNow wakeLatch
 
 	detectTicks  atomic.Int64
+	detectProbes atomic.Int64
 	stallTicks   atomic.Int64
 	cleanupTicks atomic.Int64
 	listingTicks atomic.Int64

@@ -201,3 +201,88 @@ func TestDetectionFindsAnAgentStartedSilently(t *testing.T) {
 		t.Fatalf("an agent started with output was not found on the next tick: %q", got)
 	}
 }
+
+// TestIdleAgentsSkipRedundantDetectionScans ensures idle agents respect the
+// quiet-pane due check instead of reading /proc for every agent on every tick.
+// Waking detection because one pane printed output must scan only that pane.
+func TestIdleAgentsSkipRedundantDetectionScans(t *testing.T) {
+	const n = 50
+	sess := &Session{
+		state: &SessionState{
+			Name:    "bench",
+			Windows: make([]WindowState, n),
+		},
+		ptys:        make(map[string]*PTY, n),
+		agentClaims: make(map[string]agentClaim, n),
+	}
+	d := newDetectTicker(sess)
+	for i := range n {
+		wid := "w-" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+		pid := "p-" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+		sess.state.Windows[i] = WindowState{
+			ID:           wid,
+			PTYID:        pid,
+			AgentState:   AgentStateIdle,
+			AgentHarness: "claude-code",
+		}
+		sess.agentClaims[wid] = agentClaim{source: AgentSourceReport, harness: "claude-code"}
+		d.table[pid] = agentIn(2000 + i*2)
+	}
+
+	totalReads := func() int {
+		sum := 0
+		for _, c := range d.reads {
+			sum += c
+		}
+		return sum
+	}
+
+	d.tick()
+	if got := totalReads(); got != n {
+		t.Fatalf("initial tick scanned %d panes, want %d", got, n)
+	}
+
+	before := totalReads()
+	d.tick()
+	if got := totalReads() - before; got != 0 {
+		t.Fatalf("quiet tick scanned %d idle agents, want 0", got)
+	}
+
+	before = totalReads()
+	d.output(sess.state.Windows[0].PTYID)
+	d.tick()
+	if got := totalReads() - before; got != 1 {
+		t.Fatalf("single-pane output scanned %d agents, want 1", got)
+	}
+}
+
+// TestQuietTranscriptSearchBacksOffAndStops checks that a pane with no new
+// output stops re-searching transcript directories once backoff caps, and
+// resumes as soon as the pane produces output again.
+func TestQuietTranscriptSearchBacksOffAndStops(t *testing.T) {
+	s := &Session{}
+	now := time.Unix(1_700_000_000, 0)
+	searches := 0
+	for range 60 {
+		if s.joinSearchDueAt("w1", 100, now) {
+			searches++
+		}
+		now = now.Add(10 * time.Second)
+	}
+	if searches == 0 || searches > 5 {
+		t.Fatalf("quiet pane searched %d times in 10 minutes, want 1..5", searches)
+	}
+	afterQuiet := searches
+	for range 60 {
+		if s.joinSearchDueAt("w1", 100, now) {
+			searches++
+		}
+		now = now.Add(10 * time.Second)
+	}
+	if searches != afterQuiet {
+		t.Fatalf("quiet pane kept searching after backoff cap: %d extra searches", searches-afterQuiet)
+	}
+	if !s.joinSearchDueAt("w1", 200, now) {
+		t.Fatal("new output did not re-enable transcript search")
+	}
+}
