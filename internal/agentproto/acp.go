@@ -163,8 +163,10 @@ func (a *ACP) Prompt(ctx context.Context, text string) (TurnResult, error) {
 		return TurnResult{Stop: StopCancelled}, nil
 	case acp.StopRefusal:
 		return TurnResult{Stop: StopRefused, Detail: "the agent refused"}, nil
-	case acp.StopMaxTokens, acp.StopMaxTurnRequests:
-		return TurnResult{Stop: StopLimit, Detail: "stopped at " + end.Reason}, nil
+	case acp.StopMaxTokens:
+		return TurnResult{Stop: StopLimit, Detail: "The turn reached the token limit."}, nil
+	case acp.StopMaxTurnRequests:
+		return TurnResult{Stop: StopLimit, Detail: "The turn reached the request limit."}, nil
 	case acp.StopError:
 		detail := "the agent stopped with an error"
 		if end.Error != nil {

@@ -509,7 +509,7 @@ func (s *Session) endTurn(t turnResult) {
 	s.write(s.r.turnEnd(res))
 	endState := "done"
 	switch res.Stop {
-	case StopFailed, StopRefused:
+	case StopFailed, StopRefused, StopLimit:
 		endState = "errored"
 		s.report(endState, "", oneLine(firstOf(res.Detail, "turn "+res.Stop)), "")
 	case StopCancelled:

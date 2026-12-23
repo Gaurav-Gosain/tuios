@@ -455,3 +455,15 @@ func (h *harness) advance(d time.Duration) {
 	h.now = h.now.Add(d)
 	h.nowMu.Unlock()
 }
+
+func TestSessionIncompleteTurn(t *testing.T) {
+	for _, reason := range []string{"token limit", "request limit"} {
+		reporter := newFakeReporter()
+		s := Session{Reporter: reporter, Out: io.Discard, r: newRenderer()}
+		s.reply.WriteString("partial")
+		s.endTurn(turnResult{res: TurnResult{Stop: StopLimit, Detail: reason}})
+		if got := reporter.next(t); got.state != "errored" || got.message != reason {
+			t.Errorf("%s: %+v", reason, got)
+		}
+	}
+}
