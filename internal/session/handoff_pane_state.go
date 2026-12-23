@@ -126,6 +126,7 @@ func (p *PTY) restoreLive(live handoffLive) {
 	}
 	p.shell.restore(live.Shell)
 	p.resume = restoreResume(live.Resume)
+	p.statusSeen = true
 	for _, r := range live.ProgStatus {
 		p.progStatus.ApplyFrom(progstatus.Report{
 			State: r.State, ID: r.ID, Kind: r.Kind, Progress: r.Progress, App: r.App, Title: r.Title, Msg: r.Msg,

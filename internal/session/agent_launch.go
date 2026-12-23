@@ -249,8 +249,6 @@ const (
 
 const startAgentEarlyExit = time.Second
 
-const antigravitySignInGrace = 2800 * time.Millisecond
-
 const codexBoxGrace = 2 * time.Second
 
 func readyBy(w WindowState) string {
@@ -282,9 +280,8 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			d.attention.closeHeldPrompt(sess.Name(), windowID, heldSummary)
 		}
 	}()
-	var authCheck, boxCheck <-chan time.Time
+	var boxCheck <-chan time.Time
 	var boxSince time.Time
-	authChecked := false
 	check := func() (WindowState, agentStartOutcome, bool) {
 		w, ok := current()
 		if !ok {
@@ -316,12 +313,6 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 			return w, agentStartReady, true
 		}
 		if stopOnBlocked && w.AgentState == AgentStateNeedsInput && d.trustAnswerDue(windowID) == nil {
-			if judged.AgentHarness == "antigravity" && w.AgentKind == harness.PromptKindAuth && !authChecked {
-				if authCheck == nil {
-					authCheck = time.After(antigravitySignInGrace)
-				}
-				return w, "", false
-			}
 			return w, agentStartBlocked, true
 		}
 		return w, "", false
@@ -338,8 +329,6 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		select {
 		case <-boxCheck:
 			boxCheck = nil
-		case <-authCheck:
-			authChecked = true
 		case <-trust:
 			trust = nil
 		case <-deadline.C:

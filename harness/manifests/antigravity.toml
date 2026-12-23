@@ -39,6 +39,14 @@ enabled   = true
 fold_case = true
 lines     = 24
 
+[[screen.rule]]
+state    = "needs_input"
+priority = 340
+kind     = "auth"
+message  = "Sign in to Antigravity in the pane."
+region   = "bottom_non_empty_lines(8)"
+any      = ["sign in with google", "sign in to antigravity", "press enter to sign in", "open this url to sign in"]
+
 # Dialogs replace the prompt box and end with a key-hint row directly above
 # the "esc to cancel" footer. Some captures hold only the two footer rows. A custom status line can follow them, so
 # the dialog rules read those rows and do not need the question text.

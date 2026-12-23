@@ -373,6 +373,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	case agentStartBlocked:
 		out["blocked_by"] = agentBlockedBy(w)
 		out["reason"] = "The agent is waiting on a prompt of its own, and the person has to answer it first. The pane is kept: read the prompt with peek-prompt, and wait for the agent with wait-for agent-state --until idle."
+		if w.AgentKind == "auth" {
+			out["reason"] = "Sign in to the agent in the pane. Run wait-for agent-state --until idle to check when it is ready."
+		}
 	case agentStartTimeout:
 		out["reason"] = "The agent showed no sign of being at its prompt before ready_timeout. The pane is kept: look at it with capture-pane."
 	case agentStartWindowClosed:

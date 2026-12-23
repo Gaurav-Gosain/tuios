@@ -403,6 +403,13 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 	}
 	sess.adoptState(st, rec)
+	for _, w := range st.Windows {
+		if w.AgentState == AgentStateUnknown && w.AgentHarness == "antigravity" {
+			if sum, ok := ProgramStatusSummary(w.ProgramStatus); ok && sum.Kind == "auth" {
+				sess.applyProgramStatus(w.ID, w.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID)
+			}
+		}
+	}
 	return out, closes, nil
 }
 

@@ -506,6 +506,9 @@ func blockerOverridesClaim(w *WindowState, r AgentReport, claim agentClaim, now 
 	if r.Source != AgentSourceScreen || !agentStateBlocks(r.State) || w.AgentState == r.State {
 		return false
 	}
+	if w.AgentHarness == "antigravity" && r.Kind == "auth" && claim.source == AgentSourceProgram && w.AgentState == AgentStateUnknown {
+		return true
+	}
 	if claim.screenWins && r.paneWroteAt != 0 {
 		return true
 	}

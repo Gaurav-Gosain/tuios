@@ -1271,6 +1271,8 @@ type PTY struct {
 	resume             *paneResume
 	chunkGroup         atomic.Int64
 	progStatusApplyMu  sync.Mutex
+	statusSeen         bool
+	signInTimer        *time.Timer
 
 	title    atomic.Pointer[string]
 	iconName atomic.Pointer[string]

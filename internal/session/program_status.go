@@ -280,6 +280,8 @@ func programStatusList(recs []ProgramStatusRecord) []ProgramStatusRecord {
 	return recs
 }
 
+const antigravitySignInGrace = 20 * time.Second
+
 var errProgramStatusSame = errors.New("program status unchanged")
 
 func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarness func(app string) bool) (released bool) {
@@ -291,12 +293,19 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 	defer pty.progStatusApplyMu.Unlock()
 	recs, fromPane := pty.programStatusSnapshot()
 	wire := programStatusWire(recs)
+	var harnessID string
+	var signInShown bool
+	firstStatus := !pty.statusSeen
+	pty.statusSeen = true
 	_ = s.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, windowID)
 		if err != nil {
 			return err
 		}
 		w := &st.Windows[idx]
+		harnessID = w.AgentHarness
+		signInShown = w.AgentState == AgentStateNeedsInput && w.AgentKind == harness.PromptKindAuth
+		firstStatus = firstStatus && len(w.ProgramStatus) == 0 && w.AgentState != AgentStateIdle && w.AgentState != AgentStateDone
 		if slices.Equal(w.ProgramStatus, wire) {
 			return errProgramStatusSame
 		}
@@ -307,6 +316,13 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 		return false
 	}
 	sum, ok := ProgramStatusSummary(wire)
+	app := firstNonEmpty(sum.App, harnessID)
+	auth := (app == "antigravity" || app == "agy") && sum.State == "blocked" && sum.Kind == "auth"
+	automatic := auth && !signInShown && ProgramStatusMessage(sum) == ""
+	if !automatic && pty.signInTimer != nil {
+		pty.signInTimer.Stop()
+		pty.signInTimer = nil
+	}
 	if !ok || sum.App == watchtask.App || (progstatus.State(sum.State) == progstatus.Idle && !s.paneRunsAgent(windowID) &&
 		(isHarness == nil || !isHarness(sum.App))) {
 		return s.releaseProgramStatusClaim(windowID, fromPane)
@@ -323,6 +339,30 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 	}
 	if state == AgentStateNeedsInput {
 		r.Kind = programStatusBlockedBy(sum.Kind)
+	}
+	if automatic && firstStatus {
+		var timer *time.Timer
+		timer = time.AfterFunc(antigravitySignInGrace, func() {
+			pty.progStatusApplyMu.Lock()
+			current := pty.signInTimer == timer
+			if current {
+				pty.signInTimer = nil
+			}
+			pty.progStatusApplyMu.Unlock()
+			if current {
+				s.replayProgramStatus(ptyID)
+			}
+		})
+		pty.signInTimer = timer
+	}
+	if auth {
+		r.Harness = "antigravity"
+		if pty.signInTimer != nil {
+			r.State, r.Kind = AgentStateUnknown, ""
+			r.Message = "Antigravity checks your sign-in."
+		} else if r.Message == "" {
+			r.Message = "Sign in to Antigravity in the pane."
+		}
 	}
 	s.yieldNoneClaim(windowID)
 	_, _, _ = s.ApplyAgentReport(windowID, r)
