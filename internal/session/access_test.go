@@ -17,9 +17,9 @@ type accessFixture struct {
 	nonce string
 }
 
-func newAccessFixture(t *testing.T) *accessFixture {
+func newAccessFixture(t *testing.T, setup ...func(*Daemon)) *accessFixture {
 	t.Helper()
-	f := &accessFixture{leadFixture: newLeadFixture(t, "codex", "trust")}
+	f := &accessFixture{leadFixture: newLeadFixture(t, "codex", "trust", setup...)}
 	f.nonce = attachTUI(t, f.sp, "crew").HumanNonce()
 	return f
 }
@@ -548,8 +548,8 @@ func TestAMachineIsHeldToItsKey(t *testing.T) {
 // Negative control: with allowMachine storing the file's table, files is
 // allowed at once.
 func TestYesAppliesOnlyTheOneWord(t *testing.T) {
-	f := newAccessFixture(t)
-	f.d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	f := newAccessFixture(t, func(d *Daemon) { d.configPath = path })
 	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list"}}})
 	may := func(machine, word string) bool {
 		return config.LinkPolicyFor(*f.d.linkPolicies.Load(), machine).Allows(word)

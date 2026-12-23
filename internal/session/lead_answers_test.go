@@ -15,9 +15,12 @@ type leadFixture struct {
 	lead string
 }
 
-func newLeadFixture(t *testing.T, harnessID, mode string) *leadFixture {
+func newLeadFixture(t *testing.T, harnessID, mode string, setup ...func(*Daemon)) *leadFixture {
 	t.Helper()
 	d, sp := startTestDaemon(t)
+	for _, set := range setup {
+		set(d)
+	}
 	f := &leadFixture{t: t}
 	d.setApprovalPeer(func(*connState) (bool, string) {
 		if w := f.peer.Load(); w != nil {
