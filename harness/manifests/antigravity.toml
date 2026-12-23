@@ -246,11 +246,17 @@ what   = "background task"
 # Background tasks are a section of their own under the box, so the last two
 # borders do not hold the box and the pattern takes the section too. The mode
 # hint fills an empty box before the first turn. It is grey, not faint, so the
-# pattern names it. A narrow pane cuts the hint and ends it with three dots.
+# pattern names it. A narrow pane cuts the hint at any letter and
+# ends it with three dots, so the hint of each mode is listed.
 [prompt_box]
 region = "tail"
-empty  = ['(?:\A|\n)─{3,}\n>[ \x{00A0}]*(?:(?:\S+ mode: [^\n]*(?:\n[^\n─]*)?\(shift\+tab to cycle\)|Auto mode: edits & [a-z -]*\.\.\.)[ \x{00A0}]*)?\n─{3,}(?:(?:\n[ ]+\S[^\n]*)+\n─{3,})?(?:\n[^\n─>][^\n]*){0,3}\z']
-source = "measured on Antigravity CLI 1.6.2: an empty box, the mode hint, typed text, and an empty box over a background task; the cut mode hint measured on 1.6.1 at 43 and 41 columns"
+empty  = ['(?:\A|\n)─{3,}\n>[ \x{00A0}]*(?:\S+ mode: [^\n]*(?:\n[^\n─]*)?\(shift\+tab to cycle\)[ \x{00A0}]*)?\n─{3,}(?:(?:\n[ ]+\S[^\n]*)+\n─{3,})?(?:\n[^\n─>][^\n]*){0,3}\z']
+source = "measured on Antigravity CLI 1.6.2: an empty box, the mode hint, typed text, and an empty box over a background task; the hint of each mode measured on 1.6.1 at 12 to 80 columns"
+hints  = [
+	"> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)",
+	"> Plan mode: research & plan only (shift+tab to cycle)",
+	"> Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+]
 
 [input]
 submit          = "cr"

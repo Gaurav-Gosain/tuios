@@ -5184,7 +5184,9 @@ that draws a faint placeholder on the row you type on, as Codex does. When the
 last row that starts with it holds only faint text, the box is empty. So a
 footer that a narrow pane wraps over more rows does not count as a draft. `noise`
 matches decoration that the harness draws over that placeholder, such as the
-moving dots Codex shows after it starts. The fixtures under
+moving dots Codex shows after it starts. `hints` lists the rows an empty box
+shows in a color that is not faint, such as the mode hint of Antigravity, so
+that a hint cut off by a narrow pane does not count as a draft. The fixtures under
 `harness/testdata/screens` with a `# box:` line hold each block to
 an empty box and a draft.
 

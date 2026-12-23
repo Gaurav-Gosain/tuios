@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // BoxRule is a manifest's [prompt_box] block: where the input box is, and what
@@ -29,6 +31,11 @@ type BoxRule struct {
 	// without them. They never make a row empty on their own: the placeholder
 	// must still be there.
 	Noise string `toml:"noise"`
+	// Hints are whole rows, with the prompt sign, that an empty box shows in a
+	// color that is not faint. A narrow pane cuts such a row and ends it with
+	// "...". The cut row reads as an empty one when it starts like a hint, is
+	// straight under a border, and fills the box up to its last cell.
+	Hints []string `toml:"hints"`
 	// Source says how the patterns were obtained, the way [input] does:
 	// measured on a release, or derived from a description.
 	Source string `toml:"source"`
@@ -40,8 +47,8 @@ type BoxRule struct {
 
 func (b *BoxRule) check(lines int, screenOn bool) error {
 	if len(b.Empty) == 0 {
-		if strings.TrimSpace(b.Region) != "" || b.Marker != "" || b.Noise != "" {
-			return errorf("region, marker or noise without empty patterns")
+		if strings.TrimSpace(b.Region) != "" || b.Marker != "" || b.Noise != "" || len(b.Hints) > 0 {
+			return errorf("region, marker, noise or hints without empty patterns")
 		}
 		return nil
 	}
@@ -79,6 +86,38 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		b.noise = noise[0]
 	}
 	return nil
+}
+
+const hintCut = "..."
+
+func (b *BoxRule) cutHint(border, row string) (sign string, ok bool) {
+	kept, cut := strings.CutSuffix(row, hintCut)
+	if !cut || !isBoxBorder(border) || ansi.StringWidth(row) != ansi.StringWidth(border)-1 {
+		return "", false
+	}
+	for _, hint := range b.Hints {
+		sign, text, _ := strings.Cut(hint, " ")
+		if text != "" && len(kept) > len(sign)+1 && len(kept) < len(hint) && strings.HasPrefix(hint, kept) {
+			return sign, true
+		}
+	}
+	return "", false
+}
+
+func (b *BoxRule) withoutHints(tail, shown []string) []string {
+	if len(b.Hints) == 0 {
+		return shown
+	}
+	out := shown
+	for i := 1; i < len(tail); i++ {
+		if sign, ok := b.cutHint(tail[i-1], tail[i]); ok {
+			if &out[0] == &shown[0] {
+				out = slices.Clone(shown)
+			}
+			out[i] = sign
+		}
+	}
+	return out
 }
 
 func (b *BoxRule) blank(text string) bool {
@@ -190,6 +229,7 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 	if len(shown) != len(tail) {
 		shown = tail
 	}
+	shown = m.Box.withoutHints(tail, shown)
 	if m.Box.Region == RegionPromptBox {
 		top, ok := promptBoxTop(tail)
 		if !ok || formAbove(tail, top) {

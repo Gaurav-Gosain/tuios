@@ -130,3 +130,45 @@ func TestCutBoxNeedsTheEndOfTheScreen(t *testing.T) {
 		t.Errorf("BoxDraft says draft %v known %v, want neither", draft, known)
 	}
 }
+
+// TestACutModeHintIsNoDraft holds the box of Antigravity to the hint rows that
+// version 1.6.1 draws in panes of 12 to 80 columns. Text that a person typed is
+// a draft, also when it starts like a hint or ends with three dots.
+//
+// Negative control: with cutHint always false, each cut hint is a draft.
+func TestACutModeHintIsNoDraft(t *testing.T) {
+	r := testRegistry(t)
+	for _, tc := range []struct {
+		width int
+		row   string
+		draft bool
+	}{
+		{80, "> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", false},
+		{69, "> Auto mode: edits & safe commands auto-approved (shift+tab to cy...", false},
+		{60, "> Auto mode: edits & safe commands auto-approved (shift+...", false},
+		{54, "> Auto mode: edits & safe commands auto-approved (...", false},
+		{46, "> Auto mode: edits & safe commands auto-ap...", false},
+		{30, "> Auto mode: edits & safe ...", false},
+		{24, "> Auto mode: edits &...", false},
+		{12, "> Auto m...", false},
+		{46, "> Plan mode: research & plan only (shift+t...", false},
+		{60, "> Accept-edits mode: file edits auto-approved (shift+tab...", false},
+		{46, "> Accept-edits mode: file edits auto-appro...", false},
+		{46, "> Auto mode: edits...", true},
+		{46, "> Plan...", true},
+		{46, "> Auto mode: edits & unsafe commands auto-...", true},
+		{46, "> Auto mode: edits & safe commands auto-app", true},
+		{46, "> ...", true},
+	} {
+		rule := strings.Repeat("─", tc.width)
+		tail := []string{"  OK", rule, tc.row, rule, "? for shortcuts"}
+		if got := r.ReadBox("antigravity", tail, nil, 0); !got.Known || got.Draft != tc.draft {
+			t.Errorf("%d columns, %q: %+v, want draft %v", tc.width, tc.row, got, tc.draft)
+		}
+	}
+	rule := strings.Repeat("─", 46)
+	tail := []string{rule, "> Auto mode: edits & safe commands auto-ap...", "  and more", rule, "? for shortcuts"}
+	if got := r.ReadBox("antigravity", tail, nil, 0); !got.Draft {
+		t.Errorf("a second row with text: %+v, want a draft", got)
+	}
+}
