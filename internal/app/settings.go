@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -395,7 +396,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 		}),
 	}
 	if m.agentsOn() {
-		sidebar.Items = sortx.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
+		sidebar.Items = slices.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
 	}
 	var folded []settingsRow
 	agentSidebarRows := optRows("appearance.sidebar.agent_rest_fold appearance.sidebar.done_hold appearance.sidebar.subagent_rows appearance.sidebar.subagent_collapse appearance.sidebar.subagent_fields " +
@@ -413,7 +414,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			return item.Path == "appearance.sidebar.sections"
 		})
 	}
-	sidebar.Items = sortx.Insert(sidebar.Items, 0, m.sidebarSessionSettingItems()...)
+	sidebar.Items = slices.Insert(sidebar.Items, 0, m.sidebarSessionSettingItems()...)
 
 	selection := settingsCategory{
 		Name: "Selection",

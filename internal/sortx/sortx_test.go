@@ -80,16 +80,15 @@ func TestDeleteFuncMatchesSlices(t *testing.T) {
 func TestInsertMatchesSlices(t *testing.T) {
 	for _, n := range []int{0, 1, 4} {
 		for i := 0; i <= n; i++ {
-			for _, ins := range [][]int{nil, {99}, {98, 99, 100}} {
-				a := make([]int, n)
+			for _, spare := range []int{0, 1} {
+				a := make([]int, n, n+spare)
 				for k := range a {
 					a[k] = k + 1
 				}
-				b := slices.Clone(a)
-				want := slices.Insert(a, i, ins...)
-				got := Insert(b, i, ins...)
+				want := slices.Insert(slices.Clone(a), i, 99)
+				got := Insert(a, i, 99)
 				if !slices.Equal(want, got) {
-					t.Fatalf("Insert(n=%d, i=%d, ins=%v) = %v, want %v", n, i, ins, got, want)
+					t.Fatalf("Insert(n=%d, i=%d, spare=%d) = %v, want %v", n, i, spare, got, want)
 				}
 			}
 		}

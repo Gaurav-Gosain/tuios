@@ -60,16 +60,11 @@ func DeleteFunc[S ~[]E, E any](s S, del func(E) bool) S {
 	return s[:n]
 }
 
-// Insert inserts v into s at index i, like slices.Insert, while staying small
-// enough to avoid standalone generic instantiations and rotateLeft copies.
-func Insert[S ~[]E, E any](s S, i int, v ...E) S {
+// Insert inserts one value at i. Use slices.Insert for multiple values.
+func Insert[S ~[]E, E any](s S, i int, v E) S {
 	_ = s[i:]
-	if len(v) == 0 {
-		return s
-	}
-	n := len(s)
-	s = append(s, v...)
-	copy(s[i+len(v):], s[i:n])
-	copy(s[i:], v)
+	s = append(s, v)
+	copy(s[i+1:], s[i:])
+	s[i] = v
 	return s
 }

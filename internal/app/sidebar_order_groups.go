@@ -66,7 +66,7 @@ func (b sidebarOrderBlocks) moveGroup(order []string, own, target string, down b
 			at++
 		}
 	}
-	return sortx.Insert(rest, at, moved...)
+	return slices.Insert(rest, at, moved...)
 }
 
 func (b sidebarOrderBlocks) stepGroup(order []string, key string, delta int) ([]string, bool) {

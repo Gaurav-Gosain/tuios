@@ -530,7 +530,7 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 	}
 	out := copyModeKeys(registry, enter...)
 	at := min(len(enter), 1)
-	out = sortx.Insert(out, at, copyModeMotionBindings(registry)...)
+	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
 		{config.ActionCopyModeExit, "Leave copy mode"},
 		{config.ActionCopyModeSinglePane, "Multi copy mode: keep copy mode on this pane only"},
