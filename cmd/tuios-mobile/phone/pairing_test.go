@@ -228,3 +228,30 @@ func TestForgetNeedsConfirmation(t *testing.T) {
 		t.Fatal("wrong machine")
 	}
 }
+
+func TestRetryShowsProgressUntilTheLinkRecovers(t *testing.T) {
+	b := &pairBackend{list: studioUp()}
+	b.list[0].Status.State = dc.TransportDown
+	a := New(b, Hooks{}, Settings{})
+	now := time.Now()
+	a.Now = func() time.Time { return now }
+	a.SetTab(TabMachines)
+	a.Open(Route{Kind: routeMachine, Machine: "studio"}, false)
+	tt := ui.NewTester(a.View, 390, 844)
+	frames(tt)
+	click(t, tt, "Try again")
+	if len(b.retried) != 1 || !tt.HasText("Connecting") || tt.HasText("Try again") {
+		t.Fatal(b.retried, tt.Texts())
+	}
+	now = now.Add(2 * time.Second)
+	frames(tt)
+	click(t, tt, "Try again")
+	if len(b.retried) != 2 {
+		t.Fatal(b.retried)
+	}
+	b.list = studioUp()
+	frames(tt)
+	if tt.HasText("Connecting") || !tt.HasText("Connected") {
+		t.Fatal(tt.Texts())
+	}
+}

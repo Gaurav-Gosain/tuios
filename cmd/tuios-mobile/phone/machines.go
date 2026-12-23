@@ -97,7 +97,12 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if m == nil {
 		return
 	}
-	ui.Scroll(c.Key("machine")).Grow(1).Basis(0).Children(func() {
+	body := ui.Scroll(c.Key("machine-" + r.Machine)).Grow(1).Basis(0)
+	retryUntil := ui.Local(body, "retry", func() time.Time { return time.Time{} })
+	if m.Status.State != dc.TransportDown {
+		*retryUntil = time.Time{}
+	}
+	body.Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(0).Children(func() {
 			a.group(c, s, func() {
 				a.field(c, s, "Status", machineLine(*m))
@@ -119,7 +124,15 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				if m.Advice != "" {
 					s.Txt(c, m.Advice, s.Type.RowLine, s.Text).Wrap().Padding(8, 4)
 				}
-				if s.Pill(c.Key("retry"), "Try again", btnPrimary, 48).Margin(8, 0).AlignSelf(ui.Start).Clicked() {
+				label := "Try again"
+				left := retryUntil.Sub(a.now())
+				if left > 0 {
+					label = "Connecting"
+					c.After(left)
+				}
+				if s.Pill(c.Key("retry"), label, btnPrimary, 48).Disabled(left > 0).Margin(8, 0).AlignSelf(ui.Start).Clicked() {
+					*retryUntil = a.now().Add(time.Second)
+					c.Invalidate()
 					a.B.Retry(m.Name)
 				}
 			}
