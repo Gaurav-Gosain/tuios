@@ -3,7 +3,6 @@ package app
 import (
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -13,16 +12,6 @@ type settingsRow struct {
 	item *settingItem
 }
 
-//go:noinline
-func optRows(paths string) []settingsRow {
-	fields := strings.Fields(paths)
-	out := make([]settingsRow, len(fields))
-	for i, p := range fields {
-		out[i] = settingsRow{path: p}
-	}
-	return out
-}
-
 func opt(path string) settingsRow { return settingsRow{path: path} }
 
 func custom(covers string, item settingItem) settingsRow {
@@ -30,275 +19,255 @@ func custom(covers string, item settingItem) settingsRow {
 	return settingsRow{item: &item}
 }
 
-var (
-	settingLabelsOnce sync.Once
-	settingLabelsMap  map[string]string
-)
+var settingLabels = map[string]string{
+	"style.preset":                        "Style",
+	"style.border":                        "Panel edge",
+	"style.selection":                     "Selected row",
+	"style.separators":                    "Group lines",
+	"style.padding":                       "Panel padding",
+	"style.keys":                          "Hint keys",
+	"style.title":                         "Panel title",
+	"daemon.trp_max_sessions":             "TRP sessions per key",
+	"daemon.trp_max_verbs":                "TRP verbs per key",
+	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",
+	"daemon.trp_max_attaches":             "TRP attaches per key",
+	"daemon.trp_attach_memory_mb":         "TRP attach memory per key",
+	"daemon.trp_hold_minutes":             "TRP session hold",
+	"recording.fps":                       "Frames a second",
+	"recording.directory":                 "Recording folder",
+	"recording.frames":                    "PNG frames",
+	"recording.badge":                     "Recording badge",
+	"agents.enabled":                      "Agent features",
+	"agents.fold_working":                 "Fold Working",
+	"agents.answer_advance":               "Next after an answer",
+	"agents.view_list":                    "Agent list",
+	"agents.mermaid":                      "Mermaid diagrams",
+	"agents.acp_version":                  "ACP version",
+	"agents.name_hint":                    "Agents name their panes",
+	"agents.reply_markers":                "Reply markers",
+	"agents.list_width":                   "Agent list width",
+	"agents.card_preview":                 "Task card preview",
+	"agents.card_preview_width":           "Task card preview width",
+	"agents.reply_rows":                   "Reply rows",
+	"agents.max_depth":                    "Deepest started pane",
+	"tasks.auto_stage":                    "Move task cards",
+	"tasks.machine_cap":                   "Agents before Any machine looks elsewhere",
+	"tasks.attachment_max_mib":            "Largest file on a card (MiB)",
+	"tasks.attachments_per_card":          "Attachments on one card",
+	"tasks.attachment_session_mib":        "Card files in one session (MiB)",
+	"appearance.sidebar.editor":           "File editor",
+	"appearance.dock_workspace_label_max": "Workspace label cap",
+	"appearance.dock_mode_icon_window":    "Window mode icon",
+	"appearance.dock_mode_icon_terminal":  "Terminal mode icon",
+	"appearance.dock_mode_icon_tiling":    "Tiling mode icon",
+	"appearance.dockbar_position":         "Dock position",
+	"appearance.glyphs":                   "Glyph set",
+	"appearance.frame_panels":             "Frame panels",
+	"appearance.pane_overlays":            "Overlays like panes",
+	"appearance.theme_light":              "Light theme",
+	"appearance.sidebar.row_style":        "Current row",
+	"appearance.sidebar.header_style":     "Section headers",
+	"appearance.sidebar.density":          "Section spacing",
+	"appearance.window_title_style":       "Title style",
+	"appearance.window_title_align":       "Title place",
+	"appearance.border_focused_gradient":  "Focused border gradient",
+	"appearance.border_gradient_angle":    "Gradient angle",
+	"appearance.hide_clock":               "Clock in the badge",
+	"appearance.hide_scrollbar":           "Scrollbar",
+	"appearance.time_marks":               "Time marks",
+	"appearance.hide_window_buttons":      "Window buttons",
+	"appearance.scrollbar.style":          "Scrollbar style",
+	"appearance.show_clock":               "Clock",
+	"appearance.show_cpu":                 "CPU meter",
+	"appearance.show_ram":                 "RAM meter",
+	"appearance.sidebar.enabled":          "Sidebar",
+	"appearance.sidebar.per_session":      "Sidebar per session",
+	"spotlight.shake":                     "Shake to toggle",
+	"appearance.sidebar.position":         "Position",
+	"appearance.sidebar.width":            "Width",
+	"appearance.window_title_position":    "Window title",
+	"appearance.whichkey_enabled":         "Which-key",
+	"appearance.whichkey_position":        "Which-key position",
+	"appearance.whichkey_delay_ms":        "Which-key delay",
+	"appearance.tooltip_delay_ms":         "Tooltip delay",
+	"appearance.zen_reveal_ms":            "Zen reveal delay",
+	"appearance.paste_preview_ms":         "Paste card time",
+	"appearance.chord_timeout_ms":         "Chord timeout",
+	"appearance.wrap_lists":               "Wrap lists at the ends",
+	"appearance.gap":                      "Pane gap",
+	"appearance.drop_preview":             "Drop preview",
+	"appearance.drop_preview_delay":       "Drop preview delay",
+	"appearance.niri_reverse_scroll":      "Reverse scroll",
+	"appearance.niri_scroll_cells":        "Strip scroll step",
+	"mouse.double_click_ms":               "Double click interval",
+	"mouse.drag_threshold":                "Drag threshold",
+	"appearance.niri_scroll_snap":         "Strip snap",
+	"appearance.scroll_column_max":        "Column width cap",
+	"appearance.niri_click_reveals":       "Click reveals column",
+	"appearance.niri_hover_reveals":       "Hover reveals column",
+	"appearance.motion":                   "Motion",
+	"appearance.calm":                     "Calm mode",
+	"appearance.screen_reader":            "Screen reader",
+	"appearance.modal_dim":                "Dim behind panels",
+	"appearance.popup_dim":                "Dim behind popups",
+	"appearance.confirm_close":            "Confirm pane close",
+	"appearance.confirm_quit":             "Confirm quit",
+	"appearance.session_colors":           "Session colors",
+	"appearance.session_border":           "Session border",
+	"appearance.session_agent_title":      "Agent title for sessions",
+	"appearance.global_session":           "Global session",
+	"appearance.git_dirty":                "Git dirty counts",
+	"appearance.links":                    "Links",
+	"appearance.link_click":               "Link click",
+	"appearance.link_opener":              "Link opener",
+	"appearance.link_forward":             "Forward far localhost links",
+	"appearance.link_forward_ask":         "Ask before a link forward",
+	"appearance.port_detect":              "Open ports",
+	"appearance.right_click_opens_menu":   "Right-click menu",
+	"appearance.new_window_inherit_cwd":   "Inherit directory",
+	"appearance.new_window_follow_ssh":    "Follow ssh",
+	"appearance.kitty_placeholders":       "Kitty placeholders",
+	"appearance.image_symbols":            "Images as text",
+	"appearance.dock_pill_caps":           "Pill caps",
+	"appearance.dock_mode_split_letter":   "Split letter",
+	"appearance.dock_mode_pill":           "Mode pill",
+	"appearance.window_mode_indicator":    "Window mode indicator",
+	"keybindings.window_mode":             "Window mode",
+	"appearance.dock_prefix_indicator":    "Prefix indicator",
+	"appearance.dock_compact":             "Compact dock",
+	"appearance.dock_workspace_tabs":      "Workspace tabs",
+	"appearance.dock_workspace_tooltip":   "Workspace name on hover",
+	"dock.clock.format":                   "Dock clock format",
+	"debug.show_key_events":               "Show keys",
+	"debug.show_key_count":                "Keys kept",
+	"appearance.idle_fps":                 "Idle poll rate",
+	"appearance.multi_copy_dim":           "Multi copy dim",
+	"appearance.copy_search_max_matches":  "Search match limit",
+	"notifications.rate_limit_ms":         "Notification rate limit",
+	"notifications.bell_rate_limit_ms":    "Bell rate limit",
+	"tape.banner_ms":                      "Tape banner time",
+	"tape.done_linger_ms":                 "Tape DONE time",
+	"appearance.sidebar.marquee_pause_ms": "Marquee pause",
+	"appearance.sidebar.marquee_step_ms":  "Marquee step",
+	"dock.meter_interval_ms":              "Meter interval",
+	"appearance.sidebar.git_refresh_ms":   "Git refresh",
+	"daemon.log_level":                    "Log level",
+	"daemon.window_size":                  "Session size",
+	"tape.auto_review":                    "Auto-open review",
+	"tape.show_status":                    "Show tape status",
+	"hints.builtins":                      "Hint patterns",
+	"hints.alphabet":                      "Hint letters",
+	"panes.label_keys":                    "Pane label keys",
+	"panes.navigator_layout":              "Navigator layout",
+	"path_picker.show_hidden":             "Path picker hidden files",
+	"hints.open":                          "Ctrl opens a hint",
+	"hints.dim":                           "Dim around hints",
+	"hints.all_panes":                     "Hints on all panes",
+	"scratch.width":                       "Scratch width",
+	"pip.width":                           "Picture-in-picture width",
+	"pip.height":                          "Picture-in-picture height",
+	"pip.corner":                          "Picture-in-picture corner",
+	"scratch.height":                      "Scratch height",
+	"launcher.gui_command":                "Launcher GUI command",
+	"launcher.keep_open":                  "Keep launched panes open",
+	"workspaces.return_when_empty":        "Go back from an empty workspace",
+	"shell.integration":                   "Shell integration",
+	"shell.login":                         "Login shell",
+	"workspaces.new_window_when_empty":    "Open a pane on an empty workspace",
+	"worktree.path":                       "Worktree folder",
+	"worktree.setup":                      "Worktree setup command",
+	"worktree.setup_async":                "Start the agent during setup",
+	"review.focus":                        "Review opens on",
+	"review.scope":                        "Review shows",
+	"paste_buffers.limit":                 "Paste buffers to keep",
+	"paste_buffers.max_kb":                "Paste buffer size limit",
 
-func settingLabels() map[string]string {
-	settingLabelsOnce.Do(func() {
-		const spec = "style.preset\tStyle\n" +
-			"style.border\tPanel edge\n" +
-			"style.selection\tSelected row\n" +
-			"style.separators\tGroup lines\n" +
-			"style.padding\tPanel padding\n" +
-			"style.keys\tHint keys\n" +
-			"style.title\tPanel title\n" +
-			"daemon.trp_max_sessions\tTRP sessions per key\n" +
-			"daemon.trp_max_verbs\tTRP verbs per key\n" +
-			"daemon.trp_max_daemon_conns\tTRP daemon connections per key\n" +
-			"daemon.trp_max_attaches\tTRP attaches per key\n" +
-			"daemon.trp_attach_memory_mb\tTRP attach memory per key\n" +
-			"daemon.trp_hold_minutes\tTRP session hold\n" +
-			"recording.fps\tFrames a second\n" +
-			"recording.directory\tRecording folder\n" +
-			"recording.frames\tPNG frames\n" +
-			"recording.badge\tRecording badge\n" +
-			"agents.enabled\tAgent features\n" +
-			"agents.fold_working\tFold Working\n" +
-			"agents.answer_advance\tNext after an answer\n" +
-			"agents.view_list\tAgent list\n" +
-			"agents.mermaid\tMermaid diagrams\n" +
-			"agents.acp_version\tACP version\n" +
-			"agents.name_hint\tAgents name their panes\n" +
-			"agents.reply_markers\tReply markers\n" +
-			"agents.list_width\tAgent list width\n" +
-			"agents.card_preview\tTask card preview\n" +
-			"agents.card_preview_width\tTask card preview width\n" +
-			"agents.reply_rows\tReply rows\n" +
-			"agents.max_depth\tDeepest started pane\n" +
-			"tasks.auto_stage\tMove task cards\n" +
-			"tasks.machine_cap\tAgents before Any machine looks elsewhere\n" +
-			"tasks.attachment_max_mib\tLargest file on a card (MiB)\n" +
-			"tasks.attachments_per_card\tAttachments on one card\n" +
-			"tasks.attachment_session_mib\tCard files in one session (MiB)\n" +
-			"appearance.sidebar.editor\tFile editor\n" +
-			"appearance.dock_workspace_label_max\tWorkspace label cap\n" +
-			"appearance.dock_mode_icon_window\tWindow mode icon\n" +
-			"appearance.dock_mode_icon_terminal\tTerminal mode icon\n" +
-			"appearance.dock_mode_icon_tiling\tTiling mode icon\n" +
-			"appearance.dockbar_position\tDock position\n" +
-			"appearance.glyphs\tGlyph set\n" +
-			"appearance.frame_panels\tFrame panels\n" +
-			"appearance.pane_overlays\tOverlays like panes\n" +
-			"appearance.theme_light\tLight theme\n" +
-			"appearance.sidebar.row_style\tCurrent row\n" +
-			"appearance.sidebar.header_style\tSection headers\n" +
-			"appearance.sidebar.density\tSection spacing\n" +
-			"appearance.window_title_style\tTitle style\n" +
-			"appearance.window_title_align\tTitle place\n" +
-			"appearance.border_focused_gradient\tFocused border gradient\n" +
-			"appearance.border_gradient_angle\tGradient angle\n" +
-			"appearance.hide_clock\tClock in the badge\n" +
-			"appearance.hide_scrollbar\tScrollbar\n" +
-			"appearance.time_marks\tTime marks\n" +
-			"appearance.hide_window_buttons\tWindow buttons\n" +
-			"appearance.scrollbar.style\tScrollbar style\n" +
-			"appearance.show_clock\tClock\n" +
-			"appearance.show_cpu\tCPU meter\n" +
-			"appearance.show_ram\tRAM meter\n" +
-			"appearance.sidebar.enabled\tSidebar\n" +
-			"appearance.sidebar.per_session\tSidebar per session\n" +
-			"spotlight.shake\tShake to toggle\n" +
-			"appearance.sidebar.position\tPosition\n" +
-			"appearance.sidebar.width\tWidth\n" +
-			"appearance.window_title_position\tWindow title\n" +
-			"appearance.whichkey_enabled\tWhich-key\n" +
-			"appearance.whichkey_position\tWhich-key position\n" +
-			"appearance.whichkey_delay_ms\tWhich-key delay\n" +
-			"appearance.tooltip_delay_ms\tTooltip delay\n" +
-			"appearance.zen_reveal_ms\tZen reveal delay\n" +
-			"appearance.paste_preview_ms\tPaste card time\n" +
-			"appearance.chord_timeout_ms\tChord timeout\n" +
-			"appearance.wrap_lists\tWrap lists at the ends\n" +
-			"appearance.gap\tPane gap\n" +
-			"appearance.drop_preview\tDrop preview\n" +
-			"appearance.drop_preview_delay\tDrop preview delay\n" +
-			"appearance.niri_reverse_scroll\tReverse scroll\n" +
-			"appearance.niri_scroll_cells\tStrip scroll step\n" +
-			"mouse.double_click_ms\tDouble click interval\n" +
-			"mouse.drag_threshold\tDrag threshold\n" +
-			"appearance.niri_scroll_snap\tStrip snap\n" +
-			"appearance.scroll_column_max\tColumn width cap\n" +
-			"appearance.niri_click_reveals\tClick reveals column\n" +
-			"appearance.niri_hover_reveals\tHover reveals column\n" +
-			"appearance.motion\tMotion\n" +
-			"appearance.calm\tCalm mode\n" +
-			"appearance.screen_reader\tScreen reader\n" +
-			"appearance.modal_dim\tDim behind panels\n" +
-			"appearance.popup_dim\tDim behind popups\n" +
-			"appearance.confirm_close\tConfirm pane close\n" +
-			"appearance.confirm_quit\tConfirm quit\n" +
-			"appearance.session_colors\tSession colors\n" +
-			"appearance.session_border\tSession border\n" +
-			"appearance.session_agent_title\tAgent title for sessions\n" +
-			"appearance.global_session\tGlobal session\n" +
-			"appearance.git_dirty\tGit dirty counts\n" +
-			"appearance.links\tLinks\n" +
-			"appearance.link_click\tLink click\n" +
-			"appearance.link_opener\tLink opener\n" +
-			"appearance.link_forward\tForward far localhost links\n" +
-			"appearance.link_forward_ask\tAsk before a link forward\n" +
-			"appearance.port_detect\tOpen ports\n" +
-			"appearance.right_click_opens_menu\tRight-click menu\n" +
-			"appearance.new_window_inherit_cwd\tInherit directory\n" +
-			"appearance.new_window_follow_ssh\tFollow ssh\n" +
-			"appearance.kitty_placeholders\tKitty placeholders\n" +
-			"appearance.image_symbols\tImages as text\n" +
-			"appearance.dock_pill_caps\tPill caps\n" +
-			"appearance.dock_mode_split_letter\tSplit letter\n" +
-			"appearance.dock_mode_pill\tMode pill\n" +
-			"appearance.window_mode_indicator\tWindow mode indicator\n" +
-			"keybindings.window_mode\tWindow mode\n" +
-			"appearance.dock_prefix_indicator\tPrefix indicator\n" +
-			"appearance.dock_compact\tCompact dock\n" +
-			"appearance.dock_workspace_tabs\tWorkspace tabs\n" +
-			"appearance.dock_workspace_tooltip\tWorkspace name on hover\n" +
-			"dock.clock.format\tDock clock format\n" +
-			"debug.show_key_events\tShow keys\n" +
-			"debug.show_key_count\tKeys kept\n" +
-			"appearance.idle_fps\tIdle poll rate\n" +
-			"appearance.multi_copy_dim\tMulti copy dim\n" +
-			"appearance.copy_search_max_matches\tSearch match limit\n" +
-			"notifications.rate_limit_ms\tNotification rate limit\n" +
-			"notifications.bell_rate_limit_ms\tBell rate limit\n" +
-			"tape.banner_ms\tTape banner time\n" +
-			"tape.done_linger_ms\tTape DONE time\n" +
-			"appearance.sidebar.marquee_pause_ms\tMarquee pause\n" +
-			"appearance.sidebar.marquee_step_ms\tMarquee step\n" +
-			"dock.meter_interval_ms\tMeter interval\n" +
-			"appearance.sidebar.git_refresh_ms\tGit refresh\n" +
-			"daemon.log_level\tLog level\n" +
-			"daemon.window_size\tSession size\n" +
-			"tape.auto_review\tAuto-open review\n" +
-			"tape.show_status\tShow tape status\n" +
-			"hints.builtins\tHint patterns\n" +
-			"hints.alphabet\tHint letters\n" +
-			"panes.label_keys\tPane label keys\n" +
-			"panes.navigator_layout\tNavigator layout\n" +
-			"path_picker.show_hidden\tPath picker hidden files\n" +
-			"hints.open\tCtrl opens a hint\n" +
-			"hints.dim\tDim around hints\n" +
-			"hints.all_panes\tHints on all panes\n" +
-			"scratch.width\tScratch width\n" +
-			"pip.width\tPicture-in-picture width\n" +
-			"pip.height\tPicture-in-picture height\n" +
-			"pip.corner\tPicture-in-picture corner\n" +
-			"scratch.height\tScratch height\n" +
-			"launcher.gui_command\tLauncher GUI command\n" +
-			"launcher.keep_open\tKeep launched panes open\n" +
-			"workspaces.return_when_empty\tGo back from an empty workspace\n" +
-			"shell.integration\tShell integration\n" +
-			"shell.login\tLogin shell\n" +
-			"workspaces.new_window_when_empty\tOpen a pane on an empty workspace\n" +
-			"worktree.path\tWorktree folder\n" +
-			"worktree.setup\tWorktree setup command\n" +
-			"worktree.setup_async\tStart the agent during setup\n" +
-			"review.focus\tReview opens on\n" +
-			"review.scope\tReview shows\n" +
-			"paste_buffers.limit\tPaste buffers to keep\n" +
-			"paste_buffers.max_kb\tPaste buffer size limit\n" +
-			"appearance.sidebar.sections\tSections\n" +
-			"appearance.sidebar.file_icons\tFile icons\n" +
-			"appearance.sidebar.file_icon_colors\tFile icon colors\n" +
-			"appearance.sidebar.files_git_status\tGit marks on files\n" +
-			"appearance.sidebar.folder_click\tClick a folder\n" +
-			"appearance.sidebar.file_drag\tDrag a file into a pane\n" +
-			"appearance.sidebar.files_style\tFiles style\n" +
-			"appearance.sidebar.file_actions\tFile actions\n" +
-			"appearance.sidebar.group_main\tSeparate repository row\n" +
-			"appearance.sidebar.file_delete\tDelete sends to\n" +
-			"files.open_copy_ask_mb\tAsk before a far copy above (MiB)\n" +
-			"files.open_copy_max_mb\tLargest far copy (MiB)\n" +
-			"files.open_copy_keep_days\tKeep far copies (days)\n" +
-			"files.remote.enabled\tFiles of other machines\n" +
-			"files.remote.preview\tPreview a far path\n" +
-			"files.remote.menu\tFar rows on the path menu\n" +
-			"files.remote.open_system\tOpen a far file here\n" +
-			"files.remote.read_only\tFar copies are read-only\n" +
-			"files.remote.copy_here\tCopy a far file here\n" +
-			"files.remote.preview_ask_mb\tAsk before a far preview above (MiB)\n" +
-			"files.remote.cache_mb\tFar copy cache size (MiB)\n" +
-			"appearance.sidebar.agent_rest_fold\tFold agents at rest after\n" +
-			"appearance.sidebar.done_hold\tKeep the done mark for\n" +
-			"appearance.sidebar.subagent_rows\tShow subagents as\n" +
-			"appearance.sidebar.subagent_collapse\tSubagent heading\n" +
-			"appearance.sidebar.subagent_fields\tSubagent fields\n" +
-			"appearance.sidebar.subagent_max_rows\tSubagent row limit\n" +
-			"appearance.sidebar.subagent_hide_finished\tHide finished subagents after\n" +
-			"appearance.dock_workspace_tab_format\tWorkspace tab format\n" +
-			"appearance.zoom_size\tZoom size\n" +
-			"appearance.zoom_peek_columns\tZoom peek columns\n" +
-			"appearance.animation_speed\tAnimation speed\n" +
-			"appearance.theme_transition\tTheme transition\n" +
-			"appearance.theme_transition_duration\tTheme transition time (ms)\n" +
-			"motion.workspace\tWorkspace switch\n" +
-			"motion.workspace_ms\tWorkspace switch time (ms)\n" +
-			"motion.layout\tPane moves\n" +
-			"motion.layout_ms\tPane move time (ms)\n" +
-			"motion.zoom\tZoom\n" +
-			"motion.zoom_ms\tZoom time (ms)\n" +
-			"motion.overlays\tOverlay fade\n" +
-			"motion.overlays_ms\tOverlay fade time (ms)\n" +
-			"motion.sidebar\tSidebar shimmer\n" +
-			"motion.scroll\tScrolling layout\n" +
-			"motion.scroll_ms\tScrolling layout time (ms)\n" +
-			"motion.copy\tCopy sweep motion\n" +
-			"motion.confetti\tConfetti\n" +
-			"appearance.zoom_borderless\tBorderless zoom\n" +
-			"appearance.zoom_follows_focus\tZoom follows focus\n" +
-			"appearance.window_button_zoom\tTiled zoom button\n" +
-			"appearance.zoom_max_width\tZoom width\n" +
-			"appearance.alt_drag\tAlt-drag to move\n" +
-			"appearance.focus_wrap\tFocus wraps at the edge\n" +
-			"appearance.auto_enter_terminal_on_focus\tType in a pane when focus moves to it\n" +
-			"appearance.focus_follows_mouse_pause\tKey that pauses focus follows mouse\n" +
-			"startup.tiled\tStart tiled\n" +
-			"startup.daemon\tDaemon by default\n" +
-			"startup.release_notes\tRelease notes after an update\n" +
-			"startup.session\tStart session\n" +
-			"startup.window\tStart pane\n" +
-			"notifications.duration\tInfo duration\n" +
-			"notifications.warning_duration\tWarning duration\n" +
-			"notifications.error_duration\tError duration\n" +
-			"notifications.error_sticky\tErrors wait for esc\n" +
-			"notifications.bell\tPane bell\n" +
-			"notifications.style\tMessage style\n" +
-			"notifications.level\tMessages shown\n" +
-			"notifications.log_hidden\tLog hidden messages\n" +
-			"notifications.machine_offer\tOffer to add machines\n" +
-			"notifications.agent.enabled\tAgent alerts\n" +
-			"notifications.agent.notify\tAgent alert on the desktop\n" +
-			"notifications.agent.dock\tAgent alert in the dock\n" +
-			"notifications.agent.sound\tAgent alert sound\n" +
-			"notifications.agent.sound_mode\tHow an alert sounds\n" +
-			"notifications.agent.sound_cooldown_seconds\tGap between sounds\n" +
-			"notifications.agent.settle_seconds\tWait before alerting\n" +
-			"notifications.agent.suppress_focused\tSkip the pane you are in\n" +
-			"notifications.agent.quiet_hours\tAgent quiet hours\n" +
-			"notifications.agent.command\tAgent alert command\n" +
-			"notifications.agent.states.working\tAlert when it starts work\n" +
-			"notifications.agent.states.idle\tAlert when it goes quiet\n" +
-			"notifications.agent.states.done\tAlert when it finishes\n" +
-			"notifications.agent.states.needs_input\tAlert when it waits for you\n" +
-			"notifications.agent.states.errored\tAlert when it fails\n" +
-			"notifications.mail.between_agents\tMail between agents alerts"
-		out := make(map[string]string, strings.Count(spec, "\n")+1)
-		s := spec
-		for s != "" {
-			var line string
-			if i := strings.IndexByte(s, '\n'); i >= 0 {
-				line, s = s[:i], s[i+1:]
-			} else {
-				line, s = s, ""
-			}
-			if k, v, ok := strings.Cut(line, "\t"); ok {
-				out[k] = v
-			}
-		}
-		settingLabelsMap = out
-	})
-	return settingLabelsMap
+	"appearance.sidebar.sections":               "Sections",
+	"appearance.sidebar.file_icons":             "File icons",
+	"appearance.sidebar.file_icon_colors":       "File icon colors",
+	"appearance.sidebar.files_git_status":       "Git marks on files",
+	"appearance.sidebar.folder_click":           "Click a folder",
+	"appearance.sidebar.file_drag":              "Drag a file into a pane",
+	"appearance.sidebar.files_style":            "Files style",
+	"appearance.sidebar.file_actions":           "File actions",
+	"appearance.sidebar.group_main":             "Separate repository row",
+	"appearance.sidebar.file_delete":            "Delete sends to",
+	"files.open_copy_ask_mb":                    "Ask before a far copy above (MiB)",
+	"files.open_copy_max_mb":                    "Largest far copy (MiB)",
+	"files.open_copy_keep_days":                 "Keep far copies (days)",
+	"files.remote.enabled":                      "Files of other machines",
+	"files.remote.preview":                      "Preview a far path",
+	"files.remote.menu":                         "Far rows on the path menu",
+	"files.remote.open_system":                  "Open a far file here",
+	"files.remote.read_only":                    "Far copies are read-only",
+	"files.remote.copy_here":                    "Copy a far file here",
+	"files.remote.preview_ask_mb":               "Ask before a far preview above (MiB)",
+	"files.remote.cache_mb":                     "Far copy cache size (MiB)",
+	"appearance.sidebar.agent_rest_fold":        "Fold agents at rest after",
+	"appearance.sidebar.done_hold":              "Keep the done mark for",
+	"appearance.sidebar.subagent_rows":          "Show subagents as",
+	"appearance.sidebar.subagent_collapse":      "Subagent heading",
+	"appearance.sidebar.subagent_fields":        "Subagent fields",
+	"appearance.sidebar.subagent_max_rows":      "Subagent row limit",
+	"appearance.sidebar.subagent_hide_finished": "Hide finished subagents after",
+	"appearance.dock_workspace_tab_format":      "Workspace tab format",
+	"appearance.zoom_size":                      "Zoom size",
+	"appearance.zoom_peek_columns":              "Zoom peek columns",
+	"appearance.animation_speed":                "Animation speed",
+	"appearance.theme_transition":               "Theme transition",
+	"appearance.theme_transition_duration":      "Theme transition time (ms)",
+	"motion.workspace":                          "Workspace switch",
+	"motion.workspace_ms":                       "Workspace switch time (ms)",
+	"motion.layout":                             "Pane moves",
+	"motion.layout_ms":                          "Pane move time (ms)",
+	"motion.zoom":                               "Zoom",
+	"motion.zoom_ms":                            "Zoom time (ms)",
+	"motion.overlays":                           "Overlay fade",
+	"motion.overlays_ms":                        "Overlay fade time (ms)",
+	"motion.sidebar":                            "Sidebar shimmer",
+	"motion.scroll":                             "Scrolling layout",
+	"motion.scroll_ms":                          "Scrolling layout time (ms)",
+	"motion.copy":                               "Copy sweep motion",
+	"motion.confetti":                           "Confetti",
+	"appearance.zoom_borderless":                "Borderless zoom",
+	"appearance.zoom_follows_focus":             "Zoom follows focus",
+	"appearance.window_button_zoom":             "Tiled zoom button",
+	"appearance.zoom_max_width":                 "Zoom width",
+	"appearance.alt_drag":                       "Alt-drag to move",
+	"appearance.focus_wrap":                     "Focus wraps at the edge",
+	"appearance.auto_enter_terminal_on_focus":   "Type in a pane when focus moves to it",
+	"appearance.focus_follows_mouse_pause":      "Key that pauses focus follows mouse",
+	"startup.tiled":                             "Start tiled",
+	"startup.daemon":                            "Daemon by default",
+	"startup.release_notes":                     "Release notes after an update",
+	"startup.session":                           "Start session",
+	"startup.window":                            "Start pane",
+
+	"notifications.duration":                     "Info duration",
+	"notifications.warning_duration":             "Warning duration",
+	"notifications.error_duration":               "Error duration",
+	"notifications.error_sticky":                 "Errors wait for esc",
+	"notifications.bell":                         "Pane bell",
+	"notifications.style":                        "Message style",
+	"notifications.level":                        "Messages shown",
+	"notifications.log_hidden":                   "Log hidden messages",
+	"notifications.machine_offer":                "Offer to add machines",
+	"notifications.agent.enabled":                "Agent alerts",
+	"notifications.agent.notify":                 "Agent alert on the desktop",
+	"notifications.agent.dock":                   "Agent alert in the dock",
+	"notifications.agent.sound":                  "Agent alert sound",
+	"notifications.agent.sound_mode":             "How an alert sounds",
+	"notifications.agent.sound_cooldown_seconds": "Gap between sounds",
+	"notifications.agent.settle_seconds":         "Wait before alerting",
+	"notifications.agent.suppress_focused":       "Skip the pane you are in",
+	"notifications.agent.quiet_hours":            "Agent quiet hours",
+	"notifications.agent.command":                "Agent alert command",
+	"notifications.agent.states.working":         "Alert when it starts work",
+	"notifications.agent.states.idle":            "Alert when it goes quiet",
+	"notifications.agent.states.done":            "Alert when it finishes",
+	"notifications.agent.states.needs_input":     "Alert when it waits for you",
+	"notifications.agent.states.errored":         "Alert when it fails",
+	"notifications.mail.between_agents":          "Mail between agents alerts",
 }
 
 var settingInverted = map[string]bool{
@@ -353,7 +322,7 @@ var settingSteps = map[string]int{
 }
 
 func settingLabel(path string) string {
-	if label, ok := settingLabels()[path]; ok {
+	if label, ok := settingLabels[path]; ok {
 		return label
 	}
 	segment := path
