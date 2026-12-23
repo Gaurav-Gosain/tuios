@@ -214,3 +214,24 @@ func (b *splitBackend) OpenPane(m, s, w string, changed func()) Pane {
 	_, _ = p.Term().Write([]byte(text + "  $ "))
 	return p
 }
+
+func TestBackLeavesTheTopSheetBeforeTheSession(t *testing.T) {
+	a, _, tt := splitView(t, false)
+	a.renamePane(*a.top(), "api")
+	frames(tt)
+	tt.Key(0, ui.KeyBack)
+	frames(tt)
+	if a.ask != nil || a.top() == nil || !tt.HasText("Split") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	frames(tt)
+	if a.top() != nil || a.tab != TabSessions {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	frames(tt)
+	if a.tab != TabInbox {
+		t.Fatal(tt.Texts())
+	}
+}

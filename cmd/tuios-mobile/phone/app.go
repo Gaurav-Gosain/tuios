@@ -325,6 +325,10 @@ func (a *App) Open(r Route, replace bool) {
 
 // Back leaves the route on top. It reports whether there was one.
 func (a *App) Back() bool {
+	if a.ask != nil {
+		a.ask = nil
+		return true
+	}
 	if a.sheet != nil {
 		a.sheet = nil
 		return true
@@ -500,6 +504,9 @@ func (a *App) View(c *ui.Context) {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
 	a.chords(c)
+	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil {
+		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
+	}
 	ui.Column(c).Fill().Background(s.Ground).Children(func() {
 		switch {
 		case a.lay.Regions == 1 && a.lay.Nav == appui.NavTabs:
