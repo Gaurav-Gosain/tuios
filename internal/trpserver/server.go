@@ -489,7 +489,7 @@ type clientSession struct {
 	current  *linkConn
 	lost     time.Time
 	attaches map[uint64]*attachment
-	inputs   map[inputKey]*session.InputState
+	inputs   map[inputKey]*inputEntry
 	inputsMu sync.Mutex
 	sends    imageSends
 	forwards int
@@ -504,8 +504,13 @@ type inputKey struct {
 	pane   string
 }
 
+type inputEntry struct {
+	session.InputState
+	closed bool
+}
+
 func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
-	cs := &clientSession{s: s, principal: p, token: scopeOf(p), linkID: rand.Text(), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), linkID: rand.Text(), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*inputEntry{}}
 	if p.Command != "" {
 		k, _ := linkCommand(p.Command)
 		cs.linkPeer, cs.linkPair = k.peer, k.pair
@@ -593,15 +598,16 @@ func (cs *clientSession) inputState(attach uint64, pane string) *session.InputSt
 	st := cs.inputs[k]
 	if st == nil {
 		if len(cs.inputs) >= maxInputStates {
-			maps.DeleteFunc(cs.inputs, func(k inputKey, _ *session.InputState) bool { return live[k.attach] == nil })
+			maps.DeleteFunc(cs.inputs, func(k inputKey, st *inputEntry) bool { return st.closed || live[k.attach] == nil })
 		}
 		if len(cs.inputs) >= maxInputStates {
 			return nil
 		}
-		st = &session.InputState{}
+		st = &inputEntry{}
 		cs.inputs[k] = st
 	}
-	return st
+	st.closed = false
+	return &st.InputState
 }
 
 func (cs *clientSession) inputApplied(attach uint64, pane string) uint64 {
@@ -612,4 +618,12 @@ func (cs *clientSession) inputApplied(attach uint64, pane string) uint64 {
 		return 0
 	}
 	return st.Applied()
+}
+
+func (cs *clientSession) paneClosed(attach uint64, pane string) {
+	cs.inputsMu.Lock()
+	defer cs.inputsMu.Unlock()
+	if st := cs.inputs[inputKey{attach, pane}]; st != nil {
+		st.closed = true
+	}
 }

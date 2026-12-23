@@ -276,6 +276,9 @@ func (a *attachment) readDaemon() {
 			if v := a.view(pane); v != nil {
 				feedView(v, m)
 			}
+			if m.Type == tuiosession.MsgPTYClosed {
+				a.cs.paneClosed(a.id, pane)
+			}
 		}
 		var buf bytes.Buffer
 		if err := tuiosession.WriteMessage(&buf, m); err != nil {
