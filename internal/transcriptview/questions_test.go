@@ -18,6 +18,9 @@ func recordFile(t *testing.T, recs ...rec) string {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if r == nil {
+			line = []byte(`{"type":"us`)
+		}
 		b.Write(append(line, '\n'))
 	}
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -33,6 +36,12 @@ func ccUser(id, text string) rec {
 
 func ccSays(id, stop, text string) rec {
 	return rec{"type": "assistant", "timestamp": "2026-12-23T10:00:05Z", "message": rec{"id": id, "stop_reason": stop, "content": []any{rec{"type": "text", "text": text}}}}
+}
+
+func ccMeta(id, text string) rec {
+	r := ccUser(id, text)
+	r["isMeta"] = true
+	return r
 }
 
 func ccTool(id string) rec {
@@ -71,6 +80,9 @@ func TestTheRecordJoinsQuestionAndAnswer(t *testing.T) {
 	compact := rec{"type": "system", "subtype": "compact_boundary", "uuid": "c1", "timestamp": "2026-12-23T10:00:09Z"}
 	summary := rec{"type": "user", "uuid": "c2", "isCompactSummary": true, "message": rec{"content": "This session is being continued"}}
 	noStop := rec{"type": "assistant", "message": rec{"id": "m", "content": []any{rec{"type": "text", "text": "maybe"}}}}
+	turnEnd := rec{"type": "system", "subtype": "turn_duration"}
+	started := codexItemRec("event_msg", rec{"type": "task_started", "turn_id": "t1"})
+	complete := codexItemRec("event_msg", rec{"type": "task_complete", "turn_id": "t1"})
 	apiError := ccSays("m", "stop_sequence", "API Error: 500")
 	apiError["isApiErrorMessage"] = true
 	for name, c := range map[string]struct {
@@ -78,28 +90,49 @@ func TestTheRecordJoinsQuestionAndAnswer(t *testing.T) {
 		recs   []rec
 		want   string
 	}{
-		"claude: two answers":                       {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "yes"), ccUser("b", "B"), ccSays("2", "end_turn", "no")}, "a A answered yes; b B answered no"},
-		"claude: progress, a tool, then the answer": {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking."), ccTool("1"), ccSays("2", "end_turn", "done")}, "a A answered done"},
-		"claude: progress is open":                  {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking.")}, "a A open "},
-		"claude: an old build has no stop reason":   {FormatClaude, []rec{ccUser("a", "A"), noStop}, "a A open "},
-		"claude: and says when the turn ended":      {FormatClaude, []rec{ccUser("a", "A"), noStop, {"type": "system", "subtype": "turn_duration"}}, "a A answered maybe"},
-		"claude: work after an answer opens it":     {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), ccTool("2")}, "a A open "},
-		"claude: a person stopped it":               {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking."), stop, ccUser("b", "B"), ccSays("2", "end_turn", "ok")}, "a A stopped ; b B answered ok"},
-		"claude: a compaction broke it off":         {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccSays("2", "end_turn", "done")}, "a A answered done"},
-		"claude: a compaction, then a new question": {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccTool("2"), ccUser("b", "B")}, "a A compacted ; b B open "},
-		"claude: a compaction repeats the question": {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccUser("a2", "A"), ccSays("2", "end_turn", "done")}, "a,a2 A answered done"},
-		"claude: a compaction at rest":              {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), compact, summary, ccUser("b", "B")}, "a A answered done; b B open "},
-		"claude: a failed request":                  {FormatClaude, []rec{ccUser("a", "A"), apiError, ccUser("b", "B")}, "a A failed ; b B open "},
-		"claude: two questions in one turn":         {FormatClaude, []rec{ccUser("a", "A"), ccUser("b", "B"), ccSays("1", "end_turn", "both")}, "a,b A / B answered both"},
-		"claude: a command of the client":           {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), ccUser("m", "<command-name>/model</command-name>"), ccUser("n", "<local-command-stdout>ok</local-command-stdout>")}, "a A answered done"},
-		"claude: a command that asks":               {FormatClaude, []rec{ccUser("m", "<command-message>fix</command-message>\n<command-name>/fix</command-name>\n<command-args>it</command-args>"), ccSays("1", "end_turn", "done")}, "m /fix it answered done"},
-		"codex: commentary, then the answer":        {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexSays("assistant", "final_answer", "done")}, "id-A A answered done"},
-		"codex: commentary only":                    {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexItemRec("event_msg", rec{"type": "task_complete"})}, "id-A A no-message "},
-		"codex: no phase":                           {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "", "one"), codexSays("assistant", "", "two"), codexItemRec("event_msg", rec{"type": "task_complete"})}, "id-A A answered two"},
-		"codex: a person stopped it":                {FormatCodex, []rec{codexSays("user", "", "A"), codexItemRec("event_msg", rec{"type": "turn_aborted", "reason": "interrupted"})}, "id-A A stopped "},
-		"codex: a compaction":                       {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexItemRec("compacted", rec{}), codexSays("assistant", "final_answer", "done")}, "id-A A answered done"},
-		"antigravity: a tool, then the answer":      {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "<USER_REQUEST>\nA\n</USER_REQUEST>", false), agyStep(1, "PLANNER_RESPONSE", "I will run it.", true), agyStep(2, "GENERIC", "ok", false), agyStep(3, "PLANNER_RESPONSE", "done", false)}, "step-0 A answered done"},
-		"antigravity: open":                         {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "A", false), agyStep(1, "PLANNER_RESPONSE", "I will run it.", true)}, "step-0 A open "},
+		"claude: two answers":                          {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "yes"), ccUser("b", "B"), ccSays("2", "end_turn", "no")}, "a A answered yes; b B answered no"},
+		"claude: progress, a tool, then the answer":    {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking."), ccTool("1"), ccSays("2", "end_turn", "done")}, "a A answered done"},
+		"claude: progress is open":                     {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking.")}, "a A open "},
+		"claude: an old build has no stop reason":      {FormatClaude, []rec{ccUser("a", "A"), noStop}, "a A open "},
+		"claude: and says when the turn ended":         {FormatClaude, []rec{ccUser("a", "A"), noStop, {"type": "system", "subtype": "turn_duration"}}, "a A answered maybe"},
+		"claude: work after an answer is not its turn": {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), ccTool("2")}, "a A answered done; * A open  by the harness"},
+		"claude: prompts of the harness":               {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), turnEnd, ccMeta("m1", "go on"), ccSays("2", "end_turn", "two"), turnEnd, ccMeta("m2", "Stop hook feedback: x"), ccSays("3", "end_turn", "three")}, "a A answered done; m1 A answered two by the harness; m2 A answered three by a hook"},
+		"claude: a background task ended":              {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), ccUser("n", "<task-notification>\n<summary>Build</summary>\n</task-notification>"), ccTool("2"), ccSays("3", "end_turn", "built")}, "a A answered done; n A answered built by a background task"},
+		"claude: a task ends inside a turn":            {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), ccUser("n", "<task-notification>x</task-notification>"), ccSays("2", "end_turn", "done")}, "a A answered done"},
+		"claude: a prompt typed inside a turn":         {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), {"type": "attachment", "uuid": "b", "attachment": rec{"type": "queued_command", "prompt": "B"}}, ccSays("2", "end_turn", "both")}, "a,b A / B answered both"},
+		"claude: the length limit":                     {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "max_tokens", "half"), turnEnd, ccUser("b", "B")}, "a A length ; b B open "},
+		"claude: a failed request is the last":         {FormatClaude, []rec{ccUser("a", "A"), apiError}, "a A failed "},
+		"claude: a request that is tried again":        {FormatClaude, []rec{ccUser("a", "A"), apiError, ccSays("2", "end_turn", "done")}, "a A answered done"},
+		"claude: a record that is no JSON":             {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "one"), nil, ccSays("2", "end_turn", "two")}, "a A answered one; *  answered two not sure"},
+		"claude: a record is lost in a turn":           {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), nil, ccSays("2", "end_turn", "two")}, "a A not-sure ; *  answered two not sure"},
+		"claude: a question that is too large":         {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "one"), ccUser("b", strings.Repeat("b", lineMax)), ccSays("2", "end_turn", "two")}, "a A answered one; *  answered two not sure"},
+		"claude: a picture before its caption":         {FormatClaude, []rec{{"type": "user", "uuid": "a", "message": rec{"content": []any{rec{"type": "image"}, rec{"type": "text", "text": "A"}}}}, ccSays("1", "end_turn", "done")}, "a A answered done"},
+		"codex: two prompts in one turn":               {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexSays("user", "", "B"), codexSays("assistant", "final_answer", "both"), complete}, "id-A,t1,id-B A / B answered both"},
+		"codex: a final answer with no end":            {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done")}, "id-A,t1 A open "},
+		"codex: stopped after a final answer":          {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "done"), codexItemRec("event_msg", rec{"type": "turn_aborted"})}, "id-A,t1 A stopped "},
+		"codex: no end, then another question":         {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "", "maybe"), started, codexSays("user", "", "B")}, "id-A,t1 A not-sure ; id-B,t1 B open "},
+		"codex: a failed turn":                         {FormatCodex, []rec{started, codexSays("user", "", "A"), codexItemRec("event_msg", rec{"type": "task_complete", "error": rec{"message": "no credit"}})}, "id-A,t1 A failed "},
+		"codex: a turn with no prompt":                 {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "one"), complete, started, codexSays("assistant", "final_answer", "two"), complete}, "id-A,t1 A answered one; t1 A answered two by the harness"},
+		"codex: a question in one tag":                 {FormatCodex, []rec{started, codexSays("user", "", "A"), codexSays("assistant", "final_answer", "one"), complete, started, codexSays("user", "", "<note>B</note>"), codexSays("assistant", "final_answer", "two"), complete}, "id-A,t1 A answered one; id-<note>B</note>,t1 B answered two"},
+		"codex: only a picture":                        {FormatCodex, []rec{started, codexItemRec("response_item", rec{"type": "message", "role": "user", "id": "p", "content": []any{rec{"type": "input_image"}}}), codexSays("assistant", "final_answer", "one"), complete}, "p,t1 [image] answered one"},
+		"antigravity: a system message":                {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "A", false), agyStep(1, "PLANNER_RESPONSE", "one", false), agyStep(2, "SYSTEM_MESSAGE", "x", false), agyStep(3, "PLANNER_RESPONSE", "", true), agyStep(4, "PLANNER_RESPONSE", "two", false)}, "step-0 A answered one; step-2 A answered two by a system message"},
+		"antigravity: a canceled reply":                {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "A", false), {"step_index": 1, "type": "PLANNER_RESPONSE", "status": "CANCELED", "content": "ha"}}, "step-0 A stopped "},
+		"claude: a person stopped it":                  {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "tool_use", "Checking."), stop, ccUser("b", "B"), ccSays("2", "end_turn", "ok")}, "a A stopped ; b B answered ok"},
+		"claude: a compaction broke it off":            {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccSays("2", "end_turn", "done")}, "a A answered done"},
+		"claude: a compaction, then a new question":    {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccTool("2"), ccUser("b", "B")}, "a A compacted ; b B open "},
+		"claude: a compaction repeats the question":    {FormatClaude, []rec{ccUser("a", "A"), ccTool("1"), compact, summary, ccUser("a2", "A"), ccSays("2", "end_turn", "done")}, "a,a2 A answered done"},
+		"claude: a compaction at rest":                 {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), compact, summary, ccUser("b", "B")}, "a A answered done; b B open "},
+		"claude: a failed request":                     {FormatClaude, []rec{ccUser("a", "A"), apiError, ccUser("b", "B")}, "a A failed ; b B open "},
+		"claude: two questions in one turn":            {FormatClaude, []rec{ccUser("a", "A"), ccUser("b", "B"), ccSays("1", "end_turn", "both")}, "a,b A / B answered both"},
+		"claude: a command of the client":              {FormatClaude, []rec{ccUser("a", "A"), ccSays("1", "end_turn", "done"), ccUser("m", "<command-name>/model</command-name>"), ccUser("n", "<local-command-stdout>ok</local-command-stdout>")}, "a A answered done"},
+		"claude: a command that asks":                  {FormatClaude, []rec{ccUser("m", "<command-message>fix</command-message>\n<command-name>/fix</command-name>\n<command-args>it</command-args>"), ccSays("1", "end_turn", "done")}, "m /fix it answered done"},
+		"codex: commentary, then the answer":           {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexSays("assistant", "final_answer", "done")}, "id-A A answered done"},
+		"codex: commentary only":                       {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexItemRec("event_msg", rec{"type": "task_complete"})}, "id-A A no-message "},
+		"codex: no phase":                              {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "", "one"), codexSays("assistant", "", "two"), codexItemRec("event_msg", rec{"type": "task_complete"})}, "id-A A answered two"},
+		"codex: a person stopped it":                   {FormatCodex, []rec{codexSays("user", "", "A"), codexItemRec("event_msg", rec{"type": "turn_aborted", "reason": "interrupted"})}, "id-A A stopped "},
+		"codex: a compaction":                          {FormatCodex, []rec{codexSays("user", "", "A"), codexSays("assistant", "commentary", "Checking."), codexItemRec("compacted", rec{}), codexSays("assistant", "final_answer", "done")}, "id-A A answered done"},
+		"antigravity: a tool, then the answer":         {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "<USER_REQUEST>\nA\n</USER_REQUEST>", false), agyStep(1, "PLANNER_RESPONSE", "I will run it.", true), agyStep(2, "GENERIC", "ok", false), agyStep(3, "PLANNER_RESPONSE", "done", false)}, "step-0 A answered done"},
+		"antigravity: open":                            {FormatAntigravity, []rec{agyStep(0, "USER_INPUT", "A", false), agyStep(1, "PLANNER_RESPONSE", "I will run it.", true)}, "step-0 A open "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			qs, whole, err := ReadQuestions(recordFile(t, c.recs...), Options{Format: c.format}, all)
@@ -113,7 +146,17 @@ func TestTheRecordJoinsQuestionAndAnswer(t *testing.T) {
 				if end == "" {
 					end = "open"
 				}
-				got = append(got, keys+" "+q.Text+" "+end+" "+q.Answer)
+				said := keys + " " + q.Text + " " + end + " " + q.Answer
+				if q.Started != "" {
+					said += " by " + q.Started
+				}
+				if q.Unsure {
+					said += " not sure"
+				}
+				if strings.Contains(c.want, "*") && strings.HasSuffix(q.Key, "-0") {
+					said = "*" + strings.TrimPrefix(said, keys)
+				}
+				got = append(got, said)
 			}
 			if g := strings.Join(got, "; "); g != c.want {
 				t.Errorf("got  %q\nwant %q", g, c.want)

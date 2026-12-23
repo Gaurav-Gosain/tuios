@@ -23,6 +23,12 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 		if e, ok := textEntry(RoleUser, KindText, agyRequest(rec.str("content"))); ok {
 			e.Key = stepID(0)
 			out = append(out, e)
+		} else if r.opts.marks {
+			out = append(out, Entry{Kind: kindHarness, Key: stepID(0), Text: bySystem})
+		}
+	case "SYSTEM_MESSAGE":
+		if r.opts.marks {
+			out = append(out, Entry{Kind: kindHarness, Key: stepID(0), Text: bySystem})
 		}
 	case "PLANNER_RESPONSE":
 		if e, ok := textEntry(RoleAssistant, KindThinking, strings.TrimSpace(rec.str("thinking"))); ok {
@@ -39,6 +45,9 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 			c := asObj(c)
 			name := c.str("name")
 			out = append(out, callEntry(name, stepID(i+1), agyClass(name), c.obj("args"))...)
+		}
+		if r.opts.marks && strings.HasPrefix(rec.str("status"), "CANCEL") {
+			out = append(out, Entry{Role: RoleUser, Kind: KindInterrupt})
 		}
 	case "GENERIC":
 		text, failed := agyResult(rec.str("content"))

@@ -21,8 +21,13 @@ type ccRecord struct {
 	UUID        string `json:"uuid"`
 	IsSummary   bool   `json:"isCompactSummary"`
 	IsAPIError  bool   `json:"isApiErrorMessage"`
-	Message     struct {
+	Attachment  struct {
+		Type   string    `json:"type"`
+		Prompt ccContent `json:"prompt"`
+	} `json:"attachment"`
+	Message struct {
 		ID         string    `json:"id"`
+		Model      string    `json:"model"`
 		StopReason string    `json:"stop_reason"`
 		Content    ccContent `json:"content"`
 	} `json:"message"`
@@ -65,6 +70,16 @@ func (c *ccContent) UnmarshalJSON(b []byte) error {
 	err := jsonx.Unmarshal(b, &blocks)
 	*c = blocks
 	return err
+}
+
+func (c ccContent) text() string {
+	var parts []string
+	for _, b := range c {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
 
 type ccResultContent struct {
@@ -188,7 +203,22 @@ func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 		return decoded{}, false
 	}
 	if r.opts.marks && !rec.IsSidechain {
-		switch {
+		switch text := rec.Message.Content.text(); {
+		case rec.Type == "user" && rec.IsMeta && !rec.IsSummary:
+			by := byHarness
+			if strings.HasPrefix(text, "Stop hook feedback") {
+				by = byHook
+			}
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindHarness, Key: rec.UUID, Text: by, At: parseAt(rec.Timestamp)}}}, true
+		case rec.Type == "assistant" && rec.Message.Model == "<synthetic>" && text == "No response requested.":
+			return decoded{}, true
+		case rec.Type == "attachment" && rec.Attachment.Type == "queued_command":
+			e, ok := textEntry(RoleUser, KindText, rec.Attachment.Prompt.text())
+			if !ok {
+				return decoded{}, true
+			}
+			e.ID, e.Key, e.Stage, e.At = offID(off, 0), rec.UUID, stageQueued, parseAt(rec.Timestamp)
+			return decoded{entries: []Entry{e}}, true
 		case rec.IsSummary:
 			return decoded{}, true
 		case rec.Type == "system" && rec.Subtype == "compact_boundary":
@@ -220,8 +250,11 @@ func (r *reader) recordEntries(rec *ccRecord, off int64) []Entry {
 		}
 		e.ID = prefix + strconv.Itoa(i)
 		e.At = at
+		if e.Role == RoleAssistant {
+			e.Message = rec.Message.ID
+		}
 		if e.Role == RoleAssistant && e.Kind == KindText {
-			e.Message, e.Stage = rec.Message.ID, claudeStage(rec.Message.StopReason)
+			e.Stage = claudeStage(rec.Message.StopReason)
 			if rec.IsAPIError {
 				e.Stage = StageFailed
 			}
@@ -242,6 +275,8 @@ func claudeStage(stop string) string {
 		return ""
 	case "tool_use", "pause_turn":
 		return StageProgress
+	case "max_tokens", "model_context_window_exceeded":
+		return stageLength
 	}
 	return StageFinal
 }

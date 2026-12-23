@@ -141,6 +141,14 @@ const (
 	kindTurnEnd = "turn_end"
 	kindCompact = "compact"
 	kindUnknown = "unknown"
+
+	kindTaskStart = "task_start"
+	kindTaskEnd   = "task_end"
+	kindHarness   = "harness"
+	kindGap       = "gap"
+
+	stageLength = "length"
+	stageQueued = "queued"
 )
 
 // Entry is one item of the conversation.
@@ -668,14 +676,17 @@ func (r *reader) decode(lines []byte, base int64, b decodeBounds) []Entry {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if len(line) > lineMax {
-			r.skipped++
-			continue
+		var dec decoded
+		ok := false
+		if len(line) <= lineMax {
+			dec, ok = r.fm.line(r, line, start)
 		}
-		dec, ok := r.fm.line(r, line, start)
 		if !ok {
 			r.skipped++
-			continue
+			if !r.opts.marks || len(line) > lineMax && !questionMarks[r.opts.Format].asks(line) {
+				continue
+			}
+			dec = decoded{entries: []Entry{{ID: offID(start, 0), Kind: kindGap}}}
 		}
 		at, place := len(out), cursorPos{off: -1}
 		if b.before == nil || start < b.before.off || start == b.before.off && b.before.sub > 0 {

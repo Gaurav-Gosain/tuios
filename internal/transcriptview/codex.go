@@ -1,6 +1,8 @@
 package transcriptview
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -30,7 +32,7 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 			out = codexMark(it, out)
 		}
 	} else {
-		out = codexItem(it)
+		out = codexItem(it, r.opts.marks)
 	}
 	at := parseAt(rec.str("timestamp"))
 	for i := range out {
@@ -39,7 +41,7 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	return decoded{entries: out}, true
 }
 
-func codexItem(it jobj) []Entry {
+func codexItem(it jobj, marks bool) []Entry {
 	switch it.str("type") {
 	case "message":
 		role := RoleUser
@@ -56,7 +58,7 @@ func codexItem(it jobj) []Entry {
 			switch c.str("type") {
 			case "input_text", "output_text", "text":
 				text := c.str("text")
-				if role == RoleUser && codexInjected(text) {
+				if role == RoleUser && codexInjected(text) && (!marks || codexOwnTag(text)) {
 					continue
 				}
 				if e, ok := textEntry(role, KindText, text); ok {
@@ -64,7 +66,7 @@ func codexItem(it jobj) []Entry {
 					out = append(out, e)
 				}
 			case "input_image":
-				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]"})
+				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]", Key: it.str("id")})
 			}
 		}
 		return out
@@ -97,8 +99,17 @@ func codexItem(it jobj) []Entry {
 
 func codexMark(it jobj, out []Entry) []Entry {
 	switch it.str("type") {
+	case "task_started", "turn_started":
+		return []Entry{{Kind: kindTaskStart, Key: it.str("turn_id")}}
 	case "task_complete", "turn_complete":
-		return []Entry{{Kind: kindTurnEnd}}
+		out = nil
+		if e, ok := textEntry(RoleAssistant, KindText, it.str("last_agent_message")); ok {
+			e.Stage = StageFinal
+			out = append(out, e)
+		} else if e, ok := textEntry(RoleAssistant, KindError, cmp.Or(it.str("error"), it.obj("error").str("message"))); ok {
+			out = append(out, e)
+		}
+		return append(out, Entry{Kind: kindTaskEnd})
 	case "turn_aborted":
 		return []Entry{{Role: RoleUser, Kind: KindInterrupt, Text: it.str("reason")}}
 	}
@@ -186,6 +197,16 @@ func codexInjected(s string) bool {
 	return oneTag(s, func(r rune) bool {
 		return r >= 'a' && r <= 'z' || r == '_' || r == '-' || r == ' '
 	})
+}
+
+var codexTags = []string{
+	"environment_context", "user_instructions", "permissions instructions", "skill", "skills_instructions", "apps_instructions", "plugins_instructions",
+	"turn_aborted", "subagent_notification", "user_shell_command", "collaboration_mode", "model_switch", "personality_spec", "hook_prompt", "goal_context",
+}
+
+func codexOwnTag(s string) bool {
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, "# ") || slices.ContainsFunc(codexTags, func(tag string) bool { return strings.HasPrefix(s, "<"+tag) })
 }
 
 func oneTag(s string, inTag func(rune) bool) bool {
