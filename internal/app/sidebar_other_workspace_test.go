@@ -46,8 +46,8 @@ func TestZeroBasedWorkspaceLabels(t *testing.T) {
 		t.Errorf("other session's workspace tag = %q, want w1", tag)
 	}
 	m.BeginRenameWorkspace(1)
-	if title := m.RenameDialogTitle(); title != "rename workspace 0" {
-		t.Errorf("rename dialog title = %q, want rename workspace 0", title)
+	if title := m.RenameDialogTitle(); title != "Rename workspace 0" {
+		t.Errorf("rename dialog title = %q, want Rename workspace 0", title)
 	}
 	for _, item := range m.sidebarSessionSettingItems() {
 		if item.Label != "Left workspaces" {

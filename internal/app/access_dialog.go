@@ -457,23 +457,15 @@ func (m *OS) askPanelRoom() int {
 	return m.GetRenderHeight() - r.Top - r.Bottom
 }
 
-func (m *OS) renderAskPanel(body []string, hints []overlay.Hint, width int, pal chromekit.Palette) (content string, geo overlay.Geometry, shift int) {
-	blank := dialogBodyLine("", width, pal.FgDim, pal.Canvas)
-	if len(body)+3 <= m.askPanelRoom() {
-		body = append(slices.Clone(body), blank)
-		if !overlay.Raised(pal) {
-			body, shift = append([]string{blank}, body...), 1
-		}
-	}
-	content, geo = overlay.Dialog{Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
-	return content, geo, shift
+func (m *OS) renderAskPanel(body []string, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry) {
+	return overlay.Dialog{Width: width, Body: strings.Join(body, "\n"), Hints: hints, Room: m.askPanelRoom()}.Render(pal)
 }
 
 func (m *OS) accessPanel(body []string, top, n, from, cursor int, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
-	content, geo, shift := m.renderAskPanel(body, hints, width, pal)
+	content, geo := m.renderAskPanel(body, hints, width, pal)
 	hits := make([]overlayRowHit, 0, n)
 	for i := range n {
-		y := geo.BodyY + shift + top + i
+		y := geo.BodyY + top + i
 		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: from + i, Focus: cursor == from+i})
 	}
 	return content, geo, hits

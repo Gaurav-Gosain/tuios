@@ -85,7 +85,7 @@ rename_workspace = ["f6"]
 	if err := term.SendKeys("\x1b[17~"); err != nil {
 		t.Fatalf("send rename_workspace: %v", err)
 	}
-	if err := term.WaitForText("rename workspace 1", uiTimeout); err != nil {
+	if err := term.WaitForText("Rename workspace 1", uiTimeout); err != nil {
 		t.Fatalf("rename_workspace never opened the editor: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys("zebra"); err != nil {

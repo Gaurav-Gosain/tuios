@@ -128,21 +128,22 @@ func (m *OS) renderAccentPicker() (string, overlay.Geometry, []overlayRowHit) {
 		body = m.accentRecordAt(0, 0, func() []string { return m.accentStackedBody(p, pal) })
 	}
 
-	title := "accent"
+	title := "Accent"
 	switch m.AccentPickerTarget {
 	case AccentTargetSession:
-		title = "session accent"
+		title = "Session accent"
 	case AccentTargetSetting:
 		if cs, ok := lookupColorSetting(m.AccentPickerTargetID); ok {
-			title = strings.ToLower(cs.Label)
+			title = cs.Label
 		}
 	case AccentTargetThemeRole:
 		if row, ok := m.themeEditorRowByID(m.AccentPickerTargetID); ok {
-			title = strings.ToLower(row.label)
+			title = row.label
 		}
 	}
 	content, geo := overlay.Dialog{
 		Title: title,
+		Room:  m.askPanelRoom(),
 		Width: p.Inner,
 		Body:  strings.Join(body, "\n"),
 		Hints: accentPickerHints(),

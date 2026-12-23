@@ -26,10 +26,17 @@ import (
 // rendered block is Width+2 cells across. Body lines carry their own leading
 // pad, which keeps the column arithmetic in one place: the caller's.
 type Dialog struct {
-	Title string // lowercase, set into the top border
+	Title string // sentence case, set into the top border
 	Width int
 	Body  string // pre-styled, multi-line; each line is canvas-filled
+	// Hints name the same action with the same word in every dialog: choose
+	// answers with the row under the cursor, cancel closes the dialog and
+	// changes nothing, back returns to the step before.
 	Hints []Hint
+	// Room is how many rows the screen gives the dialog. When the dialog fits
+	// with them, it draws one empty row above its body and one below. 0 draws
+	// none, for a dialog that is not a text to read.
+	Room int
 	// Framed keeps the frame in the filled look, for a dialog that holds a
 	// large preview over a pane.
 	Framed bool
@@ -174,12 +181,25 @@ func (d Dialog) NeedWidth() int {
 	return hintsWidth(need, dialogSep, false) + 3
 }
 
+func (d Dialog) padded(titled bool) (body string, above int) {
+	rows := strings.Count(d.Body, "\n") + 3
+	if titled {
+		above = 1
+	}
+	if d.Room < rows+1+above {
+		return d.Body, 0
+	}
+	return strings.Repeat("\n", above) + d.Body + "\n", above
+}
+
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
 func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	if raised(pal) && !d.Framed {
 		return d.renderRaised(pal)
 	}
+	var above int
+	d.Body, above = d.padded(true)
 	bg := pal.Canvas
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
@@ -246,7 +266,7 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		Height:     len(lines),
 		InnerWidth: w,
 		BodyX:      1,
-		BodyY:      1,
+		BodyY:      1 + above,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: w + 2, Y1: 1},
 		Hints:      hintRects,
 	}
@@ -277,6 +297,8 @@ func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
 }
 
 func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
+	var above int
+	d.Body, above = d.padded(d.Title != "")
 	bg := DialogGround(pal)
 	w := max(d.Width, MinDialogWidth)
 	totalW := w + 2
@@ -321,7 +343,7 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 		Height:     len(lines),
 		InnerWidth: w,
 		BodyX:      1,
-		BodyY:      1,
+		BodyY:      1 + above,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: totalW, Y1: 1},
 		Hints:      hintRects,
 	}

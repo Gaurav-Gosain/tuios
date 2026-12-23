@@ -466,7 +466,7 @@ func TestPluginApprovalDialogFits(t *testing.T) {
 	if strings.Contains(text, "plugins wait for your answer") || strings.Contains(text, "Twin") {
 		t.Errorf("the dialog asks about the shadowed copy:\n%s", term.Snapshot())
 	}
-	for _, want := range []string{"Types into your panes and shells", "Does all that you can do in tuios.", "type admin and press Enter", "Not now"} {
+	for _, want := range []string{"Types into your panes and shells", "Does all that you can do in tuios.", "admin and press Enter", "Not now"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the dialog lost %q on a 24-row screen:\n%s", want, term.Snapshot())
 		}

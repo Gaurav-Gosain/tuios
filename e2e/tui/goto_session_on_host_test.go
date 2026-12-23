@@ -70,7 +70,7 @@ func TestGotoActsOnASessionOnAHost(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('r')); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitForText("rename session old on alpha", uiTimeout); err != nil {
+	if err := term.WaitForText("Rename session old on alpha", uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "goto-rename-refused")
 		t.Fatalf("ASSERTION: ctrl+r on alpha's session opened no rename: %v\n%s", err, term.Snapshot())
 	}
@@ -123,7 +123,7 @@ func TestGotoNamesTheGrantAHostRefuses(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('r')); err != nil {
 		t.Fatal(err)
 	}
-	waitText(t, term, "the rename", "rename session old on alpha")
+	waitText(t, term, "the rename", "Rename session old on alpha")
 	if err := term.SendKeys("-two", tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}

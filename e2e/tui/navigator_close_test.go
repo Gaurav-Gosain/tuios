@@ -121,10 +121,10 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	waitGone(t, term, "Session color", "Session color")
 	back("closing the menu")
 
-	rename("rename session work", "builds")
+	rename("Rename session work", "builds")
 
 	sendKeys(t, term, "l", "j")
-	rename("rename workspace 1 in builds", "deploy")
+	rename("Rename workspace 1 in builds", "deploy")
 	if got := workspaceNameOf(t, base, "work", "1"); got != "deploy" {
 		t.Errorf("workspace 1 of work is named %q, want deploy", got)
 	}
@@ -136,7 +136,7 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	saveArtifact(t, term, dir, "menu-pane")
 	sendKeys(t, term, tuitest.Esc)
 	waitGone(t, term, "Mark to move", "Mark to move")
-	rename("rename pane in builds", "errors")
+	rename("Rename pane in builds", "errors")
 	if got := windowIDByName(t, base, "work", "errors"); got != logs {
 		t.Errorf("errors is pane %s, want the logs pane %s", got, logs)
 	}

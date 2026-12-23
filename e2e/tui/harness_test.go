@@ -785,7 +785,7 @@ func splitMarker(m string) string {
 
 func renameDialogUp(s tuitest.Screen) bool {
 	text := s.Text()
-	return strings.Contains(text, "rename") && hintIn(text, "esc cancel")
+	return strings.Contains(text, "Rename") && hintIn(text, "esc cancel")
 }
 
 func waitHint(term *tuitest.Terminal, hint string, timeout time.Duration) error {

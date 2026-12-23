@@ -145,7 +145,7 @@ func (m *OS) renderConfirm(title string, pinned, details []string, width int, pa
 		cursor:  &st.selected,
 		risky:   true,
 	}, width, pal)
-	content, geo, _ := m.renderAskPanel(body, []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}, width, pal)
+	content, geo := m.renderAskPanel(body, []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}, width, pal)
 	return content, geo, nil
 }
 

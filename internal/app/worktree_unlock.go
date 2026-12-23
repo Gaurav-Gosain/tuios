@@ -2,12 +2,10 @@ package app
 
 import (
 	"image/color"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -158,16 +156,15 @@ func (m *OS) renderWorktreeUnlock() (string, overlay.Geometry, []overlayRowHit) 
 	if st.sent {
 		note = "Unlocking..."
 	}
-	body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	yes := "Yes, unlock"
-	if !st.stale && !st.second {
-		yes = "Yes"
+	body = dialogWrapped(body, note, width, pal.FgMute, bg)
+	yes, risky := "Yes, unlock", -1
+	if !st.stale {
+		risky = 1
+		if !st.second {
+			yes = "Yes"
+		}
 	}
-	for i, label := range []string{"No", yes} {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && !st.stale, width, pal))
-	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "worktree lock", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	content, geo, _ := m.renderAnswerDialog(overlay.Dialog{Title: "Worktree lock", Width: width, Hints: answerHints("cancel")},
+		body, answerRows([]string{"No", yes}, st.selected, risky, width, pal), pal)
 	return content, geo, nil
 }

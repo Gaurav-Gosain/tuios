@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,8 @@ type askpassState struct {
 }
 
 const askpassHold = 3 * time.Second
+
+const askpassFrame = 2
 
 // AskpassOpen reports whether the dialog owns the keyboard.
 func (m *OS) AskpassOpen() bool { return m.askpass.open != nil }
@@ -172,7 +175,7 @@ func (m *OS) renderAskpass() (string, overlay.Geometry) {
 	if sec.Program != "" {
 		body = dialogWrapped(append(body, ""), "Command: "+printableTitle(sec.Program), width, pal.FgDim, pal.Canvas)
 	}
-	body = dialogWrapped(append(body, ""), field, width, pal.FgDim, pal.Canvas)
+	answer := dialogWrapped([]string{""}, field, width, pal.FgDim, pal.Canvas)
 	typed := strings.Repeat("•", utf8.RuneCount(st.buf))
 	if shown {
 		typed = printableTitle(string(st.buf))
@@ -181,13 +184,21 @@ func (m *OS) renderAskpass() (string, overlay.Geometry) {
 	if st.sent {
 		note = "Sending your answer..."
 	}
-	body = append(body, dialogBodyLine(" "+fieldTail(typed, max(width-5, 1))+"▏", width, pal.Fg, pal.Surface), "")
-	body = dialogWrapped(body, note, width, pal.FgMute, pal.Canvas)
+	answer = append(answer, dialogBodyLine(" "+fieldTail(typed, max(width-5, 1))+"▏", width, pal.Fg, pal.Surface))
+	foot := dialogWrapped([]string{""}, note, width, pal.FgMute, pal.Canvas)
+	if room := m.GetRenderHeight() - askpassFrame; len(body)+len(answer)+len(foot) > room {
+		body, answer, foot = withoutEmptyLines(body), withoutEmptyLines(answer), withoutEmptyLines(foot)
+		if len(body)+len(answer)+len(foot) > room {
+			foot = nil
+		}
+		body = fitDialogText(body, max(room-len(answer), 1), width, pal)
+	}
+	body = slices.Concat(body, answer, foot)
 	for i, l := range body {
 		if l == "" {
 			body[i] = dialogBodyLine("", width, pal.FgDim, pal.Canvas)
 		}
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
-	return overlay.Dialog{Title: "secret", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	return overlay.Dialog{Title: "Secret", Room: m.askPanelRoom(), Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
 }

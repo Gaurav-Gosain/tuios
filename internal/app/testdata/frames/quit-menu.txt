@@ -130,15 +130,15 @@
   29-70 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   71-91 w1 fg=#455467 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-17|                               ↵ run   q default   esc cancel          tent content content
+17|                               ↵ choose   q default   esc cancel       tent content content
   0-28 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   29-30 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   31-31 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
-  32-38 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
-  39-39 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
-  40-50 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
-  51-53 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
-  54-70 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  32-41 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  42-42 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
+  43-53 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  54-56 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
+  57-70 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   71-91 w1 fg=#4b5d49 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 18|                                                  │line 019 content content content content

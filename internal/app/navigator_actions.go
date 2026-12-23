@@ -211,9 +211,9 @@ func (m *OS) renameIn(s *navSession, seed string) {
 }
 
 type closeElsewhere struct {
-	title, label, question, line string
-	toll                         sessionToll
-	run                          func() tea.Cmd
+	label, question, line string
+	toll                  sessionToll
+	run                   func() tea.Cmd
 }
 
 // NavigatorCloseSelected asks to close the row under the cursor: a session, a
@@ -268,7 +268,7 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 				c.line = name + " is running " + navPaneCommand(s, p) + "."
 			}
 		}
-		c.title, c.label = "close pane", "Close pane"
+		c.label = "Close pane"
 		c.question = "Close pane '" + name + "' in " + in + "?"
 		verb, params["window"], done = "close-window", p.ID, "Closed "+name+" in "+in+"."
 	case navRowWorkspace:
@@ -278,7 +278,7 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 			}
 		}
 		ws := m.workspaceWord() + " " + m.navWorkspaceName(s, r.Workspace)
-		c.title, c.label = "close "+m.workspaceWord(), "Close "+m.workspaceWord()
+		c.label = "Close " + m.workspaceWord()
 		c.question = "Close every pane on " + ws + " of " + in + "?"
 		verb, params["workspace"], done = "close-workspace", r.Workspace, "Closed "+ws+" of "+in+"."
 	default:
@@ -287,7 +287,7 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		}
 		c.toll.Scratch = s.Scratch
 		c.toll.Panes += s.Scratch
-		c.title, c.label = "close session", "Close session"
+		c.label = "Close session"
 		c.question = "Close " + in + "?"
 		verb, done = "kill-session", "Closed "+in+"."
 	}

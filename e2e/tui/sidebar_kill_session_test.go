@@ -69,8 +69,8 @@ func TestRailRightClickKillsTheSessionUnderThePointer(t *testing.T) {
 		t.Fatalf("the confirmation did not name the session it would kill: %v\n%s", err, term.Snapshot())
 	}
 
-	col, row = findOnScreen(t, term, "Close session")
-	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	col, row = findOnScreen(t, term, "Cancel")
+	mouseClick(t, term, col, row+1, tuitest.MouseLeft, 0)
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()

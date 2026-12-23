@@ -32,7 +32,8 @@ func (m *OS) renderWorktreePrompt() (string, overlay.Geometry, []overlayRowHit) 
 	body = append(body, dialogBodyLine(note, width, ink, bg))
 
 	content, geo := overlay.Dialog{
-		Title: "new worktree",
+		Title: "New worktree",
+		Room:  m.askPanelRoom(),
 		Width: width,
 		Body:  strings.Join(body, "\n"),
 		Hints: []overlay.Hint{

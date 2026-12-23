@@ -230,13 +230,13 @@ func openPluginApproval(t *testing.T, term *tuitest.Terminal, base string) overl
 
 func pluginApprovalBox(s tuitest.Screen) (overlayBox, bool) {
 	cols, rows := s.Size()
-	y := rowWith(s, " plugin approval")
-	if y < 0 || rowWith(s, pluginApprovalTitle) != y+1 {
+	y := rowWith(s, " Plugin approval")
+	if y < 0 || rowWith(s, pluginApprovalTitle) != y+2 {
 		return overlayBox{}, false
 	}
-	b := overlayBox{x0: rowCol(s, y, " plugin approval") - 2, y0: y}
+	b := overlayBox{x0: rowCol(s, y, " Plugin approval") - 2, y0: y}
 	if b.x0 >= 0 && s.Cell(b.x0, y).Content != "╭" {
-		return filledBox(s, y, b.x0+1, "not now")
+		return filledBox(s, y, b.x0+1, "choose")
 	}
 	if b.x0 < 0 {
 		return overlayBox{}, false
@@ -251,11 +251,11 @@ func pluginApprovalBox(s tuitest.Screen) (overlayBox, bool) {
 			b.y1 = yy
 		}
 	}
-	return b, b.x1 > 0 && b.y1 > 0 && strings.Contains(s.Line(b.y1), "not now")
+	return b, b.x1 > 0 && b.y1 > 0 && strings.Contains(s.Line(b.y1), "answer later")
 }
 
 func pluginApprovalInterior(s tuitest.Screen, b overlayBox) []cellProbe {
-	return []cellProbe{{"padding", b.x0 + 1, b.y0 + 1}, {"body text", rowCol(s, b.y0+1, pluginApprovalTitle), b.y0 + 1}}
+	return []cellProbe{{"padding", b.x0 + 1, b.y0 + 1}, {"body text", rowCol(s, b.y0+2, pluginApprovalTitle), b.y0 + 2}}
 }
 
 func closePluginApproval(t *testing.T, term *tuitest.Terminal) {

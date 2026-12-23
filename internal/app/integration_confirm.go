@@ -1,12 +1,10 @@
 package app
 
 import (
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -111,21 +109,6 @@ func (m *OS) renderIntegrationAsk() (string, overlay.Geometry, []overlayRowHit) 
 	for _, l := range wrapPlain(effect, max(width-2, 10)) {
 		body = append(body, dialogBodyLine(l, width, pal.FgDim, bg))
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	body = append(body,
-		dialogAnswerRow(word, a.selected == integrationRowYes, false, width, pal),
-		dialogAnswerRow("Not now", a.selected == integrationRowLater, false, width, pal))
-	content, geo := overlay.Dialog{
-		Title: "agent integration",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "not now"}},
-	}.Render(pal)
-	hits := make([]overlayRowHit, 0, integrationRows)
-	for i := range integrationRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i, Focus: i == a.selected})
-	}
-	return content, geo, hits
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Agent integration", Width: width, Hints: answerHints("cancel")},
+		body, answerRows([]string{word, "Not now"}, a.selected, -1, width, pal), pal)
 }

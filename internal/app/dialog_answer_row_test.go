@@ -22,15 +22,6 @@ func TestSelectedAnswerStandsOut(t *testing.T) {
 		for name, row := range map[string]func(on bool) string{
 			"answer":      func(on bool) string { return dialogAnswerRow("Go", on, false, 30, pal) },
 			"destructive": func(on bool) string { return dialogAnswerRow("Go", on, true, 30, pal) },
-			"file": func(on bool) string {
-				m.filePrompt.List.Cursor = map[bool]int{true: 1, false: 0}[on]
-				return m.fileConfirmRow(1, 30, pal)
-			},
-			"copy": func(on bool) string {
-				d := &copyDialog{rows: []string{"Go", "Stay"}}
-				d.list.Cursor = map[bool]int{true: 1, false: 0}[on]
-				return m.copyDialogRow(d, 1, 30, pal)
-			},
 		} {
 			on, off := cellsOf(row(true)), cellsOf(row(false))
 			if a, b := on.Tab.StyleOf(on.At(29, 0).Style).Bg, off.Tab.StyleOf(off.At(29, 0).Style).Bg; a == b {

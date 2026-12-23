@@ -206,34 +206,34 @@ func (m *OS) RenameTarget() *terminal.Window {
 //
 // A session is named as well as typed, the way a workspace already was. The
 // editor is reachable from any session's rail row, so a title that said only
-// "rename session" left the user to work out whether it had landed on the row
+// "Rename session" left the user to work out whether it had landed on the row
 // they pointed at or on the session they happen to be attached to.
 func (m *OS) RenameDialogTitle() string {
 	switch m.RenameKind {
 	case RenameSession:
 		if m.renameMachine != "" {
-			return "rename session " + m.renameSeed + " on " + printableTitle(m.renameMachine)
+			return "Rename session " + m.renameSeed + " on " + printableTitle(m.renameMachine)
 		}
 		if label := m.SessionLabel(m.RenameTargetID); label != "" {
-			return "rename session " + label
+			return "Rename session " + label
 		}
-		return "rename session"
+		return "Rename session"
 	case RenameWorkspace:
 		in := ""
 		if m.renameSession != "" {
 			in = " in " + m.renameSessionLabel
 		}
 		if slot, err := strconv.Atoi(m.RenameTargetID); err == nil {
-			return "rename workspace " + strconv.Itoa(m.workspaceDisplayNumber(slot)) + in
+			return "Rename workspace " + strconv.Itoa(m.workspaceDisplayNumber(slot)) + in
 		}
-		return "rename workspace " + m.RenameTargetID + in
+		return "Rename workspace " + m.RenameTargetID + in
 	case RenameNote:
-		return "note for " + m.SessionLabel(m.RenameTargetID)
+		return "Note for " + m.SessionLabel(m.RenameTargetID)
 	default:
 		if m.renameSession != "" {
-			return "rename pane in " + m.renameSessionLabel
+			return "Rename pane in " + m.renameSessionLabel
 		}
-		return "rename"
+		return "Rename"
 	}
 }
 

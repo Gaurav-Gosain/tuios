@@ -89,7 +89,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 		if strings.ContainsAny(region.String(), frameGlyphs) {
 			t.Fatalf("the hidden rename dialog drew a frame glyph:\n%s\n%s", region.String(), term.Snapshot())
 		}
-		for _, want := range []string{"rename", "save", "esc cancel"} {
+		for _, want := range []string{"Rename", "save", "esc cancel"} {
 			if !hintIn(region.String(), want) {
 				t.Fatalf("the hidden rename dialog lost %q:\n%s\n%s", want, region.String(), term.Snapshot())
 			}
@@ -201,30 +201,30 @@ func filledBox(s tuitest.Screen, y, x0 int, foot string) (overlayBox, bool) {
 
 func renameBox(s tuitest.Screen) (overlayBox, bool) {
 	_, rows := s.Size()
-	for y := 0; y+2 < rows; y++ {
-		tx := rowCol(s, y, " rename ")
+	for y := 0; y+4 < rows; y++ {
+		tx := rowCol(s, y, " Rename ")
 		if tx < 0 {
 			continue
 		}
 		hint := "esc  cancel"
-		hx := rowCol(s, y+2, hint)
+		hx := rowCol(s, y+4, hint)
 		if hx < 0 {
 			hint = "esc cancel"
-			hx = rowCol(s, y+2, hint)
+			hx = rowCol(s, y+4, hint)
 		}
 		if hx < 0 {
 			continue
 		}
 		e := hx + len(hint)
 		x1 := e + 1
-		if strings.Contains(frameGlyphs, s.Cell(e+1, y+2).Content) {
+		if strings.Contains(frameGlyphs, s.Cell(e+1, y+4).Content) {
 			x1 = e + 2
 		}
 		x0 := tx - 2
 		if !strings.Contains(frameGlyphs, s.Cell(x0, y).Content) || s.Cell(x0, y).Content == " " {
 			x0 = tx - 1
 		}
-		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 2}, true
+		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 4}, true
 	}
 	return overlayBox{}, false
 }

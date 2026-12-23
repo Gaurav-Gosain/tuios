@@ -115,6 +115,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 
 	content, geo := overlay.Dialog{
 		Title: "Restart the daemon",
+		Room:  m.askPanelRoom(),
 		Width: width,
 		Body:  strings.Join(body, "\n"),
 		Hints: hints,

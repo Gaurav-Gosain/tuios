@@ -49,7 +49,7 @@ func TestRailRightClickRenamesTheSessionUnderThePointer(t *testing.T) {
 
 	col, row = findOnScreen(t, term, "Rename")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
-	if err := term.WaitForText("rename session bravo", uiTimeout); err != nil {
+	if err := term.WaitForText("Rename session bravo", uiTimeout); err != nil {
 		t.Fatalf("the editor did not name the row's session: %v\n%s", err, term.Snapshot())
 	}
 

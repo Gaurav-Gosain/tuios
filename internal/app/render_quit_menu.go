@@ -25,7 +25,7 @@ func (m *OS) renderQuitMenu() (string, overlay.Geometry, []overlayRowHit) {
 		Scroll:     &m.quitList.Scroll,
 		EmptyMsg:   "Nothing to quit",
 		Hints: []overlay.Hint{
-			{Key: overlay.EnterGlyph, Label: "run"},
+			{Key: overlay.EnterGlyph, Label: "choose"},
 			{Key: "q", Label: "default"},
 			{Key: "esc", Label: "cancel"},
 		},

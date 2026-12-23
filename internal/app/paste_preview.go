@@ -164,7 +164,7 @@ func (m *OS) placePastePreview(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	}
 	c.text(0, rows, width, ckSeg{t: shortenMiddle(meta, width), fg: pal.FgMute})
 
-	content, geo := overlay.Dialog{Title: "pasted image", Width: width, Body: c.render()}.Render(pal)
+	content, geo := overlay.Dialog{Title: "Pasted image", Width: width, Body: c.render()}.Render(pal)
 
 	x, y, _ := overlay.Place(overlay.PointRect(ax-1, ay), geo.Width, geo.Height, overlayRect(room), overlay.Placement{Side: overlay.SideAbove})
 

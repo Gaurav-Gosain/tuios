@@ -51,6 +51,7 @@ func (m *OS) renderRenameDialog() (string, overlay.Geometry, int, int, bool) {
 
 	content, geo := overlay.Dialog{
 		Title: m.RenameDialogTitle(),
+		Room:  m.askPanelRoom(),
 		Width: inner,
 		Body:  body,
 		Hints: renameHints(),
