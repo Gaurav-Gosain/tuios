@@ -440,10 +440,11 @@ func writeHostTest(w io.Writer, r federation.HostReport, starting bool) error {
 		fmt.Fprintln(w, gate.Sentence())
 		return errfmt.Errorf("host %s waits for a Tailscale approval", r.Host)
 	}
-	if r.Reason != "" {
+	if r.Reason != "" && !(r.Status == federation.StatusUp && r.Reason == "The host is answering.") {
 		fmt.Fprintln(w, r.Reason)
 	}
-	if r.Detail != "" {
+	const upgrade = "Upgrade tuios on one of the two machines."
+	if r.Detail != "" && !(r.Status == federation.StatusIncompatible && r.Detail == upgrade) {
 		fmt.Fprintf(w, "  the link reported: %s\n", r.Detail)
 	}
 	switch r.Status {
@@ -472,7 +473,7 @@ func writeHostTest(w io.Writer, r federation.HostReport, starting bool) error {
 		fmt.Fprintf(w, "Install tuios on the host. 'tuios hosts sync %s --start' installs it and starts the daemon.\n", r.Host)
 		fmt.Fprintf(w, "If tuios is somewhere else, run 'tuios hosts add %s %s --command PATH'.\n", r.Host, r.Addr)
 	case federation.StatusIncompatible:
-		fmt.Fprintln(w, "Upgrade tuios on one of the two machines.")
+		fmt.Fprintln(w, upgrade)
 	default:
 		if r.Fix != "" {
 			fmt.Fprintln(w, r.Fix)
