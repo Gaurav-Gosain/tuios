@@ -10,26 +10,53 @@ import (
 )
 
 func (s *Session) confirmWork(id, hid string, at int64) {
+	s.stateMu.Lock()
+	claim, ok := s.agentClaims[id]
+	i, err := findWindowStateIndex(s.state.Windows, id)
+	if !ok || err != nil || at <= claim.quietAt {
+		s.stateMu.Unlock()
+		return
+	}
+	w := &s.state.Windows[i]
+	if w.AgentState != AgentStateWorking || w.AgentHarness != hid {
+		s.stateMu.Unlock()
+		return
+	}
+	now := time.Now()
+	claim.quietAt = at
+	claim.workAt = now.Add(quietTime(at).Sub(now)).UnixNano()
+	s.setAgentClaim(id, claim)
+	silent := w.AgentReason == AgentReasonSilent
+	s.stateMu.Unlock()
+	if !silent {
+		return
+	}
 	_ = s.mutateState(func(st *SessionState) error {
 		i, err := findWindowStateIndex(st.Windows, id)
-		if err != nil {
-			return err
-		}
-		w := &st.Windows[i]
-		claim, ok := s.agentClaims[id]
-		if !ok || w.AgentState != AgentStateWorking || w.AgentHarness != hid || at <= s.lastHeardLocked(w) {
+		if err != nil || s.agentClaims[id].quietAt != at || st.Windows[i].AgentReason != AgentReasonSilent {
 			return errNoStallChange
 		}
-		now := time.Now()
-		claim.quietAt = at
-		claim.workAt = now.Add(quietTime(at).Sub(now)).UnixNano()
-		s.setAgentClaim(id, claim)
-		if w.AgentReason == "" {
-			return errNoStallChange
-		}
-		w.AgentReason = ""
+		st.Windows[i].AgentReason = ""
 		return nil
 	})
+}
+
+func (a *activityStore) latestWork(sessionID, window string) AgentActivityEntry {
+	if a == nil {
+		return AgentActivityEntry{}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.rings[activityKey{sessionID, window}]
+	if r != nil {
+		for i := len(r.entries) - 1; i >= 0; i-- {
+			e := r.entries[(r.start+i)%len(r.entries)]
+			if e.Kind != ActivityState && e.Kind != ActivitySaid {
+				return e
+			}
+		}
+	}
+	return AgentActivityEntry{}
 }
 
 func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
@@ -37,7 +64,7 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	reg := d.agentMatcher.registry
 	s.stateMu.RLock()
 	owner := s.agentHarnessPIDs[id]
-	turn := s.agentClaims[id].turnAt
+	claim := s.agentClaims[id]
 	s.stateMu.RUnlock()
 	if owner.exited() {
 		return false
@@ -48,9 +75,9 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	var w WindowState
 	s.withWindowState(id, func(cur WindowState, _ bool) { w = cur })
 	if w.AgentState == AgentStateWorking {
-		if at := d.workEvidence(s, w, owner, turn, cutoff); at > cutoff {
-			if reg != nil {
-				if _, blocked := screenBlocked(s.GetPTY(ptyID), hid, reg); blocked {
+		if at := d.workEvidence(s, w, owner, claim.turnAt, cutoff); at > cutoff {
+			if p := s.GetPTY(ptyID); reg != nil && p != nil && (claim.workAt == 0 || p.outputTick.Load() >= claim.quietAt) {
+				if _, blocked := screenBlocked(p, hid, reg); blocked {
 					return s.scanStalledPane(ptyID, reg)
 				}
 			}
@@ -62,22 +89,11 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 }
 
 func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn, cutoff int64) int64 {
-	entries, _, _ := d.activity.read(s.ID, w.ID)
-	for _, last := range slices.Backward(entries) {
-		if last.Kind == ActivityState || last.Kind == ActivitySaid {
-			continue
+	lastTool := d.activity.latestWork(s.ID, w.ID)
+	if owner.timed && lastTool.Kind == ActivityTool && lastTool.recorded >= turn && lastTool.recorded != 0 {
+		if lastTool.Tool == "Poll" || slices.Contains(shellTools, lastTool.Tool) && lastTool.Target != "" && runningCommand(s.GetPTY(w.PTYID), owner, lastTool.Target) {
+			return quietTick(time.Now())
 		}
-		if last.Kind == ActivityTool && last.recorded >= turn && last.recorded != 0 {
-			if last.Tool == "Poll" && owner.timed {
-				return quietTick(time.Now())
-			}
-			if slices.Contains(shellTools, last.Tool) && last.Target != "" {
-				if owner.timed && runningCommand(s.GetPTY(w.PTYID), owner, last.Target) {
-					return quietTick(time.Now())
-				}
-			}
-		}
-		break
 	}
 	c, ok := s.joinedConversation(w.ID)
 	if !ok || !isCurrent(w, c) || !d.frontWrote(s, w)(c) {
@@ -115,13 +131,11 @@ func runningCommand(pty *PTY, owner harnessProc, command string) bool {
 	if pty == nil || pty.IsExited() {
 		return false
 	}
-	info, ok := foregroundProcess(pty.ShellPID())
-	if !ok || info.pid != owner.pid && !selfOrAncestor(info.pid, owner.pid) {
+	pid, ok := freshForegroundPGID(pty.ShellPID())
+	if !ok || pid <= 1 || pid != owner.pid && !selfOrAncestor(pid, owner.pid) {
 		return false
 	}
-	if info.group == nil && info.pid == owner.pid {
-		info.group = foregroundGroup(info.pid, agentGroupWalkLimit, agentGroupWalkDepth)
-	}
+	info := foregroundInfo{pid: pid, group: foregroundGroup(pid, agentGroupWalkLimit, agentGroupWalkDepth)}
 	return commandInGroup(info, command, owner.pid)
 }
 

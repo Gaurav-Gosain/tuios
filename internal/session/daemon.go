@@ -2246,7 +2246,7 @@ func (d *Daemon) nextStallCheck(interval time.Duration) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	now := time.Now()
-	at := quietTime(next)
+	at := quietDeadline(next, d.agentStallTimeout)
 	if !at.After(now) {
 		at = now.Add(interval)
 	}

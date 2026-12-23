@@ -663,6 +663,9 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 		readClocks()
 	}
 
+	if len(pending) == 0 {
+		return 0
+	}
 	flipped := 0
 	_ = s.mutateState(func(st *SessionState) error {
 		for _, c := range pending {

@@ -283,3 +283,15 @@ func TestQuietTimersIgnoreFutureWallTime(t *testing.T) {
 		}
 	}
 }
+
+func TestQuietChecksShareAWakeup(t *testing.T) {
+	start := quietTick(time.Now())
+	start -= start % int64(time.Second)
+	deadline := quietDeadline(start+1, 5*time.Second)
+	for i := range 50 {
+		at := start + int64(i+1)*int64(10*time.Millisecond)
+		if got := quietDeadline(at, 5*time.Second); !got.Equal(deadline) || got.Before(quietTime(at)) {
+			t.Fatalf("pane %d scheduled at %s, want %s", i, got, deadline)
+		}
+	}
+}

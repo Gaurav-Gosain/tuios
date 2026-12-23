@@ -18,6 +18,15 @@ func quietTime(tick int64) time.Time {
 	return quietEpoch.Add(time.Duration(tick - quietEpoch.UnixNano()))
 }
 
+// Wake once for nearby deadlines. The scan still checks each pane against its own cutoff.
+func quietDeadline(next int64, delay time.Duration) time.Time {
+	step := int64(min(time.Second, delay/5))
+	if step > 0 {
+		next += (step - next%step) % step
+	}
+	return quietTime(next)
+}
+
 // AgentReasonSilent is WindowState.AgentReason for a hooked pane that
 // reported working and then sent no report for the silent window.
 const AgentReasonSilent = "silent"
@@ -181,7 +190,7 @@ func (d *Daemon) nextSilentCheck() (time.Time, bool) {
 	if !found {
 		return time.Time{}, false
 	}
-	at := quietTime(next)
+	at := quietDeadline(next, after)
 	if now := time.Now(); !at.After(now) {
 		at = now.Add(time.Second)
 	}
