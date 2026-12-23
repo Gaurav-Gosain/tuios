@@ -480,9 +480,7 @@ func inboxSnoozedWhen(until int64, now time.Time) string {
 		return "until it changes"
 	}
 	at := time.Unix(0, until).In(now.Location())
-	y, mo, d := now.Date()
-	ay, amo, ad := at.Date()
-	if y == ay && mo == amo && d == ad {
+	if at.Sub(now) < 24*time.Hour {
 		return "until " + at.Format("15:04")
 	}
 	return "until " + at.Format("Mon 15:04")
