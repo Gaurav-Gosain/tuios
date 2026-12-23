@@ -157,45 +157,47 @@ function report(event, ctx, extra, key) {
   enqueue(payload, key || (event === "transcript_update" ? sessionID + "\0" + sessionFile : ""));
 }
 
-// mailAfterTool asks the hook, once per tool call, whether mail waits for this
-// pane, and returns what it prints: a mail notice, or nothing. Unlike the
-// state reports it is not queued, because its output must reach the agent.
-let mailAsking = false;
-async function mailAfterTool(ctx) {
-  if (mailAsking) return "";
-  mailAsking = true;
-  try {
-    let sessionID = "";
+// mailCall sends one agent-mail-notice call to the daemon, as this pane, and
+// resolves to its result (empty for an error), or to null when no answer came.
+// The daemon finds the session from this process. It does not go through
+// agent-hook-event: that commits the notice once it is written to the socket,
+// and only Pi can say whether the agent got it.
+function mailCall(params) {
+  const socket = process.env.TUIOS_SOCKET;
+  if (!socket) return Promise.resolve(null);
+  return new Promise(resolve => {
+    let sock;
+    let buf = "";
+    const done = value => {
+      clearTimeout(timer);
+      sock?.destroy();
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(null), 2000);
     try {
-      const id = ctx?.sessionManager?.getSessionId?.();
-      if (typeof id === "string") sessionID = id;
-    } catch {}
-    const payload = JSON.stringify({ hook_event_name: "tool_result", session_id: sessionID });
-    const out = await hookViaSocket("pi", payload, 2000);
-    if (out !== null) return out;
-    return await new Promise(resolve => {
-      let text = "";
+      sock = tuiosConnect(socket);
+    } catch {
+      done(null);
+      return;
+    }
+    sock.setEncoding("utf8");
+    sock.on("connect", () => sock.write(JSON.stringify({ id: 1, verb: "agent-mail-notice", params }) + "\n"));
+    sock.on("data", chunk => {
+      buf += chunk;
+      const nl = buf.indexOf("\n");
+      if (nl < 0) {
+        if (buf.length > MAX_REPORT_BYTES) done(null);
+        return;
+      }
       try {
-        const child = spawn(TUIOS, ["agent-hook", "pi", "--integration", "__TUIOS_VERSION__"], {
-          stdio: ["pipe", "pipe", "ignore"],
-          windowsHide: true,
-          timeout: 2000,
-        });
-        child.stdout.setEncoding("utf8");
-        child.stdout.on("data", chunk => { if (text.length < 64 * 1024) text += chunk; });
-        child.on("error", () => resolve(""));
-        child.on("close", () => resolve(text));
-        child.stdin.on("error", () => {});
-        child.stdin.end(payload);
+        done(JSON.parse(buf.slice(0, nl)).result ?? {});
       } catch {
-        resolve("");
+        done(null);
       }
     });
-  } catch {
-    return "";
-  } finally {
-    mailAsking = false;
-  }
+    sock.on("error", () => done(null));
+    sock.on("close", () => done(null));
+  });
 }
 
 export default function (pi) {
@@ -204,6 +206,8 @@ export default function (pi) {
   }
   let tui = false;
   let epoch = 0;
+  let mailBusy = false;
+  let mailCommit; // the commit of a notice Pi took, until the daemon answers it
   let watcher;
   const stopWatching = () => {
     watcher?.close();
@@ -233,6 +237,7 @@ export default function (pi) {
     stopWatching();
     stopSubagents();
     epoch++;
+    mailCommit = undefined; // the new conversation has not seen that notice
     tui = ctx?.mode === "tui";
     if (!tui) return;
     startWatching(ctx);
@@ -260,20 +265,46 @@ export default function (pi) {
   pi.on("agent_start", (_event, ctx) => {
     if (tui) report("agent_start", ctx, {});
   });
-  // After each tool call, a busy pi hears about its unread mail the way Claude
-  // Code does after PostToolUse: the hook prints a notice, and it is steered
-  // into the conversation before the next model call. An idle pi gets the
-  // daemon's wake line instead.
+  // After each tool call, a busy pi hears about its unread mail, as Claude
+  // Code does after PostToolUse. The notice is steered into the conversation
+  // before the next model call. An idle pi gets the daemon's wake line.
+  //
+  // The daemon leases the notice, and the lease is committed only once Pi has
+  // taken the message. A notice Pi refused, or one that came back after the
+  // session changed or the turn ended, is not committed: the lease runs out,
+  // and a later tool call gets the notice again. One exchange runs at a time,
+  // so tool calls that overlap cannot announce the same mail twice. A commit
+  // that got no answer is sent again before the next notice is asked for.
+  const mailAfterTool = async ctx => {
+    if (mailBusy) return;
+    mailBusy = true;
+    try {
+      const current = epoch;
+      const commit = async () => {
+        if (await mailCall(mailCommit)) mailCommit = undefined;
+        return !mailCommit;
+      };
+      if (mailCommit && !(await commit())) return;
+      if (!tui || epoch !== current) return;
+      const id = ctx?.sessionManager?.getSessionId?.();
+      const res = await mailCall({
+        window: process.env.TUIOS_PANE_ID,
+        lease: true,
+        harness: "pi",
+        ...(typeof id === "string" && id ? { agent_session_id: id, harness_pid: process.pid } : {}),
+      });
+      if (!res?.notice || !res.lease || !tui || epoch !== current || ctx?.isIdle?.()) return;
+      pi.sendMessage({ customType: "tuios-mail", content: res.notice, display: true }, { deliverAs: "steer" });
+      mailCommit = { session: res.session, window: res.window_id, commit: res.lease };
+      await commit();
+    } catch {
+      // Pi refused the message: the lease is left to run out.
+    } finally {
+      mailBusy = false;
+    }
+  };
   pi.on("tool_result", (_event, ctx) => {
-    if (!tui) return;
-    const current = epoch;
-    void mailAfterTool(ctx).then(text => {
-      const notice = typeof text === "string" ? text.trim() : "";
-      if (!notice || !tui || epoch !== current) return;
-      try {
-        pi.sendMessage({ customType: "tuios-mail", content: notice, display: true }, { deliverAs: "steer" });
-      } catch {}
-    });
+    if (tui && process.env.TUIOS_PANE_ID) void mailAfterTool(ctx);
   });
   pi.on("agent_settled", (_event, ctx) => {
     if (tui && ctx?.isIdle?.() !== false) report("agent_settled", ctx, {});

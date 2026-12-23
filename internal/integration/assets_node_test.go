@@ -153,34 +153,10 @@ process.exit(0);
 // controls in e2e/tui/NEGATIVE_CONTROLS.md were run against, from
 // `git show HEAD:internal/integration/assets/pi/tuios-agent-state.ts`.
 func TestPiExtensionSubagentEventsInANodeHarness(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not on PATH; the pi extension harness needs it to run the TypeScript")
-	}
-	out, err := exec.Command(node, "--version").Output()
-	if err != nil {
-		t.Skipf("node --version failed: %v", err)
-	}
-	digits := strings.Split(strings.TrimPrefix(strings.TrimSpace(string(out)), "v"), ".")
-	major, _ := strconv.Atoi(digits[0])
-	minor := 0
-	if len(digits) > 1 {
-		minor, _ = strconv.Atoi(digits[1])
-	}
-	var flags []string
-	switch {
-	case major > 22 || (major == 22 && minor >= 6):
-	case major == 22:
-		flags = []string{"--experimental-strip-types"}
-	default:
-		t.Skipf("node %s predates type stripping (22.6); the harness needs a newer node", strings.TrimSpace(string(out)))
-	}
-
+	node, flags := nodeForTypeScript(t)
 	var source []byte
 	if path := os.Getenv("TUIOS_TEST_PI_EXTENSION_SOURCE"); path != "" {
-		if source, err = os.ReadFile(path); err != nil {
-			t.Fatalf("reading TUIOS_TEST_PI_EXTENSION_SOURCE: %v", err)
-		}
+		source = []byte(readOrFatal(t, path))
 	} else {
 		source = assets()[piExtensionTemplate]
 	}
@@ -369,4 +345,31 @@ func readOrFatal(t *testing.T, path string) string {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	return string(b)
+}
+
+func nodeForTypeScript(t *testing.T) (string, []string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not on PATH; the pi extension harness needs it to run the TypeScript")
+	}
+	out, err := exec.Command(node, "--version").Output()
+	if err != nil {
+		t.Skipf("node --version failed: %v", err)
+	}
+	digits := strings.Split(strings.TrimPrefix(strings.TrimSpace(string(out)), "v"), ".")
+	major, _ := strconv.Atoi(digits[0])
+	minor := 0
+	if len(digits) > 1 {
+		minor, _ = strconv.Atoi(digits[1])
+	}
+	var flags []string
+	switch {
+	case major > 22 || (major == 22 && minor >= 6):
+	case major == 22:
+		flags = []string{"--experimental-strip-types"}
+	default:
+		t.Skipf("node %s predates type stripping (22.6); the harness needs a newer node", strings.TrimSpace(string(out)))
+	}
+	return node, flags
 }
