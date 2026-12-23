@@ -291,24 +291,32 @@ func (d *Daemon) mailWakeLook(window string) {
 			d.mailWakeDropped(window, e)
 		}
 	}
-	if _, verr := d.queuePrompt(sess, target, e); verr != nil {
-		LogBasic("Mail for window %s wakes nothing: %s", shortWindowID(window), verr.Message)
+	w.mu.Lock()
+	if w.panes[window] != p {
+		w.mu.Unlock()
 		return
 	}
-	w.mu.Lock()
-	if w.panes[window] == p {
-		was, covered := mark, slices.Clone(senders)
-		if p.entry != nil {
-			was, covered = min(p.was, mark), mergeWakeSenders(p.covered, senders)
-			e.claimed = max(e.claimed, p.entry.claimed)
-		}
-		p.entry = e
-		p.answers = answers
-		p.covered = covered
-		p.was = was
-		p.senders = p.senders[:0]
+	was, covered := mark, slices.Clone(senders)
+	if p.entry != nil {
+		was, covered = min(p.was, mark), mergeWakeSenders(p.covered, senders)
+		e.claimed = max(e.claimed, p.entry.claimed)
 	}
+	p.entry = e
+	p.answers = answers
+	p.covered = covered
+	p.was = was
+	p.senders = slices.DeleteFunc(p.senders, func(s mailWakeSender) bool {
+		return slices.ContainsFunc(senders, func(x mailWakeSender) bool { return x.id == s.id })
+	})
 	w.mu.Unlock()
+	if _, verr := d.queuePrompt(sess, target, e); verr != nil {
+		w.mu.Lock()
+		if w.panes[window] == p && p.entry == e {
+			d.releaseWakeLocked(window, p)
+		}
+		w.mu.Unlock()
+		LogBasic("Mail for window %s wakes nothing: %s", shortWindowID(window), verr.Message)
+	}
 }
 
 func (d *Daemon) mailWakeTyped(window string, e *queueEntry) {
@@ -337,12 +345,16 @@ func (d *Daemon) mailWakeDropped(window string, e *queueEntry) {
 	if p == nil || p.entry != e {
 		return
 	}
-	if e.claimed > 0 {
-		d.agents.unclaimNotice(window, e.claimed, p.was)
+	d.releaseWakeLocked(window, p)
+	w.armLocked(d, window, p)
+}
+
+func (d *Daemon) releaseWakeLocked(window string, p *mailWakePane) {
+	if p.entry.claimed > 0 {
+		d.agents.unclaimNotice(window, p.entry.claimed, p.was)
 	}
 	p.senders = mergeWakeSenders(p.covered, p.senders)
 	p.entry, p.answers, p.covered = nil, nil, nil
-	w.armLocked(d, window, p)
 }
 
 func mergeWakeSenders(old, more []mailWakeSender) []mailWakeSender {
@@ -358,6 +370,9 @@ func mergeWakeSenders(old, more []mailWakeSender) []mailWakeSender {
 func (q *agentQueues) holds(window string, e *queueEntry) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if e.id == "" {
+		return true
+	}
 	pq := q.panes[window]
 	if pq == nil {
 		return false

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -254,6 +255,36 @@ func TestMailThatWasNotTypedIsAnnouncedAgain(t *testing.T) {
 	p.d.queue.mu.Lock()
 	p.d.queue.rest = 20 * time.Millisecond
 	p.d.queue.mu.Unlock()
+	eventually(t, "the agent gets the mail after all", 10*time.Second, func() bool {
+		return strings.Contains(p.received(), "│ critical") && strings.HasSuffix(p.received(), "\r")
+	})
+}
+
+// TestAWakeDroppedWhileItIsQueuedIsNotLost: the agent ends at the moment its
+// wake enters the queue, before the daemon has finished queueing it. The mail
+// is new for the next agent in the pane. The lock of the Inbox holds the
+// daemon at that moment.
+//
+// Negative control: with the entry of the wake recorded after queuePrompt, the
+// mark stays and no agent hears of the mail.
+func TestAWakeDroppedWhileItIsQueuedIsNotLost(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", proofClaudeBox+proofReadLine)
+	p.d.queue.mu.Lock()
+	p.d.queue.rest = time.Hour
+	p.d.queue.mu.Unlock()
+	p.d.attention.mu.Lock()
+	release := sync.OnceFunc(p.d.attention.mu.Unlock)
+	defer release()
+	id := p.mail("critical")
+	eventually(t, "the wake is queued", 5*time.Second, func() bool { return p.d.queue.count(p.window) == 1 })
+	p.d.noteQueueEvent("proof", SessionEvent{Type: EventAgentState, Window: p.window, State: AgentStateNone.Name()})
+	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {
+		t.Errorf("the mark stays at %d after the wake is dropped", mark)
+	}
+	p.d.queue.mu.Lock()
+	p.d.queue.rest = 20 * time.Millisecond
+	p.d.queue.mu.Unlock()
+	release()
 	eventually(t, "the agent gets the mail after all", 10*time.Second, func() bool {
 		return strings.Contains(p.received(), "│ critical") && strings.HasSuffix(p.received(), "\r")
 	})
