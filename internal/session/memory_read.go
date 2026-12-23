@@ -15,6 +15,16 @@ type memoryRead struct {
 	available, total int64
 }
 
+// MachineMemory is the memory of this machine, or of the container that tuios
+// runs in when that is less. It is zero when tuios cannot read it.
+func MachineMemory() int64 {
+	m, _ := readMemory()
+	if limit := containerMemory(); limit > 0 && (m.total == 0 || limit < m.total) {
+		return limit
+	}
+	return m.total
+}
+
 func (m memoryRead) low() bool {
 	return m.total > 0 && m.available < min(memoryLowBytes, m.total/10)
 }

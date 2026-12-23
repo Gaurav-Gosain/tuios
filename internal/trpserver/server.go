@@ -32,6 +32,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
@@ -81,7 +82,20 @@ type Server struct {
 const (
 	keyFile   = "server_key"
 	tokenFile = "token_key"
+	knownFile = "known_addresses"
 )
+
+const (
+	pendingFloor = 256
+	pendingUnit  = 4 << 20
+)
+
+func pendingFor(memory int64) int {
+	if memory <= 0 {
+		return transport.DefaultMaxPending / 2
+	}
+	return int(min(max(memory/pendingUnit, pendingFloor), transport.DefaultMaxPending))
+}
 
 // New loads the server key, or makes it on the first run, and listens.
 func New(cfg Config) (*Server, error) {
@@ -116,7 +130,11 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{NoQUIC: testknob.String("trp_no_quic") == "1"})
+	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{
+		NoQUIC:     testknob.String("trp_no_quic") == "1",
+		MaxPending: pendingFor(tuiosession.MachineMemory()),
+		KnownPath:  filepath.Join(trpinfo.Dir(), knownFile),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -135,8 +153,15 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, Known: func(t session.Token) bool { return auth.Holds(t) || s.tokenLives(t) }, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
 	return s, nil
+}
+
+func (s *Server) tokenLives(t session.Token) bool {
+	recs, err := s.tokens.List(time.Now())
+	return err == nil && slices.ContainsFunc(recs, func(r trptoken.Record) bool {
+		return t.BoundToPrincipal(session.Principal{Token: r.ID})
+	})
 }
 
 // Addr is the address the server listens on, over UDP and TCP.
