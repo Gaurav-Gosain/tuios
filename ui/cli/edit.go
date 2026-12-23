@@ -34,7 +34,7 @@ func runEdit(args []string, sio IO) int {
 			"what you want to make.\n\n"+
 			"The editor never runs the commands of a file.\n\n"+
 			"Press ctrl+c to leave.", sio)
-	theme := fs.String("theme", "", "the colours: night, day or own (default: night or day, from your terminal)")
+	theme := fs.String("theme", "", "the colors: night, day or own (default: night or day, from your terminal)")
 	helper := fs.String("helper", "", "who changes the page when you ask in words: "+strings.Join(helperNames(), ", ")+" (default: the first one on this computer)")
 	if code, ok := fs.parse(args); !ok {
 		return code

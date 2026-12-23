@@ -89,10 +89,10 @@ func run(args []string, stdin io.Reader, stdout *os.File, stderr io.Writer) (int
 	}
 	fs.BoolVar(&o.print, "print", false, "Draw the document once and write it as text")
 	fs.BoolVar(&o.check, "check", false, "Check the document, print each problem, and exit 1 on an error")
-	fs.BoolVar(&o.plain, "plain", false, "With --print, write no colours")
+	fs.BoolVar(&o.plain, "plain", false, "With --print, write no colors")
 	fs.IntVar(&o.width, "width", 0, "Width in cells, 0 for the terminal width (80 when it is not a terminal)")
 	fs.IntVar(&o.height, "height", 0, "Height in cells, 0 for the terminal height (24 when it is not a terminal)")
-	fs.StringVar(&o.depth, "depth", "auto", "Colour depth: auto, truecolor, 256, 16 or ascii")
+	fs.StringVar(&o.depth, "depth", "auto", "Color depth: auto, truecolor, 256, 16 or ascii")
 	showVersion := fs.Bool("version", false, "Print the version and exit")
 	var files []string
 	for {

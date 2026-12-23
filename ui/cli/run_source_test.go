@@ -21,7 +21,7 @@ func TestAppKeepsItsColors(t *testing.T) {
 		}
 	}
 	if app.Color("series1") == other.Color("series1") || app.Color("panel") != other.Color("panel") {
-		t.Error("an app has its own colours on the ground of the terminal")
+		t.Error("an app has its own colors on the ground of the terminal")
 	}
 }
 

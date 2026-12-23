@@ -37,7 +37,7 @@ type Order struct {
 	// System is the computer that a copy is for: "windows", "mac" or "linux".
 	System string
 	// Cols and Rows are the size of the view that shows the running app, and
-	// Ground and Ink are its colours.
+	// Ground and Ink are its colors.
 	Cols, Rows  int
 	Ground, Ink token.RGB
 }

@@ -230,7 +230,7 @@ func (e *Editor) load(src []byte) error {
 }
 
 // Tell shows a line at the bottom until the next key or click. bad gives it
-// the colour of an error.
+// the color of an error.
 func (e *Editor) Tell(line string, bad bool) { e.note, e.bad = line, bad }
 
 // Source returns the document, or nil on the page of ideas.

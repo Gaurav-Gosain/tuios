@@ -29,7 +29,7 @@ func runTable(args []string, sio IO) int {
 	print := fs.Bool("print", false, "print the table and stop")
 	cols := fs.String("columns", "", "column titles, separated by commas, for data with no head row")
 	rows := fs.Int("height", 12, "the most rows the table shows")
-	statusCol := fs.String("status-col", "", "the column to colour by status words, such as Running or Failed\n(default: a column named status, state, phase or health)")
+	statusCol := fs.String("status-col", "", "the column to color by status words, such as Running or Failed\n(default: a column named status, state, phase or health)")
 	if code, ok := fs.parse(args); !ok {
 		return code
 	}

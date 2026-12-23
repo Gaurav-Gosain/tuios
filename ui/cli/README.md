@@ -38,8 +38,8 @@ kit spin --title "Running the tests" -- go test ./...
 awk '{print $2}' latency.log | kit chart --kind area --title "Latency (ms)"
 ```
 
-## Colours
+## Colors
 
 kit asks the terminal for its background and fits the theme to it. Set
-`KIT_ACCENT` or `--accent` to a colour such as `#e0af68` to change the
-accent. `NO_COLOR` turns colour off.
+`KIT_ACCENT` or `--accent` to a color such as `#e0af68` to change the
+accent. `NO_COLOR` turns color off.

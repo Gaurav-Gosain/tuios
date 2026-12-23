@@ -39,7 +39,7 @@ func newTMLCommand() *cobra.Command {
 
 TML is a markup for terminal surfaces: a tree of known components, such as
 text, tables, stats, charts, tabs and buttons, with a JSON state. tuios draws
-it with your theme's colours. Keys and the mouse work in it. The daemon keeps
+it with your theme's colors. Keys and the mouse work in it. The daemon keeps
 the surface, so it stays when you detach.
 
 A document is TML text (an XML subset) or TML JSON. Run tuios tml validate to

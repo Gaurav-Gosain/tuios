@@ -279,6 +279,10 @@ func (w *chartWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	switch w.kind {
 	case "gauge", "progress":
 		return min(maxW, max(20, width(w.label)+16)), h
+	case "pie":
+		if s.app() {
+			h += 2
+		}
 	case "map":
 		_, rows := w.world(s).Fit(maxW, maxW, s.mode)
 		return maxW, rows + w.titleRows() + 1
@@ -424,6 +428,12 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	case "heatmap":
 		g = plot.Heatmap{Values: w.grid, RowLabels: w.rowsL, ColLabels: w.colsL}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "pie":
+		if s.app() && r.Dy() >= 5 {
+			r.Min.Y++
+			if r.Dy() >= 5 {
+				r.Max.Y--
+			}
+		}
 		g = plot.Pie{Values: w.values, Labels: w.labels, Donut: w.donut, Aspect: s.opts.CellAspect}.Draw(r.Dx(), r.Dy(), s.mode)
 	}
 	blit(c, f, g, r.Min.X, r.Min.Y)

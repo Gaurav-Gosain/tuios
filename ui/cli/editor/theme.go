@@ -10,7 +10,7 @@ import (
 	"tuios.dev/ui/token"
 )
 
-// The themes of the editor. ThemeOwn takes the colours of the terminal.
+// The themes of the editor. ThemeOwn takes the colors of the terminal.
 const (
 	ThemeNight = "night"
 	ThemeDay   = "day"
@@ -168,8 +168,8 @@ func (p *paint) palette() *loom.Palette {
 	return palette(p.h, d, p.fit)
 }
 
-// Palette returns the colours of the editor on the ground of a theme, so an
-// app that a person made in the editor has the same colours outside of it.
+// Palette returns the colors of the editor on the ground of a theme, so an
+// app that a person made in the editor has the same colors outside of it.
 func Palette(t *token.Fitted) *loom.Palette {
 	h := night
 	if !t.Dark() {

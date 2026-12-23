@@ -909,7 +909,7 @@ func (v *validator) role(a Attr, path *ptrPath, text string, accent bool) {
 		return
 	}
 	if looksLikeColor(text) {
-		v.add(Problem{At: at, Code: CodeHexColor, Message: fmt.Sprintf("%s takes a theme role, never a colour value such as %q. tuios picks the colour from the theme.", a.Name, text),
+		v.add(Problem{At: at, Code: CodeHexColor, Message: fmt.Sprintf("%s takes a theme role, never a color value such as %q. tuios picks the color from the theme.", a.Name, text),
 			Accepted: Roles()}, a.Pos)
 		return
 	}

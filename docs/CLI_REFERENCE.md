@@ -7425,7 +7425,7 @@ fi
 Show a TML document in tuios: a dashboard, a test result or a question. TML is
 a markup for terminal surfaces: a tree of known components, such as text,
 tables, stats, charts, tabs and buttons, with a JSON state. tuios draws it with
-your theme's colours. Keys and the mouse work in it. The daemon keeps the
+your theme's colors. Keys and the mouse work in it. The daemon keeps the
 surface, so it stays when you detach and comes back when you attach.
 
 **Usage:**
@@ -7511,7 +7511,7 @@ its row drops for `collapse` ends in `collapsed`.
 and opens nothing. The width is the terminal's width, or 100 when standard
 output is not a terminal. Without `--height` the document gets the rows it
 takes. `--state` replaces the state, `--tab` opens a tab by its id, and `--ansi`
-keeps the colours as ANSI escape sequences. It exits with status 1 and prints
+keeps the colors as ANSI escape sequences. It exits with status 1 and prints
 the problems when the document is not valid. It needs no daemon.
 
 `tml run` runs a TML file as an app on the whole screen of this terminal. It
