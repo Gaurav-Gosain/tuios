@@ -161,6 +161,7 @@ func (m *OS) ApplyBSPLayout() {
 		win.Opening = false
 
 		if deferring {
+			sliding := m.snapInFlight(win) != nil
 			m.CancelSnapAnimation(win)
 			win.X, win.Y = rect.X, rect.Y
 			borderChanged := win.Tiled != borderless
@@ -168,7 +169,7 @@ func (m *OS) ApplyBSPLayout() {
 				win.Tiled = borderless
 				win.InvalidateCache()
 			}
-			if borderChanged || win.Width != rect.W || win.Height != rect.H {
+			if sliding || borderChanged || win.Width != rect.W || win.Height != rect.H {
 				win.ResizeVisual(rect.W, rect.H)
 				if m.Resizing {
 					win.IsBeingManipulated = true

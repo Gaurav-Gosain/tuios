@@ -136,6 +136,37 @@ func TestDroppedSettleDoesNotWedgeTheLayout(t *testing.T) {
 	}
 }
 
+// TestAHostResizeDuringASlideResizesThePane: a pane slides to a tile of its own
+// width and height and loses its border on the way. Its guest gets the size
+// inside the new border when the slide lands. A host resize that cuts the slide
+// short owes the guest that size.
+//
+// Negative control: with sliding cut from the condition in ApplyBSPLayout, the
+// emulator stays two cells short both ways.
+func TestAHostResizeDuringASlideResizesThePane(t *testing.T) {
+	m := newDeferralOS(t, 120, 40, 2)
+	m.SharedBorders, m.Settings.SharedBorders = true, true
+	m.TileAllWindows()
+	w := m.Windows[1]
+	w.SetTiled(false)
+	w.X -= 3
+
+	m.Settings.Motion = config.MotionFull
+	m.TileAllWindows()
+	if m.snapInFlight(w) == nil || !w.Tiled || w.Terminal.Width() == w.ContentWidth() {
+		t.Fatalf("the pane does not slide out of its border: tiled %v, emulator %d, content %d", w.Tiled, w.Terminal.Width(), w.ContentWidth())
+	}
+
+	m.viewportResizing = true
+	m.noteResizeStep(time.Now())
+	m.TileAllWindows()
+	m.endResizeDeferral()
+	aw, ah := w.AnnouncedSize()
+	if ew, eh, cw, ch := w.Terminal.Width(), w.Terminal.Height(), w.ContentWidth(), w.ContentHeight(); ew != cw || eh != ch || aw != cw || ah != ch {
+		t.Errorf("the emulator is %dx%d and the guest was told %dx%d, want %dx%d", ew, eh, aw, ah, cw, ch)
+	}
+}
+
 // TestLostMouseReleaseDoesNotFreezePaneContent covers the other half of the
 // same class: a drag whose release is lost (a browser pointer that left the
 // tab) leaves IsBeingManipulated set, and that flag makes a pane render its
