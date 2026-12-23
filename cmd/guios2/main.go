@@ -36,6 +36,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -122,12 +123,12 @@ func main() {
 		}
 	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
 	panes.Hooks.Notify = notify
-	panes.Hooks.Shell = func(id string) string {
+	panes.Hooks.Dialect = func(id string) pastequote.Dialect {
 		if p := st.Pane(id); p != nil {
 			d := p.Data.Peek()
-			return d.PasteProgram(runtime.GOOS)
+			return d.PasteDialect(runtime.GOOS)
 		}
-		return ""
+		return pastequote.DialectFor(runtime.GOOS, "")
 	}
 	panes.Hooks.PasteBuffer = func(id string) {
 		p := st.Pane(id)

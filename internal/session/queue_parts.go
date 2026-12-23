@@ -1,12 +1,14 @@
 package session
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -153,6 +155,18 @@ func linkFilesRefusal(peer string) *verbError {
 	return verbErrDetail(ErrVerbForbidden, "queue-prompt with pasted blocks from "+from+" is refused: a block can be written to a file here, and the link does not allow files", "Nothing was queued. Add files to allow in [hosts."+firstNonEmpty(peer, "<peer>")+"] on this machine, or send the message as text.")
 }
 
+func (d *Daemon) savePromptFile(data []byte, ext string, held map[string]bool) (string, error) {
+	path, err := d.pastes.saveReply(data, ext, held)
+	if err != nil {
+		return "", err
+	}
+	text, refusal := pastequote.Path(pastequote.Agent, path)
+	if refusal != "" {
+		return "", errors.New(refusal)
+	}
+	return text, nil
+}
+
 func (d *Daemon) composeQueued(sess *Session, target *WindowState, e *queueEntry) ([]string, error) {
 	if len(e.parts) == 0 {
 		return []string{e.text}, nil
@@ -182,13 +196,13 @@ func (d *Daemon) composeQueued(sess *Session, target *WindowState, e *queueEntry
 		case p.Kind == queuePartText, p.Kind == queuePartPaste && inline:
 			b.WriteString(p.Text)
 		case p.Kind == queuePartPaste:
-			path, err := d.pastes.saveReply([]byte(p.Text), ".txt", held)
+			path, err := d.savePromptFile([]byte(p.Text), ".txt", held)
 			if err != nil {
 				return nil, err
 			}
 			b.WriteString(pasteLabel(p, path))
 		case p.Kind == queuePartImage:
-			path, err := d.pastes.saveReply(p.Data, sniffImage(p.Data), held)
+			path, err := d.savePromptFile(p.Data, sniffImage(p.Data), held)
 			if err != nil {
 				return nil, err
 			}

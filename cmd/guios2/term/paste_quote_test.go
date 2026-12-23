@@ -1,33 +1,24 @@
 package term
 
 import (
-	"os/exec"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
-func TestQuotePathReadsBackInEachShell(t *testing.T) {
-	names := []string{"plain.txt", "two words.txt", `notes\';touch PROBE;#.txt`, `it's \ here.txt`, `trail\`}
-	for _, shell := range []string{"fish", "bash", "zsh", "dash"} {
-		bin, err := exec.LookPath(shell)
-		if err != nil {
-			continue
+// TestAPasteFollowsTheDialectOfItsPane: a pane with no known program gets the
+// form that every shell reads the same way.
+func TestAPasteFollowsTheDialectOfItsPane(t *testing.T) {
+	if d := (&Pane{ID: "p1"}).dialect(); d != pastequote.Unknown && d != pastequote.Windows {
+		t.Errorf("a pane with no hooks has dialect %d", d)
+	}
+	p := &Pane{ID: "p1", hooks: &Hooks{Dialect: func(id string) pastequote.Dialect {
+		if id != "p1" {
+			t.Errorf("asked about pane %q", id)
 		}
-		for _, name := range names {
-			text, refusal := quotePath("linux", bin, name)
-			if refusal != "" {
-				t.Errorf("%s: refused %q: %s", shell, name, refusal)
-				continue
-			}
-			args := []string{"-c", "printf '%s' " + text}
-			if shell == "fish" {
-				args = append([]string{"-N"}, args...)
-			}
-			cmd := exec.Command(bin, args...)
-			cmd.Dir = t.TempDir()
-			out, err := cmd.CombinedOutput()
-			if err != nil || string(out) != name {
-				t.Errorf("%s reads %q as %q (%v), want %q", shell, text, out, err, name)
-			}
-		}
+		return pastequote.Agent
+	}}}
+	if d := p.dialect(); d != pastequote.Agent {
+		t.Errorf("the pane has dialect %d, want the one of its program", d)
 	}
 }

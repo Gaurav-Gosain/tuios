@@ -597,7 +597,7 @@ func paneBusyReason(window *terminal.Window) (string, bool) {
 	return "", true
 }
 
-const cdRefusedMessage = "tuios did not type a cd. The folder name holds a quote, a backslash or a control character."
+const cdRefusedMessage = "tuios did not type a cd. The folder name holds quotes or marks that shells read in different ways."
 
 func (m *OS) cdAtPrompt(window *terminal.Window, dir string, clear bool, refused string) {
 	line, ok := cdLine(dir)

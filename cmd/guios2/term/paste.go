@@ -28,11 +28,11 @@ var pasteImageTypes = map[transfer.Format]string{
 	"image/webp": ".webp",
 }
 
-func (p *Pane) shell() string {
-	if p.hooks != nil && p.hooks.Shell != nil {
-		return p.hooks.Shell(p.ID)
+func (p *Pane) dialect() pastequote.Dialect {
+	if p.hooks != nil && p.hooks.Dialect != nil {
+		return p.hooks.Dialect(p.ID)
 	}
-	return ""
+	return pastequote.DialectFor(runtime.GOOS, "")
 }
 
 // PasteImage pastes the clipboard's image, or its files, as paths, and
@@ -65,7 +65,7 @@ func (p *Pane) pasteImage(d transfer.Data) bool {
 	if files, _ := d.Files(); len(files) > 0 {
 		quoted := make([]string, len(files))
 		for i, f := range files {
-			text, refusal := quotePath(runtime.GOOS, p.shell(), f)
+			text, refusal := pastequote.Path(p.dialect(), f)
 			if refusal != "" {
 				p.notify(refusal)
 				return true
@@ -96,7 +96,7 @@ func (p *Pane) pasteImage(d transfer.Data) bool {
 		p.notify(pasteImageError(err, pasteDir()))
 		return true
 	}
-	text, refusal := quotePath(runtime.GOOS, p.shell(), path)
+	text, refusal := pastequote.Path(p.dialect(), path)
 	if refusal != "" {
 		p.notify(refusal)
 		return true
@@ -172,8 +172,4 @@ func isPasteExt(ext string) bool {
 		}
 	}
 	return false
-}
-
-func quotePath(goos, program, path string) (text, refusal string) {
-	return pastequote.ForProgram(goos, program, path)
 }

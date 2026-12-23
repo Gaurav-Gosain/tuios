@@ -712,14 +712,18 @@ the test's folder. Repeat from `e2e/tui` with
 ## A pasted path reads back in fish behind tmux
 
 `TestPastedPathReadsBackBehindTmux` types names with the path picker into fish
-running behind tmux, where tuios reads tmux as the pane's program, and drags
-the first of them from the rail onto the same pane. A name with a backslash
-before a quote or another backslash, or ending in a backslash, must read back
-exactly as it is on disk, and the first one must not write MARKER. A name with
-only a quote, one with a lone backslash (whose command line must stay its
-POSIX form) and a path picked under `~/` must read back too. In sh, before
+running behind tmux, where tuios reads tmux as the pane's program. A name with
+a backslash before a quote or another backslash, or ending in a backslash,
+must not be typed there or in bash behind the same tmux: a notice says why,
+the command line stays as it was, and the first one must not write MARKER. A
+name with only a quote, one with a lone backslash (whose command line must
+stay its POSIX form) and a path picked under `~/` must read back, and so must
+the name with the quote dragged from the rail onto the pane. In sh, before
 tmux starts, the three names must read back with their POSIX form on the
-command line, and in bash behind the same tmux they must read back exactly.
+command line.
+
+The run below is from before tuios refused the three names. The test then
+wanted them to read back exactly.
 
 Run on 2026-11-02 on Linux (fish 4.9.3, tmux 3.8, bash 5.3.20). The control is
 a binary of main (6093c1b41), where every program tuios does not know gets

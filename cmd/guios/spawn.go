@@ -24,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -607,7 +608,7 @@ func (a *App) spawnSavePreset(s *spawnSheet, says bool) {
 }
 
 func spawnShellWord(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shquote.Quote(s)
 }
 
 func (s *spawnSheet) spec(i int) string {

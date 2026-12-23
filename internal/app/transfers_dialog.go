@@ -19,8 +19,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -277,7 +279,7 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 		ask := d.drop
 		switch idx {
 		case copyDropRowPaste:
-			m.pasteDropText(ask)
+			m.pasteDropPaths(ask)
 		case copyDropRowSend:
 			return m.sendDropCmd(ask)
 		}
@@ -470,6 +472,23 @@ func (m *OS) pasteDropText(ask *dropAsk) {
 	}
 }
 
+func (m *OS) dropReader(comp *composer.Model, w *terminal.Window) pastequote.Dialect {
+	if comp != nil || w == nil {
+		return pastequote.Agent
+	}
+	return m.paneDialect(w)
+}
+
+func (m *OS) pasteDropPaths(ask *dropAsk) {
+	text, refusal := quotePaths(m.dropReader(ask.comp, m.windowByID(ask.window)), ask.paths)
+	if refusal != "" {
+		m.ShowNotification(refusal, "warning", m.Settings.NotificationDuration*2)
+		return
+	}
+	ask.text = text
+	m.pasteDropText(ask)
+}
+
 func (m *OS) applyDropProbe(msg dropProbeMsg) tea.Cmd {
 	ask := msg.ask
 	if ask.comp != nil && !m.composerLive(ask.comp) {
@@ -564,11 +583,7 @@ func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
 		m.ShowNotification("The pane closed before the path was pasted. The file is on "+transferPlace(pd.host)+".", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	reader := dialectUnknown
-	if w != nil {
-		reader = m.paneDialect(w)
-	}
-	text, refusal := quotePaths(reader, pd.paths)
+	text, refusal := quotePaths(m.dropReader(pd.comp, w), pd.paths)
 	if refusal != "" {
 		m.ShowNotification("The file is on "+transferPlace(pd.host)+". "+refusal, "warning", m.Settings.NotificationDuration*2)
 		return nil

@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
 // TestAPathForAnUnknownProgramReadsBackInEveryShell: a pane on another
@@ -12,7 +14,8 @@ import (
 // nushell has no escape for a quote inside single quotes, so the POSIX form
 // of a name with a quote or a backslash ran part of the name as commands in
 // one of them. A pasted path for an unknown program must read back as the
-// name in fish, POSIX sh and nushell, or not be pasted.
+// name in fish, POSIX sh and nushell, or not be pasted. A name with a quote and a
+// backslash has no form that PowerShell and fish read the same way.
 func TestAPathForAnUnknownProgramReadsBackInEveryShell(t *testing.T) {
 	type shell struct {
 		bin  string
@@ -42,17 +45,17 @@ func TestAPathForAnUnknownProgramReadsBackInEveryShell(t *testing.T) {
 		"/tmp/two words.txt":             true,
 		"/tmp/it's here.txt":             true,
 		"/tmp/a\\b; echo ran":            true,
-		"/tmp/qq\\'; echo ran; echo \\'": true,
+		"/tmp/qq\\'; echo ran; echo \\'": false,
 		"/tmp/x'; echo ran; '":           true,
 		"/tmp/x' $(echo ran) '":          false,
-		"/tmp/dir\\":                     true,
-		"/tmp/x\\\\'; echo ran #":        true,
+		"/tmp/dir\\":                     false,
+		"/tmp/x\\\\'; echo ran #":        false,
 		"/tmp/q\"; echo ran; \"":         true,
 		"/tmp/x' `echo ran` '":           false,
 		"/tmp/x'!!'":                     false,
 	}
 	for name, want := range pasted {
-		text, refusal := quoteDropPath(pasteDialectOf(""), name)
+		text, refusal := pastequote.Path(pastequote.DialectOf(""), name)
 		if refusal != "" {
 			if want {
 				t.Errorf("a plain name %q was refused: %s", name, refusal)

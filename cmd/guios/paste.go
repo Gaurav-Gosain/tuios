@@ -16,7 +16,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/shell"
 	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -102,39 +101,17 @@ func (a *App) remotePaste(id string, d transfer.Data) bool {
 				a.update(func() { a.toast(fmt.Sprintf("%s: %v", h.name, err)) })
 				return
 			}
-			paths = append(paths, pastedPath(h, r.Path))
+			paths = append(paths, r.Path)
 		}
 		a.update(func() {
 			if e := a.terms[id]; e != nil && e.term != nil {
-				e.term.Paste(strings.Join(paths, " "))
+				if text, ok := a.quoteFor(id, paths...); ok {
+					e.term.Paste(text)
+				}
 			}
 		})
 	}()
 	return true
-}
-
-func shellEscape(p string) string {
-	var b strings.Builder
-	for _, r := range p {
-		safe := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+@%:,=", r) || r > 0x7f
-		if !safe {
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func pastedPath(h *host, p string) string {
-	if !h.windows() {
-		return shellEscape(p)
-	}
-	for _, r := range p {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(`._-:\/`, r)) {
-			return shell.PSQuote(p)
-		}
-	}
-	return p
 }
 
 var pasteDir = func() string { return filepath.Join(os.TempDir(), "guios-paste") }
@@ -161,16 +138,9 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 		return false
 	}
 	if files, _ := d.Files(); len(files) > 0 {
-		quoted := make([]string, len(files))
-		for i, f := range files {
-			text, refusal := quotePath(runtime.GOOS, a.pasteProgram(id), f)
-			if refusal != "" {
-				a.toast(refusal)
-				return true
-			}
-			quoted[i] = text
+		if text, ok := a.quoteFor(id, files...); ok {
+			t.Paste(text)
 		}
-		t.Paste(strings.Join(quoted, " "))
 		return true
 	}
 	f, ok := imageToPaste(d)
@@ -194,12 +164,9 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 		a.toast(pasteImageError(err, pasteDir()))
 		return true
 	}
-	text, refusal := quotePath(runtime.GOOS, a.pasteProgram(id), path)
-	if refusal != "" {
-		a.toast(refusal)
-		return true
+	if text, ok := a.quoteFor(id, path); ok {
+		t.Paste(text)
 	}
-	t.Paste(text)
 	return true
 }
 
@@ -226,12 +193,26 @@ func pasteImageError(err error, dir string) string {
 	return locales.ToastPasteImageFailed(err.Error())
 }
 
-func (a *App) pasteProgram(id string) string {
-	p := a.pasteTarget(id)
-	if p == nil {
-		return ""
+func (a *App) quoteFor(id string, paths ...string) (text string, ok bool) {
+	h := a.hostOf(id)
+	goos := runtime.GOOS
+	if h.remote() {
+		goos = h.info.OS
 	}
-	return p.PasteProgram(runtime.GOOS)
+	d := pastequote.DialectFor(goos, "")
+	if p := a.pasteTarget(id); p != nil {
+		d = p.PasteDialect(goos)
+	}
+	quoted := make([]string, len(paths))
+	for i, p := range paths {
+		text, refusal := pastequote.Path(d, p)
+		if refusal != "" {
+			a.toast(refusal)
+			return "", false
+		}
+		quoted[i] = text
+	}
+	return strings.Join(quoted, " "), true
 }
 
 func (a *App) pasteTarget(id string) *proto.Pane {
@@ -290,8 +271,4 @@ func isPasteExt(ext string) bool {
 		}
 	}
 	return false
-}
-
-func quotePath(goos, program, path string) (text, refusal string) {
-	return pastequote.ForProgram(goos, program, path)
 }

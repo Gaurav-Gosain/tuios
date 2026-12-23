@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	kcell "tuios.dev/cell"
 
 	tea "charm.land/bubbletea/v2"
@@ -439,7 +440,7 @@ func (m *OS) filesDropOnPane(id string) tea.Cmd {
 		if host == "" {
 			host = m.AttachedHost
 		}
-		ask := dropAsk{window: w.ID, host: host, text: strings.Join(paths, " "), paths: paths}
+		ask := dropAsk{window: w.ID, host: host, paths: paths}
 		for _, p := range paths {
 			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
 				ask.size += fi.Size()
@@ -477,9 +478,10 @@ func (m *OS) filesDropOnAgent(id string) tea.Cmd {
 	}
 	cmds := make([]tea.Cmd, 0, len(paths))
 	for _, p := range paths {
-		text, refusal := quoteDropPath(pasteDialectOf(""), p)
+		text, refusal := pastequote.Path(pastequote.Agent, p)
 		if refusal != "" {
-			text = p
+			m.ShowNotification(refusal, "warning", m.Settings.NotificationDuration*2)
+			continue
 		}
 		cmds = append(cmds, m.composerPasteCmd(ed.comp, w.ID, text+" "))
 	}
