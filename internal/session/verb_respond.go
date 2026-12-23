@@ -379,7 +379,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	var caller *paneAuth
 	if !asPerson {
 		if caller = d.paneAuthority(cs); caller != nil {
-			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller.window, w)
+			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller, w)
 			asLead = d.leadKindsFor(caller, w) != 0
 			byPane = caller.window
 		}

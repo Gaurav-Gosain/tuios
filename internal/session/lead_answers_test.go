@@ -285,3 +285,39 @@ func TestLeadAnswersSurviveARestore(t *testing.T) {
 		}
 	}
 }
+
+// TestOneRuleSaysWhoTheParentIs: a caller that tuios knows only by its
+// environment, by a token or as a hosted pane is not the parent of an agent.
+// That holds for a question that the parent may answer, and for an approval
+// that a lead may answer.
+//
+// Negative control: with parentMayRespond reading only the window, each of the
+// three answers the question.
+func TestOneRuleSaysWhoTheParentIs(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	f.let("tools")
+	approval, _ := f.d.windowOf(f.window)
+	question := approval
+	question.AgentKind = "question"
+	if agentBlockedBy(question) != "question" {
+		t.Fatalf("the child waits on %q", agentBlockedBy(question))
+	}
+	for what, tc := range map[string]struct {
+		pa  *paneAuth
+		may bool
+	}{
+		"its process":     {&paneAuth{window: f.lead, session: "crew", via: "pid"}, true},
+		"its environment": {&paneAuth{window: f.lead, session: "crew", via: "env"}, false},
+		"an agent token":  {&paneAuth{window: f.lead, session: "crew", via: viaToken}, false},
+		"a hosted pane":   {&paneAuth{window: f.lead, session: "crew", via: "pid", hosted: true}, false},
+		"another pane":    {&paneAuth{window: f.window, session: "crew", via: "pid"}, false},
+		"no pane":         {nil, false},
+	} {
+		if got := parentMayRespond(tc.pa, question); got != tc.may {
+			t.Errorf("a parent known by %s may answer a question: %v", what, got)
+		}
+		if got := f.d.leadKindsFor(tc.pa, approval) != 0; got != tc.may {
+			t.Errorf("a lead known by %s may answer an approval: %v", what, got)
+		}
+	}
+}

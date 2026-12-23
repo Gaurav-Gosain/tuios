@@ -340,7 +340,6 @@ func personPresses(name string, w WindowState, p childPrompt) string {
 	return "In the pane “" + name + "” they press " + strings.Join(keys, " or ") + "."
 }
 
-func parentMayRespond(window string, target WindowState) bool {
-	return window != "" && target.AgentLink != nil && target.StartedBy != nil &&
-		target.StartedBy.Window == window && agentBlockedBy(target) == harness.PromptKindQuestion
+func parentMayRespond(pa *paneAuth, target WindowState) bool {
+	return isOwnChild(pa.provenPane(), target) && agentBlockedBy(target) == harness.PromptKindQuestion
 }

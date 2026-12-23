@@ -39,7 +39,7 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 		return d.requestMachineAccess(cs, p.Access, p.HumanNonce)
 	}
 	pa := d.paneAuthority(cs)
-	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken {
+	if pa.provenPane() == "" {
 		return nil, hintedVerbError(ErrVerbForbidden, "request-access is for an agent in a pane of this machine", &VerbHint{
 			Detail: "Nothing was asked. Run it in the agent's own pane.",
 		})

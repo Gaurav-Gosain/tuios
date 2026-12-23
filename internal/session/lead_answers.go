@@ -104,8 +104,15 @@ func isOwnChild(window string, target WindowState) bool {
 	return window != "" && target.ID != window && target.AgentLink != nil && target.StartedBy != nil && target.StartedBy.Window == window
 }
 
+func (pa *paneAuth) provenPane() string {
+	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken {
+		return ""
+	}
+	return pa.window
+}
+
 func (d *Daemon) leadKindsFor(pa *paneAuth, target WindowState) leadKinds {
-	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken || !isOwnChild(pa.window, target) {
+	if !isOwnChild(pa.provenPane(), target) {
 		return 0
 	}
 	held := d.manager.grants.leadOf(pa.window)
