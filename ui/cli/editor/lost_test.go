@@ -109,7 +109,7 @@ func TestFileIsGone(t *testing.T) {
 func TestFileComesBack(t *testing.T) {
 	d := &disk{files: map[string]string{}}
 	e, h, until := lostHost(t, d, 80, 24)
-	until("sales.csv is not there")
+	until("No sales.csv")
 	has(t, h, "Pick", "Again")
 	d.Lock()
 	d.files["/old/sales.csv"] = "Time,Cups\n9 am,7\n"

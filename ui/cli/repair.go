@@ -24,7 +24,12 @@ func (a *tmlApp) repair(what, ptr string) {
 		}
 		if d.stop != nil && d.file != "" {
 			if err := there(d.file); err != nil {
-				a.s.Say(filepath.Base(d.file) + " still does not open")
+				why := err.Error()
+				if s := filepath.Base(d.file); why == s+" is not there" {
+					why = s + " is still not there"
+				}
+				a.post(d.ptr+"_error", why)
+				a.apply()
 				return
 			}
 		}

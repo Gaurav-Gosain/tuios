@@ -743,7 +743,7 @@ func (g *grid) draw() {
 		if ui.Width(s) > end-x-10 {
 			s = strconv.Itoa(made) + " samples"
 		}
-		p.text(x, y, cut(s, end-x-10), h.yellow, false)
+		p.text(x, y, cut(s, end-x-10), h.readable(h.yellow, h.bg), false)
 		p.text(end-8, y, "All mine", h.ink, true)
 		e.hit(cell.Rect{X: end - 8, Y: y, W: 8, H: 1}, "all mine", -1, g.allMine)
 	}

@@ -347,7 +347,7 @@ func (f *from) draw() {
 			if ui.Width(words) > end-x-5 {
 				words = strconv.Itoa(s.made) + " samples"
 			}
-			p.over(x+4, y+1, cut(words, end-x-5), h.yellow, bg, false)
+			p.over(x+4, y+1, cut(words, end-x-5), h.readable(h.yellow, bg), bg, false)
 		}
 		e.hit(cell.Rect{X: x - 1, Y: y, W: end - x + 2, H: tall}, "side", -1, func() {
 			if i != f.pick {

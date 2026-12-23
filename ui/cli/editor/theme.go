@@ -48,6 +48,14 @@ func ownHues(t *token.Fitted) hues {
 	return h
 }
 
+func (h hues) readable(c, ground token.RGB) token.RGB {
+	out := c
+	for k := 0.1; k < 1 && token.Contrast(out, ground) < 4.6; k += 0.1 {
+		out = token.Mix(c, h.ink, k)
+	}
+	return out
+}
+
 func (h hues) swatches() []token.RGB {
 	return []token.RGB{h.yellow, h.coral, h.green, h.blue, h.pink}
 }
@@ -271,6 +279,9 @@ func (p *paint) pill(x, y int, s string, bg, fg token.RGB) int {
 }
 
 func (p *paint) pillOn(x, y int, s string, bg, fg, ground token.RGB) int {
+	if fg == p.h.on && token.Contrast(fg, bg) < 3 {
+		fg = p.h.ink
+	}
 	st := p.pen(bg, ground, 0)
 	p.f.Set(x, y, p.f.Glyph.CapL, st)
 	n := p.over(x+1, y, s, fg, bg, true)

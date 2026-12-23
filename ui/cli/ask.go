@@ -285,7 +285,7 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 	d.Hint = ""
 	d.Actions = []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}}
 	if q.read {
-		d.Actions = append(d.Actions, kit.DialogButton{Label: yes, Kind: kit.Primary})
+		d.Actions = append(d.Actions, kit.DialogButton{Label: yes, Kind: kit.Secondary})
 	} else {
 		d.Hint = "Scroll down to read it all"
 	}
@@ -293,6 +293,8 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 		d.Focus = 0
 		d.Open(f.Now)
 	}
+	d.Focus = min(d.Focus, len(d.Actions)-1)
+	d.Actions[d.Focus].Kind = kit.Primary
 	d.Draw(f, f.Rect())
 }
 

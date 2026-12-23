@@ -89,9 +89,10 @@ func (m *marks) screen(r loom.Rect) cell.Rect {
 }
 
 func (m *marks) draw() {
-	b, h := m.p.f.Buf, m.p.h
+	h := m.p.h
 	said := map[string]bool{}
 	ask := map[string]string{}
+	below := m.below()
 	for _, u := range m.sc.units {
 		n := m.root.At(u.in)
 		if key, feed := feedOfPart(m.root, n); feed != nil && u.framed && (ask[key] == "" || rowsAttr(n) != "" && rowsAttr(m.root.At(ask[key])) == "") {
@@ -111,7 +112,7 @@ func (m *marks) draw() {
 		}
 		r := m.screen(u.r)
 		if key != "" {
-			ink = h.yellow
+			ink = h.readable(h.yellow, h.bg)
 			if rowsAttr(m.root.At(u.in)) != "" {
 				m.dim(cell.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2})
 			}
@@ -123,24 +124,58 @@ func (m *marks) draw() {
 		if r.Y < m.view.Y || r.Y >= m.view.Y+m.view.H {
 			continue
 		}
-		end := r.X + r.W - 2
-		for _, y := range []int{r.Y, r.Y + r.H - 1} {
-			x := end
-			for x > r.X+2 && strings.ContainsRune("─-", rune(b.At(x-1, y).Rune)) {
-				x--
-			}
-			s := sampleWords(u.made, u.all, end-x-3)
-			for _, w := range from {
-				if s == "" && ui.Width(w) <= end-x-3 {
-					s = w
-				}
-			}
-			if s != "" {
-				m.p.text(end-ui.Width(s)-2, y, " "+s+" ", ink, false)
-				break
-			}
+		y := r.Y
+		if below {
+			y += r.H - 1
+		}
+		if s := m.fitting(u, from, y); s != "" {
+			m.p.text(r.X+r.W-4-ui.Width(s), y, " "+s+" ", ink, false)
 		}
 	}
+}
+
+func (m *marks) fitting(u unit, from []string, y int) string {
+	r := m.screen(u.r)
+	end := r.X + r.W - 2
+	x := end
+	for x > r.X+2 && strings.ContainsRune("─-", rune(m.p.f.Buf.At(x-1, y).Rune)) {
+		x--
+	}
+	if s := sampleWords(u.made, u.all, end-x-3); s != "" {
+		return s
+	}
+	for _, w := range from {
+		if ui.Width(w) <= end-x-3 {
+			return w
+		}
+	}
+	return ""
+}
+
+func (m *marks) below() bool {
+	below := false
+	for _, u := range m.sc.units {
+		if !u.framed || u.r.Dx() < 14 || u.ptr == m.skip {
+			continue
+		}
+		var from []string
+		if u.made == 0 {
+			if from, _ = m.words(m.root.At(u.in)); from == nil {
+				continue
+			}
+		}
+		r := m.screen(u.r)
+		if r.Y < m.view.Y || r.Y >= m.view.Y+m.view.H {
+			continue
+		}
+		if m.fitting(u, from, r.Y) == "" {
+			if m.fitting(u, from, r.Y+r.H-1) == "" {
+				return false
+			}
+			below = true
+		}
+	}
+	return below
 }
 
 func (m *marks) blank(r cell.Rect) bool {
@@ -176,7 +211,7 @@ func (m *marks) line(r cell.Rect, key, in string) {
 	if m.pick && fileIn(feed.AttrString("cmd")) != "" {
 		buttons = []button{{" Pick file ", "Pick", pickFile}, buttons[0]}
 	}
-	why := strings.TrimSuffix(m.why(key), ".")
+	why := reasons(m.why(key))
 	room := row.W - 4
 	short, wide := false, 0
 	size := func() {
@@ -189,34 +224,33 @@ func (m *marks) line(r cell.Rect, key, in string) {
 			}
 		}
 	}
-	size()
-	if short = wide > room; short {
-		size()
+	words := func() string {
+		for _, w := range why {
+			if ui.Width(w) <= room-wide-2 {
+				return w
+			}
+		}
+		return ""
 	}
-	if wide > room {
+	size()
+	say := words()
+	if say == "" {
+		short = true
+		size()
+		say = words()
+	}
+	for say == "" && len(buttons) > 1 {
 		buttons = buttons[:1]
 		size()
+		say = words()
 	}
 	if ground != h.bg {
 		p.over(row.X, row.Y, pad("", row.W), h.ink, ground, false)
 	}
-	if ui.Width(why) > room-wide-2 && edge > 0 && row.Y != edge && inRect(m.view, r.X, edge) {
-		s, free := " "+cut(why, r.W-6)+" ", true
-		for x := r.X + 2; x < r.X+2+ui.Width(s); x++ {
-			free = free && strings.ContainsRune("─-", rune(p.f.Buf.At(x, edge).Rune))
-		}
-		if free {
-			p.text(r.X+2, edge, s, h.yellow, true)
-		}
-	} else {
-		if ui.Width(why) > room-wide-2 && len(buttons) > 1 {
-			short = true
-			size()
-		}
-		if left := room - wide - 2; left >= 8 {
-			p.over(row.X+2, row.Y, cut(why, left), h.yellow, ground, true)
-		}
+	if say == "" {
+		say = cut(why[len(why)-1], max(room-wide-2, 1))
 	}
+	p.over(row.X+2, row.Y, say, h.readable(h.yellow, ground), ground, true)
 	x := row.X + row.W - 2 - wide
 	for _, b := range buttons {
 		label, bg, fg := b.long, token.Mix(h.bg, h.dim, 0.5), h.ink
@@ -230,6 +264,18 @@ func (m *marks) line(r cell.Rect, key, in string) {
 		m.hit(cell.Rect{X: x, Y: row.Y, W: n, H: 1}, b.what, key, in)
 		x += n + 1
 	}
+}
+
+func reasons(why string) []string {
+	why, _, _ = strings.Cut(why, ". ")
+	why = strings.TrimSuffix(why, ".")
+	list := []string{why}
+	for _, s := range [][2]string{{" is still not there", "Still no "}, {" is not there", "No "}} {
+		if name, ok := strings.CutSuffix(why, s[0]); ok {
+			return append(list, s[1]+name)
+		}
+	}
+	return list
 }
 
 func (m *marks) dim(r cell.Rect) {

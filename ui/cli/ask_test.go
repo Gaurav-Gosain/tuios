@@ -231,7 +231,7 @@ func TestAppPicksItsFile(t *testing.T) {
 	r.until(t, func() bool { return strings.Contains(r.Text(), "sales.csv is not there") })
 	r.shows(t, true, "From 09:00", "Mon", "Pick file")
 	r.press(t, "Try again")
-	r.shows(t, true, "sales.csv still does not open")
+	r.shows(t, true, "sales.csv is still not there")
 	r.press(t, "Pick file")
 	r.press(t, "moved.csv")
 	r.until(t, func() bool { return strings.Contains(r.Text(), "Tue") })
