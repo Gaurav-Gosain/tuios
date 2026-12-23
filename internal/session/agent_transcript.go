@@ -525,6 +525,7 @@ func (s *Session) joinSearchDueAt(windowID string, lastOutput int64, now time.Ti
 	}
 	if lastOutput != prev.lastOutput {
 		prev.stopped = false
+		prev.next = prev.next.Add(transcriptJoinRetry - prev.backoff)
 		prev.backoff = transcriptJoinRetry
 		prev.lastOutput = lastOutput
 		if now.Before(prev.next) {

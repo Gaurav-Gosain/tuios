@@ -324,3 +324,14 @@ func TestActivityInterruptsDetectionBackoff(t *testing.T) {
 		}
 	})
 }
+
+func TestOutputRestartsTranscriptSearchWithinRetryInterval(t *testing.T) {
+	s := &Session{}
+	now := time.Unix(1_700_000_000, 0)
+	for _, elapsed := range []time.Duration{0, 10, 30, 70} {
+		s.joinSearchDueAt("w1", 100, now.Add(elapsed*time.Second))
+	}
+	if !s.joinSearchDueAt("w1", 200, now.Add(80*time.Second)) {
+		t.Fatal("new output left the transcript search on a one-minute delay")
+	}
+}
