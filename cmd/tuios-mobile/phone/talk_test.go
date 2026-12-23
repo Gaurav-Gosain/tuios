@@ -396,3 +396,17 @@ func TestFailedSendKeepsTheWords(t *testing.T) {
 		t.Fatalf("the draft is %q and %d messages wait", *d, len(a.out.all()))
 	}
 }
+
+func TestLatestLeavesMessagesVisible(t *testing.T) {
+	b, _, tt := talkApp(t, 60, 390, 844)
+	openReader(t, b, tt)
+	tt.Scroll(196, 400, 0, -900)
+	frames(tt)
+	button := box(t, tt, "Jump to the latest message")
+	list, ok := tt.AccessByRole(ui.RoleList, "")
+	if !ok || list.Bounds.Y+list.Bounds.H > button.Y {
+		t.Fatalf("messages %v, button %v", list.Bounds, button)
+	}
+	click(t, tt, "Jump to the latest message")
+	until(t, tt, "last message missing", func() bool { return tt.HasText(lineOf(60)) })
+}

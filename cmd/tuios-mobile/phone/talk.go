@@ -456,8 +456,8 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 				})
 			}
 		}
-		a.latestButton(c, s, t, blocks)
 	})
+	a.latestButton(c, s, t, blocks)
 }
 
 func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Block) {
@@ -477,7 +477,7 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 	if unseen > 0 && unseen < len(blocks) {
 		label = itoa(unseen) + " new"
 	}
-	ui.Row(c.Key("latest")).Absolute().Bottom(12).Left(0).Right(0).Justify(ui.Center).Children(func() {
+	ui.Row(c.Key("latest")).Shrink(0).PaddingY(6).Justify(ui.Center).Children(func() {
 		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
 			Background(s.Raised).Border(1, s.Line2).Shadow(0, 8, 24, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Label("Jump to the latest message").Children(func() {
 			Icon(c, "arrow-down", 16, s.Text2)
