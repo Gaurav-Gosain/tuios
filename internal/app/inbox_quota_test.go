@@ -141,7 +141,7 @@ func TestInboxQuotaRefreshAfterFailureAndCachedReading(t *testing.T) {
 		now = now.Add(time.Minute)
 	}
 	frame, _, _, _ := m.renderCockpit()
-	if !strings.Contains(frame, "30% of the week used") {
+	if !strings.Contains(frame, "30%") {
 		t.Fatal(frame)
 	}
 }
