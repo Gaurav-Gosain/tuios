@@ -87,6 +87,8 @@ func (d *Doc) step(from, to *[]change) bool {
 	return true
 }
 
+const utf8BOM = "\xef\xbb\xbf"
+
 // Insert adds one part, written as TML text, as child index of parent. An
 // index past the end adds it last. It returns the pointer of the new part.
 func (d *Doc) Insert(parent string, index int, part string) (string, error) {
@@ -94,7 +96,8 @@ func (d *Doc) Insert(parent string, index int, part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := []byte(strings.TrimSpace(part))
+	part = strings.TrimPrefix(part, utf8BOM)
+	text := normalizeNewlines([]byte(strings.TrimSpace(part)), d.newline())
 	n, err := tml.ParseXML(text, nil)
 	if err != nil {
 		return "", err
@@ -195,8 +198,10 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 	open, end := "<"+box+">", "</"+box+">"
 	text := slices.Concat([]byte(open), d.src[from:to], []byte(end))
 	if in := d.indent(from); d.ownLine(from) {
-		body := reindent(d.src[from:to], in, in+"  ", hasLiteralLines(n))
-		text = slices.Concat([]byte(open+"\n"+in+"  "), body, []byte("\n"+in+end))
+		nl := d.newline()
+		step := d.indentStep(in)
+		body := reindent(d.src[from:to], in, in+step, hasLiteralLines(n))
+		text = slices.Concat([]byte(open+nl+in+step), body, []byte(nl+in+end))
 	}
 	return d.applyAt(from, splice{from, to, text})
 }
@@ -383,13 +388,14 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 		off := at + len(before) + len(reindent(text[:tag+1], from, indent, literal)) - 1
 		return splice{at, at, slices.Concat([]byte(before), body, []byte(after))}, off
 	}
+	nl := d.newline()
 	index = min(max(index, 0), len(p.Children))
 	if index > 0 && d.isTag(p.Children[index-1]) {
 		c := p.Children[index-1]
 		end := d.end(c)
 		if at, ok := d.lineEndAfter(end); ok && d.ownLine(c.Pos.Offset) {
 			in := d.indent(c.Pos.Offset)
-			return put(at, "\n"+in, in, "")
+			return put(at, nl+in, in, "")
 		}
 		return put(end, "", "", "")
 	}
@@ -400,14 +406,15 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 		}
 		if d.ownLine(at) {
 			in := d.indent(at)
-			return put(at, "", in, "\n"+in)
+			return put(at, "", in, nl+in)
 		}
 		return put(at, "", "", "")
 	}
 	open, inner := d.inner(p)
 	in := d.indent(p.Pos.Offset)
+	step := d.indentStep(in)
 	if !open {
-		s, off := put(inner.from, ">\n"+in+"  ", in+"  ", "\n"+in+"</"+p.Type+">")
+		s, off := put(inner.from, ">"+nl+in+step, in+step, nl+in+"</"+p.Type+">")
 		s.to = inner.to
 		return s, off
 	}
@@ -417,9 +424,9 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 	}
 	after := ""
 	if !bytes.Contains(d.src[at:inner.to], []byte("\n")) {
-		after = "\n" + in
+		after = nl + in
 	}
-	return put(at, "\n"+in+"  ", in+"  ", after)
+	return put(at, nl+in+step, in+step, after)
 }
 
 func (d *Doc) lineEndAfter(end int) (int, bool) {
@@ -519,6 +526,35 @@ func (d *Doc) leadIn(bound, at int) int {
 	return at
 }
 
+func (d *Doc) newline() string {
+	if bytes.Contains(d.src, []byte("\r\n")) {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+func (d *Doc) indentStep(in string) string {
+	if strings.Contains(in, "\t") {
+		return "\t"
+	}
+	if in == "" && (bytes.Contains(d.src, []byte("\n\t")) || bytes.HasPrefix(bytes.TrimPrefix(d.src, []byte(utf8BOM)), []byte("\t"))) {
+		return "\t"
+	}
+	return "  "
+}
+
+func normalizeNewlines(b []byte, nl string) []byte {
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	if nl == "\r\n" {
+		b = bytes.ReplaceAll(b, []byte("\n"), []byte("\r\n"))
+	}
+	return b
+}
+
+func (d *Doc) isLineStart(i int) bool {
+	return i == 0 || d.src[i-1] == '\n' || (i == len(utf8BOM) && bytes.HasPrefix(d.src, []byte(utf8BOM)))
+}
+
 func (d *Doc) ownLine(at int) bool {
 	i := at - len(d.indent(at))
 	return i > 0 && d.src[i-1] == '\n'
@@ -529,16 +565,8 @@ func (d *Doc) indent(at int) string {
 	for i > 0 && (d.src[i-1] == ' ' || d.src[i-1] == '\t') {
 		i--
 	}
-	if i > 0 && d.src[i-1] != '\n' {
-		line := bytes.LastIndexByte(d.src[:at], '\n') + 1
-		j := line
-		for j < at && (d.src[j] == ' ' || d.src[j] == '\t') {
-			j++
-		}
-		if i != line {
-			return ""
-		}
-		return string(d.src[line:j])
+	if !d.isLineStart(i) {
+		return ""
 	}
 	return string(d.src[i:at])
 }

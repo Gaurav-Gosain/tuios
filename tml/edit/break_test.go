@@ -322,3 +322,157 @@ func TestMoveAncestryAndBothDirections(t *testing.T) {
 		}
 	})
 }
+
+func TestCRLFPreserved(t *testing.T) {
+	src := "<tml version=\"1\">\r\n  <col>\r\n    <!-- note -->\r\n    <text>A</text>\r\n    <card title=\"Empty\"/>\r\n  </col>\r\n</tml>\r\n"
+	noBareLF := func(t *testing.T, b []byte) {
+		t.Helper()
+		for i, c := range b {
+			if c == '\n' && (i == 0 || b[i-1] != '\r') {
+				t.Fatalf("found bare LF at offset %d in %q", i, string(b))
+			}
+		}
+	}
+
+	t.Run("insert in empty part", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Insert("/children/0/children/1", 0, "<text>Hi</text>"); err != nil {
+			t.Fatal(err)
+		}
+		noBareLF(t, d.Source())
+		want := strings.Replace(src, `<card title="Empty"/>`, "<card title=\"Empty\">\r\n      <text>Hi</text>\r\n    </card>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("insert multiline LF part normalizes to CRLF", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Insert("/children/0", 2, "<card>\n  <text>Hi</text>\n</card>"); err != nil {
+			t.Fatal(err)
+		}
+		noBareLF(t, d.Source())
+		want := strings.Replace(src, `<card title="Empty"/>`, "<card title=\"Empty\"/>\r\n    <card>\r\n      <text>Hi</text>\r\n    </card>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("wrap keeps CRLF", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Wrap("/children/0/children/0", "card"); err != nil {
+			t.Fatal(err)
+		}
+		noBareLF(t, d.Source())
+		want := strings.Replace(src, "    <text>A</text>", "    <card>\r\n      <text>A</text>\r\n    </card>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("move and duplicate keep CRLF", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Move("/children/0/children/0", "/children/0/children/1", 0); err != nil {
+			t.Fatal(err)
+		}
+		noBareLF(t, d.Source())
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo failed")
+		}
+		if _, err := d.Duplicate("/children/0/children/0"); err != nil {
+			t.Fatal(err)
+		}
+		noBareLF(t, d.Source())
+		want := strings.Replace(src, "<text>A</text>", "<text>A</text>\r\n    <text>A</text>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
+
+func TestTabsPreserved(t *testing.T) {
+	src := "<tml version=\"1\">\n\t<col>\n\t\t<text>A</text>\n\t\t<card title=\"Empty\"/>\n\t</col>\n</tml>\n"
+
+	t.Run("insert in empty part uses tab step", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Insert("/children/0/children/1", 0, "<text>Hi</text>"); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(src, `<card title="Empty"/>`, "<card title=\"Empty\">\n\t\t\t<text>Hi</text>\n\t\t</card>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("wrap uses tab step", func(t *testing.T) {
+		d := open(t, src)
+		if _, err := d.Wrap("/children/0/children/0", "card"); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(src, "\t\t<text>A</text>", "\t\t<card>\n\t\t\t<text>A</text>\n\t\t</card>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("insert into empty root col in tab doc uses tab step", func(t *testing.T) {
+		tabRoot := "<tml version=\"1\">\n\t<col/>\n</tml>\n"
+		d := open(t, tabRoot)
+		if _, err := d.Insert("/children/0", 0, "<text>Hi</text>"); err != nil {
+			t.Fatal(err)
+		}
+		want := "<tml version=\"1\">\n\t<col>\n\t\t<text>Hi</text>\n\t</col>\n</tml>\n"
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
+
+func TestBOMPreservedAndStrippedFromInsert(t *testing.T) {
+	const bom = "\xef\xbb\xbf"
+	t.Run("document BOM stays intact across edits", func(t *testing.T) {
+		src := bom + "<tml version=\"1\">\n  <col>\n    <text>A</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		if err := d.Set("", "title", "Shop"); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(src, `<tml version="1">`, `<tml version="1" title="Shop">`, 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo failed")
+		}
+	})
+
+	t.Run("indented root after BOM keeps indent", func(t *testing.T) {
+		src := bom + "  <col/>\n"
+		d := open(t, src)
+		if _, err := d.Insert("", 0, "<text>Hi</text>"); err != nil {
+			t.Fatal(err)
+		}
+		want := bom + "  <col>\n    <text>Hi</text>\n  </col>\n"
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("inserted part with BOM does not embed BOM in document", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <text>A</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Insert("/children/0", 1, bom+"<text>B</text>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1" {
+			t.Fatalf("pointer %q", at)
+		}
+		if bytes.Contains(d.Source(), []byte(bom)) {
+			t.Fatalf("BOM leaked into document: %q", string(d.Source()))
+		}
+		want := strings.Replace(src, "<text>A</text>", "<text>A</text>\n    <text>B</text>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
