@@ -16,6 +16,7 @@ internal/session/daemon_native.go
 internal/session/dir_env.go
 internal/session/drop_files.go
 internal/session/fan_judge.go
+internal/session/file_saver.go
 internal/session/grants_spec_test.go
 internal/session/holds.go
 internal/session/host_switches.go
@@ -56,6 +57,7 @@ internal/session/verb_protocol_task.go
 internal/session/verb_receipts.go
 internal/session/verb_rex.go
 internal/session/verb_ship.go
+internal/session/verb_spec.go
 internal/session/verb_start_agent.go
 internal/session/verb_task_dispatch.go
 internal/session/verb_worktree.go
