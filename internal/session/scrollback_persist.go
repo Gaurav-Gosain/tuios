@@ -356,12 +356,24 @@ func (p *PTY) captureHistory(lines int) (*snapshot.History, int64) {
 	return snapshot.CaptureHistory(p.terminal, lines), p.vtSeq
 }
 
+var historyGzipPool sync.Pool
+
 func encodeHistory(h *savedHistory) ([]byte, error) {
 	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
-	if err != nil {
-		return nil, err
+	zw, _ := historyGzipPool.Get().(*gzip.Writer)
+	if zw == nil {
+		var err error
+		zw, err = gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		zw.Reset(&buf)
 	}
+	defer func() {
+		zw.Reset(io.Discard)
+		historyGzipPool.Put(zw)
+	}()
 	if err := gob.NewEncoder(zw).Encode(h); err != nil {
 		return nil, err
 	}
