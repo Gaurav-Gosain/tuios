@@ -18,10 +18,16 @@ type TextCell struct {
 }
 
 func (sb *Scrollback) eachRow(from, end int, fn func(index int, line uv.Line) bool) {
-	from, end = max(from, 0), min(end, sb.Len())
+	from, end = max(from, 0), min(end, sb.length)
 	var buf uv.Line
+	var decBuf []byte
+	decChunk := -1
 	for i := from; i < end; i++ {
-		data := sb.lines[sb.slot(i)]
+		ci, li := sb.locate(i)
+		var raw []byte
+		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		start, stop := sb.chunks[ci].lineRange(li)
+		data := raw[start:stop]
 		w, n := lineWidth(data)
 		if n <= 0 {
 			continue
@@ -37,10 +43,16 @@ func (sb *Scrollback) eachRow(from, end int, fn func(index int, line uv.Line) bo
 }
 
 func (sb *Scrollback) eachText(from, end int, fn func(index, width int, cells []TextCell) bool) {
-	from, end = max(from, 0), min(end, sb.Len())
+	from, end = max(from, 0), min(end, sb.length)
 	var cells []TextCell
+	var decBuf []byte
+	decChunk := -1
 	for i := from; i < end; i++ {
-		data := sb.lines[sb.slot(i)]
+		ci, li := sb.locate(i)
+		var raw []byte
+		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		start, stop := sb.chunks[ci].lineRange(li)
+		data := raw[start:stop]
 		w, n := lineWidth(data)
 		if n <= 0 {
 			continue
@@ -146,31 +158,49 @@ func (c *ScrollbackCopy) lines() *Scrollback {
 }
 
 func (sb *Scrollback) copyLines(from, end int) *ScrollbackCopy {
-	from, end = max(from, 0), min(end, sb.Len())
+	from, end = max(from, 0), min(end, sb.length)
 	n := max(end-from, 0)
 	c := &Scrollback{
-		maxLines: max(n, 1),
-		colors:   sb.colors[:len(sb.colors):len(sb.colors)],
+		maxLines:    max(n, 1),
+		colors:      sb.colors[:len(sb.colors):len(sb.colors)],
+		decompChunk: -1,
 	}
 	if n == 0 {
 		return &ScrollbackCopy{sb: c}
 	}
-	size := 0
-	for i := from; i < end; i++ {
-		size += len(sb.lines[sb.slot(i)])
+	firstCI, firstLI := sb.locate(from)
+	lastCI, lastLI := sb.locate(end - 1)
+	numChunks := lastCI - firstCI + 1
+	c.chunks = make([]sbChunk, numChunks)
+	for k := range numChunks {
+		src := &sb.chunks[firstCI+k]
+		limit := len(src.ends)
+		if k == numChunks-1 {
+			limit = lastLI + 1
+		}
+		ends := make([]uint32, limit)
+		copy(ends, src.ends[:limit])
+		wraps := make([]rowFlag, limit)
+		copy(wraps, src.wraps[:limit])
+		var data []byte
+		if src.compressed {
+			data = make([]byte, len(src.data))
+			copy(data, src.data)
+		} else if limit > 0 {
+			dataLen := src.ends[limit-1]
+			data = make([]byte, dataLen)
+			copy(data, src.data[:dataLen])
+		}
+		c.chunks[k] = sbChunk{
+			data:       data,
+			ends:       ends,
+			wraps:      wraps,
+			rawLen:     src.rawLen,
+			compressed: src.compressed,
+		}
 	}
-	arena := make([]byte, 0, size)
-	c.lines = make([][]byte, n)
-	c.wraps = make([]rowFlag, n)
-	for k := range n {
-		slot := sb.slot(from + k)
-		at := len(arena)
-		arena = append(arena, sb.lines[slot]...)
-		c.lines[k] = arena[at:len(arena):len(arena)]
-		c.wraps[k] = sb.wraps[slot]
-	}
-	c.maxLines = n
-	c.full = true
+	c.headOff = firstLI
+	c.length = n
 	return &ScrollbackCopy{sb: c}
 }
 

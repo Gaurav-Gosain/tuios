@@ -86,7 +86,7 @@ func TestEncodeCellsMatchesEncodeLine(t *testing.T) {
 		}
 		sb := NewScrollback(4)
 		sb.pushCells(cells, g.rows[0].plain, &g.tab, w, 0)
-		if got := sb.lines[0]; !bytes.Equal(got, want) {
+		if got := sb.lineBytes(0); !bytes.Equal(got, want) {
 			t.Fatalf("seed %d (plain %v): pushCells stored\n%q\nencodeLine wrote\n%q", seed, g.rows[0].plain, got, want)
 		}
 	}

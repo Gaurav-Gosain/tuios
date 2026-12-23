@@ -40,7 +40,7 @@ func ringByCells(sb *Scrollback) string {
 func ringByText(sb *Scrollback) string {
 	var out strings.Builder
 	for i := range sb.Len() {
-		sb.appendLineText(&out, sb.lines[sb.slot(i)])
+		sb.appendLineText(&out, sb.lineBytes(i))
 		out.WriteByte('\n')
 	}
 	return out.String()
@@ -68,7 +68,7 @@ func checkBulkReaders(t *testing.T, sb *Scrollback) {
 	n := sb.Len()
 	want := make([]uv.Line, n)
 	for i := range n {
-		want[i] = sb.decodeLine(sb.lines[sb.slot(i)])
+		want[i] = sb.decodeLine(sb.lineBytes(i))
 	}
 	cp := sb.copyLines(0, n)
 	if cp.Len() != n {
@@ -379,7 +379,7 @@ func TestScrollbackTextOfRandomLines(t *testing.T) {
 		}
 		sb.PushLine(line)
 
-		data := sb.lines[sb.slot(sb.Len()-1)]
+		data := sb.lineBytes(sb.Len() - 1)
 		for cut := 0; cut <= len(data); cut++ {
 			want := sb.decodeLine(data[:cut]).String()
 			var got strings.Builder

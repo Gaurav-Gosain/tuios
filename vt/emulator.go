@@ -799,6 +799,8 @@ func (e *Emulator) ReleaseScrollbackCache() {
 	sb.cacheMu.Lock()
 	sb.cache = nil
 	sb.cacheCells = 0
+	sb.decompBuf = nil
+	sb.decompChunk = -1
 	sb.cacheMu.Unlock()
 }
 
