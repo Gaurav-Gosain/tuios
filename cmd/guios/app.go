@@ -961,7 +961,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 				go conn.FetchHistory(t)
 			}
 		},
-		OpenLink: func(link string) bool { return a.openLink(id, link) },
+		OpenLink: func(link string) bool { return a.openPaneLink(id, link) },
 		OnPaste: func(d transfer.Data) bool {
 			if a.viewerBlocks(id) || a.pasteImage(id, d) {
 				return true
@@ -1172,6 +1172,17 @@ func vibrancyFor(s settings.Settings) mygo.Vibrancy {
 }
 
 var lineSuffix = regexp.MustCompile(`(:\d+){1,2}$`)
+
+func (a *App) openPaneLink(id, link string) bool {
+	if a.openLink(id, link) {
+		return true
+	}
+	if hints.OpenableScheme(link) {
+		return false
+	}
+	a.toast(locales.LinkNoFile(link))
+	return true
+}
 
 func (a *App) openLink(id, link string) bool {
 	if h := a.hostOf(id); h.remote() {

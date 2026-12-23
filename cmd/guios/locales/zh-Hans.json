@@ -1574,6 +1574,7 @@
   "dockCellFailedExit": "程序坞组件“{name}”运行失败，退出码为 {code}。",
   "dockCellClickFailed": "单击程序坞组件“{name}”时出错：{detail}",
   "dockCellExit": "退出码 {code}",
+  "linkNoFile": "从窗格的文件夹看不存在文件 {path}，它也不是网页链接。",
   "linkRefused": "guios 只能打开网页和邮件链接，无法打开 {scheme} 链接",
   "cockpitHintMark": "标记",
   "multiCopyNeedsPanes": "多窗格复制模式需要至少两个同时聚焦的窗格。请用 {click} 添加窗格。",

@@ -30,6 +30,11 @@ func TestLocalPaneLinkSchemes(t *testing.T) {
 		{link: "pocscheme:any/payload?a=1&b=two%20words#%", toast: "pocscheme"},
 		{link: "pocscheme:pwned-del\x7f", toast: "pocscheme"},
 		{link: "v:pwned-oneletter", toast: "not v ones"},
+		{link: "//evil.example/share/payload", toast: "."},
+		{link: `\\evil.example\share\payload`, toast: "."},
+		{link: "foo/bar:baz", toast: "."},
+		{link: `foo\bar:baz`, toast: "."},
+		{link: "no-such-file.txt", toast: "."},
 		{link: "https://example.com/docs", opened: "url https://example.com/docs"},
 		{link: "mailto:a@example.com", opened: "url mailto:a@example.com"},
 		{link: "file://" + file, opened: "path " + file},
@@ -38,7 +43,7 @@ func TestLocalPaneLinkSchemes(t *testing.T) {
 	} {
 		_ = os.Remove(log)
 		a := &App{hosts: []*host{{conn: connConnecting}}}
-		if !a.openLink("p1", tc.link) {
+		if !a.openPaneLink("p1", tc.link) {
 			t.Errorf("%s: openLink left the link to the platform opener", tc.link)
 			continue
 		}

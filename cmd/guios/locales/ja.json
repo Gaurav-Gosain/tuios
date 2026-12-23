@@ -1574,6 +1574,7 @@
   "dockCellFailedExit": "ドックのコンポーネント「{name}」が終了コード {code} で失敗しました。",
   "dockCellClickFailed": "ドックのコンポーネント「{name}」のクリック操作に失敗しました：{detail}",
   "dockCellExit": "終了コード {code}",
+  "linkNoFile": "ペインのフォルダーから見て {path} というファイルはなく、ウェブのリンクでもありません。",
   "linkRefused": "guios で開けるのはウェブとメールのリンクのみです。{scheme} は開けません",
   "cockpitHintMark": "マーク",
   "multiCopyNeedsPanes": "一括コピーモードにはマルチフォーカスのペインが 2 個以上必要です。{click} でペインを追加してください。",
