@@ -110,4 +110,18 @@ func (p *paint) mark(r cell.Rect, bg, fg token.RGB) {
 			b.Set(x, y, c)
 		}
 	}
+	if r.H != 1 || r.Y < 0 || r.Y >= b.H {
+		return
+	}
+	blank := func(x int) bool { return x >= 0 && x < b.W && (b.At(x, r.Y).Rune == ' ' || b.At(x, r.Y).Rune == 0) }
+	at := r.X
+	for at+2 < r.X+r.W && blank(at+1) {
+		at++
+	}
+	switch {
+	case at > r.X:
+		p.over(at, r.Y, "›", fg, bg, true)
+	case blank(r.X - 1):
+		p.over(r.X-1, r.Y, "›", p.h.ink, p.h.bg, true)
+	}
 }

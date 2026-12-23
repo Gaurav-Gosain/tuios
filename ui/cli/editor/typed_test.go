@@ -88,6 +88,9 @@ func TestEachButtonHasAKey(t *testing.T) {
 			list, seen := e.stops(), map[string]bool{}
 			for range list {
 				seen[list[e.tour.at].id] = true
+				if h.Draw(); !strings.Contains(h.Text(), "›") {
+					t.Errorf("%s at %v: nothing shows that %q is chosen", name, size, list[e.tour.at].id)
+				}
 				h.Press("right")
 			}
 			for _, x := range e.targets[e.barFrom:] {
