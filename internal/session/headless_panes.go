@@ -148,7 +148,7 @@ func (d *Daemon) headlessSSHWindow(sess *Session, side *layout.Side, base NewWin
 		}
 		opts.Split = &SplitPlacement{Target: id, Side: *side, Place: !d.hasTUIClient(sess)}
 	}
-	win, err := sess.AddDaemonWindowWith(opts, onExit)
+	win, err := d.startWindow(d.openerOf(opts.caller), sess, opts, onExit)
 	if err != nil {
 		return nil, err
 	}

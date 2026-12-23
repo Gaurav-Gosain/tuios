@@ -154,7 +154,7 @@ func (st *SessionState) dropAccess() {
 		if w := &st.Windows[i]; w.Host == "" {
 			started := w.StartedBy != nil
 			agent := isAgentWindow(*w) || w.AgentSessionID != "" || w.AgentLaunch != nil || w.AgentFlags != nil
-			w.AccessDropped = w.AccessDropped || w.Grants == nil && !started && !agent
+			w.AccessDropped = w.AccessDropped || w.Grants == nil && w.ByPerson && !started && !agent
 			w.Grants, w.LeadAnswers = []string{grantNone}, nil
 		}
 	}
@@ -213,7 +213,7 @@ func (d *Daemon) offerDroppedAccess() {
 				Meaning: []string{
 					"The last access change was not saved, so every pane of this session has no access.",
 					"Yes gives these panes the default access.",
-					"The other panes stay without access, such as agents and what they started. For one of them, run this in a terminal outside tuios: tuios set-pane-grants -w PANE --reset",
+					"The other panes stay without access, such as agents and panes that you did not open yourself. For one of them, run this in a terminal outside tuios: tuios set-pane-grants -w PANE --reset",
 				},
 				Warning: "Did you limit one of these panes just before? Then limit it again after you say Yes.",
 			},

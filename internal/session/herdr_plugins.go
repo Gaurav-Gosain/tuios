@@ -706,7 +706,6 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 		}
 		return nil, herdrErr("plugin_pane_open_failed", err.Error())
 	}
-	d.notePaneCreator(cs, win.ID)
 	d.plugins.mu.Lock()
 	d.plugins.panes[win.ID] = pluginPane{pluginID: e.ID, entrypoint: pane.ID, root: e.Plugin.PluginRoot}
 	d.plugins.mu.Unlock()

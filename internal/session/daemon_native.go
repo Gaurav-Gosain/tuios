@@ -46,7 +46,7 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		if opts.Split == nil && opts.Workspace == 0 {
 			opts.Split = d.takePreselect(sess)
 		}
-		win, err := sess.AddDaemonWindowWith(opts, onExit)
+		win, err := d.startWindow(d.openerOf(opts.caller), sess, opts, onExit)
 		if err != nil {
 			return nil, err
 		}

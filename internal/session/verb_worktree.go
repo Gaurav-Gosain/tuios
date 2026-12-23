@@ -165,9 +165,10 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 
 	sessionID := sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
+	opener := d.openerOf(cs)
 	startAgent := func() (WindowState, error) {
 		argv, trust := d.withFolderTrust("", command, path)
-		win, err := sess.AddDaemonWindowWith(NewWindowOptions{
+		win, err := d.startWindow(opener, sess, NewWindowOptions{
 			Cwd:     path,
 			Focus:   true,
 			Command: argv,
@@ -208,7 +209,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			}
 		}
 		setupWin, err := d.startWorktreeSetup(setupLaunch{
-			sess: sess, info: info, created: created, spec: setup, env: env,
+			opener: opener, sess: sess, info: info, created: created, spec: setup, env: env,
 			agent: startAgent, onAgent: onAgent,
 		})
 		if err != nil {
@@ -396,7 +397,6 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 			return nil, newVerbError(ErrVerbBranchExists, "branch "+echoName(branch)+", its worktree folder or its session exists already")
 		}
 	}
-	startedBy := d.startedByLater(cs)
 	var record func(*WorktreeInfo)
 	if prompt != "" {
 		record = func(info *WorktreeInfo) {
@@ -411,7 +411,6 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		agentWin  string
 	)
 	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, record, func(sess *Session, win WindowState) {
-		startedBy(win.ID)
 		if prompt == "" {
 			return
 		}
@@ -1004,11 +1003,9 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		out["task_note"] = note
 		return note
 	}
-	startedBy := d.startedByLater(cs)
 	for i, branch := range branches {
 		launch, prompt := launches[i%len(launches)], promptFor(i)
 		onAgent := func(sess *Session, win WindowState) {
-			startedBy(win.ID)
 			go d.deliverFanPrompt(sess, win.ID, launch.harness, prompt, readyTimeout)
 		}
 		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {

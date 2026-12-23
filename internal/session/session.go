@@ -492,6 +492,11 @@ type WindowState struct {
 	// Daemon-owned like AgentLink, and saved, so a handed over pane keeps
 	// it. See verb_delegate.go.
 	Delegation *Delegation `json:"delegation,omitempty"`
+	// ByPerson says the person opened the pane: from an attached client, or
+	// from a terminal outside every pane. It is written when the pane is made,
+	// with StartedBy. False also means that tuios does not know who opened it.
+	// Daemon-owned like StartedBy, and saved.
+	ByPerson bool `json:"by_person,omitempty"`
 	// AccessDropped is set on a pane of the person that lost its default access
 	// because a change of access could not be saved. The Inbox offers the access
 	// again while it is set. Daemon-owned like Grants, and saved.

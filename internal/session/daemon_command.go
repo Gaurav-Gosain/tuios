@@ -128,7 +128,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 			err = paneHoldForTest()
 			var win WindowState
 			if err == nil {
-				win, err = session.AddDaemonWindowWith(NewWindowOptions{
+				win, err = d.startWindow(d.openerOf(cs), session, NewWindowOptions{
 					FocusIfShown: true, Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
 					Name: name, Command: command, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows,
@@ -188,6 +188,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		}
 	}
 
+	d.steerClient(cs, tuiClient)
 	forwarded := cs.clientID != tuiClient.clientID
 	if forwarded {
 		d.pendingRequestsMu.Lock()

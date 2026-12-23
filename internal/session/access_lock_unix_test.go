@@ -280,9 +280,10 @@ func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
 	defer useResurrectionDir(t.TempDir())()
 	ref := &PaneRef{Session: "crew", Window: "agent"}
 	windows := []WindowState{
-		{ID: "shell-1", CustomName: "build"}, {ID: "shell-2", CustomName: "logs"},
-		{ID: "agent", AgentHarness: "claude-code", AgentSessionID: "c1"},
-		{ID: "child", StartedBy: ref}, {ID: "limited", Grants: []string{"read"}},
+		{ID: "shell-1", CustomName: "build", ByPerson: true}, {ID: "shell-2", CustomName: "logs", ByPerson: true},
+		{ID: "agent", AgentHarness: "claude-code", AgentSessionID: "c1", ByPerson: true},
+		{ID: "child", StartedBy: ref}, {ID: "limited", Grants: []string{"read"}, ByPerson: true},
+		{ID: "unknown", CustomName: "unknown"},
 	}
 	for i := range windows {
 		windows[i].Width, windows[i].Height = 40, 10
@@ -325,7 +326,7 @@ func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
 		t.Fatal("the offer is gone after a second restart")
 	}
 	meaning := it.Access.Who
-	for word, want := range map[string]bool{"build (": true, "logs (": true, "agent)": false, "child": false, "limited": false} {
+	for word, want := range map[string]bool{"build (": true, "logs (": true, "agent)": false, "child": false, "limited": false, "unknown": false} {
 		if strings.Contains(meaning, word) != want {
 			t.Errorf("the offer names %q: %v in %q", word, !want, meaning)
 		}
@@ -349,7 +350,7 @@ func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
 	eventually(t, "the panes of the person hold the default", 10*time.Second*testDeadlineScale, func() bool {
 		return holds("shell-1").Has(GrantAdmin) && holds("shell-2").Has(GrantAdmin)
 	})
-	for _, id := range []string{"agent", "child", "limited"} {
+	for _, id := range []string{"agent", "child", "limited", "unknown"} {
 		if g := holds(id); g != 0 {
 			t.Errorf("%s holds %v", id, g)
 		}

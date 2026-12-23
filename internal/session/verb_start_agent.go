@@ -234,6 +234,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Command:     command,
 		direct:      direct,
 		launch:      started,
+		opener:      d.openerOf(cs).under(parent),
 		id:          windowID,
 		Env:         env,
 		Grants:      grants,
@@ -244,11 +245,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	}
 	if err != nil {
 		return nil, newWindowErr(err, sess, p.Workspace)
-	}
-	if parent != nil {
-		sess.setAgentParent(win.ID, parent)
-	} else {
-		d.noteStartedBy(cs, win.ID)
 	}
 	d.noteAgentStarted(sess, win.ID)
 	d.noteTrustUse(sess, win.ID, trust)

@@ -215,6 +215,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
 	chainDepths := make(map[string]int)
+	byPerson := make(map[string]bool)
 	delegations := make(map[string]*Delegation)
 	var notes map[string]string
 	for _, w := range kept {
@@ -235,6 +236,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		}
 		if w.AgentLink != nil {
 			agentLinks[w.ID] = w.AgentLink
+		}
+		if w.ByPerson {
+			byPerson[w.ID] = true
 		}
 		if w.ChainDepth != 0 {
 			chainDepths[w.ID] = w.ChainDepth
@@ -320,9 +324,10 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			sess.saveLeadAnswers(id, k)
 		}
 	}
-	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
+	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 || len(byPerson) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
+				st.Windows[i].ByPerson = byPerson[st.Windows[i].ID]
 				if ref, ok := startedBy[st.Windows[i].ID]; ok {
 					st.Windows[i].StartedBy = ref
 				}

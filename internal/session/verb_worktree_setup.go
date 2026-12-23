@@ -209,6 +209,7 @@ read -r _
 exit "$s"`
 
 type setupLaunch struct {
+	opener  *paneOpener
 	sess    *Session
 	info    *WorktreeInfo
 	created bool
@@ -249,7 +250,7 @@ func (d *Daemon) startWorktreeSetup(l setupLaunch) (WindowState, error) {
 	none := Grants(0)
 	sessionID := l.sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-	win, err := l.sess.AddDaemonWindowWith(NewWindowOptions{
+	win, err := d.startWindow(l.opener, l.sess, NewWindowOptions{
 		Name:       worktreeSetupWindow,
 		Cwd:        l.info.Path,
 		Command:    argv,
@@ -599,20 +600,4 @@ func (s *Session) setWorktreeSetupAgent(stage string) {
 		}
 		return nil
 	})
-}
-
-func (d *Daemon) startedByLater(cs *connState) func(window string) {
-	ref := d.callerPaneRef(cs)
-	depth := 0
-	if ref != nil {
-		depth = d.paneChainDepth(ref.Window) + 1
-	}
-	return func(window string) {
-		if ref == nil || window == "" || ref.Window == window {
-			return
-		}
-		if sess := d.sessionHoldingWindow(window); sess != nil {
-			sess.setStartedBy(window, ref, depth)
-		}
-	}
 }

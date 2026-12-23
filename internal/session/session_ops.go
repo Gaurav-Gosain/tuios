@@ -208,6 +208,7 @@ type NewWindowOptions struct {
 	keepOpen              bool
 	direct                *directAgent
 	launch                *AgentLaunch
+	opener                *paneOpener
 	modeChecked           bool
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
@@ -461,6 +462,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 			Kind:        opts.Kind,
 			URI:         opts.URI,
 		}
+		opts.opener.mark(&win)
 		if opts.Host == "" {
 			win.Grants = grantNamesPtr(opts.Grants)
 			win.AgentLaunch = opts.launch
@@ -700,18 +702,6 @@ func (s *Session) CycleDaemonFocus(delta int) error {
 		}
 		state.WorkspaceFocus[state.CurrentWorkspace] = win.ID
 		state.FocusHistory = RecordFocus(state.FocusHistory, state.CurrentWorkspace, win.ID)
-		return nil
-	})
-}
-
-func (s *Session) setStartedBy(window string, ref *PaneRef, depth int) {
-	_ = s.mutateState(func(state *SessionState) error {
-		idx, err := findWindowStateIndex(state.Windows, window)
-		if err != nil {
-			return err
-		}
-		state.Windows[idx].StartedBy = ref
-		state.Windows[idx].ChainDepth = depth
 		return nil
 	})
 }

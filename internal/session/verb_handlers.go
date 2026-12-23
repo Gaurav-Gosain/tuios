@@ -423,8 +423,6 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 		displayName = p.Name
 	}
 
-	d.notePaneCreator(cs, win.ID)
-
 	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
 		win.Unplaced = !d.awaitPlacement(sess, win.ID, win.PTYID, newWindowPlaceWait)
 	}
@@ -884,6 +882,7 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 			}
 			keys = canonical
 		}
+		d.steerClient(cs, tui)
 		res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
 			CommandType: "send_keys",
 			Keys:        keys,

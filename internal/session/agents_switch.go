@@ -141,16 +141,6 @@ func (d *Daemon) noteSessionScanned(s *Session) bool {
 	return true
 }
 
-func (d *Daemon) notePaneCreator(cs *connState, window string) {
-	if cs == nil || window == "" {
-		return
-	}
-	if pa := d.paneAuthority(cs); pa != nil && pa.window != "" {
-		d.paneCreators.Store(window, pa.window)
-	}
-	d.noteStartedBy(cs, window)
-}
-
 func (d *Daemon) callerPaneRef(cs *connState) *PaneRef {
 	pa := d.paneAuthority(cs)
 	if pa == nil || pa.hosted || pa.window == "" || pa.window == unplacedWindow {
@@ -195,19 +185,6 @@ func (d *Daemon) callerCwd(cs *connState) string {
 		return sess.windowCwd(ref.Window)
 	}
 	return ""
-}
-
-func (d *Daemon) noteStartedBy(cs *connState, window string) {
-	if cs == nil || window == "" {
-		return
-	}
-	ref := d.callerPaneRef(cs)
-	if ref == nil || ref.Window == window {
-		return
-	}
-	if sess := d.sessionHoldingWindow(window); sess != nil {
-		sess.setStartedBy(window, ref, d.paneChainDepth(ref.Window)+1)
-	}
 }
 
 func (d *Daemon) offTypingAllowed(pa *paneAuth, target WindowState) bool {

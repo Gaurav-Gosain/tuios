@@ -443,6 +443,7 @@ type connState struct {
 	paneView     atomic.Pointer[paneAuth]
 	outsideKey   atomic.Pointer[string]
 	pluginBound  atomic.Pointer[string]
+	steered      atomic.Bool
 	tokenBound   atomic.Pointer[tokenAuthority]
 	hostedEnded  <-chan struct{}
 	hostedWindow string

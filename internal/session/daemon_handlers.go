@@ -401,7 +401,7 @@ func (d *Daemon) handleNew(cs *connState, msg *Message) error {
 	if payload.Detach && !payload.Global {
 		sessionID := sess.ID
 		onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-		if _, err := sess.AddDaemonWindow("", onExit); err != nil {
+		if _, err := d.startWindow(d.openerOf(cs), sess, NewWindowOptions{Focus: true}, onExit); err != nil {
 			return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to create initial window: %v", err))
 		}
 		logPrintf("Created detached session %q with an initial window", name)
