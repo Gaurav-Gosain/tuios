@@ -385,6 +385,9 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if verr := d.recheckBlocked(cs, "paste-buffer", sess, p.Window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
+	if _, verr := d.agentTyping(cs, sess, pty.windowID, inputRaw, p.AllowBlocked); verr != nil {
+		return nil, verr
+	}
 	text := vt.SanitizePaste(pastebuf.PasteText(b.Data, p.Raw))
 	bracketed := false
 	if text != "" && pty.BracketedPasteOn() {

@@ -70,6 +70,7 @@ func TestAgentInputHoldsDraft(t *testing.T) {
 func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
 	return d.agentInput(sess, window, inputMail)
 }
+
 // TestMailAfterANumberedPrompt: the prompt that the hook reported is still above
 // the box, and it starts with a number.
 func TestMailAfterANumberedPrompt(t *testing.T) {
@@ -156,5 +157,59 @@ func TestAnUpgradeKeepsTheKeyOfThePerson(t *testing.T) {
 	next.restoreLive(live)
 	if got := next.humanKeyAt.Load(); got == 0 || got != old.humanKeyAt.Load() || next.humanDraftAt.Load() != got {
 		t.Fatalf("the new daemon has key %d and draft %d, want %d", got, next.humanDraftAt.Load(), old.humanKeyAt.Load())
+	}
+}
+
+func TestPasteBufferHoldsDraft(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, _, b := twoWindowSession(t, d, "paste")
+	agentInPane(t, d, s, b, "claude", "stty raw -echo\nprintf '\\033[?2004h'\nsleep 60\n")
+	_, _, _ = s.ApplyAgentReport(b, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"})
+	pty := s.GetPTY(ptyIDOfWindow(t, s, b))
+	box := proofBox + "\r\n❯ half a sentence\r\n" + proofBox
+	paintPane(t, pty, box)
+	result(t, callP(dialVerb(t, sp), t, "set-buffer", map[string]any{"name": "note", "data": "more"}))
+	params := []byte(jsonParams(map[string]any{"session": "paste", "window": b, "name": "note"}))
+	if _, err := d.verbPasteBuffer(&connState{paneOnly: true}, params); err == nil || err.Code != ErrVerbAgentBlocked || !strings.Contains(err.Message, "draft") {
+		t.Fatalf("paste-buffer over a draft: %v", err)
+	}
+	paintPane(t, pty, strings.Replace(box, " half a sentence", "", 1))
+	if _, err := d.verbPasteBuffer(&connState{paneOnly: true}, params); err != nil {
+		t.Fatalf("paste-buffer into an empty box: %v", err)
+	}
+}
+
+// TestAllowBlockedStillAnswers: an agent that read the prompt and may answer it
+// passes allow_blocked. A key that the person just pressed still holds the text.
+func TestAllowBlockedStillAnswers(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, _, b := twoWindowSession(t, d, "answer")
+	agentInPane(t, d, s, b, "claude", "stty raw -echo\nprintf '\\033[?2004h'\nsleep 60\n")
+	_, _, _ = s.ApplyAgentReport(b, AgentReport{State: AgentStateNeedsInput, Kind: "question", Source: AgentSourceReport, Harness: "claude-code"})
+	pty := s.GetPTY(ptyIDOfWindow(t, s, b))
+	result(t, callP(dialVerb(t, sp), t, "set-buffer", map[string]any{"name": "note", "data": "1"}))
+	pane := &connState{paneOnly: true}
+	type call struct {
+		name string
+		run  func(params []byte) (any, *verbError)
+	}
+	for _, c := range []call{
+		{"send-text", func(p []byte) (any, *verbError) { return d.verbSendText(pane, p) }},
+		{"send-keys", func(p []byte) (any, *verbError) { return d.verbSendKeys(pane, p) }},
+		{"paste-buffer", func(p []byte) (any, *verbError) { return d.verbPasteBuffer(pane, p) }},
+	} {
+		params := map[string]any{"session": "answer", "window": b, "text": "1", "keys": "1", "name": "note"}
+		if _, err := c.run([]byte(jsonParams(params))); err == nil || err.Code != ErrVerbAgentBlocked {
+			t.Errorf("%s into a prompt: %v", c.name, err)
+		}
+		params["allow_blocked"] = true
+		pty.humanKeyAt.Store(0)
+		if _, err := c.run([]byte(jsonParams(params))); err != nil {
+			t.Errorf("%s with allow_blocked: %v", c.name, err)
+		}
+		pty.noteHumanKey([]byte("a"))
+		if _, err := c.run([]byte(jsonParams(params))); err == nil {
+			t.Errorf("%s with allow_blocked typed while the person types", c.name)
+		}
 	}
 }

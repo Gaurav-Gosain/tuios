@@ -1072,9 +1072,9 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	if closed(gone) {
 		return nil, askCallerGoneError()
 	}
-	why, proof := d.agentInput(sess, target.ID, inputAsk)
-	if why != "" {
-		return nil, inputHeld(why)
+	proof, verr := d.agentTyping(cs, sess, target.ID, inputAsk, p.AllowBlocked)
+	if verr != nil {
+		return nil, verr
 	}
 	gate := d.newPromptGate(sess, target.ID)
 	ctx := withSubmitGuard(d.ctx, func() *verbError {
@@ -1086,7 +1086,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		if verr := d.recheckTyping(cs, "ask-agent", sess, target.ID); verr != nil {
 			return verr
 		}
-		return inputHeld(d.mailProofLost(sess, target.ID, proof))
+		return d.typingLost(sess, target.ID, proof)
 	})
 	submittedAt, werr := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, target.ID))
 	if werr != nil {

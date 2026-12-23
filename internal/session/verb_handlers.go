@@ -908,8 +908,8 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 			return nil, mapResolveErr(err, sess)
 		}
 		p.Window = pty.windowID
-		if why, _ := d.agentInput(sess, p.Window, inputRaw); why != "" {
-			return nil, inputHeld(why)
+		if _, verr := d.agentTyping(cs, sess, p.Window, inputRaw, p.AllowBlocked); verr != nil {
+			return nil, verr
 		}
 	}
 	win, err := d.writeKeysToWindow(sess, p.Window, keys, p.Literal, p.Raw, parsed)
@@ -988,13 +988,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 	window := pty.windowID
-	var proof mailProof
-	if !d.mayActAsHuman(cs) {
-		var why string
-		why, proof = d.agentInput(sess, window, inputRaw)
-		if why != "" {
-			return nil, inputHeld(why)
-		}
+	proof, verr := d.agentTyping(cs, sess, window, inputRaw, p.AllowBlocked)
+	if verr != nil {
+		return nil, verr
 	}
 	if p.Submit {
 		ctx := withSubmitGuard(d.ctx, func() *verbError {
@@ -1004,10 +1000,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			if verr := d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked); verr != nil {
 				return verr
 			}
-			if proof.pty != nil {
-				return inputHeld(d.mailProofLost(sess, window, proof))
-			}
-			return nil
+			return d.typingLost(sess, window, proof)
 		})
 		d.typedAt(window, []byte(p.Text+"\r"))
 		if _, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window)); err != nil {

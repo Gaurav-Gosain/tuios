@@ -154,6 +154,27 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	return "", p
 }
 
+// agentTyping is agentInput for a verb that types into a pane. The person is not
+// held. With allowBlocked the caller has read the prompt that waits, so the
+// prompt does not hold the text, and the proof has no pane to check again.
+func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use inputUse, allowBlocked bool) (mailProof, *verbError) {
+	if use == inputRaw && d.mayActAsHuman(cs) {
+		return mailProof{}, nil
+	}
+	why, proof := d.agentInput(sess, window, use)
+	if allowBlocked && (why == mailHeldPrompt || why == mailHeldScreen) {
+		return mailProof{}, nil
+	}
+	return proof, inputHeld(why)
+}
+
+func (d *Daemon) typingLost(sess *Session, window string, p mailProof) *verbError {
+	if p.pty == nil {
+		return nil
+	}
+	return inputHeld(d.mailProofLost(sess, window, p))
+}
+
 func inputHeld(why string) *verbError {
 	switch why {
 	case "":
