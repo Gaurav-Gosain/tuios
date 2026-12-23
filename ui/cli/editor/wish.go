@@ -185,12 +185,12 @@ func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Co
 		return base, "", aerr
 	}
 	if d, said, err = granted(base, kept, words, again); err != nil && !errors.Is(err, errOutside) {
-		err = errors.New("The change did not work. Your page is as it was. Ask again in other words.")
+		err = plainSentence("The change did not work. Your page is as it was. Ask again in other words.")
 	}
 	return d, said, err
 }
 
-var errOutside = errors.New(outsideAsk)
+var errOutside = plainSentence(outsideAsk)
 
 type keptValue struct{ ptr, name, stand, value string }
 

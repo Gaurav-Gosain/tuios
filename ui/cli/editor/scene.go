@@ -325,7 +325,7 @@ func (sc *scene) slotAt(x, y int, moving string, card bool) (slot, bool) {
 	if f == nil {
 		return slot{}, false
 	}
-	for f.across() && len(f.kids) > 0 {
+	if f.across() && len(f.kids) > 0 {
 		near := f.kids[0]
 		for _, k := range f.kids {
 			if dist(pt, k.r) < dist(pt, near.r) {
@@ -336,8 +336,7 @@ func (sc *scene) slotAt(x, y int, moving string, card bool) (slot, bool) {
 		up := sc.flow(parent)
 		if edge := max(near.r.Dy()/4, 1); up != nil && near.r.Dy() >= 4 {
 			if pt.Y < near.r.Min.Y+edge {
-				f, near = up, kid{i: index}
-				return sc.slot(f, index), true
+				return sc.slot(up, index), true
 			}
 			if pt.Y >= near.r.Max.Y-edge {
 				return sc.slot(up, index+1), true

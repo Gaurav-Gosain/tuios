@@ -82,7 +82,6 @@ type makeApp struct {
 	leftOf string
 	saving bool
 	copied map[string]Copied
-	copyIs string
 
 	at   int
 	acts []func()

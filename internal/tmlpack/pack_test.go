@@ -21,13 +21,13 @@ func TestReadDesign(t *testing.T) {
 		t.Fatalf("design = %q, %v", data, err)
 	}
 	for n := range len(app) {
-		if _, err := read(app[:n]); !errors.Is(err, damaged) {
+		if _, err := read(app[:n]); !errors.Is(err, errDamaged) {
 			t.Fatalf("cut to %d bytes: %v", n, err)
 		}
 	}
 	for i := len(app) - footer - len(doc); i < len(app); i++ {
 		app[i] ^= 0xff
-		if _, err := read(app); !errors.Is(err, damaged) {
+		if _, err := read(app); !errors.Is(err, errDamaged) {
 			t.Fatalf("changed byte %d: %v", i, err)
 		}
 		app[i] ^= 0xff

@@ -260,7 +260,7 @@ func (s *Surface) measureRow(b *box, inner int) (int, int) {
 	if lines := s.rowLines(kids, b.gap, inner); lines != nil {
 		ch := 0
 		for _, line := range lines {
-			widths := wbuf[:0]
+			var widths []int
 			if len(line) <= len(wbuf) {
 				widths = wbuf[:len(line)]
 			} else {

@@ -439,7 +439,7 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			chunk := p.src[p.pos : p.pos+end]
 			p.pos += end
 			if typ != "state" && (comp == nil || (comp.Content != ContentRaw && comp.Content != ContentInline)) &&
-				(kids == nil || len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
+				(len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
 				continue
 			}
 			if kids == nil && len(elemKids) > 0 {

@@ -121,7 +121,6 @@ type target struct {
 
 type sizing struct {
 	ptr  string
-	w, h int
 	x, y int
 }
 

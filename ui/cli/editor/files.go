@@ -177,7 +177,6 @@ type picker struct {
 	e      *Editor
 	in     string
 	folder Folder
-	at     string
 	pick   int
 	top    int
 	room   int

@@ -7529,8 +7529,8 @@ In an app from `tml edit`, each card says when its numbers are samples or come
 from a file. When the file is gone, the card keeps its last numbers and shows
 their time. `Pick file` shows the app where the file is now.
 
-`tml edit` opens an editor to build an app with the mouse or with keys. Drag a
-part onto the page to add it. The editor saves each change in FILE. With no
+`tml edit` opens Toffee, an editor to build an app with the mouse or with keys.
+Drag a part onto the page to add it. The editor saves each change in FILE. With no
 FILE, or a FILE that does not exist, the editor asks what you want to make. It
 then makes a new file and never replaces an old one. It never runs the commands
 of a file. It gives the root of the file the id `tuios-app`. tuios draws a file

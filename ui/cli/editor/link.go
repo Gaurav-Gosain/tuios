@@ -327,7 +327,6 @@ func (e *Editor) settleLinks() error {
 				return err
 			}
 			st = stateOf(d.Root())
-			parts = nil
 		} else if len(parts) > 0 || len(numbers) == 0 {
 			continue
 		}

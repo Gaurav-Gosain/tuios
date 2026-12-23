@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"errors"
 	"image"
 	"slices"
 	"strconv"
@@ -17,7 +16,7 @@ import (
 	"tuios.dev/ui/token"
 )
 
-var errHigh = errors.New("Type a number here, such as 12 or 3.5.")
+var errHigh = plainSentence("Type a number here, such as 12 or 3.5.")
 
 type column struct {
 	key, name string

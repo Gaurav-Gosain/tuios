@@ -21,11 +21,15 @@ import (
 	"tuios.dev/ui/cli/term"
 )
 
-var errChangedOutside = errors.New("Another program changed the file. Your last change is not saved. Leave and open it again.")
+var errChangedOutside = sentence("Another program changed the file. Your last change is not saved. Leave and open it again.")
+
+type sentence string
+
+func (s sentence) Error() string { return string(s) }
 
 func runEdit(args []string, sio IO) int {
 	fs := newFlags("edit", "edit [FLAGS] [FILE]",
-		"Build an app by dragging parts onto a page. The app is a TML file, and each\n"+
+		"Build an app with Toffee, by dragging parts onto a page. The app is a TML file, and each\n"+
 			"change is saved. With no FILE, or a FILE that does not exist, the editor asks\n"+
 			"what you want to make.\n\n"+
 			"The editor never runs the commands of a file.\n\n"+
@@ -232,7 +236,7 @@ func (a *appFile) create(title string, src []byte) error {
 	var err error
 	for _, n := range names {
 		var f *os.File
-		f, err = os.OpenFile(n, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err = os.OpenFile(n, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G302 -- the document of the person, as any program saves one.
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
@@ -260,7 +264,7 @@ func (a *appFile) list(dir string) (editor.Folder, error) {
 	}
 	all, err := os.ReadDir(dir)
 	if err != nil {
-		return editor.Folder{}, errors.New("This folder does not open. Choose another folder.")
+		return editor.Folder{}, sentence("This folder does not open. Choose another folder.")
 	}
 	f := editor.Folder{Name: filepath.Base(dir), Up: filepath.Dir(dir)}
 	if f.Up == dir {

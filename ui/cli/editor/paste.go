@@ -44,7 +44,6 @@ type pasted struct {
 	left   int
 	room   int
 	lines  []record
-	lifted bool
 	wide   int
 	area   cell.Rect
 	f      *field

@@ -11,7 +11,7 @@ const (
 	lcCodeSignature = 0x1d
 )
 
-var invalidMachO = errors.New("invalid Mach-O runner. Get a new copy of the runner")
+var errMachO = errors.New("invalid Mach-O runner. Get a new copy of the runner")
 
 type machLoads struct {
 	text, linkedit, signature []byte
@@ -21,22 +21,22 @@ func parseLoads(b []byte) (machLoads, error) {
 	var m machLoads
 	for len(b) != 0 {
 		if len(b) < 8 {
-			return m, invalidMachO
+			return m, errMachO
 		}
 		size := le.Uint32(b[4:])
 		if size < 8 || uint64(size) > uint64(len(b)) {
-			return m, invalidMachO
+			return m, errMachO
 		}
 		cmd := b[:size]
 		switch le.Uint32(cmd) {
 		case lcCodeSignature:
 			if size != 16 || m.signature != nil {
-				return m, invalidMachO
+				return m, errMachO
 			}
 			m.signature = cmd
 		case lcSegment64:
 			if size < 72 {
-				return m, invalidMachO
+				return m, errMachO
 			}
 			switch string(bytes.TrimRight(cmd[8:24], "\x00")) {
 			case "__TEXT":
@@ -48,7 +48,7 @@ func parseLoads(b []byte) (machLoads, error) {
 		b = b[size:]
 	}
 	if m.linkedit == nil || m.text == nil {
-		return m, invalidMachO
+		return m, errMachO
 	}
 	return m, nil
 }

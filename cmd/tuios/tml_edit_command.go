@@ -9,8 +9,8 @@ func newTMLEditCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "edit [FILE]",
 		Short: "Build an app by dragging parts onto a page",
-		Long: `Build an app by dragging parts onto a page. It works in any terminal, in a
-tuios pane, and over SSH. You can do each step with the mouse or with keys.
+		Long: `Toffee builds an app from parts that you drag onto a page. It works in any
+terminal, in a tuios pane, and over SSH. You can do each step with the mouse or with keys.
 
 The app is a TML file. The editor saves each change. With no FILE, or a FILE
 that does not exist, the editor asks what you want to make. It then makes a

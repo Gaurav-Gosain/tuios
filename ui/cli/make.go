@@ -72,7 +72,7 @@ func (m *maker) Make(o editor.Order) (editor.Made, error) {
 func (m *maker) check(path string, o editor.Order) (editor.Running, error) {
 	run, err := m.b.Start(path, o, m.wake)
 	if err != nil {
-		return nil, errors.New("The app does not start. " + err.Error())
+		return nil, sentence("The app does not start. " + err.Error())
 	}
 	if err := works(run, o); err != nil {
 		run.Close()
@@ -96,7 +96,7 @@ func works(run editor.Running, o editor.Order) error {
 	for time.Since(began) < checkTime {
 		time.Sleep(50 * time.Millisecond)
 		if run.Ended() {
-			return errors.New("The app closed right after it started.")
+			return sentence("The app closed right after it started.")
 		}
 		b := cell.NewBuffer(o.Cols, o.Rows, cell.NewTable())
 		run.Draw(b, cell.Rect{W: o.Cols, H: o.Rows})
@@ -110,7 +110,7 @@ func works(run editor.Running, o editor.Order) error {
 			return nil
 		}
 	}
-	return errors.New("The app started, but it does not show your page.")
+	return sentence("The app started, but it does not show your page.")
 }
 
 func wordsOn(b *cell.Buffer) map[string]bool {
@@ -154,7 +154,7 @@ func (m *maker) place(program []byte) (string, error) {
 		}
 		return at, putFile(at, program, 0o755)
 	}
-	return "", errors.New("This folder has too many files with the name of your app.")
+	return "", sentence("This folder has too many files with the name of your app.")
 }
 
 func putFile(at string, data []byte, mode os.FileMode) error {
@@ -211,7 +211,7 @@ func (m *maker) Copy(o editor.Order) (editor.Copied, error) {
 		}
 		return editor.Copied{Name: file, Opened: opened}, putFile(at, pack, 0o644)
 	}
-	return editor.Copied{}, errors.New("This folder has too many copies of your app. Remove some of them.")
+	return editor.Copied{}, sentence("This folder has too many copies of your app. Remove some of them.")
 }
 
 func (m *maker) tryCopy(program []byte, o editor.Order) error {

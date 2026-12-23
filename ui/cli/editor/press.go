@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,9 +16,9 @@ import (
 )
 
 var (
-	errWeb       = errors.New("Type a web address here, such as https://example.com.")
-	errSays      = errors.New("Type some words here, or press Esc to put the old ones back.")
-	errNoProgram = errors.New("Type the command of the program here, such as date.")
+	errWeb       = plainSentence("Type a web address here, such as https://example.com.")
+	errSays      = plainSentence("Type some words here, or press Esc to put the old ones back.")
+	errNoProgram = plainSentence("Type the command of the program here, such as date.")
 )
 
 type whenPressed struct {

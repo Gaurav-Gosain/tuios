@@ -891,7 +891,7 @@ func TestNearLimits(t *testing.T) {
 		if _, err := d.Move("/children/0/children/0", "/children/0", 4998); err != nil {
 			t.Fatalf("move at 5000 nodes failed: %v", err)
 		}
-		if !d.Undo() || !d.Undo() || string(d.Source()) != src {
+		if first, second := d.Undo(), d.Undo(); !first || !second || string(d.Source()) != src {
 			t.Fatal("undo at 5000 nodes failed")
 		}
 	})

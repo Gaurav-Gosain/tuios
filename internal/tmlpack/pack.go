@@ -19,7 +19,7 @@ const (
 	footer = sha256.Size + 4 + len(magic)
 )
 
-var damaged = errors.New("the embedded design is missing or damaged. Rebuild the app with tuios tml build")
+var errDamaged = errors.New("the embedded design is missing or damaged. Rebuild the app with tuios tml build")
 
 // ReadFile is Read for the program at path.
 func ReadFile(path string) ([]byte, error) {
@@ -39,42 +39,42 @@ func ReadFile(path string) ([]byte, error) {
 func Read(r io.ReaderAt, size int64) ([]byte, error) {
 	var header [32]byte
 	if _, err := r.ReadAt(header[:], 0); err != nil {
-		return nil, damaged
+		return nil, errDamaged
 	}
 	if le.Uint32(header[:]) == macho64 {
 		n := le.Uint32(header[20:])
 		if n > 1<<20 {
-			return nil, damaged
+			return nil, errDamaged
 		}
 		loads := make([]byte, n)
 		if _, err := r.ReadAt(loads, 32); err != nil {
-			return nil, damaged
+			return nil, errDamaged
 		}
 		m, err := parseLoads(loads)
 		if err != nil || m.signature == nil {
-			return nil, damaged
+			return nil, errDamaged
 		}
 		end := int64(le.Uint32(m.signature[8:]))
 		if end+int64(le.Uint32(m.signature[12:])) != size {
-			return nil, damaged
+			return nil, errDamaged
 		}
 		size = end
 	}
 	var tail [footer]byte
 	if _, err := r.ReadAt(tail[:], size-int64(footer)); err != nil || string(tail[sha256.Size+4:]) != magic {
-		return nil, damaged
+		return nil, errDamaged
 	}
 	n := int64(le.Uint32(tail[sha256.Size:]))
 	if n <= 0 || n > int64(tml.PersonLimits().DocBytes) || n > size-int64(footer) {
-		return nil, damaged
+		return nil, errDamaged
 	}
 	src := make([]byte, n)
 	if _, err := r.ReadAt(src, size-int64(footer)-n); err != nil {
-		return nil, damaged
+		return nil, errDamaged
 	}
 	sum := sha256.Sum256(src)
 	if !bytes.Equal(sum[:], tail[:sha256.Size]) {
-		return nil, damaged
+		return nil, errDamaged
 	}
 	return src, nil
 }

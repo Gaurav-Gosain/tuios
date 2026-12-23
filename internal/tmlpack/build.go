@@ -27,11 +27,11 @@ func Build(runner, src []byte, goos, arch string) ([]byte, error) {
 
 func signMac(b, src []byte) ([]byte, error) {
 	if len(b) < 32 || len(b) > 64<<20 || le.Uint32(b) != macho64 {
-		return nil, invalidMachO
+		return nil, errMachO
 	}
 	n := le.Uint32(b[20:])
 	if n > uint32(len(b)-32) {
-		return nil, invalidMachO
+		return nil, errMachO
 	}
 	m, err := parseLoads(b[32 : 32+n])
 	if err != nil {
@@ -39,17 +39,17 @@ func signMac(b, src []byte) ([]byte, error) {
 	}
 	start := le.Uint64(m.linkedit[40:])
 	if start < uint64(32+n) || start > uint64(len(b)) {
-		return nil, invalidMachO
+		return nil, errMachO
 	}
 	if m.signature != nil {
 		off := le.Uint32(m.signature[8:])
 		if uint64(off) < start || uint64(off)+uint64(le.Uint32(m.signature[12:])) != uint64(len(b)) {
-			return nil, invalidMachO
+			return nil, errMachO
 		}
 		b = b[:off]
 	} else {
 		if start < uint64(48+n) || !bytes.Equal(b[32+n:48+n], make([]byte, 16)) {
-			return nil, invalidMachO
+			return nil, errMachO
 		}
 		m.signature = b[32+n : 48+n]
 		le.PutUint32(m.signature, lcCodeSignature)

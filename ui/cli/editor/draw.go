@@ -800,11 +800,11 @@ func (e *Editor) drawStart() {
 	p, h, w, height := &e.p, e.p.h, e.geo.w, e.geo.h
 	cardW, cardH, gapX, gapY := 42, 13, 4, 1
 	big := w >= 142 && height >= 42
-	y := 1
+	y := 2
 	if big {
 		if height >= 46 {
 			p.tilly((w-14)/2, 2)
-			y = 9
+			y = 10
 		}
 	} else {
 		cardW, gapX = min((w-6)/3, 42), 1
@@ -816,15 +816,13 @@ func (e *Editor) drawStart() {
 			cardH = (height - 7) / 3
 		}
 		lines := (len(ideas) + e.geo.cols - 1) / e.geo.cols
-		y = max((height-5-lines*cardH)/2, 1)
+		y = max((height-4-lines*cardH)/2, 1)
 	}
+	p.center(0, y-1, w, "Toffee", h.lilac, true)
 	p.center(0, y, w, "What do you want to make?", h.ink, true)
 	p.center(0, y+1, w, cut("Pick one and change it, or start with an empty page.", w-2), h.dim, false)
 	cols := e.geo.cols
 	y += 3
-	if big && height >= 46 {
-		y++
-	}
 	x0 := (w - cols*cardW - (cols-1)*gapX) / 2
 	for i, it := range ideas {
 		r := cell.Rect{X: x0 + (i%cols)*(cardW+gapX), Y: y + (i/cols)*(cardH+gapY), W: cardW, H: cardH}

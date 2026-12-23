@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"errors"
 	"image"
 	"regexp"
 	"slices"
@@ -19,8 +18,8 @@ import (
 )
 
 var (
-	errNumber = errors.New("Type a number here, such as 12 or 3.5.")
-	errEmpty  = errors.New("Type a word here, or press Esc to put the old words back.")
+	errNumber = plainSentence("Type a number here, such as 12 or 3.5.")
+	errEmpty  = plainSentence("Type a word here, or press Esc to put the old words back.")
 )
 
 const (

@@ -67,7 +67,7 @@ func (h helperProgram) ask(ctx context.Context, at, text string) (string, error)
 	args := slices.Clone(h.args)
 	if h.inArgs {
 		if len(text) > helperArgs {
-			return "", errors.New("This page is too big for " + h.name + ".")
+			return "", sentence("This page is too big for " + h.name + ".")
 		}
 		args = append(args, "-p="+text)
 	}
