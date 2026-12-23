@@ -1,0 +1,37 @@
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Create a sample file?
+
+  $ touch one.txt
+  : line 1
+  : line 2
+  : line 3
+  : line 4
+  : line 5
+  : line 6
+  : line 7
+  : line 8
+  : line 9
+  : line 10
+  : line 11
+  : line 12
+  : line 13
+  : line 14
+  : line 15
+  : line 16
+  : line 17
+  : line 18
+  : line 19
+  : line 20
+  : line 21
+  : line 22
+  : line 23
+  : line 24
+  : line 25
+  [… 68 lines] ^a view all
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch one.txt` (p)
+  3. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel

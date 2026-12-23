@@ -1,0 +1,24 @@
+  46 line 45
+  47 line 46
+  48 line 47
+  49 line 48
+  50 line 49
+  51 line 50
+  52 line 51
+  53 line 52
+  54 line 53
+  55 line 54
+  56 line 55
+  57 line 56
+  58 line 57
+  59 line 58
+  60 line 59
+  61 line 60
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create new.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file
+      commands) for this session (shift+tab)
+   3. No
+ ↑ 49 more lines
+ tab to amend · esc to cancel

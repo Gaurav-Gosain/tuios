@@ -144,12 +144,17 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 		if len(pk.Actions) == 0 && p.Err != "" {
 			lines = nil
 		}
+		partial := pk.Partial && !slices.Contains(pk.Detail, partialPromptWords)
 		if len(lines) > inboxPeekMaxLines {
 			lines = lines[len(lines)-inboxPeekMaxLines:]
+			partial = true
 		}
 		for _, l := range lines {
 			body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Render("  "+bar)+
 				overlay.Style(bg).Foreground(pal.FgDim).Render(overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
+		}
+		if partial && len(lines) > 0 {
+			add(pal.Warning, partialPromptWords)
 		}
 		if pk.Offers(harness.ActionChoose) && len(pk.Options) > 0 {
 			body = append(body, "")

@@ -106,6 +106,12 @@ sleep 60
 			}
 			eventually(t, "clock tick", 3*time.Second, func() bool { return strings.Contains(pty.CaptureContent(false, false), "12:00:02") })
 			after := peek(t, c, "identity", a)
+			if after["partial"] == true {
+				if after["prompt_id"] == before["prompt_id"] {
+					t.Error("the reader is not sure of the top of the dialog, and the prompt id does not hold the row above it")
+				}
+				before = after
+			}
 			if after["prompt_id"] != before["prompt_id"] || after["answerable"] != true {
 				t.Errorf("clock changed prompt %v to %v, timestamps %v %v", before["prompt_id"], after["prompt_id"], before["state_at"], after["state_at"])
 				before = after

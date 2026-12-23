@@ -1,0 +1,36 @@
+❯ question
+
+● Creating a sample file
+  ⎿  $ touch one.txt
+     Bash command
+     : Run build check
+     ─────────────────────────────────────────────
+     ─────────────────────────────────────────────
+     ──────────
+     Would you like to run the following command?…
+
+──────────────────────────────────────────────────
+ Bash command
+ Create a sample file
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ touch one.txt
+ │ Bash command
+ │ : Run build check
+ │ ──────────────────────────────────────────────
+ │ ──────────────────────────────────────────────
+ │ ────────
+ │ Would you like to run the following command?
+ │
+ │ $ touch two.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ This command can't be checked before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode
+      handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
@@ -79,29 +81,176 @@ func gooseDialogStart(rows []string) (int, bool) {
 	return 0, false
 }
 
-func dialogStart(id string, rows []string, first int) (int, bool) {
+type dialogEdge struct {
+	start int
+	found bool
+	whole bool
+}
+
+func wholeEdge(start int) dialogEdge { return dialogEdge{start: start, found: true, whole: true} }
+
+func ruleAtMargin(line string) bool {
+	return strings.HasPrefix(line, "───") && strings.Trim(line, "─ ") == ""
+}
+
+func boxTop(rows []string, from int) (int, bool) {
+	if from < 0 || from >= len(rows) {
+		return 0, false
+	}
+	side := func(line string) (int, rune) {
+		for i, r := range []rune(line) {
+			if r != ' ' {
+				return i, r
+			}
+		}
+		return -1, 0
+	}
+	col, r := side(rows[from])
+	if r != '│' {
+		return 0, false
+	}
+	for i := from - 1; i >= 0; i-- {
+		at, r := side(rows[i])
+		if at != col {
+			return 0, false
+		}
+		switch r {
+		case '│':
+		case '╭', '┌':
+			return i, true
+		default:
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+const barDialogRows = 14
+
+func barDialog(rows, screen []string) dialogEdge {
+	barred := func(line string) bool { return strings.HasPrefix(strings.TrimSpace(line), "┃") }
+	last := func(lines []string) int {
+		for i, line := range slices.Backward(lines) {
+			if barred(line) {
+				return i
+			}
+		}
+		return -1
+	}
+	end, bottom := last(rows), last(screen)
+	if end < 0 || bottom < 0 {
+		return dialogEdge{}
+	}
+	top := bottom
+	for top > 0 && barred(screen[top-1]) {
+		top--
+	}
+	n := bottom - top + 1
+	return dialogEdge{start: max(end-n+1, 0), found: true, whole: n < barDialogRows}
+}
+
+var antigravityHeadings = []string{"Command", "Pending edit", "Create file", "File access", "Question"}
+
+func antigravityEdge(rows, screen []string) dialogEdge {
+	at, n := 0, 0
+	for i := len(rows) - 2; i >= 0; i-- {
+		if slices.Contains(antigravityHeadings, rows[i]) && ruleAtMargin(rows[i+1]) {
+			at = i
+			n++
+		}
+	}
+	if n == 0 {
+		return dialogEdge{}
+	}
+	edge := dialogEdge{start: at, found: true}
+	for i := 1; i+1 < len(screen); i++ {
+		if n == 1 && strings.TrimRight(screen[i], " \t") == rows[at] && ruleAtMargin(screen[i+1]) {
+			above := ansi.StringWidth(strings.TrimRight(screen[i-1], " \t"))
+			edge.whole = above == 0 || above+1+len(rows[at]) <= ansi.StringWidth(strings.TrimSpace(screen[i+1]))
+		}
+	}
+	return edge
+}
+
+func headingEdge(id string, rows []string) (edge dialogEdge, n int) {
+	heading := 0
+	for i, line := range rows {
+		s := strings.TrimSpace(line)
+		if id != "claude-code" {
+			s = strings.TrimLeft(s, "│ ")
+		}
+		s = strings.ToLower(s)
+		at := slices.IndexFunc(dialogHeadings[id], func(h string) bool { return strings.HasPrefix(s, strings.ToLower(h)) })
+		if at < 0 {
+			continue
+		}
+		if edge.found {
+			if at == heading {
+				n++
+			}
+			continue
+		}
+		heading, n = at, 1
+		switch {
+		case i >= 2 && id == "codex" && strings.TrimSpace(rows[i-2]) == "Folder access":
+			i -= 2
+		case i >= 1 && id == "codex" && strings.HasPrefix(strings.TrimSpace(rows[i-1]), "> You are in "):
+			i--
+		}
+		edge = dialogEdge{start: i, found: true}
+	}
+	return edge, n
+}
+
+func findDialog(id string, rows []string, first int, screen []string) dialogEdge {
 	end := len(rows)
 	if first >= 0 {
 		end = first
 	}
-	if id == "goose" {
-		return gooseDialogStart(rows)
+	last := end - 1
+	if first >= 0 {
+		last = first
 	}
-	if id == "kilo" || id == "opencode" {
-		for i, line := range slices.Backward(rows) {
-			if strings.HasPrefix(strings.TrimSpace(line), "┃") {
-				for i > 0 && strings.HasPrefix(strings.TrimSpace(rows[i-1]), "┃") {
-					i--
+	if top, ok := boxTop(rows, last); ok {
+		return wholeEdge(top)
+	}
+	switch id {
+	case "claude-code", "pi", "letta":
+		above := end
+		if id == "pi" {
+			for i, line := range slices.Backward(rows) {
+				if strings.HasPrefix(line, " → ") {
+					above = i
+					break
 				}
-				return i, true
 			}
 		}
-	}
-	if id == "crush" && len(rows) >= 3 && strings.Contains(rows[len(rows)-1], "y yes") {
-		return len(rows) - 3, true
-	}
-	if id == "vibe" && first > 0 && strings.HasSuffix(strings.TrimSpace(rows[first-1]), "?") {
-		return first - 1, true
+		for i := above - 2; i >= 0; i-- {
+			if !ruleAtMargin(rows[i]) {
+				continue
+			}
+			if id == "letta" && !strings.HasPrefix(strings.TrimSpace(rows[i+1]), "Run this command?") {
+				break
+			}
+			return wholeEdge(i + 1)
+		}
+	case "goose":
+		start, ok := gooseDialogStart(rows)
+		return dialogEdge{start: start, found: ok}
+	case "kilo", "opencode":
+		return barDialog(rows, screen)
+	case "antigravity":
+		if edge := antigravityEdge(rows, screen); edge.found {
+			return edge
+		}
+	case "crush":
+		if len(rows) >= 3 && strings.Contains(rows[len(rows)-1], "y yes") {
+			return dialogEdge{start: len(rows) - 3, found: true}
+		}
+	case "vibe":
+		if first > 0 && strings.HasSuffix(strings.TrimSpace(rows[first-1]), "?") {
+			return dialogEdge{start: first - 1, found: true}
+		}
 	}
 	if id == "pi" || id == "cline" {
 		for i, line := range slices.Backward(rows) {
@@ -109,49 +258,40 @@ func dialogStart(id string, rows []string, first int) (int, bool) {
 				for i > 0 && strings.HasPrefix(rows[i-1], "   ") {
 					i--
 				}
-				return max(0, i-1), true
+				return dialogEdge{start: max(0, i-1), found: true}
 			}
 		}
 	}
-	for i, line := range slices.Backward(rows[:end]) {
-		s := strings.TrimSpace(line)
-		if (id == "kimi" || id == "hermes" || id == "copilot" || id == "gemini-cli" || id == "qwen") && (strings.HasPrefix(s, "╭") || strings.HasPrefix(s, "┌")) {
-			return i, true
-		}
-		if strings.HasPrefix(s, "───") {
-			if id == "antigravity" && i > 0 && slices.Contains([]string{"Command", "Pending edit", "Create file", "File access", "Question"}, strings.TrimSpace(rows[i-1])) {
-				return i - 1, true
-			}
-			if id == "claude-code" && i+1 < end {
-				return i + 1, true
-			}
-		}
-		s = strings.TrimLeft(s, "│ ")
-		for _, heading := range dialogHeadings[id] {
-			if !strings.HasPrefix(strings.ToLower(s), strings.ToLower(heading)) {
-				continue
-			}
-			if i >= 2 && (id == "antigravity" && strings.TrimSpace(rows[i-2]) == "Accessing workspace:" || id == "codex" && strings.TrimSpace(rows[i-2]) == "Folder access") {
-				return i - 2, true
-			}
-			if id == "codex" && i > 0 && strings.HasPrefix(strings.TrimSpace(rows[i-1]), "> You are in ") {
-				return i - 1, true
-			}
-			if id == "gemini-cli" || id == "qwen" {
-				for j := i - 1; j >= 0; j-- {
-					prev := strings.TrimSpace(rows[j])
-					if strings.HasPrefix(prev, "╭") || strings.HasPrefix(prev, "Shell Command Execution") || strings.HasPrefix(strings.TrimLeft(prev, "│ "), "?  Shell ") {
-						return j, true
-					}
-					if !strings.HasPrefix(prev, "│") && !strings.HasPrefix(rows[j], "  ") {
-						break
-					}
-				}
-			}
-			return i, true
+	edge, n := headingEdge(id, rows[:end])
+	edge.whole = n == 1 && (id == "antigravity" || id == "codex" && !strings.Contains(rows[edge.start], "make the following edits"))
+	return edge
+}
+
+var clippedText = lazyre.New(`(?i)(?:…|\.\.\.).*\b[0-9]+ (?:more )?(?:lines?|rows?|chars|characters)\b|\b[0-9]+ (?:more )?(?:lines?|rows?) (?:hidden|omitted|truncated|not shown)|\^[a-z] view all|ctrl\+[a-z] to (?:expand|view|show)|…$`)
+
+var scrolledText = lazyre.New(`(?i)[↑↓] *[0-9]+ more|show more lines|[↑↓→←] scroll`)
+
+func clippedDialog(rows []string, first int) bool {
+	for i, line := range rows {
+		s := strings.TrimRight(strings.TrimSpace(line), "│┃ ")
+		if scrolledText().MatchString(s) || (first < 0 || i < first) && clippedText().MatchString(s) {
+			return true
 		}
 	}
-	return 0, false
+	return false
+}
+
+func nestedBox(tail, inside []string) bool {
+	if len(inside) == 0 {
+		return true
+	}
+	for _, line := range tail {
+		left, _, ok := strings.Cut(line, strings.TrimSpace(inside[0]))
+		if ok && strings.Count(left, "│")+strings.Count(left, "┃") > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 func identityRows(id string, rows []string, first int) []string {

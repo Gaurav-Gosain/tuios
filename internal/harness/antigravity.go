@@ -107,10 +107,7 @@ func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 	default:
 		return
 	}
-	start := first - 1
-	for start >= 0 && strings.TrimSpace(lines[start]) != heading {
-		start--
-	}
+	start := slices.Index(lines[:first], heading)
 	if start < 0 {
 		return
 	}
@@ -174,10 +171,7 @@ func (p *Prompt) readOutsideFile(lines []string, first int, hint string, answers
 	if heading == "File access" && hint != "↑/↓ Navigate" || heading != "File access" && hint != "↑/↓ Navigate · f full diff" {
 		return
 	}
-	start := first - 3
-	for start >= 0 && strings.TrimSpace(lines[start]) != heading {
-		start--
-	}
+	start := slices.Index(lines[:first-2], heading)
 	body := start + 2
 	if start < 0 && heading == "Create file" && createdFileRow().MatchString(lines[0]) && strings.HasPrefix(strings.TrimSpace(lines[1]), "1  +") {
 		start, body = 0, 0

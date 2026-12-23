@@ -51,12 +51,16 @@ func (m *OS) clearAnswerRefusal() {
 }
 
 func (m *OS) inboxRefusalLines(it session.AttentionItem, width int) []string {
-	r := m.Inbox.approvals.refusal
-	if r.text == "" || it.RequestID == "" || r.requestID != it.RequestID {
-		return nil
+	words := partialPromptWords
+	if !m.inboxPartialPrompt(it) {
+		r := m.Inbox.approvals.refusal
+		if r.text == "" || it.RequestID == "" || r.requestID != it.RequestID {
+			return nil
+		}
+		words = r.text
 	}
 	var lines []string
-	for _, l := range wrapPlain(r.text, max(width, 8)) {
+	for _, l := range wrapPlain(words, max(width, 8)) {
 		lines = append(lines, "  "+l)
 	}
 	return lines
@@ -741,6 +745,16 @@ func (m *OS) inboxDetailExtra(it session.AttentionItem) (detail func(width int) 
 	switch {
 	case it.Kind == session.AttentionPlan && held:
 		return func(width int) []string { return m.inboxPlanDetail(it, width) }, true
+	case !held && m.inboxPartialPrompt(it):
+		return func(width int) []string {
+			var lines []string
+			for _, s := range []string{printableTitle(it.Summary), partialPromptWords} {
+				for _, l := range wrapPlain(s, max(width-2, 8)) {
+					lines = append(lines, "  "+l)
+				}
+			}
+			return lines
+		}, true
 	case it.Kind == session.AttentionApproval && held && (inboxRisky(it) || it.DenyMessage):
 		now := time.Now()
 		return func(width int) []string {

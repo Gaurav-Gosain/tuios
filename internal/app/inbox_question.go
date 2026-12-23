@@ -24,6 +24,13 @@ type InboxQuestionPeekMsg struct {
 	Err             error
 }
 
+const partialPromptWords = "This text can be incomplete. Open the pane to read all of it."
+
+func (m *OS) inboxPartialPrompt(it session.AttentionItem) bool {
+	pk := m.inboxPanePrompt(it)
+	return pk != nil && pk.Found && pk.Partial
+}
+
 func inboxAsksInPane(it session.AttentionItem) bool {
 	return inboxPeekable(it) && it.RequestID == ""
 }
@@ -78,6 +85,9 @@ func (m *OS) applyInboxQuestionPeek(msg InboxQuestionPeekMsg) tea.Cmd {
 		return nil
 	}
 	qv.peek = msg.Peek
+	if msg.Peek != nil && msg.Peek.Partial && directMenu(msg.Peek) {
+		msg.Peek.Detail = append(msg.Peek.Detail, partialPromptWords)
+	}
 	if msg.Peek != nil && msg.Peek.Found && (len(msg.Peek.Options) > 0 || len(msg.Peek.Actions) > 0) {
 		return nil
 	}

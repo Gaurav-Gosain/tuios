@@ -43,6 +43,11 @@ type Prompt struct {
 	// empty when none are there.
 	Options []Option
 
+	// Whole says that the reader found the top of the dialog, that no agent
+	// can draw a line it takes for that top, and that no text is cut. Only a
+	// person answers a prompt that is not whole.
+	Whole bool
+
 	identity []string
 	question []string
 	answers  *harness.Answers
@@ -293,40 +298,38 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 		if m.ID == "claude-code" && rl.Region == harness.RegionAfterLastRule {
 			lines = claudeForm(context, lines)
 		}
-		context = lines
+		context = regionToMargin(context, lines)
 	}
 	answers := &rl.Answers
-	bounded := false
+	bounded, whole := false, false
 	if rl.Show == harness.ShowDialog {
 		if inside, ok := r.RuleDialog(id, rule, tail); ok {
 			lines, context, bounded = inside, inside, true
+			whole = !nestedBox(tail, inside)
 		} else {
 			answers = nil
 		}
 	}
 	options, first := parseOptions(context)
+	visible, visibleFirst := context, first
 	if !bounded {
-		var start int
-		start, bounded = dialogStart(m.ID, context, first)
-		context = context[start:]
-		if first >= start {
-			first -= start
+		edge := findDialog(m.ID, context, first, screen)
+		bounded, whole = edge.found, edge.whole
+		context = context[edge.start:]
+		if first >= edge.start {
+			first -= edge.start
 		} else if first >= 0 {
 			options, first = nil, -1
 		}
 	}
-	if first >= 0 {
-		start := max(first-linesAboveOptions, 0)
-		if (m.ID == "codex" || m.ID == "claude-code") && rl.Asks == harness.AsksTool {
-			for j := first - 1; j >= 0; j-- {
-				s := strings.TrimSpace(context[j])
-				if strings.HasPrefix(s, "Would you like to ") || s == "Bash command" {
-					start = j
-					break
-				}
-			}
-		}
-		if len(context)-start > len(lines) {
+	whole = whole && !clippedDialog(context, first)
+	if whole {
+		visible, visibleFirst = context, first
+	}
+	if bounded || first >= 0 && m.ID == "claude-code" {
+		lines = context
+	} else if first >= 0 {
+		if start := max(first-linesAboveOptions, 0); len(context)-start > len(lines) {
 			lines = context[start:]
 		}
 	}
@@ -335,7 +338,8 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 		msg = r.RuleMessage(id, rule)
 	}
 	p := Prompt{
-		identity:    identityRows(m.ID, context, first),
+		Whole:       whole && !strings.HasSuffix(msg, "(not all shown)"),
+		identity:    identityRows(m.ID, visible, visibleFirst),
 		Source:      PromptSourceScreen,
 		Rule:        rule,
 		Kind:        r.RuleKind(id, rule),
@@ -347,9 +351,9 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 		answers:     answers,
 	}
 	if bounded {
-		p.question = p.identity
+		p.question = identityRows(m.ID, context, first)
 		if first >= 0 {
-			p.question = p.identity[:first]
+			p.question = p.question[:first]
 		}
 	}
 	if len(options) > 9 || untrustedPrompt(screen) {
@@ -357,6 +361,23 @@ func (r *Registry) screenPrompt(id string, tail, context, screen []string) (Prom
 	}
 	p.readDialog(m.ID, context, first, screen)
 	return p, true
+}
+
+func regionToMargin(context, region []string) []string {
+	if len(region) == 0 {
+		return region
+	}
+	for end := len(context); end >= len(region); end-- {
+		start := end - len(region)
+		if !slices.Equal(context[start:end], region) {
+			continue
+		}
+		for start > 0 && !ruleAtMargin(context[start-1]) {
+			start--
+		}
+		return context[max(start-1, 0):end]
+	}
+	return region
 }
 
 func claudeForm(context, region []string) []string {

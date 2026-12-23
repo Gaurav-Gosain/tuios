@@ -217,7 +217,8 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 }
 
 // PromptPeek is the peek-prompt result as a client decodes it. The daemon
-// writes the same fields in peekResult.
+// writes the same fields in peekResult. Partial says that tuios cannot be sure
+// that Lines is all of the prompt, and only a person answers such a prompt.
 type PromptPeek struct {
 	Session    string           `json:"session"`
 	Window     string           `json:"window"`
@@ -235,6 +236,7 @@ type PromptPeek struct {
 	Message    string           `json:"message"`
 	PromptID   string           `json:"prompt_id"`
 	Lines      []string         `json:"lines"`
+	Partial    bool             `json:"partial,omitempty"`
 	Detail     []string         `json:"detail,omitempty"`
 	Options    []harness.Option `json:"options"`
 	Actions    []string         `json:"actions"`
@@ -299,6 +301,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"blocked":    w.AgentState == AgentStateNeedsInput,
 		"found":      look.found,
 		"answerable": len(actions) > 0,
+		"partial":    look.found && !look.prompt.Whole,
 		"reason":     look.reason,
 		"source":     source,
 		"rule":       rule,
@@ -413,6 +416,9 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, promptChangedError(look.window, "the prompt on the pane is not the one prompt_id names")
 	case slot.answered != "" && slot.answered == look.id:
 		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
+	}
+	if (asParent || asLead) && !look.prompt.Whole {
+		return nil, childApprovalForbidden("tuios cannot see all of the prompt in window "+shortWindowID(look.window.ID)+", so only the person answers it", "The text is cut, or the agent can write a line that looks like the top of the prompt.")
 	}
 	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)
 	if gated {

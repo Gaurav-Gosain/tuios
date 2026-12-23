@@ -15,10 +15,10 @@ import (
 const fakeAgentScript = `#!/bin/sh
 out=$2
 menu() {
-  printf '\033[2J\033[H Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
+  printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
 }
 wmenu() {
-  printf '\033[2J\033[H Create file\r\n   /etc/tuios-test-target\r\n Do you want to create tuios-test-target?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
+  printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Create file\r\n   /etc/tuios-test-target\r\n Do you want to create tuios-test-target?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
 }
 case $1 in
 mcp|mcp-deny|stuck)
@@ -51,6 +51,13 @@ approve|write)
   printf '%s' "$k" >> "$out"
   printf '\033[2J\033[Hanswered\r\n\342\217\265\342\217\265 auto mode on \302\267 esc to interrupt\r\n'
   sleep 60;;
+cut)
+  stty raw -echo
+  printf '\033[2J\033[H \342\224\202 rm -rf build\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. No, and tell Claude what to do differently (esc)\r\n \342\206\221 9 more lines\r\n tab to amend \302\267 esc to cancel\r\n'
+  k=$(dd bs=1 count=1 2>/dev/null)
+  printf '%s' "$k" >> "$out"
+  printf '\033[2J\033[Hanswered\r\n'
+  sleep 60;;
 stubborn)
   stty raw -echo
   menu
@@ -64,7 +71,7 @@ trust)
   sleep 60;;
 tool)
   stty raw -echo
-  printf '\033[2J\033[H Bash command\r\n   go test ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
+  printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Bash command\r\n   go test ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
   k=$(dd bs=1 count=1 2>/dev/null)
   printf '%s' "$k" >> "$out"
   printf '\033[2J\033[Hanswered\r\n'

@@ -33,6 +33,7 @@ type promptPeek struct {
 	Kind       string           `json:"kind"`
 	PromptID   string           `json:"prompt_id"`
 	Lines      []string         `json:"lines"`
+	Partial    bool             `json:"partial"`
 	Options    []harness.Option `json:"options"`
 	Actions    []string         `json:"actions"`
 }
@@ -85,6 +86,9 @@ func printPromptPeek(w io.Writer, raw json.RawMessage) error {
 		lines[i] = plainLine(l)
 	}
 	fmt.Fprintln(w, session.UntrustedFence(who, strings.Join(lines, "\n")))
+	if p.Partial {
+		fmt.Fprintln(w, "This text can be incomplete. Open the pane to read all of it.")
+	}
 	if len(p.Options) > 0 {
 		fmt.Fprintln(w, "Options:")
 		for _, o := range p.Options {

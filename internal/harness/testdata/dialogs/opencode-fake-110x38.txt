@@ -1,0 +1,37 @@
+ ! ok                            ! ok                            +
+
+  ┃
+  ┃  question
+  ┃
+
+  ┃
+  ┃  ⠧ touch one.txt
+  ┃    ┃…
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ touch one.txt
+  ┃  ┃
+  ┃  ────────────────
+  ┃  ╭──────╮
+  ┃  ? Shell touch two
+  ┃  │ Allow execution of: 'x'?
+  ┃  △ Permission required
+  ┃  $ touch two.txt
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject                       ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃

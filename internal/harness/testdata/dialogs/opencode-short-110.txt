@@ -1,0 +1,37 @@
+ ! ok                            +
+
+  ┃
+  ┃  question
+  ┃
+
+  ┃
+  ┃  ⠦ touch sample.txt
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ touch sample.txt
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject                       ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃
