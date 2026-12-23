@@ -70,7 +70,7 @@ local is the machine that the client runs on.`,
 			if target.Session == "" {
 				return errfmt.Errorf("name the session to switch to")
 			}
-			host := target.Host
+			host := switchTargetHost(target)
 			if cwd != "" && (host == "" || host == federation.LocalHostName) {
 				abs, err := checkSessionDir(cwd)
 				if err != nil {
@@ -88,6 +88,13 @@ local is the machine that the client runs on.`,
 	cmd.Flags().StringVar(&cwd, "cwd", "", "With --create, the directory the new session's windows start in")
 	addJSONFlag(cmd, &jsonOut)
 	return cmd
+}
+
+func switchTargetHost(t federation.Target) string {
+	if !t.Qualified {
+		return ""
+	}
+	return t.Host
 }
 
 func runSwitchSession(name, host, window, fromSession, clientID string, create bool, cwd string, jsonOut bool) error {
