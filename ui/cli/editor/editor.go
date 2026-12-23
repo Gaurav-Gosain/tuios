@@ -51,6 +51,9 @@ type Options struct {
 	// picked, or a program that they typed. The host can then run it in the
 	// finished app without a question.
 	Allow func(cmd string)
+	// Helper is an assistant that changes the page as the person asks for it.
+	// Nil hides that line.
+	Helper *Helper
 	// Theme is ThemeNight, ThemeDay or ThemeOwn. Empty takes night or day
 	// from the background of the terminal.
 	Theme string
@@ -163,6 +166,7 @@ type Editor struct {
 	page   *cell.Buffer
 
 	clock func() time.Time
+	wish  wish
 
 	lost     map[string]string
 	looked   string
@@ -327,6 +331,12 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 		e.checkSide()
 	case ui.PasteEvent:
 		switch {
+		case e.wish.look:
+			e.note = decideNow
+		case e.wish.on && e.hasWish():
+			if e.wish.stop == nil {
+				e.wish.f.insert(ev.Text)
+			}
 		case e.typing != nil:
 			e.typing.f.insert(ev.Text)
 			e.typed()
@@ -384,6 +394,7 @@ func (e *Editor) hush() {
 func (e *Editor) key(ev ui.Event) {
 	e.hush()
 	if ev.Is("ctrl+c", "ctrl+q") {
+		e.dropWish()
 		if e.typing != nil {
 			e.endTyping(e.typing.bad == "")
 		}
@@ -393,6 +404,9 @@ func (e *Editor) key(ev ui.Event) {
 	}
 	if ev.Is("f2") {
 		e.nextTheme()
+		return
+	}
+	if e.typing == nil && e.wishKey(ev) {
 		return
 	}
 	if ev.Is("ctrl+v", "super+v") && e.mode == building {
@@ -464,6 +478,8 @@ func (e *Editor) startKey(ev ui.Event) {
 }
 
 func (e *Editor) try(on bool) {
+	e.dropWish()
+	e.wish.on = false
 	e.closeSide()
 	e.mode, e.menu, e.drag, e.press = building, nil, nil, nil
 	if on {
@@ -782,6 +798,19 @@ func (e *Editor) mouse(m ui.Mouse) {
 	}
 	if t != nil && t.tile >= 0 {
 		e.hot = t.tile
+	}
+	if e.wish.look && (t == nil || t.id != "wish") {
+		if m.Action == ui.Press {
+			e.note = decideNow
+		}
+		return
+	}
+	if m.Action == ui.Press && t != nil && t.id == "wish" && m.Button == ui.Left {
+		t.do()
+		return
+	}
+	if m.Action == ui.Press {
+		e.wish.on = false
 	}
 	if e.typing != nil && e.typeMouse(m) {
 		return
@@ -1148,6 +1177,9 @@ func (e *Editor) render(w, h int) *cell.Buffer {
 }
 
 func (e *Editor) wait() (time.Duration, bool) {
+	if e.wish.stop != nil {
+		return time.Second, true
+	}
 	if e.mode != trying || e.surf == nil {
 		return 0, false
 	}

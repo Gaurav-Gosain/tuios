@@ -7430,7 +7430,7 @@ surface, so it stays when you detach and comes back when you attach.
 
 **Usage:**
 ```bash
-tuios tml edit [FILE] [--theme night|day|own]
+tuios tml edit [FILE] [--theme night|day|own] [--helper claude|codex|agy|none]
 tuios tml run FILE [--no-commands | --allow-commands] [--events]
 tuios tml build FILE -o NAME [--os OS] [--arch ARCH] [--runner PATH]
 tuios tml export FILE --go DIR
@@ -7536,6 +7536,13 @@ then makes a new file and never replaces an old one. It never runs the commands
 of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
 with this id as an app, with a line around each card. An older tuios opens the
 file too, in the plain card style. `--theme` sets the colors of the editor.
+
+The line at the bottom of `tml edit` takes a request in your own words, such as
+"make the bars green". It uses Claude Code, Codex or Antigravity, when one of them
+is on this computer. You see the change first. **Keep it** saves it as one undo
+step. The assistant gets the page and its numbers. It gets no tools and no file
+names of your data. Its answer cannot add a program, a file or a web address.
+`--helper` chooses `claude`, `codex` or `agy`. `--helper none` hides the line.
 
 `tuios capture-pane` on a TML window prints the surface as drawn, at the
 window's size, with its state and the view of the client that last reported

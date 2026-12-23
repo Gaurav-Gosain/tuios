@@ -21,6 +21,10 @@ editor starts it to check that it works. It can also write a copy for a friend
 who uses Windows, a Mac or Linux. The first time, it downloads one file from the
 tuios release and checks its checksum.
 
+The line at the bottom takes a request in your own words. It uses Claude Code,
+Codex or Antigravity, when one of them is on this computer. You see the change
+first. Use --helper to choose one, or --helper none to hide the line.
+
 Building and Try it never run the commands of a file. The finished app asks you
 before it runs a command.`,
 		Example: `  tuios tml edit

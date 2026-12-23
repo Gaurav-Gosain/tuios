@@ -203,6 +203,14 @@ func (d *Doc) Replace(pointer, part string) error {
 	return d.apply(splice{from, d.end(n), reindent(text, "", d.indent(from), hasLiteralLines(text, p))})
 }
 
+// Rewrite puts src in the place of the whole document, as one step.
+func (d *Doc) Rewrite(src []byte) error {
+	if tml.IsJSON(src) {
+		return ErrJSON
+	}
+	return d.apply(splice{0, len(d.src), src})
+}
+
 // Inner returns the text between the tags of a part, as the author wrote it.
 func (d *Doc) Inner(pointer string) (string, error) {
 	n, err := d.part(pointer)

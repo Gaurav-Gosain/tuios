@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -30,6 +31,7 @@ func runEdit(args []string, sio IO) int {
 			"The editor never runs the commands of a file.\n\n"+
 			"Press ctrl+c to leave.", sio)
 	theme := fs.String("theme", "", "the colours: night, day or own (default: night or day, from your terminal)")
+	helper := fs.String("helper", "", "who changes the page when you ask in words: "+strings.Join(helperNames(), ", ")+" (default: the first one on this computer)")
 	if code, ok := fs.parse(args); !ok {
 		return code
 	}
@@ -43,6 +45,15 @@ func runEdit(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s edit: give one TML file. Run %s edit --help for the flags.\n", sio.prog, sio.prog)
 		return Usage
 	}
+	if *helper != "" && !slices.Contains(helperNames(), *helper) {
+		fmt.Fprintf(sio.Err, "%s edit: --helper must be one of these: %s.\n", sio.prog, strings.Join(helperNames(), ", "))
+		return Usage
+	}
+	who, err := findHelper(*helper)
+	if err != nil {
+		fmt.Fprintf(sio.Err, "%s edit: %v. Install it, or use --helper none.\n", sio.prog, err)
+		return Usage
+	}
 	save := &appFile{path: fs.Arg(0)}
 	src, err := save.open()
 	if err != nil {
@@ -50,7 +61,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var host atomic.Pointer[term.Host]
-	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Theme: *theme,
+	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Theme: *theme, Helper: who,
 		Allow:   func(cmd string) { allowCommand(save.path, cmd) },
 		Command: func() string { return startWith(sio.prog, "run", save.path) },
 		Wake: func() {

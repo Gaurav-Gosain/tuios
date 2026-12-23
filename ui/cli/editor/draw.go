@@ -16,12 +16,13 @@ type geometry struct {
 	pad            int
 	top, hint      int
 	list, pane     cell.Rect
+	ask            cell.Rect
 	tiles          bool
 	tileCols, step int
 	cols           int
 }
 
-func layout(w, h int, trying, panel bool) geometry {
+func layout(w, h int, trying, panel, ask bool) geometry {
 	g := geometry{w: w, h: h, pad: 2, top: 1, hint: h - 2, tileCols: 1, step: 1, cols: 3}
 	y, bottom := 3, h-3
 	if h < 30 || w < 90 {
@@ -30,6 +31,17 @@ func layout(w, h int, trying, panel bool) geometry {
 		if h >= 24 {
 			y, bottom = 2, h-2
 		}
+	}
+	if ask {
+		at, high := g.hint-1, 1
+		if g.pad == 2 {
+			at--
+		}
+		if h >= 46 {
+			at, high = at-2, 3
+		}
+		bottom = min(bottom, at)
+		g.ask = cell.Rect{X: g.pad, Y: at, W: w - 2*g.pad, H: high}
 	}
 	listW := 18
 	g.tiles = w >= 120 && bottom-y >= 37
@@ -78,7 +90,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 		p.center(0, f.Buf.H/2, f.Buf.W, "Make this window bigger", h.ink, true)
 		return
 	}
-	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying, e.side != nil)
+	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying, e.side != nil, e.hasWish())
 	if e.mode == starting {
 		e.drawStart()
 		return
@@ -90,6 +102,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 		m.drawPane()
 		e.drawHints()
 		e.drawSide()
+		e.drawWish()
 		return
 	}
 	if e.geo.list.W > 0 && e.side == nil {
@@ -119,6 +132,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 			w.drawGrown()
 		}
 		e.drawSide()
+	}
+	if e.hasWish() {
+		e.drawWish()
 	}
 	if e.menu != nil {
 		e.drawMenu()
@@ -711,6 +727,8 @@ func (e *Editor) drawHints() {
 			e.command(cmd, x, g.hint)
 			return
 		}
+	case e.wish.look, e.hasWish() && (e.wish.on || e.wish.stop != nil && e.sel == "" && e.side == nil):
+		keys = e.wishHints()
 	case e.drag != nil && e.drag.keys:
 		keys = []string{"Arrows", "to choose a place", "Enter", "to put it there", "Esc", "to stop"}
 	case e.drag != nil && e.drag.stick:
