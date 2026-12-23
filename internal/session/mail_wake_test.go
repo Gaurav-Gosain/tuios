@@ -99,3 +99,19 @@ func TestAnUntypedWakeGivesItsNoticeBack(t *testing.T) {
 		t.Fatalf("the notice mark is %d after the wake was not typed, want 3", got)
 	}
 }
+
+// TestAWakeWithNoBoxToReadLeavesTheNoticeToTheHook: the daemon tries to type
+// the wake, and the proof of the empty prompt box refuses it. The try gives the
+// notice back, so the hook still announces the mail.
+func TestAWakeWithNoBoxToReadLeavesTheNoticeToTheHook(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", "printf '\\033[?2004h'\n"+proofReadLine)
+	p.mail("first")
+	eventually(t, "the lead is told", 5*time.Second, p.toldLead(mailHeldBox))
+	c := dialVerb(t, p.d.manager.SocketPath())
+	if got := hookNotice(t, c, p.window); !strings.Contains(got, "1 unread tuios message") {
+		t.Fatalf("after a try that typed nothing the hook announced %q, want the unread mail", got)
+	}
+	if got := p.received(); got != "" {
+		t.Fatalf("the agent took %q", got)
+	}
+}
