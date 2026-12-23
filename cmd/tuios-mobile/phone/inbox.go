@@ -167,8 +167,15 @@ func (a *App) noMachines(c *ui.Context, s *Style) {
 
 func (a *App) allClear(c *ui.Context, s *Style) {
 	ui.Column(c).Padding(48, 0, 8, 0).Gap(8).Children(func() {
-		s.Txt(c, "Nothing needs you.", fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
-		s.Txt(c, "New questions from your agents show here.", s.Type.RowLine, s.Text2).Wrap()
+		title, hint := "Nothing needs you.", "New questions from your agents show here."
+		for _, m := range a.snap.Machines {
+			if !m.Up() && (a.filter == "" || a.filter == m.Name) {
+				title, hint = "The Inbox may be incomplete.", "Open Machines to check the connection."
+				break
+			}
+		}
+		s.Txt(c, title, fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
+		s.Txt(c, hint, s.Type.RowLine, s.Text2).Wrap()
 	})
 }
 

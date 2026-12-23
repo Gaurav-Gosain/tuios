@@ -226,3 +226,16 @@ func TestTabletDetailMatchesTheTab(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineInboxDoesNotClaimAllClear(t *testing.T) {
+	b := &pairBackend{list: []Machine{{Name: "studio", Status: dc.TransportStatus{State: dc.TransportDown}}, {Name: "field", Status: dc.TransportStatus{State: dc.TransportUp}}}}
+	a := New(b, Hooks{}, Settings{})
+	tt := ui.NewTester(a.View, 390, 844)
+	for _, filter := range []string{"", "studio", "field"} {
+		a.filter = filter
+		frames(tt)
+		if tt.HasText("Nothing needs you.") != (filter == "field") || tt.HasText("Open Machines to check the connection.") != (filter != "field") {
+			t.Fatal(filter, tt.Texts())
+		}
+	}
+}
