@@ -476,3 +476,154 @@ func TestBOMPreservedAndStrippedFromInsert(t *testing.T) {
 		}
 	})
 }
+
+func TestMultilineAttributes(t *testing.T) {
+	t.Run("multiline attribute value is not corrupted by reindent", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <card title=\"Hello\n    world\"/>\n    <card title=\"Dst\"/>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		wantTitle := d.Root().At("/children/0/children/0").AttrString("title")
+
+		at, err := d.Wrap("/children/0/children/0", "col")
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotTitle := d.Root().At(at + "/children/0").AttrString("title")
+		if gotTitle != wantTitle {
+			t.Fatalf("wrap corrupted multiline attr value: got %q, want %q\nsrc:\n%s", gotTitle, wantTitle, d.Source())
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo failed")
+		}
+
+		at, err = d.Move("/children/0/children/0", "/children/0/children/1", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotTitle = d.Root().At(at).AttrString("title")
+		if gotTitle != wantTitle {
+			t.Fatalf("move corrupted multiline attr value: got %q, want %q\nsrc:\n%s", gotTitle, wantTitle, d.Source())
+		}
+	})
+
+	t.Run("attributes over many lines keep layout on set and unset", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <card\n      title=\"Shop\"\n      pad=\"1\"\n      id=\"c1\"\n    >\n      <text>Hi</text>\n    </card>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		if err := d.Set("/children/0/children/0", "pad", "3"); err != nil {
+			t.Fatal(err)
+		}
+		wantSet := strings.Replace(src, `pad="1"`, `pad="3"`, 1)
+		if got := string(d.Source()); got != wantSet {
+			t.Fatalf("set got:\n%s\nwant:\n%s", got, wantSet)
+		}
+		if err := d.Unset("/children/0/children/0", "pad"); err != nil {
+			t.Fatal(err)
+		}
+		wantUnset := strings.Replace(src, "\n      pad=\"1\"", "", 1)
+		if got := string(d.Source()); got != wantUnset {
+			t.Fatalf("unset got:\n%s\nwant:\n%s", got, wantUnset)
+		}
+	})
+}
+
+func TestRawTextParts(t *testing.T) {
+	src := "<tml version=\"1\">\n  <col>\n    <code lang=\"go\">\n\tfmt.Println(\"hi\")\n</code>\n    <markdown>\n# Title\n\n> quote\n</markdown>\n    <mermaid>\ngraph LR\n  A --> B\n</mermaid>\n    <card title=\"Box\"/>\n  </col>\n</tml>\n"
+
+	t.Run("SetText keeps raw lines tabs quotes and arrows verbatim", func(t *testing.T) {
+		d := open(t, src)
+		codeBody := "\nfunc f(a, b int) bool {\n\treturn a < b && b > 0\n}\n"
+		if err := d.SetText("/children/0/children/0", codeBody); err != nil {
+			t.Fatal(err)
+		}
+		wantCode := "\nfunc f(a, b int) bool {\n\treturn a &lt; b &amp;&amp; b > 0\n}\n"
+		want := strings.Replace(src, "\n\tfmt.Println(\"hi\")\n", wantCode, 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("code SetText got:\n%s\nwant:\n%s", got, want)
+		}
+		if got := d.Root().At("/children/0/children/0").Children[0].Text; got != codeBody {
+			t.Fatalf("parsed code text %q, want %q", got, codeBody)
+		}
+
+		mermaidBody := "\ngraph TD\n  A --> B\n  B --> C\n"
+		if err := d.SetText("/children/0/children/2", mermaidBody); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(d.Source()), "<mermaid>\ngraph TD\n  A --> B\n  B --> C\n</mermaid>") {
+			t.Fatalf("mermaid SetText mangled source:\n%s", d.Source())
+		}
+	})
+
+	t.Run("moving and wrapping raw parts keeps body byte-identical", func(t *testing.T) {
+		for idx, wantBody := range []string{
+			"\n\tfmt.Println(\"hi\")\n",
+			"\n# Title\n\n> quote\n",
+			"\ngraph LR\n  A --> B\n",
+		} {
+			d := open(t, src)
+			ptr := "/children/0/children/" + string(rune('0'+idx))
+			at, err := d.Move(ptr, "/children/0/children/3", 0)
+			if err != nil {
+				t.Fatalf("move %d: %v", idx, err)
+			}
+			if got := d.Root().At(at).Children[0].Text; got != wantBody {
+				t.Fatalf("move %d changed raw text: got %q, want %q", idx, got, wantBody)
+			}
+			if !strings.Contains(string(d.Source()), wantBody) {
+				t.Fatalf("move %d changed raw source bytes:\n%s", idx, d.Source())
+			}
+		}
+	})
+}
+
+func TestTextBetweenPartsAndInlineContainers(t *testing.T) {
+	t.Run("insert at end after text stays inline", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <text>Hello <b>world</b>!</text>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Insert("/children/0", 3, "<i>end</i>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/3" {
+			t.Fatalf("pointer %q, want /children/0/children/3", at)
+		}
+		want := strings.Replace(src, "!</text>", "!<i>end</i></text>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("insert into empty inline tag injects no spaces", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <text>a<b/>c</text>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Insert("/children/0/children/1", 0, "<i>x</i>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1/children/0" {
+			t.Fatalf("pointer %q", at)
+		}
+		want := strings.Replace(src, "<b/>", "<b><i>x</i></b>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+		// Must have only 1 child inside <b> (no injected whitespace text nodes).
+		if got := len(d.Root().At("/children/0/children/1").Children); got != 1 {
+			t.Fatalf("<b> has %d children, want 1", got)
+		}
+	})
+
+	t.Run("move inline tag past trailing text stays inline", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <text>Hello <b>world</b> and <i>more</i>!</text>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Move("/children/0/children/1", "/children/0", 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/3" {
+			t.Fatalf("pointer %q", at)
+		}
+		want := "<tml version=\"1\">\n  <text>Hello  and <i>more</i>!<b>world</b></text>\n</tml>\n"
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}

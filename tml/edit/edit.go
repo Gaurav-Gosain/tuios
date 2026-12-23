@@ -102,7 +102,7 @@ func (d *Doc) Insert(parent string, index int, part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s, at := d.place(p, index, text, n.Pos.Offset, "", hasLiteralLines(n))
+	s, at := d.place(p, index, text, n.Pos.Offset, "", hasLiteralLines(text, n))
 	return d.applyAt(at, s)
 }
 
@@ -143,7 +143,7 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	bound := d.boundBefore(origParent, origIdx)
 	out := d.cut(n, bound)
 	lead := d.leadIn(bound, n.Pos.Offset)
-	in, at := d.place(p, index, d.src[lead:d.end(n)], n.Pos.Offset-lead, d.indent(lead), hasLiteralLines(n))
+	in, at := d.place(p, index, d.src[lead:d.end(n)], n.Pos.Offset-lead, d.indent(lead), hasLiteralLines(d.src, n))
 	if out.from < in.from {
 		at -= out.to - out.from
 	}
@@ -180,7 +180,7 @@ func (d *Doc) Duplicate(pointer string) (string, error) {
 		return true
 	})
 	text := join(d.src[n.Pos.Offset:d.end(n)], ids)
-	s, at := d.place(p, i+1, text, 0, d.indent(n.Pos.Offset), hasLiteralLines(n))
+	s, at := d.place(p, i+1, text, 0, d.indent(n.Pos.Offset), hasLiteralLines(d.src, n))
 	return d.applyAt(at, s)
 }
 
@@ -200,7 +200,7 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 	if in := d.indent(from); d.ownLine(from) {
 		nl := d.newline()
 		step := d.indentStep(in)
-		body := reindent(d.src[from:to], in, in+step, hasLiteralLines(n))
+		body := reindent(d.src[from:to], in, in+step, hasLiteralLines(d.src, n))
 		text = slices.Concat([]byte(open+nl+in+step), body, []byte(nl+in+end))
 	}
 	return d.applyAt(from, splice{from, to, text})
@@ -253,11 +253,15 @@ func (d *Doc) SetText(pointer, text string) error {
 	if err != nil {
 		return err
 	}
+	body := escape(text)
+	if tml.ContentOf(n.Type) == tml.ContentRaw {
+		body = escapeRaw(text)
+	}
 	open, inner := d.inner(n)
 	if open {
-		return d.apply(splice{inner.from, inner.to, []byte(escape(text))})
+		return d.apply(splice{inner.from, inner.to, []byte(body)})
 	}
-	return d.apply(splice{inner.from, inner.to, []byte(">" + escape(text) + "</" + n.Type + ">")})
+	return d.apply(splice{inner.from, inner.to, []byte(">" + body + "</" + n.Type + ">")})
 }
 
 func check(src []byte) (*tml.Node, error) {
@@ -411,6 +415,18 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 		return put(at, "", "", "")
 	}
 	open, inner := d.inner(p)
+	if tml.ContentOf(p.Type) == tml.ContentInline {
+		if !open {
+			s, off := put(inner.from, ">", "", "</"+p.Type+">")
+			s.to = inner.to
+			return s, off
+		}
+		at := inner.to
+		for at > inner.from && isSpace(d.src[at-1]) {
+			at--
+		}
+		return put(at, "", "", "")
+	}
 	in := d.indent(p.Pos.Offset)
 	step := d.indentStep(in)
 	if !open {
@@ -634,14 +650,28 @@ func (d *Doc) inner(n *tml.Node) (open bool, in splice) {
 	return true, splice{from: from, to: bytes.LastIndex(d.src[:end], []byte("</"))}
 }
 
-func hasLiteralLines(n *tml.Node) bool {
+func hasLiteralLines(src []byte, n *tml.Node) bool {
 	found := false
 	n.Walk(func(c *tml.Node, _ string) bool {
 		if c.IsText() && strings.Contains(c.Text, "\n") {
 			found = true
 		}
 		for _, a := range c.Attrs {
-			found = found || strings.Contains(a.Value.Text(), "\n")
+			if strings.Contains(a.Value.Text(), "\n") {
+				found = true
+				break
+			}
+			if bytes.HasPrefix(src[a.Pos.Offset:], []byte(a.Name)) {
+				i := a.Pos.Offset + len(a.Name)
+				for src[i] != '"' && src[i] != '\'' {
+					i++
+				}
+				end := i + 1 + bytes.IndexByte(src[i+1:], src[i])
+				if bytes.IndexByte(src[i+1:end], '\n') >= 0 {
+					found = true
+					break
+				}
+			}
 		}
 		return !found
 	})
@@ -663,6 +693,10 @@ func reindent(text []byte, from, to string, literal bool) []byte {
 
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "\n", "&#10;", "\t", "&#9;", "\r", "&#13;").Replace(s)
+}
+
+func escapeRaw(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", "\r", "&#13;").Replace(s)
 }
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
