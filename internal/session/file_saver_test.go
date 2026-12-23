@@ -391,3 +391,25 @@ func TestFailedSavesDoNotConfirmPauseForgetOrDiscard(t *testing.T) {
 	nonce := attachTUI(t, sp, "crew").HumanNonce()
 	mustRefuse(t, callVerb(t, client, "dismiss-attention", map[string]any{"id": item["id"], "human_nonce": nonce}), ErrVerbCommandFailed, "discard")
 }
+
+func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "crew")
+	lead := PaneRef{Window: sess.GetState().Windows[0].ID}
+	end := agentEnd{session: "crew", window: "worker", name: "worker", why: "exited"}
+	d.ends.add(lead, end, time.Now(), func() {})
+	before := d.agents.highestID()
+	if d.mailUnchanged(before) {
+		t.Fatal("an upgrade missed a pending end notice")
+	}
+	d.flushAgentEnds()
+	snapshot := d.agents.handoffState()
+	if d.mailUnchanged(before) || !d.mailUnchanged(snapshot.NextID) {
+		t.Fatal("the upgrade did not detect mail after capture")
+	}
+	adopted := newAgentBus()
+	adopted.restore(snapshot)
+	if _, ok := adopted.firstUnread("crew", lead.Window, 0); !ok {
+		t.Fatal("the new daemon missed the end notice")
+	}
+}
