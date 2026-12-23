@@ -88,7 +88,10 @@ func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd fun
 	if (it.Window == "" && outside >= askMaxOutside) || secrets >= askMaxSecrets {
 		return nil, errAskTooMany
 	}
-	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+	asked := it
+	asked.Kind = AttentionAsk
+	if !a.makeRoomLocked(&asked) {
+		a.noteFullLocked(&asked)
 		return nil, errAskTooMany
 	}
 	if a.asks == nil {

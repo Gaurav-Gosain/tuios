@@ -503,9 +503,17 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	if a.wakeOnChangeLocked(key, next) {
 		return
 	}
-	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+	if !a.makeRoomLocked(&next) {
+		a.noteFullLocked(&next)
 		return
 	}
+	a.openLocked(key, next)
+	if len(a.items) < attentionMaxItems/2 {
+		a.closeKeyLocked(attentionItemKey(&AttentionItem{Kind: AttentionErrored, Name: attentionFullName}), AttentionClosedResolved)
+	}
+}
+
+func (a *attentionStore) openLocked(key string, next AttentionItem) {
 	a.nextID++
 	a.rev++
 	next.ID = strconv.FormatUint(a.nextID, 10)
@@ -587,27 +595,108 @@ func attentionWaits(kind string) bool {
 	return false
 }
 
-func (a *attentionStore) evictOldestLocked() bool {
-	first := func(it, than *AttentionItem) bool {
-		itDone, thanDone := it.Kind == AttentionFinished, than.Kind == AttentionFinished
-		if itDone != thanDone {
-			return itDone
-		}
-		return it.Since < than.Since
+func attentionSource(it *AttentionItem) string {
+	switch {
+	case it.Rex != nil:
+		return "rex\x00" + it.Rex.Server
+	case it.Root != nil:
+		return "root\x00" + it.Root.Window
 	}
-	var victim *AttentionItem
-	for _, it := range a.items {
-		if attentionWaits(it.Kind) {
-			continue
-		}
-		if victim == nil || first(it, victim) {
-			victim = it
-		}
+	return "session\x00" + it.Session
+}
+
+func attentionNotice(it *AttentionItem) bool {
+	return it.Kind == AttentionErrored && it.Session == "" && it.Window == ""
+}
+
+func (a *attentionStore) fullLocked() bool {
+	n := len(a.items)
+	if _, ok := a.byKey[attentionItemKey(&AttentionItem{Kind: AttentionErrored, Name: attentionFullName})]; ok {
+		n--
 	}
-	if victim == nil {
+	return n >= attentionMaxItems
+}
+
+func (a *attentionStore) makeRoomLocked(next *AttentionItem) bool {
+	if !a.fullLocked() {
+		return true
+	}
+	if victim := a.crowdedLocked(false); victim != nil {
+		return a.closeLocked(victim.ID, AttentionClosedEvicted)
+	}
+	if !attentionWaits(next.Kind) {
+		return false
+	}
+	victim := a.crowdedLocked(true)
+	if victim == nil || a.waitingFromLocked(attentionSource(next))+1 >= a.waitingFromLocked(attentionSource(victim)) {
 		return false
 	}
 	return a.closeLocked(victim.ID, AttentionClosedEvicted)
+}
+
+func (a *attentionStore) waitingFromLocked(source string) int {
+	n := 0
+	for _, it := range a.items {
+		if attentionWaits(it.Kind) && attentionSource(it) == source {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *attentionStore) crowdedLocked(waiting bool) *AttentionItem {
+	type sender struct{ source, window string }
+	sources, senders := map[string]int{}, map[sender]int{}
+	for _, it := range a.items {
+		if attentionWaits(it.Kind) != waiting || attentionNotice(it) {
+			continue
+		}
+		source := attentionSource(it)
+		sources[source]++
+		senders[sender{source, it.Window}]++
+	}
+	var victim *AttentionItem
+	before := func(it, than *AttentionItem) bool {
+		s, t := attentionSource(it), attentionSource(than)
+		if n := cmp.Compare(sources[s], sources[t]); n != 0 {
+			return n > 0
+		}
+		if n := cmp.Compare(senders[sender{s, it.Window}], senders[sender{t, than.Window}]); n != 0 {
+			return n > 0
+		}
+		if done := it.Kind == AttentionFinished; done != (than.Kind == AttentionFinished) {
+			return done
+		}
+		if waiting {
+			return it.Since > than.Since
+		}
+		return it.Since < than.Since
+	}
+	for _, it := range a.items {
+		if attentionWaits(it.Kind) != waiting || attentionNotice(it) {
+			continue
+		}
+		if victim == nil || before(it, victim) {
+			victim = it
+		}
+	}
+	return victim
+}
+
+const attentionFullName = "Inbox"
+
+func (a *attentionStore) noteFullLocked(next *AttentionItem) {
+	notice := AttentionItem{
+		Kind:    AttentionErrored,
+		Name:    attentionFullName,
+		Summary: "The Inbox is full. It does not show new items. Look at the panes that need input, and dismiss old items.",
+	}
+	key := attentionItemKey(&notice)
+	if _, ok := a.byKey[key]; ok {
+		return
+	}
+	LogBasic("The Inbox holds %d items and is full. A new item is not shown: kind %s, session %s, window %s. Later ones are not logged until the notice in the Inbox closes", len(a.items), next.Kind, next.Session, shortWindowID(next.Window))
+	a.openLocked(key, notice)
 }
 
 func (a *attentionStore) openMailFromLocked(window string) int {

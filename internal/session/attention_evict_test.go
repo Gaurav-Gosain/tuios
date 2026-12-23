@@ -2,6 +2,7 @@ package session
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 )
 
@@ -36,5 +37,103 @@ func TestMailFloodKeepsPendingApprovals(t *testing.T) {
 		if it := ev.Attention; it != nil && it.Closed == AttentionClosedEvicted && attentionWaits(it.Kind) {
 			t.Errorf("an item an agent waits on closed as evicted: %s", fmt.Sprint(it.Kind))
 		}
+	}
+}
+
+func openKinds(a *attentionStore) map[string]bool {
+	kinds := map[string]bool{}
+	for _, it := range a.items {
+		kinds[it.Kind+"/"+it.Window] = true
+	}
+	return kinds
+}
+
+func quietAttentionStore() *attentionStore {
+	return newAttentionStore(func(streamEvent) {}, func() uint64 { return 0 })
+}
+
+// TestASourceThatFillsTheInboxPaysForIt: when the Inbox is full, room comes
+// from the source with the most items, so many panes of one session or one Rex
+// server cannot push out what other agents wait for or wrote.
+func TestASourceThatFillsTheInboxPaysForIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  func(a *attentionStore, i int)
+	}{
+		{"mail from many panes", func(a *attentionStore, i int) {
+			from := "pane" + strconv.Itoa(i/attentionMailPerSender)
+			a.noteMail(AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, From: from, FromLabel: from, Session: "flood", ThreadID: uint64(i + 100), Text: "hello"})
+		}},
+		{"blocks of one Rex server", func(a *attentionStore, i int) {
+			ref := &RexRunRef{Server: "far", Block: strconv.Itoa(i)}
+			a.noteRexRuns([]AttentionItem{{Kind: AttentionRexRun, Name: ref.Block, Rex: ref}}, nil, nil)
+		}},
+		{"approvals of one agent's children", func(a *attentionStore, i int) {
+			w := "child" + strconv.Itoa(i)
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.upsertLocked(AttentionItem{Kind: AttentionApproval, Session: "s" + w, Window: w, Summary: "x", Root: &PaneRef{Session: "flood", Window: "lead"}})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := quietAttentionStore()
+			put := func(it AttentionItem) {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				a.upsertLocked(it)
+			}
+			put(AttentionItem{Kind: AttentionApproval, Session: "work", Window: "agent", Summary: "approve"})
+			a.noteMail(AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, From: "other", FromLabel: "other", Session: "work", ThreadID: 1, Text: "hello"})
+			for i := range attentionMaxItems + 200 {
+				tc.add(a, i)
+			}
+			put(AttentionItem{Kind: AttentionApproval, Session: "work", Window: "late", Summary: "approve"})
+			ask, err := a.openAsk(AttentionItem{Session: "work", Window: "asks", Summary: "which?"}, true)
+			if err != nil || ask == nil {
+				t.Errorf("ASSERTION: a question of another agent was refused: %v", err)
+			}
+			kinds := openKinds(a)
+			for _, want := range []string{AttentionApproval + "/agent", AttentionApproval + "/late", AttentionAsk + "/asks"} {
+				if !kinds[want] {
+					t.Errorf("ASSERTION: %s is not in the Inbox", want)
+				}
+			}
+			if tc.name != "approvals of one agent's children" && !kinds[AttentionMail+"/other"] {
+				t.Error("ASSERTION: the unread mail of another agent left the Inbox")
+			}
+			if len(a.items) > attentionMaxItems+1 {
+				t.Errorf("ASSERTION: the Inbox holds %d items", len(a.items))
+			}
+		})
+	}
+}
+
+// TestAFullInboxSaysSo: an item that finds no room must not vanish without a
+// word, because its agent waits for an answer.
+func TestAFullInboxSaysSo(t *testing.T) {
+	a := quietAttentionStore()
+	put := func(session string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.upsertLocked(AttentionItem{Kind: AttentionApproval, Session: session, Window: "w" + session, Summary: "approve"})
+	}
+	for i := range attentionMaxItems + 50 {
+		put(strconv.Itoa(i))
+	}
+	notices := 0
+	for _, it := range a.items {
+		if attentionNotice(it) && it.Name == attentionFullName {
+			notices++
+		}
+	}
+	if notices != 1 || len(a.items) != attentionMaxItems+1 {
+		t.Fatalf("ASSERTION: %d items with %d notices, want a full Inbox and one notice", len(a.items), notices)
+	}
+	for i := range attentionMaxItems {
+		a.closeWindow(strconv.Itoa(i), "w"+strconv.Itoa(i))
+	}
+	put("again")
+	if len(a.items) != 1 {
+		t.Errorf("ASSERTION: %d items are open, want the new one and no notice", len(a.items))
 	}
 }
