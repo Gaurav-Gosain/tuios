@@ -219,9 +219,10 @@ func (b *agentBus) takeHeld(session string, id uint64) (AgentMessage, bool) {
 }
 
 type agentBus struct {
-	mu     sync.Mutex
-	boxes  map[string]*agentMailbox
-	nextID uint64
+	deliveries deliveryStore
+	mu         sync.Mutex
+	boxes      map[string]*agentMailbox
+	nextID     uint64
 
 	asks map[string]map[string]int
 

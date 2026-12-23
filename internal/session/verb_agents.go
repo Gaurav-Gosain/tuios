@@ -317,6 +317,9 @@ func (d *Daemon) verbSendAgentMessage(cs *connState, params json.RawMessage) (an
 		return nil, verr
 	}
 	p.raw = params
+	if p.DeliveryID != "" && cs != nil && cs.viaLink {
+		return d.receiveDelivery(cs, p)
+	}
 	if p.Select != "" {
 		return d.sendAgentMessageSelect(cs, p)
 	}
@@ -327,6 +330,7 @@ func (d *Daemon) verbSendAgentMessage(cs *connState, params json.RawMessage) (an
 }
 
 type sendAgentMessageParams struct {
+	DeliveryID  string      `json:"delivery_id"`
 	Session     string      `json:"session"`
 	To          string      `json:"to"`
 	From        string      `json:"from"`

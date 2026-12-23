@@ -5061,6 +5061,10 @@
         "description": "The name of the machine the sender is on, normally $TUIOS_HOST. Kept only for a send that arrived over a link, as the sender's own claim."
       },
       {
+        "name": "delivery_id",
+        "description": "The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts."
+      },
+      {
         "name": "subject",
         "description": "Optional one-line summary, at most 120 characters."
       },

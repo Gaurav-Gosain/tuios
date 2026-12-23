@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/google/uuid"
 )
 
 const (
@@ -91,7 +92,21 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 	}
 	ctx, cancel := context.WithTimeout(o.d.ctx, outboxDeliverBudget)
 	defer cancel()
-	return o.d.federation.Call(ctx, host, "send-agent-message", params)
+	raw, err := o.d.federation.Call(ctx, host, "send-agent-message", params)
+	var remote *federation.RemoteError
+	if errors.As(err, &remote) {
+		if remote.Code == ErrVerbBusy && remote.Message == deliveryPending {
+			return nil, errors.New(deliveryPending)
+		}
+		if remote.Code == ErrVerbInvalidParams && remote.Message == "verb send-agent-message has no parameter delivery_id" {
+			var fields map[string]json.RawMessage
+			if jsonx.Unmarshal(params, &fields) == nil && fields["delivery_id"] != nil {
+				delete(fields, "delivery_id")
+				return o.d.federation.Call(ctx, host, "send-agent-message", fields)
+			}
+		}
+	}
+	return raw, err
 }
 
 func (o *hostOutbox) hostUp(host string) bool {
@@ -132,7 +147,14 @@ func (o *hostOutbox) load(path string) {
 	o.mu.Lock()
 	o.path = path
 	o.nextID = max(o.nextID, f.NextID)
-	o.entries = append(o.entries, f.Entries...)
+	for _, e := range f.Entries {
+		var fields map[string]json.RawMessage
+		if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {
+			fields["delivery_id"] = mustJSON("legacy-" + strconv.FormatInt(e.QueuedAt, 10) + "-" + strconv.FormatUint(e.ID, 10))
+			e.Params = mustJSON(fields)
+		}
+		o.entries = append(o.entries, e)
+	}
 	for host, fails := range f.Failures {
 		o.failures[host] = append(o.failures[host], fails...)
 	}
@@ -328,7 +350,6 @@ func (o *hostOutbox) flush(host string) {
 
 func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
 	for i, e := range o.entries {
 		if e.ID != id {
 			continue
@@ -343,7 +364,11 @@ func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
 		}
 		break
 	}
-	o.saveLocked()
+	requested := o.saveLocked()
+	o.mu.Unlock()
+	if !requested || !o.file.savedBy(time.Now().Add(saveReplyWait)) {
+		LogError("The outbox still has an unsaved removal for message %d. Check the disk.", id)
+	}
 }
 
 func (o *hostOutbox) waitReason(host string) string {
@@ -400,6 +425,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	if err := jsonx.Unmarshal(params, &fields); err != nil {
 		return nil, newVerbError(ErrVerbInvalidParams, "params: "+err.Error())
 	}
+	fields["delivery_id"] = mustJSON(uuid.NewString())
 	delete(fields, "host")
 	delete(fields, "human_nonce")
 	if self := linkSelfName(d.hostedPaneHostName()); self != "" {

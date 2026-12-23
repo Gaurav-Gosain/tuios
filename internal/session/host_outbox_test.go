@@ -323,3 +323,32 @@ func TestQueuedMailReportsSaveResult(t *testing.T) {
 	}
 	release()
 }
+
+func TestLinkedMailReplayAcrossRestarts(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "far")
+	params := map[string]any{"session": "far", "to": "human", "from": "sender", "text": "once", "delivery_id": "one"}
+	link := dialLink(t, sp)
+	first := result(t, sendJSON(t, link, 1, params))
+	second := result(t, sendJSON(t, link, 2, params))
+	if second["message_id"] != first["message_id"] || len(readAll(t, dialVerb(t, sp), "far")) != 1 {
+		t.Fatalf("delivered twice: %v, %v", first, second)
+	}
+	d.Stop()
+	again := NewDaemon(&DaemonConfig{DisableAutoRestore: true})
+	if err := again.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer again.Stop()
+	makeSessionWithWindow(t, again, "far")
+	link = dialLink(t, sp)
+	replayed := result(t, sendJSON(t, link, 3, params))
+	if replayed["message_id"] != first["message_id"] || len(readAll(t, dialVerb(t, sp), "far")) != 0 {
+		t.Fatalf("replayed after restart: %v", replayed)
+	}
+	params["delivery_id"] = "two"
+	next := result(t, sendJSON(t, link, 4, params))
+	if next["message_id"] == first["message_id"] {
+		t.Fatal("a new message reused an old ID")
+	}
+}

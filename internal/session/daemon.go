@@ -1280,6 +1280,7 @@ func (d *Daemon) loadStores(adopted bool) {
 	}
 	d.reopenAccess()
 	d.noteHostProblems(d.configProblems())
+	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
 	d.dispatch.load(dispatchPath())
 	for _, s := range d.manager.AllSessions() {
