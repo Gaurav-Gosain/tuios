@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -271,12 +272,25 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 	tc := tls.Client(nc, cfg)
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
-		if errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) {
-			return nil, fmt.Errorf("%w: %w", ErrDialRefused, err)
-		}
-		return nil, err
+		return nil, refusedIfClosed(err)
 	}
 	return newMuxConn(tc, tc, true), nil
+}
+
+func closedByPeer(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	const wsaConnAborted, wsaConnReset = 10053, 10054
+	var no syscall.Errno
+	return runtime.GOOS == "windows" && errors.As(err, &no) && (no == wsaConnAborted || no == wsaConnReset)
+}
+
+func refusedIfClosed(err error) error {
+	if !closedByPeer(err) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrDialRefused, err)
 }
 
 // ErrDialRefused reports a server that refused or closed a new connection

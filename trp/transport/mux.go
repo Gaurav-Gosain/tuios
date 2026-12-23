@@ -44,6 +44,9 @@ const (
 const (
 	muxPingEvery = 200 * time.Millisecond
 	muxPingFloor = 5 * time.Millisecond
+
+	muxCloseGrace = 500 * time.Millisecond
+	muxBusyLinger = 250 * time.Millisecond
 )
 
 // ErrMuxProtocol reports a frame that breaks the multiplexer rules. It closes
@@ -123,6 +126,7 @@ type muxConn struct {
 
 	ticket   *ticket
 	admitted atomic.Bool
+	heard    atomic.Bool
 
 	pingArmed atomic.Bool
 	bulkWrote atomic.Bool
@@ -286,6 +290,9 @@ func (m *muxConn) err() error {
 
 func (m *muxConn) shutdown(cause error) {
 	m.once.Do(func() {
+		if m.client && !m.heard.Load() {
+			cause = refusedIfClosed(cause)
+		}
 		m.mu.Lock()
 		m.closeErr = cause
 		streams := make([]*muxStream, 0, len(m.streams))
@@ -319,6 +326,17 @@ func (m *muxConn) CloseWithError(code uint64, msg string) error {
 	return nil
 }
 
+func (m *muxConn) closeBusy() {
+	_ = m.nc.SetWriteDeadline(time.Now().Add(time.Second))
+	if m.writeFrame(true, muxClose, 0, append(binary.BigEndian.AppendUint64(nil, CodeBusy), busyReason...)) == nil {
+		select {
+		case <-m.done:
+		case <-time.After(muxBusyLinger):
+		}
+	}
+	m.shutdown(&CloseError{Code: CodeBusy, Reason: busyReason})
+}
+
 func (m *muxConn) writeFrame(urgent bool, t muxType, id uint32, payload []byte) error {
 	b := appendMuxFrame(make([]byte, 0, muxHeaderSize+len(payload)), t, id, payload)
 	return m.writeRaw(urgent, b)
@@ -333,8 +351,14 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) error {
 	default:
 	}
 	if _, err := m.nc.Write(b); err != nil {
+		if closedByPeer(err) {
+			select {
+			case <-m.done:
+			case <-time.After(muxCloseGrace):
+			}
+		}
 		m.shutdown(err)
-		return err
+		return m.err()
 	}
 	if b[0] == byte(muxData) {
 		m.armPing()
@@ -429,6 +453,7 @@ func (m *muxConn) readLoop() {
 			m.shutdown(err)
 			return
 		}
+		m.heard.Store(true)
 		if err := m.handle(f); err != nil {
 			m.queueControl(muxClose, 0, binary.BigEndian.AppendUint64(nil, 1))
 			m.shutdown(err)

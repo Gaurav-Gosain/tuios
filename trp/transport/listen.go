@@ -220,7 +220,7 @@ func (l *Listener) acceptTCP() {
 			m := newMuxConn(tc, tc, false)
 			m.ticket = t
 			t.releaseOnClose(m.ctx)
-			shut := func() { _ = m.CloseWithError(CodeBusy, busyReason) }
+			shut := m.closeBusy
 			if !t.onEvict(shut) {
 				shut()
 				return
