@@ -173,3 +173,29 @@ func TestPortWatchDetectsOpenedAndClosedPortPromptly(t *testing.T) {
 		t.Fatal("expected portWatch to disarm again after port closed and pane settled")
 	}
 }
+
+func TestPortWatchDiscardsReplacedPaneScan(t *testing.T) {
+	s, ids := fakePortSession(2)
+	clk := &fakePortClock{now: time.Unix(1_700_000_000, 0)}
+	var events []PortSeenPayload
+	w := &portWatch{
+		clock: clk.clock, after: clk.after,
+		busyCheck:   func(*portPane) bool { return false },
+		fingerprint: func() (uint64, bool) { return 1, true },
+		publish:     func(ev PortSeenPayload) { events = append(events, ev) },
+	}
+	defer w.stop()
+	w.scanLocal = func(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+		if _, old := roots[10000]; old {
+			w.poke(s, ids[0], "p-01", portWatchHintDelay)
+			return roots, []listenHit{{pid: 10000, port: 8080}}
+		}
+		return roots, []listenHit{{pid: 10001, port: 8081}}
+	}
+	w.poke(s, ids[0], "p-00", 0)
+	clk.fireNext()
+	clk.fireNext()
+	if len(events) != 1 || events[0].Port != 8081 {
+		t.Fatalf("the replacement pane received stale ports %v", events)
+	}
+}

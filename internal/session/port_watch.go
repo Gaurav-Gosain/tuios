@@ -15,17 +15,17 @@ import (
 )
 
 const (
-	portWatchHintDelay    = 300 * time.Millisecond
-	portWatchStartDelay   = 1500 * time.Millisecond
-	portWatchCoalesce     = 50 * time.Millisecond
-	portWatchLocalEvery   = 5 * time.Second
-	portWatchQuietEvery   = 60 * time.Second
-	portWatchRemoteEvery  = 15 * time.Second
-	portWatchRemoteCall   = 5 * time.Second
-	portWatchQuietChecks  = 1
-	portWatchMaxPort      = 32767
-	portWatchMaxFar       = 64
-	portWatchMaxPanes     = 4096
+	portWatchHintDelay   = 300 * time.Millisecond
+	portWatchStartDelay  = 1500 * time.Millisecond
+	portWatchCoalesce    = 50 * time.Millisecond
+	portWatchLocalEvery  = 5 * time.Second
+	portWatchQuietEvery  = 60 * time.Second
+	portWatchRemoteEvery = 15 * time.Second
+	portWatchRemoteCall  = 5 * time.Second
+	portWatchQuietChecks = 1
+	portWatchMaxPort     = 32767
+	portWatchMaxFar      = 64
+	portWatchMaxPanes    = 4096
 )
 
 // PortSeenPayload is the body of MsgPortSeen: a process in a pane started or
@@ -140,7 +140,11 @@ func (w *portWatch) poke(s *Session, window, ptyID string, delay time.Duration) 
 		p = &portPane{sess: s, window: window, ptyID: ptyID, known: map[int]portOpen{}}
 		w.panes[window] = p
 	}
-	p.ptyID = ptyID
+	if p.ptyID != ptyID || p.sess != s {
+		p.removed = true
+		p = &portPane{sess: s, window: window, ptyID: ptyID, known: p.known}
+		w.panes[window] = p
+	}
 	p.sigOK = false
 	p.quietChecks = 0
 	p.every = 0
@@ -384,7 +388,7 @@ func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, 
 		w.mu.Unlock()
 		return false
 	}
-	if setSig {
+	if setSig && p.due.IsZero() {
 		p.sig, p.sigOK = sig, sigOK
 	}
 	var out []PortSeenPayload
