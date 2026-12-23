@@ -169,3 +169,59 @@ func TestLinuxGateReleaseAfterMasterReuse(t *testing.T) {
 		t.Fatal("the old gate removed the new reader's watch")
 	}
 }
+
+func TestLinuxGateReleaseWakesBlockedWaiter(t *testing.T) {
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Skip("epoll is unavailable")
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	wake, stop, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wake.Close()
+	defer stop.Close()
+	mfd, wfd := int(reader.Fd()), int(wake.Fd())
+	wait, release, err := newGateWaiter(mfd, wfd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool, 1)
+	go func() {
+		woken, err := wait(mfd, wfd)
+		done <- woken && err == nil
+	}()
+	registered := func() bool {
+		mux.mu.Lock()
+		defer mux.mu.Unlock()
+		for _, watch := range mux.slots {
+			if watch.fd == mfd {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !registered() {
+		if time.Now().After(deadline) {
+			release()
+			t.Fatal("the waiter never registered the master")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	release()
+	select {
+	case woken := <-done:
+		if !woken || registered() {
+			t.Fatal("release must stop the reader and retire its watch")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("release left the reader blocked on a quiet master")
+	}
+}

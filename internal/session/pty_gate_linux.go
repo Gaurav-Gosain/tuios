@@ -170,7 +170,9 @@ func newGateWaiter(_, wake int) (func(master, wake int) (bool, error), func(), e
 		return slot.woken.Load(), nil
 	}
 	release := func() {
+		slot.woken.Store(true)
 		mux.remove(wakeKey)
+		slot.notify()
 	}
 	return waiter, release, nil
 }
