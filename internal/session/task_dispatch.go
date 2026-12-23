@@ -169,10 +169,10 @@ func dispatchBoardKey(sessionName, project string) string {
 }
 
 func (ds *dispatchStore) load(path string) {
+	data, err := os.ReadFile(path)
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
 	ds.path = path
-	data, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}

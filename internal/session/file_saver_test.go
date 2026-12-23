@@ -308,3 +308,54 @@ func TestReductionRetryWarnsUntilSaved(t *testing.T) {
 		t.Fatalf("retry could not save: %v", res)
 	}
 }
+
+func TestUpgradeRefusesFailedAndBlockedSaves(t *testing.T) {
+	d := NewDaemon(&DaemonConfig{})
+	f := &d.dispatch.file
+	f.write = func(string, []byte) error { return errors.New("disk full") }
+	f.save("dispatch", nil)
+	f.wait()
+	if d.prepareSavedState() {
+		t.Fatal("upgrade ignored the failed write")
+	}
+	entered, release, _ := holdWrites(t, f)
+	f.save("dispatch", nil)
+	<-entered
+	began := time.Now()
+	if d.prepareSavedState() || time.Since(began) > saveReplyWait+time.Second {
+		t.Fatal("upgrade did not refuse a blocked write on time")
+	}
+	release()
+	if !d.prepareSavedState() {
+		t.Fatal("upgrade refused a completed save")
+	}
+}
+
+func TestUpgradeWaitsForConversationProducer(t *testing.T) {
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	d := NewDaemon(&DaemonConfig{})
+	entered, release := make(chan struct{}), make(chan struct{})
+	conversationAddHook = func() { close(entered); <-release }
+	defer func() { conversationAddHook = nil }()
+	d.conversations.addLater(Conversation{Harness: "example", ID: "abc", EndedAt: 2})
+	<-entered
+	done := make(chan bool, 1)
+	go func() { done <- d.waitSaves() }()
+	select {
+	case <-done:
+		close(release)
+		t.Fatal("upgrade missed the pending producer")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	if !<-done {
+		t.Fatal("the conversation did not reach disk")
+	}
+	conversationAddHook = nil
+	d.conversations.add(Conversation{Harness: "example", ID: "abc", EndedAt: 1})
+	d.waitSaves()
+	var log conversationLog
+	if got, ok := log.find("example", "abc"); !ok || got.EndedAt != 2 {
+		t.Fatalf("older conversation replaced the newer one: %+v", got)
+	}
+}

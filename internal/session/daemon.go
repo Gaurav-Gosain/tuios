@@ -1483,8 +1483,8 @@ func (d *Daemon) shutdown() error {
 
 		d.releaseKeeper()
 
-		d.attention.saveNowAndFreeze()
-		d.reviewNotes.saveNowAndFreeze()
+		d.attention.submit(true)
+		d.reviewNotes.submit(true)
 
 		if d.listener != nil {
 			_ = d.listener.Close()
@@ -1525,12 +1525,13 @@ func (d *Daemon) shutdown() error {
 		}
 
 		d.clientsMu.Lock()
-		for _, cs := range d.clients {
+		clients := d.clients
+		d.clients = make(map[string]*connState)
+		d.clientsMu.Unlock()
+		for _, cs := range clients {
 			cs.closeDone()
 			_ = cs.conn.Close()
 		}
-		d.clients = make(map[string]*connState)
-		d.clientsMu.Unlock()
 
 		d.wgMu.Lock()
 		d.wgClosed = true
@@ -1548,11 +1549,12 @@ func (d *Daemon) shutdown() error {
 		case <-time.After(5 * time.Second):
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
-		d.waitSaves()
-
 		d.manager.Shutdown()
 		waitPaneGraces()
 		d.conversations.close()
+		if !d.waitSaves() {
+			LogError("Some changes are not on disk. Check the daemon log before you restart.")
+		}
 
 		d.stash.sweep()
 		d.pastes.removeWritten()

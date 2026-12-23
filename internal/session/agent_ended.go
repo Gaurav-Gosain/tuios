@@ -65,6 +65,7 @@ type agentEndBatchOf struct {
 }
 
 type agentEndTable struct {
+	sending  sync.Mutex
 	mu       sync.Mutex
 	starting map[string]bool
 	leads    map[PaneRef]*agentEndBatchOf
@@ -220,6 +221,8 @@ func (d *Daemon) flushAgentEnds() {
 }
 
 func (d *Daemon) tellAgentsEnded(lead PaneRef) {
+	d.ends.sending.Lock()
+	defer d.ends.sending.Unlock()
 	ends := d.ends.take(lead)
 	if len(ends) == 0 || d.ctx.Err() != nil {
 		return

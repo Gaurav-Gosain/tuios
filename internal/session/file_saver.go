@@ -44,6 +44,8 @@ func (f *fileSaver) run() {
 		f.mu.Lock()
 		if err == nil {
 			f.saved = n
+		} else if f.asked == n {
+			f.data = data
 		}
 		close(f.busy)
 		f.busy = nil
@@ -90,12 +92,33 @@ func (f *fileSaver) wait() {
 	}
 }
 
-func (d *Daemon) waitSaves() {
-	d.access.file.wait()
-	d.access.allowed.wait()
-	d.dispatch.file.wait()
-	d.conversations.file.wait()
-	d.outbox.file.wait()
+func (f *fileSaver) retry() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.busy == nil && f.saved < f.asked {
+		f.busy = make(chan struct{})
+		go f.run()
+	}
+}
+
+func (d *Daemon) waitSaves() bool {
+	deadline := time.Now().Add(saveReplyWait)
+	ok := d.conversations.addedBy(deadline)
+	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file, &d.agents.deliveries.file, &d.attention.file, &d.reviewNotes.file}
+	for _, f := range files {
+		f.retry()
+	}
+	for _, f := range files {
+		if !f.savedBy(deadline) {
+			ok = false
+		}
+	}
+	for _, f := range files {
+		f.mu.Lock()
+		ok = ok && f.saved == f.asked
+		f.mu.Unlock()
+	}
+	return ok
 }
 
 const (

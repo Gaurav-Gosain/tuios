@@ -38,7 +38,7 @@ type conversationLog struct {
 	file   fileSaver
 
 	writesMu sync.Mutex
-	writes   sync.WaitGroup
+	tail     chan struct{}
 	closed   bool
 }
 
@@ -108,6 +108,11 @@ func (l *conversationLog) add(c Conversation) {
 	defer l.mu.Unlock()
 	l.loadLocked()
 	c.cleanOptions()
+	for _, prev := range l.list {
+		if prev.Harness == c.Harness && prev.ID == c.ID && prev.EndedAt > c.EndedAt {
+			return
+		}
+	}
 	l.dropLocked(c.Harness, c.ID)
 	l.list = append(l.list, Conversation{})
 	copy(l.list[1:], l.list)
@@ -122,15 +127,36 @@ func (l *conversationLog) addLater(c Conversation) {
 	if l.closed {
 		return
 	}
-	l.writes.Go(func() { l.add(c) })
+	prev, done := l.tail, make(chan struct{})
+	l.tail = done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		l.add(c)
+	}()
 }
 
 func (l *conversationLog) close() {
 	l.writesMu.Lock()
 	l.closed = true
 	l.writesMu.Unlock()
-	l.writes.Wait()
-	l.file.wait()
+}
+
+func (l *conversationLog) addedBy(deadline time.Time) bool {
+	l.writesMu.Lock()
+	done := l.tail
+	l.writesMu.Unlock()
+	if done == nil {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-time.After(time.Until(deadline)):
+		return false
+	}
 }
 
 //go:noinline

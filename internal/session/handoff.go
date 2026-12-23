@@ -94,6 +94,7 @@ type handoffRun struct {
 	timer *time.Timer
 
 	panes         int
+	mailID        uint64
 	manifestBytes int64
 	closedRemote  []string
 	started       time.Time
@@ -192,6 +193,10 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 func (r *handoffRun) prepare() error {
 	d := r.d
 
+	if !d.outbox.pause() {
+		return errors.New("mail delivery is in progress. Try the live upgrade again after delivery")
+	}
+	r.undo = append(r.undo, d.outbox.resume)
 	d.pauseAccepting()
 	r.undo = append(r.undo, d.resumeAccepting)
 
@@ -351,6 +356,10 @@ func (r *handoffRun) prepare() error {
 		})
 	}
 
+	d.flushAgentEnds()
+	if !d.prepareSavedState() {
+		return errHandoffSave
+	}
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
 	}
@@ -426,6 +435,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Queue:        d.queue.handoffState(),
 		Buffers:      d.handoffBuffers(),
 	}
+	r.mailID = dr.Mail.NextID
 	if dr.FallbackFD >= 0 {
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
@@ -524,8 +534,6 @@ func (r *handoffRun) commit() error {
 	if r.req.holdAfterWrite > 0 {
 		time.Sleep(r.req.holdAfterWrite)
 	}
-	d.attention.saveNow()
-	d.flushAgentEnds()
 	if !r.bin.stillThere() {
 		if r.req.pinned != nil {
 			r.bin.close()
@@ -542,6 +550,12 @@ func (r *handoffRun) commit() error {
 		}
 		r.bin = bin
 	}
+	if !d.prepareSavedState() || !d.mailUnchanged(r.mailID) {
+		r.bin.close()
+		r.putBack()
+		d.handoffMu.Unlock()
+		return errHandoffSave
+	}
 	d.closeClientsForHandoff(r.bin.accepts.Version, r.bin.path)
 
 	argv := append([]string{r.bin.path}, d.handoffArgs(fdNum(r.file))...)
@@ -550,7 +564,6 @@ func (r *handoffRun) commit() error {
 	worktree.RemoveTemp(tempRemoveWait)
 	waitPaneGraces()
 	d.manager.warm.Close()
-	d.waitSaves()
 	err := execHandoff(path, argv, withOldCopies(withoutEnv(os.Environ(), handoffFallbackEnv)), r.fds, r.req.inWindow)
 	LogError("Live upgrade: exec %s failed, the daemon carries on: %v", r.bin.path, err)
 	d.manager.warm.reopen()
@@ -686,4 +699,24 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 	close(next)
 	wg.Wait()
 	return first
+}
+
+var errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
+
+func (d *Daemon) prepareSavedState() bool {
+	if !d.configMu.TryLock() {
+		return false
+	}
+	d.configMu.Unlock()
+	d.attention.submit(false)
+	d.reviewNotes.submit(false)
+	return d.waitSaves()
+}
+
+func (d *Daemon) mailUnchanged(id uint64) bool {
+	if !d.ends.sending.TryLock() {
+		return false
+	}
+	defer d.ends.sending.Unlock()
+	return len(d.ends.waiting()) == 0 && d.agents.highestID() == id
 }

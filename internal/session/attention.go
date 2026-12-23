@@ -299,6 +299,7 @@ type attentionStore struct {
 
 	path      string
 	saveTimer *time.Timer
+	file      fileSaver
 	frozen    bool
 
 	holds        map[string]*approvalHold
@@ -1093,12 +1094,10 @@ func (a *attentionStore) changedLocked() {
 	}
 	a.saveTimer = time.AfterFunc(attentionSaveDelay, func() {
 		a.mu.Lock()
+		defer a.mu.Unlock()
 		a.saveTimer = nil
-		frozen := a.frozen
-		data := a.encodeLocked()
-		a.mu.Unlock()
-		if !frozen {
-			writeAttentionFile(a.path, data)
+		if !a.frozen {
+			a.saveLocked()
 		}
 	})
 }
@@ -1131,39 +1130,33 @@ func writeAttentionFile(path string, data []byte) {
 	}
 }
 
-func (a *attentionStore) saveNow() {
-	if a == nil {
-		return
-	}
-	a.mu.Lock()
-	if a.saveTimer != nil {
-		a.saveTimer.Stop()
-		a.saveTimer = nil
-	}
-	path := a.path
-	data := a.encodeLocked()
-	a.mu.Unlock()
-	if path != "" {
-		writeAttentionFile(path, data)
+func (a *attentionStore) saveLocked() {
+	if a.path != "" {
+		if data := a.encodeLocked(); data != nil {
+			a.file.save(a.path, data)
+		}
 	}
 }
 
-func (a *attentionStore) saveNowAndFreeze() {
-	if a == nil {
-		return
-	}
+func (a *attentionStore) submit(freeze bool) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.saveTimer != nil {
 		a.saveTimer.Stop()
 		a.saveTimer = nil
 	}
-	a.frozen = true
-	path := a.path
-	data := a.encodeLocked()
-	a.mu.Unlock()
-	if path != "" {
-		writeAttentionFile(path, data)
-	}
+	a.frozen = a.frozen || freeze
+	a.saveLocked()
+}
+
+func (a *attentionStore) saveNowAndFreeze() {
+	a.submit(true)
+	a.file.wait()
+}
+
+func (a *attentionStore) saveNow() {
+	a.submit(false)
+	a.file.savedBy(time.Now().Add(saveReplyWait))
 }
 
 func (a *attentionStore) load(path string, live func(session, window string) bool) {

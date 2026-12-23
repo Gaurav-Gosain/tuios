@@ -59,6 +59,7 @@ type hostOutbox struct {
 	nextID   uint64
 	entries  []outboxEntry
 	failures map[string][]outboxFailure
+	paused   bool
 	flushing map[string]bool
 	retry    map[string]*time.Timer
 	backoff  map[string]time.Duration
@@ -278,7 +279,7 @@ func (o *hostOutbox) kick(host string) {
 		t.Stop()
 		delete(o.retry, host)
 	}
-	if o.flushing[host] || !o.hasLocked(host) {
+	if o.paused || o.flushing[host] || !o.hasLocked(host) {
 		o.mu.Unlock()
 		return
 	}
@@ -507,4 +508,26 @@ func outboxSummary(host string, waiting int, fails []outboxFailure, why string) 
 		}
 	}
 	return s
+}
+
+func (o *hostOutbox) pause() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.flushing) != 0 {
+		return false
+	}
+	o.paused = true
+	return true
+}
+
+func (o *hostOutbox) resume() {
+	o.mu.Lock()
+	o.paused = false
+	hosts := o.hostsLocked()
+	o.mu.Unlock()
+	for _, h := range hosts {
+		if o.hostUp(h) {
+			o.kick(h)
+		}
+	}
 }
