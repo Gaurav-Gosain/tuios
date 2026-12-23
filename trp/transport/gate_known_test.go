@@ -96,6 +96,76 @@ func TestAFirstTimeClientSignsInDuringAFlood(t *testing.T) {
 	}
 }
 
+// TestAFirstTimeClientKeepsItsPlaceForFourSeconds: a flood on TCP alone filled
+// the TCP half of the places in two seconds, and a crowd in the network of a
+// client closed the client first, however new it was.
+func TestAFirstTimeClientKeepsItsPlaceForFourSeconds(t *testing.T) {
+	manyNetworks := func(i int) (byte, byte) { return byte(20 + i%7), byte(i % 251) }
+	ownNetwork := func(int) (byte, byte) { return 198, 51 }
+	for name, tc := range map[string]struct {
+		room     int
+		tcp      bool
+		before   func(int) (byte, byte)
+		after    func(int) (byte, byte)
+		perWhole int
+	}{
+		"TCP from many networks":             {0, true, manyNetworks, manyNetworks, 250},
+		"TCP from the network of the client": {0, true, manyNetworks, ownNetwork, 5000},
+		"UDP from the network of the client": {0, false, manyNetworks, ownNetwork, 5000},
+		"TCP to a small machine":             {256, true, manyNetworks, ownNetwork, 5000},
+	} {
+		r := newGateRig(tc.room, nil)
+		from, tcp := changing(tc.before), tc.tcp
+		flood := func(d time.Duration) {
+			step := time.Second / time.Duration(tc.perWhole)
+			for end := r.at.Add(d); r.at.Before(end); r.at = r.at.Add(step) {
+				r.enter(tcpFrom(from()), tcp)
+			}
+		}
+		flood(10 * time.Second)
+		in := 0
+		for range 200 {
+			if c := r.enter(tcpFrom("198.51.100.7"), tcp); c != nil {
+				in++
+				from = changing(tc.after)
+				start := r.at
+				flood(4*time.Second - time.Millisecond)
+				if c.evicted {
+					t.Errorf("ASSERTION: %s: a first-time client lost its place within %v", name, r.at.Sub(start))
+					break
+				}
+				c.end(false)
+			}
+			from = changing(tc.before)
+			flood(rand.N(time.Second))
+		}
+		if in == 0 {
+			t.Errorf("ASSERTION: %s: the client never got a place", name)
+		}
+	}
+}
+
+// TestTCPTakesHalfOfTheNewConnections: the places for TCP are half of all, so
+// a second takes half of the new connections on TCP and leaves the rest.
+func TestTCPTakesHalfOfTheNewConnections(t *testing.T) {
+	r := newGateRig(0, nil)
+	next := changing(func(i int) (byte, byte) { return byte(20 + i%7), byte(i % 251) })
+	took := func(tcp bool) (n int) {
+		for range 1000 {
+			if r.enter(tcpFrom(next()), tcp) != nil {
+				n++
+			}
+		}
+		return n
+	}
+	if n := took(true); n != 128 {
+		t.Errorf("ASSERTION: one second took %d connections on TCP, want 128", n)
+	}
+	if n := took(false); n != 128 {
+		t.Errorf("ASSERTION: the same second took %d connections on UDP, want 128", n)
+	}
+}
+
 // TestASlowKnownClientTakesNoPlaceOfANewOne: six addresses that signed in
 // before held 48 connections, and those counted against the places for
 // first-time clients.

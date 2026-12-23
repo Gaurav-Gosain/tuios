@@ -109,6 +109,7 @@ type gate struct {
 
 	second    time.Time
 	turns     int
+	tcpTurns  int
 	netTurns  map[string]int
 	hostTurns map[string]int
 }
@@ -168,8 +169,8 @@ func backoff(fails int) time.Duration {
 }
 
 func (g *gate) enter(a net.Addr, tcp bool) *ticket {
-	t := &ticket{g: g, host: hostKey(a), network: networkKey(a), tcp: tcp}
-	now := g.now()
+	t := &ticket{g: g, host: hostKey(a), network: networkKey(a), tcp: tcp, at: g.now()}
+	now := t.at
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if f := g.fails[t.host]; f != nil && now.Sub(f.last) < backoff(f.fails) {
@@ -196,11 +197,12 @@ func (g *gate) enter(a net.Addr, tcp bool) *ticket {
 	if g.count(g.waiting, mine) >= g.perHost {
 		g.evictLocked(g.waiting, mine)
 	}
-	if onTCP := func(o *ticket) bool { return o.tcp }; tcp && g.count(g.waiting, onTCP) >= max(g.max/2, 1) {
-		g.evictLocked(g.waiting, g.crowdLocked(onTCP))
+	onTCP := func(o *ticket) bool { return o.tcp }
+	if tcp && g.count(g.waiting, onTCP) >= max(g.max/2, 1) && !g.makeRoomLocked(now, onTCP) {
+		return nil
 	}
-	if len(g.waiting) >= g.max {
-		g.evictLocked(g.waiting, g.crowdLocked(func(*ticket) bool { return true }))
+	if len(g.waiting) >= g.max && !g.makeRoomLocked(now, func(*ticket) bool { return true }) {
+		return nil
 	}
 	g.waiting = append(g.waiting, t)
 	g.networks[t.network]++
@@ -219,19 +221,31 @@ func (g *gate) count(room []*ticket, is func(*ticket) bool) int {
 
 func (g *gate) turnLocked(t *ticket, now time.Time) bool {
 	if d := now.Sub(g.second); d >= time.Second || d < 0 {
-		g.second, g.turns = now, 0
+		g.second, g.turns, g.tcpTurns = now, 0, 0
 		clear(g.netTurns)
 		clear(g.hostTurns)
 	}
-	if g.turns >= g.rate || g.hostTurns[t.host] >= hostTurns && g.turns >= g.rate/2 {
-		return false
+	full := func(turns, rate int) bool {
+		return turns >= rate || turns >= rate/2 && g.hostTurns[t.host] >= hostTurns || turns >= rate*3/4 && g.netTurns[t.network] >= networkTurns
 	}
-	if g.turns >= g.rate*3/4 && g.netTurns[t.network] >= networkTurns {
+	if full(g.turns, g.rate) || t.tcp && full(g.tcpTurns, g.rate/2) {
 		return false
 	}
 	g.turns++
+	if t.tcp {
+		g.tcpTurns++
+	}
 	g.netTurns[t.network]++
 	g.hostTurns[t.host]++
+	return true
+}
+
+func (g *gate) makeRoomLocked(now time.Time, is func(*ticket) bool) bool {
+	served := func(t *ticket) bool { return is(t) && now.Sub(t.at) >= roomSeconds*time.Second }
+	if !slices.ContainsFunc(g.waiting, served) {
+		return false
+	}
+	g.evictLocked(g.waiting, g.crowdLocked(served))
 	return true
 }
 
@@ -315,6 +329,7 @@ type ticket struct {
 	g             *gate
 	host, network string
 	tcp           bool
+	at            time.Time
 
 	id         string
 	shut       func()

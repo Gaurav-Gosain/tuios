@@ -170,9 +170,9 @@ that prove no key. The server holds places for them:
 
 - Each first-time client keeps its place for at least 4 seconds, however many
   connections come. With no flood, it has 30 seconds to prove a key.
-- The server takes at most 256 new connections a second. It refuses the rest
-  before it does any work for them. The tuios client then tries again for 20
-  seconds.
+- The server takes at most 256 new connections a second, and at most 128 of
+  them over TCP. It refuses the rest before it does any work for them. The
+  tuios client then tries again for 20 seconds.
 - A client that signed in during the last week has a place of its own. tuios
   knows it by its address, or by the resume token that it got from the server.
   Neither one signs the client in. The addresses are in the file
@@ -186,6 +186,8 @@ than 4 GB has fewer places and takes fewer new connections a second.
 This has limits. When more than 256 connections a second come from many
 networks, a new client can need several tries. At 2000 a second almost every
 client gets in within the 20 seconds, and at 5000 a second about 4 of 5 do.
+When UDP is blocked and the flood comes over TCP, about 6 of 7 clients get in at
+2000 a second, and about 3 of 5 at 5000.
 A client on a new network counts as new until the server reads its resume token.
 When you need more than 4 seconds for a passphrase or a hardware key during a
 flood, the server can close the connection. Then connect again.
