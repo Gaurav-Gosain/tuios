@@ -20,22 +20,9 @@ const (
 )
 
 func receiptVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"agent-message-receipts": {
-			scope: scopeRead,
-			link:  needMail,
-			params: []verbParam{
-				{Name: "window", Type: "string", Required: true},
-				{Name: "limit", Type: "int", Default: "20"},
-			},
-			returns: []verbParam{
-				{Name: "receipts", Type: "[]object"},
-				{Name: "waiting", Type: "[]object"},
-				{Name: "unreachable", Type: "[]object"},
-			},
-			handler: (*Daemon).verbAgentMessageReceipts,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "agent-message-receipts", scope: scopeRead, link: needMail, params: "*window;limit:int=20", returns: "receipts:[]object;waiting:[]object;unreachable:[]object", handler: (*Daemon).verbAgentMessageReceipts},
+	})
 }
 
 type mailReceipt struct {

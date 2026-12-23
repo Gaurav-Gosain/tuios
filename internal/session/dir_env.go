@@ -133,43 +133,12 @@ func dirEnvPath(raw string) (string, *verbError) {
 }
 
 func dirEnvVerbs() map[string]verbEntry {
-	path := verbParam{Name: "path", Type: "string", Required: true}
-	ask := []verbParam{{Name: "file", Type: "object"}}
-	return map[string]verbEntry{
-		"env-list": {
-			scope: scopeDeny,
-			link:  needRelay,
-			returns: []verbParam{
-				{Name: "files", Type: "array"},
-				{Name: "warning", Type: "string"},
-			},
-			handler: (*Daemon).verbEnvList,
-		},
-		"env-show": {
-			scope:   scopeDeny,
-			link:    needRelay,
-			params:  []verbParam{path},
-			returns: ask,
-			handler: (*Daemon).verbEnvShow,
-		},
-		"env-approve": {
-			scope: scopeDeny,
-			link:  needRelay,
-			params: []verbParam{
-				path,
-				{Name: "hash", Type: "string", Required: true},
-			},
-			returns: ask,
-			handler: (*Daemon).verbEnvApprove,
-		},
-		"env-revoke": {
-			scope:   scopeDeny,
-			link:    needRelay,
-			params:  []verbParam{path},
-			returns: []verbParam{{Name: "revoked", Type: "bool"}},
-			handler: (*Daemon).verbEnvRevoke,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "env-list", scope: scopeDeny, link: needRelay, returns: "files:array;warning", handler: (*Daemon).verbEnvList},
+		{name: "env-show", scope: scopeDeny, link: needRelay, params: "*path", returns: "file:object", handler: (*Daemon).verbEnvShow},
+		{name: "env-approve", scope: scopeDeny, link: needRelay, params: "*path;*hash", returns: "file:object", handler: (*Daemon).verbEnvApprove},
+		{name: "env-revoke", scope: scopeDeny, link: needRelay, params: "*path", returns: "revoked:bool", handler: (*Daemon).verbEnvRevoke},
+	})
 }
 
 func (d *Daemon) verbEnvList(_ *connState, _ json.RawMessage) (any, *verbError) {

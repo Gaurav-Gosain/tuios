@@ -22,21 +22,9 @@ const ErrVerbPortUnreachable = "port_unreachable"
 const portConnectDialTimeout = 5 * time.Second
 
 func portVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"port-connect": {
-			stream: &verbStream{},
-			scope:  scopeDeny,
-			link:   needOpen,
-			params: []verbParam{
-				{Name: "port", Type: "int", Required: true},
-			},
-			returns: []verbParam{
-				{Name: "port", Type: "int"},
-				{Name: "address", Type: "string"},
-			},
-			handler: (*Daemon).verbPortConnect,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "port-connect", scope: scopeDeny, link: needOpen, params: "*port:int", returns: "port:int;address", stream: "*", handler: (*Daemon).verbPortConnect},
+	})
 }
 
 func (d *Daemon) verbPortConnect(cs *connState, params json.RawMessage) (any, *verbError) {

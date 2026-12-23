@@ -635,66 +635,10 @@ func (r *paneRecorder) finish(reason string) {
 }
 
 func recordVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"record-pane": {
-			scope: scopeDeny,
-			link:  needList | needFiles,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "out", Type: "string", Required: true},
-				{Name: "overwrite", Type: "bool", Default: "false"},
-				{Name: "duration_ms", Type: "int", Default: "0"},
-				{Name: "max_bytes", Type: "int", Default: "67108864"},
-				{Name: "title", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "path", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "width", Type: "int"},
-				{Name: "height", Type: "int"},
-				{Name: "started_at", Type: "string"},
-			},
-			handler: (*Daemon).verbRecordPane,
-		},
-		"stop-recording": {
-			scope:  scopeDeny,
-			link:   needList | needFiles,
-			params: []verbParam{sessionParam, windowParam},
-			returns: []verbParam{
-				{Name: "path", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "events", Type: "int"},
-				{Name: "bytes", Type: "int"},
-				{Name: "seconds", Type: "float"},
-				{Name: "reason", Type: "string"},
-				{Name: "started_at", Type: "string"},
-			},
-			handler: (*Daemon).verbStopRecording,
-		},
-		"mark-recording": {
-			scope: scopeSelf,
-			link:  needFiles,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "label", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "path", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "label", Type: "string"},
-			},
-			handler: (*Daemon).verbMarkRecording,
-		},
-		"list-recordings": {
-			scope:  scopeGlobal,
-			link:   needList,
-			params: []verbParam{},
-			returns: []verbParam{
-				{Name: "recordings", Type: "[]object"},
-			},
-			handler: (*Daemon).verbListRecordings,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "record-pane", scope: scopeDeny, link: needList | needFiles, params: "session;window;*out;overwrite:bool=false;duration_ms:int=0;max_bytes:int=67108864;title", returns: "path;window;width:int;height:int;started_at", handler: (*Daemon).verbRecordPane},
+		{name: "stop-recording", scope: scopeDeny, link: needList | needFiles, params: "session;window", returns: "path;window;events:int;bytes:int;seconds:float;reason;started_at", handler: (*Daemon).verbStopRecording},
+		{name: "mark-recording", scope: scopeSelf, link: needFiles, params: "session;window;label", returns: "path;window;label", handler: (*Daemon).verbMarkRecording},
+		{name: "list-recordings", scope: scopeGlobal, link: needList, params: "-", returns: "recordings:[]object", handler: (*Daemon).verbListRecordings},
+	})
 }

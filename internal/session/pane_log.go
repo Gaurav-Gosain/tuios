@@ -701,55 +701,11 @@ func (pp *panePipe) finish(reason string) {
 }
 
 func pipeVerbs() map[string]verbEntry {
-	summary := []verbParam{
-		{Name: "window", Type: "string"},
-		{Name: "kind", Type: "string"},
-		{Name: "path", Type: "string"},
-		{Name: "max_bytes", Type: "int"},
-		{Name: "keep", Type: "int"},
-		{Name: "command", Type: "string"},
-		{Name: "input", Type: "bool"},
-		{Name: "output", Type: "bool"},
-		{Name: "started_at", Type: "string"},
-		{Name: "bytes", Type: "int"},
-		{Name: "reason", Type: "string"},
-	}
-	return map[string]verbEntry{
-		"pipe-pane": {
-			scope: scopeDeny,
-			link:  needFiles,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "out", Type: "string"},
-				{Name: "log", Type: "bool", Default: "false"},
-				{Name: "command", Type: "string"},
-				{Name: "input", Type: "bool", Default: "false"},
-				{Name: "output", Type: "bool", Default: "false"},
-				{Name: "toggle", Type: "bool", Default: "false"},
-				{Name: "max_bytes", Type: "int", Default: "0"},
-				{Name: "keep", Type: "int", Default: "0"},
-			},
-			returns: summary,
-			handler: (*Daemon).verbPipePane,
-		},
-		"stop-pipe-pane": {
-			scope:   scopeDeny,
-			link:    needFiles,
-			params:  []verbParam{sessionParam, windowParam},
-			returns: summary,
-			handler: (*Daemon).verbStopPipePane,
-		},
-		"list-pipe-panes": {
-			scope:  scopeGlobal,
-			link:   needList,
-			params: []verbParam{},
-			returns: []verbParam{
-				{Name: "pipes", Type: "[]object"},
-			},
-			handler: (*Daemon).verbListPipePanes,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "pipe-pane", scope: scopeDeny, link: needFiles, params: "session;window;out;log:bool=false;command;input:bool=false;output:bool=false;toggle:bool=false;max_bytes:int=0;keep:int=0", returns: "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason", handler: (*Daemon).verbPipePane},
+		{name: "stop-pipe-pane", scope: scopeDeny, link: needFiles, params: "session;window", returns: "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason", handler: (*Daemon).verbStopPipePane},
+		{name: "list-pipe-panes", scope: scopeGlobal, link: needList, params: "-", returns: "pipes:[]object", handler: (*Daemon).verbListPipePanes},
+	})
 }
 
 func (d *Daemon) pipeCommandLinkRefusal(cs *connState, command string, input bool) *verbError {

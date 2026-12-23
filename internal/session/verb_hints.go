@@ -11,7 +11,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 )
 
@@ -19,10 +18,7 @@ import (
 // truth for both the list-verbs parameter schema and the "accepted" field on an
 // invalid_params hint, so the two can never drift apart.
 var (
-	captureSources    = []string{"visible", "recent", captureLastCommand}
-	waitOutputSources = []string{"visible", "recent"}
-	screenshotFormats = config.ScreenshotFormats
-	screenshotFrames  = config.ScreenshotFrames
+	captureSources = []string{"visible", "recent", captureLastCommand}
 	// retiredCaptureSources maps a capture source that was once accepted to the
 	// reason it no longer is, so the rejection can say what happened rather than
 	// only listing what is allowed. "recent-unwrapped" was documented as reserved

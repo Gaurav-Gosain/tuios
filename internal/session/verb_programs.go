@@ -15,18 +15,9 @@ var programCache struct {
 const maxPrograms = 10000
 
 func programVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"list-programs": {
-			scope:  scopeRead,
-			link:   needList,
-			params: []verbParam{sessionParam},
-			returns: []verbParam{
-				{Name: "programs", Type: "[]object"},
-				{Name: "truncated", Type: "bool"},
-			},
-			handler: (*Daemon).verbListPrograms,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "list-programs", scope: scopeRead, link: needList, params: "session", returns: "programs:[]object;truncated:bool", handler: (*Daemon).verbListPrograms},
+	})
 }
 
 func (d *Daemon) verbListPrograms(cs *connState, params json.RawMessage) (any, *verbError) {

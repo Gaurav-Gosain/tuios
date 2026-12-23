@@ -2095,96 +2095,13 @@ func (d *Daemon) verbTransferClear(cs *connState, params json.RawMessage) (any, 
 }
 
 func transferVerbs() map[string]verbEntry {
-	endpoint := func(name, what string) verbParam {
-		return verbParam{Name: name, Type: "object", Required: true}
-	}
-	rowReturn := []verbParam{
-		{Name: "id", Type: "string"},
-		{Name: "state", Type: "string", Accepted: []string{transferQueued, transferRunning, transferVerifying, transferWaiting, transferPaused, transferConflict, transferDone, transferFailed, transferCancelled}},
-		{Name: "size", Type: "int"},
-		{Name: "done", Type: "int"},
-		{Name: "wire", Type: "int"},
-		{Name: "rate", Type: "float"},
-		{Name: "eta_ms", Type: "int"},
-		{Name: "resumed_from", Type: "int"},
-		{Name: "verified", Type: "bool"},
-		{Name: "final", Type: "string"},
-		{Name: "same", Type: "int"},
-		{Name: "conflicts_skipped", Type: "int"},
-		{Name: "conflicts", Type: "[]object"},
-		{Name: "error", Type: "string"},
-	}
-	idParam := verbParam{Name: "id", Type: "string", Required: true}
-	return map[string]verbEntry{
-		"transfer-start": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				endpoint("src", "What to copy"),
-				endpoint("dst", "Where it goes: the full path of the copy, or with place a folder"),
-				{Name: "move", Type: "bool"},
-				{Name: "conflict", Type: "string", Accepted: []string{"replace", "keep-both", "merge", "skip", "ask", "fail"}, Default: "fail"},
-				{Name: "each", Type: "string", Accepted: []string{"replace", "keep-both", "skip", "ask"}},
-				{Name: "place", Type: "string", Accepted: []string{"auto", "into", "contents"}},
-				{Name: "perms", Type: "bool", Default: "true"},
-				{Name: "times", Type: "bool", Default: "true"},
-				{Name: "compress", Type: "bool", Default: "true"},
-				{Name: "rate_limit", Type: "int", Default: "0"},
-				{Name: "keep_from", Type: "bool", Default: "true"},
-			},
-			returns: rowReturn,
-			handler: (*Daemon).verbTransferStart,
-		},
-		"transfer-list": {
-			scope:  scopeDeny,
-			link:   needRelay | needFiles,
-			params: []verbParam{{Name: "id", Type: "string"}},
-			returns: []verbParam{
-				{Name: "transfers", Type: "[]object"},
-				{Name: "active", Type: "int"},
-			},
-			handler: (*Daemon).verbTransferList,
-		},
-		"transfer-cancel": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("cancel"),
-		},
-		"transfer-pause": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("pause"),
-		},
-		"transfer-resume": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("resume"),
-		},
-		"transfer-answer": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				idParam,
-				{Name: "choice", Type: "string", Required: true, Accepted: []string{"replace", "keep-both", "skip"}},
-				{Name: "rel", Type: "string"},
-				{Name: "rels", Type: "[]string"},
-				{Name: "all", Type: "bool"},
-			},
-			returns: rowReturn,
-			handler: (*Daemon).verbTransferAnswer,
-		},
-		"transfer-clear": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{{Name: "ids", Type: "[]string"}},
-			returns: []verbParam{{Name: "cleared", Type: "int"}},
-			handler: (*Daemon).verbTransferClear,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "transfer-start", scope: scopeDeny, link: needRelay | needFiles, params: "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: (*Daemon).verbTransferStart},
+		{name: "transfer-list", scope: scopeDeny, link: needRelay | needFiles, params: "id", returns: "transfers:[]object;active:int", handler: (*Daemon).verbTransferList},
+		{name: "transfer-cancel", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("cancel")},
+		{name: "transfer-pause", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("pause")},
+		{name: "transfer-resume", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("resume")},
+		{name: "transfer-answer", scope: scopeDeny, link: needRelay | needFiles, params: "*id;*choice{replace|keep-both|skip};rel;rels:[]string;all:bool", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: (*Daemon).verbTransferAnswer},
+		{name: "transfer-clear", scope: scopeDeny, link: needRelay | needFiles, params: "ids:[]string", returns: "cleared:int", handler: (*Daemon).verbTransferClear},
+	})
 }

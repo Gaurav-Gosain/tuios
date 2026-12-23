@@ -197,32 +197,8 @@ func dropName(base string, used map[string]bool) string {
 }
 
 func dropVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"file-drop-dir": {
-			scope:  scopeDeny,
-			link:   needFiles,
-			params: []verbParam{{Name: "bytes", Type: "int"}},
-			returns: []verbParam{
-				{Name: "dir", Type: "string"},
-				{Name: "keep_bytes", Type: "int"},
-				{Name: "keep_hours", Type: "int"},
-			},
-			handler: (*Daemon).verbFileDropDir,
-		},
-		"drop-files": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				{Name: "host", Type: "string"},
-				{Name: "paths", Type: "[]string", Required: true},
-				{Name: "dir", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "paths", Type: "[]string"},
-				{Name: "dir", Type: "string"},
-				{Name: "transfers", Type: "[]object"},
-			},
-			handler: (*Daemon).verbDropFiles,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "file-drop-dir", scope: scopeDeny, link: needFiles, params: "bytes:int", returns: "dir;keep_bytes:int;keep_hours:int", handler: (*Daemon).verbFileDropDir},
+		{name: "drop-files", scope: scopeDeny, link: needRelay | needFiles, params: "host;*paths:[]string;dir", returns: "paths:[]string;dir;transfers:[]object", handler: (*Daemon).verbDropFiles},
+	})
 }

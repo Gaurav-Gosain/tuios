@@ -37,12 +37,6 @@ func (r repoSource) named() bool {
 	return strings.TrimSpace(r.Repo) != "" || strings.TrimSpace(r.RepoURL) != ""
 }
 
-var repoSourceParams = []verbParam{
-	{Name: "repo_url", Type: "string"},
-	{Name: "repos_root", Type: "string"},
-	{Name: "clone", Type: "bool", Default: "false"},
-}
-
 func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, beforeClone func() *verbError) (root string, cloned bool, verr *verbError) {
 	repo := strings.TrimSpace(src.Repo)
 	url := strings.TrimSpace(src.RepoURL)

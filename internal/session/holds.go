@@ -88,58 +88,12 @@ type HoldRow struct {
 }
 
 func holdVerbs() map[string]verbEntry {
-	name := verbParam{Name: "name", Type: "string", Required: true}
-	row := []verbParam{
-		{Name: "hold", Type: "object"},
-	}
-	return map[string]verbEntry{
-		"take-hold": {
-			scope: scopeMail,
-			link:  needMail,
-			params: []verbParam{
-				name,
-				{Name: "reason", Type: "string", Required: true},
-				{Name: "ttl", Type: "int"},
-			},
-			returns: append([]verbParam{
-				{Name: "renewed", Type: "bool"},
-			}, row...),
-			handler: (*Daemon).verbTakeHold,
-		},
-		"release-hold": {
-			scope: scopeMail,
-			link:  needMail,
-			params: []verbParam{
-				name,
-				{Name: "force", Type: "bool", Default: "false"},
-			},
-			returns: append([]verbParam{
-				{Name: "released", Type: "bool"},
-			}, row...),
-			handler: (*Daemon).verbReleaseHold,
-		},
-		"check-hold": {
-			scope: scopeOpen,
-			link:  needList,
-			params: []verbParam{
-				name,
-			},
-			returns: []verbParam{
-				{Name: "name", Type: "string"},
-				{Name: "held", Type: "bool"},
-			},
-			handler: (*Daemon).verbCheckHold,
-		},
-		"list-holds": {
-			scope: scopeOpen,
-			link:  needList,
-			returns: []verbParam{
-				{Name: "holds", Type: "[]object"},
-				{Name: "total", Type: "int"},
-			},
-			handler: (*Daemon).verbListHolds,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "take-hold", scope: scopeMail, link: needMail, params: "*name;*reason;ttl:int", returns: "renewed:bool;hold:object", handler: (*Daemon).verbTakeHold},
+		{name: "release-hold", scope: scopeMail, link: needMail, params: "*name;force:bool=false", returns: "released:bool;hold:object", handler: (*Daemon).verbReleaseHold},
+		{name: "check-hold", scope: scopeOpen, link: needList, params: "*name", returns: "name;held:bool", handler: (*Daemon).verbCheckHold},
+		{name: "list-holds", scope: scopeOpen, link: needList, returns: "holds:[]object;total:int", handler: (*Daemon).verbListHolds},
+	})
 }
 
 func holdName(raw string) (string, *verbError) {

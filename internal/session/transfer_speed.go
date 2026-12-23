@@ -193,33 +193,8 @@ func (d *Daemon) speedDown(ctx context.Context, host string, n int64) (time.Dura
 }
 
 func speedVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"speed-test": {
-			stream: &verbStream{Param: "mode", Values: []string{"sink", "source"}},
-			scope:  scopeDeny,
-			link:   needFiles,
-			params: []verbParam{
-				{Name: "mode", Type: "string", Required: true, Accepted: []string{"ping", "sink", "source"}},
-				{Name: "bytes", Type: "int"},
-			},
-			returns: []verbParam{{Name: "mode", Type: "string"}},
-			handler: (*Daemon).verbSpeedTest,
-		},
-		"host-speed-test": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				{Name: "host", Type: "string", Required: true},
-				{Name: "bytes", Type: "int", Default: "67108864"},
-			},
-			returns: []verbParam{
-				{Name: "rtt_ms", Type: "float"},
-				{Name: "up", Type: "float"},
-				{Name: "down", Type: "float"},
-				{Name: "up_ms", Type: "int"},
-				{Name: "down_ms", Type: "int"},
-			},
-			handler: (*Daemon).verbHostSpeedTest,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "speed-test", scope: scopeDeny, link: needFiles, params: "*mode{ping|sink|source};bytes:int", returns: "mode", stream: "mode=sink|source", handler: (*Daemon).verbSpeedTest},
+		{name: "host-speed-test", scope: scopeDeny, link: needRelay | needFiles, params: "*host;bytes:int=67108864", returns: "rtt_ms:float;up:float;down:float;up_ms:int;down_ms:int", handler: (*Daemon).verbHostSpeedTest},
+	})
 }

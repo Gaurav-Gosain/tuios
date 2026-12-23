@@ -50,121 +50,13 @@ const shipMessageMax = 64 << 10
 var shipMergeModes = []string{"merge", "squash", "ff-only"}
 
 func shipVerbs() map[string]verbEntry {
-	pushParams := []verbParam{
-		sessionParam,
-		windowParam,
-		{Name: "remote", Type: "string"},
-		{Name: "confirm", Type: "string"},
-		{Name: "request_id", Type: "string"},
-		{Name: "wait", Type: "int", Default: "120000"},
-	}
-	return map[string]verbEntry{
-		"ship-commit": {
-			scope: scopeWrite,
-			link:  needWrite,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "message", Type: "string"},
-				{Name: "force", Type: "bool", Default: "false"},
-			},
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "branch", Type: "string"},
-				{Name: "commit", Type: "string"},
-				{Name: "message", Type: "string"},
-			},
-			handler: (*Daemon).verbShipCommit,
-		},
-		"ship-merge": {
-			scope: scopeWrite,
-			link:  needWrite,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "into", Type: "string"},
-				{Name: "mode", Type: "string", Accepted: shipMergeModes, Default: "merge"},
-				{Name: "message", Type: "string"},
-			},
-			returns: shipMergeReturns(),
-			handler: (*Daemon).verbShipMerge,
-		},
-		"ship-push": {
-			scope:  scopeWrite,
-			link:   needWrite,
-			params: pushParams,
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "branch", Type: "string"},
-				{Name: "commit", Type: "string"},
-				{Name: "remote", Type: "string"},
-				{Name: "url", Type: "string"},
-				{Name: "approved_by", Type: "string"},
-			},
-			handler: (*Daemon).verbShipPush,
-		},
-		"ship-pr": {
-			scope: scopeWrite,
-			link:  needWrite,
-			params: append(append([]verbParam{}, pushParams...),
-				verbParam{Name: "base", Type: "string"},
-				verbParam{Name: "title", Type: "string"},
-				verbParam{Name: "body", Type: "string"},
-				verbParam{Name: "draft", Type: "bool", Default: "false"},
-			),
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "branch", Type: "string"},
-				{Name: "commit", Type: "string"},
-				{Name: "remote", Type: "string"},
-				{Name: "created", Type: "bool"},
-				{Name: "pr", Type: "object", Nullable: true},
-				{Name: "approved_by", Type: "string"},
-			},
-			handler: (*Daemon).verbShipPR,
-		},
-		"ship-status": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "refresh", Type: "bool", Default: "false"},
-			},
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "branch", Type: "string"},
-				{Name: "gh", Type: "bool"},
-				{Name: "pr", Type: "object", Nullable: true},
-			},
-			handler: (*Daemon).verbShipStatus,
-		},
-	}
-}
-
-func shipMergeReturns() []verbParam {
-	return []verbParam{
-		{Name: "session", Type: "string"},
-		{Name: "worktree", Type: "string"},
-		{Name: "repo_root", Type: "string"},
-		{Name: "branch", Type: "string"},
-		{Name: "into", Type: "string"},
-		{Name: "mode", Type: "string"},
-		{Name: "before", Type: "string"},
-		{Name: "after", Type: "string"},
-		{Name: "commits", Type: "int"},
-		{Name: "fast_forward", Type: "bool"},
-		{Name: "up_to_date", Type: "bool"},
-		{Name: "uncommitted", Type: "int"},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "ship-commit", scope: scopeWrite, link: needWrite, params: "session;window;message;force:bool=false", returns: "session;window;worktree;branch;commit;message", handler: (*Daemon).verbShipCommit},
+		{name: "ship-merge", scope: scopeWrite, link: needWrite, params: "session;window;into;mode=merge{merge|squash|ff-only};message", returns: "session;worktree;repo_root;branch;into;mode;before;after;commits:int;fast_forward:bool;up_to_date:bool;uncommitted:int", handler: (*Daemon).verbShipMerge},
+		{name: "ship-push", scope: scopeWrite, link: needWrite, params: "session;window;remote;confirm;request_id;wait:int=120000", returns: "session;window;worktree;branch;commit;remote;url;approved_by", handler: (*Daemon).verbShipPush},
+		{name: "ship-pr", scope: scopeWrite, link: needWrite, params: "session;window;remote;confirm;request_id;wait:int=120000;base;title;body;draft:bool=false", returns: "session;window;worktree;branch;commit;remote;created:bool;?pr:object;approved_by", handler: (*Daemon).verbShipPR},
+		{name: "ship-status", scope: scopeRead, link: needList, params: "session;window;refresh:bool=false", returns: "session;window;worktree;branch;gh:bool;?pr:object", handler: (*Daemon).verbShipStatus},
+	})
 }
 
 func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session, WindowState, reviewRepo, *verbError) {

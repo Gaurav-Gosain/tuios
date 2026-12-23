@@ -26,29 +26,9 @@ const (
 )
 
 func execVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"exec": {
-			scope: scopeDeny,
-			link:  needOpen,
-			params: []verbParam{
-				{Name: "line", Type: "string", Required: true},
-				{Name: "cwd", Type: "string"},
-				{Name: "timeout_ms", Type: "int"},
-			},
-			returns: []verbParam{
-				{Name: "stdout", Type: "bytes"},
-				{Name: "stderr", Type: "bytes"},
-				{Name: "stdout_dropped", Type: "int"},
-				{Name: "stderr_dropped", Type: "int"},
-				{Name: "exit", Type: "int"},
-				{Name: "signal", Type: "string"},
-				{Name: "signal_number", Type: "int"},
-				{Name: "timed_out", Type: "bool"},
-				{Name: "duration_ms", Type: "int"},
-			},
-			handler: (*Daemon).verbExec,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "exec", scope: scopeDeny, link: needOpen, params: "*line;cwd;timeout_ms:int", returns: "stdout:bytes;stderr:bytes;stdout_dropped:int;stderr_dropped:int;exit:int;signal;signal_number:int;timed_out:bool;duration_ms:int", handler: (*Daemon).verbExec},
+	})
 }
 
 type execResult struct {

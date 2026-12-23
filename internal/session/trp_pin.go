@@ -7,19 +7,9 @@ import (
 )
 
 func trpVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"trp-pin": {
-			scope: scopeOpen,
-			link:  needList,
-			returns: []verbParam{
-				{Name: "running", Type: "bool"},
-				{Name: "pin", Type: "string"},
-				{Name: "addr", Type: "string"},
-				{Name: "port", Type: "int"},
-			},
-			handler: (*Daemon).verbTRPPin,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "trp-pin", scope: scopeOpen, link: needList, returns: "running:bool;pin;addr;port:int", handler: (*Daemon).verbTRPPin},
+	})
 }
 
 func (d *Daemon) verbTRPPin(_ *connState, _ json.RawMessage) (any, *verbError) {

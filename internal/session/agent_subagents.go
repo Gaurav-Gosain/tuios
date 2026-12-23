@@ -627,5 +627,3 @@ func subagentListOut(list []SubagentInfo) []SubagentInfo {
 	}
 	return list
 }
-
-var subagentListReturn = verbParam{Name: "subagent_list", Type: "[]object"}

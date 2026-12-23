@@ -617,15 +617,3 @@ func (d *Daemon) startedByLater(cs *connState) func(window string) {
 		}
 	}
 }
-
-var setupParams = []verbParam{
-	{Name: "setup", Type: "string"},
-	{Name: "setup_async", Type: "bool"},
-}
-
-var setupReturns = []verbParam{
-	{Name: "setup", Type: "object"},
-	{Name: "setup_window_id", Type: "string"},
-	{Name: "setup_error", Type: "string"},
-	{Name: "agent_pending", Type: "bool"},
-}

@@ -988,12 +988,6 @@ func (d *Daemon) typingRefusal(pa *paneAuth, target WindowState, blockedChecked 
 	return ""
 }
 
-var typingAllowBlockedParam = verbParam{
-	Name:    "allow_blocked",
-	Type:    "bool",
-	Default: "false",
-}
-
 var paneTypingVerbs = map[string]bool{
 	"send-text":    true,
 	"send-keys":    true,
@@ -1266,12 +1260,6 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 		})
 	}
 	return want, nil
-}
-
-var grantsParam = verbParam{
-	Name:     "grants",
-	Type:     "[]string",
-	Accepted: grantAccepted,
 }
 
 func (d *Daemon) permissionMode() string {

@@ -460,23 +460,7 @@ func (d *Daemon) verbRunTaskVerify(cs *connState, params json.RawMessage) (any, 
 }
 
 func taskVerifyVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"run-task-verify": {
-			scope: scopeLaunch,
-			link:  needOpen,
-			params: []verbParam{
-				{Name: "window", Type: "string", Required: true},
-				{Name: "command", Type: "string"},
-				{Name: "probe", Type: "bool", Default: "false"},
-				{Name: "timeout_ms", Type: "int", Default: "600000"},
-			},
-			returns: []verbParam{
-				{Name: "here", Type: "bool"},
-				{Name: "exit", Type: "int"},
-				{Name: "note", Type: "string"},
-				{Name: "tail", Type: "string"},
-			},
-			handler: (*Daemon).verbRunTaskVerify,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "run-task-verify", scope: scopeLaunch, link: needOpen, params: "*window;command;probe:bool=false;timeout_ms:int=600000", returns: "here:bool;exit:int;note;tail", handler: (*Daemon).verbRunTaskVerify},
+	})
 }

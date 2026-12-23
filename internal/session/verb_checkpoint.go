@@ -15,71 +15,11 @@ import (
 const ErrVerbNoCheckpoint = "no_checkpoint"
 
 func checkpointVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"list-checkpoints": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-			},
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "enabled", Type: "bool"},
-				{Name: "keep", Type: "int"},
-				{Name: "checkpoints", Type: "[]object"},
-				{Name: "untrusted", Type: "bool"},
-			},
-			handler: (*Daemon).verbListCheckpoints,
-		},
-		"checkpoint-diff": {
-			scope: scopeRead,
-			link:  needWrite,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "n", Type: "int"},
-				{Name: "paths", Type: "[]string"},
-				{Name: "context", Type: "int", Default: "3"},
-			},
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "checkpoint", Type: "object"},
-				{Name: "base", Type: "string"},
-				{Name: "base_tree", Type: "string"},
-				{Name: "files", Type: "[]object"},
-				{Name: "totals", Type: "object"},
-				{Name: "truncated", Type: "bool"},
-				{Name: "untrusted", Type: "bool"},
-			},
-			handler: (*Daemon).verbCheckpointDiff,
-		},
-		"restore-checkpoint": {
-			scope: scopeWrite,
-			link:  needWrite,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				{Name: "n", Type: "int", Required: true},
-				{Name: "force", Type: "bool", Default: "false"},
-			},
-			returns: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "worktree", Type: "string"},
-				{Name: "restored", Type: "object"},
-				{Name: "safety", Type: "object"},
-				{Name: "written", Type: "[]string"},
-				{Name: "removed", Type: "[]string"},
-				{Name: "skipped", Type: "[]string"},
-			},
-			handler: (*Daemon).verbRestoreCheckpoint,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "list-checkpoints", scope: scopeRead, link: needList, params: "session;window", returns: "session;window;worktree;enabled:bool;keep:int;checkpoints:[]object;untrusted:bool", handler: (*Daemon).verbListCheckpoints},
+		{name: "checkpoint-diff", scope: scopeRead, link: needWrite, params: "session;window;n:int;paths:[]string;context:int=3", returns: "session;window;worktree;checkpoint:object;base;base_tree;files:[]object;totals:object;truncated:bool;untrusted:bool", handler: (*Daemon).verbCheckpointDiff},
+		{name: "restore-checkpoint", scope: scopeWrite, link: needWrite, params: "session;window;*n:int;force:bool=false", returns: "session;window;worktree;restored:object;safety:object;written:[]string;removed:[]string;skipped:[]string", handler: (*Daemon).verbRestoreCheckpoint},
+	})
 }
 
 func (d *Daemon) checkpointTarget(cs *connState, sessionName, window string) (*Session, WindowState, reviewRepo, *verbError) {
