@@ -78,3 +78,20 @@ func TestNewLinesOfTheMakerJoinTheTypedOnes(t *testing.T) {
 	r := open(t, file, next)
 	r.shows(t, true, "Mine", "From the maker")
 }
+
+func TestNoTypedWordIsLost(t *testing.T) {
+	ownHome(t)
+	r := open(t, put(t, filepath.Join(t.TempDir(), "day.tml"), todoApp, 0o600), todoApp)
+	r.Type("Buy milk")
+	r.press(t, "Add")
+	r.Type("Call mum")
+	r.press(t, "Add")
+	r.shows(t, true, "Buy milk", "Call mum")
+	r.press(t, "Buy milk")
+	r.Type("quiz at eight")
+	r.Press("enter")
+	r.press(t, "Remove ticked")
+	r.shows(t, false, "Buy milk")
+	r.add("jam")
+	r.shows(t, true, "Call mum", "quiz at eight", "jam")
+}

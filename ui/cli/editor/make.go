@@ -76,12 +76,13 @@ type makeApp struct {
 	app  Running
 	size [2]int
 
-	system int
-	own    bool
-	left   int
-	leftOf string
-	saving bool
-	copied map[string]Copied
+	system    int
+	own       bool
+	left      int
+	leftOf    string
+	noNumbers bool
+	saving    bool
+	copied    map[string]Copied
 
 	at     int
 	acts   []func()
@@ -439,14 +440,17 @@ func (m *makeApp) lines(items int) []makeLine {
 		})
 	}
 	pills(button, []string{systems[0].name, systems[1].name, systems[2].name}, m.system, func(i int) { m.system = i })
-	if wide {
-		say(2, "Which numbers do they get?", h.dim, false)
+	m.leftOut()
+	if !m.noNumbers {
+		if wide {
+			say(2, "Which numbers do they get?", h.dim, false)
+		}
+		own := 0
+		if m.own {
+			own = 1
+		}
+		pills(4, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
 	}
-	own := 0
-	if m.own {
-		own = 1
-	}
-	pills(4, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
 	c, done := m.copied[m.copyKey()]
 	switch {
 	case m.saving:
@@ -460,7 +464,7 @@ func (m *makeApp) lines(items int) []makeLine {
 		say(0, s, h.dim, false)
 	default:
 		s := "No file names and no programs go with it."
-		if m.own {
+		if m.own && !m.noNumbers {
 			s = "They get the numbers of now. No programs go with it."
 		}
 		if n := m.leftOut(); n > 0 {
@@ -495,7 +499,10 @@ func (m *makeApp) lines(items int) []makeLine {
 func (m *makeApp) leftOut() int {
 	if key := m.copyKey(); key != m.leftOf {
 		m.leftOf = key
-		_, m.left, _ = share(*m.e.doc, m.own)
+		var src []byte
+		src, m.left, _ = share(*m.e.doc, m.own)
+		other, _, _ := share(*m.e.doc, !m.own)
+		m.noNumbers = len(src) > 0 && bytes.Equal(src, other)
 	}
 	return m.left
 }
@@ -506,7 +513,7 @@ func (m *makeApp) madeUp(out *[]makeLine, items, x, w int) {
 	add := func(space int, draw func(y int)) { *out = append(*out, makeLine{space, draw}) }
 	list := m.made()
 	if len(list) == 0 {
-		add(3, func(y int) { p.text(x, y, "The numbers are yours", h.ink, true) })
+		add(3, func(y int) { p.text(x, y, "Nothing here is made up", h.ink, true) })
 		return
 	}
 	add(3, func(y int) { p.text(x, y, "Still made up", h.readable(h.yellow, h.bg), true) })

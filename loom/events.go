@@ -170,10 +170,18 @@ func (s *Surface) Key(key string) (Result, error) {
 			return res, err
 		}
 	}
+	acts := s.actionsOf(s.doc, "on-key")
+	if b, w := s.onlyField(); b != nil && len(acts) == 0 && key != "space" && typedText(key) != "" {
+		s.setFocus(b)
+		s.focusMoved = true
+		res, _, err := s.fieldKey(b, w, key)
+		res.View = true
+		return res, err
+	}
 	if s.pageKey(key) {
 		return Result{View: true}, nil
 	}
-	if acts := s.actionsOf(s.doc, "on-key"); len(acts) > 0 {
+	if len(acts) > 0 {
 		return s.run(s.root, acts, map[string]any{"key": key})
 	}
 	return Result{}, nil
@@ -433,14 +441,16 @@ func (s *Surface) Mouse(m Mouse) (Result, error) {
 		}
 		return Result{Effects: []Effect{eff}}, nil
 	}
+	before := s.view.Focus
 	for _, b := range slices.Backward(path) {
 		if b.kind == "split" && s.onDivider(b, pt) {
 			s.drag = b
 			return Result{}, nil
 		}
 		if res, ok, err := s.clickOn(b, pt); ok || err != nil {
-			if focusable(s, b) {
+			if focusable(s, b) && s.view.Focus == before {
 				s.setFocus(b)
+				s.typeAgain(b)
 			}
 			return res, err
 		}

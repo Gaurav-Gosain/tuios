@@ -131,7 +131,10 @@ func (s *Surface) Paste(text string) (Result, error) {
 	s.flush()
 	b, w := s.textField()
 	if b == nil {
-		return Result{}, nil
+		if b, w = s.onlyField(); b == nil {
+			return Result{}, nil
+		}
+		s.setFocus(b)
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if w.kind == "input" {
@@ -178,10 +181,7 @@ func (s *Surface) setField(b *box, w *fieldWidget, text string, caret int) (Resu
 }
 
 func (s *Surface) submit(b *box) (Result, error) {
-	form := b
-	for form != nil && form.kind != "form" {
-		form = form.parent
-	}
+	form := formOf(b)
 	if form == nil {
 		return Result{}, nil
 	}
@@ -217,6 +217,36 @@ func (s *Surface) submit(b *box) (Result, error) {
 	return res, err
 }
 
+func (s *Surface) typeAgain(b *box) {
+	if !s.app() || !isSubmit(b) {
+		return
+	}
+	form := formOf(b)
+	for _, o := range s.focus {
+		if w, ok := o.w.(*fieldWidget); ok && w.editable() && form != nil && formOf(o) == form {
+			s.setFocus(o)
+			return
+		}
+	}
+}
+
+func (s *Surface) onlyField() (*box, *fieldWidget) {
+	var at *box
+	var field *fieldWidget
+	if !s.app() {
+		return nil, nil
+	}
+	for _, b := range s.focus {
+		if w, ok := b.w.(*fieldWidget); ok && w.editable() {
+			if at != nil {
+				return nil, nil
+			}
+			at, field = b, w
+		}
+	}
+	return at, field
+}
+
 func isSubmit(b *box) bool {
 	return b.src != nil && b.src.AttrString("submit") == "true"
 }
@@ -226,7 +256,11 @@ func (s *Surface) press(b *box, acts []tml.Action) (Result, error) {
 	if err != nil || !isSubmit(b) {
 		return res, err
 	}
+	before := s.view.Focus
 	r2, err := s.submit(b)
+	if s.view.Focus == before {
+		s.typeAgain(b)
+	}
 	res.Changed = append(res.Changed, r2.Changed...)
 	res.Effects = append(res.Effects, r2.Effects...)
 	res.View, res.Redraw = res.View || r2.View, res.Redraw || r2.Redraw

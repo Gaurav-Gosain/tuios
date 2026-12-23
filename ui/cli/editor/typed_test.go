@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"strings"
 	"testing"
 
 	"tuios.dev/cell"
@@ -127,5 +128,15 @@ func TestToolbarCoversNothing(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestAnAppWithNoNumbersAsksNothingAboutThem(t *testing.T) {
+	e, h := shop(80, 24, t)
+	putPart(t, e, h, "Text box")
+	h.Press("f6")
+	has(t, h, "Give it to a friend", "Save a copy")
+	if s := h.Text(); strings.Contains(s, "My own") || strings.Contains(s, "numbers") {
+		t.Fatalf("the to-do app has no numbers:\n%s", s)
 	}
 }
