@@ -419,6 +419,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	if err != nil {
 		return nil, err
 	}
+	rawLog := newPTYLogger(rec.ID)
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
 
@@ -438,6 +439,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	ctx, cancel := context.WithCancel(context.Background())
 	sp := ptySpawn{windowID: w.ID, onExit: onExit, workspace: w.Workspace, keepOpen: rec.KeepOpen && !rec.Exited, direct: rec.Agent, closeOnExit: rec.CloseOnExit}
 	pty := s.installPTY(ctx, cancel, rec.ID, master, nil, rec.Width, rec.Height, sp, terminal)
+	pty.rawLog = rawLog
 	pty.spawnW, pty.spawnH = rec.SpawnW, rec.SpawnH
 	pty.restoreLive(rec.Live)
 	if rec.Exited {

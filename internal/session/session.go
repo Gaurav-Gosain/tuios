@@ -1380,6 +1380,7 @@ type Session struct {
 
 	ptys                     map[string]*PTY
 	ptysMu                   sync.RWMutex
+	spawning                 sync.WaitGroup
 	stopped                  bool
 	reportBgHex, reportFgHex string
 	reportBg, reportFg       color.Color
@@ -2161,11 +2162,15 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	}
 
 	s.ptysMu.Lock()
-	defer s.ptysMu.Unlock()
 	if s.stopped {
+		s.ptysMu.Unlock()
 		return nil, errSessionStopped
 	}
+	s.spawning.Add(1)
+	s.ptysMu.Unlock()
+	defer s.spawning.Done()
 
+	installed := false
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -2180,7 +2185,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			}
 		}
 		defer func() {
-			if _, ok := s.ptys[id]; !ok {
+			if !installed {
 				table.remove(sp.windowID, id)
 			}
 		}()
@@ -2195,15 +2200,17 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		err         error
 	)
 	if sp.waitHost {
+		s.ptysMu.RLock()
 		ptyInstance = s.waitingRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd)
+		s.ptysMu.RUnlock()
 	} else if sp.host != "" {
 		ptyInstance, err = s.openRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd, sp.command)
 		if err != nil {
 			cancel()
 			return nil, err
 		}
-		if rp, ok := ptyInstance.(*remotePane); ok && s.onRemotePane != nil {
-			s.onRemotePane(sp.windowID, rp)
+		if rp, ok := ptyInstance.(*remotePane); ok {
+			s.remotePaneUp(sp.windowID, rp)
 		}
 	} else {
 		if s.config != nil && s.config.CellSize != nil {
@@ -2285,7 +2292,12 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	} else {
 		terminal = vt.NewWithScrollback(width, height, s.scrollbackLines())
 	}
+	rawLog := newPTYLogger(id)
+	s.ptysMu.Lock()
+	defer s.ptysMu.Unlock()
 	pty := s.installPTY(ctx, cancel, id, ptyInstance, cmd, width, height, sp, terminal)
+	pty.rawLog = rawLog
+	installed = true
 	if cmd != nil {
 		pty.proc = cmd.Process
 		pty.procStart = processStart(cmd.Process)
@@ -2323,7 +2335,6 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		exitedAlone: s.notePaneExitedAlone,
 		ownShell:    len(sp.command) == 0 && !sp.closeOnExit && sp.host == "",
 		debug:       debugEnabled(),
-		rawLog:      newPTYLogger(id),
 		spawnedAt:   time.Now(),
 		cellWidth:   sp.cellWidth,
 		cellHeight:  sp.cellHeight,
@@ -3375,8 +3386,11 @@ func (s *Session) Stop() {
 
 	defer s.holdPaneLife()()
 	s.ptysMu.Lock()
-	defer s.ptysMu.Unlock()
 	s.stopped = true
+	s.ptysMu.Unlock()
+	s.spawning.Wait()
+	s.ptysMu.Lock()
+	defer s.ptysMu.Unlock()
 
 	for id, pty := range s.ptys {
 		_ = pty.Close()
