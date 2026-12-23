@@ -143,7 +143,7 @@ func (e *Editor) wishKey(ev ui.Event) bool {
 		e.dropWish()
 	case w.look:
 		e.note = decideNow
-	case w.on && ev.Is("f5"):
+	case w.on && (ev.Is("f5") || w.f.String() == "" && ev.Is("ctrl+z", "ctrl+y", "ctrl+shift+z", "ctrl+r")):
 		return false
 	case w.stop != nil && ev.Is("esc"):
 		e.dropWish()

@@ -33,7 +33,6 @@ func Export(dir string, src []byte) error {
 	if len(entries) > 0 {
 		return errfmt.Errorf("%s contains files. Choose an empty directory", dir)
 	}
-	// Share the runner's command policy and CLI with the generated module.
 	_, body, _ := bytes.Cut(runGo, []byte("package tmlapp\n"))
 	for _, file := range []struct {
 		name string

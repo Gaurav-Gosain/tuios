@@ -5,12 +5,10 @@ import (
 	"testing"
 )
 
-// benchDesign builds a valid TML document with exactly parts nodes (within
-// DefaultLimits: <= 5000 nodes, < 256 KiB).
 func benchDesign(parts int) []byte {
 	var sb strings.Builder
 	sb.WriteString("<tml version=\"1\" title=\"Bench\">\n  <state>{\"n\": 42}</state>\n  <col gap=\"1\">\n")
-	rem := parts - 4 // <tml> + <state> + state text + <col>
+	rem := parts - 4
 	for rem >= 5 {
 		sb.WriteString("    <row gap=\"1\">\n")
 		sb.WriteString("      <stat label=\"S\" value=\"42\"/>\n")

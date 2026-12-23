@@ -39,8 +39,6 @@ func TestReadDesign(t *testing.T) {
 
 func TestMacSignature(t *testing.T) {
 	for _, signed := range []bool{true, false} {
-		// Thin Mach-O with two segments and either an existing signature
-		// or enough padding for the new load command.
 		b := make([]byte, 2*page)
 		le.PutUint32(b, macho64)
 		le.PutUint32(b[16:], 2)

@@ -100,7 +100,6 @@ func parse(text string, header *bool) (*Table, error) {
 	}
 	for {
 		rest := text[r.InputOffset():]
-		// encoding/csv skips blank lines between records. Preserve each as an empty cell.
 		for strings.HasPrefix(rest, "\n") || strings.HasPrefix(rest, "\r\n") {
 			if err := add([]string{""}); err != nil {
 				return nil, err
@@ -241,8 +240,6 @@ func delimiter(text string) rune {
 	return ','
 }
 
-// A record of only separators can make encoding/csv allocate several
-// times the size of the input before returning its first record.
 func checkWidth(text string, sep rune) error {
 	quoted := false
 	cols := 1

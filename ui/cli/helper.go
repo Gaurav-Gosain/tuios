@@ -24,8 +24,6 @@ type helperProgram struct {
 	inArgs    bool
 }
 
-// The programs get the page and nothing else: no tools, no settings of the
-// person, no commands and an empty folder.
 var helperPrograms = []helperProgram{
 	{cmd: "claude", name: "Claude", args: []string{"-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--effort", "low"}},
 	{cmd: "codex", name: "Codex", args: []string{"exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--sandbox", "read-only", "--color", "never",

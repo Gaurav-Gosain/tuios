@@ -25,9 +25,6 @@ func Build(runner, src []byte, goos, arch string) ([]byte, error) {
 	return signMac(runner, src)
 }
 
-// signMac replaces Go's arm64 signature, or adds a signature in the header
-// padding left by the amd64 linker. Include the design in __LINKEDIT and
-// finalize all load commands before hashing the first page.
 func signMac(b, src []byte) ([]byte, error) {
 	if len(b) < 32 || len(b) > 64<<20 || le.Uint32(b) != macho64 {
 		return nil, invalidMachO
@@ -61,7 +58,6 @@ func signMac(b, src []byte) ([]byte, error) {
 		le.PutUint32(b[20:], n+16)
 	}
 
-	// LC_CODE_SIGNATURE starts on a 16-byte boundary.
 	padding := -(len(b) + len(src) + footer) & 15
 	size := len(b) + padding + len(src) + footer
 	sig := newSignature(size, le.Uint64(m.text[40:]), le.Uint64(m.text[48:]))
@@ -86,8 +82,6 @@ const (
 	hashStart       = superHeader + directoryHeader + len(identifier)
 )
 
-// A single CodeDirectory v0x20400 in an embedded signature SuperBlob.
-// Unlike the Mach-O load commands, all signature integers are big-endian.
 func newSignature(size int, textOffset, textSize uint64) []byte {
 	pages := (size + page - 1) / page
 	sig := make([]byte, hashStart+pages*sha256.Size)
@@ -100,7 +94,7 @@ func newSignature(size int, textOffset, textSize uint64) []byte {
 	be.PutUint32(cd, 0xfade0c02)
 	be.PutUint32(cd[4:], uint32(len(cd)))
 	be.PutUint32(cd[8:], 0x20400)
-	be.PutUint32(cd[12:], 0x20002) // ad hoc, linker signed
+	be.PutUint32(cd[12:], 0x20002)
 	be.PutUint32(cd[16:], uint32(hashStart-superHeader))
 	be.PutUint32(cd[20:], directoryHeader)
 	be.PutUint32(cd[28:], uint32(pages))
@@ -108,7 +102,7 @@ func newSignature(size int, textOffset, textSize uint64) []byte {
 	cd[36], cd[37], cd[39] = sha256.Size, 2, 12
 	be.PutUint64(cd[64:], textOffset)
 	be.PutUint64(cd[72:], textSize)
-	be.PutUint64(cd[80:], 1) // main executable
+	be.PutUint64(cd[80:], 1)
 	copy(cd[directoryHeader:], identifier)
 	return sig
 }

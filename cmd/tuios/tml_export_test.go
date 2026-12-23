@@ -108,7 +108,6 @@ func TestTMLBuildRunner(t *testing.T) {
 		t.Fatal("built a Windows app from the runner of this computer")
 	}
 	if runtime.GOOS == "linux" {
-		// macOS rejects a damaged signature before the runner gets control.
 		data, err := os.ReadFile(app)
 		if err != nil {
 			t.Fatal(err)
@@ -175,8 +174,6 @@ func (a startedApp) until(t *testing.T, want string) {
 func compareTMLFrame(t *testing.T, app string) {
 	t.Helper()
 	const w, h = 60, 12
-	// tml render adds two columns on either side and one row above and
-	// below. tml run gives the document every cell of the terminal.
 	var rendered bytes.Buffer
 	if err := runTMLRender("-", tmlRenderOptions{width: w + 4, height: h + 2, popup: true}, strings.NewReader(exportExample), &rendered, &rendered); err != nil {
 		t.Fatal(err)

@@ -108,7 +108,6 @@ func boxOf(img image.Image, turn, x0, y0, x1, y1 int) color.NRGBA {
 	return color.NRGBA{R: part(r), G: part(g), B: part(bl), A: uint8(a / n >> 8)} // #nosec G115 -- at most 255.
 }
 
-// A phone keeps a photo as the sensor saw it, and writes beside it how to turn it.
 func turnOf(raw []byte) int {
 	if len(raw) < 4 || raw[0] != 0xff || raw[1] != 0xd8 {
 		return 1

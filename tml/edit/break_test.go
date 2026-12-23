@@ -25,7 +25,6 @@ func TestApplyAtRefusalLeavesDocAndUndoIntact(t *testing.T) {
 		t.Fatal("expected both undo and redo available")
 	}
 
-	// Simulate an applyAt whose target offset does not match any tag.
 	idx := bytes.Index(before, []byte(`gap="2"`))
 	if idx < 0 {
 		t.Fatal("missing gap attr")
@@ -123,7 +122,6 @@ func TestCommentsInOddPlaces(t *testing.T) {
 			t.Fatalf("undo failed:\n%s", d.Source())
 		}
 
-		// Insert before <b> must land after "arrow -->", not before "<!-- keep -->".
 		at, err := d.Insert("/children/0", 1, "<i>mid</i>")
 		if err != nil {
 			t.Fatal(err)
@@ -141,7 +139,6 @@ func TestCommentsInOddPlaces(t *testing.T) {
 		src := "<tml version=\"1\">\n  <col>\n    <!-- outer\n    <!-- inner -->\n    <text>A</text>\n    <card title=\"Empty\"/>\n  </col>\n</tml>\n"
 		d := open(t, src)
 
-		// Remove takes the whole outer comment and <text>A</text>.
 		if err := d.Remove("/children/0/children/0"); err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +150,6 @@ func TestCommentsInOddPlaces(t *testing.T) {
 			t.Fatalf("undo failed")
 		}
 
-		// Insert at 0 lands above <!-- outer, not inside the comment.
 		at, err := d.Insert("/children/0", 0, "<text>First</text>")
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +165,6 @@ func TestCommentsInOddPlaces(t *testing.T) {
 			t.Fatalf("undo failed")
 		}
 
-		// Move carries the entire outer comment into <card>.
 		at, err = d.Move("/children/0/children/0", "/children/0/children/1", 0)
 		if err != nil {
 			t.Fatal(err)
@@ -607,7 +602,6 @@ func TestTextBetweenPartsAndInlineContainers(t *testing.T) {
 		if got := string(d.Source()); got != want {
 			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 		}
-		// Must have only 1 child inside <b> (no injected whitespace text nodes).
 		if got := len(d.Root().At("/children/0/children/1").Children); got != 1 {
 			t.Fatalf("<b> has %d children, want 1", got)
 		}
@@ -635,7 +629,6 @@ func TestStateElementAndNameValidation(t *testing.T) {
 		src := "<tml version=\"1\">\n  <!-- initial state -->\n  <state>\n    {\n      \"arrow\": \"-->\",\n      \"tag\": \"&lt;/tml&gt;\",\n      \"gt\": \">\",\n      \"n\": <!-- comment --> 1\n    }\n  </state>\n  <col>\n    <text>Hi</text>\n  </col>\n</tml>\n"
 		d := open(t, src)
 
-		// Editing another part leaves <state> byte-for-byte identical.
 		if err := d.Set("/children/0", "gap", "2"); err != nil {
 			t.Fatal(err)
 		}
@@ -647,7 +640,6 @@ func TestStateElementAndNameValidation(t *testing.T) {
 			t.Fatal("undo failed")
 		}
 
-		// Set("", "state", ...) updates <state> body in place.
 		if err := d.Set("", "state", `{"n": 2, "gt": ">"}`); err != nil {
 			t.Fatal(err)
 		}
@@ -656,7 +648,6 @@ func TestStateElementAndNameValidation(t *testing.T) {
 			t.Fatalf("set state got:\n%s\nwant:\n%s", got, wantSet)
 		}
 
-		// Bad JSON is refused without changing anything.
 		if err := d.Set("", "state", "{not json"); err == nil {
 			t.Fatal("expected error for invalid JSON")
 		}
@@ -664,7 +655,6 @@ func TestStateElementAndNameValidation(t *testing.T) {
 			t.Fatal("refused set state changed document")
 		}
 
-		// Unset("", "state") removes <state> element and keeps the comment above it.
 		if err := d.Unset("", "state"); err != nil {
 			t.Fatal(err)
 		}
@@ -807,7 +797,6 @@ func TestPartWithChildrenAttribute(t *testing.T) {
 		t.Fatalf("set got:\n%s\nwant:\n%s", got, wantSet)
 	}
 
-	// Inserting a child into a part with a children attribute is refused and changes nothing.
 	if _, err := d.Insert("/children/0/children/0", 0, "<text>no</text>"); err == nil {
 		t.Fatal("expected error inserting into tree with children attr")
 	}
@@ -837,7 +826,6 @@ func TestPartWithChildrenAttribute(t *testing.T) {
 
 func TestNearLimits(t *testing.T) {
 	t.Run("at depth limit 32", func(t *testing.T) {
-		// Depth 32: <tml> (1) + 30 <col> (2..31) + <spacer/> (32).
 		var sb strings.Builder
 		sb.WriteString(`<tml version="1">`)
 		for range 30 {
@@ -854,7 +842,6 @@ func TestNearLimits(t *testing.T) {
 		leafPtr := strings.Repeat("/children/0", 31)
 		parentPtr := strings.Repeat("/children/0", 30)
 
-		// Wrapping the depth-32 leaf would hit depth 33 and must be refused.
 		if _, err := d.Wrap(leafPtr, "col"); err == nil {
 			t.Fatal("expected depth limit error on wrap")
 		}
@@ -862,7 +849,6 @@ func TestNearLimits(t *testing.T) {
 			t.Fatal("refused wrap changed document")
 		}
 
-		// Adding a sibling at depth 32 stays within the limit.
 		if _, err := d.Insert(parentPtr, 1, "<spacer/>"); err != nil {
 			t.Fatalf("insert at depth 32 failed: %v", err)
 		}
@@ -876,7 +862,6 @@ func TestNearLimits(t *testing.T) {
 	})
 
 	t.Run("at node limit 5000", func(t *testing.T) {
-		// <tml> (1) + <col> (2) + 4998 <spacer/> = 5000 nodes.
 		var sb strings.Builder
 		sb.WriteString("<tml version=\"1\">\n  <col>\n")
 		for range 4998 {
@@ -886,7 +871,6 @@ func TestNearLimits(t *testing.T) {
 		src := sb.String()
 		d := open(t, src)
 
-		// Adding 1 node exceeds 5000 and must be refused.
 		if _, err := d.Insert("/children/0", 0, "<spacer/>"); err == nil {
 			t.Fatal("expected node limit error on insert")
 		}
@@ -897,7 +881,6 @@ func TestNearLimits(t *testing.T) {
 			t.Fatal("refused op at 5000 nodes changed document")
 		}
 
-		// Editing an attribute and moving within 5000 nodes still succeed.
 		if err := d.Set("/children/0/children/0", "grow", "1"); err != nil {
 			t.Fatalf("set at 5000 nodes failed: %v", err)
 		}
@@ -920,14 +903,12 @@ func TestNearLimits(t *testing.T) {
 		src := prefix + strings.Repeat("a", padLen) + suffix
 		d := open(t, src)
 
-		// Adding an attribute pushes past the limit and must be refused.
 		if err := d.Set("/children/0", "id", "too-big"); err == nil {
 			t.Fatal("expected byte limit error")
 		}
 		if string(d.Source()) != src || d.CanUndo() {
 			t.Fatal("refused op at byte limit changed document")
 		}
-		// Shrinking text succeeds.
 		if err := d.SetText("/children/0", "small"); err != nil {
 			t.Fatalf("shrink failed: %v", err)
 		}

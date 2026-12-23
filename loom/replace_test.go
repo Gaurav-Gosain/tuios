@@ -10,7 +10,7 @@ func TestReplaceIncrementalMatchesFullRender(t *testing.T) {
 	cases := []struct {
 		name string
 		a, b string
-		want int // max built boxes on incremental render (0 means fallback allowed)
+		want int
 	}{
 		{
 			name: "stat label shorter",

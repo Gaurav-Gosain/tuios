@@ -20,11 +20,6 @@ import (
 	"tuios.dev/ui"
 )
 
-// released holds the components, attributes and roles of tuios v0.13.3. A
-// person gives an app to a friend whose tuios is not new, so the editor
-// writes nothing else. A newer name may go in only when the oldest tuios
-// that people still run has it.
-//
 //go:embed testdata/released.txt
 var released string
 

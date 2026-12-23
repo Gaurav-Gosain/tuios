@@ -10,7 +10,7 @@ import (
 func benchEditorDesign(parts int, label string) string {
 	var sb strings.Builder
 	sb.WriteString("<tml version=\"1\" title=\"Bench\">\n  <state>{\"n\": 42}</state>\n  <col gap=\"1\">\n")
-	rem := parts - 4 // <tml> + <state> + state text + <col>
+	rem := parts - 4
 	first := true
 	for rem >= 5 {
 		l := "S"

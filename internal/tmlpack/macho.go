@@ -17,8 +17,6 @@ type machLoads struct {
 	text, linkedit, signature []byte
 }
 
-// Keep slices of the original load commands so the builder can update them
-// in place. Go runners are thin, little-endian Mach-O 64 executables.
 func parseLoads(b []byte) (machLoads, error) {
 	var m machLoads
 	for len(b) != 0 {

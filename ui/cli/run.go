@@ -437,8 +437,6 @@ func (d *dataSource) decode(out []byte) (any, error) {
 	return data, nil
 }
 
-// Commit a reading and its time in one patch. An invalid or oversized
-// result must never make an earlier reading look current.
 func (a *tmlApp) receive(d *dataSource, out []byte, now time.Time) {
 	v, err := d.decode(out)
 	if err != nil {

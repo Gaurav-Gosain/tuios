@@ -71,16 +71,16 @@ func TestAskLooksFirstAndIsOneStep(t *testing.T) {
 	if string(e.Source()) != wishApp || e.doc.CanUndo() {
 		t.Fatal("Esc does not put the old page back")
 	}
-	h.Press("enter")
-	say(e, h, "")
+	e.wish = wish{}
+	say(e, h, "make the bars green")
 	h.Press("enter")
 	want := strings.ReplaceAll(wishApp, "warning", "success")
 	if string(e.Source()) != want {
 		t.Fatalf("got\n%s\nwant\n%s", e.Source(), want)
 	}
-	h.Press("ctrl+z")
+	h.Press("enter", "ctrl+z")
 	if string(e.Source()) != wishApp {
-		t.Error("one undo does not give the old text back")
+		t.Error("one undo does not give the old text back while the line is empty")
 	}
 }
 

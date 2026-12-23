@@ -13,9 +13,6 @@ type nodeDiff struct {
 	new *tml.Node
 }
 
-// replaceIncremental updates the retained box tree in place when doc has the
-// same shape as s.doc and only non-structural, non-dependency attributes or
-// plain text changed. It returns false when a full rebuild is needed.
 func (s *Surface) replaceIncremental(doc *tml.Node) bool {
 	var diffs []nodeDiff
 	var pathBuf [36]int
@@ -175,8 +172,6 @@ func valueEqual(a, b tml.Value) bool {
 	}
 }
 
-// rebindTree updates box.src pointers and s.cache keys from the old tree to
-// the new same-shape tree without mutating anything until verified.
 func (s *Surface) rebindTree(oldRoot, newRoot *tml.Node) bool {
 	if s.root.src != oldRoot {
 		return false
@@ -210,7 +205,6 @@ func verifyRebind(b *box, oldN *tml.Node) bool {
 	if len(b.kids) == 0 {
 		return true
 	}
-	// Fast path: 1-to-1 match with oldN.Children.
 	if len(b.kids) == len(oldN.Children) {
 		match := true
 		for i, k := range b.kids {
@@ -228,7 +222,6 @@ func verifyRebind(b *box, oldN *tml.Node) bool {
 			return true
 		}
 	}
-	// General path: kids may skip <data>, text, or if="false", or repeat via each.
 	ci := 0
 	for _, k := range b.kids {
 		if k.kind == listItem {

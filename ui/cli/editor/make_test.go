@@ -33,7 +33,7 @@ func (w *workshop) Open()               { w.opened++ }
 func (w *workshop) Show() string        { return "Your app is ~/shop" }
 func (w *workshop) CopyCommand() string { return "Copied: ~/shop" }
 func (w *workshop) Draw(b *cell.Buffer, at cell.Rect) {
-	b.SetString(at.X+2, at.Y+2, "the real app", 0)
+	b.SetString(at.X+2, at.Y+2, "the shop runs", 0)
 }
 func (w *workshop) Resize(int, int)  {}
 func (w *workshop) Mouse(m ui.Mouse) { w.mouse <- m }
@@ -66,12 +66,12 @@ func TestMakeMyApp(t *testing.T) {
 		}
 		w.bad = false
 		click(t, h, "Try again")
-		until("the real app")
+		until("the shop runs")
 		has(t, h, "works", "running")
 		if string(w.last.Source) != string(e.Source()) || w.last.Cols < 30 {
 			t.Fatalf("made another app: %+v", w.last)
 		}
-		click(t, h, "the real app")
+		click(t, h, "the shop runs")
 		if m := <-w.mouse; m.X != 2 || m.Y != 2 {
 			t.Fatalf("the click is at %d, %d in the app", m.X, m.Y)
 		}

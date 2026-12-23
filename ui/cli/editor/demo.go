@@ -12,8 +12,6 @@ import (
 
 var neverReleased = map[string]string{"card": "border", "stat": "big", "bar": "axis"}
 
-// tidy cleans a file of the first demo of the editor. It wrote attributes
-// and a role that no released tuios knows. Any other file comes back as it is.
 func tidy(src []byte) []byte {
 	l := tml.PersonLimits()
 	root, err := tml.ParseXML(src, &tml.ParseOptions{Limits: &l})

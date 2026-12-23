@@ -14,9 +14,6 @@ import (
 
 const mostSamples = 8
 
-// share makes the document that a person gives to somebody else. It reads no
-// file and runs no program. With own it keeps the numbers that the page shows,
-// else it has made-up ones. left counts the parts that cannot go with it.
 func share(d edit.Doc, own bool) (src []byte, left int, err error) {
 	gone := []string{}
 	for {
