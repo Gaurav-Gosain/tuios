@@ -141,10 +141,10 @@ func (p *previews) open(machine string, port int) (phone.PreviewPage, error) {
 		return nil, err
 	}
 	w := &webPage{redraw: p.redraw, st: phone.PageState{Path: "/", Loading: true}}
-	if w.g, err = webpreview.Start(webpreview.Options{Port: port, Key: key, Dial: p.dial(machine, port), Answered: w.answered}); err != nil {
+	if w.g, err = webpreview.Start(webpreview.Options{Port: port, Key: key, Dial: p.dial(machine, port), Wanted: w.wanted, Answered: w.answered}); err != nil {
 		return nil, err
 	}
-	w.v, err = p.win().NewWebView(mygo.WebViewOptions{URL: w.g.Open("/"), Page: mygo.PageOptions{Untrusted: true, OnlyOrigins: []string{w.g.Origin()}}})
+	w.v, err = p.win().NewWebView(mygo.WebViewOptions{URL: w.g.Open("/"), Page: mygo.PageOptions{Untrusted: true, OnlyOrigins: []string{w.g.Origin()}, OriginProxy: w.g.Proxy()}})
 	if err != nil {
 		w.g.Close()
 		return nil, err
@@ -162,6 +162,27 @@ type webPage struct {
 	st     phone.PageState
 	shown  bool
 	closed bool
+	file   *mygo.FileRequest
+}
+
+func (w *webPage) wanted() {
+	w.mu.Lock()
+	closed := w.closed
+	w.mu.Unlock()
+	if !closed {
+		w.redraw()
+	}
+}
+
+func (w *webPage) wantsFile(r *mygo.FileRequest) {
+	w.mu.Lock()
+	was := w.file
+	w.file = r
+	w.mu.Unlock()
+	if was != nil {
+		was.Cancel()
+	}
+	w.set(func(st *phone.PageState) { st.WantsFile = r != nil })
 }
 
 func (w *webPage) set(fn func(st *phone.PageState)) {
@@ -205,7 +226,9 @@ func (w *webPage) watch() {
 		}
 		return nil
 	})
+	page.SetFileRequestHandler(w.wantsFile)
 	page.OnDidNavigate(func(address string) {
+		w.wantsFile(nil)
 		if path, ok := w.g.Path(address); ok {
 			w.mu.Lock()
 			w.shown = true
@@ -296,6 +319,34 @@ func (w *webPage) Pick(x, y float64, found func(phone.PageElement, bool)) {
 		el, ok := pickedElement(got)
 		found(el, ok && err == nil)
 	}()
+}
+
+func (w *webPage) Sites() []phone.PageSite {
+	var out []phone.PageSite
+	for _, s := range w.g.Sites() {
+		out = append(out, phone.PageSite(s))
+	}
+	return out
+}
+
+func (w *webPage) Allow(hosts []string) {
+	w.g.Allow(hosts...)
+	w.Reload()
+}
+
+func (w *webPage) AnswerFile(open bool) {
+	w.mu.Lock()
+	r := w.file
+	w.file = nil
+	w.mu.Unlock()
+	w.set(func(st *phone.PageState) { st.WantsFile = false })
+	switch {
+	case r == nil:
+	case open:
+		r.Open()
+	default:
+		r.Cancel()
+	}
 }
 
 func pickedElement(got any) (phone.PageElement, bool) {

@@ -146,14 +146,21 @@ Write or dictate the text, and tap **Send**. The agent of the session gets your
 text, the part of the page, its address and the size of the screen. This needs
 `write`.
 
+A page loads nothing from other sites until you allow it. The app names the
+sites, such as fonts.example.com. Tap **Allow** to load from them. The page can
+then also send data to them. The app asks again when you open the page again.
+
+When a page asks for a file, tap **Choose a file** and select it. The page gets
+only the files that you select.
+
 Limits:
 
+- An allowed site must be on the internet and use https. An address of your
+  network does not open.
 - A server that uses https does not open.
-- A page loads nothing from other sites. Pictures, fonts and scripts from a CDN
-  do not show. Put them on your dev server to see them.
-- A page has no WebRTC, and its file fields do not open the file picker.
-- Android System WebView must be up to date. If it is too old, the app shows an
-  error in place of the page.
+- A page has no WebRTC.
+- Android System WebView must be version 152 or later. If it is older, the app
+  tells you to update it.
 - A page cannot call a second port of the machine. Use the proxy of your dev
   server for its API.
 - A server that runs outside a pane does not show in the list.

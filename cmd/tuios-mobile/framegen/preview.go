@@ -16,6 +16,8 @@ type webFixture struct {
 	refuse  error
 	stopped bool
 	asked   string
+	sites   []phone.PageSite
+	file    bool
 }
 
 func webServers() *webFixture {
@@ -48,10 +50,13 @@ func (w *webFixture) dictate() (string, error) { return "", nil }
 func (w *webFixture) open(string, int) (phone.PreviewPage, error) { return w, nil }
 
 func (w *webFixture) State() phone.PageState {
-	return phone.PageState{Path: "/checkout", Title: "Harbor Coffee", CanBack: true, Stopped: w.stopped}
+	return phone.PageState{Path: "/checkout", Title: "Harbor Coffee", CanBack: true, Stopped: w.stopped, WantsFile: w.file}
 }
-func (w *webFixture) Reload() {}
-func (w *webFixture) Back()   {}
+func (w *webFixture) Sites() []phone.PageSite { return w.sites }
+func (w *webFixture) Allow([]string)          {}
+func (w *webFixture) AnswerFile(bool)         {}
+func (w *webFixture) Reload()                 {}
+func (w *webFixture) Back()                   {}
 func (w *webFixture) Pick(_, _ float64, found func(phone.PageElement, bool)) {
 	found(phone.PageElement{Role: "button", Words: "Pay now", Selector: "#checkout > button.pay", Path: "/checkout", Width: 393, Height: 660, Box: [4]float64{0.06, 0.578, 0.94, 0.641}}, true)
 }
@@ -123,6 +128,12 @@ func previewShots(click func(tt *ui.Tester, name string)) []shot {
 		{name: "phone-preview-asked", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.web.refuse, f.web.asked = noOpen(), "open"; list(a, f) }, act: func(tt *ui.Tester) { click(tt, "Ask devbox") }},
 		{name: "phone-preview-no", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.web.refuse, f.web.asked = noOpen(), "refused"; list(a, f) }, act: func(tt *ui.Tester) { click(tt, "Ask devbox") }},
 		{name: "phone-preview-page", w: 393, h: 852, prep: list, act: page},
+		{name: "phone-preview-site", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.web.sites = []phone.PageSite{{Host: "fonts.googleapis.com", Can: true}, {Host: "images.example.com", Can: true}}
+			list(a, f)
+		}, act: page},
+		{name: "phone-preview-closed", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.web.sites = []phone.PageSite{{Host: "localhost:3000"}}; list(a, f) }, act: page},
+		{name: "phone-preview-file", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.web.file = true; list(a, f) }, act: page},
 		{name: "phone-preview-stopped", w: 393, h: 852, prep: keep(list), act: func(tt *ui.Tester) { page(tt); cur.web.stopped = true }},
 		{name: "phone-preview-pick", w: 393, h: 852, prep: list, act: func(tt *ui.Tester) { page(tt); click(tt, "Comment on the page") }},
 		{name: "phone-preview-comment", w: 393, h: 852, prep: keep(list), act: comment(&cur)},

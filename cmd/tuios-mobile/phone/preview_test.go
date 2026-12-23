@@ -3,6 +3,7 @@ package phone
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,26 @@ type fakePage struct {
 	x, y    float64
 	reloads int
 	closed  bool
+	sites   []PageSite
+	allowed []string
+	answers []bool
+}
+
+func (p *fakePage) Sites() []PageSite {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sites
+}
+func (p *fakePage) Allow(hosts []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.allowed = append(p.allowed, hosts...)
+	p.sites = slices.DeleteFunc(slices.Clone(p.sites), func(s PageSite) bool { return slices.Contains(hosts, s.Host) })
+}
+func (p *fakePage) AnswerFile(open bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answers, p.st.WantsFile = append(p.answers, open), false
 }
 
 func (p *fakePage) View(c *ui.Context) ui.Element { return ui.Box(c) }
@@ -277,4 +298,57 @@ func TestAPageThatFailsGivesTheReason(t *testing.T) {
 	until(t, r.tt, "the reason does not show", func() bool { return r.tt.HasText("the link closed") })
 	click(t, r.tt, "Try again")
 	until(t, r.tt, "the page did not load again", r.page.read(func() bool { return r.page.reloads == 1 }))
+}
+
+// TestThePersonAllowsASite: the app names the sites that a page misses, and a
+// press on Allow opens those that it named and no other, also when the page
+// asks for another site before the press.
+func TestThePersonAllowsASite(t *testing.T) {
+	r := previewApp(t)
+	r.openShop(t)
+	ask := func(sites ...PageSite) {
+		r.page.mu.Lock()
+		r.page.sites = append(r.page.sites, sites...)
+		r.page.mu.Unlock()
+		frames(r.tt)
+	}
+	ask(PageSite{"fonts.example.com", true})
+	const words = "This page loads from fonts.example.com. The preview blocks that site."
+	until(t, r.tt, "the site does not show", func() bool { return r.tt.HasText(words) })
+	ask(PageSite{"evil.example", true}, PageSite{"localhost:3000", false})
+	if !r.tt.HasText(words) {
+		t.Fatalf("the question changed: %q", r.tt.Texts())
+	}
+	click(t, r.tt, "Allow")
+	if got := r.page.allowed; !slices.Equal(got, []string{"fonts.example.com"}) {
+		t.Errorf("the press allowed %q", got)
+	}
+	until(t, r.tt, "the next site does not show", func() bool { return r.tt.HasText("This page loads from evil.example. The preview blocks that site.") })
+	click(t, r.tt, "Not now")
+	until(t, r.tt, "the closed address does not show", func() bool {
+		return r.tt.HasText("This page tried to load from localhost:3000. A preview cannot open that address.")
+	})
+	click(t, r.tt, "Hide")
+	if frames(r.tt); r.tt.HasText("This page tried to load from localhost:3000. A preview cannot open that address.") || len(r.page.allowed) != 1 {
+		t.Errorf("after Hide: %q, allowed %q", r.tt.Texts(), r.page.allowed)
+	}
+}
+
+// TestThePersonOpensThePicker: a file input of the page opens nothing before
+// a press in the app.
+func TestThePersonOpensThePicker(t *testing.T) {
+	r := previewApp(t)
+	r.openShop(t)
+	for _, press := range []string{"Choose a file", "Cancel"} {
+		r.page.mu.Lock()
+		r.page.st.WantsFile = true
+		r.page.mu.Unlock()
+		until(t, r.tt, "the question does not show", func() bool {
+			return r.tt.HasText("This page asks for a file. It can read each file that you choose.")
+		})
+		click(t, r.tt, press)
+	}
+	if !slices.Equal(r.page.answers, []bool{true, false}) {
+		t.Errorf("the presses gave %v", r.page.answers)
+	}
 }

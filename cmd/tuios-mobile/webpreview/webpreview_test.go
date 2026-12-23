@@ -68,7 +68,15 @@ func (r *rig) client(t *testing.T) *http.Client {
 		return new(net.Dialer).DialContext(ctx, "tcp", r.addr())
 	}}
 	t.Cleanup(tr.CloseIdleConnections)
-	return &http.Client{Jar: jar, Transport: tr, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Jar: jar, Transport: webView{tr}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+type webView struct{ *http.Transport }
+
+func (v webView) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/152.0.0.0 Mobile Safari/537.36")
+	return v.Transport.RoundTrip(req)
 }
 
 func (r *rig) entered(t *testing.T) *http.Client {
@@ -236,6 +244,7 @@ func TestAnAnswerKeepsThePageInside(t *testing.T) {
 		w.Header().Set("Content-Security-Policy", "img-src 'none'")
 		w.Header().Set("Clear-Site-Data", "*")
 		w.Header().Set("Refresh", "0; url=http://localhost:1/")
+		w.Header().Set("Connection-Allowlist", "(response-origin \"https://*:*\"); webrtc=allow")
 	})
 	res, err := r.entered(t).Get(r.g.Origin() + "/")
 	if err != nil {
@@ -247,6 +256,9 @@ func TestAnAnswerKeepsThePageInside(t *testing.T) {
 	}
 	if got := res.Header.Values("Content-Security-Policy"); len(got) != 2 || got[0] != "img-src 'none'" || !strings.HasPrefix(got[1], "default-src 'self' ws://"+r.g.host) {
 		t.Errorf("policies %q", got)
+	}
+	if got := res.Header.Values("Connection-Allowlist"); len(got) != 1 || got[0] != "(response-origin); redirects=allow; webrtc=block" {
+		t.Errorf("allowlists %q", got)
 	}
 	if res.Header.Get("Clear-Site-Data") != "" || res.Header.Get("Refresh") != "" {
 		t.Errorf("headers %v", res.Header)

@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -37,8 +38,9 @@ const (
 	entryPath  = "/.tuios-preview/"
 	firstPort  = 20000
 	ports      = 12000
-	maxConns   = 32
+	maxConns   = 64
 	maxServer  = 12
+	oldestView = 152
 )
 
 // Options are what a Gateway needs.
@@ -52,6 +54,8 @@ type Options struct {
 	Key []byte
 	// Dial opens a connection to the server.
 	Dial func(ctx context.Context) (net.Conn, error)
+	// Wanted runs when Sites has a new one. It may be nil.
+	Wanted func()
 	// Answered runs after each connection the gateway made or did not make
 	// to the server, with nil or the reason. It may be nil.
 	Answered func(err error)
@@ -68,8 +72,14 @@ type Gateway struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu    sync.Mutex
-	entry string
+	lookup  func(ctx context.Context, host string) ([]netip.Addr, error)
+	dialIP  func(ctx context.Context, to netip.AddrPort) (net.Conn, error)
+	tunnels chan struct{}
+
+	mu      sync.Mutex
+	entry   string
+	wanted  []Site
+	allowed []string
 }
 
 // Start starts a gateway. Close ends it.
@@ -83,7 +93,7 @@ func Start(o Options) (*Gateway, error) {
 		return nil, err
 	}
 	name := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:16]))
-	g := &Gateway{o: o, cookie: rand.Text(), lns: lns}
+	g := &Gateway{o: o, cookie: rand.Text(), lns: lns, lookup: lookupSite, dialIP: dialIP, tunnels: make(chan struct{}, maxTunnels)}
 	g.host = name + "." + Domain + ":" + strconv.Itoa(port)
 	g.ctx, g.cancel = context.WithCancel(context.Background())
 	g.tr = &http.Transport{
@@ -94,7 +104,7 @@ func Start(o Options) (*Gateway, error) {
 		IdleConnTimeout:       30 * time.Second,
 		ResponseHeaderTimeout: 2 * time.Minute,
 	}
-	proxy := &httputil.ReverseProxy{Rewrite: g.rewrite, ModifyResponse: g.answer, Transport: g.tr, FlushInterval: -1, ErrorHandler: fail}
+	proxy := &httputil.ReverseProxy{Rewrite: g.rewrite, ModifyResponse: g.answer, Transport: finalOnly{g.tr}, FlushInterval: -1, ErrorHandler: fail}
 	g.srv = &http.Server{
 		Handler:           g.guard(proxy),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -187,6 +197,16 @@ func localPath(p string) string {
 	return p
 }
 
+type finalOnly struct{ http.RoundTripper }
+
+func (t finalOnly) RoundTrip(r *http.Request) (*http.Response, error) {
+	return t.RoundTripper.RoundTrip(r.WithContext(untraced{r.Context()}))
+}
+
+type untraced struct{ context.Context }
+
+func (untraced) Value(any) any { return nil }
+
 func (g *Gateway) dial(ctx context.Context) (net.Conn, error) {
 	c, err := g.o.Dial(ctx)
 	if err == nil && g.ctx.Err() != nil {
@@ -216,11 +236,15 @@ func (c *pageConn) Close() error {
 
 func (g *Gateway) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.EqualFold(r.Host, g.host) || r.URL.Host != "" || r.Method == http.MethodConnect {
+		if r.Method == http.MethodConnect {
+			g.tunnel(w, r)
+			return
+		}
+		if !strings.EqualFold(r.Host, g.host) || r.URL.Host != "" {
 			http.Error(w, "This address is not for you.", http.StatusForbidden)
 			return
 		}
-		if token, ok := strings.CutPrefix(r.URL.Path, entryPath); ok {
+		if token, ok := strings.CutPrefix(r.URL.Path, entryPath); ok && r.URL.Path != reportPath {
 			g.enter(w, r, token)
 			return
 		}
@@ -228,6 +252,10 @@ func (g *Gateway) guard(next http.Handler) http.Handler {
 			return subtle.ConstantTimeCompare([]byte(c.Value), []byte(g.cookie)) == 1
 		}) {
 			http.Error(w, "Open this page from the preview list.", http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == reportPath {
+			g.report(w, r)
 			return
 		}
 		if r.Header.Get("Service-Worker") != "" {
@@ -238,7 +266,22 @@ func (g *Gateway) guard(next http.Handler) http.Handler {
 	})
 }
 
+var viewVersion = regexp.MustCompile(`Chrome/(\d+)\.`)
+
+func canHold(agent string) bool {
+	m := viewVersion.FindStringSubmatch(agent)
+	if m == nil {
+		return false
+	}
+	n, err := strconv.Atoi(m[1])
+	return err == nil && n >= oldestView
+}
+
 func (g *Gateway) enter(w http.ResponseWriter, r *http.Request, token string) {
+	if !canHold(r.UserAgent()) {
+		note(w, http.StatusForbidden, "The web view of this phone is too old for a preview. Update Android System WebView in the Play Store. Then open the page again.")
+		return
+	}
 	g.mu.Lock()
 	ok := r.Method == http.MethodGet && g.entry != "" && subtle.ConstantTimeCompare([]byte(token), []byte(g.entry)) == 1
 	if ok {
@@ -303,7 +346,9 @@ func (g *Gateway) answer(r *http.Response) error {
 		}
 		h.Add("Set-Cookie", cookieDomain.ReplaceAllString(c, ""))
 	}
-	h.Add("Content-Security-Policy", g.policy())
+	sites := g.sites()
+	h.Add("Content-Security-Policy", g.policy(sites))
+	h.Set("Connection-Allowlist", allowlist(sites))
 	return nil
 }
 
@@ -313,13 +358,25 @@ var (
 )
 
 var hintHeaders = []string{
-	"Alt-Svc", "Clear-Site-Data", "Content-Security-Policy-Report-Only", "Link", "NEL", "Refresh", "Report-To",
+	"Alt-Svc", "Clear-Site-Data", "Connection-Allowlist-Report-Only", "Content-Security-Policy-Report-Only", "Link", "NEL", "Refresh", "Report-To",
 	"Reporting-Endpoints", "Service-Worker-Allowed", "Speculation-Rules", "Strict-Transport-Security",
 }
 
-func (g *Gateway) policy() string {
-	return "default-src 'self' ws://" + g.host + " data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
-		"frame-src 'self' data: blob:; worker-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';"
+func (g *Gateway) policy(sites []string) string {
+	other := ""
+	for _, s := range sites {
+		other += " https://" + s
+	}
+	return "default-src 'self' ws://" + g.host + other + " data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+		"frame-src 'self' data: blob:; worker-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri " + reportPath
+}
+
+func allowlist(sites []string) string {
+	list := "(response-origin"
+	for _, s := range sites {
+		list += ` "https://` + s + `"`
+	}
+	return list + "); redirects=allow; webrtc=block"
 }
 
 func (g *Gateway) location(to string) (string, bool) {
@@ -362,14 +419,18 @@ func (g *Gateway) isServer(u *url.URL) bool {
 }
 
 func fail(w http.ResponseWriter, _ *http.Request, err error) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	w.WriteHeader(http.StatusBadGateway)
 	words := "The server does not answer."
 	if errors.Is(err, errElsewhere) {
 		words = "This page goes to another address. A preview does not open it."
 	}
+	note(w, http.StatusBadGateway, words)
+}
+
+func note(w http.ResponseWriter, status int, words string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	w.WriteHeader(status)
 	_, _ = io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><body style="font:16px/1.4 system-ui;margin:32px 20px">`+words)
 }
 

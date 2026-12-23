@@ -132,8 +132,7 @@ setTimeout(() => fetch('/done', {method: 'POST', body: 'x'}), 4000);
 // sockets, frames, hints, reports and WebRTC. None makes a connection through
 // the preview. The same page without the preview makes them, so the tries are
 // real ones. The browser holds the page to its origin as the web view of the
-// phone does (mygo.PageOptions.OnlyOrigins). The phone takes WebRTC from the
-// page, and Chromium keeps it from the network here.
+// phone does (mygo.PageOptions.OnlyOrigins and OriginProxy).
 func TestAPageGetsNoLocalNetwork(t *testing.T) {
 	p := startProbes(t, localProbes)
 	page, done := p.fill(localPage), make(chan string, 1)
@@ -159,7 +158,7 @@ func TestAPageGetsNoLocalNetwork(t *testing.T) {
 			http.NotFound(w, req)
 		}
 	})
-	_ = browse(t, r.g.Open("/"), done, held(r.g.Origin())...)
+	_ = browse(t, r.g.Open("/"), done, held(r.g)...)
 	time.Sleep(200 * time.Millisecond)
 	if got := p.taken(); len(got) != 0 {
 		t.Errorf("the page made connections by %q", got)
@@ -172,6 +171,6 @@ func TestAPageGetsNoLocalNetwork(t *testing.T) {
 	}
 }
 
-func held(origin string) []string {
-	return []string{"--webrtc-ip-handling-policy=disable_non_proxied_udp", "--proxy-server=127.0.0.1:1", "--proxy-bypass-list=<-loopback>;" + strings.TrimPrefix(origin, "http://")}
+func held(g *Gateway) []string {
+	return []string{"--proxy-server=" + g.Proxy(), "--proxy-bypass-list=<-loopback>;" + strings.TrimPrefix(g.Origin(), "http://")}
 }

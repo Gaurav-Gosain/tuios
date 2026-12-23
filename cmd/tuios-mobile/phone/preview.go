@@ -37,10 +37,20 @@ type PageState struct {
 	// Away is the site that the page tried to open last, which a preview
 	// does not open, or empty.
 	Away string
+	// WantsFile is set while a file input of the page waits for AnswerFile.
+	WantsFile bool
 	// Stopped is set while the server does not answer.
 	Stopped bool
 	// Err is why the app cannot show the page, or nil.
 	Err error
+}
+
+// PageSite is an address outside its server that a page tried to load from.
+type PageSite struct {
+	// Host is its name, with the port when that is not the usual one.
+	Host string
+	// Can is set when Allow opens it.
+	Can bool
 }
 
 // PageElement is the part of a page that the person tapped. Every field but
@@ -69,6 +79,14 @@ type PreviewPage interface {
 	// width and the height of the view, 0 to 1. It calls found on any
 	// goroutine, with false when nothing is there. The page gets no tap.
 	Pick(x, y float64, found func(PageElement, bool))
+	// Sites are the addresses that the page tried to load from and did not
+	// get.
+	Sites() []PageSite
+	// Allow lets the page load from hosts until Close, and loads it again.
+	Allow(hosts []string)
+	// AnswerFile opens the file picker of the system for the file input of
+	// WantsFile, or leaves the input as it is.
+	AnswerFile(open bool)
 	Close()
 }
 
@@ -113,9 +131,12 @@ type previewState struct {
 	to      string
 	text    string
 	speech  promptMedia
+	offer   []string
+	hidden  map[string]bool
 }
 
 const (
+	offerSites    = 3
 	previewEvery  = 3 * time.Second
 	previewProbes = 16
 )
@@ -154,6 +175,7 @@ func (p *previewState) closePage() {
 	}
 	p.page, p.el, p.picking, p.finding, p.gone, p.text, p.to = nil, nil, false, false, false, "", ""
 	p.speech = promptMedia{}
+	p.offer, p.hidden = nil, nil
 	p.open = webServer{}
 }
 
@@ -632,11 +654,79 @@ func (a *App) pickLayer(c *ui.Context, s *Style, p *previewState) {
 	})
 }
 
+func (p *previewState) hide(hosts ...string) {
+	if p.hidden == nil {
+		p.hidden = map[string]bool{}
+	}
+	for _, h := range hosts {
+		p.hidden[h] = true
+	}
+	p.offer = nil
+}
+
+func (a *App) pageAsks(c *ui.Context, s *Style, p *previewState, st PageState) {
+	var closed string
+	var open []string
+	for _, site := range p.page.Sites() {
+		switch {
+		case p.hidden[site.Host]:
+		case !site.Can:
+			closed = cmp.Or(closed, site.Host)
+		case len(open) < offerSites:
+			open = append(open, site.Host)
+		}
+	}
+	if len(p.offer) == 0 && !st.Loading {
+		p.offer = open
+	}
+	ask := func(words, yes string, on func(), no string, off func()) {
+		ui.Column(c.Key("asks")).Padding(12, 20, 0, 20).Gap(10).Shrink(0).Children(func() {
+			s.Txt(c, words, s.Type.RowLine, s.Text).Wrap()
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if yes != "" && s.Pill(c.Key("yes"), yes, btnPrimary, 48).Clicked() {
+					on()
+					c.Invalidate()
+				}
+				if s.Pill(c.Key("no"), no, btnSecondary, 48).Clicked() {
+					off()
+					c.Invalidate()
+				}
+			})
+		})
+	}
+	switch hosts := p.offer; {
+	case p.picking:
+	case st.WantsFile:
+		ask("This page asks for a file. It can read each file that you choose.", "Choose a file", func() { p.page.AnswerFile(true) }, "Cancel", func() { p.page.AnswerFile(false) })
+	case len(hosts) > 0:
+		words := "This page loads from " + andList(hosts) + ". The preview blocks "
+		if len(hosts) == 1 {
+			words += "that site."
+		} else {
+			words += "those sites."
+		}
+		ask(words, "Allow", func() {
+			p.offer = nil
+			p.page.Allow(hosts)
+		}, "Not now", func() { p.hide(hosts...) })
+	case st.Away != "":
+		s.Txt(c, "This page tried to open "+oneLine(st.Away, 80)+". A preview stays on its own server.", s.Type.RowLine, s.Text2).Wrap().Padding(10, 20, 0, 20)
+	case closed != "":
+		ask("This page tried to load from "+oneLine(closed, 100)+". A preview cannot open that address.", "", nil, "Hide", func() { p.hide(closed) })
+	}
+}
+
+func andList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	last := len(words) - 1
+	return strings.Join(words[:last], ", ") + " and " + words[last]
+}
+
 func (a *App) pageBar(c *ui.Context, s *Style, p *previewState, st PageState) {
 	s.Hairline(c, 0)
-	if st.Away != "" && !p.picking {
-		s.Txt(c, "This page tried to open "+oneLine(st.Away, 80)+". A preview stays on its own server.", s.Type.RowLine, s.Text2).Wrap().Padding(10, 20, 0, 20)
-	}
+	a.pageAsks(c, s, p, st)
 	ui.Row(c.Key("bar")).Padding(8, 12, 12, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if p.picking {
 			ui.Box(c).Size(8, 8).Radius(4).Background(s.Accent).Margin(0, 0, 0, 8).Shrink(0)
