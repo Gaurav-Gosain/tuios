@@ -29,14 +29,22 @@ type verbFieldText struct {
 	Description string `json:"description"`
 }
 
-var verbDocTexts = sync.OnceValue(func() map[string]verbDocText {
-	verbDocsDecoded.Store(true)
-	docs, err := decodeVerbDocs(verbDocsArchive)
-	if err != nil {
-		LogBasic("verb docs: %v", err)
-	}
-	return docs
-})
+var (
+	verbDocsOnce sync.Once
+	verbDocs     map[string]verbDocText
+)
+
+func verbDocTexts() map[string]verbDocText {
+	verbDocsOnce.Do(func() {
+		verbDocsDecoded.Store(true)
+		docs, err := decodeVerbDocs(verbDocsArchive)
+		if err != nil {
+			LogBasic("verb docs: %v", err)
+		}
+		verbDocs = docs
+	})
+	return verbDocs
+}
 
 var verbDocsDecoded atomic.Bool
 
