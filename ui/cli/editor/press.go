@@ -163,6 +163,10 @@ func (w *whenPressed) keep() bool {
 		w.bad = err.Error()
 		return false
 	}
+	if s.kind == "run" && w.what == "run" {
+		w.write(w.showResult(s.key))
+		return true
+	}
 	w.write(nil)
 	return true
 }
@@ -234,27 +238,56 @@ func (w *whenPressed) counter() {
 		if err := addState(d, key, json.RawMessage("0")); err != nil {
 			return err
 		}
-		at, in := w.in, w.in
-		for up, _ := parentOf(at); up != ""; up, _ = parentOf(up) {
-			if t := d.Root().At(up).Type; t == "card" {
-				at = up
-			} else if t != "row" && t != "col" {
-				break
-			}
-		}
-		parent, i := parentOf(at)
+		in := w.in
 		title := "Count"
 		if n := strings.TrimPrefix(key, "count"); n != "" {
 			title += " " + n
 		}
 		p := part{tml: "<card " + edit.Attr("title", title) + ` role="warning"><stat label="" ` + edit.Attr("value", "{state."+key+"}") + ` role="warning"/></card>`}
-		if _, err := put(d, p, slot{parent: parent, index: i + 1}); err != nil {
+		if err := w.below(d, p); err != nil {
 			return err
 		}
 		w.in = in
 		w.add(step{kind: "count", key: key, by: 1})
 		return nil
 	})
+}
+
+func (w *whenPressed) below(d *edit.Doc, p part) error {
+	at := w.in
+	for up, _ := parentOf(at); up != ""; up, _ = parentOf(up) {
+		if t := d.Root().At(up).Type; t == "card" {
+			at = up
+		} else if t != "row" && t != "col" {
+			break
+		}
+	}
+	parent, i := parentOf(at)
+	_, err := put(d, p, slot{parent: parent, index: i + 1})
+	return err
+}
+
+func (w *whenPressed) showResult(key string) func(d *edit.Doc) error {
+	return func(d *edit.Doc) error {
+		shown := false
+		d.Root().Walk(func(n *tml.Node, _ string) bool {
+			shown = shown || strings.Contains(n.Text, "state."+key)
+			for _, a := range n.Attrs {
+				shown = shown || a.Name != "on-press" && a.Name != "state" && strings.Contains(a.Value.Text(), "state."+key)
+			}
+			return !shown
+		})
+		if shown {
+			return nil
+		}
+		if stateOf(d.Root()).vals[key] == nil {
+			if err := addState(d, key, json.RawMessage(`""`)); err != nil {
+				return err
+			}
+		}
+		at := "state." + key
+		return w.below(d, part{tml: `<card title="Result" role="series5"><text>{` + at + " ? " + at + ` : 'Nothing yet'}</text></card>`})
+	}
 }
 
 func (w *whenPressed) goalAt() (goal, bool) {
@@ -884,6 +917,9 @@ func (w *whenPressed) draw() {
 			y++
 		}
 	}
+	if gap == 0 && y+3+len(list) < last {
+		y++
+	}
 	space = gap
 	if y+1+gap+len(list)*(1+gap) > last {
 		space = 0
@@ -896,7 +932,11 @@ func (w *whenPressed) draw() {
 		p.text(x, y, title, h.ink, true)
 		y += 1 + gap
 		for _, c := range list {
-			p.text(x, y, "█", c.hue(h), true)
+			mark := "█"
+			if space == 0 {
+				mark = string(p.dot())
+			}
+			p.text(x, y, mark, c.hue(h), true)
 			p.text(x+3, y, c.name, h.ink, false)
 			at := y
 			w.hit(cell.Rect{X: x, Y: y, W: end - x, H: 1}, func() { c.do(x+3, at+1) })

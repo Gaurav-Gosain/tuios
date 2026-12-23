@@ -446,7 +446,7 @@ func (m *makeApp) lines(items int) []makeLine {
 	if m.own {
 		own = 1
 	}
-	pills(2, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
+	pills(4, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
 	c, done := m.copied[m.copyKey()]
 	switch {
 	case m.saving:

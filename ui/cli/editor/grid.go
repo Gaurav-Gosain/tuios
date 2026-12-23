@@ -649,12 +649,20 @@ func (g *grid) draw() {
 		count = g.r + 1
 	}
 	roomy := r.H >= 34
+	named := roomy || g.file != "" && r.H >= 22
 	y, foot := r.Y+1, 4
-	if roomy {
-		y, foot = r.Y+2, 14
+	if named {
+		foot = 9
 		s := "Filled by hand"
 		if g.file != "" {
-			s = "From " + cut(g.file, end-x-7-len(g.time)) + ", " + g.time
+			tail := ""
+			if g.time != "" {
+				tail = ", " + g.time
+			}
+			s = "From " + cut(g.file, end-x-5-len(tail)) + tail
+		}
+		if roomy {
+			y, foot = r.Y+2, 14
 		}
 		p.text(x, y, s, h.dim, false)
 		y += 2
@@ -690,11 +698,13 @@ func (g *grid) draw() {
 		if roomy {
 			p.text(x, y, strings.Repeat(string(p.rule()), end-x), h.line, false)
 			y += 2
-			y = g.drawFiles(x, y, end)
 		} else {
 			y = min(y+1, r.Y+r.H-2)
 		}
-		g.drawDone(x, y, end, roomy)
+		if named {
+			y = g.drawFiles(x, y, end)
+		}
+		g.drawDone(x, y, end, named)
 		return
 	}
 	if g.r < len(g.rows) {

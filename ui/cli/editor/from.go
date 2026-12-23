@@ -508,7 +508,7 @@ func (e *Editor) badge(r cell.Rect, c token.RGB, texts ...string) {
 		return
 	}
 	for _, s := range texts {
-		if x := r.X + r.W - 4 - ui.Width(s); x > r.X+1 {
+		if x := r.X + r.W - 6 - ui.Width(s); x > r.X+1 {
 			e.p.pill(x, y, s, c, e.p.h.on)
 			return
 		}

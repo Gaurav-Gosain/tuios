@@ -289,9 +289,38 @@ type statWidget struct {
 	press                     []tml.Action
 }
 
-func (w *statWidget) digits(s *Surface, width int) (plot.Digits, bool) {
+func (w *statWidget) digits(s *Surface, b *box, width int) (plot.Digits, bool) {
 	d := plot.Digits{Text: w.value, Role: plot.Role(w.role)}
-	return d, w.big && d.Drawable() && d.Width(s.mode) <= width
+	if !w.big || !d.Drawable() || d.Width(s.mode) > width {
+		return d, false
+	}
+	card := b.cardAbove()
+	if card == nil || card.parent == nil || card.parent.kind != "grid" {
+		return d, true
+	}
+	for _, k := range card.parent.kids {
+		if o := k.lone(); o != nil {
+			if t := (plot.Digits{Text: o.value}); t.Drawable() && t.Width(s.mode) > width {
+				return d, false
+			}
+		}
+	}
+	return d, true
+}
+
+func (b *box) lone() *statWidget {
+	if w, ok := b.w.(*statWidget); ok {
+		if w.big {
+			return w
+		}
+		return nil
+	}
+	for _, k := range b.kids {
+		if w := k.lone(); w != nil {
+			return w
+		}
+	}
+	return nil
 }
 
 func (w *statWidget) under() line {
@@ -308,8 +337,8 @@ func (w *statWidget) under() line {
 	return l
 }
 
-func (w *statWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
-	if d, ok := w.digits(s, maxW); ok {
+func (w *statWidget) measure(s *Surface, b *box, maxW int) (int, int) {
+	if d, ok := w.digits(s, b, maxW); ok {
 		cw, ch := d.Width(s.mode), d.Rows()
 		if l := w.under(); len(l) > 0 {
 			ch++
@@ -321,11 +350,14 @@ func (w *statWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	if w.delta != "" {
 		n += 1 + width(w.delta)
 	}
+	if w.big && n > maxW && w.label != "" {
+		return maxW, 2
+	}
 	return min(n, maxW), 1
 }
 
 func (w *statWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
-	if d, ok := w.digits(s, r.Dx()); ok && r.Dy() >= d.Rows() {
+	if d, ok := w.digits(s, b, r.Dx()); ok && r.Dy() >= d.Rows() {
 		g, _ := s.kitGround(b)
 		if f, prev, ok := c.kit(r, g, 0); ok {
 			blit(c, f, d.DrawTo(nil, s.mode), r.Min.X, r.Min.Y)
@@ -349,6 +381,11 @@ func (w *statWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 			l = append(l, span{text: " " + w.delta, st: style{fg: "mute"}})
 		}
 		c.drawLine(r.Min.X+2, r.Min.Y+1, in, l, alignLeft)
+		return
+	}
+	if w.big && r.Dy() >= 2 && width(w.value)+1+width(w.label) > r.Dx() {
+		c.drawLine(r.Min.X, r.Min.Y, r.Dx(), plainLine(w.value, value), alignLeft)
+		c.drawLine(r.Min.X, r.Min.Y+1, r.Dx(), w.under(), alignLeft)
 		return
 	}
 	l := line{{text: w.value, st: value}, {text: " " + w.label, st: style{fg: "dim"}}}
@@ -557,8 +594,17 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	} else if s.hovered(b) {
 		state |= token.Hover
 	}
-	kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
+	n := kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
 	f.Restore(prev)
+	if ink := s.pal.cell(RolePill); w.primary && s.pal.exact && state&token.Disabled == 0 && !ink.IsDefault() {
+		for x := r.Min.X + 1; x < min(r.Min.X+n-1, r.Max.X); x++ {
+			at := c.buf.At(x, r.Min.Y)
+			st := c.buf.Tab.StyleOf(at.Style)
+			st.Fg = ink
+			at.Style = c.buf.Tab.Style(st)
+			c.buf.Set(x, r.Min.Y, at)
+		}
+	}
 }
 
 type statusWidget struct {

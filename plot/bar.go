@@ -328,7 +328,7 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			markOf[r] = asciiMarks[len(markOf)%len(asciiMarks)]
 		}
 	}
-	show := b.ShowValues && rows >= 2
+	show := b.ShowValues && rows >= 2 && (step > 2 || n < 3)
 	if show && withLabels && rows >= 8 {
 		rows--
 	}
@@ -340,9 +340,12 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 		every = longest/step + 1
 	}
-	height := rows
+	height, used := rows, 0
 	if show {
 		height--
+		if withLabels && rows >= 7 {
+			height--
+		}
 	}
 	for i, v := range vals {
 		x := left + i*step
@@ -425,8 +428,13 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 		if withLabels && i < len(labels) {
 			if b.ShortLabels {
-				if i%every == 0 {
-					columnText(g, x, g.H-1, colW, truncate(labels[i], g.W, ellipsis(m)), Mute)
+				label := truncate(labels[i], g.W, ellipsis(m))
+				off := (colW - width(label)) / 2
+				at := max(0, min(g.W-width(label), x+off))
+				crowds := x+off < 0 && i+every < n && x+every*step+off <= width(label)
+				if i%every == 0 && at >= used && !crowds {
+					g.Text(at, g.H-1, label, Mute, false)
+					used = at + width(label) + 1
 				}
 			} else {
 				label := truncate(labels[i], step, "")

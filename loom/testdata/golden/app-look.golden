@@ -1,37 +1,37 @@
 === truecolor 60x16
-|╭─ Cups ──────────╮  ╭─ Money ─────────╮  ╭─ Mood ─── new ─╮|
-|│                 │  │                 │  │                │|
-|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█     │  │  Good today …  │|
-|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █     │  │                │|
-|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀    │  │                │|
-|╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
-|                                                            |
-|╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                               13         │|
-|│                                            ████████      │|
-|│                            8               ████████      │|
-|│         5               ████████           ████████      │|
-|│      ████████           ████████           ████████      │|
-|│         7                  8                  9          │|
-|╰──────────────────────────────────────────────────────────╯|
-|97% guests +3                                               |
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│                 │  │                │  │                │┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                             13          │┃|
+|│                                          ████████       │┃|
+|│                           8              ████████       │┃|
+|│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
+|│         7                 8                 9           │┃|
+|╰─────────────────────────────────────────────────────────╯┃|
+|                                                           │|
 --- styles
-|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeeddggbhhhhbgggdiiidgg|
-|adddddddddddddddddaddedddddddddddddddddeddgddddddddddddddddg|
-|addjjddjjjdjjjddddaddeddjjjdjdjdjjdddddeddgddkkkkdiiiiidlddg|
-|adddjddjjjdjjjddddaddedddjjdjjjddjdddddeddgddddddddddddddddg|
-|addjjjdjjjdjjjddddaddeddjjddddjdjjjddddeddgddddddddddddddddg|
-|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
-|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
-|mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mdddddddddddddddddddddddddddddddddddddddddddddddjjdddddddddm|
-|mddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddddddm|
-|mddddddddddddddddddddddddddddjdddddddddddddddnnnnnnnnddddddm|
-|mdddddddddjdddddddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
-|mddddddnnnnnnnndddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
-|mdddddddddoddddddddddddddddddoddddddddddddddddddoddddddddddm|
-|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|kkkdiiiiiidllddddddddddddddddddddddddddddddddddddddddddddddd|
+|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeddggbhhhhbgggdiiidggi|
+|adddddddddddddddddaddeddddddddddddddddeddgddddddddddddddddgi|
+|addjjddjjjdjjjddddaddeddjjjdjdjdjjddddeddgddkkkkdiiiiidlddgi|
+|adddjddjjjdjjjddddaddedddjjdjjjddjddddeddgddddddddddddddddgi|
+|addjjjdjjjdjjjddddaddeddjjddddjdjjjdddeddgddddddddddddddddgi|
+|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeddggggggggggggggggggi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
+|mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
+|mdddddddddddddddddddddddddddddddddddddddddddddjjddddddddddmi|
+|mddddddddddddddddddddddddddddddddddddddddddnnnnnnnndddddddmi|
+|mdddddddddddddddddddddddddddjddddddddddddddnnnnnnnndddddddmi|
+|mdddddddddjddddddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mdddddddddodddddddddddddddddodddddddddddddddddodddddddddddmi|
+|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddl|
 a: fg=error bg=panel
 b: bg=panel bold
 c: fg=error bg=panel bold
@@ -48,39 +48,39 @@ m: fg=edge bg=panel
 n: fg={151 151 255 255} bg=panel
 o: fg={119 117 122 255} bg=panel
 === 256 60x16
-|╭─ Cups ──────────╮  ╭─ Money ─────────╮  ╭─ Mood ─── new ─╮|
-|│                 │  │                 │  │                │|
-|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█     │  │  Good today …  │|
-|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █     │  │                │|
-|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀    │  │                │|
-|╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
-|                                                            |
-|╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                               13         │|
-|│                                            ████████      │|
-|│                            8               ████████      │|
-|│         5               ████████           ████████      │|
-|│      ████████           ████████           ████████      │|
-|│         7                  8                  9          │|
-|╰──────────────────────────────────────────────────────────╯|
-|97% guests +3                                               |
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│                 │  │                │  │                │┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                             13          │┃|
+|│                                          ████████       │┃|
+|│                           8              ████████       │┃|
+|│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
+|│         7                 8                 9           │┃|
+|╰─────────────────────────────────────────────────────────╯┃|
+|                                                           │|
 --- styles
-|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeeddggbhhhhbgggdiiidgg|
-|adddddddddddddddddaddedddddddddddddddddeddgddddddddddddddddg|
-|addjjddjjjdjjjddddaddeddjjjdjdjdjjdddddeddgddkkkkdiiiiidlddg|
-|adddjddjjjdjjjddddaddedddjjdjjjddjdddddeddgddddddddddddddddg|
-|addjjjdjjjdjjjddddaddeddjjddddjdjjjddddeddgddddddddddddddddg|
-|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
-|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
-|mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mdddddddddddddddddddddddddddddddddddddddddddddddjjdddddddddm|
-|mddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddddddm|
-|mddddddddddddddddddddddddddddjdddddddddddddddnnnnnnnnddddddm|
-|mdddddddddjdddddddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
-|mddddddnnnnnnnndddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
-|mdddddddddoddddddddddddddddddoddddddddddddddddddoddddddddddm|
-|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|kkkdiiiiiidllddddddddddddddddddddddddddddddddddddddddddddddd|
+|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeddggbhhhhbgggdiiidggi|
+|adddddddddddddddddaddeddddddddddddddddeddgddddddddddddddddgi|
+|addjjddjjjdjjjddddaddeddjjjdjdjdjjddddeddgddkkkkdiiiiidlddgi|
+|adddjddjjjdjjjddddaddedddjjdjjjddjddddeddgddddddddddddddddgi|
+|addjjjdjjjdjjjddddaddeddjjddddjdjjjdddeddgddddddddddddddddgi|
+|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeddggggggggggggggggggi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
+|mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
+|mdddddddddddddddddddddddddddddddddddddddddddddjjddddddddddmi|
+|mddddddddddddddddddddddddddddddddddddddddddnnnnnnnndddddddmi|
+|mdddddddddddddddddddddddddddjddddddddddddddnnnnnnnndddddddmi|
+|mdddddddddjddddddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mdddddddddodddddddddddddddddodddddddddddddddddodddddddddddmi|
+|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddl|
 a: fg=error bg=panel
 b: bg=panel bold
 c: fg=error bg=panel bold
@@ -97,39 +97,39 @@ m: fg=edge bg=panel
 n: fg=accent-bright bg=panel
 o: fg=244 bg=panel
 === 16 60x16
-|╭─ Cups ──────────╮  ╭─ Money ─────────╮  ╭─ Mood ─── new ─╮|
-|│                 │  │                 │  │                │|
-|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█     │  │  Good today …  │|
-|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █     │  │                │|
-|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀    │  │                │|
-|╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
-|                                                            |
-|╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                               13         │|
-|│                                            ████████      │|
-|│                            8               ████████      │|
-|│         5               ████████           ████████      │|
-|│      ████████           ████████           ████████      │|
-|│         7                  8                  9          │|
-|╰──────────────────────────────────────────────────────────╯|
-|97% guests +3                                               |
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│                 │  │                │  │                │┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                             13          │┃|
+|│                                          ████████       │┃|
+|│                           8              ████████       │┃|
+|│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
+|│         7                 8                 9           │┃|
+|╰─────────────────────────────────────────────────────────╯┃|
+|                                                           │|
 --- styles
-|aabccccbaaaaaaaaaaa  ddbeeeeebdddddddddd  ffbggggbfff hhh ff|
-|a                 a  d                 d  f                f|
-|a                 a  d                 d  f  iiii hhhhh j  f|
-|a                 a  d                 d  f                f|
-|a                 a  d                 d  f                f|
-|aaaaaaaaaaaaaaaaaaa  ddddddddddddddddddd  ffffffffffffffffff|
-|                                                            |
-|jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj|
-|j                                                          j|
-|j                                            kkkkkkkk      j|
-|j                                            kkkkkkkk      j|
-|j                         kkkkkkkk           kkkkkkkk      j|
-|j      kkkkkkkk           kkkkkkkk           kkkkkkkk      j|
-|j         j                  j                  j          j|
-|jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj|
-|iii hhhhhh jj                                               |
+|aabccccbaaaaaaaaaaa  ddbeeeeebddddddddd  ffbggggbfff hhh ffh|
+|a                 a  d                d  f                fh|
+|a                 a  d                d  f  iiii hhhhh j  fh|
+|a                 a  d                d  f                fh|
+|a                 a  d                d  f                fh|
+|aaaaaaaaaaaaaaaaaaa  dddddddddddddddddd  ffffffffffffffffffh|
+|                                                           h|
+|jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjh|
+|j                                                         jh|
+|j                                          kkkkkkkk       jh|
+|j                                          kkkkkkkk       jh|
+|j                        kkkkkkkk          kkkkkkkk       jh|
+|j      kkkkkkkk          kkkkkkkk          kkkkkkkk       jh|
+|j         j                 j                 j           jh|
+|jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjh|
+|                                                           j|
 a: fg=error
 b: bold
 c: fg=error bold
@@ -142,26 +142,26 @@ i: fg=fg bold
 j: fg=mute
 k: fg=accent-bright
 === ascii 60x16
-|+- Cups ----------+  +- Money ---------+  +- Mood --- new -+|
-||                 |  |                 |  |                ||
-||                 |  |        #        |  |  Good today ~  ||
-||  128            |  |  $41  _#        |  |                ||
-||                 |  |      _##        |  |                ||
-|+-----------------+  +-----------------+  +----------------+|
-|                                                            |
-|+- Cups by hour -------------------------------------------+|
-||                                               13         ||
-||                                            ########      ||
-||                            8               ########      ||
-||         5               ########           ########      ||
-||      ########           ########           ########      ||
-||         7                  8                  9          ||
-|+----------------------------------------------------------+|
-|97% guests +3                                               |
+|+- Cups ----------+  +- Money --------+  +- Mood --- new -+#|
+||                 |  |                |  |                |#|
+||                 |  |        #       |  |  Good today ~  |#|
+||  128            |  |  $41  _#       |  |                |#|
+||                 |  |      _##       |  |                |#|
+|+-----------------+  +----------------+  +----------------+#|
+|                                                           #|
+|+- Cups by hour ------------------------------------------+#|
+||                                             13          |#|
+||                                          ########       |#|
+||                           8              ########       |#|
+||         5              ########          ########       |#|
+||      ########          ########          ########       |#|
+||         7                 8                 9           |#|
+|+---------------------------------------------------------+#|
+|                                                           ||
 --- styles
-|  aaaaaa               aaaaaaa              aaaaaa          |
+|  aaaaaa               aaaaaaa             aaaaaa           |
 |                                                            |
-|                                             aaaa           |
+|                                            aaaa            |
 |   aaa                  aaa                                 |
 |                                                            |
 |                                                            |
@@ -174,5 +174,5 @@ k: fg=accent-bright
 |                                                            |
 |                                                            |
 |                                                            |
-|aaa                                                         |
+|                                                            |
 a: bold

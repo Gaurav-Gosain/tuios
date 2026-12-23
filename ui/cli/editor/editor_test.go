@@ -234,12 +234,12 @@ func TestTypeInPlace(t *testing.T) {
 		{"shop", "46", "46", "50", `"cups":50`},
 		{"shop", "10 am", "10 am", "Ten", `"time":"Ten"`},
 		{"shop", "Cups today", "128", "256", `value="256"`},
-		{"day", "degrees outside", "degrees outside", "in the shade", `label="in the shade"`},
+		{"day", "degrees", "degrees", "in the shade", `label="in the shade"`},
 		{"day", "Buy milk", "Buy milk", "Buy tea", `label="Buy tea"`},
 		{"quiz", "Saturn", "Saturn", "Pluto", ">Pluto</button>"},
 		{"quiz", "PLAYERS", "Players", "People", `title="People"`},
 		{"quiz", "Frogs", "Frogs", "Toads", `"team":"Toads"`},
-		{"garden", "Water the basil", "Water the basil", "Rest", `"Rest"`},
+		{"garden", "Water the lily", "Water the lily", "Rest", `"Rest"`},
 	} {
 		t.Run(c.at, func(t *testing.T) {
 			var saved []byte

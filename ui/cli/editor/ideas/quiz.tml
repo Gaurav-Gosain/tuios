@@ -15,7 +15,7 @@
           <button on-press="set('state.answer', 'Venus')">Venus</button>
           <button on-press="set('state.answer', 'Earth')">Earth</button>
         </row>
-        <text role="{state.answer == 'Saturn' ? 'success' : 'error'}">{state.answer == '' ? 'Pick an answer' : state.answer == 'Saturn' ? 'Yes! Saturn has the most.' : 'Not this one. Try again.'}</text>
+        <text role="{state.answer == '' ? 'dim' : state.answer == 'Saturn' ? 'success' : 'error'}">{state.answer == '' ? 'Pick an answer' : state.answer == 'Saturn' ? 'Yes! Saturn has the most.' : 'Not this one. Try again.'}</text>
       </col>
     </card>
     <row gap="2">

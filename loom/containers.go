@@ -15,7 +15,7 @@ type cardWidget struct {
 	press             []tml.Action
 	foldable          bool
 	border            bool
-	tile              bool
+	tile, airy        bool
 }
 
 func (s *Surface) buildCard(b *box, vars map[string]any) widget {
@@ -38,6 +38,7 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	if w.border {
 		w.indent = 6
 		w.tile = loneNumber(n) != nil
+		w.airy = w.tile || s.h >= lowPage && loneRows(n)
 		return w
 	}
 	if len(b.kids) > 0 {
@@ -53,6 +54,10 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 		}
 	}
 	return w
+}
+
+func loneRows(card *tml.Node) bool {
+	return len(card.Children) == 1 && (card.Children[0].Type == "table" || card.Children[0].Type == "list")
 }
 
 func loneNumber(card *tml.Node) *tml.Node {
@@ -91,7 +96,7 @@ func besideNumber(b *box) bool {
 func (w *cardWidget) framed() bool { return w.modal || w.border && !w.folded }
 
 func (w *cardWidget) head() int {
-	if w.tile {
+	if w.airy {
 		return 2
 	}
 	return 1

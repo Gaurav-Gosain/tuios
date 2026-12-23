@@ -478,6 +478,13 @@ func (l *pasted) use() string {
 	return "Use " + l.these()
 }
 
+func (l *pasted) useLabel() string {
+	if s := l.use(); max(ui.Width(s), 16)+10 <= l.e.geo.list.W {
+		return s
+	}
+	return "Use them"
+}
+
 func (l *pasted) these() string {
 	k := len(l.t.Rows)
 	noun := l.noun(k)
@@ -513,7 +520,7 @@ func (l *pasted) hints() []string {
 	if l.linked() {
 		return []string{"Click", "an answer to look at it", l.use(), l.useHint(), "Esc", "for the old ones"}
 	}
-	return []string{"Click", "an answer to look at it", "Click", "a cell to change it", l.use(), "to keep them", "Esc", "for the old ones"}
+	return []string{"Click", "an answer to look at it", "Click", "a cell to change it", l.useLabel(), "in your app", "Esc", "for the old ones"}
 }
 
 func (l *pasted) useHint() string {
@@ -759,8 +766,12 @@ func (l *pasted) draw() {
 	y++
 	sheet := l.sheetWide()
 	many := len(l.t.Columns) > 2
-	if sheet && gap > 0 && len(l.asks) > 0 {
-		p.text(x, y, "Row "+grouped(l.r+1)+" is the example here.", h.dim, false)
+	if sheet && r.H >= 26 && len(l.asks) > 0 {
+		s := "Row " + grouped(l.r+1) + " is the example"
+		if len(s)+6 <= w {
+			s += " here"
+		}
+		p.text(x, y, s+".", h.dim, false)
 		y++
 	}
 	y += gap
@@ -830,12 +841,11 @@ func (l *pasted) draw() {
 func (l *pasted) buttons(x, last, w int, narrow bool, gap int) {
 	e := l.e
 	p, h := &e.p, e.p.h
-	use, old := l.use(), "Keep my old ones"
-	size := max(ui.Width(use), ui.Width(old))
-	if size+6 > w {
-		use, old = "Use them", "Keep mine"
-		size = max(len(use), len(old))
+	use, old := l.useLabel(), "Keep my old ones"
+	if use != l.use() {
+		old = "Keep mine"
 	}
+	size := max(ui.Width(use), ui.Width(old))
 	label := func(s string) string {
 		room := min(size+4, w-2)
 		in := (room - ui.Width(s)) / 2

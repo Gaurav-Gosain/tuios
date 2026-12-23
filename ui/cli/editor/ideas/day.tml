@@ -7,10 +7,10 @@
     </row>
     <grid cols="3" gap="2">
       <card title="Sunny" role="warning">
-        <stat id="sample-1" label="degrees outside" value="24" role="warning"/>
+        <stat id="sample-1" label="degrees" value="24" role="warning"/>
       </card>
-      <card title="Next: lunch with Sam" role="info">
-        <stat id="sample-2" label="at the corner cafe" value="12:30" role="info"/>
+      <card title="Lunch" role="info">
+        <stat id="sample-2" label="with Sam" value="12:30" role="info"/>
       </card>
       <card title="Steps" role="success">
         <stat id="sample-3" label="of 8,000" value="5,210" role="success"/>

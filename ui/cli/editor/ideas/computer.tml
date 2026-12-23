@@ -7,13 +7,13 @@
     </row>
     <grid cols="3" gap="2">
       <card title="Busy" role="error">
-        <stat id="sample-1" label="of the processor" value="62%" role="error"/>
+        <stat id="sample-1" label="processor" value="62%" role="error"/>
       </card>
       <card title="Memory" role="info">
         <stat id="sample-2" label="of 16 GB" value="9.4" role="info"/>
       </card>
-      <card title="Free space" role="success">
-        <stat id="sample-3" label="GB on the disk" value="218" role="success"/>
+      <card title="Space" role="success">
+        <stat id="sample-3" label="GB free" value="218" role="success"/>
       </card>
     </grid>
     <row gap="2">

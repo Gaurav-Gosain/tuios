@@ -83,13 +83,15 @@ func TestSaveSomewhereElse(t *testing.T) {
 func TestTwoEditorsLoseNothing(t *testing.T) {
 	path := put(t, filepath.Join(t.TempDir(), "shop.tml"), "one", 0o600)
 	var wg sync.WaitGroup
-	won := make([]error, 8)
-	for i := range won {
-		a := &appFile{path: path}
-		if _, err := a.open(); err != nil {
+	won, open := make([]error, 8), make([]appFile, 8)
+	for i := range open {
+		open[i].path = path
+		if _, err := open[i].open(); err != nil {
 			t.Fatal(err)
 		}
-		wg.Go(func() { won[i] = a.save("Shop", []byte(strings.Repeat("x", i+4))) })
+	}
+	for i := range open {
+		wg.Go(func() { won[i] = open[i].save("Shop", []byte(strings.Repeat("x", i+4))) })
 	}
 	wg.Wait()
 	n := 0

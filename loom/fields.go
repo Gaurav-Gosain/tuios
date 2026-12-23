@@ -26,6 +26,7 @@ type fieldWidget struct {
 	key, bind, vkey, vbind          string
 	caret                           int
 	choice                          string
+	snug                            bool
 }
 
 const fieldLabelW = 14
@@ -42,6 +43,7 @@ func (s *Surface) buildField(b *box, vars map[string]any) widget {
 	v := s.fieldValue(n, w.vkey, w.vbind, vars)
 	switch n.Type {
 	case "toggle", "checkbox":
+		w.snug = s.app() && b.parent != nil && b.parent.kind == "row"
 		if str, ok := v.(string); ok {
 			w.on = str == "true"
 		} else {
@@ -146,6 +148,9 @@ func (w *fieldWidget) labelW(maxW int) int {
 	if w.label == "" || w.kind == "checkbox" {
 		return 0
 	}
+	if w.snug {
+		return min(width(w.label)+2, maxW)
+	}
 	return min(fieldLabelW, maxW/2)
 }
 
@@ -159,6 +164,8 @@ func (w *fieldWidget) radio() *kit.RadioGroup {
 
 func (w *fieldWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
 	switch {
+	case w.snug:
+		return min(width(w.label)+7, maxW), 1
 	case w.kind == "textarea":
 		return maxW, w.rows + 2
 	case w.kind == "radio":

@@ -56,7 +56,11 @@ func (m *marks) words(n *tml.Node) (list []string, broken string) {
 	if feed != nil {
 		name, at := feedName(feed), when(stateOf(root), key, m.now)
 		if m.why(key) == "" {
-			return []string{"From " + name + ", " + at, "From " + name, name}, ""
+			list := []string{"From " + name, name}
+			if at != "" {
+				list = append([]string{"From " + name + ", " + at}, list...)
+			}
+			return list, ""
 		}
 		if at == "" {
 			return []string{"Old numbers", "Old"}, key

@@ -77,6 +77,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 	case ThemeOwn:
 		h = ownHues(f.Theme)
 	case "":
+		e.theme = ThemeNight
 		if !f.Theme.Dark() {
 			h = day
 			e.theme = ThemeDay
@@ -161,7 +162,10 @@ func (e *Editor) drawTop() {
 		p.pill(right, g.top, label, h.coral, h.on)
 		e.hit(cell.Rect{X: right, Y: g.top, W: len(label) + 2, H: 1}, "make", -1, e.make)
 	}
-	mid := max(g.w/2-9, x+16)
+	mid, most := max(g.w/2-9, x+16), 24
+	if g.w < 100 {
+		mid, most = max(mid, right-22), 12
+	}
 	state, ink := "saved", h.dim
 	if !e.saved {
 		state, ink = "not saved", h.coral
@@ -171,7 +175,7 @@ func (e *Editor) drawTop() {
 		on   bool
 		do   func()
 	}{{"Undo", e.doc.CanUndo(), e.undo}, {"Redo", e.doc.CanRedo(), e.redo}}
-	if room := mid - x - len(state) - 20; e.mode == trying || room < min(ui.Width(e.title()), 24) {
+	if room := mid - x - len(state) - 20; e.mode == trying || room < min(ui.Width(e.title()), most) {
 		steps = nil
 	}
 	room := mid - x - len(state) - 4 - 8*len(steps)
@@ -458,14 +462,16 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
 	y := r.Y - 1
-	if !u.framed {
-		none := cell.Rect{}
-		beside := cell.Rect{X: r.X + r.W + 1, Y: r.Y + r.H/2, W: w + 1, H: 1}
-		if above := (cell.Rect{X: x, Y: y, W: w + 1, H: 1}); !e.empty(above, none) {
-			if below := (cell.Rect{X: x, Y: r.Y + r.H, W: w + 1, H: 1}); e.empty(beside, none) {
-				x, y = beside.X, beside.Y
-			} else if e.empty(below, none) {
-				y = below.Y
+	none := cell.Rect{}
+	if above := (cell.Rect{X: x, Y: y, W: w + 1, H: 1}); y > g.pane.Y && !e.empty(above, none) {
+		places := []cell.Rect{{X: x, Y: r.Y + r.H, W: w + 1, H: 1}}
+		if !u.framed {
+			places = []cell.Rect{{X: r.X + r.W + 1, Y: r.Y + r.H/2, W: w + 1, H: 1}, {X: r.X + r.W - w - 3, Y: r.Y + r.H/2, W: w + 1, H: 1}, places[0]}
+		}
+		for _, at := range places {
+			if e.empty(at, none) {
+				x, y = at.X, at.Y
+				break
 			}
 		}
 	}
@@ -723,11 +729,7 @@ func (e *Editor) drawHints() {
 	case e.mode == trying:
 		keys = []string{"F5", "to go back and build"}
 		if e.opt.Command != nil && e.opt.Command() != "" {
-			cmd := []string{"Start your app with", e.opt.Command()}
-			if x+ui.Width(cmd[0]+cmd[1]+keys[0]+keys[1])+8 < g.w {
-				cmd = append(cmd, keys...)
-			}
-			e.command(cmd, x, g.hint)
+			e.command(e.opt.Command(), x, g.hint)
 			return
 		}
 	case e.wish.look, e.hasWish() && (e.wish.on || e.wish.stop != nil && e.sel == "" && e.side == nil):
@@ -773,15 +775,23 @@ func (e *Editor) brokenPart() bool {
 	return feed != nil && fileOf(feed) != "" && e.why(key) != ""
 }
 
-func (e *Editor) command(cmd []string, x, y int) {
+func (e *Editor) command(cmd string, x, y int) {
 	p, h := &e.p, e.p.h
-	if x+ui.Width(cmd[0]+cmd[1])+2 < e.geo.w {
-		x += p.text(x, y, cmd[0], h.dim, false) + 1
+	back, label := "to go back and build", "Start your app with "
+	fits := func() bool { return x+3+ui.Width(back)+4+len(label)+ui.Width(cmd) < e.geo.w }
+	if !fits() {
+		label = ""
 	}
-	x += p.text(x, y, cut(cmd[1], e.geo.w-x-1), h.green, true) + 4
-	if len(cmd) > 2 {
-		e.keys(cmd[2:], x, y)
+	if !fits() {
+		back = "to build"
 	}
+	if !fits() {
+		back, cmd = "to go back and build", ""
+	}
+	x += p.text(x, y, "F5", h.ink, true) + 1
+	x += p.text(x, y, back, h.dim, false) + 4
+	x += p.text(x, y, label, h.dim, false)
+	p.text(x, y, cmd, h.green, true)
 }
 
 func (e *Editor) keys(keys []string, x, y int) {
@@ -789,6 +799,16 @@ func (e *Editor) keys(keys []string, x, y int) {
 	gap := 4
 	if e.geo.w < 100 {
 		gap = 2
+	}
+	wide := func() int {
+		n := x - gap
+		for i := 0; i+1 < len(keys); i += 2 {
+			n += ui.Width(keys[i]) + 1 + ui.Width(keys[i+1]) + gap
+		}
+		return n
+	}
+	for n := len(keys); n > 2 && keys[n-2] == "Esc" && wide() > e.geo.w-1; n = len(keys) {
+		keys = append(slices.Clone(keys[:n-4]), keys[n-2:]...)
 	}
 	for i := 0; i+1 < len(keys); i += 2 {
 		if x+ui.Width(keys[i])+1+ui.Width(keys[i+1]) > e.geo.w-1 {
@@ -819,7 +839,10 @@ func (e *Editor) drawStart() {
 			cardH = (height - 7) / 3
 		}
 		lines := (len(ideas) + e.geo.cols - 1) / e.geo.cols
-		y = max((height-4-lines*cardH)/2, 1)
+		if 7+lines*(cardH+1) <= height {
+			gapY = 1
+		}
+		y = max((height-4-lines*cardH-(lines-1)*gapY)/2, 1)
 	}
 	p.center(0, y-1, w, "Toffee", h.lilac, true)
 	p.center(0, y, w, "What do you want to make?", h.ink, true)
@@ -868,14 +891,17 @@ func (p *paint) smallIdea(i, x, y int) {
 	case 1:
 		p.picture("List", x, y)
 	case 2:
-		p.picture("Ring", x, y)
+		a := newArt(12, 4)
+		a.ring(6, 4, 3, 1.4, 0, 1, p.h.line)
+		a.ring(6, 4, 3, 1.4, 0, 0.62, p.h.coral)
+		a.draw(p, x, y)
 	case 3:
 		p.picture("Button", x, y)
 	case 4:
 		a := newArt(12, 4)
-		a.rect(5, 4, 1, 4, p.h.green)
+		a.rect(5, 5, 1, 3, p.h.green)
 		a.rect(4, 6, 1, 1, p.h.green)
-		a.sprite(3, 0, []string{"..f..", ".fff.", "ffwff", ".fff."}, map[byte]token.RGB{'f': p.h.pink, 'w': {R: 255, G: 255, B: 255}})
+		a.sprite(3, 1, []string{"..f..", ".fff.", "ffwff", ".fff."}, map[byte]token.RGB{'f': p.h.pink, 'w': {R: 255, G: 255, B: 255}})
 		a.draw(p, x, y)
 	default:
 		a := newArt(12, 4)

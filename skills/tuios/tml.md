@@ -92,7 +92,7 @@ Inside text:
 
 Data:
 
-- `data` bind*=path cmd* every format=json|lines|csv|text
+- `data` bind*=path cmd every file format=json|lines|csv|text
 - `column` align=left|center|right field* format sort title
 - `item` k* role v
 - `kv`: holds `item`

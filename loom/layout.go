@@ -267,9 +267,9 @@ func (s *Surface) measureRow(b *box, inner int) (int, int) {
 				widths = make([]int, len(line))
 			}
 			s.rowWidthsInto(line, b.gap, inner, widths)
-			ch += s.lineHeight(line, widths)
+			ch += s.lineHeight(line, widths) + s.lineGap(b)
 		}
-		return inner, ch
+		return inner, ch - s.lineGap(b)
 	}
 	var widths []int
 	if len(kids) <= len(wbuf) {
@@ -581,8 +581,15 @@ func (s *Surface) placeRow(b *box, in Rect) {
 		s.rowWidthsInto(line, b.gap, in.Dx(), widths)
 		h := min(s.lineHeight(line, widths), max(in.Max.Y-y, 0))
 		s.placeLine(b, line, widths, rect(in.Min.X, y, in.Dx(), h))
-		y += h
+		y += h + s.lineGap(b)
 	}
+}
+
+func (s *Surface) lineGap(b *box) int {
+	if s.app() && b.gap > 0 {
+		return 1
+	}
+	return 0
 }
 
 func (s *Surface) placeLine(b *box, kids []*box, widths []int, in Rect) {
