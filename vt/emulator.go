@@ -337,11 +337,11 @@ func penDiff(from, to *uv.Style) string {
 		case fgSame && bgSame:
 			return ""
 		case bgSame:
-			if s, ok := paletteSGR(to.Fg, fgSGR); ok {
+			if s, ok := paletteSGR(to.Fg, fgSGR()); ok {
 				return s
 			}
 		case fgSame:
-			if s, ok := paletteSGR(to.Bg, bgSGR); ok {
+			if s, ok := paletteSGR(to.Bg, bgSGR()); ok {
 				return s
 			}
 		}
@@ -350,8 +350,8 @@ func penDiff(from, to *uv.Style) string {
 }
 
 var (
-	fgSGR = paletteSGRTable(ansi.Style.ForegroundColor)
-	bgSGR = paletteSGRTable(ansi.Style.BackgroundColor)
+	fgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.ForegroundColor) })
+	bgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.BackgroundColor) })
 )
 
 func paletteSGRTable(set func(ansi.Style, ansi.Color) ansi.Style) *[16 + 256]string {

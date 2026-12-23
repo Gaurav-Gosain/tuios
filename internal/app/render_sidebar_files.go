@@ -306,7 +306,7 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 	marks := sidebarStyle(bg, ink).Render(chevron) + gap
 	if icons {
 		mark := fileRowMark(row.Icon, row.Dir, up, s)
-		if row.Dir && row.Open && mark.Glyph == fileIconDir.Glyph {
+		if row.Dir && row.Open && mark.Glyph == defaultFileIconDir().Glyph {
 			mark.Glyph = fileTreeOpenDirGlyph
 		}
 		glyphInk := ink

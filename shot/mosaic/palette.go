@@ -5,7 +5,8 @@ import (
 	"sync"
 )
 
-var xtermPalette = func() (p [240]color.RGBA) {
+var xtermPaletteOnce = sync.OnceValue(func() *[240]color.RGBA {
+	var p [240]color.RGBA
 	levels := [6]uint8{0, 95, 135, 175, 215, 255}
 	i := 0
 	for r := range 6 {
@@ -21,8 +22,8 @@ var xtermPalette = func() (p [240]color.RGBA) {
 		p[i] = color.RGBA{v, v, v, 255}
 		i++
 	}
-	return p
-}()
+	return &p
+})
 
 var (
 	nearestOnce sync.Once
@@ -32,13 +33,14 @@ var (
 
 func nearestTable() []uint8 {
 	nearestOnce.Do(func() {
-		for i, c := range xtermPalette {
-			paletteLab[i] = linearToOKLab(toLinear[c.R], toLinear[c.G], toLinear[c.B])
+		tl := toLinearTable()
+		for i, c := range xtermPaletteOnce() {
+			paletteLab[i] = linearToOKLab(tl[c.R], tl[c.G], tl[c.B])
 		}
 		nearestLUT = make([]uint8, 1<<15)
 		for i := range nearestLUT {
 			r, g, b := uint8(i>>10)<<3|4, uint8(i>>5&31)<<3|4, uint8(i&31)<<3|4
-			lab := linearToOKLab(toLinear[r], toLinear[g], toLinear[b])
+			lab := linearToOKLab(tl[r], tl[g], tl[b])
 			best, bestD := 0, float32(1e9)
 			for j, p := range paletteLab {
 				d0, d1, d2 := lab[0]-p[0], lab[1]-p[1], lab[2]-p[2]
@@ -76,5 +78,5 @@ func snap(c color.RGBA) color.RGBA {
 	if c.A == 0 {
 		return c
 	}
-	return xtermPalette[nearestIndex(c)]
+	return xtermPaletteOnce()[nearestIndex(c)]
 }
