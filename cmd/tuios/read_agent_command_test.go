@@ -37,3 +37,42 @@ func TestReadAgentPrintsTheQuestionAndAFence(t *testing.T) {
 		}
 	}
 }
+
+func TestReadAgentShowsTurnContextInsideTheFence(t *testing.T) {
+	turn := session.ReadAgentTurn{Key: "c.a", Harness: "codex", Conversation: "c", Question: "Check files", Started: "a background task", Continued: true, End: "answered", Answer: "All clear"}
+	later := session.ReadAgentTurn{Key: "c.b", Harness: "codex", Conversation: "c", Question: "Count files", End: "length", Detail: "limit reached"}
+	open := session.ReadAgentTurn{Unsure: true, Said: "Checking"}
+	for _, list := range []bool{false, true} {
+		res := session.ReadAgentResult{Name: "worker", Turns: []session.ReadAgentTurn{turn}, Open: &open, Later: &later}
+		if list {
+			res.Turns = append(res.Turns, later, session.ReadAgentTurn{Key: "d.a", Harness: "antigravity", Conversation: "d", End: "not-sure"})
+			res.Later = nil
+		}
+		raw, _ := json.Marshal(res)
+		var b strings.Builder
+		if err := printReadAgent(&b, raw, "", list); err != nil {
+			t.Fatal(err)
+		}
+		var fenced []string
+		for line := range strings.SplitSeq(b.String(), "\n") {
+			if strings.HasPrefix(line, session.UntrustedGutter) {
+				fenced = append(fenced, line)
+			}
+		}
+		for _, want := range []string{"started by: a background task", "last question: Check files", "continued after a compaction", "Count files", "limit reached", "not sure how this turn began"} {
+			if !strings.Contains(strings.Join(fenced, "\n"), want) || strings.Count(b.String(), want) != 1 {
+				t.Errorf("want %q once inside the fence:\n%s", want, b.String())
+			}
+		}
+		if !strings.Contains(b.String(), "cut off by the length limit") {
+			t.Errorf("missing length limit:\n%s", b.String())
+		}
+		if list {
+			if strings.Count(b.String(), "codex, conversation c") != 1 || !strings.Contains(b.String(), "antigravity, conversation d") || !strings.Contains(b.String(), "not sure how this turn ended") {
+				t.Errorf("missing source or end:\n%s", b.String())
+			}
+		} else if !strings.Contains(b.String(), "later turn") {
+			t.Errorf("missing later turn:\n%s", b.String())
+		}
+	}
+}

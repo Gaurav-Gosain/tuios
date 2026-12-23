@@ -110,28 +110,64 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 	if res.Open != nil {
 		printOpenTurn(w, res, name)
 	}
+	if res.Later != nil {
+		printFinishedTurn(w, name, "later turn", *res.Later)
+	}
 	if res.Note != "" {
 		fmt.Fprintln(w, "note: "+plainLine(res.Note))
 	}
-	var body []string
-	for _, t := range res.Turns {
-		if list {
-			body = append(body, readAgentRow(t))
+	for len(res.Turns) > 0 {
+		t := res.Turns[0]
+		res.Turns = res.Turns[1:]
+		if !list {
+			printFinishedTurn(w, name, "finished turn", t)
 			continue
 		}
-		fmt.Fprintf(w, "finished turn from %s, conversation %s, %s\n", plainLine(t.Harness), plainLine(t.Conversation), readAgentEnd(t))
-		body = append(body, "question: "+plainLine(t.Question))
-		if t.CutChars > 0 {
-			body = append(body, fmt.Sprintf("[cut: %d characters are left out before this]", t.CutChars))
+		fmt.Fprintf(w, "turns from %s, conversation %s\n", plainLine(t.Harness), plainLine(t.Conversation))
+		rows := []string{readAgentRow(t)}
+		for len(res.Turns) > 0 && res.Turns[0].Harness == t.Harness && res.Turns[0].Conversation == t.Conversation {
+			rows = append(rows, readAgentRow(res.Turns[0]))
+			res.Turns = res.Turns[1:]
 		}
-		if t.Answer != "" {
-			body = append(body, "", strings.TrimRight(plainText(t.Answer), "\n"))
-		}
-	}
-	if len(body) > 0 {
-		fmt.Fprintln(w, session.UntrustedFence("agent "+name, strings.Join(body, "\n")))
+		fmt.Fprintln(w, session.UntrustedFence("agent "+name, strings.Join(rows, "\n")))
 	}
 	return nil
+}
+
+func printFinishedTurn(w io.Writer, name, label string, t session.ReadAgentTurn) {
+	fmt.Fprintf(w, "%s from %s, conversation %s, %s\n", label, plainLine(t.Harness), plainLine(t.Conversation), readAgentEnd(t))
+	body := readAgentContext(t)
+	if t.CutChars > 0 {
+		body = append(body, fmt.Sprintf("[cut: %d characters are left out before this]", t.CutChars))
+	}
+	if t.End == "answered" && t.Answer != "" {
+		body = append(body, "", strings.TrimRight(plainText(t.Answer), "\n"))
+	}
+	fmt.Fprintln(w, session.UntrustedFence("agent "+name, strings.Join(body, "\n")))
+}
+
+func readAgentContext(t session.ReadAgentTurn) []string {
+	var lines []string
+	label := "question: "
+	if t.Started != "" {
+		lines = append(lines, "started by: "+plainLine(t.Started))
+		label = "last question: "
+	}
+	if t.Unsure {
+		lines = append(lines, "tuios is not sure how this turn began.")
+	}
+	question := plainLine(t.Question)
+	if question == "" {
+		question = "not known"
+	}
+	lines = append(lines, label+question)
+	if t.Continued {
+		lines = append(lines, "continued after a compaction")
+	}
+	if t.Detail != "" {
+		lines = append(lines, "detail: "+plainLine(t.Detail))
+	}
+	return lines
 }
 
 func printOpenTurn(w io.Writer, res session.ReadAgentResult, name string) {
@@ -149,11 +185,7 @@ func printOpenTurn(w io.Writer, res session.ReadAgentResult, name string) {
 		line += ". The agent last said something " + readAgentTime(t.SaidAt)
 	}
 	fmt.Fprintln(w, line)
-	question := plainLine(t.Question)
-	if question == "" {
-		question = "not known"
-	}
-	body := "question: " + question
+	body := strings.Join(readAgentContext(*t), "\n")
 	if t.Said != "" {
 		body += "\nlast said: " + strings.TrimRight(plainText(t.Said), "\n")
 	}
@@ -165,17 +197,16 @@ func readAgentTime(ms int64) string { return time.UnixMilli(ms).Format("2006-01-
 var readAgentEnds = map[string]string{
 	"":           "open, no final answer yet",
 	"answered":   "answered",
-	"stopped":    "stopped by a person, no answer",
+	"stopped":    "stopped, no answer",
 	"compacted":  "broken off by a compaction, no answer",
+	"length":     "cut off by the length limit",
+	"not-sure":   "tuios is not sure how this turn ended",
 	"failed":     "failed, no answer",
 	"no-message": "ended without a final message",
 }
 
 func readAgentEnd(t session.ReadAgentTurn) string {
 	s := readAgentEnds[t.End]
-	if t.Detail != "" {
-		s += " (" + plainLine(t.Detail) + ")"
-	}
 	if t.EndedAt > 0 {
 		s += " " + readAgentTime(t.EndedAt)
 	}
@@ -183,5 +214,5 @@ func readAgentEnd(t session.ReadAgentTurn) string {
 }
 
 func readAgentRow(t session.ReadAgentTurn) string {
-	return plainLine(t.Key) + "  " + readAgentEnd(t) + "  " + plainLine(t.Question)
+	return plainLine(t.Key) + "  " + readAgentEnd(t) + "  " + strings.Join(readAgentContext(t), "  ")
 }
