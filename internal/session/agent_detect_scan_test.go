@@ -286,3 +286,19 @@ func TestQuietTranscriptSearchBacksOffAndStops(t *testing.T) {
 		t.Fatal("new output did not re-enable transcript search")
 	}
 }
+
+func TestDetectorClearsQuietAgentOnReturnToShell(t *testing.T) {
+	s, id := bareSessionWithWindow(t)
+	p := ptyIDOfWindow(t, s, id)
+	d := newDetectTicker(s)
+	d.table[p] = agentIn(100)
+	d.tick()
+	if agentStateOf(t, s, id) != AgentStateWorking {
+		t.Fatal("the detector did not find the agent")
+	}
+	d.table[p] = shellAt(100)
+	d.tick()
+	if got := agentStateOf(t, s, id); got != AgentStateNone {
+		t.Fatalf("the shell is back, but the agent still shows %q", got)
+	}
+}
