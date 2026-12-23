@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func browse(t *testing.T, address string, done <-chan string) string {
+func browse(t *testing.T, address string, done <-chan string, flags ...string) string {
 	t.Helper()
 	bin := ""
 	for _, name := range []string{"chromium", "chromium-browser", "google-chrome"} {
@@ -27,7 +27,7 @@ func browse(t *testing.T, address string, done <-chan string) string {
 	if bin == "" {
 		t.Skip("needs Chromium")
 	}
-	cmd := exec.Command(bin, "--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir="+t.TempDir(), address)
+	cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir="+t.TempDir()}, flags...), address)...)
 	var out strings.Builder
 	cmd.Stderr = &out
 	if err := cmd.Start(); err != nil {

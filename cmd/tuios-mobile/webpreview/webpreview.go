@@ -19,7 +19,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -283,13 +282,18 @@ func (g *Gateway) answer(r *http.Response) error {
 	h := r.Header
 	if to := h.Get("Location"); to != "" {
 		next, ok := g.location(to)
-		if !ok || strings.HasPrefix(next, "https:") && isPage(r.Request) {
+		if !ok {
 			return errElsewhere
 		}
 		h.Set("Location", next)
 	}
-	for _, name := range []string{"Clear-Site-Data", "Strict-Transport-Security", "Alt-Svc", "Refresh", "Service-Worker-Allowed"} {
+	for _, name := range hintHeaders {
 		h.Del(name)
+	}
+	policies := h.Values("Content-Security-Policy")
+	h.Del("Content-Security-Policy")
+	for _, p := range policies {
+		h.Add("Content-Security-Policy", reportDirective.ReplaceAllString(p, ""))
 	}
 	cookies := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
@@ -303,17 +307,19 @@ func (g *Gateway) answer(r *http.Response) error {
 	return nil
 }
 
-var cookieDomain = regexp.MustCompile(`(?i);\s*domain\s*=[^;]*`)
+var (
+	cookieDomain    = regexp.MustCompile(`(?i);\s*domain\s*=[^;]*`)
+	reportDirective = regexp.MustCompile(`(?i)\breport-(uri|to)\b[^;,]*`)
+)
 
-func (g *Gateway) policy() string {
-	self := "'self' ws://" + g.host
-	return "default-src " + self + " https: wss: data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
-		"worker-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
+var hintHeaders = []string{
+	"Alt-Svc", "Clear-Site-Data", "Content-Security-Policy-Report-Only", "Link", "NEL", "Refresh", "Report-To",
+	"Reporting-Endpoints", "Service-Worker-Allowed", "Speculation-Rules", "Strict-Transport-Security",
 }
 
-func isPage(r *http.Request) bool {
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
+func (g *Gateway) policy() string {
+	return "default-src 'self' ws://" + g.host + " data: blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+		"frame-src 'self' data: blob:; worker-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self';"
 }
 
 func (g *Gateway) location(to string) (string, bool) {
@@ -334,9 +340,6 @@ func (g *Gateway) location(to string) (string, bool) {
 		}
 		return u.String(), true
 	}
-	if u.Scheme == "https" && publicHost(u.Hostname()) {
-		return to, true
-	}
 	return "", false
 }
 
@@ -356,19 +359,6 @@ func (g *Gateway) isServer(u *url.URL) bool {
 		return true
 	}
 	return false
-}
-
-func publicHost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || !strings.Contains(host, ".") && !strings.Contains(host, ":") {
-		return false
-	}
-	if a, err := netip.ParseAddr(host); err == nil {
-		a = a.Unmap()
-		return a.IsGlobalUnicast() && !a.IsPrivate()
-	}
-	last := host[strings.LastIndexByte(host, '.')+1:]
-	return strings.Trim(last, "0123456789") != "" && !strings.HasPrefix(last, "0x")
 }
 
 func fail(w http.ResponseWriter, _ *http.Request, err error) {
