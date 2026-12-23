@@ -365,7 +365,7 @@ func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, old
 				}
 			}
 		}
-		if key == "" {
+		if !older && key == "" {
 			turns = slices.DeleteFunc(turns, func(t ReadAgentTurn) bool { return t.Conversation != now })
 		}
 		return turns, true, nil

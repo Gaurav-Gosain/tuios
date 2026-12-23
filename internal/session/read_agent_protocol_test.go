@@ -24,6 +24,10 @@ func TestReadAgentLateEndWithoutPrompt(t *testing.T) {
 	}
 	b.Stop, b.Answer = agentproto.StopFinished, "Roses."
 	d.noteProtocolTurn(w, &b)
+	list := callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w, "list": 10})
+	if got := readTurns(t, list); len(got) != 2 || got[0]["conversation"] != "garden" || got[1]["conversation"] != "kitchen" {
+		t.Errorf("list gives %v", got)
+	}
 	for key, want := range map[string]string{"": "Roses.", "b": "Roses.", "a": "Bread."} {
 		if got := readTurns(t, read(key)); len(got) != 1 || got[0]["answer"] != want {
 			t.Errorf("key %q gives %v, want %q", key, got, want)
