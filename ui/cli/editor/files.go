@@ -299,7 +299,7 @@ func (k *picker) hints() []string {
 	if k.photo {
 		return []string{"Click", "a picture to use it", "Type", "to find a name", "Esc", "to go back"}
 	}
-	return []string{"Click", "a file to look at it", "Type", "to find a name", "Esc", "to go back"}
+	return []string{"Arrows", "to look", "Enter", "to open a file", "Type", "to find a name", "Esc", "to go back"}
 }
 
 func (k *picker) choose(f File) {
