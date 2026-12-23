@@ -95,3 +95,13 @@ func TestNoTypedWordIsLost(t *testing.T) {
 	r.add("jam")
 	r.shows(t, true, "Call mum", "quiz at eight", "jam")
 }
+
+func TestThePageAndItsProgramHaveOneList(t *testing.T) {
+	ownHome(t)
+	dir := t.TempDir()
+	open(t, put(t, filepath.Join(dir, "day.tml"), todoApp, 0o600), todoApp).add("From the page")
+	for _, name := range []string{"day", "day.exe"} {
+		r := open(t, put(t, filepath.Join(dir, name), "program", 0o700), todoApp)
+		r.shows(t, true, "From the page")
+	}
+}

@@ -333,6 +333,9 @@ func (m *makeApp) draw() {
 		return n
 	}
 	level, items := 3, len(m.made())
+	for level > 1 && high(level)+2 > room {
+		level--
+	}
 	for level > 0 && high(level) > room {
 		level--
 	}
@@ -399,7 +402,7 @@ func (m *makeApp) lines(items int) []makeLine {
 	case m.bad != "":
 		say(0, "It does not work yet", h.coral, true)
 		say(0, m.bad, h.ink, false)
-		add(button, func(y int) { m.hitPill(x, y, "  Try again  ", h.green, h.on, m.again) })
+		add(2, func(y int) { m.hitPill(x, y, "  Try again  ", h.green, h.on, m.again) })
 	default:
 		say(0, pick(tick+"We opened it and it works.", tick+"It works"), h.green, true)
 		if e.geo.pane.W >= 32 {
@@ -407,7 +410,7 @@ func (m *makeApp) lines(items int) []makeLine {
 				p.text(x+2, y, cut(pick("You see the real app running.", "See it run here."), w-2), h.dim, false)
 			})
 		}
-		add(button, func(y int) {
+		add(2, func(y int) {
 			label, show := "  Open it now  ", "Show the file"
 			if !wide {
 				label, show = "Open it now", "Show file"
@@ -475,7 +478,7 @@ func (m *makeApp) lines(items int) []makeLine {
 		}
 		say(1, s, h.dim, false)
 	}
-	add(button, func(y int) {
+	add(2, func(y int) {
 		label := " Save a copy "
 		if wide {
 			label = "  Save a copy  "

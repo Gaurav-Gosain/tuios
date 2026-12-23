@@ -29,11 +29,20 @@ func newKeeper(file string, doc *tml.Node, state map[string]any) *keeper {
 	if at == "" || dir == "" || len(keys) == 0 {
 		return nil
 	}
-	k := &keeper{at: filepath.Join(dir, "tml-kept", sum([]byte(at))), keys: keys, from: map[string]any{}, last: map[string]any{}}
+	k := &keeper{at: filepath.Join(dir, "tml-kept", sum([]byte(oneName(at)))), keys: keys, from: map[string]any{}, last: map[string]any{}}
 	for _, key := range keys {
 		k.from[key], k.last[key] = state[key], state[key]
 	}
 	return k
+}
+
+func oneName(at string) string {
+	for _, end := range []string{".tml", ".exe"} {
+		if name, ok := strings.CutSuffix(at, end); ok {
+			return name
+		}
+	}
+	return at
 }
 
 func (k *keeper) read() map[string]kept {
