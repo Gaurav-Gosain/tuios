@@ -76,3 +76,16 @@ func TestReadAgentShowsTurnContextInsideTheFence(t *testing.T) {
 		}
 	}
 }
+
+func TestReadAgentHelpNamesSearchLimits(t *testing.T) {
+	cmd := newReadAgentCommand()
+	for _, want := range []string{"256 KiB", "32 MiB", "16 turns", "1 MiB", "continued after a compaction"} {
+		if !strings.Contains(cmd.Long, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+	_, key, found := strings.Cut(cmd.Example, "--turn ")
+	if !found || !strings.Contains(strings.SplitN(key, "\n", 2)[0], ".") {
+		t.Errorf("the example lacks a conversation in the key")
+	}
+}

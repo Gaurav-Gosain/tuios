@@ -4000,8 +4000,8 @@ With `--json`:
 
 ### `tuios read-agent`
 
-Read the last finished answer of an agent, whole, with the question that it
-answers:
+Read the newest finished answer and its question. Check that the question
+is yours. An open turn appears above the answer.
 
 ```
 api: state working
@@ -4018,11 +4018,18 @@ finished turn from claude-code, conversation 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f1
 --- end untrusted content ---
 ```
 
-The source is the record of the conversation (Claude Code, Codex, Antigravity and
-protocol panes), never the screen. tuios does not know which question is yours:
-look at the question. An open turn is never printed as an answer: it stands apart, with
-the last thing that the agent said. See
-[read-agent](protocol.md#read-agent).
+tuios reads the conversation record of Claude Code, Codex, Antigravity or a
+protocol pane. A background task, a hook or the harness can start a turn.
+In that case, `started by` names the source. The last question gives context.
+
+Use `--list` to find keys from this pane, including earlier conversations.
+Copy the full key to `--turn`. A turn that continued after a compaction
+keeps its key.
+
+tuios keeps the last 256 KiB of a long answer. It searches the last 32 MiB
+of each file. For a longer turn, it looks further back for the question.
+Protocol panes keep up to 16 turns and 1 MiB of answers until the daemon
+restarts. See [read-agent](protocol.md#read-agent).
 
 **Usage:**
 ```bash
@@ -4043,6 +4050,9 @@ tuios read-agent -w api
 
 # The last five finished turns, on another machine
 tuios read-agent -s build:api -w review --list 5
+
+# A turn from the list
+tuios read-agent -s build:api -w review --turn 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f11.step-4
 ```
 
 ### `tuios agent-log`

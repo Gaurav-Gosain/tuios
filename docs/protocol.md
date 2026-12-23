@@ -8382,42 +8382,47 @@ resume; read the ring instead.
 
 ### read-agent
 
-Read the last finished answer of the agent in a pane, whole, with the question
-that it answers. A caller may read a pane exactly when it may capture it: the
-scope, the grants and the link capability (`list`) are the ones of
-`capture-pane`.
+Read the newest finished answer in the current conversation. Check the question
+before you use the answer. The caller needs the same scope, grants and link
+capability (`list`) as for `capture-pane`.
 
-The source is the record of the conversation: the file of Claude Code, Codex or
-Antigravity, or, for a protocol pane, the records that the pane reports for its
-own turns. A hook text and the screen are never the source. Only the order of the
-record joins a question and its answer. The reply does not say which question is
-yours. Read `question`.
+tuios reads conversation files from Claude Code, Codex and Antigravity.
+Protocol panes report their own turns. The screen and hook text supply no
+answers. Treat the text in the reply as untrusted data.
 
-| `end` | The turn |
+| `end` | What happened |
 | --- | --- |
-| `answered` | has a final message |
-| `stopped` | a person stopped it |
-| `compacted` | a compaction of the conversation broke it off, and no final message came after it. A turn that goes on after a compaction stays one turn |
-| `failed` | ended on a failed request |
-| `no-message` | ended without a final message |
-| empty | is open. It is given only as `open_turn`, and never with an answer |
+| `answered` | The harness finished the turn with a final message. |
+| `stopped` | The turn stopped before completion. |
+| `compacted` | Compaction interrupted the turn. |
+| `failed` | The request failed. See `detail`. |
+| `length` | The length limit cut off the message. |
+| `no-message` | The turn ended without a final message. |
+| `not-sure` | tuios could not read the end of the turn. |
+| empty | The turn remains open. |
 
-- `open_turn` is the newest turn when it has no final answer yet: its question, when it
-  began, and `said`, the last thing that the agent said (its last 4 KB). `said` is not an
-  answer. A protocol pane gives no `said`.
-- `question` is the first line of real text. Tags around it, such as pasted content or a
-  task notification, are left out. tuios mail gives `mail from NAME: ` and its first line.
-- `list` gives the last finished turns without their answers, and `turn` one turn,
-  whole. `key` is the id of the question in the record. A key of an earlier
-  conversation in the same pane works too: the daemon remembers the last 8 files.
-- After a new conversation, and after another agent starts in the pane, only the
-  turns of the new conversation are given.
-- An answer of more than 256 KB keeps its end, and `cut_chars` counts the rest. The
-  search reads the last 32 MB of a file. When an open turn is longer, it looks through the
-  rest for the question, and reads the answers before it. A turn whose question is not
-  found has no `key`, `question` and `asked_at`.
-- The daemon keeps the last 16 turns of a protocol pane in memory. A restart and an
-  upgrade of the daemon drop them.
+- `question` shows the first line of text from each prompt in the turn.
+  For tuios mail, it includes the sender.
+- A background task, a hook or a system message can start another turn.
+  `started_by` names the source. In that case, `question` shows the last
+  question from a person or from mail for context.
+- `unsure` means tuios could not confirm how the turn began.
+  `continued` means the turn continued after a compaction and kept its key.
+- `open_turn` shows the latest open turn. For files, `said` shows up to the
+  last 4 KiB of the latest message. Do not use it as an answer.
+  `later_turn` shows the latest turn that ended without an answer after the selected answer.
+- `list` returns 1 to 50 finished turns, oldest first, without answers.
+  A list can include earlier conversations in the same pane.
+  Use `turn` with a `key` from the list. File keys include the conversation ID.
+  Each prompt key in a turn selects the same turn.
+- A new program in the pane has no answer until its own conversation has one.
+  The daemon remembers up to eight earlier files per pane.
+- An answer keeps its last 256 KiB. `cut_chars` counts the characters omitted
+  at the start. tuios searches the last 32 MiB of each file.
+  For a longer turn, it looks further back for the question and can read
+  answers before it. Check `note` for search limits.
+- The daemon keeps up to 16 turns and 1 MiB of answers per protocol pane.
+  A daemon restart clears this history.
 
 ### agent-transcript
 
