@@ -85,3 +85,76 @@ func TestMailAfterANumberedPrompt(t *testing.T) {
 		t.Fatalf("held because %q", why)
 	}
 }
+
+func oldEnough(t *testing.T, p *mailPane) {
+	t.Helper()
+	target, _ := findWindowState(p.sess.GetState(), p.window)
+	eventually(t, "the agent is older than the slack", 10*time.Second, func() bool {
+		pid, front := p.d.agentInFront(p.sess, target)
+		return front && !keyBeforeStart(time.Now().Add(-queueTypingQuiet).UnixNano(), pid)
+	})
+}
+
+func (p *mailPane) typed(key string) {
+	p.pty.noteHumanKeyAt([]byte(key), p.sess.paneAsks(p.window))
+	for _, at := range []interface {
+		Load() int64
+		Store(int64)
+	}{&p.pty.humanKeyAt, &p.pty.humanDraftAt} {
+		if v := at.Load(); v > 0 {
+			at.Store(v - int64(queueTypingQuiet))
+		}
+	}
+}
+
+// TestADraftOfTheTurnOutlivesItsEnd: the person writes a line while the agent
+// works, and the turn ends. tuios cannot see the box, so the mail waits. A line
+// that the person sent with Enter leaves an empty box.
+func TestADraftOfTheTurnOutlivesItsEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state AgentState
+		keys  []string
+		held  bool
+	}{
+		{"half a line", AgentStateWorking, []string{"delete the"}, true},
+		{"a new line", AgentStateWorking, []string{"delete the", "\x1b\r"}, true},
+		{"an answer after a draft", AgentStateNeedsInput, []string{"delete the", "\r"}, true},
+		{"a sent line", AgentStateWorking, []string{"delete the", "\r"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newMailPane(t, "opencode", "opencode", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
+			oldEnough(t, p)
+			report := func(state AgentState) {
+				t.Helper()
+				if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: state, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			report(tc.state)
+			for _, key := range tc.keys {
+				p.typed(key)
+				time.Sleep(time.Millisecond)
+			}
+			report(AgentStateDone)
+			why, _ := p.d.agentInput(p.sess, p.window, inputMail)
+			if want := map[bool]string{true: mailHeldKeys, false: ""}[tc.held]; why != want {
+				t.Fatalf("held because %q, want %q", why, want)
+			}
+		})
+	}
+}
+
+func TestAnUpgradeKeepsTheKeyOfThePerson(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "upgrade")
+	id := s.GetState().Windows[0].ID
+	old := s.GetPTY(ptyIDOfWindow(t, s, id))
+	old.noteHumanKey([]byte("delete the"))
+	_, live := old.handoffCapture()
+	next := &PTY{}
+	next.restoreLive(live)
+	if got := next.humanKeyAt.Load(); got == 0 || got != old.humanKeyAt.Load() || next.humanDraftAt.Load() != got {
+		t.Fatalf("the new daemon has key %d and draft %d, want %d", got, next.humanDraftAt.Load(), old.humanKeyAt.Load())
+	}
+}

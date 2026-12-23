@@ -491,6 +491,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			}
 			debugLog("[DEBUG] Writing %d bytes to PTY %s", len(data), shortID(ptyID))
 			d.typedAt(pty.windowID, data)
+			asked := session.paneAsks(pty.windowID)
 			if _, err := pty.Write(data); errors.Is(err, errPaneInputBusy) {
 				_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")
 				return nil
@@ -498,7 +499,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			pty.noteProgramStatusInput(data)
 			session.TouchActive()
 			cs.lastInput.Store(time.Now().UnixNano())
-			pty.noteHumanKey(data)
+			pty.noteHumanKeyAt(data, asked)
 		} else {
 			debugLog("[DEBUG] PTY %s not found for input", shortID(ptyID))
 		}

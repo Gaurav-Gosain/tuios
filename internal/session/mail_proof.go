@@ -77,7 +77,8 @@ type mailProof struct {
 
 // agentInput checks the destination on its own daemon. A Stop report is
 // evidence of rest even if the input row is below the pane. A draft, recent
-// key or menu always wins over that report.
+// key or menu always wins over that report, and so does a key that the person
+// did not follow with Enter, also when it came before the report.
 func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
 	sess.stateMu.RLock()
 	target, ok := findWindowState(sess.state, window)
@@ -129,7 +130,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	}
 	reported := rest && (claim.source == AgentSourceProgram ||
 		claim.source == AgentSourceReport && (target.AgentState == AgentStateDone || target.AgentSessionID != ""))
-	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt) && !keyBeforeStart(p.keyAt, pid)
+	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt && pty.humanDraftAt.Load() < p.keyAt) && !keyBeforeStart(p.keyAt, pid)
 	p.unseen = !typed && (reported || use == inputLaunch)
 	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
 		if typed {

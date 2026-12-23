@@ -737,12 +737,13 @@ func (ps *paneStream) writeInput() {
 		frames, wake := ps.in.pop()
 		for _, data := range frames {
 			ps.d.typedAt(ps.window, data)
+			asked := ps.home().paneAsks(ps.window)
 			if _, err := ps.pty.Write(data); err != nil {
 				LogBasic("Stream of pane %s could not type %d bytes: %v", shortWindowID(ps.window), len(data), err)
 				ps.writeError(ptyWriteError(err))
 			} else {
 				ps.cs.lastInput.Store(time.Now().UnixNano())
-				ps.pty.noteHumanKey(data)
+				ps.pty.noteHumanKeyAt(data, asked)
 			}
 			ps.in.written(len(data))
 		}

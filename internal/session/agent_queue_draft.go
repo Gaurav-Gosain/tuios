@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"time"
 	"unsafe"
 
@@ -28,10 +29,32 @@ func draftSurfaceFor() time.Duration {
 }
 
 func (p *PTY) noteHumanKey(data []byte) {
+	p.noteHumanKeyAt(data, false)
+}
+
+func (s *Session) paneAsks(window string) (asks bool) {
+	s.withWindowState(window, func(w WindowState, ok bool) { asks = ok && w.AgentState == AgentStateNeedsInput })
+	return asks
+}
+
+func submitsDraft(data []byte) bool {
+	text := string(data)
+	if text == "\x1b[13u" {
+		return true
+	}
+	line, ok := strings.CutSuffix(text, "\r")
+	return ok && !strings.HasSuffix(line, "\x1b") && !strings.HasSuffix(line, "\\")
+}
+
+func (p *PTY) noteHumanKeyAt(data []byte, asked bool) {
 	if len(data) == 0 || isFocusReport(data) || isMouseReport(data) {
 		return
 	}
-	p.humanKeyAt.Store(time.Now().UnixNano())
+	now := time.Now().UnixNano()
+	if asked || !submitsDraft(data) {
+		p.humanDraftAt.Store(now)
+	}
+	p.humanKeyAt.Store(now)
 	if f := p.draftWatch.Load(); f != nil {
 		(*f)()
 	}

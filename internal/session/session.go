@@ -1244,8 +1244,9 @@ type PTY struct {
 
 	textClock textClock
 
-	humanKeyAt atomic.Int64
-	draftWatch atomic.Pointer[func()]
+	humanKeyAt   atomic.Int64
+	humanDraftAt atomic.Int64
+	draftWatch   atomic.Pointer[func()]
 
 	lastAgentProbe atomic.Int64
 

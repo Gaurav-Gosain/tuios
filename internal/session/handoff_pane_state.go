@@ -27,6 +27,8 @@ type handoffLive struct {
 	VTResizes   int64
 	LastOutput  int64
 
+	HumanKeyAt, HumanDraftAt int64
+
 	vtSeq int64
 }
 
@@ -107,6 +109,7 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	live.VTResizes = p.vtResizes
 	p.terminalMu.RUnlock()
 	live.LastOutput = p.lastOutput.Load()
+	live.HumanKeyAt, live.HumanDraftAt = p.humanKeyAt.Load(), p.humanDraftAt.Load()
 	return state, live
 }
 
@@ -143,6 +146,8 @@ func (p *PTY) restoreLive(live handoffLive) {
 	p.vtSeq = live.vtSeq
 	p.vtResizes = live.VTResizes
 	p.lastOutput.Store(live.LastOutput)
+	p.humanKeyAt.Store(live.HumanKeyAt)
+	p.humanDraftAt.Store(live.HumanDraftAt)
 }
 
 func (r *placeRecord) handoffState() handoffPlace {
