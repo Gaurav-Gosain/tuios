@@ -144,7 +144,7 @@ func (p *previews) open(machine string, port int) (phone.PreviewPage, error) {
 	if w.g, err = webpreview.Start(webpreview.Options{Port: port, Key: key, Dial: p.dial(machine, port), Answered: w.answered}); err != nil {
 		return nil, err
 	}
-	w.v, err = p.win().NewWebView(mygo.WebViewOptions{URL: w.g.Open("/"), Page: mygo.PageOptions{Untrusted: true}})
+	w.v, err = p.win().NewWebView(mygo.WebViewOptions{URL: w.g.Open("/"), Page: mygo.PageOptions{Untrusted: true, OnlyOrigins: []string{w.g.Origin()}}})
 	if err != nil {
 		w.g.Close()
 		return nil, err

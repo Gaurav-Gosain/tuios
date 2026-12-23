@@ -149,6 +149,11 @@ text, the part of the page, its address and the size of the screen. This needs
 Limits:
 
 - A server that uses https does not open.
+- A page loads nothing from other sites. Pictures, fonts and scripts from a CDN
+  do not show. Put them on your dev server to see them.
+- A page has no WebRTC, and its file fields do not open the file picker.
+- Android System WebView must be up to date. If it is too old, the app shows an
+  error in place of the page.
 - A page cannot call a second port of the machine. Use the proxy of your dev
   server for its API.
 - A server that runs outside a pane does not show in the list.

@@ -9,7 +9,7 @@
     ],
     "notificationIcon": "icon.png",
     "cleartextHosts": [
-      "preview.localhost"
+      "*.preview.localhost"
     ]
   },
   "urlSchemes": [
