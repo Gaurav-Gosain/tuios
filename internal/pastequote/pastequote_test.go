@@ -229,21 +229,45 @@ func TestCmdQuotes(t *testing.T) {
 	}
 }
 
-// TestAnUnknownWindowsShell: cmd reads no single quotes, and PowerShell expands
-// a $ in double quotes.
+// TestAnUnknownWindowsShell: the shell can be cmd, PowerShell or nushell. cmd
+// reads no single quotes, PowerShell expands a $ in double quotes, and nushell
+// reads \n and \t there. So a path in quotes has forward slashes, which name the
+// same file, and what no quotes hold in all three is refused.
 func TestAnUnknownWindowsShell(t *testing.T) {
 	for name, want := range map[string]string{
 		`C:\a.txt`:                    `C:\a.txt`,
-		`C:\a b&calc`:                 `"C:\a b&calc"`,
-		`C:\Users\O'Brien\report.png`: `"C:\Users\O'Brien\report.png"`,
-		`C:\~$doc.docx`:               `'C:\~$doc.docx'`,
-		`\\srv\a b`:                   `"\\srv\a b"`,
+		`C:\new\tab.txt`:              `C:\new\tab.txt`,
+		`C:\a b&calc`:                 `"C:/a b&calc"`,
+		`C:\new\tab 1`:                `"C:/new/tab 1"`,
+		`C:\my docs\`:                 `"C:/my docs/"`,
+		`C:\Users\O'Brien\report.png`: `"C:/Users/O'Brien/report.png"`,
+		`\\srv\a b`:                   `"//srv/a b"`,
+		`my docs\new.txt`:             `"my docs/new.txt"`,
+		`\\?\C:\a b`:                  "",
+		`\\.\pipe\a b`:                "",
+		`C:\~$doc.docx`:               "",
+		`C:\my docs\$10.pdf`:          "",
+		`C:\pasted\a$b;echo PWNED`:    "",
+		`C:\a)b$c`:                    "",
+		`C:\pasted\a!PATH!.txt`:       "",
+		"!PATH!":                      "",
 		`C:\$(calc)&calc`:             "",
 		`C:\it's $x`:                  "",
 		`C:\%PATH%`:                   "",
+		"C:\\a`b":                     "",
 	} {
-		if text, refusal := Path(Windows, name); text != want {
+		if text, refusal := Path(Windows, name); text != want || (refusal == "") != (want != "") {
 			t.Errorf("Path(Windows, %q) = %q (%s), want %q", name, text, refusal, want)
+		}
+	}
+	for word, want := range map[string]string{
+		`C:\Program Files\a.exe`: `"C:/Program Files/a.exe"`,
+		"two words":              `"two words"`,
+		`line\none two`:          "",
+		`it's\`:                  "",
+	} {
+		if text, why := Word(Windows, word); text != want || (why == "") != (want != "") {
+			t.Errorf("Word(Windows, %q) = %q (%s), want %q", word, text, why, want)
 		}
 	}
 }

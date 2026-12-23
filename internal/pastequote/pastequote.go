@@ -26,7 +26,9 @@ const (
 	Elvish
 	Cmd
 	Csh
-	// Windows is a program that can be any shell of a Windows machine.
+	// Windows is a program that can be any shell of a Windows machine. Its text
+	// means the same in cmd, PowerShell and nushell. A path in quotes gets
+	// forward slashes, because nushell reads a backslash there as an escape.
 	Windows
 	// Agent is a coding agent. It reads the path as text of a prompt, and no
 	// shell reads it. The quotes show the agent where the path ends, and a mark
@@ -139,6 +141,9 @@ func Path(d Dialect, path string) (text, refusal string) {
 	if strings.HasPrefix(path, "-") {
 		path = "./" + path
 	}
+	if d == Windows && !bareWord(path, windowsBare) {
+		path = forwardSlashes(path)
+	}
 	text, why := quote(d, path)
 	if why != "" {
 		return "", "The name " + why + ". tuios did not paste it. Rename the file, or type the path."
@@ -155,6 +160,9 @@ func Word(d Dialect, word string) (text, why string) {
 			return `""`, ""
 		}
 		return "''", ""
+	}
+	if d == Windows && windowsPath(word) && !bareWord(word, windowsBare) {
+		word = forwardSlashes(word)
 	}
 	return quote(d, word)
 }
@@ -267,12 +275,17 @@ func forAnyWindowsShell(s string) (text, why string) {
 	switch {
 	case bareWord(s, windowsBare):
 		return s, ""
-	case !strings.ContainsAny(s, "\"$`!"+smartDouble) && strings.Count(s, "%") < 2 && !fishEscape(s[1:]):
+	case !strings.ContainsAny(s, "\"$`!\\"+smartDouble) && strings.Count(s, "%") < 2:
 		return `"` + s + `"`, ""
-	case !strings.ContainsAny(s, "\"'&|<>^%"+smartSingle) && !fishEscape(s[1:]):
-		return "'" + s + "'", ""
 	}
 	return "", whyUnknown
+}
+
+func forwardSlashes(path string) string {
+	if strings.HasPrefix(path, `\\?\`) || strings.HasPrefix(path, `\\.\`) {
+		return path
+	}
+	return strings.ReplaceAll(path, `\`, "/")
 }
 
 func fishEscape(s string) bool {

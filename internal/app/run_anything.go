@@ -163,7 +163,7 @@ func (m *OS) RunCommandLine(e applist.Entry, args string) tea.Cmd {
 func (m *OS) typeProgramLine(e applist.Entry, rest string) tea.Cmd {
 	line := e.CommandLine()
 	if line == "" {
-		m.ShowNotification("tuios did not type the command. It holds quotes or marks that shells read in different ways.", "warning", m.Settings.NotificationDuration*2)
+		m.ShowNotification("tuios did not type the command. It holds quotes or marks that shells read in different ways. Type the command in the pane.", "warning", m.Settings.NotificationDuration*2)
 		return nil
 	}
 	return m.typeCommandLine(e.Name, line+rest)

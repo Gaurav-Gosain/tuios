@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"runtime"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
@@ -453,7 +454,7 @@ func (d *Daemon) herdrAgentStart(cs *connState, in *herdrIn) (*herdrResult, *her
 	shell := herdrPaneShell(pty.ShellPID())
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
-		q, why := pastequote.Word(pastequote.DialectOf(shell), a)
+		q, why := pastequote.Word(pastequote.DialectFor(runtime.GOOS, shell), a)
 		if why != "" {
 			return nil, herdrErr("invalid_agent_argument", "an agent argument "+why+". The target shell is "+echoName(shell)+". Pass plain arguments, or start the agent with tuios start-agent")
 		}

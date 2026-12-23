@@ -64,7 +64,7 @@ func TestAPathPastedOnAWindowsMachineFollowsItsShell(t *testing.T) {
 		{proto.Pane{ID: "p1", Shell: "cmd.exe"}, `"C:\Temp\a b&calc.png"`},
 		{proto.Pane{ID: "p1", Shell: "pwsh.exe"}, `'C:\Temp\a b&calc.png'`},
 		{proto.Pane{ID: "p1", Shell: "pwsh.exe", Process: "cmd.exe", Running: true}, `"C:\Temp\a b&calc.png"`},
-		{proto.Pane{ID: "p1"}, `"C:\Temp\a b&calc.png"`},
+		{proto.Pane{ID: "p1"}, `"C:/Temp/a b&calc.png"`},
 	} {
 		a := pasteApp(&host{name: "box", info: proto.HostInfo{OS: "windows"}}, c.pane)
 		if text, _ := a.quoteFor("p1", path); text != c.want {

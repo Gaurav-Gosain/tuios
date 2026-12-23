@@ -14,7 +14,7 @@ func TestADropFollowsTheMachineOfThePane(t *testing.T) {
 		{"cmd", "", "/home/ann", "/tmp/a b;touch PROBE;#", "'/tmp/a b;touch PROBE;#'"},
 		{"claude.exe", "", `C:\Docs`, `C:\Users\O'Brien\report.png`, `"C:\Users\O'Brien\report.png"`},
 		{"cmd.exe", "", `C:\Docs`, `C:\Docs\Q4_$50k.pdf`, `"C:\Docs\Q4_$50k.pdf"`},
-		{"", "", `C:\Docs`, `C:\a b&calc`, `"C:\a b&calc"`},
+		{"", "", `C:\Docs`, `C:\a b&calc`, `"C:/a b&calc"`},
 		{"claude", "claude-code", "/home/ann", "/tmp/what's up!.png", `"/tmp/what's up!.png"`},
 		{"node", "gemini-cli", "/home/ann", "/tmp/what's up!.png", `"/tmp/what's up!.png"`},
 		{"node", "", "/home/ann", "/tmp/what's up!.png", ""},
