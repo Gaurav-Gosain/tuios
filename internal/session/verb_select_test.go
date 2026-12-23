@@ -193,7 +193,7 @@ func TestAskBySelectorRefusesABlockedPaneAndAsksTheRest(t *testing.T) {
 // enough; the wait ends when the last matched pane gets there.
 func TestWaitForSelectEveryWaitsForTheWholeSet(t *testing.T) {
 	f := newSelectFixture(t)
-	if _, _, err := f.api.ApplyAgentReport(f.apiClaude, AgentReport{State: AgentStateWorking, Harness: "codex"}); err != nil {
+	if _, _, err := f.api.ApplyAgentReport(f.apiClaude, AgentReport{State: AgentStateWorking, Harness: "claude-code"}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan map[string]any, 1)
@@ -205,7 +205,7 @@ func TestWaitForSelectEveryWaitsForTheWholeSet(t *testing.T) {
 		t.Fatalf("the wait ended with one pane still working: %v", resp)
 	case <-time.After(400 * time.Millisecond):
 	}
-	if _, _, err := f.api.ApplyAgentReport(f.apiClaude, AgentReport{State: AgentStateDone, Harness: "codex"}); err != nil {
+	if _, _, err := f.api.ApplyAgentReport(f.apiClaude, AgentReport{State: AgentStateDone, Harness: "claude-code"}); err != nil {
 		t.Fatal(err)
 	}
 	res := result(t, <-done)
