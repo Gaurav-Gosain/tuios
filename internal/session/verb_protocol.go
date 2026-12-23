@@ -2864,6 +2864,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "blocked", Type: "bool"},
 				{Name: "found", Type: "bool"},
 				{Name: "answerable", Type: "bool"},
+				{Name: "partial", Type: "bool"},
 				{Name: "reason", Type: "string"},
 				{Name: "source", Type: "string", Accepted: []string{harness.PromptSourceScreen, harness.PromptSourceTitle}},
 				{Name: "kind", Type: "string"},

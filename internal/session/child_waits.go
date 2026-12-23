@@ -148,6 +148,7 @@ type childPrompt struct {
 	startup    bool
 	question   bool
 	answerable bool
+	partial    bool
 	id         string
 }
 
@@ -251,7 +252,11 @@ func (d *Daemon) childPromptOf(sess *Session, w WindowState, lead string, look p
 	for _, o := range look.prompt.Options {
 		p.options = append(p.options, harness.Option{N: o.N, Label: printableLine(o.Label)})
 	}
-	p.answerable = look.prompt.Answerable()
+	p.answerable, p.partial = look.prompt.Answerable(), !look.prompt.Whole
+	if p.partial {
+		p.question = p.question && !childPromptGated(look)
+		return p
+	}
 	if childPromptGated(look) {
 		kind := leadKindOf(look.prompt)
 		p.question = false
@@ -287,6 +292,10 @@ func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) str
 		return "[tuios: a risk rule matched this call, so only the person can allow it. " + personPresses(windowNameOrID(w), w, p) +
 			" To deny it, run tuios respond " + paneArgs(sess, w.ID) + " --prompt-id " + p.id + " deny]"
 	}
+	if p.partial {
+		p.options = nil
+		return "[tuios: tuios cannot see all of this prompt, so only the person can answer it. " + personPresses(windowNameOrID(w), w, p) + "]"
+	}
 	if !p.may {
 		return "[tuios: only the person can answer this. " + personPresses(windowNameOrID(w), w, p) + "]"
 	}
@@ -296,11 +305,13 @@ func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) str
 			lines = append(lines, strconv.Itoa(o.N)+". "+o.Label)
 		}
 	}
+	at := paneArgs(sess, w.ID)
+	head := "The prompt:\n"
 	if n := len(lines); n > childLinesInMail {
 		lines = lines[n-childLinesInMail:]
+		head = "These are the last " + strconv.Itoa(childLinesInMail) + " lines of the prompt. Before you answer, read all of it with tuios peek-prompt " + at + ":\n"
 	}
-	body := "The prompt:\n" + strings.Join(UntrustedBodyLines(strings.Join(lines, "\n"), UntrustedGutter), "\n") + "\n\n"
-	at := paneArgs(sess, w.ID)
+	body := head + strings.Join(UntrustedBodyLines(strings.Join(lines, "\n"), UntrustedGutter), "\n") + "\n\n"
 	respond := "tuios respond " + at + " --prompt-id " + p.id + " "
 	one := ""
 	if p.once {

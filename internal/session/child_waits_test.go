@@ -160,3 +160,49 @@ func TestAPromptCannotSpeakForTuios(t *testing.T) {
 		t.Errorf("%d copied lines behind the fence and %d lines of tuios, want 1 and 1:\n%s", inside, own, got)
 	}
 }
+
+// TestALeadHearsThatAPromptIsNotWhole: a lead that may answer tool calls gets
+// no command for a prompt that tuios cannot see all of. The person is asked at
+// once, and cannot hand the prompt over. Neither can a refusal tell the lead
+// to ask for more access.
+//
+// Negative control: with partial not read in childPromptOf, the mail holds the
+// command and the person's item is held. With Whole not read in promptLeadOf,
+// the prompt is handed over.
+func TestALeadHearsThatAPromptIsNotWhole(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "cut")
+	f.let("tools")
+	f.d.childWaitLook(f.window)
+	text := f.mailOf(1)[0].Text
+	if !strings.Contains(text, "tuios cannot see all of this prompt, so only the person can answer it. They open the pane") || strings.Contains(text, "tuios respond") {
+		t.Errorf("the message is:\n%s", text)
+	}
+	if it := f.block(); it == nil || it.WithParentUntil != 0 || it.LeadOffer != "" {
+		t.Errorf("the person's item is %+v", it)
+	}
+	id := f.promptID()
+	if got := errCode(t, f.hand(id)); got != ErrVerbInvalidParams {
+		t.Errorf("the handover answered %q", got)
+	}
+	pk := result(t, f.person("peek-prompt", map[string]any{"session": "crew", "window": f.window}))
+	if pk["lead"] != nil {
+		t.Errorf("peek-prompt offers the lead %v", pk["lead"])
+	}
+	child, _ := f.d.windowOf(f.window)
+	if way := f.d.childRefusalWay(f.lead, child); way != askThePerson {
+		t.Errorf("a refusal says %q", way)
+	}
+}
+
+// TestAMailSaysWhenItHoldsTheEndOfAPrompt: a message holds 40 lines. The lead
+// learns that there are more, and how to read them.
+func TestAMailSaysWhenItHoldsTheEndOfAPrompt(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	w, _ := f.d.windowOf(f.window)
+	for n, want := range map[int]bool{childLinesInMail: false, childLinesInMail + 1: true} {
+		got := f.d.childWaitWords(f.sess, w, childPrompt{may: true, id: "1", lines: strings.Split(strings.Repeat("x\n", n-1)+"x", "\n")})
+		if strings.Contains(got, "These are the last 40 lines of the prompt. Before you answer, read all of it with tuios peek-prompt ") != want {
+			t.Errorf("%d lines: %s", n, got[:120])
+		}
+	}
+}

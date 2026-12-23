@@ -13,9 +13,9 @@ import (
 
 const childAsksForTests = `sleep 3
 stty raw -echo
-printf '\033[2J\033[H Bash command\r\n   go test ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. No\r\n'
+printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Bash command\r\n   go test ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. No\r\n'
 c=$(dd bs=1 count=1 2>/dev/null)
-printf '\033[2J\033[H Bash command\r\n   go vet ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. No\r\n'
+printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Bash command\r\n   go vet ./...\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. No\r\n'
 c=$(dd bs=1 count=1 2>/dev/null)
 stty sane
 printf '\033[2J\033[H'

@@ -3395,6 +3395,10 @@
         "description": "True when respond can answer the prompt: actions is not empty."
       },
       {
+        "name": "partial",
+        "description": "True when tuios cannot be sure that lines is all of the prompt. Only the person answers such a prompt."
+      },
+      {
         "name": "reason",
         "description": "Why nothing can be answered, when that is so."
       },

@@ -175,6 +175,9 @@ func (d *Daemon) childRefusalWay(caller string, target WindowState) string {
 	kind := leadStartup | leadTools
 	if sess := d.sessionHoldingWindow(target.ID); sess != nil {
 		if look, verr := d.lookAtPrompt(sess, target.ID); verr == nil && look.found {
+			if !look.prompt.Whole {
+				return askThePerson
+			}
 			kind = leadKindOf(look.prompt)
 		}
 	}

@@ -426,7 +426,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	case slot.answered != "" && slot.answered == look.id:
 		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
 	}
-	if (asParent || asLead) && !look.prompt.Whole {
+	if isOwnChild(byPane, look.window) && !look.prompt.Whole {
 		return nil, childApprovalForbidden("tuios cannot see all of the prompt in window "+shortWindowID(look.window.ID)+", so only the person answers it", "The text is cut, or the agent can write a line that looks like the top of the prompt.")
 	}
 	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)

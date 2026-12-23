@@ -17,6 +17,8 @@ func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, stri
 		return WindowState{}, "no agent started this pane"
 	case w.Host != "":
 		return WindowState{}, "this agent runs on " + w.Host
+	case !look.prompt.Whole:
+		return WindowState{}, "tuios cannot see all of this prompt"
 	case !look.prompt.Answerable() || agentBlockedBy(w) == harness.PromptKindAuth:
 		return WindowState{}, "this prompt is answered in the pane"
 	}

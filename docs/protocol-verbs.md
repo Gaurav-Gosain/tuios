@@ -3839,6 +3839,7 @@ Read the prompt an agent is blocked on without attaching: the lines the harness'
 | `blocked` | bool | True when the pane is on needs_input. |
 | `found` | bool | True when a needs_input rule reads a prompt on the pane now. |
 | `answerable` | bool | True when respond can answer the prompt: actions is not empty. |
+| `partial` | bool | True when tuios cannot be sure that lines is all of the prompt. Only the person answers such a prompt. |
 | `reason` | string | Why nothing can be answered, when that is so. |
 | `source` | string | Which rules read the prompt: screen or title. Empty when none did. One of `screen` or `title`. |
 | `kind` | string | approval or question. |
