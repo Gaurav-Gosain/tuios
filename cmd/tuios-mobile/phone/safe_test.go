@@ -522,3 +522,15 @@ func TestARiskyRequestTakesTwoPresses(t *testing.T) {
 		t.Fatalf("two presses sent %+v", got)
 	}
 }
+
+func TestApprovalKeepsEarlierToastOffTheButtons(t *testing.T) {
+	r := safeApp(t, 390, 844, heldBash("build", "go test ./..."))
+	r.a.SetTab(TabInbox)
+	r.a.Toast("Answered location")
+	frames(r.tt)
+	r.a.review(*BuildInbox(r.a.B.Snapshot().Machines, "").Decision)
+	frames(r.tt)
+	if r.tt.HasText("Answered location") {
+		t.Fatal("old toast still covers the approval")
+	}
+}

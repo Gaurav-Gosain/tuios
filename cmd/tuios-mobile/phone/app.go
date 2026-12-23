@@ -383,6 +383,7 @@ func (a *App) OpenItem(r Row) {
 }
 
 func (a *App) review(r Row) {
+	a.toast = ""
 	a.sheet, a.riskyArm, a.snoozePick = &r, "", ""
 }
 
