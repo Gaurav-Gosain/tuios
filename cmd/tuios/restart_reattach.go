@@ -11,7 +11,15 @@ import (
 
 var attachAfterRestart bool
 
-var ranCommand, attachCommand *cobra.Command
+var (
+	ranCommand        *cobra.Command
+	attachCommand     *cobra.Command
+	savedCarriedFlags []string
+)
+
+func snapshotCarriedFlags() {
+	savedCarriedFlags = carriedFlags()
+}
 
 func reattachAfterRestart(e *app.RestartExec) error {
 	fmt.Printf("The daemon restarted. tuios attaches to session '%s' again.\n", e.Session)
@@ -50,7 +58,7 @@ var attachOwnFlags = map[string]bool{"create": true, "host": true, "ssh": true, 
 
 func carriedFlags() []string {
 	if ranCommand == nil || attachCommand == nil {
-		return nil
+		return append([]string(nil), savedCarriedFlags...)
 	}
 	var out []string
 	persistent := ranCommand.Root().PersistentFlags()

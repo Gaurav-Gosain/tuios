@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -72,7 +73,9 @@ func main() {
 
 	daemonclient.HostCallGuard = refuseAgentCallHere
 
-	rootCmd := newRootCommand()
+	deferLongRun = true
+	pendingLongRun = nil
+	rootCmd := selectRootCommand(os.Args[1:])
 	rootCmd.SetArgs(skillArgs(rootCmd, os.Args[1:]))
 
 	var cmdErr error
@@ -90,9 +93,103 @@ func main() {
 		}
 		os.Exit(1)
 	}
+	run := pendingLongRun
+	pendingLongRun = nil
+	rootCmd = nil
+	ranCommand = nil
+	attachCommand = nil
+	if cmdErr == nil && run != nil {
+		cmdErr = run()
+	}
 	if code := exitStatus(cmdErr); code != 0 {
 		os.Exit(code)
 	}
+}
+
+var (
+	deferLongRun   bool
+	pendingLongRun func() error
+)
+
+func scheduleLongRun(fn func() error) error {
+	if !deferLongRun {
+		return fn()
+	}
+	snapshotCarriedFlags()
+	pendingLongRun = fn
+	return nil
+}
+
+func selectRootCommand(args []string) *cobra.Command {
+	target, ok := fastPathTarget(args)
+	if !ok {
+		return newRootCommand()
+	}
+	rootCmd := newRootCommandBase()
+	switch target {
+	case "daemon":
+		rootCmd.AddCommand(newDaemonCommand())
+	case "attach":
+		attachCmd := newAttachCommand()
+		registerInterfaceFlags(attachCmd)
+		rootCmd.AddCommand(attachCmd)
+	case "new":
+		attachCmd := newAttachCommand()
+		newCmd := newNewCommand()
+		registerInterfaceFlags(attachCmd, newCmd)
+		rootCmd.AddCommand(newCmd)
+	case "":
+		attachCmd := newAttachCommand()
+		registerInterfaceFlags(rootCmd, attachCmd)
+	default:
+		return newRootCommand()
+	}
+	rejectUnknownSubcommands(rootCmd)
+	refuseUnreadArgs(rootCmd)
+	return rootCmd
+}
+
+func fastPathTarget(args []string) (string, bool) {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "-h" || a == "--help" || a == "-v" || a == "--version" || a == "help" || strings.HasPrefix(a, "__complete") || a == "--skill" || strings.HasPrefix(a, "--skill=") {
+			return "", false
+		}
+	}
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if a == "--" {
+			return "", false
+		}
+		if !strings.HasPrefix(a, "-") {
+			switch a {
+			case "daemon":
+				return "daemon", true
+			case "attach", "a":
+				return "attach", true
+			case "new", "n":
+				return "new", true
+			default:
+				return "", false
+			}
+		}
+		if strings.Contains(a, "=") {
+			i++
+			continue
+		}
+		switch a {
+		case "--debug", "--standalone", "--list-themes":
+			i++
+		case "--server", "--cpuprofile", "--pprof", "--preview-theme":
+			i += 2
+		default:
+			return "", false
+		}
+	}
+	return "", true
 }
 
 func newRootCommand() *cobra.Command {
@@ -190,172 +287,9 @@ time each one last changed. 'tuios tape dir' prints the directory.`,
 
 	tapeCmd.AddCommand(tapePlayCmd, tapeValidateCmd, tapeListCmd, tapeDirCmd, tapeDeleteCmd, tapeShowCmd)
 
-	var createIfMissing bool
-	var attachHost string
-	var attachHold bool
-	var attachSSH bool
+	attachCmd := newAttachCommand()
 
-	attachCmd := &cobra.Command{
-		Use:   "attach [session-name]",
-		Args:  cobra.MaximumNArgs(1),
-		Short: "Attach to a tuios session",
-		Long: `Attach to an existing TUIOS session.
-
-If no session name is provided, attaches to the most recent session.
-
-If the daemon is not running, it is started and restores every session
-saved on disk: the layout and working directories, with new shells. Attach
-then opens one of those. With nothing saved and no
-name given, a new session is opened instead. A name that matches no session
-is an error unless -c is given.
-
-With -d every other client of the session detaches as this one attaches,
-as tmux attach -d does. Each of them exits with a message. To do this on
-every attach, set single_client = true in [daemon].
-
-With --host the session is on another machine. tuios runs ssh to the host
-named in the [hosts] table and attaches with the tuios on that machine. The
-client you see is the remote one. Press the prefix key twice to send it to
-the remote client. See 'tuios hosts --help'.`,
-		Example: `  # Attach to the most recent session
-  tuios attach
-
-  # Attach to a named session
-  tuios attach mysession
-
-  # Attach and create if session doesn't exist
-  tuios attach mysession -c
-
-  # Attach and detach every other client of the session
-  tuios attach -d mysession
-
-  # Attach to a session on the machine named build
-  tuios attach --host build mysession`,
-		Aliases: []string{"a"},
-		RunE: func(_ *cobra.Command, args []string) error {
-			name := ""
-			if len(args) > 0 {
-				name = args[0]
-			}
-			if attachHost != "" {
-				return runAttachOnHost(attachHost, name, createIfMissing, attachHold, attachSSH)
-			}
-			return holdAfter(runAttach(name, createIfMissing), attachHold)
-		},
-	}
-	attachCmd.Flags().BoolVarP(&createIfMissing, "create", "c", false, "Create session if it doesn't exist")
-	attachCmd.Flags().StringVar(&attachHost, "host", "", "Attach to a session on this host from the [hosts] table")
-	attachCmd.Flags().BoolVar(&attachSSH, "ssh", false, "With --host, run ssh to the host and its own tuios instead of attaching here")
-	attachCmd.Flags().BoolVar(&attachHold, "hold", false, "After a failure, wait for enter before the command exits")
-	attachCmd.Flags().BoolVar(&attachForce, "force", false, "Attach even from a pane of the same session")
-	attachCmd.Flags().BoolVarP(&attachDetachOthers, "detach-others", "d", false, "Detach every other client of the session, as tmux attach -d does")
-	attachCmd.Flags().BoolVar(&attachTerminalMode, "terminal-mode", false, "Start in terminal mode, whatever startup.start_in_terminal_mode says")
-	attachCommand = attachCmd
-	attachCmd.Flags().BoolVar(&attachAfterRestart, "after-restart", false, "Say that the daemon restarted when the client starts")
-	_ = attachCmd.Flags().MarkHidden("after-restart")
-	attachCmd.Flags().StringVar(&attachAfterUpgrade, "after-upgrade", "", "Say that this client follows a live upgrade to this version")
-	_ = attachCmd.Flags().MarkHidden("after-upgrade")
-	attachCmd.Flags().BoolVar(&attachAfterCatchUp, "after-catch-up", false, "Say that this client restarted on the version the daemon runs")
-	_ = attachCmd.Flags().MarkHidden("after-catch-up")
-	registerHostNameCompletion(attachCmd, "host")
-
-	var newDetach bool
-	var newHost string
-	var newHold bool
-	var newGlobal bool
-	var newSSH bool
-	var newCwd string
-	var newSpace string
-	newCmd := &cobra.Command{
-		Use:   "new [session-name]",
-		Args:  cobra.MaximumNArgs(1),
-		Short: "Create a new tuios session",
-		Long: `Create a new persistent TUIOS session and attach to it.
-
-This starts a new session in the daemon (starting the daemon if needed)
-and immediately attaches you to it.
-
-With --detach the session is created headless (no client attached): it
-gets an initial window, is immediately usable by control commands
-(send-keys, run-command, capture-pane), and can be attached later.
-
-Sessions persist even when you detach, allowing you to reconnect later
-with 'tuios attach'.
-
-The session's windows start in the directory you run the command from.
---cwd names another directory. A window opened later with no pane to take
-a directory from starts there too.
-
-With --host the session is created on another machine. tuios runs ssh to the
-host named in the [hosts] table and runs 'tuios new' there. The client you
-see is the remote one. With --detach the far side creates the session and
-returns. See 'tuios hosts --help'.
-
-With --space the session is filed under a space, a named group of related
-sessions that 'tuios ls' and the sidebar list together.`,
-		Example: `  # Create a new session with auto-generated name
-  tuios new
-
-  # Create a named session
-  tuios new mysession
-
-  # Create a headless session without attaching
-  tuios new mysession --detach
-
-  # Create a session whose windows start in ~/dev/api
-  tuios new api --cwd ~/dev/api
-
-  # Create a session in the space payments
-  tuios new api --space payments --detach
-
-  # Create a session on the machine named build and attach to it
-  tuios new --host build
-
-  # Create a named session on that machine without attaching
-  tuios new --host build mysession --detach`,
-		Aliases: []string{"n"},
-		RunE: func(_ *cobra.Command, args []string) error {
-			name := ""
-			if len(args) > 0 {
-				name = args[0]
-			}
-			if newHost != "" {
-				if newCwd != "" {
-					return errfmt.Errorf("--cwd is a directory on this machine, so it cannot be used with --host")
-				}
-				if newSpace != "" {
-					return errfmt.Errorf("--space cannot be used with --host. Run 'tuios set-session-space' on the host after you create the session")
-				}
-				return runNewOnHost(newHost, name, newDetach, newHold, newSSH)
-			}
-			dir, err := newSessionStartDir(newCwd)
-			if err != nil {
-				return err
-			}
-			newSessionDir = dir
-			if newSpace != "" {
-				if newGlobal {
-					return errors.New(session.GlobalSpaceRefusal)
-				}
-				return runNewSessionInSpace(name, newSpace, newDetach)
-			}
-			if newGlobal {
-				return runNewGlobalSessionDetached(name)
-			}
-			if newDetach {
-				return runNewSessionDetached(name)
-			}
-			return runNewSession(name)
-		},
-	}
-	newCmd.Flags().BoolVarP(&newDetach, "detach", "d", false, "Create the session headless without attaching a client")
-	newCmd.Flags().StringVar(&newHost, "host", "", "Create the session on this host from the [hosts] table")
-	newCmd.Flags().BoolVar(&newSSH, "ssh", false, "With --host, run ssh to the host and its own tuios instead of attaching here")
-	newCmd.Flags().BoolVar(&newGlobal, "global", false, "Create a global session, which holds panes from more than one machine")
-	newCmd.Flags().BoolVar(&newHold, "hold", false, "After a failure, wait for enter before the command exits")
-	newCmd.Flags().StringVar(&newCwd, "cwd", "", "Directory the session's windows start in (default: the current directory)")
-	newCmd.Flags().StringVar(&newSpace, "space", "", "File the session under this space, a named group of related sessions")
-	registerHostNameCompletion(newCmd, "host")
+	newCmd := newNewCommand()
 
 	lsCmd := newLsCommand()
 
@@ -367,56 +301,7 @@ sessions that 'tuios ls' and the sidebar list together.`,
 
 	startDaemonCmd := newStartDaemonCommand()
 
-	var daemonLogLevel string
-	var daemonNoRestore bool
-	var daemonAdoptFD int
-	var daemonService bool
-	daemonCmd := &cobra.Command{
-		Use:   "daemon",
-		Short: "Run the tuios daemon in the foreground",
-		Long: `Run the TUIOS daemon in the foreground.
-
-This is useful for debugging. Normally the daemon runs in the background.
-
-Debug log levels:
-  off:      No debug output (default)
-  errors:   Only error messages
-  basic:    Connection events and errors
-  messages: All protocol messages except PTY I/O
-  verbose:  All messages including PTY I/O
-  trace:    Full payload hex dumps`,
-		Example: `  tuios daemon
-  tuios daemon --log-level=messages
-  tuios daemon --log-level=verbose`,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			if daemonLogLevel != "" {
-				session.SetDebugLevel(session.ParseDebugLevel(daemonLogLevel))
-			}
-			startPprofServer()
-			if err := startCPUProfile(); err != nil {
-				return err
-			}
-			defer stopCPUProfile()
-			if daemonAdoptFD > 0 {
-				if daemonService {
-					loginenv.Start(os.Getenv("SHELL"))
-				}
-				return runAdoptingDaemon(daemonAdoptFD)
-			}
-			if daemonService {
-				return runServiceDaemon(daemonNoRestore)
-			}
-			return runDaemon(true, daemonNoRestore)
-		},
-	}
-	daemonCmd.Flags().StringVar(&daemonLogLevel, "log-level", "", "Debug log level: off, errors, basic, messages, verbose, trace")
-	daemonCmd.Flags().BoolVar(&daemonNoRestore, "no-restore", false, "Do not auto-restore saved sessions on start (use 'tuios resurrect' to restore on demand)")
-	daemonCmd.Flags().IntVar(&daemonAdoptFD, adoptFDFlag, 0, "Adopt the panes a live upgrade handed over on this descriptor")
-	_ = daemonCmd.Flags().MarkHidden(adoptFDFlag)
-	daemonCmd.Flags().BoolVar(&daemonService, "service", false, "A service manager started this daemon")
-	_ = daemonCmd.Flags().MarkHidden("service")
-	daemonCmd.AddCommand(handoffAcceptsCommand(), handoffKeeperCommand(), daemonUpgradeCommand(),
-		newDaemonInstallServiceCommand(), newDaemonUninstallServiceCommand(), newDaemonServiceStatusCommand())
+	daemonCmd := newDaemonCommand()
 
 	killDaemonCmd := newKillDaemonCommand()
 
@@ -1136,4 +1021,252 @@ func findLayoutTemplate(name string) (app.LayoutTemplate, error) {
 		}
 	}
 	return app.LayoutTemplate{}, errfmt.Errorf("no layout named %q. Run 'tuios layout list' to see the saved layouts", name)
+}
+
+func newAttachCommand() *cobra.Command {
+	var createIfMissing bool
+	var attachHost string
+	var attachHold bool
+	var attachSSH bool
+
+	attachCmd := &cobra.Command{
+		Use:   "attach [session-name]",
+		Args:  cobra.MaximumNArgs(1),
+		Short: "Attach to a tuios session",
+		Long: `Attach to an existing TUIOS session.
+
+If no session name is provided, attaches to the most recent session.
+
+If the daemon is not running, it is started and restores every session
+saved on disk: the layout and working directories, with new shells. Attach
+then opens one of those. With nothing saved and no
+name given, a new session is opened instead. A name that matches no session
+is an error unless -c is given.
+
+With -d every other client of the session detaches as this one attaches,
+as tmux attach -d does. Each of them exits with a message. To do this on
+every attach, set single_client = true in [daemon].
+
+With --host the session is on another machine. tuios runs ssh to the host
+named in the [hosts] table and attaches with the tuios on that machine. The
+client you see is the remote one. Press the prefix key twice to send it to
+the remote client. See 'tuios hosts --help'.`,
+		Example: `  # Attach to the most recent session
+  tuios attach
+
+  # Attach to a named session
+  tuios attach mysession
+
+  # Attach and create if session doesn't exist
+  tuios attach mysession -c
+
+  # Attach and detach every other client of the session
+  tuios attach -d mysession
+
+  # Attach to a session on the machine named build
+  tuios attach --host build mysession`,
+		Aliases: []string{"a"},
+		RunE: func(_ *cobra.Command, args []string) error {
+			name := ""
+			if len(args) > 0 {
+				name = args[0]
+			}
+			host := attachHost
+			create := createIfMissing
+			hold := attachHold
+			sshFlag := attachSSH
+			return scheduleLongRun(func() error {
+				if host != "" {
+					return runAttachOnHost(host, name, create, hold, sshFlag)
+				}
+				return holdAfter(runAttach(name, create), hold)
+			})
+		},
+	}
+	attachCmd.Flags().BoolVarP(&createIfMissing, "create", "c", false, "Create session if it doesn't exist")
+	attachCmd.Flags().StringVar(&attachHost, "host", "", "Attach to a session on this host from the [hosts] table")
+	attachCmd.Flags().BoolVar(&attachSSH, "ssh", false, "With --host, run ssh to the host and its own tuios instead of attaching here")
+	attachCmd.Flags().BoolVar(&attachHold, "hold", false, "After a failure, wait for enter before the command exits")
+	attachCmd.Flags().BoolVar(&attachForce, "force", false, "Attach even from a pane of the same session")
+	attachCmd.Flags().BoolVarP(&attachDetachOthers, "detach-others", "d", false, "Detach every other client of the session, as tmux attach -d does")
+	attachCmd.Flags().BoolVar(&attachTerminalMode, "terminal-mode", false, "Start in terminal mode, whatever startup.start_in_terminal_mode says")
+	attachCommand = attachCmd
+	attachCmd.Flags().BoolVar(&attachAfterRestart, "after-restart", false, "Say that the daemon restarted when the client starts")
+	_ = attachCmd.Flags().MarkHidden("after-restart")
+	attachCmd.Flags().StringVar(&attachAfterUpgrade, "after-upgrade", "", "Say that this client follows a live upgrade to this version")
+	_ = attachCmd.Flags().MarkHidden("after-upgrade")
+	attachCmd.Flags().BoolVar(&attachAfterCatchUp, "after-catch-up", false, "Say that this client restarted on the version the daemon runs")
+	_ = attachCmd.Flags().MarkHidden("after-catch-up")
+	registerHostNameCompletion(attachCmd, "host")
+	return attachCmd
+}
+
+func newNewCommand() *cobra.Command {
+	var newDetach bool
+	var newHost string
+	var newHold bool
+	var newGlobal bool
+	var newSSH bool
+	var newCwd string
+	var newSpace string
+	newCmd := &cobra.Command{
+		Use:   "new [session-name]",
+		Args:  cobra.MaximumNArgs(1),
+		Short: "Create a new tuios session",
+		Long: `Create a new persistent TUIOS session and attach to it.
+
+This starts a new session in the daemon (starting the daemon if needed)
+and immediately attaches you to it.
+
+With --detach the session is created headless (no client attached): it
+gets an initial window, is immediately usable by control commands
+(send-keys, run-command, capture-pane), and can be attached later.
+
+Sessions persist even when you detach, allowing you to reconnect later
+with 'tuios attach'.
+
+The session's windows start in the directory you run the command from.
+--cwd names another directory. A window opened later with no pane to take
+a directory from starts there too.
+
+With --host the session is created on another machine. tuios runs ssh to the
+host named in the [hosts] table and runs 'tuios new' there. The client you
+see is the remote one. With --detach the far side creates the session and
+returns. See 'tuios hosts --help'.
+
+With --space the session is filed under a space, a named group of related
+sessions that 'tuios ls' and the sidebar list together.`,
+		Example: `  # Create a new session with auto-generated name
+  tuios new
+
+  # Create a named session
+  tuios new mysession
+
+  # Create a headless session without attaching
+  tuios new mysession --detach
+
+  # Create a session whose windows start in ~/dev/api
+  tuios new api --cwd ~/dev/api
+
+  # Create a session in the space payments
+  tuios new api --space payments --detach
+
+  # Create a session on the machine named build and attach to it
+  tuios new --host build
+
+  # Create a named session on that machine without attaching
+  tuios new --host build mysession --detach`,
+		Aliases: []string{"n"},
+		RunE: func(_ *cobra.Command, args []string) error {
+			name := ""
+			if len(args) > 0 {
+				name = args[0]
+			}
+			host := newHost
+			detach := newDetach
+			hold := newHold
+			global := newGlobal
+			sshFlag := newSSH
+			cwd := newCwd
+			space := newSpace
+			return scheduleLongRun(func() error {
+				if host != "" {
+					if cwd != "" {
+						return errfmt.Errorf("--cwd is a directory on this machine, so it cannot be used with --host")
+					}
+					if space != "" {
+						return errfmt.Errorf("--space cannot be used with --host. Run 'tuios set-session-space' on the host after you create the session")
+					}
+					return runNewOnHost(host, name, detach, hold, sshFlag)
+				}
+				dir, err := newSessionStartDir(cwd)
+				if err != nil {
+					return err
+				}
+				newSessionDir = dir
+				if space != "" {
+					if global {
+						return errors.New(session.GlobalSpaceRefusal)
+					}
+					return runNewSessionInSpace(name, space, detach)
+				}
+				if global {
+					return runNewGlobalSessionDetached(name)
+				}
+				if detach {
+					return runNewSessionDetached(name)
+				}
+				return runNewSession(name)
+			})
+		},
+	}
+	newCmd.Flags().BoolVarP(&newDetach, "detach", "d", false, "Create the session headless without attaching a client")
+	newCmd.Flags().StringVar(&newHost, "host", "", "Create the session on this host from the [hosts] table")
+	newCmd.Flags().BoolVar(&newSSH, "ssh", false, "With --host, run ssh to the host and its own tuios instead of attaching here")
+	newCmd.Flags().BoolVar(&newGlobal, "global", false, "Create a global session, which holds panes from more than one machine")
+	newCmd.Flags().BoolVar(&newHold, "hold", false, "After a failure, wait for enter before the command exits")
+	newCmd.Flags().StringVar(&newCwd, "cwd", "", "Directory the session's windows start in (default: the current directory)")
+	newCmd.Flags().StringVar(&newSpace, "space", "", "File the session under this space, a named group of related sessions")
+	registerHostNameCompletion(newCmd, "host")
+	return newCmd
+}
+
+func newDaemonCommand() *cobra.Command {
+	var daemonLogLevel string
+	var daemonNoRestore bool
+	var daemonAdoptFD int
+	var daemonService bool
+	daemonCmd := &cobra.Command{
+		Use:   "daemon",
+		Short: "Run the tuios daemon in the foreground",
+		Long: `Run the TUIOS daemon in the foreground.
+
+This is useful for debugging. Normally the daemon runs in the background.
+
+Debug log levels:
+  off:      No debug output (default)
+  errors:   Only error messages
+  basic:    Connection events and errors
+  messages: All protocol messages except PTY I/O
+  verbose:  All messages including PTY I/O
+  trace:    Full payload hex dumps`,
+		Example: `  tuios daemon
+  tuios daemon --log-level=messages
+  tuios daemon --log-level=verbose`,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			logLevel := daemonLogLevel
+			noRestore := daemonNoRestore
+			adoptFD := daemonAdoptFD
+			service := daemonService
+			return scheduleLongRun(func() error {
+				if logLevel != "" {
+					session.SetDebugLevel(session.ParseDebugLevel(logLevel))
+				}
+				startPprofServer()
+				if err := startCPUProfile(); err != nil {
+					return err
+				}
+				defer stopCPUProfile()
+				if adoptFD > 0 {
+					if service {
+						loginenv.Start(os.Getenv("SHELL"))
+					}
+					return runAdoptingDaemon(adoptFD)
+				}
+				if service {
+					return runServiceDaemon(noRestore)
+				}
+				return runDaemon(true, noRestore)
+			})
+		},
+	}
+	daemonCmd.Flags().StringVar(&daemonLogLevel, "log-level", "", "Debug log level: off, errors, basic, messages, verbose, trace")
+	daemonCmd.Flags().BoolVar(&daemonNoRestore, "no-restore", false, "Do not auto-restore saved sessions on start (use 'tuios resurrect' to restore on demand)")
+	daemonCmd.Flags().IntVar(&daemonAdoptFD, adoptFDFlag, 0, "Adopt the panes a live upgrade handed over on this descriptor")
+	_ = daemonCmd.Flags().MarkHidden(adoptFDFlag)
+	daemonCmd.Flags().BoolVar(&daemonService, "service", false, "A service manager started this daemon")
+	_ = daemonCmd.Flags().MarkHidden("service")
+	daemonCmd.AddCommand(handoffAcceptsCommand(), handoffKeeperCommand(), daemonUpgradeCommand(),
+		newDaemonInstallServiceCommand(), newDaemonUninstallServiceCommand(), newDaemonServiceStatusCommand())
+	return daemonCmd
 }
