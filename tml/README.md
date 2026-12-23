@@ -155,7 +155,8 @@ The rules that hold in both:
 - `bind` of a field takes a state path, or a path into the row of a list, such
   as `bind="item.done"`.
 - `keep="todo"` on the `tml` root names state keys that `tuios tml run` and a
-  built app save between two runs.
+  built app save between two runs. `todo.tml` and the app `todo` in the same
+  folder share the values.
 - `if="expr"` drops a node when false. `show="expr"` hides it and keeps its
   space.
 - A data attribute such as `rows`, `data`, `values`, `items` or `options`
