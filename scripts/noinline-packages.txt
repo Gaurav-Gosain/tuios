@@ -228,10 +228,34 @@ compress/zlib
 archive/zip
 image/png
 image/jpeg
+image/draw
 encoding/csv
 encoding/hex
 flag
 html
 mime/multipart
 os/exec
+os/user
 log
+runtime/trace
+net/textproto
+net/netip
+crypto/hpke
+crypto/internal/fips140/ed25519
+crypto/internal/fips140/ecdh
+crypto/internal/fips140/sha512
+vendor/golang.org/x/text/...
+vendor/golang.org/x/net/...
+golang.org/x/crypto/ssh/agent
+github.com/xo/terminfo
+
+# TML document parsing/schema, TRP session/server/client orchestration (byte
+# codecs trp/frame, trp/wire, trp/msg and trp/transport stay off), scrollback
+# browser, host input setup and OSC 9;4 progress parser.
+tuios.dev/tml
+github.com/Gaurav-Gosain/tuios/internal/trpserver
+github.com/Gaurav-Gosain/tuios/internal/trpclient
+tuios.dev/trp/session
+github.com/Gaurav-Gosain/tuios/internal/scrollback
+github.com/Gaurav-Gosain/tuios/internal/hostinput
+tuios.dev/progstatus
