@@ -199,7 +199,7 @@ var fileKeys = []FileKey{
 	{Path: "agents.mail.wake", Type: OptionBool, Section: "agents", Default: "true",
 		Description: "Type unread mail into an agent at rest. An agent that tuios does not know gets one line with the command that reads it."},
 	{Path: "agents.mail.allow_commands", Type: OptionBool, Section: "agents", Default: "true",
-		Description: "Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code and Antigravity, for that session only."},
+		Description: "Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code, for that session only."},
 	{Path: "agents.mail.questions_to_parent", Type: OptionBool, Section: "agents", Default: "true",
 		Description: "Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you, or for 60 seconds when the parent works. You get it at once when the parent cannot hear."},
 	{Path: "agents.mail.archive", Type: OptionBool, Section: "agents", Default: "true",
