@@ -249,3 +249,24 @@ func TestSessionActionsBesideTheWorkspaceTabs(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestEnlargeFocusedPaneAndRestoreWorkspace(t *testing.T) {
+	a, b, tt := splitView(t, true)
+	tt.SetInsets(24, 0, 300, 0)
+	frames(tt)
+	a.focusStage("logs")
+	frames(tt)
+	p := b.panes["logs"]
+	click(t, tt, "Enlarge pane")
+	if len(a.stageKeys) != 1 || !tt.HasText("logs") || !tt.HasText("Show workspace") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Type("pwd")
+	if p.got != "pwd" {
+		t.Fatalf("input went to %q", p.got)
+	}
+	click(t, tt, "Show workspace")
+	if len(a.stageKeys) != 2 || !tt.HasText("logs") || a.stageFocus.Window != "logs" || b.panes["logs"] != p {
+		t.Fatal(tt.Texts())
+	}
+}

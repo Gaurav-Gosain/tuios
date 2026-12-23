@@ -189,6 +189,7 @@ type stageState struct {
 	tabs                      []int
 	selected                  map[int]string
 	loading, saving, dragging bool
+	enlarged                  bool
 	save                      func() error
 }
 
@@ -293,6 +294,7 @@ func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
 				b := paneTab(c.Key(label), s, label, id == st.workspace)
 				b.Children(func() { s.Txt(c, label, fontNav, s.Text) })
 				if b.Clicked() && id != st.workspace {
+					st.enlarged = false
 					a.focusStage(st.selected[id])
 					st.at = time.Time{}
 				}
@@ -325,7 +327,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 	if tree != nil && b.W == 0 {
 		c.Invalidate()
 	}
-	if tree != nil && b.W > 0 {
+	multi := len(tree.Leaves()) > 1
+	if st.enlarged && multi {
+		tree = &Tree{Pane: focus}
+	} else if tree != nil && b.W > 0 {
 		h := b.H - 48 - 3*appui.StageGap
 		if a.keyBarShown() && !a.tabletopOn() {
 			h -= appui.KeyBarHeight
@@ -353,9 +358,20 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		}
 		ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(func() {
 			a.workspaceTabs(c, s, st)
+			if multi {
+				label := "Enlarge pane"
+				if st.enlarged {
+					label = "Show workspace"
+				}
+				if s.Pill(c.Key("enlarge"), label, btnSecondary, 48).Clicked() {
+					st.enlarged = !st.enlarged
+					a.focusTerm = Route{Machine: r.Machine, Session: r.Session, Window: focus}.key()
+					c.Invalidate()
+				}
+			}
 			a.sessionMenu(c, s, r)
 		})
-		if tree != st.tree || st.save == nil && len(tree.Leaves()) > 1 {
+		if !st.enlarged && (tree != st.tree || st.save == nil && len(tree.Leaves()) > 1) {
 			s.Txt(c, "Fitted view", s.Type.Meta, s.Text2).Padding(0, 6, 6, 6)
 		}
 		if len(hidden) > 0 {
