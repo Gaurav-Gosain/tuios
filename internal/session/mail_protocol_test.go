@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -138,7 +139,7 @@ func TestTheLeadsMailIsThePromptOfAProtocolPane(t *testing.T) {
 	ref := PaneRef{Session: "crew", Window: lead}
 	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
 	script := filepath.Join(t.TempDir(), "proto.sh")
-	if err := os.WriteFile(script, []byte("printf '\\033[?2004h'\nwhile IFS= read -r line; do :; done\n"), 0o700); err != nil {
+	if err := os.WriteFile(script, []byte("printf '\\033[?2004h'\nwhile IFS= read -r line; do [ \"$line\" != stop ] || break; done\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	send := func(from string, proven bool, text string) uint64 {
@@ -159,6 +160,23 @@ func TestTheLeadsMailIsThePromptOfAProtocolPane(t *testing.T) {
 		t.Errorf("ASSERTION: a shell got the text of the mail: %.200q", text)
 	}
 
+	w, _ := d.windowOf(worker)
+	pty := sess.GetPTY(w.PTYID)
+	runInPane(t, d, sess, worker, "sh "+script)
+	eventually(t, "another program is in front", 10*time.Second*testDeadlineScale, func() bool {
+		info, running := d.foregroundResolver(sess)(w.PTYID)
+		return running && slices.Contains(info.argv, script) && pty.BracketedPasteOn()
+	})
+	if text, whole := typed(); strings.Contains(text, "LAST-LINE") || whole != nil {
+		t.Errorf("ASSERTION: a program that is not agent-proto got the text of the mail: %.200q", text)
+	}
+	if _, err := pty.Write([]byte("stop\r")); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the other program ends", 10*time.Second*testDeadlineScale, func() bool {
+		info, _ := d.foregroundResolver(sess)(w.PTYID)
+		return !slices.Contains(info.argv, script)
+	})
 	runInPane(t, d, sess, worker, "exec sh "+script+" agent-proto")
 	eventually(t, "the protocol program is in front", 10*time.Second*testDeadlineScale, func() bool {
 		w, _ := d.windowOf(worker)
