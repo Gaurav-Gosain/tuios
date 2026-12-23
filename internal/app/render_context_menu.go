@@ -201,6 +201,7 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	if content == "" {
 		return layers
 	}
+	m.anchorNavigatorMenu(cm)
 	x, y := m.contextMenuOrigin(cm, geo)
 	m.menuCaret = nil
 	if row := cm.List.Cursor - cm.ScrollFrom; row >= 0 && row < geo.Height-geo.BodyY {

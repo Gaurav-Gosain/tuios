@@ -58,13 +58,21 @@ func (m *OS) navigatorCanChange(s *navSession) bool {
 // NavigatorOpenMenu opens the menu of the row under the cursor, below that
 // row. Every row of it runs on that session, workspace or pane.
 func (m *OS) NavigatorOpenMenu() {
+	m.navigatorMenuAt(m.GetRenderWidth()/2, m.GetRenderHeight()/2)
+	if m.ContextMenuActive() {
+		m.ContextMenu.navBelowRow = true
+		m.anchorNavigatorMenu(m.ContextMenu)
+	}
+}
+
+func (m *OS) anchorNavigatorMenu(cm *ContextMenu) {
 	h, ok := m.overlayHitByKind("navigator")
-	if !ok {
+	if !cm.navBelowRow || !ok {
 		return
 	}
 	for _, r := range h.Rows {
 		if r.Idx == m.navigator.list.Cursor {
-			m.navigatorMenuAt(h.OriginX+r.Rect.X0+4, h.OriginY+r.Rect.Y1)
+			cm.AnchorX, cm.AnchorY = h.OriginX+r.Rect.X0+4, h.OriginY+r.Rect.Y1
 			return
 		}
 	}
@@ -78,7 +86,7 @@ func (m *OS) navigatorMenuAt(x, y int) {
 	row := func(icon, label, action, key string) ContextMenuItem {
 		return ContextMenuItem{Icon: icon, Label: label, Action: action, Hint: key}
 	}
-	cm := &ContextMenu{Target: CtxTargetNavigator, WindowIndex: -1, AnchorX: x, AnchorY: y}
+	cm := &ContextMenu{Target: CtxTargetNavigator, WindowIndex: -1, AnchorX: x, AnchorY: y, navKey: m.navRowKey(r)}
 	what := "session"
 	switch r.Kind {
 	case navRowPane:
@@ -136,6 +144,16 @@ func (m *OS) ContextMenuKeyAction(key string) string {
 // NavigatorRunMenu runs a row of the navigator's menu. handled is false for
 // an action that is not one of the navigator's own.
 func (m *OS) NavigatorRunMenu(action string) (cmd tea.Cmd, handled bool) {
+	switch action {
+	case navActionGo, navActionRename, navActionMark, navActionMove, navActionClose:
+		if m.menuFrom != nil && !m.navigatorHasKey(m.menuFrom.navKey) {
+			m.noteNavigatorRowGone()
+			return nil, true
+		}
+		if m.menuFrom != nil {
+			m.navigatorSelectKey(m.menuFrom.navKey)
+		}
+	}
 	switch action {
 	case navActionGo:
 		m.NavigatorActivateSelected()
@@ -310,7 +328,7 @@ type navigatorClosedMsg struct {
 func (m *OS) applyNavigatorClosed(msg navigatorClosedMsg) tea.Cmd {
 	if msg.Err != nil {
 		m.ShowNotification(fmt.Sprintf("Close failed: %v", msg.Err), "error", m.Settings.NotificationDuration*2)
-		return nil
+		return m.navigatorReload()
 	}
 	m.ShowNotification(msg.Done, "success", m.Settings.NotificationDuration)
 	if msg.Session != "" {
@@ -349,9 +367,7 @@ func (m *OS) navigatorReload() tea.Cmd {
 	}
 	nav.gen++
 	nav.loading = m.DaemonClient != nil
-	if had && m.navigatorHasKey(before) {
-		m.navigatorSelectKey(before)
-	}
+	m.navigatorRestore(before, had)
 	m.MarkAllDirty()
 	if m.DaemonClient == nil {
 		return nil

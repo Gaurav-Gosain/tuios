@@ -714,9 +714,7 @@ func (m *OS) ApplyNavigatorLoaded(msg NavigatorLoadedMsg) {
 			break
 		}
 	}
-	if had {
-		m.navigatorSelectKey(before)
-	}
+	m.navigatorRestore(before, had)
 	m.MarkAllDirty()
 }
 

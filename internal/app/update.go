@@ -2295,7 +2295,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				what = "Rename"
 			}
 			m.ShowNotification(what+" failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
-			return m, nil
+			return m, m.navigatorReload()
 		}
 		if msg.host != "" {
 			m.editFederationSessions(msg.host, func(l []FederationSession) []FederationSession {

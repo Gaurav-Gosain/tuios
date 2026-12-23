@@ -739,10 +739,24 @@ func (m *OS) navigatorRefreshCurrent() {
 	fresh := m.navigatorCurrentSession()
 	fresh.Title = m.navCurrentTitle(nav.sessions[i].Title)
 	nav.sessions[i] = fresh
-	if had && m.navigatorHasKey(before) {
-		m.navigatorSelectKey(before)
-	}
+	m.navigatorRestore(before, had)
 	m.MarkAllDirty()
+}
+
+func (m *OS) navigatorRestore(key string, had bool) {
+	nav := &m.navigator
+	if had {
+		m.navigatorSelectKey(key)
+	}
+	nav.list.Cursor = max(min(nav.list.Cursor, len(m.navigatorRows())-1), 0)
+	if cm := m.ContextMenu; cm != nil && cm.Target == CtxTargetNavigator && !m.navigatorHasKey(cm.navKey) {
+		m.CloseContextMenu()
+		m.noteNavigatorRowGone()
+	}
+}
+
+func (m *OS) noteNavigatorRowGone() {
+	m.ShowNotification("That row is gone. The menu did nothing.", "info", m.Settings.NotificationDuration)
 }
 
 func (m *OS) navMarkedRow(r navRow) bool {

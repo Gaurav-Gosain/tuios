@@ -906,6 +906,7 @@ func (m *OS) DeleteWindow(i int) *OS {
 		}
 	}
 
+	m.navigatorRefreshCurrent()
 	m.SyncStateToDaemon()
 
 	return m

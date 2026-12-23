@@ -129,6 +129,9 @@ type ContextMenu struct {
 	URL           urlMenuTarget
 	secondaryRail bool
 
+	navKey      string
+	navBelowRow bool
+
 	AnchorX int
 	AnchorY int
 
