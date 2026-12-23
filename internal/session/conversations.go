@@ -234,5 +234,15 @@ func (d *Daemon) verbForgetConversation(cs *connState, params json.RawMessage) (
 	if p.ID == "" {
 		return nil, invalidParam("id", "forget-conversation needs id: a conversation id from list-conversations.")
 	}
-	return map[string]any{"type": "conversation_forgotten", "id": p.ID, "forgotten": d.conversations.forget(p.Harness, p.ID)}, nil
+	l := &d.conversations
+	deadline := time.Now().Add(saveReplyWait)
+	if !l.addedBy(deadline) {
+		return nil, newVerbError(ErrVerbBusy, "TUIOS is still recording a conversation. Try again when the save finishes.")
+	}
+	forgotten := l.forget(p.Harness, p.ID)
+	l.file.retry()
+	if !l.file.savedBy(deadline) {
+		return nil, newVerbError(ErrVerbCommandFailed, "The conversation can return after a restart. Check the disk and repeat the command.")
+	}
+	return map[string]any{"type": "conversation_forgotten", "id": p.ID, "forgotten": forgotten}, nil
 }

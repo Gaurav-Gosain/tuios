@@ -359,3 +359,26 @@ func TestUpgradeWaitsForConversationProducer(t *testing.T) {
 		t.Fatalf("older conversation replaced the newer one: %+v", got)
 	}
 }
+
+func TestFailedSavesDoNotConfirmPauseForgetOrDiscard(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "crew")
+	client := dialVerb(t, sp)
+	d.conversations.add(Conversation{ID: "old", Harness: "example"})
+	if _, _, err := d.outbox.enqueue("build", "far", "", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if !d.waitSaves() {
+		t.Fatal("could not seed files")
+	}
+	for _, f := range []*fileSaver{&d.dispatch.file, &d.conversations.file, &d.outbox.file} {
+		f.mu.Lock()
+		f.write = func(string, []byte) error { return errors.New("disk full") }
+		f.mu.Unlock()
+	}
+	mustRefuse(t, callVerb(t, client, "set-task-dispatch", map[string]any{"session": "crew", "action": "pause"}), ErrVerbCommandFailed, "pause")
+	mustRefuse(t, callVerb(t, client, "forget-conversation", map[string]any{"id": "old"}), ErrVerbCommandFailed, "forget")
+	item := hubOutboxItem(t, d)
+	nonce := attachTUI(t, sp, "crew").HumanNonce()
+	mustRefuse(t, callVerb(t, client, "dismiss-attention", map[string]any{"id": item["id"], "human_nonce": nonce}), ErrVerbCommandFailed, "discard")
+}

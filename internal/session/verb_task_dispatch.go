@@ -246,6 +246,9 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	ds.mu.Unlock()
 	LogBasic("Task dispatch %s by %s", p.Action, caller.by)
 	d.publishDispatch(p.Action, reason)
+	if !ds.file.savedBy(time.Now().Add(saveReplyWait)) {
+		return nil, newVerbError(ErrVerbCommandFailed, "The dispatch change is active. TUIOS cannot confirm the save. Check the disk and repeat the change before restarting.")
+	}
 	d.kickAuto()
 	go d.offerPull()
 	st := ds.status(board, time.Now())

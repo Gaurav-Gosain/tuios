@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -196,6 +197,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	}
 	if it.Kind == AttentionOutbox {
 		dropped := d.outbox.discard(it.ForHost)
+		if !d.outbox.file.savedBy(time.Now().Add(saveReplyWait)) {
+			return nil, newVerbError(ErrVerbCommandFailed, "TUIOS removed the messages from memory. They can return after a restart. Check the disk before restarting.")
+		}
 		return map[string]any{
 			"type":      "attention_dismissed",
 			"id":        it.ID,
