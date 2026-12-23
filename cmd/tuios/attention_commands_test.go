@@ -25,7 +25,7 @@ func TestPrintAttentionListGroupsAndCleans(t *testing.T) {
 		"Approvals\n   12m  #3     fan-1/claude  approve Bash: go test\n",
 		"Questions\n   40s  #4     fan-2/01234567  which[31m branch?\n",
 		"Mail\n    3h  #9     work/planner  ready? (3)\n",
-		"3 waiting.",
+		"3 need you, 0 to read.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
@@ -33,5 +33,18 @@ func TestPrintAttentionListGroupsAndCleans(t *testing.T) {
 	}
 	if strings.Contains(got, "\x1b") {
 		t.Errorf("an escape reached the terminal: %q", got)
+	}
+}
+
+func TestAttentionCountsKeepEveryRow(t *testing.T) {
+	var out bytes.Buffer
+	raw := json.RawMessage(`{"items":[{"kind":"approval","summary":"act"},{"kind":"finished","summary":"finished job"},{"kind":"question","stale":true,"summary":"offline"},{"kind":"approval","with_parent_until":1,"summary":"delegated"},{"kind":"question","snoozed_until":-1,"summary":"later"}]}`)
+	if err := printAttentionList(&out, raw, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1 need you, 4 to read", "finished job", "offline", "delegated", "later"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
 	}
 }

@@ -18,35 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-type attentionRow struct {
-	ID              string              `json:"id"`
-	Kind            string              `json:"kind"`
-	Host            string              `json:"host"`
-	Session         string              `json:"session"`
-	Window          string              `json:"window"`
-	Workspace       int                 `json:"workspace"`
-	Harness         string              `json:"harness"`
-	Name            string              `json:"name"`
-	Summary         string              `json:"summary"`
-	RiskyFlags      []string            `json:"risky_flags"`
-	Since           int64               `json:"since"`
-	Thread          uint64              `json:"thread"`
-	Count           int                 `json:"count"`
-	Seen            int                 `json:"seen"`
-	RequestID       string              `json:"request_id"`
-	Options         []string            `json:"options"`
-	Stale           bool                `json:"stale"`
-	SeenAt          int64               `json:"seen_at"`
-	HeldFor         string              `json:"held_for"`
-	HeldID          uint64              `json:"held_id"`
-	ForHost         string              `json:"for_host"`
-	SnoozedUntil    int64               `json:"snoozed_until"`
-	WithParentUntil int64               `json:"with_parent_until"`
-	LeadOffer       string              `json:"lead_offer"`
-	TrustOffer      *session.TrustOffer `json:"trust_offer"`
-	Parent          *session.PaneRef    `json:"parent"`
-	Access          *session.AccessAsk  `json:"access"`
-}
+type attentionRow = session.AttentionItem
 
 const attentionHeldNote = "held: answer in the Inbox"
 
@@ -129,7 +101,8 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 		title := attentionGroupTitle(it.Kind)
 		if it.SnoozedUntil != 0 {
 			title = "Snoozed"
-		} else if it.WithParentUntil == 0 {
+		}
+		if it.NeedsYou() {
 			waiting++
 		}
 		if title != heading {
@@ -206,7 +179,7 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "\n%d waiting. Open the agents view with the prefix key then i, or jump to the oldest with the prefix key then o.\n", waiting)
+	fmt.Fprintf(w, "\n%d need you, %d to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.\n", waiting, len(res.Items)-waiting)
 	return nil
 }
 

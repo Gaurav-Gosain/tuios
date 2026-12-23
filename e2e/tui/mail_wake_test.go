@@ -866,7 +866,7 @@ func TestDelegatedChildrenRouteTheirAttention(t *testing.T) {
 	}
 	text, _ := tuiosCLI(t, base, "list-attention")
 	fmt.Fprintf(&log, "-- list-attention:\n%s\n", text)
-	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 waiting.") {
+	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 need you, 1 to read.") {
 		t.Fatalf("ASSERTION: the command line does not show the held question apart:\n%s", text)
 	}
 

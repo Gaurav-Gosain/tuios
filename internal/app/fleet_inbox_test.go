@@ -123,7 +123,7 @@ func TestTheInboxCountsAndAlertsForOtherMachines(t *testing.T) {
 	if m.inboxAlertable(stale, m.agentAlertPolicy()) {
 		t.Error("a stale item can raise an alert")
 	}
-	if inboxNeedsYou(stale) {
+	if stale.NeedsYou() {
 		t.Error("next-attention visits an item on a machine nobody can reach")
 	}
 	m.OpenInbox("")

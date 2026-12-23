@@ -3164,10 +3164,10 @@ Output:
 Approvals
    12m  #17    fan-3/claude  approve Bash: go test ./...
 
-Finished
+Done
     3h  #9     work/review  all tests pass
 
-2 waiting. Open the agents view with the prefix key then i, or jump to the oldest with the prefix key then o.
+1 need you, 1 to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.
 ```
 
 ### `tuios peek-prompt`

@@ -1996,10 +1996,6 @@ func (m *OS) applyInboxDismissed(msg InboxDismissedMsg) {
 	m.ShowNotification("The dismiss did not go through: "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
 }
 
-func inboxNeedsYou(it session.AttentionItem) bool {
-	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && it.Kind != session.AttentionRexRun && it.Kind != session.AttentionCommand && !it.Stale
-}
-
 // JumpToNextAttention goes to the oldest item that needs the person, in Inbox
 // order. Pressed again soon after, it goes to the next one, and past the last
 // it starts over, so a run of presses walks everything waiting. It reports
@@ -2011,7 +2007,7 @@ func (m *OS) JumpToNextAttention() tea.Cmd {
 	st := &m.Inbox
 	var todo []session.AttentionItem
 	for _, it := range st.Items {
-		if inboxNeedsYou(it) {
+		if it.NeedsYou() {
 			todo = append(todo, it)
 		}
 	}

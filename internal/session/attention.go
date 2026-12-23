@@ -1342,3 +1342,15 @@ func (a *attentionStore) closeAll(reason string) {
 		a.dropSnoozedLocked(id, reason)
 	}
 }
+
+// NeedsYou reports whether the jump key should visit this item.
+func (it AttentionItem) NeedsYou() bool {
+	if it.Stale || it.SnoozedUntil != 0 || it.WithParentUntil != 0 {
+		return false
+	}
+	switch it.Kind {
+	case AttentionFinished, AttentionOutbox, AttentionHeldMail, AttentionRexRun, AttentionCommand:
+		return false
+	}
+	return true
+}
