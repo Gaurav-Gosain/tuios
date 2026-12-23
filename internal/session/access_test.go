@@ -370,7 +370,8 @@ func TestAccessLivesThroughAnUpgradeAndNotARestart(t *testing.T) {
 }
 
 // TestTheAccessListHoldsWhatThePersonSet: a grant from a command is in the list
-// too, and Remove takes it back.
+// too, and Remove takes it back. The child still waits on its prompt, so a new
+// offer can take the place of the entry.
 func TestTheAccessListHoldsWhatThePersonSet(t *testing.T) {
 	f := newAccessFixture(t)
 	f.let("startup")
@@ -383,8 +384,8 @@ func TestTheAccessListHoldsWhatThePersonSet(t *testing.T) {
 		t.Errorf("list-access gives %d rows, want %d", len(rows), len(f.entries()))
 	}
 	result(t, f.person("remove-access", map[string]any{"id": e.ID}))
-	if got := f.d.manager.grants.leadOf(f.lead); got != 0 || f.entry(f.lead, LeadAnswerStartup) != nil {
-		t.Errorf("after the removal the lead holds %v", got.names())
+	if e := f.entry(f.lead, LeadAnswerStartup); f.d.manager.grants.leadOf(f.lead) != 0 || (e != nil && e.State != AccessOpen) {
+		t.Errorf("after the removal the lead holds %v and the entry is %+v", f.d.manager.grants.leadOf(f.lead).names(), e)
 	}
 }
 
