@@ -2,21 +2,41 @@ package config
 
 import (
 	"bytes"
-	"embed"
+	_ "embed"
 	"maps"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 	"github.com/pelletier/go-toml/v2"
 )
 
 // PresetTuios is the preset of the tuios defaults themselves.
 const PresetTuios = "tuios"
 
-//go:embed presets/*.toml
-var presetFiles embed.FS
+//go:generate go run ../tarpack/gen.go presets.tar.gz presets/*.toml
+
+//go:embed presets.tar.gz
+var presetsArchive []byte
+
+var (
+	presetsOnce sync.Once
+	presetsMap  map[string][]byte
+)
+
+func presetData() map[string][]byte {
+	presetsOnce.Do(func() {
+		files, err := tarpack.Unpack(presetsArchive)
+		if err != nil {
+			panic("config: unpack presets archive: " + err.Error())
+		}
+		presetsMap = files
+	})
+	return presetsMap
+}
 
 // PresetAbout is what a preset says about itself, for the cheat sheet and the
 // preset picker. It is not config.
@@ -45,10 +65,11 @@ type keybindPreset struct {
 
 // Presets lists the preset names, tuios first.
 func Presets() []string {
-	entries, _ := presetFiles.ReadDir("presets")
+	files := presetData()
 	names := []string{PresetTuios}
-	for _, e := range entries {
-		names = append(names, strings.TrimSuffix(e.Name(), ".toml"))
+	for p := range files {
+		base := strings.TrimPrefix(p, "presets/")
+		names = append(names, strings.TrimSuffix(base, ".toml"))
 	}
 	rank := func(n string) int {
 		if i := slices.Index([]string{PresetTuios, "tmux", "screen", "zellij"}, n); i >= 0 {
@@ -57,13 +78,19 @@ func Presets() []string {
 		return 99
 	}
 	rest := names[1:]
-	sort.SliceStable(rest, func(i, j int) bool { return rank(rest[i]) < rank(rest[j]) })
+	sort.SliceStable(rest, func(i, j int) bool {
+		ri, rj := rank(rest[i]), rank(rest[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return rest[i] < rest[j]
+	})
 	return names
 }
 
 func loadPreset(name string) (*keybindPreset, error) {
-	data, err := presetFiles.ReadFile("presets/" + name + ".toml")
-	if err != nil {
+	data, ok := presetData()["presets/"+name+".toml"]
+	if !ok {
 		return nil, errfmt.Errorf("%q is not a keybind preset. Use one of: %s", name, strings.Join(Presets(), ", "))
 	}
 	var p keybindPreset
@@ -97,7 +124,7 @@ func PresetSource(name string) ([]byte, error) {
 	if _, err := loadPreset(name); err != nil {
 		return nil, err
 	}
-	return presetFiles.ReadFile("presets/" + name + ".toml")
+	return slices.Clone(presetData()["presets/"+name+".toml"]), nil
 }
 
 func applyPreset(kb *KeybindingsConfig, name string) error {
