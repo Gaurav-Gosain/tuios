@@ -201,13 +201,43 @@ func componentAlias(s string) string {
 	return ""
 }
 
-func lookup(name string) *Component {
+var (
+	tableByName  map[string]*Component
+	globalByName map[string]AttrSpec
+	knownAttrs   map[string]string
+)
+
+func init() {
+	tableByName = make(map[string]*Component, len(table))
+	globalByName = make(map[string]AttrSpec, len(globals))
+	knownAttrs = make(map[string]string, 128)
+	for i := range globals {
+		g := globals[i]
+		globalByName[g.Name] = g
+		knownAttrs[g.Name] = g.Name
+	}
 	for i := range table {
-		if table[i].Name == name {
-			return &table[i]
+		c := &table[i]
+		tableByName[c.Name] = c
+		for j := range c.Attrs {
+			knownAttrs[c.Attrs[j].Name] = c.Attrs[j].Name
 		}
 	}
-	return nil
+}
+
+func lookup(name string) *Component {
+	return tableByName[name]
+}
+
+func lookupBytes(b []byte) *Component {
+	return tableByName[string(b)]
+}
+
+func internAttrBytes(b []byte) string {
+	if s, ok := knownAttrs[string(b)]; ok {
+		return s
+	}
+	return string(b)
 }
 
 // Lookup returns a copy of the catalog entry for a component type.
@@ -275,17 +305,13 @@ func (c Component) hasOwn(name string) bool {
 
 // Spec returns the spec of the named attribute, own or global.
 func (c Component) Spec(name string) (AttrSpec, bool) {
-	for _, a := range c.Attrs {
-		if a.Name == name {
-			return a, true
+	for i := range c.Attrs {
+		if c.Attrs[i].Name == name {
+			return c.Attrs[i], true
 		}
 	}
-	for _, g := range globals {
-		if g.Name == name {
-			return g, true
-		}
-	}
-	return AttrSpec{}, false
+	g, ok := globalByName[name]
+	return g, ok
 }
 
 // AttrTypeOf returns the type of an attribute of a component type, without
