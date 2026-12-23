@@ -228,9 +228,19 @@ func TestAnotherProgramHasNoOldAnswer(t *testing.T) {
 	}
 	inFront(t, d, sess, w, "")
 	none("a shell")
+	exitEditor := filepath.Join(t.TempDir(), "exit-editor")
+	agentInPane(t, d, sess, w, "editor", "while [ ! -e "+exitEditor+" ]; do sleep 0.05; done\n")
+	none("an editor")
+	if err := os.WriteFile(exitEditor, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inFront(t, d, sess, w, "")
 	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
 	state()
 	none("a new agent")
+	sess.DropAgentTranscript(w)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "none"}))
+	none("a pane with only past conversations")
 }
 
 // TestReadAgentReadsAntigravity: the pane has no agent log, and its lead still
