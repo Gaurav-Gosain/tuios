@@ -228,3 +228,33 @@ func FuzzOperations(f *testing.F) {
 		}
 	})
 }
+
+func TestAmendJoinsTheLastStep(t *testing.T) {
+	src := `<tml version="1"><text>a</text></tml>`
+	d, err := Open([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(v string) func() error { return func() error { return d.Set("", "title", v) } }
+	if err := d.SetText("/children/0", "b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Amend(set("One")); err != nil {
+		t.Fatal(err)
+	}
+	both := string(d.Source())
+	if err := d.Amend(func() error { _ = set("Two")(); return ErrNoPart }); err == nil || string(d.Source()) != both {
+		t.Errorf("a failed change stays: %s", d.Source())
+	}
+	if !d.Undo() || string(d.Source()) != src || d.CanUndo() {
+		t.Errorf("one undo gives %s", d.Source())
+	}
+	if !d.Redo() || string(d.Source()) != both {
+		t.Errorf("redo gives %s", d.Source())
+	}
+	for d.Undo() {
+	}
+	if err := d.Amend(set("One")); err != nil || !d.Undo() || string(d.Source()) != src {
+		t.Errorf("with no step: %v, %s", err, d.Source())
+	}
+}

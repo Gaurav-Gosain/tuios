@@ -103,6 +103,26 @@ func (d *Doc) Group(do func() error) error {
 	return nil
 }
 
+// Amend runs do as a part of the last step, so one Undo takes both back. With
+// no step to take back it is Group.
+func (d *Doc) Amend(do func() error) error {
+	if len(d.undo) == 0 {
+		return d.Group(do)
+	}
+	before := *d
+	if err := do(); err != nil {
+		*d = before
+		return err
+	}
+	src, root := d.src, d.root
+	*d = before
+	if !d.Undo() {
+		return ErrNoPart
+	}
+	d.commit(src, root)
+	return nil
+}
+
 // Insert adds one part, written as TML text, as child index of parent. An
 // index past the end adds it last. It returns the pointer of the new part.
 func (d *Doc) Insert(parent string, index int, part string) (string, error) {
