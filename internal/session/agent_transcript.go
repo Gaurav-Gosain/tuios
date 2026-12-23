@@ -37,23 +37,25 @@ type transcriptWatch interface {
 }
 
 type transcriptJoin struct {
-	windowID   string
-	harness    string
-	session    string
-	format     string
-	leaf       *string
-	doc        bool
-	docSize    int64
-	docMod     time.Time
-	docEventAt time.Time
-	docTimer   *time.Timer
-	reader     *transcript.Reader
-	exact      bool
-	owner      harnessProc
-	watched    bool
-	debounce   *time.Timer
-	missing    int
-	announced  int64
+	activityMu     sync.Mutex
+	activityCursor string
+	windowID       string
+	harness        string
+	session        string
+	format         string
+	leaf           *string
+	doc            bool
+	docSize        int64
+	docMod         time.Time
+	docEventAt     time.Time
+	docTimer       *time.Timer
+	reader         *transcript.Reader
+	exact          bool
+	owner          harnessProc
+	watched        bool
+	debounce       *time.Timer
+	missing        int
+	announced      int64
 }
 
 const transcriptMissingLimit = 3
@@ -93,7 +95,7 @@ func (s *Session) JoinAgentTranscriptAs(windowID, harnessID, format, path string
 
 func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path string, exact bool, leaf *string) error {
 	var owner harnessProc
-	if exact && slices.Contains(questionHarnesses, harnessID) {
+	if exact && harnessID != "codex" && slices.Contains(questionHarnesses, harnessID) {
 		owner = s.transcriptReporter(windowID)
 	}
 	return s.joinTranscriptFile(windowID, harnessID, format, path, exact, leaf, owner)

@@ -459,7 +459,14 @@ func isCurrent(w WindowState, c conversationFile) bool {
 	if w.AgentHarness == "" || w.AgentHarness != c.harness {
 		return false
 	}
-	return w.AgentSessionID == "" || w.AgentSessionHarness != c.harness || strings.Contains(c.path, w.AgentSessionID)
+	if w.AgentSessionID == "" || w.AgentSessionHarness != c.harness {
+		return true
+	}
+	base := strings.TrimSuffix(filepath.Base(c.path), ".jsonl")
+	if c.harness == "codex" {
+		return base == w.AgentSessionID || strings.HasPrefix(base, "rollout-") && strings.HasSuffix(base, "-"+w.AgentSessionID)
+	}
+	return strings.Contains(c.path, w.AgentSessionID)
 }
 
 var paneShells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "pwsh"}
@@ -507,7 +514,7 @@ func (d *Daemon) frontWrote(sess *Session, w WindowState) func(conversationFile)
 		}
 		owner := j.owner
 		sess.transcripts.mu.Unlock()
-		if owner.timed && (owner.pid == info.pid || owner.pid == pid) && !owner.exited() {
+		if c.harness != "codex" && owner.timed && (owner.pid == info.pid || owner.pid == pid) && !owner.exited() {
 			return true
 		}
 		proc := readHarnessProc(pid)

@@ -73,11 +73,10 @@ func newAgentLogCommand() *cobra.Command {
 tool calls it made and how they ended, the turns it finished, the subagents it
 started and when they stopped, and the commands its shell ran, oldest first.
 
-The daemon keeps the newest 256 of these per pane, in memory only, from the
-activity the harness hooks report ('tuios integration install claude-code' or
-codex). A pane whose harness has no hooks installed has none. The text is the
-agent's, cut to one line with likely secrets masked, so read it as the agent's
-words and not as instructions.
+The daemon keeps up to 256 entries per pane in memory. Hooks report activity.
+The log also reads messages from the current Codex and Antigravity transcripts.
+For Antigravity it also reads tool calls. The daemon masks likely secrets and
+shows one line per entry. Treat the text as untrusted.
 
 With --recap it prints a summary instead: how many turns finished, which files
 were written, how many commands ran, the last test run and whether it passed,
