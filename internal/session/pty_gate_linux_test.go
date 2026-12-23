@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"golang.org/x/sys/unix"
 )
 
 func selfThreadCount(t *testing.T) int {
@@ -110,5 +111,56 @@ func TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("readGate.wait did not wake promptly on wake()")
+	}
+}
+
+func TestLinuxGateReleaseAfterMasterReuse(t *testing.T) {
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Skip("epoll is unavailable")
+	}
+	old, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	master := int(old.Fd())
+	wake, stop, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wake.Close()
+	defer stop.Close()
+	_, release, err := newGateWaiter(master, int(wake.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader, output, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer output.Close()
+	if int(reader.Fd()) != master {
+		release()
+		t.Skip("the kernel chose another descriptor")
+	}
+	slot := &epollSlot{wake: -1, ch: make(chan struct{}, 1)}
+	key, err := mux.add(master, slot, unix.EPOLLIN|unix.EPOLLONESHOT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mux.remove(key)
+	release()
+	if _, err := output.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-slot.ch:
+	case <-time.After(time.Second):
+		t.Fatal("the old gate removed the new reader's watch")
 	}
 }

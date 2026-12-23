@@ -23,10 +23,16 @@ func (s *epollSlot) notify() {
 	}
 }
 
+type epollWatch struct {
+	fd   int
+	slot *epollSlot
+}
+
 type epollMux struct {
+	next    int32
 	epfd    int
 	mu      sync.Mutex
-	slots   map[int]*epollSlot
+	slots   map[int32]epollWatch
 	watched atomic.Int64
 	loops   atomic.Int64
 }
@@ -44,7 +50,7 @@ func sharedEpollMux() *epollMux {
 		}
 		m := &epollMux{
 			epfd:  fd,
-			slots: make(map[int]*epollSlot),
+			slots: make(map[int32]epollWatch),
 		}
 		m.loops.Add(1)
 		go m.loop()
@@ -66,12 +72,12 @@ func (m *epollMux) loop() {
 		m.mu.Lock()
 		fired := make([]*epollSlot, 0, n)
 		for _, ev := range events[:n] {
-			fd := int(ev.Fd)
-			slot := m.slots[fd]
+			watch := m.slots[ev.Fd]
+			slot := watch.slot
 			if slot == nil {
 				continue
 			}
-			if fd == slot.wake {
+			if watch.fd == slot.wake {
 				slot.woken.Store(true)
 			}
 			fired = append(fired, slot)
@@ -83,43 +89,40 @@ func (m *epollMux) loop() {
 	}
 }
 
-func (m *epollMux) add(fd int, slot *epollSlot, events uint32) error {
-	ev := unix.EpollEvent{Events: events, Fd: int32(fd)} //nolint:gosec // a descriptor number
+func (m *epollMux) add(fd int, slot *epollSlot, events uint32) (int32, error) {
 	m.mu.Lock()
-	_, existed := m.slots[fd]
-	m.slots[fd] = slot
-	err := unix.EpollCtl(m.epfd, unix.EPOLL_CTL_ADD, fd, &ev)
-	if errors.Is(err, unix.EEXIST) {
-		err = unix.EpollCtl(m.epfd, unix.EPOLL_CTL_MOD, fd, &ev)
+	defer m.mu.Unlock()
+	m.next++
+	for m.slots[m.next].slot != nil {
+		m.next++
 	}
-	if err != nil {
-		if !existed {
-			delete(m.slots, fd)
-		}
-	} else if !existed {
-		m.watched.Add(1)
+	ev := unix.EpollEvent{Events: events, Fd: m.next}
+	if err := unix.EpollCtl(m.epfd, unix.EPOLL_CTL_ADD, fd, &ev); err != nil {
+		return 0, err
 	}
-	m.mu.Unlock()
-	return err
+	m.slots[m.next] = epollWatch{fd, slot}
+	m.watched.Add(1)
+	return m.next, nil
 }
 
-func (m *epollMux) remove(fd int, slot *epollSlot) {
+func (m *epollMux) remove(key int32) {
 	m.mu.Lock()
-	if cur, ok := m.slots[fd]; ok && cur == slot {
-		delete(m.slots, fd)
+	defer m.mu.Unlock()
+	if watch, ok := m.slots[key]; ok {
+		delete(m.slots, key)
 		m.watched.Add(-1)
+		_ = unix.EpollCtl(m.epfd, unix.EPOLL_CTL_DEL, watch.fd, nil)
 	}
-	_ = unix.EpollCtl(m.epfd, unix.EPOLL_CTL_DEL, fd, nil)
-	m.mu.Unlock()
 }
 
 func (m *epollMux) waitFD(fd int) error {
 	slot := &epollSlot{wake: -1, ch: make(chan struct{}, 1)}
-	if err := m.add(fd, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT); err != nil {
+	key, err := m.add(fd, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT)
+	if err != nil {
 		return err
 	}
 	<-slot.ch
-	m.remove(fd, slot)
+	m.remove(key)
 	return nil
 }
 
@@ -134,13 +137,14 @@ func pollGateFallback(master, wake int) (bool, error) {
 	return fds[1].Revents != 0, nil
 }
 
-func newGateWaiter(master, wake int) (func(master, wake int) (bool, error), func(), error) {
+func newGateWaiter(_, wake int) (func(master, wake int) (bool, error), func(), error) {
 	mux := sharedEpollMux()
 	if mux == nil {
 		return pollGateFallback, func() {}, nil
 	}
 	slot := &epollSlot{wake: wake, ch: make(chan struct{}, 1)}
-	if err := mux.add(wake, slot, unix.EPOLLIN|unix.EPOLLONESHOT); err != nil {
+	wakeKey, err := mux.add(wake, slot, unix.EPOLLIN|unix.EPOLLONESHOT)
+	if err != nil {
 		return pollGateFallback, func() {}, nil
 	}
 	waiter := func(mfd, wfd int) (bool, error) {
@@ -154,19 +158,19 @@ func newGateWaiter(master, wake int) (func(master, wake int) (bool, error), func
 		if slot.woken.Load() {
 			return true, nil
 		}
-		if err := mux.add(mfd, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT); err != nil {
+		key, err := mux.add(mfd, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT)
+		if err != nil {
 			if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EINVAL) {
 				return pollGateFallback(mfd, wfd)
 			}
 			return false, err
 		}
 		<-slot.ch
-		mux.remove(mfd, slot)
+		mux.remove(key)
 		return slot.woken.Load(), nil
 	}
 	release := func() {
-		mux.remove(master, slot)
-		mux.remove(wake, slot)
+		mux.remove(wakeKey)
 	}
 	return waiter, release, nil
 }
