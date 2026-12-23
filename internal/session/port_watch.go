@@ -22,7 +22,6 @@ const (
 	portWatchQuietEvery  = 60 * time.Second
 	portWatchRemoteEvery = 15 * time.Second
 	portWatchRemoteCall  = 5 * time.Second
-	portWatchQuietChecks = 1
 	portWatchMaxPort     = 32767
 	portWatchMaxFar      = 64
 	portWatchMaxPanes    = 4096
@@ -49,18 +48,17 @@ type portOpen struct {
 }
 
 type portPane struct {
-	sess        *Session
-	window      string
-	ptyID       string
-	known       map[int]portOpen
-	due         time.Time
-	every       time.Duration
-	quietChecks int
-	lastOutput  int64
-	sig         uint64
-	sigOK       bool
-	farAt       time.Time
-	removed     bool
+	sess       *Session
+	window     string
+	ptyID      string
+	known      map[int]portOpen
+	due        time.Time
+	every      time.Duration
+	lastOutput int64
+	sig        uint64
+	sigOK      bool
+	farAt      time.Time
+	removed    bool
 }
 
 type portWatch struct {
@@ -146,7 +144,6 @@ func (w *portWatch) poke(s *Session, window, ptyID string, delay time.Duration) 
 		w.panes[window] = p
 	}
 	p.sigOK = false
-	p.quietChecks = 0
 	p.every = 0
 	p.lastOutput = curOut
 	at := w.now().Add(delay)
@@ -350,31 +347,15 @@ func (w *portWatch) step() {
 		if r.remote {
 			base = portWatchRemoteEvery
 		}
-		if len(p.known) > 0 {
-			if changed {
-				p.every = 0
-			}
-			p.quietChecks = 0
-			p.every = min(max(p.every*2, base), portWatchQuietEvery)
-			p.due = afterNow.Add(p.every)
-			continue
-		}
-		if !busyMap[p] {
+		if len(p.known) == 0 && !busyMap[p] {
 			p.every = 0
-			p.quietChecks = 0
 			continue
 		}
 		if changed {
-			p.quietChecks = 0
-			p.every = base
-			p.due = afterNow.Add(p.every)
-		} else if p.quietChecks < portWatchQuietChecks {
-			p.quietChecks++
-			p.every = min(max(p.every*2, base), portWatchQuietEvery)
-			p.due = afterNow.Add(p.every)
-		} else {
 			p.every = 0
 		}
+		p.every = min(max(p.every*2, base), portWatchQuietEvery)
+		p.due = afterNow.Add(p.every)
 	}
 	w.running = false
 	w.armLocked()

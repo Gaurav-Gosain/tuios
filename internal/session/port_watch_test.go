@@ -61,12 +61,13 @@ func fakePortSession(n int) (*Session, []string) {
 
 // TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan holds portWatch to
 // three invariants: fifty panes poked together share one timer, scan in one
-// batched pass, and arm no further timer once quiet with no open ports.
+// batched pass, and disarm when the shells return to their prompts.
 func TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan(t *testing.T) {
 	const n = 50
 	sess, ids := fakePortSession(n)
 	clk := &fakePortClock{now: time.Unix(1_700_000_000, 0)}
 	var scanSizes []int
+	busy := true
 	w := &portWatch{
 		clock:       clk.clock,
 		after:       clk.after,
@@ -75,7 +76,7 @@ func TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan(t *testing.T) {
 			scanSizes = append(scanSizes, len(roots))
 			return roots, nil
 		},
-		busyCheck: func(*portPane) bool { return true },
+		busyCheck: func(*portPane) bool { return busy },
 	}
 	t.Cleanup(w.stop)
 
@@ -107,11 +108,12 @@ func TestPortWatchCoalescesFiftyPanesIntoOneTimerAndOneScan(t *testing.T) {
 	if got := w.treeScans.Load(); got != 1 {
 		t.Fatalf("unchanged fingerprint ran a tree scan: got %d, want 1", got)
 	}
-	if clk.armed {
-		t.Fatalf("quiet busy panes with no open ports still armed a timer for %v", clk.fireAt.Sub(clk.now))
+	busy = false
+	if !clk.fireNext() || clk.armed {
+		t.Fatal("the watcher must stop when all foreground jobs finish")
 	}
 	if clk.fireNext() {
-		t.Fatal("unexpected wakeup after quiet busy panes settled")
+		t.Fatal("unexpected wakeup at the shell prompt")
 	}
 }
 
@@ -134,7 +136,7 @@ func TestPortWatchDetectsOpenedAndClosedPortPromptly(t *testing.T) {
 			}
 			return roots, []listenHit{{pid: 10002, port: 8080, addr: "127.0.0.1", comm: "node"}}
 		},
-		busyCheck: func(*portPane) bool { return true },
+		busyCheck: func(*portPane) bool { return false },
 	}
 	t.Cleanup(w.stop)
 
@@ -197,5 +199,33 @@ func TestPortWatchDiscardsReplacedPaneScan(t *testing.T) {
 	clk.fireNext()
 	if len(events) != 1 || events[0].Port != 8081 {
 		t.Fatalf("the replacement pane received stale ports %v", events)
+	}
+}
+
+func TestPortWatchFindsSilentLateServer(t *testing.T) {
+	s, ids := fakePortSession(1)
+	clk := &fakePortClock{now: time.Unix(1_700_000_000, 0)}
+	var opened bool
+	sig := uint64(1)
+	w := &portWatch{
+		clock: clk.clock, after: clk.after,
+		busyCheck:   func(*portPane) bool { return true },
+		publish:     func(ev PortSeenPayload) { opened = ev.Open && ev.Window == ids[0] && ev.Port == 8080 },
+		fingerprint: func() (uint64, bool) { return sig, true },
+		scanLocal: func(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+			if sig == 1 {
+				return roots, nil
+			}
+			roots[10002] = roots[10000]
+			return roots, []listenHit{{pid: 10002, port: 8080, addr: "127.0.0.1", comm: "node"}}
+		},
+	}
+	defer w.stop()
+	w.poke(s, ids[0], "p-00", portWatchStartDelay)
+	clk.fireNext()
+	clk.fireNext()
+	sig++
+	if !clk.fireNext() || !opened {
+		t.Fatal("a server that opened silently after the second scan was never reported")
 	}
 }
