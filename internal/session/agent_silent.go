@@ -7,7 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-// Keep deadlines on one monotonic timeline. Wire timestamps still use wall time.
 var quietEpoch = time.Now()
 
 func quietTick(now time.Time) int64 {
@@ -18,7 +17,6 @@ func quietTime(tick int64) time.Time {
 	return quietEpoch.Add(time.Duration(tick - quietEpoch.UnixNano()))
 }
 
-// Wake once for nearby deadlines. The scan still checks each pane against its own cutoff.
 func quietDeadline(next int64, delay time.Duration) time.Time {
 	step := int64(min(time.Second, delay/5))
 	if step > 0 {

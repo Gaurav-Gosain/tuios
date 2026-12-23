@@ -6,8 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// Choose and add under one lock so simultaneous launches see the preceding pane.
-// An explicit workspace is the caller's choice, even if it is crowded.
 func (d *Daemon) addAgentWindow(cs *connState, sess *Session, opts NewWindowOptions, onExit func(string)) (WindowState, *verbError, error) {
 	sess.agentPlacementMu.Lock()
 	defer sess.agentPlacementMu.Unlock()
@@ -33,8 +31,6 @@ func agentWorkspace(st *SessionState, box layout.Rect, first int, id string) int
 	return first
 }
 
-// Preview the same placement the client uses, including panes it has not laid
-// out yet. The size limit applies to the PTY inside the border.
 func agentFits(st *SessionState, box layout.Rect, ws int, id string) bool {
 	var rows []WindowRow
 	for i := range st.Windows {

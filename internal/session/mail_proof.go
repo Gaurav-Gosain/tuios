@@ -76,10 +76,6 @@ type mailProof struct {
 	unseen  bool
 }
 
-// agentInput checks the destination on its own daemon. A Stop report is
-// evidence of rest even if the input row is below the pane. A draft, recent
-// key or menu always wins over that report, and so does a key that the person
-// did not follow with Enter, also when it came before the report.
 func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
 	sess.stateMu.RLock()
 	target, ok := findWindowState(sess.state, window)
@@ -166,9 +162,6 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	return "", p
 }
 
-// agentTyping is agentInput for a verb that types into a pane. The person is not
-// held. With allowBlocked the caller has read the prompt that waits, so the
-// prompt does not hold the text, and the proof has no pane to check again.
 func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use inputUse, allowBlocked bool) (mailProof, *verbError) {
 	if use != inputAsk && d.mayActAsHuman(cs) {
 		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {

@@ -333,8 +333,6 @@ func (d *Daemon) childPromptOf(sess *Session, w WindowState, lead string, look p
 	return p
 }
 
-// Only the notification key ignores the timer. Answer permissions and
-// prompt IDs still refer to the exact prompt seen by the caller.
 var autoBlockClock = lazyre.New(`(?i)\bwill\s+automatically\s+block\s+this\s+request\s+in\s+([0-9]{1,4}:[0-5][0-9])\b`)
 
 func approvalClock(w WindowState, key string) (string, string) {

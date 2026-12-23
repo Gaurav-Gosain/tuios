@@ -350,9 +350,6 @@ func (w *portWatch) reschedule(p *portPane, pty *PTY, base time.Duration, change
 	w.armLocked()
 }
 
-// Staggered launches would otherwise read the entire socket table once per
-// pane forever. Align local retries on a monotonic grid, bringing them forward
-// by at most a quarter of the interval. Startup and output hints use poke.
 func (w *portWatch) nextProbe(base, every time.Duration) time.Time {
 	now := w.now()
 	if base != portWatchLocalEvery {
