@@ -129,6 +129,7 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 		"another pane there": {"session": "a", "to": other},
 		"no pane there":      {"session": "a"},
 		"another machine":    {"session": "a", "to": lead, "host": "box"},
+		"another sender":     {"session": "a", "to": lead, "from": other},
 	} {
 		resp := send(p)
 		wantForbidden(t, what, resp)
