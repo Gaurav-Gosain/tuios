@@ -609,6 +609,9 @@ func (e *Editor) markRow(in string, n *tml.Node, list []record, row int, c token
 	for y := zone.Y; y < zone.Y+zone.H; y++ {
 		for x := zone.X; x < zone.X+zone.W; x++ {
 			under := b.At(x, y)
+			if bg := b.Tab.StyleOf(under.Style).Bg; !bg.IsDefault() && bg != p.fit(h.bg) {
+				continue
+			}
 			if t := b.Tab.Text(under); under.Width > 0 && !blank(t) && !strings.Contains("▁▂▃▄▅▆▇█#", t) {
 				p.over(x, y, t, c, h.bg, true)
 			}
