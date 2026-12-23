@@ -4,6 +4,7 @@ package session
 
 import (
 	"hash/fnv"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -48,20 +49,33 @@ func listenFingerprintOf(ids []uint64) uint64 {
 	return h.Sum64()
 }
 
-func listenAddrs(port int) []string {
-	var addrs []string
+func peerOf(server, client netip.AddrPort) (peerSocket, peerState) {
+	s := peerSocket{server: server, client: client}
 	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			continue
 		}
-		for _, l := range parseProcNetTCP(string(data)) {
-			if l.port == port {
-				addrs = append(addrs, l.addr)
-			}
+		inode, state := parseProcNetPeer(string(data), server, client)
+		if state != peerGone {
+			s.inode = inode
+			return s, state
 		}
 	}
-	return addrs
+	return s, peerGone
+}
+
+func holdsSocket(pid int, s peerSocket) bool {
+	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	fds, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	want := "socket:[" + strconv.FormatUint(s.inode, 10) + "]"
+	return slices.ContainsFunc(fds, func(fd os.DirEntry) bool {
+		link, err := os.Readlink(dir + "/" + fd.Name())
+		return err == nil && link == want
+	})
 }
 
 func listeningSockets(owner map[int]paneProc) []listenHit {

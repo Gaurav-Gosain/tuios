@@ -4061,7 +4061,7 @@ Open a popup: a floating pane that runs one command and closes when the command 
 
 ### `port-connect`
 
-Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs preview, which open includes. With preview and without open, it reaches only a port that a program in a pane listens on now, and any other port answers port_closed. tuios forward sends it.
+Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs preview, which open includes. With preview and without open, it reaches only a program in a pane: tuios connects to a port that such a program listens on, and gives the connection on when such a program accepted it. Any other port answers port_closed. A program that does not accept in 20 seconds gives port_unreachable. tuios forward sends it.
 
 The connection stays open after the reply.
 

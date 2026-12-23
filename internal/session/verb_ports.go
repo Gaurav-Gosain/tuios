@@ -92,9 +92,7 @@ func (d *Daemon) readPortsSince(t time.Time) []portRow {
 	return d.scanPortsLocked()
 }
 
-func (d *Daemon) scanPortsLocked() []portRow {
-	c := &d.ports
-	c.began = time.Now()
+func (d *Daemon) paneRoots() map[int]paneProc {
 	roots := map[int]paneProc{}
 	for _, sess := range d.manager.AllSessions() {
 		wt := ""
@@ -106,12 +104,19 @@ func (d *Daemon) scanPortsLocked() []portRow {
 				continue
 			}
 			if pty := sess.GetPTY(w.PTYID); pty != nil {
-				if pid := pty.ShellPID(); pid > 0 {
+				if pid := pty.livePID(); pid > 0 {
 					roots[pid] = paneProc{session: sess.Name(), window: w.ID, worktree: wt}
 				}
 			}
 		}
 	}
+	return roots
+}
+
+func (d *Daemon) scanPortsLocked() []portRow {
+	c := &d.ports
+	c.began = time.Now()
+	roots := d.paneRoots()
 	rows := make([]portRow, 0)
 	if len(roots) > 0 {
 		owner := paneTrees(roots)

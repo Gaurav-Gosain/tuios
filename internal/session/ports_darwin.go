@@ -24,7 +24,6 @@ const portsCommandTimeout = time.Second
 const (
 	sysProcInfo         = 336
 	procInfoListPids    = 1
-	procAllPIDs         = 1
 	procInfoPidInfo     = 2
 	procInfoPidFdInfo   = 3
 	procPPIDOnly        = 6
@@ -35,8 +34,10 @@ const (
 	sockInfoTCP         = 2
 	tcpStateListen      = 1
 	sockFdKindOff       = 256
+	sockFdFportOff      = 264
 	sockFdLportOff      = 268
 	sockFdVflagOff      = 288
+	sockFdFaddrOff      = 296
 	sockFdLaddrOff      = 312
 	sockFdStateOff      = 344
 	procListMax         = 4096
@@ -55,12 +56,10 @@ func procInfo(call, pid, flavor int, arg uint64, buf []byte) (int, error) {
 	return int(r), nil
 }
 
-func childPIDs(pid int) []int { return listPIDs(procPPIDOnly, pid) }
-
-func listPIDs(flavor, arg int) []int {
+func childPIDs(pid int) []int {
 	buf := make([]byte, 4*256)
 	for {
-		n, err := procInfo(procInfoListPids, flavor, arg, 0, buf)
+		n, err := procInfo(procInfoListPids, procPPIDOnly, pid, 0, buf)
 		if err != nil {
 			return nil
 		}
@@ -108,18 +107,21 @@ func paneTreesPS(roots map[int]paneProc) map[int]paneProc {
 
 func listenFingerprint() (uint64, bool) { return 0, false }
 
-func listenAddrs(port int) []string {
-	all := map[int]paneProc{}
-	for _, pid := range listPIDs(procAllPIDs, 0) {
-		all[pid] = paneProc{}
-	}
-	var addrs []string
-	for _, h := range listeningSockets(all) {
-		if h.port == port {
-			addrs = append(addrs, h.addr)
+func peerOf(server, client netip.AddrPort) (peerSocket, peerState) {
+	return peerSocket{server: server, client: client}, peerUnknown
+}
+
+func holdsSocket(pid int, s peerSocket) bool {
+	held := false
+	eachSocketFdInfo(pid, func(info []byte) bool {
+		if binary.LittleEndian.Uint32(info[sockFdKindOff:]) == sockInfoTCP &&
+			socketFdAddr(info, sockFdLaddrOff, sockFdLportOff) == s.server &&
+			socketFdAddr(info, sockFdFaddrOff, sockFdFportOff) == s.client {
+			held = true
 		}
-	}
-	return addrs
+		return !held
+	})
+	return held
 }
 
 func listeningSockets(owner map[int]paneProc) []listenHit {
@@ -135,42 +137,55 @@ func listeningSockets(owner map[int]paneProc) []listenHit {
 
 func listeningSocketsLibproc(owner map[int]paneProc) ([]listenHit, bool) {
 	var hits []listenHit
-	fds := make([]byte, 8*256)
-	info := make([]byte, socketFdInfoSize)
 	for pid := range owner {
-		n, err := procInfo(procInfoPidInfo, pid, procPidListFds, 0, fds)
-		for err == nil && n == len(fds) && len(fds) < 8*procFdMax {
-			fds = make([]byte, 2*len(fds))
-			n, err = procInfo(procInfoPidInfo, pid, procPidListFds, 0, fds)
-		}
-		if err != nil {
-			continue
-		}
 		comm := ""
-		for i := 0; i+8 <= n; i += 8 {
-			if binary.LittleEndian.Uint32(fds[i+4:]) != proxFdTypeSocket {
-				continue
-			}
-			fd := uint64(binary.LittleEndian.Uint32(fds[i:]))
-			m, err := procInfo(procInfoPidFdInfo, pid, procPidFdSocketInfo, fd, info)
-			if err != nil {
-				continue
-			}
-			if m != socketFdInfoSize {
-				return nil, false
-			}
+		ok := eachSocketFdInfo(pid, func(info []byte) bool {
 			h, ok := parseSocketFdInfo(info)
 			if !ok {
-				continue
+				return true
 			}
 			if comm == "" {
 				comm = procComm(pid)
 			}
 			h.pid, h.comm = pid, comm
 			hits = append(hits, h)
+			return true
+		})
+		if !ok {
+			return nil, false
 		}
 	}
 	return hits, true
+}
+
+func eachSocketFdInfo(pid int, fn func(info []byte) bool) bool {
+	fds := make([]byte, 8*256)
+	info := make([]byte, socketFdInfoSize)
+	n, err := procInfo(procInfoPidInfo, pid, procPidListFds, 0, fds)
+	for err == nil && n == len(fds) && len(fds) < 8*procFdMax {
+		fds = make([]byte, 2*len(fds))
+		n, err = procInfo(procInfoPidInfo, pid, procPidListFds, 0, fds)
+	}
+	if err != nil {
+		return true
+	}
+	for i := 0; i+8 <= n; i += 8 {
+		if binary.LittleEndian.Uint32(fds[i+4:]) != proxFdTypeSocket {
+			continue
+		}
+		fd := uint64(binary.LittleEndian.Uint32(fds[i:]))
+		m, err := procInfo(procInfoPidFdInfo, pid, procPidFdSocketInfo, fd, info)
+		if err != nil {
+			continue
+		}
+		if m != socketFdInfoSize {
+			return false
+		}
+		if !fn(info) {
+			return true
+		}
+	}
+	return true
 }
 
 func parseSocketFdInfo(b []byte) (listenHit, bool) {
@@ -179,14 +194,16 @@ func parseSocketFdInfo(b []byte) (listenHit, bool) {
 		binary.LittleEndian.Uint32(b[sockFdStateOff:]) != tcpStateListen {
 		return listenHit{}, false
 	}
-	port := int(binary.BigEndian.Uint16(b[sockFdLportOff:]))
-	var addr netip.Addr
+	a := socketFdAddr(b, sockFdLaddrOff, sockFdLportOff)
+	return listenHit{port: int(a.Port()), addr: a.Addr().String()}, a.Port() > 0
+}
+
+func socketFdAddr(b []byte, addrOff, portOff int) netip.AddrPort {
+	port := binary.BigEndian.Uint16(b[portOff:])
 	if b[sockFdVflagOff]&0x2 != 0 {
-		addr = netip.AddrFrom16([16]byte(b[sockFdLaddrOff : sockFdLaddrOff+16])).Unmap()
-	} else {
-		addr = netip.AddrFrom4([4]byte(b[sockFdLaddrOff+12 : sockFdLaddrOff+16]))
+		return netip.AddrPortFrom(netip.AddrFrom16([16]byte(b[addrOff:addrOff+16])).Unmap(), port)
 	}
-	return listenHit{port: port, addr: addr.String()}, port > 0
+	return netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[addrOff+12:addrOff+16])), port)
 }
 
 func procComm(pid int) string {

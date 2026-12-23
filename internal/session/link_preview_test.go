@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -19,9 +20,10 @@ import (
 // program or reach the port of a program outside the panes, and a port that
 // another program takes over after the list was read is refused.
 //
-// Negative controls: with readPortsSince replaced by readPorts in
-// dialPanePort, the port that was taken over connects. With the check cut
-// from verbPortConnect, the port of the test itself connects.
+// Negative controls: with paneAccepted replaced by peerOfPane and the check of
+// the cached rows cut from panePortListeners, the port that was taken over
+// connects. With the check cut from verbPortConnect, the port of the test
+// itself connects.
 func TestPreviewReachesOnlyTheServersOfPanes(t *testing.T) {
 	if !portsSupported {
 		t.Skip("tuios lists no ports on this system")
@@ -139,27 +141,20 @@ func TestPreviewReachesOnlyTheServersOfPanes(t *testing.T) {
 	mustRefuse(t, resp, ErrVerbPortClosed, "a port that another program took over after the list was read")
 }
 
-// TestATakenAddressIsNotThePanes: a wildcard server of a pane does not lend
-// its port to a program that listens on the exact address.
-func TestATakenAddressIsNotThePanes(t *testing.T) {
-	pane := []portRow{{Port: 3000, Addr: "0.0.0.0"}}
-	six := []portRow{{Port: 3000, Addr: "::1"}}
-	for _, c := range []struct {
-		name  string
-		panes []portRow
-		all   []string
-		want  []string
-	}{
-		{"alone", pane, []string{"0.0.0.0"}, []string{"127.0.0.1"}},
-		{"another program on the exact address", pane, []string{"0.0.0.0", "127.0.0.1"}, nil},
-		{"IPv6 only", six, []string{"::1"}, []string{"::1"}},
-		{"IPv6 beside another program on IPv4", six, []string{"127.0.0.1", "::1"}, []string{"::1"}},
-		{"dual stack", []portRow{{Port: 3000, Addr: "::"}}, []string{"::"}, []string{"127.0.0.1", "::1"}},
-		{"another port", []portRow{{Port: 3001, Addr: "0.0.0.0"}}, []string{"0.0.0.0"}, nil},
-		{"a LAN address", []portRow{{Port: 3000, Addr: "192.168.1.5"}}, []string{"192.168.1.5"}, nil},
+// TestTheAddressesOfAPanesListener: the preview connects only to the loopback
+// addresses that the listener of a pane covers.
+func TestTheAddressesOfAPanesListener(t *testing.T) {
+	for addr, want := range map[string][]string{
+		"0.0.0.0": {"127.0.0.1"}, "127.0.0.1": {"127.0.0.1"}, "::1": {"::1"}, "::": {"127.0.0.1", "::1"}, "192.168.1.5": nil,
 	} {
-		if got := panePortHosts(3000, c.panes, c.all); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		got := panePortHosts(3000, []listenHit{{pid: 7, port: 3000, addr: addr}, {pid: 8, port: 3001, addr: "127.0.0.1"}})
+		if hosts := slices.Sorted(maps.Keys(got)); !slices.Equal(hosts, want) {
+			t.Errorf("a listener on %s: %q, want %q", addr, hosts, want)
+		}
+		for host, pids := range got {
+			if !slices.Equal(pids, []int{7}) {
+				t.Errorf("a listener on %s: %s is of %v", addr, host, pids)
+			}
 		}
 	}
 }

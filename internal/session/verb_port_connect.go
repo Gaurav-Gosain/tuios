@@ -71,28 +71,55 @@ func (d *Daemon) dialPanePort(port int) (net.Conn, string, *verbError) {
 		return nil, "", newVerbError(ErrVerbPortUnreachable, "tuios cannot tell which program has a port on this system. Only a machine with open in allow can connect to a port here.")
 	}
 	dialer := net.Dialer{Timeout: portConnectDialTimeout}
-	for _, host := range panePortHosts(port, d.readPorts(), listenAddrs(port)) {
-		c, err := dialer.DialContext(d.ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	ctx, cancel := context.WithTimeout(d.ctx, portAcceptWait)
+	defer cancel()
+	waits := false
+	for host, pids := range d.panePortListeners(port) {
+		c, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 		if err != nil {
 			continue
 		}
-		if slices.Contains(panePortHosts(port, d.readPortsSince(time.Now()), listenAddrs(port)), host) {
+		switch d.paneAccepted(ctx, c, pids) {
+		case peerOfPane:
 			return c, host, nil
+		case peerNotAccepted:
+			waits = true
+		case peerElsewhere:
 		}
 		_ = c.Close()
+	}
+	if waits {
+		return nil, "", newVerbError(ErrVerbPortUnreachable, "The program on port "+strconv.Itoa(port)+" does not accept the connection. Wait until it is ready, then try again.")
 	}
 	return nil, "", newVerbError(ErrVerbPortClosed, "No program in a pane listens on port "+strconv.Itoa(port)+" on this machine.")
 }
 
-func panePortHosts(port int, panes []portRow, all []string) []string {
-	var hosts []string
-	for host, takes := range map[string][]string{"127.0.0.1": {"127.0.0.1", "0.0.0.0", "::"}, "::1": {"::1", "::"}} {
-		i := slices.IndexFunc(takes, func(addr string) bool { return slices.Contains(all, addr) })
-		if i >= 0 && slices.ContainsFunc(panes, func(r portRow) bool { return r.Port == port && r.Addr == takes[i] }) {
-			hosts = append(hosts, host)
+func (d *Daemon) panePortListeners(port int) map[string][]int {
+	pids := map[int]paneProc{}
+	for _, r := range d.readPorts() {
+		if r.Port == port && d.paneProcess(r.PID) {
+			pids[r.PID] = paneProc{}
 		}
 	}
-	slices.Sort(hosts)
+	if hosts := panePortHosts(port, listeningSockets(pids)); len(hosts) > 0 {
+		return hosts
+	}
+	var hits []listenHit
+	for _, r := range d.readPortsSince(time.Now()) {
+		hits = append(hits, listenHit{pid: r.PID, port: r.Port, addr: r.Addr})
+	}
+	return panePortHosts(port, hits)
+}
+
+func panePortHosts(port int, panes []listenHit) map[string][]int {
+	hosts := map[string][]int{}
+	for host, takes := range map[string][]string{"127.0.0.1": {"127.0.0.1", "0.0.0.0", "::"}, "::1": {"::1", "::"}} {
+		for _, h := range panes {
+			if h.port == port && slices.Contains(takes, h.addr) {
+				hosts[host] = append(hosts[host], h.pid)
+			}
+		}
+	}
 	return hosts
 }
 
