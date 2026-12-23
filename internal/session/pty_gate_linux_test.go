@@ -1,0 +1,114 @@
+//go:build linux
+
+package session
+
+import (
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+)
+
+func selfThreadCount(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/task")
+	if err != nil {
+		t.Fatalf("read /proc/self/task: %v", err)
+	}
+	return len(entries)
+}
+
+// TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks verifies that many active
+// PTY read gates and child exit peeks share one epoll loop instead of pinning
+// two OS threads per pane, and still wake promptly on output or exit.
+func TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks(t *testing.T) {
+	const n = 20
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Fatal("sharedEpollMux returned nil on linux")
+	}
+	baseThreads := selfThreadCount(t)
+
+	type item struct {
+		pty  paneIO
+		cmd  *exec.Cmd
+		gate *readGate
+		read chan bool
+		exit chan error
+	}
+	items := make([]item, 0, n)
+	t.Cleanup(func() {
+		for _, it := range items {
+			it.gate.wake()
+			_ = it.cmd.Process.Kill()
+			_ = it.pty.Close()
+			_ = it.cmd.Wait()
+			it.gate.close()
+		}
+	})
+
+	for range n {
+		pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
+			//tuios:allow-exec a quiet test pane for epoll multiplexing
+			return exec.Command("sleep", "60")
+		}, func(string, ...any) {})
+		if err != nil {
+			t.Fatalf("spawn: %v", err)
+		}
+		g := newReadGate(pty)
+		if g == nil {
+			t.Fatal("newReadGate returned nil")
+		}
+		it := item{
+			pty:  pty,
+			cmd:  cmd,
+			gate: g,
+			read: make(chan bool, 1),
+			exit: make(chan error, 1),
+		}
+		items = append(items, it)
+		go func() {
+			ready, err := it.gate.wait(it.pty)
+			it.read <- err == nil && ready
+		}()
+		go func() {
+			it.exit <- peekExit(it.cmd.Process.Pid)
+		}()
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for mux.watched.Load() < 3*n {
+		if time.Now().After(deadline) {
+			t.Fatalf("mux.watched = %d, want at least %d (wake + master + pidfd for %d panes)", mux.watched.Load(), 3*n, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if loops := mux.loops.Load(); loops != 1 {
+		t.Fatalf("mux.loops = %d, want 1", loops)
+	}
+	if added := selfThreadCount(t) - baseThreads; added >= n {
+		t.Fatalf("%d panes added %d OS threads (base %d), want < %d", n, added, baseThreads, n)
+	}
+
+	_ = items[0].cmd.Process.Kill()
+	select {
+	case err := <-items[0].exit:
+		if err != nil {
+			t.Fatalf("peekExit after kill returned %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("peekExit did not wake promptly when child exited")
+	}
+
+	items[1].gate.wake()
+	select {
+	case ready := <-items[1].read:
+		if ready {
+			t.Fatal("woken readGate reported ready=true, want false")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("readGate.wait did not wake promptly on wake()")
+	}
+}
