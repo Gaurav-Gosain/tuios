@@ -43,23 +43,52 @@ var (
 	isService bool
 )
 
-func sliceOf(cgroup string, force bool) (string, bool) {
-	for _, line := range strings.Split(cgroup, "\n") {
-		path, ok := strings.CutPrefix(line, "0::")
-		if !ok {
-			continue
+func unifiedPath(cgroup string) (string, bool) {
+	for line := range strings.SplitSeq(cgroup, "\n") {
+		if path, ok := strings.CutPrefix(line, "0::"); ok {
+			return path, true
 		}
-		unit := filepath.Base(path)
-		if !force && (!strings.Contains(path, "/user@") || !strings.HasSuffix(unit, ".service")) {
-			return "", false
-		}
-		slice := filepath.Base(filepath.Dir(path))
-		if !strings.HasSuffix(slice, ".slice") {
-			slice = ""
-		}
-		return slice, true
 	}
 	return "", false
+}
+
+func sliceOf(cgroup string, force bool) (string, bool) {
+	path, ok := unifiedPath(cgroup)
+	if !ok || (!force && !userService(path)) {
+		return "", false
+	}
+	slice := filepath.Base(filepath.Dir(path))
+	if !strings.HasSuffix(slice, ".slice") {
+		slice = ""
+	}
+	return slice, true
+}
+
+func userService(path string) bool {
+	return strings.Contains(path, "/user@") && strings.HasSuffix(path, ".service")
+}
+
+var ownUnit = sync.OnceValue(func() string {
+	raw, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		return ""
+	}
+	return unitOf(string(raw), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid())
+})
+
+func unitOf(cgroup, mainPID string, pid int) string {
+	path, ok := unifiedPath(cgroup)
+	if !ok || !userService(path) || mainPID != strconv.Itoa(pid) {
+		return ""
+	}
+	return path
+}
+
+func mayHold(pid int) bool {
+	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cgroup"))
+	path, ok := unifiedPath(string(raw))
+	_, service := serviceSlice()
+	return place{mark: ownMark(), service: service, unit: ownUnit()}.mayHold(path, err == nil && ok)
 }
 
 const (
@@ -88,7 +117,7 @@ var (
 	toldStray atomic.Bool
 )
 
-func place(pid int, slice string, logf func(string, ...any)) {
+func enqueue(pid int, slice string, logf func(string, ...any)) {
 	queue.mu.Lock()
 	defer queue.mu.Unlock()
 	queue.jobs = append(queue.jobs, job{pid: pid, logf: logf})
@@ -130,7 +159,7 @@ func (q *placer) run(slice string) {
 		if !ok {
 			return
 		}
-		name := scopeName(j.pid)
+		name := Name(j.pid)
 		err := settle(j, slice)
 		switch {
 		case err == nil:
@@ -183,11 +212,14 @@ const (
 )
 
 func settle(j job, slice string) error {
-	pid, name := j.pid, scopeName(j.pid)
-	if cgroupOf(pid) == "" {
+	pid, name := j.pid, Name(j.pid)
+	now := cgroupOf(pid)
+	if now == "" {
 		return nil
 	}
-	if filepath.Base(cgroupOf(pid)) != name {
+	if has := filepath.Base(now); isScopeOf(has, pid) {
+		name = has
+	} else {
 		if err := startScope(name, pid, slice); err != nil {
 			return err
 		}
@@ -270,14 +302,12 @@ func unit() string {
 func scopes(pids []int) []string {
 	var out []string
 	for _, pid := range pids {
-		if path := cgroupOf(pid); filepath.Base(path) == scopeName(pid) {
+		if path := cgroupOf(pid); isScopeOf(filepath.Base(path), pid) {
 			out = append(out, path)
 		}
 	}
 	return out
 }
-
-func scopeName(pid int) string { return "tuios-pane-" + strconv.Itoa(pid) + ".scope" }
 
 func managerThere() bool {
 	for _, path := range []string{privateSocket(), busSocket()} {
@@ -302,7 +332,7 @@ func await(ctx context.Context, limit time.Duration) bool {
 	defer cancel()
 	tick := time.NewTicker(awaitStep)
 	defer tick.Stop()
-	for want := scopeName(pid); filepath.Base(cgroupOf(pid)) != want; {
+	for !isScopeOf(filepath.Base(cgroupOf(pid)), pid) {
 		select {
 		case <-ctx.Done():
 			return false

@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/google/uuid"
 	"golang.org/x/sync/semaphore"
 )
@@ -342,9 +343,12 @@ func (m *Manager) HostName() string {
 	return h
 }
 
-// SetSocketPath pins the socket path. The daemon pins the one it listens on.
+// SetSocketPath pins the socket path. The daemon pins the one it listens on,
+// also when it takes over in a live upgrade. The scopes of its panes carry a
+// mark of that path.
 func (m *Manager) SetSocketPath(path string) {
 	m.socketPath.Store(path)
+	panescope.Own(path)
 }
 
 // SocketPath returns the configured socket path.

@@ -95,10 +95,10 @@ func TestProtocolAgentRunsInThePaneScope(t *testing.T) {
 	for i := range protoStarts {
 		window, got := protocolAgentCgroups(t, base, sess, i)
 		pid := panePIDs(t, base, sess)[window]
-		want := fmt.Sprintf("tuios-pane-%d.scope", pid)
+		want := fmt.Sprintf("-%d.scope", pid)
 		for who, cgroup := range got {
-			if filepath.Base(cgroup) != want {
-				outside = append(outside, fmt.Sprintf("start %d: %s is in %s, want %s", i, []string{"the agent", "its child"}[who], cgroup, want))
+			if unit := filepath.Base(cgroup); !strings.HasPrefix(unit, "tuios-pane-") || !strings.HasSuffix(unit, want) {
+				outside = append(outside, fmt.Sprintf("start %d: %s is in %s, want tuios-pane-*%s", i, []string{"the agent", "its child"}[who], cgroup, want))
 			}
 		}
 		mustCLI(t, base, "close-window", "-s", sess, window)

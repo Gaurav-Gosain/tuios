@@ -17,4 +17,6 @@ func unit() string { return "" }
 
 func scopes([]int) []string { return nil }
 
-func place(int, string, func(string, ...any)) {}
+func enqueue(int, string, func(string, ...any)) {}
+
+func mayHold(int) bool { return false }
