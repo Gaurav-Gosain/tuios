@@ -173,12 +173,22 @@ func (d *Daemon) sendAfterReady(sess *Session, windowID string, steps []string) 
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error()
 		}
 	}
+	var proof mailProof
 	for i, step := range steps {
 		if i > 0 {
 			time.Sleep(afterReadyPause)
 		}
 		if verr := d.refuseBlockedAgent(sess, windowID); verr != nil {
 			return "stopped", "Step " + echoName(step) + " and the ones after it were not sent: " + verr.Message
+		}
+		if i == 0 {
+			var why string
+			why, proof = d.agentInput(sess, windowID, inputLaunch)
+			if why != "" {
+				return PromptNotSent, why
+			}
+		} else if proof.pty.humanKeyAt.Load() != proof.keyAt {
+			return "stopped", mailHeldTyping
 		}
 		var err error
 		if key, ok := afterReadyKey(step); ok {

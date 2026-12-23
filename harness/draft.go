@@ -200,9 +200,11 @@ type Box struct {
 	// of the box is below the end of the screen and cannot be seen, so a
 	// caller that types must know in another way that nobody wrote there.
 	Cut bool
+	// Form means that a menu could take input instead of the box.
+	Form bool
 }
 
-var formChoice = regexp.MustCompile(`^\s*(?:[❯›>]\s*)?[0-9]+[.)]`)
+var formChoice = regexp.MustCompile(`^\s*[❯›»>]\s*[0-9]+[.)]`)
 var formFooter = regexp.MustCompile(`(?i)(?:enter to (?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓) to navigate|esc to (?:cancel|exit))\b`)
 
 var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
@@ -210,7 +212,7 @@ var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|ent
 func formAbove(tail []string, top int) bool {
 	var joined strings.Builder
 	for _, line := range tail[:top] {
-		if formChoice.MatchString(line) || strings.ContainsAny(line, "?？") {
+		if formChoice.MatchString(line) {
 			return true
 		}
 		joined.WriteString(strings.TrimSpace(line))
@@ -319,7 +321,22 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
 	}
 	m := r.Lookup(id)
 	if m.Box.Region == RegionPromptBox {
-		return r.ReadBox(id, tail, shown, below)
+		top, found := promptBoxTop(tail)
+		if !found {
+			top = len(tail)
+		}
+		if formAbove(tail, top) {
+			return Box{Form: true}
+		}
+		box := r.ReadBox(id, tail, shown, below)
+		if !box.Known {
+			for _, row := range tail {
+				if strings.HasPrefix(row, promptSign) {
+					return Box{Known: true, Draft: true}
+				}
+			}
+		}
+		return box
 	}
 	top := len(tail)
 	for i, row := range slices.Backward(tail) {
@@ -329,7 +346,10 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int) Box {
 			break
 		}
 	}
-	if formAbove(tail, top) {
+	if formAbove(tail, top) || top < len(tail) && formChoice.MatchString(tail[top]) {
+		return Box{Form: true}
+	}
+	if top == len(tail) && (id == "codex" || id == "antigravity") {
 		return Box{}
 	}
 	start := max(0, len(tail)-r.ScreenLines(id))

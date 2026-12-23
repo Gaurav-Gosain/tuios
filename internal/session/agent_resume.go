@@ -451,6 +451,9 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resu
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
 	}
+	if why, _ := d.agentInput(sess, plan.window.ID, inputResume); why != "" {
+		return plan, inputHeld(why)
+	}
 	if plan.program != nil {
 		if err := d.typeProgramResume(sess, pty, plan); err != nil {
 			return plan, err

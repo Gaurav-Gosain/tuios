@@ -234,8 +234,8 @@ func TestMenuAboveEmptyBox(t *testing.T) {
 		"❯ 1. Full\n2. Fast\n3. Lint\n4. Bench\n5. Skip",
 		"❯ 1. Yes\n  command\n2. Allow all\n  similar commands\n3. No\n  tell Claude",
 		"❯ 1. Yes\n2. No\nEnter to confirm ·\nEsc to can\ncel",
-		"   3. No\n   tell Claude",
-		"Allow this change?\n  Keep\n  Drop",
+		"❯ 3. No\n   tell Claude",
+		"Allow this change?\n  ❯ 1. Keep\n  2. Drop",
 		"Enter to confirm ·\nEsc to can\ncel",
 	} {
 		for _, box := range [][]string{{claudeRule, "❯"}, {claudeRule, "❯", claudeRule}} {
@@ -256,7 +256,7 @@ func TestMailChecksFormsBeyondTheInputRegion(t *testing.T) {
 		if got := r.ReadMailBox(id, box, nil, 0); !got.Known || got.Draft {
 			t.Errorf("%s: ordinary hint held the mail: %+v", id, got)
 		}
-		for _, line := range []string{"Choose a target?", "  2. Keep the change"} {
+		for _, line := range []string{"Enter to select", "  ❯ 2. Keep the change"} {
 			tail := []string{line}
 			for range r.ScreenLines(id) {
 				tail = append(tail, "  wrapped text")
@@ -264,6 +264,29 @@ func TestMailChecksFormsBeyondTheInputRegion(t *testing.T) {
 			tail = append(tail, box...)
 			if got := r.ReadMailBox(id, tail, nil, 0); got.Known {
 				t.Errorf("%s: %q still accepts mail: %+v", id, line, got)
+			}
+		}
+	}
+}
+
+func TestReplyAboveAnEmptyBox(t *testing.T) {
+	r := testRegistry(t)
+	for id, box := range map[string][]string{
+		"claude-code": {claudeRule, "❯", claudeRule, "  ⏵⏵ auto mode on"},
+		"codex":       {"› Ask Codex to do anything", "  ? for shortcuts"},
+		"antigravity": {claudeRule, ">", claudeRule, "? for shortcuts"},
+	} {
+		for _, reply := range []string{
+			"Which change should I make?",
+			"  1. Run the checks\n  2. Check the log",
+			"│ Result │ Ready? │",
+			"  return ok ? 1 : 0",
+			"   3. No\n   tell Claude",
+			"Allow this change?\n  Keep\n  Drop",
+		} {
+			tail := append(strings.Split(reply, "\n"), box...)
+			if got := r.ReadMailBox(id, tail, nil, 0); !got.Known || got.Draft {
+				t.Errorf("%s held mail after %q: %+v", id, reply, got)
 			}
 		}
 	}

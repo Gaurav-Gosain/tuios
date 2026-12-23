@@ -55,80 +55,152 @@ func mailHeldAdvice(why string) string {
 	return ""
 }
 
+type inputUse uint8
+
+const (
+	inputMail inputUse = iota
+	inputAsk
+	inputLaunch
+	inputQueued
+	inputRaw
+	inputResume
+)
+
 type mailProof struct {
-	pty   *PTY
-	keyAt int64
+	pty     *PTY
+	keyAt   int64
+	harness string
+	front   bool
+	rest    bool
+	unseen  bool
 }
 
-func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
-	target, ok := findWindowState(sess.GetState(), window)
+// agentInput checks the destination on its own daemon. A Stop report is
+// evidence of rest even if the input row is below the pane. A draft, recent
+// key or menu always wins over that report.
+func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
+	sess.stateMu.RLock()
+	target, ok := findWindowState(sess.state, window)
+	claim := sess.agentClaims[window]
+	sess.stateMu.RUnlock()
 	if !ok {
 		return "the window is gone", mailProof{}
 	}
-	if !fanReadyStates[target.AgentState.Name()] {
-		return mailHeldPrompt, mailProof{}
+	pty := sess.GetPTY(target.PTYID)
+	if pty == nil || pty.IsExited() {
+		return mailHeldGone, mailProof{}
 	}
-	pty, err := d.resolvePTYForTarget(sess, window)
-	if err != nil {
-		return "the window is gone", mailProof{}
-	}
-	p := mailProof{pty: pty, keyAt: pty.humanKeyAt.Load()}
+	hid := firstNonEmpty(target.AgentHarness, claim.harness)
+	p := mailProof{pty: pty, keyAt: pty.humanKeyAt.Load(), harness: hid}
 	if p.keyAt > 0 && time.Since(time.Unix(0, p.keyAt)) < queueTypingQuiet {
 		return mailHeldTyping, p
 	}
-	pid, front := d.agentInFront(sess, target)
-	if !front {
-		return mailHeldGone, p
+	if use == inputResume {
+		if hid == "" && target.AgentLaunch != nil {
+			hid = target.AgentLaunch.Harness
+		}
+		if box := readMailBox(pty, hid, d.agentMatcher.registry); box.Form {
+			return mailHeldScreen, p
+		} else if box.Draft {
+			return mailHeldDraft, p
+		}
+		return "", p
+	}
+	if hid == "" && use != inputMail {
+		return "", p
+	}
+	rest := fanReadyStates[target.AgentState.Name()]
+	if target.AgentState == AgentStateNeedsInput || use == inputMail && !rest {
+		return mailHeldPrompt, p
+	}
+	p.rest = rest
+	p.front = use == inputMail || use == inputAsk || use == inputRaw
+	pid := 0
+	if p.front {
+		var front bool
+		pid, front = d.agentInFront(sess, target)
+		if !front {
+			return mailHeldGone, p
+		}
 	}
 	reg := d.agentMatcher.registry
-	if _, blocked := screenBlocked(pty, target.AgentHarness, reg); blocked {
+	if _, blocked := screenBlocked(pty, hid, reg); blocked {
 		return mailHeldScreen, p
 	}
-	if d.paneProtocol(window) != "" || !reg.HasBoxRule(target.AgentHarness) {
-		if p.keyAt > 0 && !keyBeforeStart(p.keyAt, pid) {
+	reported := claim.source == AgentSourceReport && target.AgentState == AgentStateDone ||
+		claim.source == AgentSourceProgram && rest
+	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt) && !keyBeforeStart(p.keyAt, pid)
+	p.unseen = !typed && (reported || use == inputLaunch)
+	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
+		if typed {
 			return mailHeldKeys, p
 		}
 		return "", p
 	}
-	switch box := readMailBox(pty, target.AgentHarness, reg); {
+	switch box := readMailBox(pty, hid, reg); {
+	case box.Form:
+		return mailHeldScreen, p
 	case box.Draft:
 		return mailHeldDraft, p
-	case !box.Known:
+	case !box.Known && !p.unseen:
 		if _, rows := pty.Size(); rows < mailBoxRows {
 			return mailHeldSmall, p
 		}
 		return mailHeldBox, p
-	case box.Cut && p.keyAt > 0 && !keyBeforeStart(p.keyAt, pid):
+	case box.Cut && typed:
 		return mailHeldCut, p
 	}
 	return "", p
 }
 
+func inputHeld(why string) *verbError {
+	switch why {
+	case "":
+		return nil
+	case mailHeldDraft:
+		why = "the input box contains a draft"
+	case mailHeldTyping:
+		why = "the person pressed a key in the last three seconds"
+	}
+	return newVerbError(ErrVerbAgentBlocked, "Input held because "+why+". Check the pane before you try again.")
+}
+
 func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string {
 	sess.stateMu.RLock()
 	target, ok := findWindowState(sess.state, window)
-	source := sess.agentClaims[window].source
+	claim := sess.agentClaims[window]
 	sess.stateMu.RUnlock()
-	if !ok {
-		return "the window is gone"
+	if !ok || target.PTYID != p.pty.ID || p.pty.IsExited() {
+		return mailHeldGone
 	}
 	if p.pty.humanKeyAt.Load() != p.keyAt {
 		return mailHeldKey
 	}
-	reg := d.agentMatcher.registry
-	echo := false
-	if d.paneProtocol(window) == "" && reg.HasBoxRule(target.AgentHarness) {
-		box := readMailBox(p.pty, target.AgentHarness, reg)
-		if !box.Known {
-			return mailHeldDialog
-		}
-		echo = box.Draft && source == AgentSourceDetect && target.AgentState == AgentStateWorking
+	if p.harness == "" && !p.front {
+		return ""
 	}
-	if !echo && !fanReadyStates[target.AgentState.Name()] {
+	if p.harness != firstNonEmpty(target.AgentHarness, claim.harness) || target.AgentState == AgentStateNeedsInput {
 		return mailHeldDialog
 	}
-	if _, front := d.agentInFront(sess, target); !front {
-		return mailHeldGone
+	reg := d.agentMatcher.registry
+	if _, blocked := screenBlocked(p.pty, p.harness, reg); blocked {
+		return mailHeldDialog
+	}
+	echo := false
+	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
+		box := readMailBox(p.pty, p.harness, reg)
+		if box.Form || !box.Known && !p.unseen {
+			return mailHeldDialog
+		}
+		echo = box.Draft && claim.source == AgentSourceDetect && target.AgentState == AgentStateWorking
+	}
+	if p.rest && !echo && !fanReadyStates[target.AgentState.Name()] {
+		return mailHeldDialog
+	}
+	if p.front {
+		if _, front := d.agentInFront(sess, target); !front {
+			return mailHeldGone
+		}
 	}
 	return ""
 }

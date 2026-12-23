@@ -56,7 +56,7 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {
-		g.draft = readBox(pty, hid, reg).Draft
+		g.draft = readMailBox(pty, hid, reg).Draft
 	}
 	return g
 }

@@ -617,12 +617,7 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
-		why, proof := d.mailProof(sess, target.ID)
-		if why != "" {
-			undo()
-			return PromptNotSent, why, 0, nil
-		}
-		status, note, at, gate := d.typePromptWhile(sess, target.ID, []string{text}, submitted, func() string { return d.mailProofLost(sess, target.ID, proof) })
+		status, note, at, gate := d.typePromptWhile(sess, target.ID, []string{text}, submitted, inputMail)
 		if status == PromptNotSent {
 			undo()
 		}
@@ -633,7 +628,7 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		d.attention.openQueueFailed(sess.Name(), target, err.Error())
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
-	return d.typePromptGated(sess, target.ID, pastes, submitted)
+	return d.typePromptWhile(sess, target.ID, pastes, submitted, inputQueued)
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowState) string {

@@ -363,17 +363,8 @@ func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0
 		}
 	}
-	if harnessID == "codex" && d.paneProtocol(windowID) == "" {
-		w, ok := findWindowState(sess.GetState(), windowID)
-		blocked := ok && w.AgentState == AgentStateNeedsInput
-		if ok && !blocked {
-			_, blocked = screenBlocked(sess.GetPTY(w.PTYID), harnessID, d.agentMatcher.registry)
-		}
-		if blocked {
-			return PromptNotSent, "Codex shows a dialog. Answer it, then send the prompt.", 0
-		}
-	}
-	return d.typePromptPastes(sess, windowID, []string{text})
+	status, note, at, _ := d.typePromptWhile(sess, windowID, []string{text}, nil, inputLaunch)
+	return status, note, at
 }
 
 func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
@@ -391,20 +382,12 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 	return false
 }
 
-func (d *Daemon) typePromptPastes(sess *Session, windowID string, pastes []string) (string, string, int64) {
-	status, note, at, _ := d.typePromptGated(sess, windowID, pastes, nil)
-	return status, note, at
-}
-
-func (d *Daemon) typePromptGated(sess *Session, windowID string, pastes []string, submitted func()) (string, string, int64, *promptGate) {
-	return d.typePromptWhile(sess, windowID, pastes, submitted, nil)
-}
-
-func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), lost func() string) (string, string, int64, *promptGate) {
-	pty, err := d.resolvePTYForTarget(sess, windowID)
-	if err != nil {
-		return PromptNotSent, "The agent's pane is gone.", 0, nil
+func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), use inputUse) (string, string, int64, *promptGate) {
+	why, proof := d.agentInput(sess, windowID, use)
+	if why != "" {
+		return PromptNotSent, why, 0, nil
 	}
+	pty := proof.pty
 	clean := make([]string, len(pastes))
 	for i, paste := range pastes {
 		clean[i], _ = invisible.StripHidden(paste)
@@ -412,13 +395,8 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 	pastes = clean
 	gate := d.newPromptGate(sess, windowID)
 	held := ""
-	blocked := d.promptOnScreen(sess, windowID, pty)
 	ctx := withSubmitGuard(d.ctx, func() *verbError {
-		if !blocked && d.promptOnScreen(sess, windowID, pty) {
-			held = mailHeldDialog
-		} else if lost != nil {
-			held = lost()
-		}
+		held = d.mailProofLost(sess, windowID, proof)
 		if held == "" {
 			return nil
 		}
@@ -444,15 +422,6 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 		return PromptStalled, "The prompt was typed and Enter was sent, and the agent showed no sign of taking it within " + stall.String() + ". Look at the pane before sending it again: it may be in the input box, waiting for Enter.", at.UnixNano(), gate
 	}
 	return PromptSent, "", at.UnixNano(), gate
-}
-
-func (d *Daemon) promptOnScreen(sess *Session, windowID string, pty *PTY) bool {
-	w, ok := findWindowState(sess.GetState(), windowID)
-	if !ok {
-		return false
-	}
-	_, blocked := screenBlocked(pty, w.AgentHarness, d.agentMatcher.registry)
-	return blocked
 }
 
 type launchChoice struct {

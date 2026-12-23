@@ -151,6 +151,10 @@ func TestSelectorIsRefusedFromAHostedPane(t *testing.T) {
 // is refused in its own row, with nothing typed, and the pane at rest answers.
 func TestAskBySelectorRefusesABlockedPaneAndAsksTheRest(t *testing.T) {
 	f := newSelectFixture(t)
+	if _, _, err := f.api.ApplyAgentReport(f.apiCodex, AgentReport{State: AgentStateNone}); err != nil {
+		t.Fatal(err)
+	}
+	agentInPane(t, f.d, f.web, f.webShell, "aider", "while read -r line; do echo tuios_select_reply; done\n")
 	if _, _, err := f.web.ApplyAgentReport(f.webShell, AgentReport{State: AgentStateIdle, Harness: "aider"}); err != nil {
 		t.Fatal(err)
 	}

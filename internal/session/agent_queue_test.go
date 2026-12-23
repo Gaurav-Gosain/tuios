@@ -215,6 +215,7 @@ func TestQueueStampIsTheSubmitTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	agentInPane(t, d, sess, b, "claude", "printf '"+proofBox+"\\r\\n❯\\r\\n"+proofBox+"\\r\\n'\nfor n in 7 8; do read -r line; echo fast-$n; done\nsleep 30\n")
 	turned := make(chan struct{})
 	var workingAt int64
 	go func() {

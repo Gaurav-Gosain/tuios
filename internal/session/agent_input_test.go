@@ -1,0 +1,61 @@
+package session
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHookDoneWithoutVisibleBox(t *testing.T) {
+	p := newSmallClaude(t, 7, smallClaudeTop)
+	_, _, _ = p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"})
+	p.mail("ready")
+	eventually(t, "delivery after Stop in a short pane", 5*time.Second, func() bool {
+		return strings.Contains(p.received(), "│ ready") && strings.HasSuffix(p.received(), "\r")
+	})
+}
+
+func TestAgentInputHoldsDraft(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "draft")
+	id := s.GetState().Windows[0].ID
+	agentInPane(t, d, s, id, "claude", "stty raw -echo\nprintf '\\033[?2004h'\nsleep 60\n")
+	pty := s.GetPTY(ptyIDOfWindow(t, s, id))
+	_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"})
+	box := proofBox + "\r\n❯ half a sentence\r\n" + proofBox
+	paintPane(t, pty, box)
+	local, link := dialVerb(t, sp), dialLink(t, sp)
+	for _, tc := range []struct {
+		c    *verbConn
+		verb string
+	}{
+		{local, "ask-agent"},
+		{link, "ask-agent"},
+		{link, "send-text"},
+	} {
+		resp := callP(tc.c, t, tc.verb, map[string]any{"session": "draft", "window": id, "text": "question"})
+		if errCode(t, resp) != ErrVerbAgentBlocked || !strings.Contains(jsonParams(resp), "draft") {
+			t.Fatalf("%s: %v", tc.verb, resp)
+		}
+	}
+	raw := jsonParams(map[string]any{"session": "draft", "window": id, "text": "question", "submit": true})
+	if _, err := d.verbSendText(&connState{paneOnly: true}, []byte(raw)); err == nil || err.Code != ErrVerbAgentBlocked || !strings.Contains(err.Message, "draft") {
+		t.Fatalf("send-text from another pane: %v", err)
+	}
+	if status, _, _, _ := d.typePromptWhile(s, id, []string{"queued"}, nil, inputQueued); status != PromptNotSent {
+		t.Fatal("a queued prompt was typed over a draft")
+	}
+	if status, _, _ := d.typeFirstPrompt(s, id, "claude-code", "delegated"); status != PromptNotSent {
+		t.Fatal("a first prompt was typed over a draft")
+	}
+	paintPane(t, pty, strings.Replace(box, " half a sentence", "", 1))
+	pty.noteHumanKey([]byte("a"))
+	resp := callP(link, t, "ask-agent", map[string]any{"session": "draft", "window": id, "text": "question", "force": true})
+	if errCode(t, resp) != ErrVerbAgentBlocked || !strings.Contains(jsonParams(resp), "key") {
+		t.Fatalf("recent key: %v", resp)
+	}
+}
+
+func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
+	return d.agentInput(sess, window, inputMail)
+}
