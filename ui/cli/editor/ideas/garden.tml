@@ -1,0 +1,22 @@
+<tml version="1" title="My garden">
+  <col gap="1" pad="1 3">
+    <row>
+      <heading>My garden</heading>
+      <spacer/>
+      <text role="dim">Water two plants today</text>
+    </row>
+    <row gap="2">
+      <card border="true" title="Water left" role="info" w="fill">
+        <bar axis="false" h="10" x="plant" y="water" role="info" data='[{"plant":"Rose","water":70},{"plant":"Mint","water":20,"role":"error"},{"plant":"Fern","water":55},{"plant":"Basil","water":15,"role":"error"},{"plant":"Tulip","water":80}]'/>
+      </card>
+      <card border="true" title="To do today" role="success" w="fill">
+        <list items='["Water the mint", "Water the basil", "Cut the old roses"]'>
+          <text><c role="success">●</c> {item}</text>
+        </list>
+      </card>
+    </row>
+    <card border="true" title="Rain this week" role="series5">
+      <line axis="true" h="7" x="day" y="rain" role="series5" data='[{"day":"Mon","rain":2},{"day":"Tue","rain":0},{"day":"Wed","rain":5},{"day":"Thu","rain":9},{"day":"Fri","rain":4},{"day":"Sat","rain":1},{"day":"Sun","rain":3}]'/>
+    </card>
+  </col>
+</tml>

@@ -1,0 +1,597 @@
+package editor
+
+import (
+	"image"
+	"strings"
+
+	"tuios.dev/cell"
+
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
+)
+
+type geometry struct {
+	w, h           int
+	pad            int
+	top, hint      int
+	list, pane     cell.Rect
+	tiles          bool
+	tileCols, step int
+	cols           int
+}
+
+func layout(w, h int, trying bool) geometry {
+	g := geometry{w: w, h: h, pad: 2, top: 1, hint: h - 2, tileCols: 1, step: 1, cols: 3}
+	y, bottom := 3, h-3
+	if h < 30 || w < 90 {
+		g.pad, g.top, g.hint = 1, 0, h-1
+		y, bottom = 1, h-1
+		if h >= 24 {
+			y, bottom = 2, h-2
+		}
+	}
+	listW := 18
+	g.tiles = w >= 120 && bottom-y >= 39
+	if g.tiles {
+		listW, g.tileCols = 37, 2
+	} else if n := bottom - y - 2; n >= len(parts)*2+1 {
+		g.step, listW = 2, 20
+	}
+	if trying || w < 60 {
+		listW = 0
+	}
+	g.list = cell.Rect{X: g.pad, Y: y, W: listW, H: bottom - y}
+	x := g.pad
+	if listW > 0 {
+		x += listW + g.pad
+	}
+	g.pane = cell.Rect{X: x, Y: y, W: max(w-g.pad-x, 0), H: bottom - y}
+	return g
+}
+
+// Draw draws the editor on the whole frame.
+func (e *Editor) Draw(f *ui.Frame) {
+	h := night
+	switch e.theme {
+	case ThemeDay:
+		h = day
+	case ThemeOwn:
+		h = ownHues(f.Theme)
+	case "":
+		if !f.Theme.Dark() {
+			h = day
+			e.theme = ThemeDay
+		}
+	}
+	p := &e.p
+	p.begin(f, h)
+	e.targets, e.bar = e.targets[:0], e.bar[:0]
+	p.fill(f.Rect())
+	if f.Buf.W < 40 || f.Buf.H < 12 {
+		p.center(0, f.Buf.H/2, f.Buf.W, "Make this window bigger", h.ink, true)
+		return
+	}
+	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying)
+	if e.mode == starting {
+		e.drawStart()
+		return
+	}
+	e.drawTop()
+	if e.geo.list.W > 0 {
+		e.drawList()
+	}
+	e.drawCanvas()
+	e.drawHints()
+	if e.drag != nil {
+		e.drawDrag()
+	} else if e.mode == building {
+		e.drawSelection()
+	}
+	if e.menu != nil {
+		e.drawMenu()
+	}
+	if d, ok := e.wait(); ok {
+		f.Wake(f.Now.Add(d))
+	}
+}
+
+func (e *Editor) hit(r cell.Rect, id string, tile int, do func()) {
+	e.targets = append(e.targets, target{r: r, id: id, do: do, tile: tile})
+}
+
+func (e *Editor) drawTop() {
+	p, g, h := &e.p, e.geo, e.p.h
+	x := g.pad + 2
+	right := g.w - g.pad
+	if e.opt.Make != nil {
+		label := "  Make my app  "
+		if g.w < 100 {
+			label = " Make my app "
+		}
+		right -= len(label) + 2
+		p.pill(right, g.top, label, h.coral, h.on)
+		e.hit(cell.Rect{X: right, Y: g.top, W: len(label) + 2, H: 1}, "make", -1, e.make)
+	}
+	mid := max(g.w/2-9, x+16)
+	room := mid - x - 9
+	x += p.text(x, g.top, cut(e.title(), room), h.ink, true) + 2
+	if e.saved {
+		p.text(x, g.top, "saved", h.dim, false)
+	}
+	x = mid
+	for i, name := range []string{" Build ", " Try it "} {
+		on := (i == 1) == (e.mode == trying)
+		w := len(name) + 2
+		if on {
+			p.pill(x, g.top, name, h.ink, h.bg)
+		} else {
+			p.text(x+1, g.top, name, h.dim, false)
+		}
+		e.hit(cell.Rect{X: x, Y: g.top, W: w, H: 1}, "mode", -1, func() { e.try(i == 1) })
+		x += w + 1
+	}
+}
+
+func (e *Editor) drawList() {
+	p, g, h := &e.p, e.geo, e.p.h
+	edge := h.line
+	if e.focus == onList && e.drag == nil {
+		edge = h.ink
+	}
+	title := "Drag something in"
+	if g.list.W < 24 {
+		title = "Drag it in"
+	}
+	p.box(g.list, edge, title, h.ink, solidLine)
+	for i, t := range parts {
+		hot := e.hot == i && e.drag == nil || e.drag != nil && e.drag.tile == i || e.focus == onList && e.listAt == i && e.drag == nil
+		if g.tiles {
+			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 2 + (i/2)*7, W: 16, H: 7}
+			p.tile(r, t.name, hot)
+			e.hit(r, "tile", i, nil)
+			continue
+		}
+		y := g.list.Y + 1 + i*g.step
+		if g.step == 2 {
+			y++
+		}
+		if y >= g.list.Y+g.list.H-1 {
+			break
+		}
+		ink, bold := h.ink, false
+		if hot {
+			ink, bold = h.green, true
+			p.text(g.list.X+1, y, "›", h.green, true)
+		}
+		p.text(g.list.X+3, y, t.mini, []token.RGB{h.coral, h.yellow, h.green, h.pink, h.blue}[i%5], true)
+		p.text(g.list.X+6, y, t.name, ink, bold)
+		e.hit(cell.Rect{X: g.list.X + 1, Y: y, W: g.list.W - 2, H: g.step}, "tile", i, nil)
+	}
+}
+
+func (e *Editor) drawCanvas() {
+	p, g, h := &e.p, e.geo, e.p.h
+	r := g.pane
+	edge := h.line
+	if e.mode == trying {
+		edge = h.green
+	}
+	p.box(r, edge, "Your app", h.ink, solidLine)
+	e.canvas = cell.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
+	if e.canvas.W < 1 || e.canvas.H < 1 {
+		return
+	}
+	src := e.render(e.canvas.W, e.canvas.H)
+	if src == nil {
+		return
+	}
+	src.TouchAll()
+	src.Blit(p.f.Buf, e.canvas.X, e.canvas.Y, cell.Rect{W: src.W, H: src.H})
+	if e.mode == building && e.drag == nil && len(e.sc.units) == 0 {
+		y := e.canvas.Y + e.canvas.H/2 - 1
+		p.center(e.canvas.X, y, e.canvas.W, "Drag something here to start", h.ink, true)
+		p.center(e.canvas.X, y+1, e.canvas.W, "A number, some bars, a list. You can move it later.", h.dim, false)
+	}
+}
+
+func (e *Editor) onScreen(r image.Rectangle) cell.Rect {
+	return cell.Rect{X: r.Min.X + e.canvas.X, Y: r.Min.Y + e.canvas.Y, W: r.Dx(), H: r.Dy()}
+}
+
+func (e *Editor) recolorCells(r cell.Rect, fn func(x, y int, c cell.Cell) (rune, token.RGB, bool)) {
+	b := e.p.f.Buf
+	r = r.Intersect(e.p.f.Rect())
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			c := b.At(x, y)
+			if to, ink, ok := fn(x, y, c); ok {
+				if to != 0 {
+					c.Rune, c.Width, c.Flags = uint32(to), 1, 0
+				}
+				c.Style = e.p.pen(ink, e.p.h.bg, 0)
+				b.Set(x, y, c)
+			}
+		}
+	}
+}
+
+func (e *Editor) drawSelection() {
+	if e.sel == "" || e.sc == nil {
+		return
+	}
+	u, ok := e.sc.unit(e.sel)
+	if !ok || u.r.Empty() {
+		return
+	}
+	p, h := &e.p, e.p.h
+	r := e.onScreen(u.r)
+	x1, y1 := r.X+r.W-1, r.Y+r.H-1
+	if u.framed && r.W > 2 && r.H > 2 {
+		e.recolorCells(r, func(x, y int, c cell.Cell) (rune, token.RGB, bool) {
+			if x != r.X && x != x1 && y != r.Y && y != y1 {
+				return 0, h.coral, false
+			}
+			if (x == r.X || x == x1) && (y == r.Y || y == y1) {
+				return p.dot(), h.coral, true
+			}
+			return 0, h.coral, strings.ContainsRune("─│-|", rune(c.Rune))
+		})
+	} else {
+		for y := r.Y; y <= y1; y++ {
+			mark := '│'
+			if y == r.Y || y == y1 {
+				mark = p.dot()
+			}
+			p.set(max(r.X-1, e.geo.pane.X+1), y, mark, h.coral)
+			p.set(min(x1+1, e.geo.pane.X+e.geo.pane.W-2), y, mark, h.coral)
+		}
+	}
+	e.drawBar(u, r)
+}
+
+func (e *Editor) drawBar(u unit, r cell.Rect) {
+	p, h, g := &e.p, e.p.h, e.geo
+	n := e.doc.Root().At(u.in)
+	if n == nil {
+		return
+	}
+	looks := looksOf(n)
+	name := " " + word(n.Type) + " "
+	if n.Type == "stat" && n.AttrString("big") != "true" {
+		name = " Small number "
+	}
+	if looks != nil {
+		name += "▾ "
+	}
+	dots := colorable(e.doc.Root().At(u.ptr))
+	w := ui.Width(name) + 2 + 2 + len("Copy   Remove")
+	if dots {
+		w += 2 * len(swatchRoles)
+	}
+	left, right := g.pane.X+2, g.pane.X+g.pane.W-2
+	x := min(max(r.X+(r.W-w)/2, left), right-w)
+	y := r.Y - 1
+	if y <= g.pane.Y {
+		if y = r.Y + r.H; y >= g.pane.Y+g.pane.H-1 {
+			y = g.pane.Y + 1
+		}
+	}
+	x = max(x, left)
+	p.fill(cell.Rect{X: x - 1, Y: y, W: w + 2, H: 1})
+	add := func(at, width int, id string, do func()) {
+		t := target{r: cell.Rect{X: at, Y: y, W: width, H: 1}, id: id, do: do, tile: -1}
+		e.targets = append(e.targets, t)
+		e.bar = append(e.bar, t)
+	}
+	on := func(k int) bool { return e.focus == onBar && e.barAt == k }
+	bg := h.ink
+	if on(0) {
+		bg = h.green
+	}
+	k := p.pill(x, y, name, bg, h.bg)
+	at := x
+	add(x, k, "looks", func() { e.openLooks(u.in, looks, at, y+1) })
+	x += k + 1
+	if dots {
+		for i, c := range h.swatches() {
+			mark := p.dot()
+			if on(len(e.bar)) {
+				p.over(x-1, y, "‹", h.ink, h.bg, true)
+				p.over(x+1, y, "›", h.ink, h.bg, true)
+			}
+			p.set(x, y, mark, c)
+			role := swatchRoles[i]
+			add(x, 2, "color", func() { e.changed(recolor(e.doc, u.ptr, u.in, role)) })
+			x += 2
+		}
+	}
+	x++
+	for _, b := range []struct {
+		name string
+		do   func()
+	}{{"Copy", e.copy}, {"Remove", e.remove}} {
+		ink, bold := h.dim, false
+		if on(len(e.bar)) {
+			ink, bold = h.ink, true
+		}
+		p.text(x, y, b.name, ink, bold)
+		add(x, len(b.name), b.name, b.do)
+		x += len(b.name) + 3
+	}
+}
+
+func (e *Editor) openLooks(in string, looks []looks, x, y int) {
+	if looks == nil {
+		return
+	}
+	n := e.doc.Root().At(in)
+	m := &menu{x: x, y: y}
+	for i, l := range looks {
+		if l.name == word(n.Type) {
+			m.at = i
+		}
+		m.items = append(m.items, menuItem{mini: miniOf(l.name), name: l.name, do: func() { e.changed(turnInto(e.doc, in, l)) }})
+	}
+	e.menu = m
+}
+
+func miniOf(name string) string {
+	switch name {
+	case "Lines":
+		return "╱╲"
+	case "Hills":
+		return "▂▅"
+	case "Title":
+		return "T"
+	}
+	for _, p := range parts {
+		if p.name == name {
+			return p.mini
+		}
+	}
+	return ""
+}
+
+func (e *Editor) drawMenu() {
+	p, h, m := &e.p, e.p.h, e.menu
+	w := 0
+	icons := false
+	for _, it := range m.items {
+		w = max(w, ui.Width(it.name))
+		icons = icons || it.mini != ""
+	}
+	w += 6
+	if icons {
+		w += 3
+	}
+	r := cell.Rect{X: m.x, Y: m.y, W: w, H: len(m.items) + 2}
+	r.X = max(min(r.X, e.geo.w-r.W-1), 0)
+	r.Y = max(min(r.Y, e.geo.h-r.H-1), 0)
+	p.fill(r)
+	p.box(r, h.ink, "", h.ink, solidLine)
+	for i, it := range m.items {
+		y := r.Y + 1 + i
+		ink, bold := h.ink, false
+		if i == m.at {
+			ink, bold = h.green, true
+			p.text(r.X+1, y, "›", h.green, true)
+		}
+		x := r.X + 3
+		if icons {
+			p.text(x, y, it.mini, h.yellow, true)
+			x += 3
+		}
+		p.text(x, y, it.name, ink, bold)
+		row := cell.Rect{X: r.X, Y: y, W: r.W, H: 1}
+		e.hit(row, "menu", -1, it.do)
+	}
+}
+
+func (e *Editor) drawDrag() {
+	p, h, d := &e.p, e.p.h, e.drag
+	if d.ptr != "" {
+		if u, ok := e.sc.unit(d.ptr); ok {
+			e.recolorCells(e.onScreen(u.r), func(_, _ int, c cell.Cell) (rune, token.RGB, bool) {
+				return 0, h.line, c.Width > 0
+			})
+		}
+	}
+	draws := d.ok && !(d.ptr != "" && e.stays(d.ptr, d.slot))
+	if draws && d.slot.box {
+		r := e.onScreen(d.slot.line)
+		p.fill(r)
+		p.box(r, h.blue, "", h.blue, dashLine)
+		msg := "Let go to put it here"
+		if d.keys {
+			msg = "Press Enter to put it here"
+		} else if d.stick {
+			msg = "Click to put it here"
+		}
+		x := r.X + 12
+		if r.W < 60 {
+			x = r.X + 3
+		}
+		if r.H >= 3 {
+			p.text(x, r.Y+r.H/2, cut(msg, r.W-4), h.blue, true)
+		}
+	}
+	if !d.keys {
+		e.drawGhost(d)
+	}
+	if draws && !d.slot.box {
+		e.drawLine(d.slot.line)
+	}
+}
+
+func (e *Editor) drawGhost(d *drag) {
+	p, h := &e.p, e.p.h
+	if !e.geo.tiles {
+		w := ui.Width(d.name) + 4
+		x := min(max(d.x+1, 0), e.geo.w-w)
+		y := min(d.y+1, e.geo.h-1)
+		p.pill(x, y, " "+d.name+" ", h.green, h.on)
+		return
+	}
+	r := cell.Rect{X: d.x - 15, Y: d.y - 5, W: 18, H: 7}
+	r.X = min(max(r.X, 0), e.geo.w-r.W)
+	r.Y = min(max(r.Y, 0), e.geo.h-r.H)
+	p.tile(r, d.name, true)
+}
+
+func (e *Editor) drawLine(l image.Rectangle) {
+	p, h := &e.p, e.p.h
+	r := e.onScreen(l)
+	pane := e.geo.pane
+	r.X = min(max(r.X, pane.X+1), pane.X+pane.W-2)
+	r.Y = min(max(r.Y, pane.Y+1), pane.Y+pane.H-2)
+	r.W = min(r.W, pane.X+pane.W-1-r.X)
+	r.H = min(r.H, pane.Y+pane.H-1-r.Y)
+	mark := '━'
+	if l.Dx() == 1 {
+		mark = '┃'
+	}
+	if p.plain {
+		mark = '#'
+	}
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			p.set(x, y, mark, h.blue)
+		}
+	}
+	p.set(r.X, r.Y, p.dot(), h.blue)
+	p.set(r.X+r.W-1, r.Y+r.H-1, p.dot(), h.blue)
+}
+
+func (e *Editor) drawHints() {
+	p, g, h := &e.p, e.geo, e.p.h
+	x := g.pad + 2
+	if e.note != "" {
+		ink := h.ink
+		if e.bad {
+			ink = h.coral
+		}
+		p.text(x, g.hint, cut(e.note, g.w-x-2), ink, true)
+		return
+	}
+	var keys []string
+	switch {
+	case e.mode == trying:
+		keys = []string{"F5", "to go back and build"}
+	case e.drag != nil && e.drag.keys:
+		keys = []string{"Arrows", "to choose a place", "Enter", "to put it there", "Esc", "to stop"}
+	case e.drag != nil && e.drag.stick:
+		keys = []string{"Click", "to put it there", "Esc", "to stop"}
+	case e.drag != nil:
+		keys = []string{"Let go", "to put it there", "Esc", "to stop"}
+	case e.menu != nil:
+		keys = []string{"Click", "to choose", "Esc", "to close"}
+	case e.focus == onList:
+		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
+	case e.focus == onBar:
+		keys = []string{"Arrows", "to look", "Enter", "to use it", "Esc", "to go back"}
+	default:
+		keys = []string{"Drag", "to move", "Click", "to change", "Right click", "for more", "Ctrl+Z", "to undo", "F5", "to try it", "Tab", "for the keyboard", "F2", "for day or night", "Ctrl+C", "to leave"}
+	}
+	e.keys(keys, x, g.hint)
+}
+
+func (e *Editor) keys(keys []string, x, y int) {
+	p, h := &e.p, e.p.h
+	gap := 4
+	if e.geo.w < 100 {
+		gap = 2
+	}
+	for i := 0; i+1 < len(keys); i += 2 {
+		if x+ui.Width(keys[i])+1+ui.Width(keys[i+1]) > e.geo.w-1 {
+			return
+		}
+		x += p.text(x, y, keys[i], h.ink, true) + 1
+		x += p.text(x, y, keys[i+1], h.dim, false) + gap
+	}
+}
+
+func (e *Editor) drawStart() {
+	p, h, w, height := &e.p, e.p.h, e.geo.w, e.geo.h
+	cardW, cardH, gapX, gapY := 42, 13, 4, 1
+	big := w >= 142 && height >= 42
+	y := 1
+	if big {
+		if height >= 46 {
+			p.tilly((w-14)/2, 2)
+			y = 9
+		}
+	} else {
+		cardW, gapX = min((w-6)/3, 42), 1
+		cardH = min((height-7)/2, 13)
+		gapY = 0
+		if w < 74 {
+			e.geo.cols = 2
+			cardW = (w - 4) / 2
+			cardH = (height - 7) / 3
+		}
+	}
+	p.center(0, y, w, "What do you want to make?", h.ink, true)
+	p.center(0, y+1, w, cut("Pick one and change it, or start with an empty page.", w-2), h.dim, false)
+	cols := e.geo.cols
+	y += 3
+	if big && height >= 46 {
+		y++
+	}
+	x0 := (w - cols*cardW - (cols-1)*gapX) / 2
+	for i, it := range ideas {
+		r := cell.Rect{X: x0 + (i%cols)*(cardW+gapX), Y: y + (i/cols)*(cardH+gapY), W: cardW, H: cardH}
+		c := []token.RGB{h.yellow, h.blue, h.coral, h.pink, h.green, h.line}[i]
+		p.box(r, c, it.name, h.ink, solidLine)
+		if i == e.idea {
+			p.box(r, h.ink, it.name, h.ink, solidLine)
+			for _, k := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y}, {r.X, r.Y + r.H - 1}, {r.X + r.W - 1, r.Y + r.H - 1}} {
+				p.set(k[0], k[1], p.dot(), h.ink)
+			}
+		}
+		if cardW == 42 && cardH == 13 {
+			p.ideaPicture(it.name, r)
+		} else if cardH >= 6 && cardW >= 16 {
+			p.smallIdea(i, r.X+(r.W-12)/2, r.Y+1+max(cardH-8, 0)/2)
+		}
+		about := it.about
+		if cardW < 32 {
+			about = it.short
+		}
+		if cardH >= 7 {
+			p.text(r.X+3, r.Y+cardH-2, cut(about, cardW-4), h.dim, false)
+		} else if cardH < 6 {
+			p.text(r.X+3, r.Y+1, cut(about, cardW-4), h.dim, false)
+		}
+		e.hit(r, "idea", i, func() { e.start(i) })
+	}
+	x := e.geo.pad + 2
+	if e.note != "" {
+		p.text(x, e.geo.hint, cut(e.note, w-x-2), h.coral, true)
+		return
+	}
+	e.keys([]string{"Click", "to pick", "Arrows", "to look around", "Enter", "to start", "F2", "for day or night", "Ctrl+C", "to leave"}, x, e.geo.hint)
+}
+
+func (p *paint) smallIdea(i, x, y int) {
+	switch i {
+	case 0:
+		p.picture("Bars", x, y)
+	case 1:
+		p.picture("List", x, y)
+	case 2:
+		p.picture("Ring", x, y)
+	case 3:
+		p.picture("Button", x, y)
+	case 4:
+		a := newArt(12, 4)
+		a.rect(5, 4, 1, 4, p.h.green)
+		a.rect(4, 6, 1, 1, p.h.green)
+		a.sprite(3, 0, []string{"..f..", ".fff.", "ffwff", ".fff."}, map[byte]token.RGB{'f': p.h.pink, 'w': {R: 255, G: 255, B: 255}})
+		a.draw(p, x, y)
+	default:
+		a := newArt(12, 4)
+		a.rect(3, 3, 6, 2, p.h.dim)
+		a.rect(5, 1, 2, 6, p.h.dim)
+		a.draw(p, x, y)
+	}
+}

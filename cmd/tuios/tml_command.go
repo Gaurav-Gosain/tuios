@@ -45,7 +45,7 @@ the surface, so it stays when you detach.
 A document is TML text (an XML subset) or TML JSON. Run tuios tml validate to
 check one, and tuios tml render to see it as text before you show it.`,
 	}
-	cmd.AddCommand(newTMLRunCommand(), newTMLShowCommand(), newTMLCloseCommand(), newTMLValidateCommand(), newTMLRenderCommand(),
+	cmd.AddCommand(newTMLRunCommand(), newTMLEditCommand(), newTMLShowCommand(), newTMLCloseCommand(), newTMLValidateCommand(), newTMLRenderCommand(),
 		newTMLPatchCommand(), newTMLReplaceCommand(), newTMLGetCommand(), newTMLListCommand())
 	return cmd
 }

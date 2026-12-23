@@ -1,0 +1,33 @@
+<tml version="1" title="Quiz night">
+  <state>{"answer": ""}</state>
+  <col gap="1" pad="1 3">
+    <row>
+      <heading>Quiz night</heading>
+      <spacer/>
+      <text role="dim">Question 1 of 5</text>
+    </row>
+    <card border="true" title="Question" role="series5">
+      <col gap="1" pad="1 0">
+        <heading>Which planet has the most moons?</heading>
+        <row gap="2">
+          <button on-press="set('state.answer', 'Mars')">Mars</button>
+          <button on-press="set('state.answer', 'Saturn')">Saturn</button>
+          <button on-press="set('state.answer', 'Venus')">Venus</button>
+          <button on-press="set('state.answer', 'Earth')">Earth</button>
+        </row>
+        <text role="{state.answer == 'Saturn' ? 'success' : 'error'}">{state.answer == '' ? 'Pick an answer' : state.answer == 'Saturn' ? 'Yes! Saturn has the most.' : 'Not this one. Try again.'}</text>
+      </col>
+    </card>
+    <row gap="2">
+      <card border="true" title="Scores" role="info" w="fill">
+        <bar axis="false" h="9" x="team" y="points" role="info" data='[{"team":"Owls","points":9},{"team":"Foxes","points":12},{"team":"Bears","points":7},{"team":"Frogs","points":10}]'/>
+      </card>
+      <card border="true" title="Teams" role="success" w="fill">
+        <table rows='[{"team":"Foxes","players":4},{"team":"Frogs","players":3},{"team":"Owls","players":5},{"team":"Bears","players":4}]'>
+          <column field="team" title="Team" w="fill"/>
+          <column field="players" title="Players" align="right"/>
+        </table>
+      </card>
+    </row>
+  </col>
+</tml>

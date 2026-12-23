@@ -1,0 +1,33 @@
+<tml version="1" title="My day">
+  <col gap="1" pad="1 3">
+    <row>
+      <heading>Hello! Here is your day</heading>
+      <spacer/>
+      <text role="dim">Wednesday</text>
+    </row>
+    <grid cols="3" gap="2">
+      <card border="true" title="Sunny" role="warning">
+        <stat big="true" label="degrees outside" value="24" role="warning"/>
+      </card>
+      <card border="true" title="Next: lunch with Sam" role="info">
+        <stat big="true" label="at the corner cafe" value="12:30" role="info"/>
+      </card>
+      <card border="true" title="Steps" role="success">
+        <stat big="true" label="of 8,000" value="5,210" role="success"/>
+      </card>
+    </grid>
+    <row gap="2">
+      <card border="true" title="To do" role="series5" w="fill">
+        <col>
+          <checkbox name="plants" label="Water plants" value="true"/>
+          <checkbox name="mum" label="Call mum" value="true"/>
+          <checkbox name="milk" label="Buy milk"/>
+          <checkbox name="book" label="Read 10 pages"/>
+        </col>
+      </card>
+      <card border="true" title="Sleep this week" role="info" w="fill">
+        <bar axis="false" h="9" x="day" y="hours" role="info" data='[{"day":"Mon","hours":7},{"day":"Tue","hours":6},{"day":"Wed","hours":8},{"day":"Thu","hours":7},{"day":"Fri","hours":5},{"day":"Sat","hours":9},{"day":"Sun","hours":8}]'/>
+      </card>
+    </row>
+  </col>
+</tml>

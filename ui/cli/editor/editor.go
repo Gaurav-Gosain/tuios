@@ -1,0 +1,825 @@
+// Package editor is a visual editor for TML apps. A person drags parts onto
+// a canvas that draws the real app, and the TML file changes with each step.
+//
+// The package draws into a ui.Frame and takes ui.Event values, so it runs on
+// any host: a terminal, a pane or a web page. It opens no files and runs no
+// commands. The host does that through Options.
+package editor
+
+import (
+	"embed"
+	"image"
+	"strings"
+	"time"
+
+	"tuios.dev/cell"
+	"tuios.dev/loom"
+	"tuios.dev/tml"
+	"tuios.dev/tml/edit"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
+)
+
+// Options set up an Editor.
+type Options struct {
+	// Source is the document to open, as TML text. With no source the editor
+	// starts with the page of ideas.
+	Source []byte
+	// Save writes the document after each change. title is the name of the
+	// app, for a host that has no file name yet. Nil saves nothing.
+	Save func(title string, src []byte) error
+	// Make turns the document into an app and returns a line that says where
+	// it is. The editor shows the button only when Make is set. It runs on
+	// its own goroutine, and Wake must be set with it.
+	Make func(title string, src []byte) (string, error)
+	// Wake asks the host to call Update with an empty event soon. It must be
+	// safe to call from any goroutine.
+	Wake func()
+	// Theme is ThemeNight, ThemeDay or ThemeOwn. Empty takes night or day
+	// from the background of the terminal.
+	Theme string
+}
+
+type mode uint8
+
+const (
+	starting mode = iota
+	building
+	trying
+)
+
+type focus uint8
+
+const (
+	onCanvas focus = iota
+	onList
+	onBar
+)
+
+type pressed struct {
+	x, y  int
+	tile  int
+	ptr   string
+	cycle bool
+}
+
+type drag struct {
+	tile  int
+	ptr   string
+	name  string
+	x, y  int
+	keys  bool
+	stick bool
+	at    int
+	slots []slot
+	slot  slot
+	ok    bool
+}
+
+type menuItem struct {
+	mini, name string
+	do         func()
+}
+
+type menu struct {
+	x, y  int
+	at    int
+	items []menuItem
+}
+
+type target struct {
+	r    cell.Rect
+	id   string
+	do   func()
+	tile int
+}
+
+// Editor is the editor. It is not safe for concurrent use.
+type Editor struct {
+	opt   Options
+	theme string
+	mode  mode
+	focus focus
+
+	doc    *edit.Doc
+	surf   *loom.Surface
+	limits tml.Limits
+	pal    *loom.Palette
+	palFor paletteKey
+	sc     *scene
+	stale  bool
+	canvas cell.Rect
+
+	idea   int
+	listAt int
+	barAt  int
+	sel    string
+	press  *pressed
+	drag   *drag
+	menu   *menu
+	hot    int
+	geo    geometry
+
+	p       paint
+	targets []target
+	bar     []target
+	note    string
+	bad     bool
+	saved   bool
+	quit    bool
+	making  bool
+	made    chan string
+	failed  chan error
+}
+
+type paletteKey struct {
+	h     hues
+	depth token.Depth
+}
+
+// New makes an editor. It returns an error when the source is not a valid
+// TML text document.
+func New(o Options) (*Editor, error) {
+	e := &Editor{opt: o, theme: o.Theme, limits: tml.PersonLimits(), hot: -1, made: make(chan string, 1), failed: make(chan error, 1)}
+	if o.Source != nil {
+		if err := e.load(o.Source); err != nil {
+			return nil, err
+		}
+		e.saved = true
+	}
+	return e, nil
+}
+
+func (e *Editor) load(src []byte) error {
+	d, err := edit.Open(src)
+	if err != nil {
+		return err
+	}
+	e.doc, e.mode, e.sel, e.surf = d, building, "", nil
+	e.focus = onCanvas
+	return nil
+}
+
+// Source returns the document, or nil on the page of ideas.
+func (e *Editor) Source() []byte {
+	if e.doc == nil {
+		return nil
+	}
+	return e.doc.Source()
+}
+
+// Done reports whether the person asked to leave.
+func (e *Editor) Done() bool { return e.quit }
+
+//go:embed ideas/*.tml
+var ideaFiles embed.FS
+
+type idea struct{ name, about, short, file string }
+
+var ideas = []idea{
+	{"My shop", "Sales today at a glance", "Sales today", "shop"},
+	{"My day", "Tasks, weather and time", "Tasks and weather", "day"},
+	{"My computer", "See what makes it slow", "What is slow", "computer"},
+	{"Quiz night", "Questions and scores", "With scores", "quiz"},
+	{"My garden", "What needs water", "What needs water", "garden"},
+	{"Empty page", "Start from nothing", "Start from nothing", "empty"},
+}
+
+func (e *Editor) start(i int) {
+	src, err := ideaFiles.ReadFile("ideas/" + ideas[i].file + ".tml")
+	if err == nil {
+		err = e.load(src)
+	}
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	e.save()
+}
+
+func (e *Editor) title() string {
+	if t := e.doc.Root().AttrString("title"); t != "" {
+		return t
+	}
+	return "My app"
+}
+
+func (e *Editor) fail(err error) {
+	msg := err.Error()
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = msg[:i]
+	}
+	e.note, e.bad = msg, true
+}
+
+func (e *Editor) save() {
+	e.note, e.bad = "", false
+	if e.opt.Save == nil {
+		return
+	}
+	if err := e.opt.Save(e.title(), e.doc.Source()); err != nil {
+		e.saved = false
+		e.fail(err)
+		return
+	}
+	e.saved = true
+}
+
+func (e *Editor) changed(err error) {
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	e.refresh()
+	e.save()
+}
+
+func (e *Editor) refresh() {
+	if e.surf != nil {
+		if err := e.surf.Replace(e.doc.Root(), false); err != nil {
+			e.surf = nil
+		}
+	}
+	e.stale = true
+	if e.doc.Root().At(e.sel) == nil {
+		e.sel = ""
+	}
+}
+
+// Update takes one event of the person.
+func (e *Editor) Update(ev ui.Event) ui.Action {
+	select {
+	case s := <-e.made:
+		e.making, e.note, e.bad = false, s, false
+	case err := <-e.failed:
+		e.making = false
+		e.fail(err)
+	default:
+	}
+	switch ev.Kind {
+	case ui.KeyEvent:
+		e.key(ev)
+	case ui.MouseEvent:
+		e.mouse(ev.Mouse)
+	case ui.PasteEvent:
+		if e.mode == trying {
+			_, _ = e.surf.Paste(ev.Text)
+		}
+	default:
+		return ui.Action{}
+	}
+	return ui.Action{Kind: ui.Handled}
+}
+
+func (e *Editor) key(ev ui.Event) {
+	if ev.Is("ctrl+c", "ctrl+q") {
+		e.quit = true
+		return
+	}
+	if ev.Is("f2") {
+		e.nextTheme()
+		return
+	}
+	switch e.mode {
+	case starting:
+		e.startKey(ev)
+	case trying:
+		if ev.Is("f5") {
+			e.try(false)
+			return
+		}
+		res, err := e.surf.Key(ev.Key)
+		if err == nil && ev.Is("esc") && !res.View && len(res.Changed) == 0 && len(res.Effects) == 0 {
+			e.try(false)
+		}
+	case building:
+		e.buildKey(ev)
+	}
+}
+
+func (e *Editor) nextTheme() {
+	switch e.theme {
+	case ThemeNight:
+		e.theme = ThemeDay
+	case ThemeDay:
+		e.theme = ThemeOwn
+	default:
+		e.theme = ThemeNight
+	}
+}
+
+func (e *Editor) startKey(ev ui.Event) {
+	n := len(ideas)
+	switch {
+	case ev.Is("right", "l", "tab"):
+		e.idea = (e.idea + 1) % n
+	case ev.Is("left", "h", "shift+tab"):
+		e.idea = (e.idea + n - 1) % n
+	case ev.Is("down", "j"):
+		e.idea = min(e.idea+e.geo.cols, n-1)
+	case ev.Is("up", "k"):
+		e.idea = max(e.idea-e.geo.cols, 0)
+	case ev.Is("enter", "space"):
+		e.start(e.idea)
+	}
+}
+
+func (e *Editor) try(on bool) {
+	e.mode, e.menu, e.drag, e.press = building, nil, nil, nil
+	if on {
+		e.mode = trying
+	}
+	e.surf = nil
+	e.note = ""
+}
+
+func (e *Editor) buildKey(ev ui.Event) {
+	switch {
+	case e.menu != nil:
+		e.menuKey(ev)
+		return
+	case e.drag != nil:
+		e.carryKey(ev)
+		return
+	case ev.Is("f5"):
+		e.try(true)
+		return
+	case ev.Is("ctrl+z", "u"):
+		e.undo()
+		return
+	case ev.Is("ctrl+y", "ctrl+shift+z", "ctrl+r"):
+		if e.doc.Redo() {
+			e.refresh()
+			e.save()
+		}
+		return
+	case ev.Is("tab", "shift+tab"):
+		if e.focus == onList {
+			e.focus = onCanvas
+		} else {
+			e.focus = onList
+		}
+		return
+	case ev.Is("a", "+"):
+		e.focus = onList
+		return
+	}
+	switch e.focus {
+	case onList:
+		e.listKey(ev)
+	case onBar:
+		e.barKey(ev)
+	default:
+		e.canvasKey(ev)
+	}
+}
+
+func (e *Editor) undo() {
+	if e.doc.Undo() {
+		e.refresh()
+		e.save()
+		return
+	}
+	e.note, e.bad = "Nothing to undo", false
+}
+
+func (e *Editor) listKey(ev ui.Event) {
+	n, cols := len(parts), e.geo.tileCols
+	switch {
+	case ev.Is("down", "j"):
+		e.listAt = min(e.listAt+cols, n-1)
+	case ev.Is("up", "k"):
+		e.listAt = max(e.listAt-cols, 0)
+	case ev.Is("right", "l"):
+		if cols == 1 || e.listAt%cols == cols-1 {
+			e.focus = onCanvas
+			return
+		}
+		e.listAt = min(e.listAt+1, n-1)
+	case ev.Is("left", "h"):
+		e.listAt = max(e.listAt-1, 0)
+	case ev.Is("enter", "space"):
+		e.carry(e.listAt, "")
+	case ev.Is("esc"):
+		e.focus = onCanvas
+	}
+}
+
+func (e *Editor) canvasKey(ev ui.Event) {
+	dirs := map[string][2]int{"left": {-1, 0}, "right": {1, 0}, "up": {0, -1}, "down": {0, 1}, "h": {-1, 0}, "l": {1, 0}, "k": {0, -1}, "j": {0, 1}}
+	if d, ok := dirs[ev.Key]; ok && e.sc != nil {
+		if to, ok := e.sc.next(e.sel, d[0], d[1]); ok {
+			e.sel = to
+		} else if d[0] < 0 {
+			e.focus = onList
+		}
+		return
+	}
+	if ev.Is("esc") {
+		if e.sel != "" && e.sc != nil {
+			e.sel = e.sc.outer(e.sel)
+		}
+		return
+	}
+	if e.sel == "" {
+		return
+	}
+	switch {
+	case ev.Is("enter"):
+		e.focus, e.barAt = onBar, 0
+	case ev.Is("space", "m"):
+		e.carry(-1, e.sel)
+	case ev.Is("delete", "backspace", "x"):
+		e.remove()
+	case ev.Is("ctrl+d", "c"):
+		e.copy()
+	}
+}
+
+func (e *Editor) barKey(ev ui.Event) {
+	n := len(e.bar)
+	switch {
+	case n == 0 || ev.Is("esc", "up"):
+		e.focus = onCanvas
+	case ev.Is("right", "l", "tab"):
+		e.barAt = (e.barAt + 1) % n
+	case ev.Is("left", "h", "shift+tab"):
+		e.barAt = (e.barAt + n - 1) % n
+	case ev.Is("enter", "space", "down"):
+		e.bar[min(e.barAt, n-1)].do()
+	}
+}
+
+func (e *Editor) menuKey(ev ui.Event) {
+	n := len(e.menu.items)
+	switch {
+	case ev.Is("esc"):
+		e.menu = nil
+	case ev.Is("down", "j", "tab"):
+		e.menu.at = (e.menu.at + 1) % n
+	case ev.Is("up", "k", "shift+tab"):
+		e.menu.at = (e.menu.at + n - 1) % n
+	case ev.Is("enter", "space"):
+		do := e.menu.items[max(e.menu.at, 0)].do
+		e.menu = nil
+		do()
+	}
+}
+
+func (e *Editor) carry(tile int, ptr string) {
+	if e.sc == nil {
+		return
+	}
+	d := &drag{tile: tile, ptr: ptr, keys: true, name: e.nameOf(tile, ptr), slots: e.places(ptr)}
+	if len(d.slots) == 0 {
+		return
+	}
+	d.at = len(d.slots) - 1
+	near := e.sel
+	if ptr != "" {
+		near = ptr
+	}
+	if near != "" {
+		up, i := parentOf(near)
+		for k, s := range d.slots {
+			if s.parent == up && s.index == i+1 {
+				d.at = k
+			}
+		}
+	}
+	d.slot, d.ok = d.slots[d.at], true
+	e.drag, e.focus = d, onCanvas
+}
+
+func (e *Editor) places(moving string) []slot {
+	var out []slot
+	for _, s := range e.sc.slots(moving) {
+		if moving == "" || !e.stays(moving, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (e *Editor) nameOf(tile int, ptr string) string {
+	if tile >= 0 {
+		return parts[tile].name
+	}
+	return tileOf(e.doc.Root().At(content(e.doc.Root(), ptr)).Type)
+}
+
+func (e *Editor) carryKey(ev ui.Event) {
+	d := e.drag
+	if ev.Is("esc") {
+		e.drag, e.press = nil, nil
+		return
+	}
+	if !d.keys {
+		return
+	}
+	n := len(d.slots)
+	switch {
+	case ev.Is("down", "right", "j", "l", "tab"):
+		d.at = (d.at + 1) % n
+	case ev.Is("up", "left", "k", "h", "shift+tab"):
+		d.at = (d.at + n - 1) % n
+	case ev.Is("enter", "space"):
+		e.let()
+		return
+	}
+	d.slot = d.slots[d.at]
+}
+
+func (e *Editor) stays(ptr string, s slot) bool {
+	if s.wrap != "" {
+		return s.parent == ptr
+	}
+	up, i := parentOf(ptr)
+	return s.parent == up && (s.index == i || s.index == i+1)
+}
+
+func (e *Editor) let() {
+	d := e.drag
+	e.drag, e.press = nil, nil
+	if !d.ok {
+		return
+	}
+	var at string
+	var err error
+	if d.tile >= 0 {
+		at, err = put(e.doc, parts[d.tile], d.slot)
+	} else {
+		if e.stays(d.ptr, d.slot) {
+			return
+		}
+		at, err = move(e.doc, d.ptr, d.slot)
+	}
+	if err == nil {
+		e.sel, e.focus = at, onCanvas
+	}
+	e.changed(err)
+}
+
+func (e *Editor) remove() {
+	ptr := e.sel
+	e.sel, e.focus = "", onCanvas
+	e.changed(drop(e.doc, ptr))
+}
+
+func (e *Editor) copy() {
+	at, err := double(e.doc, e.sel)
+	if err == nil {
+		e.sel = at
+	}
+	e.changed(err)
+}
+
+func inRect(r cell.Rect, x, y int) bool {
+	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
+}
+
+func (e *Editor) targetAt(x, y int) *target {
+	for i := len(e.targets) - 1; i >= 0; i-- {
+		if inRect(e.targets[i].r, x, y) {
+			return &e.targets[i]
+		}
+	}
+	return nil
+}
+
+func (e *Editor) mouse(m ui.Mouse) {
+	t := e.targetAt(m.X, m.Y)
+	e.hot = -1
+	if t != nil && t.tile >= 0 {
+		e.hot = t.tile
+	}
+	if e.drag != nil {
+		e.dragMouse(m)
+		return
+	}
+	if m.Action == ui.Press && m.Button == ui.Left {
+		if e.menu != nil {
+			e.menu = nil
+			if t != nil && t.id == "menu" {
+				t.do()
+			}
+			return
+		}
+		if t != nil && t.do != nil {
+			t.do()
+			return
+		}
+	}
+	switch e.mode {
+	case starting:
+		if m.Action == ui.Motion && t != nil && t.id == "idea" {
+			e.idea = t.tile
+		}
+		e.hot = -1
+		return
+	case trying:
+		if e.surf == nil || !inRect(e.canvas, m.X, m.Y) && m.Action != ui.Release {
+			return
+		}
+		if m.Button > ui.WheelDown || m.Action == 0 {
+			return
+		}
+		a := loom.Press
+		switch m.Action {
+		case ui.Release:
+			a = loom.Release
+		case ui.Motion:
+			a = loom.Motion
+		}
+		_, _ = e.surf.Mouse(loom.Mouse{X: m.X - e.canvas.X, Y: m.Y - e.canvas.Y, Button: loom.MouseButton(m.Button), Action: a})
+		return
+	}
+	switch m.Action {
+	case ui.Wheel:
+		e.wheel(m)
+	case ui.Press:
+		e.down(m, t)
+	case ui.Motion:
+		if p := e.press; p != nil && (abs(m.X-p.x) > 1 || m.Y != p.y) {
+			e.grab(m)
+		}
+	case ui.Release:
+		p := e.press
+		e.press = nil
+		if p == nil {
+			return
+		}
+		if p.tile >= 0 {
+			e.press = p
+			e.grab(m)
+			e.drag.stick = true
+			return
+		}
+		if p.cycle {
+			e.deeper(m.X, m.Y)
+		}
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
+
+func (e *Editor) wheel(m ui.Mouse) {
+	if e.surf == nil || e.sc == nil || !inRect(e.canvas, m.X, m.Y) {
+		return
+	}
+	b := loom.WheelDown
+	if m.Button == ui.WheelUp {
+		b = loom.WheelUp
+	}
+	_, _ = e.surf.Mouse(loom.Mouse{X: m.X - e.canvas.X, Y: m.Y - e.canvas.Y, Button: b})
+	e.stale = true
+}
+
+func (e *Editor) down(m ui.Mouse, t *target) {
+	e.press = nil
+	if t != nil && t.tile >= 0 {
+		e.listAt = t.tile
+		if m.Button == ui.Left {
+			e.press = &pressed{x: m.X, y: m.Y, tile: t.tile}
+		}
+		return
+	}
+	if e.sc == nil || m.Button != ui.Left && m.Button != ui.Right {
+		return
+	}
+	e.focus = onCanvas
+	under := e.sc.unitsAt(m.X-e.canvas.X, m.Y-e.canvas.Y)
+	if len(under) == 0 || !inRect(e.canvas, m.X, m.Y) {
+		e.sel = ""
+		return
+	}
+	cycle := false
+	for _, u := range under {
+		cycle = cycle || u.ptr == e.sel
+	}
+	if !cycle {
+		e.sel = under[0].ptr
+	}
+	if m.Button == ui.Right {
+		e.actions(m.X, m.Y)
+		return
+	}
+	e.press = &pressed{x: m.X, y: m.Y, tile: -1, ptr: e.sel, cycle: cycle}
+}
+
+func (e *Editor) deeper(x, y int) {
+	under := e.sc.unitsAt(x-e.canvas.X, y-e.canvas.Y)
+	for i, u := range under {
+		if u.ptr == e.sel {
+			e.sel = under[(i+1)%len(under)].ptr
+			return
+		}
+	}
+}
+
+func (e *Editor) actions(x, y int) {
+	e.menu = &menu{x: x, y: y, at: -1, items: []menuItem{
+		{"", "Copy", e.copy},
+		{"", "Move", func() { e.carry(-1, e.sel) }},
+		{"", "Put a box around it", func() {
+			at, err := e.doc.Wrap(e.sel, `card border="true" title="Box"`)
+			if err == nil {
+				e.sel = at
+			}
+			e.changed(err)
+		}},
+		{"", "Remove", e.remove},
+	}}
+}
+
+func (e *Editor) grab(m ui.Mouse) {
+	p := e.press
+	e.drag = &drag{tile: p.tile, ptr: p.ptr, name: e.nameOf(p.tile, p.ptr)}
+	e.dragTo(m.X, m.Y)
+}
+
+func (e *Editor) dragMouse(m ui.Mouse) {
+	d := e.drag
+	switch m.Action {
+	case ui.Wheel:
+		e.wheel(m)
+	case ui.Motion:
+		if !d.keys {
+			e.dragTo(m.X, m.Y)
+		}
+	case ui.Press:
+		if m.Button != ui.Left {
+			e.drag, e.press = nil, nil
+			return
+		}
+		d.keys = false
+		e.dragTo(m.X, m.Y)
+		if d.stick {
+			e.let()
+		}
+	case ui.Release:
+		if d.stick || d.keys {
+			return
+		}
+		e.dragTo(m.X, m.Y)
+		e.let()
+	}
+}
+
+func (e *Editor) dragTo(x, y int) {
+	d := e.drag
+	d.x, d.y, d.ok = x, y, false
+	if e.sc == nil || !inRect(e.geo.pane, x, y) {
+		return
+	}
+	d.slot, d.ok = e.sc.slotAt(x-e.canvas.X, y-e.canvas.Y, d.ptr)
+}
+
+func (e *Editor) make() {
+	if e.making {
+		return
+	}
+	e.making, e.note, e.bad = true, "Making your app", false
+	title, src := e.title(), e.doc.Source()
+	go func() {
+		s, err := e.opt.Make(title, src)
+		if err != nil {
+			e.failed <- err
+		} else {
+			e.made <- s
+		}
+		if e.opt.Wake != nil {
+			e.opt.Wake()
+		}
+	}()
+}
+
+func (e *Editor) render(w, h int) *cell.Buffer {
+	key := paletteKey{e.p.h, e.p.depth}
+	if e.pal == nil || e.palFor != key {
+		e.pal, e.palFor = e.p.palette(), key
+		if e.surf != nil {
+			e.surf.SetPalette(e.pal)
+		}
+	}
+	if e.surf == nil {
+		s, err := loom.New(e.doc.Root(), &loom.Options{Palette: e.pal, Limits: &e.limits, Placement: "popup"})
+		if err != nil {
+			e.fail(err)
+			return nil
+		}
+		e.surf, e.stale = s, true
+	}
+	out := e.surf.Render(w, h).Cells()
+	if e.stale || e.sc == nil || e.sc.size != image.Rect(0, 0, w, h) {
+		e.sc, e.stale = newScene(e.doc.Root(), e.surf, w, h), false
+	}
+	return out
+}
+
+func (e *Editor) wait() (time.Duration, bool) {
+	if e.mode != trying || e.surf == nil {
+		return 0, false
+	}
+	return e.surf.NextFrame()
+}

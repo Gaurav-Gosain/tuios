@@ -54,6 +54,7 @@ func init() {
 		{"spin", "Show a spinner while a command runs", runSpin},
 		{"chart", "Draw a chart from numbers", runChart},
 		{"run", "Run a TML file as an app", runRun},
+		{"edit", "Build an app by dragging parts onto a page", runEdit},
 	}
 }
 
