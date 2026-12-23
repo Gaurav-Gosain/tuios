@@ -2499,12 +2499,32 @@ The output of `tuios list-verbs --json`, `tuios list-verbs`, `tuios
 list-verbs VERB` for eight verbs, with and without `--json`, and the
 `tuios mcp` tools/list reply is byte for byte the same as main's.
 
-#### Inlining off in the cold packages
+#### Shared standard library calls
 
-Since 2026-11-12 every shipped build turns inlining off in the packages
-`scripts/noinline-packages.txt` lists. A package is on the list only when
-nothing on a hot path calls into it: drawing a frame, key and mouse input, the
-pty read loop, and the daemon's pane streams. The list was checked against the
+Every release build turns off inlining for the packages in
+`scripts/noinline-packages.txt`. The compiler otherwise copies small functions
+and their line information into many callers.
+
+On 2026-12-23 the following changes saved 614,400 bytes on Linux amd64.
+Each row includes the previous changes. The base was `37b5941c6` with Go 1.27.5.
+
+| Packages added | Binary size in bytes | Bytes saved |
+|---|---:|---:|
+| Base | 58,708,128 | |
+| `sync` | 58,269,856 | 438,272 |
+| `errors`, `os`, `io/fs`, `path`, `path/filepath`, `internal/filepathlite`, `net` | 58,122,400 | 147,456 |
+| `fmt` | 58,093,728 | 28,672 |
+
+These packages also run during input, drawing and pane output.
+Check both time and allocations on those paths when changing the list.
+Keep `sync/atomic` and `strings` inlined.
+In a trial build with inlining off for `sync` and `strings`, the crowded dock allocated 617 times per draw.
+The base allocated 182 times in the same test (`DockCrowded/min-4`).
+
+#### Original list of cold packages
+
+The first list on 2026-11-12 excluded packages used during drawing, input,
+PTY reads and pane streams. The list was checked against the
 compiler (`-gcflags=-m` on internal/app, internal/input, internal/session,
 internal/terminal, internal/server, internal/served, `tuios.dev/loom` and
 `tuios.dev/vt`, which prints each call those packages inline from another
