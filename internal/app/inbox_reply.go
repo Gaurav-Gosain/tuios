@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -213,7 +214,7 @@ func (m *OS) takeInboxDraft(sessionID, windowID string) *composer.Model {
 		return nil
 	}
 	delete(st.drafts, k)
-	st.draftOrder = slices.DeleteFunc(st.draftOrder, func(o string) bool { return o == k })
+	st.draftOrder = sortx.DeleteFunc(st.draftOrder, func(o string) bool { return o == k })
 	return comp
 }
 
@@ -798,7 +799,7 @@ func (m *OS) inboxReplyHints() ([]overlay.Hint, bool) {
 	if ed == nil {
 		return nil, false
 	}
-	hints := slices.DeleteFunc(slices.Clone(ed.comp.Hints(chromekit.UseASCII())), func(h composer.Hint) bool {
+	hints := sortx.DeleteFunc(slices.Clone(ed.comp.Hints(chromekit.UseASCII())), func(h composer.Hint) bool {
 		return replyAreaHints[h.Label]
 	})
 	return composerHints(hints), true

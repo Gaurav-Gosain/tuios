@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/harness"
 )
 
@@ -148,7 +149,7 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 				p.answers = nil
 				return
 			}
-			p.Options = slices.DeleteFunc(p.Options, func(o Option) bool {
+			p.Options = sortx.DeleteFunc(p.Options, func(o Option) bool {
 				return o.Label != "Yes" && !strings.HasPrefix(strings.ToLower(o.Label), "yes, ") && o.Label != "No" && !strings.HasPrefix(o.Label, "No,")
 			})
 		case p.answers.Approve != nil && p.Kind == PromptKindQuestion:

@@ -2,7 +2,6 @@ package app
 
 import (
 	"net"
-	"slices"
 	"strconv"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -206,7 +206,7 @@ func (m *OS) showPortAsk(ask portAsk, text string) {
 
 func (m *OS) dropPortAsks(key portSeenKey) {
 	st := &m.portWatch
-	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
+	m.Notifications = sortx.DeleteFunc(m.Notifications, func(n Notification) bool {
 		if n.Target == nil || n.Target.PortAsk == 0 {
 			return false
 		}
@@ -231,7 +231,7 @@ func (m *OS) portAskChoices(id uint64) []string {
 }
 
 func (m *OS) answerPortAsk(id uint64, choice int) tea.Cmd {
-	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
+	m.Notifications = sortx.DeleteFunc(m.Notifications, func(n Notification) bool {
 		return n.Target != nil && n.Target.PortAsk == id
 	})
 	choices := m.portAskChoices(id)

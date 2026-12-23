@@ -53,3 +53,45 @@ func TestSameOrderAsSlices(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteFuncMatchesSlices(t *testing.T) {
+	type box struct{ p *int }
+	v1, v2, v3 := 1, 2, 3
+	orig := []box{{&v1}, {&v2}, {&v3}}
+	got := DeleteFunc(orig, func(b box) bool { return *b.p == 2 })
+	if len(got) != 2 || *got[0].p != 1 || *got[1].p != 3 {
+		t.Fatalf("DeleteFunc = %v", got)
+	}
+	if orig[2].p != nil {
+		t.Fatalf("DeleteFunc did not clear trailing element")
+	}
+	for seed := range uint64(50) {
+		for _, n := range []int{0, 1, 2, 5, 20} {
+			a, b := items(n, seed), items(n, seed)
+			want := slices.DeleteFunc(a, func(x item) bool { return x.key%2 == 0 })
+			got := DeleteFunc(b, func(x item) bool { return x.key%2 == 0 })
+			if !slices.Equal(want, got) {
+				t.Fatalf("DeleteFunc mismatch seed=%d n=%d", seed, n)
+			}
+		}
+	}
+}
+
+func TestInsertMatchesSlices(t *testing.T) {
+	for _, n := range []int{0, 1, 4} {
+		for i := 0; i <= n; i++ {
+			for _, ins := range [][]int{nil, {99}, {98, 99, 100}} {
+				a := make([]int, n)
+				for k := range a {
+					a[k] = k + 1
+				}
+				b := slices.Clone(a)
+				want := slices.Insert(a, i, ins...)
+				got := Insert(b, i, ins...)
+				if !slices.Equal(want, got) {
+					t.Fatalf("Insert(n=%d, i=%d, ins=%v) = %v, want %v", n, i, ins, got, want)
+				}
+			}
+		}
+	}
+}

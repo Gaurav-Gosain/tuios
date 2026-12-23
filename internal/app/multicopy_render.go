@@ -2,11 +2,11 @@ package app
 
 import (
 	"fmt"
-	"slices"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -34,11 +34,11 @@ func (m *OS) copyModeHelp(focused *terminal.Window) []overlay.Hint {
 		if focused.CopyMode.State == terminal.CopyModeNormal && m.KeybindRegistry != nil {
 			if keys := m.KeybindRegistry.Keys(config.TableCopyMode, config.ActionEditScrollback); len(keys) > 0 {
 				edit := overlay.Hint{Key: keys[0], Label: "edit", Priority: overlay.HintOptional}
-				legend = slices.Insert(legend, len(legend)-1, edit)
+				legend = sortx.Insert(legend, len(legend)-1, edit)
 			}
 			if keys := m.KeybindRegistry.Keys(config.TableCopyMode, config.ActionHints); len(keys) > 0 {
 				hints := overlay.Hint{Key: keys[0], Label: "hints", Priority: overlay.HintOptional}
-				legend = slices.Insert(legend, len(legend)-1, hints)
+				legend = sortx.Insert(legend, len(legend)-1, hints)
 			}
 		}
 		return legend

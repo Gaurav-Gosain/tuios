@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"image/color"
-	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -11,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/charmbracelet/x/ansi"
@@ -178,7 +178,7 @@ func (m *OS) renderScrollbackBrowser() string {
 			}
 		}
 	}
-	hints = slices.DeleteFunc(hints, func(h browserHint) bool { return h.key == "" })
+	hints = sortx.DeleteFunc(hints, func(h browserHint) bool { return h.key == "" })
 	lines = append(lines, fitLine(browserFooterHints(hints, innerW, &m.Settings, pal, q == nil), innerW))
 
 	for len(lines) < innerH {

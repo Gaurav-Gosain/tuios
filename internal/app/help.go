@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 	kcell "tuios.dev/cell"
 	"tuios.dev/ui"
@@ -139,12 +140,12 @@ func (m *OS) HelpCategories() []HelpCategory {
 		cats = withoutAgentHelp(cats)
 	}
 	if !m.agentsSeen() {
-		return slices.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
+		return sortx.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
 	}
 	if !m.agentsPageAvailable() {
 		for i := range cats {
 			if cats[i].Name == HelpCategoryAgents {
-				cats[i].Bindings = slices.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
+				cats[i].Bindings = sortx.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
 					return b.Description == config.ActionDescriptions["prefix_agents_settings"]
 				})
 			}
@@ -559,7 +560,7 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 	}
 	out := copyModeKeys(registry, enter...)
 	at := min(len(enter), 1)
-	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
+	out = sortx.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
 		{config.ActionCopyModeExit, "Leave copy mode"},
 		{config.ActionCopyModeSinglePane, "Multi copy mode: keep copy mode on this pane only"},
@@ -1080,7 +1081,7 @@ var agentHelpActions = map[string]bool{
 func withoutAgentHelp(cats []HelpCategory) []HelpCategory {
 	out := make([]HelpCategory, 0, len(cats))
 	for _, c := range cats {
-		c.Bindings = slices.DeleteFunc(slices.Clone(c.Bindings), func(b HelpBinding) bool { return agentHelpActions[b.Action] })
+		c.Bindings = sortx.DeleteFunc(slices.Clone(c.Bindings), func(b HelpBinding) bool { return agentHelpActions[b.Action] })
 		for i := range c.Bindings {
 			if c.Name == HelpCategorySidebar {
 				if c.Bindings[i].Action == "section" {

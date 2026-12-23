@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -100,7 +101,7 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 		if st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
 			return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
 		}
-		st.Boards = slices.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
+		st.Boards = sortx.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
 			if row.Session != "" {
 				return !d.sessionInScope(pa.session, row.Session)
 			}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type sidebarOrderBlock struct {
@@ -65,7 +66,7 @@ func (b sidebarOrderBlocks) moveGroup(order []string, own, target string, down b
 			at++
 		}
 	}
-	return slices.Insert(rest, at, moved...)
+	return sortx.Insert(rest, at, moved...)
 }
 
 func (b sidebarOrderBlocks) stepGroup(order []string, key string, delta int) ([]string, bool) {
@@ -129,7 +130,7 @@ func sidebarMoveRow(order []string, id, target string) []string {
 	if from < 0 || to < 0 {
 		return order
 	}
-	return slices.Insert(slices.Delete(order, from, from+1), to, id)
+	return sortx.Insert(slices.Delete(order, from, from+1), to, id)
 }
 
 func (m *OS) sidebarBlockRowsAt(y int, blocks sidebarOrderBlocks) (key string, first, last int) {

@@ -7,13 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/spf13/cobra"
 )
 
@@ -96,14 +96,14 @@ func uninstallPlugin(out io.Writer, arg string, yes bool) error {
 	}
 	if entry != nil {
 		if err := herdrplugin.UpdateLock(dirs.LockPath(), func(l *herdrplugin.Lock) {
-			l.Plugins = slices.DeleteFunc(l.Plugins, func(e herdrplugin.LockEntry) bool { return e.ID == id })
+			l.Plugins = sortx.DeleteFunc(l.Plugins, func(e herdrplugin.LockEntry) bool { return e.ID == id })
 		}); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "The plugin %s is removed from plugins.lock.\n", id)
 	}
 	if state.Find(id) != nil {
-		state.Plugins = slices.DeleteFunc(state.Plugins, func(e herdrplugin.StateEntry) bool { return e.ID == id })
+		state.Plugins = sortx.DeleteFunc(state.Plugins, func(e herdrplugin.StateEntry) bool { return e.ID == id })
 		if err := herdrplugin.WriteState(dirs.StatePath(), state); err != nil {
 			return err
 		}

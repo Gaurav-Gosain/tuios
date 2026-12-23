@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -542,7 +543,7 @@ func (d *Daemon) removeTrustedRepo(repo string) (string, *verbError) {
 		return "", invalidParam("repo", echoName(path)+" is not in the list of trusted repositories", have...)
 	}
 	err = d.trustedRepos.change(func(repos []TrustedRepo) []TrustedRepo {
-		return slices.DeleteFunc(repos, func(r TrustedRepo) bool { return r.Path == found })
+		return sortx.DeleteFunc(repos, func(r TrustedRepo) bool { return r.Path == found })
 	})
 	if err != nil {
 		return "", trustStoreError(err)

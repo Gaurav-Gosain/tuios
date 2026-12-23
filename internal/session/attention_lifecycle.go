@@ -295,7 +295,7 @@ func (a *attentionStore) rememberUndoLocked(it AttentionItem, reason string) {
 		return
 	}
 	now := a.clock()
-	a.undo = slices.DeleteFunc(a.undo, func(u attentionUndo) bool {
+	a.undo = sortx.DeleteFunc(a.undo, func(u attentionUndo) bool {
 		return u.item.ID == it.ID || now.Sub(u.at) >= a.undoSpan()
 	})
 	it.RequestID, it.Options, it.Expires, it.AlwaysScope = "", nil, 0, nil
@@ -343,7 +343,7 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 	if !ok {
 		return AttentionItem{}, invalidParam("id", "nothing dismissed or snoozed in the last 10 seconds has id "+echoName(id))
 	}
-	a.undo = slices.DeleteFunc(a.undo, func(x attentionUndo) bool { return x.item.ID == id })
+	a.undo = sortx.DeleteFunc(a.undo, func(x attentionUndo) bool { return x.item.ID == id })
 	if u.reason == AttentionClosedSnoozed {
 		if it, ok := a.wakeLocked(id); ok {
 			return it, nil

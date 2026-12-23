@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const overlayKindPluginApproval = "pluginapproval"
@@ -219,7 +220,7 @@ func (m *OS) pluginApprovalDone(msg pluginApprovalDoneMsg) {
 		}
 		st.open = nil
 	}
-	st.asks = slices.DeleteFunc(st.asks, func(a session.PluginApprovalAsk) bool { return a.ID == msg.id && a.Trust == msg.trust })
+	st.asks = sortx.DeleteFunc(st.asks, func(a session.PluginApprovalAsk) bool { return a.ID == msg.id && a.Trust == msg.trust })
 	if msg.err == nil {
 		text := fmt.Sprintf("You allowed the plugin %s. It runs now.", msg.id)
 		if !msg.allow {

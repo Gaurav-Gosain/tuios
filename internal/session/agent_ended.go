@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -399,7 +400,7 @@ func (q *resumeQueue) next() (resumeJob, bool) {
 func (q *resumeQueue) drop(window string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.jobs = slices.DeleteFunc(q.jobs, func(j resumeJob) bool { return j.window == window })
+	q.jobs = sortx.DeleteFunc(q.jobs, func(j resumeJob) bool { return j.window == window })
 }
 
 func (d *Daemon) runResumes(session, window string) {

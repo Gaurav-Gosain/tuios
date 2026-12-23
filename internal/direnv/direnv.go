@@ -20,6 +20,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/tape/trust"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -130,7 +131,7 @@ func Parse(data []byte, lookup func(string) (string, bool)) ([]Var, []Problem) {
 			}
 			value = expand(value, lookup)
 		}
-		vars = slices.DeleteFunc(vars, func(v Var) bool { return v.Name == name })
+		vars = sortx.DeleteFunc(vars, func(v Var) bool { return v.Name == name })
 		vars = append(vars, Var{name, value})
 	}
 	return vars, problems

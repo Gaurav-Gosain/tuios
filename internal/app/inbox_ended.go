@@ -154,7 +154,7 @@ func (m *OS) endedOneDetail(it session.AttentionItem, width int) []string {
 }
 
 func (m *OS) resumable(items []session.AttentionItem) []session.AttentionItem {
-	return slices.DeleteFunc(slices.Clone(items), func(it session.AttentionItem) bool { return m.resumeRowWords(it) != "" })
+	return sortx.DeleteFunc(slices.Clone(items), func(it session.AttentionItem) bool { return m.resumeRowWords(it) != "" })
 }
 
 func (m *OS) resumeBatch(items []session.AttentionItem) tea.Cmd {

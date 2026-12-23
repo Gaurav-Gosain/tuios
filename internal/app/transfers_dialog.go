@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -487,7 +488,7 @@ func (m *OS) dropCopyEnded(row session.TransferRow) (tea.Cmd, bool) {
 }
 
 func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
-	m.transfers.drops = slices.DeleteFunc(m.transfers.drops, func(x *pendingDrop) bool { return x == pd })
+	m.transfers.drops = sortx.DeleteFunc(m.transfers.drops, func(x *pendingDrop) bool { return x == pd })
 	if pd.failed {
 		return nil
 	}

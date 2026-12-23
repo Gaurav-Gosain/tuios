@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -138,7 +139,7 @@ func (d *Daemon) verbListSlowCommands(_ *connState, params json.RawMessage) (any
 	}
 	rows := d.slowCmds.list()
 	if p.Session != "" {
-		rows = slices.DeleteFunc(rows, func(r SlowCommand) bool { return r.Session != p.Session })
+		rows = sortx.DeleteFunc(rows, func(r SlowCommand) bool { return r.Session != p.Session })
 	}
 	return map[string]any{
 		"commands":      rows,

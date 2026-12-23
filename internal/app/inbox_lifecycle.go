@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -295,7 +296,7 @@ func (m *OS) rememberInboxUndo(id, who string) {
 	}
 	life := &m.Inbox.life
 	now := time.Now()
-	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
+	life.undo = sortx.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
 		return u.id == id || now.Sub(u.at) >= m.inboxUndoWindow()
 	})
 	life.undo = append(life.undo, inboxUndoEntry{id: id, who: who, at: now})
@@ -412,7 +413,7 @@ func inboxSnoozeHints() []overlay.Hint {
 func (m *OS) InboxUndo() (tea.Cmd, bool) {
 	life := &m.Inbox.life
 	now := time.Now()
-	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= m.inboxUndoWindow() })
+	life.undo = sortx.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= m.inboxUndoWindow() })
 	if len(life.undo) == 0 {
 		m.ShowNotification("Nothing to undo in the last "+units.Duration(m.inboxUndoWindow())+".", "warning", m.Settings.NotificationDuration)
 		return nil, true

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -559,7 +560,7 @@ func (d *Daemon) waitAgentState(cs *connState, sessionName, window, until string
 		case <-deadline:
 			watched := slices.Clone(sess.GetState().Windows)
 			if targetID != "" {
-				watched = slices.DeleteFunc(watched, func(w WindowState) bool { return w.ID != targetID })
+				watched = sortx.DeleteFunc(watched, func(w WindowState) bool { return w.ID != targetID })
 			}
 			return nil, agentStateTimeout(until, overJobs(watched, states)...)
 		case <-d.ctx.Done():
@@ -582,7 +583,7 @@ func agentReached(w WindowState, states map[string]bool) bool {
 }
 
 func overJobs(windows []WindowState, states map[string]bool) []WindowState {
-	return slices.DeleteFunc(windows, func(w WindowState) bool {
+	return sortx.DeleteFunc(windows, func(w WindowState) bool {
 		return !states[w.AgentState.Name()] || w.ShownWaitsOn() == ""
 	})
 }
@@ -666,7 +667,7 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, u
 		panes := d.selectPanes(sel, false)
 		if under != "" && len(panes) > 0 {
 			links := d.ownTreeLinks()
-			panes = slices.DeleteFunc(panes, func(p selectedPane) bool { return !inOwnTree(links, p.window.ID, under) })
+			panes = sortx.DeleteFunc(panes, func(p selectedPane) bool { return !inOwnTree(links, p.window.ID, under) })
 		}
 		return panes
 	}

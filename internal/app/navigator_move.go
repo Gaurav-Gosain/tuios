@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -160,7 +161,7 @@ func (c navVerbMover) restoreSlot(sess string, want int) (slot int, order []int,
 			continue
 		}
 		at := min(max(want-1, 0), len(used))
-		order = slices.Insert(slices.Clone(used), at, ws)
+		order = sortx.Insert(slices.Clone(used), at, ws)
 		slots := slices.Sorted(slices.Values(order))
 		return ws, order, slots[at], nil
 	}

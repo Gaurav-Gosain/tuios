@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -169,7 +170,7 @@ func sameAccessAsk(a, b session.AttentionItem) bool {
 
 func (m *OS) clearAccessNotice() bool {
 	n := len(m.Notifications)
-	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool { return isAccessNotice(n.Target) })
+	m.Notifications = sortx.DeleteFunc(m.Notifications, func(n Notification) bool { return isAccessNotice(n.Target) })
 	return len(m.Notifications) != n
 }
 

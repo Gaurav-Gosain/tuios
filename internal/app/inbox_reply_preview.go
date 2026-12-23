@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 	"tuios.dev/shot/mosaic"
@@ -274,7 +274,7 @@ func (m *OS) applyReplyPreview(msg replyPreviewMsg) {
 		delete(p.asked, old)
 		if id, up := p.hostID[old]; up {
 			delete(p.hostID, old)
-			p.hostOrder = slices.DeleteFunc(p.hostOrder, func(k previewKey) bool { return k == old })
+			p.hostOrder = sortx.DeleteFunc(p.hostOrder, func(k previewKey) bool { return k == old })
 			p.gone = append(p.gone, id)
 		}
 	}

@@ -43,3 +43,33 @@ func ShortStableFunc[S ~[]E, E any](s S, cmp func(a, b E) int) {
 		}
 	}
 }
+
+// DeleteFunc removes any elements from s for which del returns true, zeroing
+// the cleared tail like slices.DeleteFunc. Unlike slices.DeleteFunc, it stays
+// small enough for the compiler to inline at the call site instead of stamping
+// out a standalone generic symbol per element type.
+func DeleteFunc[S ~[]E, E any](s S, del func(E) bool) S {
+	n := 0
+	for _, v := range s {
+		if !del(v) {
+			s[n] = v
+			n++
+		}
+	}
+	clear(s[n:])
+	return s[:n]
+}
+
+// Insert inserts v into s at index i, like slices.Insert, while staying small
+// enough to avoid standalone generic instantiations and rotateLeft copies.
+func Insert[S ~[]E, E any](s S, i int, v ...E) S {
+	_ = s[i:]
+	if len(v) == 0 {
+		return s
+	}
+	n := len(s)
+	s = append(s, v...)
+	copy(s[i+len(v):], s[i:n])
+	copy(s[i:], v)
+	return s
+}

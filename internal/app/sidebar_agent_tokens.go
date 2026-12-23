@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -191,7 +192,7 @@ func sidebarAgentQuietMessage(note []sidebarAgentToken, e sidebarAgentEntry) []s
 	if !drop {
 		return note
 	}
-	return slices.DeleteFunc(note, func(tk sidebarAgentToken) bool { return tk.Name == "message" })
+	return sortx.DeleteFunc(note, func(tk sidebarAgentToken) bool { return tk.Name == "message" })
 }
 
 func sidebarContextPercent(v string) (float64, bool) {

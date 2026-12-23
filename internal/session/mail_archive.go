@@ -7,10 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const mailArchiveMaxBytes = 4 << 20
@@ -164,7 +164,7 @@ func appendFile(path string, b []byte) error {
 
 func (a *mailArchive) forget(session string) {
 	a.mu.Lock()
-	a.pending = slices.DeleteFunc(a.pending, func(l archiveLine) bool { return l.session == session })
+	a.pending = sortx.DeleteFunc(a.pending, func(l archiveLine) bool { return l.session == session })
 	a.mu.Unlock()
 	a.wmu.Lock()
 	defer a.wmu.Unlock()

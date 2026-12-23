@@ -2,11 +2,11 @@ package session
 
 import (
 	"os"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -52,7 +52,7 @@ func (q *queueDedup) once(key queueDedupKey, now time.Time, queue func() (queued
 		q.seen = make(map[queueDedupKey]queueDedupEntry)
 	}
 	if known {
-		q.order = slices.DeleteFunc(q.order, func(k queueDedupKey) bool { return k == key })
+		q.order = sortx.DeleteFunc(q.order, func(k queueDedupKey) bool { return k == key })
 	}
 	q.seen[key] = queueDedupEntry{res: res, at: now}
 	q.order = append(q.order, key)

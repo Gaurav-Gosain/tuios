@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // ErrVerbAgentWriting reports a revert of a hunk whose agent works now. A
@@ -57,7 +58,7 @@ func (s *reviewRevertStore) get(id, root string) (reviewRevert, bool) {
 func (s *reviewRevertStore) drop(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.kept = slices.DeleteFunc(s.kept, func(r reviewRevert) bool { return r.id == id })
+	s.kept = sortx.DeleteFunc(s.kept, func(r reviewRevert) bool { return r.id == id })
 }
 
 type reviewRevertParams struct {

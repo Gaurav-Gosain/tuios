@@ -297,7 +297,7 @@ func (s *accessStore) requestLocked(request string) *accessRecord {
 
 func (s *accessStore) dropLocked(match func(*accessRecord) bool) bool {
 	n := len(s.records)
-	s.records = slices.DeleteFunc(s.records, match)
+	s.records = sortx.DeleteFunc(s.records, match)
 	return len(s.records) != n
 }
 
@@ -655,7 +655,7 @@ func (d *Daemon) writeMachineAllow(machine, word string, on bool) (machinePolici
 	if key == config.LinkPolicyDefaultName {
 		peer = ""
 	}
-	allow := slices.DeleteFunc(slices.Clone(config.LinkPolicyFor(cur, peer).Allow), func(c string) bool { return c == word })
+	allow := sortx.DeleteFunc(slices.Clone(config.LinkPolicyFor(cur, peer).Allow), func(c string) bool { return c == word })
 	if on {
 		allow = append(allow, word)
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -100,7 +101,7 @@ func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string)
 	next := key(config.ActionCopyModeSearchNext, config.ActionCopyModeSearchPrevious)
 	yank := key(config.ActionCopyModeYank)
 	set := func(h []overlay.Hint) []overlay.Hint {
-		return slices.DeleteFunc(h, func(x overlay.Hint) bool { return x.Key == "" })
+		return sortx.DeleteFunc(h, func(x overlay.Hint) bool { return x.Key == "" })
 	}
 	exitYank := overlay.Hint{Key: exit, Label: "yank and quit", Priority: overlay.HintOptional}
 	visual := func(h []overlay.Hint) []overlay.Hint {

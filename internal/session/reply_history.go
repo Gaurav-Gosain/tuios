@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func (h *replyHistory) add(target string, e replyHistoryEntry) {
 		h.targets = make(map[string][]replyHistoryEntry)
 	}
 	list := h.targets[target]
-	list = slices.DeleteFunc(list, func(o replyHistoryEntry) bool {
+	list = sortx.DeleteFunc(list, func(o replyHistoryEntry) bool {
 		if sameParts(o.Parts, e.Parts) {
 			h.bytes -= entryBytes(o)
 			return true
@@ -77,7 +78,7 @@ func (h *replyHistory) add(target string, e replyHistoryEntry) {
 }
 
 func (h *replyHistory) touchLocked(target string) {
-	h.order = slices.DeleteFunc(h.order, func(o string) bool { return o == target })
+	h.order = sortx.DeleteFunc(h.order, func(o string) bool { return o == target })
 	h.order = append(h.order, target)
 	for len(h.order) > replyHistoryTargets {
 		for _, e := range h.targets[h.order[0]] {

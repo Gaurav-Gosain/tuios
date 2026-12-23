@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -193,7 +194,7 @@ func (s *Session) paneSubagentsLocked(id string, create bool) *paneSubagents {
 }
 
 func (ps *paneSubagents) takeSpawn(agentType string, now int64) (spawnHint, bool) {
-	ps.spawns = slices.DeleteFunc(ps.spawns, func(h spawnHint) bool { return now-h.at > int64(subagentSpawnTTL) })
+	ps.spawns = sortx.DeleteFunc(ps.spawns, func(h spawnHint) bool { return now-h.at > int64(subagentSpawnTTL) })
 	if len(ps.spawns) == 0 {
 		return spawnHint{}, false
 	}
@@ -506,7 +507,7 @@ func (s *Session) forgetSubagentsLocked(st *SessionState) {
 			w.AgentSubagents = 0
 			w.AgentSubagentList = nil
 			if agentMetaValue(w.AgentMeta, AgentMetaSubagents) != "" {
-				w.AgentMeta = slices.DeleteFunc(slices.Clone(w.AgentMeta), func(t AgentMetaToken) bool { return t.Key == AgentMetaSubagents })
+				w.AgentMeta = sortx.DeleteFunc(slices.Clone(w.AgentMeta), func(t AgentMetaToken) bool { return t.Key == AgentMetaSubagents })
 				if len(w.AgentMeta) == 0 {
 					w.AgentMeta = nil
 				}

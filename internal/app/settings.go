@@ -2,7 +2,6 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -401,7 +401,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 		}),
 	}
 	if m.agentsOn() {
-		sidebar.Items = slices.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
+		sidebar.Items = sortx.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
 	}
 	var folded []settingsRow
 	agentSidebarRows := []settingsRow{
@@ -422,11 +422,11 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if left != nil && right != nil && left.Session != "" && right.Session != "" {
 		sidebar.Items = nil
 	} else if cfg := m.sidebarSessionConfig(m.legacySidebarEdge()); cfg != nil && cfg.Session != "" {
-		sidebar.Items = slices.DeleteFunc(sidebar.Items, func(item settingItem) bool {
+		sidebar.Items = sortx.DeleteFunc(sidebar.Items, func(item settingItem) bool {
 			return item.Path == "appearance.sidebar.sections"
 		})
 	}
-	sidebar.Items = slices.Insert(sidebar.Items, 0, m.sidebarSessionSettingItems()...)
+	sidebar.Items = sortx.Insert(sidebar.Items, 0, m.sidebarSessionSettingItems()...)
 
 	selection := settingsCategory{
 		Name: "Selection",

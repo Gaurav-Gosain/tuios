@@ -2,13 +2,13 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -140,7 +140,7 @@ func (m *OS) dropCopyFlash(id string) {
 		return
 	}
 	if m.copyFlash.WindowID != id {
-		m.copyFlashMore = slices.DeleteFunc(m.copyFlashMore, func(f copyFlash) bool { return f.WindowID == id })
+		m.copyFlashMore = sortx.DeleteFunc(m.copyFlashMore, func(f copyFlash) bool { return f.WindowID == id })
 		return
 	}
 	if len(m.copyFlashMore) == 0 {

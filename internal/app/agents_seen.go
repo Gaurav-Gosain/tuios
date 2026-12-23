@@ -3,11 +3,11 @@ package app
 import (
 	"os"
 	"runtime"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (m *OS) agentsSeen() bool {
@@ -61,13 +61,13 @@ func (m *OS) prefixMenuGroups() []config.KeybindingGroup {
 	out := groups[:0]
 	for _, g := range groups {
 		if !seen {
-			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsAgentPrefixKeybinding)
+			g.Bindings = sortx.DeleteFunc(g.Bindings, config.IsAgentPrefixKeybinding)
 		}
 		if !agentsTab {
-			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsAgentsSettingsPrefixKeybinding)
+			g.Bindings = sortx.DeleteFunc(g.Bindings, config.IsAgentsSettingsPrefixKeybinding)
 		}
 		if len(m.transfers.rows) == 0 {
-			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsTransfersPrefixKeybinding)
+			g.Bindings = sortx.DeleteFunc(g.Bindings, config.IsTransfersPrefixKeybinding)
 		}
 		if len(g.Bindings) > 0 {
 			out = append(out, g)

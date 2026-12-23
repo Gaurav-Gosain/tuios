@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -474,7 +475,7 @@ func (m *OS) scrollingMoveWindow(w *terminal.Window, from, to int) {
 		return
 	}
 	at := min(max(sl.FocusedCol+1, 0), len(sl.Columns))
-	sl.Columns = slices.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{intID}})
+	sl.Columns = sortx.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{intID}})
 }
 
 func (m *OS) scrollingLayoutStale() bool {
@@ -734,7 +735,7 @@ func (m *OS) scrollColumnsFromState(ws int, cols []session.SerializedScrollColum
 		}
 		if intID := m.GetWindowIntID(w.ID); !placed[intID] {
 			placed[intID] = true
-			out = slices.Insert(out, at, layout.ScrollColumn{WindowIDs: []int{intID}})
+			out = sortx.Insert(out, at, layout.ScrollColumn{WindowIDs: []int{intID}})
 			at++
 		}
 	}

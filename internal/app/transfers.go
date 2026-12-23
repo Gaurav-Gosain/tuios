@@ -411,7 +411,7 @@ func transferRemovedEvent(ev transferEvent) bool {
 }
 
 func (m *OS) dropTransferRow(id string) {
-	m.transfers.rows = slices.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return r.ID == id })
+	m.transfers.rows = sortx.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return r.ID == id })
 }
 
 func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
@@ -805,7 +805,7 @@ func (m *OS) applyTransfersCleared(msg transfersClearedMsg) {
 	for _, id := range msg.IDs {
 		gone[id] = true
 	}
-	m.transfers.rows = slices.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return gone[r.ID] })
+	m.transfers.rows = sortx.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return gone[r.ID] })
 	m.transfersChanged()
 }
 

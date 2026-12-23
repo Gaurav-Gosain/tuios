@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -118,7 +119,7 @@ func (t *delegates) deliver(p *delegatePending, o delegateOutcome) bool {
 func (t *delegates) unwait(p *delegatePending, ch chan delegateOutcome) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	p.waiters = slices.DeleteFunc(p.waiters, func(c chan delegateOutcome) bool { return c == ch })
+	p.waiters = sortx.DeleteFunc(p.waiters, func(c chan delegateOutcome) bool { return c == ch })
 }
 
 func (d *Daemon) noteDelegateEvent(ev SessionEvent) {

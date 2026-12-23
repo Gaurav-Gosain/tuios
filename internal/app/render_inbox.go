@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -247,7 +248,7 @@ func sepWord() string {
 }
 
 func optionKeys(options []harness.Option) string {
-	options = slices.DeleteFunc(slices.Clone(options), func(o harness.Option) bool { return o.N < 1 || o.N > 9 })
+	options = sortx.DeleteFunc(slices.Clone(options), func(o harness.Option) bool { return o.N < 1 || o.N > 9 })
 	if len(options) == 0 {
 		return ""
 	}
