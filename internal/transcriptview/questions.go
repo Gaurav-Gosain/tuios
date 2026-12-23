@@ -101,7 +101,7 @@ func ReadQuestions(path string, opts Options, enough func([]Question) bool) (que
 	opts.Limit, opts.MaxBytes, opts.LongText, opts.marks = tailMax, scanMax, true, true
 	opts.Enough = func(entries []Entry) bool {
 		return enough(slices.DeleteFunc(questionsOf(entries), func(q Question) bool {
-			return q.front || q.Started != "" && q.Text == ""
+			return q.front || q.Unsure || q.Started != "" && q.Text == ""
 		}))
 	}
 	r := &reader{src: f, size: info.Size(), opts: opts, fm: fm, lcsLeft: LCSCellsPerCall}
@@ -217,12 +217,13 @@ const (
 )
 
 type turnReader struct {
-	out      []Question
-	cur      *Question
-	start    *Entry
-	asked    string
-	recorded bool
-	gap      bool
+	out         []Question
+	cur         *Question
+	start       *Entry
+	asked       string
+	askedUnsure bool
+	recorded    bool
+	gap         bool
 }
 
 func questionsOf(entries []Entry) []Question {
@@ -244,8 +245,10 @@ func (t *turnReader) flush(end string) {
 	if q.Unsure && q.Started != "" {
 		q.Started, q.Text = "", ""
 	}
-	if !q.local {
-		t.asked = q.Text
+	if q.Started != "" {
+		q.Unsure = t.askedUnsure
+	} else if !q.local {
+		t.asked, t.askedUnsure = q.Text, q.Unsure
 	}
 	if q.worked || q.End == EndStopped || q.End == EndFailed || !q.local {
 		t.out = append(t.out, *q)
@@ -321,7 +324,7 @@ func (t *turnReader) ask(e *Entry, first bool) {
 		}
 	}
 	t.flush(EndNoMessage)
-	t.cur = &Question{Key: key, Keys: []string{key}, Text: text, AskedAt: e.At, local: local, recorded: t.recorded, front: first || t.recorded, record: e.Message}
+	t.cur = &Question{Key: key, Keys: []string{key}, Text: text, AskedAt: e.At, local: local, recorded: t.recorded, front: first || t.recorded, record: e.Message, Unsure: e.Stage == stageQueued}
 }
 
 func (q *Question) join(e *Entry, key, text string, again bool) {
