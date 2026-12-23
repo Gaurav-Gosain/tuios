@@ -27,6 +27,7 @@ func kittyPassthroughLog(format string, args ...any) {
 
 type KittyPassthrough struct {
 	hostScreenErased atomic.Bool
+	placed           atomic.Bool
 
 	mu               sync.Mutex
 	enabled          bool

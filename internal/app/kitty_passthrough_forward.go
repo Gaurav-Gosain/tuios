@@ -415,6 +415,7 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil && update != bitmapFull {
 		existing.DataDirty = existing.DataDirty || existing.drawnDifferently(pending.XOffset, pending.YOffset, pending.ZIndex, native) ||
@@ -710,6 +711,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil {
 		existing.DataDirty = !placedNow
@@ -1000,6 +1002,7 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 ) {
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil {
 		native := kp.nativeScale(cmd)

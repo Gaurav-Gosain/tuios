@@ -27,7 +27,9 @@ func (m *OS) setupLineShift(window *terminal.Window) {
 	}
 	kp := m.KittyPassthrough
 	window.Terminal.SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle) {
-		kp.shiftLines(window.ID, alt, window.TopRowNumber(), y, n, area)
+		if kp.placed.Load() {
+			kp.shiftLines(window.ID, alt, window.TopRowNumber(), y, n, area)
+		}
 	})
 }
 

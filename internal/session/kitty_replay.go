@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -61,6 +62,7 @@ type kittyReplayEntry struct {
 }
 
 type kittyReplayLog struct {
+	kept              atomic.Bool
 	mu                sync.Mutex
 	entries           []kittyReplayEntry
 	bytes             int
@@ -325,6 +327,7 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool 
 	kittyReplayLogs.bytes += len(e.body)
 	kittyReplayLogs.mu.Unlock()
 	l.entries = append(l.entries, e)
+	l.kept.Store(true)
 	l.bytes += len(e.body)
 	for l.bytes > kittyReplayPaneBytes && len(l.entries) > 0 {
 		l.dropFirst()
@@ -484,14 +487,20 @@ func (p *PTY) kittyReplayLocked() []KittyReplay {
 }
 
 func (l *kittyReplayLog) followLineShifts(t vt.Terminal) {
+	if l == nil {
+		return
+	}
 	t.SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle) {
+		if !l.kept.Load() {
+			return
+		}
 		base, _ := t.ScrollbackBase()
 		l.shiftRows(alt, base+int64(t.ScrollbackLen()), y, n, area) //tuios:allow-history the log numbers rows as the scrollback does
 	})
 }
 
 func (l *kittyReplayLog) shiftRows(alt bool, top int64, y, n int, area uv.Rectangle) {
-	if l == nil || n == 0 {
+	if n == 0 {
 		return
 	}
 	if alt {
