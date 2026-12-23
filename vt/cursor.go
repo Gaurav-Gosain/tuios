@@ -1,6 +1,9 @@
 package vt
 
-import uv "github.com/charmbracelet/ultraviolet"
+import (
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+)
 
 // CursorStyle represents a cursor style.
 type CursorStyle int
@@ -28,4 +31,15 @@ type Cursor struct {
 	// Protected says DECSCA protects what is printed next from a selective
 	// erase. DECSC saves it with the rest of the cursor.
 	Protected bool
+
+	fgIndex, ulIndex uint8
+}
+
+func (c *Cursor) placeholderColors(style *uv.Style) {
+	if c.fgIndex != 0 {
+		style.Fg = ansi.IndexedColor(c.fgIndex - 1)
+	}
+	if c.ulIndex != 0 {
+		style.UnderlineColor = ansi.IndexedColor(c.ulIndex - 1)
+	}
 }

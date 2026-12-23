@@ -188,11 +188,13 @@ func scrollbackHeld(t vt.Terminal, state *State) int {
 type wireStyle struct {
 	style uv.Style
 	link  uv.Link
+	raw   *StyleState
 }
 
 func resolveStyles(t vt.Terminal, styles []StyleState) []wireStyle {
 	out := make([]wireStyle, len(styles))
 	for i, ss := range styles {
+		out[i].raw = &styles[i]
 		out[i].style, out[i].link = styleFromWire(t, ss)
 	}
 	return out
@@ -202,6 +204,10 @@ func packedLine(row []packedCell, styles []wireStyle, line uv.Line) uv.Line {
 	for x, pc := range row {
 		ws := &styles[pc.style]
 		line[x] = uv.Cell{Content: pc.content, Width: pc.width, Style: ws.style, Link: ws.link}
+		if vt.IsKittyPlaceholder(pc.content) {
+			line[x].Style.Fg = colorFromWire(nil, ws.raw.FgColor)
+			line[x].Style.UnderlineColor = colorFromWire(nil, ws.raw.UlColor)
+		}
 	}
 	return line
 }

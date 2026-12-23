@@ -252,7 +252,7 @@ func (t *GhosttyTerminal) SetThemeColors(fg, bg, cur color.Color, ansiPalette [1
 		t.themePal = ansiPalette
 	}
 	t.refreshPaletteClaimsLocked()
-	t.styleCache = make(map[uint16]uv.Style)
+	t.styleCache = make(map[uint32]uv.Style)
 	t.scrollCache = make(map[int]uv.Line)
 	t.scrollCacheGen = 0
 	t.markAllDirtyLocked()
@@ -349,7 +349,7 @@ func (t *GhosttyTerminal) handleColorOSC(number int, payload []byte) {
 			if c := parseGuestColor(arg); c != nil {
 				t.colors[idx] = c
 				t.refreshPaletteClaimsLocked()
-				t.styleCache = make(map[uint16]uv.Style)
+				t.styleCache = make(map[uint32]uv.Style)
 			}
 		}
 	case 104:
@@ -363,7 +363,7 @@ func (t *GhosttyTerminal) handleColorOSC(number int, payload []byte) {
 			}
 		}
 		t.refreshPaletteClaimsLocked()
-		t.styleCache = make(map[uint16]uv.Style)
+		t.styleCache = make(map[uint32]uv.Style)
 	case 10, 11, 12, 110, 111, 112:
 		t.handleDefaultColorOSC(number, parts)
 	}

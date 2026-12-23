@@ -94,7 +94,9 @@ func TestHandleSgrMatchesReadStyle(t *testing.T) {
 		reader := "uv.ReadStyle"
 		if sgrReadStyleDiffers(params) {
 			reader = "readStyleWithTheme"
-			e.readStyleWithTheme(params, &want)
+			cur := Cursor{Pen: want}
+			e.readStyleWithTheme(params, &cur)
+			want = cur.Pen
 		} else {
 			uv.ReadStyle(params, &want)
 		}
