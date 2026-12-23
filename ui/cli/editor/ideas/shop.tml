@@ -8,21 +8,21 @@
     <grid cols="3" gap="2">
       <card title="Cups today" role="error">
         <row gap="2">
-          <stat min-w="8" label="" value="128" role="error"/>
+          <stat id="sample-1" min-w="8" label="" value="128" role="error"/>
           <spacer/>
           <sparkline values="[2,3,3,5,4,6,7]" role="error" h="3"/>
         </row>
       </card>
       <card title="Money in" role="success">
         <row gap="2">
-          <stat min-w="8" label="" value="$412" role="success"/>
+          <stat id="sample-2" min-w="8" label="" value="$412" role="success"/>
           <spacer/>
           <sparkline values="[3,2,4,4,6,5,7]" role="success" h="3"/>
         </row>
       </card>
       <card title="Happy guests" role="info">
         <row gap="2">
-          <stat min-w="8" label="" value="97%" role="info"/>
+          <stat id="sample-3" min-w="8" label="" value="97%" role="info"/>
           <spacer/>
           <sparkline values="[4,5,4,6,5,7,7]" role="info" h="3"/>
         </row>
@@ -30,10 +30,10 @@
     </grid>
     <row gap="2">
       <card title="Cups by hour" role="warning" w="fill:5">
-        <bar h="14" x="hour" y="cups" role="warning" data='[{"hour":"7","cups":5},{"hour":"8","cups":8},{"hour":"9","cups":13},{"hour":"10","cups":18,"role":"error"},{"hour":"11","cups":12},{"hour":"12","cups":9},{"hour":"1","cups":11},{"hour":"2","cups":7}]'/>
+        <bar h="14" x="hour" y="cups" role="warning" data='[{"hour":"7 am","cups":5,"_sample":true},{"hour":"8 am","cups":8,"_sample":true},{"hour":"9 am","cups":13,"_sample":true},{"hour":"10 am","cups":18,"role":"error","_sample":true},{"hour":"11 am","cups":12,"_sample":true},{"hour":"12 pm","cups":9,"_sample":true},{"hour":"1 pm","cups":11,"_sample":true},{"hour":"2 pm","cups":7,"_sample":true}]'/>
       </card>
       <card title="Favorites" role="series5" w="fill:2">
-        <bar dir="h" h="14" x="drink" y="cups" data='[{"drink":"Latte","cups":46,"role":"error"},{"drink":"Mocha","cups":31,"role":"warning"},{"drink":"Cocoa","cups":23,"role":"info"},{"drink":"Tea","cups":12,"role":"success"}]'/>
+        <bar dir="h" h="14" x="drink" y="cups" data='[{"drink":"Latte","cups":46,"role":"error","_sample":true},{"drink":"Mocha","cups":31,"role":"warning","_sample":true},{"drink":"Cocoa","cups":23,"role":"info","_sample":true},{"drink":"Tea","cups":12,"role":"success","_sample":true}]'/>
       </card>
     </row>
   </col>

@@ -3,25 +3,25 @@
     <row>
       <heading>What makes it slow?</heading>
       <spacer/>
-      <text role="dim">Sample numbers</text>
+      <text role="dim">Wednesday</text>
     </row>
     <grid cols="3" gap="2">
       <card title="Busy" role="error">
-        <stat label="of the processor" value="62%" role="error"/>
+        <stat id="sample-1" label="of the processor" value="62%" role="error"/>
       </card>
       <card title="Memory" role="info">
-        <stat label="of 16 GB" value="9.4" role="info"/>
+        <stat id="sample-2" label="of 16 GB" value="9.4" role="info"/>
       </card>
       <card title="Free space" role="success">
-        <stat label="GB on the disk" value="218" role="success"/>
+        <stat id="sample-3" label="GB on the disk" value="218" role="success"/>
       </card>
     </grid>
     <row gap="2">
       <card title="The last hour" role="error" w="fill">
-        <area h="12" x="time" y="busy" role="error" data='[{"time":"10:00","busy":22},{"time":"10:10","busy":35},{"time":"10:20","busy":30},{"time":"10:30","busy":58},{"time":"10:40","busy":71},{"time":"10:50","busy":49},{"time":"11:00","busy":62}]'/>
+        <area h="12" x="time" y="busy" role="error" data='[{"time":"10:00","busy":22,"_sample":true},{"time":"10:10","busy":35,"_sample":true},{"time":"10:20","busy":30,"_sample":true},{"time":"10:30","busy":58,"_sample":true},{"time":"10:40","busy":71,"_sample":true},{"time":"10:50","busy":49,"_sample":true},{"time":"11:00","busy":62,"_sample":true}]'/>
       </card>
       <card title="Busiest programs" role="warning" w="fill">
-        <table rows='[{"program":"Browser","busy":31},{"program":"Music","busy":12},{"program":"Photos","busy":9},{"program":"Mail","busy":6},{"program":"Notes","busy":4}]'>
+        <table rows='[{"program":"Browser","busy":31,"_sample":true},{"program":"Music","busy":12,"_sample":true},{"program":"Photos","busy":9,"_sample":true},{"program":"Mail","busy":6,"_sample":true},{"program":"Notes","busy":4,"_sample":true}]'>
           <column field="program" title="Program" w="fill"/>
           <column field="busy" title="Busy %" align="right"/>
         </table>

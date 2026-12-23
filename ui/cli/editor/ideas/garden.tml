@@ -7,16 +7,16 @@
     </row>
     <row gap="2">
       <card title="Water left" role="info" w="fill">
-        <bar h="10" x="plant" y="water" role="info" data='[{"plant":"Rose","water":70},{"plant":"Mint","water":20,"role":"error"},{"plant":"Fern","water":55},{"plant":"Basil","water":15,"role":"error"},{"plant":"Tulip","water":80}]'/>
+        <bar h="10" x="plant" y="water" role="info" data='[{"plant":"Rose","water":70,"_sample":true},{"plant":"Mint","water":20,"role":"error","_sample":true},{"plant":"Fern","water":55,"_sample":true},{"plant":"Basil","water":15,"role":"error","_sample":true},{"plant":"Tulip","water":80,"_sample":true}]'/>
       </card>
       <card title="To do today" role="success" w="fill">
-        <list items='["Water the mint", "Water the basil", "Cut the old roses"]'>
-          <text><c role="success">●</c> {item}</text>
+        <list items='[{"text":"Water the mint","_sample":true},{"text":"Water the basil","_sample":true},{"text":"Cut the old roses","_sample":true}]'>
+          <text><c role="success">●</c> {item.text}</text>
         </list>
       </card>
     </row>
     <card title="Rain this week" role="series5">
-      <line axis="true" h="7" x="day" y="rain" role="series5" data='[{"day":"Mon","rain":2},{"day":"Tue","rain":0},{"day":"Wed","rain":5},{"day":"Thu","rain":9},{"day":"Fri","rain":4},{"day":"Sat","rain":1},{"day":"Sun","rain":3}]'/>
+      <line axis="true" h="7" x="day" y="rain" role="series5" data='[{"day":"Mon","rain":2,"_sample":true},{"day":"Tue","rain":0,"_sample":true},{"day":"Wed","rain":5,"_sample":true},{"day":"Thu","rain":9,"_sample":true},{"day":"Fri","rain":4,"_sample":true},{"day":"Sat","rain":1,"_sample":true},{"day":"Sun","rain":3,"_sample":true}]'/>
     </card>
   </col>
 </tml>

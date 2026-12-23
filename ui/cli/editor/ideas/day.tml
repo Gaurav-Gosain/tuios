@@ -7,13 +7,13 @@
     </row>
     <grid cols="3" gap="2">
       <card title="Sunny" role="warning">
-        <stat label="degrees outside" value="24" role="warning"/>
+        <stat id="sample-1" label="degrees outside" value="24" role="warning"/>
       </card>
       <card title="Next: lunch with Sam" role="info">
-        <stat label="at the corner cafe" value="12:30" role="info"/>
+        <stat id="sample-2" label="at the corner cafe" value="12:30" role="info"/>
       </card>
       <card title="Steps" role="success">
-        <stat label="of 8,000" value="5,210" role="success"/>
+        <stat id="sample-3" label="of 8,000" value="5,210" role="success"/>
       </card>
     </grid>
     <row gap="2">
@@ -26,7 +26,7 @@
         </col>
       </card>
       <card title="Sleep this week" role="info" w="fill">
-        <bar h="9" x="day" y="hours" role="info" data='[{"day":"Mon","hours":7},{"day":"Tue","hours":6},{"day":"Wed","hours":8},{"day":"Thu","hours":7},{"day":"Fri","hours":5},{"day":"Sat","hours":9},{"day":"Sun","hours":8}]'/>
+        <bar h="9" x="day" y="hours" role="info" data='[{"day":"Mon","hours":7,"_sample":true},{"day":"Tue","hours":6,"_sample":true},{"day":"Wed","hours":8,"_sample":true},{"day":"Thu","hours":7,"_sample":true},{"day":"Fri","hours":5,"_sample":true},{"day":"Sat","hours":9,"_sample":true},{"day":"Sun","hours":8,"_sample":true}]'/>
       </card>
     </row>
   </col>

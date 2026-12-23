@@ -2,6 +2,7 @@ package editor
 
 import (
 	"image"
+	"slices"
 	"strings"
 
 	"tuios.dev/cell"
@@ -31,7 +32,7 @@ func layout(w, h int, trying bool) geometry {
 		}
 	}
 	listW := 18
-	g.tiles = w >= 120 && bottom-y >= 39
+	g.tiles = w >= 120 && bottom-y >= 37
 	if g.tiles {
 		listW, g.tileCols = 37, 2
 	} else if n := bottom - y - 2; n >= len(parts)*2+1 {
@@ -88,6 +89,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 	case e.drag != nil:
 		e.drawDrag()
 	case e.typing != nil:
+		e.drawSelection()
 		e.drawTyping()
 	case e.mode == building:
 		e.drawSelection()
@@ -118,10 +120,32 @@ func (e *Editor) drawTop() {
 		e.hit(cell.Rect{X: right, Y: g.top, W: len(label) + 2, H: 1}, "make", -1, e.make)
 	}
 	mid := max(g.w/2-9, x+16)
-	room := mid - x - 9
+	state, ink := "saved", h.dim
+	if !e.saved {
+		state, ink = "not saved", h.coral
+	}
+	steps := []struct {
+		name string
+		on   bool
+		do   func()
+	}{{"Undo", e.doc.CanUndo(), e.undo}, {"Redo", e.doc.CanRedo(), e.redo}}
+	if e.mode == trying || g.w < 100 {
+		steps = nil
+	}
+	room := mid - x - len(state) - 4 - 7*len(steps)
 	x += p.text(x, g.top, cut(e.title(), room), h.ink, true) + 2
-	if e.saved {
-		p.text(x, g.top, "saved", h.dim, false)
+	if e.saved || e.opt.Save != nil {
+		p.text(x, g.top, state, ink, false)
+	}
+	x += len(state) + 5
+	for _, s := range steps {
+		ink := h.line
+		if s.on {
+			ink = h.ink
+			e.hit(cell.Rect{X: x, Y: g.top, W: len(s.name), H: 1}, "step", -1, s.do)
+		}
+		p.text(x, g.top, s.name, ink, false)
+		x += len(s.name) + 3
 	}
 	x = mid
 	for i, name := range []string{" Build ", " Try it "} {
@@ -151,7 +175,7 @@ func (e *Editor) drawList() {
 	for i, t := range parts {
 		hot := e.hot == i && e.drag == nil || e.drag != nil && e.drag.tile == i || e.focus == onList && e.listAt == i && e.drag == nil
 		if g.tiles {
-			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 2 + (i/2)*7, W: 16, H: 7}
+			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 1 + (i/2)*7, W: 16, H: 7}
 			p.tile(r, t.name, hot)
 			e.hit(r, "tile", i, nil)
 			continue
@@ -193,11 +217,33 @@ func (e *Editor) drawCanvas() {
 	src.TouchAll()
 	src.Blit(p.f.Buf, e.canvas.X, e.canvas.Y, cell.Rect{W: src.W, H: src.H})
 	e.drawSize()
-	if e.mode == building && e.drag == nil && len(e.sc.units) == 0 {
-		y := e.canvas.Y + e.canvas.H/2 - 1
-		p.center(e.canvas.X, y, e.canvas.W, "Drag something here to start", h.ink, true)
-		p.center(e.canvas.X, y+1, e.canvas.W, "A number, some bars, a list. You can move it later.", h.dim, false)
+	if e.mode != building {
+		return
 	}
+	e.drawSampleMeans(r)
+	e.drawSamples()
+	if len(e.sc.units) > 0 {
+		e.drawAdd()
+	} else if e.drag == nil {
+		y := e.canvas.Y + e.canvas.H/2 - 1
+		p.center(e.canvas.X, y, e.canvas.W, "Click here or drag a part here", h.ink, true)
+		p.center(e.canvas.X, y+1, e.canvas.W, "A number, some bars, a list. You can move it later.", h.dim, false)
+		e.hit(e.canvas, "add", -1, func() { e.openAdd(e.canvas.X+e.canvas.W/2-8, e.canvas.Y+3) })
+	}
+}
+
+func (e *Editor) drawAdd() {
+	s, ok := e.sc.end()
+	if !ok || !s.box {
+		return
+	}
+	p, r := &e.p, e.onScreen(s.line).Intersect(e.canvas)
+	if r.H < 3 || r.W < 34 {
+		return
+	}
+	p.box(r, p.h.line, "", p.h.dim, dashLine)
+	p.center(r.X+1, r.Y+(r.H-1)/2, r.W-2, "Click here or drag a part here", p.h.dim, false)
+	e.hit(r, "add", -1, func() { e.openAdd(r.X+r.W/2-8, r.Y-len(parts)) })
 }
 
 func (e *Editor) onScreen(r image.Rectangle) cell.Rect {
@@ -234,22 +280,30 @@ func (e *Editor) drawSelection() {
 	x1, y1 := r.X+r.W-1, r.Y+r.H-1
 	if u.framed && r.W > 2 && r.H > 2 {
 		e.recolorCells(r, func(x, y int, c cell.Cell) (rune, token.RGB, bool) {
+			if y == r.Y && c.Width > 0 && p.f.Buf.Tab.StyleOf(c.Style).Attrs&cell.Bold != 0 {
+				p.f.Buf.Set(x, y, cell.Cell{Rune: c.Rune, Width: c.Width, Flags: c.Flags, Style: p.pen(h.ink, h.bg, cell.Bold)})
+				return 0, h.ink, false
+			}
 			if x != r.X && x != x1 && y != r.Y && y != y1 {
-				return 0, h.coral, false
+				return 0, h.ink, false
 			}
 			if (x == r.X || x == x1) && (y == r.Y || y == y1) {
-				return p.dot(), h.coral, true
+				return p.dot(), h.ink, true
 			}
-			return 0, h.coral, strings.ContainsRune("─│-|", rune(c.Rune))
+			return 0, h.ink, strings.ContainsRune("─│-|", rune(c.Rune))
 		})
 	} else {
+		after := 1
+		if e.typing != nil {
+			after = 2
+		}
 		for y := r.Y; y <= y1; y++ {
 			mark := '│'
 			if y == r.Y || y == y1 {
 				mark = p.dot()
 			}
-			p.set(max(r.X-1, e.geo.pane.X+1), y, mark, h.coral)
-			p.set(min(x1+1, e.geo.pane.X+e.geo.pane.W-2), y, mark, h.coral)
+			p.set(max(r.X-1, e.geo.pane.X+1), y, mark, h.ink)
+			p.set(min(x1+after, e.geo.pane.X+e.geo.pane.W-2), y, mark, h.ink)
 		}
 	}
 	if u.framed && r.W > 2 && r.H > 2 && (e.canWiden(u.ptr) || tallNode(e.doc.Root(), u.ptr) != "") {
@@ -272,21 +326,43 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	if looks != nil {
 		name += "▾ "
 	}
+	act, open, do := e.action(u)
 	dots := colorable(e.doc.Root().At(u.ptr))
-	w := ui.Width(name) + 2 + 2 + len("Copy   Remove")
-	if dots {
-		w += 2 * len(swatchRoles)
+	type link struct {
+		name string
+		do   func(x, y int)
+	}
+	links := []link{{"Copy", func(int, int) { e.copy() }}, {"Remove", func(int, int) { e.remove() }}}
+	if e.canSize(u.ptr) {
+		links = slices.Insert(links, 0, link{"Size", func(x, y int) { e.openSize(u.ptr, x, y) }})
+	}
+	width := func() int {
+		w := ui.Width(name) + 2
+		if do != nil {
+			w += len(act) + 5
+		}
+		if dots {
+			w += 2*len(swatchRoles) + 2
+		}
+		for _, l := range links {
+			w += 3 + len(l.name)
+		}
+		return w
 	}
 	left, right := g.pane.X+2, g.pane.X+g.pane.W-2
-	x := min(max(r.X+(r.W-w)/2, left), right-w)
+	if width() > right-left {
+		links = []link{{"More", e.actions}}
+		dots = dots && width() <= right-left
+	}
+	w := width()
+	x := max(min(max(r.X, left), right-w), left)
 	y := r.Y - 1
 	if y <= g.pane.Y {
 		if y = r.Y + r.H; y >= g.pane.Y+g.pane.H-1 {
 			y = g.pane.Y + 1
 		}
 	}
-	x = max(x, left)
-	p.fill(cell.Rect{X: x - 1, Y: y, W: w + 2, H: 1})
+	p.fill(cell.Rect{X: x, Y: y, W: w + 1, H: 1})
 	add := func(at, width int, id string, do func()) {
 		t := target{r: cell.Rect{X: at, Y: y, W: width, H: 1}, id: id, do: do, tile: -1}
 		e.targets = append(e.targets, t)
@@ -299,8 +375,23 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	}
 	k := p.pill(x, y, name, bg, h.bg)
 	at := x
-	add(x, k, "looks", func() { e.openLooks(u.in, looks, at, y+1) })
+	if looks != nil {
+		add(x, k, "looks", func() { e.openLooks(u.in, looks, at, y+1) })
+	}
 	x += k + 1
+	if do != nil {
+		bg, fg := token.Mix(h.bg, h.dim, 0.5), h.ink
+		if open || on(len(e.bar)) {
+			bg, fg = h.green, h.on
+		}
+		k := p.pill(x, y, " "+act+" ", bg, fg)
+		add(x, k, "action", func() {
+			if !open {
+				do()
+			}
+		})
+		x += k + 2
+	}
 	if dots {
 		for i, c := range h.swatches() {
 			mark := p.dot()
@@ -315,16 +406,14 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		}
 	}
 	x++
-	for _, b := range []struct {
-		name string
-		do   func()
-	}{{"Copy", e.copy}, {"Remove", e.remove}} {
+	for _, b := range links {
 		ink, bold := h.dim, false
 		if on(len(e.bar)) {
 			ink, bold = h.ink, true
 		}
 		p.text(x, y, b.name, ink, bold)
-		add(x, len(b.name), b.name, b.do)
+		at := x
+		add(x, len(b.name), b.name, func() { b.do(at, y+1) })
 		x += len(b.name) + 3
 	}
 }
@@ -387,7 +476,11 @@ func (e *Editor) drawMenu() {
 		}
 		x := r.X + 3
 		if icons {
-			p.text(x, y, it.mini, h.yellow, true)
+			c := h.yellow
+			if it.hue > 0 {
+				c = h.swatches()[it.hue-1]
+			}
+			p.text(x, y, it.mini, c, true)
 			x += 3
 		}
 		p.text(x, y, it.name, ink, bold)
@@ -527,7 +620,10 @@ func (e *Editor) drawHints() {
 	case e.drag != nil:
 		keys = []string{"Let go", "to put it there", "Esc", "to stop"}
 	case e.typing != nil:
-		keys = []string{"Type", "to change it", "Enter", "to keep it", "Esc", "to put it back", "Tab", "for the next words"}
+		keys = []string{"Type", "your words", "Double click", "to mark one word", "Enter", "to keep them", "Esc", "for the old words", "Tab", "for the next words"}
+		if s, ok := e.spotNow(); ok && s.num {
+			keys = []string{"Type", "your number", "Enter", "to keep it", "Esc", "for the old number", "Tab", "for the next words"}
+		}
 	case e.sizing != nil:
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
@@ -537,7 +633,7 @@ func (e *Editor) drawHints() {
 	case e.focus == onBar:
 		keys = []string{"Arrows", "to look", "Enter", "to use it", "Esc", "to go back"}
 	default:
-		keys = []string{"Drag", "to move", "Double click", "to type", "Click", "for colors", "Right click", "for more", "Ctrl+Z", "to undo", "F5", "to try it", "Tab", "for the keyboard", "F2", "for day or night", "Ctrl+C", "to leave"}
+		keys = []string{"Click", "a part to choose it", "Click again", "to type in it", "Drag", "to move it", "Ctrl+Z", "to undo", "F5", "to try it", "Ctrl+C", "to leave", "Tab", "for the keyboard", "F2", "for day or night"}
 	}
 	e.keys(keys, x, g.hint)
 }

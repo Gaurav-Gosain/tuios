@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ type spot struct {
 	wraps bool
 	tall  bool
 	words bool
+	num   bool
 	set   func(string) error
 	at    []image.Point
 }
@@ -48,6 +50,7 @@ type typing struct {
 	last image.Point
 	room int
 	bad  string
+	pull bool
 }
 
 func wordy(n *tml.Node) bool {
@@ -101,7 +104,7 @@ func (e *Editor) spotsOf(ptr string, n *tml.Node, r image.Rectangle) (out []spot
 			live = true
 			return
 		}
-		out = append(out, spot{id: ptr + " " + name, text: plain(v), r: where, set: func(s string) error { return e.setAttr(ptr, name, s) }})
+		out = append(out, spot{id: ptr + " " + name, text: plain(v), r: where, num: name == "value", set: func(s string) error { return e.setAttr(ptr, name, s) }})
 	}
 	row := func(y int) image.Rectangle { return image.Rect(r.Min.X, y, r.Max.X, y+1) }
 	switch {
@@ -170,7 +173,30 @@ func (e *Editor) setAttr(ptr, name, v string) error {
 			return e.doc.Unset(ptr, name)
 		}
 	}
-	return e.doc.Set(ptr, name, literal(v))
+	return e.doc.Group(func() error {
+		if name == "value" && isSample(n) {
+			if err := e.doc.Unset(ptr, "id"); err != nil {
+				return err
+			}
+		}
+		return e.doc.Set(ptr, name, literal(v))
+	})
+}
+
+var itemField = regexp.MustCompile(`\{item\.(\w+)\}`)
+
+func itemFields(n *tml.Node) []string {
+	var out []string
+	n.Walk(func(c *tml.Node, _ string) bool {
+		for _, m := range itemField.FindAllStringSubmatch(c.Text, -1) {
+			out = append(out, m[1])
+		}
+		return true
+	})
+	if out == nil {
+		return []string{""}
+	}
+	return out
 }
 
 func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []spot, live bool) {
@@ -184,7 +210,7 @@ func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []sp
 	case "pie":
 		fields = []string{n.AttrString("label"), n.AttrString("v")}
 	case "list":
-		attr, fields = "items", []string{""}
+		attr, fields = "items", itemFields(n)
 	case "table":
 		attr, fields, sure = "rows", nil, 1<<30
 		for _, c := range n.Children {
@@ -206,7 +232,7 @@ func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []sp
 			if !ok {
 				continue
 			}
-			out = append(out, spot{id: ptr + " " + strconv.Itoa(i) + " " + name, text: shown(raw), r: where, set: func(s string) error {
+			out = append(out, spot{id: ptr + " " + strconv.Itoa(i) + " " + name, text: shown(raw), r: where, num: isNumber(raw), set: func(s string) error {
 				return e.setCell(ptr, attr, i, name, s, isNumber(raw) && k >= sure)
 			}})
 		}
@@ -233,6 +259,7 @@ func (e *Editor) setCell(ptr, attr string, i int, name, s string, number bool) e
 		rows[i].one = raw
 	} else {
 		rows[i].vals[name] = raw
+		rows[i].mine()
 	}
 	return e.doc.Set(ptr, attr, encode(rows))
 }
@@ -367,7 +394,7 @@ func (s *spot) caret(p image.Point) int {
 	return best
 }
 
-func (e *Editor) typeAt(x, y int) bool {
+func (e *Editor) typeAt(x, y int, word bool) bool {
 	p := image.Pt(x, y)
 	under := e.sc.unitsAt(x, y)
 	if len(under) == 0 {
@@ -378,7 +405,11 @@ func (e *Editor) typeAt(x, y int) bool {
 	for i := range all {
 		if all[i].has(p) {
 			e.startTyping(top, &all[i])
-			e.typing.f.at = min(all[i].caret(p), len(e.typing.f.text))
+			if f := e.typing.f; !all[i].num {
+				if f.put(all[i].caret(p)); word {
+					f.word(f.at)
+				}
+			}
 			return true
 		}
 	}
@@ -392,7 +423,7 @@ func (e *Editor) typeAt(x, y int) bool {
 	for _, r := range live {
 		if p.In(r) {
 			e.note = changesItself
-			return true
+			return false
 		}
 	}
 	return false
@@ -414,8 +445,11 @@ func (e *Editor) typeSelected() bool {
 
 func (e *Editor) startTyping(unit string, s *spot) {
 	e.menu, e.press, e.drag, e.focus = nil, nil, nil, onCanvas
-	e.note, e.bad = "", false
+	e.note, e.bad, e.sel = "", false, unit
 	e.typing = &typing{unit: unit, id: s.id, was: s.text, f: newField(s.text), base: *e.doc, good: *e.doc, last: s.at[0], room: s.r.Max.X - s.at[0].X}
+	if s.num {
+		e.typing.f.all()
+	}
 }
 
 func (e *Editor) spotNow() (spot, bool) {
@@ -506,17 +540,32 @@ func (e *Editor) typeKey(ev ui.Event) {
 }
 
 func (e *Editor) typeMouse(m ui.Mouse) bool {
-	if m.Action != ui.Press {
+	t := e.typing
+	if m.Action == ui.Release {
+		t.pull = false
 		return true
 	}
-	if s, ok := e.spotNow(); ok && m.Button == ui.Left {
-		if p := image.Pt(m.X-e.canvas.X, m.Y-e.canvas.Y); s.has(p) {
-			f := e.typing.f
-			f.at, f.all = min(s.caret(p), len(f.text)), m.Count == 2 && len(f.text) > 0
-			return true
-		}
+	if m.Action != ui.Press && (m.Action != ui.Motion || !t.pull) {
+		return true
 	}
-	return !e.endTyping(e.typing.bad == "")
+	s, ok := e.spotNow()
+	p, f := image.Pt(m.X-e.canvas.X, m.Y-e.canvas.Y), t.f
+	switch {
+	case m.Action == ui.Motion:
+		if ok && (s.tall || slices.ContainsFunc(s.at, func(a image.Point) bool { return a.Y == p.Y })) {
+			f.at = min(s.caret(p), len(f.text))
+		}
+		return true
+	case ok && m.Button == ui.Left && s.has(p):
+		if f.put(s.caret(p)); m.Count == 2 {
+			f.word(f.at)
+		} else if m.Count > 2 {
+			f.all()
+		}
+		t.pull = m.Count < 2
+		return true
+	}
+	return !e.endTyping(t.bad == "")
 }
 
 func (p *paint) typeBg() token.RGB { return token.Mix(p.h.bg, p.h.line, 0.6) }
@@ -542,12 +591,21 @@ func (e *Editor) drawTyping() {
 			}
 		}
 	}
+	from, to := t.f.marked()
 	for i, a := range s.at[:len(s.at)-1] {
 		w := 1
 		if b := s.at[i+1]; b.Y == a.Y {
 			w = b.X - a.X
 		}
-		shade(a, w, p.typeBg(), t.f.all && !s.tall)
+		marked := i >= from && i < to
+		if s.tall && marked {
+			shade(a, w, token.Mix(p.h.bg, p.h.blue, 0.45), false)
+			continue
+		}
+		shade(a, w, p.typeBg(), marked)
+	}
+	if s.num && from != to {
+		return
 	}
 	at := s.at[t.f.at]
 	if s.tall {

@@ -1,10 +1,14 @@
 package editor
 
 import (
+	"bytes"
+	"slices"
 	"strconv"
+	"strings"
 
 	"tuios.dev/cell"
 	"tuios.dev/tml"
+	"tuios.dev/tml/edit"
 )
 
 type canvasSize struct {
@@ -31,6 +35,9 @@ func (e *Editor) drawSize() {
 	if c.W < r.W-2 || c.H < r.H-2 {
 		p.box(cell.Rect{X: c.X - 1, Y: c.Y - 1, W: c.W + 2, H: c.H + 2}.Intersect(r), h.line, "", h.dim, dashLine)
 		p.box(r, h.line, "Your app", h.ink, solidLine)
+	}
+	if e.mode != trying && e.size == 0 {
+		return
 	}
 	label := " " + canvasSizes[e.size].name + "  " + strconv.Itoa(c.W) + " x " + strconv.Itoa(c.H) + " ▾ "
 	x, y := r.X+r.W-2-len(label)+2, r.Y+r.H-1
@@ -94,7 +101,7 @@ func tallNode(root *tml.Node, ptr string) string {
 func (e *Editor) canWiden(ptr string) bool {
 	up, _ := parentOf(ptr)
 	n := e.doc.Root().At(up)
-	return n != nil && n.Type != "grid" && isBox(e.doc.Root().At(ptr).Type)
+	return n != nil && isBox(e.doc.Root().At(ptr).Type) && (n.Type != "grid" || e.oneLine(up))
 }
 
 func (e *Editor) resize(ptr string, w, h int) error {
@@ -122,7 +129,11 @@ func (e *Editor) widen(ptr string, was, w int) error {
 	if f == nil {
 		return nil
 	}
-	if f.kind != "row" {
+	if f.kind == "grid" {
+		if err := asRow(e.doc, up); err != nil {
+			return err
+		}
+	} else if f.kind != "row" {
 		if w >= f.r.Dx() {
 			return e.doc.Unset(ptr, "w")
 		}
@@ -169,4 +180,57 @@ func gcd(a, b int) int {
 		a, b = b, a%b
 	}
 	return max(a, 1)
+}
+
+func (e *Editor) oneLine(ptr string) bool {
+	f := e.sc.flow(ptr)
+	if f == nil || len(f.kids) < 2 {
+		return false
+	}
+	return !slices.ContainsFunc(f.kids, func(k kid) bool {
+		return k.r.Min.Y != f.kids[0].r.Min.Y || !isBox(e.doc.Root().At(k.ptr).Type)
+	})
+}
+
+func asRow(d *edit.Doc, ptr string) error {
+	inner, err := d.Inner(ptr)
+	if err != nil {
+		return err
+	}
+	n, src := d.Root().At(ptr), d.Source()
+	from := bytes.LastIndexByte(src[:n.Pos.Offset], '\n') + 1
+	if in := string(src[from:n.Pos.Offset]); blank(in) {
+		inner = strings.ReplaceAll(inner, "\n"+in, "\n")
+	}
+	head := "<row"
+	if v := n.AttrString("gap"); v != "" {
+		head += " " + edit.Attr("gap", v)
+	}
+	return d.Replace(ptr, head+rest(n)+">"+inner+"</row>")
+}
+
+func (e *Editor) canSize(ptr string) bool {
+	return e.canWiden(ptr) || tallNode(e.doc.Root(), ptr) != ""
+}
+
+func (e *Editor) openSize(ptr string, x, y int) {
+	m := &menu{x: x, y: y, at: -1}
+	add := func(name string, dw, dh int) {
+		i := len(m.items)
+		m.items = append(m.items, menuItem{name: name, do: func() {
+			if u, ok := e.sc.unit(ptr); ok {
+				e.changed(e.resize(ptr, u.r.Dx()+dw, u.r.Dy()+dh))
+				m.at, e.menu = i, m
+			}
+		}})
+	}
+	if e.canWiden(ptr) {
+		add("Wider", 4, 0)
+		add("Narrower", -4, 0)
+	}
+	if tallNode(e.doc.Root(), ptr) != "" {
+		add("Taller", 0, 2)
+		add("Shorter", 0, -2)
+	}
+	e.menu = m
 }

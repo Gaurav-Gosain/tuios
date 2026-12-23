@@ -73,6 +73,7 @@ func named(root *tml.Node, text string) string {
 	for i := 2; used[name]; i++ {
 		name = "switch" + strconv.Itoa(i)
 	}
+	text = strings.Replace(text, `id="sample-1"`, `id="`+freshSample(root)+`"`, 1)
 	return strings.Replace(text, `name="switch"`, `name="`+name+`"`, 1)
 }
 
@@ -200,8 +201,10 @@ func double(d *edit.Doc, ptr string) (string, error) {
 			}
 		}
 		var err error
-		at, err = d.Duplicate(ptr)
-		return err
+		if at, err = d.Duplicate(ptr); err != nil {
+			return err
+		}
+		return copySamples(d, ptr, at)
 	})
 	return at, err
 }

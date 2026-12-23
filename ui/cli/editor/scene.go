@@ -14,6 +14,8 @@ type unit struct {
 	kind    string
 	r       loom.Rect
 	framed  bool
+	made    int
+	all     int
 }
 
 type flow struct {
@@ -45,6 +47,7 @@ type scene struct {
 	units []unit
 	flows []flow
 	rects map[string]loom.Rect
+	made  int
 }
 
 func isLayout(kind string) bool {
@@ -104,15 +107,17 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 		page = childPtr("", kids[0])
 	}
 	sc.rects[page] = sc.size
+	sc.made, _ = samplesIn(root)
 	var walk func(n *tml.Node, ptr string)
 	walk = func(n *tml.Node, ptr string) {
 		r := sc.rects[ptr]
 		tile := false
-		if !isLayout(n.Type) {
+		if !isLayout(n.Type) && n.Type != "spacer" {
 			in := content(root, ptr)
 			tile = in != ptr
 			framed := n.Type == "card" || n.Type == "modal"
-			sc.units = append(sc.units, unit{ptr: ptr, in: in, kind: root.At(in).Type, r: r, framed: framed})
+			made, all := samplesIn(n)
+			sc.units = append(sc.units, unit{ptr: ptr, in: in, kind: root.At(in).Type, r: r, framed: framed, made: made, all: all})
 		}
 		if n.Type == "list" || tml.ContentOf(n.Type) != tml.ContentBlocks && n.Type != "tabs" {
 			return
@@ -256,7 +261,7 @@ func (sc *scene) slot(f *flow, index int) slot {
 		y := f.kids[at-1].r.Max.Y
 		free := f.r.Max.Y - y
 		if f.page && free >= 5 {
-			s.line, s.box = image.Rect(f.r.Min.X, y+1, f.r.Max.X, y+1+min(free-1, 7)), true
+			s.line, s.box = image.Rect(f.r.Min.X, y+1, f.r.Max.X, y+1+min(free-1, 5)), true
 			return s
 		}
 		s.line = image.Rect(f.r.Min.X, y, f.r.Max.X, y+1)
@@ -268,6 +273,15 @@ func (sc *scene) slot(f *flow, index int) slot {
 	y := f.kids[at].r.Min.Y - 1
 	s.line = image.Rect(f.r.Min.X, y, f.r.Max.X, y+1)
 	return s
+}
+
+func (sc *scene) end() (slot, bool) {
+	for i := range sc.flows {
+		if f := &sc.flows[i]; f.page {
+			return sc.slot(f, f.n), true
+		}
+	}
+	return slot{}, false
 }
 
 func dist(p image.Point, r loom.Rect) int {

@@ -20,10 +20,10 @@
     </card>
     <row gap="2">
       <card title="Scores" role="info" w="fill">
-        <bar h="9" x="team" y="points" role="info" data='[{"team":"Owls","points":9},{"team":"Foxes","points":12},{"team":"Bears","points":7},{"team":"Frogs","points":10}]'/>
+        <bar h="9" x="team" y="points" role="info" data='[{"team":"Owls","points":9,"_sample":true},{"team":"Foxes","points":12,"_sample":true},{"team":"Bears","points":7,"_sample":true},{"team":"Frogs","points":10,"_sample":true}]'/>
       </card>
       <card title="Teams" role="success" w="fill">
-        <table rows='[{"team":"Foxes","players":4},{"team":"Frogs","players":3},{"team":"Owls","players":5},{"team":"Bears","players":4}]'>
+        <table rows='[{"team":"Foxes","players":4,"_sample":true},{"team":"Frogs","players":3,"_sample":true},{"team":"Owls","players":5,"_sample":true},{"team":"Bears","players":4,"_sample":true}]'>
           <column field="team" title="Team" w="fill"/>
           <column field="players" title="Players" align="right"/>
         </table>

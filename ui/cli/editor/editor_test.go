@@ -201,7 +201,7 @@ func TestTypeInPlace(t *testing.T) {
 		{"shop", "Cups by hour", "Cups by hour", "Today", `title="Today"`},
 		{"shop", "Latte", "Latte", "Flat white", `"drink":"Flat white"`},
 		{"shop", "46", "46", "50", `"cups":50`},
-		{"shop", "10", "10", "Ten", `"hour":"Ten"`},
+		{"shop", "10 am", "10 am", "Ten", `"hour":"Ten"`},
 		{"shop", "Cups today", "128", "256", `value="256"`},
 		{"day", "degrees outside", "degrees outside", "in the shade", `label="in the shade"`},
 		{"day", "Buy milk", "Buy milk", "Buy tea", `label="Buy tea"`},
@@ -267,8 +267,12 @@ func TestTypeWithKeys(t *testing.T) {
 	if e.typing == nil || e.typing.was != "128" {
 		t.Fatalf("tab does not go to the number: %+v", e.typing)
 	}
-	h.Press("backspace", "9", "x", "enter", "ctrl+z")
-	if n := strings.Count(string(e.Source()), "Cups today!"); n != 1 || strings.Contains(string(e.Source()), "129") {
+	h.Press("9", "x", "enter")
+	if !strings.Contains(string(e.Source()), `value="9x"`) {
+		t.Errorf("the first key does not replace the number:\n%s", e.Source())
+	}
+	h.Press("ctrl+z")
+	if n := strings.Count(string(e.Source()), "Cups today!"); n != 1 || strings.Contains(string(e.Source()), "9x") {
 		t.Errorf("the number is not one step:\n%s", e.Source())
 	}
 	x, y = at(t, h, "Latte")
@@ -285,6 +289,105 @@ func TestTypeWithKeys(t *testing.T) {
 	valid(t, e.Source())
 	h.Click(x, y+6)
 	at(t, h, "Good morning, Mia")
+}
+
+func TestFirstClickChoosesSecondClickTypes(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "shop")}, 150, 44)
+	src := e.Source()
+	x, y := at(t, h, "Good morning")
+	h.Click(x+5, y)
+	h.Press("x", "c", "u")
+	if e.typing != nil || e.sel == "" || !bytes.Equal(e.Source(), src) {
+		t.Fatal("the first click types, or a stray key changed the app")
+	}
+	at(t, h, "Change words")
+	mouse(h, ui.Press, x+5, y)
+	mouse(h, ui.Release, x+5, y)
+	if e.typing == nil {
+		t.Fatal("the second click does not type")
+	}
+	if e.typing.f.at != 5 {
+		t.Fatalf("the second click does not put the cursor there: %+v", e.typing.f)
+	}
+	h.Send(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: x + 6, Y: y, Action: ui.Press, Button: ui.Left, Count: 2}})
+	h.Type("evening")
+	h.Press("enter")
+	at(t, h, "Good evening, Mia")
+	h.Click(x+60, y)
+	if e.sel != "" {
+		t.Errorf("a click beside the words chose %q", e.sel)
+	}
+	x, y = at(t, h, "Undo")
+	h.Click(x, y)
+	at(t, h, "Good morning, Mia")
+	x, _ = at(t, h, "Redo")
+	h.Click(x, y)
+	at(t, h, "Good evening, Mia")
+}
+
+func TestSamplesUntilSheChangesThem(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "shop")}, 150, 44)
+	at(t, h, sampleMeans)
+	x, y := at(t, h, "10 am")
+	h.Click(x, y)
+	h.Click(x, y)
+	h.Type("!")
+	h.Press("enter")
+	at(t, h, "7 of 8 are samples")
+	h.Press("ctrl+z")
+	if strings.Contains(h.Text(), "7 of 8") {
+		t.Error("undo does not make it a sample again")
+	}
+	x, y = at(t, h, "Cups today")
+	h.Click(x+15, y)
+	h.Press("ctrl+d")
+	if n := strings.Count(string(e.Source()), `id="`+sampleID); n != 4 {
+		t.Errorf("%d samples after a copy of one of three", n)
+	}
+	valid(t, e.Source())
+	h.Click(x+2, y+4)
+	h.Click(x+2, y+4)
+	h.Type("7")
+	h.Press("enter")
+	if n := strings.Count(string(e.Source()), `id="`+sampleID); n != 3 {
+		t.Errorf("%d samples after a change of one of four", n)
+	}
+}
+
+func TestBarAndPlaceForParts(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "shop")}, 150, 44)
+	x, y := at(t, h, "Click here or drag")
+	h.Click(x, y)
+	h.Press("down", "enter")
+	if n := e.doc.Root().At(e.sel); n == nil || n.AttrString("title") != "Number" {
+		t.Fatalf("no new number: %q", e.sel)
+	}
+	x, y = at(t, h, "Money in")
+	h.Click(x, y)
+	was, _ := e.sc.unit(e.sel)
+	x, y = at(t, h, "Size")
+	h.Click(x, y)
+	h.Press("down", "enter", "enter")
+	now, _ := e.sc.unit(e.sel)
+	if now.r.Dx() < was.r.Dx()+6 || e.menu == nil {
+		t.Errorf("wider twice: %v to %v", was.r, now.r)
+	}
+	valid(t, e.Source())
+	for _, size := range [][2]int{{60, 20}, {80, 24}, {104, 32}} {
+		e, h := host(t, Options{Source: idea2(t, "shop")}, size[0], size[1])
+		for _, u := range e.sc.units {
+			e.sel = u.ptr
+			h.Draw()
+			if x, n := h.Frame.Spills(); n > 0 {
+				t.Errorf("%v %s: %d cells spill, first %v", size, u.ptr, n, x)
+			}
+			for _, b := range e.bar {
+				if b.r.X+b.r.W > e.geo.pane.X+e.geo.pane.W {
+					t.Errorf("%v %s: %s is outside", size, u.ptr, b.id)
+				}
+			}
+		}
+	}
 }
 
 func TestLongWordsKeepACursor(t *testing.T) {
@@ -327,7 +430,7 @@ func TestTryItShowsTheCommand(t *testing.T) {
 }
 
 func TestAnyInputKeepsTheFileValid(t *testing.T) {
-	keys := []string{"enter", "tab", "up", "down", "left", "right", "space", "esc", "a", "o", "e", "p", "x", "ctrl+d", "ctrl+z", "ctrl+y", "delete", "f5", "shift+right", "shift+down", "shift+left", "shift+up", "7", "{", "<"}
+	keys := []string{"enter", "tab", "up", "down", "left", "right", "space", "esc", "a", "x", "shift+home", "ctrl+d", "ctrl+z", "ctrl+y", "delete", "f5", "shift+right", "shift+down", "shift+left", "shift+up", "7", "{", "<"}
 	for seed := range uint64(40) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		names := []string{"shop", "day", "computer", "quiz", "garden", "empty"}

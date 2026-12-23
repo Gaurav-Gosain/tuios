@@ -82,6 +82,7 @@ type drag struct {
 
 type menuItem struct {
 	mini, name string
+	hue        int
 	do         func()
 }
 
@@ -306,7 +307,14 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 	return ui.Action{Kind: ui.Handled}
 }
 
+func (e *Editor) hush() {
+	if !e.making {
+		e.note, e.bad = "", false
+	}
+}
+
 func (e *Editor) key(ev ui.Event) {
+	e.hush()
 	if ev.Is("ctrl+c", "ctrl+q") {
 		if e.typing != nil {
 			e.endTyping(e.typing.bad == "")
@@ -402,14 +410,11 @@ func (e *Editor) buildKey(ev ui.Event) {
 	case ev.Is("f5"):
 		e.try(true)
 		return
-	case ev.Is("ctrl+z", "u"):
+	case ev.Is("ctrl+z"):
 		e.undo()
 		return
 	case ev.Is("ctrl+y", "ctrl+shift+z", "ctrl+r"):
-		if e.doc.Redo() {
-			e.refresh()
-			e.save()
-		}
+		e.redo()
 		return
 	case ev.Is("tab", "shift+tab"):
 		if e.focus == onList {
@@ -417,9 +422,6 @@ func (e *Editor) buildKey(ev ui.Event) {
 		} else {
 			e.focus = onList
 		}
-		return
-	case ev.Is("a", "+"):
-		e.focus = onList
 		return
 	}
 	switch e.focus {
@@ -439,6 +441,13 @@ func (e *Editor) undo() {
 		return
 	}
 	e.note, e.bad = "Nothing to undo", false
+}
+
+func (e *Editor) redo() {
+	if e.doc.Redo() {
+		e.refresh()
+		e.save()
+	}
 }
 
 func (e *Editor) listKey(ev ui.Event) {
@@ -464,7 +473,7 @@ func (e *Editor) listKey(ev ui.Event) {
 }
 
 func (e *Editor) canvasKey(ev ui.Event) {
-	dirs := map[string][2]int{"left": {-1, 0}, "right": {1, 0}, "up": {0, -1}, "down": {0, 1}, "h": {-1, 0}, "l": {1, 0}, "k": {0, -1}, "j": {0, 1}}
+	dirs := map[string][2]int{"left": {-1, 0}, "right": {1, 0}, "up": {0, -1}, "down": {0, 1}}
 	if d, ok := dirs[ev.Key]; ok && e.sc != nil {
 		if to, ok := e.sc.next(e.sel, d[0], d[1]); ok {
 			e.sel = to
@@ -484,19 +493,21 @@ func (e *Editor) canvasKey(ev ui.Event) {
 	}
 	switch {
 	case ev.Is("enter") && e.typeSelected():
-	case ev.Is("enter", ".", "b"):
+	case ev.Is("enter"):
 		e.focus, e.barAt = onBar, 0
 	case ev.Is("shift+left", "shift+right", "shift+up", "shift+down"):
 		if u, ok := e.sc.unit(e.sel); ok {
 			d := map[string][2]int{"shift+left": {-2, 0}, "shift+right": {2, 0}, "shift+up": {0, -1}, "shift+down": {0, 1}}[ev.Key]
 			e.changed(e.resize(e.sel, u.r.Dx()+d[0], u.r.Dy()+d[1]))
 		}
-	case ev.Is("space", "m"):
+	case ev.Is("space"):
 		e.carry(-1, e.sel)
-	case ev.Is("delete", "backspace", "x"):
+	case ev.Is("delete", "backspace"):
 		e.remove()
-	case ev.Is("ctrl+d", "c"):
+	case ev.Is("ctrl+d"):
 		e.copy()
+	case ev.Printable():
+		e.note = "To type in this part, click its words or press Enter."
 	}
 }
 
@@ -654,6 +665,9 @@ func (e *Editor) targetAt(x, y int) *target {
 func (e *Editor) mouse(m ui.Mouse) {
 	t := e.targetAt(m.X, m.Y)
 	e.hot = -1
+	if m.Action == ui.Press {
+		e.hush()
+	}
 	if t != nil && t.tile >= 0 {
 		e.hot = t.tile
 	}
@@ -732,7 +746,7 @@ func (e *Editor) mouse(m ui.Mouse) {
 			e.drag.stick = true
 			return
 		}
-		if p.cycle {
+		if p.cycle && !e.typeAt(m.X-e.canvas.X, m.Y-e.canvas.Y, false) {
 			e.deeper(m.X, m.Y)
 		}
 	}
@@ -774,7 +788,7 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		e.sel = ""
 		return
 	}
-	if m.Count == 2 && m.Button == ui.Left && e.typeAt(m.X-e.canvas.X, m.Y-e.canvas.Y) {
+	if m.Count == 2 && m.Button == ui.Left && e.typeAt(m.X-e.canvas.X, m.Y-e.canvas.Y, true) {
 		return
 	}
 	cycle := false
@@ -802,19 +816,77 @@ func (e *Editor) deeper(x, y int) {
 }
 
 func (e *Editor) actions(x, y int) {
-	e.menu = &menu{x: x, y: y, at: -1, items: []menuItem{
-		{"", "Change the words", func() { e.typeSelected() }},
-		{"", "Copy", e.copy},
-		{"", "Move", func() { e.carry(-1, e.sel) }},
-		{"", "Put a box around it", func() {
-			at, err := e.doc.Wrap(e.sel, `card title="Box"`)
-			if err == nil {
-				e.sel = at
-			}
-			e.changed(err)
-		}},
-		{"", "Remove", e.remove},
-	}}
+	u, ok := e.sc.unit(e.sel)
+	if !ok {
+		return
+	}
+	m := &menu{x: x, y: y, at: -1}
+	add := func(name string, do func()) { m.items = append(m.items, menuItem{name: name, do: do}) }
+	if name, _, do := e.action(u); do != nil {
+		add(name, do)
+	} else {
+		add("Change words", func() { e.typeSelected() })
+	}
+	if colorable(e.doc.Root().At(u.ptr)) {
+		add("Color", func() { e.openColors(u, x, y) })
+	}
+	if e.canSize(u.ptr) {
+		add("Size", func() { e.openSize(u.ptr, x, y) })
+	}
+	add("Copy", e.copy)
+	add("Move", func() { e.carry(-1, e.sel) })
+	add("Put a box around it", func() {
+		at, err := e.doc.Wrap(e.sel, `card title="Box"`)
+		if err == nil {
+			e.sel = at
+		}
+		e.changed(err)
+	})
+	add("Remove", e.remove)
+	e.menu = m
+}
+
+func (e *Editor) openColors(u unit, x, y int) {
+	m := &menu{x: x, y: y, at: -1}
+	for i, name := range []string{"Yellow", "Red", "Green", "Blue", "Pink"} {
+		m.items = append(m.items, menuItem{mini: string(e.p.dot()), hue: i + 1, name: name, do: func() {
+			e.changed(recolor(e.doc, u.ptr, u.in, swatchRoles[i]))
+		}})
+	}
+	e.menu = m
+}
+
+func (e *Editor) openAdd(x, y int) {
+	m := &menu{x: x, y: y, at: -1}
+	for i, p := range parts {
+		m.items = append(m.items, menuItem{mini: p.mini, name: p.name, do: func() { e.addAtEnd(i) }})
+	}
+	e.menu = m
+}
+
+func (e *Editor) addAtEnd(tile int) {
+	s, ok := e.sc.end()
+	if !ok {
+		return
+	}
+	at, err := put(e.doc, parts[tile], s)
+	if err == nil {
+		e.sel, e.focus = at, onCanvas
+	}
+	e.changed(err)
+}
+
+func (e *Editor) action(u unit) (name string, open bool, do func()) {
+	n := e.doc.Root().At(u.in)
+	labelled := false
+	switch n.Type {
+	case "toggle", "checkbox", "input", "textarea", "select", "slider":
+		labelled = n.AttrString("label") != "" && !isLive(n.AttrString("label"))
+	}
+	if labelled || wordy(n) && !isLive(wordsOf(n)) {
+		return "Change words", e.typing != nil, func() { e.typeSelected() }
+	}
+	return "", false, nil
 }
 
 func (e *Editor) grab(m ui.Mouse) {
