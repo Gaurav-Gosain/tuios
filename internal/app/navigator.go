@@ -21,7 +21,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -866,7 +865,7 @@ func (m *OS) navigatorSearchRows() []navRow {
 			}
 		}
 	}
-	sortx.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
+	slices.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
 	rows := make([]navRow, len(hits))
 	for i, h := range hits {
 		rows[i] = h.row

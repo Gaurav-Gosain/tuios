@@ -2,6 +2,7 @@ package app
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -108,7 +108,7 @@ func (c *replyMentions) Mentions(query string) []composer.Mention {
 			add(it, it.Label)
 		}
 	}
-	sortx.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
+	slices.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
 	out := make([]composer.Mention, 0, min(len(hits), mentionsMax))
 	for _, h := range hits {
 		if len(out) == mentionsMax {

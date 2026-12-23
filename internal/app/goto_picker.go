@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -273,8 +272,8 @@ func (m *OS) noteGotoPlace() {
 	if prev.window == "" {
 		return
 	}
-	g.recent = sortx.DeleteFunc(g.recent, func(p gotoPlace) bool { return p == prev || p == here })
-	g.recent = sortx.Insert(g.recent, 0, prev)
+	g.recent = slices.DeleteFunc(g.recent, func(p gotoPlace) bool { return p == prev || p == here })
+	g.recent = slices.Insert(g.recent, 0, prev)
 	if len(g.recent) > gotoRecentMax {
 		g.recent = g.recent[:gotoRecentMax]
 	}
@@ -571,7 +570,7 @@ func (m *OS) gotoFiltered() []gotoRow {
 		}
 		kept = append(kept, scored{row: r, rank: m.gotoRank(r, i), score: score})
 	}
-	sortx.SortStableFunc(kept, func(a, b scored) int {
+	slices.SortStableFunc(kept, func(a, b scored) int {
 		if a.score != b.score {
 			return b.score - a.score
 		}

@@ -17,7 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
@@ -251,7 +250,7 @@ func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 		}
 		picks = append(picks, boardPick{g: g, rank: rank, at: c.StageAt, card: i, agent: idx})
 	}
-	sortx.SortFunc(picks, func(a, b boardPick) int {
+	slices.SortFunc(picks, func(a, b boardPick) int {
 		return cmp.Or(cmp.Compare(a.g, b.g), cmp.Compare(a.rank, b.rank), cmp.Compare(a.at, b.at), cmp.Compare(a.card, b.card))
 	})
 	keys := m.ckCardKeys()
@@ -318,7 +317,7 @@ func (m *OS) CockpitToggleBoard() tea.Cmd {
 	ck.kb.add, ck.kb.drag = nil, nil
 	m.cockpitTouchRows()
 	if ck.board {
-		return batchCmds(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
+		return tea.Batch(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
 	}
 	return nil
 }

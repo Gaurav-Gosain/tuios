@@ -70,16 +70,16 @@ func (m *OS) nextEffectFrame(now time.Time) (time.Time, bool) {
 	}
 	var wake time.Time
 	for i := range effects {
-		every, ok := m.effectEvery(i)
-		if !ok {
+		e := &effects[i]
+		if e.every == nil {
 			continue
 		}
-		if !m.effectLive(i) {
+		if !e.live(m) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
 		if m.motion.due[i].IsZero() {
-			m.motion.due[i] = now.Add(every)
+			m.motion.due[i] = now.Add(e.every(m))
 		}
 		if wake.IsZero() || m.motion.due[i].Before(wake) {
 			wake = m.motion.due[i]
@@ -111,11 +111,10 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 	}
 	for i := range effects {
 		e := &effects[i]
-		every, ok := m.effectEvery(i)
-		if !ok {
+		if e.every == nil {
 			continue
 		}
-		if !m.effectLive(i) {
+		if !e.live(m) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
@@ -123,10 +122,11 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 		if due.IsZero() {
 			due = now
 		}
+		every := e.every(m)
 		if now.Before(due.Add(-every / 4)) {
 			continue
 		}
-		redraw, cmd := m.effectStep(i, now)
+		redraw, cmd := e.step(m, now)
 		if !e.paintOnly {
 			m.motion.stateGen++
 		}
@@ -134,19 +134,17 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		if !m.effectLive(i) {
+		if !e.live(m) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
-		if nextEvery, ok := m.effectEvery(i); ok {
-			m.motion.due[i] = nextDue(due, now, nextEvery)
-		}
+		m.motion.due[i] = nextDue(due, now, e.every(m))
 	}
 	if need {
 		m.motion.drawn = now
 	}
 	m.renderSkipped = !need
-	return batchCmds(cmds...)
+	return tea.Batch(cmds...)
 }
 
 func (m *OS) shimmerCovered(now time.Time) bool {
