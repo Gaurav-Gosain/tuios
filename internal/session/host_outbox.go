@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -67,14 +66,9 @@ type hostOutbox struct {
 	upCall   func(host string) bool
 }
 
-func writeMailFile(path string, data []byte) error {
-	return atomicfile.WritePrivate(path, data, true)
-}
-
 func newHostOutbox(d *Daemon) *hostOutbox {
 	return &hostOutbox{
 		d:        d,
-		file:     fileSaver{write: writeMailFile},
 		failures: map[string][]outboxFailure{},
 		flushing: map[string]bool{},
 		retry:    map[string]*time.Timer{},

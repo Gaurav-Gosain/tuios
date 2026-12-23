@@ -37,29 +37,70 @@ type deliveryStore struct {
 	records    []deliveryRecord
 	active     map[deliveryKey]bool
 	unreadable bool
+	loading    bool
 }
 
 func (b *agentBus) loadDeliveries() {
 	s := &b.deliveries
+	s.mu.Lock()
 	s.path = filepath.Join(getResurrectionDir(), "outbox", "received.json")
-	s.file.write = writeMailFile
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
+	s.unreadable = true
+	s.mu.Unlock()
+	b.recoverDeliveries()
+}
+
+func (b *agentBus) recoverDeliveries() bool {
+	s := &b.deliveries
+	s.mu.Lock()
+	if !s.unreadable {
+		s.mu.Unlock()
+		return true
 	}
+	if s.loading {
+		s.mu.Unlock()
+		return false
+	}
+	s.loading = true
+	path := s.path
+	s.mu.Unlock()
+	records, err := readReceipts(path)
 	if err == nil {
-		err = jsonx.Unmarshal(data, &s.records)
+		b.mu.Lock()
+		for _, r := range records {
+			b.nextID = max(b.nextID, r.Message)
+		}
+		b.mu.Unlock()
+	} else {
+		LogError("TUIOS cannot read mail receipts. Check %s. TUIOS retries when mail arrives. %v", path, err)
+	}
+	s.mu.Lock()
+	if err == nil {
+		s.records = records
+		s.unreadable = false
+	}
+	s.loading = false
+	s.mu.Unlock()
+	return err == nil
+}
+
+func readReceipts(path string) ([]deliveryRecord, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
 	if err != nil {
-		s.unreadable = true
-		LogError("Cannot read mail receipts. Check %s and restart the daemon: %v", s.path, err)
-		return
+		return nil, err
 	}
-	b.mu.Lock()
-	for _, r := range s.records {
-		b.nextID = max(b.nextID, r.Message)
+	var records []deliveryRecord
+	if jsonx.Unmarshal(data, &records) == nil && records != nil && !slices.ContainsFunc(records, func(r deliveryRecord) bool { return r.ID == "" || r.Message == 0 }) {
+		return records, nil
 	}
-	b.mu.Unlock()
+	bad := path + ".corrupt-" + time.Now().UTC().Format("20060102T150405.000000000")
+	if err := os.Rename(path, bad); err != nil {
+		return nil, err
+	}
+	LogError("TUIOS moved damaged mail receipts to %s. Check for duplicate messages.", bad)
+	return nil, nil
 }
 
 func (s *deliveryStore) saveLocked() {
@@ -73,10 +114,13 @@ func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, 
 	if !cs.viaLink || p.Host != "" || len(p.DeliveryID) > 80 {
 		return nil, invalidParam("delivery_id", "only a link can supply a delivery ID of up to 80 bytes")
 	}
+	if !d.agents.recoverDeliveries() {
+		return nil, newVerbError(ErrVerbBusy, deliveryPending)
+	}
 	s := &d.agents.deliveries
 	key := deliveryKey{Peer: cs.linkPeer, ID: p.DeliveryID}
 	s.mu.Lock()
-	if s.unreadable || s.active[key] {
+	if s.active[key] {
 		s.mu.Unlock()
 		return nil, newVerbError(ErrVerbBusy, deliveryPending)
 	}
@@ -112,10 +156,8 @@ func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, 
 }
 
 func (s *deliveryStore) confirm(res map[string]any) (any, *verbError) {
+	s.file.retry()
 	if !s.file.savedBy(time.Now().Add(saveReplyWait)) {
-		s.mu.Lock()
-		s.saveLocked()
-		s.mu.Unlock()
 		return nil, newVerbError(ErrVerbBusy, deliveryPending)
 	}
 	return res, nil
