@@ -5,11 +5,11 @@ import "time"
 func motionEvery(m *OS) time.Duration {
 	var every time.Duration
 	for i := range effects {
-		e := &effects[i]
-		if e.every == nil || !e.live(m) {
+		d, ok := m.effectEvery(i)
+		if !ok || !m.effectLive(i) {
 			continue
 		}
-		if d := e.every(m); every == 0 || d < every {
+		if every == 0 || d < every {
 			every = d
 		}
 	}

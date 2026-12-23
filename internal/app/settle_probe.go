@@ -56,7 +56,7 @@ func (m *OS) takeSettleProbe(msg tea.Msg) bool {
 
 func (m *OS) settleBusy() bool {
 	for i := range effects {
-		if !effects[i].held && effects[i].live(m) {
+		if !effects[i].held && m.effectLive(i) {
 			return true
 		}
 	}

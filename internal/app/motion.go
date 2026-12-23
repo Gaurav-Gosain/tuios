@@ -70,16 +70,16 @@ func (m *OS) nextEffectFrame(now time.Time) (time.Time, bool) {
 	}
 	var wake time.Time
 	for i := range effects {
-		e := &effects[i]
-		if e.every == nil {
+		every, ok := m.effectEvery(i)
+		if !ok {
 			continue
 		}
-		if !e.live(m) {
+		if !m.effectLive(i) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
 		if m.motion.due[i].IsZero() {
-			m.motion.due[i] = now.Add(e.every(m))
+			m.motion.due[i] = now.Add(every)
 		}
 		if wake.IsZero() || m.motion.due[i].Before(wake) {
 			wake = m.motion.due[i]
@@ -111,10 +111,11 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 	}
 	for i := range effects {
 		e := &effects[i]
-		if e.every == nil {
+		every, ok := m.effectEvery(i)
+		if !ok {
 			continue
 		}
-		if !e.live(m) {
+		if !m.effectLive(i) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
@@ -122,11 +123,10 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 		if due.IsZero() {
 			due = now
 		}
-		every := e.every(m)
 		if now.Before(due.Add(-every / 4)) {
 			continue
 		}
-		redraw, cmd := e.step(m, now)
+		redraw, cmd := m.effectStep(i, now)
 		if !e.paintOnly {
 			m.motion.stateGen++
 		}
@@ -134,11 +134,13 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		if !e.live(m) {
+		if !m.effectLive(i) {
 			m.motion.due[i] = time.Time{}
 			continue
 		}
-		m.motion.due[i] = nextDue(due, now, e.every(m))
+		if nextEvery, ok := m.effectEvery(i); ok {
+			m.motion.due[i] = nextDue(due, now, nextEvery)
+		}
 	}
 	if need {
 		m.motion.drawn = now
@@ -156,7 +158,7 @@ func (m *OS) shimmerCovered(now time.Time) bool {
 func (m *OS) trackModalOverlays() {
 	var open uint64
 	for i := range modalOverlays {
-		if modalOverlays[i].open(m) {
+		if m.modalOpen(i) {
 			open |= 1 << i
 		}
 	}
