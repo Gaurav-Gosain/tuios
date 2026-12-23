@@ -4061,7 +4061,7 @@ Open a popup: a floating pane that runs one command and closes when the command 
 
 ### `port-connect`
 
-Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs open, as exec does. tuios forward sends it.
+Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs preview, which open includes. With preview and without open, it reaches only a port that a program in a pane listens on now, and any other port answers port_closed. tuios forward sends it.
 
 The connection stays open after the reply.
 
@@ -4638,7 +4638,7 @@ Ask the person for access. From a pane, an agent asks for a grant that a call wa
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `access` | string | yes |  | What to ask for. A pane asks for read, write, mail, fan, respond, files or task (see pane-grants), startup or tools (see set-lead-answers). A machine asks for a link capability, as in allow of [hosts.NAME]. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `startup`, `tools`, `list`, `mail`, `open`, `write`, `respond`, `files`, `transcripts` or `x11`. |
+| `access` | string | yes |  | What to ask for. A pane asks for read, write, mail, fan, respond, files or task (see pane-grants), startup or tools (see set-lead-answers). A machine asks for a link capability, as in allow of [hosts.NAME]. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `startup`, `tools`, `list`, `mail`, `open`, `preview`, `write`, `respond`, `files`, `transcripts` or `x11`. |
 | `reason` | string |  |  | Why the agent needs it: one printable line, at most 160 bytes. Required from a pane. The dialog shows it as the agent's words. |
 | `wait` | bool |  | `true` | Wait for the answer. A request over a link never waits. |
 | `timeout` | int |  | `120000` | How long to wait, in milliseconds, at most one hour. The request stays open after it. |

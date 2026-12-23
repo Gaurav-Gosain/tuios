@@ -24,6 +24,7 @@ const portsCommandTimeout = time.Second
 const (
 	sysProcInfo         = 336
 	procInfoListPids    = 1
+	procAllPIDs         = 1
 	procInfoPidInfo     = 2
 	procInfoPidFdInfo   = 3
 	procPPIDOnly        = 6
@@ -54,10 +55,12 @@ func procInfo(call, pid, flavor int, arg uint64, buf []byte) (int, error) {
 	return int(r), nil
 }
 
-func childPIDs(pid int) []int {
+func childPIDs(pid int) []int { return listPIDs(procPPIDOnly, pid) }
+
+func listPIDs(flavor, arg int) []int {
 	buf := make([]byte, 4*256)
 	for {
-		n, err := procInfo(procInfoListPids, procPPIDOnly, pid, 0, buf)
+		n, err := procInfo(procInfoListPids, flavor, arg, 0, buf)
 		if err != nil {
 			return nil
 		}
@@ -104,6 +107,20 @@ func paneTreesPS(roots map[int]paneProc) map[int]paneProc {
 }
 
 func listenFingerprint() (uint64, bool) { return 0, false }
+
+func listenAddrs(port int) []string {
+	all := map[int]paneProc{}
+	for _, pid := range listPIDs(procAllPIDs, 0) {
+		all[pid] = paneProc{}
+	}
+	var addrs []string
+	for _, h := range listeningSockets(all) {
+		if h.port == port {
+			addrs = append(addrs, h.addr)
+		}
+	}
+	return addrs
+}
 
 func listeningSockets(owner map[int]paneProc) []listenHit {
 	if len(owner) == 0 {

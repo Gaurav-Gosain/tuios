@@ -40,9 +40,10 @@ type portRow struct {
 }
 
 type portsCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	rows []portRow
+	mu    sync.Mutex
+	began time.Time
+	at    time.Time
+	rows  []portRow
 }
 
 func (d *Daemon) verbListPorts(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -78,6 +79,22 @@ func (d *Daemon) readPorts() []portRow {
 	if !c.at.IsZero() && time.Since(c.at) < portsCacheTTL {
 		return c.rows
 	}
+	return d.scanPortsLocked()
+}
+
+func (d *Daemon) readPortsSince(t time.Time) []portRow {
+	c := &d.ports
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.began.After(t) {
+		return c.rows
+	}
+	return d.scanPortsLocked()
+}
+
+func (d *Daemon) scanPortsLocked() []portRow {
+	c := &d.ports
+	c.began = time.Now()
 	roots := map[int]paneProc{}
 	for _, sess := range d.manager.AllSessions() {
 		wt := ""

@@ -179,6 +179,7 @@ var machineAccessDoes = map[string][2]string{
 	config.LinkAllowList:        {"read panes and agents", "read the panes, the agents and the Inbox of"},
 	config.LinkAllowMail:        {"send messages to agents", "send messages to the agents on"},
 	config.LinkAllowOpen:        {"start programs", "start programs on"},
+	config.LinkAllowPreview:     {"open the web pages of panes", "open the web pages that programs in panes serve on"},
 	config.LinkAllowWrite:       {"type in panes", "type in the panes of"},
 	config.LinkAllowRespond:     {"answer agents", "approve commands and answer questions on"},
 	config.LinkAllowFiles:       {"copy files", "read and write files on"},

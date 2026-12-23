@@ -48,6 +48,22 @@ func listenFingerprintOf(ids []uint64) uint64 {
 	return h.Sum64()
 }
 
+func listenAddrs(port int) []string {
+	var addrs []string
+	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		for _, l := range parseProcNetTCP(string(data)) {
+			if l.port == port {
+				addrs = append(addrs, l.addr)
+			}
+		}
+	}
+	return addrs
+}
+
 func listeningSockets(owner map[int]paneProc) []listenHit {
 	byInode := map[uint64]procNetListen{}
 	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
