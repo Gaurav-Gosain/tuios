@@ -348,17 +348,14 @@ func TestTypedMailStaysUnderItsLimit(t *testing.T) {
 	}
 }
 
-// TestMailRulesGoToTheAgent: the launch rules reach the agent as its own
-// options. Text behind "--" is a prompt and is not changed, and an option of
-// the interpreter does not take the place of the script.
-//
-// Negative control: with "--" not read in withAntigravityRules, the prompt of
-// the person holds the rules.
+// TestMailRulesGoToTheAgent: the launch rules reach Claude Code as its own
+// options, after the interpreter and its script, and Antigravity's argv is
+// never modified.
 func TestMailRulesGoToTheAgent(t *testing.T) {
 	prompt := []string{"--", "--settings", "{\"note\":\"mine\"}"}
-	got := withMailCommands(harnessAntigravity, append([]string{"agy"}, prompt...), "crew", "163e842d")
-	if len(got) != 6 || got[1] != "--settings" || !slices.Equal(got[3:], prompt) {
-		t.Errorf("agy argv = %q", got)
+	agyArgv := append([]string{"agy"}, prompt...)
+	if got := withMailCommands("antigravity", agyArgv, "crew", "163e842d"); !slices.Equal(got, agyArgv) {
+		t.Errorf("agy argv = %q, want %q", got, agyArgv)
 	}
 	for _, front := range [][]string{
 		{"node", "-r", "preload.js", "/opt/claude/cli.js"},

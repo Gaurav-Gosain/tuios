@@ -4071,13 +4071,13 @@ ready_timeout = 180000
 - `[agents.mail]` `allow_commands` lets an agent that `tuios start-agent`
   starts read its own mail and send mail without a question to you. It adds a
   permission rule for two commands to the start command of Claude Code
-  (`--allowedTools`) and Antigravity (`--settings`). The rule holds for that
-  session only, and tuios writes no settings file. The two commands are
-  `tuios read-agent-messages` for the agent's own pane and `tuios
-  send-agent-message`. Codex has no such option, and gets the text of its
-  mail from `wake`. It is true by default. A file change turns it off for the
-  next start. Turning it on again waits for `tuios config apply` from outside
-  tuios, or a restart.
+  (`--allowedTools`). The rule holds for that session only, and tuios writes no
+  settings file. The two commands are `tuios read-agent-messages` for the
+  agent's own pane and `tuios send-agent-message`. Codex has no such option,
+  and Antigravity's `--settings` `permissions.allow` replaces the user's allow
+  list instead of adding to it, so both get the text of their mail from `wake`.
+  It is true by default. A file change turns it off for the next start. Turning
+  it on again waits for `tuios config apply` from outside tuios, or a restart.
 - `[agents.mail]` `archive` keeps the direct mail that a session's ring drops
   in a file in the state folder, `mail/SESSION.jsonl` under the tuios state
   folder, with mode 0600. The file holds the mail text, so mail is kept on

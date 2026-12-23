@@ -665,7 +665,7 @@ The description of a table names its keys.
 | <a id="agents.recap.test_patterns"></a>`agents.recap.test_patterns` | list | built in | The commands that count as a test run in the recap, such as go test and npm test. A list replaces the built-in one. |
 | <a id="agents.queue.max"></a>`agents.queue.max` | int | `8` | The messages that the queue of one pane holds, at most 64. 0 uses the default. |
 | <a id="agents.mail.wake"></a>`agents.mail.wake` | bool | `true` | Type unread mail into an agent at rest. An agent that tuios does not know gets one line with the command that reads it. |
-| <a id="agents.mail.allow_commands"></a>`agents.mail.allow_commands` | bool | `true` | Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code and Antigravity, for that session only. |
+| <a id="agents.mail.allow_commands"></a>`agents.mail.allow_commands` | bool | `true` | Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code, for that session only. |
 | <a id="agents.mail.questions_to_parent"></a>`agents.mail.questions_to_parent` | bool | `true` | Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you, or for 60 seconds when the parent works. You get it at once when the parent cannot hear. |
 | <a id="agents.mail.archive"></a>`agents.mail.archive` | bool | `true` | Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text. |
 | <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of an agent pane when the agent ends a turn that changed a file. |

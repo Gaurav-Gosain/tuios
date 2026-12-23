@@ -80,11 +80,8 @@ func TestMailTextIsTypedIntoAnAgentWithNoHook(t *testing.T) {
 		mustCLI(t, base, "send-agent-message", "-s", session, "-w", id, text)
 	}
 
-	args := strings.Join(agyNotes(base, "args", id), "")
-	for _, want := range []string{"--settings", "command(regex:^tuios read-agent-messages -s " + session + " -w " + id[:8] + " --unread$)"} {
-		if !strings.Contains(args, want) {
-			t.Errorf("the agent started with %s, want %s", args, want)
-		}
+	if args := strings.Join(agyNotes(base, "args", id), " "); strings.Contains(args, "--settings") || strings.Contains(args, "tuios") {
+		t.Errorf("the agent started with %s, want no injected settings or mail rules", args)
 	}
 
 	mustCLI(t, base, "send-text", "-s", session, "-w", id, "half a line")
@@ -131,16 +128,31 @@ func TestMailTextIsTypedIntoAnAgentWithNoHook(t *testing.T) {
 }
 
 // TestMailCommandsCanBeTurnedOff: with allow_commands off start-agent adds no
-// permission rule, and the mail text is still typed.
+// permission rule to Claude Code, and Antigravity's mail text is still typed.
 func TestMailCommandsCanBeTurnedOff(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
 	buildFakeAgy(t, base)
+	argvFile := filepath.Join(base, "claude-argv")
+	claude := filepath.Join(base, "bin", "claude")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"" + argvFile + "\"\n\"" + tuiosBin + "\" set-agent-state idle --harness claude-code -m ready\nexec sleep 600\n"
+	if err := os.WriteFile(claude, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	writeConfig(t, base, "[agents.mail]\nallow_commands = false\n")
 	const session = "e2e-rules"
 	mustCLI(t, base, "new", session, "--detach")
+	mustCLI(t, base, "start-agent", "claude", "-s", session, "--name", "planner", "--cwd", base, "--ready-timeout", "20000", "--", "--model", "sonnet")
+	var claudeArgv []byte
+	waitUntil(t, "claude writes its argv", 10*time.Second, func() (bool, string) {
+		claudeArgv, _ = os.ReadFile(argvFile)
+		return len(claudeArgv) > 0, string(claudeArgv)
+	})
+	if got := string(claudeArgv); strings.Contains(got, "--allowedTools") || strings.Contains(got, "tuios") {
+		t.Errorf("claude started with %q, want no rule", got)
+	}
 	id := startFakeAgy(t, base, session, "builder")
-	if args := strings.Join(agyNotes(base, "args", id), ""); strings.Contains(args, "tuios") {
+	if args := strings.Join(agyNotes(base, "args", id), " "); strings.Contains(args, "--settings") || strings.Contains(args, "tuios") {
 		t.Errorf("the agent started with %s, want no rule", args)
 	}
 	mustCLI(t, base, "send-agent-message", "-s", session, "-w", id, "Hello there.")

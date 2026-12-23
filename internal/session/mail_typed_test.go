@@ -3,7 +3,6 @@ package session
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -91,9 +90,8 @@ func TestTypedMailIsCut(t *testing.T) {
 	}
 }
 
-// TestMailCommandsAllowNothingElse: the rules start-agent adds let the agent
-// read its own mail and send mail. Each rule is tried against the commands a
-// hostile mail would ask for.
+// TestMailCommandsAllowNothingElse: start-agent adds additive mail rules for
+// Claude Code and leaves harnesses without an additive allow flag unchanged.
 func TestMailCommandsAllowNothingElse(t *testing.T) {
 	const window = "163e842d-1111-2222-3333-444455556666"
 	read := mailReadCommand("crew", window)
@@ -106,52 +104,28 @@ func TestMailCommandsAllowNothingElse(t *testing.T) {
 	if got := withMailCommands("codex", []string{"codex", "-m", "x"}, "crew", window); !slices.Equal(got, []string{"codex", "-m", "x"}) {
 		t.Errorf("codex has no option for one session, and got %q", got)
 	}
-
-	argv = withMailCommands(harnessAntigravity, []string{"agy"}, "crew", window)
-	if len(argv) != 3 || argv[1] != "--settings" {
-		t.Fatalf("agy argv = %q", argv)
-	}
-	var rules []*regexp.Regexp
-	for _, m := range regexp.MustCompile(`command\(regex:([^"]*)\)"`).FindAllStringSubmatch(argv[2], -1) {
-		rules = append(rules, regexp.MustCompile(strings.ReplaceAll(m[1], `\\`, `\`)))
-	}
-	if len(rules) != 2 || !strings.Contains(argv[2], `"command(tuios send-agent-message)"`) {
-		t.Fatalf("agy rules = %s", argv[2])
-	}
-	for cmd, want := range map[string]bool{
-		read:                                     true,
-		short:                                    true,
-		read + " -w 9999999":                     false,
-		read + " && rm -rf x":                    false,
-		"env X=1 " + read:                        false,
-		strings.Replace(read, "163e", "263e", 1): false,
-	} {
-		if got := slices.ContainsFunc(rules, func(re *regexp.Regexp) bool { return re.MatchString(cmd) }); got != want {
-			t.Errorf("%q allowed = %v, want %v", cmd, got, want)
-		}
-	}
 }
 
-// TestMailCommandsKeepTheCallersSettings: a caller that passes its own
-// settings keeps every one of them, its refusals too, and settings tuios
-// cannot read are passed on as they are.
-func TestMailCommandsKeepTheCallersSettings(t *testing.T) {
-	const own = `{"trustedWorkspaces":["/w"],"permissions":{"allow":["command(just)"],"deny":["command(tuios send-agent-message)"]}}`
-	for _, argv := range [][]string{{"agy", "--settings", own, "--mode", "auto"}, {"agy", "--settings=" + own}} {
-		got := strings.Join(withMailCommands(harnessAntigravity, argv, "crew", "163e842d"), " ")
-		for _, want := range []string{`"trustedWorkspaces":["/w"]`, `"deny":["command(tuios send-agent-message)"]`, `"command(just)"`, "read-agent-messages"} {
-			if !strings.Contains(got, want) {
-				t.Errorf("%q lost %s", got, want)
-			}
-		}
-		if strings.Count(got, "--settings") != 1 {
-			t.Errorf("agy reads --settings one time, and got %q", got)
-		}
-	}
-	for _, own := range []string{"/home/me/settings.json", `{"permissions":[]}`, "{"} {
-		argv := []string{"agy", "--settings", own}
-		if got := withMailCommands(harnessAntigravity, argv, "crew", "163e842d"); !slices.Equal(got, argv) {
-			t.Errorf("settings %q became %q", own, got)
+// TestMailCommandsLeaveAntigravityAlone: Antigravity has no additive allow
+// flag, and setting permissions.allow in --settings replaces the user's
+// ~/.gemini/antigravity-cli/settings.json allow list instead of merging with
+// it. start-agent must leave agy's argv untouched in every launch shape.
+func TestMailCommandsLeaveAntigravityAlone(t *testing.T) {
+	const (
+		trustOnly = `{"trustedWorkspaces":["/w"]}`
+		withPerms = `{"trustedWorkspaces":["/w"],"permissions":{"allow":["command(just)"],"deny":["command(tuios send-agent-message)"]}}`
+	)
+	for _, argv := range [][]string{
+		{"agy"},
+		{"agy", "--model", "gemini-4-neon-high"},
+		{"agy", "--settings", trustOnly, "--mode", "auto"},
+		{"agy", "--settings=" + trustOnly},
+		{"agy", "--settings", withPerms},
+		{"agy", "--settings", "/home/me/settings.json"},
+		{"agy", "--", "--settings", `{"note":"mine"}`},
+	} {
+		if got := withMailCommands("antigravity", argv, "crew", "163e842d"); !slices.Equal(got, argv) {
+			t.Errorf("agy argv %q became %q, want unchanged", argv, got)
 		}
 	}
 }
