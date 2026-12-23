@@ -120,15 +120,17 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	if target.AgentState == AgentStateNeedsInput || use == inputMail && !rest {
 		return mailHeldPrompt, p
 	}
-	p.rest = rest
-	p.front = use == inputMail || use == inputAsk || use == inputRaw || use == inputKeys
-	pid := 0
-	if p.front {
-		var front bool
-		pid, front = d.agentInFront(sess, target)
-		if !front {
-			return mailHeldGone, p
+	if use == inputRaw || use == inputKeys {
+		if info, running := d.foregroundResolver(sess)(target.PTYID); running && info.atShell() && plainShell(info) {
+			p.harness = ""
+			return "", p
 		}
+	}
+	p.rest = rest
+	pid, front := d.agentInFront(sess, target)
+	p.front = front && use != inputLaunch && use != inputQueued
+	if !front && (use == inputMail || use == inputAsk) {
+		return mailHeldGone, p
 	}
 	reg := d.agentMatcher.registry
 	if _, blocked := screenBlocked(pty, hid, reg); blocked {
@@ -137,7 +139,8 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	reported := rest && (claim.source == AgentSourceProgram ||
 		claim.source == AgentSourceReport && (target.AgentState == AgentStateDone || target.AgentSessionID != ""))
 	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt && pty.humanDraftAt.Load() < p.keyAt) && !keyBeforeStart(p.keyAt, pid)
-	p.unseen = !typed && (reported || use == inputLaunch)
+	typed = typed && front
+	p.unseen = !front || !typed && (reported || use == inputLaunch)
 	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
 		if typed {
 			return mailHeldKeys, p
@@ -167,6 +170,9 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {
 			pty.ownText.Store(0)
 		}
+		return mailProof{}, nil
+	}
+	if w, ok := findWindowStateByTarget(sess, window); ok && w.AgentHarness == "" && d.reportFromOwnPane(cs, sess, window) {
 		return mailProof{}, nil
 	}
 	why, proof := d.agentInput(sess, window, use)
@@ -219,7 +225,7 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	if _, blocked := screenBlocked(p.pty, p.harness, reg); blocked {
 		return mailHeldDialog
 	}
-	echo := false
+	echo := !reg.HasBoxRule(p.harness) && (claim.source == AgentSourceDetect || claim.source == AgentSourceScreen)
 	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
 		box := d.readMailBox(sess, window, p.pty, p.harness)
 		if box.Form || !box.Known && !p.unseen {

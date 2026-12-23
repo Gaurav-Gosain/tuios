@@ -2,12 +2,19 @@ package session
 
 import (
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
 
-func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string, harnessPID int) bool {
+var harnessDaemons = []struct{ name, arg string }{
+	{"claude", "daemon"},
+	{"claude", "--bg-pty-host"},
+}
+
+func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string, harnessPID int, conversation string) bool {
 	if cs != nil && (cs.viaLink || cs.paneOnly || cs.peerPID == os.Getpid()) {
 		return false
 	}
@@ -25,34 +32,66 @@ func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string,
 	if harnessPID <= 1 || harnessPID == os.Getpid() || harnessPID == root {
 		return false
 	}
-	if id, ok := readEnvVarOf(harnessPID, envvars.PaneID); ok && id == windowID {
-		if in, known := processInPane(harnessPID, root); known && !in {
+	outside := false
+	if id, ok := readEnvVarOf(harnessPID, envvars.PaneID); ok && id == windowID && !onPaneTerminal(harnessPID, root) {
+		if harnessDaemonAbove(harnessPID, root) {
 			return true
 		}
+		in, known := processInPane(harnessPID, root)
+		outside = known && !in
 	}
 	sess.stateMu.RLock()
 	owner := sess.agentHarnessPIDs[windowID]
 	_, claimed := sess.agentClaims[windowID]
 	sess.stateMu.RUnlock()
-	if owner.timed && !owner.exited() {
-		return owner.pid != harnessPID && selfOrAncestor(owner.pid, harnessPID)
+	var current WindowState
+	sess.withWindowState(windowID, func(w WindowState, _ bool) { current = w })
+	if conversation != "" && conversation == current.AgentSessionID {
+		return false
+	}
+	live := owner.timed && !owner.exited()
+	if live && owner.pid == harnessPID {
+		return false
+	}
+	if live && !outside {
+		return selfOrAncestor(owner.pid, harnessPID)
+	}
+	if live {
+		if in, known := processInPane(owner.pid, root); known && in {
+			return !d.sharesServer(owner.pid)
+		}
+		return selfOrAncestor(owner.pid, harnessPID)
 	}
 	info, ok := foregroundProcess(root)
 	if !ok || info.pid == harnessPID {
 		return false
 	}
 	det, found := d.agentMatcher.identifyDetail(info)
+	if outside {
+		return found && !d.agentMatcher.registry.SharedServer(det.harness)
+	}
 	if found && d.launchedBy(det, harnessPID) {
 		return false
 	}
-	if !claimed && !owner.timed {
-		var attributed bool
-		sess.withWindowState(windowID, func(w WindowState, _ bool) { attributed = w.AgentState != AgentStateNone && w.AgentSessionID != "" })
-		if attributed && !plainShell(info) && selfOrAncestor(info.pid, harnessPID) {
-			return true
-		}
+	if !claimed && !owner.timed && current.AgentState != AgentStateNone && current.AgentSessionID != "" &&
+		!plainShell(info) && selfOrAncestor(info.pid, harnessPID) {
+		return true
 	}
 	return found && det.proc.pid > 1 && det.proc.pid != harnessPID && selfOrAncestor(det.proc.pid, harnessPID)
+}
+
+func (d *Daemon) sharesServer(pid int) bool {
+	id := d.harnessOf(pid)
+	return id != "" && d.agentMatcher.registry.SharedServer(id)
+}
+
+func onPaneTerminal(pid, root int) bool {
+	_, tty, ok := readProcLineage(pid)
+	if !ok || tty == 0 {
+		return false
+	}
+	_, rootTTY, ok := readProcLineage(root)
+	return ok && rootTTY == tty
 }
 
 func (d *Daemon) harnessOf(pid int) string {
@@ -136,6 +175,43 @@ func selfOrAncestor(pid, child int) bool {
 		child = next
 	}
 	return false
+}
+
+func harnessDaemonAbove(pid, root int) bool {
+	ppid, _, ok := readProcLineage(pid)
+	if !ok {
+		return false
+	}
+	_, rootTTY, rootOK := readProcLineage(root)
+	for depth := 0; depth < paneOriginMaxDepth && ppid > 1; depth++ {
+		next, tty, ok := readProcLineage(ppid)
+		if !ok || ppid == root || (rootOK && tty != 0 && tty == rootTTY) {
+			return false
+		}
+		if isHarnessDaemon(readProcessInfo(ppid)) {
+			return true
+		}
+		ppid = next
+	}
+	return false
+}
+
+func isHarnessDaemon(info foregroundInfo) bool {
+	if len(info.argv) < 2 {
+		return false
+	}
+	names := []string{daemonName(info.comm), daemonName(info.argv[0]), daemonName(info.exe)}
+	for _, d := range harnessDaemons {
+		if slices.Contains(names, d.name) && slices.Contains(info.argv[1:], d.arg) {
+			return true
+		}
+	}
+	return false
+}
+
+func daemonName(s string) string {
+	name, _, _ := strings.Cut(harness.BaseName(s), " ")
+	return strings.TrimSuffix(strings.TrimPrefix(name, "."), "-wrapped")
 }
 
 func processInPane(pid, root int) (in, known bool) {

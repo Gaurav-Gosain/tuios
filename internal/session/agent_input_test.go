@@ -275,3 +275,43 @@ func TestAShellTakesTheQueueAndNoFirstPrompt(t *testing.T) {
 		}
 	}
 }
+
+// TestInputWithoutAKnownAgentInFront: a report names an agent, but the program
+// in front is a shell or one that tuios does not know, such as tmux. Text from
+// a caller and the queue go in. Mail does not, and a draft on the screen holds.
+func TestInputWithoutAKnownAgentInFront(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "stranger")
+	id := s.GetState().Windows[0].ID
+	pty := s.GetPTY(ptyIDOfWindow(t, s, id))
+	report := func() {
+		if _, ok, err := s.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "claude-code"}); err != nil || !ok {
+			t.Fatalf("report: %v, %v", ok, err)
+		}
+	}
+	check := func(where string, use inputUse, want string) {
+		t.Helper()
+		if why, _ := d.agentInput(s, id, use); why != want {
+			t.Errorf("%s, use %d: %q, want %q", where, use, why, want)
+		}
+	}
+	inFront(t, d, s, id, "")
+	report()
+	check("shell", inputRaw, "")
+	check("shell", inputMail, mailHeldGone)
+
+	runInPane(t, d, s, id, "exec sleep 600")
+	eventually(t, "the program is in front", 5*time.Second, func() bool {
+		info, ok := d.foregroundResolver(s)(ptyIDOfWindow(t, s, id))
+		return ok && len(info.argv) > 0 && strings.Contains(info.argv[0], "sleep")
+	})
+	report()
+	paintPane(t, pty, "\x1b[2J\x1b[Hready\r\n")
+	for _, use := range []inputUse{inputRaw, inputKeys, inputQueued} {
+		check("program", use, "")
+	}
+	check("program", inputMail, mailHeldGone)
+	rule := strings.Repeat("─", 40)
+	paintPane(t, pty, "\x1b[2J\x1b[H"+rule+"\r\n❯ half a thought\r\n"+rule+"\r\n  ? for shortcuts")
+	check("draft", inputRaw, mailHeldDraft)
+}

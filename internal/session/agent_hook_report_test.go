@@ -223,7 +223,7 @@ func TestNestedHarnessUnderRestingOwner(t *testing.T) {
 	sess.setAgentHarnessPID(id, owner.pid, true, false)
 	sess.stateMu.Unlock()
 	d := &Daemon{}
-	if !d.harnessOutsidePane(nil, sess, id, child.Process.Pid) || d.harnessOutsidePane(&connState{peerPID: child.Process.Pid}, sess, id, 0) || d.harnessOutsidePane(nil, sess, id, owner.pid) {
+	if !d.harnessOutsidePane(nil, sess, id, child.Process.Pid, "") || d.harnessOutsidePane(&connState{peerPID: child.Process.Pid}, sess, id, 0, "") || d.harnessOutsidePane(nil, sess, id, owner.pid, "") {
 		t.Fatal("the owner and its child must have different rights to the pane")
 	}
 }

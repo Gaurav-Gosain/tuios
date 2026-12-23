@@ -100,6 +100,9 @@ func (s *Session) setAgentHarnessPID(windowID string, pid int, isCaller, gone bo
 	if s.agentHarnessPIDs == nil {
 		s.agentHarnessPIDs = make(map[string]harnessProc)
 	}
+	if old := s.agentHarnessPIDs[windowID]; isCaller && !gone && old.timed && !old.exited() && selfOrAncestor(old.pid, pid) {
+		return
+	}
 	h := harnessProc{pid: max(pid, 0)}
 	switch {
 	case gone:

@@ -270,7 +270,7 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 			SessionID:    p.AgentSessionID,
 			HarnessPID:   p.HarnessPID,
 			SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),
-			foreignPane:  d.harnessOutsidePane(cs, sess, windowID, p.HarnessPID),
+			foreignPane:  d.harnessOutsidePane(cs, sess, windowID, p.HarnessPID, p.AgentSessionID),
 		})
 		if err != nil {
 			return nil, mapResolveErr(err, sess)

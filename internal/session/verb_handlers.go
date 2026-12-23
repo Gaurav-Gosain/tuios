@@ -1530,7 +1530,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 
 		event: p.Notification,
 	}
-	report.foreignPane = d.harnessOutsidePane(cs, sess, target, p.HarnessPID)
+	report.foreignPane = d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID)
 	report.harnessGone = p.AgentSessionID != "" && d.harnessLeftPane(cs, sess, target, p.HarnessPID)
 	report.fromPane = ownPane || d.reportFromOwnPane(cs, sess, target)
 	if routed {
@@ -1688,7 +1688,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 		SessionID:    p.AgentSessionID,
 		HarnessPID:   p.HarnessPID,
 		SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),
-		foreignPane:  d.harnessOutsidePane(cs, sess, target, p.HarnessPID),
+		foreignPane:  d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID),
 	}
 	if routed {
 		placeRoutedReport(&guarded, route)
@@ -1774,7 +1774,7 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 		Harness:     harnessID,
 		SessionID:   sid,
 		HarnessPID:  p.HarnessPID,
-		foreignPane: d.harnessOutsidePane(cs, sess, target, p.HarnessPID),
+		foreignPane: d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID),
 
 		HarnessIsCaller: callerRunsHarness(cs, p.HarnessPID),
 		TranscriptOnly:  p.TranscriptPath != "" || p.TranscriptLeaf != nil,

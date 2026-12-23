@@ -114,10 +114,13 @@ func TestAnAgentReportsThroughACommand(t *testing.T) {
 					t.Fatalf("the report of the agent: %v, %v", ok, err)
 				}
 			}
-			if d.harnessOutsidePane(&connState{peerPID: own}, s, w.ID, 0) {
+			if d.harnessOutsidePane(&connState{peerPID: own}, s, w.ID, 0, "") {
 				t.Errorf("owner known %v: a command of the agent could not report for its pane", owned)
 			}
-			if !d.harnessOutsidePane(&connState{peerPID: inner}, s, w.ID, 0) {
+			if owned && d.harnessOutsidePane(&connState{peerPID: inner}, s, w.ID, 0, "outer") {
+				t.Error("a hook of the pane's own conversation was refused")
+			}
+			if !d.harnessOutsidePane(&connState{peerPID: inner}, s, w.ID, 0, "inner") {
 				t.Errorf("owner known %v: a command of a nested %s reported for the pane", owned, name)
 			}
 		}
@@ -135,7 +138,7 @@ func TestAnAgentReportsThroughACommand(t *testing.T) {
 	runInPane(t, d, s, w, "exec "+node+" "+launcher)
 	real := pid("codex")
 	for _, harnessPID := range []int{real, 0} {
-		if d.harnessOutsidePane(&connState{peerPID: real}, s, w, harnessPID) {
+		if d.harnessOutsidePane(&connState{peerPID: real}, s, w, harnessPID, "") {
 			t.Errorf("harness pid %d: a report of a Codex that Node started was refused", harnessPID)
 		}
 	}
