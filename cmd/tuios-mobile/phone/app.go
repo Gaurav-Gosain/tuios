@@ -181,37 +181,37 @@ type App struct {
 	// Now is the clock, for ages; nil is time.Now.
 	Now func() time.Time
 
-	tab         Tab
-	stack       []Route
-	sheet       *Row
-	restore     *restoreAsk
-	filter      string
-	query       string
-	searching   bool
-	focusSearch bool
-	drafts      map[string]*string
-	media       map[string]*promptMedia
-	panes       map[string]Pane
-	fitKey      string
-	bar         []termview.BarKey
-	barFlip     bool
-	barNeed     bool
-	clip        func() string
-	toast       string
-	toastAt     time.Time
-	full        bool
-	riskyArm    string
-	find        *findState
-	ask         *askState
-	talks       map[string]*talk
-	lastTalk    *Route
-	prose       *markdown.Options
-	proseDark   bool
-	listGen     int
-	queuedText  map[string]string
-	snoozePick  string
-	undo        *undoOffer
-	dismissed   map[string]int64
+	tab           Tab
+	stack         []Route
+	sheet         *Row
+	restore       *restoreAsk
+	filter        string
+	query         string
+	searching     bool
+	focusSearch   bool
+	drafts        map[string]*string
+	media         map[string]*promptMedia
+	panes         map[string]Pane
+	fitKey        string
+	bar           []termview.BarKey
+	barFlip       bool
+	barNeed       bool
+	clip          func() string
+	toast         string
+	toastAt       time.Time
+	sidebarHidden bool
+	riskyArm      string
+	find          *findState
+	ask           *askState
+	talks         map[string]*talk
+	lastTalk      *Route
+	prose         *markdown.Options
+	proseDark     bool
+	listGen       int
+	queuedText    map[string]string
+	snoozePick    string
+	undo          *undoOffer
+	dismissed     map[string]int64
 
 	out        *outbox
 	keptDrafts map[string]string
@@ -343,8 +343,8 @@ func (a *App) Back() bool {
 		a.jump = nil
 		return true
 	}
-	if a.fullOn() {
-		a.full = false
+	if a.sidebarHidden {
+		a.sidebarHidden = false
 		return true
 	}
 	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
@@ -507,6 +507,9 @@ func (a *App) View(c *ui.Context) {
 	a.lay = appui.LayoutFor(a.window(w, h))
 	a.keepFocus(was, lastFocus)
 	a.openWanted(c)
+	if !a.canHideSidebar() {
+		a.sidebarHidden = false
+	}
 	if a.lay.KeyBar != a.barNeed {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
@@ -578,36 +581,14 @@ const keyboardAtLeast = 120
 
 const tabletopRoom = appui.KeyBarHeight + 68
 
-func (a *App) canFull() bool {
+func (a *App) canHideSidebar() bool {
 	t := a.top()
-	return a.lay.Regions > 1 && t != nil && (t.Kind == routePane || t.Kind == routeSession)
-}
-
-func (a *App) fullOn() bool { return a.full && a.canFull() }
-
-func (a *App) fullScreen(c *ui.Context, s *Style) {
-	r := *a.top()
-	_, shown := a.focusedPane(r)
-	alone := r.Kind == routePane || shown
-	ui.Column(c.Key("full")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
-		if !alone {
-			ui.Row(c.Key("full-bar")).Padding(6, 8, 0, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-				if s.IconButton(c.Key("exit-full"), "chevron-left", "Exit full screen", 44, false).Clicked() {
-					a.full = false
-				}
-				s.Txt(c, r.Title, fontHeader, s.Text).SingleLine().Ellipsis("...")
-			})
-		}
-		a.route(c, s, r, alone)
-	})
+	return a.lay.Regions > 1 && a.lay.First.Empty() && t != nil && (t.Kind == routePane || t.Kind == routeSession)
 }
 
 func (a *App) regions(c *ui.Context, s *Style) {
-	if a.fullOn() {
-		a.fullScreen(c, s)
-		return
-	}
 	l := a.lay
+	hidden := a.sidebarHidden
 	listW := l.List
 	gap := float32(0)
 	_, _, _, left := c.SafeArea()
@@ -616,7 +597,9 @@ func (a *App) regions(c *ui.Context, s *Style) {
 		gap = l.Second.X - l.First.W
 	}
 	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-		a.rail(c, s)
+		if !hidden {
+			a.rail(c, s)
+		}
 		settings := a.tab == TabSettings && a.top() == nil && l.Second.Empty()
 		if l.Regions == 1 || settings || a.reviewFills(c) {
 			ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
@@ -628,15 +611,17 @@ func (a *App) regions(c *ui.Context, s *Style) {
 			})
 			return
 		}
-		ui.Column(c.Key("list")).Width(listW).Shrink(0).Children(func() { a.tabScreen(c, s, false) })
-		if gap > 0 {
-			ui.Box(c.Key("hinge")).Width(gap).Shrink(0)
-		} else {
-			ui.Box(c).Width(1).Background(s.Line).Shrink(0)
+		if !hidden {
+			ui.Column(c.Key("list")).Width(listW).Shrink(0).Children(func() { a.tabScreen(c, s, false) })
+			if gap > 0 {
+				ui.Box(c.Key("hinge")).Width(gap).Shrink(0)
+			} else {
+				ui.Box(c).Width(1).Background(s.Line).Shrink(0)
+			}
 		}
 		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
 			if r := a.top(); r != nil {
-				a.route(c, s, *r, a.overTalk())
+				a.route(c, s, *r, a.overTalk() || hidden && (r.Kind == routePane || l.Panes == 1))
 			} else if r := a.shownTalk(); r != nil {
 				a.route(c, s, *r, false)
 			} else {
@@ -862,10 +847,11 @@ func (a *App) rail(c *ui.Context, s *Style) {
 				a.SetTab(t.tab)
 			}
 		}
-		if a.canFull() {
+		if a.canHideSidebar() {
 			ui.Box(c).Grow(1)
-			if s.IconButton(c.Key("full"), "columns-2", "Full screen", 44, false).Clicked() {
-				a.full = true
+			if s.IconButton(c.Key("hide-sidebar"), "columns-2", "Hide sidebar", 48, false).Clicked() {
+				a.sidebarHidden = true
+				c.Invalidate()
 			}
 		}
 	})

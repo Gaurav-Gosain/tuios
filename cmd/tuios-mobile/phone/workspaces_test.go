@@ -42,14 +42,11 @@ func TestWorkspaceTabsShowTheirNames(t *testing.T) {
 	a := New(b, Hooks{}, Settings{})
 	a.Open(Route{Kind: routeSession, Machine: "m", Session: "s", Title: "s"}, true)
 	tt := ui.NewTesterWith(a.View, 880, 700, ui.TesterOptions{Dark: true})
-	for end := time.Now().Add(5 * time.Second); !tt.HasText("Workspace 1"); tt.Frame() {
+	for end := time.Now().Add(5 * time.Second); !tt.HasText("build"); tt.Frame() {
 		if time.Now().After(end) {
-			t.Fatalf("the session shows no workspace tabs: %q", tt.Texts())
+			t.Fatalf("the session shows no named workspace: %q", tt.Texts())
 		}
 		time.Sleep(time.Millisecond)
-	}
-	if !tt.HasText("build") {
-		t.Fatalf("the named workspace does not show its name: %q", tt.Texts())
 	}
 	if tt.HasText("Workspace 2") {
 		t.Fatalf("the named workspace shows its number instead of its name: %q", tt.Texts())

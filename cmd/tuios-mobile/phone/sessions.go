@@ -2,7 +2,6 @@ package phone
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -203,7 +202,6 @@ func (a *App) loadStage(r Route, st *stageState) {
 	workspace := st.workspace
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
-		names := a.workspaceNames(r)
 		groups := map[int][]dc.WindowRow{}
 		var tabs []int
 		for _, w := range ws {
@@ -236,7 +234,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 				return
 			}
 			st.tree, st.save = tree, save
-			st.workspace, st.tabs, st.names = workspace, tabs, names
+			st.workspace, st.tabs = workspace, tabs
 			st.err = ""
 			if err != nil {
 				st.err = err.Error()
@@ -252,23 +250,14 @@ func (a *App) loadStage(r Route, st *stageState) {
 			}
 		}
 		a.redraw()
-	}()
-}
-
-func (a *App) workspaceNames(r Route) map[int]string {
-	var info struct {
-		Names map[string]string `json:"workspace_names"`
-	}
-	names := map[int]string{}
-	if a.B.Call(r.Machine, "session-info", map[string]any{"session": r.Session}, &info) != nil {
-		return names
-	}
-	for k, v := range info.Names {
-		if n, err := strconv.Atoi(k); err == nil && v != "" {
-			names[n] = v
+		var info struct {
+			Names map[int]string `json:"workspace_names"`
 		}
-	}
-	return names
+		if err == nil && len(tabs) > 0 && a.B.Call(r.Machine, "session-info", map[string]any{"session": r.Session}, &info) == nil {
+			a.pending <- func() { st.names = info.Names }
+			a.redraw()
+		}
+	}()
 }
 
 func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, error) {
@@ -303,6 +292,13 @@ func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, erro
 		params["tree"], params["leaves"] = data.Tree, data.Leaves
 		return a.B.Call(r.Machine, "set-layout-tree", params, nil)
 	}, nil
+}
+
+func (a *App) showSidebarButton(c *ui.Context, s *Style) {
+	if a.sidebarHidden && s.IconButton(c.Key("show-sidebar"), "columns-2", "Show sidebar", 48, false).Clicked() {
+		a.sidebarHidden = false
+		c.Invalidate()
+	}
 }
 
 func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
@@ -372,6 +368,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
 		}
 		if tree == nil {
+			a.showSidebarButton(c, s)
 			if st.loading {
 				s.Txt(c, "Loading panes", s.Type.RowLine, s.Text2).Padding(12)
 				return
@@ -380,6 +377,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			return
 		}
 		ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(func() {
+			a.showSidebarButton(c, s)
 			a.workspaceTabs(c, s, st)
 			if multi {
 				label := "Enlarge pane"

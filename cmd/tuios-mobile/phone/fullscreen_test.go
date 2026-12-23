@@ -9,9 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
-// TestFullScreenHidesTheList: on an unfolded foldable, in portrait and in
-// landscape, Full screen in the rail gives the pane the whole window, and
-// Back gives the list back beside the same pane.
 func TestFullScreenHidesTheList(t *testing.T) {
 	for _, size := range [][2]int{{700, 880}, {880, 700}} {
 		term := termview.New(24, 12, termview.Palette{}, nil)
@@ -22,7 +19,7 @@ func TestFullScreenHidesTheList(t *testing.T) {
 		if !tt.HasText("Pair a machine") || !tt.HasText("Sessions") {
 			t.Fatalf("%v: no list and rail beside the pane: %q", size, tt.Texts())
 		}
-		if err := tt.Click("Full screen"); err != nil {
+		if err := tt.Click("Hide sidebar"); err != nil {
 			t.Fatalf("%v: %v: %q", size, err, tt.Texts())
 		}
 		tt.Frame()
@@ -39,22 +36,17 @@ func TestFullScreenHidesTheList(t *testing.T) {
 	}
 }
 
-// TestFullScreenNotOnAPhone: a phone shows one screen at a time, so it has no
-// Full screen button.
 func TestFullScreenNotOnAPhone(t *testing.T) {
 	term := termview.New(24, 12, termview.Palette{}, nil)
 	a := New(&artBackend{t: term}, Hooks{}, Settings{})
 	a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "art"}, false)
 	tt := ui.NewTesterWith(a.View, 420, 820, ui.TesterOptions{Dark: true})
 	tt.Frame()
-	if !tt.HasText("art") || tt.HasText("Full screen") {
+	if !tt.HasText("art") || tt.HasText("Hide sidebar") {
 		t.Fatalf("a phone shows %q", tt.Texts())
 	}
 }
 
-// TestFullScreenFromTheRail: the tiles of a session have no pane menu. Full
-// screen in the rail gives them the whole window, and Exit full screen gives
-// the list back.
 func TestFullScreenFromTheRail(t *testing.T) {
 	b := &tilesBackend{panes: map[string]*typedPane{}}
 	a := New(b, Hooks{}, Settings{})
@@ -69,18 +61,39 @@ func TestFullScreenFromTheRail(t *testing.T) {
 	if !tt.HasText("Pair a machine") {
 		t.Fatalf("no list beside the tiles: %q", tt.Texts())
 	}
-	if err := tt.Click("Full screen"); err != nil {
+	if err := tt.Click("Hide sidebar"); err != nil {
 		t.Fatalf("%v: %q", err, tt.Texts())
 	}
 	tt.Frame()
 	if tt.HasText("Pair a machine") || tt.HasText("Sessions") || !tt.HasText("three") {
 		t.Fatalf("full screen shows %q", tt.Texts())
 	}
-	if err := tt.Click("Exit full screen"); err != nil {
+	if err := tt.Click("Show sidebar"); err != nil {
 		t.Fatalf("%v: %q", err, tt.Texts())
 	}
 	tt.Frame()
 	if !tt.HasText("Pair a machine") || !tt.HasText("three") {
-		t.Fatalf("Exit full screen shows %q", tt.Texts())
+		t.Fatalf("Show sidebar shows %q", tt.Texts())
+	}
+}
+
+func TestHideSidebarKeepsTheEnlargedPane(t *testing.T) {
+	a, b, tt := splitView(t, true)
+	a.focusStage("logs")
+	frames(tt)
+	logs := b.panes["logs"]
+	click(t, tt, "Enlarge pane")
+	click(t, tt, "Hide sidebar")
+	if len(a.stageKeys) != 1 || !tt.HasText("Show workspace") || b.panes["logs"] != logs {
+		t.Fatal(tt.Texts())
+	}
+	click(t, tt, "Show workspace")
+	if len(a.stageKeys) != 2 || !tt.HasText("Show sidebar") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	frames(tt)
+	if !tt.HasText("Hide sidebar") || a.stageFocus == nil || a.stageFocus.Window != "logs" {
+		t.Fatal(tt.Texts())
 	}
 }
