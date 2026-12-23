@@ -279,6 +279,10 @@ func (t *turnReader) add(e *Entry, first bool) {
 			t.cur.ended, t.cur.EndedAt = true, cmp.Or(e.At, t.cur.EndedAt)
 		}
 	case KindInterrupt:
+		if t.start != nil {
+			// A system turn can be canceled before it produces any text.
+			t.work(e)
+		}
 		if t.open(e) {
 			t.cur.End, t.cur.Detail, t.cur.EndedAt = EndStopped, e.Text, e.At
 		}
