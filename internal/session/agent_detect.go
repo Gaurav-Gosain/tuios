@@ -37,6 +37,7 @@ const (
 type agentMatcher struct {
 	names    map[string]struct{}
 	registry *harness.Registry
+	kept     *keptIdentities
 }
 
 func (m agentMatcher) isHarnessID(app string) bool {
@@ -65,7 +66,7 @@ func newAgentMatcher(extra []string) agentMatcher {
 	for _, e := range errs {
 		log.Printf("harness manifest %s: %v", e.Source, e.Err)
 	}
-	return agentMatcher{names: names, registry: registry}
+	return agentMatcher{names: names, registry: registry, kept: &keptIdentities{}}
 }
 
 type identityTier string
@@ -168,7 +169,13 @@ func (m agentMatcher) walkGroup(info foregroundInfo) (detection, bool) {
 func (m agentMatcher) matchProc(info foregroundInfo) (detection, bool) {
 	p := info.proc()
 	if m.registry != nil {
-		if id, rule, ok := m.registry.IdentifyDetail(p); ok {
+		id, rule, ok := m.registry.IdentifyDetail(p)
+		if ok {
+			m.kept.keep(info, id, rule)
+		} else {
+			id, rule, ok = m.kept.find(info)
+		}
+		if ok {
 			return detection{harness: id, rule: rule, tier: identityManifest, proc: info}, true
 		}
 	}

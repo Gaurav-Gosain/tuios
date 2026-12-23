@@ -283,6 +283,7 @@ func (r *Registry) Identify(comm string, argv []string, exe string) (string, boo
 // "exe_glob=**/claude"), so what fired can be found in the file by searching for
 // it.
 func (r *Registry) IdentifyDetail(p ProcInfo) (id, rule string, ok bool) {
+	p.Exe = p.StartedExe()
 	run := p.RunToken()
 	for _, m := range r.manifests {
 		if rule, ok := m.Detect.matches(p, run); ok {

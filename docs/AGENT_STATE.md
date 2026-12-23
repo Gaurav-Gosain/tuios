@@ -1283,6 +1283,14 @@ is taken to mean anything.
 not match `opencode-legacy`. Its last component also accepts a version pin, so
 `npx opencode@latest` still resolves.
 
+### A program that updates itself
+
+An agent can delete or rename its own program file while it runs. A path that
+ends in `(deleted)`, or a name such as `agy.1798010452841788914.old`, is read as
+the name the program started with, when `comm` and `argv0` still give that name.
+The folder must still match. A process that was seen as an agent stays that agent
+while its process id, start time, `comm` and arguments do not change.
+
 ### exe_glob matches components
 
 `*` and `?` stay inside one path component, `**` spans any number, and a pattern

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -68,4 +69,53 @@ func TestForegroundGroupStaysInTheGroup(t *testing.T) {
 	if got[0].comm != "sleep" || got[0].depth != 1 {
 		t.Fatalf("member = %+v, want the in-group sleep at depth 1", got[0])
 	}
+}
+
+// TestALiveAgentIsKnownAfterItsProgramFileMoves runs a program named agy,
+// renames its file as the updater of Antigravity does, and then deletes it.
+func TestALiveAgentIsKnownAfterItsProgramFileMoves(t *testing.T) {
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("no sleep")
+	}
+	data, err := os.ReadFile(sleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	agy := filepath.Join(bin, "agy")
+	if err := os.WriteFile(agy, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(agy, "60")
+	if err := cmd.Start(); err != nil {
+		t.Skipf("cannot start the copy: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	known := func(when string) {
+		t.Helper()
+		info := readProcessInfo(cmd.Process.Pid)
+		if info.comm != "agy" {
+			t.Skipf("the copy runs as %q", info.comm)
+		}
+		if d, ok := newAgentMatcher(nil).identifyDetail(info); !ok || d.harness != "antigravity" {
+			t.Errorf("%s: identified as %q (%v) from exe %q", when, d.harness, ok, info.exe)
+		}
+	}
+	known("as started")
+	old := agy + ".1798010452841788914.old"
+	if err := os.Rename(agy, old); err != nil {
+		t.Fatal(err)
+	}
+	known("renamed")
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	known("deleted")
 }

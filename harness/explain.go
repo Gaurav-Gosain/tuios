@@ -56,6 +56,7 @@ func Describe(p ProcInfo) ProcReport {
 // made of it, in the order Identify consults them. The first matched entry is the
 // one Identify returns.
 func (r *Registry) ExplainDetect(p ProcInfo) []DetectReport {
+	p.Exe = p.StartedExe()
 	run := p.RunToken()
 	out := make([]DetectReport, 0, len(r.manifests))
 	for _, m := range r.manifests {
