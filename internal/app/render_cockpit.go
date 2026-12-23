@@ -1054,6 +1054,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		wait = ""
 	}
 	ink := func(c color.Color) color.Color { return chromekit.Readable(c, ground) }
+	col := ckProgramCol(w)
 	if r.attempt {
 		ax := c.text(x+2, y, right, ckSeg{t: ckTree(l, r.last), fg: l.edgePanel}, ckSeg{t: g + agentMarkGap(g), fg: gInk})
 		ax = c.text(ax, y, right, ckSeg{t: ckPad(ckTrunc(name, 11), 12), fg: ink(nameInk)})
@@ -1061,7 +1062,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		if diff := ckDiffSegs(l, e); diff != nil {
 			rx = c.textR(right, y, diff...) - 2
 		}
-		ax = c.text(ax, y, rx, ckSeg{t: ckPad(harness, 9), fg: ink(pal.FgDim)})
+		ax = c.text(ax, y, rx, ckSeg{t: ckProgram(harness, col), fg: ink(pal.FgDim)})
 		c.text(ax, y, rx, ckSeg{t: ckTrunc(place, rx-ax), fg: ink(pal.FgMute)})
 		return
 	}
@@ -1103,15 +1104,16 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		return
 	}
 	hx := nx + nameW
-	if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > hx+9 {
+	if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > hx+col {
 		rx = c.textR(rx-2, y, ctx...)
 	}
-	if diff := ckDiffSegs(l, e); diff != nil && rx-2-ckWidth(diff...) > hx+18 {
+	if diff := ckDiffSegs(l, e); diff != nil && rx-2-ckWidth(diff...) > hx+col+9 {
 		rx = c.textR(rx-2, y, diff...)
 	}
-	hx = c.text(hx, y, rx-1, ckSeg{t: ckPad(harness, 9), fg: ink(pal.FgDim)})
-	if room := rx - 1 - hx; room >= 6 || ansi.StringWidth(place) <= room {
-		c.text(hx, y, rx-1, ckSeg{t: ckTrunc(place, room), fg: ink(pal.FgMute)})
+	if room := rx - 1 - hx - col; room >= 6 || ansi.StringWidth(place) <= room {
+		c.text(hx, y, rx-1, ckSeg{t: ckProgram(harness, col), fg: ink(pal.FgDim)}, ckSeg{t: ckTrunc(place, room), fg: ink(pal.FgMute)})
+	} else {
+		c.text(hx, y, rx-1, ckSeg{t: ckTrunc(harness, rx-1-hx), fg: ink(pal.FgDim)})
 	}
 	if r.lines < 2 {
 		return
@@ -1237,6 +1239,15 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 	}
 	return name, harness, place, wait
 }
+
+func ckProgramCol(w int) int {
+	if w < 48 {
+		return 9
+	}
+	return 12
+}
+
+func ckProgram(name string, col int) string { return ckPad(ckTrunc(name, col-1), col) }
 
 func ckHarness(h string) string {
 	h = strings.TrimSuffix(strings.TrimSuffix(h, "-code"), "-cli")

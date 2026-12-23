@@ -633,9 +633,9 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 		case card.Host != "":
 			harness = "on " + ckTrunc(printableTitle(card.Host), 6)
 		case ckHolderSession(card) != m.SessionName:
-			harness = ckTrunc(printableTitle(ckHolderSession(card)), 9)
+			harness = printableTitle(ckHolderSession(card))
 		}
-		lx = c.text(lx, y+1, rx2, ckSeg{t: ckPad(harness, 9), fg: ink(pal.FgDim)})
+		lx = c.text(lx, y+1, rx2, ckSeg{t: ckProgram(harness, ckProgramCol(w)), fg: ink(pal.FgDim)})
 		if r.agent >= 0 {
 			verb, rest, verbInk, _ := m.ckRowLine2(l, ckRow{kind: ckRowAgent, group: ckWorking, agent: r.agent}, e)
 			lx = c.text(lx, y+1, rx2, ckSeg{t: verb, fg: ink(verbInk), attrs: ckBold})
