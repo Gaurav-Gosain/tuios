@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261223131601-1beb963628a7
 	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
@@ -29,7 +30,6 @@ require (
 	github.com/xo/terminfo v1.0.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
