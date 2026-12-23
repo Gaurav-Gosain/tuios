@@ -448,33 +448,3 @@ type testVerbError struct{ code, message string }
 
 func (e *testVerbError) Error() string     { return e.code + ": " + e.message }
 func (e *testVerbError) ErrorCode() string { return e.code }
-
-// TestAgentHookAsksForMailAfterAPiToolCall checks pi's tool_result reports the
-// pane as working and asks for a mail notice, as Claude Code's PostToolUse
-// does, while pi's other events ask for none.
-func TestAgentHookAsksForMailAfterAPiToolCall(t *testing.T) {
-	asked := func(h *hookRun) bool {
-		for _, c := range h.daemon.calls {
-			if c.verb == "agent-mail-notice" {
-				return true
-			}
-		}
-		return false
-	}
-	env := map[string]string{"TUIOS_PANE_ID": "w1", "TUIOS_SESSION": "work"}
-
-	h := &hookRun{env: env}
-	h.run(t, Options{}, `{"hook_event_name":"tool_result","session_id":"pi-1"}`, "pi")
-	if !asked(h) {
-		t.Fatalf("tool_result asked for no mail notice; calls = %v (explain %s)", h.daemon.calls, h.stderr.String())
-	}
-	if r := h.daemon.reports(); len(r) == 0 || r[0]["state"] != "working" {
-		t.Fatalf("tool_result reports = %v, want working", r)
-	}
-
-	h = &hookRun{env: env}
-	h.run(t, Options{}, `{"hook_event_name":"agent_settled","session_id":"pi-1"}`, "pi")
-	if asked(h) {
-		t.Fatalf("agent_settled asked for a mail notice; calls = %v", h.daemon.calls)
-	}
-}

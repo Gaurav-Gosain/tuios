@@ -250,8 +250,7 @@ const (
 	// ContextNone: the harness does not read the hook's output as context.
 	ContextNone ContextOutput = ""
 	// ContextPlain: plain text on stdout is added as context. Claude Code
-	// and Codex read SessionStart and UserPromptSubmit this way, and the
-	// managed pi extension reads pi's tool_result this way.
+	// and Codex read SessionStart and UserPromptSubmit this way.
 	ContextPlain ContextOutput = "plain"
 	// ContextJSON: only hookSpecificOutput.additionalContext in a JSON
 	// object on stdout is added. Plain text is ignored. Claude Code and
@@ -260,9 +259,6 @@ const (
 )
 
 func contextFor(id, event string) ContextOutput {
-	if id == Pi && event == "tool_result" {
-		return ContextPlain
-	}
 	if id != ClaudeCode && id != Codex {
 		return ContextNone
 	}
