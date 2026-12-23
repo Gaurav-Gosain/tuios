@@ -106,6 +106,12 @@ func AttentionSelectorTarget(it AttentionItem) SelectorTarget {
 		Name:    it.Name,
 		Harness: it.Harness,
 	}
+	if it.Parent != nil {
+		t.Parent = it.Parent.Window
+	}
+	if it.Root != nil {
+		t.Root = it.Root.Window
+	}
 	switch it.Kind {
 	case AttentionApproval, AttentionQuestion, AttentionPlan:
 		t.State, t.NeedsYou = AgentStateNeedsInput.Name(), true
@@ -129,6 +135,9 @@ func (d *Daemon) selectAttention(items []AttentionItem, sel *Selector) []Attenti
 				}
 				if w, ok := findWindowState(st, it.Window); ok {
 					t.Cwd = w.Cwd
+					if w.AgentLink != nil && w.StartedBy != nil {
+						t.Parent, t.Root = w.StartedBy.Window, w.AgentLink.Root.Window
+					}
 				}
 			}
 		}

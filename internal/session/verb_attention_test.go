@@ -234,3 +234,31 @@ func TestInboxFollowsANewKindOrMessage(t *testing.T) {
 		return len(items) == 1 && items[0]["kind"] == AttentionErrored && items[0]["summary"] == "quota exceeded"
 	})
 }
+
+func TestListAttentionParentAndRoot(t *testing.T) {
+	target := AttentionSelectorTarget(AttentionItem{Host: "remote", Parent: &PaneRef{Window: "parent"}, Root: &PaneRef{Window: "root"}})
+	if target.Parent != "parent" || target.Root != "root" {
+		t.Fatal(target)
+	}
+	d, sp := startTestDaemon(t)
+	sess, parent, child := twoWindowSession(t, d, "work")
+	if err := sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			if w := &st.Windows[i]; w.ID == child {
+				w.StartedBy = &PaneRef{Session: "work", Window: parent}
+				w.AgentLink = &AgentLink{Root: PaneRef{Session: "work", Window: "root1234"}}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.attention.openResume(AttentionItem{Window: child, Session: "work"})
+	c := dialVerb(t, sp)
+	for _, sel := range []string{"parent:" + parent, "root:root1234"} {
+		items, _ := listAttention(t, c, `{"select":"`+sel+`"}`)
+		if !hasKind(AttentionResume, child)(items) {
+			t.Errorf("%s: %v", sel, items)
+		}
+	}
+}
