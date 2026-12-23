@@ -392,25 +392,6 @@ func pluginAskLines(a *session.PluginApprovalAsk, inner int, all bool, pal chrom
 
 func (m *OS) pluginApprovalRow(idx, width int, pal chromekit.Palette) string {
 	st := &m.pluginApproval
-	bg := pal.Canvas
 	cursor := st.selected == idx
-	if cursor {
-		bg = pal.Surface
-	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-	ink := pal.FgDim
-	if cursor {
-		ink = pal.Fg
-		if idx == pluginRowAllow && pluginAskAdmin(st.open) {
-			ink = pal.Warn
-		}
-	}
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(pluginApprovalRows[idx], max(width-4, 1)))
-	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
+	return dialogAnswerRow(pluginApprovalRows[idx], cursor, cursor && idx == pluginRowAllow && pluginAskAdmin(st.open), width, pal)
 }

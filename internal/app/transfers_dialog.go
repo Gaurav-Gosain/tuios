@@ -738,35 +738,13 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 }
 
 func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal chromekit.Palette) string {
-	bg := pal.Canvas
 	cursor := d.list.Cursor == idx
-	if cursor {
-		bg = pal.Surface
-	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-	var label string
-	if idx < len(d.rows) {
+	label := "[ ] Do this for the other files in this copy"
+	switch {
+	case idx < len(d.rows):
 		label = d.rows[idx]
-	} else {
-		box := "[ ]"
-		if d.all {
-			box = "[x]"
-		}
-		label = box + " Do this for the other files in this copy"
+	case d.all:
+		label = "[x] Do this for the other files in this copy"
 	}
-	ink := pal.FgDim
-	if cursor {
-		ink = pal.Fg
-		if d.kind == copyDialogCancel && idx == 1 {
-			ink = pal.Warn
-		}
-	}
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
-	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
+	return dialogAnswerRow(label, cursor, cursor && d.kind == copyDialogCancel && idx == 1, width, pal)
 }

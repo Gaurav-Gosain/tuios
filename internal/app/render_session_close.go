@@ -96,26 +96,30 @@ func (m *OS) sessionCloseRow(idx, width int, pal chromekit.Palette) string {
 }
 
 func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chromekit.Palette) string {
-	bg := pal.Canvas
+	st := chromekit.RowState{Cursor: cursor, Focused: true}
+	bg := pal.Ground(st, pal.Canvas)
+	bar, sigil := " ", " "
 	if cursor {
-		bg = pal.Surface
+		bar, sigil = answerBar(), chromekit.SigilMark()
 	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-	labelColor := pal.FgDim
+	ink := pal.FgDim
 	switch {
 	case destructive && cursor:
-		labelColor = pal.Warn
+		ink = pal.Warn
 	case destructive:
-		labelColor = pal.FgMute
+		ink = pal.FgMute
 	case cursor:
-		labelColor = pal.Fg
+		ink = pal.Fg
 	}
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(labelColor).Bold(cursor).Render(label)
-	return chromekit.Fill(row, width, bg)
+	mark := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true)
+	row := mark.Render(bar) + mark.Render(sigil) + overlay.Style(bg).Render(" ") +
+		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
+	return pal.Row(row, width, st, pal.Canvas)
+}
+
+func answerBar() string {
+	if chromekit.UseASCII() {
+		return "|"
+	}
+	return "▎"
 }

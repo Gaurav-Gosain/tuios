@@ -135,32 +135,12 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 }
 
 func (m *OS) fileConfirmRow(idx, width int, pal chromekit.Palette) string {
-	bg := pal.Canvas
-	cursor := m.filePrompt.List.Cursor == idx
-	if cursor {
-		bg = pal.Surface
-	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-
-	label, ink := "Cancel", pal.FgDim
+	label := "Cancel"
 	if idx == fileConfirmRowGo {
-		label, ink = "Delete permanently", pal.FgMute
+		label = "Delete permanently"
 		if m.filePrompt.Trash {
 			label = "Move to trash"
 		}
-		if cursor {
-			ink = pal.Warn
-		}
-	} else if cursor {
-		ink = pal.Fg
 	}
-
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(label)
-	return chromekit.Fill(row, width, bg)
+	return dialogAnswerRow(label, m.filePrompt.List.Cursor == idx, idx == fileConfirmRowGo, width, pal)
 }
