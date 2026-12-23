@@ -8,11 +8,12 @@ import (
 	"tuios.dev/tml/edit"
 )
 
-const secretApp = `<tml id="tuios-app" version="1" title="Shop" state='{"cups":[{"Time":"9 am","Cups":587,"Buyer":"Mrs Fox"},{"Time":"10 am","Cups":863,"Buyer":"Mr Bear"},{"Time":"11 am","Cups":777,"Buyer":"Ann"}],"cups_time":"10:42","cups_at":1766400000,"cups_error":"","tips":4321,"out":""}'>
+const secretApp = `<tml id="tuios-app" version="1" title="Shop" state='{"cups":[{"Time":"9 am","Cups":587,"Buyer":"Mrs Fox"},{"Time":"10 am","Cups":863,"Buyer":"Mr Bear"},{"Time":"11 am","Cups":777,"Buyer":"Ann"}],"cups_time":"10:42","cups_at":1766400000,"cups_error":"","tips":4321,"out":"read /home/mia/log.txt","win":"C:\\Users\\mia"}'>
   <!-- my notes: /home/mia/secret.txt -->
   <col gap="1" pad="1 3">
     <card title="Cups today" role="error"><stat label="" value="{round(sum(state.cups, 'Cups'), 2)}" role="error"/></card>
     <card title="Money in" role="success"><stat label="" value="$9,876.50" role="success"/></card>
+    <text>From ~/mia.csv and/or my friends</text>
     <card title="Tips"><stat label="" value="{state.tips}"/></card>
     <card title="Cups by hour" role="warning"><bar h="12" x="Time" y="Cups" role="warning" data="state.cups"/></card>
     <card title="Friends"><list items='[{"text":"Zoe"},{"text":"Yan"}]'><text>{item.text}</text></list></card>
@@ -38,7 +39,7 @@ func TestShareKeepsPrivateThingsHome(t *testing.T) {
 		}
 		valid(t, src)
 		s := string(src)
-		for _, secret := range []string{"/home/mia", "sales.csv", "secret", "beach", "rm -rf", "<data", "run(", "refresh(", "10:42", "1766400000"} {
+		for _, secret := range []string{"/home/mia", "sales.csv", "secret", "beach", "rm -rf", "<data", "run(", "refresh(", "10:42", "1766400000", "mia.csv", "log.txt", "Users"} {
 			if strings.Contains(s, secret) {
 				t.Errorf("own %v: the copy has %q:\n%s", own, secret, s)
 			}
@@ -48,7 +49,7 @@ func TestShareKeepsPrivateThingsHome(t *testing.T) {
 				t.Errorf("own %v: the copy has %q: %v\n%s", own, mine, !own, s)
 			}
 		}
-		if left != 2 || !strings.Contains(s, "say('Done')") || !strings.Contains(s, "9 am") {
+		if left != 2 || !strings.Contains(s, "say('Done')") || !strings.Contains(s, "9 am") || !strings.Contains(s, "From a file and/or my friends") {
 			t.Errorf("own %v: %d parts left out:\n%s", own, left, s)
 		}
 	}

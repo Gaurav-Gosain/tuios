@@ -2,6 +2,7 @@ package editor
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,10 +56,34 @@ func share(d edit.Doc, own bool) (src []byte, left int, err error) {
 			return nil, 0, err
 		}
 	}
-	src = tml.FormatXML(d.Root())
+	src = tml.FormatXML(withoutFileNames(d.Root()))
 	limits := tml.PersonLimits()
 	_, _, err = tml.Check(src, &tml.ValidateOptions{Limits: &limits})
 	return src, left, err
+}
+
+var fileName = regexp.MustCompile(`(?i)(^|[\s"'(])(?:(?:~|\.\.?)?(?:/[\w.@%+-]+){2,}/?|~/[\w.@%+-]+|[a-z]:\\[^\s"']+|[\w.@%+-]+\.(?:csv|tsv|xlsx))`)
+
+func withoutFileNames(root *tml.Node) *tml.Node {
+	root = root.Clone()
+	clean := func(s string) string { return fileName.ReplaceAllString(s, "${1}a file") }
+	root.Walk(func(n *tml.Node, _ string) bool {
+		if n.IsText() {
+			n.Text = clean(n.Text)
+			return true
+		}
+		for i, a := range n.Attrs {
+			switch {
+			case a.Name == "href" || a.Name == "src" || strings.HasPrefix(a.Name, "on-"):
+			case a.Value.Kind == tml.KindString && !strings.Contains(a.Value.Str, "{"):
+				n.Attrs[i].Value.Str = clean(a.Value.Str)
+			case a.Value.Kind == tml.KindArray || a.Value.Kind == tml.KindObject:
+				n.Attrs[i].Value.Raw = json.RawMessage(clean(string(a.Value.Raw)))
+			}
+		}
+		return true
+	})
+	return root
 }
 
 type attrChange struct{ name, value string }
