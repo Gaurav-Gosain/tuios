@@ -133,6 +133,37 @@ func TestMovePartBesideAnother(t *testing.T) {
 	}
 }
 
+func TestCardNeverLandsInsideACard(t *testing.T) {
+	for _, idea := range []string{"shop", "day", "computer", "quiz", "garden"} {
+		e, h := host(t, Options{Source: idea2(t, idea)}, 150, 44)
+		before := e.Source()
+		x, y := at(t, h, "Bars")
+		for ty := e.canvas.Y; ty < e.canvas.Y+e.canvas.H; ty++ {
+			for tx := e.canvas.X; tx < e.canvas.X+e.canvas.W; tx += 7 {
+				mouse(h, ui.Press, x, y)
+				mouse(h, ui.Motion, x+5, y)
+				mouse(h, ui.Release, tx, ty)
+				e.doc.Root().Walk(func(n *tml.Node, ptr string) bool {
+					if up, _ := parentOf(ptr); n.Type == "card" && strings.Contains(ptr, "/") {
+						for ; up != ""; up, _ = parentOf(up) {
+							if e.doc.Root().At(up).Type == "card" {
+								t.Fatalf("%s: dropped at %d,%d the bars are inside %s", idea, tx, ty, up)
+							}
+						}
+					}
+					return true
+				})
+				if !bytes.Equal(e.Source(), before) {
+					h.Press("ctrl+z")
+				}
+			}
+		}
+		if !bytes.Equal(e.Source(), before) {
+			t.Fatal("undo does not give the old text back")
+		}
+	}
+}
+
 func TestKeysDoWhatTheMouseDoes(t *testing.T) {
 	e, h := host(t, Options{}, 80, 24)
 	h.Press("enter")

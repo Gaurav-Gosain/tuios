@@ -714,7 +714,7 @@ func (e *Editor) drawStart() {
 			about = it.short
 		}
 		if cardH >= 7 {
-			p.text(r.X+3, r.Y+cardH-2, cut(about, cardW-4), h.dim, false)
+			p.text(r.X+3, r.Y+cardH-2, cut(about, cardW-5), h.dim, false)
 		} else if cardH < 6 {
 			p.text(r.X+3, r.Y+1, cut(about, cardW-4), h.dim, false)
 		}

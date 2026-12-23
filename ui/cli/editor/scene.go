@@ -2,6 +2,7 @@ package editor
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,7 @@ type flow struct {
 	kids      []kid
 	n         int
 	page      bool
+	card      string
 }
 
 type kid struct {
@@ -108,8 +110,8 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 	}
 	sc.rects[page] = sc.size
 	sc.made, _ = samplesIn(root)
-	var walk func(n *tml.Node, ptr string)
-	walk = func(n *tml.Node, ptr string) {
+	var walk func(n *tml.Node, ptr, card string, closed bool)
+	walk = func(n *tml.Node, ptr, card string, closed bool) {
 		r := sc.rects[ptr]
 		tile := false
 		if !isLayout(n.Type) && n.Type != "spacer" {
@@ -122,9 +124,12 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 		if n.Type == "list" || tml.ContentOf(n.Type) != tml.ContentBlocks && n.Type != "tabs" {
 			return
 		}
-		f := flow{ptr: ptr, kind: n.Type, r: r, n: len(n.Children), page: ptr == page}
+		f := flow{ptr: ptr, kind: n.Type, r: r, n: len(n.Children), page: ptr == page, card: card}
 		if !r.Empty() {
 			f.r = padded(r, n.AttrString("pad"))
+		}
+		if n.Type == "card" {
+			f.card, card = ptr, ptr
 		}
 		if n.Type == "card" && !r.Empty() {
 			f.r = image.Rect(r.Min.X+3, r.Min.Y+1, r.Max.X-3, r.Max.Y-1)
@@ -138,18 +143,18 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 				f.kids = append(f.kids, kid{i, p, cr, !isLayout(c.Type)})
 			}
 			if ok := !sc.rects[p].Empty(); ok {
-				walk(c, p)
+				walk(c, p, card, closed || tile)
 			}
 		}
 		switch n.Type {
 		case "stack", "split", "tabs", "field":
 			return
 		}
-		if !tile && !(ptr == "" && page != "") {
+		if !tile && !closed && !(ptr == "" && page != "") {
 			sc.flows = append(sc.flows, f)
 		}
 	}
-	walk(root, "")
+	walk(root, "", "", false)
 	return sc
 }
 
@@ -284,13 +289,25 @@ func (sc *scene) end() (slot, bool) {
 	return slot{}, false
 }
 
+func (sc *scene) takes(f *flow, moving string, card bool) bool {
+	if moving != "" && inside(f.ptr, moving) {
+		return false
+	}
+	if !card || f.card == "" || len(f.kids) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(f.kids, func(k kid) bool {
+		return k.unit && slices.ContainsFunc(sc.units, func(u unit) bool { return u.ptr == k.ptr && u.framed })
+	})
+}
+
 func dist(p image.Point, r loom.Rect) int {
 	dx := max(r.Min.X-p.X, 0, p.X-r.Max.X+1)
 	dy := max(r.Min.Y-p.Y, 0, p.Y-r.Max.Y+1)
 	return dx + dy*2
 }
 
-func (sc *scene) slotAt(x, y int, moving string) (slot, bool) {
+func (sc *scene) slotAt(x, y int, moving string, card bool) (slot, bool) {
 	pt := image.Pt(x, y)
 	if !pt.In(sc.size.Inset(-2)) {
 		return slot{}, false
@@ -298,7 +315,7 @@ func (sc *scene) slotAt(x, y int, moving string) (slot, bool) {
 	var f *flow
 	for i := range sc.flows {
 		c := &sc.flows[i]
-		if moving != "" && inside(c.ptr, moving) {
+		if !sc.takes(c, moving, card) {
 			continue
 		}
 		if (c.page || pt.In(c.r)) && (f == nil || len(c.ptr) >= len(f.ptr)) {
@@ -361,11 +378,11 @@ func (sc *scene) slotAt(x, y int, moving string) (slot, bool) {
 	return sc.slot(f, end), true
 }
 
-func (sc *scene) slots(moving string) []slot {
+func (sc *scene) slots(moving string, card bool) []slot {
 	var out []slot
 	var add func(f *flow)
 	add = func(f *flow) {
-		if moving != "" && inside(f.ptr, moving) {
+		if !sc.takes(f, moving, card) {
 			return
 		}
 		for _, k := range f.kids {

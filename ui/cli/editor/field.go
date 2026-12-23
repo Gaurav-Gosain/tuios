@@ -38,7 +38,15 @@ func sort(r rune) int {
 
 func (f *field) word(i int) {
 	n := len(f.text)
-	i = min(max(i, 0), max(n-1, 0))
+	if n == 0 {
+		return
+	}
+	i = min(max(i, 0), n-1)
+	if sort(f.text[i]) == 0 && i+1 < n {
+		i++
+	} else if sort(f.text[i]) == 0 && i > 0 {
+		i--
+	}
 	from, to := i, i
 	for from > 0 && sort(f.text[from-1]) == sort(f.text[i]) {
 		from--

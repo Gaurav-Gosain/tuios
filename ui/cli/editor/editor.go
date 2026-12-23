@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"embed"
 	"image"
+	"strings"
 	"sync"
 	"time"
 
@@ -222,7 +223,7 @@ var ideas = []idea{
 	{"My computer", "See what makes it slow", "What is slow", "computer"},
 	{"Quiz night", "Questions and scores", "With scores", "quiz"},
 	{"My garden", "What needs water", "What needs water", "garden"},
-	{"Empty page", "Start from nothing", "Start from nothing", "empty"},
+	{"Empty page", "Start from nothing", "From nothing", "empty"},
 }
 
 func (e *Editor) start(i int) {
@@ -545,7 +546,7 @@ func (e *Editor) carry(tile int, ptr string) {
 	if e.sc == nil {
 		return
 	}
-	d := &drag{tile: tile, ptr: ptr, keys: true, name: e.nameOf(tile, ptr), slots: e.places(ptr)}
+	d := &drag{tile: tile, ptr: ptr, keys: true, name: e.nameOf(tile, ptr), slots: e.places(tile, ptr)}
 	if len(d.slots) == 0 {
 		return
 	}
@@ -566,9 +567,17 @@ func (e *Editor) carry(tile int, ptr string) {
 	e.drag, e.focus = d, onCanvas
 }
 
-func (e *Editor) places(moving string) []slot {
+func (e *Editor) isCard(tile int, ptr string) bool {
+	if tile >= 0 {
+		return strings.HasPrefix(parts[tile].tml, "<card")
+	}
+	n := e.doc.Root().At(ptr)
+	return n != nil && n.Type == "card"
+}
+
+func (e *Editor) places(tile int, moving string) []slot {
 	var out []slot
-	for _, s := range e.sc.slots(moving) {
+	for _, s := range e.sc.slots(moving, e.isCard(tile, moving)) {
 		if moving == "" || !e.stays(moving, s) {
 			out = append(out, s)
 		}
@@ -929,7 +938,7 @@ func (e *Editor) dragTo(x, y int) {
 	if e.sc == nil || !inRect(e.geo.pane, x, y) {
 		return
 	}
-	d.slot, d.ok = e.sc.slotAt(x-e.canvas.X, y-e.canvas.Y, d.ptr)
+	d.slot, d.ok = e.sc.slotAt(x-e.canvas.X, y-e.canvas.Y, d.ptr, e.isCard(d.tile, d.ptr))
 }
 
 func (e *Editor) make() {

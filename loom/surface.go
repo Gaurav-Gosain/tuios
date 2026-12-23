@@ -101,9 +101,9 @@ type Surface struct {
 	out   *Buffer
 	w, h  int
 
-	full    bool
-	clock   bool
-	links   map[image.Point]string
+	full         bool
+	clock        bool
+	links        map[image.Point]string
 	pending      []string
 	viewDue      []string
 	replaceDirty []*box
@@ -114,16 +114,16 @@ type Surface struct {
 	budgetDepth int
 	frameVars   map[string]any
 	exp         *expansion
-	focus      []*box
-	gen        uint64
-	mgen       uint64
-	boxSteps   int
-	drag       *box
-	focusMoved bool
-	litFocus   string
-	relayout   bool
-	reveal     bool
-	embedded   bool
+	focus       []*box
+	gen         uint64
+	mgen        uint64
+	boxSteps    int
+	drag        *box
+	focusMoved  bool
+	litFocus    string
+	relayout    bool
+	reveal      bool
+	embedded    bool
 
 	stats renderStats
 

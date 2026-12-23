@@ -129,12 +129,15 @@ func (e *Editor) drawSamples() {
 			continue
 		}
 		end := r.X + r.W - 2
-		x := end
-		for x > r.X+2 && strings.ContainsRune("─-", rune(b.At(x-1, r.Y).Rune)) {
-			x--
-		}
-		if s := sampleWords(u.made, u.all, end-x-3); s != "" {
-			e.p.text(end-ui.Width(s)-2, r.Y, " "+s+" ", e.p.h.dim, false)
+		for _, y := range []int{r.Y, r.Y + r.H - 1} {
+			x := end
+			for x > r.X+2 && strings.ContainsRune("─-", rune(b.At(x-1, y).Rune)) {
+				x--
+			}
+			if s := sampleWords(u.made, u.all, end-x-3); s != "" {
+				e.p.text(end-ui.Width(s)-2, y, " "+s+" ", e.p.h.dim, false)
+				break
+			}
 		}
 	}
 }
