@@ -93,8 +93,11 @@ type Surface struct {
 	viewDue []string
 	damage  []Rect
 
-	budget     *tml.Budget
-	exp        *expansion
+	budget      *tml.Budget
+	boxBudgets  [40]tml.Budget
+	budgetDepth int
+	frameVars   map[string]any
+	exp         *expansion
 	focus      []*box
 	gen        uint64
 	boxSteps   int
@@ -168,6 +171,7 @@ func (s *Surface) setDoc(doc *tml.Node, store *tml.Store) error {
 	s.deps = buildDeps(doc)
 	s.boxSteps = shareFor(maxBoxes(doc, s.opts.Limits))
 	s.cache = map[*tml.Node]*compiled{}
+	s.frameVars = nil
 	s.full = true
 	return nil
 }
@@ -264,6 +268,7 @@ func (s *Surface) Patch(ops []tml.Op) error {
 	if err != nil {
 		return err
 	}
+	s.frameVars = nil
 	s.addPending(changed)
 	return nil
 }
@@ -288,6 +293,7 @@ func (s *Surface) Set(path string, value any) error {
 	if err != nil {
 		return err
 	}
+	s.frameVars = nil
 	s.addPending(changed)
 	return nil
 }
@@ -318,6 +324,7 @@ func (s *Surface) SetPlacement(p string) {
 		return
 	}
 	s.opts.Placement = p
+	s.frameVars = nil
 	s.full = true
 }
 
@@ -404,6 +411,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 		s.out.b.TouchAll()
 	}
 	s.budget = tml.NewBudget()
+	s.frameVars = nil
 	if len(s.motions) > 0 || len(s.ghosts) > 0 {
 		s.beginMotion()
 	} else {
@@ -614,11 +622,24 @@ func (s *Surface) markView(key string) {
 	s.viewDue = append(s.viewDue, key)
 }
 
-func (s *Surface) vars(sc *scope) map[string]any {
-	m := map[string]any{
-		"state": s.store.State(),
-		"view":  map[string]any{"width": float64(s.w), "height": float64(s.h), "band": band(s.w), "placement": s.opts.Placement},
+func (s *Surface) baseVars() map[string]any {
+	if s.frameVars == nil {
+		s.frameVars = map[string]any{
+			"state": s.store.State(),
+			"view":  map[string]any{"width": float64(s.w), "height": float64(s.h), "band": band(s.w), "placement": s.opts.Placement},
+		}
 	}
+	return s.frameVars
+}
+
+func (s *Surface) vars(sc *scope) map[string]any {
+	base := s.baseVars()
+	if sc == nil {
+		return base
+	}
+	m := make(map[string]any, len(base)+2)
+	m["state"] = base["state"]
+	m["view"] = base["view"]
 	sc.vars(m)
 	return m
 }
@@ -640,7 +661,7 @@ func (s *Surface) env(vars map[string]any) *tml.Env {
 func (s *Surface) compiledOf(n *tml.Node) *compiled {
 	c := s.cache[n]
 	if c == nil {
-		c = &compiled{tmpl: map[string]*tml.Template{}, exprs: map[string]*tml.Expr{}, actions: map[string][]tml.Action{}}
+		c = &compiled{}
 		s.cache[n] = c
 	}
 	return c
@@ -648,6 +669,9 @@ func (s *Surface) compiledOf(n *tml.Node) *compiled {
 
 func (s *Surface) template(n *tml.Node, key, src string) *tml.Template {
 	c := s.compiledOf(n)
+	if c.tmpl == nil {
+		c.tmpl = map[string]*tml.Template{}
+	}
 	t, ok := c.tmpl[key]
 	if !ok {
 		t, _ = tml.ParseTemplate(src)
@@ -658,6 +682,9 @@ func (s *Surface) template(n *tml.Node, key, src string) *tml.Template {
 
 func (s *Surface) expr(n *tml.Node, key, src string) *tml.Expr {
 	c := s.compiledOf(n)
+	if c.exprs == nil {
+		c.exprs = map[string]*tml.Expr{}
+	}
 	e, ok := c.exprs[key]
 	if !ok {
 		e, _ = tml.ParseBinding(src)
@@ -667,10 +694,17 @@ func (s *Surface) expr(n *tml.Node, key, src string) *tml.Expr {
 }
 
 func (s *Surface) actionsOf(n *tml.Node, attr string) []tml.Action {
+	raw := n.AttrString(attr)
+	if raw == "" {
+		return nil
+	}
 	c := s.compiledOf(n)
+	if c.actions == nil {
+		c.actions = map[string][]tml.Action{}
+	}
 	a, ok := c.actions[attr]
 	if !ok {
-		a, _ = tml.ParseActions(n.AttrString(attr))
+		a, _ = tml.ParseActions(raw)
 		c.actions[attr] = a
 	}
 	return a
@@ -683,6 +717,9 @@ func (s *Surface) value(n *tml.Node, attr string, vars map[string]any) (any, boo
 	}
 	switch v.Kind {
 	case tml.KindString:
+		if !strings.ContainsAny(v.Str, "{}") {
+			return v.Str, true
+		}
 		t := s.template(n, attr, v.Str)
 		if t == nil {
 			return "!", true

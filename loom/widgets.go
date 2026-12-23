@@ -19,6 +19,10 @@ func (s *Surface) inline(n *tml.Node, vars map[string]any, base style) []span {
 	walk = func(n *tml.Node, st style) {
 		for _, c := range n.Children {
 			if c.IsText() {
+				if !strings.ContainsAny(c.Text, "{}") {
+					out = append(out, span{text: c.Text, st: st})
+					continue
+				}
 				t := s.template(c, "", c.Text)
 				text := c.Text
 				if t != nil && t.HasExpr() {
