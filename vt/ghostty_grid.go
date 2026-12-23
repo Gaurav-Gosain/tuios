@@ -489,6 +489,15 @@ func (t *GhosttyTerminal) IsCursorHidden() bool {
 
 // CursorPen returns the SGR state in force, read straight from the library.
 func (t *GhosttyTerminal) CursorPen() (uv.Style, uv.Link) {
+	return t.cursorPen(false)
+}
+
+// SnapshotPen keeps palette indices for placeholders written after restore.
+func (t *GhosttyTerminal) SnapshotPen() (uv.Style, uv.Link) {
+	return t.cursorPen(true)
+}
+
+func (t *GhosttyTerminal) cursorPen(raw bool) (uv.Style, uv.Link) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.closed.Load() {
@@ -500,7 +509,7 @@ func (t *GhosttyTerminal) CursorPen() (uv.Style, uv.Link) {
 		return uv.Style{}, uv.Link{}
 	}
 	link, _ := t.penExtrasLocked()
-	return t.convertStyle(gs), link
+	return t.convertCellStyle(gs, nil, raw), link
 }
 
 // Bounds implements [Terminal.Bounds].

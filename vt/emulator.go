@@ -920,12 +920,34 @@ func (e *Emulator) CursorPen() (uv.Style, uv.Link) {
 	return e.scr.cursorPen(), e.scr.cursorLink()
 }
 
+// SnapshotPen returns the pen before theme colors replace placeholder IDs.
+func (e *Emulator) SnapshotPen() (uv.Style, uv.Link) {
+	return e.scr.cur.snapshotPen(), e.scr.cursorLink()
+}
+
+func (e *Emulator) restorePen(c *Cursor, pen uv.Style) {
+	c.Pen = pen
+	c.Pen.Fg, c.fgIndex = e.restorePenColor(pen.Fg)
+	c.Pen.UnderlineColor, c.ulIndex = e.restorePenColor(pen.UnderlineColor)
+}
+
+func (e *Emulator) restorePenColor(c color.Color) (color.Color, uint8) {
+	switch v := c.(type) {
+	case ansi.BasicColor:
+		return e.PaletteColor(int(v)), basicPenFlag | uint8(v)
+	case ansi.IndexedColor:
+		if v < 16 {
+			return e.IndexedColor(int(v)), uint8(v) + 1
+		}
+	}
+	return c, 0
+}
+
 // RestoreCursorPen puts back the rendition a snapshot was taken under, so the
 // output that arrives after the snapshot is painted the colour the guest set
 // rather than whatever this emulator was left in.
 func (e *Emulator) RestoreCursorPen(pen uv.Style, link uv.Link) {
-	e.scr.cur.fgIndex, e.scr.cur.ulIndex = 0, 0
-	e.scr.cur.Pen = pen
+	e.restorePen(&e.scr.cur, pen)
 	e.scr.cur.Link = link
 }
 

@@ -1,6 +1,8 @@
 package vt
 
 import (
+	"image/color"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -35,11 +37,26 @@ type Cursor struct {
 	fgIndex, ulIndex uint8
 }
 
+func (c *Cursor) snapshotPen() uv.Style {
+	pen := c.Pen
+	c.placeholderColors(&pen)
+	return pen
+}
+
+const basicPenFlag = 1 << 7
+
+func penIndexColor(index uint8) color.Color {
+	if index&basicPenFlag != 0 {
+		return ansi.BasicColor(index &^ basicPenFlag)
+	}
+	return ansi.IndexedColor(index - 1)
+}
+
 func (c *Cursor) placeholderColors(style *uv.Style) {
 	if c.fgIndex != 0 {
-		style.Fg = ansi.IndexedColor(c.fgIndex - 1)
+		style.Fg = penIndexColor(c.fgIndex)
 	}
 	if c.ulIndex != 0 {
-		style.UnderlineColor = ansi.IndexedColor(c.ulIndex - 1)
+		style.UnderlineColor = penIndexColor(c.ulIndex)
 	}
 }

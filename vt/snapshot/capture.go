@@ -66,9 +66,9 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 		}
 	}
 
-	pen, link := t.CursorPen()
-	ps := styleToWire(pen, link)
-	state.Pen = &ps
+	pen, link := t.SnapshotPen()
+	state.GuestColors = guestColorsToWire(t.GuestColors())
+	state.Pen, state.IndexedPen = penToWire(pen, link, state.GuestColors.Palette)
 
 	if m := t.ScrollRegion(); m != t.Bounds() {
 		state.Margins = []int{m.Min.X, m.Min.Y, m.Dx(), m.Dy()}
@@ -85,9 +85,9 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 	state.LastPrinted = t.LastPrinted()
 	state.LastPrintedKnown = true
 
-	state.SavedCursor = savedCursorToWire(t.SavedCursor(false))
+	state.SavedCursor = savedCursorToWire(t.SavedCursor(false), state.GuestColors.Palette)
 	if state.IsAltScreen {
-		state.MainSavedCursor = savedCursorToWire(t.SavedCursor(true))
+		state.MainSavedCursor = savedCursorToWire(t.SavedCursor(true), state.GuestColors.Palette)
 	}
 
 	if t.CursorStyleSet() {
@@ -96,7 +96,6 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 
 	state.TabStops = tabStopBits(t.TabStops(), t.Width())
 	titlesToWire(state, t.Titles())
-	state.GuestColors = guestColorsToWire(t.GuestColors())
 	state.ANSIModes = t.ANSIModes()
 
 	state.PendingInput = t.PendingInput()

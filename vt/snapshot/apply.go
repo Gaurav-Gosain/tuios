@@ -60,8 +60,11 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreModifyOtherKeys(state.ModifyOtherKeys)
 	}
 
+	if state.GuestColors != nil {
+		t.RestoreGuestColors(guestColorsFromWire(t, state.GuestColors))
+	}
 	if state.Pen != nil {
-		t.RestoreCursorPen(styleFromWire(t, *state.Pen))
+		t.RestoreCursorPen(penFromWire(t, *state.Pen, state.IndexedPen))
 	}
 	if len(state.Margins) == 4 {
 		t.RestoreScrollRegion(uv.Rect(state.Margins[0], state.Margins[1], state.Margins[2], state.Margins[3]))
@@ -147,10 +150,6 @@ func Apply(t vt.Terminal, state *State) error {
 		wrapFlags(state.ScreenPads, state.Height),
 		wrapFlags(state.ScrollbackPads, packedRowCount(state.PackedScrollback)),
 	)
-
-	if state.GuestColors != nil {
-		t.RestoreGuestColors(guestColorsFromWire(t, state.GuestColors))
-	}
 
 	pending := state.PendingInput
 	if len(pending) > vt.MaxPendingInput {

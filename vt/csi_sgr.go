@@ -169,7 +169,7 @@ func (e *Emulator) readStyleWithTheme(params ansi.Params, cur *Cursor) {
 		case 29:
 			pen.Attrs &^= uv.AttrStrikethrough
 		case 30, 31, 32, 33, 34, 35, 36, 37:
-			cur.fgIndex = uint8(param - 30 + 1)
+			cur.fgIndex = basicPenFlag | uint8(param-30)
 			pen.Fg = e.PaletteColor(int(param - 30))
 		case 38:
 			if c, skip, index := e.parseThemedColor(params, i); skip != 0 {
@@ -197,7 +197,7 @@ func (e *Emulator) readStyleWithTheme(params ansi.Params, cur *Cursor) {
 			cur.ulIndex = 0
 			pen.UnderlineColor = nil
 		case 90, 91, 92, 93, 94, 95, 96, 97:
-			cur.fgIndex = uint8(param - 90 + 8 + 1)
+			cur.fgIndex = basicPenFlag | uint8(param-90+8)
 			pen.Fg = e.PaletteColor(int(param - 90 + 8))
 		case 100, 101, 102, 103, 104, 105, 106, 107:
 			pen.Bg = e.PaletteColor(int(param - 100 + 8))
