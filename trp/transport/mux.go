@@ -127,6 +127,7 @@ type muxConn struct {
 	ticket   *ticket
 	admitted atomic.Bool
 	heard    atomic.Bool
+	round    time.Duration
 
 	pingArmed atomic.Bool
 	bulkWrote atomic.Bool

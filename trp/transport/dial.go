@@ -23,9 +23,16 @@ import (
 // RaceDelay is how long a Dialer gives QUIC before it starts TCP too.
 const RaceDelay = 250 * time.Millisecond
 
-// QUICFailureTTL is how long a Dialer remembers that QUIC failed for a host
-// and goes straight to TCP.
+// QUICFailureTTL is the longest time that a Dialer remembers that QUIC failed
+// for a host and goes straight to TCP. One failure counts for a minute, and
+// each one after it, with no success between them, for eight times as long.
 const QUICFailureTTL = 24 * time.Hour
+
+const (
+	firstFailureTTL = time.Minute
+	failureGrowth   = 8
+	earlyRounds     = 8
+)
 
 // Dialer opens client connections to one pinned server.
 type Dialer struct {
@@ -66,8 +73,8 @@ const BusyFor = 20 * time.Second
 
 // Dial connects to addr (host:port). It starts QUIC at once and TCP after
 // the race delay, or at once when QUIC fails first. The first carrier up
-// wins and the other is closed. When the cache says QUIC failed for addr in
-// the last 24 hours, it dials TCP only.
+// wins and the other is closed. While the cache remembers that QUIC failed for
+// addr, it dials TCP only.
 //
 // A QUIC failure is recorded only when TCP worked, so a server that is down
 // does not turn QUIC off. When TCP wins while QUIC is still trying, the QUIC
@@ -127,7 +134,11 @@ func (d *Dialer) dialOnce(ctx context.Context, addr string) (Conn, error) {
 		pending++
 		go func() {
 			c, err := dialTCP(ctx, addr, cfg)
-			results <- dialResult{c: c, err: err}
+			if err != nil {
+				results <- dialResult{err: err}
+				return
+			}
+			results <- dialResult{c: c}
 		}()
 	}
 	if useQUIC {
@@ -207,6 +218,7 @@ func (d *Dialer) dialOnce(ctx context.Context, addr string) (Conn, error) {
 }
 
 func (d *Dialer) watchEarly(c *quicConn, addr string, cfg *tls.Config) {
+	start := time.Now()
 	delay := d.RaceDelay
 	if delay == 0 {
 		delay = RaceDelay
@@ -231,11 +243,14 @@ func (d *Dialer) watchEarly(c *quicConn, addr string, cfg *tls.Config) {
 		return
 	}
 	_ = tc.CloseWithError(0, "probe")
+	t.Reset(max(time.Until(start.Add(earlyRounds*tc.round)), 0))
 	select {
 	case <-c.HandshakeComplete():
 		d.Failures.Clear(addr)
 		return
-	default:
+	case <-c.Context().Done():
+		return
+	case <-t.C:
 	}
 	d.Failures.Record(addr)
 	_ = c.CloseWithError(CodeQUICStalled, "the QUIC handshake did not finish and TCP works")
@@ -262,7 +277,7 @@ func closedNow(c chan struct{}) bool {
 	}
 }
 
-func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
+func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (*muxConn, error) {
 	var nd net.Dialer
 	nc, err := nd.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -270,11 +285,15 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 	}
 	tuneTCP(nc)
 	tc := tls.Client(nc, cfg)
+	start := time.Now()
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
 		return nil, refusedIfClosed(err)
 	}
-	return newMuxConn(tc, tc, true), nil
+	round := time.Since(start)
+	m := newMuxConn(tc, tc, true)
+	m.round = round
+	return m, nil
 }
 
 func closedByPeer(err error) bool {
@@ -299,20 +318,37 @@ func refusedIfClosed(err error) error {
 var ErrDialRefused = errors.New("trp: the server closed the new connection, so it may be busy")
 
 // FailureCache remembers hosts where QUIC failed. With a path it keeps the
-// list in a file, one "addr unix-seconds" line per host, so a new process
-// knows too. A nil cache remembers nothing.
+// list in a file, one "addr unix-seconds failures" line per host, so a new
+// process knows too. A nil cache remembers nothing.
 type FailureCache struct {
 	path string
 	now  func() time.Time
 
 	mu     sync.Mutex
-	failed map[string]time.Time
+	failed map[string]quicFailure
+}
+
+type quicFailure struct {
+	at  time.Time
+	row int
+}
+
+func (f quicFailure) holds(now time.Time) bool {
+	ttl := firstFailureTTL
+	for n := 1; n < f.row && ttl < QUICFailureTTL; n++ {
+		ttl *= failureGrowth
+	}
+	return now.Sub(f.at) < min(ttl, QUICFailureTTL)
+}
+
+func (f quicFailure) counts(now time.Time) bool {
+	return now.Sub(f.at) < 2*QUICFailureTTL
 }
 
 // NewFailureCache returns a cache stored at path, or in memory when path is
 // empty. A missing or unreadable file starts an empty cache.
 func NewFailureCache(path string) *FailureCache {
-	c := &FailureCache{path: path, now: time.Now, failed: map[string]time.Time{}}
+	c := &FailureCache{path: path, now: time.Now, failed: map[string]quicFailure{}}
 	if path != "" {
 		if b, err := os.ReadFile(path); err == nil {
 			c.failed = parseFailures(string(b))
@@ -323,43 +359,59 @@ func NewFailureCache(path string) *FailureCache {
 
 const maxFailureEntries = 1024
 
-func parseFailures(s string) map[string]time.Time {
-	out := map[string]time.Time{}
+func parseFailures(s string) map[string]quicFailure {
+	out := map[string]quicFailure{}
 	sc := bufio.NewScanner(strings.NewReader(s))
 	for sc.Scan() && len(out) < maxFailureEntries {
 		addr, ts, ok := strings.Cut(strings.TrimSpace(sc.Text()), " ")
 		if !ok || addr == "" {
 			continue
 		}
+		ts, count, counted := strings.Cut(ts, " ")
 		sec, err := strconv.ParseInt(ts, 10, 64)
 		if err != nil || sec <= 0 {
 			continue
 		}
-		out[addr] = time.Unix(sec, 0)
+		row := 1
+		if counted {
+			if row, err = strconv.Atoi(count); err != nil || row < 1 {
+				continue
+			}
+		}
+		out[addr] = quicFailure{at: time.Unix(sec, 0), row: row}
 	}
 	return out
 }
 
-// Failed reports whether QUIC failed for addr within QUICFailureTTL.
+// Failed reports whether the cache still remembers a QUIC failure for addr.
 func (c *FailureCache) Failed(addr string) bool {
 	if c == nil {
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	at, ok := c.failed[addr]
-	return ok && c.now().Sub(at) < QUICFailureTTL
+	f, ok := c.failed[addr]
+	return ok && f.holds(c.now())
 }
 
-// Record notes a QUIC failure for addr now.
+// Record notes a QUIC failure for addr now. A failure that is still remembered
+// stays as it is.
 func (c *FailureCache) Record(addr string) {
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
-	c.failed[addr] = c.now()
+	defer c.mu.Unlock()
+	now := c.now()
+	f, ok := c.failed[addr]
+	if ok && f.holds(now) {
+		return
+	}
+	if !ok || !f.counts(now) {
+		f.row = 0
+	}
+	c.failed[addr] = quicFailure{at: now, row: f.row + 1}
 	c.saveLocked()
-	c.mu.Unlock()
 }
 
 // Clear forgets addr, after QUIC worked for it.
@@ -381,13 +433,15 @@ func (c *FailureCache) saveLocked() {
 	}
 	var b strings.Builder
 	now := c.now()
-	for addr, at := range c.failed {
-		if now.Sub(at) >= QUICFailureTTL || strings.ContainsAny(addr, " \n") {
+	for addr, f := range c.failed {
+		if !f.counts(now) || strings.ContainsAny(addr, " \n") {
 			continue
 		}
 		b.WriteString(addr)
 		b.WriteByte(' ')
-		b.WriteString(strconv.FormatInt(at.Unix(), 10))
+		b.WriteString(strconv.FormatInt(f.at.Unix(), 10))
+		b.WriteByte(' ')
+		b.WriteString(strconv.Itoa(f.row))
 		b.WriteByte('\n')
 	}
 	tmp := c.path + ".tmp"
