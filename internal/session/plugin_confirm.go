@@ -173,6 +173,9 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 		return nil, refuse("A change to the plugins of a machine is asked on that machine")
 	case d.callerIsPlugin(cs):
 		return nil, refuse("A plugin cannot change which plugins run, and no dialog is shown for one. Run the command from a terminal outside tuios")
+	case d.mayActAsHuman(cs) && d.mayBePane(cs):
+		LogBasic("Client %s (pid %d) refused plugin %s: it may have started in a pane", cs.clientID, cs.peerPID, p.Change)
+		return nil, doubtError(ErrVerbForbidden, "tuios plugins "+p.Change+" is refused")
 	case d.mayActAsHuman(cs):
 		return map[string]any{"type": "plugin_confirmed", "needed": false}, nil
 	}

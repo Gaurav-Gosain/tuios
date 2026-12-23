@@ -6343,7 +6343,8 @@ change access. It refuses them, and says how to do them:
 - to make an agent token (`trp-token-create`);
 - `tuios config apply`, and a change of `agents.enabled`;
 - to set the verify command of a task board;
-- to link, unlink, approve, enable or disable a plugin;
+- to install, update, build, uninstall, link, unlink, approve, deny, enable or
+  disable a plugin;
 - Yes in the dialog of a request for access, a plugin change or a live
   upgrade. No is accepted.
 

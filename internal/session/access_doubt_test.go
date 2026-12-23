@@ -250,3 +250,26 @@ func TestAProgramStartedFromAPaneMayGiveTheDefaultGrants(t *testing.T) {
 		}
 	}
 }
+
+// TestAProgramStartedFromAPaneCannotConfirmAPluginChange: plugin-confirm
+// refuses the changes that the plugin methods refuse, so the command stops
+// before it does any work.
+func TestAProgramStartedFromAPaneCannotConfirmAPluginChange(t *testing.T) {
+	skipWithoutPeerPID(t)
+	for _, doubt := range []bool{true, false} {
+		d, sp := startTestDaemon(t)
+		if doubt {
+			startedInAPane(d)
+		}
+		changes := slices.Sorted(maps.Keys(pluginChanges))
+		var lines []string
+		for _, change := range changes {
+			lines = append(lines, requestLine(t, "plugin-confirm", map[string]any{"change": change, "plugin_id": "none"}))
+		}
+		for i, resp := range detachedCalls(t, sp, "send", strings.Join(lines, "\n")) {
+			if got := refusedInDoubt(resp); got != doubt {
+				t.Errorf("%s with the scope of a pane %v: %v", changes[i], doubt, resp)
+			}
+		}
+	}
+}
