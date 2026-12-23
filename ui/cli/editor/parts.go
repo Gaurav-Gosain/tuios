@@ -16,6 +16,8 @@ type part struct {
 
 const week = `[{"day":"Mon","value":3,"_sample":true},{"day":"Tue","value":5,"_sample":true},{"day":"Wed","value":4,"_sample":true},{"day":"Thu","value":7,"_sample":true},{"day":"Fri","value":6,"_sample":true}]`
 
+const hills = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAMAgMAAAAFXpXmAAAADFBMVEV8yP//4Ho/rnRWxIyRzGuKAAAANElEQVR42mNgwACi2CgQ4P8DIhv+/z/AwMWw+v//DwyrGFbt//+fC0gBuauA1Kr1r1atAgCUARXZA3mTdQAAAABJRU5ErkJggg=="
+
 var parts = []part{
 	{"Number", "stat", "12", `<card title="Number" role="error"><stat id="sample-1" label="" value="128" role="error"/></card>`},
 	{"Bars", "bar", "▃▆", `<card title="Bars" role="warning"><bar h="fill" x="day" y="value" role="warning" data='` + week + `'/></card>`},
@@ -25,6 +27,7 @@ var parts = []part{
 	{"Button", "button", "Go", `<button kind="primary">Go</button>`},
 	{"Switch", "toggle", "◉", `<toggle name="switch" label="Lights" value="true"/>`},
 	{"Words", "text", "Aa", `<text>Hello!</text>`},
+	{"Picture", "image", "▟▙", `<card title="Picture" role="info"><image id="sample-1" alt="A picture" h="fill" src="` + hills + `"/></card>`},
 	{"Level", "gauge", "━╸", `<card title="Level" role="series5"><gauge id="sample-1" value="60" max="100" role="series5"/></card>`},
 }
 

@@ -189,6 +189,9 @@ func makeUp(d *edit.Doc) error {
 			v := a.Value.Text()
 			switch {
 			case a.Name == "state" || strings.HasPrefix(a.Name, "on-"):
+			case n.Type == "image" && a.Name == "src" && !isSample(n):
+				todo = append(todo, change{ptr, "src", hills})
+				mark[ptr] = n.AttrString("id") == ""
 			case strings.HasPrefix(strings.TrimSpace(v), "["):
 				if list, ok := records([]byte(v)); ok {
 					todo = append(todo, change{ptr, a.Name, encode(samplesFor(list))})

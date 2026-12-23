@@ -29,7 +29,6 @@ type Helper struct {
 var wishGuide string
 
 const (
-	keptPrefix = "kept-"
 	outsideAsk = "This change needs a file, a program or a web address. Add that part yourself."
 	decideNow  = "Choose Keep it or Put it back first."
 )
@@ -168,7 +167,7 @@ func (e *Editor) wishKey(ev ui.Event) bool {
 }
 
 func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Context, string) (string, error)) (edit.Doc, string, error) {
-	sent, kept, err := withoutCommands(base)
+	sent, kept, err := withoutSources(base)
 	if err != nil {
 		return base, "", err
 	}
@@ -193,23 +192,29 @@ func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Co
 
 var errOutside = errors.New(outsideAsk)
 
-func withoutCommands(d edit.Doc) (edit.Doc, []string, error) {
-	var kept, at []string
+type keptValue struct{ ptr, name, stand, value string }
+
+func withoutSources(d edit.Doc) (edit.Doc, []keptValue, error) {
+	var kept []keptValue
 	d.Root().Walk(func(n *tml.Node, ptr string) bool {
-		if n.Type == "data" && n.AttrString("cmd") != "" {
-			at, kept = append(at, ptr), append(kept, n.AttrString("cmd"))
+		stand := "kept-" + strconv.Itoa(len(kept))
+		switch v := n.AttrString("cmd"); {
+		case n.Type == "data" && v != "":
+			kept = append(kept, keptValue{ptr, "cmd", stand, v})
+		case n.Type == "image" && n.AttrString("src") != "":
+			kept = append(kept, keptValue{ptr, "src", "file:" + stand, n.AttrString("src")})
 		}
 		return true
 	})
-	for i, ptr := range at {
-		if err := d.Set(ptr, "cmd", keptPrefix+strconv.Itoa(i)); err != nil {
+	for _, k := range kept {
+		if err := d.Set(k.ptr, k.name, k.stand); err != nil {
 			return d, nil, err
 		}
 	}
 	return d, kept, nil
 }
 
-func granted(base edit.Doc, kept []string, words, answer string) (edit.Doc, string, error) {
+func granted(base edit.Doc, kept []keptValue, words, answer string) (edit.Doc, string, error) {
 	answer = strings.ReplaceAll(answer, "\r\n", "\n")
 	from, to := strings.Index(answer, "<tml"), strings.LastIndex(answer, "</tml>")
 	said := answer
@@ -260,15 +265,13 @@ func firstWords(s string) string {
 	return ""
 }
 
-func putBack(d *edit.Doc, kept []string) error {
+func putBack(d *edit.Doc, kept []keptValue) error {
 	for {
-		at, cmd := "", ""
+		at, put := "", keptValue{}
 		d.Root().Walk(func(n *tml.Node, ptr string) bool {
-			if n.Type == "data" && at == "" {
-				for i, k := range kept {
-					if n.AttrString("cmd") == keptPrefix+strconv.Itoa(i) {
-						at, cmd = ptr, k
-					}
+			for _, k := range kept {
+				if at == "" && n.AttrString(k.name) == k.stand {
+					at, put = ptr, k
 				}
 			}
 			return at == ""
@@ -276,7 +279,7 @@ func putBack(d *edit.Doc, kept []string) error {
 		if at == "" {
 			return nil
 		}
-		if err := d.Set(at, "cmd", cmd); err != nil {
+		if err := d.Set(at, put.name, put.value); err != nil {
 			return err
 		}
 	}
@@ -489,5 +492,9 @@ func (e *Editor) wishHints() []string {
 	case w.stop != nil:
 		return []string{"Esc", "to stop", "Your page", "does not change until you say so"}
 	}
-	return []string{"Enter", "to ask", "Esc", "to go back", name, "gets this page and its numbers, no other files"}
+	gets := "gets this page and its numbers, no other files"
+	if e.geo.w < 100 {
+		gets = "gets only this page"
+	}
+	return []string{"Enter", "to ask", "Esc", "to go back", name, gets}
 }

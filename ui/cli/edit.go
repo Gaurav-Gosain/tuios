@@ -61,7 +61,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var host atomic.Pointer[term.Host]
-	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Theme: *theme, Helper: who,
+	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Picture: readPicture, There: there, Theme: *theme, Helper: who,
 		Allow:   func(cmd string) { allowCommand(save.path, cmd) },
 		Command: func() string { return startWith(sio.prog, "run", save.path) },
 		Wake: func() {

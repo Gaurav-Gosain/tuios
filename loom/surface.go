@@ -92,6 +92,7 @@ type Surface struct {
 
 	cache    map[*tml.Node]*compiled
 	sketches *sketchCache
+	pictures map[string]image.Image
 	hooks    Hooks
 
 	root  *box

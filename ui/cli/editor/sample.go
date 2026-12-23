@@ -36,6 +36,10 @@ func samplesIn(root, n *tml.Node) (made, all int) {
 			return true
 		}
 		switch c.Type {
+		case "image":
+			if all++; isSample(c) {
+				made++
+			}
 		case "stat", "gauge", "progress":
 			if _, _, _, ok := linkIn(c.AttrString("value")); ok {
 				return true

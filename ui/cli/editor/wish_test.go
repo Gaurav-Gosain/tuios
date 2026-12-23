@@ -200,7 +200,7 @@ func FuzzGranted(f *testing.F) {
 	}
 	had := reaches(base.Root())
 	f.Fuzz(func(t *testing.T, answer, words string) {
-		d, _, err := granted(*base, []string{"cat -- '/home/mia/sales.csv'"}, words, answer)
+		d, _, err := granted(*base, []keptValue{{"/children/3", "cmd", "kept-0", "cat -- '/home/mia/sales.csv'"}}, words, answer)
 		if err != nil {
 			if !bytes.Equal(d.Source(), base.Source()) {
 				t.Fatal("a refused answer changed the page")

@@ -144,6 +144,9 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 	case "accordion":
 		return s.buildAccordion(b, vars)
 	case "image":
+		if img := s.picture(s.str(n, "src", vars)); img != nil {
+			return &pictureWidget{img: img}
+		}
 		alt := s.str(n, "alt", vars)
 		return &textWidget{spans: []span{{text: "[" + alt + "]", st: style{fg: "mute", attrs: attrItalic}}}, wrap: wrapNone}
 	case "table":

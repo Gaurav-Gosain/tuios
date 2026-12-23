@@ -44,6 +44,9 @@ type Options struct {
 	// opens no files when one of them is nil.
 	List func(dir string) (Folder, error)
 	Read func(name string) ([]byte, error)
+	// Picture reads a PNG or JPG picture and returns a small PNG of it. The
+	// editor puts it in the document. With nil the person cannot choose one.
+	Picture func(name string) ([]byte, error)
 	// There reports why a file of the app does not open, or nil. The editor
 	// asks once a minute, and shows the answer on the parts with its numbers.
 	There func(name string) error
@@ -1094,6 +1097,9 @@ func (e *Editor) action(u unit) (name string, open bool, do func()) {
 	}
 	if n.Type == "stat" || n.Type == "gauge" {
 		return getFrom, open, func() { e.openFrom(u.in) }
+	}
+	if n.Type == "image" && e.opt.List != nil && e.opt.Picture != nil {
+		return "Choose a picture", open, func() { e.choosePicture(u.in) }
 	}
 	if n.Type == "button" {
 		return "When pressed", open, func() { e.openPressed(u.in) }

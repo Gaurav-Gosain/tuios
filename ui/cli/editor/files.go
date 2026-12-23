@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"path"
 	"slices"
@@ -182,16 +183,49 @@ type picker struct {
 	room   int
 	find   string
 	lost   string
+	photo  bool
 	back   func()
 	take   func(name string)
 }
 
 func (e *Editor) pickFile(in string, back func(), take func(string)) {
-	k := &picker{e: e, in: in, back: back, take: take}
-	if !k.enter("") {
-		return
+	e.pick(&picker{e: e, in: in, back: back, take: take})
+}
+
+func (e *Editor) pick(k *picker) {
+	if k.enter("") {
+		e.openSide(k)
 	}
-	e.openSide(k)
+}
+
+func (e *Editor) choosePicture(in string) {
+	e.pick(&picker{e: e, in: in, photo: true, back: func() {}, take: func(name string) {
+		b, err := e.opt.Picture(name)
+		if err != nil {
+			e.fail(sentence(err))
+			return
+		}
+		e.closeSide()
+		e.changed(e.doc.Group(func() error {
+			if isSample(e.doc.Root().At(in)) {
+				if err := e.doc.Unset(in, "id"); err != nil {
+					return err
+				}
+			}
+			return e.doc.Set(in, "src", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(b))
+		}))
+	}})
+}
+
+func (k *picker) opens(name string) bool {
+	if !k.photo {
+		return tabular(name)
+	}
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png", ".jpg", ".jpeg":
+		return true
+	}
+	return false
 }
 
 func (k *picker) enter(dir string) bool {
@@ -234,7 +268,7 @@ func (k *picker) shown() (list []File, hidden int) {
 	for _, f := range k.folder.Files {
 		switch {
 		case strings.HasPrefix(f.Name, "."):
-		case !f.Dir && !tabular(f.Name):
+		case !f.Dir && !k.opens(f.Name):
 			hidden++
 		case strings.Contains(strings.ToLower(f.Name), strings.ToLower(k.find)):
 			list = append(list, f)
@@ -247,6 +281,9 @@ func (k *picker) part() string { return k.in }
 func (k *picker) title() string {
 	if k.lost != "" {
 		return "Where is " + baseName(k.lost) + "?"
+	}
+	if k.photo {
+		return "Choose a picture"
 	}
 	return "Open a file"
 }
@@ -269,6 +306,9 @@ func (k *picker) leave() {
 }
 
 func (k *picker) hints() []string {
+	if k.photo {
+		return []string{"Click", "a picture to use it", "Type", "to find a name", "Esc", "to go back"}
+	}
 	return []string{"Click", "a file to look at it", "Type", "to find a name", "Esc", "to go back"}
 }
 
@@ -402,19 +442,22 @@ func (k *picker) draw() {
 		e.hit(cell.Rect{X: x - 1, Y: y, W: end - x + 2, H: 1}, "side", -1, func() { k.choose(f) })
 		y++
 	}
-	foot := "It opens CSV and Excel files."
+	foot, kinds := "It opens CSV and Excel files.", "CSV and Excel"
+	if k.photo {
+		foot, kinds = "It opens PNG and JPG pictures.", "PNG and JPG"
+	}
 	switch {
 	case len(list) == 0 && k.find != "":
 		foot = "No file has this name."
 	case files == 0 && k.find == "":
-		foot = "No CSV or Excel file is here."
+		foot = "No " + strings.Replace(kinds, "and", "or", 1) + " file is here."
 	case hidden > 0 && end-x >= 34:
-		foot = "It shows only CSV and Excel files."
+		foot = "It shows only " + kinds + " files."
 	}
 	if ui.Width(foot) > end-x {
-		foot = "CSV and Excel files"
+		foot = kinds + " files"
 		if files == 0 {
-			foot = "No CSV or Excel here"
+			foot = "No " + strings.Replace(kinds, "and", "or", 1) + " here"
 		}
 	}
 	p.text(x, last, cut(foot, end-x), h.dim, false)

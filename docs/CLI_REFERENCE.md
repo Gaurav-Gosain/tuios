@@ -7537,6 +7537,10 @@ of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
 with this id as an app, with a line around each card. An older tuios opens the
 file too, in the plain card style. `--theme` sets the colors of the editor.
 
+A **Picture** part shows a PNG or JPG file. The editor puts a small copy of the
+picture in the app file, so the app does not need the original. The picture shows
+in a terminal with 256 colors or more. Other terminals show its name.
+
 The line at the bottom of `tml edit` takes a request in your own words, such as
 "make the bars green". It uses Claude Code, Codex or Antigravity, when one of them
 is on this computer. You see the change first. **Keep it** saves it as one undo
