@@ -15,6 +15,14 @@
 # Share the mutex fast paths and their inline metadata across callers.
 # Keep sync/atomic inlined.
 sync
+# Error construction, file and path handling, and network calls.
+errors
+os
+io/fs
+path
+path/filepath
+internal/filepathlite
+net
 
 # The command line: cobra commands, flag parsing, help.
 github.com/Gaurav-Gosain/tuios/cmd/tuios
