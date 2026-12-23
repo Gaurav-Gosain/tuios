@@ -120,11 +120,34 @@ func (b *BoxRule) withoutHints(tail, shown []string) []string {
 	return out
 }
 
-func (b *BoxRule) blank(text string) bool {
+func (b *BoxRule) stripNoise(text string) string {
 	if b.noise != nil {
 		text = b.noise.ReplaceAllLiteralString(text, "")
 	}
-	return strings.TrimSpace(text) == ""
+	return text
+}
+
+func (b *BoxRule) blank(text string) bool {
+	return strings.TrimSpace(b.stripNoise(text)) == ""
+}
+
+func hasScrollArrow(text string) bool {
+	s := strings.TrimRightFunc(text, unicode.IsSpace)
+	return strings.HasSuffix(s, "↑") || strings.HasSuffix(s, "↓")
+}
+
+func (b *BoxRule) scrolledMarker(tail []string) bool {
+	if b.marker == nil {
+		return false
+	}
+	for _, line := range slices.Backward(tail) {
+		at := b.marker.FindStringIndex(line)
+		if at == nil {
+			continue
+		}
+		return hasScrollArrow(b.stripNoise(line[at[1]:]))
+	}
+	return false
 }
 
 func (b *BoxRule) showsPlaceholder(tail, shown []string) bool {
@@ -137,7 +160,8 @@ func (b *BoxRule) showsPlaceholder(tail, shown []string) bool {
 			continue
 		}
 		left := b.marker.FindStringIndex(shown[i])
-		return left != nil && !b.blank(line[at[1]:]) && b.blank(shown[i][left[1]:])
+		rest := strings.TrimSpace(b.stripNoise(line[at[1]:]))
+		return left != nil && !hasScrollArrow(rest) && strings.ContainsFunc(rest, unicode.IsLetter) && b.blank(shown[i][left[1]:])
 	}
 	return false
 }
@@ -256,6 +280,9 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 				markerSeen = true
 			}
 		}
+	}
+	if m.Box.scrolledMarker(tail[lo:hi]) {
+		return Box{Known: true, Draft: true}
 	}
 	if m.Box.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
 		return Box{Known: true}

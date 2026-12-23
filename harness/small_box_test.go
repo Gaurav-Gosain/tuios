@@ -76,6 +76,9 @@ var smallScreens = []smallScreen{
 	{"live 43x6, typed", "codex", "\n\n› hello\n\n  GPT-6.3-Astra low · ~/project\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
 	{"live 43x5, two rows typed", "codex", "\n› hello\n  second\n\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
 	{"live 43x3, two rows typed", "codex", "\n› second                                  ↑\n", "↑", boxDraft, "none"},
+	{"43x4, scrolled blank row with faint arrow", "codex", "\n›                                         ↑\n", "↑", boxDraft, "none"},
+	{"43x4, blank first row, typed second row, no footer", "codex", "\n›\n  delete production", "", boxDraft, "none"},
+	{"43x6, blank first row, typed second row, one footer", "codex", "\n›\n  delete production\n  ← for agents · ? for shortcuts", "", boxDraft, "idle"},
 	{"43x6, only dots typed", "codex", "\n\n› ⠋\n\n  GPT-6.3-Astra low · ~/project\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
 	{"live 43x6, hooks prompt", "codex", "\n  [… 4 lines]\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't\n  enter confirm · esc skip", "", boxDraft, "none"},
 
@@ -170,5 +173,54 @@ func TestACutModeHintIsNoDraft(t *testing.T) {
 	tail := []string{rule, "> Auto mode: edits & safe commands auto-ap...", "  and more", rule, "? for shortcuts"}
 	if got := r.ReadBox("antigravity", tail, nil, 0); !got.Draft {
 		t.Errorf("a second row with text: %+v, want a draft", got)
+	}
+}
+
+// TestDraftsNeverReadEmptyAcrossPaneSizes holds Claude Code, Codex and
+// Antigravity to typed text across panes of 4 to 12 rows and 30 to 200 columns.
+//
+// Negative control: before tightening codex.toml and showsPlaceholder, a Codex
+// blank first row with text on the second row and a scrolled row ending in a
+// faint ↑ both read as empty boxes.
+func TestDraftsNeverReadEmptyAcrossPaneSizes(t *testing.T) {
+	r := testRegistry(t)
+	for _, w := range []int{30, 43, 60, 80, 120, 200} {
+		rule := strings.Repeat("─", w)
+		for _, h := range []int{4, 5, 6, 7, 8, 10, 12} {
+			// Claude Code: typed text in a cut box (<=7 rows) or whole box (>=8 rows).
+			claude := []string{"  header", rule, "❯ delete production"}
+			if h >= 8 {
+				claude = append(claude, rule, "  ? for shortcuts")
+			}
+			if got := r.ReadBox("claude-code", claude, claude, 0); !got.Draft {
+				t.Errorf("claude-code %dx%d typed: %+v, want draft", w, h, got)
+			}
+
+			// Codex: blank first row with typed second row (no footer and 1-line footer),
+			// and a scrolled blank row with a faint ↑ indicator.
+			for _, rows := range [][]string{
+				{"›", "  delete production"},
+				{"›", "  delete production", "  ← for agents · ? for shortcuts"},
+			} {
+				if got := r.ReadBox("codex", rows, rows, 0); !got.Draft {
+					t.Errorf("codex %dx%d second-line draft %q: %+v, want draft", w, h, rows, got)
+				}
+			}
+			scrolled := []string{"›" + strings.Repeat(" ", w-2) + "↑"}
+			scrolledShown := []string{"›"}
+			if got := r.ReadBox("codex", scrolled, scrolledShown, 0); !got.Draft {
+				t.Errorf("codex %dx%d scrolled blank row with faint ↑: %+v, want draft", w, h, got)
+			}
+
+			// Antigravity: typed text on row 1 or row 2.
+			for _, rows := range [][]string{
+				{"  OK", rule, "> delete production", rule, "? for shortcuts"},
+				{"  OK", rule, ">", "  delete production", rule, "? for shortcuts"},
+			} {
+				if got := r.ReadBox("antigravity", rows, rows, 0); !got.Draft {
+					t.Errorf("antigravity %dx%d draft %q: %+v, want draft", w, h, rows, got)
+				}
+			}
+		}
 	}
 }
