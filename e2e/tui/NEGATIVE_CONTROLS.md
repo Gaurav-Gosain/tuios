@@ -23488,3 +23488,17 @@ Run on 2026-12-22 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestMailTextIsTyped|^TestMailCommandsCan' .`.
+
+## A slow copy names the Tailscale relay
+
+`copy_relay_test.go` puts a stand-in `tailscale` on PATH and copies over a
+2 MiB a second link. Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow copy asks nothing | the call of `checkSlow` is cut | "the panel does not say why the copy is slow" and "tuios never asked Tailscale about the slow copy" | **caught** |
+| The Hosts tab asks nothing | `hostRoutesCmd` returns nil | "the settings row of the host does not name the relay" | **caught** |
+| A direct path counts as a relay | `route` skips `CurAddr` when `Relay` is set | "a copy on a direct path names a relay: build relay" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASlowCopy|^TestHostsTestSaysWhy' .`.
