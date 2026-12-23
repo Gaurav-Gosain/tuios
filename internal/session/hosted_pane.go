@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +31,7 @@ type hostedPane struct {
 	closeOnce sync.Once
 
 	window     string
+	x11Display string
 	callsToken string
 
 	openerLimit *AgentStart
@@ -118,6 +120,11 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 		hp.window = spec.Window
 		hp.callsToken = newHostedCallsToken()
 	}
+	for _, kv := range extraEnv {
+		if display, ok := strings.CutPrefix(kv, "DISPLAY="); ok {
+			hp.x11Display = display
+		}
+	}
 	env := append(hostedPaneEnv(d, spec, hp), extraEnv...)
 
 	build := func() *exec.Cmd {
@@ -177,6 +184,9 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 			delete(d.hostedPanes, id)
 		}
 		d.hostedPanesMu.Unlock()
+		if hp.x11Display != "" {
+			d.dropIdleX11Holds()
+		}
 		if warm != nil {
 			_ = os.Remove(warm.envFile)
 		}

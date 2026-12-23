@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
@@ -16,6 +17,7 @@ type x11Hold struct {
 	held  *x11fwd.Held
 	gen   int
 	timer *time.Timer
+	over  bool
 }
 
 func (d *Daemon) takeX11Hold(peer string) (number, gen int, err error) {
@@ -37,6 +39,7 @@ func (d *Daemon) takeX11Hold(peer string) (number, gen int, err error) {
 		h.timer.Stop()
 		h.timer = nil
 	}
+	h.over = false
 	h.gen++
 	return h.held.Number(), h.gen, nil
 }
@@ -70,15 +73,43 @@ func (d *Daemon) releaseX11Hold(peer string, gen int, grace time.Duration) {
 		if d.x11Holds[peer] != h || h.gen != gen {
 			return
 		}
-		delete(d.x11Holds, peer)
-		h.held.Close()
+		h.over = true
+		d.dropX11HoldLocked(peer, h)
 	}
 	if grace <= 0 {
-		delete(d.x11Holds, peer)
-		h.held.Close()
+		h.over = true
+		d.dropX11HoldLocked(peer, h)
 		return
 	}
 	h.timer = time.AfterFunc(grace, drop)
+}
+
+func (d *Daemon) dropX11HoldLocked(peer string, h *x11Hold) {
+	if !h.over || d.x11DisplayInUse(h.held.Number()) {
+		return
+	}
+	delete(d.x11Holds, peer)
+	h.held.Close()
+}
+
+func (d *Daemon) dropIdleX11Holds() {
+	d.x11HoldsMu.Lock()
+	defer d.x11HoldsMu.Unlock()
+	for peer, h := range d.x11Holds {
+		d.dropX11HoldLocked(peer, h)
+	}
+}
+
+func (d *Daemon) x11DisplayInUse(number int) bool {
+	display := "localhost:" + strconv.Itoa(number) + ".0"
+	d.hostedPanesMu.Lock()
+	defer d.hostedPanesMu.Unlock()
+	for _, hp := range d.hostedPanes {
+		if hp.x11Display == display {
+			return true
+		}
+	}
+	return false
 }
 
 func unixConnOf(c net.Conn) (*net.UnixConn, bool) {
@@ -98,8 +129,8 @@ func unixConnOf(c net.Conn) (*net.UnixConn, bool) {
 // LinkX11Reserve asks the daemon at socketPath for the X display it keeps
 // for the peer of offer across link drops. It returns the display number,
 // the listeners, and release, which ends the loan: the daemon then refuses
-// connections to the number until the link comes back or the grace of its
-// hosted panes runs out.
+// connections to the number until the link comes back, or until the grace is
+// over and no hosted pane has the number in its DISPLAY.
 func LinkX11Reserve(socketPath string, offer federation.StreamOpen, pinnedPeer, pairID string) (int, []net.Listener, func(), error) {
 	id := linkIdentity{peer: offer.From}
 	if pinnedPeer != "" {
