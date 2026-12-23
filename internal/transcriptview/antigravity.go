@@ -21,6 +21,7 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 	switch rec.str("type") {
 	case "USER_INPUT":
 		if e, ok := textEntry(RoleUser, KindText, agyRequest(rec.str("content"))); ok {
+			e.Key = stepID(0)
 			out = append(out, e)
 		}
 	case "PLANNER_RESPONSE":
@@ -28,6 +29,10 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 			out = append(out, e)
 		}
 		if e, ok := textEntry(RoleAssistant, KindText, strings.TrimSpace(rec.str("content"))); ok {
+			e.Stage = StageFinal
+			if len(rec.list("tool_calls")) > 0 || rec.str("status") != "DONE" {
+				e.Stage = StageProgress
+			}
 			out = append(out, e)
 		}
 		for i, c := range rec.list("tool_calls") {

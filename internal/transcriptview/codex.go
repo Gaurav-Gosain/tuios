@@ -13,7 +13,12 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	it := rec.obj("payload")
 	switch typ := rec.str("type"); typ {
 	case "response_item", "event_msg":
-	case "session_meta", "turn_context", "compacted", "":
+	case "compacted":
+		if r.opts.marks {
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, At: parseAt(rec.str("timestamp"))}}}, true
+		}
+		return decoded{}, true
+	case "session_meta", "turn_context", "":
 		return decoded{}, true
 	default:
 		it = rec
@@ -21,6 +26,9 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	var out []Entry
 	if rec.str("type") == "event_msg" {
 		out = codexEvent(it)
+		if r.opts.marks {
+			out = codexMark(it, out)
+		}
 	} else {
 		out = codexItem(it)
 	}
@@ -52,6 +60,7 @@ func codexItem(it jobj) []Entry {
 					continue
 				}
 				if e, ok := textEntry(role, KindText, text); ok {
+					e.Stage, e.Key = codexStage(it.str("phase")), it.str("id")
 					out = append(out, e)
 				}
 			case "input_image":
@@ -84,6 +93,26 @@ func codexItem(it jobj) []Entry {
 		return []Entry{resultEntry(it.str("call_id"), text, failed)}
 	}
 	return nil
+}
+
+func codexMark(it jobj, out []Entry) []Entry {
+	switch it.str("type") {
+	case "task_complete", "turn_complete":
+		return []Entry{{Kind: kindTurnEnd}}
+	case "turn_aborted":
+		return []Entry{{Role: RoleUser, Kind: KindInterrupt, Text: it.str("reason")}}
+	}
+	return out
+}
+
+func codexStage(phase string) string {
+	switch phase {
+	case "commentary":
+		return StageProgress
+	case "final_answer":
+		return StageFinal
+	}
+	return ""
 }
 
 func codexEvent(it jobj) []Entry {

@@ -17,8 +17,14 @@ type ccRecord struct {
 	Timestamp   string `json:"timestamp"`
 	IsSidechain bool   `json:"isSidechain"`
 	IsMeta      bool   `json:"isMeta"`
+	Subtype     string `json:"subtype"`
+	UUID        string `json:"uuid"`
+	IsSummary   bool   `json:"isCompactSummary"`
+	IsAPIError  bool   `json:"isApiErrorMessage"`
 	Message     struct {
-		Content ccContent `json:"content"`
+		ID         string    `json:"id"`
+		StopReason string    `json:"stop_reason"`
+		Content    ccContent `json:"content"`
 	} `json:"message"`
 	ToolUseResult ccToolUseResult `json:"toolUseResult"`
 }
@@ -181,6 +187,16 @@ func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 	if err := unmarshalRecord(line, &rec); err != nil {
 		return decoded{}, false
 	}
+	if r.opts.marks && !rec.IsSidechain {
+		switch {
+		case rec.IsSummary:
+			return decoded{}, true
+		case rec.Type == "system" && rec.Subtype == "compact_boundary":
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, Key: rec.UUID, At: parseAt(rec.Timestamp)}}}, true
+		case rec.Type == "system" && rec.Subtype == "turn_duration":
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindTurnEnd, At: parseAt(rec.Timestamp)}}}, true
+		}
+	}
 	return decoded{entries: r.recordEntries(&rec, off)}, true
 }
 
@@ -204,12 +220,30 @@ func (r *reader) recordEntries(rec *ccRecord, off int64) []Entry {
 		}
 		e.ID = prefix + strconv.Itoa(i)
 		e.At = at
+		if e.Role == RoleAssistant && e.Kind == KindText {
+			e.Message, e.Stage = rec.Message.ID, claudeStage(rec.Message.StopReason)
+			if rec.IsAPIError {
+				e.Stage = StageFailed
+			}
+		} else if e.Role == RoleUser {
+			e.Key = rec.UUID
+		}
 		out = append(out, e)
 		if b.Type == "tool_result" {
 			out = resultImages(out, rec, &b, e.ID, at)
 		}
 	}
 	return out
+}
+
+func claudeStage(stop string) string {
+	switch stop {
+	case "":
+		return ""
+	case "tool_use", "pause_turn":
+		return StageProgress
+	}
+	return StageFinal
 }
 
 const resultImagesMax = 8
@@ -262,7 +296,11 @@ func (r *reader) blockEntry(rec *ccRecord, b *ccBlock) (Entry, bool) {
 //go:noinline
 func rawText(s string) *rawEntry {
 	text, cut := cutString(s, rawTextMax)
-	return &rawEntry{text: text, textCut: cut}
+	raw := &rawEntry{text: text, textCut: cut}
+	if cut {
+		raw.whole = s
+	}
+	return raw
 }
 
 func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
