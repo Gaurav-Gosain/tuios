@@ -756,12 +756,18 @@ every permission off the file (mode `000`). Then it saves the new file in its
 place. If the disk is full or the folder is read-only, the locked file stays:
 
 - The next daemon restores the layout from it, with no grants and no answers for
-  any pane of that session. The Inbox says so. To give a pane the default again,
-  run `tuios set-pane-grants -w PANE --reset` in a terminal outside tuios.
+  any pane of that session. The Inbox asks if your own panes get their default
+  access again. Agents, the panes that they started, and panes with a list of
+  their own stay without access. For one of them, run
+  `tuios set-pane-grants -w PANE --reset` in a terminal outside tuios.
 - An older version of tuios cannot open the file, so it does not restore the
   session. A daemon that runs as root can.
 - The list of saved access (`access/access.json`) works the same way. Its
   access ends for every pane.
+
+Only the daemon opens a locked file. Until it does, `tuios ls` and `tuios
+resurrect` list the session with `-` for its windows, and `--json` adds
+`"locked": true`.
 
 If the whole file system is read-only, tuios cannot lock the file. The command
 then warns that the access can come back after a restart. A daemon that starts

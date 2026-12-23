@@ -1279,6 +1279,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 		d.readAccess(false)
 	}
 	d.reopenAccess()
+	d.offerDroppedAccess()
 	d.noteHostProblems(d.configProblems())
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())

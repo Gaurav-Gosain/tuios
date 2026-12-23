@@ -337,7 +337,11 @@ func explainMissingSession(name string, available []string) error {
 
 	if info, ok := savedSession(name); ok {
 		e.Cause = "the daemon is running but has not restored it."
-		e.Extra = append(e.Extra, fmt.Sprintf("It has saved state (%s) and can be brought back.", plural.Count(info.WindowCount, "window")))
+		windows := " (" + plural.Count(info.WindowCount, "window") + ")"
+		if info.Locked {
+			windows = ""
+		}
+		e.Extra = append(e.Extra, "It has saved state"+windows+" and can be brought back.")
 		e.Fix = fmt.Sprintf("run 'tuios resurrect %s' to restore it and attach.", name)
 		return e
 	}

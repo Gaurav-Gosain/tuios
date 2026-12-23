@@ -21,7 +21,7 @@ func TestALockedFileGivesNoAccess(t *testing.T) {
 			t.Fatal("the file was not locked")
 		}
 		for range 2 {
-			st, dropped, err := loadResurrectionState("crew")
+			st, dropped, err := loadResurrectionState("crew", true)
 			if err != nil || len(st.Windows) != 2 || st.Windows[0].Title != "kept" {
 				t.Fatalf("mode %o: the layout is lost: %v", perm, err)
 			}
@@ -40,7 +40,7 @@ func TestALockedFileGivesNoAccess(t *testing.T) {
 		if err := SaveSessionForResurrection(&SessionState{Name: "crew", Windows: []WindowState{{ID: "a", Grants: []string{"read"}}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, dropped, err := loadResurrectionState("crew"); err != nil || dropped {
+		if _, dropped, err := loadResurrectionState("crew", true); err != nil || dropped {
 			t.Errorf("mode %o: the next save did not unlock the file: %v", perm, err)
 		}
 	}

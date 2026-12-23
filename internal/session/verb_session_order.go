@@ -77,7 +77,7 @@ func (d *Daemon) unrankSavedSessions() {
 		if d.manager.GetSession(name) != nil {
 			continue
 		}
-		state, err := LoadResurrectionState(name)
+		state, err := d.loadSavedSession(name)
 		if err != nil || state.Rank == 0 {
 			continue
 		}

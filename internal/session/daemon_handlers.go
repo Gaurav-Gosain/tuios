@@ -459,6 +459,8 @@ func (d *Daemon) handleResurrect(cs *connState, msg *Message) error {
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to restore session: %v", err))
 	}
 
+	d.offerDroppedAccess()
+
 	logPrintf("Resurrected session %q on demand (%d windows)", payload.SessionName, len(state.Windows))
 	return d.handleList(cs, msg)
 }

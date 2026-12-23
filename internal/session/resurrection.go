@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -247,19 +248,19 @@ func saveSessionState(state *SessionState, durable bool) error {
 // version-incompatible files are archived (not deleted) and returned as an
 // error, so a single bad file can never crash the daemon or block startup.
 //
-// When the last change of access could not be saved, the state comes back with
-// no access for any pane.
+// It does not change a good file. When the last change of access could not be
+// saved, the file is locked until the daemon restores it, and the call fails.
 func LoadResurrectionState(sessionName string) (*SessionState, error) {
-	state, _, err := loadResurrectionState(sessionName)
+	state, _, err := loadResurrectionState(sessionName, false)
 	return state, err
 }
 
-func loadResurrectionState(sessionName string) (_ *SessionState, dropped bool, _ error) {
+func loadResurrectionState(sessionName string, daemon bool) (_ *SessionState, dropped bool, _ error) {
 	path, err := getResurrectionPath(sessionName)
 	if err != nil {
 		return nil, false, err
 	}
-	data, doubt, err := readSaved(path)
+	data, doubt, err := readSaved(path, daemon)
 	if err != nil {
 		return nil, false, errfmt.Errorf("no resurrection data for session %q: %w", sessionName, err)
 	}
@@ -280,7 +281,7 @@ func loadResurrectionState(sessionName string) (_ *SessionState, dropped bool, _
 	if doubt {
 		state.dropAccess()
 	}
-	if cleanResumeState(&state) && !doubt {
+	if cleanResumeState(&state) && daemon && !doubt {
 		clean, err := json.MarshalIndent(&state, "", "  ")
 		if err != nil {
 			return nil, false, err
@@ -299,6 +300,7 @@ type ResurrectableInfo struct {
 	Scratch     int       // How many of them are scratch panes
 	SavedAt     time.Time // Modification time of the state file
 	Space       string    // The space the session was filed under, or empty
+	Locked      bool      // The daemon must restore the session before its windows can be counted
 }
 
 // ListResurrectableInfos returns metadata for every resurrectable session,
@@ -312,10 +314,13 @@ func ListResurrectableInfos() ([]ResurrectableInfo, error) {
 	infos := make([]ResurrectableInfo, 0, len(names))
 	for _, name := range names {
 		state, err := LoadResurrectionState(name)
-		if err != nil {
+		locked := errors.Is(err, errSavedLocked)
+		if locked {
+			state = &SessionState{}
+		} else if err != nil {
 			continue
 		}
-		info := ResurrectableInfo{Name: name, Space: state.Space}
+		info := ResurrectableInfo{Name: name, Space: state.Space, Locked: locked}
 		for i := range state.Windows {
 			if w := &state.Windows[i]; w.restores() {
 				info.WindowCount++

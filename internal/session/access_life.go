@@ -502,7 +502,7 @@ func (d *Daemon) readAccess(adopted bool) {
 	s.file.mu.Lock()
 	s.file.lock = lockTakenAccess
 	s.file.mu.Unlock()
-	data, doubt, err := readSaved(path)
+	data, doubt, err := readSaved(path, true)
 	var allowed map[string]bool
 	guard, readErr := os.ReadFile(path + ".allowed")
 	invalid := !errors.Is(readErr, os.ErrNotExist) && (readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil)

@@ -210,7 +210,12 @@ func (m *OS) accessNoticeText(asks []session.AttentionItem) string {
 		key, tail = "Click to open it.", " Click to open it."
 	}
 	asksFor := accessWho(asks[0]) + " asks for access."
-	for _, text := range []string{accessQuestion(asks[0]) + tail, asksFor + tail} {
+	question := accessQuestion(asks[0])
+	if asks[0].Access.Kind == session.AccessRestore {
+		asksFor = "Your panes lost their access."
+		question = asksFor
+	}
+	for _, text := range []string{question + tail, asksFor + tail} {
 		if lipgloss.Width(text) <= accessNoticeRoom {
 			return text
 		}
@@ -373,7 +378,11 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	if it.Access.Machine != "" {
 		row("Machine", accessWho(it))
 	} else {
-		row("Agent", accessWho(it))
+		label := "Agent"
+		if it.Access.Kind == session.AccessRestore {
+			label, it.Name = "Panes", ""
+		}
+		row(label, accessWho(it))
 		if printableTitle(it.Name) != "" {
 			row("Its name", session.QuotedAgentName(it.Name, 40))
 		}
@@ -414,7 +423,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 		esc = "back"
 	}
 	keys := ""
-	if m.askPanelRoom() >= accessNoteRows {
+	if m.askPanelRoom() >= accessNoteRows && it.Access.Kind != session.AccessRestore {
 		keys = "You can change this later in Settings, Daemon, Access."
 	}
 	body, top := m.askPanelBody(&st.pager, askBody{

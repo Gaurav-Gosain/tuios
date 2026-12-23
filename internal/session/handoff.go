@@ -717,6 +717,11 @@ func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
 		time.Sleep(5 * time.Millisecond)
 	}
 	d.configMu.Unlock()
+	for _, sess := range d.manager.AllSessions() {
+		if sess.saveFailed.Load() && !sess.persistNow() {
+			return false
+		}
+	}
 	return d.waitForSaves(deadline)
 }
 

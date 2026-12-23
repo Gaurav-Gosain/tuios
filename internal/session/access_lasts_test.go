@@ -81,7 +81,7 @@ func TestTakenAccessDoesNotComeBack(t *testing.T) {
 			}
 			told := map[string]bool{}
 			for _, it := range openItems(t, next.attention) {
-				if strings.Contains(it.Summary, "The last access change was not saved") {
+				if strings.Contains(it.Summary, "The last access change was not saved") || it.Access != nil && strings.Contains(strings.Join(it.Access.Meaning, " "), "The last access change was not saved") {
 					told[it.Session] = true
 				}
 				if len(it.Summary) >= attentionMaxSummary {

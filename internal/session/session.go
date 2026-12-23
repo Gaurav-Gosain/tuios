@@ -492,6 +492,10 @@ type WindowState struct {
 	// Daemon-owned like AgentLink, and saved, so a handed over pane keeps
 	// it. See verb_delegate.go.
 	Delegation *Delegation `json:"delegation,omitempty"`
+	// AccessDropped is set on a pane of the person that lost its default access
+	// because a change of access could not be saved. The Inbox offers the access
+	// again while it is set. Daemon-owned like Grants, and saved.
+	AccessDropped bool `json:"access_dropped,omitempty"`
 }
 
 // Delegation is the record of a task one agent handed to a child agent with
@@ -1376,6 +1380,7 @@ type Session struct {
 	name         atomic.Pointer[string]
 	persistMu    sync.Mutex
 	savedVersion int
+	saveFailed   atomic.Bool
 	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
@@ -1925,7 +1930,9 @@ func (s *Session) persistNowLocked() bool {
 
 func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
 	state.SessionID = s.ID
-	if err := saveSessionState(state, durable); err != nil {
+	err := saveSessionState(state, durable)
+	s.saveFailed.Store(err != nil)
+	if err != nil {
 		return err
 	}
 	s.savedVersion = state.Version

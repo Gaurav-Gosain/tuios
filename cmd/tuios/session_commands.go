@@ -560,6 +560,7 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 type lsEntry struct {
 	session.SessionInfo
 	Saved      bool   `json:"saved,omitempty"`
+	Locked     bool   `json:"locked,omitempty"`
 	Server     string `json:"server,omitempty"`
 	AgentTitle string `json:"agent_title,omitempty"`
 }
@@ -707,6 +708,7 @@ func listSavedSessions(diag session.DaemonDiagnosis, jsonOutput bool) error {
 					Space:       info.Space,
 				},
 				Saved:  true,
+				Locked: info.Locked,
 				Server: serverscope.Name(),
 			})
 		}
@@ -721,7 +723,7 @@ func listSavedSessions(diag session.DaemonDiagnosis, jsonOutput bool) error {
 		for _, info := range infos {
 			rowsBySpace[info.Space] = append(rowsBySpace[info.Space], []string{
 				info.Name,
-				lsWindowsText(info.WindowCount, info.Scratch),
+				savedWindowsText(info),
 				session.SavedTag,
 				"-",
 				formatTimeAgo(savedUnix(info.SavedAt)),
@@ -771,6 +773,13 @@ func renderSpaceGroups(rowsBySpace map[string][][]string) string {
 		groups = append(groups, renderSessionTable(loose))
 	}
 	return strings.Join(groups, "\n\n")
+}
+
+func savedWindowsText(info session.ResurrectableInfo) string {
+	if info.Locked {
+		return "-"
+	}
+	return lsWindowsText(info.WindowCount, info.Scratch)
 }
 
 func lsWindowsText(total, scratch int) string {
@@ -969,6 +978,7 @@ func listResurrectableSessions(asJSON bool) error {
 			Windows int    `json:"windows"`
 			Status  string `json:"status"`
 			SavedAt int64  `json:"saved_at"`
+			Locked  bool   `json:"locked,omitempty"`
 		}
 		rows := make([]savedRow, 0, len(infos))
 		for _, info := range infos {
@@ -976,7 +986,7 @@ func listResurrectableSessions(asJSON bool) error {
 			if liveNames[info.Name] {
 				status = "live"
 			}
-			rows = append(rows, savedRow{Name: info.Name, Windows: info.WindowCount, Status: status, SavedAt: savedUnix(info.SavedAt)})
+			rows = append(rows, savedRow{Name: info.Name, Windows: info.WindowCount, Status: status, SavedAt: savedUnix(info.SavedAt), Locked: info.Locked})
 		}
 		return printJSON(rows)
 	}
@@ -994,13 +1004,16 @@ func listResurrectableSessions(asJSON bool) error {
 		if liveNames[info.Name] {
 			status = "live"
 		}
-		saved := "-"
+		windows, saved := strconv.Itoa(info.WindowCount), "-"
+		if info.Locked {
+			windows = "-"
+		}
 		if !info.SavedAt.IsZero() {
 			saved = formatTimeAgo(info.SavedAt.Unix())
 		}
 		rows = append(rows, []string{
 			info.Name,
-			fmt.Sprintf("%d", info.WindowCount),
+			windows,
 			status,
 			saved,
 		})

@@ -35,6 +35,9 @@ const (
 	AccessPane = "pane"
 	// AccessMachine is another machine that wants a link capability here.
 	AccessMachine = "machine"
+	// AccessRestore is tuios itself. It offers the panes of the person the
+	// default access that they lost.
+	AccessRestore = "restore"
 )
 
 // The states of an AccessEntry.
@@ -750,7 +753,7 @@ func (s *Session) saveGrants(window string, g *Grants) {
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			if st.Windows[i].ID == window {
-				st.Windows[i].Grants = grantNamesPtr(g)
+				st.Windows[i].Grants, st.Windows[i].AccessDropped = grantNamesPtr(g), false
 			}
 		}
 		return nil
