@@ -46,19 +46,20 @@ func runRun(args []string, sio IO) int {
 	noCmd := fs.Bool("no-commands", false, "show the file, but run none of its commands")
 	allow := fs.Bool("allow-commands", false, "run the commands of a file you trust, without a question")
 	events := fs.Bool("events", false, "print each emit action as a JSON line")
-	if code, ok := fs.parse(args); !ok {
+	files, code, ok := fs.parseFiles(args)
+	if !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(files) != 1 {
 		fmt.Fprintf(sio.Err, "%s run: give one TML file. Run %s run --help for the flags.\n", sio.prog, sio.prog)
 		return Usage
 	}
-	src, err := readTML(fs.Arg(0), sio.In)
+	src, err := readTML(files[0], sio.In)
 	if err != nil {
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
 		return Usage
 	}
-	return runDoc(fs, fs.Arg(0), src, *noCmd, *allow, *events, false)
+	return runDoc(fs, files[0], src, *noCmd, *allow, *events, false)
 }
 
 // RunApp runs src as the app of the program at file, which Builder made. args

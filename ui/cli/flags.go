@@ -42,6 +42,15 @@ func (fs *flags) parse(args []string) (int, bool) {
 	return 0, true
 }
 
+func (fs *flags) parseFiles(args []string) (files []string, code int, ok bool) {
+	for {
+		if code, ok = fs.parse(args); !ok || fs.NArg() == 0 {
+			return files, code, ok
+		}
+		files, args = append(files, fs.Arg(0)), fs.Args()[1:]
+	}
+}
+
 func (fs *flags) open(h int) (*term.Host, int, bool) {
 	host, err := term.Open(term.Options{Height: h, Theme: themer(*fs.accent), Mouse: true})
 	if err != nil {

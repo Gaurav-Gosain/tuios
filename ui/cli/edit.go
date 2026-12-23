@@ -34,8 +34,13 @@ func runEdit(args []string, sio IO) int {
 			"Press ctrl+c to leave.", sio)
 	theme := fs.String("theme", "", "the colors: night, day or own (default: night or day, from your terminal)")
 	helper := fs.String("helper", "", "who changes the page when you ask in words: "+strings.Join(helperNames(), ", ")+" (default: the first one on this computer)")
-	if code, ok := fs.parse(args); !ok {
+	files, code, ok := fs.parseFiles(args)
+	if !ok {
 		return code
+	}
+	path := ""
+	if len(files) > 0 {
+		path = files[0]
 	}
 	switch *theme {
 	case "", editor.ThemeNight, editor.ThemeDay, editor.ThemeOwn:
@@ -43,7 +48,7 @@ func runEdit(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s edit: --theme must be night, day or own.\n", sio.prog)
 		return Usage
 	}
-	if fs.NArg() > 1 || fs.Arg(0) == "-" {
+	if len(files) > 1 || path == "-" {
 		fmt.Fprintf(sio.Err, "%s edit: give one TML file. Run %s edit --help for the flags.\n", sio.prog, sio.prog)
 		return Usage
 	}
@@ -56,7 +61,7 @@ func runEdit(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s edit: %v. Install it, or use --helper none.\n", sio.prog, err)
 		return Usage
 	}
-	save := &appFile{path: fs.Arg(0)}
+	save := &appFile{path: path}
 	src, err := save.open()
 	if err != nil {
 		fmt.Fprintf(sio.Err, "%s edit: %v\n", sio.prog, err)
