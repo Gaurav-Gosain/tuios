@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 type endedCrew struct {
@@ -26,7 +28,6 @@ name=$(basename "$PWD")
 : > "$PWD/argv"
 for a in "$@"; do printf '%s\n' "$a" >> "$PWD/argv"; done
 echo x >> "$PWD/starts"
-date +%s%N >> "$PWD/times"
 while :; do
   if [ -f "$PWD/end" ]; then
     how=$(cat "$PWD/end"); rm "$PWD/end"
@@ -376,13 +377,19 @@ func TestAResumeWaitsForMemoryAndForItsTurn(t *testing.T) {
 	if e.starts("a2") != 1 {
 		t.Error("a dismissed resume ran")
 	}
-	at := func(n string) int64 {
-		f := strings.Fields(e.read(n, "times"))
-		v, _ := strconv.ParseInt(f[len(f)-1], 10, 64)
-		return v
+	at := func(n string) time.Time {
+		w, ok := findWindowState(e.sess.GetState(), ids[n])
+		if !ok {
+			t.Fatalf("%s has no window", n)
+		}
+		started, ok := procinfo.StartedAt(w.ShellPID)
+		if !ok {
+			t.Skip("this system does not tell when a process started")
+		}
+		return started
 	}
-	if gap := time.Duration(at("a3") - at("a1")); gap < resumeSettlePoll {
-		t.Errorf("the second agent started %v after the first", gap)
+	if gap := at("a3").Sub(at("a1")); gap < resumeSettlePoll {
+		t.Errorf("tuios started the second agent %v after the first", gap)
 	}
 }
 
