@@ -25,5 +25,5 @@ require (
 	github.com/xo/terminfo v1.0.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	tuios.dev/cell v0.0.0-20261223131601-1beb963628a7
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
 )
