@@ -296,3 +296,25 @@ func TestAProtocolPaneKeepsItsTurns(t *testing.T) {
 		t.Errorf("the agent log holds the answer: %s", log)
 	}
 }
+
+// A fork can keep a question's UUID and give it a different answer.
+func TestReadAgentKeySelectsTheOriginalConversation(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	const question = "cccccccc-1111-4222-8333-444444444444"
+	join := func(id, answer string) {
+		joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", id, ccRecord(t, question, "Which file?", answer))
+	}
+	read := func(params map[string]any) []map[string]any {
+		params["session"], params["window"] = "s", w
+		return readTurns(t, callP(c, t, "read-agent", params))
+	}
+	join(convA, "first.go")
+	key := read(map[string]any{"list": 1})[0]["key"]
+	join(convB, "second.go")
+	if got := read(map[string]any{"turn": key}); len(got) != 1 || got[0]["conversation"] != convA || got[0]["answer"] != "first.go" {
+		t.Errorf("the original key gives %v", got)
+	}
+}
