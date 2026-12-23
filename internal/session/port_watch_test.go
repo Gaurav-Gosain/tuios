@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -289,14 +290,14 @@ func TestRemotePortRequestDoesNotBlockLocalHints(t *testing.T) {
 
 type latePortHost struct {
 	paneFederation
-	listening bool
+	listening atomic.Bool
 }
 
 func (h *latePortHost) Call(_ context.Context, _, verb string, _ any) (json.RawMessage, error) {
 	if verb == "pane-agent" {
 		return json.RawMessage(`{"running":true,"pid":42,"shell_pid":40}`), nil
 	}
-	if h.listening {
+	if h.listening.Load() {
 		return json.RawMessage(`{"ports":[{"port":8080}]}`), nil
 	}
 	return json.RawMessage(`{"ports":[]}`), nil
@@ -313,7 +314,7 @@ func TestRemotePortWatchWaitsForForeground(t *testing.T) {
 		w.poke(s, ids[0], "p-00", portWatchStartDelay)
 		time.Sleep(portWatchStartDelay + time.Millisecond)
 		synctest.Wait()
-		host.listening = true
+		host.listening.Store(true)
 		time.Sleep(portWatchRemoteEvery)
 		synctest.Wait()
 		if !opened {
