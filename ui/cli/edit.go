@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"tuios.dev/tml/rows"
 	"tuios.dev/ui"
 	"tuios.dev/ui/cli/editor"
 )
@@ -46,7 +48,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var wake func()
-	e, err := editor.New(editor.Options{Source: src, Save: save.write, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
+	e, err := editor.New(editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
 		if wake != nil {
 			wake()
 		}
@@ -216,6 +218,59 @@ func (a *appFile) create(title string, src []byte) error {
 		return nil
 	}
 	return err
+}
+
+func (a *appFile) list(dir string) (editor.Folder, error) {
+	if dir == "" {
+		dir = filepath.Dir(a.path)
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return editor.Folder{}, err
+	}
+	all, err := os.ReadDir(dir)
+	if err != nil {
+		return editor.Folder{}, errors.New("This folder does not open. Choose another folder.")
+	}
+	f := editor.Folder{Name: filepath.Base(dir), Up: filepath.Dir(dir)}
+	if f.Up == dir {
+		f.Up = ""
+	}
+	for _, d := range all {
+		at := filepath.Join(dir, d.Name())
+		st, err := os.Stat(at)
+		if err != nil || !st.IsDir() && !st.Mode().IsRegular() {
+			continue
+		}
+		f.Files = append(f.Files, editor.File{Name: d.Name(), Path: at, Dir: st.IsDir(), Time: st.ModTime()})
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if dir == home {
+			f.Name = "Home"
+		}
+		for _, name := range []string{"Downloads", "Documents", "Desktop"} {
+			at := filepath.Join(home, name)
+			if st, err := os.Stat(at); err == nil && st.IsDir() {
+				f.Places = append(f.Places, editor.File{Name: name, Path: at, Dir: true})
+			}
+		}
+	}
+	return f, nil
+}
+
+func readRows(name string) ([]byte, error) {
+	if st, err := os.Stat(name); err == nil && !st.Mode().IsRegular() {
+		return nil, errors.New(filepath.Base(name) + " is not a file")
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errors.New(filepath.Base(name) + " is not there")
+		}
+		return nil, errors.New(filepath.Base(name) + " does not open. Check that you may read it")
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))
 }
 
 func fileName(title string) string {

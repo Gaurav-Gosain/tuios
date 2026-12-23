@@ -34,6 +34,8 @@ type grid struct {
 	f        *field
 	was      string
 	fresh    bool
+	file     string
+	time     string
 	base     edit.Doc
 	good     edit.Doc
 	bad      string
@@ -84,13 +86,16 @@ func (g *grid) undo() bool {
 }
 
 func (g *grid) hints() []string {
+	if g.file != "" {
+		return []string{"Fill by hand", "to type your own", "Esc", "to close"}
+	}
 	first, click := "a number", []string{"Click", "a bar to go to its row"}
 	if g.attr == "items" {
 		first, click[1] = "a line", "a line to go to it"
 	} else if n := g.e.doc.Root().At(g.in); n != nil && n.Type != "bar" {
 		click[1] = "a cell to go to it"
 	}
-	return []string{"Type", first, "Enter", "to go down", click[0], click[1], "Ctrl+Z", "to undo", "Esc", "to close"}
+	return []string{"Type", first, "Enter", "to go down", click[0], click[1], "Ctrl+Z", "to undo", "Ctrl+Shift+V", "to paste rows", "Esc", "to close"}
 }
 
 func (g *grid) load() bool {
@@ -106,6 +111,13 @@ func (g *grid) load() bool {
 		return false
 	}
 	g.rows, g.cols = list, columnsOf(n, list)
+	g.file, g.time = "", ""
+	if key, feed := feedOfPart(g.e.doc.Root(), n); feed != nil {
+		g.file, g.time = feedName(feed), shown(stateOf(g.e.doc.Root()).vals[key+"_time"])
+		if s := seriesOf(n); n.Type != "table" && s.label != "" {
+			g.cols = g.cols[:min(1+len(strings.Split(s.value, ",")), len(g.cols))]
+		}
+	}
 	g.r, g.c = min(g.r, len(list)), min(g.c, len(g.cols)-1)
 	return len(g.cols) > 0
 }
@@ -228,7 +240,23 @@ func (g *grid) put(v string) error {
 	return setRows(g.e.doc, g.in, list)
 }
 
+func (g *grid) locked() bool {
+	if g.file != "" {
+		g.e.note = "These numbers come from " + g.file + ". To type here, click Fill by hand."
+	}
+	return g.file != ""
+}
+
+func (g *grid) byHand() {
+	e := g.e
+	key, _ := feedOfPart(e.doc.Root(), e.doc.Root().At(g.in))
+	e.changed(e.doc.Group(func() error { return dropFeed(e.doc, key) }))
+}
+
 func (g *grid) open(text string, at int) {
+	if g.locked() {
+		return
+	}
 	g.was, g.fresh = g.value(g.r, g.c), g.r >= len(g.rows)
 	g.base, g.good, g.bad = *g.e.doc, *g.e.doc, ""
 	g.f = newField(g.was)
@@ -389,7 +417,9 @@ func (g *grid) key(ev ui.Event) {
 	case ev.Is("end"):
 		g.jump(len(g.rows)-1, g.c)
 	case ev.Is("backspace", "delete"):
-		g.open("", -1)
+		if g.open("", -1); g.f == nil {
+			return
+		}
 		g.f.all()
 		g.f.key(ev)
 		g.typed()
@@ -440,16 +470,26 @@ func (g *grid) noun(n int) string {
 	return s
 }
 
+func (e *Editor) marked() (in string, list []record, row int) {
+	switch s := e.side.(type) {
+	case *grid:
+		return s.in, s.rows, s.r
+	case *pasted:
+		return s.in, s.lines, s.r
+	}
+	return "", nil, 0
+}
+
 func (e *Editor) shownRoot() *tml.Node {
-	g := e.grid
-	if g == nil || g.r >= len(g.rows) || g.rows[g.r].vals == nil {
+	in, rows, at := e.marked()
+	if rows == nil || at >= len(rows) || rows[at].vals == nil {
 		return e.doc.Root()
 	}
-	if n := e.doc.Root().At(g.in); n == nil || n.Type != "bar" {
+	if n := e.doc.Root().At(in); n == nil || n.Type != "bar" {
 		return e.doc.Root()
 	}
-	list, d := slices.Clone(g.rows), *e.doc
-	r := &list[g.r]
+	list, d := slices.Clone(rows), *e.doc
+	r := &list[at]
 	vals := map[string]json.RawMessage{"role": json.RawMessage(`"info"`)}
 	for k, v := range r.vals {
 		if k != "role" {
@@ -460,8 +500,8 @@ func (e *Editor) shownRoot() *tml.Node {
 	if !slices.Contains(keys, "role") {
 		keys = append(keys, "role")
 	}
-	list[g.r] = record{keys: keys, vals: vals}
-	if setRows(&d, g.in, list) != nil {
+	list[at] = record{keys: keys, vals: vals}
+	if setRows(&d, in, list) != nil {
 		return e.doc.Root()
 	}
 	return d.Root()
@@ -528,17 +568,18 @@ func (e *Editor) openGridAt(x, y int) bool {
 }
 
 func (e *Editor) drawRowMark() {
-	g, p, h := e.grid, &e.p, e.p.h
-	n := e.doc.Root().At(g.in)
-	if n == nil || g.r >= len(g.rows) {
+	p, h := &e.p, e.p.h
+	in, list, row := e.marked()
+	n := e.doc.Root().At(in)
+	if list == nil || n == nil || row >= len(list) {
 		return
 	}
-	r := e.sc.rects[g.in]
-	names := e.names(n, g.rows, r)
-	if g.r >= len(names) {
+	r := e.sc.rects[in]
+	names := e.names(n, list, r)
+	if row >= len(names) {
 		return
 	}
-	at := names[g.r]
+	at := names[row]
 	if n.Type != "bar" || n.AttrString("dir") == "h" {
 		if len(at) == 0 || n.Type == "line" || n.Type == "area" {
 			return
@@ -548,9 +589,9 @@ func (e *Editor) drawRowMark() {
 		}
 		return
 	}
-	k := len(g.rows)
-	zone := cell.Rect{X: e.canvas.X + r.Min.X + g.r*r.Dx()/k, Y: e.canvas.Y + r.Min.Y, H: r.Dy() - 1}
-	zone.W = e.canvas.X + r.Min.X + (g.r+1)*r.Dx()/k - zone.X
+	k := len(list)
+	zone := cell.Rect{X: e.canvas.X + r.Min.X + row*r.Dx()/k, Y: e.canvas.Y + r.Min.Y, H: r.Dy() - 1}
+	zone.W = e.canvas.X + r.Min.X + (row+1)*r.Dx()/k - zone.X
 	b := p.f.Buf
 	for y := zone.Y; y < zone.Y+zone.H; y++ {
 		for x := zone.X; x < zone.X+zone.W; x++ {
@@ -561,12 +602,12 @@ func (e *Editor) drawRowMark() {
 		}
 	}
 	if len(at) > 1 {
-		p.pill(at[0].X+e.canvas.X-1, at[0].Y+e.canvas.Y, g.value(g.r, 0), h.blue, h.on)
+		p.pill(at[0].X+e.canvas.X-1, at[0].Y+e.canvas.Y, shown(list[row].at(columnsOf(n, list)[0].key)), h.blue, h.on)
 	}
 }
 
 func (e *Editor) tint(x, y int, bg token.RGB) {
-	if inRect(e.canvas, x, y) {
+	if inRect(e.view, x, y) {
 		e.shade(x, y, bg, false)
 	}
 }
@@ -594,8 +635,12 @@ func (g *grid) draw() {
 	roomy := r.H >= 34
 	y, foot := r.Y+1, 4
 	if roomy {
-		y, foot = r.Y+2, 11
-		p.text(x, y, "Filled by hand", h.dim, false)
+		y, foot = r.Y+2, 14
+		s := "Filled by hand"
+		if g.file != "" {
+			s = "From " + cut(g.file, end-x-7-len(g.time)) + ", " + g.time
+		}
+		p.text(x, y, s, h.dim, false)
 		y += 2
 	}
 	g.room = max(r.Y+r.H-1-foot-y-1, 1)
@@ -625,6 +670,17 @@ func (g *grid) draw() {
 	if roomy {
 		y++
 	}
+	if g.file != "" {
+		if roomy {
+			p.text(x, y, strings.Repeat(string(p.rule()), end-x), h.line, false)
+			y += 2
+			y = g.drawFiles(x, y, end)
+		} else {
+			y = min(y+1, r.Y+r.H-2)
+		}
+		g.drawDone(x, y, end, roomy)
+		return
+	}
 	if g.r < len(g.rows) {
 		label, tail := "+ Add a "+g.noun(1), " "+strconv.Itoa(g.r+1)
 		if end-left < 27 {
@@ -650,7 +706,19 @@ func (g *grid) draw() {
 			made++
 		}
 	}
-	if made > 0 {
+	bad, col := g.notNumber()
+	if bad >= 0 {
+		s := cut(strings.TrimSpace(g.value(bad, 0)), 12)
+		if s == "" || col == 0 {
+			s = "Row " + strconv.Itoa(bad+1)
+		}
+		p.text(x, y, cut(s+" has no number", end-x-6), h.coral, false)
+		p.text(end-4, y, "Show", h.ink, true)
+		e.hit(cell.Rect{X: end - 4, Y: y, W: 4, H: 1}, "side", -1, func() {
+			g.done()
+			g.jump(bad, col)
+		})
+	} else if made > 0 {
 		s := strconv.Itoa(made) + " " + g.noun(made) + " are samples"
 		if made == 1 {
 			s = "1 " + g.noun(1) + " is a sample"
@@ -662,12 +730,76 @@ func (g *grid) draw() {
 		p.text(end-8, y, "All mine", h.ink, true)
 		e.hit(cell.Rect{X: end - 8, Y: y, W: 8, H: 1}, "all mine", -1, g.allMine)
 	}
-	y++
-	if roomy || y+2 < r.Y+r.H {
+	if !roomy || made > 0 || bad >= 0 {
 		y++
 	}
+	if (!roomy || made > 0 || bad >= 0) && (roomy || y+2 < r.Y+r.H) {
+		y++
+	}
+	if roomy {
+		y = g.drawFiles(x, y, end)
+	}
+	g.drawDone(x, y, end, roomy)
+}
+
+func (g *grid) isBad(r, c int) bool {
+	if !g.cols[c].number {
+		return false
+	}
+	_, ok := rows.Number(g.value(r, c))
+	return !ok
+}
+
+func (g *grid) notNumber() (r, c int) {
+	for r := range g.rows {
+		for c := range g.cols {
+			if g.isBad(r, c) {
+				return r, c
+			}
+		}
+	}
+	return -1, 0
+}
+
+func (g *grid) drawDone(x, y, end int, roomy bool) {
+	e := g.e
+	p, h := &e.p, e.p.h
 	w := p.pill(x, y, "  Done  ", h.green, h.on)
 	e.hit(cell.Rect{X: x, Y: y, W: w, H: 1}, "done", -1, e.closeSide)
+	label, do := "Open a file", func() { e.fileForRows(g.in) }
+	if g.file != "" {
+		label, do = "Fill by hand", g.byHand
+	} else if !e.canOpen() {
+		return
+	}
+	if at := end - len(label); !roomy && at > x+w {
+		p.text(at, y, label, h.ink, false)
+		e.hit(cell.Rect{X: at, Y: y, W: len(label), H: 1}, "side", -1, do)
+	}
+}
+
+func (g *grid) drawFiles(x, y, end int) int {
+	e := g.e
+	p, h := &e.p, e.p.h
+	line := func(label, tail string, do func()) {
+		p.text(x, y, label, h.ink, true)
+		if x+len(label)+2+len(tail) <= end {
+			p.text(end-len(tail), y, tail, h.dim, false)
+		}
+		e.hit(cell.Rect{X: x, Y: y, W: end - x, H: 1}, "side", -1, do)
+		y++
+	}
+	line("Paste", "Ctrl+Shift+V works here", func() { e.note = pasteKeys })
+	switch {
+	case g.file != "":
+		if e.canOpen() {
+			line("Open another file", "CSV or Excel", func() { e.fileForRows(g.in) })
+		}
+		line("Fill by hand", "", g.byHand)
+	case e.canOpen():
+		line("Open a file", "CSV or Excel", func() { e.fileForRows(g.in) })
+	}
+	return y + 1
 }
 
 func (p *paint) rule() rune {
@@ -685,7 +817,7 @@ func (e *Editor) drawCells(r cell.Rect, step, lines, count int) {
 	left, wide := r.X+gut, r.W-gut
 	n := min(len(g.cols), max((wide+1)/10, 1))
 	first := max(g.c-n+1, 0)
-	hue := []token.RGB{h.lilac, h.yellow, h.green, h.pink, h.coral}
+	hue := h.columns()
 	for k := range n {
 		c := first + k
 		x := left + k*(wide+1)/n
@@ -708,8 +840,11 @@ func (e *Editor) drawCells(r cell.Rect, step, lines, count int) {
 			case at < len(g.rows) && g.rows[at].sample():
 				ink = h.dim
 			}
+			if at < len(g.rows) && g.isBad(at, c) && (at != g.r || c != g.c) {
+				bg, ink = token.Mix(h.bg, h.coral, 0.4), h.coral
+			}
 			if at == g.r && c == g.c && g.f != nil {
-				g.drawField(p, box)
+				p.cellField(g.f, box, g.left(g.c))
 			} else if g.left(c) {
 				p.over(x, y, pad(" "+cut(g.value(at, c), w-2), w), ink, bg, bold)
 			} else {
@@ -745,28 +880,28 @@ func (g *grid) click(r, c int, box cell.Rect) {
 	}
 }
 
-func (g *grid) drawField(p *paint, r cell.Rect) {
+func (p *paint) cellField(f *field, r cell.Rect, left bool) {
 	h := p.h
 	p.over(r.X, r.Y, pad("", r.W), h.on, h.blue, true)
 	from, used := 0, 0
-	for i := len(g.f.text); i > 0; i-- {
-		if used += ui.Width(string(g.f.text[i-1])); used > r.W-3 {
-			from = min(i, g.f.at)
+	for i := len(f.text); i > 0; i-- {
+		if used += ui.Width(string(f.text[i-1])); used > r.W-3 {
+			from = min(i, f.at)
 			break
 		}
 	}
-	a, b := g.f.marked()
-	x := r.X + max(r.W-2-ui.Width(string(g.f.text[from:])), 1)
-	if g.left(g.c) {
+	a, b := f.marked()
+	x := r.X + max(r.W-2-ui.Width(string(f.text[from:])), 1)
+	if left {
 		x = r.X + 1
 	}
-	for i := from; i <= len(g.f.text) && x < r.X+r.W; i++ {
+	for i := from; i <= len(f.text) && x < r.X+r.W; i++ {
 		s := " "
-		if i < len(g.f.text) {
-			s = string(g.f.text[i])
+		if i < len(f.text) {
+			s = string(f.text[i])
 		}
 		fg, bg := h.on, h.blue
-		if i == g.f.at || i >= a && i < b {
+		if i == f.at || i >= a && i < b {
 			fg, bg = h.bg, h.ink
 		}
 		p.over(x, r.Y, s, fg, bg, true)

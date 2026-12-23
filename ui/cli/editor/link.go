@@ -2,10 +2,12 @@ package editor
 
 import (
 	"encoding/json"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"tuios.dev/tml"
 	"tuios.dev/tml/edit"
@@ -137,6 +139,10 @@ type source struct {
 	rows    []record
 	made    int
 	field   string
+	fields  []string
+	key     string
+	file    string
+	table   *rows.Table
 }
 
 func partName(root *tml.Node, ptr string) (name, box string) {
@@ -185,7 +191,7 @@ func (e *Editor) sources() []source {
 		out = append(out, s)
 		return true
 	})
-	return out
+	return append(out, e.feeds()...)
 }
 
 var fieldName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
@@ -251,9 +257,23 @@ func shareRows(d *edit.Doc, in, name string) (string, error) {
 	return key, d.Set(in, attr, "state."+key)
 }
 
+func (s *source) share(d *edit.Doc) (string, error) {
+	switch {
+	case s.key != "":
+		return s.key, nil
+	case s.file != "":
+		key := keyOfFile(d.Root(), s.file)
+		if key == "" {
+			key = slug(d.Root(), strings.TrimSuffix(s.name, path.Ext(s.name)))
+		}
+		return key, setFeed(d, key, s.file, s.table, time.Now())
+	}
+	return shareRows(d, s.in, s.name)
+}
+
 func connect(d *edit.Doc, ptr string, s source, op string) error {
 	return d.Group(func() error {
-		key, err := shareRows(d, s.in, s.name)
+		key, err := s.share(d)
 		if err != nil {
 			return err
 		}
@@ -299,7 +319,13 @@ func (e *Editor) settleLinks() error {
 			continue
 		}
 		parts, numbers := usesKey(d.Root(), key)
-		if len(parts) > 0 || len(numbers) == 0 {
+		if at, _ := feedOf(d.Root(), key); at != "" && len(parts) == 1 && len(numbers) == 0 {
+			if err := dropFeed(d, key); err != nil {
+				return err
+			}
+			st = stateOf(d.Root())
+			parts = nil
+		} else if len(parts) > 0 || len(numbers) == 0 {
 			continue
 		}
 		for _, ptr := range numbers {
@@ -342,6 +368,11 @@ func ownRows(d *edit.Doc, ptr string) error {
 }
 
 func (e *Editor) linkWords(n *tml.Node) []string {
+	if key, feed := feedOfPart(e.doc.Root(), n); feed != nil {
+		name := feedName(feed)
+		at := shown(stateOf(e.doc.Root()).vals[key+"_time"])
+		return []string{"From " + name + ", " + at, "From " + name, name}
+	}
 	l, _, _, ok := linkIn(n.AttrString("value"))
 	if !ok {
 		return nil

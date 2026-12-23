@@ -120,7 +120,7 @@ func sampleWords(made, all, room int) string {
 func (e *Editor) drawSamples() {
 	b := e.p.f.Buf
 	for _, u := range e.sc.units {
-		if !u.framed || u.r.Dx() < 14 {
+		if !u.framed || u.r.Dx() < 14 || e.pasting() && u.ptr == e.sel {
 			continue
 		}
 		var from []string
@@ -130,7 +130,7 @@ func (e *Editor) drawSamples() {
 			}
 		}
 		r := e.onScreen(u.r)
-		if r.Y < e.canvas.Y || r.Y >= e.canvas.Y+e.canvas.H {
+		if r.Y < e.view.Y || r.Y >= e.view.Y+e.view.H {
 			continue
 		}
 		end := r.X + r.W - 2

@@ -52,6 +52,10 @@ func (h hues) swatches() []token.RGB {
 	return []token.RGB{h.yellow, h.coral, h.green, h.blue, h.pink}
 }
 
+func (h hues) columns() []token.RGB {
+	return []token.RGB{h.lilac, h.yellow, h.green, h.pink, h.coral}
+}
+
 var swatchRoles = []string{"warning", "error", "success", "info", "series5"}
 
 type paint struct {

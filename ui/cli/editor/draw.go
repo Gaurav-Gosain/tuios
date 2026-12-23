@@ -101,6 +101,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 		e.drawSelection()
 	}
 	if e.side != nil {
+		if l, ok := e.side.(*pasted); ok && l.sheetWide() {
+			l.drawWide()
+		}
 		e.drawLooks()
 		e.drawChanges()
 		e.drawSide()
@@ -226,15 +229,33 @@ func (e *Editor) drawCanvas() {
 		return
 	}
 	src.TouchAll()
-	src.Blit(p.f.Buf, e.canvas.X, e.canvas.Y, cell.Rect{W: src.W, H: src.H})
+	from := 0
+	e.view = e.canvas
+	wide, _ := e.side.(*pasted)
+	if wide != nil && wide.sheetWide() {
+		from, e.view.H = wide.lift(e.canvas.H)
+	}
+	src.Blit(p.f.Buf, e.canvas.X, e.canvas.Y, cell.Rect{Y: from, W: src.W, H: min(src.H-from, e.view.H)})
+	e.canvas.Y -= from
+	if from > 0 {
+		if u, ok := e.sc.unit(e.sel); ok {
+			p.fill(cell.Rect{X: e.view.X, Y: e.view.Y, W: e.view.W, H: max(u.r.Min.Y-from, 0)})
+		}
+		words := "The rest of your app is above"
+		if r.W > 48 {
+			p.text(r.X+r.W-4-len(words), r.Y, " "+words+" ", h.dim, false)
+		}
+	} else if e.mode == building {
+		e.drawSampleMeans(r)
+	}
 	e.drawSize()
 	if e.mode != building {
 		return
 	}
-	e.drawSampleMeans(r)
 	e.drawSamples()
-	if e.grid != nil {
-		e.drawRowMark()
+	e.drawRowMark()
+	if e.view != e.canvas {
+		return
 	}
 	if len(e.sc.units) > 0 {
 		e.drawAdd()

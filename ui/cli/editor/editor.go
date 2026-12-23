@@ -40,10 +40,17 @@ type Options struct {
 	// Command returns the command that starts the app from a shell. The
 	// editor shows it while the person tries the app. Nil or empty shows none.
 	Command func() string
+	// List reads a folder for the file picker, and Read reads a file that the
+	// person picked there. An empty name is the folder of the app. The editor
+	// opens no files when one of them is nil.
+	List func(dir string) (Folder, error)
+	Read func(name string) ([]byte, error)
 	// Theme is ThemeNight, ThemeDay or ThemeOwn. Empty takes night or day
 	// from the background of the terminal.
 	Theme string
 }
+
+const pasteKeys = "To paste, press Ctrl+Shift+V. On a Mac, press Cmd+V."
 
 type mode uint8
 
@@ -121,6 +128,7 @@ type Editor struct {
 	sc     *scene
 	stale  bool
 	canvas cell.Rect
+	view   cell.Rect
 
 	idea   int
 	listAt int
@@ -307,6 +315,7 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 		case e.typing != nil:
 			e.typing.f.insert(ev.Text)
 			e.typed()
+		case e.takesRows(ev.Text):
 		case e.grid != nil && e.grid.f != nil:
 			e.grid.f.insert(ev.Text)
 			e.grid.typed()
@@ -319,6 +328,38 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 		return ui.Action{}
 	}
 	return ui.Action{Kind: ui.Handled}
+}
+
+func (e *Editor) takesRows(text string) bool {
+	if e.mode != building || !strings.ContainsAny(strings.TrimSpace(text), "\r\n\t") {
+		return false
+	}
+	in := ""
+	if e.side != nil {
+		if e.grid == nil && !e.pasting() {
+			return false
+		}
+		in = e.side.part()
+	} else if u, ok := e.sc.unit(e.sel); ok {
+		in = u.in
+	}
+	n := e.doc.Root().At(in)
+	if in == "" || n == nil || !e.hasRows(n) {
+		return false
+	}
+	e.closeSide()
+	e.paste(in, text)
+	if e.side == nil {
+		note := e.note
+		e.openGrid(in, 0)
+		e.note, e.bad = note, true
+	}
+	return true
+}
+
+func (e *Editor) pasting() bool {
+	_, ok := e.side.(*pasted)
+	return ok
 }
 
 func (e *Editor) hush() {
@@ -339,6 +380,10 @@ func (e *Editor) key(ev ui.Event) {
 	}
 	if ev.Is("f2") {
 		e.nextTheme()
+		return
+	}
+	if ev.Is("ctrl+v", "super+v") && e.mode == building {
+		e.note = pasteKeys
 		return
 	}
 	if e.typing != nil {
@@ -809,6 +854,13 @@ func (e *Editor) mouse(m ui.Mouse) {
 func abs(n int) int { return max(n, -n) }
 
 func (e *Editor) wheel(m ui.Mouse) {
+	if l, ok := e.side.(*pasted); ok {
+		l.top++
+		if m.Button == ui.WheelUp {
+			l.top -= 2
+		}
+		return
+	}
 	if e.grid != nil && inRect(e.geo.list, m.X, m.Y) {
 		e.grid.top++
 		if m.Button == ui.WheelUp {
@@ -861,7 +913,13 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 			return
 		}
 	}
-	if len(under) == 0 || !inRect(e.canvas, m.X, m.Y) {
+	if l, ok := e.side.(*pasted); ok {
+		if r, ok := e.gridAt(l.in, m.X-e.canvas.X, m.Y-e.canvas.Y); ok {
+			l.jump(r, l.c)
+		}
+		return
+	}
+	if len(under) == 0 || !inRect(e.view, m.X, m.Y) {
 		e.sel = ""
 		return
 	}
