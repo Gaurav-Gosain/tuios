@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -25,12 +26,13 @@ const (
 )
 
 type outboxEntry struct {
-	ID       uint64          `json:"id"`
-	Host     string          `json:"host"`
-	Session  string          `json:"session"`
-	To       string          `json:"to,omitempty"`
-	Params   json.RawMessage `json:"params"`
-	QueuedAt int64           `json:"queued_at"`
+	saveRequested bool
+	ID            uint64          `json:"id"`
+	Host          string          `json:"host"`
+	Session       string          `json:"session"`
+	To            string          `json:"to,omitempty"`
+	Params        json.RawMessage `json:"params"`
+	QueuedAt      int64           `json:"queued_at"`
 }
 
 type outboxFailure struct {
@@ -63,9 +65,14 @@ type hostOutbox struct {
 	upCall   func(host string) bool
 }
 
+func writeMailFile(path string, data []byte) error {
+	return atomicfile.WritePrivate(path, data, true)
+}
+
 func newHostOutbox(d *Daemon) *hostOutbox {
 	return &hostOutbox{
 		d:        d,
+		file:     fileSaver{write: writeMailFile},
 		failures: map[string][]outboxFailure{},
 		flushing: map[string]bool{},
 		retry:    map[string]*time.Timer{},
@@ -154,16 +161,17 @@ func (o *hostOutbox) hostsLocked() []string {
 	return out
 }
 
-func (o *hostOutbox) saveLocked() {
+func (o *hostOutbox) saveLocked() bool {
 	if o.path == "" {
-		return
+		return false
 	}
 	f := outboxFile{Version: 1, NextID: o.nextID, Entries: o.entries, Failures: o.failures}
 	data, err := jsonx.Marshal(f)
 	if err != nil {
-		return
+		return false
 	}
 	o.file.save(o.path, data)
+	return true
 }
 
 func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessage) (outboxEntry, int, *verbError) {
@@ -184,7 +192,7 @@ func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessag
 	o.nextID++
 	e := outboxEntry{ID: o.nextID, Host: host, Session: sessionName, To: to, Params: params, QueuedAt: time.Now().UnixNano()}
 	o.entries = append(o.entries, e)
-	o.saveLocked()
+	e.saveRequested = o.saveLocked()
 	o.mu.Unlock()
 	o.noteAttention(host)
 	o.pushHost(host)
@@ -432,11 +440,12 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		return nil, verr
 	}
 	LogBasic("Queued message %d for %s: %s", e.ID, host, why)
+	saved := e.saveRequested && d.outbox.file.savedBy(time.Now().Add(saveReplyWait))
 	if d.outbox.hostUp(host) {
 		d.outbox.kick(host)
 	}
-	d.outbox.file.savedBy(time.Now().Add(saveReplyWait))
-	return map[string]any{
+	res := map[string]any{
+		"saved":    saved,
 		"type":     "agent_message_queued",
 		"host":     host,
 		"session":  sessionName,
@@ -444,7 +453,11 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		"queued":   true,
 		"queue_id": e.ID,
 		"waiting":  waiting,
-	}, nil
+	}
+	if !saved {
+		res["warning"] = "The message waits in memory. A crash can lose it. Check tuios read-agent-messages --sent before you send it again."
+	}
+	return res, nil
 }
 
 func outboxSummary(host string, waiting int, fails []outboxFailure, why string) string {

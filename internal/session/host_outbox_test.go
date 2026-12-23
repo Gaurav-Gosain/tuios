@@ -296,3 +296,30 @@ func TestASendWhileMailWaitsGoesBehindIt(t *testing.T) {
 	}
 	waitForFarTexts(t, far, "first|second")
 }
+
+func TestQueuedMailReportsSaveResult(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	o := d.outbox
+	send := func(want bool) {
+		t.Helper()
+		reply, verr := d.queueForHost("build", "far", "", []byte(`{"text":"hi"}`), "offline")
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		res := reply.(map[string]any)
+		if res["queued"] != true || res["saved"] != want || (res["warning"] != nil) == want {
+			t.Fatalf("want saved=%v, got %v", want, res)
+		}
+	}
+	send(true)
+	o.file.mu.Lock()
+	o.file.write = func(string, []byte) error { return errors.New("disk full") }
+	o.file.mu.Unlock()
+	send(false)
+	_, release, _ := holdWrites(t, &o.file)
+	send(false)
+	if o.count("build") != 3 {
+		t.Fatal("a failed save lost the mail in memory")
+	}
+	release()
+}

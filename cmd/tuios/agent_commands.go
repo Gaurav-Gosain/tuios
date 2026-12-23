@@ -386,6 +386,8 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 	}
 	var res struct {
 		Queued    bool   `json:"queued"`
+		Saved     bool   `json:"saved"`
+		Warning   string `json:"warning"`
 		MessageID uint64 `json:"message_id"`
 		Waiting   int    `json:"waiting"`
 	}
@@ -396,7 +398,13 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 		fmt.Printf("message %d delivered to %s:%s\n", res.MessageID, host, sess)
 		return nil
 	}
-	fmt.Printf("the link to %s is down: the message waits here and goes when it is back (%d waiting). The Inbox shows it; dismissing it there discards what waits.\n", host, res.Waiting)
+	fmt.Printf("The message waits here for %s (%d waiting).\n", host, res.Waiting)
+	if res.Saved {
+		fmt.Println("TUIOS saved the message on disk.")
+	} else if res.Warning != "" {
+		fmt.Println(plainLine(res.Warning))
+	}
+	fmt.Println("If you dismiss the item in the Inbox, TUIOS discards all messages that wait for this machine.")
 	return nil
 }
 

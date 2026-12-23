@@ -5119,6 +5119,14 @@
         "description": "With host: true when the message waits here: the link was down, the far machine did not answer, or earlier mail for it still waits."
       },
       {
+        "name": "saved",
+        "description": "For queued mail, true means TUIOS saved the outbox on disk. If false, a crash can lose the message."
+      },
+      {
+        "name": "warning",
+        "description": "If TUIOS cannot confirm the save, check for delivery before you send the message again."
+      },
+      {
         "name": "queue_id",
         "description": "With queued: the message's place in this machine's outbox."
       },
