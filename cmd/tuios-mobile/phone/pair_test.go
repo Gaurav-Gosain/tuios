@@ -208,3 +208,21 @@ func TestDeviceNameFitsTheMachine(t *testing.T) {
 		t.Errorf("a long name has %d characters, want 32", len(got))
 	}
 }
+
+func TestTabletDetailMatchesTheTab(t *testing.T) {
+	b := &pairBackend{}
+	a := New(b, Hooks{}, Settings{})
+	tt := ui.NewTester(a.View, 1280, 800)
+	frames(tt)
+	if !tt.HasText("Pair a machine to get started.") {
+		t.Fatal(tt.Texts())
+	}
+	b.list = []Machine{{Name: "studio", Status: dc.TransportStatus{State: dc.TransportUp}}}
+	for tab, want := range map[Tab]string{TabSessions: "Choose a session.", TabMachines: "Choose a machine.", TabAgents: "Choose an agent or a terminal.", TabInbox: "Choose an item in the Inbox."} {
+		a.SetTab(tab)
+		frames(tt)
+		if !tt.HasText(want) {
+			t.Fatalf("want %q in %v", want, tt.Texts())
+		}
+	}
+}

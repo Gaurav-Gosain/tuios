@@ -737,8 +737,23 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 }
 
 func (a *App) emptyDetail(c *ui.Context, s *Style) {
+	hint := "Choose an item in the Inbox."
+	switch {
+	case len(a.snap.Machines) == 0:
+		hint = "Pair a machine to get started."
+	case a.tab == TabAgents:
+		hint = "Choose an agent or a terminal."
+	case a.tab == TabSessions && a.top() != nil:
+		hint = "This session has no panes."
+	case a.tab == TabSessions:
+		hint = "Choose a session."
+	case a.tab == TabMachines:
+		hint = "Choose a machine."
+	case a.tab == TabSettings:
+		hint = "Change settings on the left."
+	}
 	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
-		s.Txt(c, "Choose an agent or a pane.", fontHint, s.Text3).TextAlign(ui.Center).Wrap()
+		s.Txt(c, hint, fontHint, s.Text3).TextAlign(ui.Center).Wrap()
 	})
 }
 
