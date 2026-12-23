@@ -3,7 +3,9 @@ package session
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestMailFloodKeepsPendingApprovals floods the store with mail to human from
@@ -275,5 +277,83 @@ func TestNoFloodOfApprovalsTakesTheRoomOfMail(t *testing.T) {
 				t.Errorf("ASSERTION: %s of %s: the Inbox holds %d items", name, kind, len(a.items))
 			}
 		}
+	}
+}
+
+// TestAWokenItemNeedsRoomToo: items that sleep come back to an Inbox that filled
+// up meanwhile.
+func TestAWokenItemNeedsRoomToo(t *testing.T) {
+	now := time.Now()
+	fill := func(a *attentionStore, session string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for i := range attentionMaxItems {
+			a.upsertLocked(AttentionItem{Kind: AttentionQuestion, Session: session + strconv.Itoa(i), Window: "w", Summary: "x"})
+		}
+	}
+	sleepAll := func(a *attentionStore, until int64) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for _, id := range a.sortedIDsLocked() {
+			if _, verr := a.snoozeLocked(id, until); verr != nil {
+				t.Fatal(verr)
+			}
+		}
+	}
+	for name, wake := range map[string]func(a *attentionStore){
+		"their time comes": func(a *attentionStore) {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			now = now.Add(2 * time.Hour)
+			a.wakeDueLocked()
+		},
+		"their panes ask again": func(a *attentionStore) {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			for i := range attentionMaxItems {
+				a.upsertLocked(AttentionItem{Kind: AttentionQuestion, Session: "first" + strconv.Itoa(i), Window: "w", Summary: "y"})
+			}
+		},
+		"the person undoes it": func(a *attentionStore) {
+			for _, u := range append([]attentionUndo{}, a.undo...) {
+				if _, verr := a.restore(u.item.ID); verr == nil {
+					t.Error("ASSERTION: an item came back to a full Inbox")
+				} else if !strings.Contains(verr.Message, "the Inbox is full") {
+					t.Errorf("ASSERTION: the undo is refused with %q", verr.Message)
+				}
+			}
+		},
+	} {
+		a := quietAttentionStore()
+		a.now = func() time.Time { return now }
+		fill(a, "first")
+		sleepAll(a, now.Add(time.Hour).UnixNano())
+		fill(a, "second")
+		wake(a)
+		a.mu.Lock()
+		if n := len(a.items); n > attentionMaxItems+1 {
+			t.Errorf("ASSERTION: %s: the Inbox holds %d items", name, n)
+		}
+		if n := len(a.snoozed); n != attentionMaxItems {
+			t.Errorf("ASSERTION: %s: %d items sleep, want the %d that found no room", name, n, attentionMaxItems)
+		}
+		if a.wakeTimer != nil {
+			a.wakeTimer.Stop()
+		}
+		a.mu.Unlock()
+	}
+}
+
+// TestMarkUnreadInAFullInbox: the pane has no item then, and the daemon must
+// say so.
+func TestMarkUnreadInAFullInbox(t *testing.T) {
+	a := quietAttentionStore()
+	for i := range attentionMaxItems {
+		a.mu.Lock()
+		a.upsertLocked(AttentionItem{Kind: AttentionQuestion, Session: strconv.Itoa(i), Window: "w", Summary: "x"})
+		a.mu.Unlock()
+	}
+	if it, ok := a.openUnread(AttentionItem{Session: "work", Window: "done", Count: 1}); ok {
+		t.Errorf("ASSERTION: a finished turn took the room of a question: %+v", it)
 	}
 }

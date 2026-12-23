@@ -22,6 +22,12 @@ const attentionUndoMax = 16
 
 const attentionSnoozeMax = 366 * 24 * time.Hour
 
+const attentionWakeRetry = time.Minute
+
+func attentionFull() *verbError {
+	return invalidParam("id", "the Inbox is full: dismiss some items first")
+}
+
 type attentionUndo struct {
 	item   AttentionItem
 	reason string
@@ -160,10 +166,15 @@ func (a *attentionStore) wakeLocked(id string) (AttentionItem, bool) {
 		a.armWakeLocked()
 		return *it, true
 	}
-	it, ok := a.takeSnoozedLocked(id)
+	it, ok := a.snoozed[id]
 	if !ok {
 		return AttentionItem{}, false
 	}
+	if !a.makeRoomLocked(it) {
+		a.noteFullLocked(it)
+		return AttentionItem{}, false
+	}
+	a.takeSnoozedLocked(id)
 	it.SnoozedUntil = 0
 	a.rev++
 	it.Seq = a.rev
@@ -186,8 +197,16 @@ func (a *attentionStore) wakeOnChangeLocked(key string, next AttentionItem) bool
 	if attentionSame(*cur, probe) {
 		return true
 	}
-	a.takeSnoozedLocked(id)
 	next.ID, next.Since, next.held, next.read = cur.ID, cur.Since, cur.held, cur.read
+	if !a.makeRoomLocked(&next) {
+		a.noteFullLocked(&next)
+		next.Seq, next.SnoozedUntil = cur.Seq, a.clock().Add(attentionWakeRetry).UnixNano()
+		*cur = next
+		a.changedLocked()
+		a.armWakeLocked()
+		return true
+	}
+	a.takeSnoozedLocked(id)
 	next.SnoozedUntil = 0
 	a.rev++
 	next.Seq = a.rev
@@ -280,7 +299,9 @@ func (a *attentionStore) wakeDueLocked() {
 	}
 	slices.Sort(due)
 	for _, id := range due {
-		a.wakeLocked(id)
+		if _, ok := a.wakeLocked(id); !ok && a.snoozed[id] != nil {
+			a.snoozed[id].SnoozedUntil = a.clock().Add(attentionWakeRetry).UnixNano()
+		}
 	}
 	a.armWakeLocked()
 }
@@ -350,6 +371,10 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 		if it, ok := a.wakeLocked(id); ok {
 			return it, nil
 		}
+		if a.snoozed[id] != nil {
+			a.undo = append(a.undo, u)
+			return AttentionItem{}, attentionFull()
+		}
 		return AttentionItem{}, invalidParam("id", "item "+echoName(id)+" is not asleep any more: it woke, or what it was about is over")
 	}
 	it := u.item
@@ -376,6 +401,10 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 	if _, taken := a.items[id]; taken {
 		return AttentionItem{}, invalidParam("id", "item "+echoName(id)+" is open")
 	}
+	if !a.makeRoomLocked(&it) {
+		a.undo = append(a.undo, u)
+		return AttentionItem{}, attentionFull()
+	}
 	a.rev++
 	it.Seq = a.rev
 	item := it
@@ -386,7 +415,7 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 	return item, nil
 }
 
-func (a *attentionStore) openUnread(it AttentionItem) AttentionItem {
+func (a *attentionStore) openUnread(it AttentionItem) (AttentionItem, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	it.Kind = AttentionFinished
@@ -403,8 +432,10 @@ func (a *attentionStore) openUnread(it AttentionItem) AttentionItem {
 		}
 	}
 	a.upsertLocked(it)
-	id := a.byKey[key]
-	return *a.items[id]
+	if cur := a.items[a.byKey[key]]; cur != nil {
+		return *cur, true
+	}
+	return AttentionItem{}, false
 }
 
 func (a *attentionStore) resolveMarkTargetLocked(p markAttentionParams) (string, bool) {
@@ -552,6 +583,9 @@ func (d *Daemon) verbMarkAttention(cs *connState, params json.RawMessage) (any, 
 		return map[string]any{"type": "attention_marked", "id": id, "action": p.Action, "snoozed_until": until}, nil
 	default:
 		if _, ok := a.wakeLocked(id); !ok {
+			if a.snoozed[id] != nil {
+				return nil, attentionFull()
+			}
 			return nil, invalidParam("id", "item "+echoName(id)+" is not snoozed")
 		}
 		return map[string]any{"type": "attention_marked", "id": id, "action": p.Action}, nil
@@ -590,7 +624,7 @@ func (d *Daemon) markAttentionUnread(cs *connState, p markAttentionParams) (any,
 		return nil, invalidParam("window", "the agent in the pane is "+w.AgentState.Name()+" now. A turn it finishes shows up by itself")
 	}
 	sess.MarkCompletionUnseen(w.ID)
-	it := d.attention.openUnread(AttentionItem{
+	it, ok := d.attention.openUnread(AttentionItem{
 		Session:       sess.Name(),
 		Window:        w.ID,
 		Workspace:     w.Workspace,
@@ -600,6 +634,9 @@ func (d *Daemon) markAttentionUnread(cs *connState, p markAttentionParams) (any,
 		CompletionSeq: w.CompletionSeq,
 		Count:         1,
 	})
+	if !ok {
+		return nil, attentionFull()
+	}
 	return map[string]any{"type": "attention_marked", "id": it.ID, "action": p.Action}, nil
 }
 
