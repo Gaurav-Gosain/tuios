@@ -231,7 +231,7 @@ func (d *Daemon) verbRemoveAccess(cs *connState, params json.RawMessage) (any, *
 		return nil, verr
 	}
 	res := map[string]any{"type": "access_removed", "removed": e, "entries": d.accessEntries()}
-	if e.State == AccessAllowed && e.Scope == AccessAlways && e.Kind != AccessMachine {
+	if e.State == AccessAllowed && e.Kind != AccessMachine {
 		if warning := d.takenAwayWarning(d.sessionHoldingWindow(e.Window)); warning != "" {
 			res["warning"] = warning
 		}

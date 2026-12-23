@@ -118,6 +118,7 @@ type accessStore struct {
 	mu      sync.Mutex
 	path    string
 	file    fileSaver
+	allowed fileSaver
 	records []*accessRecord
 	held    atomic.Int32
 	full    map[string]bool
@@ -275,6 +276,13 @@ func (s *accessStore) saveLocked() {
 		LogError("Failed to save the access list: %v", err)
 		return
 	}
+	ids := make(map[string]bool)
+	for _, r := range s.records {
+		if r.State == AccessAllowed {
+			ids[r.ID] = true
+		}
+	}
+	s.allowed.save(s.path+".allowed", mustJSON(ids))
 	s.file.save(s.path, data)
 }
 

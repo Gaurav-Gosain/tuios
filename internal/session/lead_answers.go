@@ -458,7 +458,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		if !d.manager.grants.setLead(w.ID, next) {
 			return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon", &VerbHint{Param: "window"})
 		}
-		narrowed = narrowed || prev&^next != 0
+		narrowed = narrowed || prev&^next != 0 || prev == next
 		sess.saveLeadAnswers(w.ID, next)
 		d.noteLeadSet(w.ID, next)
 		LogBasic("Pane %s may answer [%s] prompts of its own children, was [%s], set by the person", shortWindowID(w.ID), strings.Join(next.names(), ","), strings.Join(prev.names(), ","))

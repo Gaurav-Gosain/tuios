@@ -266,3 +266,45 @@ func TestAFailedSaveIsNotSaved(t *testing.T) {
 		t.Error("a write that worked does not count as saved")
 	}
 }
+
+func TestFailedRevokeDoesNotRestoreOldGrant(t *testing.T) {
+	f := newAccessFixture(t)
+	window := f.pane("web", GrantRead)
+	id := f.always(window, "write")
+	s := &f.d.access
+	s.file.wait()
+	s.file.mu.Lock()
+	s.file.write = func(string, []byte) error { return errors.New("read-only file") }
+	s.file.mu.Unlock()
+	res := result(t, f.person("remove-access", map[string]any{"id": id}))
+	if res["warning"] != takenAwayUnsafe {
+		t.Fatalf("missing warning: %v", res)
+	}
+	f.d.readAccess(false)
+	if f.holds(window, GrantWrite) {
+		t.Fatal("the older access list restored a revoked grant")
+	}
+}
+
+func TestReductionRetryWarnsUntilSaved(t *testing.T) {
+	f := newAccessFixture(t)
+	window := f.pane("web", GrantRead)
+	set := func(value string) map[string]any {
+		return result(t, f.person("set-lead-answers", map[string]any{"session": "crew", "window": window, "allow": []string{value}}))
+	}
+	set("tools")
+	if !f.sess.persistNow() {
+		t.Fatal("cannot save initial permissions")
+	}
+	f.sess.signalHold.Store(time.Now().Add(time.Minute).UnixNano())
+	defer f.sess.signalHold.Store(0)
+	for range 2 {
+		if res := set("none"); res["warning"] != takenAwayUnsafe {
+			t.Fatalf("missing warning: %v", res)
+		}
+	}
+	f.sess.signalHold.Store(0)
+	if res := set("none"); res["warning"] != nil {
+		t.Fatalf("retry could not save: %v", res)
+	}
+}

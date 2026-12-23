@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -482,10 +483,20 @@ func (d *Daemon) loadAccess(adopted bool) {
 func (d *Daemon) readAccess(adopted bool) {
 	s := &d.access
 	s.file.wait()
+	s.allowed.wait()
+	path := accessPath()
+	data, err := os.ReadFile(path)
+	var allowed map[string]bool
+	guard, readErr := os.ReadFile(path + ".allowed")
+	if !errors.Is(readErr, os.ErrNotExist) {
+		if readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil {
+			LogError("Cannot verify saved access. Check %s.allowed and grant access again.", path)
+			allowed = map[string]bool{}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.path = accessPath()
-	data, err := os.ReadFile(s.path)
+	s.path = path
 	if err != nil {
 		return
 	}
@@ -495,6 +506,9 @@ func (d *Daemon) readAccess(adopted bool) {
 		return
 	}
 	for _, r := range saved {
+		if r != nil && r.State == AccessAllowed && allowed != nil && !allowed[r.ID] {
+			continue
+		}
 		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {
 			continue
 		}

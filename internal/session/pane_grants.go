@@ -1475,7 +1475,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		"previous":          prev.Names(),
 		"previous_explicit": prevExplicit,
 	}
-	if !next.Covers(prev) {
+	if !next.Covers(prev) || next == prev {
 		if warning := d.takenAwayWarning(sess); warning != "" {
 			res["warning"] = warning
 		}

@@ -35,7 +35,7 @@ func (f *fileSaver) run() {
 		f.data = nil
 		f.mu.Unlock()
 		if write == nil {
-			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, false) }
+			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, true) }
 		}
 		err := write(path, data)
 		if err != nil {
@@ -92,6 +92,7 @@ func (f *fileSaver) wait() {
 
 func (d *Daemon) waitSaves() {
 	d.access.file.wait()
+	d.access.allowed.wait()
 	d.dispatch.file.wait()
 	d.conversations.file.wait()
 	d.outbox.file.wait()
@@ -108,7 +109,7 @@ func (d *Daemon) takenAwayWarning(sess *Session) string {
 	if sess == nil || !d.goTracked(func() { state <- sess.persistNow() }) {
 		state <- sess == nil
 	}
-	saved := d.access.file.savedBy(deadline)
+	saved := d.access.file.savedBy(deadline) && d.access.allowed.savedBy(deadline)
 	select {
 	case ok := <-state:
 		saved = saved && ok

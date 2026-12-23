@@ -1885,7 +1885,7 @@ func (s *Session) persist(state *SessionState) error {
 	if s.holdingCheckpoint() {
 		return nil
 	}
-	err := s.writeStateLocked(state)
+	err := s.writeStateLocked(state, false)
 	s.saveHistory(state, false)
 	return err
 }
@@ -1900,16 +1900,16 @@ func (s *Session) persistNow() bool {
 	if state.Name != s.Name() || s.holdingCheckpoint() {
 		return false
 	}
-	if err := s.writeStateLocked(state); err != nil {
+	if err := s.writeStateLocked(state, true); err != nil {
 		LogError("Resurrection save for session %q failed: %v", state.Name, err)
 		return false
 	}
 	return true
 }
 
-func (s *Session) writeStateLocked(state *SessionState) error {
+func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
 	state.SessionID = s.ID
-	if err := SaveSessionForResurrection(state); err != nil {
+	if err := saveSessionState(state, durable); err != nil {
 		return err
 	}
 	s.savedVersion = state.Version

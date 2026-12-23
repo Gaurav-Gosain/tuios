@@ -212,6 +212,10 @@ func CleanResurrectionDir() {
 
 // SaveSessionForResurrection persists the session state to disk.
 func SaveSessionForResurrection(state *SessionState) error {
+	return saveSessionState(state, false)
+}
+
+func saveSessionState(state *SessionState, durable bool) error {
 	if state == nil || state.Name == "" {
 		return nil
 	}
@@ -232,7 +236,7 @@ func SaveSessionForResurrection(state *SessionState) error {
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(path, data, 0o600, false); err != nil {
+	if err := atomicfile.Write(path, data, 0o600, durable); err != nil {
 		return errfmt.Errorf("failed to write resurrection file: %w", err)
 	}
 
