@@ -8,9 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// Only the access writer moves the old snapshot. An older daemon reads just
-// access.json, so a side file alone cannot protect a downgrade after a failed
-// removal. Renaming needs no new file data even when the disk is full.
 func protectRevocations(path string, data []byte, marker string) {
 	var current, old []*accessRecord
 	previous, err := os.ReadFile(path)
@@ -43,8 +40,6 @@ func protectRevocations(path string, data []byte, marker string) {
 	LogError("TUIOS cannot save revoked access. Repair the disk before restarting.")
 }
 
-// The socket directory can remain writable when the state volume is read-only.
-// The marker only denies exact grant IDs. A fresh grant always has a new ID.
 func readRevocations(marker string) (map[string]bool, error) {
 	if marker == "" {
 		return nil, nil

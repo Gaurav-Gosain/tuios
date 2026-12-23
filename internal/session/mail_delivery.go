@@ -28,8 +28,6 @@ type deliveryRecord struct {
 	SentAt  int64  `json:"sent_at"`
 }
 
-// Receipts survive a restart independently of the in-memory inbox. Keep only
-// identifiers, never the message body, attachments or sender's claimed name.
 type deliveryStore struct {
 	mu         sync.Mutex
 	path       string

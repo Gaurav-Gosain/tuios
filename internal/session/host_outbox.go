@@ -522,8 +522,6 @@ func (o *hostOutbox) resume() {
 	}
 }
 
-// Older outboxes have no delivery ID. Derive one from the original entry so
-// that even two reloads of an unchanged file send the same ID.
 func (e outboxEntry) withDeliveryID() outboxEntry {
 	var fields map[string]json.RawMessage
 	if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {

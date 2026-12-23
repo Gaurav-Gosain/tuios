@@ -32,8 +32,6 @@ type daemonLine struct {
 	order          uint64
 }
 
-// The two FIFOs share a limit. Sequence numbers merge them in arrival order.
-// Only run touches the file. A stalled open, write or rotation holds no lock.
 type daemonLogSink struct {
 	mu               sync.Mutex
 	wake             chan struct{}

@@ -18,8 +18,6 @@ import (
 	"golang.org/x/sync/semaphore"
 )
 
-// Each start or stop takes one slot. The upgrade queues for all slots so
-// overlapping starts cannot starve it. Cancellation removes the waiter.
 const paneLifeSlots = 1 << 32
 
 type paneLifetime struct{ slots *semaphore.Weighted }
