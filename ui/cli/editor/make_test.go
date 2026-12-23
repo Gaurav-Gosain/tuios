@@ -81,6 +81,10 @@ func TestMakeMyApp(t *testing.T) {
 		}
 		click(t, h, "Linux")
 		click(t, h, "Save a copy")
+		if has(t, h, "This goes to your friend"); w.last.System != "" && w.last.System != "linux" {
+			t.Fatal("a copy came before the list of what is in it")
+		}
+		click(t, h, "Save this copy")
 		until("shop-linux.zip")
 		if s := string(w.last.Source); strings.Contains(s, "587") || strings.Contains(s, "sales.csv") {
 			t.Fatalf("the copy has private things:\n%s", s)
@@ -88,6 +92,10 @@ func TestMakeMyApp(t *testing.T) {
 		click(t, h, "My own")
 		click(t, h, "Mac")
 		click(t, h, "Save a copy")
+		if has(t, h, "This goes to your friend"); w.last.System != "" && w.last.System != "linux" {
+			t.Fatal("a copy came before the list of what is in it")
+		}
+		click(t, h, "Save this copy")
 		until("shop-mac.zip")
 		has(t, h, "cannot open it")
 		if s := string(w.last.Source); !strings.Contains(s, "587") || strings.Contains(s, "sales.csv") {

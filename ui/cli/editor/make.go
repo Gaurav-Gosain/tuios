@@ -83,8 +83,9 @@ type makeApp struct {
 	saving bool
 	copied map[string]Copied
 
-	at   int
-	acts []func()
+	at     int
+	acts   []func()
+	inside *contents
 }
 
 var systems = []struct{ name, id string }{{"Windows", "windows"}, {"Mac", "mac"}, {"Linux", "linux"}}
@@ -100,7 +101,7 @@ func (e *Editor) make() {
 
 func (m *makeApp) part() string  { return "" }
 func (m *makeApp) title() string { return "Make my app" }
-func (m *makeApp) reload() bool  { return true }
+func (m *makeApp) reload() bool  { m.inside = nil; return true }
 func (m *makeApp) undo() bool    { return false }
 func (m *makeApp) press(*target) {}
 
@@ -112,6 +113,9 @@ func (m *makeApp) close() {
 }
 
 func (m *makeApp) hints() []string {
+	if m.inside != nil {
+		return []string{"Up and down", "to read it all", "Enter", "to save the copy", "Esc", "to go back"}
+	}
 	if m.app == nil {
 		return []string{"Esc", "to go on building"}
 	}
@@ -161,16 +165,12 @@ func (m *makeApp) copyKey() string {
 }
 
 func (m *makeApp) save() {
-	if m.saving {
+	if m.saving || m.inside == nil {
 		return
 	}
 	e, o, key := m.e, m.order(), m.copyKey()
-	src, _, err := share(*e.doc, m.own)
-	if err != nil {
-		e.fail(err)
-		return
-	}
-	o.Source, o.System, m.saving = src, systems[m.system].id, true
+	o.Source, o.System, m.saving = m.inside.src, systems[m.system].id, true
+	m.inside, m.at = nil, -1
 	go func() {
 		c, err := e.opt.Make.Copy(o)
 		e.later(func() {
@@ -207,6 +207,9 @@ func (m *makeApp) change(u unit) {
 
 func (m *makeApp) key(ev ui.Event) {
 	n := max(len(m.acts), 1)
+	if m.lookKey(ev) {
+		return
+	}
 	switch {
 	case ev.Is("esc"):
 		m.e.closeSide()
@@ -231,6 +234,13 @@ func (m *makeApp) view() cell.Rect {
 }
 
 func (m *makeApp) mouse(ev ui.Mouse) {
+	if n := m.inside; n != nil && ev.Action == ui.Wheel {
+		n.top++
+		if ev.Button == ui.WheelUp {
+			n.top -= 2
+		}
+		return
+	}
 	r := m.view()
 	if m.app == nil || !inRect(r, ev.X, ev.Y) {
 		return
@@ -305,6 +315,10 @@ type makeLine struct {
 }
 
 func (m *makeApp) draw() {
+	if m.inside != nil {
+		m.drawInside()
+		return
+	}
 	r := m.e.geo.list
 	room := r.H - 2
 	lines := m.lines(99)
@@ -462,7 +476,7 @@ func (m *makeApp) lines(items int) []makeLine {
 		if wide {
 			label = "  Save a copy  "
 		}
-		m.hitPill(x, y, label, grey, h.ink, m.save)
+		m.hitPill(x, y, label, grey, h.ink, m.look)
 	})
 	if m.app != nil {
 		add(1, func(y int) {

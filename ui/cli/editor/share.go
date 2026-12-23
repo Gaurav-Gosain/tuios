@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,6 +47,9 @@ func share(d edit.Doc, own bool) (src []byte, left int, err error) {
 	if err := forgetFeeds(&d, gone); err != nil {
 		return nil, 0, err
 	}
+	if err := forgetState(&d, stateOf(d.Root()).keys); err != nil {
+		return nil, 0, err
+	}
 	if !own {
 		if err := makeUp(&d); err != nil {
 			return nil, 0, err
@@ -59,11 +61,9 @@ func share(d edit.Doc, own bool) (src []byte, left int, err error) {
 	return src, left, err
 }
 
-var fileName = regexp.MustCompile(`(?i)(^|[\s"'(])(?:(?:~|\.\.?)?(?:/[\w.@%+-]+){2,}/?|~/[\w.@%+-]+|[a-z]:\\[^\s"']+|[\w.@%+-]+\.(?:csv|tsv|xlsx))`)
-
 func withoutFileNames(root *tml.Node) *tml.Node {
 	root = root.Clone()
-	clean := func(s string) string { return fileName.ReplaceAllString(s, "${1}a file") }
+	clean := func(s string) string { return hideFiles(s, func(string) string { return "a file" }) }
 	root.Walk(func(n *tml.Node, _ string) bool {
 		if n.IsText() {
 			n.Text = clean(n.Text)
@@ -161,13 +161,92 @@ func forgetFeeds(d *edit.Doc, keys []string) error {
 	return forgetState(d, extra)
 }
 
+func usedWords(root *tml.Node) map[string]bool {
+	out := map[string]bool{"": true}
+	take := func(s string) {
+		for _, q := range quotedWords.FindAllString(s, -1) {
+			out[unquote(q[1:len(q)-1])] = true
+		}
+	}
+	root.Walk(func(n *tml.Node, _ string) bool {
+		take(n.Text)
+		for _, a := range n.Attrs {
+			switch {
+			case a.Name == "state" || rowsAttr(n) == a.Name:
+			case n.Type == "select" && a.Name == "options":
+				for _, o := range optionsOf(a.Value.Text()) {
+					out[o] = true
+				}
+			default:
+				take(a.Value.Text())
+			}
+		}
+		out[n.AttrString("id")] = true
+		return true
+	})
+	return out
+}
+
+func optionsOf(s string) []string {
+	var list []any
+	if json.Unmarshal([]byte(s), &list) != nil {
+		list = nil
+		for w := range strings.SplitSeq(s, ",") {
+			list = append(list, strings.TrimSpace(w))
+		}
+	}
+	var out []string
+	for _, x := range list {
+		switch v := x.(type) {
+		case string:
+			out = append(out, v)
+		case map[string]any:
+			s, _ := v["value"].(string)
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func madeUpState(raw json.RawMessage, used map[string]bool) json.RawMessage {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return json.RawMessage("null")
+	}
+	var change func(v any) any
+	change = func(v any) any {
+		switch x := v.(type) {
+		case string:
+			if !used[x] {
+				return "Sample"
+			}
+		case float64:
+			return 0
+		case []any:
+			for i := range x {
+				x[i] = change(x[i])
+			}
+		case map[string]any:
+			for k := range x {
+				x[k] = change(x[k])
+			}
+		}
+		return v
+	}
+	b, err := json.Marshal(change(v))
+	if err != nil {
+		return json.RawMessage("null")
+	}
+	return b
+}
+
 func makeUp(d *edit.Doc) error {
-	st := stateOf(d.Root())
+	st, used := stateOf(d.Root()), usedWords(d.Root())
 	for _, k := range st.keys {
 		if list, ok := records(st.vals[k]); ok {
 			st.vals[k] = json.RawMessage(encode(samplesFor(list)))
-		} else if isNumber(st.vals[k]) {
-			st.vals[k] = json.RawMessage("0")
+		} else {
+			st.vals[k] = madeUpState(st.vals[k], used)
 		}
 	}
 	if len(st.keys) > 0 {
@@ -266,7 +345,7 @@ func samplesFor(list []record) []record {
 		for i := range out {
 			out[i].keys = append(out[i].keys, key)
 			v := madeUpValue(number, i, numbers)
-			if i < len(list) && (times || key == "role" || key == "color") {
+			if i < len(list) && (times || (key == "role" || key == "color") && slices.Contains(tml.Roles(), words[i])) {
 				v = jsonText(words[i])
 			}
 			out[i].vals[key] = v

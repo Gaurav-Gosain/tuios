@@ -58,6 +58,56 @@ func TestShareKeepsPrivateThingsHome(t *testing.T) {
 	}
 }
 
+const privateApp = `<tml id="tuios-app" version="1" title="Shop" state='{"owner_ssn":"123-45-6789","customer":"Jane Doe","about":{"boss":"Ann Lee"},"page":"home","secret_note":"payroll.pdf","cups":[{"day":"Mon","v":10,"role":"Manager Bob"}]}'>
+  <col gap="1" pad="1 3">
+    <text>See payroll.pdf and secrets.json and /secret_root and resume.docx, 5 /day</text>
+    <text>{state.customer} {state.about.boss}</text>
+    <text show="{state.page == 'home'}">Welcome</text>
+    <bar h="6" x="day" y="v" data="state.cups"/>
+  </col>
+</tml>`
+
+func TestShareShowsAllThatGoes(t *testing.T) {
+	d, err := edit.Open([]byte(privateApp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []bool{false, true} {
+		src, _, err := share(*d, own)
+		if err != nil {
+			t.Fatal(err)
+		}
+		valid(t, src)
+		s := string(src)
+		for _, secret := range []string{"123-45", "owner_ssn", "secret", "payroll", "resume"} {
+			if strings.Contains(s, secret) {
+				t.Errorf("own %v: the copy has %q:\n%s", own, secret, s)
+			}
+		}
+		for _, mine := range []string{"Jane Doe", "Ann Lee", "Manager Bob"} {
+			if strings.Contains(s, mine) != own {
+				t.Errorf("own %v: %q in the copy: %v\n%s", own, mine, !own, s)
+			}
+		}
+		if !strings.Contains(s, `"page": "home"`) || !strings.Contains(s, "5 /day") {
+			t.Errorf("the copy lost its page:\n%s", s)
+		}
+		lines, err := insideOf(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := strings.Join(lines, "\n")
+		for _, want := range []string{"Shop", "Welcome", "See a file and a file", "home"} {
+			if !strings.Contains(all, want) {
+				t.Errorf("own %v: the list has no %q:\n%s", own, want, all)
+			}
+		}
+		if own && (!strings.Contains(all, "Jane Doe") || !strings.Contains(all, "Mon, 10, Manager Bob")) {
+			t.Errorf("the list hides her words:\n%s", all)
+		}
+	}
+}
+
 func FuzzShare(f *testing.F) {
 	f.Add([]byte(secretApp))
 	f.Add([]byte(lostApp))
