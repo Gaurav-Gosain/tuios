@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/linediff"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Engine computes a worktree's diff in this process. git lists the changed
@@ -166,7 +167,7 @@ func (e *Engine) build(ctx context.Context, opt Options, lim Limits) (*Diff, err
 			order = append(order, i)
 		}
 	}
-	slices.SortFunc(order, func(a, b int) int { return strings.Compare(changes[a].path, changes[b].path) })
+	sortx.SortFunc(order, func(a, b int) int { return strings.Compare(changes[a].path, changes[b].path) })
 	if err := e.promoteCountsOnly(ctx, work, top, changes, sides, order, lim, left); err != nil {
 		return nil, err
 	}

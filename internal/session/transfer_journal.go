@@ -287,7 +287,7 @@ func (m *transferManager) load() {
 		LogBasic("Transfer %s is back from the journal as %s: %s to %s", j.id, j.state, j.src, j.dst)
 	}
 	m.mu.Lock()
-	slices.SortStableFunc(m.order, func(a, b string) int {
+	sortx.SortStableFunc(m.order, func(a, b string) int {
 		return m.jobs[a].created.Compare(m.jobs[b].created)
 	})
 	m.pruneLocked()

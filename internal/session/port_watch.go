@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -372,7 +373,7 @@ func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, 
 	p.known = now
 	pub := w.publish
 	w.mu.Unlock()
-	slices.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
+	sortx.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
 	if pub != nil {
 		for _, ev := range out {
 			pub(ev)
@@ -533,6 +534,6 @@ func (d *Daemon) verbPanePorts(_ *connState, params json.RawMessage) (any, *verb
 			rows = append(rows, row{Port: port, Addr: o.addr, Comm: o.comm})
 		}
 	}
-	slices.SortFunc(rows, func(a, b row) int { return a.Port - b.Port })
+	sortx.SortFunc(rows, func(a, b row) int { return a.Port - b.Port })
 	return map[string]any{"pane": p.Pane, "ports": rows}, nil
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
@@ -70,7 +71,7 @@ func (m *OS) searchSettings(cats []settingsCategory, query string) []settingsHit
 			hits = append(hits, hit)
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b settingsHit) int {
+	sortx.SortStableFunc(hits, func(a, b settingsHit) int {
 		if a.field != b.field {
 			return int(a.field) - int(b.field)
 		}

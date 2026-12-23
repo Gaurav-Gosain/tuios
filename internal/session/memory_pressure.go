@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -76,7 +77,7 @@ func memoryMessage(rows []usageRow, labels map[string]string) string {
 
 func memoryPaneSummary(rows []usageRow, labels map[string]string) string {
 	top := slices.Clone(rows)
-	slices.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
+	sortx.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
 	var panes []string
 	for _, r := range top {
 		if r.RSS <= 0 || len(panes) == 3 {

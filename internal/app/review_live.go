@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const reviewLiveGap = 150 * time.Millisecond
@@ -400,7 +401,7 @@ func reviewTrackedDirs(root string, have []string) []string {
 			rel = append(rel, p)
 		}
 	}
-	slices.SortStableFunc(rel, func(a, b string) int { return strings.Count(a, "/") - strings.Count(b, "/") })
+	sortx.SortStableFunc(rel, func(a, b string) int { return strings.Count(a, "/") - strings.Count(b, "/") })
 	var dirs []string
 	for _, p := range rel {
 		if len(have)+len(dirs) >= reviewLiveDirs {

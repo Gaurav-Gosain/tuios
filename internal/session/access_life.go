@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (d *Daemon) windowOf(window string) (WindowState, bool) {
@@ -41,7 +42,7 @@ func (d *Daemon) offeredAgents(r *accessRecord) []daemonclient.AccessPrompt {
 		}
 		out = append(out, a)
 	}
-	slices.SortFunc(out, func(a, b daemonclient.AccessPrompt) int { return cmp.Compare(a.Window, b.Window) })
+	sortx.SortFunc(out, func(a, b daemonclient.AccessPrompt) int { return cmp.Compare(a.Window, b.Window) })
 	return out
 }
 

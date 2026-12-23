@@ -2,7 +2,7 @@ package session
 
 import (
 	"cmp"
-	"slices"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type tableProc struct {
@@ -30,7 +30,7 @@ func newProcTable(rows []tableProc) procTable {
 		}
 	}
 	for ppid, kids := range t.children {
-		slices.SortFunc(kids, func(a, b int) int {
+		sortx.SortFunc(kids, func(a, b int) int {
 			if c := cmp.Compare(t.procs[b].created, t.procs[a].created); c != 0 {
 				return c
 			}

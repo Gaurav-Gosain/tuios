@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const hostAttentionMaxItems = 256
@@ -277,7 +278,7 @@ func (a *attentionStore) hostIDsLocked(host string) []string {
 			ids = append(ids, id)
 		}
 	}
-	slices.SortFunc(ids, func(x, y string) int {
+	sortx.SortFunc(ids, func(x, y string) int {
 		return cmp.Compare(a.hostItems[x].Seq, a.hostItems[y].Seq)
 	})
 	return ids

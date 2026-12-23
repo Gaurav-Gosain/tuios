@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // AccessAsk is what the access dialog shows. See daemonclient.AccessAsk.
@@ -818,7 +819,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 			}
 		}
 	}
-	slices.SortStableFunc(out, func(a, b AccessEntry) int {
+	sortx.SortStableFunc(out, func(a, b AccessEntry) int {
 		return cmp.Or(cmp.Compare(accessStateRank(a.State), accessStateRank(b.State)), cmp.Compare(b.Since, a.Since))
 	})
 	return out

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"slices"
 	"strconv"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -496,7 +496,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 			rects = append(rects, r)
 		}
 	}
-	slices.SortFunc(rects, func(a, b sixelRect) int {
+	sortx.ShortStableFunc(rects, func(a, b sixelRect) int {
 		if a.y != b.y {
 			return a.y - b.y
 		}
@@ -549,12 +549,22 @@ func blankCellKeepGround(c *uv.Cell) {
 }
 
 func sixelRects(id uint32, hits []sixelHit, native bool, hostRows int) []sixelRect {
-	slices.SortFunc(hits, func(a, b sixelHit) int {
-		if a.y != b.y {
-			return a.y - b.y
+	sorted := true
+	for i := 1; i < len(hits); i++ {
+		a, b := hits[i-1], hits[i]
+		if a.y > b.y || (a.y == b.y && a.x > b.x) {
+			sorted = false
+			break
 		}
-		return a.x - b.x
-	})
+	}
+	if !sorted {
+		sortx.SortFunc(hits, func(a, b sixelHit) int {
+			if a.y != b.y {
+				return a.y - b.y
+			}
+			return a.x - b.x
+		})
+	}
 	type run struct{ x0, x1, y0, y1, r0, c0 int }
 	var done []run
 	open := map[[2]int]*run{}

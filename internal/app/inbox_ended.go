@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/cellstr"
 )
 
@@ -37,7 +38,7 @@ func foldEnded(rows []ckRow) []ckRow {
 			r.batch = nil
 			continue
 		}
-		slices.SortFunc(r.batch, func(a, b session.AttentionItem) int { return strings.Compare(inboxWho(a), inboxWho(b)) })
+		sortx.SortFunc(r.batch, func(a, b session.AttentionItem) int { return strings.Compare(inboxWho(a), inboxWho(b)) })
 		r.kind, r.agent, r.key = ckRowItem, -1, "b:"+r.batch[0].Batch
 	}
 	return out

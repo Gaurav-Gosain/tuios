@@ -867,7 +867,7 @@ func (a *attentionStore) sortedIDsLocked() []string {
 	for id := range a.items {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, func(x, y string) int {
+	sortx.SortFunc(ids, func(x, y string) int {
 		return cmp.Compare(a.items[x].Seq, a.items[y].Seq)
 	})
 	return ids

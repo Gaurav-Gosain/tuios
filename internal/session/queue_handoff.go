@@ -2,7 +2,7 @@ package session
 
 import (
 	"cmp"
-	"slices"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"time"
 )
 
@@ -136,8 +136,8 @@ func (q *agentQueues) handoffState() handoffQueue {
 	for window, st := range stamps {
 		out.Typed = append(out.Typed, handoffQueueTyped{Window: window, Session: st.session, At: st.at})
 	}
-	slices.SortFunc(out.Panes, func(a, b handoffQueuePane) int { return cmp.Compare(a.Window, b.Window) })
-	slices.SortFunc(out.Typed, func(a, b handoffQueueTyped) int { return cmp.Compare(a.Window, b.Window) })
+	sortx.SortFunc(out.Panes, func(a, b handoffQueuePane) int { return cmp.Compare(a.Window, b.Window) })
+	sortx.SortFunc(out.Typed, func(a, b handoffQueueTyped) int { return cmp.Compare(a.Window, b.Window) })
 	return out
 }
 

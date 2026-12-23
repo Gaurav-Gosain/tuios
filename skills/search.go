@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 	"sync"
@@ -169,7 +170,7 @@ func Search(query string, n int) []Section {
 			hits = append(hits, hit{i, found, score})
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int {
+	sortx.SortStableFunc(hits, func(a, b hit) int {
 		if a.found != b.found {
 			return b.found - a.found
 		}

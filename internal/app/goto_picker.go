@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -570,7 +571,7 @@ func (m *OS) gotoFiltered() []gotoRow {
 		}
 		kept = append(kept, scored{row: r, rank: m.gotoRank(r, i), score: score})
 	}
-	slices.SortStableFunc(kept, func(a, b scored) int {
+	sortx.SortStableFunc(kept, func(a, b scored) int {
 		if a.score != b.score {
 			return b.score - a.score
 		}

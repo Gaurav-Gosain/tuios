@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -1632,7 +1633,7 @@ func (m *OS) ckFanNote(host string, wt ckWorktree) string {
 			names = append(names, w.name)
 		}
 	}
-	slices.SortFunc(names, ckFanOrder)
+	sortx.SortFunc(names, ckFanOrder)
 	if i := slices.Index(names, wt.pick); i >= 0 {
 		return "judge says " + ckLetter(i)
 	}

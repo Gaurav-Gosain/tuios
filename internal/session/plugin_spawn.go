@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type spawnHookFunc = func(plan herdrplugin.SpawnPlan) (herdrplugin.SpawnChange, bool)
@@ -35,7 +36,7 @@ func (h *pluginHost) spawnHook(plan herdrplugin.SpawnPlan) (herdrplugin.SpawnCha
 	if len(hooks) == 0 {
 		return herdrplugin.SpawnChange{}, false
 	}
-	slices.SortFunc(hooks, func(a, b herdrplugin.Entry) int { return strings.Compare(a.Plugin.PluginID, b.Plugin.PluginID) })
+	sortx.SortFunc(hooks, func(a, b herdrplugin.Entry) int { return strings.Compare(a.Plugin.PluginID, b.Plugin.PluginID) })
 	ctx, cancel := context.WithTimeout(context.Background(), herdrplugin.SpawnLimit)
 	defer cancel()
 	dirs := h.pluginDirs()

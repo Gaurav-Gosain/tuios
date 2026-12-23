@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type limit struct {
@@ -32,7 +32,7 @@ func codex(home string) []Reading {
 			logs = append(logs, rollout{path, info.ModTime()})
 		}
 	}
-	slices.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
+	sortx.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
 	best := Reading{Harness: "codex"}
 	for _, log := range logs[:min(32, len(logs))] {
 		if log.modified.Before(best.At) {

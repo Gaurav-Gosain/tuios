@@ -15,11 +15,11 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/adrg/xdg"
 )
 
@@ -183,7 +183,7 @@ func prune(dir string) {
 			files = append(files, aged{e.Name(), info.ModTime()})
 		}
 	}
-	slices.SortFunc(files, func(a, b aged) int { return b.at.Compare(a.at) })
+	sortx.SortFunc(files, func(a, b aged) int { return b.at.Compare(a.at) })
 	for _, f := range files[min(Max, len(files)):] {
 		_ = os.Remove(filepath.Join(dir, f.name))
 	}

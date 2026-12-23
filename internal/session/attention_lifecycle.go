@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"time"
 )
@@ -60,7 +61,7 @@ func (a *attentionStore) snoozedIDsLocked() []string {
 	for id := range a.snoozed {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, func(x, y string) int {
+	sortx.SortFunc(ids, func(x, y string) int {
 		sx, sy := a.snoozed[x].Seq, a.snoozed[y].Seq
 		switch {
 		case sx < sy:

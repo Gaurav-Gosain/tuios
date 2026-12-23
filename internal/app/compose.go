@@ -9,6 +9,7 @@ import (
 	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type frameCanvas struct {
@@ -385,7 +386,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		}
 		ordered = append(ordered, entry)
 	}
-	slices.SortStableFunc(ordered, func(a, b composedLayer) int {
+	sortx.ShortStableFunc(ordered, func(a, b composedLayer) int {
 		return layerZ(a.layer) - layerZ(b.layer)
 	})
 
