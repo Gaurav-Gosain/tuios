@@ -2090,6 +2090,7 @@ TestVerbNewSessionGivesItsPaneTheCallersTerm 0.2
 TestVerbOnAQueryThatMatchesNothing 0.7
 TestVerbsTakeAHostQualifiedTarget 2.6
 TestViewersOverTheRailAndTheLeader 1.4
+TestWaitConditionsReadOnlyTheirScreen 0.5
 TestWaitForWindowOutputNewIgnoresOldOutput 2.7
 TestWaitsFailWithTheirAssertionAndLastState 0.1
 TestWebAllowHostLetsAProxyNameIn 19.7

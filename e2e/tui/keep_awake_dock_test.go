@@ -23,7 +23,10 @@ const (
 )
 
 func awakeCup(term *tuitest.Terminal) (col, row int, lit, ok bool) {
-	s := term.Screen()
+	return cupIn(term.Screen())
+}
+
+func cupIn(s tuitest.Screen) (col, row int, lit, ok bool) {
 	cols, rows := s.Size()
 	row = rows - 1
 	for x := range cols {
@@ -50,7 +53,7 @@ func hoverCup(t *testing.T, term *tuitest.Terminal, what, want string) {
 			}
 		} else {
 			mouseHover(t, term, 0, 0)
-			_ = term.WaitFor(func(tuitest.Screen) bool { _, _, _, ok := awakeCup(term); return ok }, time.Second)
+			_ = term.WaitFor(func(s tuitest.Screen) bool { _, _, _, ok := cupIn(s); return ok }, time.Second)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%s: no %q\n%s", what, want, term.Snapshot())
