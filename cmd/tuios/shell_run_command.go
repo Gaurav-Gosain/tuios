@@ -58,7 +58,7 @@ func runInPane(sessionName, windowTarget string, args []string, timeout, lines i
 		return reportVerbError(t.explain("run", err), jsonOutput)
 	}
 	if jsonOutput {
-		return printVerbResultOn(t, raw, jsonOutput)
+		return printRunJSON(t.result(raw))
 	}
 	return printRunResult(os.Stdout, os.Stderr, raw)
 }
@@ -89,6 +89,22 @@ func plainShellRune(r rune) bool {
 	return strings.ContainsRune("-_./:=+,@%^", r)
 }
 
+const noExitStatus = "the shell reported no exit status for this command"
+
+func printRunJSON(raw json.RawMessage) error {
+	var fields map[string]any
+	if err := jsonx.Unmarshal(raw, &fields); err != nil {
+		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	if _, ok := fields["exit_code"]; ok {
+		return printVerbResult(raw, true)
+	}
+	delete(fields, "type")
+	fields["success"], fields["error"] = false, noExitStatus
+	outputJSON(fields)
+	return &statusError{code: 1}
+}
+
 func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
 	var res runResult
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
@@ -101,7 +117,7 @@ func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
 		fmt.Fprintln(errs, "tuios: the output was cut. The lines above are its end")
 	}
 	if res.ExitCode == nil {
-		fmt.Fprintln(errs, "tuios: the shell reported no exit status for this command")
+		fmt.Fprintln(errs, "tuios: "+noExitStatus)
 		return &statusError{code: 1}
 	}
 	if *res.ExitCode != 0 {

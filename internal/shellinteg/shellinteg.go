@@ -4,8 +4,8 @@
 //
 // The marks are what tuios run, wait-for command-finished, capture-pane
 // --last-command, the scrollback browser and the reflow of an open prompt all
-// read. A shell sends none of them on its own, and fish 4 and nushell send
-// them by themselves, so only bash and zsh are set up here:
+// read. bash and zsh send none of them on their own. fish 4 and nushell send
+// them by themselves:
 //
 //   - zsh starts with ZDOTDIR naming a folder of tuios's. Its .zshenv puts
 //     ZDOTDIR back, reads the user's .zshenv, and loads the marks. zsh then
@@ -17,6 +17,12 @@
 //     ~/.bashrc, so --rcfile changes nothing else about the startup.
 //     BASH_ENV, ENV and HISTFILE stay as they are. With [shell] login on,
 //     the file reads the login files in place of ~/.bashrc (see Login).
+//   - fish starts with -C, which reads a file of tuios's after config.fish.
+//     It sends the C and D marks again with a key (see below).
+//
+// The C and D marks carry a random key that the shell makes when it starts.
+// The daemon uses it to tell a mark of the shell from a mark in the text that
+// a command prints.
 //
 // Each script looks at what the user's own setup sends first and sends only
 // the marks it does not, so a prompt that marks itself is not marked twice.
@@ -81,6 +87,7 @@ func loadScripts() ([]file, string) {
 		scriptList = []file{
 			{"bash/tuios.bash", unpacked["scripts/tuios.bash"]},
 			{"bash/warm.bash", unpacked["scripts/warm.bash"]},
+			{"fish/marks.fish", unpacked["scripts/marks.fish"]},
 			{"fish/warm.fish", unpacked["scripts/warm.fish"]},
 			{"zsh/.zshenv", unpacked["scripts/zshenv.zsh"]},
 			{"zsh/warm.zsh", unpacked["scripts/warm.zsh"]},
@@ -126,7 +133,7 @@ func MarksItself(path string) bool {
 // package does not set up, or when the files cannot be written, and the shell
 // then starts as it is. env is not changed.
 func Setup(shell string, env []string) (args, out []string, ok bool) {
-	kind := Shell(shell)
+	kind := WarmKind(shell)
 	if kind == "" {
 		return nil, nil, false
 	}
@@ -137,6 +144,8 @@ func Setup(shell string, env []string) (args, out []string, ok bool) {
 	switch kind {
 	case "bash":
 		return []string{"--rcfile", filepath.Join(dir, "bash", "tuios.bash")}, slices.Clone(env), true
+	case "fish":
+		return []string{"-C", "source " + fishWord(filepath.Join(dir, "fish", "marks.fish"))}, slices.Clone(env), true
 	case "zsh":
 		out = make([]string, 0, len(env)+2)
 		for _, kv := range env {

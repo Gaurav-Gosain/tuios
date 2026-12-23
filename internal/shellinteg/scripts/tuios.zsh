@@ -8,7 +8,7 @@
 
 [[ -o interactive ]] || 'builtin' 'return' 0
 (( ${+_tuios_marks} )) && 'builtin' 'return' 0
-'builtin' 'typeset' -g _tuios_marks=
+'builtin' 'typeset' -g _tuios_marks= _tuios_key=
 
 _tuios_init() {
     'builtin' 'emulate' -L zsh -o no_aliases
@@ -25,6 +25,7 @@ _tuios_init() {
         [[ $text == *"133;$m"* ]] || _tuios_marks+=$m
     done
     [[ -n $_tuios_marks ]] || 'builtin' 'return' 0
+    [[ $_tuios_marks == *C*D* ]] && _tuios_new_key
     [[ $_tuios_marks == *C* ]] && preexec_functions+=(_tuios_preexec)
     precmd_functions+=(_tuios_precmd)
     # This prompt's hooks were fixed before _tuios_precmd joined them, so it
@@ -37,6 +38,18 @@ _tuios_init() {
         'builtin' 'typeset' -gi _tuios_first_line=1
         add-zle-hook-widget line-init _tuios_line_init 2>/dev/null
     fi
+}
+
+# _tuios_new_key makes the random key that goes in the C and D marks. Text
+# that a command prints cannot hold it, so tuios run does not take a mark in
+# that text for the end of the command.
+_tuios_new_key() {
+    'builtin' 'emulate' -L zsh -o no_aliases
+    'builtin' 'local' LC_ALL=C k=
+    [[ -r /dev/urandom ]] && IFS= 'builtin' 'read' -rk 128 -u 0 k </dev/urandom
+    k=${k//[^a-zA-Z0-9]/}
+    (( ${#k} >= 16 )) && _tuios_key=";tuios=${k[1,32]}"
+    'builtin' 'return' 0
 }
 
 _tuios_line_init() {
@@ -53,7 +66,7 @@ _tuios_precmd() {
     'builtin' 'local' st=$? pct=0
     [[ -o prompt_percent ]] && pct=1
     'builtin' 'emulate' -L zsh -o no_aliases
-    [[ $_tuios_marks == *D* ]] && 'builtin' 'print' -rn -- $'\e]133;D;'"$st"$'\a'
+    [[ $_tuios_marks == *D* ]] && 'builtin' 'print' -rn -- $'\e]133;D;'"$st$_tuios_key"$'\a'
     [[ $_tuios_marks == *A* ]] && 'builtin' 'print' -rn -- $'\e]133;A\a'
     if [[ $_tuios_marks == *B* && $pct == 1 && $PS1 != *'133;B'* ]]; then
         PS1+=$'%{\e]133;B\a%}'
@@ -65,7 +78,7 @@ _tuios_precmd() {
 }
 
 _tuios_preexec() {
-    'builtin' 'print' -rn -- $'\e]133;C\a'
+    'builtin' 'print' -rn -- $'\e]133;C'"$_tuios_key"$'\a'
 }
 
 precmd_functions+=(_tuios_init)

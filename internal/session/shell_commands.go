@@ -43,6 +43,7 @@ const (
 type shellTrack struct {
 	mu sync.Mutex
 	shellRecord
+	dropped *vt.SemanticMarker
 }
 
 type shellRecord struct {
@@ -66,6 +67,8 @@ type shellRecord struct {
 	ExpectingLine int
 	PromptOnly    bool
 
+	Key           string
+	Keyed         bool
 	PromptTop     int
 	StartedPrompt int
 	StartedCwd    string
@@ -205,6 +208,48 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 	return out
 }
 
+func (t *shellTrack) genuine(m vt.SemanticMarker, claimed bool) (genuine, drop bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.Key == "" && t.Phase != shellRunning {
+		t.Key = m.Key
+	}
+	genuine = m.Key != "" && m.Key == t.Key
+	switch {
+	case genuine:
+		t.dropped = nil
+		if m.Type == vt.MarkerCommandExecuted {
+			if claimed && t.Phase == shellRunning && !t.Keyed && m.AbsLine != t.StartedLine {
+				t.Phase = shellPrompt
+			}
+			t.Keyed = true
+		}
+	case claimed && t.Keyed && t.Phase == shellRunning:
+		if m.Type == vt.MarkerPromptStart || m.Type == vt.MarkerCommandStart {
+			t.dropped = &m
+		}
+		return false, true
+	case m.Type == vt.MarkerCommandExecuted && t.Phase != shellRunning:
+		t.Keyed = false
+	}
+	return genuine, false
+}
+
+func (t *shellTrack) takeDropped() *vt.SemanticMarker {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m := t.dropped
+	t.dropped = nil
+	return m
+}
+
+func (p *PTY) endRun() {
+	p.runClaim.Store(false)
+	if m := p.shell.takeDropped(); m != nil && shellAtPrompt(p) {
+		p.noteShellMark(*m)
+	}
+}
+
 func (t *shellTrack) running() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -301,7 +346,9 @@ func (p *PTY) ShellFacts() ShellFacts {
 }
 
 func (p *PTY) noteShellMark(m vt.SemanticMarker) {
-	if m.Type == vt.MarkerCommandFinished && foregroundIsGroup && p.runClaim.Load() && !shellAtPrompt(p) {
+	claimed := p.runClaim.Load()
+	genuine, drop := p.shell.genuine(m, claimed)
+	if drop || !genuine && m.Type == vt.MarkerCommandFinished && foregroundIsGroup && claimed && !shellAtPrompt(p) {
 		return
 	}
 	mc := markContext{cwd: p.place.announcedCwd()}
@@ -362,12 +409,19 @@ func LastCommandText(term vt.Terminal, unwrap bool) (output string, truncated, o
 func lastFinishedCommand(marks []vt.SemanticMarker) (c, d vt.SemanticMarker, ok bool) {
 	var pendingD *vt.SemanticMarker
 	for i := len(marks) - 1; i >= 0; i-- {
+		keyed := pendingD != nil && pendingD.Key != ""
 		switch marks[i].Type {
 		case vt.MarkerCommandFinished:
-			pendingD = &marks[i]
+			if !keyed {
+				pendingD = &marks[i]
+			}
 		case vt.MarkerCommandExecuted:
-			if pendingD != nil {
+			switch {
+			case pendingD == nil:
+			case marks[i].Key == pendingD.Key:
 				return marks[i], *pendingD, true
+			case !keyed:
+				pendingD = nil
 			}
 		}
 	}

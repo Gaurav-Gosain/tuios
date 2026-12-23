@@ -45,6 +45,10 @@ type SemanticMarker struct {
 	// At is when the mark was recorded, in unix milliseconds. Add stamps it
 	// when it is zero. It is what the time marks view shows.
 	At int64
+	// Key is the tuios= option of the mark, or empty. The shell integration
+	// of tuios puts a random key of the shell there, so a reader can tell a
+	// mark of the shell from one that a command printed.
+	Key string
 }
 
 // SemanticMarkerList is a thread-safe, bounded list of semantic markers.
@@ -86,7 +90,10 @@ func (l *SemanticMarkerList) setMarkersLocked(markers []SemanticMarker) {
 	l.nonEmpty.Store(len(markers) > 0)
 }
 
-// Add appends a marker to the list, discarding the oldest if at capacity.
+// Add appends a marker to the list, discarding the oldest if at capacity. Two
+// marks of one type at one place, one with a Key and one without, are one
+// mark: fish sends its own marks beside those of tuios. The one with the Key
+// stays.
 func (l *SemanticMarkerList) Add(m SemanticMarker) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -99,12 +106,25 @@ func (l *SemanticMarkerList) Add(m SemanticMarker) {
 	if m.At == 0 {
 		m.At = time.Now().UnixMilli()
 	}
+	if n := len(markers); n > 0 && sameMark(markers[n-1], m) {
+		if m.Key != "" {
+			if m.CapturedText == "" {
+				m.CapturedText = markers[n-1].CapturedText
+			}
+			markers[n-1] = m
+		}
+		return
+	}
 	if len(markers) == 0 {
 		l.sorted = true
 	} else if l.sorted && m.AbsLine < markers[len(markers)-1].AbsLine {
 		l.sorted = false
 	}
 	l.setMarkersLocked(append(markers, m))
+}
+
+func sameMark(a, b SemanticMarker) bool {
+	return a.Type == b.Type && a.AbsLine == b.AbsLine && a.Col == b.Col && (a.Key == "") != (b.Key == "")
 }
 
 // Markers returns a copy of the OSC 133 markers, without the agent time marks.

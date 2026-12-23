@@ -640,6 +640,7 @@ func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
 		AbsLine:  absLine,
 		Col:      curX,
 		ExitCode: cmd.exitCode,
+		Key:      cmd.key,
 	}
 	if cmd.mark == MarkerCommandExecuted {
 		marker.CapturedText = captureCommandText(t.semanticMarkers, ghosttyMarkReader{t}, absLine)

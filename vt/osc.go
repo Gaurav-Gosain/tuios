@@ -178,6 +178,7 @@ func (e *Emulator) handleSemanticZone(data []byte) {
 		AbsLine:  e.ScrollbackLen() + curY,
 		Col:      curX,
 		ExitCode: cmd.exitCode,
+		Key:      cmd.key,
 	}
 	if e.semanticMarkers != nil {
 		if cmd.mark == MarkerCommandExecuted {

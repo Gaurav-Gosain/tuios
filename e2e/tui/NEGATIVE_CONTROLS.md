@@ -23645,6 +23645,12 @@ Repeat from `e2e/tui`:
 prompt in an attached client. The lead answers that prompt with the command it
 got, and is refused on the next one. The unit tests are in
 `internal/session/hand_prompt_test.go` and hold one row of the threat list each.
+## Marks that a command prints
+
+`TestRunIgnoresMarksThatTheCommandPrints` runs commands in bash, zsh and fish
+that print the end mark of a command, or a whole mark cycle, and then fail with
+status 3. `run` reports 3 and keeps the first line of the output. An `exec` of
+a new shell reports no success.
 
 Run on 2026-12-23 on Linux, real backend:
 
@@ -23884,3 +23890,7 @@ that time. The card waits, and it then carries the project:
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The New task sheet does not wait for the project | the `projectIn` case in `tcFile` cut | "waiting for the sheet waits for the project" | **caught** |
+| The binary before this change | the marks carry no key | each shell: "exits 0, want 3" after a printed end mark, and "exits 1, want 3" with "lost its first line" after a printed cycle | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestRunIgnoresMarks' .`.

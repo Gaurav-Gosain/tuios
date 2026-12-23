@@ -277,7 +277,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	if !pty.runClaim.CompareAndSwap(false, true) {
 		return nil, verbErrCmd(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.")
 	}
-	defer pty.runClaim.Store(false)
+	defer pty.endRun()
 	if verr := d.recheckTyping(cs, "run", sess, w.ID); verr != nil {
 		return nil, verr
 	}

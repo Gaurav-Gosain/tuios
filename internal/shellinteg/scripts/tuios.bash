@@ -80,10 +80,22 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
             __tuios_marks=
             return 0
         fi
+        # A random key goes in the C and D marks. Text that a command prints
+        # cannot hold it, so tuios run does not take a mark in that text for
+        # the end of the command.
+        __tuios_key=
+        if [[ $__tuios_marks == *C*D* && -r /dev/urandom ]]; then
+            builtin local LC_ALL=C key=
+            IFS= builtin read -rN 128 key </dev/urandom
+            key=${key//[^a-zA-Z0-9]/}
+            if ((${#key} >= 16)); then
+                __tuios_key=";tuios=${key:0:32}"
+            fi
+        fi
         if [[ $__tuios_marks == *C* ]]; then
             # bash prints PS0 after it reads a command line and before the
             # command runs, and prints nothing for an empty line.
-            PS0+='\e]133;C\a'
+            PS0+='\e]133;C'"${__tuios_key-}"'\a'
         fi
         if ((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1))); then
             # bash 5.1 runs each element of a PROMPT_COMMAND array with the
@@ -132,7 +144,7 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
             status=$__tuios_status
         fi
         if [[ $marks == *D* ]]; then
-            builtin printf '\e]133;D;%s\a' "$status"
+            builtin printf '\e]133;D;%s\a' "$status${__tuios_key-}"
         fi
         if [[ $marks == *A* ]]; then
             builtin printf '\e]133;A;redraw=last\a'
@@ -141,7 +153,7 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
             PS1+='\[\e]133;B\a\]'
         fi
         if [[ $marks == *C* && ${PS0-} != *'133;C'* ]]; then
-            PS0+='\e]133;C\a'
+            PS0+='\e]133;C'"${__tuios_key-}"'\a'
         fi
         return 0
     }
