@@ -135,6 +135,12 @@ func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bo
 		}
 		field := ui.TextAreaBase(c.Key("msg"), d).Label(hint).Placeholder(hint).PlaceholderColor(s.Text3).Padding(13, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
 			TextColor(s.Text).Lines(1, 6).Autocorrect(true).Grow(1).Basis(0)
+		if r.Kind == routeTalk {
+			if t := a.talks[r.key()]; t != nil && t.reading.focus {
+				t.reading.focus = false
+				field.Focus()
+			}
+		}
 		if m == nil {
 			field.ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {

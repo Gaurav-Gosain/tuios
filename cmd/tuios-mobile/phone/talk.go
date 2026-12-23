@@ -15,11 +15,13 @@ import (
 )
 
 type talk struct {
-	r     Route
-	conv  appui.Conversation
-	list  ui.ListState
-	open  map[string]bool
-	queue queueState
+	r       Route
+	conv    appui.Conversation
+	list    ui.ListState
+	open    map[string]bool
+	queue   queueState
+	reading readingState
+	rail    messageRail
 
 	busy, tried, again bool
 	mark               uint64
@@ -95,7 +97,7 @@ func (a *App) followTalk(c *ui.Context, r Route, t *talk, m *Machine, ag *dc.Age
 		return
 	}
 	first, last := t.list.Visible()
-	if waited && last >= first && first <= talkNearTop && t.conv.Older() != "" {
+	if waited && t.conv.Older() != "" && (t.rail.older || last >= first && first <= talkNearTop) {
 		a.readTalk(r, t, "", t.conv.Older())
 	}
 }
@@ -109,6 +111,8 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 			if err != nil {
 				if why := whyNoTalk(r, err); why != nil {
 					t.conv.Clear()
+					t.rail = messageRail{}
+					t.reading = readingState{}
 					t.why, t.failed = why, ""
 					return
 				}
@@ -116,11 +120,19 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 				return
 			}
 			t.why, t.failed = nil, ""
+			if p.Reset {
+				t.rail = messageRail{}
+				t.reading = readingState{}
+			}
+			t.rail.rows = nil
 			if before != "" {
+				t.rail.older = false
 				t.conv.TakeOlder(p)
 				return
 			}
-			t.conv.Take(p)
+			if t.conv.Take(p) > 0 && t.list.AtEnd() {
+				t.rail.current = ""
+			}
 			t.again = after != "" && p.More && len(p.Entries) > 0
 		}
 		a.redraw()
@@ -222,7 +234,8 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if it != nil {
 		row.Since = it.Since
 	}
-	a.talkHeader(c, s, r, row, alone)
+	t.reading.update(t.list.AtEnd())
+	a.talkHeader(c, s, r, row, alone, &t.reading)
 	_, _, bottom, _ := c.SafeArea()
 	typing := bottom >= keyboardAtLeast
 	up := m != nil && m.Up()
@@ -244,7 +257,9 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			a.talkRefusedAs(c, s, r, t, whyNot{title: "The conversation did not load.", body: "The app tries again."}, true)
 		default:
 			ui.Row(c).Fill().Center().Gap(10).Children(func() {
-				ui.Spinner(c).Size(16, 16)
+				if !c.Preferences().ReduceMotion {
+					ui.Spinner(c).Size(16, 16)
+				}
 				s.Txt(c, "Loading the conversation", s.Type.RowLine, s.Text2)
 			})
 		}
@@ -260,12 +275,20 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		return
 	}
 	a.column(c.Key("compose"), func() {
-		a.unsentRows(c, s, r)
-		if ag != nil && ag.Harness != "" && up {
-			a.loadQueue(r, &t.queue)
-			a.queuedRows(c, s, r, &t.queue, waitsForAnswer(it))
+		if t.reading.compact {
+			a.readingBar(c, s, t)
+			return
 		}
-		a.composer(c, s, r, ag, a.answerable(row), func() { t.list.ScrollToEnd() })
+		box := ui.Column(c.Key("expanded")).Shrink(0)
+		t.reading.height = box.LayoutBounds().H
+		box.Children(func() {
+			a.unsentRows(c, s, r)
+			if ag != nil && ag.Harness != "" && up {
+				a.loadQueue(r, &t.queue)
+				a.queuedRows(c, s, r, &t.queue, waitsForAnswer(it))
+			}
+			a.composer(c, s, r, ag, a.answerable(row), t.latest)
+		})
 	})
 }
 
@@ -282,7 +305,7 @@ func (a *App) talkNote(c *ui.Context, s *Style, words string) {
 	})
 }
 
-func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool) {
+func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, reading *readingState) {
 	words, dot := "Closed", (*ui.Color)(nil)
 	if row.Agent != nil {
 		g := appui.GroupOf(*row.Agent, row.Item)
@@ -295,7 +318,11 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool) 
 	if a.lay.Regions > 1 {
 		ring = s.Pane
 	}
-	ui.Row(c.Key("talk-header")).Padding(8, 12, 8, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+	pad := float32(headerPad)
+	if reading.compact {
+		pad = readingPad
+	}
+	ui.Row(c.Key("talk-header")).ObserveInput(reading.tap).Padding(pad, 12, pad, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
 			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
@@ -303,13 +330,20 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool) 
 		} else {
 			ui.Box(c).Width(8)
 		}
-		if w, _ := c.Size(); w >= largeTextWidth {
-			s.Tile(c, r.Harness, appui.PhoneTile, dot, ring)
+		if reading.compact {
+			if dot != nil {
+				ui.Box(c).Size(8, 8).Radius(4).Background(*dot)
+			}
+			s.Txt(c, words, fontNav, s.Text2).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+		} else {
+			if w, _ := c.Size(); w >= largeTextWidth {
+				s.Tile(c, r.Harness, appui.PhoneTile, dot, ring)
+			}
+			ui.Column(c).Grow(1).Basis(0).Children(func() {
+				s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
+				s.Txt(c, words+" · "+meta(r.Session, r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+			})
 		}
-		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
-			s.Txt(c, words+" · "+meta(r.Session, r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
-		})
 		if a.lay.Regions > 1 {
 			term := ui.ButtonBase(c.Key("terminal")).Row().Height(48).Radius(24).PaddingX(16).Gap(8).AlignItems(ui.Center).Background(s.Fill).Label("Terminal").Children(func() {
 				Icon(c, "terminal", 18, s.Text2)
@@ -409,6 +443,7 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 		})
 		return
 	}
+	t.rail.index(blocks)
 	live := row.State == dc.AgentWorking
 	n := len(blocks)
 	if live {
@@ -423,7 +458,7 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 	t.list.Key = key
 	stage := ui.Box(c.Key("stage")).Grow(1).Basis(0)
 	stage.Children(func() {
-		ui.List(c.Key("turns"), &t.list, n, func(i int) {
+		list := ui.List(c.Key("turns"), &t.list, n, func(i int) {
 			ui.Row(c).Justify(ui.Center).PaddingX(appui.PhoneMargin).Children(func() {
 				col := ui.Column(c).Grow(1).Basis(0).MinWidth(0).MaxWidth(talkWidth)
 				top := float32(8)
@@ -445,19 +480,37 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 					a.workingRow(c, s, row, blocks)
 				})
 			})
-		}).FillHeight()
+		}).FillHeight().ObserveInput(t.reading.tap).HandleInput(t.scroll)
+		if t.reading.compact {
+			// Move the list up under the shorter header, keeping the origin
+			// of the rows fixed. The padding scrolls away with the first row.
+			list.PaddingTop(2 * (headerPad - readingPad))
+		}
+		if len(t.rail.rows) >= 3 {
+			list.Scrollbars(false).PaddingRight(backInset())
+		}
+		t.messageMarks(c, s, blocks, stage.LayoutBounds())
 		if t.busy && t.conv.Older() != "" {
-			if first, last := t.list.Visible(); last >= first && first <= talkNearTop {
+			if first, last := t.list.Visible(); !t.rail.drag && last >= first && first <= talkNearTop {
 				ui.Row(c.Key("older")).Absolute().Top(8).Left(0).Right(0).Justify(ui.Center).Children(func() {
 					ui.Row(c).Height(32).Radius(16).PaddingX(14).Gap(8).AlignItems(ui.Center).Background(s.Raised).Border(1, s.Line2).Children(func() {
-						ui.Spinner(c).Size(12, 12)
+						if !c.Preferences().ReduceMotion {
+							ui.Spinner(c).Size(12, 12)
+						}
 						s.Txt(c, "Loading older messages", s.Type.Meta, s.Text2)
 					})
 				})
 			}
 		}
 	})
-	a.latestButton(c, s, t, blocks)
+	if !t.reading.compact {
+		a.latestButton(c, s, t, blocks)
+	}
+}
+
+func (t *talk) latest() {
+	t.rail.current, t.rail.previous = "", ""
+	t.list.ScrollToEnd()
 }
 
 func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Block) {
@@ -477,14 +530,18 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 	if unseen > 0 && unseen < len(blocks) {
 		label = itoa(unseen) + " new"
 	}
-	ui.Row(c.Key("latest")).Shrink(0).PaddingY(6).Justify(ui.Center).Children(func() {
+	bar := ui.Row(c.Key("latest")).Shrink(0).Justify(ui.Center)
+	if !t.reading.compact {
+		bar.PaddingY(6)
+	}
+	bar.Children(func() {
 		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
 			Background(s.Raised).Border(1, s.Line2).Shadow(0, 8, 24, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Label("Jump to the latest message").Children(func() {
 			Icon(c, "arrow-down", 16, s.Text2)
 			s.Txt(c, label, fontNav, s.Text).SingleLine().FontFeatures("tnum")
 		})
 		if b.Clicked() {
-			t.list.ScrollToEnd()
+			t.latest()
 		}
 	})
 }
