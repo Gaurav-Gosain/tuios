@@ -102,6 +102,11 @@ type ServerConfig struct {
 	// CapsFor, when set, gives the caps a principal gets from the caps its
 	// client asked for and the server turned on. It may only take caps away.
 	CapsFor func(p Principal, caps uint64) uint64
+	// Known, when set, says whether the key or agent token that a valid
+	// resume token names may still sign in. The client then waits among the
+	// known clients of the listener until it proves its key. Nil lets no
+	// resume token do that.
+	Known func(Token) bool
 	// EarlyVerbs names the verbs a client may send before it proves its key,
 	// with a valid resume token. EarlyVerb answers them. Nil means
 	// DefaultEarlyVerbs. A verb on this list is open to anyone who holds a
@@ -181,6 +186,8 @@ func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	return s, nil
 }
 
+var errBackingOff = errors.New("trp: too many failures from this address, try again later")
+
 var errPreAuthTimeout = errors.New("trp: no key proof came in time")
 
 var errTooManyEarlyVerbs = errors.New("trp: too many verbs before authentication")
@@ -227,6 +234,12 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 	if len(hello.ResumeToken) > 0 && cfg.TokenKey != nil {
 		tok, err = cfg.TokenKey.Check(hello.ResumeToken, cfg.clock())
 		tokOK = err == nil
+	}
+	if tokOK && cfg.Known != nil && cfg.Known(tok) {
+		transport.Recognize(c, string(tok.Session[:]))
+	}
+	if transport.Restricted(c) {
+		return nil, transport.CodeBusy, errBackingOff
 	}
 	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
 	tries, verbs := 0, 0

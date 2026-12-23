@@ -104,8 +104,8 @@ func TestE2EServerTakesOneStreamBeforeAdmit(t *testing.T) {
 	}
 }
 
-// The listener closes a connection over the per-address cap before the TLS
-// handshake.
+// The listener closes the oldest connection of an address that opens more than
+// the cap.
 func TestE2EListenerCapsPendingPerHost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -138,13 +138,20 @@ func TestE2EListenerCapsPendingPerHost(t *testing.T) {
 			conns = append(conns, c)
 		}
 	}
-	if ok != 3 {
-		t.Fatalf("%d connections from one address got through, want 3", ok)
+	if ok != 6 {
+		t.Fatalf("%d connections from one address got through, want 6", ok)
 	}
-	sc := <-held
-	Admit(sc)
-	if _, err := d.Dial(ctx, ln.Addr().String()); err != nil {
-		t.Fatalf("an admitted connection still holds its slot: %v", err)
+	open := 0
+	for range 6 {
+		sc := <-held
+		select {
+		case <-sc.Context().Done():
+		case <-time.After(300 * time.Millisecond):
+			open++
+		}
+	}
+	if open != 3 {
+		t.Fatalf("%d connections from one address stay open, want 3", open)
 	}
 	for _, c := range conns {
 		_ = c.CloseWithError(0, "")

@@ -305,6 +305,20 @@ func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, er
 	return Principal{}, ErrNotAuthorized
 }
 
+// Holds reports whether the key that t was minted for may still sign in.
+func (a *AuthorizedKeys) Holds(t Token) bool {
+	keys, err := a.load()
+	if err != nil {
+		return false
+	}
+	for _, k := range keys {
+		if sha256.Sum256(k.blob) == t.KeyHash {
+			return !k.refused
+		}
+	}
+	return false
+}
+
 // DefaultAuthorizedKeys is the current user's ~/.ssh/authorized_keys.
 func DefaultAuthorizedKeys() (*AuthorizedKeys, error) {
 	home, err := os.UserHomeDir()

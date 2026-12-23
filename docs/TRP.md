@@ -165,6 +165,35 @@ link-only line can open host link streams and nothing more. When
 the line of a key changes or goes away, the server ends each session of that
 key. The client then connects again with what the new line allows.
 
+**A flood of connections.** Anyone who can reach the port can open connections
+that prove no key. The server holds places for them:
+
+- Each first-time client keeps its place for at least 4 seconds, however many
+  connections come. With no flood, it has 30 seconds to prove a key.
+- The server takes at most 256 new connections a second. It refuses the rest
+  before it does any work for them. The tuios client then tries again for 20
+  seconds.
+- A client that signed in during the last week has a place of its own. tuios
+  knows it by its address, or by the resume token that it got from the server.
+  Neither one signs the client in. The addresses are in the file
+  `known_addresses` beside the server key, with mode 0600.
+- After 8 wrong keys, an address must wait before the next one. The wait grows
+  to 30 seconds.
+
+The places can cost 100 MB of memory while a flood goes on. A machine with less
+than 4 GB has fewer places and takes fewer new connections a second.
+
+This has limits. When more than 256 connections a second come from many
+networks, a new client can need several tries. At 2000 a second almost every
+client gets in within the 20 seconds, and at 5000 a second about 4 of 5 do.
+A client on a new network counts as new until the server reads its resume token.
+When you need more than 4 seconds for a passphrase or a hardware key during a
+flood, the server can close the connection. Then connect again.
+
+A client from before this change does not try again when you connect. It shows
+`CONNECTION_REFUSED` or says that the server may be busy. A client that lost its
+connection does try again.
+
 **What a client can do.** The server runs no verb before the client proves
 its key. After that, the client can do what the user can do in a tuios
 client on the server: read and type into every pane, run every verb, and

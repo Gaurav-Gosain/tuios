@@ -234,7 +234,8 @@ func (m *muxConn) admit() {
 	m.ticket.end(true)
 }
 
-func (m *muxConn) fail() { m.ticket.fail() }
+func (m *muxConn) fail()          { m.ticket.fail() }
+func (m *muxConn) place() *ticket { return m.ticket }
 
 func (m *muxConn) Kind() Kind                         { return KindTCP }
 func (m *muxConn) NativeDatagrams() bool              { return false }

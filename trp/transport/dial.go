@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -58,6 +59,10 @@ type dialResult struct {
 	err  error
 }
 
+// BusyFor is how long a Dialer tries again when the server says that it is
+// busy.
+const BusyFor = 20 * time.Second
+
 // Dial connects to addr (host:port). It starts QUIC at once and TCP after
 // the race delay, or at once when QUIC fails first. The first carrier up
 // wins and the other is closed. When the cache says QUIC failed for addr in
@@ -67,7 +72,37 @@ type dialResult struct {
 // does not turn QUIC off. When TCP wins while QUIC is still trying, the QUIC
 // attempt runs on to its handshake timeout in the background, so a network
 // that drops UDP is recorded and the next Dial does not wait.
+//
+// When the server refuses the connection because it is busy, Dial tries again
+// for BusyFor, and then returns an error that is ErrDialRefused.
 func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
+	var busy error
+	for start := time.Now(); ; {
+		c, err := d.dialOnce(ctx, addr)
+		if err != nil && busy != nil && ctx.Err() != nil {
+			return nil, busy
+		}
+		if !errors.Is(err, ErrDialRefused) || time.Since(start) >= BusyFor || !BusyPause(ctx) {
+			return c, err
+		}
+		busy = err
+	}
+}
+
+// BusyPause waits a random time of 250 ms to 1 s before a new try at a busy
+// server. It is false when ctx ends first.
+func BusyPause(ctx context.Context) bool {
+	t := time.NewTimer(250*time.Millisecond + rand.N(750*time.Millisecond))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func (d *Dialer) dialOnce(ctx context.Context, addr string) (Conn, error) {
 	if d.Pin.IsZero() {
 		return nil, errors.New("trp: the dialer has no server pin")
 	}
@@ -107,8 +142,9 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 			defer stop()
 			c, err := dialQUIC(qctx, addr, cfg.Clone())
 			if err != nil {
-				quicErred.Store(true)
-				if closedNow(tcpWon) {
+				refused := errors.Is(err, ErrDialRefused)
+				quicErred.Store(!refused)
+				if closedNow(tcpWon) && !refused {
 					d.Failures.Record(addr)
 				}
 				results <- dialResult{quic: true, err: err}
@@ -154,10 +190,11 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 				go closeLosers(results, pending)
 				return r.c, nil
 			}
-			if firstErr == nil || r.quic {
+			refused := errors.Is(r.err, ErrDialRefused)
+			if firstErr == nil || refused || r.quic && !errors.Is(firstErr, ErrDialRefused) {
 				firstErr = r.err
 			}
-			if r.quic {
+			if r.quic && !refused {
 				raceTimer = nil
 				startTCP()
 			}
@@ -242,8 +279,9 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 	return newMuxConn(tc, tc, true), nil
 }
 
-// ErrDialRefused reports a server that closed a new TCP connection before the
-// TLS handshake ended, as a listener with too many waiting connections does.
+// ErrDialRefused reports a server that refused or closed a new connection
+// before the client signed in, as a listener with too many waiting connections
+// does. The client may dial again.
 var ErrDialRefused = errors.New("trp: the server closed the new connection, so it may be busy")
 
 // FailureCache remembers hosts where QUIC failed. With a path it keeps the

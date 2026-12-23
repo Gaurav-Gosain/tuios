@@ -37,12 +37,20 @@ type Listener struct {
 type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
-	// MaxPending caps the connections not admitted yet. Zero means
-	// DefaultMaxPending. A connection over the cap is closed at once.
+	// MaxPending caps the first-time connections not admitted yet. Zero means
+	// DefaultMaxPending. The listener takes a quarter of it as new ones in a
+	// second, and at least 64, and refuses the rest. When all places are
+	// taken, a new one closes the oldest one of the network that has the
+	// most.
 	MaxPending int
-	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6.
-	// Zero means DefaultMaxPendingPerHost.
+	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6. A new
+	// one over the cap closes the oldest one of the same address. Zero means
+	// DefaultMaxPendingPerHost.
 	MaxPendingPerHost int
+	// KnownPath is a file that keeps the addresses that signed in during the
+	// last week, so their connections keep places of their own after a
+	// restart. Empty keeps the list in memory.
+	KnownPath string
 }
 
 // Listen serves the identity on addr. With port 0 it picks one port that is
@@ -55,7 +63,7 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Listener{id: id, gate: newGate(opts.MaxPending, opts.MaxPendingPerHost), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
+	l := &Listener{id: id, gate: newGate(opts.MaxPending, opts.MaxPendingPerHost, newKnownStore(opts.KnownPath)), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
 	tries := 1
 	if port == "0" {
 		tries = 20
@@ -101,9 +109,10 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 			}
 			return err
 		}
+		waitForData(tl)
 	}
 	if udp != nil {
-		tr := &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return l.gate.busy() }}
+		tr := &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return l.gate.busy() }, ConnContext: l.enterQUIC}
 		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
 		if err != nil {
 			_ = tr.Close()
@@ -148,31 +157,51 @@ func (l *Listener) deliver(c Conn) {
 	}
 }
 
+func (l *Listener) enterQUIC(ctx context.Context, info *quic.ClientInfo) (context.Context, error) {
+	t := l.gate.enter(info.RemoteAddr, false)
+	if t == nil {
+		return nil, errBusy
+	}
+	t.releaseOnClose(ctx)
+	return context.WithValue(ctx, ticketKey{}, t), nil
+}
+
 func (l *Listener) acceptQUIC() {
 	for {
 		c, err := l.ql.Accept(context.Background())
 		if err != nil {
 			return
 		}
-		t := l.gate.enter(c.RemoteAddr())
-		if t == nil {
-			_ = c.CloseWithError(0, "the server is busy")
+		t := ticketOf(c.Context())
+		shut := func() { _ = c.CloseWithError(CodeBusy, busyReason) }
+		if !t.onEvict(shut) {
+			go shut()
 			continue
 		}
-		t.releaseOnClose(c.Context())
 		l.deliver(&quicConn{c: c, ticket: t, probe: newStallProbe(c)})
 	}
 }
 
 func (l *Listener) acceptTCP() {
 	cfg := l.id.serverTLS()
+	var pause time.Duration
 	for {
 		nc, err := l.tl.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
 		}
-		t := l.gate.enter(nc.RemoteAddr())
-		if t == nil {
+		if err != nil {
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			select {
+			case <-l.done:
+				return
+			case <-time.After(pause):
+			}
+			continue
+		}
+		pause = 0
+		t := l.gate.enter(nc.RemoteAddr(), true)
+		if !t.onEvict(func() { _ = nc.Close() }) || t == nil {
 			_ = nc.Close()
 			continue
 		}
@@ -191,6 +220,11 @@ func (l *Listener) acceptTCP() {
 			m := newMuxConn(tc, tc, false)
 			m.ticket = t
 			t.releaseOnClose(m.ctx)
+			shut := func() { _ = m.CloseWithError(CodeBusy, busyReason) }
+			if !t.onEvict(shut) {
+				shut()
+				return
+			}
 			l.deliver(m)
 		}()
 	}
@@ -208,6 +242,7 @@ func (l *Listener) Close() error {
 		}
 	})
 	l.wg.Wait()
+	l.gate.store.saved.Wait()
 	return nil
 }
 
