@@ -495,9 +495,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 			return nil, senderNotFound(err, sess)
 		}
 		msg.From, msg.FromLabel = id, label
-		if pa := d.paneAuthority(cs); pa != nil && pa.window == id {
-			msg.FromProven = true
-		}
+		msg.FromProven = id != "" && d.paneAuthority(cs).provenPane() == id
 	}
 
 	if msg.From == AgentInboxHuman && !viaLink && !d.mayActAsHuman(cs) {
