@@ -1,0 +1,19 @@
+# harness: antigravity
+# want: needs_input
+# how: derived from the sign-in request of Antigravity CLI 1.6.2.
+---
+Welcome to Antigravity CLI
+
+Sign in with Google to continue.
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# how: derived from the idle capture of 1.6.2 with a reply that names a button.
+---
+> What did you change on the login page?
+  The button now reads "Sign in with Google".
+──────────────────────────────────────────────────────────────────────────────
+>
+──────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                       auto · Gemini Neon · low
