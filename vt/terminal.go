@@ -81,6 +81,8 @@ type Terminal interface {
 	// CursorPen returns the style and hyperlink the next printed character
 	// gets.
 	CursorPen() (uv.Style, uv.Link)
+	// SnapshotPen preserves the guest's palette indices for output after restore.
+	SnapshotPen() (uv.Style, uv.Link)
 	// CursorStyle returns the cursor shape DECSCUSR last set, and whether it
 	// is steady rather than blinking.
 	CursorStyle() (style CursorStyle, steady bool)

@@ -66,7 +66,7 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 		}
 	}
 
-	pen, link := t.CursorPen()
+	pen, link := t.SnapshotPen()
 	ps := styleToWire(pen, link)
 	state.Pen = &ps
 

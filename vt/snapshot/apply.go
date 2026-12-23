@@ -61,7 +61,7 @@ func Apply(t vt.Terminal, state *State) error {
 	}
 
 	if state.Pen != nil {
-		t.RestoreCursorPen(styleFromWire(t, *state.Pen))
+		t.RestoreCursorPen(penFromWire(t, *state.Pen))
 	}
 	if len(state.Margins) == 4 {
 		t.RestoreScrollRegion(uv.Rect(state.Margins[0], state.Margins[1], state.Margins[2], state.Margins[3]))

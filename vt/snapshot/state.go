@@ -354,7 +354,7 @@ func savedCursorFromWire(t vt.Terminal, s SavedCursorState) vt.SavedCursor {
 		Charsets:    [4]byte{'B', 'B', 'B', 'B'},
 	}
 	if s.Pen != nil {
-		c.Pen, c.Link = styleFromWire(t, *s.Pen)
+		c.Pen, c.Link = penFromWire(t, *s.Pen)
 	}
 	if len(s.Charsets) == 6 {
 		for i := range 4 {
@@ -445,6 +445,12 @@ func styleToWire(s uv.Style, link uv.Link) StyleState {
 	}
 }
 
+func penFromWire(t vt.Terminal, ss StyleState) (uv.Style, uv.Link) {
+	pen, link := styleFromWire(nil, ss)
+	pen.Bg = colorFromWire(t, ss.BgColor)
+	return pen, link
+}
+
 func styleFromWire(t vt.Terminal, ss StyleState) (uv.Style, uv.Link) {
 	style := uv.Style{
 		Fg:             colorFromWire(t, ss.FgColor),
@@ -521,7 +527,10 @@ func colorFromWire(t vt.Terminal, s string) color.Color {
 		return nil
 	}
 	if t == nil {
-		if (s[0] == 'i' || s[0] == 'a') && n >= 0 && n <= 255 {
+		if s[0] == 'a' && n >= 0 && n < 16 {
+			return ansi.BasicColor(n)
+		}
+		if s[0] == 'i' && n >= 0 && n <= 255 {
 			return ansi.IndexedColor(n)
 		}
 		return nil

@@ -37,6 +37,12 @@ type Cursor struct {
 	fgIndex, ulIndex uint8
 }
 
+func (c *Cursor) snapshotPen() uv.Style {
+	pen := c.Pen
+	c.placeholderColors(&pen)
+	return pen
+}
+
 func (c *Cursor) placeholderColors(style *uv.Style) {
 	if c.fgIndex != 0 {
 		style.Fg = ansi.IndexedColor(c.fgIndex - 1)
