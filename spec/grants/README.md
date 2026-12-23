@@ -45,6 +45,7 @@ The grants test takes these flags:
 | `-spec.seed=N` | Use seed N. 0 picks a seed from the clock. The test logs the seed |
 | `-grantspec.n=N` | Run N random states of 8 calls each. The default is 50,000 |
 | `-grantspec.bin=PATH` | Use the model executable at PATH |
+| `-grantspec.delay=T` | Make the run longer by T, as a busy machine does |
 
 On a difference, the test prints the seed, the state, the call and the answer
 of each side. To run that case on the model alone, give the case line to

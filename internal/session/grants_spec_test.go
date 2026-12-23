@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -23,6 +24,7 @@ var (
 	grantCases     = flag.Int("grantspec.n", 50000, "number of random states, each with grantCalls calls")
 	grantBin       = flag.String("grantspec.bin", "", "the Lean model's executable; empty is spec/grants/.lake/build/bin/grantspec")
 	grantApplyOnly = flag.Bool("grantspec.apply-only", false, "put each state on the daemon and run no call")
+	grantDelay     = flag.Duration("grantspec.delay", 0, "make the run longer by this time, as a busy machine does")
 )
 
 const (
@@ -128,8 +130,22 @@ const (
 	gsUnknownID   = "ix"
 )
 
+func newQuietDaemon(t *testing.T) *Daemon {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	shell := filepath.Join(t.TempDir(), "quiet")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec sleep 86400\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
+	d := NewDaemon(&DaemonConfig{Version: "test", DisableAutoRestore: true})
+	t.Cleanup(d.Stop)
+	return d
+}
+
 func newGrantUniverse(t *testing.T) *gsUniverse {
-	d, _ := startTestDaemon(t)
+	d := newQuietDaemon(t)
 	u := &gsUniverse{d: d, ids: map[string]string{}, names: map[string]string{}}
 	for i := range grantSessions {
 		sess := makeSessionWithWindow(t, d, fmt.Sprintf("s%d", i))
@@ -558,6 +574,7 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 			t.Fatalf("case %d: the model answered %d calls of %d", i, len(reply.Answers), len(c.Calls))
 		}
 		u.apply(t, c.State)
+		time.Sleep(*grantDelay / time.Duration(*grantCases))
 		if *grantApplyOnly {
 			continue
 		}
