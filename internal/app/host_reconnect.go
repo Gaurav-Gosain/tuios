@@ -15,7 +15,6 @@ import (
 
 const (
 	hostReconnectFirstDelay = time.Second
-	hostUpgradeDelay        = 150 * time.Millisecond
 	hostReconnectMaxDelay   = 15 * time.Second
 	hostReconnectBudget     = 3 * time.Minute
 	hostDropNoticeGrace     = 5 * time.Second
@@ -74,12 +73,9 @@ func (m *OS) beginHostReconnect(cause error) tea.Cmd {
 	}
 	m.LogWarn("The link to %s dropped: %v. Connecting again.", m.hostReconnect.host, cause)
 	m.MarkAllDirty()
-	return tea.Batch(m.hostReconnectWait(), m.hostDropNoticeTick(), m.holdInputForHost())
-}
-
-func (m *OS) hostDropNoticeTick() tea.Cmd {
 	gen := m.hostReconnectGen
-	return m.tickUntilStop(hostDropNoticeGrace, func(time.Time) tea.Msg { return hostDropNoticeMsg{gen: gen} })
+	notice := m.tickUntilStop(hostDropNoticeGrace, func(time.Time) tea.Msg { return hostDropNoticeMsg{gen: gen} })
+	return tea.Batch(m.hostReconnectWait(), notice)
 }
 
 func (m *OS) handleHostDropNotice(msg hostDropNoticeMsg) tea.Cmd {
@@ -101,9 +97,6 @@ func (m *OS) hostReconnectWait() tea.Cmd {
 	}
 	gen := r.gen
 	delay := hostReconnectDelay(r.attempt)
-	if m.inputHeld && m.follow != nil {
-		delay = hostUpgradeDelay
-	}
 	return m.tickUntilStop(delay, func(time.Time) tea.Msg { return hostReconnectTickMsg{gen: gen} })
 }
 
@@ -193,7 +186,6 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	took := time.Since(r.since).Round(time.Second)
 	noticed := r.noticed
 	m.hostReconnect = nil
-	m.releaseHeldInput()
 	m.cancelHostOpen()
 
 	old := m.DaemonClient
@@ -226,7 +218,7 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	if noticed {
 		m.ShowNotification(fmt.Sprintf("The link to %s is back.", host), "success", m.Settings.NotificationDuration)
 	}
-	return tea.Batch(m.CockpitSideFetch(), m.findLocalUpgradeCmd())
+	return m.CockpitSideFetch()
 }
 
 func (m *OS) samePaneSet(state *session.SessionState) bool {
@@ -263,7 +255,6 @@ func (m *OS) samePaneSet(state *session.SessionState) bool {
 func (m *OS) giveUpOnHost(reason string) tea.Cmd {
 	r := m.hostReconnect
 	m.hostReconnect = nil
-	m.releaseHeldInput()
 	if r == nil {
 		return nil
 	}
@@ -280,7 +271,7 @@ func (m *OS) giveUpOnHost(reason string) tea.Cmd {
 		return m.QuitCmd()
 	}
 	m.ShowNotification(reason, "warning", m.Settings.NotificationWarningDuration*2)
-	return m.findLocalUpgradeCmd()
+	return nil
 }
 
 func hostReconnectFinal(err error) bool {
@@ -326,9 +317,6 @@ func hostReconnectReason(host string, err error) string {
 
 func (m *OS) hostLinkNote() string {
 	r := m.hostReconnect
-	if m.inputHeld && (r != nil || m.daemonReconnect != nil) {
-		return ""
-	}
 	if r == nil {
 		if m.daemonReconnect != nil {
 			return " " + daemonWaitNote + " "

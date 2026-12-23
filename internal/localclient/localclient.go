@@ -22,7 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
-	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
@@ -48,12 +47,6 @@ func (*stdio) out() io.Writer { return os.Stdout }
 
 func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption, []tea.ProgramOption, func(*tea.Program), func()) {
 	none := func(*tea.Program) {}
-	drawn := false
-	defer func() {
-		if !drawn {
-			handover.GiveBack()
-		}
-	}()
 	if runtime.GOOS == "windows" || !m.Settings.CellFramesFor(false) ||
 		!term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return nil, nil, none, func() {}
@@ -63,8 +56,7 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 		return nil, nil, none, func() {}
 	}
 	env := os.Environ()
-	drawn = true
-	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin, Handed: handover.Adopt()})
+	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin})
 	var topts []tea.ProgramOption
 	in, err := hostinput.New(os.Stdin, hostinput.DefaultLimits)
 	if err == nil {
@@ -210,11 +202,9 @@ func New(t Terminal, opts app.OSOptions, state *session.SessionState) *Client {
 	if opts.DaemonClient != nil {
 		m.WireDaemonClient(opts.DaemonClient)
 		m.RestoreAttachedSession(state)
-		m.TakeWindowState(opts.WindowState)
 	}
 
 	popts, topts, started, ended := t.attach(m, prw)
-	m.HoldInputUntilTaken()
 	p := tea.NewProgram(m, append(append(app.ProgramOptions(popts...), tea.WithOutput(prw.Output())), topts...)...)
 	m.BindProgram(p)
 	started(p)
@@ -248,17 +238,6 @@ func quietStdLog() (restore func()) {
 			_ = f.Close()
 		}
 	}
-}
-
-// HandOver stops the client and leaves the terminal as it is, for the process
-// this one becomes. It is nil when the client does not own the screen, and the
-// caller then calls Close. It must not call both.
-func (c *Client) HandOver() *termio.Handed {
-	h := c.OS.HandOverScreen()
-	if h != nil {
-		c.ended()
-	}
-	return h
 }
 
 // Close puts the terminal's screen back once the program has ended, and stops

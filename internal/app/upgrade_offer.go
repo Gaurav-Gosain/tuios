@@ -121,9 +121,6 @@ func (m *OS) warnOnBuildMismatch() tea.Cmd {
 	}
 	m.LogWarn("Build mismatch: client %s, daemon %s", clientBuild, daemonBuild)
 	if !m.DaemonRestartAvailable() {
-		if m.tookOver {
-			return nil
-		}
 		m.ShowNotification(remoteMismatchText(m.daemonMachine(), daemonBuild, clientBuild), "warning", 2*m.Settings.NotificationDuration)
 		return nil
 	}
@@ -387,7 +384,7 @@ func (m *OS) UpgradeOfferActivate(idx int) tea.Cmd {
 	case "Upgrade":
 		return m.startUpgrade()
 	case "Restart window":
-		return m.catchUpCmd(followTarget{binary: o.binary, version: o.daemon})
+		return m.followUpgrade(&UpgradeExec{Binary: o.binary, Session: m.SessionName, Version: o.daemon, CatchUp: true}, m.DaemonClient)
 	case "Restart daemon":
 		o.phase = offerClosed
 		m.OpenDaemonRestart()

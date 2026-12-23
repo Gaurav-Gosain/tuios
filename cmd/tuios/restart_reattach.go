@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
-	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -29,50 +28,22 @@ var (
 	attachAfterCatchUp bool
 )
 
-func followUpgrade(e *app.UpgradeExec, next *handover.State) error {
-	if next.Screen == nil {
-		if e.CatchUp {
-			fmt.Printf("tuios starts %s, the version the daemon runs, on session '%s'.\n", e.Version, e.Session)
-		} else {
-			fmt.Printf("The daemon was upgraded to %s. tuios starts it on session '%s'.\n", e.Version, e.Session)
-		}
+func followUpgrade(e *app.UpgradeExec) error {
+	if e.CatchUp {
+		fmt.Printf("tuios starts %s, the version the daemon runs, on session '%s'.\n", e.Version, e.Session)
+	} else {
+		fmt.Printf("The daemon was upgraded to %s. tuios starts it on session '%s'.\n", e.Version, e.Session)
 	}
-	var env []string
-	pass, err := handover.Pass(next)
-	switch {
-	case err == nil:
-		env = append(env, pass)
-	case next.Screen != nil:
-		handover.Return(next.Screen)
-		next.Screen = nil
-	}
-	err = execClient(e.Binary, upgradeAttachArgs(e), env...)
-	if err == nil {
-		return nil
-	}
-	handover.Return(next.Screen)
-	attach := "tuios attach " + e.Session
-	if e.Host != "" {
-		attach = "tuios attach --host " + e.Host + " " + e.Session
-	}
-	return &diagnosticError{
-		What:  fmt.Sprintf("The daemon was upgraded to %s, and this window could not start %s.", e.Version, e.Binary),
-		Cause: shortCause(err),
-		Fix:   fmt.Sprintf("run '%s'. Your programs keep running.", attach),
-		Err:   err,
-	}
+	return execClient(e.Binary, upgradeAttachArgs(e.Session, e.Version, e.CatchUp))
 }
 
-func upgradeAttachArgs(e *app.UpgradeExec) []string {
+func upgradeAttachArgs(session, version string, catchUp bool) []string {
 	args := carriedFlags()
-	args = append(args, "attach", "--after-upgrade="+e.Version)
-	if e.CatchUp {
+	args = append(args, "attach", "--after-upgrade="+version)
+	if catchUp {
 		args = append(args, "--after-catch-up")
 	}
-	if e.Host != "" {
-		args = append(args, "--host="+e.Host)
-	}
-	return append(args, "--", e.Session)
+	return append(args, "--", session)
 }
 
 var attachOwnFlags = map[string]bool{"create": true, "host": true, "ssh": true, "hold": true, "force": true, "detach-others": true, "terminal-mode": true, "after-restart": true, "after-upgrade": true, "after-catch-up": true}
@@ -94,4 +65,11 @@ func carriedFlags() []string {
 
 func appRestartFailure(f *app.RestartFailure) error {
 	return &diagnosticError{What: f.What, Fix: strings.TrimSuffix(strings.TrimSpace(f.Fix), ".") + "."}
+}
+
+func afterUpgradeFor(host string) string {
+	if host != "" {
+		return ""
+	}
+	return attachAfterUpgrade
 }

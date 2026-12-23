@@ -24,7 +24,6 @@ func (m *OS) UseScreen(out io.Writer, environ []string, profile colorprofile.Pro
 type HostInput interface {
 	Pause()
 	Resume()
-	Held() bool
 	Source() *os.File
 }
 
@@ -35,30 +34,6 @@ func (m *OS) releaseScreen() {
 	m.screen.Release()
 	if m.hostInput != nil {
 		m.hostInput.Pause()
-	}
-}
-
-const clearKittyPlacements = "\x1b_Ga=d,d=A,q=2\x1b\\"
-
-// HandOverScreen stops the client's screen and leaves the terminal as it is,
-// for the build that replaces this one. It is nil when there is no screen to
-// hand over.
-func (m *OS) HandOverScreen() *termio.Handed {
-	if m.screen == nil {
-		return nil
-	}
-	h := m.screen.HandOver()
-	if h != nil && m.hostCaps().KittyGraphics {
-		h.Clear = []byte(clearKittyPlacements)
-	}
-	return h
-}
-
-// RestoreConsole puts the mode of the client's terminal back as it was before
-// tuios took it, for an exit that cannot wait for CloseScreen.
-func (m *OS) RestoreConsole() {
-	if m.screen != nil {
-		m.screen.RestoreConsole()
 	}
 }
 

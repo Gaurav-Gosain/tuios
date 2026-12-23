@@ -297,7 +297,7 @@ func (m *OS) HandleFileList(msg fileListMsg) {
 	}
 	if msg.Quiet != 0 {
 		v := &m.filesView
-		if msg.Quiet != v.QuietReq || v.Loading || (msg.Err != "" && m.hostReconnect != nil) {
+		if msg.Quiet != v.QuietReq || v.Loading {
 			return
 		}
 		if msg.fileListing.sameAs(&v.fileListing) {

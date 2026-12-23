@@ -26,12 +26,8 @@ func signalExitCode(sig os.Signal) int {
 	return 1
 }
 
-func armSignalQuit(p *tea.Program, console func()) (runReturned, finish func()) {
-	captured := captureTerminalState()
-	restore := func() {
-		captured()
-		console()
-	}
+func armSignalQuit(p *tea.Program) (runReturned, finish func()) {
+	restore := captureTerminalState()
 	var returned atomic.Bool
 	crashexit.SetTeardown(func() { resetTerminalForExit(restore, returned.Load()) })
 	finishQuit := armSignalQuitWith(p, signalQuitGrace, func(code int) {

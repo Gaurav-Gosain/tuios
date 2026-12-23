@@ -445,10 +445,6 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 	}
 
-	if cmd := m.takenTick(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
-
 	cmds = append(cmds, m.listenForTML())
 
 	if m.pluginCellsIn != nil {
@@ -996,9 +992,6 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if check := m.upgradeOfferCmd(); check != nil {
 		agents = tea.Batch(agents, check)
-	}
-	if taken := m.stepTaken(); taken != nil {
-		agents = tea.Batch(agents, taken)
 	}
 	tick := m.tickWakeCmd()
 	if sync == nil && replan == nil && gitSync == nil && secondFiles == nil && secondGit == nil && dockSync == nil && railSync == nil && loading == nil && motion == nil && agents == nil && tick == nil {
@@ -2076,9 +2069,6 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 			m.announceRestart()
 			m.announceUpgradeFollowed()
-			if m.startNotice != "" {
-				m.ShowNotification(m.startNotice, "warning", 2*m.Settings.NotificationWarningDuration)
-			}
 		}
 
 		if m.IsDaemonSession && m.DaemonClient != nil {
@@ -2676,12 +2666,6 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case upgradeProbeMsg, upgradeCheckMsg, upgradeRunMsg:
 		return m, m.handleUpgradeMsg(msg)
-
-	case followFoundMsg, followTickMsg, catchUpMsg, inputHoldMsg:
-		return m, m.handleFollowMsg(msg)
-
-	case takenTickMsg:
-		return m, m.takenTick()
 
 	case hostReconnectTickMsg:
 		return m, m.handleHostReconnectTick(msg)

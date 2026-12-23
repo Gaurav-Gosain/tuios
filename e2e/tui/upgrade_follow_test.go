@@ -67,14 +67,11 @@ func TestAttachedClientRunsTheUpgradedBuild(t *testing.T) {
 			if err != nil {
 				t.Fatalf("tuios daemon upgrade failed: %v\n%s", err, text)
 			}
-			want := "tuios reattached."
-			var said error
-			if follow {
-				awaitBuild(t, term, newer)
-				waitText(t, term, "the session on the new build", "before-21")
-			} else {
-				said = term.WaitForText(want, 2*bootTimeout)
+			want := "The daemon was upgraded to " + newerVersion + ". This window runs it too."
+			if !follow {
+				want = "tuios reattached."
 			}
+			said := term.WaitForText(want, 2*bootTimeout)
 			code, exited := term.ExitCode()
 			cmdAfter := processCommand(t, pid)
 			exeAfter := processExe(pid)

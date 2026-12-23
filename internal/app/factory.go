@@ -1,9 +1,7 @@
 package app
 
 import (
-	"encoding/json"
 	"io"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -90,11 +88,6 @@ type OSOptions struct {
 	// cmd/tuios does; the GUI bridge and the servers do not, so they keep
 	// their build. See upgrade_follow.go.
 	FollowUpgrades bool
-	// WindowState is what the process before this one held, when this client
-	// takes its window over. See OS.WindowState.
-	WindowState json.RawMessage
-	// StartNotice is shown once the client is up, as a warning.
-	StartNotice string
 
 	// NumWorkspaces sets the number of workspaces (default: 9).
 	NumWorkspaces int
@@ -240,9 +233,6 @@ func NewOS(opts OSOptions) *OS {
 		followedUpgrade:   opts.AfterUpgrade,
 		caughtUp:          opts.AfterCatchUp,
 		followUpgrades:    opts.FollowUpgrades,
-		tookOver:          len(opts.WindowState) > 0,
-		startedAt:         time.Now(),
-		startNotice:       opts.StartNotice,
 		RecentKeys:        []KeyEvent{},
 
 		Width:  opts.Width,
@@ -313,10 +303,8 @@ func NewOS(opts OSOptions) *OS {
 	if cfg != nil {
 		os.UserConfig = cfg
 		os.welcomeAsk = cfg.FirstRun && opts.Client == ClientLocal
-		if !os.tookOver {
-			os.releaseNotesOnStart(cfg, opts.Client == ClientLocal)
-			os.projectNoticeOnStart(opts.Client == ClientLocal)
-		}
+		os.releaseNotesOnStart(cfg, opts.Client == ClientLocal)
+		os.projectNoticeOnStart(opts.Client == ClientLocal)
 		os.ListKeys = config.ListKeymap(cfg)
 		os.ConfigWarnings = config.ConfigWarnings(cfg)
 		if opts.BrowserClient {

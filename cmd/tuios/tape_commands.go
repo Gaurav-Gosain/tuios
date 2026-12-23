@@ -74,7 +74,7 @@ func runTapeInteractive(tapeFile string) error {
 	p := tea.NewProgram(initialOS, app.ProgramOptions()...)
 	initialOS.BindProgram(p)
 
-	runReturned, finish := armSignalQuit(p, func() {})
+	runReturned, finish := armSignalQuit(p)
 
 	finalModel, err := p.Run()
 	runReturned()

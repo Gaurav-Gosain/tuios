@@ -279,7 +279,7 @@ type flushMsg struct{}
 func flushCmd() tea.Msg { return flushMsg{} }
 
 func (m *OS) handleFlush() {
-	if m.screen != nil && m.taken == nil {
+	if m.screen != nil {
 		m.screen.Commit()
 	}
 	m.answerSettleProbes()

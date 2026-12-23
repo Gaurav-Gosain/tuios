@@ -188,11 +188,6 @@ func (m *OS) InboxAgentsBulkReply() tea.Cmd {
 		m.openInboxReply(t.session, t.window, t.who, "", false)
 		return nil
 	}
-	m.openBulkReply(targets)
-	return nil
-}
-
-func (m *OS) openBulkReply(targets []replyTarget) {
 	comp := m.Inbox.reply.bulkDraft
 	m.Inbox.reply.bulkDraft = nil
 	if comp == nil {
@@ -208,6 +203,7 @@ func (m *OS) openBulkReply(targets []replyTarget) {
 		comp:       comp,
 		targets:    targets,
 	}
+	return nil
 }
 
 type replyTarget struct {

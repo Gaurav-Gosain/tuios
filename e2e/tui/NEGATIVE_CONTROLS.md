@@ -17792,7 +17792,8 @@ Repeat from `e2e/tui` with
 `--no-animations` to a session with a shell and upgrades the daemon to this
 tree built as v99.1.0. With the default option, the client's pid then runs
 that binary as `--no-animations=true attach --after-upgrade=v99.1.0 --
-SESSION`, the shell keeps its pid, and a line typed reaches it. With
+SESSION`, says "The daemon was upgraded to v99.1.0. This window runs it
+too.", the shell keeps its pid, and a line typed reaches it. With
 `daemon.client_follows_upgrade = false` the client keeps its command line and
 reattaches as before.
 
@@ -23526,13 +23527,6 @@ prompt in an attached client. The lead answers that prompt with the command it
 got, and is refused on the next one. The unit tests are in
 `internal/session/hand_prompt_test.go` and hold one row of the threat list each.
 
-## A window follows an update of its own machine
-
-`seamless_window_test.go` upgrades real daemons live, with builds stamped
-v99.1.0 and v99.2.0, and holds the pid of the client through each swap. The
-far machine is a second daemon behind the `ssh` stand-in. The raw output of
-the client is recorded, so a frame that shows for a moment counts too.
-
 Run on 2026-12-23 on Linux, real backend:
 
 | Control | How | Failure | Verdict |
@@ -23582,17 +23576,3 @@ Run on 2026-12-23 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAnAgentAtRestWaits' .`.
-| Main (39dbf7d30), a remote session | `TestRemoteWindowFollowsTheLocalUpgrade` | "the window never ran the new build" | **caught** |
-| Main, the agents view with a draft | `TestWindowKeepsItsPlaceAcrossTheSwap` | "waiting for the draft after the swap" | **caught** |
-| Main, a palette, a selection and a drag | `TestSwapWaitsForAGoodMoment` | "the window runs [the new build] in the middle of a palette", and the same for the other two | **caught** |
-| Main, keys typed all the time | `TestKeysTypedAcrossTheSwapArrive` | "keys typed across the upgrade were lost" | **caught** |
-| Main, a build that does not start or does not reach the host | `TestSwapThatCannotWorkLeavesTheWindow` | "waiting for what happened", "the window never ran the new build" | **caught** |
-| The window runs the path the far daemon names | `findLocalUpgrade` takes `UpgradeBinary` of the far connection | "the window runs [the new build] after an upgrade of the far machine only" | **caught** |
-| The setting is not read | `followsHere` skips `FollowsUpgrade` | "the window runs [the new build] with client_follows_upgrade off" | **caught** |
-
-`TestRemoteUpgradeKeepsTheWindowBuild` and
-`TestRemoteWindowKeepsItsBuildWhenToldTo` pass on main, which never swaps the
-program of such a window. The last two controls show that they can fail.
-
-Repeat from `e2e/tui`:
-`TUIOS_E2E=1 go test -count=1 -v -run '^TestRemoteWindowFollowsTheLocalUpgrade$|^TestRemoteUpgradeKeepsTheWindowBuild$|^TestWindowKeepsItsPlaceAcrossTheSwap$|^TestSwapWaitsForAGoodMoment$|^TestKeysTypedAcrossTheSwapArrive$|^TestSwapThatCannotWorkLeavesTheWindow$|^TestRemoteWindowKeepsItsBuildWhenToldTo$' .`.
