@@ -302,6 +302,9 @@ func (r *paneReporter) ReportActivity(ctx context.Context, a agentproto.Activity
 	if a.OK != nil {
 		act["ok"] = *a.OK
 	}
+	if a.Turn != nil {
+		act["turn"] = a.Turn
+	}
 	state := a.State
 	if state == "" {
 		state = "working"

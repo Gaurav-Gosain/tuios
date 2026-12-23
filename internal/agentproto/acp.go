@@ -341,7 +341,7 @@ func (a *ACP) onMessage(u *acp.MessageUpdate) {
 		}
 	case acp.MessageClear:
 		if shown != "" {
-			out = append(out, Line{Text: "the agent removed the message above"})
+			out = append(out, Line{Text: "the agent removed the message above"}, Text{Replace: true, Thought: thought, MessageID: u.MessageID})
 		}
 		delete(a.msgs, key)
 	}

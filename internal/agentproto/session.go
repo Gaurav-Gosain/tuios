@@ -48,24 +48,28 @@ type Session struct {
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 
-	r           *renderer
-	buf         []rune
-	shown       bool
-	work        workPhase
-	ready       bool
-	queued      string
-	reply       strings.Builder
-	replyID     string
-	perms       []*Permission
-	shownAt     time.Time
-	hold        context.CancelFunc
-	holds       chan holdResult
-	meta        map[string]string
-	feed        *feed
-	feedRetry   time.Duration
-	toolPhase   map[string]int
-	keysHandled func()
-	waiting     bool
+	r       *renderer
+	buf     []rune
+	shown   bool
+	work    workPhase
+	ready   bool
+	queued  string
+	reply   strings.Builder
+	replyID string
+	final   finalMessage
+	turn    TurnRecord
+
+	conversation string
+	perms        []*Permission
+	shownAt      time.Time
+	hold         context.CancelFunc
+	holds        chan holdResult
+	meta         map[string]string
+	feed         *feed
+	feedRetry    time.Duration
+	toolPhase    map[string]int
+	keysHandled  func()
+	waiting      bool
 }
 
 type workPhase uint8
@@ -180,6 +184,7 @@ func (s *Session) Run(ctx context.Context) int {
 			}
 			s.ready = true
 			s.write(s.r.line(oneLine(startedLine(st.info))))
+			s.conversation = oneLine(st.info.Session)
 			s.report("idle", "", "", "")
 			if st.info.Model != "" {
 				s.setMeta(map[string]string{MetaModel: oneLine(st.info.Model)})
@@ -263,6 +268,7 @@ func (s *Session) onEvent(ev Event) {
 	case Text:
 		if !e.Thought {
 			s.appendReply(e)
+			s.final.add(e)
 		}
 		s.write(s.r.event(e))
 	case Usage:
@@ -273,6 +279,9 @@ func (s *Session) onEvent(ev Event) {
 		}
 		s.write(s.r.event(e))
 	case Tool:
+		if _, known := s.toolPhase[e.ID]; !known {
+			s.final = finalMessage{}
+		}
 		s.toolActivity(e)
 		s.write(s.r.event(e))
 	case AgentState:
@@ -486,7 +495,7 @@ func (s *Session) startTurn(ctx context.Context, text string, turns chan turnRes
 		s.feed.resync()
 	}
 	s.toolPhase = nil
-	s.activity(Activity{Event: ActivityPrompt, Text: firstLine(text)})
+	s.activity(Activity{Event: ActivityPrompt, Text: firstLine(text), Turn: s.beginRecord(text)})
 	go func() {
 		res, err := s.Agent.Prompt(ctx, text)
 		turns <- turnResult{res: res, err: err}
@@ -520,7 +529,7 @@ func (s *Session) endTurn(t turnResult) {
 	default:
 		s.report(endState, "", summary, "")
 	}
-	end := Activity{Event: ActivityTurnEnd, Text: summary, State: endState}
+	end := Activity{Event: ActivityTurnEnd, Text: summary, State: endState, Turn: s.endRecord(res)}
 	if res.Stop != StopFinished {
 		end.Text = oneLine(firstOf(res.Detail, "turn "+res.Stop))
 	}

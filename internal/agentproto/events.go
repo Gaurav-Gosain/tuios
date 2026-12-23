@@ -16,6 +16,8 @@ type Text struct {
 	// MessageID joins chunks of one reply. Replace discards its earlier text.
 	MessageID string
 	Replace   bool
+	// Progress says that the message, now whole, is not the final one.
+	Progress bool
 }
 
 // Tool is a tool call as it stands now: each event carries everything known

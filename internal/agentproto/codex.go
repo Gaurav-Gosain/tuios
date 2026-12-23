@@ -149,6 +149,7 @@ type codexItem struct {
 	Type             string `json:"type"`
 	ID               string `json:"id"`
 	Text             string `json:"text"`
+	Phase            string `json:"phase"`
 	Command          string `json:"command"`
 	Cwd              string `json:"cwd"`
 	Status           string `json:"status"`
@@ -284,6 +285,9 @@ func (c *Codex) onItem(it codexItem, completed bool) {
 		c.mu.Unlock()
 		if completed && !streamed && it.Type == "agentMessage" && it.Text != "" {
 			c.emit(Text{Text: it.Text, MessageID: it.ID})
+		}
+		if completed && it.Type == "agentMessage" && it.Phase == "commentary" {
+			c.emit(Text{MessageID: it.ID, Progress: true})
 		}
 	case "commandExecution":
 		t := Tool{ID: it.ID, Kind: "execute", Title: it.Command, Status: codexStatus(it.Status, completed), Input: map[string]string{"command": it.Command}}
