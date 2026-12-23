@@ -270,3 +270,23 @@ func TestEnlargeFocusedPaneAndRestoreWorkspace(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestTabFadeOnlyWhenMorePanesFollow(t *testing.T) {
+	b := &tilesBackend{panes: map[string]*typedPane{}}
+	a := New(b, Hooks{}, Settings{})
+	a.Open(Route{Kind: routePane, Machine: "dev", Session: "web", Window: "one", Title: "console"}, false)
+	tt := ui.NewTesterWith(a.View, 242, 820, ui.TesterOptions{Dark: true})
+	r := splitWait(t, tt, "two")
+	frames(tt)
+	y := int(r.Y) + 8
+	sample := func(x int) uint32 { v, _, _, _ := tt.Image().At(x, y).RGBA(); return v }
+	if sample(240) >= sample(218) {
+		t.Fatalf("unseen tabs have no fade at %v: %d %d", r, sample(218), sample(240))
+	}
+	tt.Scroll(140, float32(y), 500, 0)
+	frames(tt)
+	last := splitWait(t, tt, "three")
+	if last.X+last.W > 242 || sample(205) != sample(220) {
+		t.Fatalf("last tab: %v %d %d", last, sample(205), sample(220))
+	}
+}

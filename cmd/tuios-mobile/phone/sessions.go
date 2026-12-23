@@ -652,7 +652,7 @@ func stateOf(ag *dc.Agent) string {
 }
 
 func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
-	strip := ui.Scroll(c.Key("switch-"+r.Machine+"-"+r.Session)).ScrollbarAxes(true, false).Scrollbars(false).Shrink(0)
+	strip := ui.ScrollHorizontal(c.Key("switch-" + r.Machine + "-" + r.Session)).Scrollbars(false).Shrink(0)
 	st := ui.Local(strip, "panes", func() windowsState { return windowsState{} })
 	a.loadWindows(r, st)
 	i := slices.IndexFunc(st.ws, func(w dc.WindowRow) bool { return w.ID == r.Window })
@@ -668,20 +668,24 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 	if len(panes) < 2 {
 		return
 	}
-	strip.Height(50).Children(func() {
-		ui.Row(c).Gap(8).PaddingX(14).Children(func() {
-			for n, w := range panes {
-				name := windowTitle(w)
-				b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID)
-				b.Children(func() {
-					s.Txt(c, itoa(n+1), fontNav, s.Text2)
-					s.paneTitle(c, name, fontNav).SingleLine().Ellipsis("...").MaxWidth(150)
-				})
-				if b.Clicked() && r.Window != w.ID {
-					a.selectPane(r, w.ID, name)
-				}
+	pos := ui.Local(strip, "position", func() ui.ScrollState { return ui.ScrollState{} })
+	strip.TrackScroll(pos)
+	if pos.X < pos.MaxX {
+		opaque := ui.RGB(0, 0, 0)
+		strip.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{{At: 0, Color: opaque}, {At: 0.89, Color: opaque}, {At: 1, Color: ui.Color{}}}})
+	}
+	strip.Height(50).Gap(8).PaddingX(14).Children(func() {
+		for n, w := range panes {
+			name := windowTitle(w)
+			b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID).Shrink(0)
+			b.Children(func() {
+				s.Txt(c, itoa(n+1), fontNav, s.Text2)
+				s.paneTitle(c, name, fontNav).SingleLine().Ellipsis("...").MaxWidth(150)
+			})
+			if b.Clicked() && r.Window != w.ID {
+				a.selectPane(r, w.ID, name)
 			}
-		})
+		}
 	})
 }
 
