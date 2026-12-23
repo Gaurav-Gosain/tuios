@@ -201,7 +201,7 @@ var fileKeys = []FileKey{
 	{Path: "agents.mail.allow_commands", Type: OptionBool, Section: "agents", Default: "true",
 		Description: "Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code and Antigravity, for that session only."},
 	{Path: "agents.mail.questions_to_parent", Type: OptionBool, Section: "agents", Default: "true",
-		Description: "Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you."},
+		Description: "Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you, or for 60 seconds when the parent works. You get it at once when the parent cannot hear."},
 	{Path: "agents.mail.archive", Type: OptionBool, Section: "agents", Default: "true",
 		Description: "Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text."},
 	{Path: "agents.checkpoints.enabled", Type: OptionBool, Section: "agents", Default: "true",

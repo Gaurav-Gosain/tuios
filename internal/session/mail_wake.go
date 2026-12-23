@@ -59,6 +59,7 @@ func (d *Daemon) SetMailWake(on bool) {
 		delete(w.panes, id)
 	}
 	w.count.Store(0)
+	d.attention.releaseParentHolds()
 }
 
 func (w *mailWaker) graceFor() time.Duration {

@@ -56,6 +56,21 @@ func (f *leadFixture) let(kinds ...string) {
 	result(f.t, f.person("set-lead-answers", map[string]any{"session": "crew", "window": f.lead, "allow": kinds}))
 }
 
+func (f *leadFixture) leadIs(state AgentState) {
+	f.t.Helper()
+	r := AgentReport{State: state, Source: AgentSourceReport, Harness: "claude-code"}
+	if state == AgentStateNeedsInput {
+		r.Kind, r.Message = "approval", "Bash: ls"
+	}
+	if _, _, err := f.sess.ApplyAgentReport(f.lead, r); err != nil {
+		f.t.Fatal(err)
+	}
+	eventually(f.t, "the lead has its state", 5*time.Second*testDeadlineScale, func() bool {
+		w, _ := f.d.windowOf(f.lead)
+		return w.AgentState == state
+	})
+}
+
 func (f *leadFixture) promptID() string {
 	f.t.Helper()
 	id, _ := result(f.t, f.person("peek-prompt", map[string]any{"session": "crew", "window": f.window}))["prompt_id"].(string)

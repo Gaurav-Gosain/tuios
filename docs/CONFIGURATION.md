@@ -4094,13 +4094,16 @@ ready_timeout = 180000
   mail first, and lets the parent answer it with `tuios respond`. With it off
   nothing is mailed, and the parent has no right to answer. The Inbox
   shows the question as "With the parent agent" for 10 minutes, and does not
-  count it or alert on it. After that, it is a normal Inbox item. It is true by
+  count it or alert on it. The time is 60 seconds when the parent works. When the
+  parent cannot hear, you get the question at once. That is so when it has ended,
+  waits on a prompt of its own, or gets no typed mail. After that time, it is a
+  normal Inbox item. It is true by
   default. Set it to false to send every such question to the Inbox at once.
   A file change turns it off at once. Turning it on again waits for `tuios
   config apply` from outside tuios, or a restart. An approval of a child agent
   goes to the person, and its parent gets one line that says so. No pane can
   answer it, unless the person lets the lead with `tuios set-lead-answers`.
-  Then the parent has 10 minutes for it too.
+  Then the same times apply to it.
 - `[agents.presets.NAME]` names a `tuios start-agent --preset NAME`: the
   agent, and any of `cwd`, `args`, `add_dirs`, `grants`, `model`, `effort`,
   `permission_mode`, `env` (each `NAME=VALUE`), `after_ready` and

@@ -149,6 +149,7 @@ type childPrompt struct {
 	question   bool
 	answerable bool
 	partial    bool
+	asked      bool
 	id         string
 }
 
@@ -169,8 +170,12 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	}
 	lw, ok := findWindowState(leadSess.GetState(), lead.Window)
 	if !ok {
+		d.attention.releaseParentHold(sess.Name(), window)
 		return true
 	}
+	hold := d.leadHold(leadSess, lw)
+	delegated := w.Delegation != nil && !delegateFinished(w.Delegation.State) && !AgentKindReachesPerson(agentBlockedBy(w))
+	limited := delegated || d.attention.limitParentHold(sess.Name(), window, hold)
 	look, verr := d.lookAtPrompt(sess, window)
 	if verr != nil {
 		return true
@@ -207,13 +212,17 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	if !p.may {
 		d.attention.releaseParentHold(sess.Name(), window)
 	}
+	if !limited && !d.attention.limitParentHold(sess.Name(), window, hold) && !last {
+		return false
+	}
 	if !d.childWaits.tell(window, p.key, p.may) {
 		return true
 	}
 	if p.question && !d.attention.parentFirst.Load() && !p.may {
 		return true
 	}
-	held := p.may && d.attention.holdForLead(sess.Name(), window)
+	held := p.may && d.attention.holdForLead(sess.Name(), window, hold)
+	p.asked = !held
 	name := windowNameOrID(w)
 	LogBasic("Child agent %s waits on a prompt (%s). Its lead %s may answer it: %t", shortWindowID(window), cmp.Or(blocked, "no kind"), shortWindowID(lead.Window), p.may)
 	subject := "Your agent " + name + " waits on a prompt"
@@ -318,7 +327,11 @@ func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) str
 		one = "the person lets you answer this one prompt. "
 	}
 	if p.question {
-		return body + "[tuios: " + one + "Answer it with " + respond + "choose N. The person is asked if it still waits in a while.]"
+		person := "The person is asked if it still waits in a while."
+		if p.asked {
+			person = "The person is asked too."
+		}
+		return body + "[tuios: " + one + "Answer it with " + respond + "choose N. " + person + "]"
 	}
 	if !p.once {
 		one = "the person lets you answer this. "

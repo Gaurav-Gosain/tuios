@@ -9,6 +9,8 @@ import (
 
 const childQuestionHold = 10 * time.Minute
 
+const leadBusyHold = 60 * time.Second
+
 func childQuestionHoldFor() time.Duration {
 	if d := testknob.Millis("child_hold_ms"); d > 0 {
 		return d
@@ -50,7 +52,13 @@ func (d *Daemon) SetChildQuestionsToParent(on bool) {
 		return
 	}
 	a.parentFirst.Store(on)
-	if on {
+	if !on {
+		a.releaseParentHolds()
+	}
+}
+
+func (a *attentionStore) releaseParentHolds() {
+	if a == nil {
 		return
 	}
 	a.mu.Lock()
@@ -139,8 +147,62 @@ func (a *attentionStore) releaseParentHold(sessionName, window string) {
 	a.armParentLocked()
 }
 
-func (a *attentionStore) holdForLead(sessionName, window string) bool {
+func (d *Daemon) leadHold(sess *Session, lead WindowState) time.Duration {
+	if sess == nil || d.agentsOff.Load() || !d.mailWake.on.Load() {
+		return 0
+	}
+	if pty := sess.GetPTY(lead.PTYID); pty == nil || pty.IsExited() {
+		return 0
+	}
+	switch {
+	case d.agentReady(lead, fanReadyStates):
+		return childQuestionHoldFor()
+	case lead.AgentState == AgentStateWorking:
+		return min(leadBusyHold, childQuestionHoldFor())
+	}
+	return 0
+}
+
+func (d *Daemon) leadHoldOf(lead PaneRef) time.Duration {
+	sess := d.sessionHoldingWindow(lead.Window)
+	if sess == nil {
+		return 0
+	}
+	w, ok := findWindowState(sess.GetState(), lead.Window)
+	if !ok {
+		return 0
+	}
+	return d.leadHold(sess, w)
+}
+
+func (a *attentionStore) limitParentHold(sessionName, window string, hold time.Duration) bool {
 	if a == nil {
+		return true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[attentionKey(AttentionQuestion, sessionName, window, 0)]
+	if !ok {
+		return false
+	}
+	it := a.items[id]
+	if it.WithParentUntil == 0 {
+		return true
+	}
+	if hold <= 0 {
+		a.releaseParentLocked(it)
+	} else if end := a.clock().Add(hold).UnixNano(); it.WithParentUntil > end {
+		a.rev++
+		it.WithParentUntil, it.Seq = end, a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
+		a.changedLocked()
+	}
+	a.armParentLocked()
+	return true
+}
+
+func (a *attentionStore) holdForLead(sessionName, window string, hold time.Duration) bool {
+	if a == nil || hold <= 0 {
 		return false
 	}
 	a.mu.Lock()
@@ -154,7 +216,7 @@ func (a *attentionStore) holdForLead(sessionName, window string) bool {
 		return true
 	}
 	a.rev++
-	it.WithParentUntil, it.Seq = a.parentHoldEndLocked(), a.rev
+	it.WithParentUntil, it.Seq = min(a.parentHoldEndLocked(), a.clock().Add(hold).UnixNano()), a.rev
 	a.publish(attentionEvent(AttentionUpdated, *it))
 	a.changedLocked()
 	a.armParentLocked()

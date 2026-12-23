@@ -181,6 +181,8 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		}
 		if mail == 0 {
 			d.attention.releaseParentHold(sess.Name(), window)
+		} else {
+			d.attention.limitParentHold(sess.Name(), window, d.leadHoldOf(*rec.Parent))
 		}
 		sess.updateDelegation(window, func(r *Delegation) {
 			r.State, r.AskedAt, r.QuestionMail = delegateAsking, now, mail

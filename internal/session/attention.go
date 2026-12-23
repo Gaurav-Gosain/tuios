@@ -632,6 +632,10 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 		a.closeKeyLocked(attentionKey(AttentionFinished, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	switch state {
+	case AgentStateNone.Name(), AgentStateNeedsInput.Name(), AgentStateErrored.Name(), AgentStateLimitReached.Name():
+		a.releaseChildrenOfLocked(ev.Window)
+	}
+	switch state {
 	case AgentStateWorking.Name(), AgentStateNeedsInput.Name():
 		a.closeKeyLocked(attentionKey(AttentionResume, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
@@ -732,6 +736,7 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
 		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
 			a.closeLocked(id, AttentionClosedWindow)

@@ -367,7 +367,8 @@ If the child stops on a question, you get the question as mail, with the subject
 `Delegated task asks a question: ROLE`. To answer it, type into the child's
 pane with `tuios send-text --allow-blocked`. That needs the `respond` grant.
 The person's Inbox shows
-the question as "With the parent agent" for 10 minutes. After that, the
+the question as "With the parent agent" for 10 minutes, or for 60 seconds when
+you work. After that, the
 question goes to the person. The person can turn this off with
 `[agents.mail] questions_to_parent = false`. Then every question goes to the
 person at once.

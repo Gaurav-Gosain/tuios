@@ -179,8 +179,8 @@ tuios capture-pane -s crew-api -w api-docs --trim
 
 A worker you started that stops on a prompt mails you at once, one time for each
 prompt. When you may answer, the mail has the prompt, the choices and the exact
-command. The Inbox holds the prompt for you for ten minutes before the person is
-asked, so read the prompt and answer soon. You need no `respond` grant for a
+command. The Inbox holds the prompt for you before the person is asked: ten
+minutes when you rest, 60 seconds when you work. So read the prompt and answer soon. You need no `respond` grant for a
 question of your own worker:
 
 ```sh

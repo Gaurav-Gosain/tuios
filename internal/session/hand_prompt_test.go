@@ -48,6 +48,10 @@ func TestOnlyThePersonHandsOverAPrompt(t *testing.T) {
 	f.refused("the lead with a made up nonce", f.as(f.lead, "let-lead-answer", p), ErrVerbForbidden)
 	f.refused("an answer before the person let it", f.answer(f.lead, "approve", id), ErrVerbForbidden)
 
+	f.d.mailWake.grace = time.Hour
+	f.d.SetMailWake(true)
+	f.program(f.lead)
+	f.leadIs(AgentStateIdle)
 	res := result(t, f.hand(id))
 	if res["lead"] != f.lead || res["prompt_id"] != id {
 		t.Errorf("the answer is %v", res)

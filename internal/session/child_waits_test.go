@@ -103,6 +103,9 @@ func TestAnApprovalTheLeadMayAnswerWaitsForItFirst(t *testing.T) {
 	f.d.attention.mu.Lock()
 	f.d.attention.parentHold = 1500 * time.Millisecond * testDeadlineScale
 	f.d.attention.mu.Unlock()
+	f.d.SetMailWake(true)
+	f.program(f.lead)
+	f.leadIs(AgentStateIdle)
 	until := func(what string, ok func(*AttentionItem) bool) {
 		t.Helper()
 		for end := time.Now().Add(8 * time.Second * testDeadlineScale); !ok(f.block()); time.Sleep(10 * time.Millisecond) {
@@ -205,4 +208,110 @@ func TestAMailSaysWhenItHoldsTheEndOfAPrompt(t *testing.T) {
 			t.Errorf("%d lines: %s", n, got[:120])
 		}
 	}
+}
+
+// TestTheLeadHearsFirstOnlyWhenItCanHear: the prompt of a child waits for the
+// lead when the lead rests, and for one minute at most when the lead works. The
+// person is asked at once when the lead is on a prompt of its own, when the
+// typing of mail is off, and when the program of the pane has ended. A prompt
+// that is held comes to the person when the lead gets into such a state.
+//
+// Negative control: with leadHold always the long hold, each case but the
+// first fails. With releaseChildrenOfLocked not called for the state and for
+// the exit of the lead, the cases that change a held prompt fail.
+func TestTheLeadHearsFirstOnlyWhenItCanHear(t *testing.T) {
+	setup := func(t *testing.T, state AgentState) *leadFixture {
+		f := newLeadFixture(t, "claude-code", "tool")
+		f.d.mailWake.grace = time.Hour
+		f.d.SetMailWake(true)
+		f.program(f.lead)
+		f.leadIs(state)
+		f.d.attention.mu.Lock()
+		defer f.d.attention.mu.Unlock()
+		for _, it := range f.d.attention.items {
+			if it.Window == f.window {
+				it.Parent = &PaneRef{Session: "crew", Window: f.lead}
+			}
+		}
+		return f
+	}
+	held := func(f *leadFixture) time.Duration {
+		it := f.block()
+		if it == nil {
+			f.t.Fatal("the prompt has no item")
+		}
+		if it.WithParentUntil == 0 {
+			return 0
+		}
+		return time.Until(time.Unix(0, it.WithParentUntil))
+	}
+	route := func(f *leadFixture) string {
+		f.t.Helper()
+		before := len(f.leadMail())
+		f.let("tools")
+		f.d.childWaitLook(f.window)
+		m := f.mailOf(before + 1)
+		return m[len(m)-1].Text
+	}
+	exit := func(f *leadFixture) {
+		f.t.Helper()
+		pty, err := f.d.resolvePTYForTarget(f.sess, f.lead)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if _, err := pty.Write([]byte("\x03exit\r")); err != nil {
+			f.t.Fatal(err)
+		}
+		eventually(f.t, "the lead's pane ends", 5*time.Second*testDeadlineScale, func() bool {
+			_, ok := f.d.windowOf(f.lead)
+			return !ok || pty.IsExited()
+		})
+	}
+	comesBack := func(f *leadFixture, what string) {
+		f.t.Helper()
+		eventually(f.t, "the person gets the prompt when "+what, 5*time.Second*testDeadlineScale, func() bool { return held(f) == 0 })
+	}
+
+	t.Run("at rest", func(t *testing.T) {
+		f := setup(t, AgentStateIdle)
+		route(f)
+		if got := held(f); got <= leadBusyHold {
+			t.Errorf("the prompt is held for %v", got)
+		}
+		f.leadIs(AgentStateNeedsInput)
+		comesBack(f, "the lead stops on a prompt")
+	})
+	t.Run("at work", func(t *testing.T) {
+		f := setup(t, AgentStateWorking)
+		route(f)
+		if got := held(f); got <= 0 || got > leadBusyHold {
+			t.Errorf("the prompt is held for %v, want at most %v", got, leadBusyHold)
+		}
+		f.d.SetMailWake(false)
+		comesBack(f, "the typing of mail goes off")
+	})
+	t.Run("on a prompt", func(t *testing.T) {
+		f := setup(t, AgentStateNeedsInput)
+		route(f)
+		if got := held(f); got != 0 {
+			t.Errorf("the prompt is held for %v", got)
+		}
+	})
+	t.Run("mail is not typed", func(t *testing.T) {
+		f := setup(t, AgentStateIdle)
+		f.d.SetMailWake(false)
+		route(f)
+		if got := held(f); got != 0 {
+			t.Errorf("the prompt is held for %v", got)
+		}
+	})
+	t.Run("the lead ends", func(t *testing.T) {
+		f := setup(t, AgentStateIdle)
+		route(f)
+		if held(f) == 0 {
+			t.Fatal("the prompt is not held")
+		}
+		exit(f)
+		comesBack(f, "the lead ends")
+	})
 }
