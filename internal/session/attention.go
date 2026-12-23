@@ -702,7 +702,7 @@ func (a *attentionStore) noteFullLocked(next *AttentionItem) {
 	notice := AttentionItem{
 		Kind:    AttentionErrored,
 		Name:    attentionFullName,
-		Summary: "The Inbox is full. It does not show new items. Look at the panes that need input, and dismiss old items.",
+		Summary: "The Inbox was full and did not show some new items. Look at the panes that need input, and dismiss old items.",
 	}
 	key := attentionItemKey(&notice)
 	if _, ok := a.byKey[key]; ok {
@@ -713,7 +713,7 @@ func (a *attentionStore) noteFullLocked(next *AttentionItem) {
 }
 
 func (a *attentionStore) dropFullNoticeLocked() {
-	if len(a.items) < attentionMaxItems/2 {
+	if len(a.items) <= attentionMaxItems-attentionCrowd {
 		a.closeKeyLocked(attentionItemKey(&AttentionItem{Kind: AttentionErrored, Name: attentionFullName}), AttentionClosedResolved)
 	}
 }

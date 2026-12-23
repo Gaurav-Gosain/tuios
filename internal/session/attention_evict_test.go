@@ -344,6 +344,31 @@ func TestAWokenItemNeedsRoomToo(t *testing.T) {
 	}
 }
 
+// TestTheFullInboxNoticeClosesWhenThereIsRoom: the notice stayed while hundreds
+// of places were free.
+func TestTheFullInboxNoticeClosesWhenThereIsRoom(t *testing.T) {
+	a := quietAttentionStore()
+	for i := range attentionMaxItems + 2 {
+		a.mu.Lock()
+		a.upsertLocked(AttentionItem{Kind: AttentionQuestion, Session: strconv.Itoa(i), Window: "w", Summary: "x"})
+		a.mu.Unlock()
+	}
+	notice := func() bool { return openKinds(a)[AttentionErrored+"/"] }
+	if !notice() {
+		t.Fatal("setup: a full Inbox has no notice")
+	}
+	a.dismiss(a.byKey[attentionKey(AttentionQuestion, "0", "w", 0)])
+	if !notice() {
+		t.Error("ASSERTION: the notice closed with one free place, so it comes and goes with each item")
+	}
+	for i := 1; i <= attentionCrowd; i++ {
+		a.dismiss(a.byKey[attentionKey(AttentionQuestion, strconv.Itoa(i), "w", 0)])
+	}
+	if notice() {
+		t.Errorf("ASSERTION: the notice is open with %d of %d items", len(a.items), attentionMaxItems)
+	}
+}
+
 // TestMarkUnreadInAFullInbox: the pane has no item then, and the daemon must
 // say so.
 func TestMarkUnreadInAFullInbox(t *testing.T) {
