@@ -45,7 +45,9 @@ func (s *Session) applyAgentSession(target string, r AgentSessionReport) (string
 			reason = agentRefusedForeignPane
 			return errAgentReportRefused(reason)
 		}
-		if w.AgentHarness != "" && w.AgentHarness != r.Harness {
+		previous := s.agentHarnessPIDs[w.ID]
+		replaced := r.HarnessIsCaller && r.HarnessPID > 1 && previous.exited()
+		if !replaced && w.AgentHarness != "" && w.AgentHarness != r.Harness {
 			reason = agentRefusedForeignHarness
 			return errAgentReportRefused(reason)
 		}
@@ -53,9 +55,9 @@ func (s *Session) applyAgentSession(target string, r AgentSessionReport) (string
 			reason = agentRefusedForeignSession
 			return errAgentReportRefused(reason)
 		}
-		owner := s.agentHarnessPIDs[w.ID].pid
+		owner := previous.pid
 		if w.AgentSessionID == r.SessionID && w.AgentSessionHarness == r.Harness {
-			if r.HarnessPID > 1 && owner != r.HarnessPID {
+			if r.HarnessPID > 1 && (owner != r.HarnessPID || replaced) {
 				s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
 				if owner > 1 {
 					w.setConversation(r.Harness, r.SessionID, true)
@@ -65,7 +67,7 @@ func (s *Session) applyAgentSession(target string, r AgentSessionReport) (string
 			return errAgentSessionUnchanged
 		}
 		busy := w.AgentState == AgentStateWorking || w.AgentState == AgentStateNeedsInput
-		if busy && w.AgentSessionID != "" && owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID {
+		if !replaced && busy && w.AgentSessionID != "" && owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID {
 			reason = agentRefusedForeignSession
 			return errAgentReportRefused(reason)
 		}
@@ -92,7 +94,7 @@ func (s *Session) setAgentHarnessPID(windowID string, pid int, isCaller, gone bo
 		delete(s.agentHarnessPIDs, windowID)
 		return
 	}
-	if old, ok := s.agentHarnessPIDs[windowID]; ok && pid > 1 && old.pid == pid && old.timed {
+	if old, ok := s.agentHarnessPIDs[windowID]; ok && pid > 1 && old.pid == pid && old.timed && !gone && !old.exited() {
 		return
 	}
 	if s.agentHarnessPIDs == nil {

@@ -366,6 +366,7 @@ func foregroundProcess(shellPid int) (foregroundInfo, bool) {
 type harnessProc struct {
 	pid   int
 	start uint64
+	exe   procinfo.FileID
 	timed bool
 	gone  bool
 }
@@ -373,6 +374,7 @@ type harnessProc struct {
 func readHarnessProc(pid int) harnessProc {
 	h := harnessProc{pid: pid}
 	h.start, h.timed = procinfo.StartTime(pid)
+	h.exe, _ = procinfo.ExeID(pid)
 	return h
 }
 
@@ -383,8 +385,15 @@ func (h harnessProc) exited() bool {
 	if !h.timed {
 		return false
 	}
-	start, ok := procinfo.StartTime(h.pid)
-	return !ok || start != h.start
+	start, ok := procinfo.RunningStart(h.pid)
+	if !ok || start != h.start {
+		return true
+	}
+	if h.exe == (procinfo.FileID{}) {
+		return false
+	}
+	exe, ok := procinfo.ExeID(h.pid)
+	return !ok || exe != h.exe
 }
 
 const agentDetectMissLimit = 6

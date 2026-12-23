@@ -41,6 +41,23 @@ func StartTime(pid int) (uint64, bool) {
 	if !ok {
 		return 0, false
 	}
+	return statStart(stat)
+}
+
+// RunningStart returns the start time only for a process that can make progress.
+func RunningStart(pid int) (uint64, bool) {
+	stat, ok := Stat(pid)
+	if !ok {
+		return 0, false
+	}
+	state, ok := statToken(stat, 3)
+	if !ok || strings.ContainsAny(state, "ZTXxt") {
+		return 0, false
+	}
+	return statStart(stat)
+}
+
+func statStart(stat string) (uint64, bool) {
 	tok, ok := statToken(stat, 22)
 	if !ok {
 		return 0, false

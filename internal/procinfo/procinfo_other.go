@@ -16,6 +16,9 @@ func PeerPID(net.Conn) int { return 0 }
 // StartTime cannot be read here.
 func StartTime(int) (uint64, bool) { return 0, false }
 
+// RunningStart is unavailable on this platform.
+func RunningStart(int) (uint64, bool) { return 0, false }
+
 // ParentPID cannot be read here.
 func ParentPID(int) (int, bool) { return 0, false }
 
