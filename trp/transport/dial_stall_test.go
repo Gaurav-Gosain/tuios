@@ -69,10 +69,32 @@ func TestALostPacketOnASlowLinkDoesNotEndQUIC(t *testing.T) {
 	}
 }
 
+// TestAShortBreakOnAFastLinkDoesNotEndQUIC: on a link with a round trip of
+// 10 ms, the dial gave up on QUIC before QUIC sent its first packet again.
+func TestAShortBreakOnAFastLinkDoesNotEndQUIC(t *testing.T) {
+	for _, outage := range []time.Duration{280 * time.Millisecond, 500 * time.Millisecond} {
+		d, shim, c := earlyDial(t, 10*time.Millisecond, func(s *linkshim.Shim) {
+			s.BlockUDP(true)
+			time.AfterFunc(outage, func() { s.BlockUDP(false) })
+		})
+		select {
+		case <-c.HandshakeComplete():
+			echo(t, c, 10)
+		case <-c.Context().Done():
+			t.Errorf("ASSERTION: a break of %v ended the connection: %v", outage, Cause(c))
+		case <-time.After(10 * time.Second):
+			t.Errorf("ASSERTION: after a break of %v the handshake never finished", outage)
+		}
+		if d.Failures.Failed(shim.Addr()) {
+			t.Errorf("ASSERTION: a link with a break of %v is remembered as one with no QUIC", outage)
+		}
+	}
+}
+
 // TestAStallIsFoundWithinTheRoundTripsOfTheLink: when UDP is blocked, an
 // early connection ends soon, and the next dial goes to TCP.
 func TestAStallIsFoundWithinTheRoundTripsOfTheLink(t *testing.T) {
-	for rtt, limit := range map[time.Duration]time.Duration{4 * time.Millisecond: time.Second, 100 * time.Millisecond: 2 * time.Second} {
+	for rtt, limit := range map[time.Duration]time.Duration{4 * time.Millisecond: 2 * time.Second, 100 * time.Millisecond: 2 * time.Second} {
 		start := time.Time{}
 		d, shim, c := earlyDial(t, rtt, func(s *linkshim.Shim) { s.BlockUDP(true); start = time.Now() })
 		<-c.Context().Done()

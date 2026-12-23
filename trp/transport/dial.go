@@ -32,6 +32,7 @@ const (
 	firstFailureTTL = time.Minute
 	failureGrowth   = 8
 	earlyRounds     = 8
+	earlyFloor      = time.Second
 )
 
 // Dialer opens client connections to one pinned server.
@@ -243,7 +244,7 @@ func (d *Dialer) watchEarly(c *quicConn, addr string, cfg *tls.Config) {
 		return
 	}
 	_ = tc.CloseWithError(0, "probe")
-	t.Reset(max(time.Until(start.Add(earlyRounds*tc.round)), 0))
+	t.Reset(max(time.Until(start.Add(max(earlyRounds*tc.round, earlyFloor+tc.round))), 0))
 	select {
 	case <-c.HandshakeComplete():
 		d.Failures.Clear(addr)
