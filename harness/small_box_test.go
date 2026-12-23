@@ -1,0 +1,132 @@
+package harness
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var testDots = regexp.MustCompile(`[\x{2800}-\x{28FF}]`)
+
+type smallScreen struct {
+	name    string
+	harness string
+	rows    string
+	faint   string
+	want    Box
+	state   string
+}
+
+func (s smallScreen) read(r *Registry) (tail, shown []string, below int) {
+	rows := strings.Split(s.rows, "\n")
+	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
+		rows = rows[:len(rows)-1]
+		below++
+	}
+	tail = fixtureTail(rows, r.ScreenLines(s.harness))
+	for _, line := range tail {
+		if s.faint != "" {
+			line = strings.ReplaceAll(line, s.faint, strings.Repeat(" ", len([]rune(s.faint))))
+		}
+		shown = append(shown, strings.TrimRight(line, " "))
+	}
+	return tail, shown, below
+}
+
+const (
+	claudeRule  = "───────────────────────────────────────────"
+	claudeAbove = "  ✉ You've got mail · a letter from the\n  Claude Code team ·\n  /letter to open       /snow to turn off\n          0 tokens · current: 2.1.357 · …\n"
+	formTail    = "    2. Not now\n    3. Don't show again\n  Enter to confirm · Esc to cancel\n"
+)
+
+var (
+	boxEmpty    = Box{Known: true}
+	boxCutEmpty = Box{Known: true, Cut: true}
+	boxCutDraft = Box{Known: true, Draft: true, Cut: true}
+	boxCutBlind = Box{Cut: true}
+	boxDraft    = Box{Known: true, Draft: true}
+)
+
+var smallScreens = []smallScreen{
+	{"live 43x8, empty", "claude-code", "\n" + claudeAbove[strings.Index(claudeAbove, "  Claude"):] + claudeRule + "\n❯\n" + claudeRule, "", boxEmpty, "idle"},
+	{"live 43x6, empty", "claude-code", claudeAbove + claudeRule + "\n❯", "", boxCutEmpty, "none"},
+	{"live 43x6, typed", "claude-code", claudeAbove + claudeRule + "\n❯ hello there", "", boxCutDraft, "none"},
+	{"live 43x8, two rows typed", "claude-code", "\n" + claudeAbove + claudeRule + "\n❯ hello there\n  second", "", boxCutDraft, "none"},
+	{"live 43x8, second row typed", "claude-code", "\n" + claudeAbove + claudeRule + "\n❯\n  hidden", "", boxCutDraft, "none"},
+	{"43x8, a blank second row", "claude-code", "\n" + claudeAbove + claudeRule + "\n❯\n", "", boxCutBlind, "none"},
+	{"live 43x5, only the top line", "claude-code", claudeAbove + claudeRule, "", Box{}, "none"},
+	{"live 43x6, slash menu", "claude-code", "\n  ❯ /hyperframes     Read first to make,\n                     edit, animate or re…\n    …flow-authoring  Load the reference\n                     for writing Workflo…\n❯ /", "", Box{}, "none"},
+	{"43x6, faint suggestion", "claude-code", claudeAbove + claudeRule + "\n❯ Try \"fix lint errors\"", "Try \"fix lint errors\"", boxCutEmpty, "none"},
+	{"43x6, a rule in the answer above", "claude-code", "Done.\n" + claudeRule + "\n❯ is the prompt sign.\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "none"},
+	{"43x6, working", "claude-code", "\n✻ Thinking… (12s · ↑ 1.2k tokens)\n\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "working"},
+	{"43x6, background agents", "claude-code", "\n\n✻ Waiting for 2 background agents to finish\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "working"},
+	{"43x6, usage limit", "claude-code", "\n\n ⎿  You've hit your session limit\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "limit_reached"},
+	{"43x8, permission dialog", "claude-code", " Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend", "", Box{}, "needs_input"},
+	{"43x6, permission dialog with its end cut off", "claude-code", claudeRule + "\n Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes", "", Box{}, "needs_input"},
+	{"43x6, the cursor on an option under a rule", "claude-code", "  2. Blue\n     A calm color\n  3. Type something.\n\n" + claudeRule + "\n❯ 4. Chat about this", "", Box{}, "none"},
+	{"43x8, form over a cut box", "claude-code", "  Teach auto mode?\n  ❯ 1. Yes\n" + formTail + "\n" + claudeRule + "\n❯", "", Box{}, "needs_input"},
+	{"43x6, a question over a cut box", "claude-code", " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n" + claudeRule + "\n❯", "", boxCutBlind, "needs_input"},
+	{"43x6, form with its question cut off", "claude-code", formTail + "\n" + claudeRule + "\n❯", "", Box{}, "none"},
+	{"43x7, form with its question cut off over a whole box", "claude-code", formTail + "\n" + claudeRule + "\n❯\n" + claudeRule, "", Box{}, "idle"},
+	{"43x6, form with a wrapped footer", "claude-code", "    2. Blue\n  Enter to select · ↑/↓ to navigate · Esc\n  to cancel\n\n" + claudeRule + "\n❯", "", Box{}, "none"},
+
+	{"live 65x8, moving dots", "codex", "     ~/project\n  Local  ⌃x b cycle\n\n                                  ⢀     ⠁                 ⠂\n› Ask Codex to do anything⡀                                  ⠈\n      ⠠⢀            ⠠     ⠄         ⠠        ⢀ ⢀     ⡀\n  GPT-6.3-Astra low · ~/project\n  ← for agents · ? for shortcuts        ⚠ 1 warning · f2 to view", "Ask Codex to do anything", boxEmpty, "idle"},
+	{"live 43x8, a dot after the sign", "codex", "     ~/project\n  Local  ⌃x b cycle\n\n⠁   ⠈         ⠄             ⠈   ⠁ ⢀\n›⠁Ask Codex to do anything⡀        ⠈ ⠂  ⠁ ⠁\n                 ⠄  ⠠\n  GPT-6.3-Astra low · ~/project\n  ← for agents    ⚠ 1 warning · f2 to view", "Ask Codex to do anything", boxEmpty, "none"},
+	{"live 43x6, at rest", "codex", "\n\n› Ask Codex to do anything\n\n  GPT-6.3-Astra low · ~/project\n  ← for agents    ⚠ 1 warning · f2 to view", "Ask Codex to do anything", boxEmpty, "none"},
+	{"live 43x6, typed", "codex", "\n\n› hello\n\n  GPT-6.3-Astra low · ~/project\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
+	{"live 43x5, two rows typed", "codex", "\n› hello\n  second\n\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
+	{"live 43x3, two rows typed", "codex", "\n› second                                  ↑\n", "↑", boxDraft, "none"},
+	{"43x6, only dots typed", "codex", "\n\n› ⠋\n\n  GPT-6.3-Astra low · ~/project\n                  ⚠ 1 warning · f2 to view", "", boxDraft, "none"},
+	{"live 43x6, hooks prompt", "codex", "\n  [… 4 lines]\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't\n  enter confirm · esc skip", "", boxDraft, "none"},
+
+	{"live 43x6, the hint is cut", "antigravity", " ┃ for efficient, fast tasks.\n ┃ esc to dismiss\n" + claudeRule + "\n> Auto mode: edits & safe commands auto...\n" + claudeRule + "\n? for shortcuts   auto · Gemini Neon · high", "", boxEmpty, "idle"},
+	{"live 41x6, the hint is cut", "antigravity", " ┃ for efficient, fast tasks.\n ┃ esc to dismiss\n─────────────────────────────────────────\n> Auto mode: edits & safe commands au...\n─────────────────────────────────────────\n? for shortcuts", "", boxEmpty, "idle"},
+	{"43x6, after a turn", "antigravity", "> Reply OK only.\n  OK\n" + claudeRule + "\n>\n" + claudeRule + "\n? for shortcuts   auto · Gemini Neon · high", "", boxEmpty, "idle"},
+	{"43x6, typed", "antigravity", "  OK\n\n" + claudeRule + "\n> Auto mode: is it on...\n" + claudeRule + "\n? for shortcuts   auto · Gemini Neon · high", "", boxDraft, "idle"},
+}
+
+// TestSmallPaneBox reads the input box and the state from the screens of small
+// panes. Claude Code draws its box below the end of a pane of 7 rows or less.
+// Codex and Antigravity keep the whole box on the screen.
+//
+// Each case is a whole screen. The ones marked live are from Claude Code
+// 2.1.357, codex-cli 0.179.0 and Antigravity CLI 1.6.1 in a detached tuios pane
+// of that size. The others are put together from the live ones and the fixtures
+// of the large panes.
+//
+// Negative control: with cutPromptBox always false, the live 43x6 screen has no
+// box, and a rule in the answer above it is taken for the top of the box.
+func TestSmallPaneBox(t *testing.T) {
+	r := testRegistry(t)
+	for _, s := range smallScreens {
+		t.Run(s.harness+" "+s.name, func(t *testing.T) {
+			tail, shown, below := s.read(r)
+			if got := r.ReadBox(s.harness, tail, shown, below); got != s.want {
+				t.Errorf("the box reads %+v, want %+v\n%s", got, s.want, s.rows)
+			}
+			state, _, ok := r.Classify(s.harness, tail)
+			if !ok {
+				state = "none"
+			}
+			if state != s.state {
+				t.Errorf("classified as %s, want %s\n%s", state, s.state, s.rows)
+			}
+		})
+	}
+}
+
+// TestCutBoxNeedsTheEndOfTheScreen: the bottom of a box is cut off only by the
+// end of the screen. A caller that does not know where the screen ends gets no
+// empty box, and BoxDraft is such a caller.
+func TestCutBoxNeedsTheEndOfTheScreen(t *testing.T) {
+	r := testRegistry(t)
+	tail := []string{claudeRule, "❯"}
+	for below, known := range map[int]bool{-1: false, 0: true, 1: false} {
+		if got := r.ReadBox("claude-code", tail, nil, below); got != (Box{Known: known, Cut: true}) {
+			t.Errorf("%d blank rows below: %+v, want known %v", below, got, known)
+		}
+	}
+	if draft, known := r.BoxDraft("claude-code", tail, nil); draft || known {
+		t.Errorf("BoxDraft says draft %v known %v, want neither", draft, known)
+	}
+}
