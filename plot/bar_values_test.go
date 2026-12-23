@@ -16,10 +16,10 @@ func TestUprightValues(t *testing.T) {
 	for _, mode := range []Mode{Blocks, ASCII, Braille} {
 		g := b.Draw(15, 6, mode)
 		lines := strings.Split(g.String(), "\n")
-		if !strings.Contains(lines[0], "31") || !strings.Contains(lines[4], "?") || !strings.Contains(lines[4], "0") || !strings.Contains(lines[5], "10") || strings.Contains(lines[5], "am") {
+		if !strings.Contains(lines[0], "31") || !strings.Contains(lines[4], "?") || !strings.Contains(lines[4], "0") || !strings.Contains(lines[5], "10 am     12 pm") {
 			t.Fatal(g)
 		}
-		if g.At(1, 0).Role != Info || g.At(1, 1).Role != Info || g.At(6, 4).Role != Error {
+		if g.At(1, 0).Role != Fg || g.At(1, 1).Role != Info || g.At(6, 4).Role != Error {
 			t.Fatal(g)
 		}
 		for w := range 20 {

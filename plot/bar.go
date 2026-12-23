@@ -1,9 +1,6 @@
 package plot
 
-import (
-	"math"
-	"strings"
-)
+import "math"
 
 var (
 	eighthsUp    = [...]string{" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"}
@@ -40,8 +37,11 @@ type Bar struct {
 	// one row for each bar.
 	Above bool
 	// ShowValues puts a value over each upright bar and ? over a missing one.
+	// A row of a horizontal chart that has no room for its name gives up the
+	// bar and keeps the name and the value.
 	ShowValues bool
-	// ShortLabels drops am and pm when the full label would crowd its neighbours.
+	// ShortLabels leaves names out, evenly, when the names of upright bars
+	// would touch. A name that shows is never cut.
 	ShortLabels bool
 	// Axis draws tick labels at the left of columns, a base line, and the
 	// first, middle and last label under it.
@@ -172,6 +172,16 @@ func (b Bar) drawRows(g *Grid, m Mode) {
 		valueW = max(valueW, width(format(b.Values[i])))
 	}
 	valueW = min(valueW, max(g.W-4, 0))
+	if b.ShowValues && labelW > min(g.W/2, max(g.W-valueW-4, 0)) {
+		for i := range n {
+			value := truncate(format(b.Values[i]), g.W, ellipsis(m))
+			if i < len(b.Labels) {
+				g.Text(0, i, truncate(b.Labels[i], max(g.W-width(value)-1, 0), ellipsis(m)), Fg, false)
+			}
+			g.TextRight(g.W, i, value, Dim, false)
+		}
+		return
+	}
 	labelW = min(labelW, g.W/2, max(g.W-valueW-4, 0))
 	x0 := 0
 	if labelW > 0 {
@@ -292,6 +302,17 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 	}
 	show := b.ShowValues && rows >= 2
+	if show && withLabels && rows >= 8 {
+		rows--
+	}
+	every := 1
+	if b.ShortLabels {
+		longest := 0
+		for _, l := range labels {
+			longest = max(longest, width(l))
+		}
+		every = longest/step + 1
+	}
 	height := rows
 	if show {
 		height--
@@ -364,9 +385,6 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			text, ink := "?", Error
 			if finite(v) {
 				text, ink = b.format()(v), Fg
-				if i < len(roles) && roles[i] != None {
-					ink = role
-				}
 			} else {
 				top = rows
 			}
@@ -377,13 +395,9 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 		if withLabels && i < len(labels) {
 			if b.ShortLabels {
-				label := labels[i]
-				if width(label) >= step {
-					if hour, suffix, ok := strings.Cut(label, " "); ok && (strings.EqualFold(suffix, "am") || strings.EqualFold(suffix, "pm")) {
-						label = hour
-					}
+				if i%every == 0 {
+					columnText(g, x, g.H-1, colW, truncate(labels[i], g.W, ellipsis(m)), Mute)
 				}
-				columnText(g, x, g.H-1, colW, truncate(label, max(1, step-1), ""), Mute)
 			} else {
 				label := truncate(labels[i], step, "")
 				g.Text(x+max(colW-width(label), 0)/2, g.H-1, label, Mute, false)
