@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -53,6 +52,7 @@ type hostOutbox struct {
 
 	mu       sync.Mutex
 	path     string
+	file     fileSaver
 	nextID   uint64
 	entries  []outboxEntry
 	failures map[string][]outboxFailure
@@ -163,9 +163,7 @@ func (o *hostOutbox) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := atomicfile.WritePrivate(o.path, data, false); err != nil {
-		LogError("Failed to save the outbox: %v", err)
-	}
+	o.file.save(o.path, data)
 }
 
 func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessage) (outboxEntry, int, *verbError) {
@@ -437,6 +435,7 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 	if d.outbox.hostUp(host) {
 		d.outbox.kick(host)
 	}
+	d.outbox.file.savedBy(time.Now().Add(saveReplyWait))
 	return map[string]any{
 		"type":     "agent_message_queued",
 		"host":     host,

@@ -2,23 +2,25 @@ package session
 
 import (
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 )
 
 type fileSaver struct {
-	mu      sync.Mutex
-	path    string
-	data    []byte
-	waiting bool
-	busy    chan struct{}
-	write   func(path string, data []byte) error
+	mu           sync.Mutex
+	path         string
+	data         []byte
+	asked, saved uint64
+	busy         chan struct{}
+	write        func(path string, data []byte) error
 }
 
 func (f *fileSaver) save(path string, data []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.path, f.data, f.waiting = path, data, true
+	f.path, f.data = path, data
+	f.asked++
 	if f.busy == nil {
 		f.busy = make(chan struct{})
 		go f.run()
@@ -26,29 +28,54 @@ func (f *fileSaver) save(path string, data []byte) {
 }
 
 func (f *fileSaver) run() {
-	for {
-		f.mu.Lock()
-		if !f.waiting {
-			close(f.busy)
-			f.busy = nil
-			f.mu.Unlock()
-			return
-		}
-		path, data, write := f.path, f.data, f.write
-		f.data, f.waiting = nil, false
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for f.busy != nil {
+		path, data, write, n := f.path, f.data, f.write, f.asked
+		f.data = nil
 		f.mu.Unlock()
 		if write == nil {
 			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, false) }
 		}
-		if err := write(path, data); err != nil {
+		err := write(path, data)
+		if err != nil {
 			LogError("Failed to save %s: %v", path, err)
+		}
+		f.mu.Lock()
+		if err == nil {
+			f.saved = n
+		}
+		close(f.busy)
+		f.busy = nil
+		if f.asked != n {
+			f.busy = make(chan struct{})
 		}
 	}
 }
 
-func (d *Daemon) waitSaves() {
-	d.access.file.wait()
-	d.dispatch.file.wait()
+func (f *fileSaver) savedBy(deadline time.Time) bool {
+	late := time.NewTimer(time.Until(deadline))
+	defer late.Stop()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for want := f.asked; f.saved < want; {
+		busy := f.busy
+		if busy == nil {
+			return false
+		}
+		f.mu.Unlock()
+		inTime := true
+		select {
+		case <-busy:
+		case <-late.C:
+			inTime = false
+		}
+		f.mu.Lock()
+		if !inTime {
+			return f.saved >= want
+		}
+	}
+	return true
 }
 
 func (f *fileSaver) wait() {
@@ -62,3 +89,12 @@ func (f *fileSaver) wait() {
 		<-busy
 	}
 }
+
+func (d *Daemon) waitSaves() {
+	d.access.file.wait()
+	d.dispatch.file.wait()
+	d.conversations.file.wait()
+	d.outbox.file.wait()
+}
+
+const saveReplyWait = 2 * time.Second

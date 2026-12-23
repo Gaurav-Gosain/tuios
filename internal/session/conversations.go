@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -36,6 +35,7 @@ type conversationLog struct {
 	mu     sync.Mutex
 	loaded bool
 	list   []Conversation
+	file   fileSaver
 
 	writesMu sync.Mutex
 	writes   sync.WaitGroup
@@ -94,9 +94,7 @@ func (l *conversationLog) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := atomicfile.WritePrivate(conversationsPath(), data, false); err != nil {
-		LogError("Failed to save the ended conversations: %v", err)
-	}
+	l.file.save(conversationsPath(), data)
 }
 
 func (l *conversationLog) add(c Conversation) {
@@ -132,6 +130,7 @@ func (l *conversationLog) close() {
 	l.closed = true
 	l.writesMu.Unlock()
 	l.writes.Wait()
+	l.file.wait()
 }
 
 //go:noinline

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -91,5 +92,54 @@ func TestTheLastSaveWins(t *testing.T) {
 	release()
 	if got := wrote(); !slices.Equal(got, []string{"1", "3"}) {
 		t.Errorf("wrote %q, want the first text and the last", got)
+	}
+}
+
+// TestASlowDiskDoesNotHoldConversationsOrMail: the list of ended conversations
+// and the mail that waits for another machine are read while their files are
+// being written.
+func TestASlowDiskDoesNotHoldConversationsOrMail(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	talks, _, _ := holdWrites(t, &d.conversations.file)
+	mail, _, _ := holdWrites(t, &d.outbox.file)
+	go d.conversations.add(Conversation{Harness: "claude-code", ID: "s1"})
+	go func() { _, _, _ = d.outbox.enqueue("build", "far", "", []byte("{}")) }()
+	done := make(chan bool, 1)
+	go func() {
+		<-talks
+		<-mail
+		_, found := d.conversations.find("claude-code", "s1")
+		done <- found && d.outbox.count("build") == 1
+	}()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Error("the new conversation or the new message is not in its list")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lists cannot be read while the disk is slow")
+	}
+}
+
+// TestAFailedSaveIsNotSaved: a write that fails does not count as saved, and
+// the next one that works does.
+func TestAFailedSaveIsNotSaved(t *testing.T) {
+	fail := true
+	f := fileSaver{write: func(string, []byte) error {
+		if fail {
+			return errors.New("the disk is full")
+		}
+		return nil
+	}}
+	soon := func() time.Time { return time.Now().Add(5 * time.Second) }
+	f.save("x", []byte("1"))
+	if f.savedBy(soon()) {
+		t.Error("a write that failed counts as saved")
+	}
+	f.wait()
+	fail = false
+	f.save("x", []byte("2"))
+	if !f.savedBy(soon()) {
+		t.Error("a write that worked does not count as saved")
 	}
 }

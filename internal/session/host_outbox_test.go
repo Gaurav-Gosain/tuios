@@ -160,6 +160,7 @@ func TestTheOutboxSurvivesARestartAndIsBounded(t *testing.T) {
 	if _, _, verr := o.enqueue("build", "far", "", json.RawMessage(`{"session":"far","text":"one too many"}`)); verr == nil || verr.Code != ErrVerbRateLimited {
 		t.Fatalf("ASSERTION: the queue took more than its cap: %v", verr)
 	}
+	o.file.wait()
 	again := newHostOutbox(d)
 	again.load(path)
 	if n := again.count("build"); n != outboxMaxPerHost {

@@ -685,6 +685,7 @@ func TestReadingOldOptionsRewritesBothFiles(t *testing.T) {
 	if !ok || strings.Contains(jsonParams(map[string]any{"conversation": c}), "private") {
 		t.Fatal("conversation still holds a private value")
 	}
+	log.file.wait()
 	path, _ := getResurrectionPath("work")
 	for _, file := range []string{path, conversationsPath()} {
 		b, err := os.ReadFile(file)
