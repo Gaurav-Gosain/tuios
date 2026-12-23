@@ -18,6 +18,11 @@ import (
 // table gets a table. Only the allow value changes: the other lines and the
 // comments stay. It returns the [hosts] table that the config holds after.
 func SetLinkAllowInFile(path, name, word string, on bool) (map[string]HostConfig, WriteNote, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return nil, WriteNote{}, lockErr
+	}
+	defer unlock()
 	if !slices.Contains(LinkCapabilities, word) {
 		return nil, WriteNote{}, errfmt.Errorf("%q is not a link capability", word)
 	}
@@ -76,7 +81,7 @@ func addAllowTable(path, key string, allow []string) (WriteNote, func() error, e
 		return note, nil, err
 	}
 	if key != LinkPolicyDefaultName {
-		note, err = AddLinkPolicyInFile(path, key, allow, "")
+		note, err = addLinkPolicyLocked(path, key, allow, "")
 		return note, func() error { return writeConfigBytes(old, target) }, err
 	}
 	lines := trimTrailingBlank(splitLines(string(old)))

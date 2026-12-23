@@ -197,6 +197,15 @@ func applyChanges(lc *LayeredConfig, changes []configChange) (WriteNote, error) 
 	if len(changes) == 0 {
 		return note, nil
 	}
+	unlock, err := lockConfig(lc.Main)
+	if err != nil {
+		return note, err
+	}
+	defer unlock()
+	lc, err = loadLayered(lc.Main, true)
+	if err != nil {
+		return note, err
+	}
 	w := newLayerWriter(lc)
 	for _, ch := range changes {
 		if ch.deleted {
@@ -601,6 +610,11 @@ func FirstRunConfig(path, include string) []byte {
 // ResetConfig writes config.toml at path as a first start writes it, with
 // its include list kept.
 func ResetConfig(path string) error {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	return writeConfigBytes(FirstRunConfig(path, IncludeLine(path)), path)
 }
 
@@ -619,6 +633,11 @@ type PruneResult struct {
 // this is the way back to a config.toml that holds only what the person
 // chose. With dryRun it changes nothing and reports what it would remove.
 func PruneConfig(path string, dryRun bool) (PruneResult, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return PruneResult{}, lockErr
+	}
+	defer unlock()
 	var res PruneResult
 	lc, err := LoadLayered(path)
 	if err != nil {

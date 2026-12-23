@@ -21,6 +21,11 @@ import (
 // config.toml, and the WriteNote says so. It creates the file and its
 // directory when neither exists.
 func SetHostInFile(path, name string, h HostConfig) (WriteNote, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return WriteNote{}, lockErr
+	}
+	defer unlock()
 	if err := federation.ValidHostName(name); err != nil {
 		return WriteNote{}, err
 	}
@@ -75,6 +80,11 @@ func setHostInOneFile(path, name string, h HostConfig) error {
 // a success that removed nothing. A host that a read-only file sets is not
 // removed from any file, and the error names that file.
 func RemoveHostFromFile(path, name string) (bool, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return false, lockErr
+	}
+	defer unlock()
 	lc, err := LoadLayered(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -451,6 +461,15 @@ var ErrHostTableExists = errors.New("the config has this host table already")
 // regard to case as the link policy matches names. tuios pair uses it for a
 // device it has just let in.
 func AddLinkPolicyInFile(path, name string, allow []string, pair string) (WriteNote, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return WriteNote{}, lockErr
+	}
+	defer unlock()
+	return addLinkPolicyLocked(path, name, allow, pair)
+}
+
+func addLinkPolicyLocked(path, name string, allow []string, pair string) (WriteNote, error) {
 	if err := federation.ValidHostName(name); err != nil {
 		return WriteNote{}, err
 	}

@@ -47,6 +47,11 @@ func PluginsInFile(path string) (PluginsConfig, error) {
 // rewrites only the enabled key of the file at path. Every comment and every
 // other table stays where it is. It reports whether the file changed.
 func SetPluginEnabledInFile(path, id string, on bool) (bool, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return false, lockErr
+	}
+	defer unlock()
 	cur, err := PluginsInFile(path)
 	if err != nil {
 		return false, err
@@ -67,6 +72,11 @@ func SetPluginEnabledInFile(path, id string, on bool) (bool, error) {
 // AddPluginDirInFile adds dir to [plugins] dirs. It reports whether the
 // file changed.
 func AddPluginDirInFile(path, dir string) (bool, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return false, lockErr
+	}
+	defer unlock()
 	cur, err := PluginsInFile(path)
 	if err != nil {
 		return false, err
@@ -80,6 +90,11 @@ func AddPluginDirInFile(path, dir string) (bool, error) {
 // RemovePluginDirInFile removes dir from [plugins] dirs. It reports whether
 // the file changed.
 func RemovePluginDirInFile(path, dir string) (bool, error) {
+	unlock, lockErr := lockConfig(path)
+	if lockErr != nil {
+		return false, lockErr
+	}
+	defer unlock()
 	cur, err := PluginsInFile(path)
 	if err != nil {
 		return false, err

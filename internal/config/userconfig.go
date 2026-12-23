@@ -2214,7 +2214,7 @@ func createDefaultConfig() (*UserConfig, error) {
 		}
 	}
 	first := FirstRunConfig(configPath, "")
-	if err := writeConfigBytes(first, configPath); err != nil {
+	if err := writeFirstConfig(first, configPath); err != nil {
 		log.Printf("Warning: tuios could not write %s: %v", configPath, err)
 	}
 	lc, err := loadLayered(configPath, true)
@@ -3392,4 +3392,16 @@ func (a *AppearanceConfig) BorderOverrides() theme.BorderOverrides {
 		FocusedTerminal: a.BorderFocusedColorTerminal,
 		Unfocused:       a.BorderUnfocusedColor,
 	}
+}
+
+func writeFirstConfig(first []byte, path string) error {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		return err
+	}
+	return writeConfigBytes(first, path)
 }
