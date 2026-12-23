@@ -10,6 +10,8 @@ import (
 
 const accessOnePrompt = "prompt"
 
+const noLeadProgram = "tuios cannot tell which program runs in the pane of the agent that started this one. Answer the prompt yourself"
+
 func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, string) {
 	w := look.window
 	switch {
@@ -32,6 +34,10 @@ func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, stri
 	}
 	if d.leadMayOnlyDeny(sess, w, look.prompt) {
 		return WindowState{}, "a risk rule matched this call, so only you can allow it"
+	}
+	mark := accessRecord{}
+	if d.markAccess(nil, leadSess, lead, &mark); mark.PID == 0 {
+		return WindowState{}, noLeadProgram
 	}
 	return lead, ""
 }
@@ -79,7 +85,9 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	if why != "" {
 		return nil, invalidParam("window", "no lead can answer this prompt: "+why)
 	}
-	d.handOver(lead, w.ID, look.id)
+	if !d.handOver(lead, w.ID, look.id) {
+		return nil, invalidParam("window", "no lead can answer this prompt: "+noLeadProgram)
+	}
 	LogBasic("Lead pane %s may answer one prompt of %s (prompt %s), set by the person", shortWindowID(lead.ID), shortWindowID(w.ID), look.id)
 	d.childWaits.again(w.ID)
 	d.childWaitRouted(w.ID, true)
@@ -89,7 +97,7 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	}, nil
 }
 
-func (d *Daemon) handOver(lead WindowState, child, promptID string) {
+func (d *Daemon) handOver(lead WindowState, child, promptID string) bool {
 	r := &accessRecord{
 		ID: newApprovalID(), State: AccessAllowed, Kind: AccessLead, Access: accessOnePrompt, Scope: AccessOnce,
 		Window: lead.ID, Hand: true, Prompts: map[string]string{child: promptID}, At: time.Now().UnixNano(),
@@ -98,12 +106,16 @@ func (d *Daemon) handOver(lead WindowState, child, promptID string) {
 		d.markAccess(nil, sess, lead, r)
 		r.Tasks = nil
 	}
+	if r.PID == 0 {
+		return false
+	}
 	s := &d.access
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dropLocked(func(r *accessRecord) bool { return r.Hand && r.Prompts[child] != "" })
 	s.records = append(s.records, r)
 	s.saveLocked()
+	return true
 }
 
 func (d *Daemon) personAnswers(child string) bool {

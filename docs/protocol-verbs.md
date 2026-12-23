@@ -2500,7 +2500,7 @@ Read a workspace's BSP tree and layout, for a client that draws the panes itself
 
 ### `let-lead-answer`
 
-Let the agent that started a pane answer the prompt that the pane shows now, and only that one. The lead gets the prompt and the command that answers it as mail at once. It ends when the prompt is answered or changes, or when the pane leaves needs_input. The lead allows a tool call once or denies it: an answer that also covers later calls stays with the person. A call that a risk rule matched is refused here. Only the person may call it, with the rules of set-lead-answers. After three tool calls that a lead answered this way, tuios asks the person one time whether that lead may approve commands.
+Let the agent that started a pane answer the prompt that the pane shows now, and only that one. The lead gets the prompt and the command that answers it as mail at once. It ends when the prompt is answered or changes, when the pane leaves needs_input, when the person answers or types in the pane, or when the program of the lead ends. tuios must know which program runs in the pane of the lead, and it refuses the call when it does not. The lead allows a tool call once or denies it: an answer that also covers later calls stays with the person. A call that a risk rule matched is refused here. Only the person may call it, with the rules of set-lead-answers. After three tool calls that a lead answered this way, tuios asks the person one time whether that lead may approve commands.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|

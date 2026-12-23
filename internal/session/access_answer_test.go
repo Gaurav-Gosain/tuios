@@ -148,6 +148,7 @@ func TestNamesThatMixAlphabets(t *testing.T) {
 // b and c covers them.
 func TestAnAnswerCoversThePromptsThatThePersonSaw(t *testing.T) {
 	f := newAccessFixture(t)
+	f.program(f.lead)
 	a := f.window
 	covers := func(n int) func() bool {
 		return func() bool { it := f.offer(); return it != nil && len(it.Access.Agents) == n }

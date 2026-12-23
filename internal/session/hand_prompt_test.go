@@ -7,8 +7,19 @@ import (
 	"time"
 )
 
+func (f *leadFixture) program(window string) {
+	f.t.Helper()
+	w, _ := f.d.windowOf(window)
+	if f.sess.frontProgram(w).timed {
+		return
+	}
+	runInPane(f.t, f.d, f.sess, window, "sleep 600")
+	eventually(f.t, "a program runs in the pane", 5*time.Second*testDeadlineScale, func() bool { return f.sess.frontProgram(w).timed })
+}
+
 func (f *leadFixture) hand(id string) map[string]any {
 	f.t.Helper()
+	f.program(f.lead)
 	return f.person("let-lead-answer", map[string]any{"session": "crew", "window": f.window, "prompt_id": id})
 }
 
@@ -83,10 +94,11 @@ func TestAHandoverIsForThePromptThePersonSaw(t *testing.T) {
 			t.Fatal("the handover outlives its prompt")
 		}
 	}
-	next := f.promptID()
-	if next == id {
-		t.Fatal("the second prompt has the id of the first")
-	}
+	next := ""
+	eventually(t, "the second prompt has its own id", 5*time.Second*testDeadlineScale, func() bool {
+		next, _ = result(t, f.person("peek-prompt", map[string]any{"session": "crew", "window": f.window}))["prompt_id"].(string)
+		return next != "" && next != id
+	})
 	for what, use := range map[string]string{"the old id": id, "the new id": next} {
 		if got := errCode(t, f.answer(f.lead, "approve", use)); got != ErrVerbForbidden && got != ErrVerbPromptChanged {
 			t.Errorf("%s answered %q", what, got)
@@ -126,7 +138,9 @@ func TestAHandoverIsOneAnswerOnce(t *testing.T) {
 		t.Error("the handover is there after its answer")
 	}
 	lead, _ := f.d.windowOf(f.lead)
-	f.d.handOver(lead, f.window, id)
+	if !f.d.handOver(lead, f.window, id) {
+		t.Fatal("the lead did not get the prompt again")
+	}
 	if !f.d.access.useOnce(f.lead, f.window, id) || f.handedNow(id) || f.d.access.useOnce(f.lead, f.window, id) {
 		t.Error("one handover is used two times")
 	}
@@ -346,4 +360,78 @@ func TestAnAnswerOfThePersonEndsAHandover(t *testing.T) {
 			})
 		})
 	}
+}
+
+func (f *leadFixture) replaceProgram(window string) {
+	f.t.Helper()
+	pty, err := f.d.resolvePTYForTarget(f.sess, window)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	w, _ := f.d.windowOf(window)
+	old := f.sess.frontProgram(w)
+	if _, err := pty.Write([]byte("\x03")); err != nil {
+		f.t.Fatal(err)
+	}
+	eventually(f.t, "the program ends", 5*time.Second*testDeadlineScale, func() bool { return old.exited() })
+	f.program(window)
+}
+
+// TestAHandoverNeedsAProgramThatTuiosKnows: no hook of the lead said which
+// process it is. tuios reads the program at the front of its pane, and the
+// handover ends with that program, also after a live upgrade reads the list
+// again. A pane with only a shell gets no prompt, and the person learns why.
+//
+// Negative control: with frontProgram returning nothing, no lead gets a
+// prompt. With PID 0 accepted, the next program in the pane answers.
+func TestAHandoverNeedsAProgramThatTuiosKnows(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	id := f.promptID()
+	p := map[string]any{"session": "crew", "window": f.window, "prompt_id": id}
+	f.refused("a lead with only a shell", f.person("let-lead-answer", p), ErrVerbInvalidParams, "tuios cannot tell which program runs")
+	if pk := result(t, f.person("peek-prompt", map[string]any{"session": "crew", "window": f.window})); pk["lead"] != nil {
+		t.Errorf("peek-prompt offers the lead %v", pk["lead"])
+	}
+
+	result(t, f.hand(id))
+	f.d.access.mu.Lock()
+	f.d.access.records = nil
+	f.d.access.mu.Unlock()
+	f.d.readAccess(true)
+	if !f.handedNow(id) {
+		t.Fatal("the handover did not live through the upgrade")
+	}
+	f.replaceProgram(f.lead)
+	if f.handedNow(id) {
+		t.Error("the next program in the pane holds the handover")
+	}
+	f.refused("the next program in the pane", f.answer(f.lead, "approve", id), ErrVerbForbidden)
+}
+
+// TestOnlyThisOneEndsWithTheLead: the person lets a lead answer one start-up
+// question. The answer is for the program that asked. With no program that
+// tuios knows, the person is not offered that choice.
+//
+// Negative control: with Offer not read in untilAgentEnds and mayAnswerOnce
+// taking PID 0, the next agent in the pane answers the question.
+func TestOnlyThisOneEndsWithTheLead(t *testing.T) {
+	f := newAccessFixture(t)
+	f.d.childWaitLook(f.window)
+	f.until("the offer opens", func() bool { return f.offer() != nil })
+	if got := f.offer().Options; len(got) != 2 || got[1] != "Always for this lead" {
+		t.Errorf("a lead with only a shell is offered %v", got)
+	}
+	f.program(f.lead)
+	f.d.childWaitLook(f.window)
+	f.until("the offer knows the program", func() bool { return len(f.offer().Options) == 3 })
+	id := f.promptID()
+	result(t, f.say(f.offer().RequestID, "Only this one"))
+	if !f.handedNow(id) {
+		t.Fatal("the lead may not answer")
+	}
+	f.replaceProgram(f.lead)
+	if f.handedNow(id) {
+		t.Error("the next program in the pane may answer")
+	}
+	f.refused("the next program in the pane", f.answer(f.lead, "approve", id), ErrVerbForbidden)
 }

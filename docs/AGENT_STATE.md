@@ -6377,8 +6377,10 @@ There are three kinds of question:
 
 - **A lead and its agents.** An agent that a lead started waits on a startup
   question, and the lead may not answer it. tuios asks you: `Not now`, `Only
-  this one`, or `Always for this lead`. To let a lead approve commands is a
-  question of its own, and only the lead asks it.
+  this one`, or `Always for this lead`. `Only this one` ends with the program of
+  the lead. When tuios cannot tell which program that is, it does not offer it.
+  To let a lead approve commands is a question of its own, and only the lead
+  asks it.
 - **An agent that was refused.** The refusal names `tuios request-access`. The
   agent runs it with a reason. You answer `No`, `For this task, until the agent
   ends`, or `Always for this pane`.

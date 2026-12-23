@@ -158,9 +158,26 @@ func (d *Daemon) markAccess(cs *connState, sess *Session, w WindowState, r *acce
 		proc = sess.agentHarnessPIDs[w.ID]
 		sess.stateMu.RUnlock()
 	}
+	if cs == nil && (!proc.timed || proc.exited()) {
+		proc = sess.frontProgram(w)
+	}
+	r.PID, r.Start = 0, 0
 	if proc.timed {
 		r.PID, r.Start = proc.pid, proc.start
 	}
+}
+
+func (s *Session) frontProgram(w WindowState) harnessProc {
+	pty := s.GetPTY(w.PTYID)
+	if pty == nil || pty.IsExited() {
+		return harnessProc{}
+	}
+	info, ok := foregroundProcess(pty.ShellPID())
+	direct := pty.keepOpen != nil && pty.keepOpen.direct != nil
+	if !ok || info.pid <= 1 || info.pid == pty.ShellPID() && !direct && foregroundCommand(info, true, "") == "" {
+		return harnessProc{}
+	}
+	return readHarnessProc(info.pid)
 }
 
 func programAbove(pid, root int) int {
@@ -196,7 +213,7 @@ func (r *accessRecord) proc() harnessProc {
 }
 
 func (r *accessRecord) endsWithAgent() bool {
-	return !r.Set && !r.Offer && r.Window != "" && (r.State == AccessOpen || untilAgentEnds(r))
+	return !r.Set && r.Window != "" && (r.State == AccessOpen || untilAgentEnds(r))
 }
 
 func (d *Daemon) accessStands(r *accessRecord) bool {
@@ -256,7 +273,7 @@ func (d *Daemon) noteTaskAccess(sess *Session, action string, row TaskRow) {
 		if action == TaskActionClaimed && row.Holder != nil {
 			changed := false
 			for _, r := range s.records {
-				if r.Window == row.Holder.Window && r.endsWithAgent() && !r.Hand && r.State != accessCounted && len(r.Tasks) == 0 {
+				if r.Window == row.Holder.Window && r.endsWithAgent() && !r.Hand && !r.Offer && r.State != accessCounted && len(r.Tasks) == 0 {
 					r.Tasks, changed = []string{key}, true
 				}
 			}

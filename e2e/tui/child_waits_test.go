@@ -87,6 +87,7 @@ func TestALeadHearsOfItsWorkersPromptFirst(t *testing.T) {
 // Negative controls (NEGATIVE_CONTROLS.md, One prompt for the lead).
 func TestThePersonHandsOnePromptToALead(t *testing.T) {
 	f := newChildBoundsFixture(t, "", map[string]string{"tests.sh": childAsksForTests})
+	f.leadProgram()
 	mustCLI(t, f.base, "new", "e2e-home", "--detach")
 	f.child("tester", "tests.sh", f.lead)
 	f.waitNeedsInput("tester")

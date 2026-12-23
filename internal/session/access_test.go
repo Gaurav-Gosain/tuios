@@ -303,6 +303,7 @@ func TestOnlyTheDialogAnswersAnAccessRequest(t *testing.T) {
 // passes and this fails.
 func TestALeadIsOfferedOnlyThePromptsThatWait(t *testing.T) {
 	f := newAccessFixture(t)
+	f.program(f.lead)
 	f.d.childWaitLook(f.window)
 	f.until("the offer opens", func() bool { return f.entry(f.lead, LeadAnswerStartup) != nil })
 	f.d.childWaitLook(f.window)

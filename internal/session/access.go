@@ -236,6 +236,8 @@ func (r *accessRecord) answers() []string {
 	switch {
 	case r.Kind == AccessMachine:
 		return []string{"No", "Yes"}
+	case r.Offer && !r.proc().timed:
+		return []string{"Not now", "Always for this lead"}
 	case r.Offer && len(r.Prompts) > 1:
 		return []string{"Not now", "Only these " + strconv.Itoa(len(r.Prompts)), "Always for this lead"}
 	case r.Offer:
@@ -248,7 +250,7 @@ func (r *accessRecord) answers() []string {
 
 func (r *accessRecord) scopeOf(answer int) string {
 	switch {
-	case r.Kind == AccessMachine || answer == 2:
+	case r.Kind == AccessMachine || answer == len(r.answers())-1:
 		return AccessAlways
 	case r.Offer:
 		return AccessOnce
@@ -449,10 +451,19 @@ func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) *verb
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.findLocked(AccessLead, LeadAnswerStartup, lead.ID, "")
+	if r != nil && r.Offer && !d.accessStands(r) {
+		d.endAccessLocked(func(o *accessRecord) bool { return o == r })
+		r = nil
+	}
+	mark := accessRecord{}
+	if sess := d.sessionHoldingWindow(lead.ID); sess != nil && (r == nil || r.State == AccessOpen && r.Offer && !r.proc().timed) {
+		d.markAccess(nil, sess, lead, &mark)
+	}
 	switch {
 	case r == nil:
 		verr := d.openAccessLocked(&accessRecord{
 			ID: newApprovalID(), Kind: AccessLead, Access: LeadAnswerStartup, Window: lead.ID, Name: shownAccessName(windowLabelOf(lead)),
+			Harness: mark.Harness, PID: mark.PID, Start: mark.Start,
 			Offer: true, Prompts: map[string]string{child: promptID}, At: time.Now().UnixNano(),
 		})
 		if verr != nil {
@@ -462,7 +473,10 @@ func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) *verb
 			s.full[lead.ID] = true
 			return verr
 		}
-	case r.State == AccessOpen && r.Offer && r.Prompts[child] != promptID:
+	case r.State == AccessOpen && r.Offer && (r.Prompts[child] != promptID || mark.PID != 0):
+		if mark.PID != 0 {
+			r.PID, r.Start = mark.PID, mark.Start
+		}
 		r.Prompts[child] = promptID
 		d.refreshAccessLocked(r)
 	}
@@ -520,7 +534,7 @@ func (s *accessStore) mayAnswerOnce(lead, child, promptID string) bool {
 	defer s.mu.Unlock()
 	return slices.ContainsFunc(s.records, func(r *accessRecord) bool {
 		id, ok := r.Prompts[child]
-		return ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID) && (!r.Hand || !r.proc().exited())
+		return ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID) && r.proc().timed && !r.proc().exited()
 	})
 }
 
@@ -588,7 +602,7 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 }
 
 func untilAgentEnds(r *accessRecord) bool {
-	return r.State == accessCounted || (r.State == AccessAllowed && (r.Scope == AccessAgent || r.Hand))
+	return r.State == accessCounted || (r.State == AccessAllowed && (r.Scope != AccessAlways || r.Hand))
 }
 
 func (d *Daemon) keepLeadKind(window, access string, on bool) *verbError {

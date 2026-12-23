@@ -38,6 +38,19 @@ func (f *childBoundsFixture) fromPane(pane, name, line string) string {
 	return waitForFileText(f.t, out, func(s string) bool { return strings.Contains(s, "RC=") }, name+" never finished")
 }
 
+func (f *childBoundsFixture) leadProgram() {
+	f.t.Helper()
+	script := filepath.Join(f.base, "lead.sh")
+	if err := os.WriteFile(script, []byte("echo LEAD-READY\nwhile read -r line; do eval \"$line\"; done\n"), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	f.typeIn(f.lead, "sh "+script)
+	waitUntil(f.t, "the lead's program runs", 20*time.Second, func() (bool, string) {
+		screen, _ := tuiosCLI(f.t, f.base, "capture-pane", "-s", f.sess, "-w", f.lead)
+		return strings.Contains(screen, "LEAD-READY"), screen
+	})
+}
+
 func (f *childBoundsFixture) leadWho() string { return "claude-code in pane " + f.lead[:8] }
 
 func accessListed(t *testing.T, base string) string {
@@ -55,6 +68,7 @@ func accessListed(t *testing.T, base string) string {
 // no message shows.
 func TestALeadIsOfferedItsAgentsStartupQuestions(t *testing.T) {
 	f := newChildBoundsFixture(t, "", map[string]string{"trust.sh": childTrustReadsAnswer})
+	f.leadProgram()
 	mustCLI(t, f.base, "new", "e2e-home", "--detach")
 	term := attachHome(t, f.base, 160, 45)
 	f.child("worker", "trust.sh", f.lead)
