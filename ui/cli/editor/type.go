@@ -50,6 +50,7 @@ type typing struct {
 	room int
 	bad  string
 	pull bool
+	then bool
 }
 
 func wordy(n *tml.Node) bool {
@@ -440,6 +441,9 @@ func (e *Editor) typeAt(x, y int, word bool) bool {
 		s := &all[i]
 		if len(s.at) > 0 && p.In(s.r) && (s.words || s.tall || strings.HasSuffix(s.id, " title") && s.r.Dy() == 1 || strings.HasSuffix(s.id, " label")) {
 			e.startTyping(top, s)
+			if !s.num {
+				e.typing.f.put(len(e.typing.f.text))
+			}
 			return true
 		}
 	}
@@ -452,13 +456,47 @@ func (e *Editor) typeAt(x, y int, word bool) bool {
 	return false
 }
 
+func (e *Editor) turns(unit string) (all []spot, live []image.Rectangle) {
+	all, live = e.spots(unit)
+	all = slices.DeleteFunc(all, func(s spot) bool { return len(s.at) == 0 })
+	if hasNumber(e.doc.Root().At(content(e.doc.Root(), unit))) {
+		slices.SortStableFunc(all, func(a, b spot) int {
+			switch {
+			case a.num == b.num:
+				return 0
+			case a.num:
+				return -1
+			}
+			return 1
+		})
+	}
+	return all, live
+}
+
+func hasNumber(n *tml.Node) bool {
+	return n != nil && (n.Type == "stat" || n.Type == "gauge" || n.Type == "progress")
+}
+
+func (e *Editor) typeOne(end string) bool {
+	all, _ := e.turns(e.sel)
+	i := slices.IndexFunc(all, func(s spot) bool { return strings.HasSuffix(s.id, end) })
+	if i < 0 {
+		return false
+	}
+	e.startTyping(e.sel, &all[i])
+	e.typing.then = end == " value" && len(all) > 1
+	return true
+}
+
 func (e *Editor) typeSelected() bool {
-	all, live := e.spots(e.sel)
-	for i := range all {
-		if len(all[i].at) > 0 {
-			e.startTyping(e.sel, &all[i])
-			return true
-		}
+	root := e.doc.Root()
+	if in := content(root, e.sel); hasNumber(root.At(in)) && e.typeOne(" value") {
+		return true
+	}
+	all, live := e.turns(e.sel)
+	if len(all) > 0 {
+		e.startTyping(e.sel, &all[0])
+		return true
 	}
 	if len(live) > 0 {
 		e.note = changesItself
@@ -470,9 +508,7 @@ func (e *Editor) startTyping(unit string, s *spot) {
 	e.menu, e.press, e.drag, e.focus = nil, nil, nil, onCanvas
 	e.note, e.bad, e.sel = "", false, unit
 	e.typing = &typing{unit: unit, id: s.id, was: s.text, f: newField(s.text), base: *e.doc, good: *e.doc, last: s.at[0], room: s.r.Max.X - s.at[0].X}
-	if s.num {
-		e.typing.f.all()
-	}
+	e.typing.f.all()
 }
 
 func (e *Editor) spotNow() (spot, bool) {
@@ -537,8 +573,7 @@ func (e *Editor) nextWords(by int) {
 		return
 	}
 	e.render(e.sc.size.Dx(), e.sc.size.Dy())
-	all, _ := e.spots(unit)
-	all = slices.DeleteFunc(all, func(s spot) bool { return len(s.at) == 0 })
+	all, _ := e.turns(unit)
 	for i := range all {
 		if all[i].id == id {
 			e.startTyping(unit, &all[(i+by+len(all))%len(all)])
@@ -551,6 +586,8 @@ func (e *Editor) typeKey(ev ui.Event) {
 	switch {
 	case ev.Is("esc", "ctrl+z"):
 		e.endTyping(false)
+	case ev.Is("enter") && e.typing.then:
+		e.nextWords(1)
 	case ev.Is("enter"):
 		e.endTyping(true)
 	case ev.Is("tab"):
@@ -630,7 +667,7 @@ func (e *Editor) drawTyping() {
 		}
 		shade(a, w, p.typeBg(), marked)
 	}
-	if s.num && from != to {
+	if from != to {
 		return
 	}
 	at := s.at[t.f.at]

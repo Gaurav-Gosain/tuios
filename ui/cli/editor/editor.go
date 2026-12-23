@@ -9,6 +9,7 @@ package editor
 import (
 	"embed"
 	"image"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -545,7 +546,7 @@ func (e *Editor) undo() {
 	if e.side != nil && e.side.undo() {
 		return
 	}
-	was := e.chosen()
+	was := e.doc.Root()
 	if e.doc.Undo() {
 		e.stepped(was)
 		return
@@ -554,23 +555,15 @@ func (e *Editor) undo() {
 }
 
 func (e *Editor) redo() {
-	was := e.chosen()
+	was := e.doc.Root()
 	if e.doc.Redo() {
 		e.stepped(was)
 	}
 }
 
-func (e *Editor) chosen() string {
-	n := e.doc.Root().At(e.sel)
-	if e.sel == "" || n == nil {
-		return ""
-	}
-	return n.Type + " " + n.AttrString("title") + " " + e.doc.Root().At(content(e.doc.Root(), e.sel)).Type
-}
-
-func (e *Editor) stepped(was string) {
-	if e.chosen() != was {
-		e.sel = ""
+func (e *Editor) stepped(was *tml.Node) {
+	if at := changedPart(was, e.doc.Root()); at != "" {
+		e.sel, e.focus = at, onCanvas
 	}
 	e.refresh()
 	e.save()
@@ -615,9 +608,13 @@ func (e *Editor) canvasKey(ev ui.Event) {
 		return
 	}
 	if e.sel == "" {
+		if ev.Is("enter", "space", "delete", "backspace", "ctrl+d") {
+			e.note = "Choose a part first"
+		}
 		return
 	}
 	switch {
+	case ev.Is("enter") && e.openRows():
 	case ev.Is("enter") && e.typeSelected():
 	case ev.Is("enter"):
 		e.startTour()
@@ -635,6 +632,17 @@ func (e *Editor) canvasKey(ev ui.Event) {
 	case ev.Printable():
 		e.note = "To type in this part, click its words or press Enter."
 	}
+}
+
+func (e *Editor) openRows() bool {
+	root := e.doc.Root()
+	in := content(root, e.sel)
+	n := root.At(in)
+	if !e.hasRows(n) || n.Type == "list" && slices.Contains(keptKeys(root), stateKey(n.AttrString("items"))) {
+		return false
+	}
+	e.openGrid(in, 0)
+	return e.grid != nil
 }
 
 func (e *Editor) menuKey(ev ui.Event) {
@@ -1032,6 +1040,12 @@ func (e *Editor) actions(x, y int) {
 	if name, _, do := e.action(u); do != nil {
 		add(name, do)
 	}
+	if name, _, do := e.second(u); do != nil {
+		add(name, do)
+	}
+	if n := e.doc.Root().At(u.ptr); n.Type == "card" && !isLive(n.AttrString("title")) {
+		add("Change title", func() { e.typeOne(u.ptr + " title") })
+	}
 	if n := e.doc.Root().At(u.in); len(m.items) == 0 || n.Type == "button" {
 		add("Change words", func() { e.typeSelected() })
 	}
@@ -1090,6 +1104,9 @@ func (e *Editor) action(u unit) (name string, open bool, do func()) {
 	if e.hasRows(n) {
 		return gridName(n), open, func() { e.openGrid(u.in, 0) }
 	}
+	if e.ownNumber(n) {
+		return "Edit number", e.typing != nil && strings.HasSuffix(e.typing.id, " value"), func() { e.typeOne(" value") }
+	}
 	if n.Type == "stat" || n.Type == "gauge" {
 		return getFrom, open, func() { e.openFrom(u.in) }
 	}
@@ -1111,6 +1128,22 @@ func (e *Editor) action(u unit) (name string, open bool, do func()) {
 		return "Change words", e.typing != nil, func() { e.typeSelected() }
 	}
 	return "", false, nil
+}
+
+func (e *Editor) ownNumber(n *tml.Node) bool {
+	if n.Type != "stat" && n.Type != "gauge" {
+		return false
+	}
+	v := n.AttrString("value")
+	key, _, _, ok := counterIn(v)
+	return !isLive(v) || ok && isNumber(stateOf(e.doc.Root()).vals[key])
+}
+
+func (e *Editor) second(u unit) (name string, open bool, do func()) {
+	if !e.ownNumber(e.doc.Root().At(u.in)) {
+		return "", false, nil
+	}
+	return getFrom, e.side != nil && e.side.part() == u.in, func() { e.openFrom(u.in) }
 }
 
 func (e *Editor) grab(m ui.Mouse) {

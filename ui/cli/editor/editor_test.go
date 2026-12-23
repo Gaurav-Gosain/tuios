@@ -292,19 +292,18 @@ func TestTypeWithKeys(t *testing.T) {
 	x, y := at(t, h, "Cups today")
 	h.Click(x+15, y)
 	h.Press("enter")
-	h.Type("!")
-	h.Press("tab")
-	at(t, h, "Cups today!")
-	if e.typing == nil || e.typing.was != "128" {
-		t.Fatalf("tab does not go to the number: %+v", e.typing)
-	}
-	h.Press("9", "x", "enter")
+	h.Press("9", "x", "tab")
 	if !strings.Contains(string(e.Source()), `value="9x"`) {
 		t.Errorf("the first key does not replace the number:\n%s", e.Source())
 	}
+	if e.typing == nil || e.typing.was != "Cups today" {
+		t.Fatalf("tab does not go to the title: %+v", e.typing)
+	}
+	h.Press("end", "!", "enter")
+	at(t, h, "Cups today!")
 	h.Press("ctrl+z")
-	if n := strings.Count(string(e.Source()), "Cups today!"); n != 1 || strings.Contains(string(e.Source()), "9x") {
-		t.Errorf("the number is not one step:\n%s", e.Source())
+	if s := string(e.Source()); strings.Contains(s, "Cups today!") || !strings.Contains(s, "9x") {
+		t.Errorf("the title is not one step:\n%s", s)
 	}
 	x, y = at(t, h, "Latte")
 	double2(h, x, y)

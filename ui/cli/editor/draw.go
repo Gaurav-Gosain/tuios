@@ -449,6 +449,7 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		name += "▾ "
 	}
 	act, open, do := e.action(u)
+	more, moreOpen, moreDo := e.second(u)
 	dots := colorable(e.doc.Root().At(u.ptr))
 	type link struct {
 		name string
@@ -463,6 +464,9 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		if do != nil {
 			w += len(act) + 5
 		}
+		if more != "" {
+			w += len(more) + 5
+		}
 		if dots {
 			w += 2*len(swatchRoles) + 2
 		}
@@ -474,12 +478,21 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	left, right := g.pane.X+2, g.pane.X+g.pane.W-2
 	if width() > right-left {
 		links = []link{{"More", e.actions}}
+		if more != "" && width() > right-left {
+			more = "From..."
+		}
 		dots = dots && width() <= right-left
 		if act == getFrom && width() > right-left {
 			act = "From..."
 		}
 		if width() > right-left {
+			more = ""
+		}
+		if width() > right-left {
 			act, _, _ = strings.Cut(act, ":")
+		}
+		if width() > right-left {
+			act = strings.TrimSuffix(act, " number")
 		}
 	}
 	w := width()
@@ -508,18 +521,27 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		add(x, k, "looks", func() { e.openLooks(u.in, looks, at, y+1) })
 	}
 	x += k + 1
-	if do != nil {
+	button := func(name, id string, open bool, do func()) {
 		bg, fg := token.Mix(h.bg, h.dim, 0.5), h.ink
 		if open {
 			bg, fg = h.green, h.on
 		}
-		k := p.pill(x, y, " "+act+" ", bg, fg)
-		add(x, k, "action", func() {
+		k := p.pill(x, y, " "+name+" ", bg, fg)
+		add(x, k, id, func() {
 			if !open {
 				do()
 			}
 		})
-		x += k + 2
+		x += k + 1
+	}
+	if do != nil {
+		button(act, "action", open, do)
+	}
+	if more != "" {
+		button(more, "from", moreOpen, moreDo)
+	}
+	if do != nil {
+		x++
 	}
 	if dots {
 		for i, c := range h.swatches() {
@@ -746,10 +768,7 @@ func (e *Editor) drawHints() {
 	case e.drag != nil:
 		keys = []string{"Let go", "to put it there", "Esc", "to stop"}
 	case e.typing != nil:
-		keys = []string{"Type", "your words", "Double click", "to mark one word", "Enter", "to keep them", "Esc", "for the old words", "Tab", "for the next words"}
-		if s, ok := e.spotNow(); ok && s.num {
-			keys = []string{"Type", "your number", "Enter", "to keep it", "Esc", "for the old number", "Tab", "for the next words"}
-		}
+		keys = e.typeHints()
 	case e.sizing != nil:
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
@@ -769,6 +788,26 @@ func (e *Editor) drawHints() {
 		keys = e.mainHints()
 	}
 	e.keys(keys, x, g.hint)
+}
+
+func (e *Editor) typeHints() []string {
+	from, to := e.typing.f.marked()
+	s, ok := e.spotNow()
+	num := ok && s.num
+	keys := []string{"Type", "your words", "Double click", "to mark one word", "Enter", "to keep them", "Esc", "for the old words", "Tab", "for the next words"}
+	switch {
+	case num:
+		keys = []string{"Type", "your number", "Enter", "to keep it", "Esc", "for the old number", "Tab", "for the next words"}
+		if from != to {
+			keys[1] = "a new number"
+		}
+		if e.typing.then {
+			keys[3] = "for the title"
+		}
+	case from != to:
+		keys = []string{"Type", "new words", "Arrows", "to change the old words", "Enter", "to keep them", "Esc", "for the old words", "Tab", "for the next words"}
+	}
+	return keys
 }
 
 func (e *Editor) mainHints() []string {

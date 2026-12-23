@@ -43,10 +43,19 @@ func open(d *edit.Doc, s slot) (string, error) {
 
 func settle(d *edit.Doc, ptr string) error {
 	up, _ := parentOf(ptr)
-	if n := d.Root().At(up); n != nil && n.Type == "row" {
-		return fillWidth(d, ptr)
+	n := d.Root().At(up)
+	if n == nil || n.Type != "row" && n.Type != "grid" {
+		return nil
 	}
-	return nil
+	if gap := n.AttrString("gap"); elements(n) > 1 && (gap == "" || gap == "0") {
+		if err := d.Set(up, "gap", "1"); err != nil {
+			return err
+		}
+	}
+	if n.Type == "grid" {
+		return nil
+	}
+	return fillWidth(d, ptr)
 }
 
 func put(d *edit.Doc, p part, s slot) (string, error) {
@@ -211,6 +220,9 @@ func double(d *edit.Doc, ptr string) (string, error) {
 		}
 		var err error
 		if at, err = d.Duplicate(ptr); err != nil {
+			return err
+		}
+		if err := settle(d, at); err != nil {
 			return err
 		}
 		if err := ownKept(d, at); err != nil {
