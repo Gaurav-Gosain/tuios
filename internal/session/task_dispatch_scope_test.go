@@ -156,6 +156,42 @@ func TestAConnectionHeldToItsSessionSeesOnlyItsBoards(t *testing.T) {
 	}
 }
 
+// TestAConnectionHeldToAPaneActsAsThatPane: a client outside every pane proves
+// a pane with its token and is held to its session. It may do what that pane may
+// do and no more, so it cannot set the command that the machine runs to verify a
+// card, on the board of its own session either.
+func TestAConnectionHeldToAPaneActsAsThatPane(t *testing.T) {
+	t.Chdir(t.TempDir())
+	d, sp, a1, _, _ := scopeFixture(t)
+	board := dispatchBoardKey("a", "")
+	d.dispatch.mu.Lock()
+	d.dispatch.f.Boards = map[string]*dispatchBoard{board: {Mode: DispatchPull, Verify: "verify-a"}}
+	d.dispatch.mu.Unlock()
+	held := func() *verbConn {
+		c := dialVerb(t, sp)
+		restrict(t, c, map[string]any{"scope": "own", "pane_id": a1, "pane_token": d.manager.PaneToken(a1)})
+		return c
+	}
+	c := held()
+	wantForbidden(t, "ASSERTION: set-task-dispatch verify", callP(c, t, "set-task-dispatch", map[string]any{"action": "verify", "verify": "touch ran"}))
+	setStrict(d, "read", "write", "task")
+	c = held()
+	for _, params := range []map[string]any{
+		{"action": "verify", "verify": "touch ran"},
+		{"action": "mode", "mode": DispatchAuto, "agent": "claude"},
+		{"action": "preset", "agent": "claude"},
+	} {
+		wantForbidden(t, "ASSERTION: set-task-dispatch "+params["action"].(string), callP(c, t, "set-task-dispatch", params))
+	}
+	result(t, callP(c, t, "set-task-dispatch", map[string]any{"action": "pause"}))
+	d.dispatch.mu.Lock()
+	b := *d.dispatch.f.Boards[board]
+	d.dispatch.mu.Unlock()
+	if b.Verify != "verify-a" || b.Mode != DispatchPull || b.Preset != nil {
+		t.Errorf("ASSERTION: the board is %+v now, want no change", b)
+	}
+}
+
 // TestAMovedPaneKeepsEachArtifactInItsOwnSession: what a pane showed after a
 // move belongs to the session it moved to, also when the pane is gone.
 func TestAMovedPaneKeepsEachArtifactInItsOwnSession(t *testing.T) {

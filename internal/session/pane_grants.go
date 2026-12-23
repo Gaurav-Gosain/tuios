@@ -467,10 +467,11 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return pa
 	}
-	if cs.paneBound.Load() == nil && d.approvalPeer.Load() == nil && !d.connFromPane(cs) {
+	proven := cs.paneBound.Load() != nil || d.heldPane(cs) != nil
+	if !proven && d.approvalPeer.Load() == nil && !d.connFromPane(cs) {
 		return nil
 	}
-	if cs.paneBound.Load() == nil && cs.panePlaced.Load() == nil && d.peerChanged(cs) {
+	if !proven && cs.panePlaced.Load() == nil && d.peerChanged(cs) {
 		return &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.strictDefaults()}
 	}
 	window, via := d.placePaneWindow(cs)
@@ -505,6 +506,9 @@ const unplacedWindow = "unknown"
 func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
 	if w := cs.paneBound.Load(); w != nil {
 		return *w, "token"
+	}
+	if sc := d.heldPane(cs); sc != nil {
+		return sc.window, sc.via
 	}
 	if w := cs.panePlaced.Load(); w != nil {
 		return *w, "pid"

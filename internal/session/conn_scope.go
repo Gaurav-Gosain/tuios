@@ -120,6 +120,13 @@ func (d *Daemon) heldToSession(cs *connState) *connScope {
 	return nil
 }
 
+func (d *Daemon) heldPane(cs *connState) *connScope {
+	if sc := d.heldToSession(cs); sc != nil && sc.window != "" {
+		return sc
+	}
+	return nil
+}
+
 func scopeName(s *connScope) string {
 	if s.own {
 		return ScopeOwn
