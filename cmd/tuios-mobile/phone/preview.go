@@ -592,7 +592,7 @@ func (a *App) pageScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		})
 		a.pageBar(c, s, p, st)
 		if p.el != nil {
-			a.commentSheet(c, s, r, p)
+			a.pageCommentSheet(c, s, r, p)
 		}
 	}
 }
@@ -689,7 +689,7 @@ func (a *App) commentAgents(r Route, p *previewState) []*dc.Agent {
 	return out
 }
 
-func (a *App) commentSheet(c *ui.Context, s *Style, r Route, p *previewState) {
+func (a *App) pageCommentSheet(c *ui.Context, s *Style, r Route, p *previewState) {
 	agents := a.commentAgents(r, p)
 	el := p.el
 	ui.Overlay(c, func() {
@@ -771,7 +771,7 @@ func (a *App) commentBox(c *ui.Context, s *Style, r Route, p *previewState, ag *
 		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
-		if send.Clicked() && ready && a.sendText(to, ag, commentMessage(p.text, p.open.Port, *p.el)) {
+		if send.Clicked() && ready && a.sendText(to, ag, pageCommentMessage(p.text, p.open.Port, *p.el)) {
 			p.el, p.text = nil, ""
 			a.toast, a.toastAt = "Comment sent to "+name, a.now()
 		}
@@ -810,7 +810,7 @@ func oneLine(text string, n int) string {
 	return text
 }
 
-func commentMessage(text string, port int, el PageElement) string {
+func pageCommentMessage(text string, port int, el PageElement) string {
 	path := oneLine(el.Path, 300)
 	if !strings.HasPrefix(path, "/") {
 		path = "/"

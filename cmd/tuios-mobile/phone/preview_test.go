@@ -255,7 +255,7 @@ func TestACommentReachesTheAgent(t *testing.T) {
 // prompt, and long text is cut.
 func TestAPageTextStaysOneLine(t *testing.T) {
 	long := strings.Repeat("x"+string(rune(0x2028))+"\r\n", 5000)
-	got := commentMessage("fix it", 80, PageElement{Role: "Evil Role\n", Words: long, Selector: long, Path: "javascript:alert(1)\n"})
+	got := pageCommentMessage("fix it", 80, PageElement{Role: "Evil Role\n", Words: long, Selector: long, Path: "javascript:alert(1)\n"})
 	lines := strings.Split(got, "\n")
 	if len(lines) != 5 || len(lines[4]) > 1800 {
 		t.Fatalf("%d lines, the last of %d bytes", len(lines), len(lines[len(lines)-1]))
