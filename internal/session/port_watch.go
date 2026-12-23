@@ -57,7 +57,7 @@ type portPane struct {
 	lastOutput int64
 	sig        uint64
 	sigOK      bool
-	farAt      time.Time
+	inFlight   bool
 	removed    bool
 }
 
@@ -182,7 +182,7 @@ func (w *portWatch) armLocked() {
 	}
 	var next time.Time
 	for _, p := range w.panes {
-		if p.removed || p.due.IsZero() {
+		if p.removed || p.inFlight || p.due.IsZero() {
 			continue
 		}
 		if next.IsZero() || p.due.Before(next) {
@@ -234,15 +234,9 @@ func (w *portWatch) step() {
 		pty   *PTY
 		shell int
 	}
-	type remoteItem struct {
-		p   *portPane
-		pty *PTY
-		rp  *remotePane
-	}
 	type resultItem struct {
 		p       *portPane
 		pty     *PTY
-		remote  bool
 		changed bool
 	}
 
@@ -251,7 +245,7 @@ func (w *portWatch) step() {
 	cutoff := now.Add(portWatchCoalesce)
 	var due []*portPane
 	for _, p := range w.panes {
-		if p.removed || p.due.IsZero() || p.due.After(cutoff) {
+		if p.removed || p.inFlight || p.due.IsZero() || p.due.After(cutoff) {
 			continue
 		}
 		p.due = time.Time{}
@@ -260,7 +254,6 @@ func (w *portWatch) step() {
 	w.mu.Unlock()
 
 	var local []localItem
-	var remote []remoteItem
 	for _, p := range due {
 		pty := p.sess.GetPTY(p.ptyID)
 		if pty == nil {
@@ -271,7 +264,10 @@ func (w *portWatch) step() {
 				local = append(local, localItem{p: p, pty: pty, shell: shell})
 			}
 		} else if rp, ok := pty.pty.(*remotePane); ok && rp.fed != nil && rp.id != "" {
-			remote = append(remote, remoteItem{p: p, pty: pty, rp: rp})
+			w.mu.Lock()
+			p.inFlight = true
+			w.mu.Unlock()
+			go w.checkRemote(p, pty, rp)
 		}
 	}
 
@@ -312,60 +308,51 @@ func (w *portWatch) step() {
 		}
 	}
 
-	for _, item := range remote {
-		w.paneChecks.Add(1)
-		ctx, cancel := context.WithTimeout(context.Background(), portWatchRemoteCall)
-		hits, err := farPanePorts(ctx, item.rp)
-		cancel()
-		w.mu.Lock()
-		item.p.farAt = w.now()
-		w.mu.Unlock()
-		if err != nil {
-			results = append(results, resultItem{p: item.p, pty: item.pty, remote: true})
-			continue
-		}
-		changed := w.applyHits(item.p, hits, 0, false, false)
-		results = append(results, resultItem{p: item.p, pty: item.pty, remote: true, changed: changed})
-	}
-
-	busyMap := make(map[*portPane]bool, len(results))
 	for _, r := range results {
-		busyMap[r.p] = w.isBusy(r.p)
+		w.reschedule(r.p, r.pty, portWatchLocalEvery, r.changed, w.isBusy(r.p))
 	}
-
 	w.mu.Lock()
-	afterNow := w.now()
-	for _, r := range results {
-		p := r.p
-		if p.removed || !p.due.IsZero() {
-			continue
-		}
-		curOut := r.pty.lastOutput.Load()
-		changed := r.changed || curOut != p.lastOutput
-		p.lastOutput = curOut
-		base := portWatchLocalEvery
-		if r.remote {
-			base = portWatchRemoteEvery
-		}
-		if len(p.known) == 0 && !busyMap[p] {
-			p.every = 0
-			continue
-		}
-		if changed {
-			p.every = 0
-		}
-		p.every = min(max(p.every*2, base), portWatchQuietEvery)
-		p.due = afterNow.Add(p.every)
-	}
 	w.running = false
 	w.armLocked()
 	w.mu.Unlock()
 }
 
+func (w *portWatch) checkRemote(p *portPane, pty *PTY, rp *remotePane) {
+	w.paneChecks.Add(1)
+	ctx, cancel := context.WithTimeout(context.Background(), portWatchRemoteCall)
+	hits, err := farPanePorts(ctx, rp)
+	cancel()
+	changed := err == nil && w.applyHits(p, hits, 0, false, false)
+	w.reschedule(p, pty, portWatchRemoteEvery, changed, err != nil || w.isBusy(p))
+}
+
+func (w *portWatch) reschedule(p *portPane, pty *PTY, base time.Duration, changed, busy bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p.inFlight = false
+	if p.removed || w.stopped {
+		return
+	}
+	if p.due.IsZero() {
+		curOut := pty.lastOutput.Load()
+		if changed || curOut != p.lastOutput {
+			p.every = 0
+		}
+		p.lastOutput = curOut
+		if len(p.known) > 0 || busy {
+			p.every = min(max(p.every*2, base), portWatchQuietEvery)
+			p.due = w.now().Add(p.every)
+		} else {
+			p.every = 0
+		}
+	}
+	w.armLocked()
+}
+
 func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, setSig bool) bool {
 	now := collapseListens(hits)
 	w.mu.Lock()
-	if p.removed {
+	if p.removed || w.stopped {
 		w.mu.Unlock()
 		return false
 	}

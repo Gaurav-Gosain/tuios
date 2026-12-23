@@ -1,9 +1,12 @@
 package session
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -228,4 +231,58 @@ func TestPortWatchFindsSilentLateServer(t *testing.T) {
 	if !clk.fireNext() || !opened {
 		t.Fatal("a server that opened silently after the second scan was never reported")
 	}
+}
+
+type slowPortHost struct {
+	paneFederation
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (h *slowPortHost) Call(ctx context.Context, _, _ string, _ any) (json.RawMessage, error) {
+	close(h.started)
+	select {
+	case <-h.resume:
+		return json.RawMessage(`{"ports":[{"port":8081}]}`), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestRemotePortRequestDoesNotBlockLocalHints(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, ids := fakePortSession(2)
+		host := &slowPortHost{started: make(chan struct{}), resume: make(chan struct{})}
+		s.ptys["p-00"] = &PTY{pty: &remotePane{fed: host, id: "far"}}
+		var local, remote bool
+		w := &portWatch{
+			busyCheck:   func(*portPane) bool { return false },
+			fingerprint: func() (uint64, bool) { return 1, true },
+			scanLocal: func(roots map[int]paneProc) (map[int]paneProc, []listenHit) {
+				return roots, []listenHit{{pid: 10001, port: 8080}}
+			},
+			publish: func(ev PortSeenPayload) {
+				switch ev.Window {
+				case ids[0]:
+					remote = ev.Open
+				case ids[1]:
+					local = ev.Open
+				}
+			},
+		}
+		defer w.stop()
+		w.poke(s, ids[0], "p-00", 0)
+		<-host.started
+		w.poke(s, ids[1], "p-01", portWatchHintDelay)
+		time.Sleep(portWatchHintDelay + time.Millisecond)
+		synctest.Wait()
+		if !local {
+			t.Error("the remote call blocked the local hint")
+		}
+		close(host.resume)
+		synctest.Wait()
+		if !remote {
+			t.Error("the remote port was not reported")
+		}
+	})
 }
