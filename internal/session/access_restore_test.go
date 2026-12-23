@@ -80,3 +80,29 @@ func TestRevokeSurvivesFailedAccessFiles(t *testing.T) {
 		t.Fatal("reloading restored the revoked grant")
 	}
 }
+
+func TestRevocationWhenTheOldFileCannotMove(t *testing.T) {
+	f := newAccessFixture(t)
+	worker := f.pane("worker", GrantRead)
+	id := f.always(worker, "write")
+	if !f.d.waitSaves() {
+		t.Fatal("seed")
+	}
+	s := &f.d.access
+	if err := os.Mkdir(s.path+".revoked", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []*fileSaver{&s.file, &s.allowed} {
+		file.mu.Lock()
+		file.write = func(string, []byte) error { return errors.New("read only") }
+		file.mu.Unlock()
+	}
+	res := result(t, f.person("remove-access", map[string]any{"id": id}))
+	if res["warning"] == nil {
+		t.Fatal("missing warning")
+	}
+	f.d.readAccess(false)
+	if f.holds(worker, GrantWrite) {
+		t.Fatal("the runtime record did not prevent stale access")
+	}
+}
