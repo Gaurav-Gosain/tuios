@@ -192,6 +192,7 @@ type App struct {
 	drafts      map[string]*string
 	media       map[string]*promptMedia
 	panes       map[string]Pane
+	fitKey      string
 	bar         []termview.BarKey
 	barFlip     bool
 	barNeed     bool

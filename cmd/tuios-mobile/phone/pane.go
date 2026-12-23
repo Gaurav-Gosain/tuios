@@ -53,6 +53,9 @@ func (a *App) closeUnused() {
 		if waiting, late := p.Unsent(); !keep[k] && waiting+late == 0 {
 			p.Close()
 			delete(a.panes, k)
+			if a.fitKey == k {
+				a.fitKey = ""
+			}
 		}
 	}
 }
@@ -171,6 +174,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if m.Item("Paste").Chosen() {
 				a.pasteInto(c, p)
 			}
+			a.fitChoice(m, r)
 			if m.Item("Larger text").Chosen() {
 				a.runAction(r, actionFontBigger)
 			}
@@ -252,25 +256,28 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 }
 
 type paneState struct {
-	drawn              uint64
-	flush              bool
-	keyText            string
-	hwKeys             bool
-	panX               float32
-	scroll             paneScroll
-	fingers            map[uint64][2]float32
-	starts             map[uint64][2]float32
-	pinchFrom          float32
-	gestured, tapped   bool
-	cellW              float32
-	cellH              float32
-	cols, rows         int
-	shownFrom, shownTo int
-	offX, offY         float32
-	caret              ui.Rect
-	pressCell          [2]int
-	pressOnly          bool
-	fitCols, fitRows   int
+	drawn                uint64
+	flush                bool
+	keyText              string
+	hwKeys               bool
+	panX                 float32
+	cursorX, cursorY     int
+	following, overflowX bool
+	visibleCols          float32
+	scroll               paneScroll
+	fingers              map[uint64][2]float32
+	starts               map[uint64][2]float32
+	pinchFrom            float32
+	gestured, tapped     bool
+	cellW                float32
+	cellH                float32
+	cols, rows           int
+	shownFrom, shownTo   int
+	offX, offY           float32
+	caret                ui.Rect
+	pressCell            [2]int
+	pressOnly            bool
+	fitCols, fitRows     int
 }
 
 func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
@@ -294,11 +301,15 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	if a.lay.Width == appui.Expanded {
 		least = wideMinCols
 	}
+	key := r.key()
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		fitPane(p, ps, least)
+		if a.fitKey == key {
+			fitPane(p, ps, least)
+		} else {
+			p.Fit(0, 0)
+		}
 	})
-	key := r.key()
 	if a.typing == key {
 		takeText(box).TextCaret(ps.caret)
 	}
@@ -333,6 +344,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	}
 	a.termGestures(c, box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
+		a.fitChoice(m, r)
 		if m.Item("Copy").Chosen() {
 			a.copySelection(p)
 		}
@@ -362,7 +374,35 @@ func (a *App) openKeyboard(c *ui.Context, pane string) {
 	c.Invalidate()
 }
 
-const termMinSize = 7.5
+func (a *App) fitChoice(m *ui.Menu, r Route) {
+	label := "Resize pane to fit this device"
+	if a.fitKey == r.key() {
+		label = "Stop resizing the pane"
+	}
+	if m.Item(label).Chosen() {
+		if a.fitKey == r.key() {
+			a.fitKey = ""
+		} else {
+			a.fitKey = r.key()
+		}
+		a.redraw()
+	}
+}
+
+func (ps *paneState) followCursor(f termview.Frame, avail float32) {
+	limit := max(0, float32(f.Cols)*ps.cellW-avail)
+	ps.overflowX = limit > 0
+	if cur := f.Cursor; cur != nil {
+		if !ps.following || ps.visibleCols != avail/ps.cellW || ps.cursorX != cur.X || ps.cursorY != cur.Y {
+			left := float32(cur.X) * ps.cellW
+			ps.panX = max(left+ps.cellW-avail, min(ps.panX, left))
+		}
+		ps.cursorX, ps.cursorY = cur.X, cur.Y
+	}
+	ps.visibleCols = avail / ps.cellW
+	ps.following = f.Cursor != nil
+	ps.panX = min(max(ps.panX, 0), limit)
+}
 
 func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term, ps *paneState) {
 	f := t.Frame()
@@ -384,9 +424,6 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	avail := rect.W - 2*pad
 	ps.fitCols = int(avail / (w10 / 100 * size))
 	ps.fitRows = int((rect.H - 2*pad) / (18.0 / 13.0 * size))
-	if fit := avail / (float32(f.Cols) * w10 / 100); fit < size {
-		size = max(fit, termMinSize*a.fontScale)
-	}
 	cellW := w10 / 100 * size
 	if w, _ := pt.MeasureText(0, ui.Span{Text: probe, Font: MonoFont, Size: size}); w > 0 {
 		cellW = w / float32(len(probe))
@@ -397,10 +434,8 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	strut, mono := ui.Font{Family: th.Font, Size: th.FontSize}.Metrics(), ui.Font{Family: MonoFont, Size: size}.Metrics()
 	baseline := lineH - max(strut.Descent+strut.LineGap/2, mono.Descent+mono.LineGap/2)
 	textY := cellH/2 + (mono.Ascent-mono.Descent)/2 - baseline
-	gridW := cellW * float32(f.Cols)
 	ps.cellW, ps.cellH, ps.cols, ps.rows = cellW, cellH, f.Cols, f.Rows
-	maxPan := max(0, gridW-avail)
-	ps.panX = min(max(ps.panX, 0), maxPan)
+	ps.followCursor(f, avail)
 	x := rect.X + pad - ps.panX
 	used := usedRows(f)
 	usedH := cellH * float32(used)
@@ -412,8 +447,12 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	if overflow {
 		ps.shownTo = fit
 		if !back {
-			y = rect.Y + rect.H - pad - usedH
-			ps.shownFrom, ps.shownTo = used-fit, used
+			end := used
+			if f.Cursor != nil {
+				end = min(end, max(fit, f.Cursor.Y+max(1, fit/2)))
+			}
+			y = rect.Y + rect.H - pad - float32(end)*cellH
+			ps.shownFrom, ps.shownTo = end-fit, end
 		}
 	}
 	ps.offX, ps.offY = x-rect.X, y-rect.Y
@@ -427,7 +466,7 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 		if overflow {
 			edge, angle := rect, float32(180)
 			edge.H = 40
-			if back {
+			if back || ps.shownFrom == 0 {
 				edge.Y, angle = rect.Y+rect.H-edge.H, 0
 			}
 			pt.FillGradient(edge, ui.LinearGradient{Stops: []ui.GradientStop{{At: 0, Color: bg}, {At: 1, Color: ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 0}}}, Angle: angle}, 0)
@@ -580,7 +619,7 @@ func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *p
 				switch {
 				case st[1] < 28 && dy > 120 && abs(dx) < dy/2:
 					a.paneGesture(r, appui.GestureEdgeDown)
-				case abs(dx) > 110 && abs(dy) < abs(dx)/2 && ps.panX <= 0 && !t.HasSelection():
+				case abs(dx) > 110 && abs(dy) < abs(dx)/2 && !ps.overflowX && !t.HasSelection():
 					if dx < 0 {
 						a.paneGesture(r, appui.GestureSwipeLeft)
 					} else {

@@ -132,3 +132,57 @@ func TestSwipeMomentum(t *testing.T) {
 		t.Fatalf("six rows and a flick sent %d arrows", n)
 	}
 }
+
+func TestWidePaneFollowsCursorWithoutLosingManualPan(t *testing.T) {
+	ps := paneState{cellW: 8}
+	f := termview.Frame{Cols: 150, Cursor: &termview.Cursor{X: 120, Y: 1}}
+	ps.followCursor(f, 352)
+	if !ps.overflowX || ps.panX != 616 {
+		t.Fatal(ps.panX)
+	}
+	ps.panX = 120
+	ps.followCursor(f, 352)
+	if ps.panX != 120 {
+		t.Fatal("a redraw lost the reading position")
+	}
+	f.Cursor.X++
+	ps.followCursor(f, 352)
+	if ps.panX != 624 {
+		t.Fatal(ps.panX)
+	}
+	f.Cursor.X = 0
+	ps.followCursor(f, 352)
+	if ps.panX != 0 {
+		t.Fatal("the prompt is out of view")
+	}
+}
+
+type sizingPane struct {
+	artPane
+	cols, rows int
+}
+
+func (p *sizingPane) Fit(cols, rows int) { p.cols, p.rows = cols, rows }
+
+func TestPhoneKeepsWidePaneSizeUntilAsked(t *testing.T) {
+	a := New(&artBackend{}, Hooks{}, Settings{})
+	r := Route{Kind: routePane, Machine: "m", Session: "web", Window: "console"}
+	p := &sizingPane{artPane: artPane{termview.New(160, 40, termview.Palette{}, nil)}}
+	a.panes[r.key()] = p
+	a.Open(r, false)
+	tt := ui.NewTester(a.View, 390, 844)
+	frames(tt)
+	if p.cols != 0 || p.rows != 0 {
+		t.Fatal("automatic resize")
+	}
+	click(t, tt, "Pane menu")
+	click(t, tt, "Resize pane to fit this device")
+	if p.cols < 35 || p.cols > 50 || p.rows < 6 {
+		t.Fatal(p.cols, p.rows)
+	}
+	click(t, tt, "Pane menu")
+	click(t, tt, "Stop resizing the pane")
+	if p.cols != 0 || p.rows != 0 {
+		t.Fatal("size request is still active")
+	}
+}

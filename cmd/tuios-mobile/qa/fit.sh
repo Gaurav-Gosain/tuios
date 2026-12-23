@@ -90,6 +90,8 @@ step=3
 tap "Sessions" || fail "open Sessions"
 tap "qa" || fail "open the session qa"
 tap "sizer" || fail "open the pane sizer"
+tap "Pane menu" || fail "open the pane menu"
+tap "Resize pane to fit this device" || fail "request the phone size"
 cols_in 30 60 20 || fail "the pane fits the phone: 30 to 60 columns, got $(size)"
 pass "the pane fits the phone alone: $(size)"
 shot "$out/alone.png"

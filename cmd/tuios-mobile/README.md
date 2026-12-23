@@ -29,8 +29,7 @@ It shows what your agents need from you and lets you answer:
   session ends. In an agent's Messages, Send queues the message as
   the agent's next prompt, or answers its open text prompt. The messages
   that wait show above the composer with Send now and Cancel.
-- **Panes**: one pane at a time on a compact screen, sized to fit the
-  screen while no TUI client shows its session (see below). On a large screen the
+- **Panes**: one pane at a time on a compact screen. On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
   chips for the panes that do not fit. A key bar shows only when no
   hardware keyboard is there. The pane menu finds text in the pane and
@@ -79,26 +78,12 @@ Edit the text in the message box. Tap **Send** when you are ready.
 
 ## Pane size
 
-The phone asks for the grid that fits the pane's space at the text size in
-use: about 45 columns on a phone, about 50 on an open foldable. On a
-screen wider than compact it asks only when that gives 40 columns or
-more. It holds a `yield` lease on the
-pane (docs/protocol.md, The size lease), renewed every 10 seconds:
+The phone keeps the pane size and follows the cursor. Drag sideways to read other columns.
+Pinch to change the text size.
 
-- While no TUI client shows the session, the daemon sizes the pane to the
-  phone.
-- While a TUI client shows the session, the pane keeps that client's size
-  and the phone draws it smaller, then pans it sideways (FORMFACTORS.md:
-  the pane is not made narrower for a phone that shares it).
-- Under `window_size latest`, the phone counts as a client: input from the
-  phone makes it the latest client, and input at the TUI client takes the
-  size back. This is the daemon's rule for every viewer.
-- A pinch changes the text size and asks for the grid again. On a shared
-  pane it zooms the drawing, and the pane keeps the client's size.
-
-When the phone leaves the pane, the lease ends and the pane goes back to
-the size its clients asked for. Over a host link that is 15 seconds after
-the stream closes.
+To resize the pane, open the pane menu and select **Resize pane to fit this device**.
+This can change the pane size on a desktop that uses `window_size latest`.
+Select **Stop resizing the pane** to release the size request.
 
 ## Pair
 
