@@ -73,6 +73,9 @@ func TestCut(t *testing.T) {
 		{"ab\x1b\x1bécd", 3, "…", "ab…"},
 		{"ab\x1b\x1bécd", 3, ".", "ab."},
 		{"ab\x9b\x1bécd", 3, ".", "ab."},
+		{"ab\x1b]本xy", 1, "", "a\x1b]本"},
+		{"ab\x1bPq本xy", 1, "", "a\x1bPq本"},
+		{"ab\x1bP\x1b✜xyz\x1b[m", 1, "", "a\x1bP\x1b✜\x1b[m"},
 	} {
 		got := Cut(c.s, c.n, c.tail)
 		if got != c.want {

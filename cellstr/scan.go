@@ -9,6 +9,8 @@
 package cellstr
 
 import (
+	"unicode/utf8"
+
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
@@ -138,10 +140,21 @@ func csiLen(s string, i, j int) int {
 	return -(len(s) - i)
 }
 
+func terminatorEnd(s string, j int) int {
+	start := j
+	for start > 0 && j-start < utf8.UTFMax-1 && !utf8.RuneStart(s[start]) {
+		start--
+	}
+	_, n := utf8.DecodeRuneInString(s[start:])
+	return max(j+1, start+n)
+}
+
 func oscLen(s string, i, j int) int {
 	for j < len(s) {
 		switch s[j] {
-		case 0x07, 0x18, 0x1a, 0x9c:
+		case 0x9c:
+			return terminatorEnd(s, j) - i
+		case 0x07, 0x18, 0x1a:
 			return j + 1 - i
 		case 0x1b:
 			if j+1 < len(s) && s[j+1] == '\\' {
@@ -187,7 +200,9 @@ func dcsLen(s string, i, j int) int {
 func dcsString(s string, i, j int) int {
 	for j < len(s) {
 		switch s[j] {
-		case 0x18, 0x1a, 0x9c:
+		case 0x9c:
+			return terminatorEnd(s, j) - i
+		case 0x18, 0x1a:
 			return j + 1 - i
 		case 0x1b:
 			if j+1 < len(s) && s[j+1] == '\\' {
