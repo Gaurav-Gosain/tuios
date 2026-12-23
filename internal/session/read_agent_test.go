@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -238,6 +239,21 @@ func TestAnotherProgramHasNoOldAnswer(t *testing.T) {
 	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
 	state()
 	none("a new agent")
+	old, ok := sess.joinedConversation(w)
+	if !ok {
+		t.Fatal("the pane lost its file")
+	}
+	f, err := os.OpenFile(old.path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString("{\"type\":\"system\",\"subtype\":\"turn_duration\"}\n")
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatalf("append: %v, close: %v", err, closeErr)
+	}
+	none("a late write to the old file")
+	sess.readAgentTranscript(w)
+	none("a refresh after the late write")
 	sess.DropAgentTranscript(w)
 	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "none"}))
 	none("a pane with only past conversations")
@@ -348,4 +364,35 @@ func TestReadAgentReportsTheSearchLimit(t *testing.T) {
 			t.Errorf("the missing key gives %s", got)
 		}
 	}
+}
+
+func TestReadAgentRemembersAnOpenFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("The test reads open files from procfs.")
+	}
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), convA+".jsonl", ccRecord(t, "k", "First", "One"))
+	closeFile := filepath.Join(t.TempDir(), "close")
+	agentInPane(t, d, sess, w, "claude", "exec 3<"+path+"\nwhile [ ! -f "+closeFile+" ]; do sleep 0.05; done\nexec 3<&-\nsleep 600\n")
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code"}))
+	if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", path, false); err != nil {
+		t.Fatal(err)
+	}
+	pid := sess.transcriptReporter(w).pid
+	eventually(t, "the agent opens the file", 5*time.Second, func() bool { return hasConversationOpen(pid, path) })
+	read := func() {
+		t.Helper()
+		if got := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "s", "window": w})); len(got) != 1 || got[0]["answer"] != "One" {
+			t.Errorf("got %v", got)
+		}
+	}
+	read()
+	if err := os.WriteFile(closeFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the agent closes the file", 5*time.Second, func() bool { return !hasConversationOpen(pid, path) })
+	read()
 }

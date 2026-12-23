@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
-	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -459,31 +459,81 @@ func isCurrent(w WindowState, c conversationFile) bool {
 
 var paneShells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "pwsh"}
 
+func (s *Session) transcriptReporter(window string) harnessProc {
+	var ptyID string
+	s.withWindowState(window, func(w WindowState, _ bool) { ptyID = w.PTYID })
+	if pty := s.GetPTY(ptyID); pty != nil {
+		if pid, ok := freshForegroundPGID(pty.ShellPID()); ok && pid > 1 {
+			return readHarnessProc(pid)
+		}
+	}
+	return harnessProc{}
+}
+
 func (d *Daemon) frontWrote(sess *Session, w WindowState) func(conversationFile) bool {
+	unknown := func(conversationFile) bool { return false }
 	pty := sess.GetPTY(w.PTYID)
 	if pty == nil {
-		return func(conversationFile) bool { return true }
+		return unknown
 	}
 	if _, _, remote := pty.remoteForeground(); remote {
-		return func(conversationFile) bool { return true }
+		return unknown
 	}
 	info, running := d.foregroundResolver(sess)(w.PTYID)
 	if !running {
-		return func(conversationFile) bool { return true }
+		return unknown
 	}
 	det, known := d.agentMatcher.identifyDetail(info)
 	pid := info.pid
 	if known {
 		pid = det.proc.pid
+	} else if info.atShell() && plainShell(info) {
+		return unknown
 	}
 	return func(c conversationFile) bool {
-		if known && det.harness != c.harness || !known && info.atShell() && plainShell(info) {
+		if known && det.harness != c.harness {
 			return false
 		}
-		file, err := os.Stat(c.path)
-		started, ok := procinfo.StartedAt(pid)
-		return err != nil || !ok || !file.ModTime().Before(started)
+		sess.transcripts.mu.Lock()
+		j := sess.transcripts.joins[w.ID]
+		if j == nil || j.reader.Path() != c.path {
+			sess.transcripts.mu.Unlock()
+			return false
+		}
+		owner := j.owner
+		sess.transcripts.mu.Unlock()
+		if owner.timed && (owner.pid == info.pid || owner.pid == pid) && !owner.exited() {
+			return true
+		}
+		proc := readHarnessProc(pid)
+		if !proc.timed || !hasConversationOpen(pid, c.path) || proc.exited() {
+			return false
+		}
+		sess.transcripts.mu.Lock()
+		defer sess.transcripts.mu.Unlock()
+		if sess.transcripts.joins[w.ID] != j {
+			return false
+		}
+		j.owner = proc
+		return true
 	}
+}
+
+func hasConversationOpen(pid int, path string) bool {
+	if runtime.GOOS != "linux" || pid <= 1 {
+		return false
+	}
+	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	fds, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, fd := range fds {
+		if target, err := os.Readlink(dir + "/" + fd.Name()); err == nil && target == path {
+			return true
+		}
+	}
+	return false
 }
 
 func plainShell(info foregroundInfo) bool {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -48,6 +49,7 @@ type transcriptJoin struct {
 	docTimer   *time.Timer
 	reader     *transcript.Reader
 	exact      bool
+	owner      harnessProc
 	watched    bool
 	debounce   *time.Timer
 	missing    int
@@ -90,6 +92,14 @@ func (s *Session) JoinAgentTranscriptAs(windowID, harnessID, format, path string
 }
 
 func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path string, exact bool, leaf *string) error {
+	var owner harnessProc
+	if exact && slices.Contains(questionHarnesses, harnessID) {
+		owner = s.transcriptReporter(windowID)
+	}
+	return s.joinTranscriptFile(windowID, harnessID, format, path, exact, leaf, owner)
+}
+
+func (s *Session) joinTranscriptFile(windowID, harnessID, format, path string, exact bool, leaf *string, owner harnessProc) error {
 	if format == "" {
 		format = harness.ReaderJSONL
 	}
@@ -104,7 +114,9 @@ func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path stri
 	s.transcripts.mu.Lock()
 	if prev, ok := s.transcripts.joins[windowID]; ok {
 		if prev.reader.Path() == abs && prev.harness == harnessID && prev.format == format {
-			prev.exact = prev.exact || exact
+			if exact {
+				prev.exact, prev.owner = true, owner
+			}
 			changed := setTranscriptLeaf(prev, leaf)
 			s.transcripts.mu.Unlock()
 			if changed {
@@ -120,7 +132,7 @@ func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path stri
 		s.keepConversationLocked(prev)
 	}
 	j := &transcriptJoin{
-		windowID: windowID, harness: harnessID, format: format, reader: transcript.NewReader(abs), exact: exact,
+		windowID: windowID, harness: harnessID, format: format, reader: transcript.NewReader(abs), exact: exact, owner: owner,
 		doc: transcriptview.IsDocument(format, abs) || transcriptview.IsTree(format),
 	}
 	setTranscriptLeaf(j, leaf)
