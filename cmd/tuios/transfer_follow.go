@@ -683,7 +683,7 @@ func (f *follower) block(r copyRow) []string {
 	if r.Kind == "dir" {
 		name += "/"
 	}
-	head := f.style(pal.Fg).Bold(true).Render(name) + f.dim("  to "+r.shownWhere())
+	head := lipgloss.NewStyle().Bold(true).Render(name) + "  to " + r.shownWhere()
 	lines := []string{head}
 	barW := max(min(f.width-66, 44), 10)
 	switch r.State {
