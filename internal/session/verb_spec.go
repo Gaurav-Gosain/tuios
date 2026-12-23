@@ -21,12 +21,12 @@ func buildVerbMap(defs []verbDef) map[string]verbEntry {
 	out := make(map[string]verbEntry, len(defs))
 	for _, d := range defs {
 		e := verbEntry{
-			params:  parseVerbParams(d.params),
-			returns: parseVerbParams(d.returns),
-			handler: d.handler,
-			scope:   d.scope,
-			link:    d.link,
-			render:  d.render,
+			paramsSpec:  d.params,
+			returnsSpec: d.returns,
+			handler:     d.handler,
+			scope:       d.scope,
+			link:        d.link,
+			render:      d.render,
 		}
 		if d.stream != "" {
 			if d.stream == "*" {
@@ -38,6 +38,30 @@ func buildVerbMap(defs []verbDef) map[string]verbEntry {
 		out[d.name] = e
 	}
 	return out
+}
+
+func specHasParam(spec, name string) bool {
+	if spec == "" || spec == "-" {
+		return false
+	}
+	for spec != "" {
+		var item string
+		if i := strings.IndexByte(spec, ';'); i >= 0 {
+			item, spec = spec[:i], spec[i+1:]
+		} else {
+			item, spec = spec, ""
+		}
+		if strings.HasPrefix(item, "*") || strings.HasPrefix(item, "?") {
+			item = item[1:]
+		}
+		if i := strings.IndexAny(item, "{@=:"); i >= 0 {
+			item = item[:i]
+		}
+		if item == name {
+			return true
+		}
+	}
+	return false
 }
 
 func parseVerbParams(spec string) []verbParam {

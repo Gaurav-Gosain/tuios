@@ -188,13 +188,36 @@ type verbParam struct {
 }
 
 type verbEntry struct {
-	params  []verbParam
-	returns []verbParam
-	handler verbHandler
-	scope   scopeKind
-	link    linkNeed
-	stream  *verbStream
-	render  string
+	params      []verbParam
+	returns     []verbParam
+	paramsSpec  string
+	returnsSpec string
+	handler     verbHandler
+	scope       scopeKind
+	link        linkNeed
+	stream      *verbStream
+	render      string
+}
+
+func (e verbEntry) parsedParams() []verbParam {
+	if e.params != nil {
+		return e.params
+	}
+	return parseVerbParams(e.paramsSpec)
+}
+
+func (e verbEntry) parsedReturns() []verbParam {
+	if e.returns != nil {
+		return e.returns
+	}
+	return parseVerbParams(e.returnsSpec)
+}
+
+func (e verbEntry) hasParam(name string) bool {
+	if e.params != nil {
+		return slices.ContainsFunc(e.params, func(p verbParam) bool { return p.Name == name })
+	}
+	return specHasParam(e.paramsSpec, name)
 }
 
 type verbStream struct {
@@ -653,14 +676,14 @@ func checkParamNames(verb string, entry verbEntry, params json.RawMessage) *verb
 		return nil
 	}
 
-	accepted := make([]string, 0, len(entry.params))
-	for _, p := range entry.params {
-		accepted = append(accepted, p.Name)
-	}
-
 	for name := range got {
-		if slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == name }) {
+		if entry.hasParam(name) {
 			continue
+		}
+		parsed := entry.parsedParams()
+		accepted := make([]string, 0, len(parsed))
+		for _, p := range parsed {
+			accepted = append(accepted, p.Name)
 		}
 		return hintedVerbError(ErrVerbInvalidParams,
 			"verb "+verb+" has no parameter "+echoName(name),
@@ -731,16 +754,17 @@ func (d *Daemon) verbListVerbs(_ *connState, params json.RawMessage) (any, *verb
 			"version":        VerbProtocolVersion,
 			"min_version":    MinVerbProtocolVersion,
 			"daemon_version": d.version,
-			"verbs":          []verbDoc{describeVerb(p.Verb, entry)},
+			"verbs":          []verbDoc{describeVerbWith(p.Verb, entry, verbDocTextFor(p.Verb))},
 			"error_codes":    errorCodeCatalog,
 			"envelope":       verbEnvelopeDoc,
 		}, nil
 	}
 
+	docs := verbDocTexts()
 	names := knownVerbNames()
 	verbs := make([]verbDoc, 0, len(names))
 	for _, name := range names {
-		verbs = append(verbs, describeVerb(name, verbRegistry()[name]))
+		verbs = append(verbs, describeVerbWith(name, verbRegistry()[name], docs[name]))
 	}
 	return map[string]any{
 		"type":           "verb_list",
@@ -769,17 +793,21 @@ type VerbDoc = verbDoc
 // binary that builds a schema from it (tuios mcp) describes the same verbs,
 // with the same parameters, as the daemon of the same build serves.
 func VerbDocs() []VerbDoc {
+	docs := verbDocTexts()
 	names := knownVerbNames()
 	out := make([]VerbDoc, 0, len(names))
 	for _, name := range names {
-		out = append(out, describeVerb(name, verbRegistry()[name]))
+		out = append(out, describeVerbWith(name, verbRegistry()[name], docs[name]))
 	}
 	return out
 }
 
 func describeVerb(name string, entry verbEntry) verbDoc {
-	text := verbDocTexts()[name]
-	params := withDescriptions(entry.params, text.Params)
+	return describeVerbWith(name, entry, verbDocTextFor(name))
+}
+
+func describeVerbWith(name string, entry verbEntry, text verbDocText) verbDoc {
+	params := withDescriptions(entry.parsedParams(), text.Params)
 	if params == nil {
 		params = []verbParam{}
 	}
@@ -787,7 +815,7 @@ func describeVerb(name string, entry verbEntry) verbDoc {
 		Verb:        name,
 		Description: text.Description,
 		Params:      params,
-		Returns:     withDescriptions(entry.returns, text.Returns),
+		Returns:     withDescriptions(entry.parsedReturns(), text.Returns),
 		Examples:    text.Examples,
 		Stream:      entry.stream,
 		Render:      describeRender(entry.render),

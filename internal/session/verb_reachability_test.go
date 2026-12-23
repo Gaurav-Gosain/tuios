@@ -331,16 +331,17 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 
 func assertDocumentedFields(t *testing.T, key string, entry verbEntry, res map[string]any) {
 	t.Helper()
-	if len(entry.returns) == 0 {
+	returns := entry.parsedReturns()
+	if len(returns) == 0 {
 		return
 	}
-	for _, field := range entry.returns {
+	for _, field := range returns {
 		if _, ok := res[field.Name]; ok {
 			return
 		}
 	}
-	documented := make([]string, 0, len(entry.returns))
-	for _, field := range entry.returns {
+	documented := make([]string, 0, len(returns))
+	for _, field := range returns {
 		documented = append(documented, field.Name)
 	}
 	got := make([]string, 0, len(res))
@@ -366,11 +367,12 @@ var verbsWithNoDocumentedResult = map[string]bool{
 // in, so a verb without one is a verb the check cannot hold to much.
 func TestVerbResultSchemasAreDeclaredOrListed(t *testing.T) {
 	for name, entry := range verbRegistry() {
-		if len(entry.returns) == 0 && !verbsWithNoDocumentedResult[name] {
+		returns := entry.parsedReturns()
+		if len(returns) == 0 && !verbsWithNoDocumentedResult[name] {
 			t.Errorf("verb %q names no return fields: document them in its registry "+
 				"entry, or add it to verbsWithNoDocumentedResult", name)
 		}
-		if len(entry.returns) > 0 && verbsWithNoDocumentedResult[name] {
+		if len(returns) > 0 && verbsWithNoDocumentedResult[name] {
 			t.Errorf("verb %q documents its result now: drop it from verbsWithNoDocumentedResult", name)
 		}
 	}

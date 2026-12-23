@@ -1,9 +1,9 @@
 package session
 
 import (
+	"bytes"
 	"maps"
 	"path"
-	"sync"
 	"sync/atomic"
 
 	_ "embed"
@@ -29,21 +29,36 @@ type verbFieldText struct {
 	Description string `json:"description"`
 }
 
-var (
-	verbDocsOnce sync.Once
-	verbDocs     map[string]verbDocText
-)
-
 func verbDocTexts() map[string]verbDocText {
-	verbDocsOnce.Do(func() {
-		verbDocsDecoded.Store(true)
-		docs, err := decodeVerbDocs(verbDocsArchive)
-		if err != nil {
-			LogBasic("verb docs: %v", err)
+	verbDocsDecoded.Store(true)
+	docs, err := decodeVerbDocs(verbDocsArchive)
+	if err != nil {
+		LogBasic("verb docs: %v", err)
+	}
+	return docs
+}
+
+func verbDocTextFor(verb string) verbDocText {
+	verbDocsDecoded.Store(true)
+	files, err := tarpack.Unpack(verbDocsArchive)
+	if err != nil {
+		LogBasic("verb docs: %v", err)
+		return verbDocText{}
+	}
+	needle := []byte(`"` + verb + `"`)
+	for name, data := range files {
+		if path.Ext(name) != ".json" || !bytes.Contains(data, needle) {
+			continue
 		}
-		verbDocs = docs
-	})
-	return verbDocs
+		var part map[string]verbDocText
+		if err := jsonx.Unmarshal(data, &part); err != nil {
+			continue
+		}
+		if doc, ok := part[verb]; ok {
+			return doc
+		}
+	}
+	return verbDocText{}
 }
 
 var verbDocsDecoded atomic.Bool
