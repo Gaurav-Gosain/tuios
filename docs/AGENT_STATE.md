@@ -6337,6 +6337,8 @@ change access. It refuses them, and says how to do them:
 
 - `set-pane-grants`, `set-lead-answers`, `let-lead-answer` and
   `remove-access`;
+- to start a pane with more than the default grants, with `grants` or with a
+  preset. It can start a pane without `grants`, or with fewer;
 - to add or remove a trusted repository, and to approve a `.tuios-env` file;
 - to make an agent token (`trp-token-create`);
 - `tuios config apply`, and a change of `agents.enabled`;
@@ -6357,6 +6359,8 @@ there.
 
 This check does not hold everywhere:
 
+- It is for the daemon of this machine. A daemon on another machine sees only
+  the link, and its link policy decides.
 - On macOS, Windows and the BSDs, in a container, and for a daemon that is not
   a systemd user service, panes have no scope. There, a process that leaves
   its pane with `setsid` and a clean environment counts as the person for

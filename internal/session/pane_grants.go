@@ -1264,6 +1264,12 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
+		if want != nil && !d.manager.grants.defaults().Covers(*want) && d.mayBePane(cs) {
+			LogBasic("Client %s (pid %d) refused grants %s: it may have started in a pane", cs.clientID, cs.peerPID, want)
+			verr := doubtError(ErrVerbForbidden, "more than the default grants for a new pane is refused")
+			verr.Hint.Param = "grants"
+			return nil, verr
+		}
 		return want, nil
 	}
 	if want == nil {
