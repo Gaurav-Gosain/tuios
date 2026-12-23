@@ -927,6 +927,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 
 func (d *Daemon) onSessionCreated(s *Session) {
 	d.agentEnsureSession(s.ID)
+	s.protocolPanes.Store(&d.protocolPanes)
 	s.setIdleWakes(&d.wakes)
 	s.setSSHOfferProbe(d.sshOfferFor)
 	d.wakes.sessionsChanged()

@@ -25,7 +25,7 @@ func (s *Session) silentCandidate(w *WindowState) bool {
 		return false
 	}
 	claim, held := s.agentClaims[w.ID]
-	return held && claim.source.Rank() == AgentSourceReport.Rank() && !claim.blocker
+	return held && claim.source.Rank() == AgentSourceReport.Rank() && !claim.blocker && !s.protocolPane(w.ID)
 }
 
 func (s *Session) lastHeardLocked(w *WindowState) int64 {

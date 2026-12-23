@@ -1424,13 +1424,14 @@ type Session struct {
 	focusAskedBy      string
 	movingWindow      string
 
-	stateDirty  wakeLatch
-	saveStale   wakeLatch
-	saverWakes  atomic.Int64
-	wakes       atomic.Pointer[idleWakes]
-	offerProbe  atomic.Pointer[sshOfferProbe]
-	stateWake   chan struct{}
-	stateWakeMu sync.Mutex
+	stateDirty    wakeLatch
+	saveStale     wakeLatch
+	saverWakes    atomic.Int64
+	wakes         atomic.Pointer[idleWakes]
+	protocolPanes atomic.Pointer[sync.Map]
+	offerProbe    atomic.Pointer[sshOfferProbe]
+	stateWake     chan struct{}
+	stateWakeMu   sync.Mutex
 
 	eventSink    func(SessionEvent)
 	eventSinkMu  sync.RWMutex

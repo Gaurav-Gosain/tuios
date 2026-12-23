@@ -527,7 +527,7 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 		}
 		det := r.det
 		detected := running && r.isAgent
-		if detected && det.tier == identityManifest && det.harness != "" &&
+		if detected && det.tier == identityManifest && det.harness != "" && !s.protocolPane(w.ID) &&
 			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || w.AgentFlags.PID != det.proc.pid || w.AgentFlags.Start != det.start) {
 			if write {
 				if k := w.AgentFlags; k != nil && (k.Harness != det.harness || k.PID > 1) {

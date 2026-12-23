@@ -83,3 +83,29 @@ func TestStartAgentProtocolWaitsForTheReport(t *testing.T) {
 		t.Errorf("the plain pane is marked as a protocol pane")
 	}
 }
+
+func TestProtocolKeepsWorkingBetweenTools(t *testing.T) {
+	d := NewDaemon(&DaemonConfig{AgentStallTimeout: time.Second})
+	t.Cleanup(d.manager.Shutdown)
+	sess := makeSessionWithWindow(t, d, "work")
+	id := sess.GetState().Windows[0].ID
+	d.markProtocolPane(id, "codex")
+	if err := sess.SetDaemonWindowAgentState(id, AgentStateWorking, ""); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(time.Hour)
+	d.stallScan(future)
+	if state := agentStateOf(t, sess, id); state != AgentStateWorking {
+		t.Errorf("after stall scan: %s", state)
+	}
+	if err := sess.SetDaemonWindowAgentState(id, AgentStateWorking, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := sess.markSilent(future, time.Minute); n != 0 {
+		t.Error("reported a silent protocol pane")
+	}
+	d.unmarkProtocolPane(id)
+	if n := sess.markSilent(future, time.Minute); n != 1 {
+		t.Error("ordinary pane did not time out")
+	}
+}
