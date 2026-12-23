@@ -89,7 +89,11 @@ func hostFileKeyPaths() []string {
 }
 
 func (m *OS) hostRowStatus(name string) string {
-	if r, ok := m.hostTests[name]; ok {
+	r, tested := m.hostTests[name]
+	if text := m.hostRouteText(name); text != "" && (!tested || r.Status == federation.StatusUp) {
+		return text
+	}
+	if tested {
 		return hostStateSentence(string(r.Status), r.Reason, r.Detail) +
 			" Press enter to change the host."
 	}
@@ -108,6 +112,9 @@ func hostStateSentence(status, reason, detail string) string {
 	switch federation.Status(status) {
 	case federation.StatusUp:
 		head = "The host answers."
+		if reason == "The host is answering." {
+			reason = ""
+		}
 	case federation.StatusNoDaemon:
 		head = "The host is up and no tuios daemon runs on it."
 	case federation.StatusNoBinary:

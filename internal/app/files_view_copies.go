@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
@@ -196,6 +197,15 @@ func (g filesCopyJob) state() string {
 	return "done"
 }
 
+func (g filesCopyJob) relay() *session.TransferRelay {
+	for _, r := range g.rows {
+		if r.Relay != nil && (r.State == "running" || r.State == "verifying") {
+			return r.Relay
+		}
+	}
+	return nil
+}
+
 func (g filesCopyJob) totals() (done, size int64, rate float64, left time.Duration) {
 	for _, r := range g.rows {
 		done += r.Done
@@ -268,6 +278,9 @@ func (m *OS) filesCopiesRows(h int) int {
 		if g.job != nil && m.explorer.jobOpen[g.job.id] && len(g.rows) > 1 {
 			n += len(g.rows)
 		}
+		if g.relay() != nil {
+			n++
+		}
 	}
 	return min(n, max(h/3, 3))
 }
@@ -325,6 +338,15 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 		}
 		m.drawFilesCopyGroup(c, pal, g, gi, ry, w, barX, barW, top)
 		ry++
+		if r := g.relay(); r != nil && ry < y+rows {
+			host := printableTitle(r.Host)
+			text := federation.RelaySentence(host, r.Via)
+			if advice := " " + federation.RelayAdvice(host); ansi.StringWidth(text+advice) <= w-5 {
+				text += advice
+			}
+			c.text(4, ry, w-1, ckSeg{t: text, fg: pal.FgDim})
+			ry++
+		}
 		if g.job == nil || !e.jobOpen[g.job.id] || len(g.rows) < 2 {
 			continue
 		}

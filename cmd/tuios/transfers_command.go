@@ -205,6 +205,16 @@ func runTransfersList(jsonOut bool) error {
 			return base
 		})
 	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, t.Render())
+	told := map[string]bool{}
+	for _, r := range rows {
+		if r.Relay == nil || r.ended() || told[r.Relay.Host] {
+			continue
+		}
+		told[r.Relay.Host] = true
+		for _, l := range relayNote(r, 0) {
+			fmt.Println(l)
+		}
+	}
 	return nil
 }
 

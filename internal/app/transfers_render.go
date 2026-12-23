@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -352,6 +353,14 @@ func (m *OS) transferDetail(row session.TransferRow, width int) []string {
 	case "running", "verifying":
 		if row.Kind == "dir" && row.Current != "" {
 			lines = append(lines, cut("Now: "+printableTitle(row.Current)+" ("+strconv.Itoa(row.FilesDone)+" of "+strconv.Itoa(row.Files)+" files)"))
+		}
+		if row.Relay != nil {
+			host := printableTitle(row.Relay.Host)
+			for _, text := range []string{federation.RelaySentence(host, row.Relay.Via), federation.RelayAdvice(host)} {
+				for _, l := range wrapPlain(text, max(width-2, 1)) {
+					lines = append(lines, " "+l)
+				}
+			}
 		}
 	case "done":
 		if row.SHA256 != "" {

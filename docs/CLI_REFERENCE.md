@@ -6593,6 +6593,25 @@ fixes it:
 `tuios hosts` prints the same fix under the table, and a `hosts sync --json`
 row has the class as `error_kind`, with `fix`.
 
+When the host is reached on a Tailscale address, the command also asks
+Tailscale if the path is direct or goes through a relay. A relay is slower than
+a direct path. For a relay, tuios lets Tailscale try for a direct path for some
+seconds, and has it check the network of this machine. Then the output says
+what you can do. The command changes nothing on either machine:
+
+```
+The link to build uses a Tailscale relay. A direct path is faster.
+  UDP does not work on the network of this machine. A direct path needs UDP.
+  Allow UDP on this network, or use another network.
+```
+
+The JSON has the answer as `route_check`: `via` (`direct`, `relay` or
+`peer_relay`), `relay`, `addr`, and `network` with `udp`, `hard_nat` and
+`port_mapping`. tuios says nothing about the path when the link does not use a
+Tailscale address, when ssh goes through a jump host, or when
+`[tailscale] enabled` is `false`. `tuios hosts` says under its table which
+hosts are reached through a relay.
+
 `--speed` measures the link that the daemon holds to the host, the way a copy
 uses it. It needs a running daemon and a link that is up. It takes the middle
 of five round trips of a small call. Then it sends 64 MiB of random bytes up
@@ -6991,7 +7010,7 @@ the kind:
 | `event` | Fields |
 |---------|--------|
 | `started` | `id`, `src`, `dst`, `files`, `bytes` |
-| `progress` | `id`, `state`, `done`, `size`, `rate`, `eta_ms`, `files`, `files_done`, `current`, `wire_bytes`. At most four a second for each copy |
+| `progress` | `id`, `state`, `done`, `size`, `rate`, `eta_ms`, `files`, `files_done`, `current`, `wire_bytes`, and `relay` for a slow copy through a relay. At most four a second for each copy |
 | `file` | `id`, `rel`, `state` (`done`, `same`, `skipped`, `conflict` or `failed`), `sha256`, `code` |
 | `waiting` | `id`, `host`, `retry_in_ms`, `message`. A host is not reachable. The copy goes on when it is back |
 | `conflict` | `id`, `rel`, `path`, `src_size`, `src_mtime`, `dst_size`, `dst_mtime`. Only with `--conflict ask` |
@@ -7006,6 +7025,20 @@ the kind:
 
 `exit` is the exit code this copy gives. The command exits with the worst of
 them.
+
+#### A slow copy
+
+A copy is slow when it moves less than 10 MiB a second for three seconds. With
+`--bwlimit`, it is slow below 70 percent of that limit. Then tuios asks
+Tailscale if a relay carries the packets. When it does, the copy says so:
+
+```
+The link to build uses a Tailscale relay. A direct path is faster.
+Run 'tuios hosts test build' to find out why.
+```
+
+The copy does not wait for the answer. The Copies panel shows the same text for
+the selected copy. `--json` gives it as `relay`, with `host` and `via`.
 
 #### A host that goes away
 

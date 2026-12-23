@@ -488,7 +488,7 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, m.foreignSessionRefreshTick(after))
 
 		m.federationPolling = true
-		cmds = append(cmds, refreshFederationCmd(), refreshRexCmd())
+		cmds = append(cmds, refreshFederationCmd(false), refreshRexCmd())
 	}
 
 	return tea.Batch(cmds...)
@@ -842,6 +842,9 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if pc := m.pastePreviewPicture(); pc != nil {
 		cmd = tea.Batch(cmd, pc)
+	}
+	if rc := m.hostRoutesCmd(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
 	}
 	if qc := m.quickLookWindow(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
@@ -1890,7 +1893,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case HostsChangedMsg:
 		m.federationPolling = true
-		return m, tea.Batch(refreshFederationCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, tea.Batch(refreshFederationCmd(false), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case tcAgentsMsg:
 		m.applyTCAgents(msg)
@@ -1947,7 +1950,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if !refresh {
 			return m, nil
 		}
-		return m, tea.Batch(refreshFederationCmd(), m.federationRefreshTick(after))
+		return m, tea.Batch(refreshFederationCmd(m.hostRoutesShown()), m.federationRefreshTick(after))
 
 	case subagentHideMsg:
 		m.sidebarCache.invalidate()

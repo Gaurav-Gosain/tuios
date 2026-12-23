@@ -1100,6 +1100,7 @@ type OS struct {
 	// the last host listing carried it: Cores is 0 until one did.
 	LocalLoad             federation.Load
 	federationGen         uint64
+	hostRoutesAsked       bool
 	federationPolling     bool
 	federationPushed      bool
 	hostSignInUntil       time.Time

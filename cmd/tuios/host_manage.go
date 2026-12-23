@@ -122,6 +122,11 @@ tuios binary the link found there, over the same ssh. When tuios is missing on
 the host, --start does nothing: run 'tuios hosts sync NAME --start' to install
 it and start the daemon.
 
+When the host is reached on a Tailscale address, the command also asks
+Tailscale if the path is direct or goes through a relay. A relay is slower. For
+a relay, tuios lets Tailscale try for a direct path for some seconds and checks
+the network of this machine. Then it says what you can do. It changes nothing.
+
 --speed measures the link the daemon holds to the host, the way a copy uses
 it: the round trip of a small call, then 64 MiB of random bytes up and 64 MiB
 down. It needs the daemon and the link up.`,
@@ -286,6 +291,8 @@ type hostTestResult struct {
 	Action       string            `json:"action,omitempty"`
 	StartCommand string            `json:"start_command,omitempty"`
 	Error        string            `json:"error,omitempty"`
+
+	Check *federation.RouteCheck `json:"route_check,omitempty"`
 }
 
 const (
@@ -318,6 +325,9 @@ func runHostTest(name string, opts hostTestOptions) error {
 	}
 
 	if opts.json {
+		if res.Status == federation.StatusUp {
+			res.Check = checkHostRoute(io.Discard, host)
+		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(res); err != nil {
@@ -347,6 +357,9 @@ func runHostTest(name string, opts hostTestOptions) error {
 	}
 	if startErr != nil {
 		return startErr
+	}
+	if res.Status == federation.StatusUp {
+		writeHostRoute(os.Stdout, r.Host, checkHostRoute(os.Stdout, host))
 	}
 	return err
 }
@@ -589,6 +602,10 @@ func runHostSpeed(name string, jsonOut bool) error {
 		return reportVerbError(err, jsonOut)
 	}
 	defer func() { _ = ctl.Close() }()
+	host, err := resolveConfiguredHost(name)
+	if err != nil {
+		return reportVerbError(err, jsonOut)
+	}
 	if !jsonOut {
 		fmt.Printf("Measuring the link to %s: 64 MiB each way...\n", name)
 	}
@@ -613,5 +630,6 @@ func runHostSpeed(name string, jsonOut bool) error {
 		return nil
 	}
 	fmt.Printf("%s: round trip %.1f ms, up %s/s, down %s/s (%s each way, random bytes).\n", r.Host, r.RTT, units.Bytes(int64(r.Up)), units.Bytes(int64(r.Down)), units.Bytes(r.Bytes))
+	writeHostRoute(os.Stdout, r.Host, checkHostRoute(os.Stdout, host))
 	return nil
 }

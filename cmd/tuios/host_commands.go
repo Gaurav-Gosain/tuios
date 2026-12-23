@@ -51,10 +51,12 @@ type hostReport struct {
 	LoadOK        *bool    `json:"load_ok"`
 	RTTMillis     int64    `json:"rtt_ms"`
 	GroupsMissing []string `json:"groups_missing"`
+
+	Route *federation.Route `json:"route"`
 }
 
 func runListHosts(jsonOutput bool) error {
-	raw, err := localVerb("list-hosts", nil, 0, jsonOutput)
+	raw, err := localVerb("list-hosts", map[string]any{"route": true}, 0, jsonOutput)
 	if err != nil {
 		return err
 	}
@@ -101,6 +103,12 @@ func printHostList(w io.Writer, raw json.RawMessage, width int) error {
 		}
 		if h.Status == string(federation.StatusApproval) {
 			fmt.Fprintf(w, "  Run 'tuios hosts signin %s' to open the sign-in page.\n", h.Host)
+		}
+	}
+
+	for _, h := range res.Hosts {
+		if h.Route.Relayed() {
+			fmt.Fprintf(w, "%s\n  %s\n", federation.RelaySentence(h.Host, h.Route.Via), federation.RelayAdvice(h.Host))
 		}
 	}
 
