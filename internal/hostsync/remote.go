@@ -221,7 +221,7 @@ func syncLiveProbe(bin string) string {
 }
 
 func syncUpgradeStep(mode string) string {
-	return `if [ "` + mode + `" = 2 ]; then r=; else r=--or-restart; fi; "$a" daemon upgrade --binary "$a" $r --json </dev/null 2>/dev/null | while IFS= read -r l; do printf "upgrade=%s" "$l"; echo; done`
+	return `if [ "` + mode + `" = 2 ]; then r=; else r=--or-restart; fi; u=$("$a" daemon upgrade --binary "$a" $r --json </dev/null 2>/dev/null) || echo "upgradefail=1"; if [ -n "$u" ]; then printf "%s\n" "$u" | while IFS= read -r l; do printf "upgrade=%s\n" "$l"; done; fi`
 }
 
 // StartScript starts the daemon with the binary in $1, as syncResolveArg

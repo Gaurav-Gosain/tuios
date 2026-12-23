@@ -417,6 +417,10 @@ func (t *Target) restartMode() string {
 }
 
 func restartResult(t *Target, f Facts) {
+	if f.Has("upgradefail") && !f.Has("upgrade") {
+		t.Fail(errors.New("the daemon upgrade failed without a response. Run 'tuios logs' on the host"))
+		return
+	}
 	if lines := f["upgrade"]; len(lines) > 0 {
 		upgradeResult(t, lines[len(lines)-1])
 		return
@@ -432,6 +436,8 @@ func restartResult(t *Target, f Facts) {
 		t.Res.Daemon.Restarted = true
 		t.Res.RestartNeeded = false
 		t.Res.RestartCommand = ""
+	default:
+		t.Fail(errors.New("the daemon did not report the upgrade result. Check the daemon on the host"))
 	}
 }
 
