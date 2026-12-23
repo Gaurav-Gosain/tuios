@@ -603,3 +603,13 @@ func (cs *clientSession) inputState(attach uint64, pane string) *session.InputSt
 	}
 	return st
 }
+
+func (cs *clientSession) inputApplied(attach uint64, pane string) uint64 {
+	cs.inputsMu.Lock()
+	st := cs.inputs[inputKey{attach, pane}]
+	cs.inputsMu.Unlock()
+	if st == nil {
+		return 0
+	}
+	return st.Applied()
+}

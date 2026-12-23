@@ -25,3 +25,19 @@ func TestInputStatesOfOneSessionAreBounded(t *testing.T) {
 		t.Fatal("ASSERTION: the states of an ended attach keep a new one from typing")
 	}
 }
+
+// TestOutputOfAPaneWithNoInputState: a client can name so many panes that a new
+// one gets no input state. The output of that pane must still flow. It stopped
+// the whole server.
+func TestOutputOfAPaneWithNoInputState(t *testing.T) {
+	cs := &clientSession{attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	a := &attachment{cs: cs, id: 1}
+	cs.attaches[1] = a
+	for i := range maxInputStates {
+		cs.inputState(1, strconv.Itoa(i))
+	}
+	ack := a.outputAcks(&linkConn{outputAcks: true}, "new")
+	if seq, ok := ack(); ok || seq != 0 {
+		t.Fatalf("a pane with no input acknowledges input %d", seq)
+	}
+}
