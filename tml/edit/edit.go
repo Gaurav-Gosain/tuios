@@ -190,6 +190,9 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 	if pointer == "" {
 		return "", ErrRoot
 	}
+	if !validName(box) {
+		return "", fmt.Errorf("invalid part name: %q", box)
+	}
 	n, err := d.part(pointer)
 	if err != nil {
 		return "", err
@@ -208,20 +211,34 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 
 // Set gives an attribute a value, in the text form of TML.
 func (d *Doc) Set(pointer, name, value string) error {
+	if !validName(name) {
+		return fmt.Errorf("invalid attribute name: %q", name)
+	}
 	n, err := d.part(pointer)
 	if err != nil {
 		return err
 	}
-	text := name + `="` + escape(value) + `"`
 	for _, a := range n.Attrs {
-		if a.Name == name && d.isAttr(a) {
+		if a.Name != name {
+			continue
+		}
+		if d.isAttr(a) {
 			from, to := d.attr(a)
 			for isSpace(d.src[from]) {
 				from++
 			}
-			return d.apply(splice{from, to, []byte(text)})
+			return d.apply(splice{from, to, []byte(name + `="` + escape(value) + `"`)})
+		}
+		if d.isStateElem(a) {
+			open, inner := d.inner(&tml.Node{Type: "state", Pos: a.Pos})
+			body := escapeRaw(value)
+			if open {
+				return d.apply(splice{inner.from, inner.to, []byte(body)})
+			}
+			return d.apply(splice{inner.from, inner.to, []byte(">" + body + "</state>")})
 		}
 	}
+	text := name + `="` + escape(value) + `"`
 	at := n.Pos.Offset + 1 + len(n.Type)
 	for _, a := range n.Attrs {
 		if d.isAttr(a) {
@@ -239,9 +256,15 @@ func (d *Doc) Unset(pointer, name string) error {
 		return err
 	}
 	for _, a := range n.Attrs {
-		if a.Name == name && d.isAttr(a) {
+		if a.Name != name {
+			continue
+		}
+		if d.isAttr(a) {
 			from, to := d.attr(a)
 			return d.apply(splice{from: from, to: to})
+		}
+		if d.isStateElem(a) {
+			return d.apply(d.cutRange(a.Pos.Offset, d.endAt(a.Pos.Offset)))
 		}
 	}
 	return nil
@@ -314,11 +337,50 @@ func (d *Doc) isTag(n *tml.Node) bool {
 }
 
 func isTagIn(src []byte, n *tml.Node) bool {
-	return !n.IsText() && bytes.HasPrefix(src[n.Pos.Offset:], []byte("<"+n.Type))
+	if n.IsText() || n.Pos.Offset < 0 || n.Pos.Offset+1+len(n.Type) > len(src) {
+		return false
+	}
+	if src[n.Pos.Offset] != '<' || !bytes.HasPrefix(src[n.Pos.Offset+1:], []byte(n.Type)) {
+		return false
+	}
+	end := n.Pos.Offset + 1 + len(n.Type)
+	return end < len(src) && (isSpace(src[end]) || src[end] == '>' || src[end] == '/')
 }
 
 func (d *Doc) isAttr(a tml.Attr) bool {
-	return bytes.HasPrefix(d.src[a.Pos.Offset:], []byte(a.Name))
+	return isAttrIn(d.src, a)
+}
+
+func isAttrIn(src []byte, a tml.Attr) bool {
+	if a.Pos.Offset < 0 || a.Pos.Offset+len(a.Name) >= len(src) {
+		return false
+	}
+	if !bytes.HasPrefix(src[a.Pos.Offset:], []byte(a.Name)) {
+		return false
+	}
+	next := src[a.Pos.Offset+len(a.Name)]
+	return isSpace(next) || next == '='
+}
+
+func (d *Doc) isStateElem(a tml.Attr) bool {
+	return a.Name == "state" && isTagIn(d.src, &tml.Node{Type: "state", Pos: a.Pos})
+}
+
+func validName(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	c := s[0]
+	if !(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c = s[i]
+		if !(c == '_' || c == '-' || c == '.' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Doc) apply(edits ...splice) error {
@@ -469,7 +531,10 @@ func (d *Doc) lineEndAfter(end int) (int, bool) {
 }
 
 func (d *Doc) cut(n *tml.Node, bound int) splice {
-	from, to := d.leadIn(bound, n.Pos.Offset), d.end(n)
+	return d.cutRange(d.leadIn(bound, n.Pos.Offset), d.end(n))
+}
+
+func (d *Doc) cutRange(from, to int) splice {
 	line := to
 	for line < len(d.src) && (d.src[line] == ' ' || d.src[line] == '\t' || d.src[line] == '\r') {
 		line++
@@ -661,7 +726,7 @@ func hasLiteralLines(src []byte, n *tml.Node) bool {
 				found = true
 				break
 			}
-			if bytes.HasPrefix(src[a.Pos.Offset:], []byte(a.Name)) {
+			if isAttrIn(src, a) {
 				i := a.Pos.Offset + len(a.Name)
 				for src[i] != '"' && src[i] != '\'' {
 					i++

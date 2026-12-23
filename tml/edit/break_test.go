@@ -627,3 +627,83 @@ func TestTextBetweenPartsAndInlineContainers(t *testing.T) {
 		}
 	})
 }
+
+func TestStateElementAndNameValidation(t *testing.T) {
+	t.Run("Set and Unset work on <state> element with odd JSON", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <!-- initial state -->\n  <state>\n    {\n      \"arrow\": \"-->\",\n      \"tag\": \"&lt;/tml&gt;\",\n      \"gt\": \">\",\n      \"n\": <!-- comment --> 1\n    }\n  </state>\n  <col>\n    <text>Hi</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+
+		// Editing another part leaves <state> byte-for-byte identical.
+		if err := d.Set("/children/0", "gap", "2"); err != nil {
+			t.Fatal(err)
+		}
+		wantGap := strings.Replace(src, "<col>", `<col gap="2">`, 1)
+		if got := string(d.Source()); got != wantGap {
+			t.Fatalf("edit beside state changed extra bytes:\ngot:\n%s\nwant:\n%s", got, wantGap)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo failed")
+		}
+
+		// Set("", "state", ...) updates <state> body in place.
+		if err := d.Set("", "state", `{"n": 2, "gt": ">"}`); err != nil {
+			t.Fatal(err)
+		}
+		wantSet := "<tml version=\"1\">\n  <!-- initial state -->\n  <state>{\"n\": 2, \"gt\": \">\"}</state>\n  <col>\n    <text>Hi</text>\n  </col>\n</tml>\n"
+		if got := string(d.Source()); got != wantSet {
+			t.Fatalf("set state got:\n%s\nwant:\n%s", got, wantSet)
+		}
+
+		// Bad JSON is refused without changing anything.
+		if err := d.Set("", "state", "{not json"); err == nil {
+			t.Fatal("expected error for invalid JSON")
+		}
+		if got := string(d.Source()); got != wantSet {
+			t.Fatal("refused set state changed document")
+		}
+
+		// Unset("", "state") removes <state> element and keeps the comment above it.
+		if err := d.Unset("", "state"); err != nil {
+			t.Fatal(err)
+		}
+		wantUnset := "<tml version=\"1\">\n  <!-- initial state -->\n  <col>\n    <text>Hi</text>\n  </col>\n</tml>\n"
+		if got := string(d.Source()); got != wantUnset {
+			t.Fatalf("unset state got:\n%s\nwant:\n%s", got, wantUnset)
+		}
+		if !d.Undo() || string(d.Source()) != wantSet {
+			t.Fatal("undo unset state failed")
+		}
+	})
+
+	t.Run("Set updates self-closing <state/>", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <state/>\n  <col/>\n</tml>\n"
+		d := open(t, src)
+		if err := d.Set("", "state", `{"a": 1}`); err != nil {
+			t.Fatal(err)
+		}
+		want := "<tml version=\"1\">\n  <state>{\"a\": 1}</state>\n  <col/>\n</tml>\n"
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("invalid attribute or box names are refused", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <text>Hi</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		if err := d.Set("/children/0", `gap="1" pad`, "2"); err == nil {
+			t.Fatalf("attribute injection succeeded:\n%s", d.Source())
+		}
+		if string(d.Source()) != src || d.CanUndo() {
+			t.Fatal("refused Set changed document")
+		}
+		if err := d.Set("/children/0", "", "1"); err == nil {
+			t.Fatal("empty attribute name succeeded")
+		}
+		if _, err := d.Wrap("/children/0", `card title="x"`); err == nil {
+			t.Fatal("invalid box name succeeded")
+		}
+		if string(d.Source()) != src || d.CanUndo() {
+			t.Fatal("refused Wrap changed document")
+		}
+	})
+}
