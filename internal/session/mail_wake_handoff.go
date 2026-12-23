@@ -69,6 +69,9 @@ func (d *Daemon) restoreMailWakes(wakes []handoffWake) {
 func (q *agentQueues) waiting(window string, e *queueEntry) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if e.id == "" {
+		return true
+	}
 	pq := q.panes[window]
 	return pq != nil && slices.ContainsFunc(pq.entries, func(x *queueEntry) bool {
 		return x == e && (x.state == queueWaiting || x.state == queueStalled && x.submitted == 0)

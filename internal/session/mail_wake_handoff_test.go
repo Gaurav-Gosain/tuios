@@ -17,6 +17,7 @@ func TestHandoffGivesBackOnlyAnUntypedWake(t *testing.T) {
 		want    uint64
 		senders int
 	}{
+		{"before queuePrompt", "", 0, 3, 3, 1},
 		{"waiting", queueWaiting, 0, 3, 3, 1},
 		{"typed and not sent", queueStalled, 7, 7, 3, 1},
 		{"being typed", queueDelivering, 7, 7, 7, 0},
@@ -26,7 +27,10 @@ func TestHandoffGivesBackOnlyAnUntypedWake(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &Daemon{}
 			e := &queueEntry{state: tc.state, claimed: tc.claimed}
-			d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
+			if tc.state != "" {
+				e.id = "q1"
+				d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
+			}
 			d.mailWake.panes = map[string]*mailWakePane{"w": {
 				session: "s", entry: e, was: 3,
 				covered: []mailWakeSender{{id: 7, origin: origin, finished: delegateDone}},
