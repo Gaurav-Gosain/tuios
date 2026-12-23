@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
@@ -53,9 +54,12 @@ func main() {
 		os.Exit(runDaemonAppLauncher())
 	}
 	applyBuildIdentity()
+	defer handover.GiveBack()
+	handover.Take(session.HandoverVersion)
 	procsetup.Setup(procsetup.Options{Reaper: procsetup.Reaper(), Releases: updateReleases{}})
 
 	if err := serverscope.ApplyEnv(); err != nil {
+		handover.GiveBack()
 		fmt.Fprintf(os.Stderr, "tuios: %v.\n", err)
 		os.Exit(1)
 	}
@@ -84,12 +88,14 @@ func main() {
 		fang.WithVersion(versionReport()),
 		fang.WithErrorHandler(diagnosticErrorHandler),
 	); err != nil {
+		handover.GiveBack()
 		var coded interface{ ExitStatus() int }
 		if errors.As(err, &coded) {
 			os.Exit(coded.ExitStatus())
 		}
 		os.Exit(1)
 	}
+	handover.GiveBack()
 	if code := exitStatus(cmdErr); code != 0 {
 		os.Exit(code)
 	}

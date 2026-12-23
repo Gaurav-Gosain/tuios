@@ -3648,6 +3648,11 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		res["mail_waiting"] = held
 	}
 	if st := d.lastHandoff.Load(); st != nil {
+		if cs.viaLink && st.Binary != "" {
+			far := *st
+			far.Binary = ""
+			st = &far
+		}
 		res["upgrade"] = st
 	}
 	if missing := logingroups.Missing(); len(missing) > 0 {

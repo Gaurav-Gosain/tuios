@@ -23,6 +23,9 @@ type HandoffAccepts struct {
 	Backend string `json:"backend"`
 	Version string `json:"version"`
 	OS      string `json:"os"`
+	// Handover is the range of window handover versions it reads. See
+	// HandoverVersion.
+	Handover [2]int `json:"handover"`
 }
 
 // LocalHandoffAccepts is what this binary takes.
@@ -32,6 +35,8 @@ func LocalHandoffAccepts(version string) HandoffAccepts {
 		Backend: vt.Backend,
 		Version: version,
 		OS:      runtime.GOOS,
+
+		Handover: [2]int{1, HandoverVersion},
 	}
 }
 

@@ -90,7 +90,7 @@ func runLocal() error {
 		IsDaemonSession: isDaemonSession,
 	}, nil)
 
-	runReturned, finish := armSignalQuit(c.Program)
+	runReturned, finish := armSignalQuit(c.Program, c.OS.RestoreConsole)
 
 	restoreTabs := withoutHardTabs()
 	finalModel, err := c.Run()

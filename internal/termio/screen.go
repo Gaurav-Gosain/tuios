@@ -11,6 +11,7 @@ package termio
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image/color"
 	"io"
@@ -52,6 +53,8 @@ type Screen struct {
 	console  *os.File
 	restore  func()
 	released bool
+	saved    json.RawMessage
+	handed   *Handed
 
 	environ   []string
 	profile   colorprofile.Profile
@@ -72,6 +75,9 @@ type Output struct {
 	// and back while it is released and when it is closed, as Bubble Tea
 	// does for its input when it runs a renderer.
 	Console *os.File
+	// Handed is the terminal as the process before this one left it, nil
+	// when this Screen is the first. See Screen.HandOver.
+	Handed *Handed
 }
 
 // New makes the Screen for a terminal reached through out. environ is the
@@ -80,7 +86,15 @@ type Output struct {
 func New(out io.Writer, environ []string, profile colorprofile.Profile, o Output) *Screen {
 	s := &Screen{out: newWriter(out), console: o.Console,
 		environ: environ, profile: profile, output: o}
-	s.restore = makeRaw(o.Console)
+	s.handed = o.Handed
+	if s.handed != nil && len(s.handed.Saved) > 0 {
+		s.saved = s.handed.Saved
+		makeRaw(o.Console)
+		s.restore = s.RestoreConsole
+	} else {
+		s.saved = saveMode(o.Console)
+		s.restore = makeRaw(o.Console)
+	}
 	s.cf = newCellFrame(encoderCaps(environ, o, profile))
 	s.query = shouldQuerySync(environ)
 	return s
@@ -127,7 +141,11 @@ func (s *Screen) start() {
 		return
 	}
 	s.started = true
-	s.pre.WriteString(ansi.SetModeAltScreenSaveCursor)
+	if s.handed != nil {
+		s.startHanded(s.handed)
+	} else {
+		s.pre.WriteString(ansi.SetModeAltScreenSaveCursor)
+	}
 	if s.query {
 		s.pre.WriteString(ansi.RequestModeSynchronizedOutput + ansi.RequestModeUnicodeCore)
 	}
@@ -225,7 +243,15 @@ func (s *Screen) Commit() {
 		s.diff(buf)
 		s.staged = nil
 	}
-	out := s.encode(s.pre.Bytes(), s.last, v, false)
+	last, took := s.last, s.handed != nil
+	if took {
+		last = staleView(v)
+		s.handed = nil
+	}
+	out := s.encode(s.pre.Bytes(), last, v, took)
+	if took {
+		out = endHanded(out)
+	}
 	switch {
 	case s.out.over(len(out)):
 		s.cf.enc.Invalidate()
@@ -451,6 +477,9 @@ func (s *Screen) Restore() {
 func (s *Screen) leave() []byte {
 	lv := s.last
 	if lv == nil {
+		if s.handed != nil {
+			return s.handed.Leave
+		}
 		return nil
 	}
 	var b bytes.Buffer

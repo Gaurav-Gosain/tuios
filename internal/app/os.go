@@ -243,6 +243,15 @@ type OS struct {
 	caughtUp         bool
 	upgradeAnnounced bool
 	followUpgrades   bool
+	follow           *pendingFollow
+	followGen        int
+	followTried      string
+	startedAt        time.Time
+	inputHeld        bool
+	inputHoldGen     int
+	taken            *takenWindow
+	tookOver         bool
+	startNotice      string
 	calm             calmState
 	restartLater     bool
 	afterRestart     bool

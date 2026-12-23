@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/muesli/cancelreader"
@@ -28,6 +29,7 @@ type Reader struct {
 	srcDone chan struct{}
 	paused  bool
 	closed  bool
+	held    atomic.Bool
 }
 
 type chunk struct {
@@ -83,6 +85,9 @@ func (r *Reader) Pause() {
 		c.Cancel()
 	}
 }
+
+// Held reports whether part of a key sequence or a paste waits for its rest.
+func (r *Reader) Held() bool { return r.held.Load() }
 
 // Resume reads the terminal again after Pause.
 func (r *Reader) Resume() {
@@ -175,7 +180,9 @@ func (r *Reader) pump() {
 	var out []byte
 	for {
 		var tick <-chan time.Time
-		if at, ok := r.scan.Deadline(); ok {
+		at, held := r.scan.Deadline()
+		r.held.Store(held)
+		if held {
 			timer.Reset(time.Until(at))
 			tick = timer.C
 		}

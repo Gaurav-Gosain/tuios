@@ -1871,8 +1871,10 @@ says it. Keys typed then are not sent to the panes.
 A live upgrade (`tuios daemon upgrade`) drops the clients the same way, and
 they wait for the new image and attach again by themselves, saying "The
 daemon was upgraded. tuios reattached." When the new image is a newer
-build, the client runs that build instead, on the same terminal and session,
-and says "The daemon was upgraded to <version>. This window runs it too."
+build, the client runs that build instead, on the same terminal and session.
+The screen stays as it is, and tuios keeps the keys you type for a maximum of
+2 seconds. A window that shows a session of another machine does the same when
+its own machine is upgraded.
 A client whose build speaks another wire protocol than the new image and is
 not older than it exits instead and says how to attach again.
 

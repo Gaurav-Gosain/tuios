@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/localclient"
@@ -291,12 +293,18 @@ func runDaemonSession(sessionName string, createNew bool) error {
 	return runDaemonSessionOn("", sessionName, createNew)
 }
 
-func runDaemonSessionOn(host, sessionName string, createNew bool) error {
+func runSessionOn(host, sessionName string, createNew bool) error {
 	if err := checkTerminal(); err != nil {
 		return err
 	}
 
 	defer app.SweepKittyTempMedia()
+	took := handover.Taken()
+	var windowState json.RawMessage
+	if took != nil {
+		windowState = took.App
+	}
+	quiet := handover.Holding()
 
 	local := host == "" && connectedRemote == ""
 	var probe session.NestProbe
@@ -312,7 +320,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 
 	if debugMode {
 		debuglog.Enable()
-		fmt.Println("Debug mode enabled")
+		if !quiet {
+			fmt.Println("Debug mode enabled")
+		}
 	}
 
 	userConfig, settings := loadAndApplyConfig()
@@ -320,7 +330,12 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	keybindRegistry := config.NewKeybindRegistry(userConfig)
 
 	clientLogf("[CLIENT] Detecting terminal capabilities...")
-	hostCaps := app.GetHostCapabilities()
+	hostCaps := app.WindowStateCaps(windowState)
+	if hostCaps != nil && quiet {
+		app.SetClientCapabilities(hostCaps)
+	} else {
+		hostCaps = app.GetHostCapabilities()
+	}
 
 	clientCaps := app.ClientCapabilitiesOf(hostCaps, settings.ImageSymbols)
 	clientLogf("[CLIENT] Capabilities: cell=%dx%d, kitty=%v, sixel=%v, term=%s",
@@ -355,7 +370,11 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 			return explainDialError(err)
 		}
 	} else {
-		wait = startHostWait(host, hostAttachBudget, hostWaitOut, func() { _ = client.Close() })
+		budget, out := hostAttachBudget, hostWaitOut
+		if quiet {
+			budget, out = takenHostBudget, io.Discard
+		}
+		wait = startHostWait(host, budget, out, func() { _ = client.Close() })
 		client.OnHostLinked = func() {
 			wait.step(fmt.Sprintf("Connected to %s. Waiting for tuios on %s to answer...", host, host), "tuios on "+host+" to answer")
 		}
@@ -414,7 +433,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	}
 	clientLogf("[CLIENT] Attached to session, got state")
 	for _, notice := range attachNotices {
-		fmt.Println(notice)
+		if !quiet {
+			fmt.Println(notice)
+		}
 	}
 	attachNotices = nil
 
@@ -435,19 +456,27 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		SessionName:         client.SessionName(),
 		StartInTerminalMode: host == "" && attachTerminalMode,
 		AfterRestart:        local && attachAfterRestart,
-		AfterUpgrade:        afterUpgradeFor(host),
-		AfterCatchUp:        host == "" && attachAfterCatchUp,
-		FollowUpgrades:      local,
+		AfterUpgrade:        attachAfterUpgrade,
+		AfterCatchUp:        attachAfterCatchUp,
+		FollowUpgrades:      connectedRemote == "",
+		WindowState:         windowState,
+		StartNotice:         takenNotice,
 		AttachedHost:        host,
 		HostResumeToken:     takeOuterResumeToken(),
 	}, state)
 
-	runReturned, finish := armSignalQuit(c.Program)
+	runReturned, finish := armSignalQuit(c.Program, c.OS.RestoreConsole)
 
 	restoreTabs := withoutHardTabs()
 	finalModel, err := c.Run()
 	runReturned()
 	restoreTabs()
+	if last, ok := finalModel.(*app.OS); ok && err == nil && last.ExitReason == app.ExitUpgradeFollowed && last.UpgradeExec != nil {
+		next := passWindow(c, last)
+		_ = client.Close()
+		finish()
+		return followUpgrade(last.UpgradeExec, next)
+	}
 	c.Close()
 
 	reason := app.ExitNormal
@@ -457,10 +486,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	exitClient := client
 	var restartExec *app.RestartExec
 	var restartFail *app.RestartFailure
-	var upgradeExec *app.UpgradeExec
 	if finalOS, ok := finalModel.(*app.OS); ok {
 		reason = finalOS.ExitReason
-		restartExec, restartFail, upgradeExec = finalOS.RestartExec, finalOS.RestartFailure, finalOS.UpgradeExec
+		restartExec, restartFail = finalOS.RestartExec, finalOS.RestartFailure
 		if finalOS.DaemonClient != nil {
 			exitClient = finalOS.DaemonClient
 		}
@@ -490,10 +518,6 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	if reason == app.ExitRestartFailed && restartFail != nil {
 		return appRestartFailure(restartFail)
 	}
-	if reason == app.ExitUpgradeFollowed && upgradeExec != nil {
-		return followUpgrade(upgradeExec)
-	}
-
 	if reason == app.ExitNestedRefused {
 		return &diagnosticError{What: client.NestedRefusal()}
 	}

@@ -13,6 +13,7 @@ import (
 var internalEnvVars = map[string]string{
 	"TUIOS_BASH_LOGIN":           "tuios sets it for its own bash rc file",
 	"TUIOS_ZSH_ZDOTDIR":          "tuios sets it for its own zsh shim",
+	"TUIOS_HANDOVER":             "a window sets it for the new version that takes its terminal over",
 	"TUIOS_HANDOFF_FALLBACK":     "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_KEPT":         "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_OLD_COPY":     "the live upgrade sets it on the image it starts",

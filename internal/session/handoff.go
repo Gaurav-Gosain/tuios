@@ -108,6 +108,8 @@ type HandoffStats struct {
 	// From is the build the panes were handed over by.
 	From  string `json:"from"`
 	Panes int    `json:"panes"`
+	// Binary is the path the upgrade ran, as the clients it closed were told.
+	Binary string `json:"binary,omitempty"`
 	// ManifestBytes is the size of the manifest.
 	ManifestBytes int64 `json:"manifest_bytes"`
 	// PreflightMS is the run of the new binary before anything paused.
@@ -410,6 +412,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		}
 	}
 	r.stats.CaptureMS = msSince(t0)
+	r.stats.Binary = r.bin.path
 	r.stats.Panes = len(refs)
 
 	dr := handoffDaemon{

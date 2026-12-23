@@ -13,8 +13,12 @@ import (
 // UpgradeExec is how the entry point brings the client onto the build a
 // live upgrade gave the daemon. Set only with ExitUpgradeFollowed.
 type UpgradeExec struct {
-	Binary  string
+	Binary string
+	// Host is the machine of Session, empty for this one.
+	Host    string
 	Session string
+	// Seamless says Binary takes the terminal over as it stands.
+	Seamless bool
 	// Version is the build the upgrade named, for the new client's
 	// --after-upgrade.
 	Version string
@@ -32,7 +36,7 @@ func (m *OS) upgradeToFollow() *UpgradeExec {
 	}
 	to, upgraded := m.DaemonClient.UpgradedTo()
 	bin := m.DaemonClient.UpgradeBinary()
-	if !upgraded || to == "" || bin == "" || !filepath.IsAbs(bin) || to == m.followedUpgrade {
+	if !upgraded || to == "" || bin == "" || !filepath.IsAbs(bin) || to == m.followedUpgrade || to == m.followTried {
 		return nil
 	}
 	if !upgradeIsNewer(to, m.DaemonClient.ClientVersion()) {
@@ -59,6 +63,7 @@ func (m *OS) followUpgrade(exec *UpgradeExec, client *session.TUIClient) tea.Cmd
 	}
 	m.daemonReconnect = nil
 	m.daemonWaiting.Store(false)
+	m.follow = nil
 	m.LogInfo("The daemon was upgraded to %s. The client runs %s on session %s.", exec.Version, exec.Binary, exec.Session)
 	m.UpgradeExec = exec
 	m.ExitReason = ExitUpgradeFollowed
@@ -70,6 +75,10 @@ func (m *OS) announceUpgradeFollowed() {
 		return
 	}
 	m.upgradeAnnounced = true
+	if c, _ := m.DaemonClient.BuildMismatch(); m.tookOver && !m.caughtUp && (c == "" || m.AttachedHost != "") {
+		m.LogInfo("This window follows the upgrade to %s.", m.followedUpgrade)
+		return
+	}
 	text := "The daemon was upgraded to " + m.followedUpgrade + ". This window runs it too."
 	if m.caughtUp {
 		text = "This window now runs " + m.followedUpgrade + ", the same version as the daemon."

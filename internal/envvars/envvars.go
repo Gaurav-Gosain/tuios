@@ -96,6 +96,7 @@ var All = []Var{
 	{"TUIOS_FRAME_CHECK", Test, "Names a file. Each frame that draws a direct pane is also drawn afresh, and a difference is written there.", "internal/app/frame_check.go"},
 	{"TUIOS_GUI_BRIDGE_PPROF", Internal, "An address on which tuios gui-bridge serves pprof.", "cmd/tuios/gui_bridge_command.go"},
 	{"TUIOS_GUI_BRIDGE_QUEUE_MAX", Test, "The most messages the gui-bridge queues for a slow client.", "internal/guibridge/bridge.go"},
+	{"TUIOS_HANDOVER", Internal, "The descriptor of the state a window passes to the new version of tuios that takes its terminal over. tuios unsets it.", "internal/handover"},
 	{"TUIOS_HANDOFF_FALLBACK", Internal, "Marks a daemon image started as the fallback of a live upgrade.", "internal/session/handoff_fallback.go"},
 	{"TUIOS_HANDOFF_KEPT", Internal, "Maps the descriptors a keeper holds for a live upgrade.", "internal/session/handoff_keeper.go"},
 	{"TUIOS_HANDOFF_OLD_COPY", Internal, "The folders of the binary copies earlier daemon images ran from, for the next image to remove.", "internal/session/handoff_copy.go"},

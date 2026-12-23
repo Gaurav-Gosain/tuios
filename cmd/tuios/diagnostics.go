@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -86,6 +87,7 @@ func exitStatus(err error) int {
 }
 
 func diagnosticErrorHandler(w io.Writer, styles fang.Styles, err error) {
+	handover.GiveBack()
 	err = agentsOffAnswer(err)
 	if !isTerminalWriter(w) {
 		_, _ = fmt.Fprintln(w, err.Error())
