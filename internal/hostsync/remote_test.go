@@ -5,7 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
+
+func TestMain(m *testing.M) { os.Exit(testutil.RunIsolated(m)) }
 
 func TestUpgradeWithoutJSON(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "fake")
