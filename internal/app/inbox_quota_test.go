@@ -55,3 +55,56 @@ func TestInboxQuota(t *testing.T) {
 		t.Fatal(frame)
 	}
 }
+
+// TestInboxAgentsTickSkipsRedundantQuotaPolls verifies that minute ticks on an
+// idle agents view do not re-poll pane-usage before quotaRefreshEvery unless
+// the set of local supported harnesses changes.
+func TestInboxAgentsTickSkipsRedundantQuotaPolls(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	calls := 0
+	m.Inbox.call = func(verb string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb != "pane-usage" || p["quota"] != true {
+			t.Fatalf("%s %v", verb, p)
+		}
+		calls++
+		return json.RawMessage(`{"quota":[{"harness":"claude-code","week":{"used_percent":10}}]}`), nil
+	}
+	now := time.Unix(1_700_000_000, 0)
+	m.Inbox.agents.quotaNow = func() time.Time { return now }
+	m.Windows[0].AgentHarness = "claude-code"
+	m.Windows[0].AgentState = "idle"
+	m.OpenInbox("")
+
+	runQuota := func() {
+		if cmd := m.fetchQuota(); cmd != nil {
+			_ = cmd()
+		}
+	}
+
+	runQuota()
+	if calls != 1 {
+		t.Fatalf("initial open made %d pane-usage calls, want 1", calls)
+	}
+	for range 9 {
+		now = now.Add(time.Minute)
+		runQuota()
+	}
+	if calls != 1 {
+		t.Fatalf("9 idle minute ticks made %d pane-usage calls, want 1", calls)
+	}
+
+	now = now.Add(time.Minute)
+	runQuota()
+	if calls != 2 {
+		t.Fatalf("after 10 minutes made %d pane-usage calls, want 2", calls)
+	}
+
+	now = now.Add(time.Minute)
+	m.Windows[1].AgentHarness = "codex"
+	m.Windows[1].AgentState = "idle"
+	m.Inbox.agents.listAt = agentsListKey{}
+	runQuota()
+	if calls != 3 {
+		t.Fatalf("new harness did not refresh quota: %d calls, want 3", calls)
+	}
+}

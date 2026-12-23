@@ -13,30 +13,60 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
+const quotaRefreshEvery = 10 * time.Minute
+
 type quotaMsg struct{ rows []quota.Reading }
+
+func (m *OS) quotaClock() time.Time {
+	if m.Inbox.agents.quotaNow != nil {
+		return m.Inbox.agents.quotaNow()
+	}
+	return time.Now()
+}
+
+func (m *OS) localQuotaHarnesses() string {
+	var hs []string
+	for _, e := range m.inboxAgentsList() {
+		if e.Host == "" && quota.Supported(e.Harness) {
+			hs = append(hs, e.Harness)
+		}
+	}
+	if len(hs) == 0 {
+		return ""
+	}
+	slices.Sort(hs)
+	return strings.Join(slices.Compact(hs), ",")
+}
 
 func (m *OS) fetchQuota() tea.Cmd {
 	if m.DaemonClient == nil && m.Inbox.call == nil {
 		return nil
 	}
-	for _, e := range m.inboxAgentsList() {
-		if e.Host != "" || !quota.Supported(e.Harness) {
-			continue
-		}
-		call := m.inboxActCaller()
-		return func() tea.Msg {
-			raw, err := call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
-			var res struct {
-				Quota []quota.Reading `json:"quota"`
-			}
-			if err != nil || jsonx.Unmarshal(raw, &res) != nil {
-				return nil
-			}
-			return quotaMsg{res.Quota}
-		}
+	a := &m.Inbox.agents
+	harnesses := m.localQuotaHarnesses()
+	if harnesses == "" {
+		a.quota.rows = nil
+		a.quotaHarnesses = ""
+		a.quotaFetchedAt = time.Time{}
+		return nil
 	}
-	m.Inbox.agents.quota.rows = nil
-	return nil
+	now := m.quotaClock()
+	if harnesses == a.quotaHarnesses && !a.quotaFetchedAt.IsZero() && now.Sub(a.quotaFetchedAt) < quotaRefreshEvery {
+		return nil
+	}
+	a.quotaHarnesses = harnesses
+	a.quotaFetchedAt = now
+	call := m.inboxActCaller()
+	return func() tea.Msg {
+		raw, err := call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
+		var res struct {
+			Quota []quota.Reading `json:"quota"`
+		}
+		if err != nil || jsonx.Unmarshal(raw, &res) != nil {
+			return nil
+		}
+		return quotaMsg{res.Quota}
+	}
 }
 
 const (
