@@ -62,6 +62,13 @@ question: use it only for a file you wrote. `tuios tml show` runs no commands. A
 data element and a run action there do nothing. `--no-commands` shows a file
 without running its commands.
 
+Build a standalone app with `tuios tml build app.tml -o app`.
+Run `./app --commands` to list its commands. Use `./app --no-commands` to preview it.
+Use `./app --allow-commands` only with a design you trust.
+
+Export Go source with `tuios tml export app.tml --go myapp`.
+Add code to `onClose` in `myapp/main.go`. Run `go build` in `myapp`.
+
 A status board:
 
 ```xml

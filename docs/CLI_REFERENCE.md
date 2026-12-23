@@ -7432,6 +7432,8 @@ surface, so it stays when you detach and comes back when you attach.
 ```bash
 tuios tml edit [FILE] [--theme night|day|own]
 tuios tml run FILE [--no-commands | --allow-commands] [--events]
+tuios tml build FILE -o NAME [--os OS] [--arch ARCH] [--runner PATH]
+tuios tml export FILE --go DIR
 tuios tml show FILE [--popup | --pane] [--wait] [--width W] [--height H]
 tuios tml show FILE --events
 tuios tml patch SURFACE OPS
@@ -7444,6 +7446,28 @@ tuios tml render FILE [--width N] [--height N] [--state JSON] [--tab ID] [--ansi
 ```
 
 FILE is a TML text or TML JSON file, or `-` for standard input.
+
+`tml build` creates a standalone terminal app. You do not need Go.
+The command downloads the runner for your platform and checks its SHA-256 checksum against the release.
+Use `--runner PATH` with a trusted local runner to build offline.
+Choose `linux`, `darwin` (macOS) or `windows` with `amd64` or `arm64`.
+
+```bash
+tuios tml build dashboard.tml -o dashboard
+tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64
+./dashboard --commands
+./dashboard --no-commands
+```
+
+The app lists data commands and run actions with `--commands`.
+A run action can use values that change while the app runs.
+Review each expression before you use `--allow-commands`.
+Only start programs from sources you trust.
+
+`tml export` writes Go source to a new or empty directory.
+Run `go build` there. The app embeds `design.tml`.
+Add your code to `onClose` in `main.go`.
+For example, a button with `on-press="close('save')"` sends the JSON string `"save"` to that function.
 
 `tml show` checks the document, opens it and prints the surface id and the
 window id. A popup floats over the panes and needs an attached client, or the

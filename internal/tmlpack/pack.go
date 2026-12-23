@@ -1,0 +1,75 @@
+// Package tmlpack stores a TML file at the end of a runner, before any
+// Mach-O signature. Only the builder needs to link the signing code.
+package tmlpack
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"io"
+
+	"tuios.dev/tml"
+)
+
+const (
+	Marker = "TML runner v1 for "
+	magic  = "TMLAPP01"
+	footer = sha256.Size + 4 + len(magic)
+)
+
+var damaged = errors.New("the embedded design is missing or damaged. Rebuild the app with tuios tml build")
+
+// Read verifies the footer and the design before the runner parses the file.
+func Read(r io.ReaderAt, size int64) ([]byte, error) {
+	var header [32]byte
+	if _, err := r.ReadAt(header[:], 0); err != nil {
+		return nil, damaged
+	}
+	if le.Uint32(header[:]) == macho64 {
+		n := le.Uint32(header[20:])
+		if n > 1<<20 {
+			return nil, damaged
+		}
+		loads := make([]byte, n)
+		if _, err := r.ReadAt(loads, 32); err != nil {
+			return nil, damaged
+		}
+		m, err := parseLoads(loads)
+		if err != nil || m.signature == nil {
+			return nil, damaged
+		}
+		end := int64(le.Uint32(m.signature[8:]))
+		if end+int64(le.Uint32(m.signature[12:])) != size {
+			return nil, damaged
+		}
+		size = end
+	}
+	var tail [footer]byte
+	if _, err := r.ReadAt(tail[:], size-int64(footer)); err != nil || string(tail[sha256.Size+4:]) != magic {
+		return nil, damaged
+	}
+	n := int64(le.Uint32(tail[sha256.Size:]))
+	if n <= 0 || n > int64(tml.PersonLimits().DocBytes) || n > size-int64(footer) {
+		return nil, damaged
+	}
+	src := make([]byte, n)
+	if _, err := r.ReadAt(src, size-int64(footer)-n); err != nil {
+		return nil, damaged
+	}
+	sum := sha256.Sum256(src)
+	if !bytes.Equal(sum[:], tail[:sha256.Size]) {
+		return nil, damaged
+	}
+	return src, nil
+}
+
+var le = binary.LittleEndian
+
+func appendDesign(runner, src []byte) []byte {
+	sum := sha256.Sum256(src)
+	data := append(runner, src...)
+	data = append(data, sum[:]...)
+	data = le.AppendUint32(data, uint32(len(src)))
+	return append(data, magic...)
+}
