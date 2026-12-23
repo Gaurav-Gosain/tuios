@@ -56,9 +56,11 @@ commands that fill the state.
 - `close(v)` ends the app, and `tml run` prints `v` as JSON.
 - Give every path a starting value in `<state>`, so the first frame draws.
 
-Trust: a file the person runs runs its commands, as a shell script does.
-`tuios tml show` runs no commands. A data element and a run action there do
-nothing. `--no-commands` shows a file without running its commands.
+Trust: `tml run` asks the person before the first run of each command, and
+shows it. A changed command asks again. `--allow-commands` runs them without a
+question: use it only for a file you wrote. `tuios tml show` runs no commands. A
+data element and a run action there do nothing. `--no-commands` shows a file
+without running its commands.
 
 A status board:
 

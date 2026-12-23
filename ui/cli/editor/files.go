@@ -33,9 +33,16 @@ type Folder struct {
 
 const catFile = "cat -- "
 
+// FileCommand is the command that the editor writes to read the file name.
+func FileCommand(name string) string { return fileCommand(name) }
+
 func fileCommand(name string) string {
 	return catFile + "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
 }
+
+// FileOf is the file that cmd reads, when cmd is the command that the editor
+// writes for a file, else empty.
+func FileOf(cmd string) string { return fileIn(cmd) }
 
 func fileIn(cmd string) string {
 	s, ok := strings.CutPrefix(cmd, catFile)
@@ -112,6 +119,7 @@ func fillFeed(d *edit.Doc, key string, t *rows.Table, now time.Time) error {
 	}
 	put(key, json.RawMessage(encode(list)))
 	put(key+"_time", jsonText(now.Format("15:04")))
+	put(key+"_at", json.RawMessage(strconv.FormatInt(now.Unix(), 10)))
 	put(key+"_error", jsonText(""))
 	return setState(d, st)
 }
@@ -132,7 +140,7 @@ func dropFeed(d *edit.Doc, key string) error {
 		return err
 	}
 	st := stateOf(d.Root())
-	for _, k := range []string{key + "_time", key + "_error"} {
+	for _, k := range []string{key + "_time", key + "_at", key + "_error"} {
 		delete(st.vals, k)
 		st.keys = slices.DeleteFunc(st.keys, func(s string) bool { return s == k })
 	}
@@ -173,6 +181,7 @@ type picker struct {
 	top    int
 	room   int
 	find   string
+	lost   string
 	back   func()
 	take   func(name string)
 }
@@ -204,6 +213,9 @@ func (k *picker) enter(dir string) bool {
 		return b.Time.Compare(a.Time)
 	})
 	k.folder, k.pick, k.top, k.find = f, 0, 0, ""
+	if list, _ := k.shown(); f.Up != "" && len(list) > 1 {
+		k.pick = 1
+	}
 	return true
 }
 
@@ -231,8 +243,13 @@ func (k *picker) shown() (list []File, hidden int) {
 	return list, hidden
 }
 
-func (k *picker) part() string    { return k.in }
-func (k *picker) title() string   { return "Open a file" }
+func (k *picker) part() string { return k.in }
+func (k *picker) title() string {
+	if k.lost != "" {
+		return "Where is " + baseName(k.lost) + "?"
+	}
+	return "Open a file"
+}
 func (k *picker) reload() bool    { return k.e.doc.Root().At(k.in) != nil }
 func (k *picker) close()          {}
 func (k *picker) press(t *target) {}
@@ -243,6 +260,10 @@ func (k *picker) undo() bool {
 }
 
 func (k *picker) leave() {
+	if k.e.doc == nil {
+		k.back()
+		return
+	}
 	k.e.closeSide()
 	k.back()
 }

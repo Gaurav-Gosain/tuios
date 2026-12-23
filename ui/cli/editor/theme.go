@@ -267,7 +267,11 @@ func (p *paint) box(r cell.Rect, c token.RGB, title string, ink token.RGB, l lin
 }
 
 func (p *paint) pill(x, y int, s string, bg, fg token.RGB) int {
-	st := p.pen(bg, p.h.bg, 0)
+	return p.pillOn(x, y, s, bg, fg, p.h.bg)
+}
+
+func (p *paint) pillOn(x, y int, s string, bg, fg, ground token.RGB) int {
+	st := p.pen(bg, ground, 0)
 	p.f.Set(x, y, p.f.Glyph.CapL, st)
 	n := p.over(x+1, y, s, fg, bg, true)
 	p.f.Set(x+1+n, y, p.f.Glyph.CapR, st)

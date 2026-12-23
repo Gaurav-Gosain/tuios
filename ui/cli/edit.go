@@ -48,7 +48,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var wake func()
-	e, err := editor.New(editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
+	e, err := editor.New(editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, There: there, Allow: func(cmd string) { allowCommand(save.path, cmd) }, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
 		if wake != nil {
 			wake()
 		}
@@ -258,16 +258,35 @@ func (a *appFile) list(dir string) (editor.Folder, error) {
 	return f, nil
 }
 
-func readRows(name string) ([]byte, error) {
+func there(name string) error {
+	if strings.HasPrefix(name, `\\`) || strings.HasPrefix(name, "//") {
+		return nil
+	}
+	f, err := openRows(name)
+	if err == nil {
+		_ = f.Close()
+	}
+	return err
+}
+
+func openRows(name string) (*os.File, error) {
 	if st, err := os.Stat(name); err == nil && !st.Mode().IsRegular() {
 		return nil, errors.New(filepath.Base(name) + " is not a file")
 	}
 	f, err := os.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New(filepath.Base(name) + " is not there")
+	}
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, errors.New(filepath.Base(name) + " is not there")
-		}
 		return nil, errors.New(filepath.Base(name) + " does not open. Check that you may read it")
+	}
+	return f, nil
+}
+
+func readRows(name string) ([]byte, error) {
+	f, err := openRows(name)
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
 	return io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))

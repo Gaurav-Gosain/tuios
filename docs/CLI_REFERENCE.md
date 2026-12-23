@@ -7431,7 +7431,7 @@ surface, so it stays when you detach and comes back when you attach.
 **Usage:**
 ```bash
 tuios tml edit [FILE] [--theme night|day|own]
-tuios tml run FILE [--no-commands] [--events]
+tuios tml run FILE [--no-commands | --allow-commands] [--events]
 tuios tml show FILE [--popup | --pane] [--wait] [--width W] [--height H]
 tuios tml show FILE --events
 tuios tml patch SURFACE OPS
@@ -7488,9 +7488,17 @@ the problems when the document is not valid. It needs no daemon.
 `tml run` runs a TML file as an app on the whole screen of this terminal. It
 needs no daemon, so it works in any terminal and over SSH. A `data` element
 fills the state from a command, and a `run` action runs a command when the
-person presses a button. The file runs its commands as a shell script does.
-Run only files you trust. `--no-commands` shows a file without running its
-commands. `tml show` never runs the commands of a document.
+person presses a button. The app asks you before it runs a program, reads a file
+or opens a web page for the first time. It shows the whole command or address.
+It remembers a yes for this file, and asks again when the command changes. A
+program that you typed or a file that you picked in `tml edit` needs no question.
+`--no-commands` shows a file without running its commands. `--allow-commands`
+runs the commands of a file you trust without a question. `tml show` never runs
+the commands of a document.
+
+In an app from `tml edit`, each card says when its numbers are samples or come
+from a file. When the file is gone, the card keeps its last numbers and shows
+their time. `Pick file` shows the app where the file is now.
 
 `tml edit` opens an editor to build an app with the mouse or with keys. Drag a
 part onto the page to add it. The editor saves each change in FILE. With no

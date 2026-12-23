@@ -20,6 +20,9 @@ import (
 	"tuios.dev/tml"
 	"tuios.dev/tml/rows"
 	"tuios.dev/ui"
+	"tuios.dev/ui/cli/editor"
+	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 const (
@@ -32,12 +35,14 @@ func runRun(args []string, sio IO) int {
 		"Run a TML file as an app on the whole screen. FILE is a .tml file, or - for\n"+
 			"standard input. A data element fills the state from a command, and a run\n"+
 			"action runs a command when the person presses a button.\n\n"+
-			"The file runs its commands as a shell script does. Run only files you trust.\n"+
+			"The app asks you before it runs a program, reads a file or opens a page for the\n"+
+			"first time, and shows what it wants to do. It asks again when that changes.\n"+
 			"Use --no-commands to look at a file without running its commands. tuios tml\n"+
 			"show never runs the commands of a file.\n\n"+
 			"Press q or esc to quit, when the app does not use the key. A close action\n"+
 			"quits and prints its value as JSON.", sio)
 	noCmd := fs.Bool("no-commands", false, "show the file, but run none of its commands")
+	allow := fs.Bool("allow-commands", false, "run the commands of a file you trust, without a question")
 	events := fs.Bool("events", false, "print each emit action as a JSON line")
 	if code, ok := fs.parse(args); !ok {
 		return code
@@ -76,82 +81,26 @@ func runRun(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
 		return Usage
 	}
-	app := &tmlApp{s: s, wake: host.Wake, quiet: *noCmd}
 	ctx, cancel := context.WithCancel(context.Background())
-	if !*noCmd {
-		app.startData(ctx, doc)
+	saved := &appFile{path: fs.Arg(0)}
+	app := &tmlApp{s: s, doc: doc, file: whoIs(fs.Arg(0)), list: saved.list, wake: host.Wake, quiet: *noCmd, all: *allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: readAnswers(answersFile(), whoIs(fs.Arg(0)))}
+	if *events {
+		app.events = sio.Out
 	}
-	var value any
-	closed := false
-	theme := host.Frame.Theme
-	_ = host.Run(func(f *ui.Frame) {
-		if f.Theme != theme {
-			theme = f.Theme
-			s.SetPalette(loom.ThemePalette(theme, false))
-		}
-		src := s.Render(f.Buf.W, f.Buf.H).Cells()
-		src.TouchAll()
-		src.Blit(f.Buf, 0, 0, f.Rect())
-		if d, ok := s.NextFrame(); ok {
-			f.Wake(f.Now.Add(d))
-		}
-	}, func(ev ui.Event) bool {
-		var res loom.Result
-		var err error
-		switch ev.Kind {
-		case ui.KeyEvent:
-			if ev.Is("ctrl+c") {
-				return true
-			}
-			res, err = s.Key(ev.Key)
-			if err == nil && ev.Is("q", "esc") && len(res.Changed) == 0 && !res.View && len(res.Effects) == 0 {
-				return true
-			}
-		case ui.PasteEvent:
-			res, err = s.Paste(ev.Text)
-		case ui.MouseEvent:
-			m := ev.Mouse
-			if m.Action == 0 || m.Button > ui.WheelDown {
-				return false
-			}
-			res, err = s.Mouse(loom.Mouse{X: m.X, Y: m.Y, Button: loom.MouseButton(m.Button), Action: loom.MouseAction(m.Action - 1)})
-		default:
-			app.apply()
-			return false
-		}
-		if err != nil {
-			return false
-		}
-		for _, e := range res.Effects {
-			switch e.Action {
-			case "close":
-				value, closed = e.Value, e.HasValue
-				return true
-			case "emit":
-				if *events {
-					line, _ := json.Marshal(map[string]any{"event": e.Name, "value": e.Value})
-					fmt.Fprintf(sio.Out, "%s\n", line)
-				}
-			case "run":
-				if !*noCmd {
-					go app.run(ctx, e.Name, e.Value)
-				}
-			case "refresh":
-				app.refresh(e.Name)
-			case "link":
-				if *noCmd || openPage(e.Name) != nil {
-					s.Say("Open this page in your browser: " + e.Name)
-				}
-			}
-		}
-		return false
+	if doc.ID() == loom.AppID {
+		app.marks = &editor.Marks{Pick: true}
+	}
+	app.startData(doc)
+	_ = host.Run(app.Draw, func(ev ui.Event) bool {
+		app.Update(ev)
+		return app.done
 	})
 	cancel()
 	host.Close()
-	if !closed {
+	if !app.closed {
 		return No
 	}
-	out, _ := json.Marshal(value)
+	out, _ := json.Marshal(app.value)
 	fmt.Fprintf(sio.Out, "%s\n", out)
 	return OK
 }
@@ -191,24 +140,142 @@ func readTML(name string, stdin io.Reader) ([]byte, error) {
 }
 
 type tmlApp struct {
-	s     *loom.Surface
-	wake  func()
-	quiet bool
+	s      *loom.Surface
+	wake   func()
+	quiet  bool
+	all    bool
+	ctx    context.Context
+	clock  func() time.Time
+	open   func(address string) error
+	known  *answers
+	events io.Writer
+	theme  *token.Fitted
+
+	done   bool
+	closed bool
+	value  any
+
+	asks []*question
+	box  kit.Dialog
+
+	doc    *tml.Node
+	file   string
+	marks  *editor.Marks
+	picker *editor.FilePicker
+	pickAt *dataSource
+	list   func(dir string) (editor.Folder, error)
 
 	mu      sync.Mutex
 	pending [][]tml.Op
 	data    []*dataSource
 }
 
+func (a *tmlApp) Draw(f *ui.Frame) {
+	if a.picker != nil {
+		a.picker.Draw(f)
+		return
+	}
+	if f.Theme != a.theme {
+		a.theme = f.Theme
+		a.s.SetPalette(loom.ThemePalette(f.Theme, false))
+	}
+	src := a.s.Render(f.Buf.W, f.Buf.H).Cells()
+	src.TouchAll()
+	src.Blit(f.Buf, 0, 0, f.Rect())
+	if d, ok := a.s.NextFrame(); ok {
+		f.Wake(f.Now.Add(d))
+	}
+	if a.marks != nil {
+		a.marks.Draw(f, a.doc, a.s, a.clock())
+	}
+	a.drawQuestion(f)
+}
+
+func (a *tmlApp) Update(ev ui.Event) ui.Action {
+	did := ui.Action{Kind: ui.Handled}
+	if ev.Is("ctrl+c") {
+		a.done = true
+		return did
+	}
+	if len(a.asks) > 0 && (ev.Kind == ui.KeyEvent || ev.Kind == ui.MouseEvent || ev.Kind == ui.PasteEvent) {
+		a.answer(ev)
+		return did
+	}
+	if a.picker != nil && (ev.Kind == ui.KeyEvent || ev.Kind == ui.MouseEvent || ev.Kind == ui.PasteEvent) {
+		a.picker.Update(ev)
+		if name, done := a.picker.Done(); done {
+			a.picker = nil
+			a.moved(name)
+		}
+		return did
+	}
+	if m := ev.Mouse; ev.Kind == ui.MouseEvent && a.marks != nil && m.Action == ui.Press && m.Button == ui.Left {
+		if what, key := a.marks.At(m.X, m.Y); what != "" {
+			a.repair(what, "/"+key)
+			return did
+		}
+	}
+	var res loom.Result
+	var err error
+	switch ev.Kind {
+	case ui.KeyEvent:
+		res, err = a.s.Key(ev.Key)
+		if err == nil && ev.Is("q", "esc") && len(res.Changed) == 0 && !res.View && len(res.Effects) == 0 {
+			a.done = true
+			return did
+		}
+	case ui.PasteEvent:
+		res, err = a.s.Paste(ev.Text)
+	case ui.MouseEvent:
+		m := ev.Mouse
+		if m.Action == 0 || m.Button > ui.WheelDown {
+			return ui.Action{}
+		}
+		res, err = a.s.Mouse(loom.Mouse{X: m.X, Y: m.Y, Button: loom.MouseButton(m.Button), Action: loom.MouseAction(m.Action - 1)})
+	default:
+		a.apply()
+		return did
+	}
+	if err != nil {
+		return did
+	}
+	for _, e := range res.Effects {
+		switch e.Action {
+		case "close":
+			a.value, a.closed, a.done = e.Value, e.HasValue, true
+			return did
+		case "emit":
+			if a.events != nil {
+				line, _ := json.Marshal(map[string]any{"event": e.Name, "value": e.Value})
+				fmt.Fprintf(a.events, "%s\n", line)
+			}
+		case "run":
+			if !a.quiet {
+				a.run(e.Name, e.Value)
+			}
+		case "refresh":
+			a.refresh(e.Name)
+		case "link":
+			a.link(e.Name)
+		}
+	}
+	return did
+}
+
 type dataSource struct {
 	ptr, cmd, format string
+	file             string
 	app              bool
+	stop             func()
 	fields           []sourceField
 	every            time.Duration
 	again            chan struct{}
 }
 
-func (a *tmlApp) startData(ctx context.Context, doc *tml.Node) {
+func (a *tmlApp) startData(doc *tml.Node) {
+	if a.quiet {
+		return
+	}
 	var fields map[string][]sourceField
 	if doc.ID() == loom.AppID {
 		fields = sourceFields(doc)
@@ -229,19 +296,30 @@ func (a *tmlApp) startData(ctx context.Context, doc *tml.Node) {
 		if every := n.AttrString("every"); every != "" {
 			d.every, _ = time.ParseDuration(every)
 		}
+		if d.app && d.format == "csv" {
+			d.file = editor.FileOf(d.cmd)
+		}
 		a.data = append(a.data, d)
-		go a.loop(ctx, d)
 		return true
 	})
+	a.wantData(a.data)
 }
 
 func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
 	for {
-		out, err := runCommand(ctx, []string{"sh", "-c", d.cmd}, d.app)
+		var out []byte
+		var err error
+		if d.file != "" {
+			out, err = readRows(d.file)
+		} else {
+			out, err = runCommand(ctx, []string{"sh", "-c", d.cmd}, d.app)
+		}
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil {
+		if err != nil && d.file != "" {
+			a.post(d.ptr+"_error", err.Error())
+		} else if err != nil {
 			a.post(d.ptr+"_error", commandError(err, out))
 		} else {
 			a.receive(d, out, time.Now())
@@ -345,7 +423,8 @@ func (a *tmlApp) receive(d *dataSource, out []byte, now time.Time) {
 	ops := []tml.Op{{Op: "add", Path: d.ptr, Value: raw}}
 	if d.app {
 		stamp, _ := json.Marshal(now.Format("15:04"))
-		ops = append(ops, tml.Op{Op: "add", Path: d.ptr + "_time", Value: stamp})
+		ops = append(ops, tml.Op{Op: "add", Path: d.ptr + "_time", Value: stamp},
+			tml.Op{Op: "add", Path: d.ptr + "_at", Value: json.RawMessage(strconv.FormatInt(now.Unix(), 10))})
 	}
 	a.enqueue(append(ops, tml.Op{Op: "add", Path: d.ptr + "_error", Value: json.RawMessage(`""`)}))
 }
@@ -357,15 +436,23 @@ func (a *tmlApp) refresh(path string) {
 	}
 	for _, d := range a.data {
 		if d.ptr == ptr {
-			select {
-			case d.again <- struct{}{}:
-			default:
-			}
+			a.again(d)
 		}
 	}
 }
 
-func (a *tmlApp) run(ctx context.Context, path string, cmd any) {
+func (a *tmlApp) again(d *dataSource) {
+	if d.stop == nil {
+		a.wantData([]*dataSource{d})
+		return
+	}
+	select {
+	case d.again <- struct{}{}:
+	default:
+	}
+}
+
+func (a *tmlApp) run(path string, cmd any) {
 	ptr, err := tml.PathPointer(path)
 	if err != nil {
 		return
@@ -387,9 +474,15 @@ func (a *tmlApp) run(ctx context.Context, path string, cmd any) {
 	if len(argv) == 0 {
 		return
 	}
+	a.want(&question{kind: "program", items: []wanted{{key: commandKey(argv), text: commandText(argv)}}, yes: func() { go a.start(ptr, argv) }, no: func() {
+		a.post(ptr+"_error", notAllowed)
+	}})
+}
+
+func (a *tmlApp) start(ptr string, argv []string) {
 	a.post(ptr+"_running", true)
-	out, err := runCommand(ctx, argv, false)
-	if ctx.Err() != nil {
+	out, err := runCommand(a.ctx, argv, false)
+	if a.ctx.Err() != nil {
 		return
 	}
 	a.post(ptr, strings.TrimRight(string(out), "\n"))

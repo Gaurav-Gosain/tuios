@@ -143,7 +143,7 @@ func checkActionArgs(a Action) error {
 			return nil
 		}
 		if !strings.HasPrefix(p, "file:") {
-			return fmt.Errorf("open takes a file: path or an https:// address, such as open('file:notes.md')")
+			return fmt.Errorf("open takes a file: path or an https:// or http:// address, such as open('file:notes.md')")
 		}
 		if err := checkFilePath(strings.TrimPrefix(p, "file:")); err != nil {
 			return err
@@ -157,8 +157,16 @@ func checkActionArgs(a Action) error {
 }
 
 func isWebAddress(s string) bool {
-	host, ok := strings.CutPrefix(s, "https://")
-	return ok && host != "" && !strings.ContainsFunc(host, func(r rune) bool { return r <= ' ' || r == 0x7f })
+	rest, ok := strings.CutPrefix(s, "https://")
+	if !ok {
+		rest, ok = strings.CutPrefix(s, "http://")
+	}
+	host := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		host = rest[:i]
+	}
+	return ok && host != "" && !strings.Contains(host, "@") && !strings.Contains(rest, "\\") &&
+		!strings.ContainsFunc(rest, func(r rune) bool { return r <= ' ' || r >= 0x7f && r <= 0x9f })
 }
 
 func splitTop(s string, sep byte) [][2]int {

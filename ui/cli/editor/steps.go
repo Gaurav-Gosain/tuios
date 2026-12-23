@@ -326,9 +326,9 @@ func settleButtons(d *edit.Doc) error {
 	return nil
 }
 
-func (e *Editor) counts(key string) bool {
+func counts(root *tml.Node, key string) bool {
 	found := false
-	e.doc.Root().Walk(func(n *tml.Node, _ string) bool {
+	root.Walk(func(n *tml.Node, _ string) bool {
 		if n.AttrString("on-press") != "" {
 			found = found || slices.ContainsFunc(stepsOf(n), func(s step) bool { return s.kind == "count" && s.key == key })
 		}

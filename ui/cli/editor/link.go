@@ -369,27 +369,3 @@ func ownRows(d *edit.Doc, ptr string) error {
 	}
 	return nil
 }
-
-func (e *Editor) linkWords(n *tml.Node) []string {
-	if key, feed := feedOfPart(e.doc.Root(), n); feed != nil {
-		name := feedName(feed)
-		at := shown(stateOf(e.doc.Root()).vals[key+"_time"])
-		return []string{"From " + name + ", " + at, "From " + name, name}
-	}
-	if key, _, _, ok := counterIn(n.AttrString("value")); ok && !isSample(n) && e.counts(key) {
-		return []string{"From a button", "Button"}
-	}
-	l, _, _, ok := linkIn(n.AttrString("value"))
-	if !ok {
-		return nil
-	}
-	root := e.doc.Root()
-	parts, _ := usesKey(root, l.key)
-	for _, ptr := range parts {
-		if n := root.At(ptr); n.Type != "data" {
-			name, _ := partName(root, ptr)
-			return []string{"From " + name, "From the " + strings.ToLower(word(n.Type)), "Linked"}
-		}
-	}
-	return []string{"Linked"}
-}

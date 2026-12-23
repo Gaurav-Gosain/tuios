@@ -114,7 +114,7 @@ func (g *grid) load() bool {
 	g.rows, g.cols = list, columnsOf(n, list)
 	g.file, g.time = "", ""
 	if key, feed := feedOfPart(g.e.doc.Root(), n); feed != nil {
-		g.file, g.time = feedName(feed), shown(stateOf(g.e.doc.Root()).vals[key+"_time"])
+		g.file, g.time = feedName(feed), when(stateOf(g.e.doc.Root()), key, g.e.now())
 		if s := seriesOf(n); n.Type != "table" && s.label != "" {
 			g.cols = g.cols[:min(1+len(strings.Split(s.value, ",")), len(g.cols))]
 		}

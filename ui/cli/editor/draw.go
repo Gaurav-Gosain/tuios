@@ -87,6 +87,7 @@ func (e *Editor) Draw(f *ui.Frame) {
 	if e.geo.list.W > 0 && e.side == nil {
 		e.drawList()
 	}
+	e.watch(f.Now)
 	e.drawCanvas()
 	e.drawHints()
 	switch {
@@ -253,6 +254,7 @@ func (e *Editor) drawCanvas() {
 	}
 	e.drawSize()
 	if e.mode != building {
+		e.drawSamples()
 		return
 	}
 	e.drawSamples()
@@ -330,6 +332,24 @@ func (e *Editor) drawSelection() {
 			}
 			return 0, h.ink, strings.ContainsRune("─│-|", rune(c.Rune))
 		})
+	} else if ring := ringOf(r); e.typing == nil && e.empty(ring, r) {
+		for x := ring.X; x < ring.X+ring.W; x++ {
+			p.set(x, ring.Y, p.rule(), h.ink)
+			p.set(x, ring.Y+ring.H-1, p.rule(), h.ink)
+		}
+		side := '│'
+		if p.plain {
+			side = '|'
+		}
+		for y := ring.Y; y < ring.Y+ring.H; y++ {
+			mark := side
+			if y == ring.Y || y == ring.Y+ring.H-1 {
+				mark = p.dot()
+			}
+			p.set(ring.X, y, mark, h.ink)
+			p.set(ring.X+ring.W-1, y, mark, h.ink)
+		}
+		r = ring
 	} else {
 		after := 1
 		if e.typing != nil {
@@ -348,6 +368,22 @@ func (e *Editor) drawSelection() {
 		e.hit(cell.Rect{X: x1, Y: y1, W: 1, H: 1}, "corner", -1, nil)
 	}
 	e.drawBar(u, r)
+}
+
+func (e *Editor) empty(r, but cell.Rect) bool {
+	in := cell.Rect{X: e.geo.pane.X + 1, Y: e.geo.pane.Y + 1, W: e.geo.pane.W - 2, H: e.geo.pane.H - 2}
+	if r.Intersect(in) != r {
+		return false
+	}
+	b := e.p.f.Buf
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			if c := b.At(x, y); !inRect(but, x, y) && c.Rune != 0 && c.Rune != ' ' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (e *Editor) drawBar(u unit, r cell.Rect) {
@@ -398,6 +434,17 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
 	y := r.Y - 1
+	if !u.framed {
+		none := cell.Rect{}
+		beside := cell.Rect{X: r.X + r.W + 1, Y: r.Y + r.H/2, W: w + 1, H: 1}
+		if above := (cell.Rect{X: x, Y: y, W: w + 1, H: 1}); !e.empty(above, none) {
+			if below := (cell.Rect{X: x, Y: r.Y + r.H, W: w + 1, H: 1}); e.empty(beside, none) {
+				x, y = beside.X, beside.Y
+			} else if e.empty(below, none) {
+				y = below.Y
+			}
+		}
+	}
 	if y <= g.pane.Y {
 		if y = r.Y + r.H; y >= g.pane.Y+g.pane.H-1 {
 			y = g.pane.Y + 1
@@ -677,10 +724,24 @@ func (e *Editor) drawHints() {
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
 	case e.focus == onBar:
 		keys = []string{"Arrows", "to look", "Enter", "to use it", "Esc", "to go back"}
+	case e.brokenPart():
+		keys = []string{"Pick file", "to show where it is now", "Try again", "to look once more", "Your app", "also looks every minute"}
 	default:
 		keys = []string{"Click", "a part to choose it", "Click again", "to type in it", "Drag", "to move it", "Ctrl+Z", "to undo", "F5", "to try it", "Ctrl+C", "to leave", "Tab", "for the keyboard", "F2", "for day or night"}
 	}
 	e.keys(keys, x, g.hint)
+}
+
+func (e *Editor) brokenPart() bool {
+	if e.sel == "" || len(e.lost) == 0 || e.sc == nil {
+		return false
+	}
+	u, ok := e.sc.unit(e.sel)
+	if !ok {
+		return false
+	}
+	key, feed := feedOfPart(e.doc.Root(), e.doc.Root().At(u.in))
+	return feed != nil && fileIn(feed.AttrString("cmd")) != "" && e.why(key) != ""
 }
 
 func (e *Editor) command(cmd []string, x, y int) {

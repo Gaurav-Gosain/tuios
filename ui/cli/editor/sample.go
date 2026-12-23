@@ -118,39 +118,14 @@ func sampleWords(made, all, room int) string {
 }
 
 func (e *Editor) drawSamples() {
-	b := e.p.f.Buf
-	for _, u := range e.sc.units {
-		if !u.framed || u.r.Dx() < 14 || e.pasting() && u.ptr == e.sel {
-			continue
-		}
-		var from []string
-		if u.made == 0 {
-			if from = e.linkWords(e.doc.Root().At(u.in)); from == nil {
-				continue
-			}
-		}
-		r := e.onScreen(u.r)
-		if r.Y < e.view.Y || r.Y >= e.view.Y+e.view.H {
-			continue
-		}
-		end := r.X + r.W - 2
-		for _, y := range []int{r.Y, r.Y + r.H - 1} {
-			x := end
-			for x > r.X+2 && strings.ContainsRune("─-", rune(b.At(x-1, y).Rune)) {
-				x--
-			}
-			s := sampleWords(u.made, u.all, end-x-3)
-			for _, w := range from {
-				if s == "" && ui.Width(w) <= end-x-3 {
-					s = w
-				}
-			}
-			if s != "" {
-				e.p.text(end-ui.Width(s)-2, y, " "+s+" ", e.p.h.dim, false)
-				break
-			}
-		}
+	m := marks{p: &e.p, sc: e.sc, root: e.doc.Root(), at: e.canvas, view: e.view, now: e.now(), why: e.why, pick: e.canOpen(), hit: e.markHit}
+	if e.mode == trying {
+		m.root = live(m.root, e.surf)
+		m.sc = newScene(m.root, e.surf, e.canvas.W, e.canvas.H)
+	} else if e.pasting() {
+		m.skip = e.sel
 	}
+	m.draw()
 }
 
 func (e *Editor) drawSampleMeans(r cell.Rect) {

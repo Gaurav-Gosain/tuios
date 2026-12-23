@@ -45,6 +45,13 @@ type Options struct {
 	// opens no files when one of them is nil.
 	List func(dir string) (Folder, error)
 	Read func(name string) ([]byte, error)
+	// There reports why a file of the app does not open, or nil. The editor
+	// asks once a minute, and shows the answer on the parts with its numbers.
+	There func(name string) error
+	// Allow says that the person chose cmd for this app: a file that they
+	// picked, or a program that they typed. The host can then run it in the
+	// finished app without a question.
+	Allow func(cmd string)
 	// Theme is ThemeNight, ThemeDay or ThemeOwn. Empty takes night or day
 	// from the background of the terminal.
 	Theme string
@@ -158,6 +165,10 @@ type Editor struct {
 	page   *cell.Buffer
 
 	clock func() time.Time
+
+	lost     map[string]string
+	looked   string
+	lookedAt time.Time
 
 	mu    sync.Mutex
 	inbox []func()
@@ -927,6 +938,9 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		}
 		return
 	}
+	if len(under) == 0 && t == nil {
+		under = e.near(m.X, m.Y)
+	}
 	if len(under) == 0 || !inRect(e.view, m.X, m.Y) {
 		e.sel = ""
 		return
@@ -946,6 +960,25 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		return
 	}
 	e.press = &pressed{x: m.X, y: m.Y, tile: -1, ptr: e.sel, cycle: cycle}
+}
+
+func ringOf(r cell.Rect) cell.Rect {
+	return cell.Rect{X: r.X - 2, Y: r.Y - 1, W: r.W + 4, H: r.H + 2}
+}
+
+func (e *Editor) near(x, y int) []unit {
+	for _, u := range e.sc.units {
+		if !u.framed && inRect(ringOf(e.onScreen(u.r)), x, y) {
+			return []unit{u}
+		}
+	}
+	return nil
+}
+
+func (e *Editor) allow(cmd string) {
+	if e.opt.Allow != nil {
+		e.opt.Allow(cmd)
+	}
 }
 
 func (e *Editor) deeper(x, y int) {

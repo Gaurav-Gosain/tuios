@@ -157,6 +157,9 @@ func (w *whenPressed) keep() bool {
 	default:
 		s.text = text
 	}
+	if err == nil && s.kind == "run" && w.what != "by" {
+		w.e.allow(text)
+	}
 	if err != nil {
 		w.bad = err.Error()
 		return false

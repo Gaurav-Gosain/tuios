@@ -35,7 +35,9 @@ func (e *Editor) closeSide() {
 	if s := e.side; s != nil {
 		s.close()
 		e.side, e.grid = nil, nil
-		e.refresh()
+		if e.doc != nil {
+			e.refresh()
+		}
 	}
 }
 
@@ -171,6 +173,7 @@ func (f *from) keep() {
 	f.e.changed(nil)
 	f.e.closeSide()
 	if s := f.list[f.pick]; s.file != "" {
+		f.e.allow(fileCommand(s.file))
 		f.e.offerFile(f.in, s.file)
 	}
 }
