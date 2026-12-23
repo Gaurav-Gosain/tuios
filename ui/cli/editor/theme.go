@@ -168,15 +168,17 @@ func (p *paint) palette() *loom.Palette {
 	return palette(p.h, d, p.fit)
 }
 
-// Palette returns the colours of a theme of the editor, so an app that a
-// person made in the editor looks the same outside of it.
-func Palette(theme string, d loom.Depth) *loom.Palette {
+// Palette returns the colours of the editor on the ground of a theme, so an
+// app that a person made in the editor has the same colours outside of it.
+func Palette(t *token.Fitted) *loom.Palette {
 	h := night
-	if theme == ThemeDay {
+	if !t.Dark() {
 		h = day
 	}
-	p := paint{h: h, depth: map[loom.Depth]token.Depth{loom.TrueColor: token.TrueColor, loom.Color256: token.Color256, loom.Color16: token.Color16, loom.ASCII: token.NoColor}[d]}
-	return palette(h, d, p.fit)
+	own := ownHues(t)
+	h.bg, h.ink, h.dim, h.line, h.on = own.bg, own.ink, own.dim, own.line, own.on
+	p := paint{h: h, depth: t.Depth()}
+	return p.palette()
 }
 
 func palette(h hues, d loom.Depth, fit func(token.RGB) cell.Color) *loom.Palette {

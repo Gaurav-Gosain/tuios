@@ -101,7 +101,7 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, own bool) 
 	if !ok {
 		return code
 	}
-	s, err := loom.New(doc, &loom.Options{Palette: loom.ThemePalette(host.Frame.Theme, false), Limits: &limits, Placement: "popup"})
+	s, err := loom.New(doc, &loom.Options{Palette: paletteOf(doc.ID() == loom.AppID, host.Frame.Theme), Limits: &limits, Placement: "popup"})
 	if err != nil {
 		host.Close()
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
@@ -200,6 +200,13 @@ type tmlApp struct {
 	data    []*dataSource
 }
 
+func paletteOf(app bool, t *token.Fitted) *loom.Palette {
+	if app {
+		return editor.Palette(t)
+	}
+	return loom.ThemePalette(t, false)
+}
+
 func (a *tmlApp) Draw(f *ui.Frame) {
 	if a.picker != nil {
 		a.picker.Draw(f)
@@ -207,7 +214,7 @@ func (a *tmlApp) Draw(f *ui.Frame) {
 	}
 	if f.Theme != a.theme {
 		a.theme = f.Theme
-		a.s.SetPalette(loom.ThemePalette(f.Theme, false))
+		a.s.SetPalette(paletteOf(a.marks != nil, f.Theme))
 	}
 	src := a.s.Render(f.Buf.W, f.Buf.H).Cells()
 	src.TouchAll()

@@ -349,6 +349,10 @@ func (m *makeApp) lines(items int) []makeLine {
 	w := end - x
 	wide := w >= 30
 	grey := token.Mix(h.bg, h.dim, 0.5)
+	button := 1
+	if wide {
+		button = 2
+	}
 	var out []makeLine
 	add := func(space int, draw func(y int)) { out = append(out, makeLine{space, draw}) }
 	say := func(space int, s string, ink token.RGB, bold bool) {
@@ -361,7 +365,7 @@ func (m *makeApp) lines(items int) []makeLine {
 	}
 	rule := func() {
 		if r.H >= 34 {
-			add(1, func(y int) { p.text(x, y, strings.Repeat(string(p.rule()), w), h.line, false) })
+			add(2, func(y int) { p.text(x, y, strings.Repeat(string(p.rule()), w), h.line, false) })
 		}
 	}
 	tick := "✓ "
@@ -381,7 +385,7 @@ func (m *makeApp) lines(items int) []makeLine {
 	case m.bad != "":
 		say(0, "It does not work yet", h.coral, true)
 		say(0, m.bad, h.ink, false)
-		add(1, func(y int) { m.hitPill(x, y, "  Try again  ", h.green, h.on, m.again) })
+		add(button, func(y int) { m.hitPill(x, y, "  Try again  ", h.green, h.on, m.again) })
 	default:
 		say(0, pick(tick+"We opened it and it works.", tick+"It works"), h.green, true)
 		if e.geo.pane.W >= 32 {
@@ -389,7 +393,7 @@ func (m *makeApp) lines(items int) []makeLine {
 				p.text(x+2, y, cut(pick("You see the real app running.", "See it run here."), w-2), h.dim, false)
 			})
 		}
-		add(1, func(y int) {
+		add(button, func(y int) {
 			label, show := "  Open it now  ", "Show the file"
 			if !wide {
 				label, show = "Open it now", "Show file"
@@ -421,18 +425,15 @@ func (m *makeApp) lines(items int) []makeLine {
 			}
 		})
 	}
-	pills(1, []string{systems[0].name, systems[1].name, systems[2].name}, m.system, func(i int) { m.system = i })
+	pills(button, []string{systems[0].name, systems[1].name, systems[2].name}, m.system, func(i int) { m.system = i })
 	if wide {
-		say(1, "Which numbers do they get?", h.dim, false)
+		say(2, "Which numbers do they get?", h.dim, false)
 	}
-	own, second := 0, 1
-	if !wide {
-		second = 2
-	}
+	own := 0
 	if m.own {
 		own = 1
 	}
-	pills(second, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
+	pills(2, []string{"Samples", "My own"}, own, func(i int) { m.own = i == 1 })
 	c, done := m.copied[m.copyKey()]
 	switch {
 	case m.saving:
@@ -457,7 +458,7 @@ func (m *makeApp) lines(items int) []makeLine {
 		}
 		say(1, s, h.dim, false)
 	}
-	add(1, func(y int) {
+	add(button, func(y int) {
 		label := " Save a copy "
 		if wide {
 			label = "  Save a copy  "

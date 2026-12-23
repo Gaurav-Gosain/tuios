@@ -8,7 +8,22 @@ import (
 
 	"tuios.dev/loom"
 	"tuios.dev/tml"
+	"tuios.dev/ui/cli/editor"
+	"tuios.dev/ui/token"
 )
+
+func TestAppKeepsItsColors(t *testing.T) {
+	theme := token.MustDerive(token.Seeds{Ground: token.Hex("#101010"), Accent: token.Hex("#808080")}).Fit(token.TrueColor)
+	app, other, own, kit := paletteOf(true, theme), paletteOf(false, theme), editor.Palette(theme), loom.ThemePalette(theme, false)
+	for _, role := range tml.Roles() {
+		if app.Color(role) != own.Color(role) || other.Color(role) != kit.Color(role) {
+			t.Errorf("%s: %v in an app, %v in another file", role, app.Color(role), other.Color(role))
+		}
+	}
+	if app.Color("series1") == other.Color("series1") || app.Color("panel") != other.Color("panel") {
+		t.Error("an app has its own colours on the ground of the terminal")
+	}
+}
 
 func TestAppSourceRefresh(t *testing.T) {
 	doc, _, err := tml.Check([]byte(`<tml version="1" id="tuios-app">
