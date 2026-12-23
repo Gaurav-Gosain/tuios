@@ -74,11 +74,11 @@ func TestForegroundGroupStaysInTheGroup(t *testing.T) {
 // TestALiveAgentIsKnownAfterItsProgramFileMoves runs a program named agy,
 // renames its file as the updater of Antigravity does, and then deletes it.
 func TestALiveAgentIsKnownAfterItsProgramFileMoves(t *testing.T) {
-	sleep, err := exec.LookPath("sleep")
+	bash, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("no sleep")
+		t.Skip("no bash")
 	}
-	data, err := os.ReadFile(sleep)
+	data, err := os.ReadFile(bash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +90,16 @@ func TestALiveAgentIsKnownAfterItsProgramFileMoves(t *testing.T) {
 	if err := os.WriteFile(agy, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(agy, "60")
+	cmd := exec.Command(agy)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Skipf("cannot start the copy: %v", err)
 	}
 	t.Cleanup(func() {
+		_ = stdin.Close()
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
 	})

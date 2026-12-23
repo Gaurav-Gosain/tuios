@@ -73,7 +73,7 @@ require (
 	tuios.dev/cell v0.0.0-20261223131601-1beb963628a7 // indirect
 	tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/harness v0.0.0-20261223124445-0041a8868fd7 // indirect
+	tuios.dev/harness v0.0.0-20261223144834-a3370f33720c // indirect
 	tuios.dev/loom v0.2.3-0.20261223131638-52dd74874a0a // indirect
 	tuios.dev/plot v0.2.3-0.20261223131610-1206f3ffecfe // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect

@@ -1104,7 +1104,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		return
 	}
 	hx := nx + nameW
-	if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > hx+col {
+	if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > hx+min(col, ansi.StringWidth(harness)+1) {
 		rx = c.textR(rx-2, y, ctx...)
 	}
 	if diff := ckDiffSegs(l, e); diff != nil && rx-2-ckWidth(diff...) > hx+col+9 {
