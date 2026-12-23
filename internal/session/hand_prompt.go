@@ -21,6 +21,8 @@ func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, stri
 		return WindowState{}, "this agent runs on " + w.Host
 	case !look.prompt.Whole:
 		return WindowState{}, "tuios cannot see all of this prompt"
+	case d.hookHolds(sess, w.ID):
+		return WindowState{}, "a hook of this agent holds the approval. Answer it in the Inbox"
 	case !look.prompt.Answerable() || agentBlockedBy(w) == harness.PromptKindAuth:
 		return WindowState{}, "this prompt is answered in the pane"
 	}
@@ -40,6 +42,14 @@ func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, stri
 		return WindowState{}, noLeadProgram
 	}
 	return lead, ""
+}
+
+func (d *Daemon) hookHolds(sess *Session, window string) bool {
+	if d.attention == nil {
+		return false
+	}
+	_, held := d.attention.holdOn(sess.Name(), window)
+	return held
 }
 
 func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -85,16 +95,20 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	if why != "" {
 		return nil, invalidParam("window", "no lead can answer this prompt: "+why)
 	}
+	let := map[string]any{
+		"type": "lead_answer_let", "session": sess.Name(), "window": w.ID,
+		"lead": lead.ID, "lead_name": windowNameOrID(lead), "prompt_id": look.id,
+	}
+	if d.access.mayAnswerOnce(lead.ID, w.ID, look.id) {
+		return let, nil
+	}
 	if !d.handOver(lead, w.ID, look.id) {
 		return nil, invalidParam("window", "no lead can answer this prompt: "+noLeadProgram)
 	}
 	LogBasic("Lead pane %s may answer one prompt of %s (prompt %s), set by the person", shortWindowID(lead.ID), shortWindowID(w.ID), look.id)
 	d.childWaits.again(w.ID)
 	d.childWaitRouted(w.ID, true)
-	return map[string]any{
-		"type": "lead_answer_let", "session": sess.Name(), "window": w.ID,
-		"lead": lead.ID, "lead_name": windowNameOrID(lead), "prompt_id": look.id,
-	}, nil
+	return let, nil
 }
 
 func (d *Daemon) handOver(lead WindowState, child, promptID string) bool {

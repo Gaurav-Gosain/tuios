@@ -6358,7 +6358,8 @@ The card shows the prompt. The lead gets it at once, with the exact command.
 - Only a key or a click in a client on this machine does it. A pane, `send-keys`,
   a tape and another machine cannot.
 - The button is not there for a call that a risk rule matched, for a sign-in, for
-  an agent on another machine, and for an approval that a hook holds.
+  an agent on another machine, and for an approval that a hook holds. It is not
+  there when the pane of the lead has only a shell.
 - After three tool calls that you handed to the same lead, tuios asks once if the
   lead may answer all tool calls of its agents. A No is not asked again.
 

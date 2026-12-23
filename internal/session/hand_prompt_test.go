@@ -1,8 +1,10 @@
 package session
 
 import (
+	"maps"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -434,4 +436,66 @@ func TestOnlyThisOneEndsWithTheLead(t *testing.T) {
 		t.Error("the next program in the pane may answer")
 	}
 	f.refused("the next program in the pane", f.answer(f.lead, "approve", id), ErrVerbForbidden)
+}
+
+// TestOnePromptIsHandedOverOnce: two clients press the key at one moment. Both
+// get the same result, there is one handover, and the lead gets one message.
+//
+// Negative control: with the check for a handover that is there removed, the
+// lead gets two messages.
+func TestOnePromptIsHandedOverOnce(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	f.program(f.lead)
+	id := f.promptID()
+	before := len(f.leadMail())
+	got := make([]map[string]any, 3)
+	var wg sync.WaitGroup
+	for i := range got {
+		c := dialVerb(t, f.sp)
+		wg.Go(func() {
+			got[i] = callVerb(t, c, "let-lead-answer", map[string]any{"session": "crew", "window": f.window, "prompt_id": id})
+		})
+	}
+	wg.Wait()
+	first := result(t, got[0])
+	for _, r := range got[1:] {
+		if next := result(t, r); !maps.Equal(first, next) {
+			t.Errorf("one call answers %v and another %v", first, next)
+		}
+	}
+	mail := f.leadMail()[before:]
+	n := 0
+	for _, m := range mail {
+		if strings.Contains(m.Text, id) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the lead has %d messages with the command, want 1: %+v", n, mail)
+	}
+	result(t, f.answer(f.lead, "approve", id))
+}
+
+// TestAHeldApprovalIsNotHandedOver: a hook of the agent holds the approval, so
+// its answer goes to the hook and not to the pane. The prompt is not handed
+// over, and the refusal says where the person answers.
+//
+// Negative control: with hookHolds always false, the call succeeds.
+func TestAHeldApprovalIsNotHandedOver(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	f.program(f.lead)
+	id := f.promptID()
+	hold, why := f.d.attention.startHold(holdSpec{
+		session: "crew", window: f.window, kind: AttentionApproval, summary: "Bash: go test ./...",
+		options: []string{ApprovalOnce, ApprovalDeny}, expires: time.Now().Add(time.Minute),
+	})
+	if hold == nil {
+		t.Fatalf("no hold: %s", why)
+	}
+	f.refused("a held approval", f.hand(id), ErrVerbInvalidParams, "a hook of this agent holds the approval. Answer it in the Inbox")
+	if f.handedNow("") {
+		t.Error("the prompt is handed over")
+	}
+	f.d.attention.endHold(hold.id, approvalOutcome{Reason: approvalEndResolved})
+	result(t, f.hand(id))
 }
