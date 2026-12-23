@@ -285,6 +285,9 @@ func edgeTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
 }
 
 func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
+	if title == "" {
+		return ""
+	}
 	switch chromekit.CurrentLook().Title {
 	case token.TitleTab:
 		return Style(pal.Card).Foreground(pal.FgDim).Render(" " + title + " ")
