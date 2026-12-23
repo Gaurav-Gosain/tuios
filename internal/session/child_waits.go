@@ -17,6 +17,7 @@ const (
 	childLookTries   = 6
 	childLookEvery   = 250 * time.Millisecond
 	childLookSettle  = 100 * time.Millisecond
+	childUnreadAfter = 5 * time.Second
 	childLinesInMail = 40
 )
 
@@ -126,10 +127,7 @@ func (d *Daemon) noteChildScreen(window string) {
 }
 
 func (d *Daemon) childWaitLook(window string) {
-	for try := 1; !d.childWaitRouted(window, try == childLookTries); try++ {
-		if try == childLookTries {
-			return
-		}
+	for try := 1; !d.childWaitRouted(window, try >= childLookTries); try++ {
 		select {
 		case <-d.ctx.Done():
 			return
@@ -150,7 +148,18 @@ type childPrompt struct {
 	answerable bool
 	partial    bool
 	asked      bool
+	unread     bool
 	id         string
+}
+
+const unreadQuestion = "It waits, but tuios cannot read the question."
+
+func blankLines(lines []string) bool {
+	return !slices.ContainsFunc(lines, func(l string) bool { return strings.TrimSpace(l) != "" })
+}
+
+func promptUnsettled(w WindowState) bool {
+	return time.Since(time.Unix(0, w.AgentStateAt)) < childUnreadAfter
 }
 
 func (d *Daemon) childWaitRouted(window string, last bool) bool {
@@ -190,6 +199,12 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	p := d.childPromptOf(sess, w, lead.Window, look)
 	if p.question && w.Delegation != nil && !delegateFinished(w.Delegation.State) {
 		return true
+	}
+	if blocked != harness.PromptKindAuth && len(p.options) == 0 && blankLines(p.lines) {
+		if promptUnsettled(w) {
+			return false
+		}
+		p.may, p.mayDeny, p.partial, p.unread = false, false, false, true
 	}
 	if look.found && !d.childWaits.known(window, p.key, p.may) {
 		time.Sleep(childLookSettle)
@@ -300,6 +315,9 @@ func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) str
 	if p.mayDeny {
 		return "[tuios: a risk rule matched this call, so only the person can allow it. " + personPresses(windowNameOrID(w), w, p) +
 			" To deny it, run tuios respond " + paneArgs(sess, w.ID) + " --prompt-id " + p.id + " deny]"
+	}
+	if p.unread {
+		return "[tuios: " + unreadQuestion + " " + personPresses(windowNameOrID(w), w, p) + "]"
 	}
 	if p.partial {
 		p.options = nil

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -314,4 +315,53 @@ func TestTheLeadHearsFirstOnlyWhenItCanHear(t *testing.T) {
 		exit(f)
 		comesBack(f, "the lead ends")
 	})
+}
+
+// TestAMailAboutAPromptNamesAPrompt: an agent that starts reads needs_input for
+// a moment, and there is no question on its screen. The lead gets no mail for
+// that. When the agent stays there, the lead hears that tuios cannot read the
+// question. A delegated agent is the same.
+//
+// Negative control: with promptUnsettled always false, the lead gets a mail
+// for the short wait.
+func TestAMailAboutAPromptNamesAPrompt(t *testing.T) {
+	for _, delegated := range []bool{false, true} {
+		t.Run("delegated "+strconv.FormatBool(delegated), func(t *testing.T) {
+			f := newJobFixture(t)
+			f.d.attention.parentFirst.Store(true)
+			runInPane(t, f.d, f.sess, f.window, "exec sleep 600")
+			f.sess.setAgentParent(f.window, &agentParent{ref: *f.parent, link: AgentLink{Root: *f.parent, Depth: 1}})
+			if delegated {
+				if err := f.sess.mutateState(func(st *SessionState) error {
+					i, err := findWindowStateIndex(st.Windows, f.window)
+					if err != nil {
+						return err
+					}
+					st.Windows[i].Delegation = &Delegation{Role: "general", State: delegateWorking, Parent: f.parent, StartedAt: time.Now().UnixMilli()}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				f.d.delegates.add(f.window, &delegatePending{parent: f.parent})
+			}
+			asks := func() {
+				if _, _, err := f.sess.ApplyAgentReport(f.window, AgentReport{State: AgentStateNeedsInput, Kind: "question", Source: AgentSourceReport, Harness: "antigravity"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mail := func() []AgentMessage { return f.d.agents.unreadFor("crew", f.lead) }
+			asks()
+			time.Sleep(childUnreadAfter - 500*time.Millisecond)
+			f.is(AgentStateWorking, AgentSourceReport)
+			time.Sleep(2 * childLookEvery)
+			if got := mail(); len(got) != 0 {
+				t.Fatalf("the lead has a mail for a prompt that nobody saw: %+v", got)
+			}
+			asks()
+			eventually(t, "the lead hears that the agent waits", childUnreadAfter+5*time.Second*testDeadlineScale, func() bool { return len(mail()) == 1 })
+			if got := mail()[0].Text; !strings.Contains(got, unreadQuestion) || strings.Contains(got, "tuios respond") {
+				t.Errorf("the mail is:\n%s", got)
+			}
+		})
+	}
 }

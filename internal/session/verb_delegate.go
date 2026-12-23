@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
@@ -165,6 +166,13 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 			return
 		}
 		q := d.delegateQuestionOf(sess, w)
+		if blankLines(q.Lines) && q.Kind != harness.PromptKindAuth {
+			if promptUnsettled(w) {
+				time.AfterFunc(childLookEvery, func() { d.delegateLook(window, false) })
+				return
+			}
+			q.Message, q.Lines = unreadQuestion, []string{unreadQuestion}
+		}
 		kind := "question"
 		if q.Kind == "approval" {
 			kind = "approval"
