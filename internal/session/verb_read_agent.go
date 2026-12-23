@@ -416,7 +416,12 @@ func (s *Session) joinedConversation(window string) (conversationFile, bool) {
 func (s *Session) olderConversations(w WindowState, wrote func(conversationFile) bool) []conversationFile {
 	past := s.pastConversations(w.ID)
 	slices.Reverse(past)
-	if now, ok := s.joinedConversation(w.ID); ok && (!isCurrent(w, now) || !wrote(now)) {
+	now, ok := s.joinedConversation(w.ID)
+	if !ok {
+		return past
+	}
+	past = slices.DeleteFunc(past, func(c conversationFile) bool { return c.path == now.path })
+	if !isCurrent(w, now) || !wrote(now) {
 		past = append([]conversationFile{now}, past...)
 	}
 	return past

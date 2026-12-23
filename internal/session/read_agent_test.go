@@ -190,6 +190,37 @@ func TestANewConversationHasOnlyItsOwnTurns(t *testing.T) {
 	}
 }
 
+// TestReadAgentListsAConversationOnce: the agent goes back to an earlier
+// conversation. The list has each turn once.
+//
+// Negative control: with the joined file left in the earlier ones, "Old" is
+// there twice.
+func TestReadAgentListsAConversationOnce(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	dir := filepath.Join(t.TempDir(), "p")
+	paths := map[string]string{
+		convA: writeTranscript(t, dir, convA+".jsonl", ccRecord(t, "k1", "Old", "OLD")),
+		convB: writeTranscript(t, dir, convB+".jsonl", ccRecord(t, "k2", "New", "NEW")),
+	}
+	for _, conversation := range []string{convA, convB, convA} {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code", "agent_session_id": conversation, "session_start": true}))
+		if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", paths[conversation], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var questions []any
+	for _, turn := range readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "s", "window": w, "list": 5})) {
+		questions = append(questions, turn["question"])
+	}
+	if len(questions) != 2 || questions[0] != "New" || questions[1] != "Old" {
+		t.Errorf("the list has %v, want New and Old", questions)
+	}
+}
+
 // TestAnotherProgramHasNoOldAnswer: when the agent ends and its shell, or a new
 // agent that wrote nothing yet, is in front, the default read gives no old
 // work. It names --list, and the list has the old turn.
