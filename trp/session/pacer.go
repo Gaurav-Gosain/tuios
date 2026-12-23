@@ -113,7 +113,6 @@ type pace struct {
 	paceState
 }
 
-// Only the link estimates expire. Streams keep their place in line.
 type paceState struct {
 	rate   float64
 	tokens float64
@@ -280,7 +279,6 @@ func (p *pace) wrote(n int, d time.Duration) {
 	p.mu.Lock()
 	now := p.now()
 	if now.Sub(p.last) < pacerCheck {
-		// A blocked reply smaller than one packet says little about capacity.
 		if n >= pacerPacket {
 			p.round.stuck += d
 		}
@@ -396,8 +394,6 @@ func (p *pace) take(now time.Time, n int) time.Duration {
 	p.tokens += max(now.Sub(p.last), 0).Seconds() * p.rate
 	p.last = now
 	burst := max(p.rate*pacerBurst.Seconds(), min(pacerMinBurst, 4*p.rate*pacerBurst.Seconds()), 2*pacerPacket)
-	// Let small writes use credit saved while the peer accepts a file.
-	// A large write already waiting when the path resets keeps the normal cap.
 	if p.start && !p.drain.on && n <= pacerPacket {
 		burst = max(burst, pacerMinBurst)
 	}
@@ -481,8 +477,6 @@ func (p *pace) step(now time.Time) {
 		return
 	}
 	pkts, lost := p.stats.Sent-r.pkts, p.stats.Lost-r.lost
-	// A short queue may empty between drops. Check the smoothed delay too.
-	// QUIC can retract a loss when a late ACK arrives.
 	lossy := r.pkts > 0 && p.stats.Lost > r.lost && lost > 2 && float64(lost) > pacerLoss*float64(pkts) &&
 		max(r.min, p.stats.Smoothed) > p.base+p.noise+target/2
 	p.next(now)
@@ -553,8 +547,6 @@ func (p *pace) grow(limited bool, samples int, target time.Duration) {
 		if p.stats.Every > 0 {
 			p.since = p.round.at
 		}
-	// On a long path a smaller excess would already have queued two
-	// targets of data in a round. Require enough samples to rule that out.
 	case p.rate > 1.25*p.knee || samples >= pacerSamples && (p.rate-p.knee)*float64(p.low) > p.knee*float64(2*target):
 		p.knee = 0
 		p.rate *= pacerGrow

@@ -10,7 +10,6 @@ import (
 func TestQUICInitialRTT(t *testing.T) {
 	const initial = 100 * time.Millisecond
 	for _, sent := range []uint64{1, 10000} {
-		// The connection keeps its packet counters when the path changes.
 		s := quic.ConnectionStats{MinRTT: initial, LatestRTT: initial, SmoothedRTT: initial, PacketsSent: sent}
 		if got := quicRTTStats(s); got != (RTTStats{Sent: sent}) {
 			t.Errorf("unmeasured path after %d packets: %+v", sent, got)

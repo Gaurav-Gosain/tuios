@@ -39,8 +39,6 @@ func TestPacerLossNeedsDelay(t *testing.T) {
 			inBubble(t, func(t *testing.T, _ context.Context) {
 				p := NewPacer(nil)
 				p.base, p.low, p.rate = 25*ms, 25*ms, 5e6
-				// A saturated round loses 10% of its packets. Even with the
-				// short queue the delay stays below the normal 5 ms target.
 				p.round = round{at: time.Now(), sent: 125000, held: true, min: p.base + delay, samples: 10, pkts: 100}
 				p.stats = transport.RTTStats{Sent: 200, Lost: 10}
 				time.Sleep(25 * ms)
@@ -85,13 +83,12 @@ func TestPacerSequentialFiles(t *testing.T) {
 			if _, err := s.Write(payload[:16]); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(l.base + l.wait(time.Now())) // Wait for the peer to accept the offer.
+			time.Sleep(l.base + l.wait(time.Now()))
 			if _, err := s.Write(payload); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(l.base + l.wait(time.Now()))
 		}
-		// Allow one round trip of pacing over all the files.
 		wire := 60 * (2*l.base + time.Duration(float64(len(payload))/l.rate*float64(time.Second)))
 		if elapsed := time.Since(start); elapsed > wire+l.base {
 			t.Errorf("60 files took %v, want at most %v", elapsed, wire+l.base)

@@ -402,7 +402,7 @@ func TestPacerForIsPerConnection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if PacerFor(near).pace != PacerFor(near).pace {
+	if one, two := PacerFor(near), PacerFor(near); one.pace != two.pace {
 		t.Error("two streams of one connection do not share a rate")
 	}
 	for _, c := range []*addrConn{near, far} {

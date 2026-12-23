@@ -87,9 +87,6 @@ func (q *quicConn) RTTStats() RTTStats {
 }
 
 func quicRTTStats(s quic.ConnectionStats) RTTStats {
-	// quic-go starts and resets each path with a 100 ms minimum and no
-	// deviation. The first ACK sets the deviation to half the measured RTT,
-	// even when that RTT is exactly 100 ms. A ticket can seed the other RTTs.
 	if s.MinRTT == 100*time.Millisecond && s.MeanDeviation == 0 {
 		return RTTStats{Sent: s.PacketsSent, Lost: s.PacketsLost}
 	}

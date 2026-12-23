@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -121,10 +122,13 @@ func TestE2EResumeNeedsAServerThatHoldsTheSession(t *testing.T) {
 	me := newSigner(t)
 	held := map[SessionID]bool{}
 	var asked []SessionID
+	var mu sync.Mutex
 	cfg := &ServerConfig{
 		Authorizer: authorizedFile(t, keyLine(me, "me")),
 		TokenKey:   NewTokenKey(),
 		Held: func(id SessionID, p Principal) bool {
+			mu.Lock()
+			defer mu.Unlock()
 			asked = append(asked, id)
 			return held[id]
 		},
@@ -137,7 +141,10 @@ func TestE2EResumeNeedsAServerThatHoldsTheSession(t *testing.T) {
 	if res := r.next(t); res.err != nil || res.s.Resumed || first.Resumed {
 		t.Fatalf("the first session: err %v, resumed %v", res.err, first.Resumed)
 	}
-	if len(asked) != 0 {
+	mu.Lock()
+	none := len(asked) == 0
+	mu.Unlock()
+	if !none {
 		t.Fatal("Held ran for a Hello with no token")
 	}
 	for _, tc := range []struct {
@@ -145,8 +152,10 @@ func TestE2EResumeNeedsAServerThatHoldsTheSession(t *testing.T) {
 		held bool
 	}{{"held", true}, {"lost", false}} {
 		t.Run(tc.name, func(t *testing.T) {
+			mu.Lock()
 			held[first.ID] = tc.held
 			asked = nil
+			mu.Unlock()
 			cs, err := Handshake(ctx10(t), r.dial(t, true), &ClientConfig{Signers: []ssh.Signer{me}, ResumeToken: first.ResumeToken})
 			if err != nil {
 				t.Fatal(err)
@@ -155,6 +164,8 @@ func TestE2EResumeNeedsAServerThatHoldsTheSession(t *testing.T) {
 			if res.err != nil {
 				t.Fatal(res.err)
 			}
+			mu.Lock()
+			defer mu.Unlock()
 			if len(asked) != 1 || asked[0] != first.ID {
 				t.Fatalf("Held was asked %x, want one call for %x", asked, first.ID)
 			}
