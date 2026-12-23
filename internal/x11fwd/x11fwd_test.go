@@ -272,7 +272,8 @@ func TestListenTakesTheFirstFreeDisplayFromTenAndReleasesIt(t *testing.T) {
 
 	path := filepath.Join(dir, "x11.auth")
 	opened := make(chan struct{}, 1)
-	d, err := Listen(path, bytes.Repeat([]byte{1}, 16), func() (io.ReadWriteCloser, error) {
+	cookie := bytes.Repeat([]byte{1}, 16)
+	d, err := Listen(path, cookie, func() (io.ReadWriteCloser, error) {
 		opened <- struct{}{}
 		a, _ := net.Pipe()
 		return a, nil
@@ -292,7 +293,10 @@ func TestListenTakesTheFirstFreeDisplayFromTenAndReleasesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = c.Close()
+	defer func() { _ = c.Close() }()
+	if _, err := c.Write(setupBytes('l', MagicCookie, cookie)); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-opened:
 	case <-time.After(5 * time.Second):
