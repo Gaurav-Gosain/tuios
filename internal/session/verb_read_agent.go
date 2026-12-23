@@ -197,17 +197,18 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 	}
 	turns := h.turns
 	if i := slices.IndexFunc(turns, func(o ReadAgentTurn) bool { return o.Key == t.Key }); i >= 0 {
-		if turns[i].End == "" && t.End != "" {
-			t.AskedAt = turns[i].AskedAt
-			turns[i] = t
+		if turns[i].End != "" || t.End == "" {
+			return
 		}
-		return
+		t.AskedAt = turns[i].AskedAt
+		turns[i] = t
+	} else {
+		// An end can arrive without its prompt, even after another conversation starts.
+		if t.End == "" {
+			h.current = t.Conversation
+		}
+		turns = append(turns, t)
 	}
-	// An end can arrive without its prompt, even after another conversation starts.
-	if t.End == "" {
-		h.current = t.Conversation
-	}
-	turns = append(turns, t)
 	held := 0
 	for i := len(turns) - 1; i >= 0; i-- {
 		if held += len(turns[i].Answer); i < len(turns)-1 && (held > protocolTurnsBytes || len(turns)-i > protocolTurnsKept) {
