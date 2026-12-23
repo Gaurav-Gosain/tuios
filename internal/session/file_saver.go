@@ -105,10 +105,20 @@ func (f *fileSaver) retry() {
 	}
 }
 
+func (f *fileSaver) pending() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.saved != f.asked
+}
+
 func (d *Daemon) waitSaves() bool {
-	deadline := time.Now().Add(saveReplyWait)
+	return d.waitForSaves(time.Now().Add(saveReplyWait), &d.attention.file, &d.reviewNotes.file)
+}
+
+func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 	ok := d.conversations.addedBy(deadline)
-	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file, &d.agents.deliveries.file, &d.attention.file, &d.reviewNotes.file}
+	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file, &d.agents.deliveries.file}
+	files = append(files, extra...)
 	for _, f := range files {
 		f.retry()
 	}
@@ -118,9 +128,7 @@ func (d *Daemon) waitSaves() bool {
 		}
 	}
 	for _, f := range files {
-		f.mu.Lock()
-		ok = ok && f.saved == f.asked
-		f.mu.Unlock()
+		ok = ok && !f.pending()
 	}
 	return ok
 }

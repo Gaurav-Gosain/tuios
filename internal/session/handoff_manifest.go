@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/gob"
+	"encoding/json"
 	"errors"
 	"io"
 	"sync/atomic"
@@ -86,6 +87,8 @@ type handoffPane struct {
 }
 
 type handoffDaemon struct {
+	Attention    json.RawMessage     `json:"attention,omitempty"`
+	ReviewNotes  json.RawMessage     `json:"review_notes,omitempty"`
 	SocketPath   string              `json:"socket_path"`
 	Listeners    map[string]int      `json:"listeners"`
 	LockFD       int                 `json:"lock_fd"`

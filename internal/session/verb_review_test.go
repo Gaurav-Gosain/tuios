@@ -348,7 +348,8 @@ func TestReviewNotesSurviveARestart(t *testing.T) {
 	s.add(root, "w-dead", review.Note{Path: "a.go", Side: "new", Line: 3, Text: "pane gone"})
 	s.add(gone, "w-live", review.Note{Path: "a.go", Side: "new", Line: 3, Text: "dir gone"})
 	s.setBase(root, "w-live", "origin/main")
-	s.saveNowAndFreeze()
+	s.submit(true)
+	s.file.wait()
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("the saved file = %v (%v), want mode 0600", info, err)
 	}

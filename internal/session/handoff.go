@@ -37,8 +37,11 @@ import (
 // older image adopted, so MinHandoffVersion stays at 2. An image of version
 // 3 or older refuses a version 4 manifest, and its preflight answer says so
 // before anything pauses.
+//
+// Version 5 carries unsaved attention items and review notes. Older images
+// would silently discard these fields and load stale files.
 const (
-	HandoffVersion    = 4
+	HandoffVersion    = 5
 	MinHandoffVersion = 2
 )
 
@@ -437,6 +440,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Queue:        d.queue.handoffState(),
 		Buffers:      d.handoffBuffers(),
 	}
+	d.capturePendingStores(&dr)
 	r.mailID = dr.Mail.NextID
 	if dr.FallbackFD >= 0 {
 		r.fds = append(r.fds, dr.FallbackFD)
@@ -552,7 +556,7 @@ func (r *handoffRun) commit() error {
 		}
 		r.bin = bin
 	}
-	if !d.prepareSavedState() || !d.mailUnchanged(r.mailID) {
+	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) || !d.mailUnchanged(r.mailID) {
 		r.bin.close()
 		r.putBack()
 		d.handoffMu.Unlock()
@@ -705,14 +709,33 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 
 var errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
 
-func (d *Daemon) prepareSavedState() bool {
+func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
 	if !d.configMu.TryLock() {
 		return false
 	}
 	d.configMu.Unlock()
+	return d.waitForSaves(deadline)
+}
+
+func (d *Daemon) prepareSavedState() bool {
+	deadline := time.Now().Add(saveReplyWait)
 	d.attention.submit(false)
 	d.reviewNotes.submit(false)
-	return d.waitSaves()
+	if !d.requiredSavesReady(deadline) {
+		return false
+	}
+	for _, f := range []*fileSaver{&d.attention.file, &d.reviewNotes.file} {
+		if f.savedBy(deadline) {
+			continue
+		}
+		f.mu.Lock()
+		path, busy := f.path, f.busy != nil
+		f.mu.Unlock()
+		if busy {
+			LogError("TUIOS is still saving %s. The upgrade carries the unsaved data.", path)
+		}
+	}
+	return true
 }
 
 func (d *Daemon) mailUnchanged(id uint64) bool {
@@ -721,4 +744,19 @@ func (d *Daemon) mailUnchanged(id uint64) bool {
 	}
 	defer d.ends.sending.Unlock()
 	return len(d.ends.waiting()) == 0 && d.agents.highestID() == id
+}
+
+func (d *Daemon) capturePendingStores(dr *handoffDaemon) {
+	a := d.attention
+	a.mu.Lock()
+	if a.saveTimer != nil || a.file.pending() {
+		dr.Attention = a.encodeLocked()
+	}
+	a.mu.Unlock()
+	s := &d.reviewNotes
+	s.mu.Lock()
+	if s.saveTimer != nil || s.file.pending() {
+		dr.ReviewNotes = s.encodeLocked()
+	}
+	s.mu.Unlock()
 }

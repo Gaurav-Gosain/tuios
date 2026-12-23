@@ -1258,7 +1258,7 @@ func (d *Daemon) Start() error {
 		d.restoreAllSessions()
 	}
 
-	d.loadStores(false)
+	d.loadStores(nil)
 
 	d.applyResumeOffers(d.pendingResumes)
 	d.pendingResumes = nil
@@ -1267,15 +1267,15 @@ func (d *Daemon) Start() error {
 	return nil
 }
 
-func (d *Daemon) loadStores(adopted bool) {
-	if adopted {
-		d.attention.loadHandoff(attentionPath(), d.attentionLive, d.attentionWaiting)
+func (d *Daemon) loadStores(inherited *handoffDaemon) {
+	var notes []byte
+	if inherited != nil {
+		notes = inherited.ReviewNotes
+		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
-	}
-	d.attention.saveNow()
-	if !adopted {
+		d.attention.saveNow()
 		d.readAccess(false)
 	}
 	d.reopenAccess()
@@ -1289,7 +1289,7 @@ func (d *Daemon) loadStores(adopted bool) {
 	d.rebuildTaskHolds()
 	d.kickAuto()
 	d.sweepAttachments()
-	d.reviewNotes.load(reviewNotesPath(), func(window string) bool { return d.sessionOfWindow(window) != "" })
+	d.reviewNotes.loadSaved(reviewNotesPath(), func(window string) bool { return d.sessionOfWindow(window) != "" }, notes)
 }
 
 func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {

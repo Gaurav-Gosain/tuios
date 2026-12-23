@@ -209,7 +209,8 @@ func TestAttentionSurvivesARestartWithinReason(t *testing.T) {
 	a.noteSessionEvent("gone", agentEvent("w1", "working", "errored", "", "", 0, 0))
 	a.noteSessionEvent("work", agentEvent("dead", "working", "errored", "", "", 0, 0))
 	a.noteMail(AgentMessage{Kind: agentMsgDirect, Session: "work", From: "w1", To: AgentInboxHuman, Text: "hi", ThreadID: 3})
-	a.saveNowAndFreeze()
+	a.submit(true)
+	a.file.wait()
 
 	a.noteSessionEvent("work", SessionEvent{Type: EventWindowClosed, Window: "w1"})
 	time.Sleep(2 * attentionSaveDelay)
@@ -283,7 +284,8 @@ func savedAttention(t *testing.T) string {
 	a.load(path, func(string, string) bool { return true })
 	a.noteSessionEvent("work", agentEvent("w1", "working", "errored", "", "boom", 0, 0))
 	a.noteSessionEvent("work", agentEvent("w2", "working", "idle", "", "done", 0, 1))
-	a.saveNowAndFreeze()
+	a.submit(true)
+	a.file.wait()
 	return path
 }
 

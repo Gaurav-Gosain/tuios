@@ -729,6 +729,17 @@ The session state, the pane records and the daemon record of versions 2 and 3 ca
 
 Each carried field has an E2E test and a negative control: `e2e/tui/handoff_settings_test.go`, and `e2e/tui/NEGATIVE_CONTROLS.md` under "Live handoff".
 
+### 7.4 Unsaved Inbox items and review notes (handoff version 5)
+
+The daemon submits each changed store once before it captures the manifest.
+If a write fails or exceeds the save deadline, the daemon logs the problem and includes the unsaved data in the manifest.
+The next daemon restores that data before it resumes normal saves.
+It reads the file for a store that has no snapshot in the manifest.
+
+Version 5 reads manifests from versions 2 through 5.
+An older daemon cannot read the new snapshots.
+Preflight therefore refuses a live downgrade to version 4 or earlier.
+
 ## Appendix A: measurements made for this spec
 
 The probes are short scratch programs, kept with their raw outputs under `docs/design/live-handoff-probes/`. None touches a running tuios daemon; the heap measurement starts its own throwaway one. Each finding was rerun independently, and each mechanism claim has a negative control.

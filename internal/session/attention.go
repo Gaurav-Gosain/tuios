@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
@@ -1095,6 +1094,9 @@ func (a *attentionStore) changedLocked() {
 	a.saveTimer = time.AfterFunc(attentionSaveDelay, func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if a.saveTimer == nil {
+			return
+		}
 		a.saveTimer = nil
 		if !a.frozen {
 			a.saveLocked()
@@ -1121,15 +1123,6 @@ func (a *attentionStore) encodeLocked() []byte {
 	return data
 }
 
-func writeAttentionFile(path string, data []byte) {
-	if data == nil {
-		return
-	}
-	if err := atomicfile.WritePrivate(path, data, false); err != nil {
-		LogError("Failed to save the attention queue: %v", err)
-	}
-}
-
 func (a *attentionStore) saveLocked() {
 	if a.path != "" {
 		if data := a.encodeLocked(); data != nil {
@@ -1144,14 +1137,11 @@ func (a *attentionStore) submit(freeze bool) {
 	if a.saveTimer != nil {
 		a.saveTimer.Stop()
 		a.saveTimer = nil
+	} else if !freeze {
+		return
 	}
 	a.frozen = a.frozen || freeze
 	a.saveLocked()
-}
-
-func (a *attentionStore) saveNowAndFreeze() {
-	a.submit(true)
-	a.file.wait()
 }
 
 func (a *attentionStore) saveNow() {
@@ -1160,17 +1150,16 @@ func (a *attentionStore) saveNow() {
 }
 
 func (a *attentionStore) load(path string, live func(session, window string) bool) {
-	a.loadKeeping(path, live, nil)
+	a.loadKeeping(path, live, nil, nil)
 }
 
-func (a *attentionStore) loadHandoff(path string, live, waiting func(session, window string) bool) {
-	a.loadKeeping(path, live, waiting)
-}
-
-func (a *attentionStore) loadKeeping(path string, live, waiting func(session, window string) bool) {
+func (a *attentionStore) loadKeeping(path string, live, waiting func(session, window string) bool, inherited []byte) {
 	var f attentionFile
-	data, err := os.ReadFile(path)
-	if err == nil {
+	data := inherited
+	if data == nil {
+		data, _ = os.ReadFile(path)
+	}
+	if data != nil {
 		if err := jsonx.Unmarshal(data, &f); err != nil || f.Version != 1 {
 			LogError("Discarding the saved attention queue, it could not be read: %v", err)
 			f = attentionFile{}
@@ -1227,7 +1216,7 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	}
 	a.armWakeLocked()
 	a.armParentLocked()
-	if opened {
+	if opened || inherited != nil {
 		a.changedLocked()
 	}
 }

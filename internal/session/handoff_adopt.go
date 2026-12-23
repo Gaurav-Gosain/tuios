@@ -201,7 +201,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		d.remoteHolds.note(h.Window, remoteHold{host: h.Host, session: h.Session, id: h.ID}, true)
 	}
 	d.checkRestoredHolds()
-	d.loadStores(true)
+	d.loadStores(&m.Daemon)
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()

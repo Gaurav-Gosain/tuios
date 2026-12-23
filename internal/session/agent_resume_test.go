@@ -382,7 +382,8 @@ func TestSavedResumeItemsAreNotLoaded(t *testing.T) {
 	a, _ := recordingAttention()
 	a.path = path
 	a.openResume(AttentionItem{Session: "work", Window: "w1", Summary: "claude --resume 5f1c"})
-	a.saveNowAndFreeze()
+	a.submit(true)
+	a.file.wait()
 
 	b, _ := recordingAttention()
 	b.load(path, func(string, string) bool { return true })

@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -63,7 +64,12 @@ func TestSnoozedItemsSurviveARestart(t *testing.T) {
 	a.mu.Lock()
 	data := a.encodeLocked()
 	a.mu.Unlock()
-	writeAttentionFile(path, data)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
 	var saved attentionFile
 	if err := json.Unmarshal(data, &saved); err != nil {
 		t.Fatalf("decode the saved queue: %v", err)

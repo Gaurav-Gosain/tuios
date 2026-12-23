@@ -283,6 +283,9 @@ func (s *reviewNoteStore) changedLocked() {
 	s.saveTimer = time.AfterFunc(reviewNotesSaveDelay, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if s.saveTimer == nil {
+			return
+		}
 		s.saveTimer = nil
 		if !s.frozen {
 			s.saveLocked()
@@ -323,19 +326,24 @@ func (s *reviewNoteStore) submit(freeze bool) {
 	if s.saveTimer != nil {
 		s.saveTimer.Stop()
 		s.saveTimer = nil
+	} else if !freeze {
+		return
 	}
 	s.frozen = s.frozen || freeze
 	s.saveLocked()
 }
 
-func (s *reviewNoteStore) saveNowAndFreeze() {
-	s.submit(true)
-	s.file.wait()
+func (s *reviewNoteStore) load(path string, live func(window string) bool) {
+	s.loadSaved(path, live, nil)
 }
 
-func (s *reviewNoteStore) load(path string, live func(window string) bool) {
+func (s *reviewNoteStore) loadSaved(path string, live func(window string) bool, inherited []byte) {
 	var f reviewNotesFile
-	if data, err := os.ReadFile(path); err == nil {
+	data := inherited
+	if data == nil {
+		data, _ = os.ReadFile(path)
+	}
+	if data != nil {
 		if err := jsonx.Unmarshal(data, &f); err != nil || f.Version != 1 {
 			LogError("Discarding the saved review notes, they could not be read: %v", err)
 			f = reviewNotesFile{}
@@ -370,7 +378,7 @@ func (s *reviewNoteStore) load(path string, live func(window string) bool) {
 		s.panes[key] = p
 	}
 	s.entries.Store(int64(len(s.panes)))
-	if len(kept) != len(f.Panes) {
+	if inherited != nil || len(kept) != len(f.Panes) {
 		s.changedLocked()
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const handoffLayout = "4:8a21c40ce9ea4601"
+const handoffLayout = "5:6be119a85d1b9738"
 
 // TestHandoffLayoutMovesWithTheVersion fails when a record of the handoff
 // manifest changes shape without HandoffVersion moving.
