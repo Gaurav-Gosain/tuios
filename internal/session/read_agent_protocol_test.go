@@ -52,3 +52,25 @@ func TestReadAgentProtocolHistoryLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestReadAgentProtocolWithoutTurnRecords(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	d.markProtocolPane(w, "acp")
+	c := dialVerb(t, sp)
+	read := func() map[string]any {
+		return callP(c, t, "read-agent", map[string]any{"session": "s", "window": w})
+	}
+	if got := readTurns(t, read()); len(got) != 0 {
+		t.Fatal("a new pane already has answers")
+	}
+	for _, event := range []string{"prompt", "turn_end"} {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "working",
+			"activity": map[string]any{"event": event, "text": "a short summary"}}))
+	}
+	resp := read()
+	if resp["error"] == nil || errCode(t, resp) != ErrVerbNoTranscript || !strings.Contains(jsonParams(resp), "cannot supply answers") {
+		t.Errorf("a reporter without turn records gives %v", resp)
+	}
+}

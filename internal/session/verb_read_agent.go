@@ -355,6 +355,17 @@ func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(R
 func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, older bool, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
 	if d.paneProtocol(w.ID) != "" {
 		turns, now := d.protoTurns.read(w.ID)
+		if len(turns) == 0 {
+			entries, _, _ := d.activity.read(sess.ID, w.ID)
+			for _, e := range entries {
+				if e.Kind == ActivityPrompt || e.Kind == ActivityTurnEnd {
+					return nil, false, hintedVerbError(ErrVerbNoTranscript, "this pane cannot supply answers", &VerbHint{
+						Verb: "capture-pane", Command: "tuios capture-pane " + paneArgs(sess, w.ID),
+						Detail: "The pane reports activity without turn records. Read its screen with the command below.",
+					})
+				}
+			}
+		}
 		if key == "" {
 			turns = slices.DeleteFunc(turns, func(t ReadAgentTurn) bool { return t.Conversation != now })
 		}
