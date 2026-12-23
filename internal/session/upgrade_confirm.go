@@ -52,7 +52,7 @@ func (d *Daemon) dialogClients(shows func(*connState) bool) int {
 	d.clientsMu.RUnlock()
 	n := 0
 	for _, cs := range attached {
-		if d.mayActAsHuman(cs) {
+		if d.mayActAsHuman(cs) && !d.mayBePane(cs) {
 			n++
 		}
 	}

@@ -464,6 +464,9 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		if !p.UpgradeDialog {
 			return nil, verbErrParam(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only by a key pressed in its dialog", "upgrade_dialog", "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.")
 		}
+		if _, options, open := d.attention.askQuestion(p.RequestID); open && slices.Index(options, p.Answer) != 0 && d.mayBePane(cs) {
+			return nil, doubtError(ErrVerbNotHuman, "the answer is refused")
+		}
 	}
 	by := shellAnswerer
 	if !shell {

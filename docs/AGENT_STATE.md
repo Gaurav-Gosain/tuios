@@ -6289,7 +6289,9 @@ on the hub of that link, are the same adversary one hop away.
 Out of scope: another user (the socket is `0700`), root, a changed tuios binary,
 and a process of the same user that deliberately leaves its pane, for example
 through a service manager (`systemd-run`, `launchctl`), a scheduler, `setsid`
-with a cleaned environment, or an edit to the person's shell startup files or
+with a cleaned environment (but see
+[A program that was started from a pane](#a-program-that-was-started-from-a-pane)),
+or an edit to the person's shell startup files or
 tuios config that has something outside tuios run it later. Same-user code outside every pane is, as
 far as tuios can tell, the person. The checks below stop an agent acting as the
 person through tuios, not a determined local attacker.
@@ -6320,6 +6322,54 @@ process does not, which is where a client runs when it is built into the same
 binary. Windows and the BSDs do not give this build the peer's pid, so there
 every caller is treated as outside a pane and the attach nonce is the only
 proof, as before.
+
+### A program that was started from a pane
+
+On Linux, a daemon that runs as a systemd user service gives each pane a scope
+of its own, and a process keeps that scope when it leaves the pane. So the
+daemon can see that a program was started from a pane, also after the pane
+closed, after a live upgrade and after a restart of the daemon.
+
+That is a sign and no proof. An agent that left its pane has the scope, and so
+has a terminal, an editor or `guios` that you started from a pane. tuios
+treats such a program as the person for everything except these actions, which
+change access. It refuses them, and says how to do them:
+
+- `set-pane-grants`, `set-lead-answers`, `let-lead-answer` and
+  `remove-access`;
+- to add or remove a trusted repository, and to approve a `.tuios-env` file;
+- to make an agent token (`trp-token-create`);
+- `tuios config apply`, and a change of `agents.enabled`;
+- to set the verify command of a task board;
+- to link, unlink, approve, enable or disable a plugin;
+- Yes in the dialog of a request for access, a plugin change or a live
+  upgrade. No is accepted.
+
+`tuios daemon upgrade` from such a program asks in a dialog, as it does from a
+pane.
+
+Some coding agents run their commands in a cgroup that they make, outside the
+scope of the pane and outside every systemd unit. A daemon that is a systemd
+user service refuses the same actions for a process in such a cgroup.
+
+To do one of these, open a terminal from the desktop or over SSH, and do it
+there.
+
+This check does not hold everywhere:
+
+- On macOS, Windows and the BSDs, in a container, and for a daemon that is not
+  a systemd user service, panes have no scope. There, a process that leaves
+  its pane with `setsid` and a clean environment counts as the person for
+  every action. On Linux with systemd, `tuios daemon install-service` makes
+  the daemon a service.
+- When the user manager does not answer, the panes stay in the unit of the
+  daemon. The daemon then refuses these actions for every process in its unit.
+- A process can leave the scope too. It can ask the user manager for another
+  one with `systemd-run`, or have a scheduler or your shell startup files run
+  a command later. tuios does not stop that.
+- The scope is made just after the pane starts. A process that the shell
+  starts in that first moment can stay in the unit of the daemon. The daemon
+  refuses these actions for it too, but only when systemd started the daemon.
 
 ### Each way in, and what stops it
 

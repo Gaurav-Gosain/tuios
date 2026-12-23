@@ -174,6 +174,7 @@ type Daemon struct {
 	activity      *activityStore
 	recapTests    atomic.Pointer[[]string]
 	approvalPeer  atomic.Pointer[peerPlacer]
+	scopeOfPeer   func(pid int) bool
 	hostedPeer    func(cs *connState) string
 	hookStarts    func(pid int) (uint64, bool)
 	hookProc      func(pid int) (ppid int, start uint64, ok bool)

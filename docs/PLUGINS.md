@@ -663,9 +663,11 @@ nobody else can write them.
 The approval stops a lock file from another machine, a hand edit, a changed
 plugin, and a pane or plugin that runs `tuios plugins install --grant admin`,
 also with its pane variables cut or with `--server`. It does not stop a
-process that leaves its pane with `setsid`, a command run over `ssh`, a
-process that points `XDG_RUNTIME_DIR` somewhere else, or a program that
-writes the approval file itself. Any program that runs as you can do the
+command run over `ssh`, a process that points `XDG_RUNTIME_DIR` somewhere
+else, or a program that writes the approval file itself. It stops a process
+that leaves its pane with `setsid` only when the daemon runs as a systemd user
+service. See
+[A program that was started from a pane](AGENT_STATE.md#a-program-that-was-started-from-a-pane). Any program that runs as you can do the
 last, as it can write `config.toml`.
 On Windows and the BSDs, the kernel does not tell tuios which process
 calls. There tuios does not run the commands of a native plugin yet.

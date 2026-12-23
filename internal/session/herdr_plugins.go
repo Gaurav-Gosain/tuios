@@ -70,7 +70,13 @@ func (d *Daemon) herdrPluginCall(cs *connState, method string, params json.RawMe
 func fromPluginErr(e *herdrplugin.Error) *herdrError { return herdrErr(e.Code, e.Msg) }
 
 func (d *Daemon) herdrPluginTrust(cs *connState, method string, params json.RawMessage) *herdrError {
-	if cs == nil || (!cs.viaLink && d.mayActAsHuman(cs)) {
+	if cs == nil {
+		return nil
+	}
+	if !cs.viaLink && d.mayActAsHuman(cs) {
+		if method != "plugin.restart" && d.mayBePane(cs) {
+			return herdrErr("forbidden", doubtText(method+" is refused")+". Nothing was changed")
+		}
 		return nil
 	}
 	ok, why := d.pluginConfirmed(cs, method, params)
