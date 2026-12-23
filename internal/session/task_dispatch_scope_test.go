@@ -99,6 +99,63 @@ func TestAFolderOriginDoesNotOpenAProjectsVerifyLine(t *testing.T) {
 	}
 }
 
+// TestAConnectionHeldToItsSessionSeesOnlyItsBoards: tuios mcp holds its
+// connection to its own session, also while panes have every grant. Such a
+// connection read the boards and the artifacts of every session.
+func TestAConnectionHeldToItsSessionSeesOnlyItsBoards(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	const url = "https://github.com/acme/api.git"
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", url}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	project, _ := projectParam("project", url)
+	other, _ := projectParam("project", "https://github.com/acme/other.git")
+	d.dispatch.mu.Lock()
+	d.dispatch.f.Boards = map[string]*dispatchBoard{
+		dispatchBoardKey("a", ""): {Mode: DispatchPull, Verify: "verify-a"},
+		dispatchBoardKey("b", ""): {Mode: DispatchPull, Verify: "verify-b"},
+		project:                   {Mode: DispatchPull, Verify: "verify-project"},
+		other:                     {Mode: DispatchPull, Verify: "verify-other"},
+	}
+	d.dispatch.mu.Unlock()
+	d.recordTMLOpened(&tmlSurface{id: "tml-in-a", caller: a2, title: "a doc"}, "")
+	d.recordTMLOpened(&tmlSurface{id: "tml-in-b", caller: b1, title: "b doc"}, "")
+
+	c := dialVerb(t, sp)
+	restrict(t, c, map[string]any{"scope": "own", "pane_id": a1, "pane_token": d.manager.PaneToken(a1)})
+	for verb, params := range map[string]map[string]any{"get-task-dispatch": {}, "set-task-dispatch": {"action": "pause"}} {
+		res := result(t, callP(c, t, verb, params))
+		boards, _ := res["boards"].([]any)
+		if len(boards) != 2 {
+			t.Errorf("ASSERTION: %s shows %v, want the boards of session a and its project", verb, boards)
+		}
+		for _, b := range boards {
+			row := b.(map[string]any)
+			if row["session"] == "a" && row["verify"] != "verify-a" || row["session"] != "a" && (row["project"] != project || row["verify"] != nil) {
+				t.Errorf("ASSERTION: %s shows %v to a connection held to session a", verb, row)
+			}
+		}
+	}
+	wantForbidden(t, "get-task-dispatch of another project", callP(c, t, "get-task-dispatch", map[string]any{"project": other}))
+	wantForbidden(t, "set-task-dispatch verify of a project", callP(c, t, "set-task-dispatch", map[string]any{"action": "verify", "project": url, "verify": "true"}))
+	wantForbidden(t, "set-task-dispatch resume of every board", callP(c, t, "set-task-dispatch", map[string]any{"action": "resume"}))
+	result(t, callP(c, t, "set-task-dispatch", map[string]any{"action": "mode", "mode": DispatchManual}))
+
+	if list, _ := result(t, callP(c, t, "artifact-list", map[string]any{"window": a2}))["artifacts"].([]any); len(list) != 1 {
+		t.Errorf("artifact-list of a pane of its session = %v, want one", list)
+	}
+	wantForbidden(t, "artifact-list of a pane of another session", callP(c, t, "artifact-list", map[string]any{"window": b1}))
+
+	free := result(t, callP(dialVerb(t, sp), t, "get-task-dispatch", map[string]any{}))
+	if boards, _ := free["boards"].([]any); len(boards) < 3 {
+		t.Errorf("a connection with no limit sees %v, want every board", boards)
+	}
+}
+
 // TestAMovedPaneKeepsEachArtifactInItsOwnSession: what a pane showed after a
 // move belongs to the session it moved to, also when the pane is gone.
 func TestAMovedPaneKeepsEachArtifactInItsOwnSession(t *testing.T) {

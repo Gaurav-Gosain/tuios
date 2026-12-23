@@ -2582,6 +2582,12 @@ Under `own`:
   set to the caller's pane, and a different `from` is refused.
   `read-agent-messages` may name only the caller's own inbox in `to`.
 
+- `artifact-list` gives only what was shown in a session in reach.
+- `get-task-dispatch` gives the boards of the sessions in reach, and the board
+  of the project of the caller's folder without `verify`, `preset` and `note`.
+- `set-task-dispatch` changes only the board of a session in reach. `project`,
+  `resume`, `quiet` and `cap` are refused. `pause` is allowed.
+
 This scopes what goes through a restricted connection. A process in a pane can
 still open a connection of its own with the tuios CLI and not restrict it; a
 harness's shell tool can do that. What the restriction bounds is the MCP

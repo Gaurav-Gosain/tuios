@@ -157,16 +157,28 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 		recs = append(recs, *r)
 	}
 	d.artifacts.mu.Unlock()
+	hold := func(own string, deny func(why string) *verbError) *verbError {
+		recs = slices.DeleteFunc(recs, func(r artifactRec) bool { return !d.artifactInScope(own, &r) })
+		if len(recs) > 0 {
+			return nil
+		}
+		sess := d.sessionHoldingWindow(p.Window)
+		if sess == nil {
+			return deny("the pane is gone, and it showed nothing in the pane's own session or its fan group")
+		}
+		if !d.sessionInScope(own, sess.Name()) {
+			return deny("the pane is in session " + echoName(sess.Name()) + ", which is not the pane's own session or in its fan group")
+		}
+		return nil
+	}
 	if pa != nil {
-		recs = slices.DeleteFunc(recs, func(r artifactRec) bool { return !d.artifactInScope(pa.session, &r) })
-		if len(recs) == 0 {
-			sess := d.sessionHoldingWindow(p.Window)
-			if sess == nil {
-				return nil, grantForbidden("artifact-list", pa, "the pane is gone, and it showed nothing in the pane's own session or its fan group")
-			}
-			if !d.sessionInScope(pa.session, sess.Name()) {
-				return nil, grantForbidden("artifact-list", pa, "the pane is in session "+echoName(sess.Name())+", which is not the pane's own session or in its fan group")
-			}
+		if verr := hold(pa.session, func(why string) *verbError { return grantForbidden("artifact-list", pa, why) }); verr != nil {
+			return nil, verr
+		}
+	}
+	if sc := d.heldToSession(cs); sc != nil && sc.window != p.Window {
+		if verr := hold(d.sessionNameByID(sc.sessionID), func(why string) *verbError { return scopeForbidden("artifact-list", why) }); verr != nil {
+			return nil, verr
 		}
 	}
 	list := make([]map[string]any, 0, len(recs))

@@ -70,7 +70,7 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	pa, reach := d.dispatchReach(cs)
+	views := d.dispatchViews(cs)
 	if p.Project == "" && p.Window != "" {
 		sess, verr := d.resolveVerbSession(cs, p.Session)
 		if verr != nil {
@@ -78,7 +78,9 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 		}
 		p.Project = FolderProject(sess.windowCwd(p.Window))
 		if proj, _ := projectParam("project", p.Project); proj != "" {
-			reach = append(reach, proj)
+			for i := range views {
+				views[i].projects = append(views[i].projects, proj)
+			}
 		}
 	}
 	board, _, verr := d.dispatchBoardParam(cs, p, false)
@@ -86,40 +88,54 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 		return nil, verr
 	}
 	st := d.dispatch.status(board, time.Now())
-	if pa != nil && st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
-		return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
+	for _, v := range views {
+		if st.Board != nil && st.Board.Project != "" && !slices.Contains(v.projects, st.Board.Project) {
+			return nil, v.deny("no pane in the pane's own session works in project " + echoName(st.Board.Project))
+		}
 	}
 	d.autoStatus(&st)
-	d.scopeDispatch(&st, pa, reach)
+	d.scopeDispatch(&st, views)
 	st.Type = "task_dispatch"
 	return st, nil
 }
 
-func (d *Daemon) dispatchReach(cs *connState) (*paneAuth, []string) {
-	pa := d.paneAuthority(cs)
-	if pa == nil || pa.grants.Has(GrantAdmin) {
-		return nil, nil
-	}
-	own := d.sessionHoldingWindow(pa.window)
-	if own == nil {
-		return pa, nil
-	}
-	proj, _ := projectParam("project", FolderProject(own.windowCwd(pa.window)))
-	if proj == "" {
-		return pa, nil
-	}
-	return pa, []string{proj}
+type dispatchView struct {
+	session  string
+	projects []string
+	deny     func(why string) *verbError
 }
 
-func (d *Daemon) scopeDispatch(st *DispatchStatus, pa *paneAuth, reach []string) {
-	if pa == nil {
+func (d *Daemon) dispatchViews(cs *connState) []dispatchView {
+	var views []dispatchView
+	add := func(window, session string, deny func(string) *verbError) {
+		v := dispatchView{session: session, deny: deny}
+		if own := d.sessionHoldingWindow(window); own != nil {
+			if proj, _ := projectParam("project", FolderProject(own.windowCwd(window))); proj != "" {
+				v.projects = []string{proj}
+			}
+		}
+		views = append(views, v)
+	}
+	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantAdmin) {
+		add(pa.window, pa.session, func(why string) *verbError { return grantForbidden("get-task-dispatch", pa, why) })
+	}
+	if own := d.heldToSession(cs); own != nil {
+		add(own.window, d.sessionNameByID(own.sessionID), func(why string) *verbError { return scopeForbidden("get-task-dispatch", why) })
+	}
+	return views
+}
+
+func (d *Daemon) scopeDispatch(st *DispatchStatus, views []dispatchView) {
+	if len(views) == 0 {
 		return
 	}
 	outside := func(row DispatchBoardRow) bool {
-		if row.Session != "" {
-			return !d.sessionInScope(pa.session, row.Session)
-		}
-		return !slices.Contains(reach, row.Project)
+		return slices.ContainsFunc(views, func(v dispatchView) bool {
+			if row.Session != "" {
+				return !d.sessionInScope(v.session, row.Session)
+			}
+			return !slices.Contains(v.projects, row.Project)
+		})
 	}
 	hide := func(row *DispatchBoardRow) {
 		if row.Session == "" {
@@ -180,6 +196,10 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	}
 	if p.Action != dispatchActionPause && caller.window != "" && !caller.admin {
 		return nil, verbErrCmd(ErrVerbForbidden, "set-task-dispatch "+p.Action+" is refused from a pane: only pause is open to every pane", "tuios task dispatch pause", "Nothing changed. The person changes a board's mode, quiet hours, and starts dispatch again, from the agents view or a shell outside the panes.")
+	}
+	if d.heldToSession(cs) != nil && p.Action != dispatchActionPause &&
+		(p.Project != "" || slices.Contains([]string{dispatchActionResume, dispatchActionQuiet, dispatchActionCap}, p.Action)) {
+		return nil, scopeForbidden("set-task-dispatch", "it changes more than the board of the connection's own session")
 	}
 	if p.Action == dispatchActionVerify && caller.window != "" {
 		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch verify is refused from every pane")
@@ -285,8 +305,7 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	go d.offerPull()
 	st := ds.status(board, time.Now())
 	d.autoStatus(&st)
-	pa, reach := d.dispatchReach(cs)
-	d.scopeDispatch(&st, pa, reach)
+	d.scopeDispatch(&st, d.dispatchViews(cs))
 	st.Type = "task_dispatch"
 	return st, nil
 }

@@ -110,6 +110,16 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 	return res, nil
 }
 
+func (d *Daemon) heldToSession(cs *connState) *connScope {
+	if cs == nil {
+		return nil
+	}
+	if sc := cs.scope.Load(); sc != nil && sc.own {
+		return sc
+	}
+	return nil
+}
+
 func scopeName(s *connScope) string {
 	if s.own {
 		return ScopeOwn
