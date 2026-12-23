@@ -2,17 +2,27 @@ package harness
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // WaitsOn is one [[screen.waits_on]] entry: a pattern whose first group is a
 // count, the region it reads, and what it counts in the singular.
+//
+// With Rows, the pattern finds a list and its first group is the lines of it.
+// Each line that Rows matches counts as one, or as the number in the first
+// group of Rows when that group matched, as in "5 more".
+//
+// An entry whose What an entry before it counted is not read, so a list can
+// stand in for a footer that a narrow pane cuts.
 type WaitsOn struct {
 	Region string `toml:"region"`
 	Regex  string `toml:"regex"`
+	Rows   string `toml:"rows"`
 	What   string `toml:"what"`
 
-	re *regexp.Regexp
+	re, rows *regexp.Regexp
 }
 
 const maxWaitsOn = 8
@@ -36,8 +46,48 @@ func checkWaitsOn(list []WaitsOn) error {
 			return errorf("waits_on %d: the pattern needs a group for the count, and what names the thing counted", i)
 		}
 		w.re = re
+		if w.Rows == "" {
+			continue
+		}
+		if w.rows, err = regexp.Compile(w.Rows); err != nil {
+			return errorf("waits_on %d: rows %q: %w", i, w.Rows, err)
+		}
+		if w.rows.NumSubexp() < 1 {
+			return errorf("waits_on %d: rows needs a group for the count a line can hold", i)
+		}
 	}
 	return nil
+}
+
+func (w *WaitsOn) count(lines []string) int {
+	if w.rows == nil {
+		for _, line := range lines {
+			if sub := w.re.FindStringSubmatch(line); len(sub) > 1 {
+				if n, err := strconv.Atoi(sub[1]); err == nil && n > 0 {
+					return n
+				}
+			}
+		}
+		return 0
+	}
+	sub := w.re.FindStringSubmatch(strings.Join(lines, "\n"))
+	if len(sub) < 2 {
+		return 0
+	}
+	total := 0
+	for line := range strings.Lines(sub[1]) {
+		row := w.rows.FindStringSubmatch(strings.TrimRight(line, "\n"))
+		switch {
+		case len(row) < 2:
+		case row[1] == "":
+			total++
+		default:
+			if n, err := strconv.Atoi(row[1]); err == nil && n > 0 {
+				total += n
+			}
+		}
+	}
+	return total
 }
 
 // WaitsOn is what the screen tail of harness id says the agent still waits
@@ -49,29 +99,25 @@ func (r *Registry) WaitsOn(id string, tail []string) string {
 		return ""
 	}
 	out := ""
-	for _, w := range m.Screen.WaitsOn {
-		if w.re == nil {
+	var counted []string
+	for i := range m.Screen.WaitsOn {
+		w := &m.Screen.WaitsOn[i]
+		if w.re == nil || slices.Contains(counted, w.What) {
 			continue
 		}
-		for _, line := range regionLines(tail, w.Region) {
-			sub := w.re.FindStringSubmatch(line)
-			if len(sub) < 2 {
-				continue
-			}
-			n, err := strconv.Atoi(sub[1])
-			if err != nil || n <= 0 {
-				continue
-			}
-			what := w.What
-			if n != 1 {
-				what += "s"
-			}
-			if out != "" {
-				out += ", "
-			}
-			out += strconv.Itoa(n) + " " + what
-			break
+		n := w.count(regionLines(tail, w.Region))
+		if n == 0 {
+			continue
 		}
+		counted = append(counted, w.What)
+		what := w.What
+		if n != 1 {
+			what += "s"
+		}
+		if out != "" {
+			out += ", "
+		}
+		out += strconv.Itoa(n) + " " + what
 	}
 	return out
 }

@@ -420,7 +420,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		case sidebarGroupWorking:
 			g = ckWorking
 		default:
-			if e.State != "limit_reached" && e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
+			if e.State != "limit_reached" && !e.waitsOnJob() && e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
 				g = ckSettled
 			}
 		}
@@ -456,7 +456,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			e = list[r.agent]
 		}
 		r.inline = false
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached")
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
 		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
 			r.lines = 1
 		}

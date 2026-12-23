@@ -711,6 +711,10 @@ type WindowSummary struct {
 	// reporting, whose AgentState here is unknown. Additive and omitted when
 	// empty. See WindowState.AgentReason.
 	AgentReason string `json:"agent_reason,omitempty"`
+	// AgentWaitsOn is what the agent of a pane at rest still runs, such as
+	// "1 background shell". Additive and omitted when empty. See
+	// WindowState.ShownWaitsOn.
+	AgentWaitsOn string `json:"agent_waits_on,omitempty"`
 	// AgentStateAt is when the pane entered AgentState (Unix nanoseconds).
 	// Additive and omitted when zero, so an older peer just reads no elapsed time.
 	AgentStateAt int64 `json:"agent_state_at,omitempty"`

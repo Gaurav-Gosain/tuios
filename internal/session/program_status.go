@@ -312,6 +312,9 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 		return s.releaseProgramStatusClaim(windowID, fromPane)
 	}
 	state, _ := programStatusAgentState(sum.State)
+	if state == AgentStateWorking && s.restsOverJob(windowID) {
+		return false
+	}
 	r := AgentReport{
 		State:    state,
 		Message:  ProgramStatusMessage(sum),

@@ -163,7 +163,7 @@ func (m *OS) remoteAgentEntries() []sidebarAgentEntry {
 					SessionID: s.Name, SessionLabel: firstNonEmptyStr(s.DisplayName, s.Name),
 					WindowID: a.ID, Title: a.Title, State: a.State, StateAt: a.StateAt,
 					Harness: a.Harness, Message: a.Message, AgentKind: a.Kind, Meta: a.Meta,
-					Subagents: a.Subagents, Settled: a.Settled, Quiet: a.Quiet, WindowIndex: -1, Foreign: true, Host: h.Name,
+					Subagents: a.Subagents, Settled: a.Settled, Quiet: a.Quiet, WaitsOn: a.WaitsOn, WindowIndex: -1, Foreign: true, Host: h.Name,
 				})
 			}
 		}
@@ -312,6 +312,9 @@ func (m *OS) InboxAgentsReply() tea.Cmd {
 		who = shortWindowLabel(e.WindowID)
 	}
 	ctx := sidebarStateWords(e.State)
+	if e.waitsOnJob() {
+		ctx = waitsOnJobWords
+	}
 	if e.StateAt > 0 {
 		ctx += " " + units.Waited(e.StateAt, time.Now())
 	}
@@ -347,7 +350,16 @@ func noColor(c color.Color) bool {
 	return ok
 }
 
+const waitsOnJobWords = "waits on a job"
+
+func (e sidebarAgentEntry) waitsOnJob() bool {
+	return e.WaitsOn != "" && (e.State == "idle" || e.State == "done")
+}
+
 func agentRowStateWords(e sidebarAgentEntry) string {
+	if e.waitsOnJob() {
+		return waitsOnJobWords
+	}
 	switch e.State {
 	case "needs_input":
 		switch e.AgentKind {

@@ -358,6 +358,9 @@ type Window struct {
 	// "silent" for a hooked pane that stopped reporting, whose AgentState is
 	// then unknown. Empty otherwise.
 	AgentReason string
+	// AgentWaitsOn is what the agent of a pane at rest still runs, such as
+	// "1 background shell". Empty otherwise.
+	AgentWaitsOn string
 	// AgentKind is what sort of block a needs_input state is ("approval",
 	// "question"), as the daemon recorded it, empty when the source did not
 	// say. The rail draws it as the row's need word.

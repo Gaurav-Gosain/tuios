@@ -305,11 +305,23 @@ source did not say.
 
 Both verbs report `waits_on` for a pane at rest (done or idle): what the agent
 still runs after its turn, read from its screen, such as `1 background shell`
-from Claude Code's footer (`1 shell, 1 monitor`). The state stays done; the
-note says the agent has not finished everything it started. A manifest names
-what it reads in `[[screen.waits_on]]` entries: a `region`, a `regex` whose
-first group is the count, and `what` it counts, in the singular. It is empty
+from Claude Code's footer (`1 shell, 1 monitor`) or `1 background task` from
+Antigravity's. The state stays done or idle; the note says the agent has not
+finished everything it started. The agents view then says `waits on a job`, and
+the table of `list-agents` says `idle (waits on 1 background task)`. It is empty
 in every other state.
+
+Antigravity reports `working` over OSC 7501 for as long as a background task
+runs. When its screen shows the empty prompt box over the task, the screen
+wins and the pane reads `idle`. That rest does not count as a finished turn. The
+`done` it reports after the task does.
+
+A manifest names what it reads in `[[screen.waits_on]]` entries: a `region`, a
+`regex` whose first group is the count, and `what` it counts, in the singular.
+With `rows`, the first group of `regex` is a list instead, and each line that
+`rows` matches counts as one, or as the number in the first group of `rows`, as
+in `5 more`. An entry is not read when an entry before it counted the same
+`what`. Only counts are taken from the screen, never words.
 
 A form Claude Code draws over its input box, such as "Teach auto mode about
 your environment?", reads `needs_input` from the screen: no hook reports it,

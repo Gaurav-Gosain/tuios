@@ -1750,6 +1750,7 @@ func startedByFromWire(ref *session.PaneRef) (sessionName, window string) {
 func copyAgentWire(w *terminal.Window, ws *session.WindowState) {
 	w.AgentMessage = ws.AgentMessage
 	w.AgentReason = ws.AgentReason
+	w.AgentWaitsOn = ws.ShownWaitsOn()
 	w.AgentKind = ws.AgentKind
 	w.AgentHarness = ws.AgentHarness
 	w.StartedBySession, w.StartedByWindow = startedByFromWire(ws.StartedBy)

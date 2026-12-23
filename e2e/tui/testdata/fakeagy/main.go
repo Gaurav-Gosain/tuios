@@ -1,19 +1,24 @@
 // Command fakeagy is a stand-in for Antigravity's CLI, built as bin/agy. It
 // draws the screens measured on 1.6.2: the prompt box at rest, the box with
 // text in it, a turn, a permission dialog, and a background job under the box.
+// As the real one does, it reports working for as long as a job runs.
 //
 // It reads its keys from the pane, as the real one does, and turns bracketed
 // paste on. Each prompt it takes is one JSON string in got-PANE beside its bin
 // folder, each key a dialog takes is "KEY x", and its arguments are in
-// args-PANE. The prompt /ask shows a dialog and /job starts or ends a job.
+// args-PANE. The prompt /ask shows a dialog, "/job COMMAND" starts a job, /job
+// ends it, and /long is a turn of six seconds.
 package main
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -31,7 +36,7 @@ type agent struct {
 	busy      bool
 	asks      int
 	dialog    bool
-	job       bool
+	job       string
 }
 
 func (a *agent) note(name string, v any) {
@@ -72,7 +77,10 @@ func (a *agent) draw() {
 	if a.last != "" {
 		line("> " + strings.ReplaceAll(a.last, "\n", "\r\n  "))
 	}
-	hint := "? for shortcuts"
+	hint, model := "? for shortcuts", ""
+	if a.job != "" {
+		model = "auto · Gemini Neon · high · 1 task(s) · /tasks"
+	}
 	if a.busy {
 		line("⢿ Generating...")
 		hint = "esc to cancel"
@@ -82,31 +90,56 @@ func (a *agent) draw() {
 	line(strings.Repeat("─", w-1))
 	line("> " + strings.ReplaceAll(a.draft, "\n", "\r\n  "))
 	line(strings.Repeat("─", w-1))
-	b.WriteString(hint)
-	if a.job {
-		b.WriteString("\r\n[21:34:10] python3 -m http.server 8000 running")
+	if a.job != "" {
+		job, room := []rune(a.job), max(w-26, 8)
+		if len(job) > room {
+			job = append(job[:room-3], []rune("...")...)
+		}
+		line("  ● [21:34:10] " + string(job) + " running")
+		line(strings.Repeat("─", w-1))
 	}
+	for _, cut := range []string{" · 1 task(s) · /tasks", "auto · Gemini Neon · high"} {
+		if len([]rune(hint+model)) < w-2 {
+			break
+		}
+		model = strings.TrimSuffix(model, cut)
+	}
+	gap := max(w-1-len([]rune(hint))-len([]rune(model)), 1)
+	b.WriteString(strings.TrimRight(hint+strings.Repeat(" ", gap)+model, " "))
 	fmt.Print(b.String())
+}
+
+func (a *agent) setJob(job string) {
+	a.job = job
+	state := "done"
+	if job != "" {
+		state = "working"
+	}
+	fmt.Print("\x1b]7501;state=" + state + ":app=antigravity\x1b\\")
 }
 
 func (a *agent) submit() {
 	text := a.draft
 	a.draft = ""
-	switch text {
-	case "":
+	turn := 700 * time.Millisecond
+	job, isJob := strings.CutPrefix(text, "/job")
+	switch {
+	case text == "":
 		return
-	case "/ask":
+	case text == "/ask":
 		a.asks++
 		a.dialog = true
 		return
-	case "/job":
-		a.job = !a.job
+	case isJob:
+		a.setJob(strings.TrimSpace(job))
+	case text == "/long":
+		turn = 6 * time.Second
 	default:
 		a.note("got", text)
 	}
 	a.last, a.busy = text, true
 	a.draw()
-	time.Sleep(700 * time.Millisecond)
+	time.Sleep(turn)
 	a.busy = false
 }
 
@@ -151,6 +184,16 @@ func main() {
 	defer func() { _ = term.Restore(int(os.Stdin.Fd()), old) }()
 	fmt.Print("\x1b[?2004h")
 	a.draw()
+	var mu sync.Mutex
+	resized := make(chan os.Signal, 1)
+	signal.Notify(resized, syscall.SIGWINCH)
+	go func() {
+		for range resized {
+			mu.Lock()
+			a.draw()
+			mu.Unlock()
+		}
+	}()
 	buf := make([]byte, 64<<10)
 	held := ""
 	for {
@@ -167,6 +210,8 @@ func main() {
 		}
 		in := held
 		held = ""
+		mu.Lock()
 		a.take(in)
+		mu.Unlock()
 	}
 }

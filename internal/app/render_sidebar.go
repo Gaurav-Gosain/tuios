@@ -324,6 +324,7 @@ type sidebarAgentEntry struct {
 	Message       string
 	AgentKind     string
 	Reason        string
+	WaitsOn       string
 	Meta          []sessiontree.MetaToken
 	Queued        int
 	DraftHeld     bool
@@ -2053,6 +2054,7 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 				Harness:      win.Harness,
 				Message:      win.Message,
 				Reason:       win.Reason,
+				WaitsOn:      win.WaitsOn,
 				AgentKind:    win.AgentKind,
 				Meta:         win.Meta,
 				Queued:       win.Queued,

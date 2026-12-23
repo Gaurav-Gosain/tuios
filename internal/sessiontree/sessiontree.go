@@ -90,6 +90,9 @@ type Node struct {
 	// Reason is why AgentState is not the state the agent gave: "silent"
 	// for a hooked pane that stopped reporting. Never rolled up.
 	Reason string
+	// WaitsOn is what the agent of a pane at rest still runs, such as
+	// "1 background shell". Never rolled up.
+	WaitsOn string
 	// AgentKind is what sort of block a needs_input pane is on: "approval",
 	// "question", or empty when the source did not say. Meaningless in any
 	// other state, and never rolled up.
@@ -271,6 +274,8 @@ type WindowInput struct {
 	// Reason is why AgentState is not the state the agent gave, empty when
 	// it is.
 	Reason string
+	// WaitsOn is what the agent of a pane at rest still runs, empty for none.
+	WaitsOn string
 	// AgentKind is what sort of block a needs_input pane is on ("approval",
 	// "question"), empty when the source did not say.
 	AgentKind string
@@ -442,6 +447,7 @@ func BuildSession(s SessionInput) Node {
 			Harness:       w.Harness,
 			Message:       w.Message,
 			Reason:        w.Reason,
+			WaitsOn:       w.WaitsOn,
 			AgentKind:     w.AgentKind,
 			Meta:          w.Meta,
 			Queued:        w.Queued,

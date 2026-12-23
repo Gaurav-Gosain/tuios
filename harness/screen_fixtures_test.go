@@ -14,6 +14,7 @@ type screenFixture struct {
 	want    string
 	box     string
 	screen  []string
+	waits   string
 }
 
 const fixtureSeparator = "\n=====\n"
@@ -67,6 +68,8 @@ func parseScreenFixture(t *testing.T, name, chunk string) screenFixture {
 			if fx.box != "empty" && fx.box != "draft" {
 				t.Errorf("%s: box must be empty or draft, not %q", name, fx.box)
 			}
+		case "waits":
+			fx.waits = strings.TrimSpace(val)
 		case "how":
 			if !strings.HasPrefix(strings.TrimSpace(val), "measured") && !strings.HasPrefix(strings.TrimSpace(val), "derived") {
 				t.Errorf("%s: how must start with measured or derived", name)
@@ -109,6 +112,20 @@ func TestScreenFixtures(t *testing.T) {
 			}
 			if got != fx.want {
 				t.Errorf("classified as %s (rule %d), want %s\ntail:\n%s", got, rule, fx.want, strings.Join(tail, "\n"))
+			}
+		})
+	}
+}
+
+// TestWaitsOnFixtures holds what every fixture says its agent still runs. A
+// fixture with no waits line must read as nothing.
+func TestWaitsOnFixtures(t *testing.T) {
+	r := testRegistry(t)
+	for _, fx := range loadScreenFixtures(t) {
+		t.Run(fx.file, func(t *testing.T) {
+			tail := fixtureTail(fx.screen, r.ScreenLines(fx.harness))
+			if got := r.WaitsOn(fx.harness, tail); got != fx.waits {
+				t.Errorf("waits on %q, want %q\ntail:\n%s", got, fx.waits, strings.Join(tail, "\n"))
 			}
 		})
 	}

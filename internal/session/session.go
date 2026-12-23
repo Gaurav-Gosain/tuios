@@ -237,7 +237,7 @@ type WindowState struct {
 	// AgentWaitsOn is what the pane's screen says its agent still runs after
 	// its turn, such as "1 background shell" (harness waits_on). It is read
 	// on each screen look and shown only beside done and idle; see
-	// agentWaitsOn.
+	// ShownWaitsOn.
 	AgentWaitsOn string `json:"agent_waits_on,omitempty"`
 	// AgentReason is why the state a reader is shown differs from AgentState,
 	// empty when it does not. The one value is AgentReasonSilent: a pane whose
@@ -3506,6 +3506,7 @@ func (s *Session) windowSummaries() []WindowSummary {
 			Title:         title,
 			AgentState:    string(w.ShownAgentState()),
 			AgentReason:   w.AgentReason,
+			AgentWaitsOn:  w.ShownWaitsOn(),
 			AgentStateAt:  w.AgentStateAt,
 			AgentHarness:  w.AgentHarness,
 			AgentMessage:  w.AgentMessage,

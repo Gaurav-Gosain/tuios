@@ -23555,3 +23555,24 @@ Run on 2026-12-23 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.
+
+## An agent that waits on its job
+
+`TestAnAgentAtRestWaitsOnItsJob` starts a job in a stand-in for Antigravity,
+which reports working for as long as the job runs, and reads the state in the
+list, in the agents view and in a narrow pane. The screens are held by
+`TestWaitsOnFixtures` in `harness`, from captures of the real 1.6.2.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The report of working wins | `overJob` is never true in `applyIdleVerdict` | "the agent waits on its job" | **caught** |
+| The rest counts as a finished turn | the check of `ShownWaitsOn` is cut from `noteAgentTurnsLocked` | "an agent that waits on its job counts as finished" | **caught** |
+| A client's push drops the note | `AgentWaitsOn` is not kept in the merge | "after a client came and went": no note, and `TestAClientPushCannotMoveWhatTheDaemonWrites` | **caught** |
+| The same report again ends the rest | the check of `restsOverJob` is cut | `TestARepeatedWorkingReportKeepsAnAgentThatWaitsOnItsJob`: working | **caught** |
+| "5 more" counts as one | `total++` is `total = 1` | `TestWaitsOnFixtures`: 6 in place of 7 | **caught** |
+| The footer and the list both count | the check of `counted` is cut | `TestWaitsOnFixtures`: the task is there twice | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAnAgentAtRestWaits' .`.

@@ -192,6 +192,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	if len(cw.AgentSubagentList) != 0 {
 		w.AgentSubagentList = cw.AgentSubagentList
 	}
+	w.AgentWaitsOn = cw.AgentWaitsOn
 	w.ProgramStatus, w.Grants = cw.ProgramStatus, cw.Grants
 	w.LeadAnswers = cw.LeadAnswers
 	w.ProgramResume = cw.ProgramResume

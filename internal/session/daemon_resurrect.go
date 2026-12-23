@@ -21,6 +21,7 @@ func clearLiveAgent(w *WindowState) {
 	w.AgentHarness = ""
 	w.AgentMeta = nil
 	w.AgentQueued = 0
+	w.AgentWaitsOn = ""
 	w.AgentDraftHeld = false
 	w.AgentSettled = false
 	w.AgentQuiet = false

@@ -76,8 +76,9 @@ esc to cancel                                         auto · Gemini Neon · low
                                                       auto · Gemini Neon · high
 =====
 # harness: antigravity
-# want: none
+# want: idle
 # box: empty
+# waits: 1 background task
 # how: measured on Antigravity CLI 1.6.2 in a detached tuios pane, with a background task after its turn.
 ---
 ● Running (sleep 200) (ctrl+o to expand)
@@ -92,6 +93,7 @@ esc to cancel                                         auto · Gemini Neon · low
 # harness: antigravity
 # want: none
 # box: draft
+# waits: 1 background task
 # how: derived from the background task capture, with text typed in the box.
 ---
 ──────────────────────────────────────────────────────────────────────────────
@@ -100,3 +102,65 @@ esc to cancel                                         auto · Gemini Neon · low
   ● [22:47:04] sleep 200 running
 ──────────────────────────────────────────────────────────────────────────────
                                 auto · Gemini Neon · high · 1 task(s) · /tasks
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# waits: 1 background task
+# how: measured on Antigravity CLI 1.6.2 in a pane 41 columns wide, where the footer has no count.
+---
+○ Running (ctrl+o to expand)
+  OK
+─────────────────────────────────────────
+>
+─────────────────────────────────────────
+  ● [03:26:09] sleep 200 running
+─────────────────────────────────────────
+? for shortcuts
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# waits: 7 background tasks
+# how: measured on Antigravity CLI 1.6.2 with seven background tasks, where the list shows two.
+---
+● Ran 5 commands (+3 · sleep 174 · sleep 175)
+● Running (sleep 176) (ctrl+o to expand)
+  OK
+────────────────────────────────────────────────
+>
+────────────────────────────────────────────────
+  ● [03:27:09] sleep 176 running
+  ● [03:27:09] sleep 175 running
+  ↓ 5 more
+────────────────────────────────────────────────
+? for shortcuts        auto · Gemini Neon · high
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# waits: 1 background task
+# how: derived. The command and the reply hold words that look like a count.
+---
+  ● [03:20:00] sleep 1 running
+  ↓ 8 more
+  auto · Gemini Neon · high · 9 task(s) · /tasks
+────────────────────────────────────────────────
+>
+────────────────────────────────────────────────
+  ● [03:27:09] echo · 9 task(s) · /tasks ↓ 8 more
+────────────────────────────────────────────────
+? for shortcuts        auto · Gemini Neon · high
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# how: derived. The reply lists tasks and nothing runs.
+---
+  ● [03:20:00] sleep 1 running
+  ↓ 8 more
+  auto · Gemini Neon · high · 9 task(s) · /tasks
+────────────────────────────────────────────────
+>
+────────────────────────────────────────────────
+? for shortcuts        auto · Gemini Neon · high

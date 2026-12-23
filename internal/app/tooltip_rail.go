@@ -170,7 +170,11 @@ func sidebarTooltipAgentLabel(e sidebarAgentEntry) string {
 	if h := sidebarHarnessLabel(e.Harness); h != "" && !strings.EqualFold(h, bare) {
 		label += sep + h
 	}
-	label += sep + sidebarStateWords(e.State)
+	if e.waitsOnJob() {
+		label += sep + waitsOnJobWords
+	} else {
+		label += sep + sidebarStateWords(e.State)
+	}
 	if age := agentElapsed(e.State, e.StateAt, time.Now()); age != "" {
 		label += " " + age
 	}

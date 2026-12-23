@@ -113,6 +113,7 @@ type FederationAgent struct {
 	Subagents int                     `json:"subagents"`
 	Settled   bool                    `json:"settled"`
 	Quiet     bool                    `json:"quiet"`
+	WaitsOn   string                  `json:"waits_on"`
 }
 
 // FederationHostsMsg carries a fresh snapshot back to the Update goroutine.

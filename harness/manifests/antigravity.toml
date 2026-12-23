@@ -208,6 +208,41 @@ message  = "Waits at its prompt."
 region   = "bottom_non_empty_lines(5)"
 regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n\? for shortcuts\b']
 
+# The same rest with background tasks: a section between the box and the hint
+# row, one line for each task.
+#
+#   ──────────────────
+#   >
+#   ──────────────────
+#     ● [22:47:04] sleep 200 running
+#   ──────────────────
+#   ? for shortcuts      auto · Gemini Neon · high · 1 task(s) · /tasks
+[[screen.rule]]
+state    = "idle"
+priority = 50
+message  = "Waits at its prompt."
+region   = "bottom_non_empty_lines(12)"
+regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n(?:[ ]+\S[^\n]*\n)+─{3,}\n\? for shortcuts\b']
+
+# The footer counts the background tasks. In a narrow pane it does not, so the
+# rows under the box are counted. That list shows two or three rows and says how
+# many more there are. A row holds the command, so only its start is read.
+# Measured on 1.6.2.
+#
+#     ● [03:27:09] sleep 176 running
+#     ● [03:27:09] sleep 175 running
+#     ↓ 5 more
+[[screen.waits_on]]
+region = "bottom_non_empty_lines(1)"
+regex  = '·\s+(\d+)\s+task\(s\)\s+·\s+/tasks\s*$'
+what   = "background task"
+
+[[screen.waits_on]]
+region = "bottom_non_empty_lines(12)"
+regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*)?\z'
+rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] |[↑↓] (\d+) more\s*$)'
+what   = "background task"
+
 # Background tasks are a section of their own under the box, so the last two
 # borders do not hold the box and the pattern takes the section too. The mode
 # hint fills an empty box before the first turn. It is grey, not faint, so the

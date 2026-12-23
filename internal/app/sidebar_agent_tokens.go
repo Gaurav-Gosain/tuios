@@ -46,6 +46,9 @@ func (m *OS) sidebarAgentTokenValue(name string, e sidebarAgentEntry, variant in
 	case "state":
 		state, seen, _ := m.donePresentation(&e, now)
 		tk.Text = sidebarStateWords(displayState(state, seen, e.Subagents))
+		if e.waitsOnJob() {
+			tk.Text = waitsOnJobWords
+		}
 	case "progress":
 		if sum, ok := programSummary(e.Program); ok {
 			if tk.Text = programProgressText(sum); tk.Text != "" {
@@ -236,6 +239,9 @@ func sidebarQuietMark(avail, nameW int, sep string) string {
 func (m *OS) sidebarAgentNeedText(e sidebarAgentEntry, variant int, now time.Time) string {
 	if e.Reason == session.AgentReasonSilent {
 		return silentNote(e.StateAt, now)
+	}
+	if e.waitsOnJob() {
+		return "Waits on " + printableTitle(e.WaitsOn)
 	}
 	state, seen, _ := m.donePresentation(&e, now)
 	word, _ := sidebarAgentNeed(state, seen, e.AgentKind, e.Message)

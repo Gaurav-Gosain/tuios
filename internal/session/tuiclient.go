@@ -2777,7 +2777,7 @@ func windowSummariesAgree(a, b WindowSummary) bool {
 	return a.ID == b.ID && a.Title == b.Title &&
 		a.AgentState == b.AgentState && a.AgentStateAt == b.AgentStateAt &&
 		a.AgentHarness == b.AgentHarness && a.AgentMessage == b.AgentMessage &&
-		a.AgentKind == b.AgentKind && a.AgentReason == b.AgentReason &&
+		a.AgentKind == b.AgentKind && a.AgentReason == b.AgentReason && a.AgentWaitsOn == b.AgentWaitsOn &&
 		a.CompletionSeq == b.CompletionSeq &&
 		slices.Equal(a.AgentMeta, b.AgentMeta) &&
 		a.AgentQueued == b.AgentQueued && a.DraftHeld == b.DraftHeld && a.AgentSettled == b.AgentSettled && a.AgentQuiet == b.AgentQuiet && a.Subagents == b.Subagents &&

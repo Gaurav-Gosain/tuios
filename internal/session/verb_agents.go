@@ -212,7 +212,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"seen":             seen[w.ID],
 			"ready":            !ended && d.agentReady(w, agentRestStates),
 			"blocked_by":       agentBlockedBy(w),
-			"waits_on":         agentWaitsOn(w),
+			"waits_on":         w.ShownWaitsOn(),
 			"needs_you":        w.AgentState.NeedsYou(),
 			"confidence":       claim.identity.confidence(),
 			"identity":         string(claim.identity),

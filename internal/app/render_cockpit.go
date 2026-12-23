@@ -1473,6 +1473,12 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 	if e.DraftHeld {
 		return ckDraftVerb, session.DraftHeldSummary, pal.Attention, right
 	}
+	if e.waitsOnJob() && r.inline {
+		return "", capitalize(waitsOnJobWords), ink, right
+	}
+	if e.waitsOnJob() {
+		return "", "Waits on " + printableTitle(e.WaitsOn), ink, right
+	}
 	wt := m.ckWorktreeOf(e)
 	br := m.ckBranch(e)
 	if pr := ckPRSegs(l, e.PR, wt.failed); pr != nil {
@@ -1680,7 +1686,7 @@ func (m *OS) ckHasLine2(r ckRow, e sidebarAgentEntry) bool {
 		return true
 	case e.State == "working":
 		return ckMeta(e, "now") != "" || e.Message != "" || e.Subagents > 0
-	case sidebarAttention(e.State), e.DraftHeld:
+	case sidebarAttention(e.State), e.DraftHeld, e.waitsOnJob():
 		return true
 	}
 	return m.ckBranch(e) != "" || e.PR != "" || e.Message != "" || (r.hasItem && r.item.Summary != "")
@@ -2221,14 +2227,18 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	if r.agent >= 0 && e.Quiet {
 		harness = strings.TrimPrefix(harness+sepWord()+"quiet", sepWord())
 	}
-	hx := c.text(x, y, right, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
+	pill := m.drawStatePill(c, l, r, e, right, y)
+	facts := right
+	if pill < right {
+		facts = pill - 2
+	}
+	hx := c.text(x, y, facts, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
 	if harness != "" {
-		hx = c.text(hx, y, right, ckSeg{t: "   " + harness, fg: pal.FgDim})
+		hx = c.text(hx, y, facts, ckSeg{t: ansi.Truncate("   "+harness, max(facts-hx, 0), "…"), fg: pal.FgDim})
 	}
 	if model := ckMeta(e, "model"); model != "" {
-		hx = c.text(hx, y, right, ckSeg{t: " · " + model, fg: pal.FgMute})
+		hx = c.text(hx, y, facts, ckSeg{t: " · " + model, fg: pal.FgMute})
 	}
-	pill := m.drawStatePill(c, l, r, e, right, y)
 	m.drawSettleButton(c, l, r, hx, pill, y, top)
 	var groups [][]ckSeg
 	wt := m.ckWorktreeOf(e)
@@ -2540,6 +2550,8 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 		words, bg = "needs you", l.attnTint
 	case e.State == "working":
 		bg = l.busyTint
+	case e.waitsOnJob():
+		words = waitsOnJobWords
 	case e.State == "done" && !e.DoneSeen:
 		words, bg = "ready for review", l.okTint
 	case e.State == "errored":

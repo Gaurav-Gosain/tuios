@@ -90,7 +90,7 @@ func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal chro
 	var right string
 	switch r.kind {
 	case gotoAgent:
-		words := agentRowStateWords(sidebarAgentEntry{State: r.state, AgentKind: r.agentKind})
+		words := agentRowStateWords(sidebarAgentEntry{State: r.state, AgentKind: r.agentKind, WaitsOn: r.waitsOn})
 		if r.message != "" {
 			words += ": " + printableTitle(r.message)
 		}

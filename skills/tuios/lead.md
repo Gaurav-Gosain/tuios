@@ -167,9 +167,10 @@ tuios peek-prompt -s crew-api -w api-docs
 A form Claude Code draws over its input box with no hook, such as "Teach
 auto mode about your environment?", reads `needs_input` with the form's
 question as its message, so `needs:you` finds it. A worker that rests but
-still runs a background shell reads `done` or `idle` with `waits_on` (`1
-background shell`) in `list-agents --json` and `get-agent-state --json`: it
-has not finished everything it started. A form another harness draws can
+still runs a background job reads `done` or `idle` with `waits_on` (`1
+background shell`) in `list-agents --json` and `get-agent-state --json`, and
+`idle (waits on 1 background task)` in the table: it has not finished
+everything it started. Leave it alone. It goes on when the job ends. A form another harness draws can
 still show under `done` or `idle`. When a worker is quiet too long, look:
 
 ```sh

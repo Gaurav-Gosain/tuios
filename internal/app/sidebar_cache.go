@@ -457,6 +457,9 @@ func (m *OS) sidebarSignature() uint64 {
 				mixS(t.Value)
 			}
 		}
+		if w.AgentWaitsOn != "" {
+			mixS(w.AgentWaitsOn)
+		}
 		if w.AgentQueued > 0 {
 			mixI(w.AgentQueued)
 		}

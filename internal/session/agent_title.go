@@ -139,7 +139,8 @@ func (s *Session) applyIdleVerdict(winID, ptyID string, reg *harness.Registry, v
 		s.idle.cancel(winID)
 		return false
 	}
-	if held && claim.source.Rank() > v.source.Rank() && !s.eventClaimWrittenOver(winID, claim, wrote) {
+	overJob := held && screenIdle && s.programSaysOnlyJob(winID, claim)
+	if held && claim.source.Rank() > v.source.Rank() && !overJob && !s.eventClaimWrittenOver(winID, claim, wrote) {
 		s.idle.cancel(winID)
 		return false
 	}
@@ -165,6 +166,7 @@ func (s *Session) applyIdleVerdict(winID, ptyID string, reg *harness.Registry, v
 		Harness:     hid,
 		paneWroteAt: wrote,
 		promptGone:  hookPrompt,
+		overJob:     overJob,
 	})
 	return true
 }

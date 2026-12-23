@@ -73,6 +73,7 @@ type agentRow struct {
 	State      string        `json:"state"`
 	LastState  string        `json:"last_state"`
 	Reason     string        `json:"reason"`
+	WaitsOn    string        `json:"waits_on"`
 	LastHeard  int64         `json:"last_heard_at"`
 	Message    string        `json:"message"`
 	Source     string        `json:"source"`
@@ -192,6 +193,9 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 		state := a.State
 		if a.Reason == "silent" && a.LastState == "working" {
 			state = "working (silent " + silentFor(a.LastHeard) + ")"
+		}
+		if a.WaitsOn != "" {
+			state += " (waits on " + plainLine(a.WaitsOn) + ")"
 		}
 		if a.BlockedBy != "" {
 			state += " (" + plainLine(a.BlockedBy) + ")"

@@ -156,6 +156,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			str(t.Value)
 		}
 		num(w.AgentQueued)
+		str(w.AgentWaitsOn)
 		if w.AgentDraftHeld {
 			num(1)
 		} else {

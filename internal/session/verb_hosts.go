@@ -77,6 +77,7 @@ type remoteAgentPane struct {
 	Meta      []AgentMetaToken `json:"meta,omitempty"`
 	Subagents int              `json:"subagents,omitempty"`
 	Settled   bool             `json:"settled,omitempty"`
+	WaitsOn   string           `json:"waits_on,omitempty"`
 }
 
 const (
@@ -118,7 +119,7 @@ func agentPanes(windows []WindowSummary) []remoteAgentPane {
 		}
 		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt,
 			Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
-			Settled: w.AgentSettled}
+			Settled: w.AgentSettled, WaitsOn: clip(w.AgentWaitsOn)}
 		for _, t := range w.AgentMeta {
 			if len(p.Meta) == remoteAgentMetaMax {
 				break

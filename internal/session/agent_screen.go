@@ -181,10 +181,31 @@ func (s *Session) noteAgentWaitsOn(windowID, waits string) {
 	})
 }
 
-func agentWaitsOn(w WindowState) string {
+// ShownWaitsOn is what the agent of a pane at rest still runs, such as
+// "1 background shell", and "" in every state but done and idle.
+func (w WindowState) ShownWaitsOn() string {
 	switch w.ShownAgentState() {
 	case AgentStateDone, AgentStateIdle:
 		return w.AgentWaitsOn
 	}
 	return ""
+}
+
+func programSaysOnlyJob(claim agentClaim, w *WindowState) bool {
+	return claim.source == AgentSourceProgram && w.AgentState == AgentStateWorking && w.AgentWaitsOn != ""
+}
+
+func (s *Session) programSaysOnlyJob(windowID string, claim agentClaim) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	w, ok := findWindowState(s.state, windowID)
+	return ok && programSaysOnlyJob(claim, &w)
+}
+
+func (s *Session) restsOverJob(windowID string) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	claim, held := s.agentClaims[windowID]
+	w, ok := findWindowState(s.state, windowID)
+	return held && ok && claim.source == AgentSourceScreen && w.AgentState == AgentStateIdle && w.AgentWaitsOn != ""
 }

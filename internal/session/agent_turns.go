@@ -47,7 +47,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			if turn.workEnd > 0 {
 				end = turn.workEnd
 			}
-			if w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn) {
+			if w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn) && w.ShownWaitsOn() == "" {
 				w.CompletionSeq++
 			}
 			s.timeMarkSoon(w.PTYID, vt.MarkerAgentDone, now)

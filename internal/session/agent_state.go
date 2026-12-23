@@ -98,6 +98,7 @@ type AgentReport struct {
 	paneWroteAt int64
 	event       bool
 	promptGone  bool
+	overJob     bool
 }
 
 // SetDaemonWindowAgentState records an explicit report on the window matching
@@ -310,7 +311,7 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			return errAgentClaimHeld
 		}
 		override := false
-		if held && r.Source.Rank() < claim.source.Rank() && !eventClaimStale(claim, w, r) {
+		if held && r.Source.Rank() < claim.source.Rank() && !eventClaimStale(claim, w, r) && !(r.overJob && programSaysOnlyJob(claim, w)) {
 			if !blockerOverridesClaim(w, r, claim, time.Now()) {
 				effective = w.AgentState
 				if screenNamesPrompt(claim, w, r) {
