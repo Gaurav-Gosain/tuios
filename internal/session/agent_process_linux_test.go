@@ -5,6 +5,9 @@ package session
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,8 +61,71 @@ func TestCommandOfDirectAgent(t *testing.T) {
 	s := makeSessionWithWindow(t, d, "direct")
 	w := s.GetState().Windows[0]
 	p := s.GetPTY(w.PTYID)
-	runInPane(t, d, s, w.ID, "exec -a claude bash -c 'sleep 600 & wait'")
+	runInPane(t, d, s, w.ID, "exec bash -c \"exec -a claude bash -c 'sleep 600 & wait'\"")
 	eventually(t, "direct agent has a running command", 5*time.Second, func() bool {
 		return runningCommand(p, readHarnessProc(p.ShellPID()), "sleep 600")
 	})
+}
+
+// TestAnAgentReportsThroughACommand: the shell of an agent may report for its
+// pane, an agent that runs inside it may not, and a program that Node started
+// is the same agent as its launcher.
+func TestAnAgentReportsThroughACommand(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip(err)
+	}
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	dir := t.TempDir()
+	put := func(name, text string) string {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	pid := func(name string) int {
+		t.Helper()
+		n := 0
+		eventually(t, name+" runs", 10*time.Second, func() bool {
+			b, _ := os.ReadFile(filepath.Join(dir, name))
+			n, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+			return n > 1
+		})
+		return n
+	}
+	tool := func(name string) string {
+		return put(name+".sh", "echo $$ > "+filepath.Join(dir, name)+"\nsleep 600\n:\n")
+	}
+	nested := put("nested.sh", "bash "+tool("nestedtool")+"\n:\n")
+	agent := put("agent.sh", "bash "+tool("tool")+" &\n(exec -a codex bash "+nested+") &\nwait\n")
+
+	s := makeSessionWithWindow(t, d, "command")
+	w := s.GetState().Windows[0].ID
+	runInPane(t, d, s, w, "exec bash -c 'exec -a claude bash "+agent+"'")
+	own, inner := pid("tool"), pid("nestedtool")
+	if d.harnessOutsidePane(&connState{peerPID: own}, s, w, 0) {
+		t.Error("a command of the agent could not report for its pane")
+	}
+	if !d.harnessOutsidePane(&connState{peerPID: inner}, s, w, 0) {
+		t.Error("a command of a nested agent reported for the pane")
+	}
+
+	image, err := os.ReadFile(bash)
+	if err != nil {
+		t.Skip(err)
+	}
+	node := put("node", string(image))
+	codex := put("real.sh", "echo $$ > "+filepath.Join(dir, "codex")+"\nsleep 600\n:\n")
+	launcher := put("node_modules/@openai/codex/bin/codex.js", "(exec -a codex bash "+codex+") &\nwait\n")
+	s = makeSessionWithWindow(t, d, "launcher")
+	w = s.GetState().Windows[0].ID
+	runInPane(t, d, s, w, "exec "+node+" "+launcher)
+	real := pid("codex")
+	if d.harnessOutsidePane(&connState{peerPID: real}, s, w, real) {
+		t.Error("the first hook of a Codex that Node started was refused")
+	}
 }
