@@ -71,9 +71,9 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/harness v0.0.0-20261223072108-ac8bdbbe0fe9 // indirect
+	tuios.dev/harness v0.0.0-20261223124445-0041a8868fd7 // indirect
 	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17 // indirect
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect

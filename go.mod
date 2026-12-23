@@ -50,9 +50,9 @@ require (
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
 	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
+	tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
-	tuios.dev/harness v0.0.0-20261223072108-ac8bdbbe0fe9
+	tuios.dev/harness v0.0.0-20261223124445-0041a8868fd7
 	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17
 	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
