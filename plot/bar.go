@@ -277,6 +277,7 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		gap = max(1, step/4)
 	}
 	colW := min(max(1, step-gap), 8)
+	spread := withLabels && gap > 0 && n > 1
 	markOf := map[Role]string{}
 	for _, r := range roles {
 		if _, ok := markOf[r]; !ok && r != None {
@@ -285,6 +286,9 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 	}
 	for i, v := range vals {
 		x := i * step
+		if spread {
+			x = i * (g.W - colW) / (n - 1)
+		}
 		if x >= g.W {
 			break
 		}
