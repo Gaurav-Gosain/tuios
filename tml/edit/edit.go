@@ -1,0 +1,517 @@
+// Package edit changes a TML document in place. Each operation rewrites only
+// the bytes it must, so comments, blank lines and attribute order stay as the
+// author wrote them. Every operation leaves a valid document or changes
+// nothing, and Undo restores the exact earlier text.
+package edit
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"tuios.dev/tml"
+)
+
+// The reasons an operation is refused. The document is unchanged.
+var (
+	ErrNoPart = errors.New("there is no part at this place")
+	ErrInside = errors.New("a part cannot move into itself")
+	ErrRoot   = errors.New("the root cannot be moved or removed")
+	ErrJSON   = errors.New("the document is JSON; convert it to TML text first")
+)
+
+// Doc is a TML text document under edit. It is not safe for concurrent use.
+type Doc struct {
+	src        []byte
+	root       *tml.Node
+	undo, redo []change
+}
+
+type change struct {
+	off      int
+	old, new []byte
+}
+
+type splice struct {
+	from, to int
+	text     []byte
+}
+
+// Open parses src, which must be a valid document in TML text.
+func Open(src []byte) (*Doc, error) {
+	if tml.IsJSON(src) {
+		return nil, ErrJSON
+	}
+	root, err := check(src)
+	if err != nil {
+		return nil, err
+	}
+	return &Doc{src: bytes.Clone(src), root: root}, nil
+}
+
+// Source returns a copy of the text.
+func (d *Doc) Source() []byte { return bytes.Clone(d.src) }
+
+// Root returns the parsed tree. The caller must not change it. An operation
+// replaces it.
+func (d *Doc) Root() *tml.Node { return d.root }
+
+// CanUndo reports whether Undo has a change to take back.
+func (d *Doc) CanUndo() bool { return len(d.undo) > 0 }
+
+// CanRedo reports whether Redo has a change to bring back.
+func (d *Doc) CanRedo() bool { return len(d.redo) > 0 }
+
+// Undo takes back the last operation. It reports whether there was one.
+func (d *Doc) Undo() bool { return d.step(&d.undo, &d.redo) }
+
+// Redo brings back the last operation that Undo took back.
+func (d *Doc) Redo() bool { return d.step(&d.redo, &d.undo) }
+
+func (d *Doc) step(from, to *[]change) bool {
+	if len(*from) == 0 {
+		return false
+	}
+	c := (*from)[len(*from)-1]
+	src := slices.Concat(d.src[:c.off], c.old, d.src[c.off+len(c.new):])
+	root, err := check(src)
+	if err != nil {
+		return false
+	}
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, change{off: c.off, old: c.new, new: c.old})
+	d.src, d.root = src, root
+	return true
+}
+
+// Insert adds one part, written as TML text, as child index of parent. An
+// index past the end adds it last. It returns the pointer of the new part.
+func (d *Doc) Insert(parent string, index int, part string) (string, error) {
+	p, err := d.part(parent)
+	if err != nil {
+		return "", err
+	}
+	text := []byte(strings.TrimSpace(part))
+	n, err := tml.ParseXML(text, nil)
+	if err != nil {
+		return "", err
+	}
+	s, at := d.place(p, index, text, n.Pos.Offset, "", hasLiteralLines(n))
+	return d.applyAt(at, s)
+}
+
+// Remove deletes a part, with the comment directly above it.
+func (d *Doc) Remove(pointer string) error {
+	if pointer == "" {
+		return ErrRoot
+	}
+	n, err := d.part(pointer)
+	if err != nil {
+		return err
+	}
+	return d.apply(d.cut(n))
+}
+
+// Move puts a part at child index of parent, with the comment directly above
+// it. parent and index name places in the document before the move. It returns
+// the new pointer of the part.
+func (d *Doc) Move(pointer, parent string, index int) (string, error) {
+	if pointer == "" {
+		return "", ErrRoot
+	}
+	if parent == pointer || strings.HasPrefix(parent, pointer+"/") {
+		return "", ErrInside
+	}
+	n, err := d.part(pointer)
+	if err != nil {
+		return "", err
+	}
+	p, err := d.part(parent)
+	if err != nil {
+		return "", err
+	}
+	index = min(max(index, 0), len(p.Children))
+	if i := slices.Index(p.Children, n); i >= 0 && (index == i || index == i+1) {
+		return pointer, nil
+	}
+	out := d.cut(n)
+	lead := d.lead(n.Pos.Offset)
+	in, at := d.place(p, index, d.src[lead:d.end(n)], n.Pos.Offset-lead, d.indent(lead), hasLiteralLines(n))
+	if out.from < in.from {
+		at -= out.to - out.from
+	}
+	return d.applyAt(at, in, out)
+}
+
+// Duplicate adds a copy of a part after it. The copy has no id, because an id
+// names one part. It returns the pointer of the copy.
+func (d *Doc) Duplicate(pointer string) (string, error) {
+	if pointer == "" {
+		return "", ErrRoot
+	}
+	n, err := d.part(pointer)
+	if err != nil {
+		return "", err
+	}
+	cut := strings.LastIndex(pointer, "/children/")
+	i, err := strconv.Atoi(pointer[cut+len("/children/"):])
+	if err != nil {
+		return "", ErrNoPart
+	}
+	p, err := d.part(pointer[:cut])
+	if err != nil {
+		return "", err
+	}
+	var ids []splice
+	n.Walk(func(c *tml.Node, _ string) bool {
+		for _, a := range c.Attrs {
+			if a.Name == "id" && d.isTag(c) {
+				from, to := d.attr(a)
+				ids = append(ids, splice{from: from - n.Pos.Offset, to: to - n.Pos.Offset})
+			}
+		}
+		return true
+	})
+	text := join(d.src[n.Pos.Offset:d.end(n)], ids)
+	s, at := d.place(p, i+1, text, 0, d.indent(n.Pos.Offset), hasLiteralLines(n))
+	return d.applyAt(at, s)
+}
+
+// Wrap puts a part inside a new part of type box, such as row or card. It
+// returns the pointer of the new outer part, which is the old pointer.
+func (d *Doc) Wrap(pointer, box string) (string, error) {
+	if pointer == "" {
+		return "", ErrRoot
+	}
+	n, err := d.part(pointer)
+	if err != nil {
+		return "", err
+	}
+	from, to := n.Pos.Offset, d.end(n)
+	open, end := "<"+box+">", "</"+box+">"
+	text := slices.Concat([]byte(open), d.src[from:to], []byte(end))
+	if in := d.indent(from); d.ownLine(from) {
+		body := reindent(d.src[from:to], in, in+"  ", hasLiteralLines(n))
+		text = slices.Concat([]byte(open+"\n"+in+"  "), body, []byte("\n"+in+end))
+	}
+	return d.applyAt(from, splice{from, to, text})
+}
+
+// Set gives an attribute a value, in the text form of TML.
+func (d *Doc) Set(pointer, name, value string) error {
+	n, err := d.part(pointer)
+	if err != nil {
+		return err
+	}
+	text := name + `="` + escape(value) + `"`
+	for _, a := range n.Attrs {
+		if a.Name == name && d.isAttr(a) {
+			from, to := d.attr(a)
+			for isSpace(d.src[from]) {
+				from++
+			}
+			return d.apply(splice{from, to, []byte(text)})
+		}
+	}
+	at := n.Pos.Offset + 1 + len(n.Type)
+	for _, a := range n.Attrs {
+		if d.isAttr(a) {
+			_, to := d.attr(a)
+			at = max(at, to)
+		}
+	}
+	return d.apply(splice{at, at, []byte(" " + text)})
+}
+
+// Unset removes an attribute. An attribute that is not there is no error.
+func (d *Doc) Unset(pointer, name string) error {
+	n, err := d.part(pointer)
+	if err != nil {
+		return err
+	}
+	for _, a := range n.Attrs {
+		if a.Name == name && d.isAttr(a) {
+			from, to := d.attr(a)
+			return d.apply(splice{from: from, to: to})
+		}
+	}
+	return nil
+}
+
+// SetText replaces everything inside a part with plain text.
+func (d *Doc) SetText(pointer, text string) error {
+	n, err := d.part(pointer)
+	if err != nil {
+		return err
+	}
+	open, inner := d.inner(n)
+	if open {
+		return d.apply(splice{inner.from, inner.to, []byte(escape(text))})
+	}
+	return d.apply(splice{inner.from, inner.to, []byte(">" + escape(text) + "</" + n.Type + ">")})
+}
+
+func check(src []byte) (*tml.Node, error) {
+	root, _, err := tml.Check(src, nil)
+	return root, err
+}
+
+func (d *Doc) part(pointer string) (*tml.Node, error) {
+	n := d.root.At(pointer)
+	if n == nil || !d.isTag(n) {
+		return nil, fmt.Errorf("%w: %q", ErrNoPart, pointer)
+	}
+	return n, nil
+}
+
+func (d *Doc) isTag(n *tml.Node) bool {
+	return !n.IsText() && bytes.HasPrefix(d.src[n.Pos.Offset:], []byte("<"+n.Type))
+}
+
+func (d *Doc) isAttr(a tml.Attr) bool {
+	return bytes.HasPrefix(d.src[a.Pos.Offset:], []byte(a.Name))
+}
+
+func (d *Doc) apply(edits ...splice) error {
+	src := join(d.src, edits)
+	if bytes.Equal(src, d.src) {
+		return nil
+	}
+	root, err := check(src)
+	if err != nil {
+		return err
+	}
+	a, b := 0, 0
+	for a < len(src) && a < len(d.src) && src[a] == d.src[a] {
+		a++
+	}
+	for b < len(src)-a && b < len(d.src)-a && src[len(src)-1-b] == d.src[len(d.src)-1-b] {
+		b++
+	}
+	d.undo = append(d.undo, change{a, bytes.Clone(d.src[a : len(d.src)-b]), bytes.Clone(src[a : len(src)-b])})
+	d.redo = nil
+	d.src, d.root = src, root
+	return nil
+}
+
+func (d *Doc) applyAt(at int, edits ...splice) (string, error) {
+	if err := d.apply(edits...); err != nil {
+		return "", err
+	}
+	ptr, ok := "", false
+	d.root.Walk(func(n *tml.Node, p string) bool {
+		if !ok && n.Pos.Offset == at && d.isTag(n) {
+			ptr, ok = p, true
+		}
+		return !ok
+	})
+	if !ok {
+		return "", ErrNoPart
+	}
+	return ptr, nil
+}
+
+func join(src []byte, edits []splice) []byte {
+	edits = slices.Clone(edits)
+	slices.SortStableFunc(edits, func(a, b splice) int { return a.from - b.from })
+	var out []byte
+	at := 0
+	for _, e := range edits {
+		out = append(append(out, src[at:e.from]...), e.text...)
+		at = e.to
+	}
+	return append(out, src[at:]...)
+}
+
+func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, literal bool) (splice, int) {
+	put := func(at int, before, indent, after string) (splice, int) {
+		body := reindent(text, from, indent, literal)
+		off := at + len(before) + len(reindent(text[:tag+1], from, indent, literal)) - 1
+		return splice{at, at, slices.Concat([]byte(before), body, []byte(after))}, off
+	}
+	index = min(max(index, 0), len(p.Children))
+	if index > 0 && d.isTag(p.Children[index-1]) {
+		c := p.Children[index-1]
+		if at := d.end(c); d.ownLine(c.Pos.Offset) {
+			in := d.indent(c.Pos.Offset)
+			return put(at, "\n"+in, in, "")
+		} else {
+			return put(at, "", "", "")
+		}
+	}
+	if index < len(p.Children) {
+		at := p.Children[index].Pos.Offset
+		if d.isTag(p.Children[index]) {
+			at = d.lead(at)
+		}
+		if d.ownLine(at) {
+			in := d.indent(at)
+			return put(at, "", in, "\n"+in)
+		}
+		return put(at, "", "", "")
+	}
+	open, inner := d.inner(p)
+	in := d.indent(p.Pos.Offset)
+	if !open {
+		s, off := put(inner.from, ">\n"+in+"  ", in+"  ", "\n"+in+"</"+p.Type+">")
+		s.to = inner.to
+		return s, off
+	}
+	at := inner.to
+	for at > inner.from && isSpace(d.src[at-1]) {
+		at--
+	}
+	after := ""
+	if !bytes.Contains(d.src[at:inner.to], []byte("\n")) {
+		after = "\n" + in
+	}
+	return put(at, "\n"+in+"  ", in+"  ", after)
+}
+
+func (d *Doc) cut(n *tml.Node) splice {
+	from, to := d.lead(n.Pos.Offset), d.end(n)
+	line := to
+	for line < len(d.src) && (d.src[line] == ' ' || d.src[line] == '\t' || d.src[line] == '\r') {
+		line++
+	}
+	if d.ownLine(from) && line < len(d.src) && d.src[line] == '\n' {
+		return splice{from: from - len(d.indent(from)), to: line + 1}
+	}
+	return splice{from: from, to: to}
+}
+
+func (d *Doc) lead(at int) int {
+	for {
+		i := at
+		for i > 0 && isSpace(d.src[i-1]) {
+			i--
+		}
+		if bytes.Count(d.src[i:at], []byte("\n")) != 1 || !bytes.HasSuffix(d.src[:i], []byte("-->")) {
+			return at
+		}
+		start := bytes.LastIndex(d.src[:i], []byte("<!--"))
+		if start < 0 || !d.ownLine(start) {
+			return at
+		}
+		at = start
+	}
+}
+
+func (d *Doc) ownLine(at int) bool {
+	i := at - len(d.indent(at))
+	return i > 0 && d.src[i-1] == '\n'
+}
+
+func (d *Doc) indent(at int) string {
+	i := at
+	for i > 0 && (d.src[i-1] == ' ' || d.src[i-1] == '\t') {
+		i--
+	}
+	if i > 0 && d.src[i-1] != '\n' {
+		line := bytes.LastIndexByte(d.src[:at], '\n') + 1
+		j := line
+		for j < at && (d.src[j] == ' ' || d.src[j] == '\t') {
+			j++
+		}
+		if i != line {
+			return ""
+		}
+		return string(d.src[line:j])
+	}
+	return string(d.src[i:at])
+}
+
+func (d *Doc) attr(a tml.Attr) (int, int) {
+	from := a.Pos.Offset
+	i := from + len(a.Name)
+	for d.src[i] != '"' && d.src[i] != '\'' {
+		i++
+	}
+	end := i + 1 + bytes.IndexByte(d.src[i+1:], d.src[i]) + 1
+	for from > 0 && isSpace(d.src[from-1]) {
+		from--
+	}
+	return from, end
+}
+
+func (d *Doc) tagEnd(at int) int {
+	for {
+		switch c := d.src[at]; c {
+		case '"', '\'':
+			at += 1 + bytes.IndexByte(d.src[at+1:], c)
+		case '>':
+			return at + 1
+		}
+		at++
+	}
+}
+
+func (d *Doc) end(n *tml.Node) int {
+	at, depth := n.Pos.Offset, 0
+	for {
+		at += bytes.IndexByte(d.src[at:], '<')
+		if bytes.HasPrefix(d.src[at:], []byte("<!--")) {
+			at += 4 + bytes.Index(d.src[at+4:], []byte("-->")) + 3
+			continue
+		}
+		closing := d.src[at+1] == '/'
+		at = d.tagEnd(at)
+		switch {
+		case closing:
+			depth--
+		case d.src[at-2] != '/':
+			depth++
+		}
+		if depth == 0 {
+			return at
+		}
+	}
+}
+
+func (d *Doc) inner(n *tml.Node) (open bool, in splice) {
+	from, end := d.tagEnd(n.Pos.Offset), d.end(n)
+	if from == end {
+		at := from - 2
+		for isSpace(d.src[at-1]) {
+			at--
+		}
+		return false, splice{from: at, to: end}
+	}
+	return true, splice{from: from, to: bytes.LastIndex(d.src[:end], []byte("</"))}
+}
+
+func hasLiteralLines(n *tml.Node) bool {
+	found := false
+	n.Walk(func(c *tml.Node, _ string) bool {
+		if c.IsText() && strings.Contains(c.Text, "\n") {
+			found = true
+		}
+		for _, a := range c.Attrs {
+			found = found || strings.Contains(a.Value.Text(), "\n")
+		}
+		return !found
+	})
+	return found
+}
+
+func reindent(text []byte, from, to string, literal bool) []byte {
+	if literal || from == to {
+		return text
+	}
+	lines := bytes.Split(text, []byte("\n"))
+	for i := 1; i < len(lines); i++ {
+		if rest, ok := bytes.CutPrefix(lines[i], []byte(from)); ok && len(bytes.TrimSpace(rest)) > 0 {
+			lines[i] = append([]byte(to), rest...)
+		}
+	}
+	return bytes.Join(lines, []byte("\n"))
+}
+
+func escape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "\n", "&#10;", "\t", "&#9;", "\r", "&#13;").Replace(s)
+}
+
+func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
