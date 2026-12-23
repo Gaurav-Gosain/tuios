@@ -276,7 +276,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 		}
 		d.notifyPTYClosed(sess.ID, id)
 	}
-	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, far: old.LinkLead, depth: old.ChainDepth, limit: old.OpenerLimit}
+	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, linkLead: old.LinkLead, depth: old.ChainDepth, limit: old.OpenerLimit}
 	win, err := d.startWindow(opener, sess, opts, onExit)
 	if errors.Is(err, errSplitNotTiled) {
 		opts.Split = nil

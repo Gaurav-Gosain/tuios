@@ -118,6 +118,31 @@ func TestHelperSocketCaller(t *testing.T) {
 			time.Sleep(time.Minute)
 		}
 		_ = c.Close()
+	case "host-verb":
+		conn, err := net.DialTimeout("unix", sock, 3*time.Second)
+		if err != nil {
+			result = "dial: " + err.Error()
+			break
+		}
+		c := NewTUIClient()
+		c.conn = conn
+		br := c.reader()
+		if _, err := openHostConnectionOn(conn, br, "build"); err != nil {
+			result = "open: " + err.Error()
+			break
+		}
+		_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+		if _, err := conn.Write([]byte(os.Getenv(helperArgsEnv) + "\n")); err != nil {
+			result = "write: " + err.Error()
+			break
+		}
+		line, err := br.ReadString('\n')
+		if err != nil {
+			result = "read: " + err.Error()
+			break
+		}
+		result = line
+		_ = conn.Close()
 	case "attach-call":
 		name, req, _ := strings.Cut(os.Getenv(helperArgsEnv), "\n")
 		conn, err := net.DialTimeout("unix", sock, 3*time.Second)

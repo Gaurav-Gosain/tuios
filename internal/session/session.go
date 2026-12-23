@@ -499,8 +499,10 @@ type WindowState struct {
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
 	// LinkLead is set on an agent pane that an agent on another machine
-	// started over a link: the pane that gets its news. Daemon-owned like
-	// AgentLink, and saved. See agent_news.go.
+	// started over a link. It names that agent's pane, which gets the news of
+	// this one, and mail from it can be marked. It gives no power over this
+	// pane, unlike AgentLink. Daemon-owned like StartedBy, and saved. See
+	// lead_link.go and agent_news.go.
 	LinkLead *LinkLead `json:"link_lead,omitempty"`
 	// ChainDepth is how many panes lead from a pane nobody started to this
 	// one, along StartedBy: 1 for a pane that such a pane started. Every

@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,4 +77,88 @@ func TestMailFromYourLeadIsMarked(t *testing.T) {
 		return strings.Contains(after, "LEAD-ASSIGNMENT") && !strings.Contains(after, "from your lead"), after
 	})
 	saveText(t, "mail-from-lead", mail)
+}
+
+// TestMailFromYourLeadCrossesALink starts a worker on build from an agent's
+// pane here, with the real CLI and the real proxy. On a link that build pins
+// with --as, the lead's mail reads "from your lead" on build and another
+// pane's does not. On a link with no pin, the lead's mail names the machine
+// and says that it is news.
+//
+// NEGATIVE CONTROL: on main no mail over a link reads "from your lead".
+func TestMailFromYourLeadCrossesALink(t *testing.T) {
+	for _, pinned := range []bool{true, false} {
+		name := "not pinned"
+		if pinned {
+			name = "pinned"
+		}
+		t.Run(name, func(t *testing.T) {
+			base, remote := t.TempDir(), remoteMachine(t)
+			command := tuiosBin
+			if pinned {
+				dir := filepath.Join(remote, "XDG_CONFIG_HOME", "tuios")
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				table := "[hosts.laptop]\nallow = [\"list\", \"mail\", \"open\", \"write\"]\n"
+				if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(table), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				command = filepath.Join(base, "forced-command")
+				script := "#!/bin/sh\n[ \"$1\" = stdio-proxy ] && set -- stdio-proxy --as laptop\nexec " + posixQuote(tuiosBin) + " \"$@\"\n"
+				if err := os.WriteFile(command, []byte(script), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mustCLI(t, remote, "new", "far", "--detach")
+			ssh := writeFakeSSHTo(t, base, remote)
+			writeOneHostConfig(t, base, command)
+			env := []string{"TUIOS_SSH=" + ssh}
+			killDaemon(t, base)
+			const sess = "crew"
+			if out, err := tuiosCLIEnv(t, base, env, "new", sess, "--detach"); err != nil {
+				t.Fatalf("start the hub daemon: %v\n%s", err, out)
+			}
+			waitForHostListing(t, base, func(s string) bool {
+				return strings.Contains(s, "build") && strings.Contains(s, "up")
+			}, "the hub never reported build up")
+			pane := func(name string) string {
+				id := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, name, "--no-focus", "--print-id"))
+				mustCLI(t, base, "send-text", "-s", sess, "-w", id, "tuios set-agent-state idle --harness claude-code -m ready\n")
+				waitUntil(t, name+" reads as an agent", 20*time.Second, func() (bool, string) {
+					out, _ := tuiosCLI(t, base, "get-agent-state", "-s", sess, "-w", id)
+					return strings.Contains(out, "idle"), out
+				})
+				return id
+			}
+			lead, peer := pane("lead"), pane("peer")
+
+			started := filepath.Join(base, "started")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", lead, "tuios start-agent 'sleep 600' -s build:far --name worker --ready-timeout 3000 > "+started+" 2>&1; echo DONE >> "+started+"\n")
+			waitForFileText(t, started, func(s string) bool { return strings.Contains(s, "DONE") }, "start-agent never came back in the lead pane")
+			sent := filepath.Join(base, "sent")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", lead, "tuios send-agent-message -s build:far -w worker 'LEAD-ASSIGNMENT' >> "+sent+" 2>&1\n")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", peer, "tuios send-agent-message -s build:far -w worker --from "+lead+" 'PEER-CLAIMS-LEAD' >> "+sent+" 2>&1\n")
+
+			var mail string
+			waitUntil(t, "the worker has both mails", 20*time.Second, func() (bool, string) {
+				mail, _ = tuiosCLI(t, remote, "read-agent-messages", "-s", "far", "-w", "worker")
+				return strings.Contains(mail, "LEAD-ASSIGNMENT") && strings.Contains(mail, "PEER-CLAIMS-LEAD"), mail
+			})
+			for _, block := range strings.Split("\n"+mail, "\n#") {
+				marked, news := strings.Contains(block, "from your lead"), strings.Contains(block, "the link is not pinned")
+				switch {
+				case strings.Contains(block, "LEAD-ASSIGNMENT"):
+					if marked != pinned || news == pinned {
+						t.Errorf("ASSERTION: the lead's mail over a link that is %s reads:\n%s", name, block)
+					}
+				case strings.Contains(block, "PEER-CLAIMS-LEAD"):
+					if marked || news {
+						t.Errorf("ASSERTION: another pane's mail that claims the lead is marked:\n%s", block)
+					}
+				}
+			}
+			saveText(t, "mail-from-lead-over-a-link-"+strings.ReplaceAll(name, " ", "-"), mail)
+		})
+	}
 }

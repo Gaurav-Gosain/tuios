@@ -438,6 +438,8 @@ type connState struct {
 	linkKeyed           bool
 	linkPair            string
 	linkID              string
+	linkPane            string
+	linkPaneAgent       bool
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string

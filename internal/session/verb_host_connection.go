@@ -45,7 +45,11 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose})
+	open := federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose}
+	if !open.Human {
+		open.Pane, open.PaneAgent = d.statedPane(cs)
+	}
+	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, open)
 	if err != nil {
 		return nil, hostConnectionError(p.Host, err)
 	}

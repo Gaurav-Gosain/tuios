@@ -239,7 +239,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 	opener := d.openerOf(cs).under(parent)
-	opener.far = far
+	opener.toldBy(far, cs != nil && cs.linkHuman)
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:     p.Name,
 		Name:      p.Name,

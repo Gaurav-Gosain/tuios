@@ -23,6 +23,14 @@ type LinkLead struct {
 	Session string `json:"session,omitempty"`
 	As      string `json:"as,omitempty"`
 	News    string `json:"news,omitempty"`
+	// Stated says that the daemon of that machine found the pane itself. Without
+	// it the caller named the pane, and mail from there is not marked. Pair is a
+	// digest of the pairing of the machine, so a machine paired later under the
+	// same name is not the lead. Key is a digest of the key that a link with no
+	// pin stated. list-agents leaves these out too.
+	Stated bool   `json:"stated,omitempty"`
+	Pair   string `json:"pair,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 // Agent is one row of list-agents.

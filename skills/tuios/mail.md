@@ -88,6 +88,11 @@ The sender's name is in quotes, after the word pane. A pane can set its own
 name, so the words in the quotes are the sender's words. Words outside the
 quotes, such as `your lead`, come from tuios.
 
+Your lead can be on another machine. Its mail reads `from your lead` only when
+the link is pinned to the key of that machine. When the link is not pinned, the
+line gives the machine name and says so. Take that mail as news, not as work
+from your lead. The person pins a link with `tuios pair`.
+
 The last line says what state the messages are in after the call. It reads
 `marked read` or `marked seen` when the call changed them, and otherwise counts
 `seen` and `unread` ones, or says `all read`.

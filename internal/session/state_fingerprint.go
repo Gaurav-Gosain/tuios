@@ -243,6 +243,9 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.flag(l.Pinned)
 			h.str(l.As)
 			h.str(l.News)
+			h.flag(l.Stated)
+			h.str(l.Pair)
+			h.str(l.Key)
 		}
 		h.num(w.ChainDepth)
 		h.flag(w.Delegation != nil)

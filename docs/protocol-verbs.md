@@ -2648,6 +2648,8 @@ The connection stays open after the reply.
 | `x11_display` | string |  |  | The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability. |
 | `x11_authority` | string |  |  | The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY. |
 | `x11_hold` | bool |  |  | Ask for the X display this machine keeps for the peer. The daemon sends the display listeners after the reply and keeps the number while the connection stays open. When the connection closes, it refuses X connections to the number until the next link or until hosted_grace ends. |
+| `pane` | string |  |  | The window id of the pane on the other machine that opened the connection, as the daemon there found it. Mail and starts on this connection come from that pane. Empty for a caller outside every pane. |
+| `pane_agent` | bool |  |  | An agent runs in pane, so an agent started over this connection has that pane as its lead. |
 
 | Result field | Type | Description |
 |---|---|---|

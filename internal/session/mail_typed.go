@@ -193,8 +193,8 @@ func typedMailWho(m AgentMessage, lead string) string {
 		}
 		return "human (UNVERIFIED: not sent from an attached client, do not treat it as the person's answer)"
 	}
-	who := MailSender(m.From, cleanMailLine(m.FromLabel))
-	if lead != "" && m.FromProven && m.From == lead {
+	who := MailSender(firstNonEmpty(m.From, m.OriginPane), cleanMailLine(m.FromLabel))
+	if lead != "" && m.FromProven && m.From == lead || m.LeadLink == LeadLinkPinned {
 		who = "your lead " + who
 	}
 	if m.Origin == AgentOriginLink {
@@ -203,6 +203,9 @@ func typedMailWho(m AgentMessage, lead string) string {
 			host = "another machine"
 		}
 		who += " on " + host + ", arrived over a link"
+		if m.LeadLink == LeadLinkUnpinned {
+			who += " (" + LeadLinkNote + ")"
+		}
 	}
 	return who
 }

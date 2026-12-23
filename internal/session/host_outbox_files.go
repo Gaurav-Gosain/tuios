@@ -291,7 +291,7 @@ func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, 
 		fields["attachments"] = mustJSON(attachments)
 		params = mustJSON(fields)
 	}
-	raw, err := o.call(e.Host, params)
+	raw, err := o.call(e.Host, e.Pane, params)
 	if err == nil && e.ReportAt != 0 {
 		var res struct {
 			To   string `json:"to"`

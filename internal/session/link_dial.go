@@ -66,10 +66,11 @@ func DialForSharedLink(socketPath string, open federation.StreamOpen, pinnedPeer
 }
 
 func linkIdentityOf(open federation.StreamOpen, pinnedPeer, pairID string) linkIdentity {
+	id := linkIdentity{peer: open.From, pane: open.Pane, paneAgent: open.PaneAgent}
 	if pinnedPeer != "" {
-		return linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
+		id.peer, id.pinned, id.pair = pinnedPeer, true, pairID
 	}
-	return linkIdentity{peer: open.From}
+	return id
 }
 
 func dialForLink(socketPath string, open federation.StreamOpen, id linkIdentity, display, xauthority string) (net.Conn, error) {
@@ -105,6 +106,9 @@ type linkIdentity struct {
 	pinned bool
 	pair   string
 	link   string
+
+	pane      string
+	paneAgent bool
 }
 
 func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority string) (net.Conn, error) {
@@ -131,6 +135,10 @@ func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority str
 	case verr.Code == ErrVerbUnknownVerb:
 		_ = conn.Close()
 		return daemonsock.Dial(path)
+	case verr.Code == ErrVerbInvalidParams && id.pane != "":
+		_ = conn.Close()
+		id.pane, id.paneAgent = "", false
+		return dialLinkSocket(path, id, agent, display, xauthority)
 	case verr.Code == ErrVerbInvalidParams && id.link != "":
 		_ = conn.Close()
 		id.link = ""
@@ -207,6 +215,9 @@ func linkPeerParams(id linkIdentity, agent string) map[string]any {
 	}
 	if id.link != "" {
 		p["link"] = id.link
+	}
+	if id.pane != "" {
+		p["pane"], p["pane_agent"] = id.pane, id.paneAgent
 	}
 	if agent != "" {
 		p["ssh_auth_sock"] = agent

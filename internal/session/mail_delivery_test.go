@@ -49,11 +49,11 @@ func TestDeliveryRecoversOnFirstRetry(t *testing.T) {
 	}
 	far.daemon.log.stopSyncing()
 	params := []byte(`{"session":"far","text":"once","delivery_id":"retry"}`)
-	if _, err := hub.outbox.call("build", params); err == nil {
+	if _, err := hub.outbox.call("build", "", params); err == nil {
 		t.Fatal("receiver confirmed an unsynced message")
 	}
 	far.daemon.log.syncAgain()
-	if _, err := hub.outbox.call("build", params); err != nil {
+	if _, err := hub.outbox.call("build", "", params); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(farMessages(t, far, "far")); got != 1 {

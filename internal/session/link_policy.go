@@ -357,6 +357,8 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		X11Display  string `json:"x11_display"`
 		X11Auth     string `json:"x11_authority"`
 		X11Hold     bool   `json:"x11_hold"`
+		Pane        string `json:"pane"`
+		PaneAgent   bool   `json:"pane_agent"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -374,6 +376,9 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	if len(p.Link) > 64 {
 		return nil, invalidParam("link", "a link id has at most 64 bytes")
 	}
+	if p.Pane != "" && !validLinkPane(p.Pane) {
+		return nil, invalidParam("pane", "a pane is a window id: at most 64 letters, digits, dots, dashes and underscores")
+	}
 	cs.mu.Lock()
 	if cs.linkPeerSet || cs.linkServed {
 		cs.mu.Unlock()
@@ -384,6 +389,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkPinned = p.Pinned
 	cs.linkPair = p.Pair
 	cs.linkID = p.Link
+	cs.linkPane, cs.linkPaneAgent = p.Pane, p.Pane != "" && p.PaneAgent
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }

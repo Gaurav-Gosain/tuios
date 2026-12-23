@@ -458,7 +458,7 @@
   },
   {
     "n": "link-peer",
-    "p": "peer;pinned:bool;pair;link;ssh_auth_sock;closes;x11_display;x11_authority;x11_hold:bool",
+    "p": "peer;pinned:bool;pair;link;ssh_auth_sock;closes;x11_display;x11_authority;x11_hold:bool;pane;pane_agent:bool",
     "r": "peer;close_token;x11:bool;x11_number:int",
     "s": "*"
   },

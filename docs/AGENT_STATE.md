@@ -5656,6 +5656,13 @@ it waited is dropped, and one that waited while more mail came has all of it.
   file stands in shell quotes when it needs them. "Your
   lead" is there only when the connection that sent the mail proved it is the
   pane that started this agent.
+- **A lead on another machine.** The daemon of that machine says which pane
+  sent the mail. It finds the pane from the process that called, and never from
+  what the process says. "Your lead" needs a link that is pinned to the key of
+  the machine, with `tuios pair` or `stdio-proxy --as`, when the agent started
+  and when the mail came. On a link that is not pinned, the machine gives its
+  own name, so the mail names the machine and says that it is news. It permits
+  nothing. `list-agents --json` shows the machine and the pane in `link_lead`.
 - **The length.** At most 4 KiB of mail is typed, with its names, subjects and
   fences. A longer message is cut, and mail that does not fit is left out. The
   prompt ends with the command that reads the rest. A message typed in
