@@ -14,6 +14,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -496,6 +497,8 @@ type clientSession struct {
 	ended    bool
 }
 
+const maxInputStates = 4096
+
 type inputKey struct {
 	attach uint64
 	pane   string
@@ -581,11 +584,20 @@ func (cs *clientSession) end() {
 }
 
 func (cs *clientSession) inputState(attach uint64, pane string) *session.InputState {
+	cs.mu.Lock()
+	live := maps.Clone(cs.attaches)
+	cs.mu.Unlock()
 	cs.inputsMu.Lock()
 	defer cs.inputsMu.Unlock()
 	k := inputKey{attach, pane}
 	st := cs.inputs[k]
 	if st == nil {
+		if len(cs.inputs) >= maxInputStates {
+			maps.DeleteFunc(cs.inputs, func(k inputKey, _ *session.InputState) bool { return live[k.attach] == nil })
+		}
+		if len(cs.inputs) >= maxInputStates {
+			return nil
+		}
 		st = &session.InputState{}
 		cs.inputs[k] = st
 	}

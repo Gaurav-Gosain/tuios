@@ -365,10 +365,15 @@ func (cs *clientSession) serveInput(lc *linkConn, open session.StreamOpen, st tr
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
 	}
+	in := cs.inputState(id, pane)
+	if in == nil {
+		refuse(st, session.CodeNotAllowed, "the session has input streams for too many panes")
+		return
+	}
 	h := &heldAcks{Stream: st}
 	a.holdAcks(pane, h)
 	defer a.dropAcks(pane, h)
-	err = session.ServeInput(lc.ctx, h, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
+	err = session.ServeInput(lc.ctx, h, in, func(b []byte) error { return a.writeInput(pane, b) })
 	if err != nil && !errors.Is(err, io.EOF) && lc.ctx.Err() == nil {
 		cs.s.cfg.Logf("trp: the input of pane %s ended: %v", pane, err)
 		st.Abort(session.CodeOK)
