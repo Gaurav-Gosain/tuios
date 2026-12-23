@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 const (
@@ -22,9 +23,11 @@ const (
 )
 
 type childWait struct {
-	key   string
-	may   bool
-	since time.Time
+	key       string
+	may       bool
+	since     time.Time
+	timedLead PaneRef
+	expired   bool
 }
 
 type childWaitTable struct {
@@ -40,10 +43,17 @@ func (t *childWaitTable) known(window, key string, may bool) bool {
 	return w != nil && w.key == key && w.may == may
 }
 
-func (t *childWaitTable) tell(window, key string, may bool) bool {
+func (t *childWaitTable) tell(window string, p childPrompt, lead PaneRef) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w := t.waits[window]
+	if p.expired() {
+		if w == nil || w.key != p.key || w.timedLead.Window == "" {
+			return false
+		}
+		w.timedLead, w.expired = PaneRef{}, true
+		return true
+	}
 	if w == nil {
 		if t.waits == nil {
 			t.waits = make(map[string]*childWait)
@@ -51,10 +61,14 @@ func (t *childWaitTable) tell(window, key string, may bool) bool {
 		w = &childWait{since: time.Now()}
 		t.waits[window] = w
 		t.count.Add(1)
-	} else if w.key == key && w.may == may {
+	} else if w.key == p.key && (w.expired || w.may == p.may) {
 		return false
 	}
-	w.key, w.may = key, may
+	w.key, w.may, w.expired = p.key, p.may, false
+	w.timedLead = PaneRef{}
+	if p.clock != "" {
+		w.timedLead = lead
+	}
 	return true
 }
 
@@ -66,19 +80,19 @@ func (t *childWaitTable) again(window string) {
 	}
 }
 
-func (t *childWaitTable) end(window string) (time.Duration, bool) {
+func (t *childWaitTable) end(window string) *childWait {
 	if t.count.Load() == 0 {
-		return 0, false
+		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w := t.waits[window]
 	if w == nil {
-		return 0, false
+		return nil
 	}
 	delete(t.waits, window)
 	t.count.Add(-1)
-	return time.Since(w.since), true
+	return w
 }
 
 func (t *childWaitTable) holds(window string) bool {
@@ -115,9 +129,17 @@ func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 }
 
 func (d *Daemon) childWaitEnded(window, why string) {
-	if waited, ok := d.childWaits.end(window); ok {
-		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), waited.Round(100*time.Millisecond), why)
+	if wait := d.childWaits.end(window); wait != nil {
+		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), time.Since(wait.since).Round(100*time.Millisecond), why)
+		if wait.timedLead.Window != "" {
+			d.endApprovalMail(wait.timedLead, window)
+		}
 	}
+}
+
+func (d *Daemon) endApprovalMail(lead PaneRef, window string) {
+	body := "The Claude Code approval timer ended in pane " + shortWindowID(window) + ". Check the pane for the result."
+	d.mailParent(lead, "", nil, WindowState{ID: window}, "Claude Code approval ended", body, "", "")
 }
 
 func (d *Daemon) noteChildScreen(window string) {
@@ -137,6 +159,7 @@ func (d *Daemon) childWaitLook(window string) {
 }
 
 type childPrompt struct {
+	clock      string
 	key        string
 	lines      []string
 	options    []harness.Option
@@ -209,8 +232,9 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	if look.found && !d.childWaits.known(window, p.key, p.may) {
 		time.Sleep(childLookSettle)
 		again, verr := d.lookAtPrompt(sess, window)
-		if !last && (verr != nil || !again.found || promptKey(again.prompt) != p.key) {
-			return false
+		key, _ := approvalClock(w, promptKey(again.prompt))
+		if (!last || p.clock != "") && (verr != nil || !again.found || key != p.key) {
+			return last
 		}
 	}
 	offer := ""
@@ -230,7 +254,11 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	if !limited && !d.attention.limitParentHold(sess.Name(), window, hold) && !last {
 		return false
 	}
-	if !d.childWaits.tell(window, p.key, p.may) {
+	if !d.childWaits.tell(window, p, lead) {
+		return true
+	}
+	if p.expired() {
+		d.endApprovalMail(lead, window)
 		return true
 	}
 	if p.question && !d.attention.parentFirst.Load() && !p.may {
@@ -251,6 +279,12 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 		body = "The agent in pane " + shortWindowID(window) + " waits on a startup question. Too many requests for access wait for the person, so tuios did not ask if you may answer it. " +
 			"tuios asks when a place is free. Tell the person that the agent waits."
 	}
+	if p.clock != "" {
+		if p.may || p.mayDeny {
+			body = "Run tuios peek-prompt " + paneArgs(sess, w.ID) + ". Replace PROMPT_ID with the current ID. " + body
+		}
+		body = p.deadline() + body
+	}
 	if d.mailParent(lead, "", sess, w, subject, body, "", "") == 0 {
 		if held {
 			d.attention.releaseParentHold(sess.Name(), window)
@@ -266,10 +300,11 @@ func (d *Daemon) childPromptOf(sess *Session, w WindowState, lead string, look p
 	p := childPrompt{question: !AgentKindReachesPerson(blocked)}
 	if !look.found {
 		p.lines = d.delegateQuestionOf(sess, w).Lines
-		p.key = blocked + "\x00" + strings.Join(p.lines, "\n")
+		p.key, p.clock = approvalClock(w, blocked+"\x00"+strings.Join(p.lines, "\n"))
 		return p
 	}
-	p.key, p.id = promptKey(look.prompt), look.id
+	p.key, p.clock = approvalClock(w, promptKey(look.prompt))
+	p.id = look.id
 	for _, l := range look.prompt.Lines {
 		p.lines = append(p.lines, printableLine(l))
 	}
@@ -298,6 +333,33 @@ func (d *Daemon) childPromptOf(sess *Session, w WindowState, lead string, look p
 	return p
 }
 
+// Only the notification key ignores the timer. Answer permissions and
+// prompt IDs still refer to the exact prompt seen by the caller.
+var autoBlockClock = lazyre.New(`(?i)\bwill\s+automatically\s+block\s+this\s+request\s+in\s+([0-9]{1,4}:[0-5][0-9])\b`)
+
+func approvalClock(w WindowState, key string) (string, string) {
+	if w.AgentHarness != "claude-code" || agentBlockedBy(w) != harness.PromptKindApproval {
+		return key, ""
+	}
+	m := autoBlockClock().FindStringSubmatchIndex(key)
+	if m == nil {
+		return key, ""
+	}
+	return key[:m[2]] + key[m[3]:], key[m[2]:m[3]]
+}
+
+func (p childPrompt) expired() bool {
+	return p.clock != "" && strings.Trim(p.clock, "0:") == ""
+}
+
+func (p childPrompt) deadline() string {
+	mins, secs, _ := strings.Cut(p.clock, ":")
+	m, _ := strconv.Atoi(mins)
+	s, _ := strconv.Atoi(secs)
+	at := time.Now().UTC().Add(time.Duration(60*m+s) * time.Second)
+	return "If nobody answers, Claude Code automatically blocks this request at " + at.Format("15:04:05 MST") + ". The timer shows " + p.clock + ". "
+}
+
 func promptKey(p harness.Prompt) string {
 	var b strings.Builder
 	b.WriteString(p.Kind)
@@ -312,6 +374,9 @@ func promptKey(p harness.Prompt) string {
 }
 
 func (d *Daemon) childWaitWords(sess *Session, w WindowState, p childPrompt) string {
+	if p.clock != "" && (p.may || p.mayDeny) {
+		p.id = "PROMPT_ID"
+	}
 	if p.mayDeny {
 		return "[tuios: a risk rule matched this call, so only the person can allow it. " + personPresses(windowNameOrID(w), w, p) +
 			" To deny it, run tuios respond " + paneArgs(sess, w.ID) + " --prompt-id " + p.id + " deny]"
