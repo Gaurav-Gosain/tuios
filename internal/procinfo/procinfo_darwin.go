@@ -135,3 +135,6 @@ func SessionMembers(sid int) []int {
 // RSS is not read here: the kernel answers it only through libproc, which
 // needs cgo. tuios plugins stats shows no memory on macOS.
 func RSS(int) (int64, bool) { return 0, false }
+
+// ExeID is not read here.
+func ExeID(int) (FileID, bool) { return FileID{}, false }

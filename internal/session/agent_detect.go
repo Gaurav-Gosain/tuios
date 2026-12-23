@@ -572,20 +572,43 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 				s.setAgentClaim(w.ID, agentClaim{
 					source: AgentSourceDetect, harness: det.harness, identity: det.tier, auto: true,
 				})
-			} else if w.AgentHarness == "" && det.harness != "" && claim.source != AgentSourceReport {
+			} else if det.harness != "" && w.AgentHarness != det.harness && (claim.source != AgentSourceReport || s.agentHarnessPIDs[w.ID].exited()) {
 				out.changed++
 				if !write {
 					continue
 				}
+				switched := w.AgentHarness != ""
 				w.AgentHarness = det.harness
+				if switched {
+					w.AgentState = AgentStateWorking
+					clearAgentNote(w)
+					w.AgentMeta = nil
+					w.AgentStateAt = now
+					delete(s.agentHarnessPIDs, w.ID)
+					delete(s.agentSharedGuards, w.ID)
+					s.setAgentClaim(w.ID, agentClaim{
+						source: AgentSourceDetect, harness: det.harness, identity: det.tier, auto: true, sawProcess: true,
+					})
+				}
 				out.named = append(out.named, w.PTYID)
 			}
 		case detected && owned:
-			if w.AgentHarness == "" && det.harness != "" && claim.source != AgentSourceReport {
+			if det.harness != "" && w.AgentHarness != det.harness && claim.source != AgentSourceReport {
 				out.changed++
 				if write {
+					switched := w.AgentHarness != ""
 					w.AgentHarness = det.harness
+					if switched {
+						w.AgentState = AgentStateWorking
+						clearAgentNote(w)
+						w.AgentMeta = nil
+						w.AgentStateAt = now
+						delete(s.agentHarnessPIDs, w.ID)
+						delete(s.agentSharedGuards, w.ID)
+						claim.source = AgentSourceDetect
+					}
 					claim.harness, claim.identity = det.harness, det.tier
+					claim.misses = 0
 					s.setAgentClaim(w.ID, claim)
 					out.named = append(out.named, w.PTYID)
 				}

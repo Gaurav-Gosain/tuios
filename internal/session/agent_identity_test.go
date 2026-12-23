@@ -62,3 +62,50 @@ func TestAnotherProcessTakesNoKeptAgent(t *testing.T) {
 		t.Errorf("a program in an unknown place that no scan saw before: identified as %q", d.harness)
 	}
 }
+
+// TestReusedPIDDoesNotKeepOldAgent: when a kept process exits and its PID is
+// reused (a different start time), keptIdentities drops the stale entry.
+func TestReusedPIDDoesNotKeepOldAgent(t *testing.T) {
+	const moved = "/home/u/.cache/agy-update/previous"
+	pid := os.Getpid()
+	m := newAgentMatcher(nil)
+	if _, ok := m.identifyDetail(agyInfo(pid, "/home/u/.local/bin/agy")); !ok {
+		t.Fatal("the agent is not identified")
+	}
+	m.kept.mu.Lock()
+	was := m.kept.byID[pid]
+	was.start--
+	m.kept.byID[pid] = was
+	m.kept.mu.Unlock()
+	if d, ok := m.identifyDetail(agyInfo(pid, moved)); ok {
+		t.Errorf("reused PID with different start time kept %q", d.harness)
+	}
+}
+
+// TestShellStartingADifferentAgentUpdatesThePane: a shell exits claude-code and
+// starts codex in the same pane between two detection scans. The pane must take
+// the new harness rather than stay stuck on the first one.
+//
+// Negative control: before detectionPass updated non-empty AgentHarness values,
+// the pane stayed claude-code.
+func TestShellStartingADifferentAgentUpdatesThePane(t *testing.T) {
+	sess, winID := bareSessionWithWindow(t)
+	ptyID := ptyIDOfWindow(t, sess, winID)
+	m := newAgentMatcher(nil)
+	scan := func(info foregroundInfo) {
+		sess.applyAgentDetection(fakeResolver(map[string]fakeProc{ptyID: {info, true}}), m.identifyDetail)
+	}
+	claude := foregroundInfo{comm: "claude", argv: []string{"claude"}, exe: "/usr/local/bin/claude", pid: 4001, shellPID: 4000}
+	codex := foregroundInfo{comm: "codex", argv: []string{"codex"}, exe: "/usr/local/bin/codex", pid: 4002, shellPID: 4000}
+
+	scan(claude)
+	w, _ := findWindowState(sess.GetState(), winID)
+	if w.AgentHarness != "claude-code" {
+		t.Fatalf("first scan harness = %q, want claude-code", w.AgentHarness)
+	}
+	scan(codex)
+	w, _ = findWindowState(sess.GetState(), winID)
+	if w.AgentHarness != "codex" {
+		t.Errorf("second scan harness = %q, want codex", w.AgentHarness)
+	}
+}

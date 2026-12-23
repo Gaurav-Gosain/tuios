@@ -49,6 +49,20 @@ func StartTime(pid int) (uint64, bool) {
 	return v, err == nil
 }
 
+// ExeID returns the device and inode of process pid's executable from
+// /proc/<pid>/exe. Renaming or deleting a running binary keeps the same inode;
+// execve into a different binary changes it.
+func ExeID(pid int) (FileID, bool) {
+	if pid <= 0 {
+		return FileID{}, false
+	}
+	var st unix.Stat_t
+	if err := unix.Stat("/proc/"+strconv.Itoa(pid)+"/exe", &st); err != nil {
+		return FileID{}, false
+	}
+	return FileID{Dev: uint64(st.Dev), Ino: uint64(st.Ino)}, true
+}
+
 // UID returns the real user id process pid runs as: the owner of its
 // /proc/<pid> folder.
 func UID(pid int) (int, bool) {

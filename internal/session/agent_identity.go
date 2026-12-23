@@ -10,12 +10,14 @@ import (
 const keptIdentityMax = 256
 
 type keptIdentity struct {
-	start   uint64
-	comm    string
-	argv    []string
-	exe     string
-	harness string
-	rule    string
+	start    uint64
+	exeID    procinfo.FileID
+	hasExeID bool
+	comm     string
+	argv     []string
+	exe      string
+	harness  string
+	rule     string
 }
 
 type keptIdentities struct {
@@ -40,6 +42,7 @@ func (k *keptIdentities) keep(info foregroundInfo, harnessID, rule string) {
 	if !ok {
 		return
 	}
+	exeID, hasExeID := procinfo.ExeID(info.pid)
 	if k.byID == nil {
 		k.byID = map[int]keptIdentity{}
 	}
@@ -50,7 +53,16 @@ func (k *keptIdentities) keep(info foregroundInfo, harnessID, rule string) {
 			}
 		}
 	}
-	k.byID[info.pid] = keptIdentity{start: start, comm: info.comm, argv: info.argv, exe: info.exe, harness: harnessID, rule: rule}
+	k.byID[info.pid] = keptIdentity{
+		start:    start,
+		exeID:    exeID,
+		hasExeID: hasExeID,
+		comm:     info.comm,
+		argv:     slices.Clone(info.argv),
+		exe:      info.exe,
+		harness:  harnessID,
+		rule:     rule,
+	}
 }
 
 func (k *keptIdentities) find(info foregroundInfo) (harnessID, rule string, ok bool) {
@@ -66,6 +78,12 @@ func (k *keptIdentities) find(info foregroundInfo) (harnessID, rule string, ok b
 	if start, timed := procinfo.StartTime(info.pid); !timed || start != was.start || !was.same(info) {
 		delete(k.byID, info.pid)
 		return "", "", false
+	}
+	if was.hasExeID {
+		if exeID, ok := procinfo.ExeID(info.pid); !ok || exeID != was.exeID {
+			delete(k.byID, info.pid)
+			return "", "", false
+		}
 	}
 	return was.harness, was.rule, true
 }

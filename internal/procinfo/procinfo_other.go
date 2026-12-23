@@ -36,3 +36,6 @@ func SessionMembers(int) []int { return nil }
 
 // RSS is not read here.
 func RSS(int) (int64, bool) { return 0, false }
+
+// ExeID is not read here.
+func ExeID(int) (FileID, bool) { return FileID{}, false }

@@ -119,3 +119,68 @@ func TestALiveAgentIsKnownAfterItsProgramFileMoves(t *testing.T) {
 	}
 	known("deleted")
 }
+
+// TestExecveIntoAnotherProgramLosesKeptIdentity starts a valid agent (bin/agy),
+// records it in keptIdentities, and triggers execve into a different binary
+// outside bin/ (other/agy) with the same PID, StartTime, comm and argv.
+//
+// Negative control: without checking /proc/<pid>/exe inode in keptIdentities,
+// other/agy keeps the antigravity identity because execve preserves PID and
+// StartTime.
+func TestExecveIntoAnotherProgramLosesKeptIdentity(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	bashBytes, err := os.ReadFile(bash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	otherDir := filepath.Join(root, "other")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	goodAgy := filepath.Join(binDir, "agy")
+	evilAgy := filepath.Join(otherDir, "agy")
+	if err := os.WriteFile(goodAgy, bashBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(evilAgy, bashBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	flagFile := filepath.Join(root, "go")
+	arg := `while [ ! -e "` + flagFile + `" ]; do sleep 0.02; done; if [ -z "$SWITCHED" ]; then export SWITCHED=1; exec -a agy "` + evilAgy + `" -c "$1" _ "$1"; fi; sleep 60; true`
+	cmd := exec.Command(goodAgy, "-c", arg, "_", arg)
+	cmd.Args[0] = "agy"
+	if err := cmd.Start(); err != nil {
+		t.Skipf("cannot start: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	pid := cmd.Process.Pid
+	m := newAgentMatcher(nil)
+	eventually(t, "good agy is identified", 5*time.Second, func() bool {
+		info := readProcessInfo(pid)
+		info.pid = pid
+		d, ok := m.identifyDetail(info)
+		return ok && d.harness == "antigravity"
+	})
+	if err := os.WriteFile(flagFile, []byte("go"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "process execed into other/agy", 5*time.Second, func() bool {
+		return readProcessInfo(pid).exe == evilAgy
+	})
+	info := readProcessInfo(pid)
+	info.pid = pid
+	if d, ok := m.identifyDetail(info); ok {
+		t.Errorf("other binary %q kept identity %q after execve", info.exe, d.harness)
+	}
+}

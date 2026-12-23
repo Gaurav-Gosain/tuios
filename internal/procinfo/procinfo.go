@@ -4,3 +4,9 @@
 // the environment it was started with. A pid can be reused after its process
 // exits; the pair of pid and start time cannot.
 package procinfo
+
+// FileID identifies one file by its device and inode numbers.
+type FileID struct {
+	Dev uint64
+	Ino uint64
+}
