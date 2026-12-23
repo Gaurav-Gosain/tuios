@@ -64,8 +64,9 @@ pane-view does not attach. With --size follow (the default), the pane takes
 this terminal's size while no tuios client shows the session; with several
 viewers, the largest. When the last viewer leaves, the pane goes back to its
 own size. While a client shows the session, the pane is only made smaller to
-fit this terminal. With --size pane, the pane keeps its own size and is only
-made smaller.
+fit this terminal. A zoomed pane is different: it takes the whole size of this
+terminal, and a client with fewer rows shows the top rows of the pane. With
+--size pane, the pane keeps its own size and is only made smaller.
 
 pane-view tells the daemon this terminal's colours and graphics, so a
 program in the pane that asks sees this terminal while no client shows the

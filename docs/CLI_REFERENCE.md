@@ -4774,6 +4774,10 @@ terminal's answers.
 
 When this terminal reads OSC 7501, the Program Status Protocol (Rex does),
 `pane-view` reports the pane's agent state there as one record: working,
+A zoomed pane is different. It takes the whole size of this terminal. When that
+is taller than the client, the client shows the top rows of the pane. When the
+zoom ends or the last viewer leaves, the pane goes back to the size of its
+layout.
 needs input with its kind, done, errored or idle, with the agent's harness as
 `app`, the pane's title and the agent's message. A state that a harness hook
 reports, which the pane's output does not hold, reaches the terminal too.

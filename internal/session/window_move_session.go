@@ -207,6 +207,7 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 	pty.home.Store(s)
 	s.ptysMu.Unlock()
 	pty.setNoClients(s.tuiClients.Load() == 0)
+	pty.setZoomed(false)
 	pty.setScreenLook(nil)
 	s.forgetCwdCache()
 

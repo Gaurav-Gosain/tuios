@@ -803,6 +803,7 @@ func (ps *paneStream) setLease(cols, rows int, now bool) error {
 	home := ps.followHomeLocked()
 	if ps.fit {
 		ps.pty.setNoClients(home.tuiClients.Load() == 0)
+		home.syncZoomed(ps.pty)
 	}
 	ps.pty.noteLeadOwner(ps.d.viewerLeadOwner(home.ID))
 	l := paneLease{width: cols, height: rows,

@@ -1,6 +1,9 @@
 package session
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const leaseInterval = 100 * time.Millisecond
 
@@ -17,7 +20,8 @@ func (p *PTY) leasedSizeLocked(width, height int) (int, int) {
 	if leads {
 		width, height = lead.width, lead.height
 	}
-	if detached {
+	grows := detached || p.zoomed && !leads
+	if grows {
 		fw, fh := 0, 0
 		for _, l := range p.leases {
 			if l.fit {
@@ -29,7 +33,7 @@ func (p *PTY) leasedSizeLocked(width, height int) (int, int) {
 		}
 	}
 	for _, l := range p.leases {
-		if l.fit && (detached || l.yield) {
+		if l.fit && (grows || l.yield) {
 			continue
 		}
 		if width > 0 && l.width < width {
@@ -57,6 +61,53 @@ func (p *PTY) setNoClients(none bool) {
 	}
 	if err := p.applyLeasesLocked(); err != nil {
 		LogBasic("PTY %s: a viewer lease could not resize the pane: %v", shortID(p.ID), err)
+	}
+}
+
+func (p *PTY) setZoomed(on bool) {
+	p.streamMu.Lock()
+	defer p.streamMu.Unlock()
+	if p.zoomed == on {
+		return
+	}
+	p.zoomed = on
+	fit := false
+	for _, l := range p.leases {
+		fit = fit || l.fit
+	}
+	if !fit || p.noClients.Load() || p.ctx.Err() != nil {
+		return
+	}
+	if err := p.applyLeasesLocked(); err != nil {
+		LogBasic("PTY %s: a viewer lease could not resize the zoomed pane: %v", shortID(p.ID), err)
+	}
+}
+
+func (s *Session) syncZoomed(p *PTY) {
+	s.zoomSyncMu.Lock()
+	defer s.zoomSyncMu.Unlock()
+	s.stateMu.RLock()
+	on := s.state != nil && slices.ContainsFunc(s.state.Windows, func(w WindowState) bool { return w.PTYID == p.ID && w.Zoomed })
+	s.stateMu.RUnlock()
+	p.setZoomed(on)
+}
+
+func (s *Session) noteZoomLocked(before, after lifecycleSnapshot) {
+	for i := range after.windows {
+		w := &after.windows[i]
+		was := false
+		if j, ok := before.find(i, w.id); ok {
+			was = before.windows[j].zoomed
+		}
+		if w.zoomed == was || w.ptyID == "" {
+			continue
+		}
+		id := w.ptyID
+		s.afterStateUnlockLocked(func() {
+			if p := s.GetPTY(id); p != nil {
+				s.syncZoomed(p)
+			}
+		})
 	}
 }
 
