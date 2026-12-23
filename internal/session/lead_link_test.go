@@ -19,6 +19,7 @@ import (
 
 type leadLinkRig struct {
 	hub, far    *Daemon
+	hubConfig   *DaemonConfig
 	farSocket   string
 	hubSocket   string
 	hubSess     *Session
@@ -47,7 +48,7 @@ func startLeadLinkRig(t *testing.T, pinned, pair string) *leadLinkRig {
 		"phone":  {Allow: config.DefaultLinkAllow},
 		"*":      {Allow: config.DefaultLinkAllow},
 	})
-	hub := NewDaemon(&DaemonConfig{
+	cfg := &DaemonConfig{
 		Version:            "hub",
 		DisableAutoRestore: true,
 		Hosts:              []federation.Host{{Name: "build", Addr: "unused"}},
@@ -55,7 +56,8 @@ func startLeadLinkRig(t *testing.T, pinned, pair string) *leadLinkRig {
 			open.From = "laptop"
 			return DialForLink(far.socket, open, pinned, pair)
 		}),
-	})
+	}
+	hub := NewDaemon(cfg)
 	if err := hub.Start(); err != nil {
 		t.Fatalf("start the hub daemon: %v", err)
 	}
@@ -64,7 +66,7 @@ func startLeadLinkRig(t *testing.T, pinned, pair string) *leadLinkRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &leadLinkRig{hub: hub, far: far.daemon, farSocket: far.socket, hubSocket: hubSocket}
+	r := &leadLinkRig{hub: hub, hubConfig: cfg, far: far.daemon, farSocket: far.socket, hubSocket: hubSocket}
 	makeSessionWithWindow(t, far.daemon, "crew")
 	r.hubSess, r.lead, r.other = twoWindowSession(t, hub, "leads")
 	for _, w := range []string{r.lead, r.other} {
@@ -309,6 +311,39 @@ func TestTheLeadOverALinkSurvivesARestart(t *testing.T) {
 		if mark := d.leadLinkOf(got(), tc.from); mark != tc.want {
 			t.Errorf("ASSERTION: %+v is marked %q, want %q", tc.from, mark, tc.want)
 		}
+	}
+}
+
+// TestTheLeadsDaemonRestarts: the daemon of the lead stops, starts again and
+// restores its panes. New mail from the lead's pane keeps the mark, and mail
+// from the other restored pane gets none.
+func TestTheLeadsDaemonRestarts(t *testing.T) {
+	r := startLeadLinkRig(t, "laptop", "PAIRING")
+	r.startWorker(t, r.lead)
+	if err := SaveSessionForResurrection(r.hubSess.ResurrectionState()); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := LoadResurrectionState("leads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.hub.Stop()
+	r.hub = NewDaemon(r.hubConfig)
+	if err := r.hub.Start(); err != nil {
+		t.Fatalf("start the hub daemon again: %v", err)
+	}
+	t.Cleanup(r.hub.Stop)
+	if r.hubSess, err = r.hub.restoreSession(saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{r.lead, r.other} {
+		setAgentState(t, dialVerb(t, r.hubSocket), "leads", w, string(AgentStateIdle), "", "ready")
+	}
+	waitForHostUp(t, r.hub, "build")
+	for window, mark := range map[string]string{r.lead: LeadLinkPinned, r.other: ""} {
+		text := "after the restart from " + window
+		result(t, r.fromPane(t, window, "send-agent-message", r.mail(text)))
+		r.wantMark(t, text, mark)
 	}
 }
 
