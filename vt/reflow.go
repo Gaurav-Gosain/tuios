@@ -11,30 +11,20 @@ var reflowScratchPool = sync.Pool{
 	New: func() any { return &reflowScratch{} },
 }
 
+// Several slices are filled through a local header or shortened on a second
+// pass. Clear the backing arrays, including references past the current length.
 func clearReflowScratch(sc *reflowScratch) {
 	if sc == nil {
 		return
 	}
-	clear(sc.rows)
-	sc.rows = sc.rows[:0]
-	clear(sc.lines)
-	sc.lines = sc.lines[:0]
-	clear(sc.segs)
-	sc.segs = sc.segs[:0]
-	clear(sc.histRows)
-	sc.histRows = sc.histRows[:0]
-	clear(sc.tails)
-	sc.tails = sc.tails[:0]
-	clear(sc.blank)
-	sc.blank = sc.blank[:0]
-	clear(sc.hist)
-	sc.hist = sc.hist[:0]
-	clear(sc.grid)
-	sc.grid = sc.grid[:0]
-	clear(sc.block)
-	sc.block = sc.block[:0]
-	clear(sc.spare)
-	sc.spare = sc.spare[:0]
+	for _, buf := range [][]uv.Cell{sc.grid, sc.hist, sc.block} {
+		clear(buf[:cap(buf)])
+	}
+	clear(sc.rows[:cap(sc.rows)])
+	clear(sc.lines[:cap(sc.lines)])
+	clear(sc.segs[:cap(sc.segs)])
+	clear(sc.histRows[:cap(sc.histRows)])
+	clear(sc.tails[:cap(sc.tails)])
 	clearReflowScratch(sc.cnt)
 }
 
@@ -44,30 +34,23 @@ func putReflowScratch(sc *reflowScratch) {
 }
 
 type reflowScratch struct {
-	rows         []reflowRow
-	ints         []int
-	lines        []logicalLine
-	segs         []uv.Line
-	flags        []rowFlag
-	hist         []uv.Cell
-	histRows     []uv.Line
-	block, spare []uv.Cell
-	blank        uv.Line
-	grid         []uv.Cell
-	rowOff       []int
-	tails        []uv.Line
-	cnt          *reflowScratch
+	rows     []reflowRow
+	ints     []int
+	lines    []logicalLine
+	segs     []uv.Line
+	flags    []rowFlag
+	hist     []uv.Cell
+	histRows []uv.Line
+	block    []uv.Cell
+	blank    uv.Line
+	grid     []uv.Cell
+	rowOff   []int
+	tails    []uv.Line
+	cnt      *reflowScratch
 }
 
-// ReleaseReflowScratch drops the buffers the main screen keeps from one
-// reflow to the next. They make a drag cheap and are worth nothing to a pane
-// that is not being resized, yet after two reflows they hold a spare block
-// the size of the last layout and the history rows that layout decoded:
-// 1.7 MB at 171x83. The next reflow allocates them again. The rows on screen
-// keep the block they are in alive on their own, and a remap handed out by
-// the last reflow keeps the tables it reads, so only what nothing reads is
-// freed. It also gives back the escape-string buffer a large OSC, DCS or APC
-// payload grew, which is worth nothing between sequences.
+// ReleaseReflowScratch releases the parser buffer. Reflow returns its own
+// buffers to the pool as soon as it loads the grid.
 func (e *Emulator) ReleaseReflowScratch() {
 	e.parser.releaseData()
 }
@@ -254,9 +237,8 @@ func newPlan(src reflowSource, width int, sc *reflowScratch) reflowPlan {
 		p.lineRow[i+1] = p.lineRow[i] + src.lines[i].rows(width)
 	}
 	total := p.lineRow[len(src.lines)]
-	if sc != nil && cap(sc.spare) >= total*width {
-		p.cells = sc.spare[:total*width]
-		sc.spare = nil
+	if sc != nil && cap(sc.block) >= total*width {
+		p.cells = sc.block[:total*width]
 	} else {
 		p.cells = make([]uv.Cell, total*width)
 	}
@@ -332,13 +314,17 @@ func (p *reflowPlan) locate(row, col int) (int, int) {
 	if last := len(p.src.lines) - 1; l > last {
 		l, at = last, p.src.lines[last].cols
 	}
-	a, b := p.lineRow[l], p.lineRow[l+1]
-	i, found := slices.BinarySearch(p.rowOff[a:b], at)
+	r := reflowRowAt(p.lineRow, p.rowOff, l, at)
+	return r, max(at-p.rowOff[r], 0)
+}
+
+func reflowRowAt(lineRow, rowOff []int, line, at int) int {
+	a, b := lineRow[line], lineRow[line+1]
+	i, found := slices.BinarySearch(rowOff[a:b], at)
 	if !found {
 		i--
 	}
-	r := max(a+i, a)
-	return r, max(at-p.rowOff[r], 0)
+	return max(a+i, a)
 }
 
 func freezePrompt(rows []reflowRow, start, end int) {
@@ -510,12 +496,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 				if l > lastLine {
 					l, at = lastLine, lastCols
 				}
-				a, b := lineRow[l], lineRow[l+1]
-				i, found := slices.BinarySearch(rowOff[a:b], at)
-				if !found {
-					i--
-				}
-				return from + max(a+i, a)
+				return from + reflowRowAt(lineRow, rowOff, l, at)
 			}
 			if abs >= from+taken {
 				return abs - taken + total
@@ -535,7 +516,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	}
 
 	s.buf.loadPlan(&p, top, total, width, height)
-	sc.spare, sc.block = sc.block, p.cells
+	sc.block = p.cells
 
 	s.cur.X, s.cur.Y = cc, clamp(cr-top, 0, height-1)
 	s.wideCol = wideX > cc && !newPhantom
