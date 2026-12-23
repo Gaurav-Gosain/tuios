@@ -138,6 +138,7 @@ func (a *attentionStore) snoozeLocked(id string, until int64) (AttentionItem, *v
 	closed.Closed = AttentionClosedSnoozed
 	a.publish(attentionEvent(AttentionClosed, closed))
 	a.changedLocked()
+	a.dropFullNoticeLocked()
 	undo := *it
 	undo.SnoozedUntil = 0
 	a.rememberUndoLocked(undo, AttentionClosedSnoozed)

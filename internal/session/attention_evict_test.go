@@ -181,3 +181,54 @@ func TestASourceThatFillsTheInboxWithQuestionsPaysForIt(t *testing.T) {
 		}
 	}
 }
+
+// TestTheFullInboxNoticeClosesWithTheItems: the notice stayed alone in an empty
+// Inbox until a new item came. Each way that takes items away must close it.
+func TestTheFullInboxNoticeClosesWithTheItems(t *testing.T) {
+	ids := func(a *attentionStore) []string {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		var out []string
+		for _, id := range a.sortedIDsLocked() {
+			if !attentionNotice(a.items[id]) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	for name, clear := range map[string]func(a *attentionStore){
+		"dismiss": func(a *attentionStore) {
+			for _, id := range ids(a) {
+				a.dismiss(id)
+			}
+		},
+		"snooze": func(a *attentionStore) {
+			for _, id := range ids(a) {
+				a.mu.Lock()
+				_, verr := a.snoozeLocked(id, -1)
+				a.mu.Unlock()
+				if verr != nil {
+					t.Fatal(verr)
+				}
+			}
+		},
+		"the sessions end": func(a *attentionStore) {
+			a.closeSession("0")
+			a.closeSession("1")
+		},
+	} {
+		a := quietAttentionStore()
+		for i := range attentionMaxItems + 2 {
+			a.mu.Lock()
+			a.upsertLocked(AttentionItem{Kind: AttentionQuestion, Session: strconv.Itoa(i % 2), Window: strconv.Itoa(i), Summary: "x"})
+			a.mu.Unlock()
+		}
+		if len(a.items) != attentionMaxItems+1 {
+			t.Fatalf("setup: %d items, want a full Inbox and its notice", len(a.items))
+		}
+		clear(a)
+		if len(a.items) != 0 {
+			t.Errorf("ASSERTION: %s: %d items stay in the Inbox, want none", name, len(a.items))
+		}
+	}
+}

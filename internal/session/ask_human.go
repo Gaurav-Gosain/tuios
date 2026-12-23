@@ -71,8 +71,7 @@ func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd fun
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	outside, secrets := 0, 0
-	for _, id := range a.sortedIDsLocked() {
-		cur := a.items[id]
+	for id, cur := range a.openItemsLocked() {
 		if cur.Kind != AttentionAsk || cur.Session != it.Session || cur.Access != nil || it.Access != nil || cur.Queued != "" || it.Queued != "" {
 			continue
 		}
