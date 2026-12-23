@@ -3,6 +3,7 @@ package input
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -39,5 +40,34 @@ func TestCopyModeSearchKeyBudget(t *testing.T) {
 	const budget = 4 << 20
 	if used > budget {
 		t.Fatalf("one search key allocated %.1f MB, the budget is %d MB", float64(used)/(1<<20), budget>>20)
+	}
+}
+
+func TestNarrowSearchReadsCompressedHistoryInBlocks(t *testing.T) {
+	em := vt.NewEmulator(100, 5)
+	t.Cleanup(func() { _ = em.Close() })
+	for i := range 6000 {
+		fmt.Fprintf(em, "build output repeated across lines %04d target-%d\r\n", i, i%10)
+	}
+	w := &terminal.Window{Terminal: em, Width: 102, Height: 7, CopyMode: &terminal.CopyMode{Active: true}}
+	cm := w.CopyMode
+	cm.Search.Set("target-3")
+	executeSearch(cm, w, config.SearchMaxMatchesDefault)
+	if len(cm.SearchMatches) != 600 || cm.SearchCache.Capped {
+		t.Fatal("the first query must find all 600 lines")
+	}
+	cm.Search.Set("target-3 ")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	executeSearch(cm, w, config.SearchMaxMatchesDefault)
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
+		t.Fatalf("narrowing the search allocated %d bytes", used)
+	}
+	got := cm.SearchMatches
+	cm.SearchCache = terminal.SearchCache{}
+	executeSearch(cm, w, config.SearchMaxMatchesDefault)
+	if len(got) != 600 || !slices.Equal(got, cm.SearchMatches) {
+		t.Fatalf("the narrowed search found %d matches and the full search found %d", len(got), len(cm.SearchMatches))
 	}
 }
