@@ -1,12 +1,9 @@
 package harness
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
-
-var testDots = regexp.MustCompile(`[\x{2800}-\x{28FF}]`)
 
 type smallScreen struct {
 	name    string
