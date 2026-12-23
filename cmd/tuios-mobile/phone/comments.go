@@ -78,7 +78,6 @@ func (a *App) commentChips(c *ui.Context, s *Style, r Route, m *promptMedia) {
 	})
 }
 
-// Center the controls over the conversation when its column is wide enough.
 func (a *App) commentBounds(w, margin float32) (float32, float32) {
 	left := float32(0)
 	if a.lay.Regions > 1 {

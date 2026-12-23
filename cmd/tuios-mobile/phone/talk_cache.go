@@ -17,9 +17,6 @@ const (
 	maxSavedBytes = 2_000_000
 )
 
-// Store only visible text and the metadata needed to open the right pane.
-// In particular, never persist a transcript cursor: the first live read
-// must replace this partial view, including edits, images and tool rows.
 type savedTalk struct {
 	Machine, Session, Window, Title, Harness string
 	Lines                                    []savedLine
@@ -62,7 +59,6 @@ func (a *App) restoreTalk(t *talk, r Route) {
 	t.saved = true
 }
 
-// promoteTalk also covers switching back to a conversation held in memory.
 func (a *App) promoteTalk(r Route) {
 	i := a.savedIndex(r)
 	if i < 0 {
@@ -73,7 +69,6 @@ func (a *App) promoteTalk(r Route) {
 		s := a.savedTalks[i]
 		copy(a.savedTalks[1:i+1], a.savedTalks[:i])
 		a.savedTalks[0] = s
-		// Paint the saved text before encoding and syncing a new order.
 		a.talksDirty = true
 		a.redraw()
 	}
@@ -97,7 +92,6 @@ func (a *App) saveTalk(t *talk) {
 		s.Lines = append(s.Lines, savedLine{e.ID, e.Role, e.Text, e.At, e.Truncated})
 	}
 	if len(s.Lines) != 0 {
-		// The last visit determines the order, even if reads finish out of order.
 		s.used = t.used
 		i = 0
 		for i < len(a.savedTalks) && a.savedTalks[i].used > s.used {
@@ -118,8 +112,6 @@ func (a *App) writeTalks() {
 	if a.Hooks.Keep == nil {
 		return
 	}
-	// Divide the remaining space between conversations. Count encoded
-	// bytes so escaping and JSON overhead cannot take the file over budget.
 	data := []byte{'['}
 	for i := range a.savedTalks {
 		budget := (maxSavedBytes-len(data)-1)/(len(a.savedTalks)-i) - 1
@@ -137,8 +129,6 @@ func (a *App) writeTalks() {
 	}
 }
 
-// Keep the latest complete lines. A single oversized reply still has a
-// readable preview, ending at a rune boundary.
 func (s *savedTalk) fit(budget int) []byte {
 	data, _ := json.Marshal(s)
 	if len(data) <= budget {
@@ -176,8 +166,6 @@ func (s *savedTalk) fit(budget int) []byte {
 	return data
 }
 
-// Missing machines are unpaired. Drop even in-flight reads by detaching
-// their talk pointers. An offline machine remains in the snapshot.
 func (a *App) syncTalks() {
 	for k, t := range a.talks {
 		if a.machineOf(t.r.Machine) == nil {
@@ -189,7 +177,6 @@ func (a *App) syncTalks() {
 	if len(a.savedTalks) != n || a.talksDirty {
 		a.writeTalks()
 	}
-	// Restore the route on cold start even for agents without workers.
 	cloned := false
 	for i, m := range a.snap.Machines {
 		if m.Up() || m.State.Up {

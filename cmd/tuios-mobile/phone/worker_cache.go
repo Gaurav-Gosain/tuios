@@ -22,9 +22,6 @@ type workerCache struct {
 	observed map[string]time.Time
 }
 
-// Restore just the rows needed to find a lead and see its counts on a cold
-// start. Never restore actionable Inbox items, prompts, mail or task text.
-// A live model retains its own snapshot through a connection loss.
 func (a *App) rememberWorkers() {
 	if a.Hooks.Kept == nil || a.Hooks.Keep == nil {
 		return
@@ -56,7 +53,6 @@ func (a *App) rememberWorkers() {
 	}
 	cache.observed = observed
 	next := make(map[string]savedRoster)
-	// Derive the list across machines before copying any individual row.
 	a.reports = directReports(a.snap.Machines)
 	keep := map[paneID]bool{}
 	for _, m := range a.snap.Machines {
@@ -89,7 +85,6 @@ func (a *App) rememberWorkers() {
 			if !keep[id] {
 				continue
 			}
-			// Keep the group even when only an Inbox item made the agent wait.
 			state := ag.State
 			switch appui.GroupOf(*ag, itemOf(m.State.Items, *ag)) {
 			case appui.GroupNeeds:

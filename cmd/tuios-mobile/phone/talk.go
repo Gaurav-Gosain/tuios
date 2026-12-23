@@ -366,7 +366,6 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 		})
 	}
 	if reading.compact {
-		// The last four points of the touch targets extend past the rule.
 		head.PaddingX(4).Gap(2).Height(44).MarginBottom(-4).ZIndex(1)
 	} else {
 		head.Padding(8, 12, 8, 4).Gap(10)
@@ -532,8 +531,6 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 			})
 		}).FillHeight().ObserveInput(t.reading.tap).HandleInput(t.scroll)
 		if t.reading.compact {
-			// Move the list up under the shorter header, keeping the origin
-			// of the rows fixed. The padding scrolls away with the first row.
 			list.PaddingTop(24)
 		}
 		if len(t.rail.rows) >= 3 {
@@ -683,8 +680,6 @@ func (a *App) block(c *ui.Context, s *Style, t *talk, b *appui.Block) {
 		if updates := t.mail.byReply[b.Key]; len(updates) > 0 {
 			a.updateFold(c, s, t, "updates-"+b.Key, updates)
 		}
-		// Give this reply a fresh selection scope after the bar takes
-		// the selection. Otherwise MyGo restores it when the sheet closes.
 		box := ui.Box(c.Key("reply"))
 		scope := ui.Local(box, "scope", func() int { return 0 })
 		box.Children(func() {

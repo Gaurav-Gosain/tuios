@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// MyGo gives Markdown selections in runes, while the shaped text used
-// for the two draggable endpoints takes UTF-16 offsets.
 type quoteSelection struct {
 	text   *ui.TextBuffer
 	span   ui.TextInputRange

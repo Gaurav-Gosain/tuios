@@ -78,7 +78,6 @@ func TestReadingBarsKeepPlace(t *testing.T) {
 	}
 }
 
-// Every other block is a message from the person.
 func railApp(t *testing.T, n int) (*talkBackend, *talk, *ui.Tester) {
 	t.Helper()
 	b, a, tt := talkApp(t, 2*n, 393, 852)

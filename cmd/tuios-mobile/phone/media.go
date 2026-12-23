@@ -41,8 +41,6 @@ func (m *promptMedia) load(u Unsent) {
 	m.id, m.images, m.comments, m.thumbs, m.check, m.notice = u.ID, u.Images, u.Comments, nil, nil, ""
 }
 
-// Pictures and comments share one durable draft. Sending changes this
-// record in place, so a restart cannot leave both a draft and a retry.
 func (a *App) storeAttachments(r Route, id string, images [][]byte, comments []replyComment) (Unsent, error) {
 	u := Unsent{ID: id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, Images: images, Comments: comments, State: sendDraft}
 	switch {
@@ -130,7 +128,6 @@ func (a *App) sendAttachments(r Route, ag *dc.Agent, m *promptMedia, text string
 		return false
 	}
 	if a.out.change(m.id, func(u *Unsent) {
-		// An edited message is a new request. Retries keep this ID.
 		if len(u.Comments) > 0 {
 			u.ID = "phone-" + rand.Text()
 		}

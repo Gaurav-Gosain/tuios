@@ -15,7 +15,7 @@ import (
 type workerUpdate struct {
 	pane        paneID
 	label, text string
-	at          int64 // milliseconds, like transcript entries
+	at          int64
 }
 
 type workerMail struct {
@@ -39,7 +39,6 @@ func (a *App) followMail(c *ui.Context, t *talk, m *Machine, l AgentList) {
 			mail.busy = true
 			r, mark := t.r, t.mark
 			go func() {
-				// Thread peeks at the session without consuming the lead's mail.
 				msgs, err := a.B.Thread(r.Machine, r.Session)
 				a.pending <- func() {
 					mail.busy = false
@@ -58,9 +57,6 @@ func (a *App) followMail(c *ui.Context, t *talk, m *Machine, l AgentList) {
 	}
 }
 
-// The two verbs share no reply ID. Place direct exchanges between a
-// prompt (or the previous reply) and the next dated reply. Rendering an
-// older page must never pull all earlier mail into its first answer.
 func updatesByReply(r Route, l AgentList, msgs []dc.Message, blocks []appui.Block) map[string][]workerUpdate {
 	workers := map[paneID]Row{}
 	for _, rows := range l {

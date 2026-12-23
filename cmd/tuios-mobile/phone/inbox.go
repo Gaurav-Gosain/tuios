@@ -414,7 +414,6 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 	}
 	armed, swapped := a.surface(c, "sheet", askSig(r))
 	worker := a.reviewingWorker(r)
-	// The Inbox summary can end in the middle of a command.
 	wantCommand := worker && appui.Answerable(r.Item)
 	commandReady := v.held != nil && v.held.RequestID == r.Item.RequestID && strings.TrimSpace(v.held.Target) != ""
 	if worker {

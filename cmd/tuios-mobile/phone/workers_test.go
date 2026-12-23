@@ -10,8 +10,6 @@ import (
 )
 
 func TestDirectReports(t *testing.T) {
-	// A second lead has the same window ID on a different machine. The
-	// machine filter on Agents must not hide a direct report.
 	var local, remote []dc.Agent
 	if err := json.Unmarshal([]byte(`[
  {"session":"a","window_id":"lead","state":"idle"},

@@ -35,11 +35,9 @@ func (t *talk) scroll(ev ui.InputEvent) bool {
 		}
 		r.distance += ev.DY
 	}
-	return false // Leave the pan and its momentum to the list.
+	return false
 }
 
-// Leave room for the viewport to grow without clamping the list to
-// its end, even when the expanded composer holds multiple lines.
 func (r *readingState) update(end bool) {
 	switch {
 	case r.compact && (end || r.distance >= 16):
@@ -71,8 +69,6 @@ func (a *App) readingBar(c *ui.Context, s *Style, t *talk) {
 	})
 }
 
-// The rows index only loaded messages. Keys survive a prepend, including
-// one that finishes between a pointer move and its release.
 type messageRail struct {
 	rows                       []int
 	byKey                      map[string]int
@@ -139,7 +135,6 @@ func messageStart(b *appui.Block) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// Keep the full touch target clear of the Android back gesture.
 func backInset() float32 {
 	if runtime.GOOS == "android" {
 		return 24
@@ -147,7 +142,6 @@ func backInset() float32 {
 	return 0
 }
 
-// If Previous needs another page, wait for its target before moving.
 func (t *talk) messageActions(c *ui.Context, blocks []appui.Block, top, h float32) {
 	r := &t.rail
 	n := len(r.rows)
@@ -166,8 +160,6 @@ func (t *talk) messageActions(c *ui.Context, blocks []appui.Block, top, h float3
 			r.previous = ""
 		}
 	}
-	// IgnoreInput leaves the actions available to assistive technology.
-	// The pointer goes through both buttons to the strip beneath them.
 	for i, label := range []string{"Previous message of mine", "Next message of mine"} {
 		b := ui.ButtonBase(c.Key(label)).Absolute().Right(backInset()).Top(top+float32(i)*h/2).Size(railWidth, h/2).Label(label).IgnoreInput(true)
 		if !b.Clicked() {
@@ -192,8 +184,6 @@ func (t *talk) messageMarks(c *ui.Context, s *Style, blocks []appui.Block, stage
 		return
 	}
 	right := backInset()
-	// A page can arrive while the finger is still down. Keep the same
-	// coordinate system for the entire press.
 	if !r.drag {
 		r.height = max(88, float32(n)*20)
 	}
@@ -253,8 +243,6 @@ func (t *talk) dragMessage(c *ui.Context, track ui.Element, blocks []appui.Block
 		}
 		r.drag, r.x, r.y = true, x, y
 		pick := max(0, min(n-1, int(r.y/h*float32(n))))
-		// Pull left for fine selection when there are more messages than
-		// the finger can resolve along the track.
 		if x < 0 && n > int(h/markSpacing) {
 			if !r.fine {
 				r.fine, r.fineY, r.fineAt = true, r.y, r.preview

@@ -171,7 +171,6 @@ func TestSavedTalkSwitch(t *testing.T) {
 	a := New(b, hooks, Settings{})
 	a.SetTab(TabAgents)
 	a.Open(route("w1"), true)
-	// Tester.Frame drains subsequent redraws too. Observe the first build.
 	tt := ui.NewTester(func(c *ui.Context) {
 		a.View(c)
 		firstFrame = false

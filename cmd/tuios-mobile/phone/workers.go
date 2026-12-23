@@ -14,13 +14,8 @@ type paneID struct{ machine, window string }
 
 func (r Route) paneID() paneID { return paneID{strings.ToLower(r.Machine), r.Window} }
 
-// directReports uses the daemon's immediate parent, never the root of a
-// chain. A linked pane's session is local to the other daemon. Window IDs
-// are unique on a machine, even when a session changes its name.
 func directReports(ms []Machine) map[paneID]AgentList {
 	reports := make(map[paneID]AgentList)
-	// Most conversations have no lead. Avoid rebuilding the full list on
-	// every scroll frame when there is no parent in the snapshot.
 	linked := slices.ContainsFunc(ms, func(m Machine) bool {
 		for i := range m.State.Agents {
 			ag := &m.State.Agents[i]
@@ -74,8 +69,6 @@ func (a *App) workers(r Route) AgentList {
 	return a.reports[r.paneID()]
 }
 
-// Move leads to the top of Agents without duplicating the rows. The list's
-// machine filter applies to the lead, never to its reports.
 func (a *App) takeLeads(l *AgentList) []Row {
 	var leads []Row
 	for g, rows := range l[:groupTerminals] {
@@ -134,7 +127,6 @@ func (a *App) workerBar(c *ui.Context, s *Style, r Route, l AgentList) {
 			Icon(c, "chevron-right", 16, s.Text3).Shrink(0)
 		})
 		if head.Clicked() {
-			// A tablet can show the first conversation without a stack entry.
 			a.Open(r, false)
 			a.openOver(r, routeWorkers)
 		}
@@ -166,7 +158,6 @@ func (a *App) workerScreen(c *ui.Context, s *Style, r Route) {
 	})
 }
 
-// reviewingWorker also covers the conversation reached from the list.
 func (a *App) reviewingWorker(r Row) bool {
 	n := len(a.stack)
 	if n == 0 {
