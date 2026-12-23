@@ -388,8 +388,6 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 	return win, nil
 }
 
-// With no viewer there is no client to place the pane or resize its PTY.
-// Use the last viewport, including the space reserved for the dock and rails.
 func (d *Daemon) layoutAfterMove(sess *Session, ws int) {
 	if d.hasTUIClient(sess) {
 		return
@@ -403,7 +401,6 @@ func (d *Daemon) layoutAfterMove(sess *Session, ws int) {
 			e.commit()
 			sess.noteTreeOpLocked(st.Version+1, "", ws)
 		} else if st.LayoutMode != "" {
-			// Preserve a floating layout. Only the incoming pane needs a starting size.
 			for i := range st.Windows {
 				w := &st.Windows[i]
 				if w.Workspace == ws && w.Unplaced && tiledPane(w) {

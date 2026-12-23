@@ -251,7 +251,6 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 			units.Bytes(files.RemoteCacheBytes())+". Change files.remote.cache_mb, or copy it to a folder here.")
 	}
 	if entries, err := os.ReadDir(place.Dir); err == nil && len(entries) > 0 {
-		// Check again after any confirmation, including the size prompt.
 		rec, ok := openedcopy.ReadRecord(place.Record)
 		local, err := openedcopy.LocalFingerprint(place.Path, rec.Dir)
 		if !ok || err != nil || len(entries) != 1 || entries[0].Type()&os.ModeSymlink != 0 || (local != rec.Local && local != ask.replaceLocal) {

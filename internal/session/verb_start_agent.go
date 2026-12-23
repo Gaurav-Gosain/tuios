@@ -135,7 +135,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	}
 	started := d.launchOf(launch.harness, argv, parent != nil)
 	if p.Protocol != "" && started != nil {
-		// A normal resume cannot recreate the protocol pane.
 		started.Left = optionNames(started.Left, []string{"--protocol"})
 	}
 	sess := d.findTargetSession(cs, name)

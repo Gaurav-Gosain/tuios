@@ -422,7 +422,6 @@ func agentHook(o Options, args []string, hio IO) agentHookOutcome {
 }
 
 func nameHintOff(out agentHookOutcome, client Caller) bool {
-	// A display title may come from the shell. Only a custom name is explicit.
 	var list struct {
 		Windows []struct {
 			ID   string `json:"window_id"`

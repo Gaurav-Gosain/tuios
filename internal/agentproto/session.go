@@ -586,8 +586,6 @@ func (s *Session) activity(a Activity) {
 	s.feed.activity(a)
 }
 
-// Keep the tail of the last message. Compact in blocks so that a stream
-// of small deltas does not copy the whole buffer for each one.
 func (s *Session) appendReply(e Text) {
 	const keep = 4096
 	if e.Replace || e.MessageID != s.replyID {

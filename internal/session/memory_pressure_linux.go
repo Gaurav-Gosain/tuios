@@ -32,7 +32,6 @@ func watchPressure(ctx context.Context, stalled func(), notify func(bool)) {
 }
 
 func writePressureTrigger(w io.Writer, trigger string) error {
-	// Linux counts the final NUL in the size of a PSI trigger.
 	_, err := io.WriteString(w, trigger+"\x00")
 	return err
 }

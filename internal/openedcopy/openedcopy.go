@@ -249,8 +249,6 @@ func LocalFingerprint(path string, dir bool) (string, error) {
 	return TreeFingerprint(entries), nil
 }
 
-// Unchanged checks the entire copy folder, including files an editor
-// might have placed beside the copy. Never discard an unverifiable copy.
 func unchanged(dir string) bool {
 	rec, ok := ReadRecord(dir + recordExt)
 	if !ok {

@@ -9,8 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 )
 
-// Protocol panes report turn boundaries directly. A quiet interval between
-// tools does not end a turn, even when the screen shows no activity.
 func (s *Session) protocolPane(id string) bool {
 	panes := s.protocolPanes.Load()
 	if panes == nil {
