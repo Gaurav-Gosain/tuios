@@ -2529,6 +2529,10 @@ and no error; under `own` it then reaches no session at all. Over a link the
 kernel's answer is the local proxy's, and tokens are never good there, so a
 restricted link connection reaches nothing under `own`.
 
+A connection that proves a pane also has only the grants of that pane, for as
+long as it is open. A verb that the pane may not call is refused with
+`forbidden`, also for a client that runs outside every pane.
+
 A later call may narrow further (turn on `read_only`, or go from `all` to
 `own`) and never widen: lifting `read_only`, going back to `all`, or naming
 another pane is refused with `forbidden`, and the connection keeps the

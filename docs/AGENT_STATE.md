@@ -812,8 +812,8 @@ the answer is `agent_pane_busy`. `kind` is a harness that tuios knows, by
 herdr's name or tuios's (`claude`, `codex`, `gemini` and the rest). The
 answer is `agent_started` with the agent record and the `argv` typed. tuios
 then finds the agent by its process, as for an agent that you start. The
-arguments are quoted for the pane's shell: sh, bash, zsh and the other POSIX
-shells, or fish. In any other shell, an argument that needs quoting fails
+arguments are quoted for the pane's shell. An argument that the shell cannot
+take safely fails
 with `invalid_agent_argument`, and nothing is typed. A `kind` that herdr
 does not start fails in the command line, with exit code 2. herdr's
 `agent start` command waits until the agent is at rest (`idle` or `done`), and
