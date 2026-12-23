@@ -59,7 +59,7 @@ func goDuration(d time.Duration) string {
 }
 
 func dockLookKey(path string) FileKey {
-	k := lookFileKeys[path]
+	k := lookFileKeys()[path]
 	desc := strings.TrimSuffix(k.Description, ".") + ". A look can set it."
 	typ := k.Type
 	if typ == LookList {

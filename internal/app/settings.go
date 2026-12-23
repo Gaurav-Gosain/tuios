@@ -340,14 +340,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	backgrounds := settingsCategory{
 		Name: "Backgrounds",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.background"),
-			opt("appearance.pane_background"),
-			opt("appearance.desktop_background"),
-			opt("appearance.window_chrome_background"),
-			opt("appearance.dock_background"),
-			opt("appearance.sidebar.background"),
-		}),
+		Items: m.resolveRows(optRows("appearance.background appearance.pane_background appearance.desktop_background appearance.window_chrome_background " +
+			"appearance.dock_background appearance.sidebar.background")),
 	}
 
 	sidebar := settingsCategory{
@@ -404,15 +398,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 		sidebar.Items = sortx.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
 	}
 	var folded []settingsRow
-	agentSidebarRows := []settingsRow{
-		opt("appearance.sidebar.agent_rest_fold"),
-		opt("appearance.sidebar.done_hold"),
-		opt("appearance.sidebar.subagent_rows"),
-		opt("appearance.sidebar.subagent_collapse"),
-		opt("appearance.sidebar.subagent_fields"),
-		opt("appearance.sidebar.subagent_max_rows"),
-		opt("appearance.sidebar.subagent_hide_finished"),
-	}
+	agentSidebarRows := optRows("appearance.sidebar.agent_rest_fold appearance.sidebar.done_hold appearance.sidebar.subagent_rows appearance.sidebar.subagent_collapse appearance.sidebar.subagent_fields " +
+		"appearance.sidebar.subagent_max_rows appearance.sidebar.subagent_hide_finished")
 	if m.agentsSeen() {
 		sidebar.Items = append(sidebar.Items, m.resolveRows(agentSidebarRows)...)
 	} else {
@@ -430,37 +417,14 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	selection := settingsCategory{
 		Name: "Selection",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.selection.bg"),
-			opt("appearance.selection.fg"),
-			opt("appearance.selection.bold"),
-			opt("appearance.selection.search_bg"),
-			opt("appearance.selection.search_fg"),
-			opt("appearance.selection.match_bg"),
-			opt("appearance.selection.match_fg"),
-			opt("appearance.selection.cursor_bg"),
-			opt("appearance.selection.cursor_fg"),
-			opt("appearance.selection.flash"),
-			opt("appearance.selection.flash_ms"),
-			opt("appearance.selection.flash_style"),
-			opt("appearance.selection.flash_color"),
-			opt("appearance.selection.multi_format"),
-			opt("appearance.selection.copy_entry"),
-			opt("appearance.selection.osc52_write"),
-			opt("paste_buffers.limit"),
-			opt("paste_buffers.max_kb"),
-			opt("hints.builtins"),
-			opt("hints.alphabet"),
-			opt("hints.open"),
-			opt("hints.dim"),
-			opt("hints.all_panes"),
-			opt("panes.label_keys"),
-			opt("panes.navigator_layout"),
-			opt("panes.navigator_search"),
-			opt("panes.drag_and_drop"),
-			opt("panes.drag_and_drop_desktop"),
-			opt("path_picker.show_hidden"),
-		}),
+		Items: m.resolveRows(optRows("appearance.selection.bg appearance.selection.fg appearance.selection.bold appearance.selection.search_bg " +
+			"appearance.selection.search_fg appearance.selection.match_bg appearance.selection.match_fg appearance.selection.cursor_bg " +
+			"appearance.selection.cursor_fg appearance.selection.flash appearance.selection.flash_ms appearance.selection.flash_style " +
+			"appearance.selection.flash_color appearance.selection.multi_format appearance.selection.copy_entry appearance.selection.osc52_write " +
+			"paste_buffers.limit paste_buffers.max_kb hints.builtins hints.alphabet " +
+			"hints.open hints.dim hints.all_panes panes.label_keys " +
+			"panes.navigator_layout panes.navigator_search panes.drag_and_drop panes.drag_and_drop_desktop " +
+			"path_picker.show_hidden")),
 	}
 
 	dock := settingsCategory{
@@ -557,19 +521,9 @@ func (m *OS) settingsCategories() []settingsCategory {
 		}),
 	}
 
-	alertRows := []settingsRow{
-		opt("notifications.duration"),
-		opt("notifications.warning_duration"),
-		opt("notifications.error_duration"),
-		opt("notifications.error_sticky"),
-		opt("notifications.rate_limit_ms"),
-		opt("notifications.bell_rate_limit_ms"),
-		opt("notifications.bell"),
-		opt("notifications.style"),
-		opt("notifications.level"),
-		opt("notifications.log_hidden"),
-		opt("notifications.machine_offer"),
-	}
+	alertRows := optRows("notifications.duration notifications.warning_duration notifications.error_duration notifications.error_sticky " +
+		"notifications.rate_limit_ms notifications.bell_rate_limit_ms notifications.bell notifications.style " +
+		"notifications.level notifications.log_hidden notifications.machine_offer")
 	alertRows = append(alertRows, m.machineOfferNeverItems()...)
 	if m.agentsOn() {
 		alertRows = append(alertRows, custom("", m.agentAlertsGroupItem()))
@@ -596,16 +550,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	startup := settingsCategory{
 		Name: "Startup",
-		Items: m.resolveRows([]settingsRow{
-			opt("startup.open_default_window"),
-			opt("startup.tiled"),
-			opt("startup.layout"),
-			opt("startup.start_in_terminal_mode"),
-			opt("startup.release_notes"),
-			opt("startup.daemon"),
-			opt("startup.session"),
-			opt("startup.window"),
-		}),
+		Items: m.resolveRows(optRows("startup.open_default_window startup.tiled startup.layout startup.start_in_terminal_mode " +
+			"startup.release_notes startup.daemon startup.session startup.window")),
 	}
 
 	advanced := settingsCategory{
@@ -643,62 +589,21 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	daemon := settingsCategory{
 		Name: "Daemon",
-		Items: m.resolveRows([]settingsRow{
-			opt("daemon.log_level"),
-			opt("daemon.window_size"),
-			opt("daemon.keep_awake"),
-			opt("awake.animation"),
-			opt("daemon.client_follows_upgrade"),
-			opt("daemon.persist_scrollback"),
-			opt("daemon.persist_scrollback_lines"),
-			opt("daemon.persist_scrollback_kb"),
-			opt("daemon.pane_log_dir"),
-			opt("daemon.pane_log_max_mb"),
-			opt("daemon.pane_log_keep"),
-			opt("daemon.cleanup_seconds"),
-			opt("daemon.pr_poll_seconds"),
-			opt("daemon.transfer_keep_seconds"),
-			opt("daemon.save_seconds"),
-			opt("daemon.exec_timeout_seconds"),
-			opt("daemon.reconnect_seconds"),
-			opt("daemon.host_heartbeat_seconds"),
-			opt("daemon.host_heartbeat_timeout_seconds"),
-			opt("daemon.host_call_timeout_seconds"),
-			opt("daemon.trp_max_sessions"),
-			opt("daemon.trp_max_verbs"),
-			opt("daemon.trp_max_daemon_conns"),
-			opt("daemon.trp_max_attaches"),
-			opt("daemon.trp_attach_memory_mb"),
-			opt("daemon.trp_hold_minutes"),
-			opt("rex.list"),
-			opt("rex.bridge"),
-			opt("rex.server"),
-			opt("scratch.width"),
-			opt("scratch.height"),
-			opt("launcher.gui_command"),
-			opt("launcher.keep_open"),
-			opt("workspaces.return_when_empty"),
-			opt("workspaces.new_window_when_empty"),
-			opt("worktree.path"),
-			opt("worktree.setup"),
-			opt("worktree.setup_async"),
-		}),
+		Items: m.resolveRows(optRows("daemon.log_level daemon.window_size daemon.keep_awake awake.animation " +
+			"daemon.client_follows_upgrade daemon.persist_scrollback daemon.persist_scrollback_lines daemon.persist_scrollback_kb " +
+			"daemon.pane_log_dir daemon.pane_log_max_mb daemon.pane_log_keep daemon.cleanup_seconds " +
+			"daemon.pr_poll_seconds daemon.transfer_keep_seconds daemon.save_seconds daemon.exec_timeout_seconds " +
+			"daemon.reconnect_seconds daemon.host_heartbeat_seconds daemon.host_heartbeat_timeout_seconds daemon.host_call_timeout_seconds " +
+			"daemon.trp_max_sessions daemon.trp_max_verbs daemon.trp_max_daemon_conns daemon.trp_max_attaches " +
+			"daemon.trp_attach_memory_mb daemon.trp_hold_minutes rex.list rex.bridge " +
+			"rex.server scratch.width scratch.height launcher.gui_command " +
+			"launcher.keep_open workspaces.return_when_empty workspaces.new_window_when_empty worktree.path " +
+			"worktree.setup worktree.setup_async")),
 	}
 
-	daemonAgentRows := []settingsRow{
-		opt("daemon.agent_autodetect"),
-		opt("daemon.agent_detect_seconds"),
-		opt("daemon.agent_stall_seconds"),
-		opt("daemon.subagent_fade_seconds"),
-		opt("daemon.dispatch_ready_seconds"),
-		opt("daemon.resume_agents"),
-		opt("daemon.resume_programs"),
-		opt("tasks.auto_stage"),
-		opt("tasks.machine_cap"),
-		opt("tasks.attachment_max_mib"),
-		opt("tasks.attachments_per_card"),
-		opt("tasks.attachment_session_mib"),
-	}
+	daemonAgentRows := optRows("daemon.agent_autodetect daemon.agent_detect_seconds daemon.agent_stall_seconds daemon.subagent_fade_seconds " +
+		"daemon.dispatch_ready_seconds daemon.resume_agents daemon.resume_programs tasks.auto_stage " +
+		"tasks.machine_cap tasks.attachment_max_mib tasks.attachments_per_card tasks.attachment_session_mib")
 	if m.agentsOn() {
 		daemon.Items = append(daemon.Items[:2:2], append(m.resolveRows(daemonAgentRows), daemon.Items[2:]...)...)
 	} else {
@@ -716,42 +621,21 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	tape := settingsCategory{
 		Name: "Tape",
-		Items: m.resolveRows([]settingsRow{
-			opt("tape.autorun"),
-			opt("tape.auto_review"),
-			opt("tape.show_status"),
-			opt("tape.banner_ms"),
-			opt("tape.done_linger_ms"),
-		}),
+		Items: m.resolveRows(optRows("tape.autorun tape.auto_review tape.show_status tape.banner_ms " +
+			"tape.done_linger_ms")),
 	}
 
 	screenshot := settingsCategory{
 		Name: "Screenshot",
-		Items: m.resolveRows([]settingsRow{
-			opt("screenshot.format"),
-			opt("screenshot.frame"),
-			opt("screenshot.background"),
-			opt("screenshot.controls"),
-			opt("screenshot.title_format"),
-			opt("screenshot.padding"),
-			opt("screenshot.radius"),
-			opt("screenshot.shadow"),
-			opt("screenshot.scale"),
-			opt("screenshot.font_family"),
-			opt("screenshot.cursor"),
-			opt("screenshot.copy"),
-			opt("screenshot.preview"),
-		}),
+		Items: m.resolveRows(optRows("screenshot.format screenshot.frame screenshot.background screenshot.controls " +
+			"screenshot.title_format screenshot.padding screenshot.radius screenshot.shadow " +
+			"screenshot.scale screenshot.font_family screenshot.cursor screenshot.copy " +
+			"screenshot.preview")),
 	}
 
 	recording := settingsCategory{
-		Name: "Record",
-		Items: m.resolveRows([]settingsRow{
-			opt("recording.fps"),
-			opt("recording.directory"),
-			opt("recording.frames"),
-			opt("recording.badge"),
-		}),
+		Name:  "Record",
+		Items: m.resolveRows(optRows("recording.fps recording.directory recording.frames recording.badge")),
 	}
 
 	screensaver := settingsCategory{
@@ -963,22 +847,10 @@ func (m *OS) showKeysItem() settingItem {
 	return item
 }
 
-var agentAlertRows = []settingsRow{
-	opt("notifications.agent.enabled"),
-	opt("notifications.agent.notify"),
-	opt("notifications.agent.dock"),
-	opt("notifications.agent.sound"),
-	opt("notifications.agent.sound_mode"),
-	opt("notifications.agent.sound_cooldown_seconds"),
-	opt("notifications.agent.settle_seconds"),
-	opt("notifications.agent.suppress_focused"),
-	opt("notifications.agent.quiet_hours"),
-	opt("notifications.agent.states.working"),
-	opt("notifications.agent.states.idle"),
-	opt("notifications.agent.states.done"),
-	opt("notifications.agent.states.needs_input"),
-	opt("notifications.agent.states.errored"),
-}
+var agentAlertRows = optRows("notifications.agent.enabled notifications.agent.notify notifications.agent.dock notifications.agent.sound " +
+	"notifications.agent.sound_mode notifications.agent.sound_cooldown_seconds notifications.agent.settle_seconds notifications.agent.suppress_focused " +
+	"notifications.agent.quiet_hours notifications.agent.states.working notifications.agent.states.idle notifications.agent.states.done " +
+	"notifications.agent.states.needs_input notifications.agent.states.errored")
 
 func (m *OS) mailAlertRows() []settingsRow {
 	return []settingsRow{

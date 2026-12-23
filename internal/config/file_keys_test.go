@@ -193,7 +193,7 @@ func TestFileKeysCannotBeSetAtRunTime(t *testing.T) {
 			if err := SetOptionValue(DefaultConfig(), p, "1"); err == nil {
 				t.Errorf("%s: set-option accepted it", p)
 			}
-			_, lookDock := lookFileKeys[p]
+			_, lookDock := lookFileKeys()[p]
 			if IsLookKey(p) && !lookDock {
 				t.Errorf("%s: a look can set it", p)
 			}
