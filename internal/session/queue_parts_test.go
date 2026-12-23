@@ -301,3 +301,13 @@ func TestCheckPicturesNeedsFiles(t *testing.T) {
 		t.Fatalf("check with a caption returned %v", err)
 	}
 }
+
+func TestQueueImagePreviewSeparatesTheCaption(t *testing.T) {
+	for _, caption := range []string{"Forecast", "Forecast "} {
+		parts := []queuePart{{Kind: queuePartText, Text: caption}, {Kind: queuePartImage, Data: testPNG("sky")}}
+		shown, _, err := checkQueueParts(parts)
+		if err != nil || shown != "Forecast [Image #1 · png]" || parts[0].Text != caption {
+			t.Fatalf("preview %q, caption %q, error %v", shown, parts[0].Text, err)
+		}
+	}
+}
