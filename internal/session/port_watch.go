@@ -418,8 +418,12 @@ func (p *portPane) busyPane() bool {
 		pgid, ok := readForegroundPGID(shell)
 		return ok && pgid > 0 && pgid != shell
 	}
-	if info, running, remote := pty.remoteForeground(); remote {
-		return running && info.pid > 0 && info.pid != info.shellPID
+	if rp, ok := pty.pty.(*remotePane); ok {
+		rp.mu.Lock()
+		first := rp.fgAt.IsZero() && !rp.closed
+		rp.mu.Unlock()
+		info, running := rp.Foreground()
+		return first || running && info.pid > 0 && info.pid != info.shellPID
 	}
 	return false
 }

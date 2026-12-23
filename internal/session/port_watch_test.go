@@ -286,3 +286,38 @@ func TestRemotePortRequestDoesNotBlockLocalHints(t *testing.T) {
 		}
 	})
 }
+
+type latePortHost struct {
+	paneFederation
+	listening bool
+}
+
+func (h *latePortHost) Call(_ context.Context, _, verb string, _ any) (json.RawMessage, error) {
+	if verb == "pane-agent" {
+		return json.RawMessage(`{"running":true,"pid":42,"shell_pid":40}`), nil
+	}
+	if h.listening {
+		return json.RawMessage(`{"ports":[{"port":8080}]}`), nil
+	}
+	return json.RawMessage(`{"ports":[]}`), nil
+}
+
+func TestRemotePortWatchWaitsForForeground(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, ids := fakePortSession(1)
+		host := &latePortHost{}
+		s.ptys["p-00"] = &PTY{pty: &remotePane{fed: host, id: "far"}}
+		var opened bool
+		w := &portWatch{publish: func(ev PortSeenPayload) { opened = ev.Open && ev.Port == 8080 }}
+		defer w.stop()
+		w.poke(s, ids[0], "p-00", portWatchStartDelay)
+		time.Sleep(portWatchStartDelay + time.Millisecond)
+		synctest.Wait()
+		host.listening = true
+		time.Sleep(portWatchRemoteEvery)
+		synctest.Wait()
+		if !opened {
+			t.Fatal("the port watch stopped before the first foreground reply")
+		}
+	})
+}
