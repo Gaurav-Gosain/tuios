@@ -76,6 +76,37 @@ type xmlParser struct {
 	line      int
 	lineStart int
 	scanned   int
+	nodeSlab  []Node
+	attrSlab  []Attr
+}
+
+func (p *xmlParser) newNode(typ string, pos Pos) *Node {
+	if len(p.nodeSlab) == 0 {
+		sz := min(max(len(p.src)/64, 16), 128)
+		p.nodeSlab = make([]Node, sz)
+	}
+	n := &p.nodeSlab[0]
+	p.nodeSlab = p.nodeSlab[1:]
+	n.Type = typ
+	n.Pos = pos
+	return n
+}
+
+func (p *xmlParser) allocAttrs(src []Attr) []Attr {
+	if len(src) == 0 {
+		return nil
+	}
+	if len(p.attrSlab) < len(src) {
+		sz := min(max(len(p.src)/32, 32), 256)
+		if sz < len(src) {
+			sz = len(src)
+		}
+		p.attrSlab = make([]Attr, sz)
+	}
+	out := p.attrSlab[:len(src):len(src)]
+	p.attrSlab = p.attrSlab[len(src):]
+	copy(out, src)
+	return out
 }
 
 type rawChild struct {
@@ -276,7 +307,9 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 	} else {
 		typ = string(typBytes)
 	}
-	n := &Node{Type: typ, Pos: p.posAt(start)}
+	n := p.newNode(typ, p.posAt(start))
+	var abuf [4]Attr
+	attrs := abuf[:0]
 	for {
 		hadSpace := !p.eof() && isXMLSpace(p.src[p.pos])
 		p.skipSpace()
@@ -285,10 +318,12 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		}
 		if p.hasPrefix("/>") {
 			p.pos += 2
+			n.Attrs = p.allocAttrs(attrs)
 			return n, nil
 		}
 		if p.src[p.pos] == '>' {
 			p.pos++
+			n.Attrs = p.allocAttrs(attrs)
 			break
 		}
 		if !hadSpace {
@@ -309,8 +344,8 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		if an == "xmlns" {
 			return nil, p.fail(aoff, CodeUnsupportedXML, "TML text has no namespaces. Remove xmlns.")
 		}
-		for i := range n.Attrs {
-			if n.Attrs[i].Name == an {
+		for i := range attrs {
+			if attrs[i].Name == an {
 				return nil, p.fail(aoff, CodeSyntax, "<%s> has the attribute %s twice.", typ, an)
 			}
 		}
@@ -343,9 +378,10 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		if err != nil {
 			return nil, p.fail(aoff, CodeBadValue, "The value of %s is not valid: %v.", an, err)
 		}
-		n.Attrs = append(n.Attrs, Attr{Name: an, Value: tv, Pos: p.posAt(aoff)})
+		attrs = append(attrs, Attr{Name: an, Value: tv, Pos: p.posAt(aoff)})
 	}
 
+	var elemKids []*Node
 	var kids []rawChild
 	for {
 		if p.eof() {
@@ -367,6 +403,13 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 				return nil, p.fail(p.pos, CodeSyntax, "Expected > to end </%s>.", string(cnBytes))
 			}
 			p.pos++
+			if kids == nil {
+				n.Children = elemKids
+				if err := p.finishElemsOnly(n, depth); err != nil {
+					return nil, err
+				}
+				return n, nil
+			}
 			if err := p.finish(n, comp, kids, depth); err != nil {
 				return nil, err
 			}
@@ -382,7 +425,11 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			if err != nil {
 				return nil, err
 			}
-			kids = append(kids, rawChild{node: c})
+			if kids != nil {
+				kids = append(kids, rawChild{node: c})
+			} else {
+				elemKids = append(elemKids, c)
+			}
 		default:
 			toff := p.pos
 			end := bytes.IndexByte(p.src[p.pos:], '<')
@@ -392,8 +439,15 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			chunk := p.src[p.pos : p.pos+end]
 			p.pos += end
 			if typ != "state" && (comp == nil || (comp.Content != ContentRaw && comp.Content != ContentInline)) &&
-				(len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
+				(kids == nil || len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
 				continue
+			}
+			if kids == nil && len(elemKids) > 0 {
+				kids = make([]rawChild, len(elemKids), len(elemKids)+1)
+				for i, c := range elemKids {
+					kids[i] = rawChild{node: c}
+				}
+				elemKids = nil
 			}
 			text := string(chunk)
 			if len(kids) > 0 && kids[len(kids)-1].node == nil {
@@ -403,6 +457,23 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			}
 		}
 	}
+}
+
+func (p *xmlParser) finishElemsOnly(n *Node, depth int) error {
+	if _, has := n.Attr("children"); has && len(n.Children) > 0 {
+		return p.fail(n.Pos.Offset, CodeSyntax, "<%s> has a children attribute and child nodes. Keep one.", n.Type)
+	}
+	if n.Type == "tml" && depth == 1 {
+		if err := p.absorbState(n); err != nil {
+			return err
+		}
+	}
+	for _, c := range n.Children {
+		if c.Type == "state" {
+			return p.fail(c.Pos.Offset, CodeMisplacedState, "<state> must be the first child of the <tml> root, and appear once.")
+		}
+	}
+	return nil
 }
 
 func (p *xmlParser) finish(n *Node, comp *Component, kids []rawChild, depth int) error {

@@ -437,12 +437,22 @@ func (d *Doc) applyAt(at int, edits ...splice) (string, error) {
 }
 
 func join(src []byte, edits []splice) []byte {
-	edits = slices.Clone(edits)
-	slices.SortStableFunc(edits, func(a, b splice) int { return a.from - b.from })
-	var out []byte
+	if len(edits) == 0 {
+		return bytes.Clone(src)
+	}
+	if len(edits) > 1 {
+		edits = slices.Clone(edits)
+		slices.SortStableFunc(edits, func(a, b splice) int { return a.from - b.from })
+	}
+	total := len(src)
+	for _, e := range edits {
+		total += len(e.text) - (e.to - e.from)
+	}
+	out := make([]byte, 0, max(total, 0))
 	at := 0
 	for _, e := range edits {
-		out = append(append(out, src[at:e.from]...), e.text...)
+		out = append(out, src[at:e.from]...)
+		out = append(out, e.text...)
 		at = e.to
 	}
 	return append(out, src[at:]...)

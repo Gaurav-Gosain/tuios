@@ -712,10 +712,49 @@ func (v *validator) bad(a Attr, at, format string, args ...any) {
 	v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf(format, args...)}, a.Pos)
 }
 
+func isExprIdent(s string) bool {
+	if s == "" || !isLetter(s[0]) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if !isLetter(s[i]) && !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *validator) validateSimpleBinding(text string, sc scope) bool {
+	if len(text) < 4 || text[0] != '{' || text[len(text)-1] != '}' {
+		return false
+	}
+	inner := text[1 : len(text)-1]
+	dot := strings.IndexByte(inner, '.')
+	if dot <= 0 || dot == len(inner)-1 {
+		return false
+	}
+	root, field := inner[:dot], inner[dot+1:]
+	if root == "true" || root == "false" || root == "null" {
+		return false
+	}
+	if !isExprIdent(root) || !isExprIdent(field) || !sc.roots[root] {
+		return false
+	}
+	if root == "state" && v.state != nil && !v.opts.NoStateCheck {
+		if _, ok := v.state[field]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func (v *validator) value(n *Node, a Attr, spec AttrSpec, path *ptrPath, sc scope) {
 	val := a.Value
 	text := val.Text()
 	if spec.Bind && val.Kind == KindString && strings.ContainsAny(text, "{}") {
+		if v.validateSimpleBinding(text, sc) {
+			return
+		}
 		t, err := ParseTemplate(text)
 		if err != nil {
 			te := err.(*TemplateError)
