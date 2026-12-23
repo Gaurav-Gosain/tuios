@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os/exec"
+	"slices"
 	"testing"
 )
 
@@ -32,6 +34,108 @@ func TestAPaneSeesOnlyDispatchBoardsInItsReach(t *testing.T) {
 	}
 	wantForbidden(t, "get-task-dispatch for a project no pane in reach uses", callP(c, t, "get-task-dispatch", map[string]any{"project": "https://github.com/acme/api.git"}))
 	wantForbidden(t, "get-task-dispatch for another session", callP(c, t, "get-task-dispatch", map[string]any{"session": "b"}))
+}
+
+// TestAFolderOriginDoesNotOpenAProjectsVerifyLine: a pane can set the origin
+// of its own folder to any URL, so the origin alone must not show the verify
+// command and the preset of that project's board.
+func TestAFolderOriginDoesNotOpenAProjectsVerifyLine(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	const url = "https://github.com/acme/api.git"
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", url}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	d, sp, a1, _, _ := scopeFixture(t)
+	project, verr := projectParam("project", url)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	d.dispatch.mu.Lock()
+	d.dispatch.f.Boards = map[string]*dispatchBoard{
+		dispatchBoardKey("a", ""): {Mode: DispatchPull, Verify: "verify-a"},
+		dispatchBoardKey("b", ""): {Mode: DispatchPull, Verify: "verify-b"},
+		project:                   {Mode: DispatchAuto, Verify: "verify-project", Preset: &DispatchPreset{Agent: "claude"}},
+	}
+	d.dispatch.mu.Unlock()
+	setStrict(d, "read", "task")
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	c := dialVerb(t, sp)
+	for _, call := range []struct {
+		verb   string
+		params map[string]any
+		board  bool
+	}{
+		{"get-task-dispatch", map[string]any{"project": url}, true},
+		{"get-task-dispatch", map[string]any{"window": a1}, true},
+		{"set-task-dispatch", map[string]any{"action": "pause", "project": url}, true},
+		{"set-task-dispatch", map[string]any{"action": "pause", "project": "https://github.com/acme/other.git"}, false},
+	} {
+		res := result(t, callP(c, t, call.verb, call.params))
+		boards, _ := res["boards"].([]any)
+		if len(boards) != 2 {
+			t.Fatalf("%s %v: boards = %v, want session a and the project", call.verb, call.params, boards)
+		}
+		rows := boards
+		if row, ok := res["board"].(map[string]any); ok != call.board {
+			t.Errorf("ASSERTION: %s %v: board = %v", call.verb, call.params, res["board"])
+		} else if ok {
+			rows = append(rows, row)
+		}
+		for _, r := range rows {
+			row := r.(map[string]any)
+			if row["session"] == "a" {
+				if row["verify"] != "verify-a" {
+					t.Errorf("%s %v: the own session's board lost its verify command: %v", call.verb, call.params, row)
+				}
+				continue
+			}
+			if row["mode"] != DispatchAuto || row["verify"] != nil || row["preset"] != nil {
+				t.Errorf("ASSERTION: %s %v shows %v to a pane that only claims the project", call.verb, call.params, row)
+			}
+		}
+	}
+}
+
+// TestAMovedPaneKeepsEachArtifactInItsOwnSession: what a pane showed after a
+// move belongs to the session it moved to, also when the pane is gone.
+func TestAMovedPaneKeepsEachArtifactInItsOwnSession(t *testing.T) {
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	d.recordTMLOpened(&tmlSurface{id: "tml-in-a", caller: a2, title: "a doc"}, "")
+	d.artifacts.update(a2, "tml-in-a", func(r *artifactRec) { r.open = false })
+	d.recordTMLOpened(&tmlSurface{id: "tml-in-both", caller: a2, title: "open at the move"}, "")
+	person := dialVerb(t, sp)
+	result(t, callP(person, t, "move-window", map[string]any{"session": "a", "window": a2, "to_session": "b"}))
+	d.recordTMLOpened(&tmlSurface{id: "tml-in-b", caller: a2, title: "b doc"}, "")
+
+	setStrict(d, "read")
+	caller := a1
+	d.setApprovalPeer(func(*connState) (bool, string) { return caller != "", caller })
+	seen := func(window string) []string {
+		caller = window
+		c := dialVerb(t, sp)
+		res := result(t, callP(c, t, "artifact-list", map[string]any{"window": a2}))
+		list, _ := res["artifacts"].([]any)
+		ids := make([]string, 0, len(list))
+		for _, it := range list {
+			ids = append(ids, it.(map[string]any)["id"].(string))
+		}
+		return ids
+	}
+	check := func(when string) {
+		if got := seen(a1); !slices.Equal(got, []string{"tml-in-a"}) {
+			t.Errorf("ASSERTION: %s, a pane in a sees %v, want only what a showed", when, got)
+		}
+		if got := seen(b1); !slices.Equal(got, []string{"tml-in-b"}) {
+			t.Errorf("ASSERTION: %s, a pane in b sees %v, want only what b showed", when, got)
+		}
+	}
+	check("after the move")
+	caller = ""
+	result(t, callP(person, t, "close-window", map[string]any{"session": "b", "window": a2}))
+	check("after the pane closed")
 }
 
 func TestAClosedPaneKeepsItsArtifactsInItsSession(t *testing.T) {

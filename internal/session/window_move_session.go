@@ -383,6 +383,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 	d.offerLostAccess(src)
 	d.attention.moveWindow(srcName, dstName, windowID)
 	d.offerLostAccess(dst)
+	d.artifacts.moveWindow(windowID, dst.ID)
 	d.activity.moveWindow(src.ID, dst.ID, windowID)
 	d.moveQueuedWindow(windowID, dstName, dst.ID)
 	d.noteMovedWindow(windowID, src.ID, srcName)

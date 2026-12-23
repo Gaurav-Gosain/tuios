@@ -70,18 +70,7 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	pa := d.paneAuthority(cs)
-	if pa != nil && pa.grants.Has(GrantAdmin) {
-		pa = nil
-	}
-	var reach []string
-	if pa != nil {
-		if own := d.sessionHoldingWindow(pa.window); own != nil {
-			if proj, _ := projectParam("project", FolderProject(own.windowCwd(pa.window))); proj != "" {
-				reach = append(reach, proj)
-			}
-		}
-	}
+	pa, reach := d.dispatchReach(cs)
 	if p.Project == "" && p.Window != "" {
 		sess, verr := d.resolveVerbSession(cs, p.Session)
 		if verr != nil {
@@ -97,20 +86,57 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 		return nil, verr
 	}
 	st := d.dispatch.status(board, time.Now())
-	if pa != nil {
-		if st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
-			return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
-		}
-		st.Boards = sortx.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
-			if row.Session != "" {
-				return !d.sessionInScope(pa.session, row.Session)
-			}
-			return !slices.Contains(reach, row.Project)
-		})
+	if pa != nil && st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
+		return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
 	}
 	d.autoStatus(&st)
+	d.scopeDispatch(&st, pa, reach)
 	st.Type = "task_dispatch"
 	return st, nil
+}
+
+func (d *Daemon) dispatchReach(cs *connState) (*paneAuth, []string) {
+	pa := d.paneAuthority(cs)
+	if pa == nil || pa.grants.Has(GrantAdmin) {
+		return nil, nil
+	}
+	own := d.sessionHoldingWindow(pa.window)
+	if own == nil {
+		return pa, nil
+	}
+	proj, _ := projectParam("project", FolderProject(own.windowCwd(pa.window)))
+	if proj == "" {
+		return pa, nil
+	}
+	return pa, []string{proj}
+}
+
+func (d *Daemon) scopeDispatch(st *DispatchStatus, pa *paneAuth, reach []string) {
+	if pa == nil {
+		return
+	}
+	outside := func(row DispatchBoardRow) bool {
+		if row.Session != "" {
+			return !d.sessionInScope(pa.session, row.Session)
+		}
+		return !slices.Contains(reach, row.Project)
+	}
+	hide := func(row *DispatchBoardRow) {
+		if row.Session == "" {
+			row.Verify, row.VerifyTimeout, row.Preset, row.Note = "", 0, nil, ""
+		}
+	}
+	st.Boards = sortx.DeleteFunc(st.Boards, outside)
+	for i := range st.Boards {
+		hide(&st.Boards[i])
+	}
+	if st.Board != nil {
+		if outside(*st.Board) {
+			st.Board = nil
+			return
+		}
+		hide(st.Board)
+	}
 }
 
 // FolderProject is the project of dir, its origin URL, "" for a folder with
@@ -259,6 +285,8 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	go d.offerPull()
 	st := ds.status(board, time.Now())
 	d.autoStatus(&st)
+	pa, reach := d.dispatchReach(cs)
+	d.scopeDispatch(&st, pa, reach)
 	st.Type = "task_dispatch"
 	return st, nil
 }

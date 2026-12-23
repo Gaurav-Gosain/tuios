@@ -3769,7 +3769,8 @@ pane's window id. Each artifact has `id`, `kind` (`tml` or `screenshot`),
 and `value`. A `screenshot` adds `path` and `format`. The daemon keeps the
 last 20 of each pane, for the last 128 panes that showed something, until it
 restarts. A pane reads its own list with no grant. Another pane's list needs
-the `read` grant and the pane's session in scope.
+the `read` grant, and gives only the artifacts that the pane showed while it
+was in a session in scope.
 
 ### tml-validate
 
@@ -9295,7 +9296,7 @@ they make anything: a refusal names `task` in its hint.
 | `block-task` | Mark the card stuck with `reason`, or lift it with `clear` | `task`; only the card it holds | `write` | `task_changed` |
 | `release-task` | Let the card go and keep its stage | `task`; only the card it holds | `write` | `task_changed` |
 | `remove-task` | Remove the card and its history | refused | `write` | `task_removed` with `id` |
-| `get-task-dispatch` | The dispatch settings: `paused`, `stopped` (why all dispatch stopped on its own), `quiet`, `quiet_now`, `boards` (each with `board`, `project` or `session`, `mode`, `failures`, `stopped`), and `board` for the board `project` or `session` names; with no `project`, `window` names a window of the session whose folder's origin is the project | `read` | `list` | `task_dispatch` |
+| `get-task-dispatch` | The dispatch settings: `paused`, `stopped` (why all dispatch stopped on its own), `quiet`, `quiet_now`, `boards` (each with `board`, `project` or `session`, `mode`, `failures`, `stopped`), and `board` for the board `project` or `session` names; with no `project`, `window` names a window of the session whose folder's origin is the project. A pane without the `admin` grant gets the boards of the sessions in its reach, and the board of its folder's project without `verify`, `preset` and `note` | `read` | `list` | `task_dispatch` |
 | `set-task-dispatch` | `action`: `mode` (with `mode` `manual`, `pull` or `auto`, for the board `project` or `session` names; auto needs a preset), `preset` (`agent`, `model`, `effort`, `permission_mode`, `machine`), `cap` (`cap`, `machine_cap`), `pause`, `resume` (lifts the pause and every stop), `quiet` (with `quiet`, such as `22:00-07:00`, or `off`) or `verify` (with `verify`, a shell line or `off`, and `verify_timeout` in seconds) | `pause` only; `verify` is refused; the rest need `admin` | refused, except for the person on a client attached through the link (`human_nonce`) | `task_dispatch` |
 
 A row also carries the card's lifecycle: `attempts` (times it went back to
