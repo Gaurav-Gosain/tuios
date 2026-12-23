@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,8 +83,8 @@ type PreviewPage interface {
 	// Sites are the addresses that the page tried to load from and did not
 	// get.
 	Sites() []PageSite
-	// Allow lets the page load from hosts until Close, and loads it again.
-	Allow(hosts []string)
+	// Allow lets the page load from host until Close, and loads it again.
+	Allow(host string)
 	// AnswerFile opens the file picker of the system for the file input of
 	// WantsFile, or leaves the input as it is.
 	AnswerFile(open bool)
@@ -131,8 +132,10 @@ type previewState struct {
 	to      string
 	text    string
 	speech  promptMedia
-	offer   []string
+	offer   string
 	hidden  map[string]bool
+
+	question pageQuestion
 }
 
 const (
@@ -175,7 +178,7 @@ func (p *previewState) closePage() {
 	}
 	p.page, p.el, p.picking, p.finding, p.gone, p.text, p.to = nil, nil, false, false, false, "", ""
 	p.speech = promptMedia{}
-	p.offer, p.hidden = nil, nil
+	p.offer, p.hidden, p.question = "", nil, pageQuestion{}
 	p.open = webServer{}
 }
 
@@ -654,74 +657,105 @@ func (a *App) pickLayer(c *ui.Context, s *Style, p *previewState) {
 	})
 }
 
-func (p *previewState) hide(hosts ...string) {
+func (p *previewState) hide(host string) {
 	if p.hidden == nil {
 		p.hidden = map[string]bool{}
 	}
-	for _, h := range hosts {
-		p.hidden[h] = true
+	p.hidden[host] = true
+	p.offer = ""
+}
+
+type pageQuestion struct {
+	sig          string
+	since, drawn time.Time
+	frame        uint64
+	ready, early bool
+}
+
+func (q pageQuestion) next(now time.Time, frame uint64, sig string, pressed bool) pageQuestion {
+	hidden := sig == "" || q.frame+1 < frame || !q.ready && now.Sub(q.drawn) > askSettle+300*time.Millisecond
+	early := pressed && (q.early || !q.ready)
+	if hidden || early || sig != q.sig {
+		q.since, q.ready = now, false
 	}
-	p.offer = nil
+	q.sig, q.drawn, q.frame = sig, now, frame
+	q.ready = !early && !q.early && sig != "" && now.Sub(q.since) >= askSettle
+	q.early = early
+	return q
+}
+
+func (a *App) pageAsk(c *ui.Context, s *Style, p *previewState, was pageQuestion, words, yes string, on func(), no string, off func()) {
+	ui.Column(c.Key("asks")).Padding(12, 20, 0, 20).Gap(10).Shrink(0).Children(func() {
+		s.Txt(c, words, s.Type.RowLine, s.Text).Wrap()
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			var buttons []ui.Element
+			var runs []func()
+			if yes != "" {
+				buttons, runs = append(buttons, s.Pill(c.Key("yes"), yes, btnPrimary, 48)), append(runs, on)
+			}
+			buttons, runs = append(buttons, s.Pill(c.Key("no"), no, btnSecondary, 48)), append(runs, off)
+			w, h := c.Size()
+			sig, pressed, clicked := fmt.Sprint(words, w, h), false, -1
+			for i, b := range buttons {
+				box := b.Bounds()
+				sig += fmt.Sprint(" ", box)
+				pressed = pressed || b.Pressed()
+				if box.W <= 0 || box.H <= 0 || p.el != nil {
+					sig = ""
+					break
+				}
+				if b.Clicked() {
+					clicked = i
+				}
+			}
+			q := was.next(a.now(), a.frame, sig, pressed || clicked >= 0 && !was.ready)
+			p.question = q
+			if !q.ready {
+				for _, b := range buttons {
+					b.Opacity(0.4)
+				}
+				c.After(askSettle - a.now().Sub(q.since))
+				return
+			}
+			if clicked >= 0 {
+				p.question = pageQuestion{}
+				runs[clicked]()
+				c.Invalidate()
+			}
+		})
+	})
 }
 
 func (a *App) pageAsks(c *ui.Context, s *Style, p *previewState, st PageState) {
-	var closed string
-	var open []string
+	was := p.question
+	p.question = pageQuestion{}
+	var closed, open string
 	for _, site := range p.page.Sites() {
 		switch {
 		case p.hidden[site.Host]:
-		case !site.Can:
+		case site.Can:
+			open = cmp.Or(open, site.Host)
+		default:
 			closed = cmp.Or(closed, site.Host)
-		case len(open) < offerSites:
-			open = append(open, site.Host)
 		}
 	}
-	if len(p.offer) == 0 && !st.Loading {
+	if p.offer == "" && !st.Loading {
 		p.offer = open
 	}
-	ask := func(words, yes string, on func(), no string, off func()) {
-		ui.Column(c.Key("asks")).Padding(12, 20, 0, 20).Gap(10).Shrink(0).Children(func() {
-			s.Txt(c, words, s.Type.RowLine, s.Text).Wrap()
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if yes != "" && s.Pill(c.Key("yes"), yes, btnPrimary, 48).Clicked() {
-					on()
-					c.Invalidate()
-				}
-				if s.Pill(c.Key("no"), no, btnSecondary, 48).Clicked() {
-					off()
-					c.Invalidate()
-				}
-			})
-		})
-	}
-	switch hosts := p.offer; {
+	switch host := p.offer; {
 	case p.picking:
 	case st.WantsFile:
-		ask("This page asks for a file. It can read each file that you choose.", "Choose a file", func() { p.page.AnswerFile(true) }, "Cancel", func() { p.page.AnswerFile(false) })
-	case len(hosts) > 0:
-		words := "This page loads from " + andList(hosts) + ". The preview blocks "
-		if len(hosts) == 1 {
-			words += "that site."
-		} else {
-			words += "those sites."
-		}
-		ask(words, "Allow", func() {
-			p.offer = nil
-			p.page.Allow(hosts)
-		}, "Not now", func() { p.hide(hosts...) })
+		a.pageAsk(c, s, p, was, "This page asks for a file. It can read each file that you choose.", "Choose a file", func() { p.page.AnswerFile(true) }, "Cancel", func() { p.page.AnswerFile(false) })
+	case host != "":
+		a.pageAsk(c, s, p, was, "This page loads from "+host+". The preview blocks that site.", "Allow", func() {
+			p.offer = ""
+			p.page.Allow(host)
+		}, "Not now", func() { p.hide(host) })
 	case st.Away != "":
 		s.Txt(c, "This page tried to open "+oneLine(st.Away, 80)+". A preview stays on its own server.", s.Type.RowLine, s.Text2).Wrap().Padding(10, 20, 0, 20)
 	case closed != "":
-		ask("This page tried to load from "+oneLine(closed, 100)+". A preview cannot open that address.", "", nil, "Hide", func() { p.hide(closed) })
+		a.pageAsk(c, s, p, was, "This page tried to load from "+oneLine(closed, 100)+". A preview cannot open that address.", "", nil, "Hide", func() { p.hide(closed) })
 	}
-}
-
-func andList(words []string) string {
-	if len(words) < 2 {
-		return strings.Join(words, "")
-	}
-	last := len(words) - 1
-	return strings.Join(words[:last], ", ") + " and " + words[last]
 }
 
 func (a *App) pageBar(c *ui.Context, s *Style, p *previewState, st PageState) {

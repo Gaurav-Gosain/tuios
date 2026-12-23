@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
@@ -30,11 +31,11 @@ func (p *fakePage) Sites() []PageSite {
 	defer p.mu.Unlock()
 	return p.sites
 }
-func (p *fakePage) Allow(hosts []string) {
+func (p *fakePage) Allow(host string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.allowed = append(p.allowed, hosts...)
-	p.sites = slices.DeleteFunc(slices.Clone(p.sites), func(s PageSite) bool { return slices.Contains(hosts, s.Host) })
+	p.allowed = append(p.allowed, host)
+	p.sites = slices.DeleteFunc(slices.Clone(p.sites), func(s PageSite) bool { return s.Host == host })
 }
 func (p *fakePage) AnswerFile(open bool) {
 	p.mu.Lock()
@@ -319,15 +320,22 @@ func TestThePersonAllowsASite(t *testing.T) {
 	if !r.tt.HasText(words) {
 		t.Fatalf("the question changed: %q", r.tt.Texts())
 	}
+	r.pass(askSettle)
 	click(t, r.tt, "Allow")
 	if got := r.page.allowed; !slices.Equal(got, []string{"fonts.example.com"}) {
 		t.Errorf("the press allowed %q", got)
 	}
 	until(t, r.tt, "the next site does not show", func() bool { return r.tt.HasText("This page loads from evil.example. The preview blocks that site.") })
+	click(t, r.tt, "Allow")
+	if len(r.page.allowed) != 1 {
+		t.Fatalf("a second tap in the same place allowed %q", r.page.allowed)
+	}
+	r.pass(askSettle)
 	click(t, r.tt, "Not now")
 	until(t, r.tt, "the closed address does not show", func() bool {
 		return r.tt.HasText("This page tried to load from localhost:3000. A preview cannot open that address.")
 	})
+	r.pass(askSettle)
 	click(t, r.tt, "Hide")
 	if frames(r.tt); r.tt.HasText("This page tried to load from localhost:3000. A preview cannot open that address.") || len(r.page.allowed) != 1 {
 		t.Errorf("after Hide: %q, allowed %q", r.tt.Texts(), r.page.allowed)
@@ -347,8 +355,88 @@ func TestThePersonOpensThePicker(t *testing.T) {
 			return r.tt.HasText("This page asks for a file. It can read each file that you choose.")
 		})
 		click(t, r.tt, press)
+		r.pass(askSettle)
+		click(t, r.tt, press)
 	}
 	if !slices.Equal(r.page.answers, []bool{true, false}) {
 		t.Errorf("the presses gave %v", r.page.answers)
+	}
+}
+
+// TestAPageCannotCatchATap: a question that comes under the finger takes no
+// tap before it stood still in sight for a while. A change of the layout, a
+// tap or a hold before that, a cover and a pause of the app start the time
+// again.
+func TestAPageCannotCatchATap(t *testing.T) {
+	const words = "This page loads from evil.example. The preview blocks that site."
+	const part = askSettle * 2 / 3
+	tap := func(t *testing.T, r *previewRig) {
+		t.Helper()
+		click(t, r.tt, "Allow")
+	}
+	for name, tt := range map[string]struct {
+		do   func(t *testing.T, r *previewRig)
+		want int
+	}{
+		"at once":      {tap, 0},
+		"after a wait": {func(t *testing.T, r *previewRig) { r.pass(askSettle); tap(t, r) }, 1},
+		"many taps": {func(t *testing.T, r *previewRig) {
+			for range 6 {
+				r.pass(part)
+				tap(t, r)
+			}
+		}, 0},
+		"a hold": {func(t *testing.T, r *previewRig) {
+			el, _ := r.tt.Access("Allow")
+			x, y := el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2
+			r.tt.Press(x, y)
+			frames(r.tt)
+			r.pass(2 * askSettle)
+			r.tt.Release(x, y)
+			frames(r.tt)
+		}, 0},
+		"another size": {func(t *testing.T, r *previewRig) {
+			r.pass(part)
+			r.tt.SetSize(393, 780)
+			frames(r.tt)
+			r.pass(part)
+			tap(t, r)
+		}, 0},
+		"another place": {func(t *testing.T, r *previewRig) {
+			r.pass(part)
+			r.tt.SetInsets(24, 0, 40, 0)
+			frames(r.tt)
+			r.pass(part)
+			tap(t, r)
+		}, 0},
+		"another question": {func(t *testing.T, r *previewRig) {
+			r.pass(askSettle)
+			r.page.mu.Lock()
+			r.page.st.WantsFile = true
+			r.page.mu.Unlock()
+			frames(r.tt)
+			click(t, r.tt, "Choose a file")
+			if len(r.page.answers) != 0 {
+				t.Error("the tap on Allow opened the picker")
+			}
+		}, 0},
+		"a pause of the app": {func(t *testing.T, r *previewRig) {
+			r.pass(10 * time.Second)
+			tap(t, r)
+		}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := previewApp(t)
+			r.openShop(t)
+			r.page.mu.Lock()
+			r.page.sites = []PageSite{{"evil.example", true}}
+			r.page.mu.Unlock()
+			until(t, r.tt, "the question does not show", func() bool { return r.tt.HasText(words) })
+			frames(r.tt)
+			tt.do(t, r)
+			if got := len(r.page.allowed); got != tt.want {
+				t.Errorf("the taps allowed %q", r.page.allowed)
+			}
+		})
 	}
 }

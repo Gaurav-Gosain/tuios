@@ -236,6 +236,7 @@ func (c *pageConn) Close() error {
 
 func (g *Gateway) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hold(w.Header(), ownPolicy, nil)
 		if r.Method == http.MethodConnect {
 			g.tunnel(w, r)
 			return
@@ -262,8 +263,16 @@ func (g *Gateway) guard(next http.Handler) http.Handler {
 			http.Error(w, "A preview runs no service worker.", http.StatusForbidden)
 			return
 		}
+		clear(w.Header())
 		next.ServeHTTP(w, r)
 	})
+}
+
+const ownPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+func hold(h http.Header, policy string, sites []string) {
+	h.Add("Content-Security-Policy", policy)
+	h.Set("Connection-Allowlist", allowlist(sites))
 }
 
 var viewVersion = regexp.MustCompile(`Chrome/(\d+)\.`)
@@ -347,8 +356,7 @@ func (g *Gateway) answer(r *http.Response) error {
 		h.Add("Set-Cookie", cookieDomain.ReplaceAllString(c, ""))
 	}
 	sites := g.sites()
-	h.Add("Content-Security-Policy", g.policy(sites))
-	h.Set("Connection-Allowlist", allowlist(sites))
+	hold(h, g.policy(sites), sites)
 	return nil
 }
 
@@ -423,13 +431,14 @@ func fail(w http.ResponseWriter, _ *http.Request, err error) {
 	if errors.Is(err, errElsewhere) {
 		words = "This page goes to another address. A preview does not open it."
 	}
+	clear(w.Header())
+	hold(w.Header(), ownPolicy, nil)
 	note(w, http.StatusBadGateway, words)
 }
 
 func note(w http.ResponseWriter, status int, words string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.WriteHeader(status)
 	_, _ = io.WriteString(w, `<!doctype html><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><body style="font:16px/1.4 system-ui;margin:32px 20px">`+words)
 }
@@ -457,6 +466,16 @@ func (l *capped) Accept() (net.Conn, error) {
 type slotConn struct {
 	net.Conn
 	free func()
+}
+
+var bareAnswer = regexp.MustCompile(`^HTTP/1\.[01] [45]\d\d [^\r\n]*\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n`)
+
+func (c *slotConn) Write(p []byte) (int, error) {
+	if bareAnswer.Match(p[:min(len(p), 512)]) {
+		_ = c.Close()
+		return 0, net.ErrClosed
+	}
+	return c.Conn.Write(p)
 }
 
 func (c *slotConn) Close() error {

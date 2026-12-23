@@ -146,9 +146,11 @@ Write or dictate the text, and tap **Send**. The agent of the session gets your
 text, the part of the page, its address and the size of the screen. This needs
 `write`.
 
-A page loads nothing from other sites until you allow it. The app names the
-sites, such as fonts.example.com. Tap **Allow** to load from them. The page can
-then also send data to them. The app asks again when you open the page again.
+A page loads nothing from other sites until you allow it. The app names one site
+at a time, such as fonts.example.com. Tap **Allow** to load from that site. The
+page can then also send data to it. The app asks again when you open the page
+again. The buttons take a tap after they show for a moment, so that a page
+cannot catch your tap.
 
 When a page asks for a file, tap **Choose a file** and select it. The page gets
 only the files that you select.

@@ -329,8 +329,8 @@ func (w *webPage) Sites() []phone.PageSite {
 	return out
 }
 
-func (w *webPage) Allow(hosts []string) {
-	w.g.Allow(hosts...)
+func (w *webPage) Allow(host string) {
+	w.g.Allow(host)
 	w.Reload()
 }
 

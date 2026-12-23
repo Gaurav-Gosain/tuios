@@ -53,7 +53,7 @@ func (w *webFixture) State() phone.PageState {
 	return phone.PageState{Path: "/checkout", Title: "Harbor Coffee", CanBack: true, Stopped: w.stopped, WantsFile: w.file}
 }
 func (w *webFixture) Sites() []phone.PageSite { return w.sites }
-func (w *webFixture) Allow([]string)          {}
+func (w *webFixture) Allow(string)            {}
 func (w *webFixture) AnswerFile(bool)         {}
 func (w *webFixture) Reload()                 {}
 func (w *webFixture) Back()                   {}

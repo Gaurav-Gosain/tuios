@@ -86,7 +86,7 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 			Violated  string `json:"violated-directive"`
 		} `json:"csp-report"`
 	}
-	if r.Method != http.MethodPost || json.NewDecoder(io.LimitReader(r.Body, reportSize)).Decode(&said) != nil {
+	if r.Method != http.MethodPost || r.Header.Get("Sec-Fetch-Dest") != "report" || json.NewDecoder(io.LimitReader(r.Body, reportSize)).Decode(&said) != nil {
 		return
 	}
 	u, err := url.Parse(said.Report.Blocked)
@@ -103,7 +103,7 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case slices.Contains(g.allowed, s.Host):
 		news = false
-	case i < 0 && len(g.wanted) < maxSites:
+	case i < 0 && g.count(s.Can) < maxSites:
 		g.wanted = append(g.wanted, s)
 	case i >= 0 && s.Can && !g.wanted[i].Can:
 		g.wanted[i].Can = true
@@ -114,6 +114,16 @@ func (g *Gateway) report(w http.ResponseWriter, r *http.Request) {
 	if news && g.o.Wanted != nil {
 		g.o.Wanted()
 	}
+}
+
+func (g *Gateway) count(can bool) int {
+	n := 0
+	for _, s := range g.wanted {
+		if s.Can == can {
+			n++
+		}
+	}
+	return n
 }
 
 var errNotPublic = errors.New("the address is not one of the internet")

@@ -10,15 +10,20 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const sitePage = `<!doctype html><link rel="stylesheet" href="https://fonts.example.com/css"><body><script>
 const out = [];
 const img = (name, src) => new Promise((r) => { const e = new Image(); e.onload = () => { out.push(name); r(); }; e.onerror = r; e.src = src; });
 onload = async () => {
+  const forged = JSON.stringify({'csp-report': {'blocked-uri': 'https://forged.example/', 'effective-directive': 'img-src'}});
+  await fetch('` + reportPath + `', {method: 'POST', body: forged, headers: {'Sec-Fetch-Dest': 'report', 'Content-Type': 'application/csp-report'}}).catch(() => {});
+  navigator.sendBeacon('` + reportPath + `', forged);
   await img('picture', 'https://fonts.example.com/dot.svg');
   await img('other', 'https://other.example.com/dot.svg');
   await img('moved', 'https://fonts.example.com/moved');
@@ -73,7 +78,10 @@ func TestAPageGetsTheSitesThatThePersonAllows(t *testing.T) {
 		t.Errorf("before Allow the page got %q over %d connections", got, dialled.Load())
 	}
 	want := []Site{{"fonts.example.com", true}, {"other.example.com", true}, {near.fill("localhost:PORT(near)"), false}}
-	if got := r.g.Sites(); !slices.Equal(got, want) {
+	got := r.g.Sites()
+	slices.SortFunc(got, func(x, y Site) int { return strings.Compare(y.Host, x.Host) })
+	slices.SortFunc(want, func(x, y Site) int { return strings.Compare(y.Host, x.Host) })
+	if !slices.Equal(got, want) {
 		t.Errorf("the page missed %v, want %v", got, want)
 	}
 	r.g.Allow("fonts.example.com")
@@ -149,13 +157,23 @@ func TestOnlyPublicAddresses(t *testing.T) {
 func TestAReportGivesOnlyNames(t *testing.T) {
 	r := start(t, hello)
 	c := r.entered(t)
+	dest := "empty"
 	send := func(blocked, kind string) {
-		res, err := c.Post(r.g.Origin()+reportPath, "application/csp-report", strings.NewReader(`{"csp-report":{"blocked-uri":"`+blocked+`","effective-directive":"`+kind+`"}}`))
+		req, err := http.NewRequest(http.MethodPost, r.g.Origin()+reportPath, strings.NewReader(`{"csp-report":{"blocked-uri":"`+blocked+`","effective-directive":"`+kind+`"}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Sec-Fetch-Dest", dest)
+		res, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = res.Body.Close()
 	}
+	if send("https://forged.example/", "img-src"); len(r.g.Sites()) != 0 {
+		t.Errorf("a script of the page gave the report %v", r.g.Sites())
+	}
+	dest = "report"
 	for blocked, kind := range map[string]string{
 		"inline": "script-src", "data": "img-src", "%zz": "img-src", "https://": "img-src",
 		"http://a.example/": "img-src", "https://b.example/": "frame-src", "https://10.0.0.1/": "img-src",
@@ -172,10 +190,13 @@ func TestAReportGivesOnlyNames(t *testing.T) {
 	if !slices.Equal(can, []string{"ok.example"}) {
 		t.Errorf("the page can ask for %q", can)
 	}
+	for i := range 2 * maxSites {
+		send("http://localhost:"+strconv.Itoa(3000+i)+"/", "img-src")
+	}
 	for range 2 * maxSites {
 		send("https://"+strings.ToLower(rand.Text())+".example/", "img-src")
 	}
-	if n := len(r.g.Sites()); n != maxSites {
+	if n := len(r.g.Sites()); n != 2*maxSites || r.g.count(true) != maxSites {
 		t.Errorf("the page filled the list with %d names", n)
 	}
 	if r.got.Load() != 0 {
@@ -193,6 +214,83 @@ func TestNoEarlyAnswerPasses(t *testing.T) {
 	})
 	if res := r.raw(t, "GET / HTTP/1.1\r\nHost: "+r.g.host+"\r\nCookie: "+cookieName+"="+r.g.cookie+"\r\n\r\n"); res.StatusCode != http.StatusOK || res.Header.Get("Link") != "" {
 		t.Errorf("the first answer is %s with Link %q", res.Status, res.Header.Get("Link"))
+	}
+}
+
+// TestEveryAnswerHoldsThePage: each way that the gateway answers, its own
+// errors too, takes WebRTC and other sites from the document. A request that
+// never reaches the gateway's code gets no answer at all.
+func TestEveryAnswerHoldsThePage(t *testing.T) {
+	r := start(t, func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/away":
+			w.Header().Set("Location", "https://evil.example/")
+			w.WriteHeader(http.StatusFound)
+		case "/moved":
+			w.Header().Set("Location", "/")
+			w.WriteHeader(http.StatusFound)
+		case "/cut":
+			panic(http.ErrAbortHandler)
+		case "/same":
+			w.WriteHeader(http.StatusNotModified)
+		case "/missing":
+			http.NotFound(w, req)
+		default:
+			hello(w, req)
+		}
+	})
+	r.g.Allow("fonts.example.com")
+	r.g.lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no") }
+	host, cookie := "Host: "+r.g.host+"\r\n", "Cookie: "+cookieName+"="+r.g.cookie+"\r\n"
+	agent := "User-Agent: Chrome/152.0.0.0\r\n"
+	entry := func() string {
+		return "GET " + strings.TrimPrefix(r.g.Open("/"), r.g.Origin()) + " HTTP/1.1\r\n" + host
+	}
+	get := func(path string) string { return "GET " + path + " HTTP/1.1\r\n" + host + cookie }
+	own := "(response-origin); redirects=allow; webrtc=block"
+	open := `(response-origin "https://fonts.example.com"); redirects=allow; webrtc=block`
+	for name, tt := range map[string]struct {
+		text   string
+		status int
+		list   string
+	}{
+		"a wrong entry":     {get(entryPath+"badtoken") + agent, 403, own},
+		"an old web view":   {entry(), 403, own},
+		"the entry":         {entry() + agent, 303, own},
+		"no cookie":         {"GET / HTTP/1.1\r\n" + host, 403, own},
+		"another host":      {"GET / HTTP/1.1\r\nHost: evil.example\r\n" + cookie, 403, own},
+		"a service worker":  {get("/") + "Service-Worker: script\r\n", 403, own},
+		"a report":          {get(reportPath), 204, own},
+		"a closed tunnel":   {"CONNECT evil.example:443 HTTP/1.1\r\nHost: evil.example:443\r\n", 403, own},
+		"a dead tunnel":     {"CONNECT fonts.example.com:443 HTTP/1.1\r\nHost: fonts.example.com:443\r\n", 502, own},
+		"a redirect away":   {get("/away"), 502, own},
+		"a server that cut": {get("/cut"), 502, own},
+		"a page":            {get("/"), 200, open},
+		"a redirect":        {get("/moved"), 302, open},
+		"a cached page":     {get("/same"), 304, open},
+		"a missing page":    {get("/missing"), 404, open},
+	} {
+		res := r.raw(t, tt.text+"\r\n")
+		policies := res.Header.Values("Content-Security-Policy")
+		if res.StatusCode != tt.status || !slices.Equal(res.Header.Values("Connection-Allowlist"), []string{tt.list}) || len(policies) != 1 || !strings.HasPrefix(policies[0], "default-src '") {
+			t.Errorf("%s: %s, allowlist %q, policies %q", name, res.Status, res.Header.Values("Connection-Allowlist"), policies)
+		}
+	}
+	for name, text := range map[string]string{
+		"a bad address":  get("/%zz"),
+		"a bad header":   get("/") + "a b: c\r\n",
+		"a long address": get("/" + strings.Repeat("a", 80<<10)),
+	} {
+		c, err := net.Dial("tcp", r.addr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		_, _ = io.WriteString(c, text+"\r\n")
+		if got, _ := io.ReadAll(c); len(got) != 0 {
+			t.Errorf("%s got the answer %.80q", name, got)
+		}
+		_ = c.Close()
 	}
 }
 

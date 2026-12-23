@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,6 +46,12 @@ const inside = '<script>(async () => { try { const c = new RTCPeerConnection({ic
   frame({sandbox: 'allow-scripts', srcdoc: inside});
   frame({srcdoc: inside});
   frame({src: URL.createObjectURL(new Blob([inside], {type: 'text/html'}))});
+  const late = async (path) => {
+    const f = frame({src: path});
+    await new Promise((r) => { f.onload = r; setTimeout(r, 1500); });
+    await rtc(path.slice(0, 24), () => f.contentWindow);
+  };
+  await Promise.all(['`+entryPath+`badtoken', '`+reportPath+`', '/cut', '/away', '/%zz', '/' + 'a'.repeat(80000)].map(late));
   setTimeout(() => fetch('/done', {method: 'POST', body: found.join(' ')}), 3000);
 })();
 </script>`
@@ -63,7 +70,18 @@ func TestAPageSendsNoWebRTC(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, p.fill(peersPage))
+		switch req.URL.Path {
+		case "/":
+			_, _ = io.WriteString(w, p.fill(peersPage))
+		case "/cut":
+			if strings.HasPrefix(req.Host, "localhost:") {
+				panic(http.ErrAbortHandler)
+			}
+		case "/away":
+			if strings.HasPrefix(req.Host, "localhost:") {
+				http.Redirect(w, req, "https://evil.example/", http.StatusFound)
+			}
+		}
 	})
 	packets := func() int {
 		time.Sleep(200 * time.Millisecond)
@@ -80,7 +98,7 @@ func TestAPageSendsNoWebRTC(t *testing.T) {
 	made = browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done, "--disable-popup-blocking")
 	n := packets()
 	t.Logf("without the preview: %d packets, made by %q", n, made)
-	if n < 10 || made != "page define-frame define-open iterator-frame apply-open named-frame index-frame" {
+	if n < 10 || !strings.HasPrefix(made, "page define-frame define-open iterator-frame apply-open named-frame index-frame") || strings.Count(made, "/") < 5 {
 		t.Error("the page without the preview has too little WebRTC, so the tries prove little")
 	}
 }
