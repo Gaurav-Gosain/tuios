@@ -441,6 +441,9 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	pty := s.installPTY(ctx, cancel, rec.ID, master, nil, rec.Width, rec.Height, sp, terminal)
 	pty.rawLog = rawLog
 	pty.spawnW, pty.spawnH = rec.SpawnW, rec.SpawnH
+	pty.streamMu.Lock()
+	pty.askedW, pty.askedH = rec.AskedW, rec.AskedH
+	pty.streamMu.Unlock()
 	pty.restoreLive(rec.Live)
 	if rec.Exited {
 		if n := pty.keepOpen; n != nil {

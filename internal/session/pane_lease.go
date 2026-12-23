@@ -24,7 +24,7 @@ func (p *PTY) leasedSizeLocked(width, height int) (int, int) {
 	if grows {
 		fw, fh := 0, 0
 		for _, l := range p.leases {
-			if l.fit {
+			if l.fit && (detached || !l.yield) {
 				fw, fh = max(fw, l.width), max(fh, l.height)
 			}
 		}
@@ -73,7 +73,7 @@ func (p *PTY) setZoomed(on bool) {
 	p.zoomed = on
 	fit := false
 	for _, l := range p.leases {
-		fit = fit || l.fit
+		fit = fit || l.fit && !l.yield
 	}
 	if !fit || p.noClients.Load() || p.ctx.Err() != nil {
 		return

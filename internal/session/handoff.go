@@ -667,6 +667,9 @@ func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	rec.Width, rec.Height = p.width, p.height
 	p.terminalMu.RUnlock()
 	rec.SpawnW, rec.SpawnH = p.spawnW, p.spawnH
+	p.streamMu.Lock()
+	rec.AskedW, rec.AskedH = p.askedW, p.askedH
+	p.streamMu.Unlock()
 	if code, exited := p.ExitStatus(); exited {
 		rec.Exited, rec.ExitCode, rec.ExitSignal = true, code, p.ExitSignal()
 	}

@@ -76,6 +76,8 @@ type handoffPane struct {
 	Height      int
 	SpawnW      int
 	SpawnH      int
+	AskedW      int
+	AskedH      int
 	Exited      bool
 	ExitCode    int
 	ExitSignal  int
