@@ -226,3 +226,23 @@ func TestDraftsNeverReadEmptyAcrossPaneSizes(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuAboveEmptyBox(t *testing.T) {
+	r := testRegistry(t)
+	for _, menu := range []string{
+		"❯ 1. Keep\n  2. Drop\n⏺ Note: applies to draft.go",
+		"❯ 1. Full\n2. Fast\n3. Lint\n4. Bench\n5. Skip",
+		"❯ 1. Yes\n  command\n2. Allow all\n  similar commands\n3. No\n  tell Claude",
+		"❯ 1. Yes\n2. No\nEnter to confirm ·\nEsc to can\ncel",
+		"   3. No\n   tell Claude",
+		"Allow this change?\n  Keep\n  Drop",
+		"Enter to confirm ·\nEsc to can\ncel",
+	} {
+		for _, box := range [][]string{{claudeRule, "❯"}, {claudeRule, "❯", claudeRule}} {
+			tail := append(strings.Split(menu, "\n"), box...)
+			if got := r.ReadBox("claude-code", tail, nil, 0); got.Known {
+				t.Errorf("menu %q above %q read as %+v", menu, box, got)
+			}
+		}
+	}
+}

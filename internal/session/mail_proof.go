@@ -65,7 +65,7 @@ func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
 	if !ok {
 		return "the window is gone", mailProof{}
 	}
-	if target.AgentState == AgentStateNeedsInput {
+	if !fanReadyStates[target.AgentState.Name()] {
 		return mailHeldPrompt, mailProof{}
 	}
 	pty, err := d.resolvePTYForTarget(sess, window)
@@ -109,10 +109,14 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	switch {
 	case !ok:
 		return "the window is gone"
-	case target.AgentState == AgentStateNeedsInput:
+	case !fanReadyStates[target.AgentState.Name()]:
 		return mailHeldDialog
 	case p.pty.humanKeyAt.Load() != p.keyAt:
 		return mailHeldKey
+	}
+	reg := d.agentMatcher.registry
+	if d.paneProtocol(window) == "" && reg.HasBoxRule(target.AgentHarness) && !readBox(p.pty, target.AgentHarness, reg).Known {
+		return mailHeldDialog
 	}
 	if _, front := d.agentInFront(sess, target); !front {
 		return mailHeldGone
@@ -141,7 +145,8 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 }
 
 func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {
-	tail, shown, below := pty.tailShownBelow(reg.ScreenLines(hid))
+	_, rows := pty.Size()
+	tail, shown, below := pty.tailShownBelow(rows)
 	return reg.ReadBox(hid, tail, shown, below)
 }
 

@@ -202,28 +202,24 @@ type Box struct {
 	Cut bool
 }
 
-var formFooter = regexp.MustCompile(`(?i)(?:(?:\b(?:enter\s+to\s+(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate)|(?:↑/↓|↑↓)\s+to\s+navigate)\b[\s\S]*\besc\s+to\s+(?:cancel|exit)\b|\besc\s+to\s+cancel\b[\s\S]*\btab\s+to\s+amend\b)`)
+var formChoice = regexp.MustCompile(`^\s*(?:[❯›>]\s*)?[0-9]+[.)]`)
+var formFooter = regexp.MustCompile(`(?i)(?:enter to (?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓) to navigate|esc to (?:cancel|exit))\b`)
 
 var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
 
-const formFooterRows = 4
-
 func formAbove(tail []string, top int) bool {
-	above := tail[max(top-formFooterRows, 0):top]
-	if formFooter.MatchString(strings.Join(above, "\n")) {
-		return true
-	}
-	for _, line := range above {
-		s := strings.TrimSpace(line)
-		if strings.HasPrefix(s, promptSign) && menuOption(s) {
+	var joined strings.Builder
+	for _, line := range tail[:top] {
+		if formChoice.MatchString(line) || strings.ContainsAny(line, "?？") {
 			return true
 		}
+		joined.WriteString(strings.TrimSpace(line))
 	}
-	return false
+	return formFooter.MatchString(joined.String()) || formFooter.MatchString(strings.Join(tail[:top], " "))
 }
 
 func dialogFooterBelow(tail []string) bool {
-	return dialogBoxFooter.MatchString(strings.Join(tail[max(len(tail)-formFooterRows, 0):], "\n"))
+	return dialogBoxFooter.MatchString(strings.Join(tail, "\n"))
 }
 
 func (r *Registry) readCutBox(m *Manifest, tail, shown []string, top, below int) Box {
