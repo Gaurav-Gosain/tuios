@@ -169,6 +169,10 @@ func (d *Daemon) verbMoveWindow(cs *connState, params json.RawMessage) (any, *ve
 	if err := sess.MoveDaemonWindowToWorkspace(windowID, p.Workspace); err != nil {
 		return nil, moveErr(err, sess, p.Workspace)
 	}
+	if from != p.Workspace && tiledPane(&state.Windows[idx]) {
+		d.layoutAfterMove(sess, from)
+		d.layoutAfterMove(sess, p.Workspace)
+	}
 	if p.Follow {
 		if err := sess.FollowDaemonWindow(windowID); err != nil {
 			return nil, moveErr(err, sess, p.Workspace)

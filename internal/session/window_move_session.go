@@ -367,6 +367,13 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		return WindowState{}, err
 	}
 
+	if tiledPane(&win) {
+		d.layoutAfterMove(src, t.win.Workspace)
+		d.layoutAfterMove(dst, workspace)
+		if placed, ok := findWindowState(dst.GetState(), windowID); ok {
+			win = placed
+		}
+	}
 	srcName, dstName := src.Name(), dst.Name()
 	d.manager.grants.moveWindow(windowID, dstName)
 	d.attention.moveWindow(srcName, dstName, windowID)
@@ -379,6 +386,41 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		d.notifyPTYClosed(dst.ID, t.pty.ID)
 	}
 	return win, nil
+}
+
+// With no viewer there is no client to place the pane or resize its PTY.
+// Use the last viewport, including the space reserved for the dock and rails.
+func (d *Daemon) layoutAfterMove(sess *Session, ws int) {
+	if d.hasTUIClient(sess) {
+		return
+	}
+	box := sess.layoutBox()
+	var sizes []paneSize
+	err := sess.mutateState(func(st *SessionState) error {
+		e := newLayoutEdit(st, box)
+		e.tree(ws)
+		if st.AutoTiling {
+			e.commit()
+			sess.noteTreeOpLocked(st.Version+1, "", ws)
+		} else if st.LayoutMode != "" {
+			// Preserve a floating layout. Only the incoming pane needs a starting size.
+			for i := range st.Windows {
+				w := &st.Windows[i]
+				if w.Workspace == ws && w.Unplaced && tiledPane(w) {
+					w.Unplaced = false
+					w.X, w.Y, w.Width, w.Height = box.X, box.Y, box.W, box.H
+					sizes = append(sizes, paneSize{w.PTYID, max(1, box.W-2), max(1, box.H-2)})
+				}
+			}
+			return nil
+		}
+		sizes = e.place()
+		st.DaemonLayout = st.Version + 1
+		return nil
+	})
+	if err == nil {
+		sess.resizePanes(sizes)
+	}
 }
 
 func (d *Daemon) unsubscribeSessionClients(sessionID string, pty *PTY) {
